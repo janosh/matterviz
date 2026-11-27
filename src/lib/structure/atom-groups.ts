@@ -1,20 +1,17 @@
 // Render records for the instanced atom meshes: which atoms draw, with what radius and color,
 // split into the visual classes that each get their own mesh. Kept out of StructureScene so
 // the per-frame reuse path (coordinate-only trajectory frames) is testable without a canvas.
-import { same_position, type Matrix3x3, type Vec3 } from '#lib/math.js'
-import type { AnyStructure, Site } from '#lib/structure/index.js'
-import type { AtomColorField } from './atom-color-field'
-import type { AtomPropertyColors } from './atom-properties'
-import { update_atom_coordinates, update_ordered_atom_positions } from './atom-instances'
-import { site_base_radius } from './camera-fit'
-import type { PartialAtom } from './partial-atoms'
-import {
-  compute_slice_geometry,
-  merge_species_by_element,
-  type RenderSite,
-} from './partial-occupancy'
-import { numeric_sites, snapshot_topologies } from './site'
-import { site_ellipsoid } from './thermal-ellipsoids'
+import { same_position, type Matrix3x3, type Vec3 } from '#lib/math.ts'
+import type { AnyStructure, Site } from '#lib/structure/index.ts'
+import type { AtomColorField } from './atom-color-field.ts'
+import type { AtomPropertyColors } from './atom-properties.ts'
+import { update_atom_coordinates, update_ordered_atom_positions } from './atom-instances.ts'
+import { site_base_radius } from './camera-fit.ts'
+import type { PartialAtom } from './partial-atoms.ts'
+import { compute_slice_geometry, merge_species_by_element } from './partial-occupancy.ts'
+import type { RenderSite } from './partial-occupancy.ts'
+import { numeric_sites, snapshot_topologies } from './site.ts'
+import { site_ellipsoid } from './thermal-ellipsoids.ts'
 
 // One record per wedge; an ordered atom is a single full-turn wedge
 export type RenderAtom = PartialAtom & { species: Site[`species`] }

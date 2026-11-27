@@ -1,7 +1,7 @@
-import { type ElementSymbol, is_elem_symbol } from '#lib/element/index.js'
-import type { Vec2 } from '#lib/math.js'
-import { resolve_color_scale } from '#lib/plot/core/scales.js'
-import type { ColorScale } from '#lib/plot/core/types.js'
+import { type ElementSymbol, is_elem_symbol } from '#lib/element/index.ts'
+import type { Vec2 } from '#lib/math.ts'
+import { resolve_color_scale } from '#lib/plot/core/scales.ts'
+import type { ColorScale } from '#lib/plot/core/types.ts'
 
 // Plain or typed arrays
 type Numbers = ArrayLike<number> & Iterable<number>

@@ -1,13 +1,13 @@
-import type { CameraFlight, CameraPose } from '#lib/scene/camera-flight.js'
-import type { Vec3 } from '#lib/math.js'
+import type { CameraFlight, CameraPose } from '#lib/scene/camera-flight.ts'
+import type { Vec3 } from '#lib/math.ts'
 import {
   camera_flight_frame,
   create_camera_flight_sampler,
   orbit_camera_flight,
   validate_camera_flight,
-} from '#lib/scene/camera-flight.js'
-import { read_pan_offset, set_pan_offset } from '#lib/scene/pan.js'
-import { plan_movie, movie_frame, type MovieRequest } from '#lib/trajectory/movie.js'
+} from '#lib/scene/camera-flight.ts'
+import { read_pan_offset, set_pan_offset } from '#lib/scene/pan.ts'
+import { plan_movie, movie_frame, type MovieRequest } from '#lib/trajectory/movie.ts'
 import {
   Matrix4,
   OrthographicCamera,
@@ -17,7 +17,7 @@ import {
 } from 'three/webgpu'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { flight_controller, pose } from './mount'
+import { flight_controller, pose } from './mount.ts'
 
 const path = (): CameraFlight => ({
   interpolation: `smooth`,

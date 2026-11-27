@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { display_idx, trajectory_property_config } from '#lib/labels.js'
-  import type { AtomColorConfig } from '#lib/structure/atom-properties.js'
-  import type { AnyStructure } from '#lib/structure/index.js'
-  import { normalize_fractional_coords } from '#lib/structure/parse.js'
-  import { PROP_PREFIX } from '#lib/structure/site-table.js'
+  import { display_idx, trajectory_property_config } from '#lib/labels.ts'
+  import type { AtomColorConfig } from '#lib/structure/atom-properties.ts'
+  import type { AnyStructure } from '#lib/structure/index.ts'
+  import { normalize_fractional_coords } from '#lib/structure/parse.ts'
+  import { PROP_PREFIX } from '#lib/structure/site-table.ts'
   import Structure from '#lib/structure/Structure.svelte'
   import type { ComponentProps } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -15,13 +15,8 @@
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import Tag from 'svelte-widgets/Tag.svelte'
   import { to_error } from 'svelte-widgets/utils'
-  import {
-    compute_structure_diff,
-    format_drift,
-    LATTICE_KEYS,
-    type SiteMatching,
-    type StructureDiffResult,
-  } from './compute'
+  import { compute_structure_diff, format_drift, LATTICE_KEYS } from './compute.ts'
+  import type { SiteMatching, StructureDiffResult } from './compute.ts'
   import DisplacementOverlay from './DisplacementOverlay.svelte'
 
   // Site property the viewer colors atoms by and its site table lists (|Δr| and x/y/z)

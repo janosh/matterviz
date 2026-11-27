@@ -5,27 +5,26 @@
   // shared export pane. Sorting, filters, resizing, pinning, selection and the rest are
   // DataTable's.
   import { format_num } from 'svelte-widgets/format'
-  import type { D3InterpolateName } from '#lib/colors/index.js'
-  import type { ShowControlsProp } from '#lib/controls.js'
+  import type { D3InterpolateName } from '#lib/colors/index.ts'
+  import type { ShowControlsProp } from '#lib/controls.ts'
   import {
     DEFAULT_CONTROLS_MODE,
     normalize_show_controls,
     track_settings,
-  } from '#lib/controls.js'
+  } from '#lib/controls.ts'
   import {
     contrast_color_memo,
     contrast_text_color,
     resolve_backdrop,
     resolve_css_color,
-  } from '#lib/colors/index.js'
+  } from '#lib/colors/index.ts'
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import type { ExportProps } from '#lib/io/export.js'
-  import { ControlPane } from '#lib/overlays/index.js'
-  import { scheme_name, with_scheme } from '#lib/plot/core/scales.js'
-  import { type ColorScale, SCALE_DEFAULTS } from '#lib/plot/core/types.js'
-  import { sanitize_html, sanitize_html_ssr } from '#lib/sanitize.js'
-  import type { Column, ColumnPrefs } from '#lib/table/index.js'
-  import { make_cell_color_scale } from '#lib/table/index.js'
+  import type { ExportProps } from '#lib/io/export.ts'
+  import { ControlPane } from '#lib/overlays/index.ts'
+  import { scheme_name, with_scheme } from '#lib/plot/core/scales.ts'
+  import { type ColorScale, SCALE_DEFAULTS } from '#lib/plot/core/types.ts'
+  import { sanitize_html, sanitize_html_ssr } from '#lib/sanitize.ts'
+  import { type Column, type ColumnPrefs, make_cell_color_scale } from '#lib/table/index.ts'
   import { html_to_text } from 'svelte-widgets/utils'
   import { onMount } from 'svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
@@ -74,6 +73,8 @@
     hidden_columns = $bindable(),
     // Show a running row number column.
     show_row_numbers = $bindable(false),
+    // Zebra-stripe rows by index (DataTable's `striped`), which stays right under virtualization
+    striped = true,
     // Inline style for the table root; combined with the heatmap CSS variables.
     style,
     ...rest
@@ -246,6 +247,7 @@
 <DataTable
   {...rest}
   {data}
+  {striped}
   bind:sort
   bind:column_order
   bind:column_prefs

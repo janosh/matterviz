@@ -1,41 +1,41 @@
 <script lang="ts">
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
-  import { TooltipValue } from '#lib/tooltip/index.js'
-  import { track_settings } from '#lib/controls.js'
-  import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.js'
+  import { TooltipValue } from '#lib/tooltip/index.ts'
+  import { track_settings } from '#lib/controls.ts'
+  import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.ts'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
-  import { array_extent, array_max, type Vec2 } from '#lib/math.js'
+  import { array_extent, array_max, type Vec2 } from '#lib/math.ts'
   import type {
     AxisConfig,
     DataSeries,
     Orientation,
     UserContentProps,
-  } from '#lib/plot/core/types.js'
+  } from '#lib/plot/core/types.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
-  import { plot_area_line } from '#lib/plot/core/layout.js'
+  import { plot_area_line } from '#lib/plot/core/layout.ts'
   import {
     convert_frequencies,
     frequency_unit_label,
     frequency_unit_text,
     canonical_frequency_unit,
-  } from './frequency-units'
+  } from './frequency-units.ts'
   import FrequencyUnitSelect from './FrequencyUnitSelect.svelte'
-  import { density_divisor, NORMALIZATION_MODES } from './helpers'
+  import { density_divisor, NORMALIZATION_MODES } from './helpers.ts'
   import {
     broaden_spectrum,
     peak_mode_indices,
     spectrum_kind_label,
     spectrum_sticks,
     to_transmittance,
-  } from './ir-raman'
+  } from './ir-raman.ts'
   import type {
     FrequencyUnit,
     NormalizationMode,
     SpectrumKind,
     SpectrumPresentation,
     VibrationalSpectrum,
-  } from './types'
+  } from './types.ts'
 
   let {
     spectrum,
@@ -387,7 +387,7 @@
     pointer-events: none;
   }
   .value {
-    font-family: var(--font-mono, monospace);
+    font-family: var(--font-mono);
     font-size: 0.9em;
     text-align: right;
   }

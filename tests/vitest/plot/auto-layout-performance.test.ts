@@ -1,7 +1,7 @@
-import { clear_text_metrics_cache } from '#lib/plot/core/text-metrics.js'
-import { type MeasuredAxis, resolve_tick_layout } from '#lib/plot/core/tick-layout.js'
+import { clear_text_metrics_cache } from '#lib/plot/core/text-metrics.ts'
+import { type MeasuredAxis, resolve_tick_layout } from '#lib/plot/core/tick-layout.ts'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
-import { mock_canvas_context } from '../setup'
+import { mock_canvas_context } from '../setup.ts'
 
 const CI_MULTIPLIER = [`true`, `1`].includes(process.env.CI ?? ``) ? 5 : 1
 const AXIS_SIZE = 1200

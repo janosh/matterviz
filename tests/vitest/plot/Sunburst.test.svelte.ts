@@ -1,10 +1,10 @@
 import Sunburst from '#lib/plot/sunburst/Sunburst.svelte'
-import { HierarchyChartState } from '#lib/plot/core/utils/hierarchy-state.svelte.js'
-import type { PositionedArc, SunburstNode } from '#lib/plot/index.js'
-import { PLOT_COLORS } from '#lib/colors/index.js'
+import { HierarchyChartState } from '#lib/plot/core/utils/hierarchy-state.svelte.ts'
+import type { PositionedArc, SunburstNode } from '#lib/plot/index.ts'
+import { PLOT_COLORS } from '#lib/colors/index.ts'
 import { type ComponentProps, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { expect_a1_hover, tree } from './hierarchy-fixtures'
+import { expect_a1_hover, tree } from './hierarchy-fixtures.ts'
 import {
   count_attribute_updates,
   export_via_pane,
@@ -15,7 +15,7 @@ import {
   mouse,
   query,
   with_measured_text,
-} from '../setup'
+} from '../setup.ts'
 
 // 8 siblings spanning 1..8, for the 'Other' bucketing options
 const long_tail: SunburstNode[] = Array.from({ length: 8 }, (_item, idx) => ({

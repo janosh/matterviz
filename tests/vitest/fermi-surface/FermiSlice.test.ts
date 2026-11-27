@@ -3,17 +3,17 @@ import type {
   FermiSliceData,
   FermiSurfaceData,
   SpinChannel,
-} from '#lib/fermi-surface/types.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
+} from '#lib/fermi-surface/types.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import { createRawSnippet, mount, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, mount_sized } from '../setup'
+import { bind_props, doc_query, mount_sized } from '../setup.ts'
 import {
   BOX_TRI_FACES,
   BOX_VERTICES,
   make_fermi_isosurface,
   make_fermi_surface,
-} from '../test-fixtures'
+} from '../test-fixtures.ts'
 
 // Box-shaped Fermi surface data with one sheet per band (and spin, when given)
 const create_mock_fermi_data = (

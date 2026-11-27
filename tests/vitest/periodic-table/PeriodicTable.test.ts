@@ -1,24 +1,32 @@
 import type { ChemicalElement, ElementCategory } from '#lib'
-import element_data from '#lib/element/data.js'
+import element_data from '#lib/element/data.ts'
 import PeriodicTable from '#lib/periodic-table/PeriodicTable.svelte'
-import { DEFAULT_CATEGORY_COLORS } from '#lib/colors/index.js'
-import { ELEM_HEATMAP_LABELS } from '#lib/labels.js'
-import * as math from '#lib/math.js'
-import { colors, selected } from '#lib/state.svelte.js'
+import { DEFAULT_CATEGORY_COLORS } from '#lib/colors/index.ts'
+import { ELEM_HEATMAP_LABELS } from '#lib/labels.ts'
+import * as math from '#lib/math.ts'
+import { colors, selected } from '#lib/state.svelte.ts'
 import PeriodicTableControls from '#site/PeriodicTableControls.svelte'
 import PeriodicTableDemo from '#site/PeriodicTableDemo.svelte'
 import type { ComponentProps } from 'svelte'
 import { createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, pin_cycle, keydown, mouse, query, set_input } from '../setup'
-import { CATEGORY_COUNTS } from '../test-fixtures'
+import {
+  bind_props,
+  doc_query,
+  pin_cycle,
+  keydown,
+  mouse,
+  query,
+  set_input,
+} from '../setup.ts'
+import { CATEGORY_COUNTS } from '../test-fixtures.ts'
 
 const { page, replace_url } = vi.hoisted(() => ({
   page: { url: new URL(`http://localhost/periodic-table`) },
   replace_url: vi.fn(async () => {}),
 }))
 vi.mock(`$app/state`, () => ({ page }))
-vi.mock(`#site/state.svelte.js`, () => ({ replace_url }))
+vi.mock(`#site/state.svelte.ts`, () => ({ replace_url }))
 
 const mouseenter = new MouseEvent(`mouseenter`)
 const mouseleave = new MouseEvent(`mouseleave`)

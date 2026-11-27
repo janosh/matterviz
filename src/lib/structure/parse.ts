@@ -1,25 +1,25 @@
-import { display_idx, plural } from '#lib/labels.js'
-import { numeric_sites } from './site'
-import type { OptimadeStructure } from '#lib/api/optimade.js'
-import { AIMS_GEOMETRY_REGEX, VASP_FILES_REGEX, XYZ_EXTXYZ_REGEX } from '#lib/constants.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import { ELEM_SYMBOLS } from '#lib/element/types.js'
-import { coerce_elem_symbol, is_elem_symbol, species_symbol } from '#lib/element/helpers.js'
-import { strip_compression_extensions } from '#lib/io/decompress.js'
-import { is_pbc, type Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import type { AnyStructure, Crystal, Site, Species } from '#lib/structure/index.js'
-import { shift_bonds_for_moved_sites } from '#lib/structure/bonding.js'
+import { display_idx, plural } from '#lib/labels.ts'
+import { numeric_sites } from './site.ts'
+import type { OptimadeStructure } from '#lib/api/optimade.ts'
+import { AIMS_GEOMETRY_REGEX, VASP_FILES_REGEX, XYZ_EXTXYZ_REGEX } from '#lib/constants.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import { ELEM_SYMBOLS } from '#lib/element/types.ts'
+import { coerce_elem_symbol, is_elem_symbol, species_symbol } from '#lib/element/helpers.ts'
+import { strip_compression_extensions } from '#lib/io/decompress.ts'
+import { is_pbc, type Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import type { AnyStructure, Crystal, Site, Species } from '#lib/structure/index.ts'
+import { shift_bonds_for_moved_sites } from '#lib/structure/bonding.ts'
 import {
   is_lammps_data_content,
   is_lammps_dump_content,
-} from '#lib/structure/format-detect.js'
-import { is_aims_content, is_qe_content, parse_aims, parse_qe } from './parsers/dft-inputs'
-import { parse_lammps_data, parse_lammps_dump } from '#lib/structure/parsers/lammps.js'
-import { is_mmcif_content, parse_mmcif } from '#lib/structure/parsers/mmcif.js'
-import { parse_mol } from '#lib/structure/parsers/mol.js'
-import { mol2_has_lattice, parse_mol2 } from '#lib/structure/parsers/mol2.js'
-import { parse_pdb, pdb_has_lattice } from '#lib/structure/parsers/pdb.js'
+} from '#lib/structure/format-detect.ts'
+import { is_aims_content, is_qe_content, parse_aims, parse_qe } from './parsers/dft-inputs.ts'
+import { parse_lammps_data, parse_lammps_dump } from '#lib/structure/parsers/lammps.ts'
+import { is_mmcif_content, parse_mmcif } from '#lib/structure/parsers/mmcif.ts'
+import { parse_mol } from '#lib/structure/parsers/mol.ts'
+import { mol2_has_lattice, parse_mol2 } from '#lib/structure/parsers/mol2.ts'
+import { parse_pdb, pdb_has_lattice } from '#lib/structure/parsers/pdb.ts'
 import {
   assert_cell_lengths,
   capitalize_symbol,
@@ -46,24 +46,24 @@ import {
   split_cif_tokens,
   split_cif_values,
   vec3_from_values,
-} from '#lib/structure/parsers/shared.js'
+} from '#lib/structure/parsers/shared.ts'
 import {
   apply_axis_scale,
   lines_cursor,
   parse_vasp_header,
-} from '#lib/structure/parsers/vasp-header.js'
-import { wrap_to_unit_cell } from '#lib/structure/pbc.js'
-import { make_site } from '#lib/structure/site.js'
-import { ADP_COMPONENTS, ADP_KEY } from '#lib/structure/thermal-ellipsoids.js'
-import { is_xyz_atom_line, TextLines } from '#lib/trajectory/helpers.js'
-import { create_warning_collector, parse_warn } from '#lib/trajectory/parse/shared.js'
+} from '#lib/structure/parsers/vasp-header.ts'
+import { wrap_to_unit_cell } from '#lib/structure/pbc.ts'
+import { make_site } from '#lib/structure/site.ts'
+import { ADP_COMPONENTS, ADP_KEY } from '#lib/structure/thermal-ellipsoids.ts'
+import { is_xyz_atom_line, TextLines } from '#lib/trajectory/helpers.ts'
+import { create_warning_collector, parse_warn } from '#lib/trajectory/parse/shared.ts'
 // One extXYZ implementation for both the single-structure and trajectory readers
-import { build_xyz_frame, index_xyz_frames } from '#lib/trajectory/parse/xyz.js'
-import { parse_leading_num, is_finite_number } from '#lib/utils.js'
+import { build_xyz_frame, index_xyz_frames } from '#lib/trajectory/parse/xyz.ts'
+import { parse_leading_num, is_finite_number } from '#lib/utils.ts'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import { load as yaml_load } from 'js-yaml'
 
-export { is_structure_file } from '#lib/structure/format-detect.js'
+export { is_structure_file } from '#lib/structure/format-detect.ts'
 
 // Format parsers throw local errors (the dispatcher adds filename context); recoverable issues
 // such as skipped atoms go to parse_warn, collected by the file viewer

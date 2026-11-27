@@ -1,7 +1,7 @@
 <script lang="ts">
   import { motion_duration } from 'svelte-widgets/effects'
   import { fade } from 'svelte/transition'
-  import type { WheelZoomGate } from './wheel-zoom.svelte'
+  import type { WheelZoomGate } from './wheel-zoom.svelte.ts'
 
   // Brief notice when a WheelZoomGate let a plain wheel scroll the page. Click-through, and
   // mounted while hidden so the polite live region exists before its first message.

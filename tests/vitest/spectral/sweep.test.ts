@@ -1,8 +1,8 @@
 // Sweeps (spectral/sweep): validation, computed and supplied descriptors, JSON normalization
-import type { ElementSymbol } from '#lib/element/types.js'
-import type { BandGridData } from '#lib/fermi-surface/types.js'
-import type { Matrix3x3 } from '#lib/math.js'
-import type { Pbc } from '#lib/structure/index.js'
+import type { ElementSymbol } from '#lib/element/types.ts'
+import type { BandGridData } from '#lib/fermi-surface/types.ts'
+import type { Matrix3x3 } from '#lib/math.ts'
+import type { Pbc } from '#lib/structure/index.ts'
 import {
   compute_descriptor,
   descriptor_lines,
@@ -18,11 +18,11 @@ import {
   series_spacing,
   validate_sweep,
   volume_per_atom,
-} from '#lib/spectral/sweep.js'
-import type { DescriptorSpec, Sweep } from '#lib/spectral/sweep.js'
-import type { DosData, ElectronicDos } from '#lib/spectral/types.js'
+} from '#lib/spectral/sweep.ts'
+import type { DescriptorSpec, Sweep } from '#lib/spectral/sweep.ts'
+import type { DosData, ElectronicDos } from '#lib/spectral/types.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { IDENTITY_MATRIX3, make_crystal } from '../test-fixtures'
+import { IDENTITY_MATRIX3, make_crystal } from '../test-fixtures.ts'
 
 // fcc primitive cell (a = 4 Å) with one atom: nearest neighbours at a/√2
 // oxfmt-ignore

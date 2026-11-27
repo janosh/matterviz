@@ -2,25 +2,22 @@
   import { format_num } from 'svelte-widgets/format'
   import { browser } from '$app/env'
   import DragOverlay from 'svelte-widgets/DragOverlay.svelte'
-  import { open_material } from '#lib/file-viewer/open.js'
-  import { apply_structure_material } from '#lib/structure/material.js'
+  import { open_material } from '#lib/file-viewer/open.ts'
+  import { apply_structure_material } from '#lib/structure/material.ts'
   import FilePicker from '#lib/FilePicker.svelte'
-  import { auto_color_config } from '#lib/isosurface/coloring.js'
-  import type {
-    IsosurfaceLayer,
-    IsosurfaceSettings,
-    VolumetricData,
-    VolumetricFileData,
-  } from '#lib/isosurface/types.js'
+  import { auto_color_config } from '#lib/isosurface/coloring.ts'
   import {
+    type IsosurfaceLayer,
+    type IsosurfaceSettings,
+    type VolumetricData,
+    type VolumetricFileData,
     DEFAULT_ISOSURFACE_SETTINGS,
     format_data_value,
     label_file_volumes,
-  } from '#lib/isosurface/types.js'
-  import { volumetric_files } from '#site/isosurfaces.js'
-  import { latest_load, replace_url, url_param } from '#site/state.svelte.js'
-  import type { AnyStructure } from 'matterviz'
-  import { Structure } from 'matterviz'
+  } from '#lib/isosurface/types.ts'
+  import { volumetric_files } from '#site/isosurfaces.ts'
+  import { latest_load, replace_url, url_param } from '#site/state.svelte.ts'
+  import { type AnyStructure, Structure } from 'matterviz'
   import { untrack } from 'svelte'
   import { to_error } from 'svelte-widgets/utils'
 

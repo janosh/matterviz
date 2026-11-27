@@ -1,10 +1,10 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { element_by_symbol, type ElementSymbol } from '#lib/element/index.js'
-  import { humanize } from '#lib/labels.js'
-  import { array_extent } from '#lib/math.js'
-  import { sanitize_formula, sanitize_html } from '#lib/sanitize.js'
-  import { TooltipContent, TooltipValue } from '#lib/tooltip/index.js'
+  import { element_by_symbol, type ElementSymbol } from '#lib/element/index.ts'
+  import { humanize } from '#lib/labels.ts'
+  import { array_extent } from '#lib/math.ts'
+  import { sanitize_formula, sanitize_html } from '#lib/sanitize.ts'
+  import { TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
   import type {
     BinaryPhaseDiagram,
     CompUnit,
@@ -14,8 +14,8 @@
     PhaseHoverInfo,
     TemperatureBand,
     TempUnit,
-  } from './types'
-  import { format_label_html } from '#lib/composition/formula-markup.js'
+  } from './types.ts'
+  import { format_label_html } from '#lib/composition/formula-markup.ts'
   import {
     boundary_description,
     lever_rule_rows,
@@ -26,8 +26,8 @@
     region_label,
     status_color,
     VERDICT_STYLES,
-  } from './diagram'
-  import { convert_temp, format_composition, temp_delta } from './utils'
+  } from './diagram.ts'
+  import { convert_temp, format_composition, temp_delta } from './utils.ts'
 
   let {
     hover_info,

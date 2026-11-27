@@ -3,26 +3,26 @@
 // Frames hold the light data up front and may get their heavy data (band grids, spectra) from
 // the sweep's loader on demand. Descriptors are per-frame scalars plotted against the axis: a frame's
 // supplied value wins, built-in ones are computed from its data when it supplies none.
-import { is_elem_symbol } from '#lib/element/helpers.js'
-import type { ElementSymbol } from '#lib/element/types.js'
-import { normalize_band_grid, normalize_fermi_surface } from '#lib/fermi-surface/parse.js'
-import type { BandGridData, FermiSurfaceData } from '#lib/fermi-surface/types.js'
-import { add, create_lattice_converters, det_3x3, pbc_dist, scale } from '#lib/math.js'
-import type { LatticeConverters } from '#lib/math.js'
-import type { Crystal, Pbc } from '#lib/structure/index.js'
-import { is_structure_like, structure_from_json } from '#lib/structure/parse.js'
-import { is_crystal } from '#lib/structure/validation.js'
-import { JSON_KINDS } from '#lib/utils.js'
+import { is_elem_symbol } from '#lib/element/helpers.ts'
+import type { ElementSymbol } from '#lib/element/types.ts'
+import { normalize_band_grid, normalize_fermi_surface } from '#lib/fermi-surface/parse.ts'
+import type { BandGridData, FermiSurfaceData } from '#lib/fermi-surface/types.ts'
+import { add, create_lattice_converters, det_3x3, pbc_dist, scale } from '#lib/math.ts'
+import type { LatticeConverters } from '#lib/math.ts'
+import type { Crystal, Pbc } from '#lib/structure/index.ts'
+import { is_structure_like, structure_from_json } from '#lib/structure/parse.ts'
+import { is_crystal } from '#lib/structure/validation.ts'
+import { JSON_KINDS } from '#lib/utils.ts'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
-import { normalize_band_structure, normalize_dos } from './helpers'
-import { normalize_mode_values } from './mode-values'
+import { normalize_band_structure, normalize_dos } from './helpers.ts'
+import { normalize_mode_values } from './mode-values.ts'
 import type {
   BaseBandStructure,
   DosData,
   PhononDos,
   PhononSpectra,
   SpectraRecords,
-} from './types'
+} from './types.ts'
 
 export interface SweepAxis {
   key: string // e.g. `pressure`

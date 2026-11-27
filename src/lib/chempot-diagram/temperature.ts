@@ -2,9 +2,9 @@ import { value_key } from 'svelte-widgets/utils'
 import {
   analyze_temperature_data,
   filter_entries_at_temperature,
-} from '#lib/convex-hull/helpers.js'
-import type { PhaseData } from '#lib/convex-hull/types.js'
-import { CHEMPOT_DEFAULTS, type ChemPotDiagramConfig } from './types'
+} from '#lib/convex-hull/helpers.ts'
+import type { PhaseData } from '#lib/convex-hull/types.ts'
+import { CHEMPOT_DEFAULTS, type ChemPotDiagramConfig } from './types.ts'
 
 interface TempFilterPayload {
   has_temp_data: boolean

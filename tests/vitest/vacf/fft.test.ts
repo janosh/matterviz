@@ -6,9 +6,9 @@ import {
   next_power_of_two,
   one_sided_periodogram,
   time_series_window,
-} from '#lib/fft.js'
+} from '#lib/fft.ts'
 import { describe, expect, it } from 'vite-plus/test'
-import { make_rng, max_abs_error } from './helpers'
+import { make_rng, max_abs_error } from './helpers.ts'
 
 // O(n^2) reference transform, same sign convention as fft_in_place
 function naive_dft(real: readonly number[], imaginary: readonly number[]) {

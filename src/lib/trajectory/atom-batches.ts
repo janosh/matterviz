@@ -1,14 +1,14 @@
 // Bounded numeric atom reads for spatial analysis.
-import { display_idx } from '#lib/labels.js'
-import { element_by_symbol } from '#lib/element/data.js'
-import type { ElementSymbol } from '#lib/element/types.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import { finite_vec3_from_values, partition_point } from '#lib/math.js'
-import type { Pbc } from '#lib/structure/index.js'
-import { site_stride, vector_offset } from '#lib/structure/site.js'
-import type { TrajectoryRunSignal } from './index'
-import type { NumericFrame } from './frame'
-import { element_from_atomic_number, symbol_to_atomic_number } from '#lib/element/helpers.js'
+import { display_idx } from '#lib/labels.ts'
+import { element_by_symbol } from '#lib/element/data.ts'
+import type { ElementSymbol } from '#lib/element/types.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import { finite_vec3_from_values, partition_point } from '#lib/math.ts'
+import type { Pbc } from '#lib/structure/index.ts'
+import { site_stride, vector_offset } from '#lib/structure/site.ts'
+import type { TrajectoryRunSignal } from './index.ts'
+import type { NumericFrame } from './frame.ts'
+import { element_from_atomic_number, symbol_to_atomic_number } from '#lib/element/helpers.ts'
 
 export const ATOM_BATCH_SIZE = 65_536
 // Indexed by atomic number (packed sites' bytes): typed tables, since reading the element

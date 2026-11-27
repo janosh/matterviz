@@ -1,20 +1,20 @@
 <script lang="ts">
-  import { resolve_computed_color } from '#lib/colors/index.js'
-  import type { Vec2 } from '#lib/math.js'
+  import { resolve_computed_color } from '#lib/colors/index.ts'
+  import type { Vec2 } from '#lib/math.ts'
   import ColorBar from '#lib/plot/core/components/ColorBar.svelte'
-  import { to_color_scale_config } from '#lib/plot/core/scales.js'
-  import type { ColorScale } from '#lib/plot/core/types.js'
+  import { to_color_scale_config } from '#lib/plot/core/scales.ts'
+  import type { ColorScale } from '#lib/plot/core/types.ts'
   import type { ComponentProps } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
-  import type { SliceResult } from './slice'
+  import type { SliceResult } from './slice.ts'
   import {
     contour_segments,
     DEFAULT_SLICE_SCHEME,
     resolve_contour_thresholds,
     resolve_slice_value_range,
     slice_to_rgba,
-  } from './slice-rendering'
-  import type { VolumeSliceMode } from './slice-rendering'
+  } from './slice-rendering.ts'
+  import type { VolumeSliceMode } from './slice-rendering.ts'
 
   let {
     slice,

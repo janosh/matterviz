@@ -4,16 +4,16 @@
 // mouse handling, sizing and render scheduling behind ConvexHullCanvas.
 import { create_flash } from 'svelte-widgets/browser'
 import { clamp } from 'svelte-widgets/utils'
-import { create_canvas_surface } from '#lib/canvas-surface.svelte.js'
-import type { ColorScale } from '#lib/plot/core/types.js'
+import { create_canvas_surface } from '#lib/canvas-surface.svelte.ts'
+import type { ColorScale } from '#lib/plot/core/types.ts'
 import { create_pulse_animation } from 'svelte-widgets/effects'
-import type { ElementSymbol } from '#lib/element/index.js'
-import { open_material } from '#lib/file-viewer/open.js'
-import { raw_file_drop_zone } from '#lib/io/index.js'
-import type { AnyStructure } from '#lib/structure/index.js'
-import { viewer_keys } from '#lib/shortcuts.js'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import { open_material } from '#lib/file-viewer/open.ts'
+import { raw_file_drop_zone } from '#lib/io/index.ts'
+import type { AnyStructure } from '#lib/structure/index.ts'
+import { viewer_keys } from 'svelte-widgets/attachments'
 import { createAttachmentKey } from 'svelte/attachments'
-import * as draw from './canvas-draw'
+import * as draw from './canvas-draw.ts'
 import {
   build_entry_tooltip_text,
   current_entry,
@@ -22,8 +22,8 @@ import {
   highlight_matcher,
   merge_highlight_style,
   same_entry,
-} from './helpers'
-import { process_hull_entries } from './thermodynamics'
+} from './helpers.ts'
+import { process_hull_entries } from './thermodynamics.ts'
 import type {
   ConvexHullConfig,
   ConvexHullEntry,
@@ -32,7 +32,7 @@ import type {
   HoverData3D,
   PhaseData,
   PhaseEntriesLoadData,
-} from './types'
+} from './types.ts'
 
 interface HullSelectionInputs {
   entries: () => PhaseData[] // raw entries, for the structure lookup

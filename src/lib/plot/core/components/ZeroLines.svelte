@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { CartesianFrame } from '#lib/plot/core/cartesian-frame.svelte.js'
-  import type { FacetAxis } from '#lib/plot/core/facets.js'
-  import { get_scale_type_name, is_time_scale } from '#lib/plot/core/types.js'
-  import { plot_area_line } from '#lib/plot/core/layout.js'
+  import type { CartesianFrame } from '#lib/plot/core/cartesian-frame.svelte.ts'
+  import type { FacetAxis } from '#lib/plot/core/facets.ts'
+  import { get_scale_type_name, is_time_scale } from '#lib/plot/core/types.ts'
+  import { plot_area_line } from '#lib/plot/core/layout.ts'
 
   let {
     frame,

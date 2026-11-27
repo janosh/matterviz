@@ -26,20 +26,19 @@
 // `{ "format": ..., "paths": { "vacancy": { "images": [...] }, "interstitial": [...] } }`.
 // A `paths` entry is either a full path object or a bare image array.
 
-import { display_idx } from '#lib/labels.js'
-import type { Vec3 } from '#lib/math.js'
-import { finite_vec3_from_values } from '#lib/math.js'
-import type { AnyStructure } from '#lib/structure/index.js'
-import { parse_structure_file } from '#lib/structure/parse.js'
+import { display_idx } from '#lib/labels.ts'
+import { type Vec3, finite_vec3_from_values } from '#lib/math.ts'
+import type { AnyStructure } from '#lib/structure/index.ts'
+import { parse_structure_file } from '#lib/structure/parse.ts'
 import {
   has_multiple_xyz_frames,
   iter_xyz_frames,
   TextLines,
-} from '#lib/trajectory/helpers.js'
-import { create_warning_collector, parse_warn } from '#lib/trajectory/parse/shared.js'
-import { build_xyz_frame, parse_xyz_comment_metadata } from '#lib/trajectory/parse/xyz.js'
-import type { NebImage, ReactionPath } from './index'
-import { assert_path } from './reaction-path'
+} from '#lib/trajectory/helpers.ts'
+import { create_warning_collector, parse_warn } from '#lib/trajectory/parse/shared.ts'
+import { build_xyz_frame, parse_xyz_comment_metadata } from '#lib/trajectory/parse/xyz.ts'
+import type { NebImage, ReactionPath } from './index.ts'
+import { assert_path } from './reaction-path.ts'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
 
 export const REACTION_PATH_FORMAT = `matterviz-reaction-path`

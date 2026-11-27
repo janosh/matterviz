@@ -1,15 +1,21 @@
 import ColorBar from '#lib/plot/core/components/ColorBar.svelte'
 import ColorBarDecoration from '#lib/plot/core/components/ColorBarDecoration.svelte'
-import * as text_metrics from '#lib/plot/core/text-metrics.js'
-import { create_colorbar_decoration } from '#lib/plot/core/placed-decoration.svelte.js'
-import type { PlacedDecoration } from '#lib/plot/core/placed-decoration.svelte.js'
-import type { Vec2 } from '#lib/math.js'
-import { type D3InterpolateName, get_d3_interpolator } from '#lib/colors/index.js'
-import type { AxisOption, ColorScaleOption, ScaleType } from '#lib/plot/core/types.js'
+import * as text_metrics from '#lib/plot/core/text-metrics.ts'
+import { create_colorbar_decoration } from '#lib/plot/core/placed-decoration.svelte.ts'
+import type { PlacedDecoration } from '#lib/plot/core/placed-decoration.svelte.ts'
+import type { Vec2 } from '#lib/math.ts'
+import { type D3InterpolateName, get_d3_interpolator } from '#lib/colors/index.ts'
+import type { AxisOption, ColorScaleOption, ScaleType } from '#lib/plot/core/types.ts'
 import * as d3_sc from 'd3-scale-chromatic'
 import { mount, tick, unmount } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, mount_in_test, query, trigger_resize_observer } from '../setup'
+import {
+  bind_props,
+  doc_query,
+  mount_in_test,
+  query,
+  trigger_resize_observer,
+} from '../setup.ts'
 
 const mount_bar = (props: Record<string, unknown>) => {
   const component = mount(ColorBar, { target: document.body, props })

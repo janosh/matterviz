@@ -1,9 +1,9 @@
-import { pad_rect, point_in_rect, rects_overlap, type Rect } from '#lib/plot/core/layout.js'
+import { pad_rect, point_in_rect, rects_overlap, type Rect } from '#lib/plot/core/layout.ts'
 import type {
   Obstacle,
   ReferenceAnnotationCandidate,
   ReferenceAnnotationDecorationItem,
-} from './types'
+} from './types.ts'
 
 const OBSTACLE_PENALTY = 10_000
 const PREFERENCE_PENALTY = 0.001

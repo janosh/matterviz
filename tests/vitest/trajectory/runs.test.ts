@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { BondFrame, prepare_bond_placements } from '#lib/structure/bond-rendering.js'
+import { BondFrame, prepare_bond_placements } from '#lib/structure/bond-rendering.ts'
 import {
   create_numeric_md_frame,
   encode_frame,
@@ -9,29 +9,29 @@ import {
   materialize_frame_result,
   select_frame_channels,
   wrap_frame_coordinates,
-} from '#lib/trajectory/frame.js'
-import { normalize_fractional_coords } from '#lib/structure/parse.js'
+} from '#lib/trajectory/frame.ts'
+import { normalize_fractional_coords } from '#lib/structure/parse.ts'
 import {
   snapshot_topologies,
   numeric_sites,
   site_count,
   get_site,
-} from '#lib/structure/site.js'
-import { characteristic_atom_spacing, get_element_counts } from '#lib/structure/density.js'
-import { has_usable_lattice, is_crystal } from '#lib/structure/validation.js'
+} from '#lib/structure/site.ts'
+import { characteristic_atom_spacing, get_element_counts } from '#lib/structure/density.ts'
+import { has_usable_lattice, is_crystal } from '#lib/structure/validation.ts'
 import {
   get_colorable_property_keys,
   structure_has_selective_dynamics,
-} from '#lib/structure/atom-properties.js'
-import { get_structure_vector_keys, prepare_vector_geometry } from '#lib/structure/vectors.js'
-import { compute_bonds } from '#lib/structure/bonding.js'
+} from '#lib/structure/atom-properties.ts'
+import { get_structure_vector_keys, prepare_vector_geometry } from '#lib/structure/vectors.ts'
+import { compute_bonds } from '#lib/structure/bonding.ts'
 import {
   display_frame_bytes,
   display_frame_transfers,
   FramePreparer,
-} from '#lib/trajectory/prepare.js'
-import { DEFAULTS } from '#lib/settings.js'
-import { frame_atom_batch } from '#lib/trajectory/atom-batches.js'
+} from '#lib/trajectory/prepare.ts'
+import { DEFAULTS } from '#lib/settings.ts'
+import { frame_atom_batch } from '#lib/trajectory/atom-batches.ts'
 // Every TrajectoryRun implementation against one contract table: frame_count, preview,
 // read_frame (sync vs async, range, abort), collect_positions parity with the memory run on
 // identical data, progressive properties and dispose semantics.
@@ -39,21 +39,21 @@ import type {
   CollectPositionsOptions,
   ParseProgress,
   TrajectoryFrame,
-} from '#lib/trajectory/index.js'
-import { open_trajectory } from '#lib/trajectory/open.js'
-import { trajectory_from_frames } from '#lib/trajectory/runs/memory.js'
-import type { SyncRunSource, TrajectoryRun } from '#lib/trajectory/run.js'
-import { summarize_run, sync_run, TrajectoryProperties } from '#lib/trajectory/run.js'
-import { buffer_source } from '#lib/trajectory/parse/ase.js'
-import { index_xyz_file, parse_xyz_trajectory } from '#lib/trajectory/parse/xyz.js'
-import { create_warning_collector, post_new_warnings } from '#lib/trajectory/parse/shared.js'
-import { host_read_concurrency, host_run } from '#lib/trajectory/runs/host.js'
-import { indexed_text_run } from '#lib/trajectory/runs/indexed-text.js'
-import { serve_run_over_port, worker_run } from '#lib/trajectory/runs/worker.js'
+} from '#lib/trajectory/index.ts'
+import { open_trajectory } from '#lib/trajectory/open.ts'
+import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
+import type { SyncRunSource, TrajectoryRun } from '#lib/trajectory/run.ts'
+import { summarize_run, sync_run, TrajectoryProperties } from '#lib/trajectory/run.ts'
+import { buffer_source } from '#lib/trajectory/parse/ase.ts'
+import { index_xyz_file, parse_xyz_trajectory } from '#lib/trajectory/parse/xyz.ts'
+import { create_warning_collector, post_new_warnings } from '#lib/trajectory/parse/shared.ts'
+import { host_read_concurrency, host_run } from '#lib/trajectory/runs/host.ts'
+import { indexed_text_run } from '#lib/trajectory/runs/indexed-text.ts'
+import { serve_run_over_port, worker_run } from '#lib/trajectory/runs/worker.ts'
 import { describe, expect, it, onTestFinished, test, vi } from 'vite-plus/test'
-import { max_abs_error, max_rel_error } from '../numeric-helpers'
-import { make_trajectory_frame, read_binary_test_file } from '../test-fixtures'
-import { synthetic_extxyz } from './fixtures'
+import { max_abs_error, max_rel_error } from '../numeric-helpers.ts'
+import { make_trajectory_frame, read_binary_test_file } from '../test-fixtures.ts'
+import { synthetic_extxyz } from './fixtures.ts'
 
 const N_FRAMES = 40
 const N_ATOMS = 27

@@ -1,11 +1,11 @@
-import { encode_frame } from '#lib/trajectory/frame.js'
-import { collect_trajectory_rdf, rdf_shell } from '#lib/rdf/compute-trajectory-rdf.js'
-import type { Crystal } from '#lib/structure/index.js'
-import type { TrajectoryRun } from '#lib/trajectory/index.js'
-import { trajectory_from_frames } from '#lib/trajectory/runs/memory.js'
+import { encode_frame } from '#lib/trajectory/frame.ts'
+import { collect_trajectory_rdf, rdf_shell } from '#lib/rdf/compute-trajectory-rdf.ts'
+import type { Crystal } from '#lib/structure/index.ts'
+import type { TrajectoryRun } from '#lib/trajectory/index.ts'
+import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { FCC_LATTICE_CONST, make_fcc } from '../structure-id/lattices'
-import { make_crystal, make_rocksalt } from '../test-fixtures'
+import { FCC_LATTICE_CONST, make_fcc } from '../structure-id/lattices.ts'
+import { make_crystal, make_rocksalt } from '../test-fixtures.ts'
 
 const run_of = (structures: Crystal[]) =>
   trajectory_from_frames(structures.map((structure, step) => ({ step, structure })))

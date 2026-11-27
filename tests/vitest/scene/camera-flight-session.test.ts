@@ -1,11 +1,11 @@
-import type { CameraPose } from '#lib/scene/camera-flight.js'
-import type { FlightTimeline } from '#lib/scene/camera-flight-session.js'
-import { create_camera_flight_session } from '#lib/scene/camera-flight-session.js'
+import type { CameraPose } from '#lib/scene/camera-flight.ts'
+import type { FlightTimeline } from '#lib/scene/camera-flight-session.ts'
+import { create_camera_flight_session } from '#lib/scene/camera-flight-session.ts'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { PerspectiveCamera, Vector3 } from 'three/webgpu'
 import { expect, it, vi } from 'vite-plus/test'
-import { flight_controller } from './mount'
+import { flight_controller } from './mount.ts'
 
 // `blocked_idx`: preparing that MD frame hangs until `pending` resolves, ignoring cancellation
 function setup(blocked_idx?: number) {

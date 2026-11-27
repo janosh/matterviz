@@ -1,7 +1,7 @@
-import { plot_color } from '#lib/colors/index.js'
-import type { BarSeries } from '#lib/plot/core/types.js'
-import type { BondAngleData } from './compute-bond-angles'
-import type { BondAngleNormalizeMode, BondAngleSplitMode } from './index'
+import { plot_color } from '#lib/colors/index.ts'
+import type { BarSeries } from '#lib/plot/core/types.ts'
+import type { BondAngleData } from './compute-bond-angles.ts'
+import type { BondAngleNormalizeMode, BondAngleSplitMode } from './index.ts'
 
 // All fields optional so the type stays mutually assignable with Record<string, unknown>,
 // which BarPlot's snippet and handler props require. Readers fall back to the prop.

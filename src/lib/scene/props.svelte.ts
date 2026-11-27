@@ -1,10 +1,9 @@
 import { clamp } from 'svelte-widgets/utils'
-import type { Vec3 } from '#lib/math.js'
-import { to_radians } from '#lib/math.js'
-import { type CameraProjection, DEFAULTS } from '#lib/settings.js'
+import { type Vec3, to_radians } from '#lib/math.ts'
+import { type CameraProjection, DEFAULTS } from '#lib/settings.ts'
 import { untrack } from 'svelte'
 import { type Camera, OrthographicCamera, type Scene, type Vector3 } from 'three/webgpu'
-import type { GizmoOptions } from './gizmo'
+import type { GizmoOptions } from './gizmo.ts'
 
 // Reactive page visibility to pause auto-rotation in hidden tabs, which desktop embedders
 // (Tauri) often don't throttle, leaving auto-rotating canvases burning GPU

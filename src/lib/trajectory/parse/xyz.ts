@@ -1,11 +1,11 @@
-import { display_idx } from '#lib/labels.js'
+import { display_idx } from '#lib/labels.ts'
 import {
   element_from_atomic_number,
   element_from_lammps_type,
   symbol_to_atomic_number,
-} from '#lib/element/helpers.js'
-import type { ElementSymbol } from '#lib/element/types.js'
-import { BOHR_TO_ANGSTROM, HARTREE_TO_EV } from '#lib/constants.js'
+} from '#lib/element/helpers.ts'
+import type { ElementSymbol } from '#lib/element/types.ts'
+import { BOHR_TO_ANGSTROM, HARTREE_TO_EV } from '#lib/constants.ts'
 import {
   cell_to_lattice_matrix,
   is_finite_matrix3x3,
@@ -14,11 +14,12 @@ import {
   is_finite_vec3,
   type Matrix3x3,
   transpose_3x3,
-} from '#lib/math.js'
-import { parse_leading_num, yield_turn } from '#lib/utils.js'
-import { LineScanner, parse_float_token } from '#lib/structure/parsers/shared.js'
-import type { Pbc } from '#lib/structure/pbc.js'
-import type { ExtxyzColumn, XyzFrameSpec } from '#lib/trajectory/helpers.js'
+} from '#lib/math.ts'
+import { parse_leading_num } from '#lib/utils.ts'
+import { yield_turn } from 'svelte-widgets/utils'
+import { LineScanner, parse_float_token } from '#lib/structure/parsers/shared.ts'
+import type { Pbc } from '#lib/structure/pbc.ts'
+import type { ExtxyzColumn, XyzFrameSpec } from '#lib/trajectory/helpers.ts'
 import {
   compute_force_stats,
   create_plot_row_frame,
@@ -32,19 +33,15 @@ import {
   NonFiniteFrameError,
   parse_extxyz_columns,
   TextLines,
-} from '#lib/trajectory/helpers.js'
-import type { TrajectoryFrame, TrajectoryMetadata } from '#lib/trajectory/index.js'
-import { frame_property_row } from '../extract'
-import {
-  create_numeric_md_frame,
-  encode_frame,
-  type NumericFrame,
-  write_frame_vector,
-} from '../frame'
-import { MAX_STRING_CHARS } from '#lib/io/decompress.js'
-import { ase_momentum_mass, ase_velocity, type ByteSource } from './ase'
-import { ase_stress_metadata } from './shared'
-import type { ParsedTrajectory, WarnFn, WarningCollector } from './shared'
+} from '#lib/trajectory/helpers.ts'
+import type { TrajectoryFrame, TrajectoryMetadata } from '#lib/trajectory/index.ts'
+import { frame_property_row } from '../extract.ts'
+import { create_numeric_md_frame, encode_frame, write_frame_vector } from '../frame.ts'
+import type { NumericFrame } from '../frame.ts'
+import { MAX_STRING_CHARS } from '#lib/io/decompress.ts'
+import { ase_momentum_mass, ase_velocity, type ByteSource } from './ase.ts'
+import { ase_stress_metadata } from './shared.ts'
+import type { ParsedTrajectory, WarnFn, WarningCollector } from './shared.ts'
 
 function parse_extxyz_lattice(comment: string): Matrix3x3 | undefined {
   // Both quote styles, as parse_extxyz_pbc below already accepts: ASE writes double quotes but

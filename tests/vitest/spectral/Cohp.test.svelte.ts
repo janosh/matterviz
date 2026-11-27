@@ -1,12 +1,12 @@
 import Cohp from '#lib/spectral/Cohp.svelte'
-import { add_alpha, plot_color } from '#lib/colors/index.js'
-import { type CohpData, parse_cohpcar, parse_doscar } from '#lib/spectral/lobster.js'
-import type { ElectronicDos } from '#lib/spectral/types.js'
-import { lobster_samples } from '#site/electronic/lobster/index.js'
+import { add_alpha, plot_color } from '#lib/colors/index.ts'
+import { type CohpData, parse_cohpcar, parse_doscar } from '#lib/spectral/lobster.ts'
+import type { ElectronicDos } from '#lib/spectral/types.ts'
+import { lobster_samples } from '#site/electronic/lobster/index.ts'
 import { type ComponentProps, flushSync } from 'svelte'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { bind_props, fire, mount_sized, mouse, plot_svg, translate_of } from '../setup'
+import { bind_props, fire, mount_sized, mouse, plot_svg, translate_of } from '../setup.ts'
 
 // A COHPCAR with 3 Fe pairs over 5 energies from -2 to 2 eV, values cycling so curves differ
 const cohpcar = (n_spins: 1 | 2, efermi = 6.5): string => {

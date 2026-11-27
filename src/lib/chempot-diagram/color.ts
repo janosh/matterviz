@@ -1,17 +1,17 @@
-import { extract_formula_elements } from '#lib/composition/parse.js'
-import type { PhaseData } from '#lib/convex-hull/types.js'
-import { array_extent, type Vec2 } from '#lib/math.js'
-import { resolve_color_scale } from '#lib/plot/core/scales.js'
-import type { ColorScaleConfig } from '#lib/plot/core/types.js'
+import { extract_formula_elements } from '#lib/composition/parse.ts'
+import type { PhaseData } from '#lib/convex-hull/types.ts'
+import { array_extent, type Vec2 } from '#lib/math.ts'
+import { resolve_color_scale } from '#lib/plot/core/scales.ts'
+import type { ColorScaleConfig } from '#lib/plot/core/types.ts'
 import { group } from 'd3-array'
 import {
   best_form_energy_for_formula as best_form_energy,
   formula_key_from_composition,
   get_energy_stats_by_formula,
   get_min_entries_and_el_refs,
-} from './compute'
-import type { FormulaEnergyStats } from './compute'
-import type { ChemPotColorMode } from './types'
+} from './compute.ts'
+import type { FormulaEnergyStats } from './compute.ts'
+import type { ChemPotColorMode } from './types.ts'
 
 // Categorical palette for arity mode (element count), one swatch per ARITY_LABELS row
 export const ARITY_COLORS = [`#3498db`, `#2ecc71`, `#e67e22`, `#9b59b6`] as const

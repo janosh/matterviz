@@ -1,7 +1,7 @@
-import type { VacfResult } from '#lib/vacf/index.js'
-import { compute_vacf } from '#lib/vacf/compute-vacf.js'
+import type { VacfResult } from '#lib/vacf/index.ts'
+import { compute_vacf } from '#lib/vacf/compute-vacf.ts'
 import { describe, expect, it } from 'vite-plus/test'
-import { build_vacf_input, circular_motion, ideal_gas } from './helpers'
+import { build_vacf_input, circular_motion, ideal_gas } from './helpers.ts'
 
 // THz -> cm^-1, the same factor compute-vacf derives from the speed of light
 const THZ_TO_INVERSE_CM = 1e12 / (299792458 * 100)

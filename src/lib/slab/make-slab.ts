@@ -1,18 +1,18 @@
 // Build a surface slab: cleave an oriented bulk cell at a chosen termination, stack it to
 // the requested thickness and open up vacuum along the surface normal.
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import type { Crystal, Site } from '#lib/structure/index.js'
-import { wrap_frac_coord } from '#lib/structure/pbc.js'
-import { assemble_crystal, make_oriented_bulk, shorten_in_plane } from './lattice-basis'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import type { Crystal, Site } from '#lib/structure/index.ts'
+import { wrap_frac_coord } from '#lib/structure/pbc.ts'
+import { assemble_crystal, make_oriented_bulk, shorten_in_plane } from './lattice-basis.ts'
 import {
   detect_layers,
   is_symmetric_termination,
   layer_spacings,
   terminations_of_oriented_bulk,
-} from './terminations'
-import { MAX_SLAB_SITES, SLAB_DEFAULT_THICKNESS, SLAB_DEFAULT_VACUUM } from './types'
-import type { Slab, SlabOptions } from './types'
+} from './terminations.ts'
+import { MAX_SLAB_SITES, SLAB_DEFAULT_THICKNESS, SLAB_DEFAULT_VACUUM } from './types.ts'
+import type { Slab, SlabOptions } from './types.ts'
 
 // Whether the slab's dipole along the surface normal exceeds 1e-3 e/Å per surface area, as
 // pymatgen's Slab.is_polar: occupancy-weighted oxidation states about the sites' centroid.

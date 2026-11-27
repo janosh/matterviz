@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vite-plus/test'
-import { install_stub_worker } from './setup'
+import { install_stub_worker } from './setup.ts'
 
 // The custom elements' Worker: a script on another origin (the CDN copy) starts from a
 // same-origin blob: module importing it; same-origin and blob: URLs pass straight through
@@ -11,7 +11,7 @@ test.each([
 ])(`CrossOriginWorker starts %s from %s`, async (url, expected_url) => {
   const stub = install_stub_worker()
   vi.resetModules() // its class extends whichever Worker was global at import
-  const { CrossOriginWorker } = await import(`../../src/elements/cross-origin-worker`)
+  const { CrossOriginWorker } = await import(`../../src/elements/cross-origin-worker.ts`)
   const create_url = vi.spyOn(URL, `createObjectURL`).mockReturnValue(`blob:shim`)
   void new CrossOriginWorker(url, { name: `x` })
   const blobs = create_url.mock.calls.map(([blob]) => blob as Blob)

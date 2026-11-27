@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { BrillouinZoneData } from '#lib/brillouin/index.js'
+  import type { BrillouinZoneData } from '#lib/brillouin/index.ts'
   import {
     bz_hover_data,
     cartesian_to_fractional,
@@ -9,9 +9,9 @@
     PolyhedronMesh,
     ReciprocalVectors,
     vectors_fit_extent,
-  } from '#lib/brillouin/index.js'
-  import type { Point2D, Vec3 } from '#lib/math.js'
-  import { resolve_value_range } from '#lib/plot/core/scales.js'
+  } from '#lib/brillouin/index.ts'
+  import type { Point2D, Vec3 } from '#lib/math.ts'
+  import { resolve_value_range } from '#lib/plot/core/scales.ts'
   import {
     corner_vertex,
     depth_prepass_props,
@@ -20,10 +20,10 @@
     scene_interactivity,
     scene_key_walk,
     scene_pointer,
-  } from '#lib/scene/index.js'
-  import type { SceneControlProps, ThreltePointerEvent } from '#lib/scene/index.js'
-  import { DEFAULTS } from '#lib/settings.js'
-  import { mark_pin, type TooltipPin } from '#lib/tooltip/pin.svelte.js'
+  } from '#lib/scene/index.ts'
+  import type { SceneControlProps, ThreltePointerEvent } from '#lib/scene/index.ts'
+  import { DEFAULTS } from '#lib/settings.ts'
+  import { mark_pin, type TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import { T, useThrelte } from '@threlte/core'
   import {
     BufferGeometry,
@@ -35,7 +35,7 @@
     Plane,
     Vector3,
   } from 'three/webgpu'
-  import { property_label as display_label, sheet_color } from './constants'
+  import { property_label as display_label, sheet_color } from './constants.ts'
   import {
     apply_vertex_colors,
     build_isosurface_geometry,
@@ -44,9 +44,9 @@
     property_names,
     vertex_property,
     visible_isosurfaces,
-  } from './geometry'
-  import { IDENTITY_4x4, lattice_point_group_matrices } from './symmetry'
-  import { fermi_fit_extent, reciprocal_cell_section, slice_plane_normal } from './compute'
+  } from './geometry.ts'
+  import { IDENTITY_4x4, lattice_point_group_matrices } from './symmetry.ts'
+  import { fermi_fit_extent, reciprocal_cell_section, slice_plane_normal } from './compute.ts'
   import SlicePlane from '#lib/isosurface/SlicePlane.svelte'
   import KPath from '#lib/brillouin/KPath.svelte'
   import KSpaceCamera from '#lib/brillouin/KSpaceCamera.svelte'
@@ -57,7 +57,7 @@
     FermiSurfaceData,
     FermiSurfaceSettings,
     SpinChannel,
-  } from './types'
+  } from './types.ts'
 
   let {
     fermi_data,

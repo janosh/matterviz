@@ -1,17 +1,17 @@
-import { encode_frame } from '#lib/trajectory/frame.js'
-import type { Vec3 } from '#lib/math.js'
-import type { AnyStructure } from '#lib/structure/index.js'
-import { compute_structure_id } from '#lib/structure-id/compute-structure-id.js'
-import * as async_compute from '#lib/structure-id/async-compute.svelte.js'
+import { encode_frame } from '#lib/trajectory/frame.ts'
+import type { Vec3 } from '#lib/math.ts'
+import type { AnyStructure } from '#lib/structure/index.ts'
+import { compute_structure_id } from '#lib/structure-id/compute-structure-id.ts'
+import * as async_compute from '#lib/structure-id/async-compute.svelte.ts'
 import {
   collect_structure_id_sweep,
   DEFAULT_MAX_SWEEP_FRAMES,
-} from '#lib/structure-id/collect.js'
-import type { FrameRange, TrajectoryRun } from '#lib/trajectory/index.js'
-import { trajectory_from_frames } from '#lib/trajectory/runs/memory.js'
-import { sweep_frame_plan, sweep_frames, window_sweep_size } from '#lib/trajectory/analysis.js'
+} from '#lib/structure-id/collect.ts'
+import type { FrameRange, TrajectoryRun } from '#lib/trajectory/index.ts'
+import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
+import { sweep_frame_plan, sweep_frames, window_sweep_size } from '#lib/trajectory/analysis.ts'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { make_fcc, with_vacancy } from './lattices'
+import { make_fcc, with_vacancy } from './lattices.ts'
 
 const in_memory = (structures: AnyStructure[]): TrajectoryRun =>
   trajectory_from_frames(structures.map((structure, step) => ({ step, structure })))

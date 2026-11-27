@@ -4,7 +4,7 @@
 // `<T.Mesh>` records under the tag `Mesh`, the bare `<T is={object}>` form under `T`.
 import type * as threlte_core from '@threlte/core'
 import { AgXToneMapping, BufferGeometry, PerspectiveCamera } from 'three/webgpu'
-import { keydown, type PinStep, pin_spot } from '../setup'
+import { keydown, type PinStep, pin_spot } from '../setup.ts'
 import ThrelteStub from './ThrelteStub.svelte'
 
 export type StubNode = { tag: string; props: Record<string, unknown> }

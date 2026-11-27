@@ -1,15 +1,15 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
   import Popover from 'svelte-widgets/Popover.svelte'
-  import { format_equation_html } from './format'
-  import { assess_practicality } from './scoring'
-  import { describe_downhill_windows } from './thermo'
+  import { format_equation_html } from './format.ts'
+  import { assess_practicality } from './scoring.ts'
+  import { describe_downhill_windows } from './thermo.ts'
   import type {
     RouteComparisonOptions,
     ScoreWeights,
     SynthesisRoute,
     SynthesisStep,
-  } from './types'
+  } from './types.ts'
 
   let {
     routes,

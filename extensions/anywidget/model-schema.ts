@@ -2,7 +2,7 @@
 // TypeScript compiler from the svelte-package declarations in dist/ (what the bundle mounts),
 // for build/widget-model-schema.json
 import ts from 'typescript'
-import type { ModelKeySchema, ModelKeyTarget, ModelKind } from './reactive.svelte'
+import type { ModelKeySchema, ModelKeyTarget, ModelKind } from './reactive.svelte.ts'
 
 const kind_order: readonly ModelKind[] = [
   `string`,

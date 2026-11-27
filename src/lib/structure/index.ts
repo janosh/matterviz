@@ -1,30 +1,30 @@
-import { display_idx } from '#lib/labels.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import { element_by_symbol, element_data } from '#lib/element/index.js'
-import type { FileLoadData } from '#lib/io/types.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import type { IsosurfaceSettings } from '#lib/isosurface/types.js'
-import type { CameraProjection } from '#lib/settings.js'
-import type { StructureSettings } from './settings'
-import type { Pbc } from './pbc'
-import { numeric_sites } from './site'
-import { shortcut_title } from '#lib/shortcuts.js'
+import { display_idx } from '#lib/labels.ts'
+import { type ElementSymbol, element_by_symbol, element_data } from '#lib/element/index.ts'
+import type { FileLoadData } from '#lib/io/types.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import type { IsosurfaceSettings } from '#lib/isosurface/types.ts'
+import type { CameraProjection } from '#lib/settings.ts'
+import type { StructureSettings } from './settings.ts'
+import type { Pbc } from './pbc.ts'
+import { numeric_sites } from './site.ts'
+import { SHORTCUTS } from '#lib/shortcuts.ts'
+import { shortcut_title } from 'svelte-widgets/shortcuts'
 
 export { default as Arrow } from './Arrow.svelte'
-export * from './atom-properties'
+export * from './atom-properties.ts'
 export { default as AtomLegend } from './AtomLegend.svelte'
-export * from './bonding'
+export * from './bonding.ts'
 export { default as Cylinder } from './Cylinder.svelte'
 export { default as Lattice } from './Lattice.svelte'
-export type * from './lattice-planes'
+export type * from './lattice-planes.ts'
 export { default as LatticePlanes } from './LatticePlanes.svelte'
-export * from './camera-fit'
-export * from './density'
+export * from './camera-fit.ts'
+export * from './density.ts'
 export {
   structure_host_tool,
   prediction_to_json,
   prediction_from_json,
-} from './host-tool.svelte'
+} from './host-tool.svelte.ts'
 export type {
   StructureToolProps,
   StructureToolRun,
@@ -35,20 +35,20 @@ export type {
   StructureToolPrediction,
   StructureToolView,
   StructureToolViewProps,
-} from './host-tool.svelte'
-export * from './measure'
+} from './host-tool.svelte.ts'
+export * from './measure.ts'
 export {
   lattice_pbc_or_throw,
   neighbor_query,
   visit_neighbor_distances,
   type NeighborList,
   type NeighborQueryOptions,
-} from './neighbor-list'
-export * from './material'
-export { StructureSession, type StructureSessionInputs } from './session.svelte'
-export * from './pbc'
-export * from './polyhedra'
-export * from './export'
+} from './neighbor-list.ts'
+export * from './material.ts'
+export { StructureSession, type StructureSessionInputs } from './session.svelte.ts'
+export * from './pbc.ts'
+export * from './polyhedra.ts'
+export * from './export.ts'
 // site construction and provenance reads; the columnar site storage behind them stays internal
 export {
   get_image_source_idx,
@@ -59,13 +59,13 @@ export {
   merge_site_properties,
   site_count,
   structure_json_data,
-} from './site'
+} from './site.ts'
 export { default as Structure } from './Structure.svelte'
-export type { StructureSettings, StructureOptions } from './settings'
+export type { StructureSettings, StructureOptions } from './settings.ts'
 export { default as StructureGallery } from './StructureGallery.svelte'
 
 // defined here (not in StructureGallery.svelte's module script) so plain-TS
-// consumers can import it from '#lib/structure/index.js' without a .svelte module
+// consumers can import it from '#lib/structure/index.ts' without a .svelte module
 // resolution, which type-aware lint can't see named exports of
 export type StructureGalleryItem = {
   id: string
@@ -83,9 +83,9 @@ export { default as StructureInfoPane } from './StructureInfoPane.svelte'
 export { default as StructureScene } from './StructureScene.svelte'
 export { default as StructureViewport } from './StructureViewport.svelte'
 export { default as TrajectoryLines } from './TrajectoryLines.svelte'
-export type * from './trajectory-lines'
-export * from './supercell'
-export * from './validation'
+export type * from './trajectory-lines.ts'
+export * from './supercell.ts'
+export * from './validation.ts'
 
 export type MeasureMode = `distance` | `angle` | `dihedral` | `edit-bonds` | `edit-atoms`
 export type BondEditMode = `add` | `delete`
@@ -185,11 +185,11 @@ export type BondPair = {
   cell_shift?: Vec3
 }
 
-export type { PerceivedBond, PerceptionOptions } from '#lib/structure/bond-order-perception.js'
+export type { PerceivedBond, PerceptionOptions } from '#lib/structure/bond-order-perception.ts'
 export {
   compose_perceived_bonds,
   perceive_bond_orders,
-} from '#lib/structure/bond-order-perception.js'
+} from '#lib/structure/bond-order-perception.ts'
 
 const atomic_masses = new Map(
   element_data.map(({ number, atomic_mass }) => [number, atomic_mass]),
@@ -226,9 +226,9 @@ export function get_center_of_mass(structure: AnyStructure): Vec3 | null {
   return [sum_x / total_weight, sum_y / total_weight, sum_z / total_weight]
 }
 
-export * from './vectors'
+export * from './vectors.ts'
 
-export const RESET_VIEW_TITLE = `${shortcut_title(`reset_camera`, `Reset view`)} or double-click`
+export const RESET_VIEW_TITLE = `${shortcut_title(SHORTCUTS.reset_camera, `Reset view`)} or double-click`
 
 // Payload of Structure's file, fullscreen and camera callbacks; each emitter fills what it knows
 export interface StructureHandlerData extends FileLoadData {

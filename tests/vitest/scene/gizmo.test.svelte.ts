@@ -1,12 +1,12 @@
-import type { GizmoOptions } from '#lib/scene/index.js'
-import { gizmo_rect, responsive_gizmo_size } from '#lib/scene/gizmo.js'
+import type { GizmoOptions } from '#lib/scene/index.ts'
+import { gizmo_rect, responsive_gizmo_size } from '#lib/scene/gizmo.ts'
 import Gizmo from '#lib/scene/Gizmo.svelte'
 import { createSchedulerContext, currentWritable } from '@threlte/core'
 import type * as threlte_core from '@threlte/core'
 import { flushSync, mount, unmount } from 'svelte'
 import { type Camera, Mesh, PerspectiveCamera, Scene, type Vector2 } from 'three/webgpu'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { bind_props } from '../setup'
+import { bind_props } from '../setup.ts'
 
 let make_threlte: () => unknown
 vi.mock(`@threlte/core`, async (original) => ({

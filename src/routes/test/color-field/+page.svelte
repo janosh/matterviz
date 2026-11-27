@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { Crystal } from '#lib'
-  import { compute_lattice_params, type Matrix3x3, type Vec3 } from '#lib/math.js'
-  import { DEFAULTS } from '#lib/settings.js'
-  import type { AtomColorField } from '#lib/structure/atom-color-field.js'
-  import { cell_to_fractional } from '#lib/structure/cutaway.js'
-  import { Structure } from '#lib/structure/index.js'
-  import { make_site } from '#lib/structure/site.js'
+  import { compute_lattice_params, type Matrix3x3, type Vec3 } from '#lib/math.ts'
+  import { DEFAULTS } from '#lib/settings.ts'
+  import type { AtomColorField } from '#lib/structure/atom-color-field.ts'
+  import { cell_to_fractional } from '#lib/structure/cutaway.ts'
+  import { Structure } from '#lib/structure/index.ts'
+  import { make_site } from '#lib/structure/site.ts'
   import TestSection from '../TestSection.svelte'
 
   // A thin slab (c < a, b) under a uniform cloud, viewed straight down c (orthographic): every

@@ -1,7 +1,6 @@
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import { create_frac_to_cart, euclidean_dist } from '#lib/math.js'
-import type { Crystal, StructureBond } from '#lib/structure/index.js'
+import { type Matrix3x3, type Vec3, create_frac_to_cart, euclidean_dist } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import type { Crystal, StructureBond } from '#lib/structure/index.ts'
 import {
   find_drawn_completion_sites,
   find_image_atoms,
@@ -10,24 +9,24 @@ import {
   shift_bonds_by_unwrap,
   unwrap_molecules,
   wrap_to_unit_cell,
-} from '#lib/structure/pbc.js'
-import type { ImageAtom, ImageAtomCompletion, ImageAtomOptions } from '#lib/structure/pbc.js'
-import { DEFAULTS } from '#lib/settings.js'
+} from '#lib/structure/pbc.ts'
+import type { ImageAtom, ImageAtomCompletion, ImageAtomOptions } from '#lib/structure/pbc.ts'
+import { DEFAULTS } from '#lib/settings.ts'
 import {
   compute_bonds,
   electroneg_ratio,
   explicit_only,
   get_bond_data,
   get_majority_element,
-} from '#lib/structure/bonding.js'
-import { compute_polyhedra, polyhedra_options_from } from '#lib/structure/polyhedra.js'
-import { bond_site_1, bond_site_2 } from '#lib/structure/bond-rendering.js'
-import type { ResolvedPolyhedraOptions } from '#lib/structure/polyhedra.js'
-import { parse_structure_file } from '#lib/structure/parse.js'
-import { get_element_counts } from '#lib/structure/density.js'
-import { is_image_site } from '#lib/structure/site.js'
-import { open_trajectory } from '#lib/trajectory/open.js'
-import { structure_map } from '#site/structures.js'
+} from '#lib/structure/bonding.ts'
+import { compute_polyhedra, polyhedra_options_from } from '#lib/structure/polyhedra.ts'
+import { bond_site_1, bond_site_2 } from '#lib/structure/bond-rendering.ts'
+import type { ResolvedPolyhedraOptions } from '#lib/structure/polyhedra.ts'
+import { parse_structure_file } from '#lib/structure/parse.ts'
+import { get_element_counts } from '#lib/structure/density.ts'
+import { is_image_site } from '#lib/structure/site.ts'
+import { open_trajectory } from '#lib/trajectory/open.ts'
+import { structure_map } from '#site/structures.ts'
 import lifemn_cif from '#site/structures/Li4Fe3Mn1(PO4)4.cif?raw'
 import nacl_poscar from '#site/structures/NaCl-cubic.poscar?raw'
 import quartz_cif from '#site/structures/quartz-alpha.cif?raw'
@@ -39,9 +38,9 @@ import {
   make_crystal,
   make_srtio3,
   SRTIO3_A,
-} from '../test-fixtures'
-import { max_abs_error } from '../numeric-helpers'
-import { expect_same_bonds } from './geometry-fixtures'
+} from '../test-fixtures.ts'
+import { max_abs_error } from '../numeric-helpers.ts'
+import { expect_same_bonds } from './geometry-fixtures.ts'
 
 const mp_1_struct = structure_map.get(`mp-1`) as Crystal
 const mp_2_struct = structure_map.get(`mp-2`) as Crystal

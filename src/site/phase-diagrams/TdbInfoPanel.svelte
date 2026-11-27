@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { TdbParseResult } from './tdb-parse'
-  import { extract_tdb_reference, is_real_element, summarize_models } from './tdb-parse'
+  import type { TdbParseResult } from './tdb-parse.ts'
+  import { extract_tdb_reference, is_real_element, summarize_models } from './tdb-parse.ts'
 
   interface Props {
     result: TdbParseResult
@@ -135,7 +135,7 @@ binplot(db, ['{el_a}', '{el_b}', 'VA'], list(db.phases.keys()), {`{`}
       color: white;
       padding: 0 5pt;
       border-radius: 3px;
-      font-family: monospace;
+      font-family: var(--font-mono);
     }
   }
   .notice {

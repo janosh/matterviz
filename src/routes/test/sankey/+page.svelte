@@ -1,6 +1,5 @@
 <script lang="ts">
-  import type { SankeyData } from '#lib/plot/index.js'
-  import { Sankey } from '#lib/plot/index.js'
+  import { type SankeyData, Sankey } from '#lib/plot/index.ts'
   import TestSection from '../TestSection.svelte'
   import TestStatus from '../TestStatus.svelte'
 

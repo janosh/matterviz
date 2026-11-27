@@ -1,23 +1,23 @@
 <script lang="ts">
-  import { PLOT_COLORS } from '#lib/colors/index.js'
-  import { format_formula_html, format_formula_svg } from '#lib/composition/formula-markup.js'
-  import { json_source } from '#lib/io/export.js'
-  import { rgba_to_data_url, slice_to_rgba } from '#lib/isosurface/slice-rendering.js'
-  import { polygon_label_point, type Vec2 } from '#lib/math.js'
+  import { PLOT_COLORS } from '#lib/colors/index.ts'
+  import { format_formula_html, format_formula_svg } from '#lib/composition/formula-markup.ts'
+  import { json_source } from '#lib/io/export.ts'
+  import { rgba_to_data_url, slice_to_rgba } from '#lib/isosurface/slice-rendering.ts'
+  import { polygon_label_point, type Vec2 } from '#lib/math.ts'
   import ColorBar from '#lib/plot/core/components/ColorBar.svelte'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
-  import { get_relative_coords } from '#lib/plot/core/interactions.js'
-  import { CONTROLS_ROW_HEIGHT } from '#lib/plot/core/layout.js'
+  import { get_relative_coords } from '#lib/plot/core/interactions.ts'
+  import { CONTROLS_ROW_HEIGHT } from '#lib/plot/core/layout.ts'
   import type {
     AxisConfig,
     AxisRanges,
     DisplayConfig,
     UserContentProps,
-  } from '#lib/plot/core/types.js'
-  import type { RefLine } from '#lib/plot/core/types/reference-lines.js'
-  import { ScatterPlot } from '#lib/plot/index.js'
-  import { sanitize_html, sanitize_svg } from '#lib/sanitize.js'
-  import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.js'
+  } from '#lib/plot/core/types.ts'
+  import type { RefLine } from '#lib/plot/core/types/reference-lines.ts'
+  import { ScatterPlot } from '#lib/plot/index.ts'
+  import { sanitize_html, sanitize_svg } from '#lib/sanitize.ts'
+  import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import type { ComponentProps } from 'svelte'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import { format_num } from 'svelte-widgets/format'
@@ -31,14 +31,14 @@
     pourbaix_energy,
     stable_plane_at,
     water_lines,
-  } from './compute'
+  } from './compute.ts'
   import PourbaixControls from './PourbaixControls.svelte'
   import type {
     PourbaixDiagramData,
     PourbaixEntry,
     PourbaixHoverInfo,
     PourbaixPlane,
-  } from './types'
+  } from './types.ts'
 
   let {
     entries,

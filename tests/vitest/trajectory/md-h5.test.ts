@@ -1,23 +1,23 @@
 import assert from 'node:assert/strict'
-import { FS_IN_ASE_TIME } from '#lib/constants.js'
-import { element_by_symbol } from '#lib/element/data.js'
+import { FS_IN_ASE_TIME } from '#lib/constants.ts'
+import { element_by_symbol } from '#lib/element/data.ts'
 import {
   FrameView,
   materialize_frame,
   materialize_frame_result,
-} from '#lib/trajectory/frame.js'
-import { get_structure_vector_keys } from '#lib/structure/vectors.js'
+} from '#lib/trajectory/frame.ts'
+import { get_structure_vector_keys } from '#lib/structure/vectors.ts'
 // Committed-prefix MD trajectories retain explicit units and static topology.
-import { open_trajectory } from '#lib/trajectory/open.js'
-import { open_h5_source } from '#lib/trajectory/parse/h5-utils.js'
-import { open_hdf5_trajectory } from '#lib/trajectory/parse/hdf5.js'
-import { create_warning_collector } from '#lib/trajectory/parse/shared.js'
-import { hdf5_run } from '#lib/trajectory/runs/hdf5.js'
+import { open_trajectory } from '#lib/trajectory/open.ts'
+import { open_h5_source } from '#lib/trajectory/parse/h5-utils.ts'
+import { open_hdf5_trajectory } from '#lib/trajectory/parse/hdf5.ts'
+import { create_warning_collector } from '#lib/trajectory/parse/shared.ts'
+import { hdf5_run } from '#lib/trajectory/runs/hdf5.ts'
 import { Dataset, type File as H5File, type Group } from 'h5wasm'
 import { readFileSync } from 'node:fs'
 import process from 'node:process'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
-import { h5_bytes } from './fixtures'
+import { h5_bytes } from './fixtures.ts'
 
 // What producers record: their own CODATA edition's factor (2018 is 7e-10 off the reader's
 // 2022 one), possibly float32-rounded (~6e-8 off); a wrong unit is off by orders of magnitude

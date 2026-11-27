@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { TooltipValue } from '#lib/tooltip/index.js'
-  import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.js'
-  import { element_data } from '#lib/element/index.js'
-  import { format_value_or_num } from '#lib/labels.js'
-  import type { AxisConfig, InternalPoint } from '#lib/plot/core/types.js'
+  import { TooltipValue } from '#lib/tooltip/index.ts'
+  import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.ts'
+  import { element_data } from '#lib/element/index.ts'
+  import { format_value_or_num } from '#lib/labels.ts'
+  import type { AxisConfig, InternalPoint } from '#lib/plot/core/types.ts'
   import ScatterPlot from './ScatterPlot.svelte'
-  import { selected } from '#lib/state.svelte.js'
+  import { selected } from '#lib/state.svelte.ts'
 
   let {
     y: coord_y,

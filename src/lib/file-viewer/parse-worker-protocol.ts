@@ -1,8 +1,8 @@
 // Wire protocol shared by the parse worker (parse-worker.ts) and its
 // main-thread client (parse-in-worker.ts). Kept in its own module so the worker never pulls
 // in the client (which constructs the worker) and vice versa.
-import type { ParseProgress, TrajectorySource } from '#lib/trajectory/index.js'
-import type { TrajectoryLoadOptions, WireParseResult } from './parse'
+import type { ParseProgress, TrajectorySource } from '#lib/trajectory/index.ts'
+import type { TrajectoryLoadOptions, WireParseResult } from './parse.ts'
 
 export interface ParseWorkerRequest {
   id: number

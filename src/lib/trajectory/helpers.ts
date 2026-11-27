@@ -1,29 +1,28 @@
-import { display_idx } from '#lib/labels.js'
+import { display_idx } from '#lib/labels.ts'
 import {
   coerce_elem_symbol,
   element_from_atomic_number,
   is_elem_symbol,
-} from '#lib/element/helpers.js'
-import type { ElementSymbol } from '#lib/element/types.js'
-import type { Vec3 } from '#lib/math.js'
-import type * as math from '#lib/math.js'
-import { is_finite_vec3_like } from '#lib/math.js'
-import type { AnyStructure } from '#lib/structure/index.js'
+} from '#lib/element/helpers.ts'
+import type { ElementSymbol } from '#lib/element/types.ts'
+import { type Vec3, is_finite_vec3_like } from '#lib/math.ts'
+import type * as math from '#lib/math.ts'
+import type { AnyStructure } from '#lib/structure/index.ts'
 import {
   capitalize_symbol,
   cart_to_frac_with_fallback,
   LineScanner,
   make_lattice,
-} from '#lib/structure/parsers/shared.js'
-import type { Pbc } from '#lib/structure/pbc.js'
+} from '#lib/structure/parsers/shared.ts'
+import type { Pbc } from '#lib/structure/pbc.ts'
 import {
   make_site,
   numeric_sites,
   NumericSites,
   snapshot_topologies,
-} from '#lib/structure/site.js'
-import type { TrajectoryFrame, TrajectoryPositionStream } from './index'
-import type { WarnFn } from './parse/shared'
+} from '#lib/structure/site.ts'
+import type { TrajectoryFrame, TrajectoryPositionStream } from './index.ts'
+import type { WarnFn } from './parse/shared.ts'
 
 // Number of values in one sample of the given shape (1 for a scalar)
 export const values_per_sample = (shape: number[]): number =>

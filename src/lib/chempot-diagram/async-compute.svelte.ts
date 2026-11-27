@@ -1,11 +1,11 @@
 // oxlint-disable eslint-plugin-unicorn/relative-url-style -- Vite worker detection needs the `./` prefix
 // Async wrapper for compute_chempot_system via Web Worker.
 // Falls back to synchronous main-thread computation during SSR.
-import { slim_phase_entry } from '#lib/convex-hull/helpers.js'
-import type { PhaseData } from '#lib/convex-hull/types.js'
+import { slim_phase_entry } from '#lib/convex-hull/helpers.ts'
+import type { PhaseData } from '#lib/convex-hull/types.ts'
 import { create_worker_client } from 'svelte-widgets/worker-client'
-import { compute_chempot_system } from './compute'
-import type { ChemPotDiagramConfig, ChemPotSystem } from './types'
+import { compute_chempot_system } from './compute.ts'
+import type { ChemPotDiagramConfig, ChemPotSystem } from './types.ts'
 
 // Only the fields the geometry depends on (energies, composition, hull flags and the
 // tie-break identifiers) cross the worker boundary; structures and metadata stay behind.

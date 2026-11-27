@@ -1,11 +1,11 @@
-import type { CompositionType } from '#lib/composition/index.js'
-import type { ShowControlsProp } from '#lib/controls.js'
-import type { ExportProps } from '#lib/io/export.js'
-import type { ColorScale } from '#lib/plot/core/types.js'
-import type { TooltipConfig, TooltipProp } from '#lib/tooltip/index.js'
+import type { CompositionType } from '#lib/composition/index.ts'
+import type { ShowControlsProp } from '#lib/controls.ts'
+import type { ExportProps } from '#lib/io/export.ts'
+import type { ColorScale } from '#lib/plot/core/types.ts'
+import type { TooltipConfig, TooltipProp } from '#lib/tooltip/index.ts'
 import type { Snippet } from 'svelte'
 import type { HTMLAttributes } from 'svelte/elements'
-import type { EnergySourceMode, HullModel, OpenElements } from './model'
+import type { EnergySourceMode, HullModel, OpenElements } from './model.ts'
 import type {
   ConvexHullConfig,
   ConvexHullControlsType,
@@ -18,21 +18,21 @@ import type {
   HullFaceColorMode,
   PhaseData,
   PhaseEntriesLoadData,
-} from './types'
-import { DEFAULT_HULL_COLORS } from './types'
+} from './types.ts'
+import { DEFAULT_HULL_COLORS } from './types.ts'
 
 export {
   composition_to_barycentric_nd,
   composition_to_simplex_coords,
   TETRAHEDRON_VERTICES,
   TRIANGLE_VERTICES,
-} from './barycentric-coords'
+} from './barycentric-coords.ts'
 export { default as ConvexHull } from './ConvexHull.svelte'
 export { default as ConvexHullControls } from './ConvexHullControls.svelte'
 export { default as ConvexHullInfoPane } from './ConvexHullInfoPane.svelte'
 export { default as ConvexHullStats } from './ConvexHullStats.svelte'
 export { default as ConvexHullTooltip } from './ConvexHullTooltip.svelte'
-export * from './gas-thermodynamics'
+export * from './gas-thermodynamics.ts'
 export { default as GasPressureControls } from './GasPressureControls.svelte'
 export {
   analyze_temperature_data,
@@ -55,10 +55,14 @@ export {
   is_unary_entry,
   merge_highlight_style,
   visible_entries,
-} from './helpers'
-export type { PolymorphStats, TemperatureAnalysis, TemperatureFilterOptions } from './helpers'
-export { compute_hull_model, type OpenElements } from './model'
-export type { EnergyModeInfo, EnergySourceMode, HullModel } from './model'
+} from './helpers.ts'
+export type {
+  PolymorphStats,
+  TemperatureAnalysis,
+  TemperatureFilterOptions,
+} from './helpers.ts'
+export { compute_hull_model, type OpenElements } from './model.ts'
+export type { EnergyModeInfo, EnergySourceMode, HullModel } from './model.ts'
 export { default as StructurePopup } from './StructurePopup.svelte'
 export { default as TemperatureSlider } from './TemperatureSlider.svelte'
 export {
@@ -72,9 +76,9 @@ export {
   normalize_hull_composition_keys,
   process_hull_entries,
   process_hull_for_stats,
-} from './thermodynamics'
-export type { HighDimHullResult, HullFacet } from './thermodynamics'
-export * from './types'
+} from './thermodynamics.ts'
+export type { HighDimHullResult, HullFacet } from './thermodynamics.ts'
+export * from './types.ts'
 
 interface BaseConvexHullChildrenProps<AnyDimEntry = PhaseData> {
   model: HullModel
@@ -93,7 +97,12 @@ export type ConvexHullTooltipProp<AnyDimEntry = PhaseData> = TooltipProp<
   TooltipConfig<AnyDimEntry>
 >
 
-type ConvexHullControlName = `reset` | `info-pane` | `export-pane` | `fullscreen` | `controls`
+export type ConvexHullControlName =
+  | `reset`
+  | `info-pane`
+  | `export-pane`
+  | `fullscreen`
+  | `controls`
 
 // Base props shared across all convex hull components (2D, 3D, 4D)
 export interface BaseConvexHullProps<AnyDimEntry = PhaseData>
@@ -119,8 +128,6 @@ export interface BaseConvexHullProps<AnyDimEntry = PhaseData>
   // Called with the hovered entry's details, or null when the pointer leaves.
   on_point_hover?: (data: HoverData3D<AnyDimEntry> | null) => void
   fullscreen?: boolean // bindable fullscreen state
-  fullscreen_toggle?: boolean // show/hide the fullscreen button
-  enable_info_pane?: boolean // Allow the info pane (hull statistics) and its toggle
   wrapper?: HTMLDivElement // The root element. Read-only.
   // Datasets larger than this start with labels hidden, unless label toggles are passed
   label_threshold?: number

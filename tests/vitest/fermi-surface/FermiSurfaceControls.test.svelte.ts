@@ -3,8 +3,8 @@ import type {
   BandGridData,
   ColorProperty,
   FermiSurfaceData,
-} from '#lib/fermi-surface/types.js'
-import { to_color_scale_config } from '#lib/plot/core/scales.js'
+} from '#lib/fermi-surface/types.ts'
+import { to_color_scale_config } from '#lib/plot/core/scales.ts'
 import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { describe, expect, onTestFinished, test } from 'vite-plus/test'
 import {
@@ -14,8 +14,12 @@ import {
   reset_section,
   set_input,
   set_select,
-} from '../setup'
-import { IDENTITY_MATRIX3, make_fermi_isosurface, make_fermi_surface } from '../test-fixtures'
+} from '../setup.ts'
+import {
+  IDENTITY_MATRIX3,
+  make_fermi_isosurface,
+  make_fermi_surface,
+} from '../test-fixtures.ts'
 
 // One single-vertex sheet per band, optionally carrying a per-vertex property
 const make_fermi_data = (band_indices = [0, 1], with_properties = false): FermiSurfaceData =>

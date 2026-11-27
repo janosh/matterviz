@@ -6,17 +6,18 @@ export { default as BrillouinZoneControls } from './BrillouinZoneControls.svelte
 export { default as BrillouinZonePopup } from './BrillouinZonePopup.svelte'
 export { default as BrillouinZoneScene } from './BrillouinZoneScene.svelte'
 export { default as BrillouinZoneTooltip } from './BrillouinZoneTooltip.svelte'
-export * from './compute'
-export * from './geometry'
-export * from './kpath'
+export * from './compute.ts'
+export * from './geometry.ts'
+export * from './kpath.ts'
 export { default as PolyhedronMesh } from './PolyhedronMesh.svelte'
 export { default as ReciprocalVectors } from './ReciprocalVectors.svelte'
-export * from './types'
+export * from './types.ts'
 
 export type BrillouinZoneOptions = Pick<
   ComponentProps<typeof BrillouinZone>,
   | 'class'
   | 'style'
+  | 'allow_file_drop'
   | 'bz_order'
   | 'controls_open'
   | 'info_pane_open'
@@ -32,8 +33,7 @@ export type BrillouinZoneOptions = Pick<
   | 'ibz_opacity'
   | 'default_k_path'
   | 'show_controls'
-  | 'fullscreen_toggle'
   | 'png_dpi'
   | 'tooltip'
-  | 'scene_props'
+  | 'scene_controls'
 >

@@ -1,18 +1,18 @@
 // Vertex-color generation for cross-volume isosurface coloring: maps sampled
 // scalar values through a d3 colormap LUT to Three.js color buffer attributes.
-import type { D3InterpolateName } from '#lib/colors/index.js'
-import type { Vec2 } from '#lib/math.js'
+import type { D3InterpolateName } from '#lib/colors/index.ts'
+import type { Vec2 } from '#lib/math.ts'
 import {
   color_interpolator,
   color_ramp_scale,
   to_color_scale_config,
-} from '#lib/plot/core/scales.js'
-import type { ColorScale } from '#lib/plot/core/types.js'
-import { get_scale_type_name } from '#lib/plot/core/types.js'
-import { clamp01 } from '#lib/utils.js'
-import { css_to_linear_rgb, parse_linear_rgb } from '#lib/scene/colors.js'
+} from '#lib/plot/core/scales.ts'
+import type { ColorScale } from '#lib/plot/core/types.ts'
+import { get_scale_type_name } from '#lib/plot/core/types.ts'
+import { clamp01 } from '#lib/utils.ts'
+import { css_to_linear_rgb, parse_linear_rgb } from '#lib/scene/colors.ts'
 import { BufferAttribute, type BufferGeometry } from 'three/webgpu'
-import type { DataRange } from './types'
+import type { DataRange } from './types.ts'
 
 // Curated continuous colormaps offered in the isosurface controls UI.
 // Sequential maps for densities/potential magnitudes, diverging for signed fields.

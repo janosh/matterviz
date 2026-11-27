@@ -1,11 +1,11 @@
 import { format_num } from 'svelte-widgets/format'
-import type { ElementSymbol } from '#lib/element/index.js'
-import type { CompositionType } from '#lib/composition/index.js'
-import { element_by_symbol } from '#lib/element/data.js'
-import { is_elem_symbol } from '#lib/element/helpers.js'
-import type { AnyStructure } from '#lib/structure/index.js'
-import { get_element_counts } from '#lib/structure/density.js'
-import { parse_composition } from './parse'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import type { CompositionType } from '#lib/composition/index.ts'
+import { element_by_symbol } from '#lib/element/data.ts'
+import { is_elem_symbol } from '#lib/element/helpers.ts'
+import type { AnyStructure } from '#lib/structure/index.ts'
+import { get_element_counts } from '#lib/structure/density.ts'
+import { parse_composition } from './parse.ts'
 
 // Default d3 format for stoichiometric amounts: fixed notation with trailing zeros trimmed.
 // Not `s`: SI prefixes render C1000 as C1k, which no formula parser reads back.

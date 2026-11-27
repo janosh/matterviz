@@ -1,24 +1,26 @@
-import { display_idx } from '#lib/labels.js'
-import { resolve_color_scale } from '#lib/plot/core/scales.js'
-import type { ColorScale } from '#lib/plot/core/types.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import * as math from '#lib/math.js'
-import type { Vec3 } from '#lib/math.js'
-import type { VectorColorMode, VectorLayerConfig } from '#lib/settings.js'
+import { display_idx } from '#lib/labels.ts'
+import { resolve_color_scale } from '#lib/plot/core/scales.ts'
+import type { ColorScale } from '#lib/plot/core/types.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import * as math from '#lib/math.ts'
+import type { Vec3 } from '#lib/math.ts'
+import type { VectorColorMode, VectorLayerConfig } from '#lib/settings.ts'
 import { rgb } from 'd3-color'
-import { get_majority_element } from './bonding'
-import { numeric_sites } from './site'
-import { element_from_atomic_number } from '#lib/element/helpers.js'
-import type { VectorGeometryFilter, VectorGeometrySettings, ArrowPlacements } from './vectors'
+import { get_majority_element } from './bonding.ts'
+import { numeric_sites } from './site.ts'
+import { element_from_atomic_number } from '#lib/element/helpers.ts'
 import {
+  type VectorGeometryFilter,
+  type VectorGeometrySettings,
+  type ArrowPlacements,
   vector_reader,
   vector_palette_color,
   create_arrow_placements,
   write_arrow_placement,
   prepare_vector_geometry,
   same_vector_geometry,
-} from './vectors'
-import type { AnyStructure } from './index'
+} from './vectors.ts'
+import type { AnyStructure } from './index.ts'
 
 type VectorArrow = {
   position: Vec3

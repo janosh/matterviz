@@ -1,16 +1,15 @@
 <script lang="ts">
   // Everything the 3D chemical potential diagram draws inside its <Canvas>.
   import { format_num } from 'svelte-widgets/format'
-  import type { FormulaLabelSegment } from '#lib/composition/formula-markup.js'
-  import type { Vec2, Vec3 } from '#lib/math.js'
-  import { array_extent } from '#lib/math.js'
+  import type { FormulaLabelSegment } from '#lib/composition/formula-markup.ts'
+  import { type Vec2, type Vec3, array_extent } from '#lib/math.ts'
   import type {
     AxisConfig3D,
     CameraProjection3D,
     DisplayConfig3D,
-  } from '#lib/plot/core/types.js'
-  import { sanitize_html } from '#lib/sanitize.js'
-  import type { ThreltePointerEvent } from '#lib/scene/index.js'
+  } from '#lib/plot/core/types.ts'
+  import { sanitize_html } from '#lib/sanitize.ts'
+  import type { ThreltePointerEvent } from '#lib/scene/index.ts'
   import {
     bind_renderer,
     build_orbit_props,
@@ -26,15 +25,14 @@
     SceneCamera,
     SceneLabel,
     SceneLights,
-  } from '#lib/scene/index.js'
+  } from '#lib/scene/index.ts'
   import { T } from '@threlte/core'
   import * as extras from '@threlte/extras'
   import { scaleLinear } from 'd3-scale'
-  import type { ComponentProps } from 'svelte'
-  import { untrack } from 'svelte'
+  import { type ComponentProps, untrack } from 'svelte'
   import { type BufferGeometry, DoubleSide } from 'three/webgpu'
-  import { swizzle_to_render, type VisibleDomainLabel } from './compute'
-  import type { ChemPotHoverInfo3D } from './types'
+  import { swizzle_to_render, type VisibleDomainLabel } from './compute.ts'
+  import type { ChemPotHoverInfo3D } from './types.ts'
 
   type OverlayGeometry = { geometry: BufferGeometry; color: string }
   type BacksideIndices = [0 | 1, 0 | 1, 0 | 1]

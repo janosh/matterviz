@@ -1,18 +1,18 @@
-import type { PhaseData } from '#lib/convex-hull/index.js'
+import type { PhaseData } from '#lib/convex-hull/index.ts'
 import RecipeCard from '#lib/synthesis-planning/RecipeCard.svelte'
-import * as hull_thermo from '#lib/convex-hull/thermodynamics.js'
-import * as hull_helpers from '#lib/convex-hull/helpers.js'
+import * as hull_thermo from '#lib/convex-hull/thermodynamics.ts'
+import * as hull_helpers from '#lib/convex-hull/helpers.ts'
 import SynthesisPlanner from '#lib/synthesis-planning/SynthesisPlanner.svelte'
-import { plan_synthesis } from '#lib/synthesis-planning/plan.js'
+import { plan_synthesis } from '#lib/synthesis-planning/plan.ts'
 import type {
   SynthesisConditions,
   SynthesisPlan,
   SynthesisPlanRequest,
-} from '#lib/synthesis-planning/types.js'
+} from '#lib/synthesis-planning/types.ts'
 import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, install_stub_worker, set_input } from '../setup'
-import { load_json } from '../test-fixtures'
+import { bind_props, doc_query, install_stub_worker, set_input } from '../setup.ts'
+import { load_json } from '../test-fixtures.ts'
 
 const entries = load_json<PhaseData[]>(`src/site/synthesis-planning/Ba-Ti-C-O.json.gz`)
 type PlanMessage = { id: number; input: SynthesisPlanRequest; options: undefined }

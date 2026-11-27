@@ -1,5 +1,5 @@
-import { is_finite_number } from '#lib/utils.js'
-import { leading_number } from '#lib/math.js'
+import { is_finite_number } from '#lib/utils.ts'
+import { leading_number } from '#lib/math.ts'
 
 export interface FontSpec {
   font_family: string

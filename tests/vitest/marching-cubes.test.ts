@@ -2,13 +2,13 @@
 import {
   compute_vertex_normals,
   marching_cubes as marching_cubes_buffers,
-} from '#lib/marching-cubes.js'
-import type { ScalarGrid3D, ScalarGridArray, ScalarGridOrder } from '#lib/marching-cubes.js'
-import { flatten_grid } from '#lib/isosurface/grid.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import { add, create_frac_to_cart, cross_3d, dot, subtract } from '#lib/math.js'
+} from '#lib/marching-cubes.ts'
+import type { ScalarGrid3D, ScalarGridArray, ScalarGridOrder } from '#lib/marching-cubes.ts'
+import { flatten_grid } from '#lib/isosurface/grid.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import { add, create_frac_to_cart, cross_3d, dot, subtract } from '#lib/math.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { cubic_matrix, make_grid } from './test-fixtures'
+import { cubic_matrix, make_grid } from './test-fixtures.ts'
 
 const IDENTITY = cubic_matrix(1)
 const NON_PERIODIC = { periodic: false }

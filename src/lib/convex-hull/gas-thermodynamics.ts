@@ -1,25 +1,25 @@
 // Gas phase thermodynamics for atmosphere-controlled convex hull analysis
 
-import { is_finite_number } from '#lib/utils.js'
+import { is_finite_number } from '#lib/utils.ts'
 import { format_num } from 'svelte-widgets/format'
-import { count_atoms_in_composition } from '#lib/composition/reduce.js'
+import { count_atoms_in_composition } from '#lib/composition/reduce.ts'
 import {
   entry_has_temp_data,
   find_lowest_energy_unary_refs,
   get_energy_per_atom,
   has_absolute_energy,
   unary_ref_score,
-} from './thermodynamics'
-import { BOLTZMANN_EV_PER_K } from '#lib/constants.js'
-import type { ElementSymbol } from '#lib/element/index.js'
+} from './thermodynamics.ts'
+import { BOLTZMANN_EV_PER_K } from '#lib/constants.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
 import type {
   GasAnalysis,
   GasSpecies,
   GasThermodynamicsConfig,
   GasThermodynamicsProvider,
   PhaseData,
-} from './types'
-import { DEFAULT_GAS_PRESSURES, GAS_SPECIES } from './types'
+} from './types.ts'
+import { DEFAULT_GAS_PRESSURES, GAS_SPECIES } from './types.ts'
 
 export const P_REF = 1.0 // Reference pressure in bar
 

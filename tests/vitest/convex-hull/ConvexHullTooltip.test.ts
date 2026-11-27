@@ -1,10 +1,10 @@
 import ConvexHullTooltip from '#lib/convex-hull/ConvexHullTooltip.svelte'
-import type { PolymorphStats } from '#lib/convex-hull/helpers.js'
-import type { ConvexHullTooltipProp } from '#lib/convex-hull/index.js'
-import type { PhaseData } from '#lib/convex-hull/types.js'
+import type { PolymorphStats } from '#lib/convex-hull/helpers.ts'
+import type { ConvexHullTooltipProp } from '#lib/convex-hull/index.ts'
+import type { PhaseData } from '#lib/convex-hull/types.ts'
 import { mount } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
-import { doc_query, expect_tooltip_paint } from '../setup'
+import { doc_query, expect_tooltip_paint } from '../setup.ts'
 
 const mock_entry = (overrides: Partial<PhaseData> = {}): PhaseData => ({
   composition: { Fe: 1, O: 1 },

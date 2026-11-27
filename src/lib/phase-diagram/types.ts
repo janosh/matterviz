@@ -1,7 +1,7 @@
-import type { Point2D, Vec2 } from '#lib/math.js'
-import type { Sides } from '#lib/plot/core/layout.js'
-import type { LegendItem } from '#lib/plot/core/types.js'
-import type { TooltipConfig, TooltipProp } from '#lib/tooltip/index.js'
+import type { Point2D, Vec2 } from '#lib/math.ts'
+import type { Sides } from '#lib/plot/core/layout.ts'
+import type { LegendItem } from '#lib/plot/core/types.ts'
+import type { TooltipConfig, TooltipProp } from '#lib/tooltip/index.ts'
 
 export type TempUnit = `K` | `°C` | `°F`
 // Display unit of compositions: mole fraction or at.% (data is always mole fraction)

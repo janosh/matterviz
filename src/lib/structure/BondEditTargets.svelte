@@ -4,10 +4,10 @@
   // reporting the hit's index as instanceId (Threlte tracks hover by it). A Threlte mesh each
   // took 9 s to enter edit mode on a 5k-atom cell. A press near a bond end picks that end's
   // atom; in delete mode a press removes the bond.
-  import type { Vec3 } from '#lib/math.js'
-  import { HIGHLIGHT } from '#lib/colors/index.js'
-  import type { HoverHandlers } from '#lib/scene/index.js'
-  import type { BondEditMode, BondPair, Site } from '#lib/structure/index.js'
+  import type { Vec3 } from '#lib/math.ts'
+  import { HIGHLIGHT } from '#lib/colors/index.ts'
+  import type { HoverHandlers } from '#lib/scene/index.ts'
+  import type { BondEditMode, BondPair, Site } from '#lib/structure/index.ts'
   import { T } from '@threlte/core'
   import {
     CylinderGeometry,
@@ -20,18 +20,18 @@
     type Raycaster,
     Vector3,
   } from 'three/webgpu'
-  import type { SiteAnchor } from './atom-groups'
-  import { raycast_atom_spheres } from './atom-instances'
-  import { raycast_bond } from './bond-mesh'
-  import { rendered_bond_key_for } from './bonding'
-  import { write_bond_transform } from './bond-rendering'
-  import { cutaway_excludes, cutaway_planes } from './cutaway'
+  import type { SiteAnchor } from './atom-groups.ts'
+  import { raycast_atom_spheres } from './atom-instances.ts'
+  import { raycast_bond } from './bond-mesh.ts'
+  import { rendered_bond_key_for } from './bonding.ts'
+  import { write_bond_transform } from './bond-rendering.ts'
+  import { cutaway_excludes, cutaway_planes } from './cutaway.ts'
   import {
     bond_endpoint_hit_site_idx,
     bond_menu_position,
     disable_raycast,
     is_primary_press,
-  } from './scene-picking.svelte'
+  } from './scene-picking.svelte.ts'
 
   // Threlte wraps the DOM event and adds the intersection (hit object, world point, instance)
   type ThrelteEvent<DomEvent extends Event> = DomEvent & {

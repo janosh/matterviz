@@ -1,20 +1,17 @@
-import { compute_element_placement, type Rect } from '#lib/plot/core/layout.js'
-import { first_duplicate } from '#lib/utils.js'
-import { project_obstacles } from './obstacles'
-import {
-  type EvictableKind,
-  get_outside_placement,
-  place_outside_decorations,
-} from './outside'
-import { place_reference_annotation } from './reference-annotations'
-import { suggest_legend_tracks } from './tracks'
+import { compute_element_placement, type Rect } from '#lib/plot/core/layout.ts'
+import { first_duplicate } from '#lib/utils.ts'
+import { project_obstacles } from './obstacles.ts'
+import { get_outside_placement, place_outside_decorations } from './outside.ts'
+import type { EvictableKind } from './outside.ts'
+import { place_reference_annotation } from './reference-annotations.ts'
+import { suggest_legend_tracks } from './tracks.ts'
 import type {
   DecorationItem,
   DecorationKind,
   DecorationPlacement,
   DecorationScene,
   DecorationSolution,
-} from './types'
+} from './types.ts'
 
 const KIND_ORDER: Record<DecorationKind, number> = {
   legend: 0,

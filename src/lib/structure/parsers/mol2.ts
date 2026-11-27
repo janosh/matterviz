@@ -1,9 +1,9 @@
 // Tripos MOL2: `@<TRIPOS>` delimited sections. ATOM rows carry SYBYL atom types
 // (`C.ar`, `N.4`), BOND rows carry bond orders, and the optional CRYSIN section a cell.
-import type { ElementSymbol } from '#lib/element/index.js'
-import type { AnyStructure, BondOrder, Site } from '#lib/structure/index.js'
-import { make_site } from '#lib/structure/site.js'
-import { parse_warn } from '#lib/trajectory/parse/shared.js'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import type { AnyStructure, BondOrder, Site } from '#lib/structure/index.ts'
+import { make_site } from '#lib/structure/site.ts'
+import { parse_warn } from '#lib/trajectory/parse/shared.ts'
 import {
   cell_frame,
   drop_placeholder_cell,
@@ -16,8 +16,8 @@ import {
   row_tokens,
   resolve_bonds,
   vec3_from_values,
-} from './shared'
-import type { RawBond } from './shared'
+} from './shared.ts'
+import type { RawBond } from './shared.ts'
 
 // SYBYL bond types. `am` (amide) and `du` (dummy) are single bonds, `nc` means the atoms
 // are explicitly not connected, `un` is an unknown order.

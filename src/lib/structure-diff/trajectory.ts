@@ -1,10 +1,10 @@
 // Structure diffs along a trajectory, read from a collected position stream: stepping reads no
 // frames and rewrites one scratch reference in place instead of building structures per step.
 // Frames share one atom order, so sites pair by index.
-import type { Vec3 } from '#lib/math.js'
-import type { AnyStructure } from '#lib/structure/index.js'
-import type { TrajectoryMetadata, TrajectoryPositionStream } from '#lib/trajectory/index.js'
-import { compute_structure_diff, type StructureDiffResult } from './compute'
+import type { Vec3 } from '#lib/math.ts'
+import type { AnyStructure } from '#lib/structure/index.ts'
+import type { TrajectoryMetadata, TrajectoryPositionStream } from '#lib/trajectory/index.ts'
+import { compute_structure_diff, type StructureDiffResult } from './compute.ts'
 
 // What each frame is compared against: the first collected frame or the one before it
 export type DiffReference = `off` | `first` | `previous`

@@ -4,15 +4,14 @@
   // so the caller decides how to render it (typically a second <Structure>).
   import KeyValueList from 'svelte-widgets/KeyValueList.svelte'
   import { format_num } from 'svelte-widgets/format'
-  import type { Vec3 } from '#lib/math.js'
+  import type { Vec3 } from '#lib/math.ts'
   import MillerIndexInput from '#lib/MillerIndexInput.svelte'
-  import type { Crystal } from '#lib/structure/index.js'
+  import type { Crystal } from '#lib/structure/index.ts'
   import { to_error } from 'svelte-widgets/utils'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
-  import { make_slab } from './make-slab'
-  import type { Slab } from './types'
-  import { SLAB_DEFAULT_THICKNESS, SLAB_DEFAULT_VACUUM } from './types'
+  import { make_slab } from './make-slab.ts'
+  import { type Slab, SLAB_DEFAULT_THICKNESS, SLAB_DEFAULT_VACUUM } from './types.ts'
 
   let {
     structure,
@@ -199,7 +198,7 @@
   }
   .error {
     color: var(--error-color, tomato);
-    font-family: monospace;
+    font-family: var(--font-mono);
     white-space: pre-wrap;
   }
 </style>

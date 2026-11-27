@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { test_without_errors as test } from './helpers'
+import { test_without_errors as test } from './helpers.ts'
 
 test(`landing page hydrates with correctly sized icons and defers offscreen demos`, async ({
   page,

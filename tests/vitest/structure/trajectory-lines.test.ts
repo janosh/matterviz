@@ -1,29 +1,26 @@
-import { default_element_colors, get_d3_interpolator } from '#lib/colors/index.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import { create_cart_to_frac } from '#lib/math.js'
-import { css_to_linear_rgb, parse_linear_rgb } from '#lib/scene/colors.js'
-import { get_pbc_image_sites } from '#lib/structure/pbc.js'
-import { make_supercell } from '#lib/structure/supercell.js'
-import type {
-  TrajectoryLineColorMode,
-  TrajectoryLinesStats,
-  TrajectoryTrailFrame,
-} from '#lib/structure/trajectory-lines.js'
+import { default_element_colors, get_d3_interpolator } from '#lib/colors/index.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import { type Matrix3x3, type Vec3, create_cart_to_frac } from '#lib/math.ts'
+import { css_to_linear_rgb, parse_linear_rgb } from '#lib/scene/colors.ts'
+import { get_pbc_image_sites } from '#lib/structure/pbc.ts'
+import { make_supercell } from '#lib/structure/supercell.ts'
 import {
+  type TrajectoryLineColorMode,
+  type TrajectoryLinesStats,
+  type TrajectoryTrailFrame,
   TIME_RAMP_SIZE,
   TrajectoryTrail,
   collected_frame_idx,
   trail_color_texels,
   trail_segments,
   trajectory_trail_anchors,
-} from '#lib/structure/trajectory-lines.js'
-import type { TrajectoryPositionStream } from '#lib/trajectory/index.js'
-import { unwrapped_positions_of } from '#lib/trajectory/positions.js'
-import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.js'
-import { NumericSites } from '#lib/structure/site.js'
+} from '#lib/structure/trajectory-lines.ts'
+import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
+import { unwrapped_positions_of } from '#lib/trajectory/positions.ts'
+import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
+import { NumericSites } from '#lib/structure/site.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { image_options, make_crystal, make_position_stream } from '../test-fixtures'
+import { image_options, make_crystal, make_position_stream } from '../test-fixtures.ts'
 
 // One atom drifting +1 Å along x per frame, wrapped into a 10 Å cell: 0,1,…,9,0,1,…
 // The wrap between frames 9 and 10 is the artefact unwrapping must remove.
@@ -262,9 +259,10 @@ describe(`periodic boundary handling`, () => {
     expect(drawn.max_segment_length).toBeCloseTo(1, 5)
     // The unwrapped path keeps going past the cell rather than folding back
     expect(drawn.segments.at(-1)?.to[0]).toBeCloseTo(14, 4)
-    // Unwrapping is computed once per stream, into a buffer distinct from the wrapped source
+    // Unwrapping is computed once per sweep, into a buffer distinct from the wrapped source,
+    // and shared by every consumer's object around that sweep (MSD, VACF, trails)
     const { coords } = unwrapped_positions_of(stream)
-    expect(unwrapped_positions_of(stream).coords).toBe(coords)
+    expect(unwrapped_positions_of({ ...stream }).coords).toBe(coords)
     expect(coords).not.toBe(stream.positions)
   })
 

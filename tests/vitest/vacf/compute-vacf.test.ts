@@ -1,16 +1,16 @@
-import type { ElementSymbol } from '#lib/element/index.js'
-import { autocorrelation_sums, group_atoms_by_element } from '#lib/trajectory/positions.js'
-import { compute_vacf, central_difference_velocities } from '#lib/vacf/compute-vacf.js'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import { autocorrelation_sums, group_atoms_by_element } from '#lib/trajectory/positions.ts'
+import { compute_vacf, central_difference_velocities } from '#lib/vacf/compute-vacf.ts'
 import { describe, expect, it } from 'vite-plus/test'
-import { direct_origin_sum } from '../msd/helpers'
-import { cubic_matrix } from '../test-fixtures'
+import { direct_origin_sum } from '../msd/helpers.ts'
+import { cubic_matrix } from '../test-fixtures.ts'
 import {
   build_vacf_input,
   circular_motion,
   ideal_gas,
   max_abs_error,
   max_rel_error,
-} from './helpers'
+} from './helpers.ts'
 
 // The definition, spelled out: sum over atoms and every time origin of v(t) . v(t + lag)
 const direct_autocorrelation_sum = (

@@ -4,12 +4,12 @@ import {
   gibbs_curves,
   lower_hull,
   phase_disagreement,
-} from '#lib/phase-diagram/analysis.js'
-import type { BinaryPhaseDiagram, GibbsEnergyGrid } from '#lib/phase-diagram/types.js'
+} from '#lib/phase-diagram/analysis.ts'
+import type { BinaryPhaseDiagram, GibbsEnergyGrid } from '#lib/phase-diagram/types.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { find_region_at } from '#lib/phase-diagram/utils.js'
-import { binary_diagrams } from '#site/phase-diagrams.js'
-import { eutectic, pts, shifted_eutectic } from './fixtures/test-data'
+import { find_region_at } from '#lib/phase-diagram/utils.ts'
+import { binary_diagrams } from '#site/phase-diagrams.ts'
+import { eutectic, pts, shifted_eutectic } from './fixtures/test-data.ts'
 
 // Lens-shaped α + L field over a liquid: the liquidus runs (0, 1000) → (1, 600), the solidus
 // (0, 1000) → (1, 800) is replaced by a straight edge to keep the lever rule analytic

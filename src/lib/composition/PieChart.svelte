@@ -1,9 +1,14 @@
 <script lang="ts">
-  import { annular_sector_path } from '#lib/plot/sunburst/render.js'
-  import { hover_tooltip } from '#lib/tooltip/hover.svelte.js'
+  import { annular_sector_path } from '#lib/plot/sunburst/render.ts'
+  import { hover_tooltip } from '#lib/tooltip/hover.svelte.ts'
   import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'
-  import type { CompositionChartProps } from './chart'
-  import { composition_segments, fit_font_scale, segment_suffix, segment_title } from './chart'
+  import type { CompositionChartProps } from './chart.ts'
+  import {
+    composition_segments,
+    fit_font_scale,
+    segment_suffix,
+    segment_title,
+  } from './chart.ts'
   import SegmentLabel from './SegmentLabel.svelte'
   import SegmentTooltip from './SegmentTooltip.svelte'
 

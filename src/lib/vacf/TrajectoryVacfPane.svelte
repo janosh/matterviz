@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { WINDOW_TYPES, type WindowType } from '#lib/fft.js'
-  import type { ViewerPaneOptions } from '#lib/overlays/index.js'
-  import type { TrajectoryRun } from '#lib/trajectory/index.js'
-  import type { AnalysisPaneContext } from '#lib/trajectory/analysis.js'
+  import { WINDOW_TYPES, type WindowType } from '#lib/fft.ts'
+  import type { ViewerPaneOptions } from '#lib/overlays/index.ts'
+  import type { TrajectoryRun } from '#lib/trajectory/index.ts'
+  import type { AnalysisPaneContext } from '#lib/trajectory/analysis.ts'
   import TrajectoryAnalysisPane from '#lib/trajectory/TrajectoryAnalysisPane.svelte'
   import {
     frequency_unit_label,
@@ -10,9 +10,9 @@
     MD_FREQUENCY_UNITS,
     thz_per_inverse_time,
     TIME_UNIT_TO_THZ,
-  } from '#lib/spectral/frequency-units.js'
-  import { collect_vacf_input, vacf_buffers } from './collect'
-  import type { VacfFrequencyUnit, VacfInput, VacfOptions, VacfResult } from './index'
+  } from '#lib/spectral/frequency-units.ts'
+  import { collect_vacf_input, vacf_buffers } from './collect.ts'
+  import type { VacfFrequencyUnit, VacfInput, VacfOptions, VacfResult } from './index.ts'
   import VacfPlot from './VacfPlot.svelte'
 
   let {

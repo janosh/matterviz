@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { Sunburst } from '#lib/plot/index.js'
-  import type { PositionedArc, SunburstNode } from '#lib/plot/index.js'
+  import { Sunburst, type PositionedArc, type SunburstNode } from '#lib/plot/index.ts'
   import TestSection from '../TestSection.svelte'
 
   const data: SunburstNode[] = [

@@ -1,12 +1,11 @@
-import { tooltip_paint } from '#lib/colors/index.js'
-import { host } from '#lib/host.js'
-import { AXIS_TITLE_OFFSET, type Rect } from '#lib/plot/core/layout.js'
-import { SHORTCUTS, shortcuts_for } from '#lib/shortcuts.js'
-import type { ShortcutScope } from '#lib/shortcuts.js'
-import type { ComponentDoc } from '#root/src/scripts/prop-docs.ts'
+import { tooltip_paint } from '#lib/colors/index.ts'
+import { host } from '#lib/host.ts'
+import { AXIS_TITLE_OFFSET, type Rect } from '#lib/plot/core/layout.ts'
+import { SHORTCUTS, shortcuts_for, type ShortcutScope } from '#lib/shortcuts.ts'
+import type { ComponentDoc } from 'svelte-widgets'
 import { is_plain_object } from 'svelte-widgets/utils'
 import { to_worker_error, type WorkerError } from 'svelte-widgets/worker-serve'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { type Component, type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import { prefersReducedMotion } from 'svelte/motion'
@@ -16,7 +15,7 @@ export {
   get_resize_observer_count,
   trigger_intersection,
   trigger_resize_observer,
-} from './environment'
+} from './environment.ts'
 
 // Axis titles where PlotAxes puts them, not moved by a stale label_shift: y and y2 at the plot
 // area's vertical middle, x one title offset below it
@@ -40,8 +39,8 @@ export function expect_axis_titles_placed(root: ParentNode): void {
 // Exercise real parsers in happy-dom; worker transport has its own tests.
 export async function mock_parse_worker(): Promise<void> {
   const [worker, { parse_file_content }] = await Promise.all([
-    import(`#lib/file-viewer/parse-in-worker.js`),
-    import(`#lib/file-viewer/parse.js`),
+    import(`#lib/file-viewer/parse-in-worker.ts`),
+    import(`#lib/file-viewer/parse.ts`),
   ])
   vi.spyOn(worker, `parse_in_worker`).mockImplementation(
     // Node cannot mount Blobs through h5wasm's worker-only WORKERFS.
@@ -805,17 +804,19 @@ export const mount_in_test = <Props extends object>(
 // FermiSurface, XrdPlot and the phase diagrams. `dataTransfer` must go on via
 // defineProperty: it is a getter on the DragEvent prototype, so assignment silently no-ops.
 // Empty `items` means "no entry API", i.e. treat the drop as a flat file list. `text_plain`
-// simulates the path payload an OS/IDE drag carries alongside the file itself.
+// simulates the path payload an OS/IDE drag carries alongside the file itself. Pass
+// `type: 'dragenter'` for the hover state.
 export const create_drop_event = (
   files: File | File[],
-  { text_plain = `` }: { text_plain?: string } = {},
+  { text_plain = ``, type = `drop` }: { text_plain?: string; type?: string } = {},
 ): DragEvent => {
-  const drag_event = new DragEvent(`drop`, { bubbles: true })
+  const drag_event = new DragEvent(type, { bubbles: true, cancelable: true })
   Object.defineProperty(drag_event, `dataTransfer`, {
     value: {
+      types: [`Files`],
       files: Array.isArray(files) ? files : [files],
       items: [],
-      getData: (type: string) => (type === `text/plain` ? text_plain : ``),
+      getData: (format: string) => (format === `text/plain` ? text_plain : ``),
     },
   })
   return drag_event
@@ -844,22 +845,16 @@ export function expect_worker_safe_import_graph(
 ): void {
   const repo_root = resolve(import.meta.dirname, `../..`)
   const entry_files = entry_paths.map((entry_path) => resolve(repo_root, entry_path))
-  const source_extensions = [`.ts`, `.svelte`, `.js`, `.mjs`]
+  // Imports name their files (`#lib/scene/geometry.svelte.ts`), so resolution is a path join
   const resolve_specifier = (specifier: string, from_file: string): string | null => {
-    let base: string
-    if (specifier.startsWith(`#lib`)) {
-      base = resolve(repo_root, `src/lib`, specifier.slice(`#lib`.length).replace(/^\//, ``))
-    } else if (specifier.startsWith(`.`)) base = resolve(dirname(from_file), specifier)
-    else return null
-    // #lib specifiers name the emitted .js file of a .ts source
-    const candidates = source_extensions.some((extension) => base.endsWith(extension))
-      ? [base, base.replace(/\.js$/, `.ts`)]
-      : source_extensions.flatMap((extension) => [
-          `${base}${extension}`,
-          resolve(base, `index${extension}`),
-        ])
-    return candidates.find(existsSync) ?? null
+    if (specifier === `#lib`) return resolve(repo_root, `src/lib/index.ts`)
+    if (specifier.startsWith(`#lib/`)) return resolve(repo_root, `src/lib`, specifier.slice(5))
+    return specifier.startsWith(`.`) ? resolve(dirname(from_file), specifier) : null
   }
+  // by resolved file, so a relative path or a re-exporting barrel can't route around a ban
+  const forbidden = new Set(
+    forbidden_modules.map((module) => resolve_specifier(module, repo_root) ?? module),
+  )
   const queue = [...entry_files]
   const visited = new Set<string>()
   const violations: string[] = []
@@ -875,16 +870,16 @@ export function expect_worker_safe_import_graph(
       /(?:from|import)\s*\(?\s*['"`](?<specifier>[^'"`]+)['"`]/g,
     )) {
       const specifier = match.groups?.specifier ?? ``
+      const resolved = resolve_specifier(specifier, file)
       if (
         specifier === `svelte` ||
         specifier.startsWith(`svelte/`) ||
-        specifier.endsWith(`.svelte`) ||
-        forbidden_modules.includes(specifier)
+        (resolved ?? specifier).endsWith(`.svelte`) ||
+        forbidden.has(resolved ?? specifier)
       ) {
         violations.push(`${file} imports "${specifier}"`)
         continue
       }
-      const resolved = resolve_specifier(specifier, file)
       if (resolved) queue.push(resolved)
     }
   }
@@ -1065,7 +1060,9 @@ export async function export_via_pane(
 }
 
 // Every src/lib component's prop docs via the test server's virtual:prop-docs, so the
-// whole-library extraction (seconds of TypeScript checking) runs once per test run
+// whole-library extraction (seconds of TypeScript checking) runs once per test run. Its first
+// caller pays for it: over 10 s on loaded CI runners, hence PROP_DOCS_TIMEOUT.
+export const PROP_DOCS_TIMEOUT = 60_000
 export const library_prop_docs = async (): Promise<Record<string, ComponentDoc>> => {
   const { default: loaders } = await import(`virtual:prop-docs`)
   const docs = await Promise.all(

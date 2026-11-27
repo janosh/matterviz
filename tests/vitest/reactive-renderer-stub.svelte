@@ -5,7 +5,7 @@
   // simulate component-side mutations and assert model writeback. $bindable() has
   // no fallback, so absent keys (e.g. on scatter) remain undefined without
   // Svelte props_invalid_value; all other props land in rest (drive props + callbacks).
-  import { register_stub } from './reactive-renderer-registry'
+  import { register_stub } from './reactive-renderer-registry.ts'
 
   let {
     selected_sites = $bindable(),

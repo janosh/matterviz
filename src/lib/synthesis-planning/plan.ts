@@ -1,9 +1,8 @@
 // Entry point: enumerate precursor sets, balance and evaluate every candidate reaction, rank them
 // and attach recipes. Pure function of its JSON-serializable request, so agents and UIs share it.
-import { DEFAULT_GAS_PRESSURES } from '#lib/convex-hull/types.js'
-import type { GasSpecies } from '#lib/convex-hull/types.js'
-import { combinations } from '#lib/math.js'
-import type { PhaseSet, PlannerPhase } from './phases'
+import { DEFAULT_GAS_PRESSURES, type GasSpecies } from '#lib/convex-hull/types.ts'
+import { combinations } from '#lib/math.ts'
+import type { PhaseSet, PlannerPhase } from './phases.ts'
 import {
   assign_e_above_hull,
   ENERGY_TOL,
@@ -12,16 +11,16 @@ import {
   resolve_phase,
   target_stability,
   to_phase_ref,
-} from './phases'
-import { format_mev } from './format-mev'
-import { lookup_precursor_info } from './precursor-library'
-import { build_recipe, build_route_recipe } from './recipe'
+} from './phases.ts'
+import { format_mev } from './format-mev.ts'
+import { lookup_precursor_info } from './precursor-library.ts'
+import { build_recipe, build_route_recipe } from './recipe.ts'
 import {
   assess_practicality,
   DEFAULT_SCORE_WEIGHTS,
   describe_atmosphere,
   score_route,
-} from './scoring'
+} from './scoring.ts'
 import {
   analyze_selectivity,
   balance_reaction,
@@ -29,7 +28,7 @@ import {
   make_reaction,
   downhill_windows,
   reaction_energy_at_temperature,
-} from './thermo'
+} from './thermo.ts'
 import type {
   RejectReason,
   ScoreWeights,
@@ -38,8 +37,8 @@ import type {
   SynthesisPlanProgress,
   SynthesisPlanRequest,
   SynthesisRoute,
-} from './types'
-import { validate_synthesis_plan_request } from './validation'
+} from './types.ts'
+import { validate_synthesis_plan_request } from './validation.ts'
 
 export const DEFAULT_MAX_E_ABOVE_HULL = 0.03
 // Phases further above the hull than this are ignored as competitors: the analysis of https://doi.org/10.1038/s44160-024-00502-y uses the hull

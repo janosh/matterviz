@@ -1,15 +1,15 @@
-import { get_d3_interpolator } from '#lib/colors/index.js'
+import { get_d3_interpolator } from '#lib/colors/index.ts'
 import VolumeSlice from '#lib/isosurface/VolumeSlice.svelte'
 import VolumeSliceView from '#lib/isosurface/VolumeSliceView.svelte'
-import * as slice_module from '#lib/isosurface/slice.js'
-import type { VolumeSliceSettings } from '#lib/isosurface/slice-settings.js'
-import type { SliceResult } from '#lib/isosurface/slice.js'
-import type { VolumeSliceMode } from '#lib/isosurface/slice-rendering.js'
-import type { Vec2 } from '#lib/math.js'
+import * as slice_module from '#lib/isosurface/slice.ts'
+import type { VolumeSliceSettings } from '#lib/isosurface/slice-settings.ts'
+import type { SliceResult } from '#lib/isosurface/slice.ts'
+import type { VolumeSliceMode } from '#lib/isosurface/slice-rendering.ts'
+import type { Vec2 } from '#lib/math.ts'
 import { rgb } from 'd3-color'
 import { mount, tick, type ComponentProps } from 'svelte'
 import { afterEach, describe, expect, test, vi, onTestFinished } from 'vite-plus/test'
-import { make_grid, make_volume } from '../test-fixtures'
+import { make_grid, make_volume } from '../test-fixtures.ts'
 
 // width x height ramp (0, 1, 2, ...) over the rectangle u_range x v_range, clipped to its corners
 const make_slice = (

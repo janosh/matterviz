@@ -1,4 +1,4 @@
-import type { ChemicalElement } from './types'
+import type { ChemicalElement } from './types.ts'
 
 declare const data: ChemicalElement[]
 export default data

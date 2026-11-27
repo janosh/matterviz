@@ -1,10 +1,10 @@
 // PDB (Protein Data Bank) format: fixed-column ATOM/HETATM records, an optional CRYST1
 // unit cell and CONECT connectivity records.
-import type { ElementSymbol } from '#lib/element/index.js'
-import type { AnyStructure, Site } from '#lib/structure/index.js'
-import { make_site } from '#lib/structure/site.js'
-import { parse_warn } from '#lib/trajectory/parse/shared.js'
-import { parse_num_token } from '#lib/utils.js'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import type { AnyStructure, Site } from '#lib/structure/index.ts'
+import { make_site } from '#lib/structure/site.ts'
+import { parse_warn } from '#lib/trajectory/parse/shared.ts'
+import { parse_num_token } from '#lib/utils.ts'
 import {
   cell_frame,
   drop_placeholder_cell,
@@ -15,8 +15,8 @@ import {
   record_atom_id,
   resolve_bonds,
   vec3_from_values,
-} from './shared'
-import type { RawBond } from './shared'
+} from './shared.ts'
+import type { RawBond } from './shared.ts'
 
 // Read a fixed-width numeric field; blank fields are NaN rather than Number('') === 0
 const num_field = (line: string, start: number, end: number): number =>

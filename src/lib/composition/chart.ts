@@ -1,14 +1,14 @@
 // Segment data and label helpers shared by PieChart, BubbleChart and BarChart
 import { format_num } from 'svelte-widgets/format'
-import type { ColorSchemeName } from '#lib/colors/index.js'
-import { ELEMENT_COLOR_SCHEMES, opaque_contrast_color } from '#lib/colors/index.js'
-import type { CompositionType } from '#lib/composition/index.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import type { FillPattern, ResolvedPattern } from '#lib/plot/core/patterns.js'
-import { resolve_pattern } from '#lib/plot/core/patterns.js'
+import type { ColorSchemeName } from '#lib/colors/index.ts'
+import { ELEMENT_COLOR_SCHEMES, opaque_contrast_color } from '#lib/colors/index.ts'
+import type { CompositionType } from '#lib/composition/index.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import type { FillPattern, ResolvedPattern } from '#lib/plot/core/patterns.ts'
+import { resolve_pattern } from '#lib/plot/core/patterns.ts'
 import type { SVGAttributes } from 'svelte/elements'
-import { format_amount } from './format'
-import { fractional_composition } from './parse'
+import { format_amount } from './format.ts'
+import { fractional_composition } from './parse.ts'
 
 export type ChartSegment = {
   element: ElementSymbol

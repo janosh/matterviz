@@ -1,13 +1,13 @@
-import { resolve_tick_layout, TICK_LABEL_HEIGHT } from '#lib/plot/core/tick-layout.js'
-import type { MeasuredAxis } from '#lib/plot/core/tick-layout.js'
+import { resolve_tick_layout, TICK_LABEL_HEIGHT } from '#lib/plot/core/tick-layout.ts'
+import type { MeasuredAxis } from '#lib/plot/core/tick-layout.ts'
 import {
   BREAKABLE_SPACE_RE,
   DEFAULT_FONT_SPEC,
   measure_text_line,
   wrap_text_paragraph,
-} from '#lib/plot/core/text-metrics.js'
-import type { FontSpec, TextLineMetrics } from '#lib/plot/core/text-metrics.js'
-import type { AxisConfig } from '#lib/plot/core/types.js'
+} from '#lib/plot/core/text-metrics.ts'
+import type { FontSpec, TextLineMetrics } from '#lib/plot/core/text-metrics.ts'
+import type { AxisConfig } from '#lib/plot/core/types.ts'
 import { html_to_text } from 'svelte-widgets/utils'
 
 export type Sides = { t?: number; b?: number; l?: number; r?: number }

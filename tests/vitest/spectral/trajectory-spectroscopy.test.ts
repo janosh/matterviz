@@ -1,22 +1,20 @@
-import type {
-  RamanChannel,
-  TrajectorySpectroscopyInput,
-  TrajectorySpectroscopyOptions,
-  TrajectorySpectroscopyResult,
-} from '#lib/spectral/trajectory-spectroscopy.js'
 import {
+  type RamanChannel,
+  type TrajectorySpectroscopyInput,
+  type TrajectorySpectroscopyOptions,
+  type TrajectorySpectroscopyResult,
   compute_trajectory_spectroscopy,
   validate_trajectory_signal,
-} from '#lib/spectral/trajectory-spectroscopy.js'
-import { THZ_TO_INVERSE_CM } from '#lib/constants.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import { one_sided_periodogram } from '#lib/fft.js'
-import * as math from '#lib/math.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import type { Pbc } from '#lib/structure/pbc.js'
-import type { TrajectoryPositionStream, TrajectorySignal } from '#lib/trajectory/index.js'
+} from '#lib/spectral/trajectory-spectroscopy.ts'
+import { THZ_TO_INVERSE_CM } from '#lib/constants.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import { one_sided_periodogram } from '#lib/fft.ts'
+import * as math from '#lib/math.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import type { Pbc } from '#lib/structure/pbc.ts'
+import type { TrajectoryPositionStream, TrajectorySignal } from '#lib/trajectory/index.ts'
 import { describe, expect, it } from 'vite-plus/test'
-import { IDENTITY_MATRIX3, cubic_matrix, make_signal } from '../test-fixtures'
+import { IDENTITY_MATRIX3, cubic_matrix, make_signal } from '../test-fixtures.ts'
 
 const position_stream = (
   positions: Float64Array,

@@ -2,9 +2,9 @@
 // (counterpart to pymatviz's chem_sys_sunburst).
 
 // type-only import (erased at runtime, so no import cycle with #lib/plot)
-import type { SunburstNode } from '#lib/plot/core/utils/hierarchy-layout.js'
-import { is_elem_symbol } from '#lib/element/helpers.js'
-import { extract_formula_elements } from './parse'
+import type { SunburstNode } from '#lib/plot/core/utils/hierarchy-layout.ts'
+import { is_elem_symbol } from '#lib/element/helpers.ts'
+import { extract_formula_elements } from './parse.ts'
 
 interface ChemSysSunburstMetadata {
   chem_sys: string // alphabetically sorted element string, e.g. "Fe-Li-O"

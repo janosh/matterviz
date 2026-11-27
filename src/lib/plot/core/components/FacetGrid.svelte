@@ -1,17 +1,15 @@
 <script lang="ts" generics="Datum = unknown">
-  import type {
-    FacetAxisModes,
-    FacetAxisRanges,
-    FacetAxisVisibilityModes,
-    FacetKey,
-    FacetPanel,
-    FacetPanelContext,
-    FacetPanelLayoutReport,
-    FacetSharedBandContext,
-    FacetSharedBandSizes,
-    ResolvedFacetGridGeometry,
-  } from '#lib/plot/core/facets.js'
   import {
+    type FacetAxisModes,
+    type FacetAxisRanges,
+    type FacetAxisVisibilityModes,
+    type FacetKey,
+    type FacetPanel,
+    type FacetPanelContext,
+    type FacetPanelLayoutReport,
+    type FacetSharedBandContext,
+    type FacetSharedBandSizes,
+    type ResolvedFacetGridGeometry,
     FACET_AXES,
     assign_facet_panels,
     compute_facet_geometry,
@@ -19,10 +17,10 @@
     reconcile_facet_padding,
     reconcile_facet_ranges,
     resolve_facet_axis_visibility,
-  } from '#lib/plot/core/facets.js'
-  import { is_valid_range } from '#lib/plot/core/shared-axes.js'
-  import { observe_size } from '#lib/plot/core/utils.js'
-  import type { Rect } from '#lib/plot/core/layout.js'
+  } from '#lib/plot/core/facets.ts'
+  import { is_valid_range } from '#lib/plot/core/shared-axes.ts'
+  import { observe_size } from '#lib/plot/core/utils.ts'
+  import type { Rect } from '#lib/plot/core/layout.ts'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import { SvelteMap } from 'svelte/reactivity'

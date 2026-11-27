@@ -1,16 +1,16 @@
-import type { DisplayMetrics } from './site'
+import type { DisplayMetrics } from './site.ts'
 import {
   available_site_vector_keys,
   get_site,
   numeric_sites,
   site_count,
   vector_offset,
-} from './site'
-import { characteristic_atom_spacing } from './density'
-import type { Vec3 } from '#lib/math.js'
-import { EPS, is_finite_vec3, normalize_vec, compute_in_plane_basis } from '#lib/math.js'
-import type { VectorLayerConfig } from '#lib/settings.js'
-import type { AnyStructure, Site } from './index'
+} from './site.ts'
+import { characteristic_atom_spacing } from './density.ts'
+import type { Vec3 } from '#lib/math.ts'
+import { EPS, is_finite_vec3, normalize_vec, compute_in_plane_basis } from '#lib/math.ts'
+import type { VectorLayerConfig } from '#lib/settings.ts'
+import type { AnyStructure, Site } from './index.ts'
 
 // Recognized prefixes for per-site vector data (force, magnetic moment, spin, velocity).
 // Both singular and plural forms are accepted. Keys matching exactly or starting

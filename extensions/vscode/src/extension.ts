@@ -4,36 +4,34 @@
 import {
   is_auto_renderable_filename,
   is_matterviz_filename,
-} from '#lib/file-viewer/eligibility.js'
-import { plan_host_file_transfer } from '#lib/file-viewer/host-transfer.js'
-import { text_encoding_of } from '#lib/io/decompress.js'
-import type { HostTransferRejectReason } from '#lib/file-viewer/host-transfer.js'
-import type {
-  FileData,
-  HostToWebviewMessage,
-  WebviewBootstrapData,
-  WebviewToHostMessage,
-  WireFrame,
-} from '#lib/file-viewer/host-protocol.js'
+} from '#lib/file-viewer/eligibility.ts'
+import { plan_host_file_transfer } from '#lib/file-viewer/host-transfer.ts'
+import { text_encoding_of } from '#lib/io/decompress.ts'
+import type { HostTransferRejectReason } from '#lib/file-viewer/host-transfer.ts'
 import {
+  type FileData,
+  type HostToWebviewMessage,
+  type WebviewBootstrapData,
+  type WebviewToHostMessage,
+  type WireFrame,
   frame_to_wire,
   HostFileError,
   wire_frame_bytes,
-} from '#lib/file-viewer/host-protocol.js'
+} from '#lib/file-viewer/host-protocol.ts'
 import { format_bytes } from 'svelte-widgets/format'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
-import type { DefaultSettings, SettingType } from '#lib/settings.js'
-import { is_valid_setting_value, merge, SETTINGS_CONFIG } from '#lib/settings.js'
-import type { ThemeName } from '#lib/theme/index.js'
-import { AUTO_THEME, COLOR_THEMES, is_valid_theme_mode, THEME_TYPE } from '#lib/theme/index.js'
+import type { DefaultSettings, SettingType } from '#lib/settings.ts'
+import { is_valid_setting_value, merge, SETTINGS_CONFIG } from '#lib/settings.ts'
+import type { ThemeName } from '#lib/theme/index.ts'
+import { AUTO_THEME, COLOR_THEMES, is_valid_theme_mode, THEME_TYPE } from '#lib/theme/index.ts'
 // Deep imports: the #lib/trajectory barrel re-exports Svelte components and worker-backed
 // modules, none of which belong in the Node host bundle
-import { open_trajectory } from '#lib/trajectory/open.js'
-import { create_warning_collector, post_new_warnings } from '#lib/trajectory/parse/shared.js'
-import { index_xyz_file } from '#lib/trajectory/parse/xyz.js'
-import { indexed_text_run } from '#lib/trajectory/runs/indexed-text.js'
-import { summarize_run, type TrajectoryRun } from '#lib/trajectory/run.js'
-import { encode_frame } from '#lib/trajectory/frame.js'
+import { open_trajectory } from '#lib/trajectory/open.ts'
+import { create_warning_collector, post_new_warnings } from '#lib/trajectory/parse/shared.ts'
+import { index_xyz_file } from '#lib/trajectory/parse/xyz.ts'
+import { indexed_text_run } from '#lib/trajectory/runs/indexed-text.ts'
+import { summarize_run, type TrajectoryRun } from '#lib/trajectory/run.ts'
+import { encode_frame } from '#lib/trajectory/frame.ts'
 import { Buffer } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
 import * as file_system from 'node:fs'
@@ -45,7 +43,7 @@ import {
   file_byte_source,
   MAX_STREAMING_FILE_SIZE,
   read_indexed_trajectory_file,
-} from './node-io'
+} from './node-io.ts'
 
 // Files above this many bytes are not copied into the webview; the host indexes them and
 // serves frames over postMessage (see request_large_file below)

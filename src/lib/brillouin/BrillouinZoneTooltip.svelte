@@ -1,8 +1,7 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { KCoords, TooltipContent } from '#lib/tooltip/index.js'
-  import type { BZHoverData, BZTooltipProp } from './types'
-  import { ordinal_label } from './types'
+  import { KCoords, TooltipContent } from '#lib/tooltip/index.ts'
+  import { type BZHoverData, type BZTooltipProp, ordinal_label } from './types.ts'
 
   let { hover_data, tooltip }: { hover_data: BZHoverData; tooltip?: BZTooltipProp } = $props()
 </script>

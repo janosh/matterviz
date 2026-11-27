@@ -7,24 +7,24 @@
     InfoPaneRow,
     PaneProps,
     PaneToggleProps,
-  } from '#lib/overlays/index.js'
-  import { ViewerPane } from '#lib/overlays/index.js'
+  } from '#lib/overlays/index.ts'
+  import { ViewerPane } from '#lib/overlays/index.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
-  import { get_electro_neg_formula } from '#lib/composition/index.js'
-  import { element_by_symbol, type ElementSymbol } from '#lib/element/index.js'
-  import { get_element_palette } from '#lib/structure/element-palette.svelte.js'
-  import { get_density, type AnyStructure } from '#lib/structure/index.js'
-  import type { BondingStrategy } from '#lib/structure/bonding.js'
-  import { toggle_item } from '#lib/utils.js'
-  import { has_usable_lattice } from '#lib/structure/validation.js'
-  import { DEFAULTS } from '#lib/settings.js'
+  import { get_electro_neg_formula } from '#lib/composition/index.ts'
+  import { element_by_symbol, type ElementSymbol } from '#lib/element/index.ts'
+  import { get_element_palette } from '#lib/structure/element-palette.svelte.ts'
+  import { get_density, type AnyStructure } from '#lib/structure/index.ts'
+  import type { BondingStrategy } from '#lib/structure/bonding.ts'
+  import { toggle_item } from '#lib/utils.ts'
+  import { has_usable_lattice } from '#lib/structure/validation.ts'
+  import { DEFAULTS } from '#lib/settings.ts'
   import RdfPlot from '#lib/rdf/RdfPlot.svelte'
   import CoordinationBarPlot from '#lib/coordination/CoordinationBarPlot.svelte'
   import BondAnglePlot from '#lib/bond-angles/BondAnglePlot.svelte'
-  import type { SymmetryDataset, WyckoffPos } from '#lib/symmetry/index.js'
-  import { count_symmetry_op_kinds, WyckoffTable } from '#lib/symmetry/index.js'
+  import type { SymmetryDataset, WyckoffPos } from '#lib/symmetry/index.ts'
+  import { count_symmetry_op_kinds, WyckoffTable } from '#lib/symmetry/index.ts'
   import type { HTMLAttributes } from 'svelte/elements'
-  import type { ShortcutScope } from '#lib/shortcuts.js'
+  import type { ShortcutScope } from '#lib/shortcuts.ts'
 
   type SiteCard = InfoPaneCard & { idx: number; element: string }
 

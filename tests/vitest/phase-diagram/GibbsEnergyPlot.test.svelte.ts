@@ -3,12 +3,12 @@ import type {
   BinaryPhaseDiagram,
   DiagramCursor,
   DiagramXFrame,
-} from '#lib/phase-diagram/types.js'
-import { binary_diagrams } from '#site/phase-diagrams.js'
+} from '#lib/phase-diagram/types.ts'
+import { binary_diagrams } from '#site/phase-diagrams.ts'
 import { tick } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
-import { mount_sized } from '../setup'
-import { eutectic } from './fixtures/test-data'
+import { mount_sized } from '../setup.ts'
+import { eutectic } from './fixtures/test-data.ts'
 
 const model = binary_diagrams[`Ag-Cu-model`]
 const [width, height] = [400, 220]

@@ -4,14 +4,14 @@ export {
   gibbs_curves,
   lower_hull,
   phase_disagreement,
-} from './analysis'
+} from './analysis.ts'
 export type {
   GibbsCurve,
   HullVertex,
   Isopleth,
   IsoplethStep,
   IsoplethTransition,
-} from './analysis'
+} from './analysis.ts'
 export {
   boundary_description,
   BOUNDARY_STYLES,
@@ -33,18 +33,18 @@ export {
   status_label,
   temperature_extent,
   VERDICT_STYLES,
-} from './diagram'
+} from './diagram.ts'
 export { default as GibbsEnergyPlot } from './GibbsEnergyPlot.svelte'
 export { default as IsobaricBinaryPhaseDiagram } from './IsobaricBinaryPhaseDiagram.svelte'
 export { default as PhaseDiagramControls } from './PhaseDiagramControls.svelte'
 export { default as PhaseDiagramEditorPane } from './PhaseDiagramEditorPane.svelte'
 export { default as PhaseDiagramExportPane } from './PhaseDiagramExportPane.svelte'
 export { default as PhaseDiagramTooltip } from './PhaseDiagramTooltip.svelte'
-export * from './pressure-temperature'
-export { parse_phase_diagram_svg } from './svg-to-diagram'
-export * from './ternary'
-export { BINARY_DIAGRAM_FORMAT } from './types'
-export type * from './types'
+export * from './pressure-temperature/index.ts'
+export { parse_phase_diagram_svg } from './svg-to-diagram.ts'
+export * from './ternary/index.ts'
+export { BINARY_DIAGRAM_FORMAT } from './types.ts'
+export type * from './types.ts'
 // Rendering internals (SVG path/label helpers, config merging, formula markup) stay
 // module-private; these are the pieces a custom tooltip or hover handler needs.
 export {
@@ -54,4 +54,4 @@ export {
   format_composition,
   format_temperature,
   PHASE_DIAGRAM_DEFAULTS,
-} from './utils'
+} from './utils.ts'

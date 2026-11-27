@@ -1,14 +1,14 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { normalize_show_controls } from '#lib/controls.js'
-  import type { ScatterPlotOptions, DataSeries, RefLine } from '#lib/plot/index.js'
-  import { plot_color } from '#lib/colors/index.js'
-  import { get_electro_neg_formula } from '#lib/composition/index.js'
+  import { normalize_show_controls } from '#lib/controls.ts'
+  import type { ScatterPlotOptions, DataSeries, RefLine } from '#lib/plot/index.ts'
+  import { plot_color } from '#lib/colors/index.ts'
+  import { get_electro_neg_formula } from '#lib/composition/index.ts'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
-  import { ScatterPlot } from '#lib/plot/index.js'
-  import type { RadiationType } from '#lib/scattering/index.js'
-  import type { Crystal, Pbc } from '#lib/structure/index.js'
+  import { ScatterPlot } from '#lib/plot/index.ts'
+  import type { RadiationType } from '#lib/scattering/index.ts'
+  import type { Crystal, Pbc } from '#lib/structure/index.ts'
   import { html_to_text, to_error } from 'svelte-widgets/utils'
   import {
     compute_all_pair_rdfs,
@@ -18,9 +18,9 @@
     PDF_DEFAULT_N_BINS,
     rdf_baseline,
     weight_pdf_partials,
-  } from './index'
-  import type { PdfPattern, TotalPdfPattern } from './index'
-  import { bind_error_report } from './error-report.svelte'
+  } from './index.ts'
+  import type { PdfPattern, TotalPdfPattern } from './index.ts'
+  import { bind_error_report } from './error-report.svelte.ts'
 
   const RADIATIONS = [
     [`xray`, `X-ray`],

@@ -1,8 +1,8 @@
 import {
   is_lammps_data_content,
   is_lammps_dump_content,
-} from '#lib/structure/format-detect.js'
-import { is_mmcif_content } from '#lib/structure/parsers/mmcif.js'
+} from '#lib/structure/format-detect.ts'
+import { is_mmcif_content } from '#lib/structure/parsers/mmcif.ts'
 import { describe, expect, test } from 'vite-plus/test'
 
 const lammps_data = `LAMMPS data file

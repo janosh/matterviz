@@ -3,21 +3,21 @@
   import { tooltip as attach_tooltip } from 'svelte-widgets/attachments'
   import type { HTMLAttributes } from 'svelte/elements'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
-  import { SETTINGS_CONFIG } from '#lib/settings.js'
-  import type { SymmetryDataset, SymmetrySettings } from './analyze'
+  import { SETTINGS_CONFIG } from '#lib/settings.ts'
+  import type { SymmetryDataset, SymmetrySettings } from './analyze.ts'
   import {
     count_symmetry_op_kinds,
     default_sym_settings,
     spacegroup_settings,
     spacegroup_wyckoff_positions,
-  } from './analyze'
-  import { spacegroup_to_crystal_sys, spacegroup_to_lattice_system } from './spacegroups'
+  } from './analyze.ts'
+  import { spacegroup_to_crystal_sys, spacegroup_to_lattice_system } from './spacegroups.ts'
   import {
     count_structure_free_params,
     enrich_wyckoff_rows,
     wyckoff_positions_from_moyo,
     wyckoff_sequence,
-  } from './wyckoff'
+  } from './wyckoff.ts'
 
   type SymmetrySnippet = Snippet<
     [{ sym_data?: SymmetryDataset | null; settings: SymmetrySettings }]
@@ -264,7 +264,7 @@
   }
   .settings-explorer summary {
     cursor: pointer;
-    color: var(--text-muted, #666);
+    color: var(--text-color-muted, #666);
   }
   .settings-explorer table {
     margin-top: 1ex;

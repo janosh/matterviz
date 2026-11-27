@@ -1,5 +1,5 @@
-import { TAP_MS, TouchTaps } from '#lib/scene/interactivity.js'
-import { front_hit, SphereInstances } from '#lib/scene/picking.js'
+import { TAP_MS, TouchTaps } from '#lib/scene/interactivity.ts'
+import { front_hit, SphereInstances } from '#lib/scene/picking.ts'
 import {
   InstancedMesh,
   Matrix4,
@@ -11,7 +11,7 @@ import {
   Vector3,
 } from 'three/webgpu'
 import { expect, test, vi } from 'vite-plus/test'
-import { make_rng } from '../numeric-helpers'
+import { make_rng } from '../numeric-helpers.ts'
 
 // Raycaster hits come sorted nearest first; each hit is labelled by its distance along z
 const hit = (z_coord: number, pick_rank?: number) => {

@@ -1,8 +1,8 @@
-import type { CameraProjection } from '#lib/settings.js'
+import type { CameraProjection } from '#lib/settings.ts'
 import CameraSection from '#lib/scene/CameraSection.svelte'
 import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vite-plus/test'
-import { bind_props, mount_in_test } from '../setup'
+import { bind_props, mount_in_test } from '../setup.ts'
 
 const reset_selector = `button[title="Reset camera to defaults"]`
 

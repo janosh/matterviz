@@ -1,11 +1,10 @@
 // Point sets and structures shared by the structure, bond-angle and perf-baseline tests
-import type { Vec3 } from '#lib/math.js'
-import { bond_records } from '#lib/structure/bond-rendering.js'
-import type { BondData } from '#lib/structure/bond-rendering.js'
-import type { BondPair, Crystal } from '#lib/structure/index.js'
+import type { Vec3 } from '#lib/math.ts'
+import { bond_records, type BondData } from '#lib/structure/bond-rendering.ts'
+import type { BondPair, Crystal } from '#lib/structure/index.ts'
 import { expect } from 'vite-plus/test'
-import { max_abs_error } from '../numeric-helpers'
-import { make_crystal } from '../test-fixtures'
+import { max_abs_error } from '../numeric-helpers.ts'
+import { make_crystal } from '../test-fixtures.ts'
 
 // ±x, ±y, ±z unit vectors: a regular octahedron whose first four corners are a square
 // oxfmt-ignore

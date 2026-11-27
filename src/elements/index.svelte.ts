@@ -1,11 +1,11 @@
 // Custom elements (<mv-structure>, <mv-periodic-table>, ...) for pages without Svelte. Each
 // element mounts its MatterViz component into its own light DOM, so tooltips the components
 // portal to <body> keep their styles. Bundled into dist/elements/ by ./vite.config.ts.
-import { watch_theme } from '#lib/theme/embedded'
+import { watch_theme } from '#lib/theme/embedded.ts'
 import { check_blob_workers, disable_workers } from 'svelte-widgets/worker-client'
 import { mount, unmount } from 'svelte'
 import elements, { css } from 'virtual:matterviz-elements'
-import { prop_store } from './prop-store.svelte'
+import { prop_store } from './prop-store.svelte.ts'
 
 const tags = Object.keys(elements)
 const defined = tags.filter((tag) => customElements.get(tag))

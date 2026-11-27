@@ -4,33 +4,33 @@
   // itself comes from `plan_synthesis`, the same pure function agents call.
   import { format_num } from 'svelte-widgets/format'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
-  import { ConvexHull, DEFAULT_GAS_PRESSURES, GAS_SPECIES } from '#lib/convex-hull/index.js'
-  import type { GasSpecies, HullAnnotations, PhaseData } from '#lib/convex-hull/index.js'
-  import { plural } from '#lib/labels.js'
-  import { ToolbarMenu } from '#lib/overlays/index.js'
-  import { sanitize_formula } from '#lib/sanitize.js'
-  import { toggle_item } from '#lib/utils.js'
+  import { ConvexHull, DEFAULT_GAS_PRESSURES, GAS_SPECIES } from '#lib/convex-hull/index.ts'
+  import type { GasSpecies, HullAnnotations, PhaseData } from '#lib/convex-hull/index.ts'
+  import { plural } from '#lib/labels.ts'
+  import { ToolbarMenu } from '#lib/overlays/index.ts'
+  import { sanitize_formula } from '#lib/sanitize.ts'
+  import { toggle_item } from '#lib/utils.ts'
   import { create_clipboard_feedback } from 'svelte-widgets/browser'
   import { to_error } from 'svelte-widgets/utils'
-  import { format_plan_text } from './agent'
-  import { format_equation_html } from './format'
-  import { format_mev } from './format-mev'
-  import { prepare_phase_set, resolve_phase } from './phases'
-  import { DEFAULT_MAX_E_ABOVE_HULL } from './plan'
-  import { plan_synthesis_async } from './plan-synthesis-async.svelte'
-  import { rescale_route } from './recipe'
+  import { format_plan_text } from './agent.ts'
+  import { format_equation_html } from './format.ts'
+  import { format_mev } from './format-mev.ts'
+  import { prepare_phase_set, resolve_phase } from './phases.ts'
+  import { DEFAULT_MAX_E_ABOVE_HULL } from './plan.ts'
+  import { plan_synthesis_async } from './plan-synthesis-async.svelte.ts'
+  import { rescale_route } from './recipe.ts'
   import RouteComparison from './RouteComparison.svelte'
   import OpportunityMap from './OpportunityMap.svelte'
   import ReactionSlicePlot from './ReactionSlicePlot.svelte'
   import RecipeCard from './RecipeCard.svelte'
   import RouteTable from './RouteTable.svelte'
-  import { DEFAULT_SCORE_WEIGHTS } from './scoring'
+  import { DEFAULT_SCORE_WEIGHTS } from './scoring.ts'
   import {
     describe_downhill_windows,
     reaction_slice_lines,
     reaction_slice_points,
     slice_point_on_hull,
-  } from './thermo'
+  } from './thermo.ts'
   import type {
     PrecursorPoolOptions,
     RecipeAssumptions,
@@ -41,7 +41,7 @@
     SynthesisPlanProgress,
     SynthesisPlanRequest,
     SynthesisRoute,
-  } from './types'
+  } from './types.ts'
   import { onDestroy, untrack } from 'svelte'
 
   let {

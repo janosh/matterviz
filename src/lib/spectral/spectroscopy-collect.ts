@@ -1,17 +1,17 @@
-import { display_idx } from '#lib/labels.js'
-import { is_finite_vec3_like, partition_point, same_values } from '#lib/math.js'
-import type { AnalysisStreamOptions } from '#lib/trajectory/analysis.js'
-import { collect_trajectory_positions } from '#lib/trajectory/analysis.js'
-import { values_per_sample } from '#lib/trajectory/helpers.js'
-import type { TrajectoryRun, TrajectorySignal } from '#lib/trajectory/index.js'
-import { is_loaded_signal, is_signal_descriptor } from '#lib/trajectory/run.js'
-import { parse_frame_signal } from '#lib/trajectory/runs/accumulate.js'
+import { display_idx } from '#lib/labels.ts'
+import { is_finite_vec3_like, partition_point, same_values } from '#lib/math.ts'
+import type { AnalysisStreamOptions } from '#lib/trajectory/analysis.ts'
+import { collect_trajectory_positions } from '#lib/trajectory/analysis.ts'
+import { values_per_sample } from '#lib/trajectory/helpers.ts'
+import type { TrajectoryRun, TrajectorySignal } from '#lib/trajectory/index.ts'
+import { is_loaded_signal, is_signal_descriptor } from '#lib/trajectory/run.ts'
+import { parse_frame_signal } from '#lib/trajectory/runs/accumulate.ts'
 import type {
   InfraredSignal,
   SpectroscopyPreprocessing,
   TrajectorySpectroscopyInput,
-} from './trajectory-spectroscopy'
-import { standard_masses_for_elements } from './trajectory-spectroscopy'
+} from './trajectory-spectroscopy.ts'
+import { standard_masses_for_elements } from './trajectory-spectroscopy.ts'
 
 // Signal keys a trajectory may carry for each response; the first present is the default
 export const INFRARED_SIGNAL_KEYS = [`dipole`, `polarization`, `current`] as const

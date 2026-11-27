@@ -2,15 +2,15 @@
 // data for rendering by IsobaricBinaryPhaseDiagram. Region labels ("A + B") name the phases;
 // axis-aligned boundaries become invariant (horizontal) or solvus (vertical) lines.
 
-import { array_extent, leading_number, mean, type Vec2, type Vec4 } from '#lib/math.js'
+import { array_extent, leading_number, mean, type Vec2, type Vec4 } from '#lib/math.ts'
 import {
   BINARY_DIAGRAM_FORMAT,
   type BinaryPhaseDiagram,
   type DiagramBoundary,
   type BinaryPhase,
   type DiagramRegion,
-} from './types'
-import { find_region_at } from './utils'
+} from './types.ts'
+import { find_region_at } from './utils.ts'
 
 // Round to 6 decimal places for clean floating-point output
 const round = (val: number): number => Math.round(val * 1e6) / 1e6

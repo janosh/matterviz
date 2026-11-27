@@ -1,9 +1,9 @@
 import Treemap from '#lib/plot/treemap/Treemap.svelte'
-import type { TreemapArc, TreemapNode } from '#lib/plot/index.js'
-import { PLOT_COLORS } from '#lib/colors/index.js'
+import type { TreemapArc, TreemapNode } from '#lib/plot/index.ts'
+import { PLOT_COLORS } from '#lib/colors/index.ts'
 import { type ComponentProps, flushSync, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { expect_a1_hover, tree } from './hierarchy-fixtures'
+import { expect_a1_hover, tree } from './hierarchy-fixtures.ts'
 import {
   count_attribute_updates,
   export_via_pane,
@@ -16,7 +16,7 @@ import {
   resize_element,
   translate_of,
   trigger_resize_observer,
-} from '../setup'
+} from '../setup.ts'
 
 // duration 0 makes zoom transitions synchronous for assertions
 const size = { selector: `.treemap`, width: 500, height: 360 }

@@ -1,26 +1,25 @@
-import { materialize_frame_result, type NumericFrame } from '#lib/trajectory/frame.js'
-import { FramePreparer } from '#lib/trajectory/prepare.js'
-import { prepare_worker_count, type PrepareRequest } from '#lib/trajectory/prepare-pool.js'
-import type { ParseResult } from '#lib/file-viewer/parse.js'
+import { materialize_frame_result, type NumericFrame } from '#lib/trajectory/frame.ts'
+import { FramePreparer } from '#lib/trajectory/prepare.ts'
+import { prepare_worker_count, type PrepareRequest } from '#lib/trajectory/prepare-pool.ts'
+import { type ParseResult, parse_file_content } from '#lib/file-viewer/parse.ts'
 import type {
   ParseWorkerRequest,
   ParseWorkerResponse,
   WorkerLike,
-} from '#lib/file-viewer/parse-in-worker.js'
-import { parse_in_worker, ParseWorkerError } from '#lib/file-viewer/parse-in-worker.js'
-import { parse_file_content } from '#lib/file-viewer/parse.js'
-import { handle_parse_worker_request } from '#lib/file-viewer/parse-worker.js'
-import { prediction_to_json } from '#lib/structure/prediction.js'
-import { import_without_workers } from '../setup'
-import { make_grid, make_volume } from '../test-fixtures'
+} from '#lib/file-viewer/parse-in-worker.ts'
+import { parse_in_worker, ParseWorkerError } from '#lib/file-viewer/parse-in-worker.ts'
+import { handle_parse_worker_request } from '#lib/file-viewer/parse-worker.ts'
+import { prediction_to_json } from '#lib/structure/prediction.ts'
+import { import_without_workers } from '../setup.ts'
+import { make_grid, make_volume } from '../test-fixtures.ts'
 import type {
   Hdf5GroupSelectionRequiredError,
   TrajectoryFrame,
   TrajectoryRun,
-} from '#lib/trajectory/index.js'
-import { summarize_run } from '#lib/trajectory/run.js'
-import { trajectory_from_frames } from '#lib/trajectory/runs/memory.js'
-import { dispose_run_port, serve_run_over_port } from '#lib/trajectory/runs/worker.js'
+} from '#lib/trajectory/index.ts'
+import { summarize_run } from '#lib/trajectory/run.ts'
+import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
+import { dispose_run_port, serve_run_over_port } from '#lib/trajectory/runs/worker.ts'
 import { afterEach, describe, expect, it, type Mock, vi } from 'vite-plus/test'
 
 // MessagePort/Worker postMessage take no targetOrigin (that's window.postMessage)
@@ -220,8 +219,8 @@ describe(`parse_in_worker`, () => {
     vi.stubGlobal(`Worker`, worker_global)
     const disabled = worker_global !== undefined
     const module = await (disabled
-      ? import_without_workers(() => import(`#lib/file-viewer/parse-in-worker.js`))
-      : import(`#lib/file-viewer/parse-in-worker.js`))
+      ? import_without_workers(() => import(`#lib/file-viewer/parse-in-worker.ts`))
+      : import(`#lib/file-viewer/parse-in-worker.ts`))
     const content = `{"lattice": {"matrix": [[3, 0, 0], [0, 3, 0], [0, 0, 3]]}, "sites": []}`
     const result = await module.parse_in_worker(content, `empty.json`)
     expect(result).toEqual(await parse_file_content(content, `empty.json`))
@@ -239,7 +238,7 @@ describe(`parse_in_worker`, () => {
     // and disposes a trajectory parsed meanwhile, else its listeners leak
     const run = trajectory_from_frames([frame])
     const dispose = vi.spyOn(run, `dispose`)
-    const parse_module = await import(`#lib/file-viewer/parse.js`)
+    const parse_module = await import(`#lib/file-viewer/parse.ts`)
     vi.spyOn(parse_module, `parse_file_content`).mockResolvedValueOnce({
       type: `trajectory`,
       data: run,
@@ -326,7 +325,7 @@ describe(`parse_in_worker`, () => {
         return worker
       })
       vi.stubGlobal(`Worker`, factory)
-      const module = await import(`#lib/file-viewer/parse-in-worker.js`)
+      const module = await import(`#lib/file-viewer/parse-in-worker.ts`)
       const availability = await import(`svelte-widgets/worker-client`)
       for (const [idx, failure] of failures.entries()) {
         const content = new TextEncoder().encode(xyz).buffer

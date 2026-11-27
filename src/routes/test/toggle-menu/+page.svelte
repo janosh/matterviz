@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { HeatmapTable, TABLE_EXPORT_FORMATS } from '#lib/table/index.js'
-  import type { Column } from '#lib/table/index.js'
-  import { sanitize_html } from '#lib/sanitize.js'
+  import { HeatmapTable, TABLE_EXPORT_FORMATS, type Column } from '#lib/table/index.ts'
+  import { sanitize_html } from '#lib/sanitize.ts'
   import { ColumnPicker } from 'svelte-widgets/table'
   import TestSection from '../TestSection.svelte'
   import TestStatus from '../TestStatus.svelte'

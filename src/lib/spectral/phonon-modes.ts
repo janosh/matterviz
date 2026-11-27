@@ -1,26 +1,24 @@
-import { is_elem_symbol } from '#lib/element/helpers.js'
-import { display_idx } from '#lib/labels.js'
-import type { Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import type { Crystal } from '#lib/structure/index.js'
+import { is_elem_symbol } from '#lib/element/helpers.ts'
+import { display_idx } from '#lib/labels.ts'
+import type { Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import type { Crystal } from '#lib/structure/index.ts'
 import {
   get_orig_site_idx,
   make_site,
   site_stride,
   vector_offset,
-} from '#lib/structure/site.js'
-import { get_pbc_image_sites, wrap_to_unit_cell } from '#lib/structure/pbc.js'
-import {
-  polyhedra_options_from,
-  type ResolvedPolyhedraOptions,
-} from '#lib/structure/polyhedra.js'
-import { make_supercell, parse_supercell_scaling } from '#lib/structure/supercell.js'
-import { compute_bonds, normalize_structure_bond } from '#lib/structure/bonding.js'
-import type { TrajectoryRun } from '#lib/trajectory/index.js'
-import type { NumericFrame } from '#lib/trajectory/frame.js'
-import { numeric_run } from '#lib/trajectory/runs/memory.js'
-import { ACOUSTIC_FREQ_THRESHOLD, is_gamma_point } from './helpers'
-import { acoustic_mode_indices } from './ir-raman'
+} from '#lib/structure/site.ts'
+import { get_pbc_image_sites, wrap_to_unit_cell } from '#lib/structure/pbc.ts'
+import { polyhedra_options_from } from '#lib/structure/polyhedra.ts'
+import type { ResolvedPolyhedraOptions } from '#lib/structure/polyhedra.ts'
+import { make_supercell, parse_supercell_scaling } from '#lib/structure/supercell.ts'
+import { compute_bonds, normalize_structure_bond } from '#lib/structure/bonding.ts'
+import type { TrajectoryRun } from '#lib/trajectory/index.ts'
+import type { NumericFrame } from '#lib/trajectory/frame.ts'
+import { numeric_run } from '#lib/trajectory/runs/memory.ts'
+import { ACOUSTIC_FREQ_THRESHOLD, is_gamma_point } from './helpers.ts'
+import { acoustic_mode_indices } from './ir-raman.ts'
 import type {
   Complex,
   ModeValues,
@@ -30,7 +28,7 @@ import type {
   PhononQPointModes,
   QPoint,
   VibrationalSpectrum,
-} from './types'
+} from './types.ts'
 
 interface PhononModeTrajectoryOptions {
   amplitude?: number

@@ -1,4 +1,4 @@
-import { tile_plot_marks } from '#lib/periodic-table/tile-plots'
+import { tile_plot_marks } from '#lib/periodic-table/tile-plots.ts'
 import { describe, expect, test } from 'vite-plus/test'
 
 type Args = Parameters<typeof tile_plot_marks>

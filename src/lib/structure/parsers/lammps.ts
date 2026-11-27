@@ -1,16 +1,16 @@
 // LAMMPS data files (.lmp/.data) and single-frame text dumps (.dump), which reuse the
 // trajectory reader in #lib/trajectory/parse/lammps (ITEM: sections, triclinic boxes, columns).
-import type { ElementSymbol } from '#lib/element/index.js'
-// `#lib/element/data.js`, not the index: the index re-exports Svelte components, which the
+import type { ElementSymbol } from '#lib/element/index.ts'
+// `#lib/element/data`, not the index: the index re-exports Svelte components, which the
 // parse worker bundle (no svelte plugin) cannot compile
-import { element_for_mass } from '#lib/element/data.js'
-import { coerce_elem_symbol, element_from_lammps_type } from '#lib/element/helpers.js'
-import type { Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import type { AnyStructure, Crystal, Site } from '#lib/structure/index.js'
-import { make_site } from '#lib/structure/site.js'
-import { parse_lammps_trajectory } from '#lib/trajectory/parse/lammps.js'
-import { parse_warn } from '#lib/trajectory/parse/shared.js'
+import { element_for_mass } from '#lib/element/data.ts'
+import { coerce_elem_symbol, element_from_lammps_type } from '#lib/element/helpers.ts'
+import type { Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import type { AnyStructure, Crystal, Site } from '#lib/structure/index.ts'
+import { make_site } from '#lib/structure/site.ts'
+import { parse_lammps_trajectory } from '#lib/trajectory/parse/lammps.ts'
+import { parse_warn } from '#lib/trajectory/parse/shared.ts'
 import {
   capitalize_symbol,
   cart_to_frac_with_fallback,
@@ -22,8 +22,8 @@ import {
   resolve_bonds,
   row_tokens,
   vec3_from_values,
-} from './shared'
-import type { RawBond } from './shared'
+} from './shared.ts'
+import type { RawBond } from './shared.ts'
 
 const strip_comment = (line: string): string => line.split(`#`)[0]
 const row_fields = (line: string): string[] => strip_comment(line).trim().split(/\s+/)

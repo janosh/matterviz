@@ -11,7 +11,7 @@ import TernaryPlot from '#lib/plot/ternary/TernaryPlot.svelte'
 import Treemap from '#lib/plot/treemap/Treemap.svelte'
 import { type Component, mount } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
-import { mount_sized } from './setup'
+import { mount_sized } from './setup.ts'
 
 describe(`charts overlay the shared empty state exactly while they have no data`, () => {
   const xy = { x: [1, 2], y: [3, 4] }

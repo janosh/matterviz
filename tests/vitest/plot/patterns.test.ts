@@ -1,10 +1,10 @@
-import type { PatternDash, PatternShape, PatternShorthand } from '#lib/plot/core/patterns.js'
+import type { PatternDash, PatternShape, PatternShorthand } from '#lib/plot/core/patterns.ts'
 import {
   PATTERN_SHAPES,
   PATTERN_SHORTHANDS,
   resolve_pattern,
   unique_patterns,
-} from '#lib/plot/core/patterns.js'
+} from '#lib/plot/core/patterns.ts'
 import { describe, expect, test } from 'vite-plus/test'
 
 const BLUE = `#336699` // dark -> auto fg is white

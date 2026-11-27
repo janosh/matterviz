@@ -20,7 +20,7 @@ const parse_in_worker = vi.fn(
   ): Promise<unknown> => Promise.resolve({ type: `structure`, data: { sites: [] }, filename }),
 )
 
-vi.mock(`../src/viewer`, () => ({ create_display, parse_in_worker, unmount }))
+vi.mock(`../src/viewer.ts`, () => ({ create_display, parse_in_worker, unmount }))
 vi.mock(`@jupyterlab/ui-components`, () => ({
   LabIcon: class {
     constructor(public readonly options: { name: string; svgstr: string }) {}
@@ -38,8 +38,8 @@ vi.mock(`@jupyterlab/docregistry`, () => ({
 }))
 
 type FactoryOptions = { modelName: string; fileTypes: string[]; defaultFor: string[] }
-const { default: plugin, MatterVizViewer, MAX_PARSE_BYTES } = await import(`../src/index`)
-const { BASE64_FILE_TYPES, TEXT_FILE_TYPES } = await import(`../src/file-types`)
+const { default: plugin, MatterVizViewer, MAX_PARSE_BYTES } = await import(`../src/index.ts`)
+const { BASE64_FILE_TYPES, TEXT_FILE_TYPES } = await import(`../src/file-types.ts`)
 
 // Handler is an arrow property, so the signal's thisArg can be ignored.
 const make_signal = () => {

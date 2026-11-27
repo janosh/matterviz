@@ -1,16 +1,16 @@
 // Spatial kinetic-energy reduction with bounded atom batches and one frame of bin statistics.
-import { display_idx } from '#lib/labels.js'
+import { display_idx } from '#lib/labels.ts'
 import {
   AMU_KG,
   AVOGADRO_PER_MOL,
   BOLTZMANN_EV_PER_K,
   ELEMENTARY_CHARGE_C,
-} from '#lib/constants.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import { yield_turn } from '#lib/utils.js'
-import { is_finite_vec3_like, is_pbc, is_valid_index, inverse_3x3 } from '#lib/math.js'
-import type { FrameRange, ParseProgress } from './index'
-import { ATOM_BATCH_SIZE, type AtomBatch, type ReadAtoms } from './atom-batches'
+} from '#lib/constants.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import { yield_turn } from 'svelte-widgets/utils'
+import { is_finite_vec3_like, is_pbc, is_valid_index, inverse_3x3 } from '#lib/math.ts'
+import type { FrameRange, ParseProgress } from './index.ts'
+import { ATOM_BATCH_SIZE, type AtomBatch, type ReadAtoms } from './atom-batches.ts'
 
 const JOULE_EV = 1 / ELEMENTARY_CHARGE_C
 export const VELOCITY_UNITS = { 'A/fs': 1e5, 'A/ps': 100, 'm/s': 1 } as const

@@ -1,13 +1,13 @@
 // Supercell generation utilities for Crystal
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import type { Crystal, Site, StructureBond } from './index'
-import { wrap_frac_coord } from './pbc'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import type { Crystal, Site, StructureBond } from './index.ts'
+import { wrap_frac_coord } from './pbc.ts'
 import {
   get_explicit_bond_metadata,
   normalize_structure_bond,
   shift_bonds_for_moved_sites,
-} from './bonding'
+} from './bonding.ts'
 
 const AXES = [0, 1, 2] as const
 

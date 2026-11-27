@@ -1,7 +1,7 @@
 // Data extraction functions for trajectory analysis and plotting
-import { is_finite_number } from '#lib/utils.js'
-import { get_density } from '#lib/structure/density.js'
-import type { TrajectoryDataExtractor, TrajectoryFrame, TrajectoryMetadata } from './index'
+import { is_finite_number } from '#lib/utils.ts'
+import { get_density } from '#lib/structure/density.ts'
+import type { TrajectoryDataExtractor, TrajectoryFrame, TrajectoryMetadata } from './index.ts'
 
 const LATTICE_PARAMS = [`a`, `b`, `c`, `alpha`, `beta`, `gamma`] as const
 

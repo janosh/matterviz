@@ -4,7 +4,7 @@ import {
   decode_canvas_png,
   wait_for_3d_canvas,
   webgl_on_ci_for_tagged,
-} from './helpers'
+} from './helpers.ts'
 
 webgl_on_ci_for_tagged()
 

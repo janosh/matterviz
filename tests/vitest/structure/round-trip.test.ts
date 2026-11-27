@@ -2,19 +2,18 @@
 // parsed back, keeps what that format represents (to the precision it prints) and the exporter
 // refuses what the format cannot represent instead of writing a lossy file
 import { readdirSync, statSync } from 'node:fs'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import type { AnyStructure, Site } from '#lib/structure/index.js'
-import type { StructTextFormat } from '#lib/structure/export.js'
-import { STRUCT_TEXT_FORMATS } from '#lib/structure/export.js'
-import { parse_structure_file } from '#lib/structure/parse.js'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import type { AnyStructure, Site } from '#lib/structure/index.ts'
+import { type StructTextFormat, STRUCT_TEXT_FORMATS } from '#lib/structure/export.ts'
+import { parse_structure_file } from '#lib/structure/parse.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   complex_structure,
   make_crystal,
   read_maybe_gz,
   simple_structure,
-} from '../test-fixtures'
+} from '../test-fixtures.ts'
 
 // Largest error a correctly rounded `toFixed(decimals)` adds (half a unit in the last printed
 // place) plus 1e-12 for the float arithmetic around it: ~1e3 x f64 eps at the |values| < 100

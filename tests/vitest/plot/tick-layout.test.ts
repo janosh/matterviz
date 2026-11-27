@@ -1,12 +1,10 @@
-import type { FontSpec } from '#lib/plot/core/text-metrics.js'
-import { clear_text_metrics_cache, DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.js'
-import type {
-  MeasuredAxis,
-  TickLabelDimensions,
-  TickLabelItem,
-  TickLayoutSide,
-} from '#lib/plot/core/tick-layout.js'
+import type { FontSpec } from '#lib/plot/core/text-metrics.ts'
+import { clear_text_metrics_cache, DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
 import {
+  type MeasuredAxis,
+  type TickLabelDimensions,
+  type TickLabelItem,
+  type TickLayoutSide,
   analyze_tick_label_geometry,
   axis_edge_overflow,
   default_tick_label_anchor,
@@ -17,7 +15,7 @@ import {
   TICK_LABEL_GAP,
   TICK_STRATEGIES,
   tick_label_aabb,
-} from '#lib/plot/core/tick-layout.js'
+} from '#lib/plot/core/tick-layout.ts'
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vite-plus/test'
 
 const dimensions = (width: number, line_height = 10, line_count = 1): TickLabelDimensions => ({

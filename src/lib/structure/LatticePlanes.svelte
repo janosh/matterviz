@@ -1,19 +1,19 @@
 <script lang="ts">
   // Translucent (hkl) lattice planes clipped to the displayed block, with opaque outlines so
   // overlapping planes stay legible (same treatment as the mirror planes in SymmetryElements).
-  import type { Matrix3x3 } from '#lib/math.js'
-  import * as math from '#lib/math.js'
-  import { dispose_on_change, positions_geometry } from '#lib/scene/geometry.svelte.js'
+  import type { Matrix3x3 } from '#lib/math.ts'
+  import * as math from '#lib/math.ts'
+  import { dispose_on_change, positions_geometry } from '#lib/scene/geometry.svelte.ts'
   import { T } from '@threlte/core'
   import { DoubleSide } from 'three/webgpu'
   import { untrack } from 'svelte'
-  import type { LatticePlane } from './lattice-planes'
+  import type { LatticePlane } from './lattice-planes.ts'
   import {
     lattice_plane_polygons,
     polygon_edge_vertices,
     polygon_fan_vertices,
     tile_lattice_planes,
-  } from './lattice-planes'
+  } from './lattice-planes.ts'
 
   let {
     planes,

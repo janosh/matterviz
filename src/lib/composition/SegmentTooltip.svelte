@@ -1,8 +1,8 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { TooltipValue } from '#lib/tooltip/index.js'
-  import type { ChartSegment } from './chart'
-  import { format_amount } from './format'
+  import { TooltipValue } from '#lib/tooltip/index.ts'
+  import type { ChartSegment } from './chart.ts'
+  import { format_amount } from './format.ts'
 
   let { segment }: { segment: ChartSegment } = $props()
 

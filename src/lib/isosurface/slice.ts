@@ -1,14 +1,13 @@
 // Plane slicing for volumetric data: trilinear samples along an hkl or Cartesian plane
 import { clamp } from 'svelte-widgets/utils'
-import type { Vec2, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import { lower_corner, upper_corner } from './grid'
-import type { DisplayRange } from './sampling'
-import type { VolumeSliceSettings } from './slice-settings'
-import { sanitize_display_range, UNIT_CELL_RANGE } from './sampling'
-import type { VolumetricData } from './types'
+import type { Vec2, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import { lower_corner, upper_corner } from './grid.ts'
+import { type DisplayRange, sanitize_display_range, UNIT_CELL_RANGE } from './sampling.ts'
+import type { VolumeSliceSettings } from './slice-settings.ts'
+import type { VolumetricData } from './types.ts'
 
-export { upsample_volume } from './spline'
+export { upsample_volume } from './spline.ts'
 
 const PLANE_TOLERANCE = 1e-9
 const DEFAULT_MAX_PIXELS = 1024 * 1024

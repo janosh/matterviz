@@ -1,15 +1,15 @@
 // Applies an open_material result to Structure's document state. Parsing stays in the shared
 // runtime; this only preserves the viewer's multi-volume merge behavior.
-import type { OpenedMaterial } from '#lib/file-viewer/open.js'
-import type { IsosurfaceSettings, VolumetricData } from '#lib/isosurface/index.js'
+import type { OpenedMaterial } from '#lib/file-viewer/open.ts'
+import type { IsosurfaceSettings, VolumetricData } from '#lib/isosurface/index.ts'
 import {
   auto_isosurface_settings,
   label_file_volumes,
   merge_imported_volumes,
   normalize_active_volume_id,
-} from '#lib/isosurface/types.js'
-import { plural } from '#lib/labels.js'
-import type { AnyStructure } from './index'
+} from '#lib/isosurface/types.ts'
+import { plural } from '#lib/labels.ts'
+import type { AnyStructure } from './index.ts'
 
 // Absolute Cartesian tolerance (A): retain fields across coordinate conversions and
 // high-precision text serialization; reject differences >= 1e-8 A regardless of cell size.

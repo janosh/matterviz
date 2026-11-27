@@ -1,6 +1,6 @@
 // Helper utilities for band structure and DOS data processing
 import { is_plain_object } from 'svelte-widgets/utils'
-import { parse_axis_label, subscript_digits } from '#lib/labels.js'
+import { parse_axis_label, subscript_digits } from '#lib/labels.ts'
 import {
   array_extent,
   add,
@@ -13,9 +13,9 @@ import {
   scale as scale_vec,
   sorted_numbers,
   subtract,
-} from '#lib/math.js'
-import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.js'
-import type { ElectronEnergyUnit, FrequencyUnit } from './frequency-units'
+} from '#lib/math.ts'
+import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
+import type { ElectronEnergyUnit, FrequencyUnit } from './frequency-units.ts'
 import {
   convert_frequencies,
   dos_density_label,
@@ -25,9 +25,9 @@ import {
   parse_electron_energy_unit,
   parse_frequency_unit,
   spectral_value_label,
-} from './frequency-units'
-import type { KPathData } from '#lib/brillouin/types.js'
-import type * as types from './types'
+} from './frequency-units.ts'
+import type { KPathData } from '#lib/brillouin/types.ts'
+import type * as types from './types.ts'
 
 // Fractional reciprocal coordinates are equivalent when they differ by a lattice vector.
 export const are_qpoints_equivalent = (first: Vec3, second: Vec3, tolerance = 1e-6): boolean =>

@@ -1,19 +1,19 @@
-import { display_idx } from '#lib/labels.js'
-import { element_by_symbol } from '#lib/element/data.js'
-import { is_elem_symbol } from '#lib/element/helpers.js'
-import type { WindowType } from '#lib/fft.js'
+import { display_idx } from '#lib/labels.ts'
+import { element_by_symbol } from '#lib/element/data.ts'
+import { is_elem_symbol } from '#lib/element/helpers.ts'
+import type { WindowType } from '#lib/fft.ts'
 import {
   fft_in_place,
   next_power_of_two,
   one_sided_periodogram,
   time_series_window,
   WINDOW_TYPES,
-} from '#lib/fft.js'
-import type { MdFrequencyUnit } from '#lib/spectral/frequency-units.js'
-import { md_frequency_factor, MD_FREQUENCY_UNITS } from '#lib/spectral/frequency-units.js'
-import type { Complex } from '#lib/spectral/types.js'
-import type { Pbc } from '#lib/structure/index.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
+} from '#lib/fft.ts'
+import type { MdFrequencyUnit } from '#lib/spectral/frequency-units.ts'
+import { md_frequency_factor, MD_FREQUENCY_UNITS } from '#lib/spectral/frequency-units.ts'
+import type { Complex } from '#lib/spectral/types.ts'
+import type { Pbc } from '#lib/structure/index.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import {
   cross_3d,
   dot,
@@ -26,14 +26,14 @@ import {
   partition_point,
   same_values,
   transpose_3x3,
-} from '#lib/math.js'
-import type { TrajectoryPositionStream, TrajectorySignal } from '#lib/trajectory/index.js'
+} from '#lib/math.ts'
+import type { TrajectoryPositionStream, TrajectorySignal } from '#lib/trajectory/index.ts'
 import {
   unwrap_flat_positions,
   validate_position_stream_layout,
-} from '#lib/trajectory/positions.js'
-import type { VelocitySource } from '#lib/vacf/index.js'
-import { central_difference_velocities } from '#lib/vacf/compute-vacf.js'
+} from '#lib/trajectory/positions.ts'
+import type { VelocitySource } from '#lib/vacf/index.ts'
+import { central_difference_velocities } from '#lib/vacf/compute-vacf.ts'
 
 // `1/step`: cycles per MD step, the honest axis without a recorded timestep (unlike the
 // VACF's `1/frame`, which counts collected frames)

@@ -16,14 +16,10 @@ import type { DocumentRegistry } from '@jupyterlab/docregistry'
 import { LabIcon } from '@jupyterlab/ui-components'
 import { Widget } from '@lumino/widgets'
 import { format_bytes } from 'svelte-widgets/format'
-import {
-  BASE64_FILE_TYPES,
-  type FileTypeSpec,
-  is_default_file_type,
-  TEXT_FILE_TYPES,
-} from './file-types'
+import { BASE64_FILE_TYPES, is_default_file_type, TEXT_FILE_TYPES } from './file-types.ts'
+import type { FileTypeSpec } from './file-types.ts'
 // Type-only, so it is erased at build time and pulls nothing into the entry chunk.
-import type * as viewer_module from './viewer'
+import type * as viewer_module from './viewer.ts'
 // oxlint-disable-next-line eslint-plugin-import/no-unassigned-import -- side-effect only
 import './index.css'
 
@@ -31,7 +27,7 @@ import './index.css'
 // bootstrap — which imports every extension entry serially — fast.
 let viewer_promise: Promise<typeof viewer_module> | null = null
 const load_viewer = (): Promise<typeof viewer_module> =>
-  (viewer_promise ??= import(`./viewer`))
+  (viewer_promise ??= import(`./viewer.ts`))
 
 // Caps parsing, not transfer: the document manager has already fetched and decoded
 // the whole file by the time a widget factory runs. Past this size the browser tab

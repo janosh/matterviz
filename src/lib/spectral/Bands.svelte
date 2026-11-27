@@ -1,46 +1,47 @@
 <script lang="ts">
-  import { is_finite_number } from '#lib/utils.js'
+  import { is_finite_number } from '#lib/utils.ts'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
-  import { join_hover_link, TooltipValue } from '#lib/tooltip/index.js'
-  import { band_hover_qpoint } from './band-path-link.svelte'
-  import { track_settings } from '#lib/controls.js'
-  import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.js'
+  import { join_hover_link, TooltipValue } from '#lib/tooltip/index.ts'
+  import { band_hover_qpoint } from './band-path-link.svelte.ts'
+  import { track_settings } from '#lib/controls.ts'
+  import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.ts'
   import type BrillouinZonePopup from '#lib/brillouin/BrillouinZonePopup.svelte'
-  import { BZ_POPUP_DEFAULT_WIDTH, type BZPopupPoint } from '#lib/brillouin/types.js'
-  import { HIGHLIGHT, is_dark_mode, plot_color, resolve_backdrop } from '#lib/colors/index.js'
+  import { BZ_POPUP_DEFAULT_WIDTH, type BZPopupPoint } from '#lib/brillouin/types.ts'
+  import { HIGHLIGHT, plot_color, resolve_backdrop } from '#lib/colors/index.ts'
+  import { is_dark_mode } from 'svelte-widgets/theme-core'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import { clamp, html_to_text, to_error } from 'svelte-widgets/utils'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
-  import { array_max, in_range, reciprocal_lattice } from '#lib/math.js'
-  import { sanitize_html } from '#lib/sanitize.js'
-  import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.js'
+  import { array_max, in_range, reciprocal_lattice } from '#lib/math.ts'
+  import { sanitize_html } from '#lib/sanitize.ts'
+  import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
   import type {
     AxisConfig,
     DataSeries,
     FillRegion,
     UserContentProps,
-  } from '#lib/plot/core/types.js'
-  import { COLOR_BAR_DEFAULTS } from '#lib/plot/core/types.js'
-  import { plot_area_line } from '#lib/plot/core/layout.js'
-  import { measure_text_width } from '#lib/plot/core/tick-layout.js'
-  import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.js'
-  import * as helpers from '#lib/spectral/helpers.js'
+  } from '#lib/plot/core/types.ts'
+  import { COLOR_BAR_DEFAULTS } from '#lib/plot/core/types.ts'
+  import { plot_area_line } from '#lib/plot/core/layout.ts'
+  import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
+  import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
+  import * as helpers from '#lib/spectral/helpers.ts'
   import {
     convert_frequencies,
     canonical_frequency_unit,
     spectral_value_label,
-  } from '#lib/spectral/frequency-units.js'
+  } from '#lib/spectral/frequency-units.ts'
   import FrequencyUnitSelect from './FrequencyUnitSelect.svelte'
   import {
     mode_value_markers,
     normalize_mode_values,
     thin_mode_markers,
     project_qpoints_onto_path,
-  } from './mode-values'
-  import type { ModeValueMarker } from './mode-values'
+  } from './mode-values.ts'
+  import type { ModeValueMarker } from './mode-values.ts'
   import type {
     BandsSpinMode,
     BaseBandStructure,
@@ -51,8 +52,8 @@
     PathMode,
     QPoint,
     RibbonConfig,
-  } from '#lib/spectral/types.js'
-  import type { Crystal } from '#lib/structure/index.js'
+  } from '#lib/spectral/types.ts'
+  import type { Crystal } from '#lib/structure/index.ts'
   import type { ComponentProps } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
 

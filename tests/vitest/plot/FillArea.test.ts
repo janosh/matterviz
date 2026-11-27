@@ -1,8 +1,8 @@
 import FillArea from '#lib/plot/core/components/FillArea.svelte'
-import type { FillGradient, FillRegion } from '#lib/plot/core/types.js'
+import type { FillGradient, FillRegion } from '#lib/plot/core/types.ts'
 import { type ComponentProps, mount } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { doc_query, fire, keydown, mouse } from '../setup'
+import { doc_query, fire, keydown, mouse } from '../setup.ts'
 
 const mock_x_scale = Object.assign((val: number) => val * 10, {
   invert: (pixel_x: number) => pixel_x / 10,

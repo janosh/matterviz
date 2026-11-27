@@ -6,20 +6,20 @@
   import { format_num } from 'svelte-widgets/format'
   import { clamp } from 'svelte-widgets/utils'
   import { hsl } from 'd3-color'
-  import type { Vec2 } from '#lib/math.js'
-  import { sanitize_formula } from '#lib/sanitize.js'
+  import type { Vec2 } from '#lib/math.ts'
+  import { sanitize_formula } from '#lib/sanitize.ts'
   import { scaleLinear } from 'd3-scale'
   import type { HTMLAttributes } from 'svelte/elements'
-  import { common_tangents, gibbs_curves, lower_hull } from './analysis'
-  import { phase_colors } from './diagram'
+  import { common_tangents, gibbs_curves, lower_hull } from './analysis.ts'
+  import { phase_colors } from './diagram.ts'
   import type {
     BinaryPhaseDiagram,
     CompUnit,
     DiagramCursor,
     DiagramXFrame,
     TempUnit,
-  } from './types'
-  import { format_composition, format_temperature, generate_boundary_path } from './utils'
+  } from './types.ts'
+  import { format_composition, format_temperature, generate_boundary_path } from './utils.ts'
 
   let {
     data,

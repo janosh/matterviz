@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { array_extent, type Vec2 } from '#lib/math.js'
+  import { array_extent, type Vec2 } from '#lib/math.ts'
   import type {
     AxisConfig,
     PointStyle,
     ScatterHandlerEvent,
     ScatterHandlerProps,
     UserContentProps,
-  } from '#lib/plot/index.js'
-  import { ScatterPlot } from '#lib/plot/index.js'
-  import { resolve_color_scale } from '#lib/plot/core/scales.js'
-  import { marker_d3_name, point_radius } from './canvas-draw'
+  } from '#lib/plot/index.ts'
+  import { ScatterPlot } from '#lib/plot/index.ts'
+  import { resolve_color_scale } from '#lib/plot/core/scales.ts'
+  import { marker_d3_name, point_radius } from './canvas-draw.ts'
   import ConvexHullTooltip from './ConvexHullTooltip.svelte'
   import {
     entry_is_stable,
@@ -18,14 +18,16 @@
     highlight_matcher,
     merge_highlight_style,
     same_entry,
-  } from './helpers'
-  import type { create_hull_data_pipeline } from './hull-state.svelte'
-  import type { BaseConvexHullProps } from './index'
-  import { CONVEX_HULL_STYLE, merge_hull_config } from './index'
+  } from './helpers.ts'
+  import type { create_hull_data_pipeline } from './hull-state.svelte.ts'
+  import { type BaseConvexHullProps, CONVEX_HULL_STYLE, merge_hull_config } from './index.ts'
   import type { Snippet } from 'svelte'
   import { on } from 'svelte/events'
-  import type { HullSelection, create_canvas_interactions } from './canvas-interactions.svelte'
-  import type { ConvexHullEntry, HullOverlay } from './types'
+  import type {
+    HullSelection,
+    create_canvas_interactions,
+  } from './canvas-interactions.svelte.ts'
+  import type { ConvexHullEntry, HullOverlay } from './types.ts'
 
   // Binary convex hull rendered as energy vs composition (x in [0, 1])
   let {
@@ -279,7 +281,6 @@ fit the axes' tick labels and titles -->
   series={scatter_series}
   bind:display
   show_controls={false}
-  fullscreen_toggle={false}
   x_axis={{
     label: elements.length === 2 ? `x in ${elements[0]}₁₋ₓ ${elements[1]}ₓ` : `x`,
     range: [0, 1],

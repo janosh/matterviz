@@ -1,19 +1,19 @@
 // Volume sampling utilities: trilinear interpolation, world-coordinate volume
 // samplers for cross-volume isosurface coloring, grid compatibility checks, and
 // fractional display-range extraction for VESTA-style non-integer supercells.
-import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.js'
+import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import {
   create_frac_to_cart,
   IDENTITY_3X3,
   inverse_3x3,
   reciprocal_lattice,
   scale_lattice_matrix,
-} from '#lib/math.js'
-import { diagonal_scaling } from '#lib/structure/supercell.js'
-import { clamp01 } from '#lib/utils.js'
-import { lower_corner, type ScalarGrid3D, upper_corner } from './grid'
-import type { VolumeGrid, VolumetricData } from './types'
-import { grid_data_range, MAX_GRID_POINTS } from './types'
+} from '#lib/math.ts'
+import { diagonal_scaling } from '#lib/structure/supercell.ts'
+import { clamp01 } from '#lib/utils.ts'
+import { lower_corner, type ScalarGrid3D, upper_corner } from './grid.ts'
+import type { VolumeGrid, VolumetricData } from './types.ts'
+import { grid_data_range, MAX_GRID_POINTS } from './types.ts'
 
 // Preserve the rounding of ((frac % 1) + 1) % 1 while avoiding remainder operations
 // for coordinates already in the cell. The addition can round up to exactly 2.

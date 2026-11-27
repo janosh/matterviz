@@ -6,7 +6,7 @@ import {
   set_scene_props,
   structure_canvas,
   webgl_on_ci_for_tagged,
-} from '../helpers'
+} from '../helpers.ts'
 
 webgl_on_ci_for_tagged()
 

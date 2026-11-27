@@ -1,21 +1,19 @@
-import type { DataSeries } from '#lib/plot/index.js'
-import { assert_series_lengths } from '#lib/plot/core/types.js'
-import type {
-  CleaningConfig,
-  CleaningQuality,
-  InvalidValueMode,
-} from '#lib/plot/core/data-cleaning.js'
+import type { DataSeries } from '#lib/plot/index.ts'
+import { assert_series_lengths } from '#lib/plot/core/types.ts'
 import {
+  type CleaningConfig,
+  type CleaningQuality,
+  type InvalidValueMode,
   clean_multi_series,
   clean_series,
   clean_xyz,
   detect_instability,
   smooth_moving_average,
-} from '#lib/plot/core/data-cleaning.js'
+} from '#lib/plot/core/data-cleaning.ts'
 import { mount, unmount } from 'svelte'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import DataCleaningDemo from '../../../src/routes/(demos)/plot/data-cleaning/+page.svelte'
-import { fire, form_controls } from '../setup'
+import { fire, form_controls } from '../setup.ts'
 
 it(`updates the accessible highlighted example when cleaning options change`, async () => {
   const target = document.createElement(`div`)

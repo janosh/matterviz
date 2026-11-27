@@ -1,21 +1,21 @@
 <script lang="ts">
-  import { numeric_sites, get_site, site_count } from './site'
-  import type { ColorScale } from '#lib/plot/core/types.js'
-  import { resolve_color_token } from '#lib/colors/backdrop.svelte.js'
-  import { HIGHLIGHT } from '#lib/colors/index.js'
-  import type { ElementSymbol } from '#lib/element/index.js'
+  import { numeric_sites, get_site, site_count } from './site.ts'
+  import type { ColorScale } from '#lib/plot/core/types.ts'
+  import { resolve_color_token } from 'svelte-widgets/theme-core'
+  import { HIGHLIGHT } from '#lib/colors/index.ts'
+  import type { ElementSymbol } from '#lib/element/index.ts'
   import Isosurface from '#lib/isosurface/Isosurface.svelte'
   import SlicePlane from '#lib/isosurface/SlicePlane.svelte'
-  import type { IsosurfaceSettings, VolumetricData } from '#lib/isosurface/types.js'
-  import { DEFAULT_ISOSURFACE_SETTINGS } from '#lib/isosurface/types.js'
-  import type { Vec2, Vec3 } from '#lib/math.js'
-  import * as math from '#lib/math.js'
-  import { diagonal_scaling } from './supercell'
-  import type { AtomColorField } from './atom-color-field'
-  import { AtomGroupBuilder, site_anchor, tooltip_fill } from './atom-groups'
+  import type { IsosurfaceSettings, VolumetricData } from '#lib/isosurface/types.ts'
+  import { DEFAULT_ISOSURFACE_SETTINGS } from '#lib/isosurface/types.ts'
+  import type { Vec2, Vec3 } from '#lib/math.ts'
+  import * as math from '#lib/math.ts'
+  import { diagonal_scaling } from './supercell.ts'
+  import type { AtomColorField } from './atom-color-field.ts'
+  import { AtomGroupBuilder, site_anchor, tooltip_fill } from './atom-groups.ts'
   import ColorFieldVolume from './ColorFieldVolume.svelte'
-  import type { CutawayInput } from './cutaway'
-  import { cutaway_contains, resolve_cutaway, StructureCutawayGroup } from './cutaway'
+  import type { CutawayInput } from './cutaway.ts'
+  import { cutaway_contains, resolve_cutaway, StructureCutawayGroup } from './cutaway.ts'
   import {
     bind_renderer,
     brighten_hex,
@@ -31,24 +31,22 @@
     scene_key_walk,
     SceneCamera,
     SceneLights,
-  } from '#lib/scene/index.js'
-  import type { SceneControlProps, TapEvent } from '#lib/scene/index.js'
-  import type { ShowBonds, VectorColorMode, VectorLayerConfig } from '#lib/settings.js'
-  import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.js'
-  import { applies_to_structure, resolve_cell_vectors } from './settings'
+  } from '#lib/scene/index.ts'
+  import type { SceneControlProps, TapEvent } from '#lib/scene/index.ts'
+  import type { ShowBonds, VectorColorMode, VectorLayerConfig } from '#lib/settings.ts'
+  import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
+  import { applies_to_structure, resolve_cell_vectors } from './settings.ts'
   import { create_pulse_animation } from 'svelte-widgets/effects'
-  import { resolve_theme_text_color } from '#lib/state.svelte.js'
-  import { get_element_palette } from './element-palette.svelte'
-  import type {
-    AnyStructure,
-    BondEditMode,
-    BondOrder,
-    BondPair,
-    MeasureMode,
-    Site,
-    StructureBond,
-  } from '#lib/structure/index.js'
+  import { resolve_theme_text_color } from '#lib/state.svelte.ts'
+  import { get_element_palette } from './element-palette.svelte.ts'
   import {
+    type AnyStructure,
+    type BondEditMode,
+    type BondOrder,
+    type BondPair,
+    type MeasureMode,
+    type Site,
+    type StructureBond,
     camera_needs_fit,
     camera_position_for_target,
     characteristic_atom_spacing,
@@ -63,27 +61,27 @@
     structure_fit_frame,
     follow_center,
     outgrows_view,
-  } from '#lib/structure/index.js'
-  import { build_vector_layers, pack_arrows, type VectorLayer } from './arrow-instances'
-  import { resolve_arrow_size } from './vectors'
+  } from '#lib/structure/index.ts'
+  import { build_vector_layers, pack_arrows, type VectorLayer } from './arrow-instances.ts'
+  import { resolve_arrow_size } from './vectors.ts'
   import ArrowInstances from './ArrowInstances.svelte'
   import BondContextMenu from './BondContextMenu.svelte'
   import BondEditTargets from './BondEditTargets.svelte'
   import InstancedStructure from './InstancedStructure.svelte'
-  import type { LatticePlane } from './lattice-planes'
+  import type { LatticePlane } from './lattice-planes.ts'
   import LatticePlanes from './LatticePlanes.svelte'
   import MeasurementOverlays from './MeasurementOverlays.svelte'
   import SiteHighlights, { type HighlightTarget } from './SiteHighlights.svelte'
   import SiteLabels from './SiteLabels.svelte'
   import SiteTooltip from './SiteTooltip.svelte'
-  import type { AtomPropertyColors } from '#lib/structure/atom-properties.js'
-  import type { SymmetryElement } from '#lib/symmetry/index.js'
-  import { has_visible_symmetry_overlay } from '#lib/symmetry/symmetry-elements.js'
+  import type { AtomPropertyColors } from '#lib/structure/atom-properties.ts'
+  import type { SymmetryElement } from '#lib/symmetry/index.ts'
+  import { has_visible_symmetry_overlay } from '#lib/symmetry/symmetry-elements.ts'
   import SymmetryElements from '#lib/symmetry/SymmetryElements.svelte'
-  import * as measure from '#lib/structure/measure.js'
-  import { is_crystal } from '#lib/structure/validation.js'
-  import { clamp, to_error } from 'svelte-widgets/utils'
-  import { merge_split_partial_sites } from './partial-occupancy'
+  import * as measure from '#lib/structure/measure.ts'
+  import { is_crystal } from '#lib/structure/validation.ts'
+  import { clamp, same_while_equal, to_error } from 'svelte-widgets/utils'
+  import { merge_split_partial_sites } from './partial-occupancy.ts'
   import {
     bond_menu_position,
     instance_handlers,
@@ -93,24 +91,21 @@
     scene_cursor,
     ScenePointer,
     type PickState,
-  } from './scene-picking.svelte'
+  } from './scene-picking.svelte.ts'
   import { T, useTask, useThrelte } from '@threlte/core'
   import AmbientOcclusion from '#lib/scene/AmbientOcclusion.svelte'
   import * as extras from '@threlte/extras'
   import { type ComponentProps, type Snippet, tick, untrack } from 'svelte'
-  import type { TooltipProp } from '#lib/tooltip/index.js'
+  import type { TooltipProp } from '#lib/tooltip/index.ts'
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
   import { Euler, OrthographicCamera, Quaternion, Vector3 } from 'three/webgpu'
   import type { Mesh, WebGPURenderer } from 'three/webgpu'
-  import { bond_neighbor_summary, bond_records } from './bond-rendering'
-  import type { BondData } from './bond-rendering'
-  import type {
-    BondEditResult,
-    BondingOptionsByStrategy,
-    BondingStrategy,
-    BondKeyTarget,
-  } from './bonding'
+  import { bond_neighbor_summary, bond_records, type BondData } from './bond-rendering.ts'
   import {
+    type BondEditResult,
+    type BondingOptionsByStrategy,
+    type BondingStrategy,
+    type BondKeyTarget,
     add_or_restore_bond,
     canonicalize_bond_target,
     create_bond_query,
@@ -121,8 +116,8 @@
     set_bond_order as apply_set_bond_order,
     strategy_bonding_options,
     structure_bond_to_bond_pair,
-  } from './bonding'
-  import { compose_perceived_bonds, perceive_bond_orders } from './index'
+  } from './bonding.ts'
+  import { compose_perceived_bonds, perceive_bond_orders } from './index.ts'
   import {
     compute_polyhedra,
     type PolyhedraColorMode,
@@ -130,17 +125,16 @@
     type Polyhedron,
     polyhedra_options_from,
     type ResolvedPolyhedraOptions,
-  } from './polyhedra'
-  import { same_while_equal } from '#lib/utils.js'
-  import { find_drawn_completion_sites, shift_bonds_by_unwrap } from './pbc'
+  } from './polyhedra.ts'
+  import { find_drawn_completion_sites, shift_bonds_by_unwrap } from './pbc.ts'
   import TrajectoryLines from './TrajectoryLines.svelte'
   import type {
     TrajectoryLineColorMode,
     TrajectoryLinesStats,
     TrajectoryLineWrapMode,
-  } from './trajectory-lines'
-  import { trajectory_trail_anchors } from './trajectory-lines'
-  import type { TrajectoryPositionStream } from '#lib/trajectory/index.js'
+  } from './trajectory-lines.ts'
+  import { trajectory_trail_anchors } from './trajectory-lines.ts'
+  import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
 
   type BondMenuTarget = BondKeyTarget & { position: Vec3 }
 

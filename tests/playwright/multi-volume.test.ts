@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync, gzipSync } from 'node:zlib'
-import { open_settings_pane, wait_for_3d_canvas } from './helpers'
+import { open_settings_pane, wait_for_3d_canvas } from './helpers.ts'
 
 const DEMO_URL = `/structure/multi-volume`
 const SCENARIO_LOAD_TIMEOUT = 20_000

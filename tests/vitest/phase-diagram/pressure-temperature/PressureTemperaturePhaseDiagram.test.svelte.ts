@@ -3,14 +3,14 @@ import type {
   PressureUnit,
   PtHoverInfo,
   PtPhaseDiagramData,
-} from '#lib/phase-diagram/pressure-temperature/types.js'
-import type { TempUnit } from '#lib/phase-diagram/types.js'
-import type { AxisConfig } from '#lib/plot/core/types.js'
-import type { Vec2 } from '#lib/math.js'
+} from '#lib/phase-diagram/pressure-temperature/types.ts'
+import type { TempUnit } from '#lib/phase-diagram/types.ts'
+import type { AxisConfig } from '#lib/plot/core/types.ts'
+import type { Vec2 } from '#lib/math.ts'
 import {
   iron_pt_diagram,
   water_pt_diagram,
-} from '#site/phase-diagrams/pressure-temperature.js'
+} from '#site/phase-diagrams/pressure-temperature.ts'
 import { type ComponentProps, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import {
@@ -23,7 +23,7 @@ import {
   pin_cycle,
   plot_svg,
   translate_of,
-} from '../../setup'
+} from '../../setup.ts'
 
 const mount_diagram = (
   props: Partial<ComponentProps<typeof PressureTemperaturePhaseDiagram>> = {},

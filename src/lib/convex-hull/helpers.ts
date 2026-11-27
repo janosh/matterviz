@@ -1,10 +1,10 @@
-import { is_finite_number } from '#lib/utils.js'
+import { is_finite_number } from '#lib/utils.ts'
 import { format_num } from 'svelte-widgets/format'
-import { HIGHLIGHT } from '#lib/colors/index.js'
-import type { CompositionType } from '#lib/composition/index.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import { format_amount } from '#lib/composition/format.js'
-import { count_atoms_in_composition } from '#lib/composition/reduce.js'
+import { HIGHLIGHT } from '#lib/colors/index.ts'
+import type { CompositionType } from '#lib/composition/index.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import { format_amount } from '#lib/composition/format.ts'
+import { count_atoms_in_composition } from '#lib/composition/reduce.ts'
 import {
   drop_cached_hull_data,
   entry_has_temp_data,
@@ -12,14 +12,14 @@ import {
   get_hull_decomposition,
   type LowestEnergyMixture,
   system_fractions,
-} from './thermodynamics'
-import { hull_plot_position } from './model'
-import { element_by_symbol } from '#lib/element/data.js'
-import { format_fractional } from '#lib/labels.js'
-import { array_extent, array_max, type Point3D } from '#lib/math.js'
+} from './thermodynamics.ts'
+import { hull_plot_position } from './model.ts'
+import { element_by_symbol } from '#lib/element/data.ts'
+import { format_fractional } from '#lib/labels.ts'
+import { array_extent, array_max, type Point3D } from '#lib/math.ts'
 import { bisectLeft, bisectRight } from 'd3-array'
-import { resolve_color_scale } from '#lib/plot/core/scales.js'
-import type { ColorScale } from '#lib/plot/core/types.js'
+import { resolve_color_scale } from '#lib/plot/core/scales.ts'
+import type { ColorScale } from '#lib/plot/core/types.ts'
 import type {
   ConvexHullConfig,
   ConvexHullEntry,
@@ -30,9 +30,9 @@ import type {
   HullOverlay,
   MarkerSymbol,
   PhaseData,
-} from './types'
-import { DEFAULT_HULL_COLORS } from './types'
-import { entry_is_stable, is_unary_entry } from './entry-stability'
+} from './types.ts'
+import { DEFAULT_HULL_COLORS } from './types.ts'
+import { entry_is_stable, is_unary_entry } from './entry-stability.ts'
 
 export {
   compute_hull_stability,
@@ -41,7 +41,7 @@ export {
   HULL_STABILITY_TOL,
   is_on_hull,
   is_unary_entry,
-} from './entry-stability'
+} from './entry-stability.ts'
 
 type StabilityEntry = { is_stable?: boolean; e_above_hull?: number }
 
@@ -321,8 +321,6 @@ type EnergyMetric = `e_form_per_atom` | `energy_per_atom` | `e_above_hull` | nul
 // Energy per atom with the MP correction (as the hull uses it), null when the entry has no
 // finite energy or no atoms
 function compute_energy_per_atom(entry: PhaseData): number | null {
-  if (!(count_atoms_in_composition(entry.composition) > 0)) return null
-  if (!is_finite_number(entry.energy_per_atom) && !is_finite_number(entry.energy)) return null
   const energy_per_atom = get_energy_per_atom(entry)
   return is_finite_number(energy_per_atom) ? energy_per_atom : null
 }

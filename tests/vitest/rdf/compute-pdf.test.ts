@@ -1,6 +1,6 @@
-import { mean, type Matrix3x3, type Vec3 } from '#lib/math.js'
-import type { PdfPattern, RdfPattern, TotalPdfPattern } from '#lib/rdf/index.js'
-import { compute_all_pair_rdfs, compute_rdf, shell_volume } from '#lib/rdf/compute-rdf.js'
+import { mean, type Matrix3x3, type Vec3 } from '#lib/math.ts'
+import type { PdfPattern, RdfPattern, TotalPdfPattern } from '#lib/rdf/index.ts'
+import { compute_all_pair_rdfs, compute_rdf, shell_volume } from '#lib/rdf/compute-rdf.ts'
 import {
   compute_pdf,
   compute_total_pdf,
@@ -9,12 +9,12 @@ import {
   PDF_DEFAULT_N_BINS,
   site_composition,
   weight_pdf_partials,
-} from '#lib/rdf/compute-pdf.js'
-import { neutron_scattering_length } from '#lib/scattering/index.js'
-import type { Crystal } from '#lib/structure/index.js'
+} from '#lib/rdf/compute-pdf.ts'
+import { neutron_scattering_length } from '#lib/scattering/index.ts'
+import type { Crystal } from '#lib/structure/index.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { FCC_FACE_CENTRES, make_crystal, make_rocksalt } from '../test-fixtures'
-import type { SimpleSite } from '../test-fixtures'
+import { FCC_FACE_CENTRES, make_crystal, make_rocksalt } from '../test-fixtures.ts'
+import type { SimpleSite } from '../test-fixtures.ts'
 
 // Cubic lattice constant shared by the sc/bcc/fcc reference cells. 3.615 Å is chosen so none of
 // the analytic shell distances land on a 0.01 Å bin edge, where round-off could split one

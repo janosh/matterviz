@@ -2,26 +2,24 @@
   import NumberRangeInput from 'svelte-widgets/NumberRangeInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
-  import { ControlPane, type PaneProps, type PaneToggleProps } from '#lib/overlays/index.js'
-  import { sanitize_html } from '#lib/sanitize.js'
-  import { ColorScaleSelect } from '#lib/plot/index.js'
-  import type { ColorScale } from '#lib/plot/core/types.js'
+  import { ControlPane, type PaneProps, type PaneToggleProps } from '#lib/overlays/index.ts'
+  import { sanitize_html } from '#lib/sanitize.ts'
+  import { ColorScaleSelect } from '#lib/plot/index.ts'
+  import type { ColorScale } from '#lib/plot/core/types.ts'
   import { tooltip } from 'svelte-widgets/attachments'
   import type { HTMLAttributes } from 'svelte/elements'
-  import { marker_path_data } from './canvas-draw'
-  import { get_entry_category } from './helpers'
-  import type { EnergyModeInfo, EnergySourceMode } from './model'
-  import type {
-    ConvexHullControlsType,
-    ConvexHullEntry,
-    EntryCategoryConfig,
-    HullFaceColorMode,
-  } from './types'
+  import { marker_path_data } from './canvas-draw.ts'
+  import { get_entry_category } from './helpers.ts'
+  import type { EnergyModeInfo, EnergySourceMode } from './model.ts'
   import {
+    type ConvexHullControlsType,
+    type ConvexHullEntry,
+    type EntryCategoryConfig,
+    type HullFaceColorMode,
     DEFAULT_HULL_COLORS,
     HULL_FACE_COLOR_MODES,
     MAGNETIC_ORDERING_CATEGORY,
-  } from './types'
+  } from './types.ts'
 
   interface CameraState {
     elevation?: number // Elevation angle in degrees (for ternary)

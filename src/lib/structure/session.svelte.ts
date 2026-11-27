@@ -4,37 +4,36 @@
 // bookkeeping. No DOM, so it is unit-testable on its own; Structure.svelte renders what it
 // exposes and StructureViewport binds the scene to it.
 import { format_num } from 'svelte-widgets/format'
-import { plain_copy, same_while_equal } from '#lib/utils.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import { coerce_elem_symbol } from '#lib/element/helpers.js'
-import { plural } from '#lib/labels.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import { coerce_elem_symbol } from '#lib/element/helpers.ts'
+import { plural } from '#lib/labels.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import {
   add,
   create_cart_to_frac,
   create_frac_to_cart,
   IDENTITY_3X3,
   subtract,
-} from '#lib/math.js'
-import type { CellType, SymmetryDataset, WyckoffPos } from '#lib/symmetry/index.js'
+} from '#lib/math.ts'
+import type { CellType, SymmetryDataset, WyckoffPos } from '#lib/symmetry/index.ts'
 import {
   map_wyckoff_to_all_atoms,
   wyckoff_positions_from_moyo,
-} from '#lib/symmetry/wyckoff.js'
-import { transform_cell } from '#lib/symmetry/analyze.js'
-import { to_error } from 'svelte-widgets/utils'
+} from '#lib/symmetry/wyckoff.ts'
+import { transform_cell } from '#lib/symmetry/analyze.ts'
+import { plain_copy, same_while_equal, to_error } from 'svelte-widgets/utils'
 import { untrack } from 'svelte'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-import type { AtomColorConfig, AtomPropertyColors } from './atom-properties'
-import { get_property_colors } from './atom-properties'
-import type { BondingOptions, BondingStrategy } from './bonding'
+import type { AtomColorConfig, AtomPropertyColors } from './atom-properties.ts'
+import { get_property_colors } from './atom-properties.ts'
+import type { BondingOptions, BondingStrategy } from './bonding.ts'
 import {
   cache_prepared_bonds,
   get_bond_data,
   merge_bond_edits,
   remap_bonds_after_deletion,
   shift_bonds_for_moved_sites,
-} from './bonding'
+} from './bonding.ts'
 import type {
   AnyStructure,
   BondEditMode,
@@ -43,22 +42,19 @@ import type {
   MeasureMode,
   Site,
   StructureBond,
-} from './index'
-import { normalize_fractional_coords } from './parse'
-import {
-  apply_tool_geometry,
-  type StructureToolGeometry,
-  type StructureToolPrediction,
-} from './prediction'
-import { capitalize_symbol } from './parsers/shared'
+} from './index.ts'
+import { normalize_fractional_coords } from './parse.ts'
+import { apply_tool_geometry } from './prediction.ts'
+import type { StructureToolGeometry, StructureToolPrediction } from './prediction.ts'
+import { capitalize_symbol } from './parsers/shared.ts'
 import {
   carry_bonds_across_frame,
   get_pbc_image_sites,
   site_token,
   unwrap_molecules,
   wrap_to_unit_cell,
-} from './pbc'
-import type { ImageAtomOptions } from './pbc'
+} from './pbc.ts'
+import type { ImageAtomOptions } from './pbc.ts'
 import {
   get_image_source_idx,
   get_orig_site_idx,
@@ -67,8 +63,8 @@ import {
   numeric_sites,
   snapshot_topologies,
   site_count,
-} from './site'
-import { make_supercell, parse_supercell_matrix } from './supercell'
+} from './site.ts'
+import { make_supercell, parse_supercell_matrix } from './supercell.ts'
 
 // State the component owns as (bindable) props, read and written through these accessors so
 // a caller-bound prop and the session never hold two copies

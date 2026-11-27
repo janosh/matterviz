@@ -3,8 +3,12 @@
 // for a band-plot hover or mu drag extracting every frame
 import { is_plain_object } from 'svelte-widgets/utils'
 import { can_create_worker, create_worker_client } from 'svelte-widgets/worker-client'
-import { extract_fermi_surface, PREPARED_FACTORS_PER_BAND, resolved_factor } from './compute'
-import type { BandGridData, FermiSurfaceData, FermiSurfaceOptions } from './types'
+import {
+  extract_fermi_surface,
+  PREPARED_FACTORS_PER_BAND,
+  resolved_factor,
+} from './compute.ts'
+import type { BandGridData, FermiSurfaceData, FermiSurfaceOptions } from './types.ts'
 
 // Svelte $state proxies are not structured-cloneable, but their typed arrays read back raw, so
 // only the plain arrays and objects around the megabyte buffers are rebuilt

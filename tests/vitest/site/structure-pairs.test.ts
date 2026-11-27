@@ -1,13 +1,13 @@
 // same_composition_pairs: the structure diff demo's bundled same-formula examples
-import type { AnyStructure } from '#lib/structure/index.js'
-import { compute_structure_diff } from '#lib/structure-diff/compute.js'
+import type { AnyStructure } from '#lib/structure/index.ts'
+import { compute_structure_diff } from '#lib/structure-diff/compute.ts'
 import {
   parse_structure_fixture,
   same_composition_pairs,
   structure_files,
-} from '#site/structures.js'
+} from '#site/structures.ts'
 import { expect, test } from 'vite-plus/test'
-import { make_crystal } from '../test-fixtures'
+import { make_crystal } from '../test-fixtures.ts'
 
 const nacl = (lattice: number, n_cells = 1, pbc?: [boolean, boolean, boolean]) =>
   make_crystal(

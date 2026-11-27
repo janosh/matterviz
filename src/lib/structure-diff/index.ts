@@ -4,5 +4,5 @@ export {
   type SiteDisplacement,
   type SiteMatching,
   type StructureDiffResult,
-} from './compute'
+} from './compute.ts'
 export { default as StructureDiff } from './StructureDiff.svelte'

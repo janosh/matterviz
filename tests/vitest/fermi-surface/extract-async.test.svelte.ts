@@ -1,20 +1,19 @@
 // Fermi surface extraction through its Web Worker boundary: worker results match the main-thread
 // extraction exactly, a band grid crosses once per worker, results are cached per grid and
 // options, and a viewer's requests are scheduled latest-wins
-import { extract_fermi_surface } from '#lib/fermi-surface/compute.js'
-import { fermi_surface_transferables } from '#lib/fermi-surface/extract-job.js'
-import { parse_fermi_file } from '#lib/fermi-surface/parse.js'
-import type { BandGridData, FermiSurfaceOptions } from '#lib/fermi-surface/types.js'
-import type { WorkerRequest } from 'svelte-widgets/worker-serve'
-import { create_input_store } from 'svelte-widgets/worker-serve'
+import { extract_fermi_surface } from '#lib/fermi-surface/compute.ts'
+import { fermi_surface_transferables } from '#lib/fermi-surface/extract-job.ts'
+import { parse_fermi_file } from '#lib/fermi-surface/parse.ts'
+import type { BandGridData, FermiSurfaceOptions } from '#lib/fermi-surface/types.ts'
+import { type WorkerRequest, create_input_store } from 'svelte-widgets/worker-serve'
 import { afterEach, expect, test } from 'vite-plus/test'
 import {
   expect_module_worker,
   expect_worker_safe_import_graph,
   import_without_workers,
   install_stub_worker,
-} from '../setup'
-import { read_maybe_gz } from '../test-fixtures'
+} from '../setup.ts'
+import { read_maybe_gz } from '../test-fixtures.ts'
 
 // the stub plays the worker entry: serve_worker's input store, extraction and transfer list
 const worker_grid_of = create_input_store<BandGridData>()
@@ -30,7 +29,7 @@ const {
   extract_fermi_surface_async,
   fermi_extraction_warm,
   register_fermi_viewer,
-} = await import(`#lib/fermi-surface/extract-async.js`)
+} = await import(`#lib/fermi-surface/extract-async.ts`)
 afterEach(stub.reset)
 
 const cu_path = `src/site/fermi-surfaces/cu_fcc_bands.bxsf.gz`
@@ -152,7 +151,7 @@ test(`warmth follows the grids the worker holds, and an evicted grid is sent aga
 
 test(`extracts on the main thread where workers are disabled`, async () => {
   const main_thread_module = await import_without_workers(
-    () => import(`#lib/fermi-surface/extract-async.js`),
+    () => import(`#lib/fermi-surface/extract-async.ts`),
   )
   const grid = load_cu()
   const options = { mu: -2.5, interpolation_factor: 0, wigner_seitz: true }

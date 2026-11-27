@@ -1,11 +1,11 @@
-import { display_idx } from '#lib/labels.js'
-import type { ElementSymbol } from '#lib/element/types.js'
-import * as math from '#lib/math.js'
-import { LineScanner } from '#lib/structure/parsers/shared.js'
-import type { Pbc } from '#lib/structure/pbc.js'
-import type { AtomTypeMapping, TrajectoryFrame } from '#lib/trajectory/index.js'
-import { element_from_lammps_type, symbol_to_atomic_number } from '#lib/element/helpers.js'
-import { element_for_mass } from '#lib/element/data.js'
+import { display_idx } from '#lib/labels.ts'
+import type { ElementSymbol } from '#lib/element/types.ts'
+import * as math from '#lib/math.ts'
+import { LineScanner } from '#lib/structure/parsers/shared.ts'
+import type { Pbc } from '#lib/structure/pbc.ts'
+import type { AtomTypeMapping, TrajectoryFrame } from '#lib/trajectory/index.ts'
+import { element_from_lammps_type, symbol_to_atomic_number } from '#lib/element/helpers.ts'
+import { element_for_mass } from '#lib/element/data.ts'
 import {
   create_plot_row_frame,
   create_trajectory_frame,
@@ -14,15 +14,11 @@ import {
   holds_numbers,
   label_sites,
   TextLines,
-} from '#lib/trajectory/helpers.js'
-import type { AseFrames } from './ase'
-import {
-  create_numeric_md_frame,
-  encode_frame,
-  type NumericFrame,
-  write_frame_vector,
-} from '../frame'
-import type { ParsedTrajectory, WarnFn } from './shared'
+} from '#lib/trajectory/helpers.ts'
+import type { AseFrames } from './ase.ts'
+import { create_numeric_md_frame, encode_frame, write_frame_vector } from '../frame.ts'
+import type { NumericFrame } from '../frame.ts'
+import type { ParsedTrajectory, WarnFn } from './shared.ts'
 
 const is_periodic = (token: string): boolean => token.toLowerCase().startsWith(`p`)
 

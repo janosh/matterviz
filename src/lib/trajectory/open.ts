@@ -4,40 +4,40 @@
 // chunks (TextLines), so such a file still opens as XYZ, LAMMPS or XDATCAR.
 // Decompression and HDF5 group choice belong to the caller (the file viewer): an ambiguous
 // HDF5 file throws Hdf5GroupSelectionRequiredError.
-import { display_idx } from '#lib/labels.js'
-import { HDF5_EXT_REGEX, INDEX_ABOVE_BYTES } from '#lib/constants.js'
-import { decode_text_chunks, MAX_STRING_CHARS, text_encoding_of } from '#lib/io/decompress.js'
-import { is_binary } from '#lib/io/is-binary.js'
+import { display_idx } from '#lib/labels.ts'
+import { HDF5_EXT_REGEX, INDEX_ABOVE_BYTES } from '#lib/constants.ts'
+import { decode_text_chunks, MAX_STRING_CHARS, text_encoding_of } from '#lib/io/decompress.ts'
+import { is_binary } from '#lib/io/is-binary.ts'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
-import type { AnyStructure } from '#lib/structure/index.js'
-import { is_structure_like, structure_from_json } from '#lib/structure/parse.js'
-import { FORMAT_PATTERNS, xyz_ext_hint } from './format-detect'
-import { count_xyz_frames, has_multiple_xyz_frames, TextLines } from './helpers'
-import type { NumericFrame } from './frame'
+import type { AnyStructure } from '#lib/structure/index.ts'
+import { is_structure_like, structure_from_json } from '#lib/structure/parse.ts'
+import { FORMAT_PATTERNS, xyz_ext_hint } from './format-detect.ts'
+import { count_xyz_frames, has_multiple_xyz_frames, TextLines } from './helpers.ts'
+import type { NumericFrame } from './frame.ts'
 import type {
   AtomTypeMapping,
   ParseProgress,
   TrajectoryFrame,
   TrajectoryMetadata,
   TrajectorySource,
-} from './index'
-import { open_hdf5_trajectory } from './parse/hdf5'
-import { parse_lammps_trajectory } from './parse/lammps'
-import { parse_vasp_outcar } from './parse/outcar'
-import { parse_pymatgen_trajectory } from './parse/pymatgen'
-import type { ParsedTrajectory, WarningCollector } from './parse/shared'
-import { collect_parse_warnings, create_warning_collector } from './parse/shared'
-import { read_xdatcar_snapshots } from './parse/vasp'
-import { parse_vasprun_xml } from './parse/vasprun'
-import { parse_xyz_trajectory, read_xyz_snapshots } from './parse/xyz'
-import type { TrajectoryProvenance, TrajectoryRun } from './run'
-import { hdf5_run } from './runs/hdf5'
-import { indexed_text_run } from './runs/indexed-text'
-import { trajectory_from_frames, trajectory_from_snapshots } from './runs/memory'
+} from './index.ts'
+import { open_hdf5_trajectory } from './parse/hdf5.ts'
+import { parse_lammps_trajectory } from './parse/lammps.ts'
+import { parse_vasp_outcar } from './parse/outcar.ts'
+import { parse_pymatgen_trajectory } from './parse/pymatgen.ts'
+import type { ParsedTrajectory, WarningCollector } from './parse/shared.ts'
+import { collect_parse_warnings, create_warning_collector } from './parse/shared.ts'
+import { read_xdatcar_snapshots } from './parse/vasp.ts'
+import { parse_vasprun_xml } from './parse/vasprun.ts'
+import { parse_xyz_trajectory, read_xyz_snapshots } from './parse/xyz.ts'
+import type { TrajectoryProvenance, TrajectoryRun } from './run.ts'
+import { hdf5_run } from './runs/hdf5.ts'
+import { indexed_text_run } from './runs/indexed-text.ts'
+import { trajectory_from_frames, trajectory_from_snapshots } from './runs/memory.ts'
 
-export { Hdf5GroupSelectionRequiredError } from './parse/h5-utils'
-export { VaspoutElectronicOnlyError } from './parse/vaspout-h5'
-export { trajectory_from_frame_source, trajectory_from_frames } from './runs/memory'
+export { Hdf5GroupSelectionRequiredError } from './parse/h5-utils.ts'
+export { VaspoutElectronicOnlyError } from './parse/vaspout-h5.ts'
+export { trajectory_from_frame_source, trajectory_from_frames } from './runs/memory.ts'
 
 export interface OpenTrajectoryOptions {
   filename?: string

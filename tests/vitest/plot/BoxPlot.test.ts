@@ -1,11 +1,11 @@
 import BoxPlot from '#lib/plot/box/BoxPlot.svelte'
-import * as kde_math from '#lib/plot/box/kde.js'
-import * as box_math from '#lib/plot/box/box-plot.js'
-import type { Vec2 } from '#lib/math.js'
-import type { BoxPlotSeries, Orientation } from '#lib/plot/index.js'
+import * as kde_math from '#lib/plot/box/kde.ts'
+import * as box_math from '#lib/plot/box/box-plot.ts'
+import type { Vec2 } from '#lib/math.ts'
+import type { BoxPlotSeries, Orientation } from '#lib/plot/index.ts'
 import { type ComponentProps, flushSync, tick } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
-import { type Rect, rects_overlap } from '#lib/plot/core/layout.js'
+import { type Rect, rects_overlap } from '#lib/plot/core/layout.ts'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import {
   bind_props,
@@ -27,7 +27,7 @@ import {
   svg_mark_driver,
   svg_rect,
   with_measured_text,
-} from '../setup'
+} from '../setup.ts'
 
 const dist = (count: number, center = 0, spread = 1): number[] =>
   Array.from(
@@ -576,7 +576,7 @@ describe(`BoxPlot`, () => {
     // type-7 median: mean of the two middle order statistics
     expect(on_box_click).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
-        box_idx: 0,
+        series_idx: 0,
         category_label: `Box A`,
         stats: expect.objectContaining({ median: 3.5 }),
       }),

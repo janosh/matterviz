@@ -1,14 +1,14 @@
-import { materialize_frame_result } from '#lib/trajectory/frame.js'
+import { materialize_frame_result } from '#lib/trajectory/frame.ts'
 // open_trajectory: one entry point, one loading policy. The indexing threshold, progressive
 // plot rows, progress/abort, JSON run metadata and HDF5 handle lifetime. The per-format
 // parser behaviour (and the fixture table over every sample file) lives in parsers.test.ts.
-import type { TrajectoryRun } from '#lib/trajectory/index.js'
-import { open_trajectory, trajectory_from_json } from '#lib/trajectory/open.js'
-import { read_ase_header } from '#lib/trajectory/parse/ase.js'
-import { DEFAULTS } from '#lib/settings.js'
+import type { TrajectoryRun } from '#lib/trajectory/index.ts'
+import { open_trajectory, trajectory_from_json } from '#lib/trajectory/open.ts'
+import { read_ase_header } from '#lib/trajectory/parse/ase.ts'
+import { DEFAULTS } from '#lib/settings.ts'
 import { describe, expect, it, onTestFinished, test } from 'vite-plus/test'
-import { read_binary_test_file } from '../test-fixtures'
-import { synthetic_extxyz } from './fixtures'
+import { read_binary_test_file } from '../test-fixtures.ts'
+import { synthetic_extxyz } from './fixtures.ts'
 
 const open = async (
   source: string | ArrayBuffer | Blob,

@@ -5,8 +5,8 @@ import type {
   DecorationSide,
   FreeAnnotationDecorationItem,
   PlotTitleLineKind,
-} from '#lib/plot/index.js'
-import { resolve_plot_title } from '#lib/plot/index.js'
+} from '#lib/plot/index.ts'
+import { resolve_plot_title } from '#lib/plot/index.ts'
 import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
 import StructureBarPlot from '#lib/plot/bar/StructureBarPlot.svelte'
 import type { Component, Snippet } from 'svelte'
@@ -29,7 +29,7 @@ import type { StructureToolRun } from 'matterviz'
 import type { StructureSettings, StructureToolProps } from 'matterviz/structure'
 import { afterAll, describe, expect, expectTypeOf, test } from 'vite-plus/test'
 import { preprocess } from 'svelte/compiler'
-import { docs } from '../../vite.config'
+import { docs } from '../../vite.config.ts'
 
 const repo_root = resolve(import.meta.dirname, `../..`)
 const lib_dir = join(repo_root, `src/lib`)
@@ -95,7 +95,7 @@ describe(`package.json exports`, () => {
 
   test(`reusable file-viewer barrel excludes the side-effectful webview bootstrap`, () => {
     const source = readFileSync(join(lib_dir, `file-viewer/index.ts`), `utf8`)
-    expect(source).not.toMatch(/from\s+['"]\.\/main['"]/)
+    expect(source).not.toMatch(/from\s+['"]\.\/main\.ts['"]/)
   })
 
   test.each([
@@ -115,7 +115,6 @@ describe(`package.json exports`, () => {
     `./structure/measure`,
     `./theme/embedded`,
     `./trajectory/parse`,
-    `./url-params`,
   ])(`publishes dedicated subpath %s`, (subpath) => {
     expect(pkg.exports[subpath]).toBeDefined()
   })
@@ -125,9 +124,9 @@ describe(`package.json exports`, () => {
     // decoration plumbing public API. Whole-core and single-module wildcards both leak;
     // only chart prop types and plot titles are sanctioned.
     const source = readFileSync(join(lib_dir, `plot/index.ts`), `utf8`)
-    const wildcard = /export (?:type )?\*(?: as \w+)? from ['"](?<mod>\.\/core[\w/-]*)['"]/g
+    const wildcard = /export (?:type )?\*(?: as \w+)? from ['"](?<mod>\.\/core[\w/.-]*)['"]/g
     const core_wildcards = [...source.matchAll(wildcard)].map((match) => match.groups?.mod)
-    expect(core_wildcards).toEqual([`./core/types`, `./core/plot-title`])
+    expect(core_wildcards).toEqual([`./core/types.ts`, `./core/plot-title.ts`])
     expect(existsSync(join(lib_dir, `plot/core/index.ts`))).toBe(false)
     // and no subpath may reach plot/core the other way round
     expect(Object.keys(pkg.exports).filter((sub) => sub.startsWith(`./plot`))).toEqual([

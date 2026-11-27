@@ -2,17 +2,16 @@
 // compute_xrd_pattern and compute_saed_pattern via persistent Web Workers (main-thread fallback
 // without Worker), plus what needs the main thread's symmetry worker: compute-xrd.ts stays free
 // of Svelte for the worker bundles.
-import type { Matrix3x3 } from '#lib/math.js'
-import type { RadiationType } from '#lib/scattering/index.js'
-import type { AnyStructure, Crystal } from '#lib/structure/index.js'
-import { is_crystal } from '#lib/structure/validation.js'
-import { analyze_structure_symmetry, point_group_rotations } from '#lib/symmetry/analyze.js'
-import { plain_copy } from '#lib/utils.js'
+import type { Matrix3x3 } from '#lib/math.ts'
+import type { RadiationType } from '#lib/scattering/index.ts'
+import type { AnyStructure, Crystal } from '#lib/structure/index.ts'
+import { is_crystal } from '#lib/structure/validation.ts'
+import { analyze_structure_symmetry, point_group_rotations } from '#lib/symmetry/analyze.ts'
+import { plain_copy } from 'svelte-widgets/utils'
 import { create_worker_client } from 'svelte-widgets/worker-client'
-import type { XrdWavelength } from './compute-xrd'
-import { compute_xrd_pattern } from './compute-xrd'
-import type { XrdPattern } from './index'
-import { compute_saed_pattern } from './saed'
+import { type XrdWavelength, compute_xrd_pattern } from './compute-xrd.ts'
+import type { XrdPattern } from './index.ts'
+import { compute_saed_pattern } from './saed.ts'
 
 // Site properties can hold values structured clone rejects, and no diffraction kernel reads them
 const build_payload = ({ lattice, sites }: Crystal): Crystal =>

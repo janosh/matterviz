@@ -1,12 +1,12 @@
-import type { Vec2 } from '#lib/math.js'
-import { diagram_errors } from '#lib/phase-diagram/diagram.js'
-import { find_region_at } from '#lib/phase-diagram/utils.js'
+import type { Vec2 } from '#lib/math.ts'
+import { diagram_errors } from '#lib/phase-diagram/diagram.ts'
+import { find_region_at } from '#lib/phase-diagram/utils.ts'
 import {
   parse_phase_diagram_svg,
   trace_region_outline,
-} from '#lib/phase-diagram/svg-to-diagram.js'
+} from '#lib/phase-diagram/svg-to-diagram.ts'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { pts, rect } from './fixtures/test-data'
+import { pts, rect } from './fixtures/test-data.ts'
 
 // Both fixtures draw the same diagram: plot area px x 100..500 ↔ composition 0..1,
 // px y 500..100 ↔ temperature 500..1500 K. A vertical boundary at x=0.5 (T 500..1000) and a

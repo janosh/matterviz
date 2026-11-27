@@ -1,17 +1,17 @@
 // Pymatgen Trajectory JSON parsing
 import { is_plain_object } from 'svelte-widgets/utils'
-import { display_idx } from '#lib/labels.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import { json_species } from '#lib/structure/parse.js'
-import { mat3x3_from_rows } from '#lib/structure/parsers/shared.js'
+import { display_idx } from '#lib/labels.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import { json_species } from '#lib/structure/parse.ts'
+import { mat3x3_from_rows } from '#lib/structure/parsers/shared.ts'
 import {
   compute_force_stats,
   checked_site_forces,
   create_trajectory_frame,
-} from '#lib/trajectory/helpers.js'
-import type { TrajectoryFrame } from '#lib/trajectory/index.js'
-import type { ParsedTrajectory, WarnFn } from './shared'
+} from '#lib/trajectory/helpers.ts'
+import type { TrajectoryFrame } from '#lib/trajectory/index.ts'
+import type { ParsedTrajectory, WarnFn } from './shared.ts'
 
 // Replace every numpy array MontyEncoder wrote ({"@module": "numpy", "@class": "array",
 // "data": [...]}) by its data, at any depth (base_positions, lattice, site and frame

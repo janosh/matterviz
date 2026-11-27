@@ -1,7 +1,7 @@
 // Kept out of picking.ts so its pure raycast helpers (atom-instances) don't load @threlte/extras
 import * as extras from '@threlte/extras'
 import type { Plane } from 'three/webgpu'
-import { front_hit } from './picking'
+import { front_hit } from './picking.ts'
 
 // The fields of a threlte pointer event TouchTaps reads. nativeEvent is the DOM event (a click's
 // may be a plain MouseEvent, so pointerType is taken from its pointerdown).

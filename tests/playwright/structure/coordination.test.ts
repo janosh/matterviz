@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { expect_bottom_within, get_chart_svg, require_bbox } from '../helpers'
+import { expect_bottom_within, get_chart_svg, require_bbox } from '../helpers.ts'
 
 test(`structure picker selects one structure and toggles many`, async ({ page }) => {
   await page.goto(`/structure/coordination`, { waitUntil: `networkidle` })

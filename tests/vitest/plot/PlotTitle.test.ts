@@ -1,9 +1,8 @@
 import PlotTitle from '#lib/plot/core/components/PlotTitle.svelte'
-import type { PlotTitleConfig } from '#lib/plot/core/plot-title.js'
-import type { ComponentProps } from 'svelte'
-import { mount, unmount } from 'svelte'
+import type { PlotTitleConfig } from '#lib/plot/core/plot-title.ts'
+import { type ComponentProps, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
-import { mock_canvas_context, mock_text_measurement } from '../setup'
+import { mock_canvas_context, mock_text_measurement } from '../setup.ts'
 
 const mount_title = (
   config: PlotTitleConfig | null | undefined,

@@ -3,13 +3,12 @@
 import {
   compute_gas_chemical_potential,
   get_default_gas_provider,
-} from '#lib/convex-hull/gas-thermodynamics.js'
-import { DEFAULT_GAS_PRESSURES } from '#lib/convex-hull/types.js'
-import type { GasSpecies, HullMark } from '#lib/convex-hull/types.js'
-import { solve_linear_program } from '#lib/math.js'
-import type { PlannerPhase } from './phases'
-import { format_mev } from './format-mev'
-import { ENERGY_TOL, to_phase_ref } from './phases'
+} from '#lib/convex-hull/gas-thermodynamics.ts'
+import { DEFAULT_GAS_PRESSURES } from '#lib/convex-hull/types.ts'
+import type { GasSpecies, HullMark } from '#lib/convex-hull/types.ts'
+import { solve_linear_program } from '#lib/math.ts'
+import { type PlannerPhase, ENERGY_TOL, to_phase_ref } from './phases.ts'
+import { format_mev } from './format-mev.ts'
 import type {
   CompetingPhase,
   PairwiseInterface,
@@ -19,7 +18,7 @@ import type {
   ReactionSpecies,
   SelectivityMetrics,
   SynthesisConditions,
-} from './types'
+} from './types.ts'
 
 const COEFF_TOL = 1e-7
 // Upper end of the 1 K temperature scan for downhill windows (K)

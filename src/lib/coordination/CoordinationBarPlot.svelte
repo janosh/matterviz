@@ -1,19 +1,18 @@
 <script lang="ts">
-  import { plot_color } from '#lib/colors/index.js'
-  import { format_value } from '#lib/labels.js'
-  import type { Vec2 } from '#lib/math.js'
-  import { sorted_numbers } from '#lib/math.js'
-  import type { BarSites, StructurePlotProps } from '#lib/plot/bar/index.js'
+  import { plot_color } from '#lib/colors/index.ts'
+  import { format_value } from '#lib/labels.ts'
+  import { type Vec2, sorted_numbers } from '#lib/math.ts'
+  import type { BarSites, StructurePlotProps } from '#lib/plot/bar/index.ts'
   import StructureBarPlot from '#lib/plot/bar/StructureBarPlot.svelte'
   import {
     compute_structure_entries,
     to_structure_entries,
-  } from '#lib/plot/core/structure-input.js'
-  import type { StructureEntry } from '#lib/plot/core/structure-input.js'
-  import type { BarHandlerProps, BarSeries } from '#lib/plot/core/types.js'
-  import { memo_by_identity } from '#lib/utils.js'
-  import { compute_coordination_nums, coordination_bar_sites } from './compute-coordination'
-  import type { CoordinationSplitMode } from './index'
+  } from '#lib/plot/core/structure-input.ts'
+  import type { StructureEntry } from '#lib/plot/core/structure-input.ts'
+  import type { BarHandlerProps, BarSeries } from '#lib/plot/core/types.ts'
+  import { memo_by_identity } from 'svelte-widgets/utils'
+  import { compute_coordination_nums, coordination_bar_sites } from './compute-coordination.ts'
+  import type { CoordinationSplitMode } from './index.ts'
 
   // Series identity travels as string metadata, which StructureBarPlot turns into the tooltip
   // prefix; `element` and `structure_label` are only ever set one at a time.

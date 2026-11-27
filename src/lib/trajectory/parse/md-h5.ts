@@ -1,23 +1,19 @@
 // Lossless MD fixed-cell trajectories: static topology once, then independently
 // compressed frames. Only the committed prefix is visible; atomic data stays on demand.
-import { display_idx } from '#lib/labels.js'
-import { create_numeric_md_frame, write_frame_vector, type FrameChannels } from '../frame'
-import { FS_IN_ASE_TIME } from '#lib/constants.js'
-import { compute_lattice_params, det_3x3, is_pbc, is_valid_index } from '#lib/math.js'
-import { mat3x3_from_rows } from '#lib/structure/parsers/shared.js'
-import {
-  ATOM_BATCH_SIZE,
-  atom_batch_masses,
-  atom_range,
-  type ReadAtoms,
-} from '../atom-batches'
+import { display_idx } from '#lib/labels.ts'
+import { create_numeric_md_frame, write_frame_vector, type FrameChannels } from '../frame.ts'
+import { FS_IN_ASE_TIME } from '#lib/constants.ts'
+import { compute_lattice_params, det_3x3, is_pbc, is_valid_index } from '#lib/math.ts'
+import { mat3x3_from_rows } from '#lib/structure/parsers/shared.ts'
+import { ATOM_BATCH_SIZE, atom_batch_masses, atom_range } from '../atom-batches.ts'
+import type { ReadAtoms } from '../atom-batches.ts'
 import {
   convert_atomic_numbers,
   create_sampled_frame,
   preview_atom_stride,
   values_per_sample,
-} from '../helpers'
-import type { PositionStreamOptions, TrajectoryPositionStream } from '../index'
+} from '../helpers.ts'
+import type { PositionStreamOptions, TrajectoryPositionStream } from '../index.ts'
 import type { Dataset, File as H5File } from 'h5wasm'
 import {
   attribute_value,
@@ -30,8 +26,8 @@ import {
   string_value,
   to_scalar_number,
   trajectory_signal,
-} from './h5-utils'
-import type { LazyTrajectorySource } from './shared'
+} from './h5-utils.ts'
+import type { LazyTrajectorySource } from './shared.ts'
 
 const SCHEMA = `md-trajectory-v1`
 const FORMAT = `MD HDF5`

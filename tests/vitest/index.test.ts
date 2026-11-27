@@ -1,11 +1,11 @@
 import * as lib from '#lib'
-import * as host from '#lib/host.js'
-import * as io from '#lib/io/index.js'
-import * as labels from '#lib/labels.js'
-import * as math from '#lib/math.js'
-import * as scene from '#lib/scene/index.js'
-import * as shortcuts from '#lib/shortcuts.js'
-import * as utils from '#lib/utils.js'
+import * as host from '#lib/host.ts'
+import * as io from '#lib/io/index.ts'
+import * as labels from '#lib/labels.ts'
+import * as math from '#lib/math.ts'
+import * as scene from '#lib/scene/index.ts'
+import * as shortcuts from '#lib/shortcuts.ts'
+import * as utils from '#lib/utils.ts'
 import { expect, test } from 'vite-plus/test'
 
 test(`library exports all Svelte components from #lib/*.svelte`, () => {
@@ -32,7 +32,7 @@ test(`io exports is_binary without misclassifying sparse high bytes`, () => {
 // so internals of those modules can never leak into the root barrel
 test.each([
   [`math`, math, [`Vec3`, `grow_capacity`, `quickselect`, `mulberry32`, `det_3x3`]],
-  [`utils`, utils, [`plain_copy`, `memo_by_identity`, `yield_turn`]],
+  [`utils`, utils, [`toggle_item`, `first_duplicate`, `clamp01`]],
   [`io`, io, [`is_binary`, `decompress_file`]],
   [`scene`, scene, [`scratch_matrix`]],
   [`labels`, labels, [`format_value`, `plural`]],

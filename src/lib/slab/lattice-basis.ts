@@ -1,14 +1,13 @@
 // Re-express a bulk cell so that its c vector crosses the (hkl) lattice planes exactly
 // once. Everything here is exact integer arithmetic on the lattice: no atom is created,
 // destroyed or moved, only the choice of unit cell changes.
-import { display_idx } from '#lib/labels.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import type { Crystal, Pbc, Site } from '#lib/structure/index.js'
-import { wrap_to_unit_cell } from '#lib/structure/pbc.js'
-import { find_lattice_translations, make_site_grid, species_keys_of } from './translations'
-import type { OrientedBulk, SlabOptions } from './types'
-import { SLAB_POSITION_TOLERANCE } from './types'
+import { display_idx } from '#lib/labels.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import type { Crystal, Pbc, Site } from '#lib/structure/index.ts'
+import { wrap_to_unit_cell } from '#lib/structure/pbc.ts'
+import { find_lattice_translations, make_site_grid, species_keys_of } from './translations.ts'
+import { type OrientedBulk, type SlabOptions, SLAB_POSITION_TOLERANCE } from './types.ts'
 
 // (hkl) reduced by its gcd, after rejecting inputs that pick out no plane. Called once
 // per public entry point; everything below it takes indices that are already reduced.

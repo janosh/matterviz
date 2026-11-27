@@ -1,9 +1,9 @@
-import { grow_capacity, same_position } from '#lib/math.js'
-import type { InstancedAtom } from './atom-instances'
-import { atom_field_color, type AtomColorField } from './atom-color-field'
-import { cutaway_excludes, cutaway_planes } from './cutaway'
-import { set_instance_color, set_material_opacity } from './instance-colors'
-import type { SliceGeometry } from './partial-occupancy'
+import { grow_capacity, same_position } from '#lib/math.ts'
+import type { InstancedAtom } from './atom-instances.ts'
+import { atom_field_color, type AtomColorField } from './atom-color-field.ts'
+import { cutaway_excludes, cutaway_planes } from './cutaway.ts'
+import { set_instance_color, set_material_opacity } from './instance-colors.ts'
+import type { SliceGeometry } from './partial-occupancy.ts'
 import {
   CircleGeometry,
   Color,

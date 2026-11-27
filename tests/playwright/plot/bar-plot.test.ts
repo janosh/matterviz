@@ -1,4 +1,4 @@
-import { rects_overlap } from '#lib/plot/core/layout.js'
+import { rects_overlap } from '#lib/plot/core/layout.ts'
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import {
   bounding_boxes,
@@ -7,7 +7,7 @@ import {
   open_plot_controls,
   require_bbox,
   tick_texts,
-} from '../helpers'
+} from '../helpers.ts'
 
 // Bars render as <path> (rounded-rect path) with an aria-label.
 const bars_of = (plot: Locator) => plot.locator(`svg path[aria-label^="bar "]`)

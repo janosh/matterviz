@@ -8,29 +8,24 @@
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import { format_num } from 'svelte-widgets/format'
-  import { TooltipValue } from '#lib/tooltip/index.js'
-  import { add_alpha, plot_color } from '#lib/colors/index.js'
-  import { sanitize_html } from '#lib/sanitize.js'
+  import { TooltipValue } from '#lib/tooltip/index.ts'
+  import { add_alpha, plot_color } from '#lib/colors/index.ts'
+  import { sanitize_html } from '#lib/sanitize.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
-  import { DEFAULT_PLOT_PADDING, plot_area_line } from '#lib/plot/core/layout.js'
-  import type { AxisConfig, DataSeries } from '#lib/plot/core/types.js'
-  import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.js'
-  import {
-    bonding_sign,
-    type CohpCurves,
-    type CohpData,
-    lobster_quantity_label,
-    type SpinChannels,
-  } from './lobster'
-  import { SPIN_MODES } from './helpers'
+  import { DEFAULT_PLOT_PADDING, plot_area_line } from '#lib/plot/core/layout.ts'
+  import type { AxisConfig, DataSeries } from '#lib/plot/core/types.ts'
+  import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.ts'
+  import { bonding_sign, lobster_quantity_label } from './lobster.ts'
+  import type { CohpCurves, CohpData, SpinChannels } from './lobster.ts'
+  import { SPIN_MODES } from './helpers.ts'
   import Dos from './Dos.svelte'
-  import type { DosOptions } from './index'
+  import type { DosOptions } from './index.ts'
   import {
     create_bands_dos_sync,
     MIN_SIDE_BY_SIDE_WIDTH,
     SIDE_DOS_WIDTH,
-  } from './synced-axes.svelte'
-  import type { CohpSpinMode, ElectronicDos } from './types'
+  } from './synced-axes.svelte.ts'
+  import type { CohpSpinMode, ElectronicDos } from './types.ts'
 
   type SeriesMeta = {
     bond: string // CohpBond.label, or `average`

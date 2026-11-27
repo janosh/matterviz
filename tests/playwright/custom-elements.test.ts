@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname } from 'node:path'
-import { COMPONENTS, tag_name } from '../../src/elements/components'
-import { collect_console_errors, collect_page_errors, open_settings_pane } from './helpers'
+import { COMPONENTS, tag_name } from '../../src/elements/components.ts'
+import { collect_console_errors, collect_page_errors, open_settings_pane } from './helpers.ts'
 
 // The prebuilt custom-element bundle (src/elements) on a plain HTML page: no Svelte, no bundler.
 // Served from a routed https origin (navigator.gpu needs a secure context) so worker and chunk

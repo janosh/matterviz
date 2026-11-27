@@ -19,8 +19,8 @@ import {
   Quaternion,
   Vector3,
 } from 'three/webgpu'
-import { type ArrowPlacements, resolve_arrow_size } from './vectors'
-import { InstanceColors } from './instance-colors'
+import { type ArrowPlacements, resolve_arrow_size } from './vectors.ts'
+import { InstanceColors } from './instance-colors.ts'
 
 // Both primitives share eight placement floats per arrow. Their dimensions are uniforms;
 // the vertex shader derives each center and scale without per-frame CPU transforms.

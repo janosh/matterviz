@@ -1,27 +1,27 @@
 <script lang="ts">
-  import { is_finite_number } from '#lib/utils.js'
+  import { is_finite_number } from '#lib/utils.ts'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
-  import { TooltipValue } from '#lib/tooltip/index.js'
-  import { track_settings } from '#lib/controls.js'
-  import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.js'
-  import { plot_color } from '#lib/colors/index.js'
+  import { TooltipValue } from '#lib/tooltip/index.ts'
+  import { track_settings } from '#lib/controls.ts'
+  import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.ts'
+  import { plot_color } from '#lib/colors/index.ts'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
-  import { sanitize_html } from '#lib/sanitize.js'
-  import { array_extent, type Vec2 } from '#lib/math.js'
+  import { sanitize_html } from '#lib/sanitize.ts'
+  import { array_extent, type Vec2 } from '#lib/math.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
-  import { accumulate_extent, empty_extent } from '#lib/plot/core/scales.js'
-  import { plot_area_line } from '#lib/plot/core/layout.js'
-  import type { AxisConfig, DataSeries } from '#lib/plot/core/types.js'
+  import { accumulate_extent, empty_extent } from '#lib/plot/core/scales.ts'
+  import { plot_area_line } from '#lib/plot/core/layout.ts'
+  import type { AxisConfig, DataSeries } from '#lib/plot/core/types.ts'
   import { tooltip as attach_tooltip } from 'svelte-widgets/attachments'
-  import * as helpers from './helpers'
+  import * as helpers from './helpers.ts'
   import {
     convert_frequencies,
     dos_density_label,
     frequency_unit_per_thz,
     canonical_frequency_unit,
     spectral_value_label,
-  } from './frequency-units'
+  } from './frequency-units.ts'
   import FrequencyUnitSelect from './FrequencyUnitSelect.svelte'
   import type {
     DosData,
@@ -30,7 +30,7 @@
     PhononDos,
     SpinMode,
     StackedAreaData,
-  } from './types'
+  } from './types.ts'
 
   let {
     doses,
@@ -552,7 +552,7 @@
     color: var(--btn-color-active, light-dark(#1d4ed8, #93c5fd));
   }
   .sigma-value {
-    font-family: var(--font-mono, monospace);
+    font-family: var(--font-mono);
     font-size: 0.9em;
     text-align: right;
   }

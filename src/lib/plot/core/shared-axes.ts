@@ -1,6 +1,6 @@
-import type { Vec2 } from '#lib/math.js'
-import type { Sides } from '#lib/plot/core/layout.js'
-import type { AxisConfig } from '#lib/plot/core/types.js'
+import type { Vec2 } from '#lib/math.ts'
+import type { Sides } from '#lib/plot/core/layout.ts'
+import type { AxisConfig } from '#lib/plot/core/types.ts'
 
 type PaddingSide = keyof Required<Sides>
 

@@ -11,10 +11,10 @@ import {
   segment_intersection_params,
   subtract as sub,
   type Vec2,
-} from '#lib/math.js'
-import { clip_segment_to_unit_square } from '#lib/plot/core/decorations/index.js'
-import { critical_boundaries, pressure_log_floor, pt_data_extent } from './data'
-import type { PtPhaseDiagramData, PtRegion } from './types'
+} from '#lib/math.ts'
+import { clip_segment_to_unit_square } from '#lib/plot/core/decorations/index.ts'
+import { critical_boundaries, pressure_log_floor, pt_data_extent } from './data.ts'
+import type { PtPhaseDiagramData, PtRegion } from './types.ts'
 
 // Foot of the perpendicular from `point` onto segment start-end (param in [0, 1])
 export function closest_on_segment(

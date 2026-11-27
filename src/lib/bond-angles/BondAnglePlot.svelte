@@ -1,24 +1,23 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import type { BarSites, StructurePlotProps } from '#lib/plot/bar/index.js'
+  import type { BarSites, StructurePlotProps } from '#lib/plot/bar/index.ts'
   import StructureBarPlot from '#lib/plot/bar/StructureBarPlot.svelte'
   import {
     compute_structure_entries,
     to_structure_entries,
-  } from '#lib/plot/core/structure-input.js'
-  import type { StructureEntry } from '#lib/plot/core/structure-input.js'
-  import type { BarHandlerProps } from '#lib/plot/core/types.js'
-  import { memo_by_identity } from '#lib/utils.js'
-  import { to_error, value_key } from 'svelte-widgets/utils'
+  } from '#lib/plot/core/structure-input.ts'
+  import type { StructureEntry } from '#lib/plot/core/structure-input.ts'
+  import type { BarHandlerProps } from '#lib/plot/core/types.ts'
+  import { memo_by_identity, to_error, value_key } from 'svelte-widgets/utils'
   import {
     bin_bond_angles,
     bond_angle_bin_sites,
     compute_bond_angles,
     BOND_ANGLE_DEFAULT_BIN_WIDTH,
     MAX_BOND_ANGLE,
-  } from './compute-bond-angles'
-  import type { BondAngleNormalizeMode, BondAngleSplitMode } from './index'
-  import { type BondAngleMetadata, to_angle_bar_series } from './series'
+  } from './compute-bond-angles.ts'
+  import type { BondAngleNormalizeMode, BondAngleSplitMode } from './index.ts'
+  import { type BondAngleMetadata, to_angle_bar_series } from './series.ts'
 
   let {
     // Structure(s) to analyze: one, a list or a `{ label: structure }` record. Dropped files are added to these.

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { IS_CI } from './helpers'
+import { IS_CI } from './helpers.ts'
 
 // The page builds a seeded synthetic hierarchy from ?top=&mid=&leaf= (see
 // src/routes/test/sunburst-performance), so there is no fixture to host. Thresholds are

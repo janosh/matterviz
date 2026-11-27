@@ -1,15 +1,15 @@
 // Parsers for Fermi surface file formats (BXSF, FRMSF, JSON)
-import { checked_grid_points, parse_float_block } from '#lib/isosurface/parse.js'
-import { flatten_grid } from '#lib/isosurface/grid.js'
-import { compute_vertex_normals } from '#lib/marching-cubes.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import { read_text_line } from '#lib/structure/parsers/vasp-header.js'
-import { normalize_scientific_notation } from '#lib/utils.js'
-import type { ElectronEnergyUnit } from '#lib/spectral/frequency-units.js'
-import { parse_electron_energy_unit } from '#lib/spectral/frequency-units.js'
+import { checked_grid_points, parse_float_block } from '#lib/isosurface/parse.ts'
+import { flatten_grid } from '#lib/isosurface/grid.ts'
+import { compute_vertex_normals } from '#lib/marching-cubes.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import { read_text_line } from '#lib/structure/parsers/vasp-header.ts'
+import { normalize_scientific_notation } from '#lib/utils.ts'
+import type { ElectronEnergyUnit } from '#lib/spectral/frequency-units.ts'
+import { parse_electron_energy_unit } from '#lib/spectral/frequency-units.ts'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
-import { DEFAULT_PROPERTY_NAME } from './constants'
+import { DEFAULT_PROPERTY_NAME } from './constants.ts'
 import type {
   BandEnergyGrid,
   BandGridData,
@@ -17,7 +17,7 @@ import type {
   FermiIsosurface,
   SpinChannel,
   VertexProperties,
-} from './types'
+} from './types.ts'
 
 // Parse whitespace-separated floats from a line. Normalizes Fortran D-exponents
 // (`0.1234D+01`) which Fortran codes emit in BXSF/FRMSF and Number() rejects

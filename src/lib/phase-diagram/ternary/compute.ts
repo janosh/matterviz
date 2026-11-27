@@ -5,24 +5,24 @@ import { format_num } from 'svelte-widgets/format'
 import {
   format_composition_formula,
   sort_by_electronegativity,
-} from '#lib/composition/format.js'
-import { count_atoms_in_composition, get_reduced_formula } from '#lib/composition/reduce.js'
-import { composition_to_barycentric_nd } from '#lib/convex-hull/barycentric-coords.js'
+} from '#lib/composition/format.ts'
+import { count_atoms_in_composition, get_reduced_formula } from '#lib/composition/reduce.ts'
+import { composition_to_barycentric_nd } from '#lib/convex-hull/barycentric-coords.ts'
 import {
   gas_phase_entry,
   is_elemental_gas,
   is_gas_composition,
   relevant_gases,
-} from '#lib/convex-hull/gas-thermodynamics.js'
-import { is_unary_entry } from '#lib/convex-hull/helpers.js'
+} from '#lib/convex-hull/gas-thermodynamics.ts'
+import { is_unary_entry } from '#lib/convex-hull/helpers.ts'
 import {
   compute_lower_hull_nd,
   find_lowest_energy_unary_refs,
   get_energy_per_atom,
   normalize_hull_composition_keys,
-} from '#lib/convex-hull/thermodynamics.js'
-import type { PhaseData } from '#lib/convex-hull/types.js'
-import type { ElementSymbol } from '#lib/element/index.js'
+} from '#lib/convex-hull/thermodynamics.ts'
+import type { PhaseData } from '#lib/convex-hull/types.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
 import {
   array_min,
   euclidean_dist,
@@ -31,9 +31,9 @@ import {
   sorted_numbers,
   type Vec2,
   type Vec3,
-} from '#lib/math.js'
-import { inside_triangle, ternary_to_xy, xy_to_ternary } from '#lib/plot/ternary/ternary.js'
-import { build_free_energy_model, default_t_range } from './free-energy'
+} from '#lib/math.ts'
+import { inside_triangle, ternary_to_xy, xy_to_ternary } from '#lib/plot/ternary/ternary.ts'
+import { build_free_energy_model, default_t_range } from './free-energy.ts'
 import type {
   Decomposition,
   DiagramPhase,
@@ -45,7 +45,7 @@ import type {
   ReactionSide,
   TernaryPhaseDiagram,
   TernaryPhaseDiagramOptions,
-} from './types'
+} from './types.ts'
 
 const EPS = 1e-9
 const WEIGHT_EPS = 1e-7

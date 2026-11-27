@@ -8,7 +8,7 @@ import init, {
   wyckoff_positions,
 } from '@spglib/moyo-wasm'
 import { to_worker_error } from 'svelte-widgets/worker-serve'
-import type { MoyoWorkerOptions, MoyoWorkerResult } from './analyze'
+import type { MoyoWorkerOptions, MoyoWorkerResult } from './analyze.ts'
 
 // One init per worker; forgotten on failure so the next request retries the fetch
 let ready: Promise<unknown> | null = null

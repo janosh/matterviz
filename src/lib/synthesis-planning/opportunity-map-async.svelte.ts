@@ -1,7 +1,7 @@
 // oxlint-disable eslint-plugin-unicorn/relative-url-style -- Vite detects worker URLs syntactically
 import { create_worker_client } from 'svelte-widgets/worker-client'
-import { compute_opportunity_map } from './opportunity-map'
-import type { OpportunityCell, OpportunityRequest } from './opportunity-map'
+import { compute_opportunity_map } from './opportunity-map.ts'
+import type { OpportunityCell, OpportunityRequest } from './opportunity-map.ts'
 
 export const compute_opportunity_map_async = create_worker_client<
   OpportunityRequest,

@@ -1,26 +1,26 @@
 // Stack a film slab on a substrate slab: build both coincidence supercells, strain the film
 // onto the substrate's in-plane lattice and pile the two up along the substrate's normal.
-import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import { assemble_crystal } from '#lib/slab/lattice-basis.js'
-import { MAX_SLAB_SITES } from '#lib/slab/types.js'
-import type { Crystal, Site } from '#lib/structure/index.js'
-import { wrap_frac_coord } from '#lib/structure/pbc.js'
+import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import { assemble_crystal } from '#lib/slab/lattice-basis.ts'
+import { MAX_SLAB_SITES } from '#lib/slab/types.ts'
+import type { Crystal, Site } from '#lib/structure/index.ts'
+import { wrap_frac_coord } from '#lib/structure/pbc.ts'
 import {
   det_2x2,
   match_of_matrices,
   mul2,
   surface_frame,
   unit_cell_match,
-} from './lattice-match'
+} from './lattice-match.ts'
 import type {
   Heterostructure,
   InterfaceOptions,
   InterfaceRole,
   Matrix2x2,
   SurfaceFrame,
-} from './types'
-import { INTERFACE_DEFAULTS } from './types'
+} from './types.ts'
+import { INTERFACE_DEFAULTS } from './types.ts'
 
 // Integer in-plane supercell of a slab (or any crystal): a', b' = M · [a, b], c unchanged.
 // The |det M| lattice points n of the old cell inside the new one are found exactly: n lies

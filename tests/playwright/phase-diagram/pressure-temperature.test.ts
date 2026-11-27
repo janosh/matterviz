@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { load_all_demos, open_plot_controls, test_without_errors as test } from '../helpers'
+import { load_all_demos, open_plot_controls, test_without_errors as test } from '../helpers.ts'
 
 // Demo order on the page: iron (derived regions, uncertainty), water (explicit regions,
 // critical point, swapped log axes), minimal two-phase example

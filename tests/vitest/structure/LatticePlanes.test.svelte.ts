@@ -1,21 +1,21 @@
 // Mounts LatticePlanes against the recording Threlte stub: one fill mesh and one outline per
 // family, disposed when the families change
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
 import LatticePlanes from '#lib/structure/LatticePlanes.svelte'
-import { diagonal_matrix } from '#lib/structure/supercell.js'
+import { diagonal_matrix } from '#lib/structure/supercell.ts'
 import Lattice from '#lib/structure/Lattice.svelte'
 import SymmetryElements from '#lib/symmetry/SymmetryElements.svelte'
-import type { ShowSymmetryKinds, SymmetryElement } from '#lib/symmetry/index.js'
-import { SYM_ELEM_COLORS, tile_symmetry_elements } from '#lib/symmetry/symmetry-elements.js'
-import type { LatticePlane } from '#lib/structure/lattice-planes.js'
+import type { ShowSymmetryKinds, SymmetryElement } from '#lib/symmetry/index.ts'
+import { SYM_ELEM_COLORS, tile_symmetry_elements } from '#lib/symmetry/symmetry-elements.ts'
+import type { LatticePlane } from '#lib/structure/lattice-planes.ts'
 import { flushSync, mount, unmount } from 'svelte'
 import { type BufferGeometry, Vector3 } from 'three/webgpu'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { threlte_stub } from '../isosurface/threlte-stub'
+import { threlte_stub } from '../isosurface/threlte-stub.ts'
 
 vi.mock(`@threlte/core`, async (original) =>
-  (await import(`../isosurface/threlte-stub`)).mock_threlte_core(original),
+  (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_core(original),
 )
 vi.mock(`@threlte/extras`, async () => ({
   HTML: (await import(`../isosurface/ThrelteStub.svelte`)).default,

@@ -1,10 +1,10 @@
 // Display helpers shared by the Wulff viewer, facet editor, area plot and tooltip
 import { format_num } from 'svelte-widgets/format'
-import { PLOT_COLORS } from '#lib/colors/index.js'
+import { PLOT_COLORS } from '#lib/colors/index.ts'
 import { schemeDark2 } from 'd3-scale-chromatic'
-import type { Vec3 } from '#lib/math.js'
-import { format_hkl } from '#lib/xrd/index.js'
-import type { WulffFacetInput } from './types'
+import type { Vec3 } from '#lib/math.ts'
+import { format_hkl } from '#lib/xrd/index.ts'
+import type { WulffFacetInput } from './types.ts'
 
 // Family label {hkl} and plane label (hkl)
 // compact bar notation, spaced once an index has two digits: (1 10 0) is not (11 0 0)

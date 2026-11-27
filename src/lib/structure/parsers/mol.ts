@@ -1,8 +1,8 @@
 // MDL MOL / SDF (structure-data file) V2000 and V3000 connection tables. Both carry
 // Cartesian coordinates without a unit cell and an authoritative bond block.
-import type { BondOrder, Molecule, Site } from '#lib/structure/index.js'
-import { make_site } from '#lib/structure/site.js'
-import { parse_warn } from '#lib/trajectory/parse/shared.js'
+import type { BondOrder, Molecule, Site } from '#lib/structure/index.ts'
+import { make_site } from '#lib/structure/site.ts'
+import { parse_warn } from '#lib/trajectory/parse/shared.ts'
 import {
   element_from_candidates,
   is_num_token,
@@ -12,8 +12,8 @@ import {
   row_tokens,
   resolve_bonds,
   vec3_from_values,
-} from './shared'
-import type { RawBond } from './shared'
+} from './shared.ts'
+import type { RawBond } from './shared.ts'
 
 // MDL bond-block codes. 4 is aromatic; 5-8 are query types (single-or-double,
 // single-or-aromatic, double-or-aromatic, any) that carry no definite order.

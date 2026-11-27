@@ -1,10 +1,10 @@
 // Frame-major position accumulation shared by every run that reads frames one at a time
 // (memory, indexed text, worker-served). Budgets the buffer up front, validates atom identity
 // across frames and folds optional per-site channels and frame-level signals into the sweep.
-import { is_finite_number } from '#lib/utils.js'
-import { display_idx } from '#lib/labels.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import { element_from_atomic_number } from '#lib/element/helpers.js'
+import { is_finite_number } from '#lib/utils.ts'
+import { display_idx } from '#lib/labels.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import { element_from_atomic_number } from '#lib/element/helpers.ts'
 import {
   finite_vec3_from_values,
   is_finite_vec3,
@@ -12,18 +12,18 @@ import {
   reciprocal_lattice,
   same_values,
   type Vec3,
-} from '#lib/math.js'
-import type { Pbc } from '#lib/structure/index.js'
-import { site_stride, vector_offset } from '#lib/structure/site.js'
-import { values_per_sample } from '../helpers'
-import type { NumericFrame } from '../frame'
+} from '#lib/math.ts'
+import type { Pbc } from '#lib/structure/index.ts'
+import { site_stride, vector_offset } from '#lib/structure/site.ts'
+import { values_per_sample } from '../helpers.ts'
+import type { NumericFrame } from '../frame.ts'
 import type {
   CollectPositionsOptions,
   FrameRange,
   TrajectoryFrame,
   TrajectoryPositionStream,
   TrajectorySignal,
-} from '../index'
+} from '../index.ts'
 
 export const DEFAULT_POSITION_STREAM_MAX_BYTES = 512 * 1024 * 1024
 

@@ -1,12 +1,12 @@
-import { polygon_centroid, type Vec2 } from '#lib/math.js'
-import { CONTROLS_ROW_HEIGHT } from '#lib/plot/core/layout.js'
+import { polygon_centroid, type Vec2 } from '#lib/math.ts'
+import { CONTROLS_ROW_HEIGHT } from '#lib/plot/core/layout.ts'
 import PourbaixControls from '#lib/pourbaix/PourbaixControls.svelte'
 import PourbaixDiagram from '#lib/pourbaix/PourbaixDiagram.svelte'
-import { pourbaix_systems, water_energy } from '#site/pourbaix.js'
-import type { PourbaixHoverInfo } from '#lib/pourbaix/types.js'
+import { pourbaix_systems, water_energy } from '#site/pourbaix.ts'
+import type { PourbaixHoverInfo } from '#lib/pourbaix/types.ts'
 import { type ComponentProps, createRawSnippet, flushSync, tick } from 'svelte'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { mock_canvas_context, mount_in_test, pointer } from '../setup'
+import { mock_canvas_context, mount_in_test, pointer } from '../setup.ts'
 
 const [Fe, Cu, Zn] = [`Fe–H2O`, `Cu–H2O`, `Zn–H2O`].map(
   (name) => pourbaix_systems[name].entries,

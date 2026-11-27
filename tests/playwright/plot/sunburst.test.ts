@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, type Locator, test } from '@playwright/test'
-import { require_bbox } from '../helpers'
+import { require_bbox } from '../helpers.ts'
 
 // Click the center circle inside its rim but above the (selectable, click-through)
 // center text - Playwright's default center point is obscured by that text

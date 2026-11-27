@@ -1,10 +1,10 @@
-import type { PhaseData } from '#lib/convex-hull/types.js'
+import type { PhaseData } from '#lib/convex-hull/types.ts'
 import OpportunityMap from '#lib/synthesis-planning/OpportunityMap.svelte'
-import { compute_opportunity_map } from '#lib/synthesis-planning/opportunity-map.js'
-import type { OpportunityRequest } from '#lib/synthesis-planning/opportunity-map.js'
-import { compute_opportunity_map_async } from '#lib/synthesis-planning/opportunity-map-async.svelte.js'
-import { plan_synthesis } from '#lib/synthesis-planning/plan.js'
-import type { SynthesisConditions } from '#lib/synthesis-planning/types.js'
+import { compute_opportunity_map } from '#lib/synthesis-planning/opportunity-map.ts'
+import type { OpportunityRequest } from '#lib/synthesis-planning/opportunity-map.ts'
+import { compute_opportunity_map_async } from '#lib/synthesis-planning/opportunity-map-async.svelte.ts'
+import { plan_synthesis } from '#lib/synthesis-planning/plan.ts'
+import type { SynthesisConditions } from '#lib/synthesis-planning/types.ts'
 import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
@@ -13,8 +13,8 @@ import {
   expect_tooltip_paint,
   install_stub_worker,
   set_input,
-} from '../setup'
-import { load_json } from '../test-fixtures'
+} from '../setup.ts'
+import { load_json } from '../test-fixtures.ts'
 
 const entries = load_json<PhaseData[]>(`src/site/synthesis-planning/Ba-Ti-C-O.json.gz`)
 const mount_map = (props: ComponentProps<typeof OpportunityMap>): void => {

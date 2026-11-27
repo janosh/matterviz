@@ -2,24 +2,24 @@
   import SettingsGroup from 'svelte-widgets/SettingsGroup.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
-  import { track_settings } from '#lib/controls.js'
-  import { ISO_COLORMAP_SELECT_PROPS } from '#lib/isosurface/coloring.js'
-  import { ColorScaleSelect } from '#lib/plot/index.js'
-  import { ControlPane } from '#lib/overlays/index.js'
+  import { track_settings } from '#lib/controls.ts'
+  import { ISO_COLORMAP_SELECT_PROPS } from '#lib/isosurface/coloring.ts'
+  import { ColorScaleSelect } from '#lib/plot/index.ts'
+  import { ControlPane } from '#lib/overlays/index.ts'
   import CameraSection from '#lib/scene/CameraSection.svelte'
-  import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.js'
+  import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
   import { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
-  import { resolve_value_range, to_color_scale_config } from '#lib/plot/core/scales.js'
+  import { resolve_value_range, to_color_scale_config } from '#lib/plot/core/scales.ts'
   import { html_to_text, make_change_detector } from 'svelte-widgets/utils'
-  import { parse_num_token } from '#lib/utils.js'
-  import type { ShortcutScope } from '#lib/shortcuts.js'
+  import { parse_num_token } from '#lib/utils.ts'
+  import type { ShortcutScope } from '#lib/shortcuts.ts'
   import { untrack, type Snippet } from 'svelte'
-  import { sorted_numbers, type Vec2 } from '#lib/math.js'
-  import { property_label, resolve_color_property } from './constants'
-  import { energy_unit_text } from '#lib/spectral/frequency-units.js'
-  import { mu_slider_range } from './compute'
-  import { available_property_names } from './geometry'
-  import type { BandGridData, FermiSurfaceData, FermiSurfaceSettings } from './types'
+  import { sorted_numbers, type Vec2 } from '#lib/math.ts'
+  import { property_label, resolve_color_property } from './constants.ts'
+  import { energy_unit_text } from '#lib/spectral/frequency-units.ts'
+  import { mu_slider_range } from './compute.ts'
+  import { available_property_names } from './geometry.ts'
+  import type { BandGridData, FermiSurfaceData, FermiSurfaceSettings } from './types.ts'
 
   const defaults = DEFAULTS.fermi
 
@@ -477,7 +477,7 @@
   }
   .value {
     min-width: 3em;
-    font-family: monospace;
+    font-family: var(--font-mono);
     font-size: 0.9em;
   }
 </style>

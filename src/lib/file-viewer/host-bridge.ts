@@ -10,26 +10,24 @@
 // so unicorn's require-post-message-target-origin is a false positive here.
 // oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
 
-import { display_idx } from '#lib/labels.js'
-import type { FrameChannels } from '#lib/trajectory/frame.js'
-import { frame_transfers, materialize_frame } from '#lib/trajectory/frame.js'
-import type { TrajectoryRun } from '#lib/trajectory/index.js'
-import { host_run, type HostFrameInput } from '#lib/trajectory/runs/host.js'
-import type { PreparePool } from '#lib/trajectory/prepare-pool.js'
+import { display_idx } from '#lib/labels.ts'
+import type { FrameChannels } from '#lib/trajectory/frame.ts'
+import { frame_transfers, materialize_frame } from '#lib/trajectory/frame.ts'
+import type { TrajectoryRun } from '#lib/trajectory/index.ts'
+import { host_run, type HostFrameInput } from '#lib/trajectory/runs/host.ts'
+import type { PreparePool } from '#lib/trajectory/prepare-pool.ts'
 import { to_error } from 'svelte-widgets/utils'
 import {
   frame_from_wire,
   HostFileError,
   wire_frame_buffers,
   wire_frame_bytes,
-} from './host-protocol'
-import type {
-  HostRequest,
-  HostToWebviewMessage,
-  WebviewToHostMessage,
-  WireFrame,
-} from './host-protocol'
-import { create_playback_telemetry } from './telemetry'
+  type HostRequest,
+  type HostToWebviewMessage,
+  type WebviewToHostMessage,
+  type WireFrame,
+} from './host-protocol.ts'
+import { create_playback_telemetry } from './telemetry.ts'
 
 export interface VSCodeAPI {
   postMessage(message: WebviewToHostMessage): void

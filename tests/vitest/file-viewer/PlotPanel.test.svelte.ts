@@ -1,7 +1,7 @@
 import PlotPanel from '#lib/file-viewer/PlotPanel.svelte'
 import { flushSync, mount, tick } from 'svelte'
 import { expect, test } from 'vite-plus/test'
-import { doc_query, set_select } from '../setup'
+import { doc_query, set_select } from '../setup.ts'
 
 // one string + two numeric columns: both `bar` and `scatter` are offered
 const rows = (prefix: string) =>

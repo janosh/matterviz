@@ -3,29 +3,29 @@
 // also shows the composition tooltip a hover there would, and lights up its tie triangle.
 // From the focused viewer root, the keyboard walks the rods.
 import { clamp } from 'svelte-widgets/utils'
-import type { Vec2 } from '#lib/math.js'
+import type { Vec2 } from '#lib/math.ts'
 import {
   compute_section,
   compute_ternary_phase_diagram,
   prepare_diagram,
   prism_position,
-} from '#lib/phase-diagram/ternary/compute.js'
+} from '#lib/phase-diagram/ternary/compute.ts'
 import TernaryPrismScene from '#lib/phase-diagram/ternary/TernaryPrismScene.svelte'
-import { TERNARY_COLORS, TERNARY_DISPLAY_DEFAULTS } from '#lib/phase-diagram/ternary/types.js'
-import { brighten_hex } from '#lib/scene/index.js'
+import { TERNARY_COLORS, TERNARY_DISPLAY_DEFAULTS } from '#lib/phase-diagram/ternary/types.ts'
+import { brighten_hex } from '#lib/scene/index.ts'
 import { flushSync, unmount } from 'svelte'
 import { Vector3 } from 'three/webgpu'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { hover_highlight, threlte_stub, touch_tap } from '../../isosurface/threlte-stub'
-import { mount_with_keys } from '../../scene/mount'
-import { bind_props } from '../../setup'
-import { toy_elements, toy_entries } from './fixtures'
+import { hover_highlight, threlte_stub, touch_tap } from '../../isosurface/threlte-stub.ts'
+import { mount_with_keys } from '../../scene/mount.ts'
+import { bind_props } from '../../setup.ts'
+import { toy_elements, toy_entries } from './fixtures.ts'
 
 vi.mock(`@threlte/core`, async (original) =>
-  (await import(`../../isosurface/threlte-stub`)).mock_threlte_core(original),
+  (await import(`../../isosurface/threlte-stub.ts`)).mock_threlte_core(original),
 )
 vi.mock(`@threlte/extras`, async () =>
-  (await import(`../../isosurface/threlte-stub`)).mock_threlte_extras(),
+  (await import(`../../isosurface/threlte-stub.ts`)).mock_threlte_extras(),
 )
 
 let teardown: (() => void) | undefined

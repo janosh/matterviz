@@ -5,14 +5,14 @@
 // Frames are analysed one at a time in the RDF worker and only the n_pairs x n_bins
 // histograms come back, so a 100k-frame run never needs its positions in memory at once
 // (unlike MSD/VACF, which are lag analyses and need the whole series).
-import { display_idx } from '#lib/labels.js'
-import { compute_lattice_params } from '#lib/math.js'
-import { has_usable_lattice, lattice_unavailable_reason } from '#lib/structure/validation.js'
-import type { FrameRange, TrajectoryRun } from '#lib/trajectory/index.js'
-import { sweep_frames } from '#lib/trajectory/analysis.js'
-import { compute_rdfs_async, RDF_WORKER_COUNT } from './async-compute.svelte'
-import { coordination_number, site_composition } from './compute-pdf'
-import type { FrameRdfOptions } from './compute-rdf'
+import { display_idx } from '#lib/labels.ts'
+import { compute_lattice_params } from '#lib/math.ts'
+import { has_usable_lattice, lattice_unavailable_reason } from '#lib/structure/validation.ts'
+import type { FrameRange, TrajectoryRun } from '#lib/trajectory/index.ts'
+import { sweep_frames } from '#lib/trajectory/analysis.ts'
+import { compute_rdfs_async, RDF_WORKER_COUNT } from './async-compute.svelte.ts'
+import { coordination_number, site_composition } from './compute-pdf.ts'
+import type { FrameRdfOptions } from './compute-rdf.ts'
 
 // Default sample: neighbour lists at the 10 A cutoff cost ~30-60 ms per 2000-atom frame, so
 // 100 frames stay a wait a user will sit through; a liquid's g(r) converges well within that.

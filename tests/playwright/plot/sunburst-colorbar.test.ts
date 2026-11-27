@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { require_bbox } from '../helpers'
+import { require_bbox } from '../helpers.ts'
 
 const padding_by_side = { left: 40, right: 24 } as const
 const colorbar_gap = 8

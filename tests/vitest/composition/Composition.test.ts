@@ -1,8 +1,8 @@
 import Composition from '#lib/composition/Composition.svelte'
-import { parse_composition } from '#lib/composition/parse.js'
+import { parse_composition } from '#lib/composition/parse.ts'
 import { type ComponentProps, mount, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { doc_query } from '../setup'
+import { doc_query } from '../setup.ts'
 
 const mount_composition = (props: ComponentProps<typeof Composition>) =>
   mount(Composition, { target: document.body, props })

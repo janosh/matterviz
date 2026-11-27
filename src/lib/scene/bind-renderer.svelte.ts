@@ -1,7 +1,6 @@
-import { renderer_registry, scene_registry } from '#lib/io/export.js'
+import { renderer_registry, scene_registry } from '#lib/io/export.ts'
 import { useThrelte } from '@threlte/core'
-import type { Camera, Scene } from 'three/webgpu'
-import { WebGPUBackend, WebGPURenderer } from 'three/webgpu'
+import { type Camera, type Scene, WebGPUBackend, WebGPURenderer } from 'three/webgpu'
 
 // Gates <Canvas> mounting: WebGPURenderer draws through WebGPU or its WebGL2 fallback (Firefox
 // on Linux has no navigator.gpu). False under SSR and in happy-dom unit tests, which have neither.

@@ -4,31 +4,31 @@
   // mode), instanced wedges for partial occupancy, instanced bond cylinders, and coordination
   // polyhedra merged into one face mesh plus one edge LineSegments2. Owns the GPU resources
   // and their per-frame color/buffer updates; picking resolves hits through instanceId.
-  import { element_from_atomic_number } from '#lib/element/helpers.js'
-  import type { ElementSymbol } from '#lib/element/index.js'
-  import type { HoverHandlers } from '#lib/scene/index.js'
-  import type { AnyStructure, Site } from '#lib/structure/index.js'
+  import { element_from_atomic_number } from '#lib/element/helpers.ts'
+  import type { ElementSymbol } from '#lib/element/index.ts'
+  import type { HoverHandlers } from '#lib/scene/index.ts'
+  import type { AnyStructure, Site } from '#lib/structure/index.ts'
   import { T, useThrelte } from '@threlte/core'
   import { untrack } from 'svelte'
   import { type BufferGeometry, DoubleSide } from 'three/webgpu'
-  import type { AtomColorField } from './atom-color-field'
-  import type { AtomGroups, RenderAtom } from './atom-groups'
-  import type { AtomPropertyColors } from './atom-properties'
+  import type { AtomColorField } from './atom-color-field.ts'
+  import type { AtomGroups, RenderAtom } from './atom-groups.ts'
+  import type { AtomPropertyColors } from './atom-properties.ts'
   import Bond from './Bond.svelte'
-  import { EllipsoidAtoms } from './ellipsoid-atoms'
-  import type { BondData } from './bond-rendering'
-  import { get_majority_element } from './bonding'
+  import { EllipsoidAtoms } from './ellipsoid-atoms.ts'
+  import type { BondData } from './bond-rendering.ts'
+  import { get_majority_element } from './bonding.ts'
   import InstancedAtoms from './InstancedAtoms.svelte'
-  import { PartialAtoms } from './partial-atoms'
-  import { disable_raycast } from './scene-picking.svelte'
-  import type { PolyhedraColorMode, Polyhedron } from './polyhedra'
+  import { PartialAtoms } from './partial-atoms.ts'
+  import { disable_raycast } from './scene-picking.svelte.ts'
+  import type { PolyhedraColorMode, Polyhedron } from './polyhedra.ts'
   import {
     create_fat_segments,
     merge_polyhedra_buffers,
     update_fat_segments,
     update_polyhedra_faces,
-  } from './polyhedra-render'
-  import { numeric_sites, site_count, snapshot_topologies } from './site'
+  } from './polyhedra-render.ts'
+  import { numeric_sites, site_count, snapshot_topologies } from './site.ts'
 
   let {
     structure,

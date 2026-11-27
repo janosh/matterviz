@@ -1,5 +1,5 @@
-import { axis_transform } from '#lib/plot/core/interactions.js'
-import { LOG_EPS, type Point2D, type Vec2 } from '#lib/math.js'
+import { axis_transform } from '#lib/plot/core/interactions.ts'
+import { LOG_EPS, type Point2D, type Vec2 } from '#lib/math.ts'
 import {
   bin_points,
   density_bin_at_point,
@@ -9,11 +9,11 @@ import {
   series_x_order,
   visible_points,
   should_render_points,
-} from '#lib/plot/scatter/adaptive-density.js'
-import { build_spatial_index, query_nearest } from '#lib/plot/core/spatial-index.js'
-import type { DensePointSeries } from '#lib/plot/scatter/adaptive-density.js'
+} from '#lib/plot/scatter/adaptive-density.ts'
+import { build_spatial_index, query_nearest } from '#lib/plot/core/spatial-index.ts'
+import type { DensePointSeries } from '#lib/plot/scatter/adaptive-density.ts'
 import { describe, expect, it } from 'vite-plus/test'
-import { index_read_counter } from '../setup'
+import { index_read_counter } from '../setup.ts'
 
 describe(`adaptive density utilities`, () => {
   const series = [

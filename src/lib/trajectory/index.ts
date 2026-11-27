@@ -1,21 +1,21 @@
 // Public surface of the trajectory subsystem: the run contract, the two components, the
 // analysis panes and the shared types every consumer needs.
-import type { ElementSymbol } from '#lib/element/index.js'
-import type { FileLoadData } from '#lib/io/index.js'
-import type { Matrix3x3 } from '#lib/math.js'
-import type { AnyStructure, Pbc } from '#lib/structure/index.js'
-import type { TrajectoryRun } from './run'
-import type { NumericFrame } from './frame'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import type { FileLoadData } from '#lib/io/index.ts'
+import type { Matrix3x3 } from '#lib/math.ts'
+import type { AnyStructure, Pbc } from '#lib/structure/index.ts'
+import type { TrajectoryRun } from './run.ts'
+import type { NumericFrame } from './frame.ts'
 
-export * from './analysis'
-export { trajectory_from_binary } from './binary'
+export * from './analysis.ts'
+export { trajectory_from_binary } from './binary.ts'
 export {
   group_atoms_by_element,
   unwrap_flat_positions,
   unwrapped_positions_of,
-} from './positions'
-export * from './hotspots'
-export * from './movie'
+} from './positions.ts'
+export * from './hotspots.ts'
+export * from './movie.ts'
 export {
   Hdf5GroupSelectionRequiredError,
   open_trajectory,
@@ -24,7 +24,7 @@ export {
   trajectory_from_frames,
   trajectory_from_json,
   VaspoutElectronicOnlyError,
-} from './open'
+} from './open.ts'
 export {
   is_loaded_signal,
   is_signal_descriptor,
@@ -35,33 +35,33 @@ export {
   type TrajectoryProvenance,
   type TrajectoryRun,
   type TrajectoryRunSummary,
-} from './run'
+} from './run.ts'
 export {
   encode_frame,
   materialize_frame,
   materialize_frame_result,
   type NumericFrame,
   type FrameChannels,
-} from './frame'
-export type { MemoryRunExtras } from './runs/memory'
+} from './frame.ts'
+export type { MemoryRunExtras } from './runs/memory.ts'
 export { default as Trajectory } from './Trajectory.svelte'
 export { default as TrajectoryAnalysisPane } from './TrajectoryAnalysisPane.svelte'
 export { default as TrajectoryDataInspector } from './TrajectoryDataInspector.svelte'
 export { default as TrajectoryError } from './TrajectoryError.svelte'
 export { default as TrajectoryExportPane } from './TrajectoryExportPane.svelte'
 export { default as TrajectoryInfoPane } from './TrajectoryInfoPane.svelte'
-export { full_data_extractor, structural_data_extractor } from './extract'
+export { full_data_extractor, structural_data_extractor } from './extract.ts'
 export type {
   TrajectoryFrameResolver,
   TrajectoryPropertyRow,
   TrajectoryPropertyTable,
-} from './file-export'
+} from './file-export.ts'
 export type {
   FrameStepSamples,
   PlotSeriesOptions,
   TrajectoryXMap,
   TrajectoryXQuantity,
-} from './plotting'
+} from './plotting.ts'
 
 // LAMMPS atom type -> element symbol, e.g. { 1: 'Na', 2: 'Cl' }
 export type AtomTypeMapping = Record<number, ElementSymbol>

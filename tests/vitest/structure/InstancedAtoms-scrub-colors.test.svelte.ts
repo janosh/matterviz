@@ -1,12 +1,12 @@
 // Trajectories reuse instance slots; a slot must repaint when its element changes.
-import type { AtomInstances, InstancedAtom } from '#lib/structure/atom-instances.js'
+import type { AtomInstances, InstancedAtom } from '#lib/structure/atom-instances.ts'
 import InstancedAtoms from '#lib/structure/InstancedAtoms.svelte'
 import ColorFieldVolume from '#lib/structure/ColorFieldVolume.svelte'
-import type { AtomColorField } from '#lib/structure/atom-color-field.js'
-import { AtomFieldMaterial, ColorFieldTexture } from '#lib/structure/atom-color-field.js'
+import type { AtomColorField } from '#lib/structure/atom-color-field.ts'
+import { AtomFieldMaterial, ColorFieldTexture } from '#lib/structure/atom-color-field.ts'
 import { flushSync, mount, unmount } from 'svelte'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
 import { useThrelte } from '@threlte/core'
 import type { InstancedBufferGeometry } from 'three/webgpu'
 import {
@@ -26,8 +26,8 @@ import {
   Vector3,
 } from 'three/webgpu'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { threlte_stub } from '../isosurface/threlte-stub'
-import { flush_set } from './session-harness.svelte'
+import { threlte_stub } from '../isosurface/threlte-stub.ts'
+import { flush_set } from './session-harness.svelte.ts'
 
 const frame_task = vi.hoisted(() => ({ update: () => {} }))
 vi.mock(`@threlte/core`, async () => {
@@ -41,7 +41,7 @@ vi.mock(`@threlte/core`, async () => {
     },
   }
   return {
-    T: (await import(`../isosurface/threlte-stub`)).threlte_stub.T,
+    T: (await import(`../isosurface/threlte-stub.ts`)).threlte_stub.T,
     useTask: (update: () => void) => {
       frame_task.update = update
     },

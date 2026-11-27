@@ -1,12 +1,11 @@
 // Shared single-species Site construction used by all structure/trajectory/volumetric parsers,
 // plus the site-provenance reads every consumer of supercell/image-atom copies shares
-import { display_idx } from '#lib/labels.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import type { Vec3 } from '#lib/math.js'
-import { is_valid_index } from '#lib/math.js'
-import type { AnyStructure, Site } from '#lib/structure/index.js'
-import { element_from_atomic_number } from '#lib/element/helpers.js'
-import type { PreparedVectorGeometry } from './vectors'
+import { display_idx } from '#lib/labels.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import { type Vec3, is_valid_index } from '#lib/math.ts'
+import type { AnyStructure, Site } from '#lib/structure/index.ts'
+import { element_from_atomic_number } from '#lib/element/helpers.ts'
+import type { PreparedVectorGeometry } from './vectors.ts'
 
 // pymatgen-compatible JSON data. Species are written as stored: undecorated ones carry no
 // oxidation_state key and 0 round-trips as pymatgen's Fe0+. A site without species fails

@@ -1,16 +1,16 @@
-import * as draw from '#lib/convex-hull/canvas-draw.js'
-import * as helpers from '#lib/convex-hull/helpers.js'
+import * as draw from '#lib/convex-hull/canvas-draw.ts'
+import * as helpers from '#lib/convex-hull/helpers.ts'
 import {
   compute_e_above_hull,
   decompose_hull_composition,
   get_energy_per_atom,
-} from '#lib/convex-hull/thermodynamics.js'
-import { compute_hull_model, hull_plot_position } from '#lib/convex-hull/model.js'
-import type { ConvexHullEntry, PhaseData } from '#lib/convex-hull/types.js'
-import { MAGNETIC_ORDERING_CATEGORY } from '#lib/convex-hull/types.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import type { ColorScale } from '#lib/plot/core/types.js'
-import { resolve_color_scale } from '#lib/plot/core/scales.js'
+} from '#lib/convex-hull/thermodynamics.ts'
+import { compute_hull_model, hull_plot_position } from '#lib/convex-hull/model.ts'
+import type { ConvexHullEntry, PhaseData } from '#lib/convex-hull/types.ts'
+import { MAGNETIC_ORDERING_CATEGORY } from '#lib/convex-hull/types.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import type { ColorScale } from '#lib/plot/core/types.ts'
+import { resolve_color_scale } from '#lib/plot/core/scales.ts'
 import * as d3_sc from 'd3-scale-chromatic'
 import {
   afterEach,
@@ -21,7 +21,7 @@ import {
   test,
   vi,
 } from 'vite-plus/test'
-import { make_phase } from '../test-fixtures'
+import { make_phase } from '../test-fixtures.ts'
 
 // Entry with only the fields given (no energy default): the polymorph metric selection
 // depends on which energy fields are absent

@@ -2,10 +2,10 @@
 // needs: decomposition and melting temperatures, volatiles released on heating, hygroscopicity
 // and hazards. Temperatures are approximate literature values (±50 K) at ambient pressure and
 // serve as heating-schedule guidance, not as thermodynamic input.
-import { get_alphabetical_formula } from '#lib/composition/format.js'
-import { parse_composition } from '#lib/composition/parse.js'
-import { get_reduced_formula } from '#lib/composition/reduce.js'
-import type { GasSpecies } from '#lib/convex-hull/types.js'
+import { get_alphabetical_formula } from '#lib/composition/format.ts'
+import { parse_composition } from '#lib/composition/parse.ts'
+import { get_reduced_formula } from '#lib/composition/reduce.ts'
+import type { GasSpecies } from '#lib/convex-hull/types.ts'
 
 export interface PrecursorInfo {
   formula: string

@@ -1,10 +1,10 @@
-import type { Vec2 } from '#lib/math.js'
-import type { WulffFacetInput } from '#lib/wulff/index.js'
-import { compute_wulff_shape, WulffFacetEditor } from '#lib/wulff/index.js'
+import type { Vec2 } from '#lib/math.ts'
+import type { WulffFacetInput } from '#lib/wulff/index.ts'
+import { compute_wulff_shape, WulffFacetEditor } from '#lib/wulff/index.ts'
 import { flushSync, mount } from 'svelte'
 import { expect, test } from 'vite-plus/test'
-import { doc_query, set_input } from '../setup'
-import { cubic_matrix } from '../test-fixtures'
+import { doc_query, set_input } from '../setup.ts'
+import { cubic_matrix } from '../test-fixtures.ts'
 
 const mount_editor = (
   initial: WulffFacetInput[],

@@ -4,31 +4,26 @@
 // ASE); frames are decoded on read and cached by the session, never all at once. Per-frame
 // scalars for the plot are extracted progressively in chunks so a 100k-frame open stays
 // responsive.
-import { display_idx } from '#lib/labels.js'
-import { yield_turn } from '#lib/utils.js'
-import { to_error } from 'svelte-widgets/utils'
-import { encode_frame, type NumericFrame } from '../frame'
-import {
-  create_plot_row_frame,
-  iter_xyz_frames,
-  TextLines,
-  type XyzFrameSpec,
-} from '../helpers'
-import type { AtomTypeMapping, TrajectoryMetadata } from '../index'
-import { type AseFrames, type ByteSource, open_ase_frames } from '../parse/ase'
-import { open_lammps_frames } from '../parse/lammps'
-import type { WarnFn, WarningCollector } from '../parse/shared'
-import { open_xdatcar_frames } from '../parse/vasp'
-import { frame_property_row } from '../extract'
+import { display_idx } from '#lib/labels.ts'
+import { to_error, yield_turn } from 'svelte-widgets/utils'
+import { encode_frame, type NumericFrame } from '../frame.ts'
+import { create_plot_row_frame, iter_xyz_frames, TextLines } from '../helpers.ts'
+import type { XyzFrameSpec } from '../helpers.ts'
+import type { AtomTypeMapping, TrajectoryMetadata } from '../index.ts'
+import { type AseFrames, type ByteSource, open_ase_frames } from '../parse/ase.ts'
+import { open_lammps_frames } from '../parse/lammps.ts'
+import type { WarnFn, WarningCollector } from '../parse/shared.ts'
+import { open_xdatcar_frames } from '../parse/vasp.ts'
+import { frame_property_row } from '../extract.ts'
 import {
   build_xyz_frame,
   extxyz_run_metadata,
   index_xyz_frames,
   read_xyz_frame,
-} from '../parse/xyz'
-import type { TrajectoryProvenance, TrajectoryRun } from '../run'
-import { sync_run, TrajectoryProperties } from '../run'
-import { accumulate_positions } from './accumulate'
+} from '../parse/xyz.ts'
+import type { TrajectoryProvenance, TrajectoryRun } from '../run.ts'
+import { sync_run, TrajectoryProperties } from '../run.ts'
+import { accumulate_positions } from './accumulate.ts'
 
 // Bound both cheap row counts and expensive per-atom force scans between event-loop turns.
 const PROPERTY_BATCH = 2000

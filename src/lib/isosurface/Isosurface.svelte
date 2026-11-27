@@ -3,31 +3,34 @@
   // volume and optionally a color volume sampled at the vertices through a colormap (e.g.
   // density colored by ESP). Geometry and sampled scalars are cached, so colormap changes
   // only remap through the LUT and never rerun marching cubes.
-  import type { Matrix3x3 } from '../math'
-  import { IDENTITY_3X3 } from '../math'
+  import { type Matrix3x3, IDENTITY_3X3 } from '../math.ts'
   import { to_error, value_key } from 'svelte-widgets/utils'
-  import { resolve_value_range, to_color_scale_config } from '#lib/plot/core/scales.js'
-  import { draw_range_views, indexed_mesh_geometry } from '#lib/scene/geometry.svelte.js'
+  import { resolve_value_range, to_color_scale_config } from '#lib/plot/core/scales.ts'
+  import { draw_range_views, indexed_mesh_geometry } from '#lib/scene/geometry.svelte.ts'
   import { can_create_worker } from 'svelte-widgets/worker-client'
   import { T, useThrelte } from '@threlte/core'
   import { untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { BackSide, type BufferGeometry, DoubleSide, FrontSide } from 'three/webgpu'
-  import { compute_scalar_range, is_signed_range, set_vertex_colors } from './coloring'
-  import { compute_geometries_async } from './async-geometry.svelte'
-  import type { GeometryInput, GeometryResult } from './geometry'
-  import { compute_isosurface_geometries } from './geometry'
-  import { get_isosurface_error_handler, type IsosurfaceErrorHandler } from './context'
-  import { record_stage, time_stage } from './profile'
-  import type { VolumeWindow } from './sampling'
+  import { compute_scalar_range, is_signed_range, set_vertex_colors } from './coloring.ts'
+  import { compute_geometries_async } from './async-geometry.svelte.ts'
+  import type { GeometryInput, GeometryResult } from './geometry.ts'
+  import { compute_isosurface_geometries } from './geometry.ts'
+  import { get_isosurface_error_handler, type IsosurfaceErrorHandler } from './context.ts'
+  import { record_stage, time_stage } from './profile.ts'
+  import type { VolumeWindow } from './sampling.ts'
   import {
     prepare_geometry_grid,
     resolve_volume_window,
     sample_volume_at_positions,
-  } from './sampling'
-  import type { IsosurfaceLayer, IsosurfaceSettings, VolumetricData } from './types'
-  import { DEFAULT_ISOSURFACE_SETTINGS, index_volumes, MAX_CUBIC_GRID_POINTS } from './types'
-  import { cubic_surface_volume } from './spline'
+  } from './sampling.ts'
+  import type { IsosurfaceLayer, IsosurfaceSettings, VolumetricData } from './types.ts'
+  import {
+    DEFAULT_ISOSURFACE_SETTINGS,
+    index_volumes,
+    MAX_CUBIC_GRID_POINTS,
+  } from './types.ts'
+  import { cubic_surface_volume } from './spline.ts'
   import SurfaceMaterial from './SurfaceMaterial.svelte'
 
   let {

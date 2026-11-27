@@ -3,13 +3,13 @@
 // SynthesisPlan object is the structured channel; `format_plan_text` deliberately repeats only
 // what a model needs to reason and reply.
 import { format_num } from 'svelte-widgets/format'
-import { GAS_SPECIES } from '#lib/convex-hull/types.js'
-import { plural } from '#lib/labels.js'
-import { format_mev } from './format-mev'
-import { DEFAULT_MAX_E_ABOVE_HULL } from './plan'
-import { format_recipe_text } from './recipe'
-import { DEFAULT_SCORE_WEIGHTS, describe_interface } from './scoring'
-import type { SynthesisPlan, SynthesisRoute } from './types'
+import { GAS_SPECIES } from '#lib/convex-hull/types.ts'
+import { plural } from '#lib/labels.ts'
+import { format_mev } from './format-mev.ts'
+import { DEFAULT_MAX_E_ABOVE_HULL } from './plan.ts'
+import { format_recipe_text } from './recipe.ts'
+import { DEFAULT_SCORE_WEIGHTS, describe_interface } from './scoring.ts'
+import type { SynthesisPlan, SynthesisRoute } from './types.ts'
 
 // JSON Schema (draft 2020-12 compatible subset) for SynthesisPlanRequest minus `entries`, which
 // callers normally inject from their own data source rather than have the model type out

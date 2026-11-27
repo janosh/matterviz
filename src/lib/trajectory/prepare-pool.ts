@@ -6,7 +6,7 @@
 // occupies one. The worker side is serve_preparation (prepare-serve.ts).
 // oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
 import { to_error } from 'svelte-widgets/utils'
-import type { DisplayFrame, FramePreparation } from './prepare'
+import type { DisplayFrame, FramePreparation } from './prepare.ts'
 
 export interface PrepareRequest<Input> {
   id: number

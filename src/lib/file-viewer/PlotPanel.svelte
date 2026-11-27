@@ -3,10 +3,9 @@
   import { clamp } from 'svelte-widgets/utils'
   import Icon from 'svelte-widgets/Icon.svelte'
   import { Reset } from 'svelte-widgets/icons'
-  import { BarPlot, Histogram, ScatterPlot } from '#lib/plot/index.js'
+  import { BarPlot, Histogram, ScatterPlot } from '#lib/plot/index.ts'
   import ScatterPlot3D from '#lib/plot/scatter-3d/ScatterPlot3D.svelte'
-  import type { Column } from '#lib/table/index.js'
-  import { TABLE_EXPORT_FORMATS } from '#lib/table/index.js'
+  import { type Column, TABLE_EXPORT_FORMATS } from '#lib/table/index.ts'
   import HeatmapTable from '#lib/table/HeatmapTable.svelte'
   import {
     build_bar_series,
@@ -16,8 +15,8 @@
     col_keys,
     extract_columns,
     suggest_mapping,
-  } from './plot-utils'
-  import type { PlotType, AxisMapping } from './plot-utils'
+  } from './plot-utils.ts'
+  import type { PlotType, AxisMapping } from './plot-utils.ts'
 
   let {
     data,

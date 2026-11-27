@@ -1,7 +1,7 @@
-import type { D3SymbolName } from '#lib/labels.js'
-import type { DataSeries, LegendItem, PointStyle } from '#lib/plot/core/types.js'
-import { DEFAULT_SERIES_SYMBOLS } from '#lib/plot/core/types.js'
-import { DEFAULTS } from '#lib/settings.js'
+import type { D3SymbolName } from '#lib/labels.ts'
+import type { DataSeries, LegendItem, PointStyle } from '#lib/plot/core/types.ts'
+import { DEFAULT_SERIES_SYMBOLS } from '#lib/plot/core/types.ts'
+import { DEFAULTS } from '#lib/settings.ts'
 import { html_to_text } from 'svelte-widgets/utils'
 
 // Get auto-cycling symbol for series at given index (wraps every 7)

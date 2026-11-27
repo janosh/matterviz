@@ -8,6 +8,6 @@ export {
   match_strain,
   surface_frame,
   unit_cell_match,
-} from './lattice-match'
-export { in_plane_supercell, make_interface } from './stack'
-export * from './types'
+} from './lattice-match.ts'
+export { in_plane_supercell, make_interface } from './stack.ts'
+export * from './types.ts'

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Vec2 } from '#lib/math.js'
-  import { BinnedScatterPlot, type DensePointSeries } from '#lib/plot/index.js'
+  import type { Vec2 } from '#lib/math.ts'
+  import { BinnedScatterPlot, type DensePointSeries } from '#lib/plot/index.ts'
   import { onMount } from 'svelte'
   import TestSection from '../TestSection.svelte'
 

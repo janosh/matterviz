@@ -1,13 +1,13 @@
-import type { SunburstNode } from '#lib/plot/index.js'
+import type { SunburstNode } from '#lib/plot/index.ts'
 import {
   arc_label_slots,
   project_arcs,
   annular_sector_path,
   hover_veil_path,
   rect_path,
-} from '#lib/plot/sunburst/render.js'
-import { compute_sunburst_layout } from '#lib/plot/core/utils/hierarchy-layout.js'
-import type { ScreenArc, ScreenGeometry, ViewWindow } from '#lib/plot/sunburst/render.js'
+} from '#lib/plot/sunburst/render.ts'
+import { compute_sunburst_layout } from '#lib/plot/core/utils/hierarchy-layout.ts'
+import type { ScreenArc, ScreenGeometry, ViewWindow } from '#lib/plot/sunburst/render.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
 const TWO_PI = 2 * Math.PI

@@ -1,8 +1,8 @@
-import { is_finite_number } from '#lib/utils.js'
-import type { NumericFrame, FrameChannels } from '../frame'
-import { EV_PER_A3_TO_GPA } from '#lib/constants.js'
-import type { Matrix3x3 } from '#lib/math.js'
-import type { ReadAtoms } from '../atom-batches'
+import { is_finite_number } from '#lib/utils.ts'
+import type { NumericFrame, FrameChannels } from '../frame.ts'
+import { EV_PER_A3_TO_GPA } from '#lib/constants.ts'
+import type { Matrix3x3 } from '#lib/math.ts'
+import type { ReadAtoms } from '../atom-batches.ts'
 import { to_error } from 'svelte-widgets/utils'
 import type {
   PositionStreamOptions,
@@ -12,7 +12,7 @@ import type {
   TrajectoryRun,
   TrajectoryRunSignal,
   TrajectorySignal,
-} from '#lib/trajectory/index.js'
+} from '#lib/trajectory/index.ts'
 
 export type WarnFn = (message: string, error?: unknown) => void
 

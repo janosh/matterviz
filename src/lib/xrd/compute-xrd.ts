@@ -1,8 +1,8 @@
-import type { CompositionType } from '#lib/composition/index.js'
-import { ELEMENTARY_CHARGE_C, PLANCK_J_S, SPEED_OF_LIGHT_M_S } from '#lib/constants.js'
-import * as math from '#lib/math.js'
-import type { Vec2 } from '#lib/math.js'
-import type { RadiationType } from '#lib/scattering/index.js'
+import type { CompositionType } from '#lib/composition/index.ts'
+import { ELEMENTARY_CHARGE_C, PLANCK_J_S, SPEED_OF_LIGHT_M_S } from '#lib/constants.ts'
+import * as math from '#lib/math.ts'
+import type { Vec2 } from '#lib/math.ts'
+import type { RadiationType } from '#lib/scattering/index.ts'
 import {
   ELECTRON_FORM_FACTOR_CONST,
   form_factor_z,
@@ -11,10 +11,10 @@ import {
   neutron_scattering_length,
   scattering_length,
   XRAY_GAUSSIAN_PREFACTOR,
-} from '#lib/scattering/index.js'
-import type { Crystal } from '#lib/structure/index.js'
+} from '#lib/scattering/index.ts'
+import type { Crystal } from '#lib/structure/index.ts'
 import { clamp, to_error } from 'svelte-widgets/utils'
-import type { Hkl, HklObj, RecipPoint, XrdOptions, XrdPattern } from './index'
+import type { Hkl, HklObj, RecipPoint, XrdOptions, XrdPattern } from './index.ts'
 
 // Characteristic X-ray lines in Angstrom (Å). Cu Kα1/Kα2 are Hölzer et al., Phys. Rev. A 56,
 // 4554 (1997), the values NIST SRM certificates calibrate against; the other anodes keep

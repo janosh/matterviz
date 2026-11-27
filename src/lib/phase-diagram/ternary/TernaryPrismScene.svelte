@@ -8,11 +8,11 @@
   // clipping planes; the section geometry is memoized on the (interval-constant) topology.
   import { clamp } from 'svelte-widgets/utils'
   import { format_num } from 'svelte-widgets/format'
-  import { get_formula_label_segments } from '#lib/composition/formula-markup.js'
-  import { TRIANGLE_VERTICES } from '#lib/convex-hull/barycentric-coords.js'
-  import type { Vec2, Vec3 } from '#lib/math.js'
-  import { is_drag } from '#lib/plot/core/interactions.js'
-  import type { ThreltePointerEvent } from '#lib/scene/index.js'
+  import { get_formula_label_segments } from '#lib/composition/formula-markup.ts'
+  import { TRIANGLE_VERTICES } from '#lib/convex-hull/barycentric-coords.ts'
+  import type { Vec2, Vec3 } from '#lib/math.ts'
+  import { is_drag } from '#lib/plot/core/interactions.ts'
+  import type { ThreltePointerEvent } from '#lib/scene/index.ts'
   import {
     bind_renderer,
     build_orbit_props,
@@ -24,11 +24,11 @@
     SceneCamera,
     SceneLabel,
     SceneLights,
-  } from '#lib/scene/index.js'
+  } from '#lib/scene/index.ts'
   import { T } from '@threlte/core'
   import type { ComponentProps } from 'svelte'
   import * as extras from '@threlte/extras'
-  import { xy_to_ternary } from '#lib/plot/ternary/ternary.js'
+  import { xy_to_ternary } from '#lib/plot/ternary/ternary.ts'
   import { ticks as d3_ticks } from 'd3-array'
   import {
     BufferGeometry,
@@ -46,15 +46,15 @@
     hits_pin,
     prism_composition,
     prism_position,
-  } from './compute'
+  } from './compute.ts'
   import type {
     IsothermalSection,
     PhaseTemperatureHover,
     SectionHover,
     TernaryDisplay,
     TernaryPhaseDiagram,
-  } from './types'
-  import { TERNARY_COLORS } from './types'
+  } from './types.ts'
+  import { TERNARY_COLORS } from './types.ts'
 
   let {
     diagram,

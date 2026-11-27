@@ -2,8 +2,8 @@
 // Async wrapper for compute_isosurface_geometries via the shared persistent-worker client.
 // Falls back to synchronous main-thread extraction during SSR / where Worker is missing.
 import { create_worker_client } from 'svelte-widgets/worker-client'
-import type { GeometryInput, GeometryResult } from './geometry'
-import { compute_isosurface_geometries } from './geometry'
+import type { GeometryInput, GeometryResult } from './geometry.ts'
+import { compute_isosurface_geometries } from './geometry.ts'
 
 // The client itself, so `.mount` travels with it for the component's lifetime
 export const compute_geometries_async = create_worker_client<

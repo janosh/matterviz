@@ -1,12 +1,10 @@
-import { display_idx } from '#lib/labels.js'
-import { wrap_frac_coord } from '#lib/structure/pbc.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import { same_values } from '#lib/math.js'
-import { cart_to_frac_with_fallback, make_lattice } from '#lib/structure/parsers/shared.js'
-import type { Pbc } from '#lib/structure/pbc.js'
-import type { AnyStructure, LatticeType, Site } from '#lib/structure/index.js'
-import { register_structure_vectors } from '#lib/structure/vectors.js'
-import { element_from_atomic_number, symbol_to_atomic_number } from '#lib/element/helpers.js'
+import { display_idx } from '#lib/labels.ts'
+import { wrap_frac_coord, type Pbc } from '#lib/structure/pbc.ts'
+import { type Matrix3x3, type Vec3, same_values } from '#lib/math.ts'
+import { cart_to_frac_with_fallback, make_lattice } from '#lib/structure/parsers/shared.ts'
+import type { AnyStructure, LatticeType, Site } from '#lib/structure/index.ts'
+import { register_structure_vectors } from '#lib/structure/vectors.ts'
+import { element_from_atomic_number, symbol_to_atomic_number } from '#lib/element/helpers.ts'
 import {
   make_site,
   snapshot_topologies,
@@ -15,9 +13,9 @@ import {
   site_stride,
   vector_offset,
   write_site_properties,
-} from '#lib/structure/site.js'
-import type { TrajectoryFrame } from './index'
-import type { WarnFn } from './parse/shared'
+} from '#lib/structure/site.ts'
+import type { TrajectoryFrame } from './index.ts'
+import type { WarnFn } from './parse/shared.ts'
 
 const SITE_FIELDS = new Set([`xyz`, `abc`, `species`, `label`, `properties`])
 // Select from each frame's dense channels; a channel may be absent in individual frames.

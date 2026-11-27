@@ -6,9 +6,9 @@ only drawn while the viewer renders the analyzed (input) cell; pass `in_input_fr
 while a conventional/primitive cell is shown to disable the toggles and say why. -->
 <script lang="ts">
   import type { HTMLAttributes } from 'svelte/elements'
-  import * as math from '#lib/math.js'
-  import type { Matrix3x3 } from '#lib/math.js'
-  import type { ShowSymmetryKinds, SymmetryElement } from './symmetry-elements'
+  import * as math from '#lib/math.ts'
+  import type { Matrix3x3 } from '#lib/math.ts'
+  import type { ShowSymmetryKinds, SymmetryElement } from './symmetry-elements.ts'
   import {
     count_symmetry_elements,
     DEFAULT_SHOW_SYM_KINDS,
@@ -17,7 +17,7 @@ while a conventional/primitive cell is shown to disable the toggles and say why.
     SYM_ELEMENTS_INPUT_FRAME_NOTE,
     tile_symmetry_elements,
     symmetry_tiling_reason,
-  } from './symmetry-elements'
+  } from './symmetry-elements.ts'
 
   let {
     elements = [],
@@ -112,7 +112,7 @@ while a conventional/primitive cell is shown to disable the toggles and say why.
     opacity: 0.6;
   }
   .frame-note {
-    color: var(--text-muted, #666);
+    color: var(--text-color-muted, #666);
     font-style: italic;
   }
   .swatch {

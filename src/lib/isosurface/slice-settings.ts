@@ -1,7 +1,6 @@
-import type { Vec3 } from '#lib/math.js'
-import type { ColorScale } from '#lib/plot/core/types.js'
-import { DEFAULT_SLICE_SCHEME } from './slice-rendering'
-import type { VolumeSliceMode } from './slice-rendering'
+import type { Vec3 } from '#lib/math.ts'
+import type { ColorScale } from '#lib/plot/core/types.ts'
+import { DEFAULT_SLICE_SCHEME, type VolumeSliceMode } from './slice-rendering.ts'
 
 export type VolumeSlicePlaneMode = `hkl` | `cartesian`
 

@@ -1,6 +1,6 @@
-import type { Crystal } from '#lib/structure/index.js'
+import type { Crystal } from '#lib/structure/index.ts'
 import { getAbortSignal } from 'svelte'
-import { analyze_structure_symmetry, type SymmetryDataset } from './analyze'
+import { analyze_structure_symmetry, type SymmetryDataset } from './analyze.ts'
 
 // The symmetry dataset of a reactive structure (call during component init), re-analyzed when
 // it changes and reset meanwhile, so the previous one's results do not linger. Results are

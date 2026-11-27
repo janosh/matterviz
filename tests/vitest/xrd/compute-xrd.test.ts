@@ -1,15 +1,15 @@
-import type { ElementSymbol } from '#lib/element/index.js'
-import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import type { RadiationType } from '#lib/scattering/index.js'
-import { electron_form_factor, xray_form_factor } from '#lib/scattering/index.js'
-import type { Crystal } from '#lib/structure/index.js'
-import { parse_structure_file } from '#lib/structure/parse.js'
-import { apply_symmetry_operations } from '#lib/symmetry/wyckoff.js'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import type { RadiationType } from '#lib/scattering/index.ts'
+import { electron_form_factor, xray_form_factor } from '#lib/scattering/index.ts'
+import type { Crystal } from '#lib/structure/index.ts'
+import { parse_structure_file } from '#lib/structure/parse.ts'
+import { apply_symmetry_operations } from '#lib/symmetry/wyckoff.ts'
 import {
   structure_xrd_pattern,
   xrd_symmetry_rotations,
-} from '#lib/xrd/async-compute.svelte.js'
+} from '#lib/xrd/async-compute.svelte.ts'
 import {
   compute_xrd_pattern,
   electron_wavelength,
@@ -18,22 +18,22 @@ import {
   structure_factors_squared,
   WAVELENGTHS,
   xray_source_lines,
-} from '#lib/xrd/compute-xrd.js'
-import type { HklObj, RecipPoint, XrdOptions, XrdPattern } from '#lib/xrd/index.js'
+} from '#lib/xrd/compute-xrd.ts'
+import type { HklObj, RecipPoint, XrdOptions, XrdPattern } from '#lib/xrd/index.ts'
 import { operations_from_number } from '@spglib/moyo-wasm'
 import file_system from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { beforeAll, describe, expect, test } from 'vite-plus/test'
-import { fixture_id, xrd_patterns } from '../fixtures/xrd'
-import { symmetry_families } from '../fixtures/xrd/symmetry-families'
+import { fixture_id, xrd_patterns } from '../fixtures/xrd/index.ts'
+import { symmetry_families } from '../fixtures/xrd/symmetry-families.ts'
 import {
   fcc_cell,
   init_moyo_for_tests,
   make_crystal,
   make_rocksalt,
   read_maybe_gz,
-} from '../test-fixtures'
+} from '../test-fixtures.ts'
 
 beforeAll(init_moyo_for_tests)
 

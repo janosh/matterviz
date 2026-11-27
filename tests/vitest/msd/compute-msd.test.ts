@@ -1,10 +1,10 @@
-import { element_by_symbol } from '#lib/element/data.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import { compute_msd, fit_einstein_diffusion, fit_msd_curves } from '#lib/msd/compute-msd.js'
-import { compute_msd_async } from '#lib/msd/async-compute.svelte.js'
-import type { Pbc } from '#lib/structure/index.js'
+import { element_by_symbol } from '#lib/element/data.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import { compute_msd, fit_einstein_diffusion, fit_msd_curves } from '#lib/msd/compute-msd.ts'
+import { compute_msd_async } from '#lib/msd/async-compute.svelte.ts'
+import type { Pbc } from '#lib/structure/index.ts'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { cubic_matrix } from '../test-fixtures'
+import { cubic_matrix } from '../test-fixtures.ts'
 import {
   ballistic_frames,
   build_positions,
@@ -12,7 +12,7 @@ import {
   drift_positions,
   make_rng,
   max_rel_error,
-} from './helpers'
+} from './helpers.ts'
 
 const ballistic = (velocity: [number, number, number], n_frames: number) =>
   build_positions(ballistic_frames(velocity, n_frames))

@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { CartesianFrame } from '#lib/plot/core/cartesian-frame.svelte.js'
-  import type { FacetAxis } from '#lib/plot/core/facets.js'
+  import type { CartesianFrame } from '#lib/plot/core/cartesian-frame.svelte.ts'
+  import type { FacetAxis } from '#lib/plot/core/facets.ts'
   import PlotAxis from '#lib/plot/core/components/PlotAxis.svelte'
-  import { AXIS_TITLE_OFFSET, y_axis_label_x, y2_axis_label_x } from '#lib/plot/core/layout.js'
-  import type { TicksOption } from '#lib/plot/core/scales.js'
-  import type { DisplayConfig } from '#lib/plot/core/types.js'
+  import { AXIS_TITLE_OFFSET, y_axis_label_x, y2_axis_label_x } from '#lib/plot/core/layout.ts'
+  import type { TicksOption } from '#lib/plot/core/scales.ts'
+  import type { DisplayConfig } from '#lib/plot/core/types.ts'
 
   // The four Cartesian axes of a CartesianFrame, each gated on its data and on the
   // enclosing FacetGrid's visibility rules.

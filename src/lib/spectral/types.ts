@@ -1,14 +1,14 @@
 // Types of band structures, densities of states and vibrational spectra
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import type { InternalPoint, LineStyle } from '#lib/plot/index.js'
-import type { ElectronEnergyUnit } from './frequency-units'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import type { InternalPoint, LineStyle } from '#lib/plot/index.ts'
+import type { ElectronEnergyUnit } from './frequency-units.ts'
 
 // Discriminator of bands and DOS alike: phonon data is in THz (DOS `frequencies`), electronic
 // in eV (DOS `energies`; a band-grid DOS in its grid's `energy_unit`). One plot cannot mix the
 // two (spectral_type throws).
 export type BandStructureType = `phonon` | `electronic`
 export type PathMode = `union` | `intersection` | `strict`
-export type { ElectronEnergyUnit, FrequencyUnit } from './frequency-units'
+export type { ElectronEnergyUnit, FrequencyUnit } from './frequency-units.ts'
 export type NormalizationMode = `max` | `sum` | `integral` | null
 
 export interface QPoint {

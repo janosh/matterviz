@@ -2,21 +2,21 @@ import type {
   DecorationItem,
   DecorationScene,
   DecorationSize,
-} from '#lib/plot/core/decorations/index.js'
+} from '#lib/plot/core/decorations/index.ts'
 import {
   build_obstacles_norm,
   bar_obstacles,
   clip_segment_to_unit_square,
   legend_cell_sizes,
   legend_wrap_size,
-} from '#lib/plot/core/decorations/obstacles.js'
+} from '#lib/plot/core/decorations/obstacles.ts'
 import {
   get_outside_placement,
   place_outside_decorations,
-} from '#lib/plot/core/decorations/outside.js'
-import { solve_decorations } from '#lib/plot/core/decorations/solve.js'
-import type { Vec2 } from '#lib/math.js'
-import { dense_unit_grid, index_read_counter } from '../../setup'
+} from '#lib/plot/core/decorations/outside.ts'
+import { solve_decorations } from '#lib/plot/core/decorations/solve.ts'
+import type { Vec2 } from '#lib/math.ts'
+import { dense_unit_grid, index_read_counter } from '../../setup.ts'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 
 const base_pad = { t: 5, b: 50, l: 50, r: 20 }

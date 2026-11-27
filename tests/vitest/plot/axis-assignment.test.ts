@@ -5,12 +5,10 @@ import {
   axis_labels,
   axis_scale_types,
   group_axis_series,
-} from '#lib/plot/core/axis-assignment.js'
-import type {
-  AxisGroupingOptions,
-  AxisValueSeries,
-  OverflowAxisAssignment,
-} from '#lib/plot/core/axis-assignment.js'
+  type AxisGroupingOptions,
+  type AxisValueSeries,
+  type OverflowAxisAssignment,
+} from '#lib/plot/core/axis-assignment.ts'
 import { describe, expect, test } from 'vite-plus/test'
 
 const create_series = (

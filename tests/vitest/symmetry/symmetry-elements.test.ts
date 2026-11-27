@@ -1,10 +1,10 @@
 // Tests for symmetry-element classification: analytic single-operation cases plus
 // whole-group inventories generated from moyo's operations_from_number (real WASM).
 
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import { diagonal_matrix } from '#lib/structure/supercell.js'
-import { analyze_structure_symmetry, transform_cell } from '#lib/symmetry/analyze.js'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import { diagonal_matrix } from '#lib/structure/supercell.ts'
+import { analyze_structure_symmetry, transform_cell } from '#lib/symmetry/analyze.ts'
 import {
   classify_symmetry_op,
   clip_axis_family,
@@ -17,14 +17,13 @@ import {
   symmetry_elements_from_ops,
   symmetry_tiling_reason,
   tile_symmetry_elements,
-} from '#lib/symmetry/symmetry-elements.js'
-import type { SymmetryElement } from '#lib/symmetry/index.js'
+} from '#lib/symmetry/symmetry-elements.ts'
+import type { SymmetryElement } from '#lib/symmetry/index.ts'
 import SymmetryElements from '#lib/symmetry/SymmetryElements.svelte'
-import type { MoyoDataset } from '@spglib/moyo-wasm'
-import { operations_from_number } from '@spglib/moyo-wasm'
+import { type MoyoDataset, operations_from_number } from '@spglib/moyo-wasm'
 import { flushSync } from 'svelte'
 import { beforeAll, describe, expect, onTestFinished, test } from 'vite-plus/test'
-import { mount_scene } from '../scene/mount'
+import { mount_scene } from '../scene/mount.ts'
 import {
   col_major,
   cubic_matrix,
@@ -32,7 +31,7 @@ import {
   IDENTITY_MATRIX3 as IDENTITY,
   init_moyo_for_tests,
   make_crystal,
-} from '../test-fixtures'
+} from '../test-fixtures.ts'
 
 // Operations already in moyo's standardized frame (std_linear = I, no origin shift)
 // Unit-cube Cartesian basis, so label_frame keeps this frame

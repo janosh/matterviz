@@ -3,7 +3,7 @@
 // rebuild) and a surface whose geometry cannot be built must not get a mesh.
 import FermiSurfaceScene from '#lib/fermi-surface/FermiSurfaceScene.svelte'
 import FermiSurface from '#lib/fermi-surface/FermiSurface.svelte'
-import type { FermiHover, FermiIsosurface } from '#lib/fermi-surface/types.js'
+import type { FermiHover, FermiIsosurface } from '#lib/fermi-surface/types.ts'
 import { type ComponentProps, flushSync, mount, unmount } from 'svelte'
 import {
   type BufferGeometry,
@@ -12,24 +12,24 @@ import {
   type MeshStandardMaterial,
   Vector3,
 } from 'three/webgpu'
-import { centered_cell_edges } from '#lib/fermi-surface/compute.js'
-import { sheet_color } from '#lib/fermi-surface/constants.js'
-import { brighten_hex } from '#lib/scene/index.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
+import { centered_cell_edges } from '#lib/fermi-surface/compute.ts'
+import { sheet_color } from '#lib/fermi-surface/constants.ts'
+import { brighten_hex } from '#lib/scene/index.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   hover_highlight,
   scene_pin_driver,
   threlte_stub,
   touch_tap,
-} from '../isosurface/threlte-stub'
-import { mount_with_keys } from '../scene/mount'
-import { bind_props, doc_query, pin_cycle } from '../setup'
-import { make_fermi_surface } from '../test-fixtures'
+} from '../isosurface/threlte-stub.ts'
+import { mount_with_keys } from '../scene/mount.ts'
+import { bind_props, doc_query, pin_cycle } from '../setup.ts'
+import { make_fermi_surface } from '../test-fixtures.ts'
 
 const invalidate = vi.hoisted(() => vi.fn())
 vi.mock(`@threlte/core`, async (original) =>
-  (await import(`../isosurface/threlte-stub`)).mock_threlte_core(original, invalidate),
+  (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_core(original, invalidate),
 )
 // OrbitControls is a Threlte component; interactivity() registers pointer plugins on a renderer,
 // so it is replaced by a recording `enabled` switch that also records the hit filter
@@ -38,7 +38,7 @@ const interactivity = vi.hoisted(() =>
   vi.fn((_options?: unknown) => ({ enabled: hover_enabled })),
 )
 vi.mock(`@threlte/extras`, async () =>
-  (await import(`../isosurface/threlte-stub`)).mock_threlte_extras(interactivity),
+  (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_extras(interactivity),
 )
 
 // a viewer's camera always draws the gizmo, which needs a real Threlte parent

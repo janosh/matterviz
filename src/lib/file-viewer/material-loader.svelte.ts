@@ -1,12 +1,17 @@
 // Shared Svelte wiring for viewer convenience inputs. Acquisition and parsing stay in
 // open_material; viewers only validate and commit the typed result they understand.
-import type { FileLoadCallback } from '#lib/io/index.js'
-import { raw_file_drop_zone } from '#lib/io/file-drop.js'
+import type { FileLoadCallback } from '#lib/io/index.ts'
+import { raw_file_drop_zone } from '#lib/io/file-drop.ts'
 import { to_error } from 'svelte-widgets/utils'
 import { untrack } from 'svelte'
 import type { Attachment } from 'svelte/attachments'
-import type { MaterialSource, OpenedMaterial } from './open'
-import { deliver_raw_file, MaterialOpenError, open_material, source_provenance } from './open'
+import type { MaterialSource, OpenedMaterial } from './open.ts'
+import {
+  deliver_raw_file,
+  MaterialOpenError,
+  open_material,
+  source_provenance,
+} from './open.ts'
 
 export interface MaterialLoaderInputs<Value> {
   source: () => MaterialSource | undefined

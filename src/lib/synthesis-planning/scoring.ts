@@ -1,12 +1,12 @@
 // Route scoring: every term is mapped to roughly [-1, 1] before weighting so weights are
 // comparable, and each term's contribution is reported so rankings stay explainable.
 import { format_num } from 'svelte-widgets/format'
-import type { GasSpecies } from '#lib/convex-hull/types.js'
-import { plural } from '#lib/labels.js'
-import { clamp01 } from '#lib/utils.js'
-import { format_mev } from './format-mev'
-import { lookup_precursor_info } from './precursor-library'
-import { solid_reactants } from './thermo'
+import type { GasSpecies } from '#lib/convex-hull/types.ts'
+import { plural } from '#lib/labels.ts'
+import { clamp01 } from '#lib/utils.ts'
+import { format_mev } from './format-mev.ts'
+import { lookup_precursor_info } from './precursor-library.ts'
+import { solid_reactants } from './thermo.ts'
 import type {
   CompetingPhase,
   PairwiseInterface,
@@ -14,7 +14,7 @@ import type {
   ScoreWeights,
   SelectivityMetrics,
   SynthesisReaction,
-} from './types'
+} from './types.ts'
 
 // Selectivity terms dominate, practicality separates selective routes, and driving force gets
 // little weight on purpose: a large driving force does not make a reaction cleaner

@@ -1,15 +1,15 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import type { GasSpecies, PhaseData } from '#lib/convex-hull/types.js'
-  import { DEFAULT_GAS_PRESSURES } from '#lib/convex-hull/types.js'
+  import type { GasSpecies, PhaseData } from '#lib/convex-hull/types.ts'
+  import { DEFAULT_GAS_PRESSURES } from '#lib/convex-hull/types.ts'
   import { getAbortSignal } from 'svelte'
-  import { TooltipValue } from '#lib/tooltip/index.js'
-  import { hover_tooltip } from '#lib/tooltip/hover.svelte.js'
+  import { TooltipValue } from '#lib/tooltip/index.ts'
+  import { hover_tooltip } from '#lib/tooltip/hover.svelte.ts'
   import { to_error } from 'svelte-widgets/utils'
-  import { compute_opportunity_map_async } from './opportunity-map-async.svelte'
-  import type { OpportunityCell, OpportunityRequest } from './opportunity-map'
-  import { solid_reactants } from './thermo'
-  import type { SynthesisConditions, SynthesisRoute } from './types'
+  import { compute_opportunity_map_async } from './opportunity-map-async.svelte.ts'
+  import type { OpportunityCell, OpportunityRequest } from './opportunity-map.ts'
+  import { solid_reactants } from './thermo.ts'
+  import type { SynthesisConditions, SynthesisRoute } from './types.ts'
 
   interface Props {
     entries: PhaseData[]

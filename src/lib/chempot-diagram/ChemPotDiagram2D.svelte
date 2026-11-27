@@ -1,28 +1,28 @@
 <script lang="ts">
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
-  import { array_extent, convex_hull_2d, type Vec2 } from '#lib/math.js'
+  import { array_extent, convex_hull_2d, type Vec2 } from '#lib/math.ts'
   import { untrack } from 'svelte'
   import { is_editable_event_target } from 'svelte-widgets/shortcuts'
   import TemperatureSlider from '#lib/convex-hull/TemperatureSlider.svelte'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import Spinner from 'svelte-widgets/Spinner.svelte'
-  import { json_source } from '#lib/io/export.js'
-  import { ScatterPlot } from '#lib/plot/index.js'
-  import type { AxisConfig, DataSeries, UserContentProps } from '#lib/plot/core/types.js'
+  import { json_source } from '#lib/io/export.ts'
+  import { ScatterPlot } from '#lib/plot/index.ts'
+  import type { AxisConfig, DataSeries, UserContentProps } from '#lib/plot/core/types.ts'
   import ChemPotControls from './ChemPotControls.svelte'
   import ChemPotLegend from './ChemPotLegend.svelte'
   import ChemPotSlices, { slice_label } from './ChemPotSlices.svelte'
   import ChemPotTooltip from './ChemPotTooltip.svelte'
-  import { TooltipPin } from '#lib/tooltip/pin.svelte.js'
+  import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import {
     container_pointer,
     create_chempot_state,
     domain_formula_text,
     highlight_key_of,
     sticky_range,
-  } from './controls-state.svelte'
-  import { build_axis_ranges, orthonormal_2d, pad_domains, padded_floors } from './compute'
-  import type { ChemPotDiagramProps } from './types'
+  } from './controls-state.svelte.ts'
+  import { build_axis_ranges, orthonormal_2d, pad_domains, padded_floors } from './compute.ts'
+  import type { ChemPotDiagramProps } from './types.ts'
 
   let {
     entries = [],

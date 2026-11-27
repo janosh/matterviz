@@ -1,9 +1,9 @@
-import type { MeasureMode } from '#lib/structure/index.js'
+import type { MeasureMode } from '#lib/structure/index.ts'
 import StructureEditToolbar from '#lib/structure/StructureEditToolbar.svelte'
 import { flushSync } from 'svelte'
 import { expect, test } from 'vite-plus/test'
-import { doc_query, fire, keydown, mount_in_test, set_input } from '../setup'
-import { make_session } from './session-harness.svelte'
+import { doc_query, fire, keydown, mount_in_test, set_input } from '../setup.ts'
+import { make_session } from './session-harness.svelte.ts'
 
 const RESET = `button[aria-label="Reset selection and bond edits"]`
 

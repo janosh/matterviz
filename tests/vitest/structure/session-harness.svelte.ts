@@ -6,20 +6,18 @@ import type {
   BondOrder,
   MeasureMode,
   StructureBond,
-} from '#lib/structure/index.js'
-import type { AtomColorConfig } from '#lib/structure/atom-properties.js'
-import type { BondingOptions } from '#lib/structure/bonding.js'
-import { DEFAULT_ATOM_COLOR_CONFIG } from '#lib/structure/atom-properties.js'
-import type { ImageAtomCompletion } from '#lib/structure/pbc.js'
-import type { ResolvedPolyhedraOptions } from '#lib/structure/polyhedra.js'
-import {
-  StructureSession,
-  type StructureSessionInputs,
-} from '#lib/structure/session.svelte.js'
-import type { CellType, SymmetryDataset } from '#lib/symmetry/index.js'
+} from '#lib/structure/index.ts'
+import type { AtomColorConfig } from '#lib/structure/atom-properties.ts'
+import type { BondingOptions } from '#lib/structure/bonding.ts'
+import { DEFAULT_ATOM_COLOR_CONFIG } from '#lib/structure/atom-properties.ts'
+import type { ImageAtomCompletion } from '#lib/structure/pbc.ts'
+import type { ResolvedPolyhedraOptions } from '#lib/structure/polyhedra.ts'
+import { StructureSession } from '#lib/structure/session.svelte.ts'
+import type { StructureSessionInputs } from '#lib/structure/session.svelte.ts'
+import type { CellType, SymmetryDataset } from '#lib/symmetry/index.ts'
 import { flushSync } from 'svelte'
 import { onTestFinished } from 'vite-plus/test'
-import { get_dummy_structure, image_options } from '../test-fixtures'
+import { get_dummy_structure, image_options } from '../test-fixtures.ts'
 
 export type SessionHost = {
   structure: AnyStructure | undefined

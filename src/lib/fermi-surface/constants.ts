@@ -1,5 +1,5 @@
-import { FERMI_COLOR_PROPERTY } from '#lib/constants.js'
-import type { ColorProperty, SpinChannel } from './types'
+import { FERMI_COLOR_PROPERTY } from '#lib/constants.ts'
+import type { ColorProperty, SpinChannel } from './types.ts'
 
 // Band colors (ColorBrewer Set1 palette for categorical data)
 export const BAND_COLORS = [

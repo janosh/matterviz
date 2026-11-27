@@ -4,9 +4,9 @@
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import { untrack } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
-  import { resolve_slice_plane, sample_plane_slice, upsample_volume } from './slice'
-  import { create_volume_slice_settings, type VolumeSliceSettings } from './slice-settings'
-  import type { VolumetricData } from './types'
+  import { resolve_slice_plane, sample_plane_slice, upsample_volume } from './slice.ts'
+  import { create_volume_slice_settings, type VolumeSliceSettings } from './slice-settings.ts'
+  import type { VolumetricData } from './types.ts'
   import VolumeSlice from './VolumeSlice.svelte'
 
   let {

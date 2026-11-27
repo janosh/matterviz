@@ -3,13 +3,13 @@
   // of the Wulff shape, and a row to add a family or remove one. Bind `facets` to a WulffShape's.
   // With `default_facets`, a reset icon in the header restores them once `facets` differ. With
   // `delta_mu_range`, a Δμ slider above sets `delta_mu` and the γ inputs set γ at Δμ = 0.
-  import type { Vec2, Vec3 } from '#lib/math.js'
+  import type { Vec2, Vec3 } from '#lib/math.ts'
   import MillerIndexInput from '#lib/MillerIndexInput.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
   import { format_num } from 'svelte-widgets/format'
   import { Close, Reset } from 'svelte-widgets/icons'
-  import { family_colors, family_label, format_fraction } from './format'
-  import type { WulffFacetInput, WulffShapeData } from './types'
+  import { family_colors, family_label, format_fraction } from './format.ts'
+  import type { WulffFacetInput, WulffShapeData } from './types.ts'
 
   let {
     facets = $bindable([]),

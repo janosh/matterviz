@@ -1,23 +1,21 @@
 <script lang="ts">
   // Marginal-distribution strips on any side of a 2D plot. Must be a direct child of the host
   // <svg> (outside the plot clip group); each strip self-clips. Math in core/marginals.ts.
-  import { sanitize_html } from '#lib/sanitize.js'
-  import type { Vec2 } from '#lib/math.js'
-  import type { Rect, Sides } from '#lib/plot/core/layout.js'
-  import type {
-    MarginalAxes,
-    MarginalAxisBinding,
-    MarginalCurve,
-    MarginalHover,
-    MarginalRenderContext,
-    MarginalSeriesCurve,
-    MarginalSeriesInput,
-    MarginalSide,
-    ResolvedMarginalConfig,
-    ResolvedMarginals,
-    ScaleFn,
-  } from '#lib/plot/core/marginals.js'
+  import { sanitize_html } from '#lib/sanitize.ts'
+  import type { Vec2 } from '#lib/math.ts'
+  import type { Rect, Sides } from '#lib/plot/core/layout.ts'
   import {
+    type MarginalAxes,
+    type MarginalAxisBinding,
+    type MarginalCurve,
+    type MarginalHover,
+    type MarginalRenderContext,
+    type MarginalSeriesCurve,
+    type MarginalSeriesInput,
+    type MarginalSide,
+    type ResolvedMarginalConfig,
+    type ResolvedMarginals,
+    type ScaleFn,
     MARGINAL_SIDES,
     compute_marginal_curve,
     curves_max,
@@ -27,12 +25,12 @@
     marginal_strip_rect,
     marginal_value_format,
     marginal_value_scale,
-  } from '#lib/plot/core/marginals.js'
-  import { create_scale } from '#lib/plot/core/scales.js'
-  import { line_curve_factory } from '#lib/plot/core/fill-utils.js'
+  } from '#lib/plot/core/marginals.ts'
+  import { create_scale } from '#lib/plot/core/scales.ts'
+  import { line_curve_factory } from '#lib/plot/core/fill-utils.ts'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
-  import { TooltipValue } from '#lib/tooltip/index.js'
-  import { format_value } from '#lib/labels.js'
+  import { TooltipValue } from '#lib/tooltip/index.ts'
+  import { format_value } from '#lib/labels.ts'
   import { ticks as d3_ticks } from 'd3-array'
   import { curveMonotoneX, curveMonotoneY, line } from 'd3-shape'
   import { portal } from 'svelte-widgets/attachments'

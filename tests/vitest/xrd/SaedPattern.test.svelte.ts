@@ -1,10 +1,10 @@
-import type { SaedOptions, SaedPatternData, SaedSpot } from '#lib/xrd/index.js'
-import { compute_saed_pattern } from '#lib/xrd/saed.js'
+import type { SaedOptions, SaedPatternData, SaedSpot } from '#lib/xrd/index.ts'
+import { compute_saed_pattern } from '#lib/xrd/saed.ts'
 import SaedPattern from '#lib/xrd/SaedPattern.svelte'
 import { mount, tick, unmount } from 'svelte'
 import { expect, test } from 'vite-plus/test'
-import { bind_props, count_attribute_updates, query, resize_element } from '../setup'
-import { make_crystal } from '../test-fixtures'
+import { bind_props, count_attribute_updates, query, resize_element } from '../setup.ts'
+import { make_crystal } from '../test-fixtures.ts'
 
 // Simple cubic Al, by default down [001]: a square net of hk0 spots, strongest first
 const crystal = make_crystal(4, [{ element: `Al`, abc: [0, 0, 0], label: `A1` }])

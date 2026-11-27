@@ -1,7 +1,7 @@
 import AnalysisSummary from '#lib/trajectory/AnalysisSummary.svelte'
 import { createRawSnippet } from 'svelte'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { fire, form_controls, mount_in_test, set_input, settle } from '../setup'
+import { fire, form_controls, mount_in_test, set_input, settle } from '../setup.ts'
 
 test(`downloads build data only on click and follow the edited export name`, async () => {
   const download = vi.fn() // svelte-widgets' download() defers to a global one when present

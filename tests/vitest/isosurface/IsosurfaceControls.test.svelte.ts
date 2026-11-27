@@ -1,16 +1,14 @@
-import { DEFAULTS, enum_labels, SETTINGS_CONFIG } from '#lib/settings.js'
+import { DEFAULTS, enum_labels, SETTINGS_CONFIG } from '#lib/settings.ts'
 import IsosurfaceControls from '#lib/isosurface/IsosurfaceControls.svelte'
 import VolumeSliceControls from '#lib/isosurface/VolumeSliceControls.svelte'
-import { create_volume_slice_settings } from '#lib/isosurface/slice-settings.js'
+import { create_volume_slice_settings } from '#lib/isosurface/slice-settings.ts'
 import {
   auto_isosurface_settings,
   DEFAULT_ISOSURFACE_SETTINGS,
-} from '#lib/isosurface/types.js'
-import type {
-  IsosurfaceLayer,
-  IsosurfaceSettings,
-  VolumetricData,
-} from '#lib/isosurface/types.js'
+  type IsosurfaceLayer,
+  type IsosurfaceSettings,
+  type VolumetricData,
+} from '#lib/isosurface/types.ts'
 import { flushSync, mount } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -20,8 +18,8 @@ import {
   option_texts,
   reset_section,
   set_input,
-} from '../setup'
-import { make_grid, make_volume as make_volume_fixture } from '../test-fixtures'
+} from '../setup.ts'
+import { make_grid, make_volume as make_volume_fixture } from '../test-fixtures.ts'
 
 // Minimal VolumetricData fixture for testing controls (2x2x2 grid with values 1..8)
 const make_volume = (overrides?: Partial<VolumetricData>): VolumetricData =>

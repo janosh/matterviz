@@ -1,7 +1,7 @@
 import type { ElementSymbol } from '#lib'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import type { Crystal } from '#lib/structure/index.js'
-import type { SymmetryDataset, WyckoffPos } from '#lib/symmetry/index.js'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import type { Crystal } from '#lib/structure/index.ts'
+import type { SymmetryDataset, WyckoffPos } from '#lib/symmetry/index.ts'
 import {
   apply_symmetry_operations,
   count_structure_free_params,
@@ -10,7 +10,7 @@ import {
   wyckoff_letter,
   wyckoff_positions_from_moyo,
   wyckoff_sequence,
-} from '#lib/symmetry/wyckoff.js'
+} from '#lib/symmetry/wyckoff.ts'
 import type { MoyoDataset, MoyoWyckoffPosition } from '@spglib/moyo-wasm'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -18,7 +18,7 @@ import {
   FCC_FACE_CENTRES,
   make_crystal,
   make_wyckoff_dataset,
-} from '../test-fixtures'
+} from '../test-fixtures.ts'
 
 describe(`wyckoff_positions_from_moyo`, () => {
   // A plain MoyoDataset (straight from @spglib/moyo-wasm, never through analyze_structure) has

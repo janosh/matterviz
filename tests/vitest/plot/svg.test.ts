@@ -1,9 +1,9 @@
-import { line_curve_factory } from '#lib/plot/core/fill-utils.js'
-import { bar_path, line_path, violin_path } from '#lib/plot/core/svg.js'
-import type { LineCurve } from '#lib/plot/core/types.js'
+import { line_curve_factory } from '#lib/plot/core/fill-utils.ts'
+import { bar_path, line_path, violin_path } from '#lib/plot/core/svg.ts'
+import type { LineCurve } from '#lib/plot/core/types.ts'
 import { line } from 'd3-shape'
 import { describe, expect, it } from 'vite-plus/test'
-import { make_rng } from '../numeric-helpers'
+import { make_rng } from '../numeric-helpers.ts'
 
 describe(`bar_path`, () => {
   it.each([

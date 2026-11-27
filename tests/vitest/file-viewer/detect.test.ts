@@ -5,9 +5,9 @@ import {
   detect_view_type,
   is_plottable_data,
   scan_renderable_paths,
-} from '#lib/file-viewer/detect.js'
+} from '#lib/file-viewer/detect.ts'
 import { resolve_path } from 'svelte-widgets/json-tree/path'
-import { IDENTITY_MATRIX3 } from '../test-fixtures'
+import { IDENTITY_MATRIX3 } from '../test-fixtures.ts'
 
 const read_json_gz = (path: string): unknown =>
   JSON.parse(gunzipSync(readFileSync(`${import.meta.dirname}/${path}`)).toString())

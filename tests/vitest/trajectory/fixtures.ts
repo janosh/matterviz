@@ -2,7 +2,7 @@
 // EXTXYZ generator and HDF5 files built in h5wasm's in-memory FS for layouts and torn-file
 // scenarios no checked-in fixture covers.
 import type { File as H5File, Group as H5Group } from 'h5wasm'
-import { make_rng } from '../numeric-helpers'
+import { make_rng } from '../numeric-helpers.ts'
 
 // ULM container (what ASE's Trajectory writes) of the given frame headers. Each header is
 // built with `array`, which appends a float64 payload and returns its ndarray descriptor.

@@ -1,15 +1,15 @@
-import type { ScatterPlotOptions, BarPlotOptions, HistogramOptions } from '#lib/plot/index.js'
-import type { BandsOptions, DosOptions } from '#lib/spectral/index.js'
-import type { StructureOptions } from '#lib/structure/index.js'
-import type { BrillouinZoneOptions } from '#lib/brillouin/index.js'
+import type { ScatterPlotOptions, BarPlotOptions, HistogramOptions } from '#lib/plot/index.ts'
+import type { BandsOptions, DosOptions } from '#lib/spectral/index.ts'
+import type { StructureOptions } from '#lib/structure/index.ts'
+import type { BrillouinZoneOptions } from '#lib/brillouin/index.ts'
 import ElementScatter from '#lib/plot/scatter/ElementScatter.svelte'
 import ElementPage from '#root/src/routes/(element)/[slug]/+page.svelte'
-import { element_data } from '#lib/element/index.js'
-import type { InternalPoint } from '#lib/plot/core/types.js'
-import { selected } from '#lib/state.svelte.js'
+import { element_data } from '#lib/element/index.ts'
+import type { InternalPoint } from '#lib/plot/core/types.ts'
+import { selected } from '#lib/state.svelte.ts'
 import { createRawSnippet, flushSync, mount, tick, type ComponentProps } from 'svelte'
 import { afterEach, describe, expect, expectTypeOf, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, expect_plot_controls, mount_sized } from '../setup'
+import { bind_props, doc_query, expect_plot_controls, mount_sized } from '../setup.ts'
 
 vi.mock(`$app/state`, () => ({
   page: { params: { slug: `hydrogen` }, url: new URL(`http://localhost/hydrogen`) },

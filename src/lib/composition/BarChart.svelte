@@ -1,9 +1,14 @@
 <script lang="ts">
   import { clamp } from 'svelte-widgets/utils'
-  import { hover_tooltip } from '#lib/tooltip/hover.svelte.js'
+  import { hover_tooltip } from '#lib/tooltip/hover.svelte.ts'
   import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'
-  import type { ChartSegment, CompositionChartProps } from './chart'
-  import { composition_segments, fit_font_scale, segment_suffix, segment_title } from './chart'
+  import type { ChartSegment, CompositionChartProps } from './chart.ts'
+  import {
+    composition_segments,
+    fit_font_scale,
+    segment_suffix,
+    segment_title,
+  } from './chart.ts'
   import SegmentTooltip from './SegmentTooltip.svelte'
 
   const LABEL_HEIGHT = 20 // px rows above and below the bar for external labels

@@ -15,18 +15,18 @@
 // vaspwave.h5 charge density is handled by isosurface/parse-vaspwave.ts.
 //
 // Schema reference: py4vasp's VASP 6.x schema definitions.
-import { is_finite_number } from '#lib/utils.js'
-import { EV_PER_A3_TO_GPA } from '#lib/constants.js'
-import { create_frac_to_cart, det_3x3, type Vec3 } from '#lib/math.js'
+import { is_finite_number } from '#lib/utils.ts'
+import { EV_PER_A3_TO_GPA } from '#lib/constants.ts'
+import { create_frac_to_cart, det_3x3, type Vec3 } from '#lib/math.ts'
 import type * as h5wasm from 'h5wasm'
-import { mat3x3_from_rows } from '#lib/structure/parsers/shared.js'
+import { mat3x3_from_rows } from '#lib/structure/parsers/shared.ts'
 import {
   compute_force_stats,
   checked_site_forces,
   create_trajectory_frame,
   expand_ion_types,
-} from '#lib/trajectory/helpers.js'
-import type { TrajectoryFrame } from '#lib/trajectory/index.js'
+} from '#lib/trajectory/helpers.ts'
+import type { TrajectoryFrame } from '#lib/trajectory/index.ts'
 import {
   is_hdf5_group,
   read_dataset,
@@ -36,10 +36,10 @@ import {
   to_number_array,
   to_scalar_number,
   to_string_array,
-} from './h5-utils'
-import type { ParsedTrajectory, WarnFn } from './shared'
-import type { VaspoutElectronicData } from './vaspout-electronic'
-import { read_vaspout_dos, read_vaspout_electronic } from './vaspout-electronic'
+} from './h5-utils.ts'
+import type { ParsedTrajectory, WarnFn } from './shared.ts'
+import type { VaspoutElectronicData } from './vaspout-electronic.ts'
+import { read_vaspout_dos, read_vaspout_electronic } from './vaspout-electronic.ts'
 
 // A vaspout.h5 with renderable electronic results but no (complete) structure: not a
 // trajectory at all, so open_trajectory throws this and the file viewer routes the

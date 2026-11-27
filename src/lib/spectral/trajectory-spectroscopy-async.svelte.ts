@@ -2,15 +2,15 @@
 // compute_trajectory_spectroscopy via a persistent Web Worker; see create_worker_client for
 // `.cancel` / `.mount` semantics. The client is shared by every mounted pane, so a pane holds
 // a `.mount()` claim for its lifetime (the worker ends with the last one), never `.cancel()`.
-import type { TrajectorySignal } from '#lib/trajectory/index.js'
-import { plain_position_stream } from '#lib/trajectory/async-result.svelte.js'
+import type { TrajectorySignal } from '#lib/trajectory/index.ts'
+import { plain_position_stream } from '#lib/trajectory/async-result.svelte.ts'
 import { create_worker_client } from 'svelte-widgets/worker-client'
 import type {
   TrajectorySpectroscopyInput,
   TrajectorySpectroscopyOptions,
   TrajectorySpectroscopyResult,
-} from './trajectory-spectroscopy'
-import { compute_trajectory_spectroscopy } from './trajectory-spectroscopy'
+} from './trajectory-spectroscopy.ts'
+import { compute_trajectory_spectroscopy } from './trajectory-spectroscopy.ts'
 
 // Same field-by-field rebuild as plain_position_stream: raw typed arrays straight to
 // structured clone, only the small plain parts snapshotted

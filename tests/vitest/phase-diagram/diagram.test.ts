@@ -15,15 +15,15 @@ import {
   provenance_caption,
   region_label,
   temperature_extent,
-} from '#lib/phase-diagram/diagram.js'
-import type { BinaryPhase, BinaryPhaseDiagram } from '#lib/phase-diagram/index.js'
+} from '#lib/phase-diagram/diagram.ts'
+import type { BinaryPhase, BinaryPhaseDiagram } from '#lib/phase-diagram/index.ts'
 import {
   compute_lever_rule,
   find_region_at,
   LIQUID_COLOR,
   SOLID_PHASE_PALETTE,
-} from '#lib/phase-diagram/utils.js'
-import { binary_diagrams, binary_observations } from '#site/phase-diagrams.js'
+} from '#lib/phase-diagram/utils.ts'
+import { binary_diagrams, binary_observations } from '#site/phase-diagrams.ts'
 import { hsl } from 'd3-color'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -35,7 +35,7 @@ import {
   pts,
   rect,
   shifted_eutectic,
-} from './fixtures/test-data'
+} from './fixtures/test-data.ts'
 
 // A diagram patch with a gibbs_energy grid (2 temperatures x 2 compositions by default)
 const gibbs = (

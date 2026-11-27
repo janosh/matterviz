@@ -1,11 +1,11 @@
 import { interpolateInferno } from 'd3-scale-chromatic'
-import { finite_vec3_from_values, subtract, type Vec3 } from '#lib/math.js'
-import { css_to_linear_rgb, parse_linear_rgb } from '#lib/scene/colors.js'
-import { atom_field_bin, type AtomColorField } from '#lib/structure/atom-color-field.js'
-import { cell_to_fractional } from '#lib/structure/cutaway.js'
-import { clamp01 } from '#lib/utils.js'
-import type { NumericFrame } from './frame'
-import type { HotspotDisplayValues, HotspotMetric, HotspotResult } from './hotspots'
+import { finite_vec3_from_values, subtract, type Vec3 } from '#lib/math.ts'
+import { css_to_linear_rgb, parse_linear_rgb } from '#lib/scene/colors.ts'
+import { atom_field_bin, type AtomColorField } from '#lib/structure/atom-color-field.ts'
+import { cell_to_fractional } from '#lib/structure/cutaway.ts'
+import { clamp01 } from '#lib/utils.ts'
+import type { NumericFrame } from './frame.ts'
+import type { HotspotDisplayValues, HotspotMetric, HotspotResult } from './hotspots.ts'
 
 export const DEFAULT_HOTSPOT_CLOUD = {
   visible: false,

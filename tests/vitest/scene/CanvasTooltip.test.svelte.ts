@@ -1,12 +1,12 @@
 import CanvasTooltip from '#lib/scene/CanvasTooltip.svelte'
-import type { Vec3 } from '#lib/math.js'
-import { clip_bounds } from '#lib/plot/core/decorations/tooltip.js'
+import type { Vec3 } from '#lib/math.ts'
+import { clip_bounds } from '#lib/plot/core/decorations/tooltip.ts'
 import { createRawSnippet, flushSync } from 'svelte'
 import { PerspectiveCamera } from 'three/webgpu'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { mount_scene } from './mount'
+import { mount_scene } from './mount.ts'
 
-vi.mock(`#lib/plot/core/decorations/tooltip.js`, async (import_original) => {
+vi.mock(`#lib/plot/core/decorations/tooltip.ts`, async (import_original) => {
   const original = await import_original<{ clip_bounds: typeof clip_bounds }>()
   return { ...original, clip_bounds: vi.fn(original.clip_bounds) }
 })

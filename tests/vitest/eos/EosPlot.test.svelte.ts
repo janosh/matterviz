@@ -1,8 +1,8 @@
 import EosPlot from '#lib/eos/EosPlot.svelte'
-import type { EosFit } from '#lib/eos/index.js'
+import type { EosFit } from '#lib/eos/index.ts'
 import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import { afterEach, describe, expect, test } from 'vite-plus/test'
-import { bind_props, mount_sized } from '../setup'
+import { bind_props, mount_sized } from '../setup.ts'
 
 // Cu-like 9-point scan, see fit.test.ts
 const volumes = [10.384, 10.738, 11.092, 11.446, 11.8, 12.154, 12.508, 12.862, 13.216]

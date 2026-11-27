@@ -3,7 +3,7 @@
 // silently makes MatterViz the default opener for unrelated files rather than an
 // extra "Open With" entry.
 import { describe, expect, test } from 'vitest'
-import { BASE64_FILE_TYPES, is_default_file_type, TEXT_FILE_TYPES } from '../src/file-types'
+import { BASE64_FILE_TYPES, is_default_file_type, TEXT_FILE_TYPES } from '../src/file-types.ts'
 
 // Registration order in `index.ts`: text types first, then base64.
 const REGISTERED = [

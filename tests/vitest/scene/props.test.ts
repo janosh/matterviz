@@ -4,8 +4,8 @@ import {
   page_visibility,
   resolve_scene_controls,
   SCENE_CONTROL_DEFAULTS,
-} from '#lib/scene/props.svelte.js'
-import { DEFAULTS } from '#lib/settings.js'
+} from '#lib/scene/props.svelte.ts'
+import { DEFAULTS } from '#lib/settings.ts'
 import { PerspectiveCamera, Vector3 } from 'three/webgpu'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 

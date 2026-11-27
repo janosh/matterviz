@@ -1,46 +1,46 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { clamp, html_to_text, to_error } from 'svelte-widgets/utils'
-  import { same_while_equal } from '#lib/utils.js'
-  import { BrillouinZone, compute_brillouin_zone } from '#lib/brillouin/index.js'
+  import { clamp, html_to_text, same_while_equal, to_error } from 'svelte-widgets/utils'
+  import { BrillouinZone, compute_brillouin_zone } from '#lib/brillouin/index.ts'
   import ColorInput from 'svelte-widgets/ColorInput.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
-  import { css_color_to_hex } from '#lib/colors/index.js'
-  import { strip_compression_extensions } from '#lib/io/decompress.js'
+  import { css_color_to_hex } from '#lib/colors/index.ts'
+  import { strip_compression_extensions } from '#lib/io/decompress.ts'
   import { ArrowCollapse, ArrowExpand, Settings } from 'svelte-widgets/icons'
   import ToolbarMenu from '#lib/overlays/ToolbarMenu.svelte'
-  import { DEFAULTS } from '#lib/settings.js'
-  import { FPS_STEP } from '#lib/constants.js'
+  import { DEFAULTS } from '#lib/settings.ts'
+  import { FPS_STEP } from '#lib/constants.ts'
   import PaneDivider from 'svelte-widgets/SplitPane.svelte'
-  import { in_range, reciprocal_lattice } from '#lib/math.js'
-  import type { Vec2, Vec3 } from '#lib/math.js'
-  import type { ScatterHandlerEvent } from '#lib/plot/core/types.js'
-  import { DEFAULT_PLOT_PADDING } from '#lib/plot/core/layout.js'
-  import { parse_supercell_scaling, type StructureSettings } from '#lib/structure/index.js'
-  import {
-    polyhedra_options_from,
-    type ResolvedPolyhedraOptions,
-  } from '#lib/structure/polyhedra.js'
+  import { in_range, reciprocal_lattice, type Vec2, type Vec3 } from '#lib/math.ts'
+  import type { ScatterHandlerEvent } from '#lib/plot/core/types.ts'
+  import { DEFAULT_PLOT_PADDING } from '#lib/plot/core/layout.ts'
+  import { parse_supercell_scaling, type StructureSettings } from '#lib/structure/index.ts'
+  import { polyhedra_options_from } from '#lib/structure/polyhedra.ts'
+  import type { ResolvedPolyhedraOptions } from '#lib/structure/polyhedra.ts'
   import Trajectory from '#lib/trajectory/Trajectory.svelte'
-  import { is_editable_event_target, is_modifier_chord } from 'svelte-widgets/shortcuts'
+  import {
+    is_editable_event_target,
+    is_modifier_chord,
+    shortcut_attrs,
+  } from 'svelte-widgets/shortcuts'
   import { tooltip } from 'svelte-widgets/attachments'
-  import { shortcut_attrs } from '#lib/shortcuts.js'
+  import { SHORTCUTS } from '#lib/shortcuts.ts'
   import type { ComponentProps } from 'svelte'
   import type { Attachment } from 'svelte/attachments'
   import { on } from 'svelte/events'
   import type { HTMLAttributes } from 'svelte/elements'
-  import { band_point_meta, create_band_path_link } from './band-path-link.svelte'
+  import { band_point_meta, create_band_path_link } from './band-path-link.svelte.ts'
   import Bands from './Bands.svelte'
-  import { frequency_unit_per_thz } from './frequency-units'
+  import { frequency_unit_per_thz } from './frequency-units.ts'
   import {
     are_qpoints_equivalent,
     frac_k_to_cartesian,
     pretty_sym_point,
     qpoint_x_position,
-  } from './helpers'
+  } from './helpers.ts'
   import IrRamanSpectrum from './IrRamanSpectrum.svelte'
-  import { spectrum_kind_label } from './ir-raman'
+  import { spectrum_kind_label } from './ir-raman.ts'
   import {
     DEFAULT_PHONON_AMPLITUDE,
     DEFAULT_PHONON_FPS,
@@ -60,8 +60,8 @@
     phonon_qpoint_labels,
     phonon_supercell,
     qpoint_has_eigenvectors,
-  } from './phonon-modes'
-  import { create_bands_dos_sync } from './synced-axes.svelte'
+  } from './phonon-modes.ts'
+  import { create_bands_dos_sync } from './synced-axes.svelte.ts'
   import type {
     BaseBandStructure,
     ModeValues,
@@ -69,7 +69,7 @@
     PhononModeDataset,
     PhononModeSelection,
     SpectrumKind,
-  } from './types'
+  } from './types.ts'
 
   const format_qpoint = (q_position: Vec3, fmt: string): string =>
     q_position.map((coordinate) => format_num(coordinate, fmt)).join(`, `)
@@ -135,7 +135,6 @@
       | `style`
       | `fps_range`
       | `step_labels`
-      | `fullscreen_toggle`
       | `on_play`
       | `on_pause`
       | `on_end`
@@ -466,9 +465,8 @@ under its open panes -->
       hovered_qpoint_index={path_link.active_qpoint}
       show_vectors={false}
       show_controls={false}
-      fullscreen_toggle={false}
       allow_file_drop={false}
-      scene_props={{ gizmo: false }}
+      scene_controls={{ gizmo: false }}
       on_kpath_click={(qpoint_idx) => select_on_path(qpoint_idx, selection?.mode_idx ?? 0)}
     >
       <button
@@ -524,7 +522,7 @@ under its open panes -->
     type="button"
     class="step-mode"
     aria-label={label}
-    {...shortcut_attrs(`phonon_mode`, `${label} with an eigenvector`)}
+    {...shortcut_attrs(SHORTCUTS.phonon_mode, `${label} with an eigenvector`)}
     disabled={!selection ||
       animatable_mode_indices.at(direction === 1 ? -1 : 0) === selection.mode_idx}
     onclick={() => step_mode(direction)}>{direction === 1 ? `›` : `‹`}</button
@@ -540,7 +538,7 @@ under its open panes -->
           >q-point
           <select
             aria-label="q-point"
-            {...shortcut_attrs(`phonon_qpoint`, `q-point`)}
+            {...shortcut_attrs(SHORTCUTS.phonon_qpoint, `q-point`)}
             value={selection?.qpoint_idx ?? 0}
             onchange={(event) => select_qpoint(Number(event.currentTarget.value))}
           >
@@ -757,9 +755,6 @@ under its open panes -->
             children: structure_overlays,
             analyze_symmetry: false,
             apply_supercell_scaling: false,
-            // the bar's fullscreen button takes the whole explorer; a second one for just the
-            // atomic-motion viewer would leave the plots behind
-            fullscreen_toggle: false,
             show_image_atoms: false,
             scene_props: {
               bonding_strategy: `explicit_only`,
@@ -909,7 +904,7 @@ under its open panes -->
     }
     .character,
     .sparse {
-      color: var(--text-muted, #6b7280);
+      color: var(--text-color-muted, #6b7280);
       font-size: 0.9em;
     }
   }

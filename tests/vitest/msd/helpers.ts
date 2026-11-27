@@ -1,11 +1,11 @@
 // Shared fixtures for MSD tests: flat-position builders and a deterministic RNG.
-import type { ElementSymbol } from '#lib/element/index.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import type { Pbc } from '#lib/structure/index.js'
-import type { TrajectoryPositionStream } from '#lib/trajectory/index.js'
-import { make_position_stream } from '../test-fixtures'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import type { Pbc } from '#lib/structure/index.ts'
+import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
+import { make_position_stream } from '../test-fixtures.ts'
 
-export { make_rng, max_rel_error } from '../numeric-helpers'
+export { make_rng, max_rel_error } from '../numeric-helpers.ts'
 
 export interface BuildPositionsOptions {
   elements?: ElementSymbol[]

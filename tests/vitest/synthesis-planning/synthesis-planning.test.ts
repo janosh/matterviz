@@ -1,4 +1,4 @@
-import type { PhaseData } from '#lib/convex-hull/index.js'
+import type { PhaseData } from '#lib/convex-hull/index.ts'
 import {
   analyze_selectivity,
   assign_e_above_hull,
@@ -22,29 +22,27 @@ import {
   score_route,
   SYNTHESIS_PLAN_REQUEST_SCHEMA,
   SYNTHESIS_PLANNER_TOOL,
-} from '#lib/synthesis-planning/index.js'
-import type {
-  CompetingPhase,
-  PlannerPhase,
-  ReactionSpecies,
-  SynthesisPlanProgress,
-  SynthesisPlanRequest,
-  SynthesisReaction,
-} from '#lib/synthesis-planning/index.js'
+  type CompetingPhase,
+  type PlannerPhase,
+  type ReactionSpecies,
+  type SynthesisPlanProgress,
+  type SynthesisPlanRequest,
+  type SynthesisReaction,
+} from '#lib/synthesis-planning/index.ts'
 import {
   create_thermo_cache,
   reaction_slice_lines,
   reaction_slice_points,
   slice_point_on_hull,
   solid_reactants,
-} from '#lib/synthesis-planning/thermo.js'
-import { fractional_composition } from '#lib/composition/parse.js'
-import { format_model_conditions } from '#lib/synthesis-planning/recipe.js'
-import { describe_atmosphere, describe_interface } from '#lib/synthesis-planning/scoring.js'
-import { get_default_gas_provider } from '#lib/convex-hull/gas-thermodynamics.js'
-import * as math from '#lib/math.js'
+} from '#lib/synthesis-planning/thermo.ts'
+import { fractional_composition } from '#lib/composition/parse.ts'
+import { format_model_conditions } from '#lib/synthesis-planning/recipe.ts'
+import { describe_atmosphere, describe_interface } from '#lib/synthesis-planning/scoring.ts'
+import { get_default_gas_provider } from '#lib/convex-hull/gas-thermodynamics.ts'
+import * as math from '#lib/math.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { make_phase, read_maybe_gz } from '../test-fixtures'
+import { make_phase, read_maybe_gz } from '../test-fixtures.ts'
 import pymatgen_reference from './fixtures/ba_ti_o_pymatgen_reference.json' with { type: 'json' }
 
 const load_system = (path: string): PhaseData[] => JSON.parse(read_maybe_gz(path))

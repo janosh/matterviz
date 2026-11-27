@@ -21,15 +21,15 @@ swatches of SymmetryElementControls); the only runtime knob is which kinds to sh
 For performance, geometries are merged per material group (one draw call per distinct
 color/opacity instead of one mesh per element) and disposed on change/unmount. -->
 <script lang="ts">
-  import type { Matrix3x3, Vec3 } from '#lib/math.js'
-  import * as math from '#lib/math.js'
-  import { dispose_on_change, positions_geometry } from '#lib/scene/geometry.svelte.js'
-  import { quaternion_from_direction } from '#lib/structure/geometry.js'
+  import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+  import * as math from '#lib/math.ts'
+  import { dispose_on_change, positions_geometry } from '#lib/scene/geometry.svelte.ts'
+  import { quaternion_from_direction } from '#lib/structure/geometry.ts'
   import {
     polygon_edge_vertices,
     polygon_fan_vertices,
-  } from '#lib/structure/lattice-planes.js'
-  import type { ShowSymmetryKinds, SymmetryElement } from './symmetry-elements'
+  } from '#lib/structure/lattice-planes.ts'
+  import type { ShowSymmetryKinds, SymmetryElement } from './symmetry-elements.ts'
   import {
     clip_axis_family,
     clip_plane_family,
@@ -39,7 +39,7 @@ color/opacity instead of one mesh per element) and disposed on change/unmount. -
     piece_key,
     SYM_ELEM_COLORS,
     tile_symmetry_elements,
-  } from './symmetry-elements'
+  } from './symmetry-elements.ts'
 
   import { untrack } from 'svelte'
   import { T } from '@threlte/core'

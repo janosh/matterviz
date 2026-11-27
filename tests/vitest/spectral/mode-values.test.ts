@@ -1,15 +1,15 @@
-import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.js'
-import { branch_segment_keys, branch_x, plotted_branches } from '#lib/spectral/helpers.js'
+import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
+import { branch_segment_keys, branch_x, plotted_branches } from '#lib/spectral/helpers.ts'
 import {
   mode_value_markers,
   MODE_MARKER_BINS,
   thin_mode_markers,
   normalize_mode_values,
   project_qpoints_onto_path,
-} from '#lib/spectral/mode-values.js'
-import type { BaseBandStructure } from '#lib/spectral/types.js'
+} from '#lib/spectral/mode-values.ts'
+import type { BaseBandStructure } from '#lib/spectral/types.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { IDENTITY_MATRIX3 } from '../test-fixtures'
+import { IDENTITY_MATRIX3 } from '../test-fixtures.ts'
 
 // Paths in a reciprocal lattice of 2·identity (Cartesian = 2 × frac) with x = path distance in
 // fractional units (Bands scales each segment to its distance span)

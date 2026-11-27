@@ -1,11 +1,11 @@
 // Bonding algorithms for structure visualization
 import { value_key } from 'svelte-widgets/utils'
-import { display_idx } from '#lib/labels.js'
-import { element_by_symbol } from '../element/data'
-import { element_from_atomic_number, is_elem_symbol } from '../element/helpers'
-import type { ChemicalElement, ElementSymbol } from '#lib/element/index.js'
-import type { Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
+import { display_idx } from '#lib/labels.ts'
+import { element_by_symbol } from '../element/data.ts'
+import { element_from_atomic_number, is_elem_symbol } from '../element/helpers.ts'
+import type { ChemicalElement, ElementSymbol } from '#lib/element/index.ts'
+import type { Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
 import type {
   AnyStructure,
   BondOrder,
@@ -14,7 +14,7 @@ import type {
   Pbc,
   Site,
   StructureBond,
-} from '#lib/structure/index.js'
+} from '#lib/structure/index.ts'
 import {
   get_image_source_idx,
   get_orig_site_idx,
@@ -22,8 +22,8 @@ import {
   numeric_sites,
   NumericSites,
   site_count,
-} from '#lib/structure/site.js'
-import { BOND_ORDERS, BondFrame, pack_bonds, type BondColumns } from './bond-rendering'
+} from '#lib/structure/site.ts'
+import { BOND_ORDERS, BondFrame, pack_bonds, type BondColumns } from './bond-rendering.ts'
 import {
   bin_points,
   bounding_box,
@@ -36,7 +36,7 @@ import {
   site_positions,
   type NeighborList,
   type PairBand,
-} from './neighbor-list'
+} from './neighbor-list.ts'
 
 // Expected bond length of an element pair in Angstrom, or null when a radius is unknown.
 // Two metals measure against their 12-coordinate metallic radii: covalent radii are fit to

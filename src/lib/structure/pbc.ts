@@ -1,6 +1,6 @@
 // Periodic boundary conditions utilities
-import type { Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
+import type { Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
 import {
   get_bond_data,
   get_explicit_bond_metadata,
@@ -11,12 +11,12 @@ import {
   shift_bonds_for_moved_sites,
   type BondingOptions,
   type BondingStrategy,
-} from './bonding'
-import { BondFrame, bond_site_1, bond_site_2, type BondData } from './bond-rendering'
-import { compute_polyhedra } from './polyhedra'
-import type { Polyhedron, ResolvedPolyhedraOptions } from './polyhedra'
-import { numeric_sites } from './site'
-import type { AnyStructure, BondPair, Site, StructureBond } from './index'
+} from './bonding.ts'
+import { BondFrame, bond_site_1, bond_site_2, type BondData } from './bond-rendering.ts'
+import { compute_polyhedra } from './polyhedra.ts'
+import type { Polyhedron, ResolvedPolyhedraOptions } from './polyhedra.ts'
+import { numeric_sites } from './site.ts'
+import type { AnyStructure, BondPair, Site, StructureBond } from './index.ts'
 
 export type Pbc = readonly [boolean, boolean, boolean]
 

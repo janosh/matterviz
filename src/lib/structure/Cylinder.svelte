@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { Vec3 } from '#lib/math.js'
+  import type { Vec3 } from '#lib/math.ts'
   import { T } from '@threlte/core'
-  import { cylinder_between } from './geometry'
+  import { cylinder_between } from './geometry.ts'
 
   let {
     from,

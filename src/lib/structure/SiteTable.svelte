@@ -1,12 +1,17 @@
 <script lang="ts">
   import type { RowData } from 'svelte-widgets/table'
-  import { display_idx, from_display_idx } from '#lib/labels.js'
+  import { display_idx, from_display_idx } from '#lib/labels.ts'
   import HeatmapTable from '#lib/table/HeatmapTable.svelte'
-  import { join_hover_link } from '#lib/tooltip/index.js'
-  import { toggle_item } from '#lib/utils.js'
+  import { join_hover_link } from '#lib/tooltip/index.ts'
+  import { toggle_item } from '#lib/utils.ts'
   import type { ComponentProps } from 'svelte'
-  import type { Site } from './index'
-  import { DATA_TABLE_PROPS, site_columns, site_property_specs, site_rows } from './site-table'
+  import type { Site } from './index.ts'
+  import {
+    DATA_TABLE_PROPS,
+    site_columns,
+    site_property_specs,
+    site_rows,
+  } from './site-table.ts'
 
   let {
     sites,

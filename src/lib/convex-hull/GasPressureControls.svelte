@@ -1,14 +1,14 @@
 <script lang="ts">
   import { clamp } from 'svelte-widgets/utils'
-  import type { GasSpecies, GasThermodynamicsConfig } from '#lib/convex-hull/types.js'
-  import { sanitize_html } from '#lib/sanitize.js'
+  import type { GasSpecies, GasThermodynamicsConfig } from '#lib/convex-hull/types.ts'
+  import { sanitize_html } from '#lib/sanitize.ts'
   import type { HTMLAttributes } from 'svelte/elements'
   import {
     compute_gas_chemical_potential,
     format_chemical_potential,
     get_default_gas_provider,
     get_effective_pressures,
-  } from './gas-thermodynamics'
+  } from './gas-thermodynamics.ts'
   import VerticalSlider from './VerticalSlider.svelte'
   import LiveMessage from 'svelte-widgets/LiveMessage.svelte'
 

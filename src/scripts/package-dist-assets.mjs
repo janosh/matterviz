@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 
 // svelte-package compiles src/lib/element/data.ts to dist/element/data.js but keeps its
@@ -20,3 +20,25 @@ for (const [from, to] of [
   source = source.replace(from, to)
 }
 writeFileSync(data_js, source)
+
+// svelte-package copies source specifiers (`./types.ts`, `#lib/math.ts` -> `../math.ts`)
+// verbatim into dist/, and declaration emit adds extensionless `import("../math")` types. Point
+// each at its shipped file (`.js`, `/index.js`) and fail on any that names none. tsconfig's
+// rewriteRelativeImportExtensions can't: it rejects `.ts` on `#lib/*` (TS2877), skips .d.ts.
+const dist_dir = resolve(import.meta.dirname, `../../dist`)
+const relative_import =
+  /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"`])(\.{1,2}\/[^'"`?$]*)\2/gu
+const is_file = (path) => statSync(path, { throwIfNoEntry: false })?.isFile()
+for (const entry of readdirSync(dist_dir, { recursive: true, withFileTypes: true })) {
+  if (!entry.isFile() || !/\.(?:js|ts|svelte)$/u.test(entry.name)) continue
+  const file = resolve(entry.parentPath, entry.name)
+  const source = readFileSync(file, `utf8`)
+  const specified = source.replace(relative_import, (match, keyword, quote, specifier) => {
+    const js_specifier = specifier.replace(/(?<!\.d)\.ts$/u, `.js`)
+    const target = resolve(dirname(file), js_specifier)
+    const suffix = [``, `.js`, `/index.js`].find((ext) => is_file(target + ext))
+    if (suffix === undefined) throw new Error(`${file}: no file for import '${specifier}'`)
+    return `${keyword}${quote}${js_specifier}${suffix}${quote}`
+  })
+  if (specified !== source) writeFileSync(file, specified)
+}

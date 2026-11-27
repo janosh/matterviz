@@ -6,13 +6,13 @@ import {
   mul2,
   surface_frame,
   unit_cell_match,
-} from '#lib/interface/lattice-match.js'
-import type { LatticeMatch, LatticeMatchOptions, Matrix2x2 } from '#lib/interface/types.js'
-import { INTERFACE_DEFAULTS } from '#lib/interface/types.js'
-import type { Matrix3x3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
+} from '#lib/interface/lattice-match.ts'
+import type { LatticeMatch, LatticeMatchOptions, Matrix2x2 } from '#lib/interface/types.ts'
+import { INTERFACE_DEFAULTS } from '#lib/interface/types.ts'
+import type { Matrix3x3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { make_crystal } from '../test-fixtures'
+import { make_crystal } from '../test-fixtures.ts'
 
 const SQRT3 = Math.sqrt(3)
 const square = (len: number): Matrix2x2 => [

@@ -1,13 +1,13 @@
 // Type definitions and utilities for isosurface visualization (charge density, molecular orbitals, etc.)
 import { format_num } from 'svelte-widgets/format'
-import type { ColorScale } from '#lib/plot/core/types.js'
-import { strip_compression_extensions } from '#lib/io/decompress.js'
-import { zero_if_negligible } from '#lib/labels.js'
-import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.js'
-import { is_finite_matrix3x3, is_finite_vec3 } from '#lib/math.js'
-import { DEFAULTS, type SurfaceFinish } from '#lib/settings.js'
-import type { Crystal } from '#lib/structure/index.js'
-import { flatten_grid, type ScalarGrid3D } from './grid'
+import type { ColorScale } from '#lib/plot/core/types.ts'
+import { strip_compression_extensions } from '#lib/io/decompress.ts'
+import { zero_if_negligible } from '#lib/labels.ts'
+import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
+import { is_finite_matrix3x3, is_finite_vec3 } from '#lib/math.ts'
+import { DEFAULTS, type SurfaceFinish } from '#lib/settings.ts'
+import type { Crystal } from '#lib/structure/index.ts'
+import { flatten_grid, type ScalarGrid3D } from './grid.ts'
 
 // Precomputed statistics for a volumetric grid (min, max, abs_max, mean)
 export type DataRange = { min: number; max: number; abs_max: number; mean: number }

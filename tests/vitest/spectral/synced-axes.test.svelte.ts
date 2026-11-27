@@ -1,11 +1,11 @@
 import {
   create_bands_dos_sync,
   shared_resolved_padding_floor,
-} from '#lib/spectral/synced-axes.svelte.js'
-import type { Vec2 } from '#lib/math.js'
-import type { AxisConfig } from '#lib/plot/core/types.js'
-import { DEFAULT_PLOT_PADDING } from '#lib/plot/core/layout.js'
-import type { BaseBandStructure, FrequencyUnit, PhononDos } from '#lib/spectral/types.js'
+} from '#lib/spectral/synced-axes.svelte.ts'
+import type { Vec2 } from '#lib/math.ts'
+import type { AxisConfig } from '#lib/plot/core/types.ts'
+import { DEFAULT_PLOT_PADDING } from '#lib/plot/core/layout.ts'
+import type { BaseBandStructure, FrequencyUnit, PhononDos } from '#lib/spectral/types.ts'
 import { flushSync } from 'svelte'
 import { afterEach, expect, test } from 'vite-plus/test'
 

@@ -1,10 +1,10 @@
-import { decode_binary_array, BINARY_FORMAT } from '#lib/io/binary-arrays.js'
-import { volume_from_binary } from '#lib/isosurface/binary.js'
-import { volume_from_json } from '#lib/isosurface/types.js'
-import type { Matrix3x3 } from '#lib/math.js'
-import { trajectory_from_binary } from '#lib/trajectory/binary.js'
-import { trajectory_from_json } from '#lib/trajectory/open.js'
-import { materialize_frame, type NumericFrame } from '#lib/trajectory/frame.js'
+import { decode_binary_array, BINARY_FORMAT } from '#lib/io/binary-arrays.ts'
+import { volume_from_binary } from '#lib/isosurface/binary.ts'
+import { volume_from_json } from '#lib/isosurface/types.ts'
+import type { Matrix3x3 } from '#lib/math.ts'
+import { trajectory_from_binary } from '#lib/trajectory/binary.ts'
+import { trajectory_from_json } from '#lib/trajectory/open.ts'
+import { materialize_frame, type NumericFrame } from '#lib/trajectory/frame.ts'
 import { describe, expect, test } from 'vite-plus/test'
 
 type Typed = Float32Array | Float64Array | Int32Array | Uint8Array

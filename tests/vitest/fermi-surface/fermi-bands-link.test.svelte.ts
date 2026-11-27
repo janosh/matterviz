@@ -1,16 +1,16 @@
 // FermiBandsLink: the state a Fermi surface and its band structure share, driven directly
-import { sheet_color } from '#lib/fermi-surface/constants.js'
-import type { FermiBandsLinkInputs } from '#lib/fermi-surface/fermi-bands-link.svelte.js'
-import { FermiBandsLink } from '#lib/fermi-surface/fermi-bands-link.svelte.js'
-import type { BandEnergyGrid, BandGridData } from '#lib/fermi-surface/types.js'
-import type { Vec2 } from '#lib/math.js'
-import type { ScatterHandlerEvent } from '#lib/plot/core/types.js'
-import { EV_PER_ENERGY_UNIT } from '#lib/spectral/frequency-units.js'
-import { band_crossings, band_k_path, BANDS_CSS_COLORS } from '#lib/spectral/helpers.js'
-import type { BandsSpinMode, BaseBandStructure, LineKwargs } from '#lib/spectral/types.js'
+import { sheet_color } from '#lib/fermi-surface/constants.ts'
+import type { FermiBandsLinkInputs } from '#lib/fermi-surface/fermi-bands-link.svelte.ts'
+import { FermiBandsLink } from '#lib/fermi-surface/fermi-bands-link.svelte.ts'
+import type { BandEnergyGrid, BandGridData } from '#lib/fermi-surface/types.ts'
+import type { Vec2 } from '#lib/math.ts'
+import type { ScatterHandlerEvent } from '#lib/plot/core/types.ts'
+import { EV_PER_ENERGY_UNIT } from '#lib/spectral/frequency-units.ts'
+import { band_crossings, band_k_path, BANDS_CSS_COLORS } from '#lib/spectral/helpers.ts'
+import type { BandsSpinMode, BaseBandStructure, LineKwargs } from '#lib/spectral/types.ts'
 import { flushSync } from 'svelte'
 import { expect, onTestFinished, test } from 'vite-plus/test'
-import { IDENTITY_MATRIX3 } from '../test-fixtures'
+import { IDENTITY_MATRIX3 } from '../test-fixtures.ts'
 
 const grid_band = (values: number[]): BandEnergyGrid => ({
   values: Float64Array.from(values),

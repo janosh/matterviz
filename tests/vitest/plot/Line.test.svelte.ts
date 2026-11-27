@@ -1,11 +1,11 @@
-import type { Vec2 } from '#lib/math.js'
+import type { Vec2 } from '#lib/math.ts'
 import Line from '#lib/plot/core/components/Line.svelte'
-import { SETTLE_MS } from '#lib/plot/core/settling-tween.svelte.js'
-import { resolve_line_tween } from '#lib/plot/core/utils.js'
-import * as svg_paths from '#lib/plot/core/svg.js'
+import { SETTLE_MS } from '#lib/plot/core/settling-tween.svelte.ts'
+import { resolve_line_tween } from '#lib/plot/core/utils.ts'
+import * as svg_paths from '#lib/plot/core/svg.ts'
 import { type ComponentProps, flushSync, mount } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, expect_transition_properties } from '../setup'
+import { bind_props, doc_query, expect_transition_properties } from '../setup.ts'
 
 describe(`resolve_line_tween (path-morph budget)`, () => {
   test.each([

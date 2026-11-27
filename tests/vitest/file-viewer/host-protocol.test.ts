@@ -1,9 +1,9 @@
-import { frame_from_wire, frame_to_wire } from '#lib/file-viewer/host-protocol.js'
-import { open_trajectory } from '#lib/trajectory/open.js'
-import type { NumericFrame } from '#lib/trajectory/frame.js'
+import { frame_from_wire, frame_to_wire } from '#lib/file-viewer/host-protocol.ts'
+import { open_trajectory } from '#lib/trajectory/open.ts'
+import type { NumericFrame } from '#lib/trajectory/frame.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import { gunzipSync } from 'node:zlib'
-import { read_binary_test_file } from '../test-fixtures'
+import { read_binary_test_file } from '../test-fixtures.ts'
 
 const open_fixture = async (filename: string) => {
   const bytes = read_binary_test_file(filename)

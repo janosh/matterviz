@@ -1,8 +1,8 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { contrast_text_color, resolve_backdrop } from '#lib/colors/index.js'
-  import type { ChemicalElement, SplitLayout, TileSegment } from '#lib/element/index.js'
-  import { colors } from '#lib/state.svelte.js'
+  import { contrast_text_color, resolve_backdrop } from '#lib/colors/index.ts'
+  import type { ChemicalElement, SplitLayout, TileSegment } from '#lib/element/index.ts'
+  import { colors } from '#lib/state.svelte.ts'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
 

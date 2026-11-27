@@ -11,13 +11,13 @@ import {
   parse_doscar,
   parse_icohplist,
   parse_lobster_files,
-} from '#lib/spectral/lobster.js'
-import { add, create_frac_to_cart, type Vec3 } from '#lib/math.js'
-import type { AnyStructure, BondPair } from '#lib/structure/index.js'
-import { parse_poscar } from '#lib/structure/parse.js'
-import { get_pbc_image_sites } from '#lib/structure/pbc.js'
-import { get_site } from '#lib/structure/site.js'
-import { lobster_samples } from '#site/electronic/lobster/index.js'
+} from '#lib/spectral/lobster.ts'
+import { add, create_frac_to_cart, type Vec3 } from '#lib/math.ts'
+import type { AnyStructure, BondPair } from '#lib/structure/index.ts'
+import { parse_poscar } from '#lib/structure/parse.ts'
+import { get_pbc_image_sites } from '#lib/structure/pbc.ts'
+import { get_site } from '#lib/structure/site.ts'
+import { lobster_samples } from '#site/electronic/lobster/index.ts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vite-plus/test'
 

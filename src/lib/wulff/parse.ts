@@ -1,9 +1,9 @@
 // Surface energies from Materials Project or pymatgen JSON, as compute_wulff_shape's input.
 // Plain TypeScript: no pymatgen needed to read either.
-import { is_finite_number } from '#lib/utils.js'
+import { is_finite_number } from '#lib/utils.ts'
 import { is_plain_object as is_record } from 'svelte-widgets/utils'
-import { is_finite_matrix3x3, type Matrix3x3, type Vec3 } from '#lib/math.js'
-import type { WulffFacetInput } from './types'
+import { is_finite_matrix3x3, type Matrix3x3, type Vec3 } from '#lib/math.ts'
+import type { WulffFacetInput } from './types.ts'
 
 // J/m² per eV/Å²: e / 1e-20 m² with CODATA 2018's exact e. The Materials Project's own
 // conversion (16.0217656) differs by 5e-8 relative.

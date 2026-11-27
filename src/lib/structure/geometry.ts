@@ -1,8 +1,8 @@
 // Three.js orientation helpers shared by 3D components (Arrow, Cylinder, Lattice,
 // SymmetryElements). Kept out of #lib/math, which is pure TS with no three.js dependency.
-import { add, EPS, type Matrix3x3, scale, subtract, type Vec3 } from '#lib/math.js'
-import { DEFAULTS } from '#lib/settings.js'
-import { resolve_arrow_size } from './vectors'
+import { add, EPS, type Matrix3x3, scale, subtract, type Vec3 } from '#lib/math.ts'
+import { DEFAULTS } from '#lib/settings.ts'
+import { resolve_arrow_size } from './vectors.ts'
 import { Euler, Quaternion, Vector3 } from 'three/webgpu'
 
 const UP_VECTOR = new Vector3(0, 1, 0)

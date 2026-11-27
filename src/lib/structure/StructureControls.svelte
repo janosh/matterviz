@@ -3,48 +3,44 @@
   import SettingsGroup from 'svelte-widgets/SettingsGroup.svelte'
   import SettingsSearch from 'svelte-widgets/SettingsSearch.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
-  import { create_clipboard_feedback } from 'svelte-widgets/browser'
+  import { create_clipboard_feedback, FileExportState } from 'svelte-widgets/browser'
   import { format_num } from 'svelte-widgets/format'
-  import { SHORTCUTS } from '#lib/shortcuts.js'
-  import { numeric_sites, snapshot_topologies } from './site'
-  import { site_adp } from './thermal-ellipsoids'
-  import { element_from_atomic_number } from '#lib/element/helpers.js'
-  import { INITIAL_SETTINGS_LABELS, track_settings } from '#lib/controls.js'
-  import { resolve_cell_vectors, type StructureSettings } from './settings'
-  import type { TrajectoryPositionStream } from '#lib/trajectory/index.js'
-  import type { PaneProps, PaneToggleProps } from '#lib/overlays/index.js'
-  import { ControlPane } from '#lib/overlays/index.js'
-  import type { ColorSchemeName } from '#lib/colors/index.js'
-  import { AXIS_COLORS, css_color_to_hex } from '#lib/colors/index.js'
-  import { resolve_theme_text_color } from '#lib/state.svelte.js'
-  import { ELEMENT_COLOR_SCHEME_NAMES } from '#lib/constants.js'
-  import { scheme_colors } from './element-palette.svelte'
+  import { SHORTCUTS } from '#lib/shortcuts.ts'
+  import { numeric_sites, snapshot_topologies } from './site.ts'
+  import { site_adp } from './thermal-ellipsoids.ts'
+  import { element_from_atomic_number } from '#lib/element/helpers.ts'
+  import { INITIAL_SETTINGS_LABELS, track_settings } from '#lib/controls.ts'
+  import { resolve_cell_vectors, type StructureSettings } from './settings.ts'
+  import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
+  import { type PaneProps, type PaneToggleProps, ControlPane } from '#lib/overlays/index.ts'
+  import { type ColorSchemeName, AXIS_COLORS, css_color_to_hex } from '#lib/colors/index.ts'
+  import { resolve_theme_text_color } from '#lib/state.svelte.ts'
+  import { ELEMENT_COLOR_SCHEME_NAMES } from '#lib/constants.ts'
+  import { scheme_colors } from './element-palette.svelte.ts'
   import ColorInput from 'svelte-widgets/ColorInput.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
   import Select from 'svelte-widgets/MultiSelect.svelte'
   import Spinner from 'svelte-widgets/Spinner.svelte'
   import IsosurfaceControls from '#lib/isosurface/IsosurfaceControls.svelte'
   import VolumeSliceControls from '#lib/isosurface/VolumeSliceControls.svelte'
-  import type { VolumeSliceSettings } from '#lib/isosurface/slice-settings.js'
-  import type { IsosurfaceSettings, VolumetricData } from '#lib/isosurface/types.js'
-  import { capitalize } from '#lib/labels.js'
-  import ExportDestination from '#lib/io/ExportDestination.svelte'
-  import { FileExportState } from '#lib/io/file-export.svelte.js'
-  import type { Vec3 } from '#lib/math.js'
-  import { to_degrees, to_radians } from '#lib/math.js'
+  import type { VolumeSliceSettings } from '#lib/isosurface/slice-settings.ts'
+  import type { IsosurfaceSettings, VolumetricData } from '#lib/isosurface/types.ts'
+  import { capitalize } from '#lib/labels.ts'
+  import ExportDestination from 'svelte-widgets/ExportDestination.svelte'
+  import { type Vec3, to_degrees, to_radians } from '#lib/math.ts'
   import MillerIndexInput from '#lib/MillerIndexInput.svelte'
-  import type { ZoneAxisMode } from '#lib/scene/index.js'
+  import type { ZoneAxisMode } from '#lib/scene/index.ts'
   import {
     is_valid_zone_axis,
     ZONE_AXIS_MODE_LABELS,
     zone_axis_direction,
-  } from '#lib/scene/index.js'
-  import { ColorScaleSelect } from '#lib/plot/index.js'
-  import type { ColorScale } from '#lib/plot/core/types.js'
-  import type { AtomColorMode, SettingType, VectorLayerConfig } from '#lib/settings.js'
-  import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.js'
-  import type { ImageAtomCompletion } from './pbc'
-  import type { StructurePaneSize, StructureViewState } from '#lib/settings/viewer-state.js'
+  } from '#lib/scene/index.ts'
+  import { ColorScaleSelect } from '#lib/plot/index.ts'
+  import type { ColorScale } from '#lib/plot/core/types.ts'
+  import type { AtomColorMode, SettingType, VectorLayerConfig } from '#lib/settings.ts'
+  import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
+  import type { ImageAtomCompletion } from './pbc.ts'
+  import type { StructurePaneSize, StructureViewState } from '#lib/settings/viewer-state.ts'
   import {
     clear_structure_view_state,
     create_structure_view_state,
@@ -53,34 +49,34 @@
     load_structure_view_state,
     save_structure_view_state,
     serialize_structure_view_state,
-  } from '#lib/settings/viewer-state.js'
-  import type { AnyStructure, StructureDisplayMode } from '#lib/structure/index.js'
+  } from '#lib/settings/viewer-state.ts'
+  import type { AnyStructure, StructureDisplayMode } from '#lib/structure/index.ts'
   import {
     get_structure_vector_keys,
     RESET_VIEW_TITLE,
     group_vector_keys,
     vector_palette_color,
-  } from '#lib/structure/index.js'
-  import type { ElementSymbol } from '#lib/element/index.js'
-  import type { AtomColorConfig } from '#lib/structure/atom-properties.js'
+  } from '#lib/structure/index.ts'
+  import type { ElementSymbol } from '#lib/element/index.ts'
+  import type { AtomColorConfig } from '#lib/structure/atom-properties.ts'
   import {
     DEFAULT_ATOM_COLOR_CONFIG,
     get_colorable_property_keys,
     get_atom_color_mode_options,
     next_atom_color_config,
     structure_has_selective_dynamics,
-  } from '#lib/structure/atom-properties.js'
-  import type { DisplacementSummary } from '#lib/structure/measure.js'
-  import type { TrajectoryLinesStats } from '#lib/structure/trajectory-lines.js'
-  import { get_majority_element, read_pair_cutoffs } from '#lib/structure/bonding.js'
-  import { element_by_symbol } from '#lib/element/data.js'
-  import { is_valid_supercell_input } from '#lib/structure/supercell.js'
+  } from '#lib/structure/atom-properties.ts'
+  import type { DisplacementSummary } from '#lib/structure/measure.ts'
+  import type { TrajectoryLinesStats } from '#lib/structure/trajectory-lines.ts'
+  import { get_majority_element, read_pair_cutoffs } from '#lib/structure/bonding.ts'
+  import { element_by_symbol } from '#lib/element/data.ts'
+  import { is_valid_supercell_input } from '#lib/structure/supercell.ts'
   import {
     has_lattice_matrix,
     has_usable_lattice,
     is_periodic,
-  } from '#lib/structure/validation.js'
-  import type { CellType, SymmetryDataset } from '#lib/symmetry/index.js'
+  } from '#lib/structure/validation.ts'
+  import type { CellType, SymmetryDataset } from '#lib/symmetry/index.ts'
   import { clamp, to_error } from 'svelte-widgets/utils'
   import { untrack, type ComponentProps, type Snippet } from 'svelte'
   import { createAttachmentKey } from 'svelte/attachments'
@@ -322,8 +318,8 @@
     void copy_view_state_text(serialize_current_view_state(), `viewer-settings`)
   const export_state = new FileExportState(() => `matterviz-view-settings`)
   const download_view_state = () =>
-    export_state.run(({ filename, save }) =>
-      save(serialize_current_view_state(), `${filename}.json`, `application/json`),
+    export_state.run(async ({ filename, open }) =>
+      (await open(`${filename}.json`, `application/json`))(serialize_current_view_state()),
     )
 
   const import_view_state = async (event: Event): Promise<void> => {
@@ -1837,12 +1833,14 @@
   :global(.controls-pane .settings-group > summary) {
     min-height: 1.8em;
     box-sizing: border-box;
-    padding: 2pt;
   }
   :global(.controls-pane h4) {
-    margin: 0 0 2pt !important;
     font-size: 0.95em;
     opacity: 0.75;
+  }
+  /* section titles: specific enough to beat SettingsSection's own margin without !important */
+  :global(.controls-pane .settings-section-heading h4) {
+    margin: 0 0 2pt;
   }
   /* as tall as the 1.8em search trigger, which it leaves room for on the right */
   .pane-toolbar {

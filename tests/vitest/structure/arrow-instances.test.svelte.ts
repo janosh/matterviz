@@ -1,36 +1,35 @@
-import type { Vec3 } from '#lib/math.js'
-import type { VectorColorMode } from '#lib/settings.js'
-import type { AnyStructure } from '#lib/structure/index.js'
+import { type Vec3, EPS } from '#lib/math.ts'
+import type { VectorColorMode } from '#lib/settings.ts'
+import type { AnyStructure } from '#lib/structure/index.ts'
 import ArrowInstances from '#lib/structure/ArrowInstances.svelte'
-import { ArrowMesh } from '#lib/structure/arrow-mesh.js'
+import { ArrowMesh } from '#lib/structure/arrow-mesh.ts'
 import type {
   ArrowColumns,
   VectorLayer,
   VectorLayerOptions,
-} from '#lib/structure/arrow-instances.js'
-import { build_vector_layers, pack_arrows } from '#lib/structure/arrow-instances.js'
-import { make_site, numeric_sites } from '#lib/structure/site.js'
-import { characteristic_atom_spacing } from '#lib/structure/density.js'
+} from '#lib/structure/arrow-instances.ts'
+import { build_vector_layers, pack_arrows } from '#lib/structure/arrow-instances.ts'
+import { make_site, numeric_sites } from '#lib/structure/site.ts'
+import { characteristic_atom_spacing } from '#lib/structure/density.ts'
 import {
   compute_display_metrics,
   prepare_vector_geometry,
   register_structure_vectors,
-} from '#lib/structure/vectors.js'
+} from '#lib/structure/vectors.ts'
 import {
   create_numeric_md_frame,
   FrameView,
   materialize_frame,
-} from '#lib/trajectory/frame.js'
+} from '#lib/trajectory/frame.ts'
 import { flushSync, mount, unmount } from 'svelte'
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu'
 import { expect, test, vi } from 'vite-plus/test'
-import { threlte_stub } from '../isosurface/threlte-stub'
-import { EPS } from '#lib/math.js'
+import { threlte_stub } from '../isosurface/threlte-stub.ts'
 import * as d3_sc from 'd3-scale-chromatic'
 
 vi.mock(`@threlte/core`, async (import_original) => ({
   ...(await import_original<Record<string, unknown>>()),
-  T: (await import(`../isosurface/threlte-stub`)).threlte_stub.T,
+  T: (await import(`../isosurface/threlte-stub.ts`)).threlte_stub.T,
   useThrelte: () => ({ invalidate: () => {} }),
 }))
 

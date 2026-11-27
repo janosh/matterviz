@@ -1,12 +1,12 @@
 // Shared fixtures for VACF/VDOS tests: analytic trajectory builders and error metrics.
-import type { TrajectoryRun } from '#lib/trajectory/index.js'
-import { trajectory_from_frames } from '#lib/trajectory/runs/memory.js'
-import type { VacfInput } from '#lib/vacf/index.js'
-import { build_positions, type BuildPositionsOptions } from '../msd/helpers'
-import { flatten_xyz_frames, make_rng } from '../numeric-helpers'
-import { make_frame } from '../test-fixtures'
+import type { TrajectoryRun } from '#lib/trajectory/index.ts'
+import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
+import type { VacfInput } from '#lib/vacf/index.ts'
+import { build_positions, type BuildPositionsOptions } from '../msd/helpers.ts'
+import { flatten_xyz_frames, make_rng } from '../numeric-helpers.ts'
+import { make_frame } from '../test-fixtures.ts'
 
-export { make_rng, max_abs_error, max_rel_error } from '../numeric-helpers'
+export { make_rng, max_abs_error, max_rel_error } from '../numeric-helpers.ts'
 
 type BuildVacfInputOptions = BuildPositionsOptions & {
   // frames[frame_idx][atom_idx] = [vx, vy, vz], same shape as the positions

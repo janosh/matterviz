@@ -1,10 +1,9 @@
-import type { OptimadeStructure } from '#lib/api/optimade.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import { mul_3x3_vec3, transpose_3x3 } from '#lib/math.js'
-import type { AnyStructure, Site } from '#lib/structure/index.js'
-import { explicit_only } from '#lib/structure/bonding.js'
-import { structure_to_cif_str } from '#lib/structure/export.js'
+import type { OptimadeStructure } from '#lib/api/optimade.ts'
+import { type Matrix3x3, type Vec3, mul_3x3_vec3, transpose_3x3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import type { AnyStructure, Site } from '#lib/structure/index.ts'
+import { explicit_only } from '#lib/structure/bonding.ts'
+import { structure_to_cif_str } from '#lib/structure/export.ts'
 import {
   detect_structure_type,
   normalize_fractional_coords,
@@ -15,8 +14,8 @@ import {
   parse_poscar,
   parse_structure_file,
   parse_xyz,
-} from '#lib/structure/parse.js'
-import { is_structure_file } from '#lib/structure/format-detect.js'
+} from '#lib/structure/parse.ts'
+import { is_structure_file } from '#lib/structure/format-detect.ts'
 import {
   complete_lattice_matrix,
   count_elements,
@@ -25,7 +24,7 @@ import {
   parse_coordinate,
   parse_float_token,
   split_cif_tokens,
-} from '#lib/structure/parsers/shared.js'
+} from '#lib/structure/parsers/shared.ts'
 import benzene_mol2 from '#site/molecules/benzene.mol2?raw'
 import benzene_sdf from '#site/molecules/benzene.sdf?raw'
 import c2ho_scientific_notation_xyz from '#site/molecules/C2HO-scientific-notation.xyz?raw'
@@ -51,7 +50,7 @@ import selective_dynamics from '#site/structures/selective-dynamics.poscar?raw'
 import tio2_cif from '#site/structures/TiO2.cif?raw'
 import vasp4_format from '#site/structures/vasp4-format.poscar?raw'
 import { assert, describe, expect, it, onTestFinished, test, vi } from 'vite-plus/test'
-import { cubic_matrix, get_dummy_structure, read_maybe_gz } from '../test-fixtures'
+import { cubic_matrix, get_dummy_structure, read_maybe_gz } from '../test-fixtures.ts'
 
 const TOL = 8
 const expect_vec3_close = (

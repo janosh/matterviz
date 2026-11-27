@@ -1,22 +1,22 @@
-import type { SunburstLayoutOptions, SunburstSort, TreemapNode } from '#lib/plot/index.js'
+import type { SunburstLayoutOptions, SunburstSort, TreemapNode } from '#lib/plot/index.ts'
 import {
   align_tiling,
   header_strip,
   lerp_rects,
   tile_rects,
   treemap_hover_veil,
-} from '#lib/plot/treemap/treemap.js'
-import { compute_sunburst_layout } from '#lib/plot/core/utils/hierarchy-layout.js'
-import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.js'
-import { DEFAULTS } from '#lib/settings.js'
+} from '#lib/plot/treemap/treemap.ts'
+import { compute_sunburst_layout } from '#lib/plot/core/utils/hierarchy-layout.ts'
+import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
+import { DEFAULTS } from '#lib/settings.ts'
 import {
   corner_label_lines,
   measure_treemap_label_block,
   normalize_treemap_label_lines,
   place_treemap_label,
-} from '#lib/plot/treemap/labels.js'
+} from '#lib/plot/treemap/labels.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { tree } from './hierarchy-fixtures'
+import { tree } from './hierarchy-fixtures.ts'
 
 const size = { width: 400, height: 300 }
 

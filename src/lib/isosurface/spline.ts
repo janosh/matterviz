@@ -1,12 +1,7 @@
-import {
-  add,
-  create_frac_to_cart,
-  scale_lattice_matrix,
-  type Vec2,
-  type Vec3,
-} from '#lib/math.js'
-import { safe_mod } from './grid'
-import { MAX_CUBIC_GRID_POINTS, type VolumetricData } from './types'
+import { add, create_frac_to_cart, scale_lattice_matrix } from '#lib/math.ts'
+import type { Vec2, Vec3 } from '#lib/math.ts'
+import { safe_mod } from './grid.ts'
+import { MAX_CUBIC_GRID_POINTS, type VolumetricData } from './types.ts'
 
 const POLE = Math.sqrt(3) - 2 // pole of the cubic B-spline interpolation prefilter
 const HORIZON = 30 // POLE ** 30 ≈ 1e-17: the prefilter's exponential tail

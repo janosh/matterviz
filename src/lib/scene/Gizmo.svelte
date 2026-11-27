@@ -3,15 +3,15 @@
   // camera to that axis. Replaces @threlte/extras' Gizmo, whose GLSL ShaderMaterials can't
   // compile on WebGPU. It draws into a corner viewport of the existing canvas after the main
   // render, so it costs no extra canvas and stays out of PNG exports (scene+camera only).
-  import type { Vec3 } from '#lib/math.js'
+  import type { Vec3 } from '#lib/math.ts'
   import { useParent, useTask, useThrelte } from '@threlte/core'
   import { getAbortSignal, untrack } from 'svelte'
   import * as THREE from 'three/webgpu'
   import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-  import { create_fly_to, DEFAULT_FLY_TO_DURATION_MS } from './fly-to'
-  import { viewer_engaged } from './wheel-zoom.svelte'
-  import type { GizmoAxisKey, GizmoAxisStyle, GizmoOptions } from './gizmo'
-  import { GIZMO_AXES, GIZMO_DEFAULT_STYLES, GIZMO_LAYOUT, gizmo_rect } from './gizmo'
+  import { create_fly_to, DEFAULT_FLY_TO_DURATION_MS } from './fly-to.ts'
+  import { viewer_engaged } from './wheel-zoom.svelte.ts'
+  import type { GizmoAxisKey, GizmoAxisStyle, GizmoOptions } from './gizmo.ts'
+  import { GIZMO_AXES, GIZMO_DEFAULT_STYLES, GIZMO_LAYOUT, gizmo_rect } from './gizmo.ts'
 
   let {
     visible: visible_prop,

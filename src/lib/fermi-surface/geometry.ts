@@ -1,15 +1,12 @@
 // Three.js geometry construction for Fermi isosurfaces
-import {
-  compute_scalar_range,
-  set_vertex_colors,
-  type VertexColorOptions,
-} from '#lib/isosurface/coloring.js'
-import type { Vec2 } from '#lib/math.js'
-import { indexed_mesh_geometry } from '#lib/scene/geometry.svelte.js'
-import type { HitFace } from '#lib/scene/props.svelte.js'
+import { compute_scalar_range, set_vertex_colors } from '#lib/isosurface/coloring.ts'
+import type { VertexColorOptions } from '#lib/isosurface/coloring.ts'
+import type { Vec2 } from '#lib/math.ts'
+import { indexed_mesh_geometry } from '#lib/scene/geometry.svelte.ts'
+import type { HitFace } from '#lib/scene/props.svelte.ts'
 import type { BufferGeometry } from 'three/webgpu'
-import type { BandGridData, FermiIsosurface, FermiSurfaceData, SpinChannel } from './types'
-import { vertex_count } from './types'
+import type { BandGridData, FermiIsosurface, FermiSurfaceData, SpinChannel } from './types.ts'
+import { vertex_count } from './types.ts'
 
 // Wrap a surface's typed arrays in an indexed BufferGeometry (buffers shared, not copied:
 // the surface already stores exactly the layout the GPU wants). Null when nothing is drawable.

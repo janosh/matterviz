@@ -3,7 +3,7 @@ import {
   get_resize_observer_count,
   mock_fullscreen,
   trigger_resize_observer,
-} from './setup'
+} from './setup.ts'
 import { expect, test, vi } from 'vite-plus/test'
 
 test.each([

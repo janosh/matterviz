@@ -4,11 +4,11 @@ import {
   PAGE_SCROLL_GAP_MS,
   WHEEL_ZOOM_HINT_MS,
   WheelZoomGate,
-} from '#lib/scene/wheel-zoom.svelte.js'
-import { host, type WheelZoomMode } from '#lib/host.js'
+} from '#lib/scene/wheel-zoom.svelte.ts'
+import { host, type WheelZoomMode } from '#lib/host.ts'
 import { flushSync } from 'svelte'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { mock_fullscreen } from '../setup'
+import { mock_fullscreen } from '../setup.ts'
 
 // Wheel timestamps a second apart unless a test passes its own, so no wheel reads as the tail
 // of the previous test's page scroll

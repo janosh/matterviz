@@ -2,7 +2,7 @@
 // split build's entry stays tiny and loads the widget code (anywidget.ts) on first use
 import type { Render } from 'anywidget/types'
 
-const load = () => import(`./anywidget`)
+const load = () => import(`./anywidget.ts`)
 
 const render: Render = async (props) => (await load()).default.render(props)
 

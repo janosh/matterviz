@@ -1,10 +1,10 @@
-import type { Vec2, Vec3 } from '#lib/math.js'
-import { band_point_meta, create_band_path_link } from '#lib/spectral/band-path-link.svelte.js'
-import type { BandHover } from '#lib/spectral/band-path-link.svelte.js'
-import type { BaseBandStructure } from '#lib/spectral/types.js'
+import type { Vec2, Vec3 } from '#lib/math.ts'
+import { band_point_meta, create_band_path_link } from '#lib/spectral/band-path-link.svelte.ts'
+import type { BandHover } from '#lib/spectral/band-path-link.svelte.ts'
+import type { BaseBandStructure } from '#lib/spectral/types.ts'
 import { flushSync } from 'svelte'
 import { afterEach, describe, expect, test } from 'vite-plus/test'
-import { IDENTITY_MATRIX3 } from '../test-fixtures'
+import { IDENTITY_MATRIX3 } from '../test-fixtures.ts'
 
 const roots: (() => void)[] = []
 afterEach(() => {

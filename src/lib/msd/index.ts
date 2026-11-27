@@ -1,6 +1,6 @@
-export { compute_msd_async } from './async-compute.svelte'
-export * from './compute-msd'
-export * from './collect'
+export { compute_msd_async } from './async-compute.svelte.ts'
+export * from './compute-msd.ts'
+export * from './collect.ts'
 export { default as MsdPlot } from './MsdPlot.svelte'
 export { default as TrajectoryMsdPane } from './TrajectoryMsdPane.svelte'
 

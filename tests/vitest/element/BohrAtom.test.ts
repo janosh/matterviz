@@ -1,7 +1,7 @@
 import BohrAtom from '#lib/element/BohrAtom.svelte'
 import { mount } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
-import { doc_query } from '../setup'
+import { doc_query } from '../setup.ts'
 
 describe(`BohrAtom`, () => {
   test.each([

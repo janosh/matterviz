@@ -1,5 +1,5 @@
 import { expect, type Locator, test } from '@playwright/test'
-import { require_bbox } from '../helpers'
+import { require_bbox } from '../helpers.ts'
 
 // The demo page has synthetic G(T) data in the "Temperature-Dependent Free Energies" section
 test.describe(`Temperature-dependent free energies`, () => {
@@ -9,7 +9,7 @@ test.describe(`Temperature-dependent free energies`, () => {
     })
     // synthetic data loads immediately once the section mounts
     await expect(page.locator(`.temp-grid`)).toBeVisible({ timeout: 30_000 })
-    await page.locator(`.temp-grid > .lazy-demo`).last().scrollIntoViewIfNeeded()
+    await page.locator(`.temp-grid > .lazy-mount`).last().scrollIntoViewIfNeeded()
   })
 
   const marker_positions = (diagram: Locator) => () =>

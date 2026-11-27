@@ -1,5 +1,5 @@
 // Tests for HKL plane slicing and trilinear interpolation
-import { create_volume_sampler, trilinear_interpolate } from '#lib/isosurface/sampling.js'
+import { create_volume_sampler, trilinear_interpolate } from '#lib/isosurface/sampling.ts'
 import {
   hkl_slice_plane,
   resolve_slice_cartesian_point,
@@ -8,15 +8,15 @@ import {
   slice_cell_polygon,
   upsample_volume,
   volume_center,
-} from '#lib/isosurface/slice.js'
-import type { CartesianPlane, PlaneSliceOptions } from '#lib/isosurface/slice.js'
-import type { VolumetricData } from '#lib/isosurface/types.js'
-import { create_volume_slice_settings } from '#lib/isosurface/slice-settings.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
+} from '#lib/isosurface/slice.ts'
+import type { CartesianPlane, PlaneSliceOptions } from '#lib/isosurface/slice.ts'
+import type { VolumetricData } from '#lib/isosurface/types.ts'
+import { create_volume_slice_settings } from '#lib/isosurface/slice-settings.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { flatten_grid } from '#lib/isosurface/grid.js'
-import * as math from '#lib/math.js'
-import { cubic_matrix, make_grid, make_linear_volume, make_volume } from '../test-fixtures'
+import { flatten_grid } from '#lib/isosurface/grid.ts'
+import * as math from '#lib/math.ts'
+import { cubic_matrix, make_grid, make_linear_volume, make_volume } from '../test-fixtures.ts'
 
 // Nested test grids flattened to the z-fastest storage the sampler reads
 const flat = (...args: Parameters<typeof make_grid>) => flatten_grid(make_grid(...args))

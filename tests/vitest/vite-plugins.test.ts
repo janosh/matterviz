@@ -7,7 +7,7 @@ import {
   three_compat_alias,
   vite_plugin_json_gz,
   vite_plugin_moyo_wasm_source,
-} from '../../src/vite-plugins'
+} from '../../src/vite-plugins.ts'
 
 const fixture_path = `${import.meta.dirname}/fixtures/file-viewer/all-viz-types.json.gz`
 const expected_data = JSON.parse(gunzipSync(readFileSync(fixture_path)).toString(`utf-8`))

@@ -1,54 +1,49 @@
 <script lang="ts">
-  import type { AxisConfig } from '#lib/plot/index.js'
-  import { get_convex_hull_defaults } from '#lib/settings.js'
+  import { type AxisConfig, PlotTooltip } from '#lib/plot/index.ts'
+  import { get_convex_hull_defaults } from '#lib/settings.ts'
   import { untrack } from 'svelte'
-  import { normalize_show_controls } from '#lib/controls.js'
-  import { SHORTCUTS, shortcut_attrs } from '#lib/shortcuts.js'
-  import type { create_canvas_interactions } from './canvas-interactions.svelte'
-  import { create_hull_selection } from './canvas-interactions.svelte'
+  import { normalize_show_controls } from '#lib/controls.ts'
+  import { SHORTCUTS } from '#lib/shortcuts.ts'
+  import { shortcut_attrs } from 'svelte-widgets/shortcuts'
+  import type { create_canvas_interactions } from './canvas-interactions.svelte.ts'
+  import { create_hull_selection } from './canvas-interactions.svelte.ts'
   import ClickFeedback from 'svelte-widgets/ClickFeedback.svelte'
   import DragOverlay from 'svelte-widgets/DragOverlay.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
   import { Reset } from 'svelte-widgets/icons'
-  import { ViewerChrome } from '#lib/layout/index.js'
+  import { ViewerChrome } from '#lib/layout/index.ts'
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import { json_source, svg_sources, type ExportSources } from '#lib/io/export.js'
+  import { json_source, figure_sources, type ExportSources } from '#lib/io/export.ts'
   import {
     csv_source,
     export_filename as chart_filename,
-  } from '#lib/plot/core/utils/chart-export.js'
-  import { PlotTooltip } from '#lib/plot/index.js'
-  import { sanitize_html } from '#lib/sanitize.js'
-  import { join_hover_link } from '#lib/tooltip/index.js'
-  import { first_duplicate } from '#lib/utils.js'
+  } from '#lib/plot/core/utils/chart-export.ts'
+  import { sanitize_html } from '#lib/sanitize.ts'
+  import { join_hover_link } from '#lib/tooltip/index.ts'
+  import { first_duplicate } from '#lib/utils.ts'
   import ConvexHullControls from './ConvexHullControls.svelte'
   import ConvexHullInfoPane from './ConvexHullInfoPane.svelte'
   import ConvexHullTooltip from './ConvexHullTooltip.svelte'
   import GasPressureControls from './GasPressureControls.svelte'
   import StructurePopup from './StructurePopup.svelte'
   import TemperatureSlider from './TemperatureSlider.svelte'
-  import type { HullFaceColorMode } from './types'
-  import { DEFAULT_GAS_TEMP, MAGNETIC_ORDERING_CATEGORY } from './types'
-  import { default_controls } from './index'
-  import {
-    type HullModel,
-    type ProbeSubmission,
-    probe_from_text,
-    to_model_composition,
-  } from './model'
+  import type { HullFaceColorMode } from './types.ts'
+  import { DEFAULT_GAS_TEMP, MAGNETIC_ORDERING_CATEGORY } from './types.ts'
+  import { default_controls, type BaseConvexHullProps, type Hull3DProps } from './index.ts'
+  import { probe_from_text, to_model_composition } from './model.ts'
+  import type { HullModel, ProbeSubmission } from './model.ts'
   import ConvexHull2D from './ConvexHull2D.svelte'
   import ConvexHullCanvas from './ConvexHullCanvas.svelte'
-  import type { BaseConvexHullProps, Hull3DProps } from './index'
   import MissingConvexHullData from './MissingConvexHullData.svelte'
-  import { create_hull_data_pipeline } from './hull-state.svelte'
-  import { build_hull_overlay, current_entry, HULL_STABILITY_TOL } from './helpers'
-  import type { HullProbe } from './helpers'
+  import { create_hull_data_pipeline } from './hull-state.svelte.ts'
+  import { build_hull_overlay, current_entry, HULL_STABILITY_TOL } from './helpers.ts'
+  import type { HullProbe } from './helpers.ts'
   import {
     decompose_hull_composition,
     normalize_hull_composition_keys,
-  } from './thermodynamics'
-  import type { CompositionType } from '#lib/composition/index.js'
-  import type { ElementSymbol } from '#lib/element/index.js'
+  } from './thermodynamics.ts'
+  import type { CompositionType } from '#lib/composition/index.ts'
+  import type { ElementSymbol } from '#lib/element/index.ts'
 
   // One public viewer infers dimensionality; renderers only handle their plot geometry.
   type ConvexHullProps = BaseConvexHullProps &
@@ -97,8 +92,6 @@
     show_controls,
     on_point_click,
     on_point_hover,
-    fullscreen_toggle = true,
-    enable_info_pane = true,
     allow_file_drop = true,
     on_file_load,
     enable_click_selection = true,
@@ -340,7 +333,7 @@
     }))
   const export_sources = $derived<ExportSources>({
     ...(dim === 2
-      ? svg_sources(() => wrapper?.querySelector<SVGSVGElement>(`:scope > svg`))
+      ? figure_sources(() => wrapper?.querySelector<SVGSVGElement>(`:scope > svg`))
       : {
           png: (png_dpi) => {
             if (!renderer) throw new Error(`Convex hull canvas has not rendered yet`)
@@ -408,7 +401,6 @@
   <ViewerChrome
     {controls_config}
     bind:fullscreen
-    {fullscreen_toggle}
     {wrapper}
     fullscreen_bg_css_var="--hull-bg-fullscreen"
     on_fullscreen_change={context?.recenter_camera}
@@ -420,14 +412,14 @@
         type="button"
         onclick={() => reset_all(context?.reset_camera)}
         {...dim === 2
-          ? shortcut_attrs(`hull_reset`)
+          ? shortcut_attrs(SHORTCUTS.hull_reset)
           : { title: SHORTCUTS.hull_reset.description }}
       >
         <Icon icon={Reset} />
       </button>
     {/if}
 
-    {#if enable_info_pane && phase_stats && controls_config.visible(`info-pane`)}
+    {#if phase_stats && controls_config.visible(`info-pane`)}
       <ConvexHullInfoPane
         bind:pane_open={info_pane_open}
         bind:probe_composition

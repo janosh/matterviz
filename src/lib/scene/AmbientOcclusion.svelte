@@ -10,7 +10,7 @@
   import { ao } from 'three/addons/tsl/display/GTAONode.js'
   import { pass, vec4 } from 'three/tsl'
   import { type Camera, type Node, RenderPipeline, type WebGPURenderer } from 'three/webgpu'
-  import { scene_lights_task, scene_renders } from './lighting'
+  import { scene_lights_task, scene_renders } from './lighting.ts'
 
   const { scene, camera, renderer, autoRender, autoRenderTask, renderStage, invalidate } =
     useThrelte<WebGPURenderer>()

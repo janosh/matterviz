@@ -1,14 +1,14 @@
 import InterfaceBuilder from '#lib/interface/InterfaceBuilder.svelte'
-import * as lattice_match from '#lib/interface/lattice-match.js'
-import { match_lattices, surface_frame } from '#lib/interface/lattice-match.js'
-import type { Heterostructure, LatticeMatchOptions } from '#lib/interface/types.js'
-import type { Vec2, Vec3 } from '#lib/math.js'
-import { make_slab } from '#lib/slab/make-slab.js'
-import type { Crystal } from '#lib/structure/index.js'
+import * as lattice_match from '#lib/interface/lattice-match.ts'
+import { match_lattices, surface_frame } from '#lib/interface/lattice-match.ts'
+import type { Heterostructure, LatticeMatchOptions } from '#lib/interface/types.ts'
+import type { Vec2, Vec3 } from '#lib/math.ts'
+import { make_slab } from '#lib/slab/make-slab.ts'
+import type { Crystal } from '#lib/structure/index.ts'
 import { flushSync } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, mount_in_test, mouse } from '../setup'
-import { make_crystal, fcc_cell } from '../test-fixtures'
+import { bind_props, doc_query, mount_in_test, mouse } from '../setup.ts'
+import { make_crystal, fcc_cell } from '../test-fixtures.ts'
 
 const fcc_slab = (lattice_const: number, element: string, hkl: Vec3 = [1, 0, 0]) =>
   make_slab(fcc_cell(lattice_const, element), hkl, { min_slab_thickness: 4 })

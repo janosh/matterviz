@@ -1,12 +1,10 @@
 <script lang="ts">
-  import type { ColorSchemeName } from '#lib/colors/index.js'
-  import { ELEMENT_COLOR_SCHEMES, perceived_brightness } from '#lib/colors/index.js'
-  import type { ElementSymbol } from '#lib/element/index.js'
-  import { element_by_symbol } from '#lib/element/index.js'
+  import type { ColorSchemeName } from '#lib/colors/index.ts'
+  import { ELEMENT_COLOR_SCHEMES, perceived_brightness } from '#lib/colors/index.ts'
+  import { type ElementSymbol, element_by_symbol } from '#lib/element/index.ts'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
-  import type { TooltipSide } from '#lib/plot/core/decorations/tooltip.js'
-  import { beside_rect } from '#lib/plot/core/decorations/tooltip.js'
-  import type { Rect } from '#lib/plot/core/layout.js'
+  import { type TooltipSide, beside_rect } from '#lib/plot/core/decorations/tooltip.ts'
+  import type { Rect } from '#lib/plot/core/layout.ts'
   import type { HTMLAttributes } from 'svelte/elements'
   import {
     AMOUNT_FORMAT,
@@ -14,9 +12,9 @@
     format_oxi_state,
     sort_by_electronegativity,
     sort_by_hill_notation,
-  } from './format'
-  import type { FormulaSpecies, OxiComposition } from './parse'
-  import { parse_formula_with_oxidation } from './parse'
+  } from './format.ts'
+  import type { FormulaSpecies, OxiComposition } from './parse.ts'
+  import { parse_formula_with_oxidation } from './parse.ts'
 
   type FormulaOrdering = `electronegativity` | `alphabetical` | `original` | `hill`
   let {

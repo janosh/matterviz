@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { wait_for_canvas_rendered, webgl_on_ci_for_tagged } from './helpers'
+import { wait_for_canvas_rendered, webgl_on_ci_for_tagged } from './helpers.ts'
 
 webgl_on_ci_for_tagged()
 

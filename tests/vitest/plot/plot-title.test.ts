@@ -1,7 +1,7 @@
-import { resolve_plot_title, type PlotTitleMeasure } from '#lib/plot/core/plot-title.js'
-import { clear_text_metrics_cache } from '#lib/plot/core/text-metrics.js'
+import { resolve_plot_title, type PlotTitleMeasure } from '#lib/plot/core/plot-title.ts'
+import { clear_text_metrics_cache } from '#lib/plot/core/text-metrics.ts'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { mock_canvas_context } from '../setup'
+import { mock_canvas_context } from '../setup.ts'
 
 const fixed_width_measure =
   (pixels_per_character: number): PlotTitleMeasure =>

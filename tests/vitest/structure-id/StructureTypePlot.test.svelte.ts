@@ -1,13 +1,13 @@
-import type { StructureIdResult } from '#lib/structure-id/index.js'
-import { compute_structure_id } from '#lib/structure-id/compute-structure-id.js'
+import type { StructureIdResult } from '#lib/structure-id/index.ts'
+import { compute_structure_id } from '#lib/structure-id/compute-structure-id.ts'
 import StructureTypePlot from '#lib/structure-id/StructureTypePlot.svelte'
-import * as async_compute from '#lib/structure-id/async-compute.svelte.js'
-import type { StructureInput } from '#lib/plot/core/structure-input.js'
+import * as async_compute from '#lib/structure-id/async-compute.svelte.ts'
+import type { StructureInput } from '#lib/plot/core/structure-input.ts'
 import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import { afterEach, describe, expect, expectTypeOf, test, vi } from 'vite-plus/test'
-import { bind_props, create_drop_event, mount_sized } from '../setup'
-import { BAD_ROW_CIF } from '../test-fixtures'
-import { make_bcc, make_fcc, make_hcp } from './lattices'
+import { bind_props, create_drop_event, mount_sized } from '../setup.ts'
+import { BAD_ROW_CIF } from '../test-fixtures.ts'
+import { make_bcc, make_fcc, make_hcp } from './lattices.ts'
 
 // Mounting BarPlot in happy-dom costs seconds, so every case here earns its mount
 describe(`StructureTypePlot`, () => {

@@ -1,7 +1,6 @@
-import type { CellVal } from 'svelte-widgets/table'
-import { compute_column_stats } from 'svelte-widgets/table'
-import type { D3InterpolateName } from '#lib/colors/index.js'
-import { make_cell_color_scale } from '#lib/table/index.js'
+import { type CellVal, compute_column_stats } from 'svelte-widgets/table'
+import type { D3InterpolateName } from '#lib/colors/index.ts'
+import { make_cell_color_scale } from '#lib/table/index.ts'
 import { describe, expect, it } from 'vite-plus/test'
 
 // Row, sort, filter and stats helpers are tested with DataTable in svelte-widgets; these cover

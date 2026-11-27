@@ -1,6 +1,6 @@
-import { full_data_extractor, structural_data_extractor } from '#lib/trajectory/extract.js'
+import { full_data_extractor, structural_data_extractor } from '#lib/trajectory/extract.ts'
 import { describe, expect, it } from 'vite-plus/test'
-import { make_trajectory_frame } from '../test-fixtures'
+import { make_trajectory_frame } from '../test-fixtures.ts'
 
 describe(`trajectory data extractors`, () => {
   const forces = [

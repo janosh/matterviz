@@ -1,6 +1,6 @@
 import { createRawSnippet } from 'svelte'
-import { create_scale } from '#lib/plot/core/scales.js'
-import type { Vec2 } from '#lib/math.js'
+import { create_scale } from '#lib/plot/core/scales.ts'
+import type { Vec2 } from '#lib/math.ts'
 import {
   add_sides,
   compute_marginal_curve,
@@ -13,16 +13,14 @@ import {
   marginal_value_scale,
   normalize_marginals,
   reserve_marginal_pad,
-} from '#lib/plot/core/marginals.js'
-import type {
-  MarginalSide,
-  MarginalCurve,
-  MarginalRenderContext,
-  MarginalSeriesCurve,
-  ResolvedMarginalConfig,
-} from '#lib/plot/core/marginals.js'
+  type MarginalSide,
+  type MarginalCurve,
+  type MarginalRenderContext,
+  type MarginalSeriesCurve,
+  type ResolvedMarginalConfig,
+} from '#lib/plot/core/marginals.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { make_rng } from '../numeric-helpers'
+import { make_rng } from '../numeric-helpers.ts'
 
 const resolved = (over: Partial<ResolvedMarginalConfig> = {}): ResolvedMarginalConfig => ({
   ...MARGINAL_DEFAULTS,

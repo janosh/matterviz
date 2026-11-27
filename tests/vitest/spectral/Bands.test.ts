@@ -1,9 +1,9 @@
-import type { Vec2, Vec3 } from '#lib/math.js'
-import type { AxisRanges } from '#lib/plot/core/types.js'
+import type { Vec2, Vec3 } from '#lib/math.ts'
+import type { AxisRanges } from '#lib/plot/core/types.ts'
 import Bands from '#lib/spectral/Bands.svelte'
-import type * as helpers from '#lib/spectral/helpers.js'
-import { build_point_metadata } from '#lib/spectral/helpers.js'
-import type { BandsSpinMode, BaseBandStructure, FrequencyUnit } from '#lib/spectral/types.js'
+import type * as helpers from '#lib/spectral/helpers.ts'
+import { build_point_metadata } from '#lib/spectral/helpers.ts'
+import type { BandsSpinMode, BaseBandStructure, FrequencyUnit } from '#lib/spectral/types.ts'
 import { type ComponentProps, flushSync, tick } from 'svelte'
 import { fromStore, writable } from 'svelte/store'
 import { beforeAll, describe, expect, it, vi } from 'vite-plus/test'
@@ -23,11 +23,11 @@ import {
   svg_rect,
   translate_of,
   expect_axis_titles_placed,
-} from '../setup'
-import { cubic_matrix, make_crystal } from '../test-fixtures'
+} from '../setup.ts'
+import { cubic_matrix, make_crystal } from '../test-fixtures.ts'
 
 // spied on to count the per-point work that builds a band series, which a restyle skips
-vi.mock(`#lib/spectral/helpers.js`, async (import_original) => {
+vi.mock(`#lib/spectral/helpers.ts`, async (import_original) => {
   const actual = await import_original<typeof helpers>()
   return { ...actual, build_point_metadata: vi.fn(actual.build_point_metadata) }
 })

@@ -5,16 +5,17 @@
     DataSeries,
     FacetPanel,
     FacetPanelContext,
-  } from '#lib/plot/index.js'
-  import { PLOT_COLORS } from '#lib/colors/index.js'
-  import { array_extent } from '#lib/math.js'
-  import { FacetGrid, ScatterPlot } from '#lib/plot/index.js'
-  import { frequency_unit_label } from './frequency-units'
+  } from '#lib/plot/index.ts'
+  import { PLOT_COLORS } from '#lib/colors/index.ts'
+  import { hide_controls } from '#lib/controls.ts'
+  import { array_extent } from '#lib/math.ts'
+  import { FacetGrid, ScatterPlot } from '#lib/plot/index.ts'
+  import { frequency_unit_label } from './frequency-units.ts'
   import type {
     RamanChannel,
     TrajectorySpectrumCurve,
     TrajectorySpectroscopyResult,
-  } from './trajectory-spectroscopy'
+  } from './trajectory-spectroscopy.ts'
 
   let {
     result,
@@ -33,7 +34,7 @@
     selected_peak_idx?: number
     show_summary?: boolean
     frequency_range?: [number, number]
-  } & Omit<ScatterPlotOptions, `ref_lines` | `fullscreen` | `fullscreen_toggle`> = $props()
+  } & Omit<ScatterPlotOptions, `ref_lines` | `fullscreen`> = $props()
 
   interface SpectrumPanelDatum {
     kind: `ir` | `raman` | `vdos`
@@ -154,7 +155,7 @@
   <ScatterPlot
     {...rest}
     legend={spectroscopy_legend}
-    {show_controls}
+    show_controls={hide_controls(show_controls, `fullscreen`)}
     {series}
     on_point_click={(event) => {
       const peak_idx = event.metadata?.peak_idx
@@ -174,7 +175,6 @@
     }}
     styles={{ show_lines: true, show_points: true, ...rest.styles }}
     {facet_layout}
-    fullscreen_toggle={false}
     style="height: 100%; min-height: 0"
   />
 {/snippet}

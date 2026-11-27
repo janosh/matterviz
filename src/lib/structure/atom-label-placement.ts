@@ -1,8 +1,7 @@
-import type { Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import type { Camera } from 'three/webgpu'
-import { Matrix4 } from 'three/webgpu'
-import { BondFrame, bond_site_1, bond_site_2, type BondData } from './bond-rendering'
+import type { Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import { type Camera, Matrix4 } from 'three/webgpu'
+import { BondFrame, bond_site_1, bond_site_2, type BondData } from './bond-rendering.ts'
 
 const LABEL_OFFSET_EPS = 1e-9
 

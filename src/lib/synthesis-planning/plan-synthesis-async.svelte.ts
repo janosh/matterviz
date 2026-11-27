@@ -2,8 +2,8 @@
 // Async synthesis planning through a persistent worker. Requests with a custom gas provider stay
 // on the main thread because provider methods are not structured-cloneable.
 import { create_worker_client, type WorkerRequestOptions } from 'svelte-widgets/worker-client'
-import { plan_synthesis } from './plan'
-import type { SynthesisPlan, SynthesisPlanProgress, SynthesisPlanRequest } from './types'
+import { plan_synthesis } from './plan.ts'
+import type { SynthesisPlan, SynthesisPlanProgress, SynthesisPlanRequest } from './types.ts'
 
 const run_plan = create_worker_client<
   SynthesisPlanRequest,

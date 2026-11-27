@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { Vec3 } from '#lib/math.js'
-  import { DEFAULTS } from '#lib/settings.js'
+  import type { Vec3 } from '#lib/math.ts'
+  import { DEFAULTS } from '#lib/settings.ts'
   import { T } from '@threlte/core'
   import type { ComponentProps } from 'svelte'
-  import { arrow_axis_geometry } from './geometry'
-  import { resolve_arrow_size } from './vectors'
+  import { arrow_axis_geometry } from './geometry.ts'
+  import { resolve_arrow_size } from './vectors.ts'
 
   let {
     position,

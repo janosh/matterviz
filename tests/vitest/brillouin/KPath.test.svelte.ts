@@ -1,7 +1,7 @@
 // KPath against the recording Threlte stub (no WebGPU renderer)
 import KPath from '#lib/brillouin/KPath.svelte'
-import type { Vec2, Vec3 } from '#lib/math.js'
-import { TouchTaps } from '#lib/scene/interactivity.js'
+import type { Vec2, Vec3 } from '#lib/math.ts'
+import { TouchTaps } from '#lib/scene/interactivity.ts'
 import { type ComponentProps, flushSync, mount, unmount } from 'svelte'
 import {
   Color,
@@ -11,15 +11,15 @@ import {
   Vector3,
 } from 'three/webgpu'
 import { expect, test, vi } from 'vite-plus/test'
-import { threlte_stub } from '../isosurface/threlte-stub'
+import { threlte_stub } from '../isosurface/threlte-stub.ts'
 
 type KMarker = { position: Vec3; color: string }
 
 vi.mock(`@threlte/core`, async (original) =>
-  (await import(`../isosurface/threlte-stub`)).mock_threlte_core(original),
+  (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_core(original),
 )
 vi.mock(`@threlte/extras`, async () =>
-  (await import(`../isosurface/threlte-stub`)).mock_threlte_extras(),
+  (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_extras(),
 )
 
 // A segment hover reports its nearer endpoint's q-point, and the proxy's pick_rank lets it win

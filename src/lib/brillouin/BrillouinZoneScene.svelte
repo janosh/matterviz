@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { HIGHLIGHT } from '#lib/colors/index.js'
-  import type { Point2D, Vec2, Vec3 } from '#lib/math.js'
-  import { scene_interactivity, scene_key_walk, scene_pointer } from '#lib/scene/index.js'
-  import type { SceneControlProps, TapEvent, ThreltePointerEvent } from '#lib/scene/index.js'
-  import { DEFAULTS } from '#lib/settings.js'
-  import { mark_pin, type TooltipPin } from '#lib/tooltip/pin.svelte.js'
+  import { HIGHLIGHT } from '#lib/colors/index.ts'
+  import type { Point2D, Vec2, Vec3 } from '#lib/math.ts'
+  import { scene_interactivity, scene_key_walk, scene_pointer } from '#lib/scene/index.ts'
+  import type { SceneControlProps, TapEvent, ThreltePointerEvent } from '#lib/scene/index.ts'
+  import { DEFAULTS } from '#lib/settings.ts'
+  import { mark_pin, type TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import { T } from '@threlte/core'
   import {
     bz_fit_extent,
@@ -14,7 +14,7 @@
     k_lattice_inverse,
     bz_mark_sizes,
     k_space_size,
-  } from './geometry'
+  } from './geometry.ts'
   import KPath from './KPath.svelte'
   import KSpaceCamera from './KSpaceCamera.svelte'
   import PolyhedronMesh from './PolyhedronMesh.svelte'
@@ -25,7 +25,7 @@
     BZHover,
     IrreducibleBZData,
     KPathData,
-  } from './types'
+  } from './types.ts'
 
   let {
     bz_data,

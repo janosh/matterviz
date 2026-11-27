@@ -1,8 +1,8 @@
 import PhaseDiagramEditorPane from '#lib/phase-diagram/PhaseDiagramEditorPane.svelte'
 import { flushSync, mount, tick, unmount } from 'svelte'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { eutectic } from './fixtures/test-data'
-import { set_input } from '../setup'
+import { eutectic } from './fixtures/test-data.ts'
+import { set_input } from '../setup.ts'
 
 test.each([`edit`, `stale edit`, `read-only`, `dangling id`])(
   `editor handles %s with callback availability, stale-path and phase-id protection`,

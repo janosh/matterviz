@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'svelte'
-import type { ScatterPlotOptions } from '#lib/plot/index.js'
+import type { ScatterPlotOptions } from '#lib/plot/index.ts'
 import type Bands from './Bands.svelte'
 import type Dos from './Dos.svelte'
 
@@ -10,21 +10,21 @@ export { default as BandsAndDos } from './BandsAndDos.svelte'
 export { default as Cohp } from './Cohp.svelte'
 export { default as Dos } from './Dos.svelte'
 export { default as ElectronicStructure } from './ElectronicStructure.svelte'
-export * from './frequency-units'
-export * from './helpers'
-export * from './ir-raman'
-export * from './lobster'
-export * from './mode-values'
+export * from './frequency-units.ts'
+export * from './helpers.ts'
+export * from './ir-raman.ts'
+export * from './lobster.ts'
+export * from './mode-values.ts'
 export { default as IrRamanSpectrum } from './IrRamanSpectrum.svelte'
 export { default as PhononModeExplorer } from './PhononModeExplorer.svelte'
 export { default as PhononThermalPlot } from './PhononThermalPlot.svelte'
 export { default as TrajectorySpectroscopyPane } from './TrajectorySpectroscopyPane.svelte'
 export { default as TrajectorySpectrumPlot } from './TrajectorySpectrumPlot.svelte'
-export * from './parse-phonon-modes'
-export * from './phonon-modes'
-export * from './sweep'
+export * from './parse-phonon-modes.ts'
+export * from './phonon-modes.ts'
+export * from './sweep.ts'
 export { default as SweepTrends } from './SweepTrends.svelte'
-export * from './thermal'
+export * from './thermal.ts'
 export {
   compute_trajectory_spectroscopy,
   standard_masses_for_elements,
@@ -38,9 +38,9 @@ export {
   type TrajectorySpectroscopyOptions,
   type TrajectorySpectroscopyResult,
   type TrajectorySpectrumCurve,
-} from './trajectory-spectroscopy'
-export { compute_trajectory_spectroscopy_async } from './trajectory-spectroscopy-async.svelte'
-export type * from './types'
+} from './trajectory-spectroscopy.ts'
+export { compute_trajectory_spectroscopy_async } from './trajectory-spectroscopy-async.svelte.ts'
+export type * from './types.ts'
 
 // Paired viewers own data, hover markers and synchronized view state.
 type SpectralPlotOptions = Omit<

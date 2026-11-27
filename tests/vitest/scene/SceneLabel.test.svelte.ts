@@ -1,10 +1,10 @@
 import SceneLabel from '#lib/scene/SceneLabel.svelte'
 import { createRawSnippet, flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { threlte_stub } from '../isosurface/threlte-stub'
+import { threlte_stub } from '../isosurface/threlte-stub.ts'
 
 vi.mock(`@threlte/extras`, async () => ({
-  HTML: Reflect.get((await import(`../isosurface/threlte-stub`)).threlte_stub.T, `HTML`),
+  HTML: Reflect.get((await import(`../isosurface/threlte-stub.ts`)).threlte_stub.T, `HTML`),
 }))
 
 afterEach(() => threlte_stub.reset())

@@ -3,13 +3,13 @@
   import { format_num } from 'svelte-widgets/format'
   import Spinner from 'svelte-widgets/Spinner.svelte'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
-  import { ViewerPane, type ViewerPaneOptions } from '#lib/overlays/index.js'
-  import type { ParseProgress, TrajectoryRun } from '#lib/trajectory/index.js'
-  import { create_request_owner } from '#lib/trajectory/async-result.svelte.js'
+  import { ViewerPane, type ViewerPaneOptions } from '#lib/overlays/index.ts'
+  import type { ParseProgress, TrajectoryRun } from '#lib/trajectory/index.ts'
+  import { create_request_owner } from '#lib/trajectory/async-result.svelte.ts'
   import {
     DEFAULT_POSITION_STREAM_MAX_BYTES,
     suggest_frame_stride,
-  } from '#lib/trajectory/runs/accumulate.js'
+  } from '#lib/trajectory/runs/accumulate.ts'
   import { to_error, value_key } from 'svelte-widgets/utils'
   import {
     collect_trajectory_spectroscopy_input,
@@ -18,14 +18,14 @@
     RAMAN_SIGNAL_KEYS,
     spectroscopy_stream_channels,
     trajectory_signal_keys,
-  } from './spectroscopy-collect'
-  import { compute_trajectory_spectroscopy_async } from './trajectory-spectroscopy-async.svelte'
+  } from './spectroscopy-collect.ts'
+  import { compute_trajectory_spectroscopy_async } from './trajectory-spectroscopy-async.svelte.ts'
   import type {
     SpectroscopyPreprocessing,
     TrajectorySpectroscopyInput,
     TrajectorySpectroscopyOptions,
     TrajectorySpectroscopyResult,
-  } from './trajectory-spectroscopy'
+  } from './trajectory-spectroscopy.ts'
   import TrajectorySpectrumPlot from './TrajectorySpectrumPlot.svelte'
 
   let {

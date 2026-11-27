@@ -9,12 +9,11 @@ import {
   sankeyRight,
 } from 'd3-sankey'
 import type { SankeyLink as D3Link, SankeyNode as D3Node } from 'd3-sankey'
-import type { Vec2 } from '#lib/math.js'
-import { is_valid_index } from '#lib/math.js'
-import type { Orientation } from '#lib/plot/core/types.js'
-import { find_cycle } from '#lib/plot/core/utils/hierarchy-layout.js'
-import type { SankeyData, SankeyLink, SankeyNode, SankeyNodeAlign } from './sankey-types'
-import { DEFAULTS } from '#lib/settings.js'
+import { type Vec2, is_valid_index } from '#lib/math.ts'
+import type { Orientation } from '#lib/plot/core/types.ts'
+import { find_cycle } from '#lib/plot/core/utils/hierarchy-layout.ts'
+import type { SankeyData, SankeyLink, SankeyNode, SankeyNodeAlign } from './sankey-types.ts'
+import { DEFAULTS } from '#lib/settings.ts'
 
 // User-carried node props that survive the d3-sankey layout pass
 interface NodeExtra {

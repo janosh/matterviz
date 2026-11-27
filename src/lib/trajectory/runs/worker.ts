@@ -5,22 +5,22 @@
 //
 // MessagePort.postMessage takes no targetOrigin (that's window.postMessage).
 // oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
-import { frame_transfers, type NumericFrame, type FrameChannels } from '../frame'
-import type { DisplayFrame, FramePreparation } from '../prepare'
-import { FramePreparer, display_frame_transfers } from '../prepare'
+import { frame_transfers, type NumericFrame, type FrameChannels } from '../frame.ts'
+import type { DisplayFrame, FramePreparation } from '../prepare.ts'
+import { FramePreparer, display_frame_transfers } from '../prepare.ts'
 import { to_error } from 'svelte-widgets/utils'
-import { position_stream_transferables } from '../helpers'
+import { position_stream_transferables } from '../helpers.ts'
 import type {
   CollectPositionsOptions,
   ParseProgress,
   PositionStreamOptions,
   TrajectoryMetadata,
   TrajectoryPositionStream,
-} from '../index'
-import type { TrajectoryRun, TrajectoryRunSummary } from '../run'
-import { assert_frame_idx, disposed_error, run_fields_from_summary } from '../run'
-import { mirror_warning_collector, post_new_warnings } from '../parse/shared'
-import type { HotspotProgress, HotspotRequest, HotspotResult } from '../hotspots'
+} from '../index.ts'
+import type { TrajectoryRun, TrajectoryRunSummary } from '../run.ts'
+import { assert_frame_idx, disposed_error, run_fields_from_summary } from '../run.ts'
+import { mirror_warning_collector, post_new_warnings } from '../parse/shared.ts'
+import type { HotspotProgress, HotspotRequest, HotspotResult } from '../hotspots.ts'
 
 type RunPortMethod =
   | `read_frame`

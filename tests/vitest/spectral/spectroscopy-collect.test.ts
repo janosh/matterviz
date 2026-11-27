@@ -1,17 +1,17 @@
-import { make_site } from '#lib/structure/site.js'
-import { compute_trajectory_spectroscopy } from '#lib/spectral/trajectory-spectroscopy.js'
+import { make_site } from '#lib/structure/site.ts'
+import { compute_trajectory_spectroscopy } from '#lib/spectral/trajectory-spectroscopy.ts'
 import {
   collect_trajectory_spectroscopy_input,
   spectroscopy_stream_channels,
   trajectory_signal_keys,
-} from '#lib/spectral/spectroscopy-collect.js'
-import type { MemoryRunExtras, TrajectoryFrame, TrajectoryRun } from '#lib/trajectory/index.js'
-import { is_signal_descriptor } from '#lib/trajectory/run.js'
-import { open_trajectory } from '#lib/trajectory/open.js'
-import { trajectory_from_frames } from '#lib/trajectory/runs/memory.js'
+} from '#lib/spectral/spectroscopy-collect.ts'
+import type { MemoryRunExtras, TrajectoryFrame, TrajectoryRun } from '#lib/trajectory/index.ts'
+import { is_signal_descriptor } from '#lib/trajectory/run.ts'
+import { open_trajectory } from '#lib/trajectory/open.ts'
+import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
-import { IDENTITY_MATRIX3 } from '../test-fixtures'
-import { make_torch_sim_signal_buffer } from '../trajectory/fixtures'
+import { IDENTITY_MATRIX3 } from '../test-fixtures.ts'
+import { make_torch_sim_signal_buffer } from '../trajectory/fixtures.ts'
 
 const N_FRAMES = 8
 const every_step = Array.from({ length: N_FRAMES }, (_unused, frame_idx) => frame_idx)

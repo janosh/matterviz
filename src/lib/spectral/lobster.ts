@@ -4,14 +4,14 @@
 // DOSCAR.lobster (total and projected DOS), plus the mapping from integrated values onto a
 // structure's bonds.
 // Layouts follow pymatgen.io.lobster.outputs (Cohpcar, Icohplist, Doscar) and the LOBSTER manual.
-import { strip_compression_extensions } from '#lib/io/decompress.js'
-import { add, create_frac_to_cart, subtract, type Vec3 } from '#lib/math.js'
-import type { AnyStructure, BondPair } from '#lib/structure/index.js'
-import { bond_at, type BondData } from '#lib/structure/bond-rendering.js'
-import { is_structure_file } from '#lib/structure/format-detect.js'
-import { parse_structure_file } from '#lib/structure/parse.js'
-import { get_orig_site_idx, get_site } from '#lib/structure/site.js'
-import type { ElectronicDos } from './types'
+import { strip_compression_extensions } from '#lib/io/decompress.ts'
+import { add, create_frac_to_cart, subtract, type Vec3 } from '#lib/math.ts'
+import type { AnyStructure, BondPair } from '#lib/structure/index.ts'
+import { bond_at, type BondData } from '#lib/structure/bond-rendering.ts'
+import { is_structure_file } from '#lib/structure/format-detect.ts'
+import { parse_structure_file } from '#lib/structure/parse.ts'
+import { get_orig_site_idx, get_site } from '#lib/structure/site.ts'
+import type { ElectronicDos } from './types.ts'
 
 // COHP: Hamilton-weighted populations (eV), negative where bonding. COOP: overlap-weighted
 // (dimensionless), positive where bonding. COBI: bond index (dimensionless), positive bonding.

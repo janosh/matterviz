@@ -1,8 +1,8 @@
-import { create_collapsible_legend } from '#lib/plot/core/collapsible-legend.js'
+import { create_collapsible_legend } from '#lib/plot/core/collapsible-legend.ts'
 import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
 import { flushSync } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
-import { mount_sized, mouse } from '../setup'
+import { mount_sized, mouse } from '../setup.ts'
 
 describe(`create_collapsible_legend`, () => {
   // `scope` keeps a sibling figure's legend from counting as inside

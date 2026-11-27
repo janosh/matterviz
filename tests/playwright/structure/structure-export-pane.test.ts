@@ -5,7 +5,7 @@ import {
   goto_structure_test,
   open_structure_export_pane,
   webgl_on_ci_for_tagged,
-} from '../helpers'
+} from '../helpers.ts'
 
 webgl_on_ci_for_tagged()
 

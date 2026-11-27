@@ -1,22 +1,22 @@
 // The shared chrome every whole-trajectory analysis pane (MSD, VACF, ...) is built on: the
 // timestep seeding, stride normalisation, indexed-trajectory warnings and stale-state rules
 // are tested once here against a stub collector rather than once per analysis.
-import type { ParseProgress, TrajectoryFrame, TrajectoryRun } from '#lib/trajectory/index.js'
-import type { AnalysisCollectOptions, AnalysisPaneContext } from '#lib/trajectory/analysis.js'
+import type { ParseProgress, TrajectoryFrame, TrajectoryRun } from '#lib/trajectory/index.ts'
+import type { AnalysisCollectOptions, AnalysisPaneContext } from '#lib/trajectory/analysis.ts'
 import TrajectoryAnalysisPane from '#lib/trajectory/TrajectoryAnalysisPane.svelte'
-import { collect_msd_positions } from '#lib/msd/collect.js'
-import { TrajectoryProperties } from '#lib/trajectory/run.js'
-import { trajectory_from_frames } from '#lib/trajectory/runs/memory.js'
+import { collect_msd_positions } from '#lib/msd/collect.ts'
+import { TrajectoryProperties } from '#lib/trajectory/run.ts'
+import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import {
   analysis_frame_times,
   analysis_step_interval,
   suggest_analysis_frame_stride,
-} from '#lib/trajectory/analysis.js'
+} from '#lib/trajectory/analysis.ts'
 import { to_error } from 'svelte-widgets/utils'
 import { type ComponentProps, createRawSnippet, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, settle, set_input } from '../setup'
-import { make_frame, make_run } from '../test-fixtures'
+import { bind_props, doc_query, settle, set_input } from '../setup.ts'
+import { make_frame, make_run } from '../test-fixtures.ts'
 
 const frame_only_run = (n_frames: number): TrajectoryRun => {
   const { collect_positions: _collect_positions, ...run } = make_run(n_frames)

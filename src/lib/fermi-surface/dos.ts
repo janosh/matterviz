@@ -1,6 +1,6 @@
-import { scalar_grid_strides } from '#lib/isosurface/grid.js'
-import type { ElectronicDos } from '#lib/spectral/types.js'
-import type { BandGridData } from './types'
+import { scalar_grid_strides } from '#lib/isosurface/grid.ts'
+import type { ElectronicDos } from '#lib/spectral/types.ts'
+import type { BandGridData } from './types.ts'
 
 // Gaussians are summed out to this many sigma (the tail beyond holds 6e-7 of the weight)
 const GAUSSIAN_CUTOFF = 5

@@ -6,21 +6,20 @@
     count_atoms_in_composition,
     get_electro_neg_formula,
     get_reduced_formula,
-  } from '#lib/composition/index.js'
-  import type { InfoPaneCard } from '#lib/overlays/index.js'
+  } from '#lib/composition/index.ts'
+  import type { InfoPaneCard } from '#lib/overlays/index.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import Histogram from '#lib/plot/histogram/Histogram.svelte'
-  import type { Column } from '#lib/table/index.js'
-  import { TABLE_EXPORT_FORMATS } from '#lib/table/index.js'
+  import { type Column, TABLE_EXPORT_FORMATS } from '#lib/table/index.ts'
   import HeatmapTable from '#lib/table/HeatmapTable.svelte'
-  import { join_hover_link } from '#lib/tooltip/index.js'
+  import { join_hover_link } from '#lib/tooltip/index.ts'
   import { escape_html } from 'svelte-widgets/utils'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
-  import { get_arity, is_on_hull, visible_entries as filter_visible } from './helpers'
-  import type { HullModel } from './model'
-  import type { EntryCategoryConfig, PhaseArityField } from './types'
-  import { MAGNETIC_ORDERING_CATEGORY } from './types'
+  import { get_arity, is_on_hull, visible_entries as filter_visible } from './helpers.ts'
+  import type { HullModel } from './model.ts'
+  import type { EntryCategoryConfig, PhaseArityField } from './types.ts'
+  import { MAGNETIC_ORDERING_CATEGORY } from './types.ts'
 
   type ModelEntry = HullModel[`entries`][number]
 

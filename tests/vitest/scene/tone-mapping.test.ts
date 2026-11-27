@@ -6,10 +6,10 @@ import {
   UNTONE_GUESS,
   UNTONE_MATRICES,
   UNTONE_NEWTON_STEPS,
-} from '#lib/scene/tone-mapping.js'
-import type { Vec3 } from '#lib/math.js'
+} from '#lib/scene/tone-mapping.ts'
+import type { Vec3 } from '#lib/math.ts'
 import { expect, test } from 'vite-plus/test'
-import { make_rng } from '../numeric-helpers'
+import { make_rng } from '../numeric-helpers.ts'
 
 type Columns = readonly (readonly number[])[]
 // mat3(vec3 columns) * vec

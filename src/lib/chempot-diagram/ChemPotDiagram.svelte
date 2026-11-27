@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { plural } from '#lib/labels.js'
+  import { plural } from '#lib/labels.ts'
   import ChemPotDiagram2D from './ChemPotDiagram2D.svelte'
   import ChemPotDiagram3D from './ChemPotDiagram3D.svelte'
   import ChemPotLegend from './ChemPotLegend.svelte'
-  import { entry_elements, get_ternary_combinations } from './compute'
-  import type { ChemPotDiagramProps, ChemPotHoverInfo } from './types'
-  import { CHEMPOT_DEFAULTS } from './types'
+  import { entry_elements, get_ternary_combinations } from './compute.ts'
+  import type { ChemPotDiagramProps, ChemPotHoverInfo } from './types.ts'
+  import { CHEMPOT_DEFAULTS } from './types.ts'
 
   let {
     entries = [],

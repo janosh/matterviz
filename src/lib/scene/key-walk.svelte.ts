@@ -4,18 +4,18 @@
 // leaving). Keys pick up from the pointer's hover. Each step replays the target's handlers, so
 // keyboard users get the mouse's tooltip, HoverHighlight and on_*_hover payload, and the
 // viewer's live region announces the target.
-import type { Vec3 } from '#lib/math.js'
+import type { Vec3 } from '#lib/math.ts'
 import {
   focus_left,
   is_activation_key,
   step_point_cursor,
-} from '#lib/plot/core/interactions.js'
+} from '#lib/plot/core/interactions.ts'
 import { useThrelte } from '@threlte/core'
 import { getContext, setContext } from 'svelte'
 import { on } from 'svelte/events'
 import { is_modifier_chord } from 'svelte-widgets/shortcuts'
 import { Vector3 } from 'three/webgpu'
-import type { ThreltePointerEvent } from './props.svelte'
+import type { ThreltePointerEvent } from './props.svelte.ts'
 
 export type KeyWalkOptions<T> = {
   // in walk order; any array-like, so a million-marker scene can walk its key column as is

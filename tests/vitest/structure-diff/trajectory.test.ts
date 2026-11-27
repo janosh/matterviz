@@ -1,9 +1,9 @@
-import { type Matrix3x3, mulberry32, type Vec3 } from '#lib/math.js'
-import type { Crystal } from '#lib/structure/index.js'
-import { compute_structure_diff } from '#lib/structure-diff/compute.js'
-import { trajectory_diffs } from '#lib/structure-diff/trajectory.js'
+import { type Matrix3x3, mulberry32, type Vec3 } from '#lib/math.ts'
+import type { Crystal } from '#lib/structure/index.ts'
+import { compute_structure_diff } from '#lib/structure-diff/compute.ts'
+import { trajectory_diffs } from '#lib/structure-diff/trajectory.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { cubic_matrix, make_crystal, make_position_stream } from '../test-fixtures'
+import { cubic_matrix, make_crystal, make_position_stream } from '../test-fixtures.ts'
 
 // Six frames of a 4-atom cell: a seeded random walk on top of a -0.3 Å/frame drift along x
 // that carries atom 0 across the a face, positions wrapped into each frame's cell

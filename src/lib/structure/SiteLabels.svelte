@@ -6,19 +6,16 @@
   // species and/or index (or a caller's atom_label snippet) and are offset away
   // from the site's bonds.
   import { format_num } from 'svelte-widgets/format'
-  import type { Vec3 } from '#lib/math.js'
-  import type { AnyStructure, Site } from '#lib/structure/index.js'
+  import type { Vec3 } from '#lib/math.ts'
+  import type { AnyStructure, Site } from '#lib/structure/index.ts'
   import { T, useTask, useThrelte } from '@threlte/core'
   import type { Snippet } from 'svelte'
   import { Group } from 'three/webgpu'
-  import {
-    type LabelPlacement,
-    LabelProjector,
-    site_label_offsets,
-  } from './atom-label-placement'
-  import type { SiteAnchor } from './atom-groups'
-  import type { BondData } from './bond-rendering'
-  import { get_site } from './site'
+  import { LabelProjector, site_label_offsets } from './atom-label-placement.ts'
+  import type { LabelPlacement } from './atom-label-placement.ts'
+  import type { SiteAnchor } from './atom-groups.ts'
+  import type { BondData } from './bond-rendering.ts'
+  import { get_site } from './site.ts'
 
   let {
     entries,

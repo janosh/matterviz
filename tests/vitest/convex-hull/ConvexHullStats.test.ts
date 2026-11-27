@@ -1,6 +1,6 @@
 import ConvexHullStats from '#lib/convex-hull/ConvexHullStats.svelte'
 import ConvexHullInfoPane from '#lib/convex-hull/ConvexHullInfoPane.svelte'
-import type { ConvexHullEntry, PhaseStats } from '#lib/convex-hull/types.js'
+import type { ConvexHullEntry, PhaseStats } from '#lib/convex-hull/types.ts'
 import { flushSync, mount, type ComponentProps } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
@@ -9,7 +9,7 @@ import {
   limit_math_spread,
   mock_object_url,
   set_select,
-} from '../setup'
+} from '../setup.ts'
 
 const mock_stats = (overrides: Partial<PhaseStats> = {}): PhaseStats => ({
   total: 100,

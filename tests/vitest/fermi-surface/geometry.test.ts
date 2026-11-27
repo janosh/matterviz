@@ -8,15 +8,15 @@ import {
   build_isosurface_geometry,
   nearest_face_vertex,
   visible_isosurfaces,
-} from '#lib/fermi-surface/geometry.js'
-import type { BandEnergyGrid, FermiIsosurface } from '#lib/fermi-surface/types.js'
-import type { VertexColorOptions } from '#lib/isosurface/coloring.js'
-import { css_to_linear_rgb } from '#lib/scene/colors.js'
-import { get_d3_interpolator } from '#lib/colors/index.js'
-import type { Vec3 } from '#lib/math.js'
+} from '#lib/fermi-surface/geometry.ts'
+import type { BandEnergyGrid, FermiIsosurface } from '#lib/fermi-surface/types.ts'
+import type { VertexColorOptions } from '#lib/isosurface/coloring.ts'
+import { css_to_linear_rgb } from '#lib/scene/colors.ts'
+import { get_d3_interpolator } from '#lib/colors/index.ts'
+import type { Vec3 } from '#lib/math.ts'
 import type { BufferAttribute } from 'three/webgpu'
 import { describe, expect, onTestFinished, test } from 'vite-plus/test'
-import { make_fermi_isosurface, make_fermi_surface } from '../test-fixtures'
+import { make_fermi_isosurface, make_fermi_surface } from '../test-fixtures.ts'
 
 // Unit-square sheet at z=0 plus one vertex lifted to z=1
 const vertices: Vec3[] = [

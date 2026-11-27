@@ -2,24 +2,24 @@
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { clamp } from 'svelte-widgets/utils'
   import { create_delayed_flag } from 'svelte-widgets/effects'
-  import { viewer_keys } from '#lib/shortcuts.js'
+  import { viewer_keys } from 'svelte-widgets/attachments'
   import { ContentCut, Filter } from 'svelte-widgets/icons'
-  import { get_formula_label_segments } from '#lib/composition/formula-markup.js'
-  import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.js'
+  import { get_formula_label_segments } from '#lib/composition/formula-markup.ts'
+  import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.ts'
   import TemperatureSlider from '#lib/convex-hull/TemperatureSlider.svelte'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import Spinner from 'svelte-widgets/Spinner.svelte'
-  import type { ExportSection } from '#lib/io/index.js'
-  import { json_source, type ExportSources } from '#lib/io/export.js'
+  import type { ExportSection } from '#lib/io/index.ts'
+  import { json_source, type ExportSources } from '#lib/io/export.ts'
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import { ViewerChrome } from '#lib/layout/index.js'
+  import { ViewerChrome } from '#lib/layout/index.ts'
   import LiveMessage from 'svelte-widgets/LiveMessage.svelte'
-  import { ViewerPane } from '#lib/overlays/index.js'
-  import { HIGHLIGHT } from '#lib/colors/index.js'
-  import type { Vec3 } from '#lib/math.js'
-  import { add, array_extent, merge_coplanar_triangles, subtract } from '#lib/math.js'
-  import { ScatterPlot3DControls } from '#lib/plot/index.js'
-  import type { ThreltePointerEvent } from '#lib/scene/index.js'
+  import { ViewerPane } from '#lib/overlays/index.ts'
+  import { HIGHLIGHT } from '#lib/colors/index.ts'
+  import type { Vec3 } from '#lib/math.ts'
+  import { add, array_extent, merge_coplanar_triangles, subtract } from '#lib/math.ts'
+  import { ScatterPlot3DControls } from '#lib/plot/index.ts'
+  import type { ThreltePointerEvent } from '#lib/scene/index.ts'
   import {
     clear_pan_offset,
     create_renderer,
@@ -28,40 +28,39 @@
     wheel_zoom_gate,
     positions_geometry,
     webgpu_available,
-  } from '#lib/scene/index.js'
+  } from '#lib/scene/index.ts'
   import type {
     AxisConfig3D,
     CameraProjection3D,
     DisplayConfig3D,
-  } from '#lib/plot/core/types.js'
-  import { get_3d_auto_ranges } from '#lib/plot/scatter-3d/scene-coords.js'
+  } from '#lib/plot/core/types.ts'
+  import { get_3d_auto_ranges } from '#lib/plot/scatter-3d/scene-coords.ts'
   import { Canvas } from '@threlte/core'
-  import type { ComponentProps } from 'svelte'
-  import { onDestroy, onMount, untrack } from 'svelte'
+  import { type ComponentProps, onDestroy, onMount, untrack } from 'svelte'
   import * as THREE from 'three/webgpu'
   import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
-  import { rescale_zoom_to_fit } from './camera'
+  import { rescale_zoom_to_fit } from './camera.ts'
   import ChemPotControls from './ChemPotControls.svelte'
   import ChemPotLegend from './ChemPotLegend.svelte'
   import ChemPotScene3D from './ChemPotScene3D.svelte'
   import ChemPotSlices, { slice_label } from './ChemPotSlices.svelte'
   import ChemPotTooltip from './ChemPotTooltip.svelte'
-  import { TooltipPin } from '#lib/tooltip/pin.svelte.js'
+  import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import {
     CHEMPOT_COLOR_MODE_OPTIONS,
     container_pointer,
     create_chempot_state,
     domain_formula_text,
     highlight_key_of,
-  } from './controls-state.svelte'
+  } from './controls-state.svelte.ts'
   import {
     chempot_png_blob,
     chempot_svg_string,
     export_glb_file,
     get_view_settings,
     occlude_tick_labels,
-  } from './export'
-  import type { VisibleDomainLabel } from './compute'
+  } from './export.ts'
+  import type { VisibleDomainLabel } from './compute.ts'
   import {
     assign_faces_to_domains,
     bbox_diagonal,
@@ -78,9 +77,9 @@
     strip_closing_faces,
     swizzle_to_render,
     vertex_mean,
-  } from './compute'
-  import type { ChemPotDiagramProps, ChemPotHoverInfo3D } from './types'
-  import { CHEMPOT_DEFAULTS } from './types'
+  } from './compute.ts'
+  import type { ChemPotDiagramProps, ChemPotHoverInfo3D } from './types.ts'
+  import { CHEMPOT_DEFAULTS } from './types.ts'
 
   type SceneProps = ComponentProps<typeof ChemPotScene3D>
   // Domain geometry in data coords, edges as point pairs so they swizzle with the current axis
@@ -111,7 +110,7 @@
     tooltip,
   }: ChemPotDiagramProps & {
     show_controls?: ShowControlsProp<
-      `controls` | `fullscreen` | `export` | `formulas` | `slice`
+      `controls` | `fullscreen` | `export-pane` | `formulas` | `slice`
     >
   } = $props()
   let wrapper = $state<HTMLDivElement>()
@@ -948,16 +947,14 @@
         {
           label: `View`,
           hint: `Camera and display settings as JSON`,
-          on_download: ({ filename, save }) =>
-            save(
+          on_download: async ({ filename, open }) =>
+            (await open(`${filename}-view.json`, `application/json`))(
               JSON.stringify(current_view_settings(), null, 2),
-              `${filename}-view.json`,
-              `application/json`,
             ),
         },
         {
           label: `GLB`,
-          on_download: ({ filename, save }) =>
+          on_download: (context) =>
             export_glb_file(
               {
                 hull_geometry: colored_hull_geometry,
@@ -966,8 +963,8 @@
                 formula_meshes: formula_mesh_data,
                 formula_edges: formula_edge_data,
               },
-              filename,
-              save,
+              context.filename,
+              context,
             ),
         },
       ],
@@ -1070,7 +1067,7 @@
     {wrapper}
     fullscreen_bg_css_var="--chempot-3d-bg-fullscreen"
   >
-    {#if controls_config.visible(`export`)}
+    {#if controls_config.visible(`export-pane`)}
       <ExportPane
         filename={export_basename}
         bind:export_pane_open={export_pane.get, export_pane.set}

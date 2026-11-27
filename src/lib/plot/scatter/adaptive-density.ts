@@ -1,14 +1,14 @@
 import { clamp } from 'svelte-widgets/utils'
-import { zero_if_negligible } from '#lib/labels.js'
-import { partition_point, type Point2D, type Vec2 } from '#lib/math.js'
+import { zero_if_negligible } from '#lib/labels.ts'
+import { partition_point, type Point2D, type Vec2 } from '#lib/math.ts'
 import {
   axis_transform,
   range_bounds,
   validate_log_range,
-} from '#lib/plot/core/interactions.js'
-import type { Rect } from '#lib/plot/core/layout.js'
-import type { ColorScale, ScaleType } from '#lib/plot/core/types.js'
-import { assert_series_lengths, get_scale_type_name } from '#lib/plot/core/types.js'
+} from '#lib/plot/core/interactions.ts'
+import type { Rect } from '#lib/plot/core/layout.ts'
+import type { ColorScale, ScaleType } from '#lib/plot/core/types.ts'
+import { assert_series_lengths, get_scale_type_name } from '#lib/plot/core/types.ts'
 
 export type NumericArray = ArrayLike<number>
 

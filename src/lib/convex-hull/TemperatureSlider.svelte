@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { HTMLAttributes } from 'svelte/elements'
-  import { get_valid_temperature } from './helpers'
+  import { get_valid_temperature } from './helpers.ts'
   import VerticalSlider from './VerticalSlider.svelte'
 
   let {

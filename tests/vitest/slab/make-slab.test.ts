@@ -1,17 +1,17 @@
 import { format_num } from 'svelte-widgets/format'
-import type { Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import { enumerate_terminations, detect_layers } from '#lib/slab/terminations.js'
+import type { Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import { enumerate_terminations, detect_layers } from '#lib/slab/terminations.ts'
 import {
   interplanar_spacing,
   make_oriented_bulk,
   slab_basis_transform,
-} from '#lib/slab/lattice-basis.js'
-import { make_slab } from '#lib/slab/make-slab.js'
-import type { Slab } from '#lib/slab/index.js'
-import type { Crystal, Pbc, Site } from '#lib/structure/index.js'
-import { structure_map } from '#site/structures.js'
-import { analyze_structure_symmetry, point_group_rotations } from '#lib/symmetry/analyze.js'
+} from '#lib/slab/lattice-basis.ts'
+import { make_slab } from '#lib/slab/make-slab.ts'
+import type { Slab } from '#lib/slab/index.ts'
+import type { Crystal, Pbc, Site } from '#lib/structure/index.ts'
+import { structure_map } from '#site/structures.ts'
+import { analyze_structure_symmetry, point_group_rotations } from '#lib/symmetry/analyze.ts'
 import { beforeAll, describe, expect, test } from 'vite-plus/test'
 import {
   FCC_FACE_CENTRES,
@@ -19,7 +19,7 @@ import {
   fcc_cell,
   init_moyo_for_tests,
   make_rocksalt,
-} from '../test-fixtures'
+} from '../test-fixtures.ts'
 
 // Conventional cubic cells: exact fractional coordinates, so every expectation below can
 // be compared against a hand-derived analytic value rather than a stored number.

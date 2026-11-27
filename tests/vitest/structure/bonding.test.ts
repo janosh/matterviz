@@ -1,25 +1,25 @@
 import type { BondOrder, BondPair, ElementSymbol } from '#lib'
-import type { Vec3 } from '#lib/math.js'
-import type { AnyStructure, Crystal, StructureBond } from '#lib/structure/index.js'
-import type { BondEditState } from '#lib/structure/bonding.js'
-import { element_by_symbol } from '#lib/element/data.js'
-import * as bonding from '#lib/structure/bonding.js'
-import * as neighbor_list from '#lib/structure/neighbor-list.js'
-import { BondFrame, bond_neighbor_summary, pack_bonds } from '#lib/structure/bond-rendering.js'
-import { numeric_sites } from '#lib/structure/site.js'
+import type { Vec3 } from '#lib/math.ts'
+import type { AnyStructure, Crystal, StructureBond } from '#lib/structure/index.ts'
+import type { BondEditState } from '#lib/structure/bonding.ts'
+import { element_by_symbol } from '#lib/element/data.ts'
+import * as bonding from '#lib/structure/bonding.ts'
+import * as neighbor_list from '#lib/structure/neighbor-list.ts'
+import { BondFrame, bond_neighbor_summary, pack_bonds } from '#lib/structure/bond-rendering.ts'
+import { numeric_sites } from '#lib/structure/site.ts'
 import {
   create_numeric_md_frame,
   FrameView,
   materialize_frame,
   wrap_frame_coordinates,
-} from '#lib/trajectory/frame.js'
-import { compute_coordination_nums } from '#lib/coordination/compute-coordination.js'
-import * as math from '#lib/math.js'
-import { get_pbc_image_sites, type Pbc } from '#lib/structure/pbc.js'
-import { make_supercell } from '#lib/structure/supercell.js'
-import { test_molecules } from '#site/molecules.js'
+} from '#lib/trajectory/frame.ts'
+import { compute_coordination_nums } from '#lib/coordination/compute-coordination.ts'
+import * as math from '#lib/math.ts'
+import { get_pbc_image_sites, type Pbc } from '#lib/structure/pbc.ts'
+import { make_supercell } from '#lib/structure/supercell.ts'
+import { test_molecules } from '#site/molecules.ts'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { make_rng } from '../numeric-helpers'
+import { make_rng } from '../numeric-helpers.ts'
 import {
   cubic_matrix,
   FCC_FACE_CENTRES,
@@ -28,8 +28,8 @@ import {
   make_molecule,
   make_rocksalt,
   make_struct,
-} from '../test-fixtures'
-import type { SimpleSite } from '../test-fixtures'
+} from '../test-fixtures.ts'
+import type { SimpleSite } from '../test-fixtures.ts'
 
 const make_random_structure = (n_atoms: number, seed = 7): Crystal => {
   const elements = [`C`, `H`, `N`, `O`, `S`, `Fe`, `Na`, `Cl`]

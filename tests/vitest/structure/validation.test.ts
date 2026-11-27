@@ -4,9 +4,9 @@ import {
   is_crystal,
   is_periodic,
   lattice_unavailable_reason,
-} from '#lib/structure/validation.js'
+} from '#lib/structure/validation.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { cubic_matrix } from '../test-fixtures'
+import { cubic_matrix } from '../test-fixtures.ts'
 
 describe(`is_crystal`, () => {
   // oxfmt-ignore

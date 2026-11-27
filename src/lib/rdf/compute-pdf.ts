@@ -1,16 +1,15 @@
-import { compute_lattice_params } from '#lib/math.js'
-import type { PdfWeighting } from '#lib/scattering/index.js'
-import { pdf_scattering_weights } from '#lib/scattering/index.js'
-import type { AnyStructure, Crystal } from '#lib/structure/index.js'
+import { compute_lattice_params } from '#lib/math.ts'
+import { type PdfWeighting, pdf_scattering_weights } from '#lib/scattering/index.ts'
+import type { AnyStructure, Crystal } from '#lib/structure/index.ts'
 import { to_error } from 'svelte-widgets/utils'
-import { compute_all_pair_rdfs, compute_rdf, shell_volume } from './compute-rdf'
+import { compute_all_pair_rdfs, compute_rdf, shell_volume } from './compute-rdf.ts'
 import type {
   PdfPattern,
   RdfOptions,
   RdfPattern,
   TotalPdfOptions,
   TotalPdfPattern,
-} from './index'
+} from './index.ts'
 
 // PDF analysis needs the first peak resolved to ~0.01-0.02 Å, so the RDF defaults (15 Å over
 // 75 bins = 0.2 Å bins) are an order of magnitude too coarse. These constants sit BESIDE the

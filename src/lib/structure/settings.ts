@@ -1,10 +1,10 @@
-import { site_count } from './site'
+import { site_count } from './site.ts'
 import type { ComponentProps } from 'svelte'
 import type StructureScene from './StructureScene.svelte'
 import type Structure from './Structure.svelte'
 import type { HTMLAttributes } from 'svelte/elements'
-import type { DefaultSettings, ShowBonds } from '#lib/settings.js'
-import type { AnyStructure } from './index'
+import type { DefaultSettings, ShowBonds } from '#lib/settings.ts'
+import type { AnyStructure } from './index.ts'
 
 type SceneProps = ComponentProps<typeof StructureScene>
 
@@ -61,10 +61,8 @@ export type StructureOptions = Pick<
     | 'background_opacity'
     | 'show_controls'
     | 'persist_settings'
-    | 'fullscreen_toggle'
     | 'color_scheme'
     | 'atom_color_config'
-    | 'enable_info_pane'
     | 'analyze_symmetry'
     | 'png_dpi'
     | 'performance_mode'

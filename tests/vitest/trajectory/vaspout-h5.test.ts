@@ -1,25 +1,25 @@
-import { EV_PER_A3_TO_GPA } from '#lib/constants.js'
-import * as math from '#lib/math.js'
-import type { TrajectoryFrame } from '#lib/trajectory/index.js'
-import { full_data_extractor } from '#lib/trajectory/extract.js'
-import { open_trajectory } from '#lib/trajectory/open.js'
+import { EV_PER_A3_TO_GPA } from '#lib/constants.ts'
+import * as math from '#lib/math.ts'
+import type { TrajectoryFrame } from '#lib/trajectory/index.ts'
+import { full_data_extractor } from '#lib/trajectory/extract.ts'
+import { open_trajectory } from '#lib/trajectory/open.ts'
 import {
   VaspoutElectronicOnlyError,
   parse_vaspout_h5_file,
-} from '#lib/trajectory/parse/vaspout-h5.js'
-import { expand_ion_types } from '#lib/trajectory/helpers.js'
-import { with_h5_file } from '#lib/trajectory/parse/h5-utils.js'
-import { electronic_band_gap } from '#lib/spectral/helpers.js'
+} from '#lib/trajectory/parse/vaspout-h5.ts'
+import { expand_ion_types } from '#lib/trajectory/helpers.ts'
+import { with_h5_file } from '#lib/trajectory/parse/h5-utils.ts'
+import { electronic_band_gap } from '#lib/spectral/helpers.ts'
 import {
   line_mode_labels,
   read_vaspout_bands,
-} from '#lib/trajectory/parse/vaspout-electronic.js'
-import type { VaspoutElectronicData } from '#lib/trajectory/parse/vaspout-electronic.js'
-import { is_trajectory_file } from '#lib/trajectory/format-detect.js'
+} from '#lib/trajectory/parse/vaspout-electronic.ts'
+import type { VaspoutElectronicData } from '#lib/trajectory/parse/vaspout-electronic.ts'
+import { is_trajectory_file } from '#lib/trajectory/format-detect.ts'
 import type * as h5wasm from 'h5wasm'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { rejection_of } from '../setup'
-import { read_binary_test_file } from '../test-fixtures'
+import { rejection_of } from '../setup.ts'
+import { read_binary_test_file } from '../test-fixtures.ts'
 
 const VASPOUT_FIXTURE_DIR = `tests/vitest/fixtures/vasp-hdf5`
 const read_vaspout = (filename: string): ArrayBuffer =>

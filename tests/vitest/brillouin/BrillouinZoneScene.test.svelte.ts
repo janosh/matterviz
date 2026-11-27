@@ -2,13 +2,13 @@
 // (scene_interactivity), with the k-path outranking the IBZ wedge and the wedge the zone
 import BrillouinZone from '#lib/brillouin/BrillouinZone.svelte'
 import BrillouinZoneScene from '#lib/brillouin/BrillouinZoneScene.svelte'
-import { compute_brillouin_zone } from '#lib/brillouin/compute.js'
-import { face_anchors } from '#lib/brillouin/geometry.js'
-import { mark_pin } from '#lib/tooltip/pin.svelte.js'
-import type { BZHover, KPathData } from '#lib/brillouin/index.js'
-import { euclidean_dist, reciprocal_lattice } from '#lib/math.js'
-import { brighten_hex, faces_centroid } from '#lib/scene/index.js'
-import { DEFAULTS } from '#lib/settings.js'
+import { compute_brillouin_zone } from '#lib/brillouin/compute.ts'
+import { face_anchors } from '#lib/brillouin/geometry.ts'
+import { mark_pin } from '#lib/tooltip/pin.svelte.ts'
+import type { BZHover, KPathData } from '#lib/brillouin/index.ts'
+import { euclidean_dist, reciprocal_lattice } from '#lib/math.ts'
+import { brighten_hex, faces_centroid } from '#lib/scene/index.ts'
+import { DEFAULTS } from '#lib/settings.ts'
 import { flushSync, mount, unmount } from 'svelte'
 import { Vector3 } from 'three/webgpu'
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
@@ -17,19 +17,19 @@ import {
   scene_pin_driver,
   threlte_stub,
   touch_tap,
-} from '../isosurface/threlte-stub'
-import { mount_with_keys } from '../scene/mount'
-import { bind_props, doc_query, pin_cycle } from '../setup'
-import { cubic_matrix } from '../test-fixtures'
+} from '../isosurface/threlte-stub.ts'
+import { mount_with_keys } from '../scene/mount.ts'
+import { bind_props, doc_query, pin_cycle } from '../setup.ts'
+import { cubic_matrix } from '../test-fixtures.ts'
 
 vi.mock(`@threlte/core`, async (original) =>
-  (await import(`../isosurface/threlte-stub`)).mock_threlte_core(original),
+  (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_core(original),
 )
 const interactivity = vi.hoisted(() =>
   vi.fn((_options?: unknown) => ({ enabled: { set: vi.fn() } })),
 )
 vi.mock(`@threlte/extras`, async () =>
-  (await import(`../isosurface/threlte-stub`)).mock_threlte_extras(interactivity),
+  (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_extras(interactivity),
 )
 
 // a viewer's camera always draws the gizmo, which needs a real Threlte parent

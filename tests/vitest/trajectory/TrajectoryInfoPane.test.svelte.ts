@@ -3,12 +3,12 @@ import type {
   TrajectoryFrame,
   TrajectoryMetadata,
   TrajectoryRun,
-} from '#lib/trajectory/index.js'
-import { trajectory_from_frames } from '#lib/trajectory/runs/memory.js'
+} from '#lib/trajectory/index.ts'
+import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { mount, tick } from 'svelte'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { doc_query, set_input } from '../setup'
-import { make_crystal, with_property_rows } from '../test-fixtures'
+import { doc_query, set_input } from '../setup.ts'
+import { make_crystal, with_property_rows } from '../test-fixtures.ts'
 
 afterEach(() => {
   document.body.replaceChildren()

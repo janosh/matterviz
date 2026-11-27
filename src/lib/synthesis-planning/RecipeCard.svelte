@@ -1,16 +1,16 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { sanitize_formula } from '#lib/sanitize.js'
-  import { format_equation_html } from './format'
+  import { sanitize_formula } from '#lib/sanitize.ts'
+  import { format_equation_html } from './format.ts'
   import {
     format_model_conditions,
     format_recipe_text,
     RECIPE_ASSUMPTION_LABELS,
     RECIPE_ROLE_LABELS,
     rescale_route,
-  } from './recipe'
-  import { describe_downhill_windows } from './thermo'
-  import type { RecipeAssumptions, SynthesisRoute } from './types'
+  } from './recipe.ts'
+  import { describe_downhill_windows } from './thermo.ts'
+  import type { RecipeAssumptions, SynthesisRoute } from './types.ts'
   import { create_clipboard_feedback } from 'svelte-widgets/browser'
 
   let {

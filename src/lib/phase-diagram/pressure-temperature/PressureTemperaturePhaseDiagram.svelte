@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
-  import { DEFAULTS } from '#lib/settings.js'
+  import { DEFAULTS } from '#lib/settings.ts'
 
   // Zero lines off: 0 °C or 0 GPa is no reference on a phase diagram, and on a °C axis the
   // line would move with the unit
@@ -9,50 +9,51 @@
 </script>
 
 <script lang="ts">
-  import { format_label_html, format_label_svg } from '#lib/composition/formula-markup.js'
-  import { track_settings } from '#lib/controls.js'
-  import { symbol_map } from '#lib/labels.js'
-  import { PlotControls } from '#lib/plot/index.js'
-  import { sanitize_html, sanitize_svg } from '#lib/sanitize.js'
-  import { TooltipContent, TooltipValue } from '#lib/tooltip/index.js'
+  import { format_label_html, format_label_svg } from '#lib/composition/formula-markup.ts'
+  import { track_settings } from '#lib/controls.ts'
+  import { symbol_map } from '#lib/labels.ts'
+  import { PlotControls } from '#lib/plot/index.ts'
+  import { sanitize_html, sanitize_svg } from '#lib/sanitize.ts'
+  import { TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
   import { tooltip as hint } from 'svelte-widgets/attachments'
-  import { json_source } from '#lib/io/export.js'
+  import { json_source } from '#lib/io/export.ts'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
-  import { point_in_polygon, polygon_label_point, type Vec2 } from '#lib/math.js'
+  import { point_in_polygon, polygon_label_point, type Vec2 } from '#lib/math.ts'
   import {
     create_cartesian_frame,
     has_controls_row,
-  } from '#lib/plot/core/cartesian-frame.svelte.js'
+  } from '#lib/plot/core/cartesian-frame.svelte.ts'
   import CartesianFrame from '#lib/plot/core/components/CartesianFrame.svelte'
   import PlotAxes from '#lib/plot/core/components/PlotAxes.svelte'
   import PlotLegendLayer from '#lib/plot/core/components/PlotLegendLayer.svelte'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import ZeroLines from '#lib/plot/core/components/ZeroLines.svelte'
-  import type { ObstacleSeries } from '#lib/plot/core/decorations/index.js'
-  import { with_obstacle_frame } from '#lib/plot/core/decorations/index.js'
-  import { error_bar_path } from '#lib/plot/core/error-bars.js'
-  import { resolve_plot_display } from '#lib/plot/core/display.svelte.js'
-  import { pointer_pos } from '#lib/plot/core/interactions.js'
-  import { normalize_marginals } from '#lib/plot/core/marginals.js'
-  import { create_axis_scales } from '#lib/plot/core/scales.js'
+  import type { ObstacleSeries } from '#lib/plot/core/decorations/index.ts'
+  import { with_obstacle_frame } from '#lib/plot/core/decorations/index.ts'
+  import { error_bar_path } from '#lib/plot/core/error-bars.ts'
+  import { resolve_plot_display } from '#lib/plot/core/display.svelte.ts'
+  import { pointer_pos } from '#lib/plot/core/interactions.ts'
+  import { normalize_marginals } from '#lib/plot/core/marginals.ts'
+  import { create_axis_scales } from '#lib/plot/core/scales.ts'
   import type {
     AxisConfig,
     BasePlotProps,
+    CartesianPlotProps,
     DisplayConfig,
     LegendConfig,
     LegendItem,
     PanConfig,
-  } from '#lib/plot/core/types.js'
-  import { get_scale_type_name } from '#lib/plot/core/types.js'
-  import { DEFAULT_FONT_SPEC, measure_text_line } from '#lib/plot/core/text-metrics.js'
-  import { TooltipPin } from '#lib/tooltip/pin.svelte.js'
-  import { toggle_item } from '#lib/utils.js'
+  } from '#lib/plot/core/types.ts'
+  import { get_scale_type_name } from '#lib/plot/core/types.ts'
+  import { DEFAULT_FONT_SPEC, measure_text_line } from '#lib/plot/core/text-metrics.ts'
+  import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
+  import { toggle_item } from '#lib/utils.ts'
   import { symbol } from 'd3-shape'
   import { type Snippet, untrack } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
-  import type { TempUnit } from '../types'
-  import { convert_temp, generate_boundary_path, generate_region_path } from '../utils'
+  import type { TempUnit } from '../types.ts'
+  import { convert_temp, generate_boundary_path, generate_region_path } from '../utils.ts'
   import {
     convert_pressure,
     parse_pt_data,
@@ -62,15 +63,15 @@
     pressure_log_floor,
     pt_data_extent,
     pt_phase_colors,
-  } from './data'
-  import type { PixelSigma } from './geometry'
+  } from './data.ts'
+  import type { PixelSigma } from './geometry.ts'
   import {
     clip_polygon_to_rect,
     derive_regions,
     interpolate_at,
     nearest_on_polylines,
     uncertainty_band,
-  } from './geometry'
+  } from './geometry.ts'
   import type {
     PressureUnit,
     PtHoverInfo,
@@ -79,7 +80,7 @@
     PtPhaseDiagramTooltipProp,
     PtSpecialPointType,
     PtUncertaintyMode,
-  } from './types'
+  } from './types.ts'
 
   let {
     data,
@@ -110,7 +111,6 @@
     controls_toggle_props,
     controls_pane_props,
     fullscreen = $bindable(false),
-    fullscreen_toggle = true,
     wrapper = $bindable(),
     export_filename,
     export_formats,
@@ -120,7 +120,8 @@
     children,
     ...rest
   }: Omit<HTMLAttributes<HTMLDivElement>, `title` | `children`> &
-    Omit<BasePlotProps, `range_padding` | `hovered`> & {
+    Omit<BasePlotProps, `hovered`> &
+    Pick<CartesianPlotProps, `title`> & {
       // Pressure-temperature diagram to draw: phases, boundaries and special points with optional uncertainties.
       data?: PtPhaseDiagramData
       // Axis configs by quantity, whichever side swap_axes puts them on (label, ticks, format,
@@ -172,6 +173,7 @@
       // Extra controls-pane content above the built-in sections
       controls_extra?: Snippet
     } = $props()
+  const uid = $props.id()
 
   const BOUNDARY_HIT_PX = 6
   // Largest end-joining gap (fraction of the plot) traced regions pass without a warning
@@ -304,7 +306,7 @@
   })
 
   const frame = create_cartesian_frame({
-    controls_row: () => has_controls_row(show_controls, fullscreen_toggle),
+    controls_row: () => has_controls_row(show_controls),
     axes: () => ({ x: x_axis, x2: {}, y: y_axis, y2: {} }),
     auto_ranges: () => auto_ranges,
     has_x2: () => false,
@@ -319,7 +321,7 @@
     ref_lines: () => [],
     pan: () => pan,
     facet_layout: () => undefined,
-    clip_id_prefix: `pt-clip`,
+    clip_path_id: `pt-clip-${uid}`,
   })
   const no_marginals = normalize_marginals(false)
   const data_to_px = $derived.by(() => {
@@ -722,7 +724,6 @@
   aria-label="{pt_data?.system ? `${pt_data.system} ` : ``}pressure-temperature phase diagram"
   bind:fullscreen
   bind:wrapper
-  {fullscreen_toggle}
   {show_controls}
   marginals={no_marginals}
   marginal_series={[]}

@@ -1,14 +1,14 @@
 <script lang="ts">
   import NumberRangeInput from 'svelte-widgets/NumberRangeInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
-  import { DEFAULT_GAS_PRESSURES, type GasSpecies } from '#lib/convex-hull/types.js'
-  import type { Vec2 } from '#lib/math.js'
-  import { ControlPane } from '#lib/overlays/index.js'
-  import { ColorScaleSelect } from '#lib/plot/index.js'
+  import { DEFAULT_GAS_PRESSURES, type GasSpecies } from '#lib/convex-hull/types.ts'
+  import type { Vec2 } from '#lib/math.ts'
+  import { ControlPane } from '#lib/overlays/index.ts'
+  import { ColorScaleSelect } from '#lib/plot/index.ts'
   import type { ComponentProps } from 'svelte'
   import { tooltip } from 'svelte-widgets/attachments'
-  import { DEFAULT_N_SAMPLES } from './compute'
-  import type { FreeEnergyMode, FreeEnergySource, TernaryDisplay } from './types'
+  import { DEFAULT_N_SAMPLES } from './compute.ts'
+  import type { FreeEnergyMode, FreeEnergySource, TernaryDisplay } from './types.ts'
 
   let {
     controls_open = $bindable(false),

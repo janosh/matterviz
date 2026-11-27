@@ -1,8 +1,8 @@
 import ColorScaleSelect from '#lib/plot/core/components/ColorScaleSelect.svelte'
-import type { D3InterpolateName } from '#lib/colors/index.js'
+import type { D3InterpolateName } from '#lib/colors/index.ts'
 import { flushSync, mount } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, fire, mouse } from '../setup'
+import { bind_props, doc_query, fire, mouse } from '../setup.ts'
 
 describe(`ColorScaleSelect`, () => {
   test(`a caller style overrides the closed chip's min-width`, () => {

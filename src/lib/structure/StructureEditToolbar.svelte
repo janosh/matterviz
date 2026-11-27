@@ -2,12 +2,12 @@
   // Measure/edit mode picker plus the edit-atoms and edit-bonds toolbars (undo/redo, element
   // inputs, bond order and add/delete toggle). Every action goes through the session;
   // Structure.svelte keeps the keyboard shortcuts that drive the same operations.
-  import { ToolbarMenu } from '#lib/overlays/index.js'
+  import { ToolbarMenu } from '#lib/overlays/index.ts'
   import Icon from 'svelte-widgets/Icon.svelte'
   import { Angle, Edit, Link, Orbit, Redo, Reset, Ruler, Undo } from 'svelte-widgets/icons'
-  import { BOND_ORDER_OPTIONS } from './bonding'
-  import { MAX_SELECTED_SITES } from './measure'
-  import type { StructureSession } from './session.svelte'
+  import { BOND_ORDER_OPTIONS } from './bonding.ts'
+  import { MAX_SELECTED_SITES } from './measure.ts'
+  import type { StructureSession } from './session.svelte.ts'
 
   // `as const` keeps the modes literal: the click handlers assign them to the mode props
   const MEASURE_MODES = [

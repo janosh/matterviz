@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ChemicalElement } from '#lib/element/index.js'
+  import type { ChemicalElement } from '#lib/element/index.ts'
   import type { HTMLAttributes } from 'svelte/elements'
 
   let {

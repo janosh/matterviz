@@ -1,7 +1,7 @@
 import PropertyFilter from '#lib/layout/PropertyFilter.svelte'
 import { type ComponentProps, flushSync, mount } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, keydown, set_input } from '../setup'
+import { bind_props, doc_query, keydown, set_input } from '../setup.ts'
 
 describe(`PropertyFilter`, () => {
   const inputs = () => document.querySelectorAll<HTMLInputElement>(`input[type="number"]`)

@@ -6,7 +6,7 @@
 import { getContext, setContext } from 'svelte'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { Vector3 } from 'three/webgpu'
-import { flight_holds } from './fly-to'
+import { flight_holds } from './fly-to.ts'
 
 export type OrbitLink = { join: (controls: OrbitControls) => (() => void) | undefined }
 

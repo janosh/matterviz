@@ -1,15 +1,15 @@
 import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import TrajectoryHotspotPane from '#lib/trajectory/TrajectoryHotspotPane.svelte'
-import { trajectory_from_frames, type MemoryRunExtras } from '#lib/trajectory/runs/memory.js'
-import { create_trajectory_frame } from '#lib/trajectory/helpers.js'
+import { trajectory_from_frames, type MemoryRunExtras } from '#lib/trajectory/runs/memory.ts'
+import { create_trajectory_frame } from '#lib/trajectory/helpers.ts'
 import type {
   HotspotCoverage,
   HotspotRequest,
   HotspotResult,
-} from '#lib/trajectory/hotspots.js'
-import type { HotspotScale } from '#lib/trajectory/hotspot-colors.js'
-import { doc_query, fire, form_controls, set_input } from '../setup'
+} from '#lib/trajectory/hotspots.ts'
+import type { HotspotScale } from '#lib/trajectory/hotspot-colors.ts'
+import { doc_query, fire, form_controls, set_input } from '../setup.ts'
 
 let mounted: ReturnType<typeof mount> | undefined
 afterEach(async () => {

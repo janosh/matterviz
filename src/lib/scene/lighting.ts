@@ -10,7 +10,7 @@ import {
   type Scene,
   type WebGPURenderer,
 } from 'three/webgpu'
-import { agx_exposure, untone_agx } from './tone-mapping'
+import { agx_exposure, untone_agx } from './tone-mapping.ts'
 
 // color: background in linear sRGB; the fade starts at view depth `near` and reaches
 // `strength` `span` deeper; `shown` is 0 while a PNG capture suspends the cue, kept apart from

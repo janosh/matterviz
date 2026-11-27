@@ -1,12 +1,12 @@
 // One row per site with its coordinates and every per-site property the parsers keep (forces,
 // magmoms, charges, velocities, selective dynamics, …), shared by the trajectory data inspector
 // and the structure viewer's site sidebar.
-import { is_finite_number } from '#lib/utils.js'
+import { is_finite_number } from '#lib/utils.ts'
 import type { CellVal, RowData } from 'svelte-widgets/table'
-import { display_idx, trajectory_property_config } from '#lib/labels.js'
-import type { TrajPropertyConfig } from '#lib/labels.js'
-import type { Column } from '#lib/table/index.js'
-import type { Site } from './index'
+import { display_idx, trajectory_property_config } from '#lib/labels.ts'
+import type { TrajPropertyConfig } from '#lib/labels.ts'
+import type { Column } from '#lib/table/index.ts'
+import type { Site } from './index.ts'
 
 const VEC3_AXES = [`x`, `y`, `z`] as const
 const FRAC_AXES = [`a`, `b`, `c`] as const

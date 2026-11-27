@@ -1,9 +1,5 @@
-import {
-  type CameraFlight,
-  type CameraKeyframe,
-  type CameraPose,
-  validate_camera_flight,
-} from './camera-flight'
+import { validate_camera_flight } from './camera-flight.ts'
+import type { CameraFlight, CameraKeyframe, CameraPose } from './camera-flight.ts'
 
 type FlightDraft = {
   views: (CameraKeyframe & { thumbnail: string })[]

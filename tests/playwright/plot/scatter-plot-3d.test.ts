@@ -1,4 +1,4 @@
-import type { Vec3 } from '#lib/math.js'
+import type { Vec3 } from '#lib/math.ts'
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import {
   canvas_screenshot,
@@ -11,7 +11,7 @@ import {
   open_plot_controls,
   webgl_on_ci_for_tagged,
   zoom_wheel,
-} from '../helpers'
+} from '../helpers.ts'
 
 webgl_on_ci_for_tagged()
 

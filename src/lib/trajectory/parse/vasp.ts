@@ -1,11 +1,11 @@
 // VASP XDATCAR trajectory parsing: frames are located by line and decoded on demand (the eager
 // parser decodes them all), so the eager and indexed paths read identical frames
-import type { ElementSymbol } from '#lib/element/types.js'
-import { symbol_to_atomic_number } from '#lib/element/helpers.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import { LineScanner } from '#lib/structure/parsers/shared.js'
-import { parse_vasp_header } from '#lib/structure/parsers/vasp-header.js'
+import type { ElementSymbol } from '#lib/element/types.ts'
+import { symbol_to_atomic_number } from '#lib/element/helpers.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import { LineScanner } from '#lib/structure/parsers/shared.ts'
+import { parse_vasp_header } from '#lib/structure/parsers/vasp-header.ts'
 import {
   create_plot_row_frame,
   create_trajectory_frame,
@@ -14,11 +14,11 @@ import {
   holds_numbers,
   NonFiniteFrameError,
   TextLines,
-} from '#lib/trajectory/helpers.js'
-import { frame_property_row } from '../extract'
-import { create_numeric_md_frame } from '../frame'
-import type { AseFrames } from './ase'
-import type { ParsedTrajectory, WarnFn } from './shared'
+} from '#lib/trajectory/helpers.ts'
+import { frame_property_row } from '../extract.ts'
+import { create_numeric_md_frame } from '../frame.ts'
+import type { AseFrames } from './ase.ts'
+import type { ParsedTrajectory, WarnFn } from './shared.ts'
 
 // The XDATCAR header is the POSCAR one minus the coordinate-mode line, because its
 // `Direct configuration= N` line doubles as the frame marker and the frame loop needs to

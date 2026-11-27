@@ -6,13 +6,13 @@
   // on change and unmount.
   import { T } from '@threlte/core'
   import { type BufferGeometry, DoubleSide } from 'three/webgpu'
-  import { brighten_hex, highlight_edge_color } from './colors'
+  import { brighten_hex, highlight_edge_color } from './colors.ts'
   import {
     boundary_edges,
     dispose_on_change,
     fat_lines,
     triangle_subset,
-  } from './geometry.svelte'
+  } from './geometry.svelte.ts'
 
   let {
     geometry,

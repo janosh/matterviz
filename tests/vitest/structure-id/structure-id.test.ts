@@ -1,14 +1,14 @@
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import { create_lattice_converters, min_image_displacement } from '#lib/math.js'
-import type { Crystal, Pbc } from '#lib/structure/index.js'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import { create_lattice_converters, min_image_displacement } from '#lib/math.ts'
+import type { Crystal, Pbc } from '#lib/structure/index.ts'
 import {
   apply_structure_id,
   compute_structure_id,
   CENTROSYMMETRY_PROPERTY,
   cna_type_name,
   CNA_TYPE_PROPERTY,
-} from '#lib/structure-id/compute-structure-id.js'
-import { CNA_TYPES } from '#lib/structure-id/compute-cna.js'
+} from '#lib/structure-id/compute-structure-id.ts'
+import { CNA_TYPES } from '#lib/structure-id/compute-cna.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   BCC_LATTICE_CONST,
@@ -20,7 +20,7 @@ import {
   make_icosahedron,
   with_random_displacements,
   with_vacancy,
-} from './lattices'
+} from './lattices.ts'
 
 // CSP is a sum of 6 squared vector sums. The neighbor deltas are differences of coordinates
 // that span the whole 4x3.615 = 14.5 Å supercell and pass through a frac->cart round trip, so

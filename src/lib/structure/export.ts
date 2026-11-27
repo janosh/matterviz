@@ -1,23 +1,23 @@
-import { is_finite_number } from '#lib/utils.js'
+import { is_finite_number } from '#lib/utils.ts'
 import { is_plain_object } from 'svelte-widgets/utils'
-import { display_idx } from '#lib/labels.js'
-import { element_by_symbol } from '#lib/element/data.js'
-import { ase_velocity } from '#lib/trajectory/parse/ase.js'
-import { get_electro_neg_formula } from '#lib/composition/format.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import type { AnyStructure, Crystal, Site } from '#lib/structure/index.js'
-import type { SymmetryDataset } from '#lib/symmetry/analyze.js'
+import { display_idx } from '#lib/labels.ts'
+import { element_by_symbol } from '#lib/element/data.ts'
+import { ase_velocity } from '#lib/trajectory/parse/ase.ts'
+import { get_electro_neg_formula } from '#lib/composition/format.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import type { AnyStructure, Crystal, Site } from '#lib/structure/index.ts'
+import type { SymmetryDataset } from '#lib/symmetry/analyze.ts'
 import {
   has_lattice_matrix,
   has_usable_lattice,
   lattice_unavailable_reason,
-} from './validation'
-import { get_element_counts } from './density'
-import { OCCUPANCY_TOL, single_element_occupancy } from './partial-occupancy'
-import { wrap_frac_coord } from './pbc'
-import { species_key, structure_json_data } from './site'
-import { ADP_COMPONENTS, site_adp } from './thermal-ellipsoids'
+} from './validation.ts'
+import { get_element_counts } from './density.ts'
+import { OCCUPANCY_TOL, single_element_occupancy } from './partial-occupancy.ts'
+import { wrap_frac_coord } from './pbc.ts'
+import { species_key, structure_json_data } from './site.ts'
+import { ADP_COMPONENTS, site_adp } from './thermal-ellipsoids.ts'
 
 // Filename-safe text: HTML tags stripped, filesystem-invalid characters replaced by `_`,
 // underscore runs condensed, no leading or trailing underscore

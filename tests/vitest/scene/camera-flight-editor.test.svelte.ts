@@ -1,7 +1,7 @@
-import { create_camera_flight_editor } from '#lib/scene/camera-flight-editor.svelte.js'
-import { orbit_camera_flight } from '#lib/scene/camera-flight.js'
+import { create_camera_flight_editor } from '#lib/scene/camera-flight-editor.svelte.ts'
+import { orbit_camera_flight } from '#lib/scene/camera-flight.ts'
 import { describe, expect, it } from 'vite-plus/test'
-import { pose } from './mount'
+import { pose } from './mount.ts'
 
 const populated_editor = () => {
   const editor = create_camera_flight_editor()

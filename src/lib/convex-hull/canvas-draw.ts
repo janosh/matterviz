@@ -2,52 +2,44 @@
 // the ternary/quaternary strategies (camera, projection, simplex outline, axes).
 import { clamp } from 'svelte-widgets/utils'
 import { format_num } from 'svelte-widgets/format'
-import { add_alpha, HIGHLIGHT, plot_color } from '#lib/colors/index.js'
-import {
-  type FormulaLabelSegment,
-  get_formula_label_segments,
-} from '#lib/composition/formula-markup.js'
-import { count_atoms_in_composition } from '#lib/composition/reduce.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import { capitalize, type D3SymbolName, symbol_map } from '#lib/labels.js'
-import {
-  array_extent,
-  mean,
-  mean_point,
-  sorted_numbers,
-  to_radians,
-  type Vec3,
-} from '#lib/math.js'
-import { resolve_color_scale, to_color_scale_config } from '#lib/plot/core/scales.js'
+import { add_alpha, HIGHLIGHT, plot_color } from '#lib/colors/index.ts'
+import { get_formula_label_segments } from '#lib/composition/formula-markup.ts'
+import type { FormulaLabelSegment } from '#lib/composition/formula-markup.ts'
+import { count_atoms_in_composition } from '#lib/composition/reduce.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import { capitalize, type D3SymbolName, symbol_map } from '#lib/labels.ts'
+import { array_extent, mean, mean_point, sorted_numbers, to_radians } from '#lib/math.ts'
+import type { Vec3 } from '#lib/math.ts'
+import { resolve_color_scale, to_color_scale_config } from '#lib/plot/core/scales.ts'
 import {
   centered_rect,
   pad_rect,
   rect_within_rect,
   rects_overlap,
-} from '#lib/plot/core/layout.js'
-import type { Rect } from '#lib/plot/core/layout.js'
-import type { ColorScale } from '#lib/plot/core/types.js'
-import type { SpatialIndex } from '#lib/plot/core/spatial-index.js'
-import { build_spatial_index, query_topmost } from '#lib/plot/core/spatial-index.js'
-import { DEFAULTS } from '#lib/settings.js'
-import { clamp01, is_finite_number } from '#lib/utils.js'
+} from '#lib/plot/core/layout.ts'
+import type { Rect } from '#lib/plot/core/layout.ts'
+import type { ColorScale } from '#lib/plot/core/types.ts'
+import type { SpatialIndex } from '#lib/plot/core/spatial-index.ts'
+import { build_spatial_index, query_topmost } from '#lib/plot/core/spatial-index.ts'
+import { DEFAULTS } from '#lib/settings.ts'
+import { clamp01, is_finite_number } from '#lib/utils.ts'
 import { ticks } from 'd3-array'
 import { symbol } from 'd3-shape'
-import { TETRAHEDRON_VERTICES, TRIANGLE_VERTICES } from './barycentric-coords'
+import { TETRAHEDRON_VERTICES, TRIANGLE_VERTICES } from './barycentric-coords.ts'
 import {
   entry_is_stable,
   get_composition_label_entries,
   get_entry_label,
   same_entry,
-} from './helpers'
-import { CONVEX_HULL_STYLE } from './index'
+} from './helpers.ts'
+import { CONVEX_HULL_STYLE } from './index.ts'
 import type {
   ConvexHullEntry,
   HighlightStyle,
   HullFaceColorMode,
   HullOverlay,
   MarkerSymbol,
-} from './types'
+} from './types.ts'
 
 export type Projected = { x: number; y: number; depth: number }
 export type ProjectPoint = (coord_x: number, coord_y: number, coord_z: number) => Projected

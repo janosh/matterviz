@@ -2,8 +2,8 @@ import {
   auto_volume_layer,
   index_volumes,
   retain_volume_layers,
-} from '#lib/isosurface/types.js'
-import type { IsosurfaceLayer, VolumetricData } from '#lib/isosurface/types.js'
+} from '#lib/isosurface/types.ts'
+import type { IsosurfaceLayer, VolumetricData } from '#lib/isosurface/types.ts'
 
 // One default surface for a tool's fields: the first field gets an auto layer, colored after
 // the viewer's other layers; further fields (e.g. a magnetization beside a charge density)

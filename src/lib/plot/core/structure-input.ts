@@ -2,13 +2,12 @@
 // #lib/coordination): normalising the three accepted `structures` prop shapes and turning a
 // dropped file into a new entry.
 
-import { deliver_raw_file, open_material } from '#lib/file-viewer/open.js'
-import type { MaterialSource } from '#lib/file-viewer/open.js'
-import { raw_file_drop_zone } from '#lib/io/file-drop.js'
-import type { FileLoadCallback } from '#lib/io/index.js'
-import { parse_warnings_notice } from '#lib/labels.js'
-import type { AnyStructure } from '#lib/structure/index.js'
-import { materialize_frame_result } from '#lib/trajectory/frame.js'
+import { deliver_raw_file, open_material, type MaterialSource } from '#lib/file-viewer/open.ts'
+import { raw_file_drop_zone } from '#lib/io/file-drop.ts'
+import type { FileLoadCallback } from '#lib/io/index.ts'
+import { parse_warnings_notice } from '#lib/labels.ts'
+import type { AnyStructure } from '#lib/structure/index.ts'
+import { materialize_frame_result } from '#lib/trajectory/frame.ts'
 import { to_error } from 'svelte-widgets/utils'
 import type { Attachment } from 'svelte/attachments'
 

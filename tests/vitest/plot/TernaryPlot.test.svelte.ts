@@ -1,8 +1,8 @@
 import TernaryPlot from '#lib/plot/ternary/TernaryPlot.svelte'
-import { CANVAS_MARKER_THRESHOLD } from '#lib/plot/core/canvas-markers.svelte.js'
-import * as spatial_index from '#lib/plot/core/spatial-index.js'
-import { make_rng } from '../numeric-helpers'
-import type { ColorScaleConfig, TernaryPointProps, TernarySeries } from '#lib/plot/index.js'
+import { CANVAS_MARKER_THRESHOLD } from '#lib/plot/core/canvas-markers.svelte.ts'
+import * as spatial_index from '#lib/plot/core/spatial-index.ts'
+import { make_rng } from '../numeric-helpers.ts'
+import type { ColorScaleConfig, TernaryPointProps, TernarySeries } from '#lib/plot/index.ts'
 import { type ComponentProps, tick } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
@@ -20,7 +20,7 @@ import {
   roving_tabindexes,
   svg_mark_driver,
   translate_of,
-} from '../setup'
+} from '../setup.ts'
 
 // [2, 2, 6] are raw counts
 // oxfmt-ignore

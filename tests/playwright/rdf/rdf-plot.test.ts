@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { require_bbox } from '../helpers'
+import { require_bbox } from '../helpers.ts'
 
 test.describe(`RdfPlot Component Tests`, () => {
   // Retry for intermittent SSR warm-up issues

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { interpolateBlues, interpolateReds } from 'd3-scale-chromatic'
-import type { FillGradient, LegendItem } from '#lib/plot/index.js'
+import type { FillGradient, LegendItem } from '#lib/plot/index.ts'
 import InsetLegend from '#lib/plot/core/components/InsetLegend.svelte'
 import PlotLegend from '#lib/plot/core/components/PlotLegend.svelte'
 import {
@@ -19,7 +19,7 @@ import {
 import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import { SvelteSet } from 'svelte/reactivity'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { doc_query, keydown, mouse, set_input, trigger_resize_observer } from '../setup'
+import { doc_query, keydown, mouse, set_input, trigger_resize_observer } from '../setup.ts'
 
 const legend_item = (
   label: string,

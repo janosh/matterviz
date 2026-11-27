@@ -1,15 +1,15 @@
 // Numerical hull snapshots are independent of rendering, category styling, and visibility.
-import type { CompositionType } from '#lib/composition/index.js'
-import { get_electro_neg_formula } from '#lib/composition/format.js'
-import { parse_composition } from '#lib/composition/parse.js'
-import { count_atoms_in_composition, get_reduced_formula } from '#lib/composition/reduce.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import { solve_linear_program } from '#lib/math.js'
+import type { CompositionType } from '#lib/composition/index.ts'
+import { get_electro_neg_formula } from '#lib/composition/format.ts'
+import { parse_composition } from '#lib/composition/parse.ts'
+import { count_atoms_in_composition, get_reduced_formula } from '#lib/composition/reduce.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import { solve_linear_program } from '#lib/math.ts'
 import { to_error } from 'svelte-widgets/utils'
-import { composition_to_simplex_coords } from './barycentric-coords'
-import { compute_hull_stability, is_unary_entry } from './entry-stability'
-import * as thermo from './thermodynamics'
-import type { ConvexHullEntry, PhaseData, PhaseStats, ProcessedPhaseData } from './types'
+import { composition_to_simplex_coords } from './barycentric-coords.ts'
+import { compute_hull_stability, is_unary_entry } from './entry-stability.ts'
+import * as thermo from './thermodynamics.ts'
+import type { ConvexHullEntry, PhaseData, PhaseStats, ProcessedPhaseData } from './types.ts'
 
 type ReadonlyValue<Value> = Value extends string | number | boolean | bigint | symbol
   ? Value

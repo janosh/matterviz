@@ -1,6 +1,11 @@
 import { type Download, expect, type Locator, type Page, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { require_bbox, expect_centered, webgl_on_ci_for_tagged, zoom_wheel } from './helpers'
+import {
+  require_bbox,
+  expect_centered,
+  webgl_on_ci_for_tagged,
+  zoom_wheel,
+} from './helpers.ts'
 
 webgl_on_ci_for_tagged()
 

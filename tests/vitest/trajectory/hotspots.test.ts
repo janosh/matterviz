@@ -1,37 +1,35 @@
-import { BOLTZMANN_EV_PER_K } from '#lib/constants.js'
-import { element_by_symbol } from '#lib/element/data.js'
-import type { Matrix3x3 } from '#lib/math.js'
-import { encode_frame, materialize_frame_result } from '#lib/trajectory/frame.js'
+import { BOLTZMANN_EV_PER_K } from '#lib/constants.ts'
+import { element_by_symbol } from '#lib/element/data.ts'
+import type { Matrix3x3 } from '#lib/math.ts'
+import { encode_frame, materialize_frame_result } from '#lib/trajectory/frame.ts'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
-import type {
-  HotspotGrid,
-  HotspotRequest,
-  HotspotResult,
-  HotspotProgress,
-} from '#lib/trajectory/hotspots.js'
 import {
+  type HotspotGrid,
+  type HotspotRequest,
+  type HotspotResult,
+  type HotspotProgress,
   compute_hotspots,
   hotspot_bin,
   hotspot_values,
   hotspot_mean,
   infer_mass_unit,
-} from '#lib/trajectory/hotspots.js'
-import type { ReadAtoms, AtomBatch, AtomReadOptions } from '#lib/trajectory/atom-batches.js'
+} from '#lib/trajectory/hotspots.ts'
+import type { ReadAtoms, AtomBatch, AtomReadOptions } from '#lib/trajectory/atom-batches.ts'
 import {
   atom_batch_masses,
   atom_range,
   frame_atom_batch,
-} from '#lib/trajectory/atom-batches.js'
-import { trajectory_from_frames } from '#lib/trajectory/runs/memory.js'
-import { summarize_run } from '#lib/trajectory/run.js'
-import { serve_run_over_port, worker_run } from '#lib/trajectory/runs/worker.js'
-import { create_trajectory_frame } from '#lib/trajectory/helpers.js'
-import { h5_bytes } from './fixtures'
-import { write_torchsim_si_frames } from '../../fixtures/torchsim-h5'
-import { open_trajectory } from '#lib/trajectory/open.js'
-import { open_hdf5_trajectory } from '#lib/trajectory/parse/hdf5.js'
-import { create_warning_collector } from '#lib/trajectory/parse/shared.js'
-import { hdf5_run } from '#lib/trajectory/runs/hdf5.js'
+} from '#lib/trajectory/atom-batches.ts'
+import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
+import { summarize_run } from '#lib/trajectory/run.ts'
+import { serve_run_over_port, worker_run } from '#lib/trajectory/runs/worker.ts'
+import { create_trajectory_frame } from '#lib/trajectory/helpers.ts'
+import { h5_bytes } from './fixtures.ts'
+import { write_torchsim_si_frames } from '../../fixtures/torchsim-h5.ts'
+import { open_trajectory } from '#lib/trajectory/open.ts'
+import { open_hdf5_trajectory } from '#lib/trajectory/parse/hdf5.ts'
+import { create_warning_collector } from '#lib/trajectory/parse/shared.ts'
+import { hdf5_run } from '#lib/trajectory/runs/hdf5.ts'
 
 // A cell of length `len_x` along x with a unit y-z cross section
 // oxfmt-ignore

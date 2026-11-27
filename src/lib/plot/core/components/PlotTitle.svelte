@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { PlotTitleBlockLayout, PlotTitleConfig } from '#lib/plot/core/plot-title.js'
-  import { resolve_plot_title } from '#lib/plot/core/plot-title.js'
-  import { on_fonts_ready } from '#lib/plot/core/text-metrics.js'
+  import type { PlotTitleBlockLayout, PlotTitleConfig } from '#lib/plot/core/plot-title.ts'
+  import { resolve_plot_title } from '#lib/plot/core/plot-title.ts'
+  import { on_fonts_ready } from '#lib/plot/core/text-metrics.ts'
   import { onMount } from 'svelte'
 
   let {

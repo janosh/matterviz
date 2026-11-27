@@ -1,26 +1,26 @@
 // Reactive data pipeline for ConvexHull:
 // temperature → gas corrections → formation energies → plot coordinates → lower hull →
 // energy above hull → thresholds/visibility. Components only render.
-import { get_convex_hull_defaults } from '#lib/settings.js'
+import { get_convex_hull_defaults } from '#lib/settings.ts'
 import { to_error } from 'svelte-widgets/utils'
-import { analyze_gas_data, apply_gas_corrections } from './gas-thermodynamics'
-import * as helpers from './helpers'
-import * as thermo from './thermodynamics'
-import type { EnergySourceMode, OpenElements } from './model'
+import { analyze_gas_data, apply_gas_corrections } from './gas-thermodynamics.ts'
+import * as helpers from './helpers.ts'
+import * as thermo from './thermodynamics.ts'
+import type { EnergySourceMode, OpenElements } from './model.ts'
 import {
   apply_formation_energies,
   build_hull_model,
   compute_energy_mode_info,
   missing_open_reference,
   process_model_entries,
-} from './model'
+} from './model.ts'
 import type {
   EntryCategoryConfig,
   GasSpecies,
   GasThermodynamicsConfig,
   PhaseData,
-} from './types'
-import { DEFAULT_GAS_TEMP } from './types'
+} from './types.ts'
+import { DEFAULT_GAS_TEMP } from './types.ts'
 
 interface HullDataPipelineInputs {
   // Reactive getters

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { EXPECT_TIMEOUT } from '../helpers'
+import { EXPECT_TIMEOUT } from '../helpers.ts'
 
 // The performance page builds synthetic entries client-side (no fixture download), so it is
 // the fast route to a hull of a given size; resolves to the rendered diagram
@@ -13,16 +13,6 @@ export const goto_perf_page = async (
     timeout: 15_000,
   })
   return page.locator(`.convex-hull-${dim}`).first()
-}
-
-export async function ensure_pane_visible(pane: Locator, opener_btn: Locator): Promise<void> {
-  // Try to make pane visible by clicking its opener button if needed
-  try {
-    if (!(await pane.isVisible())) await opener_btn.click()
-    if (!(await pane.isVisible())) await pane.scrollIntoViewIfNeeded()
-  } catch {
-    // Best-effort fallback to avoid test flakiness
-  }
 }
 
 // Open a DraggablePane through its toggle, re-clicking while a click lands before hydration.

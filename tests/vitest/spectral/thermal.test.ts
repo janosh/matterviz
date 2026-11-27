@@ -1,9 +1,9 @@
-import { BOLTZMANN_EV_PER_K, EV_TO_KJ_PER_MOL } from '#lib/constants.js'
-import { frequency_unit_per_thz } from '#lib/spectral/frequency-units.js'
-import { thermal_properties } from '#lib/spectral/thermal.js'
-import type { PhononDos } from '#lib/spectral/index.js'
+import { BOLTZMANN_EV_PER_K, EV_TO_KJ_PER_MOL } from '#lib/constants.ts'
+import { frequency_unit_per_thz } from '#lib/spectral/frequency-units.ts'
+import { thermal_properties } from '#lib/spectral/thermal.ts'
+import type { PhononDos } from '#lib/spectral/index.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { load_json } from '../test-fixtures'
+import { load_json } from '../test-fixtures.ts'
 
 // Reference F, U, S, C_v (J/mol and J/(K·mol) per primitive cell) stored alongside the DOS in
 // the atomate2 fixture. They come from the same trapezoid integration over this DOS grid (the

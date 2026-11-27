@@ -1,8 +1,8 @@
 // Bragg-angle instrumental broadening. The convolution itself is domain-neutral and lives in
 // #lib/lineshape; only the Caglioti width model below is specific to degrees of 2θ.
-import { broaden_peaks } from '#lib/lineshape.js'
-import { to_radians, type Vec2 } from '#lib/math.js'
-import type { XrdPattern } from './index'
+import { broaden_peaks } from '#lib/lineshape.ts'
+import { to_radians, type Vec2 } from '#lib/math.ts'
+import type { XrdPattern } from './index.ts'
 
 // Caglioti U, V, W plus the pseudo-Voigt mixing shape_factor (0 = Gaussian, 1 = Lorentzian)
 export type BroadeningParams = { U: number; V: number; W: number; shape_factor: number }

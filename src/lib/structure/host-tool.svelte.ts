@@ -1,27 +1,25 @@
 import type { Component, Snippet } from 'svelte'
-import type { StructureSettings } from './settings'
-import type { ImageAtomCompletion } from './pbc'
-import type { AnyStructure } from './index'
+import type { StructureSettings } from './settings.ts'
+import type { ImageAtomCompletion } from './pbc.ts'
+import type { AnyStructure } from './index.ts'
 import {
   copy_prediction_input,
   copy_prediction_overlay,
   copy_prediction_provenance,
-} from './prediction'
-import type {
-  StructureToolGeometry,
-  StructureToolOverlay,
-  StructureToolPrediction,
-  StructureToolProvenance,
-} from './prediction'
+  type StructureToolGeometry,
+  type StructureToolOverlay,
+  type StructureToolPrediction,
+  type StructureToolProvenance,
+} from './prediction.ts'
 
-export { prediction_to_json, prediction_from_json } from './prediction'
+export { prediction_to_json, prediction_from_json } from './prediction.ts'
 export type {
   StructureToolVolume,
   StructureToolGeometry,
   StructureToolOverlay,
   StructureToolPrediction,
   StructureToolProvenance,
-} from './prediction'
+} from './prediction.ts'
 
 // The host lends a full-size view without unmounting the tool that owns the computation.
 export interface StructureToolViewProps {

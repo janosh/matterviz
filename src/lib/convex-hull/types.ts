@@ -1,8 +1,8 @@
-import type { CompositionType } from '#lib/composition/index.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import type { Point2D, Point3D } from '#lib/math.js'
-import type { AnyStructure } from '#lib/structure/index.js'
-import type { FileLoadData } from '#lib/io/types.js'
+import type { CompositionType } from '#lib/composition/index.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import type { Point2D, Point3D } from '#lib/math.ts'
+import type { AnyStructure } from '#lib/structure/index.ts'
+import type { FileLoadData } from '#lib/io/types.ts'
 
 export interface StructurePopupStats {
   id?: string

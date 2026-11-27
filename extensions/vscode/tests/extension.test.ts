@@ -4,9 +4,9 @@ import {
   TRAJ_EXTENSIONS,
   TRAJ_KEYWORDS,
   VASP_VIEWER_STEMS,
-} from '#lib/constants.js'
-import { DEFAULTS } from '#lib/settings.js'
-import type { ThemeName } from '#lib/theme/index.js'
+} from '#lib/constants.ts'
+import { DEFAULTS } from '#lib/settings.ts'
+import type { ThemeName } from '#lib/theme/index.ts'
 import { Buffer } from 'node:buffer'
 import type * as node_fs from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -15,12 +15,11 @@ import { gzipSync } from 'node:zlib'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ExtensionContext, Tab, TextEditor, Uri, WebviewOptions } from 'vscode'
 import pkg_json from '../package.json' with { type: 'json' }
-import type { WebviewToHostMessage, WireFrame } from '#lib/file-viewer/host-protocol.js'
-import { frame_from_wire } from '#lib/file-viewer/host-protocol.js'
-import type { FrameChannels } from '#lib/trajectory/frame.js'
-import { materialize_frame } from '#lib/trajectory/frame.js'
-import { create_warning_collector } from '#lib/trajectory/parse/shared.js'
-import { indexed_text_run } from '#lib/trajectory/runs/indexed-text.js'
+import type { WebviewToHostMessage, WireFrame } from '#lib/file-viewer/host-protocol.ts'
+import { frame_from_wire } from '#lib/file-viewer/host-protocol.ts'
+import { type FrameChannels, materialize_frame } from '#lib/trajectory/frame.ts'
+import { create_warning_collector } from '#lib/trajectory/parse/shared.ts'
+import { indexed_text_run } from '#lib/trajectory/runs/indexed-text.ts'
 import {
   activate,
   active_auto_render_panels,
@@ -39,7 +38,7 @@ import {
   render,
   webview_file_paths,
   webview_run_streams,
-} from '../src/extension'
+} from '../src/extension.ts'
 
 // Mock modules (extension.ts only reads the webview build's manifest through fs; file contents
 // come through the mocked vscode.workspace.fs API, except the frames of a .traj or XYZ file,
@@ -890,7 +889,7 @@ describe(`MatterViz Extension`, () => {
       JSON.stringify({ 'main.ts': { file: `webview.js`, isEntry: true } }),
     )
     vi.resetModules()
-    const fresh = await import('../src/extension')
+    const fresh = await import('../src/extension.ts')
     expect(() =>
       fresh.create_html(mock_webview, mock_context, {
         data: { filename: `test.cif`, content: ``, is_base64: false },

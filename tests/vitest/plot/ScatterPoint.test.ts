@@ -1,10 +1,10 @@
-import { symbol_map, symbol_names } from '#lib/labels.js'
-import type { PointStyle } from '#lib/plot/core/types.js'
+import { symbol_map, symbol_names } from '#lib/labels.ts'
+import type { PointStyle } from '#lib/plot/core/types.ts'
 import ScatterPoint from '#lib/plot/scatter/ScatterPoint.svelte'
 import { symbol, symbolCircle } from 'd3-shape'
 import { flushSync, mount, tick, type ComponentProps } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
-import { doc_query, expect_transition_properties, trigger_intersection } from '../setup'
+import { doc_query, expect_transition_properties, trigger_intersection } from '../setup.ts'
 
 const mount_point = (props: Partial<ComponentProps<typeof ScatterPoint>> = {}) => {
   const target = document.createElement(`div`)

@@ -1,10 +1,10 @@
-import type { WindowType } from '#lib/fft.js'
-import type { TrajectoryPositionStream } from '#lib/trajectory/index.js'
-import type { VACF_FREQUENCY_UNITS } from './compute-vacf'
+import type { WindowType } from '#lib/fft.ts'
+import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
+import type { VACF_FREQUENCY_UNITS } from './compute-vacf.ts'
 
-export { compute_vacf_async } from './async-compute.svelte'
-export * from './compute-vacf'
-export * from './collect'
+export { compute_vacf_async } from './async-compute.svelte.ts'
+export * from './compute-vacf.ts'
+export * from './collect.ts'
 export { default as TrajectoryVacfPane } from './TrajectoryVacfPane.svelte'
 export { default as VacfPlot } from './VacfPlot.svelte'
 

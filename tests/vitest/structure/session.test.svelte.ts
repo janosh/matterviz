@@ -1,19 +1,18 @@
 // Headless StructureSession: the display pipeline (supercell, image atoms, element map),
 // selection validated against what is displayed, invalidation on topology/transform/mode
 // changes, edit-atoms operations with undo/redo, the edit-bonds layer and pane bookkeeping.
-import { euclidean_dist, type Vec2, type Vec3 } from '#lib/math.js'
-import type { AnyStructure, StructureBond } from '#lib/structure/index.js'
-import { DEFAULT_ATOM_COLOR_CONFIG } from '#lib/structure/atom-properties.js'
-import { bond_records } from '#lib/structure/bond-rendering.js'
-import { explicit_only, get_bond_data } from '#lib/structure/bonding.js'
-import * as neighbor_list from '#lib/structure/neighbor-list.js'
-import type { StructureSession } from '#lib/structure/session.svelte.js'
-import { MAX_HISTORY } from '#lib/structure/session.svelte.js'
-import { is_image_site, snapshot_topologies } from '#lib/structure/site.js'
-import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.js'
-import { make_supercell } from '#lib/structure/supercell.js'
-import { analyze_structure_symmetry, transform_cell } from '#lib/symmetry/analyze.js'
-import { compute_polyhedra } from '#lib/structure/polyhedra.js'
+import { euclidean_dist, type Vec2, type Vec3 } from '#lib/math.ts'
+import type { AnyStructure, StructureBond } from '#lib/structure/index.ts'
+import { DEFAULT_ATOM_COLOR_CONFIG } from '#lib/structure/atom-properties.ts'
+import { bond_records } from '#lib/structure/bond-rendering.ts'
+import { explicit_only, get_bond_data } from '#lib/structure/bonding.ts'
+import * as neighbor_list from '#lib/structure/neighbor-list.ts'
+import { type StructureSession, MAX_HISTORY } from '#lib/structure/session.svelte.ts'
+import { is_image_site, snapshot_topologies } from '#lib/structure/site.ts'
+import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
+import { make_supercell } from '#lib/structure/supercell.ts'
+import { analyze_structure_symmetry, transform_cell } from '#lib/symmetry/analyze.ts'
+import { compute_polyhedra } from '#lib/structure/polyhedra.ts'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
@@ -22,9 +21,10 @@ import {
   make_crystal,
   make_rocksalt,
   make_srtio3,
-} from '../test-fixtures'
-import { expect_same_bonds } from './geometry-fixtures'
-import { crystal, flush_set, make_session, type SessionHost } from './session-harness.svelte'
+} from '../test-fixtures.ts'
+import { expect_same_bonds } from './geometry-fixtures.ts'
+import { crystal, flush_set, make_session } from './session-harness.svelte.ts'
+import type { SessionHost } from './session-harness.svelte.ts'
 
 // Rendered explicit bond lengths (Å, cell_shift included) to 1e-9 Å: a wrong shift is Å off
 const bond_lengths = (structure: AnyStructure | undefined): number[] =>

@@ -1,11 +1,11 @@
-import element_data from '#lib/element/data.js'
+import element_data from '#lib/element/data.ts'
 import ElementTile from '#lib/element/ElementTile.svelte'
-import type { SplitLayout } from '#lib/element/index.js'
-import { DEFAULT_CATEGORY_COLORS } from '#lib/colors/index.js'
-import { colors } from '#lib/state.svelte.js'
+import type { SplitLayout } from '#lib/element/index.ts'
+import { DEFAULT_CATEGORY_COLORS } from '#lib/colors/index.ts'
+import { colors } from '#lib/state.svelte.ts'
 import { type ComponentProps, mount, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { doc_query } from '../setup'
+import { doc_query } from '../setup.ts'
 
 const rand_element = element_data[0]
 const TEST_COLORS = [`red`, `green`, `blue`, `yellow`] as const

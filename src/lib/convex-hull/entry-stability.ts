@@ -1,5 +1,5 @@
 // Worker-safe entry stability predicates shared by hull thermodynamics and UI helpers.
-import type { PhaseData } from './types'
+import type { PhaseData } from './types.ts'
 
 export const HULL_STABILITY_TOL = 1e-6
 

@@ -1,9 +1,14 @@
 import Trajectory from '#lib/trajectory/Trajectory.svelte'
-import { trajectory_from_frames } from '#lib/trajectory/runs/memory.js'
+import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { afterEach, describe, expect, test } from 'vite-plus/test'
-import { assertHoverScopedShortcut, bind_props, doc_query, press_window_key } from '../setup'
-import { make_trajectory_frame } from '../test-fixtures'
+import {
+  assertHoverScopedShortcut,
+  bind_props,
+  doc_query,
+  press_window_key,
+} from '../setup.ts'
+import { make_trajectory_frame } from '../test-fixtures.ts'
 
 // 5 frames gives headroom so a leaked ArrowRight visibly advances the step
 // instead of no-opping at the last frame (which would mask a missing guard).
@@ -102,7 +107,9 @@ describe(`Trajectory keyboard shortcuts`, () => {
   })
 
   test(`only suppresses defaults for available viewer shortcuts`, async () => {
-    const viewer = await mount_trajectory(undefined, { fullscreen_toggle: false })
+    const viewer = await mount_trajectory(undefined, {
+      show_controls: { hidden: [`fullscreen`] },
+    })
     viewer.dispatchEvent(new PointerEvent(`pointerenter`))
     await tick()
 

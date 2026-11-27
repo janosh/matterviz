@@ -1,6 +1,5 @@
 <script lang="ts">
-  import type { BarSeries } from '#lib/plot/index.js'
-  import { BarPlot } from '#lib/plot/index.js'
+  import { type BarSeries, BarPlot } from '#lib/plot/index.ts'
   import type { ComponentProps } from 'svelte'
   import TestSection from '../TestSection.svelte'
 

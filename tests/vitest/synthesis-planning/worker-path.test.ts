@@ -1,16 +1,16 @@
 // Exercises the synthesis planner's Web Worker boundary. Numerical correctness and progress are
 // covered by synthesis-planning.test.ts; this verifies the cloneable contract and module path.
-import type { PhaseData } from '#lib/convex-hull/index.js'
-import { get_default_gas_provider } from '#lib/convex-hull/gas-thermodynamics.js'
-import { plan_synthesis } from '#lib/synthesis-planning/plan.js'
-import type { SynthesisPlanRequest } from '#lib/synthesis-planning/types.js'
+import type { PhaseData } from '#lib/convex-hull/index.ts'
+import { get_default_gas_provider } from '#lib/convex-hull/gas-thermodynamics.ts'
+import { plan_synthesis } from '#lib/synthesis-planning/plan.ts'
+import type { SynthesisPlanRequest } from '#lib/synthesis-planning/types.ts'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import {
   expect_module_worker,
   expect_worker_safe_import_graph,
   install_stub_worker,
-} from '../setup'
-import { load_json } from '../test-fixtures'
+} from '../setup.ts'
+import { load_json } from '../test-fixtures.ts'
 
 const entries = load_json<PhaseData[]>(`src/site/synthesis-planning/Ba-Ti-C-O.json.gz`)
 const stub = install_stub_worker<{
@@ -19,7 +19,7 @@ const stub = install_stub_worker<{
   options: undefined
 }>(({ input }) => plan_synthesis(input))
 const { plan_synthesis_async } = await import(
-  `#lib/synthesis-planning/plan-synthesis-async.svelte.js`
+  `#lib/synthesis-planning/plan-synthesis-async.svelte.ts`
 )
 afterEach(stub.reset)
 
@@ -63,7 +63,7 @@ test.each([false, true])(
           listeners.set(type, handler),
         postMessage: post_message,
       })
-      await import(`#lib/synthesis-planning/plan-synthesis-worker.js`)
+      await import(`#lib/synthesis-planning/plan-synthesis-worker.ts`)
       listeners.get(`message`)?.({ data: { id: 7, input: request } })
       expect(post_message.mock.calls.at(-2)?.[0]).toEqual({
         id: 7,

@@ -1,7 +1,7 @@
 <script lang="ts">
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
-  import { track_settings } from '#lib/controls.js'
+  import { track_settings } from '#lib/controls.ts'
   import type {
     BoxPointMode,
     Orientation,
@@ -9,10 +9,10 @@
     ViolinKind,
     ViolinSide,
     WhiskerMode,
-  } from '#lib/plot/index.js'
-  import { PlotControls } from '#lib/plot/index.js'
-  import type { PlotControlsProps } from '#lib/plot/core/types.js'
-  import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.js'
+  } from '#lib/plot/index.ts'
+  import { PlotControls } from '#lib/plot/index.ts'
+  import type { PlotControlsProps } from '#lib/plot/core/types.ts'
+  import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
   import type { Snippet } from 'svelte'
 
   let {

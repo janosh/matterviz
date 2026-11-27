@@ -3,23 +3,23 @@
   // Frames are analysed one at a time (see compute-trajectory-rdf.ts), so the shared pane's
   // frame-stride control stays hidden and `max_frames` caps the sample instead.
   import { format_num } from 'svelte-widgets/format'
-  import { cell_heights } from '#lib/math.js'
-  import type { ViewerPaneOptions } from '#lib/overlays/index.js'
-  import { has_usable_lattice, lattice_unavailable_reason } from '#lib/structure/validation.js'
-  import type { TrajectoryRun } from '#lib/trajectory/index.js'
-  import type { AnalysisCollectOptions } from '#lib/trajectory/analysis.js'
-  import { positive_int, sweep_progress, window_sweep_size } from '#lib/trajectory/analysis.js'
+  import { cell_heights } from '#lib/math.ts'
+  import type { ViewerPaneOptions } from '#lib/overlays/index.ts'
+  import { has_usable_lattice, lattice_unavailable_reason } from '#lib/structure/validation.ts'
+  import type { TrajectoryRun } from '#lib/trajectory/index.ts'
+  import type { AnalysisCollectOptions } from '#lib/trajectory/analysis.ts'
+  import { positive_int, sweep_progress, window_sweep_size } from '#lib/trajectory/analysis.ts'
   import AnalysisSummary from '#lib/trajectory/AnalysisSummary.svelte'
   import TrajectoryAnalysisPane from '#lib/trajectory/TrajectoryAnalysisPane.svelte'
-  import type { FrameRdfOptions } from './compute-rdf'
-  import type { TrajectoryRdf } from './compute-trajectory-rdf'
+  import type { FrameRdfOptions } from './compute-rdf.ts'
+  import type { TrajectoryRdf } from './compute-trajectory-rdf.ts'
   import {
     collect_trajectory_rdf,
     DEFAULT_RDF_BINS,
     DEFAULT_RDF_CUTOFF,
     DEFAULT_RDF_MAX_FRAMES,
-  } from './compute-trajectory-rdf'
-  import type { RdfEntry } from './index'
+  } from './compute-trajectory-rdf.ts'
+  import type { RdfEntry } from './index.ts'
   import RdfPlot from './RdfPlot.svelte'
 
   let {

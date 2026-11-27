@@ -2,12 +2,12 @@
   // Frequency-unit selector shared by the Bands, Dos and IrRamanSpectrum control panes. The
   // bound `units` may arrive in a spelling found in the wild (`cm-1`, `cm⁻¹`); the select
   // shows the canonical unit and writes the canonical spelling back.
-  import type { FrequencyUnit } from './frequency-units'
+  import type { FrequencyUnit } from './frequency-units.ts'
   import {
     FREQUENCY_UNITS,
     frequency_unit_text,
     canonical_frequency_unit,
-  } from './frequency-units'
+  } from './frequency-units.ts'
 
   let { units = $bindable(), id: identifier }: { units: FrequencyUnit; id: string } = $props()
   const unit = $derived(canonical_frequency_unit(units))

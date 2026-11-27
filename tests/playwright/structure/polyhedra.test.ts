@@ -6,7 +6,7 @@ import {
   expect_canvas_changed_by,
   wait_for_3d_canvas,
   webgl_on_ci_for_tagged,
-} from '../helpers'
+} from '../helpers.ts'
 
 webgl_on_ci_for_tagged()
 

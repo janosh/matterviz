@@ -1,10 +1,10 @@
 import ReferenceLine from '#lib/plot/core/components/ReferenceLine.svelte'
-import type { Vec4 } from '#lib/math.js'
-import type { RefLine } from '#lib/plot/index.js'
-import { create_reference_annotation_candidates } from '#lib/plot/core/reference-line.js'
+import type { Vec4 } from '#lib/math.ts'
+import type { RefLine } from '#lib/plot/index.ts'
+import { create_reference_annotation_candidates } from '#lib/plot/core/reference-line.ts'
 import { mount } from 'svelte'
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
-import { doc_query } from '../setup'
+import { doc_query } from '../setup.ts'
 
 const query_all = <T extends Element>(selector: string): T[] =>
   Array.from(document.querySelectorAll<T>(selector))

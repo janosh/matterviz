@@ -1,15 +1,15 @@
-import { brighten_hex, highlight_edge_color } from '#lib/scene/colors.js'
-import { boundary_edges, positions_geometry } from '#lib/scene/geometry.svelte.js'
+import { brighten_hex, highlight_edge_color } from '#lib/scene/colors.ts'
+import { boundary_edges, positions_geometry } from '#lib/scene/geometry.svelte.ts'
 import HoverHighlight from '#lib/scene/HoverHighlight.svelte'
 import { type ComponentProps, flushSync, mount, unmount } from 'svelte'
 import { LineSegments2 } from 'three/examples/jsm/lines/webgpu/LineSegments2.js'
 import type { BufferGeometry, InterleavedBufferAttribute } from 'three/webgpu'
 import { BoxGeometry, BufferAttribute, PlaneGeometry, SphereGeometry } from 'three/webgpu'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { hover_highlight, threlte_stub } from '../isosurface/threlte-stub'
+import { hover_highlight, threlte_stub } from '../isosurface/threlte-stub.ts'
 
 vi.mock(`@threlte/core`, async (original) =>
-  (await import(`../isosurface/threlte-stub`)).mock_threlte_core(original),
+  (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_core(original),
 )
 
 afterEach(() => threlte_stub.reset())

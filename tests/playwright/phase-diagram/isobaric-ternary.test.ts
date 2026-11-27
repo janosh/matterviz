@@ -11,7 +11,7 @@ import {
   IS_CI,
   require_bbox,
   test_without_errors as test,
-} from '../helpers'
+} from '../helpers.ts'
 
 const DIAGRAM = `.ternary-phase-diagram`
 const SECTION_CANVAS = `${DIAGRAM} .ternary-section canvas[aria-label]`

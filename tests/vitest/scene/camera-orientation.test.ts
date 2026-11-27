@@ -1,18 +1,16 @@
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import { dot, subtract } from '#lib/math.js'
-import type { FlyToControls } from '#lib/scene/fly-to.js'
-import { create_fly_to, ease_in_out } from '#lib/scene/fly-to.js'
+import { type Matrix3x3, type Vec3, dot, subtract } from '#lib/math.ts'
+import { type FlyToControls, create_fly_to, ease_in_out } from '#lib/scene/fly-to.ts'
 import {
   get_orthographic_zoom_bounds,
   resize_orthographic_zoom,
-} from '#lib/scene/props.svelte.js'
-import type { ZoneAxisMode } from '#lib/scene/zone-axis.js'
-import { DEFAULTS } from '#lib/settings.js'
-import { is_valid_zone_axis, zone_axis_direction } from '#lib/scene/zone-axis.js'
+} from '#lib/scene/props.svelte.ts'
+import type { ZoneAxisMode } from '#lib/scene/zone-axis.ts'
+import { DEFAULTS } from '#lib/settings.ts'
+import { is_valid_zone_axis, zone_axis_direction } from '#lib/scene/zone-axis.ts'
 import { PerspectiveCamera, Vector3 } from 'three/webgpu'
 import { describe, expect, test } from 'vite-plus/test'
-import { stub_reduced_motion } from '../setup'
-import { cubic_matrix } from '../test-fixtures'
+import { stub_reduced_motion } from '../setup.ts'
+import { cubic_matrix } from '../test-fixtures.ts'
 
 // Deliberately triclinic (no 90-degree angle) so direct and reciprocal directions genuinely
 // differ — a cubic-only test cannot tell the two conventions apart.

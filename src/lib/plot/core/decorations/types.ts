@@ -1,5 +1,5 @@
-import type { Rect, Sides } from '#lib/plot/core/layout.js'
-import type { LegendTrackSuggestionConfig } from './tracks'
+import type { Rect, Sides } from '#lib/plot/core/layout.ts'
+import type { LegendTrackSuggestionConfig } from './tracks.ts'
 
 export type DecorationKind = `legend` | `colorbar` | `free-annotation` | `reference-annotation`
 export type DecorationSide = `top` | `right` | `bottom` | `left`

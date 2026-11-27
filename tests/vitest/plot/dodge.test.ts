@@ -1,6 +1,6 @@
-import { dodge, type DodgeSide } from '#lib/plot/core/dodge.js'
+import { dodge, type DodgeSide } from '#lib/plot/core/dodge.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { make_rng } from '../numeric-helpers'
+import { make_rng } from '../numeric-helpers.ts'
 
 // Seeded normal positions (Box-Muller)
 const normal_positions = (count: number, seed: number, center = 200, sigma = 40) => {

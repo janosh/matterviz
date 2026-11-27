@@ -1,13 +1,13 @@
 // Picking for StructureScene: hover and selection state plus the pure rules the pointer
 // handlers apply. The scene owns the bindable props (hovered_idx, selected_sites, ...) and
 // wires raycast hits to these; nothing here touches the canvas.
-import type { HoverHandlers, TapEvent } from '#lib/scene/index.js'
-import * as math from '#lib/math.js'
-import type { Vec3 } from '#lib/math.js'
-import type { BondEditMode, BondPair, MeasureMode, Site } from '#lib/structure/index.js'
-import { toggle_item } from '#lib/utils.js'
+import type { HoverHandlers, TapEvent } from '#lib/scene/index.ts'
+import * as math from '#lib/math.ts'
+import type { Vec3 } from '#lib/math.ts'
+import type { BondEditMode, BondPair, MeasureMode, Site } from '#lib/structure/index.ts'
+import { toggle_item } from '#lib/utils.ts'
 import { Vector3, type Mesh, type Object3D } from 'three/webgpu'
-import * as measure from './measure'
+import * as measure from './measure.ts'
 
 export const ATOM_HOVER_CLEAR_DELAY_MS = 200
 // Instanced-atom raycasts do not always emit pointerdown, so edit-bonds also falls back to

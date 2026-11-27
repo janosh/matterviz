@@ -1,8 +1,8 @@
-import type { Vec3 } from '#lib/math.js'
+import type { Vec3 } from '#lib/math.ts'
 import MillerIndexInput from '#lib/MillerIndexInput.svelte'
 import { flushSync, mount } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
-import { doc_query, set_input } from './setup'
+import { doc_query, set_input } from './setup.ts'
 
 describe(`MillerIndexInput`, () => {
   const mount_input = (initial: Vec3 = [0, 0, 1]) => {

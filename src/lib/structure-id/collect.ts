@@ -1,9 +1,9 @@
 // Sweep structure identification (CNA + CSP) across sampled frames of a trajectory run.
-import { display_idx } from '#lib/labels.js'
-import type { FrameRange, TrajectoryRun } from '#lib/trajectory/index.js'
-import { sweep_frames } from '#lib/trajectory/analysis.js'
-import { compute_structure_id_async } from './async-compute.svelte'
-import type { StructureIdOptions, StructureIdResult } from './compute-structure-id'
+import { display_idx } from '#lib/labels.ts'
+import type { FrameRange, TrajectoryRun } from '#lib/trajectory/index.ts'
+import { sweep_frames } from '#lib/trajectory/analysis.ts'
+import { compute_structure_id_async } from './async-compute.svelte.ts'
+import type { StructureIdOptions, StructureIdResult } from './compute-structure-id.ts'
 
 // a-CNA costs ~9-14 µs per atom, so a 5000-frame run of 10k atoms is 8-12 minutes of
 // worker time. Every sweep therefore samples an evenly spaced subset rather than the whole

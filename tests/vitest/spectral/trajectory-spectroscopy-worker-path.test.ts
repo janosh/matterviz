@@ -1,15 +1,15 @@
 // Exercises the real spectroscopy Web Worker request path, including structured cloning
 // of every typed-array signal. Generic client rules are tested in svelte-widgets.
-import type { compute_trajectory_spectroscopy_async } from '#lib/spectral/trajectory-spectroscopy-async.svelte.js'
+import type { compute_trajectory_spectroscopy_async } from '#lib/spectral/trajectory-spectroscopy-async.svelte.ts'
 import type {
   TrajectorySpectroscopyInput,
   TrajectorySpectroscopyOptions,
-} from '#lib/spectral/trajectory-spectroscopy.js'
-import { compute_trajectory_spectroscopy } from '#lib/spectral/trajectory-spectroscopy.js'
+} from '#lib/spectral/trajectory-spectroscopy.ts'
+import { compute_trajectory_spectroscopy } from '#lib/spectral/trajectory-spectroscopy.ts'
 import { create_input_store, type WorkerRequest } from 'svelte-widgets/worker-serve'
 import { afterEach, beforeAll, describe, expect, it } from 'vite-plus/test'
-import { expect_module_worker, install_stub_worker } from '../setup'
-import { make_position_stream, make_signal } from '../test-fixtures'
+import { expect_module_worker, install_stub_worker } from '../setup.ts'
+import { make_position_stream, make_signal } from '../test-fixtures.ts'
 
 const make_input = (): TrajectorySpectroscopyInput => {
   const n_frames = 16
@@ -47,7 +47,7 @@ let compute_spectroscopy_async: typeof compute_trajectory_spectroscopy_async
 
 beforeAll(async () => {
   ;({ compute_trajectory_spectroscopy_async: compute_spectroscopy_async } = await import(
-    `#lib/spectral/trajectory-spectroscopy-async.svelte.js`
+    `#lib/spectral/trajectory-spectroscopy-async.svelte.ts`
   ))
 })
 afterEach(stub.reset)

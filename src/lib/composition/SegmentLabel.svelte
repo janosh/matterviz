@@ -1,7 +1,7 @@
 <!-- Element symbol with an amount/percentage subscript, centered on (x, y) inside a chart
 SVG. Plain SVG text (no foreignObject) so the label survives SVG and PNG export. -->
 <script lang="ts">
-  import { type ChartLabelOptions, type ChartSegment, segment_suffix } from './chart'
+  import { type ChartLabelOptions, type ChartSegment, segment_suffix } from './chart.ts'
 
   let {
     x: coord_x,

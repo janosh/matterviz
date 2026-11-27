@@ -1,17 +1,17 @@
-import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
-import { electron_form_factor } from '#lib/scattering/index.js'
-import type { Crystal } from '#lib/structure/index.js'
-import type { SaedOptions, SaedPatternData, SaedSpot } from '#lib/xrd/index.js'
+import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
+import { electron_form_factor } from '#lib/scattering/index.ts'
+import type { Crystal } from '#lib/structure/index.ts'
+import type { SaedOptions, SaedPatternData, SaedSpot } from '#lib/xrd/index.ts'
 import {
   compute_saed_pattern,
   laue_zone_label,
   saed_camera_pose,
   saed_pattern_radius,
-} from '#lib/xrd/saed.js'
-import { electron_wavelength } from '#lib/xrd/compute-xrd.js'
+} from '#lib/xrd/saed.ts'
+import { electron_wavelength } from '#lib/xrd/compute-xrd.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { cubic_matrix, make_crystal } from '../test-fixtures'
+import { cubic_matrix, make_crystal } from '../test-fixtures.ts'
 
 // Angle in degrees between two spots as seen from the direct beam
 const saed_spot_angle = (spot_a: Vec2, spot_b: Vec2): number => {

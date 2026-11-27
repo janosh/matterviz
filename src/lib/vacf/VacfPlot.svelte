@@ -1,16 +1,15 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import type { ScatterPlotOptions, DataSeries } from '#lib/plot/index.js'
-  import { plot_color } from '#lib/colors/index.js'
+  import { type ScatterPlotOptions, type DataSeries, ScatterPlot } from '#lib/plot/index.ts'
+  import { plot_color } from '#lib/colors/index.ts'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
-  import { frequency_unit_label } from '#lib/spectral/frequency-units.js'
-  import { ScatterPlot } from '#lib/plot/index.js'
+  import { frequency_unit_label } from '#lib/spectral/frequency-units.ts'
   import AnalysisSummary from '#lib/trajectory/AnalysisSummary.svelte'
-  import { use_async_result } from '#lib/trajectory/async-result.svelte.js'
-  import { series_hover_props } from '#lib/plot/core/interactions.js'
-  import { compute_vacf_async } from './async-compute.svelte'
-  import { revise_vacf } from './compute-vacf'
-  import type { VacfInput, VacfOptions, VacfResult } from './index'
+  import { use_async_result } from '#lib/trajectory/async-result.svelte.ts'
+  import { series_hover_props } from '#lib/plot/core/interactions.ts'
+  import { compute_vacf_async } from './async-compute.svelte.ts'
+  import { revise_vacf } from './compute-vacf.ts'
+  import type { VacfInput, VacfOptions, VacfResult } from './index.ts'
 
   let {
     result = $bindable(),

@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { grow_capacity } from '#lib/math.js'
+  import { grow_capacity } from '#lib/math.ts'
   // One draw call per visual class; instanceId maps pointer events back to atoms.
-  import { AtomInstances, atom_sphere_segments, type InstancedAtom } from './atom-instances'
-  import { AtomFieldMaterial, type AtomColorField } from './atom-color-field'
-  import { set_material_opacity } from './instance-colors'
+  import { AtomInstances, atom_sphere_segments, type InstancedAtom } from './atom-instances.ts'
+  import { AtomFieldMaterial, type AtomColorField } from './atom-color-field.ts'
+  import { set_material_opacity } from './instance-colors.ts'
   import { attribute, normalView, positionGeometry } from 'three/tsl'
   import { T, useTask, useThrelte } from '@threlte/core'
   import { untrack } from 'svelte'

@@ -3,10 +3,10 @@
 import {
   compute_gas_chemical_potential,
   get_default_gas_provider,
-} from '#lib/convex-hull/gas-thermodynamics.js'
-import { DEFAULT_GAS_PRESSURES } from '#lib/convex-hull/types.js'
-import type { GasSpecies, PhaseData } from '#lib/convex-hull/types.js'
-import { COMPETITOR_E_ABOVE_HULL } from './plan'
+} from '#lib/convex-hull/gas-thermodynamics.ts'
+import { DEFAULT_GAS_PRESSURES } from '#lib/convex-hull/types.ts'
+import type { GasSpecies, PhaseData } from '#lib/convex-hull/types.ts'
+import { COMPETITOR_E_ABOVE_HULL } from './plan.ts'
 import {
   assign_e_above_hull,
   ENERGY_TOL,
@@ -14,11 +14,11 @@ import {
   prepare_phase_set,
   resolve_phase,
   target_stability,
-} from './phases'
-import type { PlannerPhase } from './phases'
-import { balance_reaction, reaction_energy_per_fu } from './thermo'
-import type { SynthesisConditions } from './types'
-import { validate_synthesis_plan_request } from './validation'
+} from './phases.ts'
+import type { PlannerPhase } from './phases.ts'
+import { balance_reaction, reaction_energy_per_fu } from './thermo.ts'
+import type { SynthesisConditions } from './types.ts'
+import { validate_synthesis_plan_request } from './validation.ts'
 
 export interface OpportunityRequest {
   entries: PhaseData[]

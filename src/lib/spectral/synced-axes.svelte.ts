@@ -1,24 +1,24 @@
 // Side-by-side plots (bands + DOS) that share a frequency / energy axis: one y_axis config per
 // panel and the live view of each, linked so a zoom in either panel moves the other while a
 // reset returns both to the shared range.
-import type { Sides } from '#lib/plot/core/layout.js'
-import type { Vec2 } from '#lib/math.js'
-import { vec2_equal } from '#lib/plot/core/interactions.js'
-import { tick_font_size } from '#lib/plot/core/tick-layout.js'
+import type { Sides } from '#lib/plot/core/layout.ts'
+import type { Vec2 } from '#lib/math.ts'
+import { vec2_equal } from '#lib/plot/core/interactions.ts'
+import { tick_font_size } from '#lib/plot/core/tick-layout.ts'
 import {
   axis_with_range,
   is_valid_range,
   max_side_padding,
-} from '#lib/plot/core/shared-axes.js'
-import type { AxisConfig, AxisRanges } from '#lib/plot/core/types.js'
+} from '#lib/plot/core/shared-axes.ts'
+import type { AxisConfig, AxisRanges } from '#lib/plot/core/types.ts'
 import {
   compute_frequency_range,
   electronic_energy_unit,
   extract_efermi,
   spectral_type,
-} from './helpers'
-import { frequency_unit_per_thz, parse_frequency_unit } from './frequency-units'
-import type { BaseBandStructure, DosData, FrequencyUnit } from './types'
+} from './helpers.ts'
+import { frequency_unit_per_thz, parse_frequency_unit } from './frequency-units.ts'
+import type { BaseBandStructure, DosData, FrequencyUnit } from './types.ts'
 
 // Narrowest row (px) a DOS sits beside its bands in (BandsAndDos, ElectronicStructure); below
 // it stacks under them

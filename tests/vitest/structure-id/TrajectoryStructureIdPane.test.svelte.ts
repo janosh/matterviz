@@ -2,16 +2,16 @@
 // tests/vitest/trajectory/TrajectoryAnalysisPane.test.svelte.ts; this pins what structure-id
 // layers on top: the max-frames cap and CSP skip it hands the sweep, its progress relay, and
 // the sweep landing in the bound `result`.
-import { compute_structure_id } from '#lib/structure-id/compute-structure-id.js'
+import { compute_structure_id } from '#lib/structure-id/compute-structure-id.ts'
 import TrajectoryStructureIdPane from '#lib/structure-id/TrajectoryStructureIdPane.svelte'
-import * as collect from '#lib/structure-id/collect.js'
-import type { StructureIdSweep } from '#lib/structure-id/collect.js'
-import type { TrajectoryRun } from '#lib/trajectory/index.js'
-import { trajectory_from_frames } from '#lib/trajectory/runs/memory.js'
+import * as collect from '#lib/structure-id/collect.ts'
+import type { StructureIdSweep } from '#lib/structure-id/collect.ts'
+import type { TrajectoryRun } from '#lib/trajectory/index.ts'
+import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, set_input } from '../setup'
-import { make_fcc } from './lattices'
+import { bind_props, doc_query, set_input } from '../setup.ts'
+import { make_fcc } from './lattices.ts'
 
 const make_run = (n_frames: number): TrajectoryRun =>
   trajectory_from_frames(

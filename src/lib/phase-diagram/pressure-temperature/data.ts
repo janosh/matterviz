@@ -1,11 +1,11 @@
 // Validation, units and phase styling for pressure-temperature phase diagrams
 
 import { is_plain_object } from 'svelte-widgets/utils'
-import { plot_color } from '#lib/colors/index.js'
-import { array_extent, type Vec2 } from '#lib/math.js'
-import { JSON_KINDS } from '#lib/utils.js'
-import type { TempUnit } from '../types'
-import { named_phase_color } from '../utils'
+import { plot_color } from '#lib/colors/index.ts'
+import { array_extent, type Vec2 } from '#lib/math.ts'
+import { JSON_KINDS } from '#lib/utils.ts'
+import type { TempUnit } from '../types.ts'
+import { named_phase_color } from '../utils.ts'
 import type {
   PressureUnit,
   PtBoundary,
@@ -13,7 +13,7 @@ import type {
   PtPhaseDiagramData,
   PtSpecialPoint,
   PtSpecialPointType,
-} from './types'
+} from './types.ts'
 
 // Pascal per unit
 export const PRESSURE_UNITS: Readonly<Record<PressureUnit, number>> = Object.freeze({

@@ -1,19 +1,18 @@
 <script lang="ts" generics="EntryT extends PhaseData = PhaseData">
   // Unified tooltip component for convex hull diagrams
   import { format_num } from 'svelte-widgets/format'
-  import { tooltip_paint } from '#lib/colors/index.js'
+  import { tooltip_paint } from '#lib/colors/index.ts'
   import {
     count_atoms_in_composition,
     get_electro_neg_formula,
-  } from '#lib/composition/index.js'
-  import { element_by_symbol, type ElementSymbol } from '#lib/element/index.js'
-  import { sanitize_html } from '#lib/sanitize.js'
-  import { TooltipContent } from '#lib/tooltip/index.js'
-  import type { PolymorphStats } from './helpers'
-  import type { ConvexHullTooltipProp, TooltipSnippetProps } from './index'
-  import type { EntryCategoryConfig, HighlightStyle, PhaseData } from './types'
-  import { MAGNETIC_ORDERING_CATEGORY } from './types'
-  import { get_entry_category, is_unary_entry } from './helpers'
+  } from '#lib/composition/index.ts'
+  import { element_by_symbol, type ElementSymbol } from '#lib/element/index.ts'
+  import { sanitize_html } from '#lib/sanitize.ts'
+  import { TooltipContent } from '#lib/tooltip/index.ts'
+  import { type PolymorphStats, get_entry_category, is_unary_entry } from './helpers.ts'
+  import type { ConvexHullTooltipProp, TooltipSnippetProps } from './index.ts'
+  import type { EntryCategoryConfig, HighlightStyle, PhaseData } from './types.ts'
+  import { MAGNETIC_ORDERING_CATEGORY } from './types.ts'
 
   let {
     entry,

@@ -3,11 +3,11 @@ import {
   parse_reaction_path_json,
   parse_xyz_reaction_path,
   REACTION_PATH_FORMAT,
-} from '#lib/neb/parse.js'
-import { analyze_barrier, path_spline, reaction_coordinate } from '#lib/neb/reaction-path.js'
-import { reaction_paths } from '#site/neb/index.js'
+} from '#lib/neb/parse.ts'
+import { analyze_barrier, path_spline, reaction_coordinate } from '#lib/neb/reaction-path.ts'
+import { reaction_paths } from '#site/neb/index.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { make_crystal } from '../test-fixtures'
+import { make_crystal } from '../test-fixtures.ts'
 
 const CELL = 4
 // `forces` (pymatgen's plural) on the site: loose dropped structures read it like `force`

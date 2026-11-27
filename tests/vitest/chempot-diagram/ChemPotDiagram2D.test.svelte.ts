@@ -4,15 +4,15 @@ import ChemPotSlices from '#lib/chempot-diagram/ChemPotSlices.svelte'
 import {
   compute_chempot_system,
   section_measure_curves,
-} from '#lib/chempot-diagram/compute.js'
-import { create_chempot_state } from '#lib/chempot-diagram/controls-state.svelte.js'
+} from '#lib/chempot-diagram/compute.ts'
+import { create_chempot_state } from '#lib/chempot-diagram/controls-state.svelte.ts'
 import type {
   ChemPotColorMode,
   ChemPotDiagramConfig,
   ChemPotHoverInfo,
-} from '#lib/chempot-diagram/types.js'
-import type { PhaseData } from '#lib/convex-hull/types.js'
-import { mean } from '#lib/math.js'
+} from '#lib/chempot-diagram/types.ts'
+import type { PhaseData } from '#lib/convex-hull/types.ts'
+import { mean } from '#lib/math.ts'
 import type { WorkerRequestOptions } from 'svelte-widgets/worker-client'
 import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
@@ -26,15 +26,15 @@ import {
   plot_svg,
   resize_element,
   expect_axis_titles_placed,
-} from '../setup'
-import { load_json } from '../test-fixtures'
+} from '../setup.ts'
+import { load_json } from '../test-fixtures.ts'
 
 // Every compute request is held until the test resolves it, so "while recomputing" states are
 // observable; requests record their config and abort signal
 type Call = { config: ChemPotDiagramConfig; signal?: AbortSignal; resolve: () => void }
 const calls = vi.hoisted(() => ({ list: [] as Call[] }))
-vi.mock(`#lib/chempot-diagram/async-compute.svelte.js`, async () => {
-  const compute_module = await import(`#lib/chempot-diagram/compute.js`)
+vi.mock(`#lib/chempot-diagram/async-compute.svelte.ts`, async () => {
+  const compute_module = await import(`#lib/chempot-diagram/compute.ts`)
   const compute = (
     entries: PhaseData[],
     config: ChemPotDiagramConfig,

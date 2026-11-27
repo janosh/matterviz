@@ -1,17 +1,16 @@
-import type { Vec2 } from '#lib/math.js'
-import { diagram_hit, diagram_points, phase_colors } from '#lib/phase-diagram/diagram.js'
+import type { Vec2 } from '#lib/math.ts'
+import { diagram_hit, diagram_points, phase_colors } from '#lib/phase-diagram/diagram.ts'
 import type {
   BinaryPhaseDiagram,
   BoundaryKind,
   CompUnit,
   PhaseHoverInfo,
   TempUnit,
-} from '#lib/phase-diagram/index.js'
+} from '#lib/phase-diagram/index.ts'
 import PhaseDiagramTooltip from '#lib/phase-diagram/PhaseDiagramTooltip.svelte'
-import { binary_diagrams } from '#site/phase-diagrams.js'
+import { binary_diagrams } from '#site/phase-diagrams.ts'
 import { rgb } from 'd3-color'
-import type { ComponentProps } from 'svelte'
-import { mount } from 'svelte'
+import { type ComponentProps, mount } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   create_hover_info,
@@ -21,7 +20,7 @@ import {
   observations,
   pts,
   shifted_eutectic,
-} from './fixtures/test-data'
+} from './fixtures/test-data.ts'
 
 // swatch colors default to the diagram's own phase colors, as the parent passes them
 const mount_tooltip = ({

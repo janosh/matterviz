@@ -6,15 +6,15 @@
 // ElectronicBandStructure shape consumed by the spectral components.
 //
 // Schema reference: py4vasp's VASP 6.x schema definitions.
-import { create_frac_to_cart, euclidean_dist, reciprocal_lattice } from '#lib/math.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
-import { pretty_sym_point } from '#lib/spectral/helpers.js'
+import { create_frac_to_cart, euclidean_dist, reciprocal_lattice } from '#lib/math.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import { pretty_sym_point } from '#lib/spectral/helpers.ts'
 import type {
   Branch,
   ElectronicBandStructure,
   ElectronicDos,
   QPoint,
-} from '#lib/spectral/index.js'
+} from '#lib/spectral/index.ts'
 import type * as h5wasm from 'h5wasm'
 import {
   read_dataset,
@@ -22,7 +22,7 @@ import {
   to_number_array,
   to_scalar_number,
   to_string_array,
-} from './h5-utils'
+} from './h5-utils.ts'
 
 const DOS_GROUPS = [`results/electron_dos`, `results/electron_dos_kpoints_opt`]
 const DOS_ENERGY_NAMES = [`energies`, `energy`]

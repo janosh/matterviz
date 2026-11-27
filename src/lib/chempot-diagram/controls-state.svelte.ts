@@ -1,17 +1,17 @@
 // Reactive state shared by ChemPotDiagram2D and ChemPotDiagram3D: per-key control overrides,
 // the temperature slice of the entries, the worker computation and the domain colouring
-import { get_electro_neg_formula } from '#lib/composition/format.js'
-import { parse_formula } from '#lib/composition/parse.js'
-import { get_valid_temperature } from '#lib/convex-hull/helpers.js'
-import type { PhaseData } from '#lib/convex-hull/types.js'
-import type { Vec2 } from '#lib/math.js'
-import { get_relative_coords } from '#lib/plot/core/interactions.js'
-import { to_color_scale_config } from '#lib/plot/core/scales.js'
-import type { ColorScaleConfig } from '#lib/plot/core/types.js'
+import { get_electro_neg_formula } from '#lib/composition/format.ts'
+import { parse_formula } from '#lib/composition/parse.ts'
+import { get_valid_temperature } from '#lib/convex-hull/helpers.ts'
+import type { PhaseData } from '#lib/convex-hull/types.ts'
+import type { Vec2 } from '#lib/math.ts'
+import { get_relative_coords } from '#lib/plot/core/interactions.ts'
+import { to_color_scale_config } from '#lib/plot/core/scales.ts'
+import type { ColorScaleConfig } from '#lib/plot/core/types.ts'
 import { clamp, to_error, value_key } from 'svelte-widgets/utils'
 import { getAbortSignal, untrack } from 'svelte'
-import { compute_chempot_async } from './async-compute.svelte'
-import { get_domain_color_data, get_formula_color_data } from './color'
+import { compute_chempot_async } from './async-compute.svelte.ts'
+import { get_domain_color_data, get_formula_color_data } from './color.ts'
 import {
   chempot_axes,
   entry_elements,
@@ -20,15 +20,15 @@ import {
   section_chempot_system,
   section_measure_curves,
   slice_range,
-} from './compute'
-import { get_temp_filter_payload } from './temperature'
+} from './compute.ts'
+import { get_temp_filter_payload } from './temperature.ts'
 import {
   CHEMPOT_DEFAULTS,
   type ChemPotColorMode,
   type ChemPotDiagramConfig,
   type ChemPotDiagramData,
   type ChemPotSystem,
-} from './types'
+} from './types.ts'
 
 // Per-key user overrides with `override ?? config ?? default` resolution; `reset()`
 // clears all overrides (the panes' "Clear overrides" buttons). Defaults come from

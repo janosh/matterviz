@@ -1,6 +1,5 @@
 <script lang="ts">
-  import type { LegendItem } from '#lib/plot/index.js'
-  import { PlotLegend } from '#lib/plot/index.js'
+  import { type LegendItem, PlotLegend } from '#lib/plot/index.ts'
   import TestSection from '../TestSection.svelte'
 
   let series_data: LegendItem[] = $state([

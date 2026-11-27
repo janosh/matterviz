@@ -1,6 +1,6 @@
 import { format_num } from 'svelte-widgets/format'
-import { lookup_precursor_info } from './precursor-library'
-import { describe_downhill_windows } from './thermo'
+import { lookup_precursor_info } from './precursor-library.ts'
+import { describe_downhill_windows } from './thermo.ts'
 import type {
   SynthesisReaction,
   SynthesisRoute,
@@ -8,7 +8,7 @@ import type {
   RecipeAssumptions,
   RecipeItem,
   RouteThermodynamics,
-} from './types'
+} from './types.ts'
 
 export function build_recipe(
   reaction: SynthesisReaction,

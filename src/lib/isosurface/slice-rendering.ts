@@ -1,11 +1,11 @@
 import { clamp } from 'svelte-widgets/utils'
-import type { Vec2 } from '#lib/math.js'
-import { resolve_value_range } from '#lib/plot/core/scales.js'
-import type { ColorScale } from '#lib/plot/core/types.js'
+import type { Vec2 } from '#lib/math.ts'
+import { resolve_value_range } from '#lib/plot/core/scales.ts'
+import type { ColorScale } from '#lib/plot/core/types.ts'
 import { rgb } from 'd3-color'
-import type { ValueRangeSymmetry } from './coloring'
-import { fit_value_range, lut_index_fn, palette_lut } from './coloring'
-import type { SliceResult } from './slice'
+import type { ValueRangeSymmetry } from './coloring.ts'
+import { fit_value_range, lut_index_fn, palette_lut } from './coloring.ts'
+import type { SliceResult } from './slice.ts'
 
 export type VolumeSliceMode = `both` | `contours` | `filled`
 

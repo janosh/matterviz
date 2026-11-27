@@ -1,21 +1,16 @@
-import { display_idx } from '#lib/labels.js'
-import type { FrameChannels } from '../frame'
-import { create_numeric_md_frame, materialize_frame, write_frame_vector } from '../frame'
-import type { Matrix3x3 } from '#lib/math.js'
-import {
-  ATOM_BATCH_SIZE,
-  atom_batch_masses,
-  atom_range,
-  type AtomBatch,
-  type ReadAtoms,
-} from '../atom-batches'
+import { display_idx } from '#lib/labels.ts'
+import type { FrameChannels } from '../frame.ts'
+import { create_numeric_md_frame, materialize_frame, write_frame_vector } from '../frame.ts'
+import type { Matrix3x3 } from '#lib/math.ts'
+import { ATOM_BATCH_SIZE, atom_batch_masses, atom_range } from '../atom-batches.ts'
+import type { AtomBatch, ReadAtoms } from '../atom-batches.ts'
 import {
   compute_lattice_params,
   first_non_increasing_index,
   is_valid_index,
   partition_point,
-} from '#lib/math.js'
-import type { Pbc } from '#lib/structure/pbc.js'
+} from '#lib/math.ts'
+import type { Pbc } from '#lib/structure/pbc.ts'
 import { to_error } from 'svelte-widgets/utils'
 import type { Dataset, Group } from 'h5wasm'
 import type * as h5wasm from 'h5wasm'
@@ -25,12 +20,12 @@ import {
   preview_atom_stride,
   is_supported_trajectory_signal_shape,
   values_per_sample,
-} from '#lib/trajectory/helpers.js'
+} from '#lib/trajectory/helpers.ts'
 import type {
   PositionStreamOptions,
   TrajectoryPositionStream,
   TrajectorySignal,
-} from '#lib/trajectory/index.js'
+} from '#lib/trajectory/index.ts'
 import {
   Hdf5GroupSelectionRequiredError,
   attribute_value,
@@ -52,11 +47,11 @@ import {
   to_scalar_number,
   open_h5_source,
   trajectory_signal,
-} from './h5-utils'
-import { is_reference_md_h5_file, parse_reference_md_h5_file } from './reference-md-h5'
-import { is_md_h5_file, parse_md_h5_file } from './md-h5'
-import type { LazyTrajectorySource, ParsedTrajectory, WarningCollector } from './shared'
-import { is_vaspout_h5_file, parse_vaspout_h5_file } from './vaspout-h5'
+} from './h5-utils.ts'
+import { is_reference_md_h5_file, parse_reference_md_h5_file } from './reference-md-h5.ts'
+import { is_md_h5_file, parse_md_h5_file } from './md-h5.ts'
+import type { LazyTrajectorySource, ParsedTrajectory, WarningCollector } from './shared.ts'
+import { is_vaspout_h5_file, parse_vaspout_h5_file } from './vaspout-h5.ts'
 
 type Hdf5TrajectoryResult =
   | { kind: `parsed`; parsed: ParsedTrajectory }

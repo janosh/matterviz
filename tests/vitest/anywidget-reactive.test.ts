@@ -10,8 +10,8 @@ import {
   set_model,
   throttle,
   writeback_prop,
-} from '../../extensions/anywidget/reactive.svelte'
-import { MockModel } from './anywidget-mock-model'
+} from '../../extensions/anywidget/reactive.svelte.ts'
+import { MockModel } from './anywidget-mock-model.ts'
 import Harness from './reactive-mount-harness.svelte'
 
 // Derive AnyModel from an imported bridge value (set_model is used at runtime

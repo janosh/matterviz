@@ -1,34 +1,32 @@
 // Reference line utilities: helper functions and coordinate resolution
-import { array_extent, to_degrees, to_radians, type Vec2, type Vec4 } from '#lib/math.js'
-import type {
-  DecorationPoint,
-  DecorationScene,
-  DecorationSolution,
-  ReferenceAnnotationBaseline,
-  ReferenceAnnotationCandidate,
-  ReferenceAnnotationDecorationItem,
-  ReferenceAnnotationPosition,
-  ReferenceAnnotationSide,
-  ReferenceAnnotationTextAnchor,
-} from '#lib/plot/core/decorations/index.js'
+import { array_extent, to_degrees, to_radians, type Vec2, type Vec4 } from '#lib/math.ts'
 import {
+  type DecorationPoint,
+  type DecorationScene,
+  type DecorationSolution,
+  type ReferenceAnnotationBaseline,
+  type ReferenceAnnotationCandidate,
+  type ReferenceAnnotationDecorationItem,
+  type ReferenceAnnotationPosition,
+  type ReferenceAnnotationSide,
+  type ReferenceAnnotationTextAnchor,
   decoration_placement_rects,
   get_decoration_placement,
   solve_decorations,
-} from '#lib/plot/core/decorations/index.js'
-import { range_bounds } from '#lib/plot/core/interactions.js'
-import type { Rect } from '#lib/plot/core/layout.js'
+} from '#lib/plot/core/decorations/index.ts'
+import { range_bounds } from '#lib/plot/core/interactions.ts'
+import type { Rect } from '#lib/plot/core/layout.ts'
 import type {
   AxisKey,
   RefLine,
   RefLineAnnotation,
   RefLineValue,
-} from '#lib/plot/core/types.js'
+} from '#lib/plot/core/types.ts'
 import {
   measure_text_line,
   resolve_font_size_css,
   resolve_font_spec,
-} from '#lib/plot/core/text-metrics.js'
+} from '#lib/plot/core/text-metrics.ts'
 
 export type IndexedRefLine = RefLine & { idx: number }
 type Scale = (val: number) => number

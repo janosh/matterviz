@@ -1,5 +1,9 @@
 import { expect, type Download, type Locator, type Page } from '@playwright/test'
-import { goto_structure_test, set_scene_props, test_without_errors as test } from '../helpers'
+import {
+  goto_structure_test,
+  set_scene_props,
+  test_without_errors as test,
+} from '../helpers.ts'
 
 const scene_state = (page: Page) =>
   page.evaluate(async () => {

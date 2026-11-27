@@ -1,10 +1,10 @@
 // mmCIF (PDBx/mmCIF): macromolecular CIF with Cartesian atom sites (`_atom_site.Cartn_x`),
 // shown as deposited (first model, first conformer per atom, no symop expansion or
 // wrapping), which is why it has its own atom-site loop reader rather than parse_cif's.
-import type { ElementSymbol } from '#lib/element/index.js'
-import type { AnyStructure, Site } from '#lib/structure/index.js'
-import { make_site } from '#lib/structure/site.js'
-import { parse_warn } from '#lib/trajectory/parse/shared.js'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import type { AnyStructure, Site } from '#lib/structure/index.ts'
+import { make_site } from '#lib/structure/site.ts'
+import { parse_warn } from '#lib/trajectory/parse/shared.ts'
 import {
   cell_frame,
   cif_block_ids,
@@ -22,7 +22,7 @@ import {
   read_cell_params,
   split_cif_tokens,
   vec3_from_values,
-} from './shared'
+} from './shared.ts'
 
 // Cartesian dot-notation atom sites mark macromolecular mmCIF. A small-molecule CIF2 file
 // spells its tags with dots too (`_atom_site.fract_x`) but stores fractional coordinates

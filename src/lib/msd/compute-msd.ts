@@ -10,10 +10,10 @@
 // autocorrelation taken with the same Wiener–Khinchin kernel as the VACF. Each coordinate is
 // centred on its time average first, so the difference cancels on the scale of the motion
 // rather than of the absolute position.
-import { element_by_symbol } from '#lib/element/data.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import { mean as mean_of } from '#lib/math.js'
-import { thz_per_inverse_time } from '#lib/spectral/frequency-units.js'
+import { element_by_symbol } from '#lib/element/data.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import { mean as mean_of } from '#lib/math.ts'
+import { thz_per_inverse_time } from '#lib/spectral/frequency-units.ts'
 import {
   analysis_fail,
   autocorrelation_sums,
@@ -24,9 +24,15 @@ import {
   resolve_lag_time_unit,
   unwrapped_positions_of,
   validate_position_stream_layout,
-} from '#lib/trajectory/positions.js'
-import type { TrajectoryPositionStream } from '#lib/trajectory/index.js'
-import type { EinsteinFit, EinsteinFitOptions, MsdCurve, MsdOptions, MsdResult } from './index'
+} from '#lib/trajectory/positions.ts'
+import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
+import type {
+  EinsteinFit,
+  EinsteinFitOptions,
+  MsdCurve,
+  MsdOptions,
+  MsdResult,
+} from './index.ts'
 
 const fail = analysis_fail(`fit_einstein_diffusion`)
 

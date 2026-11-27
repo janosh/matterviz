@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { grow_capacity } from '#lib/math.js'
+  import { grow_capacity } from '#lib/math.ts'
   // Instanced arrows (shaft cylinders + head cones) for per-site vector layers
   // (forces, magnetic moments, ...). Replaces one <Arrow> component per site
   // (2 meshes + 2 geometries + 2 materials each) with 2 draw calls per layer.
   // Uses the same sizing conventions as Arrow.svelte.
-  import type { ArrowColumns } from './arrow-instances'
-  import { ArrowMesh, arrow_material } from './arrow-mesh'
+  import type { ArrowColumns } from './arrow-instances.ts'
+  import { ArrowMesh, arrow_material } from './arrow-mesh.ts'
   import { T, useThrelte } from '@threlte/core'
   import { untrack } from 'svelte'
   import { ConeGeometry, CylinderGeometry } from 'three/webgpu'

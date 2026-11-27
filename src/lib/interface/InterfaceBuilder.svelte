@@ -6,16 +6,16 @@
   import KeyValueList from 'svelte-widgets/KeyValueList.svelte'
   import SettingsGroup from 'svelte-widgets/SettingsGroup.svelte'
   import { format_num } from 'svelte-widgets/format'
-  import type { Vec2 } from '#lib/math.js'
-  import * as math from '#lib/math.js'
-  import { ScatterPlot } from '#lib/plot/index.js'
-  import type { Crystal } from '#lib/structure/index.js'
+  import type { Vec2 } from '#lib/math.ts'
+  import * as math from '#lib/math.ts'
+  import { ScatterPlot } from '#lib/plot/index.ts'
+  import type { Crystal } from '#lib/structure/index.ts'
   import { clamp, to_error } from 'svelte-widgets/utils'
   import type { HTMLAttributes } from 'svelte/elements'
-  import { match_lattices, surface_frame } from './lattice-match'
-  import { make_interface } from './stack'
-  import type { Heterostructure, LatticeMatch, Matrix2x2 } from './types'
-  import { INTERFACE_DEFAULTS } from './types'
+  import { match_lattices, surface_frame } from './lattice-match.ts'
+  import { make_interface } from './stack.ts'
+  import type { Heterostructure, LatticeMatch, Matrix2x2 } from './types.ts'
+  import { INTERFACE_DEFAULTS } from './types.ts'
 
   let {
     substrate,
@@ -343,7 +343,7 @@
   }
   .error {
     color: var(--error-color, tomato);
-    font-family: monospace;
+    font-family: var(--font-mono);
     white-space: pre-wrap;
   }
   .empty {

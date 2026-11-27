@@ -4,20 +4,20 @@ import {
   create_scene_camera,
   build_orbit_props,
   SCENE_CONTROL_DEFAULTS,
-} from '#lib/scene/props.svelte.js'
-import { camera_flight_registry } from '#lib/scene/camera-flight.js'
-import { camera_resets } from '#lib/scene/camera-reset.js'
-import { create_fly_to } from '#lib/scene/fly-to.js'
+} from '#lib/scene/props.svelte.ts'
+import { camera_flight_registry } from '#lib/scene/camera-flight.ts'
+import { camera_resets } from '#lib/scene/camera-reset.ts'
+import { create_fly_to } from '#lib/scene/fly-to.ts'
 import SceneCamera from '#lib/scene/SceneCamera.svelte'
 import KSpaceCamera from '#lib/brillouin/KSpaceCamera.svelte'
-import { default_camera_position } from '#lib/brillouin/geometry.js'
-import { perspective_distance_for_extent } from '#lib/structure/camera-fit.js'
-import { DEFAULTS } from '#lib/settings.js'
-import { read_pan_offset, set_pan_offset } from '#lib/scene/pan.js'
+import { default_camera_position } from '#lib/brillouin/geometry.ts'
+import { perspective_distance_for_extent } from '#lib/structure/camera-fit.ts'
+import { DEFAULTS } from '#lib/settings.ts'
+import { read_pan_offset, set_pan_offset } from '#lib/scene/pan.ts'
 import { type ComponentProps, flushSync } from 'svelte'
 import { type Camera, OrthographicCamera, PerspectiveCamera } from 'three/webgpu'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { mount_scene } from './mount'
+import { mount_scene } from './mount.ts'
 
 // SceneCamera with no position yet (as while a scene measures its bounds) unless given one
 const mount_camera = (

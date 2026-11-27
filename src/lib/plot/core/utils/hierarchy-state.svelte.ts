@@ -2,20 +2,19 @@
 // hover/tooltip, legend muting, coloring, color-bar layout, keyboard). Each chart supplies
 // its projection via the `visible`, `node_center` and `legend_points` hooks.
 
-import { svg_sources, type ExportSources } from '#lib/io/export.js'
+import { figure_sources, type ExportSources } from '#lib/io/export.ts'
 import { is_modifier_chord } from 'svelte-widgets/shortcuts'
 import type ColorBar from '#lib/plot/core/components/ColorBar.svelte'
 import {
   closest_data_idx,
   is_activation_key,
   pointer_pos,
-} from '#lib/plot/core/interactions.js'
-import type { Sides } from '#lib/plot/core/layout.js'
-import { filter_padding } from '#lib/plot/core/layout.js'
-import { on_fonts_ready } from '#lib/plot/core/text-metrics.js'
-import type { ColorScale, LegendConfig, LegendItem } from '#lib/plot/core/types.js'
-import type { ColorBarSide } from '#lib/plot/core/utils/hierarchy-chart.js'
-import type { TooltipProp } from '#lib/tooltip/index.js'
+} from '#lib/plot/core/interactions.ts'
+import { type Sides, filter_padding } from '#lib/plot/core/layout.ts'
+import { on_fonts_ready } from '#lib/plot/core/text-metrics.ts'
+import type { ColorScale, LegendConfig, LegendItem } from '#lib/plot/core/types.ts'
+import type { ColorBarSide } from '#lib/plot/core/utils/hierarchy-chart.ts'
+import type { TooltipProp } from '#lib/tooltip/index.ts'
 import {
   ancestor_chain,
   arrow_nav_target,
@@ -28,9 +27,9 @@ import {
   resolve_label_font,
   selection_within,
   toggle_muted,
-} from '#lib/plot/core/utils/hierarchy-chart.js'
-import { csv_source } from '#lib/plot/core/utils/chart-export.js'
-import { resolve_legend_visibility } from '#lib/plot/core/utils/series-visibility.js'
+} from '#lib/plot/core/utils/hierarchy-chart.ts'
+import { csv_source } from '#lib/plot/core/utils/chart-export.ts'
+import { resolve_legend_visibility } from '#lib/plot/core/utils/series-visibility.ts'
 import type {
   OtherBucketInfo,
   PositionedArc,
@@ -40,10 +39,9 @@ import type {
   SunburstNodeHandlerProps,
   SunburstSort,
   SunburstValueMode,
-} from '#lib/plot/core/utils/hierarchy-layout.js'
-import { compute_sunburst_layout } from '#lib/plot/core/utils/hierarchy-layout.js'
-import type { ComponentProps, Snippet } from 'svelte'
-import { tick, untrack } from 'svelte'
+} from '#lib/plot/core/utils/hierarchy-layout.ts'
+import { compute_sunburst_layout } from '#lib/plot/core/utils/hierarchy-layout.ts'
+import { type ComponentProps, type Snippet, tick, untrack } from 'svelte'
 import { SvelteSet } from 'svelte/reactivity'
 
 type Point = { x: number; y: number }
@@ -448,7 +446,7 @@ export class HierarchyChartState<
 
   // Figure plus one CSV row per node (root excluded), labelled by its full path
   export_sources: ExportSources = {
-    ...svg_sources(() => this.svg_element),
+    ...figure_sources(() => this.svg_element),
     csv: csv_source(() => ({
       header: [`path`, `depth`, `value`, `fraction`],
       rows: this.arcs

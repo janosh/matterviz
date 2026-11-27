@@ -1,10 +1,10 @@
 // ConvexHullInfoPane's composition probe across changes of the hull's composition keys
-import type { CompositionType } from '#lib/composition/index.js'
+import type { CompositionType } from '#lib/composition/index.ts'
 import ConvexHull from '#lib/convex-hull/ConvexHull.svelte'
 import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import { expect, onTestFinished, test } from 'vite-plus/test'
-import { doc_query, set_input } from '../setup'
-import { make_phase } from '../test-fixtures'
+import { doc_query, set_input } from '../setup.ts'
+import { make_phase } from '../test-fixtures.ts'
 
 const product = (idx: number): string | null =>
   document.querySelector(`[data-testid="probe-product-${idx}"]`)?.textContent ?? null
@@ -69,7 +69,7 @@ test(`a submitted probe is projected again when the open elements change`, async
   expect([alert(), product(0)]).toEqual([null, `compound 100%`])
   // the hull reprojects a submission with the info pane closed too
   await submit_probe(`LiCoO2`)
-  props.enable_info_pane = false
+  props.show_controls = { hidden: [`info-pane`] }
   props.open_elements = undefined
   flushSync()
   expect(props.probe_composition).toEqual({ Li: 1, Co: 1, O: 2 })

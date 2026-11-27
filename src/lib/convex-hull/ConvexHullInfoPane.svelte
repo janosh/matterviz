@@ -1,22 +1,18 @@
 <script lang="ts">
   import { InformationOutline } from 'svelte-widgets/icons'
   import { format_num } from 'svelte-widgets/format'
-  import type { PaneProps, PaneToggleProps } from '#lib/overlays/index.js'
-  import { ViewerPane } from '#lib/overlays/index.js'
+  import { type PaneProps, type PaneToggleProps, ViewerPane } from '#lib/overlays/index.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import type { HTMLAttributes } from 'svelte/elements'
-  import type { ShortcutScope } from '#lib/shortcuts.js'
-  import type { CompositionType } from '#lib/composition/index.js'
-  import type { ElementSymbol } from '#lib/element/index.js'
-  import { type OpenElements, type ProbeSubmission, probe_from_text } from './model'
+  import type { ShortcutScope } from '#lib/shortcuts.ts'
+  import type { CompositionType } from '#lib/composition/index.ts'
+  import type { ElementSymbol } from '#lib/element/index.ts'
+  import { type OpenElements, type ProbeSubmission, probe_from_text } from './model.ts'
   import ConvexHullStats from './ConvexHullStats.svelte'
-  import {
-    get_entry_label,
-    type HullProbe,
-    visible_entries as filter_visible,
-  } from './helpers'
-  import type { ConvexHullEntry, EntryCategoryConfig, PhaseStats } from './types'
-  import { MAGNETIC_ORDERING_CATEGORY } from './types'
+  import { get_entry_label, visible_entries as filter_visible } from './helpers.ts'
+  import type { HullProbe } from './helpers.ts'
+  import type { ConvexHullEntry, EntryCategoryConfig, PhaseStats } from './types.ts'
+  import { MAGNETIC_ORDERING_CATEGORY } from './types.ts'
 
   let {
     phase_stats,

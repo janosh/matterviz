@@ -1,15 +1,12 @@
 import SizeLegend from '#lib/plot/core/components/SizeLegend.svelte'
-import { create_size_scale } from '#lib/plot/core/scales.js'
-import {
-  size_legend_entries,
-  size_legend_layout,
-  type SizeLegendEntry,
-} from '#lib/plot/core/size-legend.js'
-import { DEFAULT_FONT_SPEC, measure_text_line } from '#lib/plot/core/text-metrics.js'
-import type { ScaleType } from '#lib/plot/core/types.js'
-import type { Vec2 } from '#lib/math.js'
+import { create_size_scale } from '#lib/plot/core/scales.ts'
+import { size_legend_entries, size_legend_layout } from '#lib/plot/core/size-legend.ts'
+import type { SizeLegendEntry } from '#lib/plot/core/size-legend.ts'
+import { DEFAULT_FONT_SPEC, measure_text_line } from '#lib/plot/core/text-metrics.ts'
+import type { ScaleType } from '#lib/plot/core/types.ts'
+import type { Vec2 } from '#lib/math.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { mount_in_test, query } from '../setup'
+import { mount_in_test, query } from '../setup.ts'
 
 const format_label = (value: number) => `${value}`
 const font = { ...DEFAULT_FONT_SPEC, font_size: 11 }

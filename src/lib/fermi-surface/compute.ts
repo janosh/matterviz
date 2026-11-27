@@ -2,13 +2,12 @@
 // d3 directly, not #lib/colors: its barrel pulls Svelte modules into the extraction worker
 import { rgb } from 'd3-color'
 import { interpolateRdBu } from 'd3-scale-chromatic'
-import { compute_brillouin_zone, generate_bz_vertices } from '#lib/brillouin/compute.js'
-import { bz_fit_extent, k_cell_fit_extent } from '#lib/brillouin/geometry.js'
-import * as math from '#lib/math.js'
-import { EPS } from '#lib/math.js'
-import type { Vec2, Vec3 } from '#lib/math.js'
-import { grid_dimensions, scalar_grid_strides } from '#lib/isosurface/grid.js'
-import { marching_cubes } from '#lib/marching-cubes.js'
+import { compute_brillouin_zone, generate_bz_vertices } from '#lib/brillouin/compute.ts'
+import { bz_fit_extent, k_cell_fit_extent } from '#lib/brillouin/geometry.ts'
+import * as math from '#lib/math.ts'
+import { EPS, type Vec2, type Vec3 } from '#lib/math.ts'
+import { grid_dimensions, scalar_grid_strides } from '#lib/isosurface/grid.ts'
+import { marching_cubes } from '#lib/marching-cubes.ts'
 import { clamp } from 'svelte-widgets/utils'
 import type {
   BandEnergyGrid,
@@ -21,8 +20,8 @@ import type {
   FermiIsosurface,
   FermiSlicePlane,
   SpinChannel,
-} from './types'
-import { vertex_count } from './types'
+} from './types.ts'
+import { vertex_count } from './types.ts'
 
 // Distance below which a traced contour's ends count as joined
 const CLOSED_CONTOUR_TOLERANCE = 1e-6

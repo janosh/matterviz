@@ -1,7 +1,7 @@
-import type { Vec2 } from '#lib/math.js'
-import { FACET_AXES } from '#lib/plot/core/facets.js'
-import type { FacetAxis, FacetAxisRanges, FacetLayoutContext } from '#lib/plot/core/facets.js'
-import type { Sides } from '#lib/plot/core/layout.js'
+import type { Vec2 } from '#lib/math.ts'
+import { FACET_AXES } from '#lib/plot/core/facets.ts'
+import type { FacetAxis, FacetAxisRanges, FacetLayoutContext } from '#lib/plot/core/facets.ts'
+import type { Sides } from '#lib/plot/core/layout.ts'
 import { untrack } from 'svelte'
 
 interface FacetPlotAdapterOptions {

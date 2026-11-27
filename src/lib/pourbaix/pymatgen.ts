@@ -3,11 +3,11 @@
 // get_pourbaix_entries returns them, or a PourbaixDiagram dict with its comp_dict and
 // conc_dict. Solids are filtered as pymatgen's filter_solids does, polymorphs reduced to the
 // most stable one per formula.
-import { get_electro_neg_formula } from '#lib/composition/format.js'
-import { get_reduced_formula } from '#lib/composition/reduce.js'
-import { HULL_STABILITY_TOL } from '#lib/convex-hull/entry-stability.js'
-import { compute_e_above_hull } from '#lib/convex-hull/thermodynamics.js'
-import type { PourbaixConfig, PourbaixEntry } from './types'
+import { get_electro_neg_formula } from '#lib/composition/format.ts'
+import { get_reduced_formula } from '#lib/composition/reduce.ts'
+import { HULL_STABILITY_TOL } from '#lib/convex-hull/entry-stability.ts'
+import { compute_e_above_hull } from '#lib/convex-hull/thermodynamics.ts'
+import type { PourbaixConfig, PourbaixEntry } from './types.ts'
 
 // pymatgen's ΔfG°(H2O, l) MU_H2O (eV), to which its entry energies are referenced
 export const PYMATGEN_WATER_ENERGY = -2.4583

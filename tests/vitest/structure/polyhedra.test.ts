@@ -1,33 +1,32 @@
 import type { AnyStructure } from '#lib'
-import type { Vec3 } from '#lib/math.js'
-import type { BondPair } from '#lib/structure/index.js'
+import { type Vec3, cross_3d, dot, scale, subtract } from '#lib/math.ts'
+import type { BondPair } from '#lib/structure/index.ts'
 import {
   electroneg_ratio,
   explicit_only,
   is_spectator_center,
   structure_bond_to_bond_pair,
-} from '#lib/structure/bonding.js'
-import { get_pbc_image_sites } from '#lib/structure/pbc.js'
-import { DEFAULTS } from '#lib/settings.js'
-import { cross_3d, dot, scale, subtract } from '#lib/math.js'
+} from '#lib/structure/bonding.ts'
+import { get_pbc_image_sites } from '#lib/structure/pbc.ts'
+import { DEFAULTS } from '#lib/settings.ts'
 import {
   build_adjacency,
   compute_polyhedra,
   cache_prepared_polyhedra,
   convex_hull_3d,
   polyhedra_options_from,
-} from '#lib/structure/polyhedra.js'
+} from '#lib/structure/polyhedra.ts'
 import {
   create_fat_segments,
   merge_polyhedra_buffers,
   update_fat_segments,
   update_polyhedra_faces,
-} from '#lib/structure/polyhedra-render.js'
-import type { Polyhedron } from '#lib/structure/polyhedra.js'
-import { make_supercell } from '#lib/structure/supercell.js'
-import { BondFrame, pack_bonds } from '#lib/structure/bond-rendering.js'
-import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.js'
-import { make_site, numeric_sites } from '#lib/structure/site.js'
+} from '#lib/structure/polyhedra-render.ts'
+import type { Polyhedron } from '#lib/structure/polyhedra.ts'
+import { make_supercell } from '#lib/structure/supercell.ts'
+import { BondFrame, pack_bonds } from '#lib/structure/bond-rendering.ts'
+import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
+import { make_site, numeric_sites } from '#lib/structure/site.ts'
 import {
   BufferAttribute,
   BufferGeometry,
@@ -43,8 +42,8 @@ import {
   make_rocksalt,
   make_srtio3,
   SRTIO3_A,
-} from '../test-fixtures'
-import { octahedron_points } from './geometry-fixtures'
+} from '../test-fixtures.ts'
+import { octahedron_points } from './geometry-fixtures.ts'
 
 const uniform_red = { mode: `uniform`, color: `#ff0000` } as const
 // Deterministic pseudo-random numbers in [0, 1] (LCG, glibc parameters)

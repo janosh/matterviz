@@ -3,7 +3,7 @@
 import {
   compute_isosurface_geometries,
   MAX_SURFACE_TRIANGLES,
-} from '#lib/isosurface/geometry.js'
+} from '#lib/isosurface/geometry.ts'
 import {
   compare_volume_grids,
   create_volume_sampler,
@@ -15,11 +15,11 @@ import {
   sanitize_display_range,
   trilinear_interpolate,
   UNIT_CELL_RANGE,
-} from '#lib/isosurface/sampling.js'
-import type { DisplayRange, VolumeWindow } from '#lib/isosurface/sampling.js'
-import type { VolumetricData } from '#lib/isosurface/types.js'
-import { marching_cubes } from '#lib/marching-cubes.js'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
+} from '#lib/isosurface/sampling.ts'
+import type { DisplayRange, VolumeWindow } from '#lib/isosurface/sampling.ts'
+import type { VolumetricData } from '#lib/isosurface/types.ts'
+import { marching_cubes } from '#lib/marching-cubes.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import {
   create_cart_to_frac,
   create_frac_to_cart,
@@ -27,8 +27,8 @@ import {
   det_3x3,
   dot,
   subtract,
-} from '#lib/math.js'
-import { diagonal_matrix } from '#lib/structure/supercell.js'
+} from '#lib/math.ts'
+import { diagonal_matrix } from '#lib/structure/supercell.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   cubic_matrix,
@@ -36,7 +36,7 @@ import {
   make_grid,
   make_linear_volume as linear_volume,
   make_volume,
-} from '../test-fixtures'
+} from '../test-fixtures.ts'
 
 // Grid whose value is a linear function of fractional coordinates — trilinear
 // interpolation reproduces linear fields exactly, so samples have closed forms.

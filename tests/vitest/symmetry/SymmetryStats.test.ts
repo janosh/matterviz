@@ -1,9 +1,9 @@
-import type { SymmetryDataset } from '#lib/symmetry/index.js'
+import type { SymmetryDataset } from '#lib/symmetry/index.ts'
 import SymmetryStats from '#lib/symmetry/SymmetryStats.svelte'
 import { type ComponentProps, flushSync, mount } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
-import { doc_query, set_input } from '../setup'
-import { make_wyckoff_dataset } from '../test-fixtures'
+import { doc_query, set_input } from '../setup.ts'
+import { make_wyckoff_dataset } from '../test-fixtures.ts'
 
 // Mock dataset: one H atom on Wyckoff `a`, space group 225, plus the given overrides
 function create_mock_sym_data(overrides: Partial<SymmetryDataset> = {}): SymmetryDataset {

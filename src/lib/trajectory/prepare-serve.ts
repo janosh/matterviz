@@ -2,10 +2,9 @@
 // moves the DisplayFrame back. Its FramePreparer keeps bond-search scratch warm between frames.
 // oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
 import { to_error } from 'svelte-widgets/utils'
-import type { NumericFrame } from './frame'
-import type { FramePreparation } from './prepare'
-import { FramePreparer, display_frame_transfers } from './prepare'
-import type { PrepareReply, PrepareRequest } from './prepare-pool'
+import type { NumericFrame } from './frame.ts'
+import { type FramePreparation, FramePreparer, display_frame_transfers } from './prepare.ts'
+import type { PrepareReply, PrepareRequest } from './prepare-pool.ts'
 
 // The callback's own parameter type drives Input, so it is not unnecessary despite appearing once
 // oxlint-disable-next-line typescript-eslint/no-unnecessary-type-parameters

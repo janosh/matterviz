@@ -1,20 +1,20 @@
 // Serialize trajectory frames back to files. Frames are pulled one at a time through a
 // resolver rather than read off `trajectory.frames`, because an indexed trajectory keeps only
 // a handful of frames in memory and would otherwise export a truncated file.
-import { EV_PER_A3_TO_GPA } from '#lib/constants.js'
-import { strip_compression_extensions } from '#lib/io/decompress.js'
-import { display_idx, trajectory_property_config } from '#lib/labels.js'
-import { structure_to_poscar_str, structure_to_xyz_str } from '#lib/structure/export.js'
-import { is_finite_matrix3x3, transpose_3x3 } from '#lib/math.js'
-import { yield_turn, is_finite_number } from '#lib/utils.js'
-import { to_error } from 'svelte-widgets/utils'
+import { EV_PER_A3_TO_GPA } from '#lib/constants.ts'
+import { strip_compression_extensions } from '#lib/io/decompress.ts'
+import { display_idx, trajectory_property_config } from '#lib/labels.ts'
+import { structure_to_poscar_str, structure_to_xyz_str } from '#lib/structure/export.ts'
+import { is_finite_matrix3x3, transpose_3x3 } from '#lib/math.ts'
+import { is_finite_number } from '#lib/utils.ts'
+import { to_error, yield_turn } from 'svelte-widgets/utils'
 import { rows_to_csv } from 'svelte-widgets/format'
 import { zipSync } from 'fflate'
-import { full_data_extractor } from './extract'
-import type { TrajectoryFrame, TrajectoryMetadata } from './index'
-import { extract_label_and_unit } from './plotting'
-import { ASE_3X3_KEYS } from './parse/xyz'
-import type { TrajectoryRun } from './run'
+import { full_data_extractor } from './extract.ts'
+import type { TrajectoryFrame, TrajectoryMetadata } from './index.ts'
+import { extract_label_and_unit } from './plotting.ts'
+import { ASE_3X3_KEYS } from './parse/xyz.ts'
+import type { TrajectoryRun } from './run.ts'
 
 // Resolve one frame by index; null when the index is out of range or the load failed.
 export type TrajectoryFrameResolver = (

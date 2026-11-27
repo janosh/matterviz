@@ -1,10 +1,10 @@
 // Top-level structure identification: a k-nearest neighbor query feeds adaptive CNA and CSP;
 // fixed-cutoff CNA runs on the cutoff query that defines it.
-import type { AnyStructure, Pbc } from '#lib/structure/index.js'
-import { neighbor_query } from '#lib/structure/neighbor-list.js'
-import type { CnaMode, CnaTypeName } from './compute-cna'
-import { compute_cna, CNA_TYPE_NAMES, CNA_TYPES } from './compute-cna'
-import { compute_centrosymmetry, validate_csp_neighbors } from './compute-csp'
+import type { AnyStructure, Pbc } from '#lib/structure/index.ts'
+import { neighbor_query } from '#lib/structure/neighbor-list.ts'
+import type { CnaMode, CnaTypeName } from './compute-cna.ts'
+import { compute_cna, CNA_TYPE_NAMES, CNA_TYPES } from './compute-cna.ts'
+import { compute_centrosymmetry, validate_csp_neighbors } from './compute-csp.ts'
 
 // Neighbors a-CNA needs: 8 first-shell + 6 second-shell bcc candidates
 const N_ADAPTIVE_CNA_NEIGHBORS = 14

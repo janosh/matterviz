@@ -5,7 +5,7 @@ import {
   MAX_STREAMING_FILE_SIZE,
   read_indexed_trajectory_file,
   stream_file_to_buffer,
-} from '../src/node-io'
+} from '../src/node-io.ts'
 
 const mock_vscode = vi.hoisted(() => ({
   Uri: { file: vi.fn((file_path: string) => ({ fsPath: file_path })) },

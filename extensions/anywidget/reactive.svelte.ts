@@ -12,7 +12,7 @@
 // reimplement it, so we use AFM's model API (on/get/set/save_changes) directly.
 
 import type { AnyModel } from 'anywidget/types'
-import { prop_store } from '../../src/elements/prop-store.svelte'
+import { prop_store } from '../../src/elements/prop-store.svelte.ts'
 
 // Read a trait, mapping null to undefined so unset values are simply omitted from the
 // component props.

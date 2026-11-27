@@ -1,19 +1,24 @@
 <script lang="ts">
   // Perspective/orthographic camera with OrbitControls + axis Gizmo for every 3D scene
-  import type { Vec3 } from '#lib/math.js'
-  import { type CameraProjection, DEFAULTS } from '#lib/settings.js'
+  import type { Vec3 } from '#lib/math.ts'
+  import { type CameraProjection, DEFAULTS } from '#lib/settings.ts'
   import { T, useThrelte } from '@threlte/core'
   import * as extras from '@threlte/extras'
   import { type ComponentProps, untrack } from 'svelte'
-  import type { GizmoOptions } from './gizmo'
+  import type { GizmoOptions } from './gizmo.ts'
   import Gizmo from './Gizmo.svelte'
-  import { attach_pan_gesture, clear_pan_offset, read_pan_offset, set_pan_offset } from './pan'
-  import type { build_orbit_props } from './props.svelte'
-  import { camera_flight_registry, create_camera_flight_controller } from './camera-flight'
-  import { camera_resets } from './camera-reset'
-  import { lock_fly_to } from './fly-to'
-  import { join_orbit_link } from './orbit-link.svelte'
-  import { wheel_zoom_surface } from './wheel-zoom.svelte'
+  import {
+    attach_pan_gesture,
+    clear_pan_offset,
+    read_pan_offset,
+    set_pan_offset,
+  } from './pan.ts'
+  import type { build_orbit_props } from './props.svelte.ts'
+  import { camera_flight_registry, create_camera_flight_controller } from './camera-flight.ts'
+  import { camera_resets } from './camera-reset.ts'
+  import { lock_fly_to } from './fly-to.ts'
+  import { join_orbit_link } from './orbit-link.svelte.ts'
+  import { wheel_zoom_surface } from './wheel-zoom.svelte.ts'
   import { OrthographicCamera, PerspectiveCamera } from 'three/webgpu'
 
   let {

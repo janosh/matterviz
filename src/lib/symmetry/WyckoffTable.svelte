@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { contrast_text_color, HIGHLIGHT, resolve_backdrop } from '#lib/colors/index.js'
-  import { format_fractional } from '#lib/labels.js'
-  import { get_element_palette } from '#lib/structure/element-palette.svelte.js'
+  import { contrast_text_color, HIGHLIGHT, resolve_backdrop } from '#lib/colors/index.ts'
+  import { format_fractional } from '#lib/labels.ts'
+  import { get_element_palette } from '#lib/structure/element-palette.svelte.ts'
   import type { MoyoWyckoffPosition } from '@spglib/moyo-wasm'
   import type { HTMLAttributes } from 'svelte/elements'
-  import type { WyckoffPos } from './wyckoff'
-  import { enrich_wyckoff_rows, wyckoff_letter } from './wyckoff'
+  import { type WyckoffPos, enrich_wyckoff_rows, wyckoff_letter } from './wyckoff.ts'
 
   let {
     wyckoff_positions,

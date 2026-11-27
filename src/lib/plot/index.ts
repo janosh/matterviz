@@ -3,19 +3,19 @@ import type { HTMLAttributes } from 'svelte/elements'
 import type ScatterPlot from './scatter/ScatterPlot.svelte'
 import type BarPlot from './bar/BarPlot.svelte'
 import type Histogram from './histogram/Histogram.svelte'
-import type { BasePlotProps, PlotConfig } from './core/types'
+import type { BasePlotProps, CartesianPlotProps } from './core/types.ts'
 
 // Public plot API. Chart families are exported wholesale; each folder has its own index.ts
 // barrel re-exported here.
-export * from './bar'
-export * from './box'
-export * from './histogram'
-export * from './sankey'
-export * from './scatter'
-export * from './scatter-3d'
-export * from './sunburst'
-export * from './ternary'
-export * from './treemap'
+export * from './bar/index.ts'
+export * from './box/index.ts'
+export * from './histogram/index.ts'
+export * from './sankey/index.ts'
+export * from './scatter/index.ts'
+export * from './scatter-3d/index.ts'
+export * from './sunburst/index.ts'
+export * from './ternary/index.ts'
+export * from './treemap/index.ts'
 
 // core/ is deliberately NOT re-exported in bulk. It holds tick math, layout solvers,
 // pan/zoom internals and decoration plumbing that must stay free to change, so only the
@@ -29,10 +29,10 @@ export {
   PlotLegend,
   PlotTooltip,
   PopoverSelect,
-} from './core/components'
+} from './core/components/index.ts'
 // Types every chart takes as props: series, axes, ticks, scales, styles, handlers,
 // reference lines, fills and 3D variants.
-export * from './core/types'
+export * from './core/types.ts'
 export {
   clean_multi_series,
   clean_series,
@@ -47,8 +47,8 @@ export {
   type PhysicalBounds,
   type SmoothingConfig,
   type TruncationMode,
-} from './core/data-cleaning'
-export type { DecorationSide, FreeAnnotationDecorationItem } from './core/decorations'
+} from './core/data-cleaning.ts'
+export type { DecorationSide, FreeAnnotationDecorationItem } from './core/decorations/index.ts'
 export type {
   FacetAxis,
   FacetAxisMode,
@@ -62,8 +62,8 @@ export type {
   FacetPanelContext,
   FacetSharedBandContext,
   FacetSharedBandSizes,
-} from './core/facets'
-export type { Sides } from './core/layout'
+} from './core/facets.ts'
+export type { Sides } from './core/layout.ts'
 export type {
   MarginalAxes,
   MarginalAxis,
@@ -77,9 +77,9 @@ export type {
   MarginalSideInput,
   MarginalsProp,
   MarginalType,
-} from './core/marginals'
+} from './core/marginals.ts'
 // Hatch/texture fills: the `pattern` accepted by bars, hierarchy nodes, fill regions, …
-export { PATTERN_SHAPES } from './core/patterns'
+export { PATTERN_SHAPES } from './core/patterns.ts'
 export type {
   FillPattern,
   PatternDash,
@@ -87,15 +87,15 @@ export type {
   PatternShape,
   PatternShorthand,
   ResolvedPattern,
-} from './core/patterns'
-export * from './core/plot-title'
-export type { TicksOption } from './core/scales'
+} from './core/patterns.ts'
+export * from './core/plot-title.ts'
+export type { TicksOption } from './core/scales.ts'
 // to_structure_entries shapes the headline prop of CoordinationBarPlot/BondAnglePlot
 export {
   to_structure_entries,
   type StructureEntry,
   type StructureInput,
-} from './core/structure-input'
+} from './core/structure-input.ts'
 
 type PlotElementOptions = Pick<
   HTMLAttributes<HTMLDivElement>,
@@ -111,22 +111,8 @@ type PlotElementOptions = Pick<
 
 // Composite charts deliberately expose presentation and interaction options, never child data.
 type PlotOptionKey =
-  | keyof PlotConfig
   | Exclude<keyof BasePlotProps, 'hovered'>
-  | 'legend'
-  | 'show_legend'
-  | 'pan'
-  | 'view'
-  | 'marginals'
-  | 'ref_lines'
-  | 'on_ref_line_click'
-  | 'on_ref_line_hover'
-  | 'header_controls'
-  | 'user_content'
-  | 'hidden_series'
-  | 'on_hidden_series_change'
-  | 'on_axis_change'
-  | 'axis_loading'
+  | Exclude<keyof CartesianPlotProps, 'selection' | 'facet_layout'>
   | 'tooltip'
   | 'controls_extra'
 
@@ -152,7 +138,7 @@ export type ScatterPlotOptions = PlotElementOptions &
     | 'marker_renderer'
     | 'error_bar_cap'
     | 'point_hit_padding'
-    | 'on_select'
+    | 'shared_xy_range'
     | 'highlighted_ids'
   >
 
@@ -170,22 +156,16 @@ export type BarPlotOptions = PlotElementOptions &
     | 'on_bar_hover'
     | 'on_point_click'
     | 'on_point_hover'
-    | 'on_select'
   >
 
 export type HistogramOptions = PlotElementOptions &
   Pick<
     ComponentProps<typeof Histogram>,
-    | PlotOptionKey
-    | 'bins'
-    | 'normalize'
-    | 'bar'
-    | 'mode'
-    | 'on_bar_click'
-    | 'on_bar_hover'
-    | 'on_series_toggle'
-    | 'on_select'
+    PlotOptionKey | 'bins' | 'normalize' | 'bar' | 'mode' | 'on_bar_click' | 'on_bar_hover'
   >
 
-export { create_axis_loader } from './core/axis-utils'
-export { create_collapsible_legend, type CollapsibleLegend } from './core/collapsible-legend'
+export { create_axis_loader } from './core/axis-utils.ts'
+export {
+  create_collapsible_legend,
+  type CollapsibleLegend,
+} from './core/collapsible-legend.ts'

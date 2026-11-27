@@ -6,14 +6,12 @@ import {
   transformNormalToView,
   vec3,
 } from 'three/tsl'
-import type {
-  Intersection,
-  Material,
-  MeshBasicNodeMaterial,
-  Node,
-  Raycaster,
-} from 'three/webgpu'
 import {
+  type Intersection,
+  type Material,
+  type MeshBasicNodeMaterial,
+  type Node,
+  type Raycaster,
   BufferGeometry,
   CylinderGeometry,
   InstancedBufferAttribute,
@@ -23,7 +21,7 @@ import {
   Mesh,
   Vector3,
 } from 'three/webgpu'
-import type { BondData, BondPlacements } from './bond-rendering'
+import type { BondData, BondPlacements } from './bond-rendering.ts'
 import {
   BondFrame,
   bond_order_at,
@@ -31,12 +29,12 @@ import {
   bond_site_2,
   instance_count_for_order,
   prepare_bond_placements,
-} from './bond-rendering'
-import { same_values } from '#lib/math.js'
-import { cutaway_excludes, cutaway_planes } from './cutaway'
-import { InstanceColors } from './instance-colors'
-import { css_to_linear_rgb } from '#lib/scene/colors.js'
-import type { BondPair } from './index'
+} from './bond-rendering.ts'
+import { same_values } from '#lib/math.ts'
+import { cutaway_excludes, cutaway_planes } from './cutaway.ts'
+import { InstanceColors } from './instance-colors.ts'
+import { css_to_linear_rgb } from '#lib/scene/colors.ts'
+import type { BondPair } from './index.ts'
 
 // Center and displacement preserve short bonds far from the origin. Sending two rounded
 // endpoints instead would lose their separation. Radius/offset encode multiple bond orders.

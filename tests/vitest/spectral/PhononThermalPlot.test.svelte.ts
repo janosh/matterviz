@@ -1,7 +1,7 @@
 import PhononThermalPlot from '#lib/spectral/PhononThermalPlot.svelte'
-import type { PhononDos } from '#lib/spectral/index.js'
+import type { PhononDos } from '#lib/spectral/index.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { flush_render, mount_in_test } from '../setup'
+import { flush_render, mount_in_test } from '../setup.ts'
 
 // Einstein solid with 3 modes at 5 THz (see thermal.test.ts)
 const dos: PhononDos = {

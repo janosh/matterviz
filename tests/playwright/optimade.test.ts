@@ -1,5 +1,9 @@
 import { expect, type Page, test } from '@playwright/test'
-import { MOCK_PROVIDERS, MOCK_STRUCTURES, MOCK_SUGGESTIONS } from '../fixtures/optimade-mocks'
+import {
+  MOCK_PROVIDERS,
+  MOCK_STRUCTURES,
+  MOCK_SUGGESTIONS,
+} from '../fixtures/optimade-mocks.ts'
 
 // Timeout for waiting on async data loading (providers, structures).
 // Despite mocking, we need extra time for:

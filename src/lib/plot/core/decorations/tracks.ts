@@ -1,6 +1,6 @@
-import { assert_non_negative } from '#lib/math.js'
+import { assert_non_negative } from '#lib/math.ts'
 import { html_to_text } from 'svelte-widgets/utils'
-import type { DecorationSize, LegendDecorationItem } from './types'
+import type { DecorationSize, LegendDecorationItem } from './types.ts'
 
 type LegendOrientation = `horizontal` | `vertical`
 

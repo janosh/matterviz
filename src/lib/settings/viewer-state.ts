@@ -1,7 +1,6 @@
-import { is_finite_number } from '#lib/utils.js'
+import { is_finite_number } from '#lib/utils.ts'
 import { is_plain_object } from 'svelte-widgets/utils'
-import type { DefaultSettings } from '../settings'
-import { SETTINGS_CONFIG, validate_setting_value } from '../settings'
+import { type DefaultSettings, SETTINGS_CONFIG, validate_setting_value } from '../settings.ts'
 import { storage_get, storage_remove, storage_set } from 'svelte-widgets/browser'
 
 export const STRUCTURE_VIEW_STATE_VERSION = 1 as const

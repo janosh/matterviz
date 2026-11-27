@@ -1,11 +1,11 @@
 import { format_num } from 'svelte-widgets/format'
-import type { Vec3 } from '#lib/math.js'
-import { dihedral_angle } from '#lib/structure/measure.js'
-import { AXIS_COLORS, default_element_colors } from '#lib/colors/index.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import { camera_flight_registry } from '#lib/scene/camera-flight.js'
-import { HOVER_SHELL_SCALE } from '#lib/scene/geometry.svelte.js'
-import { type CameraProjection, DEFAULTS } from '#lib/settings.js'
+import type { Vec3 } from '#lib/math.ts'
+import { dihedral_angle } from '#lib/structure/measure.ts'
+import { AXIS_COLORS, default_element_colors } from '#lib/colors/index.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import { camera_flight_registry } from '#lib/scene/camera-flight.ts'
+import { HOVER_SHELL_SCALE } from '#lib/scene/geometry.svelte.ts'
+import { type CameraProjection, DEFAULTS } from '#lib/settings.ts'
 import type {
   AnyStructure,
   BondOrder,
@@ -13,51 +13,51 @@ import type {
   MeasureMode,
   Site,
   StructureBond,
-} from '#lib/structure/index.js'
-import type { AtomPropertyColors } from '#lib/structure/atom-properties.js'
-import type { StructureCutaway } from '#lib/structure/cutaway.js'
-import { cutaway_planes, StructureCutawayGroup } from '#lib/structure/cutaway.js'
+} from '#lib/structure/index.ts'
+import type { AtomPropertyColors } from '#lib/structure/atom-properties.ts'
+import type { StructureCutaway } from '#lib/structure/cutaway.ts'
+import { cutaway_planes, StructureCutawayGroup } from '#lib/structure/cutaway.ts'
 import * as extras from '@threlte/extras'
-import { AtomInstances } from '#lib/structure/atom-instances.js'
-import * as camera_fit from '#lib/structure/camera-fit.js'
-import { make_site, numeric_sites } from '#lib/structure/site.js'
-import * as site_module from '#lib/structure/site.js'
-import * as polyhedra_module from '#lib/structure/polyhedra.js'
-import { get_center_of_mass } from '#lib/structure/index.js'
+import { AtomInstances } from '#lib/structure/atom-instances.ts'
+import * as camera_fit from '#lib/structure/camera-fit.ts'
+import { make_site, numeric_sites } from '#lib/structure/site.ts'
+import * as site_module from '#lib/structure/site.ts'
+import * as polyhedra_module from '#lib/structure/polyhedra.ts'
+import { get_center_of_mass } from '#lib/structure/index.ts'
 import StructureScene from '#lib/structure/StructureScene.svelte'
 import ArrowInstances from '#lib/structure/ArrowInstances.svelte'
-import { pack_arrows } from '#lib/structure/arrow-instances.js'
-import { ArrowMesh } from '#lib/structure/arrow-mesh.js'
-import { PartialAtoms } from '#lib/structure/partial-atoms.js'
+import { pack_arrows } from '#lib/structure/arrow-instances.ts'
+import { ArrowMesh } from '#lib/structure/arrow-mesh.ts'
+import { PartialAtoms } from '#lib/structure/partial-atoms.ts'
 import Bond from '#lib/structure/Bond.svelte'
 import * as bond_component from '#lib/structure/Bond.svelte'
-import { BondMesh } from '#lib/structure/bond-mesh.js'
+import { BondMesh } from '#lib/structure/bond-mesh.ts'
 import {
   BondFrame,
   pack_bonds,
   prepare_bond_placements,
-} from '#lib/structure/bond-rendering.js'
-import { cache_prepared_polyhedra, type Polyhedron } from '#lib/structure/polyhedra.js'
-import { merge_polyhedra_buffers } from '#lib/structure/polyhedra-render.js'
-import { css_to_linear_rgb } from '#lib/scene/colors.js'
-import { colors } from '#lib/state.svelte.js'
-import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.js'
-import { cache_prepared_bonds } from '#lib/structure/bonding.js'
+} from '#lib/structure/bond-rendering.ts'
+import { cache_prepared_polyhedra, type Polyhedron } from '#lib/structure/polyhedra.ts'
+import { merge_polyhedra_buffers } from '#lib/structure/polyhedra-render.ts'
+import { css_to_linear_rgb } from '#lib/scene/colors.ts'
+import { colors } from '#lib/state.svelte.ts'
+import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
+import { cache_prepared_bonds } from '#lib/structure/bonding.ts'
 import InstancedAtoms from '#lib/structure/InstancedAtoms.svelte'
 import MeasurementOverlays from '#lib/structure/MeasurementOverlays.svelte'
-import { mount_scene } from '../scene/mount'
-import { bind_props, doc_query, mock_canvas_context } from '../setup'
+import { mount_scene } from '../scene/mount.ts'
+import { bind_props, doc_query, mock_canvas_context } from '../setup.ts'
 import {
   image_options,
   make_crystal,
   make_grid,
   make_srtio3,
   make_volume,
-} from '../test-fixtures'
-import { scene_registry } from '#lib/io/export.js'
-import { scene_renders } from '#lib/scene/lighting'
-import { DEFAULT_ISOSURFACE_SETTINGS, type IsosurfaceSettings } from '#lib/isosurface/types.js'
-import { get_pbc_image_sites } from '#lib/structure/pbc.js'
+} from '../test-fixtures.ts'
+import { scene_registry } from '#lib/io/export.ts'
+import { scene_renders } from '#lib/scene/lighting.ts'
+import { DEFAULT_ISOSURFACE_SETTINGS, type IsosurfaceSettings } from '#lib/isosurface/types.ts'
+import { get_pbc_image_sites } from '#lib/structure/pbc.ts'
 import type { Component, ComponentProps } from 'svelte'
 import { createRawSnippet, flushSync, untrack } from 'svelte'
 import {
@@ -78,7 +78,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/webgpu/LineSegments2.js'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import { SvelteSet } from 'svelte/reactivity'
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { flush_set } from './session-harness.svelte'
+import { flush_set } from './session-harness.svelte.ts'
 
 // every vi.spyOn below is restored here
 afterEach(() => vi.restoreAllMocks())

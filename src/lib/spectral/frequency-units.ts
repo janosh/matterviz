@@ -5,8 +5,8 @@ import {
   HARTREE_TO_EV,
   PLANCK_J_S,
   THZ_TO_INVERSE_CM,
-} from '#lib/constants.js'
-import type { NormalizationMode } from './types'
+} from '#lib/constants.ts'
+import type { NormalizationMode } from './types.ts'
 
 // Units a phonon DOS / band structure can be displayed in. `cm^-1` is the only spelling;
 // the plots render it as cm⁻¹ (see `frequency_unit_label`).

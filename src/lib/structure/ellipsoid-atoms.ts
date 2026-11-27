@@ -1,12 +1,11 @@
 // Thermal ellipsoids: one InstancedMesh of unit spheres, each instance stretched by its site's
 // ellipsoid transform (axes · diag(semi_axes), see thermal_ellipsoid). Three's instance node
 // transforms normals by the inverse transpose, so the stretched spheres shade correctly.
-import type { Matrix3x3 } from '#lib/math.js'
-import { grow_capacity } from '#lib/math.js'
-import { atom_field_color, type AtomColorField } from './atom-color-field'
-import type { InstancedAtom } from './atom-instances'
-import { cutaway_excludes, cutaway_planes } from './cutaway'
-import { set_instance_color, set_material_opacity } from './instance-colors'
+import { type Matrix3x3, grow_capacity } from '#lib/math.ts'
+import { atom_field_color, type AtomColorField } from './atom-color-field.ts'
+import type { InstancedAtom } from './atom-instances.ts'
+import { cutaway_excludes, cutaway_planes } from './cutaway.ts'
+import { set_instance_color, set_material_opacity } from './instance-colors.ts'
 import {
   Color,
   DynamicDrawUsage,

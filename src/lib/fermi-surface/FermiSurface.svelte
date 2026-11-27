@@ -1,58 +1,58 @@
 <script lang="ts">
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import { canvas_sources, type ExportProps } from '#lib/io/export.js'
-  import type { MaterialSource } from '#lib/file-viewer/open.js'
-  import type { BrillouinZoneData } from '#lib/brillouin/index.js'
+  import { canvas_sources } from '#lib/io/export.ts'
+  import { DEFAULT_PNG_DPI } from 'svelte-widgets/figure-export'
+  import type { MaterialSource } from '#lib/file-viewer/open.ts'
+  import type { BrillouinZoneData } from '#lib/brillouin/index.ts'
   import BrillouinZoneTooltip from '#lib/brillouin/BrillouinZoneTooltip.svelte'
-  import { compute_brillouin_zone, KPATH_COLORS } from '#lib/brillouin/index.js'
-  import { reciprocal_lattice } from '#lib/math.js'
-  import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.js'
+  import { compute_brillouin_zone, KPATH_COLORS } from '#lib/brillouin/index.ts'
+  import { reciprocal_lattice, type Vec2, type Vec3 } from '#lib/math.ts'
+  import { normalize_show_controls } from '#lib/controls.ts'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import type { Spinner } from 'svelte-widgets'
   import ViewerError from '#lib/layout/ViewerError.svelte'
-  import { derived_error_notice } from '#lib/layout/error-notice.svelte.js'
+  import { derived_error_notice } from '#lib/layout/error-notice.svelte.ts'
   import LiveMessage from 'svelte-widgets/LiveMessage.svelte'
   import TaskStatus from 'svelte-widgets/TaskStatus.svelte'
-  import { create_material_loader } from '#lib/file-viewer/material-loader.svelte.js'
-  import type { FileLoadCallback } from '#lib/io/index.js'
-  import { ViewerChrome } from '#lib/layout/index.js'
-  import { PlotTooltip } from '#lib/plot/index.js'
+  import { create_material_loader } from '#lib/file-viewer/material-loader.svelte.ts'
+  import type { FileLoadCallback } from '#lib/io/index.ts'
+  import { ViewerChrome, type SceneViewerProps } from '#lib/layout/index.ts'
+  import { PlotTooltip } from '#lib/plot/index.ts'
   import {
     create_renderer,
     key_walk_root,
     wheel_zoom_gate,
     model_export_items,
     webgpu_available,
-  } from '#lib/scene/index.js'
-  import { DEFAULTS } from '#lib/settings.js'
-  import type { Vec2, Vec3 } from '#lib/math.js'
+  } from '#lib/scene/index.ts'
+  import { DEFAULTS } from '#lib/settings.ts'
   import ColorBar from '#lib/plot/core/components/ColorBar.svelte'
-  import { resolve_color_scale } from '#lib/plot/core/scales.js'
-  import type { Crystal } from '#lib/structure/index.js'
+  import { resolve_color_scale } from '#lib/plot/core/scales.ts'
+  import type { Crystal } from '#lib/structure/index.ts'
   import { Canvas } from '@threlte/core'
   import type { ComponentProps, Snippet } from 'svelte'
-  import type { HTMLAttributes } from 'svelte/elements'
   import type { Camera, Scene } from 'three/webgpu'
-  import { detect_irreducible_bz, preview_interpolation_factor } from './compute'
-  import * as extraction from './extract-async'
+  import { detect_irreducible_bz, preview_interpolation_factor } from './compute.ts'
+  import * as extraction from './extract-async.ts'
   import FermiSurfaceControls from './FermiSurfaceControls.svelte'
   import FermiSurfaceScene from './FermiSurfaceScene.svelte'
   import FermiSurfaceTooltip from './FermiSurfaceTooltip.svelte'
-  import { property_label, resolve_color_property } from './constants'
+  import { property_label, resolve_color_property } from './constants.ts'
   import {
     available_property_names,
     property_value_range,
     visible_isosurfaces,
-  } from './geometry'
-  import { normalize_band_grid, normalize_fermi_surface } from './parse'
-  import type { BandGridJson, FermiSurfaceJson } from './parse'
-  import { to_error } from 'svelte-widgets/utils'
+  } from './geometry.ts'
+  import { normalize_band_grid, normalize_fermi_surface } from './parse.ts'
+  import type { BandGridJson, FermiSurfaceJson } from './parse.ts'
+  import { chain_handlers, to_error } from 'svelte-widgets/utils'
   import { can_create_worker } from 'svelte-widgets/worker-client'
-  import { viewer_keys } from '#lib/shortcuts.js'
-  import { mark_pin } from '#lib/tooltip/pin.svelte.js'
-  import { reset_scene_cameras } from '#lib/scene/camera-reset.js'
+  import { viewer_keys } from 'svelte-widgets/attachments'
+  import { mark_pin } from '#lib/tooltip/pin.svelte.ts'
+  import { reset_scene_cameras } from '#lib/scene/camera-reset.ts'
   import type {
     BandGridData,
+    FermiControlName,
     FermiErrorData,
     FermiFileLoadData,
     FermiHover,
@@ -61,8 +61,8 @@
     FermiSurfaceSettings,
     FermiTooltipProp,
     SpinChannel,
-  } from './types'
-  import { is_fermi_surface_data } from './types'
+  } from './types.ts'
+  import { is_fermi_surface_data } from './types.ts'
 
   let {
     fermi_data = $bindable(),
@@ -118,7 +118,6 @@
     hovered = $bindable(false),
     dragover = $bindable(false),
     allow_file_drop = true,
-    fullscreen_toggle = DEFAULTS.fermi.fullscreen_toggle,
     source,
     spinner_props = {},
     loading = $bindable(false),
@@ -133,9 +132,14 @@
     export_formats,
     export_filename,
     on_export,
+    png_dpi = $bindable(DEFAULT_PNG_DPI),
+    scene_controls = {},
     ...rest
   }: Partial<FermiSurfaceSettings> &
-    ExportProps & {
+    SceneViewerProps<
+      FermiControlName,
+      { fermi_data?: FermiSurfaceData; bz_data?: BrillouinZoneData }
+    > & {
       // Both accept the typed-array form `parse_fermi_file` returns and the JSON form (plain
       // `vertices`/`faces` rows, nested energies) that pymatviz/anywidget traits can carry
       fermi_data?: FermiSurfaceData | FermiSurfaceJson
@@ -145,8 +149,6 @@
       structure?: Crystal
       // Brillouin zone drawn around the surface, computed from the available reciprocal lattice (output).
       bz_data?: BrillouinZoneData
-      // Whether the settings pane is open.
-      controls_open?: boolean
       property_name?: string // coloured by in `property` mode (default: the first present)
       // property color bar, shown in `property` mode; null hides it
       color_bar?: Partial<ComponentProps<typeof ColorBar>> | null
@@ -163,23 +165,9 @@
       // shown alone over selected_bands (e.g. a clicked band line) until a controls band edit
       isolated_band?: number | null
       selected_spins?: SpinChannel[] // spin channels whose sheets are shown (all when unset)
-      // Toolbar visibility: `always`, `hover`, `never` (or a boolean), or `{ mode, hidden, style }` to hide named controls.
-      show_controls?: ShowControlsProp<`filename` | `fullscreen` | `controls` | `export-pane`>
-      // True while the viewer is fullscreen.
-      fullscreen?: boolean
-      // Output: wrapper width in CSS px.
-      width?: number
-      // Output: wrapper height in CSS px.
-      height?: number
-      // The viewer's root element.
-      wrapper?: HTMLDivElement
-      // Output: true while the pointer is over the viewer.
-      hovered?: boolean
       // Output: true while a file is dragged over the viewer.
       dragover?: boolean
       allow_file_drop?: boolean // false when a parent owns loading
-      // Show the fullscreen button in the controls.
-      fullscreen_toggle?: boolean
       // Fermi-surface or band-grid file (e.g. BXSF, FRMSF): a URL, File or { data, filename }
       source?: MaterialSource
       // Props for the spinner shown while loading or extracting.
@@ -197,17 +185,11 @@
       on_file_load?: (data: FermiFileLoadData) => void
       // Called with `error_msg` when loading or extracting fails.
       on_error?: (data: FermiErrorData) => void
-      // Called with the surface, zone and new `fullscreen` state when fullscreen is toggled.
-      on_fullscreen_change?: (data: {
-        fermi_data?: FermiSurfaceData
-        bz_data?: BrillouinZoneData
-        fullscreen: boolean
-      }) => void
       // Hover tooltip: a snippet replaces its content, a { prefix, suffix } config customizes it, false hides it.
       tooltip?: FermiTooltipProp
       // Called with the hovered band, spin and k-point position (or null when the pointer leaves).
       on_point_hover?: (data: FermiHoverData | null) => void
-    } & Omit<HTMLAttributes<HTMLDivElement>, `children`> = $props()
+    } = $props()
 
   let scene = $state<Scene | undefined>(undefined)
   let camera = $state<Camera | undefined>(undefined)
@@ -441,9 +423,9 @@
   bind:this={wrapper}
   bind:clientWidth={width}
   bind:clientHeight={height}
-  onmouseenter={() => (hovered = true)}
-  onmouseleave={() => (hovered = false)}
   {...rest}
+  onpointerenter={chain_handlers(() => (hovered = true), rest.onpointerenter)}
+  onpointerleave={chain_handlers(() => (hovered = false), rest.onpointerleave)}
   class={[`fermi-surface`, rest.class, { active: controls_open }]}
   {@attach drop_zone}
   {@attach keys}
@@ -464,7 +446,6 @@
       {controls_config}
       filename={current_filename}
       bind:fullscreen
-      {fullscreen_toggle}
       {wrapper}
       fullscreen_bg_css_var="--fermi-bg-fullscreen"
       on_fullscreen_change={(value) =>
@@ -503,6 +484,7 @@
           filename={export_filename ?? (current_filename || `fermi-surface`)}
           sources={canvas_sources(() => wrapper?.querySelector(`canvas`))}
           sections={export_sections}
+          bind:png_dpi
           {export_formats}
           {on_export}
           toggle_props={{ class: `fermi-export-toggle`, title: `Export Fermi surface` }}
@@ -518,6 +500,7 @@
         dpr={Math.min(2, window.devicePixelRatio)}
       >
         <FermiSurfaceScene
+          {...scene_controls}
           fermi_data={shown_surface}
           {bz_data}
           color_property={shown_color_property}

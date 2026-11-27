@@ -1,8 +1,8 @@
 import TdbInfoPanel from '#site/phase-diagrams/TdbInfoPanel.svelte'
-import type { TdbParseResult } from '#site/phase-diagrams/tdb-parse.js'
+import type { TdbParseResult } from '#site/phase-diagrams/tdb-parse.ts'
 import { type ComponentProps, mount } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { doc_query } from '../setup'
+import { doc_query } from '../setup.ts'
 
 // only their counts are shown: 2 functions / 1 parameter by default
 const tdb_function = (name: string) => ({ name, expression: ``, temperature_ranges: [] })

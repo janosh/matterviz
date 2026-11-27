@@ -5,14 +5,10 @@
 // Deliberately free of Svelte runes: runs are built inside Web Workers and the VS Code
 // extension host as well as in components. The viewer mirrors `properties` into `$state`
 // through `subscribe` (see session.svelte.ts).
-import { is_valid_index } from '#lib/math.js'
-import {
-  materialize_frame,
-  select_frame_channels,
-  type NumericFrame,
-  type FrameChannels,
-} from './frame'
-import type { DisplayFrame, FramePreparation } from './prepare'
+import { is_valid_index } from '#lib/math.ts'
+import { materialize_frame, select_frame_channels } from './frame.ts'
+import type { NumericFrame, FrameChannels } from './frame.ts'
+import type { DisplayFrame, FramePreparation } from './prepare.ts'
 import type {
   CollectPositionsOptions,
   TrajectoryFrame,
@@ -21,10 +17,10 @@ import type {
   TrajectoryRunSignal,
   TrajectorySignal,
   TrajectorySignalDescriptor,
-} from './index'
-import { ATOM_BATCH_SIZE, frame_atom_batch, type ReadAtoms } from './atom-batches'
-import type { HotspotRequest, HotspotResult } from './hotspots'
-import type { WarningCollector } from './parse/shared'
+} from './index.ts'
+import { ATOM_BATCH_SIZE, frame_atom_batch, type ReadAtoms } from './atom-batches.ts'
+import type { HotspotRequest, HotspotResult } from './hotspots.ts'
+import type { WarningCollector } from './parse/shared.ts'
 
 // `values` is what separates a signal held in memory from one the run streams on request
 export const is_loaded_signal = (signal: TrajectoryRunSignal): signal is TrajectorySignal =>
@@ -353,7 +349,7 @@ export function sync_run(source: SyncRunSource): TrajectoryRun {
     ...((Boolean(source_atoms) || atom_count <= ATOM_BATCH_SIZE) && {
       compute_hotspots: async (options: HotspotRequest) => {
         live()
-        const { compute_hotspots } = await import('./hotspots')
+        const { compute_hotspots } = await import('./hotspots.ts')
         return compute_hotspots(frame_count, read_atoms, options)
       },
     }),

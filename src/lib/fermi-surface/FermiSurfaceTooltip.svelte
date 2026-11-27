@@ -1,8 +1,8 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { KCoords, TooltipContent, TooltipValue } from '#lib/tooltip/index.js'
-  import { SPIN_COLORS } from './constants'
-  import type { FermiHoverData, FermiTooltipProp } from './types'
+  import { KCoords, TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
+  import { SPIN_COLORS } from './constants.ts'
+  import type { FermiHoverData, FermiTooltipProp } from './types.ts'
 
   let {
     hover_data,

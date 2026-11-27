@@ -1,13 +1,12 @@
 <script lang="ts">
-  import type { HistogramSeries, ScaleType } from '#lib/plot/index.js'
-  import { Histogram } from '#lib/plot/index.js'
+  import { type HistogramSeries, type ScaleType, Histogram } from '#lib/plot/index.ts'
   import {
     generate_exponential,
     generate_log_normal,
     generate_normal,
     generate_power_law,
     generate_uniform,
-  } from '#site/histogram-data.js'
+  } from '#site/histogram-data.ts'
   import TestControls from '../TestControls.svelte'
   import TestSection from '../TestSection.svelte'
 

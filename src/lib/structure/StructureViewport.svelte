@@ -6,21 +6,20 @@
   // scene/camera for the export pane and receives the on_camera_move/on_camera_reset
   // callbacks so it drives Structure's external camera API. Camera state stays local to each
   // pane; scene_props supplies caller-controlled pose overrides.
-  import type { ElementSymbol } from '#lib/element/index.js'
+  import type { ElementSymbol } from '#lib/element/index.ts'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
-  import type { IsosurfaceSettings, VolumetricData } from '#lib/isosurface/types.js'
-  import type { Vec2, Vec3 } from '#lib/math.js'
-  import type { CameraProjection } from '#lib/settings.js'
+  import type { IsosurfaceSettings, VolumetricData } from '#lib/isosurface/types.ts'
+  import type { Vec2, Vec3 } from '#lib/math.ts'
+  import type { CameraProjection } from '#lib/settings.ts'
   import type {
     AnyStructure,
     StructureHandlerData,
     StructureView,
-  } from '#lib/structure/index.js'
-  import type { DisplacementSummary } from '#lib/structure/measure.js'
-  import type { TrajectoryLinesStats } from '#lib/structure/trajectory-lines.js'
+  } from '#lib/structure/index.ts'
+  import type { DisplacementSummary } from '#lib/structure/measure.ts'
+  import type { TrajectoryLinesStats } from '#lib/structure/trajectory-lines.ts'
   import { Canvas } from '@threlte/core'
-  import type { ComponentProps } from 'svelte'
-  import { onDestroy, tick, untrack } from 'svelte'
+  import { type ComponentProps, onDestroy, tick, untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import {
     clear_pan_offset,
@@ -28,11 +27,11 @@
     read_pan_offset,
     restore_camera_view,
     responsive_gizmo_size,
-  } from '#lib/scene/index.js'
-  import { scope_orbit_link } from '#lib/scene/orbit-link.svelte.js'
+  } from '#lib/scene/index.ts'
+  import { scope_orbit_link } from '#lib/scene/orbit-link.svelte.ts'
   import { type Camera, OrthographicCamera, type Scene } from 'three/webgpu'
-  import type { AtomPropertyColors } from './atom-properties'
-  import type { StructureSession } from './session.svelte'
+  import type { AtomPropertyColors } from './atom-properties.ts'
+  import type { StructureSession } from './session.svelte.ts'
   import StructureScene from './StructureScene.svelte'
 
   type OverrideKey =

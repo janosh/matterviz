@@ -1,8 +1,8 @@
-import { nearest_value_idx } from '#lib/math.js'
-import type { StructureIdSweep } from '#lib/structure-id/collect.js'
-import type { AnyStructure } from '#lib/structure/index.js'
-import { site_count } from '#lib/structure/site.js'
-import type { TrajectoryFrame } from './index'
+import { nearest_value_idx } from '#lib/math.ts'
+import type { StructureIdSweep } from '#lib/structure-id/collect.ts'
+import type { AnyStructure } from '#lib/structure/index.ts'
+import { site_count } from '#lib/structure/site.ts'
+import type { TrajectoryFrame } from './index.ts'
 
 // The source atom behind each site of a render sample (huge runs preview every n-th atom),
 // or undefined for a frame that shows every atom. A sample that does not say which atoms it

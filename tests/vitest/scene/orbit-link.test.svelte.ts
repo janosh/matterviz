@@ -1,20 +1,20 @@
 // Orbit link (scene/orbit-link): orbiting one member turns the others to its view direction,
 // each keeping its own orbit target and distance, and its gestures read as theirs
-import { camera_flight_registry } from '#lib/scene/camera-flight.js'
-import { lock_fly_to } from '#lib/scene/fly-to.js'
+import { camera_flight_registry } from '#lib/scene/camera-flight.ts'
+import { lock_fly_to } from '#lib/scene/fly-to.ts'
 import {
   create_orbit_link,
   join_orbit_link,
   link_orbits,
   scope_orbit_link,
-} from '#lib/scene/orbit-link.svelte.js'
-import { build_orbit_props, SCENE_CONTROL_DEFAULTS } from '#lib/scene/props.svelte.js'
+} from '#lib/scene/orbit-link.svelte.ts'
+import { build_orbit_props, SCENE_CONTROL_DEFAULTS } from '#lib/scene/props.svelte.ts'
 import SceneCamera from '#lib/scene/SceneCamera.svelte'
 import { type Component, type ComponentProps, flushSync, mount, unmount } from 'svelte'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three/webgpu'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { mount_scene, pose } from './mount'
+import { mount_scene, pose } from './mount.ts'
 
 // Real controls on a camera at `position` orbiting `target`
 const make_controls = (position: Vector3, target = new Vector3()): OrbitControls => {

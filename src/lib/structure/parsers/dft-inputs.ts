@@ -1,11 +1,11 @@
 // Plain-text DFT inputs that list a cell and atoms in Cartesian or fractional coordinates:
 // FHI-aims `geometry.in` and Quantum ESPRESSO `pw.x` input files.
-import { BOHR_TO_ANGSTROM } from '#lib/constants.js'
-import type { ElementSymbol } from '#lib/element/index.js'
-import * as math from '#lib/math.js'
-import type { AnyStructure } from '#lib/structure/index.js'
-import { wrap_to_unit_cell } from '#lib/structure/pbc.js'
-import { make_site } from '#lib/structure/site.js'
+import { BOHR_TO_ANGSTROM } from '#lib/constants.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
+import * as math from '#lib/math.ts'
+import type { AnyStructure } from '#lib/structure/index.ts'
+import { wrap_to_unit_cell } from '#lib/structure/pbc.ts'
+import { make_site } from '#lib/structure/site.ts'
 import {
   element_from_candidates,
   leading_letters,
@@ -14,7 +14,7 @@ import {
   parse_float_token,
   parsed_result,
   vec3_from_values,
-} from './shared'
+} from './shared.ts'
 
 // [element, coords, is fractional, movable]: the last holds per-Cartesian-axis relaxation
 // flags, unset when free

@@ -1,21 +1,20 @@
 <script lang="ts">
   import { pick_contrast_color } from 'svelte-widgets/attachments'
-  import { contrast_text_color, resolve_backdrop } from '#lib/colors/index.js'
+  import { contrast_text_color, resolve_backdrop } from '#lib/colors/index.ts'
   import { format_path, resolve_path } from 'svelte-widgets/json-tree/path'
   import { relative_path_segments } from 'svelte-widgets/json-tree/utils'
-  import { plural } from '#lib/labels.js'
+  import { plural } from '#lib/labels.ts'
   import JsonTree from 'svelte-widgets/JsonTree.svelte'
   import PaneDivider from 'svelte-widgets/SplitPane.svelte'
-  import { merge } from '#lib/settings.js'
-  import type { DefaultSettings } from '#lib/settings.js'
-  import type { AnyStructure } from '#lib/structure/index.js'
+  import { merge, type DefaultSettings } from '#lib/settings.ts'
+  import type { AnyStructure } from '#lib/structure/index.ts'
   import {
     is_structure_like,
     optimade_structure_from_raw,
     optimade_to_structure,
     structure_from_json,
-  } from '#lib/structure/parse.js'
-  import { collect_parse_warnings } from '#lib/trajectory/parse/shared.js'
+  } from '#lib/structure/parse.ts'
+  import { collect_parse_warnings } from '#lib/trajectory/parse/shared.ts'
   import { is_editable_event_target } from 'svelte-widgets/shortcuts'
   import { clamp, to_error } from 'svelte-widgets/utils'
   import { type mount, unmount } from 'svelte'
@@ -25,9 +24,9 @@
     TYPE_COLORS,
     TYPE_LABELS,
     volume_json_to_isosurface_input,
-  } from './detect'
-  import type { RenderableType } from './detect'
-  import { mount_viewer, type ViewerMountType } from './mount-viewer'
+  } from './detect.ts'
+  import type { RenderableType } from './detect.ts'
+  import { mount_viewer, type ViewerMountType } from './mount-viewer.ts'
 
   let {
     value,

@@ -2,16 +2,16 @@
   // A band structure's k-path in a reciprocal-space scene (Brillouin zone, Fermi surface) with
   // symmetry-point labels, hovered k-point and tinted hovered/highlighted segments. Hovering the
   // path or a label reports the nearer q-point index, so a band plot beside it can mark it.
-  import { HIGHLIGHT } from '#lib/colors/index.js'
-  import type { Point2D, Vec2, Vec3 } from '#lib/math.js'
-  import * as math from '#lib/math.js'
-  import { SceneLabel } from '#lib/scene/index.js'
+  import { HIGHLIGHT } from '#lib/colors/index.ts'
+  import type { Point2D, Vec2, Vec3 } from '#lib/math.ts'
+  import * as math from '#lib/math.ts'
+  import { SceneLabel } from '#lib/scene/index.ts'
   import type {
     ThreltePointerEvent,
     TouchHoverProps,
     HoverHandlers,
-  } from '#lib/scene/index.js'
-  import { write_bond_transform } from '#lib/structure/bond-rendering.js'
+  } from '#lib/scene/index.ts'
+  import { write_bond_transform } from '#lib/structure/bond-rendering.ts'
   import { T, useThrelte } from '@threlte/core'
   import {
     Color,
@@ -22,10 +22,15 @@
     MeshStandardMaterial,
     SphereGeometry,
   } from 'three/webgpu'
-  import type { KPathData } from './types'
+  import type { KPathData } from './types.ts'
   import type { Attachment } from 'svelte/attachments'
   import { on } from 'svelte/events'
-  import { bz_mark_sizes, k_path_segments, k_path_sym_points, KPATH_COLORS } from './geometry'
+  import {
+    bz_mark_sizes,
+    k_path_segments,
+    k_path_sym_points,
+    KPATH_COLORS,
+  } from './geometry.ts'
 
   let {
     path,

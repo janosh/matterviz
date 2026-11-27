@@ -7,7 +7,7 @@ import {
   expect_inline_spinner,
   webgl_on_ci_for_tagged,
   zoom_wheel,
-} from './helpers'
+} from './helpers.ts'
 
 webgl_on_ci_for_tagged()
 

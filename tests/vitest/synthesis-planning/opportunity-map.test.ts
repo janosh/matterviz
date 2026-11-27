@@ -1,10 +1,10 @@
-import type { PhaseData } from '#lib/convex-hull/types.js'
-import { compute_opportunity_map } from '#lib/synthesis-planning/opportunity-map.js'
-import type { OpportunityRequest } from '#lib/synthesis-planning/opportunity-map.js'
-import { plan_synthesis } from '#lib/synthesis-planning/plan.js'
-import * as thermo from '#lib/synthesis-planning/thermo.js'
+import type { PhaseData } from '#lib/convex-hull/types.ts'
+import { compute_opportunity_map } from '#lib/synthesis-planning/opportunity-map.ts'
+import type { OpportunityRequest } from '#lib/synthesis-planning/opportunity-map.ts'
+import { plan_synthesis } from '#lib/synthesis-planning/plan.ts'
+import * as thermo from '#lib/synthesis-planning/thermo.ts'
 import { expect, test, vi } from 'vite-plus/test'
-import { load_json } from '../test-fixtures'
+import { load_json } from '../test-fixtures.ts'
 
 const entries = load_json<PhaseData[]>(`src/site/synthesis-planning/Ba-Ti-C-O.json.gz`)
 const conditions = { temperature: 1000, open_species: [`O2`, `CO2`] as (`O2` | `CO2`)[] }

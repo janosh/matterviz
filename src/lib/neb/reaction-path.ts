@@ -11,11 +11,11 @@
 // interpolated value as if it were a computed image is a common reporting error.
 
 import { clamp } from 'svelte-widgets/utils'
-import { display_idx } from '#lib/labels.js'
-import type { LatticeConverters, Vec3 } from '#lib/math.js'
-import { create_lattice_converters, min_image_displacement } from '#lib/math.js'
-import type { AnyStructure } from '#lib/structure/index.js'
-import type { Pbc } from '#lib/structure/pbc.js'
+import { display_idx } from '#lib/labels.ts'
+import type { LatticeConverters, Vec3 } from '#lib/math.ts'
+import { create_lattice_converters, min_image_displacement } from '#lib/math.ts'
+import type { AnyStructure } from '#lib/structure/index.ts'
+import type { Pbc } from '#lib/structure/pbc.ts'
 import type {
   NamedReactionPath,
   NebImage,
@@ -23,7 +23,7 @@ import type {
   ReactionCoordOptions,
   ReactionPath,
   ReactionPathInput,
-} from './index'
+} from './index.ts'
 
 // Index of the largest value; ties go to the first, as a forward scan would.
 const arg_max = (values: readonly number[]): number =>

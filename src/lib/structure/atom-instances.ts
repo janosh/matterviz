@@ -1,9 +1,9 @@
-import type { Vec3 } from '#lib/math.js'
-import type { Site } from './index'
-import { is_image_site } from './site'
-import { is_full_occupancy, single_element_occupancy } from './partial-occupancy'
-import { InstanceColors } from './instance-colors'
-import { cutaway_excludes, cutaway_planes } from './cutaway'
+import type { Vec3 } from '#lib/math.ts'
+import type { Site } from './index.ts'
+import { is_image_site } from './site.ts'
+import { is_full_occupancy, single_element_occupancy } from './partial-occupancy.ts'
+import { InstanceColors } from './instance-colors.ts'
+import { cutaway_excludes, cutaway_planes } from './cutaway.ts'
 import {
   candidate,
   candidate_hits,
@@ -11,7 +11,7 @@ import {
   local_ray,
   ray_sphere_candidates,
   scratch_matrix,
-} from '#lib/scene/picking.js'
+} from '#lib/scene/picking.ts'
 import type { Material, Matrix4, Raycaster, Intersection } from 'three/webgpu'
 import {
   DynamicDrawUsage,

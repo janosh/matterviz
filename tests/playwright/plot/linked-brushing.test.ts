@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { get_chart_svg, require_bbox, test_without_errors as test } from '../helpers'
+import { get_chart_svg, require_bbox, test_without_errors as test } from '../helpers.ts'
 
 // Alt+drag a rect across the given fractions of a plot's svg
 const alt_drag = async (page: Page, plot: Locator, from: number, to: number) => {

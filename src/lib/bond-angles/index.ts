@@ -1,5 +1,5 @@
-export * from './compute-bond-angles'
-export * from './series'
+export * from './compute-bond-angles.ts'
+export * from './series.ts'
 export { default as BondAnglePlot } from './BondAnglePlot.svelte'
 
 export const BOND_ANGLE_SPLIT_MODES = {

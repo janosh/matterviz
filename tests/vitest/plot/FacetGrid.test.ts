@@ -4,11 +4,11 @@ import type {
   FacetPanelContext,
   FacetSharedBandContext,
   FacetSharedBandSizes,
-} from '#lib/plot/core/facets.js'
+} from '#lib/plot/core/facets.ts'
 import { createRawSnippet, mount, tick, unmount, type Snippet } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
 import { afterEach, describe, expect, test } from 'vite-plus/test'
-import { query, trigger_resize_observer } from '../setup'
+import { query, trigger_resize_observer } from '../setup.ts'
 
 const make_panel_snippet = (context_getters: (() => FacetPanelContext)[]) =>
   createRawSnippet<[FacetPanelContext]>((get_context) => {

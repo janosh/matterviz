@@ -3,19 +3,21 @@ import AmbientOcclusion from '#lib/scene/AmbientOcclusion.svelte'
 import SceneLights from '#lib/scene/SceneLights.svelte'
 import { useThrelte } from '@threlte/core'
 import { flushSync, mount, tick, unmount } from 'svelte'
-import { css_background_rgb, depth_cues, scene_lights_task } from '#lib/scene/lighting'
-import type * as lighting_module from '#lib/scene/lighting'
+import { css_background_rgb, depth_cues, scene_lights_task } from '#lib/scene/lighting.ts'
+import type * as lighting_module from '#lib/scene/lighting.ts'
 import { type Group, type PerspectiveCamera, Quaternion, type Scene } from 'three/webgpu'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { stub_state, threlte_stub } from '../isosurface/threlte-stub'
+import { stub_state, threlte_stub } from '../isosurface/threlte-stub.ts'
 
 // One shared context, so the test sees the camera and scene the component reads
 vi.mock(`@threlte/core`, async (original) => {
-  const mocked = await (await import(`../isosurface/threlte-stub`)).mock_threlte_core(original)
+  const mocked = await (
+    await import(`../isosurface/threlte-stub.ts`)
+  ).mock_threlte_core(original)
   const context = mocked.useThrelte()
   return { ...mocked, useThrelte: () => context }
 })
-vi.mock(`#lib/scene/lighting`, async (original) => ({
+vi.mock(`#lib/scene/lighting.ts`, async (original) => ({
   ...(await original<typeof lighting_module>()),
   css_background_rgb: vi.fn(() => [255, 255, 255]),
 }))
@@ -141,7 +143,7 @@ test(`depth cue rejects non-finite depth points`, () => {
 // browser 2D context keeps its last fillStyle when assigned one
 test(`css_background_rgb composites translucent ancestors, skipping unparsable colors`, async () => {
   const { css_background_rgb: background_rgb } =
-    await vi.importActual<typeof lighting_module>(`#lib/scene/lighting`)
+    await vi.importActual<typeof lighting_module>(`#lib/scene/lighting.ts`)
   const colors: Record<string, number[]> = {
     transparent: [0, 0, 0, 0],
     'rgba(0, 0, 255, 0.5)': [0, 0, 255, 128],

@@ -1,5 +1,4 @@
-import type { ChemicalElement, ElementSymbol } from '#lib/element/index.js'
-import { element_data } from '#lib/element/index.js'
+import { type ChemicalElement, type ElementSymbol, element_data } from '#lib/element/index.ts'
 
 // === Types ===
 

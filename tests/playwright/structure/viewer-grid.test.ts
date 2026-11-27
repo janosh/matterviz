@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { IS_CI } from '../helpers'
+import { IS_CI } from '../helpers.ts'
 
 // Browsers cap live WebGL contexts (~16) and evict the oldest: on the pre-WebGPU commit, 24
 // viewers left 16 live and 8 blank. WebGPU has no such cap, so every canvas should stay drawn.

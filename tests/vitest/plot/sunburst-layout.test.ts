@@ -1,10 +1,10 @@
-import { PLOT_COLORS } from '#lib/colors/index.js'
-import type { OtherBucketInfo, SunburstLayoutOptions, SunburstNode } from '#lib/plot/index.js'
+import { PLOT_COLORS } from '#lib/colors/index.ts'
+import type { OtherBucketInfo, SunburstLayoutOptions, SunburstNode } from '#lib/plot/index.ts'
 import {
   compute_sunburst_layout,
   sunburst_from_labels_parents,
   sunburst_from_paths,
-} from '#lib/plot/core/utils/hierarchy-layout.js'
+} from '#lib/plot/core/utils/hierarchy-layout.ts'
 import { hsl } from 'd3-color'
 import { describe, expect, test, vi } from 'vite-plus/test'
 

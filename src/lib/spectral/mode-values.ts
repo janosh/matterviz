@@ -1,10 +1,10 @@
 // Mode values (e.g. the electron–phonon coupling λ_qν) over a band structure: their parsing,
 // the projection of their q-points onto the band path and the markers Bands draws there
 import { clamp, is_plain_object } from 'svelte-widgets/utils'
-import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.js'
-import { is_finite_vec3, inverse_3x3 } from '#lib/math.js'
-import { branch_x, plotted_branches } from './helpers'
-import type { BaseBandStructure, ModeValues } from './types'
+import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
+import { is_finite_vec3, inverse_3x3 } from '#lib/math.ts'
+import { branch_x, plotted_branches } from './helpers.ts'
+import type { BaseBandStructure, ModeValues } from './types.ts'
 
 // A q-point's distance from the path below which it lies on it, as a fraction of the path's
 // median step between consecutive q-points

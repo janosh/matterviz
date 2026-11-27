@@ -4,7 +4,7 @@ import {
   build_custom_editor_selectors,
   build_editor_associations,
   build_vscode_settings,
-} from '../scripts/sync-config'
+} from '../scripts/sync-config.ts'
 
 describe(`sync-config`, () => {
   const generated = build_vscode_settings()

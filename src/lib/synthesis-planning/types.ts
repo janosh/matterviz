@@ -1,10 +1,10 @@
-import type { CompositionType } from '#lib/composition/index.js'
+import type { CompositionType } from '#lib/composition/index.ts'
 import type {
   GasSpecies,
   GasThermodynamicsProvider,
   PhaseData,
-} from '#lib/convex-hull/types.js'
-import type { ElementSymbol } from '#lib/element/types.js'
+} from '#lib/convex-hull/types.ts'
+import type { ElementSymbol } from '#lib/element/types.ts'
 
 export interface RouteComparisonOptions {
   // Maximum visible lines per cell before hover/focus expansion; defaults to 8.

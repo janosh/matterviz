@@ -3,13 +3,13 @@
 // each a round trip away over Remote SSH, see host_read_concurrency). Progressive plot
 // rows arrive through `properties.deliver()` and the host's new warnings through
 // `receive_warnings()`, both from whoever owns the host channel.
-import { encode_frame, select_frame_channels } from '../frame'
-import type { FrameChannels, NumericFrame } from '../frame'
+import { encode_frame, select_frame_channels } from '../frame.ts'
+import type { FrameChannels, NumericFrame } from '../frame.ts'
 import { to_error } from 'svelte-widgets/utils'
-import type { TrajectoryRun, TrajectoryRunSummary } from '../run'
-import { assert_frame_idx, disposed_error, run_fields_from_summary } from '../run'
-import { mirror_warning_collector } from '../parse/shared'
-import type { DisplayFrame, FramePreparation } from '../prepare'
+import type { TrajectoryRun, TrajectoryRunSummary } from '../run.ts'
+import { assert_frame_idx, disposed_error, run_fields_from_summary } from '../run.ts'
+import { mirror_warning_collector } from '../parse/shared.ts'
+import type { DisplayFrame, FramePreparation } from '../prepare.ts'
 
 // Unanswered frame requests a host run keeps in flight: enough to cover a long round trip
 // (over Remote SSH a frame is ~180 ms away, so 8 in flight cap playback at ~44 fps), bounded by

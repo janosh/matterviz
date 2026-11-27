@@ -1,6 +1,6 @@
-import { subtract, type Matrix3x3, type Vec3 } from '#lib/math.js'
-import type { MeasureMode, Site } from '#lib/structure/index.js'
-import type { Pbc } from '#lib/structure/pbc.js'
+import { subtract, type Matrix3x3, type Vec3 } from '#lib/math.ts'
+import type { MeasureMode, Site } from '#lib/structure/index.ts'
+import type { Pbc } from '#lib/structure/pbc.ts'
 import {
   angle_arc,
   angle_between_vectors,
@@ -12,9 +12,9 @@ import {
   pbc_chain_positions,
   pick_displacement,
   rolls_measured_sites,
-} from '#lib/structure/measure.js'
+} from '#lib/structure/measure.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { cubic_matrix as cubic, make_molecule } from '../test-fixtures'
+import { cubic_matrix as cubic, make_molecule } from '../test-fixtures.ts'
 
 const PBC_ALL: Pbc = [true, true, true]
 const SLAB_PBC: Pbc = [true, true, false]

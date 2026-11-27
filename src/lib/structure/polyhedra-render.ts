@@ -1,8 +1,8 @@
 // Three.js render buffers for coordination polyhedra and fat line segments. Kept apart from
 // polyhedra.ts, whose detection runs three-free wherever structures are parsed or imaged.
-import { display_idx } from '#lib/labels.js'
-import { grow_capacity } from '#lib/math.js'
-import { css_to_linear_rgb } from '#lib/scene/colors.js'
+import { display_idx } from '#lib/labels.ts'
+import { grow_capacity } from '#lib/math.ts'
+import { css_to_linear_rgb } from '#lib/scene/colors.ts'
 import type { InterleavedBuffer, InterleavedBufferAttribute } from 'three/webgpu'
 import {
   Box3,
@@ -14,7 +14,7 @@ import {
 } from 'three/webgpu'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/webgpu/LineSegments2.js'
-import type { Polyhedron } from './polyhedra'
+import type { Polyhedron } from './polyhedra.ts'
 
 // Screen-space fat line segments (polyhedra outlines, host-run trajectory trails): they stay
 // pronounced when zooming out, independently of face opacity. The caller owns disposal of the

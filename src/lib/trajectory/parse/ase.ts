@@ -1,11 +1,11 @@
-import { display_idx } from '#lib/labels.js'
-import { element_by_symbol } from '#lib/element/data.js'
-import { element_from_atomic_number } from '#lib/element/helpers.js'
-import type { ElementSymbol } from '#lib/element/types.js'
-import { FS_IN_ASE_TIME } from '#lib/constants.js'
-import * as math from '#lib/math.js'
-import { mat3x3_from_rows } from '#lib/structure/parsers/shared.js'
-import type { Pbc } from '#lib/structure/index.js'
+import { display_idx } from '#lib/labels.ts'
+import { element_by_symbol } from '#lib/element/data.ts'
+import { element_from_atomic_number } from '#lib/element/helpers.ts'
+import type { ElementSymbol } from '#lib/element/types.ts'
+import { FS_IN_ASE_TIME } from '#lib/constants.ts'
+import * as math from '#lib/math.ts'
+import { mat3x3_from_rows } from '#lib/structure/parsers/shared.ts'
+import type { Pbc } from '#lib/structure/index.ts'
 import {
   compute_force_stats,
   checked_site_forces,
@@ -14,18 +14,13 @@ import {
   decode_finite_frames,
   NonFiniteFrameError,
   values_per_sample,
-} from '#lib/trajectory/helpers.js'
-import type { TrajectoryFrame } from '#lib/trajectory/index.js'
+} from '#lib/trajectory/helpers.ts'
+import type { TrajectoryFrame } from '#lib/trajectory/index.ts'
 import { to_error } from 'svelte-widgets/utils'
-import { ase_stress_metadata } from './shared'
-import type { ParsedTrajectory, WarnFn } from './shared'
-import { atom_range, type AtomBatch, type ReadAtoms } from '../atom-batches'
-import {
-  create_numeric_md_frame,
-  materialize_frame,
-  type NumericFrame,
-  write_frame_vector,
-} from '../frame'
+import { ase_stress_metadata, type ParsedTrajectory, type WarnFn } from './shared.ts'
+import { atom_range, type AtomBatch, type ReadAtoms } from '../atom-batches.ts'
+import { create_numeric_md_frame, materialize_frame, write_frame_vector } from '../frame.ts'
+import type { NumericFrame } from '../frame.ts'
 
 // A frame JSON header this large can only be a corrupt offsets table pointing into payload
 // bytes (a real header is a few KB)

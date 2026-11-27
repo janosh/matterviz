@@ -1,6 +1,6 @@
-import { get_site, numeric_sites } from './site'
-import type { Vec3 } from '#lib/math.js'
-import type { AnyStructure, BondOrder, BondPair } from '#lib/structure/index.js'
+import { get_site, numeric_sites } from './site.ts'
+import type { Vec3 } from '#lib/math.ts'
+import type { AnyStructure, BondOrder, BondPair } from '#lib/structure/index.ts'
 import type { TypedArray } from 'three/webgpu'
 
 export type BondColumns = {

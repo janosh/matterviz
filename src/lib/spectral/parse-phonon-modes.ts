@@ -4,11 +4,11 @@
 // sum |e|^2 == 1; atom kappa moves by u_kappa = e_kappa / sqrt(M_kappa). Nothing here undoes
 // that weighting: consumers needing displacements divide by sqrt(mass) themselves.
 
-import { is_finite_number } from '#lib/utils.js'
+import { is_finite_number } from '#lib/utils.ts'
 import { is_plain_object } from 'svelte-widgets/utils'
-import { display_idx } from '#lib/labels.js'
+import { display_idx } from '#lib/labels.ts'
 import { load as yaml_load } from 'js-yaml'
-import type { Matrix3x3, Vec3 } from '#lib/math.js'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import type {
   BornChargeData,
   Complex,
@@ -17,7 +17,7 @@ import type {
   PhononModeData,
   PhononPathSegment,
   PhononQPointModes,
-} from './types'
+} from './types.ts'
 
 // Tolerance on sum |e|^2 == 1 for a parsed eigenvector. phonopy writes ~14 significant
 // digits, so anything beyond this is a malformed or non-normalised file, not round-off.

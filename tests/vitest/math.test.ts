@@ -1,5 +1,5 @@
-import type { Vec2, Vec3 } from '#lib/math.js'
-import * as math from '#lib/math.js'
+import type { Vec2, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
 import { quantile as d3_quantile } from 'd3-array'
 import { describe, expect, it, test } from 'vite-plus/test'
 

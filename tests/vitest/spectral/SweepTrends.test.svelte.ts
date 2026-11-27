@@ -1,15 +1,15 @@
 // SweepTrends: one descriptor of a sweep against its axis, a click selecting a frame
-import type { ScatterHandlerEvent } from '#lib/plot/core/types.js'
-import type { DataSeries } from '#lib/plot/index.js'
+import type { ScatterHandlerEvent } from '#lib/plot/core/types.ts'
+import type { DataSeries } from '#lib/plot/index.ts'
 import type ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
-import { plot_color } from '#lib/colors/index.js'
-import { build_series_legend_items } from '#lib/plot/scatter/scatter-data.js'
-import type { Sweep, SweepFrame, SweepSeries } from '#lib/spectral/sweep.js'
-import type { FrameLoadState } from '#lib/spectral/sweep-frames.svelte.js'
+import { plot_color } from '#lib/colors/index.ts'
+import { build_series_legend_items } from '#lib/plot/scatter/scatter-data.ts'
+import type { Sweep, SweepFrame, SweepSeries } from '#lib/spectral/sweep.ts'
+import type { FrameLoadState } from '#lib/spectral/sweep-frames.svelte.ts'
 import SweepTrends from '#lib/spectral/SweepTrends.svelte'
 import { type ComponentProps, flushSync, mount, unmount } from 'svelte'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { make_crystal } from '../test-fixtures'
+import { make_crystal } from '../test-fixtures.ts'
 
 // the plot's props as SweepTrends builds them
 const plot = vi.hoisted(() => ({

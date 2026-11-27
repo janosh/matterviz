@@ -1,19 +1,19 @@
 import Dos from '#lib/spectral/Dos.svelte'
-import type { Vec2 } from '#lib/math.js'
-import type { PymatgenCompleteDos } from '#lib/spectral/helpers.js'
+import type { Vec2 } from '#lib/math.ts'
+import type { PymatgenCompleteDos } from '#lib/spectral/helpers.ts'
 import {
   extract_pdos,
   extract_spin_channels,
   format_dos_tooltip,
   normalize_dos,
   validate_sigma_range,
-} from '#lib/spectral/helpers.js'
+} from '#lib/spectral/helpers.ts'
 import type {
   ElectronicDos,
   FrequencyUnit,
   NormalizationMode,
   PhononDos,
-} from '#lib/spectral/types.js'
+} from '#lib/spectral/types.ts'
 import { type ComponentProps, mount, tick } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import {
@@ -26,9 +26,9 @@ import {
   plot_svg,
   reset_section,
   translate_of,
-} from '../setup'
-import { convert_frequencies } from '#lib/spectral/frequency-units.js'
-import type { Sides } from '#lib/plot/core/layout.js'
+} from '../setup.ts'
+import { convert_frequencies } from '#lib/spectral/frequency-units.ts'
+import type { Sides } from '#lib/plot/core/layout.ts'
 
 // Test fixtures
 const phonon_dos: PhononDos = {

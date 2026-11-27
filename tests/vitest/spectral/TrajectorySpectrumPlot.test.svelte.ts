@@ -1,11 +1,11 @@
-import type { TrajectorySpectroscopyResult } from '#lib/spectral/index.js'
+import type { TrajectorySpectroscopyResult } from '#lib/spectral/index.ts'
 import TrajectorySpectroscopyPane from '#lib/spectral/TrajectorySpectroscopyPane.svelte'
 import TrajectorySpectrumPlot from '#lib/spectral/TrajectorySpectrumPlot.svelte'
-import { trajectory_from_frames } from '#lib/trajectory/runs/memory.js'
+import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { tick, type ComponentProps } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { mount_in_test, query, set_select } from '../setup'
-import { IDENTITY_MATRIX3, make_crystal } from '../test-fixtures'
+import { mount_in_test, query, set_select } from '../setup.ts'
+import { IDENTITY_MATRIX3, make_crystal } from '../test-fixtures.ts'
 
 const curve = {
   frequencies: [0, 1, 2, 3, 4],

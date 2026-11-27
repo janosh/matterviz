@@ -6,69 +6,65 @@
 // Opt in locally with MATTERVIZ_PERF=1. The file is excluded from the default run in
 // vite.config.ts, so it never pays its import cost there.
 import type { RowData } from 'svelte-widgets/table'
-import { generate_bz_vertices } from '#lib/brillouin/compute.js'
-import { composition_to_barycentric_nd } from '#lib/convex-hull/barycentric-coords.js'
+import { generate_bz_vertices } from '#lib/brillouin/compute.ts'
+import { composition_to_barycentric_nd } from '#lib/convex-hull/barycentric-coords.ts'
 import {
   compute_e_above_hull,
   compute_lower_hull_nd,
-} from '#lib/convex-hull/thermodynamics.js'
-import type { PhaseData } from '#lib/convex-hull/types.js'
-import type { ElementSymbol } from '#lib/element/index.js'
+} from '#lib/convex-hull/thermodynamics.ts'
+import type { PhaseData } from '#lib/convex-hull/types.ts'
+import type { ElementSymbol } from '#lib/element/index.ts'
 import {
   extract_fermi_surface,
   preview_interpolation_factor,
-} from '#lib/fermi-surface/compute.js'
-import { parse_fermi_file } from '#lib/fermi-surface/parse.js'
-import type { BandGridData } from '#lib/fermi-surface/types.js'
-import { parse_chgcar } from '#lib/isosurface/parse.js'
-import { parse_cohpcar } from '#lib/spectral/lobster.js'
+} from '#lib/fermi-surface/compute.ts'
+import { parse_fermi_file } from '#lib/fermi-surface/parse.ts'
+import type { BandGridData } from '#lib/fermi-surface/types.ts'
+import { parse_chgcar } from '#lib/isosurface/parse.ts'
+import { parse_cohpcar } from '#lib/spectral/lobster.ts'
 import { JsonTree } from 'svelte-widgets/json-tree'
-import { marching_cubes } from '#lib/marching-cubes.js'
-import type { Vec2, Vec3 } from '#lib/math.js'
+import { marching_cubes } from '#lib/marching-cubes.ts'
+import { type Vec2, type Vec3, reciprocal_lattice } from '#lib/math.ts'
 import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
-import { bin_points } from '#lib/plot/scatter/adaptive-density.js'
-import { compute_label_positions } from '#lib/plot/core/utils/label-placement.js'
-import { get_coordination_colors } from '#lib/structure/atom-properties.js'
-import {
-  type BondNeighborQuery,
-  create_bond_query,
-  electroneg_ratio,
-} from '#lib/structure/bonding.js'
-import { neighbor_query } from '#lib/structure/neighbor-list.js'
-import { compute_polyhedra } from '#lib/structure/polyhedra.js'
-import { merge_polyhedra_buffers } from '#lib/structure/polyhedra-render.js'
-import { make_supercell } from '#lib/structure/supercell.js'
+import { bin_points } from '#lib/plot/scatter/adaptive-density.ts'
+import { compute_label_positions } from '#lib/plot/core/utils/label-placement.ts'
+import { get_coordination_colors } from '#lib/structure/atom-properties.ts'
+import { create_bond_query, electroneg_ratio } from '#lib/structure/bonding.ts'
+import type { BondNeighborQuery } from '#lib/structure/bonding.ts'
+import { neighbor_query } from '#lib/structure/neighbor-list.ts'
+import { compute_polyhedra } from '#lib/structure/polyhedra.ts'
+import { merge_polyhedra_buffers } from '#lib/structure/polyhedra-render.ts'
+import { make_supercell } from '#lib/structure/supercell.ts'
 import HeatmapTable from '#lib/table/HeatmapTable.svelte'
-import type { TrajectoryController } from '#lib/trajectory/index.js'
+import type { TrajectoryController } from '#lib/trajectory/index.ts'
 import Trajectory from '#lib/trajectory/Trajectory.svelte'
-import { trajectory_from_frames } from '#lib/trajectory/runs/memory.js'
-import { atom_range, frame_atom_batch, type ReadAtoms } from '#lib/trajectory/atom-batches.js'
-import { compute_hotspots } from '#lib/trajectory/hotspots.js'
-import { materialize_frame_result, type NumericFrame } from '#lib/trajectory/frame.js'
-import { open_trajectory } from '#lib/trajectory/open.js'
-import { MAX_STRING_CHARS } from '#lib/io/decompress.js'
-import { compute_xrd_pattern } from '#lib/xrd/compute-xrd.js'
+import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
+import { atom_range, frame_atom_batch, type ReadAtoms } from '#lib/trajectory/atom-batches.ts'
+import { compute_hotspots } from '#lib/trajectory/hotspots.ts'
+import { materialize_frame_result, type NumericFrame } from '#lib/trajectory/frame.ts'
+import { open_trajectory } from '#lib/trajectory/open.ts'
+import { MAX_STRING_CHARS } from '#lib/io/decompress.ts'
+import { compute_xrd_pattern } from '#lib/xrd/compute-xrd.ts'
 import {
   compute_pourbaix_diagram,
   energy_above_envelope,
   POURBAIX_DEFAULTS,
   pourbaix_domains,
-} from '#lib/pourbaix/compute.js'
-import { pourbaix_systems, water_energy } from '#site/pourbaix.js'
-import { compute_wulff_shape } from '#lib/wulff/compute.js'
-import { wulff_examples } from '#site/wulff.js'
-import { compute_structure_diff } from '#lib/structure-diff/compute.js'
-import { match_lattices } from '#lib/interface/lattice-match.js'
-import { symmetry_elements_from_ops } from '#lib/symmetry/symmetry-elements.js'
+} from '#lib/pourbaix/compute.ts'
+import { pourbaix_systems, water_energy } from '#site/pourbaix.ts'
+import { compute_wulff_shape } from '#lib/wulff/compute.ts'
+import { wulff_examples } from '#site/wulff.ts'
+import { compute_structure_diff } from '#lib/structure-diff/compute.ts'
+import { match_lattices } from '#lib/interface/lattice-match.ts'
+import { symmetry_elements_from_ops } from '#lib/symmetry/symmetry-elements.ts'
 import type { MoyoOperation } from '@spglib/moyo-wasm'
-import { reciprocal_lattice } from '#lib/math.js'
-import { sanitize_html } from '#lib/sanitize.js'
+import { sanitize_html } from '#lib/sanitize.ts'
 import { scaleLinear } from 'd3-scale'
 import process from 'node:process'
 import { type Component, flushSync, mount, tick, unmount } from 'svelte'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
-import { make_rng } from './numeric-helpers'
-import { mount_sized } from './setup'
+import { make_rng } from './numeric-helpers.ts'
+import { mount_sized } from './setup.ts'
 import {
   IDENTITY_MATRIX3,
   make_crystal,
@@ -76,10 +72,10 @@ import {
   make_rocksalt,
   make_struct,
   read_maybe_gz,
-} from './test-fixtures'
-import { make_fcc, with_random_displacements } from './structure-id/lattices'
-import { thousand_site_crystal } from './structure/geometry-fixtures'
-import { make_session } from './structure/session-harness.svelte'
+} from './test-fixtures.ts'
+import { make_fcc, with_random_displacements } from './structure-id/lattices.ts'
+import { thousand_site_crystal } from './structure/geometry-fixtures.ts'
+import { make_session } from './structure/session-harness.svelte.ts'
 
 // Medians over 5 suite runs on the baseline machine: Apple M3 Max, macOS 26.5, Node 24.19,
 // vitest 4.1.11, happy-dom 20.11 (2026-08-21), with other vitest workers sharing the CPU

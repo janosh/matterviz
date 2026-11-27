@@ -1,12 +1,12 @@
 // Links a band plot to the band structure's k-path drawn in a Brillouin zone: hovering a band
 // point marks its k-point and shades its path branch (e.g. Γ→X), hovering the k-path marks the
 // q-point on the bands
-import type { KPathData } from '#lib/brillouin/types.js'
-import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.js'
-import { is_finite_vec3 } from '#lib/math.js'
-import type { BandPointMeta } from './helpers'
-import { band_k_path, branch_qpoint_range, find_qpoint_at_rescaled_x } from './helpers'
-import type { BaseBandStructure } from './types'
+import type { KPathData } from '#lib/brillouin/types.ts'
+import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
+import { is_finite_vec3 } from '#lib/math.ts'
+import type { BandPointMeta } from './helpers.ts'
+import { band_k_path, branch_qpoint_range, find_qpoint_at_rescaled_x } from './helpers.ts'
+import type { BaseBandStructure } from './types.ts'
 
 // The band and q-point a Bands point stands for, read from its metadata (null for points
 // without band metadata, e.g. a caller's own series)

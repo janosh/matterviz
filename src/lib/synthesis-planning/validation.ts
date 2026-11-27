@@ -1,10 +1,9 @@
 // Runtime validation for the public synthesis-planning request. Keep this aligned with
 // SYNTHESIS_PLAN_REQUEST_SCHEMA so TypeScript, agent tools and direct JavaScript callers fail on
 // the same bad inputs before the planner enters the numerical code.
-import { GAS_SPECIES } from '#lib/convex-hull/types.js'
-import type { GasThermodynamicsProvider } from '#lib/convex-hull/types.js'
-import { DEFAULT_SCORE_WEIGHTS } from './scoring'
-import type { SynthesisPlanRequest } from './types'
+import { GAS_SPECIES, type GasThermodynamicsProvider } from '#lib/convex-hull/types.ts'
+import { DEFAULT_SCORE_WEIGHTS } from './scoring.ts'
+import type { SynthesisPlanRequest } from './types.ts'
 
 type PlainObject = Record<string, unknown>
 const fail_validation = (message: string): never => {

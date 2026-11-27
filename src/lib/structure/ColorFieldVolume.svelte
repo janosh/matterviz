@@ -1,8 +1,8 @@
 <script lang="ts">
   import { T, useThrelte } from '@threlte/core'
-  import * as math from '#lib/math.js'
-  import type { Matrix3x3 } from '#lib/math.js'
-  import { clamp01 } from '#lib/utils.js'
+  import * as math from '#lib/math.ts'
+  import type { Matrix3x3 } from '#lib/math.ts'
+  import { clamp01 } from '#lib/utils.ts'
   import {
     BackSide,
     BoxGeometry,
@@ -30,8 +30,8 @@
     vec3,
     vec4,
   } from 'three/tsl'
-  import { ColorFieldTexture, type AtomColorField } from './atom-color-field'
-  import { cutaway_bounds, type StructureCutaway } from './cutaway'
+  import { ColorFieldTexture, type AtomColorField } from './atom-color-field.ts'
+  import { cutaway_bounds, type StructureCutaway } from './cutaway.ts'
 
   let {
     field,

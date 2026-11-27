@@ -1,10 +1,10 @@
-import { SPIN_COLORS } from '#lib/fermi-surface/constants.js'
+import { SPIN_COLORS } from '#lib/fermi-surface/constants.ts'
 import FermiSurfaceTooltip from '#lib/fermi-surface/FermiSurfaceTooltip.svelte'
-import type { FermiHoverData, FermiTooltipProp } from '#lib/fermi-surface/types.js'
-import type { Vec3 } from '#lib/math.js'
+import type { FermiHoverData, FermiTooltipProp } from '#lib/fermi-surface/types.ts'
+import type { Vec3 } from '#lib/math.ts'
 import { mount } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
-import { doc_query } from '../setup'
+import { doc_query } from '../setup.ts'
 
 const mock_hover_data = (overrides: Partial<FermiHoverData> = {}): FermiHoverData => ({
   band_index: 0,

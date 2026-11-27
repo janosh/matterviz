@@ -18,8 +18,14 @@
 import { untrack } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
 import { to_error } from 'svelte-widgets/utils'
-import { compute_descriptor, normalize_frame_data } from './sweep'
-import type { DescriptorSpec, Sweep, SweepFrame, SweepFrameData, SweepSeries } from './sweep'
+import { compute_descriptor, normalize_frame_data } from './sweep.ts'
+import type {
+  DescriptorSpec,
+  Sweep,
+  SweepFrame,
+  SweepFrameData,
+  SweepSeries,
+} from './sweep.ts'
 
 // The last shown frames (the current one included) that keep their heavy data after leaving
 // the window, so flipping back to a frame just compared needs no reload. A frame's band grid

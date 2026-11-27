@@ -2,8 +2,8 @@ import {
   COMPRESSION_EXTENSIONS_REGEX,
   COMPRESSION_FORMATS,
   HDF5_EXT_REGEX,
-} from '#lib/constants.js'
-import { has_gzip_magic, has_hdf5_magic, is_binary_payload } from './is-binary'
+} from '#lib/constants.ts'
+import { has_gzip_magic, has_hdf5_magic, is_binary_payload } from './is-binary.ts'
 
 // A file's own name (directories dropped: an `elfcar_runs/` or `build/` folder says nothing
 // about the files in it) without its trailing compression extensions, stripped repeatedly so

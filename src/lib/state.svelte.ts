@@ -1,11 +1,11 @@
-import type { ChemicalElement, ElementCategory } from '#lib/element/types.js'
+import type { ChemicalElement, ElementCategory } from '#lib/element/types.ts'
+import { resolve_color_token } from 'svelte-widgets/theme-core'
 import {
   DEFAULT_CATEGORY_COLORS,
   default_element_colors,
   is_concrete_color,
-  resolve_color_token,
-} from './colors'
-import { get_theme_preference, type ThemeMode } from './theme'
+} from './colors/index.ts'
+import { get_theme_preference, type ThemeMode } from './theme/index.ts'
 
 // Periodic-table hover/selection state shared between the table, its controls and
 // the element detail pages
