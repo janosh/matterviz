@@ -703,12 +703,15 @@
 <style>
   svg {
     width: var(--ternary-svg-width, 100%);
-    outline: none; /* focusable in canvas mode; no ring around the whole plot */
     height: var(--ternary-svg-height, 100%);
     flex: var(--ternary-svg-flex, 1);
     overflow: var(--ternary-svg-overflow, visible);
     fill: var(--text-color);
     font-size: var(--ternary-font-size, 11px);
+  }
+  /* focusable in canvas mode: no ring on click, keyboard focus keeps it */
+  svg:not(:focus-visible) {
+    outline: none;
   }
   .frame {
     fill: var(--ternary-fill, none);

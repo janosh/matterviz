@@ -2,20 +2,9 @@ import { globSync, readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vite-plus/test'
 
 // Browsers ring a focused SVG element's bounding box, which reads as a stray rectangle around a
-// whole plot or a pie slice. Focusable plots drop that outline; focusable plot items trade it for
-// a shape-tracing stroke so keyboard users still see which item has focus.
-// selector of the block holding css[idx], skipping nested blocks closed before it
-const enclosing_selector = (css: string, idx: number): string => {
-  let depth = 0
-  for (let pos = idx; pos >= 0; pos--) {
-    if (css[pos] === `}`) depth++
-    else if (css[pos] === `{` && depth-- === 0) {
-      const start = Math.max(...[`;`, `{`, `}`].map((char) => css.lastIndexOf(char, pos - 1)))
-      return css.slice(start + 1, pos)
-    }
-  }
-  return ``
-}
+// whole plot or a pie slice. Focusable plots drop that outline on pointer focus only; focusable
+// plot items trade it for a shape-tracing stroke so keyboard users still see which item has focus.
+
 // comments stripped, so a commented-out declaration doesn't count
 const style_block = (text: string) =>
   (/<style[^>]*>(?<css>[\s\S]*?)<\/style>/.exec(text)?.groups?.css ?? ``).replaceAll(
@@ -24,33 +13,32 @@ const style_block = (text: string) =>
   )
 
 describe(`SVG focus outlines`, () => {
-  test(`components with a focusable <svg> suppress its outline`, () => {
+  test(`components with a focusable <svg> suppress its outline on pointer focus only`, () => {
     const checked: string[] = []
     const offenders = globSync(`src/lib/**/*.svelte`).filter((file) => {
       const text = readFileSync(file, `utf8`)
       // an <svg ...> opening tag (attribute values may contain `>` inside braces)
       const svg_tag = [...text.matchAll(/<svg\b(?:[^>{]|\{[^}]*\})*>/g)]
         .map(([tag]) => tag)
-        .find((tag) => /\btabindex\b/.test(tag))
+        // Composition passes its charts' tabindex through rest props
+        .find((tag) => /\btabindex\b/.test(tag) || /composition\/\w+Chart\.svelte$/.test(file))
       if (!svg_tag) return false
       checked.push(file)
-      // the rule must target the svg itself (by tag or its static class), not some other element
+      // a standalone pointer-only rule on the svg itself (by tag or its static class)
       const svg_class = /\bclass="(?<name>[\w-]+)"/.exec(svg_tag)?.groups?.name
-      const targets_svg = (selector: string) =>
-        selector.split(`,`).some((part) => {
-          const last = part.trim().split(/\s+/).at(-1) ?? ``
-          return (
-            /^svg\b/.test(last) ||
-            (svg_class !== undefined && last.startsWith(`.${svg_class}`))
-          )
-        })
-      const css = style_block(text)
-      return ![...css.matchAll(/outline:\s*(?:none|0)\b/g)].some(({ index }) =>
-        targets_svg(enclosing_selector(css, index)),
+      const svg_sel = svg_class ? `svg|\\.${svg_class}` : `svg`
+      const pointer_only_rule = new RegExp(
+        `(?<=(?:^|[{};])\\s*)(?:${svg_sel}):not\\(:focus-visible\\)\\s*\\{\\s*outline:\\s*(?:none|0)\\b`,
       )
+      return !pointer_only_rule.test(style_block(text))
     })
     // guards against the tag scan silently matching nothing
-    expect(checked).toContain(`src/lib/plot/core/components/CartesianFrame.svelte`)
+    expect(checked).toEqual(
+      expect.arrayContaining([
+        `src/lib/plot/core/components/CartesianFrame.svelte`,
+        `src/lib/composition/PieChart.svelte`,
+      ]),
+    )
     expect(offenders).toEqual([])
   })
 

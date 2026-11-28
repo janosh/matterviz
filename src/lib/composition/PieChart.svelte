@@ -220,7 +220,10 @@
   svg {
     /* thin slices' labels stay inside the viewBox vertically but may pass its sides */
     overflow: visible;
-    outline: none; /* no browser focus ring around the chart (Composition makes it focusable) */
+  }
+  /* Composition makes the chart focusable: no ring on click, keyboard focus keeps it */
+  svg:not(:focus-visible) {
+    outline: none;
   }
   .pie-segment {
     transition: all 0.2s ease;

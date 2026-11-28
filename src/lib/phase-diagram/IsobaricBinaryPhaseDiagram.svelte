@@ -1979,9 +1979,12 @@
 </div>
 
 <style>
+  /* clicks focus the svg for keyboard shortcuts: no ring on click, keyboard focus keeps it */
+  .binary-phase-diagram:not(:focus-visible) {
+    outline: none;
+  }
   .binary-phase-diagram {
     position: relative;
-    outline: none; /* clicks focus it for keyboard shortcuts; no ring around the whole plot */
     width: 100%;
     height: 100%;
     min-height: 400px;

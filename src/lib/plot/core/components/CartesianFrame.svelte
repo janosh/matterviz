@@ -356,7 +356,6 @@
   }
   svg {
     width: var(--plot-frame-svg-width);
-    outline: none; /* focusable for keyboard pan/zoom; no ring around the whole plot */
     height: var(--plot-frame-svg-height);
     max-height: var(--plot-frame-svg-max-height);
     flex: var(--plot-frame-svg-flex);
@@ -364,6 +363,10 @@
     fill: var(--text-color);
     font-weight: var(--plot-frame-font-weight);
     font-size: var(--plot-frame-font-size);
+  }
+  /* focusable for keyboard pan/zoom: no ring on click, keyboard focus keeps it */
+  svg:not(:focus-visible) {
+    outline: none;
   }
   /* Marks an Alt+drag rect selected (bars, bins, boxes) */
   svg :global(:is(path.selected-mark, .selected-mark > :is(.iqr-box, .violin-area))) {

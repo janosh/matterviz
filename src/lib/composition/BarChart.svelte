@@ -154,8 +154,8 @@
 </svg>
 
 <style>
-  /* no browser focus ring around the chart (Composition makes it focusable) */
-  svg {
+  /* Composition makes the chart focusable: no ring on click, keyboard focus keeps it */
+  svg:not(:focus-visible) {
     outline: none;
   }
   .bar-chart {
