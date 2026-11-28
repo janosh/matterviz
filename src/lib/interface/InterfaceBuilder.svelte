@@ -7,7 +7,6 @@
   import SettingsGroup from 'svelte-widgets/SettingsGroup.svelte'
   import { format_num } from 'svelte-widgets/format'
   import type { Vec2 } from '#lib/math.ts'
-  import * as math from '#lib/math.ts'
   import { ScatterPlot } from '#lib/plot/index.ts'
   import type { Crystal } from '#lib/structure/index.ts'
   import { clamp, to_error } from 'svelte-widgets/utils'

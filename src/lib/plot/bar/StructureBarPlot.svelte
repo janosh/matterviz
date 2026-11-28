@@ -19,7 +19,6 @@
     StructureEntry,
     StructureSiteHighlight,
   } from '#lib/plot/core/structure-input.ts'
-  import type { Snippet } from 'svelte'
   import type { TooltipProp } from '#lib/tooltip/index.ts'
   import BarPlot from './BarPlot.svelte'
 

@@ -705,6 +705,10 @@
     fill: var(--text-color);
     font-size: var(--ternary-font-size, 11px);
   }
+  /* focusable in canvas mode: no ring on click, keyboard focus keeps it */
+  svg:not(:focus-visible) {
+    outline: none;
+  }
   .frame {
     fill: var(--ternary-fill, none);
     stroke: var(--ternary-frame-color, var(--text-color));
