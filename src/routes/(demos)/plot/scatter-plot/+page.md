@@ -1570,6 +1570,49 @@ Adjust SA iterations and the leader-line threshold to see how placement changes:
 {/key}
 ```
 
+Labels also dodge unlabeled markers, until the plot holds more than `max_markers_per_label` markers (default 2) per label-sized patch. Past that the markers count as a carpet that can't be cleared and get ignored, so in a dense cloud labels sit on top of it. `Infinity` dodges at any density, pulling labels out of the cloud on leader lines; `0` never dodges, keeping each label beside its own point.
+
+```svelte example
+<script lang="ts">
+  import { ScatterPlot } from 'matterviz'
+
+  let seed = 7
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const gauss = () => Math.sqrt(-2 * Math.log(rand())) * Math.cos(2 * Math.PI * rand())
+  const xs = Array.from({ length: 3000 }, gauss)
+  const ys = Array.from({ length: 3000 }, gauss)
+  // label the last points, which draw on top
+  const names =
+    `LiFePO4 NaCl Fe2O3 TiO2 GaAs SrTiO3 MgO ZnS Cu2O BaTiO3 Al2O3 SiC CdTe LiCoO2 MoS2 CsPbI3`.split(
+      ` `,
+    )
+  const texts = xs.map((_, idx) => names[idx - xs.length + names.length] ?? ``)
+  const series = [
+    {
+      x: xs,
+      y: ys,
+      markers: `points`,
+      point_style: texts.map((text) => ({
+        radius: text ? 4 : 3,
+        fill: text ? `crimson` : `steelblue`,
+      })),
+      point_label: texts.map((text) => ({ text, auto_placement: true })),
+    },
+  ]
+  let dodge_all = $state(true)
+</script>
+
+<label class="demo-controls">
+  <input type="checkbox" bind:checked={dodge_all} />
+  <code>max_markers_per_label: {dodge_all ? `Infinity` : `2 (default)`}</code>
+</label>
+<ScatterPlot
+  {series}
+  label_placement_config={{ max_markers_per_label: dodge_all ? Infinity : 2 }}
+  style="height: 450px"
+/>
+```
+
 ## External Vertical Color Bar with Dynamic Controls
 
 Vertical color bar on the right, outside the plot, spanning the full height. Change the color scheme and switch between linear and log color scales below.

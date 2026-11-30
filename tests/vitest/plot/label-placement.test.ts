@@ -960,20 +960,64 @@ describe(`compute_label_positions`, () => {
 
   // markers carpeting the plot can't be dodged, so placement ignores them rather than pay
   // for an anneal that can't succeed: the label lands where it would on an empty plot. The
-  // limit is 2 markers per label area of the 380 x 280 px view, minus the labels themselves
+  // limit is max_markers_per_label (default 2) markers per label area of the 380 x 280 px view,
+  // minus the labels themselves. `carpet` sets the marker count: that limit plus `extra`.
   test.each([
-    [`at the carpet limit dodges them`, 0, false],
-    [`one past it ignores them`, 1, true],
-  ])(`markers %s`, (_name, extra, ignored) => {
+    {
+      name: `at the default limit dodge`,
+      limit: undefined,
+      carpet: 2,
+      extra: 0,
+      ignored: false,
+    },
+    {
+      name: `past the default limit ignore`,
+      limit: undefined,
+      carpet: 2,
+      extra: 1,
+      ignored: true,
+    },
+    { name: `at a raised limit dodge`, limit: 4, carpet: 4, extra: 0, ignored: false },
+    { name: `past a raised limit ignore`, limit: 4, carpet: 4, extra: 1, ignored: true },
+    {
+      name: `under an Infinity limit dodge`,
+      limit: Infinity,
+      carpet: 4,
+      extra: 1,
+      ignored: false,
+    },
+  ])(`markers $name them`, ({ limit, carpet, extra, ignored }) => {
     const series = make_labeled_series([labeled(100, 30, `Alpha`)])
     const alone = place_series(series)
     const { width, height } = estimate_label_size(`Alpha`, `10px`)
-    const limit = Math.floor((2 * 380 * 280) / (width * height) - 1)
-    series[0].filtered_data?.push(...grid_points(limit + extra, 63, 2))
-    const placed = place_series(series)
+    const count = Math.floor((carpet * 380 * 280) / (width * height) - 1) + extra
+    series[0].filtered_data?.push(...grid_points(count, 63, 2))
+    // an explicit `undefined` (a spread config) keeps the default
+    const placed = place_series(series, { ...default_config, max_markers_per_label: limit })
     if (ignored) expect(placed).toEqual(alone)
     else expect(placed).not.toEqual(alone)
   })
+
+  // 0 ignores even a lone unlabeled marker sitting where the label would go
+  test(`max_markers_per_label 0 ignores a lone unlabeled marker`, () => {
+    const series = make_labeled_series([labeled(100, 100, `Alpha`)])
+    const alone = place_series(series)
+    series[0].filtered_data?.push(obstacle(right_x, 98, 1))
+    expect(place_series(series)).not.toEqual(alone)
+    expect(place_series(series, { ...default_config, max_markers_per_label: 0 })).toEqual(
+      alone,
+    )
+  })
+
+  test.each([-1, NaN, -Infinity])(
+    `max_markers_per_label %s throws`,
+    (max_markers_per_label) => {
+      const series = make_labeled_series([labeled(100, 100, `Alpha`)])
+      expect(() => place_series(series, { ...default_config, max_markers_per_label })).toThrow(
+        `max_markers_per_label must be >= 0, got ${max_markers_per_label}`,
+      )
+    },
+  )
 
   test(`falls back to clamped offset when exceeding max_labels`, () => {
     // Points spread across the plot, including near edges

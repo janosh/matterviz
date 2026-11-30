@@ -19,15 +19,13 @@ export const LABEL_PLACEMENT_DEFAULTS = {
   sa_iterations: 1000,
   max_labels: 300,
   leader_line_threshold: 15,
+  // dodging a carpet can't succeed and only costs time (100k points made a solve ~20x slower)
+  max_markers_per_label: 2,
 } satisfies Partial<LabelPlacementConfig>
 
 // Font size ScatterPoint draws a label without its own `font_size` at, so placement sizes
 // such labels as drawn (the text-metrics default is 12px)
 export const POINT_LABEL_FONT_SIZE = `10px`
-
-// Markers per average label area past which placement ignores them: dodging a carpet can't
-// succeed and only costs time (100k points made a solve ~20x slower)
-const MAX_MARKERS_PER_LABEL = 2
 
 // Anneal budget and start temperature for a warm re-solve: it only nudges what moved
 const WARM_SA_ITERATIONS = 12
@@ -650,6 +648,10 @@ export function compute_label_positions<Series extends PlacementSeries>(
   } = {},
 ): Record<string, Point2D> {
   const { width, height, pad } = bounds
+  const max_markers_per_label =
+    config.max_markers_per_label ?? LABEL_PLACEMENT_DEFAULTS.max_markers_per_label
+  if (!(max_markers_per_label >= 0))
+    throw new RangeError(`max_markers_per_label must be >= 0, got ${max_markers_per_label}`)
 
   const plot_bounds: PlotBounds = {
     min_x: pad.l,
@@ -746,10 +748,11 @@ export function compute_label_positions<Series extends PlacementSeries>(
   // Every other drawn, in-view marker (unlabeled points, culled labels) is an obstacle, unless
   // they and the labels' own number past the carpet limit (undrawn points don't count)
   function collect_obstacles() {
+    if (max_markers_per_label === 0) return no_obstacles
     const view = { x: pad.l, y: pad.t, w: width - pad.l - pad.r, h: height - pad.t - pad.b }
     const label_area =
       label_infos.reduce((sum, info) => sum + info.width * info.height, 0) / num_labels
-    const max_obstacles = (MAX_MARKERS_PER_LABEL * view.w * view.h) / label_area - num_labels
+    const max_obstacles = (max_markers_per_label * view.w * view.h) / label_area - num_labels
     const label_points = new Set(label_infos.map((info) => info.point))
     const obstacles: AnchorInfo[] = []
     for (const series of filtered_series) {
