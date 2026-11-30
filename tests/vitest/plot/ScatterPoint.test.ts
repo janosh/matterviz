@@ -290,13 +290,14 @@ describe(`ScatterPoint`, () => {
   })
 
   // multi-line labels draw as stacked tspans centred on the label position, the block
-  // placement sized (estimate_label_size budgets 1.2 em per line)
+  // placement sized (estimate_label_size budgets 1.2 em per line). Each line sits at its own
+  // offset: an empty line has no character to carry a relative dy, which collapsed C onto A's
   test(`multi-line labels stack around their centre`, () => {
-    mount_point({ label: { text: `A\nB\nC`, offset: { x: 30, y: 0 }, auto_placement: true } })
-    const tspans = [...document.querySelectorAll(`text.label-text tspan`)].map(
-      (el) => `${el.textContent} ${el.getAttribute(`x`)} ${el.getAttribute(`dy`)}`,
+    mount_point({ label: { text: `A\n\nC`, offset: { x: 30, y: 4 }, auto_placement: true } })
+    const tspans = [...document.querySelectorAll(`text.label-text tspan`)].map((el) =>
+      [`x`, `y`, `dy`].map((attr) => el.getAttribute(attr)).join(` `),
     )
-    expect(tspans).toEqual([`A 30 -1.2em`, `B 30 1.2em`, `C 30 1.2em`])
+    expect(tspans).toEqual([`30 4 -1.2em`, `30 4 0em`, `30 4 1.2em`])
   })
 
   test.each([

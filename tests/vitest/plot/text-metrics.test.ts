@@ -84,7 +84,7 @@ describe(`text metrics`, () => {
     [`12px`, 16, 12],
     [`12`, 16, 12],
     [`1.5em`, 20, 30],
-    [`1.5rem`, 20, 30],
+    [`1.5rem`, 20, 24], // rem scales the root's 16 px, not the parent
     [`150%`, 20, 30],
     [`12pt`, 16, 16],
     [undefined, 18, 18],

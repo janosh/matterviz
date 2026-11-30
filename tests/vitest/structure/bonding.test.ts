@@ -1735,6 +1735,24 @@ describe(`neighbor_query`, () => {
     expect(Math.max(...errors.map(Math.abs))).toBeLessThan(1e-12)
   })
 
+  // a straggler's scan obeys the cutoff path's image budget: along a near-flat periodic axis
+  // (0.001 A cell height) its radius would ask every site for millions of shifts
+  test(`refuses a straggler scan through a near-flat periodic cell`, () => {
+    const cube_sites = Array.from({ length: 31 }, (_, idx): SimpleSite => ({
+      element: `C`,
+      xyz: [idx % 4, Math.floor(idx / 4) % 4, Math.floor(idx / 16)].map(
+        (val) => val * 0.3,
+      ) as Vec3,
+    }))
+    // oxfmt-ignore
+    const flat: math.Matrix3x3 = [[1000, 0, 0], [1000, 0.001, 0], [0, 0, 1000]]
+    const sites = [...cube_sites, { element: `C`, xyz: [0, 100_000, 0] } as SimpleSite]
+    const structure = make_crystal(flat, sites, { pbc: [true, false, false] })
+    expect(() => neighbor_list.neighbor_query(structure, { k: 16 })).toThrow(
+      /periodic images per site; refusing/,
+    )
+  })
+
   test(`molecule: no images, k capped by system size, cutoff list sorted`, () => {
     const water = make_molecule([
       [`O`, [0, 0, 0]],

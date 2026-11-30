@@ -101,8 +101,9 @@ const parse_line_height = (
   return parsed
 }
 
-// Resolve a CSS font-size to pixels. Bare numbers and px are absolute; em/rem/% scale from
-// parent_font_size (typically the inherited computed size from resolve_font_spec).
+// Resolve a CSS font-size to pixels. Bare numbers and px are absolute; em/% scale from
+// parent_font_size (typically the inherited computed size from resolve_font_spec), rem from the
+// root element's font size (16 px without a DOM).
 export function resolve_font_size_css(
   value: string | undefined,
   parent_font_size: number = DEFAULT_FONT_SPEC.font_size,
@@ -119,7 +120,11 @@ export function resolve_font_size_css(
   const parsed = Number(match.groups?.magnitude)
   if (!(parsed > 0) || !Number.isFinite(parsed)) return parent
   const unit = match.groups?.unit
-  if (unit === `em` || unit === `rem`) return parsed * parent
+  if (unit === `em`) return parsed * parent
+  if (unit === `rem`) {
+    const root = globalThis.document && getComputedStyle(document.documentElement).fontSize
+    return parsed * parse_font_size(root || ``, 16)
+  }
   if (unit === `%`) return (parsed / 100) * parent
   return unit === `pt` ? parsed * (96 / 72) : parsed
 }

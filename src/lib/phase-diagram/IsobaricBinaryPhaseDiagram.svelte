@@ -442,13 +442,16 @@
   const y_ticks = $derived(
     axis_ticks(y_axis, y_scale_display, PHASE_DIAGRAM_DEFAULTS.y_ticks, y_format),
   )
-  // a window holding no whole degree keeps fractional ticks, which `.0f` would print alike
-  const y_label_format = $derived(tick_label_format(y_ticks, y_format))
-  const y_tick_labels = $derived(
-    y_label_format
-      ? y_ticks.map((tick) => format_num(tick, y_label_format))
-      : format_tick_values(y_ticks),
-  )
+  // the default `.0f` must not print distinct ticks alike: a window holding no whole degree, or
+  // explicit 500 and 500.2, fall back to labels that tell them apart
+  const y_tick_labels = $derived.by(() => {
+    const label_format = tick_label_format(y_ticks, y_format)
+    const labels = label_format
+      ? y_ticks.map((tick) => format_num(tick, label_format))
+      : format_tick_values(y_ticks)
+    const distinct = new Set(labels).size === labels.length
+    return y_axis.format || distinct ? labels : format_tick_values(y_ticks)
+  })
 
   const regions = $derived(data.regions)
   const label_of = $derived(phase_labeler(data))
@@ -2034,8 +2037,9 @@
     &.fullscreen {
       background: var(--phase-diagram-bg-fullscreen, var(--page-bg, #1a1a2e)) !important;
     }
+    /* narrow containers lower the default floor but never raise a caller's --pd-min-height */
     @container (max-width: 500px) {
-      min-height: 300px;
+      min-height: min(300px, var(--pd-min-height, 300px));
     }
   }
   .phase-regions path {

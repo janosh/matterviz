@@ -797,6 +797,19 @@ function scan_neighbors(
   const to_frac = lattice && math.create_cart_to_frac(lattice)
   const to_cart = lattice && math.create_frac_to_cart(lattice)
   const reach = lattice && math.frac_cutoff_per_axis(lattice, radius)
+  // each site spans at most 2 ceil(reach) + 2 shifts per periodic axis: refuse a scan past the
+  // cutoff path's image budget (a near-flat cell's tiny height asks for millions)
+  const shifts_per_site = [0, 1, 2].reduce(
+    (product, axis) => product * (reach && pbc[axis] ? 2 * Math.ceil(reach[axis]) + 2 : 1),
+    1,
+  )
+  if ((shifts_per_site * positions.length) / 3 > MAX_IMAGE_CLOUD) {
+    throw new Error(
+      `neighbor_query: a k-nearest scan to ${radius} A needs ${shifts_per_site} periodic ` +
+        `images per site; refusing past ${MAX_IMAGE_CLOUD}, a cell this thin is almost ` +
+        `always a unit mix-up`,
+    )
+  }
   const hits: ScanHit[] = []
   // per-site scratch: allocating these per site tripled a scan of 300 stragglers x 5k sites
   const [base, frac, lo, hi]: Vec3[] = [

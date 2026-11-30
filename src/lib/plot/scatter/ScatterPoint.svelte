@@ -261,10 +261,12 @@
       dominant-baseline="middle"
       class="label-text"
     >
-      <!-- extra lines stack around the label centre, as placement sized the block -->
+      <!-- extra lines stack around the label centre, as placement sized the block; each line
+           is placed on its own: an empty one has no character to carry a relative dy -->
       {#if label_lines.length === 1}{label.text}{:else}{#each label_lines as line, idx (idx)}<tspan
             x={label_at.x}
-            dy="{(idx ? 1 : (1 - label_lines.length) / 2) * LABEL_LINE_HEIGHT}em">{line}</tspan
+            y={label_at.y}
+            dy="{(idx - (label_lines.length - 1) / 2) * LABEL_LINE_HEIGHT}em">{line}</tspan
           >{/each}{/if}
     </text>
   {/if}
