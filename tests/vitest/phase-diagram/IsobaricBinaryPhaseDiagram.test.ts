@@ -1,6 +1,7 @@
 import { add_alpha } from '#lib/colors/index'
 import { point_in_polygon, type Vec2 } from '#lib/math'
 import { LIQUID_COLOR } from '#lib/phase-diagram/utils'
+import type { AxisConfig } from '#lib/plot'
 import IsobaricBinaryPhaseDiagram from '#lib/phase-diagram/IsobaricBinaryPhaseDiagram.svelte'
 import type {
   BinaryPhaseDiagram,
@@ -278,7 +279,20 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       [`circle`, `unary`],
     ])
     expect(new Set(markers.map((el) => el.getAttribute(`fill`)))).toEqual(new Set([`#d32f2f`]))
-    expect(wrapper.querySelector(`.special-points`)?.textContent).toContain(`Tₘ(Cu)`)
+    // Tₘ as T, a lowered smaller m and (Cu) raised back (resvg ignores baseline-shift)
+    const melting = [...wrapper.querySelectorAll(`.special-points text.halo`)].find((el) =>
+      el.textContent?.includes(`(Cu)`),
+    )
+    const runs = [...(melting?.querySelectorAll(`tspan`) ?? [])].map((el) => el.outerHTML)
+    expect(runs.join(``)).toBe(
+      `<tspan>T</tspan><tspan dy="0.4em" font-size="0.75em">m</tspan><tspan dy="-0.3em">(Cu)</tspan>`,
+    )
+    // named for the system, interactions described outside the svg (exports keep its name)
+    const svg = plot_svg(wrapper)
+    expect(svg.getAttribute(`aria-label`)).toBe(`Al-Cu binary phase diagram`)
+    const help = document.querySelector(`#${svg.getAttribute(`aria-describedby`)}`)
+    expect(help?.textContent?.trim()).toMatch(/^Use mouse to explore phases/)
+    expect(svg.contains(help)).toBe(false)
   })
 
   // The area centroid of an L-shaped field lies outside it (here at x ≈ 0.31, T ≈ 373, right
@@ -407,6 +421,13 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     if (`temp_unit` in props) expect(y_text).not.toContain(`1000`)
     const x_text = wrapper.querySelector(`.x-axis`)?.textContent ?? ``
     expect(x_text).toContain(x_label)
+    // the corner element labels sit on the x-axis title's baseline
+    const title_y = wrapper.querySelector(`.x-axis > text`)?.getAttribute(`y`)
+    const corners = [...plot_svg(wrapper).querySelectorAll(`:scope > text`)]
+    expect(corners.map((el) => [el.textContent?.trim(), el.getAttribute(`y`)])).toEqual([
+      [`Al`, title_y],
+      [`Cu`, title_y],
+    ])
     expect(
       [...wrapper.querySelectorAll(`.x-axis > g`)].map((el) => el.textContent?.trim()),
     ).toContain(x_tick)
@@ -415,6 +436,52 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       `,${(top + bottom) / 2}`,
     )
   })
+
+  // ticks take positions or a value -> label map (`` labels: bare tick marks for a panel sharing
+  // its neighbor's axis) and `` hides the title. A zoomed range drops ticks outside it, repeats
+  // and non-numeric map keys are dropped (a keyed each would throw), a negative number is a step
+  test.each([
+    [`x`, { ticks: [0.25, 0.75] }, [`25`, `75`]],
+    [`x`, { range: [0.4, 0.6], ticks: [0.9, 0.5, 0.1, 0.5] }, [`50`]],
+    [`x`, { ticks: -0.25 }, [`0`, `25`, `50`, `75`, `100`]],
+    // whole-degree labels need whole-degree ticks: a 1 K window read 500 500 500 501 501 501
+    [`y`, { range: [500, 501] }, [`500`, `501`]],
+    // no whole degree in the window: the fractional ticks print distinctly, not 500 500 501
+    [
+      `y`,
+      { range: [500.2, 500.8] },
+      [`500.2`, `500.3`, `500.4`, `500.5`, `500.6`, `500.7`, `500.8`],
+    ],
+    [`y`, { range: [500, 501], ticks: 2, format: `.1f` }, [`500.0`, `500.5`, `501.0`]],
+    [
+      `x`,
+      {
+        range: [0.4, 0.6],
+        ticks: { 0.1: `a`, 0.5: `b`, c: `d` } as Record<number, string>,
+        label: ``,
+      },
+      [`b`],
+    ],
+    [`y`, { ticks: { 250: ``, 750: `` }, label: `` }, [``, ``]],
+  ] satisfies [`x` | `y`, AxisConfig, string[]][])(
+    `%s axis %o ticks and title`,
+    async (axis_name, axis_config: AxisConfig, labels) => {
+      const wrapper = await mount_diagram(
+        axis_name === `x` ? { x_axis: axis_config } : { y_axis: axis_config },
+      )
+      const axis = wrapper.querySelector(`.${axis_name}-axis`)
+      const ticks = [...(axis?.querySelectorAll(`:scope > g`) ?? [])]
+      expect(ticks.map((el) => el.textContent?.trim())).toEqual(labels)
+      if (labels.includes(``)) {
+        // bare 250 and 750 K ticks still sit at their temperatures
+        expect(ticks.map((el) => el.getAttribute(`transform`))).toEqual(
+          [250, 750].map((temp) => `translate(${left}, ${to_client(0, temp).clientY})`),
+        )
+      }
+      const title = axis_config.label ?? (axis_name === `x` ? `Cu (at%)` : `Temperature (K)`)
+      expect(axis?.querySelector(`:scope > text`)?.textContent?.trim()).toBe(title)
+    },
+  )
 
   test(`zoomed axes clip data to the plot area and y_axis.range (K) sets the temperature window`, async () => {
     const wrapper = await mount_diagram({

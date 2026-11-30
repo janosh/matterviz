@@ -135,6 +135,19 @@ const native_svelte_compiler: Plugin = {
   },
 }
 
+// Vitest's fsModuleCache keeps a module's code but not the meta holding a Svelte component's
+// compiled CSS, so cached styled components' CSS imports parsed raw .svelte (CssSyntaxError)
+const svelte_css_uncached: Plugin = {
+  name: `test:svelte-css-uncached`,
+  configureVitest: ({ defineCacheKeyGenerator }) =>
+    defineCacheKeyGenerator(({ id, sourceCode }) => {
+      const [path, query = ``] = id.split(`?`)
+      if (!/\.(?:svelte|svx|md)$/u.test(path)) return undefined
+      const styled = query.includes(`type=style`) || /<style[\s>]/u.test(sourceCode)
+      return styled ? false : undefined
+    }),
+}
+
 // Vitest shards by path hash, which can put several of the slowest component suites in one
 // shard. Deal files largest-first in snake order (shards 1 2 3 4 4 3 2 1 ...) instead: every
 // shard keeps an equal file count, and file size is a cheap, deterministic proxy for test time.
@@ -156,6 +169,7 @@ const plugins = [
   ...(process.env.VITEST
     ? [native_svelte_compiler, shared.widget_components(`${import.meta.dirname}/src/lib`)]
     : []),
+  svelte_css_uncached, // configureVitest only runs under Vitest
   shared.vite_plugin_json_gz(json_gz_options),
   raw_text_plugin,
   starry_night_theme_plugin,
