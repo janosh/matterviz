@@ -312,7 +312,7 @@ describe(`compute_delta_energy`, () => {
     const neighbors = create_neighbor_index(anchors)
     neighbors.place_all(labels)
     const args = [labels, anchors, changed_idx, old_state, new_state] as const
-    return compute_delta_energy(...args, weights, bounds, neighbors)
+    return compute_delta_energy(...args, 0, weights, bounds, neighbors)
   }
 
   // One weight switched on at a time, so each case pins the sign of a single energy term.
@@ -377,7 +377,8 @@ describe(`compute_delta_energy`, () => {
   }
 
   // Same energy as compute_delta_energy but scoring every marker and label, i.e. without its
-  // bounding-box rejection. `all_weights` throughout so every term is exercised.
+  // bounding-box rejection, and querying obstacles afresh rather than from a cache.
+  // `all_weights` throughout so every term is exercised.
   const mid = (rect: LabelState) => [rect.x + rect.w / 2, rect.y + rect.h / 2] as const
   // a boolean term the move can switch on or off
   const toggle = (was: boolean, now: boolean, weight: number) =>
@@ -388,6 +389,7 @@ describe(`compute_delta_energy`, () => {
     changed_idx: number,
     old_state: LabelState,
     new_state: LabelState,
+    obstacle_overlap = (_rect: LabelState) => 0,
   ): number => {
     const { overlap, marker, leader_cross, leader_text, distance } = all_weights
     const { x: axis_x, y: axis_y } = anchors[new_state.anchor_idx]
@@ -406,6 +408,7 @@ describe(`compute_delta_energy`, () => {
         (rect_circle_overlap(new_state, coord_x, coord_y, radius) -
           rect_circle_overlap(old_state, coord_x, coord_y, radius))
     }
+    delta += marker * (obstacle_overlap(new_state) - obstacle_overlap(old_state))
     for (const [jdx, other] of labels.entries()) {
       if (jdx === changed_idx) continue
       const { x: neighbor_x, y: neighbor_y } = anchors[other.anchor_idx]
@@ -469,7 +472,8 @@ describe(`compute_delta_energy`, () => {
 
   // The solver keeps one index across the whole anneal and re-buckets each accepted move, so
   // score a long chain of moves through a single index: a move left un-bucketed, or a stale
-  // bucket, drops neighbours that the full evaluation still counts
+  // bucket, drops neighbours that the full evaluation still counts. Obstacle changes come from
+  // a per-label cache as in the solver, which must price them exactly like fresh queries.
   test.each([40, 300])(`stays exact across accepted moves (spread %i)`, (spread) => {
     const random = seeded_random(777)
     const anchors = Array.from({ length: 30 }, () => ({
@@ -484,8 +488,15 @@ describe(`compute_delta_energy`, () => {
       h: 12,
       anchor_idx: idx,
     }))
+    const obstacles = Array.from({ length: 60 }, () => ({
+      x: 200 + (random() - 0.5) * spread,
+      y: 150 + (random() - 0.5) * spread,
+      radius: 2 + random() * 14,
+    }))
+    const obstacle_overlap = create_obstacle_grid(obstacles, 12)
     const neighbors = create_neighbor_index(anchors)
     neighbors.place_all(labels)
+    const obstacle_energy = labels.map(obstacle_overlap)
     for (let move = 0; move < 300; move++) {
       const changed_idx = Math.floor(random() * labels.length)
       const old_state = { ...labels[changed_idx] }
@@ -495,16 +506,20 @@ describe(`compute_delta_energy`, () => {
         y: old_state.y + (random() - 0.5) * 160,
       }
       const args = [labels, anchors, changed_idx, old_state, new_state] as const
-      const delta = compute_delta_energy(...args, all_weights, bounds, neighbors)
-      expect(delta).toBe(full_delta(...args))
+      const new_obstacle = obstacle_overlap(new_state)
+      const change = new_obstacle - obstacle_energy[changed_idx]
+      const delta = compute_delta_energy(...args, change, all_weights, bounds, neighbors)
+      expect(delta).toBe(full_delta(...args, obstacle_overlap))
       if (random() < 0.6) {
         Object.assign(labels[changed_idx], { x: new_state.x, y: new_state.y })
+        obstacle_energy[changed_idx] = new_obstacle
         neighbors.place(labels[changed_idx])
       }
     }
   })
 
-  // The obstacle grid only skips markers that can't reach a rect: its sum matches a full scan
+  // The obstacle grid only skips markers that can't reach a rect: its sum matches a full scan,
+  // exactly when one cell holds them all, as cells keep their markers in input order
   test(`obstacle grid overlap matches a brute-force scan`, () => {
     const random = seeded_random(7)
     const obstacles = Array.from({ length: 500 }, () => {
@@ -512,6 +527,7 @@ describe(`compute_delta_energy`, () => {
       return { x: at_x, y: at_y, radius }
     })
     const overlap = create_obstacle_grid(obstacles, 10)
+    const one_cell = create_obstacle_grid(obstacles, 1000)
     for (let trial = 0; trial < 200; trial++) {
       const [left, top, rect_w, rect_h] = [440, 340, 80, 20].map((scale) => random() * scale)
       const rect = make_rect(left - 20, top - 20, rect_w, rect_h)
@@ -519,6 +535,7 @@ describe(`compute_delta_energy`, () => {
       for (const { x: at_x, y: at_y, radius } of obstacles)
         brute += rect_circle_overlap(rect, at_x, at_y, radius)
       expect(overlap(rect)).toBeCloseTo(brute, 9)
+      expect(one_cell(rect)).toBe(brute)
     }
     expect(create_obstacle_grid([], 10)(make_rect(0, 0, 10, 10))).toBe(0)
   })
@@ -646,6 +663,16 @@ const estimate_label_width = (text: string, font_size = 10): number =>
   estimate_label_size(text, `${font_size}px`).width
 
 describe(`compute_label_positions`, () => {
+  // a marker (labeled if given text) as series data, so cases can mix in unlabeled ones
+  const obstacle = (x_pos: number, y_pos: number, idx: number, text = ``, radius = 10) => ({
+    x: x_pos,
+    y: y_pos,
+    series_idx: 0,
+    point_idx: idx,
+    point_style: { radius },
+    point_label: text ? { text, auto_placement: true, font_size: `10px` } : undefined,
+  })
+
   // The anneal is seeded, so a crowded scene lands on exactly one layout. Pinning it catches
   // changes the energy tests can't see, like an accepted move the neighbour index never
   // re-buckets: scoring later moves against stale buckets walks the anneal elsewhere.
@@ -675,6 +702,41 @@ describe(`compute_label_positions`, () => {
       '0-9': [45.124, 70.198],
       '0-10': [46.835, 93.893],
       '0-11': [97.891, 106.403],
+    })
+  })
+
+  // Same for a scene crowded with unlabeled bubbles, cold and after a warm pan: every obstacle
+  // term the anneal scores (cached per label and per candidate) has to match a fresh query
+  test(`places a seeded bubble scene exactly as before, cold and warm`, () => {
+    const bubble = (idx: number, text = ``, radius = 4) =>
+      obstacle(20 + ((idx * 37) % 360), 20 + ((idx * 53) % 260), idx, text, radius)
+    const labels = Array.from({ length: 6 }, (_, idx) => bubble(idx * 7, `bubble-${idx}`))
+    const bubbles = Array.from({ length: 120 }, (_, idx) =>
+      bubble(idx * 7 + 3, ``, 3 + ((idx * 11) % 18)),
+    )
+    const series = [{ filtered_data: [...labels, ...bubbles] }]
+    const config = { ...default_config, sa_iterations: 200 }
+    const warm_start: LabelWarmStart = new Map()
+    const cold = place_series(series, config, default_scales, warm_start)
+    const panned = { ...default_scales, x: offset_scale(7) }
+    const warm = place_series(series, config, panned, warm_start)
+    const as_pairs = (positions: typeof cold) =>
+      Object.fromEntries(Object.entries(positions).map(([key, { x, y }]) => [key, [x, y]]))
+    expect(as_pairs(cold)).toEqual({
+      '0-0': [60.686517703200934, 58.46197271494287],
+      '0-7': [296.8527126318789, 110.90356388844248],
+      '0-14': [174.71971261925984, 227.6329464819436],
+      '0-21': [40, 91],
+      '0-28': [337.9137348093272, 187.72515870579525],
+      '0-35': [214.302861901991, 35.56590592923615],
+    })
+    expect(as_pairs(warm)).toEqual({
+      '0-0': [60.13721851543316, 56.51831058684891],
+      '0-7': [303.246082987784, 111.84244095752399],
+      '0-14': [180.72837068044623, 227.07491848974604],
+      '0-21': [50.31569279686813, 83.84997683426674],
+      '0-28': [344.9137348093272, 187.72515870579525],
+      '0-35': [225.11884287733415, 32.940320762643964],
     })
   })
 
@@ -853,14 +915,6 @@ describe(`compute_label_positions`, () => {
 
   // Labels must clear markers as drawn: a size-scaled radius larger than point_style.radius,
   // unlabeled points' markers, and markers whose label max_neighbors culled
-  const obstacle = (x_pos: number, y_pos: number, idx: number, text = ``, radius = 10) => ({
-    x: x_pos,
-    y: y_pos,
-    series_idx: 0,
-    point_idx: idx,
-    point_style: { radius },
-    point_label: text ? { text, auto_placement: true, font_size: `10px` } : undefined,
-  })
   // a 6 px grid of unlabeled markers from (12, 12)
   const grid_points = (count: number, cols: number, radius: number) =>
     Array.from({ length: count }, (_, idx) =>

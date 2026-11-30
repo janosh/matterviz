@@ -307,13 +307,16 @@ export function create_obstacle_grid(obstacles: AnchorInfo[], cell_px: number) {
   const rows = Math.floor((far_y - origin_y) / cell_size) + 1
   const col_of = grid_axis(origin_x, cell_size, cols)
   const row_of = grid_axis(origin_y, cell_size, rows)
-  const cell_of = (obstacle: AnchorInfo) => row_of(obstacle.y) * cols + col_of(obstacle.x)
-  // CSR: x, y, radius triples ordered by cell (a stable sort), cell `idx` at starts[idx]
-  const sorted = obstacles.toSorted((lhs, rhs) => cell_of(lhs) - cell_of(rhs))
-  const flat = Float64Array.from(sorted.flatMap((item) => [item.x, item.y, item.radius]))
+  // CSR: x, y, radius triples counting-sorted by cell (stable), cell `idx` at starts[idx]
+  const cells = Int32Array.from(obstacles, ({ x, y }) => row_of(y) * cols + col_of(x))
   const starts = new Int32Array(cols * rows + 1)
-  for (const obstacle of sorted) starts[cell_of(obstacle) + 1] += 3
+  for (const cell of cells) starts[cell + 1] += 3
   for (let cell = 0; cell < cols * rows; cell++) starts[cell + 1] += starts[cell]
+  const flat = new Float64Array(obstacles.length * 3)
+  const ends = starts.slice(0, -1) // each cell's next free slot
+  obstacles.forEach(({ x, y, radius }, idx) =>
+    flat.set([x, y, radius], (ends[cells[idx]] += 3) - 3),
+  )
   return (rect: Rect) => {
     let total = 0
     const col_lo = col_of(rect.x - max_radius)
@@ -336,7 +339,7 @@ export function create_obstacle_grid(obstacles: AnchorInfo[], cell_px: number) {
 // index order, so compute_delta_energy's sums stay float-identical to the unpruned scan.
 // Requires labels[idx].anchor_idx === idx. Exported for the equivalence test.
 type NeighborIndex = ReturnType<typeof create_neighbor_index>
-export function create_neighbor_index(anchors: AnchorInfo[], obstacle_overlap = no_obstacles) {
+export function create_neighbor_index(anchors: AnchorInfo[]) {
   // `far_*` rather than max_x/max_y so the query boxes below don't shadow them
   const [origin_x, far_x] = array_extent(anchors.map((anchor) => anchor.x))
   const [origin_y, far_y] = array_extent(anchors.map((anchor) => anchor.y))
@@ -440,7 +443,6 @@ export function create_neighbor_index(anchors: AnchorInfo[], obstacle_overlap = 
   return {
     anchor_candidates,
     label_candidates,
-    obstacle_overlap,
     place,
     // Buckets every label, which callers must do once before their first query
     place_all(labels: LabelState[]) {
@@ -462,13 +464,15 @@ export function create_neighbor_index(anchors: AnchorInfo[], obstacle_overlap = 
   }
 }
 
-// Compute energy delta when only label at `changed_idx` moves
+// Compute energy delta when only label at `changed_idx` moves. `obstacle_change` is its
+// obstacle overlap at `new_state` minus at `old_state`, which the solver caches.
 export function compute_delta_energy(
   labels: LabelState[],
   anchors: AnchorInfo[],
   changed_idx: number,
   old_state: LabelState,
   new_state: LabelState,
+  obstacle_change: number,
   weights: Required<LabelPlacementWeights>,
   bounds: PlotBounds,
   neighbors: NeighborIndex,
@@ -512,9 +516,7 @@ export function compute_delta_energy(
         rect_circle_overlap(old_state, coord_x, coord_y, radius))
   }
 
-  delta +=
-    weights.marker *
-    (neighbors.obstacle_overlap(new_state) - neighbors.obstacle_overlap(old_state))
+  delta += weights.marker * obstacle_change
 
   // Pairwise interactions with all other labels, each reaching over its rect and its anchor
   const label_count = neighbors.collect_labels(box_min_x, box_max_x, box_min_y, box_max_y)
@@ -765,7 +767,8 @@ export function compute_label_positions<Series extends PlacementSeries>(
     const cell_px = Math.max(8, array_max(label_infos.map((info) => info.height)))
     return create_obstacle_grid(obstacles, cell_px)
   }
-  const neighbors = create_neighbor_index(anchors, collect_obstacles())
+  const neighbors = create_neighbor_index(anchors)
+  const obstacle_overlap = collect_obstacles()
 
   // Carried-over labels keep their offset from the anchor: a pan moves every anchor alike, so
   // replaying offsets reproduces the previous layout and the anneal only fixes what changed
@@ -814,7 +817,7 @@ export function compute_label_positions<Series extends PlacementSeries>(
         score +=
           weights.marker * rect_circle_overlap(test_rect, marker.x, marker.y, marker.radius)
       }
-      score += weights.marker * neighbors.obstacle_overlap(test_rect)
+      score += weights.marker * obstacle_overlap(test_rect)
       score +=
         weights.distance *
         Math.hypot(
@@ -854,6 +857,11 @@ export function compute_label_positions<Series extends PlacementSeries>(
   const new_scratch: LabelState = { x: 0, y: 0, w: 0, h: 0, anchor_idx: 0 }
 
   neighbors.place_all(labels)
+  // Each label's current obstacle overlap, and a lazy memo of it per candidate slot (NaN until
+  // scored; obstacles are finite, so a real overlap never is), as candidates never move
+  const obstacle_energy = Float64Array.from(labels, obstacle_overlap)
+  const n_candidates = label_infos[0].candidates.length // generate_candidates' fixed count
+  const candidate_obstacle = new Float64Array(num_labels * n_candidates).fill(Number.NaN)
 
   for (let step = 0; step < total_steps; step++) {
     const temperature = Math.max(0.001, start_temp * (1.0 - step * cooling_rate))
@@ -863,17 +871,21 @@ export function compute_label_positions<Series extends PlacementSeries>(
     copy_state(new_scratch, current)
 
     // 70% try a candidate position, 30% small perturbation
+    let new_obstacle: number
     if (next_random() < 0.7) {
-      const candidate =
-        label_infos[label_idx].candidates[
-          Math.floor(next_random() * label_infos[label_idx].candidates.length)
-        ]
-      new_scratch.x = candidate.x
-      new_scratch.y = candidate.y
+      const { candidates } = label_infos[label_idx]
+      const cand_idx = Math.floor(next_random() * candidates.length)
+      new_scratch.x = candidates[cand_idx].x
+      new_scratch.y = candidates[cand_idx].y
+      const slot = label_idx * n_candidates + cand_idx
+      if (Number.isNaN(candidate_obstacle[slot]))
+        candidate_obstacle[slot] = obstacle_overlap(new_scratch)
+      new_obstacle = candidate_obstacle[slot]
     } else {
       const max_shift = 30 * temperature + 5
       new_scratch.x += (next_random() - 0.5) * 2 * max_shift
       new_scratch.y += (next_random() - 0.5) * 2 * max_shift
+      new_obstacle = obstacle_overlap(new_scratch)
     }
 
     const delta = compute_delta_energy(
@@ -882,6 +894,7 @@ export function compute_label_positions<Series extends PlacementSeries>(
       label_idx,
       old_scratch,
       new_scratch,
+      new_obstacle - obstacle_energy[label_idx],
       weights,
       plot_bounds,
       neighbors,
@@ -890,6 +903,7 @@ export function compute_label_positions<Series extends PlacementSeries>(
     if (delta < 0 || next_random() < Math.exp(-delta / (temperature * 10 + 0.1))) {
       current.x = new_scratch.x
       current.y = new_scratch.y
+      obstacle_energy[label_idx] = new_obstacle
       neighbors.place(current)
     }
   }
