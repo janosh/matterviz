@@ -917,6 +917,8 @@ describe(`scales`, () => {
       // repeats drop (keyed tick lists throw on one); order and out-of-range positions are the caller's
       [`array input drops repeats only`, [0, 10], `linear`, [5, 5, 20, -3], undefined, [5, 20, -3]],
       [`object keys spelling one value twice`, [0, 1], `linear`, { '0.5': `a`, '0.50': `b`, 1: `c` } as Record<number, string>, undefined, [0.5, 1]],
+      // Number('') is 0, but a blank key names no tick
+      [`blank object keys`, [0, 1], `linear`, { '': `a`, ' ': `b`, 1: `c` } as Record<number, string>, undefined, [1]],
       // object input: out-of-domain and non-finite keys drop, the rest sort ascending
       [`object input filters out-of-domain, sorts`, [0, 100], `linear`, { 50: `A`, 10: `B`, 150: `C`, 90: `D`, [-10]: `E`, 30: `F` }, undefined, [10, 30, 50, 90]],
       [`object input filters non-finite values`, [0, 100], `linear`, { 25: `A`, 50: `B`, NaN: `C`, 75: `D`, [Infinity]: `E` }, undefined, [25, 50, 75]],
@@ -1266,6 +1268,7 @@ test.each<[number, TicksOption | undefined, string | null]>([
   [1000, { '1e3': `k` } as Record<number, string>, `k`],
   [0.25, { 0.25: `` }, ``], // an empty label is a bare tick mark, not a miss
   [0.75, { 0.5: `half` }, null],
+  [0, { '': `blank` } as Record<number, string>, null],
   [0.5, undefined, null],
 ])(`get_tick_label(%d, %j) = %j`, (tick_value, ticks_option, expected) => {
   expect(get_tick_label(tick_value, ticks_option)).toBe(expected)

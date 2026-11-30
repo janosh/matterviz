@@ -42,6 +42,9 @@ export type TicksOption = number | number[] | TimeInterval | Record<number, stri
 
 // A value -> label mapping (as opposed to a tick count, positions or a time interval). The
 // `& object` keeps TS from narrowing interval strings away (they have a numeric index too).
+// A label map key's tick value: Number('') and Number(' ') are 0, but a blank key names none
+const tick_key_value = (key: string): number => (key.trim() ? Number(key) : Number.NaN)
+
 export const is_tick_label_map = (
   ticks: TicksOption | null | undefined,
 ): ticks is Record<number, string> & object =>
@@ -427,7 +430,7 @@ export function generate_ticks(
   if (is_tick_label_map(ticks_option)) {
     return dedupe_sort(
       Object.keys(ticks_option)
-        .map(Number)
+        .map(tick_key_value)
         .filter((val) => Number.isFinite(val) && val >= min_val && val <= max_val),
     )
   }
@@ -817,7 +820,7 @@ export const get_tick_label = (
 ): string | null =>
   is_tick_label_map(ticks_option)
     ? (ticks_option[tick_value] ??
-      Object.entries(ticks_option).find(([key]) => Number(key) === tick_value)?.[1] ??
+      Object.entries(ticks_option).find(([key]) => tick_key_value(key) === tick_value)?.[1] ??
       null)
     : null
 
