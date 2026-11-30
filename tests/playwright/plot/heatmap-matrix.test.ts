@@ -70,6 +70,8 @@ test(`settings align fields and rows at different pane widths, exports download 
 test(`domain and normalization changes recolor cells without per-cell animations`, async ({
   page,
 }) => {
+  // tall enough for the whole grid to fit its 70vh scroll box, so every cell mounts
+  await page.setViewportSize({ width: 1400, height: 1300 })
   await page.goto(`/plot/heatmap-matrix`, { waitUntil: `networkidle` })
   const cells = page.locator(`.heatmap`).first().locator(`.cell`)
   await expect(cells).toHaveCount(10_000)
