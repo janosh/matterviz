@@ -1,5 +1,5 @@
 import { display_idx } from '#lib/labels'
-import type { Vec3 } from '#lib/math'
+import type { Matrix3x3, Vec3 } from '#lib/math'
 import * as math from '#lib/math'
 import type { AnyStructure, Pbc, Site } from '#lib/structure/index'
 import { numeric_sites, site_count } from '#lib/structure/site'
@@ -728,10 +728,10 @@ export function neighbor_query_cutoff(
 // or linear cluster has a zero-thickness box; 1 A per axis keeps its volume finite.
 const k_search_bounds = (
   structure: AnyStructure,
+  coords: Float64Array,
   order: number,
   pbc: Pbc,
 ): { total_volume: number; max_cutoff: number } => {
-  const coords = packed_positions(structure)
   const [mins, maxs] = bounding_box(coords, coords.length / 3)
   const extents = [0, 1, 2].map((axis) => Math.max(maxs[axis] - mins[axis], 1))
   // A pair at opposite box corners spans the diagonal exactly, and its distance can round
@@ -787,13 +787,12 @@ type ScanHit = { site: number; shift: Vec3; delta: Vec3; dist: number }
 // per axis by radius / cell height around the minimum image), nearest first, ties by site
 // index, then image (scan order, kept by the stable sort)
 function scan_neighbors(
-  structure: AnyStructure,
+  lattice: Matrix3x3 | null, // null without periodic axes
   positions: Float64Array,
   pbc: Pbc,
   center: number,
   radius: number,
 ): ScanHit[] {
-  const lattice = `lattice` in structure && pbc.some(Boolean) ? structure.lattice.matrix : null
   const to_frac = lattice && math.create_cart_to_frac(lattice)
   const to_cart = lattice && math.create_frac_to_cart(lattice)
   const reach = lattice && math.frac_cutoff_per_axis(lattice, radius)
@@ -850,6 +849,9 @@ function scan_neighbors(
 // The k search seeds a radius from the number density and grows it 1.4x per pass until no
 // center is short of k or the radius exceeds a few cell heights / the cluster diameter; a
 // few short centers are scanned on their own instead (see scan_neighbors).
+// Each center's neighbors come nearest first; ties at exactly equal distance come in no
+// specified order (the cutoff pass and a straggler scan break them differently), so a k that
+// cuts through a degenerate shell may keep any of its members.
 export function neighbor_query(
   structure: AnyStructure,
   options: NeighborQueryOptions,
@@ -865,12 +867,19 @@ export function neighbor_query(
   const n_sites = site_count(structure)
   if (n_sites === 0) return neighbor_query_cutoff(structure, 1, { pbc, sorted: true })
   const lattice_pbc = lattice_pbc_or_throw(structure, pbc)
-  const { total_volume, max_cutoff } = k_search_bounds(structure, order, lattice_pbc)
+  const positions = packed_positions(structure)
+  const { total_volume, max_cutoff } = k_search_bounds(
+    structure,
+    positions,
+    order,
+    lattice_pbc,
+  )
   const atom_volume = total_volume / n_sites
   // radius of the sphere holding k+1 atoms at the mean density, widened 30% so the first
   // pass usually suffices even for an anisotropic first shell
   let cutoff = 1.3 * ((3 * (order + 1) * atom_volume) / (4 * Math.PI)) ** (1 / 3)
-  const positions = packed_positions(structure) // for scan_neighbors
+  const scan_lattice =
+    `lattice` in structure && lattice_pbc.some(Boolean) ? structure.lattice.matrix : null
   for (;;) {
     const list = neighbor_query_cutoff(structure, cutoff, { pbc, sorted: true })
     const short: number[] = []
@@ -890,7 +899,7 @@ export function neighbor_query(
       let [radius, hits] = [pass_cutoff, [] as ScanHit[]]
       while (hits.length < order && radius < max_cutoff) {
         radius = Math.min(radius * 1.4, max_cutoff)
-        hits = scan_neighbors(structure, positions, lattice_pbc, center, radius)
+        hits = scan_neighbors(scan_lattice, positions, lattice_pbc, center, radius)
       }
       stragglers.set(center, hits)
       cutoff = Math.max(cutoff, radius)
