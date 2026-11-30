@@ -11,6 +11,7 @@
     show_controls = true,
     controls_open = $bindable(false),
     pane = $bindable(null),
+    persistent = $bindable(false),
     controls_name = `plot`,
     pane_class,
     toggle_class,
@@ -44,6 +45,7 @@
   <ViewerPane
     bind:open={controls_open}
     bind:pane
+    bind:persistent
     pane_name={`${toggle_title} controls`}
     class_prefix={`${controls_name}-controls`}
     toggle_props={{

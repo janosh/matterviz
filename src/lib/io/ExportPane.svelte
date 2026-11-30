@@ -22,6 +22,7 @@
 
   let {
     export_pane_open = $bindable(false),
+    persistent = $bindable(false),
     sections = [],
     sources = {},
     export_formats,
@@ -37,6 +38,7 @@
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     export_pane_open?: boolean
+    persistent?: boolean
     // Pane-specific sections, listed after the standard ones built from `sources`
     sections?: ExportSection[]
     // Serializers for the standard formats (PNG, SVG, CSV, JSON, ...), see export_sections
@@ -93,6 +95,7 @@
 
 {#if all_sections.length || header || children}<ViewerPane
     bind:open={export_pane_open}
+    bind:persistent
     pane_name="export options"
     class_prefix="export"
     pane_props={{ ...rest, ...pane_props, class: [rest.class, pane_props.class] }}

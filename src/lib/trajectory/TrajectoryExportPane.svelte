@@ -44,6 +44,8 @@
   let {
     export_pane_open = $bindable(false),
     flight_pane_open = $bindable(false),
+    export_pane_persistent = $bindable(false),
+    flight_pane_persistent = $bindable(false),
     run,
     wrapper,
     filename = `trajectory`,
@@ -62,6 +64,8 @@
   }: {
     export_pane_open?: boolean
     flight_pane_open?: boolean
+    export_pane_persistent?: boolean
+    flight_pane_persistent?: boolean
     run?: TrajectoryRun
     // Canvas wrapper for video export
     wrapper?: HTMLDivElement
@@ -385,6 +389,7 @@
   state={export_state}
   busy={running !== null || flight_running}
   bind:export_pane_open
+  bind:persistent={export_pane_persistent}
   {pane_props}
   toggle_props={{
     title: export_pane_open ? `` : `Export Trajectory`,
@@ -506,6 +511,7 @@
   {#key run}
     <CameraFlightPane
       bind:open={flight_pane_open}
+      bind:persistent={flight_pane_persistent}
       {canvas}
       {filename}
       source_key={run}

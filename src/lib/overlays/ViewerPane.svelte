@@ -9,6 +9,8 @@
   let {
     open = $bindable(false),
     pane = $bindable(null),
+    // bound here: a binding through ...rest would not write back to the owner
+    persistent = $bindable(false),
     pane_name,
     class_prefix,
     toggle_props = {},
@@ -203,6 +205,7 @@
 <DraggablePane
   bind:open
   bind:pane
+  bind:persistent
   bind:has_been_dragged
   toggle_props={{
     title: `${open ? `Close` : `Open`} ${pane_name}`,

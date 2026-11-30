@@ -24,6 +24,7 @@
 
   let {
     open = $bindable(false),
+    persistent = $bindable(false),
     canvas,
     filename,
     source_key,
@@ -37,6 +38,7 @@
     pane_props = {},
   }: {
     open?: boolean
+    persistent?: boolean
     canvas?: HTMLCanvasElement | null
     filename: string
     source_key?: unknown
@@ -277,7 +279,7 @@
   {class_prefix}
   closed_icon={Camera}
   max_width="540px"
-  persistent
+  bind:persistent
   toggle_props={{
     // Launch from the export pane; retain a hidden toolbar anchor for positioning.
     style: `position: absolute; visibility: hidden`,

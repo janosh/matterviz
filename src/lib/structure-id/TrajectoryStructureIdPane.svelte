@@ -17,6 +17,7 @@
   let {
     run,
     pane_open = $bindable(false),
+    persistent = $bindable(false),
     result = $bindable(),
     current_frame_idx = null,
     on_frame_select,
@@ -71,6 +72,7 @@
 <TrajectoryAnalysisPane
   {run}
   bind:pane_open
+  bind:persistent
   bind:input={result}
   bind:error_msg
   title="Structure Type Identification"

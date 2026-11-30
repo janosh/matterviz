@@ -223,6 +223,7 @@
     property_rows,
     properties_complete,
     pane_open = $bindable(false),
+    persistent = $bindable(false),
     toggle_props,
     ...pane_options
   }: ViewerPaneOptions & {
@@ -257,6 +258,7 @@
 
 <ViewerPane
   bind:open={pane_open}
+  bind:persistent
   pane_name="trajectory info"
   class_prefix="trajectory-info"
   max_width="24em"

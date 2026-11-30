@@ -37,6 +37,7 @@
     run,
     current_frame_idx = 0,
     pane_open = $bindable(false),
+    persistent = $bindable(false),
     result = $bindable(),
     coverage = $bindable(),
     metric = $bindable(`energy`),
@@ -269,6 +270,7 @@
   pane_name="hotspots"
   class_prefix="hotspots"
   bind:open={pane_open}
+  bind:persistent
 >
   <h3>Thermal hotspots</h3>
   <details class="analysis-settings" bind:open={settings_open}>

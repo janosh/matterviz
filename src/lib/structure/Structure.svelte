@@ -56,6 +56,7 @@
   } from '#lib/isosurface/types'
   import { ViewerChrome, type Viewer3DProps } from '#lib/layout/index'
   import { ToolbarMenu } from '#lib/overlays/index'
+  import { create_viewer_panes } from '#lib/overlays/viewer-panes.svelte'
   import { DEFAULTS, type ShowBonds } from '#lib/settings'
   import type { ImageAtomCompletion } from './pbc'
   import { polyhedra_options_from } from './polyhedra'
@@ -168,6 +169,7 @@
       show_cell_vectors: undefined,
     }),
     active_pane = $bindable(null),
+    pinned_panes = new SvelteSet<StructurePane>(),
     multi_view = $bindable(false),
     views = DEFAULT_STRUCTURE_VIEWS,
     enable_measure_mode = true,
@@ -268,8 +270,10 @@
     // `camera_position` unset fits the structure; any tuple, [0, 0, 0] included, is an explicit
     // position. Reset it to undefined to request a fresh fit.
     scene_props?: StructureSettings
-    // The one floating pane that is open
+    // The focused floating pane. Pinned ones stay open beside it, unaffected by its changes.
     active_pane?: StructurePane | null
+    // Panes the user pinned open; an owner passes its own set to read or clear them
+    pinned_panes?: SvelteSet<StructurePane>
     // Ovito-style grid of `views`; collapses to one pane while the viewer is too small for it
     multi_view?: boolean
     // Panes of multi_view (default: 2x2 of one perspective + three orthographic axis views)
@@ -1030,13 +1034,13 @@
   let focused = $state(false)
   let viewer_active = $derived(hovered || focused)
   let view_layout_menu_open = $state(false)
-  const is_pane_open = (pane: StructurePane): boolean => active_pane === pane
-  const set_pane_open = (pane: StructurePane, open: boolean): void => {
-    if (open) active_pane = pane
-    else if (active_pane === pane) active_pane = null
-  }
-  // setter half of a `bind:pane_open={getter, setter}` pair
-  const pane_setter = (pane: StructurePane) => (open: boolean) => set_pane_open(pane, open)
+  // The flight planner opens pinned: planning orbits the camera in the viewer beside it
+  const { is_pane_open, set_pane_open, pane_setter, pin_setter } =
+    create_viewer_panes<StructurePane>(
+      { get: () => active_pane, set: (pane) => (active_pane = pane) },
+      () => pinned_panes,
+      [`flight`],
+    )
   function select_structure_layout(mode: StructureLayoutMode): void {
     if (mode === `slice` || mode === `split`) display_mode = mode
     else {
@@ -1444,7 +1448,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       class:dragover
-      class:active={active_pane !== null}
+      class:active={active_pane !== null || pinned_panes.size > 0}
       class:multi-view={is_multi_view_active}
       style:--struct-viewport-gap="{MULTI_VIEW_MIN_PANE.gap}px"
       style:--struct-bg-override={background_override}
@@ -1610,6 +1614,7 @@
                 displayed_structure={session.render_structure}
                 bonding_strategy={scene_props.bonding_strategy}
                 bind:pane_open={() => is_pane_open(`info`), pane_setter(`info`)}
+                bind:persistent={() => pinned_panes.has(`info`), pin_setter(`info`)}
                 bind:highlighted_sites
                 bind:hovered_site_idx
                 bind:selected_sites
@@ -1641,6 +1646,12 @@
                 on_reset_prediction_surfaces={reset_prediction_surfaces}
                 bind:export_pane_open={() => is_pane_open(`export`), pane_setter(`export`)}
                 bind:flight_pane_open={() => is_pane_open(`flight`), pane_setter(`flight`)}
+                bind:export_pane_persistent={
+                  () => pinned_panes.has(`export`), pin_setter(`export`)
+                }
+                bind:flight_pane_persistent={
+                  () => pinned_panes.has(`flight`), pin_setter(`flight`)
+                }
                 structure={session.mapped_normalized_structure}
                 {series_key}
                 {sym_data}
@@ -1659,6 +1670,7 @@
             {#if controls_config.visible(`controls`)}
               <StructureControls
                 bind:controls_open={() => is_pane_open(`controls`), pane_setter(`controls`)}
+                bind:persistent={() => pinned_panes.has(`controls`), pin_setter(`controls`)}
                 {scene_props}
                 bind:show_trajectory_lines={
                   () =>

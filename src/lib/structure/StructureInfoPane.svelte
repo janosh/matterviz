@@ -53,6 +53,7 @@
     displayed_structure = structure,
     bonding_strategy = DEFAULTS.structure.bonding_strategy,
     pane_open = $bindable(false),
+    persistent = $bindable(false),
     toggle_props = {},
     pane_props = {},
     highlighted_sites = $bindable([]),
@@ -67,6 +68,7 @@
     displayed_structure?: AnyStructure
     bonding_strategy?: BondingStrategy
     pane_open?: boolean
+    persistent?: boolean
     toggle_props?: PaneToggleProps
     pane_props?: PaneProps
     shortcut_scopes?: readonly ShortcutScope[] // the Structure's, listed at the pane's bottom
@@ -310,6 +312,7 @@
 
 <ViewerPane
   bind:open={pane_open}
+  bind:persistent
   pane_name="structure info"
   class_prefix="structure-info"
   max_width="24em"

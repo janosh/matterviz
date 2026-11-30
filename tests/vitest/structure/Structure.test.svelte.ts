@@ -65,6 +65,7 @@ import {
   mock_fullscreen,
   mouse,
   press_window_key,
+  query,
   trigger_resize_observer,
   resize_element,
   set_input,
@@ -2786,10 +2787,46 @@ test(`export, flight and controls panes exclude each other and preserve edits`, 
   const duration = doc_query<HTMLInputElement>(`[aria-label="Flight duration"]`)
   duration.value = `12`
   await fire(duration, new Event(`change`, { bubbles: true }))
+  // the planner opens pinned, so the controls open beside it
   await toggle_pane(`controls`)
-  expect(doc_query(`.structure-flight-pane`).style.display).toBe(`none`)
+  expect(planner.style.display).toBe(`grid`)
+  await toggle_pane(`flight`)
+  expect(planner.style.display).toBe(`none`)
   await toggle_pane(`flight`)
   expect([duration.value, motion.value]).toEqual([`12`, `linear`])
+})
+
+test.each([
+  [`info`, `controls`],
+  [`controls`, `export`],
+  [`export`, `flight`],
+  [`flight`, `info`],
+] as const)(`a pinned %s pane stays open beside %s until unpinned`, async (pinned, opened) => {
+  const props = $state<{ active_pane: StructurePane | null }>({ active_pane: null })
+  await mount_settled(bind_props({ structure, show_controls: `always` as const }, props))
+  await fire(doc_query(`.structure-${pinned}-toggle`))
+  const pane_class = {
+    info: `structure-info`,
+    flight: `structure-flight`,
+    controls: `controls`,
+    export: `export`,
+  }
+  const pane = (name: StructurePane) => doc_query(`.${pane_class[name]}-pane`)
+  const pin = () => query(pane(pinned), `button.pin-button`)
+  // the flight planner opens pinned: planning orbits the camera in the viewer beside it
+  if (pinned !== `flight`) await fire(pin())
+  expect(pin().getAttribute(`aria-pressed`)).toBe(`true`)
+  props.active_pane = opened
+  await tick()
+  expect(props.active_pane).toBe(opened)
+  expect([pane(pinned).style.display, pane(opened).style.display]).toEqual([`grid`, `grid`])
+  // unpinned, it stays open as the focused pane and the next one replaces it
+  await fire(pin())
+  expect(props.active_pane).toBe(pinned)
+  expect(pane(pinned).style.display).toBe(`grid`)
+  props.active_pane = opened
+  await tick()
+  expect(pane(pinned).style.display).toBe(`none`)
 })
 
 test(`info pane search selects a site and its card updates highlighted sites`, async () => {
