@@ -144,10 +144,10 @@ export function scene_pointer() {
     cam.updateMatrixWorld()
     const { x: ndc_x, y: ndc_y } = world.clone().project(cam)
     const { left, top, width, height } = dom.getBoundingClientRect()
-    const nativeEvent = new PointerEvent(`pointermove`, {
+    const native_event = new PointerEvent(`pointermove`, {
       clientX: left + ((ndc_x + 1) / 2) * width,
       clientY: top + ((1 - ndc_y) / 2) * height,
     })
-    return { ...hit, point: world, nativeEvent, stopPropagation: () => {} }
+    return { ...hit, point: world, nativeEvent: native_event, stopPropagation: () => {} }
   }
 }
