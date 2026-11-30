@@ -438,7 +438,7 @@
     {controls_config}
     bind:fullscreen
     {wrapper}
-    fullscreen_bg_css_var="--phase-diagram-bg-fullscreen"
+    fullscreen_bg_css_var="--pd-bg-fullscreen"
   >
     {#if controls_config.visible(`controls`)}
       <TernaryPhaseDiagramControls
@@ -711,7 +711,7 @@
     background: var(--pd-bg, transparent);
     --ternary-pin: var(--ternary-pin-color, light-dark(#c2185b, #ff4fa8));
     &.fullscreen {
-      background: var(--phase-diagram-bg-fullscreen, var(--page-bg, #1a1a2e)) !important;
+      background: var(--pd-bg-fullscreen, var(--page-bg, #1a1a2e)) !important;
     }
     &.dragover {
       outline: 2px dashed var(--accent-color, #1976d2);

@@ -2282,8 +2282,8 @@
   button.filename {
     align-items: center;
     white-space: nowrap;
-    padding: var(--trajectory-filename-padding, 3pt 4pt);
-    border-radius: var(--trajectory-filename-border-radius, var(--border-radius, 3pt));
+    padding: var(--traj-filename-padding, 3pt 4pt);
+    border-radius: var(--traj-filename-border-radius, var(--border-radius, 3pt));
     max-width: min(250px, 20cqw);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2362,7 +2362,7 @@
     background: var(--dropzone-bg);
     :where(p) {
       color: var(--text-color-muted);
-      max-width: var(--trajectory-empty-state-max-width, 500px);
+      max-width: var(--traj-empty-state-max-width, 500px);
       margin-inline: auto;
     }
   }
