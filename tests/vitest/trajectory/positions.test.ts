@@ -14,7 +14,7 @@ import { make_rng } from '../numeric-helpers'
 import type { TrajectoryPositionStream } from '#lib/trajectory/index'
 import { accumulate_positions } from '#lib/trajectory/runs/accumulate'
 import { encode_frame, materialize_frame, type NumericFrame } from '#lib/trajectory/frame'
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { IDENTITY_MATRIX3, make_frame, make_position_stream } from '../test-fixtures'
 
 // Orthogonal cells take an inlined per-frame loop; it must reproduce the generic
@@ -228,10 +228,16 @@ describe(`validate_position_stream_layout`, () => {
 })
 
 describe(`accumulate_positions validation`, () => {
-  it.each([`read`, `progress`])(`rejects cancellation during the final %s`, async (phase) => {
+  // read and progress abort on the last frame; `task` (a click or worker message, not a
+  // microtask) needs a synchronous reader's sweep to yield the event loop (1 ms per now())
+  it.each([`read`, `progress`, `task`])(`rejects a %s cancellation`, async (phase) => {
     const controller = new AbortController()
     const frame = make_frame(0, [[0, 0, 0]])
     const abort = () => controller.abort(new Error(`collection cancelled`))
+    let clock_ms = 0
+    const now = vi.spyOn(performance, `now`).mockImplementation(() => (clock_ms += 1))
+    onTestFinished(() => now.mockRestore()) // also when an assertion fails
+    if (phase === `task`) setTimeout(abort, 0)
     await expect(
       accumulate_positions(
         500,

@@ -515,9 +515,11 @@ export function nearest_image(
 
 // Symmetrized fractional position of orbit representative `rep_idx` (orbit `members`): the
 // average of its images under the site stabilizer (ops mapping it nearest itself among its
-// orbit), each moved by a lattice vector onto it. Exactly stabilizer-fixed, so a loose-symprec
-// analysis expands back to the structure's own site count instead of a cloud of near-duplicate
-// images.
+// orbit, itself on a tie: moyo's representative is its orbit's lowest index), each moved by a
+// lattice vector onto it. Exactly
+// stabilizer-fixed, so a loose-symprec analysis expands back to the structure's own site count
+// instead of a cloud of near-duplicate images. An op is dropped at the first member nearer its
+// image (measuring each image against the whole orbit took 5 s for 1000 sites).
 function symmetrized_rep_abc(
   { operations, input_cell: { positions } }: SymmetryDataset,
   rep_idx: number,
@@ -531,11 +533,11 @@ function symmetrized_rep_abc(
       math.mul_3x3_vec3(math.mat3x3_from_flat_col_major(rotation), rep),
       translation,
     )
-    const dists = members.map(
-      (idx) => nearest_image(math.subtract(image, positions[idx]), converters).dist,
-    )
-    if (members[dists.indexOf(Math.min(...dists))] !== rep_idx) return []
-    return [math.add(rep, nearest_image(math.subtract(image, rep), converters).frac)]
+    const { frac, dist: rep_dist } = nearest_image(math.subtract(image, rep), converters)
+    if (Number.isNaN(rep_dist)) return [] // a non-finite image is nearest no member
+    const nearer = (idx: number) =>
+      nearest_image(math.subtract(image, positions[idx]), converters).dist < rep_dist
+    return members.some((idx) => idx !== rep_idx && nearer(idx)) ? [] : [math.add(rep, frac)]
   })
   return math.scale(math.add(...images), 1 / images.length)
 }

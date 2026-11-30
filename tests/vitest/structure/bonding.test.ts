@@ -128,6 +128,7 @@ const brute_force = (
   cutoff: number,
   pbc: readonly boolean[],
   reach = 3,
+  centers = [...structure.sites.keys()],
 ): Map<string, Contact> => {
   const [vec_a, vec_b, vec_c] =
     `lattice` in structure
@@ -141,7 +142,8 @@ const brute_force = (
     ),
   )
   const found = new Map<string, Contact>()
-  for (const [center, site_a] of structure.sites.entries()) {
+  for (const center of centers) {
+    const site_a = structure.sites[center]
     for (const [partner, site_b] of structure.sites.entries()) {
       for (const shift of shifts) {
         if (center === partner && shift.every((val) => val === 0)) continue
@@ -1686,6 +1688,51 @@ describe(`neighbor_query`, () => {
     const knn = neighbor_list.neighbor_query(spread, { k: 14 })
     expect(Array.from(knn.offsets)).toEqual(Array.from({ length: 15 }, (_, idx) => 14 * idx))
     expect(Math.max(...knn.distances)).toBeCloseTo(7, 9)
+  })
+
+  // One atom far from the rest (an adatom above a slab, an evaporated atom) used to widen every
+  // center's k search until it too held k: 25x the time for a 10k-atom slab, and past
+  // MAX_NEIGHBOR_PAIRS for the grid below. Stragglers are now scanned on their own.
+  const [n_xy, n_z, a_len] = [4, 2, 3.6]
+  // oxfmt-ignore
+  const slab_matrix: math.Matrix3x3 = [[n_xy * a_len, 0, 0], [1.5, n_xy * a_len, 0], [0, 0, n_z * a_len + 30]]
+  // 4x4x2 fcc cells sheared along a (every fifth site unwrapped two cells over) under 30 A of
+  // vacuum, one atom 12 A above the surface
+  const slab_sites = make_supercell(make_crystal(a_len, fcc(`Cu`)), `4x4x2`)
+    .sites.map(({ abc: [frac_a, frac_b, frac_c] }, idx): SimpleSite => ({
+      element: `Cu`,
+      abc: [frac_a + (idx % 5 ? 0 : 2), frac_b, (frac_c * n_z * a_len) / slab_matrix[2][2]],
+    }))
+    .concat({ element: `Cu`, xyz: [2, 3, n_z * a_len + 12] })
+  const slab = (pbc: Pbc) => make_crystal(slab_matrix, slab_sites, { pbc })
+  // 17^3 atoms on a 1.1 A grid and one 200 A away: the radius reaching it holds 12M pairs
+  const grid_atoms = Array.from({ length: 17 ** 3 }, (_, idx): [ElementSymbol, Vec3] => [
+    `C`,
+    [idx % 17, Math.floor(idx / 17) % 17, Math.floor(idx / 17 ** 2)].map(
+      (coord) => coord * 1.1,
+    ) as Vec3,
+  ])
+  test.each([
+    [`slab adatom across periodic images`, slab([true, true, true]), 12],
+    [`slab adatom, vacuum axis open`, slab([true, true, false]), 12],
+    [`atom 200 A from a grid`, make_molecule([...grid_atoms, [`C`, [200, 0, 0]]]), 16],
+  ] as const)(`k nearest of a straggler match brute force: %s`, (_label, structure, order) => {
+    const knn = neighbor_list.neighbor_query(structure, { k: order })
+    const n_sites = structure.sites.length
+    expect(knn.offsets.every((offset, idx) => offset === order * idx)).toBe(true)
+    const pbc = `lattice` in structure ? structure.lattice.pbc : NO_PBC
+    const expected = brute_force(structure, Infinity, pbc, 3, [n_sites - 1])
+    const nearest = math.sorted_numbers([...expected.values()].map(({ dist }) => dist))
+    const actual = [...as_map(knn)].filter(([key]) => key.startsWith(`${n_sites - 1}|`))
+    expect(actual).toHaveLength(order)
+    // the k nearest distances, each with brute force's distance and delta for its partner/image
+    const errors = actual.flatMap(([key, { dist, delta }], rank) => {
+      const brute = expected.get(key)
+      if (!brute) return [Infinity]
+      return [dist - nearest[rank], dist - brute.dist, math.euclidean_dist(delta, brute.delta)]
+    })
+    // ~100 ulp of these 12-200 A distances, far below any shell spacing
+    expect(Math.max(...errors.map(Math.abs))).toBeLessThan(1e-12)
   })
 
   test(`molecule: no images, k capped by system size, cutoff list sorted`, () => {

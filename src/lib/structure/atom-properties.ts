@@ -69,15 +69,31 @@ const make_categorical = <T>(
   }
 }
 
+// The distinct non-NaN values, ascending. NaN (a custom color_fn's "no value") would break a
+// sort comparator, leaving the legend's min/max at arbitrary values. Few distinct values (a
+// coordination number) dedupe through a Set; mostly distinct floats are sorted natively first,
+// as hashing and comparator-sorting a million of them took 370 ms per trajectory frame.
+function distinct_sorted(vals: readonly number[]): number[] {
+  const max_hashed = Math.max(4096, vals.length / 16)
+  const distinct = new Set<number>()
+  for (const val of vals) if (!Number.isNaN(val) && distinct.add(val).size > max_hashed) break
+  if (distinct.size <= max_hashed) return sorted_numbers(distinct)
+  const uniq: number[] = []
+  // a typed array's sort is numeric and puts NaN last; `+ 0` reads -0 as 0, as a Set stores it
+  // oxlint-disable-next-line eslint-plugin-unicorn/no-array-sort -- a fresh copy, sorted in place
+  for (const val of Float64Array.from(vals).sort()) {
+    if (Number.isNaN(val)) break
+    if (val !== uniq.at(-1)) uniq.push(val + 0)
+  }
+  return uniq
+}
+
 const build_prop_colors = (
   vals: number[],
   colors: string[],
   unique_values?: number[],
 ): AtomPropertyColors => {
-  // NaN (a custom color_fn's "no value") would break the sort's comparator, leaving the
-  // legend's min/max at arbitrary values
-  const uniq =
-    unique_values ?? sorted_numbers(new Set(vals.filter((val) => !Number.isNaN(val))))
+  const uniq = unique_values ?? distinct_sorted(vals)
   const min_value = uniq[0]
   const max_value = uniq.at(-1)
   return { colors, values: vals, min_value, max_value, unique_values: uniq }

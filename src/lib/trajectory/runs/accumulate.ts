@@ -2,6 +2,7 @@
 // (memory, indexed text, worker-served). Budgets the buffer up front, validates atom identity
 // across frames and folds optional per-site channels and frame-level signals into the sweep.
 import { is_finite_number } from '#lib/utils'
+import { yield_turn } from 'svelte-widgets/utils'
 import { display_idx } from '#lib/labels'
 import type { ElementSymbol } from '#lib/element/index'
 import { element_from_atomic_number } from '#lib/element/helpers'
@@ -486,11 +487,19 @@ export async function accumulate_positions(
   )
   accumulator.add_frame(first_frame, start_frame)
 
+  // Awaiting a synchronous reader (in-memory and indexed-text runs) only drains microtasks:
+  // yield the event loop every 8 ms, or an abort (a click or worker message) and progress
+  // paints would wait for the whole sweep
+  let yield_at = performance.now() + 8
   for (
     let frame_number = start_frame + frame_stride;
     frame_number < end_frame;
     frame_number += frame_stride
   ) {
+    if (performance.now() >= yield_at) {
+      await yield_turn()
+      yield_at = performance.now() + 8
+    }
     signal?.throwIfAborted()
     const frame = await load_frame(frame_number)
     if (!frame) {

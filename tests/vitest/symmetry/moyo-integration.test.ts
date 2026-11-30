@@ -30,6 +30,7 @@ import {
   wyckoff_positions,
 } from '@spglib/moyo-wasm'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
+import { make_rng } from '../numeric-helpers'
 import { fcc_primitive_matrix, init_moyo_for_tests, make_crystal } from '../test-fixtures'
 
 beforeAll(init_moyo_for_tests)
@@ -620,6 +621,56 @@ describe(`transform_cell carries site properties`, () => {
     ])
     const result = transform_cell(prim, `conventional`, await analyze_crystal(prim))
     expect(result.sites.map((site) => site.properties.magmom)).toEqual([1.5, 1.5, 1.5, 1.5])
+  })
+
+  // Input sites are bucketed by fractional cell; matching must still cover a skewed cell,
+  // positions outside [0, 1) and across the periodic boundary, and the nearer of two input
+  // sites closer together than the 0.5 Å match radius
+  test(`each site of a large skewed cell gets its nearest input site's properties`, async () => {
+    // oxfmt-ignore
+    const matrix: Matrix3x3 = [[20, 0, 0], [12, 16, 0], [10, 6, 14]]
+    const rng = make_rng(3)
+    const input_abc = Array.from({ length: 400 }, () =>
+      [rng(), rng(), rng()].map((val) => val * 3 - 1),
+    )
+    // 0.2 Å along a from site 0, and a site just inside the cell's far corner
+    input_abc.push(
+      [input_abc[0][0] + 0.01, ...input_abc[0].slice(1)],
+      [0.9999, 0.9999, 0.9999],
+    )
+    const orig = make_crystal(
+      matrix,
+      input_abc.map((abc, tag) => ({ element: `Si`, abc: abc as Vec3, properties: { tag } })),
+    )
+    // the input cell reversed, each site nudged by up to 0.02 Å per axis and (the corner site)
+    // across the boundary; the close pair's second site is nudged 0.04 Å away from the first
+    const positions = input_abc
+      .map(
+        (abc, tag) =>
+          abc.map((coord, axis) =>
+            tag === 400 ? coord + (axis ? 0 : 0.002) : coord + (rng() - 0.5) * 0.002 + 0.0002,
+          ) as Vec3,
+      )
+      .toReversed()
+    const sym_data = await analyze_crystal(tetragonal({}))
+    const eye: SymmetryDataset[`std_linear`] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+    const numbers = positions.map(() => 14)
+    const result = transform_cell(orig, `conventional`, {
+      ...sym_data,
+      std_cell: {
+        ...sym_data.std_cell,
+        lattice: { basis: [...matrix[0], ...matrix[1], ...matrix[2]] },
+        positions,
+        numbers,
+      },
+      input_cell: { lattice: matrix, positions, numbers },
+      std_linear: eye,
+      std_origin_shift: [0, 0, 0],
+      std_rotation_matrix: eye,
+    })
+    expect(result.sites.map((site) => site.properties.tag)).toEqual(
+      [...input_abc.keys()].toReversed(),
+    )
   })
 
   test(`throws when a transformed site has no input site nearby`, async () => {

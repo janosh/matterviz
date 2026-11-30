@@ -369,6 +369,65 @@ const BASIS_BOUND_PROPS = new Set([`selective_dynamics`, `constraint_basis`])
 const is_numeric_vec3 = (value: unknown): value is math.Vec3 =>
   Array.isArray(value) && value.length === 3 && value.every(Number.isFinite)
 
+// [index, distance in Å] of the structure's site nearest a fractional position (per-axis
+// minimum image, the lowest index on a tie). Sites are bucketed by fractional cell in bins at
+// least `max_dist` wide per cell height, so one within `max_dist` is always in the 27 buckets
+// around the query: a full scan per query took 7 s matching 8k sites to themselves. Only a
+// query with no site that close scans them all, for the distance its caller reports.
+function create_nearest_site_finder(structure: Crystal, max_dist: number) {
+  const { matrix } = structure.lattice
+  const [[m00, m01, m02], [m10, m11, m12], [m20, m21, m22]] = matrix
+  const site_abc = structure.sites.map((site) => site.abc)
+  const max_bins = Math.ceil(Math.cbrt(site_abc.length)) // about a site per bucket
+  const [n_a, n_b, n_c] = math
+    .cell_heights(matrix)
+    .map((height) =>
+      Number.isFinite(height)
+        ? Math.max(1, Math.min(max_bins, Math.floor(height / max_dist)))
+        : 1,
+    )
+  const bin_of = (coord: number, n_bins: number): number =>
+    Math.min(n_bins - 1, Math.floor((coord - Math.floor(coord)) * n_bins))
+  // an axis of one or two bins has fewer than three distinct neighbours
+  const neighbour_bins = (bin: number, n_bins: number): number[] =>
+    n_bins >= 3
+      ? [(bin + n_bins - 1) % n_bins, bin, (bin + 1) % n_bins]
+      : Array.from({ length: n_bins }, (_, idx) => idx)
+  const buckets: number[][] = Array.from({ length: n_a * n_b * n_c }, () => [])
+  // a non-finite position has NaN bins, so lies in no bucket and is near nothing
+  for (const [idx, [site_a, site_b, site_c]] of site_abc.entries())
+    buckets[
+      (bin_of(site_a, n_a) * n_b + bin_of(site_b, n_b)) * n_c + bin_of(site_c, n_c)
+    ]?.push(idx)
+  let [query_a, query_b, query_c] = [0, 0, 0]
+  let [best_idx, best_dist] = [-1, Infinity]
+  const visit = (idx: number) => {
+    const abc = site_abc[idx]
+    let [delta_a, delta_b, delta_c] = [abc[0] - query_a, abc[1] - query_b, abc[2] - query_c]
+    delta_a -= Math.round(delta_a)
+    delta_b -= Math.round(delta_b)
+    delta_c -= Math.round(delta_c)
+    // Cartesian delta = latticeᵀ · fractional delta
+    const dist = Math.hypot(
+      m00 * delta_a + m10 * delta_b + m20 * delta_c,
+      m01 * delta_a + m11 * delta_b + m21 * delta_c,
+      m02 * delta_a + m12 * delta_b + m22 * delta_c,
+    )
+    if (dist < best_dist || (dist === best_dist && idx < best_idx))
+      [best_idx, best_dist] = [idx, dist]
+  }
+  return (abc: math.Vec3): [number, number] => {
+    ;[query_a, query_b, query_c] = abc
+    ;[best_idx, best_dist] = [-1, Infinity]
+    for (const bin_a of neighbour_bins(bin_of(query_a, n_a), n_a))
+      for (const bin_b of neighbour_bins(bin_of(query_b, n_b), n_b))
+        for (const bin_c of neighbour_bins(bin_of(query_c, n_c), n_c))
+          for (const idx of buckets[(bin_a * n_b + bin_b) * n_c + bin_c] ?? []) visit(idx)
+    if (best_dist > max_dist) for (let idx = 0; idx < site_abc.length; idx++) visit(idx)
+    return [best_idx, best_dist]
+  }
+}
+
 // Copy each transformed site's properties from its input site: x_input = P·x_new + p (moyo's
 // linear P and origin shift p), matched to the nearest input site under PBC. moyo's refined cell
 // is rigidly rotated by R (std_rotation_matrix, shared by the primitive cell), so Cartesian
@@ -385,20 +444,13 @@ function carry_site_properties(
   const input_from_new = math.mat3x3_from_flat_col_major(linear_flat)
   const rotation = math.mat3x3_from_flat_col_major(rotation_flat)
   const rotation_t = math.transpose_3x3(rotation)
-  const to_cart = math.create_frac_to_cart(structure.lattice.matrix)
   const max_dist = 0.5 // Å, far beyond moyo's refinement shifts, far below interatomic spacing
+  const nearest_input_site = create_nearest_site_finder(structure, max_dist)
   for (const site of sites) {
     const input_abc = math.add(math.mul_3x3_vec3(input_from_new, site.abc), [
       ...origin_shift,
     ] as math.Vec3)
-    let [best_idx, best_dist] = [-1, Infinity]
-    for (const [idx, candidate] of structure.sites.entries()) {
-      const frac_diff = math
-        .subtract(candidate.abc, input_abc)
-        .map((delta) => delta - Math.round(delta)) as math.Vec3
-      const dist = Math.hypot(...to_cart(frac_diff))
-      if (dist < best_dist) [best_idx, best_dist] = [idx, dist]
-    }
+    const [best_idx, best_dist] = nearest_input_site(input_abc)
     if (best_dist > max_dist)
       throw new Error(
         `No input site within ${max_dist} Å of transformed site ${site.label} at ` +

@@ -57,6 +57,10 @@ import { wulff_examples } from '#site/wulff'
 import { compute_structure_diff } from '#lib/structure-diff/compute'
 import { match_lattices } from '#lib/interface/lattice-match'
 import { symmetry_elements_from_ops } from '#lib/symmetry/symmetry-elements'
+import { analyze_structure_symmetry, transform_cell } from '#lib/symmetry/analyze'
+import { structure_to_cif_str } from '#lib/structure/export'
+import Histogram from '#lib/plot/histogram/Histogram.svelte'
+import type { SymmetryDataset } from '#lib/symmetry/index'
 import type { MoyoOperation } from '@spglib/moyo-wasm'
 import { reciprocal_lattice } from '#lib/math'
 import { sanitize_html } from '#lib/sanitize'
@@ -70,6 +74,7 @@ import {
   IDENTITY_MATRIX3,
   make_crystal,
   make_molecule,
+  init_moyo_for_tests,
   make_rocksalt,
   make_struct,
   read_maybe_gz,
@@ -147,6 +152,14 @@ const BASELINES = {
   // reran the point-group checks and symmetry expansion (3.5 vs 1.3 ms per tick in Chrome)
   // before compute_wulff_shape cached them across energy edits.
   'Wulff Ir 21 slider ticks': (38.2 * REFERENCE_MS) / 42.1,
+  // 2026-11-29: M4 Pro/Node 26.13/Vitest 5; medians of 3 runs (references 34.6, 34.9 ms). 1.7 s
+  // while one center short of k grew all 5185 radii; 1.1 s scanning every input site per site.
+  'neighbor_query k=16, 5184-site slab + adatom': (71.5 * REFERENCE_MS) / 34.6,
+  'transform_cell 4000 sites with site properties': (8.4 * REFERENCE_MS) / 34.9,
+  // 2026-11-30: same machine; medians of 3 runs (references 35.3, 34.3 ms). ~250 ms measuring
+  // each operation's image against every orbit member; 1.8 s with seven derived values per bar.
+  'symmetrized CIF 216-site rock salt supercell': (21.4 * REFERENCE_MS) / 35.3,
+  'Histogram 100k values x 5000 bins mount': (384 * REFERENCE_MS) / 34.3,
 } as const
 type Case = keyof typeof BASELINES
 const BAND = 2
@@ -603,6 +616,80 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
       const list = neighbor_query(structure, { cutoff: 3.2 })
       // fcc first shell: 12 neighbours per site inside 3.2 A for a = 4.05 A
       expect(list.offsets[1792]).toBe(12 * 1792)
+    })
+  })
+
+  // One atom 15 A above an 18x18x4 fcc slab under 40 A of vacuum: only it is short of k after
+  // the first pass, so only it may be searched further out
+  test(`neighbor_query k=16, 5184-site slab + adatom`, async () => {
+    const [n_xy, n_z, a_len] = [18, 4, 3.61]
+    const slab_xyz = make_fcc([n_xy, n_xy, n_z], a_len).sites.map(({ xyz }) => xyz)
+    const sites = [...slab_xyz, [1, 1, n_z * a_len + 15] as Vec3].map((xyz) => ({
+      element: `Cu` as const,
+      xyz,
+    }))
+    // oxfmt-ignore
+    const structure = make_crystal([[n_xy * a_len, 0, 0], [0, n_xy * a_len, 0], [0, 0, n_z * a_len + 40]], sites)
+    await measure(`neighbor_query k=16, 5184-site slab + adatom`, () => {
+      expect(neighbor_query(structure, { k: 16 }).offsets[5185]).toBe(16 * 5185)
+    })
+  })
+
+  // The conventional/primitive cell view copies each site's properties from its nearest input
+  // site: here the input cell itself, reversed, as moyo returns for a P1 cell
+  test(`transform_cell 4000 sites with site properties`, async () => {
+    const rng = make_rng(5)
+    const edge = Math.cbrt(4000 * 15)
+    const structure = make_crystal(
+      edge,
+      Array.from({ length: 4000 }, (_, tag) => ({
+        element: `Si` as const,
+        abc: [rng(), rng(), rng()] as Vec3,
+        properties: { tag, force: [0.1, 0.2, 0.3] },
+      })),
+    )
+    const positions = structure.sites.map((site) => site.abc).toReversed()
+    const numbers = positions.map(() => 14)
+    const eye: SymmetryDataset[`std_linear`] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+    // the fields transform_cell reads
+    const sym_data = {
+      std_cell: { lattice: { basis: structure.lattice.matrix.flat() }, positions, numbers },
+      input_cell: { lattice: structure.lattice.matrix, positions, numbers },
+      std_linear: eye,
+      std_origin_shift: [0, 0, 0],
+      std_rotation_matrix: eye,
+    } as unknown as SymmetryDataset
+    await measure(`transform_cell 4000 sites with site properties`, () => {
+      const { sites } = transform_cell(structure, `conventional`, sym_data)
+      expect(sites[0].properties.tag).toBe(3999)
+      expect(sites[3999].properties.tag).toBe(0)
+    })
+  })
+
+  // 5184 operations (192 x 27 translations) over two 108-site orbits: an operation is dropped
+  // at the first orbit member nearer its image than the representative
+  test(`symmetrized CIF 216-site rock salt supercell`, async () => {
+    await init_moyo_for_tests()
+    const structure = make_supercell(make_rocksalt(5.64), `3x3x3`)
+    const sym_data = await analyze_structure_symmetry(structure)
+    expect(sym_data.operations).toHaveLength(5184)
+    await measure(`symmetrized CIF 216-site rock salt supercell`, () => {
+      expect(structure_to_cif_str(structure, sym_data)).toContain(`_space_group_IT_number 225`)
+    })
+  })
+
+  // Bar geometry is one pass per series: per-bar derived values tracking the shared scales
+  // made mounting (and every pan frame) mark thousands of reactions
+  test(`Histogram 100k values x 5000 bins mount`, async () => {
+    const rng = make_rng(11)
+    const values = Array.from({ length: 100_000 }, () => rng() + rng() + rng())
+    await measure(`Histogram 100k values x 5000 bins mount`, async () => {
+      const plot = await mount_sized(
+        Histogram,
+        { series: [{ values, label: `samples` }], bins: 5000 },
+        { selector: `.histogram`, on_mount: (component) => mounted.push(component) },
+      )
+      expect(plot.querySelectorAll(`g.histogram-series path`).length).toBeGreaterThan(4000)
     })
   })
 
