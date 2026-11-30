@@ -453,6 +453,8 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       [`500.2`, `500.3`, `500.4`, `500.5`, `500.6`, `500.7`, `500.8`],
     ],
     [`y`, { range: [499, 501], ticks: [500, 500.2] }, [`500`, `500.2`]],
+    // an explicit format is the caller's, even where it prints ticks alike
+    [`y`, { range: [499, 501], ticks: [500.2, 500.4], format: `.0f` }, [`500`, `500`]],
     [`y`, { range: [500, 501], ticks: 2, format: `.1f` }, [`500.0`, `500.5`, `501.0`]],
     [
       `x`,

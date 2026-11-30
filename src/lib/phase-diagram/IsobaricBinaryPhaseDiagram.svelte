@@ -445,7 +445,7 @@
   // the default `.0f` must not print distinct ticks alike: a window holding no whole degree, or
   // explicit 500 and 500.2, fall back to labels that tell them apart
   const y_tick_labels = $derived.by(() => {
-    const label_format = tick_label_format(y_ticks, y_format)
+    const label_format = y_axis.format ?? tick_label_format(y_ticks, y_format)
     const labels = label_format
       ? y_ticks.map((tick) => format_num(tick, label_format))
       : format_tick_values(y_ticks)
