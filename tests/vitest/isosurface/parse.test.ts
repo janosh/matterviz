@@ -70,6 +70,13 @@ describe(`decimal tokens in parse_float_block`, () => {
   // oxfmt-ignore
   const fast_path = [`0`, `-0`, `1`, `+1`, `.5`, `5.`, `1.e2`, `+.5e-1`, `0.1`, `0.7`, `3.14159265358979`]
   const fortran = [`0.12345678901E+02`, `-1.5D+02`, `1d5`, `1D-05`, `1.0D-04`]
+  // the mantissa is read in 9-place int32 chunks: chunk edges, a `.` inside a chunk, leading
+  // zeros spanning chunks, VASP's `-.` negatives and the 2^53 fast-path bound on either side
+  // oxfmt-ignore
+  const chunked = [
+    `123456789`, `1234567890`, `12345.6789012`, `0.000000000123456789`, `-.12345678901E-01`,
+    `999999999999999.9`, `9007199254740991`, `9007199254740992`, `900719925474099.1E-7`,
+  ]
   // mantissas past 2^53, |exp10| past 22 and the ends of the float range
   // oxfmt-ignore
   const fallback = [
@@ -84,11 +91,14 @@ describe(`decimal tokens in parse_float_block`, () => {
     parse_float_block(`  ${token} 7\n`, 0, 2, data)
     return Array.from(data)
   }
-  test.each([...fast_path, ...fortran, ...fallback, ...invalid])(`%s = Number()`, (token) => {
-    const reference = Number(normalize_scientific_notation(token))
-    if (Number.isNaN(reference)) expect(() => block_values(token)).toThrow(`Unreadable`)
-    else expect(block_values(token)).toEqual([reference, 7])
-  })
+  test.each([...fast_path, ...fortran, ...chunked, ...fallback, ...invalid])(
+    `%s = Number()`,
+    (token) => {
+      const reference = Number(normalize_scientific_notation(token))
+      if (Number.isNaN(reference)) expect(() => block_values(token)).toThrow(`Unreadable`)
+      else expect(block_values(token)).toEqual([reference, 7])
+    },
+  )
 
   // Fortran drops the exponent letter for 3-digit exponents; two digits still need a letter
   test.each([
