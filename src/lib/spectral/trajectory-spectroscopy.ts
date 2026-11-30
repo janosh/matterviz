@@ -15,6 +15,7 @@ import type { Complex } from '#lib/spectral/types'
 import type { Pbc } from '#lib/structure/index'
 import type { Matrix3x3, Vec3 } from '#lib/math'
 import {
+  array_max,
   cross_3d,
   dot,
   first_non_increasing_index,
@@ -478,11 +479,11 @@ const linear_anchor = (
     centered.subarray(idx * 3, idx * 3 + 3),
   )
   const radii = atoms.map((atom) => Math.hypot(...atom))
-  const radius = Math.max(...radii)
+  const radius = array_max(radii) // not Math.max(...): past ~125k atoms it throws
   if (!(radius > 0)) return null
   const atom_idx = radii.indexOf(radius)
   const axis = unit_axis(atoms[atom_idx])
-  const perpendicular = Math.max(...atoms.map((atom) => Math.hypot(...cross_3d(atom, axis))))
+  const perpendicular = array_max(atoms.map((atom) => Math.hypot(...cross_3d(atom, axis))))
   return perpendicular <= 1e-8 * radius ? { atom_idx, axis } : null
 }
 

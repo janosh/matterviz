@@ -705,4 +705,27 @@ describe(`compute_trajectory_spectroscopy`, () => {
       )
     } else expect(Math.max(...rotating.vdos.power)).toBeLessThan(1e-20)
   })
+
+  // the linear-molecule check spread one radius per atom into Math.max, past its argument limit
+  // (browsers throw from ~125k, Vitest workers' larger stack from under 1M)
+  it(`prepares a body-fixed frame of more atoms than Math.max takes arguments`, () => {
+    const [n_atoms, n_frames] = [1_000_000, 4]
+    const steps = Array.from({ length: n_frames }, (_unused, frame_idx) => frame_idx)
+    const positions = new Float64Array(n_frames * n_atoms * 3)
+    for (let idx = 0; idx < n_frames * n_atoms; idx++)
+      positions[idx * 3] = (idx % n_atoms) * 0.01
+    const velocities = Float64Array.from(
+      { length: positions.length },
+      (_, idx) => (idx % 7) - 3,
+    )
+    const input: TrajectorySpectroscopyInput = {
+      positions: position_stream(positions, Array(n_atoms).fill(`H`), steps),
+      masses: new Float64Array(n_atoms).fill(1),
+      velocities: { values: velocities, sample_shape: [n_atoms, 3], steps },
+    }
+    const options = { ...RAW_SPECTRUM, preprocessing: `body_fixed` } as const
+    expect(compute_trajectory_spectroscopy(input, options).vdos.power.length).toBeGreaterThan(
+      0,
+    )
+  })
 })
