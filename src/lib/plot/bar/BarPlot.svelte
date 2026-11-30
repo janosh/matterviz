@@ -417,6 +417,25 @@
       })
   }
 
+  // The bars of `indices` that draw (finite, with a value-axis extent) and their paths in one
+  // pass: per-bar derived values tracking the scales made each frame mark thousands of reactions
+  const drawn_bars = (
+    indices: readonly number[],
+    rect_at: ReturnType<typeof bar_geometry>,
+  ) => {
+    const bar_radius = bar_state.border_radius ?? 0
+    return indices.flatMap((bar_idx) => {
+      const rect = rect_at(bar_idx)
+      const { rect_x, rect_y, rect_w, rect_h, v0, v1 } = rect
+      const finite = [rect_x, rect_y, rect_w, rect_h].every(Number.isFinite)
+      if (!finite || !((vertical ? rect_h : rect_w) > 0)) return []
+      // round the bar's tip, which a negative value puts below (vertical) or left of the base
+      const flip = vertical ? v1 > v0 : v1 < v0
+      const path = bar_path(rect_x, rect_y, rect_w, rect_h, bar_radius, vertical, flip)
+      return [{ bar_idx, path, rect }]
+    })
+  }
+
   // A series' y_error bars at bar tips (a stack's cumulative value) or line points
   const error_bars = (
     srs: (typeof internal_series)[number],
@@ -944,6 +963,7 @@
               {/if}
             {:else}
               {@const anchored = anchors_bars(srs)}
+              {@const color = series_color(srs)}
               {@const rect_at = bar_geometry(
                 srs,
                 series_idx,
@@ -961,106 +981,83 @@
                       )
                     : undefined}
                 >
-                  {#each rendered_bars[series_idx] as bar_idx (bar_idx)}
-                    {@const color = series_color(srs)}
+                  {#each drawn_bars(rendered_bars[series_idx], rect_at) as { bar_idx, path, rect } (bar_idx)}
                     {@const click_bar = (event: MouseEvent | KeyboardEvent) =>
                       on_bar_click?.({ ...get_bar_data(series_idx, bar_idx, color), event })}
-                    {@const {
-                      c0: cat_start,
-                      c1: cat_end,
-                      v0: value_base,
-                      v1: value_tip,
-                      rect_x,
-                      rect_y,
-                      rect_w,
-                      rect_h,
-                    } = rect_at(bar_idx)}
-                    {#if Number.isFinite(rect_x) && Number.isFinite(rect_y) && Number.isFinite(rect_w) && Number.isFinite(rect_h) && (vertical ? rect_h : rect_w) > 0}
-                      <path
-                        d={bar_path(
-                          rect_x,
-                          rect_y,
-                          rect_w,
-                          rect_h,
-                          bar_state.border_radius ?? 0,
-                          vertical,
-                          vertical ? value_tip > value_base : value_tip < value_base,
-                        )}
-                        fill={series_patterns[series_idx]?.url ?? color}
-                        opacity={mode === `overlay` ? bar_state.opacity : 1}
-                        stroke={bar_state.stroke_color}
-                        stroke-opacity={bar_state.stroke_opacity}
-                        stroke-width={bar_state.stroke_width}
-                        clip-path={anchored ? undefined : bar_clip}
-                        class:selected-mark={selected_keys.has(
-                          roving_key(series_idx, bar_idx),
-                        )}
-                        role="button"
-                        tabindex={roving.tabindex(roving_key(series_idx, bar_idx))}
-                        data-roving-key={roving_key(series_idx, bar_idx)}
-                        aria-label={`bar ${bar_idx + 1} of ${series_text(srs.label, series_idx)}: ${format_value_or_num(
-                          srs.y[bar_idx],
-                          plot_axes[value_axis_key(srs)].format,
-                        )}`}
-                        onfocusin={(evt) => {
-                          roving.focusin(evt)
-                          // Focus is the keyboard's hover: without this the tooltip never
-                          // opens and on_bar_hover never fires for a keyboard user
-                          handle_bar_hover(series_idx, bar_idx, color)(evt)
-                        }}
-                        onfocusout={hover.clear_on_focus_exit}
-                        style:cursor={on_bar_click ? `pointer` : undefined}
-                        onmousemove={handle_bar_hover(series_idx, bar_idx, color)}
-                        onmouseleave={hover.clear}
-                        onclick={click_bar}
-                        onkeydown={(evt) => {
-                          if (roving.handle_keydown(evt)) return
-                          if (is_activation_key(evt)) {
-                            evt.preventDefault()
-                            click_bar(evt)
-                            hover.toggle_pin() // focus is the keyboard's hover
-                          }
-                        }}
-                      />
-                      {#if srs.labels?.[bar_idx]}
-                        {@const label_rotation = bar_state.label_rotation ?? 0}
-                        <!-- labels stay inside the plot: a centred one on an edge bar would spill onto
+                    <path
+                      d={path}
+                      fill={series_patterns[series_idx]?.url ?? color}
+                      opacity={mode === `overlay` ? bar_state.opacity : 1}
+                      stroke={bar_state.stroke_color}
+                      stroke-opacity={bar_state.stroke_opacity}
+                      stroke-width={bar_state.stroke_width}
+                      clip-path={anchored ? undefined : bar_clip}
+                      class:selected-mark={selected_keys.has(roving_key(series_idx, bar_idx))}
+                      role="button"
+                      tabindex={roving.tabindex(roving_key(series_idx, bar_idx))}
+                      data-roving-key={roving_key(series_idx, bar_idx)}
+                      aria-label={`bar ${bar_idx + 1} of ${series_text(srs.label, series_idx)}: ${format_value_or_num(
+                        srs.y[bar_idx],
+                        plot_axes[value_axis_key(srs)].format,
+                      )}`}
+                      onfocusin={(evt) => {
+                        roving.focusin(evt)
+                        // Focus is the keyboard's hover: without this the tooltip never
+                        // opens and on_bar_hover never fires for a keyboard user
+                        handle_bar_hover(series_idx, bar_idx, color)(evt)
+                      }}
+                      onfocusout={hover.clear_on_focus_exit}
+                      style:cursor={on_bar_click ? `pointer` : undefined}
+                      onmousemove={handle_bar_hover(series_idx, bar_idx, color)}
+                      onmouseleave={hover.clear}
+                      onclick={click_bar}
+                      onkeydown={(evt) => {
+                        if (roving.handle_keydown(evt)) return
+                        if (is_activation_key(evt)) {
+                          evt.preventDefault()
+                          click_bar(evt)
+                          hover.toggle_pin() // focus is the keyboard's hover
+                        }
+                      }}
+                    />
+                    {#if srs.labels?.[bar_idx]}
+                      {@const label_rotation = bar_state.label_rotation ?? 0}
+                      <!-- labels stay inside the plot: a centred one on an edge bar would spill onto
                     the axis tick labels, one past the longest horizontal bar off the right edge -->
-                        {@const label_width = label_rotation
-                          ? 0
-                          : measure_text_width(srs.labels[bar_idx], BAR_LABEL_FONT)}
-                        {@const label_x = vertical
-                          ? clamp(
-                              (cat_start + cat_end) / 2,
-                              pad.l + label_width / 2,
-                              frame.width - pad.r - label_width / 2,
-                            )
-                          : Math.min(
-                              Math.max(value_base, value_tip) + 4,
-                              frame.width - pad.r - label_width,
-                            )}
-                        {@const label_y = vertical
-                          ? Math.max(0, Math.min(value_base, value_tip) - 6)
-                          : (cat_start + cat_end) / 2}
-                        <text
-                          x={label_x}
-                          y={label_y}
-                          text-anchor={vertical
-                            ? label_rotation > 0
-                              ? `end`
-                              : label_rotation < 0
-                                ? `start`
-                                : `middle`
-                            : undefined}
-                          dominant-baseline={vertical ? undefined : `central`}
-                          transform={label_rotation
-                            ? `rotate(${label_rotation}, ${label_x}, ${label_y})`
-                            : undefined}
-                          class="bar-label"
-                        >
-                          {srs.labels[bar_idx]}
-                        </text>
-                      {/if}
+                      {@const label_width = label_rotation
+                        ? 0
+                        : measure_text_width(srs.labels[bar_idx], BAR_LABEL_FONT)}
+                      {@const label_x = vertical
+                        ? clamp(
+                            (rect.c0 + rect.c1) / 2,
+                            pad.l + label_width / 2,
+                            frame.width - pad.r - label_width / 2,
+                          )
+                        : Math.min(
+                            Math.max(rect.v0, rect.v1) + 4,
+                            frame.width - pad.r - label_width,
+                          )}
+                      {@const label_y = vertical
+                        ? Math.max(0, Math.min(rect.v0, rect.v1) - 6)
+                        : (rect.c0 + rect.c1) / 2}
+                      <text
+                        x={label_x}
+                        y={label_y}
+                        text-anchor={vertical
+                          ? label_rotation > 0
+                            ? `end`
+                            : label_rotation < 0
+                              ? `start`
+                              : `middle`
+                          : undefined}
+                        dominant-baseline={vertical ? undefined : `central`}
+                        transform={label_rotation
+                          ? `rotate(${label_rotation}, ${label_x}, ${label_y})`
+                          : undefined}
+                        class="bar-label"
+                      >
+                        {srs.labels[bar_idx]}
+                      </text>
                     {/if}
                   {/each}
                   {#if srs.y_error != null}

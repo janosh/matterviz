@@ -173,6 +173,7 @@ export function generate_arcsinh_ticks(
 ): number[] {
   // Normalize reversed domains (min > max)
   const [lower, upper] = min <= max ? [min, max] : [max, min]
+  if (!(lower < upper)) return lower === upper && Number.isFinite(lower) ? [lower] : []
 
   // For purely positive or purely negative ranges, use log-like spacing
   if (lower >= 0) return generate_positive_arcsinh_ticks(lower, upper, threshold, count)
@@ -421,14 +422,17 @@ export function generate_ticks(
     assert_tick_count(positive_count, `a tick count of ${positive_count}`, max_val - min_val)
   }
 
+  // No repeated values (`0.5` and `0.50` map keys, say): keyed tick lists throw on one.
+  // Explicit arrays keep their order and out-of-range positions (callers cull those)
   if (is_tick_label_map(ticks_option)) {
-    return Object.keys(ticks_option)
-      .map(Number)
-      .filter((val) => Number.isFinite(val) && val >= min_val && val <= max_val)
-      .toSorted((left_value, right_value) => left_value - right_value)
+    return dedupe_sort(
+      Object.keys(ticks_option)
+        .map(Number)
+        .filter((val) => Number.isFinite(val) && val >= min_val && val <= max_val),
+    )
   }
 
-  if (Array.isArray(ticks_option)) return ticks_option
+  if (Array.isArray(ticks_option)) return [...new Set(ticks_option)]
 
   // Integer formats round each generated label: 0.5 steps read `0, 1, 1, 2`. Explicit
   // positions and label maps returned above are the caller's.
@@ -806,11 +810,16 @@ export function generate_log_ticks(min: number, max: number, count?: number): nu
   return base_ticks
 }
 
+// Map ticks sit at Number(key): keys not in JS's spelling (`0.50`, `1e3`) match by value
 export const get_tick_label = (
   tick_value: number,
   ticks_option: TicksOption | undefined,
 ): string | null =>
-  is_tick_label_map(ticks_option) ? (ticks_option[tick_value] ?? null) : null
+  is_tick_label_map(ticks_option)
+    ? (ticks_option[tick_value] ??
+      Object.entries(ticks_option).find(([key]) => Number(key) === tick_value)?.[1] ??
+      null)
+    : null
 
 // Log domain shared by every colour-scale builder: non-positive bounds fall back to LOG_EPS
 // (no NaN), positive bounds are kept however small and in the caller's order. Equal bounds

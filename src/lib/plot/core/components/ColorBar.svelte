@@ -1,7 +1,7 @@
 <script lang="ts">
   import { pick_contrast_color } from 'svelte-widgets/attachments'
   import { format_num } from 'svelte-widgets/format'
-  import { resolve_backdrop } from '#lib/colors/index'
+  import { add_alpha, resolve_backdrop } from '#lib/colors/index'
   import Spinner from 'svelte-widgets/Spinner.svelte'
   import { format_tick_values } from '#lib/labels'
   import type { Vec2 } from '#lib/math'
@@ -186,8 +186,8 @@
       return `inherit`
     }
   }
-  // Rendered bar length and font for thinning tick labels on narrow hosts (0 until measured,
-  // leaving the tick list untouched)
+  // Rendered bar length (along its ticks) and font for thinning tick labels on small hosts (0
+  // until measured, leaving the tick list untouched)
   let bar_px = $state(0)
   let tick_font = $state(DEFAULT_FONT_SPEC)
   let tick_spacing = $state(8) // label padding plus a 4px gap
@@ -210,15 +210,15 @@
       // Explicit precision/date formats can collapse distinct values to the same text.
       if (seen.has(label)) return []
       seen.add(label)
-      return [{ value, label, width: measure_text_line(label, tick_font).width }]
+      return [{ ...measure_text_line(label, tick_font), value, label }]
     })
   })
   // Hosts with a background need room for the centered labels beyond the gradient ends.
   const tick_label_width = $derived(
     Math.max(0, ...tick_metrics.map(({ width }) => width)) + tick_spacing - 4,
   )
-  const observe_bar = observe_size<HTMLDivElement>(({ width }, node) => {
-    bar_px = width
+  const observe_bar = observe_size<HTMLDivElement>(({ width, height }, node) => {
+    bar_px = is_vertical ? height : width
     const label = node.querySelector<HTMLElement>(`.tick-label`)
     if (label) {
       // A new font object per resize would re-measure every tick label
@@ -232,24 +232,25 @@
   // Label deduplication precedes inside-label removal and overlap thinning.
   const visible_ticks = $derived.by(() => {
     const base = tick_side === `inside` ? tick_metrics.slice(1, -1) : tick_metrics
-    // explicit tick arrays are the caller's choice; vertical labels stack and never collide
-    if (Array.isArray(tick_labels) || !bar_px || is_vertical || base.length <= 2) return base
+    // explicit tick arrays are the caller's choice
+    if (Array.isArray(tick_labels) || !bar_px || base.length <= 2) return base
     // Compare actual neighbors: alternating short and long labels often fit even when
     // budgeting the widest label for every tick would drop an arbitrary middle value.
-    const bounds = base.map(({ value, width }) => {
-      const center = (tick_scale(value) * bar_px) / 100
-      const half_width = width / 2
-      return { left: center - half_width, right: center + half_width }
-    })
+    // Vertical labels stack by line height (short bars and crowded log decades collide too).
     const last = base.length - 1
-    let previous_right = bounds[0].right
+    const direction = tick_scale(base[last].value) < tick_scale(base[0].value) ? -1 : 1
+    const spacing = is_vertical ? 2 : tick_spacing
+    const bounds = base.map(({ value, width, height }) => {
+      const center = (direction * tick_scale(value) * bar_px) / 100
+      const half_extent = (is_vertical ? height : width) / 2
+      return { start: center - half_extent, end: center + half_extent }
+    })
+    let previous_end = bounds[0].end
     return base.filter((_, idx) => {
       if (idx === 0 || idx === last) return true // always retain the range ends
-      const { left, right } = bounds[idx]
-      if (left < previous_right + tick_spacing || right + tick_spacing > bounds[last].left) {
-        return false
-      }
-      previous_right = right
+      const { start, end } = bounds[idx]
+      if (start < previous_end + spacing || end + spacing > bounds[last].start) return false
+      previous_end = end
       return true
     })
   })
@@ -292,6 +293,7 @@
   data-export-overlay
   style:flex-direction={wrapper_flex_dir}
   style:--cbar-tick-label-width={`${tick_label_width}px`}
+  style:--cbar-halo={add_alpha(backdrop.current, 0.5)}
   {...rest}
   style={div_style + (rest.style ?? ``)}
   class={[`colorbar`, rest.class]}
@@ -411,9 +413,9 @@
     display: var(--cbar-label-display);
     align-items: center;
     justify-content: center;
-    /* blur-only (no tint): invisible over uniform bg, smears busy bg to keep title readable */
-    background: var(--cbar-label-bg, transparent);
-    backdrop-filter: var(--cbar-label-backdrop-filter, blur(4px));
+    /* like outside tick labels: grid lines behind fade to a faint trace */
+    background: var(--cbar-label-bg, var(--cbar-halo));
+    backdrop-filter: var(--cbar-label-backdrop-filter, blur(0.3px));
     border-radius: var(--cbar-label-border-radius, var(--border-radius, 3pt));
     /* keep title selectable/copyable */
     user-select: text;
@@ -423,6 +425,13 @@
     font-weight: var(--cbar-tick-label-font-weight, lighter);
     font-size: var(--cbar-tick-label-font-size, var(--cbar-font-size));
     background: var(--cbar-tick-label-bg);
+    border-radius: var(--cbar-tick-label-border-radius, var(--border-radius, 3pt));
+    /* host-tinted halo + slight blur fade grid lines behind (a strong blur smears them into
+       a grey box); inside labels sit on the gradient and get neither */
+    &:not(.tick-inside) {
+      background: var(--cbar-tick-label-bg, var(--cbar-halo));
+      backdrop-filter: var(--cbar-tick-label-backdrop-filter, blur(0.3px));
+    }
     padding: var(--cbar-tick-label-padding, 0 2px);
     white-space: nowrap;
     /* --- Horizontal Ticks --- */

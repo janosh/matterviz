@@ -604,9 +604,15 @@ describe(`Histogram`, () => {
     // the third bin's lower edge is 0.1 + 0.2 = 0.30000000000000004
     [`format bin edges and normalized values`, { series: [series_of([0.15, 0.35, 0.35], { label: `A<sub>1</sub>` })], bins: 3, normalize: `probability`, x_axis: { range: [0.1, 0.4] } }, [`A1 bin 1: 0.1 to 0.2, count 1, value 0.333`, `A1 bin 3: 0.3 to 0.4, count 2, value 0.667`]],
     [`skip empty bins when the count range excludes 0`, { series: [series_of([1, 1, 1, 3, 3, 3])], bins: 3, y_axis: { range: [2, 8] } }, [`Series 1 bin 1: 1 to 1.67, count 3`, `Series 1 bin 3: 2.33 to 3, count 3`]],
+    [`skip bars no taller than the count range floor`, { series: [series_of([1, 1, 1, 3, 3, 3, 3])], bins: 3, y_axis: { range: [3, 8] } }, [`Series 1 bin 3: 2.33 to 3, count 4`]],
   ])(`bar aria-labels %s`, async (_desc, props, expected) => {
     await mount_histogram(props)
     expect(attrs_of(`aria-label`)).toEqual(expected)
+  })
+
+  test(`bars narrower than a pixel draw one pixel wide`, async () => {
+    await mount_histogram({ series: [series_of([0, 1])], bins: 5000 })
+    expect(attrs_of(`d`)).toEqual(Array(2).fill(expect.stringMatching(/^M[-\d.]+,[-\d.]+h1v/)))
   })
 
   // weighted bars must get a weighted marginal, else its CDF contradicts the bars beside it

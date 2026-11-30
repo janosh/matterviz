@@ -1283,6 +1283,8 @@ describe(`compute_frequency_range`, () => {
     // ...but DOS density below -0.5 THz is a real imaginary mode, with or without bands
     // (was clamped to [0, 20.4] when the bands had no negative frequency or were absent)
     [`a DOS imaginary-mode peak`, {}, dos_of(imaginary_grid, imaginary_density), [-1.42, 20.42]],
+    // 1M grid points across the peak: a spread into push overflowed the stack
+    [`a dense DOS grid over an imaginary-mode peak`, {}, dos_of([...Array.from({ length: 1_000_000 }, (_, idx) => -1 + idx / 2_000_000), ...imaginary_grid], imaginary_density), [-1.42, 20.42]],
     [`a DOS imaginary-mode peak next to stable bands`, bands_of([[0, 5, 10]]), dos_of(imaginary_grid, imaginary_density), [-1.42, 20.42]],
     [`electronic bands retain small negative values`, bands_of([[-0.01, 5, 10]], `electronic`), {}, [-0.2102, 10.2002]],
     [`electronic DOS extends the bands range`, bands_of([[-0.01, 5, 10]], `electronic`), electronic_of([-5, 0, 5]), [-5.3, 10.3]],

@@ -298,6 +298,35 @@ describe(`compute_marginal_curve`, () => {
     points.forEach(({ value }, idx) => expect(value).toBeCloseTo(expected_vals[idx], 6))
   })
 
+  // a vertex per sample made a 1e6-sample strip a 65 MB path rebuilt every pan frame: large
+  // inputs keep at most 2002 vertices, every sample within 0.1% of the drawn curve
+  test.each([
+    [`uniform`, (idx: number) => idx, undefined],
+    // 99% of the weight on the last sample: the plateau before the jump keeps its end
+    [`plateau then jump`, (idx: number) => idx, (idx: number) => (idx === 49_999 ? 5e6 : 1)],
+    [`heavy ties`, (idx: number) => Math.floor(idx / 7000), undefined],
+  ] as const)(`cdf of many samples stays bounded: %s`, (_desc, pos_of, weight_of) => {
+    const positions = Array.from({ length: 50_000 }, (_, idx) => pos_of(idx))
+    const weights = weight_of && positions.map((_, idx) => weight_of(idx))
+    const total = weights?.reduce((sum, weight) => sum + weight, 0) ?? positions.length
+    const curve = compute(positions, { type: `cdf` }, [-1, 50_000], `linear`, weights)
+    const { points } = as_line(curve)
+    expect(points.length).toBeLessThanOrEqual(2002)
+    // exact CDF at each (sorted) sample vs the polyline through the kept vertices
+    let [cum, vertex, max_gap] = [0, 0, 0]
+    for (const [idx, pos] of positions.entries()) {
+      cum += weights?.[idx] ?? 1
+      if (positions[idx + 1] === pos) continue // tie: value not final yet
+      while (points[vertex + 1] && points[vertex + 1].pos <= pos) vertex++
+      const [left, right] = [points[vertex], points[vertex + 1]]
+      if (left.pos === pos) expect(left.value).toBeCloseTo(cum / total, 12)
+      // a skipped sample: the monotone curve between its neighbor vertices is off by at most
+      // their rise
+      else max_gap = Math.max(max_gap, right.value - left.value)
+    }
+    expect(max_gap).toBeLessThanOrEqual(1 / 1000)
+  })
+
   // kde yields a finite, non-negative 100-point density line — including for zero-variance input,
   // where the bandwidth floors to a positive value so the Gaussian kernel stays finite
   test.each([

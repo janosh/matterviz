@@ -602,7 +602,16 @@ function compute_cdf(positions: number[], weights: number[] | undefined): Margin
     // Native numeric sorting puts -0 before +0; retain the first input zero's sign.
     else points.push({ pos: pos === 0 ? positions[positions.indexOf(0)] : pos, value })
   }
-  return { kind: `line`, points, max: 1 }
+  if (positions.length <= 1000) return { kind: `line`, points, max: 1 }
+  // Many samples draw only each 0.1% band's first and last vertex (2002 at most): skipped ones
+  // lie within their band of the drawn curve, far below a pixel
+  const band = (idx: number) => Math.floor(points[idx].value * 1000)
+  const last = points.length - 1
+  const kept = points.filter(
+    (_, idx) =>
+      idx === 0 || idx === last || band(idx) !== band(idx - 1) || band(idx) !== band(idx + 1),
+  )
+  return { kind: `line`, points: kept, max: 1 }
 }
 
 // Smallest positive value (Infinity if none), repairing a degenerate log lower bound (<= 0)

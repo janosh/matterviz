@@ -41,6 +41,7 @@ describe(`ColorBar layout`, () => {
       bar_style: `width: 200px; height: 20px;`,
       title_style: `font-weight: bold;`,
       wrapper_style: `margin: 10px;`,
+      backdrop: `rgb(10, 20, 30)`,
     })
     const title_row = doc_query(`.colorbar .title-row`)
     expect(doc_query(`.colorbar .label`).textContent).toBe(`Test Horizontal`)
@@ -58,6 +59,16 @@ describe(`ColorBar layout`, () => {
     )
     expect(tick_spans()[0].classList).toContain(`horizontal`)
     expect(tick_spans()[0].classList).toContain(`tick-primary`)
+    // the title and outside tick labels fade grid lines behind them with a tint of the host color
+    // and a slight blur (happy-dom computes no backdrop-filter and drops nested rules: read the CSS)
+    expect(doc_query(`.colorbar`).style.getPropertyValue(`--cbar-halo`)).toBe(
+      `rgba(10, 20, 30, 0.5)`, // legacy rgba: librsvg paints color(srgb …) fills black
+    )
+    const css = document.head.innerHTML.replaceAll(/\s+/g, ` `)
+    const halo = (name: string) =>
+      `background: var(--cbar-${name}-bg, var(--cbar-halo)); backdrop-filter: var(--cbar-${name}-backdrop-filter, blur(0.3px));`
+    expect(css).toContain(halo(`label`))
+    expect(css).toContain(`&:not(.tick-inside) { ${halo(`tick-label`)}`) // not on the gradient
   })
 
   test(`vertical bars run bottom-up and size from the thickness variable`, () => {
@@ -226,11 +237,18 @@ describe(`ColorBar tick labels`, () => {
     expect(label_widths.at(-1)).toBe(label_widths[0])
   })
 
-  test.each([false, true])(
-    `keeps fitting decimal ticks after resizing (reversed=%s)`,
-    async (reversed) => {
+  // vertical labels stack by line height along the bar's height, bottom-up
+  test.each([
+    [`horizontal`, false],
+    [`horizontal`, true],
+    [`vertical`, false],
+    [`vertical`, true],
+  ] as const)(
+    `%s bar keeps fitting decimal ticks after resizing (reversed=%s)`,
+    async (orientation, reversed) => {
       const value_range = reversed ? [3.5, 0] : [0, 3.5]
-      mount_bar({ color_scale: { value_range }, tick_labels: 5 })
+      mount_bar({ color_scale: { value_range }, tick_labels: 5, orientation })
+      const client_size = orientation === `vertical` ? `clientHeight` : `clientWidth`
       const bar = doc_query(`.colorbar .bar`)
       // happy-dom doesn't resolve the padding shorthand's CSS variable into longhands.
       for (const label of tick_spans()) {
@@ -239,11 +257,13 @@ describe(`ColorBar tick labels`, () => {
       }
       const expected = [`0`, `0.5`, `1`, `1.5`, `2`, `2.5`, `3`, `3.5`]
       if (reversed) expected.reverse()
-      for (const width of [167, 70, 167]) {
-        Object.defineProperty(bar, `clientWidth`, { value: width, configurable: true })
+      // 8 stacked 9 px lines (2 px apart) fit in 80 px, where labels side by side would not
+      const roomy = orientation === `vertical` ? 80 : 167
+      for (const width of [roomy, 70, roomy]) {
+        Object.defineProperty(bar, client_size, { value: width, configurable: true })
         trigger_resize_observer(bar)
         await tick()
-        if (width === 167) expect(tick_texts()).toEqual(expected)
+        if (width === roomy) expect(tick_texts()).toEqual(expected)
         else {
           expect(tick_texts().length).toBeLessThan(expected.length)
           expect(tick_texts()[0]).toBe(expected[0])

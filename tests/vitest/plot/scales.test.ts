@@ -22,6 +22,7 @@ import {
   generate_log_minor_ticks,
   generate_log_ticks,
   generate_ticks,
+  get_tick_label,
   create_size_scale,
   edge_range_padding,
   log_floor_scale,
@@ -913,6 +914,9 @@ describe(`scales`, () => {
       // array input is used as-is, even under an integer format
       [`array input`, [0, 100], `linear`, [10, 30, 50], undefined, [10, 30, 50]],
       [`array input under an integer format`, [0, 2], `linear`, [0.5, 1.5], { format: `d` }, [0.5, 1.5]],
+      // repeats drop (keyed tick lists throw on one); order and out-of-range positions are the caller's
+      [`array input drops repeats only`, [0, 10], `linear`, [5, 5, 20, -3], undefined, [5, 20, -3]],
+      [`object keys spelling one value twice`, [0, 1], `linear`, { '0.5': `a`, '0.50': `b`, 1: `c` } as Record<number, string>, undefined, [0.5, 1]],
       // object input: out-of-domain and non-finite keys drop, the rest sort ascending
       [`object input filters out-of-domain, sorts`, [0, 100], `linear`, { 50: `A`, 10: `B`, 150: `C`, 90: `D`, [-10]: `E`, 30: `F` }, undefined, [10, 30, 50, 90]],
       [`object input filters non-finite values`, [0, 100], `linear`, { 25: `A`, 50: `B`, NaN: `C`, 75: `D`, [Infinity]: `E` }, undefined, [25, 50, 75]],
@@ -937,6 +941,7 @@ describe(`scales`, () => {
       [`time-style %d is not an integer format`, [0, 2], `linear`, 10, { format: `%d` }, fine_steps],
       [`linear count`, [0, 50], `linear`, 6, undefined, [0, 10, 20, 30, 40, 50]],
       [`degenerate linear domain`, [0, 0], `linear`, 5, undefined, [0]],
+      [`degenerate arcsinh domain`, [3, 3], `arcsinh`, 10, undefined, [3]],
       [`arcsinh mixed range is symmetric around 0`, [-1000, 1000], `arcsinh`, 10, undefined, [-1000, -100, -10, -1, 0, 1, 10, 100, 1000]],
     ])(`%s`, (_name, domain, type, ticks, opts, expected) => {
       const range: Vec2 = [0, 500]
@@ -1041,6 +1046,7 @@ describe(`scales`, () => {
       [`sub-decade view without a 1-2-5 multiple gets linear ticks`, 518, 663, 1, 5, [520, 540, 560, 580, 600, 620, 640, 660]],
       [`sub-decade view with one 1-2-5 multiple gets linear ticks`, 1272, 2100, 100, 5, [1400, 1600, 1800, 2000]],
       [`negative sub-decade view mirrors the linear ticks`, -47500, -33000, 1, 3, [-45000, -40000, -35000]],
+      [`NaN bounds give no ticks`, NaN, NaN, 1, 5, []],
     ])(`%s`, (_name, min, max, threshold, count, expected) => {
       const ticks = generate_arcsinh_ticks(min, max, threshold, count)
       expect(ticks.map((tick) => Number(tick.toFixed(12)))).toEqual(expected)
@@ -1251,4 +1257,16 @@ test(`function schemes and bare names normalize to one config`, () => {
   expect(to_color_scale_config(`interpolateBlues`)).toEqual({ scheme: `interpolateBlues` })
   const interpolate = color_interpolator({ scheme: red_ramp, palette_range: [0.5, 1] })
   expect([interpolate(0), interpolate(1)]).toEqual([`rgb(128, 0, 0)`, `rgb(255, 0, 0)`])
+})
+
+// map ticks sit at Number(key), so `0.50` and `1e3` keys label the ticks at 0.5 and 1000
+test.each<[number, TicksOption | undefined, string | null]>([
+  [0.5, { 0.5: `half` }, `half`],
+  [0.5, { '0.50': `half` } as Record<number, string>, `half`],
+  [1000, { '1e3': `k` } as Record<number, string>, `k`],
+  [0.25, { 0.25: `` }, ``], // an empty label is a bare tick mark, not a miss
+  [0.75, { 0.5: `half` }, null],
+  [0.5, undefined, null],
+])(`get_tick_label(%d, %j) = %j`, (tick_value, ticks_option, expected) => {
+  expect(get_tick_label(tick_value, ticks_option)).toBe(expected)
 })

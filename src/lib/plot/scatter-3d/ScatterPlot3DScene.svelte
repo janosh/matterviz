@@ -6,7 +6,7 @@
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index'
   import { TooltipPin } from '#lib/tooltip/pin.svelte'
   import { sanitize_html } from '#lib/sanitize'
-  import type { Vec2, Vec3 } from '#lib/math'
+  import { in_range, type Vec2, type Vec3 } from '#lib/math'
   import type {
     AxisConfig3D,
     CameraProjection3D,
@@ -628,7 +628,7 @@
     generate_ticks(range, `linear`, ticks, scaleLinear().domain(range), {
       default_count: Math.max(2, Math.round((5 * edge) / longest_edge)),
       format,
-    })
+    }).filter((tick) => in_range(tick, range))
 
   let x_ticks = $derived(gen_ticks(x_range, x_axis, scene_x))
   let y_ticks = $derived(gen_ticks(y_range, y_axis, scene_y))
