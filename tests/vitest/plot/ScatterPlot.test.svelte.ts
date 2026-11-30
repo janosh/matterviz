@@ -2546,6 +2546,35 @@ describe(`ScatterPlot`, () => {
     expect(Math.hypot(near_x, near_y)).toBeCloseTo(edge, 6)
   })
 
+  // a second series' points push the label aside only where they're drawn: a line-only series
+  // draws none, so its point at the label's spot is no obstacle
+  test.each([
+    [`line`, false],
+    [`points`, true],
+  ] as const)(`a %s series' points move auto labels: %s`, async (markers, moved) => {
+    const label_offset = async (with_other: boolean) => {
+      document.body.replaceChildren()
+      const labeled = {
+        x: [0.5],
+        y: [0.5],
+        point_label: { text: `Label`, auto_placement: true },
+      }
+      const other = { x: [0.58, 0.6], y: [0.5, 0.5], markers, point_style: { radius: 12 } }
+      const plot = await mount_sized_scatter_plot({
+        series: with_other ? [labeled, other] : [labeled],
+        x_axis: { range: [0, 1] as Vec2 },
+        y_axis: { range: [0, 1] as Vec2 },
+        label_placement_config: { sa_iterations: 0 },
+        ...bare,
+      })
+      const text = query(plot, `text.label-text`)
+      return [`x`, `y`].map((attr) => text.getAttribute(attr))
+    }
+    const alone = await label_offset(false)
+    if (moved) expect(await label_offset(true)).not.toEqual(alone)
+    else expect(await label_offset(true)).toEqual(alone)
+  })
+
   // em labels re-size with the svg's font: fullscreen applies --scatter-fullscreen-font-size
   test(`em labels re-place when fullscreen changes the inherited font size`, async () => {
     const props = $state({

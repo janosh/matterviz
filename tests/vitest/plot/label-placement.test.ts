@@ -905,12 +905,20 @@ describe(`compute_label_positions`, () => {
   })
 
   // markers carpeting the plot can't be dodged, so placement ignores them rather than pay
-  // for an anneal that can't succeed: the label lands where it would on an empty plot
-  test(`ignores markers carpeting the plot`, () => {
-    const series = make_labeled_series([labeled(100, 100, `Alpha`)])
+  // for an anneal that can't succeed: the label lands where it would on an empty plot. The
+  // limit is 2 markers per label area of the 380 x 280 px view, minus the labels themselves
+  test.each([
+    [`at the carpet limit dodges them`, 0, false],
+    [`one past it ignores them`, 1, true],
+  ])(`markers %s`, (_name, extra, ignored) => {
+    const series = make_labeled_series([labeled(100, 30, `Alpha`)])
     const alone = place_series(series)
-    series[0].filtered_data?.push(...grid_points(63 * 47, 63, 2))
-    expect(place_series(series)).toEqual(alone)
+    const { width, height } = estimate_label_size(`Alpha`, `10px`)
+    const limit = Math.floor((2 * 380 * 280) / (width * height) - 1)
+    series[0].filtered_data?.push(...grid_points(limit + extra, 63, 2))
+    const placed = place_series(series)
+    if (ignored) expect(placed).toEqual(alone)
+    else expect(placed).not.toEqual(alone)
   })
 
   test(`falls back to clamped offset when exceeding max_labels`, () => {
