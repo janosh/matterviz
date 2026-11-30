@@ -6,6 +6,7 @@
 
   import { track_settings } from '#lib/controls.ts'
   import type { PaneProps, PaneToggleProps } from '#lib/overlays/index.ts'
+  import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
   import type { VideoFormat } from '#lib/io/export.ts'
   import { export_trajectory_video, is_video_export_supported } from '#lib/io/export.ts'
   import { observe_canvas_presence } from 'svelte-widgets/figure-export'
@@ -44,6 +45,7 @@
   let {
     export_pane_open = $bindable(false),
     flight_pane_open = $bindable(false),
+    pin_of,
     run,
     wrapper,
     filename = `trajectory`,
@@ -62,6 +64,7 @@
   }: {
     export_pane_open?: boolean
     flight_pane_open?: boolean
+    pin_of?: (pane: `export` | `flight`) => PanePin
     run?: TrajectoryRun
     // Canvas wrapper for video export
     wrapper?: HTMLDivElement
@@ -385,6 +388,7 @@
   state={export_state}
   busy={running !== null || flight_running}
   bind:export_pane_open
+  pin={pin_of?.(`export`)}
   {pane_props}
   toggle_props={{
     title: export_pane_open ? `` : `Export Trajectory`,
@@ -506,6 +510,7 @@
   {#key run}
     <CameraFlightPane
       bind:open={flight_pane_open}
+      pin={pin_of?.(`flight`)}
       {canvas}
       {filename}
       source_key={run}

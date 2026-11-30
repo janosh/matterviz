@@ -232,6 +232,7 @@ describe(`BarPlot`, () => {
       expect(on_bar_click).toHaveBeenCalledWith(
         expect.objectContaining({ bar_idx: 40, x: 40, y: 5, event: expect.any(MouseEvent) }),
       )
+      expect(on_bar_click.mock.calls[0][0].color).toBe(paths[0].getAttribute(`fill`))
       expect(paths.map((path) => path.getAttribute(`tabindex`))).toEqual(one_tab_stop(11))
     },
   )
@@ -462,7 +463,7 @@ describe(`BarPlot`, () => {
   test(`rotates vertical bar labels outward`, async () => {
     const plot = await mount_sized_bar_plot({
       series: [{ x: [1], y: [5], labels: [`Material 1`] }],
-      bar: { label_rotation: 90 },
+      bar: { label_rotation: 90, border_radius: 0 },
     })
     const label = plot.querySelector(`.bar-label`)
     expect(label).not.toBeNull()
@@ -470,6 +471,11 @@ describe(`BarPlot`, () => {
     expect(label?.getAttribute(`transform`)).toBe(
       `rotate(90, ${label?.getAttribute(`x`)}, ${label?.getAttribute(`y`)})`,
     )
+    // centred over its bar (a square-cornered bar's path: M<x>,<y>h<width>...)
+    const bar_d = plot.querySelector(`path[role="button"]`)?.getAttribute(`d`) ?? ``
+    const { left, width } =
+      /^M(?<left>[-\d.]+),[-\d.]+h(?<width>[-\d.]+)v/.exec(bar_d)?.groups ?? {}
+    expect(Number(label?.getAttribute(`x`))).toBeCloseTo(Number(left) + Number(width) / 2, 9)
     expect(inside_clip_path(label)).toBe(false)
     expect(plot.querySelector(`path[role="button"]`)?.getAttribute(`clip-path`)).toMatch(
       /^url\(#chart-clip-/,

@@ -57,7 +57,7 @@ test(`a plane click pins its composition; a drag or a flick out of the canvas do
     hovered_phase: null as number | null,
     selected_phase: null as number | null,
   })
-  const [on_section_hover, on_hover] = [vi.fn(), vi.fn()]
+  const [on_section_hover, on_phase_hover] = [vi.fn(), vi.fn()]
   const { keys, mounted } = mount_with_keys(
     TernaryPrismScene,
     bind_props(
@@ -66,7 +66,7 @@ test(`a plane click pins its composition; a drag or a flick out of the canvas do
         section: compute_section(model, temperature),
         settings: TERNARY_DISPLAY_DEFAULTS,
         on_section_hover,
-        on_hover,
+        on_phase_hover,
       },
       state,
     ),
@@ -139,8 +139,8 @@ test(`a plane click pins its composition; a drag or a flick out of the canvas do
   const [lower, upper] = diagram.stability_windows[phase][0]
   expect(keys.press(`ArrowDown`)).toBe(true)
   expect([state.hovered_phase, keys.message]).toEqual([phase, diagram.phases[phase].label])
-  expect(on_hover).toHaveBeenLastCalledWith(expect.objectContaining({ phase }))
-  expect(on_hover.mock.lastCall?.[0].temperature).toBeCloseTo(
+  expect(on_phase_hover).toHaveBeenLastCalledWith(expect.objectContaining({ phase }))
+  expect(on_phase_hover.mock.lastCall?.[0].temperature).toBeCloseTo(
     clamp(state.temperature, lower, upper),
     6,
   )

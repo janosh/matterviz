@@ -30,6 +30,7 @@ import {
   wyckoff_positions,
 } from '@spglib/moyo-wasm'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
+import { make_rng } from '../numeric-helpers.ts'
 import { fcc_primitive_matrix, init_moyo_for_tests, make_crystal } from '../test-fixtures.ts'
 
 beforeAll(init_moyo_for_tests)
@@ -620,6 +621,43 @@ describe(`transform_cell carries site properties`, () => {
     ])
     const result = transform_cell(prim, `conventional`, await analyze_crystal(prim))
     expect(result.sites.map((site) => site.properties.magmom)).toEqual([1.5, 1.5, 1.5, 1.5])
+  })
+
+  // input sites are bucketed by fractional cell (8 bins per axis): match positions outside [0, 1)
+  // and the nearer of two close input sites across a bin edge and across the cell boundary
+  test(`each site of a large skewed cell gets its nearest input site's properties`, () => {
+    // oxfmt-ignore
+    const matrix: Matrix3x3 = [[20, 0, 0], [12, 16, 0], [10, 6, 14]]
+    const rng = make_rng(3)
+    const input_abc = Array.from({ length: 400 }, () =>
+      [rng(), rng(), rng()].map((val) => val * 3 - 1),
+    )
+    // pairs 0.2 Å apart along a, the first of each nudged below into its partner's bin
+    input_abc.push(
+      [0.4998, 0.3, 0.3],
+      [0.5098, 0.3, 0.3],
+      [0.9998, 0.6, 0.6],
+      [0.0098, 0.6, 0.6],
+    )
+    const orig = make_crystal(
+      matrix,
+      input_abc.map((abc, tag) => ({ element: `Si`, abc: abc as Vec3, properties: { tag } })),
+    )
+    // the input cell reversed (as moyo returns a P1 cell), nudged ~0.02 Å
+    const positions = input_abc
+      .map((abc) => abc.map((coord) => coord + 5e-4) as Vec3)
+      .toReversed()
+    const [eye, numbers] = [[1, 0, 0, 0, 1, 0, 0, 0, 1], positions.map(() => 14)]
+    const result = transform_cell(orig, `conventional`, {
+      std_cell: { lattice: { basis: matrix.flat() }, positions, numbers },
+      input_cell: { lattice: matrix, positions, numbers },
+      std_linear: eye,
+      std_origin_shift: [0, 0, 0],
+      std_rotation_matrix: eye,
+    } as unknown as SymmetryDataset)
+    expect(result.sites.map((site) => site.properties.tag)).toEqual(
+      [...input_abc.keys()].toReversed(),
+    )
   })
 
   test(`throws when a transformed site has no input site nearby`, async () => {

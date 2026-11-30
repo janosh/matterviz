@@ -117,9 +117,13 @@ describe(`TernaryPlot`, () => {
     // oxfmt-ignore
     const bad: TernarySeries = { label: `Bad<sub>x</sub>`, points: [[1, 0, 0], [0, -1, 2]] }
     const plot = await mount_ternary({ series: [bad] })
-    const message = plot.querySelector(`.viewer-error [role="alert"]`)?.textContent
+    let message = plot.querySelector(`.viewer-error [role="alert"]`)?.textContent
     expect(message).toContain(`Badx point 2 has a negative amount`) // the label's text
     expect(markers(plot)).toHaveLength(0)
+    // an unlabeled series is named by its position
+    const unlabeled = await mount_ternary({ series: [...series, { points: bad.points }] })
+    message = unlabeled.querySelector(`.viewer-error [role="alert"]`)?.textContent
+    expect(message).toContain(`Series ${series.length + 1} point 2 has a negative amount`)
   })
 
   test(`a point click or Enter pins its tooltip; it again, empty space or Escape unpin`, async () => {

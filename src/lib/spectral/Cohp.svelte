@@ -171,9 +171,9 @@
     ticks: integrated ? 4 : 5,
   })
   // the DOS shares the energy axis (range, zoom, vertical padding) as in BandsAndDos
-  let clientWidth = $state(1200)
-  let clientHeight = $state(0)
-  const side_by_side = $derived(clientWidth >= MIN_SIDE_BY_SIDE_WIDTH)
+  let client_width = $state(1200)
+  let client_height = $state(0)
+  const side_by_side = $derived(client_width >= MIN_SIDE_BY_SIDE_WIDTH)
   const sync = create_bands_dos_sync({
     band_structs: () => ({}),
     doses: () => shifted_doses ?? {},
@@ -185,7 +185,7 @@
     }),
     dos_props: () => dos_props,
     side_by_side: () => Boolean(doses) && side_by_side,
-    size: () => [clientWidth, clientHeight],
+    size: () => [client_width, client_height],
     data_range: () => [energies[0], energies[energies.length - 1]],
     shared_axis: () => Boolean(doses),
     base_padding: { t: DEFAULT_PLOT_PADDING.t, b: DEFAULT_PLOT_PADDING.b },
@@ -222,8 +222,8 @@
   class={[`cohp-and-dos`, shifted_doses && side_by_side && `side`]}
   style:--side-dos-width="{SIDE_DOS_WIDTH}px"
   style:--linked-tick-font-size={sync.tick_font_size}
-  bind:clientWidth
-  bind:clientHeight
+  bind:clientWidth={client_width}
+  bind:clientHeight={client_height}
 >
   {#if series_data.length > 0}
     {#snippet cohp_tooltip({ x, y, label, series_idx }: ScatterHandlerProps)}

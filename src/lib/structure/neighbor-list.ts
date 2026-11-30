@@ -1,5 +1,5 @@
 import { display_idx } from '#lib/labels.ts'
-import type { Vec3 } from '#lib/math.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import type { AnyStructure, Pbc, Site } from '#lib/structure/index.ts'
 import { numeric_sites, site_count } from '#lib/structure/site.ts'
@@ -781,12 +781,64 @@ export function visit_neighbor_distances(
   neighbor_query_cutoff(structure, cutoff, { pbc }, visit)
 }
 
+type ScanHit = { site: number; shift: Vec3; delta: Vec3; dist: number }
+
+// Every site and periodic image within `radius` of one center by a direct scan (shifts bounded
+// per axis by radius / cell height around the minimum image), nearest first
+function scan_neighbors(
+  lattice: Matrix3x3 | null, // null without periodic axes
+  positions: Float64Array,
+  pbc: Pbc,
+  center: number,
+  radius: number,
+): ScanHit[] {
+  const to_frac = lattice && math.create_cart_to_frac(lattice)
+  const to_cart = lattice && math.create_frac_to_cart(lattice)
+  const reach = lattice && math.frac_cutoff_per_axis(lattice, radius)
+  // at most 2 ceil(reach) + 2 shifts per site and periodic axis, within the cutoff path's budget
+  const n_shifts = (axis: number) => (reach && pbc[axis] ? 2 * Math.ceil(reach[axis]) + 2 : 1)
+  const shifts_per_site = n_shifts(0) * n_shifts(1) * n_shifts(2)
+  if ((shifts_per_site * positions.length) / 3 > MAX_IMAGE_CLOUD) {
+    throw new Error(
+      `neighbor_query: a k-nearest scan to ${radius} A needs ${shifts_per_site} periodic images ` +
+        `per site; refusing past ${MAX_IMAGE_CLOUD}, a cell this thin is likely a unit mix-up`,
+    )
+  }
+  const hits: ScanHit[] = []
+  // scratch: allocating these per site tripled a scan of 300 stragglers x 5k sites
+  const [base, frac, lo, hi] = Array.from({ length: 4 }, (): Vec3 => [0, 0, 0])
+  for (let site = 0; site < positions.length / 3; site++) {
+    for (let axis = 0; axis < 3; axis++)
+      base[axis] = positions[site * 3 + axis] - positions[center * 3 + axis]
+    to_frac?.(base, frac)
+    for (let axis = 0; axis < 3; axis++) {
+      lo[axis] = reach && pbc[axis] ? Math.ceil(-reach[axis] - frac[axis]) : 0
+      hi[axis] = reach && pbc[axis] ? Math.floor(reach[axis] - frac[axis]) : 0
+    }
+    for (let shift_a = lo[0]; shift_a <= hi[0]; shift_a++) {
+      for (let shift_b = lo[1]; shift_b <= hi[1]; shift_b++) {
+        for (let shift_c = lo[2]; shift_c <= hi[2]; shift_c++) {
+          if (site === center && !shift_a && !shift_b && !shift_c) continue
+          const shift: Vec3 = [shift_a, shift_b, shift_c]
+          const delta = to_cart ? math.add(base, to_cart(shift)) : ([...base] as Vec3)
+          const dist_sq = delta[0] ** 2 + delta[1] ** 2 + delta[2] ** 2
+          if (dist_sq <= radius ** 2)
+            hits.push({ site, shift, delta, dist: Math.sqrt(dist_sq) })
+        }
+      }
+    }
+  }
+  return hits.toSorted((left, right) => left.dist - right.dist)
+}
+
 // Geometric neighbor query with periodic images.
 //   neighbor_query(structure, { cutoff })  every neighbor within `cutoff` A
 //   neighbor_query(structure, { k })       the k nearest of each site (fewer only when the
 //                                          whole system holds fewer, e.g. a small molecule)
 // The k search seeds a radius from the number density and grows it 1.4x per pass until no
-// center is short of k or the radius exceeds a few cell heights / the cluster diameter.
+// center is short of k or the radius exceeds a few cell heights / the cluster diameter; a
+// few short centers are scanned on their own instead (see scan_neighbors). Neighbors come
+// nearest first, exact ties in no specified order.
 export function neighbor_query(
   structure: AnyStructure,
   options: NeighborQueryOptions,
@@ -801,29 +853,42 @@ export function neighbor_query(
   }
   const n_sites = site_count(structure)
   if (n_sites === 0) return neighbor_query_cutoff(structure, 1, { pbc, sorted: true })
-  const { total_volume, max_cutoff } = k_search_bounds(
-    structure,
-    order,
-    lattice_pbc_or_throw(structure, pbc),
-  )
+  const lattice_pbc = lattice_pbc_or_throw(structure, pbc)
+  const { total_volume, max_cutoff } = k_search_bounds(structure, order, lattice_pbc)
   const atom_volume = total_volume / n_sites
   // radius of the sphere holding k+1 atoms at the mean density, widened 30% so the first
   // pass usually suffices even for an anisotropic first shell
   let cutoff = 1.3 * ((3 * (order + 1) * atom_volume) / (4 * Math.PI)) ** (1 / 3)
+  const positions = packed_positions(structure)
+  const scan_lattice =
+    `lattice` in structure && lattice_pbc.some(Boolean) ? structure.lattice.matrix : null
   for (;;) {
     const list = neighbor_query_cutoff(structure, cutoff, { pbc, sorted: true })
-    let short = false
-    for (let center = 0; center < n_sites && !short; center++) {
-      short = list.offsets[center + 1] - list.offsets[center] < order
+    const short: number[] = []
+    for (let center = 0; center < n_sites; center++) {
+      if (list.offsets[center + 1] - list.offsets[center] < order) short.push(center)
     }
-    if (short && cutoff < max_cutoff) {
+    // Up to 1 in 16 short centers (an adatom, an evaporated atom) are scanned one by one: growing
+    // every radius until they held k too took 25x as long or overflowed MAX_NEIGHBOR_PAIRS
+    if (cutoff < max_cutoff && (short.length * 16 > n_sites || short.length * n_sites > 4e6)) {
       cutoff = Math.min(cutoff * 1.4, max_cutoff)
       continue
+    }
+    const stragglers = new Map<number, ScanHit[]>()
+    for (const center of cutoff < max_cutoff ? short : []) {
+      let [radius, hits] = [list.cutoff, [] as ScanHit[]]
+      while (hits.length < order && radius < max_cutoff) {
+        radius = Math.min(radius * 1.4, max_cutoff)
+        hits = scan_neighbors(scan_lattice, positions, lattice_pbc, center, radius)
+      }
+      stragglers.set(center, hits)
+      cutoff = Math.max(cutoff, radius)
     }
     // keep the k nearest per center (prefix of each sorted block)
     const offsets = new Int32Array(n_sites + 1)
     for (let center = 0; center < n_sites; center++) {
-      const count = list.offsets[center + 1] - list.offsets[center]
+      const count =
+        stragglers.get(center)?.length ?? list.offsets[center + 1] - list.offsets[center]
       offsets[center + 1] = offsets[center] + Math.min(order, count)
     }
     const total = offsets[n_sites]
@@ -835,6 +900,16 @@ export function neighbor_query(
       const src = list.offsets[center]
       const dst = offsets[center]
       const count = offsets[center + 1] - dst
+      const scanned = stragglers.get(center)
+      if (scanned) {
+        for (const [rank, { site, shift, delta, dist }] of scanned.slice(0, count).entries()) {
+          neighbors[dst + rank] = site
+          images.set(shift, (dst + rank) * 3)
+          deltas.set(delta, (dst + rank) * 3)
+          distances[dst + rank] = dist
+        }
+        continue
+      }
       neighbors.set(list.neighbors.subarray(src, src + count), dst)
       images.set(list.images.subarray(src * 3, (src + count) * 3), dst * 3)
       deltas.set(list.deltas.subarray(src * 3, (src + count) * 3), dst * 3)

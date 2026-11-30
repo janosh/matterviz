@@ -163,13 +163,14 @@ const serialize_frame = <T>(frame_idx: number, serialize: () => T): T => {
 
 // Serialize an inclusive frame range as multi-frame extXYZ. Only the emitted text is retained,
 // so a lazily-loaded trajectory can be exported without holding every decoded frame at once.
+// A Blob of per-frame texts, as one string tops out near 512 MB (10k frames of 1k atoms).
 export async function serialize_extxyz_frame_range(
   start_frame: number,
   end_frame: number,
   resolve_frame: TrajectoryFrameResolver,
   on_progress?: (completed: number, total: number) => void,
   signal?: AbortSignal,
-): Promise<string> {
+): Promise<Blob> {
   const chunks: string[] = []
   for await (const [frame_idx, frame] of iter_export_frames(
     start_frame,
@@ -178,8 +179,8 @@ export async function serialize_extxyz_frame_range(
     on_progress,
     signal,
   ))
-    chunks.push(serialize_frame(frame_idx, () => trajectory_frame_to_extxyz_str(frame)))
-  return `${chunks.join(`\n`)}\n`
+    chunks.push(`${serialize_frame(frame_idx, () => trajectory_frame_to_extxyz_str(frame))}\n`)
+  return new Blob(chunks)
 }
 
 // Build a ZIP of one numbered POSCAR per frame over the inclusive range.

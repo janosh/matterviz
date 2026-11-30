@@ -54,6 +54,7 @@
   import { SHORTCUTS } from '#lib/shortcuts.ts'
   import { shortcut_title } from 'svelte-widgets/shortcuts'
   import { ToolbarMenu } from '#lib/overlays/index.ts'
+  import { create_viewer_panes } from '#lib/overlays/viewer-panes.svelte.ts'
   import PaneDivider from 'svelte-widgets/SplitPane.svelte'
   import SequenceControlBar from '#lib/layout/SequenceControlBar.svelte'
   import SequenceControls from 'svelte-widgets/SequenceControls.svelte'
@@ -335,7 +336,7 @@
     trajectory_controls?: Snippet<[ControlsProps]>
     // Extra actions beside the default playback controls.
     extra_controls?: Snippet
-    // The one floating pane that is open (structure controls, info, analyses, export)
+    // The focused floating pane (controls, info, analyses, export); pinned ones stay beside it
     active_pane?: TrajectoryPane | null
     // The data inspector, a resizable sidebar beside the structure and plot. Not a
     // floating pane, so it stays open beside whichever pane is active. Hiding its
@@ -574,8 +575,9 @@
     // own channels from the source, independently of this display packet.
     if (
       inspector_shown ||
-      structure_pane === `info` ||
-      structure_pane === `export` ||
+      ([`info`, `export`] as const).some(
+        (pane) => structure_pane === pane || structure_pinned.has(pane),
+      ) ||
       structure_props.children ||
       structure_props.on_camera_move ||
       structure_props.on_camera_reset ||
@@ -939,6 +941,7 @@
   let analysis_menu_open = $state(false)
   // Structure's own info/export panes; its controls pane is this viewer's `controls` pane
   let structure_pane = $state<Exclude<StructurePane, `controls`> | null>(null)
+  const structure_pinned = new SvelteSet<StructurePane>()
   let scatter_controls_open = $derived(scatter_props.controls_open ?? false)
   let hidden_elements = $state(new SvelteSet<ElementSymbol>())
   // Lazy runs append warnings as later reads hit them
@@ -952,12 +955,14 @@
       : parse_warnings_notice([...parse_warnings, ...session.skip_warnings]),
   )
 
-  const set_pane_open = (pane: TrajectoryPane, open: boolean): void => {
-    if (open) active_pane = pane
-    else if (active_pane === pane) active_pane = null
-  }
-  // setter half of a `bind:pane_open={getter, setter}` pair
-  const pane_setter = (pane: TrajectoryPane) => (open: boolean) => set_pane_open(pane, open)
+  const pinned_panes = new SvelteSet<TrajectoryPane>()
+  // Both are worked on beside the viewer (orbiting the camera, scrubbing), so open pinned
+  const { is_pane_open, set_pane_open, pane_setter, pin_of } =
+    create_viewer_panes<TrajectoryPane>(
+      { get: () => active_pane, set: (pane) => (active_pane = pane) },
+      () => pinned_panes,
+      [`flight`, `hotspots`],
+    )
 
   // === trails ===
   let trail_stream = $state.raw<TrajectoryPositionStream | null>(null)
@@ -1371,7 +1376,7 @@
   )
   // The data inspector is a sidebar with its own open state, the other analyses floating panes
   const analysis_open = (pane: (typeof ANALYSES)[number][`pane`]): boolean =>
-    pane === `data-inspector` ? data_inspector_open : active_pane === pane
+    pane === `data-inspector` ? data_inspector_open : is_pane_open(pane)
   // hidden analyses don't count: the data inspector can be open where its entry is hidden
   let any_analysis_open = $derived(visible_analyses.some((entry) => analysis_open(entry.pane)))
 </script>
@@ -1400,7 +1405,8 @@
   class:active={player.is_playing ||
     structure_pane !== null ||
     scatter_controls_open ||
-    active_pane !== null}
+    active_pane !== null ||
+    pinned_panes.size + structure_pinned.size > 0}
   bind:this={wrapper}
   bind:clientWidth={width}
   bind:clientHeight={height}
@@ -1667,7 +1673,8 @@
               {current_step_idx}
               property_rows={session.property_rows}
               properties_complete={session.properties_complete}
-              bind:pane_open={() => active_pane === `info`, pane_setter(`info`)}
+              bind:pane_open={() => is_pane_open(`info`), pane_setter(`info`)}
+              pin={pin_of(`info`)}
               {pane_props}
               shortcut_scopes={[
                 `viewer`,
@@ -1678,8 +1685,9 @@
           {/if}
           {#if controls_config.visible(`export-pane`)}
             <TrajectoryExportPane
-              bind:export_pane_open={() => active_pane === `export`, pane_setter(`export`)}
-              bind:flight_pane_open={() => active_pane === `flight`, pane_setter(`flight`)}
+              bind:export_pane_open={() => is_pane_open(`export`), pane_setter(`export`)}
+              bind:flight_pane_open={() => is_pane_open(`flight`), pane_setter(`flight`)}
+              {pin_of}
               run={trajectory}
               {wrapper}
               {current_step_idx}
@@ -1725,7 +1733,7 @@
                   onclick={() => {
                     if (entry.pane === `data-inspector`)
                       data_inspector_open = !data_inspector_open
-                    else set_pane_open(entry.pane, active_pane !== entry.pane)
+                    else set_pane_open(entry.pane, !is_pane_open(entry.pane))
                     analysis_menu_open = false
                   }}
                 >
@@ -1737,7 +1745,8 @@
                 {#each analysis_panes as [pane, AnalysisPane, props] (pane)}
                   <AnalysisPane
                     {...props}
-                    bind:pane_open={() => active_pane === pane, pane_setter(pane)}
+                    bind:pane_open={() => is_pane_open(pane), pane_setter(pane)}
+                    pin={pin_of(pane)}
                   />
                 {/each}
                 <!-- Outside the loop: its playhead follows every frame, and a new props object
@@ -1751,14 +1760,15 @@
                       hover ? scene_site_indices(hover.atom_indices, current_frame) : [],
                     )}
                   bind:pane_open={
-                    () => active_pane === `structure-id`, pane_setter(`structure-id`)
+                    () => is_pane_open(`structure-id`), pane_setter(`structure-id`)
                   }
+                  pin={pin_of(`structure-id`)}
                 />
                 <TrajectoryHotspotPane
                   bind:scale={hotspot_numeric_scale}
                   bind:cutaway={hotspot_cutaway}
                   bind:cloud={hotspot_cloud}
-                  persistent
+                  pin={pin_of(`hotspots`)}
                   max_width="42em"
                   run={trajectory}
                   current_frame_idx={current_step_idx}
@@ -1768,7 +1778,7 @@
                   bind:metric={hotspot_metric}
                   bind:min_atoms={hotspot_min_atoms}
                   bind:threshold={hotspot_threshold}
-                  bind:pane_open={() => active_pane === `hotspots`, pane_setter(`hotspots`)}
+                  bind:pane_open={() => is_pane_open(`hotspots`), pane_setter(`hotspots`)}
                   pane_props={{
                     style: `--pane-max-height: var(--traj-pane-max-height); --pane-width: min(42em, calc(100vw - 3em))`,
                   }}
@@ -1946,7 +1956,7 @@
               (pane) => {
                 // Both export panes plan the same flight, synchronized to MD playback.
                 if (pane === `flight`) {
-                  active_pane = `flight`
+                  set_pane_open(`flight`, true)
                   structure_pane = null
                   return
                 }
@@ -1955,6 +1965,7 @@
               }
             }
             bind:hidden_elements
+            pinned_panes={structure_pinned}
             bind:selected_sites
             bind:highlighted_sites
             site_sidebar={false}
@@ -2294,8 +2305,8 @@
   button.filename {
     align-items: center;
     white-space: nowrap;
-    padding: var(--trajectory-filename-padding, 3pt 4pt);
-    border-radius: var(--trajectory-filename-border-radius, var(--border-radius, 3pt));
+    padding: var(--traj-filename-padding, 3pt 4pt);
+    border-radius: var(--traj-filename-border-radius, var(--border-radius, 3pt));
     max-width: min(250px, 20cqw);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2374,7 +2385,7 @@
     background: var(--dropzone-bg);
     :where(p) {
       color: var(--text-color-muted);
-      max-width: var(--trajectory-empty-state-max-width, 500px);
+      max-width: var(--traj-empty-state-max-width, 500px);
       margin-inline: auto;
     }
   }

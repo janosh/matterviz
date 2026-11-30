@@ -1,9 +1,10 @@
 <script lang="ts">
   // A band structure's k-path in a reciprocal-space scene (Brillouin zone, Fermi surface) with
   // symmetry-point labels, hovered k-point and tinted hovered/highlighted segments. Hovering the
-  // path or a label reports the nearer q-point index, so a band plot beside it can mark it.
+  // path or a label reports the nearer q-point and the pointer position (on_kpath_hover), so a
+  // band plot beside it can mark it.
   import { HIGHLIGHT } from '#lib/colors/index.ts'
-  import type { Point2D, Vec2, Vec3 } from '#lib/math.ts'
+  import type { Vec2, Vec3 } from '#lib/math.ts'
   import * as math from '#lib/math.ts'
   import { SceneLabel } from '#lib/scene/index.ts'
   import type {
@@ -22,7 +23,7 @@
     MeshStandardMaterial,
     SphereGeometry,
   } from 'three/webgpu'
-  import type { KPathData } from './types.ts'
+  import type { KPathData, KPathHover } from './types.ts'
   import type { Attachment } from 'svelte/attachments'
   import { on } from 'svelte/events'
   import {
@@ -51,7 +52,7 @@
     k_markers?: { position: Vec3; color: string }[]
     hovered_qpoint_index?: number | null
     highlighted_qpoint_range?: Vec2 | null
-    on_kpath_hover?: (qpoint_index: number | null, screen_position?: Point2D) => void
+    on_kpath_hover?: (hover: KPathHover | null) => void // null on leave
     // a click on the path or a symmetry label, with the q-point it hit (e.g. to select it)
     on_kpath_click?: (qpoint_index: number) => void
     // the host scene's scene_interactivity().touch_hover, so a tap on the path shows its tooltip
@@ -149,9 +150,13 @@
   // while hovered clears the hover here, or the parent keeps a stale q-point. Null, as the old
   // index may name another k-point on the new path; the next pointer move reports the new one.
   let reported_qpoint: number | null = null
-  const report_hover = (qpoint_idx: number | null, pointer?: PointerEvent) => {
+  const report_hover = (qpoint_idx: number, { clientX: x, clientY: y }: PointerEvent) => {
     reported_qpoint = qpoint_idx
-    on_kpath_hover?.(qpoint_idx, pointer && { x: pointer.clientX, y: pointer.clientY })
+    on_kpath_hover?.({ qpoint_index: qpoint_idx, position: { x, y } })
+  }
+  const report_leave = () => {
+    reported_qpoint = null
+    on_kpath_hover?.(null)
   }
   $effect(() => {
     const { line, proxy } = kpath_meshes
@@ -163,7 +168,7 @@
   $effect(() => {
     void k_path_segs
     return () => {
-      if (reported_qpoint !== null) report_hover(null)
+      if (reported_qpoint !== null) report_leave()
     }
   })
   // tint the (up to two) segments touching the hovered q-point, then the highlighted stretch
@@ -223,7 +228,7 @@
     dispose={false}
     {...touch_hover({
       onpointermove: handle_kpath_hover,
-      onpointerleave: () => report_hover(null),
+      onpointerleave: report_leave,
       onclick: handle_kpath_click,
     })}
   />
@@ -248,7 +253,7 @@
       style:font-weight={highlighted ? `bold` : null}
       style="padding: 0 3px; border-radius: 2px; color: white; text-shadow: 0 0 2px rgba(0, 0, 0, 0.8)"
       onpointerenter={(event) => report_hover(qpoint_idx, event)}
-      onpointerleave={() => report_hover(null)}
+      onpointerleave={report_leave}
       {@attach label_events(qpoint_idx)}
     >
       {labels.join(` | `)}

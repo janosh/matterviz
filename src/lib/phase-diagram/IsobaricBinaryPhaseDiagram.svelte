@@ -8,7 +8,8 @@
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
   import { file_drop_zone } from '#lib/io/file-drop.ts'
   import type { FileLoadCallback, FileLoadData } from '#lib/io/types.ts'
-  import { type D3SymbolName, humanize, symbol_map } from '#lib/labels.ts'
+  import type { D3SymbolName } from '#lib/labels.ts'
+  import { format_tick_values, humanize, subscript_runs, symbol_map } from '#lib/labels.ts'
   import { symbol } from 'd3-shape'
   import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.ts'
   import { ViewerChrome } from '#lib/layout/index.ts'
@@ -16,18 +17,20 @@
   import {
     array_extent,
     compute_bounding_box_2d,
+    in_range,
     polygon_centroid,
     polygon_label_point,
     polygon_signed_area,
     type Vec2,
   } from '#lib/math.ts'
   import { type AxisConfig, PlotTooltip } from '#lib/plot/index.ts'
+  import { generate_ticks, get_tick_label } from '#lib/plot/core/scales.ts'
   import InsetLegend from '#lib/plot/core/components/InsetLegend.svelte'
   import type { LegendConfig, LegendItem } from '#lib/plot/core/types.ts'
   import { error_bar_path } from '#lib/plot/core/error-bars.ts'
   import { viewer_keys } from 'svelte-widgets/attachments'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
-  import { scaleLinear } from 'd3-scale'
+  import { type ScaleLinear, scaleLinear } from 'd3-scale'
   import { type Snippet, untrack } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import { SvelteSet } from 'svelte/reactivity'
@@ -416,12 +419,29 @@
       .range([bottom, top]),
   )
 
-  const tick_count = (axis: AxisConfig, fallback: number): number =>
-    typeof axis.ticks === `number` ? axis.ticks : fallback
-  const x_ticks = $derived(x_scale.ticks(tick_count(x_axis, PHASE_DIAGRAM_DEFAULTS.x_ticks)))
+  // ticks resolved like other plots' (positions, label map, count, step), culled to the range
+  const axis_ticks = (
+    { ticks }: AxisConfig,
+    scale: ScaleLinear<number, number>,
+    default_count: number,
+    format?: string,
+  ): number[] => {
+    const domain = scale.domain() as Vec2
+    return generate_ticks(domain, `linear`, ticks, scale, { default_count, format }).filter(
+      (value) => in_range(value, domain),
+    )
+  }
+  const x_ticks = $derived(axis_ticks(x_axis, x_scale, PHASE_DIAGRAM_DEFAULTS.x_ticks))
+  const y_format = $derived(y_axis.format ?? `.0f`) // whole degrees unless set
   const y_ticks = $derived(
-    y_scale_display.ticks(tick_count(y_axis, PHASE_DIAGRAM_DEFAULTS.y_ticks)),
+    axis_ticks(y_axis, y_scale_display, PHASE_DIAGRAM_DEFAULTS.y_ticks, y_format),
   )
+  // but 500 and 500.2 (or a window without whole degrees) must not print alike
+  const y_tick_labels = $derived.by(() => {
+    const label_format = y_axis.format ?? (y_ticks.every(Number.isInteger) ? `.0f` : null)
+    if (!label_format) return format_tick_values(y_ticks)
+    return y_ticks.map((tick) => format_num(tick, label_format))
+  })
 
   const regions = $derived(data.regions)
   const label_of = $derived(phase_labeler(data))
@@ -1317,7 +1337,7 @@
       {controls_config}
       bind:fullscreen
       {wrapper}
-      fullscreen_bg_css_var="--phase-diagram-bg-fullscreen"
+      fullscreen_bg_css_var="--pd-bg-fullscreen"
       style="--viewer-buttons-top: var(--ctrl-btn-top, 30px); --viewer-buttons-right: var(--ctrl-btn-right, 20px)"
     >
       {#if controls_config.visible(`controls`)}
@@ -1370,6 +1390,11 @@
       {/if}
     </ViewerChrome>
 
+    <!-- outside the svg so figure exports don't carry the instructions -->
+    <p id="{gradient_uid}-help" hidden>
+      Use mouse to explore phases. Click to pin tooltip, double-click to copy data, shift+click
+      to set an isopleth. Press E to export, M for a magnifier, I for an isopleth.
+    </p>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <svg
@@ -1386,7 +1411,8 @@
         ? `crosshair`
         : `default`}; touch-action: none"
       role="application"
-      aria-label="Binary phase diagram. Use mouse to explore phases. Click to pin tooltip, double-click to copy data, shift+click to set an isopleth. Press E to export, M for a magnifier, I for an isopleth."
+      aria-label="{component_a}-{component_b} binary phase diagram"
+      aria-describedby="{gradient_uid}-help"
     >
       <defs>
         <!-- zoomed axes (x_axis/y_axis.range) must not paint data over the axes and margins -->
@@ -1716,7 +1742,11 @@
               font-weight="bold"
               class="halo"
             >
-              {point.marker_label}
+              <!-- subscripts shifted by dy and back (0.4 * 0.75em): resvg ignores baseline-shift -->
+              {#each subscript_runs(point.marker_label) as { text, sub }, idx (idx)}<tspan
+                  dy={sub ? `0.4em` : idx ? `-0.3em` : null}
+                  font-size={sub ? `0.75em` : null}>{text}</tspan
+                >{/each}
             </text>
           {/each}
         </g>
@@ -1855,7 +1885,8 @@
               fill={merged_config.colors.text}
               font-size={merged_config.font_size}
             >
-              {format_composition(tick, comp_unit, false)}
+              {get_tick_label(tick, x_axis.ticks) ??
+                format_composition(tick, comp_unit, false)}
             </text>
           </g>
         {/each}
@@ -1866,7 +1897,7 @@
           fill={merged_config.colors.text}
           font-size={merged_config.font_size + 2}
         >
-          {@html sanitize_svg(x_axis.label || default_x_axis_label)}
+          {@html sanitize_svg(x_axis.label ?? default_x_axis_label)}
         </text>
       </g>
 
@@ -1879,7 +1910,7 @@
           stroke={merged_config.colors.axis}
           stroke-width={1}
         />
-        {#each y_ticks as tick (tick)}
+        {#each y_ticks as tick, tick_idx (tick)}
           <g transform="translate({left}, {y_scale_display(tick)})">
             <line x2={-6} stroke={merged_config.colors.axis} />
             <text
@@ -1889,7 +1920,7 @@
               fill={merged_config.colors.text}
               font-size={merged_config.font_size}
             >
-              {format_num(tick, `.0f`)}
+              {get_tick_label(tick, y_axis.ticks) ?? y_tick_labels[tick_idx]}
             </text>
           </g>
         {/each}
@@ -1901,7 +1932,7 @@
           fill={merged_config.colors.text}
           font-size={merged_config.font_size + 2}
         >
-          {@html sanitize_svg(y_axis.label || `Temperature (${temp_unit})`)}
+          {@html sanitize_svg(y_axis.label ?? `Temperature (${temp_unit})`)}
         </text>
       </g>
 
@@ -1910,7 +1941,7 @@
         {#each [component_a_svg, component_b_svg] as svg, idx (idx)}
           <text
             x={idx === 0 ? left : right}
-            y={bottom + 45}
+            y={height - 10}
             text-anchor="middle"
             fill={merged_config.colors.text}
             font-size={merged_config.font_size + 2}
@@ -1983,19 +2014,20 @@
   .binary-phase-diagram:not(:focus-visible) {
     outline: none;
   }
-  .binary-phase-diagram {
+  /* div only: the svg shares the class (export lookups) and a floor here would stretch it */
+  div.binary-phase-diagram {
     position: relative;
     width: 100%;
     height: 100%;
-    min-height: 400px;
+    min-height: var(--pd-min-height, 400px); /* 0 lets a caller's own height apply */
     aspect-ratio: 6 / 5; /* Default aspect ratio matching 600x500 */
     background: var(--pd-bg, transparent);
     container-type: inline-size;
     &.fullscreen {
-      background: var(--phase-diagram-bg-fullscreen, var(--page-bg, #1a1a2e)) !important;
+      background: var(--pd-bg-fullscreen, var(--page-bg, #1a1a2e)) !important;
     }
     @container (max-width: 500px) {
-      min-height: 300px;
+      min-height: min(300px, var(--pd-min-height, 300px)); /* never raise a caller's floor */
     }
   }
   .phase-regions path {

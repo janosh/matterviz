@@ -966,14 +966,18 @@ describe(`virtualization`, () => {
   // Unmeasured (happy-dom has no layout), a window holds its overscan or min_window tracks
   const side = Math.sqrt(VIRTUAL_CELL_THRESHOLD)
   test.each([
-    [`unset at the threshold renders every cell`, side, undefined, side ** 2],
-    [`unset past the threshold windows`, side + 1, undefined, 3 ** 2],
-    [`false never windows`, side + 1, false, (side + 1) ** 2],
-    [`an object tunes the window`, 10, { overscan: 1, min_window: 5 }, 5 ** 2],
-  ] as const)(`virtual %s`, (_desc, n_items, virtual, n_cells) => {
+    [`unset at the threshold renders every cell`, side, undefined, ``, side ** 2],
+    [`unset past the threshold windows`, side + 1, undefined, ``, 3 ** 2],
+    [`unset counts the items a search hides`, side + 1, undefined, `I1`, 3 ** 2],
+    [`false never windows`, side + 1, false, ``, (side + 1) ** 2],
+    [`an object tunes the window`, 10, { overscan: 1, min_window: 5 }, ``, 5 ** 2],
+  ] as const)(`virtual %s`, (_desc, n_items, virtual, search_query, n_cells) => {
     const items = Array.from({ length: n_items }, (_unused, idx) => `I${idx}`)
-    mount_matrix({ x: items, y: items, values: items.map(() => items.map(() => 1)), virtual })
+    const values = items.map(() => items.map(() => 1))
+    mount_matrix({ x: items, y: items, values, virtual, search_query })
     expect(query_all(`.cell[data-x]`)).toHaveLength(n_cells)
+    // a windowing grid caps its height (CSS class `virtual`), else a tall one renders every row
+    expect(query_all(`.grid.virtual`)).toHaveLength(n_cells < n_items ** 2 ? 1 : 0)
   })
 
   test.each([`auto`, `robust`] as const)(

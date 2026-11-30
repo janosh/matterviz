@@ -234,9 +234,13 @@
     const rug_len = Math.min(config.size, 10)
     const dir = side === `top` || side === `left` ? -1 : 1
     const tick_end = baseline + dir * rug_len
+    // one segment per quarter pixel: ticks share a stroke, so overlapping ones never darkened
+    const drawn_slots = new Set<number>()
     for (const position of data.positions) {
       const pixel_x = pos_scale(position)
-      if (!isFinite(pixel_x)) continue
+      const slot = Math.round(pixel_x * 4)
+      if (!isFinite(pixel_x) || drawn_slots.has(slot)) continue
+      drawn_slots.add(slot)
       base.line_path += is_x
         ? `M${pixel_x} ${baseline}L${pixel_x} ${tick_end}`
         : `M${baseline} ${pixel_x}L${tick_end} ${pixel_x}`

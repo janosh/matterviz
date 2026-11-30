@@ -104,9 +104,9 @@
 <p>
   Full 118-element matrix colored by |&Delta;EN|. Elements without electronegativity data
   (noble gases, some superheavy) are auto-hidden with <code>hide_empty="compact"</code>. Hover
-  for tooltips, click cells for details. Past 2500 cells the grid virtualizes on its own, but
-  at the default 6px tile the whole ~103&times;103 grid fits on screen at most window sizes, so
-  all ~10k cells are mounted.
+  for tooltips, click cells for details. Past 2500 cells the grid virtualizes on its own in a
+  scroll box up to 70vh tall, so it mounts only the rows in view; on tall windows the whole
+  ~103&times;103 grid fits and all ~10k cells mount.
 </p>
 
 <LazyMount

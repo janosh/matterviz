@@ -11,6 +11,8 @@ const fixed_width_measure =
     ascent: font.font_size * 0.8,
     descent: font.font_size * 0.2,
     height: font.font_size,
+    ink_ascent: font.font_size * 0.8,
+    ink_descent: font.font_size * 0.2,
     source: `fallback`,
   })
 

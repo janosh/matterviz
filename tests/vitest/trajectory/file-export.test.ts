@@ -217,7 +217,12 @@ describe(`serialize_extxyz_frame_range`, () => {
   test(`round-trips full and sub-ranges through the trajectory parser`, async () => {
     const on_progress = vi.fn()
     const async_resolver = make_async_resolver()
-    const text = await serialize_extxyz_frame_range(0, 2, async_resolver, on_progress)
+    // a Blob of per-frame parts: one joined string caps the export near 512 MB
+    const blob = await serialize_extxyz_frame_range(0, 2, async_resolver, on_progress)
+    const text = await blob.text()
+    expect(text).toBe(
+      frames.map((frame) => `${trajectory_frame_to_extxyz_str(frame)}\n`).join(``),
+    )
     expect(async_resolver.mock.calls.map(([idx]) => idx)).toEqual([0, 1, 2])
     // oxfmt-ignore
     expect(on_progress.mock.calls).toEqual([[1, 3], [2, 3], [3, 3]])
@@ -226,7 +231,7 @@ describe(`serialize_extxyz_frame_range`, () => {
     expect(reparsed.map((frame) => frame.step)).toEqual([0, 5, 9])
     expect(reparsed.map((frame) => frame.metadata?.energy)).toEqual([-10.5, -11.25, -11.5])
     expect(reparsed[2].structure.sites[0].xyz[0]).toBeCloseTo(0.2, 6)
-    const sub_range = await serialize_extxyz_frame_range(1, 2, resolver)
+    const sub_range = await (await serialize_extxyz_frame_range(1, 2, resolver)).text()
     expect(parse_exported_frames(sub_range).map((frame) => frame.step)).toEqual([5, 9])
   })
 
@@ -513,9 +518,11 @@ describe(`TrajectoryExportPane property export`, () => {
     await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(1))
     const [content, ...saved_as] = vi.mocked(download).mock.calls[0]
     if (file.length) expect(saved_as).toEqual(file)
-    if (typeof content !== `string`)
-      throw new TypeError(`expected text, got ${typeof content}`)
-    return content.split(`\n`)
+    // extXYZ alone is a Blob of text parts (a long run's text outgrows one string)
+    const is_extxyz = content instanceof Blob && String(saved_as[0]).endsWith(`.extxyz`)
+    const text = is_extxyz ? await content.text() : content
+    if (typeof text !== `string`) throw new TypeError(`expected text, got ${typeof content}`)
+    return text.split(`\n`)
   }
 
   // POSCAR cannot write a frame without a cell, so the button refuses before the click rather

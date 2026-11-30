@@ -30,6 +30,23 @@ export interface MarkerStyle {
   stroke_opacity: number
 }
 
+type MarkerShape = Pick<MarkerStyle, `radius` | `symbol_type`> & {
+  symbol_size?: number | null
+}
+
+// An unset symbol draws a circle (ScatterPoint's and canvas' default)
+const is_circle = ({ symbol_type, symbol_size }: MarkerShape): boolean =>
+  (symbol_type === undefined || symbol_type === `Circle`) && symbol_size == null
+
+// How far a marker reaches from its center, stroke aside: a circle's radius (d3 draws a sized
+// one at sqrt(area / pi)), else the side of a square of its d3 area
+export const marker_reach = ({ radius, symbol_type, symbol_size }: MarkerShape): number => {
+  const area = symbol_size ?? Math.PI * radius ** 2
+  return Math.sqrt(
+    symbol_type === undefined || symbol_type === `Circle` ? area / Math.PI : area,
+  )
+}
+
 // Markers as parallel arrays: a frame of a million points fills three typed arrays and one
 // array of shared style references rather than a million objects for the GC to trace.
 // `opacity` is legend-hover dimming, 1 when not dimmed.
@@ -133,9 +150,6 @@ const same_style = (batch: MarkerBatch, idx: number, other: number): boolean => 
   )
 }
 
-const is_circle = ({ symbol_type, symbol_size }: MarkerStyle): boolean =>
-  (symbol_type === undefined || symbol_type === `Circle`) && symbol_size == null
-
 const valid_marker = ({ cx, cy, style }: MarkerBatch, idx: number): boolean => {
   const size = style[idx].symbol_size ?? style[idx].radius
   return (
@@ -172,9 +186,7 @@ const sprite_for = (
   // half-extent: circle radius, or a symbol's bounding radius (d3 sizes are areas), plus the stroke's reach (round
   // for circles, up to a miter at symbol vertices) and an antialias pixel
   const circle = is_circle(style)
-  const shape_radius = circle
-    ? style.radius
-    : Math.sqrt(style.symbol_size ?? Math.PI * style.radius ** 2)
+  const shape_radius = marker_reach(style)
   const stroke_reach =
     paint.stroke_alpha > 0 ? (paint.line_width / 2) * (circle ? 1 : MITER_LIMIT) : 0
   const half = shape_radius + stroke_reach + 1

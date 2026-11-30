@@ -12,6 +12,7 @@ import {
   parse_warnings_notice,
   zero_if_negligible,
   superscript_digits,
+  subscript_runs,
   symbol_map,
   symbol_names,
   trajectory_property_config,
@@ -233,4 +234,17 @@ test.each([
   [[`a`, `b`, `c`, `d`, `e`, `f`, `g`], `7 parse warnings: a; b; c; d; e (and 2 more)`],
 ])(`parse_warnings_notice(%j) → %s`, (warnings, expected) => {
   expect(parse_warnings_notice(warnings)).toBe(expected)
+})
+
+// subscript runs prefixed _ (plain ones never adjacent, so the split is lossless)
+test.each([
+  [`Tₘ(Al)`, [`T`, `_m`, `(Al)`]],
+  [`H₂O²`, [`H`, `_2`, `O²`]],
+  [`x₁₀`, [`x`, `_10`]],
+  [`ₐb`, [`_a`, `b`]],
+  [`plain`, [`plain`]],
+  [``, []],
+])(`subscript_runs(%s) → %j`, (input, expected) => {
+  const runs = subscript_runs(input).map(({ text, sub }) => (sub ? `_${text}` : text))
+  expect(runs).toEqual(expected)
 })

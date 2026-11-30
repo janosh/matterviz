@@ -5,10 +5,13 @@
   import ShortcutsList from 'svelte-widgets/ShortcutsList.svelte'
   import { host } from '#lib/host.ts'
   import { shortcut_entries, type ShortcutScope } from '#lib/shortcuts.ts'
+  import type { PanePin } from './viewer-panes.svelte.ts'
 
   let {
     open = $bindable(false),
     pane = $bindable(null),
+    persistent = false,
+    pin,
     pane_name,
     class_prefix,
     toggle_props = {},
@@ -27,6 +30,7 @@
     pane_name: string
     class_prefix: string
     closed_icon: IconData
+    pin?: PanePin // the owning viewer's pin state, overrides `persistent`
     // The owning viewer's keyboard shortcuts, listed at the bottom of the pane
     shortcut_scopes?: readonly ShortcutScope[]
     children?: Snippet
@@ -203,6 +207,9 @@
 <DraggablePane
   bind:open
   bind:pane
+  bind:persistent={
+    () => pin?.get() ?? persistent, (pinned) => (pin ? pin.set(pinned) : (persistent = pinned))
+  }
   bind:has_been_dragged
   toggle_props={{
     title: `${open ? `Close` : `Open`} ${pane_name}`,

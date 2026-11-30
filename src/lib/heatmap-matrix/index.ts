@@ -77,7 +77,8 @@ type ElementAxisOrdering =
 // #lib star exports, so new names must stay unique there.
 // Fits unset color_scale.value_range ends. auto: data min/max; robust: 2nd-98th percentile
 export type HeatmapDomainMode = `auto` | `robust`
-// Visible cells past which HeatmapMatrix windows its grid unless `virtual` says otherwise
+// Cells (all x_items times y_items, before search or hide_empty) past which HeatmapMatrix
+// windows its grid unless `virtual` says otherwise
 export const VIRTUAL_CELL_THRESHOLD = 2500
 export type SymmetricMode = false | `lower` | `upper`
 

@@ -338,10 +338,12 @@ const find_objects = <Ctor extends new (...args: never[]) => Object3D>(
 
 // Default ticks follow each box edge's drawn length: user z is half as long as x and y, so it
 // gets ~half the labels instead of crowding them (the surface demo's z range read
-// −0.2, −0.1, …, 0.4 on the short edge). An explicit count still wins.
-test.each([
+// −0.2, −0.1, …, 0.4 on the short edge). An explicit count still wins, and explicit positions
+// outside the axis range draw no label hanging off the box.
+test.each<[number | number[] | undefined, string[]]>([
   [undefined, [`−0.2`, `0`, `0.2`, `0.4`]],
   [8, [`−0.2`, `−0.1`, `0`, `0.1`, `0.2`, `0.3`, `0.4`]],
+  [[-0.6, 0, 0.6], [`0`]],
 ])(`z ticks=%s on the short edge read %j`, (ticks, expected) => {
   const { unmount_scene } = mount_scene((anchor) =>
     ScatterPlot3DScene(anchor, {

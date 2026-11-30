@@ -14,6 +14,7 @@ import type {
 import type { FacetLayoutContext } from '#lib/plot/core/facets.ts'
 import { place_tooltip } from '#lib/plot/core/decorations/tooltip.ts'
 import { level_densities } from '#lib/plot/core/density-contours.ts'
+import { estimate_label_size } from '#lib/plot/core/utils/label-placement.ts'
 import { rects_overlap, type Rect, type Sides } from '#lib/plot/core/layout.ts'
 import { SETTLE_MS } from '#lib/plot/core/settling-tween.svelte.ts'
 import * as scales from '#lib/plot/core/scales.ts'
@@ -22,7 +23,7 @@ import { SvelteSet } from 'svelte/reactivity'
 import { rgb } from 'd3-color'
 import { scaleSequentialLog } from 'd3-scale'
 import { interpolateViridis } from 'd3-scale-chromatic'
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   bind_props,
   click_export,
@@ -36,6 +37,7 @@ import {
   marker_fill,
   marker_position,
   mock_canvas_context,
+  mock_fullscreen,
   mount_sized,
   mouse,
   one_tab_stop,
@@ -2481,29 +2483,94 @@ describe(`ScatterPlot`, () => {
     },
   )
 
+  const unit_plot = {
+    x_axis: { range: [0, 1] as Vec2 },
+    y_axis: { range: [0, 1] as Vec2 },
+    ...bare,
+  }
+  const auto_label = (label: { text: string; font_size?: string }) => ({
+    x: [0.5],
+    y: [0.5],
+    point_label: { ...label, auto_placement: true },
+  })
+  const label_xy = (plot: HTMLElement) => {
+    const text = query(plot, `text.label-text`)
+    return [`x`, `y`].map((attr) => Number(text.getAttribute(attr)))
+  }
+
   test(`cold-solves labels after placement config changes`, async () => {
     const props = $state({
-      series: [
-        {
-          x: [0.5],
-          y: [0.5],
-          point_label: { text: `A`, auto_placement: true, font_size: `10px` },
-        },
-      ],
-      x_axis: { range: [0, 1] as Vec2 },
-      y_axis: { range: [0, 1] as Vec2 },
+      series: [auto_label({ text: `A`, font_size: `10px` })],
       label_placement_config: { sa_iterations: 0, candidate_gap: 0 },
-      ...bare,
+      ...unit_plot,
     })
     const plot = await mount_sized_scatter_plot(props)
-    const label_offset = () => {
-      const label = query(plot, `text.label-text`)
-      return { x: Number(label.getAttribute(`x`)), y: Number(label.getAttribute(`y`)) }
-    }
-    const initial_offset = label_offset()
+    const initial_offset = label_xy(plot)
     props.label_placement_config = { sa_iterations: 0, candidate_gap: 100 }
     await tick()
-    expect(label_offset()).not.toEqual(initial_offset)
+    expect(label_xy(plot)).not.toEqual(initial_offset)
+  })
+
+  // with no gap, an auto label box's nearest point to its marker's centre lies on its edge
+  const label_gap = (plot: HTMLElement, text: string, font_size: string) => {
+    const [offset_x, offset_y] = label_xy(plot)
+    const { width, height } = estimate_label_size(text, font_size, undefined, 20)
+    const near_x = Math.max(offset_x - width / 2, Math.min(0, offset_x + width / 2))
+    const near_y = Math.max(offset_y - height / 2, Math.min(0, offset_y + height / 2))
+    return Math.hypot(near_x, near_y)
+  }
+
+  // the placer sizes markers as drawn: a size_values radius, not point_style's default 3 px
+  test(`auto labels start at the edge of size-scaled markers`, async () => {
+    const plot = await mount_sized_scatter_plot({
+      series: [{ ...auto_label({ text: `A`, font_size: `10px` }), size_values: [1] }],
+      size_scale: { radius_range: [20, 20] },
+      label_placement_config: { sa_iterations: 0, candidate_gap: 0 },
+      ...unit_plot,
+    })
+    expect(label_gap(plot, `A`, `10px`)).toBeCloseTo(20, 6)
+  })
+
+  // a second series' points push the label aside only where they're drawn: a line-only series
+  // draws none, so its point at the label's spot is no obstacle
+  test.each([
+    [`line`, false],
+    [`points`, true],
+  ] as const)(`a %s series' points move auto labels: %s`, async (markers, moved) => {
+    const labeled = auto_label({ text: `Label` })
+    const other = { x: [0.58, 0.6], y: [0.5, 0.5], markers, point_style: { radius: 12 } }
+    const label_at = async (series: DataSeries[]) => {
+      document.body.replaceChildren()
+      const props = { series, label_placement_config: { sa_iterations: 0 }, ...unit_plot }
+      return label_xy(await mount_sized_scatter_plot(props))
+    }
+    const alone = await label_at([labeled])
+    const beside = await label_at([labeled, other])
+    if (moved) expect(beside).not.toEqual(alone)
+    else expect(beside).toEqual(alone)
+  })
+
+  // em labels scale the svg's inherited 20 px (sized against the 12 px text-metrics default, a
+  // 2em label sat 9.6 px into its marker's clearance), re-placed when fullscreen applies
+  // --scatter-fullscreen-font-size
+  test(`em labels are placed at the svg's font size, re-placed on fullscreen`, async () => {
+    const props = $state({
+      series: [
+        { ...auto_label({ text: `AB`, font_size: `2em` }), point_style: { radius: 5 } },
+      ],
+      label_placement_config: { sa_iterations: 0, candidate_gap: 0 },
+      style: `font-size: 20px; --scatter-fullscreen-font-size: 40px`,
+      fullscreen: false,
+      ...unit_plot,
+    })
+    onTestFinished(mock_fullscreen())
+    const plot = await mount_sized_scatter_plot(props)
+    expect(label_gap(plot, `AB`, `2em`)).toBeCloseTo(5, 6)
+    const windowed_distance = Math.hypot(...label_xy(plot))
+    props.fullscreen = true
+    await tick()
+    await new Promise(requestAnimationFrame)
+    expect(Math.hypot(...label_xy(plot))).toBeGreaterThan(windowed_distance)
   })
 
   test(`hides auto labels culled by max_neighbors`, async () => {
@@ -2646,6 +2713,27 @@ describe(`ScatterPlot`, () => {
     x_axis: { range: [0, 1] as Vec2 },
     y_axis: { range: [0, 1] as Vec2 },
     legend: null,
+  })
+
+  // A marker inside a fill is hovered together with it: on_point_hover and on_fill_hover are
+  // separate channels, so one hover never clears the other
+  test(`a point inside a fill reports both hovers at once`, async () => {
+    const [on_point_hover, on_fill_hover] = [vi.fn(), vi.fn()]
+    const plot = await mount_sized_scatter_plot({
+      ...fill_plot_props(),
+      fill_regions: [{ id: `band`, lower: 0, upper: 1 }],
+      on_point_hover,
+      on_fill_hover,
+      point_tween: { duration: 0 },
+    })
+    await hover(svg_query(`.fill-region`))
+    await move_to_marker(plot, 1)
+    expect(on_fill_hover).toHaveBeenLastCalledWith(
+      expect.objectContaining({ region_id: `band` }),
+    )
+    expect(on_point_hover).toHaveBeenLastCalledWith(
+      expect.objectContaining({ point: expect.objectContaining({ x: 1, y: 1 }) }),
+    )
   })
 
   test(`fill hover keys by explicit id or fallback index, stable across data updates`, async () => {

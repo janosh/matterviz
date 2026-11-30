@@ -2,8 +2,8 @@
   import { clamp } from 'svelte-widgets/utils'
   import { DEFAULT_PNG_DPI } from 'svelte-widgets/figure-export'
   import ExportDestination from 'svelte-widgets/ExportDestination.svelte'
-  import type { PaneProps, PaneToggleProps } from '#lib/overlays/index.ts'
-  import { ViewerPane } from '#lib/overlays/index.ts'
+  import { type PaneProps, type PaneToggleProps, ViewerPane } from '#lib/overlays/index.ts'
+  import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
   import type { ExportItem, ExportSection } from './types.ts'
   import { export_sections, type ExportProps, type ExportSources } from './export.ts'
   import { sanitize_html } from '#lib/sanitize.ts'
@@ -22,6 +22,7 @@
 
   let {
     export_pane_open = $bindable(false),
+    pin,
     sections = [],
     sources = {},
     export_formats,
@@ -37,6 +38,7 @@
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     export_pane_open?: boolean
+    pin?: PanePin
     // Pane-specific sections, listed after the standard ones built from `sources`
     sections?: ExportSection[]
     // Serializers for the standard formats (PNG, SVG, CSV, JSON, ...), see export_sections
@@ -93,6 +95,7 @@
 
 {#if all_sections.length || header || children}<ViewerPane
     bind:open={export_pane_open}
+    {pin}
     pane_name="export options"
     class_prefix="export"
     pane_props={{ ...rest, ...pane_props, class: [rest.class, pane_props.class] }}

@@ -128,6 +128,7 @@ const brute_force = (
   cutoff: number,
   pbc: readonly boolean[],
   reach = 3,
+  centers = [...structure.sites.keys()],
 ): Map<string, Contact> => {
   const [vec_a, vec_b, vec_c] =
     `lattice` in structure
@@ -141,7 +142,8 @@ const brute_force = (
     ),
   )
   const found = new Map<string, Contact>()
-  for (const [center, site_a] of structure.sites.entries()) {
+  for (const center of centers) {
+    const site_a = structure.sites[center]
     for (const [partner, site_b] of structure.sites.entries()) {
       for (const shift of shifts) {
         if (center === partner && shift.every((val) => val === 0)) continue
@@ -1686,6 +1688,62 @@ describe(`neighbor_query`, () => {
     const knn = neighbor_list.neighbor_query(spread, { k: 14 })
     expect(Array.from(knn.offsets)).toEqual(Array.from({ length: 15 }, (_, idx) => 14 * idx))
     expect(Math.max(...knn.distances)).toBeCloseTo(7, 9)
+  })
+
+  // Stragglers are scanned on their own: 4x4x2 fcc cells sheared along a (every fifth site two
+  // cells over) under 30 A of vacuum, an adatom 12 A up or, vacuum axis open, 25 A up (5 A below
+  // the slab's would-be image); a 17^3 grid with an atom 200 A away (its radius holds 12M pairs)
+  const [n_xy, n_z, a_len] = [4, 2, 3.6]
+  // oxfmt-ignore
+  const slab_matrix: math.Matrix3x3 = [[n_xy * a_len, 0, 0], [1.5, n_xy * a_len, 0], [0, 0, n_z * a_len + 30]]
+  const slab_sites = make_supercell(make_crystal(a_len, fcc(`Cu`)), `4x4x2`).sites.map(
+    ({ abc: [frac_a, frac_b, frac_c] }, idx): SimpleSite => ({
+      element: `Cu`,
+      abc: [frac_a + (idx % 5 ? 0 : 2), frac_b, (frac_c * n_z * a_len) / slab_matrix[2][2]],
+    }),
+  )
+  const slab = (pbc: Pbc, height: number) => {
+    const adatom: SimpleSite = { element: `Cu`, xyz: [2, 3, n_z * a_len + height] }
+    return make_crystal(slab_matrix, [...slab_sites, adatom], { pbc })
+  }
+  const grid = Array.from({ length: 17 ** 3 }, (_, idx) => grid_point(idx, 17, 17, 1.1))
+  const far_grid = make_molecule([...grid, [200, 0, 0] as Vec3].map((xyz) => [`C`, xyz]))
+  test.each([
+    [`slab adatom across periodic images`, slab([true, true, true], 12), 12],
+    [`slab adatom, vacuum axis open`, slab([true, true, false], 25), 12],
+    [`atom 200 A from a grid`, far_grid, 16],
+  ] as const)(`k nearest of a straggler match brute force: %s`, (_label, structure, order) => {
+    const knn = neighbor_list.neighbor_query(structure, { k: order })
+    const n_sites = structure.sites.length
+    expect(knn.offsets.every((offset, idx) => offset === order * idx)).toBe(true)
+    const pbc = `lattice` in structure ? structure.lattice.pbc : NO_PBC
+    const expected = brute_force(structure, Infinity, pbc, 3, [n_sites - 1])
+    const nearest = math.sorted_numbers([...expected.values()].map(({ dist }) => dist))
+    const actual = [...as_map(knn)].filter(([key]) => key.startsWith(`${n_sites - 1}|`))
+    expect(actual).toHaveLength(order)
+    // k nearest distances, and each partner image's brute-force distance and delta, to ~100 ulp
+    const errors = actual.flatMap(([key, { dist, delta }], rank) => {
+      const brute = expected.get(key)
+      return brute
+        ? [dist - nearest[rank], dist - brute.dist, math.euclidean_dist(delta, brute.delta)]
+        : [Infinity]
+    })
+    expect(Math.max(...errors.map(Math.abs))).toBeLessThan(1e-12)
+  })
+
+  // a straggler's scan obeys the image budget: a 0.001 A cell height asks for millions of shifts
+  test(`refuses a straggler scan through a near-flat periodic cell`, () => {
+    const xyzs = [
+      ...Array.from({ length: 31 }, (_, idx) => grid_point(idx, 4, 4, 0.3)),
+      [0, 1e5, 0],
+    ]
+    // oxfmt-ignore
+    const flat: math.Matrix3x3 = [[1000, 0, 0], [1000, 0.001, 0], [0, 0, 1000]]
+    const sites = xyzs.map((xyz): SimpleSite => ({ element: `C`, xyz: xyz as Vec3 }))
+    const structure = make_crystal(flat, sites, { pbc: [true, false, false] })
+    expect(() => neighbor_list.neighbor_query(structure, { k: 16 })).toThrow(
+      /images per site; refusing/,
+    )
   })
 
   test(`molecule: no images, k capped by system size, cutoff list sorted`, () => {

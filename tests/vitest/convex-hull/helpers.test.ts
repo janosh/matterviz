@@ -10,6 +10,7 @@ import type { ConvexHullEntry, PhaseData } from '#lib/convex-hull/types.ts'
 import { MAGNETIC_ORDERING_CATEGORY } from '#lib/convex-hull/types.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
 import type { ColorScale } from '#lib/plot/core/types.ts'
+import { type Rect, rects_overlap } from '#lib/plot/core/layout.ts'
 import { resolve_color_scale } from '#lib/plot/core/scales.ts'
 import * as d3_sc from 'd3-scale-chromatic'
 import {
@@ -21,6 +22,7 @@ import {
   test,
   vi,
 } from 'vite-plus/test'
+import { make_rng } from '../numeric-helpers.ts'
 import { make_phase } from '../test-fixtures.ts'
 
 // Entry with only the fields given (no energy default): the polymorph metric selection
@@ -185,17 +187,31 @@ describe(`canvas-draw: markers and hit testing`, () => {
     expect([min, max, center, z_scale]).toEqual([-1.5, 0.5, -0.5, 0.375])
   })
 
+  // draw_hull_labels on a stub canvas (6 px per character) with every label shown
+  const draw_labels = (
+    entries: ConvexHullEntry[],
+    [width, height]: [number, number],
+    fillText: (text: string, left: number, top: number) => void,
+  ) => {
+    const measureText = (text: string) => ({ width: 6 * text.length })
+    const ctx = { font: ``, fillText, measureText, save() {}, restore() {} }
+    draw.draw_hull_labels(ctx as never, entries, {
+      project: (x, y) => ({ x, y, depth: 0 }),
+      elements: [`Li`, `Fe`, `O`],
+      scale: 1,
+      text_color: `black`,
+      width,
+      height,
+      show_stable_labels: true,
+      show_unstable_labels: true,
+      max_hull_dist_show_labels: 1,
+    })
+  }
+
   // Where labels compete for room, hull phases claim it before phases above the hull, however
   // deep the latter's E_form: ranking by E_form alone gave the space to an unstable LiO
   test(`draw_hull_labels places stable phases' labels before unstable ones`, () => {
     const painted: string[] = []
-    const ctx = {
-      font: ``,
-      measureText: (text: string) => ({ width: 6 * text.length }),
-      fillText: (text: string) => painted.push(text),
-      save: () => {},
-      restore: () => {},
-    } as unknown as CanvasRenderingContext2D
     // Only the slot below the shared point fits the canvas, so one label can be placed
     const at = { x: 12, y: 0, z: 0 }
     const entries = [
@@ -216,18 +232,31 @@ describe(`canvas-draw: markers and hit testing`, () => {
         is_stable: true,
       },
     ] as ConvexHullEntry[]
-    draw.draw_hull_labels(ctx, entries, {
-      project: (x, y) => ({ x, y, depth: 0 }),
-      elements: [`Li`, `Fe`, `O`],
-      scale: 1,
-      text_color: `black`,
-      width: 24,
-      height: 100,
-      show_stable_labels: true,
-      show_unstable_labels: true,
-      max_hull_dist_show_labels: 1,
-    })
+    draw_labels(entries, [24, 100], (text) => painted.push(text))
     expect(painted).toEqual([`FeO`])
+  })
+
+  // Placed labels are looked up by canvas cell: each one drawn must still clear every other
+  test(`draw_hull_labels never overlaps labels on a crowded canvas`, () => {
+    const rng = make_rng(3)
+    const [width, height] = [300, 200]
+    const entries = Array.from({ length: 600 }, (_, idx) => {
+      const composition = { Li: idx + 1, Fe: 1, O: 1 } // distinct: one label per formula
+      return { x: rng() * width, y: rng() * height, z: 0, composition, is_stable: true }
+    }) as ConvexHullEntry[]
+    // each label's box: its segments run left to right from its first (subscripts a few px lower)
+    const boxes: Rect[] = []
+    draw_labels(entries, [width, height], (text, x, y) => {
+      const last = boxes.at(-1)
+      if (last && last.x + last.width === x) last.width += 6 * text.length
+      else boxes.push({ x, y, width: 6 * text.length, height: 12 })
+    })
+    // crowded: far fewer labels fit than were asked for, yet more than one per 64 px cell
+    expect(boxes.length).toBeGreaterThan(20)
+    expect(boxes.length).toBeLessThan(300)
+    for (const [idx, box] of boxes.entries()) {
+      expect(boxes.slice(idx + 1).filter((other) => rects_overlap(box, other))).toEqual([])
+    }
   })
 
   test(`marker_path_data returns d3 symbols for known markers, null otherwise`, () => {

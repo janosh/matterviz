@@ -437,7 +437,7 @@
     {controls_config}
     bind:fullscreen
     {wrapper}
-    fullscreen_bg_css_var="--phase-diagram-bg-fullscreen"
+    fullscreen_bg_css_var="--pd-bg-fullscreen"
   >
     {#if controls_config.visible(`controls`)}
       <TernaryPhaseDiagramControls
@@ -500,7 +500,7 @@
             pin_color={pin_color.current}
             highlighted_phases={hovered_phase === null ? [] : [hovered_phase]}
             {emphasized_phases}
-            on_hover={(data) => set_hover(data && { kind: `section`, data })}
+            on_section_hover={(data) => set_hover(data && { kind: `section`, data })}
           />
         {:else if !mounted || !webgpu_available()}
           <div class="prism-fallback">WebGPU is required for the 3D prism view.</div>
@@ -517,7 +517,7 @@
                 bind:pinned_composition
                 pin_color={pin_color.current}
                 text_color={canvas_text_color(wrapper, dark_mode)}
-                on_hover={(data) => set_hover(data && { kind: `phase_t`, data })}
+                on_phase_hover={(data) => set_hover(data && { kind: `phase_t`, data })}
                 on_section_hover={(data) => set_hover(data && { kind: `section`, data })}
               />
             </Canvas>
@@ -610,7 +610,7 @@
               bind:temperature={() => current_t, scrub_temperature}
               bind:selected_phase
               bind:hovered_phase
-              on_hover={(data) => set_hover(data && { kind: `phase_t`, data })}
+              on_phase_hover={(data) => set_hover(data && { kind: `phase_t`, data })}
             />
           {/if}
           {#if settings.show_events}
@@ -710,7 +710,7 @@
     background: var(--pd-bg, transparent);
     --ternary-pin: var(--ternary-pin-color, light-dark(#c2185b, #ff4fa8));
     &.fullscreen {
-      background: var(--phase-diagram-bg-fullscreen, var(--page-bg, #1a1a2e)) !important;
+      background: var(--pd-bg-fullscreen, var(--page-bg, #1a1a2e)) !important;
     }
     &.dragover {
       outline: 2px dashed var(--accent-color, #1976d2);

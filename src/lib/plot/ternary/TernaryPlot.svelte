@@ -175,12 +175,11 @@
     (Array.isArray(srs.point_style) ? srs.point_style[point_idx] : srs.point_style) ?? {}
   let placed = $derived.by(() => {
     try {
-      const groups = series_in.map((srs, series_idx) =>
-        srs.points.map((triple, point_idx): PlacedPoint => {
-          const fractions = ternary_fractions(
-            triple,
-            `${series_text(srs.label, series_idx)} point ${point_idx + 1}`,
-          )
+      const groups = series_in.map((srs, series_idx) => {
+        // per series: stripping label markup per point dominated placing large series
+        const series_name = series_text(srs.label, series_idx)
+        return srs.points.map((triple, point_idx): PlacedPoint => {
+          const fractions = ternary_fractions(triple, `${series_name} point ${point_idx + 1}`)
           return {
             series_idx,
             point_idx,
@@ -190,8 +189,8 @@
             color_value: finite_or_null(srs.color_values?.[point_idx]),
             style: style_at(srs, point_idx),
           }
-        }),
-      )
+        })
+      })
       return { groups, error: null }
     } catch (err) {
       return { groups: [] as PlacedPoint[][], error: to_error(err).message }

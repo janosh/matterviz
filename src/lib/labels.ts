@@ -341,6 +341,16 @@ export const superscript_digits = (input: string): string =>
 export const subscript_digits = (input: string): string =>
   input.replaceAll(/\d/g, (digit) => `₀₁₂₃₄₅₆₇₈₉`[Number(digit)])
 
+// Plain and Unicode-subscript runs, the latter as plain characters (NFKC) for SVG tspans: a
+// font lacking a subscript glyph (resvg, Typst) substitutes another's with clashing metrics
+const SUBSCRIPT_RUN = /(?<sub>[₀₁₂₃₄₅₆₇₈₉₊₋ₐₑₒₓₕₖₗₘₙₚₛₜᵢᵣᵤᵥⱼ]+)/u
+export const subscript_runs = (text: string): { text: string; sub: boolean }[] =>
+  text
+    .split(SUBSCRIPT_RUN)
+    .flatMap((part, idx) =>
+      part ? [{ text: idx % 2 ? part.normalize(`NFKC`) : part, sub: idx % 2 === 1 }] : [],
+    )
+
 // Axis-group key for SCF convergence series: shared between the property config
 // below and the log-scale detection in trajectory/plotting.ts so the two can't drift
 export const SCF_AXIS_GROUP = `eV (SCF)`

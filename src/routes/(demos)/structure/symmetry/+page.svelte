@@ -116,7 +116,7 @@
         {wyckoff_positions}
         db_positions={wyckoff_db}
         show_unoccupied={show_unoccupied_wyckoff}
-        on_hover={(site_indices) => (hovered_wyckoff_sites = site_indices ?? [])}
+        on_sites_hover={(site_indices) => (hovered_wyckoff_sites = site_indices ?? [])}
         on_click={(site_indices) => (active_wyckoff_sites = site_indices ?? [])}
       />
       {#if wyckoff_db.length > 0}

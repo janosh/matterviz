@@ -226,13 +226,22 @@ export function energy_above_envelope(
   [n_ph, n_e]: Vec2,
 ): Float64Array {
   const values = new Float64Array(n_ph * n_e)
+  // Coefficients packed once: a per-cell loop over plane objects ran at 3.7 or 6 ms per 21
+  // 180x120 grids depending on how V8 tiered it up in that process; this runs at 2.6-3.0 ms
+  const coeffs = new Float64Array(3 * planes.length)
+  for (const [idx, { offset, ph_coeff, potential_coeff }] of planes.entries())
+    coeffs.set([offset, ph_coeff, potential_coeff], 3 * idx)
   for (let row = 0; row < n_e; row++) {
     const potential = e_lo + ((row + 0.5) / n_e) * (e_hi - e_lo)
     for (let col = 0; col < n_ph; col++) {
       const ph = ph_lo + ((col + 0.5) / n_ph) * (ph_hi - ph_lo)
       let envelope = Infinity // stable_plane_at without its per-cell allocations
-      for (const other of planes)
-        envelope = Math.min(envelope, pourbaix_energy(other, ph, potential))
+      // same sum, in the same order, as pourbaix_energy
+      for (let idx = 0; idx < coeffs.length; idx += 3)
+        envelope = Math.min(
+          envelope,
+          coeffs[idx] + coeffs[idx + 1] * ph + coeffs[idx + 2] * potential,
+        )
       values[row * n_ph + col] = pourbaix_energy(plane, ph, potential) - envelope
     }
   }

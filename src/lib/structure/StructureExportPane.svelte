@@ -2,6 +2,7 @@
   import { FileExportState, type FileExportContext } from 'svelte-widgets/browser'
 
   import type { PaneProps, PaneToggleProps } from '#lib/overlays/index.ts'
+  import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
   import type { ExportSection } from '#lib/io/index.ts'
   import ExportPane from '#lib/io/ExportPane.svelte'
   import { export_canvas_as_png } from '#lib/io/export.ts'
@@ -19,6 +20,7 @@
   let {
     export_pane_open = $bindable(false),
     flight_pane_open = $bindable(false),
+    pin_of,
     structure = undefined,
     series_key = structure,
     sym_data = null,
@@ -36,6 +38,7 @@
   }: {
     export_pane_open?: boolean
     flight_pane_open?: boolean
+    pin_of?: (pane: `export` | `flight`) => PanePin
     structure?: AnyStructure
     // What a planned camera flight belongs to: one key across a trajectory's frames, since a
     // per-frame key rebuilt the flight session (and leaked its aborted predecessor) every frame
@@ -177,6 +180,7 @@
   state={export_state}
   busy={flight_running}
   bind:export_pane_open
+  pin={pin_of?.(`export`)}
   bind:png_dpi
   sections={export_pane_open ? sections : []}
   {pane_props}
@@ -214,6 +218,7 @@
 {#if enable_3d_export}
   <CameraFlightPane
     bind:open={flight_pane_open}
+    pin={pin_of?.(`flight`)}
     canvas={wrapper_canvas}
     source_key={series_key}
     filename={image_filename ?? `structure`}

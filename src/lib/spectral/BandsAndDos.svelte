@@ -101,11 +101,11 @@
   // IDEs). Without a zone the SIDE_DOS_WIDTH column stacks below the bands in narrow rows; with
   // one, the three panels sit side by side from 1200px, else the bands span the BZ and DOS
   // (tablet) or all stack (phone). Only side by side do the DOS and bands share the vertical axis.
-  let clientWidth = $state(1200)
-  let clientHeight = $state(0)
+  let client_width = $state(1200)
+  let client_height = $state(0)
   const layout = $derived.by(() => {
-    if (!structure) return clientWidth >= MIN_SIDE_BY_SIDE_WIDTH ? `side` : `stacked`
-    return clientWidth >= 1200 ? `desktop` : clientWidth >= 600 ? `tablet` : `phone`
+    if (!structure) return client_width >= MIN_SIDE_BY_SIDE_WIDTH ? `side` : `stacked`
+    return client_width >= 1200 ? `desktop` : client_width >= 600 ? `tablet` : `phone`
   })
   const side_by_side = $derived(layout === `side` || layout === `desktop`)
   let wrapper = $state<HTMLDivElement>()
@@ -118,7 +118,7 @@
     bands_props: () => bands_props,
     dos_props: () => dos_props,
     side_by_side: () => side_by_side,
-    size: () => [clientWidth, clientHeight],
+    size: () => [client_width, client_height],
     data_range: () => frequency_range,
     shared_axis: () => shared_y_axis,
     sync_zoom: () => sync_y_zoom,
@@ -142,8 +142,8 @@
   class={[`bands-and-dos mv-panels`, layout, rest.class]}
   style:--side-dos-width="{SIDE_DOS_WIDTH}px"
   style:--linked-tick-font-size={sync.tick_font_size}
-  bind:clientWidth
-  bind:clientHeight
+  bind:clientWidth={client_width}
+  bind:clientHeight={client_height}
   bind:this={wrapper}
 >
   {@render children?.({

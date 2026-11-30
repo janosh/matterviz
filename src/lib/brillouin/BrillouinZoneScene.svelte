@@ -25,6 +25,7 @@
     BZHover,
     IrreducibleBZData,
     KPathData,
+    KPathHover,
   } from './types.ts'
 
   let {
@@ -68,7 +69,7 @@
       highlighted_qpoint_range?: Vec2 | null
       hovered?: BZHover | null // the mark under the pointer
       pin?: TooltipPin<BZHover> // the host's, whose tooltip a click pins (else the scene's own)
-      on_kpath_hover?: (qpoint_index: number | null, screen_position?: Point2D) => void
+      on_kpath_hover?: (hover: KPathHover | null) => void // see KPath
       on_kpath_click?: (qpoint_index: number) => void // see KPath
     } = $props()
 
@@ -167,13 +168,14 @@
       `${is_ibz ? `Irreducible zone` : `Brillouin zone`} face ${face_idx + 1} of ${n_faces}`,
   })
   // a hovered k-path point gets the zone tooltip at its k-point
-  const handle_kpath_hover = (qpoint_idx: number | null, screen_position?: Point2D) => {
-    const position = k_path.points[qpoint_idx ?? -1]
+  const handle_kpath_hover = (hover: KPathHover | null) => {
+    const qpoint_idx = hover?.qpoint_index ?? -1
+    const k_point = k_path.points[qpoint_idx]
     hovered =
-      qpoint_idx !== null && position && screen_position
-        ? hover_at(position, screen_position, `k-path ${qpoint_idx}`, { qpoint_idx })
+      hover && k_point
+        ? hover_at(k_point, hover.position, `k-path ${qpoint_idx}`, { qpoint_idx })
         : null
-    on_kpath_hover?.(qpoint_idx, screen_position)
+    on_kpath_hover?.(hover)
   }
   // a tap holds a face, not the whole polyhedron mesh, so a tap on another face moves the pin
   const face_events = (is_ibz: boolean) =>

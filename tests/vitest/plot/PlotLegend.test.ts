@@ -300,8 +300,13 @@ describe(`PlotLegend`, () => {
 
   test(`drags from legend background and removes window listeners on (lost) mouseup`, () => {
     const [on_drag_start, on_drag, on_drag_end] = [vi.fn(), vi.fn(), vi.fn()]
-    mount_legend({ on_drag_start, on_drag, on_drag_end })
+    const on_pointer_inside = vi.fn()
+    mount_legend({ on_drag_start, on_drag, on_drag_end, on_pointer_inside })
     const legend = doc_query(`.legend`)
+    // the pointer entering and leaving the legend (which holds its placement still)
+    legend.dispatchEvent(mouse(`mouseenter`))
+    legend.dispatchEvent(mouse(`mouseleave`))
+    expect(on_pointer_inside.mock.calls).toEqual([[true], [false]])
     // a right-click never drags (its mouseup can vanish into the context menu)
     legend.dispatchEvent(mouse(`mousedown`, { button: 2 }))
     expect(on_drag_start).not.toHaveBeenCalled()

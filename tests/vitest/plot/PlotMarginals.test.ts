@@ -133,16 +133,26 @@ describe(`PlotMarginals integration`, () => {
 
   // All rug ticks share a stroke, so they collapse into one <path> of disjoint segments
   // rather than one <line> per datum
-  test(`rug renders one path holding a segment per sample`, async () => {
+  test(`rug renders one path holding a segment per distinct tick`, async () => {
+    const rug = { top: { type: `rug` } } as const
     const root = await mount_scatter({
       series: [{ x: [1, 2, 3, 4], y: [1, 2, 3, 4] }],
-      marginals: { top: { type: `rug` } },
+      marginals: rug,
     })
     const paths = root.querySelectorAll(`.marginal-top path`)
     expect(paths).toHaveLength(1)
     expect(paths[0].getAttribute(`d`)?.match(/M/g)).toHaveLength(4)
     expect(root.querySelectorAll(`.marginal-top line`)).toHaveLength(0)
     expect(root.querySelector(`.marginal-right`)).toBeNull() // only the requested side
+    // ticks within a quarter pixel share a segment, so the path stops growing with the samples
+    const dense = Array.from({ length: 20_001 }, (_, idx) => 1 + idx / 1e4)
+    const crowded = await mount_scatter({ series: [{ x: dense, y: dense }], marginals: rug })
+    const dense_path = crowded.querySelector(`.marginal-top path`)?.getAttribute(`d`) ?? ``
+    const starts = dense_path.match(/(?<=M)[\d.]+/g)?.map(Number) ?? []
+    const strip_px = Math.max(...starts) - Math.min(...starts)
+    expect(strip_px).toBeGreaterThan(100)
+    expect(starts.length).toBeGreaterThan(2 * strip_px) // still dense: sub-pixel ticks
+    expect(starts.length).toBeLessThanOrEqual(4 * strip_px + 2)
   })
 
   test(`per-side styling props reach the rendered bars`, async () => {

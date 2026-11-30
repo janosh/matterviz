@@ -79,7 +79,7 @@ describe(`create_band_path_link`, () => {
     const link = make_link()
     // oxfmt-ignore
     expect(link.k_path).toEqual({ points: coords, labels: [`Γ`, ...labels.slice(1)], branches: [[0, 2], [3, 5]] })
-    link.hover_path(1)
+    link.hover_path({ qpoint_index: 1, position: { x: 0, y: 0 } })
     const path_state = [1, [0.25, 0, 0], [0, 2]]
     expect(state(link)).toEqual(path_state)
     link.hover_band(hover(3))

@@ -34,7 +34,7 @@
     | `on_drag_start`
     | `on_drag`
     | `on_drag_end`
-    | `on_hover_change`
+    | `on_pointer_inside`
     | `draggable`
     | `style`
   > & {
@@ -106,7 +106,7 @@
     on_drag_start={frame.legend_drag_start}
     on_drag={frame.legend_drag}
     on_drag_end={frame.legend_drag_end}
-    on_hover_change={frame.legend_tween.set_locked}
+    on_pointer_inside={frame.legend_tween.set_locked}
     on_item_hover={(item) => {
       frame.hovered_series_idx = item != null && item.series_idx >= 0 ? item.series_idx : null
       on_item_hover?.(item)

@@ -1219,7 +1219,8 @@ export function dos_imaginary_frequencies(doses: Iterable<types.DosData>): numbe
       }
     }
     if (weight_total > 0 && weight_below / weight_total >= IMAGINARY_MODE_NOISE_THRESHOLD) {
-      imaginary.push(...freqs_below)
+      // not push(...freqs_below): a dense grid's spread overflows the call stack
+      for (const freq of freqs_below) imaginary.push(freq)
     }
   }
   return imaginary

@@ -94,7 +94,10 @@ test(`IBZ and k-path outrank the zone; a k-path hover shows the zone tooltip at 
   expect(hover_highlight()).toBeNull()
 
   path.onpointermove({ point: new Vector3(0.4, 0, 0), instanceId: 0, nativeEvent })
-  expect(on_kpath_hover).toHaveBeenLastCalledWith(1, { x: 5, y: 6 })
+  expect(on_kpath_hover).toHaveBeenLastCalledWith({
+    qpoint_index: 1,
+    position: { x: 5, y: 6 },
+  })
   expect(state.hovered?.data).toMatchObject({
     position_cartesian: [0.5, 0, 0],
     screen_position: { x: 5, y: 6 },
@@ -102,6 +105,7 @@ test(`IBZ and k-path outrank the zone; a k-path hover shows the zone tooltip at 
   })
   path.onpointerleave({ nativeEvent })
   expect(state.hovered).toBeNull()
+  expect(on_kpath_hover).toHaveBeenLastCalledWith(null)
 
   zone.onpointermove({ point: new Vector3(0, 0.2, 0), nativeEvent, faceIndex: 3 })
   flushSync()

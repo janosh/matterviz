@@ -57,6 +57,7 @@
     BZTooltipProp,
     IrreducibleBZData,
     KPathData,
+    KPathHover,
   } from './types.ts'
   import { ordinal_label } from './types.ts'
 
@@ -176,8 +177,9 @@
       hovered_qpoint_index?: number | null
       // First and last q-point index of a k-path stretch to tint, e.g. the hovered path branch
       highlighted_qpoint_range?: Vec2 | null
-      // Called with the q-point index on hovering the k-path or a symmetry label (null on leave)
-      on_kpath_hover?: (qpoint_index: number | null) => void
+      // Called with the hovered q-point and pointer position on hovering the k-path or a
+      // symmetry label (null on leave)
+      on_kpath_hover?: (hover: KPathHover | null) => void
       // a click on the k-path or a symmetry label, with the q-point it hit (e.g. to select it)
       on_kpath_click?: (qpoint_index: number) => void
       // Channel of an enclosing hover_links() the k-path's hover joins by q-point index, e.g. the
@@ -217,9 +219,9 @@
       range: shown_k_path.branches.find(in_branch) ?? null,
     }
   })
-  const handle_kpath_hover = (qpoint_idx: number | null): void => {
-    qpoint_link.publish(qpoint_idx)
-    on_kpath_hover?.(qpoint_idx)
+  const handle_kpath_hover = (hover: KPathHover | null): void => {
+    qpoint_link.publish(hover?.qpoint_index ?? null)
+    on_kpath_hover?.(hover)
   }
 
   let controls_config = $derived(normalize_show_controls(show_controls))

@@ -1,9 +1,8 @@
 // Links a band plot to the band structure's k-path drawn in a Brillouin zone: hovering a band
 // point marks its k-point and shades its path branch (e.g. Γ→X), hovering the k-path marks the
 // q-point on the bands
-import type { KPathData } from '#lib/brillouin/types.ts'
-import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
-import { is_finite_vec3 } from '#lib/math.ts'
+import type { KPathData, KPathHover } from '#lib/brillouin/types.ts'
+import { type Matrix3x3, type Vec2, type Vec3, is_finite_vec3 } from '#lib/math.ts'
 import type { BandPointMeta } from './helpers.ts'
 import { band_k_path, branch_qpoint_range, find_qpoint_at_rescaled_x } from './helpers.ts'
 import type { BaseBandStructure } from './types.ts'
@@ -84,7 +83,7 @@ class BandPathLink {
   // Bands on_point_hover (null when the pointer leaves the bands)
   hover_band = (event: BandHover | null) => (this.band_hover = event)
   // BrillouinZone on_kpath_hover
-  hover_path = (qpoint_idx: number | null) => (this.path_qpoint = qpoint_idx)
+  hover_path = (hover: KPathHover | null) => (this.path_qpoint = hover?.qpoint_index ?? null)
 }
 
 export const create_band_path_link = (inputs: BandPathLinkInputs): BandPathLink =>

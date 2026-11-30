@@ -9,6 +9,7 @@
     PaneToggleProps,
   } from '#lib/overlays/index.ts'
   import { ViewerPane } from '#lib/overlays/index.ts'
+  import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import { get_electro_neg_formula } from '#lib/composition/index.ts'
   import { element_by_symbol, type ElementSymbol } from '#lib/element/index.ts'
@@ -67,6 +68,7 @@
     displayed_structure?: AnyStructure
     bonding_strategy?: BondingStrategy
     pane_open?: boolean
+    pin?: PanePin // passed on to ViewerPane with ...rest
     toggle_props?: PaneToggleProps
     pane_props?: PaneProps
     shortcut_scopes?: readonly ShortcutScope[] // the Structure's, listed at the pane's bottom
@@ -333,7 +335,7 @@
           {#if wyckoff_table_expanded}
             <WyckoffTable
               {wyckoff_positions}
-              on_hover={(site_indices) => (highlighted_sites = site_indices ?? [])}
+              on_sites_hover={(site_indices) => (highlighted_sites = site_indices ?? [])}
               on_click={(site_indices) => (selected_sites = site_indices ?? [])}
               style="width: 100%; margin-top: 2pt; font-size: 0.8em"
             />

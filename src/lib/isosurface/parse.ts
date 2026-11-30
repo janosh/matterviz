@@ -48,78 +48,6 @@ const parse_token_slow = (text: string, start: number, end: number): number => {
   return Number(wide ? `${wide.mantissa}e${wide.exponent}` : token)
 }
 
-// One past the last character of the token scan_number last read
-let token_end = 0
-
-// Parse the decimal token (digits, one `.`, e/E/d/D exponent) at `start`, which ends at the
-// next whitespace or the end of `text`, in one pass over its char codes; token_end marks its
-// end. With mantissa < 2^53 and |exponent| <= 22, `mantissa * 10^exp` is one correctly rounded
-// operation (Clinger's fast path) matching Number() bit for bit; anything else (long mantissas,
-// `*^`, unicode minus, NaN) takes the string path. Fusing the scan with the parse (instead of
-// finding the token end first) read a 200^3 CHGCAR 1.7x faster.
-function scan_number(text: string, start: number): number {
-  let pos = start
-  let code = text.charCodeAt(pos)
-  let negative = false
-  if (code === 45 || code === 43) {
-    // '-' / '+'
-    negative = code === 45
-    code = text.charCodeAt(++pos)
-  }
-  let mantissa = 0
-  const digits_start = pos
-  while (code >= 48 && code <= 57) {
-    mantissa = mantissa * 10 + (code - 48)
-    code = text.charCodeAt(++pos)
-  }
-  let n_digits = pos - digits_start
-  let exponent = 0
-  if (code === 46) {
-    // '.': each fraction digit lowers the exponent by one
-    const fraction_start = ++pos
-    code = text.charCodeAt(pos)
-    while (code >= 48 && code <= 57) {
-      mantissa = mantissa * 10 + (code - 48)
-      code = text.charCodeAt(++pos)
-    }
-    exponent = fraction_start - pos
-    n_digits -= exponent
-  }
-  if (code === 101 || code === 69 || code === 100 || code === 68) {
-    // e E d D
-    code = text.charCodeAt(++pos)
-    let exp_negative = false
-    if (code === 45 || code === 43) {
-      exp_negative = code === 45
-      code = text.charCodeAt(++pos)
-    }
-    let exp_value = 0
-    const exp_start = pos
-    while (code >= 48 && code <= 57) {
-      exp_value = exp_value * 10 + (code - 48)
-      code = text.charCodeAt(++pos)
-    }
-    if (pos === exp_start) n_digits = 0 // `1e`: no exponent digits
-    exponent += exp_negative ? -exp_value : exp_value
-  }
-  // the token must end here: past the end of text, code is NaN and the comparison false
-  if (
-    n_digits === 0 ||
-    mantissa >= MAX_SAFE_MANTISSA ||
-    exponent > 22 ||
-    exponent < -22 ||
-    code > 32
-  ) {
-    while (pos < text.length && text.charCodeAt(pos) > 32) pos++
-    token_end = pos
-    return parse_token_slow(text, start, pos)
-  }
-  token_end = pos
-  const value =
-    exponent >= 0 ? mantissa * POWERS_OF_TEN[exponent] : mantissa / POWERS_OF_TEN[-exponent]
-  return negative ? -value : value
-}
-
 // Whether an optionally signed `nan` token (any case) starts at `start`, what Python and Rust
 // print for a missing value
 const nan_token_at = (text: string, start: number): boolean =>
@@ -128,6 +56,10 @@ const nan_token_at = (text: string, start: number): boolean =>
 // Parse whitespace-separated numbers from `pos` into `data`, stopping at `max_count` values, the
 // end, or a line starting with a letter ("augmentation" in CHGCAR, "BAND:" in BXSF).
 // `allow_nan` reads `nan` tokens (also line-leading) as NaN; otherwise they throw.
+// Each decimal token (digits, one `.`, e/E/d/D exponent) is parsed in one inline pass over its
+// char codes. With mantissa < 2^53 and |exponent| <= 22, `mantissa * 10^exp` is one correctly
+// rounded operation (Clinger's fast path) matching Number() bit for bit; anything else (long
+// mantissas, `*^`, unicode minus, NaN) takes the string path.
 export function parse_float_block(
   text: string,
   pos: number,
@@ -142,13 +74,13 @@ export function parse_float_block(
 
   while (idx < target && pos < len) {
     // Skip whitespace
-    let char_code = text.charCodeAt(pos)
-    while (pos < len && char_code <= 32) {
+    let code = text.charCodeAt(pos)
+    while (pos < len && code <= 32) {
       // After a newline, check if the next non-space char is a letter (section break)
-      if (char_code === 10 || char_code === 13) {
+      if (code === 10 || code === 13) {
         let peek = pos + 1
         // Skip \r\n combo
-        if (char_code === 13 && peek < len && text.charCodeAt(peek) === 10) peek++
+        if (code === 13 && peek < len && text.charCodeAt(peek) === 10) peek++
         // Skip leading spaces on the new line
         while (peek < len && text.charCodeAt(peek) === 32) peek++
         if (peek < len) {
@@ -161,18 +93,81 @@ export function parse_float_block(
           }
         }
       }
-      char_code = text.charCodeAt(++pos)
+      code = text.charCodeAt(++pos)
     }
     if (pos >= len) break
 
     const start = pos
-    const num = scan_number(text, pos)
-    pos = token_end
-    // Skipping an unreadable token would shift every later value one grid point early
-    if (Number.isNaN(num) && !(allow_nan && nan_token_at(text, start))) {
-      throw new TypeError(
-        `Unreadable number '${text.slice(start, pos)}' at character ${start} (value ${idx - data_offset + 1} of ${max_count})`,
-      )
+    let negative = false
+    if (code === 45 || code === 43) {
+      // '-' / '+'
+      negative = code === 45
+      code = text.charCodeAt(++pos)
+    }
+    // Digits accumulate in int32 chunks of up to 9 (a shorter dependency chain than float
+    // multiply-adds; a 200^3 CHGCAR read 1.75x faster), folded into the mantissa per chunk:
+    // exact below 2^53, past which the mantissa check below takes the string path
+    let mantissa = 0
+    let chunk = 0
+    let chunk_len = 0
+    const mantissa_start = pos
+    let dot_pos = -1
+    for (;;) {
+      if (code >= 48 && code <= 57) {
+        chunk = chunk * 10 + code - 48
+        if (++chunk_len === 9) {
+          mantissa = mantissa * 1e9 + chunk
+          chunk = 0
+          chunk_len = 0
+        }
+      } else if (code === 46 && dot_pos < 0) dot_pos = pos
+      else break
+      code = text.charCodeAt(++pos)
+    }
+    mantissa = mantissa * POWERS_OF_TEN[chunk_len] + chunk
+    let n_digits = pos - mantissa_start - (dot_pos < 0 ? 0 : 1)
+    // each fraction digit (after the '.') lowers the exponent by one
+    let exponent = dot_pos < 0 ? 0 : dot_pos + 1 - pos
+    if (code === 101 || code === 69 || code === 100 || code === 68) {
+      // e E d D
+      code = text.charCodeAt(++pos)
+      let exp_negative = false
+      if (code === 45 || code === 43) {
+        exp_negative = code === 45
+        code = text.charCodeAt(++pos)
+      }
+      let exp_value = 0
+      const exp_start = pos
+      while (code >= 48 && code <= 57) {
+        exp_value = exp_value * 10 + (code - 48)
+        code = text.charCodeAt(++pos)
+      }
+      if (pos === exp_start) n_digits = 0 // `1e`: no exponent digits
+      exponent += exp_negative ? -exp_value : exp_value
+    }
+    let num: number
+    // the token must end here: past the end of text, code is NaN and the comparison false
+    if (
+      n_digits === 0 ||
+      mantissa >= MAX_SAFE_MANTISSA ||
+      exponent > 22 ||
+      exponent < -22 ||
+      code > 32
+    ) {
+      while (pos < len && text.charCodeAt(pos) > 32) pos++
+      num = parse_token_slow(text, start, pos)
+      // Skipping an unreadable token would shift every later value one grid point early
+      if (Number.isNaN(num) && !(allow_nan && nan_token_at(text, start))) {
+        throw new TypeError(
+          `Unreadable number '${text.slice(start, pos)}' at character ${start} (value ${idx - data_offset + 1} of ${max_count})`,
+        )
+      }
+    } else {
+      num =
+        exponent >= 0
+          ? mantissa * POWERS_OF_TEN[exponent]
+          : mantissa / POWERS_OF_TEN[-exponent]
+      if (negative) num = -num
     }
     data[idx++] = num
   }

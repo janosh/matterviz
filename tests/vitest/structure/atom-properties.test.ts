@@ -408,6 +408,17 @@ describe(`Custom`, () => {
     expect(nan_at_0.colors).toEqual([ramp[1], ramp[0], ramp[2]])
     // nor the legend's range: a NaN in the sort left [NaN, 1, 2] unsorted with min NaN
     expect(nan_at_0).toMatchObject({ unique_values: [1, 2], min_value: 1, max_value: 2 })
+    // thousands of distinct values sort natively instead: the same list, NaN dropped, -0 as 0
+    const many = make_struct(
+      Array.from({ length: 6000 }, (_, idx) => ({ xyz: [idx, 0, 0] as Vec3 })),
+    )
+    const value_of = ({ xyz: [idx] }: Site) =>
+      idx % 97 === 0 ? NaN : idx === 5 ? -0 : idx === 6 ? 0 : Math.sin(idx) * (idx % 2 ? 1 : 3)
+    const { unique_values } = atom_properties.get_custom_colors(many, value_of)
+    const finite = many.sites.map(value_of).filter((val) => !Number.isNaN(val))
+    const expected = math.sorted_numbers(new Set(finite))
+    expect(expected.length).toBeGreaterThan(5000)
+    expect(unique_values).toEqual(expected) // toEqual tells -0 from 0
     // an all-NaN column has no extent at all, and Infinity (which array_extent does not skip)
     // gives a finite-min/infinite-max one that collapsed every real value onto t = 0
     for (const fill of [() => NaN, (site: Site) => site.xyz[2] || Infinity]) {

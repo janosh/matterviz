@@ -163,6 +163,9 @@ const plugins = [
   prop_docs_plugin(),
   sveltekit({
     extensions: [`.svelte`, `.svx`, `.md`],
+    // tests inject component CSS from JS: a separate CSS module rides on module meta that
+    // Vitest's fs module cache drops, so a cached styled component's CSS import failed
+    ...(process.env.VITEST && { compilerOptions: { css: `injected` } }),
     preprocess: [docs.preprocess],
     adapter: adapter({ strict: false }), // don't fail on symlinks
     prerender: {

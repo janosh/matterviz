@@ -409,6 +409,10 @@ export interface LabelPlacementConfig {
   candidate_gap?: number // Extra gap (px) between marker radius and label candidates (default: 4)
   // Hide labels in dense regions with more than `count` neighbors within `radius` px
   max_neighbors?: { count: number; radius: number }
+  // Labels dodge other drawn in-view markers until those plus the labels number more than this
+  // many per label-sized patch of the plot (default: 2), then ignore them all. Infinity (1e9
+  // from Python) always dodges, 0 never does. Throws unless >= 0.
+  max_markers_per_label?: number
 }
 export type HoverConfig = {
   threshold_px: number // Max screen distance (pixels) to trigger hover

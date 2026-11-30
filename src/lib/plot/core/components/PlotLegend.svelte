@@ -55,7 +55,7 @@
     on_drag_start = () => {},
     on_drag = () => {},
     on_drag_end = () => {},
-    on_hover_change,
+    on_pointer_inside,
     on_item_hover,
     active_series_idx = null,
     active_fill_idx = null,
@@ -97,8 +97,8 @@
     on_drag?: (event: MouseEvent) => void
     // usually the mouseup, but a mousemove with no button held when the mouseup was lost
     on_drag_end?: (event: MouseEvent) => void
-    // Callback when hover state changes (for placement stability)
-    on_hover_change?: (is_hovered: boolean) => void
+    // Whether the pointer is inside the legend (e.g. to hold its placement still)
+    on_pointer_inside?: (inside: boolean) => void
     on_item_hover?: (item: LegendItem | null) => void
     active_series_idx?: number | null
     active_fill_idx?: number | null // highlight the fill legend item with this fill_idx
@@ -414,8 +414,8 @@
   bind:this={root_element}
   data-export-overlay
   onmousedown={handle_legend_mouse_down}
-  onmouseenter={() => on_hover_change?.(true)}
-  onmouseleave={() => on_hover_change?.(false)}
+  onmouseenter={() => on_pointer_inside?.(true)}
+  onmouseleave={() => on_pointer_inside?.(false)}
   {...rest}
   style={div_style}
   class={[`legend`, rest.class]}

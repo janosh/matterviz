@@ -68,7 +68,12 @@ describe(`decimal tokens in parse_float_block`, () => {
   // agree with Number(normalize_scientific_notation(token)) bit for bit (Object.is, so
   // -0 and NaN are distinguished)
   // oxfmt-ignore
-  const fast_path = [`0`, `-0`, `1`, `+1`, `.5`, `5.`, `1.e2`, `+.5e-1`, `0.1`, `0.7`, `3.14159265358979`]
+  const fast_path = [
+    `0`, `-0`, `1`, `+1`, `.5`, `5.`, `1.e2`, `+.5e-1`, `0.1`, `0.7`, `3.14159265358979`,
+    // 9-place int32 mantissa chunks: edges, a `.` inside, leading zeros, VASP `-.`, 2^53 bound
+    `123456789`, `1234567890`, `12345.6789012`, `0.000000000123456789`, `-.12345678901E-01`,
+    `999999999999999.9`, `9007199254740991`, `9007199254740992`, `900719925474099.1E-7`,
+  ]
   const fortran = [`0.12345678901E+02`, `-1.5D+02`, `1d5`, `1D-05`, `1.0D-04`]
   // mantissas past 2^53, |exp10| past 22 and the ends of the float range
   // oxfmt-ignore

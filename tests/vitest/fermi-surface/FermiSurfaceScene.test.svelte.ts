@@ -456,7 +456,10 @@ test(`k_path mounts the band path and k_marker draws the on-top dot`, () => {
     screen_position,
     bz_order: 1,
   })
-  expect(on_kpath_hover).toHaveBeenCalledExactlyOnceWith(2, screen_position)
+  expect(on_kpath_hover).toHaveBeenCalledExactlyOnceWith({
+    qpoint_index: 2,
+    position: screen_position,
+  })
   const markers = threlte_stub.nodes.filter(
     ({ tag, props }) => tag === `Mesh` && props.position === scene_props.k_marker,
   )

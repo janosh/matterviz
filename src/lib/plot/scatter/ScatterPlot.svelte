@@ -93,9 +93,11 @@
   import { with_obstacle_frame } from '#lib/plot/core/decorations/index.ts'
   import SizeLegend from '#lib/plot/core/components/SizeLegend.svelte'
   import { size_legend_entries } from '#lib/plot/core/size-legend.ts'
+  import { resolve_font_spec } from '#lib/plot/core/text-metrics.ts'
   import {
     compute_label_positions,
     LABEL_PLACEMENT_DEFAULTS,
+    type LabelWarmStart,
   } from '#lib/plot/core/utils/label-placement.ts'
   import { mark_keys, roving_key } from '#lib/plot/core/utils/roving-focus.ts'
   import { create_roving_focus, ROVING_ATTR } from 'svelte-widgets/roving-focus'
@@ -138,6 +140,7 @@
     create_marker_batch,
     create_marker_canvas,
     type MarkerBatch,
+    marker_reach,
     type MarkerStyle,
     push_marker,
   } from '#lib/plot/core/canvas-markers.svelte.ts'
@@ -467,13 +470,9 @@
         for (const sized of by_size) {
           const radius = sized ? size_radius : (point_ctrl?.size ?? style.radius ?? 3)
           const symbol_size = sized ? undefined : style.symbol_size
-          const symbol =
+          const symbol_type =
             style.symbol_type ?? styles.point?.symbol_type ?? get_series_symbol(series_idx)
-          // a circle reaches its radius, other symbols their bounding radius (d3 sizes are areas)
-          const reach =
-            symbol === `Circle` && symbol_size == null
-              ? radius
-              : Math.sqrt(symbol_size ?? Math.PI * radius ** 2)
+          const reach = marker_reach({ radius, symbol_size, symbol_type })
           const stroke_width =
             point_ctrl?.stroke_width ??
             style.stroke_width ??
@@ -1575,8 +1574,15 @@
     return placed ? { ...style, offset: { x: placed.x - cx, y: placed.y - cy } } : style
   }
 
+  // Font size the svg's text inherits, which em and % label sizes scale when drawn. Re-read on
+  // fullscreen and resize: the fullscreen svg takes --scatter-fullscreen-font-size
+  const label_inherited_font_size = $derived.by(() => {
+    void [fullscreen, width, height]
+    return resolve_font_spec(frame.svg_element).font_size
+  })
+
   // Last solve's label offsets, warm-starting each pan/zoom frame (plain: tracking would loop)
-  const label_offsets = new Map<string, Point2D>()
+  const label_offsets: LabelWarmStart = new Map()
   let previous_label_series: typeof assigned_series | undefined
   let previous_label_config: string | undefined
 
@@ -1597,7 +1603,12 @@
       actual_label_config,
       frame.scales,
       { width, height, pad },
-      label_offsets,
+      {
+        warm_start: label_offsets,
+        marker_reach: (point, series_data) =>
+          show_points && has_marker(series_data, `points`) ? marker_reach(style_of(point)) : 0,
+        inherited_font_size: label_inherited_font_size,
+      },
     )
   })
 
@@ -2082,6 +2093,7 @@
               is_selected={same_logical_point(point, selected_point) ||
                 selected_keys.has(roving_key(point.series_idx, point.point_idx))}
               leader_line_threshold={actual_label_config.leader_line_threshold}
+              inherited_font_size={label_inherited_font_size}
               style={{
                 symbol_type: appearance.symbol_type,
                 ...point.point_style,

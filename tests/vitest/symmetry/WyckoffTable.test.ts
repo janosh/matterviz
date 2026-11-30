@@ -29,13 +29,13 @@ describe(`WyckoffTable`, () => {
     [`hovered`, true, [[[0]], [null]]],
     [`not hovered`, false, []],
   ])(`unmounting while %s clears the parent's hover`, (_name, hovered, expected_calls) => {
-    const on_hover = vi.fn()
+    const on_sites_hover = vi.fn()
     const row: WyckoffPos = { wyckoff: `1a`, elem: `Ac`, abc: [0, 0, 0], site_indices: [0] }
-    const table = mount_table([row], { on_hover })
+    const table = mount_table([row], { on_sites_hover })
     if (hovered) doc_query(`tbody tr`).dispatchEvent(new MouseEvent(`mouseenter`))
     flushSync()
     void unmount(table)
-    expect(on_hover.mock.calls).toEqual(expected_calls)
+    expect(on_sites_hover.mock.calls).toEqual(expected_calls)
   })
 
   // Element badge text contrast: a translucent user override must composite against the

@@ -666,7 +666,8 @@ test.describe(`Trajectory Component`, () => {
           )
         }
         // the data inspector is a sidebar, not a floating pane
-        for (const label of [`Thermal hotspots`, `Mean squared displacement`]) {
+        // hotspots opens pinned, so it goes last: opening it closes the unpinned MSD pane
+        for (const label of [`Mean squared displacement`, `Thermal hotspots`]) {
           await open_analysis(label)
           await expect(pane, `${mode}: ${label}`).toBeVisible()
           // Focus keeps the underlying hover toolbar visible even though the pane covers it.

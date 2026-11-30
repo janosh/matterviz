@@ -445,6 +445,27 @@
       y2_axis: final_y2_axis,
     } satisfies HistogramHandlerProps
   }
+  // A series' drawn bars in one pass (per-bar derived values made each pan frame mark thousands
+  // of reactions), none for empty bins; min/abs as a reversed range flips either pixel pair
+  const drawn_bars = (hist: BinnedSeries) => {
+    const x_scale = frame.scales[hist.x_axis ?? `x`]
+    const y_scale = frame.scales[hist.y_axis ?? `y`]
+    const baseline = y_scale(bar_foot(frame.ranges.current[hist.y_axis ?? `y`]))
+    const radius = resolved_bar.border_radius ?? 0
+    return hist.bins.flatMap((bin, bin_idx) => {
+      const x0_px = x_scale(bin.x0)
+      const x1_px = x_scale(bin.x1)
+      const value_px = y_scale(bin.value)
+      const bar_height = Math.abs(baseline - value_px)
+      if (bin.count === 0 || !(bar_height > 0)) return []
+      const bar_width = Math.max(1, Math.abs(x1_px - x0_px))
+      // round the bar's tip, which a reversed count range puts at the bottom
+      const flip = value_px > baseline
+      const [left, top] = [Math.min(x0_px, x1_px), Math.min(baseline, value_px)]
+      const path = bar_path(left, top, bar_width, bar_height, radius, true, flip)
+      return [{ bin, bin_idx, path }]
+    })
+  }
   // Formatted like the tooltip, not raw float noise (0.30000000000000004)
   const bar_aria_label = (hist: BinnedSeries, bin: HistogramBin, bin_idx: number): string => {
     const { format } = hist.x_axis === `x2` ? final_x2_axis : final_x_axis
@@ -543,66 +564,41 @@
     <!-- Histogram bars (rendered after axes so bars appear above grid lines) -->
     <defs><PatternDefs patterns={hist_patterns} /></defs>
     {#each histogram_bins as hist (hist.id)}
-      {@const x_scale = frame.scales[hist.x_axis ?? `x`]}
-      {@const y_scale = frame.scales[hist.y_axis ?? `y`]}
-      {@const baseline = y_scale(bar_foot(frame.ranges.current[hist.y_axis ?? `y`]))}
       <g
         class="histogram-series"
         data-series-idx={hist.series_idx}
         clip-path="url(#{frame.clip_path_id})"
         opacity={frame.series_opacity(hist.series_idx)}
       >
-        {#each hist.bins as bin, bin_idx (bin_idx)}
-          <!-- min/abs on both axes (as BarPlot's compute_bar_rect does) rather than assuming
-               x0 is left of x1 and the baseline below the value: bin edges and the baseline are
-               data values, so a reversed range flips either pair -->
-          {@const x0_px = x_scale(bin.x0)}
-          {@const x1_px = x_scale(bin.x1)}
-          {@const value_px = y_scale(bin.value)}
-          {@const bar_x = Math.min(x0_px, x1_px)}
-          {@const bar_y = Math.min(baseline, value_px)}
-          {@const bar_width = Math.max(1, Math.abs(x1_px - x0_px))}
-          {@const bar_height = Math.abs(baseline - value_px)}
-          <!-- no bar for an empty bin even with 0 off-axis, as bin_info gives it no tooltip -->
-          {#if bin.count !== 0 && bar_height > 0}
-            <path
-              d={bar_path(
-                bar_x,
-                bar_y,
-                bar_width,
-                bar_height,
-                resolved_bar.border_radius ?? 0,
-                true,
-                // round the bar's tip, which a reversed count range puts at the bottom
-                value_px > baseline,
-              )}
-              fill={hist_patterns[hist.series_idx]?.url ?? hist.color}
-              opacity={hover.lit({ series_idx: hist.series_idx, bin_idx })
-                ? 1
-                : resolved_bar.opacity}
-              stroke={resolved_bar.stroke_color}
-              stroke-opacity={resolved_bar.stroke_opacity}
-              stroke-width={resolved_bar.stroke_width}
-              class:selected-mark={selected_keys.has(roving_key(hist.series_idx, bin_idx))}
-              role="button"
-              tabindex={roving.tabindex(roving_key(hist.series_idx, bin_idx))}
-              data-roving-key={roving_key(hist.series_idx, bin_idx)}
-              aria-label={bar_aria_label(hist, bin, bin_idx)}
-              onmousemove={handle_bar_hover(hist, bin_idx)}
-              onmouseleave={hover.clear}
-              onfocusin={(evt) => {
-                roving.focusin(evt)
-                handle_bar_hover(hist, bin_idx)(evt)
-              }}
-              onfocusout={hover.clear_on_focus_exit}
-              onclick={handle_bar_click(hist, bin_idx)}
-              onkeydown={(evt) => {
-                if (roving.handle_keydown(evt)) return
-                handle_bar_click(hist, bin_idx)(evt)
-              }}
-              style:cursor={on_bar_click ? `pointer` : undefined}
-            />
-          {/if}
+        {#each drawn_bars(hist) as { bin, bin_idx, path } (bin_idx)}
+          <path
+            d={path}
+            fill={hist_patterns[hist.series_idx]?.url ?? hist.color}
+            opacity={hover.lit({ series_idx: hist.series_idx, bin_idx })
+              ? 1
+              : resolved_bar.opacity}
+            stroke={resolved_bar.stroke_color}
+            stroke-opacity={resolved_bar.stroke_opacity}
+            stroke-width={resolved_bar.stroke_width}
+            class:selected-mark={selected_keys.has(roving_key(hist.series_idx, bin_idx))}
+            role="button"
+            tabindex={roving.tabindex(roving_key(hist.series_idx, bin_idx))}
+            data-roving-key={roving_key(hist.series_idx, bin_idx)}
+            aria-label={bar_aria_label(hist, bin, bin_idx)}
+            onmousemove={handle_bar_hover(hist, bin_idx)}
+            onmouseleave={hover.clear}
+            onfocusin={(evt) => {
+              roving.focusin(evt)
+              handle_bar_hover(hist, bin_idx)(evt)
+            }}
+            onfocusout={hover.clear_on_focus_exit}
+            onclick={handle_bar_click(hist, bin_idx)}
+            onkeydown={(evt) => {
+              if (roving.handle_keydown(evt)) return
+              handle_bar_click(hist, bin_idx)(evt)
+            }}
+            style:cursor={on_bar_click ? `pointer` : undefined}
+          />
         {/each}
       </g>
     {/each}

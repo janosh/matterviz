@@ -2740,7 +2740,7 @@ test.each([true, false])(`persist_settings=%s restores saved view state`, async 
   expect(Number(radius_input.value)).toBe(persist ? 1.35 : DEFAULTS.structure.atom_radius)
 })
 
-test(`export, flight and controls panes exclude each other and preserve edits`, async () => {
+test(`export, flight and controls panes exclude each other unless pinned, keeping edits`, async () => {
   const props = $state<{ active_pane: StructurePane | null }>({ active_pane: null })
   await mount_settled(bind_props({ structure, show_controls: `always` as const }, props))
   const toggle_pane = async (pane: `export` | `controls` | `flight`): Promise<void> => {
@@ -2786,10 +2786,23 @@ test(`export, flight and controls panes exclude each other and preserve edits`, 
   const duration = doc_query<HTMLInputElement>(`[aria-label="Flight duration"]`)
   duration.value = `12`
   await fire(duration, new Event(`change`, { bubbles: true }))
+  // the planner opens pinned, so the controls open beside it
   await toggle_pane(`controls`)
-  expect(doc_query(`.structure-flight-pane`).style.display).toBe(`none`)
+  expect(planner.style.display).toBe(`grid`)
+  await toggle_pane(`flight`)
+  expect(planner.style.display).toBe(`none`)
   await toggle_pane(`flight`)
   expect([duration.value, motion.value]).toEqual([`12`, `linear`])
+  // unpinned, the planner stays open as the focused pane and the next one replaces it
+  await toggle_pane(`controls`)
+  await fire(doc_query(`.structure-flight-pane button.pin-button`))
+  expect([props.active_pane, planner.style.display]).toEqual([`flight`, `grid`])
+  await toggle_pane(`export`)
+  expect(planner.style.display).toBe(`none`)
+  // a pinned export pane stays open beside the controls
+  await fire(doc_query(`.export-pane button.pin-button`))
+  await toggle_pane(`controls`)
+  expect(doc_query(`.export-pane`).style.display).toBe(`grid`)
 })
 
 test(`info pane search selects a site and its card updates highlighted sites`, async () => {

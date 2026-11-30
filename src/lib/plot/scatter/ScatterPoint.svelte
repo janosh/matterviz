@@ -7,6 +7,8 @@
   import { create_settling_tween } from '#lib/plot/core/settling-tween.svelte.ts'
   import {
     estimate_label_size,
+    label_ink_box,
+    LABEL_LINE_HEIGHT,
     LABEL_PLACEMENT_DEFAULTS,
     label_leader_segment,
     POINT_LABEL_FONT_SIZE,
@@ -31,6 +33,7 @@
     is_selected = false,
     is_dimmed = false,
     leader_line_threshold = LABEL_PLACEMENT_DEFAULTS.leader_line_threshold,
+    inherited_font_size,
     hit_padding = 0,
     ...rest
   }: Omit<SVGAttributes<SVGGElement>, `style` | `offset` | `transform`> & {
@@ -45,6 +48,8 @@
     is_selected?: boolean
     is_dimmed?: boolean
     leader_line_threshold?: number
+    // font size (px) the label inherits, which an em or % label.font_size scales
+    inherited_font_size?: number
     hit_padding?: number
   } = $props()
 
@@ -118,6 +123,27 @@
     },
   )
   const { radius, fill } = $derived(tweened.current)
+  const label_lines = $derived(label.text?.split(/\r?\n/) ?? [])
+
+  // Dashed line from the marker to a label beyond leader_line_threshold, ending at its ink (or
+  // a caller-sized box). Auto-placed text is centred on its offset, manual text starts there.
+  // It shows only past the padded box placement keeps clear, so a label beside its marker has none
+  const leader_to = (text: string, { x: offset_x, y: offset_y }: Point2D) => {
+    if (Math.hypot(offset_x, offset_y) <= leader_line_threshold) return null
+    const { size, font_size = POINT_LABEL_FONT_SIZE, font_family, auto_placement } = label
+    const args = [text, font_size, font_family, inherited_font_size] as const
+    const ink = size ? { ...size, center_y: 0 } : label_ink_box(...args)
+    // a symbol_size marker's mean edge: the radius of a circle of its area (d3 sizes by area)
+    const point_radius =
+      style.symbol_size == null ? (radius ?? 3) : Math.sqrt(style.symbol_size / Math.PI)
+    const base = { point: { x: 0, y: 0 }, point_radius }
+    const x = offset_x + (auto_placement ? 0 : ink.width / 2)
+    const label_size = size ?? estimate_label_size(...args)
+    if (!label_leader_segment({ ...base, label_center: { x, y: offset_y }, label_size }))
+      return null
+    const label_center = { x, y: offset_y + ink.center_y }
+    return label_leader_segment({ ...base, label_center, label_size: ink, min_length: 0 })
+  }
   const marker_transform = () => `translate(${tweened.current.x} ${tweened.current.y})`
 
   // The ring's CSS pulse animates an SVG transform, which costs a style recalc and layout per
@@ -191,20 +217,8 @@
     style:cursor={style.cursor}
   />
   {#if label.text}
-    {@const { x: offset_x, y: offset_y } = tweened.current.label ?? label_offset}
-    {@const displacement = Math.hypot(offset_x, offset_y)}
-    {@const leader_line =
-      displacement > leader_line_threshold
-        ? label_leader_segment({
-            point: { x: 0, y: 0 },
-            point_radius: radius ?? 3,
-            label_center: { x: offset_x, y: offset_y },
-            label_size:
-              label.size ??
-              estimate_label_size(label.text, label.font_size ?? POINT_LABEL_FONT_SIZE),
-            min_length: 6,
-          })
-        : null}
+    {@const label_at = tweened.current.label ?? label_offset}
+    {@const leader_line = leader_to(label.text, label_at)}
     {#if leader_line}
       <line
         x1={leader_line.x1}
@@ -220,8 +234,8 @@
       />
     {/if}
     <text
-      x={offset_x}
-      y={offset_y}
+      x={label_at.x}
+      y={label_at.y}
       text-anchor={label.auto_placement ? `middle` : undefined}
       style="font-size: {label.font_size ??
         POINT_LABEL_FONT_SIZE}; font-family: {label.font_family ??
@@ -234,7 +248,13 @@
       dominant-baseline="middle"
       class="label-text"
     >
-      {label.text}
+      <!-- extra lines stack around the label centre, as placement sized the block; each line
+           is placed on its own: an empty one has no character to carry a relative dy -->
+      {#if label_lines.length === 1}{label.text}{:else}{#each label_lines as line, idx (idx)}<tspan
+            x={label_at.x}
+            y={label_at.y}
+            dy="{(idx - (label_lines.length - 1) / 2) * LABEL_LINE_HEIGHT}em">{line}</tspan
+          >{/each}{/if}
     </text>
   {/if}
 </g>

@@ -42,6 +42,7 @@ import {
   mock_clipboard_write,
   set_input,
   expect_axis_titles_placed,
+  settle,
   clip_rect,
 } from '../setup.ts'
 import { make_run as make_shared_run, make_trajectory_frame } from '../test-fixtures.ts'
@@ -316,6 +317,14 @@ describe(`display modes`, () => {
     props.data_inspector_open = true
     await vi.waitFor(() => expect(last_channels()).toBeUndefined())
     props.data_inspector_open = false
+    await vi.waitFor(() => expect(last_channels()).toEqual([`force`]))
+    // a pinned structure info pane keeps loading every channel beside the controls pane
+    await fire(query(target, `.structure-info-toggle`))
+    await fire(query(target, `.structure-info-pane button.pin-button`))
+    await fire(query(target, `.structure-controls-toggle`))
+    await settle()
+    expect(last_channels()).toBeUndefined()
+    await fire(query(target, `.structure-info-toggle`))
     await vi.waitFor(() => expect(last_channels()).toEqual([`force`]))
     props.structure_props = {
       scene_props: {
@@ -1473,8 +1482,9 @@ describe(`panes`, () => {
       `600px`,
     )
     expect([planner.style.left, planner.style.top]).toEqual([`123px`, `234px`])
-    props.active_pane = null
-    await tick()
+    // the planner opens pinned, so only Escape (not the next pane) closes it
+    await fire(planner, keydown(`Escape`))
+    expect(open_panes()).toEqual([])
     doc_query<HTMLButtonElement>(`.structure-export-toggle`).click()
     await tick()
     const structure_export = doc_query(`.structure .export-pane`)
@@ -1487,6 +1497,7 @@ describe(`panes`, () => {
     expect(props.active_pane).toBe(`flight`)
     expect(open_panes()).toEqual([`trajectory-flight-pane`])
     expect(target.querySelector(`.structure-flight-pane.viewer-pane-open`)).toBeNull()
+    await fire(planner, keydown(`Escape`))
 
     await open_analysis(target, `Mean squared displacement`)
     expect(props.active_pane).toBe(`msd`)
@@ -1520,6 +1531,40 @@ describe(`panes`, () => {
     await tick()
     expect(props.active_pane).toBeNull()
   })
+
+  // The structure's controls pane is this viewer's `controls`, so it pins inside Structure
+  test.each([
+    [`info`, `msd`, `.trajectory-info-pane`],
+    [`msd`, `export`, `.trajectory-msd-pane`],
+    [`vacf`, `info`, `.trajectory-vacf-pane`],
+    [`rdf`, `hotspots`, `.trajectory-rdf-pane`],
+    [`structure-id`, `flight`, `.trajectory-structure-id-pane`],
+    [`export`, `rdf`, `.info-section .export-pane`],
+    [`hotspots`, `info`, `.hotspots-pane`],
+    [`flight`, `structure-id`, `.trajectory-flight-pane`],
+    [`controls`, `rdf`, `.controls-pane`],
+  ] as const)(
+    `a pinned %s pane stays open beside %s until closed`,
+    async (pinned, opened, selector) => {
+      const props = $state(default_props({ active_pane: pinned as Pane }))
+      const target = await mount_ticked(props)
+      const pin = () => query(target, `${selector} button.pin-button`)
+      const opens_pinned = pinned === `flight` || pinned === `hotspots`
+      if (!opens_pinned) await fire(pin())
+      expect(pin().getAttribute(`aria-pressed`)).toBe(`true`)
+      props.active_pane = opened
+      await tick()
+      expect(query(target, selector).style.display).toBe(`grid`)
+      expect(target.querySelectorAll(`.viewer-pane-open`)).toHaveLength(2)
+      // Escape dismisses the pinned pane too (each press the topmost) and clears its pin
+      await fire(query(target, `.trajectory`), keydown(`Escape`))
+      await fire(query(target, `.trajectory`), keydown(`Escape`))
+      expect(target.querySelectorAll(`.viewer-pane-open`)).toHaveLength(0)
+      props.active_pane = pinned
+      await tick()
+      expect(pin().getAttribute(`aria-pressed`)).toBe(`${opens_pinned}`)
+    },
+  )
 
   test(`the spectroscopy pane pauses playback and takes over the plot region`, async () => {
     const on_pause = vi.fn()

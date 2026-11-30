@@ -13,7 +13,7 @@ import * as math from '#lib/math.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
 import type { TrajectoryPositionStream, TrajectorySignal } from '#lib/trajectory/index.ts'
-import { describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { IDENTITY_MATRIX3, cubic_matrix, make_signal } from '../test-fixtures.ts'
 
 const position_stream = (
@@ -702,5 +702,28 @@ describe(`compute_trajectory_spectroscopy`, () => {
         1e-10 * vdos_max,
       )
     } else expect(Math.max(...rotating.vdos.power)).toBeLessThan(1e-20)
+  })
+
+  // the linear-molecule check spread one radius per atom into Math.max, which throws past its
+  // argument limit (~125k in browsers): fail any per-atom spread on a 1000-atom rod instead
+  it(`prepares a body-fixed frame without spreading per-atom values into Math.max`, () => {
+    const [n_atoms, steps, max] = [1000, [0, 1, 2, 3], Math.max]
+    const spy = vi.spyOn(Math, `max`).mockImplementation((...args) => {
+      expect(args.length).toBeLessThan(n_atoms / 2)
+      return max(...args)
+    })
+    onTestFinished(() => spy.mockRestore())
+    const positions = Float64Array.from({ length: 4 * n_atoms * 3 }, (_, idx) =>
+      idx % 3 ? 0 : (Math.floor(idx / 3) % n_atoms) * 0.01,
+    )
+    const input: TrajectorySpectroscopyInput = {
+      positions: position_stream(positions, Array(n_atoms).fill(`H`), steps),
+      masses: new Float64Array(n_atoms).fill(1),
+      velocities: { values: positions, sample_shape: [n_atoms, 3], steps },
+    }
+    const options = { ...RAW_SPECTRUM, preprocessing: `body_fixed` } as const
+    expect(compute_trajectory_spectroscopy(input, options).vdos.power.length).toBeGreaterThan(
+      0,
+    )
   })
 })

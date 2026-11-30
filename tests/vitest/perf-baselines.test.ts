@@ -57,6 +57,10 @@ import { wulff_examples } from '#site/wulff.ts'
 import { compute_structure_diff } from '#lib/structure-diff/compute.ts'
 import { match_lattices } from '#lib/interface/lattice-match.ts'
 import { symmetry_elements_from_ops } from '#lib/symmetry/symmetry-elements.ts'
+import { analyze_structure_symmetry, transform_cell } from '#lib/symmetry/analyze.ts'
+import { structure_to_cif_str } from '#lib/structure/export.ts'
+import Histogram from '#lib/plot/histogram/Histogram.svelte'
+import type { SymmetryDataset } from '#lib/symmetry/index.ts'
 import type { MoyoOperation } from '@spglib/moyo-wasm'
 import { sanitize_html } from '#lib/sanitize.ts'
 import { scaleLinear } from 'd3-scale'
@@ -69,6 +73,7 @@ import {
   IDENTITY_MATRIX3,
   make_crystal,
   make_molecule,
+  init_moyo_for_tests,
   make_rocksalt,
   make_struct,
   read_maybe_gz,
@@ -81,6 +86,9 @@ import { make_session } from './structure/session-harness.svelte.ts'
 // vitest 4.1.11, happy-dom 20.11 (2026-08-21), with other vitest workers sharing the CPU
 // (run-to-run spread was up to 1.9x, which is what the 2x band and the machine factor
 // absorb). Re-measure when you speed a path up; never raise a baseline to pass a slow run.
+// Measure on CI's Node major (24, .github/actions/setup): V8 versions move the cases and the
+// reference apart. On one M4 Pro the reference took 42 ms on Node 26.14 vs 31-34 ms on 24.22,
+// so a Node 26 baseline normalizes ~25% low and CI's medians sat at 1.9-2.1x of several.
 const REFERENCE_MS = 41
 const BASELINES = {
   'ScatterPlot 100k points canvas mount': 310,
@@ -93,7 +101,10 @@ const BASELINES = {
   // 2026-11-25: M4 Pro/Node 26.13/Vitest 5; median of 5 (reference 38.0 ms). 187 ms when rows
   // were split into token strings and number arrays before the char-code scan.
   'COHPCAR 300 pairs x 2 spins x 2000 energies parse': (116 * REFERENCE_MS) / 38.0,
-  'marching cubes 64^3': 6.3,
+  // 2026-12-01: M4 Pro/Node 24.22/Vitest 5; median of 8 suite runs (reference 32.3 ms). Each
+  // process settles at ~5 or 11-16 ms per rep (V8 tiering), and 6.3 ms, the fast mode, failed
+  // CI in the slow one (21.7 ms at reference 60.9).
+  'marching cubes 64^3': (7.9 * REFERENCE_MS) / 32.3,
   'neighbor_query 1792 sites': 4.6,
   'XRD 444 sites': 86,
   // Wall-clock guards moved here from the default suite (they failed under CPU contention)
@@ -126,26 +137,39 @@ const BASELINES = {
   // 2026-10-30: M5 Max/Node 26.13/Vitest 5; median of 3 runs (reference 31.4 ms). ~50 s before
   // kept matches were indexed by von Mises bucket for the symmetry-duplicate check.
   'lattice match 2000 A^2 unbounded': (610 * REFERENCE_MS) / 31.4,
-  // 2026-11-21: M4 Pro/Node 26.13/Vitest 5; median of 5 runs (reference 33.2 ms). 182 ms at
-  // reference 32.0 before #518 read labels in the ITA standard frame (choosing that frame scans
-  // the group's operations); 614 ms with per-candidate allocations in the glide reduction.
-  'symmetry elements 41472 ops': (246 * REFERENCE_MS) / 33.2,
+  // 2026-12-01: M4 Pro/Node 24.22/Vitest 5; median of 8 suite runs (reference 32.3 ms). 246 ms
+  // at reference 33.2 on Node 26.13; 182 ms there at reference 32.0 before #518 read labels in
+  // the ITA standard frame (choosing that frame scans the group's operations); 614 ms with
+  // per-candidate allocations in the glide reduction.
+  'symmetry elements 41472 ops': (341 * REFERENCE_MS) / 32.3,
   // 2026-11-08: M4 Pro/Node 26.13/Vitest 5 under load; median of 3 runs (reference 82.4 ms). A
-  // release took ~4 s copying the session's write back through the host's $state proxy. The
-  // neighbor query takes the slower of 2 runs (reference 72.9 ms); a full search takes ~9x.
+  // release took ~4 s copying the session's write back through the host's $state proxy.
   'Structure 97k-atom drag frame + release': (38.7 * REFERENCE_MS) / 82.4,
-  'drag bond neighbor query 97k atoms': (13.9 * REFERENCE_MS) / 72.9,
-  // 2026-11-25: M4 Pro/Node 26.13/Vitest 5; median of 3 runs (reference 41.8 ms). 5.4 ms before
-  // the heatmap envelope dropped stable_plane_at's per-cell allocations.
-  'Pourbaix Fe 21 slider ticks + heatmap': (4.2 * REFERENCE_MS) / 41.8,
-  // 2026-11-25: M4 Pro/Node 26.13/Vitest 5; median of 3 runs (reference 41.6 ms). Before auto
-  // stopped recomputing the characteristic atom spacing per site, its index pass on 444 sites
-  // took 4.1 ms instead of 0.18 ms.
-  'structure diff 1000 sites index + shuffled': (34.8 * REFERENCE_MS) / 41.6,
+  // 2026-12-01: M4 Pro/Node 24.22/Vitest 5; median of 8 suite runs (16.3-17.5 ms, reference
+  // 32.3 ms). 13.9 ms at a load-inflated reference of 72.9 (Node 26.13) normalized to 7.8 ms,
+  // which CI reached 1.9x of (21.1 ms at reference 57.7) and this machine always exceeded 2x.
+  // A full neighbor search takes ~9x as long.
+  'drag bond neighbor query 97k atoms': (17.2 * REFERENCE_MS) / 32.3,
+  // 2026-12-01: M4 Pro/Node 24.22/Vitest 5; median of 3 suite runs (reference 32.2 ms). Before
+  // the envelope read packed coefficients, each process ran it at ~4.2 or ~7.5 ms (V8 tiering)
+  // and CI failed in the slow mode; 5.4 ms (Node 26) before it dropped stable_plane_at's
+  // per-cell allocations.
+  'Pourbaix Fe 21 slider ticks + heatmap': (3.5 * REFERENCE_MS) / 32.2,
+  // 2026-12-01: M4 Pro/Node 24.22/Vitest 5; median of 8 suite runs (reference 32.3 ms; 34.8 ms at
+  // reference 41.6 on Node 26.13). Before auto stopped recomputing the characteristic atom
+  // spacing per site, its index pass on 444 sites took 4.1 ms instead of 0.18 ms.
+  'structure diff 1000 sites index + shuffled': (47.8 * REFERENCE_MS) / 32.3,
   // 2026-11-25: M4 Pro/Node 26.13/Vitest 5; median of 3 runs (reference 42.1 ms). Each tick
   // reran the point-group checks and symmetry expansion (3.5 vs 1.3 ms per tick in Chrome)
   // before compute_wulff_shape cached them across energy edits.
   'Wulff Ir 21 slider ticks': (38.2 * REFERENCE_MS) / 42.1,
+  // 2026-11-30: M4 Pro/Node 26.13/Vitest 5; medians of 3 runs, each normalized from its own
+  // reference. Formerly 3 s, 1.1 s, ~250 ms and 1.8 s (see each test).
+  'neighbor_query k=16 4913 sites + flyaway atom': (16.5 * REFERENCE_MS) / 42.2,
+  'transform_cell 4000 sites with site properties': (8.4 * REFERENCE_MS) / 34.9,
+  // 2026-12-01: Node 24.22, median of 8 suite runs (reference 32.3 ms; 21.4 ms at 35.3 on 26.13)
+  'symmetrized CIF 216-site rock salt supercell': (31.9 * REFERENCE_MS) / 32.3,
+  'Histogram 100k values x 5000 bins mount': (384 * REFERENCE_MS) / 34.3,
 } as const
 type Case = keyof typeof BASELINES
 const BAND = 2
@@ -605,6 +629,59 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
     })
   })
 
+  // The conventional/primitive cell view copies each site's properties from its nearest input
+  // site: here the input cell itself, reversed, as moyo returns for a P1 cell
+  test(`transform_cell 4000 sites with site properties`, async () => {
+    const rng = make_rng(5)
+    const sites = Array.from({ length: 4000 }, (_, tag) => ({
+      element: `Si` as const,
+      abc: [rng(), rng(), rng()] as Vec3,
+      properties: { tag, force: [0.1, 0.2, 0.3] },
+    }))
+    const structure = make_crystal(Math.cbrt(4000 * 15), sites)
+    const positions = sites.map((site) => site.abc).toReversed()
+    const [eye, numbers] = [IDENTITY_MATRIX3.flat(), positions.map(() => 14)]
+    const { matrix } = structure.lattice
+    const sym_data = {
+      std_cell: { lattice: { basis: matrix.flat() }, positions, numbers },
+      input_cell: { lattice: matrix, positions, numbers },
+      std_linear: eye,
+      std_origin_shift: [0, 0, 0],
+      std_rotation_matrix: eye,
+    } as unknown as SymmetryDataset
+    await measure(`transform_cell 4000 sites with site properties`, () => {
+      const { sites: transformed } = transform_cell(structure, `conventional`, sym_data)
+      expect(transformed[0].properties.tag).toBe(3999)
+    })
+  })
+
+  // 5184 operations (192 x 27 translations) over two 108-site orbits: an operation is dropped
+  // at the first orbit member nearer its image than the representative
+  test(`symmetrized CIF 216-site rock salt supercell`, async () => {
+    await init_moyo_for_tests()
+    const structure = make_supercell(make_rocksalt(5.64), `3x3x3`)
+    const sym_data = await analyze_structure_symmetry(structure)
+    expect(sym_data.operations).toHaveLength(5184)
+    await measure(`symmetrized CIF 216-site rock salt supercell`, () => {
+      expect(structure_to_cif_str(structure, sym_data)).toContain(`_space_group_IT_number 225`)
+    })
+  })
+
+  // Bar geometry is one pass per series: per-bar derived values tracking the shared scales
+  // made mounting (and every pan frame) mark thousands of reactions
+  test(`Histogram 100k values x 5000 bins mount`, async () => {
+    const rng = make_rng(11)
+    const values = Array.from({ length: 100_000 }, () => rng() + rng() + rng())
+    await measure(`Histogram 100k values x 5000 bins mount`, async () => {
+      const plot = await mount_sized(
+        Histogram,
+        { series: [{ values, label: `samples` }], bins: 5000 },
+        { selector: `.histogram`, on_mount: (component) => mounted.push(component) },
+      )
+      expect(plot.querySelectorAll(`g.histogram-series path`).length).toBeGreaterThan(4000)
+    })
+  })
+
   test(`XRD 444 sites`, async () => {
     const structure = make_disordered_cell(444)
     await measure(`XRD 444 sites`, () => {
@@ -802,6 +879,14 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
       const list = neighbor_query(cloud, { cutoff: 1.2 })
       // cubic grid at 1.1 A: 3 edge^2 (edge - 1) axis-adjacent pairs, each listed from both ends
       expect(list.neighbors).toHaveLength(6 * edge ** 2 * (edge - 1))
+    })
+  })
+
+  // one center short of k grew every center's radius until it held k too (3 s)
+  test(`neighbor_query k=16 4913 sites + flyaway atom`, async () => {
+    const cloud = make_flyaway_cloud(17, 16 * 1.1 + 10)
+    await measure(`neighbor_query k=16 4913 sites + flyaway atom`, () => {
+      expect(neighbor_query(cloud, { k: 16 }).offsets[4914]).toBe(16 * 4914)
     })
   })
 

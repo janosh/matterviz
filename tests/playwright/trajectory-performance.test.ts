@@ -144,9 +144,11 @@ test.describe(`Trajectory performance`, () => {
           .toBeGreaterThan(heat ? 100 : 1000)
         if (pane_was_open) await open_hotspots()
       }
+      // A link drop, as a FilePicker chip sends it: svelte-widgets' file_drop reads
+      // text/uri-list and ignores any other payload, which would leave the 2-atom run shown
       await viewer.evaluate((target) => {
         const transfer = new DataTransfer()
-        transfer.setData(`application/json`, JSON.stringify({ url: `/hotspot-device.h5` }))
+        transfer.setData(`text/uri-list`, `/hotspot-device.h5`)
         target.dispatchEvent(new DragEvent(`drop`, { bubbles: true, dataTransfer: transfer }))
       })
       // In-page read of the structure scene: visible atom count, whether a point cloud replaced
@@ -247,6 +249,11 @@ test.describe(`Trajectory performance`, () => {
       await step_input.fill(`2`) // second frame
       await step_input.press(`Enter`)
       await expect.poll(atom_count).toBe(n_atoms)
+      // Hotspots opens pinned, so it would stay open over the export pane's buttons: close it
+      // (its heatmap stays on) before hopping between panes
+      await page.mouse.move(0, 0)
+      await page.keyboard.press(`Escape`)
+      await expect(pane).toBeHidden()
       // Hopping between the export and camera-flight panes keeps the heatmap scene mounted
       const export_pane = viewer.locator(`.export-pane.viewer-pane-open`)
       await viewer.locator(`.trajectory-export-toggle`).click()

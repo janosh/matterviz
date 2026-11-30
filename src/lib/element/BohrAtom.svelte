@@ -66,13 +66,13 @@
     fill: `blue`,
     ...electron_props,
   })
-  let viewBox = $derived(`-${size / 2}, -${size / 2}, ${size}, ${size}`)
+  let view_box = $derived(`-${size / 2}, -${size / 2}, ${size}, ${size}`)
   let aria_label = $derived(name || symbol || undefined)
 </script>
 
 <svg
   fill={base_fill}
-  {viewBox}
+  viewBox={view_box}
   role={aria_label && `img`}
   aria-label={aria_label}
   aria-hidden={aria_label ? undefined : `true`}
