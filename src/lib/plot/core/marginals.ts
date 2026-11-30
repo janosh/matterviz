@@ -589,29 +589,35 @@ function compute_cdf(positions: number[], weights: number[] | undefined): Margin
   }
   // oxlint-enable eslint-plugin-unicorn/no-array-sort
   const total = weights ? weights.reduce((sum, weight) => sum + weight, 0) : positions.length
+  // Many samples draw only each 0.1% band's first and last vertex (2002 at most): skipped ones
+  // lie within their band of the drawn curve, far below a pixel. Vertices stream out with one
+  // tie group of lookahead (no per-sample objects; plain assignments, as destructuring allocates)
+  const keep_all = positions.length <= 1000
   const points: { pos: number; value: number }[] = []
-  let cum = 0
+  let [cum, prev_band, pending_band, pending_pos, pending_value] = [0, NaN, NaN, 0, 0]
+  let has_pending = false // a finished group awaits its successor's band
   for (let sorted_idx = 0; sorted_idx < positions.length; sorted_idx++) {
-    const idx = order?.[sorted_idx] ?? sorted_idx
+    const idx = order ? order[sorted_idx] : sorted_idx
     cum += weights ? weights[idx] : 1
     const pos = sorted_positions[idx]
-    const value = total > 0 ? cum / total : 0
     // collapse ties so positions stay strictly increasing (keeps monotone curves well-behaved)
-    const last = points[points.length - 1]
-    if (last?.pos === pos) last.value = value
+    const next_idx = order ? order[sorted_idx + 1] : sorted_idx + 1
+    if (sorted_idx + 1 < positions.length && sorted_positions[next_idx] === pos) continue
+    const value = total > 0 ? cum / total : 0
+    const band = Math.floor(value * 1000)
+    // NaN prev_band: pending is the first group (bands are NaN too if the total overflows)
+    if (has_pending && (keep_all || band !== pending_band || prev_band !== pending_band)) {
+      points.push({ pos: pending_pos, value: pending_value })
+    }
+    prev_band = pending_band
+    pending_band = band
+    pending_value = value
+    has_pending = true
     // Native numeric sorting puts -0 before +0; retain the first input zero's sign.
-    else points.push({ pos: pos === 0 ? positions[positions.indexOf(0)] : pos, value })
+    pending_pos = pos === 0 ? positions[positions.indexOf(0)] : pos
   }
-  if (positions.length <= 1000) return { kind: `line`, points, max: 1 }
-  // Many samples draw only each 0.1% band's first and last vertex (2002 at most): skipped ones
-  // lie within their band of the drawn curve, far below a pixel
-  const band = (idx: number) => Math.floor(points[idx].value * 1000)
-  const last = points.length - 1
-  const kept = points.filter(
-    (_, idx) =>
-      idx === 0 || idx === last || band(idx) !== band(idx - 1) || band(idx) !== band(idx + 1),
-  )
-  return { kind: `line`, points: kept, max: 1 }
+  points.push({ pos: pending_pos, value: pending_value }) // the last group is always drawn
+  return { kind: `line`, points, max: 1 }
 }
 
 // Smallest positive value (Infinity if none), repairing a degenerate log lower bound (<= 0)

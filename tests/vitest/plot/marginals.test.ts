@@ -312,6 +312,7 @@ describe(`compute_marginal_curve`, () => {
     const curve = compute(positions, { type: `cdf` }, [-1, 50_000], `linear`, weights)
     const { points } = as_line(curve)
     expect(points.length).toBeLessThanOrEqual(2002)
+    expect(points[0].pos).toBe(positions[0]) // the first vertex is always drawn
     // exact CDF at each (sorted) sample vs the polyline through the kept vertices
     let [cum, vertex, max_gap] = [0, 0, 0]
     for (const [idx, pos] of positions.entries()) {
@@ -325,6 +326,23 @@ describe(`compute_marginal_curve`, () => {
       else max_gap = Math.max(max_gap, right.value - left.value)
     }
     expect(max_gap).toBeLessThanOrEqual(1 / 1000)
+  })
+
+  // thinning starts above 1000 samples: below, every distinct position keeps its vertex even
+  // when all but the last share one 0.1% band (the last sample holds ~99.9% of the weight)
+  // (an overflowing weight total makes later values NaN; their vertices still draw)
+  const jump = (n_samples: number) => [...Array<number>(n_samples - 1).fill(1), 1e6]
+  test.each([
+    [jump(1000), Array.from({ length: 1000 }, (_, idx) => idx)],
+    [jump(1001), [0, 999, 1000]], // band 0's first and last vertex, then the jump
+    [
+      [1e308, 1e308, 1],
+      [0, 1, 2],
+    ],
+  ])(`cdf thins only above 1000 samples: %#`, (weights, expected_pos) => {
+    const positions = weights.map((_, idx) => idx)
+    const curve = compute(positions, { type: `cdf` }, [-1, weights.length], `linear`, weights)
+    expect(as_line(curve).points.map(({ pos }) => pos)).toEqual(expected_pos)
   })
 
   // kde yields a finite, non-negative 100-point density line — including for zero-variance input,
