@@ -18,6 +18,8 @@ export const BZ_POPUP_DEFAULT_WIDTH = 320
 // ranges [start, end] of its continuous branches. Steps between branches are not path: a jump
 // (U|K) or the repeated point at a junction (X, X).
 export type KPathData = { points: Vec3[]; labels: (string | null)[]; branches: Vec2[] }
+// The k-path q-point under the pointer and the pointer's client position (on_kpath_hover)
+export type KPathHover = { qpoint_index: number; position: Point2D }
 
 // Hover data for BZ tooltip
 export type BZHoverData = {

@@ -25,7 +25,7 @@
     hovered_phase = $bindable(null),
     row_height = 16,
     label_width = 96,
-    on_hover,
+    on_phase_hover,
     onscroll,
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
@@ -36,7 +36,7 @@
     hovered_phase?: number | null
     row_height?: number
     label_width?: number
-    on_hover?: (hover: PhaseTemperatureHover | null) => void
+    on_phase_hover?: (hover: PhaseTemperatureHover | null) => void
   } = $props()
 
   let canvas = $state<HTMLCanvasElement>()
@@ -291,7 +291,7 @@
     if (dragging) temperature = temp
     const phase = rows[row]
     hovered_phase = phase ?? null
-    on_hover?.(
+    on_phase_hover?.(
       phase === undefined || !in_plot
         ? null
         : { phase, temperature: temp, position: [event.clientX, event.clientY] },
@@ -347,7 +347,7 @@
     onpointercancel={end_drag}
     onpointerleave={() => {
       hovered_phase = null
-      on_hover?.(null)
+      on_phase_hover?.(null)
     }}
   ></canvas>
   <div style:height="{canvas_height - view_height}px"></div>

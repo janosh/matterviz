@@ -66,7 +66,7 @@
     pinned_composition = $bindable(null),
     pin_color = TERNARY_COLORS.pin,
     text_color = `#ddd`,
-    on_hover,
+    on_phase_hover,
     on_section_hover,
   }: {
     diagram: TernaryPhaseDiagram
@@ -78,7 +78,7 @@
     pinned_composition?: Vec2 | null // composition probe shared with the 2D section
     pin_color?: string // concrete colour (three.js can't parse var()/light-dark())
     text_color?: string
-    on_hover?: (hover: PhaseTemperatureHover | null) => void
+    on_phase_hover?: (hover: PhaseTemperatureHover | null) => void
     on_section_hover?: (hover: SectionHover | null) => void // compositions on the plane
   } = $props()
 
@@ -87,7 +87,7 @@
   const { set_camera_is_moving, touch_hover } = scene_interactivity({
     clear_hover: () => {
       hover_xy = null
-      on_hover?.(null)
+      on_phase_hover?.(null)
     },
   })
 
@@ -334,7 +334,7 @@
     if (camera_is_moving || dragging_plane) return
     const { point, nativeEvent } = pointer_of(event)
     hovered_phase = phase
-    on_hover?.({
+    on_phase_hover?.({
       phase,
       temperature: clamp(t_of(point.y), t_min, t_max),
       position: [nativeEvent.clientX, nativeEvent.clientY],
@@ -342,7 +342,7 @@
   }
   const leave_rod = () => {
     hovered_phase = null
-    on_hover?.(null)
+    on_phase_hover?.(null)
   }
   const click_rod = (phase: number) =>
     (selected_phase = selected_phase === phase ? null : phase)
@@ -403,7 +403,7 @@
     dragging_plane = true
     if (orbit_controls) orbit_controls.enabled = false
     hover_xy = null
-    on_hover?.(null)
+    on_phase_hover?.(null)
     for (const type of [`pointerup`, `pointercancel`] as const)
       globalThis.addEventListener(type, end_plane_drag)
   }

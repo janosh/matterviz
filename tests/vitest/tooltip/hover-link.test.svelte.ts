@@ -271,7 +271,7 @@ test.each<[string, () => Promise<Pair>]>([
           const on_kpath_hover = bz().on_kpath_hover
           if (typeof on_kpath_hover !== `function`)
             throw new TypeError(`no k-path hover handler`)
-          on_kpath_hover(on ? 2 : null)
+          on_kpath_hover(on ? { qpoint_index: 2, position: { x: 0, y: 0 } } : null)
           flushSync()
         },
         a_lit: () => plot.querySelector(`rect.highlighted-segment`) !== null,

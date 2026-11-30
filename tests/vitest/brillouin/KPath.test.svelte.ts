@@ -68,8 +68,8 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
   on_move({ point: new Vector3(0.9, 0.9, 0), instanceId: 2, nativeEvent }) // nearer to q-point 2
   on_move({ point: new Vector3(...k_path_points[3]), instanceId: 2, nativeEvent })
   expect(on_kpath_hover.mock.calls).toEqual([
-    [2, { x: 40, y: 30 }],
-    [3, { x: 40, y: 30 }],
+    [{ qpoint_index: 2, position: { x: 40, y: 30 } }],
+    [{ qpoint_index: 3, position: { x: 40, y: 30 } }],
   ])
   // k_markers: unlit dots drawn over everything (sheets they sit on included), instanced
   const marker_mesh = () =>
@@ -167,7 +167,10 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
   on_new_move({ point, instanceId: 0, nativeEvent: new PointerEvent(`pointermove`) })
   await unmount(component)
   expect(threlte_stub.nodes).toEqual([])
-  const hovered = on_kpath_hover.mock.calls.map(([qpoint_idx]) => qpoint_idx)
-  expect(hovered).toEqual([2, 3, null, 2, null, 0, null])
-  expect(on_kpath_hover).toHaveBeenNthCalledWith(4, 2, { x: 12, y: 34 })
+  const hovered = on_kpath_hover.mock.calls.map(([hover]) => hover?.qpoint_index ?? hover)
+  expect(hovered).toEqual([2, 3, null, 2, null, 0, null]) // null on leave, rebuild and unmount
+  expect(on_kpath_hover).toHaveBeenNthCalledWith(4, {
+    qpoint_index: 2,
+    position: { x: 12, y: 34 },
+  })
 })

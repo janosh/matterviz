@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { BrillouinZoneData } from '#lib/brillouin/index'
+  import type { BrillouinZoneData, KPathHover } from '#lib/brillouin/index'
   import {
     bz_hover_data,
     cartesian_to_fractional,
@@ -10,7 +10,7 @@
     ReciprocalVectors,
     vectors_fit_extent,
   } from '#lib/brillouin/index'
-  import type { Point2D, Vec3 } from '#lib/math'
+  import type { Vec3 } from '#lib/math'
   import { resolve_value_range } from '#lib/plot/core/scales'
   import {
     corner_vertex,
@@ -373,16 +373,16 @@
   )
 
   // The hovered k-path point as a Brillouin zone viewer hover, also passed on to the caller
-  const on_kpath_hover = (qpoint_idx: number | null, screen_position?: Point2D) => {
-    const position_cartesian = k_path?.path.points[qpoint_idx ?? -1]
+  const on_kpath_hover = (hover: KPathHover | null) => {
+    const k_point = hover && k_path?.path.points[hover.qpoint_index]
     hovered =
-      position_cartesian && screen_position && bz_data
+      hover && k_point && bz_data
         ? {
-            mark: `k-path ${qpoint_idx}`,
-            data: bz_hover_data(bz_data, k_lattice_inv, position_cartesian, screen_position),
+            mark: `k-path ${hover.qpoint_index}`,
+            data: bz_hover_data(bz_data, k_lattice_inv, k_point, hover.position),
           }
         : null
-    k_path?.on_kpath_hover?.(qpoint_idx, screen_position)
+    k_path?.on_kpath_hover?.(hover)
   }
 
   // The pinned sheet tile, else the hovered one, lights up (HoverHighlight, see TooltipPin). Not

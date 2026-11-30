@@ -501,7 +501,7 @@
             pin_color={pin_color.current}
             highlighted_phases={hovered_phase === null ? [] : [hovered_phase]}
             {emphasized_phases}
-            on_hover={(data) => set_hover(data && { kind: `section`, data })}
+            on_section_hover={(data) => set_hover(data && { kind: `section`, data })}
           />
         {:else if !mounted || !webgpu_available()}
           <div class="prism-fallback">WebGPU is required for the 3D prism view.</div>
@@ -518,7 +518,7 @@
                 bind:pinned_composition
                 pin_color={pin_color.current}
                 text_color={canvas_text_color(wrapper, dark_mode)}
-                on_hover={(data) => set_hover(data && { kind: `phase_t`, data })}
+                on_phase_hover={(data) => set_hover(data && { kind: `phase_t`, data })}
                 on_section_hover={(data) => set_hover(data && { kind: `section`, data })}
               />
             </Canvas>
@@ -611,7 +611,7 @@
               bind:temperature={() => current_t, scrub_temperature}
               bind:selected_phase
               bind:hovered_phase
-              on_hover={(data) => set_hover(data && { kind: `phase_t`, data })}
+              on_phase_hover={(data) => set_hover(data && { kind: `phase_t`, data })}
             />
           {/if}
           {#if settings.show_events}

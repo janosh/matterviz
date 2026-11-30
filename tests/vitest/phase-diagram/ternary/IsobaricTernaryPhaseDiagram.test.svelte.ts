@@ -408,7 +408,7 @@ test.each([
       model,
       section,
       settings: { ...TERNARY_DISPLAY_DEFAULTS, ...settings },
-      on_hover: (data: SectionHover | null) => hovers.push(data),
+      on_section_hover: (data: SectionHover | null) => hovers.push(data),
     })
     move_to([1, 0])
     const [hovered] = hovers
@@ -535,8 +535,8 @@ test(`TernarySectionCanvas: a section change rebuilds entries without mutating t
   const state = $state({ section: compute_section(model, 300) })
   const hovers: (SectionHover | null)[] = []
   const settings = { ...TERNARY_DISPLAY_DEFAULTS, show_unstable: false }
-  const on_hover = (data: SectionHover | null) => hovers.push(data)
-  mount_it(TernarySectionCanvas, bind_props({ model, settings, on_hover }, state))
+  const on_section_hover = (data: SectionHover | null) => hovers.push(data)
+  mount_it(TernarySectionCanvas, bind_props({ model, settings, on_section_hover }, state))
   const hover_ab = () => {
     move_to(model.phases[ab_idx].xy)
     return hovers.at(-1)
@@ -629,11 +629,17 @@ describe(`PhaseStabilityMap`, () => {
       temperature: 300,
       selected_phase: null,
     })
-    const onscroll = vi.fn()
+    const [onscroll, on_phase_hover] = [vi.fn(), vi.fn()]
     mount_it(
       PhaseStabilityMap,
       bind_props(
-        { diagram, settings: TERNARY_DISPLAY_DEFAULTS, row_height: 10, onscroll },
+        {
+          diagram,
+          settings: TERNARY_DISPLAY_DEFAULTS,
+          row_height: 10,
+          onscroll,
+          on_phase_hover,
+        },
         state,
       ),
     )
@@ -648,6 +654,17 @@ describe(`PhaseStabilityMap`, () => {
     expect(state.selected_phase).toBe(0)
     down(444) // plot_width = 800 - 96 - 8 = 696 px over 1200 K → 900 K
     expect(state.temperature).toBeCloseTo(900, 6)
+    // hovering the plot reports the row's phase at the pointer's temperature, null on leave
+    canvas.dispatchEvent(
+      new PointerEvent(`pointermove`, { clientX: 444, clientY: 9, bubbles: true }),
+    )
+    expect(on_phase_hover).toHaveBeenLastCalledWith({
+      phase: 0,
+      temperature: expect.closeTo(900, 6),
+      position: [444, 9],
+    })
+    canvas.dispatchEvent(new PointerEvent(`pointerleave`))
+    expect(on_phase_hover).toHaveBeenLastCalledWith(null)
     // The canvas spans only the visible rows and stays pinned while they scroll under it:
     // one row further down, the same pointer position is the next row
     down(40, 19)

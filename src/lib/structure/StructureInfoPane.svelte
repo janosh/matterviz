@@ -333,7 +333,7 @@
           {#if wyckoff_table_expanded}
             <WyckoffTable
               {wyckoff_positions}
-              on_hover={(site_indices) => (highlighted_sites = site_indices ?? [])}
+              on_sites_hover={(site_indices) => (highlighted_sites = site_indices ?? [])}
               on_click={(site_indices) => (selected_sites = site_indices ?? [])}
               style="width: 100%; margin-top: 2pt; font-size: 0.8em"
             />

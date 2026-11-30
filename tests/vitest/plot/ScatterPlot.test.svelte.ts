@@ -2747,6 +2747,27 @@ describe(`ScatterPlot`, () => {
     legend: null,
   })
 
+  // A marker inside a fill is hovered together with it: on_point_hover and on_fill_hover are
+  // separate channels, so one hover never clears the other
+  test(`a point inside a fill reports both hovers at once`, async () => {
+    const [on_point_hover, on_fill_hover] = [vi.fn(), vi.fn()]
+    const fill_regions: FillRegion[] = [{ id: `band`, lower: 0, upper: 1 }]
+    const props = { on_point_hover, on_fill_hover, point_tween: { duration: 0 } }
+    const plot = await mount_sized_scatter_plot({
+      ...fill_plot_props(),
+      fill_regions,
+      ...props,
+    })
+    await hover(svg_query(`.fill-region`))
+    await move_to_marker(plot, 1)
+    expect(on_fill_hover).toHaveBeenLastCalledWith(
+      expect.objectContaining({ region_id: `band` }),
+    )
+    expect(on_point_hover).toHaveBeenLastCalledWith(
+      expect.objectContaining({ point: expect.objectContaining({ x: 1, y: 1 }) }),
+    )
+  })
+
   test(`fill hover keys by explicit id or fallback index, stable across data updates`, async () => {
     const make_fills = (): FillRegion[] => [
       { id: `lead`, lower: 0, upper: 0.1, fill: `transparent` },

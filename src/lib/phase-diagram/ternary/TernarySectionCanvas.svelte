@@ -36,7 +36,7 @@
     pin_color = TERNARY_COLORS.pin,
     highlighted_phases = [],
     emphasized_phases = [],
-    on_hover,
+    on_section_hover,
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     model: Pick<DiagramModel, `phases` | `elements`>
@@ -47,7 +47,7 @@
     pin_color?: string // concrete colour (canvas can't resolve var()/light-dark())
     highlighted_phases?: number[]
     emphasized_phases?: number[] // ringed, e.g. phases that change at the next transition
-    on_hover?: (hover: SectionHover | null) => void
+    on_section_hover?: (hover: SectionHover | null) => void
   } = $props()
 
   let canvas = $state<HTMLCanvasElement>()
@@ -365,7 +365,7 @@
     if (entry) {
       canvas.style.cursor = `pointer`
       hover_composition = null
-      on_hover?.({
+      on_section_hover?.({
         kind: `phase`,
         phase: model.phases[entry.phase_idx],
         e_above_hull: section.e_above_hull[entry.phase_idx],
@@ -380,12 +380,12 @@
     if (!inside_triangle(barycentric, 1e-6)) return handle_pointer_leave()
     const decomposition = decompose_composition(model, section, coords_xy)
     hover_composition = decomposition && { xy: coords_xy, decomposition }
-    on_hover?.({ kind: `composition`, barycentric, decomposition, position })
+    on_section_hover?.({ kind: `composition`, barycentric, decomposition, position })
   }
   function handle_pointer_leave(): void {
     hover_composition = null
     if (canvas) canvas.style.cursor = ``
-    on_hover?.(null)
+    on_section_hover?.(null)
   }
   // A phase toggles its selection; anywhere else clears it and (un)pins the composition there
   function handle_click(event: MouseEvent): void {

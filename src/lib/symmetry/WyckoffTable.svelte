@@ -14,7 +14,7 @@
     // column and unoccupied positions can be listed via show_unoccupied.
     db_positions = [],
     show_unoccupied = false,
-    on_hover,
+    on_sites_hover,
     on_click,
     ...rest
   }: HTMLAttributes<HTMLTableElement> & {
@@ -24,7 +24,7 @@
     // Also list Wyckoff positions of the space group that no atom occupies. Needs `db_positions`.
     show_unoccupied?: boolean
     // Called with the hovered row's site indices, or null when the pointer leaves the row.
-    on_hover?: (site_indices: number[] | null) => void
+    on_sites_hover?: (site_indices: number[] | null) => void
     // Called with the clicked row's site indices, or null when the row is deselected.
     on_click?: (site_indices: number[] | null) => void
   } = $props()
@@ -73,10 +73,10 @@
   let hovering = false
   const hover_row = (site_indices: number[] | null) => {
     hovering = site_indices !== null
-    on_hover?.(site_indices)
+    on_sites_hover?.(site_indices)
   }
   $effect(() => () => {
-    if (hovering) on_hover?.(null)
+    if (hovering) on_sites_hover?.(null)
   })
   const select_row = (row_key: string, wyckoff_pos: WyckoffPos) => {
     const is_selected = selected_key === row_key
