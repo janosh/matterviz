@@ -3,8 +3,13 @@ import type { PointStyle } from '#lib/plot/core/types'
 import ScatterPoint from '#lib/plot/scatter/ScatterPoint.svelte'
 import { symbol, symbolCircle } from 'd3-shape'
 import { flushSync, mount, tick, type ComponentProps } from 'svelte'
-import { describe, expect, test } from 'vite-plus/test'
-import { doc_query, expect_transition_properties, trigger_intersection } from '../setup'
+import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import {
+  doc_query,
+  expect_transition_properties,
+  mock_canvas_context,
+  trigger_intersection,
+} from '../setup'
 
 const mount_point = (props: Partial<ComponentProps<typeof ScatterPoint>> = {}) => {
   const target = document.createElement(`div`)
@@ -216,24 +221,82 @@ describe(`ScatterPoint`, () => {
         visible: false,
       },
     ])(`$desc → visible=$visible`, ({ offset, threshold, visible }) => {
-      // "Pt" at 10px → half_w≈4, edge_dist≈4, marker_radius=3 → start≈5, end≈11, len≈6 → suppressed
-      const label = { text: `Pt`, offset }
+      // auto-placed "Pt" at 10px (no canvas: 6 px per character) sits beside its marker at a 16 px
+      // offset: its padded 22 px box leaves a ~1 px line, under the 6 px minimum → suppressed
+      const label = { text: `Pt`, offset, auto_placement: true }
       mount_point({ label, leader_line_threshold: threshold })
       const line = document.querySelector(`line.leader-line`)
       if (visible) expect(line).toBeInstanceOf(SVGLineElement)
       else expect(line).toBeNull()
     })
 
-    test(`leader line stops outside the text box`, () => {
-      const label = { text: `LongLabel`, offset: { x: 60, y: 0 } }
-      mount_point({ label, leader_line_threshold: 10, style: { radius: 3 } })
+    // A leader runs from the marker's edge to 1 px short of the letters' ink, not the padded
+    // placement box: the baseline sits half an x-height (2.5 px) below the label centre, caps
+    // reach 7 px above it, descenders 2 px below, characters are 6 px wide. Manual text starts
+    // at its offset (LongLabel at -80 spans -80 to -26). A symbol_size marker's edge is the
+    // radius of a circle of its area.
+    test.each([
+      { desc: `caps below`, text: `MACE`, offset: [0, 40], line: [0, 3, 0, 34.5] },
+      { desc: `descenders above`, text: `pg`, offset: [0, -40], line: [0, -3, 0, -34.5] },
+      { desc: `text right`, text: `LongLabel`, offset: [60, 0], line: [3, 0, 32, 0] },
+      // two lines 12 px apart: the first line's caps top the block, the last line's baseline
+      // bottoms it, 6 px either side of the single-line baseline
+      { desc: `two lines below`, text: `MACE\nMACE`, offset: [0, 40], line: [0, 3, 0, 28.5] },
+      {
+        desc: `manual text left`,
+        text: `LongLabel`,
+        offset: [-80, 0],
+        label: { auto_placement: false },
+        line: [-3, 0, -25, 0],
+      },
+      // 2em of an inherited 20 px: lines 48 px apart, 24 px either side of the baseline
+      {
+        desc: `two em-sized lines below`,
+        text: `MACE\nMACE`,
+        offset: [0, 80],
+        label: { font_size: `2em` },
+        line: [0, 3, 0, 50.5],
+      },
+      {
+        desc: `caps below a symbol_size marker`,
+        text: `MACE`,
+        offset: [0, 60],
+        style: { symbol_type: `Square`, symbol_size: 400 } as const,
+        line: [0, Math.sqrt(400 / Math.PI), 0, 54.5],
+      },
+    ])(`leader line ends at the ink of $desc`, (test_case) => {
+      const { text, label, style } = test_case
+      const [offset_x, offset_y] = test_case.offset
+      onTestFinished(() => void vi.restoreAllMocks())
+      mock_canvas_context({
+        measureText: (line: string) => ({
+          width: line.length * 6,
+          fontBoundingBoxAscent: 9,
+          fontBoundingBoxDescent: 3,
+          actualBoundingBoxAscent: /^[a-z]+$/.test(line) ? 5 : 7,
+          actualBoundingBoxDescent: /[gjpqy]/.test(line) ? 2 : 0,
+        }),
+      })
+      mount_point({
+        label: { text, offset: { x: offset_x, y: offset_y }, auto_placement: true, ...label },
+        leader_line_threshold: 10,
+        inherited_font_size: 20,
+        style: { radius: 3, ...style },
+      })
       const line = doc_query(`line.leader-line`)
-      const coord_x = Number(line.getAttribute(`x2`) ?? `0`)
-      // Text center is at offset_x=60, half_w ≈ 9*10*0.2=18
-      // x2 should be well before the text center (< 60) but past the midpoint
-      expect(coord_x).toBeLessThan(50)
-      expect(coord_x).toBeGreaterThan(20)
+      const coords = [`x1`, `y1`, `x2`, `y2`].map((attr) => Number(line.getAttribute(attr)))
+      expect(coords).toEqual(test_case.line)
     })
+  })
+
+  // multi-line labels draw as stacked tspans centred on the label position, the block
+  // placement sized (estimate_label_size budgets 1.2 em per line)
+  test(`multi-line labels stack around their centre`, () => {
+    mount_point({ label: { text: `A\nB\nC`, offset: { x: 30, y: 0 }, auto_placement: true } })
+    const tspans = [...document.querySelectorAll(`text.label-text tspan`)].map(
+      (el) => `${el.textContent} ${el.getAttribute(`x`)} ${el.getAttribute(`dy`)}`,
+    )
+    expect(tspans).toEqual([`A 30 -1.2em`, `B 30 1.2em`, `C 30 1.2em`])
   })
 
   test.each([

@@ -4,6 +4,7 @@ import {
   type MarkerStyle,
   push_marker,
   draw_markers,
+  marker_reach,
   MAX_SPRITE_RUNS,
   MAX_SPRITE_SIDE,
   SPRITE_MIN_MARKERS,
@@ -93,6 +94,18 @@ test.each([
   [`not-a-color`, false],
 ])(`canvas_safe_color(%s) = %s`, (color, expected) => {
   expect(canvas_safe_color(color)).toBe(expected)
+})
+
+// an unset symbol draws a circle (a sized one at radius sqrt(size / pi), as d3 draws it);
+// other symbols reach the side of a square of their d3 area
+test.each([
+  [{ radius: 5 }, 5],
+  [{ radius: 5, symbol_type: `Circle` }, 5],
+  [{ radius: 5, symbol_type: `Square` }, Math.sqrt(Math.PI * 25)],
+  [{ radius: 5, symbol_type: `Circle`, symbol_size: 64 }, Math.sqrt(64 / Math.PI)],
+  [{ radius: 5, symbol_size: null }, 5],
+] as const)(`marker_reach(%o) = %d`, (shape, expected) => {
+  expect(marker_reach(shape)).toBeCloseTo(expected, 12)
 })
 
 describe(`canvas markers`, () => {

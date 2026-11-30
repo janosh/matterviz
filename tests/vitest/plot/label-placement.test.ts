@@ -1,13 +1,16 @@
 import type { InternalPoint } from '#lib/plot/index'
 import type { PlotScaleFn } from '#lib/plot/core/scales'
 import type { LabelPlacementConfig } from '#lib/plot/core/types'
-import type { AnchorInfo, LabelState } from '#lib/plot/core/utils/label-placement'
 import {
+  type AnchorInfo,
   compute_delta_energy,
   compute_label_positions,
   create_neighbor_index,
+  create_obstacle_grid,
   estimate_label_size,
   generate_candidates,
+  type LabelState,
+  type LabelWarmStart,
   label_leader_segment,
   rect_circle_overlap,
   rect_out_of_bounds_area,
@@ -15,8 +18,8 @@ import {
   segment_rect_intersects,
   segments_intersect,
 } from '#lib/plot/core/utils/label-placement'
-import { describe, expect, test } from 'vite-plus/test'
-import { with_measured_text } from '../setup'
+import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { mock_canvas_context, with_measured_text } from '../setup'
 
 const make_rect = (x_pos: number, y_pos: number, width: number, height: number) => ({
   x: x_pos,
@@ -123,10 +126,15 @@ describe(`estimate_label_size`, () => {
     { text: `Li2O\nwbm-123`, font_size: `10px`, px: 10, n_chars: 7, n_lines: 2 },
     { text: `a\r\n\r\nbc`, font_size: `10px`, px: 10, n_chars: 2, n_lines: 3 },
     { text: ``, font_size: `10px`, px: 10, n_chars: 0, n_lines: 1 },
+    // relative sizes scale the font size the label inherits (12 px when not given)
+    { text: `abc`, font_size: `2em`, px: 24, n_chars: 3, n_lines: 1 },
+    { text: `abc`, font_size: `2em`, inherited: 20, px: 40, n_chars: 3, n_lines: 1 },
+    { text: `abc`, font_size: `50%`, inherited: 20, px: 10, n_chars: 3, n_lines: 1 },
+    { text: `abc`, font_size: `10px`, inherited: 20, px: 10, n_chars: 3, n_lines: 1 },
   ])(
-    `$text at $font_size → $n_chars chars x $n_lines lines at $px px`,
-    ({ text, font_size, px: pixel_x, n_chars, n_lines }) => {
-      const { width, height } = estimate_label_size(text, font_size)
+    `$text at $font_size (inherits $inherited) → $n_chars chars x $n_lines lines at $px px`,
+    ({ text, font_size, inherited, px: pixel_x, n_chars, n_lines }) => {
+      const { width, height } = estimate_label_size(text, font_size, undefined, inherited)
       expect(width).toBeCloseTo(n_chars * pixel_x * 0.6 + 10, 10)
       expect(height).toBeCloseTo(n_lines * pixel_x * 1.2, 10)
     },
@@ -136,6 +144,23 @@ describe(`estimate_label_size`, () => {
   test(`measures with the canvas 2D context when one exists`, async () => {
     const size = await with_measured_text(() => estimate_label_size(`abcd\nab`, `10px`), 9)
     expect(size).toEqual({ width: 46, height: 24 })
+  })
+
+  // monospace measures 10 px per character here, any other family 5
+  test(`sizes and places labels in their own font family`, () => {
+    onTestFinished(() => void vi.restoreAllMocks())
+    mock_canvas_context({
+      measureText(this: { font: string }, text: string) {
+        return { width: text.length * (this.font.includes(`monospace`) ? 10 : 5) }
+      },
+    })
+    // no anneal, and 5 px from the plot's left edge the centred top/bottom candidates would
+    // spill out: the label sits right of the marker, its centre moved by half the width change
+    const center_x = (font_family?: string) => {
+      const series = make_labeled_series([labeled(15, 100, `ab`)], { font_family })
+      return place_series(series, { ...default_config, sa_iterations: 0 })[`0-0`].x
+    }
+    expect(center_x(`monospace`) - center_x()).toBe(5)
   })
 })
 
@@ -478,6 +503,25 @@ describe(`compute_delta_energy`, () => {
       }
     }
   })
+
+  // The obstacle grid only skips markers that can't reach a rect: its sum matches a full scan
+  test(`obstacle grid overlap matches a brute-force scan`, () => {
+    const random = seeded_random(7)
+    const obstacles = Array.from({ length: 500 }, () => {
+      const [at_x, at_y, radius] = [400, 300, 12].map((scale) => random() * scale)
+      return { x: at_x, y: at_y, radius }
+    })
+    const overlap = create_obstacle_grid(obstacles, 10)
+    for (let trial = 0; trial < 200; trial++) {
+      const [left, top, rect_w, rect_h] = [440, 340, 80, 20].map((scale) => random() * scale)
+      const rect = make_rect(left - 20, top - 20, rect_w, rect_h)
+      let brute = 0
+      for (const { x: at_x, y: at_y, radius } of obstacles)
+        brute += rect_circle_overlap(rect, at_x, at_y, radius)
+      expect(overlap(rect)).toBeCloseTo(brute, 9)
+    }
+    expect(create_obstacle_grid([], 10)(make_rect(0, 0, 10, 10))).toBe(0)
+  })
 })
 
 // === compute_label_positions (integration) ===
@@ -519,7 +563,10 @@ type LabeledPoint = {
   point_offset?: { x: number; y: number }
 }
 
-function make_labeled_series(points: LabeledPoint[]): LabelSeries[] {
+function make_labeled_series(
+  points: LabeledPoint[],
+  label: Partial<NonNullable<InternalPoint[`point_label`]>> = {},
+): LabelSeries[] {
   const series = {
     x: points.map((point) => point.x),
     y: points.map((point) => point.y),
@@ -530,7 +577,7 @@ function make_labeled_series(points: LabeledPoint[]): LabelSeries[] {
       series_idx: 0,
       point_idx: idx,
       point_style: { fill: `blue`, radius: 4 },
-      point_label: { text: point.text, auto_placement: true, font_size: `10px` },
+      point_label: { text: point.text, auto_placement: true, font_size: `10px`, ...label },
       point_offset: point.point_offset,
     })),
   }
@@ -543,25 +590,23 @@ const place_series = (
   series: LabelSeries[],
   config = default_config,
   scales = default_scales,
-  offsets?: Map<string, { x: number; y: number }>,
-) => compute_label_positions(series, config, scales, default_bounds, offsets)
+  offsets?: LabelWarmStart,
+) => compute_label_positions(series, config, scales, default_bounds, { warm_start: offsets })
 
 const place = (points: LabeledPoint[], config = default_config) =>
   place_series(make_labeled_series(points), config)
 
-// A label without a font_size is sized at the 10px ScatterPoint draws it at, not the 12px
-// text-metrics default, which placed it further out than its drawn text
-test(`labels without a font_size are placed at the drawn default size`, () => {
-  const points = [labeled(100, 100, `Alpha`), labeled(104, 102, `Beta`)]
-  const [series] = make_labeled_series(points)
-  const unsized = {
-    ...series,
-    filtered_data: series.filtered_data?.map(({ point_label, ...point }) => ({
-      ...point,
-      point_label: { ...point_label, font_size: undefined },
-    })),
-  }
-  expect(place_series([unsized])).toEqual(place_series([series]))
+// Unset options keep their defaults: no font_size sizes a label at the 10px ScatterPoint draws
+// (not text-metrics' 12px, which placed it too far out), and an `undefined` weight (a spread
+// config) no longer turns every score NaN, freezing labels at their first candidates
+const sized_points = [labeled(100, 100, `Alpha`), labeled(104, 102, `Beta`)]
+test.each([
+  [`font_size`, { font_size: undefined }, default_config],
+  [`weights`, {}, { ...default_config, weights: { overlap: undefined, marker: undefined } }],
+])(`unset %s is placed with its default`, (_name, label, config) => {
+  expect(place_series(make_labeled_series(sized_points, label), config)).toEqual(
+    place(sized_points),
+  )
 })
 
 // A series on the secondary axes anchors to the x2/y2 scales, not x/y
@@ -692,7 +737,7 @@ describe(`compute_label_positions`, () => {
             return [identifier, { x: pos.x - point.x - shift, y: pos.y - point.y - shift }]
           }),
         )
-      const total_churn = (carry: Map<string, { x: number; y: number }> | undefined) => {
+      const total_churn = (carry: LabelWarmStart | undefined) => {
         let previous: Record<string, { x: number; y: number }> | null = null
         let churn = 0
         for (let frame = 0; frame < 8; frame++) {
@@ -730,7 +775,13 @@ describe(`compute_label_positions`, () => {
         make_labeled_series(pan_points),
         { ...default_config, sa_iterations: 0, warm_sa_iterations: 100 },
         default_scales,
-        new Map(pan_points.map((_point, idx) => [`0-${idx}`, { x: 0, y: 0 }])),
+        // centred on their anchors, at the size each label is placed at
+        new Map(
+          pan_points.map(({ text }, idx) => [
+            `0-${idx}`,
+            { x: 0, y: 0, ...estimate_label_size(text, `10px`) },
+          ]),
+        ),
       )
       expect(result).toEqual(
         Object.fromEntries(
@@ -743,7 +794,7 @@ describe(`compute_label_positions`, () => {
     })
 
     test(`labels that leave the data are dropped from the carried offsets`, () => {
-      const offsets = new Map<string, { x: number; y: number }>()
+      const offsets: LabelWarmStart = new Map()
       place_series(make_labeled_series(pan_points), default_config, default_scales, offsets)
       place_series(
         make_labeled_series(pan_points.slice(0, 3)),
@@ -752,6 +803,18 @@ describe(`compute_label_positions`, () => {
         offsets,
       )
       expect(offsets.size).toBe(3) // else a long pan grows the map without bound
+    })
+
+    // A label measured after an estimated first solve (BinnedScatterPlot) or given a new font
+    // keeps nothing from its old box: a cool warm polish of offsets chosen for the old size
+    // left 3-96 overlapping pairs where a cold solve leaves 0-7
+    test(`labels that changed size are placed afresh`, () => {
+      const offsets: LabelWarmStart = new Map()
+      place_series(make_labeled_series(pan_points), default_config, default_scales, offsets)
+      const bigger = make_labeled_series(pan_points, { font_size: `16px` })
+      expect(place_series(bigger, default_config, default_scales, offsets)).toEqual(
+        place_series(bigger),
+      )
     })
 
     // A warm re-solve runs warm_sa_iterations, not the cold sa_iterations budget: the carried
@@ -764,7 +827,7 @@ describe(`compute_label_positions`, () => {
       )
       const cold_config = { ...default_config, sa_iterations: 300 }
       const warm_solve = (sa_iterations: number) => {
-        const offsets = new Map<string, { x: number; y: number }>()
+        const offsets: LabelWarmStart = new Map()
         place_series(series, cold_config, shifted_scales(0), offsets)
         return place_series(
           series,
@@ -786,6 +849,68 @@ describe(`compute_label_positions`, () => {
       const dist = Math.hypot(result[key].x - anchors[idx].x, result[key].y - anchors[idx].y)
       expect(dist).toBeLessThan(40)
     }
+  })
+
+  // Labels must clear markers as drawn: a size-scaled radius larger than point_style.radius,
+  // unlabeled points' markers, and markers whose label max_neighbors culled
+  const obstacle = (x_pos: number, y_pos: number, idx: number, text = ``, radius = 10) => ({
+    x: x_pos,
+    y: y_pos,
+    series_idx: 0,
+    point_idx: idx,
+    point_style: { radius },
+    point_label: text ? { text, auto_placement: true, font_size: `10px` } : undefined,
+  })
+  // a 6 px grid of unlabeled markers from (12, 12)
+  const grid_points = (count: number, cols: number, radius: number) =>
+    Array.from({ length: count }, (_, idx) =>
+      obstacle(12 + (idx % cols) * 6, 12 + Math.floor(idx / cols) * 6, idx + 9, ``, radius),
+    )
+  // where Alpha's label sits with nothing in the way: right of its radius-4 marker, which is
+  // where every case but the first puts a radius-10 obstacle
+  const right_x = 100 + 8 + estimate_label_width(`Alpha`) / 2
+  test.each([
+    { name: `drawn reach`, extra: [], reach: 16 },
+    { name: `unlabeled marker`, extra: [obstacle(right_x, 98, 1)] },
+    // undrawn points (a line-only series) don't count toward the carpet limit
+    {
+      name: `unlabeled marker among undrawn points`,
+      extra: [obstacle(right_x, 98, 1), ...grid_points(5000, 60, 0)],
+    },
+    {
+      name: `culled label's marker`,
+      extra: [
+        obstacle(right_x, 98, 1, `B`),
+        obstacle(140, 90, 2, `C`),
+        obstacle(140, 106, 3, `D`),
+      ],
+      config: { max_neighbors: { count: 1, radius: 30 } },
+    },
+  ])(`label clears the $name`, ({ extra, reach, config }) => {
+    const [center_x, center_y] = reach ? [100, 100] : [right_x, 98]
+    const series = make_labeled_series([labeled(100, 100, `Alpha`)])
+    series[0].filtered_data?.push(...extra)
+    const positions = compute_label_positions(
+      series,
+      { ...default_config, ...config },
+      default_scales,
+      default_bounds,
+      reach ? { marker_reach: () => reach } : {},
+    )
+    expect(Object.keys(positions)).toEqual([`0-0`])
+    const { width, height } = estimate_label_size(`Alpha`, `10px`)
+    const { x: label_x, y: label_y } = positions[`0-0`]
+    const label_rect = make_rect(label_x - width / 2, label_y - height / 2, width, height)
+    expect(rect_circle_overlap(label_rect, center_x, center_y, reach ?? 10)).toBe(0)
+  })
+
+  // markers carpeting the plot can't be dodged, so placement ignores them rather than pay
+  // for an anneal that can't succeed: the label lands where it would on an empty plot
+  test(`ignores markers carpeting the plot`, () => {
+    const series = make_labeled_series([labeled(100, 100, `Alpha`)])
+    const alone = place_series(series)
+    series[0].filtered_data?.push(...grid_points(63 * 47, 63, 2))
+    expect(place_series(series)).toEqual(alone)
   })
 
   test(`falls back to clamped offset when exceeding max_labels`, () => {

@@ -85,7 +85,7 @@
     LABEL_PLACEMENT_DEFAULTS,
     label_leader_segment,
   } from '#lib/plot/core/utils/label-placement'
-  import type { LabelSize } from '#lib/plot/core/utils/label-placement'
+  import type { LabelSize, LabelWarmStart } from '#lib/plot/core/utils/label-placement'
   import type { Snippet } from 'svelte'
   import { tick } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -739,7 +739,7 @@
   })
 
   // See ScatterPlot: carried between solves so a pan/zoom frame polishes the previous layout
-  const label_offsets = new Map<string, Point2D>()
+  const label_offsets: LabelWarmStart = new Map()
   let previous_label_series: typeof series | undefined
   let previous_label_config: string | undefined
 
@@ -776,7 +776,7 @@
       actual_label_placement_config,
       frame.scales,
       { width, height, pad },
-      label_offsets,
+      { warm_start: label_offsets },
     )
   })
 

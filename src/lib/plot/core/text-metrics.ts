@@ -17,6 +17,9 @@ export interface TextLineMetrics {
   readonly ascent: number
   readonly descent: number
   readonly height: number
+  // The glyphs' own extent above and below the baseline, inside the font box (ascent/descent)
+  readonly ink_ascent: number
+  readonly ink_descent: number
   readonly source: `canvas` | `fallback`
 }
 
@@ -41,6 +44,8 @@ const FALLBACK_ASCENT = 0.8
 const FALLBACK_DESCENT = 0.2
 
 let measurement_canvas: HTMLCanvasElement | null = null
+// Font last assigned per context, so a run in one font (tick wrapping) skips re-parsing it
+const context_fonts = new WeakMap<CanvasRenderingContext2D, string>()
 let metrics_revision = 0
 let line_metrics_by_font: Record<string, Record<string, TextLineMetrics>> = Object.create(null)
 let cached_line_count = 0
@@ -167,6 +172,8 @@ const fallback_line_metrics = (text: string, font: Readonly<FontSpec>): TextLine
     ascent,
     descent,
     height: ascent + descent,
+    ink_ascent: ascent,
+    ink_descent: descent,
     source: `fallback`,
   }
 }
@@ -190,7 +197,12 @@ const uncached_line_metrics = (
   // no DOM, or a stubbed canvas (test doubles, headless shims) without text measurement
   if (typeof context?.measureText !== `function`) return fallback
 
-  context.font = font_css
+  if (context_fonts.get(context) !== font_css) {
+    // an unparsable shorthand (`var()`, `inherit` family) keeps the old font: reset size first
+    context.font = `${font.font_size}px ${DEFAULT_FONT_SPEC.font_family}`
+    context.font = font_css
+    context_fonts.set(context, font_css)
+  }
   const measured = context.measureText(text)
   const width = finite_metric(measured.width, fallback.width)
   const ascent = finite_metric(
@@ -207,6 +219,9 @@ const uncached_line_metrics = (
     ascent,
     descent,
     height: ascent + descent,
+    // ink may sit wholly below or above the baseline (`_`, `°`): negative extents are real
+    ink_ascent: measured.actualBoundingBoxAscent ?? ascent,
+    ink_descent: measured.actualBoundingBoxDescent ?? descent,
     source: `canvas`,
   }
 }

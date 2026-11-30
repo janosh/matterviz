@@ -27,7 +27,9 @@ const TEST_FONT: FontSpec = {
 const mock_canvas = () => {
   const measure_text = vi.fn((text: string) => ({
     width: text.length * 5,
-    actualBoundingBoxAscent: 9,
+    fontBoundingBoxAscent: 11,
+    fontBoundingBoxDescent: 4,
+    actualBoundingBoxAscent: text === `_` ? -2 : 9, // `_` inks wholly below the baseline
     actualBoundingBoxDescent: 3,
   }))
   return { context: mock_canvas_context({ measureText: measure_text }), measure_text }
@@ -123,9 +125,12 @@ describe(`text metrics`, () => {
     expect(measure_text_line(`cache me`, TEST_FONT)).toBe(first)
     expect(first).toMatchObject({
       width: 40,
-      ascent: 9,
-      descent: 3,
-      height: 12,
+      // the font box sizes lines; the glyphs' own ink is kept apart for tight leader lines
+      ascent: 11,
+      descent: 4,
+      height: 15,
+      ink_ascent: 9,
+      ink_descent: 3,
       source: `canvas`,
     })
     expect(measure_text_line(`cache me`, other_font).width).toBe(40)
@@ -136,6 +141,31 @@ describe(`text metrics`, () => {
     expect(get_text_metrics_revision()).toBe(revision_before + 1)
     measure_text_line(`cache me`, TEST_FONT)
     expect(measure_text).toHaveBeenCalledTimes(3)
+    expect(measure_text_line(`_`, TEST_FONT).ink_ascent).toBe(-2)
+  })
+
+  // a canvas ignores a font shorthand it can't parse and keeps the previous font: a label in
+  // `var(--font)` after a 30 px title was measured (and cached) three times too wide
+  it(`measures an unparsable font family at its own size, whatever came before`, () => {
+    let canvas_px = 10
+    const context = mock_canvas_context({
+      measureText: (text: string) => ({ width: text.length * canvas_px }),
+    })
+    Object.defineProperty(context, `font`, {
+      set: (value: string) => {
+        if (!/var\(|inherit/.test(value)) canvas_px = Number(value.split(`px`)[0])
+      },
+    })
+    const title_font = { ...DEFAULT_FONT_SPEC, font_size: 30 }
+    const var_font = { ...DEFAULT_FONT_SPEC, font_family: `var(--label-font)`, font_size: 10 }
+    clear_text_metrics_cache()
+    // alternating with a parseable font, then the same one again
+    const fonts = [title_font, var_font, title_font, var_font, var_font]
+    const widths = [`title`, `label`, `title 2`, `label 2`, `label three`].map(
+      (text, idx) => measure_text_line(text, fonts[idx]).width,
+    )
+    expect(widths).toEqual([150, 50, 210, 70, 110])
+    clear_text_metrics_cache()
   })
 
   it.each([
@@ -248,8 +278,8 @@ describe(`text metrics`, () => {
 
     expect(resolve_font_spec(null, font)).toEqual(font)
     expect([measure_text_line(`A🙂`, font), measure_text_line(`x`, font)]).toMatchObject([
-      { text: `A🙂`, width: 12, ascent: 8, descent: 2, source: `fallback` },
-      { text: `x`, width: 6, ascent: 8, descent: 2, source: `fallback` },
+      { text: `A🙂`, width: 12, ascent: 8, descent: 2, ink_ascent: 8, source: `fallback` },
+      { text: `x`, width: 6, ascent: 8, descent: 2, ink_descent: 2, source: `fallback` },
     ])
     const revision_before = get_text_metrics_revision()
     await expect(invalidate_text_metrics_after_fonts_ready()).resolves.toBe(revision_before)

@@ -14,6 +14,7 @@ import type {
 import type { FacetLayoutContext } from '#lib/plot/core/facets'
 import { place_tooltip } from '#lib/plot/core/decorations/tooltip'
 import { level_densities } from '#lib/plot/core/density-contours'
+import { estimate_label_size } from '#lib/plot/core/utils/label-placement'
 import { rects_overlap, type Rect, type Sides } from '#lib/plot/core/layout'
 import { SETTLE_MS } from '#lib/plot/core/settling-tween.svelte'
 import * as scales from '#lib/plot/core/scales'
@@ -22,7 +23,7 @@ import { SvelteSet } from 'svelte/reactivity'
 import { rgb } from 'd3-color'
 import { scaleSequentialLog } from 'd3-scale'
 import { interpolateViridis } from 'd3-scale-chromatic'
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   bind_props,
   click_export,
@@ -36,6 +37,7 @@ import {
   marker_fill,
   marker_position,
   mock_canvas_context,
+  mock_fullscreen,
   mount_sized,
   mouse,
   one_tab_stop,
@@ -2504,6 +2506,74 @@ describe(`ScatterPlot`, () => {
     props.label_placement_config = { sa_iterations: 0, candidate_gap: 100 }
     await tick()
     expect(label_offset()).not.toEqual(initial_offset)
+  })
+
+  // the placer sizes labels and markers as drawn: a size_values radius (not point_style's
+  // default 3 px), and an em font_size against the svg's inherited 20 px (sized against the
+  // 12 px text-metrics default, a 2em label sat 9.6 px into its own marker's clearance)
+  test.each([
+    {
+      desc: `size-scaled markers`,
+      label: { text: `A`, font_size: `10px` },
+      series: { size_values: [1] },
+      props: { size_scale: { radius_range: [20, 20] as Vec2 } },
+      edge: 20,
+    },
+    {
+      desc: `em-sized labels`,
+      label: { text: `AB`, font_size: `2em` },
+      series: { point_style: { radius: 5 } },
+      props: { style: `font-size: 20px` },
+      edge: 5,
+    },
+  ])(`auto labels start at the edge of $desc`, async ({ label, series, props, edge }) => {
+    const plot = await mount_sized_scatter_plot({
+      series: [
+        { x: [0.5], y: [0.5], ...series, point_label: { ...label, auto_placement: true } },
+      ],
+      x_axis: { range: [0, 1] as Vec2 },
+      y_axis: { range: [0, 1] as Vec2 },
+      label_placement_config: { sa_iterations: 0, candidate_gap: 0 },
+      ...props,
+      ...bare,
+    })
+    const text = query(plot, `text.label-text`)
+    const [offset_x, offset_y] = [`x`, `y`].map((attr) => Number(text.getAttribute(attr)))
+    const { width, height } = estimate_label_size(label.text, label.font_size, undefined, 20)
+    // the label box's nearest point to the marker center lies on the marker's edge
+    const near_x = Math.max(offset_x - width / 2, Math.min(0, offset_x + width / 2))
+    const near_y = Math.max(offset_y - height / 2, Math.min(0, offset_y + height / 2))
+    expect(Math.hypot(near_x, near_y)).toBeCloseTo(edge, 6)
+  })
+
+  // em labels re-size with the svg's font: fullscreen applies --scatter-fullscreen-font-size
+  test(`em labels re-place when fullscreen changes the inherited font size`, async () => {
+    const props = $state({
+      series: [
+        {
+          x: [0.5],
+          y: [0.5],
+          point_label: { text: `AB`, font_size: `2em`, auto_placement: true },
+        },
+      ],
+      x_axis: { range: [0, 1] as Vec2 },
+      y_axis: { range: [0, 1] as Vec2 },
+      label_placement_config: { sa_iterations: 0, candidate_gap: 0 },
+      style: `font-size: 20px; --scatter-fullscreen-font-size: 40px`,
+      fullscreen: false,
+      ...bare,
+    })
+    onTestFinished(mock_fullscreen())
+    const plot = await mount_sized_scatter_plot(props)
+    const label_distance = () => {
+      const text = query(plot, `text.label-text`)
+      return Math.hypot(...[`x`, `y`].map((attr) => Number(text.getAttribute(attr))))
+    }
+    const windowed_distance = label_distance()
+    props.fullscreen = true
+    await tick()
+    await new Promise(requestAnimationFrame)
+    expect(label_distance()).toBeGreaterThan(windowed_distance)
   })
 
   test(`hides auto labels culled by max_neighbors`, async () => {

@@ -25,6 +25,10 @@ export const LABEL_PLACEMENT_DEFAULTS = {
 // such labels as drawn (the text-metrics default is 12px)
 export const POINT_LABEL_FONT_SIZE = `10px`
 
+// Markers per average label area past which placement ignores them: dodging a carpet can't
+// succeed and only costs time (100k points made a solve ~20x slower)
+const MAX_MARKERS_PER_LABEL = 2
+
 // Anneal budget and start temperature for a warm re-solve: it only nudges what moved
 const WARM_SA_ITERATIONS = 12
 const WARM_START_TEMP = 0.05
@@ -56,6 +60,7 @@ export interface LabelState extends Rect {
 // Collected data for a single label before SA begins
 interface LabelInfo {
   id: string
+  point: InternalPoint
   anchor: AnchorInfo
   width: number
   height: number
@@ -66,6 +71,9 @@ export interface LabelSize {
   width: number
   height: number
 }
+
+// Per label id: last solve's label centre offset from its anchor and the size it was placed at
+export type LabelWarmStart = Map<string, Point2D & LabelSize>
 
 type LeaderLineSegment = Record<`x1` | `y1` | `x2` | `y2`, number>
 
@@ -96,17 +104,40 @@ const copy_state = (target: LabelState, source: LabelState) => {
   target.anchor_idx = source.anchor_idx
 }
 
+// Line step of stacked label lines in font sizes (ScatterPoint's tspans, estimate_label_size)
+export const LABEL_LINE_HEIGHT = 1.2
+
 // Measures each line with the shared canvas-backed text metrics (deterministic 0.6 em per
-// code point when no canvas is available). The +10 px breathing room and 1.2 line height are
-// layout constants the candidate geometry was tuned against.
-export function estimate_label_size(text: string, font_size_str?: string): LabelSize {
-  const font_size = resolve_font_size_css(font_size_str)
-  const font: FontSpec = { ...DEFAULT_FONT_SPEC, font_size, line_height: font_size * 1.2 }
-  const label_lines = text.split(/\r?\n/)
-  const max_line_width = array_max(
-    label_lines.map((line) => measure_text_line(line, font).width),
-  )
-  return { width: max_line_width + 10, height: label_lines.length * font.line_height }
+// code point without a canvas). Relative sizes (em, %) scale `inherited_font_size`.
+const measure_label = (
+  text: string,
+  font_size_str?: string,
+  font_family = DEFAULT_FONT_SPEC.font_family,
+  inherited_font_size?: number,
+) => {
+  const font_size = resolve_font_size_css(font_size_str, inherited_font_size)
+  const font: FontSpec = { ...DEFAULT_FONT_SPEC, font_family, font_size }
+  const lines = text.split(/\r?\n/).map((line) => measure_text_line(line, font))
+  return { font, lines, width: array_max(lines.map((line) => line.width)) }
+}
+
+// The +10 px breathing room and LABEL_LINE_HEIGHT are layout constants the candidate geometry
+// was tuned against
+export function estimate_label_size(...args: Parameters<typeof measure_label>): LabelSize {
+  const { font, lines, width } = measure_label(...args)
+  return { width: width + 10, height: lines.length * (font.font_size * LABEL_LINE_HEIGHT) }
+}
+
+// The drawn label's ink box (and its centre's y offset from the label centre), where leader
+// lines end. ScatterPoint's dominant-baseline middle puts the baseline half an x-height below
+// the centre, with extra lines stacked LABEL_LINE_HEIGHT apart around it.
+export function label_ink_box(...args: Parameters<typeof measure_label>) {
+  const { font, lines, width } = measure_label(...args)
+  const baseline_y = measure_text_line(`x`, font).ink_ascent / 2
+  const half_stack = ((lines.length - 1) / 2) * LABEL_LINE_HEIGHT * font.font_size
+  const top = baseline_y - half_stack - lines[0].ink_ascent
+  const bottom = baseline_y + half_stack + lines[lines.length - 1].ink_descent
+  return { width, height: bottom - top, center_y: (top + bottom) / 2 }
 }
 
 // === Geometry helpers ===
@@ -255,14 +286,57 @@ export function generate_candidates(
   ]
 }
 
+const no_obstacles = (_rect: Rect) => 0
+
+// Clamped cell index along one grid axis: whatever lies beyond the edge shares the edge cells.
+// Monotonic, so boxes that overlap always share a cell.
+const grid_axis = (origin: number, size: number, count: number) => (coord: number) =>
+  Math.min(count - 1, Math.max(0, Math.floor((coord - origin) / size)))
+
+// Summed rect_circle_overlap with markers other than the labels' own (unlabeled points, culled
+// labels), each in its centre's cell of a static grid, so a query grows by the widest radius
+// and meets none twice. Kept apart from the label index, so they stay out of its queries.
+export function create_obstacle_grid(obstacles: AnchorInfo[], cell_px: number) {
+  if (obstacles.length === 0) return no_obstacles
+  const [origin_x, far_x] = array_extent(obstacles.map((obstacle) => obstacle.x))
+  const [origin_y, far_y] = array_extent(obstacles.map((obstacle) => obstacle.y))
+  // cells at least the widest radius wide, so one big marker can't widen every query window
+  const max_radius = array_max(obstacles.map((obstacle) => obstacle.radius))
+  const cell_size = Math.max(cell_px, max_radius)
+  const cols = Math.floor((far_x - origin_x) / cell_size) + 1
+  const rows = Math.floor((far_y - origin_y) / cell_size) + 1
+  const col_of = grid_axis(origin_x, cell_size, cols)
+  const row_of = grid_axis(origin_y, cell_size, rows)
+  const cell_of = (obstacle: AnchorInfo) => row_of(obstacle.y) * cols + col_of(obstacle.x)
+  // CSR: x, y, radius triples ordered by cell (a stable sort), cell `idx` at starts[idx]
+  const sorted = obstacles.toSorted((lhs, rhs) => cell_of(lhs) - cell_of(rhs))
+  const flat = Float64Array.from(sorted.flatMap((item) => [item.x, item.y, item.radius]))
+  const starts = new Int32Array(cols * rows + 1)
+  for (const obstacle of sorted) starts[cell_of(obstacle) + 1] += 3
+  for (let cell = 0; cell < cols * rows; cell++) starts[cell + 1] += starts[cell]
+  return (rect: Rect) => {
+    let total = 0
+    const col_lo = col_of(rect.x - max_radius)
+    const col_hi = col_of(rect.x + rect.w + max_radius)
+    const row_hi = row_of(rect.y + rect.h + max_radius)
+    for (let row = row_of(rect.y - max_radius); row <= row_hi; row++) {
+      for (let col = col_lo; col <= col_hi; col++) {
+        const cell = row * cols + col
+        for (let pos = starts[cell]; pos < starts[cell + 1]; pos += 3)
+          total += rect_circle_overlap(rect, flat[pos], flat[pos + 1], flat[pos + 2])
+      }
+    }
+    return total
+  }
+}
+
 // Two grids over the anchors' extent: anchors are bucketed once (queries grow by the widest
 // marker radius), labels by every cell their rect-plus-anchor box covers, re-bucketed when an
 // accepted move changes those cells. Hits go through a bitset to keep candidates in ascending
 // index order, so compute_delta_energy's sums stay float-identical to the unpruned scan.
 // Requires labels[idx].anchor_idx === idx. Exported for the equivalence test.
 type NeighborIndex = ReturnType<typeof create_neighbor_index>
-
-export function create_neighbor_index(anchors: AnchorInfo[]) {
+export function create_neighbor_index(anchors: AnchorInfo[], obstacle_overlap = no_obstacles) {
   // `far_*` rather than max_x/max_y so the query boxes below don't shadow them
   const [origin_x, far_x] = array_extent(anchors.map((anchor) => anchor.x))
   const [origin_y, far_y] = array_extent(anchors.map((anchor) => anchor.y))
@@ -276,12 +350,8 @@ export function create_neighbor_index(anchors: AnchorInfo[]) {
   )
   const cols = Math.floor(extent_x / size) + 1
   const rows = Math.floor(extent_y / size) + 1
-  // Clamped into the grid, so whatever lies beyond its edge shares the edge cells. Monotonic,
-  // so boxes that overlap always share a cell.
-  const col_of = (coord_x: number) =>
-    Math.min(cols - 1, Math.max(0, Math.floor((coord_x - origin_x) / size)))
-  const row_of = (coord_y: number) =>
-    Math.min(rows - 1, Math.max(0, Math.floor((coord_y - origin_y) / size)))
+  const col_of = grid_axis(origin_x, size, cols)
+  const row_of = grid_axis(origin_y, size, rows)
   const anchor_lists: number[][] = Array.from({ length: cols * rows }, () => [])
   anchors.forEach(({ x: coord_x, y: coord_y }, idx) =>
     anchor_lists[row_of(coord_y) * cols + col_of(coord_x)].push(idx),
@@ -370,6 +440,7 @@ export function create_neighbor_index(anchors: AnchorInfo[]) {
   return {
     anchor_candidates,
     label_candidates,
+    obstacle_overlap,
     place,
     // Buckets every label, which callers must do once before their first query
     place_all(labels: LabelState[]) {
@@ -440,6 +511,10 @@ export function compute_delta_energy(
       (rect_circle_overlap(new_state, coord_x, coord_y, radius) -
         rect_circle_overlap(old_state, coord_x, coord_y, radius))
   }
+
+  delta +=
+    weights.marker *
+    (neighbors.obstacle_overlap(new_state) - neighbors.obstacle_overlap(old_state))
 
   // Pairwise interactions with all other labels, each reaching over its rect and its anchor
   const label_count = neighbors.collect_labels(box_min_x, box_max_x, box_min_y, box_max_y)
@@ -539,12 +614,14 @@ function cull_dense_labels(
 }
 
 // === Main export ===
-export function compute_label_positions(
-  filtered_series: readonly {
-    x_axis?: string
-    y_axis?: string
-    filtered_data?: readonly InternalPoint[]
-  }[],
+interface PlacementSeries {
+  x_axis?: string
+  y_axis?: string
+  filtered_data?: readonly InternalPoint[]
+}
+
+export function compute_label_positions<Series extends PlacementSeries>(
+  filtered_series: readonly Series[],
   config: LabelPlacementConfig,
   // Per-axis pixel scales; each point anchors to its series' x/x2 and y/y2 scale
   scales: Record<FacetAxis, PlotScaleFn>,
@@ -553,9 +630,22 @@ export function compute_label_positions(
     height: number
     pad: { t: number; b: number; l: number; r: number }
   },
-  // In/out: last solve's per-label offset from its anchor. Supplying it polishes that layout
-  // instead of searching afresh. Overwritten here, so pass one Map per plot and reuse it.
-  warm_start?: Map<string, Point2D>,
+  {
+    warm_start,
+    marker_reach = (point) => point.point_style?.radius ?? 3,
+    inherited_font_size,
+  }: {
+    // In/out: last solve's per-label offset from its anchor. Supplying it polishes that layout
+    // instead of searching afresh. Overwritten here, so pass one Map per plot and reuse it.
+    warm_start?: LabelWarmStart
+    // How far a point's drawn marker reaches (0 if not drawn): labels clear every marker
+    marker_reach?: (
+      point: NonNullable<Series[`filtered_data`]>[number],
+      series: Series,
+    ) => number
+    // Font size (px) the labels' text inherits, which em and % label sizes scale (else 12 px)
+    inherited_font_size?: number
+  } = {},
 ): Record<string, Point2D> {
   const { width, height, pad } = bounds
 
@@ -570,23 +660,26 @@ export function compute_label_positions(
   let label_infos: LabelInfo[] = []
   const candidate_gap = config.candidate_gap ?? 4
 
+  const position_of = (point: InternalPoint, { x_axis, y_axis }: Series): Point2D => ({
+    x: scales[x_axis === `x2` ? `x2` : `x`](point.x) + (point.point_offset?.x ?? 0),
+    y: scales[y_axis === `y2` ? `y2` : `y`](point.y) + (point.point_offset?.y ?? 0),
+  })
+
   for (const series of filtered_series) {
     for (const point of series.filtered_data ?? []) {
       if (!point.point_label?.auto_placement || !point.point_label.text) continue
-
-      const x_scale = series.x_axis === `x2` ? scales.x2 : scales.x
-      const y_scale = series.y_axis === `y2` ? scales.y2 : scales.y
-      const anchor_x = x_scale(point.x) + (point.point_offset?.x ?? 0)
-      const anchor_y = y_scale(point.y) + (point.point_offset?.y ?? 0)
+      const { x: anchor_x, y: anchor_y } = position_of(point, series)
+      const radius = Math.max(0, marker_reach(point, series))
       const label_size =
         point.point_label.size ??
         estimate_label_size(
           point.point_label.text,
           point.point_label.font_size ?? POINT_LABEL_FONT_SIZE,
+          point.point_label.font_family,
+          inherited_font_size,
         )
       const label_width = Math.max(0, label_size.width)
       const label_height = Math.max(0, label_size.height)
-      const radius = Math.max(0, point.point_style?.radius ?? 3)
       // A non-finite anchor (log scale on a non-positive value) would make every delta NaN,
       // freezing the whole scene at its greedy positions
       if (![anchor_x, anchor_y, label_width, label_height, radius].every(Number.isFinite))
@@ -594,6 +687,7 @@ export function compute_label_positions(
 
       label_infos.push({
         id: `${point.series_idx}-${point.point_idx}`,
+        point,
         anchor: { x: anchor_x, y: anchor_y, radius },
         width: label_width,
         height: label_height,
@@ -639,8 +733,39 @@ export function compute_label_positions(
     )
   }
 
-  const weights: Required<LabelPlacementWeights> = { ...DEFAULT_WEIGHTS, ...config.weights }
+  // an explicit `undefined` weight keeps its default rather than turning every score NaN
+  const overrides = Object.entries(config.weights ?? {}).filter(([, val]) => val !== undefined)
+  const weights: Required<LabelPlacementWeights> = {
+    ...DEFAULT_WEIGHTS,
+    ...Object.fromEntries(overrides),
+  }
   const anchors = label_infos.map((info) => info.anchor)
+
+  // Every other drawn, in-view marker (unlabeled points, culled labels) is an obstacle, unless
+  // they and the labels' own number past the carpet limit (undrawn points don't count)
+  function collect_obstacles() {
+    const view = { x: pad.l, y: pad.t, w: width - pad.l - pad.r, h: height - pad.t - pad.b }
+    const label_area =
+      label_infos.reduce((sum, info) => sum + info.width * info.height, 0) / num_labels
+    const max_obstacles = (MAX_MARKERS_PER_LABEL * view.w * view.h) / label_area - num_labels
+    const label_points = new Set(label_infos.map((info) => info.point))
+    const obstacles: AnchorInfo[] = []
+    for (const series of filtered_series) {
+      for (const point of series.filtered_data ?? []) {
+        if (label_points.has(point)) continue
+        const radius = marker_reach(point, series)
+        if (!(radius > 0) || radius === Infinity) continue
+        const { x: coord_x, y: coord_y } = position_of(point, series)
+        // reaches into view (a NaN position doesn't)
+        if (rect_circle_overlap(view, coord_x, coord_y, radius) > 0)
+          obstacles.push({ x: coord_x, y: coord_y, radius })
+        if (obstacles.length > max_obstacles) return no_obstacles
+      }
+    }
+    const cell_px = Math.max(8, array_max(label_infos.map((info) => info.height)))
+    return create_obstacle_grid(obstacles, cell_px)
+  }
+  const neighbors = create_neighbor_index(anchors, collect_obstacles())
 
   // Carried-over labels keep their offset from the anchor: a pan moves every anchor alike, so
   // replaying offsets reproduces the previous layout and the anneal only fixes what changed
@@ -654,13 +779,17 @@ export function compute_label_positions(
   for (let idx = 0; idx < num_labels; idx++) {
     const { id, width: w_px, height: h_px, anchor } = label_infos[idx]
     const offset = warm_start?.get(id)
-    if (offset)
+    // a label that changed size (measured after an estimated first solve, a new font) would
+    // keep an offset chosen for its old box, which the cool warm anneal can't untangle
+    if (offset && Math.abs(offset.width - w_px) <= 1 && Math.abs(offset.height - h_px) <= 1)
       place_label(idx, anchor.x + offset.x - w_px / 2, anchor.y + offset.y - h_px / 2)
     else cold_labels.push(idx)
   }
 
   // Greedy initialization for the rest: pick best candidate per label. With nothing carried
-  // over this runs over every label in order, scoring against those already placed.
+  // over this runs over every label in order, scoring against those already placed. Markers
+  // come from the index in ascending order, skipping only those contributing exactly zero.
+  const { anchor_candidates, collect_anchors } = neighbors
   for (const idx of cold_labels) {
     const { candidates, width: label_width, height: label_height, anchor } = label_infos[idx]
     let best_candidate = candidates[0]
@@ -678,10 +807,14 @@ export function compute_label_positions(
       for (const other of placed) {
         score += weights.overlap * rect_overlap_area(test_rect, other)
       }
-      for (const marker of anchors) {
+      const { x: left, y: top } = test_rect
+      const count = collect_anchors(left, left + label_width, top, top + label_height)
+      for (let pos = 0; pos < count; pos++) {
+        const marker = anchors[anchor_candidates[pos]]
         score +=
           weights.marker * rect_circle_overlap(test_rect, marker.x, marker.y, marker.radius)
       }
+      score += weights.marker * neighbors.obstacle_overlap(test_rect)
       score +=
         weights.distance *
         Math.hypot(
@@ -720,7 +853,6 @@ export function compute_label_positions(
   const old_scratch: LabelState = { x: 0, y: 0, w: 0, h: 0, anchor_idx: 0 }
   const new_scratch: LabelState = { x: 0, y: 0, w: 0, h: 0, anchor_idx: 0 }
 
-  const neighbors = create_neighbor_index(anchors)
   neighbors.place_all(labels)
 
   for (let step = 0; step < total_steps; step++) {
@@ -770,7 +902,12 @@ export function compute_label_positions(
     const label = labels[idx]
     const center = { x: label.x + label.w / 2, y: label.y + label.h / 2 }
     positions[identifier] = center
-    warm_start?.set(identifier, { x: center.x - anchor.x, y: center.y - anchor.y })
+    warm_start?.set(identifier, {
+      x: center.x - anchor.x,
+      y: center.y - anchor.y,
+      width: label.w,
+      height: label.h,
+    })
   }
   return positions
 }
