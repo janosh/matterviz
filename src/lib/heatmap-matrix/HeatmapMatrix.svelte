@@ -180,7 +180,9 @@
       search_query?: string
       // Render only cells inside the scroll viewport (both axes): `overscan` extra tracks per
       // side, at least `min_window` (also rendered before measuring). Unset turns it on past
-      // VIRTUAL_CELL_THRESHOLD visible cells, false renders every cell.
+      // VIRTUAL_CELL_THRESHOLD cells (all items, before search or hide_empty), false renders
+      // every cell. A windowing grid scrolls in a box capped at --heatmap-virtual-max-height
+      // (default 70vh).
       virtual?: VirtualScroll
       // Mean of each visible row/column in an extra track
       show_row_summaries?: boolean
@@ -419,8 +421,10 @@
       : 1
 
   // === Virtual window ===
+  // A boolean of its own, so new item arrays on one side of the threshold keep virtual_config
+  let virtual_auto = $derived(x_items.length * y_items.length > VIRTUAL_CELL_THRESHOLD)
   let virtual_config = $derived(
-    with_defaults(virtual ?? row_count * col_count > VIRTUAL_CELL_THRESHOLD, {
+    with_defaults(virtual ?? virtual_auto, {
       overscan: 3,
       min_window: 0,
     }),
@@ -887,7 +891,7 @@
       state={export_state}
       toggle_props={{
         class: [`control-pane-toggle`, controls_mode.class],
-        style: `position: absolute; top: var(--heatmap-matrix-controls-toggle-top, 6px); right: calc(var(--heatmap-matrix-controls-toggle-right, 6px) + 2.2em); z-index: var(--heatmap-matrix-controls-toggle-z-index, 20)`,
+        style: `position: absolute; top: var(--heatmap-controls-toggle-top, 6px); right: calc(var(--heatmap-controls-toggle-right, 6px) + 2.2em); z-index: var(--heatmap-controls-toggle-z-index, 20)`,
         title: `Export`,
       }}
     />
@@ -896,7 +900,7 @@
   <div
     {...rest}
     bind:this={matrix_el}
-    class={[`grid`, rest.class]}
+    class={[`grid`, rest.class, { virtual: virtual_config }]}
     role={has_interaction_handlers ? `grid` : `table`}
     style={[rest.style, column_vars].filter(Boolean).join(`; `)}
     style:--n-cols={col_count + (show_row_summaries ? 1 : 0)}
@@ -1103,6 +1107,10 @@
         (var(--n-rows) + 1 + var(--extra-bottom-x, 0))
     );
     overflow: auto;
+    /* windowing reads this box's height: a tall, narrow matrix would grow to all its rows */
+    &.virtual {
+      max-height: var(--heatmap-virtual-max-height, 70vh);
+    }
   }
   .row {
     display: contents;
