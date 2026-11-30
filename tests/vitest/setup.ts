@@ -528,6 +528,7 @@ export function expect_transition_properties(
   properties: readonly string[],
   duration = `0.2s`,
 ): void {
+  flushSync() // tests inject component CSS, which lands in document.head from an effect
   const transition = getComputedStyle(element).transition
   const transitions = transition.split(`,`).map((value) => value.trim())
   for (const property of properties) {

@@ -7,7 +7,7 @@ import type { Vec2 } from '#lib/math'
 import { type D3InterpolateName, get_d3_interpolator } from '#lib/colors/index'
 import type { AxisOption, ColorScaleOption, ScaleType } from '#lib/plot/core/types'
 import * as d3_sc from 'd3-scale-chromatic'
-import { mount, tick, unmount } from 'svelte'
+import { flushSync, mount, tick, unmount } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { bind_props, doc_query, mount_in_test, query, trigger_resize_observer } from '../setup'
 
@@ -64,6 +64,7 @@ describe(`ColorBar layout`, () => {
     expect(doc_query(`.colorbar`).style.getPropertyValue(`--cbar-halo`)).toBe(
       `rgba(10, 20, 30, 0.5)`, // legacy rgba: librsvg paints color(srgb …) fills black
     )
+    flushSync() // injected component CSS lands in document.head from an effect
     const css = document.head.innerHTML.replaceAll(/\s+/g, ` `)
     const halo = (name: string) =>
       `background: var(--cbar-${name}-bg, var(--cbar-halo)); backdrop-filter: var(--cbar-${name}-backdrop-filter, blur(0.3px));`
