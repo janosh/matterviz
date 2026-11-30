@@ -487,9 +487,8 @@ export async function accumulate_positions(
   )
   accumulator.add_frame(first_frame, start_frame)
 
-  // Awaiting a synchronous reader (in-memory and indexed-text runs) only drains microtasks:
-  // yield the event loop every 8 ms, or an abort (a click or worker message) and progress
-  // paints would wait for the whole sweep
+  // Awaiting a synchronous reader (in-memory, indexed-text) only drains microtasks: yield every
+  // 8 ms, or an abort (a click or worker message) and progress paints wait for the whole sweep
   let yield_at = performance.now() + 8
   for (
     let frame_number = start_frame + frame_stride;

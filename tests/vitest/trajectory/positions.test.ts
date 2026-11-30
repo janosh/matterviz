@@ -228,8 +228,7 @@ describe(`validate_position_stream_layout`, () => {
 })
 
 describe(`accumulate_positions validation`, () => {
-  // read and progress abort on the last frame; `task` (a click or worker message, not a
-  // microtask) needs a synchronous reader's sweep to yield the event loop (1 ms per now())
+  // `task` aborts from a macrotask (click, worker message): a sync sweep must yield to see it
   it.each([`read`, `progress`, `task`])(`rejects a %s cancellation`, async (phase) => {
     const controller = new AbortController()
     const frame = make_frame(0, [[0, 0, 0]])

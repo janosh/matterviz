@@ -1576,27 +1576,20 @@ Labels also dodge unlabeled markers, until the plot holds more than `max_markers
 <script lang="ts">
   import { ScatterPlot } from 'matterviz'
 
-  let seed = 7
-  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  const gauss = () => Math.sqrt(-2 * Math.log(rand())) * Math.cos(2 * Math.PI * rand())
-  const xs = Array.from({ length: 3000 }, gauss)
-  const ys = Array.from({ length: 3000 }, gauss)
-  // label the last points, which draw on top
-  const names =
-    `LiFePO4 NaCl Fe2O3 TiO2 GaAs SrTiO3 MgO ZnS Cu2O BaTiO3 Al2O3 SiC CdTe LiCoO2 MoS2 CsPbI3`.split(
-      ` `,
-    )
-  const texts = xs.map((_, idx) => names[idx - xs.length + names.length] ?? ``)
+  const gauss = () =>
+    Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random())
+  const cloud = (length: number) => ({
+    x: Array.from({ length }, gauss),
+    y: Array.from({ length }, gauss),
+    markers: `points`,
+  })
+  const names = `LiFePO4 NaCl Fe2O3 TiO2 GaAs SrTiO3 MgO ZnS Cu2O BaTiO3 Al2O3 SiC`.split(` `)
   const series = [
+    { ...cloud(3000), point_style: { radius: 3, fill: `steelblue` } },
     {
-      x: xs,
-      y: ys,
-      markers: `points`,
-      point_style: texts.map((text) => ({
-        radius: text ? 4 : 3,
-        fill: text ? `crimson` : `steelblue`,
-      })),
-      point_label: texts.map((text) => ({ text, auto_placement: true })),
+      ...cloud(names.length),
+      point_style: { radius: 4, fill: `crimson` },
+      point_label: names.map((text) => ({ text, auto_placement: true })),
     },
   ]
   let dodge_all = $state(true)
@@ -1609,6 +1602,7 @@ Labels also dodge unlabeled markers, until the plot holds more than `max_markers
 <ScatterPlot
   {series}
   label_placement_config={{ max_markers_per_label: dodge_all ? Infinity : 2 }}
+  legend={null}
   style="height: 450px"
 />
 ```

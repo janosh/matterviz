@@ -42,9 +42,6 @@ export type TicksOption = number | number[] | TimeInterval | Record<number, stri
 
 // A value -> label mapping (as opposed to a tick count, positions or a time interval). The
 // `& object` keeps TS from narrowing interval strings away (they have a numeric index too).
-// A label map key's tick value: Number('') and Number(' ') are 0, but a blank key names none
-const tick_key_value = (key: string): number => (key.trim() ? Number(key) : Number.NaN)
-
 export const is_tick_label_map = (
   ticks: TicksOption | null | undefined,
 ): ticks is Record<number, string> & object =>
@@ -425,8 +422,7 @@ export function generate_ticks(
     assert_tick_count(positive_count, `a tick count of ${positive_count}`, max_val - min_val)
   }
 
-  // No repeated values (`0.5` and `0.50` map keys, say): keyed tick lists throw on one.
-  // Explicit arrays keep their order and out-of-range positions (callers cull those)
+  // No repeats (keyed tick lists throw on one); arrays keep order and out-of-range positions
   if (is_tick_label_map(ticks_option)) {
     return dedupe_sort(
       Object.keys(ticks_option)
@@ -813,7 +809,9 @@ export function generate_log_ticks(min: number, max: number, count?: number): nu
   return base_ticks
 }
 
-// Map ticks sit at Number(key): keys not in JS's spelling (`0.50`, `1e3`) match by value
+// Map ticks sit at Number(key), so keys not in JS's spelling (`0.50`, `1e3`) match by value,
+// but a blank key names none (Number('') and Number(' ') are 0)
+const tick_key_value = (key: string): number => (key.trim() ? Number(key) : Number.NaN)
 export const get_tick_label = (
   tick_value: number,
   ticks_option: TicksOption | undefined,

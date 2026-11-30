@@ -324,8 +324,7 @@
     trajectory_controls?: Snippet<[ControlsProps]>
     // Extra actions beside the default playback controls.
     extra_controls?: Snippet
-    // The focused floating pane (structure controls, info, analyses, export). Pinned ones
-    // stay open beside it, unaffected by its changes.
+    // The focused floating pane (controls, info, analyses, export); pinned ones stay beside it
     active_pane?: TrajectoryPane | null
     // The data inspector, a resizable sidebar beside the structure and plot. Not a
     // floating pane, so it stays open beside whichever pane is active. Hiding its
@@ -564,8 +563,9 @@
     // own channels from the source, independently of this display packet.
     if (
       inspector_shown ||
-      structure_pane_open(`info`) ||
-      structure_pane_open(`export`) ||
+      ([`info`, `export`] as const).some(
+        (pane) => structure_pane === pane || structure_pinned.has(pane),
+      ) ||
       structure_props.children ||
       structure_props.on_camera_move ||
       structure_props.on_camera_reset ||
@@ -930,8 +930,6 @@
   // Structure's own info/export panes; its controls pane is this viewer's `controls` pane
   let structure_pane = $state<Exclude<StructurePane, `controls`> | null>(null)
   const structure_pinned = new SvelteSet<StructurePane>()
-  const structure_pane_open = (pane: StructurePane): boolean =>
-    structure_pane === pane || structure_pinned.has(pane)
   let scatter_controls_open = $derived(scatter_props.controls_open ?? false)
   let hidden_elements = $state(new SvelteSet<ElementSymbol>())
   // Lazy runs append warnings as later reads hit them
@@ -947,7 +945,7 @@
 
   const pinned_panes = new SvelteSet<TrajectoryPane>()
   // Both are worked on beside the viewer (orbiting the camera, scrubbing), so open pinned
-  const { is_pane_open, set_pane_open, pane_setter, pin_setter } =
+  const { is_pane_open, set_pane_open, pane_setter, pin_of } =
     create_viewer_panes<TrajectoryPane>(
       { get: () => active_pane, set: (pane) => (active_pane = pane) },
       () => pinned_panes,
@@ -1394,10 +1392,9 @@
 <div
   class:active={player.is_playing ||
     structure_pane !== null ||
-    structure_pinned.size > 0 ||
     scatter_controls_open ||
     active_pane !== null ||
-    pinned_panes.size > 0}
+    pinned_panes.size + structure_pinned.size > 0}
   bind:this={wrapper}
   bind:clientWidth={width}
   bind:clientHeight={height}
@@ -1665,7 +1662,7 @@
               property_rows={session.property_rows}
               properties_complete={session.properties_complete}
               bind:pane_open={() => is_pane_open(`info`), pane_setter(`info`)}
-              bind:persistent={() => pinned_panes.has(`info`), pin_setter(`info`)}
+              pin={pin_of(`info`)}
               {pane_props}
               shortcut_scopes={[
                 `viewer`,
@@ -1678,12 +1675,7 @@
             <TrajectoryExportPane
               bind:export_pane_open={() => is_pane_open(`export`), pane_setter(`export`)}
               bind:flight_pane_open={() => is_pane_open(`flight`), pane_setter(`flight`)}
-              bind:export_pane_persistent={
-                () => pinned_panes.has(`export`), pin_setter(`export`)
-              }
-              bind:flight_pane_persistent={
-                () => pinned_panes.has(`flight`), pin_setter(`flight`)
-              }
+              {pin_of}
               run={trajectory}
               {wrapper}
               {current_step_idx}
@@ -1742,7 +1734,7 @@
                   <AnalysisPane
                     {...props}
                     bind:pane_open={() => is_pane_open(pane), pane_setter(pane)}
-                    bind:persistent={() => pinned_panes.has(pane), pin_setter(pane)}
+                    pin={pin_of(pane)}
                   />
                 {/each}
                 <!-- Outside the loop: its playhead follows every frame, and a new props object
@@ -1758,15 +1750,13 @@
                   bind:pane_open={
                     () => is_pane_open(`structure-id`), pane_setter(`structure-id`)
                   }
-                  bind:persistent={
-                    () => pinned_panes.has(`structure-id`), pin_setter(`structure-id`)
-                  }
+                  pin={pin_of(`structure-id`)}
                 />
                 <TrajectoryHotspotPane
                   bind:scale={hotspot_numeric_scale}
                   bind:cutaway={hotspot_cutaway}
                   bind:cloud={hotspot_cloud}
-                  bind:persistent={() => pinned_panes.has(`hotspots`), pin_setter(`hotspots`)}
+                  pin={pin_of(`hotspots`)}
                   max_width="42em"
                   run={trajectory}
                   current_frame_idx={current_step_idx}

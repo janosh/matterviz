@@ -65,7 +65,6 @@ import {
   mock_fullscreen,
   mouse,
   press_window_key,
-  query,
   trigger_resize_observer,
   resize_element,
   set_input,
@@ -2741,7 +2740,7 @@ test.each([true, false])(`persist_settings=%s restores saved view state`, async 
   expect(Number(radius_input.value)).toBe(persist ? 1.35 : DEFAULTS.structure.atom_radius)
 })
 
-test(`export, flight and controls panes exclude each other and preserve edits`, async () => {
+test(`export, flight and controls panes exclude each other unless pinned, keeping edits`, async () => {
   const props = $state<{ active_pane: StructurePane | null }>({ active_pane: null })
   await mount_settled(bind_props({ structure, show_controls: `always` as const }, props))
   const toggle_pane = async (pane: `export` | `controls` | `flight`): Promise<void> => {
@@ -2794,39 +2793,16 @@ test(`export, flight and controls panes exclude each other and preserve edits`, 
   expect(planner.style.display).toBe(`none`)
   await toggle_pane(`flight`)
   expect([duration.value, motion.value]).toEqual([`12`, `linear`])
-})
-
-test.each([
-  [`info`, `controls`],
-  [`controls`, `export`],
-  [`export`, `flight`],
-  [`flight`, `info`],
-] as const)(`a pinned %s pane stays open beside %s until unpinned`, async (pinned, opened) => {
-  const props = $state<{ active_pane: StructurePane | null }>({ active_pane: null })
-  await mount_settled(bind_props({ structure, show_controls: `always` as const }, props))
-  await fire(doc_query(`.structure-${pinned}-toggle`))
-  const pane_class = {
-    info: `structure-info`,
-    flight: `structure-flight`,
-    controls: `controls`,
-    export: `export`,
-  }
-  const pane = (name: StructurePane) => doc_query(`.${pane_class[name]}-pane`)
-  const pin = () => query(pane(pinned), `button.pin-button`)
-  // the flight planner opens pinned: planning orbits the camera in the viewer beside it
-  if (pinned !== `flight`) await fire(pin())
-  expect(pin().getAttribute(`aria-pressed`)).toBe(`true`)
-  props.active_pane = opened
-  await tick()
-  expect(props.active_pane).toBe(opened)
-  expect([pane(pinned).style.display, pane(opened).style.display]).toEqual([`grid`, `grid`])
-  // unpinned, it stays open as the focused pane and the next one replaces it
-  await fire(pin())
-  expect(props.active_pane).toBe(pinned)
-  expect(pane(pinned).style.display).toBe(`grid`)
-  props.active_pane = opened
-  await tick()
-  expect(pane(pinned).style.display).toBe(`none`)
+  // unpinned, the planner stays open as the focused pane and the next one replaces it
+  await toggle_pane(`controls`)
+  await fire(doc_query(`.structure-flight-pane button.pin-button`))
+  expect([props.active_pane, planner.style.display]).toEqual([`flight`, `grid`])
+  await toggle_pane(`export`)
+  expect(planner.style.display).toBe(`none`)
+  // a pinned export pane stays open beside the controls
+  await fire(doc_query(`.export-pane button.pin-button`))
+  await toggle_pane(`controls`)
+  expect(doc_query(`.export-pane`).style.display).toBe(`grid`)
 })
 
 test(`info pane search selects a site and its card updates highlighted sites`, async () => {

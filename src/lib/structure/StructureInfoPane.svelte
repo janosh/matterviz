@@ -9,6 +9,7 @@
     PaneToggleProps,
   } from '#lib/overlays/index'
   import { ViewerPane } from '#lib/overlays/index'
+  import type { PanePin } from '#lib/overlays/viewer-panes.svelte'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import { get_electro_neg_formula } from '#lib/composition/index'
   import { element_by_symbol, type ElementSymbol } from '#lib/element/index'
@@ -53,7 +54,6 @@
     displayed_structure = structure,
     bonding_strategy = DEFAULTS.structure.bonding_strategy,
     pane_open = $bindable(false),
-    persistent = $bindable(false),
     toggle_props = {},
     pane_props = {},
     highlighted_sites = $bindable([]),
@@ -68,7 +68,7 @@
     displayed_structure?: AnyStructure
     bonding_strategy?: BondingStrategy
     pane_open?: boolean
-    persistent?: boolean
+    pin?: PanePin // passed on to ViewerPane with ...rest
     toggle_props?: PaneToggleProps
     pane_props?: PaneProps
     shortcut_scopes?: readonly ShortcutScope[] // the Structure's, listed at the pane's bottom
@@ -312,7 +312,6 @@
 
 <ViewerPane
   bind:open={pane_open}
-  bind:persistent
   pane_name="structure info"
   class_prefix="structure-info"
   max_width="24em"

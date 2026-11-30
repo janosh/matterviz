@@ -589,13 +589,11 @@ function compute_cdf(positions: number[], weights: number[] | undefined): Margin
   }
   // oxlint-enable eslint-plugin-unicorn/no-array-sort
   const total = weights ? weights.reduce((sum, weight) => sum + weight, 0) : positions.length
-  // Many samples draw only each 0.1% band's first and last vertex (2002 at most): skipped ones
-  // lie within their band of the drawn curve, far below a pixel. Vertices stream out with one
-  // tie group of lookahead (no per-sample objects; plain assignments, as destructuring allocates)
+  // Many samples draw only each 0.1% band's first and last vertex (2002 at most, overwriting
+  // the last in place): skipped ones lie within their band of the curve, far below a pixel
   const keep_all = positions.length <= 1000
   const points: { pos: number; value: number }[] = []
-  let [cum, prev_band, pending_band, pending_pos, pending_value] = [0, NaN, NaN, 0, 0]
-  let has_pending = false // a finished group awaits its successor's band
+  let [cum, prev_band, last_band] = [0, NaN, NaN]
   for (let sorted_idx = 0; sorted_idx < positions.length; sorted_idx++) {
     const idx = order ? order[sorted_idx] : sorted_idx
     cum += weights ? weights[idx] : 1
@@ -604,19 +602,19 @@ function compute_cdf(positions: number[], weights: number[] | undefined): Margin
     const next_idx = order ? order[sorted_idx + 1] : sorted_idx + 1
     if (sorted_idx + 1 < positions.length && sorted_positions[next_idx] === pos) continue
     const value = total > 0 ? cum / total : 0
-    const band = Math.floor(value * 1000)
-    // NaN prev_band: pending is the first group (bands are NaN too if the total overflows)
-    if (has_pending && (keep_all || band !== pending_band || prev_band !== pending_band)) {
-      points.push({ pos: pending_pos, value: pending_value })
-    }
-    prev_band = pending_band
-    pending_band = band
-    pending_value = value
-    has_pending = true
     // Native numeric sorting puts -0 before +0; retain the first input zero's sign.
-    pending_pos = pos === 0 ? positions[positions.indexOf(0)] : pos
+    const vertex_pos = pos === 0 ? positions[positions.indexOf(0)] : pos
+    const band = Math.floor(value * 1000)
+    if (!keep_all && band === last_band && band === prev_band) {
+      const last = points[points.length - 1]
+      last.pos = vertex_pos
+      last.value = value
+    } else {
+      points.push({ pos: vertex_pos, value })
+      prev_band = last_band
+      last_band = band
+    }
   }
-  points.push({ pos: pending_pos, value: pending_value }) // the last group is always drawn
   return { kind: `line`, points, max: 1 }
 }
 

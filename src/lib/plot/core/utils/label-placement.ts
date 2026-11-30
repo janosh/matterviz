@@ -312,9 +312,12 @@ export function create_obstacle_grid(obstacles: AnchorInfo[], cell_px: number) {
   for (let cell = 0; cell < cols * rows; cell++) starts[cell + 1] += starts[cell]
   const flat = new Float64Array(obstacles.length * 3)
   const ends = starts.slice(0, -1) // each cell's next free slot
-  obstacles.forEach(({ x, y, radius }, idx) =>
-    flat.set([x, y, radius], (ends[cells[idx]] += 3) - 3),
-  )
+  obstacles.forEach(({ x, y, radius }, idx) => {
+    const slot = (ends[cells[idx]] += 3) - 3
+    flat[slot] = x
+    flat[slot + 1] = y
+    flat[slot + 2] = radius
+  })
   return (rect: Rect) => {
     let total = 0
     const col_lo = col_of(rect.x - max_radius)
@@ -746,9 +749,9 @@ export function compute_label_positions<Series extends PlacementSeries>(
   const anchors = label_infos.map((info) => info.anchor)
 
   // Every other drawn, in-view marker (unlabeled points, culled labels) is an obstacle, unless
-  // they and the labels' own number past the carpet limit (undrawn points don't count)
+  // they and the labels' own number past the carpet limit (undrawn points don't count; a limit
+  // of 0 is past it at the first)
   function collect_obstacles() {
-    if (max_markers_per_label === 0) return no_obstacles
     const view = { x: pad.l, y: pad.t, w: width - pad.l - pad.r, h: height - pad.t - pad.b }
     const label_area =
       label_infos.reduce((sum, info) => sum + info.width * info.height, 0) / num_labels

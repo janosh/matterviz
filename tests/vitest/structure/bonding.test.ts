@@ -1690,32 +1690,28 @@ describe(`neighbor_query`, () => {
     expect(Math.max(...knn.distances)).toBeCloseTo(7, 9)
   })
 
-  // One atom far from the rest (an adatom above a slab, an evaporated atom) used to widen every
-  // center's k search until it too held k: 25x the time for a 10k-atom slab, and past
-  // MAX_NEIGHBOR_PAIRS for the grid below. Stragglers are now scanned on their own.
+  // Stragglers are scanned on their own: 4x4x2 fcc cells sheared along a (every fifth site two
+  // cells over) under 30 A of vacuum, an adatom 12 A up or, vacuum axis open, 25 A up (5 A below
+  // the slab's would-be image); a 17^3 grid with an atom 200 A away (its radius holds 12M pairs)
   const [n_xy, n_z, a_len] = [4, 2, 3.6]
   // oxfmt-ignore
   const slab_matrix: math.Matrix3x3 = [[n_xy * a_len, 0, 0], [1.5, n_xy * a_len, 0], [0, 0, n_z * a_len + 30]]
-  // 4x4x2 fcc cells sheared along a (every fifth site unwrapped two cells over) under 30 A of
-  // vacuum, one atom 12 A above the surface
-  const slab_sites = make_supercell(make_crystal(a_len, fcc(`Cu`)), `4x4x2`)
-    .sites.map(({ abc: [frac_a, frac_b, frac_c] }, idx): SimpleSite => ({
+  const slab_sites = make_supercell(make_crystal(a_len, fcc(`Cu`)), `4x4x2`).sites.map(
+    ({ abc: [frac_a, frac_b, frac_c] }, idx): SimpleSite => ({
       element: `Cu`,
       abc: [frac_a + (idx % 5 ? 0 : 2), frac_b, (frac_c * n_z * a_len) / slab_matrix[2][2]],
-    }))
-    .concat({ element: `Cu`, xyz: [2, 3, n_z * a_len + 12] })
-  const slab = (pbc: Pbc) => make_crystal(slab_matrix, slab_sites, { pbc })
-  // 17^3 atoms on a 1.1 A grid and one 200 A away: the radius reaching it holds 12M pairs
-  const grid_atoms = Array.from({ length: 17 ** 3 }, (_, idx): [ElementSymbol, Vec3] => [
-    `C`,
-    [idx % 17, Math.floor(idx / 17) % 17, Math.floor(idx / 17 ** 2)].map(
-      (coord) => coord * 1.1,
-    ) as Vec3,
-  ])
+    }),
+  )
+  const slab = (pbc: Pbc, height: number) => {
+    const adatom: SimpleSite = { element: `Cu`, xyz: [2, 3, n_z * a_len + height] }
+    return make_crystal(slab_matrix, [...slab_sites, adatom], { pbc })
+  }
+  const grid = Array.from({ length: 17 ** 3 }, (_, idx) => grid_point(idx, 17, 17, 1.1))
+  const far_grid = make_molecule([...grid, [200, 0, 0] as Vec3].map((xyz) => [`C`, xyz]))
   test.each([
-    [`slab adatom across periodic images`, slab([true, true, true]), 12],
-    [`slab adatom, vacuum axis open`, slab([true, true, false]), 12],
-    [`atom 200 A from a grid`, make_molecule([...grid_atoms, [`C`, [200, 0, 0]]]), 16],
+    [`slab adatom across periodic images`, slab([true, true, true], 12), 12],
+    [`slab adatom, vacuum axis open`, slab([true, true, false], 25), 12],
+    [`atom 200 A from a grid`, far_grid, 16],
   ] as const)(`k nearest of a straggler match brute force: %s`, (_label, structure, order) => {
     const knn = neighbor_list.neighbor_query(structure, { k: order })
     const n_sites = structure.sites.length
@@ -1725,31 +1721,28 @@ describe(`neighbor_query`, () => {
     const nearest = math.sorted_numbers([...expected.values()].map(({ dist }) => dist))
     const actual = [...as_map(knn)].filter(([key]) => key.startsWith(`${n_sites - 1}|`))
     expect(actual).toHaveLength(order)
-    // the k nearest distances, each with brute force's distance and delta for its partner/image
+    // k nearest distances, and each partner image's brute-force distance and delta, to ~100 ulp
     const errors = actual.flatMap(([key, { dist, delta }], rank) => {
       const brute = expected.get(key)
-      if (!brute) return [Infinity]
-      return [dist - nearest[rank], dist - brute.dist, math.euclidean_dist(delta, brute.delta)]
+      return brute
+        ? [dist - nearest[rank], dist - brute.dist, math.euclidean_dist(delta, brute.delta)]
+        : [Infinity]
     })
-    // ~100 ulp of these 12-200 A distances, far below any shell spacing
     expect(Math.max(...errors.map(Math.abs))).toBeLessThan(1e-12)
   })
 
-  // a straggler's scan obeys the cutoff path's image budget: along a near-flat periodic axis
-  // (0.001 A cell height) its radius would ask every site for millions of shifts
+  // a straggler's scan obeys the image budget: a 0.001 A cell height asks for millions of shifts
   test(`refuses a straggler scan through a near-flat periodic cell`, () => {
-    const cube_sites = Array.from({ length: 31 }, (_, idx): SimpleSite => ({
-      element: `C`,
-      xyz: [idx % 4, Math.floor(idx / 4) % 4, Math.floor(idx / 16)].map(
-        (val) => val * 0.3,
-      ) as Vec3,
-    }))
+    const xyzs = [
+      ...Array.from({ length: 31 }, (_, idx) => grid_point(idx, 4, 4, 0.3)),
+      [0, 1e5, 0],
+    ]
     // oxfmt-ignore
     const flat: math.Matrix3x3 = [[1000, 0, 0], [1000, 0.001, 0], [0, 0, 1000]]
-    const sites = [...cube_sites, { element: `C`, xyz: [0, 100_000, 0] } as SimpleSite]
+    const sites = xyzs.map((xyz): SimpleSite => ({ element: `C`, xyz: xyz as Vec3 }))
     const structure = make_crystal(flat, sites, { pbc: [true, false, false] })
     expect(() => neighbor_list.neighbor_query(structure, { k: 16 })).toThrow(
-      /periodic images per site; refusing/,
+      /images per site; refusing/,
     )
   })
 

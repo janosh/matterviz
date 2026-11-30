@@ -448,9 +448,8 @@
       y2_axis: final_y2_axis,
     } satisfies HistogramHandlerProps
   }
-  // A series' drawn bars in one pass (per-bar derived values tracking the scales made each pan
-  // frame mark thousands of reactions); none for an empty bin, which bin_info gives no tooltip.
-  // min/abs on both axes (as BarPlot's compute_bar_rect): a reversed range flips either pair.
+  // A series' drawn bars in one pass (per-bar derived values made each pan frame mark thousands
+  // of reactions), none for empty bins; min/abs as a reversed range flips either pixel pair
   const drawn_bars = (hist: BinnedSeries) => {
     const x_scale = frame.scales[hist.x_axis ?? `x`]
     const y_scale = frame.scales[hist.y_axis ?? `y`]

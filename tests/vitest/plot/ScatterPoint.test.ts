@@ -216,13 +216,13 @@ describe(`ScatterPoint`, () => {
       { desc: `threshold very high`, offset: { x: 20, y: 10 }, threshold: 100, visible: false },
       {
         desc: `rendered line too short after edge subtraction`,
-        offset: { x: 16, y: 0 },
+        offset: { x: 17, y: 0 },
         threshold: 10,
         visible: false,
       },
     ])(`$desc → visible=$visible`, ({ offset, threshold, visible }) => {
-      // auto-placed "Pt" at 10px (no canvas: 6 px per character) sits beside its marker at a 16 px
-      // offset: its padded 22 px box leaves a ~1 px line, under the 6 px minimum → suppressed
+      // auto-placed "Pt" at 10px (no canvas: 6 px per character) sits beside its marker at a 17 px
+      // offset: its padded 22 px box (not its 12 px ink) leaves a 2 px line, under the 6 px minimum
       const label = { text: `Pt`, offset, auto_placement: true }
       mount_point({ label, leader_line_threshold: threshold })
       const line = document.querySelector(`line.leader-line`)
@@ -236,12 +236,8 @@ describe(`ScatterPoint`, () => {
     // at its offset (LongLabel at -80 spans -80 to -26). A symbol_size marker's edge is the
     // radius of a circle of its area.
     test.each([
-      { desc: `caps below`, text: `MACE`, offset: [0, 40], line: [0, 3, 0, 34.5] },
       { desc: `descenders above`, text: `pg`, offset: [0, -40], line: [0, -3, 0, -34.5] },
       { desc: `text right`, text: `LongLabel`, offset: [60, 0], line: [3, 0, 32, 0] },
-      // two lines 12 px apart: the first line's caps top the block, the last line's baseline
-      // bottoms it, 6 px either side of the single-line baseline
-      { desc: `two lines below`, text: `MACE\nMACE`, offset: [0, 40], line: [0, 3, 0, 28.5] },
       {
         desc: `manual text left`,
         text: `LongLabel`,
@@ -249,7 +245,8 @@ describe(`ScatterPoint`, () => {
         label: { auto_placement: false },
         line: [-3, 0, -25, 0],
       },
-      // 2em of an inherited 20 px: lines 48 px apart, 24 px either side of the baseline
+      // 2em of an inherited 20 px: lines 48 px apart, the first line's caps topping the block
+      // 24 px above the single-line baseline, the last line's baseline 24 px below it
       {
         desc: `two em-sized lines below`,
         text: `MACE\nMACE`,

@@ -133,29 +133,16 @@
     const { size, font_size = POINT_LABEL_FONT_SIZE, font_family, auto_placement } = label
     const args = [text, font_size, font_family, inherited_font_size] as const
     const ink = size ? { ...size, center_y: 0 } : label_ink_box(...args)
-    const point = { x: 0, y: 0 }
     // a symbol_size marker's mean edge: the radius of a circle of its area (d3 sizes by area)
     const point_radius =
       style.symbol_size == null ? (radius ?? 3) : Math.sqrt(style.symbol_size / Math.PI)
+    const base = { point: { x: 0, y: 0 }, point_radius }
     const x = offset_x + (auto_placement ? 0 : ink.width / 2)
     const label_size = size ?? estimate_label_size(...args)
-    if (
-      !label_leader_segment({
-        point,
-        point_radius,
-        label_center: { x, y: offset_y },
-        label_size,
-      })
-    )
+    if (!label_leader_segment({ ...base, label_center: { x, y: offset_y }, label_size }))
       return null
     const label_center = { x, y: offset_y + ink.center_y }
-    return label_leader_segment({
-      point,
-      point_radius,
-      label_center,
-      label_size: ink,
-      min_length: 0,
-    })
+    return label_leader_segment({ ...base, label_center, label_size: ink, min_length: 0 })
   }
   const marker_transform = () => `translate(${tweened.current.x} ${tweened.current.y})`
 

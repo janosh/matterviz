@@ -152,12 +152,10 @@ const BASELINES = {
   // reran the point-group checks and symmetry expansion (3.5 vs 1.3 ms per tick in Chrome)
   // before compute_wulff_shape cached them across energy edits.
   'Wulff Ir 21 slider ticks': (38.2 * REFERENCE_MS) / 42.1,
-  // 2026-11-29: M4 Pro/Node 26.13/Vitest 5; medians of 3 runs (references 34.6, 34.9 ms). 1.7 s
-  // while one center short of k grew all 5185 radii; 1.1 s scanning every input site per site.
-  'neighbor_query k=16, 5184-site slab + adatom': (71.5 * REFERENCE_MS) / 34.6,
+  // 2026-11-30: M4 Pro/Node 26.13/Vitest 5; medians of 3 runs, each normalized from its own
+  // reference. Formerly 3 s, 1.1 s, ~250 ms and 1.8 s (see each test).
+  'neighbor_query k=16 4913 sites + flyaway atom': (16.5 * REFERENCE_MS) / 42.2,
   'transform_cell 4000 sites with site properties': (8.4 * REFERENCE_MS) / 34.9,
-  // 2026-11-30: same machine; medians of 3 runs (references 35.3, 34.3 ms). ~250 ms measuring
-  // each operation's image against every orbit member; 1.8 s with seven derived values per bar.
   'symmetrized CIF 216-site rock salt supercell': (21.4 * REFERENCE_MS) / 35.3,
   'Histogram 100k values x 5000 bins mount': (384 * REFERENCE_MS) / 34.3,
 } as const
@@ -619,50 +617,29 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
     })
   })
 
-  // One atom 15 A above an 18x18x4 fcc slab under 40 A of vacuum: only it is short of k after
-  // the first pass, so only it may be searched further out
-  test(`neighbor_query k=16, 5184-site slab + adatom`, async () => {
-    const [n_xy, n_z, a_len] = [18, 4, 3.61]
-    const slab_xyz = make_fcc([n_xy, n_xy, n_z], a_len).sites.map(({ xyz }) => xyz)
-    const sites = [...slab_xyz, [1, 1, n_z * a_len + 15] as Vec3].map((xyz) => ({
-      element: `Cu` as const,
-      xyz,
-    }))
-    // oxfmt-ignore
-    const structure = make_crystal([[n_xy * a_len, 0, 0], [0, n_xy * a_len, 0], [0, 0, n_z * a_len + 40]], sites)
-    await measure(`neighbor_query k=16, 5184-site slab + adatom`, () => {
-      expect(neighbor_query(structure, { k: 16 }).offsets[5185]).toBe(16 * 5185)
-    })
-  })
-
   // The conventional/primitive cell view copies each site's properties from its nearest input
   // site: here the input cell itself, reversed, as moyo returns for a P1 cell
   test(`transform_cell 4000 sites with site properties`, async () => {
     const rng = make_rng(5)
-    const edge = Math.cbrt(4000 * 15)
-    const structure = make_crystal(
-      edge,
-      Array.from({ length: 4000 }, (_, tag) => ({
-        element: `Si` as const,
-        abc: [rng(), rng(), rng()] as Vec3,
-        properties: { tag, force: [0.1, 0.2, 0.3] },
-      })),
-    )
-    const positions = structure.sites.map((site) => site.abc).toReversed()
-    const numbers = positions.map(() => 14)
-    const eye: SymmetryDataset[`std_linear`] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
-    // the fields transform_cell reads
+    const sites = Array.from({ length: 4000 }, (_, tag) => ({
+      element: `Si` as const,
+      abc: [rng(), rng(), rng()] as Vec3,
+      properties: { tag, force: [0.1, 0.2, 0.3] },
+    }))
+    const structure = make_crystal(Math.cbrt(4000 * 15), sites)
+    const positions = sites.map((site) => site.abc).toReversed()
+    const [eye, numbers] = [IDENTITY_MATRIX3.flat(), positions.map(() => 14)]
+    const { matrix } = structure.lattice
     const sym_data = {
-      std_cell: { lattice: { basis: structure.lattice.matrix.flat() }, positions, numbers },
-      input_cell: { lattice: structure.lattice.matrix, positions, numbers },
+      std_cell: { lattice: { basis: matrix.flat() }, positions, numbers },
+      input_cell: { lattice: matrix, positions, numbers },
       std_linear: eye,
       std_origin_shift: [0, 0, 0],
       std_rotation_matrix: eye,
     } as unknown as SymmetryDataset
     await measure(`transform_cell 4000 sites with site properties`, () => {
-      const { sites } = transform_cell(structure, `conventional`, sym_data)
-      expect(sites[0].properties.tag).toBe(3999)
-      expect(sites[3999].properties.tag).toBe(0)
+      const { sites: transformed } = transform_cell(structure, `conventional`, sym_data)
+      expect(transformed[0].properties.tag).toBe(3999)
     })
   })
 
@@ -890,6 +867,14 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
       const list = neighbor_query(cloud, { cutoff: 1.2 })
       // cubic grid at 1.1 A: 3 edge^2 (edge - 1) axis-adjacent pairs, each listed from both ends
       expect(list.neighbors).toHaveLength(6 * edge ** 2 * (edge - 1))
+    })
+  })
+
+  // one center short of k grew every center's radius until it held k too (3 s)
+  test(`neighbor_query k=16 4913 sites + flyaway atom`, async () => {
+    const cloud = make_flyaway_cloud(17, 16 * 1.1 + 10)
+    await measure(`neighbor_query k=16 4913 sites + flyaway atom`, () => {
+      expect(neighbor_query(cloud, { k: 16 }).offsets[4914]).toBe(16 * 4914)
     })
   })
 

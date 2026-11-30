@@ -59,8 +59,7 @@ describe(`ColorBar layout`, () => {
     )
     expect(tick_spans()[0].classList).toContain(`horizontal`)
     expect(tick_spans()[0].classList).toContain(`tick-primary`)
-    // the title and outside tick labels fade grid lines behind them with a tint of the host color
-    // and a slight blur (happy-dom computes no backdrop-filter and drops nested rules: read the CSS)
+    // title and outside tick labels get a host-tinted halo (happy-dom drops nested CSS: read it)
     expect(doc_query(`.colorbar`).style.getPropertyValue(`--cbar-halo`)).toBe(
       `rgba(10, 20, 30, 0.5)`, // legacy rgba: librsvg paints color(srgb …) fills black
     )
@@ -239,12 +238,9 @@ describe(`ColorBar tick labels`, () => {
   })
 
   // vertical labels stack by line height along the bar's height, bottom-up
-  test.each([
-    [`horizontal`, false],
-    [`horizontal`, true],
-    [`vertical`, false],
-    [`vertical`, true],
-  ] as const)(
+  // oxfmt-ignore
+  const bar_cases = [[`horizontal`, false], [`horizontal`, true], [`vertical`, false], [`vertical`, true]] as const
+  test.each(bar_cases)(
     `%s bar keeps fitting decimal ticks after resizing (reversed=%s)`,
     async (orientation, reversed) => {
       const value_range = reversed ? [3.5, 0] : [0, 3.5]

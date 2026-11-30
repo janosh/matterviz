@@ -966,7 +966,6 @@ describe(`virtualization`, () => {
   }
   // Unmeasured (happy-dom has no layout), a window holds its overscan or min_window tracks
   const side = Math.sqrt(VIRTUAL_CELL_THRESHOLD)
-  // a search leaving 11x11 (I1, I10-I19) of a big matrix still windows
   test.each([
     [`unset at the threshold renders every cell`, side, undefined, ``, side ** 2],
     [`unset past the threshold windows`, side + 1, undefined, ``, 3 ** 2],

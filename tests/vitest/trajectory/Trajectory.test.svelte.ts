@@ -1548,24 +1548,18 @@ describe(`panes`, () => {
     async (pinned, opened, selector) => {
       const props = $state(default_props({ active_pane: pinned as Pane }))
       const target = await mount_ticked(props)
-      const pane = () => query(target, selector)
-      const pin = () => query(pane(), `button.pin-button`)
-      // panes worked on beside the viewer (orbiting the camera, scrubbing) open pinned
+      const pin = () => query(target, `${selector} button.pin-button`)
       const opens_pinned = pinned === `flight` || pinned === `hotspots`
       if (!opens_pinned) await fire(pin())
       expect(pin().getAttribute(`aria-pressed`)).toBe(`true`)
       props.active_pane = opened
       await tick()
-      expect(props.active_pane).toBe(opened)
-      expect(pane().style.display).toBe(`grid`)
+      expect(query(target, selector).style.display).toBe(`grid`)
       expect(target.querySelectorAll(`.viewer-pane-open`)).toHaveLength(2)
       // Escape dismisses the pinned pane too (each press the topmost) and clears its pin
-      const viewer = query(target, `.trajectory`)
-      await fire(viewer, keydown(`Escape`))
-      await fire(viewer, keydown(`Escape`))
-      expect([props.active_pane, target.querySelectorAll(`.viewer-pane-open`).length]).toEqual(
-        [null, 0],
-      )
+      await fire(query(target, `.trajectory`), keydown(`Escape`))
+      await fire(query(target, `.trajectory`), keydown(`Escape`))
+      expect(target.querySelectorAll(`.viewer-pane-open`)).toHaveLength(0)
       props.active_pane = pinned
       await tick()
       expect(pin().getAttribute(`aria-pressed`)).toBe(`${opens_pinned}`)

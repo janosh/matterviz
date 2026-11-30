@@ -32,7 +32,6 @@
   let {
     run,
     pane_open = $bindable(false),
-    persistent = $bindable(false),
     input = $bindable(),
     error_msg = $bindable(),
     busy = false,
@@ -347,7 +346,6 @@
 
 <ViewerPane
   bind:open={pane_open}
-  bind:persistent
   {pane_name}
   {class_prefix}
   max_width="34em"

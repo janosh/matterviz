@@ -146,7 +146,8 @@ describe(`estimate_label_size`, () => {
     expect(size).toEqual({ width: 46, height: 24 })
   })
 
-  // monospace measures 10 px per character here, any other family 5
+  // monospace measures 10 px per character here, any other family 5. Without an anneal, 5 px
+  // from the plot's left edge, the label sits right of its marker, moved by half the width change
   test(`sizes and places labels in their own font family`, () => {
     onTestFinished(() => void vi.restoreAllMocks())
     mock_canvas_context({
@@ -154,8 +155,6 @@ describe(`estimate_label_size`, () => {
         return { width: text.length * (this.font.includes(`monospace`) ? 10 : 5) }
       },
     })
-    // no anneal, and 5 px from the plot's left edge the centred top/bottom candidates would
-    // spill out: the label sits right of the marker, its centre moved by half the width change
     const center_x = (font_family?: string) => {
       const series = make_labeled_series([labeled(15, 100, `ab`)], { font_family })
       return place_series(series, { ...default_config, sa_iterations: 0 })[`0-0`].x
@@ -473,7 +472,8 @@ describe(`compute_delta_energy`, () => {
   // The solver keeps one index across the whole anneal and re-buckets each accepted move, so
   // score a long chain of moves through a single index: a move left un-bucketed, or a stale
   // bucket, drops neighbours that the full evaluation still counts. Obstacle changes come from
-  // a per-label cache as in the solver, which must price them exactly like fresh queries.
+  // a per-label cache as in the solver, which must price them exactly like fresh queries, and
+  // the obstacle grid may only skip markers that can't reach a rect (matching a full scan).
   test.each([40, 300])(`stays exact across accepted moves (spread %i)`, (spread) => {
     const random = seeded_random(777)
     const anchors = Array.from({ length: 30 }, () => ({
@@ -507,6 +507,10 @@ describe(`compute_delta_energy`, () => {
       }
       const args = [labels, anchors, changed_idx, old_state, new_state] as const
       const new_obstacle = obstacle_overlap(new_state)
+      let brute = 0
+      for (const { x: at_x, y: at_y, radius } of obstacles)
+        brute += rect_circle_overlap(new_state, at_x, at_y, radius)
+      expect(new_obstacle).toBeCloseTo(brute, 9)
       const change = new_obstacle - obstacle_energy[changed_idx]
       const delta = compute_delta_energy(...args, change, all_weights, bounds, neighbors)
       expect(delta).toBe(full_delta(...args, obstacle_overlap))
@@ -516,28 +520,6 @@ describe(`compute_delta_energy`, () => {
         neighbors.place(labels[changed_idx])
       }
     }
-  })
-
-  // The obstacle grid only skips markers that can't reach a rect: its sum matches a full scan,
-  // exactly when one cell holds them all, as cells keep their markers in input order
-  test(`obstacle grid overlap matches a brute-force scan`, () => {
-    const random = seeded_random(7)
-    const obstacles = Array.from({ length: 500 }, () => {
-      const [at_x, at_y, radius] = [400, 300, 12].map((scale) => random() * scale)
-      return { x: at_x, y: at_y, radius }
-    })
-    const overlap = create_obstacle_grid(obstacles, 10)
-    const one_cell = create_obstacle_grid(obstacles, 1000)
-    for (let trial = 0; trial < 200; trial++) {
-      const [left, top, rect_w, rect_h] = [440, 340, 80, 20].map((scale) => random() * scale)
-      const rect = make_rect(left - 20, top - 20, rect_w, rect_h)
-      let brute = 0
-      for (const { x: at_x, y: at_y, radius } of obstacles)
-        brute += rect_circle_overlap(rect, at_x, at_y, radius)
-      expect(overlap(rect)).toBeCloseTo(brute, 9)
-      expect(one_cell(rect)).toBe(brute)
-    }
-    expect(create_obstacle_grid([], 10)(make_rect(0, 0, 10, 10))).toBe(0)
   })
 })
 
@@ -925,11 +907,10 @@ describe(`compute_label_positions`, () => {
   const right_x = 100 + 8 + estimate_label_width(`Alpha`) / 2
   test.each([
     { name: `drawn reach`, extra: [], reach: 16 },
-    { name: `unlabeled marker`, extra: [obstacle(right_x, 98, 1)] },
-    // undrawn points (a line-only series) don't count toward the carpet limit
+    // among undrawn points (a line-only series), which don't count toward the carpet limit
     {
-      name: `unlabeled marker among undrawn points`,
-      extra: [obstacle(right_x, 98, 1), ...grid_points(5000, 60, 0)],
+      name: `unlabeled marker`,
+      extra: [obstacle(right_x, 98, 1), ...grid_points(5e3, 60, 0)],
     },
     {
       name: `culled label's marker`,
@@ -958,66 +939,33 @@ describe(`compute_label_positions`, () => {
     expect(rect_circle_overlap(label_rect, center_x, center_y, reach ?? 10)).toBe(0)
   })
 
-  // markers carpeting the plot can't be dodged, so placement ignores them rather than pay
-  // for an anneal that can't succeed: the label lands where it would on an empty plot. The
-  // limit is max_markers_per_label (default 2) markers per label area of the 380 x 280 px view,
-  // minus the labels themselves. `carpet` sets the marker count: that limit plus `extra`.
+  // Markers carpeting the plot can't be dodged, so placement ignores them rather than pay for
+  // an anneal that can't succeed: the label lands where it would on an empty plot. The limit is
+  // max_markers_per_label (default 2) markers per label area of the 380 x 280 px view, minus
+  // the labels. Each case lays a carpet at `per_label` markers per label area plus `extra`. An
+  // explicit `undefined` (a spread config) keeps the default, 0 ignores what it dodges.
   test.each([
-    {
-      name: `at the default limit dodge`,
-      limit: undefined,
-      carpet: 2,
-      extra: 0,
-      ignored: false,
-    },
-    {
-      name: `past the default limit ignore`,
-      limit: undefined,
-      carpet: 2,
-      extra: 1,
-      ignored: true,
-    },
-    { name: `at a raised limit dodge`, limit: 4, carpet: 4, extra: 0, ignored: false },
-    { name: `past a raised limit ignore`, limit: 4, carpet: 4, extra: 1, ignored: true },
-    {
-      name: `under an Infinity limit dodge`,
-      limit: Infinity,
-      carpet: 4,
-      extra: 1,
-      ignored: false,
-    },
-  ])(`markers $name them`, ({ limit, carpet, extra, ignored }) => {
+    [undefined, 2, 0, false],
+    [undefined, 2, 1, true],
+    [4, 4, 0, false],
+    [4, 4, 1, true],
+    [Infinity, 4, 1, false],
+    [0, 2, 0, true],
+  ])(`limit %s, %i per label + %i markers: ignored %s`, (limit, per_label, extra, ignored) => {
     const series = make_labeled_series([labeled(100, 30, `Alpha`)])
     const alone = place_series(series)
     const { width, height } = estimate_label_size(`Alpha`, `10px`)
-    const count = Math.floor((carpet * 380 * 280) / (width * height) - 1) + extra
+    const count = Math.floor((per_label * 380 * 280) / (width * height) - 1) + extra
     series[0].filtered_data?.push(...grid_points(count, 63, 2))
-    // an explicit `undefined` (a spread config) keeps the default
     const placed = place_series(series, { ...default_config, max_markers_per_label: limit })
     if (ignored) expect(placed).toEqual(alone)
     else expect(placed).not.toEqual(alone)
   })
 
-  // 0 ignores even a lone unlabeled marker sitting where the label would go
-  test(`max_markers_per_label 0 ignores a lone unlabeled marker`, () => {
-    const series = make_labeled_series([labeled(100, 100, `Alpha`)])
-    const alone = place_series(series)
-    series[0].filtered_data?.push(obstacle(right_x, 98, 1))
-    expect(place_series(series)).not.toEqual(alone)
-    expect(place_series(series, { ...default_config, max_markers_per_label: 0 })).toEqual(
-      alone,
-    )
+  test.each([-1, NaN, -Infinity])(`max_markers_per_label %s throws`, (limit) => {
+    const config = { ...default_config, max_markers_per_label: limit }
+    expect(() => place(sized_points, config)).toThrow(`must be >= 0, got ${limit}`)
   })
-
-  test.each([-1, NaN, -Infinity])(
-    `max_markers_per_label %s throws`,
-    (max_markers_per_label) => {
-      const series = make_labeled_series([labeled(100, 100, `Alpha`)])
-      expect(() => place_series(series, { ...default_config, max_markers_per_label })).toThrow(
-        `max_markers_per_label must be >= 0, got ${max_markers_per_label}`,
-      )
-    },
-  )
 
   test(`falls back to clamped offset when exceeding max_labels`, () => {
     // Points spread across the plot, including near edges

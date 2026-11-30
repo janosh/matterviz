@@ -404,8 +404,7 @@ describe(`Custom`, () => {
     expect(nan_at_0.colors).toEqual([ramp[1], ramp[0], ramp[2]])
     // nor the legend's range: a NaN in the sort left [NaN, 1, 2] unsorted with min NaN
     expect(nan_at_0).toMatchObject({ unique_values: [1, 2], min_value: 1, max_value: 2 })
-    // thousands of distinct values take a native numeric sort rather than a Set: the same
-    // ascending distinct list, NaN dropped and -0 read as 0
+    // thousands of distinct values sort natively instead: the same list, NaN dropped, -0 as 0
     const many = make_struct(
       Array.from({ length: 6000 }, (_, idx) => ({ xyz: [idx, 0, 0] as Vec3 })),
     )

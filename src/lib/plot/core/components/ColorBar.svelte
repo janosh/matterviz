@@ -426,8 +426,7 @@
     font-size: var(--cbar-tick-label-font-size, var(--cbar-font-size));
     background: var(--cbar-tick-label-bg);
     border-radius: var(--cbar-tick-label-border-radius, var(--border-radius, 3pt));
-    /* host-tinted halo + slight blur fade grid lines behind (a strong blur smears them into
-       a grey box); inside labels sit on the gradient and get neither */
+    /* tinted halo, slight blur: grid lines fade (a strong blur smeared them grey); none inside */
     &:not(.tick-inside) {
       background: var(--cbar-tick-label-bg, var(--cbar-halo));
       backdrop-filter: var(--cbar-tick-label-backdrop-filter, blur(0.3px));

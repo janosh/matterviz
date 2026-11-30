@@ -180,9 +180,8 @@
       search_query?: string
       // Render only cells inside the scroll viewport (both axes): `overscan` extra tracks per
       // side, at least `min_window` (also rendered before measuring). Unset turns it on past
-      // VIRTUAL_CELL_THRESHOLD cells (all items, before search or hide_empty), false renders
-      // every cell. A windowing grid scrolls in a box capped at --heatmap-virtual-max-height
-      // (default 70vh).
+      // VIRTUAL_CELL_THRESHOLD cells (counted before search or hide_empty), false renders every
+      // cell. Windowing caps the grid's height at --heatmap-virtual-max-height (default 70vh).
       virtual?: VirtualScroll
       // Mean of each visible row/column in an extra track
       show_row_summaries?: boolean
@@ -421,7 +420,7 @@
       : 1
 
   // === Virtual window ===
-  // A boolean of its own, so new item arrays on one side of the threshold keep virtual_config
+  // its own boolean, so new item arrays on one side of the threshold keep virtual_config
   let virtual_auto = $derived(x_items.length * y_items.length > VIRTUAL_CELL_THRESHOLD)
   let virtual_config = $derived(
     with_defaults(virtual ?? virtual_auto, {

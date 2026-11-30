@@ -347,11 +347,9 @@ const SUBSCRIPT_RUN = /(?<sub>[₀₁₂₃₄₅₆₇₈₉₊₋ₐₑₒₓ�
 export const subscript_runs = (text: string): { text: string; sub: boolean }[] =>
   text
     .split(SUBSCRIPT_RUN)
-    .map((part, idx) => ({
-      text: idx % 2 ? part.normalize(`NFKC`) : part,
-      sub: idx % 2 === 1,
-    }))
-    .filter((run) => run.text)
+    .flatMap((part, idx) =>
+      part ? [{ text: idx % 2 ? part.normalize(`NFKC`) : part, sub: idx % 2 === 1 }] : [],
+    )
 
 // Axis-group key for SCF convergence series: shared between the property config
 // below and the log-scale detection in trajectory/plotting.ts so the two can't drift

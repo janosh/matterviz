@@ -88,7 +88,6 @@
 
   let {
     controls_open = $bindable(false),
-    persistent = $bindable(false),
     scene_props,
     show_image_atoms = $bindable(DEFAULTS.structure.show_image_atoms),
     image_atom_completion = $bindable(DEFAULTS.structure.image_atom_completion),
@@ -1183,7 +1182,6 @@
 
 <ControlPane
   bind:controls_open
-  bind:persistent
   bind:pane={controls_pane}
   resize="both"
   pane_class="controls-pane"

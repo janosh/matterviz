@@ -507,8 +507,7 @@ export function draw_hull_labels(
   const label_height = LABEL_FONT_SIZE + 2
   const padding = Math.max(1, 2 * scale)
   const canvas_rect: Rect = { x: 0, y: 0, width, height }
-  // Placed labels by the in-canvas 64 px cells they touch, so a candidate is only tested
-  // against labels near it, not every one placed so far (20k labels took 100 ms per frame)
+  // Placed labels per 64 px cell touched: candidates test only nearby ones (20k: 100 -> 18 ms)
   const cols = Math.floor(width / 64) + 1
   const occupied: Rect[][] = []
 

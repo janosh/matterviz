@@ -236,27 +236,19 @@ describe(`canvas-draw: markers and hit testing`, () => {
     expect(painted).toEqual([`FeO`])
   })
 
-  // Placed labels are looked up by canvas cell: on a crowded view each one drawn must still
-  // clear every other, also those in neighbouring cells and ones spanning several
+  // Placed labels are looked up by canvas cell: each one drawn must still clear every other
   test(`draw_hull_labels never overlaps labels on a crowded canvas`, () => {
     const rng = make_rng(3)
     const [width, height] = [300, 200]
-    // 600 distinct formulas (labels are placed once per formula)
-    const entries = Array.from({ length: 600 }, (_, idx) => ({
-      x: rng() * width,
-      y: rng() * height,
-      z: 0,
-      composition: { Li: idx + 1, Fe: 1, O: 1 },
-      e_form_per_atom: -rng(),
-      e_above_hull: 0,
-      is_stable: true,
-    })) as ConvexHullEntry[]
-    // each label's box: its segments run left to right from its first, subscripts a few px lower
+    const entries = Array.from({ length: 600 }, (_, idx) => {
+      const composition = { Li: idx + 1, Fe: 1, O: 1 } // distinct: one label per formula
+      return { x: rng() * width, y: rng() * height, z: 0, composition, is_stable: true }
+    }) as ConvexHullEntry[]
+    // each label's box: its segments run left to right from its first (subscripts a few px lower)
     const boxes: Rect[] = []
     draw_labels(entries, [width, height], (text, x, y) => {
       const last = boxes.at(-1)
-      if (last && last.x + last.width === x && Math.abs(y - last.y) < 5)
-        last.width += 6 * text.length
+      if (last && last.x + last.width === x) last.width += 6 * text.length
       else boxes.push({ x, y, width: 6 * text.length, height: 12 })
     })
     // crowded: far fewer labels fit than were asked for, yet more than one per 64 px cell

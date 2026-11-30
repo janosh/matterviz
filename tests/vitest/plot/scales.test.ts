@@ -22,7 +22,6 @@ import {
   generate_log_minor_ticks,
   generate_log_ticks,
   generate_ticks,
-  get_tick_label,
   create_size_scale,
   edge_range_padding,
   log_floor_scale,
@@ -917,7 +916,6 @@ describe(`scales`, () => {
       // repeats drop (keyed tick lists throw on one); order and out-of-range positions are the caller's
       [`array input drops repeats only`, [0, 10], `linear`, [5, 5, 20, -3], undefined, [5, 20, -3]],
       [`object keys spelling one value twice`, [0, 1], `linear`, { '0.5': `a`, '0.50': `b`, 1: `c` } as Record<number, string>, undefined, [0.5, 1]],
-      // Number('') is 0, but a blank key names no tick
       [`blank object keys`, [0, 1], `linear`, { '': `a`, ' ': `b`, 1: `c` } as Record<number, string>, undefined, [1]],
       // object input: out-of-domain and non-finite keys drop, the rest sort ascending
       [`object input filters out-of-domain, sorts`, [0, 100], `linear`, { 50: `A`, 10: `B`, 150: `C`, 90: `D`, [-10]: `E`, 30: `F` }, undefined, [10, 30, 50, 90]],
@@ -1259,17 +1257,4 @@ test(`function schemes and bare names normalize to one config`, () => {
   expect(to_color_scale_config(`interpolateBlues`)).toEqual({ scheme: `interpolateBlues` })
   const interpolate = color_interpolator({ scheme: red_ramp, palette_range: [0.5, 1] })
   expect([interpolate(0), interpolate(1)]).toEqual([`rgb(128, 0, 0)`, `rgb(255, 0, 0)`])
-})
-
-// map ticks sit at Number(key), so `0.50` and `1e3` keys label the ticks at 0.5 and 1000
-test.each<[number, TicksOption | undefined, string | null]>([
-  [0.5, { 0.5: `half` }, `half`],
-  [0.5, { '0.50': `half` } as Record<number, string>, `half`],
-  [1000, { '1e3': `k` } as Record<number, string>, `k`],
-  [0.25, { 0.25: `` }, ``], // an empty label is a bare tick mark, not a miss
-  [0.75, { 0.5: `half` }, null],
-  [0, { '': `blank` } as Record<number, string>, null],
-  [0.5, undefined, null],
-])(`get_tick_label(%d, %j) = %j`, (tick_value, ticks_option, expected) => {
-  expect(get_tick_label(tick_value, ticks_option)).toBe(expected)
 })

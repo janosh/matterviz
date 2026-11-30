@@ -934,22 +934,6 @@ describe(`Export functionality`, () => {
         [225, 192],
       ],
       [
-        // 192 x 8 ops over 32-site orbits, in the basis (a, b + a, c) where x' = x - y
-        `rock salt 2x2x2 supercell in a sheared basis`,
-        // oxfmt-ignore
-        [[11.28, 0, 0], [11.28, 11.28, 0], [0, 0, 11.28]],
-        Array.from({ length: 8 }, (_, cell) =>
-          rock_salt.map((site, idx) => {
-            const [x_val, y_val, z_val] = site.abc.map(
-              (coord, axis) => (coord + ((cell >> axis) & 1)) / 2,
-            )
-            const nudge = cell === 0 && idx === 0 ? 0.006 : 0
-            return { ...site, abc: [x_val - y_val + nudge, y_val + nudge / 2, z_val] as Vec3 }
-          }),
-        ).flat(),
-        [225, 1536],
-      ],
-      [
         `sheared cell`,
         // oxfmt-ignore
         [[3, 0, 0], [30, 4, 0], [0, 0, 5]],

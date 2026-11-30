@@ -100,11 +100,9 @@ export function parse_float_block(
       negative = code === 45
       code = text.charCodeAt(++pos)
     }
-    // Digits accumulate in int32 chunks of up to 9 (an integer multiply-add per digit, a much
-    // shorter dependency chain than a float one), folded into the float mantissa per chunk:
-    // parse_chgcar read a 200^3 spin-polarized CHGCAR (11-place VASP mantissas) 1.75x faster.
-    // Every fold is exact while the mantissa stays below 2^53; past it, the mantissa check
-    // below sends the token to the string path.
+    // Digits accumulate in int32 chunks of up to 9 (a shorter dependency chain than float
+    // multiply-adds; a 200^3 CHGCAR read 1.75x faster), folded into the mantissa per chunk:
+    // exact below 2^53, past which the mantissa check below takes the string path
     let mantissa = 0
     let chunk = 0
     let chunk_len = 0

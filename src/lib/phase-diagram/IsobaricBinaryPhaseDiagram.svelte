@@ -8,13 +8,8 @@
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
   import { file_drop_zone } from '#lib/io/file-drop'
   import type { FileLoadCallback, FileLoadData } from '#lib/io/types'
-  import {
-    type D3SymbolName,
-    format_tick_values,
-    humanize,
-    subscript_runs,
-    symbol_map,
-  } from '#lib/labels'
+  import type { D3SymbolName } from '#lib/labels'
+  import { format_tick_values, humanize, subscript_runs, symbol_map } from '#lib/labels'
   import { symbol } from 'd3-shape'
   import { normalize_show_controls, type ShowControlsProp } from '#lib/controls'
   import { ViewerChrome } from '#lib/layout/index'
@@ -29,7 +24,7 @@
     type Vec2,
   } from '#lib/math'
   import { type AxisConfig, PlotTooltip } from '#lib/plot/index'
-  import { generate_ticks, get_tick_label, tick_label_format } from '#lib/plot/core/scales'
+  import { generate_ticks, get_tick_label } from '#lib/plot/core/scales'
   import InsetLegend from '#lib/plot/core/components/InsetLegend.svelte'
   import type { LegendConfig, LegendItem } from '#lib/plot/core/types'
   import { error_bar_path } from '#lib/plot/core/error-bars'
@@ -424,8 +419,7 @@
       .range([bottom, top]),
   )
 
-  // ticks resolved like other plots' (positions, label map, count, negative step), minus
-  // explicit positions outside a zoomed range; an integer format keeps them on distinct integers
+  // ticks resolved like other plots' (positions, label map, count, step), culled to the range
   const axis_ticks = (
     { ticks }: AxisConfig,
     scale: ScaleLinear<number, number>,
@@ -442,15 +436,11 @@
   const y_ticks = $derived(
     axis_ticks(y_axis, y_scale_display, PHASE_DIAGRAM_DEFAULTS.y_ticks, y_format),
   )
-  // the default `.0f` must not print distinct ticks alike: a window holding no whole degree, or
-  // explicit 500 and 500.2, fall back to labels that tell them apart
+  // but 500 and 500.2 (or a window without whole degrees) must not print alike
   const y_tick_labels = $derived.by(() => {
-    const label_format = y_axis.format ?? tick_label_format(y_ticks, y_format)
-    const labels = label_format
-      ? y_ticks.map((tick) => format_num(tick, label_format))
-      : format_tick_values(y_ticks)
-    const distinct = new Set(labels).size === labels.length
-    return y_axis.format || distinct ? labels : format_tick_values(y_ticks)
+    const label_format = y_axis.format ?? (y_ticks.every(Number.isInteger) ? `.0f` : null)
+    if (!label_format) return format_tick_values(y_ticks)
+    return y_ticks.map((tick) => format_num(tick, label_format))
   })
 
   const regions = $derived(data.regions)
@@ -2029,17 +2019,15 @@
     position: relative;
     width: 100%;
     height: 100%;
-    /* --pd-min-height: 0 lets a caller's own height apply */
-    min-height: var(--pd-min-height, 400px);
+    min-height: var(--pd-min-height, 400px); /* 0 lets a caller's own height apply */
     aspect-ratio: 6 / 5; /* Default aspect ratio matching 600x500 */
     background: var(--pd-bg, transparent);
     container-type: inline-size;
     &.fullscreen {
       background: var(--pd-bg-fullscreen, var(--page-bg, #1a1a2e)) !important;
     }
-    /* narrow containers lower the default floor but never raise a caller's --pd-min-height */
     @container (max-width: 500px) {
-      min-height: min(300px, var(--pd-min-height, 300px));
+      min-height: min(300px, var(--pd-min-height, 300px)); /* never raise a caller's floor */
     }
   }
   .phase-regions path {

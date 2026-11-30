@@ -151,7 +151,7 @@ describe(`PlotMarginals integration`, () => {
     const starts = dense_path.match(/(?<=M)[\d.]+/g)?.map(Number) ?? []
     const strip_px = Math.max(...starts) - Math.min(...starts)
     expect(strip_px).toBeGreaterThan(100)
-    expect(starts.length).toBeGreaterThan(strip_px) // still dense: more than a tick per pixel
+    expect(starts.length).toBeGreaterThan(2 * strip_px) // still dense: sub-pixel ticks
     expect(starts.length).toBeLessThanOrEqual(4 * strip_px + 2)
   })
 

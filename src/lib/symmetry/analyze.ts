@@ -369,30 +369,26 @@ const BASIS_BOUND_PROPS = new Set([`selective_dynamics`, `constraint_basis`])
 const is_numeric_vec3 = (value: unknown): value is math.Vec3 =>
   Array.isArray(value) && value.length === 3 && value.every(Number.isFinite)
 
-// [index, distance in Å] of the structure's site nearest a fractional position (per-axis
-// minimum image, the lowest index on a tie). Sites are bucketed by fractional cell in bins at
-// least `max_dist` wide per cell height, so one within `max_dist` is always in the 27 buckets
-// around the query: a full scan per query took 7 s matching 8k sites to themselves. Only a
-// query with no site that close scans them all, for the distance its caller reports.
+// [index, distance in Å] of the structure's site nearest a fractional position (minimum image,
+// the lowest index on a tie). Sites are bucketed by fractional cell in bins at least `max_dist`
+// wide, so one within `max_dist` lies in the 27 buckets around the query (a full scan per query
+// took 7 s for 8k sites). Only a query with no site that close scans them all.
 function create_nearest_site_finder(structure: Crystal, max_dist: number) {
   const { matrix } = structure.lattice
   const [[m00, m01, m02], [m10, m11, m12], [m20, m21, m22]] = matrix
   const site_abc = structure.sites.map((site) => site.abc)
   const max_bins = Math.ceil(Math.cbrt(site_abc.length)) // about a site per bucket
-  const [n_a, n_b, n_c] = math
-    .cell_heights(matrix)
-    .map((height) =>
-      Number.isFinite(height)
-        ? Math.max(1, Math.min(max_bins, Math.floor(height / max_dist)))
-        : 1,
-    )
+  const [n_a, n_b, n_c] = math.cell_heights(matrix).map((height) => {
+    const n_fit = Number.isFinite(height) ? Math.floor(height / max_dist) : 1
+    return Math.max(1, Math.min(max_bins, n_fit))
+  })
   const bin_of = (coord: number, n_bins: number): number =>
     Math.min(n_bins - 1, Math.floor((coord - Math.floor(coord)) * n_bins))
-  // an axis of one or two bins has fewer than three distinct neighbours
+  // the bins around `bin`, deduped on an axis of fewer than three
   const neighbour_bins = (bin: number, n_bins: number): number[] =>
     n_bins >= 3
       ? [(bin + n_bins - 1) % n_bins, bin, (bin + 1) % n_bins]
-      : Array.from({ length: n_bins }, (_, idx) => idx)
+      : [...Array(n_bins).keys()]
   const buckets: number[][] = Array.from({ length: n_a * n_b * n_c }, () => [])
   // a non-finite position has NaN bins, so lies in no bucket and is near nothing
   for (const [idx, [site_a, site_b, site_c]] of site_abc.entries())

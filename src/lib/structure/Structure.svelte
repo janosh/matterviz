@@ -1035,7 +1035,7 @@
   let viewer_active = $derived(hovered || focused)
   let view_layout_menu_open = $state(false)
   // The flight planner opens pinned: planning orbits the camera in the viewer beside it
-  const { is_pane_open, set_pane_open, pane_setter, pin_setter } =
+  const { is_pane_open, set_pane_open, pane_setter, pin_of } =
     create_viewer_panes<StructurePane>(
       { get: () => active_pane, set: (pane) => (active_pane = pane) },
       () => pinned_panes,
@@ -1614,7 +1614,7 @@
                 displayed_structure={session.render_structure}
                 bonding_strategy={scene_props.bonding_strategy}
                 bind:pane_open={() => is_pane_open(`info`), pane_setter(`info`)}
-                bind:persistent={() => pinned_panes.has(`info`), pin_setter(`info`)}
+                pin={pin_of(`info`)}
                 bind:highlighted_sites
                 bind:hovered_site_idx
                 bind:selected_sites
@@ -1646,12 +1646,7 @@
                 on_reset_prediction_surfaces={reset_prediction_surfaces}
                 bind:export_pane_open={() => is_pane_open(`export`), pane_setter(`export`)}
                 bind:flight_pane_open={() => is_pane_open(`flight`), pane_setter(`flight`)}
-                bind:export_pane_persistent={
-                  () => pinned_panes.has(`export`), pin_setter(`export`)
-                }
-                bind:flight_pane_persistent={
-                  () => pinned_panes.has(`flight`), pin_setter(`flight`)
-                }
+                {pin_of}
                 structure={session.mapped_normalized_structure}
                 {series_key}
                 {sym_data}
@@ -1670,7 +1665,7 @@
             {#if controls_config.visible(`controls`)}
               <StructureControls
                 bind:controls_open={() => is_pane_open(`controls`), pane_setter(`controls`)}
-                bind:persistent={() => pinned_panes.has(`controls`), pin_setter(`controls`)}
+                pin={pin_of(`controls`)}
                 {scene_props}
                 bind:show_trajectory_lines={
                   () =>

@@ -25,7 +25,6 @@
   let {
     run,
     pane_open = $bindable(false),
-    persistent = $bindable(false),
     result = $bindable(),
     on_shell_hover,
     ...pane_options
@@ -87,7 +86,6 @@
 <TrajectoryAnalysisPane
   {run}
   bind:pane_open
-  bind:persistent
   bind:input={result}
   bind:error_msg
   title="Radial Distribution Function"

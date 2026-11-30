@@ -630,24 +630,11 @@ describe(`PhaseStabilityMap`, () => {
       selected_phase: null,
     })
     const [onscroll, on_phase_hover] = [vi.fn(), vi.fn()]
-    mount_it(
-      PhaseStabilityMap,
-      bind_props(
-        {
-          diagram,
-          settings: TERNARY_DISPLAY_DEFAULTS,
-          row_height: 10,
-          onscroll,
-          on_phase_hover,
-        },
-        state,
-      ),
-    )
+    const props = { diagram, settings: TERNARY_DISPLAY_DEFAULTS, row_height: 10 }
+    mount_it(PhaseStabilityMap, bind_props({ ...props, onscroll, on_phase_hover }, state))
     const canvas = doc_query(`.phase-stability-map canvas`)
-    const down = (clientX: number, clientY = 9) => {
-      canvas.dispatchEvent(
-        new PointerEvent(`pointerdown`, { clientX, clientY, bubbles: true }),
-      )
+    const down = (clientX: number, clientY = 9, type = `pointerdown`) => {
+      canvas.dispatchEvent(new PointerEvent(type, { clientX, clientY, bubbles: true }))
       flushSync()
     }
     down(40) // label gutter of the first row (onset sort: NaLi)
@@ -655,9 +642,7 @@ describe(`PhaseStabilityMap`, () => {
     down(444) // plot_width = 800 - 96 - 8 = 696 px over 1200 K → 900 K
     expect(state.temperature).toBeCloseTo(900, 6)
     // hovering the plot reports the row's phase at the pointer's temperature, null on leave
-    canvas.dispatchEvent(
-      new PointerEvent(`pointermove`, { clientX: 444, clientY: 9, bubbles: true }),
-    )
+    down(444, 9, `pointermove`)
     expect(on_phase_hover).toHaveBeenLastCalledWith({
       phase: 0,
       temperature: expect.closeTo(900, 6),

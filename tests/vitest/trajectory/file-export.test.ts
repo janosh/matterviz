@@ -220,10 +220,9 @@ describe(`serialize_extxyz_frame_range`, () => {
     // a Blob of per-frame parts: one joined string caps the export near 512 MB
     const blob = await serialize_extxyz_frame_range(0, 2, async_resolver, on_progress)
     const text = await blob.text()
-    const expected = frames
-      .slice(0, 3)
-      .map((frame) => `${trajectory_frame_to_extxyz_str(frame)}\n`)
-    expect(text).toBe(expected.join(``))
+    expect(text).toBe(
+      frames.map((frame) => `${trajectory_frame_to_extxyz_str(frame)}\n`).join(``),
+    )
     expect(async_resolver.mock.calls.map(([idx]) => idx)).toEqual([0, 1, 2])
     // oxfmt-ignore
     expect(on_progress.mock.calls).toEqual([[1, 3], [2, 3], [3, 3]])

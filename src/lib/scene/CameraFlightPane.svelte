@@ -6,6 +6,7 @@
   import { FileExportState } from 'svelte-widgets/browser'
   import { display_idx } from '#lib/labels'
   import { ViewerPane, type PaneProps } from '#lib/overlays/index'
+  import type { PanePin } from '#lib/overlays/viewer-panes.svelte'
   import { clamp, to_error } from 'svelte-widgets/utils'
   import { tick, type Snippet } from 'svelte'
   import NumberRangeInput from 'svelte-widgets/NumberRangeInput.svelte'
@@ -24,7 +25,7 @@
 
   let {
     open = $bindable(false),
-    persistent = $bindable(false),
+    pin,
     canvas,
     filename,
     source_key,
@@ -38,7 +39,7 @@
     pane_props = {},
   }: {
     open?: boolean
-    persistent?: boolean
+    pin?: PanePin
     canvas?: HTMLCanvasElement | null
     filename: string
     source_key?: unknown
@@ -279,7 +280,8 @@
   {class_prefix}
   closed_icon={Camera}
   max_width="540px"
-  bind:persistent
+  persistent
+  {pin}
   toggle_props={{
     // Launch from the export pane; retain a hidden toolbar anchor for positioning.
     style: `position: absolute; visibility: hidden`,

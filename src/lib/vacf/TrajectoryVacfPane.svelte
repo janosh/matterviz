@@ -18,7 +18,6 @@
   let {
     run,
     pane_open = $bindable(false),
-    persistent = $bindable(false),
     result = $bindable(),
     default_dt = null,
     default_time_unit,
@@ -64,7 +63,6 @@
 <TrajectoryAnalysisPane
   {run}
   bind:pane_open
-  bind:persistent
   bind:input
   bind:error_msg
   busy={plotting}

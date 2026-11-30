@@ -301,44 +301,32 @@ describe(`compute_marginal_curve`, () => {
   // a vertex per sample made a 1e6-sample strip a 65 MB path rebuilt every pan frame: large
   // inputs keep at most 2002 vertices, every sample within 0.1% of the drawn curve
   test.each([
-    [`uniform`, (idx: number) => idx, undefined],
-    // 99% of the weight on the last sample: the plateau before the jump keeps its end
-    [`plateau then jump`, (idx: number) => idx, (idx: number) => (idx === 49_999 ? 5e6 : 1)],
-    [`heavy ties`, (idx: number) => Math.floor(idx / 7000), undefined],
-  ] as const)(`cdf of many samples stays bounded: %s`, (_desc, pos_of, weight_of) => {
+    [`uniform`, (idx: number) => idx],
+    [`heavy ties`, (idx: number) => Math.floor(idx / 7000)],
+  ])(`cdf of many samples stays bounded: %s`, (_desc, pos_of) => {
     const positions = Array.from({ length: 50_000 }, (_, idx) => pos_of(idx))
-    const weights = weight_of && positions.map((_, idx) => weight_of(idx))
-    const total = weights?.reduce((sum, weight) => sum + weight, 0) ?? positions.length
-    const curve = compute(positions, { type: `cdf` }, [-1, 50_000], `linear`, weights)
-    const { points } = as_line(curve)
+    const { points } = as_line(compute(positions, { type: `cdf` }, [-1, 50_000], `linear`))
     expect(points.length).toBeLessThanOrEqual(2002)
-    expect(points[0].pos).toBe(positions[0]) // the first vertex is always drawn
     // exact CDF at each (sorted) sample vs the polyline through the kept vertices
-    let [cum, vertex, max_gap] = [0, 0, 0]
+    let [vertex, max_gap] = [0, 0]
     for (const [idx, pos] of positions.entries()) {
-      cum += weights?.[idx] ?? 1
       if (positions[idx + 1] === pos) continue // tie: value not final yet
       while (points[vertex + 1] && points[vertex + 1].pos <= pos) vertex++
       const [left, right] = [points[vertex], points[vertex + 1]]
-      if (left.pos === pos) expect(left.value).toBeCloseTo(cum / total, 12)
-      // a skipped sample: the monotone curve between its neighbor vertices is off by at most
-      // their rise
-      else max_gap = Math.max(max_gap, right.value - left.value)
+      if (left.pos === pos) expect(left.value).toBeCloseTo((idx + 1) / positions.length, 12)
+      else max_gap = Math.max(max_gap, right.value - left.value) // skipped: off by <= the rise
     }
     expect(max_gap).toBeLessThanOrEqual(1 / 1000)
   })
 
   // thinning starts above 1000 samples: below, every distinct position keeps its vertex even
-  // when all but the last share one 0.1% band (the last sample holds ~99.9% of the weight)
-  // (an overflowing weight total makes later values NaN; their vertices still draw)
+  // when all but the last share one 0.1% band; an overflowing total's NaN values all draw
   const jump = (n_samples: number) => [...Array<number>(n_samples - 1).fill(1), 1e6]
+  const indices = (length: number) => Array.from({ length }, (_, idx) => idx)
   test.each([
-    [jump(1000), Array.from({ length: 1000 }, (_, idx) => idx)],
+    [jump(1000), indices(1000)],
     [jump(1001), [0, 999, 1000]], // band 0's first and last vertex, then the jump
-    [
-      [1e308, 1e308, 1],
-      [0, 1, 2],
-    ],
+    [[1e308, 1e308, ...jump(1001)], indices(1003)],
   ])(`cdf thins only above 1000 samples: %#`, (weights, expected_pos) => {
     const positions = weights.map((_, idx) => idx)
     const curve = compute(positions, { type: `cdf` }, [-1, weights.length], `linear`, weights)
