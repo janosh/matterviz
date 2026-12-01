@@ -116,7 +116,10 @@ const mount_plot = (props: Partial<ComponentProps<typeof Bands>>, width?: number
 describe(`Bands component`, () => {
   // the BZ popup lazily imports its 3D zone (three.js) on the first tick click; load it once
   // up front so the popup tests don't race that import against their timeouts under load
-  beforeAll(() => import(`#lib/brillouin/BrillouinZonePopup.svelte`))
+  // (and moyo for the measured points' symmetry analysis)
+  beforeAll(() =>
+    Promise.all([import(`#lib/brillouin/BrillouinZonePopup.svelte`), init_moyo_for_tests()]),
+  )
 
   it.each<{ name: string; props: ComponentProps<typeof Bands>; expected_line_count: number }>([
     {
@@ -929,7 +932,6 @@ describe(`Bands component`, () => {
     [`a structure in another frame`, { structure: make_crystal(3, [[`Cu`, [0, 0, 0]]]) }, `INS: The conventional cell is not integer`],
     [`a failed symmetry analysis`, { structure: make_crystal(2 * Math.PI, []) }, `INS: symmetry analysis failed`],
   ])(`experimental: none for %s`, async (_desc, props, notice) => {
-    await init_moyo_for_tests()
     // the dispersion, not an empty difference plot
     const plot = await mount_plot({ ...experimental_props, experimental_mode: `difference`, ...props })
     await vi.waitFor(() => expect(notice_text(`experimental-error`)).toContain(notice))
@@ -941,7 +943,6 @@ describe(`Bands component`, () => {
   // a swapped-in structure is analyzed, its predecessor's outcome is not reused, and a
   // superseded analysis landing late is dropped.
   it(`experimental: structures swapped while their symmetry is analyzed`, async () => {
-    await init_moyo_for_tests()
     const current = fromStore(writable(make_crystal(3, [[`Cu`, [0, 0, 0]]])))
     const plot = await mount_plot({
       ...experimental_props,
@@ -976,7 +977,6 @@ describe(`Bands component`, () => {
   // the structure's point group (moyo, loaded on demand) brings [0, 1/4, 0] onto Γ→X, twice:
   // at [1/4, 0, 0] and, as the path runs past the zone boundary to 3/4 ≡ -1/4, at its end
   it(`experimental: a structure's symmetry matches rotated q-points`, async () => {
-    await init_moyo_for_tests()
     const plot = await mount_plot({
       ...experimental_props,
       band_structs: { '': base_band_structure },
@@ -1004,7 +1004,6 @@ describe(`Bands component`, () => {
     [`crystal without a structure`, `crystal`, false, 2, `2 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0, 0.25, 0], [0.3, 0.3, 0.3] (matched without point-group symmetry`, false],
     [`none with a structure`, `none`, true, 1, `3 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0, 0.25, 0], [−0.125, 0, 0], [0.3, 0.3, 0.3]`, false],
   ])(`experimental: symmetry %s`, async (_desc, symmetry, with_structure, n_markers, notice, analyzed) => {
-    await init_moyo_for_tests()
     const analyze = vi.mocked(analyze_structure_symmetry)
     const n_calls = analyze.mock.calls.length
     const qpoints: Vec3[] = [[0, 0.25, 0], [-0.125, 0, 0], [0.5, 0, 0], [0.3, 0.3, 0.3]]

@@ -93,7 +93,7 @@ For gapped electronic structures, `Bands` automatically annotates VBM/CBM and th
 
 ### Measured Dispersions (Inelastic Neutron Scattering)
 
-Pass `experimental` to overlay measured points `(q, ω, σ)` with error bars, e.g. phonon dispersions from inelastic neutron scattering. Their q-points are reduced coordinates in the reciprocal basis of `cell`: `'primitive'` (the band structure's own), `'conventional'` (the conventional cell found by a symmetry analysis of `structure`) or a transformation matrix. Each point is matched to the band path through the crystal's point group, so `[ξ, 0, 0]` data land on a path that runs Γ→X along `[0, ξ, 0]`. Set `symmetry: 'none'` to match each q-point only as given, without point-group images or q → −q, for magnons in magnetically ordered or non-reciprocal (Dzyaloshinskii–Moriya) systems where ω(q) ≠ ω(−q). Points that land nowhere on the path are dropped with a notice. The measured modes at one q-point match a model's bands there one-to-one, in frequency order, at least summed squared deviation. Each model's RMS deviation joins its legend label, the tooltip of a measured point lists every model's deviation and its RMS over that path stretch, and `experimental_mode="difference"` (or Measured under Path in the controls) plots ω<sub>model</sub> − ω<sub>exp</sub> around a zero line, the models' markers at one measured point side by side and the measured ±1σ as a shaded box around zero. `bind:experimental_deviations` hands out the per-stretch RMS for tables.
+Pass `experimental` to overlay measured points `(q, ω, σ)` with error bars, e.g. phonon dispersions from inelastic neutron scattering. q-points may be given in the band structure's cell, the conventional cell of `structure` (`cell: 'conventional'`) or any other via a matrix, and land on the path through the crystal's point group: `[ξ, 0, 0]` data below meet a Γ→X that runs along `[0, ξ, 0]`. Points that land nowhere are dropped with a notice. Each model's RMS deviation joins its legend label, `experimental_mode="difference"` (or Measured under Path in the controls) plots ω<sub>model</sub> − ω<sub>exp</sub> around a zero line, and `bind:experimental_deviations` hands out the per-stretch RMS for tables.
 
 The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ→X and Γ→L with seeded Gaussian noise, written along `[ξ, 0, 0]` and `[ξ, ξ, −ξ]` of the conventional cubic cell in meV. They are not experimental data.
 
@@ -101,7 +101,9 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
 <script lang="ts">
   import { Bands } from 'matterviz'
   import type { ExperimentalDispersion, ModelDeviation } from 'matterviz'
+  import { mul_3x3_vec3, type Matrix3x3, type Vec3 } from 'matterviz/math'
   import { format_num } from 'svelte-widgets/format'
+  import { box_muller, seeded_rng } from '#site/histogram-data.ts'
   import { phonon_method_label } from '#site/phonons/fixtures.ts'
   import { phonon_bands, phonon_data } from '#site/phonons/index.ts'
 
@@ -116,19 +118,14 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
   const structure = phonon_data[`${material}-pbe`].structure
 
   // SYNTHETIC "measurement": PBE + seeded noise (σ = 0.05 THz + 2 %), every 10th q-point
-  let seed = 42
-  const uniform = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
-  const gaussian = () =>
-    Math.sqrt(-2 * Math.log(uniform())) * Math.cos(2 * Math.PI * uniform())
+  const rng = seeded_rng(42)
   const thz_to_mev = 4.135667696
   // conventional fcc cell in SC's primitive basis (a_conv = P·a): f_conv = P·f_prim
-  const conv = [
+  const conv: Matrix3x3 = [
     [-1, 1, 1],
     [1, -1, 1],
     [1, 1, -1],
   ]
-  const to_conv = (frac: number[]) =>
-    conv.map((row) => row.reduce((sum, val, idx) => sum + val * frac[idx], 0))
   const synthetic: ExperimentalDispersion = {
     label: 'Synthetic INS (PBE + noise)',
     qpoints: [],
@@ -138,15 +135,15 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
     cell: 'conventional',
   }
   for (const [start, end, rewrite] of [
-    [0, 100, ([q_x, q_y, q_z]: number[]) => [q_y, q_x, q_z]], // Γ→X: [0, ξ, 0] as [ξ, 0, 0]
-    [303, 403, ([q_x, q_y, q_z]: number[]) => [q_x, q_y, -q_z]], // Γ→L: [ξ, ξ, ξ] as [ξ, ξ, −ξ]
+    [0, 100, ([q_x, q_y, q_z]: Vec3): Vec3 => [q_y, q_x, q_z]], // Γ→X: [0, ξ, 0] as [ξ, 0, 0]
+    [303, 403, ([q_x, q_y, q_z]: Vec3): Vec3 => [q_x, q_y, -q_z]], // Γ→L: [ξ, ξ, ξ] as [ξ, ξ, −ξ]
   ] as const) {
     for (let q_idx = start + 10; q_idx <= end; q_idx += 10) {
-      const qpoint = rewrite(to_conv(pbe.qpoints[q_idx].frac_coords))
+      const qpoint = rewrite(mul_3x3_vec3(conv, pbe.qpoints[q_idx].frac_coords))
       for (const band of pbe.bands) {
         const sigma = 0.05 + 0.02 * band[q_idx]
-        synthetic.qpoints.push(qpoint as [number, number, number])
-        synthetic.frequencies.push((band[q_idx] + sigma * gaussian()) * thz_to_mev)
+        synthetic.qpoints.push(qpoint)
+        synthetic.frequencies.push(box_muller(band[q_idx], sigma, rng) * thz_to_mev)
         synthetic.uncertainties?.push(sigma * thz_to_mev)
       }
     }
@@ -187,12 +184,13 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
 
 #### Non-Reciprocal Magnons (`symmetry: 'none'`)
 
-A Dzyaloshinskii–Moriya interaction makes magnons non-reciprocal: for a field-polarized ferromagnetic chain, linear spin-wave theory gives `ω(q) = 2JS(1 − cos qa) + 2DS sin qa + gμ_B B`, so `ω(q) ≠ ω(−q)`. With `symmetry: 'none'` each point stays at its own q, and only the model with DMI fits. The default `'crystal'` would also land every point at −q, where the dispersion's own asymmetry of up to `4DS` reads as model error. The points are again **synthetic** (the DMI model plus seeded noise).
+A Dzyaloshinskii–Moriya interaction makes magnons non-reciprocal: for a field-polarized ferromagnetic chain, linear spin-wave theory gives `ω(q) = 2JS(1 − cos qa) + 2DS sin qa + gμ_B B`, so `ω(q) ≠ ω(−q)`. `symmetry: 'none'` keeps each point at its own q, where only the model with DMI fits; the default `'crystal'` would also land it at −q, reading the dispersion's own asymmetry as model error. The points are again **synthetic** (the DMI model plus seeded noise).
 
 ```svelte example
 <script lang="ts">
   import { Bands } from 'matterviz'
   import type { BaseBandStructure, ExperimentalDispersion } from 'matterviz'
+  import { box_muller, seeded_rng } from '#site/histogram-data.ts'
 
   // meV: J = 1, D/J = 0.2, S = 1, g = 2, B = 1 T
   const [exchange, spin, zeeman, sigma] = [1, 1, 0.1158, 0.05]
@@ -233,15 +231,12 @@ A Dzyaloshinskii–Moriya interaction makes magnons non-reciprocal: for a field-
   }
 
   // SYNTHETIC "measurement": the DMI model + seeded noise at ξ = −0.45 … 0.45
-  let seed = 7
-  const uniform = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
-  const gaussian = () =>
-    Math.sqrt(-2 * Math.log(uniform())) * Math.cos(2 * Math.PI * uniform())
+  const rng = seeded_rng(7)
   const measured_xi = Array.from({ length: 19 }, (_, idx) => (idx - 9) / 20)
   const magnons: ExperimentalDispersion = {
     label: 'Synthetic INS',
     qpoints: measured_xi.map((xi) => [xi, 0, 0]),
-    frequencies: measured_xi.map((xi) => omega(xi, 0.2) + sigma * gaussian()),
+    frequencies: measured_xi.map((xi) => box_muller(omega(xi, 0.2), sigma, rng)),
     uncertainties: measured_xi.map(() => sigma),
     unit: 'meV',
     symmetry: 'none',

@@ -3,26 +3,39 @@
 import { clamp, is_plain_object } from 'svelte-widgets/utils'
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import { is_finite_vec3, inverse_3x3 } from '#lib/math.ts'
-import { branch_segment_keys, branch_x } from './helpers.ts'
+import { branch_x, plotted_branches } from './helpers.ts'
 import type { BaseBandStructure, ModeValues } from './types.ts'
 
 // A q-point's distance from the path below which it lies on it, as a fraction of the path's
 // median step between consecutive q-points
 export const MODE_VALUES_PATH_TOL = 0.1
 
-const MODE_VALUES_FIELDS = new Set([`label`, `qpoints`, `frequencies`, `values`])
+// `raw` as an object of a string `label`, finite reduced `qpoints` and the optional `fields`:
+// throws naming the first field that is wrong
+export function labeled_qpoints(
+  raw: unknown,
+  fields: readonly string[],
+): Record<string, unknown> & { label: string; qpoints: Vec3[] } {
+  if (!is_plain_object(raw)) throw new Error(`must be an object`)
+  const unknown_key = Object.keys(raw).find(
+    (key) => key !== `label` && key !== `qpoints` && !fields.includes(key),
+  )
+  if (unknown_key !== undefined) throw new Error(`${unknown_key}: unknown field`)
+  const { label, qpoints } = raw
+  if (typeof label !== `string`) throw new TypeError(`label must be a string`)
+  if (!Array.isArray(qpoints) || !qpoints.every(is_finite_vec3)) {
+    throw new Error(`qpoints must be an array of 3 finite reduced coordinates each`)
+  }
+  return { ...raw, label, qpoints }
+}
 
 // Mode values from their JSON form (null for NaN, which JSON cannot write): throws naming the
 // field that is wrong. Every q-point has as many frequencies and values as the first.
 export function normalize_mode_values(raw: unknown): ModeValues {
-  if (!is_plain_object(raw)) throw new Error(`must be an object`)
-  const unknown_key = Object.keys(raw).find((key) => !MODE_VALUES_FIELDS.has(key))
-  if (unknown_key !== undefined) throw new Error(`${unknown_key}: unknown field`)
-  const { label, qpoints, frequencies, values } = raw
-  if (typeof label !== `string`) throw new TypeError(`label must be a string`)
-  if (!Array.isArray(qpoints) || !qpoints.every(is_finite_vec3)) {
-    throw new Error(`qpoints must be an array of 3 finite fractional coordinates each`)
-  }
+  const { label, qpoints, frequencies, values } = labeled_qpoints(raw, [
+    `frequencies`,
+    `values`,
+  ])
   const n_modes =
     Array.isArray(frequencies) && Array.isArray(frequencies[0]) ? frequencies[0].length : 0
   // a [q][mode] table: one row of n_modes entries passing is_entry per q-point
@@ -88,14 +101,10 @@ export function path_segments(
 ): PathSegment[] {
   const path = band_struct.qpoints
   const segments: PathSegment[] = []
-  const keys = branch_segment_keys(band_struct)
-  const branches = band_struct.branches
-    .flatMap((branch, branch_idx) => {
-      const x_range = x_positions[keys[branch_idx]]
-      return x_range ? [{ branch, x_range, key: keys[branch_idx] }] : []
-    })
-    .toSorted((lhs, rhs) => lhs.x_range[0] - rhs.x_range[0])
-  for (const { branch, x_range, key } of branches) {
+  const branches = plotted_branches(band_struct, x_positions).toSorted(
+    ([, [start_a]], [, [start_b]]) => start_a - start_b,
+  )
+  for (const [branch, x_range, key] of branches) {
     const prev = segments.at(-1)
     const start_q = path[branch.start_index].frac_coords
     let continues =

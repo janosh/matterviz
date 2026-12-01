@@ -179,16 +179,12 @@
     // sized by value with a colour bar titled by their label, wherever their q-points lie on
     // the first band structure's path
     mode_values?: ModeValues
-    // Measured points (e.g. inelastic neutron scattering) drawn as markers with 1σ error bars
-    // wherever they, or a point-group image of theirs, lie on the first band structure's path
-    // (see ExperimentalDispersion). With a `structure`, its symmetry analysis supplies the point
-    // group and conventional cell; without one only q and -q are matched, and with symmetry
-    // `none` only q. Each band structure's RMS deviation from them joins its legend label.
+    // Measured points (e.g. inelastic neutron scattering) drawn with 1σ error bars wherever
+    // they or a symmetry image of theirs lie on the first band structure's path (see
+    // ExperimentalDispersion). Each band structure's RMS deviation joins its legend label.
     experimental?: ExperimentalDispersion
-    // `difference` plots each band structure's ω_model − ω_exp at the measured points (the
-    // measured modes at a q matched one-to-one to its bands, see model_deviations) around a
-    // zero line instead of the dispersion: the band structures' markers at one measured point
-    // side by side, the measured ±1σ as a shaded box around zero
+    // `difference` plots each band structure's ω_model − ω_exp at the measured points (see
+    // model_deviations) around a zero line, the measured ±1σ as a shaded box around it
     experimental_mode?: `absolute` | `difference`
     // Each band structure's deviation from `experimental` in the data unit (read-only output)
     experimental_deviations?: ModelDeviation[]
@@ -851,17 +847,16 @@
     return models.map((model_idx, rank) => {
       const { label, deltas } = deviations[model_idx]
       const covered = deltas.flatMap((delta, idx) => (delta === null ? [] : [{ delta, idx }]))
-      const point_idx = covered.map(({ idx }) => idx)
       return {
         id: JSON.stringify([`difference`, label]),
         label: `${label}${rms_suffix.get(label) ?? ``}`,
-        x: point_idx.map((idx) => points[idx].x),
+        x: covered.map(({ idx }) => points[idx].x),
         y: convert_band_values(covered.map(({ delta }) => delta)),
         point_offset: { x: (rank - (models.length - 1) / 2) * step, y: 0 },
         markers: `points`,
         // smaller where the groups are tight (a narrow plot)
         point_style: { fill: plot_color(model_idx), radius: clamp(1.75 + step / 4, 2, 3) },
-        metadata: point_idx.map((experimental_point) => ({ experimental_point, model_idx })),
+        metadata: covered.map(({ idx }) => ({ experimental_point: idx, model_idx })),
       }
     })
   })
@@ -1154,20 +1149,20 @@
         )}
         {#if sigma !== undefined}± {format_deviation(sigma)}{/if}
         {#if segment_rms}<br />Path stretch RMS: {format_deviation(segment_rms.rms)}{/if}
-      {:else if sigma !== undefined}
-        <br />σ: {format_deviation(sigma)}
+      {:else}
+        {#if sigma !== undefined}<br />σ: {format_deviation(sigma)}{/if}
+        {#each deviations as deviation (deviation.label)}
+          {@const delta = deviation.deltas[experimental_point]}
+          {@const segment_rms = deviation.segments[segment_key]}
+          {#if delta !== null}
+            <br />{num_structures > 1 ? `${deviation.label}: ` : ``}Δ = {format_deviation(
+              delta,
+              true,
+            )}
+            {#if segment_rms}(path stretch RMS {format_deviation(segment_rms.rms)}){/if}
+          {/if}
+        {/each}
       {/if}
-      {#each typeof model_idx === `number` ? [] : deviations as deviation (deviation.label)}
-        {@const delta = deviation.deltas[experimental_point]}
-        {@const segment_rms = deviation.segments[segment_key]}
-        {#if delta !== null}
-          <br />{num_structures > 1 ? `${deviation.label}: ` : ``}Δ = {format_deviation(
-            delta,
-            true,
-          )}
-          {#if segment_rms}(path stretch RMS {format_deviation(segment_rms.rms)}){/if}
-        {/if}
-      {/each}
     {/if}
     {#if typeof band_width === `number` && band_width > 0}
       <br />Projection: {format_num(band_width, `.3~g`)}

@@ -695,15 +695,17 @@ function fold_to_first_bz(cart: Vec3, recip: Matrix3x3): Vec3 {
   return dot(image, image) < dot(cart, cart) * (1 - BZ_TIE_RTOL) ? image : cart
 }
 
-// Branches that have a plot x-range, paired with it (Bands.svelte's x_positions output)
+// Branches that have a plot x-range, paired with it and its key (Bands.svelte's x_positions
+// output)
 export const plotted_branches = (
   band_struct: types.BaseBandStructure,
   x_positions: Record<string, Vec2>,
-): [types.Branch, Vec2][] => {
+): [types.Branch, Vec2, string][] => {
   const segment_keys = branch_segment_keys(band_struct)
   return band_struct.branches.flatMap((branch, branch_idx) => {
-    const range = x_positions[segment_keys[branch_idx]]
-    return range ? [[branch, range] as [types.Branch, Vec2]] : []
+    const key = segment_keys[branch_idx]
+    const range = x_positions[key]
+    return range ? [[branch, range, key] as [types.Branch, Vec2, string]] : []
   })
 }
 

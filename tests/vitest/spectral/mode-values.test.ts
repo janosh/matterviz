@@ -65,6 +65,16 @@ const path_struct = (frac_coords: Vec3[], branches: Vec2[]): BaseBandStructure =
     bands: [frac_coords.map(() => 1)],
   }
 }
+// each value within `tol` of its expected one (null never is)
+const expect_close = (
+  actual: readonly (number | null)[],
+  expected: readonly number[],
+  tol = 1e-12,
+) => {
+  expect(actual).toHaveLength(expected.length)
+  for (const [idx, val] of actual.entries())
+    expect(Math.abs((val ?? NaN) - expected[idx])).toBeLessThan(tol)
+}
 // x-ranges laid end to end as Bands does: a jump advances nothing
 const x_positions_of = (band_struct: BaseBandStructure): Record<string, Vec2> => {
   const keys = branch_segment_keys(band_struct)
@@ -120,7 +130,7 @@ describe(`project_qpoints_onto_path`, () => {
     const xs = project_qpoints_onto_path(band_struct, recip, [qpoint], x_positions_of(band_struct))
     expect(xs.map(({ q_idx }) => q_idx)).toEqual(expected.map(() => 0))
     // exact arithmetic up to a few ulps of the path's ~1 x-span
-    for (const [idx, { x }] of xs.entries()) expect(Math.abs(x - expected[idx])).toBeLessThan(1e-12)
+    expect_close(xs.map(({ x }) => x), expected)
   })
 
   // a jump's two sides share one x, told apart by the branch each projection names
@@ -224,15 +234,10 @@ function all_pairs_projection(
     key: string
     continues: boolean
   }[] = []
-  const keys = branch_segment_keys(band_struct)
-  const branches = plotted_branches(band_struct, x_positions)
-    .map(([branch, x_range]) => ({
-      branch,
-      x_range,
-      key: keys[band_struct.branches.indexOf(branch)],
-    }))
-    .toSorted((lhs, rhs) => lhs.x_range[0] - rhs.x_range[0])
-  for (const { branch, x_range, key } of branches) {
+  const branches = plotted_branches(band_struct, x_positions).toSorted(
+    ([, [start_a]], [, [start_b]]) => start_a - start_b,
+  )
+  for (const [branch, x_range, key] of branches) {
     const prev = segments.at(-1)
     let continues =
       prev !== undefined &&
@@ -446,7 +451,7 @@ describe(`measured dispersions onto the band path`, () => {
     const [conv_x] = qpoints_to_band_basis([[1, 0, 0]], conventional)
     for (const rotation of rotations) {
       const image = to_cart(dot(rotation, conv_x), basis_recip).map((coord) => Math.abs(coord / (2 * Math.PI)))
-      for (const [axis, coord] of image.toSorted((lhs, rhs) => lhs - rhs).entries()) expect(Math.abs(coord - (axis === 2 ? 1 : 0))).toBeLessThan(1e-12)
+      expect_close(image.toSorted((lhs, rhs) => lhs - rhs), [0, 0, 1])
     }
   })
 
@@ -520,7 +525,7 @@ describe(`measured dispersions onto the band path`, () => {
     expect(rotations).toHaveLength(n_rotations)
     for (const rotation of rotations) expect(preserves_metric(rotation, band_recip)).toBe(true)
     const [ours, std] = [dot(conventional, lattice), mat3x3_from_flat_row_major(sym_data.std_cell.lattice.basis)].map((rows) => dot(rows, transpose_3x3(rows)))
-    for (const [idx, val] of ours.flat().entries()) expect(Math.abs(val - std.flat()[idx])).toBeLessThan(1e-9)
+    expect_close(ours.flat(), std.flat(), 1e-9)
     if (conv_point) expect(qpoints_to_band_basis([conv_point[0]], conventional)).toEqual([conv_point[1]])
   })
 
@@ -545,7 +550,7 @@ describe(`measured dispersions onto the band path`, () => {
     for (const [idx, rotation] of in_skewed.rotations.entries()) {
       const lhs = to_cart(dot(rotation, in_skewed.qpoints[0]), skewed)
       const rhs = to_cart(dot(sc_rotations[idx], qpoint), sc_recip)
-      for (const axis of [0, 1, 2]) expect(Math.abs(lhs[axis] - rhs[axis])).toBeLessThan(1e-12)
+      expect_close(lhs, rhs)
     }
     const strained = sc_recip.map((row) => row.map((val) => val * 1.1)) as Matrix3x3
     expect(() => to_reciprocal_basis([qpoint], [], sc_recip, strained)).toThrow(
@@ -565,9 +570,11 @@ describe(`measured dispersions onto the band path`, () => {
     expect(Math.abs(det_3x3(conventional))).toBe(4)
     const conv_lattice = dot(conventional, lattice)
     const metric = dot(conv_lattice, transpose_3x3(conv_lattice))
-    for (const [idx, val] of metric.flat().entries()) {
-      expect(Math.abs(val - (idx % 4 === 0 ? 3.6 ** 2 : 0))).toBeLessThan(1e-9)
-    }
+    expect_close(
+      metric.flat(),
+      metric.flat().map((_, idx) => (idx % 4 === 0 ? 3.6 ** 2 : 0)),
+      1e-9,
+    )
     expect(rotations).toHaveLength(48)
     // conventional [ξ, 0, 0] on SC's Γ→X of this cell
     const path = gamma_x_path([0.5, 0, 0.5])
@@ -581,10 +588,10 @@ describe(`measured dispersions onto the band path`, () => {
       x_positions_of(path),
     )
     expect(projections.map(({ q_idx }) => q_idx)).toEqual([0, 1])
-    const expected = [0.4 * Math.SQRT1_2, Math.SQRT1_2]
-    for (const [idx, { x }] of projections.entries()) {
-      expect(Math.abs(x - expected[idx])).toBeLessThan(1e-12)
-    }
+    expect_close(
+      projections.map(({ x }) => x),
+      [0.4 * Math.SQRT1_2, Math.SQRT1_2],
+    )
   })
 })
 
@@ -641,18 +648,15 @@ describe(`model deviations from measured points`, () => {
       [2, `branch:1`],
       [4, `branch:0`],
     ])
-    const expected_x = [0.125, 0.5 + 0.125 * Math.SQRT2, 0, 0.5 + Math.SQRT1_2, 0.25]
-    for (const [idx, { x }] of points.entries()) {
-      expect(Math.abs(x - expected_x[idx])).toBeLessThan(1e-12)
-    }
+    expect_close(
+      points.map(({ x }) => x),
+      [0.125, 0.5 + 0.125 * Math.SQRT2, 0, 0.5 + Math.SQRT1_2, 0.25],
+    )
   })
 
   test(`ω_model − ω_exp from a lone measured mode's nearest band, RMS per branch and q-point`, () => {
     // 0.5 − 0.4, 2.5 − 2, 0 − 0.3 (twice), 10 − 9
-    const deltas = [0.1, 0.5, -0.3, -0.3, 1]
-    for (const [idx, delta] of full.deltas.entries()) {
-      expect(Math.abs((delta ?? NaN) - deltas[idx])).toBeLessThan(1e-12)
-    }
+    expect_close(full.deltas, [0.1, 0.5, -0.3, -0.3, 1])
     const expected_segments = {
       'branch:0': { rms: Math.sqrt((0.01 + 0.09 + 1) / 3), count: 3 },
       'branch:1': { rms: Math.sqrt((0.25 + 0.09) / 2), count: 2 },
@@ -660,13 +664,11 @@ describe(`model deviations from measured points`, () => {
     expect(Object.keys(full.segments)).toEqual(Object.keys(expected_segments))
     for (const [key, { rms, count }] of Object.entries(expected_segments)) {
       expect(full.segments[key].count).toBe(count)
-      expect(Math.abs(full.segments[key].rms - rms)).toBeLessThan(1e-15)
+      expect_close([full.segments[key].rms], [rms], 1e-15)
     }
     // Γ counts once overall (its mean square over both visits)
     expect(full.overall?.count).toBe(4)
-    expect(
-      Math.abs((full.overall?.rms ?? NaN) - Math.sqrt((0.01 + 0.25 + 0.09 + 1) / 4)),
-    ).toBeLessThan(1e-15)
+    expect_close([full.overall?.rms ?? null], [Math.sqrt((0.01 + 0.25 + 0.09 + 1) / 4)], 1e-15)
   })
 
   test(`a model without a branch has no deviation there`, () => {
@@ -694,7 +696,7 @@ describe(`model deviations from measured points`, () => {
     const { deltas, overall } = deviations_at(flat, at_q_values, apart)
     expect(deltas.map((delta) => Number(delta?.toFixed(12)))).toEqual(expected)
     const rms = Math.sqrt(expected.reduce((sum, delta) => sum + delta ** 2, 0) / expected.length)
-    expect(Math.abs((overall?.rms ?? NaN) - rms)).toBeLessThan(1e-12)
+    expect_close([overall?.rms ?? null], [rms])
   })
 
   test(`more measured modes at one q than a model's bands throw`, () => {
@@ -771,9 +773,7 @@ describe(`model deviations from measured points`, () => {
       expect(as_given.landed).toHaveLength(23)
       expect(as_given.deviation.overall?.count).toBe(21)
       const noise_rms = Math.sqrt(mean_square(noise))
-      expect(Math.abs((as_given.deviation.overall?.rms ?? NaN) - noise_rms)).toBeLessThan(
-        1e-14,
-      )
+      expect_close([as_given.deviation.overall?.rms ?? null], [noise_rms], 1e-14)
 
       // with q → −q each point also lands at its mirror image, against ω(−q) = ω(q) −
       // 4DS sin qa there: the measured dispersion's own asymmetry reads as model error
@@ -784,7 +784,7 @@ describe(`model deviations from measured points`, () => {
         return (noise[idx] ** 2 + (asymmetry + noise[idx]) ** 2) / 2
       })
       const folded_rms = Math.sqrt(mirrored.reduce((sum, val) => sum + val, 0) / 21)
-      expect(Math.abs((folded.deviation.overall?.rms ?? NaN) - folded_rms)).toBeLessThan(1e-14)
+      expect_close([folded.deviation.overall?.rms ?? null], [folded_rms], 1e-14)
       expect(Number(noise_rms.toFixed(4))).toBe(0.0364)
       expect(Number(folded_rms.toFixed(4))).toBe(0.3911) // ≈ 2DS = 0.4, 11× the noise
     })
@@ -802,7 +802,7 @@ describe(`model deviations from measured points`, () => {
         const { deviation } = deviation_of(chain([1, -1], sorted), both_xi, both, false)
         expect(deviation.overall?.count).toBe(42)
         const noise_rms = Math.sqrt(mean_square(noise))
-        expect(Math.abs((deviation.overall?.rms ?? NaN) - noise_rms)).toBeLessThan(1e-14)
+        expect_close([deviation.overall?.rms ?? null], [noise_rms], 1e-14)
       },
     )
   })
@@ -838,8 +838,8 @@ describe(`normalize_experimental`, () => {
     )
     // 1 THz = 4.135667696 meV
     const thz_per_mev = 1 / 4.135667696923859
-    expect(Math.abs(parsed.frequencies[1] - 20 * thz_per_mev)).toBeLessThan(1e-12)
-    expect(Math.abs((parsed.uncertainties?.[1] ?? NaN) - thz_per_mev)).toBeLessThan(1e-12)
+    expect_close(parsed.frequencies, [0, 20 * thz_per_mev])
+    expect_close(parsed.uncertainties ?? [], [0, thz_per_mev])
     expect(normalize_experimental(valid, true)).toEqual({
       ...valid,
       uncertainties: null,

@@ -1,50 +1,32 @@
 // Measured dispersions (e.g. inelastic neutron scattering) over model band structures: their
 // parsing, the mapping of their q-points onto the band path through a cell transformation and the
 // crystal's point group, and the models' deviations from them
-import { clamp, is_plain_object } from 'svelte-widgets/utils'
+import { clamp } from 'svelte-widgets/utils'
 import { format_num } from 'svelte-widgets/format'
 import type { MoyoDataset } from '@spglib/moyo-wasm'
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import { canonical_frequency_unit, convert_frequencies } from './frequency-units.ts'
-import { branch_segment_keys, branch_x } from './helpers.ts'
+import { branch_x, plotted_branches } from './helpers.ts'
 import {
+  labeled_qpoints,
   median_step,
   MODE_VALUES_PATH_TOL,
   path_segments,
   project_qpoints_onto_path,
 } from './mode-values.ts'
 import type { PathProjection } from './mode-values.ts'
-import type { BaseBandStructure } from './types.ts'
+import type { BaseBandStructure, ExperimentalDispersion } from './types.ts'
 
 // A parsed ExperimentalDispersion: frequencies and uncertainties in the bands' data unit (THz
-// for phonons, eV for electrons), the cell as `primitive`, `conventional` or a matrix and the
-// symmetry (see ExperimentalDispersion.symmetry) filled in
-export interface ParsedExperimental {
-  label: string
-  qpoints: Vec3[]
-  frequencies: number[]
-  uncertainties: number[] | null
-  cell: `primitive` | `conventional` | Matrix3x3
-  symmetry: `crystal` | `none`
-}
-
-const EXPERIMENTAL_FIELDS = new Set([
-  `label`,
-  `qpoints`,
-  `frequencies`,
-  `uncertainties`,
-  `unit`,
-  `cell`,
-  `symmetry`,
-])
+// for phonons, eV for electrons), its cell and symmetry defaults filled in
+export type ParsedExperimental = Required<
+  Omit<ExperimentalDispersion, `unit` | `uncertainties`>
+> & { uncertainties: number[] | null }
 
 // Measured points from their (JSON) form, in the bands' data unit: throws naming the field that
 // is wrong. A `unit` applies to phonon frequencies only (electronic energies are always eV).
 export function normalize_experimental(raw: unknown, is_phonon: boolean): ParsedExperimental {
-  if (!is_plain_object(raw)) throw new Error(`must be an object`)
-  const unknown_key = Object.keys(raw).find((key) => !EXPERIMENTAL_FIELDS.has(key))
-  if (unknown_key !== undefined) throw new Error(`${unknown_key}: unknown field`)
   const {
     label,
     qpoints,
@@ -53,11 +35,7 @@ export function normalize_experimental(raw: unknown, is_phonon: boolean): Parsed
     unit,
     cell = `primitive`,
     symmetry = `crystal`,
-  } = raw
-  if (typeof label !== `string`) throw new TypeError(`label must be a string`)
-  if (!Array.isArray(qpoints) || !qpoints.every(math.is_finite_vec3)) {
-    throw new Error(`qpoints must be an array of 3 finite reduced coordinates each`)
-  }
+  } = labeled_qpoints(raw, [`frequencies`, `uncertainties`, `unit`, `cell`, `symmetry`])
   // finite numbers ≥ min, one per q-point
   const per_qpoint = (name: string, values: unknown, min = -Infinity) => {
     if (
@@ -261,18 +239,15 @@ export function band_sampler(
   band_struct: BaseBandStructure,
   x_positions: Record<string, Vec2>,
 ): (segment_key: string, x: number) => number[] | null {
-  const keys = branch_segment_keys(band_struct)
   const channels = [...band_struct.bands, ...(band_struct.spin_down_bands ?? [])]
   // each plotted branch's first q-point and its q-points' x
   const branches = new Map(
-    band_struct.branches.flatMap((branch, branch_idx) => {
-      const x_range = x_positions[keys[branch_idx]]
-      if (!x_range) return []
+    plotted_branches(band_struct, x_positions).map(([branch, x_range, key]) => {
       const { start_index: start, end_index: end } = branch
       const x_vals = Array.from({ length: end - start + 1 }, (_, off) =>
         branch_x(band_struct, branch, x_range, start + off),
       )
-      return [[keys[branch_idx], { start, x_vals }] as const]
+      return [key, { start, x_vals }] as const
     }),
   )
   return (segment_key, x) => {
