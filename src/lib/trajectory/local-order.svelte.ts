@@ -213,9 +213,9 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
     )
   })
 
-  // Classify whichever frame is displayed latest; one request in flight at a time. A result
-  // that lands after the display moved on is cached, not shown; a failed displayed frame shows
-  // no (stale) colors.
+  // Classify whichever frame is displayed latest; one request in flight at a time. An outcome
+  // that lands after the display moved on is cached (a result) or dropped (a failure), not
+  // shown; a failed displayed frame shows its error and no (stale) colors.
   async function pump() {
     const owner = job
     if (!owner || owner.pumping) return
@@ -228,12 +228,10 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
         (exc: unknown) => ({ exc }),
       )
       if (!is_current(owner)) return
-      const on_display = target.idx === displayed_idx
-      if (`exc` in outcome) frame_error = to_error(outcome.exc).message
-      else if (on_display) frame_error = undefined
-      if (on_display)
-        shown =
-          `result` in outcome ? { frame_idx: target.idx, result: outcome.result } : undefined
+      if (target.idx !== displayed_idx) continue
+      frame_error = `exc` in outcome ? to_error(outcome.exc).message : undefined
+      shown =
+        `result` in outcome ? { frame_idx: target.idx, result: outcome.result } : undefined
     }
     owner.pumping = false
   }
@@ -245,6 +243,7 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
     const hit = cache.get(frame.idx)?.result
     if (hit) {
       wanted = undefined
+      frame_error = undefined
       shown = { frame_idx: frame.idx, result: hit }
       return
     }

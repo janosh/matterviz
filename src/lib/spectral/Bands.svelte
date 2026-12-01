@@ -215,10 +215,12 @@
     return { color: stroke, dash: `4,2`, width: Math.max(1, width - 0.1) }
   }
 
-  // Material labels are stable identities; use an empty label for an unnamed dataset.
+  // Material labels are stable identities; use an empty label for an unnamed dataset. `name`
+  // is the shown one, shared by legend series and the RMS suffixes keyed on it
   const structures = $derived(
-    Object.entries(band_structs).map(([label, band_structure]) => ({
+    Object.entries(band_structs).map(([label, band_structure], idx) => ({
       label,
+      name: label || `Structure ${idx + 1}`,
       bs: band_structure,
       keys: helpers.branch_segment_keys(band_structure),
     })),
@@ -320,11 +322,10 @@
     const markers: DataSeries[`markers`] = rest.on_point_click ? `line+points` : `line`
     const { opacity = 0.3, max_width = 6, scale = 1, color: ribbon_color } = ribbon_config
 
-    for (const [bs_idx, { label, bs: band_structure, keys }] of structures.entries()) {
+    for (const [bs_idx, { label, name, bs: band_structure, keys }] of structures.entries()) {
       const first_series = all_series.length
       let max_slope = 0
       const color = plot_color(bs_idx)
-      const structure_label = label || `Structure ${bs_idx + 1}`
       const gamma_indices =
         band_type === `phonon` ? helpers.find_gamma_indices(band_structure) : []
       const spin_mode = structure_spin_mode(band_structure)
@@ -364,9 +365,7 @@
         if (spin_down_band && spin_mode !== `up_only`) channels.push([`down`, spin_down_band])
         for (const [spin, values] of channels) {
           const arrow = spin === `up` ? `↑` : `↓`
-          const series_label = spin_down_band
-            ? `${structure_label} (${arrow})`
-            : structure_label
+          const series_label = spin_down_band ? `${name} (${arrow})` : name
           const [x, y, line_breaks]: number[][] = [[], [], []]
           const metadata: helpers.BandPointMeta[] = []
           for (const { start_idx, end_idx, x_vals } of branches) {
@@ -394,7 +393,7 @@
           all_series.push({
             series: { id, legend_id: JSON.stringify([label, spin]), ...series },
             color,
-            line: [band_idx, spin, is_acoustic === true, structure_label],
+            line: [band_idx, spin, is_acoustic === true, name],
           })
         }
       }
@@ -413,7 +412,7 @@
             half_widths,
             color: ribbon_color ?? color,
             opacity,
-            key: `${structure_label}-${segment_key}-${band_idx}`,
+            key: `${name}-${segment_key}-${band_idx}`,
           })
         }
       }
@@ -720,10 +719,7 @@
           )
         })
         .toSorted((lhs, rhs) => lhs.q_idx - rhs.q_idx || lhs.x - rhs.x)
-      const models = structures.map(({ label: model_label, bs }, idx) => ({
-        label: model_label || `Structure ${idx + 1}`,
-        band_struct: bs,
-      }))
+      const models = structures.map(({ name, bs }) => ({ label: name, band_struct: bs }))
       // the measured points off the path, named by their first few distinct q-points
       const landed = new Set(points.map(({ q_idx }) => q_idx))
       const dropped = parsed.qpoints.filter((_, q_idx) => !landed.has(q_idx))

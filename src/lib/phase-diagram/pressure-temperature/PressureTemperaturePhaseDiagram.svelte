@@ -53,7 +53,12 @@
   import type { HTMLAttributes } from 'svelte/elements'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import type { TempUnit } from '../types.ts'
-  import { convert_temp, generate_boundary_path, generate_region_path } from '../utils.ts'
+  import {
+    convert_temp,
+    generate_boundary_path,
+    generate_region_path,
+    temp_scale,
+  } from '../utils.ts'
   import {
     convert_pressure,
     parse_pt_data,
@@ -501,8 +506,7 @@
       convert_pressure(pressure, p_from, p_to),
       convert_temp(temp, t_from, t_to),
     ]
-    // errors scale without the temperature zero offset
-    const t_factor = convert_temp(1, t_from, t_to) - convert_temp(0, t_from, t_to)
+    const t_factor = temp_scale(t_from, t_to)
     const p_sigma = (sigma: number) => convert_pressure(sigma, p_from, p_to)
     return {
       boundaries: compare_pt.boundaries.map((boundary) => ({
@@ -797,10 +801,9 @@
   const phases_of = (ids: readonly string[] = [], by_id = phase_by_id) =>
     ids.flatMap((id) => by_id.get(id) ?? [])
   // ±n_sigma display extent of a [pressure, temperature] standard error in data units
-  // (temperature errors scale without the zero offset)
   const sigma_scale = $derived([
     convert_pressure(n_sigma, data_p_unit, p_unit),
-    convert_temp(n_sigma, data_t_unit, t_unit) - convert_temp(0, data_t_unit, t_unit),
+    n_sigma * temp_scale(data_t_unit, t_unit),
   ])
 
   const export_sources = $derived(pt_data ? { json: json_source(() => pt_data) } : {})

@@ -2010,13 +2010,15 @@ describe(`local_order`, () => {
       const structure_props = last_props<StructureProps>(structure_component)
       type Axis = { label?: string; range?: [number | null, number | null] }
       const scatter_props = last_props<{ y_axis?: Axis; y2_axis?: Axis }>(scatter_component)
-      const target = mount_trajectory(
+      const props = $state(
         default_props({
           trajectory: trajectory_from_frames(frames),
           local_order,
           active_pane: `controls`,
+          visible_properties: [],
         }),
       )
+      const target = mount_trajectory(props)
       // the solid-fraction series joins the plot and is revealed beside the temperature
       await vi.waitFor(() =>
         expect(axis_labels(target)).toEqual(
@@ -2089,6 +2091,8 @@ describe(`local_order`, () => {
       await tick()
       expect(structure_props().atom_color_config).toEqual(element_config)
       expect(group?.querySelector(`select`)?.value).toBe(`off`)
+      // and the plot gets back the selection the reveal replaced
+      expect(props.visible_properties).toEqual([])
     },
   )
 

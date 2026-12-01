@@ -92,24 +92,26 @@ export type SteinhardtDegree = (typeof STEINHARDT_DEGREES)[number]
 // neighbors alone already read better at l = 6
 const OPEN_SHELL_MAX = 6
 const factorial = (num: number): number => (num > 1 ? num * factorial(num - 1) : 1)
-const LEGENDRE: Record<SteinhardtDegree, (z: number, z2: number) => number[]> = {
-  4: (z, z2) => [
-    ((35 * z2 - 30) * z2 + 3) / 8,
-    (-5 / 2) * z * (7 * z2 - 3),
-    (15 / 2) * (7 * z2 - 1),
-    -105 * z,
-    105,
-  ],
-  6: (z, z2) => [
-    (((231 * z2 - 315) * z2 + 105) * z2 - 5) / 16,
-    (-21 / 8) * z * ((33 * z2 - 30) * z2 + 5),
-    (105 / 8) * ((33 * z2 - 18) * z2 + 1),
-    (-315 / 2) * z * (11 * z2 - 3),
-    (945 / 2) * (11 * z2 - 1),
-    -10395 * z,
-    10395,
-  ],
-}
+// P̃_l^m(z) for m = 0..l, written into `out` (z2 = z²)
+const LEGENDRE: Record<SteinhardtDegree, (z: number, z2: number, out: Float64Array) => void> =
+  {
+    4: (z, z2, out) => {
+      out[0] = ((35 * z2 - 30) * z2 + 3) / 8
+      out[1] = (-5 / 2) * z * (7 * z2 - 3)
+      out[2] = (15 / 2) * (7 * z2 - 1)
+      out[3] = -105 * z
+      out[4] = 105
+    },
+    6: (z, z2, out) => {
+      out[0] = (((231 * z2 - 315) * z2 + 105) * z2 - 5) / 16
+      out[1] = (-21 / 8) * z * ((33 * z2 - 30) * z2 + 5)
+      out[2] = (105 / 8) * ((33 * z2 - 18) * z2 + 1)
+      out[3] = (-315 / 2) * z * (11 * z2 - 3)
+      out[4] = (945 / 2) * (11 * z2 - 1)
+      out[5] = -10395 * z
+      out[6] = 10395
+    },
+  }
 const harmonic_norms = (degree: SteinhardtDegree) =>
   Array.from({ length: degree + 1 }, (_unused, order) =>
     Math.sqrt(factorial(degree - order) / factorial(degree + order)),
@@ -237,6 +239,7 @@ export function compute_local_order(
     LEGENDRE[degree],
     harmonic_norms(degree),
   ]
+  const p_lm = new Float64Array(degree + 1)
 
   // q_lm(i): mean of Y_lm over the bonds
   const q_lm = new Float64Array(n_atoms * stride)
@@ -250,18 +253,19 @@ export function compute_local_order(
             `bond has no direction; remove duplicate sites first`,
         )
       }
-      const [unit_x, unit_y] = [deltas[slot * 3] / distance, deltas[slot * 3 + 1] / distance]
+      const unit_x = deltas[slot * 3] / distance
+      const unit_y = deltas[slot * 3 + 1] / distance
       const unit_z = deltas[slot * 3 + 2] / distance
-      const p_lm = legendre(unit_z, unit_z * unit_z)
-      let [pow_re, pow_im] = [1, 0] // (x + iy)^m
+      legendre(unit_z, unit_z * unit_z, p_lm)
+      let pow_re = 1 // (x + iy)^m
+      let pow_im = 0
       for (let order = 0; order <= degree; order++) {
         const weight = norms[order] * p_lm[order]
         q_lm[base + 2 * order] += weight * pow_re
         q_lm[base + 2 * order + 1] += weight * pow_im
-        ;[pow_re, pow_im] = [
-          pow_re * unit_x - pow_im * unit_y,
-          pow_re * unit_y + pow_im * unit_x,
-        ]
+        const next_re = pow_re * unit_x - pow_im * unit_y
+        pow_im = pow_re * unit_y + pow_im * unit_x
+        pow_re = next_re
       }
     }
     if (end > start) for (let idx = base; idx < base + stride; idx++) q_lm[idx] /= end - start

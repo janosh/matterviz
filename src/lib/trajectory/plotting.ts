@@ -431,11 +431,17 @@ export function plateau_estimate(
   }
 }
 
+// A property's config, matched exactly, else case-insensitively (Energy -> energy)
+export const property_config_for = (
+  key: string,
+  property_config: Record<string, TrajPropertyConfig>,
+): TrajPropertyConfig | undefined => property_config[key] ?? property_config[key.toLowerCase()]
+
 export function extract_label_and_unit(
   key: string,
   property_config: Record<string, TrajPropertyConfig>,
 ): { clean_label: string; unit: string; axis_group?: string } {
-  const config = property_config[key] || property_config[key.toLowerCase()]
+  const config = property_config_for(key, property_config)
   return config
     ? { clean_label: config.label, unit: config.unit, axis_group: config.axis_group }
     : { clean_label: humanize(key), unit: `` }
@@ -621,9 +627,7 @@ export function generate_axis_ranges(
       const { metadata } = series
       const key = metadata && !Array.isArray(metadata) ? metadata.property_key : undefined
       const fixed =
-        typeof key === `string`
-          ? (property_config[key] ?? property_config[key.toLowerCase()])?.range
-          : undefined
+        typeof key === `string` ? property_config_for(key, property_config)?.range : undefined
       if (!fixed) return undefined
       range = range
         ? [Math.min(range[0], fixed[0]), Math.max(range[1], fixed[1])]

@@ -22,9 +22,14 @@ export function convert_temp(value: number, from: TempUnit, target: TempUnit): n
       : (kelvin - 273.15) * (9 / 5) + 32
 }
 
-// A temperature difference in K expressed in `unit`: the same in K and °C, 9/5 larger in °F
+// Factor converting a temperature difference (an error bar, no zero offset) from one unit to
+// another: K and °C degrees are equal, °F ones 5/9 as large
+export const temp_scale = (from: TempUnit, to: TempUnit): number =>
+  (to === `°F` ? 9 / 5 : 1) / (from === `°F` ? 9 / 5 : 1)
+
+// A temperature difference in K expressed in `unit`
 export const temp_delta = (kelvin_delta: number, unit: TempUnit): number =>
-  unit === `°F` ? kelvin_delta * (9 / 5) : kelvin_delta
+  kelvin_delta * temp_scale(`K`, unit)
 
 // Defaults for phase diagram configuration
 export const PHASE_DIAGRAM_DEFAULTS = Object.freeze({

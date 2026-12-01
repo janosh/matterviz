@@ -920,26 +920,31 @@ export function resolve_color_scale(
   // a symmetric range centers on the midpoint, 0 unless set
   const midpoint = config.midpoint ?? (config.symmetric ? 0 : undefined)
   // a value's place along value_range in the type's spacing, unclamped as a midpoint may lie
-  // outside the range. Its lerp keeps an infinite place signed (d3's default gives NaN).
+  // outside the range. log's lerp keeps an infinite place signed (d3's default gives NaN).
+  // Linear is plain arithmetic, as d3's call overhead dominates per-voxel LUT lookups, with a
+  // collapsed range placing every value mid-way like d3.
   const lerp = (start: number, end: number) => (frac: number) => start + frac * (end - start)
+  const [range_start, range_end] = value_range
+  const span = range_end - range_start
   const place =
     type_name === `log`
       ? scaleLog().domain(log_color_domain(value_range)).interpolate(lerp)
       : type_name === `arcsinh`
         ? scale_arcsinh(get_arcsinh_threshold(config.type)).domain(value_range)
-        : scaleLinear().domain(value_range).interpolate(lerp)
+        : (value: number) => (span === 0 ? 0.5 : (value - range_start) / span)
   // piecewise: [range start, midpoint] -> [0, 0.5] and [midpoint, range end] -> [0.5, 1], the
   // identity without a midpoint (center 0.5). A midpoint past a range end leaves the range on
   // one palette half, starting off-center.
   const center = midpoint === undefined ? 0.5 : place(midpoint)
+  const [is_log, collapsed] = [type_name === `log`, range_start === range_end]
   const position = (value: number): number => {
     // non-positive values have no log image, so stay unmapped like NaN
-    if (Number.isNaN(value) || (type_name === `log` && value <= 0)) return NaN
-    const pos = clamp01(place(value))
+    if (Number.isNaN(value) || (is_log && value <= 0)) return NaN
+    if (midpoint === undefined) return clamp01(place(value))
     // a collapsed range has no extent to place values along, so they take the palette end
     // on their side of the midpoint
-    if (midpoint !== undefined && value_range[0] === value_range[1])
-      return 0.5 + Math.sign(value - midpoint) / 2
+    if (collapsed) return 0.5 + Math.sign(value - midpoint) / 2
+    const pos = clamp01(place(value))
     if (pos === center) return 0.5
     return pos < center ? pos / (2 * center) : 0.5 + (pos - center) / (2 * (1 - center))
   }

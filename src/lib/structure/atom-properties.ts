@@ -10,6 +10,7 @@ import type { ColorScale } from '#lib/plot/core/types.ts'
 import type { AtomColorMode } from '#lib/settings.ts'
 import { ATOM_COLOR_MODE_OPTIONS, DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
 import type { AnyStructure, Site } from '#lib/structure/index.ts'
+import { is_plain_object } from 'svelte-widgets/utils'
 import type { BondingOptions, BondingStrategy } from '#lib/structure/bonding.ts'
 import { get_orig_site_idx } from '#lib/structure/site.ts'
 import { CNA_TYPE_COLORS, CNA_TYPE_NAMES } from '#lib/structure-id/compute-cna.ts'
@@ -310,10 +311,7 @@ const is_color_scale_type = (value: unknown): value is ColorScaleType =>
   typeof value === `string` && COLOR_SCALE_TYPES.some((scale_type) => scale_type === value)
 const is_atom_color_fn = (value: unknown): value is AtomColorFn => typeof value === `function`
 const is_string_record = (value: unknown): value is Record<string, string> =>
-  typeof value === `object` &&
-  value !== null &&
-  !Array.isArray(value) &&
-  Object.values(value).every((entry) => typeof entry === `string`)
+  is_plain_object(value) && Object.values(value).every((entry) => typeof entry === `string`)
 const default_scale_type = (mode: AtomColorMode, property_key?: unknown): ColorScaleType =>
   mode === `wyckoff` ||
   mode === `selective_dynamics` ||

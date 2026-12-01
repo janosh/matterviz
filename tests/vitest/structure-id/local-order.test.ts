@@ -14,6 +14,7 @@ import {
 } from '#lib/structure-id/compute-local-order.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import { max_abs_error } from '../numeric-helpers.ts'
+import { cubic_matrix } from '../test-fixtures.ts'
 import {
   BCC_LATTICE_CONST,
   FCC_LATTICE_CONST,
@@ -402,6 +403,27 @@ describe(`solid/liquid classification`, () => {
   const fcc = make_fcc([2, 2, 2])
   const molecule = { sites: fcc.sites }
   const duplicated = { ...fcc, sites: [...fcc.sites, { ...fcc.sites[0] }] }
+  const liquid_chain = (() => {
+    const random = mulberry32(1)
+    let x_pos = 0
+    const xs = Array.from(
+      { length: 8000 },
+      () => (x_pos += FCC_NN * (1 + 0.36 * (2 * random() - 1))),
+    )
+    const matrix = cubic_matrix(x_pos + 10)
+    const sites = xs.map((x_coord) =>
+      make_site(
+        `Ar`,
+        [x_coord / matrix[0][0], 0.5, 0.5],
+        [x_coord, matrix[0][0] / 2, matrix[0][0] / 2],
+        `Ar`,
+      ),
+    )
+    return {
+      sites,
+      lattice: { matrix, pbc: [true, true, true] as const, ...compute_lattice_params(matrix) },
+    }
+  })()
   test.each([
     [fcc, { bond_threshold: 1 }, /bond_threshold must lie in \(-1, 1\), got 1/],
     [fcc, { min_solid_bonds: 0 }, /min_solid_bonds must be a positive integer, got 0/],
@@ -416,6 +438,10 @@ describe(`solid/liquid classification`, () => {
     // peak (cut at 1.93 d in sc, 2.19 d in diamond, ~28 neighbors) must not pass for it
     [with_random_displacements(make_sc([5, 5, 5]), 0.5, 3), {}, /no first peak above 1.5/],
     [with_random_displacements(make_diamond(), 0.35, 3), {}, /no first peak above 1.5/],
+    // a 1D liquid in vacuum (spacings d ± 36% at random): its shells blur with distance while
+    // g(r), the pair density over 4πr², drops as 1/r², so past the 2nd-neighbor peak it falls
+    // all the way out (measured: every one of 10 seeds at ± 34-38%; ± 32% has a minimum)
+    [liquid_chain, {}, /g\(r\) keeps falling out to 1[56]\.\d+ Å/],
   ] satisfies [AnyStructure, LocalOrderOptions, RegExp][])(
     `rejects %#: %o`,
     (structure, options, message) => {
@@ -431,6 +457,18 @@ describe(`solid/liquid classification`, () => {
   })
 
   test(`a molecule without a cell works with an explicit cutoff`, () => {
-    expect(compute_local_order(molecule, { cutoff: FCC_CUTOFF }).solid).toHaveLength(32)
+    // no periodic images: each atom counts only the cube's own atoms within the cutoff, from 3
+    // at a corner to a full 12 inside
+    const { n_neighbors, solid } = compute_local_order(molecule, { cutoff: FCC_CUTOFF })
+    const in_cutoff = molecule.sites.map(
+      ({ xyz }) =>
+        molecule.sites.filter((other) => {
+          const distance = Math.hypot(...xyz.map((coord, axis) => coord - other.xyz[axis]))
+          return distance > 0 && distance < FCC_CUTOFF
+        }).length,
+    )
+    expect([...n_neighbors]).toEqual(in_cutoff)
+    expect(spread(n_neighbors)).toEqual([3, 12])
+    expect(solid).toHaveLength(32)
   })
 })

@@ -145,6 +145,7 @@
     find_property,
     is_energy_property,
     plateau_estimate,
+    property_config_for,
     with_visible_properties,
     get_frame_step_samples,
     get_frame_time_step,
@@ -1109,15 +1110,17 @@
       ? null
       : plateau_estimate(local_order_tracker.rows, SOLID_FRACTION_KEY, plateau_fraction),
   )
-  // Once per enabling, show what a coexistence run is read by: T(t) beside the solid fraction
-  let solid_fraction_revealed = false
+  // Once per enabling, show what a coexistence run is read by: T(t) beside the solid fraction.
+  // Turning local order off restores the selection that replaced.
+  let pre_reveal_properties: { keys: string[] | undefined } | undefined
   $effect(() => {
     if (!local_order_enabled) {
-      solid_fraction_revealed = false
+      if (pre_reveal_properties) visible_properties = pre_reveal_properties.keys
+      pre_reveal_properties = undefined
       return
     }
-    if (solid_fraction_revealed || local_order_tracker.rows.length === 0) return
-    solid_fraction_revealed = true
+    if (pre_reveal_properties || local_order_tracker.rows.length === 0) return
+    pre_reveal_properties = { keys: untrack(() => visible_properties) }
     const temperature_key = untrack(
       () => find_property(session.property_rows, `temperature`)?.[0],
     )
@@ -1174,8 +1177,7 @@
     if (!property_labels) return trajectory_property_config
     const custom_config: Record<string, TrajPropertyConfig> = {}
     for (const [key, label] of Object.entries(property_labels)) {
-      const existing =
-        trajectory_property_config[key] || trajectory_property_config[key.toLowerCase()]
+      const existing = property_config_for(key, trajectory_property_config)
       // Spread the existing config so fields like axis_group survive the label override
       custom_config[key] = { ...existing, label, unit: existing?.unit || `` }
     }

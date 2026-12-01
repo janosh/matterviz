@@ -6,7 +6,7 @@ import { parse_pt_data, pt_data_extent } from './pressure-temperature/data.ts'
 import { derive_regions, interpolate_at } from './pressure-temperature/geometry.ts'
 import type { PtPhase, PtPhaseDiagramData } from './pressure-temperature/types.ts'
 import type { TempUnit } from './types.ts'
-import { convert_temp } from './utils.ts'
+import { convert_temp, temp_scale } from './utils.ts'
 
 // One phase change on heating
 export interface LadderTransition {
@@ -305,8 +305,7 @@ export function pt_ladder_row(
   })
   const from_unit = data.temperature_unit ?? `K`
   const to_unit = (temp: number) => convert_temp(temp, from_unit, temperature_unit)
-  // errors scale without the temperature zero offset
-  const sigma_factor = to_unit(1) - to_unit(0)
+  const sigma_factor = temp_scale(from_unit, temperature_unit)
   return {
     label: label ?? data.title ?? data.system ?? `P-T diagram`,
     transitions: merged.flatMap(({ temperature, sigma, phases }, idx) => {

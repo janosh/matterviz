@@ -1229,6 +1229,8 @@ test.each<[ColorScaleConfig, Vec2, number, number]>([
   [{ midpoint: 0 }, [100, 100], -5, 0],
   [{ midpoint: 0 }, [100, 100], 0, 0.5],
   [{ type: `arcsinh`, midpoint: 0 }, [1, 1], NaN, NaN],
+  [{}, [100, 100], -Infinity, 0.5], // without a midpoint, every value mid-palette
+  [{}, [0, NaN], 1, NaN], // a NaN range end maps nothing
   [{ symmetric: true }, [-50, 200], -50, 0.375], // range [-200, 200]
   [{ symmetric: true, midpoint: 10 }, [-50, 200], 10, 0.5],
   [{ type: `arcsinh`, symmetric: true }, [-50, 200], 0, 0.5],

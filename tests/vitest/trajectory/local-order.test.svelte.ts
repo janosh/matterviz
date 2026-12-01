@@ -214,6 +214,15 @@ describe(`create_local_order_tracker`, () => {
     await vi.waitFor(() => expect(shown_idx(4)).toBe(4))
     expect(requests(4)).toBe(2)
     expect(tracker.error).toBeUndefined()
+    // a frame left for a cached one fails late, or fails on display before the move: either
+    // way the cached frame shows without the other frame's error
+    await hold(1, 0, false)
+    expect([shown_idx(0), tracker.error]).toEqual([0, undefined])
+    await hold(1, null, false)
+    expect(tracker.error).toBe(`worker failed`)
+    host.frame_idx = 0
+    flushSync()
+    expect([shown_idx(0), tracker.error]).toEqual([0, undefined])
     dispose()
   })
 

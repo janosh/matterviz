@@ -493,7 +493,8 @@ describe(`measured dispersions onto the band path`, () => {
   })
 
   // moyo's own analysis of hexagonal (hcp turned in space, polar wurtzite) and centred
-  // (rhombohedral, body-centred tetragonal, C-centred orthorhombic) primitive cells: every
+  // (rhombohedral, body-centred tetragonal, C-centred orthorhombic) primitive cells, and a
+  // conventional fcc cell whose 4 centrings repeat each of moyo's 48 rotations: every
   // rotation an isometry of the reciprocal lattice, P·a the cell moyo standardizes to (its metric,
   // as moyo may turn it), and the conventional (hexagonal) T = (0, 0, 3/2) of R-3m at (½, ½, ½)
   const hexagonal = (len_a: number, len_c: number): Matrix3x3 => [
@@ -511,6 +512,7 @@ describe(`measured dispersions onto the band path`, () => {
     [`rhombohedral Bi`, dot([[2 / 3, 1 / 3, 1 / 3], [-1 / 3, 1 / 3, 1 / 3], [-1 / 3, -2 / 3, 1 / 3]], hexagonal(4.5, 11.8)), [[`Bi`, [0.234, 0.234, 0.234]], [`Bi`, [-0.234, -0.234, -0.234]]], 12, [[0, 0, 1.5], [0.5, 0.5, 0.5]]],
     [`body-centred tetragonal`, [[-1.5, 1.5, 2.5], [1.5, -1.5, 2.5], [1.5, 1.5, -2.5]], [[`Sn`, [0, 0, 0]]], 16, null],
     [`C-centred orthorhombic`, [[1.5, -2.5, 0], [1.5, 2.5, 0], [0, 0, 4]], [[`Ga`, [0, 0, 0]]], 8, null],
+    [`conventional fcc Cu`, cubic_matrix(3.6), [[`Cu`, [0, 0, 0]], [`Cu`, [0.5, 0.5, 0]], [`Cu`, [0.5, 0, 0.5]], [`Cu`, [0, 0.5, 0.5]]], 48, null],
   ])(`moyo: point group and conventional cell of %s`, async (_desc, lattice, sites, n_rotations, conv_point) => {
     const sym_data = await analyze_structure_symmetry(make_crystal(lattice, sites))
     const band_recip = reciprocal_lattice(lattice, { two_pi: true })
@@ -526,7 +528,7 @@ describe(`measured dispersions onto the band path`, () => {
     // oxfmt-ignore
     const rotated: Matrix3x3 = [[Math.cos(0.3), Math.sin(0.3), 0], [-Math.sin(0.3), Math.cos(0.3), 0], [0, 0, 1]]
     expect(() => band_basis_symmetry(sc_data, rotated, fcc_recip)).toThrow(
-      /not integer in the band structure's basis/,
+      /not integer in the band structure's basis \(an entry is 0\.46 off\)/,
     )
   })
 

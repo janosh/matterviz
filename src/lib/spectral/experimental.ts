@@ -2,6 +2,7 @@
 // parsing, the mapping of their q-points onto the band path through a cell transformation and the
 // crystal's point group, and the models' deviations from them
 import { clamp, is_plain_object } from 'svelte-widgets/utils'
+import { format_num } from 'svelte-widgets/format'
 import type { MoyoDataset } from '@spglib/moyo-wasm'
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
@@ -113,12 +114,11 @@ const round_integer_matrix = (
   lattices = `the structure and the band structure`,
 ): Matrix3x3 => {
   const rounded = matrix.map((row) => row.map((val) => Math.round(val) + 0)) as Matrix3x3 // no -0
-  const worst = Math.max(
-    ...matrix.flat().map((val, idx) => Math.abs(val - rounded.flat()[idx])),
-  )
+  const rounded_flat = rounded.flat()
+  const worst = Math.max(...matrix.flat().map((val, idx) => Math.abs(val - rounded_flat[idx])))
   if (!(worst <= INTEGER_MATRIX_TOL)) {
     throw new Error(
-      `${name} is not integer in the band structure's basis (an entry is ${worst.toPrecision(2)} off): ${lattices} must describe one lattice in one Cartesian frame`,
+      `${name} is not integer in the band structure's basis (an entry is ${format_num(worst, `.2~g`)} off): ${lattices} must describe one lattice in one Cartesian frame`,
     )
   }
   return rounded
@@ -139,6 +139,8 @@ export function band_basis_symmetry(
   // R = Lᵀ·W·L⁻ᵀ, which acts on k = Bᵀ·q as on r, so q' = B⁻ᵀ·R·Bᵀ·q
   const left = dot(transpose(inverse(recip_lattice)), transpose(structure_lattice))
   const right = dot(transpose(inverse(structure_lattice)), transpose(recip_lattice))
+  // moyo lists one operation per space-group element, so a centred cell repeats each rotation
+  // once per centring translation (fcc conventional: 192 operations, 48 rotations)
   const rotations = sym_data.operations.map(({ rotation }) => {
     const in_band_basis = dot(dot(left, math.mat3x3_from_flat_col_major(rotation)), right)
     return round_integer_matrix(in_band_basis, `A point-group rotation`)
@@ -151,7 +153,7 @@ export function band_basis_symmetry(
   )
   const band_lattice = math.reciprocal_lattice(recip_lattice, { two_pi: true })
   return {
-    rotations,
+    rotations: [...new Map(rotations.map((rot) => [rot.join(`,`), rot])).values()],
     conventional: round_integer_matrix(
       dot(conv_cart, inverse(band_lattice)),
       `The conventional cell`,

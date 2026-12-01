@@ -272,6 +272,9 @@ describe(`pt_ladder_row`, () => {
   test.each([
     [`invalid data`, { ...iron_pt_diagram, boundaries: [{ ...first, sigma_t: [1] }, ...rest] }, 1, /^Invalid P-T diagram: /],
     [`pressure outside the diagram`, iron_pt_diagram, 200, `pressure 200 is outside the diagram's range [0, 150]`],
+    [`regions missing the isobar`, { ...iron_pt_diagram, regions: [] }, 0, /^no phase region at P = 0, T = [\d.]+; pass explicit regions$/],
+    // α below 1500 K, liquid above: the α→liquid step falls on γ|δ at 1667 K
+    [`regions at odds with the boundaries`, { ...iron_pt_diagram, regions: [{ phase: `alpha`, vertices: [[0, 0], [150, 0], [150, 1500], [0, 1500]] }, { phase: `liquid`, vertices: [[0, 1500], [150, 1500], [150, 1e4], [0, 1e4]] }] }, 0, `boundary gamma|delta at T = 1667 doesn't separate the phases on either side (alpha, liquid)`],
   ] satisfies [string, PtPhaseDiagramData, number, string | RegExp][])(`%s throws`, (_label, data, pressure, message) => {
     expect(() => pt_ladder_row(data, pressure)).toThrow(message)
   })
