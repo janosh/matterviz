@@ -827,7 +827,7 @@
     --stroke: max(1.5px, 3cqw);
   }
   /* With tile plots the enlarged plot takes the inset's full height beside the color bar */
-  .periodic-table :global(.auto-colorbar-inset.with-tile-plots) {
+  .periodic-table :global(.auto-colorbar-inset:is(.with-tile-plots, .with-split-legend)) {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     place-items: center stretch;
     gap: 1em;
@@ -836,8 +836,6 @@
      declared after the tile-plot columns it overrides */
   .periodic-table :global(.auto-colorbar-inset.with-split-legend) {
     grid-template-columns: minmax(0, auto) minmax(0, 1fr);
-    place-items: center stretch;
-    gap: 1em;
   }
   .periodic-table
     :global(.auto-colorbar-inset.with-split-legend.with-tile-plots:has(> .colorbar)) {

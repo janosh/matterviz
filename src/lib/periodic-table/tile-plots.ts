@@ -421,10 +421,10 @@ export function tile_plot_marks(
       `tile_plots mixes ${used_kinds.join(` and `)} series, use one kind per table`,
     )
   const [marks, axes]: [TilePlotMarks[`marks`], TilePlotMarks[`axes`]] = [{}, {}]
-  if (lane_colors && !dumbbells.length)
-    throw new Error(`tile_plot_config.lane_colors applies only to dumbbell tile plots`)
-  if (relative && !dumbbells.length)
-    throw new Error(`tile_plot_config.relative applies only to dumbbell tile plots`)
+  const [dumbbell_only] =
+    Object.entries({ lane_colors, relative }).find(([, val]) => val) ?? []
+  if (dumbbell_only && !dumbbells.length)
+    throw new Error(`tile_plot_config.${dumbbell_only} applies only to dumbbell tile plots`)
 
   if (dumbbells.length) {
     if (color_scale)

@@ -7,7 +7,8 @@
     TileBadge,
     TileSegment,
   } from '#lib/element/index.ts'
-  import { resolve_badge, SPLIT_LAYOUTS } from '#lib/element/helpers.ts'
+  import { resolve_badge, SPLIT_LAYOUTS, SPLIT_SHAPES } from '#lib/element/helpers.ts'
+  import type { Vec2 } from '#lib/math.ts'
   import { colors } from '#lib/state.svelte.ts'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -66,8 +67,8 @@
     children?: Snippet
   } = $props()
 
-  // Segment, value-label and badge CSS classes of every split layout (SPLIT_LAYOUTS in
-  // helpers.ts says which segment counts each one serves). `rooms`: characters each label
+  // Value-label and badge CSS classes of every split layout (SPLIT_LAYOUTS in helpers.ts says
+  // which segment counts each one serves, SPLIT_SHAPES their segments' outlines). `rooms`: characters each label
   // fits at full size before it shrinks (default 7, the tile width; a bold digit is at most
   // ~0.6em, 10.8cqw at 18cqw). Labels sharing a row split it. The badge takes a spot no label
   // holds (default top-right); `crowded` is [index, room] of a label sharing its row, which
@@ -75,7 +76,6 @@
   const SPLIT_CLASSES: Record<
     SplitLayout,
     {
-      segments: string[]
       positions: string[]
       rooms?: number[]
       badge?: string
@@ -83,32 +83,27 @@
     }
   > = {
     diagonal: {
-      segments: [`diagonal-top`, `diagonal-bottom`],
       positions: [`top-left`, `bottom-right`],
       crowded: [0, 5.5],
     },
     horizontal: {
-      segments: [`horizontal-top`, `horizontal-middle`, `horizontal-bottom`],
       positions: [`bar-top-left`, `bar-middle-right`, `bar-bottom-left`],
       crowded: [0, 5.5],
     },
     // labels run up their stripes (rotated), so each fits its own stripe at full size and the
     // badge sits bottom-left under the left one
     vertical: {
-      segments: [`vertical-left`, `vertical-middle`, `vertical-right`],
       positions: [`bar-left-top`, `bar-middle-bottom`, `bar-right-top`],
       badge: `badge-bottom-left`,
       crowded: [0, 6],
     },
     quadrant: {
-      segments: [`tl`, `tr`, `bl`, `br`].map((pos) => `quadrant-${pos}`),
       positions: [`tl`, `tr`, `bl`, `br`].map((pos) => `value-quadrant-${pos}`),
       rooms: [4, 4, 4, 4],
       badge: `badge-right-center`,
     },
     // the top label is centered, so a top-right badge leaves it half the width
     triangular: {
-      segments: [`top`, `right`, `bottom`, `left`].map((pos) => `triangle-${pos}`),
       positions: [`top`, `right`, `bottom`, `left`].map((pos) => `triangle-${pos}-pos`),
       rooms: [7, 4, 7, 4],
       crowded: [0, 3.5],
@@ -161,18 +156,27 @@
   }
 
   // Resolve the split layout, warning and falling back when input is unsupported.
-  const layout_config = $derived.by(() => {
+  const layout = $derived.by((): SplitLayout | null => {
     const count = rendered_segments.length
     const layouts = SPLIT_LAYOUTS[count]
     if (!layouts) return null
     const [default_layout] = layouts
     if (split_layout === undefined || layouts.includes(split_layout))
-      return SPLIT_CLASSES[split_layout ?? default_layout]
+      return split_layout ?? default_layout
     console.warn(
       `split_layout "${split_layout}" is not valid for ${count} segments (${element.symbol}); using "${default_layout}"`,
     )
-    return SPLIT_CLASSES[default_layout]
+    return default_layout
   })
+  const layout_config = $derived(layout && SPLIT_CLASSES[layout])
+  // A segment's box: a rect as insets, which pixel-snap so neighbours meet without a
+  // hairline, other shapes as a clip-path
+  const segment_css = (shape: readonly Vec2[]): string => {
+    if (shape.length !== 4)
+      return `inset: 0; clip-path: polygon(${shape.map(([x, y]) => `${x}% ${y}%`).join(`, `)})`
+    const [[left, top], , [right, bottom]] = shape
+    return `inset: ${top}% ${100 - right}% ${100 - bottom}% ${left}%`
+  }
   const badge_spec = $derived(resolve_badge(badge))
   // characters label idx fits at full size (see SPLIT_CLASSES)
   const label_room = (idx: number): number => {
@@ -260,10 +264,11 @@
   {@render children?.()}
 
   <!-- Split backgrounds, one div per segment -->
-  {#if layout_config && has_split_background}
+  {#if layout && has_split_background}
     {#each segment_colors as color, idx (idx)}
       <div
-        class={[`segment`, layout_config.segments[idx]]}
+        class="segment"
+        style={segment_css(SPLIT_SHAPES[layout][idx])}
         style:background-color={color}
       ></div>
     {/each}
@@ -439,70 +444,9 @@
     top: calc(50% - 7cqw);
     left: 3cqw;
   }
-  /* Multi-segment backgrounds; inset sets each slice's position and size */
+  /* Multi-segment backgrounds, shaped per segment by inline styles from SPLIT_SHAPES */
   .segment {
     position: absolute;
     z-index: 1;
-  }
-  .diagonal-top,
-  .diagonal-bottom,
-  .triangle-top,
-  .triangle-right,
-  .triangle-bottom,
-  .triangle-left {
-    inset: 0;
-  }
-  /* Diagonal split (2 values) */
-  .diagonal-top {
-    clip-path: polygon(0 0, 100% 0, 0 100%);
-  }
-  .diagonal-bottom {
-    clip-path: polygon(100% 0, 100% 100%, 0 100%);
-  }
-  /* Horizontal bars (3 values) */
-  .horizontal-top {
-    inset: 0 0 66.67%;
-  }
-  .horizontal-middle {
-    inset: 33.33% 0 33.34%;
-  }
-  .horizontal-bottom {
-    inset: 66.66% 0 0;
-  }
-  /* Vertical bars (3 values) */
-  .vertical-left {
-    inset: 0 66.67% 0 0;
-  }
-  .vertical-middle {
-    inset: 0 33.34% 0 33.33%;
-  }
-  .vertical-right {
-    inset: 0 0 0 66.66%;
-  }
-  /* Triangular segments (4 values) - tips meet in center */
-  .triangle-top {
-    clip-path: polygon(0 0, 100% 0, 50% 50%);
-  }
-  .triangle-right {
-    clip-path: polygon(100% 0, 100% 100%, 50% 50%);
-  }
-  .triangle-bottom {
-    clip-path: polygon(100% 100%, 0 100%, 50% 50%);
-  }
-  .triangle-left {
-    clip-path: polygon(0 100%, 0 0, 50% 50%);
-  }
-  /* Four quadrants (4 values) */
-  .quadrant-tl {
-    inset: 0 50% 50% 0;
-  }
-  .quadrant-tr {
-    inset: 0 0 50% 50%;
-  }
-  .quadrant-bl {
-    inset: 50% 50% 0 0;
-  }
-  .quadrant-br {
-    inset: 50% 0 0 50%;
   }
 </style>

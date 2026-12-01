@@ -917,6 +917,7 @@ export function resolve_color_scale(
   const config = to_color_scale_config(color_scale)
   const value_range = resolve_value_range(config, auto_range)
   const type_name = get_scale_type_name(config.type)
+  const is_log = type_name === `log`
   // a symmetric range centers on the midpoint, 0 unless set
   const midpoint = config.midpoint ?? (config.symmetric ? 0 : undefined)
   // a value's place along value_range in the type's spacing, unclamped as a midpoint may lie
@@ -926,24 +927,22 @@ export function resolve_color_scale(
   const lerp = (start: number, end: number) => (frac: number) => start + frac * (end - start)
   const [range_start, range_end] = value_range
   const span = range_end - range_start
-  const place =
-    type_name === `log`
-      ? scaleLog().domain(log_color_domain(value_range)).interpolate(lerp)
-      : type_name === `arcsinh`
-        ? scale_arcsinh(get_arcsinh_threshold(config.type)).domain(value_range)
-        : (value: number) => (span === 0 ? 0.5 : (value - range_start) / span)
+  const place = is_log
+    ? scaleLog().domain(log_color_domain(value_range)).interpolate(lerp)
+    : type_name === `arcsinh`
+      ? scale_arcsinh(get_arcsinh_threshold(config.type)).domain(value_range)
+      : (value: number) => (span === 0 ? 0.5 : (value - range_start) / span)
   // piecewise: [range start, midpoint] -> [0, 0.5] and [midpoint, range end] -> [0.5, 1], the
   // identity without a midpoint (center 0.5). A midpoint past a range end leaves the range on
   // one palette half, starting off-center.
   const center = midpoint === undefined ? 0.5 : place(midpoint)
-  const [is_log, collapsed] = [type_name === `log`, range_start === range_end]
   const position = (value: number): number => {
     // non-positive values have no log image, so stay unmapped like NaN
     if (Number.isNaN(value) || (is_log && value <= 0)) return NaN
     if (midpoint === undefined) return clamp01(place(value))
     // a collapsed range has no extent to place values along, so they take the palette end
     // on their side of the midpoint
-    if (collapsed) return 0.5 + Math.sign(value - midpoint) / 2
+    if (range_start === range_end) return 0.5 + Math.sign(value - midpoint) / 2
     const pos = clamp01(place(value))
     if (pos === center) return 0.5
     return pos < center ? pos / (2 * center) : 0.5 + (pos - center) / (2 * (1 - center))
@@ -953,8 +952,7 @@ export function resolve_color_scale(
   // end like others under the range, so every number renders.
   const color_at = color_interpolator(config)
   const color_of_position = scaleSequential(color_at)
-  const log_floor = (value: number) =>
-    type_name === `log` && value <= 0 ? Number.MIN_VALUE : value
+  const log_floor = (value: number) => (is_log && value <= 0 ? Number.MIN_VALUE : value)
   return {
     color_fn: (value) => color_of_position(position(log_floor(value))),
     position,

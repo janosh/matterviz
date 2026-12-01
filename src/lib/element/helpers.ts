@@ -2,6 +2,7 @@
 // (which may run inside Web Workers) can import them without pulling the
 // component re-exports in ./index.ts into the worker graph.
 import { is_plain_object } from 'svelte-widgets/utils'
+import type { Vec2 } from '#lib/math.ts'
 import {
   ELEM_SYMBOLS,
   type ElementSymbol,
@@ -49,6 +50,30 @@ export const SPLIT_LAYOUTS: Readonly<Record<number, readonly SplitLayout[]>> = {
   2: [`diagonal`],
   3: [`horizontal`, `vertical`],
   4: [`quadrant`, `triangular`],
+}
+
+const rect = (x0: number, y0: number, x1: number, y1: number): Vec2[] => [
+  [x0, y0],
+  [x1, y0],
+  [x1, y1],
+  [x0, y1],
+]
+// n equal full-width stripes, top first (also SplitLegend's dumbbell lanes)
+export const split_stripes = (n_stripes: number): Vec2[][] =>
+  Array.from({ length: n_stripes }, (_, idx) =>
+    rect(0, (100 * idx) / n_stripes, 100, (100 * (idx + 1)) / n_stripes),
+  )
+const corners: Vec2[] = rect(0, 0, 100, 100)
+// Segment outlines of every split layout as polygon corners in percent of the tile (y down),
+// in segment order: ElementTile paints its segments in them, SplitLegend draws them.
+// Four-corner shapes are axis-aligned rects (corner 0 top-left, corner 2 bottom-right).
+export const SPLIT_SHAPES: Readonly<Record<SplitLayout, readonly Vec2[][]>> = {
+  diagonal: [[corners[0], corners[1], corners[3]], corners.slice(1)],
+  horizontal: split_stripes(3),
+  vertical: split_stripes(3).map((shape) => shape.map(([x, y]): Vec2 => [y, x])),
+  quadrant: [0, 50].flatMap((y0) => [0, 50].map((x0) => rect(x0, y0, x0 + 50, y0 + 50))),
+  // tips meet in the center
+  triangular: corners.map((corner, idx) => [corner, corners[(idx + 1) % 4], [50, 50]]),
 }
 
 // A tile badge as { text, title, color? }: a string is its own text, title defaults to the text

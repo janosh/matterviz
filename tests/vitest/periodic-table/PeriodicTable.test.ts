@@ -899,29 +899,25 @@ describe(`PeriodicTable`, () => {
   })
 
   describe(`multi-value heatmaps`, () => {
-    const layouts = [
-      [`diagonal-top`, `diagonal-bottom`],
-      [`horizontal-top`, `horizontal-middle`, `horizontal-bottom`],
-      [`quadrant-tl`, `quadrant-tr`, `quadrant-bl`, `quadrant-br`],
-    ]
     const hex_colors = [`#ff0000`, `#00ff00`, `#0000ff`, `#ffff00`]
     // numeric arrays map through the color scale, color arrays paint their segments verbatim
     test.each(
-      layouts.flatMap((segments) => {
-        const nums = segments.map((_cls, idx) => idx + 1)
-        const hexes = hex_colors.slice(0, segments.length)
+      [2, 3, 4].flatMap((n_segments) => {
+        const nums = Array.from({ length: n_segments }, (_unused, idx) => idx + 1)
+        const hexes = hex_colors.slice(0, n_segments)
         return [
-          { kind: `numeric`, segments, values: [nums, nums.map((num) => num * 10)] },
-          { kind: `color`, segments, values: [hexes, hexes.toReversed()] },
+          { kind: `numeric`, n_segments, values: [nums, nums.map((num) => num * 10)] },
+          { kind: `color`, n_segments, values: [hexes, hexes.toReversed()] },
         ]
       }),
-    )(`$kind arrays render $segments`, ({ kind, segments, values }) => {
+    )(`$kind arrays render $n_segments segments`, ({ kind, n_segments, values }) => {
       mount_table({ heatmap_values: values })
       const tile = doc_query(`.element-tile`)
       expect(tile.style.backgroundColor).toBe(`transparent`)
-      const segment_colors = segments.map(
-        (cls) => query(tile, `.segment.${cls}`).style.backgroundColor,
+      const segment_colors = [...tile.querySelectorAll<HTMLElement>(`.segment`)].map(
+        (segment) => segment.style.backgroundColor,
       )
+      expect(segment_colors).toHaveLength(n_segments)
       if (kind === `color`) expect(segment_colors).toEqual(values[0])
       else for (const color of segment_colors) expect([``, `transparent`]).not.toContain(color)
     })
@@ -958,7 +954,7 @@ describe(`PeriodicTable`, () => {
         `transparent`, // color array
       ])
       expect([``, `transparent`]).not.toContain(tiles[3].style.backgroundColor) // single number
-      expect(tiles[4].querySelector(`.segment.horizontal-top`)).toBeInstanceOf(HTMLElement)
+      expect(tiles[4].querySelectorAll(`.segment`)).toHaveLength(3)
       // the tooltip lists the values only when the tile hides some of their labels: colors,
       // more values than segments, or labels the tile is too small for (a container query
       // hides them; display: none stands in here). Numbers formatted like the tile labels.

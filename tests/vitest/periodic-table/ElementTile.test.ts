@@ -121,19 +121,19 @@ describe(`ElementTile`, () => {
       {
         name: `automatic diagonal`,
         value: [0, 20], // 0 is a real value and keeps its label
-        segments: [`diagonal-top`, `diagonal-bottom`],
+        segments: [`polygon(0% 0%, 100% 0%, 0% 100%)`, `polygon(100% 0%, 100% 100%, 0% 100%)`],
         positions: [`top-left`, `bottom-right`],
       },
       {
         name: `automatic horizontal`,
         value: [1, 2, 3],
-        segments: [`horizontal-top`, `horizontal-middle`, `horizontal-bottom`],
+        segments: [`0% 0% 66.67% 0%`, `33.33% 0% 33.33% 0%`, `66.67% 0% 0% 0%`],
         positions: [`bar-top-left`, `bar-middle-right`, `bar-bottom-left`],
       },
       {
         name: `automatic quadrant`,
         value: [1, 2, 3, 4],
-        segments: [`quadrant-tl`, `quadrant-tr`, `quadrant-bl`, `quadrant-br`],
+        segments: [`0% 50% 50% 0%`, `0% 0% 50% 50%`, `50% 50% 0% 0%`, `50% 0% 0% 50%`],
         positions: [
           `value-quadrant-tl`,
           `value-quadrant-tr`,
@@ -145,14 +145,19 @@ describe(`ElementTile`, () => {
         name: `explicit vertical`,
         value: [1, 2, 3],
         split_layout: `vertical`,
-        segments: [`vertical-left`, `vertical-middle`, `vertical-right`],
+        segments: [`0% 66.67% 0% 0%`, `0% 33.33% 0% 33.33%`, `0% 0% 0% 66.67%`],
         positions: [`bar-left-top`, `bar-middle-bottom`, `bar-right-top`],
       },
       {
         name: `explicit triangular`,
         value: [1, 2, 3, 4],
         split_layout: `triangular`,
-        segments: [`triangle-top`, `triangle-right`, `triangle-bottom`, `triangle-left`],
+        segments: [
+          `polygon(0% 0%, 100% 0%, 50% 50%)`,
+          `polygon(100% 0%, 100% 100%, 50% 50%)`,
+          `polygon(100% 100%, 0% 100%, 50% 50%)`,
+          `polygon(0% 100%, 0% 0%, 50% 50%)`,
+        ],
         positions: [
           `triangle-top-pos`,
           `triangle-right-pos`,
@@ -173,9 +178,14 @@ describe(`ElementTile`, () => {
           split_layout,
         })
 
-        segments.forEach((cls) =>
-          expect(document.querySelector(`.segment.${cls}`)).toBeInstanceOf(HTMLElement),
+        // rects as pixel-snapping insets, other shapes clipped (to 2 decimals)
+        const shapes = [...document.querySelectorAll<HTMLElement>(`.segment`)].map(
+          ({ style }) =>
+            (style.clipPath || style.inset).replaceAll(/\d+\.\d+/g, (num) =>
+              String(Math.round(100 * Number(num)) / 100),
+            ),
         )
+        expect(shapes).toEqual(segments)
         const labels = positions.map((cls) => doc_query(`.multi-value.${cls}`))
         expect(labels.map((label) => label.textContent)).toEqual(value.map(String))
         // the label length drives the CSS shrink that keeps e.g. 0.0000899 inside the tile

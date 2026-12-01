@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { SplitLayout } from '#lib/element/index.ts'
   import { clamp } from 'svelte-widgets/utils'
-  import { SPLIT_LAYOUTS } from '#lib/element/helpers.ts'
+  import { SPLIT_LAYOUTS, SPLIT_SHAPES, split_stripes } from '#lib/element/helpers.ts'
   import type { HTMLAttributes } from 'svelte/elements'
 
   let {
@@ -20,19 +20,6 @@
     colors?: readonly string[]
   } = $props()
 
-  // Segment outlines (SVG points) in a 100x100 box (y down), in ElementTile's paint order
-  const thirds = [0, 100 / 3, 200 / 3, 100]
-  const rect = (x0: number, y0: number, x1: number, y1: number): string =>
-    `${x0},${y0} ${x1},${y0} ${x1},${y1} ${x0},${y1}`
-  const SHAPES: Record<SplitLayout, string[]> = {
-    diagonal: [`0,0 100,0 0,100`, `100,0 100,100 0,100`],
-    horizontal: [0, 1, 2].map((idx) => rect(0, thirds[idx], 100, thirds[idx + 1])),
-    vertical: [0, 1, 2].map((idx) => rect(thirds[idx], 0, thirds[idx + 1], 100)),
-    quadrant: [0, 50].flatMap((y0) => [0, 50].map((x0) => rect(x0, y0, x0 + 50, y0 + 50))),
-    triangular: [`0,0 100,0`, `100,0 100,100`, `100,100 0,100`, `0,100 0,0`].map(
-      (edge) => `${edge} 50,50`,
-    ),
-  }
   // the label column starts this far right of the 100-wide diagram, leaders bridging the gap
   const LEADER_END = 130
 
@@ -57,18 +44,15 @@
       throw new Error(
         `SplitLegend needs one color per label (${n_labels}), got ${colors.length}`,
       )
-    const lane_y = (idx: number) => (100 * idx) / n_labels
-    const shapes =
-      layout === `lanes`
-        ? labels.map((_label, idx) => rect(0, lane_y(idx), 100, lane_y(idx + 1)))
-        : SHAPES[layout]
-    const segments = shapes.map((points, idx) => {
-      const coords = points.split(` `).map((point) => point.split(`,`).map(Number))
+    // segment outlines in a 100x100 box (y down), shared with ElementTile
+    const shapes = layout === `lanes` ? split_stripes(n_labels) : SPLIT_SHAPES[layout]
+    const segments = shapes.map((shape, idx) => {
       const [cx, cy] = [0, 1].map(
-        (axis) => coords.reduce((sum, point) => sum + point[axis], 0) / coords.length,
+        (axis) => shape.reduce((sum, point) => sum + point[axis], 0) / shape.length,
       )
-      const ys = coords.map(([, y]) => y)
+      const ys = shape.map(([, y]) => y)
       const [y_min, y_max] = [Math.min(...ys), Math.max(...ys)]
+      const points = shape.map((point) => point.join(`,`)).join(` `)
       return { idx, label: labels[idx], points, cx, cy, y_min, y_max }
     })
     const rows = segments

@@ -330,12 +330,9 @@
 <p>
   Signed melting point errors (model − experiment, K) of three made-up models.
   <code>{`color_scale: { symmetric: true }`}</code> centers the diverging palette on 0 with
-  equal reach both ways (<code>midpoint</code> centers it on any value without widening the
-  range) and
-  <code>palette_range: [1, 0]</code> flips RdBu so overestimates are red.
-  <code>split_labels</code> names each tile segment in a legend beside the color bar, and
-  <code>tile_badges</code> flag elements whose reference value needs a caveat (hover them). The actinide
-  placeholder tile is gray: no actinide has a value.
+  equal reach both ways and <code>palette_range: [1, 0]</code> flips RdBu so overestimates are
+  red. <code>split_labels</code> name the tile segments in a legend and
+  <code>tile_badges</code> flag values with a caveat (hover them).
 </p>
 
 <LazyMount label="Model errors heatmap" height="500px">
@@ -352,13 +349,9 @@
 
 <p>
   Dumbbell tile plots (<code>{`{ anchor, values }`}</code>) draw the experimental melting point
-  as a vertical tick and each model's prediction as a dot, one lane per model.
-  <code>relative: true</code> plots prediction − experiment, so every tick sits mid-tile and
-  all tiles share one ±300 K error axis: a line's length and direction show the error. Errors
-  past
-  <code>x_range</code> end in a chevron at the tile edge. <code>split_labels</code> names the lanes
-  (top to bottom) in a legend drawn in the lane colors. Hover a tile for its values, or to enlarge
-  it with its error axis.
+  as a tick and each model's prediction as a dot, one lane per model.
+  <code>relative: true</code> plots prediction − experiment on one shared ±300 K axis; errors
+  past <code>x_range</code> end in a chevron at the tile edge. Hover a tile for its values.
 </p>
 
 <LazyMount label="Model prediction dumbbells" height="500px">
