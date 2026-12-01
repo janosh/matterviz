@@ -109,8 +109,9 @@
   solid/liquid label (solid when most of its neighbors' normalized <code>ql</code> vectors
   overlap its own by more than 0.7), computed per frame in a worker with one neighbor radius,
   bond count and degree for the whole run (frame 1's first g(r) minimum, a majority of its
-  median shell, and l = 4 for open shells of at most 6 neighbors such as simple cubic, rock
-  salt and diamond, else l = 6, unless set). A sampled sweep adds the <em>solid fraction</em>
+  median shell, and l = 3 for tetrahedral shells such as diamond, l = 4 for open shells of at
+  most 6 neighbors such as simple cubic and rock salt, else l = 6, unless set). A sampled sweep
+  adds the <em>solid fraction</em>
   to the plot beside the temperature, and the settings report the temperature plateau (mean and standard
   deviation σ over the final 25% of frames), which in an NPH coexistence run estimates the model's
   melting point as long as both phases survive (a warning says when one did not). Click the plot

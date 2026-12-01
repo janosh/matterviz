@@ -39,7 +39,10 @@ export const SOLID_FRACTION_KEY = `solid_fraction`
 // thermal fcc near 0.45-0.55 (Lechner & Dellago 2008, Fig. 3), bcc and hcp in between. q̄4
 // (measured, 5th-95th percentiles at 0.07 d Gaussian noise): sc 0.62-0.72, diamond 0.46-0.49,
 // an EMT Cu liquid or ideal gas cut at a 6-neighbor shell 0.1-0.3 (0.45 for the gas's tail).
+// q̄3 (measured on MACE-MP-0 Si, 5th-95th percentiles): diamond at 1518 K 0.53-0.72 (ideal
+// 0.745), the 2024 K liquid cut at the crystal's shell 0.08-0.28.
 const Q_BAR_COLOR_RANGES: Record<SteinhardtDegree, [number, number]> = {
+  3: [0.1, 0.7],
   4: [0.1, 0.7],
   6: [0.1, 0.5],
 }

@@ -2118,7 +2118,7 @@
               </SettingsGroup>
               <SettingsGroup title="Local order" open={local_order !== `off`}>
                 <label
-                  title="Steinhardt q̄ (Lechner-Dellago; degree 4 when frame 1's median atom has at most 6 neighbors, as in simple cubic, rock salt and diamond, else 6) or the ten Wolde-Frenkel solid/liquid label of every atom, computed per frame in a worker; also plots the solid fraction of sampled frames"
+                  title="Steinhardt q̄ (Lechner-Dellago; degree from frame 1's median shell: 3 for tetrahedral shells of at most 4 neighbors as in diamond, 4 for at most 6 as in simple cubic and rock salt, else 6) or the ten Wolde-Frenkel solid/liquid label of every atom, computed per frame in a worker; also plots the solid fraction of sampled frames"
                 >
                   Color atoms by
                   <select bind:value={local_order}>

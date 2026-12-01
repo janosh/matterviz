@@ -78,6 +78,16 @@ describe(`Steinhardt order of ideal lattices`, () => {
         for (const values of [result.q_l, result.q_l_bar])
           expect(max_abs_error(values, constant(crystal.sites.length, reference))).toBeLessThan(1e-5)
       }
+      // diamond's tetrahedron is its own inverse only at even l: at l = 3 the two sublattices
+      // carry opposite q_3m (q3 = √5/3 exactly, measured error 1e-16), which the parity sign in
+      // q̄ and in the bond product undoes (without it q̄3 = 3/5 q3 and no bond is solid-like)
+      if (_name === `diamond`) {
+        const at_l3 = compute_local_order(crystal, { cutoff, degree: 3 })
+        const tetrahedron_q3 = constant(64, Math.sqrt(5) / 3)
+        for (const values of [at_l3.q_l, at_l3.q_l_bar])
+          expect(max_abs_error(values, tetrahedron_q3)).toBeLessThan(1e-12)
+        expect(at_l3.n_solid_bonds).toEqual(at_l3.n_neighbors)
+      }
       const result = compute_local_order(crystal, { cutoff })
       // every bond of an ideal lattice is solid-like, so the default label (a strict majority of
       // the shell) calls every atom solid, the 6-neighbor sc included...
@@ -140,15 +150,15 @@ describe(`rdf_first_minimum`, () => {
   // hot frames (a cold bcc cut at 1.08 d classified 0.1 d frames only 73% solid). A thermal frame
   // classified with the ideal lattice's radius stays all solid (measured >= 0.9 for sc at 0.1 d,
   // 1 elsewhere) under the default min_solid_bonds, a strict majority of the median shell (a
-  // fixed 7 labeled every sc and diamond atom liquid) and the default degree, 4 for the open
-  // shells of diamond and sc.
+  // fixed 7 labeled every sc and diamond atom liquid) and the default degree, 3 for diamond's
+  // tetrahedral shell and 4 for sc's octahedral one.
   // oxfmt-ignore
   test.each([
     // name, crystal, d, cutoff / d between, neighbors, default min_solid_bonds, degree
     [`fcc`, make_fcc([4, 4, 4]), FCC_NN, [1.1, 1.38], 12, 7, 6],
     [`hcp`, make_hcp([4, 4, 3]), 3.209, [1.1, 1.38], 12, 7, 6],
     [`bcc 8 + 6 nn`, make_bcc([5, 5, 5]), BCC_NN, [1.2, 1.55], 14, 8, 6],
-    [`diamond`, make_diamond(), DIAMOND_NN, [1.1, 1.55], 4, 3, 4],
+    [`diamond`, make_diamond(), DIAMOND_NN, [1.1, 1.55], 4, 3, 3],
     [`sc (rock salt, species aside)`, make_sc([5, 5, 5]), 3.35, [1.1, 1.35], 6, 4, 4],
   ] as const)(
     `%s: ideal and thermal frames are cut after the same shell`,
@@ -203,14 +213,14 @@ describe(`rdf_first_minimum`, () => {
   })
 
   test(`an ideal gas has no first peak`, () => {
-    // Its g(r) has no peak above 1.5 past 0.6 s; noise in the few pairs at shorter range would
-    // pass for one (measured: all 120 of these boxes throw, while peaks in r < 0.6 s gave 14-40 of
-    // 40 boxes a radius). A 32-atom box still gets one in ~5% of seeds, a 4-atom box (a crystal
-    // with a random basis) nearly always.
+    // Its g(r) has no peak 4 standard deviations of its own shot noise above 1 past 0.6 s; noise
+    // in the few pairs at shorter range would pass for one (measured: all 120 of these boxes
+    // throw, while peaks in r < 0.6 s gave 14-40 of 40 boxes a radius). A 32-atom box still gets
+    // one in ~5% of seeds, a 4-atom box (a crystal with a random basis) nearly always.
     for (const n_cells of [3, 4, 5]) {
       for (let seed = 1; seed <= 40; seed++) {
         const gas = gas_above(make_fcc([n_cells, n_cells, n_cells]), seed)
-        expect(() => rdf_first_minimum(gas)).toThrow(/no first peak above 1.5/)
+        expect(() => rdf_first_minimum(gas)).toThrow(/no first peak 4 standard deviations/)
       }
     }
   })
@@ -358,36 +368,64 @@ describe(`solid/liquid classification`, () => {
   })
   // Thermal open lattices: at l = 6 thermal noise scrambles the octahedral shell of sc and rock
   // salt (measured over 3 seeds of 1000-atom cells: 97%, 42%, 4% solid at σ = 0.05, 0.07,
-  // 0.09 d), while at l = 4 they stay solid (100%, 100%, 97%); diamond reads 90% / 49% at
-  // l = 6 and 97% / 75% at l = 4 (σ = 0.07 / 0.09 d). Bounds leave room for 216-atom cells.
-  // The shell is the ideal lattice's, as a run's cold frame 1 resolves it: g(r) of these hot
-  // frames alone has no first peak above 1.5 for sc at 0.09 d and diamond at 0.07 d.
+  // 0.09 d), while at l = 4 they stay solid (100%, 100%, 97%). Diamond's tetrahedral shell
+  // carries its signal at l = 3 (q3 = 0.75, q4 = 0.51, q6 = 0.63): measured over 3 seeds of
+  // 216-atom cells at σ = 0.07 / 0.09 / 0.11 d, 99.5-100% / 98.6-99.5% / 93-97% solid at l = 3,
+  // 97-99% / 76-87% / 45-55% at l = 4 and 90-94% / 46-63% / 14-29% at l = 6. A MACE-MP-0 Si
+  // crystal at 1518 K (0.9 T_m, correlated motion, RMS displacement 0.10 d per axis) reads 99%
+  // solid at l = 3 and 66% at l = 4. Bounds leave room for 216-atom cells.
+  // The shell is the ideal lattice's, as a run's cold frame 1 resolves it.
   // oxfmt-ignore
   test.each([
-    // name, σ / d, crystal, d, min solid fraction at the default degree 4, max at l = 6
-    [`sc`, 0.07, make_sc([6, 6, 6]), 3.35, 0.95, 0.6],
-    [`sc`, 0.09, make_sc([6, 6, 6]), 3.35, 0.9, 0.2],
-    [`rock salt`, 0.07, rock_salt, 2.82, 0.95, 0.6],
-    [`diamond`, 0.07, make_diamond(), DIAMOND_NN, 0.9, 1],
+    // name, σ / d, crystal, d, default degree, its min solid fraction, next degree up, its max
+    [`sc`, 0.07, make_sc([6, 6, 6]), 3.35, 4, 0.95, 6, 0.6],
+    [`sc`, 0.09, make_sc([6, 6, 6]), 3.35, 4, 0.9, 6, 0.2],
+    [`rock salt`, 0.07, rock_salt, 2.82, 4, 0.95, 6, 0.6],
+    [`diamond`, 0.07, make_diamond(), DIAMOND_NN, 3, 0.98, 4, 1],
+    [`diamond`, 0.09, make_diamond(), DIAMOND_NN, 3, 0.95, 4, 0.9],
+    [`diamond`, 0.11, make_diamond(), DIAMOND_NN, 3, 0.9, 4, 0.6],
   ] as const)(
     `%s with Gaussian noise σ = %s d reads solid at the default degree`,
-    (_name, sigma, crystal, nn, min_fraction, max_l6_fraction) => {
+    (_name, sigma, crystal, nn, degree, min_fraction, next_degree, max_next_fraction) => {
       const cutoff = rdf_first_minimum(crystal)
       for (const seed of [1, 2]) {
         const frame = with_gaussian_noise(crystal, sigma * nn, seed)
         const result = compute_local_order(frame, { cutoff })
-        expect(result.degree).toBe(4)
+        expect(result.degree).toBe(degree)
         expect(result.solid_fraction).toBeGreaterThanOrEqual(min_fraction)
-        const at_l6 = compute_local_order(frame, { cutoff, degree: 6 })
-        expect(at_l6.solid_fraction).toBeLessThanOrEqual(max_l6_fraction)
+        const at_next = compute_local_order(frame, { cutoff, degree: next_degree })
+        expect(at_next.solid_fraction).toBeLessThanOrEqual(max_next_fraction)
       }
     },
   )
 
-  // An ideal gas (more disordered than any liquid; an EMT Cu liquid measured 0-0.4% solid at
-  // either degree) cut at a 6-neighbor shell, where the default degree is 4, or a 12-neighbor
-  // one (degree 6): measured 0.05% and 0% solid over ten 864-atom boxes
+  // The species-blind g(r) of a binary crystal dilutes its unlike-neighbor peak with the like
+  // pairs: hot rock salt peaks below the 1.5 that used to be required (MACE-MP-0 NaCl, 512
+  // atoms: 1.50-1.56 at 967 K, so 1 of 11 frames threw, and 1.29-1.37 as a liquid at 1290 K,
+  // where every frame threw), yet far above the shot noise of its pair count
   test.each([
+    [0.09, 0.85],
+    [0.1, 0.8],
+  ])(`hot rock salt (σ = %s d) resolves its own first shell`, (sigma, min_fraction) => {
+    for (const seed of [1, 2]) {
+      const frame = with_gaussian_noise(rock_salt, sigma * 2.82, seed)
+      const { cutoff, degree, n_neighbors, solid_fraction } = compute_local_order(frame)
+      expect(cutoff / 2.82).toBeGreaterThan(1.1)
+      expect(cutoff / 2.82).toBeLessThan(1.35)
+      expect(degree).toBe(4)
+      expect(n_neighbors.toSorted()[n_neighbors.length >> 1]).toBe(6)
+      expect(solid_fraction).toBeGreaterThan(min_fraction)
+    }
+  })
+
+  // An ideal gas (more disordered than any liquid; an EMT Cu liquid measured 0-0.4% solid at
+  // degrees 4 and 6) cut at a 6-neighbor shell, where the default degree is 4, or a 12-neighbor
+  // one (degree 6): measured 0.05% and 0% solid over ten 864-atom boxes. Cut at a 4-neighbor
+  // shell it shows no tetrahedral order (0.1-0.5% solid at l = 3 over five boxes), so it keeps
+  // l = 4 like molten NaCl, whose median atom has 4 neighbors: resolved to l = 3, a run's liquid
+  // frame 1 would label the rock salt it freezes into (centrosymmetric shells, q3 = 0) liquid.
+  test.each([
+    [0.877, 4],
     [0.99, 4],
     [1.26, 6],
   ] as const)(`an ideal gas cut at %s d stays liquid at degree %i`, (cutoff_nn, degree) => {
@@ -434,10 +472,10 @@ describe(`solid/liquid classification`, () => {
     [molecule, {}, /pass a cutoff instead/],
     // a cutoff inside the nearest-neighbor distance would label the few close pairs solid
     [fcc, { cutoff: 0.9 * FCC_NN }, /median atom has 0 neighbors within 2.3 Å, too few/],
-    // so hot (0.15 d per axis) the 1st shell's g(r) peak sinks below 1.5: the taller 2nd-shell
-    // peak (cut at 1.93 d in sc, 2.19 d in diamond, ~28 neighbors) must not pass for it
-    [with_random_displacements(make_sc([5, 5, 5]), 0.5, 3), {}, /no first peak above 1.5/],
-    [with_random_displacements(make_diamond(), 0.35, 3), {}, /no first peak above 1.5/],
+    // so hot (0.15-0.17 d per axis) the 1st shell's g(r) peak sinks into the noise: the taller
+    // 2nd-shell peak (cut at 1.93 d in sc, 2.19 d in diamond, ~28 neighbors) must not pass for it
+    [with_random_displacements(make_sc([5, 5, 5]), 0.5, 3), {}, /no first peak 4 standard/],
+    [with_random_displacements(make_diamond(), 0.4, 3), {}, /no first peak 4 standard/],
     // a 1D liquid in vacuum (spacings d ± 36% at random): its shells blur with distance while
     // g(r), the pair density over 4πr², drops as 1/r², so past the 2nd-neighbor peak it falls
     // all the way out (measured: every one of 10 seeds at ± 34-38%; ± 32% has a minimum)
@@ -449,10 +487,10 @@ describe(`solid/liquid classification`, () => {
     },
   )
 
-  test(`rejects a degree other than 4 or 6`, () => {
-    // @ts-expect-error only 4 and 6 are implemented
+  test(`rejects a degree other than 3, 4 or 6`, () => {
+    // @ts-expect-error only 3, 4 and 6 are implemented
     expect(() => compute_local_order(fcc, { degree: 8 })).toThrow(
-      /degree must be one of 4, 6, got 8/,
+      /degree must be one of 3, 4, 6, got 8/,
     )
   })
 

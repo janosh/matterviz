@@ -9,7 +9,10 @@
 // open lattices: at Lindemann-level noise (Gaussian σ = 0.07 d per axis) simple cubic and rock
 // salt read 42% solid at l = 6 and 100% at l = 4, where their octahedral shell carries its
 // signal (q4 = 0.76, q6 = 0.35), and diamond 90% vs 97%; fcc, hcp and bcc collapse at l = 4
-// (68%, 1%, 0%). So the default degree is 4 for a median shell of at most 6 neighbors, else 6.
+// (68%, 1%, 0%). Diamond's tetrahedral shell carries its signal at the odd l = 3 (q3 = 0.75,
+// q4 = 0.51): a MACE-MP-0 Si crystal at 1518 K (0.9 T_m) reads 99% solid at l = 3, 66% at l = 4
+// and 48% at l = 6. So the default degree is 3 for a median shell of at most 4 neighbors that
+// shows tetrahedral order, 4 for at most 6, else 6.
 //
 // Lechner & Dellago, JCP 129, 114707 (2008) average the q_lm over the atom and its neighbors
 // before taking the norm, which narrows the crystal and liquid distributions until they barely
@@ -19,8 +22,10 @@
 //
 // The solid/liquid label is the ten Wolde-Frenkel solid-like bond count (ten Wolde,
 // Ruiz-Montero & Frenkel, JCP 104, 9932 (1996)): bond i-j is solid-like when the normalized
-// q_l vectors align, Re Σ_m q_lm(i) q*_lm(j) / (|q_l(i)| |q_l(j)|) > bond_threshold, and an atom
-// with at least min_solid_bonds such bonds is solid.
+// q_l vectors align, (-1)^l Re Σ_m q_lm(i) q*_lm(j) / (|q_l(i)| |q_l(j)|) > bond_threshold, and
+// an atom with at least min_solid_bonds such bonds is solid. The sign is the parity of Y_lm: at
+// odd l an atom whose shell is the inverse of its neighbor's (the two sublattices of diamond)
+// has minus that neighbor's q_lm. It enters the q̄_lm average the same way.
 //
 // Neighbors are every site within one radius: the caller's, else the first minimum of g(r).
 import { compute_lattice_params } from '#lib/math.ts'
@@ -36,12 +41,17 @@ import {
 import { site_count } from '#lib/structure/site.ts'
 import { has_usable_lattice, lattice_unavailable_reason } from '#lib/structure/validation.ts'
 
-// rdf_first_minimum: the smallest smoothed g(r) that counts as the first coordination peak
-// (simple liquids peak at g ~ 2-3 near melting, crystals far higher); the radius, in units of the
-// mean atomic spacing s, it is looked for from (nearest neighbors sit at 0.87 s in diamond up to
-// 1.12 s in close packing, while closer in, the few pairs of a disordered sample are noise that
-// passed for a peak in a third to all of 40 ideal-gas boxes); the smoothing width σ in units of s
-const MIN_FIRST_PEAK = 1.5
+// rdf_first_minimum: how far above the uncorrelated g = 1 the smoothed g(r) must rise to count as
+// the first coordination peak, in standard deviations of an ideal gas's smoothed g(r) at that
+// radius (1 / sqrt(pairs under the smoothing kernel): 0.12 for 108 atoms at 0.6 s, 0.04 for 512
+// at 0.85 s). A fixed g > 1.5 threw on a molten salt, whose unlike-ion peak is diluted by the
+// like pairs in the species-blind g(r): MACE-MP-0 NaCl, 512 atoms, peaks at 1.29-1.37 as a
+// liquid at 1290 K and 1.50-1.56 as a crystal at 967 K (simple liquids peak at 2-3). The radius,
+// in units of the mean atomic spacing s, the peak is looked for from (nearest neighbors sit at
+// 0.87 s in diamond up to 1.12 s in close packing, while closer in, the few pairs of a
+// disordered sample are noise that passed for a peak in a third to all of 40 ideal-gas boxes);
+// the smoothing width σ in units of s
+const MIN_PEAK_SIGMAS = 4
 const MIN_PEAK_RADIUS = 0.6
 const SMOOTHING = 0.075
 // Vacuum (a slab, a cluster in a box) inflates the mean spacing past the atoms' own: s is capped
@@ -53,8 +63,10 @@ export interface LocalOrderOptions {
   // Neighbor shell radius in Å. Default: rdf_first_minimum of the structure. For a trajectory,
   // resolve it once (on one frame) and pass it to every frame so all share the same shell.
   cutoff?: number
-  // Steinhardt degree l. Default: 4 when the median atom has at most OPEN_SHELL_MAX neighbors
-  // (simple cubic, rock salt, diamond), else 6. For a trajectory, resolve it once, like cutoff.
+  // Steinhardt degree l. Default: 3 when the median atom has at most TETRAHEDRAL_SHELL_MAX
+  // neighbors (diamond) and at least MIN_TETRAHEDRAL_SOLID of the atoms read solid at it, 4 up
+  // to OPEN_SHELL_MAX (simple cubic, rock salt), else 6. For a trajectory, resolve it once,
+  // like cutoff.
   degree?: SteinhardtDegree
   // Normalized q_l·q_l above which a bond counts as solid-like, default 0.7
   bond_threshold?: number
@@ -86,15 +98,24 @@ export interface LocalOrderResult {
 // = sqrt((l-m)! / (l+m)!). Only m >= 0 is stored, as (re, im) pairs: Y_{l,-m} =
 // (-1)^m conj(Y_lm), so a sum over m = -l..l doubles the m > 0 terms and the imaginary parts of
 // those products cancel.
-export const STEINHARDT_DEGREES = [4, 6] as const
+export const STEINHARDT_DEGREES = [3, 4, 6] as const
 export type SteinhardtDegree = (typeof STEINHARDT_DEGREES)[number]
-// Largest median shell that gets l = 4: sc and rock salt (6), diamond (4); bcc's 8 nearest
-// neighbors alone already read better at l = 6
+// Largest median shells that get l = 3 (diamond's 4, graphite's 3) and l = 4 (sc and rock salt,
+// 6); bcc's 8 nearest neighbors alone already read better at l = 6
+const TETRAHEDRAL_SHELL_MAX = 4
+// Solid fraction at l = 3 below which a sparse shell is not taken for a tetrahedral crystal
+const MIN_TETRAHEDRAL_SOLID = 0.1
 const OPEN_SHELL_MAX = 6
 const factorial = (num: number): number => (num > 1 ? num * factorial(num - 1) : 1)
 // P̃_l^m(z) for m = 0..l, written into `out` (z2 = z²)
 const LEGENDRE: Record<SteinhardtDegree, (z: number, z2: number, out: Float64Array) => void> =
   {
+    3: (z, z2, out) => {
+      out[0] = (z * (5 * z2 - 3)) / 2
+      out[1] = (-3 / 2) * (5 * z2 - 1)
+      out[2] = 15 * z
+      out[3] = -15
+    },
     4: (z, z2, out) => {
       out[0] = ((35 * z2 - 30) * z2 + 3) / 8
       out[1] = (-5 / 2) * z * (7 * z2 - 3)
@@ -181,12 +202,20 @@ export function rdf_first_minimum(
   )
   const smooth = gaussian_kernel_smooth(radii, g_r, SMOOTHING * spacing)
   const from_bin = Math.round((MIN_PEAK_RADIUS * spacing) / bin_size)
-  const shell = first_shell(smooth, MIN_FIRST_PEAK, from_bin)
-  if (!shell) {
+  const shell = first_shell(smooth, 1, from_bin)
+  // Pairs of an ideal gas under the kernel (width 2 sqrt(π) σ) at the peak: their shot noise is
+  // what a real peak has to clear
+  const kernel_pairs = (radius: number) =>
+    (n_atoms ** 2 * 4 * Math.PI * radius ** 2 * Math.sqrt(Math.PI) * SMOOTHING * spacing) /
+    volume
+  if (
+    !shell ||
+    !(smooth[shell.peak] > 1 + MIN_PEAK_SIGMAS / Math.sqrt(kernel_pairs(radii[shell.peak])))
+  ) {
     return fail(
-      `g(r) has no first peak above ${MIN_FIRST_PEAK} between ` +
-        `${format_num(MIN_PEAK_RADIUS * spacing)} and ${format_num(r_max)} Å (a gas, or a crystal ` +
-        `so hot its shells blur), so there is no shell to cut at`,
+      `g(r) has no first peak ${MIN_PEAK_SIGMAS} standard deviations above an ideal gas's ` +
+        `between ${format_num(MIN_PEAK_RADIUS * spacing)} and ${format_num(r_max)} Å (a gas, a ` +
+        `crystal so hot its shells blur, or too few atoms to tell), so there is no shell to cut at`,
     )
   }
   if (!shell.min) return fail(`g(r) keeps falling out to ${format_num(r_max)} Å`)
@@ -233,86 +262,105 @@ export function compute_local_order(
         `few to tell solid from liquid; raise the cutoff or pass min_solid_bonds`,
     )
   }
-  const degree = options.degree ?? (median_neighbors <= OPEN_SHELL_MAX ? 4 : 6)
-  const [stride, legendre, norms] = [
-    2 * (degree + 1),
-    LEGENDRE[degree],
-    harmonic_norms(degree),
-  ]
-  const p_lm = new Float64Array(degree + 1)
-
-  // q_lm(i): mean of Y_lm over the bonds
-  const q_lm = new Float64Array(n_atoms * stride)
-  for (let atom = 0; atom < n_atoms; atom++) {
-    const [start, end, base] = [offsets[atom], offsets[atom + 1], atom * stride]
-    for (let slot = start; slot < end; slot++) {
-      const distance = distances[slot]
-      if (!(distance > 0)) {
-        fail(
-          `sites ${atom} and ${neighbors[slot]} coincide (distance ${distance}), so their ` +
-            `bond has no direction; remove duplicate sites first`,
-        )
-      }
-      const unit_x = deltas[slot * 3] / distance
-      const unit_y = deltas[slot * 3 + 1] / distance
-      const unit_z = deltas[slot * 3 + 2] / distance
-      legendre(unit_z, unit_z * unit_z, p_lm)
-      let pow_re = 1 // (x + iy)^m
-      let pow_im = 0
-      for (let order = 0; order <= degree; order++) {
-        const weight = norms[order] * p_lm[order]
-        q_lm[base + 2 * order] += weight * pow_re
-        q_lm[base + 2 * order + 1] += weight * pow_im
-        const next_re = pow_re * unit_x - pow_im * unit_y
-        pow_im = pow_re * unit_y + pow_im * unit_x
-        pow_re = next_re
-      }
-    }
-    if (end > start) for (let idx = base; idx < base + stride; idx++) q_lm[idx] /= end - start
-  }
-  // q̄_lm(i): mean of q_lm over the atom and its neighbors (periodic images of a site carry that
-  // site's q_lm, so a small cell's self-images count like any other neighbor)
-  const bar_lm = q_lm.slice()
-  for (let atom = 0; atom < n_atoms; atom++) {
-    const base = atom * stride
-    for (let slot = offsets[atom]; slot < offsets[atom + 1]; slot++) {
-      const nb_base = neighbors[slot] * stride
-      for (let idx = 0; idx < stride; idx++) bar_lm[base + idx] += q_lm[nb_base + idx]
-    }
-    for (let idx = base; idx < base + stride; idx++) bar_lm[idx] /= n_neighbors[atom] + 1
-  }
-  const norm_l = (blocks: Float64Array) =>
-    Float64Array.from({ length: n_atoms }, (_unused, atom) =>
-      n_neighbors[atom] > 0
-        ? Math.sqrt(dot_q_l(stride, blocks, atom * stride, blocks, atom * stride))
-        : NaN,
-    )
-  const [q_l, q_l_bar] = [norm_l(q_lm), norm_l(bar_lm)]
-
-  // Solid-like bonds: q_lm(i)·q_lm(j) > bond_threshold q_l(i) q_l(j); NaN (no neighbors) or
-  // zero norms fail the comparison
   const min_bonds = min_solid_bonds ?? Math.floor(median_neighbors / 2) + 1
-  const n_solid_bonds = new Int32Array(n_atoms)
-  const solid = new Uint8Array(n_atoms)
-  let n_solid = 0
-  for (let atom = 0; atom < n_atoms; atom++) {
-    for (let slot = offsets[atom]; slot < offsets[atom + 1]; slot++) {
-      const other = neighbors[slot]
-      const dot = dot_q_l(stride, q_lm, atom * stride, q_lm, other * stride)
-      if (dot > bond_threshold * q_l[atom] * q_l[other]) n_solid_bonds[atom]++
+  const classify = (degree: SteinhardtDegree): LocalOrderResult => {
+    // Y_lm(-r̂) = (-1)^l Y_lm(r̂): at odd l an atom whose shell is the inverse of its neighbor's
+    // (the two sublattices of diamond) has minus its q_lm, so the neighbor's enter with this sign
+    const parity = degree % 2 === 0 ? 1 : -1
+    const [stride, legendre, norms] = [
+      2 * (degree + 1),
+      LEGENDRE[degree],
+      harmonic_norms(degree),
+    ]
+    const p_lm = new Float64Array(degree + 1)
+
+    // q_lm(i): mean of Y_lm over the bonds
+    const q_lm = new Float64Array(n_atoms * stride)
+    for (let atom = 0; atom < n_atoms; atom++) {
+      const [start, end, base] = [offsets[atom], offsets[atom + 1], atom * stride]
+      for (let slot = start; slot < end; slot++) {
+        const distance = distances[slot]
+        if (!(distance > 0)) {
+          fail(
+            `sites ${atom} and ${neighbors[slot]} coincide (distance ${distance}), so their ` +
+              `bond has no direction; remove duplicate sites first`,
+          )
+        }
+        const unit_x = deltas[slot * 3] / distance
+        const unit_y = deltas[slot * 3 + 1] / distance
+        const unit_z = deltas[slot * 3 + 2] / distance
+        legendre(unit_z, unit_z * unit_z, p_lm)
+        let pow_re = 1 // (x + iy)^m
+        let pow_im = 0
+        for (let order = 0; order <= degree; order++) {
+          const weight = norms[order] * p_lm[order]
+          q_lm[base + 2 * order] += weight * pow_re
+          q_lm[base + 2 * order + 1] += weight * pow_im
+          const next_re = pow_re * unit_x - pow_im * unit_y
+          pow_im = pow_re * unit_y + pow_im * unit_x
+          pow_re = next_re
+        }
+      }
+      if (end > start)
+        for (let idx = base; idx < base + stride; idx++) q_lm[idx] /= end - start
     }
-    solid[atom] = n_solid_bonds[atom] >= min_bonds ? 1 : 0
-    n_solid += solid[atom]
+    // q̄_lm(i): mean of q_lm over the atom and its neighbors, theirs times the parity (periodic
+    // images of a site carry that site's q_lm, so a small cell's self-images count like any other
+    // neighbor)
+    const bar_lm = q_lm.slice()
+    for (let atom = 0; atom < n_atoms; atom++) {
+      const base = atom * stride
+      for (let slot = offsets[atom]; slot < offsets[atom + 1]; slot++) {
+        const nb_base = neighbors[slot] * stride
+        for (let idx = 0; idx < stride; idx++)
+          bar_lm[base + idx] += parity * q_lm[nb_base + idx]
+      }
+      for (let idx = base; idx < base + stride; idx++) bar_lm[idx] /= n_neighbors[atom] + 1
+    }
+    const norm_l = (blocks: Float64Array) =>
+      Float64Array.from({ length: n_atoms }, (_unused, atom) =>
+        n_neighbors[atom] > 0
+          ? Math.sqrt(dot_q_l(stride, blocks, atom * stride, blocks, atom * stride))
+          : NaN,
+      )
+    const [q_l, q_l_bar] = [norm_l(q_lm), norm_l(bar_lm)]
+
+    // Solid-like bonds: parity q_lm(i)·q_lm(j) > bond_threshold q_l(i) q_l(j); NaN (no neighbors)
+    // or zero norms fail the comparison
+    const n_solid_bonds = new Int32Array(n_atoms)
+    const solid = new Uint8Array(n_atoms)
+    let n_solid = 0
+    for (let atom = 0; atom < n_atoms; atom++) {
+      for (let slot = offsets[atom]; slot < offsets[atom + 1]; slot++) {
+        const other = neighbors[slot]
+        const dot = parity * dot_q_l(stride, q_lm, atom * stride, q_lm, other * stride)
+        if (dot > bond_threshold * q_l[atom] * q_l[other]) n_solid_bonds[atom]++
+      }
+      solid[atom] = n_solid_bonds[atom] >= min_bonds ? 1 : 0
+      n_solid += solid[atom]
+    }
+    return {
+      cutoff,
+      degree,
+      q_l,
+      q_l_bar,
+      n_neighbors,
+      n_solid_bonds,
+      solid,
+      min_solid_bonds: min_bonds,
+      solid_fraction: n_solid / n_atoms,
+    }
   }
-  return {
-    cutoff,
-    degree,
-    q_l,
-    q_l_bar,
-    n_neighbors,
-    n_solid_bonds,
-    solid,
-    min_solid_bonds: min_bonds,
-    solid_fraction: n_solid / n_atoms,
-  }
+  if (options.degree !== undefined) return classify(options.degree)
+  if (median_neighbors > OPEN_SHELL_MAX) return classify(6)
+  const octahedral = classify(4)
+  if (median_neighbors > TETRAHEDRAL_SHELL_MAX) return octahedral
+  // l = 3 vanishes on a centrosymmetric shell, so a sparse shell only gets it once it shows
+  // tetrahedral order: a molten salt (MACE-MP-0 NaCl at 1290 K: 4 neighbors in the median, 0.4%
+  // solid at either degree) keeps l = 4, at which the rock salt it freezes into reads solid
+  const tetrahedral = classify(3)
+  return tetrahedral.solid_fraction >=
+    Math.max(octahedral.solid_fraction, MIN_TETRAHEDRAL_SOLID)
+    ? tetrahedral
+    : octahedral
 }
