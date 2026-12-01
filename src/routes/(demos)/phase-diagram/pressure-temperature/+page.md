@@ -90,7 +90,7 @@ A water-like system with temperature on x (`swap_axes`), pressure on a log y axi
 
 ## Phase Ladder: Models vs Experiment at 1 atm
 
-`PhaseLadder` takes the 1-atm cut of a unary system: one temperature axis, one row per dataset (experiment first, then models). Bands are each phase's stability range, ticks the transitions with ±σ error bars, and dashed guides mark the experimental transitions across all rows. Hover or focus a tick for its temperature and Δ = T − T_experiment (negative: too low; matched by the phase it enters, the nth entry into a phase to the reference's nth, so a model that melts from the wrong solid still gets a melting-point Δ and a note). Hatched ranges are unknown: below a first transition without a `from` phase, and above a lower-bound (≥) transition. Experimental values are real; every "model" row is synthetic.
+`PhaseLadder` takes the 1-atm cut of a unary system: one temperature axis, one row per dataset (experiment first, then models). Bands are each phase's stability range, ticks the transitions with ±σ error bars, and dashed guides mark the experimental transitions across all rows. Hover or focus a tick for its temperature and Δ = T − T_experiment (negative: too low; matched by the phase it enters and, where a row enters one phase several times, to the reference entry nearest in temperature with pairs kept in order, so a model that melts from the wrong solid still gets a melting-point Δ and a note, and a model flipping bcc ⇄ fcc is compared through its flip closest to the measured one). Hatched ranges are unknown: below a first transition without a `from` phase, and above a lower-bound (≥) transition. Experimental values are real; every "model" row is synthetic.
 
 ```svelte example
 <script lang="ts">
@@ -138,6 +138,8 @@ interface LadderRow {
 }
 ```
 
+</details>
+
 Optional `phases` (the P–T diagram's `{ id, name, color, description }`) name and color the phases; one color map spans all rows, so a phase looks the same everywhere and the liquid is always the palette's liquid blue. `pt_ladder_row(data, pressure, { label, temperature_unit })` cuts a P–T diagram at one pressure (in its own unit) into a row in `temperature_unit` (default K): each stable boundary crossing becomes a transition with its σ_T (or σ_P·|dT/dP|), crossings at a triple point merge into one, and the phases come from the diagram's regions. Below, the illustrative iron diagram's 0 GPa cut sits under the experimental row.
 
 ```svelte example
@@ -158,8 +160,6 @@ Optional `phases` (the P–T diagram's `{ id, name, color, description }`) name 
 
 <PhaseLadder rows={[experiment, cut]} phases={iron_pt_diagram.phases} n_sigma={2} />
 ```
-
-</details>
 
 ## Data Format
 

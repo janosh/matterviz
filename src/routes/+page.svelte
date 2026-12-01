@@ -94,31 +94,6 @@
   </span>
 </p>
 
-<h2 id="notebooks"><a href="/how-to/use-in-notebooks">Jupyter and marimo</a></h2>
-
-<div class="notebooks">
-  <div>
-    <p>
-      MatterViz's viewers and plots are also notebook widgets via <code>pymatviz</code>. Pass
-      them pymatgen, ASE or phonopy objects and pandas DataFrames, then rotate, scrub and hover
-      right in Jupyter, marimo or VS Code notebooks.
-    </p>
-    <pre><code
-        >import pymatviz as pmv
-
-pmv.structure(struct)
-pmv.trajectory(frames)
-pmv.scatter_plot(df, x="volume", y="energy")</code
-      ></pre>
-    <a href="/how-to/use-in-notebooks">Notebook how-to →</a>
-  </div>
-  <img
-    src="/screenshots/marimo-widgets.webp"
-    alt="marimo notebook rendering a pymatgen Structure and an ASE trajectory as MatterViz widgets"
-    loading="lazy"
-  />
-</div>
-
 <h2 id="structure-viewer"><a href="/structure">Structure Viewer</a></h2>
 
 <div class="full-bleed structure-pair">
@@ -171,6 +146,31 @@ pmv.scatter_plot(df, x="volume", y="energy")</code
   <a href="https://materialsproject.org/materials/mp-756175">mp-756175</a> and a lithium iron manganese
   phosphate structure from a CIF file.
 </p>
+
+<h2 id="notebooks"><a href="/how-to/use-in-notebooks">Jupyter and marimo</a></h2>
+
+<div class="notebooks">
+  <div>
+    <p>
+      MatterViz's viewers and plots are also notebook widgets via <code>pymatviz</code>. Pass
+      them pymatgen, ASE or phonopy objects and pandas DataFrames, then rotate, scrub and hover
+      right in Jupyter, marimo or VS Code notebooks.
+    </p>
+    <pre><code
+        >import pymatviz as pmv
+
+pmv.structure(struct)
+pmv.trajectory(frames)
+pmv.scatter_plot(df, x="volume", y="energy")</code
+      ></pre>
+    <a href="/how-to/use-in-notebooks">Notebook how-to →</a>
+  </div>
+  <img
+    src="/screenshots/marimo-widgets.webp"
+    alt="marimo notebook rendering a pymatgen Structure and an ASE trajectory as MatterViz widgets"
+    loading="lazy"
+  />
+</div>
 
 <h2 id="trajectory-viewer"><a href="/trajectory">Trajectory Viewer</a></h2>
 

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { load_all_demos, open_plot_controls, test_without_errors as test } from '../helpers.ts'
 
 // Demo order on the page: iron (derived regions, uncertainty), water (explicit regions,
-// critical point, swapped log axes), minimal two-phase example
+// critical point, swapped log axes), iron with a compare model, minimal two-phase example
 const diagram = (page: Page, idx: number): Locator =>
   page.locator(`div.pt-phase-diagram`).nth(idx)
 
@@ -29,7 +29,7 @@ test.describe(`PressureTemperaturePhaseDiagram`, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`/phase-diagram/pressure-temperature`, { waitUntil: `networkidle` })
     await load_all_demos(page)
-    await expect(page.locator(`div.pt-phase-diagram`)).toHaveCount(3)
+    await expect(page.locator(`div.pt-phase-diagram`)).toHaveCount(4)
     // every demo renders as given: no validation errors or unnamed-region warnings
     await expect(page.locator(`div.pt-phase-diagram .status-message`)).toHaveCount(0)
     await diagram(page, 0).scrollIntoViewIfNeeded()
