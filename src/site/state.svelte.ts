@@ -2,8 +2,8 @@ import { browser } from '$app/env'
 import { goto } from '$app/navigation'
 import { page } from '$app/state'
 import { onMount } from 'svelte'
-import type { ChemicalElement } from '#lib/element/types'
-import type { FileInfo, FileLoadMeta } from '#lib/io/types'
+import type { ChemicalElement } from '#lib/element/types.ts'
+import type { FileInfo, FileLoadMeta } from '#lib/io/types.ts'
 import type { NavGroup as WidgetNavGroup } from 'svelte-widgets'
 
 // Remove adapter-static HTML filenames before SvelteKit client navigation.
@@ -84,6 +84,7 @@ export const open_element_page = ({ name }: ChemicalElement): void =>
 
 const ROUTE_LABELS: Record<string, string> = {
   '/how-to/hook-up-to-external-api': `Hook up to external API`,
+  '/how-to/use-in-notebooks': `Use in notebooks`,
   '/how-to/use-without-svelte': `Use without Svelte`,
   '/neb': `NEB`,
   '/structure/diff': `Structure Diff`,
@@ -241,6 +242,7 @@ export const PAGE_COMPONENTS: Record<string, string[]> = {
   '/elements': [],
   '/guides': [],
   '/how-to/hook-up-to-external-api': [],
+  '/how-to/use-in-notebooks': [],
   '/how-to/use-without-svelte': [`Structure`],
   '/icon': [],
   '/layout/json-tree': [],
@@ -249,7 +251,7 @@ export const PAGE_COMPONENTS: Record<string, string[]> = {
   '/periodic-table/element-colors': [`PeriodicTable`],
   '/phase-diagram': [`IsobaricBinaryPhaseDiagram`],
   '/phase-diagram/pourbaix': [`PourbaixDiagram`],
-  '/phase-diagram/pressure-temperature': [`PressureTemperaturePhaseDiagram`],
+  '/phase-diagram/pressure-temperature': [`PressureTemperaturePhaseDiagram`, `PhaseLadder`],
   '/phase-diagram/ternary': [`IsobaricTernaryPhaseDiagram`],
   '/plot': [],
   '/plot/binned-scatter': [`BinnedScatterPlot`],

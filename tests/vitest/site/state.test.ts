@@ -1,5 +1,5 @@
 import { goto } from '$app/navigation'
-import type { NavGroup } from '#site/state.svelte'
+import type { NavGroup } from '#site/state.svelte.ts'
 import {
   url_param,
   group_nav_routes,
@@ -11,8 +11,8 @@ import {
   open_element_page,
   set_url_param,
   url_selection,
-} from '#site/state.svelte'
-import element_data from '#lib/element/data'
+} from '#site/state.svelte.ts'
+import element_data from '#lib/element/data.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
 vi.mock(`$app/navigation`, () => ({ goto: vi.fn() }))
@@ -164,6 +164,7 @@ describe(`group_nav_routes`, () => {
       label: `Guides`,
       children: expect.arrayContaining([
         { href: `/how-to/use-without-svelte`, label: `Use without Svelte` },
+        { href: `/how-to/use-in-notebooks`, label: `Use in notebooks` },
         { href: `/how-to/hook-up-to-external-api`, label: `Hook up to external API` },
         { href: `/acknowledgements`, label: `Acknowledgements` },
       ]),

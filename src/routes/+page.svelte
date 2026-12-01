@@ -1,12 +1,12 @@
 <script lang="ts">
   import LazyMount from 'svelte-widgets/LazyMount.svelte'
   import MultiValueHeatmapDemo from '#site/MultiValueHeatmapDemo.svelte'
-  import type { StructureHandlerData } from '#lib/structure/index'
-  import type { TrajHandlerData } from '#lib/trajectory/index'
-  import { trajectory_files } from '#site/trajectories'
+  import type { StructureHandlerData } from '#lib/structure/index.ts'
+  import type { TrajHandlerData } from '#lib/trajectory/index.ts'
+  import { trajectory_files } from '#site/trajectories.ts'
   import CopyButton from 'svelte-widgets/CopyButton.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
-  import { Cursor, NPM, VSCode } from 'svelte-widgets/icons'
+  import { Cursor, NPM, Python, VSCode } from 'svelte-widgets/icons'
   import { tooltip } from 'svelte-widgets/attachments'
 
   const default_trajectory_file = `Cr0.25Fe0.25Co0.25Ni0.25-mace-omat-qha.xyz.gz`
@@ -22,8 +22,8 @@
     const [{ default: FilePicker }, { structure_files }, { molecule_files }] =
       await Promise.all([
         import('#lib/FilePicker.svelte'),
-        import('#site/structures'),
-        import('#site/molecules'),
+        import('#site/structures.ts'),
+        import('#site/molecules.ts'),
       ])
     return {
       default: FilePicker,
@@ -63,6 +63,20 @@
     extension
   </span>
 
+  <span>
+    <code
+      {@attach tooltip()}
+      title="Notebook widgets for Jupyter, marimo and VS Code."
+      style="display: inline-flex; gap: 4pt; line-height: 1.3"
+    >
+      <a href="/how-to/use-in-notebooks">
+        <Icon icon={Python} />
+      </a>
+      pip install pymatviz
+      <CopyButton content="pip install pymatviz" style="background: transparent" />
+    </code>
+  </span>
+
   or
 
   <span>
@@ -79,6 +93,31 @@
     </code>
   </span>
 </p>
+
+<h2 id="notebooks"><a href="/how-to/use-in-notebooks">Jupyter and marimo</a></h2>
+
+<div class="notebooks">
+  <div>
+    <p>
+      Every viewer and plot is also a notebook widget via <code>pymatviz</code>. Pass it
+      pymatgen, ASE or phonopy objects and pandas DataFrames, then rotate, scrub and hover
+      right in Jupyter, marimo or VS Code notebooks.
+    </p>
+    <pre><code
+        >import pymatviz as pmv
+
+pmv.structure(struct)
+pmv.trajectory(frames)
+pmv.scatter_plot(df, x="volume", y="energy")</code
+      ></pre>
+    <a href="/how-to/use-in-notebooks">Notebook how-to →</a>
+  </div>
+  <img
+    src="/screenshots/marimo-widgets.webp"
+    alt="marimo notebook rendering a pymatgen Structure and an ASE trajectory as MatterViz widgets"
+    loading="lazy"
+  />
+</div>
 
 <h2 id="structure-viewer"><a href="/structure">Structure Viewer</a></h2>
 
@@ -241,6 +280,22 @@
     h3 {
       margin: 0 0 1ex;
       text-align: center;
+    }
+  }
+  .notebooks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    gap: 1em 2em;
+    align-items: center;
+    max-width: 1100px;
+    margin: 1em auto;
+    img {
+      width: 100%;
+      max-height: 560px;
+      object-fit: cover;
+      object-position: top;
+      border-radius: 6pt;
+      box-shadow: 0 2px 12px rgb(0 0 0 / 0.25);
     }
   }
   p.note {
