@@ -141,7 +141,8 @@ describe(`create_local_order_tracker`, () => {
     // frame 1 (half crystal) resolves its first g(r) minimum, between the first and second fcc
     // shell, and its median shell of 12 needs 7 solid bonds at degree 6: all then fixed for
     // every frame
-    const { cutoff, min_solid_bonds, degree } = tracker.resolved ?? {}
+    const { cutoff, neighbors, min_solid_bonds, degree } = tracker.resolved ?? {}
+    expect(neighbors).toBe(`all`)
     expect((cutoff ?? NaN) / NN).toBeGreaterThan(1.1)
     expect((cutoff ?? NaN) / NN).toBeLessThan(1.38)
     expect(min_solid_bonds).toBe(7)
@@ -157,12 +158,20 @@ describe(`create_local_order_tracker`, () => {
     // frame 1 resolves the options, every later frame is classified with them
     expect(held.calls.map(({ options }) => options)).toEqual([
       {},
-      ...Array.from({ length: 3 }, () => ({ cutoff, min_solid_bonds, degree })),
+      ...Array.from({ length: 3 }, () => ({ cutoff, neighbors, min_solid_bonds, degree })),
     ])
     // only q̄, the label and the options are kept per frame
     expect(
       Object.keys(tracker.shown_for(frames[5].structure)?.result ?? {}).toSorted(),
-    ).toEqual([`cutoff`, `degree`, `min_solid_bonds`, `q_l_bar`, `solid`, `solid_fraction`])
+    ).toEqual([
+      `cutoff`,
+      `degree`,
+      `min_solid_bonds`,
+      `neighbors`,
+      `q_l_bar`,
+      `solid`,
+      `solid_fraction`,
+    ])
 
     host.enabled = false
     flushSync()
@@ -247,18 +256,19 @@ describe(`create_local_order_tracker`, () => {
       if (!lands_late) held.release?.()
       await vi.waitFor(() => expect(tracker.rows).toHaveLength(3))
       if (lands_late) held.release?.()
-      const { min_solid_bonds, degree } = compute_local_order(frames[0].structure, { cutoff })
-      expect(tracker.resolved).toEqual({ cutoff, min_solid_bonds, degree })
+      const { neighbors, min_solid_bonds, degree } = compute_local_order(frames[0].structure, {
+        cutoff,
+      })
+      const resolved = { cutoff, neighbors, min_solid_bonds, degree }
+      expect(tracker.resolved).toEqual(resolved)
       expect(held.calls.slice(n_calls).map(({ options }) => options)).toEqual([
         { cutoff },
-        { cutoff, min_solid_bonds, degree },
-        { cutoff, min_solid_bonds, degree },
+        resolved,
+        resolved,
       ])
       expect(tracker.rows.map(({ properties }) => properties[SOLID_FRACTION_KEY])).toEqual(
         [0, 2, 4].map(
-          (idx) =>
-            compute_local_order(frames[idx].structure, { cutoff, min_solid_bonds, degree })
-              .solid_fraction,
+          (idx) => compute_local_order(frames[idx].structure, resolved).solid_fraction,
         ),
       )
       await vi.waitFor(() => expect(tracker.shown_for(frames[2].structure)?.frame_idx).toBe(2))

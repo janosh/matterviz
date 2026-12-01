@@ -10,7 +10,7 @@ import { make_site } from '#lib/structure/site.ts'
 import {
   compute_local_order,
   type LocalOrderOptions,
-  rdf_first_minimum,
+  neighbor_shell,
 } from '#lib/structure-id/compute-local-order.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import { max_abs_error } from '../numeric-helpers.ts'
@@ -23,6 +23,7 @@ import {
   make_diamond,
   make_fcc,
   make_hcp,
+  make_rock_salt,
   make_sc,
   with_random_displacements,
 } from './lattices.ts'
@@ -143,7 +144,7 @@ describe(`Steinhardt order of ideal lattices`, () => {
   })
 })
 
-describe(`rdf_first_minimum`, () => {
+describe(`neighbor_shell`, () => {
   // Ideal and with uniform per-axis noise up to 10% of d (seed 3), every lattice is cut between
   // the same two shells: the smoothing, not the temperature, decides that bcc's 8 + 6 neighbors
   // at d and 1.155 d are one shell, so a run starting from a cold lattice keeps the shell of its
@@ -163,12 +164,12 @@ describe(`rdf_first_minimum`, () => {
   ] as const)(
     `%s: ideal and thermal frames are cut after the same shell`,
     (_name, crystal, nn, [low, high], n_shell, min_solid_bonds, degree) => {
-      const ideal_cutoff = rdf_first_minimum(crystal)
+      const ideal_cutoff = neighbor_shell(crystal).cutoff
       for (const amplitude of [0, 0.05, 0.1]) {
         const frame = with_random_displacements(crystal, amplitude * nn, 3)
         // the default cutoff is this radius, so the shell is the nearest neighbors
         const { cutoff, n_neighbors } = compute_local_order(frame)
-        expect(cutoff).toBe(rdf_first_minimum(frame))
+        expect(cutoff).toBe(neighbor_shell(frame).cutoff)
         expect(cutoff / nn).toBeGreaterThan(low)
         expect(cutoff / nn).toBeLessThan(high)
         const mean_neighbors = n_neighbors.reduce((sum, count) => sum + count, 0) / n_neighbors.length
@@ -207,7 +208,7 @@ describe(`rdf_first_minimum`, () => {
       pbc: [true, true, true] as const,
       ...compute_lattice_params(matrix),
     }
-    const cutoff = rdf_first_minimum({ sites, lattice })
+    const { cutoff } = neighbor_shell({ sites, lattice })
     expect(cutoff / FCC_NN).toBeGreaterThan(1.1)
     expect(cutoff / FCC_NN).toBeLessThan(1.38)
   })
@@ -220,7 +221,7 @@ describe(`rdf_first_minimum`, () => {
     for (const n_cells of [3, 4, 5]) {
       for (let seed = 1; seed <= 40; seed++) {
         const gas = gas_above(make_fcc([n_cells, n_cells, n_cells]), seed)
-        expect(() => rdf_first_minimum(gas)).toThrow(/no first peak 4 standard deviations/)
+        expect(() => neighbor_shell(gas)).toThrow(/no first peak 4 standard deviations/)
       }
     }
   })
@@ -360,15 +361,11 @@ describe(`solid/liquid classification`, () => {
     })
     return { ...crystal, sites }
   }
-  const rock_salt = make_sc([6, 6, 6], 2.82)
-  // species alternate by the parity of the sc site's integer coordinates
-  rock_salt.sites = rock_salt.sites.map(({ abc, xyz }) => {
-    const element = abc.reduce((sum, frac) => sum + Math.round(frac * 6), 0) % 2 ? `Na` : `Cl`
-    return make_site(element, abc, xyz, element)
-  })
+  const rock_salt = make_rock_salt()
   // Thermal open lattices: at l = 6 thermal noise scrambles the octahedral shell of sc and rock
   // salt (measured over 3 seeds of 1000-atom cells: 97%, 42%, 4% solid at σ = 0.05, 0.07,
-  // 0.09 d), while at l = 4 they stay solid (100%, 100%, 97%). Diamond's tetrahedral shell
+  // 0.09 d; rock salt on its unlike shell 60%, up to 72% in these 216-atom cells, at 0.07 d),
+  // while at l = 4 they stay solid (100%, 100%, 97%). Diamond's tetrahedral shell
   // carries its signal at l = 3 (q3 = 0.75, q4 = 0.51, q6 = 0.63): measured over 3 seeds of
   // 216-atom cells at σ = 0.07 / 0.09 / 0.11 d, 99.5-100% / 98.6-99.5% / 93-97% solid at l = 3,
   // 97-99% / 76-87% / 45-55% at l = 4 and 90-94% / 46-63% / 14-29% at l = 6. A MACE-MP-0 Si
@@ -380,42 +377,75 @@ describe(`solid/liquid classification`, () => {
     // name, σ / d, crystal, d, default degree, its min solid fraction, next degree up, its max
     [`sc`, 0.07, make_sc([6, 6, 6]), 3.35, 4, 0.95, 6, 0.6],
     [`sc`, 0.09, make_sc([6, 6, 6]), 3.35, 4, 0.9, 6, 0.2],
-    [`rock salt`, 0.07, rock_salt, 2.82, 4, 0.95, 6, 0.6],
+    [`rock salt`, 0.07, rock_salt, 2.82, 4, 0.95, 6, 0.75],
     [`diamond`, 0.07, make_diamond(), DIAMOND_NN, 3, 0.98, 4, 1],
     [`diamond`, 0.09, make_diamond(), DIAMOND_NN, 3, 0.95, 4, 0.9],
     [`diamond`, 0.11, make_diamond(), DIAMOND_NN, 3, 0.9, 4, 0.6],
   ] as const)(
     `%s with Gaussian noise σ = %s d reads solid at the default degree`,
     (_name, sigma, crystal, nn, degree, min_fraction, next_degree, max_next_fraction) => {
-      const cutoff = rdf_first_minimum(crystal)
+      const shell = neighbor_shell(crystal)
       for (const seed of [1, 2]) {
         const frame = with_gaussian_noise(crystal, sigma * nn, seed)
-        const result = compute_local_order(frame, { cutoff })
+        const result = compute_local_order(frame, shell)
         expect(result.degree).toBe(degree)
         expect(result.solid_fraction).toBeGreaterThanOrEqual(min_fraction)
-        const at_next = compute_local_order(frame, { cutoff, degree: next_degree })
+        const at_next = compute_local_order(frame, { ...shell, degree: next_degree })
         expect(at_next.solid_fraction).toBeLessThanOrEqual(max_next_fraction)
       }
     },
   )
 
-  // The species-blind g(r) of a binary crystal dilutes its unlike-neighbor peak with the like
-  // pairs: hot rock salt peaks below the 1.5 that used to be required (MACE-MP-0 NaCl, 512
-  // atoms: 1.50-1.56 at 967 K, so 1 of 11 frames threw, and 1.29-1.37 as a liquid at 1290 K,
-  // where every frame threw), yet far above the shot noise of its pair count
+  // Rock salt's first shell is its 6 unlike neighbors at d. The species-blind g(r) dilutes their
+  // peak with the like pairs (MACE-MP-0 NaCl, 512 atoms: 1.50-1.56 at 967 K, 1.29-1.37 molten,
+  // below the 1.5 once required yet far above the shot noise of its pair count) and has its
+  // minimum at 1.2 d, where the like pairs at √2 d start: cut there, hot rock salt loses unlike
+  // neighbors (measured 96-97% and 87-90% solid at σ = 0.09 and 0.1 d). The unlike-pair g(r)
+  // falls to its own minimum at 1.37-1.4 d (100% and 99%; the MD crystal 95.5% -> 99.2%).
   test.each([
-    [0.09, 0.85],
-    [0.1, 0.8],
-  ])(`hot rock salt (σ = %s d) resolves its own first shell`, (sigma, min_fraction) => {
-    for (const seed of [1, 2]) {
-      const frame = with_gaussian_noise(rock_salt, sigma * 2.82, seed)
-      const { cutoff, degree, n_neighbors, solid_fraction } = compute_local_order(frame)
-      expect(cutoff / 2.82).toBeGreaterThan(1.1)
-      expect(cutoff / 2.82).toBeLessThan(1.35)
-      expect(degree).toBe(4)
-      expect(n_neighbors.toSorted()[n_neighbors.length >> 1]).toBe(6)
-      expect(solid_fraction).toBeGreaterThan(min_fraction)
-    }
+    [0.09, 0.99, 0.85],
+    [0.1, 0.98, 0.8],
+  ])(
+    `hot rock salt (σ = %s d) is classified on its unlike neighbors`,
+    (sigma, min_fraction, min_blind) => {
+      for (const seed of [1, 2]) {
+        const frame = with_gaussian_noise(rock_salt, sigma * 2.82, seed)
+        const result = compute_local_order(frame)
+        expect(result).toMatchObject({ neighbors: `unlike`, degree: 4, min_solid_bonds: 4 })
+        expect(result.cutoff / 2.82).toBeGreaterThan(1.3)
+        expect(result.cutoff / 2.82).toBeLessThan(1.45)
+        expect(result.n_neighbors.toSorted()[result.n_neighbors.length >> 1]).toBe(6)
+        expect(result.solid_fraction).toBeGreaterThan(min_fraction)
+        const blind = compute_local_order(frame, { neighbors: `all` })
+        expect(blind.cutoff / 2.82).toBeGreaterThan(1.1)
+        expect(blind.cutoff / 2.82).toBeLessThan(1.35)
+        expect(blind.solid_fraction).toBeGreaterThan(min_blind)
+        expect(blind.solid_fraction).toBeLessThan(result.solid_fraction - 0.02)
+        // the rule holds under a caller's cutoff, but needs a cell to read g(r) in
+        const cutoff = 1.2 * 2.82
+        expect(compute_local_order(frame, { cutoff }).neighbors).toBe(`unlike`)
+        expect(compute_local_order({ sites: frame.sites }, { cutoff }).neighbors).toBe(`all`)
+      }
+    },
+  )
+
+  // Ordered metallic alloys keep every neighbor: like and unlike atoms share the first shell
+  // (the like-pair g(r) at the unlike peak is 1.8-3.4 in MACE-MP-0 CuAu and Cu3Au, 0.02-0.08 in
+  // NaCl), so they are classified exactly as the same positions of one species. On unlike
+  // neighbors alone L1_2's Cu atoms would keep 4 of 12 and read liquid.
+  test.each([
+    [`L1_0 CuAu`, [`Au`, `Cu`, `Cu`, `Au`], [8, 8], 1],
+    [`L1_2 Cu3Au`, [`Au`, `Cu`, `Cu`, `Cu`], [4, 12], 0],
+  ] as const)(`%s stays species-blind`, (_name, elements, unlike_shell, unlike_fraction) => {
+    const [alloy, metal] = [[...elements], undefined].map((species) =>
+      with_gaussian_noise(make_fcc([3, 3, 3], undefined, species), 0.05 * FCC_NN, 1),
+    )
+    const result = compute_local_order(alloy)
+    expect(result).toMatchObject({ neighbors: `all`, degree: 6, solid_fraction: 1 })
+    expect(result).toEqual(compute_local_order(metal))
+    const unlike = compute_local_order(alloy, { neighbors: `unlike`, cutoff: FCC_CUTOFF })
+    expect(spread(unlike.n_neighbors)).toEqual(unlike_shell)
+    expect(unlike.solid_fraction).toBe(unlike_fraction)
   })
 
   // An ideal gas (more disordered than any liquid; an EMT Cu liquid measured 0-0.4% solid at

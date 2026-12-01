@@ -2135,7 +2135,7 @@
                 {#if local_order !== `off`}
                   {@const { resolved, error, progress } = local_order_tracker}
                   <label
-                    title="Neighbor shell radius; empty: first minimum of g(r) in frame 1"
+                    title="Neighbor shell radius; empty: first minimum of g(r) in frame 1 (of its unlike-species pairs where the order is ionic, as in rock salt)"
                   >
                     Cutoff (Å)
                     <input
@@ -2208,7 +2208,9 @@
                         {format_num(local_order_shown.result.solid_fraction, `.3~f`)} · cutoff {format_num(
                           resolved.cutoff,
                           `.3~f`,
-                        )} Å · q{resolved.degree}
+                        )} Å · q{resolved.degree}{resolved.neighbors === `unlike`
+                          ? ` · unlike neighbors`
+                          : ``}
                       </small>
                     {:else}
                       <small>Classifying atoms…</small>

@@ -494,7 +494,6 @@ describe(`plateau_estimate`, () => {
   ])
   it(`averages the tail of a property, matching its key loosely`, () => {
     expect(plateau_estimate(rows, `temperature`, 0.5)).toEqual({
-      key: `Temperature`,
       mean: 1360,
       std: expect.closeTo(Math.sqrt(800 / 7), 12),
       n_samples: 8,

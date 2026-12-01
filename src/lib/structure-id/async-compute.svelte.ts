@@ -23,8 +23,8 @@ export const compute_structure_id_async = create_worker_client<
   build_payload: to_structure_id_payload,
 })
 
-// Steinhardt / solid-liquid local order in its own persistent worker, fed the same
-// positions-and-lattice payload
+// Steinhardt / solid-liquid local order in its own persistent worker, fed the same payload
+// plus the species table its neighbor rule reads
 export const compute_local_order_async = create_worker_client<
   AnyStructure,
   LocalOrderOptions,
@@ -34,5 +34,5 @@ export const compute_local_order_async = create_worker_client<
   create_worker: () =>
     new Worker(new URL(`./local-order-worker.js`, import.meta.url), { type: `module` }),
   compute_sync: compute_local_order,
-  build_payload: to_structure_id_payload,
+  build_payload: (structure) => to_structure_id_payload(structure, true),
 })

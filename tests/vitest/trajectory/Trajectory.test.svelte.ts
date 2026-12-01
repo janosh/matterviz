@@ -47,6 +47,7 @@ import {
   settle,
   clip_rect,
 } from '../setup.ts'
+import { make_rock_salt, with_random_displacements } from '../structure-id/lattices.ts'
 import { make_run as make_shared_run, make_trajectory_frame } from '../test-fixtures.ts'
 import type { Component, ComponentProps } from 'svelte'
 import { createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
@@ -2112,6 +2113,25 @@ describe(`local_order`, () => {
     properties.push(run.properties.rows.slice(4))
     properties.finish()
     await vi.waitFor(() => expect(plateaus()).toEqual([`T plateau`, `fraction plateau`]))
+  })
+
+  test(`names the unlike-neighbor shell an ionic crystal is classified on`, async () => {
+    const rock_salt = make_rock_salt()
+    const hot_frames = [1, 2].map((seed) => ({
+      step: seed,
+      metadata: {},
+      structure: with_random_displacements(rock_salt, 0.2, seed),
+    }))
+    const trajectory = trajectory_from_frames(hot_frames)
+    const target = mount_trajectory(
+      default_props({ trajectory, local_order: `solid`, active_pane: `controls` }),
+    )
+    // 3.86 Å = 1.37 d, past the like pairs at √2 d the species-blind g(r) is cut before
+    await vi.waitFor(() =>
+      expect(target.textContent?.replaceAll(/\s+/g, ` `)).toMatch(
+        /Frame 1: solid fraction 1 · cutoff 3\.8\d* Å · q4 · unlike neighbors/,
+      ),
+    )
   })
 
   // 0% solid need not mean melted (icosahedral clusters and glasses read 0 too), so the warning

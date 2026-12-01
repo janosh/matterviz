@@ -59,10 +59,19 @@ const ROWS_THROTTLE_MS = 200
 // per cached frame)
 export type LocalOrderFrame = Pick<
   LocalOrderResult,
-  `cutoff` | `degree` | `q_l_bar` | `solid` | `min_solid_bonds` | `solid_fraction`
+  | `cutoff`
+  | `neighbors`
+  | `degree`
+  | `q_l_bar`
+  | `solid`
+  | `min_solid_bonds`
+  | `solid_fraction`
 >
 // The frame-1 options every later frame of a run is classified with
-export type LocalOrderResolved = Pick<LocalOrderFrame, `cutoff` | `degree` | `min_solid_bonds`>
+export type LocalOrderResolved = Pick<
+  LocalOrderFrame,
+  `cutoff` | `neighbors` | `degree` | `min_solid_bonds`
+>
 
 // Atom colors for one frame: a fixed-range q̄ ramp or the two-color solid/liquid label, in
 // `scheme` (default viridis for q̄, red-blue for solid/liquid). Sites map to atoms through
@@ -140,8 +149,8 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
   const classify = (frame_idx: number, structure: AnyStructure, { options, signal }: Job) => {
     const entry: Entry = cache.get(frame_idx) ?? {
       request: compute_local_order_async(structure, options, { signal }).then(
-        ({ cutoff, degree, q_l_bar, solid, min_solid_bonds, solid_fraction }) =>
-          (entry.result = { cutoff, degree, q_l_bar, solid, min_solid_bonds, solid_fraction }),
+        ({ q_l: _q_l, n_neighbors: _counts, n_solid_bonds: _bonds, ...kept }) =>
+          (entry.result = kept),
         (exc: unknown) => {
           if (cache.get(frame_idx) === entry) cache.delete(frame_idx)
           throw exc
@@ -191,8 +200,8 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
         const result = await classify(frame_number, frame.structure, owner)
         if (owner !== job) return
         if (!resolved) {
-          const { cutoff, min_solid_bonds, degree } = result
-          resolved = { cutoff, min_solid_bonds, degree }
+          const { cutoff, neighbors, min_solid_bonds, degree } = result
+          resolved = { cutoff, neighbors, min_solid_bonds, degree }
           owner.options = { ...options, ...resolved }
         }
         collected.push({

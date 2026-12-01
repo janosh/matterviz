@@ -390,7 +390,6 @@ export function find_property(rows: readonly TrajectoryMetadata[], key: string) 
 }
 
 export interface PlateauEstimate {
-  key: string // the matched property key as the rows spell it
   mean: number
   // sample standard deviation σ of the tail: its spread, not the uncertainty of the mean
   // (successive MD frames are correlated)
@@ -413,7 +412,7 @@ export function plateau_estimate(
   }
   const found = find_property(rows, key)
   if (!found) return null
-  const [matched, { values, frame_indices }] = found
+  const { values, frame_indices } = found[1]
   let [first, last] = [Infinity, -Infinity]
   for (const frame of frame_indices)
     [first, last] = [Math.min(first, frame), Math.max(last, frame)]
@@ -423,7 +422,6 @@ export function plateau_estimate(
   )
   if (tail.length < 2) return null
   return {
-    key: matched,
     mean: mean(tail),
     std: sample_std(tail),
     n_samples: tail.length,

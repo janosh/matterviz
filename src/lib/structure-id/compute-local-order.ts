@@ -27,7 +27,8 @@
 // odd l an atom whose shell is the inverse of its neighbor's (the two sublattices of diamond)
 // has minus that neighbor's q_lm. It enters the q̄_lm average the same way.
 //
-// Neighbors are every site within one radius: the caller's, else the first minimum of g(r).
+// Neighbors are the sites within one radius (the caller's, else the first minimum of g(r)):
+// all of them, or only those of other species where the order is ionic (see neighbor_shell).
 import { compute_lattice_params } from '#lib/math.ts'
 import { format_num } from 'svelte-widgets/format'
 import { first_shell, shell_volume } from '#lib/rdf/compute-rdf.ts'
@@ -41,7 +42,7 @@ import {
 import { site_count } from '#lib/structure/site.ts'
 import { has_usable_lattice, lattice_unavailable_reason } from '#lib/structure/validation.ts'
 
-// rdf_first_minimum: how far above the uncorrelated g = 1 the smoothed g(r) must rise to count as
+// neighbor_shell: how far above the uncorrelated g = 1 the smoothed g(r) must rise to count as
 // the first coordination peak, in standard deviations of an ideal gas's smoothed g(r) at that
 // radius (1 / sqrt(pairs under the smoothing kernel): 0.12 for 108 atoms at 0.6 s, 0.04 for 512
 // at 0.85 s). A fixed g > 1.5 threw on a molten salt, whose unlike-ion peak is diluted by the
@@ -58,29 +59,41 @@ const SMOOTHING = 0.075
 // at the median 4th-nearest-neighbor distance over this ratio, which every dense lattice or
 // liquid clears (4th neighbors sit at >= 0.87 s in diamond, ~0.96 s even in an ideal gas)
 const NN4_PER_SPACING = 0.85
+// Ionic order, where only unlike species are first neighbors: the smoothed like-pair g(r) at the
+// first peak of the unlike-pair one stays below this. MACE-MP-0 NaCl reads 0.02 as a crystal at
+// 967 K and 0.04-0.08 molten or in coexistence, CuAu and Cu3Au 1.8-3.4 solid or liquid. The
+// species-blind g(r) of rock salt has its minimum where the like pairs at √2 d start, inside
+// the thermal tail of the unlike shell: cut there, hot NaCl loses neighbors (5.6 of 6) and
+// reads 95.5% solid, against 99.2% for its unlike neighbors out to their own minimum.
+const MAX_LIKE_AT_UNLIKE_PEAK = 0.5
 
+export type NeighborRule = `all` | `unlike`
 export interface LocalOrderOptions {
-  // Neighbor shell radius in Å. Default: rdf_first_minimum of the structure. For a trajectory,
-  // resolve it once (on one frame) and pass it to every frame so all share the same shell.
+  // Neighbor shell radius in Å, default from neighbor_shell. For a trajectory, resolve cutoff,
+  // neighbors, degree and min_solid_bonds once (on one frame) and pass them to every frame, so
+  // all are classified alike.
   cutoff?: number
+  // Which sites within the cutoff are neighbors: `all`, or `unlike` (those of other species).
+  // Default: `unlike` for ionic order (see MAX_LIKE_AT_UNLIKE_PEAK), else `all`, as for one
+  // species or without a cell.
+  neighbors?: NeighborRule
   // Steinhardt degree l. Default: 3 when the median atom has at most TETRAHEDRAL_SHELL_MAX
   // neighbors (diamond) and at least MIN_TETRAHEDRAL_SOLID of the atoms read solid at it, 4 up
-  // to OPEN_SHELL_MAX (simple cubic, rock salt), else 6. For a trajectory, resolve it once,
-  // like cutoff.
+  // to OPEN_SHELL_MAX (simple cubic, rock salt), else 6.
   degree?: SteinhardtDegree
   // Normalized q_l·q_l above which a bond counts as solid-like, default 0.7
   bond_threshold?: number
   // Solid-like bonds an atom needs to be labeled solid. Default: a strict majority of the
   // structure's median neighbor count, floor(median / 2) + 1, i.e. the usual 7 for the 12
-  // neighbors of fcc and hcp, 8 for bcc's 8 + 6, 4 for sc and rock salt, 3 for diamond. A fixed 7
-  // labels every open lattice liquid. The result reports the count used. A median shell of
-  // fewer than 3 (a cutoff inside the nearest-neighbor distance) throws instead.
+  // neighbors of fcc and hcp, 8 for bcc's 8 + 6, 4 for sc and rock salt, 3 for diamond (a fixed
+  // 7 labels every open lattice liquid). A median shell of fewer than 3 throws instead.
   min_solid_bonds?: number
   pbc?: Pbc
 }
 
 export interface LocalOrderResult {
   cutoff: number // radius the neighbor shell was cut at, in Å
+  neighbors: NeighborRule // the option, else what g(r) resolved
   degree: SteinhardtDegree // the option, else the median-shell default
   // Per-atom Steinhardt q_l and Lechner-Dellago q̄_l, NaN for atoms without neighbors
   q_l: Float64Array
@@ -153,22 +166,38 @@ function dot_q_l(
   return total
 }
 
-// Radius of the first minimum of g(r) after its first peak, in Å: the conventional first
-// coordination shell for both crystals and liquids. g(r) is binned at 1% of the mean atomic
-// spacing s = (V/N)^(1/3) (capped in vacuum) out to 2.5 s (past the first minimum of every close-packed, bcc, sc
-// and diamond lattice and of simple liquids) and Gaussian-smoothed with σ = SMOOTHING s. That
+// Each site's species as an integer kind: sites holding the same elements are alike
+function site_kinds({ sites }: AnyStructure): { kinds: Int32Array; n_kinds: number } {
+  const ids = new Map<string, number>()
+  const kinds = Int32Array.from(sites, ({ species }) => {
+    const key = species.map(({ element }) => element).join(',')
+    if (!ids.has(key)) ids.set(key, ids.size)
+    return ids.get(key) ?? 0
+  })
+  return { kinds, n_kinds: ids.size }
+}
+
+// The neighbor shell: the caller's rule and radius, else `unlike` for ionic order and the first
+// minimum after the first peak of that rule's g(r), in Å, the conventional first coordination
+// shell of both crystals and liquids. g(r) is binned at 1% of the mean atomic spacing s = (V/N)^(1/3)
+// (capped in vacuum) out to 2.5 s (past the first minimum of every close-packed, bcc, sc and
+// diamond lattice and of simple liquids) and Gaussian-smoothed with σ = SMOOTHING s. That
 // width, not the sample's temperature, decides which shells merge: bcc's 8 + 6 neighbors at d
 // and 1.155 d form one shell whether the lattice is ideal or thermal, so a run that starts from
 // a cold lattice keeps the shell its hot frames have. An ideal lattice has an empty gap between
 // shells instead of a minimum, so the radius is taken at the middle of the flat run of minimal
 // bins.
-export function rdf_first_minimum(
+export function neighbor_shell(
   structure: AnyStructure,
-  { pbc }: { pbc?: Pbc } = {},
-): number {
+  { pbc, neighbors, cutoff }: Pick<LocalOrderOptions, `pbc` | `neighbors` | `cutoff`> = {},
+): { cutoff: number; neighbors: NeighborRule } {
   const fail = (reason: string) => {
-    throw new Error(`rdf_first_minimum: ${reason}; pass a cutoff instead`)
+    throw new Error(`neighbor_shell: ${reason}; pass a cutoff instead`)
   }
+  const { kinds, n_kinds } = site_kinds(structure)
+  // nothing to read off g(r), or no cell to normalize it in
+  if (cutoff !== undefined && (neighbors || n_kinds < 2 || !has_usable_lattice(structure)))
+    return { cutoff, neighbors: neighbors ?? `all` }
   if (!has_usable_lattice(structure))
     return fail(`${lattice_unavailable_reason(structure, true)}`)
   const n_atoms = site_count(structure)
@@ -181,46 +210,63 @@ export function rdf_first_minimum(
   const spacing = Math.min(Math.cbrt(volume / n_atoms), nn4 / NN4_PER_SPACING)
   const [n_bins, r_max] = [250, 2.5 * spacing]
   const bin_size = r_max / n_bins
-  // Unweighted pair counts (species play no part in where the first shell ends, and the worker
-  // payload carries positions only), normalized like the RDF: g = counts V / (N² V_shell)
-  const counts = new Float64Array(n_bins)
+  // Unweighted pair counts per pair of kinds, normalized like the RDF: g = counts V / (pairs
+  // V_shell)
+  const counts = new Float64Array(n_kinds * n_kinds * n_bins)
   visit_neighbor_distances(
     structure,
     { cutoff: r_max, pbc },
-    {
-      kinds: new Int32Array(n_atoms),
-      weights: new Float64Array(n_atoms).fill(1),
-      n_kinds: 1,
-      bin_size,
-      n_bins,
-      counts,
-    },
+    { kinds, weights: new Float64Array(n_atoms).fill(1), n_kinds, bin_size, n_bins, counts },
   )
+  const kind_sizes = new Float64Array(n_kinds)
+  for (const kind of kinds) kind_sizes[kind]++
   const radii = Array.from({ length: n_bins }, (_unused, bin) => (bin + 0.5) * bin_size)
-  const g_r = radii.map(
-    (radius, bin) => (counts[bin] * volume) / (n_atoms ** 2 * shell_volume(radius, bin_size)),
-  )
-  const smooth = gaussian_kernel_smooth(radii, g_r, SMOOTHING * spacing)
   const from_bin = Math.round((MIN_PEAK_RADIUS * spacing) / bin_size)
-  const shell = first_shell(smooth, 1, from_bin)
-  // Pairs of an ideal gas under the kernel (width 2 sqrt(π) σ) at the peak: their shot noise is
-  // what a real peak has to clear
-  const kernel_pairs = (radius: number) =>
-    (n_atoms ** 2 * 4 * Math.PI * radius ** 2 * Math.sqrt(Math.PI) * SMOOTHING * spacing) /
-    volume
-  if (
-    !shell ||
-    !(smooth[shell.peak] > 1 + MIN_PEAK_SIGMAS / Math.sqrt(kernel_pairs(radii[shell.peak])))
-  ) {
+  // Smoothed g(r) of the pairs of every, unlike or like kinds, and its first shell if the peak
+  // clears the shot noise of an ideal gas's pairs under the kernel (width 2 sqrt(π) σ) there
+  const shell_of = (pairs: NeighborRule | `like`) => {
+    const pair_counts = new Float64Array(n_bins)
+    let n_pairs = 0
+    for (let kind_a = 0; kind_a < n_kinds; kind_a++) {
+      for (let kind_b = 0; kind_b < n_kinds; kind_b++) {
+        if (pairs !== `all` && (kind_a === kind_b) !== (pairs === `like`)) continue
+        n_pairs += kind_sizes[kind_a] * kind_sizes[kind_b]
+        const row = (kind_a * n_kinds + kind_b) * n_bins
+        for (let bin = 0; bin < n_bins; bin++) pair_counts[bin] += counts[row + bin]
+      }
+    }
+    const g_r = radii.map(
+      (radius, bin) =>
+        (pair_counts[bin] * volume) / (n_pairs * shell_volume(radius, bin_size)),
+    )
+    const smooth = gaussian_kernel_smooth(radii, g_r, SMOOTHING * spacing)
+    const shell = first_shell(smooth, from_bin)
+    const kernel_pairs = (radius: number) =>
+      (n_pairs * 4 * Math.PI * radius ** 2 * Math.sqrt(Math.PI) * SMOOTHING * spacing) / volume
+    const peaked =
+      shell &&
+      smooth[shell.peak] > 1 + MIN_PEAK_SIGMAS / Math.sqrt(kernel_pairs(radii[shell.peak]))
+    return { smooth, shell: peaked ? shell : null }
+  }
+  // Ionic order: unlike neighbors form the first shell and like pairs are depleted at it
+  const ionic = () => {
+    const peak = n_kinds > 1 ? shell_of(`unlike`).shell?.peak : undefined
+    return peak !== undefined && shell_of(`like`).smooth[peak] < MAX_LIKE_AT_UNLIKE_PEAK
+  }
+  const rule = neighbors ?? (ionic() ? `unlike` : `all`)
+  if (cutoff !== undefined) return { cutoff, neighbors: rule }
+  const { shell } = shell_of(rule)
+  const g_name = rule === `unlike` ? `the unlike-pair g(r)` : `g(r)`
+  if (!shell) {
     return fail(
-      `g(r) has no first peak ${MIN_PEAK_SIGMAS} standard deviations above an ideal gas's ` +
+      `${g_name} has no first peak ${MIN_PEAK_SIGMAS} standard deviations above an ideal gas's ` +
         `between ${format_num(MIN_PEAK_RADIUS * spacing)} and ${format_num(r_max)} Å (a gas, a ` +
         `crystal so hot its shells blur, or too few atoms to tell), so there is no shell to cut at`,
     )
   }
-  if (!shell.min) return fail(`g(r) keeps falling out to ${format_num(r_max)} Å`)
+  if (!shell.min) return fail(`${g_name} keeps falling out to ${format_num(r_max)} Å`)
   const [run_start, run_end] = shell.min
-  return ((run_start + run_end) / 2 + 0.5) * bin_size
+  return { cutoff: ((run_start + run_end) / 2 + 0.5) * bin_size, neighbors: rule }
 }
 
 export function compute_local_order(
@@ -245,10 +291,24 @@ export function compute_local_order(
   if (options.degree !== undefined && !STEINHARDT_DEGREES.includes(options.degree)) {
     fail(`degree must be one of ${STEINHARDT_DEGREES.join(`, `)}, got ${options.degree}`)
   }
-  const cutoff = options.cutoff ?? rdf_first_minimum(structure, { pbc })
+  const { cutoff, neighbors: rule } = neighbor_shell(structure, options)
   const { offsets, neighbors, deltas, distances } = neighbor_query_cutoff(structure, cutoff, {
     pbc,
   })
+  if (rule === `unlike`) {
+    const { kinds } = site_kinds(structure)
+    let kept = 0
+    for (let atom = 0, slot = 0; atom < n_atoms; atom++) {
+      for (; slot < offsets[atom + 1]; slot++) {
+        if (kinds[atom] === kinds[neighbors[slot]]) continue
+        neighbors[kept] = neighbors[slot]
+        distances[kept] = distances[slot]
+        deltas.copyWithin(kept * 3, slot * 3, slot * 3 + 3)
+        kept++
+      }
+      offsets[atom + 1] = kept
+    }
+  }
   const n_neighbors = Int32Array.from(
     { length: n_atoms },
     (_unused, atom) => offsets[atom + 1] - offsets[atom],
@@ -341,6 +401,7 @@ export function compute_local_order(
     }
     return {
       cutoff,
+      neighbors: rule,
       degree,
       q_l,
       q_l_bar,

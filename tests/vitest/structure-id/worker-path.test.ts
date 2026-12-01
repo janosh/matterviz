@@ -15,7 +15,7 @@ import {
 } from '#lib/structure-id/worker-payload.ts'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test'
 import { expect_module_worker, install_stub_worker } from '../setup.ts'
-import { make_fcc } from './lattices.ts'
+import { make_fcc, make_rock_salt } from './lattices.ts'
 
 // Both clients share the payload; the stub plays whichever worker the test row calls
 let play_worker: (structure: AnyStructure, options: never) => unknown = () => undefined
@@ -32,28 +32,41 @@ afterEach(stub.reset)
 
 describe(`worker code path`, () => {
   it.each([
-    [`structure-id`, `compute_structure_id_async`, compute_structure_id, {}],
-    // default options: the species-less payload must resolve the same g(r) radius
-    [`local-order`, `compute_local_order_async`, compute_local_order, {}],
+    [`structure-id`, `compute_structure_id_async`, compute_structure_id, make_fcc([2, 2, 2])],
+    // default options: the payload's species must resolve rock salt's unlike-neighbor shell
+    [
+      `local-order`,
+      `compute_local_order_async`,
+      compute_local_order,
+      make_rock_salt([2, 2, 2]),
+    ],
   ] as const)(
     `%s round-trips a cloneable payload through the worker and matches the sync result`,
-    async (name, client, compute, options) => {
+    async (name, client, compute, crystal) => {
       play_worker = compute
-      const crystal = make_fcc([2, 2, 2])
       // A non-cloneable site property would throw inside structuredClone if it were forwarded
       crystal.sites[0].properties.on_click = () => {}
-      const result = await clients[client](crystal, options)
+      const result = await clients[client](crystal, {})
       expect(stub.posted).toHaveLength(1)
-      expect(result).toEqual(compute(crystal, options))
+      expect(result).toEqual(compute(crystal, {}))
       expect_module_worker(
         stub.instances.filter(({ url }) => url.includes(`/${name}-worker`)),
         `src/lib/structure-id/${name}-worker.ts`,
       )
-      // Only what the analysis reads crosses the thread: one flat position buffer + lattice
+      // Only what the analysis reads crosses the thread: one flat position buffer + lattice,
+      // and for local order's neighbor rule the species as a table plus an index per site
       const { input: payload } = stub.posted[0].message
-      expect(Object.keys(payload).toSorted()).toEqual([`lattice`, `xyz`])
+      const with_species = name === `local-order`
+      expect(Object.keys(payload).toSorted()).toEqual(
+        with_species ? [`lattice`, `species`, `xyz`] : [`lattice`, `xyz`],
+      )
+      if (with_species) {
+        expect(result).toMatchObject({ neighbors: `unlike` })
+        expect(payload.species?.table.map(([{ element }]) => element)).toEqual([`Na`, `Cl`])
+        expect(payload.species?.site_idx).toBeInstanceOf(Uint32Array)
+      }
       expect(payload.xyz).toBeInstanceOf(Float64Array)
-      expect(payload.xyz).toHaveLength(32 * 3)
+      expect(payload.xyz).toHaveLength(crystal.sites.length * 3)
       expect(Array.from(payload.xyz.subarray(3, 6))).toEqual(crystal.sites[1].xyz)
       expect(payload.lattice?.matrix).toEqual(crystal.lattice.matrix)
       // Nothing is transferred: detaching a caller's buffer would break the dedupe cache

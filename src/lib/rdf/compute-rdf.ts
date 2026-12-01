@@ -60,12 +60,10 @@ export const shell_volume = (radius: number, bin_size: number): number =>
 // The first coordination shell of a smoothed g(r) on equal bins, as bin indices: the first local
 // maximum above the uncorrelated g = 1 at or after `from_bin`, and the run [start, end] of equal
 // minimal bins the curve falls into after it (an ideal crystal's empty gap between shells is one
-// such run). null when that maximum is missing or not above `min_peak`: a later, taller peak is
-// a later shell, never the first. `min` is null while the curve still falls at the last bin,
-// unless it has reached 0 there.
+// such run). null without that maximum. `min` is null while the curve still falls at the last
+// bin, unless it has reached 0 there.
 export function first_shell(
   smooth: readonly number[],
-  min_peak: number,
   from_bin = 1,
 ): { peak: number; min: [number, number] | null } | null {
   const n_bins = smooth.length
@@ -74,7 +72,7 @@ export function first_shell(
     const value = smooth[idx]
     if (value > 1 && value >= smooth[idx - 1] && value > smooth[idx + 1]) peak = idx
   }
-  if (!(smooth[peak] > min_peak)) return null
+  if (peak < 0) return null
   let end = peak
   while (end + 1 < n_bins && smooth[end + 1] <= smooth[end]) end++
   let start = end

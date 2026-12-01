@@ -93,7 +93,7 @@ export function rdf_shell(
     (_unused, idx) =>
       (g_r[Math.max(idx - 1, 0)] + g_r[idx] + g_r[Math.min(idx + 1, n_bins - 1)]) / 3,
   )
-  const found = first_shell(smooth, 1)
+  const found = first_shell(smooth)
   if (!found) return EMPTY_SHELL
   const { peak, min } = found
   // the raw bin of the peak within the smoothed maximum's neighbourhood
