@@ -57,6 +57,31 @@ function prepare_rdf(structure: AnyStructure, options: RdfOptions) {
 export const shell_volume = (radius: number, bin_size: number): number =>
   4 * Math.PI * bin_size * (radius ** 2 + bin_size ** 2 / 12)
 
+// The first coordination shell of a smoothed g(r) on equal bins, as bin indices: the first local
+// maximum above the uncorrelated g = 1 at or after `from_bin`, and the run [start, end] of equal
+// minimal bins the curve falls into after it (an ideal crystal's empty gap between shells is one
+// such run). null when that maximum is missing or not above `min_peak`: a later, taller peak is
+// a later shell, never the first. `min` is null while the curve still falls at the last bin,
+// unless it has reached 0 there.
+export function first_shell(
+  smooth: readonly number[],
+  min_peak: number,
+  from_bin = 1,
+): { peak: number; min: [number, number] | null } | null {
+  const n_bins = smooth.length
+  let peak = -1
+  for (let idx = Math.max(from_bin, 1); idx < n_bins - 1 && peak < 0; idx++) {
+    const value = smooth[idx]
+    if (value > 1 && value >= smooth[idx - 1] && value > smooth[idx + 1]) peak = idx
+  }
+  if (!(smooth[peak] > min_peak)) return null
+  let end = peak
+  while (end + 1 < n_bins && smooth[end + 1] <= smooth[end]) end++
+  let start = end
+  while (start - 1 > peak && smooth[start - 1] === smooth[end]) start--
+  return { peak, min: end < n_bins - 1 || smooth[end] === 0 ? [start, end] : null }
+}
+
 function normalize_histogram(
   { n_bins, bin_size, volume, r: radius }: ReturnType<typeof prepare_rdf>,
   g_r: number[],

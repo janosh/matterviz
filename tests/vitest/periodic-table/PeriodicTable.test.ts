@@ -7,8 +7,7 @@ import * as math from '#lib/math.ts'
 import { colors, selected } from '#lib/state.svelte.ts'
 import PeriodicTableControls from '#site/PeriodicTableControls.svelte'
 import PeriodicTableDemo from '#site/PeriodicTableDemo.svelte'
-import type { ComponentProps } from 'svelte'
-import { createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
+import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import {
   bind_props,
@@ -375,7 +374,10 @@ describe(`PeriodicTable`, () => {
       await vi.waitFor(() =>
         expect(document.querySelector(`.periodic-table .value`)).toBeInstanceOf(HTMLElement),
       )
-      const tiles = document.querySelectorAll<HTMLElement>(`.periodic-table .element-tile`)
+      // element tiles only: the f-block placeholders take the neutral fill and page text color
+      const tiles = document.querySelectorAll<HTMLElement>(
+        `.periodic-table .element-tile[data-element-symbol]`,
+      )
       expect(new Set([...tiles].map((tile) => tile.style.color))).toEqual(
         new Set([`white`, `black`]),
       )
@@ -691,6 +693,43 @@ describe(`PeriodicTable`, () => {
     }
   })
 
+  const { lanthanide: lanthanide_color, actinide: actinide_color } = DEFAULT_CATEGORY_COLORS
+  // La-Lu/Ac-Lr placeholders: category tint in a plain table; in heatmap mode the missing
+  // fill (and missing.style over their own 0.8 opacity) while their rows hold no data, else
+  // the neutral plot-tile fill
+  const plot_bg = expect.stringMatching(/--ptable-plot-tile-bg/)
+  test.each<[string, TableProps, unknown[], string]>([
+    [`plain table`, {}, [lanthanide_color, actinide_color], `0.8`],
+    [`no f-block data`, { heatmap_values: { Fe: 1 } }, [`#666`, `#666`], `0.8`],
+    [
+      `custom missing color and style`,
+      { heatmap_values: { Fe: 1 }, missing: { color: `#123456`, style: `opacity: 0.4` } },
+      [`#123456`, `#123456`],
+      `0.4`,
+    ],
+    [`lanthanide data`, { heatmap_values: { La: 1, Fe: 2 } }, [plot_bg, `#666`], `0.8`],
+    [
+      `a color override counts as data`,
+      { heatmap_values: { Fe: 1 }, color_overrides: { U: `red` } },
+      [`#666`, plot_bg],
+      `0.8`,
+    ],
+    [
+      `element-category missing color`,
+      { heatmap_values: { Fe: 1 }, missing: { color: `element-category` } },
+      [lanthanide_color, actinide_color],
+      `0.8`,
+    ],
+  ])(`f-block placeholder tiles: %s`, (_desc, props, expected_bgs, opacity) => {
+    mount_table(props)
+    const placeholders = all_tiles().slice(-2)
+    expect(
+      placeholders.map((tile) => tile.querySelector(`.symbol`)?.textContent?.trim()),
+    ).toEqual([`La-Lu`, `Ac-Lr`])
+    expect(placeholders.map((tile) => tile.style.backgroundColor)).toEqual(expected_bgs)
+    expect(placeholders.map((tile) => tile.style.opacity)).toEqual([opacity, opacity])
+  })
+
   // missing label/style decorate only absent, non-finite or blank values
   test.each([
     [`absent object key`, { He: 5 }, [true, false]], // H absent -> missing, He present
@@ -945,6 +984,128 @@ describe(`PeriodicTable`, () => {
     })
   })
 
+  // the legend's label rows run top to bottom by segment centroid (top, then left); each
+  // segment's dot sits at its centroid x (dot_xs, in row order) and its row's y, so every
+  // leader runs level to its label (a centroid start ran vertical's middle leader through the
+  // right segment's dot)
+  const third = 100 / 3
+  test.each<[string[], TableProps[`split_layout`], string, number[], number[]]>([
+    [[`A`, `B`], undefined, `diagonal`, [0, 1], [third, 2 * third]],
+    [[`A`, `B`, `C`], undefined, `horizontal`, [0, 1, 2], [50, 50, 50]],
+    [[`A`, `B`, `C`], `vertical`, `vertical`, [0, 1, 2], [third / 2, 50, 250 / 3]],
+    [[`A`, `B`, `C`, `D`], undefined, `quadrant`, [0, 1, 2, 3], [25, 75, 25, 75]],
+    // top, left, right, bottom triangles
+    [
+      [`A`, `B`, `C`, `D`],
+      `triangular`,
+      `triangular`,
+      [0, 3, 1, 2],
+      [50, third / 2, 250 / 3, 50],
+    ],
+  ])(
+    `split_labels %j (split_layout=%s) draw a %s legend`,
+    (split_labels, split_layout, layout, row_segments, dot_xs) => {
+      const values = split_labels.map((_label, idx) => idx)
+      mount_table({ heatmap_values: [values, values], split_labels, split_layout })
+      const legend = doc_query(`.auto-colorbar-inset .split-legend`)
+      expect(legend.dataset.layout).toBe(layout)
+      expect(legend.querySelectorAll(`polygon`)).toHaveLength(split_labels.length)
+      const rows = [...legend.querySelectorAll<HTMLElement>(`figcaption span`)]
+      expect(rows.map((row) => [Number(row.dataset.segment), row.textContent])).toEqual(
+        row_segments.map((idx) => [idx, split_labels[idx]]),
+      )
+      const circles = [...legend.querySelectorAll(`circle`)].map((circle) =>
+        [`cx`, `cy`].map((attr) => circle.getAttribute(attr)),
+      )
+      // 1e-9 of the 100-unit box absorbs the thirds' float round-off
+      circles.forEach(([cx, cy], row) => {
+        const row_y = (100 * (row + 0.5)) / dot_xs.length
+        expect(Math.abs(Number(cx) - dot_xs[row]) + Math.abs(Number(cy) - row_y)).toBeLessThan(
+          1e-9,
+        )
+      })
+      expect(
+        [...legend.querySelectorAll(`.leader`)].map((leader) => leader.getAttribute(`points`)),
+      ).toEqual(circles.map(([cx, cy]) => `${cx},${cy} 118,${cy} 130,${cy}`))
+      // the color bar stays beside the legend
+      expect(legend.parentElement?.querySelector(`.colorbar`)).toBeInstanceOf(HTMLElement)
+    },
+  )
+
+  // dumbbell lanes (any count, unlike 2-4 split segments) get one legend row each, filled in
+  // the lane colors
+  test(`split_labels name dumbbell lanes in a lanes legend`, () => {
+    const split_labels = [`M0`, `M1`, `M2`, `M3`, `M4`]
+    const lane_colors = split_labels.map((_label, idx) => `rgb(${idx}, 0, 0)`)
+    const values = split_labels.map((_label, idx) => idx)
+    mount_table({
+      tile_plots: { Fe: { anchor: 1, values }, Cu: { anchor: 2, values } },
+      tile_plot_config: { lane_colors },
+      split_labels,
+      split_layout: `quadrant`, // a tile split layout doesn't apply to lanes
+    })
+    const legend = doc_query(`.auto-colorbar-inset .split-legend`)
+    expect(legend.dataset.layout).toBe(`lanes`)
+    const fills = [...legend.querySelectorAll<SVGElement>(`polygon`)].map(
+      (polygon) => polygon.style.fill,
+    )
+    expect(fills).toEqual(lane_colors)
+    expect(
+      [...legend.querySelectorAll(`figcaption span`)].map((row) => row.textContent),
+    ).toEqual(split_labels)
+    // no color bar: the legend and enlarged plot share the inset without an empty column
+    expect(legend.parentElement?.querySelector(`.colorbar`)).toBeNull()
+  })
+
+  test.each<[string, TableProps, string]>([
+    [
+      `array lengths differing from split_labels`,
+      { heatmap_values: [[1, 2]], split_labels: [`A`, `B`, `C`] },
+      `split_labels has 3 labels but H has 2 values`,
+    ],
+    [`a single label`, { heatmap_values: [[1]], split_labels: [`A`] }, `needs 2-4 labels`],
+    [
+      `only scalar heat values`,
+      { heatmap_values: [1, 2], split_labels: [`A`, `B`] },
+      `split_labels name split tile segments or dumbbell lanes, but there are neither`,
+    ],
+    [
+      `a label count differing from the dumbbell lanes`,
+      { tile_plots: { Fe: { anchor: 1, values: [1, 2, 3] } }, split_labels: [`A`, `B`] },
+      `split_labels has 2 labels but dumbbell tile plots have 3 lanes`,
+    ],
+    [
+      `a layout not valid for the count`,
+      { heatmap_values: [[1, 2]], split_labels: [`A`, `B`], split_layout: `quadrant` },
+      `split_layout "quadrant" is not valid for 2 segments (diagonal)`,
+    ],
+  ])(`split_labels with %s throw`, (_desc, props, message) => {
+    expect(() => mount_table(props)).toThrow(message)
+  })
+
+  test(`a custom inset replaces the split legend; tile_badges flag tiles and tooltips`, async () => {
+    mount_table({
+      heatmap_values: [[1, 2]],
+      split_labels: [`A`, `B`],
+      inset: createRawSnippet(() => ({ render: () => `<div></div>` })),
+      tile_badges: { He: { text: `TP`, title: `triple point, not 1 atm` }, Li: `†` },
+    })
+    expect(document.querySelector(`.split-legend`)).toBeNull()
+    const badges = [...document.querySelectorAll<HTMLElement>(`.element-tile .badge`)]
+    expect(
+      badges.map(
+        (badge) => badge.closest<HTMLElement>(`.element-tile`)?.dataset.elementSymbol,
+      ),
+    ).toEqual([`He`, `Li`])
+    expect(badges.map((badge) => badge.getAttribute(`aria-label`))).toEqual([
+      `triple point, not 1 atm`,
+      `†`,
+    ])
+    doc_query(`[data-element-symbol="He"]`).dispatchEvent(mouseenter)
+    await tick()
+    expect(doc_query(`.plot-tooltip`).textContent).toContain(`triple point, not 1 atm`)
+  })
+
   // hex arrays are covered by the mixed multi-value test
   test.each([
     [`object`, { H: `#ff0000`, He: `#00ff00` }, [`#ff0000`, `#00ff00`]],
@@ -1062,6 +1223,33 @@ describe(`PeriodicTable`, () => {
       expect(tile_bg_reds(3)).toEqual([0, expect.toBeOneOf([127, 128]), 255])
       expect(tick_extent()).toEqual([1, 100])
     })
+
+    // symmetric widens tiles and bar to ±max|value|; midpoint keeps the data range but maps 0
+    // to the ramp center, in the bar's gradient too: of 50 stops over [-50, 200], stop 10
+    // (value 1.02) is red 128 there but would be 52 on a plain linear ramp
+    test.each([
+      [`symmetric`, { symmetric: true }, [96, 128, 255], [-200, 200], 24, 125], // stop 24: -4.08
+      [`midpoint`, { midpoint: 0 }, [0, 128, 255], [-50, 200], 10, 128],
+    ] as const)(
+      `diverging %s scale colors tiles and the ColorBar alike`,
+      (_desc, config, reds, ticks, center_stop, center_red) => {
+        mount_table({
+          heatmap_values: [-50, 0, 200],
+          color_scale: { scheme: red_scale, ...config },
+          color_bar: { snap_ticks: false },
+        })
+        expect(tile_bg_reds(3)).toEqual(reds)
+        // tick labels write negatives with a unicode minus
+        const tick_values = [...document.querySelectorAll(`.colorbar .tick-label`)].map(
+          (label) => Number(label.textContent?.trim().replace(`\u2212`, `-`)),
+        )
+        expect([tick_values[0], tick_values.at(-1)]).toEqual(ticks)
+        const stops = doc_query(`.colorbar .bar`).style.background.match(/rgb\(\d+/g) ?? []
+        expect(stops).toHaveLength(50)
+        const stop_reds = [0, center_stop, 49].map((idx) => Number(stops[idx].slice(4)))
+        expect(stop_reds).toEqual([0, center_red, 255])
+      },
+    )
 
     // ticks span at least the numeric data extent; colors and array entries are unpacked
     test.each<[string, TableProps[`heatmap_values`]]>([

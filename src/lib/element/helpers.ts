@@ -2,7 +2,12 @@
 // (which may run inside Web Workers) can import them without pulling the
 // component re-exports in ./index.ts into the worker graph.
 import { is_plain_object } from 'svelte-widgets/utils'
-import { ELEM_SYMBOLS, type ElementSymbol } from '#lib/element/types.ts'
+import {
+  ELEM_SYMBOLS,
+  type ElementSymbol,
+  type SplitLayout,
+  type TileBadge,
+} from '#lib/element/types.ts'
 
 // Set-backed O(1) element-symbol guard shared by all parsers
 const ELEM_SYMBOL_SET: ReadonlySet<string> = new Set(ELEM_SYMBOLS)
@@ -37,3 +42,22 @@ export const element_from_atomic_number = (atomic_number: number): ElementSymbol
 // type resolves to a symbol; types below 1 clamp to H rather than indexing `ELEM_SYMBOLS[-1]`
 export const element_from_lammps_type = (atom_type: number): ElementSymbol =>
   ELEM_SYMBOLS[Math.max(0, atom_type - 1) % ELEM_SYMBOLS.length]
+
+// Split layouts an ElementTile renders, by segment count; the first is the count's default.
+// Sole source of which (count, layout) pairs exist, shared by ElementTile and SplitLegend.
+export const SPLIT_LAYOUTS: Readonly<Record<number, readonly SplitLayout[]>> = {
+  2: [`diagonal`],
+  3: [`horizontal`, `vertical`],
+  4: [`quadrant`, `triangular`],
+}
+
+// A tile badge as { text, title, color? }: a string is its own text, title defaults to the text
+export const resolve_badge = (
+  badge: TileBadge | undefined,
+): { text: string; title: string; color?: string } | null => {
+  if (badge === undefined) return null
+  const spec = typeof badge === `string` ? { text: badge } : badge
+  if (typeof spec?.text !== `string` || !spec.text.trim())
+    throw new Error(`Tile badge needs non-empty text, got ${JSON.stringify(badge)}`)
+  return { ...spec, title: spec.title ?? spec.text }
+}

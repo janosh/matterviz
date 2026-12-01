@@ -8,14 +8,19 @@ type Numbers = ArrayLike<number> & Iterable<number>
 // [min, max], where null (Python None) leaves that end to the data
 type Range = readonly [number | null, number | null]
 // Raw `values` bin into a histogram; `x`/`y` pairs draw markers and/or a line, with optional
-// `color_values` coloring each marker and line segment through `tile_plot_config.color_scale`.
-// `color` overrides the series color (default: the tile's text color).
+// `color_values` coloring each marker and line segment through `tile_plot_config.color_scale`;
+// an `anchor` with `values` draws dumbbells. `color` overrides the series color (default: the
+// tile's text color).
 export type TilePlotSeries =
   | { values: Numbers; color?: string }
   // pre-binned histogram: one count per bin over the explicit x_range (e.g. binned in
   // Python, so only counts cross the wire)
   | { counts: Numbers; color?: string }
   | { x: Numbers; y: Numbers; color_values?: Numbers; color?: string }
+  // dumbbells on the shared x axis: a reference value (e.g. experiment) drawn as a tick across
+  // the tile and one lane per compared value (e.g. per model, the same number in every tile;
+  // null/NaN leaves a lane empty), each a line from the anchor to a dot
+  | { anchor: number | null; values: Numbers | readonly (number | null)[]; color?: string }
 // One element's mini plot: a series or several (e.g. one line per dataset)
 export type TilePlotData = TilePlotSeries | readonly TilePlotSeries[]
 export type TilePlotConfig = {
@@ -28,9 +33,12 @@ export type TilePlotConfig = {
   color_scale?: ColorScale
   log_y?: boolean // histogram bar heights on a log(1 + count) scale
   // Axis ranges shared by all tiles so they compare at a glance; unset ends span every tile's
-  // data. Values outside are dropped. Histogram heights scale to each tile's tallest bin.
+  // data. Values outside are dropped (dumbbells clamp them to the edge with a chevron).
+  // Histogram heights scale to each tile's tallest bin.
   x_range?: Range
   y_range?: Range
+  // dumbbells: one CSS color per lane, the same in every tile and the split legend
+  lane_colors?: readonly string[]
 }
 
 // Side of the square box marks are drawn in (viewBox 0 0 1000 1000, y down): integer
@@ -39,42 +47,57 @@ export const TILE_PLOT_GRID = 1000
 // Colors a color scale is quantized to: one path per step, never per bar, segment or point
 const COLOR_STEPS = 64
 // One SVG path in the TILE_PLOT_GRID box; no color paints the series/tile color
-export type TileMark = { kind: `bars` | `line` | `markers`; d: string; color?: string }
+export type TileMark = {
+  kind: `bars` | `line` | `markers` | `anchor` | `clipped`
+  d: string
+  color?: string
+}
 type Ramp = ReturnType<typeof resolve_color_scale>
 // A tile's data ranges along its plot box: x/y spans, for histograms y is [0, tallest count]
-// with bar heights on a log(1 + count) scale when log_y
+// with bar heights on a log(1 + count) scale when log_y, for dumbbells [0, lane count]
 type TileAxes = { x: Vec2; y: Vec2; log_y: boolean }
 export type TilePlotMarks = {
   marks: Partial<Record<ElementSymbol, TileMark[]>>
   axes: Partial<Record<ElementSymbol, TileAxes>> // per plotted tile, e.g. to draw its axes
   ramp: Ramp | null // the shared color scale, null without one or without finite color data
+  // dumbbell lane count and colors, e.g. for a legend
+  lanes?: { count: number; colors?: readonly string[] }
 }
 
 type HistSeries = Extract<TilePlotSeries, { values: Numbers } | { counts: Numbers }>
 type XySeries = Extract<TilePlotSeries, { x: Numbers }>
+type DumbbellSeries = Extract<TilePlotSeries, { anchor: unknown }>
 type Entry<Series> = [ElementSymbol, Series]
 
-// Every series of every tile by kind, failing fast on a bad key or a shape of neither kind
+// Every series of every tile by kind, failing fast on a bad key or a shape of no kind
 const parse_series = (plots: Partial<Record<string, TilePlotData | null>>) => {
-  const [hists, xys]: [Entry<HistSeries>[], Entry<XySeries>[]] = [[], []]
+  const [hists, xys, dumbbells]: [
+    Entry<HistSeries>[],
+    Entry<XySeries>[],
+    Entry<DumbbellSeries>[],
+  ] = [[], [], []]
   for (const [symbol, data] of Object.entries(plots)) {
     if (data == null) continue
     if (!is_elem_symbol(symbol))
       throw new Error(`tile_plots keys must be element symbols, got ${symbol}`)
     for (const series of Array.isArray(data) ? data : [data]) {
       const keys = series == null ? [] : Object.keys(series)
+      const has = (...names: string[]) => names.some((key) => keys.includes(key))
       const n_hist_keys = [`values`, `counts`].filter((key) => keys.includes(key)).length
-      if (n_hist_keys === 1 && !keys.includes(`x`)) hists.push([symbol, series as HistSeries])
-      else if (keys.includes(`x`) && keys.includes(`y`) && !n_hist_keys)
+      if (has(`anchor`) && has(`values`) && !has(`counts`, `x`, `y`, `colors`))
+        dumbbells.push([symbol, series as DumbbellSeries])
+      else if (n_hist_keys === 1 && !has(`x`, `anchor`))
+        hists.push([symbol, series as HistSeries])
+      else if (has(`x`) && has(`y`) && !n_hist_keys && !has(`anchor`))
         xys.push([symbol, series as XySeries])
       else {
         throw new Error(
-          `tile_plots.${symbol}: each series needs { values }, { counts } or { x, y }, got ${JSON.stringify(series)}`,
+          `tile_plots.${symbol}: each series needs { values }, { counts }, { x, y } or { anchor, values }, got ${JSON.stringify(series)}`,
         )
       }
     }
   }
-  return { hists, xys }
+  return { hists, xys, dumbbells }
 }
 
 // [min, max] of the finite values, padded when they collapse to one value; null if none
@@ -305,8 +328,59 @@ const xy_marks = (
   return [...line.marks(`line`), ...markers.marks(`markers`)]
 }
 
+// Dumbbells of one tile: the anchor's tick spans every lane, and lane idx (of n_lanes, top
+// down) a line from the anchor to its value's dot. A value past the x range clamps to the box
+// edge with an outward chevron for its dot (an anchor gets one at each tick end). A null/NaN
+// value leaves its lane empty, a null/NaN anchor the tile.
+const dumbbell_marks = (
+  [, { anchor, values, color }]: Entry<DumbbellSeries>,
+  [x_lo, x_hi]: Vec2,
+  n_lanes: number,
+  lane_colors: readonly string[] | undefined,
+): TileMark[] => {
+  const is_finite = (val: number | null): val is number => Number.isFinite(val)
+  if (!is_finite(anchor)) return []
+  // grid x of a value clamped into the box, and the side it was clamped to (-1 left, 1 right)
+  const place = (val: number): Vec2 =>
+    val < x_lo
+      ? [0, -1]
+      : val > x_hi
+        ? [TILE_PLOT_GRID, 1]
+        : [Math.round(((val - x_lo) * TILE_PLOT_GRID) / (x_hi - x_lo)), 0]
+  const lane_height = TILE_PLOT_GRID / n_lanes
+  // the tick ends a tenth of a lane short of the box edges; chevron arms stay within a lane
+  const tick_inset = Math.round(0.1 * lane_height)
+  const arm = Math.round(Math.min(40, 0.3 * lane_height))
+  const [ticks, lines, dots, clipped] = Array.from({ length: 4 }, () => new PathsByColor())
+  const chevron = (chevron_color: string | undefined, x: number, y: number, side: number) =>
+    clipped.shape(
+      chevron_color,
+      `M${x - side * arm} ${y - arm}L${x} ${y}L${x - side * arm} ${y + arm}`,
+    )
+  const [anchor_x, anchor_side] = place(anchor)
+  ticks.segment(color, anchor_x, tick_inset, anchor_x, TILE_PLOT_GRID - tick_inset)
+  if (anchor_side)
+    for (const y of [tick_inset, TILE_PLOT_GRID - tick_inset])
+      chevron(color, anchor_x, y, anchor_side)
+  Array.from(values).forEach((val, idx) => {
+    if (!is_finite(val)) return
+    const [x, side] = place(val)
+    const y = Math.round(lane_height * (idx + 0.5))
+    const lane_color = lane_colors?.[idx] ?? color
+    lines.segment(lane_color, anchor_x, y, x, y)
+    if (side) chevron(lane_color, x, y, side)
+    else dots.dot(lane_color, x, y)
+  })
+  return [
+    ...ticks.marks(`anchor`),
+    ...lines.marks(`line`),
+    ...dots.marks(`markers`),
+    ...clipped.marks(`clipped`),
+  ]
+}
+
 // Marks and axes for every element's mini plot, on axes and a color scale shared across tiles.
-// A table holds one kind: histograms or x/y plots.
+// A table holds one kind: histograms, x/y plots or dumbbells.
 export function tile_plot_marks(
   plots: Partial<Record<string, TilePlotData | null>>,
   {
@@ -316,19 +390,71 @@ export function tile_plot_marks(
     log_y = false,
     x_range,
     y_range,
+    lane_colors,
   }: TilePlotConfig = {},
 ): TilePlotMarks {
-  const { hists, xys } = parse_series(plots)
+  const { hists, xys, dumbbells } = parse_series(plots)
   // more bins than grid columns would round bars to zero width
   if (!Number.isInteger(bins) || bins < 1 || bins > TILE_PLOT_GRID)
     throw new Error(
       `tile_plot_config.bins must be an integer in [1, ${TILE_PLOT_GRID}], got ${bins}`,
     )
-  if (hists.length && xys.length)
+  const kinds = [
+    [hists, `histogram { values }`],
+    [xys, `x/y`],
+    [dumbbells, `dumbbell { anchor, values }`],
+  ] as const
+  const used_kinds = kinds.filter(([entries]) => entries.length).map(([, name]) => name)
+  if (used_kinds.length > 1)
     throw new Error(
-      `tile_plots mixes histogram { values } and x/y series, use one kind per table`,
+      `tile_plots mixes ${used_kinds.join(` and `)} series, use one kind per table`,
     )
   const [marks, axes]: [TilePlotMarks[`marks`], TilePlotMarks[`axes`]] = [{}, {}]
+  if (lane_colors && !dumbbells.length)
+    throw new Error(`tile_plot_config.lane_colors applies only to dumbbell tile plots`)
+
+  if (dumbbells.length) {
+    if (color_scale)
+      throw new Error(`tile_plot_config.color_scale does not apply to dumbbell tile plots`)
+    // lane idx is the same series (e.g. model) in every tile, so every tile has all lanes
+    let n_lanes = 0
+    const seen = new Set<ElementSymbol>()
+    for (const [symbol, { anchor, values }] of dumbbells) {
+      if (seen.has(symbol))
+        throw new Error(`tile_plots.${symbol}: one dumbbell series per tile`)
+      seen.add(symbol)
+      if (anchor !== null && typeof anchor !== `number`)
+        throw new Error(
+          `tile_plots.${symbol}: anchor must be a number or null, got ${JSON.stringify(anchor)}`,
+        )
+      // Python/JSON input may send a non-array
+      const is_array = Array.isArray(values) || ArrayBuffer.isView(values)
+      if (!is_array || !values.length || (n_lanes && values.length !== n_lanes))
+        throw new Error(
+          `tile_plots.${symbol}: dumbbell values must be arrays of one length (>= 1) in every tile, got ${JSON.stringify(values)}${n_lanes ? ` where others have ${n_lanes}` : ``}`,
+        )
+      n_lanes = values.length
+    }
+    if (lane_colors && lane_colors.length !== n_lanes)
+      throw new Error(
+        `tile_plot_config.lane_colors needs one color per lane (${n_lanes}), got ${lane_colors.length}`,
+      )
+    const x = resolve_range(
+      `x_range`,
+      x_range,
+      dumbbells.map(([, { anchor, values }]) => [
+        anchor ?? NaN,
+        ...Array.from(values, (val) => val ?? NaN),
+      ]),
+    )
+    for (const entry of dumbbells) {
+      const new_marks = dumbbell_marks(entry, x, n_lanes, lane_colors)
+      if (!new_marks.length) continue
+      marks[entry[0]] = new_marks
+      axes[entry[0]] = { x, y: [0, n_lanes], log_y: false }
+    }
+    return { marks, axes, ramp: null, lanes: { count: n_lanes, colors: lane_colors } }
+  }
 
   if (hists.length) {
     // pre-binned counts carry no values to range over, so their bins need explicit edges

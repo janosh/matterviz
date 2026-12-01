@@ -91,6 +91,100 @@ For gapped electronic structures, `Bands` automatically annotates VBM/CBM and th
 <Bands {band_structs} show_controls controls_open />
 ```
 
+### Measured Dispersions (Inelastic Neutron Scattering)
+
+Pass `experimental` to overlay measured points `(q, ω, σ)` with error bars, e.g. phonon dispersions from inelastic neutron scattering. Their q-points are reduced coordinates in the reciprocal basis of `cell`: `'primitive'` (the band structure's own), `'conventional'` (the conventional cell found by a symmetry analysis of `structure`) or a transformation matrix. Each point is matched to the band path through the crystal's point group, so `[ξ, 0, 0]` data land on a path that runs Γ→X along `[0, ξ, 0]`. Points that land nowhere on the path are dropped with a notice. The measured modes at one q-point match a model's bands there one-to-one, in frequency order, at least summed squared deviation. Each model's RMS deviation joins its legend label, the tooltip of a measured point lists every model's deviation and its RMS over that path stretch, and `experimental_mode="difference"` (or Measured under Path in the controls) plots ω<sub>model</sub> − ω<sub>exp</sub> around a zero line. `bind:experimental_deviations` hands out the per-stretch RMS for tables.
+
+The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ→X and Γ→L with seeded Gaussian noise, written along `[ξ, 0, 0]` and `[ξ, ξ, −ξ]` of the conventional cubic cell in meV. They are not experimental data.
+
+```svelte example
+<script lang="ts">
+  import { Bands } from 'matterviz'
+  import type { ExperimentalDispersion, ModelDeviation } from 'matterviz'
+  import { format_num } from 'svelte-widgets/format'
+  import { phonon_method_label } from '#site/phonons/fixtures.ts'
+  import { phonon_bands, phonon_data } from '#site/phonons/index.ts'
+
+  const material = 'mp-2758-Sr4Se4'
+  const band_structs = Object.fromEntries(
+    ['pbe', 'chgnet-v0.3.0', 'm3gnet', 'mace-y7uhwpje'].map((method) => {
+      const key = `${material}-${method}`
+      return [phonon_method_label(material, key), phonon_bands[key]]
+    }),
+  )
+  const pbe = phonon_bands[`${material}-pbe`]
+  const structure = phonon_data[`${material}-pbe`].structure
+
+  // SYNTHETIC "measurement": PBE + seeded noise (σ = 0.05 THz + 2 %), every 10th q-point
+  let seed = 42
+  const uniform = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+  const gaussian = () =>
+    Math.sqrt(-2 * Math.log(uniform())) * Math.cos(2 * Math.PI * uniform())
+  const thz_to_mev = 4.135667696
+  // conventional fcc cell in SC's primitive basis (a_conv = P·a): f_conv = P·f_prim
+  const conv = [
+    [-1, 1, 1],
+    [1, -1, 1],
+    [1, 1, -1],
+  ]
+  const to_conv = (frac: number[]) =>
+    conv.map((row) => row.reduce((sum, val, idx) => sum + val * frac[idx], 0))
+  const synthetic: ExperimentalDispersion = {
+    label: 'Synthetic INS (PBE + noise)',
+    qpoints: [],
+    frequencies: [],
+    uncertainties: [],
+    unit: 'meV',
+    cell: 'conventional',
+  }
+  for (const [start, end, rewrite] of [
+    [0, 100, ([q_x, q_y, q_z]: number[]) => [q_y, q_x, q_z]], // Γ→X: [0, ξ, 0] as [ξ, 0, 0]
+    [303, 403, ([q_x, q_y, q_z]: number[]) => [q_x, q_y, -q_z]], // Γ→L: [ξ, ξ, ξ] as [ξ, ξ, −ξ]
+  ] as const) {
+    for (let q_idx = start + 10; q_idx <= end; q_idx += 10) {
+      const qpoint = rewrite(to_conv(pbe.qpoints[q_idx].frac_coords))
+      for (const band of pbe.bands) {
+        const sigma = 0.05 + 0.02 * band[q_idx]
+        synthetic.qpoints.push(qpoint as [number, number, number])
+        synthetic.frequencies.push((band[q_idx] + sigma * gaussian()) * thz_to_mev)
+        synthetic.uncertainties?.push(sigma * thz_to_mev)
+      }
+    }
+  }
+
+  let experimental_deviations = $state<ModelDeviation[]>()
+</script>
+
+<Bands
+  {band_structs}
+  {structure}
+  experimental={synthetic}
+  bind:experimental_deviations
+  units="meV"
+  path_mode="intersection"
+  show_controls
+/>
+{#if experimental_deviations}
+  <table>
+    <thead><tr><th>Model</th><th>Γ→X RMS</th><th>Γ→L RMS</th><th>All RMS</th></tr></thead>
+    <tbody>
+      {#each experimental_deviations as { label, segments, overall } (label)}
+        <tr>
+          <td>{label}</td>
+          {#each [segments.GAMMA_X, segments.GAMMA_L, overall] as rms, idx (idx)}
+            <td
+              >{rms
+                ? `${format_num(rms.rms * thz_to_mev, '.2f')} meV (${rms.count})`
+                : '–'}</td
+            >
+          {/each}
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+{/if}
+```
+
 ### Path Alignment Modes (`strict`, `intersection`, `union`)
 
 When comparing multiple structures, `path_mode="strict"` (the default) fails fast if symmetry-path segments do not match exactly.

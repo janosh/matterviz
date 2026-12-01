@@ -2,8 +2,8 @@ import { browser } from '$app/env'
 import { goto } from '$app/navigation'
 import { page } from '$app/state'
 import { onMount } from 'svelte'
-import type { ChemicalElement } from '#lib/element/types.ts'
-import type { FileInfo, FileLoadMeta } from '#lib/io/types.ts'
+import type { ChemicalElement } from '#lib/element/types'
+import type { FileInfo, FileLoadMeta } from '#lib/io/types'
 import type { NavGroup as WidgetNavGroup } from 'svelte-widgets'
 
 // Remove adapter-static HTML filenames before SvelteKit client navigation.

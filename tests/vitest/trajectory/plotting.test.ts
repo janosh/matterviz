@@ -11,6 +11,7 @@ import {
   with_visible_properties,
   get_frame_step_samples,
   get_frame_time_step,
+  plateau_estimate,
   prepare_trajectory_scatter_series,
   should_hide_plot,
   summarize_properties,
@@ -478,6 +479,52 @@ describe(`summarize_properties`, () => {
     )
     expect(by_step).toBeCloseTo(-9, 12)
     expect(by_frame).not.toBeCloseTo(-9, 6)
+  })
+})
+
+describe(`plateau_estimate`, () => {
+  // T relaxes 1500 -> 1360 over 8 frames, then alternates 1350/1370 for 8 more: the last half
+  // (frames 8..15 of 0..15, threshold 7.5) is exactly the plateau, mean 1360, sample std
+  // sqrt(8 * 10² / 7)
+  const temperatures = [1500, 1480, 1460, 1440, 1420, 1400, 1380, 1365]
+  const rows = create_rows([
+    ...temperatures.map((Temperature) => ({ Temperature })),
+    ...Array.from({ length: 8 }, (_, idx) => ({ Temperature: idx % 2 ? 1370 : 1350 })),
+  ])
+  it(`averages the tail of a property, matching its key loosely`, () => {
+    expect(plateau_estimate(rows, `temperature`, 0.5)).toEqual({
+      key: `Temperature`,
+      mean: 1360,
+      std: expect.closeTo(Math.sqrt(800 / 7), 12),
+      n_samples: 8,
+      first_frame: 8,
+    })
+    // the whole run includes the relaxation, so the mean rises
+    expect(plateau_estimate(rows, `temperature`, 1)?.mean).toBeGreaterThan(1380)
+  })
+  it(`skips NaN samples in the tail instead of returning NaN`, () => {
+    // frames 2..5 form the tail; the two NaN (e.g. a frame the solid fraction failed on) drop
+    const with_gaps = create_rows([9, 9, 1350, NaN, 1370, NaN].map((T) => ({ T })))
+    expect(plateau_estimate(with_gaps, `T`, 0.6)).toMatchObject({
+      mean: 1360,
+      std: expect.closeTo(Math.sqrt(200), 12),
+      n_samples: 2,
+    })
+  })
+  it.each([
+    [`missing key`, rows, `pressure`, 0.5],
+    [`one sample in the tail`, create_rows([{ T: 1 }, { T: 2 }]), `T`, 0.5],
+    [
+      `one finite sample in the tail`,
+      create_rows([1, 2, NaN, 4].map((T) => ({ T }))),
+      `T`,
+      0.5,
+    ],
+  ])(`%s gives null`, (_name, input_rows, key, fraction) => {
+    expect(plateau_estimate(input_rows, key, fraction)).toBeNull()
+  })
+  it.each([0, -0.1, 1.5, NaN])(`rejects tail_fraction %s`, (fraction) => {
+    expect(() => plateau_estimate(rows, `temperature`, fraction)).toThrow(/tail_fraction/)
   })
 })
 

@@ -66,8 +66,7 @@ export type ChemicalElement = {
 }
 
 // How a multi-segment ElementTile is carved up. Which layouts exist depends on the
-// segment count, so SPLIT_LAYOUTS in ElementTile.svelte is the source of truth for valid
-// pairings and rejects the rest.
+// segment count, so SPLIT_LAYOUTS in helpers.ts is the source of truth for valid pairings.
 export type SplitLayout = `diagonal` | `horizontal` | `vertical` | `triangular` | `quadrant`
 
 // One slice of an ElementTile's fill; color and value travel together so they cannot get
@@ -78,6 +77,11 @@ export interface TileSegment {
   // Label drawn inside this slice. Omit it to paint the slice without a number.
   value?: number | string
 }
+
+// Small corner flag on an ElementTile, e.g. for a categorical note on its value. A string is
+// the badge text; title (default: the text) is its accessible name and hover hint, color
+// its background (default --elem-badge-bg).
+export type TileBadge = string | { text: string; title?: string; color?: string }
 
 // Paint for one kind of nucleon in a Nucleus diagram.
 export interface NucleonPaint {

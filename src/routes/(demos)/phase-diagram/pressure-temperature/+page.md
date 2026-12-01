@@ -70,6 +70,97 @@ A water-like system with temperature on x (`swap_axes`), pressure on a log y axi
 />
 ```
 
+## Comparing Two Datasets
+
+`compare_data` ghosts a second diagram's boundaries, bands and special points (dotted, faded) over the first, e.g. a model's melting curves over experiment. It is converted to the first dataset's units and drawn in its window; the legend names both by their `title` (else `system`) and toggles each. The "model" here is the illustrative iron diagram shifted 4% colder, clearly synthetic.
+
+```svelte example
+<script lang="ts">
+  import { PressureTemperaturePhaseDiagram } from 'matterviz'
+  import { iron_pt_diagram } from '#site/phase-diagrams/pressure-temperature.ts'
+  import { iron_pt_model } from '#site/phase-diagrams/phase-ladder.ts'
+</script>
+
+<PressureTemperaturePhaseDiagram
+  data={iron_pt_diagram}
+  compare_data={iron_pt_model}
+  style="height: 450px"
+/>
+```
+
+## Phase Ladder: Models vs Experiment at 1 atm
+
+`PhaseLadder` takes the 1-atm cut of a unary system: one temperature axis, one row per dataset (experiment first, then models). Bands are each phase's stability range, ticks the transitions with ±σ error bars, and dashed guides mark the experimental transitions across all rows. Hover a tick for its temperature and Δ vs experiment (matched by the phase it enters, so a model that melts from the wrong solid still gets a melting-point Δ and a note). Hatched ranges are unknown: below a first transition without a `from` phase, and above a lower-bound (≥) transition. Experimental values are real; every "model" row is synthetic.
+
+```svelte example
+<script lang="ts">
+  import { PhaseLadder } from 'matterviz'
+  import { element_ladders } from '#site/phase-diagrams/phase-ladder.ts'
+
+  let element = $state(`Ti`)
+  const ladder = $derived(element_ladders.find((entry) => entry.element === element))
+  // every model of a newly picked element starts shown
+  let shown = $derived(ladder?.rows.map(({ label }) => label) ?? [])
+  const rows = $derived(
+    ladder?.rows.filter((row, idx) => idx === 0 || shown.includes(row.label)) ?? [],
+  )
+</script>
+
+<p>
+  {#each element_ladders as entry (entry.element)}
+    <label
+      ><input type="radio" bind:group={element} value={entry.element} /> {entry.element}</label
+    >
+  {/each}
+</p>
+<p>
+  {#each ladder?.rows.slice(1) ?? [] as row (row.label)}
+    <label><input type="checkbox" bind:group={shown} value={row.label} /> {row.label}</label>
+  {/each}
+</p>
+{#if ladder}<PhaseLadder {rows} phases={ladder.phases} />{/if}
+```
+
+<details>
+<summary>Row format and the cut of a P–T diagram</summary>
+
+```ts
+interface LadderRow {
+  label: string // unique across rows
+  transitions: {
+    from?: string // phase below; omit on the first transition when it's unknown
+    to: string // phase above
+    temperature: number
+    uncertainty?: number // standard error, same unit
+    lower_bound?: boolean // T is only a lower bound (≥), last transition only
+  }[] // ascending temperature, each `from` the previous `to`
+  flag?: string // annotation, e.g. `melts from wrong solid`
+}
+```
+
+Optional `phases` (the P–T diagram's `{ id, name, color, description }`) name and color the phases; one color map spans all rows, so a phase looks the same everywhere and the liquid is always the palette's liquid blue. `pt_ladder_row(data, pressure, { label, temperature_unit })` cuts a P–T diagram at one pressure (in its own unit) into a row in `temperature_unit` (default K): each stable boundary crossing becomes a transition with its σ_T (or σ_P·|dT/dP|), crossings at a triple point merge into one, and the phases come from the diagram's regions. Below, the illustrative iron diagram's 0 GPa cut sits under the experimental row.
+
+```svelte example
+<script lang="ts">
+  import { PhaseLadder, pt_ladder_row } from 'matterviz'
+  import { iron_pt_diagram } from '#site/phase-diagrams/pressure-temperature.ts'
+
+  const experiment = {
+    label: `Experiment`,
+    transitions: [
+      { from: `alpha`, to: `gamma`, temperature: 1185 },
+      { from: `gamma`, to: `delta`, temperature: 1667 },
+      { from: `delta`, to: `liquid`, temperature: 1811 },
+    ],
+  }
+  const cut = pt_ladder_row(iron_pt_diagram, 0, { label: `Illustrative P–T diagram at 0 GPa` })
+</script>
+
+<PhaseLadder rows={[experiment, cut]} phases={iron_pt_diagram.phases} n_sigma={2} />
+```
+
+</details>
+
 ## Data Format
 
 The `data` prop is plain JSON (strings, numbers and arrays only), so it can come straight from Python.
@@ -166,4 +257,6 @@ Every boundary must then separate exactly its two phases, so a face named agains
 
 ## Styling
 
-Theme it through CSS variables on the component or an ancestor: `--pt-region-opacity`, `--pt-region-lit-opacity`, `--pt-boundary-color`, `--pt-band-opacity`, `--pt-special-point-color`, `--pt-label-font-size`, `--pt-label-halo` and `--pt-pin-color`, plus the frame's `--pt-phase-diagram-bg`, `--pt-phase-diagram-height` and other shared chart variables.
+Theme it through CSS variables on the component or an ancestor: `--pt-region-opacity`, `--pt-region-lit-opacity`, `--pt-boundary-color`, `--pt-band-opacity`, `--pt-special-point-color`, `--pt-label-font-size`, `--pt-label-halo`, `--pt-pin-color` and `--pt-compare-opacity` (for `compare_data`), plus the frame's `--pt-phase-diagram-bg`, `--pt-phase-diagram-height` and other shared chart variables.
+
+`PhaseLadder` reads `--phase-ladder-band-opacity`, `--phase-ladder-unknown-opacity`, `--phase-ladder-hatch-color`, `--phase-ladder-tick-color`, `--phase-ladder-reference-color`, `--phase-ladder-flag-color` (defaults to `--warning-color`), `--phase-ladder-grid-color`, `--phase-ladder-band-border` and `--phase-ladder-label-halo`. Below 480 px wide, row labels move above their bands.

@@ -4,6 +4,7 @@ import {
   compute_scalar_range,
   fit_value_range,
   is_signed_range,
+  lut_index_fn,
   scalars_to_vertex_colors,
 } from '#lib/isosurface/coloring.ts'
 import { describe, expect, test } from 'vite-plus/test'
@@ -80,6 +81,17 @@ describe(`scalars_to_vertex_colors`, () => {
     })
     expect(rgb_at(clipped, 0)).toEqual(rgb_at(linear, 1))
     expect(rgb_at(clipped, 1)).toEqual(rgb_at(linear, 2))
+  })
+
+  // the LUT position is resolve_color_scale's, so vertex colors and slice pixels match the
+  // ColorBar: RdBu midpoint 0 over [-50, 200] puts 0 on the LUT center, not 0.2 of the way
+  test.each([
+    [{ midpoint: 0 }, [-50, 200], [-50, 0, 100, 200], [0, 128, 191, 255]],
+    [{ type: `log` as const, midpoint: 1 }, [0.1, 100], [0.1, 1, 10, 0], [0, 128, 191, -1]],
+    [{}, [-50, 200], [-50, 0, 200, NaN, Infinity], [0, 51, 255, -1, -1]],
+  ] as const)(`lut_index_fn(%j over %j) maps %j to %j`, (config, range, values, expected) => {
+    const lut_index = lut_index_fn({ scheme: `interpolateRdBu`, ...config }, [...range])
+    expect(values.map(lut_index)).toEqual(expected)
   })
 
   test(`fills a caller-provided output array in place when sizes match`, () => {

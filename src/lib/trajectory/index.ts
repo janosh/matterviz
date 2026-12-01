@@ -15,6 +15,13 @@ export {
   unwrapped_positions_of,
 } from './positions.ts'
 export * from './hotspots.ts'
+export {
+  create_local_order_tracker,
+  LOCAL_ORDER_COLORINGS,
+  local_order_color_config,
+  type LocalOrderColoring,
+  SOLID_FRACTION_KEY,
+} from './local-order.svelte.ts'
 export * from './movie.ts'
 export {
   Hdf5GroupSelectionRequiredError,

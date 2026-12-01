@@ -245,4 +245,61 @@ describe(`ElementTile`, () => {
       warn.mockRestore()
     },
   )
+
+  test.each([
+    [`string`, `†`, `†`, `†`, ``, ``],
+    [
+      `object with title and color`,
+      { text: `TP`, title: `triple point, not 1 atm`, color: `rgb(0, 0, 0)` },
+      `TP`,
+      `triple point, not 1 atm`,
+      `rgb(0, 0, 0)`,
+      `white`, // contrasting text on a set background
+    ],
+  ] as const)(
+    `badge from a %s: text, accessible title, colors`,
+    (_kind, badge, text, title, bg, fg) => {
+      mount_tile({ badge })
+      const node = doc_query(`.element-tile .badge`)
+      expect(node.textContent).toBe(text)
+      expect([node.getAttribute(`role`), node.getAttribute(`aria-label`)]).toEqual([
+        `img`,
+        title,
+      ])
+      expect(node.getAttribute(`title`)).toBe(title)
+      expect([node.style.backgroundColor, node.style.color]).toEqual([bg, fg])
+    },
+  )
+
+  // the badge takes a spot no value label holds: quadrant and vertical splits label the
+  // top-right corner, so their badge moves; without value labels it stays top-right
+  test.each([
+    [0, undefined, true, `badge-top-right`],
+    [2, undefined, true, `badge-top-right`],
+    [3, `horizontal`, true, `badge-top-right`],
+    [3, `vertical`, true, `badge-top-center`],
+    [3, `vertical`, false, `badge-top-right`],
+    [4, `quadrant`, true, `badge-right-center`],
+    [4, `triangular`, true, `badge-top-right`],
+  ] as const)(
+    `badge on %i segments (%s, values=%s) sits at %s`,
+    (n_segments, split_layout, with_values, position) => {
+      const segments = Array.from({ length: n_segments }, (_unused, idx) => ({
+        color: `rgb(${idx}, 0, 0)`,
+        value: with_values ? idx : undefined,
+      }))
+      mount_tile({ segments, split_layout, badge: `†` })
+      const { classList } = doc_query(`.element-tile .badge`)
+      expect([...classList].filter((name) => name.startsWith(`badge-`))).toEqual([position])
+    },
+  )
+
+  test.each([``, `  `, { title: `no text` }, null])(
+    `badge %j without text throws`,
+    (badge) => {
+      expect(() => mount_tile({ badge: badge as never })).toThrow(
+        `Tile badge needs non-empty text`,
+      )
+    },
+  )
 })

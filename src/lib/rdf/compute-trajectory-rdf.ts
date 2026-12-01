@@ -12,7 +12,7 @@ import type { FrameRange, TrajectoryRun } from '#lib/trajectory/index.ts'
 import { sweep_frames } from '#lib/trajectory/analysis.ts'
 import { compute_rdfs_async, RDF_WORKER_COUNT } from './async-compute.svelte.ts'
 import { coordination_number, site_composition } from './compute-pdf.ts'
-import type { FrameRdfOptions } from './compute-rdf.ts'
+import { type FrameRdfOptions, first_shell } from './compute-rdf.ts'
 
 // Default sample: neighbour lists at the 10 A cutoff cost ~30-60 ms per 2000-atom frame, so
 // 100 frames stay a wait a user will sit through; a liquid's g(r) converges well within that.
@@ -93,13 +93,9 @@ export function rdf_shell(
     (_unused, idx) =>
       (g_r[Math.max(idx - 1, 0)] + g_r[idx] + g_r[Math.min(idx + 1, n_bins - 1)]) / 3,
   )
-  let peak = -1
-  for (let idx = 1; idx < n_bins - 1 && peak < 0; idx++) {
-    if (smooth[idx] > 1 && smooth[idx] >= smooth[idx - 1] && smooth[idx] > smooth[idx + 1]) {
-      peak = idx
-    }
-  }
-  if (peak < 0) return EMPTY_SHELL
+  const found = first_shell(smooth, 1)
+  if (!found) return EMPTY_SHELL
+  const { peak, min } = found
   // the raw bin of the peak within the smoothed maximum's neighbourhood
   let raw_peak = peak
   for (const idx of [peak - 1, peak + 1]) if (g_r[idx] > g_r[raw_peak]) raw_peak = idx
@@ -108,18 +104,10 @@ export function rdf_shell(
     first_peak_r: radius[raw_peak],
     first_peak_height: g_r[raw_peak],
   }
-  // The shell closes where the curve turns back up, or where it hits zero (a crystal's gap
-  // between shells may run to the cutoff without ever rising again)
-  let first_min = -1
-  for (let idx = peak + 1; idx < n_bins - 1 && first_min < 0; idx++) {
-    if (
-      smooth[idx] <= smooth[idx - 1] &&
-      (smooth[idx] < smooth[idx + 1] || smooth[idx] === 0)
-    ) {
-      first_min = idx
-    }
-  }
-  if (first_min < 0) return shell
+  // The shell closes at the start of the minimum (an ideal crystal's gap between shells may run
+  // to the cutoff without the curve ever rising again)
+  if (!min) return shell
+  const first_min = min[0]
   // far edge of the first-minimum bin: coordination_number's window is half-open [0, r_max)
   const bin_size = radius[1] - radius[0]
   const coordination = coordination_number({ r: radius, g_r: coordination_g_r }, rho_b, {

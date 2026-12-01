@@ -4,18 +4,18 @@
   import { viewer_keys } from 'svelte-widgets/attachments'
   import { is_modifier_chord } from 'svelte-widgets/shortcuts'
   import { is_color, resolve_backdrop } from '#lib/colors/index.ts'
-  import type {
-    ChemicalElement,
-    ElementCategory,
-    ElementSymbol,
-    SplitLayout,
-    TileSegment,
-  } from '#lib/element/index.ts'
   import {
+    type ChemicalElement,
+    type ElementCategory,
+    type ElementSymbol,
+    type SplitLayout,
+    type TileBadge,
+    type TileSegment,
     element_data,
     ElementPhoto,
     ElementTile,
     is_elem_symbol,
+    resolve_badge,
   } from '#lib/element/index.ts'
   import { ELEM_SYMBOLS } from '#lib/labels.ts'
   import { array_extent } from '#lib/math.ts'
@@ -32,15 +32,10 @@
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import type { HTMLAttributes, SVGAttributes } from 'svelte/elements'
   import type { MissingCellStyle } from '#lib/heatmap-matrix/index.ts'
-  import type { ScaleContext } from './index.ts'
-  import { TableInset } from './index.ts'
-  import {
-    TILE_PLOT_GRID,
-    type TileMark,
-    tile_plot_marks,
-    type TilePlotConfig,
-    type TilePlotData,
-  } from './tile-plots.ts'
+  import { type ScaleContext, TableInset } from './index.ts'
+  import SplitLegend from './SplitLegend.svelte'
+  import { TILE_PLOT_GRID, tile_plot_marks } from './tile-plots.ts'
+  import type { TileMark, TilePlotConfig, TilePlotData } from './tile-plots.ts'
 
   // a tile's heat value: scalar or 1-4-segment array of numbers/colors
   type HeatValue = number | string | (number | string)[]
@@ -67,6 +62,8 @@
     labels = {},
     missing = {},
     split_layout = undefined,
+    split_labels = undefined,
+    tile_badges = {},
     color_bar = {},
     tile_plots = {},
     tile_plot_config = {},
@@ -81,7 +78,14 @@
     // Its own onmouseenter, onmouseleave, onfocus, onblur and onpointerdown replace yours (as onclick does on interactive tiles, where tile_props.onclick still runs on activation).
     tile_props?: Omit<
       Partial<ComponentProps<typeof ElementTile>>,
-      `active` | `backdrop` | `element` | `href` | `label` | `segments` | `split_layout`
+      | `active`
+      | `backdrop`
+      | `badge`
+      | `element`
+      | `href`
+      | `label`
+      | `segments`
+      | `split_layout`
     >
     // Show a photo of the active element in the empty area left of the f-block rows.
     show_photo?: boolean
@@ -118,6 +122,12 @@
     missing?: MissingCellStyle // styling for tiles with no heatmap value
     // control the layout of multi-value splits for all tiles
     split_layout?: SplitLayout
+    // Series name per segment of split tiles (2-4, in heatmap value order) or per dumbbell
+    // tile plot lane: draws a legend tile with labelled segments (lane rows in the lane
+    // colors) in the auto inset. Every array value and the lane count must match its length.
+    split_labels?: readonly string[]
+    // Corner badge per element, e.g. `{ Fe: { text: '†', title: 'triple point, not 1 atm' } }`
+    tile_badges?: Partial<Record<ElementSymbol, TileBadge>>
     // auto color bar shown when heatmap_values is provided; null hides it
     color_bar?: Partial<ComponentProps<typeof ColorBar>> | null
     // Mini plot per element keyed by symbol: `{ values }` bins into a histogram, `{ x, y }` draws
@@ -207,7 +217,7 @@
   let has_tile_plots = $derived(Object.keys(tile_plot_result.marks).length > 0)
   // Keys that aren't element symbols (`fe`, `FE`, `Xx`) match no tile, so they're ignored
   $effect(() => {
-    const keyed = { heatmap_values, color_overrides, labels, links }
+    const keyed = { heatmap_values, color_overrides, labels, links, tile_badges }
     for (const [prop, record] of Object.entries(keyed)) {
       if (!is_plain_object(record)) continue // arrays, links templates and unset props
       const bad_keys = Object.keys(record).filter((key) => !is_elem_symbol(key))
@@ -389,15 +399,61 @@
 
     const num = to_heat_num(value)
     if (!heat_values.length && has_tile_plots) return plot_tile_bg
-    if (!heat_values.length || num === null) {
-      const category_color = colors.category[element.category] || `#cccccc`
-      if (missing.color === `element-category`) return category_color
-      // default: category colors for a plain table, gray for missing heatmap data
-      return missing.color || (heat_values.length ? `#666` : category_color)
-    }
-
+    if (!heat_values.length || num === null) return missing_fill(element.category)
     return ramp.color_fn(num)
   }
+  // default: category colors for a plain table, gray for missing heatmap data
+  const missing_fill = (category: ElementCategory): string => {
+    const category_color = colors.category[category] || `#cccccc`
+    if (missing.color === `element-category`) return category_color
+    return missing.color || (heat_values.length ? `#666` : category_color)
+  }
+
+  // Categories with an element showing data (a heat value or color override). In heatmap mode
+  // the f-block placeholder tiles take the missing fill when their rows below hold no data,
+  // else the neutral plot-tile fill: a category tint or any one data color would read as a
+  // value of their own.
+  let categories_with_data = $derived(
+    new Set(
+      element_data
+        .filter(
+          ({ number, symbol }) =>
+            color_overrides[symbol] || !value_is_missing(heat_values[number - 1] ?? null),
+        )
+        .map(({ category }) => category),
+    ),
+  )
+  const placeholder_missing = (category: ElementCategory): boolean =>
+    heat_values.length > 0 && !categories_with_data.has(category)
+  const placeholder_segments = (category: ElementCategory): TileSegment[] | undefined => {
+    if (placeholder_missing(category)) return [{ color: missing_fill(category) }]
+    if (heat_values.length || has_tile_plots) return [{ color: plot_tile_bg }]
+    return undefined
+  }
+
+  // The legend must name every segment a split tile draws and every dumbbell lane
+  let legend_labels = $derived.by(() => {
+    if (!split_labels?.length) return null
+    const n_labels = split_labels.length
+    const bad_idx = heat_values.findIndex(
+      (value) => Array.isArray(value) && value.length !== n_labels,
+    )
+    const bad_value = heat_values[bad_idx]
+    if (Array.isArray(bad_value))
+      throw new TypeError(
+        `PeriodicTable split_labels has ${n_labels} labels but ${element_data[bad_idx].symbol} has ${bad_value.length} values`,
+      )
+    const { lanes } = tile_plot_result
+    if (!lanes && !heat_values.some(Array.isArray))
+      throw new Error(
+        `PeriodicTable split_labels name split tile segments or dumbbell lanes, but there are neither`,
+      )
+    if (lanes && lanes.count !== n_labels)
+      throw new Error(
+        `PeriodicTable split_labels has ${n_labels} labels but dumbbell tile plots have ${lanes.count} lanes`,
+      )
+    return split_labels
+  })
 
   // Keep each segment's fill and optional label together.
   const tile_segments = (
@@ -445,15 +501,18 @@
     const y_frac = (val: number): number =>
       log_y ? Math.log1p(val) / Math.log1p(y_hi) : (val - y_lo) / (y_hi - y_lo)
     // log_y histograms tick 0 and powers of ten on their log(1 + count) heights, skipping
-    // any closer than 12px to the tick below so labels don't collide
-    const y_values = log_y
-      ? [
-          0,
-          ...Array.from({ length: Math.floor(Math.log10(y_hi)) + 1 }, (_, exp) => 10 ** exp),
-        ].filter(
-          (val, idx, all) => !idx || height * (y_frac(val) - y_frac(all[idx - 1])) >= 12,
-        )
-      : ticks(y_lo, y_hi, height, 40)
+    // any closer than 12px to the tick below so labels don't collide. Dumbbell lanes are
+    // rows, not a y scale.
+    const y_values = tile_plot_result.lanes
+      ? []
+      : log_y
+        ? [
+            0,
+            ...Array.from({ length: Math.floor(Math.log10(y_hi)) + 1 }, (_, exp) => 10 ** exp),
+          ].filter(
+            (val, idx, all) => !idx || height * (y_frac(val) - y_frac(all[idx - 1])) >= 12,
+          )
+        : ticks(y_lo, y_hi, height, 40)
     return {
       element,
       marks,
@@ -468,6 +527,7 @@
   // the auto color bar explains the heatmap, else the tile plots' color scale
   let color_bar_ramp = $derived(heat_nums.length > 0 ? ramp : tile_plot_result.ramp)
   let should_show_color_bar = $derived(color_bar && !inset && color_bar_ramp)
+  let show_split_legend = $derived(Boolean(legend_labels) && !inset)
   // Resolve the shared surface once rather than installing a theme observer per tile.
   let table_node = $state<HTMLDivElement>()
   const page_backdrop = resolve_backdrop(() => table_node)
@@ -497,8 +557,22 @@
       {/each}
     </svg>
   {/snippet}
-  {#if should_show_color_bar || (has_tile_plots && !inset)}
-    <TableInset class={[`auto-colorbar-inset`, has_tile_plots && `with-tile-plots`]}>
+  {#if should_show_color_bar || show_split_legend || (has_tile_plots && !inset)}
+    <TableInset
+      class={[
+        `auto-colorbar-inset`,
+        has_tile_plots && `with-tile-plots`,
+        show_split_legend && `with-split-legend`,
+      ]}
+    >
+      {#if show_split_legend && legend_labels}
+        {@const { lanes } = tile_plot_result}
+        <SplitLegend
+          labels={legend_labels}
+          split_layout={lanes ? `lanes` : split_layout}
+          colors={lanes?.colors}
+        />
+      {/if}
       {#if has_tile_plots}
         <figure
           class="tile-zoom"
@@ -598,6 +672,7 @@
             handle_tile_click(data, interactive, tile_activation)
         : tile_props?.onclick}
       {split_layout}
+      badge={tile_badges[symbol]}
       show_name={(tile_props?.show_name ?? true) && (!marks || label !== undefined)}
     >
       {#if marks}
@@ -607,16 +682,19 @@
   {/each}
   <!-- show tile for lanthanides and actinides with text La-Lu and Ac-Lr respectively -->
   {#each lanth_act_tiles as lanth_act_element, idx (lanth_act_element.symbol)}
-    {@const style = `opacity: 0.8; grid-column: 3; grid-row: ${6 + idx}; ${tile_props?.style ?? ``}`}
+    {@const { category } = lanth_act_element}
+    {@const style = `opacity: 0.8; grid-column: 3; grid-row: ${6 + idx}; ${tile_props?.style ?? ``}${
+      placeholder_missing(category) && missing.style ? ` ${missing.style}` : ``
+    }`}
     <ElementTile
       {...tile_props}
       element={lanth_act_element as unknown as ChemicalElement}
       backdrop={page_backdrop.current}
       {style}
-      onmouseenter={() => (active_category = lanth_act_element.category)}
+      onmouseenter={() => (active_category = category)}
       onmouseleave={() => (active_category = null)}
       symbol_style="font-size: 30cqw;"
-      segments={has_tile_plots ? [{ color: plot_tile_bg }] : undefined}
+      segments={placeholder_segments(category)}
     />
   {/each}
   <!-- vertical offset between the main block and the lanthanide/actinide rows -->
@@ -651,8 +729,12 @@
           scale_context: { min: heat_range[0], max: heat_range[1], color_scale },
         })}
       {:else}
+        {@const badge_note = resolve_badge(tile_badges[element.symbol])?.title}
         {element.name}<br />
         <small>{element.symbol} • {element.number}</small>
+        {#if badge_note}
+          <br /><small>{badge_note}</small>
+        {/if}
         {#if values.length > labeled}
           <br />
           <!-- numbers formatted like the tile labels, colors verbatim -->
@@ -736,6 +818,17 @@
     place-items: center stretch;
     gap: 1em;
   }
+  /* The split legend takes the inset's left edge beside the color bar (and enlarged plot);
+     declared after the tile-plot columns it overrides */
+  .periodic-table :global(.auto-colorbar-inset.with-split-legend) {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    place-items: center stretch;
+    gap: 1em;
+  }
+  .periodic-table
+    :global(.auto-colorbar-inset.with-split-legend.with-tile-plots:has(> .colorbar)) {
+    grid-template-columns: minmax(0, auto) minmax(0, 3fr) minmax(0, 2fr);
+  }
   .tile-zoom {
     position: relative;
     align-self: stretch;
@@ -795,6 +888,13 @@
       right: 6cqw;
       bottom: auto;
       font-size: 12cqw;
+    }
+    /* the symbol holds the top-right corner, so a badge sits top-center */
+    :global(.badge) {
+      top: 3cqw;
+      right: auto;
+      left: 50%;
+      transform: translateX(-50%);
     }
   }
   div.spacer {

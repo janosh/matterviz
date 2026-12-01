@@ -1,7 +1,7 @@
 <script lang="ts">
   import SubpageGrid from 'svelte-widgets/SubpageGrid.svelte'
   import { Code, Globe, Heart } from 'svelte-widgets/icons'
-  import { to_subpages } from '#site/overview.ts'
+  import { to_subpages } from '#site/overview'
 
   // oxfmt-ignore
   const subpages = to_subpages([

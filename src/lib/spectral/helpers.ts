@@ -1290,11 +1290,13 @@ export function electronic_energy_unit(
   return units.size ? [...units][0] : undefined
 }
 
-// Shared frequency/energy range of bands and DOS, see padded_frequency_range
+// Shared frequency/energy range of bands, DOS and `measured` values (e.g. Bands'
+// experimental_extent), see padded_frequency_range
 export function compute_frequency_range(
   band_structs: Record<string, types.BaseBandStructure>,
   doses: Record<string, types.DosData>,
   padding_factor = 0.02,
+  measured: readonly number[] = [],
 ): Vec2 | undefined {
   const type = spectral_type(band_structs, doses)
   electronic_energy_unit(Object.values(doses), Object.keys(band_structs).length > 0)
@@ -1305,7 +1307,7 @@ export function compute_frequency_range(
     entry.type === `phonon` ? entry.frequencies : entry.energies,
   )
   return padded_frequency_range(
-    [...band_values, ...dos_values],
+    [...band_values, ...dos_values, ...measured],
     type === `phonon`,
     padding_factor,
     [...band_values, ...dos_imaginary_frequencies(Object.values(doses))],

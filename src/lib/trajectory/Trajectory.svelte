@@ -45,8 +45,7 @@
     trajectory_property_config,
   } from '#lib/labels.ts'
   import type { TrajPropertyConfig } from '#lib/labels.ts'
-  import { is_valid_index, same_values } from '#lib/math.ts'
-  import type { Vec2, Vec3 } from '#lib/math.ts'
+  import { is_valid_index, same_values, type Vec2, type Vec3 } from '#lib/math.ts'
   import TrajectoryMsdPane from '#lib/msd/TrajectoryMsdPane.svelte'
   import TrajectoryRdfPane from '#lib/rdf/TrajectoryRdfPane.svelte'
   import { FullscreenButton, type Viewer3DProps } from '#lib/layout/index.ts'
@@ -60,7 +59,8 @@
   import SequenceControls from 'svelte-widgets/SequenceControls.svelte'
   import { is_sequence_key_target } from 'svelte-widgets/sequence-player'
   import { highlight_site_union } from '#lib/plot/core/structure-input.ts'
-  import type { ScatterHandlerProps } from '#lib/plot/core/types.ts'
+  import { to_color_scale_config } from '#lib/plot/core/scales.ts'
+  import type { ColorScaleConfig, ScatterHandlerProps } from '#lib/plot/core/types.ts'
   import { Histogram, ScatterPlot } from '#lib/plot/index.ts'
   import { DEFAULTS } from '#lib/settings.ts'
   import type {
@@ -73,10 +73,8 @@
   import { polyhedra_options_from } from '#lib/structure/polyhedra.ts'
   import { strategy_bonding_options } from '#lib/structure/bonding.ts'
   import { applies_to_structure } from '#lib/structure/settings.ts'
-  import {
-    type AtomColorConfig,
-    DEFAULT_ATOM_COLOR_CONFIG,
-  } from '#lib/structure/atom-properties.ts'
+  import { DEFAULT_ATOM_COLOR_CONFIG } from '#lib/structure/atom-properties.ts'
+  import type { AtomColorConfig } from '#lib/structure/atom-properties.ts'
   import { DEFAULT_CUTAWAY } from '#lib/structure/cutaway.ts'
   import { is_vector_key } from '#lib/structure/vectors.ts'
   import { has_usable_lattice } from '#lib/structure/validation.ts'
@@ -109,21 +107,31 @@
   import { getAbortSignal, tick as flush_updates, untrack } from 'svelte'
   import { tooltip, viewer_keydown } from 'svelte-widgets/attachments'
   import { SvelteSet } from 'svelte/reactivity'
-  import type {
-    ParseProgress,
-    TrajectoryPositionStream,
-    TrajectoryXQuantity,
-    TrajHandlerData,
-  } from './index.ts'
   import {
+    type ParseProgress,
+    type TrajectoryPositionStream,
+    type TrajectoryXQuantity,
+    type TrajHandlerData,
     TrajectoryDataInspector,
     TrajectoryExportPane,
     TrajectoryInfoPane,
   } from './index.ts'
-  import { collect_trajectory_positions, no_full_pass_message } from './analysis.ts'
+  import {
+    collect_trajectory_positions,
+    no_full_pass_message,
+    positive_int,
+  } from './analysis.ts'
   import DisplacementOverlay from '#lib/structure-diff/DisplacementOverlay.svelte'
   import { format_drift } from '#lib/structure-diff/compute.ts'
   import { type DiffReference, trajectory_diffs } from '#lib/structure-diff/trajectory.ts'
+  import {
+    create_local_order_tracker,
+    LOCAL_ORDER_COLORINGS,
+    local_order_color_config,
+    type LocalOrderColoring,
+    solid_liquid_colors,
+    SOLID_FRACTION_KEY,
+  } from './local-order.svelte.ts'
   import SettingsGroup from 'svelte-widgets/SettingsGroup.svelte'
   import { suggest_frame_stride } from './runs/accumulate.ts'
   import {
@@ -132,7 +140,9 @@
     generate_axis_labels,
     generate_axis_scale_types,
     generate_plot_series,
+    find_property,
     is_energy_property,
+    plateau_estimate,
     with_visible_properties,
     get_frame_step_samples,
     get_frame_time_step,
@@ -232,6 +242,7 @@
     x_quantity = $bindable(),
     visible_properties = $bindable(),
     diff_reference = $bindable(`off`),
+    local_order = $bindable(`off`),
     relative_energy = $bindable(false),
     step_labels = DEFAULTS.trajectory.step_labels,
     plot_skimming = true,
@@ -323,6 +334,11 @@
     // Displacements of each frame against the first or the previous frame: reference ghosts,
     // arrows and atoms colored by |Δr|, plus an RMSD-vs-first-frame plot series (`rmsd`)
     diff_reference?: DiffReference
+    // Color atoms by Steinhardt local order of each frame (Lechner-Dellago q̄6, or the ten
+    // Wolde-Frenkel solid/liquid label), computed lazily in a worker, and add the per-frame
+    // solid fraction (`solid_fraction`) to the plot, e.g. to watch a solid-liquid coexistence
+    // interface move while the temperature settles
+    local_order?: LocalOrderColoring
     // Plot each energy relative to its first finite recorded value; source data is unchanged.
     relative_energy?: boolean
     // Slider labels: n evenly spaced ticks (n > 0), every |n|th step (n < 0), or exact indices
@@ -1042,12 +1058,72 @@
       return to_error(exc).message
     }
   })
-  // RMSD against the first frame joins the plot's property rows
-  const plot_rows = $derived(
-    stream_diff && typeof stream_diff === `object`
-      ? [...session.property_rows, ...stream_diff.rows]
-      : session.property_rows,
+  // === local order ===
+  // compute_local_order options (empty: resolved on frame 1), solid-fraction sweep size and the
+  // share of the run the plateaus are averaged over
+  let local_order_cutoff = $state<number | null>(null)
+  let local_order_bond_threshold = $state<number | null>(0.7)
+  let local_order_min_bonds = $state<number | null>(null)
+  // A scheme the user picked in the color controls while local order colors the atoms
+  let local_order_scheme = $state<ColorScaleConfig[`scheme`]>()
+  let local_order_max_frames = $state<number | null>(100)
+  let plateau_tail_percent = $state<number | null>(25)
+  // Value-level, so switching between q̄6 and solid/liquid coloring keeps the sweep
+  const local_order_enabled = $derived(local_order !== `off`)
+  const local_order_sweep_frames = $derived(positive_int(local_order_max_frames, 100))
+  const local_order_frame = $derived.by(() => {
+    const [structure, idx] = [session.current_structure, session.scene_frame?.idx]
+    return structure && idx !== undefined ? { idx, structure } : undefined
+  })
+  // Invalid entries (a negative cutoff, 2.5 bonds) surface as the tracker's error
+  const local_order_tracker = create_local_order_tracker({
+    run: () => (local_order_enabled ? trajectory : undefined),
+    frame: () => local_order_frame,
+    options: () => ({
+      cutoff: local_order_cutoff ?? undefined,
+      bond_threshold: local_order_bond_threshold ?? undefined,
+      min_solid_bonds: local_order_min_bonds ?? undefined,
+    }),
+    max_frames: () => local_order_sweep_frames,
+  })
+  const local_order_shown = $derived(local_order_tracker.shown_for(session.current_structure))
+  const local_order_colors = $derived(
+    local_order !== `off` && local_order_shown
+      ? local_order_color_config(local_order_shown.result, local_order, local_order_scheme)
+      : null,
   )
+  const plateau_fraction = $derived(Math.min(1, positive_int(plateau_tail_percent, 25) / 100))
+  const temperature_plateau = $derived(
+    local_order_enabled
+      ? plateau_estimate(session.property_rows, `temperature`, plateau_fraction)
+      : null,
+  )
+  const solid_fraction_plateau = $derived(
+    plateau_estimate(local_order_tracker.rows, SOLID_FRACTION_KEY, plateau_fraction),
+  )
+  // Once per enabling, show what a coexistence run is read by: T(t) beside the solid fraction
+  let solid_fraction_revealed = false
+  $effect(() => {
+    if (!local_order_enabled) {
+      solid_fraction_revealed = false
+      return
+    }
+    if (solid_fraction_revealed || local_order_tracker.rows.length === 0) return
+    solid_fraction_revealed = true
+    const temperature_key = untrack(
+      () => find_property(session.property_rows, `temperature`)?.[0],
+    )
+    visible_properties = [...(temperature_key ? [temperature_key] : []), SOLID_FRACTION_KEY]
+  })
+
+  // RMSD against the first frame and the solid fraction join the plot's property rows
+  const plot_rows = $derived.by(() => {
+    const extra = [
+      ...(stream_diff && typeof stream_diff === `object` ? stream_diff.rows : []),
+      ...local_order_tracker.rows,
+    ]
+    return extra.length > 0 ? [...session.property_rows, ...extra] : session.property_rows
+  })
   const diff_color_config = $derived<AtomColorConfig | null>(
     frame_diff && typeof frame_diff === `object`
       ? {
@@ -1927,8 +2003,22 @@
               (value) => (trail_scene_props = live_scene_props = value)
             }
             bind:atom_color_config={
-              () => diff_color_config ?? atom_color_config,
-              (value) => (atom_color_config = value)
+              () => diff_color_config ?? local_order_colors ?? atom_color_config,
+              (value) => {
+                // While local order colors the atoms, a scheme pick restyles it and any other
+                // pick (mode, property) hands coloring back by turning local order off
+                if (local_order_colors && !diff_color_config) {
+                  if (
+                    value.mode === `custom` &&
+                    value.color_fn === local_order_colors.color_fn
+                  ) {
+                    local_order_scheme = to_color_scale_config(value.color_scale).scheme
+                    return
+                  }
+                  local_order = `off`
+                }
+                atom_color_config = value
+              }
             }
             {atom_color_field}
             {volume_color_field}
@@ -2005,6 +2095,124 @@
                       reference_frame,
                     )}{diff.drift ? ` · ${format_drift(diff.drift)}` : ``}
                   </small>
+                {/if}
+              </SettingsGroup>
+              <SettingsGroup title="Local order" open={local_order !== `off`}>
+                <label
+                  title="Steinhardt q̄6 (Lechner-Dellago) or the ten Wolde-Frenkel solid/liquid label of every atom, computed per frame in a worker; also plots the solid fraction of sampled frames"
+                >
+                  Color atoms by
+                  <select bind:value={local_order}>
+                    {#each Object.entries(LOCAL_ORDER_COLORINGS) as [value, label] (value)}
+                      <option {value}>{label}</option>
+                    {/each}
+                  </select>
+                </label>
+                {#if local_order !== `off`}
+                  {@const { resolved, error, progress } = local_order_tracker}
+                  <label
+                    title="Neighbor shell radius; empty: first minimum of g(r) in frame 1"
+                  >
+                    Cutoff (Å)
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.05"
+                      placeholder={resolved ? format_num(resolved.cutoff, `.3~f`) : `auto`}
+                      bind:value={local_order_cutoff}
+                    />
+                  </label>
+                  <label
+                    title="Evenly spaced frames sampled for the solid-fraction plot series"
+                  >
+                    Sweep frames
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      bind:value={local_order_max_frames}
+                    />
+                  </label>
+                  <label
+                    title="ten Wolde-Frenkel solid-like bond: normalized q6(i)·q6(j) above this"
+                  >
+                    Bond threshold
+                    <input
+                      type="number"
+                      min="-1"
+                      max="1"
+                      step="0.05"
+                      bind:value={local_order_bond_threshold}
+                    />
+                  </label>
+                  <label
+                    title="Solid-like bonds an atom needs to count as solid; empty: a strict majority of frame 1's median neighbor count (7 in fcc, 4 in rock salt, 3 in diamond)"
+                  >
+                    Min. solid bonds
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      placeholder={resolved ? `${resolved.min_solid_bonds}` : `auto`}
+                      bind:value={local_order_min_bonds}
+                    />
+                  </label>
+                  <label title="Plateaus are averaged over this final share of the run">
+                    Plateau tail (%)
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      step="1"
+                      bind:value={plateau_tail_percent}
+                    />
+                  </label>
+                  {#if error}
+                    <small role="alert">{error}</small>
+                  {:else}
+                    {#if local_order === `solid` && local_order_colors}
+                      {@const { solid, liquid } = solid_liquid_colors(local_order_colors)}
+                      <small>
+                        <span style:color={solid}>●</span> solid
+                        <span style:color={liquid}>●</span> liquid
+                      </small>
+                    {/if}
+                    {#if local_order_shown && resolved}
+                      <small>
+                        Frame {display_idx(local_order_shown.frame_idx)}: solid fraction
+                        {format_num(local_order_shown.result.solid_fraction, `.3~f`)} · cutoff {format_num(
+                          resolved.cutoff,
+                          `.3~f`,
+                        )} Å
+                      </small>
+                    {:else}
+                      <small>Classifying atoms…</small>
+                    {/if}
+                    {#if progress && progress.done < progress.total}
+                      <small>Solid fraction: frame {progress.done} of {progress.total}…</small>
+                    {/if}
+                    {#each [[`T`, temperature_plateau, ` K`], [`Solid fraction`, solid_fraction_plateau, ``]] as const as [name, plateau, unit] (name)}
+                      {#if plateau}
+                        <small
+                          title="Mean and sample standard deviation σ of {plateau.n_samples} samples from frame {display_idx(
+                            plateau.first_frame,
+                          )} on. Successive MD frames are correlated, so σ is the spread of the plateau, not the uncertainty of its mean."
+                        >
+                          {name} plateau: {format_num(plateau.mean, `.4~g`)}{unit} (σ {format_num(
+                            plateau.std,
+                            `.2~g`,
+                          )}{unit})
+                        </small>
+                      {/if}
+                    {/each}
+                    {#if solid_fraction_plateau && (solid_fraction_plateau.mean < 0.05 || solid_fraction_plateau.mean > 0.95)}
+                      <small role="alert">
+                        The run {solid_fraction_plateau.mean < 0.5 ? `melted` : `froze`} completely
+                        (solid fraction {format_num(solid_fraction_plateau.mean, `.2~f`)}), so
+                        its T plateau is not a coexistence (melting) temperature
+                      </small>
+                    {/if}
+                  {/if}
                 {/if}
               </SettingsGroup>
             {/snippet}

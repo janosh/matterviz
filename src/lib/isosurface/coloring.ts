@@ -4,12 +4,10 @@ import type { D3InterpolateName } from '#lib/colors/index.ts'
 import type { Vec2 } from '#lib/math.ts'
 import {
   color_interpolator,
-  color_ramp_scale,
+  resolve_color_scale,
   to_color_scale_config,
 } from '#lib/plot/core/scales.ts'
 import type { ColorScale } from '#lib/plot/core/types.ts'
-import { get_scale_type_name } from '#lib/plot/core/types.ts'
-import { clamp01 } from '#lib/utils.ts'
 import { css_to_linear_rgb, parse_linear_rgb } from '#lib/scene/colors.ts'
 import { BufferAttribute, type BufferGeometry } from 'three/webgpu'
 import type { DataRange } from './types.ts'
@@ -70,22 +68,16 @@ export function palette_lut<Lut>(
   return lut
 }
 
-// LUT index of a value on [min, max] with the color scale type's spacing (an inverted range
-// flips the palette, a degenerate one maps every value to its middle). -1 marks values with no
+// LUT index of a value: its palette position per resolve_color_scale (type spacing, midpoint)
+// over the resolved value_range, so LUT colors match the ColorBar's. -1 marks values with no
 // color: non-finite ones and, on a log scale, non-positive ones.
-export function lut_index_fn(color_scale: ColorScale, [min, max]: Vec2) {
+export function lut_index_fn(color_scale: ColorScale, value_range: Vec2) {
   const last = COLORMAP_LUT_SIZE - 1
-  const { type } = to_color_scale_config(color_scale)
-  const inv_span = 1 / (max - min)
-  const position =
-    min === max
-      ? (value: number) => (Number.isFinite(value) ? 0.5 : NaN)
-      : !type || get_scale_type_name(type) === `linear`
-        ? (value: number) => (value - min) * inv_span
-        : color_ramp_scale(type, [min, max], [0, 1])
+  const config = { ...to_color_scale_config(color_scale), value_range }
+  const { position } = resolve_color_scale(config, value_range)
   return (value: number): number => {
-    const fraction = position(value)
-    return Number.isFinite(fraction) ? Math.round(clamp01(fraction) * last) : -1
+    const fraction = Number.isFinite(value) ? position(value) : NaN
+    return Number.isFinite(fraction) ? Math.round(fraction * last) : -1
   }
 }
 
@@ -117,8 +109,8 @@ export function fit_value_range(
 
 export interface VertexColorOptions {
   color_scale: ColorScale // scheme, palette_range and type spacing
-  // [min, max] the caller resolved from color_scale.value_range and the data (see
-  // resolve_value_range); inverted ranges flip the colormap
+  // [min, max] the caller resolved from color_scale and the data (see resolve_value_range);
+  // inverted ranges flip the colormap
   value_range: Vec2
   // used for scalars with no color: non-finite (out-of-bounds under 'fallback' policy), or
   // non-positive on a log scale

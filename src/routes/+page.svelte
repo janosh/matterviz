@@ -1,9 +1,9 @@
 <script lang="ts">
   import LazyMount from 'svelte-widgets/LazyMount.svelte'
   import MultiValueHeatmapDemo from '#site/MultiValueHeatmapDemo.svelte'
-  import type { StructureHandlerData } from '#lib/structure/index.ts'
-  import type { TrajHandlerData } from '#lib/trajectory/index.ts'
-  import { trajectory_files } from '#site/trajectories.ts'
+  import type { StructureHandlerData } from '#lib/structure/index'
+  import type { TrajHandlerData } from '#lib/trajectory/index'
+  import { trajectory_files } from '#site/trajectories'
   import CopyButton from 'svelte-widgets/CopyButton.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
   import { Cursor, NPM, VSCode } from 'svelte-widgets/icons'
@@ -22,8 +22,8 @@
     const [{ default: FilePicker }, { structure_files }, { molecule_files }] =
       await Promise.all([
         import('#lib/FilePicker.svelte'),
-        import('#site/structures.ts'),
-        import('#site/molecules.ts'),
+        import('#site/structures'),
+        import('#site/molecules'),
       ])
     return {
       default: FilePicker,

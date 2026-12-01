@@ -5,8 +5,7 @@ import AtomLegend from '#lib/structure/AtomLegend.svelte'
 import type { AtomColorConfig, AtomPropertyColors } from '#lib/structure/atom-properties.ts'
 import { DEFAULT_ATOM_COLOR_CONFIG } from '#lib/structure/atom-properties.ts'
 import { element_radius } from '#lib/structure/index.ts'
-import type { ComponentProps } from 'svelte'
-import { mount, tick, unmount } from 'svelte'
+import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
 import { afterEach, describe, expect, onTestFinished, test } from 'vite-plus/test'
 import { bind_props, dismiss_popover, doc_query, query, set_input } from '../setup.ts'
@@ -336,24 +335,34 @@ describe(`AtomLegend Component`, () => {
       expect(pressed_state()).toEqual([`false`, `Hide 2`])
     })
 
-    test(`renders continuous gradient for non-integer numeric values`, () => {
-      mount_legend({
-        atom_color_config: {
-          mode: `custom`,
-          scale_type: `continuous`,
-          color_fn: () => `#000000`,
-        },
-        property_colors: prop_colors([0.5, 2.5]),
-      })
+    // The ticks label the range the gradient spans: the data's min/max, unless the scale fixes
+    // a value_range (local order's q̄6 ramp spans [0.1, 0.5] whatever a frame holds)
+    test.each([
+      [undefined, [`0.5`, `2.5`]],
+      [{ scheme: `interpolateViridis`, value_range: [0.1, 0.5] }, [`0.1`, `0.5`]],
+    ] as const)(
+      `renders a continuous gradient for non-integer values, scale %o`,
+      (color_scale, ticks) => {
+        mount_legend({
+          atom_color_config: {
+            mode: `custom`,
+            scale_type: `continuous`,
+            color_fn: () => `#000000`,
+            ...(color_scale && {
+              color_scale: { ...color_scale, value_range: [...color_scale.value_range] },
+            }),
+          },
+          property_colors: prop_colors([0.5, 2.5]),
+        })
 
-      expect(document.querySelector(`.discrete-colorbar`)).toBeNull()
-      expect(doc_query(`.colorbar .bar`)).toBeInstanceOf(HTMLElement)
-      // min/max become the gradient's tick labels
-      const tick_labels = [...document.querySelectorAll(`.colorbar .tick-label`)].map(
-        (label) => label.textContent,
-      )
-      expect(tick_labels).toEqual([`0.5`, `2.5`])
-    })
+        expect(document.querySelector(`.discrete-colorbar`)).toBeNull()
+        expect(doc_query(`.colorbar .bar`)).toBeInstanceOf(HTMLElement)
+        const tick_labels = [...document.querySelectorAll(`.colorbar .tick-label`)].map(
+          (label) => label.textContent,
+        )
+        expect(tick_labels).toEqual(ticks)
+      },
+    )
 
     // MAX_DISCRETE_SEGMENTS = 20: beyond it the segmented bar would be unreadable
     test.each([

@@ -40,6 +40,15 @@ export { default as PhaseDiagramControls } from './PhaseDiagramControls.svelte'
 export { default as PhaseDiagramEditorPane } from './PhaseDiagramEditorPane.svelte'
 export { default as PhaseDiagramExportPane } from './PhaseDiagramExportPane.svelte'
 export { default as PhaseDiagramTooltip } from './PhaseDiagramTooltip.svelte'
+export { default as PhaseLadder } from './PhaseLadder.svelte'
+export { ladder_errors, pt_ladder_row, transition_delta } from './phase-ladder.ts'
+export type {
+  LadderBand,
+  LadderDelta,
+  LadderHover,
+  LadderRow,
+  LadderTransition,
+} from './phase-ladder.ts'
 export * from './pressure-temperature/index.ts'
 export { parse_phase_diagram_svg } from './svg-to-diagram.ts'
 export * from './ternary/index.ts'

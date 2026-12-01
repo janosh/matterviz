@@ -3,7 +3,14 @@
   import FilePicker from '#lib/FilePicker.svelte'
   import { url_selection } from '#site/state.svelte.ts'
   import { trajectory_files } from '#site/trajectories.ts'
-  import { Trajectory, type TrajHandlerData } from 'matterviz/trajectory'
+  import {
+    LOCAL_ORDER_COLORINGS,
+    type LocalOrderColoring,
+    Trajectory,
+    trajectory_from_frames,
+    type TrajHandlerData,
+  } from 'matterviz/trajectory'
+  import { synthetic_coexistence_frames } from '#site/coexistence.ts'
 
   let active_file = $state(``) // last trajectory a viewer loaded (example or dropped file)
   let visible_props_cantor_qha = $state<string[] | undefined>(undefined)
@@ -18,6 +25,14 @@
   // the HDF5 / XDATCAR / extXYZ viewers
   const lammps_loading_options = { atom_type_mapping: { 1: `Cu`, 2: `Zr` } } as const
   const diff_reference = url_selection(`diff`, [`first`, `previous`, `off`] as const)
+  // Built on first mount: 1728 atoms x 60 frames of clearly synthetic data (see coexistence.ts)
+  let coexistence_run: ReturnType<typeof trajectory_from_frames> | undefined
+  const get_coexistence_run = () =>
+    (coexistence_run ??= trajectory_from_frames(
+      synthetic_coexistence_frames({ reps: [6, 6, 12], n_frames: 60 }),
+      { time_step: { value: 0.002, unit: `ps` } },
+    ))
+  let local_order = $state<LocalOrderColoring>(`solid`)
   const traj_pair = [
     [`Gold cluster trajectory`, `flame-gold-cluster-55-atoms.h5`],
     [`VASP trajectory`, `vasp-XDATCAR-traj.gz`],
@@ -84,6 +99,37 @@
     visible_properties={[`rmsd`]}
     style={viewer_style}
     on_file_load={handle_file_load}
+  />
+</LazyMount>
+
+<h2 id="solid-liquid-coexistence">Solid-liquid coexistence (synthetic data)</h2>
+<p>
+  <code>local_order</code> (or <em>Local order</em> in the structure settings) colors every
+  atom by its Lechner-Dellago averaged Steinhardt <code>q̄6</code> or by the ten Wolde-Frenkel
+  solid/liquid label (solid when most of its neighbors' normalized q6 vectors overlap its own
+  by more than 0.7), computed per frame in a worker with one neighbor radius and bond count for
+  the whole run (frame 1's first g(r) minimum and a majority of its median shell unless set). A
+  sampled sweep adds the <em>solid fraction</em> to the plot beside the temperature, and the
+  settings report the temperature plateau (mean and standard deviation σ over the final 25% of
+  frames), which in an NPH coexistence run estimates the model's melting point as long as both
+  phases survive (a warning says when one did not). Click the plot to seek.
+  <strong>This trajectory is synthetic, not MD:</strong> an fcc Cu slab whose upper part is randomly
+  displaced by ±0.45 d, with an interface that recedes as T relaxes onto 1358 K.
+</p>
+<label>
+  Color atoms by
+  <select bind:value={local_order}>
+    {#each Object.entries(LOCAL_ORDER_COLORINGS) as [value, label] (value)}
+      <option {value}>{label}</option>
+    {/each}
+  </select>
+</label>
+<LazyMount label="Synthetic solid-liquid coexistence" height="600px" class="full-bleed">
+  <Trajectory
+    trajectory={get_coexistence_run()}
+    bind:local_order
+    visible_properties={[`temperature`, `solid_fraction`]}
+    style={viewer_style}
   />
 </LazyMount>
 

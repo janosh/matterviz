@@ -74,16 +74,21 @@
   } from './geometry.ts'
   import type {
     PressureUnit,
+    PtBoundary,
+    PtBoundaryHit,
     PtHoverInfo,
     PtPhase,
     PtPhaseDiagramData,
     PtPhaseDiagramTooltipProp,
+    PtSpecialPoint,
     PtSpecialPointType,
     PtUncertaintyMode,
   } from './types.ts'
 
   let {
     data,
+    compare_data,
+    show_compare = $bindable(true),
     pressure_axis = $bindable({}),
     temperature_axis = $bindable({}),
     swap_axes = $bindable(false),
@@ -124,6 +129,13 @@
     Pick<CartesianPlotProps, `title`> & {
       // Pressure-temperature diagram to draw: phases, boundaries and special points with optional uncertainties.
       data?: PtPhaseDiagramData
+      // Second dataset whose boundaries, bands and special points are ghosted (dotted, faded)
+      // over data's, e.g. model vs experimental melting curves. Converted to data's units and
+      // drawn in data's window; its phases, regions and labels are ignored. Legend entries
+      // name both by their title (else system).
+      compare_data?: PtPhaseDiagramData
+      // Draw compare_data (toggled from its legend entry)
+      show_compare?: boolean
       // Axis configs by quantity, whichever side swap_axes puts them on (label, ticks, format,
       // scale_type, range in display units). `scale_type: 'log'` gives a log pressure axis.
       // A pinned range follows unit changes.
@@ -188,6 +200,8 @@
     line_height: 15.6,
   }
   const BOUNDARY_COLOR = `var(--pt-boundary-color, var(--text-color, #333))`
+  // dotted, so compare lines never look like the data's dashed metastable ones
+  const COMPARE_DASH = `1 4`
   // Marker shape, d3 symbol area (px²) and name per special point type
   const SPECIAL_STYLES: Record<
     PtSpecialPointType,
@@ -201,6 +215,9 @@
   // Malformed input renders as an empty frame with the problems listed, never half-drawn
   const { data: pt_data, errors } = $derived(
     data ? parse_pt_data(data) : { data: null, errors: [] },
+  )
+  const { data: compare_pt, errors: compare_errors } = $derived(
+    compare_data ? parse_pt_data(compare_data) : { data: null, errors: [] },
   )
   const phases = $derived(pt_data?.phases ?? [])
   const boundaries = $derived(pt_data?.boundaries ?? [])
@@ -347,6 +364,10 @@
         type: `error` as const,
         message: `Invalid pressure-temperature phase diagram: ${errors[0]}${errors.length > 1 ? ` (+${errors.length - 1} more)` : ``}`,
       },
+      compare_errors.length && {
+        type: `error` as const,
+        message: `Invalid comparison data: ${compare_errors[0]}${compare_errors.length > 1 ? ` (+${compare_errors.length - 1} more)` : ``}`,
+      },
       traced?.unlabeled && {
         type: `warning` as const,
         message: `${traced.unlabeled} region(s) couldn't be assigned a phase from the boundaries; pass explicit regions to fill them`,
@@ -434,64 +455,120 @@
       .join(``)
 
   // === Boundaries ===
-  const boundary_shapes = $derived(
-    boundaries.map((boundary) => {
-      const pixels = boundary.points.map(data_to_px)
-      const has_sigma = Boolean(boundary.sigma_p || boundary.sigma_t)
-      const deltas = has_sigma
-        ? boundary.points.map((point, idx) =>
-            sigma_px(point, boundary.sigma_p?.[idx], boundary.sigma_t?.[idx]),
-          )
-        : []
-      // Error bars thinned to one per ERROR_BAR_SPACING_PX along the line
-      let last: Vec2 | null = null
-      let bars = ``
-      for (const [idx, point] of has_sigma ? pixels.entries() : []) {
-        if (last && Math.hypot(point[0] - last[0], point[1] - last[1]) < ERROR_BAR_SPACING_PX)
-          continue
-        bars += error_bars(point, deltas[idx])
-        last = point
-      }
-      return {
-        boundary,
-        pixels,
-        color: boundary.style?.color ?? BOUNDARY_COLOR,
-        width: boundary.style?.width ?? 2,
-        path: generate_boundary_path(pixels),
-        band: has_sigma ? generate_region_path(uncertainty_band(pixels, deltas)) : null,
-        bars,
-      }
-    }),
+  // Pixel path, uncertainty band and thinned error bars of one boundary in data units
+  const shape_boundary = (boundary: PtBoundary) => {
+    const pixels = boundary.points.map(data_to_px)
+    const has_sigma = Boolean(boundary.sigma_p || boundary.sigma_t)
+    const deltas = has_sigma
+      ? boundary.points.map((point, idx) =>
+          sigma_px(point, boundary.sigma_p?.[idx], boundary.sigma_t?.[idx]),
+        )
+      : []
+    // Error bars thinned to one per ERROR_BAR_SPACING_PX along the line
+    let last: Vec2 | null = null
+    let bars = ``
+    for (const [idx, point] of has_sigma ? pixels.entries() : []) {
+      if (last && Math.hypot(point[0] - last[0], point[1] - last[1]) < ERROR_BAR_SPACING_PX)
+        continue
+      bars += error_bars(point, deltas[idx])
+      last = point
+    }
+    return {
+      boundary,
+      pixels,
+      color: boundary.style?.color ?? BOUNDARY_COLOR,
+      width: boundary.style?.width ?? 2,
+      path: generate_boundary_path(pixels),
+      band: has_sigma ? generate_region_path(uncertainty_band(pixels, deltas)) : null,
+      bars,
+    }
+  }
+  const boundary_shapes = $derived(boundaries.map(shape_boundary))
+
+  // === Comparison ===
+  // compare_data in data's units, so the same pixel mapping draws both
+  const compare_converted = $derived.by(() => {
+    if (!compare_pt || !pt_data) return null
+    const [p_from, t_from] = [
+      compare_pt.pressure_unit ?? `GPa`,
+      compare_pt.temperature_unit ?? `K`,
+    ]
+    const [p_to, t_to] = [data_p_unit, data_t_unit]
+    const to_data = ([pressure, temp]: Vec2): Vec2 => [
+      convert_pressure(pressure, p_from, p_to),
+      convert_temp(temp, t_from, t_to),
+    ]
+    // errors scale without the temperature zero offset
+    const t_factor = convert_temp(1, t_from, t_to) - convert_temp(0, t_from, t_to)
+    const p_sigma = (sigma: number) => convert_pressure(sigma, p_from, p_to)
+    return {
+      boundaries: compare_pt.boundaries.map((boundary) => ({
+        ...boundary,
+        points: boundary.points.map(to_data),
+        sigma_t: boundary.sigma_t?.map((sigma) => sigma * t_factor),
+        sigma_p: boundary.sigma_p?.map(p_sigma),
+      })),
+      special_points: (compare_pt.special_points ?? []).map((point) => ({
+        ...point,
+        position: to_data(point.position),
+        sigma_t: point.sigma_t && point.sigma_t * t_factor,
+        sigma_p: point.sigma_p && p_sigma(point.sigma_p),
+      })),
+    }
+  })
+  const compare_shapes = $derived(
+    compare_converted && show_compare ? compare_converted.boundaries.map(shape_boundary) : [],
+  )
+  const compare_special_shapes = $derived(
+    show_compare ? shape_special_points(compare_converted?.special_points ?? []) : [],
+  )
+  // Legend and tooltip names of the datasets, the comparison's marked when both share one
+  const data_name = $derived(pt_data?.title ?? pt_data?.system ?? `Data`)
+  const compare_name = $derived.by(() => {
+    const name = compare_pt?.title ?? compare_pt?.system ?? `Comparison`
+    return name === data_name ? `${name} (comparison)` : name
+  })
+  const compare_phase_by_id = $derived(
+    new Map(compare_pt?.phases.map((phase) => [phase.id, phase])),
   )
   const resolved_display = $derived(resolve_plot_display(display, DISPLAY_DEFAULTS))
   const show_band = $derived(n_sigma_ok && (uncertainty === `band` || uncertainty === `both`))
   const show_bars = $derived(n_sigma_ok && (uncertainty === `bars` || uncertainty === `both`))
   const has_uncertainty = $derived(
-    boundaries.some((boundary) => boundary.sigma_p || boundary.sigma_t) ||
-      special_points.some((point) => point.sigma_p || point.sigma_t),
+    [
+      ...boundaries,
+      ...special_points,
+      ...(compare_converted?.boundaries ?? []),
+      ...(compare_converted?.special_points ?? []),
+    ].some((item) => item.sigma_p || item.sigma_t),
   )
 
   // === Special points ===
-  const special_shapes = $derived(
-    show_special_points
-      ? special_points.flatMap((point) => {
-          if (hidden_special_types.includes(point.type)) return []
-          const at = data_to_px(point.position)
-          const { symbol: shape, size } = SPECIAL_STYLES[point.type]
-          return [
-            {
-              point,
-              at,
-              marker: symbol(symbol_map[shape], size)() ?? ``,
-              bars: error_bars(at, sigma_px(point.position, point.sigma_p, point.sigma_t)),
-            },
-          ]
-        })
-      : [],
-  )
+  // Marker and error bars of each shown special point
+  function shape_special_points(points: PtSpecialPoint[]) {
+    if (!show_special_points) return []
+    return points.flatMap((point) => {
+      if (hidden_special_types.includes(point.type)) return []
+      const at = data_to_px(point.position)
+      const { symbol: shape, size } = SPECIAL_STYLES[point.type]
+      return [
+        {
+          point,
+          at,
+          marker: symbol(symbol_map[shape], size)() ?? ``,
+          bars: error_bars(at, sigma_px(point.position, point.sigma_p, point.sigma_t)),
+        },
+      ]
+    })
+  }
+  const special_shapes = $derived(shape_special_points(special_points))
 
   // === Legend ===
   const special_types = $derived([...new Set(special_points.map((point) => point.type))])
+  // legend entries before the dataset lines: phases, then special-point types when shown
+  const n_marker_items = $derived(
+    phases.length + (show_special_points ? special_types.length : 0),
+  )
   const legend_items = $derived<LegendItem[]>([
     ...phases.map((phase, idx) => ({
       series_idx: idx,
@@ -513,11 +590,25 @@
           },
         }))
       : []),
+    // solid lines are data, dotted ones compare_data
+    ...(pt_data && compare_pt
+      ? [
+          { label: data_name, visible: show_boundaries, line_dash: undefined },
+          { label: compare_name, visible: show_compare, line_dash: COMPARE_DASH },
+        ].map(({ label, visible, line_dash }, idx) => ({
+          series_idx: n_marker_items + idx,
+          label,
+          visible,
+          display_style: { line_color: BOUNDARY_COLOR, line_dash },
+        }))
+      : []),
   ])
   const toggle_legend_item = (series_idx: number) => {
     const phase = phases[series_idx]
     const type = special_types[series_idx - phases.length]
-    if (phase) hidden_phases = toggle_item(hidden_phases, phase.id)
+    if (series_idx === n_marker_items && compare_pt) show_boundaries = !show_boundaries
+    else if (series_idx === n_marker_items + 1 && compare_pt) show_compare = !show_compare
+    else if (phase) hidden_phases = toggle_item(hidden_phases, phase.id)
     else if (type) hidden_special_types = toggle_item(hidden_special_types, type)
   }
 
@@ -535,12 +626,20 @@
         const [coord_x, coord_y] = to_xy(point)
         return { x: norm.x(coord_x), y: norm.y(coord_y) }
       }
+      // compare_data's from data units: pixel shapes depend on the frame these obstacles lay out
+      const compared = show_compare ? compare_converted : null
       return [
-        ...boundaries.map((boundary): ObstacleSeries => ({
-          points: boundary.points.map(to_norm),
-          draws_line: true,
-        })),
-        { points: special_points.map((point) => to_norm(point.position)) },
+        ...[...boundaries, ...(compared?.boundaries ?? [])].map(
+          (boundary): ObstacleSeries => ({
+            points: boundary.points.map(to_norm),
+            draws_line: true,
+          }),
+        ),
+        {
+          points: [...special_points, ...(compared?.special_points ?? [])].map((point) =>
+            to_norm(point.position),
+          ),
+        },
       ]
     }),
   )
@@ -549,11 +648,13 @@
   let hover_info = $state.raw<PtHoverInfo | null>(null)
   // A click pins the hovered snapshot; the mark it names (special point, boundary or region)
   // makes a second click on the same mark unpin
+  const boundary_key = ({ boundary, compare }: PtBoundaryHit) =>
+    `${compare ? `compare-` : ``}boundary:${boundary.id}`
   const mark_key = (info: PtHoverInfo): string =>
     info.special_point
       ? `special:${info.special_point.id}`
       : info.boundary_hit
-        ? `boundary:${info.boundary_hit.boundary.id}`
+        ? boundary_key(info.boundary_hit)
         : `phase:${info.phase?.id}`
   const pin = new TooltipPin<PtHoverInfo>({
     key: mark_key,
@@ -570,18 +671,20 @@
       px,
       special_shapes.map(({ at }) => [at, at]),
     )
-    const nearest = show_boundaries
-      ? nearest_on_polylines(
-          px,
-          boundary_shapes.map(({ pixels }) => pixels),
-        )
-      : null
+    // data lines first, then compare_data's
+    const n_data_lines = show_boundaries ? boundary_shapes.length : 0
+    const line_shapes = [...(show_boundaries ? boundary_shapes : []), ...compare_shapes]
+    const nearest = nearest_on_polylines(
+      px,
+      line_shapes.map(({ pixels }) => pixels),
+    )
     let boundary_hit: PtHoverInfo[`boundary_hit`] = null
     if (nearest && nearest.dist <= BOUNDARY_HIT_PX) {
       const { line_idx, seg_idx, param, foot } = nearest
-      const { boundary } = boundary_shapes[line_idx]
+      const { boundary } = line_shapes[line_idx]
       boundary_hit = {
         boundary,
+        compare: line_idx >= n_data_lines,
         point: px_to_data(foot),
         sigma_t: interpolate_at(boundary.sigma_t, seg_idx, param),
         sigma_p: interpolate_at(boundary.sigma_p, seg_idx, param),
@@ -620,7 +723,7 @@
 
   // Hover and pin describe the previous data or view, so drop them when either changes
   $effect(() => {
-    void [pt_data, swap_axes, p_unit, t_unit, log_pressure]
+    void [pt_data, compare_pt, swap_axes, p_unit, t_unit, log_pressure]
     untrack(() => {
       pin.unpin()
       if (hover_info) set_hover(null)
@@ -639,7 +742,7 @@
   const lit = $derived(
     new Set(
       [hover_info, pin.value].flatMap((info) => [
-        ...(info?.boundary_hit ? [`boundary:${info.boundary_hit.boundary.id}`] : []),
+        ...(info?.boundary_hit ? [boundary_key(info.boundary_hit)] : []),
         ...(info?.phase ? [`phase:${info.phase.id}`] : []),
       ]),
     ),
@@ -683,8 +786,8 @@
   const fmt = (value: number) => format_num(value, `.4~g`)
   const name_html = (phase: PtPhase) => sanitize_html(format_label_html(phase_label(phase)))
   // Phase ids are validated against the phase list, so every lookup succeeds
-  const phases_of = (ids: readonly string[] = []) =>
-    ids.flatMap((id) => phase_by_id.get(id) ?? [])
+  const phases_of = (ids: readonly string[] = [], by_id = phase_by_id) =>
+    ids.flatMap((id) => by_id.get(id) ?? [])
   // ±n_sigma display extent of a [pressure, temperature] standard error in data units
   // (temperature errors scale without the zero offset)
   const sigma_scale = $derived([
@@ -761,6 +864,36 @@
          code, so none of it takes pointer events -->
     <g class="marks" clip-path="url(#{frame.clip_path_id})">
       <ZeroLines {frame} display={resolved_display} />
+
+      {#if compare_shapes.length || compare_special_shapes.length}
+        <g class="compare">
+          {#each compare_shapes as { boundary, path, band, bars, color, width } (boundary.id)}
+            {@const is_lit = lit.has(`compare-boundary:${boundary.id}`)}
+            {#if show_band && band}<path class="compare-band" d={band} fill={color} />{/if}
+            <path
+              class="compare-boundary"
+              class:lit={is_lit}
+              d={path}
+              data-boundary={boundary.id}
+              stroke={color}
+              stroke-width={is_lit ? width + 1.5 : width}
+              stroke-dasharray={boundary.style?.dash ?? COMPARE_DASH}
+            />
+            {#if show_bars && bars}<path class="error-bars" d={bars} stroke={color} />{/if}
+          {/each}
+          {#each compare_special_shapes as { point, at, marker, bars } (point.id)}
+            {#if n_sigma_ok && uncertainty !== `none` && bars}
+              <path class="special-error-bars" d={bars} />
+            {/if}
+            <path
+              class="compare-special-point"
+              data-type={point.type}
+              d={marker}
+              transform="translate({at[0]} {at[1]})"
+            />
+          {/each}
+        </g>
+      {/if}
 
       {#if show_boundaries}
         <g class="boundaries">
@@ -961,14 +1094,20 @@
               {:else}{@render coords(info.point)}{/if}
             </dl>
             {#if info.boundary_hit && !special}
-              {@const { boundary, point, sigma_p, sigma_t } = info.boundary_hit}
+              {@const { boundary, compare, point, sigma_p, sigma_t } = info.boundary_hit}
               <section>
                 <strong>
                   {#if boundary.label}{boundary.label}{:else}
-                    {@html phases_of(boundary.phases).map(name_html).join(` ⇌ `)}
+                    {@html phases_of(
+                      boundary.phases,
+                      compare ? compare_phase_by_id : phase_by_id,
+                    )
+                      .map(name_html)
+                      .join(` ⇌ `)}
                   {/if}
                   {#if boundary.metastable}<small>(metastable)</small>{/if}
                 </strong>
+                {#if compare}<small>{compare_name}</small>{/if}
                 <dl>{@render coords(point, [sigma_p, sigma_t])}</dl>
                 {#if sigma_p || sigma_t}<small>± {n_sigma}σ standard error</small>{/if}
               </section>
@@ -1001,6 +1140,21 @@
     fill: none;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  .compare {
+    opacity: var(--pt-compare-opacity, 0.6);
+    .compare-boundary {
+      fill: none;
+      stroke-linecap: round;
+    }
+    .compare-band {
+      fill-opacity: var(--pt-band-opacity, 0.2);
+    }
+    .compare-special-point {
+      fill: none;
+      stroke: var(--pt-special-point-color, #d32f2f);
+      stroke-width: 1.5;
+    }
   }
   .uncertainty-band {
     fill-opacity: var(--pt-band-opacity, 0.2);

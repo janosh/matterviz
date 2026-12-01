@@ -224,6 +224,62 @@ describe(`tile_plot_marks`, () => {
     expect(log_bars.marks.H?.[0].color).toBeUndefined()
   })
 
+  // dumbbells: the anchor tick spans the lanes (inset a tenth of a lane), lane idx of n at
+  // y = (idx + 0.5) / n draws a line from the anchor to its value's dot; all on the shared x
+  test(`dumbbells: anchor tick, one lane per value, shared x range, lane colors`, () => {
+    const plots = {
+      Fe: { anchor: 50, values: [20, 80] },
+      Cu: { anchor: 30, values: [null, 100] },
+      Zn: { anchor: 150, values: [-40, 60] }, // anchor and a value past x_range: clamped
+      Ga: { anchor: null, values: [1, 2] }, // no anchor: nothing to draw
+    }
+    const lane_colors = [`red`, `blue`]
+    const { marks, axes, ramp, lanes } = tile_plot_marks(plots, {
+      x_range: [0, 100],
+      lane_colors,
+    })
+    // lane idx takes lane_colors[idx] in every tile; the anchor keeps the series color
+    expect(marks).toEqual({
+      Fe: [
+        { kind: `anchor`, d: `M500 50l0 900` },
+        { kind: `line`, d: `M500 250l-300 0`, color: `red` },
+        { kind: `line`, d: `M500 750l300 0`, color: `blue` },
+        { kind: `markers`, d: `M200 250h0`, color: `red` },
+        { kind: `markers`, d: `M800 750h0`, color: `blue` },
+      ],
+      // the null lane stays empty but keeps its place
+      Cu: [
+        { kind: `anchor`, d: `M300 50l0 900` },
+        { kind: `line`, d: `M300 750l700 0`, color: `blue` },
+        { kind: `markers`, d: `M1000 750h0`, color: `blue` },
+      ],
+      // off-range ends sit on the box edge with outward chevrons (arms of 40) for dots: the
+      // anchor's at both tick ends, -40 -> the left edge
+      Zn: [
+        { kind: `anchor`, d: `M1000 50l0 900` },
+        { kind: `line`, d: `M1000 250L0 250`, color: `red` },
+        { kind: `line`, d: `M1000 750l-400 0`, color: `blue` },
+        { kind: `markers`, d: `M600 750h0`, color: `blue` },
+        { kind: `clipped`, d: `M960 10L1000 50L960 90M960 910L1000 950L960 990` },
+        { kind: `clipped`, d: `M40 210L0 250L40 290`, color: `red` },
+      ],
+    })
+    const lane_axes = { x: [0, 100], y: [0, 2], log_y: false }
+    expect(axes).toEqual({ Fe: lane_axes, Cu: lane_axes, Zn: lane_axes })
+    expect(ramp).toBeNull()
+    expect(lanes).toEqual({ count: 2, colors: lane_colors })
+    // unset range ends span every tile's anchors and values: [-40, 150] here
+    const auto = tile_plot_marks(plots)
+    expect(auto.axes.Zn?.x).toEqual([-40, 150])
+    // one lane: the tick spans 100-900, the lane sits at mid height. 150 -> (150-20)/130
+    expect(tile_plot_marks({ Zn: { anchor: 150, values: [20] } }).marks.Zn).toEqual([
+      { kind: `anchor`, d: `M1000 100l0 800` },
+      { kind: `line`, d: `M1000 500L0 500` },
+      { kind: `markers`, d: `M0 500h0` },
+    ])
+  })
+
+  const bell = { anchor: 1, values: [1] }
   test.each<[string, Args, string]>([
     [`neither shape`, [{ Fe: { y: [1] } as never }], `tile_plots.Fe: each series needs`],
     [
@@ -273,16 +329,64 @@ describe(`tile_plot_marks`, () => {
     [
       `x/y next to counts`,
       [{ Fe: { x: [1], y: [1], counts: [1] } }],
-      `each series needs { values }, { counts } or { x, y }`,
+      `each series needs { values }, { counts }, { x, y } or { anchor, values }`,
     ],
     [
       `both values and counts`,
       [{ Fe: { values: [1], counts: [1] } }],
-      `each series needs { values }, { counts } or { x, y }`,
+      `each series needs { values }, { counts }, { x, y } or { anchor, values }`,
     ],
     [`null series in a list`, [{ Fe: [null] as never }], `got null`],
     [`x/y length mismatch`, [{ Fe: { x: [1, 2], y: [1] } }], `lengths differ (2,1,0)`],
     [`collapsed range`, [{ Fe: { values: [1] } }, { x_range: [2, 2] }], `lo < hi, got [2, 2]`],
+    [
+      `dumbbell lane counts differing across tiles`,
+      [{ Fe: { anchor: 1, values: [1, 2] }, Cu: { anchor: 1, values: [1] } }],
+      `tile_plots.Cu: dumbbell values must be arrays of one length (>= 1) in every tile, got [1] where others have 2`,
+    ],
+    [`empty dumbbell values`, [{ Fe: { anchor: 1, values: [] } }], `got []`],
+    [`non-array dumbbell values`, [{ Fe: { anchor: 1, values: 5 as never } }], `got 5`],
+    [`string dumbbell values`, [{ Fe: { anchor: 1, values: `ab` as never } }], `got "ab"`],
+    [
+      `a string anchor`,
+      [{ Fe: { anchor: `1` as never, values: [1] } }],
+      `tile_plots.Fe: anchor must be a number or null, got "1"`,
+    ],
+    [
+      `two dumbbell series in a tile`,
+      [{ Fe: [bell, bell] }],
+      `Fe: one dumbbell series per tile`,
+    ],
+    [
+      `lane_colors not one per lane`,
+      [{ Fe: { anchor: 1, values: [1, 2] } }, { lane_colors: [`red`] }],
+      `lane_colors needs one color per lane (2), got 1`,
+    ],
+    [
+      `lane_colors without dumbbells`,
+      [{ Fe: { values: [1] } }, { lane_colors: [`red`] }],
+      `lane_colors applies only to dumbbell tile plots`,
+    ],
+    [
+      `per-series dumbbell colors`,
+      [{ Fe: { anchor: 1, values: [1], colors: [`red`] } as never }],
+      `each series needs`,
+    ],
+    [
+      `dumbbells next to histograms`,
+      [{ Fe: { anchor: 1, values: [1] }, Cu: { values: [1] } }],
+      `mixes histogram { values } and dumbbell { anchor, values } series`,
+    ],
+    [
+      `dumbbells with a color scale`,
+      [{ Fe: { anchor: 1, values: [1] } }, { color_scale: `interpolateViridis` }],
+      `color_scale does not apply to dumbbell tile plots`,
+    ],
+    [
+      `an anchor beside x/y keys`,
+      [{ Fe: { anchor: 1, values: [1], x: [1], y: [1] } }],
+      `each series needs { values }, { counts }, { x, y } or { anchor, values }`,
+    ],
     [
       `a non-numeric range end`,
       [{ Fe: { values: [1] } }, { x_range: [`0` as never, 3] }],

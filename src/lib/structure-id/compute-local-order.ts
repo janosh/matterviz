@@ -1,0 +1,256 @@
+// Per-atom local order for telling solid from liquid, e.g. in solid-liquid coexistence MD.
+//
+// Steinhardt bond-orientational order (Steinhardt, Nelson & Ronchetti, PRB 28, 784 (1983)) at
+// l = 6, the degree that separates close-packed, bcc and simple liquids best:
+//
+//   q_6m(i) = 1/N_b(i) Σ_j Y_6m(r̂_ij),   q_6(i) = sqrt(4π/13 Σ_m |q_6m(i)|²)
+//
+// Lechner & Dellago, JCP 129, 114707 (2008) average the q_6m over the atom and its neighbors
+// before taking the norm, which narrows the crystal and liquid distributions until they barely
+// overlap:
+//
+//   q̄_6m(i) = 1/(N_b(i) + 1) Σ_{k ∈ {i} ∪ N_b(i)} q_6m(k)
+//
+// The solid/liquid label is the ten Wolde-Frenkel solid-like bond count (ten Wolde,
+// Ruiz-Montero & Frenkel, JCP 104, 9932 (1996)): bond i-j is solid-like when the normalized
+// q_6 vectors align, Re Σ_m q_6m(i) q*_6m(j) / (|q_6(i)| |q_6(j)|) > bond_threshold, and an atom
+// with at least min_solid_bonds such bonds is solid.
+//
+// Neighbors are every site within one radius: the caller's, else the first minimum of g(r).
+import { compute_lattice_params } from '#lib/math.ts'
+import { format_num } from 'svelte-widgets/format'
+import { first_shell, shell_volume } from '#lib/rdf/compute-rdf.ts'
+import { gaussian_kernel_smooth } from '#lib/spectral/helpers.ts'
+import type { AnyStructure, Pbc } from '#lib/structure/index.ts'
+import {
+  neighbor_query_cutoff,
+  visit_neighbor_distances,
+} from '#lib/structure/neighbor-list.ts'
+import { site_count } from '#lib/structure/site.ts'
+import { has_usable_lattice, lattice_unavailable_reason } from '#lib/structure/validation.ts'
+
+// rdf_first_minimum: the smallest smoothed g(r) that counts as the first coordination peak
+// (simple liquids peak at g ~ 2-3 near melting, crystals far higher); the radius, in units of the
+// mean atomic spacing s, it is looked for from (nearest neighbors sit at 0.87 s in diamond up to
+// 1.12 s in close packing, while closer in, the few pairs of a disordered sample are noise that
+// passed for a peak in a third to all of 40 ideal-gas boxes); the smoothing width σ in units of s
+const MIN_FIRST_PEAK = 1.5
+const MIN_PEAK_RADIUS = 0.6
+const SMOOTHING = 0.075
+
+export interface LocalOrderOptions {
+  // Neighbor shell radius in Å. Default: rdf_first_minimum of the structure. For a trajectory,
+  // resolve it once (on one frame) and pass it to every frame so all share the same shell.
+  cutoff?: number
+  // Normalized q6·q6 above which a bond counts as solid-like, default 0.7
+  bond_threshold?: number
+  // Solid-like bonds an atom needs to be labeled solid. Default: a strict majority of the
+  // structure's median neighbor count, floor(median / 2) + 1, i.e. the usual 7 for the 12
+  // neighbors of fcc and hcp, 8 for bcc's 8 + 6, 4 for sc and rock salt, 3 for diamond. A fixed 7
+  // labels every open lattice liquid. The result reports the count used.
+  min_solid_bonds?: number
+  pbc?: Pbc
+}
+
+export interface LocalOrderResult {
+  cutoff: number // radius the neighbor shell was cut at, in Å
+  // Per-atom Steinhardt q6 and Lechner-Dellago q̄6, NaN for atoms without neighbors
+  q6: Float64Array
+  q6_bar: Float64Array
+  n_neighbors: Int32Array
+  n_solid_bonds: Int32Array
+  solid: Uint8Array // 1 = solid, 0 = liquid
+  min_solid_bonds: number // the option, else the median-shell default
+  solid_fraction: number
+}
+
+// Y_6m = N_6m P̃_6^m(z) (x + iy)^m for a unit bond (x, y, z), where P̃_6^m = P_6^m / sin^m θ is
+// a polynomial in z = cos θ (Condon-Shortley phase), so no trigonometry is needed. The stored
+// q_6m carry an extra sqrt(4π/13), so q6 is just their norm: NORM[m] = N_6m sqrt(4π/13) =
+// sqrt((6-m)! / (6+m)!). Only m >= 0 is stored, as (re, im) pairs: Y_{6,-m} = (-1)^m conj(Y_6m),
+// so a sum over m = -6..6 doubles the m > 0 terms and the imaginary parts of those products
+// cancel.
+const STRIDE = 14
+const factorial = (num: number): number => (num > 1 ? num * factorial(num - 1) : 1)
+const NORM = Array.from({ length: 7 }, (_unused, order) =>
+  Math.sqrt(factorial(6 - order) / factorial(6 + order)),
+)
+const legendre_6 = (z: number, z2 = z * z): number[] => [
+  (((231 * z2 - 315) * z2 + 105) * z2 - 5) / 16,
+  (-21 / 8) * z * ((33 * z2 - 30) * z2 + 5),
+  (105 / 8) * ((33 * z2 - 18) * z2 + 1),
+  (-315 / 2) * z * (11 * z2 - 3),
+  (945 / 2) * (11 * z2 - 1),
+  -10395 * z,
+  10395,
+]
+
+// Re Σ_{m=-6..6} a_6m conj(b_6m) of two stored blocks (the m = 0 imaginary part is always 0)
+function dot_q6(
+  left: Float64Array,
+  left_base: number,
+  right: Float64Array,
+  right_base: number,
+) {
+  let total = left[left_base] * right[right_base]
+  for (let idx = 2; idx < STRIDE; idx++)
+    total += 2 * left[left_base + idx] * right[right_base + idx]
+  return total
+}
+
+// Radius of the first minimum of g(r) after its first peak, in Å: the conventional first
+// coordination shell for both crystals and liquids. g(r) is binned at 1% of the mean atomic
+// spacing s = (V/N)^(1/3) out to 2.5 s (past the first minimum of every close-packed, bcc, sc
+// and diamond lattice and of simple liquids) and Gaussian-smoothed with σ = SMOOTHING s. That
+// width, not the sample's temperature, decides which shells merge: bcc's 8 + 6 neighbors at d
+// and 1.155 d form one shell whether the lattice is ideal or thermal, so a run that starts from
+// a cold lattice keeps the shell its hot frames have. An ideal lattice has an empty gap between
+// shells instead of a minimum, so the radius is taken at the middle of the flat run of minimal
+// bins.
+export function rdf_first_minimum(
+  structure: AnyStructure,
+  { pbc }: { pbc?: Pbc } = {},
+): number {
+  const fail = (reason: string) => {
+    throw new Error(`rdf_first_minimum: ${reason}; pass a cutoff instead`)
+  }
+  if (!has_usable_lattice(structure))
+    return fail(`${lattice_unavailable_reason(structure, true)}`)
+  const n_atoms = site_count(structure)
+  if (n_atoms < 2) return fail(`need at least 2 sites, got ${n_atoms}`)
+  const { volume } = compute_lattice_params(structure.lattice.matrix)
+  const spacing = Math.cbrt(volume / n_atoms)
+  const [n_bins, r_max] = [250, 2.5 * spacing]
+  const bin_size = r_max / n_bins
+  // Unweighted pair counts (species play no part in where the first shell ends, and the worker
+  // payload carries positions only), normalized like the RDF: g = counts V / (N² V_shell)
+  const counts = new Float64Array(n_bins)
+  visit_neighbor_distances(
+    structure,
+    { cutoff: r_max, pbc },
+    {
+      kinds: new Int32Array(n_atoms),
+      weights: new Float64Array(n_atoms).fill(1),
+      n_kinds: 1,
+      bin_size,
+      n_bins,
+      counts,
+    },
+  )
+  const radii = Array.from({ length: n_bins }, (_unused, bin) => (bin + 0.5) * bin_size)
+  const g_r = radii.map(
+    (radius, bin) => (counts[bin] * volume) / (n_atoms ** 2 * shell_volume(radius, bin_size)),
+  )
+  const smooth = gaussian_kernel_smooth(radii, g_r, SMOOTHING * spacing)
+  const from_bin = Math.round((MIN_PEAK_RADIUS * spacing) / bin_size)
+  const shell = first_shell(smooth, MIN_FIRST_PEAK, from_bin)
+  if (!shell) {
+    return fail(
+      `g(r) has no first peak above ${MIN_FIRST_PEAK} between ` +
+        `${format_num(MIN_PEAK_RADIUS * spacing)} and ${format_num(r_max)} Å (a gas, or a crystal ` +
+        `so hot its shells blur), so there is no shell to cut at`,
+    )
+  }
+  if (!shell.min) return fail(`g(r) keeps falling out to ${format_num(r_max)} Å`)
+  const [run_start, run_end] = shell.min
+  return ((run_start + run_end) / 2 + 0.5) * bin_size
+}
+
+export function compute_local_order(
+  structure: AnyStructure,
+  options: LocalOrderOptions = {},
+): LocalOrderResult {
+  const { bond_threshold = 0.7, min_solid_bonds, pbc } = options
+  const fail = (reason: string) => {
+    throw new Error(`compute_local_order: ${reason}`)
+  }
+  const n_atoms = site_count(structure)
+  if (n_atoms === 0) fail(`structure has no sites`)
+  if (!(bond_threshold > -1 && bond_threshold < 1)) {
+    fail(`bond_threshold must lie in (-1, 1), got ${bond_threshold}`)
+  }
+  if (
+    min_solid_bonds !== undefined &&
+    !(Number.isInteger(min_solid_bonds) && min_solid_bonds >= 1)
+  ) {
+    fail(`min_solid_bonds must be a positive integer, got ${min_solid_bonds}`)
+  }
+  const cutoff = options.cutoff ?? rdf_first_minimum(structure, { pbc })
+  const { offsets, neighbors, deltas, distances } = neighbor_query_cutoff(structure, cutoff, {
+    pbc,
+  })
+
+  // q_6m(i): mean of Y_6m over the bonds
+  const q_lm = new Float64Array(n_atoms * STRIDE)
+  const n_neighbors = new Int32Array(n_atoms)
+  for (let atom = 0; atom < n_atoms; atom++) {
+    const [start, end, base] = [offsets[atom], offsets[atom + 1], atom * STRIDE]
+    n_neighbors[atom] = end - start
+    for (let slot = start; slot < end; slot++) {
+      const distance = distances[slot]
+      if (!(distance > 0)) {
+        fail(
+          `sites ${atom} and ${neighbors[slot]} coincide (distance ${distance}), so their ` +
+            `bond has no direction; remove duplicate sites first`,
+        )
+      }
+      const [unit_x, unit_y] = [deltas[slot * 3] / distance, deltas[slot * 3 + 1] / distance]
+      const legendre = legendre_6(deltas[slot * 3 + 2] / distance)
+      let [pow_re, pow_im] = [1, 0] // (x + iy)^m
+      for (let order = 0; order <= 6; order++) {
+        const weight = NORM[order] * legendre[order]
+        q_lm[base + 2 * order] += weight * pow_re
+        q_lm[base + 2 * order + 1] += weight * pow_im
+        ;[pow_re, pow_im] = [
+          pow_re * unit_x - pow_im * unit_y,
+          pow_re * unit_y + pow_im * unit_x,
+        ]
+      }
+    }
+    if (end > start) for (let idx = base; idx < base + STRIDE; idx++) q_lm[idx] /= end - start
+  }
+  // q̄_6m(i): mean of q_6m over the atom and its neighbors (periodic images of a site carry that
+  // site's q_6m, so a small cell's self-images count like any other neighbor)
+  const bar_lm = q_lm.slice()
+  for (let atom = 0; atom < n_atoms; atom++) {
+    const base = atom * STRIDE
+    for (let slot = offsets[atom]; slot < offsets[atom + 1]; slot++) {
+      const nb_base = neighbors[slot] * STRIDE
+      for (let idx = 0; idx < STRIDE; idx++) bar_lm[base + idx] += q_lm[nb_base + idx]
+    }
+    for (let idx = base; idx < base + STRIDE; idx++) bar_lm[idx] /= n_neighbors[atom] + 1
+  }
+  const norm_6 = (q_6m: Float64Array) =>
+    Float64Array.from({ length: n_atoms }, (_unused, atom) =>
+      n_neighbors[atom] > 0
+        ? Math.sqrt(dot_q6(q_6m, atom * STRIDE, q_6m, atom * STRIDE))
+        : NaN,
+    )
+  const [q6, q6_bar] = [norm_6(q_lm), norm_6(bar_lm)]
+
+  // Solid-like bonds: q_6m(i)·q_6m(j) > bond_threshold q6(i) q6(j); NaN (no neighbors) or zero
+  // norms fail the comparison
+  const min_bonds = min_solid_bonds ?? Math.floor(n_neighbors.toSorted()[n_atoms >> 1] / 2) + 1
+  const n_solid_bonds = new Int32Array(n_atoms)
+  const solid = new Uint8Array(n_atoms)
+  let n_solid = 0
+  for (let atom = 0; atom < n_atoms; atom++) {
+    for (let slot = offsets[atom]; slot < offsets[atom + 1]; slot++) {
+      const other = neighbors[slot]
+      const dot = dot_q6(q_lm, atom * STRIDE, q_lm, other * STRIDE)
+      if (dot > bond_threshold * q6[atom] * q6[other]) n_solid_bonds[atom]++
+    }
+    solid[atom] = n_solid_bonds[atom] >= min_bonds ? 1 : 0
+    n_solid += solid[atom]
+  }
+  return {
+    cutoff,
+    q6,
+    q6_bar,
+    n_neighbors,
+    n_solid_bonds,
+    solid,
+    min_solid_bonds: min_bonds,
+    solid_fraction: n_solid / n_atoms,
+  }
+}

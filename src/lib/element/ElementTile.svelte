@@ -1,7 +1,13 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
   import { contrast_text_color, resolve_backdrop } from '#lib/colors/index.ts'
-  import type { ChemicalElement, SplitLayout, TileSegment } from '#lib/element/index.ts'
+  import type {
+    ChemicalElement,
+    SplitLayout,
+    TileBadge,
+    TileSegment,
+  } from '#lib/element/index.ts'
+  import { resolve_badge, SPLIT_LAYOUTS } from '#lib/element/helpers.ts'
   import { colors } from '#lib/state.svelte.ts'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -20,6 +26,7 @@
     float_fmt = undefined,
     label = undefined,
     split_layout = undefined, // auto-determined from segment count
+    badge = undefined,
     onclick,
     onkeydown,
     children,
@@ -51,46 +58,43 @@
     label?: string
     // Which split to use. Invalid layouts fall back to the default for the segment count.
     split_layout?: SplitLayout
+    // Corner flag with an accessible title, e.g. `†` for a value with a caveat.
+    badge?: TileBadge
     // Called with the element and click event.
     onclick?: (data: { element: ChemicalElement; event: MouseEvent }) => void
     // Extra content drawn inside the tile, e.g. a mini plot.
     children?: Snippet
   } = $props()
 
-  // Segment and value-label CSS classes for every split, grouped by segment count. Sole
-  // source of truth for which (count, layout) pairs exist: the first layout of a count is
-  // its default, and anything absent has no rendering so it is rejected rather than
-  // silently ignored. Keeping the pairs in one table means a layout cannot be listed as
-  // valid while its classes are missing.
-  const SPLIT_LAYOUTS: Record<
-    number,
-    Partial<Record<SplitLayout, { segments: string[]; positions: string[] }>>
+  // Segment, value-label and badge CSS classes of every split layout (SPLIT_LAYOUTS in
+  // helpers.ts says which segment counts each one serves). The badge takes a spot no value
+  // label holds: top-right unless a label sits there. Triangular labels sit mid-edge, so
+  // its corners are free up to ~6-character top labels.
+  const SPLIT_CLASSES: Record<
+    SplitLayout,
+    { segments: string[]; positions: string[]; badge?: string }
   > = {
-    2: {
-      diagonal: {
-        segments: [`diagonal-top`, `diagonal-bottom`],
-        positions: [`top-left`, `bottom-right`],
-      },
+    diagonal: {
+      segments: [`diagonal-top`, `diagonal-bottom`],
+      positions: [`top-left`, `bottom-right`],
     },
-    3: {
-      horizontal: {
-        segments: [`horizontal-top`, `horizontal-middle`, `horizontal-bottom`],
-        positions: [`bar-top-left`, `bar-middle-right`, `bar-bottom-left`],
-      },
-      vertical: {
-        segments: [`vertical-left`, `vertical-middle`, `vertical-right`],
-        positions: [`bar-left-top`, `bar-middle-bottom`, `bar-right-top`],
-      },
+    horizontal: {
+      segments: [`horizontal-top`, `horizontal-middle`, `horizontal-bottom`],
+      positions: [`bar-top-left`, `bar-middle-right`, `bar-bottom-left`],
     },
-    4: {
-      quadrant: {
-        segments: [`tl`, `tr`, `bl`, `br`].map((pos) => `quadrant-${pos}`),
-        positions: [`tl`, `tr`, `bl`, `br`].map((pos) => `value-quadrant-${pos}`),
-      },
-      triangular: {
-        segments: [`top`, `right`, `bottom`, `left`].map((pos) => `triangle-${pos}`),
-        positions: [`top`, `right`, `bottom`, `left`].map((pos) => `triangle-${pos}-pos`),
-      },
+    vertical: {
+      segments: [`vertical-left`, `vertical-middle`, `vertical-right`],
+      positions: [`bar-left-top`, `bar-middle-bottom`, `bar-right-top`],
+      badge: `badge-top-center`,
+    },
+    quadrant: {
+      segments: [`tl`, `tr`, `bl`, `br`].map((pos) => `quadrant-${pos}`),
+      positions: [`tl`, `tr`, `bl`, `br`].map((pos) => `value-quadrant-${pos}`),
+      badge: `badge-right-center`,
+    },
+    triangular: {
+      segments: [`top`, `right`, `bottom`, `left`].map((pos) => `triangle-${pos}`),
+      positions: [`top`, `right`, `bottom`, `left`].map((pos) => `triangle-${pos}-pos`),
     },
   }
   const MAX_SEGMENTS = Math.max(...Object.keys(SPLIT_LAYOUTS).map(Number))
@@ -144,14 +148,15 @@
     const count = rendered_segments.length
     const layouts = SPLIT_LAYOUTS[count]
     if (!layouts) return null
-    const [default_layout] = Object.keys(layouts) as SplitLayout[]
-    const config = layouts[split_layout ?? default_layout]
-    if (config) return config
+    const [default_layout] = layouts
+    if (split_layout === undefined || layouts.includes(split_layout))
+      return SPLIT_CLASSES[split_layout ?? default_layout]
     console.warn(
       `split_layout "${split_layout}" is not valid for ${count} segments (${element.symbol}); using "${default_layout}"`,
     )
-    return layouts[default_layout] ?? null
+    return SPLIT_CLASSES[default_layout]
   })
+  const badge_spec = $derived(resolve_badge(badge))
 </script>
 
 <svelte:element
@@ -211,6 +216,21 @@
     <span class="name">
       {label ?? element.name}
     </span>
+  {/if}
+
+  {#if badge_spec}
+    {@const { text, title, color } = badge_spec}
+    <!-- role img: the title is the badge's accessible name, read with the tile's -->
+    <span
+      class={[`badge`, (has_values && layout_config?.badge) || `badge-top-right`]}
+      role="img"
+      aria-label={title}
+      {title}
+      style:background-color={color}
+      style:color={color
+        ? contrast_text_color({ bg_color: color, backdrop: backdrop.current })
+        : undefined}>{text}</span
+    >
   {/if}
 
   <!-- Extra tile content, e.g. a PeriodicTable mini plot -->
@@ -290,6 +310,31 @@
     span.value {
       display: none;
     }
+  }
+  .badge {
+    position: absolute;
+    z-index: 3;
+    padding: 1cqw 3cqw;
+    border-radius: 6cqw;
+    font-size: var(--elem-badge-font-size, 14cqw);
+    font-weight: 600;
+    line-height: 1.1;
+    background: var(--elem-badge-bg, #c0392b);
+    color: var(--elem-badge-color, white);
+  }
+  .badge-top-right {
+    top: 3cqw;
+    right: 3cqw;
+  }
+  .badge-top-center {
+    top: 3cqw;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .badge-right-center {
+    top: 50%;
+    right: 3cqw;
+    transform: translateY(-50%);
   }
   /* Multi-value positioning */
   .multi-value {

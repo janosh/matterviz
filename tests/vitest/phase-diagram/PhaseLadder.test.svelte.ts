@@ -1,0 +1,417 @@
+import PhaseLadder from '#lib/phase-diagram/PhaseLadder.svelte'
+import {
+  ladder_bands,
+  ladder_errors,
+  ladder_extent,
+  pt_ladder_row,
+  transition_delta,
+  type LadderHover,
+  type LadderRow,
+} from '#lib/phase-diagram/phase-ladder.ts'
+import type { PtPhaseDiagramData } from '#lib/phase-diagram/pressure-temperature/types.ts'
+import type { TempUnit } from '#lib/phase-diagram/types.ts'
+import { LIQUID_COLOR } from '#lib/phase-diagram/utils.ts'
+import { element_ladders, iron_pt_model } from '#site/phase-diagrams/phase-ladder.ts'
+import {
+  iron_pt_diagram,
+  water_pt_diagram,
+} from '#site/phase-diagrams/pressure-temperature.ts'
+import { type ComponentProps, tick } from 'svelte'
+import { describe, expect, test, vi } from 'vite-plus/test'
+import { mount_sized, mouse } from '../setup.ts'
+
+const [ti, , sn] = element_ladders
+const row_of = ({ rows }: { rows: LadderRow[] }, label: string): LadderRow => {
+  const row = rows.find((entry) => entry.label === label)
+  if (!row) throw new Error(`no row ${label}`)
+  return row
+}
+
+const mount_ladder = (
+  props: Partial<ComponentProps<typeof PhaseLadder>> = {},
+  width = 640,
+): Promise<HTMLElement> =>
+  mount_sized(
+    PhaseLadder,
+    { rows: ti.rows, phases: ti.phases, ...props },
+    { selector: `.phase-ladder`, width, height: 300 },
+  )
+const row_el = (wrapper: HTMLElement, label: string): Element => {
+  const row = wrapper.querySelector(`.ladder-row[data-row="${label}"]`)
+  if (!row) throw new Error(`row ${label} not rendered`)
+  return row
+}
+const band_phases = (wrapper: HTMLElement, label: string): (string | null)[] =>
+  [...row_el(wrapper, label).querySelectorAll(`.band`)].map((band) =>
+    band.getAttribute(`data-phase`),
+  )
+// happy-dom's getBoundingClientRect is all zeros, so client coords are SVG pixels
+const hover_at = async (wrapper: HTMLElement, clientX: number, clientY: number) => {
+  wrapper.querySelector(`svg`)?.dispatchEvent(mouse(`mousemove`, { clientX, clientY }))
+  await tick()
+}
+const attr = (el: Element | null | undefined, name: string) => Number(el?.getAttribute(name))
+// Pointer on a row's tick into phase `to`, at the band's vertical middle
+const hover_tick = async (wrapper: HTMLElement, label: string, to: string) => {
+  const row = row_el(wrapper, label)
+  const tick_x = attr(row.querySelector(`.transition[data-to="${to}"] line`), `x1`)
+  const band = row.querySelector(`.band`)
+  await hover_at(wrapper, tick_x, attr(band, `y`) + attr(band, `height`) / 2)
+}
+const hover_band = async (wrapper: HTMLElement, label: string, phase: string) => {
+  const band = row_el(wrapper, label).querySelector(`.band[data-phase="${phase}"]`)
+  const [left, width] = [attr(band, `x`), attr(band, `width`)]
+  await hover_at(wrapper, left + width / 2, attr(band, `y`) + attr(band, `height`) / 2)
+}
+const tooltip_text = (wrapper: HTMLElement) =>
+  wrapper.querySelector(`.plot-tooltip`)?.textContent?.replaceAll(/\s+/g, ` `) ?? null
+
+describe(`ladder_bands`, () => {
+  // oxfmt-ignore
+  test.each([
+    [`full sequence`, row_of(ti, `Experiment`), [[`alpha`, -Infinity, 1155, false], [`beta`, 1155, 1941, false], [`liquid`, 1941, Infinity, false]]],
+    [`unknown first phase`, row_of(ti, `Model D (synthetic)`), [[null, -Infinity, 1880, true], [`liquid`, 1880, Infinity, false]]],
+    [`lower bound`, row_of(ti, `Model C (synthetic)`), [[`alpha`, -Infinity, 1190, false], [`beta`, 1190, 2150, false], [`liquid`, 2150, Infinity, true]]],
+    [`no transitions`, { label: `empty`, transitions: [] }, [[null, -Infinity, Infinity, true]]],
+  ] satisfies [string, LadderRow, [string | null, number, number, boolean][]][])(
+    `%s`,
+    (_label, row, expected) => {
+      const bands = ladder_bands(row)
+      expect(bands.map(({ phase, start, end, unknown }) => [phase, start, end, unknown])).toEqual(
+        expected,
+      )
+      // each band is bounded by the transitions at its ends
+      for (const { start, end, below, above } of bands) {
+        expect(below?.temperature ?? -Infinity).toBe(start)
+        expect(above?.temperature ?? Infinity).toBe(end)
+      }
+    },
+  )
+})
+
+describe(`ladder_errors`, () => {
+  const row = (transitions: LadderRow[`transitions`], label = `bad`): LadderRow => ({
+    label,
+    transitions,
+  })
+  // oxfmt-ignore
+  test.each([
+    [`out of order`, [row([{ from: `a`, to: `b`, temperature: 900 }, { from: `b`, to: `c`, temperature: 800 }])], `row 'bad' transition 1 (b → c) at 800 must be above the previous one at 900`],
+    [`broken continuity`, [row([{ from: `a`, to: `b`, temperature: 800 }, { from: `c`, to: `d`, temperature: 900 }])], `row 'bad' transition 1 (c → d) must start from the previous transition's phase 'b'`],
+    [`unknown phase mid-row`, [row([{ from: `a`, to: `b`, temperature: 800 }, { to: `c`, temperature: 900 }])], `row 'bad' transition 1 (? → c) must start from the previous transition's phase 'b'`],
+    [`early lower bound`, [row([{ from: `a`, to: `b`, temperature: 800, lower_bound: true }, { from: `b`, to: `c`, temperature: 900 }])], `row 'bad' transition 0 (a → b) is a lower bound, which only the last transition can be`],
+    [`re-entered phase`, [row([{ from: `a`, to: `b`, temperature: 800 }, { from: `b`, to: `a`, temperature: 900 }])], `row 'bad' enters phase 'a' twice`],
+    [`self transition`, [row([{ from: `a`, to: `a`, temperature: 800 }])], [`row 'bad' transition 0 (a → a) goes from a phase to itself`, `row 'bad' enters phase 'a' twice`]],
+    [`negative uncertainty`, [row([{ from: `a`, to: `b`, temperature: 800, uncertainty: -1 }])], `row 'bad' transition 0 (a → b) uncertainty must be finite and non-negative`],
+    [`non-finite temperature`, [row([{ from: `a`, to: `b`, temperature: Number.NaN }])], `row 'bad' transition 0 (a → b) temperature must be finite`],
+    [`duplicate label`, [row([]), row([])], `duplicate row label 'bad'`],
+    [`empty label`, [row([], ``)], `every row needs a non-empty label`],
+  ] satisfies [string, LadderRow[], string | string[]][])(`%s`, (_label, rows, message) => {
+    expect(ladder_errors(rows)).toEqual([message].flat())
+  })
+})
+
+describe(`transition_delta`, () => {
+  const ti_exp = row_of(ti, `Experiment`)
+  // Δ is model - experiment, matched by the phase entered; sigmas combine in quadrature with
+  // an omitted one counting as 0 (exact arithmetic on these inputs up to f64 round-off)
+  // oxfmt-ignore
+  test.each([
+    [`early melting`, { from: `beta`, to: `liquid`, temperature: 1928, uncertainty: 20 }, ti_exp, { delta: -13, sigma: 20, bound: null, from_differs: false }],
+    [`wrong solid melts`, { from: `alpha`, to: `liquid`, temperature: 612, uncertainty: 18 }, row_of(sn, `Experiment`), { delta: 612 - 505.08, sigma: 18, bound: null, from_differs: true }],
+    [`both sigmas`, { from: `alpha`, to: `beta`, temperature: 1160, uncertainty: 3 }, { label: `ref`, transitions: [{ from: `alpha`, to: `beta`, temperature: 1155, uncertainty: 4 }] }, { delta: 5, sigma: 5, bound: null, from_differs: false }],
+    [`lower bound`, { from: `beta`, to: `liquid`, temperature: 2150, lower_bound: true }, ti_exp, { delta: 209, sigma: null, bound: `lower`, from_differs: false }],
+    [`reference lower bound`, { from: `beta`, to: `liquid`, temperature: 1900 }, { label: `ref`, transitions: [{ from: `beta`, to: `liquid`, temperature: 2000, lower_bound: true }] }, { delta: -100, sigma: null, bound: `upper`, from_differs: false }],
+    [`both lower bounds`, { from: `beta`, to: `liquid`, temperature: 2100, lower_bound: true }, { label: `ref`, transitions: [{ from: `beta`, to: `liquid`, temperature: 2000, lower_bound: true }] }, { delta: null, sigma: null, bound: null, from_differs: false }],
+    [`no reference transition into the phase`, { from: `beta`, to: `gas`, temperature: 3500 }, ti_exp, null],
+  ] satisfies [string, LadderRow[`transitions`][number], LadderRow, object | null][])(`%s`, (_label, transition, reference, expected) => {
+    const result = transition_delta(transition, reference)
+    if (expected === null) expect(result).toBeNull()
+    else expect(result).toMatchObject({ ...expected, reference: { to: transition.to } })
+  })
+})
+
+// Padded in K: Ti 1108 - 15 (Model A) .. 2150 (Model C's bound), span 1057 -> pad
+// max(126.8, 215) = 215; 50 ± 60 K: pad 14.4 (12% of the span), clamped at 0 K; 1811 K: pad
+// 181.1 in either unit; -273 °C = 0.15 K: pad 1, clamped at -273.15 °C. Exact up to f64
+// round-off (~1e-13).
+const x_rows = (temperature: number, uncertainty = 0): LadderRow[] => [
+  { label: `x`, transitions: [{ to: `b`, temperature, uncertainty }] },
+]
+// oxfmt-ignore
+test.each([
+  [ti.rows, `K`, [1093 - 215, 2150 + 215]],
+  [x_rows(50, 60), `K`, [0, 124.4]],
+  [x_rows(1811), `K`, [1629.9, 1992.1]],
+  [x_rows(1811 - 273.15), `°C`, [1629.9 - 273.15, 1992.1 - 273.15]],
+  [x_rows(-273), `°C`, [-273.15, -272]],
+  [[{ label: `x`, transitions: [] }], `K`, null],
+] satisfies [LadderRow[], TempUnit, number[] | null][])(`ladder_extent %# in %s`, (rows, unit, expected) => {
+  const extent = ladder_extent(rows, unit)
+  if (expected === null) expect(extent).toBeNull()
+  else expected.forEach((value, idx) => expect(extent?.[idx]).toBeCloseTo(value, 10))
+})
+
+describe(`pt_ladder_row`, () => {
+  // The iron demo's 0 GPa ends: α|γ at 1185 K (sigma_t 12), γ|δ at 1667 K (15), δ|L at 1811 K
+  // (20), the vertices themselves, so exact
+  test(`cuts the iron diagram at 0 GPa into the 1-atm sequence`, () => {
+    expect(pt_ladder_row(iron_pt_diagram, 0)).toEqual({
+      label: `Fe (illustrative)`,
+      transitions: [
+        { from: `alpha`, to: `gamma`, temperature: 1185, uncertainty: 12 },
+        { from: `gamma`, to: `delta`, temperature: 1667, uncertainty: 15 },
+        { from: `delta`, to: `liquid`, temperature: 1811, uncertainty: 20 },
+      ],
+    })
+    // the cut spans the data, not its plotted temperature_range
+    const zoomed: PtPhaseDiagramData = { ...iron_pt_diagram, temperature_range: [300, 1700] }
+    expect(pt_ladder_row(zoomed, 0)).toEqual(pt_ladder_row(iron_pt_diagram, 0))
+  })
+
+  // At a triple point three boundaries cross the isobar at one T: they merge into one
+  // transition into the phase above. Expected T are the triple points; sigmas are the largest
+  // of the merged boundaries' (sigma_t, or sigma_p·|dT/dP|), checked by hand.
+  // oxfmt-ignore
+  test.each([
+    [5.2, [[`alpha`, `gamma`], [`gamma`, `liquid`]], 1, 1991],
+    [10.5, [[`alpha`, `gamma`], [`gamma`, `liquid`]], 0, 770],
+    [90, [[`epsilon`, `liquid`]], 0, 2950],
+  ] as const)(`a cut through a triple point at %s GPa merges its crossings`, (pressure, steps, idx, temp) => {
+    const row = pt_ladder_row(iron_pt_diagram, pressure)
+    expect(row.transitions.map(({ from, to }) => [from, to])).toEqual(steps)
+    expect(row.transitions[idx].temperature).toBe(temp)
+    expect(ladder_errors([row])).toEqual([])
+  })
+
+  test(`interior crossings interpolate T and take sigma_p·|dT/dP| where it's larger`, () => {
+    // α|ε at 12 GPa: T = 500 (up to f64 round-off) with sigma_p 0.7333 GPa · 200 K/GPa
+    const [alpha_eps, eps_gamma] = pt_ladder_row(iron_pt_diagram, 12).transitions
+    expect(alpha_eps.temperature).toBeCloseTo(500, 9)
+    expect(alpha_eps.uncertainty).toBeCloseTo(146.6667, 4)
+    expect(eps_gamma.temperature).toBeCloseTo(821.7358, 4)
+    expect(eps_gamma.uncertainty).toBeCloseTo(38.1698, 4)
+  })
+
+  test(`temperatures convert to temperature_unit, sigmas without the offset`, () => {
+    const { label, transitions } = pt_ladder_row(iron_pt_diagram, 0, {
+      label: `Fe °C`,
+      temperature_unit: `°C`,
+    })
+    expect(label).toBe(`Fe °C`)
+    // 1185 K - 273.15 = 911.85 up to f64 round-off
+    expect(transitions[0].temperature).toBeCloseTo(911.85, 9)
+    expect(transitions.map(({ uncertainty }) => uncertainty)).toEqual([12, 15, 20])
+  })
+
+  test(`a high-pressure cut and explicit water regions give consistent sequences`, () => {
+    const iron_50 = pt_ladder_row(iron_pt_diagram, 50, { label: `Fe 50 GPa` })
+    expect(iron_50.transitions.map(({ from, to }) => [from, to])).toEqual([
+      [`epsilon`, `gamma`],
+      [`gamma`, `liquid`],
+    ])
+    expect(ladder_errors([iron_50])).toEqual([])
+    // the shifted model's α|ε crossing (286 K) lies below its inherited 300 K window
+    expect(pt_ladder_row(iron_pt_model, 12.75).transitions.map(({ to }) => to)).toEqual([
+      `epsilon`,
+      `gamma`,
+      `liquid`,
+    ])
+    const water = pt_ladder_row(water_pt_diagram, 101_325)
+    expect(water.transitions.map(({ from, to }) => [from, to])).toEqual([
+      [`ice-ih`, `liquid`],
+      [`liquid`, `vapor`],
+    ])
+    // melting line T = 273.16 K - 7.4e-8 K/Pa P sampled at 0.01 K: linear interpolation of the
+    // rounded samples lands within 0.01 K of 273.1525 K
+    expect(Math.abs(water.transitions[0].temperature - 273.1525)).toBeLessThan(0.01)
+  })
+
+  const [first, ...rest] = iron_pt_diagram.boundaries
+  // oxfmt-ignore
+  test.each([
+    [`invalid data`, { ...iron_pt_diagram, boundaries: [{ ...first, sigma_t: [1] }, ...rest] }, 1, /^Invalid P-T diagram: /],
+    [`pressure outside the diagram`, iron_pt_diagram, 200, `pressure 200 is outside the diagram's range [0, 150]`],
+  ] satisfies [string, PtPhaseDiagramData, number, string | RegExp][])(`%s throws`, (_label, data, pressure, message) => {
+    expect(() => pt_ladder_row(data, pressure)).toThrow(message)
+  })
+})
+
+describe(`PhaseLadder`, () => {
+  test(`renders rows of bands, ticks, guides, hatched unknowns and ≥ bounds`, async () => {
+    const wrapper = await mount_ladder()
+    expect(wrapper.querySelectorAll(`.ladder-row`)).toHaveLength(5)
+    expect(band_phases(wrapper, `Experiment`)).toEqual([`alpha`, `beta`, `liquid`])
+    expect(band_phases(wrapper, `Model B (synthetic)`)).toEqual([`alpha`, `liquid`])
+    expect(row_el(wrapper, `Experiment`).classList.contains(`reference`)).toBe(true)
+    // one dashed guide per experimental transition, at its tick's x
+    const guides = [...wrapper.querySelectorAll(`.reference-lines line`)]
+    const ticks = [...row_el(wrapper, `Experiment`).querySelectorAll(`.transition line`)]
+    expect(guides.map((line) => attr(line, `x1`))).toEqual(
+      ticks.map((line) => attr(line, `x1`)),
+    )
+    // error bars only where a transition has an uncertainty
+    expect(row_el(wrapper, `Experiment`).querySelectorAll(`.error-bar`)).toHaveLength(0)
+    expect(row_el(wrapper, `Model A (synthetic)`).querySelectorAll(`.error-bar`)).toHaveLength(
+      2,
+    )
+    expect(
+      row_el(wrapper, `Model B (synthetic)`).querySelector(`.flag`)?.textContent,
+    ).toContain(`⚠ misses α → β`)
+    expect(row_el(wrapper, `Experiment`).getAttribute(`aria-label`)).toBe(
+      `Experiment: α-Ti up to 1155 K, β-Ti up to 1941 K, Liquid`,
+    )
+    expect(wrapper.querySelector(`.status-message`)).toBeNull()
+    // every phase keeps one color across rows, the liquid the palette's
+    const fills = (phase: string) =>
+      new Set(
+        [...wrapper.querySelectorAll(`.band[data-phase="${phase}"]`)].map((band) =>
+          band.getAttribute(`fill`),
+        ),
+      )
+    expect([...fills(`liquid`)]).toEqual([LIQUID_COLOR])
+    const [alpha, beta] = [fills(`alpha`), fills(`beta`)]
+    expect([alpha.size, beta.size, new Set([...alpha, ...beta]).size]).toEqual([1, 1, 2])
+    // unknown ranges are hatched and a lower bound draws ≥
+    const model_d = row_el(wrapper, `Model D (synthetic)`)
+    expect(band_phases(wrapper, `Model D (synthetic)`)).toEqual([`unknown`, `liquid`])
+    expect(model_d.querySelector(`.band[data-phase="unknown"]`)?.classList).toContain(
+      `unknown`,
+    )
+    expect(model_d.querySelectorAll(`.hatched`)).toHaveLength(1)
+    const model_c = row_el(wrapper, `Model C (synthetic)`)
+    expect(model_c.querySelector(`.band[data-phase="liquid"]`)?.classList).toContain(`unknown`)
+    expect(
+      model_c.querySelector(`.transition[data-to="liquid"] .bound-marker`)?.textContent,
+    ).toBe(`≥`)
+    expect(wrapper.querySelectorAll(`.bound-marker`)).toHaveLength(1)
+    expect(wrapper.querySelectorAll(`.hatched`)).toHaveLength(2)
+    // labels only where the phase is known (and fits)
+    expect(model_d.querySelectorAll(`.phase-label`)).toHaveLength(1)
+  })
+
+  test(`transition tooltip shows T ± σ, Δ vs experiment and a wrong-solid note`, async () => {
+    const on_hover = vi.fn<(info: LadderHover | null) => void>()
+    // mounted unspread so props.rows stays reactive
+    const props = $state({ rows: sn.rows, phases: sn.phases, on_hover })
+    const wrapper = await mount_sized(PhaseLadder, props, {
+      selector: `.phase-ladder`,
+      width: 640,
+    })
+    await hover_tick(wrapper, `Model A (synthetic)`, `liquid`)
+    const info = on_hover.mock.lastCall?.[0]
+    expect(info?.transition?.temperature).toBe(612)
+    // 612 - 505.08 = 106.92 up to f64 round-off (~1e-13)
+    expect(info?.delta?.delta).toBeCloseTo(106.92, 9)
+    expect(info?.delta?.from_differs).toBe(true)
+    expect(info?.missing.map(({ to }) => to)).toEqual([`beta`])
+    const text = tooltip_text(wrapper) ?? ``
+    for (const part of [
+      `Model A (synthetic)`,
+      `⚠ melts from wrong solid`,
+      `α-Sn → Liquid`,
+      `612 K ± 18`,
+      `Δ vs Experiment`,
+      `+106.9 K ± 18`,
+      `Experiment enters Liquid from β-Sn`,
+      `± 1σ standard error`,
+      `Missing vs Experiment: α-Sn → β-Sn (286 K)`,
+    ]) {
+      expect(text).toContain(part)
+    }
+    expect(
+      row_el(wrapper, `Model A (synthetic)`).querySelector(`.transition.lit`),
+    ).not.toBeNull()
+    await hover_at(wrapper, 2, 2) // left of the bands
+    expect(on_hover).toHaveBeenLastCalledWith(null)
+    expect(tooltip_text(wrapper)).toBeNull()
+    // new rows drop the hover and tell on_hover
+    await hover_tick(wrapper, `Model A (synthetic)`, `liquid`)
+    expect(on_hover.mock.lastCall?.[0]).not.toBeNull()
+    props.rows = sn.rows.slice(0, 2)
+    await tick()
+    expect(on_hover).toHaveBeenLastCalledWith(null)
+    expect(tooltip_text(wrapper)).toBeNull()
+  })
+
+  // oxfmt-ignore
+  test.each([
+    [`lower bound`, `Model C (synthetic)`, `liquid`, 1, [`≥ 2150 K`, `≥ +209 K`]],
+    [`n_sigma=0 hides errors`, `Model A (synthetic)`, `beta`, 0, [`1108 K`, `−47 K`]],
+    [`n_sigma=2 doubles both errors`, `Model A (synthetic)`, `beta`, 2, [`1108 K ± 30`, `−47 K ± 30`, `± 2σ standard error`]],
+  ] as const)(`tooltip of a %s`, async (_label, row, to, n_sigma, parts) => {
+    const wrapper = await mount_ladder({ n_sigma })
+    await hover_tick(wrapper, row, to)
+    const text = tooltip_text(wrapper) ?? ``
+    for (const part of parts) expect(text).toContain(part)
+    if (n_sigma === 0) expect(text).not.toContain(`±`)
+  })
+
+  test(`focusing a transition tick shows its tooltip; the tick names T and Δ`, async () => {
+    const on_hover = vi.fn<(info: LadderHover | null) => void>()
+    const wrapper = await mount_ladder({ on_hover })
+    const tick_el = row_el(wrapper, `Model C (synthetic)`).querySelector<SVGGElement>(
+      `.transition[data-to="liquid"]`,
+    )
+    expect(tick_el?.getAttribute(`tabindex`)).toBe(`0`)
+    expect(tick_el?.getAttribute(`aria-label`)).toBe(
+      `Model C (synthetic): β-Ti → Liquid at ≥ 2150 K, Δ vs Experiment ≥ +209 K`,
+    )
+    tick_el?.dispatchEvent(new FocusEvent(`focus`))
+    await tick()
+    expect(on_hover.mock.lastCall?.[0]?.transition?.temperature).toBe(2150)
+    expect(tooltip_text(wrapper)).toContain(`≥ +209 K`)
+    tick_el?.dispatchEvent(new FocusEvent(`blur`))
+    await tick()
+    expect(tooltip_text(wrapper)).toBeNull()
+  })
+
+  // Missing: reference transitions into phases the row never enters, none for the reference
+  // oxfmt-ignore
+  test.each([
+    [`Model A (synthetic)`, `alpha`, [`α-Ti`, `hcp`, `below 1108 K`], false],
+    [`Model B (synthetic)`, `alpha`, [`α-Ti`, `below 1790 K`, `Missing vs Experiment: α-Ti → β-Ti (1155 K)`], true],
+    // α → β at 1155 K falls in Model D's unknown range: not missing
+    [`Model D (synthetic)`, `unknown`, [`Unknown phase`, `below 1880 K`], false],
+    [`Model C (synthetic)`, `liquid`, [`Unknown (Liquid expected)`, `≥ 2150 K, phase unknown`], false],
+    [`Experiment`, `beta`, [`β-Ti`, `bcc`, `1155 – 1941 K`], false],
+  ] as const)(`band tooltip of %s %s`, async (row, phase, parts, has_missing) => {
+    const wrapper = await mount_ladder()
+    await hover_band(wrapper, row, phase)
+    const text = tooltip_text(wrapper) ?? ``
+    for (const part of parts) expect(text).toContain(part)
+    expect(text.includes(`Missing vs`)).toBe(has_missing)
+    expect(text).not.toContain(`Δ vs`)
+    expect(row_el(wrapper, row).querySelector(`.band.lit`)?.getAttribute(`data-phase`)).toBe(phase)
+  })
+
+  // oxfmt-ignore
+  test.each([
+    [`out-of-order transitions`, { rows: [{ label: `x`, transitions: [{ from: `a`, to: `b`, temperature: 900 }, { from: `b`, to: `c`, temperature: 800 }] }], phases: undefined }, `Invalid phase ladder: row 'x' transition 1 (b → c) at 800 must be above the previous one at 900`],
+    [`unknown phase`, { phases: ti.phases.slice(0, 2) }, `Invalid phase ladder: row 'Experiment' references unknown phase 'liquid' (+4 more)`],
+    [`bad reference row`, { reference_row: 7 }, `Invalid phase ladder: reference_row 7 is not a row index (0 to 4)`],
+    [`negative n_sigma`, { n_sigma: -1 }, `Invalid phase ladder: n_sigma must be finite and non-negative, got -1`],
+    [`reversed temperature_range`, { temperature_range: [2000, 1000] }, `Invalid phase ladder: temperature_range must be [min, max] with min < max, got [2000,1000]`],
+    [`no transitions or range`, { rows: [{ label: `x`, transitions: [] }], phases: undefined }, `Invalid phase ladder: no row has a transition: pass temperature_range`],
+  ] satisfies [string, Partial<ComponentProps<typeof PhaseLadder>>, string][])(
+    `%s shows an error and draws nothing`,
+    async (_label, props, message) => {
+      const wrapper = await mount_ladder(props)
+      expect(wrapper.querySelector(`.status-message.error`)?.textContent?.trim()).toBe(message)
+      expect(wrapper.querySelector(`svg`)).toBeNull()
+    },
+  )
+
+  test(`reference_row null drops Δ and guides; narrow widths put labels above bands`, async () => {
+    const wrapper = await mount_ladder({ reference_row: null }, 360)
+    expect(wrapper.querySelectorAll(`.reference-lines line`)).toHaveLength(0)
+    // no gutter: labels start at the plot's left edge, above their band
+    const row = row_el(wrapper, `Model B (synthetic)`)
+    const label = row.querySelector(`.row-label`)
+    expect(label?.getAttribute(`text-anchor`)).toBeNull()
+    expect(attr(label, `y`)).toBeLessThan(attr(row.querySelector(`.band`), `y`))
+    expect(label?.textContent).toContain(`Model B (synthetic) · ⚠ misses α → β`)
+    await hover_tick(wrapper, `Model B (synthetic)`, `liquid`)
+    expect(tooltip_text(wrapper)).not.toContain(`Δ vs`)
+  })
+})

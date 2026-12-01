@@ -3,6 +3,7 @@ import type {
   PressureUnit,
   PtHoverInfo,
   PtPhaseDiagramData,
+  PtSpecialPointType,
 } from '#lib/phase-diagram/pressure-temperature/types.ts'
 import type { TempUnit } from '#lib/phase-diagram/types.ts'
 import type { AxisConfig } from '#lib/plot/core/types.ts'
@@ -11,6 +12,7 @@ import {
   iron_pt_diagram,
   water_pt_diagram,
 } from '#site/phase-diagrams/pressure-temperature.ts'
+import { iron_pt_model } from '#site/phase-diagrams/phase-ladder.ts'
 import { type ComponentProps, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import {
@@ -454,5 +456,131 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     await hover(wrapper, 50, 1000)
     expect(on_phase_hover.mock.lastCall?.[0]?.point[0]).toBeCloseTo(50, 9) // data units
     expect(tooltip_text(wrapper)).toMatch(/P\s*500\s*kbar/)
+  })
+  // compare_data ghosts a second dataset's lines over the first: dotted, in its own group,
+  // hoverable, with legend entries naming both datasets that toggle each
+  test(`compare_data draws ghosted boundaries, bands and special points`, async () => {
+    // own phase ids and data's title: the tooltip names phases from compare_data's list, the
+    // legend marks the comparison
+    const model_id = (id: string) => `model-${id}`
+    const renamed: PtPhaseDiagramData = {
+      ...iron_pt_model,
+      title: iron_pt_diagram.title,
+      phases: iron_pt_model.phases.map((phase) => ({ ...phase, id: model_id(phase.id) })),
+      boundaries: iron_pt_model.boundaries.map(({ phases: [one, two], ...boundary }) => ({
+        ...boundary,
+        phases: [model_id(one), model_id(two)],
+      })),
+      special_points: iron_pt_model.special_points?.map((point) => ({
+        ...point,
+        phases: point.phases?.map(model_id),
+      })),
+    }
+    const state = $state({
+      compare_data: renamed,
+      show_compare: true,
+      show_boundaries: true,
+      hidden_special_types: [] as PtSpecialPointType[],
+    })
+    const on_phase_hover = vi.fn<(info: PtHoverInfo | null) => void>()
+    const wrapper = await mount_diagram(bind_props({ on_phase_hover }, state))
+    const ghosts = wrapper.querySelectorAll(`.compare .compare-boundary`)
+    expect(ghosts).toHaveLength(7)
+    expect([...ghosts].map((path) => path.getAttribute(`stroke-dasharray`))).toEqual(
+      Array(7).fill(`1 4`),
+    )
+    // a compare line is hit-tested like a data line, keyed apart from data's line of that id
+    const eps_liquid = iron_pt_model.boundaries.find(({ id }) => id === `epsilon-liquid`)
+    const [pressure, temp] = eps_liquid?.points[5] ?? [NaN, NaN]
+    await hover(wrapper, pressure, temp)
+    const hit = on_phase_hover.mock.lastCall?.[0]?.boundary_hit
+    expect([hit?.boundary.id, hit?.compare]).toEqual([`epsilon-liquid`, true])
+    expect(tooltip_text(wrapper)).toMatch(/ε-Fe ⇌ Liquid\s*Fe \(illustrative\) \(comparison\)/)
+    expect(
+      wrapper.querySelector(
+        `.legend-item[aria-label="Toggle visibility for Fe (illustrative) (comparison)"]`,
+      ),
+    ).not.toBeNull()
+    expect(count(wrapper, `.boundary.lit`)).toBe(0)
+    expect(count(wrapper, `.compare-boundary.lit`)).toBe(1)
+    // new compare_data drops the hover, which described the old one
+    state.compare_data = { ...iron_pt_model }
+    await tick()
+    expect(on_phase_hover).toHaveBeenLastCalledWith(null)
+    expect(count(wrapper, `.compare-boundary.lit`)).toBe(0)
+    // hiding a special point type hides compare_data's markers of that type too
+    await fire(
+      wrapper.querySelector(`.legend-item[aria-label="Toggle visibility for Triple point"]`),
+    )
+    expect(state.hidden_special_types).toEqual([`triple`])
+    expect(count(wrapper, `.compare-special-point`)).toBe(0)
+    state.hidden_special_types = []
+    await tick()
+    expect(count(wrapper, `.compare-band`)).toBe(7)
+    expect(count(wrapper, `.compare-special-point`)).toBe(3)
+    expect(count(wrapper, `.boundary`)).toBe(7) // the primary lines stay
+    // ghosts draw compare_data's own (shifted) points, not data's
+    const d_of = (selector: string) =>
+      wrapper.querySelector(`${selector}[data-boundary="delta-liquid"]`)?.getAttribute(`d`)
+    expect(d_of(`.compare-boundary`)).not.toBe(d_of(`.boundary`))
+    const legend_item = (label: string) =>
+      wrapper.querySelector(`.legend-item[aria-label="Toggle visibility for ${label}"]`)
+    expect(legend_item(`Fe (illustrative)`)).not.toBeNull()
+    await fire(legend_item(`Model (synthetic)`))
+    expect(state.show_compare).toBe(false)
+    expect(count(wrapper, `.compare-boundary`)).toBe(0)
+    expect(count(wrapper, `.boundary`)).toBe(7)
+    await fire(legend_item(`Fe (illustrative)`))
+    expect(state.show_boundaries).toBe(false)
+    expect(count(wrapper, `.boundary`)).toBe(0)
+  })
+
+  // compare_data in other units draws (lines, bands, error bars, markers) where the same data in
+  // data's units does: points and σ converted first, σ_T without the °C offset. The unit round
+  // trip costs f64 round-off (measured: 0 for °C, 5.7e-14 px = 1 ulp for kbar), so numbers
+  // match within 1e-9 px and everything else exactly.
+  // oxfmt-ignore
+  test.each([
+    [`°C`, { temperature_unit: `°C` }, ([pressure, temp]: Vec2): Vec2 => [pressure, temp - 273.15], 1],
+    [`kbar`, { pressure_unit: `kbar` }, ([pressure, temp]: Vec2): Vec2 => [10 * pressure, temp], 10],
+  ] as const)(`compare_data in %s converts to data's units`, async (_unit, units, to_unit, p_scale) => {
+    const ghosts = async (compare_data: PtPhaseDiagramData) => {
+      const wrapper = await mount_diagram({ compare_data, uncertainty: `both` })
+      return [...wrapper.querySelectorAll(`.compare path`)].map((path) => path.outerHTML)
+    }
+    const converted: PtPhaseDiagramData = {
+      ...iron_pt_model,
+      ...units,
+      boundaries: iron_pt_model.boundaries.map((boundary) => ({
+        ...boundary,
+        points: boundary.points.map(to_unit),
+        sigma_p: boundary.sigma_p?.map((sigma) => p_scale * sigma),
+      })),
+      special_points: iron_pt_model.special_points?.map((point) => ({
+        ...point,
+        position: to_unit(point.position),
+        sigma_p: point.sigma_p && p_scale * point.sigma_p,
+      })),
+    }
+    const [got, want] = [await ghosts(converted), await ghosts(iron_pt_model)]
+    expect(want.length).toBeGreaterThan(20)
+    const number_re = /-?\d+(?:\.\d+)?(?:e-?\d+)?/g
+    const [got_html, want_html] = [got, want].map((paths) => paths.join(``))
+    expect(got_html.replaceAll(number_re, `#`)).toBe(want_html.replaceAll(number_re, `#`))
+    const [got_nums, want_nums] = [got_html, want_html].map(
+      (html) => html.match(number_re)?.map(Number) ?? [],
+    )
+    const diffs = got_nums.map((num, idx) => Math.abs(num - want_nums[idx]))
+    expect(Math.max(...diffs)).toBeLessThan(1e-9)
+  })
+
+  test(`invalid compare_data shows an error and draws no ghosts`, async () => {
+    const compare_data = { ...iron_pt_model, phases: [] }
+    const wrapper = await mount_diagram({ compare_data })
+    expect(wrapper.querySelector(`.status-message.error`)?.textContent?.trim()).toBe(
+      `Invalid comparison data: phases must be non-empty`,
+    )
+    expect(count(wrapper, `.compare-boundary`)).toBe(0)
+    expect(count(wrapper, `.boundary`)).toBe(7)
   })
 })

@@ -1,5 +1,16 @@
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
+import { det_3x3, dot, inverse_3x3, reciprocal_lattice, transpose_3x3 } from '#lib/math.ts'
+import {
+  band_basis_symmetry,
+  band_sampler,
+  model_deviations,
+  normalize_experimental,
+  project_experimental,
+  qpoints_to_band_basis,
+  to_reciprocal_basis,
+} from '#lib/spectral/experimental.ts'
 import { branch_segment_keys, branch_x, plotted_branches } from '#lib/spectral/helpers.ts'
+import { analyze_structure_symmetry } from '#lib/symmetry/analyze.ts'
 import {
   mode_value_markers,
   MODE_MARKER_BINS,
@@ -7,9 +18,16 @@ import {
   normalize_mode_values,
   project_qpoints_onto_path,
 } from '#lib/spectral/mode-values.ts'
+import type { PathProjection } from '#lib/spectral/mode-values.ts'
 import type { BaseBandStructure } from '#lib/spectral/types.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { IDENTITY_MATRIX3 } from '../test-fixtures.ts'
+import {
+  cubic_matrix,
+  fcc_primitive_matrix,
+  IDENTITY_MATRIX3,
+  init_moyo_for_tests,
+  make_crystal,
+} from '../test-fixtures.ts'
 
 // Paths in a reciprocal lattice of 2·identity (Cartesian = 2 × frac) with x = path distance in
 // fractional units (Bands scales each segment to its distance span)
@@ -93,6 +111,16 @@ describe(`project_qpoints_onto_path`, () => {
     for (const [idx, { x }] of xs.entries()) expect(Math.abs(x - expected[idx])).toBeLessThan(1e-12)
   })
 
+  // a jump's two sides share one x, told apart by the branch each projection names
+  // oxfmt-ignore
+  test.each<[Vec3, string]>([[[0.5, 0, 0], `branch:0`], [[0.5, 0.5, 0], `branch:1`], [[0.1, 0.1, 0], `branch:1`]])(
+    `%j lies on %s`,
+    (qpoint, segment_key) => {
+      const [projection] = project_qpoints_onto_path(jump_path, recip, [qpoint], x_positions_of(jump_path))
+      expect(projection.segment_key).toBe(segment_key)
+    },
+  )
+
   test(`keeps q-point indices, skips unplotted branches and scales with rel_tol`, () => {
     const qpoints: Vec3[] = [
       [0.3, 0.1, 0],
@@ -169,7 +197,7 @@ function all_pairs_projection(
   qpoints: readonly Vec3[],
   x_positions: Record<string, Vec2>,
   rel_tol: number,
-): { q_idx: number; x: number }[] {
+): PathProjection[] {
   const to_cart = (frac: readonly number[]): Vec3 =>
     [0, 1, 2].map((col) =>
       frac.reduce((sum, coord, row) => sum + coord * lattice[row][col], 0),
@@ -181,12 +209,18 @@ function all_pairs_projection(
     vec: Vec3
     len_sq: number
     x_range: Vec2
+    key: string
     continues: boolean
   }[] = []
-  const branches = plotted_branches(band_struct, x_positions).toSorted(
-    ([, [start_a]], [, [start_b]]) => start_a - start_b,
-  )
-  for (const [branch, x_range] of branches) {
+  const keys = branch_segment_keys(band_struct)
+  const branches = plotted_branches(band_struct, x_positions)
+    .map(([branch, x_range]) => ({
+      branch,
+      x_range,
+      key: keys[band_struct.branches.indexOf(branch)],
+    }))
+    .toSorted((lhs, rhs) => lhs.x_range[0] - rhs.x_range[0])
+  for (const { branch, x_range, key } of branches) {
     const prev = segments.at(-1)
     let continues =
       prev !== undefined &&
@@ -209,6 +243,7 @@ function all_pairs_projection(
         x_range: [idx, end].map((q_idx) =>
           branch_x(band_struct, branch, x_range, q_idx),
         ) as Vec2,
+        key,
         continues,
       })
       continues = true
@@ -219,10 +254,19 @@ function all_pairs_projection(
     .filter((step) => step > 0)
     .toSorted((a, b) => a - b)
   const tol_sq = (rel_tol * (steps[Math.floor(steps.length / 2)] ?? 0)) ** 2
-  const projections: { q_idx: number; x: number }[] = []
+  const projections: PathProjection[] = []
   for (const [q_idx, qpoint] of qpoints.entries()) {
-    let [best_sq, best_x] = [Infinity, NaN]
-    for (const { origin, vec, len_sq, x_range, continues } of segments) {
+    let [best_sq, best_x, best_key] = [Infinity, NaN, ``]
+    const end_run = () => {
+      if (best_sq > tol_sq) return
+      projections.push({
+        q_idx,
+        x: best_x,
+        segment_key: best_key,
+        distance: Math.sqrt(best_sq),
+      })
+    }
+    for (const { origin, vec, len_sq, x_range, key, continues } of segments) {
       const rel = to_cart(
         qpoint.map((coord, axis) => {
           const diff = coord - origin[axis]
@@ -236,15 +280,16 @@ function all_pairs_projection(
         0,
       )
       if (!continues || dist_sq > tol_sq) {
-        if (best_sq <= tol_sq) projections.push({ q_idx, x: best_x })
+        end_run()
         best_sq = Infinity
       }
       if (dist_sq <= tol_sq && dist_sq < best_sq) {
         best_sq = dist_sq
         best_x = x_range[0] + frac * (x_range[1] - x_range[0])
+        best_key = key
       }
     }
-    if (best_sq <= tol_sq) projections.push({ q_idx, x: best_x })
+    end_run()
   }
   return projections
 }
@@ -274,8 +319,8 @@ describe(`normalize_mode_values`, () => {
     expect(parsed.frequencies).toEqual(valid.frequencies)
     // NaN values draw no marker
     const projections = [
-      { q_idx: 0, x: 0 },
-      { q_idx: 1, x: 0.5 },
+      { q_idx: 0, x: 0, segment_key: `branch:0`, distance: 0 },
+      { q_idx: 1, x: 0.5, segment_key: `branch:0`, distance: 0 },
     ]
     expect(mode_value_markers(parsed, projections)).toEqual([
       { x: 0, frequency: 1, value: 0.3, q_idx: 0, mode_idx: 1 },
@@ -333,5 +378,372 @@ describe(`thin_mode_markers`, () => {
   test(`a path without extent keeps every marker`, () => {
     const markers = [marker(0, 0, 1), marker(0, 0, 2)]
     expect(thin_mode_markers(markers, [0, 0])).toEqual(markers)
+  })
+})
+
+// === Measured dispersions ===
+
+// q·B (row vector) in Cartesian
+const to_cart = (qpoint: Vec3, lattice: Matrix3x3): Vec3 =>
+  [0, 1, 2].map((col) =>
+    qpoint.reduce((sum, coord, row) => sum + coord * lattice[row][col], 0),
+  ) as Vec3
+// the reciprocal metric G = B·Bᵀ a point-group rotation Q preserves: Qᵀ·G·Q = G
+const preserves_metric = (rotation: Matrix3x3, lattice: Matrix3x3): boolean => {
+  const metric = dot(lattice, transpose_3x3(lattice))
+  const image = dot(dot(transpose_3x3(rotation), metric), rotation)
+  return image.flat().every((val, idx) => Math.abs(val - metric.flat()[idx]) < 1e-9)
+}
+// Γ→X in quarters, as path_struct (x = fractional path distance)
+const gamma_x_path = (x_point: Vec3): BaseBandStructure =>
+  path_struct(
+    [0, 0.25, 0.5, 0.75, 1].map((frac) => x_point.map((coord) => coord * frac) as Vec3),
+    [[0, 4]],
+  )
+// moyo's analysis of simple cubic (a = 1): O_h, its cell already the conventional one
+await init_moyo_for_tests()
+const sc_data = await analyze_structure_symmetry(make_crystal(1, [[`Cu`, [0, 0, 0]]]))
+
+describe(`measured dispersions onto the band path`, () => {
+  // SC's fcc primitive cell (a = 1) and its cubic cell's rows in it: a_conv = P·a
+  const fcc_recip = reciprocal_lattice(fcc_primitive_matrix(1), { two_pi: true })
+  // oxfmt-ignore
+  const fcc_conv: Matrix3x3 = [[-1, 1, 1], [1, -1, 1], [1, 1, -1]]
+  const fcc_rotations = band_basis_symmetry(sc_data, cubic_matrix(1), fcc_recip).rotations
+  // SC's Γ→X runs to X = [0.5, 0, 0.5] = 2π/a (0, 1, 0), a conventional [0, ξ, 0] line
+  const fcc_path = gamma_x_path([0.5, 0, 0.5])
+  const fcc_span = Math.SQRT1_2 // path_struct's fractional distance of Γ→X
+
+  // SC's symmetric basis, and a skewed one (a_3' = a_1 + a_2 + a_3) whose non-symmetric
+  // matrices catch a transposition the symmetric one hides
+  // oxfmt-ignore
+  test.each<[string, Matrix3x3]>([
+    [`SC primitive`, IDENTITY_MATRIX3],
+    [`skewed primitive`, [[1, 0, 0], [0, 1, 0], [1, 1, 1]]],
+  ])(`O_h of the cubic cell in the %s fcc basis: conventional cell, 48 rotations`, (_desc, basis) => {
+    const basis_recip = reciprocal_lattice(dot(basis, fcc_primitive_matrix(1)), { two_pi: true })
+    const { conventional, rotations } = band_basis_symmetry(sc_data, cubic_matrix(1), basis_recip)
+    // a_conv = P·a' = P·U·a, so P = fcc_conv·U⁻¹
+    expect(conventional).toEqual(dot(fcc_conv, inverse_3x3(basis)).map((row) => row.map((val) => Math.round(val) + 0)))
+    expect(rotations).toHaveLength(48)
+    for (const rotation of rotations) {
+      expect(preserves_metric(rotation, basis_recip)).toBe(true)
+      expect(Math.abs(det_3x3(rotation))).toBe(1)
+    }
+    // conventional X = 2π/a (1, 0, 0), and each of its images a cubic X
+    const [conv_x] = qpoints_to_band_basis([[1, 0, 0]], conventional)
+    for (const rotation of rotations) {
+      const image = to_cart(dot(rotation, conv_x), basis_recip).map((coord) => Math.abs(coord / (2 * Math.PI)))
+      for (const [axis, coord] of image.toSorted((lhs, rhs) => lhs - rhs).entries()) expect(Math.abs(coord - (axis === 2 ? 1 : 0))).toBeLessThan(1e-12)
+    }
+  })
+
+  // oxfmt-ignore
+  test.each<[string, Vec3[], Matrix3x3, boolean, (number | null)[]]>([
+    // conventional [ξ, 0, 0] runs along x, the path along y: only a rotation brings them together
+    [`conventional [ξ,0,0] onto a Γ→X along y through O_h`, [[0.25, 0, 0], [0.5, 0, 0], [1, 0, 0]], fcc_conv, true, [0.25, 0.5, 1]],
+    [`conventional [ξ,0,0] without O_h only at Γ`, [[0, 0, 0], [0.5, 0, 0], [1, 0, 0]], fcc_conv, false, [0, null, null]],
+    [`conventional [0,ξ,0] along the path itself without O_h`, [[0, 0.5, 0], [0, 1, 0]], fcc_conv, false, [0.5, 1]],
+    [`conventional [0,-ξ,0] through time reversal alone`, [[0, -0.25, 0]], fcc_conv, false, [0.25]],
+    [`conventional [0,0,-ξ] through O_h`, [[0, 0, -0.75]], fcc_conv, true, [0.75]],
+    // several images land by Γ within the tolerance: one point counts once, where it is closest
+    [`conventional [ξ,0,0] by Γ once`, [[0.004, 0, 0]], fcc_conv, true, [0.004]],
+    // [ξ, ξ, 0] (Σ, toward K) and a general point lie on no Γ→X image
+    [`off-path conventional q-points dropped`, [[0.3, 0.3, 0], [0.3, 0.2, 0.1]], fcc_conv, true, [null, null]],
+    [`primitive-basis X`, [[0.5, 0.5, 0]], IDENTITY_MATRIX3, true, [1]],
+  ])(`fcc: %s`, (_desc, qpoints, cell, with_point_group, expected) => {
+    const projections = project_experimental(fcc_path, fcc_recip, qpoints_to_band_basis(qpoints, cell), with_point_group ? fcc_rotations : [], x_positions_of(fcc_path))
+    // each placed q-point lands once (Γ→X passes each class once)
+    const xs = expected.map((frac) => frac === null ? null : frac * fcc_span)
+    expect(projections.map(({ q_idx }) => q_idx)).toEqual(xs.flatMap((x, q_idx) => (x === null ? [] : [q_idx])))
+    for (const { q_idx, x } of projections) expect(Math.abs(x - (xs[q_idx] ?? NaN))).toBeLessThan(1e-12)
+  })
+
+  // q = X + 0.01·ŷ lands on X→M at 0.51 and, as its -q image 0.02 (Cartesian) off the path, at
+  // X on Γ→X across the joint: the closer landing counts. Across a jump between equivalent
+  // points (X | X - [1, 0, 0]) both sides share x 0.5, and both keep the point.
+  // oxfmt-ignore
+  const equivalent_jump = path_struct(
+    [[0, 0, 0], [0.25, 0, 0], [0.5, 0, 0], [-0.5, 0, 0], [-0.5, 0.25, 0], [-0.5, 0.5, 0]],
+    [[0, 2], [3, 5]],
+  )
+  // oxfmt-ignore
+  test.each<[string, BaseBandStructure, Vec3, [number, number][]]>([
+    [`the closest of one point's landings across a joint`, joint_path, [0.5, 0.01, 0], [[1, 0.51]]],
+    [`both sides of a jump between equivalent points`, equivalent_jump, [0.5, 0, 0], [[0, 0.5], [1, 0.5]]],
+  ])(`project_experimental keeps %s`, (_desc, path, qpoint, expected) => {
+    const positions = x_positions_of(path)
+    const keys = Object.keys(positions)
+    const projections = project_experimental(path, recip, [qpoint], [], positions)
+    expect(projections.map(({ segment_key, x }) => [keys.indexOf(segment_key), Number(x.toFixed(12))])).toEqual(expected)
+  })
+
+  // hexagonal (a = 1, c = 1.6) in a skewed band basis U (a' = U·a), C6 about c: W turns a_1
+  // into a_1 + a_2 (+60°), so q' = Q·q has Bᵀ·Q·q = R·Bᵀ·q with R the Cartesian +60° turn
+  test(`hexagonal C6 in a skewed band basis`, () => {
+    const [cos, sin] = [0.5, Math.sqrt(3) / 2]
+    // oxfmt-ignore
+    const hex: Matrix3x3 = [[1, 0, 0], [-cos, sin, 0], [0, 0, 1.6]]
+    // oxfmt-ignore
+    const basis: Matrix3x3 = [[1, 0, 0], [1, 1, 0], [0, 1, 1]]
+    const band_recip = reciprocal_lattice(dot(basis, hex), { two_pi: true })
+    const { rotations, conventional } = band_basis_symmetry(
+      {
+        // W = [[1, -1, 0], [1, 0, 0], [0, 0, 1]] column-major
+        operations: [{ rotation: [1, 1, 0, -1, 0, 0, 0, 0, 1], translation: [0, 0, 0] }],
+        std_linear: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+      },
+      hex,
+      band_recip,
+    )
+    // oxfmt-ignore
+    const q_c6: Matrix3x3 = [[1, -1, 0], [1, 0, 0], [1, 0, 1]]
+    expect(rotations).toEqual([q_c6])
+    // oxfmt-ignore
+    const turn: Matrix3x3 = [[cos, -sin, 0], [sin, cos, 0], [0, 0, 1]]
+    for (const qpoint of [
+      [0.1, 0.27, -0.3],
+      [0.5, 0, 0.25],
+    ] as Vec3[]) {
+      const lhs = to_cart(dot(q_c6, qpoint), band_recip)
+      const rhs = dot(turn, to_cart(qpoint, band_recip))
+      for (const axis of [0, 1, 2]) expect(Math.abs(lhs[axis] - rhs[axis])).toBeLessThan(1e-12)
+    }
+    // the input cell is the conventional one: P = U⁻¹
+    // oxfmt-ignore
+    expect(conventional).toEqual([[1, 0, 0], [-1, 1, 0], [1, -1, 1]])
+  })
+
+  test(`a frame or lattice mismatch between structure and bands throws`, () => {
+    // oxfmt-ignore
+    const rotated: Matrix3x3 = [[Math.cos(0.3), Math.sin(0.3), 0], [-Math.sin(0.3), Math.cos(0.3), 0], [0, 0, 1]]
+    expect(() => band_basis_symmetry(sc_data, rotated, fcc_recip)).toThrow(
+      /not integer in the band structure's basis/,
+    )
+  })
+
+  // SC in another setting, b_2' = b_1 + b_2: q' = M·q with M = [[1, -1, 0], [0, 1, 0], [0, 0, 1]],
+  // and each rotation acts on k alike in both; a strained copy's basis is not another setting
+  test(`to_reciprocal_basis re-expresses q-points and rotations in another setting`, () => {
+    const sc_recip = reciprocal_lattice(cubic_matrix(1), { two_pi: true })
+    // oxfmt-ignore
+    const skewed = dot([[1, 0, 0], [1, 1, 0], [0, 0, 1]], sc_recip)
+    const sc_rotations = band_basis_symmetry(sc_data, cubic_matrix(1), sc_recip).rotations
+    const qpoint: Vec3 = [0.3, 0.3, 0.1]
+    const in_skewed = to_reciprocal_basis([qpoint], sc_rotations, sc_recip, skewed)
+    expect(in_skewed.qpoints).toEqual([[0, 0.3, 0.1]])
+    for (const [idx, rotation] of in_skewed.rotations.entries()) {
+      const lhs = to_cart(dot(rotation, in_skewed.qpoints[0]), skewed)
+      const rhs = to_cart(dot(sc_rotations[idx], qpoint), sc_recip)
+      for (const axis of [0, 1, 2]) expect(Math.abs(lhs[axis] - rhs[axis])).toBeLessThan(1e-12)
+    }
+    const strained = sc_recip.map((row) => row.map((val) => val * 1.1)) as Matrix3x3
+    expect(() => to_reciprocal_basis([qpoint], [], sc_recip, strained)).toThrow(
+      /the band structures must describe one lattice/,
+    )
+  })
+
+  // moyo's own analysis of a primitive fcc input: std_linear maps it to the cubic cell
+  test(`moyo: conventional cell and point group of a primitive fcc Cu cell`, async () => {
+    const lattice = fcc_primitive_matrix(3.6)
+    const sym_data = await analyze_structure_symmetry(
+      make_crystal(lattice, [[`Cu`, [0, 0, 0]]]),
+    )
+    const cu_recip = reciprocal_lattice(lattice, { two_pi: true })
+    const { conventional, rotations } = band_basis_symmetry(sym_data, lattice, cu_recip)
+    // a cubic cell of edge 3.6 Å, 4 primitive cells in volume
+    expect(Math.abs(det_3x3(conventional))).toBe(4)
+    const conv_lattice = dot(conventional, lattice)
+    const metric = dot(conv_lattice, transpose_3x3(conv_lattice))
+    for (const [idx, val] of metric.flat().entries()) {
+      expect(Math.abs(val - (idx % 4 === 0 ? 3.6 ** 2 : 0))).toBeLessThan(1e-9)
+    }
+    expect(rotations).toHaveLength(48)
+    // conventional [ξ, 0, 0] on SC's Γ→X of this cell
+    const path = gamma_x_path([0.5, 0, 0.5])
+    // oxfmt-ignore
+    const qpoints = qpoints_to_band_basis([[0.4, 0, 0], [1, 0, 0]], conventional)
+    const projections = project_experimental(
+      path,
+      cu_recip,
+      qpoints,
+      rotations,
+      x_positions_of(path),
+    )
+    expect(projections.map(({ q_idx }) => q_idx)).toEqual([0, 1])
+    const expected = [0.4 * Math.SQRT1_2, Math.SQRT1_2]
+    for (const [idx, { x }] of projections.entries()) {
+      expect(Math.abs(x - expected[idx])).toBeLessThan(1e-12)
+    }
+  })
+})
+
+describe(`model deviations from measured points`, () => {
+  // jump_path's Γ→X | M→Γ (keys branch:0, branch:1) with band 0 = [0, 1, 2 | 3, 2, 0] and a
+  // flat band 1 at 10
+  const model = { ...jump_path, nb_bands: 2, bands: [[0, 1, 2, 3, 2, 0], Array(6).fill(10)] }
+  // the same model without M→Γ (union mode)
+  const partial = {
+    ...path_struct(
+      jump_path.qpoints.slice(0, 3).map(({ frac_coords }) => frac_coords),
+      [[0, 2]],
+    ),
+    nb_bands: 2,
+    bands: [
+      [0.5, 1.5, 2.5],
+      [10, 10, 10],
+    ],
+  }
+  const x_positions = x_positions_of(model)
+  // half-way Γ→X (band 0 interpolates to 0.5), half-way M→Γ's first step (2.5), Γ (visited
+  // twice, band 0 = 0 at both), a general point off the path, and X/4 nearer band 1 (10) than
+  // band 0 (1)
+  // oxfmt-ignore
+  const qpoints: Vec3[] = [[0.125, 0, 0], [0.375, 0.375, 0], [0, 0, 0], [0.2, 0.3, 0.1], [0.25, 0, 0]]
+  const measured = [0.4, 2, 0.3, 5, 9]
+  const points = project_experimental(model, recip, qpoints, [], x_positions)
+  const [full, part] = model_deviations(
+    [
+      { label: `full`, band_struct: model },
+      { label: `partial`, band_struct: partial },
+    ],
+    points,
+    { qpoints, frequencies: measured },
+    x_positions,
+  )
+  // modes measured at X/8, alternate ones (`apart`) written as its time-reversed image -X/8
+  const deviations_at = (
+    band_struct: BaseBandStructure,
+    frequencies: number[],
+    apart = false,
+  ) => {
+    const at_q = frequencies.map((_, idx): Vec3 => [apart && idx % 2 ? -0.125 : 0.125, 0, 0])
+    const at_points = project_experimental(band_struct, recip, at_q, [], x_positions)
+    const models = [{ label: `model`, band_struct }]
+    return model_deviations(models, at_points, { qpoints: at_q, frequencies }, x_positions)[0]
+  }
+
+  test(`projects each measured q-point where the path passes it`, () => {
+    expect(points.map(({ q_idx, segment_key }) => [q_idx, segment_key])).toEqual([
+      [0, `branch:0`],
+      [1, `branch:1`],
+      [2, `branch:0`],
+      [2, `branch:1`],
+      [4, `branch:0`],
+    ])
+    const expected_x = [0.125, 0.5 + 0.125 * Math.SQRT2, 0, 0.5 + Math.SQRT1_2, 0.25]
+    for (const [idx, { x }] of points.entries()) {
+      expect(Math.abs(x - expected_x[idx])).toBeLessThan(1e-12)
+    }
+  })
+
+  test(`ω_model − ω_exp from a lone measured mode's nearest band, RMS per branch and q-point`, () => {
+    // 0.5 − 0.4, 2.5 − 2, 0 − 0.3 (twice), 10 − 9
+    const deltas = [0.1, 0.5, -0.3, -0.3, 1]
+    for (const [idx, delta] of full.deltas.entries()) {
+      expect(Math.abs((delta ?? NaN) - deltas[idx])).toBeLessThan(1e-12)
+    }
+    const expected_segments = {
+      'branch:0': { rms: Math.sqrt((0.01 + 0.09 + 1) / 3), count: 3 },
+      'branch:1': { rms: Math.sqrt((0.25 + 0.09) / 2), count: 2 },
+    }
+    expect(Object.keys(full.segments)).toEqual(Object.keys(expected_segments))
+    for (const [key, { rms, count }] of Object.entries(expected_segments)) {
+      expect(full.segments[key].count).toBe(count)
+      expect(Math.abs(full.segments[key].rms - rms)).toBeLessThan(1e-15)
+    }
+    // Γ counts once overall (its mean square over both visits)
+    expect(full.overall?.count).toBe(4)
+    expect(
+      Math.abs((full.overall?.rms ?? NaN) - Math.sqrt((0.01 + 0.25 + 0.09 + 1) / 4)),
+    ).toBeLessThan(1e-15)
+  })
+
+  test(`a model without a branch has no deviation there`, () => {
+    // band 0 shifted +0.5: 1.0 − 0.4, 0.5 − 0.3, 10 − 9 (band 1 still nearer)
+    const expected = [0.6, null, 0.2, null, 1]
+    expect(
+      part.deltas.map((delta) => (delta === null ? null : Number(delta.toFixed(12)))),
+    ).toEqual(expected)
+    expect(Object.keys(part.segments)).toEqual([`branch:0`])
+    expect(part.overall?.count).toBe(3)
+  })
+
+  // measured modes at one q (two q-points alike) take one band each, in frequency order at least
+  // summed squared deviation, where each nearest band would pair 1.4 and 1.6 both with 1, and
+  // 0.6 and 1.2 both with 1 (Δ 0.4, −0.2) instead of with 0 and 1. Equivalent q-points written
+  // apart (±q) are measured apart: each takes its nearest band, both of them band 3.
+  // oxfmt-ignore
+  test.each<[number[], number[], boolean, number[]]>([
+    [[1, 3], [1.4, 1.6], false, [-0.4, 1.4]],
+    [[0, 1, 2], [1.2, 0.6], false, [-0.2, -0.6]],
+    [[2, 3], [3, 3], false, [-1, 0]],
+    [[2, 3], [3, 3], true, [0, 0]],
+  ])(`bands %j match measured %j (apart %s): Δ %j`, (band_values, at_q_values, apart, expected) => {
+    const flat = { ...jump_path, nb_bands: band_values.length, bands: band_values.map((val) => Array(6).fill(val)) }
+    const { deltas, overall } = deviations_at(flat, at_q_values, apart)
+    expect(deltas.map((delta) => Number(delta?.toFixed(12)))).toEqual(expected)
+    const rms = Math.sqrt(expected.reduce((sum, delta) => sum + delta ** 2, 0) / expected.length)
+    expect(Math.abs((overall?.rms ?? NaN) - rms)).toBeLessThan(1e-12)
+  })
+
+  test(`more measured modes at one q than a model's bands throw`, () => {
+    expect(() => deviations_at(model, [1, 2, 3])).toThrow(
+      `3 measured modes at one q-point but a model has 2 bands`,
+    )
+  })
+
+  test(`band_sampler interpolates every band linearly and clamps past the branch ends`, () => {
+    const sample = band_sampler(model, x_positions)
+    expect(sample(`branch:0`, 0.375)).toEqual([1.5, 10])
+    expect(sample(`branch:0`, 0.6)).toEqual([2, 10])
+    expect(sample(`branch:0`, -0.1)).toEqual([0, 10])
+    expect(sample(`missing`, 0.1)).toBeNull()
+    // a spin-polarized model's spin-down bands follow its spin-up ones
+    const polarized = band_sampler(
+      { ...model, spin_down_bands: [[4, 5, 6, 7, 6, 4]] },
+      x_positions,
+    )
+    expect(polarized(`branch:0`, 0.375)).toEqual([1.5, 10, 5.5])
+  })
+})
+
+describe(`normalize_experimental`, () => {
+  const valid = {
+    label: `INS`,
+    qpoints: [
+      [0, 0, 0],
+      [0.5, 0, 0],
+    ],
+    frequencies: [0, 4.1357],
+  }
+  test(`converts frequencies and uncertainties to THz`, () => {
+    const parsed = normalize_experimental(
+      { ...valid, frequencies: [0, 20], uncertainties: [0, 1], unit: `meV` },
+      true,
+    )
+    // 1 THz = 4.135667696 meV
+    const thz_per_mev = 1 / 4.135667696923859
+    expect(Math.abs(parsed.frequencies[1] - 20 * thz_per_mev)).toBeLessThan(1e-12)
+    expect(Math.abs((parsed.uncertainties?.[1] ?? NaN) - thz_per_mev)).toBeLessThan(1e-12)
+    expect(normalize_experimental(valid, true)).toEqual({
+      ...valid,
+      uncertainties: null,
+      cell: `primitive`,
+    })
+  })
+  // oxfmt-ignore
+  test.each<[string, object, boolean, string]>([
+    [`an unknown field`, { extra: 1 }, true, `extra: unknown field`],
+    [`a 2D q-point`, { qpoints: [[0, 0], [0.5, 0, 0]] }, true, `qpoints must be an array of 3 finite`],
+    [`a frequency short`, { frequencies: [1] }, true, `frequencies must be 2 finite numbers`],
+    [`a NaN frequency`, { frequencies: [1, NaN] }, true, `frequencies must be 2 finite numbers`],
+    [`a negative uncertainty`, { uncertainties: [0.1, -0.1] }, true, `uncertainties must be 2 finite numbers`],
+    [`an unknown unit`, { unit: `furlongs` }, true, `Invalid unit: furlongs`],
+    [`a unit on electronic bands`, { unit: `meV` }, false, `unit applies to phonon frequencies only`],
+    [`an unknown cell`, { cell: `supercell` }, true, `cell must be 'primitive', 'conventional' or a non-singular`],
+    [`a singular cell`, { cell: [[1, 0, 0], [1, 0, 0], [0, 0, 1]] }, true, `non-singular 3x3 matrix`],
+  ])(`rejects %s`, (_desc, override, is_phonon, message) => {
+    expect(() => normalize_experimental({ ...valid, ...override }, is_phonon)).toThrow(message)
   })
 })

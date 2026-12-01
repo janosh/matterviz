@@ -15,7 +15,7 @@ import {
   query,
   translate_of,
 } from '../setup.ts'
-import { make_crystal } from '../test-fixtures.ts'
+import { cubic_matrix, make_crystal } from '../test-fixtures.ts'
 
 const phonon_dos: PhononDos = {
   type: `phonon`,
@@ -188,6 +188,36 @@ describe(`bands/DOS wrappers`, () => {
     expect(ref_line(dos_plot, `dos`)).toBeNull()
     expect(bands_plot.querySelector(`rect.highlighted-segment`)).toBeNull()
   })
+
+  // A measured point at 8 THz above every band (≤ 4) and the DOS: the shared axis spans it,
+  // while differences from it (3 − 8 = −5) get the bands an axis of their own beside the DOS's
+  it.each([`absolute`, `difference`] as const)(
+    `measured points (%s) beside a DOS`,
+    async (mode) => {
+      const root = await mount_pair({
+        band_structs: { '': { ...band_structs, recip_lattice: cubic_matrix(1) } },
+        bands_props: {
+          experimental: { label: `INS`, qpoints: [[0.25, 0, 0]], frequencies: [8] },
+          experimental_mode: mode,
+        },
+      })
+      const ticks = () =>
+        [...root.querySelectorAll(`.scatter`)].map((plot) =>
+          y_tick_text(plot).map((text) => Number(text?.replace(`−`, `-`))),
+        )
+      await vi.waitFor(() => {
+        const [bands, dos] = ticks()
+        if (mode === `absolute`) {
+          for (const panel of [bands, dos])
+            expect(Math.max(...panel)).toBeGreaterThanOrEqual(8)
+        } else {
+          expect(Math.min(...bands)).toBeLessThanOrEqual(-5)
+          expect(Math.min(...dos)).toBe(0)
+          expect(Math.max(...dos)).toBeLessThan(5)
+        }
+      })
+    },
+  )
 
   it(`passes the Brillouin panel's cell to the bands popup`, async () => {
     const root = await mount_pair(

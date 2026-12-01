@@ -76,6 +76,25 @@ export const make_bcc = (
   lattice_const = BCC_LATTICE_CONST,
 ): Crystal => build_supercell(cubic_matrix(lattice_const), BCC_BASIS, reps, `Fe`)
 
+// Simple cubic (Po): 6 nearest neighbors along ±x, ±y, ±z
+export const make_sc = (
+  reps: [number, number, number] = [4, 4, 4],
+  lattice_const = 3.35,
+): Crystal => build_supercell(cubic_matrix(lattice_const), [[0, 0, 0]], reps, `Po`)
+
+// Diamond (Si): fcc plus the same lattice shifted by a/4 (1, 1, 1), 4 nearest neighbors at
+// √3 a / 4. Rock salt's positions, species aside, are make_sc with half its lattice constant.
+export const make_diamond = (
+  reps: [number, number, number] = [3, 3, 3],
+  lattice_const = 5.431,
+): Crystal =>
+  build_supercell(
+    cubic_matrix(lattice_const),
+    [...FCC_BASIS, ...FCC_BASIS.map((basis) => basis.map((frac) => frac + 0.25) as Vec3)],
+    reps,
+    `Si`,
+  )
+
 export function make_hcp(
   reps: [number, number, number] = [4, 4, 4],
   lattice_const = HCP_LATTICE_CONST,

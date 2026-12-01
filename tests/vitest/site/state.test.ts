@@ -1,5 +1,5 @@
 import { goto } from '$app/navigation'
-import type { NavGroup } from '#site/state.svelte.ts'
+import type { NavGroup } from '#site/state.svelte'
 import {
   url_param,
   group_nav_routes,
@@ -11,8 +11,8 @@ import {
   open_element_page,
   set_url_param,
   url_selection,
-} from '#site/state.svelte.ts'
-import element_data from '#lib/element/data.ts'
+} from '#site/state.svelte'
+import element_data from '#lib/element/data'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
 vi.mock(`$app/navigation`, () => ({ goto: vi.fn() }))

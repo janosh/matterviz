@@ -1,9 +1,9 @@
 <script lang="ts">
   import LazyMount from 'svelte-widgets/LazyMount.svelte'
-  import type { ChemicalElement, ElementSymbol } from '#lib'
-  import { element_data, PeriodicTable } from '#lib'
+  import { type ChemicalElement, type ElementSymbol, element_data, PeriodicTable } from '#lib'
   import { array_max, array_min, type Vec2 } from '#lib/math.ts'
-  import { TableInset } from '#lib/periodic-table/index.ts'
+  import { TableInset, type TilePlotData } from '#lib/periodic-table/index.ts'
+  import type { TileBadge } from '#lib/element/index.ts'
   import { ColorBar } from '#lib/plot/index.ts'
   import MultiValueHeatmapDemo from '#site/MultiValueHeatmapDemo.svelte'
   import { open_element_page } from '#site/state.svelte.ts'
@@ -69,6 +69,41 @@
         },
       ]),
   )
+
+  // Model errors: three made-up models' melting point predictions (deterministic noise),
+  // signed errors as split tiles on a symmetric diverging scale and as dumbbells from the
+  // experimental value. Actinides get no predictions, so their placeholder tile reads missing.
+  const model_names = [`Model A`, `Model B`, `Model C`] as const
+  const model_colors = [`#e6550d`, `#3182bd`, `#31a354`]
+  let err_seed = 7
+  const err_noise = () => (err_seed = (err_seed * 16807) % 2147483647) / 2147483647 - 0.5
+  const model_preds = element_data
+    .filter(({ melting_point, category }) => melting_point && category !== `actinide`)
+    .map(({ symbol, melting_point }) => {
+      const t_exp = melting_point ?? 0
+      // model idx: growing spread and bias, so the models differ visibly
+      const preds = model_names.map(
+        (_, idx) =>
+          t_exp * (1 + 0.1 * idx * err_noise()) +
+          150 * (idx + 1) * err_noise() +
+          40 * (idx - 1),
+      )
+      return { symbol, t_exp, preds }
+    })
+  const model_errors = Object.fromEntries(
+    model_preds.map(({ symbol, t_exp, preds }) => [
+      symbol,
+      preds.map((pred) => Math.round(pred - t_exp)),
+    ]),
+  )
+  const model_dumbbells: Partial<Record<ElementSymbol, TilePlotData>> = Object.fromEntries(
+    model_preds.map(({ symbol, t_exp, preds }) => [symbol, { anchor: t_exp, values: preds }]),
+  )
+  const melting_badges: Partial<Record<ElementSymbol, TileBadge>> = {
+    He: { text: `P`, title: `no solid at 1 atm: melting point under pressure` },
+    C: { text: `S`, title: `sublimes at 1 atm: no 1 atm melting point` },
+    As: { text: `TP`, title: `triple point, not 1 atm`, color: `#7b3294` },
+  }
 
   // Missing color demo periodic table
   let missing_color: string = $state(`#666666`)
@@ -289,6 +324,49 @@
     />
   </LazyMount>
 </div>
+
+<h2 id="model-errors">Model Errors: Diverging Scale, Split Legend, Badges, Dumbbells</h2>
+
+<p>
+  Signed melting point errors (model − experiment, K) of three made-up models.
+  <code>{`color_scale: { symmetric: true }`}</code> centers the diverging palette on 0 with
+  equal reach both ways (<code>midpoint</code> centers it on any value without widening the
+  range) and
+  <code>palette_range: [1, 0]</code> flips RdBu so overestimates are red.
+  <code>split_labels</code> names each tile segment in a legend beside the color bar, and
+  <code>tile_badges</code> flag elements whose reference value needs a caveat (hover them). The actinide
+  placeholder tile is gray: no actinide has a value.
+</p>
+
+<LazyMount label="Model errors heatmap" height="500px">
+  <PeriodicTable
+    tile_props={{ show_name: false }}
+    heatmap_values={model_errors}
+    split_labels={model_names}
+    split_layout="horizontal"
+    color_scale={{ scheme: `interpolateRdBu`, symmetric: true, palette_range: [1, 0] }}
+    color_bar={{ title: `T_m error (K)` }}
+    tile_badges={melting_badges}
+  />
+</LazyMount>
+
+<p>
+  Dumbbell tile plots (<code>{`{ anchor, values }`}</code>) put the experimental melting point
+  (vertical tick) and each model's prediction (dot, one lane per model) on one temperature axis
+  shared by all tiles, so a line's length and direction show the error. Values past
+  <code>x_range</code> end in a chevron at the tile edge. <code>split_labels</code> names the lanes
+  (top to bottom) in a legend drawn in the lane colors. Hover a tile to enlarge it with its temperature
+  axis.
+</p>
+
+<LazyMount label="Model prediction dumbbells" height="500px">
+  <PeriodicTable
+    tile_plots={model_dumbbells}
+    tile_plot_config={{ x_range: [0, 4000], lane_colors: model_colors }}
+    split_labels={model_names}
+    tile_badges={melting_badges}
+  />
+</LazyMount>
 
 <h2 id="2-2-grid-layout">2×2 Grid Layout</h2>
 

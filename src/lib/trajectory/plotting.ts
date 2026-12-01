@@ -9,7 +9,12 @@ import {
   trajectory_property_config,
 } from '#lib/labels.ts'
 import type { TrajPropertyConfig } from '#lib/labels.ts'
-import { first_non_increasing_index, get_coefficient_of_variation, mean } from '#lib/math.ts'
+import {
+  first_non_increasing_index,
+  get_coefficient_of_variation,
+  mean,
+  sample_std,
+} from '#lib/math.ts'
 import {
   axis_group_key,
   axis_labels as get_axis_labels,
@@ -373,6 +378,57 @@ export function summarize_properties(
       drift: axis.sxx > 0 ? (sxy / axis.sxx) * axis.span : 0,
     }
   })
+}
+
+// A property's key as the rows spell it and its samples, matched case- and separator-
+// insensitively (`Temperature` for `temperature`), or undefined when no row carries it
+export function find_property(rows: readonly TrajectoryMetadata[], key: string) {
+  const target = normalize_property_key(key)
+  for (const entry of cached_properties(rows).all)
+    if (normalize_property_key(entry[0]) === target) return entry
+  return undefined
+}
+
+export interface PlateauEstimate {
+  key: string // the matched property key as the rows spell it
+  mean: number
+  // sample standard deviation σ of the tail: its spread, not the uncertainty of the mean
+  // (successive MD frames are correlated)
+  std: number
+  n_samples: number
+  first_frame: number // 0-based frame number the tail starts at
+}
+
+// Mean ± std of a property over the last `tail_fraction` of its frame range: the temperature an
+// NPH solid-liquid coexistence run settles onto (the model's melting point), or any other
+// quantity's equilibrated plateau. `key` matches case- and separator-insensitively
+// (`Temperature`, `temperature`). null when the rows lack it or the tail holds < 2 samples.
+export function plateau_estimate(
+  rows: readonly TrajectoryMetadata[],
+  key: string,
+  tail_fraction = 0.25,
+): PlateauEstimate | null {
+  if (!(tail_fraction > 0 && tail_fraction <= 1)) {
+    throw new Error(`plateau_estimate: tail_fraction must lie in (0, 1], got ${tail_fraction}`)
+  }
+  const found = find_property(rows, key)
+  if (!found) return null
+  const [matched, { values, frame_indices }] = found
+  let [first, last] = [Infinity, -Infinity]
+  for (const frame of frame_indices)
+    [first, last] = [Math.min(first, frame), Math.max(last, frame)]
+  const start = last - tail_fraction * (last - first)
+  const tail = values.filter(
+    (value, idx) => frame_indices[idx] >= start && Number.isFinite(value),
+  )
+  if (tail.length < 2) return null
+  return {
+    key: matched,
+    mean: mean(tail),
+    std: sample_std(tail),
+    n_samples: tail.length,
+    first_frame: Math.ceil(start),
+  }
 }
 
 export function extract_label_and_unit(

@@ -1,7 +1,7 @@
 // Types of band structures, densities of states and vibrational spectra
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import type { InternalPoint, LineStyle } from '#lib/plot/index.ts'
-import type { ElectronEnergyUnit } from './frequency-units.ts'
+import type { ElectronEnergyUnit, FrequencyUnit } from './frequency-units.ts'
 
 // Discriminator of bands and DOS alike: phonon data is in THz (DOS `frequencies`), electronic
 // in eV (DOS `energies`; a band-grid DOS in its grid's `energy_unit`). One plot cannot mix the
@@ -250,6 +250,26 @@ export interface ModeValues {
   qpoints: Vec3[]
   frequencies: number[][] // [q][mode] in the bands' data unit (THz), negative = imaginary
   values: number[][] // [q][mode], NaN = no value
+}
+
+// Measured dispersion points, e.g. phonon frequencies from inelastic neutron scattering: one
+// frequency (and optional 1σ uncertainty) per q-point. Bands maps them onto its path through the
+// crystal's point group, so they need not follow the path's own direction convention.
+export interface ExperimentalDispersion {
+  label: string // legend and tooltip title (sanitized HTML, plain text in notices)
+  // Reduced coordinates in the reciprocal basis of `cell`, e.g. [ξ, 0, 0] along Γ→X in r.l.u.
+  // of a cubic conventional cell
+  qpoints: Vec3[]
+  frequencies: number[] // one per q-point, in `unit`
+  uncertainties?: number[] // 1σ per q-point, in `unit`, drawn as error bars
+  // of frequencies and uncertainties (phonons only, default THz); electronic energies are eV
+  unit?: FrequencyUnit
+  // The cell whose reciprocal basis `qpoints` are reduced in: `primitive` (default) is the band
+  // structure's own (its q-points' frame), `conventional` the crystal's conventional cell (from
+  // a symmetry analysis of Bands' `structure`), or a matrix P whose rows are that cell's lattice
+  // vectors in fractional coordinates of the band structure's direct lattice (a_cell = P·a), e.g.
+  // [[-1, 1, 1], [1, -1, 1], [1, 1, -1]] for the cubic cell of fcc a_i = (a/2)(1 - e_i)
+  cell?: `primitive` | `conventional` | Matrix3x3
 }
 
 // A material's phonon spectra beside its electronic ones: dispersion and DOS on one frequency

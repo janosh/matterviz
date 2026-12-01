@@ -14,6 +14,18 @@ describe(`ColorScaleSelect`, () => {
     expect(doc_query(`.multiselect`).style.minWidth).toBe(`0`)
   })
 
+  // scheme_name is null (not undefined) for a function scheme: MultiSelect's value prop has a
+  // fallback, so a bound undefined threw props_invalid_value on mount
+  test(`a function scheme mounts with no selection`, () => {
+    const red_ramp = (fraction: number) => `rgb(${Math.round(fraction * 255)}, 0, 0)`
+    mount(ColorScaleSelect, {
+      target: document.body,
+      props: bind_props({}, { value: { scheme: red_ramp } }),
+    })
+    flushSync()
+    expect(document.querySelector(`.selected li`)).toBeNull()
+  })
+
   test(`keeps a scalar bound value on mount and selection, and reports additions`, async () => {
     const controls_state = { value: `interpolateViridis` as D3InterpolateName }
     const on_add = vi.fn()
