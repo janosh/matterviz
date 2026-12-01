@@ -60,7 +60,7 @@
         {ext_name}
       </a>
     {/each}
-    extension
+    extension,
   </span>
 
   <span>
@@ -99,8 +99,8 @@
 <div class="notebooks">
   <div>
     <p>
-      Every viewer and plot is also a notebook widget via <code>pymatviz</code>. Pass it
-      pymatgen, ASE or phonopy objects and pandas DataFrames, then rotate, scrub and hover
+      MatterViz's viewers and plots are also notebook widgets via <code>pymatviz</code>. Pass
+      them pymatgen, ASE or phonopy objects and pandas DataFrames, then rotate, scrub and hover
       right in Jupyter, marimo or VS Code notebooks.
     </p>
     <pre><code

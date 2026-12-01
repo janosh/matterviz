@@ -141,7 +141,8 @@ export function project_qpoints_onto_path(
     const target = band_struct.qpoints[segment.end].frac_coords
     const vec = to_cart(target[0] - origin[0], target[1] - origin[1], target[2] - origin[2])
     const len_sq = vec[0] ** 2 + vec[1] ** 2 + vec[2] ** 2
-    return { ...segment, origin, end_frac: target, vec, len_sq }
+    const half = [0, 1, 2].map((axis) => (target[axis] - origin[axis]) / 2)
+    return { ...segment, origin, end_frac: target, half, vec, len_sq }
   })
   const tolerance = rel_tol * median_step(segments.map(({ len_sq }) => Math.sqrt(len_sq)))
   const tol_sq = tolerance ** 2
@@ -170,16 +171,17 @@ export function project_qpoints_onto_path(
     const [q_0, q_1, q_2] = qpoints[q_idx]
     let prev_idx = -2
     for (const seg_idx of seg_idxs) {
-      const { origin, vec, len_sq, x_range, key, continues } = segments[seg_idx]
+      const { origin, half, vec, len_sq, x_range, key, continues } = segments[seg_idx]
       if (seg_idx !== prev_idx + 1) end_run()
       prev_idx = seg_idx
-      // q relative to the segment start, at its periodic image nearest that start
+      // q relative to the segment start, at its periodic image nearest the segment's middle (so
+      // a segment half a period long still reaches its own end)
       let f_0 = q_0 - origin[0]
       let f_1 = q_1 - origin[1]
       let f_2 = q_2 - origin[2]
-      f_0 -= Math.round(f_0)
-      f_1 -= Math.round(f_1)
-      f_2 -= Math.round(f_2)
+      f_0 -= Math.round(f_0 - half[0])
+      f_1 -= Math.round(f_1 - half[1])
+      f_2 -= Math.round(f_2 - half[2])
       const rel_0 = f_0 * b_00 + f_1 * b_10 + f_2 * b_20
       const rel_1 = f_0 * b_01 + f_1 * b_11 + f_2 * b_21
       const rel_2 = f_0 * b_02 + f_1 * b_12 + f_2 * b_22

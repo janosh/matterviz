@@ -23,7 +23,8 @@ export interface LadderTransition {
 
 export interface LadderRow {
   label: string // e.g. `Experiment` or a model name, unique across rows
-  transitions: LadderTransition[] // ascending temperature; empty: nothing known
+  // ascending temperature; empty: nothing known. A phase may recur (bcc → fcc → bcc).
+  transitions: LadderTransition[]
   flag?: string // annotation shown next to the label, e.g. `melts from wrong solid`
 }
 
@@ -38,7 +39,7 @@ export interface LadderBand {
   above: LadderTransition | null // transition at `end`
 }
 
-// Signed offset of a transition from the reference row's transition into the same phase
+// Signed offset of a transition from its counterpart in the reference row
 export interface LadderDelta {
   reference: LadderTransition
   // temperature - reference.temperature, null when both are lower bounds (no constraint)
@@ -58,9 +59,7 @@ export interface LadderHover {
   band: LadderBand | null // hovered phase range, null when a transition tick is hovered
   transition: LadderTransition | null
   delta: LadderDelta | null // of the hovered transition vs the reference row
-  // reference transitions into phases this row never enters (e.g. a missed α → β), except in
-  // its unknown ranges
-  missing: LadderTransition[]
+  missing: LadderTransition[] // missing_transitions vs the reference row
 }
 
 // Phases a row passes through, bottom to top (the unknown first phase left out)
@@ -70,8 +69,8 @@ const row_phase_ids = ({ transitions }: LadderRow): string[] => [
 ]
 
 // Every problem in the rows: duplicate labels, unordered or non-finite temperatures, broken
-// phase continuity (a transition's `from` must be the previous one's `to`), repeated phases,
-// misplaced lower bounds and, when `phases` is given, phase ids it doesn't list
+// phase continuity (a transition's `from` must be the previous one's `to`), misplaced lower
+// bounds and, when `phases` is given, phase ids it doesn't list
 export function ladder_errors(
   rows: readonly LadderRow[],
   phases?: readonly PtPhase[],
@@ -108,11 +107,8 @@ export function ladder_errors(
         errors.push(`${name} is a lower bound, which only the last transition can be`)
       }
     })
-    const ids = row_phase_ids(row)
-    for (const [idx, id] of ids.entries()) {
-      if (ids.indexOf(id) < idx) errors.push(`${owner} enters phase '${id}' twice`)
-      else if (known && !known.has(id))
-        errors.push(`${owner} references unknown phase '${id}'`)
+    for (const id of new Set(row_phase_ids(row))) {
+      if (known && !known.has(id)) errors.push(`${owner} references unknown phase '${id}'`)
     }
   }
   return errors
@@ -146,14 +142,28 @@ export function ladder_bands({ transitions }: LadderRow): LadderBand[] {
   ]
 }
 
-// The reference transition into the same phase (each phase is entered at most once per row),
-// null when the reference never enters it
+// The transition in `other` matching row.transitions[idx]: the same-numbered entry into the
+// same phase (a row's 2nd entry into bcc matches the other's 2nd), null when there's none. Only
+// the phase entered counts, so melting from the wrong solid still matches the melting point.
+export function counterpart(
+  row: LadderRow,
+  idx: number,
+  other: LadderRow,
+): LadderTransition | null {
+  const { to } = row.transitions[idx]
+  const nth = row.transitions.slice(0, idx).filter((transition) => transition.to === to).length
+  return other.transitions.filter((transition) => transition.to === to)[nth] ?? null
+}
+
+// row.transitions[idx] vs its counterpart in the reference row, null when there's none
 export function transition_delta(
-  transition: LadderTransition,
+  row: LadderRow,
+  idx: number,
   reference: LadderRow,
 ): LadderDelta | null {
-  const ref = reference.transitions.find(({ to }) => to === transition.to)
+  const ref = counterpart(row, idx, reference)
   if (!ref) return null
+  const transition = row.transitions[idx]
   const sigmas = [transition.uncertainty, ref.uncertainty]
   const [own_bound, ref_bound] = [transition.lower_bound, ref.lower_bound]
   return {
@@ -168,6 +178,17 @@ export function transition_delta(
   }
 }
 
+// Reference transitions without a counterpart in the row (e.g. a missed α → β), except where the
+// row's phase is unknown
+export function missing_transitions(row: LadderRow, reference: LadderRow): LadderTransition[] {
+  const unknown = ladder_bands(row).filter((band) => band.unknown)
+  return reference.transitions.filter(
+    ({ temperature }, idx) =>
+      !counterpart(reference, idx, row) &&
+      !unknown.some(({ start, end }) => temperature > start && temperature < end),
+  )
+}
+
 // The given phases, then any phase id the rows use that they don't list (named by its id), so
 // one color map serves every row
 export const ladder_phases = (
@@ -179,15 +200,14 @@ export const ladder_phases = (
   return [...phases, ...extra.map((id) => ({ id }))]
 }
 
-// Default temperature window: every transition ± its uncertainty, padded so the first and last
-// phases get room (12% of the span, at least 10% of the top temperature, both in K so the window
-// doesn't depend on the unit), never below absolute zero. null when no row has a transition.
+// Default temperature window: every transition, padded so the first and last phases get room
+// (12% of the span, at least 10% of the top temperature, both in K so the window doesn't depend
+// on the unit), never below absolute zero. Uncertainties are left out, so one huge error bar
+// can't squash every row; bars running past the window lose their end cap. null when no row
+// has a transition.
 export function ladder_extent(rows: readonly LadderRow[], unit: TempUnit): Vec2 | null {
   const temps = rows.flatMap(({ transitions }) =>
-    transitions.flatMap(({ temperature, uncertainty = 0 }) => [
-      temperature - uncertainty,
-      temperature + uncertainty,
-    ]),
+    transitions.map(({ temperature }) => temperature),
   )
   if (!temps.length) return null
   const [lo, hi] = [Math.min(...temps), Math.max(...temps)].map((temp) =>

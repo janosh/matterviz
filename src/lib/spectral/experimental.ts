@@ -272,14 +272,11 @@ export function band_sampler(
   }
 }
 
-// The order-preserving one-to-one assignment of ascending `measured` values to ascending
-// `model` values with the least summed squared deviation (for a convex cost the best of all
-// one-to-one assignments): each measured value's model value. O(measured × model).
+// The order-preserving one-to-one assignment of ascending `measured` values to as many or more
+// ascending `model` values with the least summed squared deviation (for a convex cost the best
+// of all one-to-one assignments): each measured value's model value. O(measured × model).
 function match_sorted(measured: readonly number[], model: readonly number[]): number[] {
   const [n_meas, n_model] = [measured.length, model.length]
-  if (n_meas > n_model) {
-    throw new Error(`${n_meas} measured modes at one q-point but a model has ${n_model} bands`)
-  }
   // cost[row][col]: least cost of the first `row` measured values on the first `col` bands
   const width = n_model + 1
   const cost = new Float64Array((n_meas + 1) * width).fill(Infinity)
@@ -348,6 +345,12 @@ export function model_deviations(
       const { segment_key, x } = points[group[0]]
       const bands = sample(segment_key, x)
       if (!bands) continue
+      if (group.length > bands.length) {
+        const qpoint = qpoints[points[group[0]].q_idx].join(`, `)
+        throw new Error(
+          `${group.length} measured modes at q = [${qpoint}] but ${label} has ${bands.length} bands (each measured mode at one q takes a band of its own)`,
+        )
+      }
       const matched = match_sorted(
         group.map(measured),
         bands.toSorted((lhs, rhs) => lhs - rhs),

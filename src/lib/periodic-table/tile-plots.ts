@@ -1,4 +1,5 @@
-import { type ElementSymbol, is_elem_symbol } from '#lib/element/index.ts'
+import { is_elem_symbol } from '#lib/element/helpers.ts'
+import type { ElementSymbol } from '#lib/element/types.ts'
 import type { Vec2 } from '#lib/math.ts'
 import { resolve_color_scale } from '#lib/plot/core/scales.ts'
 import type { ColorScale } from '#lib/plot/core/types.ts'

@@ -260,15 +260,18 @@ export interface ExperimentalDispersion {
   // Reduced coordinates in the reciprocal basis of `cell`, e.g. [ξ, 0, 0] along Γ→X in r.l.u.
   // of a cubic conventional cell
   qpoints: Vec3[]
-  frequencies: number[] // one per q-point, in `unit`
+  // one per q-point, in `unit`; electronic energies on the band data's own scale (shifted to
+  // E_F only if the bands are)
+  frequencies: number[]
   uncertainties?: number[] // 1σ per q-point, in `unit`, drawn as error bars
   // of frequencies and uncertainties (phonons only, default THz); electronic energies are eV
   unit?: FrequencyUnit
   // The cell whose reciprocal basis `qpoints` are reduced in: `primitive` (default) is the band
-  // structure's own (its q-points' frame), `conventional` the crystal's conventional cell (from
-  // a symmetry analysis of Bands' `structure`), or a matrix P whose rows are that cell's lattice
-  // vectors in fractional coordinates of the band structure's direct lattice (a_cell = P·a), e.g.
-  // [[-1, 1, 1], [1, -1, 1], [1, 1, -1]] for the cubic cell of fcc a_i = (a/2)(1 - e_i)
+  // structure's own (its q-points' frame), `conventional` the crystal's conventional cell in the
+  // standard setting a symmetry analysis of Bands' `structure` finds (e.g. Pnma, not Pbnm), or a
+  // matrix P whose rows are that cell's lattice vectors in fractional coordinates of the band
+  // structure's direct lattice (a_cell = P·a), e.g. [[-1, 1, 1], [1, -1, 1], [1, 1, -1]] for the
+  // cubic cell of fcc a_i = (a/2)(1 - e_i)
   cell?: `primitive` | `conventional` | Matrix3x3
 }
 

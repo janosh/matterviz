@@ -1083,9 +1083,12 @@ describe(`PeriodicTable`, () => {
     expect(() => mount_table(props)).toThrow(message)
   })
 
-  test(`a custom inset replaces the split legend; tile_badges flag tiles and tooltips`, async () => {
+  test(`a custom inset replaces the split legend; split_labels and tile_badges reach tooltips`, async () => {
     mount_table({
-      heatmap_values: [[1, 2]],
+      heatmap_values: [
+        [1, 2],
+        [3, 4.5],
+      ],
       split_labels: [`A`, `B`],
       inset: createRawSnippet(() => ({ render: () => `<div></div>` })),
       tile_badges: { He: { text: `TP`, title: `triple point, not 1 atm` }, Li: `†` },
@@ -1101,9 +1104,15 @@ describe(`PeriodicTable`, () => {
       `triple point, not 1 atm`,
       `†`,
     ])
-    doc_query(`[data-element-symbol="He"]`).dispatchEvent(mouseenter)
+    // with its value labels hidden, the tooltip names each value by its split label
+    const helium = doc_query(`[data-element-symbol="He"]`)
+    for (const label of helium.querySelectorAll<HTMLElement>(`.value`))
+      label.style.setProperty(`display`, `none`)
+    helium.dispatchEvent(mouseenter)
     await tick()
-    expect(doc_query(`.plot-tooltip`).textContent).toContain(`triple point, not 1 atm`)
+    const tooltip_text = doc_query(`.plot-tooltip`).textContent ?? ``
+    expect(tooltip_text).toContain(`triple point, not 1 atm`)
+    expect(tooltip_text.trim().endsWith(`A: 3, B: 4.5`)).toBe(true)
   })
 
   // hex arrays are covered by the mixed multi-value test

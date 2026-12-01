@@ -1,6 +1,6 @@
 # Use MatterViz in Jupyter and marimo
 
-Every MatterViz component also runs as a notebook widget via [`pymatviz`](https://github.com/janosh/pymatviz), built on [anywidget](https://anywidget.dev). The same widgets work in Jupyter, JupyterLab, marimo and VS Code notebooks.
+MatterViz's viewers and plots also run as notebook widgets via [`pymatviz`](https://github.com/janosh/pymatviz), built on [anywidget](https://anywidget.dev). The same widgets work in Jupyter, JupyterLab, marimo and VS Code notebooks.
 
 ```sh
 pip install pymatviz
@@ -19,7 +19,7 @@ pmv.composition("Fe2O3")
 pmv.scatter_plot(df, x="volume", y="energy", color="crystal_system")
 ```
 
-Each component has a function of the same name in snake_case (`BrillouinZone` → `pmv.brillouin_zone`, `ConvexHull` → `pmv.convex_hull`), and its keyword arguments are the component's props. Just importing `pymatviz` makes pymatgen, ASE and phonopy objects render as widgets when they're the last value in a cell, so `struct` on its own shows the 3D viewer.
+Most widgets are also named after their component in snake_case (`BrillouinZone` → `pmv.brillouin_zone`, `ConvexHull` → `pmv.convex_hull`), and their keyword arguments are the component's props. Every widget class lives in `pmv.widgets`, e.g. `pmv.widgets.HistogramWidget`, since `pmv.histogram`, `pmv.rdf_plot` and `pmv.xrd_plot` are pymatviz's plotly functions. Just importing `pymatviz` makes pymatgen, ASE and phonopy objects render as widgets when they're the last value in a cell, so `struct` on its own shows the 3D viewer.
 
 ## Link widgets
 

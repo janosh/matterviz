@@ -718,7 +718,12 @@
         label: model_label || `Structure ${idx + 1}`,
         band_struct: bs,
       }))
-      const n_dropped = parsed.qpoints.length - new Set(points.map(({ q_idx }) => q_idx)).size
+      // the measured points off the path, named by their first few distinct q-points
+      const landed = new Set(points.map(({ q_idx }) => q_idx))
+      const dropped = parsed.qpoints.filter((_, q_idx) => !landed.has(q_idx))
+      const named = dropped.map(
+        (qpoint) => `[${qpoint.map((val) => format_num(val, `.3~f`)).join(`, `)}]`,
+      )
       const hint = symmetry
         ? ``
         : ` (matched without point-group symmetry: pass a structure to match symmetry-equivalent q-points)`
@@ -727,8 +732,8 @@
         points,
         deviations: model_deviations(models, points, parsed, internal_x_positions),
         notice:
-          n_dropped > 0
-            ? `${n_dropped} of ${parsed.qpoints.length} q-points of ${label} lie nowhere on the band path${hint}`
+          dropped.length > 0
+            ? `${dropped.length} of ${parsed.qpoints.length} measured points of ${label} lie nowhere on the band path, e.g. at q = ${[...new Set(named)].slice(0, 3).join(`, `)}${hint}`
             : undefined,
       }
     } catch (exc) {
@@ -756,15 +761,20 @@
     const text = format_num(convert_band_values([value])[0], signed ? `+.3~g` : `.3~g`)
     return `${text} ${band_type === `phonon` ? frequency_unit_text(axis_unit) : `eV`}`
   }
-  // legend suffix per band structure label: its RMS deviation over all measured q-points
-  const rms_suffix = $derived(
-    new Map(
-      experimental_overlay.deviations.map(({ label, overall }) => [
-        label,
-        overall ? ` · RMS ${format_deviation(overall.rms)}` : ``,
-      ]),
-    ),
-  )
+  // legend suffix per band structure label: its RMS deviation over the measured points it
+  // covers, and how many those are where models cover different ones (union mode)
+  const rms_suffix = $derived.by(() => {
+    const { deviations } = experimental_overlay
+    const counts = new Set(deviations.map(({ overall }) => overall?.count))
+    return new Map(
+      deviations.map(({ label, overall }) => {
+        if (!overall) return [label, ``]
+        const { rms, count } = overall
+        const over = counts.size > 1 ? ` over ${count} point${count === 1 ? `` : `s`}` : ``
+        return [label, ` · RMS ${format_deviation(rms)}${over}`]
+      }),
+    )
+  })
   // resolved to a concrete colour like the mode markers' stroke
   const experimental_color = resolve_backdrop(() => wrapper, {
     css_var: [`--bands-experimental-color`, `--text-color`],
@@ -1066,7 +1076,7 @@
       {:else if band_type === `electronic` && effective_fermi_level !== undefined}
         ({coord_y <= effective_fermi_level ? `valence` : `conduction`})
       {/if}
-      {#if spin === `up` || spin === `down`}
+      {#if has_spin_down && (spin === `up` || spin === `down`)}
         {spin === `up` ? `↑` : `↓`}
       {/if}
     {/if}

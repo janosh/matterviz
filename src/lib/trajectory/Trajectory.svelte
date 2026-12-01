@@ -1093,13 +1093,17 @@
       : null,
   )
   const plateau_fraction = $derived(Math.min(1, positive_int(plateau_tail_percent, 25) / 100))
+  // Only over finished series: the tail of rows still streaming in (or of a sweep still
+  // running) is the run's start, not its plateau
   const temperature_plateau = $derived(
-    local_order_enabled
+    local_order_enabled && session.properties_complete
       ? plateau_estimate(session.property_rows, `temperature`, plateau_fraction)
       : null,
   )
   const solid_fraction_plateau = $derived(
-    plateau_estimate(local_order_tracker.rows, SOLID_FRACTION_KEY, plateau_fraction),
+    local_order_tracker.progress
+      ? null
+      : plateau_estimate(local_order_tracker.rows, SOLID_FRACTION_KEY, plateau_fraction),
   )
   // Once per enabling, show what a coexistence run is read by: T(t) beside the solid fraction
   let solid_fraction_revealed = false
@@ -2188,7 +2192,7 @@
                     {:else}
                       <small>Classifying atoms…</small>
                     {/if}
-                    {#if progress && progress.done < progress.total}
+                    {#if progress}
                       <small>Solid fraction: frame {progress.done} of {progress.total}…</small>
                     {/if}
                     {#each [[`T`, temperature_plateau, ` K`], [`Solid fraction`, solid_fraction_plateau, ``]] as const as [name, plateau, unit] (name)}

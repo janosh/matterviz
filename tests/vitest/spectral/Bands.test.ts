@@ -244,6 +244,7 @@ describe(`Bands component`, () => {
     const tooltip = plot.querySelector(`.plot-tooltip`)
     expect(tooltip?.querySelector(`strong sub`)?.textContent).toBe(`1`)
     expect(tooltip?.textContent).toContain(`Phonon frequency: 0.5 THz`)
+    expect(tooltip?.textContent).not.toMatch(/[↑↓]/) // no spin channels to tell apart
     // as steep as A gets, though 20× flatter than B
     expect(tooltip?.textContent).toContain(`Dispersion: steep`)
   })
@@ -768,6 +769,8 @@ describe(`Bands component`, () => {
   } as const
   const notice_text = (cls: string) =>
     document.querySelector(`.${cls}`)?.textContent?.trim() ?? null
+  const legend_items = (plot: Element) =>
+    [...plot.querySelectorAll(`.legend-item`)].map(({ textContent }) => textContent?.trim())
 
   it.each<[FrequencyUnit, string]>([
     [`THz`, `RMS 0.0707 THz`],
@@ -776,19 +779,14 @@ describe(`Bands component`, () => {
   ])(
     `experimental: markers with error bars, legend entry and RMS in %s`,
     async (units, rms) => {
-      const state: { experimental_deviations: ModelDeviation[] | undefined } = {
-        experimental_deviations: undefined,
-      }
+      const state = { experimental_deviations: undefined as ModelDeviation[] | undefined }
       const plot = await mount_plot(bind_props({ ...experimental_props, units }, state))
       // the two on-path points (the rotated one needs a point group, the last lies off the path)
       expect(plot.querySelectorAll(`path.marker`)).toHaveLength(2)
       expect(line_count()).toBeGreaterThan(0)
-      const legend = [...plot.querySelectorAll(`.legend-item`)].map((item) =>
-        item.textContent?.trim(),
-      )
-      expect(legend).toEqual([`Structure 1 · ${rms}`, `INS`])
+      expect(legend_items(plot)).toEqual([`Structure 1 · ${rms}`, `INS`])
       expect(notice_text(`experimental-notice`)).toContain(
-        `2 of 4 q-points of INS lie nowhere on the band path (matched without point-group symmetry`,
+        `2 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0, 0.25, 0], [0.3, 0.3, 0.3] (matched without point-group symmetry`,
       )
       // Δ in the data unit (THz) whatever the display unit: 0.25 − 0.25 and 1.8 − 1.9
       const [deviation] = state.experimental_deviations ?? []
@@ -815,9 +813,7 @@ describe(`Bands component`, () => {
   ])(
     `experimental: union mode lands points on segments only a later structure has (%s)`,
     async (_desc, alt) => {
-      const state: { experimental_deviations: ModelDeviation[] | undefined } = {
-        experimental_deviations: undefined,
-      }
+      const state = { experimental_deviations: undefined as ModelDeviation[] | undefined }
       const plot = await mount_plot(
         bind_props(
           {
@@ -830,23 +826,29 @@ describe(`Bands component`, () => {
                 [0.125, 0, 0],
                 [0, 0, 0.5],
                 [0.3, 0.3, 0],
+                [0.0625, 0, 0],
               ] as Vec3[],
-              frequencies: [0.25, 9, 1.2],
+              frequencies: [0.25, 9, 1.2, 0.125],
             },
           },
           state,
         ),
       )
-      expect(plot.querySelectorAll(`path.marker`)).toHaveLength(2)
+      expect(plot.querySelectorAll(`path.marker`)).toHaveLength(3)
       expect(notice_text(`experimental-notice`)).toContain(
-        `1 of 3 q-points of INS lie nowhere`,
+        `1 of 4 measured points of INS lie nowhere`,
       )
-      // each model is measured on its own branch only: 0.25 − 0.25 on Γ→X, 1.3 − 1.2 on Γ→K
+      // each model is measured on its own branch only: 0.25 − 0.25 and 0.125 − 0.125 on Γ→X, 1.3 −
+      // 1.2 on Γ→K, so the legend says how many points each RMS spans
       const [canonical, alt_deviation] = state.experimental_deviations ?? []
-      expect(canonical.deltas[0]).toBe(0)
-      expect(canonical.deltas[1]).toBeNull()
+      expect(canonical.deltas.map((delta) => delta !== null)).toEqual([true, false, true])
       expect(alt_deviation.deltas[0]).toBeNull()
       expect(Math.abs((alt_deviation.deltas[1] ?? NaN) - 0.1)).toBeLessThan(1e-12)
+      expect(legend_items(plot)).toEqual([
+        `canonical · RMS 0 THz over 2 points`,
+        `alt · RMS 0.1 THz over 1 point`,
+        `INS`,
+      ])
     },
   )
 
@@ -946,7 +948,7 @@ describe(`Bands component`, () => {
       0.5, 1, 2, 3,
     ])
     expect(notice_text(`experimental-notice`)).toBe(
-      `1 of 4 q-points of INS lie nowhere on the band path`,
+      `1 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0.3, 0.3, 0.3]`,
     )
   })
 

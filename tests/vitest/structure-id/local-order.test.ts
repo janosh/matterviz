@@ -114,7 +114,7 @@ describe(`Steinhardt order of ideal lattices`, () => {
       const sites = [[0, 0, 0], bond_a, bond_b].map((xyz) =>
         make_site(`Cu`, xyz as Vec3, xyz as Vec3, `Cu`),
       )
-      const { q6 } = compute_local_order({ sites }, { cutoff: 1.5 })
+      const { q6 } = compute_local_order({ sites }, { cutoff: 1.5, min_solid_bonds: 1 })
       const cos_gamma = bond_a.reduce((sum, coord, axis) => sum + coord * bond_b[axis], 0)
       const expected = Math.sqrt((1 + legendre(6, cos_gamma)) / 2)
       worst = Math.max(worst, Math.abs(q6[0] - expected))
@@ -160,6 +160,36 @@ describe(`rdf_first_minimum`, () => {
       }
     },
   )
+
+  // Vacuum inflates the mean spacing (V/N)^(1/3): a cube of 108 fcc atoms in a box 3x its edge
+  // has s = 2.67 d, so the first-peak search started past 0.6 s = 1.6 d and cut at 6.6 d (every
+  // atom a neighbor of every other, none solid) before s was capped by the 4th-neighbor distance.
+  // A 1-atom primitive cell, all of whose neighbors are its own images, gets the same shell.
+  const half = FCC_LATTICE_CONST / 2
+  const primitive: Matrix3x3 = [
+    [0, half, half],
+    [half, 0, half],
+    [half, half, 0],
+  ]
+  const box: Matrix3x3 = [0, 1, 2].map((axis) =>
+    [0, 1, 2].map((col) => (col === axis ? 9 * FCC_LATTICE_CONST : 0)),
+  ) as Matrix3x3
+  test.each([
+    [`fcc cube in a box of vacuum`, { ...make_fcc([3, 3, 3]), lattice: { matrix: box } }],
+    [
+      `1-atom fcc primitive cell`,
+      { sites: [make_site(`Cu`, [0, 0, 0], [0, 0, 0], `Cu`)], lattice: { matrix: primitive } },
+    ],
+  ])(`%s: cut after the nearest neighbors`, (_name, { sites, lattice: { matrix } }) => {
+    const lattice = {
+      matrix,
+      pbc: [true, true, true] as const,
+      ...compute_lattice_params(matrix),
+    }
+    const cutoff = rdf_first_minimum({ sites, lattice })
+    expect(cutoff / FCC_NN).toBeGreaterThan(1.1)
+    expect(cutoff / FCC_NN).toBeLessThan(1.38)
+  })
 
   test(`an ideal gas has no first peak`, () => {
     // Its g(r) has no peak above 1.5 past 0.6 s; noise in the few pairs at shorter range would
@@ -307,6 +337,8 @@ describe(`solid/liquid classification`, () => {
     [{ sites: [] }, {}, /structure has no sites/],
     [duplicated, { cutoff: FCC_CUTOFF }, /sites 0 and 32 coincide/],
     [molecule, {}, /pass a cutoff instead/],
+    // a cutoff inside the nearest-neighbor distance would label the few close pairs solid
+    [fcc, { cutoff: 0.9 * FCC_NN }, /median atom has 0 neighbors within 2.3 Å, too few/],
     // so hot (0.15 d per axis) the 1st shell's g(r) peak sinks below 1.5: the taller 2nd-shell
     // peak (cut at 1.93 d in sc, 2.19 d in diamond, ~28 neighbors) must not pass for it
     [with_random_displacements(make_sc([5, 5, 5]), 0.5, 3), {}, /no first peak above 1.5/],

@@ -3,10 +3,12 @@ import {
   ladder_bands,
   ladder_errors,
   ladder_extent,
+  missing_transitions,
   pt_ladder_row,
   transition_delta,
   type LadderHover,
   type LadderRow,
+  type LadderTransition,
 } from '#lib/phase-diagram/phase-ladder.ts'
 import type { PtPhaseDiagramData } from '#lib/phase-diagram/pressure-temperature/types.ts'
 import type { TempUnit } from '#lib/phase-diagram/types.ts'
@@ -100,49 +102,75 @@ describe(`ladder_errors`, () => {
     [`broken continuity`, [row([{ from: `a`, to: `b`, temperature: 800 }, { from: `c`, to: `d`, temperature: 900 }])], `row 'bad' transition 1 (c → d) must start from the previous transition's phase 'b'`],
     [`unknown phase mid-row`, [row([{ from: `a`, to: `b`, temperature: 800 }, { to: `c`, temperature: 900 }])], `row 'bad' transition 1 (? → c) must start from the previous transition's phase 'b'`],
     [`early lower bound`, [row([{ from: `a`, to: `b`, temperature: 800, lower_bound: true }, { from: `b`, to: `c`, temperature: 900 }])], `row 'bad' transition 0 (a → b) is a lower bound, which only the last transition can be`],
-    [`re-entered phase`, [row([{ from: `a`, to: `b`, temperature: 800 }, { from: `b`, to: `a`, temperature: 900 }])], `row 'bad' enters phase 'a' twice`],
-    [`self transition`, [row([{ from: `a`, to: `a`, temperature: 800 }])], [`row 'bad' transition 0 (a → a) goes from a phase to itself`, `row 'bad' enters phase 'a' twice`]],
+    [`self transition`, [row([{ from: `a`, to: `a`, temperature: 800 }])], `row 'bad' transition 0 (a → a) goes from a phase to itself`],
     [`negative uncertainty`, [row([{ from: `a`, to: `b`, temperature: 800, uncertainty: -1 }])], `row 'bad' transition 0 (a → b) uncertainty must be finite and non-negative`],
     [`non-finite temperature`, [row([{ from: `a`, to: `b`, temperature: Number.NaN }])], `row 'bad' transition 0 (a → b) temperature must be finite`],
     [`duplicate label`, [row([]), row([])], `duplicate row label 'bad'`],
     [`empty label`, [row([], ``)], `every row needs a non-empty label`],
-  ] satisfies [string, LadderRow[], string | string[]][])(`%s`, (_label, rows, message) => {
-    expect(ladder_errors(rows)).toEqual([message].flat())
+  ] satisfies [string, LadderRow[], string][])(`%s`, (_label, rows, message) => {
+    expect(ladder_errors(rows)).toEqual([message])
   })
 })
 
 describe(`transition_delta`, () => {
   const ti_exp = row_of(ti, `Experiment`)
-  // Δ is model - experiment, matched by the phase entered; sigmas combine in quadrature with
+  const one = (transition: LadderTransition): LadderRow => ({
+    label: `m`,
+    transitions: [transition],
+  })
+  // a → b → a → b → liquid: the 2nd entry into b matches the reference's 2nd, not its 1st
+  const re_entrant = (temps: number[]): LadderRow => ({
+    label: `re-entrant`,
+    transitions: [`b`, `a`, `b`, `liquid`].map((to, idx) => ({
+      from: idx % 2 ? `b` : `a`,
+      to,
+      temperature: temps[idx],
+    })),
+  })
+  // Δ is model - reference, matched by the phase entered; sigmas combine in quadrature with
   // an omitted one counting as 0 (exact arithmetic on these inputs up to f64 round-off)
   // oxfmt-ignore
   test.each([
-    [`early melting`, { from: `beta`, to: `liquid`, temperature: 1928, uncertainty: 20 }, ti_exp, { delta: -13, sigma: 20, bound: null, from_differs: false }],
-    [`wrong solid melts`, { from: `alpha`, to: `liquid`, temperature: 612, uncertainty: 18 }, row_of(sn, `Experiment`), { delta: 612 - 505.08, sigma: 18, bound: null, from_differs: true }],
-    [`both sigmas`, { from: `alpha`, to: `beta`, temperature: 1160, uncertainty: 3 }, { label: `ref`, transitions: [{ from: `alpha`, to: `beta`, temperature: 1155, uncertainty: 4 }] }, { delta: 5, sigma: 5, bound: null, from_differs: false }],
-    [`lower bound`, { from: `beta`, to: `liquid`, temperature: 2150, lower_bound: true }, ti_exp, { delta: 209, sigma: null, bound: `lower`, from_differs: false }],
-    [`reference lower bound`, { from: `beta`, to: `liquid`, temperature: 1900 }, { label: `ref`, transitions: [{ from: `beta`, to: `liquid`, temperature: 2000, lower_bound: true }] }, { delta: -100, sigma: null, bound: `upper`, from_differs: false }],
-    [`both lower bounds`, { from: `beta`, to: `liquid`, temperature: 2100, lower_bound: true }, { label: `ref`, transitions: [{ from: `beta`, to: `liquid`, temperature: 2000, lower_bound: true }] }, { delta: null, sigma: null, bound: null, from_differs: false }],
-    [`no reference transition into the phase`, { from: `beta`, to: `gas`, temperature: 3500 }, ti_exp, null],
-  ] satisfies [string, LadderRow[`transitions`][number], LadderRow, object | null][])(`%s`, (_label, transition, reference, expected) => {
-    const result = transition_delta(transition, reference)
+    [`early melting`, one({ from: `beta`, to: `liquid`, temperature: 1928, uncertainty: 20 }), 0, ti_exp, { delta: -13, sigma: 20, bound: null, from_differs: false }],
+    [`wrong solid melts`, one({ from: `alpha`, to: `liquid`, temperature: 612, uncertainty: 18 }), 0, row_of(sn, `Experiment`), { delta: 612 - 505.08, sigma: 18, bound: null, from_differs: true }],
+    [`both sigmas`, one({ from: `alpha`, to: `beta`, temperature: 1160, uncertainty: 3 }), 0, one({ from: `alpha`, to: `beta`, temperature: 1155, uncertainty: 4 }), { delta: 5, sigma: 5, bound: null, from_differs: false }],
+    [`lower bound`, one({ from: `beta`, to: `liquid`, temperature: 2150, lower_bound: true }), 0, ti_exp, { delta: 209, sigma: null, bound: `lower`, from_differs: false }],
+    [`reference lower bound`, one({ from: `beta`, to: `liquid`, temperature: 1900 }), 0, one({ from: `beta`, to: `liquid`, temperature: 2000, lower_bound: true }), { delta: -100, sigma: null, bound: `upper`, from_differs: false }],
+    [`both lower bounds`, one({ from: `beta`, to: `liquid`, temperature: 2100, lower_bound: true }), 0, one({ from: `beta`, to: `liquid`, temperature: 2000, lower_bound: true }), { delta: null, sigma: null, bound: null, from_differs: false }],
+    [`re-entered phase`, re_entrant([110, 190, 320, 390]), 2, re_entrant([100, 200, 300, 400]), { delta: 20, reference: { temperature: 300 } }],
+    [`no reference transition into the phase`, one({ from: `beta`, to: `gas`, temperature: 3500 }), 0, ti_exp, null],
+    [`reference enters the phase fewer times`, re_entrant([110, 190, 320, 390]), 2, ti_exp, null],
+  ] satisfies [string, LadderRow, number, LadderRow, object | null][])(`%s`, (_label, row, idx, reference, expected) => {
+    const result = transition_delta(row, idx, reference)
     if (expected === null) expect(result).toBeNull()
-    else expect(result).toMatchObject({ ...expected, reference: { to: transition.to } })
+    else expect(result).toMatchObject({ reference: { to: row.transitions[idx].to }, ...expected })
+  })
+
+  // a row entering b once and never a misses the reference's b → a and 2nd a → b (the missed α →
+  // β and unknown ranges are covered by the band tooltips below)
+  test(`missing_transitions counts re-entries`, () => {
+    const row: LadderRow = {
+      label: `x`,
+      transitions: [
+        { from: `a`, to: `b`, temperature: 110 },
+        { from: `b`, to: `liquid`, temperature: 390 },
+      ],
+    }
+    const missing = missing_transitions(row, re_entrant([100, 200, 300, 400]))
+    expect(missing.map(({ temperature }) => temperature)).toEqual([200, 300])
   })
 })
 
-// Padded in K: Ti 1108 - 15 (Model A) .. 2150 (Model C's bound), span 1057 -> pad
-// max(126.8, 215) = 215; 50 ± 60 K: pad 14.4 (12% of the span), clamped at 0 K; 1811 K: pad
-// 181.1 in either unit; -273 °C = 0.15 K: pad 1, clamped at -273.15 °C. Exact up to f64
-// round-off (~1e-13).
+// Padded in K, uncertainties ignored: Ti 1108 (Model A) .. 2150 (Model C's bound), span 1042 ->
+// pad max(125.04, 215) = 215; 1811 K (± 5000 K left out): pad 181.1 in either unit; -273 °C =
+// 0.15 K: pad 1, clamped at -273.15 °C. Exact up to f64 round-off (~1e-13).
 const x_rows = (temperature: number, uncertainty = 0): LadderRow[] => [
   { label: `x`, transitions: [{ to: `b`, temperature, uncertainty }] },
 ]
 // oxfmt-ignore
 test.each([
-  [ti.rows, `K`, [1093 - 215, 2150 + 215]],
-  [x_rows(50, 60), `K`, [0, 124.4]],
-  [x_rows(1811), `K`, [1629.9, 1992.1]],
+  [ti.rows, `K`, [1108 - 215, 2150 + 215]],
+  [x_rows(1811, 5000), `K`, [1629.9, 1992.1]],
   [x_rows(1811 - 273.15), `°C`, [1629.9 - 273.15, 1992.1 - 273.15]],
   [x_rows(-273), `°C`, [-273.15, -272]],
   [[{ label: `x`, transitions: [] }], `K`, null],
@@ -403,8 +431,18 @@ describe(`PhaseLadder`, () => {
   )
 
   test(`reference_row null drops Δ and guides; narrow widths put labels above bands`, async () => {
-    const wrapper = await mount_ladder({ reference_row: null }, 360)
+    const wrapper = await mount_ladder(
+      { reference_row: null, temperature_range: [1100, 2400] },
+      360,
+    )
     expect(wrapper.querySelectorAll(`.reference-lines line`)).toHaveLength(0)
+    // Model A's α → β bar (1108 ± 15) runs past the window's 1100 K: no cap on that end
+    const caps = (to: string) =>
+      row_el(wrapper, `Model A (synthetic)`)
+        .querySelector(`.transition[data-to="${to}"] .error-bar`)
+        ?.getAttribute(`d`)
+        ?.match(/v8/g)?.length
+    expect([caps(`beta`), caps(`liquid`)]).toEqual([1, 2])
     // no gutter: labels start at the plot's left edge, above their band
     const row = row_el(wrapper, `Model B (synthetic)`)
     const label = row.querySelector(`.row-label`)
@@ -413,5 +451,47 @@ describe(`PhaseLadder`, () => {
     expect(label?.textContent).toContain(`Model B (synthetic) · ⚠ misses α → β`)
     await hover_tick(wrapper, `Model B (synthetic)`, `liquid`)
     expect(tooltip_text(wrapper)).not.toContain(`Δ vs`)
+  })
+
+  // α-Fe and δ-Fe as one bcc phase, and a model flipping bcc ⇄ fcc: each tick is keyed apart
+  // and matched to the reference's same-numbered entry into its phase
+  test(`rows re-entering a phase render with Δ per transition`, async () => {
+    const fe = (label: string, temps: number[]): LadderRow => ({
+      label,
+      transitions: temps.map((temperature, idx) => ({
+        from: idx % 2 ? `fcc` : `bcc`,
+        to: idx === temps.length - 1 ? `liquid` : idx % 2 ? `bcc` : `fcc`,
+        temperature,
+      })),
+    })
+    const rows = [
+      fe(`Experiment`, [1185, 1667, 1811]),
+      fe(`Model`, [1060, 1300, 1400, 1715, 1765]),
+    ]
+    const wrapper = await mount_ladder({ rows, phases: undefined })
+    expect(wrapper.querySelector(`.status-message`)).toBeNull()
+    expect(band_phases(wrapper, `Model`).join(` `)).toBe(`bcc fcc bcc fcc bcc liquid`)
+    expect(wrapper.querySelectorAll(`.reference-lines line`)).toHaveLength(3)
+    const labels = [...row_el(wrapper, `Model`).querySelectorAll(`.transition`)].map((el) =>
+      el.getAttribute(`aria-label`),
+    )
+    // oxfmt-ignore
+    expect(labels).toEqual([`bcc → fcc at 1060 K, Δ vs Experiment −125 K`, `fcc → bcc at 1300 K, Δ vs Experiment −367 K`, `bcc → fcc at 1400 K`, `fcc → bcc at 1715 K`, `bcc → liquid at 1765 K, Δ vs Experiment −46 K`].map((text) => `Model: ${text}`))
+  })
+
+  // too-long labels and flags end in an ellipsis within their room, the full text in a <title>
+  test.each([640, 360])(`long labels are ellipsized at width %i`, async (width) => {
+    const label = `MACE-MP-0-medium-omat-ft-2024-12 seed 0 `.repeat(4)
+    const flag = `melts from the wrong solid `.repeat(5)
+    const rows = [ti.rows[0], { ...ti.rows[1], label, flag }]
+    const wrapper = await mount_ladder({ rows }, width)
+    const texts = [...row_el(wrapper, label).querySelectorAll(`text.row-label, text.flag`)]
+    const shown = texts.map((text) =>
+      [...text.childNodes]
+        .map((node) => (node.nodeName.toLowerCase() === `title` ? `` : node.textContent))
+        .join(``),
+    )
+    expect(shown.join(``)).toMatch(/^MACE-MP-0.*….*⚠ melts.*…$/s)
+    expect(texts[0].querySelector(`title`)?.textContent).toContain(label)
   })
 })

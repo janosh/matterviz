@@ -90,7 +90,7 @@ A water-like system with temperature on x (`swap_axes`), pressure on a log y axi
 
 ## Phase Ladder: Models vs Experiment at 1 atm
 
-`PhaseLadder` takes the 1-atm cut of a unary system: one temperature axis, one row per dataset (experiment first, then models). Bands are each phase's stability range, ticks the transitions with ±σ error bars, and dashed guides mark the experimental transitions across all rows. Hover a tick for its temperature and Δ vs experiment (matched by the phase it enters, so a model that melts from the wrong solid still gets a melting-point Δ and a note). Hatched ranges are unknown: below a first transition without a `from` phase, and above a lower-bound (≥) transition. Experimental values are real; every "model" row is synthetic.
+`PhaseLadder` takes the 1-atm cut of a unary system: one temperature axis, one row per dataset (experiment first, then models). Bands are each phase's stability range, ticks the transitions with ±σ error bars, and dashed guides mark the experimental transitions across all rows. Hover or focus a tick for its temperature and Δ = T − T_experiment (negative: too low; matched by the phase it enters, the nth entry into a phase to the reference's nth, so a model that melts from the wrong solid still gets a melting-point Δ and a note). Hatched ranges are unknown: below a first transition without a `from` phase, and above a lower-bound (≥) transition. Experimental values are real; every "model" row is synthetic.
 
 ```svelte example
 <script lang="ts">
@@ -133,7 +133,7 @@ interface LadderRow {
     temperature: number
     uncertainty?: number // standard error, same unit
     lower_bound?: boolean // T is only a lower bound (≥), last transition only
-  }[] // ascending temperature, each `from` the previous `to`
+  }[] // ascending temperature, each `from` the previous `to`; phases may recur
   flag?: string // annotation, e.g. `melts from wrong solid`
 }
 ```

@@ -23,6 +23,7 @@ import { first_shell, shell_volume } from '#lib/rdf/compute-rdf.ts'
 import { gaussian_kernel_smooth } from '#lib/spectral/helpers.ts'
 import type { AnyStructure, Pbc } from '#lib/structure/index.ts'
 import {
+  neighbor_query,
   neighbor_query_cutoff,
   visit_neighbor_distances,
 } from '#lib/structure/neighbor-list.ts'
@@ -37,6 +38,10 @@ import { has_usable_lattice, lattice_unavailable_reason } from '#lib/structure/v
 const MIN_FIRST_PEAK = 1.5
 const MIN_PEAK_RADIUS = 0.6
 const SMOOTHING = 0.075
+// Vacuum (a slab, a cluster in a box) inflates the mean spacing past the atoms' own: s is capped
+// at the median 4th-nearest-neighbor distance over this ratio, which every dense lattice or
+// liquid clears (4th neighbors sit at >= 0.87 s in diamond, ~0.96 s even in an ideal gas)
+const NN4_PER_SPACING = 0.85
 
 export interface LocalOrderOptions {
   // Neighbor shell radius in Å. Default: rdf_first_minimum of the structure. For a trajectory,
@@ -47,7 +52,8 @@ export interface LocalOrderOptions {
   // Solid-like bonds an atom needs to be labeled solid. Default: a strict majority of the
   // structure's median neighbor count, floor(median / 2) + 1, i.e. the usual 7 for the 12
   // neighbors of fcc and hcp, 8 for bcc's 8 + 6, 4 for sc and rock salt, 3 for diamond. A fixed 7
-  // labels every open lattice liquid. The result reports the count used.
+  // labels every open lattice liquid. The result reports the count used. A median shell of
+  // fewer than 3 (a cutoff inside the nearest-neighbor distance) throws instead.
   min_solid_bonds?: number
   pbc?: Pbc
 }
@@ -100,7 +106,7 @@ function dot_q6(
 
 // Radius of the first minimum of g(r) after its first peak, in Å: the conventional first
 // coordination shell for both crystals and liquids. g(r) is binned at 1% of the mean atomic
-// spacing s = (V/N)^(1/3) out to 2.5 s (past the first minimum of every close-packed, bcc, sc
+// spacing s = (V/N)^(1/3) (capped in vacuum) out to 2.5 s (past the first minimum of every close-packed, bcc, sc
 // and diamond lattice and of simple liquids) and Gaussian-smoothed with σ = SMOOTHING s. That
 // width, not the sample's temperature, decides which shells merge: bcc's 8 + 6 neighbors at d
 // and 1.155 d form one shell whether the lattice is ideal or thermal, so a run that starts from
@@ -117,9 +123,13 @@ export function rdf_first_minimum(
   if (!has_usable_lattice(structure))
     return fail(`${lattice_unavailable_reason(structure, true)}`)
   const n_atoms = site_count(structure)
-  if (n_atoms < 2) return fail(`need at least 2 sites, got ${n_atoms}`)
+  if (n_atoms === 0) return fail(`structure has no sites`)
   const { volume } = compute_lattice_params(structure.lattice.matrix)
-  const spacing = Math.cbrt(volume / n_atoms)
+  const { offsets, distances } = neighbor_query(structure, { k: 4, pbc })
+  const nn4 = Float64Array.from({ length: n_atoms }, (_unused, atom) =>
+    offsets[atom + 1] > offsets[atom] ? distances[offsets[atom + 1] - 1] : Infinity,
+  ).toSorted()[n_atoms >> 1]
+  const spacing = Math.min(Math.cbrt(volume / n_atoms), nn4 / NN4_PER_SPACING)
   const [n_bins, r_max] = [250, 2.5 * spacing]
   const bin_size = r_max / n_bins
   // Unweighted pair counts (species play no part in where the first shell ends, and the worker
@@ -230,7 +240,16 @@ export function compute_local_order(
 
   // Solid-like bonds: q_6m(i)·q_6m(j) > bond_threshold q6(i) q6(j); NaN (no neighbors) or zero
   // norms fail the comparison
-  const min_bonds = min_solid_bonds ?? Math.floor(n_neighbors.toSorted()[n_atoms >> 1] / 2) + 1
+  // A bond or two always align (one bond's q_6m is that of its reverse, l being even), so a shell
+  // that short would label isolated pairs solid
+  const median_neighbors = n_neighbors.toSorted()[n_atoms >> 1]
+  if (min_solid_bonds === undefined && median_neighbors < 3) {
+    fail(
+      `the median atom has ${median_neighbors} neighbors within ${format_num(cutoff)} Å, too ` +
+        `few to tell solid from liquid; raise the cutoff or pass min_solid_bonds`,
+    )
+  }
+  const min_bonds = min_solid_bonds ?? Math.floor(median_neighbors / 2) + 1
   const n_solid_bonds = new Int32Array(n_atoms)
   const solid = new Uint8Array(n_atoms)
   let n_solid = 0

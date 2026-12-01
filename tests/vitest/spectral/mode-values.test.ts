@@ -1,5 +1,12 @@
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
-import { det_3x3, dot, inverse_3x3, reciprocal_lattice, transpose_3x3 } from '#lib/math.ts'
+import {
+  det_3x3,
+  dot,
+  inverse_3x3,
+  mat3x3_from_flat_row_major,
+  reciprocal_lattice,
+  transpose_3x3,
+} from '#lib/math.ts'
 import {
   band_basis_symmetry,
   band_sampler,
@@ -83,6 +90,9 @@ const joint_path = path_struct(
   [[0, 0, 0], [0.25, 0, 0], [0.5, 0, 0], [0.5, 0, 0], [0.5, 0.25, 0], [0.5, 0.5, 0]],
   [[0, 2], [3, 5]],
 )
+// one half-period segment Γ→X (a path through its labels only)
+// oxfmt-ignore
+const coarse_path = path_struct([[0, 0, 0], [0.5, 0, 0]], [[0, 1]])
 // median step 2 × 0.25√2 = 0.707 (Cartesian), so the default tolerance (0.1 steps) is 0.0707,
 // 0.035 in fractional units
 const m_gamma_end = 0.5 + SQRT_HALF
@@ -104,6 +114,8 @@ describe(`project_qpoints_onto_path`, () => {
     [`the duplicated joint of continuous branches, once`, joint_path, [0.5, 0, 0], [0.5]],
     [`near the joint of continuous branches, once`, joint_path, [0.48, 0.01, 0], [0.48]],
     [`on the branch after the joint`, joint_path, [0.5, 0.2, 0], [0.7]],
+    [`the end of a half-period segment`, coarse_path, [0.5, 0, 0], [0.5]],
+    [`the end of a half-period segment, as its periodic image`, coarse_path, [-0.5, 0, 0], [0.5]],
   ])(`%s`, (_desc, band_struct, qpoint, expected) => {
     const xs = project_qpoints_onto_path(band_struct, recip, [qpoint], x_positions_of(band_struct))
     expect(xs.map(({ q_idx }) => q_idx)).toEqual(expected.map(() => 0))
@@ -266,11 +278,11 @@ function all_pairs_projection(
         distance: Math.sqrt(best_sq),
       })
     }
-    for (const { origin, vec, len_sq, x_range, key, continues } of segments) {
+    for (const { origin, end, vec, len_sq, x_range, key, continues } of segments) {
       const rel = to_cart(
         qpoint.map((coord, axis) => {
           const diff = coord - origin[axis]
-          return diff - Math.round(diff)
+          return diff - Math.round(diff - (path[end][axis] - origin[axis]) / 2)
         }),
       )
       const along = rel[0] * vec[0] + rel[1] * vec[1] + rel[2] * vec[2]
@@ -478,40 +490,34 @@ describe(`measured dispersions onto the band path`, () => {
     expect(projections.map(({ segment_key, x }) => [keys.indexOf(segment_key), Number(x.toFixed(12))])).toEqual(expected)
   })
 
-  // hexagonal (a = 1, c = 1.6) in a skewed band basis U (a' = U·a), C6 about c: W turns a_1
-  // into a_1 + a_2 (+60°), so q' = Q·q has Bᵀ·Q·q = R·Bᵀ·q with R the Cartesian +60° turn
-  test(`hexagonal C6 in a skewed band basis`, () => {
-    const [cos, sin] = [0.5, Math.sqrt(3) / 2]
-    // oxfmt-ignore
-    const hex: Matrix3x3 = [[1, 0, 0], [-cos, sin, 0], [0, 0, 1.6]]
-    // oxfmt-ignore
-    const basis: Matrix3x3 = [[1, 0, 0], [1, 1, 0], [0, 1, 1]]
-    const band_recip = reciprocal_lattice(dot(basis, hex), { two_pi: true })
-    const { rotations, conventional } = band_basis_symmetry(
-      {
-        // W = [[1, -1, 0], [1, 0, 0], [0, 0, 1]] column-major
-        operations: [{ rotation: [1, 1, 0, -1, 0, 0, 0, 0, 1], translation: [0, 0, 0] }],
-        std_linear: [1, 0, 0, 0, 1, 0, 0, 0, 1],
-      },
-      hex,
-      band_recip,
-    )
-    // oxfmt-ignore
-    const q_c6: Matrix3x3 = [[1, -1, 0], [1, 0, 0], [1, 0, 1]]
-    expect(rotations).toEqual([q_c6])
-    // oxfmt-ignore
-    const turn: Matrix3x3 = [[cos, -sin, 0], [sin, cos, 0], [0, 0, 1]]
-    for (const qpoint of [
-      [0.1, 0.27, -0.3],
-      [0.5, 0, 0.25],
-    ] as Vec3[]) {
-      const lhs = to_cart(dot(q_c6, qpoint), band_recip)
-      const rhs = dot(turn, to_cart(qpoint, band_recip))
-      for (const axis of [0, 1, 2]) expect(Math.abs(lhs[axis] - rhs[axis])).toBeLessThan(1e-12)
-    }
-    // the input cell is the conventional one: P = U⁻¹
-    // oxfmt-ignore
-    expect(conventional).toEqual([[1, 0, 0], [-1, 1, 0], [1, -1, 1]])
+  // moyo's own analysis of hexagonal (hcp turned in space, polar wurtzite) and centred
+  // (rhombohedral, body-centred tetragonal, C-centred orthorhombic) primitive cells: every
+  // rotation an isometry of the reciprocal lattice, P·a the cell moyo standardizes to (its metric,
+  // as moyo may turn it), and the conventional (hexagonal) T = (0, 0, 3/2) of R-3m at (½, ½, ½)
+  const hexagonal = (len_a: number, len_c: number): Matrix3x3 => [
+    [len_a, 0, 0],
+    [-len_a / 2, (len_a * Math.sqrt(3)) / 2, 0],
+    [0, 0, len_c],
+  ]
+  const [cos, sin] = [Math.cos(0.4), Math.sin(0.4)]
+  const turned = (rows: Matrix3x3) =>
+    rows.map(([x, y, z]) => [x * cos - y * sin, x * sin + y * cos, z]) as Matrix3x3
+  // oxfmt-ignore
+  test.each<[string, Matrix3x3, [string, Vec3][], number, [Vec3, Vec3] | null]>([
+    [`hcp turned 0.4 rad about c`, turned(hexagonal(3.21, 5.21)), [[`Mg`, [1 / 3, 2 / 3, 0.25]], [`Mg`, [2 / 3, 1 / 3, 0.75]]], 24, null],
+    [`wurtzite`, hexagonal(3.19, 5.19), [[`Ga`, [1 / 3, 2 / 3, 0]], [`Ga`, [2 / 3, 1 / 3, 0.5]], [`N`, [1 / 3, 2 / 3, 0.375]], [`N`, [2 / 3, 1 / 3, 0.875]]], 12, null],
+    [`rhombohedral Bi`, dot([[2 / 3, 1 / 3, 1 / 3], [-1 / 3, 1 / 3, 1 / 3], [-1 / 3, -2 / 3, 1 / 3]], hexagonal(4.5, 11.8)), [[`Bi`, [0.234, 0.234, 0.234]], [`Bi`, [-0.234, -0.234, -0.234]]], 12, [[0, 0, 1.5], [0.5, 0.5, 0.5]]],
+    [`body-centred tetragonal`, [[-1.5, 1.5, 2.5], [1.5, -1.5, 2.5], [1.5, 1.5, -2.5]], [[`Sn`, [0, 0, 0]]], 16, null],
+    [`C-centred orthorhombic`, [[1.5, -2.5, 0], [1.5, 2.5, 0], [0, 0, 4]], [[`Ga`, [0, 0, 0]]], 8, null],
+  ])(`moyo: point group and conventional cell of %s`, async (_desc, lattice, sites, n_rotations, conv_point) => {
+    const sym_data = await analyze_structure_symmetry(make_crystal(lattice, sites))
+    const band_recip = reciprocal_lattice(lattice, { two_pi: true })
+    const { rotations, conventional } = band_basis_symmetry(sym_data, lattice, band_recip)
+    expect(rotations).toHaveLength(n_rotations)
+    for (const rotation of rotations) expect(preserves_metric(rotation, band_recip)).toBe(true)
+    const [ours, std] = [dot(conventional, lattice), mat3x3_from_flat_row_major(sym_data.std_cell.lattice.basis)].map((rows) => dot(rows, transpose_3x3(rows)))
+    for (const [idx, val] of ours.flat().entries()) expect(Math.abs(val - std.flat()[idx])).toBeLessThan(1e-9)
+    if (conv_point) expect(qpoints_to_band_basis([conv_point[0]], conventional)).toEqual([conv_point[1]])
   })
 
   test(`a frame or lattice mismatch between structure and bands throws`, () => {
@@ -689,7 +695,7 @@ describe(`model deviations from measured points`, () => {
 
   test(`more measured modes at one q than a model's bands throw`, () => {
     expect(() => deviations_at(model, [1, 2, 3])).toThrow(
-      `3 measured modes at one q-point but a model has 2 bands`,
+      `3 measured modes at q = [0.125, 0, 0] but model has 2 bands`,
     )
   })
 

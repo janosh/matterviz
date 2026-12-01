@@ -129,10 +129,11 @@
     Pick<CartesianPlotProps, `title`> & {
       // Pressure-temperature diagram to draw: phases, boundaries and special points with optional uncertainties.
       data?: PtPhaseDiagramData
-      // Second dataset whose boundaries, bands and special points are ghosted (dotted, faded)
-      // over data's, e.g. model vs experimental melting curves. Converted to data's units and
-      // drawn in data's window; its phases, regions and labels are ignored. Legend entries
-      // name both by their title (else system).
+      // Second dataset whose boundaries, bands and special points are ghosted (dotted, or
+      // dash-dotted when metastable, faded, hollow markers) over data's, e.g. model vs
+      // experimental melting curves. Converted to data's units and drawn in data's window; its
+      // phases, regions, labels and style.dash are ignored. Legend entries name both by their
+      // title (else system).
       compare_data?: PtPhaseDiagramData
       // Draw compare_data (toggled from its legend entry)
       show_compare?: boolean
@@ -200,8 +201,10 @@
     line_height: 15.6,
   }
   const BOUNDARY_COLOR = `var(--pt-boundary-color, var(--text-color, #333))`
-  // dotted, so compare lines never look like the data's dashed metastable ones
+  // compare lines are dotted (dash-dotted when metastable), whatever their style.dash, so they
+  // never look like data's solid or dashed (metastable) ones
   const COMPARE_DASH = `1 4`
+  const COMPARE_METASTABLE_DASH = `6 3 1 3`
   // Marker shape, d3 symbol area (px²) and name per special point type
   const SPECIAL_STYLES: Record<
     PtSpecialPointType,
@@ -564,7 +567,12 @@
   const special_shapes = $derived(shape_special_points(special_points))
 
   // === Legend ===
-  const special_types = $derived([...new Set(special_points.map((point) => point.type))])
+  // compare_data's types too, so each of its markers can be toggled
+  const special_types = $derived([
+    ...new Set(
+      [...special_points, ...(compare_pt?.special_points ?? [])].map((point) => point.type),
+    ),
+  ])
   // legend entries before the dataset lines: phases, then special-point types when shown
   const n_marker_items = $derived(
     phases.length + (show_special_points ? special_types.length : 0),
@@ -877,7 +885,7 @@
               data-boundary={boundary.id}
               stroke={color}
               stroke-width={is_lit ? width + 1.5 : width}
-              stroke-dasharray={boundary.style?.dash ?? COMPARE_DASH}
+              stroke-dasharray={boundary.metastable ? COMPARE_METASTABLE_DASH : COMPARE_DASH}
             />
             {#if show_bars && bars}<path class="error-bars" d={bars} stroke={color} />{/if}
           {/each}
@@ -998,7 +1006,7 @@
             <input type="checkbox" bind:checked={show_boundaries} /> Boundaries
           </label>
           <label><input type="checkbox" bind:checked={show_labels} /> Labels</label>
-          {#if special_points.length}
+          {#if special_types.length}
             <label {@attach hint({ content: `Triple and critical points` })}>
               <input type="checkbox" bind:checked={show_special_points} /> Special points
             </label>

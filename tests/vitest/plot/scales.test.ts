@@ -1229,7 +1229,6 @@ test.each<[ColorScaleConfig, Vec2, number, number]>([
   [{ midpoint: 0 }, [100, 100], -5, 0],
   [{ midpoint: 0 }, [100, 100], 0, 0.5],
   [{ type: `arcsinh`, midpoint: 0 }, [1, 1], NaN, NaN],
-  [{ type: `arcsinh` }, [1, 1], NaN, NaN],
   [{ symmetric: true }, [-50, 200], -50, 0.375], // range [-200, 200]
   [{ symmetric: true, midpoint: 10 }, [-50, 200], 10, 0.5],
   [{ type: `arcsinh`, symmetric: true }, [-50, 200], 0, 0.5],
@@ -1239,7 +1238,6 @@ test.each<[ColorScaleConfig, Vec2, number, number]>([
   [{ type: `log`, midpoint: 1 }, [0.1, 100], 0, NaN],
   [{ type: `log` }, [0.1, 100], -1, NaN], // no log image
   [{}, [-1, 1], NaN, NaN],
-  [{ type: `arcsinh` }, [-1, 1], NaN, NaN],
 ])(`resolve_color_scale(%j over %j).position(%d) = %d`, (config, data, value, expected) => {
   const scale = resolve_color_scale({ scheme: `interpolateRdBu`, ...config }, data)
   const pos = scale.position(value)

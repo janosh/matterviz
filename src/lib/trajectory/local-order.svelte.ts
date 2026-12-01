@@ -88,6 +88,7 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
   // Frame 1's cutoff and solid-bond count (the caller's, else resolved there)
   let resolved = $state.raw<Pick<LocalOrderFrame, `cutoff` | `min_solid_bonds`>>()
   let rows = $state.raw<TrajectoryMetadata[]>([])
+  // Set while the sweep runs, so readers can tell partial rows from the finished series
   let progress = $state.raw<{ done: number; total: number }>()
   // The sweep's failure stops it; a displayed frame's failure lasts until one succeeds
   let sweep_error = $state<string>()
@@ -176,7 +177,9 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
       },
     ).then(
       () => {
-        if (owner === job) rows = collected
+        if (owner !== job) return
+        rows = collected
+        progress = undefined
       },
       (exc: unknown) => {
         if (is_current(owner)) sweep_error = to_error(exc).message

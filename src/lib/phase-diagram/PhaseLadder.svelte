@@ -1,8 +1,8 @@
 <script lang="ts">
   // Unary phase ladder: one temperature axis, one row per dataset (experiment first, then
   // models). Each row shows its phases' stability ranges as colored bands, transitions as
-  // ticks with ±n_sigma error bars, and hovering a tick gives its offset from the reference
-  // row's transition into the same phase.
+  // ticks with ±n_sigma error bars, and hovering a tick gives its offset from its counterpart
+  // in the reference row.
   import { format_num } from 'svelte-widgets/format'
   import { clamp } from 'svelte-widgets/utils'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
@@ -13,13 +13,19 @@
   import type { Vec2 } from '#lib/math.ts'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import { pointer_pos } from '#lib/plot/core/interactions.ts'
-  import { DEFAULT_FONT_SPEC, measure_text_line } from '#lib/plot/core/text-metrics.ts'
+  import {
+    DEFAULT_FONT_SPEC,
+    type FontSpec,
+    measure_text_line,
+  } from '#lib/plot/core/text-metrics.ts'
+  import { ellipsize_to_width } from '#lib/plot/core/utils/hierarchy-chart.ts'
   import { sanitize_svg } from '#lib/sanitize.ts'
   import {
     ladder_bands,
     ladder_errors,
     ladder_extent,
     ladder_phases,
+    missing_transitions,
     transition_delta,
     type LadderBand,
     type LadderDelta,
@@ -46,7 +52,7 @@
     // Names, colors and descriptions by phase id. When given, every phase a row uses must be
     // listed; phases share one color across all rows either way.
     phases?: PtPhase[]
-    // Shown window, defaults to every transition ± its uncertainty plus padding
+    // Shown window, defaults to every transition plus padding
     temperature_range?: Vec2
     // Unit of all temperatures and uncertainties (labels only, nothing is converted)
     temperature_unit?: TempUnit
@@ -130,6 +136,23 @@
   const n_ticks = $derived(Math.max(2, Math.floor((plot_right - plot_left) / 80)))
   const x_ticks = $derived(x_scale.ticks(n_ticks))
 
+  // Labels cut to fit with an ellipsis: the gutter when wide; when narrow, the plot width,
+  // shared with the flag that follows the label, which keeps up to half of it
+  const fit = (text: string, max_px: number, font: FontSpec) =>
+    ellipsize_to_width(text, max_px, font, 1) ?? ``
+  const row_text = ({ label, flag }: LadderRow) => {
+    const room = narrow ? plot_right - plot_left : gutter - 14
+    const flag_full = flag ? `${narrow ? ` · ` : ``}⚠ ${flag}` : ``
+    const flag_px = measure_text_line(flag_full, FLAG_FONT).width
+    const text = fit(
+      label,
+      narrow && flag ? Math.max(room / 2, room - flag_px) : room,
+      LABEL_FONT,
+    )
+    const flag_room = narrow ? room - measure_text_line(text, LABEL_FONT).width : room
+    return { text, flag_text: flag ? fit(flag_full, flag_room, FLAG_FONT) : `` }
+  }
+
   const fmt = (value: number) => format_num(value, `.6~g`)
   const fmt_sigma = (sigma: number) => format_num(n_sigma * sigma, `.2~r`)
 
@@ -146,17 +169,22 @@
             const fits = name && right - left >= measure_text_line(name, PHASE_FONT).width + 8
             return [{ band, left, right, label: fits ? name : null }]
           })
-          const ticks = row.transitions.flatMap((transition) => {
+          const mid = top + BAND_H / 2
+          const ticks = row.transitions.flatMap((transition, idx) => {
             const { temperature, uncertainty } = transition
             if (!in_window(temperature)) return []
             const spread = n_sigma * (uncertainty ?? 0)
+            const ends = [temperature - spread, temperature + spread]
+            // an end past the window gets no cap, so a cut-off bar doesn't look whole
+            const caps = ends.filter(in_window).map((temp) => `M${x_scale(temp)},${mid - 4}v8`)
             const bar = spread
-              ? [to_px(temperature - spread), to_px(temperature + spread)]
+              ? `M${to_px(ends[0])},${mid}H${to_px(ends[1])}${caps.join(``)}`
               : null
-            return [{ transition, at: x_scale(temperature), bar }]
+            return [{ transition, idx, at: x_scale(temperature), bar }]
           })
           return {
             row,
+            ...row_text(row),
             top,
             bands,
             ticks,
@@ -193,28 +221,22 @@
   })
   // The reference row a row is compared to, none for the reference itself
   const compared_to = (row_idx: number) => (row_idx === reference_row ? null : reference)
+  // Hover info of a band, or of the transition at index transition_idx
   const describe = (
     row_idx: number,
     band: LadderBand | null,
-    transition: LadderTransition | null,
+    transition_idx: number | null = null,
   ): LadderHover => {
     const row = rows[row_idx]
     const ref = compared_to(row_idx)
-    const entered = new Set(row.transitions.map(({ to }) => to))
-    const unknown = ladder_bands(row).filter((range) => range.unknown)
-    // missing: phases the row never enters, unless where it'd enter them is unknown
-    const missing = ref?.transitions.filter(
-      ({ to, temperature }) =>
-        !entered.has(to) &&
-        !unknown.some(({ start, end }) => temperature > start && temperature < end),
-    )
+    const has_transition = transition_idx !== null
     return {
       row,
       row_idx,
       band,
-      transition,
-      delta: ref && transition ? transition_delta(transition, ref) : null,
-      missing: missing ?? [],
+      transition: has_transition ? row.transitions[transition_idx] : null,
+      delta: ref && has_transition ? transition_delta(row, transition_idx, ref) : null,
+      missing: ref ? missing_transitions(row, ref) : [],
     }
   }
   const hover_at = ([px_x, px_y]: Vec2): LadderHover | null => {
@@ -226,9 +248,9 @@
     const [nearest] = shape.ticks
       .filter(({ at }) => dist(at) <= TICK_HIT_PX)
       .toSorted((tick_1, tick_2) => dist(tick_1.at) - dist(tick_2.at))
-    if (nearest) return describe(row_idx, null, nearest.transition)
+    if (nearest) return describe(row_idx, null, nearest.idx)
     const band = shape.bands.find(({ left, right }) => px_x >= left && px_x <= right)?.band
-    return band ? describe(row_idx, band, null) : null
+    return band ? describe(row_idx, band) : null
   }
   const on_mousemove = (event: MouseEvent) => {
     const pos = pointer_pos(event, event.currentTarget as Element)
@@ -256,10 +278,11 @@
       ? `unknown (both lower bounds)`
       : `${bound === `lower` ? `≥ ` : bound === `upper` ? `≤ ` : ``}${format_num(delta, `+.4~g`)} ${temperature_unit}`
   // Spoken description of a transition tick, the tooltip's content for keyboard users
-  const tick_label = (row_idx: number, transition: LadderTransition) => {
-    const ref = compared_to(row_idx)
-    const delta = ref && transition_delta(transition, ref)
-    return `${rows[row_idx].label}: ${transition_name(transition)} at ${temp_text(transition)}${delta && ref ? `, Δ vs ${ref.label} ${delta_text(delta)}` : ``}`
+  const tick_label = (row_idx: number, idx: number) => {
+    const [row, ref] = [rows[row_idx], compared_to(row_idx)]
+    const transition = row.transitions[idx]
+    const delta = ref && transition_delta(row, idx, ref)
+    return `${row.label}: ${transition_name(transition)} at ${temp_text(transition)}${delta && ref ? `, Δ vs ${ref.label} ${delta_text(delta)}` : ``}`
   }
   // Range of a band in words: `1155 – 1941 K`, `below 1155 K`, `above 1941 K`
   const range_text = ({ start, end, below }: LadderBand): string => {
@@ -299,9 +322,6 @@
         >
           <line x1="0" y1="0" x2="0" y2="6" class="hatch" />
         </pattern>
-        <clipPath id="ladder-gutter-{uid}">
-          <rect x="0" y="0" width={Math.max(0, gutter - 6)} {height} />
-        </clipPath>
       </defs>
 
       <g class="grid">
@@ -310,7 +330,7 @@
         {/each}
       </g>
 
-      {#each row_shapes as { row, top, bands, ticks, summary }, row_idx (row.label)}
+      {#each row_shapes as { row, text, flag_text, top, bands, ticks, summary }, row_idx (row.label)}
         <g
           class="ladder-row"
           class:reference={row_idx === reference_row}
@@ -320,28 +340,27 @@
         >
           {#if narrow}
             <text class="row-label" x={plot_left} y={top - 6}
-              >{row.label}{#if row.flag}<tspan class="flag">{` · ⚠ ${row.flag}`}</tspan
-                >{/if}</text
+              >{text}{#if flag_text}<tspan class="flag">{flag_text}</tspan>{/if}<title
+                >{row.label}{row.flag ? ` · ⚠ ${row.flag}` : ``}</title
+              ></text
             >
           {:else}
-            <g clip-path="url(#ladder-gutter-{uid})">
+            <text
+              class="row-label"
+              x={gutter - 10}
+              y={top + BAND_H / 2 - (row.flag ? 5 : 0)}
+              text-anchor="end"
+              dominant-baseline="middle">{text}<title>{row.label}</title></text
+            >
+            {#if flag_text}
               <text
-                class="row-label"
+                class="flag"
                 x={gutter - 10}
-                y={top + BAND_H / 2 - (row.flag ? 5 : 0)}
+                y={top + BAND_H / 2 + 9}
                 text-anchor="end"
-                dominant-baseline="middle">{row.label}<title>{row.label}</title></text
+                dominant-baseline="middle">{flag_text}<title>{row.flag}</title></text
               >
-              {#if row.flag}
-                <text
-                  class="flag"
-                  x={gutter - 10}
-                  y={top + BAND_H / 2 + 9}
-                  text-anchor="end"
-                  dominant-baseline="middle">⚠ {row.flag}<title>{row.flag}</title></text
-                >
-              {/if}
-            </g>
+            {/if}
           {/if}
 
           {#each bands as { band, left, right, label } (band.start)}
@@ -374,7 +393,7 @@
             {/if}
           {/each}
 
-          {#each ticks as { transition, at, bar } (transition.to)}
+          {#each ticks as { transition, idx, at, bar } (transition.temperature)}
             {@const lit = hover?.transition === transition}
             <!-- focus shows the tooltip, so keyboard users get Δ and σ too -->
             <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -384,17 +403,11 @@
               data-to={transition.to}
               role="img"
               tabindex="0"
-              aria-label={tick_label(row_idx, transition)}
-              onfocus={() => set_hover(describe(row_idx, null, transition), [at, top])}
+              aria-label={tick_label(row_idx, idx)}
+              onfocus={() => set_hover(describe(row_idx, null, idx), [at, top])}
               onblur={() => set_hover(null, null)}
             >
-              {#if bar}
-                {@const mid = top + BAND_H / 2}
-                <path
-                  class="error-bar"
-                  d="M{bar[0]},{mid}H{bar[1]}M{bar[0]},{mid - 4}v8M{bar[1]},{mid - 4}v8"
-                />
-              {/if}
+              {#if bar}<path class="error-bar" d={bar} />{/if}
               <line x1={at} x2={at} y1={top - 4} y2={top + BAND_H + 4} />
               {#if transition.lower_bound}
                 <text class="bound-marker" x={at + 3} y={top + BAND_H / 2}>≥</text>
@@ -405,7 +418,7 @@
       {/each}
 
       <g class="reference-lines">
-        {#each reference_lines as { temperature, to } (to)}
+        {#each reference_lines as { temperature, to } (temperature)}
           <line
             x1={x_scale(temperature)}
             x2={x_scale(temperature)}
@@ -471,7 +484,9 @@
                 )}
               </p>
             {:else if !delta && ref}
-              <p class="note">No transition into {name_of(transition.to)} in {ref.label}</p>
+              <p class="note">
+                No matching transition into {name_of(transition.to)} in {ref.label}
+              </p>
             {/if}
             {#if n_sigma && (uncertainty || delta?.sigma)}<small
                 >± {n_sigma}σ standard error</small
@@ -566,6 +581,10 @@
     }
     &.lit line {
       stroke-width: 3.5;
+    }
+    &:focus-visible {
+      outline: 1px solid var(--accent-color, cornflowerblue);
+      outline-offset: 2px;
     }
     .error-bar {
       fill: none;

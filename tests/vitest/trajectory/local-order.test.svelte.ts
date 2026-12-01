@@ -117,6 +117,8 @@ describe(`create_local_order_tracker`, () => {
     const host = $state({ enabled: true, frame_idx: 2 })
     const { tracker, dispose } = track(host, 3) // sweeps frames 1, 3, 5 of 6
     await vi.waitFor(() => expect(tracker.rows).toHaveLength(3))
+    // a finished sweep clears its progress, which marks the rows as the whole series
+    expect(tracker.progress).toBeUndefined()
     // Labels are exact up to the two interface layers (atoms within ~1 shell of it see mixed
     // neighbors): measured |solid fraction - crystal share| <= 0.018, so 0.07 (one of 16 layers
     // plus margin) still fails a classifier that mislabels either phase wholesale

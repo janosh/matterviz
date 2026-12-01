@@ -736,12 +736,17 @@
           <br /><small>{badge_note}</small>
         {/if}
         {#if values.length > labeled}
+          <!-- split values take their split_labels names -->
+          {@const names = legend_labels?.length === values.length ? legend_labels : null}
           <br />
           <!-- numbers formatted like the tile labels, colors verbatim -->
           <small
-            >{values.length > 1 ? `Values` : `Value`}: {values
-              .map((val) =>
-                typeof val === `number` ? format_num(val, tile_props?.float_fmt) : val,
+            >{names ? `` : values.length > 1 ? `Values: ` : `Value: `}{values
+              .map(
+                (val, idx) =>
+                  `${names ? `${names[idx]}: ` : ``}${
+                    typeof val === `number` ? format_num(val, tile_props?.float_fmt) : val
+                  }`,
               )
               .join(`, `)}</small
           >

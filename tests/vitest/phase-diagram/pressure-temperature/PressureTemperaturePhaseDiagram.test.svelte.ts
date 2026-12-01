@@ -463,13 +463,16 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     // own phase ids and data's title: the tooltip names phases from compare_data's list, the
     // legend marks the comparison
     const model_id = (id: string) => `model-${id}`
+    // a metastable line is dash-dotted, and no style.dash makes a ghost look like a data line
     const renamed: PtPhaseDiagramData = {
       ...iron_pt_model,
       title: iron_pt_diagram.title,
       phases: iron_pt_model.phases.map((phase) => ({ ...phase, id: model_id(phase.id) })),
-      boundaries: iron_pt_model.boundaries.map(({ phases: [one, two], ...boundary }) => ({
+      boundaries: iron_pt_model.boundaries.map(({ phases: [one, two], ...boundary }, idx) => ({
         ...boundary,
         phases: [model_id(one), model_id(two)],
+        metastable: idx === 0,
+        style: { dash: `6 4` },
       })),
       special_points: iron_pt_model.special_points?.map((point) => ({
         ...point,
@@ -486,9 +489,10 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     const wrapper = await mount_diagram(bind_props({ on_phase_hover }, state))
     const ghosts = wrapper.querySelectorAll(`.compare .compare-boundary`)
     expect(ghosts).toHaveLength(7)
-    expect([...ghosts].map((path) => path.getAttribute(`stroke-dasharray`))).toEqual(
-      Array(7).fill(`1 4`),
-    )
+    expect([...ghosts].map((path) => path.getAttribute(`stroke-dasharray`))).toEqual([
+      `6 3 1 3`,
+      ...Array(6).fill(`1 4`),
+    ])
     // a compare line is hit-tested like a data line, keyed apart from data's line of that id
     const eps_liquid = iron_pt_model.boundaries.find(({ id }) => id === `epsilon-liquid`)
     const [pressure, temp] = eps_liquid?.points[5] ?? [NaN, NaN]
@@ -572,6 +576,27 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     )
     const diffs = got_nums.map((num, idx) => Math.abs(num - want_nums[idx]))
     expect(Math.max(...diffs)).toBeLessThan(1e-9)
+  })
+
+  test(`compare_data's own special point types get toggleable legend entries`, async () => {
+    const state = $state({ hidden_special_types: [] as PtSpecialPointType[] })
+    const data = { ...iron_pt_diagram, special_points: [] }
+    const wrapper = await mount_diagram(
+      bind_props({ data, compare_data: iron_pt_model }, state),
+    )
+    expect(count(wrapper, `.compare-special-point`)).toBe(3)
+    await fire(
+      wrapper.querySelector(`.legend-item[aria-label="Toggle visibility for Triple point"]`),
+    )
+    expect(state.hidden_special_types).toEqual([`triple`])
+    expect(count(wrapper, `.compare-special-point`)).toBe(0)
+    // the data lines' legend entry follows the special types
+    await fire(
+      wrapper.querySelector(
+        `.legend-item[aria-label="Toggle visibility for Fe (illustrative)"]`,
+      ),
+    )
+    expect(count(wrapper, `.boundary`)).toBe(0)
   })
 
   test(`invalid compare_data shows an error and draws no ghosts`, async () => {

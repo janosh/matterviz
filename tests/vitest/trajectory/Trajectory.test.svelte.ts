@@ -2078,6 +2078,24 @@ describe(`local_order`, () => {
     },
   )
 
+  test(`reports the T plateau only once the property rows finished streaming`, async () => {
+    const run = trajectory_from_frames(frames)
+    const properties = new TrajectoryProperties(run.properties.rows.slice(0, 4), false)
+    const target = mount_trajectory(
+      default_props({
+        trajectory: { ...run, properties },
+        local_order: `solid`,
+        active_pane: `controls`,
+      }),
+    )
+    const plateaus = () => target.textContent?.match(/\w+ plateau/g) ?? []
+    await vi.waitFor(() => expect(plateaus()).toEqual([`fraction plateau`]))
+    // the first half's tail was the transient, not the plateau
+    properties.push(run.properties.rows.slice(4))
+    properties.finish()
+    await vi.waitFor(() => expect(plateaus()).toEqual([`T plateau`, `fraction plateau`]))
+  })
+
   test(`warns that a fully melted run's T plateau is no melting point`, async () => {
     const melting = synthetic_coexistence_frames({ ...SLAB, solid_end: 0 })
     const target = mount_trajectory(
