@@ -862,20 +862,63 @@ describe(`Bands component`, () => {
     expect(counts).toEqual([2, 2])
   })
 
-  it(`experimental difference mode: ω_model − ω_exp around a zero line`, async () => {
-    const plot = await mount_plot({ ...experimental_props, experimental_mode: `difference` })
-    // no band lines, one marker per measured point on the path, with the measured 1σ
-    expect(line_count()).toBe(0)
-    expect(plot.querySelectorAll(`path.marker`)).toHaveLength(2)
-    expect(plot.querySelectorAll(`path.error-bars`)).toHaveLength(1)
-    const zero_y = Number(plot.querySelector(`.difference-zero-line`)?.getAttribute(`y1`))
-    expect(zero_y).toBeGreaterThan(0)
-    const [on_band, below] = [0, 1].map((idx) => marker_position(plot, idx))
-    // Δ = 0 sits on the zero line, Δ = −0.1 below it (larger pixel y)
-    expect(Math.abs(on_band.y - zero_y)).toBeLessThan(1e-9)
-    expect(below.y).toBeGreaterThan(zero_y + 1)
-    expect(plot.querySelector(`.y-axis`)?.textContent).toMatch(/ωmodel − ωexp \(THz\)/)
-  })
+  // one model, or two side by side (with_lattice twice: equal Δ at each measured point)
+  it.each([
+    [1, { '': with_lattice }],
+    [2, { first: with_lattice, second: with_lattice }],
+  ])(
+    `experimental difference mode: ω_model − ω_exp of %i model(s) around a zero line`,
+    async (n_models, band_structs) => {
+      const plot = await mount_plot({
+        ...experimental_props,
+        band_structs,
+        experimental_mode: `difference`,
+        y_axis: { label: `Magnon energy` }, // names the dispersion, not its deviations
+      })
+      // no band lines, one marker per model and measured point on the path
+      expect(line_count()).toBe(0)
+      expect(plot.querySelectorAll(`path.marker`)).toHaveLength(2 * n_models)
+      const zero_y = Number(plot.querySelector(`.difference-zero-line`)?.getAttribute(`y1`))
+      expect(zero_y).toBeGreaterThan(0)
+      const [on_band, below] = [0, 1].map((idx) => marker_position(plot, idx))
+      // Δ = 0 sits on the zero line, Δ = −0.1 below it (larger pixel y)
+      expect(Math.abs(on_band.y - zero_y)).toBeLessThan(1e-9)
+      expect(below.y).toBeGreaterThan(zero_y + 1)
+      expect(plot.querySelector(`.y-axis`)?.textContent).toMatch(/ωmodel − ωexp \(THz\)/)
+      // the measured 1σ once, as a box around zero per measured point in one path, instead of
+      // an error bar on every model's marker
+      expect(plot.querySelectorAll(`path.error-bars`)).toHaveLength(0)
+      const bands = plot.querySelectorAll(`path.difference-sigma-band`)
+      expect(bands).toHaveLength(1)
+      const boxes = [
+        ...(bands[0].getAttribute(`d`) ?? ``).matchAll(
+          /M(?<left>[^,]+),(?<top>[^h]+)h(?<width>[^V]+)V(?<bottom>[^h]+)h/g,
+        ),
+      ].map(({ groups }) =>
+        Object.fromEntries(
+          Object.entries(groups ?? {}).map(([key, val]) => [key, Number(val)]),
+        ),
+      )
+      expect(boxes).toHaveLength(2)
+      const [{ left, top, width: box_width, bottom }, { top: wide_top }] = boxes
+      expect(Math.abs((top + bottom) / 2 - zero_y)).toBeLessThan(1e-9)
+      // σ = 0.05 and 0.1 THz: the second box twice as tall
+      expect(Math.abs((zero_y - wide_top) / (zero_y - top) - 2)).toBeLessThan(1e-9)
+      // the models' markers of one measured point sit side by side, `step` pixels apart around
+      // the point's own x (the box centre), at one y: an offset in pixels, not in the data
+      const step = (box_width - 8) / Math.max(1, n_models - 1)
+      if (n_models === 1) expect(step).toBe(0)
+      else expect(step > 0 && step <= 5).toBe(true)
+      const group = Array.from({ length: n_models }, (_, model_idx) =>
+        marker_position(plot, 2 * model_idx),
+      )
+      for (const [rank, { x, y }] of group.entries()) {
+        const expected_x = left + box_width / 2 + (rank - (n_models - 1) / 2) * step
+        expect(Math.abs(x - expected_x)).toBeLessThan(1e-9)
+        expect(y).toBe(on_band.y)
+      }
+    },
+  )
 
   // oxfmt-ignore
   it.each<[string, Partial<ComponentProps<typeof Bands>>, string]>([

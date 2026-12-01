@@ -703,6 +703,110 @@ describe(`model deviations from measured points`, () => {
     )
   })
 
+  // A non-reciprocal magnon: the field-polarized ferromagnetic chain with a Dzyaloshinskii–
+  // Moriya vector along the field, ω(q) = 2JS(1 − cos qa) + 2DS sin qa + gμ_B·B from linear
+  // spin-wave theory (meV: J = 1, D/J = 0.2, S = 1, g = 2, B = 1 T), so ω(q) ≠ ω(−q). Along
+  // −X→Γ→X (ξ = −½…½, 10 steps a branch), its "measured" points are the model's own at every
+  // ξ/0.05 plus a seeded noise of amplitude σ = 0.05.
+  describe(`non-reciprocal magnons (DMI)`, () => {
+    const [exchange, dmi, spin, zeeman, sigma] = [1, 0.2, 1, 0.1158, 0.05]
+    const omega = (xi: number, chirality = 1) =>
+      2 * exchange * spin * (1 - Math.cos(2 * Math.PI * xi)) +
+      chirality * 2 * dmi * spin * Math.sin(2 * Math.PI * xi) +
+      zeeman
+    const path_xi = [...Array(11).keys(), ...Array(11).keys()].map(
+      (step, idx) => (idx < 11 ? -0.5 : 0) + step / 20,
+    )
+    // one band per chirality (of two, they cross at Γ and X), by band or sorted by frequency
+    const chain = (chiralities: number[], sorted = false): BaseBandStructure => {
+      const by_band = chiralities.map((chirality) => path_xi.map((xi) => omega(xi, chirality)))
+      const by_frequency = by_band.map((_, rank) =>
+        path_xi.map(
+          (_xi, idx) =>
+            by_band.map((band) => band[idx]).toSorted((lhs, rhs) => lhs - rhs)[rank],
+        ),
+      )
+      return {
+        ...path_struct(
+          path_xi.map((xi): Vec3 => [xi, 0, 0]),
+          [
+            [0, 10],
+            [11, 21],
+          ],
+        ),
+        nb_bands: chiralities.length,
+        bands: sorted ? by_frequency : by_band,
+      }
+    }
+    const measured_xi = Array.from({ length: 21 }, (_, idx) => (idx - 10) / 20)
+    const noise = measured_xi.map((_, idx) => sigma * Math.sin(12.9898 * (idx + 1)))
+    const mean_square = (values: number[]) =>
+      values.reduce((sum, val) => sum + val ** 2, 0) / values.length
+    // `time_reversal` as Bands passes it: on for symmetry `crystal`, off for `none`
+    const deviation_of = (
+      magnons: BaseBandStructure,
+      xis: number[],
+      frequencies: number[],
+      time_reversal: boolean,
+    ) => {
+      const at_q = xis.map((xi): Vec3 => [xi, 0, 0])
+      const positions = x_positions_of(magnons)
+      const landed = project_experimental(magnons, recip, at_q, [], positions, {
+        time_reversal,
+      })
+      const models = [{ label: `LSWT`, band_struct: magnons }]
+      const [deviation] = model_deviations(
+        models,
+        landed,
+        { qpoints: at_q, frequencies },
+        positions,
+      )
+      return { landed, deviation }
+    }
+    const frequencies = measured_xi.map((xi, idx) => omega(xi) + noise[idx])
+
+    test(`as given (symmetry none) the RMS is the noise, folded onto −q (crystal) it is 2DS`, () => {
+      const as_given = deviation_of(chain([1]), measured_xi, frequencies, false)
+      // each point once, but Γ at the joint once and the zone boundary at both path ends
+      expect(as_given.landed).toHaveLength(23)
+      expect(as_given.deviation.overall?.count).toBe(21)
+      const noise_rms = Math.sqrt(mean_square(noise))
+      expect(Math.abs((as_given.deviation.overall?.rms ?? NaN) - noise_rms)).toBeLessThan(
+        1e-14,
+      )
+
+      // with q → −q each point also lands at its mirror image, against ω(−q) = ω(q) −
+      // 4DS sin qa there: the measured dispersion's own asymmetry reads as model error
+      const folded = deviation_of(chain([1]), measured_xi, frequencies, true)
+      expect(folded.landed).toHaveLength(41)
+      const mirrored = measured_xi.map((xi, idx) => {
+        const asymmetry = 4 * dmi * spin * Math.sin(2 * Math.PI * xi)
+        return (noise[idx] ** 2 + (asymmetry + noise[idx]) ** 2) / 2
+      })
+      const folded_rms = Math.sqrt(mirrored.reduce((sum, val) => sum + val, 0) / 21)
+      expect(Math.abs((folded.deviation.overall?.rms ?? NaN) - folded_rms)).toBeLessThan(1e-14)
+      expect(Number(noise_rms.toFixed(4))).toBe(0.0364)
+      expect(Number(folded_rms.toFixed(4))).toBe(0.3911) // ≈ 2DS = 0.4, 11× the noise
+    })
+
+    // both chiral domains measured: the modes at one q take one band each in frequency order,
+    // whichever way the model's crossing bands are stored
+    test.each([false, true])(
+      `crossing bands (sorted by frequency: %s) match in order`,
+      (sorted) => {
+        const both_xi = [...measured_xi, ...measured_xi]
+        const both = [
+          ...frequencies,
+          ...measured_xi.map((xi, idx) => omega(xi, -1) - noise[idx]),
+        ]
+        const { deviation } = deviation_of(chain([1, -1], sorted), both_xi, both, false)
+        expect(deviation.overall?.count).toBe(42)
+        const noise_rms = Math.sqrt(mean_square(noise))
+        expect(Math.abs((deviation.overall?.rms ?? NaN) - noise_rms)).toBeLessThan(1e-14)
+      },
+    )
+  })
+
   test(`band_sampler interpolates every band linearly and clamps past the branch ends`, () => {
     const sample = band_sampler(model, x_positions)
     expect(sample(`branch:0`, 0.375)).toEqual([1.5, 10])

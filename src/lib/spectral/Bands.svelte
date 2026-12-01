@@ -187,7 +187,8 @@
     experimental?: ExperimentalDispersion
     // `difference` plots each band structure's ω_model − ω_exp at the measured points (the
     // measured modes at a q matched one-to-one to its bands, see model_deviations) around a
-    // zero line instead of the dispersion
+    // zero line instead of the dispersion: the band structures' markers at one measured point
+    // side by side, the measured ±1σ as a shaded box around zero
     experimental_mode?: `absolute` | `difference`
     // Each band structure's deviation from `experimental` in the data unit (read-only output)
     experimental_deviations?: ModelDeviation[]
@@ -783,16 +784,47 @@
     css_var: [`--bands-experimental-color`, `--text-color`],
     fallback: () => (is_dark_mode(wrapper) ? `white` : `black`),
   })
-  // the measured points (absolute mode), or per band structure its ω_model − ω_exp (axis
-  // unit) at the points it covers, coloured as its bands (difference mode); 1σ error bars
+  // Difference mode draws every band structure's Δ at one measured point side by side: the plot
+  // width (px) sets how far apart, so neighbouring measured points' groups stay apart
+  let plot_width = $state(0)
+  $effect(() => {
+    if (!wrapper || !show_difference) return
+    const observer = new ResizeObserver(([entry]) => {
+      plot_width = entry.contentRect.width
+    })
+    observer.observe(wrapper)
+    return () => observer.disconnect()
+  })
+  // the band structures with a Δ at some measured point, and the pixels between neighbours of
+  // one point's group: at most DODGE_MAX_PX, less where the measured points are closer than
+  // their groups are wide (0 for one band structure, or before the plot is measured)
+  const DODGE_MAX_PX = 5
+  const difference_dodge = $derived.by((): { models: number[]; step: number } => {
+    const { points, deviations } = experimental_overlay
+    const models = [...deviations.keys()].filter((model_idx) =>
+      deviations[model_idx].deltas.some((delta) => delta !== null),
+    )
+    if (!show_difference || models.length < 2) return { models, step: 0 }
+    const [x_min, x_max] = x_range
+    const { l: pad_left = 0, r: pad_right = 0 } = resolved_padding ?? {}
+    const px_per_x = Math.max(0, plot_width - pad_left - pad_right) / (x_max - x_min || 1)
+    // the closest two measured points apart on the path (one point's modes share an x)
+    const x_sorted = points.map(({ x }) => x).toSorted((lhs, rhs) => lhs - rhs)
+    const gaps = x_sorted
+      .map((x, idx) => x - (x_sorted[idx - 1] ?? x))
+      .filter((gap) => gap > 1e-9 * (x_max - x_min))
+    const group_px = 0.8 * Math.min(...gaps) * px_per_x // Infinity for one measured x
+    return { models, step: Math.min(DODGE_MAX_PX, group_px / models.length) }
+  })
+  // the measured points (absolute mode) with 1σ error bars, or per band structure its
+  // ω_model − ω_exp (axis unit) at the points it covers, coloured as its bands (difference
+  // mode): those carry no error bars (every model's would repeat the measured σ, drawn once
+  // around zero instead, see difference_sigma_path) and sit side by side by a pixel offset
+  // that leaves their data x, and so the tooltip, alone
   let experimental_series = $derived.by((): DataSeries[] => {
     const { parsed, points, deviations } = experimental_overlay
     if (!parsed || points.length === 0) return []
     const { frequencies, uncertainties } = parsed
-    const errors = (idxs: number[]) =>
-      uncertainties
-        ? convert_band_values(idxs.map((idx) => uncertainties[points[idx].q_idx]))
-        : undefined
     if (!show_difference) {
       return [
         {
@@ -800,7 +832,9 @@
           label: parsed.label,
           x: points.map(({ x }) => x),
           y: convert_band_values(points.map(({ q_idx }) => frequencies[q_idx])),
-          y_error: errors([...points.keys()]),
+          y_error: uncertainties
+            ? convert_band_values(points.map(({ q_idx }) => uncertainties[q_idx]))
+            : undefined,
           markers: `points`,
           point_style: {
             symbol_type: `Circle`,
@@ -813,35 +847,40 @@
         },
       ]
     }
-    return deviations.flatMap(({ label, deltas }, model_idx) => {
+    const { models, step } = difference_dodge
+    return models.map((model_idx, rank) => {
+      const { label, deltas } = deviations[model_idx]
       const covered = deltas.flatMap((delta, idx) => (delta === null ? [] : [{ delta, idx }]))
-      if (covered.length === 0) return []
       const point_idx = covered.map(({ idx }) => idx)
-      return [
-        {
-          id: JSON.stringify([`difference`, label]),
-          label: `${label}${rms_suffix.get(label) ?? ``}`,
-          x: point_idx.map((idx) => points[idx].x),
-          y: convert_band_values(covered.map(({ delta }) => delta)),
-          y_error: errors(point_idx),
-          markers: `points`,
-          point_style: { fill: plot_color(model_idx), radius: 3 },
-          metadata: point_idx.map((experimental_point) => ({ experimental_point, model_idx })),
-        },
-      ]
+      return {
+        id: JSON.stringify([`difference`, label]),
+        label: `${label}${rms_suffix.get(label) ?? ``}`,
+        x: point_idx.map((idx) => points[idx].x),
+        y: convert_band_values(covered.map(({ delta }) => delta)),
+        point_offset: { x: (rank - (models.length - 1) / 2) * step, y: 0 },
+        markers: `points`,
+        // smaller where the groups are tight (a narrow plot)
+        point_style: { fill: plot_color(model_idx), radius: clamp(1.75 + step / 4, 2, 3) },
+        metadata: point_idx.map((experimental_point) => ({ experimental_point, model_idx })),
+      }
     })
   })
-  // difference mode: the deviations and their error bars, with zero (the measurement) in view
+  // difference mode: the measured ±1σ per point on the path (axis unit), around zero
+  const difference_sigmas = $derived.by((): { x: number; sigma: number }[] => {
+    const { parsed, points } = experimental_overlay
+    const uncertainties = parsed?.uncertainties
+    if (!show_difference || !uncertainties) return []
+    const sigmas = convert_band_values(points.map(({ q_idx }) => uncertainties[q_idx]))
+    return points.map(({ x }, idx) => ({ x, sigma: sigmas[idx] }))
+  })
+  // difference mode: the deviations and the measured ±1σ, with zero (the measurement) in view
   let difference_range = $derived.by((): Vec2 | undefined => {
     if (!show_difference) return undefined
-    const { parsed, points, deviations } = experimental_overlay
-    const values = deviations.flatMap(({ deltas }) =>
-      deltas.flatMap((delta, idx) => {
-        const sigma = parsed?.uncertainties?.[points[idx].q_idx] ?? 0
-        return delta === null ? [] : [delta - sigma, delta + sigma]
-      }),
+    const deltas = experimental_overlay.deviations.flatMap((deviation) =>
+      deviation.deltas.filter((delta) => delta !== null),
     )
-    const [lo, hi] = convert_band_values(array_extent([0, ...values]))
+    const sigmas = difference_sigmas.flatMap(({ sigma }) => [-sigma, sigma])
+    const [lo, hi] = array_extent([0, ...convert_band_values(deltas), ...sigmas])
     const pad = (hi - lo || 1) * 0.05
     return [lo - pad, hi + pad]
   })
@@ -876,14 +915,17 @@
   let y_range = $derived(raw_y_range && (convert_band_values(raw_y_range) as Vec2))
 
   const internal_y_axis = $derived<AxisConfig>({
-    label: show_difference
-      ? band_type === `phonon`
-        ? `ω<sub>model</sub> − ω<sub>exp</sub> (${frequency_unit_label(axis_unit)})`
-        : `E<sub>model</sub> − E<sub>exp</sub> (eV)`
-      : spectral_value_label(band_type === `phonon`, axis_unit),
+    label: spectral_value_label(band_type === `phonon`, axis_unit),
     format: `.2f`,
     ...y_axis,
-    // a caller's range (e.g. BandsAndDos' shared one) spans frequencies, not deviations
+    // a caller's label and range (e.g. BandsAndDos' shared one) are of frequencies, not
+    // deviations
+    ...(show_difference && {
+      label:
+        band_type === `phonon`
+          ? `ω<sub>model</sub> − ω<sub>exp</sub> (${frequency_unit_label(axis_unit)})`
+          : `E<sub>model</sub> − E<sub>exp</sub> (eV)`,
+    }),
     range: show_difference ? difference_range : (y_axis?.range ?? y_range),
   })
 
@@ -1304,7 +1346,28 @@
         {/if}
       {/if}
 
-      <!-- Difference mode: the measurement as a zero line -->
+      <!-- Difference mode: the measurement as a zero line, its ±1σ a box around it at each
+      measured point (as wide as the point's group of markers), all in one path -->
+      {#if difference_sigmas.length > 0}
+        {@const half_width =
+          ((difference_dodge.models.length - 1) / 2) * difference_dodge.step + 4}
+        <path
+          class="difference-sigma-band"
+          d={difference_sigmas
+            .map(({ x, sigma }) => {
+              const [left, top, bottom] = [
+                x_scale_fn(x) - half_width,
+                y_scale_fn(sigma),
+                y_scale_fn(-sigma),
+              ]
+              return `M${left},${top}h${2 * half_width}V${bottom}h${-2 * half_width}Z`
+            })
+            .join(``)}
+          fill="var(--bands-difference-sigma-color, var(--text-color))"
+          opacity="var(--bands-difference-sigma-opacity, 0.15)"
+          pointer-events="none"
+        />
+      {/if}
       {#if show_difference && Number.isFinite(y_scale_fn(0))}
         <line
           class="difference-zero-line"

@@ -93,7 +93,7 @@ For gapped electronic structures, `Bands` automatically annotates VBM/CBM and th
 
 ### Measured Dispersions (Inelastic Neutron Scattering)
 
-Pass `experimental` to overlay measured points `(q, ω, σ)` with error bars, e.g. phonon dispersions from inelastic neutron scattering. Their q-points are reduced coordinates in the reciprocal basis of `cell`: `'primitive'` (the band structure's own), `'conventional'` (the conventional cell found by a symmetry analysis of `structure`) or a transformation matrix. Each point is matched to the band path through the crystal's point group, so `[ξ, 0, 0]` data land on a path that runs Γ→X along `[0, ξ, 0]`. Set `symmetry: 'none'` to match each q-point only as given, without point-group images or q → −q, for magnons in magnetically ordered or non-reciprocal (Dzyaloshinskii–Moriya) systems where ω(q) ≠ ω(−q). Points that land nowhere on the path are dropped with a notice. The measured modes at one q-point match a model's bands there one-to-one, in frequency order, at least summed squared deviation. Each model's RMS deviation joins its legend label, the tooltip of a measured point lists every model's deviation and its RMS over that path stretch, and `experimental_mode="difference"` (or Measured under Path in the controls) plots ω<sub>model</sub> − ω<sub>exp</sub> around a zero line. `bind:experimental_deviations` hands out the per-stretch RMS for tables.
+Pass `experimental` to overlay measured points `(q, ω, σ)` with error bars, e.g. phonon dispersions from inelastic neutron scattering. Their q-points are reduced coordinates in the reciprocal basis of `cell`: `'primitive'` (the band structure's own), `'conventional'` (the conventional cell found by a symmetry analysis of `structure`) or a transformation matrix. Each point is matched to the band path through the crystal's point group, so `[ξ, 0, 0]` data land on a path that runs Γ→X along `[0, ξ, 0]`. Set `symmetry: 'none'` to match each q-point only as given, without point-group images or q → −q, for magnons in magnetically ordered or non-reciprocal (Dzyaloshinskii–Moriya) systems where ω(q) ≠ ω(−q). Points that land nowhere on the path are dropped with a notice. The measured modes at one q-point match a model's bands there one-to-one, in frequency order, at least summed squared deviation. Each model's RMS deviation joins its legend label, the tooltip of a measured point lists every model's deviation and its RMS over that path stretch, and `experimental_mode="difference"` (or Measured under Path in the controls) plots ω<sub>model</sub> − ω<sub>exp</sub> around a zero line, the models' markers at one measured point side by side and the measured ±1σ as a shaded box around zero. `bind:experimental_deviations` hands out the per-stretch RMS for tables.
 
 The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ→X and Γ→L with seeded Gaussian noise, written along `[ξ, 0, 0]` and `[ξ, ξ, −ξ]` of the conventional cubic cell in meV. They are not experimental data.
 
@@ -183,6 +183,78 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
     </tbody>
   </table>
 {/if}
+```
+
+#### Non-Reciprocal Magnons (`symmetry: 'none'`)
+
+A Dzyaloshinskii–Moriya interaction makes magnons non-reciprocal: for a field-polarized ferromagnetic chain, linear spin-wave theory gives `ω(q) = 2JS(1 − cos qa) + 2DS sin qa + gμ_B B`, so `ω(q) ≠ ω(−q)`. With `symmetry: 'none'` each point stays at its own q, and only the model with DMI fits. The default `'crystal'` would also land every point at −q, where the dispersion's own asymmetry of up to `4DS` reads as model error. The points are again **synthetic** (the DMI model plus seeded noise).
+
+```svelte example
+<script lang="ts">
+  import { Bands } from 'matterviz'
+  import type { BaseBandStructure, ExperimentalDispersion } from 'matterviz'
+
+  // meV: J = 1, D/J = 0.2, S = 1, g = 2, B = 1 T
+  const [exchange, spin, zeeman, sigma] = [1, 1, 0.1158, 0.05]
+  const thz_to_mev = 4.135667696
+  const omega = (xi: number, dmi: number) =>
+    2 * exchange * spin * (1 - Math.cos(2 * Math.PI * xi)) +
+    2 * dmi * spin * Math.sin(2 * Math.PI * xi) +
+    zeeman
+  // −X → Γ → X of a chain along x (a = 4 Å), Γ repeated at the joint of the two branches
+  const n_steps = 50
+  const path_xi = [-0.5, 0].flatMap((start) =>
+    Array.from({ length: n_steps + 1 }, (_, idx) => start + idx / (2 * n_steps)),
+  )
+  const recip = (2 * Math.PI) / 4
+  const spin_waves = (dmi: number): BaseBandStructure => ({
+    type: 'phonon', // bosonic modes in THz, shown in meV
+    qpoints: path_xi.map((xi) => ({
+      label: xi === 0 ? 'Γ' : xi === -0.5 ? '−X' : xi === 0.5 ? 'X' : null,
+      frac_coords: [xi, 0, 0],
+    })),
+    branches: [
+      { start_index: 0, end_index: n_steps, name: '−X-Γ' },
+      { start_index: n_steps + 1, end_index: 2 * n_steps + 1, name: 'Γ-X' },
+    ],
+    labels_dict: { '−X': [-0.5, 0, 0], Γ: [0, 0, 0], X: [0.5, 0, 0] },
+    distance: path_xi.map((xi) => (xi + 0.5) * recip),
+    nb_bands: 1,
+    bands: [path_xi.map((xi) => omega(xi, dmi) / thz_to_mev)], // data unit: THz
+    recip_lattice: [
+      [recip, 0, 0],
+      [0, recip, 0],
+      [0, 0, recip],
+    ],
+  })
+  const band_structs = {
+    'With DMI (D/J = 0.2)': spin_waves(0.2),
+    'Heisenberg (D = 0)': spin_waves(0),
+  }
+
+  // SYNTHETIC "measurement": the DMI model + seeded noise at ξ = −0.45 … 0.45
+  let seed = 7
+  const uniform = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+  const gaussian = () =>
+    Math.sqrt(-2 * Math.log(uniform())) * Math.cos(2 * Math.PI * uniform())
+  const measured_xi = Array.from({ length: 19 }, (_, idx) => (idx - 9) / 20)
+  const magnons: ExperimentalDispersion = {
+    label: 'Synthetic INS',
+    qpoints: measured_xi.map((xi) => [xi, 0, 0]),
+    frequencies: measured_xi.map((xi) => omega(xi, 0.2) + sigma * gaussian()),
+    uncertainties: measured_xi.map(() => sigma),
+    unit: 'meV',
+    symmetry: 'none',
+  }
+</script>
+
+<Bands
+  {band_structs}
+  experimental={magnons}
+  units="meV"
+  y_axis={{ label: 'Magnon energy (meV)' }}
+  show_controls
+/>
 ```
 
 ### Path Alignment Modes (`strict`, `intersection`, `union`)
