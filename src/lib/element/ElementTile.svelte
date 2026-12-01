@@ -67,34 +67,51 @@
   } = $props()
 
   // Segment, value-label and badge CSS classes of every split layout (SPLIT_LAYOUTS in
-  // helpers.ts says which segment counts each one serves). The badge takes a spot no value
-  // label holds: top-right unless a label sits there. Triangular labels sit mid-edge, so
-  // its corners are free up to ~6-character top labels.
+  // helpers.ts says which segment counts each one serves). `rooms`: characters each label
+  // fits at full size before it shrinks (default 7, the tile width; a bold digit is at most
+  // ~0.6em, 10.8cqw at 18cqw). Labels sharing a row split it. The badge takes a spot no label
+  // holds (default top-right); `crowded` is [index, room] of a label sharing its row, which
+  // shrinks to stay clear of a two-character badge (left of 71cqw).
   const SPLIT_CLASSES: Record<
     SplitLayout,
-    { segments: string[]; positions: string[]; badge?: string }
+    {
+      segments: string[]
+      positions: string[]
+      rooms?: number[]
+      badge?: string
+      crowded?: [number, number]
+    }
   > = {
     diagonal: {
       segments: [`diagonal-top`, `diagonal-bottom`],
       positions: [`top-left`, `bottom-right`],
+      crowded: [0, 5.5],
     },
     horizontal: {
       segments: [`horizontal-top`, `horizontal-middle`, `horizontal-bottom`],
       positions: [`bar-top-left`, `bar-middle-right`, `bar-bottom-left`],
+      crowded: [0, 5.5],
     },
+    // labels run up their stripes (rotated), so each fits its own stripe at full size and the
+    // badge sits bottom-left under the left one
     vertical: {
       segments: [`vertical-left`, `vertical-middle`, `vertical-right`],
       positions: [`bar-left-top`, `bar-middle-bottom`, `bar-right-top`],
-      badge: `badge-top-center`,
+      badge: `badge-bottom-left`,
+      crowded: [0, 6],
     },
     quadrant: {
       segments: [`tl`, `tr`, `bl`, `br`].map((pos) => `quadrant-${pos}`),
       positions: [`tl`, `tr`, `bl`, `br`].map((pos) => `value-quadrant-${pos}`),
+      rooms: [4, 4, 4, 4],
       badge: `badge-right-center`,
     },
+    // the top label is centered, so a top-right badge leaves it half the width
     triangular: {
       segments: [`top`, `right`, `bottom`, `left`].map((pos) => `triangle-${pos}`),
       positions: [`top`, `right`, `bottom`, `left`].map((pos) => `triangle-${pos}-pos`),
+      rooms: [7, 4, 7, 4],
+      crowded: [0, 3.5],
     },
   }
   const MAX_SEGMENTS = Math.max(...Object.keys(SPLIT_LAYOUTS).map(Number))
@@ -157,6 +174,11 @@
     return SPLIT_CLASSES[default_layout]
   })
   const badge_spec = $derived(resolve_badge(badge))
+  // characters label idx fits at full size (see SPLIT_CLASSES)
+  const label_room = (idx: number): number => {
+    const { rooms, crowded } = layout_config ?? {}
+    return badge_spec && crowded?.[0] === idx ? crowded[1] : (rooms?.[idx] ?? 7)
+  }
 </script>
 
 <svelte:element
@@ -204,6 +226,7 @@
             class={[`value multi-value`, layout_config.positions[idx]]}
             style:color={text_color ?? auto_text_color(segment_colors[idx])}
             style:--value-chars={label.length}
+            style:--value-room={label_room(idx)}
           >
             {label}
           </span>
@@ -326,10 +349,9 @@
     top: 3cqw;
     right: 3cqw;
   }
-  .badge-top-center {
-    top: 3cqw;
-    left: 50%;
-    transform: translateX(-50%);
+  .badge-bottom-left {
+    bottom: 3cqw;
+    left: 3cqw;
   }
   .badge-right-center {
     top: 50%;
@@ -339,9 +361,11 @@
   /* Multi-value positioning */
   .multi-value {
     position: absolute;
-    /* labels past 7 characters (e.g. 0.0000899) shrink to a 7-character width; at 18cqw and
-       ~0.65em per bold digit, ~8 fit between the 4cqw corner insets */
-    font-size: calc(var(--elem-multi-value-font-size, 18cqw) * min(1, 7 / var(--value-chars)));
+    /* labels longer than their room (in characters, set per label; e.g. 0.0000899 past 7)
+       shrink to fit it */
+    font-size: calc(
+      var(--elem-multi-value-font-size, 18cqw) * min(1, var(--value-room) / var(--value-chars))
+    );
     font-weight: 600;
     z-index: var(--elem-multi-value-z-index, 2);
   }
@@ -377,19 +401,24 @@
     bottom: 8cqw;
     left: 4cqw;
   }
-  /* 3-value vertical bar positions */
+  /* 3-value vertical bar positions: centered in their stripes, reading bottom-to-top */
+  .bar-left-top,
+  .bar-middle-bottom,
+  .bar-right-top {
+    writing-mode: vertical-rl;
+    transform: translateX(-50%) rotate(180deg);
+  }
   .bar-left-top {
     top: 4cqw;
-    left: 8cqw;
+    left: 16.67%;
   }
   .bar-middle-bottom {
     bottom: 4cqw;
     left: 50%;
-    transform: translateX(-50%);
   }
   .bar-right-top {
     top: 4cqw;
-    right: 8cqw;
+    left: 83.33%;
   }
   /* 4-value triangular positions (tips meet in center) */
   .triangle-top-pos {

@@ -34,7 +34,7 @@
   import type { MissingCellStyle } from '#lib/heatmap-matrix/index.ts'
   import { type ScaleContext, TableInset } from './index.ts'
   import SplitLegend from './SplitLegend.svelte'
-  import { TILE_PLOT_GRID, tile_plot_marks } from './tile-plots.ts'
+  import { dumbbell_lines, TILE_PLOT_GRID, tile_plot_marks } from './tile-plots.ts'
   import type { TileMark, TilePlotConfig, TilePlotData } from './tile-plots.ts'
 
   // a tile's heat value: scalar or 1-4-segment array of numbers/colors
@@ -610,6 +610,7 @@
         <ColorBar
           color_scale={color_bar_ramp?.color_scale}
           tick_labels={3}
+          extend_range={false}
           tick_side="primary"
           bar_style="width: 100%;"
           {...color_bar}
@@ -735,6 +736,10 @@
         {#if badge_note}
           <br /><small>{badge_note}</small>
         {/if}
+        <!-- dumbbell tiles: the anchor and each lane's value, named like the legend -->
+        {#each dumbbell_lines(tile_plots[element.symbol], legend_labels ?? undefined, tile_props?.float_fmt) as line, idx (idx)}
+          <br /><small>{line}</small>
+        {/each}
         {#if values.length > labeled}
           <!-- split values take their split_labels names -->
           {@const names = legend_labels?.length === values.length ? legend_labels : null}
@@ -803,6 +808,10 @@
     }
     .markers {
       stroke-width: calc(2 * var(--stroke));
+    }
+    /* dumbbell dots (marks after an anchor tick) stand out from their lines */
+    .anchor ~ .markers {
+      stroke-width: calc(3 * var(--stroke));
     }
     .bars {
       fill: currentColor;

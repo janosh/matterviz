@@ -1,4 +1,4 @@
-import { tile_plot_marks } from '#lib/periodic-table/tile-plots.ts'
+import { dumbbell_lines, tile_plot_marks } from '#lib/periodic-table/tile-plots.ts'
 import { describe, expect, test } from 'vite-plus/test'
 
 type Args = Parameters<typeof tile_plot_marks>
@@ -279,6 +279,47 @@ describe(`tile_plot_marks`, () => {
     ])
   })
 
+  // relative: x is value - anchor, so a ±20 error on a 1000-scale anchor spans a fifth of the
+  // tile, not 1/50 as on an absolute [0, 1000] axis; the auto range is symmetric (anchor
+  // mid-tile) and an explicit one is in difference units
+  test(`relative dumbbells: anchor ticks mid-tile, lines span value - anchor`, () => {
+    const plots = {
+      Fe: { anchor: 1000, values: [1020, 900] },
+      Cu: { anchor: 10, values: [5, null] },
+    }
+    const { marks, axes } = tile_plot_marks(plots, { relative: true })
+    expect(axes.Fe?.x).toEqual([-100, 100])
+    expect(marks.Fe).toEqual([
+      { kind: `anchor`, d: `M500 50l0 900` },
+      { kind: `line`, d: `M500 250l100 0M500 750L0 750` },
+      { kind: `markers`, d: `M600 250h0M0 750h0` },
+    ])
+    expect(marks.Cu?.[0]).toEqual({ kind: `anchor`, d: `M500 50l0 900` })
+    // explicit difference range: -100 clamps to the left edge with a chevron
+    const clipped = tile_plot_marks(plots, { relative: true, x_range: [-50, 50] }).marks.Fe
+    expect(clipped?.at(-1)).toEqual({ kind: `clipped`, d: `M40 710L0 750L40 790` })
+    expect(clipped?.find(({ kind }) => kind === `markers`)?.d).toBe(`M700 250h0`)
+  })
+
+  // the anchor, then each lane's value and signed difference, named by labels or lane number
+  test.each<[string, Parameters<typeof dumbbell_lines>, string[]]>([
+    [
+      `labelled lanes`,
+      [{ anchor: 1811, values: [1825.2, 2036, null] }, [`A`, `B`, `C`]],
+      [`Reference: 1.81k`, `A: 1.83k (+14.2)`, `B: 2.04k (+225)`, `C: n/a`],
+    ],
+    [
+      `unlabelled lanes, float_fmt`,
+      [{ anchor: 10, values: [7.5] }, undefined, `.2f`],
+      [`Reference: 10.00`, `Lane 1: 7.50 (−2.50)`],
+    ],
+    [`no anchor`, [{ anchor: null, values: [3] }], [`Reference: n/a`, `Lane 1: 3`]],
+    [`a histogram`, [{ values: [1, 2] }], []],
+    [`no plot`, [undefined], []],
+  ])(`dumbbell_lines: %s`, (_name, args, expected) => {
+    expect(dumbbell_lines(...args)).toEqual(expected)
+  })
+
   const bell = { anchor: 1, values: [1] }
   test.each<[string, Args, string]>([
     [`neither shape`, [{ Fe: { y: [1] } as never }], `tile_plots.Fe: each series needs`],
@@ -361,6 +402,11 @@ describe(`tile_plot_marks`, () => {
       `lane_colors not one per lane`,
       [{ Fe: { anchor: 1, values: [1, 2] } }, { lane_colors: [`red`] }],
       `lane_colors needs one color per lane (2), got 1`,
+    ],
+    [
+      `relative without dumbbells`,
+      [{ Fe: { values: [1] } }, { relative: true }],
+      `relative applies only to dumbbell tile plots`,
     ],
     [
       `lane_colors without dumbbells`,

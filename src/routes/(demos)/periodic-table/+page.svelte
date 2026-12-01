@@ -351,18 +351,20 @@
 </LazyMount>
 
 <p>
-  Dumbbell tile plots (<code>{`{ anchor, values }`}</code>) put the experimental melting point
-  (vertical tick) and each model's prediction (dot, one lane per model) on one temperature axis
-  shared by all tiles, so a line's length and direction show the error. Values past
+  Dumbbell tile plots (<code>{`{ anchor, values }`}</code>) draw the experimental melting point
+  as a vertical tick and each model's prediction as a dot, one lane per model.
+  <code>relative: true</code> plots prediction − experiment, so every tick sits mid-tile and
+  all tiles share one ±300 K error axis: a line's length and direction show the error. Errors
+  past
   <code>x_range</code> end in a chevron at the tile edge. <code>split_labels</code> names the lanes
-  (top to bottom) in a legend drawn in the lane colors. Hover a tile to enlarge it with its temperature
-  axis.
+  (top to bottom) in a legend drawn in the lane colors. Hover a tile for its values, or to enlarge
+  it with its error axis.
 </p>
 
 <LazyMount label="Model prediction dumbbells" height="500px">
   <PeriodicTable
     tile_plots={model_dumbbells}
-    tile_plot_config={{ x_range: [0, 4000], lane_colors: model_colors }}
+    tile_plot_config={{ relative: true, x_range: [-300, 300], lane_colors: model_colors }}
     split_labels={model_names}
     tile_badges={melting_badges}
   />

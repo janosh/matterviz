@@ -1,3 +1,4 @@
+import { format_num } from 'svelte-widgets/format'
 import { is_elem_symbol } from '#lib/element/helpers.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import type { Vec2 } from '#lib/math.ts'
@@ -40,6 +41,10 @@ export type TilePlotConfig = {
   y_range?: Range
   // dumbbells: one CSS color per lane, the same in every tile and the split legend
   lane_colors?: readonly string[]
+  // dumbbells: x is value - anchor, so every anchor tick sits at 0 (the tile center unless
+  // x_range says otherwise) and lines show differences on one shared axis, readable even
+  // where they're small next to the values (x_range is then in difference units)
+  relative?: boolean
 }
 
 // Side of the square box marks are drawn in (viewBox 0 0 1000 1000, y down): integer
@@ -338,16 +343,20 @@ const dumbbell_marks = (
   [x_lo, x_hi]: Vec2,
   n_lanes: number,
   lane_colors: readonly string[] | undefined,
+  relative: boolean,
 ): TileMark[] => {
   const is_finite = (val: number | null): val is number => Number.isFinite(val)
   if (!is_finite(anchor)) return []
-  // grid x of a value clamped into the box, and the side it was clamped to (-1 left, 1 right)
-  const place = (val: number): Vec2 =>
-    val < x_lo
+  // grid x of a value (minus the anchor when relative) clamped into the box, and the side it
+  // was clamped to (-1 left, 1 right)
+  const place = (value: number): Vec2 => {
+    const val = relative ? value - anchor : value
+    return val < x_lo
       ? [0, -1]
       : val > x_hi
         ? [TILE_PLOT_GRID, 1]
         : [Math.round(((val - x_lo) * TILE_PLOT_GRID) / (x_hi - x_lo)), 0]
+  }
   const lane_height = TILE_PLOT_GRID / n_lanes
   // the tick ends a tenth of a lane short of the box edges; chevron arms stay within a lane
   const tick_inset = Math.round(0.1 * lane_height)
@@ -392,6 +401,7 @@ export function tile_plot_marks(
     x_range,
     y_range,
     lane_colors,
+    relative = false,
   }: TilePlotConfig = {},
 ): TilePlotMarks {
   const { hists, xys, dumbbells } = parse_series(plots)
@@ -413,6 +423,8 @@ export function tile_plot_marks(
   const [marks, axes]: [TilePlotMarks[`marks`], TilePlotMarks[`axes`]] = [{}, {}]
   if (lane_colors && !dumbbells.length)
     throw new Error(`tile_plot_config.lane_colors applies only to dumbbell tile plots`)
+  if (relative && !dumbbells.length)
+    throw new Error(`tile_plot_config.relative applies only to dumbbell tile plots`)
 
   if (dumbbells.length) {
     if (color_scale)
@@ -440,16 +452,19 @@ export function tile_plot_marks(
       throw new Error(
         `tile_plot_config.lane_colors needs one color per lane (${n_lanes}), got ${lane_colors.length}`,
       )
+    // relative: the differences, spanning ±the largest so 0 sits mid-tile; NaN skips a missing
+    // anchor or lane
     const x = resolve_range(
       `x_range`,
       x_range,
-      dumbbells.map(([, { anchor, values }]) => [
-        anchor ?? NaN,
-        ...Array.from(values, (val) => val ?? NaN),
-      ]),
+      dumbbells.map(([, { anchor, values }]) => {
+        const lane_vals = Array.from(values, (val) => val ?? NaN)
+        if (!relative) return [anchor ?? NaN, ...lane_vals]
+        return lane_vals.flatMap((val) => [val - (anchor ?? NaN), (anchor ?? NaN) - val])
+      }),
     )
     for (const entry of dumbbells) {
-      const new_marks = dumbbell_marks(entry, x, n_lanes, lane_colors)
+      const new_marks = dumbbell_marks(entry, x, n_lanes, lane_colors, relative)
       if (!new_marks.length) continue
       marks[entry[0]] = new_marks
       axes[entry[0]] = { x, y: [0, n_lanes], log_y: false }
@@ -530,4 +545,28 @@ export function tile_plot_marks(
     axes[entry[0]] = { x, y, log_y: false }
   }
   return { marks, axes, ramp }
+}
+
+// Tooltip lines of a dumbbell tile: its anchor, then each lane's value and difference from
+// the anchor, named by `labels` (else Lane 1, 2, ...) and formatted with format_num (n/a
+// where null or NaN). [] for data that isn't one dumbbell series.
+export const dumbbell_lines = (
+  data: TilePlotData | null | undefined,
+  labels?: readonly string[],
+  float_fmt?: string,
+): string[] => {
+  const series = Array.isArray(data) ? data : [data]
+  const [dumbbell] = series
+  if (series.length !== 1 || !dumbbell || !(`anchor` in dumbbell)) return []
+  const { anchor, values } = dumbbell
+  const fmt = (val: number | null): string =>
+    typeof val === `number` && Number.isFinite(val) ? format_num(val, float_fmt) : `n/a`
+  return [
+    `Reference: ${fmt(anchor)}`,
+    ...Array.from(values, (val: number | null, idx) => {
+      const delta = val === null || anchor === null ? NaN : val - anchor
+      const diff = Number.isFinite(delta) ? ` (${delta > 0 ? `+` : ``}${fmt(delta)})` : ``
+      return `${labels?.[idx] ?? `Lane ${idx + 1}`}: ${fmt(val)}${diff}`
+    }),
+  ]
 }

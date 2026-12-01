@@ -3,7 +3,7 @@ import ElementTile from '#lib/element/ElementTile.svelte'
 import type { SplitLayout } from '#lib/element/index.ts'
 import { DEFAULT_CATEGORY_COLORS } from '#lib/colors/index.ts'
 import { colors } from '#lib/state.svelte.ts'
-import { type ComponentProps, mount, tick } from 'svelte'
+import { type ComponentProps, flushSync, mount, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { doc_query } from '../setup.ts'
 
@@ -271,28 +271,62 @@ describe(`ElementTile`, () => {
     },
   )
 
-  // the badge takes a spot no value label holds: quadrant and vertical splits label the
-  // top-right corner, so their badge moves; without value labels it stays top-right
+  // The badge takes a spot no value label holds (quadrant splits label the top-right corner,
+  // so their badge sits right-center; vertical stripes are full-height rotated labels, so it
+  // sits bottom-left below the left one); without value labels it stays top-right. Each
+  // label's --value-room (characters it fits before shrinking) keeps labels sharing a row
+  // apart and shrinks the one beside the badge (null: no badge).
+  // oxfmt-ignore
   test.each([
-    [0, undefined, true, `badge-top-right`],
-    [2, undefined, true, `badge-top-right`],
-    [3, `horizontal`, true, `badge-top-right`],
-    [3, `vertical`, true, `badge-top-center`],
-    [3, `vertical`, false, `badge-top-right`],
-    [4, `quadrant`, true, `badge-right-center`],
-    [4, `triangular`, true, `badge-top-right`],
+    [0, undefined, true, `badge-top-right`, []],
+    [2, undefined, true, `badge-top-right`, [5.5, 7]],
+    [2, undefined, true, null, [7, 7]],
+    [3, `horizontal`, true, `badge-top-right`, [5.5, 7, 7]],
+    [3, `vertical`, true, `badge-bottom-left`, [6, 7, 7]],
+    [3, `vertical`, true, null, [7, 7, 7]],
+    [3, `vertical`, false, `badge-top-right`, []],
+    [4, `quadrant`, true, `badge-right-center`, [4, 4, 4, 4]],
+    [4, `triangular`, true, `badge-top-right`, [3.5, 4, 7, 4]],
+    [4, `triangular`, true, null, [7, 4, 7, 4]],
   ] as const)(
-    `badge on %i segments (%s, values=%s) sits at %s`,
-    (n_segments, split_layout, with_values, position) => {
+    `badge on %i segments (%s, values=%s) sits at %s, label rooms %j`,
+    (n_segments, split_layout, with_values, position, rooms) => {
       const segments = Array.from({ length: n_segments }, (_unused, idx) => ({
         color: `rgb(${idx}, 0, 0)`,
-        value: with_values ? idx : undefined,
+        value: with_values ? -1234.5 : undefined,
       }))
-      mount_tile({ segments, split_layout, badge: `†` })
-      const { classList } = doc_query(`.element-tile .badge`)
-      expect([...classList].filter((name) => name.startsWith(`badge-`))).toEqual([position])
+      mount_tile({ segments, split_layout, badge: position ? `TP` : undefined })
+      const badge = document.querySelector(`.element-tile .badge`)
+      expect(
+        badge && [...badge.classList].filter((name) => name.startsWith(`badge-`)),
+      ).toEqual(position && [position])
+      const labels = [...document.querySelectorAll<HTMLElement>(`.multi-value`)]
+      expect(labels.map((label) => Number(label.style.getPropertyValue(`--value-room`)))).toEqual(
+        rooms,
+      )
     },
   )
+
+  // a stripe is a third of the tile wide, too narrow for a 7-character label to shrink into
+  // readably, so vertical labels run up their stripe's height, centered in it
+  test(`vertical split labels are rotated and centered in their stripes`, () => {
+    mount_tile({
+      segments: [1, 2, 3].map((value) => ({ value, color: `rgb(${value}, 0, 0)` })),
+      split_layout: `vertical`,
+    })
+    flushSync() // injected component CSS lands in document.head from an effect
+    const css = document.head.innerHTML.replaceAll(/\s+/g, ` `)
+    const rule = (selector: string) =>
+      new RegExp(`${selector}[^{]*\\{([^}]*)\\}`).exec(css)?.[1] ?? ``
+    expect(rule(`\\.bar-right-top\\.svelte-[\\w-]+`)).toMatch(/writing-mode: vertical-rl/)
+    expect(rule(`\\.bar-right-top\\.svelte-[\\w-]+`)).toMatch(/rotate\(180deg\)/)
+    for (const [cls, left] of [
+      [`bar-left-top`, `16.67%`],
+      [`bar-middle-bottom`, `50%`],
+      [`bar-right-top`, `83.33%`],
+    ])
+      expect(css).toMatch(new RegExp(`\\.${cls}\\.svelte-[\\w-]+ \\{[^}]*left: ${left}`))
+  })
 
   test.each([``, `  `, { title: `no text` }, null])(
     `badge %j without text throws`,

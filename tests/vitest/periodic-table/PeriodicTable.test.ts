@@ -1055,6 +1055,39 @@ describe(`PeriodicTable`, () => {
     ).toEqual(split_labels)
     // no color bar: the legend and enlarged plot share the inset without an empty column
     expect(legend.parentElement?.querySelector(`.colorbar`)).toBeNull()
+    // the tooltip lists the anchor and each lane's value named by its label
+    doc_query(`[data-element-symbol="Cu"]`).dispatchEvent(mouseenter)
+    flushSync()
+    const tooltip_text = doc_query(`.plot-tooltip`).textContent ?? ``
+    expect(tooltip_text).toContain(`Reference: 2`)
+    expect(tooltip_text).toContain(`M0: 0 (−2)M1: 1 (−1)M2: 2 (0)M3: 3 (+1)M4: 4 (+2)`)
+  })
+
+  // the auto color bar spans the heat range (no flat end colors past it, as d3's nice() of
+  // [14, 3823] to [0, 4000] or of ±549 to ±1000 at 3 ticks gave), so its ends are the colors
+  // of the extreme tiles and its ticks lie inside
+  test.each<[string, TableProps[`color_scale`], number[]]>([
+    [`sequential`, { scheme: red_scale }, [14, 3823]],
+    [`symmetric`, { scheme: red_scale, symmetric: true }, [-549, 300]],
+  ])(`%s auto color bar spans the heat range, ticks inside`, (name, color_scale, values) => {
+    mount_table({ heatmap_values: values, color_scale })
+    const [lo, hi] = name === `symmetric` ? [-549, 549] : [14, 3823]
+    const gradient = doc_query(`.auto-colorbar-inset .colorbar .bar`).getAttribute(`style`)
+    const stops = gradient?.match(/rgb\([^)]*\)/g) ?? []
+    expect([stops[0], stops.at(-1)]).toEqual([red_scale(0), red_scale(1)])
+    // the lowest tile takes the bar's start color (the symmetric range's low end is the data)
+    expect(tile_bgs(1)[0]).toBe(stops[0])
+    const ticks = [
+      ...document.querySelectorAll<HTMLElement>(`.auto-colorbar-inset .tick-label`),
+    ]
+    expect(ticks.length).toBeGreaterThanOrEqual(2)
+    for (const span of ticks) {
+      const value = Number(span.textContent?.replace(`−`, `-`).replace(`k`, `e3`))
+      const percent = Number(span.style.left.replace(`%`, ``))
+      expect(value).toBeGreaterThanOrEqual(lo)
+      expect(value).toBeLessThanOrEqual(hi)
+      expect(percent).toBeCloseTo((100 * (value - lo)) / (hi - lo), 8)
+    }
   })
 
   test.each<[string, TableProps, string]>([
