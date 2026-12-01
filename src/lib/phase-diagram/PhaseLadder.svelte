@@ -20,6 +20,12 @@
     measure_text_line,
   } from '#lib/plot/core/text-metrics.ts'
   import { ellipsize_to_width } from '#lib/plot/core/utils/hierarchy-chart.ts'
+  import {
+    is_range,
+    is_sigma,
+    phase_label,
+    pt_phase_colors,
+  } from './pressure-temperature/data.ts'
   import { sanitize_svg } from '#lib/sanitize.ts'
   import {
     ladder_bands,
@@ -34,7 +40,6 @@
     type LadderRow,
     type LadderTransition,
   } from './phase-ladder.ts'
-  import { phase_label, pt_phase_colors } from './pressure-temperature/data.ts'
   import type { PtPhase } from './pressure-temperature/types.ts'
   import type { TempUnit } from './types.ts'
 
@@ -86,13 +91,9 @@
       reference_row !== null &&
         !rows[reference_row] &&
         `reference_row ${reference_row} is not a row index (0 to ${rows.length - 1})`,
-      !(Number.isFinite(n_sigma) && n_sigma >= 0) &&
-        `n_sigma must be finite and non-negative, got ${n_sigma}`,
+      !is_sigma(n_sigma) && `n_sigma must be finite and non-negative, got ${n_sigma}`,
       temperature_range &&
-        !(
-          temperature_range.every(Number.isFinite) &&
-          temperature_range[0] < temperature_range[1]
-        ) &&
+        !is_range(temperature_range) &&
         `temperature_range must be [min, max] with min < max, got ${JSON.stringify(temperature_range)}`,
       !extent && `no row has a transition: pass temperature_range`,
     ].flatMap((error) => (error ? [error] : [])),
@@ -276,30 +277,25 @@
     const ticks = row_shapes[row_idx].ticks
     const pos = ticks.findIndex((tick) => tick.idx === idx)
     const at = ticks[pos].at
-    const pick = (
-      row: number | undefined,
-      choose: (row_ticks: Tick[]) => Tick | undefined,
-    ) => {
-      const tick = row === undefined ? undefined : choose(row_shapes[row].ticks)
-      return row === undefined || !tick ? null : ([row, tick.idx] as TickKey)
-    }
     const nearest = (row_ticks: Tick[]) =>
       row_ticks.toSorted(
         (tick_1, tick_2) => Math.abs(tick_1.at - at) - Math.abs(tick_2.at - at),
       )[0]
-    if (key === `ArrowLeft`) return pick(row_idx, (row_ticks) => row_ticks[pos - 1])
-    if (key === `ArrowRight`) return pick(row_idx, (row_ticks) => row_ticks[pos + 1])
-    if (key === `Home`)
-      return pick(to_end ? with_ticks[0] : row_idx, (row_ticks) => row_ticks[0])
-    if (key === `End`)
-      return pick(to_end ? with_ticks.at(-1) : row_idx, (row_ticks) => row_ticks.at(-1))
-    const [above, below] = [
-      with_ticks.findLast((other) => other < row_idx),
-      with_ticks.find((other) => other > row_idx),
-    ]
-    if (key === `ArrowUp`) return pick(above, nearest)
-    if (key === `ArrowDown`) return pick(below, nearest)
-    return null
+    // key -> [target row, its tick to focus]
+    const moves = new Map<
+      string,
+      [number | undefined, (row_ticks: Tick[]) => Tick | undefined]
+    >([
+      [`ArrowLeft`, [row_idx, (row_ticks) => row_ticks[pos - 1]]],
+      [`ArrowRight`, [row_idx, (row_ticks) => row_ticks[pos + 1]]],
+      [`Home`, [to_end ? with_ticks[0] : row_idx, (row_ticks) => row_ticks[0]]],
+      [`End`, [to_end ? with_ticks.at(-1) : row_idx, (row_ticks) => row_ticks.at(-1)]],
+      [`ArrowUp`, [with_ticks.findLast((other) => other < row_idx), nearest]],
+      [`ArrowDown`, [with_ticks.find((other) => other > row_idx), nearest]],
+    ])
+    const [row, choose] = moves.get(key) ?? []
+    const tick = row === undefined ? undefined : choose?.(row_shapes[row].ticks)
+    return row === undefined || !tick ? null : ([row, tick.idx] as TickKey)
   }
   const on_keydown = (event: KeyboardEvent) => {
     if (!tab_stop) return

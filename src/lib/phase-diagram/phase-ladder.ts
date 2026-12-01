@@ -2,7 +2,7 @@
 // pressure, one row per dataset (experiment, then models). Pure helpers behind PhaseLadder.svelte.
 
 import { match_sorted, point_in_polygon, type Vec2 } from '#lib/math.ts'
-import { parse_pt_data, pt_data_extent } from './pressure-temperature/data.ts'
+import { is_sigma, parse_pt_data, pt_data_extent } from './pressure-temperature/data.ts'
 import { derive_regions, interpolate_at } from './pressure-temperature/geometry.ts'
 import type { PtPhase, PtPhaseDiagramData } from './pressure-temperature/types.ts'
 import type { TempUnit } from './types.ts'
@@ -88,7 +88,7 @@ export function ladder_errors(
       const { from, to, temperature, uncertainty, lower_bound } = transition
       const name = `${owner} transition ${idx} (${from ?? `?`} → ${to})`
       if (!Number.isFinite(temperature)) errors.push(`${name} temperature must be finite`)
-      if (uncertainty !== undefined && !(Number.isFinite(uncertainty) && uncertainty >= 0)) {
+      if (uncertainty !== undefined && !is_sigma(uncertainty)) {
         errors.push(`${name} uncertainty must be finite and non-negative`)
       }
       if (from === to) errors.push(`${name} goes from a phase to itself`)

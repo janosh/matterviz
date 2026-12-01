@@ -486,13 +486,27 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
       hidden_special_types: [] as PtSpecialPointType[],
     })
     const on_phase_hover = vi.fn<(info: PtHoverInfo | null) => void>()
-    const wrapper = await mount_diagram(bind_props({ on_phase_hover }, state))
-    const ghosts = wrapper.querySelectorAll(`.compare .compare-boundary`)
-    expect(ghosts).toHaveLength(7)
-    expect([...ghosts].map((path) => path.getAttribute(`stroke-dasharray`))).toEqual([
-      `6 3 1 3`,
-      ...Array(6).fill(`1 4`),
-    ])
+    // data's lines keep their style.dash, else dashed when metastable, else solid
+    const [first, second, ...rest] = iron_pt_diagram.boundaries
+    const data = {
+      ...iron_pt_diagram,
+      boundaries: [
+        { ...first, metastable: true },
+        { ...second, style: { dash: `2 2` } },
+        ...rest,
+      ],
+    }
+    const wrapper = await mount_diagram(bind_props({ data, on_phase_hover }, state))
+    const dashes = (selector: string) =>
+      [...wrapper.querySelectorAll(selector)].map((path) =>
+        path.getAttribute(`stroke-dasharray`),
+      )
+    expect(dashes(`.boundaries .boundary`)).toEqual([`6 4`, `2 2`, ...Array(5).fill(null)])
+    expect(dashes(`.compare .compare-boundary`)).toEqual([`6 3 1 3`, ...Array(6).fill(`1 4`)])
+    // only data's special points are labelled
+    expect(count(wrapper, `.special-label`)).toBe(
+      iron_pt_diagram.special_points?.filter(({ label }) => label).length,
+    )
     // a compare line is hit-tested like a data line, keyed apart from data's line of that id
     const eps_liquid = iron_pt_model.boundaries.find(({ id }) => id === `epsilon-liquid`)
     const [pressure, temp] = eps_liquid?.points[5] ?? [NaN, NaN]
@@ -520,7 +534,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     expect(count(wrapper, `.compare-special-point`)).toBe(0)
     state.hidden_special_types = []
     await tick()
-    expect(count(wrapper, `.compare-band`)).toBe(7)
+    expect(count(wrapper, `.compare .uncertainty-band`)).toBe(7)
     expect(count(wrapper, `.compare-special-point`)).toBe(3)
     expect(count(wrapper, `.boundary`)).toBe(7) // the primary lines stay
     // ghosts draw compare_data's own (shifted) points, not data's

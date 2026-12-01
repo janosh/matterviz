@@ -41,12 +41,7 @@ export { default as PhaseDiagramEditorPane } from './PhaseDiagramEditorPane.svel
 export { default as PhaseDiagramExportPane } from './PhaseDiagramExportPane.svelte'
 export { default as PhaseDiagramTooltip } from './PhaseDiagramTooltip.svelte'
 export { default as PhaseLadder } from './PhaseLadder.svelte'
-export {
-  ladder_errors,
-  missing_transitions,
-  pt_ladder_row,
-  transition_delta,
-} from './phase-ladder.ts'
+export { ladder_errors, pt_ladder_row } from './phase-ladder.ts'
 export type {
   LadderBand,
   LadderDelta,
