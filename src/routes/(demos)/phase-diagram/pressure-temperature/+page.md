@@ -90,15 +90,18 @@ A water-like system with temperature on x (`swap_axes`), pressure on a log y axi
 
 ## Phase Ladder: Models vs Experiment at 1 atm
 
-`PhaseLadder` takes the 1-atm cut of a unary system: one temperature axis, one row per dataset (experiment first, then models). Bands are each phase's stability range, ticks the transitions with ±σ error bars, and dashed guides mark the experimental transitions across all rows. Hover or focus a tick for its temperature and Δ = T − T_experiment (negative: too low; matched by the phase it enters and, where a row enters one phase several times, to the reference entry nearest in temperature with pairs kept in order, so a model that melts from the wrong solid still gets a melting-point Δ and a note, and a model flipping bcc ⇄ fcc is compared through its flip closest to the measured one). Hatched ranges are unknown: below a first transition without a `from` phase, and above a lower-bound (≥) transition. Experimental values are real; every "model" row is synthetic.
+`PhaseLadder` takes the 1-atm cut of a unary system: one temperature axis, one row per dataset (experiment first, then models). Bands are each phase's stability range, ticks the transitions with ±σ error bars, and dashed guides mark the experimental transitions across all rows. Hover or focus a tick for its temperature and Δ = T − T_experiment (negative: too low; matched by the phase it enters and, where a row enters one phase several times, to the reference entry nearest in temperature with pairs kept in order, so a model that melts from the wrong solid still gets a melting-point Δ and a note, and a model flipping bcc ⇄ fcc is compared through its flip closest to the measured one). Hatched ranges are unknown: below a first transition without a `from` phase, and above a lower-bound (≥) transition. The ticks are a single tab stop: arrow keys move along a row (←/→) or to the nearest-in-temperature tick of the next row (↑/↓), Home/End jump to a row's ends (with Ctrl/⌘ the ladder's), Escape hides the tooltip. With many rows (tick _Fe with 21 models_), the temperature axis sticks to the bottom of the viewport while the rows scroll past. Experimental values are real; every "model" row is synthetic.
 
 ```svelte example
 <script lang="ts">
   import { PhaseLadder } from 'matterviz'
-  import { element_ladders } from '#site/phase-diagrams/phase-ladder.ts'
+  import { element_ladders, fe_many_models } from '#site/phase-diagrams/phase-ladder.ts'
 
   let element = $state(`Ti`)
-  const ladder = $derived(element_ladders.find((entry) => entry.element === element))
+  let many = $state(false)
+  const ladder = $derived(
+    many ? fe_many_models : element_ladders.find((entry) => entry.element === element),
+  )
   // every model of a newly picked element starts shown
   let shown = $derived(ladder?.rows.map(({ label }) => label) ?? [])
   const rows = $derived(
@@ -109,15 +112,19 @@ A water-like system with temperature on x (`swap_axes`), pressure on a log y axi
 <p>
   {#each element_ladders as entry (entry.element)}
     <label
-      ><input type="radio" bind:group={element} value={entry.element} /> {entry.element}</label
+      ><input type="radio" bind:group={element} value={entry.element} disabled={many} />
+      {entry.element}</label
     >
   {/each}
+  <label><input type="checkbox" bind:checked={many} /> Fe with 21 models</label>
 </p>
-<p>
-  {#each ladder?.rows.slice(1) ?? [] as row (row.label)}
-    <label><input type="checkbox" bind:group={shown} value={row.label} /> {row.label}</label>
-  {/each}
-</p>
+{#if !many}
+  <p>
+    {#each ladder?.rows.slice(1) ?? [] as row (row.label)}
+      <label><input type="checkbox" bind:group={shown} value={row.label} /> {row.label}</label>
+    {/each}
+  </p>
+{/if}
 {#if ladder}<PhaseLadder {rows} phases={ladder.phases} />{/if}
 ```
 
@@ -140,7 +147,7 @@ interface LadderRow {
 
 </details>
 
-Optional `phases` (the P–T diagram's `{ id, name, color, description }`) name and color the phases; one color map spans all rows, so a phase looks the same everywhere and the liquid is always the palette's liquid blue. `pt_ladder_row(data, pressure, { label, temperature_unit })` cuts a P–T diagram at one pressure (in its own unit) into a row in `temperature_unit` (default K): each stable boundary crossing becomes a transition with its σ_T (or σ_P·|dT/dP|), crossings at a triple point merge into one, and the phases come from the diagram's regions. Below, the illustrative iron diagram's 0 GPa cut sits under the experimental row.
+Optional `phases` (the P–T diagram's `{ id, name, color, description }`) name and color the phases; one color map spans all rows, so a phase looks the same everywhere and the liquid is always the palette's liquid blue. `pt_ladder_row(data, pressure, { label, temperature_unit })` cuts a P–T diagram at one pressure (in its own unit) into a row in `temperature_unit` (default K): each stable boundary crossing becomes a transition whose σ is the larger of the line's σ_T and the T shift its σ_P causes along the line (σ_P·|dT/dP| on a straight stretch, at most the distance to the line's end on a near-vertical one), so the error bar spans the diagram's uncertainty band where the isobar cuts it; crossings at a triple point merge into one, and the phases come from the diagram's regions. Below, the illustrative iron diagram's 0 GPa cut sits under the experimental row.
 
 ```svelte example
 <script lang="ts">
@@ -259,4 +266,4 @@ Every boundary must then separate exactly its two phases, so a face named agains
 
 Theme it through CSS variables on the component or an ancestor: `--pt-region-opacity`, `--pt-region-lit-opacity`, `--pt-boundary-color`, `--pt-band-opacity`, `--pt-special-point-color`, `--pt-label-font-size`, `--pt-label-halo`, `--pt-pin-color` and `--pt-compare-opacity` (for `compare_data`), plus the frame's `--pt-phase-diagram-bg`, `--pt-phase-diagram-height` and other shared chart variables.
 
-`PhaseLadder` reads `--phase-ladder-band-opacity`, `--phase-ladder-unknown-opacity`, `--phase-ladder-hatch-color`, `--phase-ladder-tick-color`, `--phase-ladder-reference-color`, `--phase-ladder-flag-color` (defaults to `--warning-color`), `--phase-ladder-grid-color`, `--phase-ladder-band-border` and `--phase-ladder-label-halo`. Below 480 px wide, row labels move above their bands.
+`PhaseLadder` reads `--phase-ladder-band-opacity`, `--phase-ladder-unknown-opacity`, `--phase-ladder-hatch-color`, `--phase-ladder-tick-color`, `--phase-ladder-reference-color`, `--phase-ladder-flag-color` (defaults to `--warning-color`), `--phase-ladder-grid-color`, `--phase-ladder-band-border`, `--phase-ladder-label-halo` and `--phase-ladder-axis-bg` (the sticky axis's background, defaults to `--page-bg`). Below 480 px wide, row labels move above their bands.

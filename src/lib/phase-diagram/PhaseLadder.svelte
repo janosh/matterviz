@@ -2,7 +2,8 @@
   // Unary phase ladder: one temperature axis, one row per dataset (experiment first, then
   // models). Each row shows its phases' stability ranges as colored bands, transitions as
   // ticks with ±n_sigma error bars, and hovering a tick gives its offset from its counterpart
-  // in the reference row.
+  // in the reference row. The ticks are one tab stop (arrow keys move between them), and the
+  // temperature axis sticks to the bottom of the viewport while the rows scroll past.
   import { format_num } from 'svelte-widgets/format'
   import { clamp } from 'svelte-widgets/utils'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
@@ -75,6 +76,7 @@
   const PHASE_FONT = { ...DEFAULT_FONT_SPEC, font_size: 11, font_weight: `600` }
 
   let width = $state(0)
+  let svg_el = $state<SVGSVGElement>()
 
   // Malformed input shows the problems and draws nothing, never a half-valid ladder
   const extent = $derived(temperature_range ?? ladder_extent(rows, temperature_unit))
@@ -124,7 +126,6 @@
   const plot_left = $derived(narrow ? 8 : gutter)
   const plot_right = $derived(Math.max(plot_left + 1, width - 14))
   const rows_bottom = $derived(TOP + rows.length * pitch)
-  const height = $derived(rows_bottom + AXIS_H)
   const band_top = (row_idx: number) =>
     TOP + row_idx * pitch + (narrow ? 18 : (pitch - BAND_H) / 2)
   const [t_min, t_max] = $derived(extent ?? [0, 1])
@@ -258,6 +259,60 @@
     set_hover(px ? hover_at(px) : null, px)
   }
 
+  // === Keyboard ===
+  // Roving tabindex: one tick is the ladder's tab stop (the first one until another gets
+  // focus), arrow keys move focus between ticks and Escape hides the focused tick's tooltip
+  type TickKey = [row_idx: number, idx: number]
+  let tab_stop = $derived.by((): TickKey | null => {
+    const row_idx = row_shapes.findIndex(({ ticks }) => ticks.length > 0)
+    return row_idx === -1 ? null : [row_idx, row_shapes[row_idx].ticks[0].idx]
+  })
+  // Tick a key moves focus to from [row_idx, idx]: ←/→ the row's previous/next tick, Home/End
+  // its first/last (with Ctrl/⌘ the ladder's), ↑/↓ the tick nearest in temperature on the
+  // closest row above/below that has one
+  type Tick = (typeof row_shapes)[number][`ticks`][number]
+  const key_target = (key: string, to_end: boolean, [row_idx, idx]: TickKey) => {
+    const with_ticks = row_shapes.flatMap(({ ticks }, other) => (ticks.length ? [other] : []))
+    const ticks = row_shapes[row_idx].ticks
+    const pos = ticks.findIndex((tick) => tick.idx === idx)
+    const at = ticks[pos].at
+    const pick = (
+      row: number | undefined,
+      choose: (row_ticks: Tick[]) => Tick | undefined,
+    ) => {
+      const tick = row === undefined ? undefined : choose(row_shapes[row].ticks)
+      return row === undefined || !tick ? null : ([row, tick.idx] as TickKey)
+    }
+    const nearest = (row_ticks: Tick[]) =>
+      row_ticks.toSorted(
+        (tick_1, tick_2) => Math.abs(tick_1.at - at) - Math.abs(tick_2.at - at),
+      )[0]
+    if (key === `ArrowLeft`) return pick(row_idx, (row_ticks) => row_ticks[pos - 1])
+    if (key === `ArrowRight`) return pick(row_idx, (row_ticks) => row_ticks[pos + 1])
+    if (key === `Home`)
+      return pick(to_end ? with_ticks[0] : row_idx, (row_ticks) => row_ticks[0])
+    if (key === `End`)
+      return pick(to_end ? with_ticks.at(-1) : row_idx, (row_ticks) => row_ticks.at(-1))
+    const [above, below] = [
+      with_ticks.findLast((other) => other < row_idx),
+      with_ticks.find((other) => other > row_idx),
+    ]
+    if (key === `ArrowUp`) return pick(above, nearest)
+    if (key === `ArrowDown`) return pick(below, nearest)
+    return null
+  }
+  const on_keydown = (event: KeyboardEvent) => {
+    if (!tab_stop) return
+    if (event.key === `Escape`) {
+      if (hover) set_hover(null, null)
+      return
+    }
+    const target = key_target(event.key, event.ctrlKey || event.metaKey, tab_stop)
+    if (!target) return
+    event.preventDefault()
+    svg_el?.querySelector<SVGGElement>(`[data-tick="${target.join(`-`)}"]`)?.focus()
+  }
+
   // === Text ===
   const name_of = (id: string | null | undefined) => {
     const phase = id == null ? undefined : phase_by_id.get(id)
@@ -304,13 +359,18 @@
         : ``}"
     />
   {:else if width > 0}
+    <!-- keys from the focused tick bubble up here -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <svg
+      bind:this={svg_el}
       {width}
-      {height}
+      height={rows_bottom}
       role="group"
       aria-label="Phase stability ranges by temperature for {rows.length} datasets"
+      aria-roledescription="phase ladder"
       onmousemove={on_mousemove}
       onmouseleave={() => set_hover(null, null)}
+      onkeydown={on_keydown}
     >
       <defs>
         <pattern
@@ -395,16 +455,21 @@
 
           {#each ticks as { transition, idx, at, bar } (transition.temperature)}
             {@const lit = hover?.transition === transition}
+            {@const is_stop = tab_stop?.[0] === row_idx && tab_stop[1] === idx}
             <!-- focus shows the tooltip, so keyboard users get Δ and σ too -->
             <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
             <g
               class="transition"
               class:lit
               data-to={transition.to}
+              data-tick="{row_idx}-{idx}"
               role="img"
-              tabindex="0"
+              tabindex={is_stop ? 0 : -1}
               aria-label={tick_label(row_idx, idx)}
-              onfocus={() => set_hover(describe(row_idx, null, idx), [at, top])}
+              onfocus={() => {
+                tab_stop = [row_idx, idx]
+                set_hover(describe(row_idx, null, idx), [at, top])
+              }}
               onblur={() => set_hover(null, null)}
             >
               {#if bar}<path class="error-bar" d={bar} />{/if}
@@ -428,20 +493,17 @@
           />
         {/each}
       </g>
-
-      <g class="axis">
-        <line x1={plot_left} x2={plot_right} y1={rows_bottom} y2={rows_bottom} />
-        {#each x_ticks as tick (tick)}
-          <line x1={x_scale(tick)} x2={x_scale(tick)} y1={rows_bottom} y2={rows_bottom + 4} />
-          <text x={x_scale(tick)} y={rows_bottom + 15} text-anchor="middle">{fmt(tick)}</text>
-        {/each}
-        <text
-          class="axis-title"
-          x={(plot_left + plot_right) / 2}
-          y={rows_bottom + 33}
-          text-anchor="middle">Temperature ({temperature_unit})</text
-        >
-      </g>
+    </svg>
+    <!-- its own svg, so it can stick to the viewport's bottom edge while the rows scroll -->
+    <svg class="axis" {width} height={AXIS_H} aria-hidden="true">
+      <line x1={plot_left} x2={plot_right} y1={0.5} y2={0.5} />
+      {#each x_ticks as tick (tick)}
+        <line x1={x_scale(tick)} x2={x_scale(tick)} y1={0.5} y2={4.5} />
+        <text x={x_scale(tick)} y={15} text-anchor="middle">{fmt(tick)}</text>
+      {/each}
+      <text class="axis-title" x={(plot_left + plot_right) / 2} y={33} text-anchor="middle"
+        >Temperature ({temperature_unit})</text
+      >
     </svg>
 
     {#if hover && hover_px}
@@ -452,7 +514,7 @@
         y={hover_px[1]}
         offset={{ x: 12, y: 12 }}
         bg_color={band?.phase && !band.unknown ? colors.get(band.phase) : undefined}
-        constrain_to={{ width, height }}
+        constrain_to={{ width, height: rows_bottom + AXIS_H }}
         fallback_size={{ width: 200, height: 90 }}
       >
         <div class="ladder-tooltip">
@@ -576,6 +638,8 @@
   }
   .transition {
     stroke: var(--phase-ladder-tick-color, var(--text-color, #333));
+    /* focus scrolling keeps the tick clear of the sticky axis */
+    scroll-margin: 8px 0 48px;
     line {
       stroke-width: 2;
     }
@@ -603,6 +667,9 @@
     stroke-dasharray: 4 3;
   }
   .axis {
+    position: sticky;
+    bottom: 0;
+    background: var(--phase-ladder-axis-bg, var(--page-bg, white));
     line {
       stroke: var(--text-color, #333);
       stroke-opacity: 0.6;

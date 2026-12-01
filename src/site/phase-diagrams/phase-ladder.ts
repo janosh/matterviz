@@ -58,6 +58,38 @@ export const element_ladders: ElementLadder[] = [
   },
 ]
 
+// Fe with 21 synthetic models, the crowded case of a many-model benchmark: Fe's failure modes
+// in turn (all phases, no fcc γ range, a lower-bound T_m, unsampled solids), each row shifted
+// by up to ±60 K and each transition by up to ±12 K, deterministically
+const [fe_exp, fe_full, fe_no_gamma] = element_ladders[1].rows
+const wobble = (seed: number, amp: number) => Math.round(amp * Math.sin(2.39 * seed + 0.7))
+const fe_model = (idx: number): LadderRow => {
+  const label = `Model ${String.fromCodePoint(65 + idx)} (synthetic)`
+  const kind = idx % 4
+  const base = kind === 1 ? fe_no_gamma : fe_full
+  const transitions = base.transitions.map((transition, t_idx) => ({
+    ...transition,
+    temperature: transition.temperature + wobble(idx, 60) + wobble(7 * idx + t_idx, 12),
+  }))
+  if (kind === 1) return { label, flag: `no fcc γ range`, transitions }
+  if (kind === 2) {
+    const { uncertainty: _, ...melting } = transitions[2]
+    return {
+      label,
+      transitions: [...transitions.slice(0, 2), { ...melting, lower_bound: true }],
+    }
+  }
+  if (kind === 3) {
+    const { from: _, ...first } = transitions[1]
+    return { label, flag: `solid phases not sampled`, transitions: [first, transitions[2]] }
+  }
+  return { label, transitions }
+}
+export const fe_many_models: ElementLadder = {
+  ...element_ladders[1],
+  rows: [fe_exp, ...Array.from({ length: 21 }, (_, idx) => fe_model(idx))],
+}
+
 // Synthetic "model" version of the illustrative iron P-T diagram: every boundary and triple
 // point 4% colder and 50 K lower, with doubled temperature errors, to demo compare_data
 const shift = ([pressure, temp]: Vec2): Vec2 => [pressure, Math.round(0.96 * temp - 50)]

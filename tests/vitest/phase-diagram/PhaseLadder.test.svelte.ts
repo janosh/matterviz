@@ -10,6 +10,7 @@ import {
   type LadderRow,
   type LadderTransition,
 } from '#lib/phase-diagram/phase-ladder.ts'
+import type { Vec2 } from '#lib/math.ts'
 import type { PtPhaseDiagramData } from '#lib/phase-diagram/pressure-temperature/types.ts'
 import type { TempUnit } from '#lib/phase-diagram/types.ts'
 import { LIQUID_COLOR } from '#lib/phase-diagram/utils.ts'
@@ -20,7 +21,7 @@ import {
 } from '#site/phase-diagrams/pressure-temperature.ts'
 import { type ComponentProps, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { mount_sized, mouse } from '../setup.ts'
+import { keydown, mount_sized, mouse } from '../setup.ts'
 
 const [ti, , sn] = element_ladders
 const row_of = ({ rows }: { rows: LadderRow[] }, label: string): LadderRow => {
@@ -210,8 +211,7 @@ describe(`pt_ladder_row`, () => {
   })
 
   // At a triple point three boundaries cross the isobar at one T: they merge into one
-  // transition into the phase above. Expected T are the triple points; sigmas are the largest
-  // of the merged boundaries' (sigma_t, or sigma_p·|dT/dP|), checked by hand.
+  // transition into the phase above. Expected T are the triple points.
   // oxfmt-ignore
   test.each([
     [5.2, [[`alpha`, `gamma`], [`gamma`, `liquid`]], 1, 1991],
@@ -224,14 +224,53 @@ describe(`pt_ladder_row`, () => {
     expect(ladder_errors([row])).toEqual([])
   })
 
-  test(`interior crossings interpolate T and take sigma_p·|dT/dP| where it's larger`, () => {
-    // α|ε at 12 GPa: T = 500 (up to f64 round-off) with sigma_p 0.7333 GPa · 200 K/GPa
+  test(`interior crossings interpolate T and take sigma_p's T shift where it's larger`, () => {
+    // α|ε at 12 GPa: T = 500 (up to f64 round-off) with sigma_p 0.7333 GPa, which moves the
+    // line to 12.7333 GPa on its 200 K/GPa segment toward 13 GPa
     const [alpha_eps, eps_gamma] = pt_ladder_row(iron_pt_diagram, 12).transitions
     expect(alpha_eps.temperature).toBeCloseTo(500, 9)
     expect(alpha_eps.uncertainty).toBeCloseTo(146.6667, 4)
     expect(eps_gamma.temperature).toBeCloseTo(821.7358, 4)
     expect(eps_gamma.uncertainty).toBeCloseTo(38.1698, 4)
   })
+
+  // One boundary from T = 0 to 1000 K between `left` and `right` phases. The cut's sigma is
+  // the larger of sigma_t and how far T moves along the line until it is sigma_p from the
+  // isobar: sigma_p·|dT/dP| on a straight line, bounded by the line's ends on a near-vertical
+  // one (the old sigma_p·|dT/dP| rule gave 0.5 GPa · 5e5 K/GPa = 250000 K there), following a
+  // kink (old: 50 K from the shallow segment alone). Each equals the half-width of the
+  // diagram's uncertainty band where the isobar cuts it (measured with uncertainty_band).
+  const split = (points: Vec2[], sigmas: { sigma_t?: number[]; sigma_p?: number[] }) => ({
+    phases: [{ id: `left` }, { id: `right` }],
+    boundaries: [
+      { id: `line`, phases: [`left`, `right`] as [string, string], points, ...sigmas },
+    ],
+    regions: [
+      { phase: `left`, vertices: [[0, 0], ...points, [0, 1000]] as Vec2[] },
+      { phase: `right`, vertices: [...points, [10, 1000], [10, 0]] as Vec2[] },
+    ],
+  })
+  // oxfmt-ignore
+  test.each([
+    [`straight line, 250 K/GPa`, [[2, 0], [6, 1000]], { sigma_p: [0.4, 0.4] }, 4, 500, 100],
+    [`straight line, sigma_t larger`, [[2, 0], [6, 1000]], { sigma_p: [0.4, 0.4], sigma_t: [150, 150] }, 4, 500, 150],
+    [`straight line, sigma_t smaller`, [[2, 0], [6, 1000]], { sigma_p: [0.4, 0.4], sigma_t: [30, 30] }, 4, 500, 100],
+    [`near-horizontal line, 25 K/GPa`, [[1, 400], [9, 600]], { sigma_p: [2, 2] }, 5, 500, 50],
+    [`near-vertical line, 5e5 K/GPa`, [[4.999, 0], [5.001, 1000]], { sigma_p: [0.5, 0.5] }, 5, 500, 500],
+    [`near-vertical line with sigma_t`, [[4.999, 0], [5.001, 1000]], { sigma_p: [0.5, 0.5], sigma_t: [40, 40] }, 5, 500, 500],
+    [`kink, 50 then 1000 K/GPa`, [[2, 0], [4, 100], [5, 1100]], { sigma_p: [1, 1, 1] }, 3.5, 75, 525],
+    [`kink vertex`, [[2, 0], [4, 100], [5, 1100]], { sigma_p: [1, 1, 1] }, 4, 100, 1000],
+    [`sigma_p interpolated along the line`, [[2, 0], [6, 1000]], { sigma_p: [0.2, 0.6] }, 4, 500, 100],
+  ] satisfies [string, Vec2[], { sigma_t?: number[]; sigma_p?: number[] }, number, number, number][])(
+    `sigma of a cut through a %s`,
+    (_label, points, sigmas, pressure, temperature, sigma) => {
+      const [transition, ...rest] = pt_ladder_row(split(points, sigmas), pressure).transitions
+      expect(rest).toEqual([])
+      // exact up to f64 round-off in the interpolation (~1e-13 K)
+      expect(transition.temperature).toBeCloseTo(temperature, 9)
+      expect(transition.uncertainty).toBeCloseTo(sigma, 9)
+    },
+  )
 
   test(`temperatures convert to temperature_unit, sigmas without the offset`, () => {
     const { label, transitions } = pt_ladder_row(iron_pt_diagram, 0, {
@@ -396,7 +435,6 @@ describe(`PhaseLadder`, () => {
     const tick_el = row_el(wrapper, `Model C (synthetic)`).querySelector<SVGGElement>(
       `.transition[data-to="liquid"]`,
     )
-    expect(tick_el?.getAttribute(`tabindex`)).toBe(`0`)
     expect(tick_el?.getAttribute(`aria-label`)).toBe(
       `Model C (synthetic): β-Ti → Liquid at ≥ 2150 K, Δ vs Experiment ≥ +209 K`,
     )
@@ -404,10 +442,51 @@ describe(`PhaseLadder`, () => {
     await tick()
     expect(on_hover.mock.lastCall?.[0]?.transition?.temperature).toBe(2150)
     expect(tooltip_text(wrapper)).toContain(`≥ +209 K`)
+    // the focused tick becomes the ladder's one tab stop
+    expect(tick_el?.getAttribute(`tabindex`)).toBe(`0`)
+    expect(wrapper.querySelectorAll(`[tabindex="0"]`)).toHaveLength(1)
     tick_el?.dispatchEvent(new FocusEvent(`blur`))
     await tick()
     expect(tooltip_text(wrapper)).toBeNull()
   })
+
+  // Ti ticks as [row-tick]: Experiment 1155 1941 | A 1108 1928 | B 1790 | C 1190 ≥2150 | D 1880.
+  // Up/down land on the tick nearest in temperature (B's 1790: C's 2150 is 360 away, 1190 600),
+  // skipping rows with no tick in the window (1000-1850 K hides D's 1880 K).
+  // oxfmt-ignore
+  test.each([
+    [undefined, [[`ArrowRight`, `0-1`], [`ArrowRight`, `0-1`], [`ArrowDown`, `1-1`], [`ArrowDown`, `2-0`], [`ArrowDown`, `3-1`], [`Home`, `3-0`], [`End`, `3-1`], [`ArrowUp`, `2-0`], [`ArrowLeft`, `2-0`], [`ctrl+End`, `4-0`], [`ArrowDown`, `4-0`], [`ctrl+Home`, `0-0`], [`ArrowUp`, `0-0`]]],
+    [[1000, 1850], [[`End`, `0-0`], [`ArrowDown`, `1-0`], [`ArrowDown`, `2-0`], [`ArrowDown`, `3-0`], [`ArrowDown`, `3-0`], [`ctrl+End`, `3-0`], [`ArrowUp`, `2-0`]]],
+  ] satisfies [Vec2 | undefined, [string, string][]][])(
+    `ticks are one tab stop that arrow keys and Home/End move (window %j)`,
+    async (temperature_range, steps) => {
+      const wrapper = await mount_ladder({ temperature_range })
+      const stops = () => wrapper.querySelectorAll(`[tabindex="0"]`)
+      expect(stops()).toHaveLength(1)
+      expect(stops()[0].getAttribute(`data-tick`)).toBe(`0-0`)
+      const n_ticks = wrapper.querySelectorAll(`.transition`).length
+      expect(wrapper.querySelectorAll(`.transition[tabindex="-1"]`)).toHaveLength(n_ticks - 1)
+      ;(stops()[0] as SVGGElement).focus()
+      await tick()
+      for (const [key, expected] of steps) {
+        const [mod, name] = key.includes(`+`) ? key.split(`+`) : [``, key]
+        document.activeElement?.dispatchEvent(keydown(name, { ctrlKey: mod === `ctrl` }))
+        await tick()
+        expect([key, document.activeElement?.getAttribute(`data-tick`)]).toEqual([key, expected])
+        expect([...stops()].map((el) => el.getAttribute(`data-tick`))).toEqual([expected])
+        // the focused tick's tooltip names its row and temperature
+        const [row_idx, idx] = expected.split(`-`).map(Number)
+        const { label, transitions } = ti.rows[row_idx]
+        expect(tooltip_text(wrapper)).toContain(label)
+        expect(tooltip_text(wrapper)).toContain(`${transitions[idx].temperature} K`)
+      }
+      // Escape hides the tooltip, focus stays
+      document.activeElement?.dispatchEvent(keydown(`Escape`))
+      await tick()
+      expect(tooltip_text(wrapper)).toBeNull()
+      expect(document.activeElement?.getAttribute(`data-tick`)).toBe(steps.at(-1)?.[1])
+    },
+  )
 
   // Missing: reference transitions into phases the row never enters, none for the reference
   // oxfmt-ignore

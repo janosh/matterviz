@@ -225,9 +225,40 @@ export function ladder_extent(rows: readonly LadderRow[], unit: TempUnit): Vec2 
 
 // === Cut of a pressure-temperature diagram ===
 
+// How far an isobar's crossing with a boundary moves in T when the boundary shifts ±shift in
+// pressure: follow the polyline from the crossing (on segment seg_idx) both ways until it is
+// `shift` from the isobar, and take the larger T change. That's shift · |dT/dP| while it stays
+// on the crossing's segment, but it follows the line's real course past kinks, and a line
+// ending first (a triple point, beyond which other lines take over, or the data's edge) bounds
+// it, so a near-vertical segment gives at most the distance to the line's end rather than
+// shift · |dT/dP| → ∞.
+function isobar_shift_sigma(
+  points: readonly Vec2[],
+  seg_idx: number,
+  [pressure, temperature]: Vec2,
+  shift: number,
+): number {
+  if (!(shift > 0)) return 0
+  const reach = (step: 1 | -1): number => {
+    let [p_prev, t_prev] = [pressure, temperature]
+    for (let idx = step === 1 ? seg_idx + 1 : seg_idx; points[idx]; idx += step) {
+      const [p_next, t_next] = points[idx]
+      if (Math.abs(p_next - pressure) >= shift) {
+        const target = pressure + Math.sign(p_next - pressure) * shift
+        return t_prev + ((target - p_prev) / (p_next - p_prev)) * (t_next - t_prev)
+      }
+      ;[p_prev, t_prev] = [p_next, t_next]
+    }
+    return t_prev
+  }
+  return Math.max(Math.abs(reach(1) - temperature), Math.abs(reach(-1) - temperature))
+}
+
 // Ladder row of a P-T diagram at one pressure (in the data's pressure unit): every stable
-// boundary crossing the isobar becomes a transition, with its sigma_t (or sigma_p · |dT/dP|,
-// the larger where both are given) as uncertainty, converted to `temperature_unit`. Crossings
+// boundary crossing the isobar becomes a transition, converted to `temperature_unit`. Its
+// uncertainty is the larger of sigma_t and sigma_p's T shift along the line at fixed P (see
+// isobar_shift_sigma), the same max the diagram's uncertainty band takes over the two errors'
+// normal projections, so the error bar spans the band where the isobar cuts it. Crossings
 // at one temperature (a triple point on the isobar) merge into one transition, and a boundary
 // the isobar only touches (same phase on both sides) is skipped. The phase in each range comes
 // from the diagram's regions (explicit, else traced from the boundaries). The cut spans the
@@ -259,11 +290,12 @@ export function pt_ladder_row(
       const param = (pressure - p_0) / (p_1 - p_0)
       // exact at vertices, so a shared vertex hit from both of its segments merges below
       const temperature = param === 0 ? t_0 : param === 1 ? t_1 : t_0 + param * (t_1 - t_0)
-      const slope = Math.abs((t_1 - t_0) / (p_1 - p_0))
       const sigma_p_at = interpolate_at(sigma_p, idx, param)
       const sigmas = [
         interpolate_at(sigma_t, idx, param),
-        sigma_p_at === null ? null : sigma_p_at * slope,
+        sigma_p_at === null
+          ? null
+          : isobar_shift_sigma(points, idx, [pressure, temperature], sigma_p_at),
       ].filter((sigma) => sigma !== null)
       crossings.push({
         temperature,

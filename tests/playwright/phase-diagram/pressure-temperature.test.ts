@@ -178,3 +178,26 @@ test.describe(`PressureTemperaturePhaseDiagram`, () => {
     await expect(tooltip).toContainText(/220\.\d\s*bar/)
   })
 })
+
+// happy-dom has no layout, so position: sticky is only checked here
+test(`PhaseLadder with 21 models keeps its temperature axis on screen mid-scroll`, async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 600 })
+  await page.goto(`/phase-diagram/pressure-temperature`, { waitUntil: `networkidle` })
+  await load_all_demos(page)
+  await page.getByLabel(`Fe with 21 models`).check()
+  const ladder = page.locator(`.phase-ladder`).first()
+  await expect(ladder.locator(`.ladder-row`)).toHaveCount(22)
+  // the ladder's middle at the viewport's: its bottom is off screen, the axis isn't
+  await ladder.evaluate((el) => {
+    const { top, height } = el.getBoundingClientRect()
+    globalThis.scrollBy(0, top + height / 2 - globalThis.innerHeight / 2)
+  })
+  const [ladder_box, axis_box] = await Promise.all(
+    [ladder, ladder.locator(`svg.axis`)].map((loc) => loc.boundingBox()),
+  )
+  if (!ladder_box || !axis_box) throw new Error(`ladder or its axis not rendered`)
+  expect(ladder_box.y + ladder_box.height).toBeGreaterThan(650)
+  expect(axis_box.y + axis_box.height).toBeCloseTo(600, 0)
+})
