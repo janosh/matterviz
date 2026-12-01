@@ -6,6 +6,7 @@ import {
   available_x_quantities,
   build_x_map,
   generate_axis_labels,
+  generate_axis_ranges,
   generate_axis_scale_types,
   generate_plot_series,
   with_visible_properties,
@@ -612,6 +613,25 @@ describe(`generate_axis_scale_types`, () => {
     ], expected: { y: `linear`, y2: `log` } },
   ])(`$name`, ({ series, expected }) => {
     expect(generate_axis_scale_types(series)).toEqual(expected)
+  })
+})
+
+describe(`generate_axis_ranges`, () => {
+  // A fraction's axis shows 0-1 whatever its data spans (0.36-0.5 auto-ranged in the demo); an
+  // axis it shares with an unranged series (a unitless score), or without it, stays auto
+  const rows = create_rows([
+    { temperature: 1480, solid_fraction: 0.5, order_score: 3 },
+    { temperature: 1400, solid_fraction: 0.42, order_score: 2 },
+    { temperature: 1360, solid_fraction: 0.36, order_score: 1 },
+  ])
+  it.each([
+    [[`temperature`, `solid_fraction`], { y: [0, 1], y2: undefined }],
+    [[`solid_fraction`], { y: [0, 1], y2: undefined }],
+    [[`temperature`], { y: undefined, y2: undefined }],
+    [[`solid_fraction`, `order_score`], { y: undefined, y2: undefined }],
+  ])(`visible %j: ranges %j`, (visible, expected) => {
+    const series = with_visible_properties(generate_plot_series(rows), visible)
+    expect(generate_axis_ranges(series)).toEqual(expected)
   })
 })
 

@@ -988,26 +988,48 @@ describe(`StructureControls reactive props`, () => {
     ).toBeNull()
   })
 
-  // A viewer started in custom coloring: the mode reset must hand back its color_fn, since a
-  // plain switch to `custom` has none and throws
-  test(`atom color mode reset restores a custom coloring`, async () => {
-    const color_fn = (_site: unknown, idx: number) => idx
-    const state = color_config_state({
-      ...DEFAULT_ATOM_COLOR_CONFIG,
-      mode: `custom`,
-      color_fn,
-      scale_type: `categorical`,
-    })
-    await mount_bound_controls(state)
-    await choose(`atom_color_mode`, `element`)
-    expect(state.atom_color_config.mode).toBe(`element`)
-    await reset_row(`atom_color_mode`)
-    expect(state.atom_color_config).toMatchObject({
-      mode: `custom`,
-      color_fn,
-      scale_type: `categorical`,
-    })
-  })
+  // A viewer started in custom coloring: the mode reset must hand back its color_fn and names,
+  // since a plain switch to `custom` has none and throws. While active, the select shows its
+  // label (else "Custom") instead of going blank; once left, custom is no longer an option.
+  test.each([
+    [
+      `Local order (solid / liquid)`,
+      { 0: `Liquid`, 1: `Solid` },
+      `Local order (solid / liquid)`,
+    ],
+    [undefined, undefined, `Custom`],
+  ])(
+    `atom color mode reset restores a custom coloring labeled %s`,
+    async (label, value_labels, shown) => {
+      const color_fn = (_site: unknown, idx: number) => idx
+      const state = color_config_state({
+        ...DEFAULT_ATOM_COLOR_CONFIG,
+        mode: `custom`,
+        color_fn,
+        scale_type: `categorical`,
+        ...(label && { label }),
+        ...(value_labels && { value_labels }),
+      })
+      await mount_bound_controls(state)
+      const select = () => doc_query<HTMLSelectElement>(`[data-key="atom_color_mode"] select`)
+      const custom_option = () => select().querySelector(`option[value="custom"]`)
+      expect(select().value).toBe(`custom`)
+      expect(custom_option()?.textContent).toBe(shown)
+      await choose(`atom_color_mode`, `element`)
+      expect(state.atom_color_config.mode).toBe(`element`)
+      expect(custom_option()).toBeNull()
+      await reset_row(`atom_color_mode`)
+      expect(state.atom_color_config).toEqual({
+        ...DEFAULT_ATOM_COLOR_CONFIG,
+        mode: `custom`,
+        color_fn,
+        scale_type: `categorical`,
+        label,
+        value_labels,
+      })
+      expect(custom_option()?.textContent).toBe(shown)
+    },
+  )
 
   // The label colors are CSS strings the scene owns, read through derived bindings rather than
   // mirrored into local state. Only the hex behind a fully transparent background has nowhere

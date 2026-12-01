@@ -590,21 +590,28 @@
     set: (value) => set(value as T),
   })
   // Mode and property resets restore the selected field and its saved scale type together. A
-  // custom mode comes back with its own color_fn: no other mode switch can supply one.
+  // custom mode comes back with its own color_fn and names: no other mode switch can supply them.
   const atom_coloring = local({
     get: () => ({
       mode: atom_color_config.mode,
       property_key:
         `property_key` in atom_color_config ? atom_color_config.property_key : undefined,
-      color_fn: `color_fn` in atom_color_config ? atom_color_config.color_fn : undefined,
+      custom:
+        atom_color_config.mode === `custom`
+          ? {
+              color_fn: atom_color_config.color_fn,
+              label: atom_color_config.label,
+              value_labels: atom_color_config.value_labels,
+            }
+          : undefined,
       scale_type: atom_color_config.scale_type,
     }),
-    set: ({ color_fn, ...coloring }) => {
-      if (coloring.mode === `custom` && color_fn) {
+    set: ({ custom, ...coloring }) => {
+      if (coloring.mode === `custom` && custom) {
         const { color_scale } = atom_color_config
         atom_color_config = {
           mode: `custom`,
-          color_fn,
+          ...custom,
           color_scale,
           scale_type: coloring.scale_type,
         }
@@ -1183,7 +1190,7 @@
   resize="both"
   pane_class="controls-pane"
   toggle_class="structure-controls-toggle"
-  pane_style="--pane-max-height: 70vh; --pane-padding: 1ex 1ex 0;"
+  pane_style="--pane-max-height: var(--struct-pane-max-height, 70vh); --pane-padding: 1ex 1ex 0;"
   toggle_style=""
   toggle_props={{
     title: controls_open ? `` : `Structure controls`,
@@ -1326,6 +1333,11 @@
                 >{unavailable ? `${label} — ${unavailable}` : label}</option
               >
             {/each}
+            <!-- a host's own coloring (local order, displacements) is not a mode to pick, but
+              the select names it while it is active instead of going blank -->
+            {#if atom_color_config.mode === `custom`}
+              <option value="custom">{atom_color_config.label ?? `Custom`}</option>
+            {/if}
           </select>
         </label>
         {#each color_mode_options as [value, label, unavailable] (value)}

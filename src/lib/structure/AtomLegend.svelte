@@ -92,11 +92,16 @@
   let show_property_legend = $derived(
     atom_color_config.mode !== `element` && property_colors?.colors.length,
   )
-  // Property mode has no fixed title — the key being colored by is the useful label
+  // Property mode has no fixed title — the key being colored by is the useful label, as a
+  // custom coloring's own label is
   let legend_title = $derived(
     (atom_color_config.mode === `property` && atom_color_config.property_key) ||
+      (atom_color_config.mode === `custom` && atom_color_config.label) ||
       titles[atom_color_config.mode as keyof typeof titles] ||
       ``,
+  )
+  let value_labels = $derived(
+    atom_color_config.mode === `custom` ? atom_color_config.value_labels : undefined,
   )
 
   // Dropdown state
@@ -118,10 +123,13 @@
     untrack(() => hidden_prop_vals.clear())
   })
 
-  // Format display values based on mode. Wyckoff orbit ids are `${multiplicity}${letter}|${element}`
-  // (see get_wyckoff_colors) and read as `Fe:4a` — the conventional-cell multiplicity, not a
-  // count of displayed atoms, which supercells and image atoms would inflate.
+  // Format display values based on mode. A custom coloring's value_labels name its values.
+  // Wyckoff orbit ids are `${multiplicity}${letter}|${element}` (see get_wyckoff_colors) and
+  // read as `Fe:4a` — the conventional-cell multiplicity, not a count of displayed atoms, which
+  // supercells and image atoms would inflate.
   const format_value = (val: number | string): string => {
+    const named = value_labels?.[String(val)]
+    if (named !== undefined) return named
     if (typeof val === `number`) return format_num(val, `.3~f`)
     if (!val.includes(`|`)) return val
     const [wyckoff, element] = val.split(`|`, 2)

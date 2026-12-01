@@ -3,7 +3,8 @@
 // request runs, cached per frame), and a sampled sweep yields the per-frame solid fraction the
 // trajectory plot shows next to the frame properties (temperature, energy, ...). One neighbor
 // radius and solid-bond count serve the whole run (the user's, else what frame 1 resolves: its
-// first g(r) minimum and median-shell bond count) so every frame is classified alike.
+// first g(r) minimum, median-shell bond count and Steinhardt degree) so every frame is
+// classified alike.
 import type { AtomColorConfig } from '#lib/structure/atom-properties.ts'
 import type { AnyStructure, Site } from '#lib/structure/index.ts'
 import { get_orig_site_idx, site_count } from '#lib/structure/site.ts'
@@ -11,6 +12,7 @@ import { compute_local_order_async } from '#lib/structure-id/async-compute.svelt
 import type {
   LocalOrderOptions,
   LocalOrderResult,
+  SteinhardtDegree,
 } from '#lib/structure-id/compute-local-order.ts'
 import { color_interpolator } from '#lib/plot/core/scales.ts'
 import type { ColorScaleConfig } from '#lib/plot/core/types.ts'
@@ -22,46 +24,70 @@ import type { TrajectoryRun } from './run.ts'
 
 export const LOCAL_ORDER_COLORINGS = {
   off: `element (off)`,
-  q6_bar: `local order (q̄6)`,
+  q_bar: `local order (q̄)`,
   solid: `solid / liquid`,
 } as const
 export type LocalOrderColoring = keyof typeof LOCAL_ORDER_COLORINGS
+// A coloring's name with the run's Steinhardt degree filled in once it is resolved
+export const local_order_coloring_label = (
+  coloring: LocalOrderColoring,
+  degree?: SteinhardtDegree,
+): string =>
+  coloring === `q_bar` && degree ? `local order (q̄${degree})` : LOCAL_ORDER_COLORINGS[coloring]
 export const SOLID_FRACTION_KEY = `solid_fraction`
-// Fixed so colors mean the same in every frame: liquids sit near q̄6 ≈ 0.1-0.25, thermal fcc
-// near 0.45-0.55 (Lechner & Dellago 2008, Fig. 3), bcc and hcp in between
-const Q6_BAR_COLOR_RANGE: [number, number] = [0.1, 0.5]
+// Fixed per degree so colors mean the same in every frame. q̄6: liquids sit near 0.1-0.25,
+// thermal fcc near 0.45-0.55 (Lechner & Dellago 2008, Fig. 3), bcc and hcp in between. q̄4
+// (measured, 5th-95th percentiles at 0.07 d Gaussian noise): sc 0.62-0.72, diamond 0.46-0.49,
+// an EMT Cu liquid or ideal gas cut at a 6-neighbor shell 0.1-0.3 (0.45 for the gas's tail).
+const Q_BAR_COLOR_RANGES: Record<SteinhardtDegree, [number, number]> = {
+  4: [0.1, 0.7],
+  6: [0.1, 0.5],
+}
 // Solid/liquid take the ends of a clipped ramp over the 0/1 label: a named scheme keeps the
 // structure controls' color-scale picker working (it shows and swaps scheme names)
 const SOLID_LIQUID_PALETTE: [number, number] = [0.15, 0.85]
-const DEFAULT_SCHEMES = { q6_bar: `interpolateViridis`, solid: `interpolateRdBu` } as const
-// Per-frame results kept for revisits (~9 B per atom each: q̄6 and the label)
+const DEFAULT_SCHEMES = { q_bar: `interpolateViridis`, solid: `interpolateRdBu` } as const
+// Per-frame results kept for revisits (~9 B per atom each: q̄ and the label)
 const CACHE_FRAMES = 32
 const ROWS_THROTTLE_MS = 200
 
-// What a frame's classification keeps: the q̄6 and solid/liquid arrays the colors read, and
-// the shell it was cut at (q6 and the counts would cost ~16 B per atom per cached frame)
+// What a frame's classification keeps: the q̄ and solid/liquid arrays the colors read, and
+// the shell and degree it was classified with (q_l and the counts would cost ~16 B per atom
+// per cached frame)
 export type LocalOrderFrame = Pick<
   LocalOrderResult,
-  `cutoff` | `q6_bar` | `solid` | `min_solid_bonds` | `solid_fraction`
+  `cutoff` | `degree` | `q_l_bar` | `solid` | `min_solid_bonds` | `solid_fraction`
 >
+// The frame-1 options every later frame of a run is classified with
+export type LocalOrderResolved = Pick<LocalOrderFrame, `cutoff` | `degree` | `min_solid_bonds`>
 
-// Atom colors for one frame: a fixed-range q̄6 ramp or the two-color solid/liquid label, in
-// `scheme` (default viridis for q̄6, red-blue for solid/liquid). Sites map to atoms through
-// their unit-cell/image provenance, as the displacement colors do.
+// Atom colors for one frame: a fixed-range q̄ ramp or the two-color solid/liquid label, in
+// `scheme` (default viridis for q̄, red-blue for solid/liquid). Sites map to atoms through
+// their unit-cell/image provenance, as the displacement colors do. The label and value names
+// are what the color-mode picker and the atom legend show.
 export function local_order_color_config(
-  { q6_bar, solid }: LocalOrderFrame,
+  { degree, q_l_bar, solid }: LocalOrderFrame,
   coloring: Exclude<LocalOrderColoring, `off`>,
   scheme: ColorScaleConfig[`scheme`] = DEFAULT_SCHEMES[coloring],
 ): AtomColorConfig & { mode: `custom` } {
-  const [values, color_scale]: [ArrayLike<number>, ColorScaleConfig] =
-    coloring === `q6_bar`
-      ? [q6_bar, { scheme, value_range: Q6_BAR_COLOR_RANGE }]
-      : [solid, { scheme, value_range: [0, 1], palette_range: SOLID_LIQUID_PALETTE }]
+  const color_fn = (values: ArrayLike<number>) => (site: Site, idx: number) =>
+    values[get_orig_site_idx(site, idx)]
+  if (coloring === `q_bar`) {
+    return {
+      mode: `custom`,
+      color_fn: color_fn(q_l_bar),
+      color_scale: { scheme, value_range: Q_BAR_COLOR_RANGES[degree] },
+      scale_type: `continuous`,
+      label: `Local order (q̄${degree})`,
+    }
+  }
   return {
     mode: `custom`,
-    color_fn: (site: Site, idx: number) => values[get_orig_site_idx(site, idx)],
-    color_scale,
+    color_fn: color_fn(solid),
+    color_scale: { scheme, value_range: [0, 1], palette_range: SOLID_LIQUID_PALETTE },
     scale_type: `continuous`,
+    label: `Local order (solid / liquid)`,
+    value_labels: { 0: `Liquid`, 1: `Solid` },
   }
 }
 
@@ -76,8 +102,8 @@ export interface LocalOrderTrackerInputs {
   run: () => TrajectoryRun | undefined
   // The frame on display; its structure must be the full frame (all atoms, source order)
   frame: () => { idx: number; structure: AnyStructure } | undefined
-  // compute_local_order options; a missing cutoff or min_solid_bonds is resolved on the run's
-  // first frame and then held for every frame
+  // compute_local_order options; a missing cutoff, min_solid_bonds or degree is resolved on
+  // the run's first frame and then held for every frame
   options: () => Omit<LocalOrderOptions, `pbc`>
   // Frames the solid-fraction sweep samples, evenly spaced over the run
   max_frames: () => number
@@ -85,8 +111,8 @@ export interface LocalOrderTrackerInputs {
 
 // Must be called during component initialisation: it owns two effects
 export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
-  // Frame 1's cutoff and solid-bond count (the caller's, else resolved there)
-  let resolved = $state.raw<Pick<LocalOrderFrame, `cutoff` | `min_solid_bonds`>>()
+  // Frame 1's cutoff, solid-bond count and degree (the caller's, else resolved there)
+  let resolved = $state.raw<LocalOrderResolved>()
   let rows = $state.raw<TrajectoryMetadata[]>([])
   // Set while the sweep runs, so readers can tell partial rows from the finished series
   let progress = $state.raw<{ done: number; total: number }>()
@@ -111,8 +137,8 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
   const classify = (frame_idx: number, structure: AnyStructure, { options, signal }: Job) => {
     const entry: Entry = cache.get(frame_idx) ?? {
       request: compute_local_order_async(structure, options, { signal }).then(
-        ({ cutoff, q6_bar, solid, min_solid_bonds, solid_fraction }) =>
-          (entry.result = { cutoff, q6_bar, solid, min_solid_bonds, solid_fraction }),
+        ({ cutoff, degree, q_l_bar, solid, min_solid_bonds, solid_fraction }) =>
+          (entry.result = { cutoff, degree, q_l_bar, solid, min_solid_bonds, solid_fraction }),
         (exc: unknown) => {
           if (cache.get(frame_idx) === entry) cache.delete(frame_idx)
           throw exc
@@ -131,7 +157,7 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
   const is_current = (owner: Job) => owner === job && !owner.signal.aborted
 
   // Run-level: sweep sampled frames for the solid fraction. The sweep starts at frame 1, whose
-  // resolved cutoff and bond count then hold for every later frame.
+  // resolved cutoff, bond count and degree then hold for every later frame.
   $effect(() => {
     const [run, options, max_frames] = [
       inputs.run(),
@@ -162,9 +188,9 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
         const result = await classify(frame_number, frame.structure, owner)
         if (owner !== job) return
         if (!resolved) {
-          const { cutoff, min_solid_bonds } = result
-          owner.options = { ...options, cutoff, min_solid_bonds }
-          resolved = { cutoff, min_solid_bonds }
+          const { cutoff, min_solid_bonds, degree } = result
+          resolved = { cutoff, min_solid_bonds, degree }
+          owner.options = { ...options, ...resolved }
         }
         collected.push({
           frame_number,

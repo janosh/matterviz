@@ -608,6 +608,32 @@ export const generate_axis_scale_types = (plot_series: DataSeries[]) =>
     is_visible: series_is_visible,
   })
 
+// A y axis whose visible series all have a fixed range in the property config (a fraction's
+// [0, 1]) spans the union of those ranges instead of the data; others stay auto (undefined)
+export function generate_axis_ranges(
+  plot_series: readonly DataSeries[],
+  property_config: Record<string, TrajPropertyConfig> = trajectory_property_config,
+): Record<`y` | `y2`, [number, number] | undefined> {
+  const range_for = (axis: `y` | `y2`): [number, number] | undefined => {
+    let range: [number, number] | undefined
+    for (const series of plot_series) {
+      if (!series_is_visible(series) || (series.y_axis ?? `y`) !== axis) continue
+      const { metadata } = series
+      const key = metadata && !Array.isArray(metadata) ? metadata.property_key : undefined
+      const fixed =
+        typeof key === `string`
+          ? (property_config[key] ?? property_config[key.toLowerCase()])?.range
+          : undefined
+      if (!fixed) return undefined
+      range = range
+        ? [Math.min(range[0], fixed[0]), Math.max(range[1], fixed[1])]
+        : [fixed[0], fixed[1]]
+    }
+    return range
+  }
+  return { y: range_for(`y`), y2: range_for(`y2`) }
+}
+
 // Last sampling per source y array, reused while x, raw_y, limit and color also match: legend
 // toggles rebuild series objects around the same arrays, so they resample nothing
 const scatter_cache = new WeakMap<

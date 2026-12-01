@@ -6,6 +6,6 @@ import { type StructureIdPayload, structure_from_payload } from './worker-payloa
 serve_worker(
   (payload: StructureIdPayload, options?: LocalOrderOptions) =>
     compute_local_order(structure_from_payload(payload), options),
-  ({ q6, q6_bar, n_neighbors, n_solid_bonds, solid }) =>
-    [q6, q6_bar, n_neighbors, n_solid_bonds, solid].map(({ buffer }) => buffer),
+  ({ q_l, q_l_bar, n_neighbors, n_solid_bonds, solid }) =>
+    [q_l, q_l_bar, n_neighbors, n_solid_bonds, solid].map(({ buffer }) => buffer),
 )

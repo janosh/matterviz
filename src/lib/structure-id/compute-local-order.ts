@@ -1,19 +1,25 @@
 // Per-atom local order for telling solid from liquid, e.g. in solid-liquid coexistence MD.
 //
 // Steinhardt bond-orientational order (Steinhardt, Nelson & Ronchetti, PRB 28, 784 (1983)) at
-// l = 6, the degree that separates close-packed, bcc and simple liquids best:
+// degree l:
 //
-//   q_6m(i) = 1/N_b(i) Σ_j Y_6m(r̂_ij),   q_6(i) = sqrt(4π/13 Σ_m |q_6m(i)|²)
+//   q_lm(i) = 1/N_b(i) Σ_j Y_lm(r̂_ij),   q_l(i) = sqrt(4π/(2l+1) Σ_m |q_lm(i)|²)
 //
-// Lechner & Dellago, JCP 129, 114707 (2008) average the q_6m over the atom and its neighbors
+// l = 6 separates close-packed, bcc and simple liquids best, but thermal noise scrambles it in
+// open lattices: at Lindemann-level noise (Gaussian σ = 0.07 d per axis) simple cubic and rock
+// salt read 42% solid at l = 6 and 100% at l = 4, where their octahedral shell carries its
+// signal (q4 = 0.76, q6 = 0.35), and diamond 90% vs 97%; fcc, hcp and bcc collapse at l = 4
+// (68%, 1%, 0%). So the default degree is 4 for a median shell of at most 6 neighbors, else 6.
+//
+// Lechner & Dellago, JCP 129, 114707 (2008) average the q_lm over the atom and its neighbors
 // before taking the norm, which narrows the crystal and liquid distributions until they barely
 // overlap:
 //
-//   q̄_6m(i) = 1/(N_b(i) + 1) Σ_{k ∈ {i} ∪ N_b(i)} q_6m(k)
+//   q̄_lm(i) = 1/(N_b(i) + 1) Σ_{k ∈ {i} ∪ N_b(i)} q_lm(k)
 //
 // The solid/liquid label is the ten Wolde-Frenkel solid-like bond count (ten Wolde,
 // Ruiz-Montero & Frenkel, JCP 104, 9932 (1996)): bond i-j is solid-like when the normalized
-// q_6 vectors align, Re Σ_m q_6m(i) q*_6m(j) / (|q_6(i)| |q_6(j)|) > bond_threshold, and an atom
+// q_l vectors align, Re Σ_m q_lm(i) q*_lm(j) / (|q_l(i)| |q_l(j)|) > bond_threshold, and an atom
 // with at least min_solid_bonds such bonds is solid.
 //
 // Neighbors are every site within one radius: the caller's, else the first minimum of g(r).
@@ -47,7 +53,10 @@ export interface LocalOrderOptions {
   // Neighbor shell radius in Å. Default: rdf_first_minimum of the structure. For a trajectory,
   // resolve it once (on one frame) and pass it to every frame so all share the same shell.
   cutoff?: number
-  // Normalized q6·q6 above which a bond counts as solid-like, default 0.7
+  // Steinhardt degree l. Default: 4 when the median atom has at most OPEN_SHELL_MAX neighbors
+  // (simple cubic, rock salt, diamond), else 6. For a trajectory, resolve it once, like cutoff.
+  degree?: SteinhardtDegree
+  // Normalized q_l·q_l above which a bond counts as solid-like, default 0.7
   bond_threshold?: number
   // Solid-like bonds an atom needs to be labeled solid. Default: a strict majority of the
   // structure's median neighbor count, floor(median / 2) + 1, i.e. the usual 7 for the 12
@@ -60,9 +69,10 @@ export interface LocalOrderOptions {
 
 export interface LocalOrderResult {
   cutoff: number // radius the neighbor shell was cut at, in Å
-  // Per-atom Steinhardt q6 and Lechner-Dellago q̄6, NaN for atoms without neighbors
-  q6: Float64Array
-  q6_bar: Float64Array
+  degree: SteinhardtDegree // the option, else the median-shell default
+  // Per-atom Steinhardt q_l and Lechner-Dellago q̄_l, NaN for atoms without neighbors
+  q_l: Float64Array
+  q_l_bar: Float64Array
   n_neighbors: Int32Array
   n_solid_bonds: Int32Array
   solid: Uint8Array // 1 = solid, 0 = liquid
@@ -70,36 +80,52 @@ export interface LocalOrderResult {
   solid_fraction: number
 }
 
-// Y_6m = N_6m P̃_6^m(z) (x + iy)^m for a unit bond (x, y, z), where P̃_6^m = P_6^m / sin^m θ is
+// Y_lm = N_lm P̃_l^m(z) (x + iy)^m for a unit bond (x, y, z), where P̃_l^m = P_l^m / sin^m θ is
 // a polynomial in z = cos θ (Condon-Shortley phase), so no trigonometry is needed. The stored
-// q_6m carry an extra sqrt(4π/13), so q6 is just their norm: NORM[m] = N_6m sqrt(4π/13) =
-// sqrt((6-m)! / (6+m)!). Only m >= 0 is stored, as (re, im) pairs: Y_{6,-m} = (-1)^m conj(Y_6m),
-// so a sum over m = -6..6 doubles the m > 0 terms and the imaginary parts of those products
-// cancel.
-const STRIDE = 14
+// q_lm carry an extra sqrt(4π/(2l+1)), so q_l is just their norm: norm[m] = N_lm sqrt(4π/(2l+1))
+// = sqrt((l-m)! / (l+m)!). Only m >= 0 is stored, as (re, im) pairs: Y_{l,-m} =
+// (-1)^m conj(Y_lm), so a sum over m = -l..l doubles the m > 0 terms and the imaginary parts of
+// those products cancel.
+export const STEINHARDT_DEGREES = [4, 6] as const
+export type SteinhardtDegree = (typeof STEINHARDT_DEGREES)[number]
+// Largest median shell that gets l = 4: sc and rock salt (6), diamond (4); bcc's 8 nearest
+// neighbors alone already read better at l = 6
+const OPEN_SHELL_MAX = 6
 const factorial = (num: number): number => (num > 1 ? num * factorial(num - 1) : 1)
-const NORM = Array.from({ length: 7 }, (_unused, order) =>
-  Math.sqrt(factorial(6 - order) / factorial(6 + order)),
-)
-const legendre_6 = (z: number, z2 = z * z): number[] => [
-  (((231 * z2 - 315) * z2 + 105) * z2 - 5) / 16,
-  (-21 / 8) * z * ((33 * z2 - 30) * z2 + 5),
-  (105 / 8) * ((33 * z2 - 18) * z2 + 1),
-  (-315 / 2) * z * (11 * z2 - 3),
-  (945 / 2) * (11 * z2 - 1),
-  -10395 * z,
-  10395,
-]
+const LEGENDRE: Record<SteinhardtDegree, (z: number, z2: number) => number[]> = {
+  4: (z, z2) => [
+    ((35 * z2 - 30) * z2 + 3) / 8,
+    (-5 / 2) * z * (7 * z2 - 3),
+    (15 / 2) * (7 * z2 - 1),
+    -105 * z,
+    105,
+  ],
+  6: (z, z2) => [
+    (((231 * z2 - 315) * z2 + 105) * z2 - 5) / 16,
+    (-21 / 8) * z * ((33 * z2 - 30) * z2 + 5),
+    (105 / 8) * ((33 * z2 - 18) * z2 + 1),
+    (-315 / 2) * z * (11 * z2 - 3),
+    (945 / 2) * (11 * z2 - 1),
+    -10395 * z,
+    10395,
+  ],
+}
+const harmonic_norms = (degree: SteinhardtDegree) =>
+  Array.from({ length: degree + 1 }, (_unused, order) =>
+    Math.sqrt(factorial(degree - order) / factorial(degree + order)),
+  )
 
-// Re Σ_{m=-6..6} a_6m conj(b_6m) of two stored blocks (the m = 0 imaginary part is always 0)
-function dot_q6(
+// Re Σ_{m=-l..l} a_lm conj(b_lm) of two stored blocks of `stride` = 2(l + 1) values (the m = 0
+// imaginary part is always 0)
+function dot_q_l(
+  stride: number,
   left: Float64Array,
   left_base: number,
   right: Float64Array,
   right_base: number,
 ) {
   let total = left[left_base] * right[right_base]
-  for (let idx = 2; idx < STRIDE; idx++)
+  for (let idx = 2; idx < stride; idx++)
     total += 2 * left[left_base + idx] * right[right_base + idx]
   return total
 }
@@ -185,17 +211,37 @@ export function compute_local_order(
   ) {
     fail(`min_solid_bonds must be a positive integer, got ${min_solid_bonds}`)
   }
+  if (options.degree !== undefined && !STEINHARDT_DEGREES.includes(options.degree)) {
+    fail(`degree must be one of ${STEINHARDT_DEGREES.join(`, `)}, got ${options.degree}`)
+  }
   const cutoff = options.cutoff ?? rdf_first_minimum(structure, { pbc })
   const { offsets, neighbors, deltas, distances } = neighbor_query_cutoff(structure, cutoff, {
     pbc,
   })
+  const n_neighbors = Int32Array.from(
+    { length: n_atoms },
+    (_unused, atom) => offsets[atom + 1] - offsets[atom],
+  )
+  // A bond or two always align (one bond's q_lm is that of its reverse, l being even), so a shell
+  // that short would label isolated pairs solid
+  const median_neighbors = n_neighbors.toSorted()[n_atoms >> 1]
+  if (min_solid_bonds === undefined && median_neighbors < 3) {
+    fail(
+      `the median atom has ${median_neighbors} neighbors within ${format_num(cutoff)} Å, too ` +
+        `few to tell solid from liquid; raise the cutoff or pass min_solid_bonds`,
+    )
+  }
+  const degree = options.degree ?? (median_neighbors <= OPEN_SHELL_MAX ? 4 : 6)
+  const [stride, legendre, norms] = [
+    2 * (degree + 1),
+    LEGENDRE[degree],
+    harmonic_norms(degree),
+  ]
 
-  // q_6m(i): mean of Y_6m over the bonds
-  const q_lm = new Float64Array(n_atoms * STRIDE)
-  const n_neighbors = new Int32Array(n_atoms)
+  // q_lm(i): mean of Y_lm over the bonds
+  const q_lm = new Float64Array(n_atoms * stride)
   for (let atom = 0; atom < n_atoms; atom++) {
-    const [start, end, base] = [offsets[atom], offsets[atom + 1], atom * STRIDE]
-    n_neighbors[atom] = end - start
+    const [start, end, base] = [offsets[atom], offsets[atom + 1], atom * stride]
     for (let slot = start; slot < end; slot++) {
       const distance = distances[slot]
       if (!(distance > 0)) {
@@ -205,10 +251,11 @@ export function compute_local_order(
         )
       }
       const [unit_x, unit_y] = [deltas[slot * 3] / distance, deltas[slot * 3 + 1] / distance]
-      const legendre = legendre_6(deltas[slot * 3 + 2] / distance)
+      const unit_z = deltas[slot * 3 + 2] / distance
+      const p_lm = legendre(unit_z, unit_z * unit_z)
       let [pow_re, pow_im] = [1, 0] // (x + iy)^m
-      for (let order = 0; order <= 6; order++) {
-        const weight = NORM[order] * legendre[order]
+      for (let order = 0; order <= degree; order++) {
+        const weight = norms[order] * p_lm[order]
         q_lm[base + 2 * order] += weight * pow_re
         q_lm[base + 2 * order + 1] += weight * pow_im
         ;[pow_re, pow_im] = [
@@ -217,38 +264,29 @@ export function compute_local_order(
         ]
       }
     }
-    if (end > start) for (let idx = base; idx < base + STRIDE; idx++) q_lm[idx] /= end - start
+    if (end > start) for (let idx = base; idx < base + stride; idx++) q_lm[idx] /= end - start
   }
-  // q̄_6m(i): mean of q_6m over the atom and its neighbors (periodic images of a site carry that
-  // site's q_6m, so a small cell's self-images count like any other neighbor)
+  // q̄_lm(i): mean of q_lm over the atom and its neighbors (periodic images of a site carry that
+  // site's q_lm, so a small cell's self-images count like any other neighbor)
   const bar_lm = q_lm.slice()
   for (let atom = 0; atom < n_atoms; atom++) {
-    const base = atom * STRIDE
+    const base = atom * stride
     for (let slot = offsets[atom]; slot < offsets[atom + 1]; slot++) {
-      const nb_base = neighbors[slot] * STRIDE
-      for (let idx = 0; idx < STRIDE; idx++) bar_lm[base + idx] += q_lm[nb_base + idx]
+      const nb_base = neighbors[slot] * stride
+      for (let idx = 0; idx < stride; idx++) bar_lm[base + idx] += q_lm[nb_base + idx]
     }
-    for (let idx = base; idx < base + STRIDE; idx++) bar_lm[idx] /= n_neighbors[atom] + 1
+    for (let idx = base; idx < base + stride; idx++) bar_lm[idx] /= n_neighbors[atom] + 1
   }
-  const norm_6 = (q_6m: Float64Array) =>
+  const norm_l = (blocks: Float64Array) =>
     Float64Array.from({ length: n_atoms }, (_unused, atom) =>
       n_neighbors[atom] > 0
-        ? Math.sqrt(dot_q6(q_6m, atom * STRIDE, q_6m, atom * STRIDE))
+        ? Math.sqrt(dot_q_l(stride, blocks, atom * stride, blocks, atom * stride))
         : NaN,
     )
-  const [q6, q6_bar] = [norm_6(q_lm), norm_6(bar_lm)]
+  const [q_l, q_l_bar] = [norm_l(q_lm), norm_l(bar_lm)]
 
-  // Solid-like bonds: q_6m(i)·q_6m(j) > bond_threshold q6(i) q6(j); NaN (no neighbors) or zero
-  // norms fail the comparison
-  // A bond or two always align (one bond's q_6m is that of its reverse, l being even), so a shell
-  // that short would label isolated pairs solid
-  const median_neighbors = n_neighbors.toSorted()[n_atoms >> 1]
-  if (min_solid_bonds === undefined && median_neighbors < 3) {
-    fail(
-      `the median atom has ${median_neighbors} neighbors within ${format_num(cutoff)} Å, too ` +
-        `few to tell solid from liquid; raise the cutoff or pass min_solid_bonds`,
-    )
-  }
+  // Solid-like bonds: q_lm(i)·q_lm(j) > bond_threshold q_l(i) q_l(j); NaN (no neighbors) or
+  // zero norms fail the comparison
   const min_bonds = min_solid_bonds ?? Math.floor(median_neighbors / 2) + 1
   const n_solid_bonds = new Int32Array(n_atoms)
   const solid = new Uint8Array(n_atoms)
@@ -256,16 +294,17 @@ export function compute_local_order(
   for (let atom = 0; atom < n_atoms; atom++) {
     for (let slot = offsets[atom]; slot < offsets[atom + 1]; slot++) {
       const other = neighbors[slot]
-      const dot = dot_q6(q_lm, atom * STRIDE, q_lm, other * STRIDE)
-      if (dot > bond_threshold * q6[atom] * q6[other]) n_solid_bonds[atom]++
+      const dot = dot_q_l(stride, q_lm, atom * stride, q_lm, other * stride)
+      if (dot > bond_threshold * q_l[atom] * q_l[other]) n_solid_bonds[atom]++
     }
     solid[atom] = n_solid_bonds[atom] >= min_bonds ? 1 : 0
     n_solid += solid[atom]
   }
   return {
     cutoff,
-    q6,
-    q6_bar,
+    degree,
+    q_l,
+    q_l_bar,
     n_neighbors,
     n_solid_bonds,
     solid,

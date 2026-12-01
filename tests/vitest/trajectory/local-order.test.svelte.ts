@@ -71,11 +71,20 @@ const crystal_share = (frame_idx: number): number => {
 
 describe(`local_order_color_config`, () => {
   const result = compute_local_order(frames[0].structure)
+  // the label names the coloring in the color-mode select and the legend, whose chips read
+  // value_labels instead of the bare 0/1
   test.each([
-    [`q6_bar`, (idx: number) => result.q6_bar[idx]],
-    [`solid`, (idx: number) => result.solid[idx]],
-  ] as const)(`%s colors each site by its own atom`, (coloring, expected) => {
+    [`q_bar`, (idx: number) => result.q_l_bar[idx], `Local order (q̄6)`, undefined],
+    [
+      `solid`,
+      (idx: number) => result.solid[idx],
+      `Local order (solid / liquid)`,
+      { 0: `Liquid`, 1: `Solid` },
+    ],
+  ] as const)(`%s colors each site by its own atom`, (coloring, expected, label, names) => {
     const config = local_order_color_config(result, coloring)
+    expect(config.label).toBe(label)
+    expect(config.value_labels).toEqual(names)
     const { sites } = frames[0].structure
     expect(sites.map((site, idx) => config.color_fn(site, idx))).toEqual(
       sites.map((_site, idx) => expected(idx)),
@@ -130,11 +139,13 @@ describe(`create_local_order_tracker`, () => {
       ).toBeLessThan(0.07)
     }
     // frame 1 (half crystal) resolves its first g(r) minimum, between the first and second fcc
-    // shell, and its median shell of 12 needs 7 solid bonds: both then fixed for every frame
-    const { cutoff, min_solid_bonds } = tracker.resolved ?? {}
+    // shell, and its median shell of 12 needs 7 solid bonds at degree 6: all then fixed for
+    // every frame
+    const { cutoff, min_solid_bonds, degree } = tracker.resolved ?? {}
     expect((cutoff ?? NaN) / NN).toBeGreaterThan(1.1)
     expect((cutoff ?? NaN) / NN).toBeLessThan(1.38)
     expect(min_solid_bonds).toBe(7)
+    expect(degree).toBe(6)
     await vi.waitFor(() => expect(tracker.shown_for(frames[2].structure)?.frame_idx).toBe(2))
     // a frame the sweep skipped is classified on demand
     host.frame_idx = 5
@@ -146,12 +157,12 @@ describe(`create_local_order_tracker`, () => {
     // frame 1 resolves the options, every later frame is classified with them
     expect(held.calls.map(({ options }) => options)).toEqual([
       {},
-      ...Array.from({ length: 3 }, () => ({ cutoff, min_solid_bonds })),
+      ...Array.from({ length: 3 }, () => ({ cutoff, min_solid_bonds, degree })),
     ])
-    // only q̄6, the label and the options are kept per frame
+    // only q̄, the label and the options are kept per frame
     expect(
       Object.keys(tracker.shown_for(frames[5].structure)?.result ?? {}).toSorted(),
-    ).toEqual([`cutoff`, `min_solid_bonds`, `q6_bar`, `solid`, `solid_fraction`])
+    ).toEqual([`cutoff`, `degree`, `min_solid_bonds`, `q_l_bar`, `solid`, `solid_fraction`])
 
     host.enabled = false
     flushSync()
@@ -227,17 +238,17 @@ describe(`create_local_order_tracker`, () => {
       if (!lands_late) held.release?.()
       await vi.waitFor(() => expect(tracker.rows).toHaveLength(3))
       if (lands_late) held.release?.()
-      const { min_solid_bonds } = compute_local_order(frames[0].structure, { cutoff })
-      expect(tracker.resolved).toEqual({ cutoff, min_solid_bonds })
+      const { min_solid_bonds, degree } = compute_local_order(frames[0].structure, { cutoff })
+      expect(tracker.resolved).toEqual({ cutoff, min_solid_bonds, degree })
       expect(held.calls.slice(n_calls).map(({ options }) => options)).toEqual([
         { cutoff },
-        { cutoff, min_solid_bonds },
-        { cutoff, min_solid_bonds },
+        { cutoff, min_solid_bonds, degree },
+        { cutoff, min_solid_bonds, degree },
       ])
       expect(tracker.rows.map(({ properties }) => properties[SOLID_FRACTION_KEY])).toEqual(
         [0, 2, 4].map(
           (idx) =>
-            compute_local_order(frames[idx].structure, { cutoff, min_solid_bonds })
+            compute_local_order(frames[idx].structure, { cutoff, min_solid_bonds, degree })
               .solid_fraction,
         ),
       )

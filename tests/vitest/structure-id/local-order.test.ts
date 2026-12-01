@@ -54,25 +54,30 @@ function gas_above(crystal: Crystal, seed: number, c_from = 0): Crystal {
 }
 
 describe(`Steinhardt order of ideal lattices`, () => {
-  // Reference q6 of the nearest-neighbor shells (Mickel et al., Table I), quoted to 5 decimals.
-  // On an ideal lattice every atom sees the same exact shell, so the only error is the
+  // Reference q4 and q6 of the nearest-neighbor shells (Mickel et al., Table I), quoted to 5
+  // decimals. On an ideal lattice every atom sees the same exact shell, so the only error is the
   // 5-decimal rounding (<= 5e-6) plus f64 rounding of the bond directions (measured below
-  // 1e-15), hence the 1e-5 tolerance. bcc's 0.51069 is the 14-atom 1st + 2nd shell, its 8-atom
-  // first shell alone gives 0.62854.
+  // 1e-15), hence the 1e-5 tolerance. bcc's 8 + 6 values are the 14-atom 1st + 2nd shell, its
+  // 8-atom first shell (a cube, like diamond's tetrahedron for even l) gives 0.50918, 0.62854.
+  // oxfmt-ignore
   test.each([
-    [`fcc`, make_fcc([3, 3, 3]), FCC_CUTOFF, FCC_Q6],
-    [`hcp`, make_hcp([3, 3, 3]), 1.2 * 3.209, 0.48476],
-    [`bcc 8 nn`, make_bcc([3, 3, 3]), 1.1 * BCC_NN, 0.62854],
-    [`bcc 8 + 6 nn`, make_bcc([3, 3, 3]), 1.3 * BCC_NN, 0.51069],
-    [`sc`, make_sc([3, 3, 3]), 1.2 * 3.35, 0.35355],
+    [`fcc`, make_fcc([3, 3, 3]), FCC_CUTOFF, 0.19094, FCC_Q6],
+    [`hcp`, make_hcp([3, 3, 3]), 1.2 * 3.209, 0.09722, 0.48476],
+    [`bcc 8 nn`, make_bcc([3, 3, 3]), 1.1 * BCC_NN, 0.50918, 0.62854],
+    [`bcc 8 + 6 nn`, make_bcc([3, 3, 3]), 1.3 * BCC_NN, 0.03637, 0.51069],
+    [`sc`, make_sc([3, 3, 3]), 1.2 * 3.35, 0.76376, 0.35355],
+    [`diamond`, make_diamond([2, 2, 2]), 1.3 * DIAMOND_NN, 0.50918, 0.62854],
   ] as const)(
-    `%s: q6 and q̄6 match the reference, every atom solid`,
-    (_name, crystal, cutoff, q6) => {
+    `%s: q4, q6 and their q̄ match the reference, every atom solid`,
+    (_name, crystal, cutoff, q4, q6) => {
+      for (const [degree, reference] of [[4, q4], [6, q6]] as const) {
+        const result = compute_local_order(crystal, { cutoff, degree })
+        expect(result.degree).toBe(degree)
+        // every atom has the same q_lm, so averaging over neighbors changes nothing
+        for (const values of [result.q_l, result.q_l_bar])
+          expect(max_abs_error(values, constant(crystal.sites.length, reference))).toBeLessThan(1e-5)
+      }
       const result = compute_local_order(crystal, { cutoff })
-      const n_atoms = crystal.sites.length
-      // every atom has the same q_6m, so averaging over neighbors changes nothing
-      for (const values of [result.q6, result.q6_bar])
-        expect(max_abs_error(values, constant(n_atoms, q6))).toBeLessThan(1e-5)
       // every bond of an ideal lattice is solid-like, so the default label (a strict majority of
       // the shell) calls every atom solid, the 6-neighbor sc included...
       expect(result.cutoff).toBe(cutoff)
@@ -88,14 +93,14 @@ describe(`Steinhardt order of ideal lattices`, () => {
     },
   )
 
-  test(`two bonds obey the addition theorem`, () => {
-    // An atom with bonds along unit vectors a, b at angle γ has Σ_m |q_6m|² =
-    // 13/(4π)·(2 + 2 P_6(cos γ))/4, so q6 = sqrt((1 + P_6(cos γ))/2): pins the Y_6m
+  test.each([4, 6] as const)(`l = %i: two bonds obey the addition theorem`, (degree) => {
+    // An atom with bonds along unit vectors a, b at angle γ has Σ_m |q_lm|² =
+    // (2l+1)/(4π)·(2 + 2 P_l(cos γ))/4, so q_l = sqrt((1 + P_l(cos γ))/2): pins the Y_lm
     // normalization, the m < 0 doubling and the conjugate in the dot product at once. Seeded
     // random directions, the first along +z (the pole, where x + iy = 0).
-    const legendre = (degree: number, cos: number): number => {
+    const legendre = (order_l: number, cos: number): number => {
       let [before, current] = [1, cos]
-      for (let order = 1; order < degree; order++)
+      for (let order = 1; order < order_l; order++)
         [before, current] = [
           current,
           ((2 * order + 1) * cos * current - order * before) / (order + 1),
@@ -114,10 +119,13 @@ describe(`Steinhardt order of ideal lattices`, () => {
       const sites = [[0, 0, 0], bond_a, bond_b].map((xyz) =>
         make_site(`Cu`, xyz as Vec3, xyz as Vec3, `Cu`),
       )
-      const { q6 } = compute_local_order({ sites }, { cutoff: 1.5, min_solid_bonds: 1 })
+      const { q_l } = compute_local_order(
+        { sites },
+        { cutoff: 1.5, min_solid_bonds: 1, degree },
+      )
       const cos_gamma = bond_a.reduce((sum, coord, axis) => sum + coord * bond_b[axis], 0)
-      const expected = Math.sqrt((1 + legendre(6, cos_gamma)) / 2)
-      worst = Math.max(worst, Math.abs(q6[0] - expected))
+      const expected = Math.sqrt((1 + legendre(degree, cos_gamma)) / 2)
+      worst = Math.max(worst, Math.abs(q_l[0] - expected))
     }
     // measured max |Δ| ~1e-15; 1e-12 leaves room for the roundings
     expect(worst).toBeLessThan(1e-12)
@@ -131,18 +139,19 @@ describe(`rdf_first_minimum`, () => {
   // hot frames (a cold bcc cut at 1.08 d classified 0.1 d frames only 73% solid). A thermal frame
   // classified with the ideal lattice's radius stays all solid (measured >= 0.9 for sc at 0.1 d,
   // 1 elsewhere) under the default min_solid_bonds, a strict majority of the median shell (a
-  // fixed 7 labeled every sc and diamond atom liquid).
+  // fixed 7 labeled every sc and diamond atom liquid) and the default degree, 4 for the open
+  // shells of diamond and sc.
   // oxfmt-ignore
   test.each([
-    // name, crystal, d, cutoff / d between, neighbors, default min_solid_bonds
-    [`fcc`, make_fcc([4, 4, 4]), FCC_NN, [1.1, 1.38], 12, 7],
-    [`hcp`, make_hcp([4, 4, 3]), 3.209, [1.1, 1.38], 12, 7],
-    [`bcc 8 + 6 nn`, make_bcc([5, 5, 5]), BCC_NN, [1.2, 1.55], 14, 8],
-    [`diamond`, make_diamond(), DIAMOND_NN, [1.1, 1.55], 4, 3],
-    [`sc (rock salt, species aside)`, make_sc([5, 5, 5]), 3.35, [1.1, 1.35], 6, 4],
+    // name, crystal, d, cutoff / d between, neighbors, default min_solid_bonds, degree
+    [`fcc`, make_fcc([4, 4, 4]), FCC_NN, [1.1, 1.38], 12, 7, 6],
+    [`hcp`, make_hcp([4, 4, 3]), 3.209, [1.1, 1.38], 12, 7, 6],
+    [`bcc 8 + 6 nn`, make_bcc([5, 5, 5]), BCC_NN, [1.2, 1.55], 14, 8, 6],
+    [`diamond`, make_diamond(), DIAMOND_NN, [1.1, 1.55], 4, 3, 4],
+    [`sc (rock salt, species aside)`, make_sc([5, 5, 5]), 3.35, [1.1, 1.35], 6, 4, 4],
   ] as const)(
     `%s: ideal and thermal frames are cut after the same shell`,
-    (_name, crystal, nn, [low, high], n_shell, min_solid_bonds) => {
+    (_name, crystal, nn, [low, high], n_shell, min_solid_bonds, degree) => {
       const ideal_cutoff = rdf_first_minimum(crystal)
       for (const amplitude of [0, 0.05, 0.1]) {
         const frame = with_random_displacements(crystal, amplitude * nn, 3)
@@ -156,6 +165,7 @@ describe(`rdf_first_minimum`, () => {
         if (amplitude === 0) expect(spread(n_neighbors)).toEqual([n_shell, n_shell])
         const cold = compute_local_order(frame, { cutoff: ideal_cutoff })
         expect(cold.min_solid_bonds).toBe(min_solid_bonds)
+        expect(cold.degree).toBe(degree)
         expect(cold.solid_fraction).toBeGreaterThanOrEqual(amplitude < 0.1 ? 1 : 0.9)
       }
     },
@@ -230,10 +240,10 @@ describe(`invariances`, () => {
     const [plain, turned] = [crystal, rotated].map((structure) =>
       compute_local_order(structure, { cutoff: FCC_CUTOFF }),
     )
-    expect(max_abs_error(turned.q6, plain.q6)).toBeLessThan(1e-12)
-    expect(max_abs_error(turned.q6_bar, plain.q6_bar)).toBeLessThan(1e-12)
+    expect(max_abs_error(turned.q_l, plain.q_l)).toBeLessThan(1e-12)
+    expect(max_abs_error(turned.q_l_bar, plain.q_l_bar)).toBeLessThan(1e-12)
     expect(turned.n_solid_bonds).toEqual(plain.n_solid_bonds)
-    const [low, high] = spread(plain.q6)
+    const [low, high] = spread(plain.q_l)
     expect(high - low).toBeGreaterThan(0.01)
   })
 
@@ -285,9 +295,9 @@ describe(`invariances`, () => {
   ])(`%s: every atom finds its 12 periodic neighbors`, (_name, crystal) => {
     expect(skewed.lattice.beta).toBeLessThan(30) // measured 25.2°, alpha 41.1°: far from cubic
     for (const cutoff of [undefined, FCC_CUTOFF]) {
-      const { n_neighbors, q6 } = compute_local_order(crystal, { cutoff })
+      const { n_neighbors, q_l } = compute_local_order(crystal, { cutoff })
       expect(spread(n_neighbors)).toEqual([12, 12])
-      expect(max_abs_error(q6, constant(crystal.sites.length, FCC_Q6))).toBeLessThan(1e-5)
+      expect(max_abs_error(q_l, constant(crystal.sites.length, FCC_Q6))).toBeLessThan(1e-5)
     }
   })
 
@@ -318,12 +328,75 @@ describe(`solid/liquid classification`, () => {
     const [crystal_bulk, gas_bulk] = [in_layer(0.12, 0.38), in_layer(0.62, 0.88)]
     const bulk_spread = (values: Float64Array, atoms: number[]) =>
       spread(atoms.map((idx) => values[idx]))
-    expect(bulk_spread(result.q6_bar, gas_bulk)[1]).toBeLessThan(
-      bulk_spread(result.q6_bar, crystal_bulk)[0],
+    expect(result.degree).toBe(6)
+    expect(bulk_spread(result.q_l_bar, gas_bulk)[1]).toBeLessThan(
+      bulk_spread(result.q_l_bar, crystal_bulk)[0],
     )
-    expect(bulk_spread(result.q6, gas_bulk)[1]).toBeGreaterThan(
-      bulk_spread(result.q6, crystal_bulk)[0],
+    expect(bulk_spread(result.q_l, gas_bulk)[1]).toBeGreaterThan(
+      bulk_spread(result.q_l, crystal_bulk)[0],
     )
+  })
+
+  // Gaussian noise of σ per axis (RMS 1.73 σ): σ = 0.07 d is the Lindemann level at melting
+  const with_gaussian_noise = (crystal: Crystal, sigma: number, seed: number): Crystal => {
+    const random = mulberry32(seed)
+    const to_frac = create_cart_to_frac(crystal.lattice.matrix)
+    const gaussian = () =>
+      Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
+    const sites = crystal.sites.map((site) => {
+      const xyz = site.xyz.map((coord) => coord + sigma * gaussian()) as Vec3
+      return { ...site, xyz, abc: to_frac(xyz) }
+    })
+    return { ...crystal, sites }
+  }
+  const rock_salt = make_sc([6, 6, 6], 2.82)
+  // species alternate by the parity of the sc site's integer coordinates
+  rock_salt.sites = rock_salt.sites.map(({ abc, xyz }) => {
+    const element = abc.reduce((sum, frac) => sum + Math.round(frac * 6), 0) % 2 ? `Na` : `Cl`
+    return make_site(element, abc, xyz, element)
+  })
+  // Thermal open lattices: at l = 6 thermal noise scrambles the octahedral shell of sc and rock
+  // salt (measured over 3 seeds of 1000-atom cells: 97%, 42%, 4% solid at σ = 0.05, 0.07,
+  // 0.09 d), while at l = 4 they stay solid (100%, 100%, 97%); diamond reads 90% / 49% at
+  // l = 6 and 97% / 75% at l = 4 (σ = 0.07 / 0.09 d). Bounds leave room for 216-atom cells.
+  // The shell is the ideal lattice's, as a run's cold frame 1 resolves it: g(r) of these hot
+  // frames alone has no first peak above 1.5 for sc at 0.09 d and diamond at 0.07 d.
+  // oxfmt-ignore
+  test.each([
+    // name, σ / d, crystal, d, min solid fraction at the default degree 4, max at l = 6
+    [`sc`, 0.07, make_sc([6, 6, 6]), 3.35, 0.95, 0.6],
+    [`sc`, 0.09, make_sc([6, 6, 6]), 3.35, 0.9, 0.2],
+    [`rock salt`, 0.07, rock_salt, 2.82, 0.95, 0.6],
+    [`diamond`, 0.07, make_diamond(), DIAMOND_NN, 0.9, 1],
+  ] as const)(
+    `%s with Gaussian noise σ = %s d reads solid at the default degree`,
+    (_name, sigma, crystal, nn, min_fraction, max_l6_fraction) => {
+      const cutoff = rdf_first_minimum(crystal)
+      for (const seed of [1, 2]) {
+        const frame = with_gaussian_noise(crystal, sigma * nn, seed)
+        const result = compute_local_order(frame, { cutoff })
+        expect(result.degree).toBe(4)
+        expect(result.solid_fraction).toBeGreaterThanOrEqual(min_fraction)
+        const at_l6 = compute_local_order(frame, { cutoff, degree: 6 })
+        expect(at_l6.solid_fraction).toBeLessThanOrEqual(max_l6_fraction)
+      }
+    },
+  )
+
+  // An ideal gas (more disordered than any liquid; an EMT Cu liquid measured 0-0.4% solid at
+  // either degree) cut at a 6-neighbor shell, where the default degree is 4, or a 12-neighbor
+  // one (degree 6): measured 0.05% and 0% solid over ten 864-atom boxes
+  test.each([
+    [0.99, 4],
+    [1.26, 6],
+  ] as const)(`an ideal gas cut at %s d stays liquid at degree %i`, (cutoff_nn, degree) => {
+    for (const seed of [5, 6, 7]) {
+      const result = compute_local_order(gas_above(make_fcc([5, 5, 5]), seed), {
+        cutoff: cutoff_nn * FCC_NN,
+      })
+      expect(result.degree).toBe(degree)
+      expect(result.solid_fraction).toBeLessThan(0.02)
+    }
   })
 
   const fcc = make_fcc([2, 2, 2])
@@ -349,6 +422,13 @@ describe(`solid/liquid classification`, () => {
       expect(() => compute_local_order(structure, options)).toThrow(message)
     },
   )
+
+  test(`rejects a degree other than 4 or 6`, () => {
+    // @ts-expect-error only 4 and 6 are implemented
+    expect(() => compute_local_order(fcc, { degree: 8 })).toThrow(
+      /degree must be one of 4, 6, got 8/,
+    )
+  })
 
   test(`a molecule without a cell works with an explicit cutoff`, () => {
     expect(compute_local_order(molecule, { cutoff: FCC_CUTOFF }).solid).toHaveLength(32)

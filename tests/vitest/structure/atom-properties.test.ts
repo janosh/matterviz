@@ -478,6 +478,11 @@ describe(`normalize_atom_color_config`, () => {
       { mode: `element`, color_scale: { scheme: red_ramp }, scale_type: `continuous` }],
     [{ mode: `element`, color_scale: { scheme: `Viridis` } }, DEFAULT_ATOM_COLOR_CONFIG],
     [as_serialized({ mode: `custom` }), DEFAULT_ATOM_COLOR_CONFIG],
+    // a custom coloring keeps its names, and drops malformed ones
+    [{ mode: `custom`, color_fn: red_ramp, label: `Local order`, value_labels: { 0: `Liquid` } },
+      { mode: `custom`, color_fn: red_ramp, label: `Local order`, value_labels: { 0: `Liquid` }, color_scale: default_scale, scale_type: `continuous` }],
+    [{ mode: `custom`, color_fn: red_ramp, label: 3, value_labels: { 0: 1 } },
+      { mode: `custom`, color_fn: red_ramp, color_scale: default_scale, scale_type: `continuous` }],
     [{}, DEFAULT_ATOM_COLOR_CONFIG],
   ])(`normalizes partial or unsupported payload %#`, (input, expected) => {
     expect(atom_properties.normalize_atom_color_config(input)).toEqual(expected)

@@ -105,14 +105,16 @@
 <h2 id="solid-liquid-coexistence">Solid-liquid coexistence (synthetic data)</h2>
 <p>
   <code>local_order</code> (or <em>Local order</em> in the structure settings) colors every
-  atom by its Lechner-Dellago averaged Steinhardt <code>q̄6</code> or by the ten Wolde-Frenkel
-  solid/liquid label (solid when most of its neighbors' normalized q6 vectors overlap its own
-  by more than 0.7), computed per frame in a worker with one neighbor radius and bond count for
-  the whole run (frame 1's first g(r) minimum and a majority of its median shell unless set). A
-  sampled sweep adds the <em>solid fraction</em> to the plot beside the temperature, and the
-  settings report the temperature plateau (mean and standard deviation σ over the final 25% of
-  frames), which in an NPH coexistence run estimates the model's melting point as long as both
-  phases survive (a warning says when one did not). Click the plot to seek.
+  atom by its Lechner-Dellago averaged Steinhardt <code>q̄l</code> or by the ten Wolde-Frenkel
+  solid/liquid label (solid when most of its neighbors' normalized <code>ql</code> vectors
+  overlap its own by more than 0.7), computed per frame in a worker with one neighbor radius,
+  bond count and degree for the whole run (frame 1's first g(r) minimum, a majority of its
+  median shell, and l = 4 for open shells of at most 6 neighbors such as simple cubic, rock
+  salt and diamond, else l = 6, unless set). A sampled sweep adds the <em>solid fraction</em>
+  to the plot beside the temperature, and the settings report the temperature plateau (mean and standard
+  deviation σ over the final 25% of frames), which in an NPH coexistence run estimates the model's
+  melting point as long as both phases survive (a warning says when one did not). Click the plot
+  to seek.
   <strong>This trajectory is synthetic, not MD:</strong> an fcc Cu slab whose upper part is randomly
   displaced by ±0.45 d, with an interface that recedes as T relaxes onto 1358 K.
 </p>

@@ -128,6 +128,7 @@
     create_local_order_tracker,
     LOCAL_ORDER_COLORINGS,
     local_order_color_config,
+    local_order_coloring_label,
     type LocalOrderColoring,
     solid_liquid_colors,
     SOLID_FRACTION_KEY,
@@ -138,6 +139,7 @@
     available_x_quantities,
     build_x_map,
     generate_axis_labels,
+    generate_axis_ranges,
     generate_axis_scale_types,
     generate_plot_series,
     find_property,
@@ -334,8 +336,9 @@
     // Displacements of each frame against the first or the previous frame: reference ghosts,
     // arrows and atoms colored by |Δr|, plus an RMSD-vs-first-frame plot series (`rmsd`)
     diff_reference?: DiffReference
-    // Color atoms by Steinhardt local order of each frame (Lechner-Dellago q̄6, or the ten
-    // Wolde-Frenkel solid/liquid label), computed lazily in a worker, and add the per-frame
+    // Color atoms by Steinhardt local order of each frame (Lechner-Dellago q̄4 or q̄6, by frame
+    // 1's shell, or the ten Wolde-Frenkel solid/liquid label), computed lazily in a worker, and
+    // add the per-frame
     // solid fraction (`solid_fraction`) to the plot, e.g. to watch a solid-liquid coexistence
     // interface move while the temperature settles
     local_order?: LocalOrderColoring
@@ -1068,7 +1071,8 @@
   let local_order_scheme = $state<ColorScaleConfig[`scheme`]>()
   let local_order_max_frames = $state<number | null>(100)
   let plateau_tail_percent = $state<number | null>(25)
-  // Value-level, so switching between q̄6 and solid/liquid coloring keeps the sweep
+  const local_order_colorings = Object.keys(LOCAL_ORDER_COLORINGS) as LocalOrderColoring[]
+  // Value-level, so switching between q̄ and solid/liquid coloring keeps the sweep
   const local_order_enabled = $derived(local_order !== `off`)
   const local_order_sweep_frames = $derived(positive_int(local_order_max_frames, 100))
   const local_order_frame = $derived.by(() => {
@@ -1300,8 +1304,17 @@
   })
   let y_axis_labels = $derived(generate_axis_labels(plot_series))
   let y_axis_scale_types = $derived(generate_axis_scale_types(plot_series))
-  let y_axis = $derived({ label: y_axis_labels.y, scale_type: y_axis_scale_types.y })
-  let y2_axis = $derived({ label: y_axis_labels.y2, scale_type: y_axis_scale_types.y2 })
+  let y_axis_ranges = $derived(generate_axis_ranges(plot_series))
+  let y_axis = $derived({
+    label: y_axis_labels.y,
+    scale_type: y_axis_scale_types.y,
+    range: y_axis_ranges.y,
+  })
+  let y2_axis = $derived({
+    label: y_axis_labels.y2,
+    scale_type: y_axis_scale_types.y2,
+    range: y_axis_ranges.y2,
+  })
   let plot_loading = $derived(
     !session.properties_complete &&
       (plot_type === `time-series` ? plot_series.length === 0 : !distribution_series),
@@ -2103,12 +2116,17 @@
               </SettingsGroup>
               <SettingsGroup title="Local order" open={local_order !== `off`}>
                 <label
-                  title="Steinhardt q̄6 (Lechner-Dellago) or the ten Wolde-Frenkel solid/liquid label of every atom, computed per frame in a worker; also plots the solid fraction of sampled frames"
+                  title="Steinhardt q̄ (Lechner-Dellago; degree 4 when frame 1's median atom has at most 6 neighbors, as in simple cubic, rock salt and diamond, else 6) or the ten Wolde-Frenkel solid/liquid label of every atom, computed per frame in a worker; also plots the solid fraction of sampled frames"
                 >
                   Color atoms by
                   <select bind:value={local_order}>
-                    {#each Object.entries(LOCAL_ORDER_COLORINGS) as [value, label] (value)}
-                      <option {value}>{label}</option>
+                    {#each local_order_colorings as value (value)}
+                      <option {value}
+                        >{local_order_coloring_label(
+                          value,
+                          local_order_tracker.resolved?.degree,
+                        )}</option
+                      >
                     {/each}
                   </select>
                 </label>
@@ -2138,7 +2156,8 @@
                     />
                   </label>
                   <label
-                    title="ten Wolde-Frenkel solid-like bond: normalized q6(i)·q6(j) above this"
+                    title="ten Wolde-Frenkel solid-like bond: normalized q{resolved?.degree ??
+                      `l`}(i)·q{resolved?.degree ?? `l`}(j) above this"
                   >
                     Bond threshold
                     <input
@@ -2187,7 +2206,7 @@
                         {format_num(local_order_shown.result.solid_fraction, `.3~f`)} · cutoff {format_num(
                           resolved.cutoff,
                           `.3~f`,
-                        )} Å
+                        )} Å · q{resolved.degree}
                       </small>
                     {:else}
                       <small>Classifying atoms…</small>
@@ -2209,11 +2228,24 @@
                         </small>
                       {/if}
                     {/each}
-                    {#if solid_fraction_plateau && (solid_fraction_plateau.mean < 0.05 || solid_fraction_plateau.mean > 0.95)}
+                    <!-- A plateau with no crystal-like atoms need not have melted: icosahedral and
+                      decahedral clusters, glasses and quasicrystals read 0 too, periodic or not -->
+                    {#if solid_fraction_plateau && solid_fraction_plateau.mean < 0.05}
                       <small role="alert">
-                        The run {solid_fraction_plateau.mean < 0.5 ? `melted` : `froze`} completely
-                        (solid fraction {format_num(solid_fraction_plateau.mean, `.2~f`)}), so
-                        its T plateau is not a coexistence (melting) temperature
+                        No crystalline order detected (solid fraction {format_num(
+                          solid_fraction_plateau.mean,
+                          `.2~f`,
+                        )}): local order detects crystal-like environments, not solidity, so
+                        the run melted or its solid is not a crystal (a glass, an icosahedral
+                        cluster). Either way its T plateau is not a crystal-liquid coexistence
+                        temperature.
+                      </small>
+                    {:else if solid_fraction_plateau && solid_fraction_plateau.mean > 0.95}
+                      <small role="alert">
+                        The run froze completely (solid fraction {format_num(
+                          solid_fraction_plateau.mean,
+                          `.2~f`,
+                        )}), so its T plateau is not a coexistence (melting) temperature
                       </small>
                     {/if}
                   {/if}

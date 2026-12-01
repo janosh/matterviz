@@ -81,10 +81,10 @@ describe(`worker code path`, () => {
       result: compute_local_order(crystal, options),
       error: null,
     })
-    // q6, q̄6, the neighbor and solid-bond counts and the label: fresh per request, so moved
-    const { q6, q6_bar, n_neighbors, n_solid_bonds, solid } = reply.result
+    // q_l, q̄_l, the neighbor and solid-bond counts and the label: fresh per request, so moved
+    const { q_l, q_l_bar, n_neighbors, n_solid_bonds, solid } = reply.result
     expect(transfer).toEqual(
-      [q6, q6_bar, n_neighbors, n_solid_bonds, solid].map(({ buffer }) => buffer),
+      [q_l, q_l_bar, n_neighbors, n_solid_bonds, solid].map(({ buffer }) => buffer),
     )
   })
 })

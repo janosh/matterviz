@@ -335,6 +335,30 @@ describe(`AtomLegend Component`, () => {
       expect(pressed_state()).toEqual([`false`, `Hide 2`])
     })
 
+    // A custom coloring's label titles the legend and its value_labels name the segments (local
+    // order's solid/liquid label read as bare 0 and 1 chips); unnamed values keep their number
+    test(`custom label and value_labels name the legend and its segments`, async () => {
+      mount_legend({
+        atom_color_config: {
+          mode: `custom`,
+          scale_type: `continuous`,
+          color_fn: () => 0,
+          label: `Local order (solid / liquid)`,
+          value_labels: { 0: `Liquid`, 1: `Solid` },
+        },
+        property_colors: prop_colors([0, 1, 2], [`#b2182b`, `#2166ac`, `#999999`]),
+        hidden_prop_vals: new Set<string | number>(),
+      })
+      expect(doc_query(`.property-legend h4.legend-header`).textContent).toBe(
+        `Local order (solid / liquid)`,
+      )
+      const segments = [...document.querySelectorAll<HTMLElement>(`.discrete-segment`)]
+      expect(segments.map((seg) => seg.textContent?.trim())).toEqual([`Liquid`, `Solid`, `2`])
+      segments[1].click()
+      await tick()
+      expect(segments[1].getAttribute(`aria-label`)).toBe(`Show Solid`)
+    })
+
     // The ticks label the range the gradient spans: the data's min/max, unless the scale fixes
     // a value_range (local order's q̄6 ramp spans [0.1, 0.5] whatever a frame holds)
     test.each([

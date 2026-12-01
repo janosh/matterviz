@@ -16,6 +16,7 @@ import * as plotting from '#lib/trajectory/plotting.ts'
 import * as calc_rdf from '#lib/rdf/compute-rdf.ts'
 import type { Site } from '#lib/structure/index.ts'
 import * as structure_component from '#lib/structure/Structure.svelte'
+import * as scatter_component from '#lib/plot/scatter/ScatterPlot.svelte'
 import * as msd_pane_module from '#lib/msd/TrajectoryMsdPane.svelte'
 import * as rdf_pane_module from '#lib/rdf/TrajectoryRdfPane.svelte'
 import * as structure_id_pane_module from '#lib/structure-id/TrajectoryStructureIdPane.svelte'
@@ -2003,10 +2004,12 @@ describe(`local_order`, () => {
   // (8 frames so the default 25% plateau tail holds 2 samples)
   const SLAB: CoexistenceOptions = { reps: [4, 4, 8], n_frames: 8, relax_frames: 1 }
   const frames = synthetic_coexistence_frames(SLAB)
-  test.each([`solid`, `q6_bar`] as const)(
+  test.each([`solid`, `q_bar`] as const)(
     `%s: colors atoms per frame, plots the solid fraction beside T and reports plateaus`,
     async (local_order) => {
       const structure_props = last_props<StructureProps>(structure_component)
+      type Axis = { label?: string; range?: [number | null, number | null] }
+      const scatter_props = last_props<{ y_axis?: Axis; y2_axis?: Axis }>(scatter_component)
       const target = mount_trajectory(
         default_props({
           trajectory: trajectory_from_frames(frames),
@@ -2030,7 +2033,7 @@ describe(`local_order`, () => {
       await vi.waitFor(() =>
         expect(notes()).toEqual(
           expect.arrayContaining([
-            expect.stringMatching(/^Frame 1: solid fraction 0\.4\d+ · cutoff 3\.\d+ Å$/),
+            expect.stringMatching(/^Frame 1: solid fraction 0\.4\d+ · cutoff 3\.\d+ Å · q6$/),
             // σ is the spread of the tail, not an uncertainty of the mean, so no "±"
             expect.stringMatching(/^T plateau: [\d.]+ K \(σ [\d.]+ K\)$/),
             expect.stringMatching(/^Solid fraction plateau: 0\.3\d* \(σ [\d.]+\)$/),
@@ -2055,8 +2058,19 @@ describe(`local_order`, () => {
       } else {
         expect(Math.min(...below.map(Number))).toBeGreaterThan(Math.max(...above.map(Number)))
       }
-      // the slab half melted, so no "melted/froze completely" warning
+      // the slab half melted, so no "no crystalline order/froze completely" warning
       expect(group?.querySelector(`[role="alert"]`)).toBeNull()
+      // the select names the resolved degree, the solid fraction's axis spans 0-1
+      expect(
+        [...(group?.querySelectorAll(`select option`) ?? [])].map((opt) => opt.textContent),
+      ).toEqual([`element (off)`, `local order (q̄6)`, `solid / liquid`])
+      const { y_axis, y2_axis } = scatter_props()
+      expect(
+        [y_axis, y2_axis].find((axis) => axis?.label === `Solid fraction`)?.range,
+      ).toEqual([0, 1])
+      expect(
+        [y_axis, y2_axis].find((axis) => axis?.label === `Temperature (K)`)?.range,
+      ).toBeUndefined()
 
       // A scheme pick in the color controls restyles the local-order colors and keeps them
       structure_props().atom_color_config = { ...config, color_scale: `interpolatePlasma` }
@@ -2096,7 +2110,9 @@ describe(`local_order`, () => {
     await vi.waitFor(() => expect(plateaus()).toEqual([`T plateau`, `fraction plateau`]))
   })
 
-  test(`warns that a fully melted run's T plateau is no melting point`, async () => {
+  // 0% solid need not mean melted (icosahedral clusters and glasses read 0 too), so the warning
+  // says no crystalline order was found instead of claiming the run melted
+  test(`warns that a run without crystalline order has no coexistence plateau`, async () => {
     const melting = synthetic_coexistence_frames({ ...SLAB, solid_end: 0 })
     const target = mount_trajectory(
       default_props({
@@ -2112,7 +2128,7 @@ describe(`local_order`, () => {
         ),
       ).toContainEqual(
         expect.stringMatching(
-          /^The run melted completely \(solid fraction 0(?:\.0\d*)?\), so its T plateau is not/,
+          /^No crystalline order detected \(solid fraction 0(?:\.0\d*)?\): local order detects crystal-like environments, not solidity, .* not a crystal-liquid coexistence temperature\.$/,
         ),
       ),
     )

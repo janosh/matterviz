@@ -32,7 +32,15 @@ export type AtomColorConfig =
   // Site property to color by (OVITO's Color Coding). Vec3 values (force, velocity, ...)
   // are reduced to their magnitude.
   | (AtomColorBase & { mode: `property`; property_key: string })
-  | (AtomColorBase & { mode: `custom`; color_fn: AtomColorFn })
+  // A host's own per-site values. `label` names the coloring in the mode pickers and as the
+  // legend title; `value_labels` names values in the legend (keyed by String(value), e.g. the
+  // 0/1 of a solid/liquid label).
+  | (AtomColorBase & {
+      mode: `custom`
+      color_fn: AtomColorFn
+      label?: string
+      value_labels?: Readonly<Record<string, string>>
+    })
 
 export interface AtomPropertyColors {
   colors: string[] // Color for each site index
@@ -284,7 +292,11 @@ const configs_equal = (first: AtomColorConfig, second: AtomColorConfig): boolean
   first.scale_type === second.scale_type &&
   (first.mode !== `property` ||
     (second.mode === `property` && first.property_key === second.property_key)) &&
-  (first.mode !== `custom` || (second.mode === `custom` && first.color_fn === second.color_fn))
+  (first.mode !== `custom` ||
+    (second.mode === `custom` &&
+      first.color_fn === second.color_fn &&
+      first.label === second.label &&
+      first.value_labels === second.value_labels))
 
 export const DEFAULT_ATOM_COLOR_CONFIG: AtomColorConfig = {
   mode: `element`,
@@ -297,6 +309,11 @@ const is_atom_color_mode = (value: unknown): value is AtomColorMode =>
 const is_color_scale_type = (value: unknown): value is ColorScaleType =>
   typeof value === `string` && COLOR_SCALE_TYPES.some((scale_type) => scale_type === value)
 const is_atom_color_fn = (value: unknown): value is AtomColorFn => typeof value === `function`
+const is_string_record = (value: unknown): value is Record<string, string> =>
+  typeof value === `object` &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.values(value).every((entry) => typeof entry === `string`)
 const default_scale_type = (mode: AtomColorMode, property_key?: unknown): ColorScaleType =>
   mode === `wyckoff` ||
   mode === `selective_dynamics` ||
@@ -329,8 +346,17 @@ export function normalize_atom_color_config(config: unknown): AtomColorConfig {
   const property_key = typeof candidate.property_key === `string` ? candidate.property_key : ``
   if (mode === `property` && property_key)
     return finalize({ mode, color_scale, scale_type, property_key })
-  if (mode === `custom` && is_atom_color_fn(candidate.color_fn))
-    return finalize({ mode, color_scale, scale_type, color_fn: candidate.color_fn })
+  if (mode === `custom` && is_atom_color_fn(candidate.color_fn)) {
+    const { label, value_labels } = candidate
+    return finalize({
+      mode,
+      color_scale,
+      scale_type,
+      color_fn: candidate.color_fn,
+      ...(typeof label === `string` && { label }),
+      ...(is_string_record(value_labels) && { value_labels }),
+    })
+  }
   if (mode === `property` || mode === `custom`) return finalize(element_config(color_scale))
   return finalize({ mode, color_scale, scale_type })
 }
