@@ -118,7 +118,7 @@ describe(`transition_delta`, () => {
     label: `m`,
     transitions: [transition],
   })
-  // a → b → a → b → liquid: the 2nd entry into b matches the reference's 2nd, not its 1st
+  // a → b → a → b → liquid: entries into one phase pair in order, nearest in temperature
   const re_entrant = (temps: number[]): LadderRow => ({
     label: `re-entrant`,
     transitions: [`b`, `a`, `b`, `liquid`].map((to, idx) => ({
@@ -139,7 +139,12 @@ describe(`transition_delta`, () => {
     [`both lower bounds`, one({ from: `beta`, to: `liquid`, temperature: 2100, lower_bound: true }), 0, one({ from: `beta`, to: `liquid`, temperature: 2000, lower_bound: true }), { delta: null, sigma: null, bound: null, from_differs: false }],
     [`re-entered phase`, re_entrant([110, 190, 320, 390]), 2, re_entrant([100, 200, 300, 400]), { delta: 20, reference: { temperature: 300 } }],
     [`no reference transition into the phase`, one({ from: `beta`, to: `gas`, temperature: 3500 }), 0, ti_exp, null],
-    [`reference enters the phase fewer times`, re_entrant([110, 190, 320, 390]), 2, ti_exp, null],
+    [`no reference transition into a re-entered phase`, re_entrant([110, 190, 320, 390]), 2, ti_exp, null],
+    // noisy bcc ⇄ fcc flips: entries into b at 1000 and 1200 vs the reference's 1185 pair 1200
+    // with it, whichever side has the extra entry, and leave 1000 unmatched
+    [`a later flip nearer the reference`, re_entrant([1000, 1100, 1200, 1800]), 2, one({ from: `a`, to: `b`, temperature: 1185 }), { delta: 15, reference: { temperature: 1185 } }],
+    [`an earlier flip farther from the reference`, re_entrant([1000, 1100, 1200, 1800]), 0, one({ from: `a`, to: `b`, temperature: 1185 }), null],
+    [`a lone entry vs a noisy reference`, one({ from: `a`, to: `b`, temperature: 1185 }), 0, re_entrant([1000, 1100, 1200, 1800]), { delta: -15, reference: { temperature: 1200 } }],
   ] satisfies [string, LadderRow, number, LadderRow, object | null][])(`%s`, (_label, row, idx, reference, expected) => {
     const result = transition_delta(row, idx, reference)
     if (expected === null) expect(result).toBeNull()
@@ -158,6 +163,13 @@ describe(`transition_delta`, () => {
     }
     const missing = missing_transitions(row, re_entrant([100, 200, 300, 400]))
     expect(missing.map(({ temperature }) => temperature)).toEqual([200, 300])
+    // a reference flipping into b at 1000 and 1200: the row's b at 1185 takes 1200, so 1000 is
+    // the missed one (with a, never entered, and the liquid above the row's known b)
+    const flips = missing_transitions(
+      { label: `y`, transitions: [{ from: `a`, to: `b`, temperature: 1185 }] },
+      re_entrant([1000, 1100, 1200, 1800]),
+    )
+    expect(flips.map(({ temperature }) => temperature)).toEqual([1000, 1100, 1800])
   })
 })
 
@@ -454,7 +466,8 @@ describe(`PhaseLadder`, () => {
   })
 
   // α-Fe and δ-Fe as one bcc phase, and a model flipping bcc ⇄ fcc: each tick is keyed apart
-  // and matched to the reference's same-numbered entry into its phase
+  // and matched to the reference's entry into its phase nearest in temperature (fcc: 1060 is
+  // nearer 1185 than 1400; bcc: 1715 nearer 1667 than 1300)
   test(`rows re-entering a phase render with Δ per transition`, async () => {
     const fe = (label: string, temps: number[]): LadderRow => ({
       label,
@@ -476,7 +489,7 @@ describe(`PhaseLadder`, () => {
       el.getAttribute(`aria-label`),
     )
     // oxfmt-ignore
-    expect(labels).toEqual([`bcc → fcc at 1060 K, Δ vs Experiment −125 K`, `fcc → bcc at 1300 K, Δ vs Experiment −367 K`, `bcc → fcc at 1400 K`, `fcc → bcc at 1715 K`, `bcc → liquid at 1765 K, Δ vs Experiment −46 K`].map((text) => `Model: ${text}`))
+    expect(labels).toEqual([`bcc → fcc at 1060 K, Δ vs Experiment −125 K`, `fcc → bcc at 1300 K`, `bcc → fcc at 1400 K`, `fcc → bcc at 1715 K, Δ vs Experiment +48 K`, `bcc → liquid at 1765 K, Δ vs Experiment −46 K`].map((text) => `Model: ${text}`))
   })
 
   // too-long labels and flags end in an ellipsis within their room, the full text in a <title>

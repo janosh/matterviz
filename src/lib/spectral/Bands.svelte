@@ -182,8 +182,8 @@
     // Measured points (e.g. inelastic neutron scattering) drawn as markers with 1σ error bars
     // wherever they, or a point-group image of theirs, lie on the first band structure's path
     // (see ExperimentalDispersion). With a `structure`, its symmetry analysis supplies the point
-    // group and conventional cell; without one only q and -q are matched. Each band structure's
-    // RMS deviation from them joins its legend label.
+    // group and conventional cell; without one only q and -q are matched, and with symmetry
+    // `none` only q. Each band structure's RMS deviation from them joins its legend label.
     experimental?: ExperimentalDispersion
     // `difference` plots each band structure's ω_model − ω_exp at the measured points (the
     // measured modes at a q matched one-to-one to its bands, see model_deviations) around a
@@ -630,9 +630,13 @@
 
   // === Measured dispersion (e.g. INS) on the path ===
   // The structure's symmetry (point group, conventional cell) is analyzed only for measured
-  // points, its moyo bridge imported then, so plain band plots load none of it
+  // points that use it, its moyo bridge imported then, so plain band plots load none of it
   const symmetry_structure = $derived(
-    experimental && structure?.lattice ? structure : undefined,
+    experimental &&
+      structure?.lattice &&
+      (experimental.symmetry !== `none` || experimental.cell === `conventional`)
+      ? structure
+      : undefined,
   )
   // the latest analysis' outcome and the structure it is of
   let crystal_symmetry = $state.raw<
@@ -693,7 +697,8 @@
         cell_matrix = symmetry.conventional
       } else if (parsed.cell !== `primitive`) cell_matrix = parsed.cell
       const qpoints = qpoints_to_band_basis(parsed.qpoints, cell_matrix)
-      const rotations = symmetry?.rotations ?? []
+      const use_symmetry = parsed.symmetry === `crystal`
+      const rotations = use_symmetry ? (symmetry?.rotations ?? []) : []
       // every plotted segment is landed on through the first structure that has it, so union
       // mode's segments that only later structures have get their measured points too
       const points = structures
@@ -711,6 +716,7 @@
             in_bs.qpoints,
             in_bs.rotations,
             Object.fromEntries(owned),
+            { time_reversal: use_symmetry },
           )
         })
         .toSorted((lhs, rhs) => lhs.q_idx - rhs.q_idx || lhs.x - rhs.x)
@@ -724,9 +730,10 @@
       const named = dropped.map(
         (qpoint) => `[${qpoint.map((val) => format_num(val, `.3~f`)).join(`, `)}]`,
       )
-      const hint = symmetry
-        ? ``
-        : ` (matched without point-group symmetry: pass a structure to match symmetry-equivalent q-points)`
+      const hint =
+        symmetry || !use_symmetry
+          ? ``
+          : ` (matched without point-group symmetry: pass a structure to match symmetry-equivalent q-points)`
       return {
         parsed,
         points,

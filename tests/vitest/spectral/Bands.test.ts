@@ -952,6 +952,32 @@ describe(`Bands component`, () => {
     )
   })
 
+  // [0, 1/4, 0] lands only through a rotation (twice, as above), [-1/8, 0, 0] only as -q (or
+  // through inversion), [1/2, 0, 0] as given, [0.3, 0.3, 0.3] never. symmetry `none` keeps q as
+  // given only, and without a conventional cell never asks for the structure's symmetry.
+  // oxfmt-ignore
+  it.each<[string, `crystal` | `none` | undefined, boolean, number, string, boolean]>([
+    [`crystal (default) with a structure`, undefined, true, 4, `1 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0.3, 0.3, 0.3]`, true],
+    [`crystal without a structure`, `crystal`, false, 2, `2 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0, 0.25, 0], [0.3, 0.3, 0.3] (matched without point-group symmetry`, false],
+    [`none with a structure`, `none`, true, 1, `3 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0, 0.25, 0], [−0.125, 0, 0], [0.3, 0.3, 0.3]`, false],
+  ])(`experimental: symmetry %s`, async (_desc, symmetry, with_structure, n_markers, notice, analyzed) => {
+    await init_moyo_for_tests()
+    const analyze = vi.mocked(analyze_structure_symmetry)
+    const n_calls = analyze.mock.calls.length
+    const qpoints: Vec3[] = [[0, 0.25, 0], [-0.125, 0, 0], [0.5, 0, 0], [0.3, 0.3, 0.3]]
+    const plot = await mount_plot({
+      ...experimental_props,
+      // the structure's lattice or with_lattice's places the q-points
+      ...(with_structure
+        ? { band_structs: { '': base_band_structure }, structure: make_crystal(1, [[`Cu`, [0, 0, 0]]]) }
+        : { band_structs: { '': with_lattice } }),
+      experimental: { ...experimental, qpoints, ...(symmetry && { symmetry }) },
+    })
+    await vi.waitFor(() => expect(notice_text(`experimental-notice`)).toContain(notice))
+    expect(plot.querySelectorAll(`path.marker`)).toHaveLength(n_markers)
+    expect(analyze.mock.calls.length > n_calls).toBe(analyzed)
+  })
+
   // A q mesh's markers redraw on every frame of a sweep: one canvas instead of a component each
   it(`paints mode markers on a canvas unless told otherwise`, async () => {
     const plot = await mount_plot({ band_structs: { '': with_lattice }, mode_values })

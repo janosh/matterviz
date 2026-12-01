@@ -1,7 +1,7 @@
 // Unary phase ladder: one element's sequence of stable phases along temperature at fixed
 // pressure, one row per dataset (experiment, then models). Pure helpers behind PhaseLadder.svelte.
 
-import { point_in_polygon, type Vec2 } from '#lib/math.ts'
+import { match_sorted, point_in_polygon, type Vec2 } from '#lib/math.ts'
 import { parse_pt_data, pt_data_extent } from './pressure-temperature/data.ts'
 import { derive_regions, interpolate_at } from './pressure-temperature/geometry.ts'
 import type { PtPhase, PtPhaseDiagramData } from './pressure-temperature/types.ts'
@@ -142,17 +142,23 @@ export function ladder_bands({ transitions }: LadderRow): LadderBand[] {
   ]
 }
 
-// The transition in `other` matching row.transitions[idx]: the same-numbered entry into the
-// same phase (a row's 2nd entry into bcc matches the other's 2nd), null when there's none. Only
-// the phase entered counts, so melting from the wrong solid still matches the melting point.
-export function counterpart(
-  row: LadderRow,
-  idx: number,
-  other: LadderRow,
-): LadderTransition | null {
+// The transition in `other` matching row.transitions[idx], null when there's none. Entries into
+// one phase pair up one-to-one in temperature order, nearest in temperature (see
+// match_sorted: the fewer entries all pair, the extra ones of the other row stay unmatched), so
+// a model flipping bcc ⇄ fcc pairs the flip closest to the reference's, whichever entry it is.
+// Symmetric: a transition's counterpart has it as its own. Only the phase entered counts, so
+// melting from the wrong solid still matches the melting point.
+function counterpart(row: LadderRow, idx: number, other: LadderRow): LadderTransition | null {
   const { to } = row.transitions[idx]
-  const nth = row.transitions.slice(0, idx).filter((transition) => transition.to === to).length
-  return other.transitions.filter((transition) => transition.to === to)[nth] ?? null
+  const [own, theirs] = [row, other].map(({ transitions }) =>
+    transitions.filter((transition) => transition.to === to),
+  )
+  const rank = own.indexOf(row.transitions[idx])
+  const temps = (transitions: LadderTransition[]) =>
+    transitions.map(({ temperature }) => temperature)
+  if (own.length <= theirs.length) return theirs[match_sorted(temps(own), temps(theirs))[rank]]
+  const matched = match_sorted(temps(theirs), temps(own)).indexOf(rank)
+  return matched === -1 ? null : theirs[matched]
 }
 
 // row.transitions[idx] vs its counterpart in the reference row, null when there's none

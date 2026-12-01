@@ -273,6 +273,12 @@ export interface ExperimentalDispersion {
   // structure's direct lattice (a_cell = P·a), e.g. [[-1, 1, 1], [1, -1, 1], [1, 1, -1]] for the
   // cubic cell of fcc a_i = (a/2)(1 - e_i)
   cell?: `primitive` | `conventional` | Matrix3x3
+  // Which images of each q-point may land on the path: `crystal` (default) every image under
+  // the point group of Bands' `structure` (when given) and time reversal q → −q, which assumes
+  // ω(q) = ω(−q) and the crystallographic symmetry; `none` the q-points as given only. Use `none`
+  // for magnons of magnetically ordered or non-reciprocal (e.g. Dzyaloshinskii–Moriya) systems,
+  // whose magnetic order breaks the point group and where ω(q) ≠ ω(−q).
+  symmetry?: `crystal` | `none`
 }
 
 // A material's phonon spectra beside its electronic ones: dispersion and DOS on one frequency

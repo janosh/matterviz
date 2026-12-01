@@ -450,21 +450,23 @@ describe(`measured dispersions onto the band path`, () => {
     }
   })
 
+  // images matched: `O_h` ±Q·q, `±q` q and -q, `q` q alone (no time reversal)
   // oxfmt-ignore
-  test.each<[string, Vec3[], Matrix3x3, boolean, (number | null)[]]>([
+  test.each<[string, Vec3[], Matrix3x3, `O_h` | `±q` | `q`, (number | null)[]]>([
     // conventional [ξ, 0, 0] runs along x, the path along y: only a rotation brings them together
-    [`conventional [ξ,0,0] onto a Γ→X along y through O_h`, [[0.25, 0, 0], [0.5, 0, 0], [1, 0, 0]], fcc_conv, true, [0.25, 0.5, 1]],
-    [`conventional [ξ,0,0] without O_h only at Γ`, [[0, 0, 0], [0.5, 0, 0], [1, 0, 0]], fcc_conv, false, [0, null, null]],
-    [`conventional [0,ξ,0] along the path itself without O_h`, [[0, 0.5, 0], [0, 1, 0]], fcc_conv, false, [0.5, 1]],
-    [`conventional [0,-ξ,0] through time reversal alone`, [[0, -0.25, 0]], fcc_conv, false, [0.25]],
-    [`conventional [0,0,-ξ] through O_h`, [[0, 0, -0.75]], fcc_conv, true, [0.75]],
+    [`conventional [ξ,0,0] onto a Γ→X along y through O_h`, [[0.25, 0, 0], [0.5, 0, 0], [1, 0, 0]], fcc_conv, `O_h`, [0.25, 0.5, 1]],
+    [`conventional [ξ,0,0] without O_h only at Γ`, [[0, 0, 0], [0.5, 0, 0], [1, 0, 0]], fcc_conv, `±q`, [0, null, null]],
+    [`conventional [0,ξ,0] along the path itself without O_h`, [[0, 0.5, 0], [0, 1, 0]], fcc_conv, `±q`, [0.5, 1]],
+    [`conventional [0,-ξ,0] through time reversal alone`, [[0, -0.25, 0]], fcc_conv, `±q`, [0.25]],
+    [`conventional [0,-ξ,0] dropped without time reversal`, [[0, -0.25, 0], [0, 0.5, 0]], fcc_conv, `q`, [null, 0.5]],
+    [`conventional [0,0,-ξ] through O_h`, [[0, 0, -0.75]], fcc_conv, `O_h`, [0.75]],
     // several images land by Γ within the tolerance: one point counts once, where it is closest
-    [`conventional [ξ,0,0] by Γ once`, [[0.004, 0, 0]], fcc_conv, true, [0.004]],
+    [`conventional [ξ,0,0] by Γ once`, [[0.004, 0, 0]], fcc_conv, `O_h`, [0.004]],
     // [ξ, ξ, 0] (Σ, toward K) and a general point lie on no Γ→X image
-    [`off-path conventional q-points dropped`, [[0.3, 0.3, 0], [0.3, 0.2, 0.1]], fcc_conv, true, [null, null]],
-    [`primitive-basis X`, [[0.5, 0.5, 0]], IDENTITY_MATRIX3, true, [1]],
-  ])(`fcc: %s`, (_desc, qpoints, cell, with_point_group, expected) => {
-    const projections = project_experimental(fcc_path, fcc_recip, qpoints_to_band_basis(qpoints, cell), with_point_group ? fcc_rotations : [], x_positions_of(fcc_path))
+    [`off-path conventional q-points dropped`, [[0.3, 0.3, 0], [0.3, 0.2, 0.1]], fcc_conv, `O_h`, [null, null]],
+    [`primitive-basis X`, [[0.5, 0.5, 0]], IDENTITY_MATRIX3, `O_h`, [1]],
+  ])(`fcc: %s`, (_desc, qpoints, cell, images, expected) => {
+    const projections = project_experimental(fcc_path, fcc_recip, qpoints_to_band_basis(qpoints, cell), images === `O_h` ? fcc_rotations : [], x_positions_of(fcc_path), { time_reversal: images !== `q` })
     // each placed q-point lands once (Γ→X passes each class once)
     const xs = expected.map((frac) => frac === null ? null : frac * fcc_span)
     expect(projections.map(({ q_idx }) => q_idx)).toEqual(xs.flatMap((x, q_idx) => (x === null ? [] : [q_idx])))
@@ -736,7 +738,9 @@ describe(`normalize_experimental`, () => {
       ...valid,
       uncertainties: null,
       cell: `primitive`,
+      symmetry: `crystal`,
     })
+    expect(normalize_experimental({ ...valid, symmetry: `none` }, true).symmetry).toBe(`none`)
   })
   // oxfmt-ignore
   test.each<[string, object, boolean, string]>([
@@ -749,6 +753,7 @@ describe(`normalize_experimental`, () => {
     [`a unit on electronic bands`, { unit: `meV` }, false, `unit applies to phonon frequencies only`],
     [`an unknown cell`, { cell: `supercell` }, true, `cell must be 'primitive', 'conventional' or a non-singular`],
     [`a singular cell`, { cell: [[1, 0, 0], [1, 0, 0], [0, 0, 1]] }, true, `non-singular 3x3 matrix`],
+    [`an unknown symmetry`, { symmetry: `magnetic` }, true, `symmetry must be 'crystal' or 'none'`],
   ])(`rejects %s`, (_desc, override, is_phonon, message) => {
     expect(() => normalize_experimental({ ...valid, ...override }, is_phonon)).toThrow(message)
   })

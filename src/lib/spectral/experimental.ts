@@ -17,13 +17,15 @@ import type { PathProjection } from './mode-values.ts'
 import type { BaseBandStructure } from './types.ts'
 
 // A parsed ExperimentalDispersion: frequencies and uncertainties in the bands' data unit (THz
-// for phonons, eV for electrons) and the cell as `primitive`, `conventional` or a matrix
+// for phonons, eV for electrons), the cell as `primitive`, `conventional` or a matrix and the
+// symmetry (see ExperimentalDispersion.symmetry) filled in
 export interface ParsedExperimental {
   label: string
   qpoints: Vec3[]
   frequencies: number[]
   uncertainties: number[] | null
   cell: `primitive` | `conventional` | Matrix3x3
+  symmetry: `crystal` | `none`
 }
 
 const EXPERIMENTAL_FIELDS = new Set([
@@ -33,6 +35,7 @@ const EXPERIMENTAL_FIELDS = new Set([
   `uncertainties`,
   `unit`,
   `cell`,
+  `symmetry`,
 ])
 
 // Measured points from their (JSON) form, in the bands' data unit: throws naming the field that
@@ -41,7 +44,15 @@ export function normalize_experimental(raw: unknown, is_phonon: boolean): Parsed
   if (!is_plain_object(raw)) throw new Error(`must be an object`)
   const unknown_key = Object.keys(raw).find((key) => !EXPERIMENTAL_FIELDS.has(key))
   if (unknown_key !== undefined) throw new Error(`${unknown_key}: unknown field`)
-  const { label, qpoints, frequencies, uncertainties, unit, cell = `primitive` } = raw
+  const {
+    label,
+    qpoints,
+    frequencies,
+    uncertainties,
+    unit,
+    cell = `primitive`,
+    symmetry = `crystal`,
+  } = raw
   if (typeof label !== `string`) throw new TypeError(`label must be a string`)
   if (!Array.isArray(qpoints) || !qpoints.every(math.is_finite_vec3)) {
     throw new Error(`qpoints must be an array of 3 finite reduced coordinates each`)
@@ -70,6 +81,9 @@ export function normalize_experimental(raw: unknown, is_phonon: boolean): Parsed
   ) {
     throw new Error(`cell must be 'primitive', 'conventional' or a non-singular 3x3 matrix`)
   }
+  if (symmetry !== `crystal` && symmetry !== `none`) {
+    throw new Error(`symmetry must be 'crystal' or 'none'`)
+  }
   return {
     label,
     qpoints,
@@ -79,6 +93,7 @@ export function normalize_experimental(raw: unknown, is_phonon: boolean): Parsed
         ? null
         : to_data_unit(per_qpoint(`uncertainties`, uncertainties, 0)),
     cell,
+    symmetry,
   }
 }
 
@@ -169,8 +184,9 @@ export function to_reciprocal_basis(
 }
 
 // Where on the plotted path (x as in Bands' x_positions) each measured q-point (reduced in the
-// band structure's reciprocal basis) lies: any of its images ±Q·q under the identity and
-// `rotations` (± as ω(q) = ω(-q), time reversal) within `rel_tol` path steps of the path (see project_qpoints_onto_path). One q-point lands wherever
+// band structure's reciprocal basis) lies: any of its images Q·q under the identity and
+// `rotations`, and with `time_reversal` (ω(q) = ω(-q)) their negatives −Q·q too, within
+// `rel_tol` path steps of the path (see project_qpoints_onto_path). One q-point lands wherever
 // the path passes an equivalent point; images landing within the tolerance of one another on
 // one branch or across a continuous joint (one point reached through several rotations) count
 // once, where the closest of them lands. Sorted by q-point, then x.
@@ -180,14 +196,14 @@ export function project_experimental(
   qpoints: readonly Vec3[],
   rotations: readonly Matrix3x3[],
   x_positions: Record<string, Vec2>,
-  rel_tol = MODE_VALUES_PATH_TOL,
+  { time_reversal = true, rel_tol = MODE_VALUES_PATH_TOL } = {},
 ): PathProjection[] {
   const [images, owners]: [Vec3[], number[]] = [[], []]
   for (const [q_idx, qpoint] of qpoints.entries()) {
     const seen = new Set<string>()
     for (const rotation of [math.IDENTITY_3X3, ...rotations]) {
       const image = math.mul_3x3_vec3(rotation, qpoint)
-      for (const signed of [image, math.scale(image, -1)]) {
+      for (const signed of time_reversal ? [image, math.scale(image, -1)] : [image]) {
         // periodic images project alike, so one per class (to 1e-9 of a period)
         const key = signed
           .map((coord) => Math.round((coord - Math.floor(coord)) * 1e9) % 1e9)
@@ -272,32 +288,6 @@ export function band_sampler(
   }
 }
 
-// The order-preserving one-to-one assignment of ascending `measured` values to as many or more
-// ascending `model` values with the least summed squared deviation (for a convex cost the best
-// of all one-to-one assignments): each measured value's model value. O(measured × model).
-function match_sorted(measured: readonly number[], model: readonly number[]): number[] {
-  const [n_meas, n_model] = [measured.length, model.length]
-  // cost[row][col]: least cost of the first `row` measured values on the first `col` bands
-  const width = n_model + 1
-  const cost = new Float64Array((n_meas + 1) * width).fill(Infinity)
-  cost.fill(0, 0, width)
-  for (let row = 1; row <= n_meas; row++) {
-    for (let col = row; col <= n_model; col++) {
-      const matched =
-        cost[(row - 1) * width + col - 1] + (model[col - 1] - measured[row - 1]) ** 2
-      cost[row * width + col] = Math.min(cost[row * width + col - 1], matched)
-    }
-  }
-  const assigned: number[] = []
-  for (let [row, col] = [n_meas, n_model]; row > 0; col--) {
-    // band `col` unused where skipping it costs as much
-    if (cost[row * width + col] === cost[row * width + col - 1]) continue
-    assigned[row - 1] = model[col - 1]
-    row--
-  }
-  return assigned
-}
-
 // RMS deviation over `count` points
 export interface RmsDeviation {
   rms: number
@@ -309,7 +299,7 @@ export interface RmsDeviation {
 // x_positions) and overall, where each measured q-point counts once (its mean square deviation
 // over the places it lands on the path), null without points. The measured modes at one
 // q-point (entries of equal coordinates) match the model's bands where it lands one-to-one (see
-// match_sorted); equivalent q-points written apart are measured apart, so match apart.
+// math.match_sorted); equivalent q-points written apart are measured apart, so match apart.
 export interface ModelDeviation {
   label: string
   deltas: (number | null)[]
@@ -351,11 +341,11 @@ export function model_deviations(
           `${group.length} measured modes at q = [${qpoint}] but ${label} has ${bands.length} bands (each measured mode at one q takes a band of its own)`,
         )
       }
-      const matched = match_sorted(
-        group.map(measured),
-        bands.toSorted((lhs, rhs) => lhs - rhs),
-      )
-      for (const [rank, idx] of group.entries()) deltas[idx] = matched[rank] - measured(idx)
+      const sorted_bands = bands.toSorted((lhs, rhs) => lhs - rhs)
+      const matched = math.match_sorted(group.map(measured), sorted_bands)
+      for (const [rank, idx] of group.entries()) {
+        deltas[idx] = sorted_bands[matched[rank]] - measured(idx)
+      }
     }
     const covered = deltas.flatMap((delta, idx) =>
       delta === null ? [] : [{ ...points[idx], square: delta ** 2 }],
