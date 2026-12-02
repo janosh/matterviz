@@ -109,6 +109,25 @@ describe(`SPACEGROUP_NUM_TO_SYMBOL`, () => {
   })
 })
 
+const bar = (digit: number) => `<span style="text-decoration: overline">${digit}</span>`
+test.each<[number | string, string | null]>([
+  [1, `P1`],
+  [2, `P${bar(1)}`],
+  [14, `P2<sub>1</sub>/c`],
+  [19, `P2<sub>1</sub>2<sub>1</sub>2<sub>1</sub>`],
+  [113, `P${bar(4)}2<sub>1</sub>m`],
+  [186, `P6<sub>3</sub>mc`],
+  [225, `Fm${bar(3)}m`],
+  [230, `Ia${bar(3)}d`],
+  [`P 1 21/c 1`, `P2<sub>1</sub>/c`], // any spelling maps to the canonical symbol
+  [`225`, `Fm${bar(3)}m`],
+  [0, null],
+  [231, null],
+  [`Xyz`, null],
+])(`spacegroup_symbol_html(%j) = %s`, (spacegroup, expected) => {
+  expect(spg.spacegroup_symbol_html(spacegroup)).toBe(expected)
+})
+
 describe(`Integration tests`, () => {
   test(`should process all 230 space groups through full pipeline`, () => {
     for (let num = 1; num <= 230; num++) {

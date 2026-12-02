@@ -434,6 +434,18 @@ export const SPACEGROUP_NUM_TO_SYMBOL = Object.entries(SPACEGROUP_SYMBOL_TO_NUM)
   return acc
 }, {})
 
+// Hermann-Mauguin symbol as HTML: screw-axis subscripts (P6_3mc -> P6<sub>3</sub>mc) and
+// rotoinversion overbars (Fm-3m -> Fm3̄m). Formats the standard-setting symbol of whatever
+// group normalize_spacegroup resolves the input to (non-standard settings like P2_1/n do
+// not resolve); null where it returns null.
+export function spacegroup_symbol_html(spacegroup: number | string): string | null {
+  const num = normalize_spacegroup(spacegroup)
+  if (num === null) return null
+  return SPACEGROUP_NUM_TO_SYMBOL[num]
+    .replaceAll(/_(?<digit>\d)/g, `<sub>$<digit></sub>`)
+    .replaceAll(/-(?<digit>\d)/g, `<span style="text-decoration: overline">$<digit></span>`)
+}
+
 interface SpacegroupSunburstMetadata {
   spacegroup: number
   crystal_system: CrystalSystem
