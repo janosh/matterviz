@@ -117,7 +117,7 @@ export function bz_hover_data(
 
 // Centroid of polyhedron vertices, used as orbit/rotation target by BZ + Fermi scenes
 export const polyhedron_centroid = (vertices: Vec3[] | undefined): Vec3 =>
-  vertices?.length ? (math.mean_point(vertices) as Vec3) : [0, 0, 0]
+  vertices?.length ? math.mean_point(vertices) : [0, 0, 0]
 
 // Mean reciprocal-lattice vector magnitude: characteristic scene size for camera placement
 // and arrow scaling. Fallback 10 (upper end of typical |b_i| ~ 2pi/a in 1/A) keeps the
@@ -179,7 +179,7 @@ export const default_camera_position = (size: number): Vec3 =>
   math.scale(DEFAULT_CAMERA_VIEW, 10 * (size > 0 ? size : k_space_size(undefined)))
 
 // Occupy at most 92% of the shorter viewport edge, matching structure_fit_frame's
-// DEFAULT_FIT_PADDING (asserted equal in brillouin-compute.test.ts rather than imported, which
+// DEFAULT_FIT_PADDING (asserted equal in brillouin/compute.test.ts rather than imported, which
 // would pull the element data tables into every consumer of this module).
 const FIT_PADDING = 1 / 0.92
 

@@ -33,7 +33,7 @@ import {
   cubic_matrix,
   fcc_primitive_matrix,
   IDENTITY_MATRIX3 as IDENTITY_MAT,
-} from './test-fixtures.ts'
+} from '../test-fixtures.ts'
 
 const recip_2pi = (lattice: Matrix3x3) => math.reciprocal_lattice(lattice, { two_pi: true })
 

@@ -882,13 +882,16 @@ export const miller_plane_normal = (lattice: Matrix3x3, hkl: Vec3): Vec3 =>
 // === Descriptive statistics ===
 // Plain loops, not reduce: these run over per-frame trajectory series and box-plot samples.
 
-// Arithmetic mean; NaN for empty input (0/0), matching the mathematical convention.
 // Per-axis mean of points (their centroid), in the points' dimension
-export const mean_point = (points: readonly (readonly number[])[]): number[] =>
-  points[0].map(
+export function mean_point(points: readonly Vec3[]): Vec3
+export function mean_point(points: readonly (readonly number[])[]): number[]
+export function mean_point(points: readonly (readonly number[])[]): number[] {
+  return points[0].map(
     (_, axis) => points.reduce((sum, point) => sum + point[axis], 0) / points.length,
   )
+}
 
+// Arithmetic mean; NaN for empty input (0/0), matching the mathematical convention
 export function mean(values: readonly number[]): number {
   let sum = 0
   for (const value of values) sum += value
@@ -1323,13 +1326,6 @@ export function merge_coplanar_triangles(
 
   return new Float32Array(output)
 }
-
-// Check if a matrix is a finite-numeric square matrix of dimension NxN (type predicate
-// so callers get number[][] narrowing without assertions). Rejects NaN/Infinity entries.
-export const is_square_matrix = (matrix: unknown, dim: number): matrix is number[][] =>
-  Array.isArray(matrix) &&
-  matrix.length === dim &&
-  matrix.every((row) => Array.isArray(row) && row.length === dim && row.every(Number.isFinite))
 
 // === 2D geometry ===
 

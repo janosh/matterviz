@@ -17,7 +17,13 @@
   import { ViewerPane } from '#lib/overlays/index.ts'
   import { HIGHLIGHT } from '#lib/colors/index.ts'
   import type { Vec3 } from '#lib/math.ts'
-  import { add, array_extent, merge_coplanar_triangles, subtract } from '#lib/math.ts'
+  import {
+    add,
+    array_extent,
+    mean_point,
+    merge_coplanar_triangles,
+    subtract,
+  } from '#lib/math.ts'
   import { ScatterPlot3DControls } from '#lib/plot/index.ts'
   import type { ThreltePointerEvent } from '#lib/scene/index.ts'
   import {
@@ -76,7 +82,6 @@
     scale_to_font_range,
     strip_closing_faces,
     swizzle_to_render,
-    vertex_mean,
   } from './compute.ts'
   import type { ChemPotDiagramProps, ChemPotHoverInfo3D } from './types.ts'
   import { CHEMPOT_DEFAULTS } from './types.ts'
@@ -356,7 +361,7 @@
     if (frame_points.length === 0) return { data_center: [0, 0, 0] as Vec3, data_extent: 10 }
     // Center and max distance from it, in rendered coordinates (swizzled + axis scaling)
     const rendered = frame_points.map(to_render_xyz)
-    const center = vertex_mean(rendered)
+    const center = mean_point(rendered)
     let max_dist = 0
     for (const [x_val, y_val, z_val] of rendered) {
       const dist = Math.hypot(x_val - center[0], y_val - center[1], z_val - center[2])

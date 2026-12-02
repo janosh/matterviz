@@ -712,9 +712,6 @@ export function fit_plane(points: number[][], rel_tol = 1e-6): DomainPlane | nul
   }
 }
 
-// Mean of a set of points, per axis
-export const vertex_mean = (points: number[][]): Vec3 => mean_point(points) as Vec3
-
 // Triangles of a non-indexed position buffer, as corner triples (9 numbers per face)
 const buffer_faces = (positions: ArrayLike<number>): Vec3[][] =>
   Array.from({ length: Math.floor(positions.length / 9) }, (_, face) =>
@@ -729,13 +726,13 @@ const buffer_faces = (positions: ArrayLike<number>): Vec3[][] =>
 export function strip_closing_faces(positions: ArrayLike<number>): Float32Array | null {
   const faces = buffer_faces(positions)
   if (!faces.length) return null
-  const hull_centroid = vertex_mean(faces.flat())
+  const hull_centroid = mean_point(faces.flat())
   const kept = faces
     .filter((corners) => {
       const [vertex_a, vertex_b, vertex_c] = corners
       const normal = cross_3d(subtract(vertex_b, vertex_a), subtract(vertex_c, vertex_a))
       // oriented away from the hull centroid, so the buffer's own winding does not matter
-      const sign = dot(normal, subtract(vertex_mean(corners), hull_centroid)) < 0 ? -1 : 1
+      const sign = dot(normal, subtract(mean_point(corners), hull_centroid)) < 0 ? -1 : 1
       return normal.some((component) => component * sign > 0)
     })
     .flat(2)
@@ -756,11 +753,11 @@ export function assign_faces_to_domains(
   const prepared = domains.map(({ formula, points }) => ({
     formula,
     plane: fit_plane(points),
-    centroid: vertex_mean(points),
+    centroid: mean_point(points),
   }))
 
   return buffer_faces(face_positions).map((corners) => {
-    const centroid = vertex_mean(corners)
+    const centroid = mean_point(corners)
     let claimants = prepared.filter(
       ({ plane }) => plane && Math.abs(dot(plane.normal, centroid) - plane.offset) <= tol,
     )
@@ -889,7 +886,7 @@ export function get_visible_domain_labels(
       Math.hypot(...cross_3d(subtract(vert_b, vert_a), subtract(vert_c, vert_a))) / 2
     if (area <= EPS) continue
 
-    const centroid = vertex_mean(corners)
+    const centroid = mean_point(corners)
     const entry = accum.get(formula) ?? { area: 0, x: 0, y: 0, z: 0, label_font_size }
     entry.area += area
     entry.x += centroid[0] * area

@@ -300,12 +300,6 @@ export function highlight_matcher<T extends { entry_id?: string; structure_id?: 
     (entry_ids.has(entry_id) || structure_ids.has(structure_id))
 }
 
-// Check if entry matches any item in highlighted_list (by structure_id or entry_id)
-export const is_entry_highlighted = <T extends { entry_id?: string; structure_id?: string }>(
-  entry: T,
-  highlighted_list: (string | T)[],
-): boolean => highlight_matcher(highlighted_list)(entry)
-
 // === Polymorph statistics ===
 
 export interface PolymorphStats {
