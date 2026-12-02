@@ -330,11 +330,16 @@
     if (!(target instanceof HTMLElement) || !table_node) return
     const { left, top, width, height } = target.getBoundingClientRect()
     const origin = table_node.getBoundingClientRect()
-    const tile = { x: left - origin.left, y: top - origin.top, width, height }
+    // the tooltip scrolls with the table's content when it pans (phones), so both boxes are
+    // in content coordinates: viewport ones shifted by the scroll offset
+    const { scrollLeft: dx, scrollTop: dy } = table_node
+    const tile = { x: left - origin.left + dx, y: top - origin.top + dy, width, height }
+    const clip = clip_bounds(table_node)
+    const bounds = { ...clip, x: clip.x + dx, y: clip.y + dy }
     const labeled = [...target.querySelectorAll(`.value`)].filter(
       (label) => getComputedStyle(label).display !== `none`,
     ).length
-    tooltip_hover = { element, tile, bounds: clip_bounds(table_node), labeled }
+    tooltip_hover = { element, tile, bounds, labeled }
   }
 
   // Hover ends: the keyboard-focused tile, if any, takes the active ring and tooltip back
@@ -500,6 +505,7 @@
     const tick = (val: number, px: number) => ({ val, px, text: format_num(val) })
     const y_frac = (val: number): number =>
       log_y ? Math.log1p(val) / Math.log1p(y_hi) : (val - y_lo) / (y_hi - y_lo)
+    const lane_px = height / (tile_plot_result.lanes?.count ?? 1) // dumbbell lane height
     // log_y histograms tick 0 and powers of ten on their log(1 + count) heights, skipping
     // any closer than 12px to the tick below so labels don't collide. Dumbbell lanes are
     // rows, not a y scale.
@@ -521,6 +527,18 @@
         tick(val, left + (width * (val - x_lo)) / (x_hi - x_lo)),
       ),
       y_ticks: y_values.map((val) => tick(val, pad.top + height * (1 - y_frac(val)))),
+      // off-range dumbbell values just above their chevron tips, against the box edge they
+      // point at (clear of the y axis on the left), so a label stays within its lane under
+      // the chevron above. Dropped where lanes are too short for 10px text between chevrons.
+      clip_labels: (tile_plot_result.labels?.[element.symbol] ?? []).flatMap(
+        ({ x, y, arm, text, color }) => {
+          const arm_px = (height * arm) / TILE_PLOT_GRID
+          if (lane_px < 2 * arm_px + 12) return []
+          const label_x = left + (width * x) / TILE_PLOT_GRID + (x ? 0 : 4)
+          const label_y = pad.top + (height * y) / TILE_PLOT_GRID - arm_px - 3
+          return [{ x: label_x, y: label_y, anchor: x ? `end` : `start`, text, color }]
+        },
+      ),
     }
   })
 
@@ -580,7 +598,7 @@
           bind:clientHeight={zoom_size.height}
         >
           {#if zoom}
-            {@const { element, marks, box, x_ticks, y_ticks } = zoom}
+            {@const { element, marks, box, x_ticks, y_ticks, clip_labels } = zoom}
             {@const { left, top, width, height } = box}
             <svg role="img" aria-label="{element.name} tile plot">
               <text class="title" x={left} y={top - 8}>{element.number} {element.name}</text>
@@ -598,6 +616,16 @@
                 </g>
               {/each}
               {@render plot_marks(marks, { class: `marks`, x: left, y: top, width, height })}
+              {#each clip_labels as { x, y, anchor, text, color }, idx (idx)}
+                <text
+                  {x}
+                  {y}
+                  text-anchor={anchor}
+                  font-size="10"
+                  font-weight="600"
+                  style:fill={color}>{text}</text
+                >
+              {/each}
             </svg>
           {:else}
             <figcaption data-export-exclude>
@@ -737,8 +765,19 @@
           <br /><small>{badge_note}</small>
         {/if}
         <!-- dumbbell tiles: the anchor and each lane's value, named like the legend -->
-        {#each dumbbell_lines(tile_plots[element.symbol], legend_labels ?? undefined, tile_props?.float_fmt) as line, idx (idx)}
-          <br /><small>{line}</small>
+        {@const lane_lines = dumbbell_lines(tile_plots[element.symbol], {
+          labels: legend_labels ?? undefined,
+          colors: tile_plot_config.lane_colors,
+          float_fmt: tile_props?.float_fmt,
+        })}
+        {#each lane_lines as { name, text, color }, idx (idx)}
+          <!-- a lane's dot in its color, its name tinted toward the text color for contrast -->
+          <br /><small
+            >{#if color}<span class="lane-swatch" style:background={color}></span><span
+                class="lane-name"
+                style:--lane-color={color}>{name}</span
+              >{:else}{name}{/if}: {text}</small
+          >
         {/each}
         {#if values.length > labeled}
           <!-- split values take their split_labels names -->
@@ -908,6 +947,17 @@
       left: 50%;
       transform: translateX(-50%);
     }
+  }
+  .lane-swatch {
+    display: inline-block;
+    width: 0.6em;
+    height: 0.6em;
+    margin-right: 0.3em;
+    border-radius: 50%;
+  }
+  .lane-name {
+    color: color-mix(in oklab, var(--lane-color) 65%, currentColor);
+    font-weight: 600;
   }
   div.spacer {
     grid-row: 8;

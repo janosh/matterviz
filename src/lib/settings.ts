@@ -287,7 +287,7 @@ const hull_face_settings = (
   ),
   hull_face_color_mode: {
     value: values.color_mode,
-    description: `Coloring mode for hull faces: uniform (single color), formation_energy (by E_form), dominant_element (by element), or facet_index (categorical)`,
+    description: `Coloring mode for hull faces: uniform (single color), formation_energy (by formation energy), dominant_element (by element), or facet_index (categorical)`,
     enum: {
       uniform: `Uniform`,
       formation_energy: `Formation energy`,

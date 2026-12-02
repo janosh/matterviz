@@ -342,7 +342,7 @@
     split_labels={model_names}
     split_layout="horizontal"
     color_scale={{ scheme: `interpolateRdBu`, symmetric: true, palette_range: [1, 0] }}
-    color_bar={{ title: `T_m error (K)` }}
+    color_bar={{ title: `T<sub>m</sub> error (K)` }}
     tile_badges={melting_badges}
   />
 </LazyMount>

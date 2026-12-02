@@ -497,6 +497,17 @@
     &:is(.top, .bottom) .label {
       white-space: normal;
     }
+    /* standoff from the bar for every title, so a subscript (T_m) clears it and bars with
+       and without one stay aligned; sub/sup don't grow the line box */
+    &.top {
+      padding-bottom: var(--cbar-title-gap, 0.3em);
+    }
+    &.bottom {
+      padding-top: var(--cbar-title-gap, 0.3em);
+    }
+    .label :global(:is(sub, sup)) {
+      line-height: 0;
+    }
     /* Rotate only the label element, not the entire row (keeps selects usable) */
     /* Only rotate when orientation is vertical AND title is on left/right side */
     &.vertical:is(.left, .right) .label {

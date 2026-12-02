@@ -234,7 +234,8 @@ export function build_hyperplanes(
     if (!always_include.has(entry)) {
       // build_chempot_hyperplanes validated the reference set, so null here is bad input
       const e_form = compute_e_form_per_atom(entry, el_refs)
-      if (e_form === null) throw new Error(`No E_form for ${JSON.stringify(composition)}`)
+      if (e_form === null)
+        throw new Error(`No formation energy for ${JSON.stringify(composition)}`)
       if (!(e_form < -tol)) continue
     }
     const row = elements.map((element) => (composition[element] ?? 0) / atom_count)

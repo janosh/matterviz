@@ -882,21 +882,28 @@ describe(`PeriodicTable`, () => {
 
   // happy-dom has no layout: stub a 30px-tall tooltip, a 400x300 table and a tile near its
   // bottom. The tooltip hangs below the tile, unless the table clips its overflow (phones pan
-  // it), where that would cut it off: then it flips above.
+  // it), where that would cut it off: then it flips above. It scrolls with a panned table's
+  // content, so a scrolled table shifts it by the scroll offset to stay at its tile.
   test.each([
-    [``, `288px`],
-    [`overflow: auto`, `222px`],
-  ])(`tooltip with table style %j sits at top %s`, async (style, top) => {
-    vi.spyOn(HTMLElement.prototype, `offsetHeight`, `get`).mockReturnValue(30)
-    mount_table({ style })
-    doc_query(`.periodic-table`).getBoundingClientRect = () => new DOMRect(0, 0, 400, 300)
-    const tile = doc_query(`.element-tile`)
-    tile.getBoundingClientRect = () => new DOMRect(10, 260, 20, 20)
-    tile.dispatchEvent(mouseenter)
-    await tick()
-    const tooltip = doc_query(`.periodic-table > .plot-tooltip`)
-    expect([tooltip.style.left, tooltip.style.top]).toEqual([`20px`, top])
-  })
+    [``, 0, `20px`, `288px`],
+    [`overflow: auto`, 0, `20px`, `222px`],
+    [`overflow: auto`, 150, `170px`, `222px`],
+  ])(
+    `tooltip with table style %j scrolled by %ipx sits at %s, %s`,
+    async (style, scroll_left, left, top) => {
+      vi.spyOn(HTMLElement.prototype, `offsetHeight`, `get`).mockReturnValue(30)
+      mount_table({ style })
+      const table = doc_query(`.periodic-table`)
+      table.getBoundingClientRect = () => new DOMRect(0, 0, 400, 300)
+      table.scrollLeft = scroll_left
+      const tile = doc_query(`.element-tile`)
+      tile.getBoundingClientRect = () => new DOMRect(10, 260, 20, 20)
+      tile.dispatchEvent(mouseenter)
+      await tick()
+      const tooltip = doc_query(`.periodic-table > .plot-tooltip`)
+      expect([tooltip.style.left, tooltip.style.top]).toEqual([left, top])
+    },
+  )
 
   describe(`multi-value heatmaps`, () => {
     const hex_colors = [`#ff0000`, `#00ff00`, `#0000ff`, `#ffff00`]
@@ -1057,6 +1064,58 @@ describe(`PeriodicTable`, () => {
     const tooltip_text = doc_query(`.plot-tooltip`).textContent ?? ``
     expect(tooltip_text).toContain(`Reference: 2`)
     expect(tooltip_text).toContain(`M0: 0 (−2)M1: 1 (−1)M2: 2 (0)M3: 3 (+1)M4: 4 (+2)`)
+    // each lane's name takes its lane color (tinted for contrast in CSS) after a swatch in it;
+    // the Reference line stays neutral
+    const names = [...document.querySelectorAll<HTMLElement>(`.plot-tooltip .lane-name`)]
+    expect(
+      names.map((name) => [name.textContent, name.style.getPropertyValue(`--lane-color`)]),
+    ).toEqual(split_labels.map((label, idx) => [label, lane_colors[idx]]))
+    const swatches = document.querySelectorAll<HTMLElement>(`.plot-tooltip .lane-swatch`)
+    expect([...swatches].map((swatch) => swatch.style.background)).toEqual(lane_colors)
+    const reference = [...document.querySelectorAll(`.plot-tooltip small`)].find((line) =>
+      line.textContent?.startsWith(`Reference`),
+    )
+    expect(reference?.querySelector(`.lane-name, .lane-swatch`)).toBeNull()
+  })
+
+  // off-range dumbbell values get a label in the enlarged plot: flush with the edge their
+  // chevron points at (4px clear of the y axis on the left), 3px above the chevron's top arm
+  // (arm 40 of 1000 grid units). 300px inset: a 250x266px plot box at (40, 16), lanes of
+  // 89px. At 60px the 9px lanes have no room between chevrons, so labels drop.
+  test.each([
+    [
+      300,
+      [
+        [`+500`, `end`, `#f00`, 290, 16 + (266 * (167 - 40)) / 1000 - 3],
+        [`−500`, `start`, `#00f`, 44, 16 + (266 * (500 - 40)) / 1000 - 3],
+      ],
+    ],
+    [60, []],
+  ] as const)(`enlarged %ipx dumbbell plot labels off-range values`, (size, expected) => {
+    vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(size)
+    vi.spyOn(HTMLElement.prototype, `clientHeight`, `get`).mockReturnValue(size)
+    mount_table({
+      tile_plots: { Fe: { anchor: 0, values: [500, -500, 5] } },
+      tile_plot_config: {
+        relative: true,
+        x_range: [-10, 10],
+        lane_colors: [`#f00`, `#00f`, `#0f0`],
+      },
+    })
+    doc_query(`[data-element-symbol="Fe"]`).dispatchEvent(mouseenter)
+    flushSync()
+    const labels = [
+      ...document.querySelectorAll<SVGTextElement>(`.tile-zoom svg > text:not(.title)`),
+    ]
+    expect(labels).toHaveLength(expected.length)
+    labels.forEach((label, idx) => {
+      const [text, anchor, color, x, y] = expected[idx]
+      expect([label.textContent, label.getAttribute(`text-anchor`), label.style.fill]).toEqual(
+        [text, anchor, color],
+      )
+      expect(Number(label.getAttribute(`x`))).toBeCloseTo(x, 6)
+      expect(Number(label.getAttribute(`y`))).toBeCloseTo(y, 6)
+    })
   })
 
   // the auto color bar spans the heat range (no flat end colors past it, as d3's nice() of

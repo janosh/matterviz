@@ -234,7 +234,7 @@ describe(`tile_plot_marks`, () => {
       Ga: { anchor: null, values: [1, 2] }, // no anchor: nothing to draw
     }
     const lane_colors = [`red`, `blue`]
-    const { marks, axes, ramp, lanes } = tile_plot_marks(plots, {
+    const { marks, axes, ramp, lanes, labels } = tile_plot_marks(plots, {
       x_range: [0, 100],
       lane_colors,
     })
@@ -268,6 +268,8 @@ describe(`tile_plot_marks`, () => {
     expect(axes).toEqual({ Fe: lane_axes, Cu: lane_axes, Zn: lane_axes })
     expect(ramp).toBeNull()
     expect(lanes).toEqual({ count: 2, colors: lane_colors })
+    // the off-range value is labelled at its chevron tip in its lane's color (not the anchor)
+    expect(labels).toEqual({ Zn: [{ x: 0, y: 250, arm: 40, text: `−40`, color: `red` }] })
     // unset range ends span every tile's anchors and values: [-40, 150] here
     const auto = tile_plot_marks(plots)
     expect(auto.axes.Zn?.x).toEqual([-40, 150])
@@ -299,25 +301,41 @@ describe(`tile_plot_marks`, () => {
     const clipped = tile_plot_marks(plots, { relative: true, x_range: [-50, 50] }).marks.Fe
     expect(clipped?.at(-1)).toEqual({ kind: `clipped`, d: `M40 710L0 750L40 790` })
     expect(clipped?.find(({ kind }) => kind === `markers`)?.d).toBe(`M700 250h0`)
+    // off-range on both sides: each label shows the signed difference, not the value
+    const both = tile_plot_marks(plots, { relative: true, x_range: [-10, 10] })
+    expect(both.marks.Fe?.at(-1)?.d).toBe(`M960 210L1000 250L960 290M40 710L0 750L40 790`)
+    expect(both.labels).toEqual({
+      Fe: [
+        { x: 1000, y: 250, arm: 40, text: `+20` },
+        { x: 0, y: 750, arm: 40, text: `−100` },
+      ],
+    })
   })
 
-  // the anchor, then each lane's value and signed difference, named by labels or lane number
+  // the anchor (uncolored), then each lane's value and signed difference, named by labels or
+  // lane number and colored by its lane color
   test.each<[string, Parameters<typeof dumbbell_lines>, string[]]>([
     [
-      `labelled lanes`,
-      [{ anchor: 1811, values: [1825.2, 2036, null] }, [`A`, `B`, `C`]],
-      [`Reference: 1.81k`, `A: 1.83k (+14.2)`, `B: 2.04k (+225)`, `C: n/a`],
+      `labelled, colored lanes`,
+      [
+        { anchor: 1811, values: [1825.2, 2036, null] },
+        { labels: [`A`, `B`, `C`], colors: [`red`, `blue`, `green`] },
+      ],
+      [`Reference: 1.81k`, `red A: 1.83k (+14.2)`, `blue B: 2.04k (+225)`, `green C: n/a`],
     ],
     [
       `unlabelled lanes, float_fmt`,
-      [{ anchor: 10, values: [7.5] }, undefined, `.2f`],
+      [{ anchor: 10, values: [7.5] }, { float_fmt: `.2f` }],
       [`Reference: 10.00`, `Lane 1: 7.50 (−2.50)`],
     ],
     [`no anchor`, [{ anchor: null, values: [3] }], [`Reference: n/a`, `Lane 1: 3`]],
     [`a histogram`, [{ values: [1, 2] }], []],
     [`no plot`, [undefined], []],
   ])(`dumbbell_lines: %s`, (_name, args, expected) => {
-    expect(dumbbell_lines(...args)).toEqual(expected)
+    const lines = dumbbell_lines(...args).map(
+      ({ name, text, color }) => `${color ? `${color} ` : ``}${name}: ${text}`,
+    )
+    expect(lines).toEqual(expected)
   })
 
   const bell = { anchor: 1, values: [1] }

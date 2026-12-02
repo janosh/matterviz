@@ -17,7 +17,7 @@ Pass a record to `doses`. Each entry declares `type: "phonon"` with `frequencies
 
 ## Electronic DOS with Spin Polarization
 
-Convert pymatgen `CompleteDos` and `LobsterCompleteDos` objects with `normalize_dos` at the input boundary. Spin-polarized data (stored as `{1: [...], -1: [...]}`) is automatically extracted and drawn according to `spin_mode`: `mirror` (default, spin-down below zero), `overlay`, `up_only` or `down_only`. Use `shift_to_fermi()` to center energies at E_F = 0:
+Convert pymatgen `CompleteDos` and `LobsterCompleteDos` objects with `normalize_dos` at the input boundary. Spin-polarized data (stored as `{1: [...], -1: [...]}`) is automatically extracted and drawn according to `spin_mode`: `mirror` (default, spin-down below zero), `overlay`, `up_only` or `down_only`. Use `shift_to_fermi()` to center energies at E<sub>F</sub> = 0:
 
 ```svelte example
 <script lang="ts">

@@ -166,7 +166,7 @@
           <select bind:value={slice_shading}>
             <option value="pockets">Pockets (holes hatched)</option>
             <option value="occupied">Occupied side</option>
-            <option value="energy">ε − E_F</option>
+            <option value="energy">ε relative to Fermi level</option>
             <option value="none">None</option>
           </select>
         </label>

@@ -306,10 +306,10 @@
       {@render toggle_row(
         `Energy source`,
         choice(energy_source_mode, (mode) => (energy_source_mode = mode), [
-          [`Precomputed`, `Use precomputed formation energies (E_form)`, `precomputed`],
+          [`Precomputed`, `Use precomputed formation energies`, `precomputed`],
           [
             `On the fly`,
-            `Compute formation energies and hull distances on the fly. Note: Missing pure-element reference entries default to E_form = 0 eV/atom if not provided explicitly.`,
+            `Compute formation energies and hull distances on the fly. Note: Missing pure-element reference entries default to a formation energy of 0 eV/atom if not provided explicitly.`,
             `on-the-fly`,
           ],
         ]),

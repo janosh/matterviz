@@ -155,3 +155,39 @@ export const widget_components = (lib_dir: string): Plugin => ({
     return `export default {\n${loaders.join(`,\n`)}\n}`
   },
 })
+
+// Inline <code> may wrap at its spaces, but a lone bracket or operator (`}`, `]`, `=>`)
+// must not start a line: glue each punctuation-only token to its neighbour with a no-break
+// space (opening brackets to the right, others to the left). Runs after the markdown
+// preprocessor, so it sees markdown's entity-escaped braces as well as .svelte markup and
+// `<code>{`...`}</code>` template literals. <pre> blocks keep their own whitespace.
+const nbsp_lone_delimiters = (text: string, nbsp: string) => {
+  const ent = `&#123;|&#125;|&gt;|&lt;|&amp;`
+  const opener = `(?:[([{]|&#123;)`
+  const token = `(?!${opener})(?:[^\\s\\w&\`'"]|${ent}){1,4}`
+  return text
+    .replaceAll(new RegExp(`(?<=(?:^|\\s)${opener}{1,3}) (?=\\S)`, `g`), nbsp)
+    .replaceAll(new RegExp(`(?<=\\S) (?=${token}(?:\\s|$))`, `g`), nbsp)
+}
+export const inline_code_preprocess = {
+  name: `inline-code-nowrap-delimiters`,
+  markup: ({ content, filename }: { content: string; filename?: string }) => {
+    if (!filename?.match(/\/src\/.*\.(?:svelte|md|svx)$/) || filename.includes(`node_modules`))
+      return undefined
+    const code = content.replaceAll(
+      /(?<!<pre[^>]*>\s*)(?<open><code(?:\s[^>]*)?>)(?<inner>[^<]*)<\/code>/g,
+      (...args: unknown[]) => {
+        const { open, inner } = args.at(-1) as { open: string; inner: string }
+        const literal = /^\{`(?<text>[^`$]*)`\}$/.exec(inner)?.groups?.text
+        const body =
+          literal !== undefined
+            ? `{\`${nbsp_lone_delimiters(literal, ` `)}\`}`
+            : inner.includes(`{`)
+              ? inner // a Svelte expression: leave it alone
+              : nbsp_lone_delimiters(inner, `&nbsp;`)
+        return `${open}${body}</code>`
+      },
+    )
+    return code === content ? undefined : { code }
+  },
+}
