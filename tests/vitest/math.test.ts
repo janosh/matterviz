@@ -816,6 +816,10 @@ test.each([
 // oxfmt-ignore
 test.each([
   [[[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]]],
+  [[[1, 0, 0], [0, 1, 0]]],
+  [`not an array`],
+  [null],
+  [[1, 0, 0]],
   [Object.assign([], { 0: [1, 0, 0], 2: [0, 0, 1], length: 3 })], // sparse row
   [{ 0: [1, 0, 0], 1: [0, 1, 0], 2: [0, 0, 1], length: 3 }], // array-like, not an array
 ])(`is_finite_matrix3x3 rejects %j`, (value) => {
@@ -990,32 +994,6 @@ describe(`frac_cutoff_per_axis`, () => {
       expected.map((val) => expect.closeTo(val, 12)),
     )
   })
-})
-
-// oxfmt-ignore
-test.each([
-  [[[1]], 1, true],
-  [[[1, 2], [3, 4]], 2, true],
-  [[[1, 2, 3], [4, 5, 6], [7, 8, 9]], 3, true],
-  [[[1, 2, 3], [4, 5, 6]], 2, false],
-  [[[1, 2], [3, 4], [5, 6]], 3, false],
-  [[[1, 2], [3, 4]], 3, false], // wrong dim
-  [[[1, 2, 3], [4, 5, 6], [7, 8, 9]], 2, false],
-  [[[1, 2, 3], [4, 5], [7, 8, 9]], 3, false], // jagged
-  [[], 0, true],
-  [[[]], 1, false],
-  [[], -1, false],
-  [`not an array`, 3, false],
-  [null, 3, false],
-  [[1, 2, 3], 3, false],
-  [[[1, 2, 3], `not an array`, [7, 8, 9]], 3, false],
-  // Non-numeric entries (predicate claims number[][], so entries must be numbers)
-  [[[1, 2, `3`], [4, 5, 6], [7, 8, 9]], 3, false],
-  // Non-finite entries rejected (NaN/Infinity pass typeof but break consumers)
-  [[[1, 2, 3], [4, NaN, 6], [7, 8, 9]], 3, false],
-  [[[1, 2, 3], [4, 5, 6], [7, 8, Infinity]], 3, false],
-])(`is_square_matrix dim=%i expected=%s`, (matrix, dim, expected) => {
-  expect(math.is_square_matrix(matrix, dim)).toBe(expected)
 })
 
 test.each([

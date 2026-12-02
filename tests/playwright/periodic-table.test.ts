@@ -1,8 +1,16 @@
 import { format_num } from 'svelte-widgets/format'
+import type { ChemicalElement } from '#lib/element/types.ts'
 import { ELEM_HEATMAP_KEYS } from '#lib/labels.ts'
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import element_data from './element-data.ts'
-import { require_bbox } from './helpers.ts'
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { require_bbox, scroll_until_visible } from './helpers.ts'
+
+const element_data: ChemicalElement[] = JSON.parse(
+  gunzipSync(
+    readFileSync(`${import.meta.dirname}/../../src/lib/element/data.json.gz`),
+  ).toString(`utf8`),
+)
 
 test.describe(`Periodic Table`, () => {
   // Open the heatmap multiselect dropdown, retrying the click until the options
@@ -41,11 +49,7 @@ test.describe(`Periodic Table`, () => {
     // tables. Checked before the width loop below restyles these tables.
     await test.step(`a loaded lazy demo shrinks to its content`, async () => {
       const demo = auto_grid.locator(`.lazy-mount`).first()
-      // re-scroll until it loads: a scroll before hydration reaches no IntersectionObserver
-      await expect(async () => {
-        await demo.scrollIntoViewIfNeeded()
-        await expect(demo.locator(`.periodic-table`)).toBeVisible({ timeout: 2000 })
-      }).toPass({ timeout: 20_000 })
+      await scroll_until_visible(demo, demo.locator(`.periodic-table`), 20_000)
       const [demo_box, table_box] = await Promise.all([
         require_bbox(demo, `lazy demo`),
         require_bbox(demo.locator(`.periodic-table`), `periodic table`),

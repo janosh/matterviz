@@ -6,7 +6,7 @@ import { basename, resolve } from 'node:path'
 import { type Plugin, defineConfig, type PluginOption } from 'vite-plus'
 import type { PropDoc } from 'svelte-widgets'
 import { extract_prop_docs } from 'svelte-widgets/prop-docs/vite-plugin'
-import { json_gz_worker_plugins, lib_aliases, vite_plugin_json_gz } from '../vite-plugins.ts'
+import { lib_aliases, vite_plugin_json_gz } from '../vite-plugins.ts'
 import { COMPONENTS, tag_name } from './components.ts'
 import { scoped_app_css } from './scoped-css.ts'
 
@@ -122,7 +122,7 @@ export default defineConfig({
   // the worker's relative imports of sibling chunks would 404
   worker: {
     format: `es`,
-    plugins: json_gz_worker_plugins(),
+    plugins: () => [vite_plugin_json_gz()],
     rolldownOptions: { output: { codeSplitting: false } },
   },
   build: {

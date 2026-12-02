@@ -239,22 +239,33 @@ describe(`ElementTile`, () => {
     })
   })
 
+  const colored_segments = (n_segments: number) =>
+    Array.from({ length: n_segments }, (_unused, idx) => ({ color: `rgb(${idx}, 0, 0)` }))
+  test(`5 segments render the first 4 with a warning`, () => {
+    const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
+    mount_tile({ segments: colored_segments(5) })
+    expect(document.querySelectorAll(`.segment`)).toHaveLength(4)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`at most 4 segments`))
+    warn.mockRestore()
+  })
+
+  // a layout for another segment count throws, as SplitLegend does for the same labels; an
+  // unsplit tile ignores it (PeriodicTable passes one layout to every tile, placeholders too)
   test.each([
-    [3, `triangular`, 3, `not valid for 3 segments`],
-    [5, undefined, 4, `at most 4 segments`],
-  ] as const)(
-    `%s segments with split_layout=%s fall back to %s segments`,
-    (n_segments, split_layout, expected_segments, warning) => {
-      const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
-      const segments = Array.from({ length: n_segments }, (_unused, idx) => ({
-        color: `rgb(${idx}, 0, 0)`,
-      }))
-      mount_tile({ segments, split_layout })
-      expect(document.querySelectorAll(`.segment`)).toHaveLength(expected_segments)
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining(warning))
-      warn.mockRestore()
-    },
-  )
+    [0, `vertical`, null],
+    [1, `vertical`, null],
+    [2, `quadrant`, `(diagonal)`],
+    [3, `triangular`, `(horizontal, vertical)`],
+    [4, `vertical`, `(quadrant, triangular)`],
+  ] as const)(`%s segments with split_layout=%s`, (n_segments, split_layout, valid) => {
+    const render_tile = () =>
+      mount_tile({ segments: colored_segments(n_segments), split_layout })
+    if (valid === null) expect(render_tile).not.toThrow()
+    else
+      expect(render_tile).toThrow(
+        `ElementTile split_layout "${split_layout}" is not valid for ${n_segments} segments of H ${valid}`,
+      )
+  })
 
   test.each([
     [`string`, `†`, `†`, `†`, ``, ``],

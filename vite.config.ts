@@ -43,7 +43,7 @@ export const docs = markdown_vite(
 // fixture that uses it, else rolldown parses the fixture as JavaScript and the build dies.
 // plus LOBSTER output (`*.lobster`), VASP's extensionless POSCAR and the samples' SOURCE.txt
 const TEXT_EXT_RE =
-  /(?:\.(?:xyz|extxyz|cif|mmcif|mcif|poscar|pdb|mol2|mol|sdf|lmp|data|dump|lammpstrj|yaml(?:\.gz)?|BORN|lobster|txt)|\/POSCAR)$/
+  /(?:\.(?:xyz|extxyz|cif|mmcif|poscar|pdb|mol2|mol|sdf|lmp|data|dump|lammpstrj|yaml(?:\.gz)?|BORN|lobster|txt)|\/POSCAR)$/
 // starry-night's `both.css` switches to its dark palette via
 // `@media (prefers-color-scheme: dark)`, i.e. it follows the OS instead of the
 // app's theme toggle. Re-target that one block to the app's `data-theme`
@@ -163,7 +163,7 @@ const plugins = [
   source_links(),
   prop_docs_plugin(),
   sveltekit({
-    extensions: [`.svelte`, `.svx`, `.md`],
+    extensions: [`.svelte`, `.md`],
     // tests inject component CSS from JS: a separate CSS module rides on module meta that
     // Vitest's fs module cache drops, so a cached styled component's CSS import failed
     ...(process.env.VITEST && { compilerOptions: { css: `injected` } }),
@@ -206,10 +206,11 @@ export default defineConfig({
   // uses troika's ESM build.
   ssr: { noExternal: [`three-perf`, /^troika-/] },
   // ES workers keep lazily imported chunks (h5wasm, ~4 MB) separate: the default iife format
-  // inlines them, so every file parse loaded HDF5 support
+  // inlines them, so every file parse loaded HDF5 support. Workers get their own plugin list,
+  // so .json.gz fixtures need the plugin there too.
   worker: {
     format: `es`,
-    plugins: shared.json_gz_worker_plugins(json_gz_options),
+    plugins: () => [shared.vite_plugin_json_gz(json_gz_options)],
   },
   fmt: {
     ...config.fmt,
@@ -220,8 +221,6 @@ export default defineConfig({
       `src/site/phase-diagrams/binary/data/*.json`,
       `src/lib/xrd/atomic_scattering_params.json`,
       `tests/vitest/fixtures/xrd/*.json`,
-      `tests/vitest/convex-hull/fixtures/*.json`,
-      `tests/vitest/phase-diagram/fixtures/*.json`,
     ],
   },
   lint: {
@@ -249,13 +248,10 @@ export default defineConfig({
         },
       ],
     },
-    // src/scripts/** are standalone utility scripts excluded from tsconfig (so
-    // type-aware rules can't resolve #lib/Deno-style imports there) — keep them unlinted.
-    // extensions/** are separate packages with dependencies and test mocks that
-    // are not type-compatible with the root project, so lint them in their own packages.
+    // extensions/** are separate packages with dependencies and test mocks that are not
+    // type-compatible with the root project, so lint them in their own packages.
     ignorePatterns: [
       `static/**`,
-      `src/scripts/**`,
       `extensions/anywidget/**`,
       `extensions/jupyterlab/**`,
       `extensions/vscode/**`,
@@ -333,17 +329,11 @@ export default defineConfig({
     `**/*.xyz.gz`,
     `**/*.lammpstrj.gz`,
     `**/*CHGCAR*.gz`,
-    `**/*PARCHG*.gz`,
     `**/*LOCPOT*.gz`,
     `**/*ELFCAR*.gz`,
     `**/*.traj`,
     `**/*.h5`,
     `**/*.bz2`,
-    `**/*.bin`,
-    `**/*.brml`,
-    `**/*.raw`,
-    `**/*.ras`,
-    `**/*.UXD`,
     `**/vasp-XDATCAR*.gz`,
   ],
 })

@@ -180,6 +180,8 @@ describe(`Dos component`, () => {
     expect(document.body.textContent).toContain(`Phonon frequency (cm−1)`)
     const select = doc_query<HTMLSelectElement>(`#dos-units`)
     expect(select.value).toBe(`cm^-1`)
+    // the σ slider steps in 1/100ths of sigma_range
+    expect(doc_query<HTMLInputElement>(`#dos-sigma`).step).toBe(`0.02`)
     // picking an option writes the canonical unit back to `units` (the handler is delegated, so
     // the synthetic change event must bubble like a real one)
     select.value = `meV`

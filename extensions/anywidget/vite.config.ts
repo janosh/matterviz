@@ -6,7 +6,6 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { defineConfig, type Plugin, type PluginOption, type Rolldown } from 'vite-plus'
 import {
-  json_gz_worker_plugins,
   three_compat_alias,
   vite_plugin_json_gz,
   vite_plugin_moyo_wasm_source,
@@ -138,7 +137,7 @@ export default defineConfig({
     format: `es`,
     plugins: () => [
       vite_plugin_moyo_wasm_source(`moyo-wasm-cdn`, JSON.stringify(moyo_wasm_cdn)),
-      ...json_gz_worker_plugins()(),
+      vite_plugin_json_gz(),
     ],
     rolldownOptions: { output: { codeSplitting: false } },
   },

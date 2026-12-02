@@ -25,6 +25,7 @@ export type TilePlotSeries =
   | { anchor: number | null; values: Numbers | readonly (number | null)[]; color?: string }
 // One element's mini plot: a series or several (e.g. one line per dataset)
 export type TilePlotData = TilePlotSeries | readonly TilePlotSeries[]
+// Options for a kind of plot the table doesn't hold (e.g. bins with x/y data) throw.
 export type TilePlotConfig = {
   bins?: number // histogram bin count (integer in [1, 1000]); edges shared by all tiles (default 20)
   mode?: `markers` | `line` | `line+markers` // how x/y pairs are drawn (default markers)
@@ -36,7 +37,8 @@ export type TilePlotConfig = {
   log_y?: boolean // histogram bar heights on a log(1 + count) scale
   // Axis ranges shared by all tiles so they compare at a glance; unset ends span every tile's
   // data. Values outside are dropped (dumbbells clamp them to the edge with a chevron).
-  // Histogram heights scale to each tile's tallest bin.
+  // y_range is for x/y plots: histogram heights scale to each tile's tallest bin and
+  // dumbbells stack one lane per value.
   x_range?: Range
   y_range?: Range
   // dumbbells: one CSS color per lane, the same in every tile and the split legend
@@ -401,21 +403,35 @@ const dumbbell_marks = (
   return { marks, labels }
 }
 
+type PlotKind = `histogram` | `x/y` | `dumbbell`
+// The plot kinds each option applies to; the rest (color, x_range) apply to all. An option set
+// for a table of another kind throws rather than being silently ignored.
+const OPTION_KINDS: readonly [keyof TilePlotConfig, readonly PlotKind[]][] = [
+  [`bins`, [`histogram`]],
+  [`log_y`, [`histogram`]],
+  [`mode`, [`x/y`]],
+  [`y_range`, [`x/y`]],
+  [`color_scale`, [`histogram`, `x/y`]],
+  [`lane_colors`, [`dumbbell`]],
+  [`relative`, [`dumbbell`]],
+]
+
 // Marks and axes for every element's mini plot, on axes and a color scale shared across tiles.
 // A table holds one kind: histograms, x/y plots or dumbbells.
 export function tile_plot_marks(
   plots: Partial<Record<string, TilePlotData | null>>,
-  {
-    bins = 20,
-    mode = `markers`,
+  config: TilePlotConfig = {},
+): TilePlotMarks {
+  const {
     color_scale,
     log_y = false,
     x_range,
     y_range,
     lane_colors,
     relative = false,
-  }: TilePlotConfig = {},
-): TilePlotMarks {
+  } = config
+  // null (Python None) is unset too
+  const [bins, mode] = [config.bins ?? 20, config.mode ?? `markers`]
   const { hists, xys, dumbbells } = parse_series(plots)
   // more bins than grid columns would round bars to zero width
   if (!Number.isInteger(bins) || bins < 1 || bins > TILE_PLOT_GRID)
@@ -423,25 +439,38 @@ export function tile_plot_marks(
       `tile_plot_config.bins must be an integer in [1, ${TILE_PLOT_GRID}], got ${bins}`,
     )
   const kinds = [
-    [hists, `histogram { values }`],
-    [xys, `x/y`],
-    [dumbbells, `dumbbell { anchor, values }`],
+    [hists, `histogram`, `histogram { values }`],
+    [xys, `x/y`, `x/y`],
+    [dumbbells, `dumbbell`, `dumbbell { anchor, values }`],
   ] as const
-  const used_kinds = kinds.filter(([entries]) => entries.length).map(([, name]) => name)
+  const used_kinds = kinds.filter(([entries]) => entries.length)
   if (used_kinds.length > 1)
     throw new Error(
-      `tile_plots mixes ${used_kinds.join(` and `)} series, use one kind per table`,
+      `tile_plots mixes ${used_kinds.map(([, , shape]) => shape).join(` and `)} series, use one kind per table`,
+    )
+  // without data there is no kind to check options against, and nothing they could change
+  const kind = used_kinds[0]?.[1]
+  for (const [name, option_kinds] of OPTION_KINDS) {
+    const value = config[name]
+    // null (Python None), false and an all-null range ([null, null]: fit the data) mean
+    // unset; an empty array is set (as lane_colors it has the wrong length for any lane count)
+    const unset =
+      value == null ||
+      value === false ||
+      (Array.isArray(value) && value.length > 0 && value.every((end) => end == null))
+    if (kind && !unset && !option_kinds.includes(kind))
+      throw new Error(
+        `tile_plot_config.${name} applies only to ${option_kinds.join(` and `)} tile plots, not ${kind}`,
+      )
+  }
+  if (kind === `x/y` && color_scale && !xys.some(([, srs]) => srs.color_values))
+    throw new Error(
+      `tile_plot_config.color_scale colors x/y tile plots by color_values, but no series has any`,
     )
   const [marks, axes]: [TilePlotMarks[`marks`], TilePlotMarks[`axes`]] = [{}, {}]
   const labels: NonNullable<TilePlotMarks[`labels`]> = {}
-  const [dumbbell_only] =
-    Object.entries({ lane_colors, relative }).find(([, val]) => val) ?? []
-  if (dumbbell_only && !dumbbells.length)
-    throw new Error(`tile_plot_config.${dumbbell_only} applies only to dumbbell tile plots`)
 
   if (dumbbells.length) {
-    if (color_scale)
-      throw new Error(`tile_plot_config.color_scale does not apply to dumbbell tile plots`)
     // lane idx is the same series (e.g. model) in every tile, so every tile has all lanes
     let n_lanes = 0
     const seen = new Set<ElementSymbol>()

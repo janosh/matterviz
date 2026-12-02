@@ -2036,10 +2036,14 @@ describe(`local_order`, () => {
       await vi.waitFor(() =>
         expect(notes()).toEqual(
           expect.arrayContaining([
-            expect.stringMatching(/^Frame 1: solid fraction 0\.4\d+ · cutoff 3\.\d+ Å · q6$/),
-            // σ is the spread of the tail, not an uncertainty of the mean, so no "±"
-            expect.stringMatching(/^T plateau: [\d.]+ K \(σ [\d.]+ K\)$/),
-            expect.stringMatching(/^Solid fraction plateau: 0\.3\d* \(σ [\d.]+\)$/),
+            expect.stringMatching(
+              /^Frame 1: solid fraction 0\.4\d+ · cutoff 3\.\d+ Å · q6 · resolved on frame 1$/,
+            ),
+            // ± is the block-averaged standard error of the mean, σ the spread of the tail
+            expect.stringMatching(/^T plateau: [\d.]+ ± [\d.]+ K \(±SEM; σ [\d.]+ K\)$/),
+            expect.stringMatching(
+              /^Solid fraction plateau: 0\.3\d* ± [\d.]+ \(±SEM; σ [\d.]+\)$/,
+            ),
           ]),
         ),
       )
@@ -2132,6 +2136,33 @@ describe(`local_order`, () => {
         /Frame 1: solid fraction 1 · cutoff 3\.8\d* Å · q4 · unlike neighbors/,
       ),
     )
+  })
+
+  // The melting slab played backwards starts without a shell to resolve (no g(r) peak) and
+  // ends half crystal, and its log spells the temperature as LAMMPS does
+  test(`a freezing run is classified on its most ordered frame, its T read under an alias`, async () => {
+    const freezing = synthetic_coexistence_frames({ ...SLAB, solid_end: 0 })
+      .toReversed()
+      .map(({ structure, metadata }, step) => ({
+        step,
+        structure,
+        metadata: { Temp: metadata?.temperature },
+      }))
+    const target = mount_trajectory(
+      default_props({
+        trajectory: trajectory_from_frames(freezing),
+        local_order: `solid`,
+        active_pane: `controls`,
+      }),
+    )
+    await vi.waitFor(() => {
+      expect(target.textContent?.replaceAll(/\s+/g, ` `)).toMatch(
+        /Frame 1: solid fraction 0(?:\.0\d*)? · cutoff 3\.\d+ Å · q6 · resolved on frame 8 .*T plateau: 14\d\d(?:\.\d)? ± /,
+      )
+      expect(axis_labels(target)).toEqual(
+        expect.arrayContaining([`Temperature (K)`, `Solid fraction`]),
+      )
+    })
   })
 
   // 0% solid need not mean melted (icosahedral clusters and glasses read 0 too), so the warning

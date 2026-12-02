@@ -1,8 +1,7 @@
 // Blow-up tripwires (2x) for the subsystems reworked in #438. Each gets one seeded synthetic
-// generator (nothing on disk), a median-of-N timing and a stored baseline; a run fails only
-// above 2x that baseline, after scaling by how much slower than the baseline machine this one
-// proves on a fixed reference workload. That keeps 2x meaningful on a throttled CI runner
-// without loosening it into a band no real regression would ever hit. Sub-2x slowdowns pass.
+// generator (nothing on disk) and a stored baseline: its median time as a multiple of a fixed
+// reference workload timed alongside it. A run fails above 1.75x that ratio, so a 2x slowdown
+// fails on a fast or a throttled machine alike, and a load spike slows both sides together.
 // Opt in locally with MATTERVIZ_PERF=1. The file is excluded from the default run in
 // vite.config.ts, so it never pays its import cost there.
 import type { RowData } from 'svelte-widgets/table'
@@ -82,99 +81,72 @@ import { make_fcc, with_random_displacements } from './structure-id/lattices.ts'
 import { thousand_site_crystal } from './structure/geometry-fixtures.ts'
 import { make_session } from './structure/session-harness.svelte.ts'
 
-// Medians over 5 suite runs on the baseline machine: Apple M3 Max, macOS 26.5, Node 24.19,
-// vitest 4.1.11, happy-dom 20.11 (2026-08-21), with other vitest workers sharing the CPU
-// (run-to-run spread was up to 1.9x, which is what the 2x band and the machine factor
-// absorb). Re-measure when you speed a path up; never raise a baseline to pass a slow run.
-// Measure on CI's Node major (24, .github/actions/setup): V8 versions move the cases and the
-// reference apart. On one M4 Pro the reference took 42 ms on Node 26.14 vs 31-34 ms on 24.22,
-// so a Node 26 baseline normalizes ~25% low and CI's medians sat at 1.9-2.1x of several.
-const REFERENCE_MS = 41
+// Each baseline is a case's median time over the median of the reference workload, timed
+// right before every rep (see measure). Timing both together cancels the machine's speed and
+// its load at that moment: over 6 suite runs at load averages of 5-12 from parallel agents,
+// every ratio stayed within 0.86-1.18x of its median. Medians of those runs on an M4 Pro, Node
+// 24.22 (CI's major), Vitest 5.1, happy-dom 21 (2026-12-02). Re-measure when you speed a path
+// up; never raise a baseline to pass a slow run. Notes give a case's time before the fix it
+// guards, in ms on the machine of the day.
 const BASELINES = {
-  'ScatterPlot 100k points canvas mount': 310,
-  'Trajectory 100x64 mount': 190,
-  'Trajectory 100 frame switches': 200,
-  'JsonTree 2k keys mount': 730,
-  'HeatmapTable 10k x 30 virtual mount': 730,
-  'e_above_hull 10k ternary entries': 26,
-  'CHGCAR 80x80x96 parse': 39,
-  // 2026-11-25: M4 Pro/Node 26.13/Vitest 5; median of 5 (reference 38.0 ms). 187 ms when rows
-  // were split into token strings and number arrays before the char-code scan.
-  'COHPCAR 300 pairs x 2 spins x 2000 energies parse': (116 * REFERENCE_MS) / 38.0,
-  // 2026-12-01: M4 Pro/Node 24.22/Vitest 5; median of 8 suite runs (reference 32.3 ms). Each
-  // process settles at ~5 or 11-16 ms per rep (V8 tiering), and 6.3 ms, the fast mode, failed
-  // CI in the slow one (21.7 ms at reference 60.9).
-  'marching cubes 64^3': (7.9 * REFERENCE_MS) / 32.3,
-  'neighbor_query 1792 sites': 4.6,
-  'XRD 444 sites': 86,
+  'ScatterPlot 100k points canvas mount': 4.63,
+  'Trajectory 100x64 mount': 4.13,
+  'Trajectory 100 frame switches': 1.51,
+  'JsonTree 2k keys mount': 38.5,
+  'HeatmapTable 10k x 30 virtual mount': 17.4,
+  'e_above_hull 10k ternary entries': 0.904,
+  'CHGCAR 80x80x96 parse': 1.58,
+  // 187 vs 116 ms when rows were split into token strings and number arrays first. Processes
+  // settle at ~80 or ~120 ms (V8 tiering), so the slow mode sits at 1.45x this median.
+  'COHPCAR 300 pairs x 2 spins x 2000 energies parse': 5.35,
+  // V8 tiering: processes used to settle at ~5 or 11-16 ms per rep
+  'marching cubes 64^3': 0.349,
+  'neighbor_query 1792 sites': 0.161,
+  'XRD 444 sites': 1.81,
   // Wall-clock guards moved here from the default suite (they failed under CPU contention)
-  'polyhedra 8000-site detect': 55,
-  'polyhedra 8000-site buffer merge': 14,
-  'quickhull 4D 775 entries': 14,
-  'density binning 1M points': 17,
-  'neighbor_query 39304 sites + flyaway atom': 45,
-  'coordination colors 27000 atoms': 8,
-  'make_supercell 1000 sites x 3x3x3': 25,
-  // 2026-09-15: M5 Max/Node 24.21/Vitest 5; 170 ms median, normalized from its 32.4 ms reference.
-  'hotspots 1M atoms x 4 frames': (170 * REFERENCE_MS) / 32.4,
-  // 2026-09-26: M5 Max/Node 24.21/Vitest 5; 20 ms median (171 ms with per-atom element and
-  // velocity-source lookups), normalized from its 55.5 ms reference.
-  'frame_atom_batch 50k atoms x 20 frames': (20 * REFERENCE_MS) / 55.5,
-  // 2026-09-28: M5 Max/Node 24.21/Vitest 5; 260 ms median (538 MB: 21k frames of 1000 atoms,
-  // opened indexed; median of 5 loaded runs' reference ratios), normalized from 32.8 ms.
-  'XYZ Blob past the string limit open': (260 * REFERENCE_MS) / 32.8,
-  // 2026-10-15: M5 Max/Node 24.22/Vitest 5; 21.4 ms median in suite order (18.5 ms isolated;
-  // median of 3 runs' reference ratios), normalized from its 29.6 ms reference.
-  'Fermi Cu 25^3 d-band hover sweep': (21.4 * REFERENCE_MS) / 29.6,
-  // 2026-10-21: M5 Max/Node 24.22/Vitest 5; medians of 3 runs (reference 30.7 ms). BZ took 68 ms
-  // before the flat beyond-plane rows; the formulas took two DOMPurify passes each.
-  'BZ order 3 fcc vertices': (12.5 * REFERENCE_MS) / 30.7,
-  'sanitize_html 20k distinct formulas': (33.2 * REFERENCE_MS) / 30.7,
-  // 2026-10-22: M5 Max/Node 24.22/Vitest 5; median of 3 runs (reference 41.1 ms) at the default
-  // 1000 sweeps per label. 2000 sweeps took 411 ms (reference 30.1), and 960 ms before the
-  // anneal queried labels and markers through their own grids.
-  'label placement 300 labels': (265 * REFERENCE_MS) / 41.1,
-  // 2026-10-30: M5 Max/Node 26.13/Vitest 5; median of 3 runs (reference 31.4 ms). ~50 s before
-  // kept matches were indexed by von Mises bucket for the symmetry-duplicate check.
-  'lattice match 2000 A^2 unbounded': (610 * REFERENCE_MS) / 31.4,
-  // 2026-12-01: M4 Pro/Node 24.22/Vitest 5; median of 8 suite runs (reference 32.3 ms). 246 ms
-  // at reference 33.2 on Node 26.13; 182 ms there at reference 32.0 before #518 read labels in
-  // the ITA standard frame (choosing that frame scans the group's operations); 614 ms with
-  // per-candidate allocations in the glide reduction.
-  'symmetry elements 41472 ops': (341 * REFERENCE_MS) / 32.3,
-  // 2026-11-08: M4 Pro/Node 26.13/Vitest 5 under load; median of 3 runs (reference 82.4 ms). A
-  // release took ~4 s copying the session's write back through the host's $state proxy.
-  'Structure 97k-atom drag frame + release': (38.7 * REFERENCE_MS) / 82.4,
-  // 2026-12-01: M4 Pro/Node 24.22/Vitest 5; median of 8 suite runs (16.3-17.5 ms, reference
-  // 32.3 ms). 13.9 ms at a load-inflated reference of 72.9 (Node 26.13) normalized to 7.8 ms,
-  // which CI reached 1.9x of (21.1 ms at reference 57.7) and this machine always exceeded 2x.
-  // A full neighbor search takes ~9x as long.
-  'drag bond neighbor query 97k atoms': (17.2 * REFERENCE_MS) / 32.3,
-  // 2026-12-01: M4 Pro/Node 24.22/Vitest 5; median of 3 suite runs (reference 32.2 ms). Before
-  // the envelope read packed coefficients, each process ran it at ~4.2 or ~7.5 ms (V8 tiering)
-  // and CI failed in the slow mode; 5.4 ms (Node 26) before it dropped stable_plane_at's
-  // per-cell allocations.
-  'Pourbaix Fe 21 slider ticks + heatmap': (3.5 * REFERENCE_MS) / 32.2,
-  // 2026-12-01: M4 Pro/Node 24.22/Vitest 5; median of 8 suite runs (reference 32.3 ms; 34.8 ms at
-  // reference 41.6 on Node 26.13). Before auto stopped recomputing the characteristic atom
-  // spacing per site, its index pass on 444 sites took 4.1 ms instead of 0.18 ms.
-  'structure diff 1000 sites index + shuffled': (47.8 * REFERENCE_MS) / 32.3,
-  // 2026-11-25: M4 Pro/Node 26.13/Vitest 5; median of 3 runs (reference 42.1 ms). Each tick
-  // reran the point-group checks and symmetry expansion (3.5 vs 1.3 ms per tick in Chrome)
-  // before compute_wulff_shape cached them across energy edits.
-  'Wulff Ir 21 slider ticks': (38.2 * REFERENCE_MS) / 42.1,
-  // 2026-11-30: M4 Pro/Node 26.13/Vitest 5; medians of 3 runs, each normalized from its own
-  // reference. Formerly 3 s, 1.1 s, ~250 ms and 1.8 s (see each test).
-  'neighbor_query k=16 4913 sites + flyaway atom': (16.5 * REFERENCE_MS) / 42.2,
-  'transform_cell 4000 sites with site properties': (8.4 * REFERENCE_MS) / 34.9,
-  // 2026-12-01: Node 24.22, median of 8 suite runs (reference 32.3 ms; 21.4 ms at 35.3 on 26.13)
-  'symmetrized CIF 216-site rock salt supercell': (31.9 * REFERENCE_MS) / 32.3,
-  'Histogram 100k values x 5000 bins mount': (384 * REFERENCE_MS) / 34.3,
+  'polyhedra 8000-site detect': 0.927,
+  'polyhedra 8000-site buffer merge': 0.14,
+  'quickhull 4D 775 entries': 0.47,
+  'density binning 1M points': 0.957,
+  'neighbor_query 39304 sites + flyaway atom': 1.37,
+  'coordination colors 27000 atoms': 0.234,
+  'make_supercell 1000 sites x 3x3x3': 0.432,
+  'hotspots 1M atoms x 4 frames': 13.3,
+  // 171 vs 20 ms with per-atom element and velocity-source lookups
+  'frame_atom_batch 50k atoms x 20 frames': 0.677,
+  // 538 MB: 21k frames of 1000 atoms, opened indexed
+  'XYZ Blob past the string limit open': 21.5,
+  'Fermi Cu 25^3 d-band hover sweep': 1.56,
+  // BZ: 68 vs 12.5 ms before the flat beyond-plane rows; formulas: two DOMPurify passes each
+  'BZ order 3 fcc vertices': 1.05,
+  'sanitize_html 20k distinct formulas': 2.61,
+  // 960 vs 265 ms before the anneal queried labels and markers through their own grids
+  'label placement 300 labels': 16.1,
+  // ~50 s before kept matches were indexed by von Mises bucket for the duplicate check
+  'lattice match 2000 A^2 unbounded': 48.1,
+  // 614 vs 182 ms with per-candidate allocations in the glide reduction
+  'symmetry elements 41472 ops': 21.3,
+  // ~4 s copying the session's write back through the host's $state proxy on release
+  'Structure 97k-atom drag frame + release': 1.16,
+  // a full neighbor search takes ~9x as long
+  'drag bond neighbor query 97k atoms': 0.948,
+  // V8 tiering split processes at ~4.2 or ~7.5 ms before the envelope read packed coefficients
+  'Pourbaix Fe 21 slider ticks + heatmap': 0.251,
+  // the index pass on 444 sites took 4.1 vs 0.18 ms recomputing the atom spacing per site
+  'structure diff 1000 sites index + shuffled': 2.53,
+  // 3.5 vs 1.3 ms per tick (Chrome) rerunning the point-group checks on every energy edit
+  'Wulff Ir 21 slider ticks': 2.64,
+  // formerly 3 s and 1.1 s
+  'neighbor_query k=16 4913 sites + flyaway atom': 0.815,
+  'transform_cell 4000 sites with site properties': 0.645,
+  'symmetrized CIF 216-site rock salt supercell': 2.66,
+  'Histogram 100k values x 5000 bins mount': 22.9,
 } as const
 type Case = keyof typeof BASELINES
-const BAND = 2
+// Under 2x so an injected 2x slowdown fails even in a run that drew a fast reference
+const BAND = 1.75
 // The 538 MB Blob open is GC and memory-bandwidth bound, which the CPU-bound reference doesn't
-// track: CI runners took 1.9-2.5x its scaled baseline (bb7ce983..c2837ef8) vs 0.9x locally.
+// track: CI took 1.9-2.5x its old scaled baseline vs 0.9x locally
 const CASE_BANDS: Partial<Record<Case, number>> = { 'XYZ Blob past the string limit open': 4 }
 
 const median = (values: number[]): number =>
@@ -409,29 +381,27 @@ const cleanup = async () => {
   document.body.innerHTML = ``
 }
 
-// Pure-JS mix of arithmetic and allocation. Its ratio to REFERENCE_MS scales every
-// threshold, so a 1.5x slower box trips at 1.5 * 2x of the stored medians.
+// Arithmetic and an in-place sort (~16 ms on an M4 Pro), timed before every rep of every case
+// so the two medians see the same machine and the same load. It allocates nothing: an
+// allocating reference collected the garbage of the case rep before it, so a case that doubled
+// its garbage slowed the reference too and hid part of its own slowdown (a 2x JsonTree mount
+// read as 1.3x). Forcing a GC between reps instead made every rep run 2-4x slower.
+const reference_keys = new Float64Array(2e5)
 const reference_workload = () => {
   let acc = 0
-  for (let idx = 1; idx < 3e6; idx++) acc += Math.sqrt(idx) / (1 + (idx % 7))
-  const objects = Array.from({ length: 2e5 }, (_, idx) => ({ key: (idx * 7919) % 1009, acc }))
-  objects.sort((left, right) => left.key - right.key)
-  return acc + objects[0].key
+  for (let idx = 1; idx < 1e7; idx++) acc += Math.sqrt(idx) / (1 + (idx % 7))
+  for (let idx = 0; idx < reference_keys.length; idx++)
+    reference_keys[idx] = (idx * 7919) % 1009
+  reference_keys.sort()
+  return acc + reference_keys[0]
 }
 
-const results: { name: Case; median_ms: number; limit_ms: number }[] = []
-let reference_ms = REFERENCE_MS
-let machine_factor = 1
+const results: { name: Case; median_ms: number; reference_ms: number }[] = []
 
 // 5 reps of a ~1 s mount plus cleanup can exceed the 10 s test timeout on a loaded runner
 describe(`perf baselines`, { timeout: 120_000 }, () => {
   beforeAll(async () => {
     reference_workload() // JIT warm-up: the first call runs unoptimized and would skew the median
-    const reference_timings: number[] = []
-    for (let rep = 0; rep < 7; rep++)
-      reference_timings.push(await time_once(reference_workload))
-    reference_ms = median(reference_timings)
-    machine_factor = Math.max(1, reference_ms / REFERENCE_MS)
     // happy-dom has no 2D context; canvas markers and tick-label measurement both need one
     const stubs =
       `save restore setTransform clearRect scale beginPath rect clip moveTo lineTo arc fill stroke`.split(
@@ -447,41 +417,34 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
   afterAll(() => {
     vi.restoreAllMocks()
     const rows = results.map(
-      ({ name, median_ms, limit_ms }) =>
-        `${name.padEnd(40)} ${median_ms.toFixed(1).padStart(8)} ms  (baseline ${
-          BASELINES[name]
-        } ms, limit ${limit_ms.toFixed(0)} ms)`,
+      ({ name, median_ms, reference_ms }) =>
+        `${name.padEnd(48)} ${median_ms.toFixed(1).padStart(7)} ms / ${reference_ms.toFixed(1)} ms = ${(median_ms / reference_ms).toFixed(3).padStart(7)} (baseline ${BASELINES[name]})`,
     )
-    console.info(
-      `perf baselines (reference ${reference_ms.toFixed(1)} ms vs ${REFERENCE_MS} ms stored, machine factor ${machine_factor.toFixed(
-        2,
-      )}):\n${rows.join(`\n`)}`,
-    )
+    console.info(`perf baselines (case / reference medians):\n${rows.join(`\n`)}`)
   })
 
-  const assert_within_band = (name: Case, timings: number[]) => {
-    const median_ms = median(timings)
+  const assert_within_band = (name: Case, timings: number[], reference_timings: number[]) => {
+    const [median_ms, reference_ms] = [median(timings), median(reference_timings)]
+    const ratio = median_ms / reference_ms
     const band = CASE_BANDS[name] ?? BAND
-    const limit_ms = band * BASELINES[name] * machine_factor
-    results.push({ name, median_ms, limit_ms })
+    results.push({ name, median_ms, reference_ms })
     expect(
-      median_ms,
-      `${name}: median ${median_ms.toFixed(1)} ms over ${timings.length} runs exceeds ${limit_ms.toFixed(
-        0,
-      )} ms (${band}x baseline ${BASELINES[name]} ms x machine factor ${machine_factor.toFixed(
-        2,
-      )})`,
-    ).toBeLessThanOrEqual(limit_ms)
+      ratio,
+      `${name}: median ${median_ms.toFixed(1)} ms over ${timings.length} runs is ${ratio.toFixed(
+        3,
+      )}x the reference (${reference_ms.toFixed(1)} ms), over ${band}x baseline ${BASELINES[name]}`,
+    ).toBeLessThanOrEqual(band * BASELINES[name])
   }
 
-  // `reps` trades runtime for noise rejection: heavy mounts get 5, sub-50 ms paths 15.
+  // `reps` trades runtime for noise rejection: cases over 1.5x the reference get 5, others 15
   const measure = async (
     name: Case,
     run: () => unknown,
-    reps = BASELINES[name] > 50 ? 5 : 15,
+    reps = BASELINES[name] > 1.5 ? 5 : 15,
   ) => {
-    const timings: number[] = []
+    const [timings, reference_timings]: number[][] = [[], []]
     for (let rep = 0; rep < reps; rep++) {
+      reference_timings.push(await time_once(reference_workload))
       timings.push(await time_once(run))
       await cleanup()
     }
@@ -489,7 +452,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
     if (process.env.MATTERVIZ_PERF_DEBUG) {
       console.info(name, timings.map((timing) => timing.toFixed(1)).join(` `))
     }
-    assert_within_band(name, timings)
+    assert_within_band(name, timings, reference_timings)
   }
 
   test(`ScatterPlot 100k points canvas mount`, async () => {
@@ -526,10 +489,11 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
     }
     await measure(`Trajectory 100x64 mount`, mount_trajectory)
 
-    const switch_timings: number[] = []
+    const [switch_timings, reference_timings]: number[][] = [[], []]
     for (let rep = 0; rep < 5; rep++) {
       mount_trajectory()
       await tick()
+      reference_timings.push(await time_once(reference_workload))
       switch_timings.push(
         await time_once(async () => {
           for (let step = 1; step <= 100; step++) {
@@ -542,7 +506,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
       expect(held.controller?.state().current_step_idx).toBe(100 % frames.length)
       await cleanup()
     }
-    assert_within_band(`Trajectory 100 frame switches`, switch_timings)
+    assert_within_band(`Trajectory 100 frame switches`, switch_timings, reference_timings)
   })
 
   // #438 timed 10k keys in a browser; happy-dom spends ~30 KB of heap per rendered element
@@ -909,10 +873,10 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
 
   // A drag step re-queries only pairs touching the moved site. Only the neighbor search is
   // timed: perception reruns in full, which halves the gap to a full search in the total.
-  test(`drag bond neighbor query 97k atoms`, () => {
+  test(`drag bond neighbor query 97k atoms`, async () => {
     const base = make_molecule(cubic_grid(46, 1.5).map((xyz) => [`C`, xyz]))
     const query = create_bond_query()
-    const timings: number[] = []
+    const [timings, reference_timings]: number[][] = [[], []]
     const timed: BondNeighborQuery = (...args) => {
       const start = performance.now()
       const list = query(...args)
@@ -925,9 +889,10 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
       const [x, y, z] = sites[0].xyz
       // every step moves on: a step back onto the full search's positions re-queries nothing
       sites[0] = { ...sites[0], xyz: [x + 0.01 * (step + 1), y, z] }
+      reference_timings.push(await time_once(reference_workload))
       expect(electroneg_ratio({ ...base, sites }, {}, timed).length).toBeGreaterThan(1e5)
     }
-    assert_within_band(`drag bond neighbor query 97k atoms`, timings)
+    assert_within_band(`drag bond neighbor query 97k atoms`, timings, reference_timings)
   })
 
   // 1000 atoms took 60 s before the coordination rewrite and ~0.4 ms after, too little to

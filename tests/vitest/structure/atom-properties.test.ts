@@ -905,18 +905,19 @@ describe(`atom color mode availability`, () => {
   test.each([
     [`element`, null],
     [`coordination`, null],
-    [`custom`, null],
     [`wyckoff`, `symmetry`],
     [`selective_dynamics`, `selective-dynamics`],
     [`property`, `per-atom properties`],
   ] as const)(`%s explains its missing input`, (mode, reason) => {
     for (const available of [false, true]) {
-      const context = {
-        has_sym_data: available,
-        has_selective_dynamics: available,
-        colorable_property_keys: available ? [`force`] : [],
-      }
-      expect(atom_properties.atom_color_mode_unavailable_reason(mode, context)).toEqual(
+      const properties = available ? { selective_dynamics: [true, true, true] } : {}
+      const structure = make_crystal(10, [{ element: `Si`, abc: [0, 0, 0], properties }])
+      const options = atom_properties.get_atom_color_mode_options(
+        structure,
+        available,
+        available ? [`force`] : [],
+      )
+      expect(options.find(([value]) => value === mode)?.[2]).toEqual(
         available || reason === null ? null : expect.stringContaining(reason),
       )
     }

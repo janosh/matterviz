@@ -43,8 +43,10 @@ jobs:
         run: |
           pnpm exec vp check
           pnpm typecheck
+      # --all-files, so sync-vscode-settings also fails when extensions/vscode/package.json no
+      # longer matches the #lib settings and file types it is generated from
       - name: Run prek checks
-        uses: j178/prek-action@v3.1.0
+        uses: j178/prek-action@v3.1.2
 
       # The root tsconfig excludes extensions/, and `vp build` strips types without
       # checking them, so extensions/vscode/tsconfig.json never ran anywhere. The
@@ -55,11 +57,6 @@ jobs:
         run: |
           pnpm -C extensions/vscode run typecheck
           pnpm -C extensions/vscode test
-
-      # Its settings and custom-editor selectors are generated from #lib, but only by a local
-      # prebuild, so a change to the shared lists could land with package.json left behind.
-      - name: Check VS Code package.json is in sync with #lib
-        run: pnpm -C extensions/vscode run sync-config -- --check
 
       # Same blind spot as vscode: this tsconfig ran nowhere.
       - name: Type-check and test JupyterLab extension
@@ -91,7 +88,7 @@ jobs:
       - name: Build and validate package exports and types
         run: |
           pnpm package:dist
-          pnpm run publint
+          pnpm exec publint
       # otherwise only gh-pages.yml (main) and publish.yml build it, so a broken build would
       # surface as a failed docs deploy after merge
       - name: Build anywidget bundle
@@ -246,13 +243,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - id: playwright
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
-      - run: pnpm exec playwright install chromium --no-shell
+          chromium: true
       # Linux headless WebGPU presents transparent canvases, including drawImage captures.
       - run: xvfb-run -a pnpm exec playwright test --headed
         env:
@@ -281,18 +273,10 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v7
-      - name: Install dependencies
+      - name: Install dependencies and Chromium
         uses: ./.github/actions/setup
-      - name: Read Playwright version
-        id: playwright
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Cache Chromium
-        uses: actions/cache@v6
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
-      - name: Install Chromium # a no-op when the cache restored this version's browser
-        run: pnpm exec playwright install chromium --no-shell
+          chromium: true
       # Only the movie CLI test encodes with FFmpeg, so only the shard that drew it installs it
       - name: Check whether this shard runs the movie CLI test
         id: movie

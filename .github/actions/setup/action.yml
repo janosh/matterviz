@@ -11,6 +11,9 @@ inputs:
   test-cache:
     description: Separate Vitest compilation cache for this suite or shard
     default: ''
+  chromium:
+    description: Install (or restore from cache) the Chromium build Playwright's E2E tests use
+    default: 'false'
 
 runs:
   using: composite
@@ -89,3 +92,18 @@ runs:
       if: inputs.test-cache != ''
       shell: bash
       run: echo "NODE_COMPILE_CACHE=$GITHUB_WORKSPACE/.cache/node-compile" >> "$GITHUB_ENV"
+    - name: Read Playwright version
+      if: inputs.chromium == 'true'
+      id: playwright
+      shell: bash
+      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+    - name: Cache Chromium
+      if: inputs.chromium == 'true'
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+    - name: Install Chromium # a no-op when the cache restored this version's browser
+      if: inputs.chromium == 'true'
+      shell: bash
+      run: pnpm exec playwright install chromium --no-shell

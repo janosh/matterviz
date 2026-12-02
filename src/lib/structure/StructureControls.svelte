@@ -64,7 +64,6 @@
     get_colorable_property_keys,
     get_atom_color_mode_options,
     next_atom_color_config,
-    structure_has_selective_dynamics,
   } from '#lib/structure/atom-properties.ts'
   import type { DisplacementSummary } from '#lib/structure/measure.ts'
   import type { TrajectoryLinesStats } from '#lib/structure/trajectory-lines.ts'
@@ -109,7 +108,6 @@
     displacement_summary = null,
     trajectory_lines_result = null,
     trajectory_position_stream,
-    show_trajectory_lines = $bindable(DEFAULTS.structure.show_trajectory_lines),
     host_trail_shown = $bindable(null),
     on_reset_camera,
     fly_to_request = $bindable(undefined),
@@ -148,7 +146,6 @@
     displacement_summary?: DisplacementSummary | null
     // Trajectory-trail vertex counts, bound out of the scene, shown as a cost readout
     trajectory_lines_result?: TrajectoryLinesStats | null
-    show_trajectory_lines?: boolean
     // Whether a host run's own trail (e.g. a relaxation's) shows; null without one. Its toggle
     // never touches the saved trail setting, and the trail options that don't apply stay hidden.
     host_trail_shown?: boolean | null
@@ -205,8 +202,6 @@
       structure_settings.image_atom_completion ?? DEFAULTS.structure.image_atom_completion
     keep_molecules_whole =
       structure_settings.keep_molecules_whole ?? DEFAULTS.structure.keep_molecules_whole
-    show_trajectory_lines =
-      structure_settings.show_trajectory_lines ?? DEFAULTS.structure.show_trajectory_lines
     // `custom` needs a runtime color_fn that no saved blob can carry, so a stored value
     // that claims it is treated as unset rather than restored into an invalid config.
     const stored_mode =
@@ -245,7 +240,6 @@
   let current_view_state = $derived(
     create_structure_view_state({
       scene_props,
-      show_trajectory_lines,
       color_scheme,
       background_color,
       background_opacity,
@@ -525,12 +519,16 @@
       aria_label: `Displacement arrow color`,
     },
   ]
-  const trails_shown = $derived(host_trail_shown ?? show_trajectory_lines)
+  const trails_shown = $derived(
+    host_trail_shown ??
+      scene_props.show_trajectory_lines ??
+      DEFAULTS.structure.show_trajectory_lines,
+  )
   const trail_toggle_row: Row = {
     ...row(`show_trajectory_lines`, `Show trajectory trails`),
     get: () => trails_shown,
     set: (value) => {
-      if (host_trail_shown === null) show_trajectory_lines = Boolean(value)
+      if (host_trail_shown === null) update_scene({ show_trajectory_lines: Boolean(value) })
       else host_trail_shown = Boolean(value)
     },
   }
@@ -688,11 +686,7 @@
   // Selective-dynamics coloring needs at least one site declaring the property (POSCAR
   // "Selective dynamics" block); without it every atom would land in one `unknown` bucket.
   let color_mode_options = $derived(
-    get_atom_color_mode_options({
-      has_sym_data: Boolean(sym_data),
-      has_selective_dynamics: structure_has_selective_dynamics(structure),
-      colorable_property_keys,
-    }),
+    get_atom_color_mode_options(structure, Boolean(sym_data), colorable_property_keys),
   )
 
   // A newly loaded structure may not carry the property being colored by, in which case

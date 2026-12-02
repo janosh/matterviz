@@ -11,9 +11,6 @@ export const split_query = (path: string): [clean: string, query: string] => {
   return [clean, path.slice(clean.length)]
 }
 
-const resolve_from_importer = (clean: string, importer?: string): string =>
-  importer ? resolve(dirname(split_query(importer)[0]), clean) : clean
-
 // package.json `imports` (`#lib/*` -> `./src/lib/*`), mapped here synchronously rather than
 // through this.resolve(): awaiting a nested resolve inside resolveId hung the client build
 // on CI runners with no error and no CPU use.
@@ -41,7 +38,9 @@ const resolve_subpath_import = (specifier: string): string | null => {
 export const resolve_specifier = (clean: string, importer?: string): string | null =>
   clean.startsWith(`#`)
     ? resolve_subpath_import(clean)
-    : resolve_from_importer(clean, importer)
+    : importer
+      ? resolve(dirname(split_query(importer)[0]), clean)
+      : clean
 
 // Transparently import .json.gz files as ES modules.
 // Query-aware mode leaves ?raw and ?url to peer plugins and resolves relative importer paths.
@@ -92,12 +91,6 @@ export function vite_plugin_json_gz({
     },
   }
 }
-
-// Worker bundles get their own plugin list; .json.gz fixtures must decode there too
-export const json_gz_worker_plugins =
-  (options?: Parameters<typeof vite_plugin_json_gz>[0]) => (): Plugin[] => [
-    vite_plugin_json_gz(options),
-  ]
 
 // Redirect bare `three` to the WebGPU compatibility shim without matching subpaths.
 // Use a structural type because separate Vite/Vite+ Alias types exceed TS's instantiation depth.
@@ -162,7 +155,8 @@ export const widget_components = (lib_dir: string): Plugin => ({
 // arrives as {@html "<math>…"}, is wrapped in a nowrap span with the brackets and
 // punctuation touching it, so `($x$),` can't break before the formula. Runs after the
 // markdown preprocessor, so it sees markdown's entity-escaped braces as well as .svelte
-// markup and `<code>{`...`}</code>` template literals. <pre> blocks keep their whitespace.
+// markup and `<code>{`...`}</code>` template literals. Whole <pre> blocks match first and
+// come back unchanged, so their whitespace survives even after text before the <code>.
 const nbsp_lone_delimiters = (text: string, nbsp: string) => {
   const ent = `&#123;|&#125;|&gt;|&lt;|&amp;`
   const opener = `(?:[([{]|&#123;)`
@@ -174,13 +168,14 @@ const nbsp_lone_delimiters = (text: string, nbsp: string) => {
 export const nowrap_delimiters_preprocess = {
   name: `nowrap-delimiters`,
   markup: ({ content, filename }: { content: string; filename?: string }) => {
-    if (!filename?.match(/\/src\/.*\.(?:svelte|md|svx)$/) || filename.includes(`node_modules`))
+    if (!filename?.match(/\/src\/.*\.(?:svelte|md)$/) || filename.includes(`node_modules`))
       return undefined
     const code = content
       .replaceAll(
-        /(?<!<pre[^>]*>\s*)(?<open><code(?:\s[^>]*)?>)(?<inner>[^<]*)<\/code>/g,
-        (...args: unknown[]) => {
-          const { open, inner } = args.at(-1) as { open: string; inner: string }
+        /<pre[\s>][\s\S]*?<\/pre>|(?<open><code(?:\s[^>]*)?>)(?<inner>[^<]*)<\/code>/g,
+        (match: string, ...args: unknown[]) => {
+          const { open, inner } = args.at(-1) as { open?: string; inner: string }
+          if (open === undefined) return match
           const literal = /^\{`(?<text>[^`$]*)`\}$/.exec(inner)?.groups?.text
           const body =
             literal !== undefined

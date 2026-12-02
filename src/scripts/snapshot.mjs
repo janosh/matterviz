@@ -34,7 +34,8 @@ errors on stderr.`
 // `pnpm snapshot` runs in the package root and records the caller's directory in INIT_CWD,
 // which a plain `node` call inherits stale from any pnpm script that launched it
 const caller_dir =
-  (process.env.npm_lifecycle_event === `snapshot` && process.env.INIT_CWD) || process.cwd()
+  (process.env.npm_lifecycle_event === `snapshot` ? process.env.INIT_CWD : undefined) ??
+  process.cwd()
 const exists = (path) =>
   access(path).then(
     () => true,
@@ -61,7 +62,7 @@ try {
     },
   })
   if (values.help) {
-    console.log(usage)
+    console.info(usage)
     process.exit(0)
   }
   if (!positionals.length || !values[`out-dir`])
@@ -131,7 +132,7 @@ try {
       )
       const flag = values.overwrite ? `w` : `wx`
       await writeFile(output, Buffer.from(data_url.split(`,`)[1], `base64`), { flag })
-      console.log(JSON.stringify({ input: path, output, sites }))
+      console.info(JSON.stringify({ input: path, output, sites }))
     } catch (error) {
       // the page's own message, without Playwright's wrapper and the browser stack
       const message = String(error.message ?? error).split(`\n`)[0]

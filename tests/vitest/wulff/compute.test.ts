@@ -44,8 +44,11 @@ const expect_closed_convex = (shape: WulffShapeData) => {
 describe(`compute_wulff_shape`, () => {
   // Shape factors A/V^(2/3) from edge length s (or prism apothem 1 and half-height h): regular
   // octahedron A = 2√3·s², V = (√2/3)·s³; cuboctahedron (6 squares and 8 triangles, 4 planes at
-  // every corner) A = (6 + 2√3)·s², V = (5√2/3)·s³; hexagonal prism A = 4√3·(1 + 2h), V = 4√3·h
+  // every corner) A = (6 + 2√3)·s², V = (5√2/3)·s³; truncated octahedron (γ111/γ100 = √3/2 makes
+  // its 6 squares and 8 hexagons regular) A = (6 + 12√3)·s², V = 8√2·s³; hexagonal prism
+  // A = 4√3·(1 + 2h), V = 4√3·h
   const octahedron_sf = (2 * Math.sqrt(3)) / (Math.SQRT2 / 3) ** (2 / 3)
+  const truncated_octahedron_sf = (6 + 12 * Math.sqrt(3)) / (8 * Math.SQRT2) ** (2 / 3)
   const cuboctahedron_sf = (6 + 2 * Math.sqrt(3)) / ((5 * Math.SQRT2) / 3) ** (2 / 3)
   const prism_h = 0.35 / 0.53 // pymatgen 2026.10.24's WulffShape gives 5.834110692845166
   const prism_sf =
@@ -67,8 +70,7 @@ describe(`compute_wulff_shape`, () => {
   const shape_cases: ShapeCase[] = [
     [`cube`, cubic, [fam([1, 0, 0], 1.3)], 8, 12, 6, [6], 6],
     [`octahedron`, cubic, [fam([1, 1, 1], 2)], 6, 12, 8, [8], octahedron_sf],
-    // shape factor from pymatgen 2026.10.24's WulffShape
-    [`truncated octahedron`, cubic, [fam([1, 0, 0], 1), fam([1, 1, 1], Math.sqrt(3) / 2)], 24, 36, 14, [6, 8], 5.314739699971959],
+    [`truncated octahedron`, cubic, [fam([1, 0, 0], 1), fam([1, 1, 1], Math.sqrt(3) / 2)], 24, 36, 14, [6, 8], truncated_octahedron_sf],
     [`cuboctahedron`, cubic, [fam([1, 0, 0], 1), fam([1, 1, 1], 2 / Math.sqrt(3))], 12, 24, 14, [6, 8], cuboctahedron_sf],
     // {100} drops out once γ100/γ111 exceeds √3
     ...[1.8, 2, 5].map((ratio): ShapeCase => [`{100} at γ ratio ${ratio}`, cubic, [fam([1, 0, 0], ratio), fam([1, 1, 1], 1)], 6, 12, 8, [0, 8], octahedron_sf]),

@@ -8,6 +8,7 @@
   } from '#lib/plot/core/structure-input.ts'
   import type { StructureEntry } from '#lib/plot/core/structure-input.ts'
   import type { BarHandlerProps } from '#lib/plot/core/types.ts'
+  import type { BondingOptions } from '#lib/structure/bonding.ts'
   import { memo_by_identity, to_error, value_key } from 'svelte-widgets/utils'
   import {
     bin_bond_angles,
@@ -24,6 +25,8 @@
     structures,
     // Bonding strategy deciding which atom pairs count as neighbors (`electroneg_ratio` or `explicit_only`).
     strategy = `electroneg_ratio`,
+    // The strategy's options (max_distance_ratio, pair_cutoffs, ...), as the 3D scene bonds with.
+    bonding_options,
     // Series split: `by_triplet` (neighbor-center-neighbor elements), `by_structure`, or `none` for one combined histogram.
     split_mode = `by_triplet`,
     // `counts` plots raw angle counts, `density` divides by bin width and total so structures of different size compare.
@@ -43,6 +46,7 @@
     controls_open = $bindable(false),
     ...rest
   }: StructurePlotProps & {
+    bonding_options?: BondingOptions
     split_mode?: BondAngleSplitMode
     normalize?: BondAngleNormalizeMode
     bin_width?: number
@@ -58,7 +62,7 @@
   // unchanged triplet list instead of re-running the whole periodic bond search. A structure
   // the neighbor search rejects is reported, not thrown through the render. The search is
   // memoized per structure object, so one more dropped file searches that file alone.
-  const opts = $derived({ strategy, center_elements, neighbor_elements })
+  const opts = $derived({ strategy, bonding_options, center_elements, neighbor_elements })
   const angles_of = memo_by_identity<ReturnType<typeof compute_bond_angles>>()
   const computed = $derived(
     compute_structure_entries(

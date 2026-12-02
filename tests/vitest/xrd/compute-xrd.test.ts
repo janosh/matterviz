@@ -5,6 +5,7 @@ import type { RadiationType } from '#lib/scattering/index.ts'
 import { electron_form_factor, xray_form_factor } from '#lib/scattering/index.ts'
 import type { Crystal } from '#lib/structure/index.ts'
 import { parse_structure_file } from '#lib/structure/parse.ts'
+import { make_supercell } from '#lib/structure/supercell.ts'
 import { apply_symmetry_operations } from '#lib/symmetry/wyckoff.ts'
 import {
   structure_xrd_pattern,
@@ -26,7 +27,6 @@ import path from 'node:path'
 import process from 'node:process'
 import { beforeAll, describe, expect, test } from 'vite-plus/test'
 import { fixture_id, xrd_patterns } from '../fixtures/xrd/index.ts'
-import { symmetry_families } from '../fixtures/xrd/symmetry-families.ts'
 import {
   fcc_cell,
   init_moyo_for_tests,
@@ -68,12 +68,83 @@ const intensity_of = (pattern: XrdPattern, target: string): number => {
   return pattern.y[peak_idx]
 }
 
+// Families from first principles: within a peak, each family's ±W⁻ᵀ orbit under the
+// point-group rotations W has `multiplicity` members and is labelled by its lexicographically
+// largest member, a peak's families are disjoint, and together they are exactly the brute-force
+// hkl that reflect at the peak's 2θ (single line, within the 1e-5° merge tolerance). Returns
+// how many orbit members reflect outside their family's peak: 0 for an exactly symmetric
+// metric, more when a cell that is symmetric only to symprec splits nominally equal lines.
+const expect_orbit_families = (
+  structure: Crystal,
+  pattern: XrdPattern,
+  rotations: Matrix3x3[],
+  two_theta_max: number,
+) => {
+  const recip_ops = rotations.map((rot) => math.transpose_3x3(math.inverse_3x3(rot)))
+  const orbit_of = (hkl: Vec3): Vec3[] => {
+    const images = recip_ops.flatMap((op) => {
+      // `|| 0` folds -0 into 0 so images compare equal to the pattern's hkl
+      const image = math.dot(op, hkl).map((val) => Math.round(val) || 0) as Vec3
+      return [image, image.map((val) => -val || 0) as Vec3]
+    })
+    return [...new Map(images.map((image) => [String(image), image])).values()]
+  }
+  // |h_i| = |a_i·g| ≤ |a_i|·|g| bounds every reflection with |g| ≤ g_max
+  const { matrix } = structure.lattice
+  const recip_cols = math.inverse_3x3(matrix)
+  const g_max = (2 * Math.sin(math.to_radians(two_theta_max / 2))) / CU_KA
+  const [h_max, k_max, l_max] = matrix.map((row) => Math.ceil(g_max * Math.hypot(...row)))
+  const brute = pattern.x.map(() => new Set<string>())
+  for (let h_idx = -h_max; h_idx <= h_max; h_idx++) {
+    for (let k_idx = -k_max; k_idx <= k_max; k_idx++) {
+      for (let l_idx = -l_max; l_idx <= l_max; l_idx++) {
+        const g_norm = Math.hypot(...math.dot(recip_cols, [h_idx, k_idx, l_idx]))
+        if (g_norm === 0 || g_norm > g_max) continue
+        const two_theta = math.to_degrees(2 * Math.asin((CU_KA * g_norm) / 2))
+        const peak_idx = pattern.x.findIndex((angle) => Math.abs(angle - two_theta) < 1e-5)
+        if (peak_idx !== -1) brute[peak_idx].add(String([h_idx, k_idx, l_idx]))
+      }
+    }
+  }
+  const lex_desc = (hkl_1: Vec3, hkl_2: Vec3) =>
+    hkl_2[0] - hkl_1[0] || hkl_2[1] - hkl_1[1] || hkl_2[2] - hkl_1[2]
+  let n_split = 0
+  for (const [peak_idx, families] of (pattern.hkls ?? []).entries()) {
+    const union = new Set<string>()
+    for (const { hkl, multiplicity } of families) {
+      const full_orbit = orbit_of(hkl)
+      const orbit = full_orbit.filter((member) => brute[peak_idx].has(String(member)))
+      n_split += full_orbit.length - orbit.length
+      expect(orbit).toHaveLength(multiplicity ?? -1)
+      expect(hkl).toEqual(orbit.toSorted(lex_desc)[0])
+      for (const member of orbit) {
+        expect(union.has(String(member)), `${member} in two families`).toBe(false)
+        union.add(String(member))
+      }
+    }
+    expect([...union].toSorted(), `hkls at 2θ=${pattern.x[peak_idx]}`).toEqual(
+      [...brute[peak_idx]].toSorted(),
+    )
+  }
+  return n_split
+}
+
 describe(`compute_xrd_pattern parity with pymatgen JSON`, () => {
-  // Pair each structure file with its precomputed XRD pattern from ../fixtures/xrd
+  // Pair each structure file with its precomputed XRD pattern from ../fixtures/xrd. These pin
+  // what no invariant can: the form-factor tables (8 elements over cubic, tetragonal, trigonal
+  // and monoclinic cells, mp-1183089 at γ = 32°), the Lorentz-polarization convention and
+  // (mp-10018 only) the 1e-5° peak-merge tolerance, which every other test lets range from
+  // 1e-6° to 1e-3°.
   const file_pairs = file_system
     .readdirSync(structures_dir)
     .filter((name) => /\.json(?:\.gz)?$/.test(name) && xrd_patterns[fixture_id(name)])
     .map((name) => ({ name, expected: xrd_patterns[fixture_id(name)] }))
+  // pymatgen merges hkl whose absolute indices are permutations of each other, wrong for these
+  // cells (mp-10018 is Fm-3m in a primitive basis, mp-12712 is R-3); orbits cover them instead
+  const pymatgen_misgrouped = new Set([`mp-10018-Ac1-cubic`, `mp-12712`])
+  // a cell symmetric only to symprec: its nominally equal lines split by ~1e-4° at high 2θ,
+  // more than the 1e-5° merge tolerance, so some orbits span two adjacent peaks
+  const near_symmetric = new Set([`mp-10018-Ac1-cubic`])
 
   // Guards the table below against silently becoming empty
   test(`found structure/XRD JSON pairs`, () => {
@@ -82,121 +153,51 @@ describe(`compute_xrd_pattern parity with pymatgen JSON`, () => {
 
   test.each(file_pairs.map((pair) => [pair.name, pair] as const))(
     `compare XRD for %s`,
-    async (_name, pair) => {
-      const structure_json = read_maybe_gz(path.join(structures_dir, pair.name))
-      const structure = parse_structure_file(structure_json, pair.name) as Crystal | null
+    async (name, { expected }) => {
+      const structure_json = read_maybe_gz(path.join(structures_dir, name))
+      const structure = parse_structure_file(structure_json, name) as Crystal | null
       expect(structure).not.toBeNull()
       if (!structure) return
-      const expected = pair.expected
-
+      const symmetry_rotations = await xrd_symmetry_rotations(structure)
       const computed = compute_xrd_pattern(structure, {
         wavelength: CU_KA,
         scaled: true,
         two_theta_range: [0, 90],
-        symmetry_rotations: await xrd_symmetry_rotations(structure),
+        symmetry_rotations,
       })
       expect(computed.family_grouping).toBe(`symmetry`)
 
-      const angle_tol = 5e-3 // degrees
-      const has_close = (arr: number[], target: number, tol: number) =>
-        arr.some((val) => Math.abs(val - target) <= tol)
-
-      // Compare peak positions set-wise over the strongest expected peaks (by intensity)
-      // to avoid discrepancies from low-intensity filtering differences between implementations
-      const top_indices = Array.from({ length: expected.y.length }, (_, idx) => idx)
-        .toSorted((index_1, index_2) => expected.y[index_2] - expected.y[index_1])
-        .slice(0, Math.min(200, expected.x.length))
-      const matched = top_indices.filter((idx) =>
-        has_close(computed.x, expected.x[idx], angle_tol),
-      ).length
-      expect(matched / top_indices.length).toBeGreaterThanOrEqual(0.95)
-
-      // The 20 strongest expected peaks must also match in normalized intensity (both
-      // patterns scaled to max=100). Regression for the missing Z − 41.78214·s² prefactor
-      // in the atomic scattering factor, which skewed relative peak heights (38.3 vs 51.0)
-      for (const idx of top_indices.slice(0, 20)) {
-        const diffs = computed.x.map((x_val) => Math.abs(x_val - expected.x[idx]))
-        const nearest = diffs.indexOf(Math.min(...diffs))
-        if (diffs[nearest] > angle_tol) continue // position check covers misses
-        const y_err = Math.abs(computed.y[nearest] - expected.y[idx])
-        expect(y_err, `y at 2θ=${expected.x[idx].toFixed(3)}`).toBeLessThanOrEqual(1)
-      }
-
-      // hkl families and multiplicities of every peak both patterns share. pymatgen's
-      // index-permutation heuristic misgroups some cells (mp-10018 is Fm-3m in a primitive
-      // basis, mp-12712 is R-3), which are checked against symmetry grouping by spglib
-      // instead, matched by 2θ (fixture rounds to 6 decimals; mp-10018's slightly strained
-      // cell splits nominally equal lines by ~1e-5°).
-      const reference = symmetry_families[fixture_id(pair.name)]
-      if (reference) {
-        for (const [two_theta, expected_text] of reference) {
-          const nearest = computed.x.findIndex((x_val) => Math.abs(x_val - two_theta) < 1e-6)
-          expect(nearest, `peak at 2θ=${two_theta}`).toBeGreaterThan(-1)
-          expect(families_text(computed.hkls?.[nearest]), `hkls at 2θ=${two_theta}`).toBe(
-            expected_text,
-          )
+      // Peak for peak in both directions: same count, 2θ, d and normalized intensity (both
+      // scaled to max=100). Measured gaps ≤ 6e-14° and ≤ 9e-14 in y over every fixture, so
+      // a missing, extra or shifted peak fails, as does the Z − 41.78214·s² prefactor missing
+      // from the atomic scattering factor (which skewed relative heights 38.3 vs 51.0)
+      expect(computed.x).toHaveLength(expected.x.length)
+      for (const [idx, two_theta] of expected.x.entries()) {
+        expect(Math.abs(computed.x[idx] - two_theta), `2θ=${two_theta}`).toBeLessThan(1e-10)
+        expect(Math.abs(computed.y[idx] - expected.y[idx]), `y at ${two_theta}`).toBeLessThan(
+          1e-10,
+        )
+        const [computed_d, expected_d] = [computed.d_hkls?.[idx], expected.d_hkls?.[idx]]
+        if (expected_d !== undefined) {
+          expect(Math.abs((computed_d ?? NaN) - expected_d)).toBeLessThan(1e-10)
         }
       }
-      // pymatgen writes Miller–Bravais (h, k, i, l) for hexagonal cells; drop i to compare
-      // with our 3 indices
+
+      const n_split = expect_orbit_families(structure, computed, symmetry_rotations, 90)
+      expect(n_split > 0).toBe(near_symmetric.has(fixture_id(name)))
+      if (pymatgen_misgrouped.has(fixture_id(name))) return
       const family_text = (families: XrdPattern[`hkls`], idx: number) =>
         (families?.[idx] ?? [])
-          .map(({ hkl, multiplicity }) => {
-            const indices: number[] = hkl
-            const hkl_3 = indices.length === 4 ? [indices[0], indices[1], indices[3]] : indices
-            return `${hkl_3}×${multiplicity}`
-          })
+          .map(({ hkl, multiplicity }) => `${hkl}×${multiplicity}`)
           .toSorted()
           .join(`; `)
-      for (const [idx, two_theta] of reference ? [] : expected.x.entries()) {
-        const nearest = computed.x.findIndex((x_val) => Math.abs(x_val - two_theta) <= 1e-6)
-        if (nearest === -1) continue
-        expect(family_text(computed.hkls, nearest), `hkls at 2θ=${two_theta}`).toBe(
+      for (const idx of expected.x.keys()) {
+        expect(family_text(computed.hkls, idx), `hkls at 2θ=${expected.x[idx]}`).toBe(
           family_text(expected.hkls, idx),
         )
       }
-
-      // Compare d-spacings if present (fixture consistency test asserts d_hkls aligns with x)
-      const computed_d = computed.d_hkls
-      if (expected.d_hkls && computed_d) {
-        const expected_d = expected.d_hkls
-        const d_matched = top_indices.filter((idx) =>
-          has_close(computed_d, expected_d[idx], 1e-6 + 1e-6 * Math.abs(expected_d[idx])),
-        ).length
-        expect(d_matched / top_indices.length).toBeGreaterThanOrEqual(0.95)
-      }
     },
   )
-})
-
-// Wurtzite ZnO (P6₃mc) at Cu Kα, where point-group grouping agrees with pymatgen
-// (XRDCalculator("CuKa").get_pattern with Lattice.hexagonal(3.25, 5.207), u = 0.382). Grouping
-// by 3-index permutations split all but the basal (002)/(004) peaks, e.g. 100 ×4 + 1-10 ×2
-// at 31.79°.
-test(`hexagonal ZnO hkl families and multiplicities match pymatgen`, async () => {
-  const u_param = 0.382
-  const zno = make_crystal(hexagonal_lattice(3.25, 5.207), [
-    [`Zn`, [1 / 3, 2 / 3, 0]],
-    [`Zn`, [2 / 3, 1 / 3, 0.5]],
-    [`O`, [1 / 3, 2 / 3, u_param]],
-    [`O`, [2 / 3, 1 / 3, 0.5 + u_param]],
-  ])
-  const symmetry_rotations = await xrd_symmetry_rotations(zno)
-  const pattern = compute_xrd_pattern(zno, { wavelength: CU_KA, symmetry_rotations })
-  // pymatgen's (h, k, i, l) with i dropped: [2θ, hkl, multiplicity]
-  // oxfmt-ignore
-  const expected: [number, number[], number][] = [
-    [31.7932, [1, 0, 0], 6], [34.4481, [0, 0, 2], 2], [36.2819, [1, 0, 1], 12],
-    [47.5774, [1, 0, 2], 12], [56.6422, [2, -1, 0], 6], [62.9098, [1, 0, 3], 12],
-    [66.433, [2, 0, 0], 6], [68.0063, [2, -1, 2], 12], [69.1464, [2, 0, 1], 12],
-    [72.6291, [0, 0, 4], 2], [77.0289, [2, 0, 2], 12], [81.4594, [1, 0, 4], 12],
-    [89.6987, [2, 0, 3], 12],
-  ]
-  expect(pattern.x).toHaveLength(expected.length)
-  for (const [idx, [two_theta, hkl, multiplicity]] of expected.entries()) {
-    expect(pattern.x[idx]).toBeCloseTo(two_theta, 3)
-    expect(pattern.hkls?.[idx]).toEqual([{ hkl, multiplicity }])
-  }
 })
 
 // Asymmetric unit expanded by the ITA standard setting of space group `number`, matching
@@ -222,24 +223,24 @@ const from_spacegroup = (
 // whenever the point group is smaller than the lattice's holohedry: e.g. quartz {101} ×12 is
 // really 101 ×6 + 10-1 ×6 (P3₂21 has no mirror taking l to -l at fixed h, k), corundum
 // {102} ×12 is 102 ×6 + 10-2 ×6 and pyrite {210} ×24 is 210 ×12 + 201 ×12 (Pa-3 lacks the
-// 4-fold axes). Reference families come from spglib rotations (see the fixture).
+// 4-fold axes). Families must be the orbits of the Laue group (point group + inversion).
 // oxfmt-ignore
-test.each<[string, number, number | Matrix3x3, [ElementSymbol, Vec3][]]>([
-  [`quartz`, 154, hexagonal_lattice(4.913, 5.405), [[`Si`, [0.4697, 0, 0]], [`O`, [0.4135, 0.2669, 0.1191]]]],
-  [`corundum`, 167, hexagonal_lattice(4.759, 12.99), [[`Al`, [0, 0, 0.35216]], [`O`, [0.30624, 0, 0.25]]]],
-  [`pyrite`, 205, 5.417, [[`Fe`, [0, 0, 0]], [`S`, [0.385, 0.385, 0.385]]]],
-])(`%s hkl families follow the point group, not index permutations`, async (name, spg_num, lattice, asym_unit) => {
+test.each<[string, number, number | Matrix3x3, [ElementSymbol, Vec3][], number, [number, string]]>([
+  [`quartz`, 154, hexagonal_lattice(4.913, 5.405), [[`Si`, [0.4697, 0, 0]], [`O`, [0.4135, 0.2669, 0.1191]]], 12, [26.66395, `1,0,-1×6; 1,0,1×6`]],
+  [`corundum`, 167, hexagonal_lattice(4.759, 12.99), [[`Al`, [0, 0, 0.35216]], [`O`, [0.30624, 0, 0.25]]], 12, [25.598189, `1,0,-2×6; 1,0,2×6`]],
+  [`pyrite`, 205, 5.417, [[`Fe`, [0, 0, 0]], [`S`, [0.385, 0.385, 0.385]]], 24, [37.111334, `2,0,1×12; 2,1,0×12`]],
+])(`%s hkl families follow the point group, not index permutations`, async (_name, spg_num, lattice, asym_unit, laue_order, [split_angle, split_text]) => {
   const structure = from_spacegroup(spg_num, lattice, asym_unit)
   const options: XrdOptions = { wavelength: CU_KA, two_theta_range: [0, 90] }
   const symmetry_rotations = await xrd_symmetry_rotations(structure)
+  // -3m (quartz 32 and corundum -3m) and m-3 (pyrite): 12 and 24 operations ±W⁻ᵀ
+  const laue_ops = symmetry_rotations.flatMap((rot) => [rot, rot.map((row) => row.map((val) => -val))])
+  expect(new Set(laue_ops.map(String)).size).toBe(laue_order)
   const pattern = compute_xrd_pattern(structure, { ...options, symmetry_rotations })
-  const reference = symmetry_families[name]
-  expect(pattern.x).toHaveLength(reference.length)
-  for (const [idx, [two_theta, expected_text]] of reference.entries()) {
-    expect(pattern.x[idx]).toBeCloseTo(two_theta, 5)
-    expect(families_text(pattern.hkls?.[idx]), `hkls at 2θ=${two_theta}`).toBe(expected_text)
-  }
   expect(pattern.family_grouping).toBe(`symmetry`)
+  expect(expect_orbit_families(structure, pattern, symmetry_rotations, 90)).toBe(0)
+  const split_idx = pattern.x.findIndex((angle) => Math.abs(angle - split_angle) < 1e-5)
+  expect(families_text(pattern.hkls?.[split_idx])).toBe(split_text)
 
   // Without rotations only Friedel pairs merge, and the result says so. Positions and
   // intensities stay bit-identical: grouping only relabels the summed reflections.
@@ -256,6 +257,113 @@ test.each<[string, number, number | Matrix3x3, [ElementSymbol, Vec3][]]>([
     expect(families.every(({ multiplicity }) => multiplicity === 2)).toBe(true)
     expect(total(families)).toBe(total(pattern.hkls?.[idx] ?? []))
   }
+})
+
+// Exact invariants of kinematic diffraction, on 2θ and on intensities on the 0–100 scale.
+// Measured gaps ≤ 3e-14° and ≤ 7e-14, so 1e-10 leaves 3 orders of margin.
+describe(`compute_xrd_pattern invariants`, () => {
+  const options: XrdOptions = { wavelength: CU_KA, two_theta_range: [10, 90] }
+  // largest 2θ or intensity gap, peak for peak (Infinity when the peak counts differ)
+  const pattern_gap = (pattern: XrdPattern, reference: XrdPattern): number =>
+    pattern.x.length === reference.x.length
+      ? Math.max(
+          ...reference.x.flatMap((two_theta, idx) => [
+            Math.abs(pattern.x[idx] - two_theta),
+            Math.abs(pattern.y[idx] - reference.y[idx]),
+          ]),
+        )
+      : Infinity
+  const nacl = make_rocksalt(5.64)
+  const half = 5.64 / 2
+  const nacl_primitive = make_crystal(
+    [
+      [0, half, half],
+      [half, 0, half],
+      [half, half, 0],
+    ],
+    [
+      [`Na`, [0, 0, 0]],
+      [`Cl`, [0.5, 0.5, 0.5]],
+    ],
+  )
+  const conventional = compute_xrd_pattern(nacl, options)
+
+  // the pattern belongs to the crystal, not to the cell chosen to describe it
+  test.each([
+    [`primitive`, nacl_primitive],
+    [`2×1×3 conventional supercell`, make_supercell(nacl, [2, 1, 3])],
+    [`2×2×2 primitive supercell`, make_supercell(nacl_primitive, [2, 2, 2])],
+  ])(`rock salt %s gives the conventional cell's pattern`, (_label, cell) => {
+    expect(pattern_gap(compute_xrd_pattern(cell, options), conventional)).toBeLessThan(1e-10)
+  })
+
+  // |F(g)|² is unchanged by a rigid translation, which only multiplies F by a phase
+  test(`an origin shift leaves the pattern unchanged`, () => {
+    const shift: Vec3 = [0.137, 0.291, 0.403]
+    const shifted = make_crystal(
+      5.64,
+      nacl.sites.map(({ species, abc }) => [
+        species[0].element,
+        abc.map((coord, idx) => (coord + shift[idx]) % 1) as Vec3,
+      ]),
+    )
+    expect(pattern_gap(compute_xrd_pattern(shifted, options), conventional)).toBeLessThan(
+      1e-10,
+    )
+  })
+
+  // Lattice centring extinctions: F-centring kills mixed-parity hkl, I-centring odd h+k+l.
+  // Diamond's (0,0,0)/(¼,¼,¼) basis further kills all-even hkl with h+k+l = 4n+2 (200, 222).
+  const silicon = make_crystal(
+    5.431,
+    [
+      [0, 0, 0],
+      [0, 0.5, 0.5],
+      [0.5, 0, 0.5],
+      [0.5, 0.5, 0],
+      [0.25, 0.25, 0.25],
+      [0.25, 0.75, 0.75],
+      [0.75, 0.25, 0.75],
+      [0.75, 0.75, 0.25],
+    ].map((abc): [ElementSymbol, Vec3] => [`Si`, abc as Vec3]),
+  )
+  const bcc_iron = make_crystal(2.87, [
+    [`Fe`, [0, 0, 0]],
+    [`Fe`, [0.5, 0.5, 0.5]],
+  ])
+  const all_hkls = (pattern: XrdPattern) =>
+    (pattern.hkls ?? []).flat().map(({ hkl }) => hkl.map(Math.abs))
+  test.each([
+    [
+      `fcc rock salt: h, k, l unmixed`,
+      nacl,
+      ([h_idx, k_idx, l_idx]: Vec3) => h_idx % 2 === k_idx % 2 && k_idx % 2 === l_idx % 2,
+    ],
+    [
+      `bcc iron: h + k + l even`,
+      bcc_iron,
+      ([h_idx, k_idx, l_idx]: Vec3) => (h_idx + k_idx + l_idx) % 2 === 0,
+    ],
+  ])(`systematic absences, %s`, (_label, structure, allowed) => {
+    const hkls = all_hkls(compute_xrd_pattern(structure, options))
+    expect(hkls.length).toBeGreaterThanOrEqual(3)
+    expect(hkls.filter((hkl) => !allowed(hkl as Vec3))).toEqual([])
+  })
+
+  test(`diamond shows 111, 220, 311, 400, 331, 422 and no 200 or 222`, () => {
+    const pattern = compute_xrd_pattern(silicon, options)
+    const labels = (pattern.hkls ?? []).map((families) => [
+      ...new Set(
+        families.map(({ hkl }) =>
+          hkl
+            .map(Math.abs)
+            .toSorted((idx_1, idx_2) => idx_2 - idx_1)
+            .join(``),
+        ),
+      ),
+    ])
+    expect(labels).toEqual([[`111`], [`220`], [`311`], [`400`], [`331`], [`422`]])
+  })
 })
 
 describe(`compute_xrd_pattern edge cases`, () => {

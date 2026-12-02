@@ -410,7 +410,7 @@ export type FermiSurfaceJson = Omit<FermiSurfaceData, `isosurfaces` | `energy_un
 function is_valid_fermi_surface_json(obj: unknown): obj is FermiSurfaceJson {
   if (!is_plain_object(obj)) return false
   if (!Array.isArray(obj.isosurfaces)) return false
-  if (!math.is_square_matrix(obj.k_lattice, 3)) return false
+  if (!math.is_finite_matrix3x3(obj.k_lattice)) return false
   if (typeof obj.fermi_energy !== `number`) return false
   if (obj.reciprocal_cell !== `wigner_seitz` && obj.reciprocal_cell !== `parallelepiped`) {
     return false
@@ -447,7 +447,7 @@ function is_valid_band_grid_json(obj: unknown): obj is BandGridJson {
     !k_grid.every((dim) => Number.isInteger(dim) && dim > 0)
   )
     return false
-  return math.is_square_matrix(k_lattice, 3)
+  return math.is_finite_matrix3x3(k_lattice)
 }
 
 // Flatten nested JSON band grids into BandEnergyGrid storage, checking that every band

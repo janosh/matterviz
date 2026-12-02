@@ -570,7 +570,7 @@ describe(`helpers: batch polymorph stats computation`, () => {
   })
 })
 
-describe(`helpers: is_entry_highlighted`, () => {
+describe(`helpers: highlight_matcher`, () => {
   type E = { entry_id?: string; structure_id?: string }
   const both: E = { entry_id: `mp-1`, structure_id: `s-1` }
   const only_eid: E = { entry_id: `mp-2` }
@@ -603,7 +603,7 @@ describe(`helpers: is_entry_highlighted`, () => {
   ] as [string, E, (string | E | null | undefined)[], boolean][])(
     `%s`,
     (_, entry, list, expected) => {
-      expect(helpers.is_entry_highlighted(entry, list as (string | E)[])).toBe(expected)
+      expect(helpers.highlight_matcher(list as (string | E)[])(entry)).toBe(expected)
     },
   )
 })

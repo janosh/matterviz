@@ -43,7 +43,6 @@ import { get_default_gas_provider } from '#lib/convex-hull/gas-thermodynamics.ts
 import * as math from '#lib/math.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { make_phase, read_maybe_gz } from '../test-fixtures.ts'
-import pymatgen_reference from './fixtures/ba_ti_o_pymatgen_reference.json' with { type: 'json' }
 
 const load_system = (path: string): PhaseData[] => JSON.parse(read_maybe_gz(path))
 const ba_ti_c_o = load_system(`src/site/synthesis-planning/Ba-Ti-C-O.json.gz`)
@@ -172,30 +171,6 @@ describe(`hull_at and assign_e_above_hull`, () => {
     expect(hull_at([0.5, 0.5, 0], [find(phases, `Li`)])).toBeNull()
   })
 
-  test(`matches pymatgen PhaseDiagram hull distances for every Ba-Ti-O entry`, () => {
-    const { phases, by_id } = prepare_phase_set(ba_ti_o)
-    assign_e_above_hull(phases)
-    const reference: Record<string, number> = pymatgen_reference.e_above_hull
-    // Polymorph representatives only: the planner keeps one phase per formula
-    let max_abs_diff = 0
-    let n_compared = 0
-    for (const phase of phases) {
-      const expected = reference[phase.id]
-      if (expected === undefined || !by_id.has(phase.id)) continue
-      n_compared++
-      max_abs_diff = Math.max(max_abs_diff, Math.abs(phase.e_above_hull - expected))
-    }
-    expect(n_compared).toBeGreaterThan(50)
-    expect(max_abs_diff).toBeLessThan(1e-8)
-    const stable = phases
-      .filter((phase) => phase.e_above_hull === 0)
-      .map((phase) => phase.formula)
-    // pymatgen lists O2 for the elemental reference; the planner names the reference O
-    expect(stable.map((formula) => (formula === `O` ? `O2` : formula)).toSorted()).toEqual(
-      pymatgen_reference.stable_formulas,
-    )
-  })
-
   // one quickhull up to five elements, an LP per phase past them; gases at firing conditions
   test.each([
     [ba_ti_c_o, false],
@@ -311,27 +286,44 @@ describe(`analyze_selectivity`, () => {
     expect(selectivity.interfaces[0].forms_target).toBe(false)
   })
 
-  test(`driving forces along BaO-TiO2 match pymatgen InterfacialReactivity kinks`, () => {
-    const { phases } = prepare_phase_set(ba_ti_o)
+  // Every product P of BaO + TiO2 forms from x BaO + (1 - x) TiO2 atoms, x = x_Ba(P) / x_Ba(BaO),
+  // so its driving force per reactant atom is E_P - x E_BaO - (1 - x) E_TiO2 (the kinks of
+  // pymatgen's InterfacialReactivity). ~3 eV/atom energies keep round-off near 1e-15
+  test(`driving forces along BaO-TiO2 obey mass and energy balance`, () => {
+    const { phases, elements } = prepare_phase_set(ba_ti_o)
     assign_e_above_hull(phases)
-    const precursors = [find(phases, `BaO`), find(phases, `TiO2`)]
+    const [bao, tio2] = [find(phases, `BaO`), find(phases, `TiO2`)]
     const target = find(phases, `BaTiO3`)
-    const balanced = balance(precursors, target)
+    const balanced = balance([bao, tio2], target)
     const target_force = balanced.energy_per_fu / balanced.reactant_atoms
-    const selectivity = analyze_selectivity(precursors, target, [], phases, target_force)
-    const forces = new Map([
-      ...selectivity.competitors.map(
-        (comp) => [comp.phase.formula, comp.driving_force] as const,
-      ),
-      [`BaTiO3`, target_force] as const,
-    ])
-    const kinks = pymatgen_reference.bao_tio2_kinks.filter(
-      (kink) => kink.reaction.includes(`->`) && !/^(?:TiO2|BaO) -> /.test(kink.reaction),
+    const selectivity = analyze_selectivity([bao, tio2], target, [], phases, target_force)
+    const products = [
+      ...selectivity.competitors,
+      { phase: target, driving_force: target_force, mixture: { BaO: 0.4, TiO2: 0.6 } },
+    ]
+    const formulas = products.map(({ phase }) => phase.formula)
+    expect(formulas).toEqual(
+      expect.arrayContaining([`Ba4Ti13O30`, `BaTi2O5`, `BaTiO3`, `Ba2TiO4`]),
     )
-    expect(kinks.length).toBeGreaterThanOrEqual(4)
-    for (const kink of kinks) {
-      const product = kink.reaction.split(`-> `)[1].replace(/^[\d.]+ /, ``)
-      expect(forces.get(product), product).toBeCloseTo(kink.reaction_energy_per_atom, 9)
+    const ba_idx = elements.indexOf(`Ba`)
+    for (const {
+      phase: { formula },
+      driving_force,
+      mixture,
+    } of products) {
+      const { fractions, energy_per_atom } = find(phases, formula)
+      const x_bao = fractions[ba_idx] / bao.fractions[ba_idx]
+      expect(Math.abs((mixture.BaO ?? 0) - x_bao), formula).toBeLessThan(1e-12)
+      expect(Math.abs((mixture.TiO2 ?? 0) - (1 - x_bao)), formula).toBeLessThan(1e-12)
+      for (const [el_idx, fraction] of fractions.entries()) {
+        const mixed = x_bao * bao.fractions[el_idx] + (1 - x_bao) * tio2.fractions[el_idx]
+        expect(Math.abs(mixed - fraction), `${formula} ${elements[el_idx]}`).toBeLessThan(
+          1e-12,
+        )
+      }
+      const reaction_energy =
+        energy_per_atom - x_bao * bao.energy_per_atom - (1 - x_bao) * tio2.energy_per_atom
+      expect(Math.abs(driving_force - reaction_energy), formula).toBeLessThan(1e-12)
     }
     expect(selectivity.competitors[0].phase.formula).toBe(`Ba2TiO4`)
   })

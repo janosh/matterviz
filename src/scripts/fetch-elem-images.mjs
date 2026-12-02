@@ -1,11 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 
-const element_data = JSON.parse(
-  gunzipSync(readFileSync(new URL(`../lib/element/data.json.gz`, import.meta.url))).toString(
-    `utf8`,
-  ),
-)
+const data_gz = readFileSync(new URL(`../lib/element/data.json.gz`, import.meta.url))
+const element_data = JSON.parse(gunzipSync(data_gz).toString(`utf8`))
 const fallback_urls = {
   '55-cesium': `https://upload.wikimedia.org/wikipedia/commons/thumb/3/3d/Cesium.jpg/2560px-Cesium.jpg`,
   '105-dubnium': `https://cdn.dribbble.com/users/3013/screenshots/10679769/media/8ad2ce46f162ae93ba7ba464482f65c8.png`,

@@ -1246,15 +1246,6 @@ export function is_electronic_band_struct(band_struct: unknown): boolean {
   )
 }
 
-// Whether the negatives among phonon `values` are noise to clamp at 0 (see below)
-export const negatives_are_noise = (
-  values: readonly number[],
-  mode_values: readonly number[],
-): boolean =>
-  values.some((val) => val < 0) &&
-  negative_fraction(values) < IMAGINARY_MODE_NOISE_THRESHOLD &&
-  !mode_values.some((val) => val < -ACOUSTIC_FREQ_THRESHOLD)
-
 // Min/max of the finite `values` padded by `padding_factor` of the span; a phonon range whose
 // negatives are numerical noise (< IMAGINARY_MODE_NOISE_THRESHOLD) is clamped to start at 0.
 // A genuine imaginary mode (any of `mode_values`, the band frequencies in THz, below
@@ -1270,7 +1261,12 @@ export function padded_frequency_range(
   const finite = values.filter(Number.isFinite)
   if (finite.length === 0) return undefined
   let [min_val, max_val] = array_extent(finite)
-  if (is_phonon && negatives_are_noise(finite, mode_values)) min_val = 0
+  const noise_negatives =
+    is_phonon &&
+    min_val < 0 &&
+    negative_fraction(finite) < IMAGINARY_MODE_NOISE_THRESHOLD &&
+    !mode_values.some((val) => val < -ACOUSTIC_FREQ_THRESHOLD)
+  if (noise_negatives) min_val = 0
   const padding = (max_val - min_val) * padding_factor
   return [min_val === 0 ? 0 : min_val - padding, max_val + padding]
 }
@@ -1379,12 +1375,6 @@ export const NORMALIZATION_MODES = [
 // Validate sigma_range: ensures min < max, returns [0, 1] if invalid
 export const validate_sigma_range = ([min, max]: Vec2): Vec2 =>
   Number.isFinite(min) && Number.isFinite(max) && min < max ? [min, max] : [0, 1]
-
-// Calculate slider step: 1/100th of range, or 0.01 fallback
-export function compute_sigma_step(range: Vec2): number {
-  const [min, max] = validate_sigma_range(range)
-  return (max - min) / 100 || 0.01
-}
 
 // === Band Tooltip Helpers ===
 

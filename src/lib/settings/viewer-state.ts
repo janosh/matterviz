@@ -35,7 +35,6 @@ type StructureViewStateSource = {
   show_image_atoms?: unknown
   image_atom_completion?: unknown
   keep_molecules_whole?: unknown
-  show_trajectory_lines?: unknown
   atom_color_config?: object
   supercell_scaling?: unknown
   cell_type?: unknown
@@ -72,12 +71,7 @@ const structure_setting_source = (
   key: StructureSettingKey,
   source: StructureViewStateSource,
 ): unknown => {
-  const own_props = [
-    `show_image_atoms`,
-    `image_atom_completion`,
-    `keep_molecules_whole`,
-    `show_trajectory_lines`,
-  ]
+  const own_props = [`show_image_atoms`, `image_atom_completion`, `keep_molecules_whole`]
   if (own_props.includes(key)) return object_value(source, key)
   // atom_color_scale persists AtomColorConfig.color_scale, the other atom_color_* keys the
   // field named by their suffix (mode, scale_type, property_key)

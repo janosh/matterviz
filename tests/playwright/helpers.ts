@@ -750,7 +750,7 @@ type GizmoHandleHit = { key: string; x: number; y: number }
 // overrun the test timeout. The gizmo only shows while its viewer is hovered, so the real
 // pointer first parks at the canvas centre: inside the viewer, away from the bottom-left corner
 // the sweep probes, and clear of overlays outside the viewer that a corner could land on.
-export async function sweep_gizmo_handles(
+async function sweep_gizmo_handles(
   canvas: Locator,
   options: { probe?: number; steps?: number; bottom_offset?: number } = {},
 ): Promise<GizmoHandleHit[]> {
@@ -860,7 +860,17 @@ export async function expect_combined_fullscreen(
   const panel_height = async (panel: string) =>
     (await require_bbox(container.locator(panel).first())).height
   const heights = () => Promise.all(panels.map(panel_height))
-  const inline_heights = await heights()
+  // the button renders only once hydrated, and so does the `f` shortcut pressed below
+  await expect(button).toBeAttached()
+  // the inline sizes to return to, once a resize just before this call has settled
+  let inline_heights = await heights()
+  await expect
+    .poll(async () => {
+      const previous = inline_heights
+      inline_heights = await heights()
+      return inline_heights.every((height, idx) => Math.abs(height - previous[idx]) < 0.5)
+    })
+    .toBe(true)
   // the browser's own fullscreenchange must land before the exit below: svelte-widgets'
   // sync clears its pending request only on a matching change event, so exiting within the
   // same frame strands the request and the button's next click is skipped as a duplicate
@@ -913,6 +923,19 @@ export async function expect_combined_fullscreen(
   }
   page.off(`console`, on_console)
 }
+
+// Scroll `target` into view until `loaded` shows. A LazyMount loads once its observer sees it
+// near the viewport, so one scroll is not enough: before hydration no observer is attached yet,
+// and content loading above can push the target back out of view before it attaches.
+export const scroll_until_visible = (
+  target: Locator,
+  loaded: Locator,
+  timeout = EXPECT_TIMEOUT,
+): Promise<void> =>
+  expect(async () => {
+    await target.scrollIntoViewIfNeeded()
+    await expect(loaded).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout })
 
 // Bring each still-unloaded LazyMount into view in turn, then end at the bottom for any other
 // lazy content. A fixed-step scroll can pass a demo while a busy main thread delays its

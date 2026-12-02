@@ -270,8 +270,8 @@ describe(`StructureControls inputs`, () => {
 
 describe(`StructureControls schema rows`, () => {
   // Every uniform row is generated from SETTINGS_CONFIG: the entry's value type picks the
-  // control and the control shows the bound value. Rows with accessors (the show_image_atoms /
-  // show_trajectory_lines bindables) write back to their own target, not scene_props.
+  // control and the control shows the bound value. Rows with accessors (the show_image_atoms
+  // bindable) write back to their own target, not scene_props.
   test(`render default and explicit setting values, types and bounds`, async () => {
     const state = $state({
       scene_props: {
@@ -404,12 +404,12 @@ describe(`StructureControls schema rows`, () => {
       show_image_atoms: true,
       image_atom_completion: DEFAULTS.structure.image_atom_completion,
       keep_molecules_whole: false,
-      show_trajectory_lines: true,
       multi_view: false,
     })
     const state = bind_props(
       scene_state({
         ...DEFAULTS.structure,
+        show_trajectory_lines: true,
         show_bonds: `always` as const,
         show_polyhedra: `always` as const,
         show_site_labels: true,
@@ -702,9 +702,13 @@ const mount_persisted_controls = async (
 ) => {
   save_structure_view_state(
     create_structure_view_state({
-      scene_props: { atom_radius: 1.35, ambient_light: 2.5, cell_edge_opacity: 0.75 },
+      scene_props: {
+        atom_radius: 1.35,
+        ambient_light: 2.5,
+        cell_edge_opacity: 0.75,
+        show_trajectory_lines: true,
+      },
       atom_color_config,
-      show_trajectory_lines: true,
       color_scheme: `Jmol`,
       background_color: `#123456`,
       background_opacity: 0.4,
@@ -719,7 +723,6 @@ const mount_persisted_controls = async (
     background_color: undefined,
     background_opacity: DEFAULTS.background_opacity,
     show_image_atoms: DEFAULTS.structure.show_image_atoms,
-    show_trajectory_lines: false,
     supercell_scaling: `1x1x1`,
     multi_view: false,
   })
@@ -746,13 +749,17 @@ describe(`StructureControls reactive props`, () => {
       expect(state.scene_props).not.toBe(initial_scene)
       expect(initial_scene).toStrictEqual(DEFAULTS.structure)
       expect(state).toMatchObject({
-        scene_props: { atom_radius: 1.35, ambient_light: 2.5, cell_edge_opacity: 0.75 },
+        scene_props: {
+          atom_radius: 1.35,
+          ambient_light: 2.5,
+          cell_edge_opacity: 0.75,
+          show_trajectory_lines: true,
+        },
         atom_color_config,
         color_scheme: `Jmol`,
         background_color: `#123456`,
         background_opacity: 0.4,
         show_image_atoms: false,
-        show_trajectory_lines: true,
         supercell_scaling: `2x2x1`,
         multi_view: true,
       })
@@ -869,10 +876,9 @@ describe(`StructureControls reactive props`, () => {
     expect(state.scene_props).toBe(before_reset)
     const { atom_radius, ambient_light, show_trajectory_lines } = DEFAULTS.structure
     expect(state).toMatchObject({
-      scene_props: { atom_radius, ambient_light },
+      scene_props: { atom_radius, ambient_light, show_trajectory_lines },
       color_scheme: DEFAULTS.color_scheme,
       background_color: undefined,
-      show_trajectory_lines,
       supercell_scaling: `1x1x1`,
     })
     expect(state.scene_props.vector_configs).toEqual({})
@@ -1209,6 +1215,7 @@ describe(`StructureControls reactive props`, () => {
   ])(`row resets preserve caller-owned settings and omitted keys: %j`, async (initial) => {
     const state = scene_state({
       show_polyhedra: `always`,
+      show_trajectory_lines: true,
       trajectory_line_trail_frames: 0,
       ...initial,
     })
@@ -1222,10 +1229,7 @@ describe(`StructureControls reactive props`, () => {
       ],
       [`H`, `He`],
     )
-    const target = await mount_bound_controls(state, {
-      show_trajectory_lines: true,
-      trajectory_position_stream: stream,
-    })
+    const target = await mount_bound_controls(state, { trajectory_position_stream: stream })
     expect(state.scene_props).toStrictEqual(expected)
     expect(target.querySelector(`.setting-reset-button`)).toBeNull()
 
@@ -1453,8 +1457,10 @@ describe(`StructureControls reactive props`, () => {
     [`length controls once a stream arrives`, trail_stream(), true, true, true],
     [`length controls stay gated on the trails toggle`, trail_stream(), false, true, false],
   ])(`trajectory trails chrome: %s`, async (_desc, stream, show_trails, has_toggle, has_length) => {
-    const state = $state({ show_trajectory_lines: show_trails, trajectory_position_stream: stream })
-    const target = await mount_bound_controls(state)
+    const target = await mount_bound_controls(
+      { scene_props: { show_trajectory_lines: show_trails } },
+      { trajectory_position_stream: stream },
+    )
     expect(Boolean(find_label(target, `Show trajectory trails`))).toBe(has_toggle)
     expect(target.textContent?.includes(`Trail length`) ?? false).toBe(has_length)
   })

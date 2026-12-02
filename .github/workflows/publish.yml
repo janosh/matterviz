@@ -163,23 +163,7 @@ jobs:
       actions: read
     uses: ./.github/workflows/ci.yml
 
-  # Passes only if CI passed, either reused from main (ci skipped) or run here. Publishers need
-  # this instead of ci: a job-level !failure() can't tell a skipped ci from a cancelled one
-  # (e.g. ci_status timing out), so gating on ci directly could publish without CI.
-  ci_gate:
-    name: Require passing CI
-    needs: [ci_status, ci]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check CI result
-        env:
-          PASSED: ${{ needs.ci_status.result == 'success' && (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.ci_status.outputs.passed == 'true')) }}
-          RESULTS: ci_status=${{ needs.ci_status.result }} ci=${{ needs.ci.result }}
-        run: |
-          [ "$PASSED" = true ] || { echo "::error::CI didn't pass: $RESULTS"; exit 1; }
-
-  # Build alongside CI; every publisher below requires both CI and all artifacts.
+  # Build alongside CI; release_gate below requires both CI and all artifacts.
   package_matterviz:
     name: Build matterviz npm package
     needs: prepare
@@ -286,7 +270,7 @@ jobs:
         with:
           extensions: jupyterlab
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.2.0
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           cache-dependency-glob: extensions/jupyterlab/pyproject.toml
       - name: Build prebuilt labextension and wheel
@@ -319,21 +303,30 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # === Publish only after every artifact has built successfully ===
+  # === Publish only after CI passed and every artifact built ===
+  # CI passes either reused from main (ci skipped) or run here. Publishers gate on this job
+  # instead of ci: a job-level !failure() can't tell a skipped ci from a cancelled one (e.g.
+  # ci_status timing out), so gating on ci directly could publish without CI.
+  release_gate:
+    name: Require passing CI and all artifacts
+    needs:
+      [ci_status, ci, package_matterviz, package_anywidget, package_vscode, package_jupyterlab]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check CI and build results
+        env:
+          PASSED: ${{ needs.ci_status.result == 'success' && (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.ci_status.outputs.passed == 'true')) && needs.package_matterviz.result == 'success' && needs.package_anywidget.result == 'success' && needs.package_vscode.result == 'success' && needs.package_jupyterlab.result == 'success' }}
+          RESULTS: ci_status=${{ needs.ci_status.result }} ci=${{ needs.ci.result }} matterviz=${{ needs.package_matterviz.result }} anywidget=${{ needs.package_anywidget.result }} vscode=${{ needs.package_vscode.result }} jupyterlab=${{ needs.package_jupyterlab.result }}
+        run: |
+          [ "$PASSED" = true ] || { echo "::error::CI or a release build didn't pass: $RESULTS"; exit 1; }
+
   publish_npm:
     name: Publish ${{ matrix.package_name }} to npm
-    needs:
-      [
-        prepare,
-        ci_gate,
-        package_matterviz,
-        package_anywidget,
-        package_vscode,
-        package_jupyterlab,
-      ]
-    # ci_gate needs the skipped `ci` job when CI already passed, and a skipped ancestor skips
-    # every job without a status function, so each publish job checks that every direct need succeeded
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.ci_gate.result == 'success' && needs.package_matterviz.result == 'success' && needs.package_anywidget.result == 'success' && needs.package_vscode.result == 'success' && needs.package_jupyterlab.result == 'success' }}
+    needs: [prepare, release_gate]
+    # release_gate needs the `ci` job that is skipped when CI already passed, and a skipped
+    # ancestor skips every job without a status function
+    if: ${{ !cancelled() && needs.release_gate.result == 'success' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -379,18 +372,10 @@ jobs:
 
   publish_pypi:
     name: Publish JupyterLab extension to PyPI
-    needs:
-      [
-        prepare,
-        ci_gate,
-        package_matterviz,
-        package_anywidget,
-        package_vscode,
-        package_jupyterlab,
-      ]
-    # ci_gate needs the skipped `ci` job when CI already passed, and a skipped ancestor skips
-    # every job without a status function, so each publish job checks that every direct need succeeded
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.ci_gate.result == 'success' && needs.package_matterviz.result == 'success' && needs.package_anywidget.result == 'success' && needs.package_vscode.result == 'success' && needs.package_jupyterlab.result == 'success' }}
+    needs: [prepare, release_gate]
+    # release_gate needs the `ci` job that is skipped when CI already passed, and a skipped
+    # ancestor skips every job without a status function
+    if: ${{ !cancelled() && needs.release_gate.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -402,7 +387,7 @@ jobs:
           name: matterviz-jupyterlab-wheel-${{ needs.prepare.outputs.version }}
           path: release
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.2.0
+        uses: astral-sh/setup-uv@v10.4.1
       - name: Publish or verify PyPI wheel
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
@@ -427,18 +412,10 @@ jobs:
 
   publish_open_vsx:
     name: Publish VS Code extension to Open VSX
-    needs:
-      [
-        prepare,
-        ci_gate,
-        package_matterviz,
-        package_anywidget,
-        package_vscode,
-        package_jupyterlab,
-      ]
-    # ci_gate needs the skipped `ci` job when CI already passed, and a skipped ancestor skips
-    # every job without a status function, so each publish job checks that every direct need succeeded
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.ci_gate.result == 'success' && needs.package_matterviz.result == 'success' && needs.package_anywidget.result == 'success' && needs.package_vscode.result == 'success' && needs.package_jupyterlab.result == 'success' }}
+    needs: [prepare, release_gate]
+    # release_gate needs the `ci` job that is skipped when CI already passed, and a skipped
+    # ancestor skips every job without a status function
+    if: ${{ !cancelled() && needs.release_gate.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download VSIX

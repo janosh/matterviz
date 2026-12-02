@@ -882,13 +882,16 @@ export const miller_plane_normal = (lattice: Matrix3x3, hkl: Vec3): Vec3 =>
 // === Descriptive statistics ===
 // Plain loops, not reduce: these run over per-frame trajectory series and box-plot samples.
 
-// Arithmetic mean; NaN for empty input (0/0), matching the mathematical convention.
 // Per-axis mean of points (their centroid), in the points' dimension
-export const mean_point = (points: readonly (readonly number[])[]): number[] =>
-  points[0].map(
+export function mean_point(points: readonly Vec3[]): Vec3
+export function mean_point(points: readonly (readonly number[])[]): number[]
+export function mean_point(points: readonly (readonly number[])[]): number[] {
+  return points[0].map(
     (_, axis) => points.reduce((sum, point) => sum + point[axis], 0) / points.length,
   )
+}
 
+// Arithmetic mean; NaN for empty input (0/0), matching the mathematical convention
 export function mean(values: readonly number[]): number {
   let sum = 0
   for (const value of values) sum += value
@@ -1324,13 +1327,6 @@ export function merge_coplanar_triangles(
   return new Float32Array(output)
 }
 
-// Check if a matrix is a finite-numeric square matrix of dimension NxN (type predicate
-// so callers get number[][] narrowing without assertions). Rejects NaN/Infinity entries.
-export const is_square_matrix = (matrix: unknown, dim: number): matrix is number[][] =>
-  Array.isArray(matrix) &&
-  matrix.length === dim &&
-  matrix.every((row) => Array.isArray(row) && row.length === dim && row.every(Number.isFinite))
-
 // === 2D geometry ===
 
 // Whether point (x, y) is inside the polygon (ray casting)
@@ -1515,18 +1511,27 @@ const cross_2d = (origin: Vec2, point_a: Vec2, point_b: Vec2): number =>
   (point_a[0] - origin[0]) * (point_b[1] - origin[1]) -
   (point_a[1] - origin[1]) * (point_b[0] - origin[0])
 
-// One half of Andrew's monotone chain built from x-then-y *pre-sorted* points
-// (lower chain; pass reversed input for the upper chain).
-const monotone_chain = (sorted: Vec2[], tolerance = 0): Vec2[] => {
-  const chain: Vec2[] = []
-  for (const point of sorted) {
+// One half of Andrew's monotone chain over items pre-sorted by their point's x, then y: the
+// lower chain, or the upper one for reversed input. A middle item leaves unless the turn is
+// strictly convex (cross > tolerance), so collinear points are dropped.
+export function monotone_chain<T>(
+  sorted: readonly T[],
+  point_of: (item: T) => Vec2,
+  tolerance = 0,
+): T[] {
+  const chain: T[] = []
+  for (const item of sorted) {
     while (
       chain.length >= 2 &&
-      cross_2d(chain[chain.length - 2], chain[chain.length - 1], point) <= tolerance
+      cross_2d(
+        point_of(chain[chain.length - 2]),
+        point_of(chain[chain.length - 1]),
+        point_of(item),
+      ) <= tolerance
     ) {
       chain.pop()
     }
-    chain.push(point)
+    chain.push(item)
   }
   return chain
 }
@@ -1536,8 +1541,9 @@ export function convex_hull_2d(points: Vec2[], tolerance = 0): Vec2[] {
   if (points.length < 3) return [...points]
 
   const sorted = points.toSorted((pt_a, pt_b) => pt_a[0] - pt_b[0] || pt_a[1] - pt_b[1])
-  const lower = monotone_chain(sorted, tolerance)
-  const upper = monotone_chain(sorted.toReversed(), tolerance)
+  const as_point = (point: Vec2) => point
+  const lower = monotone_chain(sorted, as_point, tolerance)
+  const upper = monotone_chain(sorted.toReversed(), as_point, tolerance)
 
   // Remove last point of each half (it's the first point of the other)
   lower.pop()

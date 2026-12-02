@@ -898,7 +898,7 @@ export function expect_worker_safe_import_graph(
 // next microtask. A throwing `compute` becomes an error reply, as the real worker scripts
 // do; without `compute` the stub never replies and the test drives `emit` itself. Module
 // isolation per test file makes the global stub self-cleaning.
-export type StubWorkerMessage = { id: number; input: unknown; options?: unknown }
+type StubWorkerMessage = { id: number; input: unknown; options?: unknown }
 type StubWorkerInstance<Message = StubWorkerMessage> = {
   url: string
   options: WorkerOptions | undefined

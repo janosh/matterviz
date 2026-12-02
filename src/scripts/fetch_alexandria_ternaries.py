@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["requests>=2.31"]
+# dependencies = ["requests>=2.34.2"]
 # ///
 """Fetch chemical systems from the Alexandria PBE database through its OPTIMADE API (no API key
 needed): ternaries for the /phase-diagram/ternary demo and carbonate-containing quaternaries for

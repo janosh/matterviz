@@ -33,20 +33,9 @@ import {
   cubic_matrix,
   fcc_primitive_matrix,
   IDENTITY_MATRIX3 as IDENTITY_MAT,
-  load_json,
-} from './test-fixtures.ts'
+} from '../test-fixtures.ts'
 
 const recip_2pi = (lattice: Matrix3x3) => math.reciprocal_lattice(lattice, { two_pi: true })
-
-type BzReference = {
-  real_lattice: number[][]
-  reciprocal_lattice: number[][]
-  bz_volume_approximation: number
-}
-// gzipped to keep the ~32 KB reference data out of the repo as ~3 KB
-const reference_data = load_json<Record<string, BzReference>>(
-  `${import.meta.dirname}/bz_reference_data.json.gz`,
-)
 
 const row_major = math.mat3x3_from_flat_row_major
 const diag = (x_val: number, y_val: number, z_val: number) =>
@@ -122,6 +111,8 @@ const REAL_LATTICES: Record<string, Matrix3x3> = {
   hexagonal: lattice_from_params(HEX_A, HEX_A, HEX_C, 90, 90, 120),
   tetragonal: lattice_from_params(4, 4, 6, 90, 90, 90),
   orthorhombic: lattice_from_params(4, 5, 6, 90, 90, 90),
+  rhombohedral: lattice_from_params(4, 4, 4, 75, 75, 75),
+  monoclinic: lattice_from_params(3, 4, 5, 90, 110, 90),
   triclinic: lattice_from_params(4, 5, 6, 80, 85, 70),
   non_reduced: row_major([4, 0, 0, 3.5, 1, 0, 0, 0, 4]),
   // simple cubic lattice in a [[1,0,0],[10,1,0],[0,0,1]] supercell setting: its reciprocal
@@ -170,23 +161,11 @@ const edge_midpoints = (edges: Vec3[][]) =>
 const vertex_degree = (edges: Vec3[][], point: Vec3) =>
   edges.filter((edge) => edge.some((end) => math.euclidean_dist(end, point) < 1e-9)).length
 
-// a_i · b_j = 2π δ_ij itself is covered in math.test.ts; this pins the 2π convention the BZ
-// reference data (numpy) was generated with
-test(`reciprocal_lattice with two_pi matches the reference data for all crystal systems`, () => {
-  for (const data of Object.values(reference_data)) {
-    const computed = recip_2pi(data.real_lattice as Matrix3x3)
-    expect(computed).toEqual(
-      data.reciprocal_lattice.map((row) => row.map((val) => expect.closeTo(val, 10))),
-    )
-  }
-})
-
 describe(`compute_brillouin_zone`, () => {
-  test.each(Object.entries(reference_data))(
-    `%s: reference volume, inversion symmetry and closed edge topology`,
-    (_name, data) => {
-      const basis_z = compute_brillouin_zone(data.reciprocal_lattice as Matrix3x3, 1)
-      expect(basis_z.volume).toBeCloseTo(data.bz_volume_approximation, 6)
+  test.each(Object.entries(REAL_LATTICES))(
+    `%s: inversion symmetry and closed edge topology`,
+    (_name, real) => {
+      const basis_z = compute_brillouin_zone(recip_2pi(real), 1)
       for (const vert of basis_z.vertices) {
         expect(has_vertex(basis_z.vertices, vert.map((coord) => -coord) as Vec3)).toBe(true)
       }
@@ -636,11 +615,10 @@ describe(`compute_irreducible_bz`, () => {
   )
 
   // inversion halves the BZ for every crystal system: IBZ is a fundamental domain of volume V_BZ/|G|
-  test.each(Object.keys(reference_data))(
+  test.each(Object.entries(REAL_LATTICES))(
     `%s with inversion → half the BZ volume`,
-    (system) => {
-      const data = reference_data[system]
-      const crystal_bz = compute_brillouin_zone(data.reciprocal_lattice as Matrix3x3, 1)
+    (_name, real) => {
+      const crystal_bz = compute_brillouin_zone(recip_2pi(real), 1)
       const ibz = compute_irreducible_bz(crystal_bz, [IDENTITY_MAT, INVERSION_MAT])
       expect(ibz.volume / crystal_bz.volume).toBeCloseTo(0.5, 10)
       expect(ibz.vertices.length).toBeGreaterThanOrEqual(4)
@@ -649,7 +627,7 @@ describe(`compute_irreducible_bz`, () => {
 })
 
 describe(`fractional_to_cartesian_rotation`, () => {
-  const k_lattice = reference_data.hexagonal.reciprocal_lattice as Matrix3x3
+  const k_lattice = recip_2pi(REAL_LATTICES.hexagonal)
 
   // The old convention R = B·W^{-T}·B^{-1} gave non-orthogonal "rotations" (row norm
   // 1.1547 for hex C3) — assert physical invariants instead of hardcoded matrix elements

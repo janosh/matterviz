@@ -70,8 +70,9 @@ const MAX_LIKE_AT_UNLIKE_PEAK = 0.5
 export type NeighborRule = `all` | `unlike`
 export interface LocalOrderOptions {
   // Neighbor shell radius in Å, default from neighbor_shell. For a trajectory, resolve cutoff,
-  // neighbors, degree and min_solid_bonds once (on one frame) and pass them to every frame, so
-  // all are classified alike.
+  // neighbors, degree and min_solid_bonds once (on a crystalline frame, as the trajectory
+  // tracker does: a liquid's shell is wider and orderless) and pass them to every frame, so all
+  // are classified alike.
   cutoff?: number
   // Which sites within the cutoff are neighbors: `all`, or `unlike` (those of other species).
   // Default: `unlike` for ionic order (see MAX_LIKE_AT_UNLIKE_PEAK), else `all`, as for one

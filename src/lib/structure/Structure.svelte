@@ -799,12 +799,6 @@
     clear_stale_prediction()
     return tool_controller.start_run(provenance)
   }
-  // Prediction output must not outlive the viewer in a caller's bound document, so release
-  // it, but leave the input unread: teardown reads re-run callers' stale deriveds
-  onDestroy(() => {
-    tool_controller.dispose()
-    if (tool_overlay) apply_tool_overlay(null, false)
-  })
   function load_prediction(incoming: StructureToolPrediction): void {
     const snapshot = copy_prediction(incoming)
     session.adopt_structure(snapshot.input)
@@ -1225,10 +1219,6 @@
     })
   })
 
-  $effect(() => () => {
-    toast_store.destroy()
-  })
-
   // === keyboard ===
   const shortcut_flash = create_shortcut_flash()
   // Returns true when the key was handled so viewer_keydown suppresses the browser default
@@ -1416,7 +1406,14 @@
   let SiteTableComponent = $state.raw<typeof SiteTable>()
   let site_table_loading = false // one import at a time, however often the sidebar toggles
   let unmounted = false
-  $effect(() => () => (unmounted = true))
+  // Prediction output must not outlive the viewer in a caller's bound document, so release
+  // it, but leave the input unread: teardown reads re-run callers' stale deriveds
+  onDestroy(() => {
+    unmounted = true
+    toast_store.destroy()
+    tool_controller.dispose()
+    if (tool_overlay) apply_tool_overlay(null, false)
+  })
   $effect(() => {
     if (!site_sidebar_shown || SiteTableComponent || site_table_loading) return
     site_table_loading = true
@@ -1606,7 +1603,8 @@
               <StructureInfoPane
                 structure={session.mapped_base_structure}
                 displayed_structure={session.render_structure}
-                bonding_strategy={scene_props.bonding_strategy}
+                {bonding_strategy}
+                {bonding_options}
                 bind:pane_open={() => is_pane_open(`info`), pane_setter(`info`)}
                 pin={pin_of(`info`)}
                 bind:highlighted_sites
@@ -1661,12 +1659,6 @@
                 bind:controls_open={() => is_pane_open(`controls`), pane_setter(`controls`)}
                 pin={pin_of(`controls`)}
                 {scene_props}
-                bind:show_trajectory_lines={
-                  () =>
-                    scene_props.show_trajectory_lines ??
-                    DEFAULTS.structure.show_trajectory_lines,
-                  (value) => (scene_props.show_trajectory_lines = value)
-                }
                 bind:host_trail_shown={
                   () => host_trail_shown,
                   (shown) =>

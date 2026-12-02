@@ -1,5 +1,6 @@
 // Agent-facing movie jobs. Uses the same viewer and frame producer as the export pane.
 import { execFile } from 'node:child_process'
+import { statSync } from 'node:fs'
 import { addAbortSignal, Writable } from 'node:stream'
 import {
   readFile,
@@ -65,7 +66,7 @@ keep the camera framing. render also writes <output>.review/ with plan.json, lat
 video, then validated for frame count, size and duration). Review files survive failures.
 Results are JSON on stdout; progress events (JSON lines) and errors on stderr. Ctrl+C cancels.`
 if (values.help || ![`inspect`, `preview`, `render`].includes(command) || !input) {
-  console.log(usage)
+  console.info(usage)
   process.exit(values.help ? 0 : 1)
 }
 
@@ -104,15 +105,8 @@ try {
   const review = output && command === `render` ? `${output}.review` : undefined
   if (command !== `inspect` && !output) throw new Error(`--output is required`)
   for (const destination of [output, output && `${output}.json`, review].filter(Boolean)) {
-    if (
-      await stat(destination).then(
-        () => true,
-        (error) => {
-          if (error.code !== `ENOENT`) throw error
-          return false
-        },
-      )
-    )
+    // undefined for a missing path, other errors still throw
+    if (statSync(destination, { throwIfNoEntry: false }))
       throw new Error(`Output already exists: ${destination}`)
   }
   if (output) await mkdir(dirname(output), { recursive: true })
@@ -148,7 +142,7 @@ try {
     })
   }, spec)
   const info = await page.evaluate(() => window.matterviz_movie.inspect())
-  if (command === `inspect`) console.log(JSON.stringify(info, null, 2))
+  if (command === `inspect`) console.info(JSON.stringify(info, null, 2))
   else {
     // Re-resolve derived timing even when the input is an edited saved plan.
     const plan = await page.evaluate(
@@ -364,7 +358,7 @@ try {
     published_plan = `${output}.json`
     await link(partial, output)
     published_plan = undefined
-    console.log(
+    console.info(
       JSON.stringify({ output, plan: `${output}.json`, frame_count, latest, storyboard }),
     )
   }
