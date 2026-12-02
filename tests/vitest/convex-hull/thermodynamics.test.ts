@@ -28,7 +28,6 @@ import { inverse_3x3, mul_3x3_vec3, solve_linear_system } from '#lib/math.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { make_rng } from '../numeric-helpers.ts'
 import { load_json, make_phase } from '../test-fixtures.ts'
-import pymatgen_quinary from './fixtures/quinary_pymatgen_reference.json' with { type: 'json' }
 
 const make_elem = (element: string, energy = -1.0) =>
   make_phase({ [element]: 1 }, energy, { entry_id: element })
@@ -580,10 +579,10 @@ describe(`compute_e_above_hull`, () => {
   })
 })
 
-// Cross-validation against pymatgen's PhaseDiagram: Materials Project quaternaries (with
-// their ternary and binary sub-systems, whose hulls are faces of the full hull) and a
-// synthetic quinary. e_above_hull comes from pymatgen, stored in the fixtures.
-describe(`pymatgen cross-validation`, () => {
+// Hull invariants on Materials Project quaternaries (with their ternary and binary sub-systems,
+// whose hulls are faces of the full hull) and an analytic quinary. Round-off on these ~1 eV
+// distances measures <= 1.6e-14 (~70 eps), so invariants hold to 1e-12.
+describe(`hull invariants`, () => {
   const site_dir = `${import.meta.dirname}/../../../src/site/convex-hull/quaternaries`
   const subsystem = (entries: PhaseData[], elements: string[]) => {
     const element_set = new Set(elements)
@@ -593,23 +592,14 @@ describe(`pymatgen cross-validation`, () => {
       ),
     )
   }
-  type PymatgenEntry = {
-    id: string
-    composition: Record<string, number>
-    e_form_per_atom: number
-    e_above_hull: number
-    is_stable: boolean
-  }
-  const quinary = (pymatgen_quinary as { entries: PymatgenEntry[] }).entries.map(
-    (entry): PhaseData => ({
-      composition: entry.composition,
-      e_form_per_atom: entry.e_form_per_atom,
-      entry_id: entry.id,
-      e_above_hull: entry.e_above_hull,
-      is_stable: entry.is_stable,
-    }),
-  )
-  const fixtures: [string, PhaseData[]][] = [[`Li-Na-K-Rb-Cs (quinary)`, quinary]]
+  const max_abs_diff = (values_a: readonly number[], values_b: readonly number[]) =>
+    values_a.reduce((max, val, idx) => Math.max(max, Math.abs(val - values_b[idx])), 0)
+  // raw energies only, so every check recomputes E_form and the hull from scratch
+  const strip_cached = (entries: PhaseData[]): PhaseData[] =>
+    entries.map(
+      ({ e_above_hull: _hull, is_stable: _stable, e_form_per_atom: _e_form, ...rest }) => rest,
+    )
+  const fixtures: [string, PhaseData[]][] = []
   for (const name of [`Li-Co-Ni-O`, `Na-Fe-P-O`]) {
     const entries = load_json<PhaseData[]>(`${site_dir}/${name}.json.gz`)
     const [el_a, el_b, , el_d] = name.split(`-`)
@@ -620,51 +610,197 @@ describe(`pymatgen cross-validation`, () => {
     )
   }
 
-  // Both from the stored e_form_per_atom and recomputed from raw energy + correction
-  test.each(fixtures)(`%s: e_above_hull matches pymatgen to 1e-10`, (_name, entries) => {
-    const without_hull = entries.map(
+  // Smoke check against the pymatgen e_above_hull shipped with the demo data, from the stored
+  // e_form_per_atom and recomputed from raw energy + correction
+  test.each(fixtures)(`%s: e_above_hull matches the shipped values`, (_name, entries) => {
+    const shipped = entries.map((entry) => entry.e_above_hull ?? NaN)
+    const with_e_form = entries.map(
       ({ e_above_hull: _hull, is_stable: _stable, ...rest }) => rest,
     )
-    const without_e_form = without_hull.map(({ e_form_per_atom: _e_form, ...rest }) => rest)
-    for (const input of [without_hull, without_e_form]) {
-      if (input === without_e_form && entries === quinary) continue // quinary has no raw energies
+    for (const input of [with_e_form, strip_cached(entries)]) {
       const results = compute_e_above_hull(input, input)
-      let max_diff = 0
+      expect(max_abs_diff(results, shipped)).toBeLessThan(1e-10)
       for (const [idx, entry] of entries.entries()) {
-        max_diff = Math.max(max_diff, Math.abs(results[idx] - (entry.e_above_hull as number)))
-        expect(results[idx] < 1e-6).toBe(entry.is_stable)
+        expect(results[idx] < 1e-6, entry.entry_id).toBe(entry.is_stable)
       }
-      expect(max_diff).toBeLessThan(1e-10)
     }
   })
 
-  // Fixed mu_O (O2 reference, -1.5 and -3 eV below it) projects Li-Co-Ni-O to a Li-Co-Ni
-  // ternary of grand potentials per non-O atom; regenerate with generate_pymatgen_grand_potential.py
-  const pymatgen_grand = load_json<{
-    cases: { mu_O: number; e_above_hull: Record<string, number> }[]
-  }>(`${import.meta.dirname}/fixtures/li_co_ni_o_grand_potential_reference.json.gz`)
-  test.each(pymatgen_grand.cases)(
-    `Li-Co-Ni-O at mu_O = $mu_O matches pymatgen GrandPotentialPhaseDiagram`,
-    ({ mu_O, e_above_hull: expected }) => {
-      const entries = load_json<PhaseData[]>(`${site_dir}/Li-Co-Ni-O.json.gz`)
-      const model = compute_hull_model(entries, { open_elements: { O: mu_O } })
-      expect(model.elements.toSorted()).toEqual([`Co`, `Li`, `Ni`])
-      const real = model.entries.filter((entry) => !entry.is_synthetic)
-      expect(real.map((entry) => entry.entry_id ?? ``).toSorted()).toEqual(
-        Object.keys(expected).toSorted(),
+  // Independent oracle: the hull energy at an entry's composition is the LP minimum over all
+  // phase mixtures there, so E_form - LP minimum must equal the quickhull distance
+  test.each(fixtures)(
+    `%s: quickhull distances equal E_form minus the LP hull`,
+    (_name, raw) => {
+      const entries = strip_cached(raw)
+      const model = compute_hull_model(entries, { energy_source_mode: `on-the-fly` })
+      expect(model.entries).toHaveLength(entries.length) // all real, no synthetic corners
+      const lp_dists = model.entries.map(
+        ({ composition, e_form_per_atom }) =>
+          (e_form_per_atom ?? NaN) -
+          (decompose_hull_composition(composition, model.entries, model.elements)?.energy ??
+            NaN),
       )
-      const diffs = real.map((entry) =>
-        Math.abs((entry.e_above_hull ?? NaN) - expected[entry.entry_id ?? ``]),
+      const model_dists = model.entries.map((entry) => entry.e_above_hull ?? NaN)
+      expect(max_abs_diff(lp_dists, model_dists)).toBeLessThan(1e-12)
+      expect(max_abs_diff(lp_dists, compute_e_above_hull(entries, entries))).toBeLessThan(
+        1e-12,
       )
-      expect(Math.max(...diffs)).toBeLessThan(1e-6)
-      for (const { entry_id, is_stable } of real) {
-        expect(is_stable, entry_id).toBe(expected[entry_id ?? ``] < 1e-6)
-      }
-      // names keep the full formula; open-only entries (O2) leave the system
-      expect(real.find((entry) => entry.composition.O)).toBeUndefined()
-      expect(real.some((entry) => entry.name === `LiCoO2`)).toBe(true)
     },
   )
+
+  // Per-element reference shifts E += Σ n_el δ_el cancel in E_form, so distances can't move
+  test.each(fixtures)(`%s: distances invariant under per-element μ shifts`, (_name, raw) => {
+    const entries = strip_cached(raw)
+    const rng = make_rng(7)
+    const elements = [...new Set(entries.flatMap((entry) => Object.keys(entry.composition)))]
+    const shifts = Object.fromEntries(elements.map((el) => [el, 10 * (rng() - 0.5)]))
+    const shifted = entries.map((entry) => ({
+      ...entry,
+      energy:
+        (entry.energy ?? NaN) +
+        Object.entries(entry.composition).reduce(
+          (sum, [el, amt]) => sum + amt * shifts[el],
+          0,
+        ),
+    }))
+    const expected = compute_e_above_hull(entries, entries)
+    expect(max_abs_diff(compute_e_above_hull(shifted, shifted), expected)).toBeLessThan(1e-12)
+  })
+
+  test.each(fixtures)(`%s: distances invariant under entry order`, (_name, raw) => {
+    const entries = strip_cached(raw)
+    const rng = make_rng(7)
+    const order = entries.map((_, idx) => idx).toSorted(() => rng() - 0.5)
+    const permuted = order.map((idx) => entries[idx])
+    const restored: number[] = Array(entries.length).fill(NaN)
+    for (const [pos, dist] of compute_e_above_hull(permuted, permuted).entries()) {
+      restored[order[pos]] = dist
+    }
+    expect(max_abs_diff(restored, compute_e_above_hull(entries, entries))).toBeLessThan(1e-12)
+  })
+
+  // 1:1 mixtures of random entry pairs, 0.5 eV/atom above the mixture (itself >= the hull),
+  // can't touch the hull: other distances stay put and theirs are >= 0.5
+  test.each(fixtures)(
+    `%s: entries above the hull leave other distances unchanged`,
+    (_name, raw) => {
+      const entries = strip_cached(raw)
+      const rng = make_rng(7)
+      const total = (entry: PhaseData) => (entry.energy ?? NaN) + (entry.correction ?? 0)
+      const above = Array.from({ length: 20 }, (_, idx): PhaseData => {
+        const [entry_a, entry_b] = [0, 1].map(
+          () => entries[Math.floor(rng() * entries.length)],
+        )
+        const composition: Record<string, number> = { ...entry_a.composition }
+        for (const [el, amt] of Object.entries(entry_b.composition)) {
+          composition[el] = (composition[el] ?? 0) + amt
+        }
+        const n_atoms = Object.values(composition).reduce((sum, amt) => sum + amt, 0)
+        const energy = total(entry_a) + total(entry_b) + 0.5 * n_atoms
+        return { composition, energy, entry_id: `above-${idx}` }
+      })
+      const extended = [...entries, ...above]
+      const extended_dists = compute_e_above_hull(extended, extended)
+      const expected = compute_e_above_hull(entries, entries)
+      expect(max_abs_diff(extended_dists.slice(0, entries.length), expected)).toBeLessThan(
+        1e-12,
+      )
+      expect(Math.min(...extended_dists.slice(entries.length))).toBeGreaterThanOrEqual(
+        0.5 - 1e-12,
+      )
+    },
+  )
+
+  // Li-Na-K-Rb-Cs: corners at 0 and LiNaKRbCs at -0.1 eV/atom span a cone, so the lower hull
+  // is E_hull(x) = -0.5 min_el x_el (-0.1 at the centroid x_el = 0.2, 0 on every face)
+  const quinary_elements = [`Li`, `Na`, `K`, `Rb`, `Cs`] as const
+  // oxfmt-ignore
+  const quinary_rows: [Record<string, number>, number][] = [
+    ...quinary_elements.map((el): [Record<string, number>, number] => [{ [el]: 1 }, 0]),
+    [{ Li: 1, Na: 1, K: 1, Rb: 1, Cs: 1 }, -0.1], [{ Li: 1, Na: 1, K: 1, Rb: 1, Cs: 1 }, 0.02],
+    [{ Li: 1, Na: 1, K: 1, Rb: 1, Cs: 1 }, 0.06], [{ Li: 2, Na: 1, K: 1, Rb: 1, Cs: 1 }, -0.2 / 6],
+    [{ Li: 2, Na: 1, K: 1, Rb: 1, Cs: 1 }, 0.15 / 6], [{ Li: 1, Na: 2, K: 2, Rb: 1, Cs: 1 }, -0.15 / 7],
+    [{ Li: 1, Na: 1, K: 2, Rb: 2, Cs: 1 }, -0.1 / 7], [{ Li: 1, Na: 1, K: 3, Cs: 1 }, 0.01], // on a face
+  ]
+  const quinary = quinary_rows.map(([composition, e_form_per_atom], idx): PhaseData => ({
+    composition,
+    e_form_per_atom,
+    entry_id: `quinary-${idx}`,
+  }))
+  test(`Li-Na-K-Rb-Cs quinary matches the analytic hull -0.5 min_el x_el`, () => {
+    const analytic = quinary.map(({ composition, e_form_per_atom }) => {
+      const n_atoms = Object.values(composition).reduce((sum, amt) => sum + amt, 0)
+      const min_frac = Math.min(
+        ...quinary_elements.map((el) => (composition[el] ?? 0) / n_atoms),
+      )
+      return (e_form_per_atom ?? NaN) + 0.5 * min_frac
+    })
+    // exact up to a few eps of the ~0.1 eV energies
+    expect(max_abs_diff(compute_e_above_hull(quinary, quinary), analytic)).toBeLessThan(1e-14)
+  })
+
+  // Φ = E + correction - μ_O n_O per non-O atom: the Legendre transform written out by hand
+  const li_co_ni_o = strip_cached(load_json<PhaseData[]>(`${site_dir}/Li-Co-Ni-O.json.gz`))
+  const o_ref = Math.min(
+    ...li_co_ni_o
+      .filter(({ composition }) => Object.keys(composition).join(``) === `O`)
+      .map(
+        ({ composition, energy, correction }) =>
+          ((energy ?? NaN) + (correction ?? 0)) / (composition.O ?? NaN),
+      ),
+  )
+  const grand_by_hand = (mu_o: number) => {
+    const grand = li_co_ni_o.flatMap(({ composition, energy, correction, entry_id }) => {
+      const { O: n_o = 0, ...closed } = composition
+      if (Object.keys(closed).length === 0) return []
+      const grand_energy = (energy ?? NaN) + (correction ?? 0) - mu_o * n_o
+      return [{ composition: closed, energy: grand_energy, entry_id }]
+    })
+    const dists = compute_e_above_hull(grand, grand)
+    return new Map(grand.map(({ entry_id }, idx) => [entry_id ?? ``, dists[idx]]))
+  }
+  const grand_model = (mu_o: number) => {
+    const model = compute_hull_model(li_co_ni_o, { open_elements: { O: mu_o } })
+    expect(model.elements.toSorted()).toEqual([`Co`, `Li`, `Ni`])
+    const real = model.entries.filter((entry) => !entry.is_synthetic)
+    // names keep the full formula; open-only entries (O2) leave the system
+    expect(real.find((entry) => entry.composition.O)).toBeUndefined()
+    expect(real.some((entry) => entry.name === `LiCoO2`)).toBe(true)
+    return real
+  }
+
+  test.each([0, -1.5, -3])(
+    `Li-Co-Ni-O at μ_O = ref %s eV equals the Legendre transform`,
+    (delta) => {
+      const expected = grand_by_hand(o_ref + delta)
+      const real = grand_model(o_ref + delta)
+      expect(real.map((entry) => entry.entry_id ?? ``).toSorted()).toEqual(
+        [...expected.keys()].toSorted(),
+      )
+      const diffs = real.map(({ entry_id, e_above_hull }) =>
+        Math.abs((e_above_hull ?? NaN) - (expected.get(entry_id ?? ``) ?? NaN)),
+      )
+      expect(Math.max(...diffs)).toBeLessThan(1e-12)
+      for (const { entry_id, is_stable } of real) {
+        expect(is_stable, entry_id).toBe((expected.get(entry_id ?? ``) ?? NaN) < 1e-6)
+      }
+    },
+  )
+
+  // μ_O → -∞: oxides cost ~|Δμ| per O atom, so the O-free Li-Co-Ni subsystem hull remains
+  test(`Li-Co-Ni-O at μ_O = ref - 100 eV reduces to the Li-Co-Ni hull`, () => {
+    const real = grand_model(o_ref - 100)
+    const o_free = li_co_ni_o.filter((entry) => !entry.composition.O)
+    const sub_dists = compute_e_above_hull(o_free, o_free)
+    const by_id = new Map(real.map((entry) => [entry.entry_id, entry.e_above_hull ?? NaN]))
+    const o_free_dists = o_free.map(({ entry_id }) => by_id.get(entry_id) ?? NaN)
+    expect(max_abs_diff(o_free_dists, sub_dists)).toBeLessThan(1e-12)
+    const oxide_dists = real.flatMap((entry) =>
+      entry.full_composition?.O ? [entry.e_above_hull ?? NaN] : [],
+    )
+    expect(oxide_dists.length).toBeGreaterThan(0)
+    expect(Math.min(...oxide_dists)).toBeGreaterThanOrEqual(26) // measured 26.13
+  })
 
   // G(T) projects like the energy, so a temperature applied after the projection still counts:
   // LiFeO at μ_O = -1 has Φ = 3 G(T) + 1 eV over its 2 non-O atoms

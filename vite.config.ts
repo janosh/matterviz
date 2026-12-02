@@ -220,7 +220,6 @@ export default defineConfig({
       `src/site/phase-diagrams/binary/data/*.json`,
       `src/lib/xrd/atomic_scattering_params.json`,
       `tests/vitest/fixtures/xrd/*.json`,
-      `tests/vitest/convex-hull/fixtures/*.json`,
       `tests/vitest/phase-diagram/fixtures/*.json`,
     ],
   },

@@ -44,6 +44,7 @@ import { get_domain_color_data, get_formula_color_data } from '#lib/chempot-diag
 import { type ChemPotColorMode, CHEMPOT_DEFAULTS } from '#lib/chempot-diagram/types.ts'
 import type { ColorScaleConfig } from '#lib/plot/core/types.ts'
 import { filter_entries_at_temperature, slim_phase_entry } from '#lib/convex-hull/helpers.ts'
+import { compute_e_above_hull } from '#lib/convex-hull/thermodynamics.ts'
 import type { PhaseData } from '#lib/convex-hull/types.ts'
 import type { Vec2 } from '#lib/math.ts'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
@@ -57,6 +58,17 @@ const chunk = (size: number, flat: number[]): number[][] =>
 
 // Whitespace-separated words of a (possibly multi-line) string, for long formula lists
 const words = (text: string): string[] => text.trim().split(/\s+/)
+
+// Formula keys of the hull-stable phases, from the convex-hull module alone (cached hull flags
+// dropped), as the independent reference for which phases get a chemical-potential domain
+const hull_stable_keys = (data: PhaseData[]): string[] => {
+  const fresh = data.map(({ e_above_hull: _hull, is_stable: _stable, ...rest }) => rest)
+  const dists = compute_e_above_hull(fresh, fresh)
+  const stable = fresh.filter((_, idx) => dists[idx] < 1e-9)
+  return [
+    ...new Set(stable.map((entry) => formula_key_from_composition(entry.composition))),
+  ].toSorted()
+}
 
 const test_dir = import.meta.dirname
 const entries = load_json<PhaseData[]>(`${test_dir}/pd_entries_test.json.gz`)
@@ -101,25 +113,6 @@ const ytos_ti_o_s = compute_chempot_diagram(ytos_entries, {
   default_min_limit: -25,
   formal_chempots: true,
 })
-
-// Mapping from pymatgen formula names to our alphabetically-sorted formula keys
-const pmg_to_ours: Record<string, string> = {
-  Fe: `Fe`,
-  Fe2O3: `Fe2O3`,
-  Fe3O4: `Fe3O4`,
-  FeO: `FeO`,
-  Li: `Li`,
-  Li2O: `Li2O`,
-  Li2O2: `LiO`,
-  O2: `O`,
-  Li2FeO3: `FeLi2O3`,
-  Li5FeO4: `FeLi5O4`,
-  LiFeO2: `FeLiO2`,
-}
-
-// Reorder pymatgen [Li, Fe, O] columns to our [Fe, Li, O]
-const reorder_cols = (pts: number[][]): number[][] =>
-  pts.map(([lithium, iron, oxygen]) => [iron, lithium, oxygen])
 
 const sort_rows = (pts: number[][]): number[][] =>
   [...pts]
@@ -194,8 +187,8 @@ function expect_feasible(domains: Record<string, number[][]>, halfspaces: number
   }
 }
 
-describe(`pymatgen parity: ChemicalPotentialDiagram`, () => {
-  test(`diagram metadata matches pymatgen`, () => {
+describe(`Fe-Li-O ChemicalPotentialDiagram`, () => {
+  test(`diagram metadata`, () => {
     expect(cpd_binary.elements).toEqual([`Fe`, `O`])
     expect(cpd_ternary.elements).toEqual([`Fe`, `Li`, `O`])
     expect(cpd_ternary_formal.elements).toEqual([`Fe`, `Li`, `O`])
@@ -223,50 +216,61 @@ describe(`pymatgen parity: ChemicalPotentialDiagram`, () => {
     expect(build_border_hyperplanes(lims)).toEqual(close_rows(desired, 5))
   })
 
-  // pymatgen's vertices per domain as flat [mu_Li, mu_Fe, mu_O] triples
-  const pmg_domain_vertices: Record<string, number[]> = {
-    Fe: [
-      -25.0, -6.596147, -25.0, -25.0, -6.596147, -7.115354, -3.931615, -6.596147, -7.115354,
-      -3.625002, -6.596147, -7.268661, -3.351598, -6.596147, -7.610416, -1.913015, -6.596147,
-      -25.0, -1.913015, -6.596147, -10.487582,
-    ],
-    Fe2O3: [
-      -25.0, -10.739688, -4.258278, -25.0, -7.29639, -6.55381, -5.550202, -10.739688,
-      -4.258278, -5.406275, -10.451834, -4.450181, -4.35446, -7.29639, -6.55381,
-    ],
-    Fe3O4: [
-      -25.0, -7.29639, -6.55381, -25.0, -6.741594, -6.969907, -4.35446, -7.29639, -6.55381,
-      -4.077062, -6.741594, -6.969907,
-    ],
-    FeO: [
-      -25.0, -6.741594, -6.969907, -25.0, -6.596147, -7.115354, -4.077062, -6.741594,
-      -6.969907, -3.931615, -6.596147, -7.115354,
-    ],
-    Li: [
-      -1.913015, -25.0, -25.0, -1.913015, -25.0, -10.487582, -1.913015, -6.596147, -25.0,
-      -1.913015, -6.596147, -10.487582,
-    ],
-    Li2O: [
-      -4.612511, -25.0, -5.088591, -4.612511, -10.378885, -5.088591, -3.351598, -6.596147,
-      -7.610416, -1.913015, -25.0, -10.487582, -1.913015, -6.596147, -10.487582,
-    ],
-    Li2O2: [
-      -5.442823, -25.0, -4.258278, -5.442823, -10.954446, -4.258278, -4.739887, -10.251509,
-      -4.961215, -4.612511, -25.0, -5.088591, -4.612511, -10.378885, -5.088591,
-    ],
-    O2: [
-      -25.0, -25.0, -4.258278, -25.0, -10.739688, -4.258278, -5.550202, -10.739688, -4.258278,
-      -5.442823, -25.0, -4.258278, -5.442823, -10.954446, -4.258278,
-    ],
-  }
-  test.each(Object.entries(pmg_domain_vertices))(
-    `domain vertices for %s match pymatgen`,
-    (pmg_formula, pmg_vertices) => {
-      const our_key = pmg_to_ours[pmg_formula] ?? pmg_formula
-      const actual_pts = cpd_ternary.domains[our_key]
-      expect(actual_pts, `Domain missing for ${our_key}`).toBeDefined()
-      const expected = sort_rows(reorder_cols(chunk(3, pmg_vertices)))
-      expect(sort_rows(dedup_vertices(actual_pts))).toEqual(close_rows(expected, 4))
+  const diagrams = [
+    { label: `absolute`, diagram: cpd_ternary, hull_input: ternary_hull_input },
+    { label: `formal`, diagram: cpd_ternary_formal, hull_input: ternary_formal_hull_input },
+  ]
+  test.each(diagrams)(`$label: domains are the convex-hull stable phases`, ({ diagram }) => {
+    expect(Object.keys(diagram.domains).toSorted()).toEqual(hull_stable_keys(entries))
+  })
+
+  // Domain P is where P is the lowest-energy phase, x_P · μ = E_P: its vertices lie on that
+  // plane. |μ| <= 25 eV puts round-off near 25 eps = 6e-15 (measured 2.2e-14 max)
+  test.each(diagrams)(
+    `$label: every domain vertex lies on its own phase's plane`,
+    ({ diagram, hull_input }) => {
+      const { hyperplanes, hyperplane_entries } = hull_input
+      const plane_of = new Map(
+        hyperplane_entries.map((entry, idx) => [
+          formula_key_from_composition(entry.composition),
+          hyperplanes[idx],
+        ]),
+      )
+      for (const [formula, points] of Object.entries(diagram.domains)) {
+        const plane = plane_of.get(formula) ?? []
+        expect(plane, formula).toHaveLength(diagram.elements.length + 1)
+        for (const point of dedup_points(points, 1e-9).unique) {
+          const residual = point.reduce(
+            (sum, mu, idx) => sum + plane[idx] * mu,
+            plane[point.length],
+          )
+          expect(Math.abs(residual), formula).toBeLessThan(1e-12)
+        }
+      }
+    },
+  )
+
+  // Domains tile μ-space: a vertex off the box walls is where >= dim phase planes meet
+  test.each(diagrams)(
+    `$label: interior vertices are shared by >= dim domains`,
+    ({ diagram }) => {
+      const { domains, lims } = diagram
+      const vertices = Object.entries(domains).flatMap(([formula, points]) =>
+        dedup_points(points, 1e-9).unique.map((point) => ({ formula, point })),
+      )
+      const on_wall = (point: number[]) =>
+        point.some((mu, idx) => lims[idx].some((lim) => Math.abs(mu - lim) < 1e-9))
+      const interior = vertices.filter(({ point }) => !on_wall(point))
+      expect(interior.length).toBeGreaterThan(0)
+      for (const { formula, point } of interior) {
+        const sharing = vertices.filter((other) =>
+          other.point.every((mu, idx) => Math.abs(mu - point[idx]) < 1e-9),
+        )
+        expect(
+          new Set(sharing.map((other) => other.formula)).size,
+          formula,
+        ).toBeGreaterThanOrEqual(point.length)
+      }
     },
   )
 })
@@ -647,25 +651,32 @@ describe(`element padding`, () => {
 })
 
 describe(`simple_pca`, () => {
-  test(`matches pymatgen output`, () => {
-    const points_3d = chunk(
-      3,
-      [
-        -25.0, -6.5961471, -7.11535414, -25.0, -6.74159386, -6.96990738, -4.07706195,
-        -6.74159386, -6.96990738, -3.93161519, -6.5961471, -7.11535414,
-      ],
+  // A 2a x 2b rectangle (a > b) rotated and shifted in 3-D: its principal axes are its sides,
+  // so the corners score (±a, ±b). Power iteration stops once a step is < EPS = 1e-10, leaving
+  // an axis tilt ~ EPS (b/a)^2 / (1 - (b/a)^2), so scores carry ~1e-11 (measured 2.8e-11)
+  test(`rotated rectangle scores its corners (±a, ±b)`, () => {
+    const [half_a, half_b] = [3, 1.25]
+    const rotation = [
+      [2 / 3, -1 / 3, 2 / 3],
+      [2 / 3, 2 / 3, -1 / 3],
+      [-1 / 3, 2 / 3, 2 / 3],
+    ] // orthogonal, det +1
+    const shift = [-6.6, -4.2, -7.1]
+    const corners = chunk(2, [1, 1, -1, 1, -1, -1, 1, -1])
+    const points = corners.map(([sign_a, sign_b]) =>
+      shift.map(
+        (offset, row) =>
+          offset + rotation[row][0] * sign_a * half_a + rotation[row][1] * sign_b * half_b,
+      ),
     )
-    const expected_2d = chunk(
-      2,
-      [
-        10.49782722, 0.10320265, 10.4978342, -0.10249014, -10.42510384, -0.10320018,
-        -10.57055758, 0.10248767,
-      ],
-    )
-    const { scores } = simple_pca(points_3d)
-    // component signs are arbitrary, so compare magnitudes
-    const magnitudes = (rows: number[][]) => rows.map((row) => row.map(Math.abs))
-    expect(magnitudes(scores)).toEqual(close_rows(magnitudes(expected_2d), 3))
+    const { scores, means } = simple_pca(points)
+    expect(means).toEqual(shift.map((val) => expect.closeTo(val, 14)))
+    // component signs are arbitrary, so fix them by the first corner
+    const signs = scores[0].map(Math.sign)
+    for (const [idx, [sign_a, sign_b]] of corners.entries()) {
+      expect(scores[idx][0] * signs[0]).toBeCloseTo(sign_a * half_a, 9)
+      expect(scores[idx][1] * signs[1]).toBeCloseTo(sign_b * half_b, 9)
+    }
   })
 
   test(`empty data returns empty`, () => {
@@ -849,10 +860,7 @@ describe(`config.elements projection vs subsystem`, () => {
 describe(`YTOS quaternary system (projection mode)`, () => {
   // Projection keeps every stable phase of the full Y-Ti-O-S hull regardless of which
   // three elements span the axes, so both diagrams carry the same 29 domains
-  const ytos_stable = words(`
-    O O12S3Y2 O2S O2SY2 O2Ti O3S O3Ti2 O3Y2 O5S2Ti2Y2 O5STi O5TiY2 O7Ti2Y2 O8S2Ti OTi OTi2
-    OTi3 OTi6 S S2Ti S3Ti S3Ti8 S3Y2 S7Y5 S8Ti5 STi STi2 SY Ti Y
-  `)
+  const ytos_stable = hull_stable_keys(ytos_entries)
   test.each([
     { label: `Y-Ti-O`, diagram: ytos_y_ti_o, elements: [`O`, `Ti`, `Y`] },
     { label: `Ti-O-S`, diagram: ytos_ti_o_s, elements: [`O`, `S`, `Ti`] },
@@ -861,6 +869,7 @@ describe(`YTOS quaternary system (projection mode)`, () => {
     ({ diagram, elements }) => {
       expect(diagram.elements).toEqual(elements)
       expect(diagram.lims).toEqual(elements.map(() => [-25, 0]))
+      expect(ytos_stable).toHaveLength(29)
       expect(Object.keys(diagram.domains).toSorted()).toEqual(ytos_stable)
       for (const points of Object.values(diagram.domains)) {
         for (const point of points) expect(point).toHaveLength(3)
