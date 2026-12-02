@@ -131,7 +131,8 @@ const expect_orbit_families = (
 
 describe(`compute_xrd_pattern parity with pymatgen JSON`, () => {
   // Pair each structure file with its precomputed XRD pattern from ../fixtures/xrd. These pin
-  // what no invariant can: the form-factor tables, the Lorentz-polarization convention and
+  // what no invariant can: the form-factor tables (8 elements over cubic, tetragonal, trigonal
+  // and monoclinic cells, mp-1183089 at γ = 32°), the Lorentz-polarization convention and
   // (mp-10018 only) the 1e-5° peak-merge tolerance, which every other test lets range from
   // 1e-6° to 1e-3°.
   const file_pairs = file_system

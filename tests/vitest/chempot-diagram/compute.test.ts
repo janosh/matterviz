@@ -73,6 +73,8 @@ const hull_stable_keys = (data: PhaseData[]): string[] => {
 const test_dir = import.meta.dirname
 const entries = load_json<PhaseData[]>(`${test_dir}/pd_entries_test.json.gz`)
 const ytos_entries = load_json<PhaseData[]>(`${test_dir}/ytos_entries.json.gz`)
+// every stable phase of the full Fe-Li-O hull
+const fe_li_o_stable = hull_stable_keys(entries)
 
 // Filter to Fe-O binary subsystem
 const fe_o_elements = new Set([`Fe`, `O`])
@@ -221,7 +223,7 @@ describe(`Fe-Li-O ChemicalPotentialDiagram`, () => {
     { label: `formal`, diagram: cpd_ternary_formal, hull_input: ternary_formal_hull_input },
   ]
   test.each(diagrams)(`$label: domains are the convex-hull stable phases`, ({ diagram }) => {
-    expect(Object.keys(diagram.domains).toSorted()).toEqual(hull_stable_keys(entries))
+    expect(Object.keys(diagram.domains).toSorted()).toEqual(fe_li_o_stable)
   })
 
   // Domain P is where P is the lowest-energy phase, x_P · μ = E_P: its vertices lie on that
@@ -787,9 +789,6 @@ describe(`orthonormal_2d`, () => {
 })
 
 describe(`config.elements projection vs subsystem`, () => {
-  // every stable phase of the full Fe-Li-O hull
-  const fe_li_o_stable = hull_stable_keys(entries)
-
   test(`binary elements on ternary data triggers projection (includes Li phases)`, () => {
     const result = compute_chempot_diagram(entries, {
       elements: [`Fe`, `O`],

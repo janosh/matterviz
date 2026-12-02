@@ -30,7 +30,9 @@ writeFileSync(data_js, source)
 // rewriteRelativeImportExtensions can't: it rejects `.ts` on `#lib/*` (TS2877), skips .d.ts.
 // Then fail on repo-private specifiers left behind: svelte-package only rewrites default and
 // namespace imports whose identifier is letters+digits, so e.g.
-// `import element_data from '#lib/...'` would ship an unresolvable '#lib' import.
+// `import element_data from '#lib/...'` would ship an unresolvable '#lib' import. This runs
+// before `vp build` writes dist/elements, so that bundle goes unscanned: vite resolves every
+// import into it, leaving no specifiers to leak (0 matches today).
 const relative_import =
   /(?<keyword>\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(?<quote>['"`])(?<specifier>\.{1,2}\/[^'"`?$]*)\k<quote>/gu
 const private_import =

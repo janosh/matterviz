@@ -607,6 +607,17 @@ describe(`hull invariants`, () => {
       [`${el_b}-${el_d}`, subsystem(entries, [el_b, el_d])],
     )
   }
+  // Each fixture's stripped entries and their hull distances, computed on first use and shared
+  // by the tests below that perturb the input and compare against that reference
+  const references = new Map<PhaseData[], { entries: PhaseData[]; dists: number[] }>()
+  const reference_of = (raw: PhaseData[]) => {
+    const cached = references.get(raw)
+    if (cached) return cached
+    const entries = strip_cached(raw)
+    const reference = { entries, dists: compute_e_above_hull(entries, entries) }
+    references.set(raw, reference)
+    return reference
+  }
 
   // Smoke check against the pymatgen e_above_hull shipped with the demo data, from the stored
   // e_form_per_atom and recomputed from raw energy + correction
@@ -615,8 +626,10 @@ describe(`hull invariants`, () => {
     const with_e_form = entries.map(
       ({ e_above_hull: _hull, is_stable: _stable, ...rest }) => rest,
     )
-    for (const input of [with_e_form, strip_cached(entries)]) {
-      const results = compute_e_above_hull(input, input)
+    for (const results of [
+      compute_e_above_hull(with_e_form, with_e_form),
+      reference_of(entries).dists,
+    ]) {
       expect(max_abs_error(results, shipped)).toBeLessThan(1e-10)
       for (const [idx, entry] of entries.entries()) {
         expect(results[idx] < 1e-6, entry.entry_id).toBe(entry.is_stable)
@@ -629,7 +642,7 @@ describe(`hull invariants`, () => {
   test.each(fixtures)(
     `%s: quickhull distances equal E_form minus the LP hull`,
     (_name, raw) => {
-      const entries = strip_cached(raw)
+      const { entries, dists } = reference_of(raw)
       const model = compute_hull_model(entries, { energy_source_mode: `on-the-fly` })
       expect(model.entries).toHaveLength(entries.length) // all real, no synthetic corners
       const lp_dists = model.entries.map(
@@ -640,15 +653,13 @@ describe(`hull invariants`, () => {
       )
       const model_dists = model.entries.map((entry) => entry.e_above_hull ?? NaN)
       expect(max_abs_error(lp_dists, model_dists)).toBeLessThan(1e-12)
-      expect(max_abs_error(lp_dists, compute_e_above_hull(entries, entries))).toBeLessThan(
-        1e-12,
-      )
+      expect(max_abs_error(lp_dists, dists)).toBeLessThan(1e-12)
     },
   )
 
   // Per-element reference shifts E += Σ n_el δ_el cancel in E_form, so distances can't move
   test.each(fixtures)(`%s: distances invariant under per-element μ shifts`, (_name, raw) => {
-    const entries = strip_cached(raw)
+    const { entries, dists } = reference_of(raw)
     const rng = make_rng(7)
     const elements = [...new Set(entries.flatMap((entry) => Object.keys(entry.composition)))]
     const shifts = Object.fromEntries(elements.map((el) => [el, 10 * (rng() - 0.5)]))
@@ -661,12 +672,11 @@ describe(`hull invariants`, () => {
           0,
         ),
     }))
-    const expected = compute_e_above_hull(entries, entries)
-    expect(max_abs_error(compute_e_above_hull(shifted, shifted), expected)).toBeLessThan(1e-12)
+    expect(max_abs_error(compute_e_above_hull(shifted, shifted), dists)).toBeLessThan(1e-12)
   })
 
   test.each(fixtures)(`%s: distances invariant under entry order`, (_name, raw) => {
-    const entries = strip_cached(raw)
+    const { entries, dists } = reference_of(raw)
     const rng = make_rng(7)
     const order = entries.map((_, idx) => idx).toSorted(() => rng() - 0.5)
     const permuted = order.map((idx) => entries[idx])
@@ -674,7 +684,7 @@ describe(`hull invariants`, () => {
     for (const [pos, dist] of compute_e_above_hull(permuted, permuted).entries()) {
       restored[order[pos]] = dist
     }
-    expect(max_abs_error(restored, compute_e_above_hull(entries, entries))).toBeLessThan(1e-12)
+    expect(max_abs_error(restored, dists)).toBeLessThan(1e-12)
   })
 
   // 1:1 mixtures of random entry pairs, 0.5 eV/atom above the mixture (itself >= the hull),
@@ -682,7 +692,7 @@ describe(`hull invariants`, () => {
   test.each(fixtures)(
     `%s: entries above the hull leave other distances unchanged`,
     (_name, raw) => {
-      const entries = strip_cached(raw)
+      const { entries, dists } = reference_of(raw)
       const rng = make_rng(7)
       const total = (entry: PhaseData) => (entry.energy ?? NaN) + (entry.correction ?? 0)
       const above = Array.from({ length: 20 }, (_, idx): PhaseData => {
@@ -699,10 +709,7 @@ describe(`hull invariants`, () => {
       })
       const extended = [...entries, ...above]
       const extended_dists = compute_e_above_hull(extended, extended)
-      const expected = compute_e_above_hull(entries, entries)
-      expect(max_abs_error(extended_dists.slice(0, entries.length), expected)).toBeLessThan(
-        1e-12,
-      )
+      expect(max_abs_error(extended_dists.slice(0, entries.length), dists)).toBeLessThan(1e-12)
       expect(Math.min(...extended_dists.slice(entries.length))).toBeGreaterThanOrEqual(
         0.5 - 1e-12,
       )
