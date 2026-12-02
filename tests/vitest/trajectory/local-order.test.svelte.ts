@@ -212,8 +212,10 @@ describe(`create_local_order_tracker`, () => {
     [2, 1, 3].map((seed) => with_random_displacements(diamond, amplitude, seed)),
   )
   test.each([
-    [`a melt that freezes takes the crystal's`, [...melt, ...crystal], 6, {}, 3],
-    [`a crystal that melts keeps frame 1's`, [...crystal, ...melt], 6, {}, 0],
+    // frame 4 is 100% solid, which no later frame can outrank: frames 5 and 6 go unprobed
+    [`a melt that freezes takes the crystal's`, [...melt, ...crystal], 6, {}, 3, [0, 1, 2, 3]],
+    // frame 1 is 100% solid: resolved on it alone, the time to first color of a single request
+    [`a crystal that melts keeps frame 1's`, [...crystal, ...melt], 6, {}, 0, [0]],
     // frame 1 reads 49.8% solid, frames 4 and 6 50.0%: within the margin, so frame 1 stays (and
     // of the 12 frames only 8, evenly spaced, are probed)
     [
@@ -224,6 +226,7 @@ describe(`create_local_order_tracker`, () => {
       12,
       {},
       0,
+      [0, 2, 3, 5, 6, 8, 9, 11],
     ],
     // a receding interface played backwards: the first 5 frames have no g(r) peak at all, the
     // rest read 11%, 19% and 50% solid
@@ -240,41 +243,71 @@ describe(`create_local_order_tracker`, () => {
       8,
       {},
       7,
+      [0, 1, 2, 3, 4, 5, 6, 7],
+    ],
+    // 74.8%, 86.3% and 100% solid: frame 2 reads over 80% but frame 1 leads (within 80% of
+    // it) until frame 3 lifts the bar past frame 1, so probing must not end at the first probe
+    // reading 80%, only at a leader that does
+    [
+      `a run whose leader changes after an ordered probe takes the final leader's`,
+      [0.7, 0.85, 1].map(
+        (solid_end, frame_idx) =>
+          synthetic_coexistence_frames({
+            reps: [4, 4, 8],
+            n_frames: frame_idx + 2,
+            relax_frames: 0.01,
+            solid_end,
+          })[frame_idx + 1].structure,
+      ),
+      3,
+      {},
+      1,
+      [0, 1, 2],
     ],
     // no frame is crystalline (0.5%, 1.9%, 0.5% solid): noise picks none over frame 1
-    [`a run without crystalline order keeps frame 1's`, melt, 3, { bond_threshold: 0.5 }, 0],
-  ] as const)(`%s options`, async (_name, structures, n_frames, options, from_frame) => {
-    held.calls.length = 0
-    const host = $state<Host>({ enabled: true, frame_idx: 0, options })
-    const { tracker, dispose } = track(host, n_frames, as_frames([...structures]))
-    await vi.waitFor(() => expect(tracker.rows).toHaveLength(n_frames))
-    expect(tracker.error).toBeUndefined()
-    const { cutoff, neighbors, degree, min_solid_bonds } = compute_local_order(
-      structures[from_frame],
-      options,
-    )
-    const resolved = { ...options, cutoff, neighbors, degree, min_solid_bonds }
-    expect(tracker.resolved).toEqual({
-      cutoff,
-      neighbors,
-      degree,
-      min_solid_bonds,
-      from_frame,
-    })
-    // every frame is classified with exactly those: for a run resolved on frame 1, the solid
-    // fractions are bit-identical to classifying with frame 1's options
-    expect(tracker.rows.map(({ properties }) => properties[SOLID_FRACTION_KEY])).toEqual(
-      structures.map((structure) => compute_local_order(structure, resolved).solid_fraction),
-    )
-    // probed: at most 8 of the swept frames, evenly spaced from the first to the last
-    const probed = held.calls
-      .filter((call) => call.options.cutoff === undefined)
-      .map((call) => frame_idx_of(structures, call.structure))
-    expect(probed).toEqual(
-      n_frames > 8 ? [0, 2, 3, 5, 6, 8, 9, 11] : Array.from(structures.keys()),
-    )
-    dispose()
-  })
+    [
+      `a run without crystalline order keeps frame 1's`,
+      melt,
+      3,
+      { bond_threshold: 0.5 },
+      0,
+      [0, 1, 2],
+    ],
+  ] as const)(
+    `%s options`,
+    async (_name, structures, n_frames, options, from_frame, probed) => {
+      held.calls.length = 0
+      const host = $state<Host>({ enabled: true, frame_idx: 0, options })
+      const { tracker, dispose } = track(host, n_frames, as_frames([...structures]))
+      await vi.waitFor(() => expect(tracker.rows).toHaveLength(n_frames))
+      expect(tracker.error).toBeUndefined()
+      const { cutoff, neighbors, degree, min_solid_bonds } = compute_local_order(
+        structures[from_frame],
+        options,
+      )
+      const resolved = { ...options, cutoff, neighbors, degree, min_solid_bonds }
+      expect(tracker.resolved).toEqual({
+        cutoff,
+        neighbors,
+        degree,
+        min_solid_bonds,
+        from_frame,
+      })
+      // every frame is classified with exactly those: for a run resolved on frame 1, the solid
+      // fractions are bit-identical to classifying with frame 1's options
+      expect(tracker.rows.map(({ properties }) => properties[SOLID_FRACTION_KEY])).toEqual(
+        structures.map((structure) => compute_local_order(structure, resolved).solid_fraction),
+      )
+      // probed: at most 8 of the swept frames, evenly spaced from the first to the last, up to
+      // the first that reads ORDERED_SHARE (80%) solid and leads
+      expect(
+        held.calls
+          .filter((call) => call.options.cutoff === undefined)
+          .map((call) => frame_idx_of(structures, call.structure)),
+      ).toEqual(probed)
+      dispose()
+    },
+  )
 
   test(`options set in full are not resolved: no probe requests, no from_frame`, async () => {
     held.calls.length = 0

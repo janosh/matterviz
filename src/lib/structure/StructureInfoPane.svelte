@@ -15,7 +15,7 @@
   import { element_by_symbol, type ElementSymbol } from '#lib/element/index.ts'
   import { get_element_palette } from '#lib/structure/element-palette.svelte.ts'
   import { get_density, type AnyStructure } from '#lib/structure/index.ts'
-  import type { BondingStrategy } from '#lib/structure/bonding.ts'
+  import type { BondingOptions, BondingStrategy } from '#lib/structure/bonding.ts'
   import { toggle_item } from '#lib/utils.ts'
   import { has_usable_lattice } from '#lib/structure/validation.ts'
   import { DEFAULTS } from '#lib/settings.ts'
@@ -53,6 +53,7 @@
     structure,
     displayed_structure = structure,
     bonding_strategy = DEFAULTS.structure.bonding_strategy,
+    bonding_options,
     pane_open = $bindable(false),
     toggle_props = {},
     pane_props = {},
@@ -67,6 +68,8 @@
     // Analysis excludes render-only images; selected indices address displayed_structure.
     displayed_structure?: AnyStructure
     bonding_strategy?: BondingStrategy
+    // The strategy's options, as the scene bonds with, so the plots count the bonds it draws
+    bonding_options?: BondingOptions
     pane_open?: boolean
     pin?: PanePin // passed on to ViewerPane with ...rest
     toggle_props?: PaneToggleProps
@@ -410,12 +413,14 @@
             <CoordinationBarPlot
               structures={structure}
               strategy={bonding_strategy}
+              {bonding_options}
               {...plot_props}
             />
           {:else if analysis_kind === `angles`}
             <BondAnglePlot
               structures={structure}
               strategy={bonding_strategy}
+              {bonding_options}
               split_mode="none"
               show_legend={false}
               {...plot_props}

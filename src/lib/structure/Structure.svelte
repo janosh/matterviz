@@ -1604,6 +1604,7 @@
                 structure={session.mapped_base_structure}
                 displayed_structure={session.render_structure}
                 {bonding_strategy}
+                {bonding_options}
                 bind:pane_open={() => is_pane_open(`info`), pane_setter(`info`)}
                 pin={pin_of(`info`)}
                 bind:highlighted_sites

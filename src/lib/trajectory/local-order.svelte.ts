@@ -71,6 +71,22 @@ const PROBE_FRAMES = 8
 const ORDERED_SHARE = 0.8
 const NO_ORDER = 0.05
 
+// The options one run classifies every frame with, from the caller's or a frame's result
+const run_options_of = <T extends Partial<LocalOrderResolved>>({
+  cutoff,
+  neighbors,
+  degree,
+  min_solid_bonds,
+}: T): Pick<T, `cutoff` | `neighbors` | `degree` | `min_solid_bonds`> => ({
+  cutoff,
+  neighbors,
+  degree,
+  min_solid_bonds,
+})
+// Whether the caller set all of them, so none is left to resolve
+const all_given = (options: Partial<LocalOrderResolved>): options is LocalOrderResolved =>
+  Object.values(options).every((value) => value !== undefined)
+
 // What a frame's classification keeps: the q̄ and solid/liquid arrays the colors read, and
 // the shell and degree it was classified with (q_l and the counts would cost ~16 B per atom
 // per cached frame)
@@ -217,15 +233,10 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
     let flushed_at = 0
     const on_progress = (done: number, total: number) => (progress = { done, total })
     const resolve = async () => {
+      const given = run_options_of(options)
       // nothing to resolve, so nothing to probe
-      if (
-        options.cutoff !== undefined &&
-        options.neighbors !== undefined &&
-        options.degree !== undefined &&
-        options.min_solid_bonds !== undefined
-      ) {
-        const { cutoff, neighbors, degree, min_solid_bonds } = options
-        resolved = { cutoff, neighbors, degree, min_solid_bonds }
+      if (all_given(given)) {
+        resolved = given
         return
       }
       const { frame_numbers } = sweep_frame_plan(run.frame_count, max_frames)
@@ -235,6 +246,13 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
       // A frame too disordered to resolve a shell (no g(r) peak, under 3 neighbors) is no
       // candidate; the run fails with the first such error only when no probe frame resolves
       let first_exc: unknown
+      // the earliest probe whose solid fraction reaches ORDERED_SHARE of the highest so far
+      const leader = () => {
+        const top = Math.max(...probes.map((probe) => probe.result.solid_fraction))
+        return probes.find(
+          (probe) => top < NO_ORDER || probe.result.solid_fraction >= ORDERED_SHARE * top,
+        )
+      }
       for (let probe = 0; probe < n_probes; probe++) {
         const frame_number = frame_numbers[Math.round(probe * spread)]
         const frame = await materialize_frame_result(
@@ -247,16 +265,16 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
           owner.signal.throwIfAborted()
           first_exc ??= exc
         }
+        // Done once the leader reads ORDERED_SHARE solid: no later fraction tops 1, so none
+        // can lift the bar past it, and the earlier probes already fall short of a lower bar.
+        // A crystalline start is thus resolved on frame 1 alone, without reading on.
+        if ((leader()?.result.solid_fraction ?? 0) >= ORDERED_SHARE) break
       }
-      const top = Math.max(...probes.map((probe) => probe.result.solid_fraction))
-      const chosen = probes.find(
-        (probe) => top < NO_ORDER || probe.result.solid_fraction >= ORDERED_SHARE * top,
-      )
+      const chosen = leader()
       if (!chosen) throw first_exc
       owner.signal.throwIfAborted()
       const { result, frame_number } = chosen
-      const { cutoff, neighbors, degree, min_solid_bonds } = result
-      const run_options = { cutoff, neighbors, degree, min_solid_bonds }
+      const run_options = run_options_of(result)
       owner.options = { ...options, ...run_options }
       // its own options are the run's, so its result stands
       cache.set(frame_number, { request: Promise.resolve(result), result })

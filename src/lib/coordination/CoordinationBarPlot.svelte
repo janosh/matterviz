@@ -10,7 +10,8 @@
   } from '#lib/plot/core/structure-input.ts'
   import type { StructureEntry } from '#lib/plot/core/structure-input.ts'
   import type { BarHandlerProps, BarSeries } from '#lib/plot/core/types.ts'
-  import { memo_by_identity } from 'svelte-widgets/utils'
+  import type { BondingOptions } from '#lib/structure/bonding.ts'
+  import { memo_by_identity, value_key } from 'svelte-widgets/utils'
   import { compute_coordination_nums, coordination_bar_sites } from './compute-coordination.ts'
   import type { CoordinationSplitMode } from './index.ts'
 
@@ -32,6 +33,8 @@
     structures,
     // Bonding strategy deciding which atom pairs count as neighbors (`electroneg_ratio` or `explicit_only`).
     strategy = `electroneg_ratio`,
+    // The strategy's options (max_distance_ratio, pair_cutoffs, ...), as the 3D scene bonds with.
+    bonding_options,
     // Series split: `by_element` (summed over structures), `by_structure`, or `none` for all sites in one series.
     split_mode = `by_element`,
     mode = $bindable(`grouped`),
@@ -43,6 +46,7 @@
     controls_open = $bindable(false),
     ...rest
   }: StructurePlotProps & {
+    bonding_options?: BondingOptions
     split_mode?: CoordinationSplitMode
   } = $props()
 
@@ -59,8 +63,8 @@
     compute_structure_entries(
       [...to_structure_entries(structures), ...dropped_entries],
       (structure) =>
-        coordination_of(structure, strategy, () =>
-          compute_coordination_nums(structure, { strategy }),
+        coordination_of(structure, value_key({ strategy, bonding_options }), () =>
+          compute_coordination_nums(structure, { strategy, bonding_options }),
         ),
     ),
   )

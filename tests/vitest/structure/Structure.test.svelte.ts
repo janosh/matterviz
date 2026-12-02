@@ -41,6 +41,9 @@ import type {
 import { structure_host_tool } from '#lib/structure/host-tool.svelte.ts'
 import { prediction_from_json, prediction_to_json } from '#lib/structure/prediction.ts'
 import { make_supercell } from '#lib/structure/supercell.ts'
+import * as coordination from '#lib/coordination/compute-coordination.ts'
+import { compute_bonds, strategy_bonding_options } from '#lib/structure/bonding.ts'
+import * as bond_angles from '#lib/bond-angles/compute-bond-angles.ts'
 import * as export_funcs from '#lib/structure/export.ts'
 import StructureOwnerHarness from './StructureOwnerHarness.svelte'
 import StructureViewport from '#lib/structure/StructureViewport.svelte'
@@ -77,6 +80,7 @@ import {
   init_moyo_for_tests,
   make_crystal,
   make_grid,
+  make_molecule,
   make_position_stream,
   make_srtio3,
   make_volume,
@@ -2558,27 +2562,81 @@ test(`invalid pair cutoffs keep the viewer usable with one notice until fixed`, 
   expect(analysis.displayed_structure?.sites.length).toBeGreaterThan(5)
 })
 
-// the info pane's coordination and angle plots bond with the same validated strategy as
-// the scene, so an unknown name falls back there too instead of failing inside the pane
-// (a molecule, so the pane's analysis opens on coordination numbers)
-test(`info pane analysis gets the validated bonding strategy`, async () => {
+// the info pane's coordination and angle plots bond with the same validated strategy and
+// options as the scene, so an unknown name falls back there too instead of failing inside
+// the pane, and pair cutoffs count the bonds the scene draws (a molecule, so the pane's
+// analysis opens on coordination numbers)
+test(`info pane analysis bonds with the scene's validated strategy and options`, async () => {
   mock_gpu()
-  const state = $state<{ active_pane: StructurePane | null }>({ active_pane: `info` })
-  await mount_settled(
-    bind_props(
-      {
-        structure: { sites: structure.sites },
-        scene_props: { bonding_strategy: `nope` as `pair_cutoffs` },
-      },
-      state,
-    ),
-  )
+  const cn_spy = vi.spyOn(coordination, `compute_coordination_nums`)
+  const angle_spy = vi.spyOn(bond_angles, `compute_bond_angles`)
+  // CH4: C-H 1.09 Å, H-H 1.78 Å
+  const arm = 1.09 / Math.sqrt(3)
+  const methane = make_molecule([
+    [`C`, [0, 0, 0]],
+    ...[
+      [1, 1, 1],
+      [1, -1, -1],
+      [-1, 1, -1],
+      [-1, -1, 1],
+    ].map(([x, y, z]): [string, Vec3] => [`H`, [x * arm, y * arm, z * arm]]),
+  ])
+  const state = $state<{
+    active_pane: StructurePane | null
+    scene_props: StructureProps[`scene_props`]
+  }>({
+    active_pane: `info`,
+    scene_props: { bonding_strategy: `nope` as `pair_cutoffs` },
+  })
+  await mount_settled(bind_props({ structure: methane }, state))
   const details = doc_query<HTMLDetailsElement>(`.structure-info-pane details.analysis`)
   details.open = true
   details.dispatchEvent(new Event(`toggle`))
   await tick()
   expect(details.textContent).not.toContain(`Unknown bonding strategy`)
   expect(details.textContent).toContain(`Coordination Number`)
+  // Pair cutoffs bond only H-H (each H to its 3 H neighbors, C to none), then only C-H; the
+  // strategy's empty default cutoffs (what the pane bonded with before it got the options)
+  // bond nothing. Each set reaches the plots past their per-structure caches.
+  const cases = [
+    [`H-H`, [0, 3, 3, 3, 3], Array(12).fill(60)], // an H's 3 H neighbors span equilateral faces
+    [`C-H`, [4, 1, 1, 1, 1], Array(6).fill(109)], // the tetrahedral angle, 109.47°
+  ] as const
+  const bond_only = async (pair: string) => {
+    state.scene_props = {
+      bonding_strategy: `pair_cutoffs`,
+      bonding_options: { pair_cutoffs: { pair_cutoffs: { [pair]: [0, 2] } } },
+    }
+    await tick()
+  }
+  for (const [pair, counts] of cases) {
+    await bond_only(pair)
+    // the bonds the scene draws, per site
+    const { bonding_strategy = `electroneg_ratio`, bonding_options } = scene_stub.props ?? {}
+    const scene_bonds = compute_bonds(
+      methane,
+      bonding_strategy,
+      strategy_bonding_options(bonding_options, bonding_strategy),
+    )
+    const scene_counts = methane.sites.map(
+      (_, idx) =>
+        scene_bonds.filter(({ site_idx_1, site_idx_2 }) =>
+          [site_idx_1, site_idx_2].includes(idx),
+        ).length,
+    )
+    expect(scene_counts).toEqual(counts)
+    expect(cn_spy.mock.results.at(-1)?.value.coordination_nums).toEqual(scene_counts)
+  }
+  const selector = doc_query<HTMLSelectElement>(`select[aria-label="Structure analysis plot"]`)
+  selector.value = `angles`
+  // happy-dom does not match selected options with :checked; supply the native DOM result
+  vi.spyOn(selector, `querySelector`).mockReturnValue(selector.options[1])
+  selector.dispatchEvent(new Event(`change`, { bubbles: true }))
+  for (const [pair, _counts, angles] of cases.toReversed()) {
+    await bond_only(pair)
+    const pane_angles = angle_spy.mock.results.at(-1)?.value.angles
+    expect([...(pane_angles ?? [])].map(Math.round)).toEqual(angles)
+  }
 })
 
 test(`clears stale picks in the same flush that shrinks the displayed structure`, async () => {
