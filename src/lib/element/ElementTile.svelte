@@ -57,7 +57,7 @@
     float_fmt?: string
     // Text shown instead of the element name; hidden when value labels are shown.
     label?: string
-    // Which split to use. Invalid layouts fall back to the default for the segment count.
+    // Which split to use (default: the first for the segment count); one the count lacks throws.
     split_layout?: SplitLayout
     // Corner flag with an accessible title, e.g. `†` for a value with a caveat.
     badge?: TileBadge

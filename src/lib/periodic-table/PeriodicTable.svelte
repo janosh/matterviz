@@ -16,6 +16,7 @@
     ElementTile,
     is_elem_symbol,
     resolve_badge,
+    SPLIT_LAYOUTS,
   } from '#lib/element/index.ts'
   import { ELEM_SYMBOLS } from '#lib/labels.ts'
   import { array_extent } from '#lib/math.ts'
@@ -436,6 +437,35 @@
     return undefined
   }
 
+  // One split_layout goes to every tile: check it fits each split tile's segment count here,
+  // naming every misfit, instead of failing in the first tile that can't draw it. Counts past
+  // the largest split clamp to it like ElementTile (which keeps its own check for direct use).
+  const max_segments = Math.max(...Object.keys(SPLIT_LAYOUTS).map(Number))
+  let tile_split_layout = $derived.by(() => {
+    if (split_layout === undefined) return undefined
+    const misfits = new Map<number, ElementSymbol[]>() // segment count -> symbols
+    for (const { number, symbol } of element_data) {
+      const value = heat_values[number - 1]
+      if (!Array.isArray(value) || (!color_overrides[symbol] && value_is_missing(value)))
+        continue
+      const count = Math.min(value.length, max_segments)
+      if (SPLIT_LAYOUTS[count]?.includes(split_layout) === false)
+        misfits.set(count, [...(misfits.get(count) ?? []), symbol])
+    }
+    if (misfits.size)
+      throw new Error(
+        `PeriodicTable split_layout "${split_layout}" doesn't fit every split tile: ${[
+          ...misfits,
+        ]
+          .map(
+            ([count, symbols]) =>
+              `${count} segments (${symbols.join(`, `)}) allow ${SPLIT_LAYOUTS[count].join(`, `)}`,
+          )
+          .join(`; `)}`,
+      )
+    return split_layout
+  })
+
   // The legend must name every segment a split tile draws and every dumbbell lane
   let legend_labels = $derived.by(() => {
     if (!split_labels?.length) return null
@@ -594,7 +624,7 @@
         {@const { lanes } = tile_plot_result}
         <SplitLegend
           labels={legend_labels}
-          split_layout={lanes ? `lanes` : split_layout}
+          split_layout={lanes ? `lanes` : tile_split_layout}
           colors={lanes?.colors}
         />
       {/if}
@@ -707,7 +737,7 @@
         ? (data: { element: ChemicalElement; event: MouseEvent }) =>
             handle_tile_click(data, interactive, tile_activation)
         : tile_props?.onclick}
-      {split_layout}
+      split_layout={tile_split_layout}
       badge={tile_badges[symbol]}
       show_name={(tile_props?.show_name ?? true) && (!marks || label !== undefined)}
     >

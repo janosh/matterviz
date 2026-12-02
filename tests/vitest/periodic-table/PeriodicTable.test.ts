@@ -1169,12 +1169,37 @@ describe(`PeriodicTable`, () => {
       `split_labels has 2 labels but dumbbell tile plots have 3 lanes`,
     ],
     [
+      // the table's own check, ahead of SplitLegend's and the tile's
       `a layout not valid for the count`,
       { heatmap_values: [[1, 2]], split_labels: [`A`, `B`], split_layout: `quadrant` },
-      `split_layout "quadrant" is not valid for 2 segments (diagonal)`,
+      `PeriodicTable split_layout "quadrant" doesn't fit every split tile: 2 segments (H) allow diagonal`,
     ],
   ])(`split_labels with %s throw`, (_desc, props, message) => {
     expect(() => mount_table(props)).toThrow(message)
+  })
+
+  // one split_layout reaches every tile, so the table checks it against each split tile's
+  // segment count (past 4 clamps to 4) and names all misfits, not just the first tile's
+  test.each<[string, TableProps[`heatmap_values`], string | null]>([
+    [`horizontal`, { Fe: [1, 2, 3], O: [1, 2] }, `2 segments (O) allow diagonal`],
+    [
+      `diagonal`,
+      { N: [1, 2], Fe: [1, 2, 3], Cu: [1, 2, 3, 4, 5], Zn: [4, 5, 6] },
+      `3 segments (Fe, Zn) allow horizontal, vertical; 4 segments (Cu) allow quadrant, triangular`,
+    ],
+    // all-missing and single-value arrays draw one segment, which takes any layout
+    [`horizontal`, { Fe: [1, 2, 3], O: [null, null] as never, N: [1] }, null],
+  ])(`split_layout %s over heatmap_values %j`, (split_layout, heatmap_values, misfits) => {
+    const run = () => mount_table({ heatmap_values, split_layout: split_layout as never })
+    if (misfits === null) {
+      run()
+      expect(
+        doc_query(`[data-element-symbol="Fe"]`).querySelectorAll(`.segment`),
+      ).toHaveLength(3)
+    } else
+      expect(run).toThrow(
+        `PeriodicTable split_layout "${split_layout}" doesn't fit every split tile: ${misfits}`,
+      )
   })
 
   test(`a custom inset replaces the split legend; split_labels and tile_badges reach tooltips`, async () => {

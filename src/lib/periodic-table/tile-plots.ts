@@ -423,8 +423,6 @@ export function tile_plot_marks(
   config: TilePlotConfig = {},
 ): TilePlotMarks {
   const {
-    bins = 20,
-    mode = `markers`,
     color_scale,
     log_y = false,
     x_range,
@@ -432,6 +430,8 @@ export function tile_plot_marks(
     lane_colors,
     relative = false,
   } = config
+  // null (Python None) is unset too
+  const [bins, mode] = [config.bins ?? 20, config.mode ?? `markers`]
   const { hists, xys, dumbbells } = parse_series(plots)
   // more bins than grid columns would round bars to zero width
   if (!Number.isInteger(bins) || bins < 1 || bins > TILE_PLOT_GRID)
@@ -452,11 +452,12 @@ export function tile_plot_marks(
   const kind = used_kinds[0]?.[1]
   for (const [name, option_kinds] of OPTION_KINDS) {
     const value = config[name]
-    // false and an all-null range ([null, null]: fit the data) mean unset, like undefined
+    // null (Python None), false and an all-null range ([null, null]: fit the data) mean
+    // unset; an empty array is set (as lane_colors it has the wrong length for any lane count)
     const unset =
-      value === undefined ||
+      value == null ||
       value === false ||
-      (Array.isArray(value) && value.every((end) => end == null))
+      (Array.isArray(value) && value.length > 0 && value.every((end) => end == null))
     if (kind && !unset && !option_kinds.includes(kind))
       throw new Error(
         `tile_plot_config.${name} applies only to ${option_kinds.join(` and `)} tile plots, not ${kind}`,

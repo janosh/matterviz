@@ -64,8 +64,9 @@ describe(`tile_plot_marks`, () => {
       { Li: [{ kind: `markers`, d: `M0 1000h0` }], Na: [{ kind: `markers`, d: `M1000 0h0` }] },
     ],
     [
-      `markers in one cell drawn once`,
-      [{ Li: { x: [0, 0.001, 1], y: [0, 0.001, 1] } }, {}],
+      // null mode (Python None) is unset: markers, not line+markers
+      `markers in one cell drawn once (null mode)`,
+      [{ Li: { x: [0, 0.001, 1], y: [0, 0.001, 1] } }, { mode: null as never }],
       { Li: [{ kind: `markers`, d: `M0 1000h0M1000 0h0` }] },
     ],
     [
@@ -353,11 +354,6 @@ describe(`tile_plot_marks`, () => {
       `integer in [1, 1000], got 0.4`,
     ],
     [
-      `null bins`,
-      [{ Fe: { values: [1] } }, { bins: null as never }],
-      `integer in [1, 1000], got null`,
-    ],
-    [
       `histograms and x/y plots in one table`,
       [{ H: { values: [1] }, Li: [{ x: [0], y: [0] }] }],
       `use one kind per table`,
@@ -421,6 +417,17 @@ describe(`tile_plot_marks`, () => {
       [{ Fe: { anchor: 1, values: [1, 2] } }, { lane_colors: [`red`] }],
       `lane_colors needs one color per lane (2), got 1`,
     ],
+    // an empty array is set, not unset like [null, null]: wrong length for any lane count
+    [
+      `empty lane_colors on dumbbells`,
+      [{ Fe: { anchor: 1, values: [1, 2] } }, { lane_colors: [] }],
+      `lane_colors needs one color per lane (2), got 0`,
+    ],
+    [
+      `empty lane_colors on histograms`,
+      [{ Fe: { values: [1] } }, { lane_colors: [] }],
+      `lane_colors applies only to dumbbell tile plots, not histogram`,
+    ],
     [
       `per-series dumbbell colors`,
       [{ Fe: { anchor: 1, values: [1], colors: [`red`] } as never }],
@@ -479,10 +486,22 @@ describe(`tile_plot_marks`, () => {
         [{ x_range: [0, 3] }, all_kinds],
         // false and an all-null range ([null, null]: fit the data) count as unset
         [{ log_y: false, relative: false, y_range: [null, null] }, all_kinds],
+        // so does null (Python None), e.g. null bins mean the default 20
+        ...(
+          [
+            `bins`,
+            `mode`,
+            `log_y`,
+            `y_range`,
+            `color_scale`,
+            `lane_colors`,
+            `relative`,
+          ] as const
+        ).map((name): [Args[1], string[]] => [{ [name]: null }, all_kinds]),
       ] satisfies [Args[1], string[]][]
     ).flatMap(([config, valid_kinds]) =>
       Object.entries(kind_plots).map(([kind, plots]) => {
-        const option = Object.keys(config)[0]
+        const option = Object.keys(config ?? {})[0]
         const message = valid_kinds.includes(kind) || kind === `heat` ? null : option
         return [kind, JSON.stringify(config), plots, config, message, valid_kinds] as const
       }),
