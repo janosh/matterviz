@@ -38,7 +38,10 @@
       "svelte": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./elements": "./dist/elements/matterviz-elements.js",
+    "./elements": {
+      "types": "./dist/elements/matterviz-elements.d.ts",
+      "default": "./dist/elements/matterviz-elements.js"
+    },
     "./element/data": {
       "types": "./dist/element/data.d.ts",
       "default": "./dist/element/data.js"

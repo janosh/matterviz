@@ -64,6 +64,18 @@ const elements_plugin: PluginOption = {
     const css = JSON.stringify(element_css(tags))
     return `export const css = ${css}\nexport default {\n${entries.join(`,\n`)}\n}`
   },
+  // Types for `import 'matterviz/elements'` (TS 6 checks side-effect imports) that register
+  // every tag with querySelector & co. Post, so drop_orphan_assets can't drop the unnamed file.
+  generateBundle: {
+    order: `post`,
+    handler() {
+      const tags = Object.values(COMPONENTS).map(
+        (path) => `    '${tag_name(path)}': HTMLElement`,
+      )
+      const source = `// The mv-* custom elements importing this bundle defines\ndeclare global {\n  interface HTMLElementTagNameMap {\n${tags.join(`\n`)}\n  }\n}\nexport {}\n`
+      this.emitFile({ type: `asset`, fileName: `matterviz-elements.d.ts`, source })
+    },
+  },
 }
 
 // Pages on another origin than this bundle (a CDN) can't start its worker files directly, so
