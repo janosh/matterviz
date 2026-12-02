@@ -1,5 +1,6 @@
 // Agent-facing movie jobs. Uses the same viewer and frame producer as the export pane.
 import { execFile } from 'node:child_process'
+import { statSync } from 'node:fs'
 import { addAbortSignal, Writable } from 'node:stream'
 import {
   readFile,
@@ -104,15 +105,8 @@ try {
   const review = output && command === `render` ? `${output}.review` : undefined
   if (command !== `inspect` && !output) throw new Error(`--output is required`)
   for (const destination of [output, output && `${output}.json`, review].filter(Boolean)) {
-    if (
-      await stat(destination).then(
-        () => true,
-        (error) => {
-          if (error.code !== `ENOENT`) throw error
-          return false
-        },
-      )
-    )
+    // undefined for a missing path, other errors still throw
+    if (statSync(destination, { throwIfNoEntry: false }))
       throw new Error(`Output already exists: ${destination}`)
   }
   if (output) await mkdir(dirname(output), { recursive: true })

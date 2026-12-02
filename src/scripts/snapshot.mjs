@@ -34,7 +34,8 @@ errors on stderr.`
 // `pnpm snapshot` runs in the package root and records the caller's directory in INIT_CWD,
 // which a plain `node` call inherits stale from any pnpm script that launched it
 const caller_dir =
-  (process.env.npm_lifecycle_event === `snapshot` && process.env.INIT_CWD) || process.cwd()
+  (process.env.npm_lifecycle_event === `snapshot` ? process.env.INIT_CWD : undefined) ??
+  process.cwd()
 const exists = (path) =>
   access(path).then(
     () => true,

@@ -422,16 +422,6 @@ describe(`tile_plot_marks`, () => {
       `lane_colors needs one color per lane (2), got 1`,
     ],
     [
-      `relative without dumbbells`,
-      [{ Fe: { values: [1] } }, { relative: true }],
-      `relative applies only to dumbbell tile plots`,
-    ],
-    [
-      `lane_colors without dumbbells`,
-      [{ Fe: { values: [1] } }, { lane_colors: [`red`] }],
-      `lane_colors applies only to dumbbell tile plots`,
-    ],
-    [
       `per-series dumbbell colors`,
       [{ Fe: { anchor: 1, values: [1], colors: [`red`] } as never }],
       `each series needs`,
@@ -442,9 +432,9 @@ describe(`tile_plot_marks`, () => {
       `mixes histogram { values } and dumbbell { anchor, values } series`,
     ],
     [
-      `dumbbells with a color scale`,
-      [{ Fe: { anchor: 1, values: [1] } }, { color_scale: `interpolateViridis` }],
-      `color_scale does not apply to dumbbell tile plots`,
+      `a color scale for x/y plots without color_values`,
+      [{ Fe: { x: [1], y: [1] } }, { color_scale: `interpolateViridis` }],
+      `color_scale colors x/y tile plots by color_values, but no series has any`,
     ],
     [
       `an anchor beside x/y keys`,
@@ -463,5 +453,45 @@ describe(`tile_plot_marks`, () => {
     ],
   ])(`throws on %s`, (_name, args, message) => {
     expect(() => tile_plot_marks(...args)).toThrow(message)
+  })
+
+  // Every option against every plot kind: one meant for other kinds throws instead of being
+  // silently ignored. Without data (a heatmap-only table) there is nothing for options to
+  // change, and false booleans are their defaults.
+  const kind_plots = {
+    histogram: { Fe: { values: [1, 2] } },
+    'x/y': { Fe: { x: [1, 2], y: [1, 2], color_values: [1, 2] } },
+    dumbbell: { Fe: { anchor: 1, values: [1, 2] } },
+    heat: {},
+  }
+  const all_kinds = Object.keys(kind_plots)
+  test.each(
+    (
+      [
+        [{ bins: 5 }, [`histogram`]],
+        [{ log_y: true }, [`histogram`]],
+        [{ mode: `line` }, [`x/y`]],
+        [{ y_range: [0, 3] }, [`x/y`]],
+        [{ color_scale: `interpolateViridis` }, [`histogram`, `x/y`]],
+        [{ lane_colors: [`red`, `blue`] }, [`dumbbell`]],
+        [{ relative: true }, [`dumbbell`]],
+        [{ color: `red` }, all_kinds],
+        [{ x_range: [0, 3] }, all_kinds],
+        [{ log_y: false, relative: false }, all_kinds],
+      ] satisfies [Args[1], string[]][]
+    ).flatMap(([config, valid_kinds]) =>
+      Object.entries(kind_plots).map(([kind, plots]) => {
+        const option = Object.keys(config)[0]
+        const message = valid_kinds.includes(kind) || kind === `heat` ? null : option
+        return [kind, JSON.stringify(config), plots, config, message, valid_kinds] as const
+      }),
+    ),
+  )(`%s tile plots with %s`, (kind, _config, plots, config, option, valid_kinds) => {
+    const run = () => tile_plot_marks(plots, config)
+    if (option === null) expect(run).not.toThrow()
+    else
+      expect(run).toThrow(
+        `tile_plot_config.${option} applies only to ${valid_kinds.join(` and `)} tile plots, not ${kind}`,
+      )
   })
 })

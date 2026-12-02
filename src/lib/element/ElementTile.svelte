@@ -155,18 +155,18 @@
     return val.trim() && Number.isFinite(parsed_num) ? format_num(parsed_num, float_fmt) : val
   }
 
-  // Resolve the split layout, warning and falling back when input is unsupported.
+  // The split layout, failing fast on one that doesn't exist for the segment count (like
+  // SplitLegend, so a tile and its legend can't disagree)
   const layout = $derived.by((): SplitLayout | null => {
     const count = rendered_segments.length
     const layouts = SPLIT_LAYOUTS[count]
     if (!layouts) return null
-    const [default_layout] = layouts
-    if (split_layout === undefined || layouts.includes(split_layout))
-      return split_layout ?? default_layout
-    console.warn(
-      `split_layout "${split_layout}" is not valid for ${count} segments (${element.symbol}); using "${default_layout}"`,
-    )
-    return default_layout
+    if (split_layout === undefined) return layouts[0]
+    if (!layouts.includes(split_layout))
+      throw new Error(
+        `ElementTile split_layout "${split_layout}" is not valid for ${count} segments of ${element.symbol} (${layouts.join(`, `)})`,
+      )
+    return split_layout
   })
   const layout_config = $derived(layout && SPLIT_CLASSES[layout])
   // A segment's box: a rect as insets, which pixel-snap so neighbours meet without a

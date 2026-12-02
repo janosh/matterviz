@@ -81,7 +81,7 @@ const readme_target = async (page, { after, anchor, selector, wait }) => {
         [...node.querySelectorAll(`canvas, svg`)].some(
           (el) => el.clientWidth * el.clientHeight > 60_000,
         )
-      let el = document.getElementById(id)?.nextElementSibling
+      let el = document.querySelector(`#${CSS.escape(id)}`)?.nextElementSibling
       while (el && !big(el)) el = el.nextElementSibling
       return el
     }, after)
@@ -110,9 +110,9 @@ if (unknown_shots?.length) {
 
 const capture_readme = async (browser) => {
   // the release readme.md's image links name, so new shots replace the ones it shows
-  const readme_tag = (await readFile(`readme.md`, `utf8`)).match(
-    /janosh\/matterviz\/releases\/download\/(v[\d.]+)\//,
-  )?.[1]
+  const readme_tag = /janosh\/matterviz\/releases\/download\/(?<tag>v[\d.]+)\//u.exec(
+    await readFile(`readme.md`, `utf8`),
+  )?.groups?.tag
   const release_tag = process.env.RELEASE_TAG ?? readme_tag
   if (!release_tag)
     throw new Error(`readme.md links no release images and RELEASE_TAG is unset`)
@@ -128,7 +128,7 @@ const capture_readme = async (browser) => {
     hide = [],
     transparent = false,
     ...spec
-  } of README_SHOTS.filter(({ name }) => !only_shots || only_shots.includes(name))) {
+  } of README_SHOTS.filter((shot) => !only_shots || only_shots.includes(shot.name))) {
     console.info(`Capturing: ${name}`)
     const context = await browser.newContext({
       viewport: { width, height: VIEWPORT_HEIGHT },
@@ -159,7 +159,7 @@ const capture_readme = async (browser) => {
       const box = await target.evaluate((el) => {
         // the largest svg is the plot (smaller ones are icons and legend swatches)
         const area = (node) => node.clientWidth * node.clientHeight
-        const svg = [...el.querySelectorAll(`svg`)].sort((a, b) => area(b) - area(a))[0]
+        const svg = [...el.querySelectorAll(`svg`)].toSorted((a, b) => area(b) - area(a))[0]
         const rect = svg?.getBoundingClientRect()
         return rect && { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
       })

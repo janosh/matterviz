@@ -248,12 +248,15 @@ export default defineConfig({
         },
       ],
     },
-    // src/scripts/** are standalone Node CLIs outside tsconfig, whose stdout is their output
-    // (console.log). extensions/** are separate packages with dependencies and test mocks that
-    // are not type-compatible with the root project, so lint them in their own packages.
+    // src/scripts/** are Node CLIs whose stdout (console.log) is their output
+    overrides: [
+      ...config.lint.overrides,
+      { files: [`src/scripts/**`], rules: { 'no-console': `off` } },
+    ],
+    // extensions/** are separate packages with dependencies and test mocks that are not
+    // type-compatible with the root project, so lint them in their own packages.
     ignorePatterns: [
       `static/**`,
-      `src/scripts/**`,
       `extensions/anywidget/**`,
       `extensions/jupyterlab/**`,
       `extensions/vscode/**`,

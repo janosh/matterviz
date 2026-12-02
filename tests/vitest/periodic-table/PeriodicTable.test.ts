@@ -549,7 +549,7 @@ describe(`PeriodicTable`, () => {
       `line`,
       300,
       { Fe: { x: [0, 10], y: [0, 5] } },
-      {},
+      { mode: `line` },
       [`0`, `2`, `4`, `6`, `8`, `10`],
       [`0`, `1`, `2`, `3`, `4`, `5`],
     ],
@@ -562,13 +562,13 @@ describe(`PeriodicTable`, () => {
       null,
       [`0`, `10`, `100`],
     ],
-    [`unmeasured`, 0, { Fe: { x: [0, 10], y: [0, 5] } }, {}, null, null],
+    [`unmeasured`, 0, { Fe: { x: [0, 10], y: [0, 5] } }, { mode: `line` }, null, null],
   ] as const)(
     `hovering a plot tile enlarges it in the inset: %s`,
     (_name, size, tile_plots, config, x_labels, y_labels) => {
       vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(size)
       vi.spyOn(HTMLElement.prototype, `clientHeight`, `get`).mockReturnValue(size)
-      mount_table({ tile_plots, tile_plot_config: { mode: `line`, ...config } })
+      mount_table({ tile_plots, tile_plot_config: config })
       const zoom = doc_query(`.auto-colorbar-inset .tile-zoom`)
       const hint = `Hover, tap or focus a tile to enlarge its plot`
       expect(zoom.querySelector(`figcaption`)?.textContent).toBe(hint)

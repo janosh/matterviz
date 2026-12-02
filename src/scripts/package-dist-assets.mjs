@@ -9,7 +9,8 @@ import { gunzipSync } from 'node:zlib'
 const gz_path = resolve(import.meta.dirname, `../lib/element/data.json.gz`)
 const data_js = resolve(import.meta.dirname, `../../dist/element/data.js`)
 
-const json = JSON.stringify(JSON.parse(gunzipSync(readFileSync(gz_path)).toString(`utf8`)))
+const element_json = gunzipSync(readFileSync(gz_path)).toString(`utf8`)
+const json = JSON.stringify(JSON.parse(element_json))
 let source = readFileSync(data_js, `utf8`)
 for (const [from, to] of [
   [`import element_data from './data.json.gz';`, `const element_data = ${json};`],
@@ -31,25 +32,26 @@ writeFileSync(data_js, source)
 // `import element_data from '#lib/...'` would ship an unresolvable '#lib' import.
 const dist_dir = resolve(import.meta.dirname, `../../dist`)
 const relative_import =
-  /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"`])(\.{1,2}\/[^'"`?$]*)\2/gu
+  /(?<keyword>\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(?<quote>['"`])(?<specifier>\.{1,2}\/[^'"`?$]*)\k<quote>/gu
 const private_import =
-  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])((?:#\w|\$app\/|\$lib|\$env\/)[^'"]*)\1/gu
+  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(?<quote>['"])(?<specifier>(?:#\w|\$app\/|\$lib|\$env\/)[^'"]*)\k<quote>/gu
 const leaks = []
 const is_file = (path) => statSync(path, { throwIfNoEntry: false })?.isFile()
 for (const entry of readdirSync(dist_dir, { recursive: true, withFileTypes: true })) {
   if (!entry.isFile() || !/\.(?:js|ts|svelte)$/u.test(entry.name)) continue
   const file = resolve(entry.parentPath, entry.name)
-  const source = readFileSync(file, `utf8`)
-  const specified = source.replace(relative_import, (match, keyword, quote, specifier) => {
+  const code = readFileSync(file, `utf8`)
+  const specified = code.replaceAll(relative_import, (...args) => {
+    const { keyword, quote, specifier } = args.at(-1)
     const js_specifier = specifier.replace(/(?<!\.d)\.ts$/u, `.js`)
     const target = resolve(dirname(file), js_specifier)
     const suffix = [``, `.js`, `/index.js`].find((ext) => is_file(target + ext))
     if (suffix === undefined) throw new Error(`${file}: no file for import '${specifier}'`)
     return `${keyword}${quote}${js_specifier}${suffix}${quote}`
   })
-  if (specified !== source) writeFileSync(file, specified)
+  if (specified !== code) writeFileSync(file, specified)
   for (const match of specified.matchAll(private_import))
-    leaks.push(`${file.slice(dist_dir.length + 1)}: ${match[2]}`)
+    leaks.push(`${file.slice(dist_dir.length + 1)}: ${match.groups?.specifier}`)
 }
 if (leaks.length) {
   throw new Error(`dist/ has ${leaks.length} unresolved private imports:\n${leaks.join(`\n`)}`)
