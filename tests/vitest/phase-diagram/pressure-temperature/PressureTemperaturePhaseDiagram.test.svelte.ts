@@ -536,6 +536,24 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     await tick()
     expect(count(wrapper, `.compare .uncertainty-band`)).toBe(7)
     expect(count(wrapper, `.compare-special-point`)).toBe(3)
+    // compare_data is drawn in its accent color with hatched bands, data's in its own color
+    // with solid ones; the hatch id is per instance, so two diagrams on a page don't share it
+    const attrs = (root: Element, selector: string, attr: string) => [
+      ...new Set([...root.querySelectorAll(selector)].map((el) => el.getAttribute(attr))),
+    ]
+    for (const selector of [`.compare-boundary`, `.compare .uncertainty-band`]) {
+      expect(attrs(wrapper, selector, `stroke`)).toEqual([
+        expect.stringContaining(`var(--pt-compare-color`),
+      ])
+    }
+    const [hatch_url] = attrs(wrapper, `.compare .uncertainty-band`, `fill`)
+    const hatch_id = hatch_url?.match(/^url\(#(?<id>.+)\)$/)?.groups?.id
+    expect(wrapper.querySelector(`pattern[id="${hatch_id}"]`)).not.toBeNull()
+    expect(attrs(wrapper, `.boundaries .uncertainty-band`, `fill`)).not.toContain(hatch_url)
+    const other = await mount_diagram({ compare_data: iron_pt_model })
+    const other_fills = attrs(other, `.compare .uncertainty-band`, `fill`)
+    expect([other_fills.length, other_fills[0]?.startsWith(`url(#`)]).toEqual([1, true])
+    expect(other_fills).not.toContain(hatch_url)
     expect(count(wrapper, `.boundary`)).toBe(7) // the primary lines stay
     // ghosts draw compare_data's own (shifted) points, not data's
     const d_of = (selector: string) =>
@@ -564,7 +582,10 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
   ] as const)(`compare_data in %s converts to data's units`, async (_unit, units, to_unit, p_scale) => {
     const ghosts = async (compare_data: PtPhaseDiagramData) => {
       const wrapper = await mount_diagram({ compare_data, uncertainty: `both` })
-      return [...wrapper.querySelectorAll(`.compare path`)].map((path) => path.outerHTML)
+      // the band hatch id is per instance
+      return [...wrapper.querySelectorAll(`.compare path`)].map((path) =>
+        path.outerHTML.replace(/url\(#[^)]+\)/, `url(#hatch)`),
+      )
     }
     const converted: PtPhaseDiagramData = {
       ...iron_pt_model,

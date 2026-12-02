@@ -24,6 +24,8 @@
     has_controls_row,
   } from '#lib/plot/core/cartesian-frame.svelte.ts'
   import CartesianFrame from '#lib/plot/core/components/CartesianFrame.svelte'
+  import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'
+  import { type FillPattern, resolve_pattern } from '#lib/plot/core/patterns.ts'
   import PlotAxes from '#lib/plot/core/components/PlotAxes.svelte'
   import PlotLegendLayer from '#lib/plot/core/components/PlotLegendLayer.svelte'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
@@ -134,11 +136,11 @@
     Pick<CartesianPlotProps, `title`> & {
       // Pressure-temperature diagram to draw: phases, boundaries and special points with optional uncertainties.
       data?: PtPhaseDiagramData
-      // Second dataset whose boundaries, bands and special points are ghosted (dotted, or
-      // dash-dotted when metastable, faded, hollow markers) over data's, e.g. model vs
-      // experimental melting curves. Converted to data's units and drawn in data's window; its
-      // phases, regions, labels and style.dash are ignored. Legend entries name both by their
-      // title (else system).
+      // Second dataset whose boundaries, bands and special points are overlaid on data's in one
+      // accent color (--pt-compare-color): dotted lines (dash-dotted when metastable), hatched
+      // bands and hollow markers, e.g. model vs experimental melting curves. Converted to data's
+      // units and drawn in data's window; its phases, regions, labels and style color and dash
+      // are ignored. Legend entries name both by their title (else system).
       compare_data?: PtPhaseDiagramData
       // Draw compare_data (toggled from its legend entry)
       show_compare?: boolean
@@ -206,6 +208,8 @@
     line_height: 15.6,
   }
   const BOUNDARY_COLOR = `var(--pt-boundary-color, var(--text-color, #333))`
+  // compare_data's one accent color, apart from data's neutral lines in either theme
+  const COMPARE_COLOR = `var(--pt-compare-color, light-dark(#b45309, #fb923c))`
   const COMPARE_DASH = `1 4`
   const COMPARE_METASTABLE_DASH = `6 3 1 3`
   // Marker shape, d3 symbol area (px²) and name per special point type
@@ -462,8 +466,8 @@
 
   // === Boundaries ===
   // Pixel path, uncertainty band and thinned error bars of one boundary in data units.
-  // compare_data's lines are dotted (dash-dotted when metastable), whatever their style.dash,
-  // so they never look like data's solid or dashed (metastable) ones.
+  // compare_data's lines are dotted (dash-dotted when metastable) in COMPARE_COLOR, whatever
+  // their style, so they never look like data's solid or dashed (metastable) ones.
   const shape_boundary = (boundary: PtBoundary, compare = false) => {
     const pixels = boundary.points.map(data_to_px)
     const has_sigma = Boolean(boundary.sigma_p || boundary.sigma_t)
@@ -485,7 +489,7 @@
       boundary,
       compare,
       pixels,
-      color: boundary.style?.color ?? BOUNDARY_COLOR,
+      color: compare ? COMPARE_COLOR : (boundary.style?.color ?? BOUNDARY_COLOR),
       width: boundary.style?.width ?? 2,
       dash: compare
         ? boundary.metastable
@@ -532,6 +536,22 @@
       ? compare_converted.boundaries.map((boundary) => shape_boundary(boundary, true))
       : [],
   )
+  // compare_data's bands are hatched, so where they overlap data's solid ones each stays
+  // legible without telling colors apart
+  const COMPARE_HATCH: FillPattern = {
+    shape: `diagonal`,
+    mode: `replace`,
+    size: 7,
+    solidity: 0.22,
+  }
+  const compare_hatch = resolve_pattern(COMPARE_HATCH, COMPARE_COLOR, `pt-${uid}`)
+  // bolder and tinted in the legend's small swatch, where thin stripes alone don't read as a band
+  const COMPARE_SWATCH_HATCH: FillPattern = {
+    ...COMPARE_HATCH,
+    size: 5,
+    solidity: 0.4,
+    bg: `color-mix(in srgb, ${COMPARE_COLOR} 25%, transparent)`,
+  }
   const compare_special_shapes = $derived(
     show_compare ? shape_special_points(compare_converted?.special_points ?? [], true) : [],
   )
@@ -609,17 +629,31 @@
           },
         }))
       : []),
-    // solid lines are data, dotted ones compare_data
+    // solid neutral lines and filled bands are data, dotted accent lines and hatched bands
+    // compare_data (band swatches only for a dataset with drawn bands)
     ...(pt_data && compare_pt
       ? [
-          { label: data_name, visible: show_boundaries, line_dash: undefined },
-          { label: compare_name, visible: show_compare, line_dash: COMPARE_DASH },
-        ].map(({ label, visible, line_dash }, idx) => ({
-          series_idx: n_marker_items + idx,
-          label,
-          visible,
-          display_style: { line_color: BOUNDARY_COLOR, line_dash },
-        }))
+          { label: data_name, visible: show_boundaries, bounds: boundaries },
+          { label: compare_name, visible: show_compare, bounds: compare_pt.boundaries },
+        ].map(({ label, visible, bounds }, idx) => {
+          const color = idx ? COMPARE_COLOR : BOUNDARY_COLOR
+          const has_band = show_band && bounds.some((bound) => bound.sigma_p || bound.sigma_t)
+          return {
+            series_idx: n_marker_items + idx,
+            label,
+            visible,
+            display_style: {
+              line_color: color,
+              line_dash: idx ? COMPARE_DASH : undefined,
+              ...(has_band && {
+                symbol_type: `Square` as const,
+                symbol_color: color,
+                symbol_opacity: idx ? 1 : 0.35,
+                pattern: idx ? COMPARE_SWATCH_HATCH : undefined,
+              }),
+            },
+          }
+        })
       : []),
   ])
   const toggle_legend_item = (series_idx: number) => {
@@ -817,8 +851,15 @@
 <!-- data's and compare_data's lines and markers, keyed and classed apart -->
 {#snippet boundary_marks(shapes: ReturnType<typeof shape_boundary>[])}
   {#if show_band}
-    {#each shapes as { boundary, band, color } (boundary.id)}
-      {#if band}<path class="uncertainty-band" d={band} fill={color} />{/if}
+    {#each shapes as { boundary, band, color, compare } (boundary.id)}
+      {#if band}
+        <path
+          class="uncertainty-band"
+          d={band}
+          fill={compare ? compare_hatch.url : color}
+          stroke={color}
+        />
+      {/if}
     {/each}
   {/if}
   {#each shapes as shape (shape.boundary.id)}
@@ -922,6 +963,7 @@
 
     <!-- everything drawn over the axes stays inside the plot area; hover is hit-tested in
          code, so none of it takes pointer events -->
+    <defs><PatternDefs patterns={[compare_hatch]} /></defs>
     <g class="marks" clip-path="url(#{frame.clip_path_id})">
       <ZeroLines {frame} display={resolved_display} />
 
@@ -1140,17 +1182,28 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .compare {
-    opacity: var(--pt-compare-opacity, 0.6);
-    .compare-special-point {
-      fill: none;
-      stroke: var(--pt-special-point-color, #d32f2f);
-      stroke-width: 1.5;
-    }
-  }
   .uncertainty-band {
     fill-opacity: var(--pt-band-opacity, 0.2);
-    stroke: none;
+    stroke-width: 0.75;
+    stroke-opacity: 0.45;
+  }
+  /* currentColor is COMPARE_COLOR */
+  .compare {
+    color: var(--pt-compare-color, light-dark(#b45309, #fb923c));
+    opacity: var(--pt-compare-opacity, 0.9);
+    .uncertainty-band {
+      fill-opacity: 0.5;
+      stroke-opacity: 0.7;
+    }
+    /* hollow, but filled with the label halo so it stays clear over the hatching */
+    .compare-special-point {
+      fill: var(--pt-label-halo, light-dark(rgba(255, 255, 255, 0.75), rgba(0, 0, 0, 0.6)));
+      stroke: currentColor;
+      stroke-width: 1.5;
+    }
+    .special-error-bars {
+      stroke: currentColor;
+    }
   }
   .error-bars {
     fill: none;

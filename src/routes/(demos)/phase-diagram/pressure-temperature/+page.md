@@ -72,7 +72,7 @@ A water-like system with temperature on x (`swap_axes`), pressure on a log y axi
 
 ## Comparing Two Datasets
 
-`compare_data` ghosts a second diagram's boundaries, bands and special points (dotted, faded) over the first, e.g. a model's melting curves over experiment. It is converted to the first dataset's units and drawn in its window; the legend names both by their `title` (else `system`) and toggles each. The "model" here is the illustrative iron diagram shifted 4% colder, clearly synthetic.
+`compare_data` overlays a second diagram's boundaries, bands and special points on the first, e.g. a model's melting curves over experiment. They're drawn in one accent color (`--pt-compare-color`, amber by default): dotted lines, hollow markers and hatched bands, so where its bands overlap the data's solid ones each stays legible, also without telling colors apart. It is converted to the first dataset's units and drawn in its window; the legend names both by their `title` (else `system`), shows each one's line and band style, and toggles each. The "model" here is the illustrative iron diagram shifted 4% colder, clearly synthetic.
 
 ```svelte example
 <script lang="ts">
@@ -245,6 +245,6 @@ Every boundary must then separate exactly its two phases, so a face named agains
 
 ## Styling
 
-Theme it through CSS variables on the component or an ancestor: `--pt-region-opacity`, `--pt-region-lit-opacity`, `--pt-boundary-color`, `--pt-band-opacity`, `--pt-special-point-color`, `--pt-label-font-size`, `--pt-label-halo`, `--pt-pin-color` and `--pt-compare-opacity` (for `compare_data`), plus the frame's `--pt-phase-diagram-bg`, `--pt-phase-diagram-height` and other shared chart variables.
+Theme it through CSS variables on the component or an ancestor: `--pt-region-opacity`, `--pt-region-lit-opacity`, `--pt-boundary-color`, `--pt-band-opacity`, `--pt-special-point-color`, `--pt-label-font-size`, `--pt-label-halo`, `--pt-pin-color`, and `--pt-compare-color` and `--pt-compare-opacity` (for `compare_data`), plus the frame's `--pt-phase-diagram-bg`, `--pt-phase-diagram-height` and other shared chart variables.
 
 `PhaseLadder` reads `--phase-ladder-band-opacity`, `--phase-ladder-unknown-opacity`, `--phase-ladder-hatch-color`, `--phase-ladder-tick-color`, `--phase-ladder-reference-color`, `--phase-ladder-flag-color` (defaults to `--warning-color`), `--phase-ladder-grid-color`, `--phase-ladder-band-border`, `--phase-ladder-label-halo` and `--phase-ladder-axis-bg` (the sticky axis's background, defaults to `--page-bg`). Below 480 px wide, row labels move above their bands.
