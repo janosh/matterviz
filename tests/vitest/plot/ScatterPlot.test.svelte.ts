@@ -21,7 +21,6 @@ import * as scales from '#lib/plot/core/scales.ts'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
 import { SvelteSet } from 'svelte/reactivity'
 import { rgb } from 'd3-color'
-import { scaleSequentialLog } from 'd3-scale'
 import { interpolateViridis } from 'd3-scale-chromatic'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
@@ -3180,9 +3179,9 @@ describe(`ScatterPlot`, () => {
       ...bare,
     })
     const markers = [...plot.querySelectorAll<SVGPathElement>(`path.marker`)]
-    const expected_scale = scaleSequentialLog(interpolateViridis).domain([1, 100]).clamp(true)
+    // palette positions over the log range [1, 100]: 10 sits exactly halfway
     expect(markers.map(marker_fill)).toEqual(
-      values.map((value) => rgb(expected_scale(value)).formatHex()),
+      [0, 0, 0.5, 1].map((frac) => rgb(interpolateViridis(frac)).formatHex()),
     )
     expect(markers.map(marker_radius)).toEqual([2, 2, 6, 10])
     const tick_labels = plot.querySelectorAll(`.colorbar .tick-label`)

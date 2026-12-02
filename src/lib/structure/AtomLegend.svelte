@@ -12,9 +12,8 @@
   import { display_idx, ELEM_SYMBOLS } from '#lib/labels.ts'
   import { ColorBar } from '#lib/plot/index.ts'
   import { resolve_color_scale } from '#lib/plot/core/scales.ts'
-  import type { AnyStructure } from '#lib/structure/index.ts'
+  import { type AnyStructure, element_radius, site_base_radius } from '#lib/structure/index.ts'
   import { get_element_palette } from '#lib/structure/element-palette.svelte.ts'
-  import { element_radius, site_base_radius } from '#lib/structure/index.ts'
   import type { AtomColorMode } from '#lib/settings.ts'
   import type { AtomColorConfig, AtomPropertyColors } from '#lib/structure/atom-properties.ts'
   import {
@@ -93,11 +92,16 @@
   let show_property_legend = $derived(
     atom_color_config.mode !== `element` && property_colors?.colors.length,
   )
-  // Property mode has no fixed title — the key being colored by is the useful label
+  // Property mode has no fixed title — the key being colored by is the useful label, as a
+  // custom coloring's own label is
   let legend_title = $derived(
     (atom_color_config.mode === `property` && atom_color_config.property_key) ||
+      (atom_color_config.mode === `custom` && atom_color_config.label) ||
       titles[atom_color_config.mode as keyof typeof titles] ||
       ``,
+  )
+  let value_labels = $derived(
+    atom_color_config.mode === `custom` ? atom_color_config.value_labels : undefined,
   )
 
   // Dropdown state
@@ -119,10 +123,13 @@
     untrack(() => hidden_prop_vals.clear())
   })
 
-  // Format display values based on mode. Wyckoff orbit ids are `${multiplicity}${letter}|${element}`
-  // (see get_wyckoff_colors) and read as `Fe:4a` — the conventional-cell multiplicity, not a
-  // count of displayed atoms, which supercells and image atoms would inflate.
+  // Format display values based on mode. A custom coloring's value_labels name its values.
+  // Wyckoff orbit ids are `${multiplicity}${letter}|${element}` (see get_wyckoff_colors) and
+  // read as `Fe:4a` — the conventional-cell multiplicity, not a count of displayed atoms, which
+  // supercells and image atoms would inflate.
   const format_value = (val: number | string): string => {
+    const named = value_labels?.[String(val)]
+    if (named !== undefined) return named
     if (typeof val === `number`) return format_num(val, `.3~f`)
     if (!val.includes(`|`)) return val
     const [wyckoff, element] = val.split(`|`, 2)
@@ -525,19 +532,19 @@
         {/each}
       </div>
     {:else if atom_color_config.scale_type === `continuous` && property_colors}
+      {@const { color_scale } = resolve_color_scale(atom_color_config.color_scale, [
+        property_colors.min_value ?? 0,
+        property_colors.max_value ?? 0,
+      ])}
+      <!-- ticks at the ends of the range the gradient spans (a set value_range, else the data's) -->
       <div
         class="property-colorbar"
         title={legend_title}
         {@attach tooltip({ placement: `top` })}
       >
         <ColorBar
-          color_scale={resolve_color_scale(atom_color_config.color_scale, [
-            property_colors.min_value ?? 0,
-            property_colors.max_value ?? 0,
-          ]).color_scale}
-          tick_labels={Array.from(
-            new Set([property_colors.min_value ?? 0, property_colors.max_value ?? 0]),
-          )}
+          {color_scale}
+          tick_labels={Array.from(new Set(color_scale.value_range))}
           tick_side="secondary"
           bar_style="height: 10px; width: 100px;"
           wrapper_style="padding: 0; gap: 2px;"

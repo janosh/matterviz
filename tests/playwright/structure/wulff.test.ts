@@ -14,7 +14,7 @@ const open = async (page: Page, path: string) => {
 // the Area column (and so the slider under the cursor)
 for (const [query, slider_selector] of [
   [``, `.wulff-facet-editor tbody input[type=range]`],
-  [`?example=Rutile-type oxide vs Δμ_O (illustrative)`, `.delta-mu input`],
+  [`?example=Rutile-type oxide vs Δμ(O) (illustrative)`, `.delta-mu input`],
 ]) {
   test(`dragging ${slider_selector} leaves the table in place`, async ({ page }) => {
     await open(page, `/structure/wulff${query}`)
@@ -56,7 +56,7 @@ test(`the picked example and its edits sync to the URL and survive a reload`, as
   page,
 }) => {
   await open(page, `/structure/wulff`)
-  const oxide = `Rutile-type oxide vs Δμ_O (illustrative)`
+  const oxide = `Rutile-type oxide vs Δμ(O) (illustrative)`
   await page.locator(`.file-item`, { hasText: oxide }).click()
   const number = page.getByLabel(`Surface energy of {001} (number)`)
   await number.fill(`0.7`)

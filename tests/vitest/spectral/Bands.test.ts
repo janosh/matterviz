@@ -1,8 +1,12 @@
-import type { Vec2, Vec3 } from '#lib/math.ts'
+import { plot_color } from '#lib/colors/index.ts'
+import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import type { AxisRanges } from '#lib/plot/core/types.ts'
 import Bands from '#lib/spectral/Bands.svelte'
 import type * as helpers from '#lib/spectral/helpers.ts'
 import { build_point_metadata } from '#lib/spectral/helpers.ts'
+import type { ModelDeviation } from '#lib/spectral/experimental.ts'
+import type * as symmetry from '#lib/symmetry/analyze.ts'
+import { analyze_structure_symmetry } from '#lib/symmetry/analyze.ts'
 import type { BandsSpinMode, BaseBandStructure, FrequencyUnit } from '#lib/spectral/types.ts'
 import { type ComponentProps, flushSync, tick } from 'svelte'
 import { fromStore, writable } from 'svelte/store'
@@ -24,12 +28,17 @@ import {
   translate_of,
   expect_axis_titles_placed,
 } from '../setup.ts'
-import { cubic_matrix, make_crystal } from '../test-fixtures.ts'
+import { cubic_matrix, init_moyo_for_tests, make_crystal } from '../test-fixtures.ts'
 
 // spied on to count the per-point work that builds a band series, which a restyle skips
 vi.mock(`#lib/spectral/helpers.ts`, async (import_original) => {
   const actual = await import_original<typeof helpers>()
   return { ...actual, build_point_metadata: vi.fn(actual.build_point_metadata) }
+})
+// spied on to hold a superseded structure's symmetry analysis back past its successor's
+vi.mock(`#lib/symmetry/analyze.ts`, async (import_original) => {
+  const actual = await import_original<typeof symmetry>()
+  return { ...actual, analyze_structure_symmetry: vi.fn(actual.analyze_structure_symmetry) }
 })
 
 const base_band_structure: BaseBandStructure = {
@@ -108,7 +117,10 @@ const mount_plot = (props: Partial<ComponentProps<typeof Bands>>, width?: number
 describe(`Bands component`, () => {
   // the BZ popup lazily imports its 3D zone (three.js) on the first tick click; load it once
   // up front so the popup tests don't race that import against their timeouts under load
-  beforeAll(() => import(`#lib/brillouin/BrillouinZonePopup.svelte`))
+  // (and moyo for the measured points' symmetry analysis)
+  beforeAll(() =>
+    Promise.all([import(`#lib/brillouin/BrillouinZonePopup.svelte`), init_moyo_for_tests()]),
+  )
 
   it.each<{ name: string; props: ComponentProps<typeof Bands>; expected_line_count: number }>([
     {
@@ -236,6 +248,7 @@ describe(`Bands component`, () => {
     const tooltip = plot.querySelector(`.plot-tooltip`)
     expect(tooltip?.querySelector(`strong sub`)?.textContent).toBe(`1`)
     expect(tooltip?.textContent).toContain(`Phonon frequency: 0.5 THz`)
+    expect(tooltip?.textContent).not.toMatch(/[↑↓]/) // no spin channels to tell apart
     // as steep as A gets, though 20× flatter than B
     expect(tooltip?.textContent).toContain(`Dispersion: steep`)
   })
@@ -735,6 +748,290 @@ describe(`Bands component`, () => {
       notice && expect.stringContaining(notice),
     )
     expect(line_count()).toBeGreaterThan(0) // the bands stay
+  })
+
+  // Measured points on with_lattice's Γ→X (q 0..0.75 along x, x = 0..3): q/8 between band 0's
+  // 0 and 0.5 (exactly on it), [0, 1/4, 0] only on the path through a rotation, q = 1/2 nearer
+  // band 1 (1.8) than band 0 (1.0), and a point off the path
+  const experimental = {
+    label: `INS`,
+    qpoints: [
+      [0.125, 0, 0],
+      [0, 0.25, 0],
+      [0.5, 0, 0],
+      [0.3, 0.3, 0.3],
+    ] as Vec3[],
+    frequencies: [0.25, 1, 1.9, 5],
+    uncertainties: [0.05, 0.05, 0.1, 0.1],
+  }
+  const experimental_props = {
+    band_structs: { '': with_lattice },
+    experimental,
+    show_controls: false,
+    marker_renderer: `svg`,
+    point_tween: { duration: 0 },
+  } as const
+  const notice_text = (cls: string) =>
+    document.querySelector(`.${cls}`)?.textContent?.trim() ?? null
+  const legend_items = (plot: Element) =>
+    [...plot.querySelectorAll(`.legend-item`)].map(({ textContent }) => textContent?.trim())
+
+  it.each<[FrequencyUnit, string]>([
+    [`THz`, `RMS 0.0707 THz`],
+    // 0.0707107 THz × 4.13567 meV/THz
+    [`meV`, `RMS 0.292 meV`],
+  ])(
+    `experimental: markers with error bars, legend entry and RMS in %s`,
+    async (units, rms) => {
+      const state = { experimental_deviations: undefined as ModelDeviation[] | undefined }
+      const plot = await mount_plot(bind_props({ ...experimental_props, units }, state))
+      // the two on-path points (the rotated one needs a point group, the last lies off the path)
+      expect(plot.querySelectorAll(`path.marker`)).toHaveLength(2)
+      expect(line_count()).toBeGreaterThan(0)
+      expect(legend_items(plot)).toEqual([`Structure 1 · ${rms}`, `INS`])
+      expect(notice_text(`experimental-notice`)).toContain(
+        `2 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0, 0.25, 0], [0.3, 0.3, 0.3] (matched without point-group symmetry`,
+      )
+      // Δ in the data unit (THz) whatever the display unit: 0.25 − 0.25 and 1.8 − 1.9
+      const [deviation] = state.experimental_deviations ?? []
+      expect(deviation.deltas[0]).toBe(0) // 0.5 × (0 + 0.5) − 0.25, exact in binary
+      expect(Math.abs((deviation.deltas[1] ?? NaN) + 0.1)).toBeLessThan(1e-12)
+      expect(Math.abs((deviation.overall?.rms ?? NaN) - Math.sqrt(0.01 / 2))).toBeLessThan(
+        1e-12,
+      )
+    },
+  )
+
+  // [0.3, 0.3, 0] lies only on alt's Γ→K (its 2nd q-point: bands 0.5, 1.3, 2.1, 2.9), also
+  // where alt reduces it in another basis of one lattice (b_2' = b_1 + b_2: Γ→K is [0, ξ, 0])
+  // oxfmt-ignore
+  const skewed_alt = {
+    ...path_mismatch_structure,
+    qpoints: path_mismatch_structure.qpoints.map(({ label, frac_coords: [q_x, q_y, q_z] }) => ({ label, frac_coords: [q_x - q_y, q_y, q_z] as Vec3 })),
+    labels_dict: { GAMMA: [0, 0, 0] as Vec3, K: [0, 0.5, 0] as Vec3 },
+    recip_lattice: [[1, 0, 0], [1, 1, 0], [0, 0, 1]] as Matrix3x3,
+  }
+  it.each([
+    [`its own basis`, { ...path_mismatch_structure, recip_lattice: cubic_matrix(1) }],
+    [`a skewed basis`, skewed_alt],
+  ])(
+    `experimental: union mode lands points on segments only a later structure has (%s)`,
+    async (_desc, alt) => {
+      const state = { experimental_deviations: undefined as ModelDeviation[] | undefined }
+      const plot = await mount_plot(
+        bind_props(
+          {
+            ...experimental_props,
+            band_structs: { canonical: with_lattice, alt },
+            path_mode: `union` as const,
+            experimental: {
+              label: `INS`,
+              qpoints: [
+                [0.125, 0, 0],
+                [0, 0, 0.5],
+                [0.3, 0.3, 0],
+                [0.0625, 0, 0],
+              ] as Vec3[],
+              frequencies: [0.25, 9, 1.2, 0.125],
+            },
+          },
+          state,
+        ),
+      )
+      expect(plot.querySelectorAll(`path.marker`)).toHaveLength(3)
+      expect(notice_text(`experimental-notice`)).toContain(
+        `1 of 4 measured points of INS lie nowhere`,
+      )
+      // each model is measured on its own branch only: 0.25 − 0.25 and 0.125 − 0.125 on Γ→X, 1.3 −
+      // 1.2 on Γ→K, so the legend says how many points each RMS spans
+      const [canonical, alt_deviation] = state.experimental_deviations ?? []
+      expect(canonical.deltas.map((delta) => delta !== null)).toEqual([true, false, true])
+      expect(alt_deviation.deltas[0]).toBeNull()
+      expect(Math.abs((alt_deviation.deltas[1] ?? NaN) - 0.1)).toBeLessThan(1e-12)
+      expect(legend_items(plot)).toEqual([
+        `canonical · RMS 0 THz over 2 points`,
+        `alt · RMS 0.1 THz over 1 point`,
+        `INS`,
+      ])
+    },
+  )
+
+  // one band structure under two labels: its points land once, compared with both
+  it(`experimental: a band structure passed twice lands its points once`, async () => {
+    const state = { experimental_deviations: undefined as ModelDeviation[] | undefined }
+    const band_structs = { first: with_lattice, second: with_lattice }
+    const plot = await mount_plot(bind_props({ ...experimental_props, band_structs }, state))
+    expect(plot.querySelectorAll(`path.marker`)).toHaveLength(2)
+    const counts = state.experimental_deviations?.map(({ overall }) => overall?.count)
+    expect(counts).toEqual([2, 2])
+    // a measured point's tooltip keys each model's Δ to its band colour
+    const svg = plot_svg(plot)
+    svg.getBoundingClientRect = () => DOMRect.fromRect({ width: 400, height: 300 })
+    const point = marker_position(plot, 0)
+    svg.dispatchEvent(mouse(`mousemove`, { clientX: point.x, clientY: point.y }))
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    const keys = [...plot.querySelectorAll<HTMLElement>(`.plot-tooltip .color-key`)].map(
+      (key) => [key.textContent, key.style.getPropertyValue(`--key-color`)],
+    )
+    expect(keys).toEqual([
+      [`first`, plot_color(0)],
+      [`second`, plot_color(1)],
+    ])
+  })
+
+  // one model, or two side by side (with_lattice twice: equal Δ at each measured point)
+  it.each([
+    [1, { '': with_lattice }],
+    [2, { first: with_lattice, second: with_lattice }],
+  ])(
+    `experimental difference mode: ω_model − ω_exp of %i model(s) around a zero line`,
+    async (n_models, band_structs) => {
+      const plot = await mount_plot({
+        ...experimental_props,
+        band_structs,
+        experimental_mode: `difference`,
+        y_axis: { label: `Magnon energy` }, // names the dispersion, not its deviations
+      })
+      // no band lines, one marker per model and measured point on the path
+      expect(line_count()).toBe(0)
+      expect(plot.querySelectorAll(`path.marker`)).toHaveLength(2 * n_models)
+      const zero_y = Number(plot.querySelector(`.difference-zero-line`)?.getAttribute(`y1`))
+      expect(zero_y).toBeGreaterThan(0)
+      const [on_band, below] = [0, 1].map((idx) => marker_position(plot, idx))
+      // Δ = 0 sits on the zero line, Δ = −0.1 below it (larger pixel y)
+      expect(Math.abs(on_band.y - zero_y)).toBeLessThan(1e-9)
+      expect(below.y).toBeGreaterThan(zero_y + 1)
+      expect(plot.querySelector(`.y-axis`)?.textContent).toMatch(/ωmodel − ωexp \(THz\)/)
+      // the measured 1σ once, as a box around zero per measured point in one path, instead of
+      // an error bar on every model's marker
+      expect(plot.querySelectorAll(`path.error-bars`)).toHaveLength(0)
+      const bands = plot.querySelectorAll(`path.difference-sigma-band`)
+      expect(bands).toHaveLength(1)
+      const boxes = [
+        ...(bands[0].getAttribute(`d`) ?? ``).matchAll(
+          /M(?<left>[^,]+),(?<top>[^h]+)h(?<width>[^V]+)V(?<bottom>[^h]+)h/g,
+        ),
+      ].map(({ groups }) =>
+        Object.fromEntries(
+          Object.entries(groups ?? {}).map(([key, val]) => [key, Number(val)]),
+        ),
+      )
+      expect(boxes).toHaveLength(2)
+      const [{ left, top, width: box_width, bottom }, { top: wide_top }] = boxes
+      expect(Math.abs((top + bottom) / 2 - zero_y)).toBeLessThan(1e-9)
+      // σ = 0.05 and 0.1 THz: the second box twice as tall
+      expect(Math.abs((zero_y - wide_top) / (zero_y - top) - 2)).toBeLessThan(1e-9)
+      // the models' markers of one measured point sit side by side, `step` pixels apart around
+      // the point's own x (the box centre), at one y: an offset in pixels, not in the data
+      const step = (box_width - 8) / Math.max(1, n_models - 1)
+      if (n_models === 1) expect(step).toBe(0)
+      else expect(step > 0 && step <= 5).toBe(true)
+      const group = Array.from({ length: n_models }, (_, model_idx) =>
+        marker_position(plot, 2 * model_idx),
+      )
+      for (const [rank, { x, y }] of group.entries()) {
+        const expected_x = left + box_width / 2 + (rank - (n_models - 1) / 2) * step
+        expect(Math.abs(x - expected_x)).toBeLessThan(1e-9)
+        expect(y).toBe(on_band.y)
+      }
+    },
+  )
+
+  // oxfmt-ignore
+  it.each<[string, Partial<ComponentProps<typeof Bands>>, string]>([
+    [`no lattice`, { band_structs: { '': base_band_structure } }, `INS: needs a reciprocal lattice`],
+    [`a conventional cell without a structure`, { experimental: { ...experimental, cell: `conventional` } }, `INS: cell 'conventional' needs a structure to analyze`],
+    [`ragged frequencies`, { experimental: { ...experimental, frequencies: [1] } }, `INS: frequencies must be 4 finite numbers`],
+    [`no label`, { experimental: { ...experimental, label: undefined } as never }, `experimental: label must be a string`],
+    [`a structure in another frame`, { structure: make_crystal(3, [[`Cu`, [0, 0, 0]]]) }, `INS: The conventional cell is not integer`],
+    [`a failed symmetry analysis`, { structure: make_crystal(2 * Math.PI, []) }, `INS: symmetry analysis failed`],
+  ])(`experimental: none for %s`, async (_desc, props, notice) => {
+    // the dispersion, not an empty difference plot
+    const plot = await mount_plot({ ...experimental_props, experimental_mode: `difference`, ...props })
+    await vi.waitFor(() => expect(notice_text(`experimental-error`)).toContain(notice))
+    expect(plot.querySelectorAll(`path.marker`)).toHaveLength(0)
+    expect(line_count()).toBeGreaterThan(0) // the bands stay
+  })
+
+  // with_lattice's reciprocal lattice is the identity, that of a cubic cell of edge 2π. While
+  // a swapped-in structure is analyzed, its predecessor's outcome is not reused, and a
+  // superseded analysis landing late is dropped.
+  it(`experimental: structures swapped while their symmetry is analyzed`, async () => {
+    const current = fromStore(writable(make_crystal(3, [[`Cu`, [0, 0, 0]]])))
+    const plot = await mount_plot({
+      ...experimental_props,
+      get structure() {
+        return current.current
+      },
+    })
+    const markers = () => plot.querySelectorAll(`path.marker`)
+    await vi.waitFor(() => expect(notice_text(`experimental-error`)).toContain(`not integer`))
+    // hold the next analysis back
+    const analyze = vi.mocked(analyze_structure_symmetry)
+    const actual = analyze.getMockImplementation()
+    if (!actual) throw new Error(`analyze_structure_symmetry is not spied on`)
+    let release_held = () => {}
+    analyze.mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => (release_held = resolve))
+      return actual(...args)
+    })
+    current.current = make_crystal(2 * Math.PI, [[`Cu`, [0, 0, 0]]])
+    flushSync()
+    expect(markers()).toHaveLength(0)
+    expect(notice_text(`experimental-error`)).toBeNull()
+    current.current = make_crystal(2 * Math.PI, [[`Cu`, [0, 0, 0]]])
+    flushSync()
+    await vi.waitFor(() => expect(markers()).toHaveLength(4))
+    release_held()
+    await new Promise((resolve) => setTimeout(resolve, 50)) // the held analysis has settled
+    expect(markers()).toHaveLength(4)
+    expect(notice_text(`experimental-error`)).toBeNull()
+  })
+
+  // the structure's point group (moyo, loaded on demand) brings [0, 1/4, 0] onto Γ→X, twice:
+  // at [1/4, 0, 0] and, as the path runs past the zone boundary to 3/4 ≡ -1/4, at its end
+  it(`experimental: a structure's symmetry matches rotated q-points`, async () => {
+    const plot = await mount_plot({
+      ...experimental_props,
+      band_structs: { '': base_band_structure },
+      structure: make_crystal(1, [[`Cu`, [0, 0, 0]]]),
+    })
+    await vi.waitFor(() => expect(plot.querySelectorAll(`path.marker`)).toHaveLength(4))
+    const xs = [0, 1, 2, 3]
+      .map((idx) => marker_position(plot, idx).x)
+      .toSorted((lhs, rhs) => lhs - rhs)
+    const x_scale = (xs[3] - xs[0]) / (3 - 0.5) // markers at x 0.5, 1, 2 and 3
+    expect(xs.map((px) => Number(((px - xs[0]) / x_scale + 0.5).toFixed(9)))).toEqual([
+      0.5, 1, 2, 3,
+    ])
+    expect(notice_text(`experimental-notice`)).toBe(
+      `1 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0.3, 0.3, 0.3]`,
+    )
+  })
+
+  // [0, 1/4, 0] lands only through a rotation (twice, as above), [-1/8, 0, 0] only as -q (or
+  // through inversion), [1/2, 0, 0] as given, [0.3, 0.3, 0.3] never. symmetry `none` keeps q as
+  // given only, and without a conventional cell never asks for the structure's symmetry.
+  // oxfmt-ignore
+  it.each<[string, `crystal` | `none` | undefined, boolean, number, string, boolean]>([
+    [`crystal (default) with a structure`, undefined, true, 4, `1 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0.3, 0.3, 0.3]`, true],
+    [`crystal without a structure`, `crystal`, false, 2, `2 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0, 0.25, 0], [0.3, 0.3, 0.3] (matched without point-group symmetry`, false],
+    [`none with a structure`, `none`, true, 1, `3 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0, 0.25, 0], [−0.125, 0, 0], [0.3, 0.3, 0.3]`, false],
+  ])(`experimental: symmetry %s`, async (_desc, symmetry, with_structure, n_markers, notice, analyzed) => {
+    const analyze = vi.mocked(analyze_structure_symmetry)
+    const n_calls = analyze.mock.calls.length
+    const qpoints: Vec3[] = [[0, 0.25, 0], [-0.125, 0, 0], [0.5, 0, 0], [0.3, 0.3, 0.3]]
+    const plot = await mount_plot({
+      ...experimental_props,
+      // the structure's lattice or with_lattice's places the q-points
+      ...(with_structure
+        ? { band_structs: { '': base_band_structure }, structure: make_crystal(1, [[`Cu`, [0, 0, 0]]]) }
+        : { band_structs: { '': with_lattice } }),
+      experimental: { ...experimental, qpoints, ...(symmetry && { symmetry }) },
+    })
+    await vi.waitFor(() => expect(notice_text(`experimental-notice`)).toContain(notice))
+    expect(plot.querySelectorAll(`path.marker`)).toHaveLength(n_markers)
+    expect(analyze.mock.calls.length > n_calls).toBe(analyzed)
   })
 
   // A q mesh's markers redraw on every frame of a sweep: one canvas instead of a component each

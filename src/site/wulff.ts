@@ -75,8 +75,8 @@ export const wulff_examples: WulffExample[] = [
 // cell. Stoichiometric terminations keep their γ, an O-terminated (001) (slope < 0: excess O)
 // wins under O-rich conditions (Δμ_O = 0) and a reduced (111) (slope > 0) under O-poor ones.
 export const oxide_example = {
-  label: `Rutile-type oxide vs Δμ_O (illustrative)`,
-  description: `Made-up γ(Δμ_O) = γ₀ + slope·Δμ_O on rutile's cell (a = 4.594, c = 2.959 Å): drag Δμ_O from O-rich (0) to O-poor (-3 eV) to trade the O-terminated {001} caps for reduced {111} ones`,
+  label: `Rutile-type oxide vs Δμ(O) (illustrative)`,
+  description: `Made-up γ(Δμ(O)) = γ₀ + slope·Δμ(O) on rutile's cell (a = 4.594, c = 2.959 Å): drag Δμ(O) from O-rich (0) to O-poor (-3 eV) to trade the O-terminated {001} caps for reduced {111} ones`,
   lattice: cell_to_lattice_matrix(4.594, 4.594, 2.959, 90, 90, 90),
   // oxfmt-ignore
   facets: [

@@ -1972,11 +1972,27 @@ describe(`bond_neighbor_summary`, () => {
   const bonds = [bond(0, 1), bond(0, 2), bond(3, 0)]
 
   test.each([
-    [`counts by element, alphabetical`, 0, molecule, `3 (N: 2, O: 1)`],
-    [`second-end site`, 3, molecule, `1 (C: 1)`],
-    [`missing structure marks elements unknown`, 1, undefined, `1 (?: 1)`],
+    [
+      `counts by element, alphabetical`,
+      0,
+      molecule,
+      {
+        count: 3,
+        by_element: [
+          [`N`, 2],
+          [`O`, 1],
+        ],
+      },
+    ],
+    [`second-end site`, 3, molecule, { count: 1, by_element: [[`C`, 1]] }],
+    [
+      `missing structure marks elements unknown`,
+      1,
+      undefined,
+      { count: 1, by_element: [[`?`, 1]] },
+    ],
     [`unbonded site`, 4, molecule, null],
   ])(`%s`, (_label, site_idx, structure, expected) => {
-    expect(bond_neighbor_summary(bonds, site_idx, structure)).toBe(expected)
+    expect(bond_neighbor_summary(bonds, site_idx, structure)).toEqual(expected)
   })
 })

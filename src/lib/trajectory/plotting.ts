@@ -9,7 +9,12 @@ import {
   trajectory_property_config,
 } from '#lib/labels.ts'
 import type { TrajPropertyConfig } from '#lib/labels.ts'
-import { first_non_increasing_index, get_coefficient_of_variation, mean } from '#lib/math.ts'
+import {
+  first_non_increasing_index,
+  get_coefficient_of_variation,
+  mean,
+  sample_std,
+} from '#lib/math.ts'
 import {
   axis_group_key,
   axis_labels as get_axis_labels,
@@ -375,11 +380,66 @@ export function summarize_properties(
   })
 }
 
+// A property's key as the rows spell it and its samples, matched case- and separator-
+// insensitively (`Temperature` for `temperature`), or undefined when no row carries it
+export function find_property(rows: readonly TrajectoryMetadata[], key: string) {
+  const target = normalize_property_key(key)
+  for (const entry of cached_properties(rows).all)
+    if (normalize_property_key(entry[0]) === target) return entry
+  return undefined
+}
+
+export interface PlateauEstimate {
+  mean: number
+  // sample standard deviation σ of the tail: its spread, not the uncertainty of the mean
+  // (successive MD frames are correlated)
+  std: number
+  n_samples: number
+  first_frame: number // 0-based frame number the tail starts at
+}
+
+// Mean ± std of a property over the last `tail_fraction` of its frame range: the temperature an
+// NPH solid-liquid coexistence run settles onto (the model's melting point), or any other
+// quantity's equilibrated plateau. `key` matches case- and separator-insensitively
+// (`Temperature`, `temperature`). null when the rows lack it or the tail holds < 2 samples.
+export function plateau_estimate(
+  rows: readonly TrajectoryMetadata[],
+  key: string,
+  tail_fraction = 0.25,
+): PlateauEstimate | null {
+  if (!(tail_fraction > 0 && tail_fraction <= 1)) {
+    throw new Error(`plateau_estimate: tail_fraction must lie in (0, 1], got ${tail_fraction}`)
+  }
+  const found = find_property(rows, key)
+  if (!found) return null
+  const { values, frame_indices } = found[1]
+  let [first, last] = [Infinity, -Infinity]
+  for (const frame of frame_indices)
+    [first, last] = [Math.min(first, frame), Math.max(last, frame)]
+  const start = last - tail_fraction * (last - first)
+  const tail = values.filter(
+    (value, idx) => frame_indices[idx] >= start && Number.isFinite(value),
+  )
+  if (tail.length < 2) return null
+  return {
+    mean: mean(tail),
+    std: sample_std(tail),
+    n_samples: tail.length,
+    first_frame: Math.ceil(start),
+  }
+}
+
+// A property's config, matched exactly, else case-insensitively (Energy -> energy)
+export const property_config_for = (
+  key: string,
+  property_config: Record<string, TrajPropertyConfig>,
+): TrajPropertyConfig | undefined => property_config[key] ?? property_config[key.toLowerCase()]
+
 export function extract_label_and_unit(
   key: string,
   property_config: Record<string, TrajPropertyConfig>,
 ): { clean_label: string; unit: string; axis_group?: string } {
-  const config = property_config[key] || property_config[key.toLowerCase()]
+  const config = property_config_for(key, property_config)
   return config
     ? { clean_label: config.label, unit: config.unit, axis_group: config.axis_group }
     : { clean_label: humanize(key), unit: `` }
@@ -551,6 +611,30 @@ export const generate_axis_scale_types = (plot_series: DataSeries[]) =>
     can_use_log_scale: (series) => series.axis_group === SCF_AXIS_GROUP,
     is_visible: series_is_visible,
   })
+
+// A y axis whose visible series all have a fixed range in the property config (a fraction's
+// [0, 1]) spans the union of those ranges instead of the data; others stay auto (undefined)
+export function generate_axis_ranges(
+  plot_series: readonly DataSeries[],
+  property_config: Record<string, TrajPropertyConfig> = trajectory_property_config,
+): Record<`y` | `y2`, [number, number] | undefined> {
+  const range_for = (axis: `y` | `y2`): [number, number] | undefined => {
+    let range: [number, number] | undefined
+    for (const series of plot_series) {
+      if (!series_is_visible(series) || (series.y_axis ?? `y`) !== axis) continue
+      const { metadata } = series
+      const key = metadata && !Array.isArray(metadata) ? metadata.property_key : undefined
+      const fixed =
+        typeof key === `string` ? property_config_for(key, property_config)?.range : undefined
+      if (!fixed) return undefined
+      range = range
+        ? [Math.min(range[0], fixed[0]), Math.max(range[1], fixed[1])]
+        : [fixed[0], fixed[1]]
+    }
+    return range
+  }
+  return { y: range_for(`y`), y2: range_for(`y2`) }
+}
 
 // Last sampling per source y array, reused while x, raw_y, limit and color also match: legend
 // toggles rebuild series objects around the same arrays, so they resample nothing

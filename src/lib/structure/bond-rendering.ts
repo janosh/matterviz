@@ -144,12 +144,13 @@ export function bond_neighbors(bonds: BondData, site_idx: number): number[] {
   return neighbors
 }
 
-// Hovered site's bonded neighbours for the tooltip, e.g. `3 (N: 2, O: 1)`; null when none
+// Hovered site's bonded neighbours for the tooltip: their count and per-element counts in
+// alphabetical order, which it shows as `3 (N: 2, O: 1)`; null when none
 export function bond_neighbor_summary(
   bonds: BondData,
   site_idx: number,
   structure: AnyStructure | undefined,
-): string | null {
+): { count: number; by_element: [string, number][] } | null {
   const neighbors = bond_neighbors(bonds, site_idx)
   if (neighbors.length === 0) return null
   const counts: Record<string, number> = {}
@@ -157,10 +158,10 @@ export function bond_neighbor_summary(
     const element = get_site(structure, neighbor_idx)?.species[0]?.element ?? `?`
     counts[element] = (counts[element] ?? 0) + 1
   }
-  const parts = Object.entries(counts)
-    .toSorted(([elem_a], [elem_b]) => elem_a.localeCompare(elem_b))
-    .map(([elem, count]) => `${elem}: ${count}`)
-  return `${neighbors.length} (${parts.join(`, `)})`
+  const by_element = Object.entries(counts).toSorted(([elem_a], [elem_b]) =>
+    elem_a.localeCompare(elem_b),
+  )
+  return { count: neighbors.length, by_element }
 }
 
 export const instance_count_for_order = (order: BondOrder | undefined): number =>

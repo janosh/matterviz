@@ -5,8 +5,7 @@ import AtomLegend from '#lib/structure/AtomLegend.svelte'
 import type { AtomColorConfig, AtomPropertyColors } from '#lib/structure/atom-properties.ts'
 import { DEFAULT_ATOM_COLOR_CONFIG } from '#lib/structure/atom-properties.ts'
 import { element_radius } from '#lib/structure/index.ts'
-import type { ComponentProps } from 'svelte'
-import { mount, tick, unmount } from 'svelte'
+import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
 import { afterEach, describe, expect, onTestFinished, test } from 'vite-plus/test'
 import { bind_props, dismiss_popover, doc_query, query, set_input } from '../setup.ts'
@@ -336,24 +335,58 @@ describe(`AtomLegend Component`, () => {
       expect(pressed_state()).toEqual([`false`, `Hide 2`])
     })
 
-    test(`renders continuous gradient for non-integer numeric values`, () => {
+    // A custom coloring's label titles the legend and its value_labels name the segments (local
+    // order's solid/liquid label read as bare 0 and 1 chips); unnamed values keep their number
+    test(`custom label and value_labels name the legend and its segments`, async () => {
       mount_legend({
         atom_color_config: {
           mode: `custom`,
           scale_type: `continuous`,
-          color_fn: () => `#000000`,
+          color_fn: () => 0,
+          label: `Local order (solid / liquid)`,
+          value_labels: { 0: `Liquid`, 1: `Solid` },
         },
-        property_colors: prop_colors([0.5, 2.5]),
+        property_colors: prop_colors([0, 1, 2], [`#b2182b`, `#2166ac`, `#999999`]),
+        hidden_prop_vals: new Set<string | number>(),
       })
-
-      expect(document.querySelector(`.discrete-colorbar`)).toBeNull()
-      expect(doc_query(`.colorbar .bar`)).toBeInstanceOf(HTMLElement)
-      // min/max become the gradient's tick labels
-      const tick_labels = [...document.querySelectorAll(`.colorbar .tick-label`)].map(
-        (label) => label.textContent,
+      expect(doc_query(`.property-legend h4.legend-header`).textContent).toBe(
+        `Local order (solid / liquid)`,
       )
-      expect(tick_labels).toEqual([`0.5`, `2.5`])
+      const segments = [...document.querySelectorAll<HTMLElement>(`.discrete-segment`)]
+      expect(segments.map((seg) => seg.textContent?.trim())).toEqual([`Liquid`, `Solid`, `2`])
+      segments[1].click()
+      await tick()
+      expect(segments[1].getAttribute(`aria-label`)).toBe(`Show Solid`)
     })
+
+    // The ticks label the range the gradient spans: the data's min/max, unless the scale fixes
+    // a value_range (local order's q̄6 ramp spans [0.1, 0.5] whatever a frame holds)
+    test.each([
+      [undefined, [`0.5`, `2.5`]],
+      [{ scheme: `interpolateViridis`, value_range: [0.1, 0.5] }, [`0.1`, `0.5`]],
+    ] as const)(
+      `renders a continuous gradient for non-integer values, scale %o`,
+      (color_scale, ticks) => {
+        mount_legend({
+          atom_color_config: {
+            mode: `custom`,
+            scale_type: `continuous`,
+            color_fn: () => `#000000`,
+            ...(color_scale && {
+              color_scale: { ...color_scale, value_range: [...color_scale.value_range] },
+            }),
+          },
+          property_colors: prop_colors([0.5, 2.5]),
+        })
+
+        expect(document.querySelector(`.discrete-colorbar`)).toBeNull()
+        expect(doc_query(`.colorbar .bar`)).toBeInstanceOf(HTMLElement)
+        const tick_labels = [...document.querySelectorAll(`.colorbar .tick-label`)].map(
+          (label) => label.textContent,
+        )
+        expect(tick_labels).toEqual(ticks)
+      },
+    )
 
     // MAX_DISCRETE_SEGMENTS = 20: beyond it the segmented bar would be unreadable
     test.each([

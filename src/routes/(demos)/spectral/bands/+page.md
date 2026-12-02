@@ -91,6 +91,167 @@ For gapped electronic structures, `Bands` automatically annotates VBM/CBM and th
 <Bands {band_structs} show_controls controls_open />
 ```
 
+### Measured Dispersions (Inelastic Neutron Scattering)
+
+Pass `experimental` to overlay measured points $(q, \omega, \sigma)$ with error bars, e.g. phonon dispersions from inelastic neutron scattering. q-points may be given in the band structure's cell, the conventional cell of `structure` (`cell: 'conventional'`) or any other via a matrix, and land on the path through the crystal's point group: `[ξ, 0, 0]` data below meet a Γ→X that runs along `[0, ξ, 0]`. Points that land nowhere are dropped with a notice. Each model's RMS deviation joins its legend label, `experimental_mode="difference"` (or Measured under Path in the controls) plots $\omega_\text{model} - \omega_\text{exp}$ around a zero line, and `bind:experimental_deviations` hands out the per-stretch RMS for tables.
+
+The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ→X and Γ→L with seeded Gaussian noise, written along `[ξ, 0, 0]` and `[ξ, ξ, −ξ]` of the conventional cubic cell in meV. They are not experimental data.
+
+```svelte example
+<script lang="ts">
+  import { Bands } from 'matterviz'
+  import type { ExperimentalDispersion, ModelDeviation } from 'matterviz'
+  import { mul_3x3_vec3, type Matrix3x3, type Vec3 } from 'matterviz/math'
+  import { format_num } from 'svelte-widgets/format'
+  import { box_muller, seeded_rng } from '#site/histogram-data.ts'
+  import { phonon_method_label } from '#site/phonons/fixtures.ts'
+  import { phonon_bands, phonon_data } from '#site/phonons/index.ts'
+
+  const material = 'mp-2758-Sr4Se4'
+  const band_structs = Object.fromEntries(
+    ['pbe', 'chgnet-v0.3.0', 'm3gnet', 'mace-y7uhwpje'].map((method) => {
+      const key = `${material}-${method}`
+      return [phonon_method_label(material, key), phonon_bands[key]]
+    }),
+  )
+  const pbe = phonon_bands[`${material}-pbe`]
+  const structure = phonon_data[`${material}-pbe`].structure
+
+  // SYNTHETIC "measurement": PBE + seeded noise (σ = 0.05 THz + 2 %), every 10th q-point
+  const rng = seeded_rng(42)
+  const thz_to_mev = 4.135667696
+  // conventional fcc cell in SC's primitive basis (a_conv = P·a): f_conv = P·f_prim
+  const conv: Matrix3x3 = [
+    [-1, 1, 1],
+    [1, -1, 1],
+    [1, 1, -1],
+  ]
+  const synthetic: ExperimentalDispersion = {
+    label: 'Synthetic INS (PBE + noise)',
+    qpoints: [],
+    frequencies: [],
+    uncertainties: [],
+    unit: 'meV',
+    cell: 'conventional',
+  }
+  for (const [start, end, rewrite] of [
+    [0, 100, ([q_x, q_y, q_z]: Vec3): Vec3 => [q_y, q_x, q_z]], // Γ→X: [0, ξ, 0] as [ξ, 0, 0]
+    [303, 403, ([q_x, q_y, q_z]: Vec3): Vec3 => [q_x, q_y, -q_z]], // Γ→L: [ξ, ξ, ξ] as [ξ, ξ, −ξ]
+  ] as const) {
+    for (let q_idx = start + 10; q_idx <= end; q_idx += 10) {
+      const qpoint = rewrite(mul_3x3_vec3(conv, pbe.qpoints[q_idx].frac_coords))
+      for (const band of pbe.bands) {
+        const sigma = 0.05 + 0.02 * band[q_idx]
+        synthetic.qpoints.push(qpoint)
+        synthetic.frequencies.push(box_muller(band[q_idx], sigma, rng) * thz_to_mev)
+        synthetic.uncertainties?.push(sigma * thz_to_mev)
+      }
+    }
+  }
+
+  let experimental_deviations = $state<ModelDeviation[]>()
+</script>
+
+<Bands
+  {band_structs}
+  {structure}
+  experimental={synthetic}
+  bind:experimental_deviations
+  units="meV"
+  path_mode="intersection"
+  show_controls
+/>
+{#if experimental_deviations}
+  <table>
+    <thead><tr><th>Model</th><th>Γ→X RMS</th><th>Γ→L RMS</th><th>All RMS</th></tr></thead>
+    <tbody>
+      {#each experimental_deviations as { label, segments, overall } (label)}
+        <tr>
+          <td>{label}</td>
+          {#each [segments.GAMMA_X, segments.GAMMA_L, overall] as rms, idx (idx)}
+            <td
+              >{rms
+                ? `${format_num(rms.rms * thz_to_mev, '.2f')} meV (${rms.count})`
+                : '–'}</td
+            >
+          {/each}
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+{/if}
+```
+
+#### Non-Reciprocal Magnons (`symmetry: 'none'`)
+
+A Dzyaloshinskii–Moriya interaction makes magnons non-reciprocal: for a field-polarized ferromagnetic chain, linear spin-wave theory gives $\omega(q) = 2JS(1 - \cos qa) + 2DS \sin qa + g\mu_\mathrm{B} B$, so $\omega(q) \neq \omega(-q)$. `symmetry: 'none'` keeps each point at its own $q$, where only the model with DMI fits; the default `'crystal'` would also land it at $-q$, reading the dispersion's own asymmetry as model error. The points are again **synthetic** (the DMI model plus seeded noise).
+
+```svelte example
+<script lang="ts">
+  import { Bands } from 'matterviz'
+  import type { BaseBandStructure, ExperimentalDispersion } from 'matterviz'
+  import { box_muller, seeded_rng } from '#site/histogram-data.ts'
+
+  // meV: J = 1, D/J = 0.2, S = 1, g = 2, B = 1 T
+  const [exchange, spin, zeeman, sigma] = [1, 1, 0.1158, 0.05]
+  const thz_to_mev = 4.135667696
+  const omega = (xi: number, dmi: number) =>
+    2 * exchange * spin * (1 - Math.cos(2 * Math.PI * xi)) +
+    2 * dmi * spin * Math.sin(2 * Math.PI * xi) +
+    zeeman
+  // −X → Γ → X of a chain along x (a = 4 Å), Γ repeated at the joint of the two branches
+  const n_steps = 50
+  const path_xi = [-0.5, 0].flatMap((start) =>
+    Array.from({ length: n_steps + 1 }, (_, idx) => start + idx / (2 * n_steps)),
+  )
+  const recip = (2 * Math.PI) / 4
+  const spin_waves = (dmi: number): BaseBandStructure => ({
+    type: 'phonon', // bosonic modes in THz, shown in meV
+    qpoints: path_xi.map((xi) => ({
+      label: xi === 0 ? 'Γ' : xi === -0.5 ? '−X' : xi === 0.5 ? 'X' : null,
+      frac_coords: [xi, 0, 0],
+    })),
+    branches: [
+      { start_index: 0, end_index: n_steps, name: '−X-Γ' },
+      { start_index: n_steps + 1, end_index: 2 * n_steps + 1, name: 'Γ-X' },
+    ],
+    labels_dict: { '−X': [-0.5, 0, 0], Γ: [0, 0, 0], X: [0.5, 0, 0] },
+    distance: path_xi.map((xi) => (xi + 0.5) * recip),
+    nb_bands: 1,
+    bands: [path_xi.map((xi) => omega(xi, dmi) / thz_to_mev)], // data unit: THz
+    recip_lattice: [
+      [recip, 0, 0],
+      [0, recip, 0],
+      [0, 0, recip],
+    ],
+  })
+  const band_structs = {
+    'With DMI (D/J = 0.2)': spin_waves(0.2),
+    'Heisenberg (D = 0)': spin_waves(0),
+  }
+
+  // SYNTHETIC "measurement": the DMI model + seeded noise at ξ = −0.45 … 0.45
+  const rng = seeded_rng(7)
+  const measured_xi = Array.from({ length: 19 }, (_, idx) => (idx - 9) / 20)
+  const magnons: ExperimentalDispersion = {
+    label: 'Synthetic INS',
+    qpoints: measured_xi.map((xi) => [xi, 0, 0]),
+    frequencies: measured_xi.map((xi) => box_muller(omega(xi, 0.2), sigma, rng)),
+    uncertainties: measured_xi.map(() => sigma),
+    unit: 'meV',
+    symmetry: 'none',
+  }
+</script>
+
+<Bands
+  {band_structs}
+  experimental={magnons}
+  units="meV"
+  y_axis={{ label: 'Magnon energy (meV)' }}
+  show_controls
+/>
+```
+
 ### Path Alignment Modes (`strict`, `intersection`, `union`)
 
 When comparing multiple structures, `path_mode="strict"` (the default) fails fast if symmetry-path segments do not match exactly.
@@ -252,4 +413,4 @@ The `Bands` component automatically detects and handles:
 | Pymatgen Phonon     | `@class: "PhononBandStructureSymmLine"`, `qpoints`, `bands` (array), `lattice_rec` | Pymatgen phonon band structure (phonopy-convention `recip_lattice`, no 2π, is accepted too and scaled) |
 | Native matterviz    | `qpoints`, `bands` (array), `branches`, `distance`                                 | Internal matterviz format                                                                              |
 
-Pymatgen inputs need the reciprocal lattice because k-path distances are measured in Cartesian reciprocal space (`|Mᵀ·Δq|`, like pymatgen and phonopy); the native format carries precomputed `distance` values instead. A pymatgen-shaped input without `lattice_rec.matrix` (or `recip_lattice.matrix`) is rejected with an error naming the missing key, which `Bands` shows in place of the plot.
+Pymatgen inputs need the reciprocal lattice because k-path distances are measured in Cartesian reciprocal space ($\lvert M^\mathsf{T} \Delta q \rvert$, like pymatgen and phonopy); the native format carries precomputed `distance` values instead. A pymatgen-shaped input without `lattice_rec.matrix` (or `recip_lattice.matrix`) is rejected with an error naming the missing key, which `Bands` shows in place of the plot.

@@ -30,7 +30,7 @@ import {
   tick_label_format,
 } from '#lib/plot/core/scales.ts'
 import type { TicksOption } from '#lib/plot/core/scales.ts'
-import type { ColorScale, ScaleType } from '#lib/plot/core/types.ts'
+import type { ColorScale, ColorScaleConfig, ScaleType } from '#lib/plot/core/types.ts'
 import {
   get_arcsinh_threshold,
   get_scale_type_name,
@@ -1164,7 +1164,7 @@ describe(`scales`, () => {
     [[-5, 50], `mixed sign`],
   ] as [Vec2, string][])(`log color scale stays renderable over %j (%s)`, (values) => {
     const { color_fn } = resolve_color_scale({ type: `log` }, values)
-    for (const val of [0, 1, Math.max(values[1], 1), 1e6])
+    for (const val of [-1, 0, 1, Math.max(values[1], 1), 1e6])
       expect(color_fn(val)).toMatch(/^#[0-9a-f]{6}$/)
   })
 })
@@ -1208,6 +1208,74 @@ test.each([`linear`, `log`, `arcsinh`] as const)(
   },
 )
 
+// midpoint takes the palette center, each side spread over its own half (piecewise linear in
+// the type's spacing), and a midpoint past a range end leaves the range on one half. NaN marks
+// an unmapped value, which gets no color (not RdBu's NaN color, black).
+test.each<[ColorScaleConfig, Vec2, number, number]>([
+  [{ midpoint: 0 }, [-50, 200], -50, 0],
+  [{ midpoint: 0 }, [-50, 200], -25, 0.25],
+  [{ midpoint: 0 }, [-50, 200], 0, 0.5],
+  [{ midpoint: 0 }, [-50, 200], 100, 0.75],
+  [{ midpoint: 0 }, [-50, 200], 200, 1],
+  [{ midpoint: 0 }, [-50, 200], -1e3, 0], // clamped
+  [{}, [200, -50], -Infinity, 1], // infinities clamp too
+  [{ type: `log` }, [0.1, 100], Infinity, 1],
+  [{ midpoint: 0 }, [200, -50], 100, 0.25], // descending runs the palette backwards
+  [{ midpoint: 0 }, [50, 150], 50, 2 / 3], // range 0.5 widths above the midpoint
+  [{ midpoint: 0 }, [50, 150], 150, 1],
+  [{ midpoint: 0 }, [-150, -50], -50, 1 / 3],
+  // a collapsed range: each side of the midpoint takes its palette end
+  [{ midpoint: 0 }, [100, 100], 100, 1],
+  [{ midpoint: 0 }, [100, 100], -5, 0],
+  [{ midpoint: 0 }, [100, 100], 0, 0.5],
+  [{ type: `arcsinh`, midpoint: 0 }, [1, 1], NaN, NaN],
+  [{}, [100, 100], -Infinity, 0.5], // without a midpoint, every value mid-palette
+  [{}, [0, NaN], 1, NaN], // a NaN range end maps nothing
+  [{ symmetric: true }, [-50, 200], -50, 0.375], // range [-200, 200]
+  [{ symmetric: true, midpoint: 10 }, [-50, 200], 10, 0.5],
+  [{ type: `arcsinh`, symmetric: true }, [-50, 200], 0, 0.5],
+  // ratio data: 1 sits a third up the log range [0.1, 100], 10 halfway up the upper half
+  [{ type: `log`, midpoint: 1 }, [0.1, 100], 1, 0.5],
+  [{ type: `log`, midpoint: 1 }, [0.1, 100], 10, 0.75],
+  [{ type: `log`, midpoint: 1 }, [0.1, 100], 0, NaN],
+  [{ type: `log` }, [0.1, 100], -1, NaN], // no log image
+  [{}, [-1, 1], NaN, NaN],
+])(`resolve_color_scale(%j over %j).position(%d) = %d`, (config, data, value, expected) => {
+  const scale = resolve_color_scale({ scheme: `interpolateRdBu`, ...config }, data)
+  const pos = scale.position(value)
+  // 1e-12 absorbs the log/asinh round-off (~1e-16 per op) while catching any mapping error
+  expect(Math.abs(pos - expected) < 1e-12 ? expected : pos).toEqual(expected)
+  // unmapped values get no color, except log's non-positive ones: those take the low end
+  const color = Number.isNaN(pos)
+    ? value <= 0
+      ? scale.color_at(0)
+      : undefined
+    : scale.color_at(pos)
+  expect(scale.color_fn(value)).toBe(color)
+})
+
+test(`palette_range [1, 0] flips a symmetric RdBu scale so positive is red`, () => {
+  const config: ColorScale = {
+    scheme: `interpolateRdBu`,
+    symmetric: true,
+    palette_range: [1, 0],
+  }
+  const { color_fn } = resolve_color_scale(config, [-50, 200])
+  expect([200, 0, -200].map(color_fn)).toEqual(
+    [0, 0.5, 1].map(color_interpolator(`interpolateRdBu`)),
+  )
+})
+
+test.each<[ColorScaleConfig, string]>([
+  [{ type: `log`, symmetric: true }, `symmetric needs a linear or arcsinh scale, got log`],
+  [{ midpoint: NaN }, `midpoint must be a finite number (> 0 on log scales), got NaN`],
+  [{ midpoint: Infinity }, `got Infinity`],
+  [{ midpoint: `0` as never }, `got 0`],
+  [{ type: `log`, midpoint: 0, value_range: [1, 10] }, `got 0`],
+])(`resolve_value_range(%j) throws %s`, (config, message) => {
+  expect(() => resolve_value_range(config, [1, 10])).toThrow(message)
+})
+
 test.each<[ColorScale, Vec2]>([
   [`interpolateViridis`, [1, 9]],
   [{ value_range: [2, 5] }, [2, 5]],
@@ -1218,6 +1286,14 @@ test.each<[ColorScale, Vec2]>([
   // log scales treat non-positive ends as unset: they have no log image
   [{ type: `log`, value_range: [0, 5] }, [1, 5]],
   [{ type: `log`, value_range: [5, -2] }, [5, 9]],
+  // symmetric widens only unset ends, to midpoint (default 0) ± the farther end's distance,
+  // keeping the range's direction
+  [{ symmetric: true }, [-9, 9]],
+  [{ type: `arcsinh`, symmetric: true }, [-9, 9]],
+  [{ symmetric: true, midpoint: 10 }, [1, 19]],
+  [{ symmetric: true, value_range: [-2, null] }, [-2, 9]],
+  [{ symmetric: true, value_range: [null, -2] }, [2, -2]],
+  [{ symmetric: true, value_range: [-50, 200] }, [-50, 200]],
 ])(`resolve_value_range(%j) fills unset ends from the data`, (color_scale, expected) => {
   expect(resolve_value_range(color_scale, [1, 9])).toEqual(expected)
   // a thunk auto range is computed only when an end is unset
@@ -1226,7 +1302,7 @@ test.each<[ColorScale, Vec2]>([
   const fully_set =
     typeof color_scale === `object` &&
     color_scale.type !== `log` &&
-    !color_scale.value_range?.includes(null)
+    color_scale.value_range?.every((end) => end != null)
   expect(auto_range).toHaveBeenCalledTimes(fully_set ? 0 : 1)
   // resolve_color_scale maps the resolved ends to the palette ends
   const { color_fn, color_scale: resolved } = resolve_color_scale(color_scale, [1, 9])
@@ -1239,7 +1315,7 @@ test.each<[ColorScale, Vec2]>([
 })
 
 const red_ramp = (fraction: number) => `rgb(${Math.round(fraction * 255)}, 0, 0)`
-test.each<[ColorScale, string | undefined, ColorScale]>([
+test.each<[ColorScale, string | null, ColorScale]>([
   [`interpolateViridis`, `interpolateViridis`, `interpolatePlasma`],
   [{ type: `log` }, `interpolateViridis`, { type: `log`, scheme: `interpolatePlasma` }],
   [
@@ -1247,10 +1323,16 @@ test.each<[ColorScale, string | undefined, ColorScale]>([
     `interpolateBlues`,
     { scheme: `interpolatePlasma`, value_range: [0, 1] },
   ],
-  [{ scheme: red_ramp }, undefined, { scheme: `interpolatePlasma` }],
+  // null, MultiSelect's empty single value (undefined would trip its prop fallback)
+  [{ scheme: red_ramp }, null, { scheme: `interpolatePlasma` }],
 ])(`scheme_name(%j) = %s; with_scheme swaps in Plasma`, (color_scale, name, swapped) => {
   expect(scheme_name(color_scale)).toBe(name)
   expect(with_scheme(color_scale, `interpolatePlasma`)).toEqual(swapped)
+  // a cleared pick leaves the scheme unset (the default) rather than null
+  expect(with_scheme(color_scale, null)).toEqual({
+    ...to_color_scale_config(color_scale),
+    scheme: undefined,
+  })
 })
 
 test(`function schemes and bare names normalize to one config`, () => {

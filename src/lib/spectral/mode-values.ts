@@ -10,19 +10,32 @@ import type { BaseBandStructure, ModeValues } from './types.ts'
 // median step between consecutive q-points
 export const MODE_VALUES_PATH_TOL = 0.1
 
-const MODE_VALUES_FIELDS = new Set([`label`, `qpoints`, `frequencies`, `values`])
+// `raw` as an object of a string `label`, finite reduced `qpoints` and the optional `fields`:
+// throws naming the first field that is wrong
+export function labeled_qpoints(
+  raw: unknown,
+  fields: readonly string[],
+): Record<string, unknown> & { label: string; qpoints: Vec3[] } {
+  if (!is_plain_object(raw)) throw new Error(`must be an object`)
+  const unknown_key = Object.keys(raw).find(
+    (key) => key !== `label` && key !== `qpoints` && !fields.includes(key),
+  )
+  if (unknown_key !== undefined) throw new Error(`${unknown_key}: unknown field`)
+  const { label, qpoints } = raw
+  if (typeof label !== `string`) throw new TypeError(`label must be a string`)
+  if (!Array.isArray(qpoints) || !qpoints.every(is_finite_vec3)) {
+    throw new Error(`qpoints must be an array of 3 finite reduced coordinates each`)
+  }
+  return { ...raw, label, qpoints }
+}
 
 // Mode values from their JSON form (null for NaN, which JSON cannot write): throws naming the
 // field that is wrong. Every q-point has as many frequencies and values as the first.
 export function normalize_mode_values(raw: unknown): ModeValues {
-  if (!is_plain_object(raw)) throw new Error(`must be an object`)
-  const unknown_key = Object.keys(raw).find((key) => !MODE_VALUES_FIELDS.has(key))
-  if (unknown_key !== undefined) throw new Error(`${unknown_key}: unknown field`)
-  const { label, qpoints, frequencies, values } = raw
-  if (typeof label !== `string`) throw new TypeError(`label must be a string`)
-  if (!Array.isArray(qpoints) || !qpoints.every(is_finite_vec3)) {
-    throw new Error(`qpoints must be an array of 3 finite fractional coordinates each`)
-  }
+  const { label, qpoints, frequencies, values } = labeled_qpoints(raw, [
+    `frequencies`,
+    `values`,
+  ])
   const n_modes =
     Array.isArray(frequencies) && Array.isArray(frequencies[0]) ? frequencies[0].length : 0
   // a [q][mode] table: one row of n_modes entries passing is_entry per q-point
@@ -54,19 +67,31 @@ export function normalize_mode_values(raw: unknown): ModeValues {
   }
 }
 
-// A q-point (index into the mode values) at plot x on the band path
+// A q-point (index into the mode values) at plot x on the band path, on the branch keyed
+// `segment_key` (as Bands' x_positions): a path jump's two sides share one x. `distance` is
+// the q-point's Cartesian distance from the path (units of the reciprocal lattice).
 export interface PathProjection {
   q_idx: number
   x: number
+  segment_key: string
+  distance: number
 }
 
 // One plotted segment between consecutive path q-points (a lone q-point's branch: start = end)
-// and whether it continues the previous one (same q-point at the same x) or starts a new run
+// of the branch keyed `key`, and whether it continues the previous one (same q-point at the
+// same x) or starts a new run
 interface PathSegment {
   start: number
   end: number
   x_range: Vec2
+  key: string
   continues: boolean
+}
+
+// The upper middle of the positive `steps` (0 without any): a path's typical step
+export const median_step = (steps: readonly number[]): number => {
+  const positive = steps.filter((step) => step > 0).toSorted((lhs, rhs) => lhs - rhs)
+  return positive[Math.floor(positive.length / 2)] ?? 0
 }
 
 // The plotted path as segments in x order
@@ -79,7 +104,7 @@ export function path_segments(
   const branches = plotted_branches(band_struct, x_positions).toSorted(
     ([, [start_a]], [, [start_b]]) => start_a - start_b,
   )
-  for (const [branch, x_range] of branches) {
+  for (const [branch, x_range, key] of branches) {
     const prev = segments.at(-1)
     const start_q = path[branch.start_index].frac_coords
     let continues =
@@ -94,7 +119,7 @@ export function path_segments(
       const [x_start, x_end] = [idx, end].map((q_idx) =>
         branch_x(band_struct, branch, x_range, q_idx),
       )
-      segments.push({ start: idx, end, x_range: [x_start, x_end], continues })
+      segments.push({ start: idx, end, x_range: [x_start, x_end], key, continues })
       continues = true
     }
   }
@@ -125,13 +150,10 @@ export function project_qpoints_onto_path(
     const target = band_struct.qpoints[segment.end].frac_coords
     const vec = to_cart(target[0] - origin[0], target[1] - origin[1], target[2] - origin[2])
     const len_sq = vec[0] ** 2 + vec[1] ** 2 + vec[2] ** 2
-    return { ...segment, origin, end_frac: target, vec, len_sq }
+    const half = [0, 1, 2].map((axis) => (target[axis] - origin[axis]) / 2)
+    return { ...segment, origin, end_frac: target, half, vec, len_sq }
   })
-  const steps = segments
-    .map(({ len_sq }) => Math.sqrt(len_sq))
-    .filter((step) => step > 0)
-    .toSorted((lhs, rhs) => lhs - rhs)
-  const tolerance = rel_tol * (steps[Math.floor(steps.length / 2)] ?? 0)
+  const tolerance = rel_tol * median_step(segments.map(({ len_sq }) => Math.sqrt(len_sq)))
   const tol_sq = tolerance ** 2
   const candidates = segment_candidates(segments, qpoints, recip_lattice, tolerance)
 
@@ -139,25 +161,36 @@ export function project_qpoints_onto_path(
   // reach and ends the run, as a gap between candidates does here. The pair test works in
   // scalars, on squared distances, allocating nothing.
   const projections: PathProjection[] = []
-  for (const [q_idx, seg_idxs] of candidates) {
+  // the closest point of the current run of consecutive segments within tolerance, kept when
+  // the run ends
+  let [q_idx, best_sq, best_x, best_key] = [0, Infinity, NaN, ``]
+  const end_run = () => {
+    if (best_sq <= tol_sq) {
+      projections.push({
+        q_idx,
+        x: best_x,
+        segment_key: best_key,
+        distance: Math.sqrt(best_sq),
+      })
+    }
+    best_sq = Infinity
+  }
+  for (const [candidate_idx, seg_idxs] of candidates) {
+    q_idx = candidate_idx
     const [q_0, q_1, q_2] = qpoints[q_idx]
-    // the closest point of the current run of consecutive segments within tolerance
-    let [best_sq, best_x] = [Infinity, NaN]
     let prev_idx = -2
     for (const seg_idx of seg_idxs) {
-      const { origin, vec, len_sq, x_range, continues } = segments[seg_idx]
-      if (seg_idx !== prev_idx + 1) {
-        if (best_sq <= tol_sq) projections.push({ q_idx, x: best_x })
-        best_sq = Infinity
-      }
+      const { origin, half, vec, len_sq, x_range, key, continues } = segments[seg_idx]
+      if (seg_idx !== prev_idx + 1) end_run()
       prev_idx = seg_idx
-      // q relative to the segment start, at its periodic image nearest that start
+      // q relative to the segment start, at its periodic image nearest the segment's middle (so
+      // a segment half a period long still reaches its own end)
       let f_0 = q_0 - origin[0]
       let f_1 = q_1 - origin[1]
       let f_2 = q_2 - origin[2]
-      f_0 -= Math.round(f_0)
-      f_1 -= Math.round(f_1)
-      f_2 -= Math.round(f_2)
+      f_0 -= Math.round(f_0 - half[0])
+      f_1 -= Math.round(f_1 - half[1])
+      f_2 -= Math.round(f_2 - half[2])
       const rel_0 = f_0 * b_00 + f_1 * b_10 + f_2 * b_20
       const rel_1 = f_0 * b_01 + f_1 * b_11 + f_2 * b_21
       const rel_2 = f_0 * b_02 + f_1 * b_12 + f_2 * b_22
@@ -168,16 +201,14 @@ export function project_qpoints_onto_path(
         (rel_1 - frac * vec[1]) ** 2 +
         (rel_2 - frac * vec[2]) ** 2
       // a jump or a segment out of reach ends the run
-      if (!continues || dist_sq > tol_sq) {
-        if (best_sq <= tol_sq) projections.push({ q_idx, x: best_x })
-        best_sq = Infinity
-      }
+      if (!continues || dist_sq > tol_sq) end_run()
       if (dist_sq <= tol_sq && dist_sq < best_sq) {
         best_sq = dist_sq
         best_x = x_range[0] + frac * (x_range[1] - x_range[0])
+        best_key = key
       }
     }
-    if (best_sq <= tol_sq) projections.push({ q_idx, x: best_x })
+    end_run()
   }
   return projections
 }

@@ -53,7 +53,10 @@ export function pt_phase_colors(phases: readonly PtPhase[]): Map<string, string>
 
 const is_vec2 = (value: unknown): value is Vec2 =>
   Array.isArray(value) && value.length === 2 && value.every(Number.isFinite)
-const is_sigma = (value: number) => Number.isFinite(value) && value >= 0
+export const is_sigma = (value: number) => Number.isFinite(value) && value >= 0
+// [min, max] of finite numbers with min < max
+export const is_range = (value: unknown): value is Vec2 =>
+  is_vec2(value) && value[0] < value[1]
 // One error per repeated id
 const duplicate_ids = (kind: string, items: readonly { id: string }[]): string[] =>
   items.flatMap((item, idx) =>
@@ -231,7 +234,7 @@ function detail_errors(data: PtPhaseDiagramData): string[] {
 
   for (const key of [`pressure_range`, `temperature_range`] as const) {
     const range = data[key]
-    if (range !== undefined && !(is_vec2(range) && range[0] < range[1])) {
+    if (range !== undefined && !is_range(range)) {
       errors.push(`${key} must be [min, max] with min < max, got ${JSON.stringify(range)}`)
     }
   }

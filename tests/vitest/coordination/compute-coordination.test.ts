@@ -241,6 +241,22 @@ describe(`CoordinationBarPlot`, () => {
     expect(container?.querySelector(`svg`)).toBeInstanceOf(SVGSVGElement)
   })
 
+  // structure labels carry formula markup (as in their legend entries): the tooltip prefix
+  // renders it rather than printing the tags
+  test(`tooltip prefix renders a structure label's subscripts`, async () => {
+    const root = await mount_plot({
+      structures: { [`Na<sub>2</sub>Cl`]: simple_cubic },
+      split_mode: `by_structure`,
+    })
+    root
+      .querySelector(`path[role="button"]`)
+      ?.dispatchEvent(new MouseEvent(`mousemove`, { bubbles: true }))
+    await tick()
+    const tooltip = document.querySelector(`.plot-tooltip`)
+    expect(tooltip?.textContent).toMatch(/^\s*Na2Cl\s+—/)
+    expect(tooltip?.querySelector(`sub`)?.textContent).toBe(`2`)
+  })
+
   // Series identity (element here, triplet in BondAnglePlot) reaches the tooltip as string
   // metadata that StructureBarPlot turns into a `value —` prefix. Both wrappers rely on the
   // shell for it, so nothing in either component would notice if the prefix disappeared.

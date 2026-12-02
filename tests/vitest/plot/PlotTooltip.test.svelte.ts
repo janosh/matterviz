@@ -5,6 +5,7 @@ import Histogram from '#lib/plot/histogram/Histogram.svelte'
 import Sankey from '#lib/plot/sankey/Sankey.svelte'
 import Sunburst from '#lib/plot/sunburst/Sunburst.svelte'
 import TernaryPlot from '#lib/plot/ternary/TernaryPlot.svelte'
+import ColorKey from '#lib/tooltip/ColorKey.svelte'
 import TooltipValue from '#lib/tooltip/TooltipValue.svelte'
 import { hover_tooltip } from '#lib/tooltip/hover.svelte.ts'
 import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
@@ -102,18 +103,41 @@ describe(`PlotTooltip`, () => {
 
   // Contrast ratios are covered in colors.test.ts; here only the wiring. No fill (or one
   // that resolves to nothing) paints the neutral --plot-tooltip-bg chip (resolved where it renders)
+  // The chip's color-scheme follows its fill, so light-dark() inside (ColorKey) matches it, and
+  // its fill's OKLab lightness lets ColorKey keep its tint clear of a mid-tone fill
   test.each([
-    [`#000000`, `rgb(0, 0, 0)`, `rgb(255, 255, 255)`],
-    [`#4fc3f7`, `rgb(79, 195, 247)`, `rgb(0, 0, 0)`],
-    [`rgba(79, 195, 247, 0.4)`, `rgb(79, 195, 247)`, `rgb(0, 0, 0)`], // flattened
-    [null, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`],
-    [`transparent`, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`],
-    [`var(--unset-color)`, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`],
-  ])(`bg_color %s paints %s with %s text`, (background, expected_bg, expected_text) => {
-    body_var(`--plot-tooltip-bg`, `rgba(5, 5, 5, 0.9)`)
-    const tooltip = mount_tooltip({ bg_color: background })
-    expect(d3_color(tooltip.style.backgroundColor)?.formatRgb()).toBe(expected_bg)
-    expect(d3_color(tooltip.style.color)?.formatRgb()).toBe(expected_text)
+    [`#000000`, `rgb(0, 0, 0)`, `rgb(255, 255, 255)`, `dark`, 0],
+    [`#4fc3f7`, `rgb(79, 195, 247)`, `rgb(0, 0, 0)`, `light`, 0.7726],
+    [`rgba(79, 195, 247, 0.4)`, `rgb(79, 195, 247)`, `rgb(0, 0, 0)`, `light`, 0.7726], // flattened
+    [null, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`, `dark`, 0.1149],
+    [`transparent`, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`, `dark`, 0.1149],
+    [`var(--unset-color)`, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`, `dark`, 0.1149],
+  ])(
+    `bg_color %s paints %s with %s text, scheme %s, lightness %s`,
+    (background, expected_bg, expected_text, expected_scheme, expected_lightness) => {
+      body_var(`--plot-tooltip-bg`, `rgba(5, 5, 5, 0.9)`)
+      const tooltip = mount_tooltip({ bg_color: background })
+      expect(d3_color(tooltip.style.backgroundColor)?.formatRgb()).toBe(expected_bg)
+      expect(d3_color(tooltip.style.color)?.formatRgb()).toBe(expected_text)
+      expect(tooltip.style.colorScheme).toBe(expected_scheme)
+      const lightness = Number(tooltip.style.getPropertyValue(`--plot-tooltip-lightness`))
+      expect(lightness).toBeCloseTo(expected_lightness, 4)
+    },
+  )
+
+  test.each([
+    [`#e15759`, `#e15759`],
+    [`var(--pt-compare-color)`, `var(--pt-compare-color)`],
+    [null, null],
+    [undefined, null],
+  ])(`ColorKey with color %s keys the name to %s`, (color, expected) => {
+    const target = document.createElement(`div`)
+    document.body.append(target)
+    mount(ColorKey, { target, props: { color, children: make_children(`β-Ti`) } })
+    flushSync()
+    expect(target.textContent).toBe(`β-Ti`)
+    const key = target.querySelector<HTMLElement>(`.color-key`)
+    expect(key?.style.getPropertyValue(`--key-color`) ?? null).toBe(expected)
   })
 
   // hover_tooltip's mark-fill getter may yield nothing (e.g. a mark without a palette color):

@@ -1,7 +1,14 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
   import { contrast_text_color, resolve_backdrop } from '#lib/colors/index.ts'
-  import type { ChemicalElement, SplitLayout, TileSegment } from '#lib/element/index.ts'
+  import type {
+    ChemicalElement,
+    SplitLayout,
+    TileBadge,
+    TileSegment,
+  } from '#lib/element/index.ts'
+  import { resolve_badge, SPLIT_LAYOUTS, SPLIT_SHAPES } from '#lib/element/helpers.ts'
+  import type { Vec2 } from '#lib/math.ts'
   import { colors } from '#lib/state.svelte.ts'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -20,6 +27,7 @@
     float_fmt = undefined,
     label = undefined,
     split_layout = undefined, // auto-determined from segment count
+    badge = undefined,
     onclick,
     onkeydown,
     children,
@@ -51,46 +59,54 @@
     label?: string
     // Which split to use. Invalid layouts fall back to the default for the segment count.
     split_layout?: SplitLayout
+    // Corner flag with an accessible title, e.g. `†` for a value with a caveat.
+    badge?: TileBadge
     // Called with the element and click event.
     onclick?: (data: { element: ChemicalElement; event: MouseEvent }) => void
     // Extra content drawn inside the tile, e.g. a mini plot.
     children?: Snippet
   } = $props()
 
-  // Segment and value-label CSS classes for every split, grouped by segment count. Sole
-  // source of truth for which (count, layout) pairs exist: the first layout of a count is
-  // its default, and anything absent has no rendering so it is rejected rather than
-  // silently ignored. Keeping the pairs in one table means a layout cannot be listed as
-  // valid while its classes are missing.
-  const SPLIT_LAYOUTS: Record<
-    number,
-    Partial<Record<SplitLayout, { segments: string[]; positions: string[] }>>
+  // Value-label and badge CSS classes of every split layout (SPLIT_LAYOUTS in helpers.ts says
+  // which segment counts each one serves, SPLIT_SHAPES their segments' outlines). `rooms`: characters each label
+  // fits at full size before it shrinks (default 7, the tile width; a bold digit is at most
+  // ~0.6em, 10.8cqw at 18cqw). Labels sharing a row split it. The badge takes a spot no label
+  // holds (default top-right); `crowded` is [index, room] of a label sharing its row, which
+  // shrinks to stay clear of a two-character badge (left of 71cqw).
+  const SPLIT_CLASSES: Record<
+    SplitLayout,
+    {
+      positions: string[]
+      rooms?: number[]
+      badge?: string
+      crowded?: [number, number]
+    }
   > = {
-    2: {
-      diagonal: {
-        segments: [`diagonal-top`, `diagonal-bottom`],
-        positions: [`top-left`, `bottom-right`],
-      },
+    diagonal: {
+      positions: [`top-left`, `bottom-right`],
+      crowded: [0, 5.5],
     },
-    3: {
-      horizontal: {
-        segments: [`horizontal-top`, `horizontal-middle`, `horizontal-bottom`],
-        positions: [`bar-top-left`, `bar-middle-right`, `bar-bottom-left`],
-      },
-      vertical: {
-        segments: [`vertical-left`, `vertical-middle`, `vertical-right`],
-        positions: [`bar-left-top`, `bar-middle-bottom`, `bar-right-top`],
-      },
+    horizontal: {
+      positions: [`bar-top-left`, `bar-middle-right`, `bar-bottom-left`],
+      crowded: [0, 5.5],
     },
-    4: {
-      quadrant: {
-        segments: [`tl`, `tr`, `bl`, `br`].map((pos) => `quadrant-${pos}`),
-        positions: [`tl`, `tr`, `bl`, `br`].map((pos) => `value-quadrant-${pos}`),
-      },
-      triangular: {
-        segments: [`top`, `right`, `bottom`, `left`].map((pos) => `triangle-${pos}`),
-        positions: [`top`, `right`, `bottom`, `left`].map((pos) => `triangle-${pos}-pos`),
-      },
+    // labels run up their stripes (rotated), so each fits its own stripe at full size and the
+    // badge sits bottom-left under the left one
+    vertical: {
+      positions: [`bar-left-top`, `bar-middle-bottom`, `bar-right-top`],
+      badge: `badge-bottom-left`,
+      crowded: [0, 6],
+    },
+    quadrant: {
+      positions: [`tl`, `tr`, `bl`, `br`].map((pos) => `value-quadrant-${pos}`),
+      rooms: [4, 4, 4, 4],
+      badge: `badge-right-center`,
+    },
+    // the top label is centered, so a top-right badge leaves it half the width
+    triangular: {
+      positions: [`top`, `right`, `bottom`, `left`].map((pos) => `triangle-${pos}-pos`),
+      rooms: [7, 4, 7, 4],
+      crowded: [0, 3.5],
     },
   }
   const MAX_SEGMENTS = Math.max(...Object.keys(SPLIT_LAYOUTS).map(Number))
@@ -140,18 +156,33 @@
   }
 
   // Resolve the split layout, warning and falling back when input is unsupported.
-  const layout_config = $derived.by(() => {
+  const layout = $derived.by((): SplitLayout | null => {
     const count = rendered_segments.length
     const layouts = SPLIT_LAYOUTS[count]
     if (!layouts) return null
-    const [default_layout] = Object.keys(layouts) as SplitLayout[]
-    const config = layouts[split_layout ?? default_layout]
-    if (config) return config
+    const [default_layout] = layouts
+    if (split_layout === undefined || layouts.includes(split_layout))
+      return split_layout ?? default_layout
     console.warn(
       `split_layout "${split_layout}" is not valid for ${count} segments (${element.symbol}); using "${default_layout}"`,
     )
-    return layouts[default_layout] ?? null
+    return default_layout
   })
+  const layout_config = $derived(layout && SPLIT_CLASSES[layout])
+  // A segment's box: a rect as insets, which pixel-snap so neighbours meet without a
+  // hairline, other shapes as a clip-path
+  const segment_css = (shape: readonly Vec2[]): string => {
+    if (shape.length !== 4)
+      return `inset: 0; clip-path: polygon(${shape.map(([x, y]) => `${x}% ${y}%`).join(`, `)})`
+    const [[left, top], , [right, bottom]] = shape
+    return `inset: ${top}% ${100 - right}% ${100 - bottom}% ${left}%`
+  }
+  const badge_spec = $derived(resolve_badge(badge))
+  // characters label idx fits at full size (see SPLIT_CLASSES)
+  const label_room = (idx: number): number => {
+    const { rooms, crowded } = layout_config ?? {}
+    return badge_spec && crowded?.[0] === idx ? crowded[1] : (rooms?.[idx] ?? 7)
+  }
 </script>
 
 <svelte:element
@@ -199,6 +230,7 @@
             class={[`value multi-value`, layout_config.positions[idx]]}
             style:color={text_color ?? auto_text_color(segment_colors[idx])}
             style:--value-chars={label.length}
+            style:--value-room={label_room(idx)}
           >
             {label}
           </span>
@@ -213,14 +245,30 @@
     </span>
   {/if}
 
+  {#if badge_spec}
+    {@const { text, title, color } = badge_spec}
+    <!-- role img: the title is the badge's accessible name, read with the tile's -->
+    <span
+      class={[`badge`, (has_values && layout_config?.badge) || `badge-top-right`]}
+      role="img"
+      aria-label={title}
+      {title}
+      style:background-color={color}
+      style:color={color
+        ? contrast_text_color({ bg_color: color, backdrop: backdrop.current })
+        : undefined}>{text}</span
+    >
+  {/if}
+
   <!-- Extra tile content, e.g. a PeriodicTable mini plot -->
   {@render children?.()}
 
   <!-- Split backgrounds, one div per segment -->
-  {#if layout_config && has_split_background}
+  {#if layout && has_split_background}
     {#each segment_colors as color, idx (idx)}
       <div
-        class={[`segment`, layout_config.segments[idx]]}
+        class="segment"
+        style={segment_css(SPLIT_SHAPES[layout][idx])}
         style:background-color={color}
       ></div>
     {/each}
@@ -291,12 +339,38 @@
       display: none;
     }
   }
+  .badge {
+    position: absolute;
+    z-index: 3;
+    padding: 1cqw 3cqw;
+    border-radius: 6cqw;
+    font-size: var(--elem-badge-font-size, 14cqw);
+    font-weight: 600;
+    line-height: 1.1;
+    background: var(--elem-badge-bg, #c0392b);
+    color: var(--elem-badge-color, white);
+  }
+  .badge-top-right {
+    top: 3cqw;
+    right: 3cqw;
+  }
+  .badge-bottom-left {
+    bottom: 3cqw;
+    left: 3cqw;
+  }
+  .badge-right-center {
+    top: 50%;
+    right: 3cqw;
+    transform: translateY(-50%);
+  }
   /* Multi-value positioning */
   .multi-value {
     position: absolute;
-    /* labels past 7 characters (e.g. 0.0000899) shrink to a 7-character width; at 18cqw and
-       ~0.65em per bold digit, ~8 fit between the 4cqw corner insets */
-    font-size: calc(var(--elem-multi-value-font-size, 18cqw) * min(1, 7 / var(--value-chars)));
+    /* labels longer than their room (in characters, set per label; e.g. 0.0000899 past 7)
+       shrink to fit it */
+    font-size: calc(
+      var(--elem-multi-value-font-size, 18cqw) * min(1, var(--value-room) / var(--value-chars))
+    );
     font-weight: 600;
     z-index: var(--elem-multi-value-z-index, 2);
   }
@@ -332,19 +406,24 @@
     bottom: 8cqw;
     left: 4cqw;
   }
-  /* 3-value vertical bar positions */
+  /* 3-value vertical bar positions: centered in their stripes, reading bottom-to-top */
+  .bar-left-top,
+  .bar-middle-bottom,
+  .bar-right-top {
+    writing-mode: vertical-rl;
+    transform: translateX(-50%) rotate(180deg);
+  }
   .bar-left-top {
     top: 4cqw;
-    left: 8cqw;
+    left: 16.67%;
   }
   .bar-middle-bottom {
     bottom: 4cqw;
     left: 50%;
-    transform: translateX(-50%);
   }
   .bar-right-top {
     top: 4cqw;
-    right: 8cqw;
+    left: 83.33%;
   }
   /* 4-value triangular positions (tips meet in center) */
   .triangle-top-pos {
@@ -365,70 +444,9 @@
     top: calc(50% - 7cqw);
     left: 3cqw;
   }
-  /* Multi-segment backgrounds; inset sets each slice's position and size */
+  /* Multi-segment backgrounds, shaped per segment by inline styles from SPLIT_SHAPES */
   .segment {
     position: absolute;
     z-index: 1;
-  }
-  .diagonal-top,
-  .diagonal-bottom,
-  .triangle-top,
-  .triangle-right,
-  .triangle-bottom,
-  .triangle-left {
-    inset: 0;
-  }
-  /* Diagonal split (2 values) */
-  .diagonal-top {
-    clip-path: polygon(0 0, 100% 0, 0 100%);
-  }
-  .diagonal-bottom {
-    clip-path: polygon(100% 0, 100% 100%, 0 100%);
-  }
-  /* Horizontal bars (3 values) */
-  .horizontal-top {
-    inset: 0 0 66.67%;
-  }
-  .horizontal-middle {
-    inset: 33.33% 0 33.34%;
-  }
-  .horizontal-bottom {
-    inset: 66.66% 0 0;
-  }
-  /* Vertical bars (3 values) */
-  .vertical-left {
-    inset: 0 66.67% 0 0;
-  }
-  .vertical-middle {
-    inset: 0 33.34% 0 33.33%;
-  }
-  .vertical-right {
-    inset: 0 0 0 66.66%;
-  }
-  /* Triangular segments (4 values) - tips meet in center */
-  .triangle-top {
-    clip-path: polygon(0 0, 100% 0, 50% 50%);
-  }
-  .triangle-right {
-    clip-path: polygon(100% 0, 100% 100%, 50% 50%);
-  }
-  .triangle-bottom {
-    clip-path: polygon(100% 100%, 0 100%, 50% 50%);
-  }
-  .triangle-left {
-    clip-path: polygon(0 100%, 0 0, 50% 50%);
-  }
-  /* Four quadrants (4 values) */
-  .quadrant-tl {
-    inset: 0 50% 50% 0;
-  }
-  .quadrant-tr {
-    inset: 0 0 50% 50%;
-  }
-  .quadrant-bl {
-    inset: 50% 50% 0 0;
-  }
-  .quadrant-br {
-    inset: 50% 0 0 50%;
   }
 </style>

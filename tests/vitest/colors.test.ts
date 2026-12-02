@@ -16,6 +16,7 @@ import {
   is_opaque_color,
   perceived_brightness,
   PLOT_COLORS,
+  oklab_lightness,
   tooltip_paint,
 } from '#lib/colors/index.ts'
 import { ELEM_SYMBOLS } from '#lib/element/types.ts'
@@ -206,6 +207,19 @@ describe(`pick_contrast_color`, () => {
     [null, null],
   ])(`tooltip_paint(%s) = %o`, (fill, expected) => {
     expect(tooltip_paint(fill)).toEqual(expected)
+  })
+
+  // CSS Color 4 reference values: oklch(from <color> l ...) reads the same l
+  it.each([
+    [`white`, 1],
+    [`black`, 0],
+    [`#ff0000`, 0.62796],
+    [`rgba(255, 0, 0, 0.3)`, 0.62796], // the opaque hue, as tooltip_paint flattens it
+    [`var(--fill)`, null],
+  ])(`oklab_lightness(%s) = %s`, (color, expected) => {
+    const lightness = oklab_lightness(color)
+    if (expected === null) expect(lightness).toBeNull()
+    else expect(lightness).toBeCloseTo(expected, 4)
   })
 
   it(`contrast_color_memo matches pick_contrast_color and follows backdrop/alpha changes`, () => {

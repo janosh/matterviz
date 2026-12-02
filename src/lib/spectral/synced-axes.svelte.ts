@@ -66,6 +66,8 @@ interface BandsDosSyncInputs {
   // the frequency extent (data units) to span instead of the shown data's, e.g. a sweep's
   // frames' so the axis holds still while stepping through them
   data_range?: () => Vec2 | undefined
+  // further values (data units) the data's extent spans, e.g. measured points on the bands
+  measured?: () => readonly number[]
   // false keeps the two frequency axes independent (no shared range, no zoom link)
   shared_axis?: () => boolean
   sync_zoom?: () => boolean // default true
@@ -99,7 +101,8 @@ export function create_bands_dos_sync(inputs: BandsDosSyncInputs) {
     const caller = [bands_props().y_axis?.range, dos_axis?.range].find(is_valid_range)
     if (caller) return caller
     const range =
-      inputs.data_range?.() ?? compute_frequency_range(inputs.band_structs(), doses())
+      inputs.data_range?.() ??
+      compute_frequency_range(inputs.band_structs(), doses(), 0.02, inputs.measured?.())
     return range ? ([range[0] * unit_factor, range[1] * unit_factor] as Vec2) : undefined
   })
   const fermi_level = $derived(
@@ -147,9 +150,18 @@ export function create_bands_dos_sync(inputs: BandsDosSyncInputs) {
   }
   let synced_y: Vec2 | undefined
   let previous_unit_factor: number | undefined
+  let previous_range: Vec2 | undefined
   $effect(() => {
     const side = inputs.side_by_side()
-    if (previous_unit_factor !== undefined && previous_unit_factor !== unit_factor) {
+    const unit_changed =
+      previous_unit_factor !== undefined && previous_unit_factor !== unit_factor
+    // a new shared range is the new view, not a zoom of the old one to carry over: from the
+    // first run on, since one can move during mount (Bands binding its measured points' extent)
+    // while a panel's view still holds the old one
+    const range_moved =
+      shared_range !== undefined &&
+      !(previous_range !== undefined && vec2_equal(previous_range, shared_range))
+    if (unit_changed || range_moved) {
       // A unit change resets frequency zoom; child plots may already have updated their
       // bound view, so scaling that view here could convert it twice.
       const reset = (): Vec2 | undefined => shared_range && [shared_range[0], shared_range[1]]
@@ -158,6 +170,7 @@ export function create_bands_dos_sync(inputs: BandsDosSyncInputs) {
       synced_y = shared_range
     }
     previous_unit_factor = unit_factor
+    previous_range = shared_range
     if (!(inputs.sync_zoom?.() ?? true) || !side || !shared_range) {
       synced_y = undefined
       return

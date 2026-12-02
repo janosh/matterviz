@@ -2789,6 +2789,11 @@ test(`export, flight and controls panes exclude each other unless pinned, keepin
   // the planner opens pinned, so the controls open beside it
   await toggle_pane(`controls`)
   expect(planner.style.display).toBe(`grid`)
+  // like the export pane, the controls stay inside the viewer (a fixed 70vh ran a long Local
+  // order group past a 600px trajectory viewer into the next page section)
+  expect(doc_query(`.controls-pane`).style.getPropertyValue(`--pane-max-height`)).toBe(
+    `var(--struct-pane-max-height, 70vh)`,
+  )
   await toggle_pane(`flight`)
   expect(planner.style.display).toBe(`none`)
   await toggle_pane(`flight`)

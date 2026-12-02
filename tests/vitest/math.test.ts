@@ -1679,6 +1679,25 @@ describe(`index helpers`, () => {
     expect(math.sorted_numbers(new Set([10, 2, 33, 1]))).toEqual([1, 2, 10, 33])
     expect(math.sorted_numbers([])).toEqual([])
   })
+
+  // In order, one-to-one, least Σ(Δ²): 1185 takes 1200, not the first entry 1000; 1.4 and 1.6
+  // both nearest 1 split onto 1 and 3; extra long values stay unused wherever they sit
+  // oxfmt-ignore
+  test.each([
+    [[1185], [1000, 1200], [1]],
+    [[1000, 1200], [1185, 1300], [0, 1]],
+    [[1.4, 1.6], [1, 3], [0, 1]],
+    [[0.6, 1.2], [0, 1, 2], [0, 1]],
+    [[5], [1, 2, 6, 9], [2]],
+    [[], [1, 2], []],
+    [[3, 3], [3, 3], [0, 1]],
+  ])(`match_sorted(%j, %j) -> %j`, (short, long, expected) => {
+    expect(math.match_sorted(short, long)).toEqual(expected)
+  })
+
+  test(`match_sorted throws when the first list is the longer`, () => {
+    expect(() => math.match_sorted([1, 2], [1])).toThrow(/no longer than long/)
+  })
 })
 
 describe(`quantile_unordered`, () => {

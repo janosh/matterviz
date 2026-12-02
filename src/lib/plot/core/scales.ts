@@ -1,9 +1,6 @@
 import { clamp } from 'svelte-widgets/utils'
-import {
-  type D3InterpolateName,
-  get_d3_interpolator,
-  is_palette_range,
-} from '#lib/colors/scale-names.ts'
+import { get_d3_interpolator, is_palette_range } from '#lib/colors/scale-names.ts'
+import type { D3InterpolateName } from '#lib/colors/scale-names.ts'
 import type { Vec2 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import {
@@ -12,15 +9,13 @@ import {
   resolve_axis_range,
   validate_log_range,
 } from '#lib/plot/core/interactions.ts'
-import type {
-  AxisDerive,
-  ColorScale,
-  ColorScaleConfig,
-  ScaleType,
-  SizeScaleConfig,
-  TimeInterval,
-} from '#lib/plot/core/types.ts'
 import {
+  type AxisDerive,
+  type ColorScale,
+  type ColorScaleConfig,
+  type ScaleType,
+  type SizeScaleConfig,
+  type TimeInterval,
   get_arcsinh_threshold,
   get_scale_type_name,
   is_time_scale,
@@ -29,13 +24,7 @@ import {
 import { clamp01 } from '#lib/utils.ts'
 import { range, ticks as d3_ticks } from 'd3-array'
 import type { ScaleContinuousNumeric, ScaleTime } from 'd3-scale'
-import {
-  scaleLinear,
-  scaleLog,
-  scaleSequential,
-  scaleSequentialLog,
-  scaleTime,
-} from 'd3-scale'
+import { scaleLinear, scaleLog, scaleSequential, scaleTime } from 'd3-scale'
 
 // Type for ticks parameter - can be count, array of values, time interval, or object mapping values to labels
 export type TicksOption = number | number[] | TimeInterval | Record<number, string>
@@ -833,8 +822,8 @@ const log_color_domain = ([lower, upper]: Vec2): Vec2 => {
   )
 }
 
-// Scale positioning colors and ticks along a color ramp (ColorBar, table and isosurface
-// colors). Unlike create_scale's axis floor, log uses log_color_domain.
+// Scale positioning ticks and gradient stops along a color ramp (ColorBar). Unlike
+// create_scale's axis floor, log uses log_color_domain.
 export const color_ramp_scale = (scale_type: ScaleType, domain: Vec2, output: Vec2) =>
   get_scale_type_name(scale_type) === `log`
     ? scaleLog().domain(log_color_domain(domain)).range(output)
@@ -851,35 +840,53 @@ export const to_color_scale_config = (
 }
 
 // A color or size scale's set value_range ends win; unset ends fall back to the lazily
-// computed auto_range. Log scales treat a non-positive end as unset (LOG_EPS would squash
-// colors into the ramp's top, radii onto the smallest marker).
+// computed auto_range, widened by a color scale's `symmetric` to its midpoint (default 0) ±
+// the farther end's distance, keeping the range's direction. Log scales treat a non-positive
+// end as unset (LOG_EPS would squash colors into the ramp's top, radii onto the smallest
+// marker). Validates a color scale's midpoint and symmetric.
 export const resolve_value_range = (
-  scale: D3InterpolateName | Pick<ColorScaleConfig | SizeScaleConfig, `type` | `value_range`>,
+  scale:
+    | D3InterpolateName
+    | (Pick<ColorScaleConfig | SizeScaleConfig, `type` | `value_range`> &
+        Pick<ColorScaleConfig, `midpoint` | `symmetric`>),
   auto_range: Vec2 | (() => Vec2),
 ): Vec2 => {
-  const { type, value_range = [null, null] } = typeof scale === `string` ? {} : scale
+  const config = typeof scale === `string` ? {} : scale
+  const { type, value_range = [null, null], midpoint, symmetric } = config
   const is_log = get_scale_type_name(type) === `log`
+  if (midpoint !== undefined && !(Number.isFinite(midpoint) && (!is_log || midpoint > 0)))
+    throw new Error(
+      `color_scale.midpoint must be a finite number (> 0 on log scales), got ${midpoint}`,
+    )
+  if (symmetric && is_log)
+    throw new Error(`color_scale.symmetric needs a linear or arcsinh scale, got log`)
   const [lower, upper] = value_range.map((end) =>
     is_log && end != null && end <= 0 ? null : end,
   )
   if (lower != null && upper != null) return [lower, upper]
   const [auto_lower, auto_upper] = typeof auto_range === `function` ? auto_range() : auto_range
-  return [lower ?? auto_lower, upper ?? auto_upper]
+  const [start, end] = [lower ?? auto_lower, upper ?? auto_upper]
+  if (!symmetric) return [start, end]
+  const center = midpoint ?? 0
+  const radius = Math.max(Math.abs(start - center), Math.abs(end - center))
+  const sign = start <= end ? 1 : -1
+  return [lower ?? center - sign * radius, upper ?? center + sign * radius]
 }
 
-// ColorScaleSelect binding: the shown scheme name (undefined for a function) and the color
-// scale with a picked scheme swapped in, a bare name staying a name
-export const scheme_name = (color_scale: ColorScale): D3InterpolateName | undefined => {
+// ColorScaleSelect binding: the shown scheme name (null for a function, as MultiSelect's
+// empty single value) and the color scale with a picked scheme swapped in, a bare name
+// staying a name
+export const scheme_name = (color_scale: ColorScale): D3InterpolateName | null => {
   const { scheme = SCALE_DEFAULTS.scheme } = to_color_scale_config(color_scale)
-  return typeof scheme === `string` ? scheme : undefined
+  return typeof scheme === `string` ? scheme : null
 }
 export const with_scheme = (
   color_scale: ColorScale,
-  scheme: D3InterpolateName | undefined,
+  scheme: D3InterpolateName | null | undefined,
 ): ColorScale =>
   typeof color_scale === `string` && scheme
     ? scheme
-    : { ...to_color_scale_config(color_scale), scheme }
+    : { ...to_color_scale_config(color_scale), scheme: scheme ?? undefined }
 
 // t in [0, 1] -> color over the palette_range slice of the scheme (descending runs backwards).
 // Shared by density cells, legend ramps and color bars so clipped palettes stay identical.
@@ -909,27 +916,49 @@ export function resolve_color_scale(
 } {
   const config = to_color_scale_config(color_scale)
   const value_range = resolve_value_range(config, auto_range)
-  const interpolate = color_interpolator(config)
   const type_name = get_scale_type_name(config.type)
-  let color_fn: (value: number) => string
-  let position: (value: number) => number
-  if (type_name === `log`) {
-    const domain = log_color_domain(value_range)
-    color_fn = scaleSequentialLog(interpolate).domain(domain).clamp(true)
-    // clamp would pull <= 0 into the domain before the log, so those stay unmapped (NaN)
-    const log_position = scaleLog().domain(domain).clamp(true).unknown(NaN)
-    position = (value) => (value > 0 ? log_position(value) : NaN)
-  } else if (type_name === `arcsinh`) {
-    const arcsinh_position = scale_arcsinh(get_arcsinh_threshold(config.type)).domain(
-      value_range,
-    )
-    position = (value) => clamp01(arcsinh_position(value))
-    color_fn = (value) => interpolate(position(value))
-  } else {
-    color_fn = scaleSequential(interpolate).domain(value_range).clamp(true)
-    position = scaleLinear().domain(value_range).clamp(true).unknown(NaN)
+  const is_log = type_name === `log`
+  // a symmetric range centers on the midpoint, 0 unless set
+  const midpoint = config.midpoint ?? (config.symmetric ? 0 : undefined)
+  // a value's place along value_range in the type's spacing, unclamped as a midpoint may lie
+  // outside the range. log's lerp keeps an infinite place signed (d3's default gives NaN).
+  // Linear is plain arithmetic, as d3's call overhead dominates per-voxel LUT lookups, with a
+  // collapsed range placing every value mid-way like d3.
+  const lerp = (start: number, end: number) => (frac: number) => start + frac * (end - start)
+  const [range_start, range_end] = value_range
+  const span = range_end - range_start
+  const place = is_log
+    ? scaleLog().domain(log_color_domain(value_range)).interpolate(lerp)
+    : type_name === `arcsinh`
+      ? scale_arcsinh(get_arcsinh_threshold(config.type)).domain(value_range)
+      : (value: number) => (span === 0 ? 0.5 : (value - range_start) / span)
+  // piecewise: [range start, midpoint] -> [0, 0.5] and [midpoint, range end] -> [0.5, 1], the
+  // identity without a midpoint (center 0.5). A midpoint past a range end leaves the range on
+  // one palette half, starting off-center.
+  const center = midpoint === undefined ? 0.5 : place(midpoint)
+  const position = (value: number): number => {
+    // non-positive values have no log image, so stay unmapped like NaN
+    if (Number.isNaN(value) || (is_log && value <= 0)) return NaN
+    if (midpoint === undefined) return clamp01(place(value))
+    // a collapsed range has no extent to place values along, so they take the palette end
+    // on their side of the midpoint
+    if (range_start === range_end) return 0.5 + Math.sign(value - midpoint) / 2
+    const pos = clamp01(place(value))
+    if (pos === center) return 0.5
+    return pos < center ? pos / (2 * center) : 0.5 + (pos - center) / (2 * (1 - center))
   }
-  return { color_fn, position, color_at: interpolate, color_scale: { ...config, value_range } }
+  // d3's [0, 1] sequential scale gives unmapped (NaN) positions no color, not a scheme's NaN
+  // color (RdBu: black). Only on log scales, color_fn clamps non-positive values to the low
+  // end like others under the range, so every number renders.
+  const color_at = color_interpolator(config)
+  const color_of_position = scaleSequential(color_at)
+  const log_floor = (value: number) => (is_log && value <= 0 ? Number.MIN_VALUE : value)
+  return {
+    color_fn: (value) => color_of_position(position(log_floor(value))),
+    position,
+    color_at,
+    color_scale: { ...config, value_range },
+  }
 }
 
 export function create_size_scale(config: SizeScaleConfig, auto_range: Vec2) {

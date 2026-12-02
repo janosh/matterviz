@@ -164,6 +164,7 @@ describe(`group_nav_routes`, () => {
       label: `Guides`,
       children: expect.arrayContaining([
         { href: `/how-to/use-without-svelte`, label: `Use without Svelte` },
+        { href: `/how-to/use-in-notebooks`, label: `Use in notebooks` },
         { href: `/how-to/hook-up-to-external-api`, label: `Hook up to external API` },
         { href: `/acknowledgements`, label: `Acknowledgements` },
       ]),

@@ -1995,6 +1995,7 @@
           hover_info={effective_hover_info}
           {data}
           overlays={overlay_slots}
+          overlay_colors={overlay_styles.map(({ color }) => color)}
           {phase_color_keys}
           {match_of}
           {temp_unit}

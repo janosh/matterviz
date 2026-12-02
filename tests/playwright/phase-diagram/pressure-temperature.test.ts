@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { load_all_demos, open_plot_controls, test_without_errors as test } from '../helpers.ts'
 
 // Demo order on the page: iron (derived regions, uncertainty), water (explicit regions,
-// critical point, swapped log axes), minimal two-phase example
+// critical point, swapped log axes), iron with a compare model, minimal two-phase example
 const diagram = (page: Page, idx: number): Locator =>
   page.locator(`div.pt-phase-diagram`).nth(idx)
 
@@ -29,7 +29,7 @@ test.describe(`PressureTemperaturePhaseDiagram`, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`/phase-diagram/pressure-temperature`, { waitUntil: `networkidle` })
     await load_all_demos(page)
-    await expect(page.locator(`div.pt-phase-diagram`)).toHaveCount(3)
+    await expect(page.locator(`div.pt-phase-diagram`)).toHaveCount(4)
     // every demo renders as given: no validation errors or unnamed-region warnings
     await expect(page.locator(`div.pt-phase-diagram .status-message`)).toHaveCount(0)
     await diagram(page, 0).scrollIntoViewIfNeeded()
@@ -177,4 +177,27 @@ test.describe(`PressureTemperaturePhaseDiagram`, () => {
     await expect(tooltip).toContainText(/373\.9\s*°C/)
     await expect(tooltip).toContainText(/220\.\d\s*bar/)
   })
+})
+
+// happy-dom has no layout, so position: sticky is only checked here
+test(`PhaseLadder with 21 models keeps its temperature axis on screen mid-scroll`, async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 600 })
+  await page.goto(`/phase-diagram/pressure-temperature`, { waitUntil: `networkidle` })
+  await load_all_demos(page)
+  await page.getByLabel(`Fe with 21 models`).check()
+  const ladder = page.locator(`.phase-ladder`).first()
+  await expect(ladder.locator(`.ladder-row`)).toHaveCount(22)
+  // the ladder's middle at the viewport's: its bottom is off screen, the axis isn't
+  await ladder.evaluate((el) => {
+    const { top, height } = el.getBoundingClientRect()
+    globalThis.scrollBy(0, top + height / 2 - globalThis.innerHeight / 2)
+  })
+  const [ladder_box, axis_box] = await Promise.all(
+    [ladder, ladder.locator(`svg.axis`)].map((loc) => loc.boundingBox()),
+  )
+  if (!ladder_box || !axis_box) throw new Error(`ladder or its axis not rendered`)
+  expect(ladder_box.y + ladder_box.height).toBeGreaterThan(650)
+  expect(axis_box.y + axis_box.height).toBeCloseTo(600, 0)
 })

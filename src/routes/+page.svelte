@@ -6,7 +6,7 @@
   import { trajectory_files } from '#site/trajectories.ts'
   import CopyButton from 'svelte-widgets/CopyButton.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
-  import { Cursor, NPM, VSCode } from 'svelte-widgets/icons'
+  import { Cursor, NPM, Python, VSCode } from 'svelte-widgets/icons'
   import { tooltip } from 'svelte-widgets/attachments'
 
   const default_trajectory_file = `Cr0.25Fe0.25Co0.25Ni0.25-mace-omat-qha.xyz.gz`
@@ -60,7 +60,21 @@
         {ext_name}
       </a>
     {/each}
-    extension
+    extension,
+  </span>
+
+  <span>
+    <code
+      {@attach tooltip()}
+      title="Notebook widgets for Jupyter, marimo and VS Code."
+      style="display: inline-flex; gap: 4pt; line-height: 1.3"
+    >
+      <a href="/how-to/use-in-notebooks">
+        <Icon icon={Python} />
+      </a>
+      pip install pymatviz
+      <CopyButton content="pip install pymatviz" style="background: transparent" />
+    </code>
   </span>
 
   or
@@ -132,6 +146,22 @@
   <a href="https://materialsproject.org/materials/mp-756175">mp-756175</a> and a lithium iron manganese
   phosphate structure from a CIF file.
 </p>
+
+<h2 id="notebooks"><a href="/how-to/use-in-notebooks">Jupyter and marimo</a></h2>
+
+<div class="notebooks">
+  <p>
+    MatterViz's viewers and plots are also notebook widgets via <code>pymatviz</code>. Pass
+    them pymatgen, ASE or phonopy objects and pandas DataFrames, then rotate, scrub and hover
+    right in Jupyter, marimo or VS Code notebooks (<a href="/how-to/use-in-notebooks">how-to</a
+    >).
+  </p>
+  <img
+    src="/screenshots/marimo-widgets.webp"
+    alt="marimo notebook rendering a pymatgen Structure and an ASE trajectory as MatterViz widgets"
+    loading="lazy"
+  />
+</div>
 
 <h2 id="trajectory-viewer"><a href="/trajectory">Trajectory Viewer</a></h2>
 
@@ -241,6 +271,22 @@
     h3 {
       margin: 0 0 1ex;
       text-align: center;
+    }
+  }
+  .notebooks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    gap: 1em 2em;
+    align-items: center;
+    max-width: 1100px;
+    margin: 1em auto;
+    img {
+      width: 100%;
+      max-height: 560px;
+      object-fit: cover;
+      object-position: top;
+      border-radius: 6pt;
+      box-shadow: 0 2px 12px rgb(0 0 0 / 0.25);
     }
   }
   p.note {

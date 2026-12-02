@@ -3,7 +3,7 @@ import ElementTile from '#lib/element/ElementTile.svelte'
 import type { SplitLayout } from '#lib/element/index.ts'
 import { DEFAULT_CATEGORY_COLORS } from '#lib/colors/index.ts'
 import { colors } from '#lib/state.svelte.ts'
-import { type ComponentProps, mount, tick } from 'svelte'
+import { type ComponentProps, flushSync, mount, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { doc_query } from '../setup.ts'
 
@@ -121,19 +121,19 @@ describe(`ElementTile`, () => {
       {
         name: `automatic diagonal`,
         value: [0, 20], // 0 is a real value and keeps its label
-        segments: [`diagonal-top`, `diagonal-bottom`],
+        segments: [`polygon(0% 0%, 100% 0%, 0% 100%)`, `polygon(100% 0%, 100% 100%, 0% 100%)`],
         positions: [`top-left`, `bottom-right`],
       },
       {
         name: `automatic horizontal`,
         value: [1, 2, 3],
-        segments: [`horizontal-top`, `horizontal-middle`, `horizontal-bottom`],
+        segments: [`0% 0% 66.67% 0%`, `33.33% 0% 33.33% 0%`, `66.67% 0% 0% 0%`],
         positions: [`bar-top-left`, `bar-middle-right`, `bar-bottom-left`],
       },
       {
         name: `automatic quadrant`,
         value: [1, 2, 3, 4],
-        segments: [`quadrant-tl`, `quadrant-tr`, `quadrant-bl`, `quadrant-br`],
+        segments: [`0% 50% 50% 0%`, `0% 0% 50% 50%`, `50% 50% 0% 0%`, `50% 0% 0% 50%`],
         positions: [
           `value-quadrant-tl`,
           `value-quadrant-tr`,
@@ -145,14 +145,19 @@ describe(`ElementTile`, () => {
         name: `explicit vertical`,
         value: [1, 2, 3],
         split_layout: `vertical`,
-        segments: [`vertical-left`, `vertical-middle`, `vertical-right`],
+        segments: [`0% 66.67% 0% 0%`, `0% 33.33% 0% 33.33%`, `0% 0% 0% 66.67%`],
         positions: [`bar-left-top`, `bar-middle-bottom`, `bar-right-top`],
       },
       {
         name: `explicit triangular`,
         value: [1, 2, 3, 4],
         split_layout: `triangular`,
-        segments: [`triangle-top`, `triangle-right`, `triangle-bottom`, `triangle-left`],
+        segments: [
+          `polygon(0% 0%, 100% 0%, 50% 50%)`,
+          `polygon(100% 0%, 100% 100%, 50% 50%)`,
+          `polygon(100% 100%, 0% 100%, 50% 50%)`,
+          `polygon(0% 100%, 0% 0%, 50% 50%)`,
+        ],
         positions: [
           `triangle-top-pos`,
           `triangle-right-pos`,
@@ -173,9 +178,14 @@ describe(`ElementTile`, () => {
           split_layout,
         })
 
-        segments.forEach((cls) =>
-          expect(document.querySelector(`.segment.${cls}`)).toBeInstanceOf(HTMLElement),
+        // rects as pixel-snapping insets, other shapes clipped (to 2 decimals)
+        const shapes = [...document.querySelectorAll<HTMLElement>(`.segment`)].map(
+          ({ style }) =>
+            (style.clipPath || style.inset).replaceAll(/\d+\.\d+/g, (num) =>
+              String(Math.round(100 * Number(num)) / 100),
+            ),
         )
+        expect(shapes).toEqual(segments)
         const labels = positions.map((cls) => doc_query(`.multi-value.${cls}`))
         expect(labels.map((label) => label.textContent)).toEqual(value.map(String))
         // the label length drives the CSS shrink that keeps e.g. 0.0000899 inside the tile
@@ -243,6 +253,97 @@ describe(`ElementTile`, () => {
       expect(document.querySelectorAll(`.segment`)).toHaveLength(expected_segments)
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(warning))
       warn.mockRestore()
+    },
+  )
+
+  test.each([
+    [`string`, `†`, `†`, `†`, ``, ``],
+    [
+      `object with title and color`,
+      { text: `TP`, title: `triple point, not 1 atm`, color: `rgb(0, 0, 0)` },
+      `TP`,
+      `triple point, not 1 atm`,
+      `rgb(0, 0, 0)`,
+      `white`, // contrasting text on a set background
+    ],
+  ] as const)(
+    `badge from a %s: text, accessible title, colors`,
+    (_kind, badge, text, title, bg, fg) => {
+      mount_tile({ badge })
+      const node = doc_query(`.element-tile .badge`)
+      expect(node.textContent).toBe(text)
+      expect([node.getAttribute(`role`), node.getAttribute(`aria-label`)]).toEqual([
+        `img`,
+        title,
+      ])
+      expect(node.getAttribute(`title`)).toBe(title)
+      expect([node.style.backgroundColor, node.style.color]).toEqual([bg, fg])
+    },
+  )
+
+  // The badge takes a spot no value label holds (quadrant splits label the top-right corner,
+  // so their badge sits right-center; vertical stripes are full-height rotated labels, so it
+  // sits bottom-left below the left one); without value labels it stays top-right. Each
+  // label's --value-room (characters it fits before shrinking) keeps labels sharing a row
+  // apart and shrinks the one beside the badge (null: no badge).
+  // oxfmt-ignore
+  test.each([
+    [0, undefined, true, `badge-top-right`, []],
+    [2, undefined, true, `badge-top-right`, [5.5, 7]],
+    [2, undefined, true, null, [7, 7]],
+    [3, `horizontal`, true, `badge-top-right`, [5.5, 7, 7]],
+    [3, `vertical`, true, `badge-bottom-left`, [6, 7, 7]],
+    [3, `vertical`, true, null, [7, 7, 7]],
+    [3, `vertical`, false, `badge-top-right`, []],
+    [4, `quadrant`, true, `badge-right-center`, [4, 4, 4, 4]],
+    [4, `triangular`, true, `badge-top-right`, [3.5, 4, 7, 4]],
+    [4, `triangular`, true, null, [7, 4, 7, 4]],
+  ] as const)(
+    `badge on %i segments (%s, values=%s) sits at %s, label rooms %j`,
+    (n_segments, split_layout, with_values, position, rooms) => {
+      const segments = Array.from({ length: n_segments }, (_unused, idx) => ({
+        color: `rgb(${idx}, 0, 0)`,
+        value: with_values ? -1234.5 : undefined,
+      }))
+      mount_tile({ segments, split_layout, badge: position ? `TP` : undefined })
+      const badge = document.querySelector(`.element-tile .badge`)
+      expect(
+        badge && [...badge.classList].filter((name) => name.startsWith(`badge-`)),
+      ).toEqual(position && [position])
+      const labels = [...document.querySelectorAll<HTMLElement>(`.multi-value`)]
+      expect(labels.map((label) => Number(label.style.getPropertyValue(`--value-room`)))).toEqual(
+        rooms,
+      )
+    },
+  )
+
+  // a stripe is a third of the tile wide, too narrow for a 7-character label to shrink into
+  // readably, so vertical labels run up their stripe's height, centered in it
+  test(`vertical split labels are rotated and centered in their stripes`, () => {
+    mount_tile({
+      segments: [1, 2, 3].map((value) => ({ value, color: `rgb(${value}, 0, 0)` })),
+      split_layout: `vertical`,
+    })
+    flushSync() // injected component CSS lands in document.head from an effect
+    const css = document.head.innerHTML.replaceAll(/\s+/g, ` `)
+    const rule = (selector: string) =>
+      new RegExp(`${selector}[^{]*\\{([^}]*)\\}`).exec(css)?.[1] ?? ``
+    expect(rule(`\\.bar-right-top\\.svelte-[\\w-]+`)).toMatch(/writing-mode: vertical-rl/)
+    expect(rule(`\\.bar-right-top\\.svelte-[\\w-]+`)).toMatch(/rotate\(180deg\)/)
+    for (const [cls, left] of [
+      [`bar-left-top`, `16.67%`],
+      [`bar-middle-bottom`, `50%`],
+      [`bar-right-top`, `83.33%`],
+    ])
+      expect(css).toMatch(new RegExp(`\\.${cls}\\.svelte-[\\w-]+ \\{[^}]*left: ${left}`))
+  })
+
+  test.each([``, `  `, { title: `no text` }, null])(
+    `badge %j without text throws`,
+    (badge) => {
+      expect(() => mount_tile({ badge: badge as never })).toThrow(
+        `Tile badge needs non-empty text`,
+      )
     },
   )
 })

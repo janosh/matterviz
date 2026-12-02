@@ -112,7 +112,7 @@
   const SLIDERS = {
     sheet: [`sheet_opacity`, `Sheet opacity`, `Opacity of the tie-line sheets`, 0.02, 0.6, 0.02],
     face: [`face_opacity`, `Fill opacity`, `Opacity of the tie-triangle fills`, 0, 1, 0.05],
-    threshold: [`max_e_above_hull`, `E_hull threshold`, `Hull-distance ceiling (eV/atom) for unstable phases and the stability-map colour scale`, 0, 1, 0.01],
+    threshold: [`max_e_above_hull`, `E<sub>hull</sub> threshold`, `Hull-distance ceiling (eV/atom) for unstable phases and the stability-map colour scale`, 0, 1, 0.01],
     speed: [`play_speed`, `Play speed (K/s)`, `Heating rate of the play button`, 10, 2000, 10],
   } satisfies Record<string, Slider>
 </script>
@@ -163,7 +163,7 @@
     {step}
     {title}
     bind:value={() => display[key], (value) => set_display({ [key]: value })}
-    >{label}</NumberRangeInput
+    >{@html label}</NumberRangeInput
   >
 {/snippet}
 

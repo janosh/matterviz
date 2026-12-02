@@ -10,6 +10,7 @@ export { default as BandsAndDos } from './BandsAndDos.svelte'
 export { default as Cohp } from './Cohp.svelte'
 export { default as Dos } from './Dos.svelte'
 export { default as ElectronicStructure } from './ElectronicStructure.svelte'
+export type { ModelDeviation, RmsDeviation } from './experimental.ts'
 export * from './frequency-units.ts'
 export * from './helpers.ts'
 export * from './ir-raman.ts'
@@ -59,6 +60,8 @@ export type BandsOptions = SpectralPlotOptions &
     | 'show_gap_annotation'
     | 'bz_popup_props'
     | 'mode_values'
+    | 'experimental'
+    | 'experimental_mode'
     | 'path_length'
   >
 export type DosOptions = SpectralPlotOptions &

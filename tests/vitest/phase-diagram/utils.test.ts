@@ -12,6 +12,7 @@ import {
   merge_phase_diagram_config,
   named_phase_color,
   PHASE_DIAGRAM_DEFAULTS,
+  temp_scale,
   transform_vertices,
 } from '#lib/phase-diagram/utils.ts'
 import { describe, expect, test } from 'vite-plus/test'
@@ -289,4 +290,17 @@ describe(`convert_temp`, () => {
       expect(convert_temp(500, unit, unit)).toBe(500)
     },
   )
+
+  // differences (error bars) scale without the zero offset, i.e. by convert_temp's slope
+  test.each([
+    [`K`, `°C`, 1],
+    [`°C`, `°F`, 9 / 5],
+    [`°F`, `K`, 5 / 9],
+    [`°F`, `°F`, 1],
+  ] as const)(`temp_scale(%s, %s) = %d`, (from, target, expected) => {
+    expect(temp_scale(from, target)).toBe(expected)
+    const slope = convert_temp(1, from, target) - convert_temp(0, from, target)
+    // 1e-12 covers the slope's round-off from cancelling the 273.15 offset (~6e-14)
+    expect(Math.abs(temp_scale(from, target) - slope)).toBeLessThan(1e-12)
+  })
 })

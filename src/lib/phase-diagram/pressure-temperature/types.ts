@@ -75,6 +75,7 @@ export type PtUncertaintyMode = `band` | `bars` | `both` | `none`
 // Uncertainty of a boundary at the hovered point, standard errors in data units
 export interface PtBoundaryHit {
   boundary: PtBoundary
+  compare: boolean // on compare_data's line, not data's
   point: Vec2 // nearest point on the boundary
   sigma_t: number | null
   sigma_p: number | null

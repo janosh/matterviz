@@ -24,11 +24,13 @@ test(`light-dark() is only given colors`, () => {
     const text = readFileSync(file, `utf8`)
     for (const match of text.matchAll(/light-dark\(/g)) {
       for (const arg of call_args(text, match.index + `light-dark`.length)) {
-        // nested function calls (rgba(), var(), color-mix()) count as one color token
-        const flat = arg
-          .replaceAll(/\([^()]*\)/g, `()`)
-          .replaceAll(/\([^()]*\)/g, `()`)
-          .trim()
+        // function calls (rgba(), var(), color-mix(), oklch(from var() min() c h)) count as
+        // one color token at any nesting depth: collapse innermost calls until none are left
+        let flat = arg.trim()
+        for (let prev = ``; prev !== flat;) {
+          prev = flat
+          flat = flat.replaceAll(/[\w-]*\([^()]*\)/g, `fn`)
+        }
         if (/\s/.test(flat) || flat === `none`) {
           const line = text.slice(0, match.index).split(`\n`).length
           offenders.push(`${file}:${line}: ${arg.trim()}`)

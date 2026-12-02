@@ -57,12 +57,12 @@ test(`demo viewers keep a data inspector within its box, a quarter wide, evenly 
   await load_all_demos(page)
   // closed by default: open each demo's inspector from its analysis menu
   const analysis_buttons = page.locator(`.trajectory-controls button[aria-label="Analysis"]`)
-  await expect(analysis_buttons).toHaveCount(5, { timeout: HYDRATION_TIMEOUT })
+  await expect(analysis_buttons).toHaveCount(6, { timeout: HYDRATION_TIMEOUT })
   for (const button of await analysis_buttons.all()) {
     await button.click()
     await page.locator(`.analysis-dropdown button`, { hasText: `Data inspector` }).click()
   }
-  await expect(viewers).toHaveCount(5)
+  await expect(viewers).toHaveCount(6)
   for (const viewer of await viewers.all()) {
     await viewer.scrollIntoViewIfNeeded()
     const { overflow, width_share, sidebar_bg, sticky_bgs } = await viewer.evaluate(

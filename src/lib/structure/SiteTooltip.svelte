@@ -5,6 +5,8 @@
   import { type ElementSymbol, element_by_symbol } from '#lib/element/index.ts'
   import { format_vec3 } from '#lib/labels.ts'
   import { CanvasTooltip } from '#lib/scene/index.ts'
+  import { ColorKey } from '#lib/tooltip/index.ts'
+  import type { bond_neighbor_summary } from './bond-rendering.ts'
   import type { Site } from '#lib/structure/index.ts'
   import type { Snippet } from 'svelte'
 
@@ -13,6 +15,7 @@
     site_idx,
     species,
     bg_color,
+    species_colors,
     bond_summary,
     anchor_radius,
     extra_rows,
@@ -21,7 +24,10 @@
     site_idx: number
     species: Site[`species`] // as drawn: merged split partial sites list every element
     bg_color: string | null | undefined // see tooltip_fill
-    bond_summary: string | null // see bond_neighbor_summary
+    // element -> drawn colour: on a neutral chip (a site split into element wedges), each
+    // species is keyed to its wedge. Omit where atoms are not drawn in element colours.
+    species_colors?: Readonly<Record<string, string>> | null
+    bond_summary: ReturnType<typeof bond_neighbor_summary>
     anchor_radius: number // scene-space radius of the hover shell, kept clear on screen
     extra_rows?: Snippet<[{ site: Site; site_idx: number }]>
   } = $props()
@@ -34,11 +40,13 @@
       {@const element_name = element_by_symbol.get(element as ElementSymbol)?.name ?? ``}
       <span class="species">
         {#if occu !== 1}<span class="occupancy">{format_num(occu, `.3~f`)}</span>{/if}
-        <strong>
-          {element}{#if oxi_state != null}<sup
-              >{Math.abs(oxi_state)}{oxi_state < 0 ? `−` : `+`}</sup
-            >{/if}
-        </strong>
+        <ColorKey color={bg_color ? null : species_colors?.[element]}
+          ><strong>
+            {element}{#if oxi_state != null}<sup
+                >{Math.abs(oxi_state)}{oxi_state < 0 ? `−` : `+`}</sup
+              >{/if}
+          </strong></ColorKey
+        >
         {#if element_name}<span class="elem-name">{element_name}</span>{/if}
       </span>
     {/each}
@@ -46,7 +54,15 @@
   <div class="coordinates">abc: {format_vec3(site.abc, `.3~f`)}</div>
   <div class="coordinates">xyz: {format_vec3(site.xyz, `.3~f`)} <small>Å</small></div>
   {#if bond_summary}
-    <div class="coordinates">Bonds: {bond_summary}</div>
+    <!-- neighbours keyed to their atoms, bar those drawn in the chip's own colour -->
+    <div class="coordinates">
+      Bonds: {bond_summary.count} ({#each bond_summary.by_element as [element, count], idx (element)}{idx
+          ? `, `
+          : ``}<ColorKey
+          color={species_colors?.[element] === bg_color ? null : species_colors?.[element]}
+          >{element}</ColorKey
+        >: {count}{/each})
+    </div>
   {/if}
   {#if extra_rows}{@render extra_rows({ site, site_idx })}{/if}
 </CanvasTooltip>

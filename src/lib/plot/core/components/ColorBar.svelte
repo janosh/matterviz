@@ -49,6 +49,7 @@
     tick_format,
     orientation = `horizontal`,
     snap_ticks = true,
+    extend_range,
     steps = 50,
     nice_range = $bindable(),
     title_side,
@@ -87,9 +88,13 @@
     tick_side?: `primary` | `secondary` | `inside`
     // `horizontal` (default) or `vertical` bar; vertical runs from low (bottom) to high (top)
     orientation?: Orientation
-    snap_ticks?: boolean // extend value_range to nice bounds; log/arcsinh ticks are always pretty
+    snap_ticks?: boolean // nice tick values; log/arcsinh ticks are always pretty
+    // Widen the bar past value_range to the snapped ticks' nice bounds (the widened ends take
+    // the end colors). Default: true, except for diverging scales (a midpoint or symmetric
+    // range), whose ends are deliberate. False keeps the bar on value_range, ticks inside it.
+    extend_range?: boolean
     steps?: number // number of gradient color stops sampled from the scale
-    nice_range?: Vec2 // read-only binding: the niced range when snapping ticks, else value_range
+    nice_range?: Vec2 // read-only binding: the bar's range, niced when extend_range applies
     // Property selection (makes the title an interactive dropdown)
     property_options?: AxisOption[]
     // Key of the currently selected entry in `property_options`
@@ -130,11 +135,17 @@
   const range = $derived(config.value_range)
   const type_name = $derived(get_scale_type_name(scale_type))
 
-  // Maps tick values to their position along the bar in percent. Generated ticks snap by
-  // nicing this scale's domain (arcsinh scales have no nice(); explicit ticks never snap).
+  // Generated, snapped ticks widen the bar to nice bounds unless extend_range is off
+  const widen = $derived(
+    snap_ticks &&
+      !Array.isArray(tick_labels) &&
+      (extend_range ?? !(config.symmetric || config.midpoint !== undefined)),
+  )
+  // Maps tick values to their position along the bar in percent. Widening nices this scale's
+  // domain (arcsinh scales have no nice(); explicit ticks never snap).
   const tick_scale = $derived.by(() => {
     const percent = color_ramp_scale(scale_type, range, is_vertical ? [100, 0] : [0, 100])
-    if (snap_ticks && !Array.isArray(tick_labels) && `nice` in percent) percent.nice(n_ticks)
+    if (widen && `nice` in percent) percent.nice(n_ticks)
     if (type_name === `log`) validate_log_range(percent.domain() as Vec2)
     return percent
   })
@@ -158,10 +169,15 @@
       const position = color_ramp_scale(scale_type, [lower, upper], [0, 1])
       return d3_range(n_ticks).map((idx) => position.invert(idx / (n_ticks - 1)))
     }
-    return tick_scale.ticks(n_ticks)
+    const values = tick_scale.ticks(n_ticks)
+    // Nice ticks inside an unwidened range can fall short of the count ([1, 294] at 3 ticks:
+    // [100, 200]; [14, 3823] at 2: [2000]), so a finer count fills in. At 4 or more, d3's step
+    // is at most ~0.35 of the span, so two or more always fit; overlap thinning drops extras.
+    if (widen || values.length >= n_ticks || lower === upper) return values
+    return tick_scale.ticks(Math.max(4, 2 * n_ticks))
   })
   $effect.pre(() => {
-    nice_range = snap_ticks && !Array.isArray(tick_labels) ? [...tick_domain] : range
+    nice_range = widen ? [...tick_domain] : range
   })
 
   // Colors at stops evenly spaced in scale space over the displayed domain, without changing
@@ -480,6 +496,17 @@
        the property/color-scale selects keep sitting on one line */
     &:is(.top, .bottom) .label {
       white-space: normal;
+    }
+    /* standoff from the bar for every title, so a subscript (T_m) clears it and bars with
+       and without one stay aligned; sub/sup don't grow the line box */
+    &.top {
+      padding-bottom: var(--cbar-title-gap, 0.3em);
+    }
+    &.bottom {
+      padding-top: var(--cbar-title-gap, 0.3em);
+    }
+    .label :global(:is(sub, sup)) {
+      line-height: 0;
     }
     /* Rotate only the label element, not the entire row (keeps selects usable) */
     /* Only rotate when orientation is vertical AND title is on left/right side */

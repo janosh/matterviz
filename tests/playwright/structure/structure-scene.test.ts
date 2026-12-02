@@ -255,6 +255,17 @@ test.describe(`StructureScene Component Tests`, { tag: `@webgl` }, () => {
       await expect(tooltip).toContainText(
         symbols.length === 3 ? `Bonds: 2 (H: 1, O: 1)` : `Bonds: 1 (O: 1)`,
       )
+      // each neighbour element keyed to its atoms' colour on the C atom's chip
+      const keys = await tooltip
+        .locator(`.coordinates .color-key`)
+        .evaluateAll((nodes) =>
+          nodes.map((node) => [
+            node.textContent,
+            (node as HTMLElement).style.getPropertyValue(`--key-color`),
+          ]),
+        )
+      expect(keys.map(([element]) => element)).toEqual(symbols.slice(1).toSorted())
+      expect(Object.fromEntries(keys).O).toBe(`#fe0300`)
     }
   })
 
@@ -278,6 +289,14 @@ test.describe(`StructureScene Component Tests`, { tag: `@webgl` }, () => {
       }
       // partial occupancies render next to each species
       await expect(elements.locator(`.occupancy`)).toHaveText([`0.645`, `0.345`, `0.01`])
+      // the chip is neutral, so each species is keyed to its own wedge's element colour
+      await expect(elements.locator(`.color-key`)).toHaveText([`Zn`, `Fe`, `Pb`])
+      const key_colors = await elements
+        .locator(`.color-key`)
+        .evaluateAll((keys) =>
+          keys.map((key) => (key as HTMLElement).style.getPropertyValue(`--key-color`)),
+        )
+      expect(new Set(key_colors.filter(Boolean)).size).toBe(3)
       // tooltip must respect its max-width (wrap) rather than grow unbounded: a 10rem cap is
       // narrower than the three long species, which fit on one line under the default 16rem
       const { width, max_width, line_count } = await elements.evaluate((element) => {

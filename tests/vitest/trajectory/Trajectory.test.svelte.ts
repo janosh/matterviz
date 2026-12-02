@@ -11,10 +11,12 @@ import type {
 import Trajectory from '#lib/trajectory/Trajectory.svelte'
 import { normalize_show_controls } from '#lib/controls.ts'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
+import { type CoexistenceOptions, synthetic_coexistence_frames } from '#site/coexistence.ts'
 import * as plotting from '#lib/trajectory/plotting.ts'
 import * as calc_rdf from '#lib/rdf/compute-rdf.ts'
 import type { Site } from '#lib/structure/index.ts'
 import * as structure_component from '#lib/structure/Structure.svelte'
+import * as scatter_component from '#lib/plot/scatter/ScatterPlot.svelte'
 import * as msd_pane_module from '#lib/msd/TrajectoryMsdPane.svelte'
 import * as rdf_pane_module from '#lib/rdf/TrajectoryRdfPane.svelte'
 import * as structure_id_pane_module from '#lib/structure-id/TrajectoryStructureIdPane.svelte'
@@ -45,6 +47,7 @@ import {
   settle,
   clip_rect,
 } from '../setup.ts'
+import { make_rock_salt, with_random_displacements } from '../structure-id/lattices.ts'
 import { make_run as make_shared_run, make_trajectory_frame } from '../test-fixtures.ts'
 import type { Component, ComponentProps } from 'svelte'
 import { createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
@@ -1995,6 +1998,165 @@ describe(`panes track progressively loaded property rows`, () => {
       expect(row_count()).toBe(expected[2])
     },
   )
+})
+
+describe(`local_order`, () => {
+  // 512-atom synthetic slab, crystal below c = 1/2 in frame 1, then receding to c = 0.35
+  // (8 frames so the default 25% plateau tail holds 2 samples)
+  const SLAB: CoexistenceOptions = { reps: [4, 4, 8], n_frames: 8, relax_frames: 1 }
+  const frames = synthetic_coexistence_frames(SLAB)
+  test.each([`solid`, `q_bar`] as const)(
+    `%s: colors atoms per frame, plots the solid fraction beside T and reports plateaus`,
+    async (local_order) => {
+      const structure_props = last_props<StructureProps>(structure_component)
+      type Axis = { label?: string; range?: [number | null, number | null] }
+      const scatter_props = last_props<{ y_axis?: Axis; y2_axis?: Axis }>(scatter_component)
+      const props = $state(
+        default_props({
+          trajectory: trajectory_from_frames(frames),
+          local_order,
+          active_pane: `controls`,
+          visible_properties: [],
+        }),
+      )
+      const target = mount_trajectory(props)
+      // the solid-fraction series joins the plot and is revealed beside the temperature
+      await vi.waitFor(() =>
+        expect(axis_labels(target)).toEqual(
+          expect.arrayContaining([`Temperature (K)`, `Solid fraction`]),
+        ),
+      )
+      const group = [...target.querySelectorAll(`label`)].find((label) =>
+        label.textContent?.includes(`Color atoms by`),
+      )?.parentElement
+      const notes = () =>
+        [...(group?.querySelectorAll(`small`) ?? [])].map((note) =>
+          note.textContent?.replaceAll(/\s+/g, ` `).trim(),
+        )
+      await vi.waitFor(() =>
+        expect(notes()).toEqual(
+          expect.arrayContaining([
+            expect.stringMatching(/^Frame 1: solid fraction 0\.4\d+ · cutoff 3\.\d+ Å · q6$/),
+            // σ is the spread of the tail, not an uncertainty of the mean, so no "±"
+            expect.stringMatching(/^T plateau: [\d.]+ K \(σ [\d.]+ K\)$/),
+            expect.stringMatching(/^Solid fraction plateau: 0\.3\d* \(σ [\d.]+\)$/),
+          ]),
+        ),
+      )
+      const config = structure_props().atom_color_config
+      if (config?.mode !== `custom`) throw new Error(`expected local-order coloring`)
+      const { sites } = frames[0].structure
+      const values = sites.map((site, idx) => config.color_fn(site, idx))
+      // labels follow the slab two layers (c = 1/8) away from its interfaces at c = 0 and 1/2
+      // in frame 1; atoms next to an interface see mixed neighbors either way
+      const below = sites.flatMap((site, idx) =>
+        site.abc[2] > 0.12 && site.abc[2] < 0.38 ? [values[idx]] : [],
+      )
+      const above = sites.flatMap((site, idx) =>
+        site.abc[2] > 0.62 && site.abc[2] < 0.88 ? [values[idx]] : [],
+      )
+      if (local_order === `solid`) {
+        expect(new Set(below)).toEqual(new Set([1]))
+        expect(new Set(above)).toEqual(new Set([0]))
+      } else {
+        expect(Math.min(...below.map(Number))).toBeGreaterThan(Math.max(...above.map(Number)))
+      }
+      // the slab half melted, so no "no crystalline order/froze completely" warning
+      expect(group?.querySelector(`[role="alert"]`)).toBeNull()
+      // the select names the resolved degree, the solid fraction's axis spans 0-1
+      expect(
+        [...(group?.querySelectorAll(`select option`) ?? [])].map((opt) => opt.textContent),
+      ).toEqual([`element (off)`, `local order (q̄6)`, `solid / liquid`])
+      const { y_axis, y2_axis } = scatter_props()
+      expect(
+        [y_axis, y2_axis].find((axis) => axis?.label === `Solid fraction`)?.range,
+      ).toEqual([0, 1])
+      expect(
+        [y_axis, y2_axis].find((axis) => axis?.label === `Temperature (K)`)?.range,
+      ).toBeUndefined()
+
+      // A scheme pick in the color controls restyles the local-order colors and keeps them
+      structure_props().atom_color_config = { ...config, color_scale: `interpolatePlasma` }
+      await tick()
+      const restyled = structure_props().atom_color_config
+      expect(restyled?.mode).toBe(`custom`)
+      expect(restyled?.color_scale).toMatchObject({ scheme: `interpolatePlasma` })
+      // any other pick hands coloring back: the select snaps to off instead of the pick
+      // snapping back to local order
+      const element_config = {
+        mode: `element`,
+        color_scale: `interpolateViridis`,
+        scale_type: `categorical`,
+      } as const
+      structure_props().atom_color_config = element_config
+      await tick()
+      expect(structure_props().atom_color_config).toEqual(element_config)
+      expect(group?.querySelector(`select`)?.value).toBe(`off`)
+      // and the plot gets back the selection the reveal replaced
+      expect(props.visible_properties).toEqual([])
+    },
+  )
+
+  test(`reports the T plateau only once the property rows finished streaming`, async () => {
+    const run = trajectory_from_frames(frames)
+    const properties = new TrajectoryProperties(run.properties.rows.slice(0, 4), false)
+    const target = mount_trajectory(
+      default_props({
+        trajectory: { ...run, properties },
+        local_order: `solid`,
+        active_pane: `controls`,
+      }),
+    )
+    const plateaus = () => target.textContent?.match(/\w+ plateau/g) ?? []
+    await vi.waitFor(() => expect(plateaus()).toEqual([`fraction plateau`]))
+    // the first half's tail was the transient, not the plateau
+    properties.push(run.properties.rows.slice(4))
+    properties.finish()
+    await vi.waitFor(() => expect(plateaus()).toEqual([`T plateau`, `fraction plateau`]))
+  })
+
+  test(`names the unlike-neighbor shell an ionic crystal is classified on`, async () => {
+    const rock_salt = make_rock_salt()
+    const hot_frames = [1, 2].map((seed) => ({
+      step: seed,
+      metadata: {},
+      structure: with_random_displacements(rock_salt, 0.2, seed),
+    }))
+    const trajectory = trajectory_from_frames(hot_frames)
+    const target = mount_trajectory(
+      default_props({ trajectory, local_order: `solid`, active_pane: `controls` }),
+    )
+    // 3.86 Å = 1.37 d, past the like pairs at √2 d the species-blind g(r) is cut before
+    await vi.waitFor(() =>
+      expect(target.textContent?.replaceAll(/\s+/g, ` `)).toMatch(
+        /Frame 1: solid fraction 1 · cutoff 3\.8\d* Å · q4 · unlike neighbors/,
+      ),
+    )
+  })
+
+  // 0% solid need not mean melted (icosahedral clusters and glasses read 0 too), so the warning
+  // says no crystalline order was found instead of claiming the run melted
+  test(`warns that a run without crystalline order has no coexistence plateau`, async () => {
+    const melting = synthetic_coexistence_frames({ ...SLAB, solid_end: 0 })
+    const target = mount_trajectory(
+      default_props({
+        trajectory: trajectory_from_frames(melting),
+        local_order: `solid`,
+        active_pane: `controls`,
+      }),
+    )
+    await vi.waitFor(() =>
+      expect(
+        [...target.querySelectorAll(`[role="alert"]`)].map((alert) =>
+          alert.textContent?.replaceAll(/\s+/g, ` `).trim(),
+        ),
+      ).toContainEqual(
+        expect.stringMatching(
+          /^No crystalline order detected \(solid fraction 0(?:\.0\d*)?\): local order detects crystal-like environments, not solidity, .* not a crystal-liquid coexistence temperature\.$/,
+        ),
+      ),
+    )
+  })
 })
 
 describe(`diff_reference`, () => {

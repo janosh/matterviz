@@ -359,12 +359,14 @@ export const SCF_AXIS_GROUP = `eV (SCF)`
 // axis_group (optional) overrides the unit as the y-axis grouping key: series with
 // the same unit normally share an axis, but e.g. log-scaled |ΔE_SCF| (all-positive,
 // spanning many decades) must not share the linear energy axis despite both being eV.
+// range (optional) pins the y axis when every series on it has one, e.g. [0, 1] for a fraction.
 // Keys are lowercase: every consumer falls back to `config[key.toLowerCase()]`, so
 // `Energy`, `Fmax`, `Alpha`, ... resolve without their own entries.
 export interface TrajPropertyConfig {
   label: string
   unit: string
   axis_group?: string
+  range?: [number, number]
 }
 export const trajectory_property_config: Record<string, TrajPropertyConfig> = {
   // Energy properties
@@ -385,6 +387,7 @@ export const trajectory_property_config: Record<string, TrajPropertyConfig> = {
   volume: { label: `Volume`, unit: `Å³` },
   density: { label: `Density`, unit: `g/cm³` },
   rmsd: { label: `RMSD vs frame 1`, unit: `Å` }, // structure-diff trajectory overlay
+  solid_fraction: { label: `Solid fraction`, unit: ``, range: [0, 1] }, // Steinhardt local-order overlay
 
   // Lattice parameters
   a: { label: `a`, unit: `Å` },

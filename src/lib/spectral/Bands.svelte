@@ -2,7 +2,7 @@
   import { is_finite_number } from '#lib/utils.ts'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
-  import { join_hover_link, TooltipValue } from '#lib/tooltip/index.ts'
+  import { ColorKey, join_hover_link, TooltipValue } from '#lib/tooltip/index.ts'
   import { band_hover_qpoint } from './band-path-link.svelte.ts'
   import { track_settings } from '#lib/controls.ts'
   import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.ts'
@@ -14,7 +14,13 @@
   import { clamp, html_to_text, to_error } from 'svelte-widgets/utils'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
-  import { array_max, in_range, reciprocal_lattice } from '#lib/math.ts'
+  import {
+    array_extent,
+    array_max,
+    IDENTITY_3X3,
+    in_range,
+    reciprocal_lattice,
+  } from '#lib/math.ts'
   import { sanitize_html } from '#lib/sanitize.ts'
   import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
@@ -32,6 +38,8 @@
   import {
     convert_frequencies,
     canonical_frequency_unit,
+    frequency_unit_label,
+    frequency_unit_text,
     spectral_value_label,
   } from '#lib/spectral/frequency-units.ts'
   import FrequencyUnitSelect from './FrequencyUnitSelect.svelte'
@@ -41,11 +49,22 @@
     thin_mode_markers,
     project_qpoints_onto_path,
   } from './mode-values.ts'
-  import type { ModeValueMarker } from './mode-values.ts'
+  import type { ModeValueMarker, PathProjection } from './mode-values.ts'
+  import {
+    band_basis_symmetry,
+    model_deviations,
+    normalize_experimental,
+    project_experimental,
+    qpoints_to_band_basis,
+    to_reciprocal_basis,
+  } from './experimental.ts'
+  import type { ModelDeviation, ParsedExperimental } from './experimental.ts'
+  import type { SymmetryDataset } from '#lib/symmetry/analyze.ts'
   import type {
     BandsSpinMode,
     BaseBandStructure,
     Branch,
+    ExperimentalDispersion,
     FrequencyUnit,
     LineKwargs,
     ModeValues,
@@ -54,7 +73,7 @@
     RibbonConfig,
   } from '#lib/spectral/types.ts'
   import type { Crystal } from '#lib/structure/index.ts'
-  import type { ComponentProps } from 'svelte'
+  import { type ComponentProps, getAbortSignal } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
 
   const GAP_LABEL_FONT = { ...DEFAULT_FONT_SPEC, font_size: 10 } // matches .gap-label
@@ -85,6 +104,10 @@
     shade_imaginary_modes = true,
     show_gap_annotation = true,
     mode_values,
+    experimental,
+    experimental_mode = $bindable(`absolute`),
+    experimental_deviations = $bindable(),
+    experimental_extent = $bindable(),
     display = $bindable({ x_grid: false, y_grid: true, y_zero_line: true }),
     show_controls,
     controls_open = $bindable(false),
@@ -156,6 +179,18 @@
     // sized by value with a colour bar titled by their label, wherever their q-points lie on
     // the first band structure's path
     mode_values?: ModeValues
+    // Measured points (e.g. inelastic neutron scattering) drawn with 1σ error bars wherever
+    // they or a symmetry image of theirs lie on the first band structure's path (see
+    // ExperimentalDispersion). Each band structure's RMS deviation joins its legend label.
+    experimental?: ExperimentalDispersion
+    // `difference` plots each band structure's ω_model − ω_exp at the measured points (see
+    // model_deviations) around a zero line, the measured ±1σ as a shaded box around it
+    experimental_mode?: `absolute` | `difference`
+    // Each band structure's deviation from `experimental` in the data unit (read-only output)
+    experimental_deviations?: ModelDeviation[]
+    // The measured points' extent on the path, upper error bars included (data unit, read-only
+    // output), e.g. for a shared axis to span (BandsAndDos)
+    experimental_extent?: Vec2
   } = $props()
 
   // A band line's style: the caller's over the structure colour, emphasised or muted while a
@@ -177,10 +212,12 @@
     return { color: stroke, dash: `4,2`, width: Math.max(1, width - 0.1) }
   }
 
-  // Material labels are stable identities; use an empty label for an unnamed dataset.
+  // Material labels are stable identities; use an empty label for an unnamed dataset. `name`
+  // is the shown one, shared by legend series and the RMS suffixes keyed on it
   const structures = $derived(
-    Object.entries(band_structs).map(([label, band_structure]) => ({
+    Object.entries(band_structs).map(([label, band_structure], idx) => ({
       label,
+      name: label || `Structure ${idx + 1}`,
       bs: band_structure,
       keys: helpers.branch_segment_keys(band_structure),
     })),
@@ -211,6 +248,11 @@
   // inverse of convert_band_values for one plotted value
   const to_data_unit = (value: number): number =>
     band_type === `phonon` ? convert_frequencies([value], `THz`, unit)[0] : value
+
+  // ω_model − ω_exp instead of the dispersion: needs measured points on the path to differ from
+  const show_difference = $derived.by(
+    () => experimental_mode === `difference` && experimental_overlay.points.length > 0,
+  )
 
   // Collect all path segments across structures once (shared by strict checks and plotting)
   let all_segments = $derived.by(() => {
@@ -277,11 +319,10 @@
     const markers: DataSeries[`markers`] = rest.on_point_click ? `line+points` : `line`
     const { opacity = 0.3, max_width = 6, scale = 1, color: ribbon_color } = ribbon_config
 
-    for (const [bs_idx, { label, bs: band_structure, keys }] of structures.entries()) {
+    for (const [bs_idx, { label, name, bs: band_structure, keys }] of structures.entries()) {
       const first_series = all_series.length
       let max_slope = 0
       const color = plot_color(bs_idx)
-      const structure_label = label || `Structure ${bs_idx + 1}`
       const gamma_indices =
         band_type === `phonon` ? helpers.find_gamma_indices(band_structure) : []
       const spin_mode = structure_spin_mode(band_structure)
@@ -321,9 +362,7 @@
         if (spin_down_band && spin_mode !== `up_only`) channels.push([`down`, spin_down_band])
         for (const [spin, values] of channels) {
           const arrow = spin === `up` ? `↑` : `↓`
-          const series_label = spin_down_band
-            ? `${structure_label} (${arrow})`
-            : structure_label
+          const series_label = spin_down_band ? `${name} (${arrow})` : name
           const [x, y, line_breaks]: number[][] = [[], [], []]
           const metadata: helpers.BandPointMeta[] = []
           for (const { start_idx, end_idx, x_vals } of branches) {
@@ -351,7 +390,7 @@
           all_series.push({
             series: { id, legend_id: JSON.stringify([label, spin]), ...series },
             color,
-            line: [band_idx, spin, is_acoustic === true, structure_label],
+            line: [band_idx, spin, is_acoustic === true, name],
           })
         }
       }
@@ -370,7 +409,7 @@
             half_widths,
             color: ribbon_color ?? color,
             opacity,
-            key: `${structure_label}-${segment_key}-${band_idx}`,
+            key: `${name}-${segment_key}-${band_idx}`,
           })
         }
       }
@@ -385,9 +424,16 @@
   let series_data = $derived(
     series_geometry.map((entry) => {
       const line_style = get_line_style(entry.color, ...entry.line)
+      // with measured points, the structure's RMS deviation from them
+      const label = `${entry.series.label}${rms_suffix.get(entry.line[3]) ?? ``}`
       const prev = styled_series.get(entry)
-      if (prev && JSON.stringify(prev.line_style) === JSON.stringify(line_style)) return prev
-      const series = { ...entry.series, line_style }
+      if (
+        prev &&
+        prev.label === label &&
+        JSON.stringify(prev.line_style) === JSON.stringify(line_style)
+      )
+        return prev
+      const series = { ...entry.series, label, line_style }
       styled_series.set(entry, series)
       return series
     }),
@@ -528,7 +574,9 @@
   // forces a re-measure). Title beside a 120px (not 220px) bar, so it fits above the bands of
   // short or narrow plots instead of going outside (as one wider than 70% of the plot does).
   const mode_bar_title = $derived(
-    mode_overlay.markers.length > 0 && mode_values ? mode_values.label : null,
+    mode_overlay.markers.length > 0 && mode_values && !show_difference
+      ? mode_values.label
+      : null,
   )
   const mode_color_bar = $derived(
     mode_bar_title !== null && rest.color_bar !== null
@@ -548,7 +596,7 @@
   // band_idx names the mode for the tooltip; without a qpoint_idx no path link reads it
   let mode_series = $derived.by((): DataSeries | null => {
     const { markers } = mode_overlay
-    if (!mode_values || markers.length === 0) return null
+    if (!mode_values || markers.length === 0 || show_difference) return null
     const values = markers.map(({ value }) => value)
     const { label, qpoints, frequencies } = mode_values
     return {
@@ -576,6 +624,262 @@
     }
   })
 
+  // === Measured dispersion (e.g. INS) on the path ===
+  // The structure's symmetry (point group, conventional cell) is analyzed only for measured
+  // points that use it, its moyo bridge imported then, so plain band plots load none of it
+  const symmetry_structure = $derived(
+    experimental &&
+      structure?.lattice &&
+      (experimental.symmetry !== `none` || experimental.cell === `conventional`)
+      ? structure
+      : undefined,
+  )
+  // the latest analysis' outcome and the structure it is of
+  let crystal_symmetry = $state.raw<
+    { of: Crystal } & ({ data: SymmetryDataset } | { error: string })
+  >()
+  $effect(() => {
+    const of = symmetry_structure
+    if (!of) return
+    const signal = getAbortSignal()
+    import(`../symmetry/analyze.ts`)
+      .then(({ analyze_structure_symmetry }) => analyze_structure_symmetry(of, {}, signal))
+      .then(
+        (data) => ({ data }),
+        (exc: unknown) => ({ error: to_error(exc).message }),
+      )
+      .then((outcome) => {
+        if (!signal.aborted) crystal_symmetry = { ...outcome, of }
+      })
+  })
+  // Placed in the first band structure's reciprocal lattice like mode_values, compared with
+  // every band structure. Malformed input or a failed symmetry analysis drops the points with a
+  // notice, as does a q-point that lands nowhere on the path.
+  type ExperimentalOverlay = {
+    parsed?: ParsedExperimental
+    points: PathProjection[]
+    deviations: ModelDeviation[]
+    error?: string
+    notice?: string
+  }
+  let experimental_overlay = $derived.by((): ExperimentalOverlay => {
+    const none = { points: [], deviations: [] }
+    const band_structure = structures[0]?.bs
+    if (!experimental || !band_structure) return none
+    // notices are plain text, named by the prop where its label is no string
+    const label =
+      typeof experimental.label === `string`
+        ? html_to_text(experimental.label)
+        : `experimental`
+    try {
+      const parsed = normalize_experimental(experimental, band_type === `phonon`)
+      const lattice = band_structure.recip_lattice ?? k_lattice
+      if (!lattice) {
+        throw new Error(
+          `needs a reciprocal lattice (band data or structure) to place its q-points on the path`,
+        )
+      }
+      let symmetry: ReturnType<typeof band_basis_symmetry> | null = null
+      if (symmetry_structure) {
+        const analysis = crystal_symmetry
+        if (analysis?.of !== symmetry_structure) return none // still analyzing
+        if (`error` in analysis) throw new Error(`symmetry analysis failed: ${analysis.error}`)
+        const { matrix } = symmetry_structure.lattice
+        symmetry = band_basis_symmetry(analysis.data, matrix, lattice)
+      }
+      let cell_matrix = IDENTITY_3X3
+      if (parsed.cell === `conventional`) {
+        if (!symmetry) throw new Error(`cell 'conventional' needs a structure to analyze`)
+        cell_matrix = symmetry.conventional
+      } else if (parsed.cell !== `primitive`) cell_matrix = parsed.cell
+      const qpoints = qpoints_to_band_basis(parsed.qpoints, cell_matrix)
+      const use_symmetry = parsed.symmetry === `crystal`
+      const rotations = use_symmetry ? (symmetry?.rotations ?? []) : []
+      // every plotted segment is landed on through the first structure that has it, so union
+      // mode's segments that only later structures have get their measured points too
+      const points = structures
+        .flatMap(({ bs }, bs_idx) => {
+          const owned = Object.entries(internal_x_positions).filter(
+            ([key]) => structures.findIndex(({ keys }) => keys.includes(key)) === bs_idx,
+          )
+          if (owned.length === 0) return []
+          // its own reduced setting (another basis of one lattice) where it has one
+          const bs_lattice = bs.recip_lattice ?? lattice
+          const in_bs = to_reciprocal_basis(qpoints, rotations, lattice, bs_lattice)
+          return project_experimental(
+            bs,
+            bs_lattice,
+            in_bs.qpoints,
+            in_bs.rotations,
+            Object.fromEntries(owned),
+            { time_reversal: use_symmetry },
+          )
+        })
+        .toSorted((lhs, rhs) => lhs.q_idx - rhs.q_idx || lhs.x - rhs.x)
+      const models = structures.map(({ name, bs }) => ({ label: name, band_struct: bs }))
+      // the measured points off the path, named by their first few distinct q-points
+      const landed = new Set(points.map(({ q_idx }) => q_idx))
+      const dropped = parsed.qpoints.filter((_, q_idx) => !landed.has(q_idx))
+      const named = dropped.map(
+        (qpoint) => `[${qpoint.map((val) => format_num(val, `.3~f`)).join(`, `)}]`,
+      )
+      const hint =
+        symmetry || !use_symmetry
+          ? ``
+          : ` (matched without point-group symmetry: pass a structure to match symmetry-equivalent q-points)`
+      return {
+        parsed,
+        points,
+        deviations: model_deviations(models, points, parsed, internal_x_positions),
+        notice:
+          dropped.length > 0
+            ? `${dropped.length} of ${parsed.qpoints.length} measured points of ${label} lie nowhere on the band path, e.g. at q = ${[...new Set(named)].slice(0, 3).join(`, `)}${hint}`
+            : undefined,
+      }
+    } catch (exc) {
+      return { ...none, error: `${label}: ${to_error(exc).message}` }
+    }
+  })
+  // measured points on the path and their upper error bars (data unit), kept in view (a lower
+  // bar dipping below zero must not read as imaginary modes)
+  const measured_values = $derived.by(() => {
+    const { parsed, points } = experimental_overlay
+    return parsed
+      ? points.flatMap(({ q_idx }) => {
+          const freq = parsed.frequencies[q_idx]
+          return [freq, freq + (parsed.uncertainties?.[q_idx] ?? 0)]
+        })
+      : []
+  })
+  $effect(() => {
+    experimental_deviations = experimental_overlay.deviations
+    experimental_extent =
+      measured_values.length > 0 ? array_extent(measured_values) : undefined
+  })
+  // A deviation in the axis unit, e.g. `0.12 THz`
+  const format_deviation = (value: number, signed = false): string => {
+    const text = format_num(convert_band_values([value])[0], signed ? `+.3~g` : `.3~g`)
+    return `${text} ${band_type === `phonon` ? frequency_unit_text(axis_unit) : `eV`}`
+  }
+  // legend suffix per band structure label: its RMS deviation over the measured points it
+  // covers, and how many those are where models cover different ones (union mode)
+  const rms_suffix = $derived.by(() => {
+    const { deviations } = experimental_overlay
+    const counts = new Set(deviations.map(({ overall }) => overall?.count))
+    return new Map(
+      deviations.map(({ label, overall }) => {
+        if (!overall) return [label, ``]
+        const { rms, count } = overall
+        const over = counts.size > 1 ? ` over ${count} point${count === 1 ? `` : `s`}` : ``
+        return [label, ` · RMS ${format_deviation(rms)}${over}`]
+      }),
+    )
+  })
+  // resolved to a concrete colour like the mode markers' stroke
+  const experimental_color = resolve_backdrop(() => wrapper, {
+    css_var: [`--bands-experimental-color`, `--text-color`],
+    fallback: () => (is_dark_mode(wrapper) ? `white` : `black`),
+  })
+  // Difference mode draws every band structure's Δ at one measured point side by side: the plot
+  // width (px) sets how far apart, so neighbouring measured points' groups stay apart
+  let plot_width = $state(0)
+  $effect(() => {
+    if (!wrapper || !show_difference) return
+    const observer = new ResizeObserver(([entry]) => {
+      plot_width = entry.contentRect.width
+    })
+    observer.observe(wrapper)
+    return () => observer.disconnect()
+  })
+  // the band structures with a Δ at some measured point, and the pixels between neighbours of
+  // one point's group: at most DODGE_MAX_PX, less where the measured points are closer than
+  // their groups are wide (0 for one band structure, or before the plot is measured)
+  const DODGE_MAX_PX = 5
+  const difference_dodge = $derived.by((): { models: number[]; step: number } => {
+    const { points, deviations } = experimental_overlay
+    const models = [...deviations.keys()].filter((model_idx) =>
+      deviations[model_idx].deltas.some((delta) => delta !== null),
+    )
+    if (!show_difference || models.length < 2) return { models, step: 0 }
+    const [x_min, x_max] = x_range
+    const { l: pad_left = 0, r: pad_right = 0 } = resolved_padding ?? {}
+    const px_per_x = Math.max(0, plot_width - pad_left - pad_right) / (x_max - x_min || 1)
+    // the closest two measured points apart on the path (one point's modes share an x)
+    const x_sorted = points.map(({ x }) => x).toSorted((lhs, rhs) => lhs - rhs)
+    const gaps = x_sorted
+      .map((x, idx) => x - (x_sorted[idx - 1] ?? x))
+      .filter((gap) => gap > 1e-9 * (x_max - x_min))
+    const group_px = 0.8 * Math.min(...gaps) * px_per_x // Infinity for one measured x
+    return { models, step: Math.min(DODGE_MAX_PX, group_px / models.length) }
+  })
+  // the measured points (absolute mode) with 1σ error bars, or per band structure its
+  // ω_model − ω_exp (axis unit) at the points it covers, coloured as its bands (difference
+  // mode): those carry no error bars (every model's would repeat the measured σ, drawn once
+  // around zero instead, see difference_sigma_path) and sit side by side by a pixel offset
+  // that leaves their data x, and so the tooltip, alone
+  let experimental_series = $derived.by((): DataSeries[] => {
+    const { parsed, points, deviations } = experimental_overlay
+    if (!parsed || points.length === 0) return []
+    const { frequencies, uncertainties } = parsed
+    if (!show_difference) {
+      return [
+        {
+          id: `experimental`,
+          label: parsed.label,
+          x: points.map(({ x }) => x),
+          y: convert_band_values(points.map(({ q_idx }) => frequencies[q_idx])),
+          y_error: uncertainties
+            ? convert_band_values(points.map(({ q_idx }) => uncertainties[q_idx]))
+            : undefined,
+          markers: `points`,
+          point_style: {
+            symbol_type: `Circle`,
+            fill: experimental_color.current,
+            radius: 3,
+            stroke: mode_marker_stroke.current,
+            stroke_width: 0.5,
+          },
+          metadata: points.map((_, experimental_point) => ({ experimental_point })),
+        },
+      ]
+    }
+    const { models, step } = difference_dodge
+    return models.map((model_idx, rank) => {
+      const { label, deltas } = deviations[model_idx]
+      const covered = deltas.flatMap((delta, idx) => (delta === null ? [] : [{ delta, idx }]))
+      return {
+        id: JSON.stringify([`difference`, label]),
+        label: `${label}${rms_suffix.get(label) ?? ``}`,
+        x: covered.map(({ idx }) => points[idx].x),
+        y: convert_band_values(covered.map(({ delta }) => delta)),
+        point_offset: { x: (rank - (models.length - 1) / 2) * step, y: 0 },
+        markers: `points`,
+        // smaller where the groups are tight (a narrow plot)
+        point_style: { fill: plot_color(model_idx), radius: clamp(1.75 + step / 4, 2, 3) },
+        metadata: covered.map(({ idx }) => ({ experimental_point: idx, model_idx })),
+      }
+    })
+  })
+  // difference mode: the measured ±1σ per point on the path (axis unit), around zero
+  const difference_sigmas = $derived.by((): { x: number; sigma: number }[] => {
+    const { parsed, points } = experimental_overlay
+    const uncertainties = parsed?.uncertainties
+    if (!show_difference || !uncertainties) return []
+    const sigmas = convert_band_values(points.map(({ q_idx }) => uncertainties[q_idx]))
+    return points.map(({ x }, idx) => ({ x, sigma: sigmas[idx] }))
+  })
+  // difference mode: the deviations and the measured ±1σ, with zero (the measurement) in view
+  let difference_range = $derived.by((): Vec2 | undefined => {
+    if (!show_difference) return undefined
+    const deltas = experimental_overlay.deviations.flatMap((deviation) =>
+      deviation.deltas.filter((delta) => delta !== null),
+    )
+    const sigmas = difference_sigmas.flatMap(({ sigma }) => [-sigma, sigma])
+    const [lo, hi] = array_extent([0, ...convert_band_values(deltas), ...sigmas])
+    const pad = (hi - lo || 1) * 0.05
+    return [lo - pad, hi + pad]
+  })
+
   let x_range = $derived.by((): Vec2 => {
     const flat = Object.values(internal_x_positions).flat()
     return [flat[0] ?? 0, flat.at(-1) ?? 1]
@@ -596,21 +900,35 @@
   // noise clamp and padding) converts the two endpoints instead of re-flattening every band
   let raw_y_range = $derived.by((): Vec2 | undefined => {
     const values = structures.flatMap(({ bs }) => [bs.bands, bs.spin_down_bands ?? []].flat(2))
-    return helpers.padded_frequency_range(values, band_type === `phonon`)
+    return helpers.padded_frequency_range(
+      [...values, ...measured_values],
+      band_type === `phonon`,
+      0.02,
+      values,
+    )
   })
   let y_range = $derived(raw_y_range && (convert_band_values(raw_y_range) as Vec2))
 
   const internal_y_axis = $derived<AxisConfig>({
     label: spectral_value_label(band_type === `phonon`, axis_unit),
     format: `.2f`,
-    range: y_range,
     ...y_axis,
+    // a caller's label and range (e.g. BandsAndDos' shared one) are of frequencies, not
+    // deviations
+    ...(show_difference && {
+      label:
+        band_type === `phonon`
+          ? `ω<sub>model</sub> − ω<sub>exp</sub> (${frequency_unit_label(axis_unit)})`
+          : `E<sub>model</sub> − E<sub>exp</sub> (eV)`,
+    }),
+    range: show_difference ? difference_range : (y_axis?.range ?? y_range),
   })
 
   // background shading keeps its color under the pointer: a fill region brightens on hover by
   // default, which lit the whole imaginary half-plane up
   const background = { hover_style: null, z_index: `below-lines`, fill_opacity: 0.2 } as const
   let fill_regions = $derived.by((): FillRegion[] => {
+    if (show_difference) return [] // absolute frequencies, not deviations
     const regions: FillRegion[] = highlight_regions
       .filter(({ y_min, y_max }) => Number.isFinite(y_min) && Number.isFinite(y_max))
       .map(({ y_min, y_max, color, opacity, label }) => ({
@@ -637,7 +955,12 @@
 
   // Reuse ScatterPlot's selected-point ring instead of maintaining a second marker style path.
   let selected_point = $derived.by(() => {
-    if (highlighted_band_index === null || highlighted_qpoint_index === null) return null
+    if (
+      show_difference ||
+      highlighted_band_index === null ||
+      highlighted_qpoint_index === null
+    )
+      return null
     for (const [series_idx, series] of series_data.entries()) {
       if (!Array.isArray(series.metadata)) continue
       const point_idx = series.metadata.findIndex(
@@ -730,12 +1053,14 @@
   const path_settings = track_settings(
     () => ({
       path_mode,
+      ...(experimental && { experimental_mode }),
       ...(band_type === `phonon`
         ? { units: unit }
         : { ...(has_spin_down && { band_spin_mode }), show_gap_annotation }),
     }),
     {
       path_mode: `strict`,
+      experimental_mode: `absolute`,
       units: `THz`,
       band_spin_mode: `overlay`,
       show_gap_annotation: true,
@@ -768,7 +1093,15 @@
       band_width,
       slope,
       mode_value,
-    } = (metadata ?? {}) as Partial<helpers.BandPointMeta & { mode_value: number }>}
+      experimental_point,
+      model_idx,
+    } = (metadata ?? {}) as Partial<
+      helpers.BandPointMeta & {
+        mode_value: number
+        experimental_point: number
+        model_idx: number
+      }
+    >}
     {#if num_structures > 1 && label}<strong>{@html sanitize_html(label)}</strong><br />{/if}
     <TooltipValue
       label={internal_y_axis.label || spectral_value_label(band_type === `phonon`, axis_unit)}
@@ -783,7 +1116,7 @@
       {:else if band_type === `electronic` && effective_fermi_level !== undefined}
         ({coord_y <= effective_fermi_level ? `valence` : `conduction`})
       {/if}
-      {#if spin === `up` || spin === `down`}
+      {#if has_spin_down && (spin === `up` || spin === `down`)}
         {spin === `up` ? `↑` : `↓`}
       {/if}
     {/if}
@@ -797,6 +1130,39 @@
     {/if}
     {#if typeof mode_value === `number` && mode_values}
       <br /><TooltipValue label={mode_values.label} value={format_num(mode_value, `.3~g`)} />
+    {/if}
+    {#if typeof experimental_point === `number` && experimental_overlay.parsed}
+      <!-- follows the Path line (no band, q-point label or q of its own above) -->
+      {@const { parsed, points, deviations } = experimental_overlay}
+      {@const { q_idx, segment_key } = points[experimental_point]}
+      {@const sigma = parsed.uncertainties?.[q_idx]}
+      q: [{parsed.qpoints[q_idx].map((coord) => format_num(coord, `.3f`)).join(`, `)}]
+      {#if parsed.cell !== `primitive`}({parsed.cell === `conventional`
+          ? `conventional`
+          : `own`}
+        cell){/if}
+      {#if typeof model_idx === `number`}
+        <!-- a difference point: its y is the model's Δ, so the measurement and stretch RMS -->
+        {@const segment_rms = deviations[model_idx].segments[segment_key]}
+        <br />{@html sanitize_html(parsed.label)}: {format_deviation(
+          parsed.frequencies[q_idx],
+        )}
+        {#if sigma !== undefined}± {format_deviation(sigma)}{/if}
+        {#if segment_rms}<br />Path stretch RMS: {format_deviation(segment_rms.rms)}{/if}
+      {:else}
+        {#if sigma !== undefined}<br />σ: {format_deviation(sigma)}{/if}
+        {#each deviations as deviation, dev_idx (deviation.label)}
+          {@const delta = deviation.deltas[experimental_point]}
+          {@const segment_rms = deviation.segments[segment_key]}
+          {#if delta !== null}
+            <!-- each model keyed to its band colour: the chip wears the measured points' -->
+            <br />{#if num_structures > 1}<ColorKey color={plot_color(dev_idx)}
+                >{deviation.label}</ColorKey
+              >{`: `}{/if}Δ = {format_deviation(delta, true)}
+            {#if segment_rms}(path stretch RMS {format_deviation(segment_rms.rms)}){/if}
+          {/if}
+        {/each}
+      {/if}
     {/if}
     {#if typeof band_width === `number` && band_width > 0}
       <br />Projection: {format_num(band_width, `.3~g`)}
@@ -813,7 +1179,9 @@
     tooltip={rest.tooltip ?? bands_tooltip}
     id={identifier}
     data-testid={data_testid}
-    series={mode_series ? [...series_data, mode_series] : series_data}
+    series={show_difference
+      ? experimental_series
+      : [...series_data, ...(mode_series ? [mode_series] : []), ...experimental_series]}
     color_bar={mode_color_bar}
     size_legend={rest.size_legend ?? null}
     point_tween={rest.point_tween ?? (mode_series ? { duration: 0 } : undefined)}
@@ -826,7 +1194,11 @@
     bind:view
     bind:display
     {show_legend}
-    legend={rest.legend === undefined ? (num_structures > 1 ? {} : null) : rest.legend}
+    legend={rest.legend === undefined
+      ? num_structures > 1 || experimental
+        ? {}
+        : null
+      : rest.legend}
     hover_config={{ threshold_px: 50, click_threshold_px: 10, ...rest.hover_config }}
     {selected_point}
     style={`--tick-active-fill: var(--bands-active-tick-color, ${HIGHLIGHT.pin}); ${rest.style ?? ``}`}
@@ -835,7 +1207,7 @@
     bind:resolved_padding
     on_point_hover={(event) => {
       const point_y = event?.point?.y
-      hovered_frequency = point_y == null ? null : to_data_unit(point_y)
+      hovered_frequency = point_y == null || show_difference ? null : to_data_unit(point_y)
       const band_structure = structures[0]?.bs
       qpoint_link.publish(
         event && band_structure
@@ -853,6 +1225,7 @@
         changed_keys={path_settings.changed_keys}
         on_reset={() => {
           path_mode = `strict`
+          experimental_mode = `absolute`
           if (band_type === `phonon`) units = `THz`
           else {
             if (has_spin_down) band_spin_mode = `overlay`
@@ -869,6 +1242,15 @@
             <option value="union">union</option>
           </select>
         </label>
+        {#if experimental}
+          <label>
+            <span>Measured</span>
+            <select id="bands-experimental-mode" bind:value={experimental_mode}>
+              <option value="absolute">dispersion</option>
+              <option value="difference">model − measured</option>
+            </select>
+          </label>
+        {/if}
         {#if band_type === `phonon`}
           <FrequencyUnitSelect id="bands-units" bind:units />
         {:else}
@@ -897,7 +1279,7 @@
     {#snippet user_content(ctx)}
       {@const { height, width, x_scale_fn, y_scale_fn, pad } = ctx}
       <!-- Fat band ribbons (rendered behind band lines) -->
-      {#each ribbon_data as ribbon (ribbon.key)}
+      {#each show_difference ? [] : ribbon_data as ribbon (ribbon.key)}
         {@const path_d = helpers.generate_ribbon_path(
           ribbon.x_values,
           ribbon.y_values,
@@ -959,11 +1341,45 @@
         {/if}
       {/if}
 
-      <!-- Shared geometry for Fermi level and gap annotations -->
+      <!-- Difference mode: the measurement as a zero line, its ±1σ a box around it at each
+      measured point (as wide as the point's group of markers), all in one path -->
+      {#if difference_sigmas.length > 0}
+        {@const half_width =
+          ((difference_dodge.models.length - 1) / 2) * difference_dodge.step + 4}
+        <path
+          class="difference-sigma-band"
+          d={difference_sigmas
+            .map(({ x, sigma }) => {
+              const [left, top, bottom] = [
+                x_scale_fn(x) - half_width,
+                y_scale_fn(sigma),
+                y_scale_fn(-sigma),
+              ]
+              return `M${left},${top}h${2 * half_width}V${bottom}h${-2 * half_width}Z`
+            })
+            .join(``)}
+          fill="var(--bands-difference-sigma-color, var(--text-color))"
+          opacity="var(--bands-difference-sigma-opacity, 0.15)"
+          pointer-events="none"
+        />
+      {/if}
+      {#if show_difference && Number.isFinite(y_scale_fn(0))}
+        <line
+          class="difference-zero-line"
+          {...plot_area_line(y_scale_fn(0), true, ctx)}
+          stroke="var(--bands-difference-zero-color, var(--text-color))"
+          stroke-width="var(--bands-difference-zero-width, 1)"
+          opacity="var(--bands-difference-zero-opacity, 0.7)"
+        />
+      {/if}
+
+      <!-- Shared geometry for Fermi level and gap annotations (absolute values only) -->
       {@const fermi_y =
-        effective_fermi_level !== undefined ? y_scale_fn(effective_fermi_level) : NaN}
+        effective_fermi_level !== undefined && !show_difference
+          ? y_scale_fn(effective_fermi_level)
+          : NaN}
       {@const bands_x_end = x_scale_fn(x_range[1])}
-      {@const gap_data = gap_result.gap}
+      {@const gap_data = show_difference ? null : gap_result.gap}
       {@const vbm_y = gap_data ? y_scale_fn(gap_data.vbm.energy) : NaN}
       {@const cbm_y = gap_data ? y_scale_fn(gap_data.cbm.energy) : NaN}
       {@const gap_mid_y = (vbm_y + cbm_y) / 2}
@@ -1012,7 +1428,9 @@
 
       <!-- Reference frequency horizontal line -->
       {@const ref_freq =
-        reference_frequency != null ? convert_band_values([reference_frequency])[0] : NaN}
+        reference_frequency != null && !show_difference
+          ? convert_band_values([reference_frequency])[0]
+          : NaN}
       {@const ref_y = Number.isFinite(ref_freq) ? y_scale_fn(ref_freq) : NaN}
       {#if Number.isFinite(ref_y) && Number.isFinite(bands_x_end)}
         <line
@@ -1100,6 +1518,16 @@
       <StatusMessage message={gap_result.error} type="warning" class="gap-error" />
       <StatusMessage message={bz_popup_error} type="warning" class="bz-popup-error" />
       <StatusMessage message={mode_overlay.error} type="warning" class="mode-values-error" />
+      <StatusMessage
+        message={experimental_overlay.error}
+        type="warning"
+        class="experimental-error"
+      />
+      <StatusMessage
+        message={experimental_overlay.notice}
+        type="info"
+        class="experimental-notice"
+      />
     </ViewerNotices>
     <!-- hidden while zoomed away from its tick -->
     {#if ZonePopup && k_lattice && bz_popup_x !== null && bz_popup_points.length > 0 && in_range(bz_popup_x, ctx.x_range)}

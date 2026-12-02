@@ -15,6 +15,7 @@ export type TooltipConfig<T> = {
 }
 
 export * from './hover-link.svelte.ts'
+export { default as ColorKey } from './ColorKey.svelte'
 export { default as KCoords } from './KCoords.svelte'
 export { default as TooltipContent } from './TooltipContent.svelte'
 export { default as TooltipValue } from './TooltipValue.svelte'

@@ -6,11 +6,13 @@ import {
   available_x_quantities,
   build_x_map,
   generate_axis_labels,
+  generate_axis_ranges,
   generate_axis_scale_types,
   generate_plot_series,
   with_visible_properties,
   get_frame_step_samples,
   get_frame_time_step,
+  plateau_estimate,
   prepare_trajectory_scatter_series,
   should_hide_plot,
   summarize_properties,
@@ -481,6 +483,51 @@ describe(`summarize_properties`, () => {
   })
 })
 
+describe(`plateau_estimate`, () => {
+  // T relaxes 1500 -> 1360 over 8 frames, then alternates 1350/1370 for 8 more: the last half
+  // (frames 8..15 of 0..15, threshold 7.5) is exactly the plateau, mean 1360, sample std
+  // sqrt(8 * 10² / 7)
+  const temperatures = [1500, 1480, 1460, 1440, 1420, 1400, 1380, 1365]
+  const rows = create_rows([
+    ...temperatures.map((Temperature) => ({ Temperature })),
+    ...Array.from({ length: 8 }, (_, idx) => ({ Temperature: idx % 2 ? 1370 : 1350 })),
+  ])
+  it(`averages the tail of a property, matching its key loosely`, () => {
+    expect(plateau_estimate(rows, `temperature`, 0.5)).toEqual({
+      mean: 1360,
+      std: expect.closeTo(Math.sqrt(800 / 7), 12),
+      n_samples: 8,
+      first_frame: 8,
+    })
+    // the whole run includes the relaxation, so the mean rises
+    expect(plateau_estimate(rows, `temperature`, 1)?.mean).toBeGreaterThan(1380)
+  })
+  it(`skips NaN samples in the tail instead of returning NaN`, () => {
+    // frames 2..5 form the tail; the two NaN (e.g. a frame the solid fraction failed on) drop
+    const with_gaps = create_rows([9, 9, 1350, NaN, 1370, NaN].map((T) => ({ T })))
+    expect(plateau_estimate(with_gaps, `T`, 0.6)).toMatchObject({
+      mean: 1360,
+      std: expect.closeTo(Math.sqrt(200), 12),
+      n_samples: 2,
+    })
+  })
+  it.each([
+    [`missing key`, rows, `pressure`, 0.5],
+    [`one sample in the tail`, create_rows([{ T: 1 }, { T: 2 }]), `T`, 0.5],
+    [
+      `one finite sample in the tail`,
+      create_rows([1, 2, NaN, 4].map((T) => ({ T }))),
+      `T`,
+      0.5,
+    ],
+  ])(`%s gives null`, (_name, input_rows, key, fraction) => {
+    expect(plateau_estimate(input_rows, key, fraction)).toBeNull()
+  })
+  it.each([0, -0.1, 1.5, NaN])(`rejects tail_fraction %s`, (fraction) => {
+    expect(() => plateau_estimate(rows, `temperature`, fraction)).toThrow(/tail_fraction/)
+  })
+})
+
 describe(`should_hide_plot`, () => {
   const multi = COMMON_TRAJECTORIES.multi_property
 
@@ -565,6 +612,25 @@ describe(`generate_axis_scale_types`, () => {
     ], expected: { y: `linear`, y2: `log` } },
   ])(`$name`, ({ series, expected }) => {
     expect(generate_axis_scale_types(series)).toEqual(expected)
+  })
+})
+
+describe(`generate_axis_ranges`, () => {
+  // A fraction's axis shows 0-1 whatever its data spans (0.36-0.5 auto-ranged in the demo); an
+  // axis it shares with an unranged series (a unitless score), or without it, stays auto
+  const rows = create_rows([
+    { temperature: 1480, solid_fraction: 0.5, order_score: 3 },
+    { temperature: 1400, solid_fraction: 0.42, order_score: 2 },
+    { temperature: 1360, solid_fraction: 0.36, order_score: 1 },
+  ])
+  it.each([
+    [[`temperature`, `solid_fraction`], { y: [0, 1], y2: undefined }],
+    [[`solid_fraction`], { y: [0, 1], y2: undefined }],
+    [[`temperature`], { y: undefined, y2: undefined }],
+    [[`solid_fraction`, `order_score`], { y: undefined, y2: undefined }],
+  ])(`visible %j: ranges %j`, (visible, expected) => {
+    const series = with_visible_properties(generate_plot_series(rows), visible)
+    expect(generate_axis_ranges(series)).toEqual(expected)
   })
 })
 

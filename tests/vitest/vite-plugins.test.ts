@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { describe, expect, test } from 'vite-plus/test'
 import {
+  nowrap_delimiters_preprocess,
   three_compat_alias,
   vite_plugin_json_gz,
   vite_plugin_moyo_wasm_source,
@@ -181,4 +182,30 @@ test.each([
       : config_export
   expect(config.worker?.format).toBe(`es`)
   expect(config.worker?.rolldownOptions?.output?.codeSplitting ?? true).toBe(splits)
+})
+
+// markdown emits inline math as an {@html} string
+const math_html = `{@html "\\u003cmath>x\\u003c/math>"}`
+// a lone bracket or operator in inline code or next to math must not start or end a line
+test.each([
+  [
+    `<code>&#123; label, to &#125;[]</code>`,
+    `<code>&#123;&nbsp;label, to&nbsp;&#125;[]</code>`,
+  ],
+  [`<code>f(x) =&gt; y</code>`, `<code>f(x)&nbsp;=&gt; y</code>`],
+  [`<code>{\`{ a: 1 }\`}</code>`, `<code>{\`{ a: 1 }\`}</code>`],
+  [`<code>[1, 0]</code>`, undefined],
+  [`<code>{value} }</code>`, undefined], // a Svelte expression is left alone
+  [`<pre><code>{ a }</code></pre>`, undefined],
+  [
+    `error (${math_html}), and`,
+    `error <span style="white-space: nowrap">(${math_html}),</span> and`,
+  ],
+  [`so ${math_html} holds`, undefined], // no touching punctuation: free to wrap around it
+])(`nowrap_delimiters_preprocess(%s)`, (content, expected) => {
+  const out = nowrap_delimiters_preprocess.markup({
+    content,
+    filename: `/repo/src/routes/x/+page.md`,
+  })
+  expect(out?.code).toBe(expected)
 })

@@ -175,6 +175,38 @@ export const partition_point = <Value>(
   return lower_idx
 }
 
+// The order-preserving one-to-one assignment of ascending `short` values to as many or more
+// ascending `long` values with the least summed squared deviation (for a convex cost the best of
+// all one-to-one assignments), e.g. measured modes to a model's bands or a row's transitions to
+// a reference's: each short value's index into `long`. Throws when `short` is the longer.
+// O(short × long).
+export function match_sorted(short: readonly number[], long: readonly number[]): number[] {
+  const [n_short, n_long] = [short.length, long.length]
+  if (n_short > n_long) {
+    throw new RangeError(
+      `match_sorted needs short (${n_short}) no longer than long (${n_long})`,
+    )
+  }
+  // cost[row][col]: least cost of the first `row` short values on the first `col` long ones
+  const width = n_long + 1
+  const cost = new Float64Array((n_short + 1) * width).fill(Infinity)
+  cost.fill(0, 0, width)
+  for (let row = 1; row <= n_short; row++) {
+    for (let col = row; col <= n_long; col++) {
+      const matched = cost[(row - 1) * width + col - 1] + (long[col - 1] - short[row - 1]) ** 2
+      cost[row * width + col] = Math.min(cost[row * width + col - 1], matched)
+    }
+  }
+  const assigned: number[] = []
+  for (let [row, col] = [n_short, n_long]; row > 0; col--) {
+    // long value `col` unused where skipping it costs as much
+    if (cost[row * width + col] === cost[row * width + col - 1]) continue
+    assigned[row - 1] = col - 1
+    row--
+  }
+  return assigned
+}
+
 // Index of the first entry not strictly greater than its predecessor (NaN fails too), or null
 // when the sequence increases strictly
 export const first_non_increasing_index = (values: ArrayLike<number>): number | null => {

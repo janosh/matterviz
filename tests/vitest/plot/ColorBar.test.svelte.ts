@@ -6,6 +6,7 @@ import type { PlacedDecoration } from '#lib/plot/core/placed-decoration.svelte.t
 import type { Vec2 } from '#lib/math.ts'
 import { type D3InterpolateName, get_d3_interpolator } from '#lib/colors/index.ts'
 import type { AxisOption, ColorScaleOption, ScaleType } from '#lib/plot/core/types.ts'
+import { resolve_color_scale } from '#lib/plot/core/scales.ts'
 import * as d3_sc from 'd3-scale-chromatic'
 import { flushSync, mount, tick, unmount } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
@@ -500,6 +501,75 @@ describe(`ColorBar gradient`, () => {
       const gradient = doc_query(`.colorbar .bar`).getAttribute(`style`) ?? ``
       const [first, , last] = gradient.match(/#[0-9a-f]{6}/g) ?? []
       expect([first, last]).toEqual([left_frac, right_frac].map(d3_sc.interpolateViridis))
+    },
+  )
+
+  // the bar spans the color scale's range (so it matches the colored data) with nice ticks
+  // inside, for diverging scales by default (±549 would nice to ±1000 at 3 ticks, painting
+  // 45% of the bar in flat end colors) and wherever extend_range is false
+  const red = (frac: number) => `rgb(${Math.round(255 * frac)}, 0, 0)`
+  test.each<[string, Record<string, unknown>, Vec2, string[]]>([
+    [
+      `symmetric`,
+      { value_range: [-549, 549], symmetric: true },
+      [-549, 549],
+      [`−500`, `0`, `500`],
+    ],
+    [`midpoint`, { value_range: [-549, 549], midpoint: 0 }, [-549, 549], [`−500`, `0`, `500`]],
+    [
+      `extend_range false`,
+      { value_range: [14, 3823], extend_range: false },
+      [14, 3823],
+      [`1k`, `2k`, `3k`],
+    ],
+    // fewer nice ticks than asked fit inside ([2000], [100, 200]), so a finer count fills in
+    [
+      `extend_range false, sparse`,
+      { value_range: [1, 294], extend_range: false },
+      [1, 294],
+      [`50`, `100`, `150`, `200`, `250`],
+    ],
+    [
+      `extend_range false, 2 ticks`,
+      { value_range: [14, 3823], extend_range: false, tick_labels: 2 },
+      [14, 3823],
+      [`1k`, `2k`, `3k`],
+    ],
+    [
+      `sequential default`,
+      { value_range: [14, 3823] },
+      [0, 4000],
+      [`0`, `1k`, `2k`, `3k`, `4k`],
+    ],
+    [
+      `diverging, extend_range true`,
+      { value_range: [-549, 549], symmetric: true, extend_range: true },
+      [-1000, 1000],
+      [`−1k`, `−500`, `0`, `500`, `1k`],
+    ],
+  ])(
+    `%s: bar range and ticks`,
+    async (_name, { extend_range, tick_labels = 3, ...scale }, domain, labels) => {
+      const state = $state({ nice_range: [0, 1] as Vec2 })
+      const color_scale = { scheme: red, ...scale }
+      mount_bar(bind_props({ color_scale, extend_range, tick_labels, steps: 3 }, state))
+      await tick()
+      expect(state.nice_range).toEqual(domain)
+      expect(tick_texts()).toEqual(labels)
+      const [lo, hi] = domain
+      for (const span of tick_spans()) {
+        const value = Number(span.textContent?.replace(`−`, `-`).replace(`k`, `e3`))
+        expect(value).toBeGreaterThanOrEqual(lo)
+        expect(value).toBeLessThanOrEqual(hi)
+        // CSS percentages should agree to 1e-10 percentage points.
+        const percent = Number(span.style.left.replace(`%`, ``))
+        expect(Math.abs(percent - (100 * (value - lo)) / (hi - lo))).toBeLessThan(1e-10)
+      }
+      // gradient stops at the bar's ends and middle sample the scale over the shown domain:
+      // unwidened, the ends are the palette ends and the middle its center
+      const { color_fn } = resolve_color_scale(color_scale, [0, 1])
+      const gradient = doc_query(`.colorbar .bar`).getAttribute(`style`) ?? ``
+      expect(gradient).toContain([lo, (lo + hi) / 2, hi].map(color_fn).join(`, `))
     },
   )
 

@@ -320,8 +320,16 @@ export type ColorScaleConfig = {
   // Data values mapped to the palette ends; a null or unset end fits the data
   value_range?: [number | null, number | null]
   // Fraction of the palette to use, e.g. [0.25, 1] to keep low counts visibly colored.
-  // A descending slice ([1, 0]) reverses the palette.
+  // A descending slice ([1, 0]) reverses the palette, e.g. to flip a diverging scheme.
   palette_range?: Vec2
+  // Diverging scales: the data value taking the palette's center color. Values on either side
+  // spread over their own palette half up to their value_range end, so an asymmetric range
+  // keeps the center color at the midpoint. Must be > 0 on log scales.
+  midpoint?: number
+  // Widen value_range's auto-filled ends to midpoint (default 0) ± the larger distance of
+  // either end from it, e.g. data [-50, 200] -> [-200, 200], so equal deviations take equally
+  // strong colors. Set ends stay. Linear and arcsinh scales only.
+  symmetric?: boolean
 }
 // A bare interpolator name is shorthand for { scheme: name }
 export type ColorScale = D3InterpolateName | ColorScaleConfig

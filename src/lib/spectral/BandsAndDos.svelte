@@ -5,10 +5,8 @@
   import { hide_controls, type ShowControlsProp } from '#lib/controls.ts'
   import PanelsFullscreenButton from '#lib/layout/PanelsFullscreenButton.svelte'
   import type { BandsOptions, DosOptions } from './index.ts'
-  import type { BrillouinZoneOptions } from '#lib/brillouin/index.ts'
-  import { BrillouinZone } from '#lib/brillouin/index.ts'
-  import { reciprocal_lattice } from '#lib/math.ts'
-  import type { Vec2 } from '#lib/math.ts'
+  import { type BrillouinZoneOptions, BrillouinZone } from '#lib/brillouin/index.ts'
+  import { reciprocal_lattice, type Vec2 } from '#lib/math.ts'
   import type { InternalPoint } from '#lib/plot/index.ts'
   import { DEFAULT_PLOT_PADDING } from '#lib/plot/core/layout.ts'
   import type { Crystal } from '#lib/structure/index.ts'
@@ -110,6 +108,10 @@
   const side_by_side = $derived(layout === `side` || layout === `desktop`)
   let wrapper = $state<HTMLDivElement>()
 
+  // Bands' measured-point view: their extent joins the shared range, and their differences
+  // from the models (not frequencies) get an axis of their own
+  let experimental_mode = $derived(bands_props.experimental_mode ?? `absolute`)
+  let experimental_extent = $state<Vec2>()
   const sync = create_bands_dos_sync({
     band_structs: () => band_structs,
     doses: () => doses,
@@ -120,7 +122,8 @@
     side_by_side: () => side_by_side,
     size: () => [client_width, client_height],
     data_range: () => frequency_range,
-    shared_axis: () => shared_y_axis,
+    measured: () => experimental_extent ?? [],
+    shared_axis: () => shared_y_axis && experimental_mode !== `difference`,
     sync_zoom: () => sync_y_zoom,
     // the plot defaults, less room on top below the Brillouin zone
     base_padding: {
@@ -163,6 +166,8 @@
     bind:view={sync.views[0]}
     bind:resolved_padding={() => undefined, sync.raise_padding}
     bind:x_positions={bands_x_positions}
+    bind:experimental_mode
+    bind:experimental_extent
     bind:hovered_frequency={sync.hovered.bands}
     reference_frequency={sync.hovered_frequency}
     highlighted_qpoint_index={structure && link.active_qpoint}
