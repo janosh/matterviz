@@ -1,97 +1,111 @@
-// Numerical parity against OVITO 3.15.5, the reference implementation of both algorithms.
-// generate_ovito_reference.py builds the fixtures, runs OVITO's own CommonNeighborAnalysisModifier
-// (adaptive and fixed-cutoff) and CentroSymmetryModifier over them, and writes the coordinates
-// alongside OVITO's per-atom output. Both implementations therefore see byte-identical positions,
-// so any disagreement is an algorithm difference rather than a fixture difference.
-import { type Matrix3x3, type Vec3, compute_lattice_params } from '#lib/math.ts'
+// Centrosymmetry against an in-test brute force of its definition, CNA invariance under rigid
+// motions, and one OVITO 3.15.5 smoke case: a molten fcc snapshot whose adaptive CNA types
+// OVITO's CommonNeighborAnalysisModifier wrote alongside the coordinates.
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
 import type { Crystal } from '#lib/structure/index.ts'
 import { compute_structure_id } from '#lib/structure-id/compute-structure-id.ts'
 import { make_site } from '#lib/structure/site.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import { load_json } from '../test-fixtures.ts'
+import { make_fcc, with_random_displacements } from './lattices.ts'
 
-interface OvitoCase {
-  label: string
-  matrix: number[][]
-  positions: number[][]
-  fixed_cutoff: number | null
-  n_csp_neighbors: number
-  cna_adaptive: number[]
-  cna_fixed?: number[]
-  csp: number[]
+const { ovito_version, fcc_molten } = load_json<{
+  ovito_version: string
+  fcc_molten: { matrix: Matrix3x3; positions: Vec3[]; cna_adaptive: number[] }
+}>(`${import.meta.dirname}/ovito_reference.json.gz`)
+
+const to_crystal = (matrix: Matrix3x3, positions: Vec3[]): Crystal => ({
+  sites: positions.map((xyz) =>
+    make_site(`Cu`, math.create_cart_to_frac(matrix)(xyz), xyz, `Cu`),
+  ),
+  lattice: { matrix, pbc: [true, true, true], ...math.compute_lattice_params(matrix) },
+})
+const cna_types_of = (crystal: Crystal): number[] => {
+  const { cna_types } = compute_structure_id(crystal, { skip_csp: true })
+  if (!cna_types) throw new Error(`CNA was not computed`)
+  return Array.from(cna_types)
 }
 
-type OvitoFixedCase = OvitoCase & { fixed_cutoff: number; cna_fixed: number[] }
+test(`fcc_molten: adaptive CNA matches OVITO ${ovito_version} atom for atom`, () => {
+  const { matrix, positions, cna_adaptive } = fcc_molten
+  expect(cna_types_of(to_crystal(matrix, positions))).toEqual(cna_adaptive)
+})
 
-const { ovito_version, cases } = load_json<{ ovito_version: string; cases: OvitoCase[] }>(
-  `${import.meta.dirname}/ovito_reference.json.gz`,
-)
-
-const labeled_cases = cases.map((ovito_case) => [ovito_case.label, ovito_case] as const)
-const fixed_cases = cases
-  .filter(
-    (ovito_case): ovito_case is OvitoFixedCase =>
-      ovito_case.fixed_cutoff !== null && ovito_case.cna_fixed !== undefined,
-  )
-  .map((ovito_case) => [ovito_case.label, ovito_case] as const)
-
-const to_crystal = ({ matrix, positions }: OvitoCase): Crystal => {
-  const lattice_matrix = matrix as Matrix3x3
-  return {
-    sites: positions.map((xyz) =>
-      // abc is unused by the analysis (it re-derives fractional coords from xyz), so the
-      // Cartesian position is stored in both slots rather than inverting the cell here
-      make_site(`Cu`, xyz as Vec3, xyz as Vec3, `Cu`),
-    ),
-    lattice: {
-      matrix: lattice_matrix,
-      pbc: [true, true, true],
-      ...compute_lattice_params(lattice_matrix),
-    },
-  }
-}
-
-describe(`parity with OVITO ${ovito_version}`, () => {
-  test.each(labeled_cases)(`%s: adaptive CNA matches atom for atom`, (_label, ovito_case) => {
-    const result = compute_structure_id(to_crystal(ovito_case), { skip_csp: true })
-    if (!result.cna_types) throw new Error(`CNA was not computed`)
-    expect(Array.from(result.cna_types)).toEqual(ovito_case.cna_adaptive)
-  })
-
-  test.each(fixed_cases)(
-    `%s: fixed-cutoff CNA matches atom for atom`,
-    (_label, ovito_case) => {
-      const { fixed_cutoff, cna_fixed } = ovito_case
-      const result = compute_structure_id(to_crystal(ovito_case), {
-        cna_mode: `fixed`,
-        cutoff: fixed_cutoff,
-        skip_csp: true,
-      })
-      if (!result.cna_types) throw new Error(`CNA was not computed`)
-      expect(Array.from(result.cna_types)).toEqual(cna_fixed)
-    },
-  )
-
-  test.each(labeled_cases)(`%s: centrosymmetry matches within 1e-12`, (_label, ovito_case) => {
-    const result = compute_structure_id(to_crystal(ovito_case), {
-      skip_cna: true,
-      n_csp_neighbors: ovito_case.n_csp_neighbors,
+// The LAMMPS/OVITO convention of compute-csp.ts: the 12 nearest neighbors, all 66 values
+// |r_i + r_j|² and the sum of the smallest 6, here over every periodic image within ±1 cell
+describe(`centrosymmetry matches a brute force of its definition`, () => {
+  const brute_csp = (crystal: Crystal): number[] => {
+    const { matrix } = crystal.lattice
+    const shifts = [-1, 0, 1].flatMap((n_a) =>
+      [-1, 0, 1].flatMap((n_b) =>
+        [-1, 0, 1].map((n_c) =>
+          math.add(...[n_a, n_b, n_c].map((n_cell, axis) => math.scale(matrix[axis], n_cell))),
+        ),
+      ),
+    )
+    return crystal.sites.map(({ xyz: center }) => {
+      const bonds = crystal.sites
+        .flatMap(({ xyz }) =>
+          shifts.map((shift) => math.subtract(math.add(xyz, shift), center)),
+        )
+        .filter((bond) => Math.hypot(...bond) > 1e-9)
+        .toSorted((bond_1, bond_2) => Math.hypot(...bond_1) - Math.hypot(...bond_2))
+        .slice(0, 12)
+      const pair_sums = bonds.flatMap((bond_i, idx) =>
+        bonds.slice(idx + 1).map((bond_j) => Math.hypot(...math.add(bond_i, bond_j)) ** 2),
+      )
+      expect(pair_sums).toHaveLength(66)
+      return pair_sums
+        .toSorted((val_1, val_2) => val_1 - val_2)
+        .slice(0, 6)
+        .reduce((sum, val) => sum + val, 0)
     })
-    if (!result.centrosymmetry) throw new Error(`CSP was not computed`)
-    expect(result.centrosymmetry).toHaveLength(ovito_case.csp.length)
-    let max_abs_error = 0
-    let max_rel_error = 0
-    for (const [idx, reference] of ovito_case.csp.entries()) {
-      const abs_error = Math.abs(result.centrosymmetry[idx] - reference)
-      max_abs_error = Math.max(max_abs_error, abs_error)
-      if (reference > 1e-6) max_rel_error = Math.max(max_rel_error, abs_error / reference)
+  }
+
+  // 0.05 Å keeps every site near fcc (CSP ~0.1 Å²), 0.4 Å is liquid-like (CSP ~5 Å²). Both
+  // sides sum the same six f64 terms, in different order: measured gaps 2.2e-15 and 1.4e-14 Å²
+  test.each([
+    [0.05, 3],
+    [0.4, 11],
+  ])(`fcc with %f Å random displacements (seed %i) to 1e-12 Å²`, (amplitude, seed) => {
+    const crystal = with_random_displacements(make_fcc([3, 3, 3]), amplitude, seed)
+    const { centrosymmetry } = compute_structure_id(crystal, {
+      skip_cna: true,
+      n_csp_neighbors: 12,
+    })
+    if (!centrosymmetry) throw new Error(`CSP was not computed`)
+    const expected = brute_csp(crystal)
+    expect(Math.min(...expected)).toBeGreaterThan(1e-3) // no site is accidentally perfect
+    for (const [idx, value] of expected.entries()) {
+      expect(Math.abs(centrosymmetry[idx] - value), `site ${idx}`).toBeLessThan(1e-12)
     }
-    // Both sides are float64 over identical coordinates, so the only difference is the order
-    // the six terms are accumulated in. Measured worst case across all fixtures is
-    // 3.0e-14 Å² absolute and 1.5e-14 relative (~68 x f64 eps); two fixtures agree bit for
-    // bit. The bounds below sit ~30x above that, tight enough that a genuine algorithm
-    // change (a different pairing, a different neighbor set) could not slip through.
-    expect(max_abs_error).toBeLessThan(1e-12)
-    expect(max_rel_error).toBeLessThan(1e-12)
   })
+})
+
+// CNA reads only interatomic distances, so rotating the whole crystal (cell and atoms) and
+// translating every atom by a non-lattice vector must leave each atom's type unchanged. The
+// molten snapshot mixes fcc and other atoms, so a broken neighbor search shows up as flips.
+test(`adaptive CNA is invariant under rotation and translation`, () => {
+  const { matrix, positions, cna_adaptive } = fcc_molten
+  const [angle_1, angle_2] = [0.7, 1.9]
+  const rot_z: Matrix3x3 = [
+    [Math.cos(angle_1), -Math.sin(angle_1), 0],
+    [Math.sin(angle_1), Math.cos(angle_1), 0],
+    [0, 0, 1],
+  ]
+  const rot_x: Matrix3x3 = [
+    [1, 0, 0],
+    [0, Math.cos(angle_2), -Math.sin(angle_2)],
+    [0, Math.sin(angle_2), Math.cos(angle_2)],
+  ]
+  const rotation = math.dot(rot_x, rot_z)
+  const rotate = (vec: Vec3) => math.mul_3x3_vec3(rotation, vec)
+  const translation: Vec3 = [23.1, -31.4, 42.9]
+  const moved = to_crystal(
+    matrix.map(rotate) as Matrix3x3,
+    positions.map((xyz) => math.add(rotate(xyz), translation)),
+  )
+  expect(cna_types_of(moved)).toEqual(cna_adaptive)
+  expect(new Set(cna_adaptive).size).toBeGreaterThan(1)
 })

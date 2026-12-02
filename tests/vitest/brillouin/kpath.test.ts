@@ -62,6 +62,34 @@ describe(`high_symmetry_kpath`, () => {
     },
   )
 
+  // Every labelled point lies in or on the first zone: no nearer reciprocal lattice point
+  // than Γ among the 26 of the first index shell. Points sit on faces, edges and corners, so
+  // |k| = |k − G| there up to round-off (measured ≤ 1.1e-13 1/A); 1e-9 1/A is far below any
+  // coordinate error of a table entry. One exception is SC's own: TRI1b's N = (−½, −½, ½) is
+  // 0.217 1/A outside the zone (pymatgen's too), a corner of the reciprocal cell, not the zone.
+  const outside_zone: Record<string, string[]> = { tri_b: [`N`] }
+  test.each(ref_entries.map((entry) => [entry.case, entry] as const))(
+    `%s: every labelled k-point lies in or on the Brillouin zone`,
+    async (name, { lattice, species, frac_coords }) => {
+      const { kpath } = await kpath_of(lattice, species, frac_coords)
+      const to_cart = (frac: Vec3) =>
+        math.mul_3x3_vec3(math.transpose_3x3(kpath.k_lattice), frac)
+      const shell = [-1, 0, 1]
+        .flatMap((n_1) =>
+          [-1, 0, 1].flatMap((n_2) => [-1, 0, 1].map((n_3): Vec3 => [n_1, n_2, n_3])),
+        )
+        .filter((idx) => idx.some(Boolean))
+        .map(to_cart)
+      for (const [label, frac] of Object.entries(kpath.kpoints)) {
+        const k_cart = to_cart(frac)
+        const nearest = Math.min(...shell.map((g_vec) => math.euclidean_dist(k_cart, g_vec)))
+        const excess = Math.hypot(...k_cart) - nearest
+        if (outside_zone[name]?.includes(label)) expect(excess, label).toBeGreaterThan(0.1)
+        else expect(excess, label).toBeLessThanOrEqual(1e-9)
+      }
+    },
+  )
+
   // Same lattice in another basis (a shear plus an axis cycle, det 1): the path must be the
   // reference one up to one crystal point-group operation (or its negative, k ~ -k) and
   // reciprocal lattice vectors, now in the new cell's reciprocal basis
