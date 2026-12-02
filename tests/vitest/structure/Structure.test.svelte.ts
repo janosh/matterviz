@@ -2593,7 +2593,9 @@ test(`info pane analysis bonds with the scene's validated strategy and options`,
   details.open = true
   details.dispatchEvent(new Event(`toggle`))
   // the analysis plots load on opening
-  await vi.waitFor(() => expect(details.textContent).toContain(`Coordination Number`))
+  await vi.waitFor(() => expect(details.textContent).toContain(`Coordination Number`), {
+    timeout: 8000, // first import compiles three plot modules: slow on CI, under testTimeout
+  })
   expect(details.textContent).not.toContain(`Unknown bonding strategy`)
   // Pair cutoffs bond only H-H (each H to its 3 H neighbors, C to none), then only C-H; the
   // strategy's empty default cutoffs (what the pane bonded with before it got the options)
