@@ -79,6 +79,8 @@ test.describe(`BandsAndDos Component Tests`, () => {
     page,
   }) => {
     const [bands_plot, dos_plot] = default_plots(page)
+    // axes render only on the client: a read before they draw and sync took [] as the start
+    await expect_synced_y_ticks(dos_plot, bands_plot)
     const initial_ticks = await numeric_y_ticks(dos_plot)
     const dos_area = await measure_plot_area(dos_plot)
     await drag_plot_area(page, dos_area)

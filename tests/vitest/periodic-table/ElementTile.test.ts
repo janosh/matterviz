@@ -249,15 +249,21 @@ describe(`ElementTile`, () => {
     warn.mockRestore()
   })
 
-  // a layout for another segment count throws, as SplitLegend does for the same labels
+  // a layout for another segment count throws, as SplitLegend does for the same labels; an
+  // unsplit tile ignores it (PeriodicTable passes one layout to every tile, placeholders too)
   test.each([
+    [0, `vertical`, null],
+    [1, `vertical`, null],
     [2, `quadrant`, `(diagonal)`],
     [3, `triangular`, `(horizontal, vertical)`],
     [4, `vertical`, `(quadrant, triangular)`],
-  ] as const)(`%s segments with split_layout=%s throw`, (n_segments, split_layout, valid) => {
-    expect(() => mount_tile({ segments: colored_segments(n_segments), split_layout })).toThrow(
-      `ElementTile split_layout "${split_layout}" is not valid for ${n_segments} segments of H ${valid}`,
-    )
+  ] as const)(`%s segments with split_layout=%s`, (n_segments, split_layout, valid) => {
+    const mount = () => mount_tile({ segments: colored_segments(n_segments), split_layout })
+    if (valid === null) expect(mount).not.toThrow()
+    else
+      expect(mount).toThrow(
+        `ElementTile split_layout "${split_layout}" is not valid for ${n_segments} segments of H ${valid}`,
+      )
   })
 
   test.each([

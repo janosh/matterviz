@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { drop_file, IS_CI, require_bbox } from '../helpers.ts'
+import { drop_file, EXPECT_TIMEOUT, IS_CI, require_bbox } from '../helpers.ts'
 import { readFile } from 'node:fs/promises'
 
 const LOAD_TIMEOUT = IS_CI ? 20_000 : 8000
@@ -262,10 +262,13 @@ test.describe(`IsobaricBinaryPhaseDiagram`, () => {
     // a diagram outside the page's drop zone, which owns drops onto the one inside it
     const diagram = page.locator(`div.binary-phase-diagram`).nth(1)
     await diagram.scrollIntoViewIfNeeded()
-    await drop_file(page, diagram, `<svg><unclosed`, `bad.svg`, `image/svg+xml`)
     // the card, not its alert live region, which StatusMessage renders without a box
     const banner = diagram.locator(`[role="alert"] .status-message`)
-    await expect(banner).toContainText(`Phase diagram file drop failed`)
+    // re-drop until it lands: the server-rendered diagram has no drop listener until hydration
+    await expect(async () => {
+      await drop_file(page, diagram, `<svg><unclosed`, `bad.svg`, `image/svg+xml`)
+      await expect(banner).toContainText(`Phase diagram file drop failed`, { timeout: 2000 })
+    }).toPass({ timeout: EXPECT_TIMEOUT })
     await diagram.hover()
     const [banner_box, buttons_box] = await Promise.all([
       require_bbox(banner, `error banner`),

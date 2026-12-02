@@ -6,14 +6,19 @@ import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 
-type Gate = {
-  if: string
-  needs: string[] | string
-  steps: { run: string; env: { RESULT: string; MATTERVIZ_PERF?: string } }[]
+type Step = {
+  run: string
+  uses?: string
+  with?: Record<string, unknown>
+  env: { RESULT: string; MATTERVIZ_PERF?: string }
 }
+type Gate = { if: string; needs: string[] | string; steps: Step[] }
 const { jobs, concurrency } = load(readFileSync(`.github/workflows/ci.yml`, `utf8`)) as {
   jobs: Record<string, Gate>
   concurrency: { group: string; 'cancel-in-progress': string }
+}
+const setup_action = load(readFileSync(`.github/actions/setup/action.yml`, `utf8`)) as {
+  runs: { steps: Step[] }
 }
 
 // Workflow expressions here use only property access, (in)equality, parentheses and &&/||,
@@ -244,13 +249,15 @@ test.each([
     expect(config.use.channel).toBe(`chromium`)
     if (is_ci)
       expect(config.workers, `software GPU tests must not overlap on a CI runner`).toBe(1)
+    const install_args = setup_action.runs.steps
+      .find(({ run }) => run?.includes(`playwright install`))
+      ?.run.split(/\s+/)
+    // The selected channel needs full Chromium, which --only-shell omits.
+    expect(install_args).toContain(`chromium`)
+    expect(install_args).not.toContain(`--only-shell`)
     for (const job of [`e2e-source`, `e2e-test-shards`]) {
-      const install_args = jobs[job].steps
-        .find(({ run }) => run?.includes(`playwright install`))
-        ?.run.split(/\s+/)
-      // The selected channel needs full Chromium, which --only-shell omits.
-      expect(install_args).toContain(`chromium`)
-      expect(install_args).not.toContain(`--only-shell`)
+      const setup = jobs[job].steps.find(({ uses }) => uses === `./.github/actions/setup`)
+      expect(setup?.with?.chromium).toBe(true)
       // the last one: a `--list` step before it only finds the shard needing FFmpeg
       const test_command = jobs[job].steps.findLast(({ run }) =>
         run?.includes(`playwright test`),

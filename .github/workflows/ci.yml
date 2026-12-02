@@ -243,13 +243,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - id: playwright
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
-      - run: pnpm exec playwright install chromium --no-shell
+          chromium: true
       # Linux headless WebGPU presents transparent canvases, including drawImage captures.
       - run: xvfb-run -a pnpm exec playwright test --headed
         env:
@@ -278,18 +273,10 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v7
-      - name: Install dependencies
+      - name: Install dependencies and Chromium
         uses: ./.github/actions/setup
-      - name: Read Playwright version
-        id: playwright
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Cache Chromium
-        uses: actions/cache@v6
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
-      - name: Install Chromium # a no-op when the cache restored this version's browser
-        run: pnpm exec playwright install chromium --no-shell
+          chromium: true
       # Only the movie CLI test encodes with FFmpeg, so only the shard that drew it installs it
       - name: Check whether this shard runs the movie CLI test
         id: movie

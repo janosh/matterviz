@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import {
   require_bbox,
   expect_centered,
+  scroll_until_visible,
   webgl_on_ci_for_tagged,
   zoom_wheel,
 } from './helpers.ts'
@@ -20,10 +21,8 @@ const get_diagram_by_heading = async (
     .locator(`section`)
     .filter({ has: page.getByRole(`heading`, { name: heading_text }) })
     .first()
-  await expect(section).toBeVisible({ timeout: 20_000 })
-  await section.scrollIntoViewIfNeeded()
   const diagram = section.locator(diagram_selector).first()
-  await expect(diagram).toBeVisible()
+  await scroll_until_visible(section, diagram, 20_000)
   return diagram
 }
 

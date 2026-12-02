@@ -14,6 +14,7 @@ import {
   require_bbox,
   expect_centered,
   expect_inline_spinner,
+  scroll_until_visible,
 } from './helpers.ts'
 
 // Extended timeout for elements that load after trajectory data (plots, controls)
@@ -36,11 +37,11 @@ test(`homepage keeps the compressed trajectory source URL after loading`, async 
   })
 
   await page.goto(`/`, { waitUntil: `domcontentloaded` })
-  await page
-    .getByRole(`region`, { name: `Trajectory viewer`, exact: true })
-    .scrollIntoViewIfNeeded()
-  const filename = page.locator(`.trajectory button.filename`)
-  await expect(filename).toBeVisible({ timeout: LOAD_TIMEOUT })
+  await scroll_until_visible(
+    page.getByRole(`region`, { name: `Trajectory viewer`, exact: true }),
+    page.locator(`.trajectory button.filename`),
+    LOAD_TIMEOUT,
+  )
 
   expect(trajectory_requests).toEqual([compressed_path])
 })
