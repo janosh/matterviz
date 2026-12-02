@@ -548,40 +548,29 @@ export function get_property_colors(
   return result.colors.length > 0 ? result : null
 }
 
-// What the current structure can feed each coloring mode with. Shared by the legend dropdown
-// and the controls pane so the two pickers never disagree about which modes are selectable.
-export type AtomColorModeContext = {
-  has_sym_data: boolean
-  has_selective_dynamics: boolean
-  colorable_property_keys: readonly string[]
-}
-// Shared by both pickers; null means selectable.
-export const atom_color_mode_unavailable_reason = (
-  mode: AtomColorMode,
-  { has_sym_data, has_selective_dynamics, colorable_property_keys }: AtomColorModeContext,
-): string | null => {
-  if (mode === `wyckoff` && !has_sym_data) return `needs symmetry analysis`
-  if (mode === `selective_dynamics` && !has_selective_dynamics)
-    return `no selective-dynamics flags in this file`
-  if (mode === `property` && !colorable_property_keys.length)
-    return `no per-atom properties in this file`
-  return null
-}
-
-// One option list keeps labels, availability, and explanations in sync across both pickers.
+// One option list keeps labels, availability, and explanations in sync across both pickers
+// (legend dropdown and controls pane): each mode with why the structure can't feed it, or null
+// when selectable.
 export const get_atom_color_mode_options = (
   structure: AnyStructure | undefined | null,
   has_sym_data: boolean,
   colorable_property_keys: readonly string[],
 ) => {
-  const has_selective_dynamics = structure_has_selective_dynamics(structure)
-  const context = { has_sym_data, has_selective_dynamics, colorable_property_keys }
+  const reasons: Partial<Record<AtomColorMode, string | false>> = {
+    wyckoff: !has_sym_data && `needs symmetry analysis`,
+    selective_dynamics:
+      !structure_has_selective_dynamics(structure) &&
+      `no selective-dynamics flags in this file`,
+    property: !colorable_property_keys.length && `no per-atom properties in this file`,
+  }
   return Object.entries(SETTINGS_CONFIG.structure.atom_color_mode.enum ?? {}).map(
-    ([value, label]) =>
-      [
+    ([value, label]) => {
+      const reason = reasons[value as AtomColorMode]
+      return [
         value as AtomColorMode,
         label,
-        atom_color_mode_unavailable_reason(value as AtomColorMode, context),
-      ] as const,
+        typeof reason === `string` ? reason : null,
+      ] as const
+    },
   )
 }

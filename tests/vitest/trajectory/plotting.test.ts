@@ -499,12 +499,17 @@ describe(`temperature aliases`, () => {
     [[`T`, `c_temp`, `Temp`, `temperature`], `temperature`],
     [[`T`, `c_temp`, `Temp`], `Temp`],
     [[`T`, `v_temp`], `v_temp`],
-    // a lower-case t is a time, and no other key merely containing an alias counts
+    // a lower-case t is a time (whose column must not shadow T's plateau), and no other key
+    // merely containing an alias counts
     [[`t`], undefined],
+    [[`t`, `T`], `T`],
     [[`tempo`, `c_temp_ions`, `energy`, `Tc`], undefined],
   ])(`columns %j hold the temperature under %s`, (keys, expected) => {
+    // each column its own values: 1300 and 1310 offset by 100 per column
     const rows = create_rows(
-      [1300, 1310].map((value) => Object.fromEntries(keys.map((key) => [key, value]))),
+      [1300, 1310].map((value) =>
+        Object.fromEntries(keys.map((key, key_idx) => [key, value + 100 * key_idx])),
+      ),
     )
     expect(find_temperature(rows)?.[0]).toBe(expected)
     if (!expected) return
@@ -513,7 +518,7 @@ describe(`temperature aliases`, () => {
       clean_label: `Temperature`,
       unit: `K`,
     })
-    expect(plateau_estimate(rows, expected, 1)?.mean).toBe(1305)
+    expect(plateau_estimate(rows, expected, 1)?.mean).toBe(1305 + 100 * keys.indexOf(expected))
   })
   it.each([`t`, `tempo`, `Tc`])(`%s gets no temperature label`, (key) => {
     expect(extract_label_and_unit(key, trajectory_property_config).unit).toBe(``)
@@ -592,14 +597,26 @@ describe(`plateau_estimate`, () => {
       expect(Math.abs(average(naive_ratios) - naive_share)).toBeLessThan(0.02)
     },
   )
-  it(`reads the SEM of a series too short to decorrelate at its largest blocks of at least 4`, () => {
-    // a ramp never decorrelates: 16 samples block down to the 4 means 1.5, 5.5, 9.5, 13.5,
-    // whose sample std 4 sqrt(5/3) over sqrt(4) is the (lower bound on the) SEM
-    const ramp = create_rows(Array.from({ length: 16 }, (_, idx) => ({ x: idx })))
-    expect(plateau_estimate(ramp, `x`, 1)).toMatchObject({
-      sem: expect.closeTo(2 * Math.sqrt(5 / 3), 12),
-      sem_block_size: 4,
-      n_samples: 16,
+  // A ramp never decorrelates: 16 samples block down to the 4 means 1.5, 5.5, 9.5, 13.5, whose
+  // sample std 4 sqrt(5/3) over sqrt(4) is the (lower bound on the) SEM. Of 8 samples, pair
+  // means that raise the naive SEM by sqrt(3/2) = 1.22 stay within its error bar
+  // 1 + 1/sqrt(14) = 1.27 (the plateau: single samples are read), by sqrt(7)/2 = 1.32 not
+  // (pairs are read, though within the pairs' own wider bar 1 + 1/sqrt(6))
+  it.each([
+    [
+      `a ramp at its largest blocks of at least 4`,
+      [...Array(16).keys()],
+      2 * Math.sqrt(5 / 3),
+      4,
+    ],
+    [`a rise within its error bar at single samples`, [3, 2, 3, 0, 0, 0, 0, 0], 1 / 2, 1],
+    [`a rise past its error bar at pairs`, [3, 1, 0, 0, 0, 0, 0, 0], 1 / 2, 2],
+  ])(`reads the SEM of %s`, (_name, values, sem, sem_block_size) => {
+    const sample_rows = create_rows(values.map((x) => ({ x })))
+    expect(plateau_estimate(sample_rows, `x`, 1)).toMatchObject({
+      sem: expect.closeTo(sem, 12),
+      sem_block_size,
+      n_samples: values.length,
     })
   })
   it.each([

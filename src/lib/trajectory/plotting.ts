@@ -381,12 +381,15 @@ export function summarize_properties(
   })
 }
 
-// A property's key as the rows spell it and its samples, matched case- and separator-
-// insensitively (`Temperature` for `temperature`), or undefined when no row carries it
+// A property's key as the rows spell it and its samples: `key` itself, else matched case- and
+// separator-insensitively (`Temperature` for `temperature`, but not `t` for `T` when both
+// exist), or undefined when no row carries it
 function find_property(rows: readonly TrajectoryMetadata[], key: string) {
+  const { all } = cached_properties(rows)
+  const exact = all.get(key)
+  if (exact) return [key, exact] as const
   const target = normalize_property_key(key)
-  for (const entry of cached_properties(rows).all)
-    if (normalize_property_key(entry[0]) === target) return entry
+  for (const entry of all) if (normalize_property_key(entry[0]) === target) return entry
   return undefined
 }
 

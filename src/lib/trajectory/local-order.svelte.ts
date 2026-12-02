@@ -220,7 +220,7 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
       // nothing to resolve, so nothing to probe
       if (
         options.cutoff !== undefined &&
-        options.neighbors &&
+        options.neighbors !== undefined &&
         options.degree !== undefined &&
         options.min_solid_bonds !== undefined
       ) {
@@ -230,12 +230,12 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
       }
       const { frame_numbers } = sweep_frame_plan(run.frame_count, max_frames)
       const n_probes = Math.min(PROBE_FRAMES, frame_numbers.length)
+      const spread = n_probes > 1 ? (frame_numbers.length - 1) / (n_probes - 1) : 0
       const probes: { frame_number: number; result: LocalOrderFrame }[] = []
       // A frame too disordered to resolve a shell (no g(r) peak, under 3 neighbors) is no
       // candidate; the run fails with the first such error only when no probe frame resolves
       let first_exc: unknown
       for (let probe = 0; probe < n_probes; probe++) {
-        const spread = n_probes > 1 ? (frame_numbers.length - 1) / (n_probes - 1) : 0
         const frame_number = frame_numbers[Math.round(probe * spread)]
         const frame = await materialize_frame_result(
           run.read_frame(frame_number, owner.signal),
@@ -253,21 +253,14 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
         (probe) => top < NO_ORDER || probe.result.solid_fraction >= ORDERED_SHARE * top,
       )
       if (!chosen) throw first_exc
-      if (owner !== job) return
-      const { cutoff, neighbors, min_solid_bonds, degree } = chosen.result
-      owner.options = { ...options, cutoff, neighbors, min_solid_bonds, degree }
+      owner.signal.throwIfAborted()
+      const { result, frame_number } = chosen
+      const { cutoff, neighbors, degree, min_solid_bonds } = result
+      const run_options = { cutoff, neighbors, degree, min_solid_bonds }
+      owner.options = { ...options, ...run_options }
       // its own options are the run's, so its result stands
-      cache.set(chosen.frame_number, {
-        request: Promise.resolve(chosen.result),
-        result: chosen.result,
-      })
-      resolved = {
-        cutoff,
-        neighbors,
-        min_solid_bonds,
-        degree,
-        from_frame: chosen.frame_number,
-      }
+      cache.set(frame_number, { request: Promise.resolve(result), result })
+      resolved = { ...run_options, from_frame: frame_number }
     }
     const sweep = () =>
       sweep_frames(
