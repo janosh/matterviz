@@ -23,6 +23,18 @@ repos:
 
   - repo: local
     hooks:
+      - id: sync-vscode-settings
+        name: Sync VS Code extension settings from src/lib/settings.ts
+        # extensions/vscode/package.json mirrors SETTINGS_CONFIG, and CI fails when they
+        # drift. ~0.6 s, only when the script's two inputs are staged; a rewrite fails the
+        # commit so the synced package.json gets staged with it.
+        entry: bash -c 'cd extensions/vscode && npx tsx scripts/sync-config.ts'
+        language: system
+        files: ^src/lib/(settings|constants)\.ts$
+        pass_filenames: false
+
+  - repo: local
+    hooks:
       - id: check-element-data
         name: Validate element data JSON
         # Element data ships gzipped and check-jsonschema can't read .gz, so decompress
