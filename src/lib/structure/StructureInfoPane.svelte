@@ -19,9 +19,6 @@
   import { toggle_item } from '#lib/utils.ts'
   import { has_usable_lattice } from '#lib/structure/validation.ts'
   import { DEFAULTS } from '#lib/settings.ts'
-  import RdfPlot from '#lib/rdf/RdfPlot.svelte'
-  import CoordinationBarPlot from '#lib/coordination/CoordinationBarPlot.svelte'
-  import BondAnglePlot from '#lib/bond-angles/BondAnglePlot.svelte'
   import type { SymmetryDataset, WyckoffPos } from '#lib/symmetry/index.ts'
   import { count_symmetry_op_kinds, WyckoffTable } from '#lib/symmetry/index.ts'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -250,6 +247,13 @@
     return matches
   })
   let analysis_open = $state(false)
+  // The analysis plots (and the plot code they share) load on demand, not with every Structure
+  const load_analysis_plots = () =>
+    Promise.all([
+      import(`#lib/rdf/RdfPlot.svelte`),
+      import(`#lib/coordination/CoordinationBarPlot.svelte`),
+      import(`#lib/bond-angles/BondAnglePlot.svelte`),
+    ])
   const rdf_structure = $derived(has_usable_lattice(structure) ? structure : undefined)
   // A boolean, so a new periodic structure keeps the user's plot choice
   const rdf_available = $derived(Boolean(rdf_structure))
@@ -400,32 +404,36 @@
               <option value="angles">Bond angles</option>
             </select>
           </label>
-          {#if analysis_kind === `rdf` && rdf_structure}
-            <RdfPlot
-              structures={rdf_structure}
-              mode="full"
-              cutoff={8}
-              n_bins={80}
-              show_legend={false}
-              {...plot_props}
-            />
-          {:else if analysis_kind === `coordination`}
-            <CoordinationBarPlot
-              structures={structure}
-              strategy={bonding_strategy}
-              {bonding_options}
-              {...plot_props}
-            />
-          {:else if analysis_kind === `angles`}
-            <BondAnglePlot
-              structures={structure}
-              strategy={bonding_strategy}
-              {bonding_options}
-              split_mode="none"
-              show_legend={false}
-              {...plot_props}
-            />
-          {/if}
+          {#await load_analysis_plots() then [{ default: RdfPlot }, { default: CoordinationBarPlot }, { default: BondAnglePlot }]}
+            {#if analysis_kind === `rdf` && rdf_structure}
+              <RdfPlot
+                structures={rdf_structure}
+                mode="full"
+                cutoff={8}
+                n_bins={80}
+                show_legend={false}
+                {...plot_props}
+              />
+            {:else if analysis_kind === `coordination`}
+              <CoordinationBarPlot
+                structures={structure}
+                strategy={bonding_strategy}
+                {bonding_options}
+                {...plot_props}
+              />
+            {:else if analysis_kind === `angles`}
+              <BondAnglePlot
+                structures={structure}
+                strategy={bonding_strategy}
+                {bonding_options}
+                split_mode="none"
+                show_legend={false}
+                {...plot_props}
+              />
+            {/if}
+          {:catch error}
+            <p role="alert">Analysis plots failed to load: {error.message}</p>
+          {/await}
         {/if}
       </details>
     {/if}
