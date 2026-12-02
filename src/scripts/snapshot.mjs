@@ -62,7 +62,7 @@ try {
     },
   })
   if (values.help) {
-    console.log(usage)
+    console.info(usage)
     process.exit(0)
   }
   if (!positionals.length || !values[`out-dir`])
@@ -132,7 +132,7 @@ try {
       )
       const flag = values.overwrite ? `w` : `wx`
       await writeFile(output, Buffer.from(data_url.split(`,`)[1], `base64`), { flag })
-      console.log(JSON.stringify({ input: path, output, sites }))
+      console.info(JSON.stringify({ input: path, output, sites }))
     } catch (error) {
       // the page's own message, without Playwright's wrapper and the browser stack
       const message = String(error.message ?? error).split(`\n`)[0]

@@ -82,17 +82,6 @@ const module_dirs = readdirSync(lib_dir, { withFileTypes: true })
   .map((entry) => entry.name)
 
 describe(`package.json exports`, () => {
-  test.skipIf(!has_dist)(`packaged namespace imports do not leak SvelteKit aliases`, () => {
-    const offenders = readdirSync(dist_dir, { recursive: true, encoding: `utf8` })
-      .filter((file) => /\.(?:svelte|js|ts)$/.test(file))
-      .filter((file) =>
-        /^\s*import\s+(?:type\s+)?\*\s+as\s+\w+\s+from\s*(?<quote>['"])\$(?:lib|site|root)(?:\/|\k<quote>)/m.test(
-          readFileSync(join(dist_dir, file), `utf8`),
-        ),
-      )
-    expect(offenders).toEqual([])
-  })
-
   test(`reusable file-viewer barrel excludes the side-effectful webview bootstrap`, () => {
     const source = readFileSync(join(lib_dir, `file-viewer/index.ts`), `utf8`)
     expect(source).not.toMatch(/from\s+['"]\.\/main\.ts['"]/)
@@ -458,23 +447,15 @@ describe(`prepare hook`, () => {
       .trim()
       .split(`\n`)
   }
-  const build_cmds = [
-    `svelte-package`,
-    `node src/scripts/package-dist-assets.mjs`,
-    `vp build --config src/elements/vite.config.ts`,
-  ]
-
   test(`package.json and CI configure dependency preparation`, () => {
     expect(pkg.scripts.prepare).toBe(`node src/scripts/prepare.mjs`)
-    // the hook's build half runs these steps of the explicit rebuild script
-    expect(pkg.scripts[`package:dist`]).toBe(build_cmds.join(` && `))
     // Git preparation strips lowercase npm_* variables before spawning npm install.
     const setup = readFileSync(join(repo_root, `.github/actions/setup/action.yml`), `utf8`)
     expect(setup).toMatch(/^\s+NPM_CONFIG_LEGACY_PEER_DEPS=true pnpm install /m)
   })
 
   test.each([
-    [`dist/ missing`, {}, false, [`svelte-kit sync`, ...build_cmds]],
+    [`dist/ missing`, {}, false, [`svelte-kit sync`, pkg.scripts[`package:dist`]]],
     [`dist/index.js present`, {}, true, [`svelte-kit sync`]],
     [
       `MATTERVIZ_SKIP_PREPARE=1 (CI setup action)`,

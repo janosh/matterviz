@@ -7,7 +7,8 @@ import { gunzipSync } from 'node:zlib'
 // `./data.json.gz` imports, which consumers can't load. Inline the decompressed JSON in their
 // place, so every export of data.ts ships without a hand-maintained copy of the module.
 const gz_path = resolve(import.meta.dirname, `../lib/element/data.json.gz`)
-const data_js = resolve(import.meta.dirname, `../../dist/element/data.js`)
+const dist_dir = resolve(import.meta.dirname, `../../dist`)
+const data_js = `${dist_dir}/element/data.js`
 
 const element_json = gunzipSync(readFileSync(gz_path)).toString(`utf8`)
 const json = JSON.stringify(JSON.parse(element_json))
@@ -30,7 +31,6 @@ writeFileSync(data_js, source)
 // Then fail on repo-private specifiers left behind: svelte-package only rewrites default and
 // namespace imports whose identifier is letters+digits, so e.g.
 // `import element_data from '#lib/...'` would ship an unresolvable '#lib' import.
-const dist_dir = resolve(import.meta.dirname, `../../dist`)
 const relative_import =
   /(?<keyword>\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(?<quote>['"`])(?<specifier>\.{1,2}\/[^'"`?$]*)\k<quote>/gu
 const private_import =
@@ -51,7 +51,7 @@ for (const entry of readdirSync(dist_dir, { recursive: true, withFileTypes: true
   })
   if (specified !== code) writeFileSync(file, specified)
   for (const match of specified.matchAll(private_import))
-    leaks.push(`${file.slice(dist_dir.length + 1)}: ${match.groups?.specifier}`)
+    leaks.push(`${file.slice(dist_dir.length + 1)}: ${match.groups.specifier}`)
 }
 if (leaks.length) {
   throw new Error(`dist/ has ${leaks.length} unresolved private imports:\n${leaks.join(`\n`)}`)

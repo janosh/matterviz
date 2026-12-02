@@ -14,10 +14,9 @@ const dry_run = process.argv.includes(`--dry-run`)
 const skip_build =
   Boolean(process.env.MATTERVIZ_SKIP_PREPARE) || existsSync(resolve(root, `dist/index.js`))
 
-// The `package:dist` script's steps, run directly whichever package manager installs us
+// `package:dist` as one shell command (dependency bins are on PATH), so any package manager works
 const { scripts } = JSON.parse(readFileSync(resolve(root, `package.json`), `utf8`))
-const package_dist = scripts[`package:dist`].split(` && `)
-const commands = [`svelte-kit sync`, ...(skip_build ? [] : package_dist)]
+const commands = [`svelte-kit sync`, ...(skip_build ? [] : [scripts[`package:dist`]])]
 
 // A linked consumer (matbench's site) imports dist/, not src/, so a dist/ older than the last
 // source edit silently serves stale code there. Warn rather than rebuild: dev installs stay fast.
@@ -36,6 +35,6 @@ if (existsSync(dist_entry) && existsSync(src_dir)) {
 }
 
 for (const cmd of commands) {
-  if (dry_run) console.log(cmd)
+  if (dry_run) console.info(cmd)
   else execSync(cmd, { cwd: root, stdio: `inherit` })
 }

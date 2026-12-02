@@ -563,7 +563,7 @@ def generate_glycine_esp_cube() -> str:
         GLYCINE_GRID,
         GLYCINE_BOX,
         potential,
-        digits=2,  # isosurface vertices move at most 0.1 grid spacings
+        digits=2,  # colors the density surface to within 0.5% (3 significant digits)
     )
 
 

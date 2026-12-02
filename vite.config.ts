@@ -163,7 +163,7 @@ const plugins = [
   source_links(),
   prop_docs_plugin(),
   sveltekit({
-    extensions: [`.svelte`, `.svx`, `.md`],
+    extensions: [`.svelte`, `.md`],
     // tests inject component CSS from JS: a separate CSS module rides on module meta that
     // Vitest's fs module cache drops, so a cached styled component's CSS import failed
     ...(process.env.VITEST && { compilerOptions: { css: `injected` } }),
@@ -248,11 +248,6 @@ export default defineConfig({
         },
       ],
     },
-    // src/scripts/** are Node CLIs whose stdout (console.log) is their output
-    overrides: [
-      ...config.lint.overrides,
-      { files: [`src/scripts/**`], rules: { 'no-console': `off` } },
-    ],
     // extensions/** are separate packages with dependencies and test mocks that are not
     // type-compatible with the root project, so lint them in their own packages.
     ignorePatterns: [

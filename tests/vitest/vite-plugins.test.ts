@@ -197,6 +197,7 @@ test.each([
   [`<code>[1, 0]</code>`, undefined],
   [`<code>{value} }</code>`, undefined], // a Svelte expression is left alone
   [`<pre><code>{ a }</code></pre>`, undefined],
+  [`<pre class="x">text\n<code>a =&gt; b</code></pre>`, undefined],
   [
     `error (${math_html}), and`,
     `error <span style="white-space: nowrap">(${math_html}),</span> and`,

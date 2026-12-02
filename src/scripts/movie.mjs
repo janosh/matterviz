@@ -66,7 +66,7 @@ keep the camera framing. render also writes <output>.review/ with plan.json, lat
 video, then validated for frame count, size and duration). Review files survive failures.
 Results are JSON on stdout; progress events (JSON lines) and errors on stderr. Ctrl+C cancels.`
 if (values.help || ![`inspect`, `preview`, `render`].includes(command) || !input) {
-  console.log(usage)
+  console.info(usage)
   process.exit(values.help ? 0 : 1)
 }
 
@@ -142,7 +142,7 @@ try {
     })
   }, spec)
   const info = await page.evaluate(() => window.matterviz_movie.inspect())
-  if (command === `inspect`) console.log(JSON.stringify(info, null, 2))
+  if (command === `inspect`) console.info(JSON.stringify(info, null, 2))
   else {
     // Re-resolve derived timing even when the input is an edited saved plan.
     const plan = await page.evaluate(
@@ -358,7 +358,7 @@ try {
     published_plan = `${output}.json`
     await link(partial, output)
     published_plan = undefined
-    console.log(
+    console.info(
       JSON.stringify({ output, plan: `${output}.json`, frame_count, latest, storyboard }),
     )
   }
