@@ -14,6 +14,7 @@
     Orientation,
   } from '#lib/plot/core/types.ts'
   import { on_change } from '#lib/plot/core/interactions.ts'
+  import { sanitize_html } from '#lib/sanitize.ts'
   import { structure_drop_zone } from '#lib/plot/core/structure-input.ts'
   import type {
     StructureEntry,
@@ -117,8 +118,9 @@
 </script>
 
 {#snippet labelled_tooltip(info: BarHandlerProps<Record<string, unknown>>)}
+  <!-- labels carry markup like their legend entries (a structure's Cs<sub>2</sub> formula) -->
   {#each Object.values(info.metadata ?? {}) as value, idx (idx)}
-    {#if typeof value === `string`}{value} —{/if}
+    {#if typeof value === `string`}{@html sanitize_html(value)} —{/if}
   {/each}
   {#if tooltip}{@render tooltip(info)}{/if}
 {/snippet}
