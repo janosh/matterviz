@@ -145,6 +145,9 @@
     ])
   })
   const paint = $derived(js_paint ?? dom_paint)
+  // The chip's own scheme, so light-dark() inside it (e.g. ColorKey's tint) follows its fill
+  // rather than the page: a dark mark's chip on a light page reads as dark
+  const color_scheme = $derived(paint && (paint.color === `white` ? `dark` : `light`))
 </script>
 
 <div
@@ -152,6 +155,7 @@
   class={[`plot-tooltip`, { pinned }, rest.class]}
   style:background-color={paint?.background}
   style:color={paint?.color}
+  style:color-scheme={color_scheme}
   style:--plot-tooltip-cap={max_width != null ? `${max_width}px` : undefined}
   style:position={fixed ? `fixed` : `absolute`}
   style:left="{pos.x}px"

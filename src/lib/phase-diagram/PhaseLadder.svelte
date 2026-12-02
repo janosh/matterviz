@@ -13,6 +13,7 @@
   import { format_label_svg } from '#lib/composition/formula-markup.ts'
   import type { Vec2 } from '#lib/math.ts'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
+  import { ColorKey } from '#lib/tooltip/index.ts'
   import { pointer_pos } from '#lib/plot/core/interactions.ts'
   import {
     DEFAULT_FONT_SPEC,
@@ -346,6 +347,11 @@
   }
 </script>
 
+<!-- a phase named in a transition's tooltip, keyed to its band colour -->
+{#snippet phase_key(id: string | null | undefined)}
+  <ColorKey color={id == null ? null : colors.get(id)}>{name_of(id)}</ColorKey>
+{/snippet}
+
 <div {...rest} class={[`phase-ladder`, rest.class]} bind:clientWidth={width}>
   {#if !valid}
     <StatusMessage
@@ -518,7 +524,7 @@
           {#if row.flag}<p class="flag">⚠ {row.flag}</p>{/if}
           {#if transition}
             {@const { uncertainty } = transition}
-            <p>{transition_name(transition)}</p>
+            <p>{@render phase_key(transition.from)} → {@render phase_key(transition.to)}</p>
             <dl>
               <dt>T</dt>
               <dd>
@@ -537,13 +543,13 @@
             </dl>
             {#if delta?.from_differs && ref}
               <p class="note">
-                {ref.label} enters {name_of(transition.to)} from {name_of(
+                {ref.label} enters {@render phase_key(transition.to)} from {@render phase_key(
                   delta.reference.from,
                 )}
               </p>
             {:else if !delta && ref}
               <p class="note">
-                No matching transition into {name_of(transition.to)} in {ref.label}
+                No matching transition into {@render phase_key(transition.to)} in {ref.label}
               </p>
             {/if}
             {#if n_sigma && (uncertainty || delta?.sigma)}<small

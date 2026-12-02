@@ -5,6 +5,7 @@
   import { type ElementSymbol, element_by_symbol } from '#lib/element/index.ts'
   import { format_vec3 } from '#lib/labels.ts'
   import { CanvasTooltip } from '#lib/scene/index.ts'
+  import { ColorKey } from '#lib/tooltip/index.ts'
   import type { Site } from '#lib/structure/index.ts'
   import type { Snippet } from 'svelte'
 
@@ -13,6 +14,7 @@
     site_idx,
     species,
     bg_color,
+    species_colors,
     bond_summary,
     anchor_radius,
     extra_rows,
@@ -21,6 +23,9 @@
     site_idx: number
     species: Site[`species`] // as drawn: merged split partial sites list every element
     bg_color: string | null | undefined // see tooltip_fill
+    // element -> drawn colour: on a neutral chip (a site split into element wedges), each
+    // species is keyed to its wedge. Omit where atoms are not drawn in element colours.
+    species_colors?: Readonly<Record<string, string>> | null
     bond_summary: string | null // see bond_neighbor_summary
     anchor_radius: number // scene-space radius of the hover shell, kept clear on screen
     extra_rows?: Snippet<[{ site: Site; site_idx: number }]>
@@ -34,11 +39,13 @@
       {@const element_name = element_by_symbol.get(element as ElementSymbol)?.name ?? ``}
       <span class="species">
         {#if occu !== 1}<span class="occupancy">{format_num(occu, `.3~f`)}</span>{/if}
-        <strong>
-          {element}{#if oxi_state != null}<sup
-              >{Math.abs(oxi_state)}{oxi_state < 0 ? `−` : `+`}</sup
-            >{/if}
-        </strong>
+        <ColorKey color={bg_color ? null : species_colors?.[element]}
+          ><strong>
+            {element}{#if oxi_state != null}<sup
+                >{Math.abs(oxi_state)}{oxi_state < 0 ? `−` : `+`}</sup
+              >{/if}
+          </strong></ColorKey
+        >
         {#if element_name}<span class="elem-name">{element_name}</span>{/if}
       </span>
     {/each}

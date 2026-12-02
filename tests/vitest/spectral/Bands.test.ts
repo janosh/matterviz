@@ -1,3 +1,4 @@
+import { plot_color } from '#lib/colors/index.ts'
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import type { AxisRanges } from '#lib/plot/core/types.ts'
 import Bands from '#lib/spectral/Bands.svelte'
@@ -863,6 +864,19 @@ describe(`Bands component`, () => {
     expect(plot.querySelectorAll(`path.marker`)).toHaveLength(2)
     const counts = state.experimental_deviations?.map(({ overall }) => overall?.count)
     expect(counts).toEqual([2, 2])
+    // a measured point's tooltip keys each model's Δ to its band colour
+    const svg = plot_svg(plot)
+    svg.getBoundingClientRect = () => DOMRect.fromRect({ width: 400, height: 300 })
+    const point = marker_position(plot, 0)
+    svg.dispatchEvent(mouse(`mousemove`, { clientX: point.x, clientY: point.y }))
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    const keys = [...plot.querySelectorAll<HTMLElement>(`.plot-tooltip .color-key`)].map(
+      (key) => [key.textContent, key.style.getPropertyValue(`--key-color`)],
+    )
+    expect(keys).toEqual([
+      [`first`, plot_color(0)],
+      [`second`, plot_color(1)],
+    ])
   })
 
   // one model, or two side by side (with_lattice twice: equal Δ at each measured point)

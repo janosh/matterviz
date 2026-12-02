@@ -2,7 +2,7 @@
   import { is_finite_number } from '#lib/utils.ts'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
-  import { join_hover_link, TooltipValue } from '#lib/tooltip/index.ts'
+  import { ColorKey, join_hover_link, TooltipValue } from '#lib/tooltip/index.ts'
   import { band_hover_qpoint } from './band-path-link.svelte.ts'
   import { track_settings } from '#lib/controls.ts'
   import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.ts'
@@ -1151,14 +1151,14 @@
         {#if segment_rms}<br />Path stretch RMS: {format_deviation(segment_rms.rms)}{/if}
       {:else}
         {#if sigma !== undefined}<br />σ: {format_deviation(sigma)}{/if}
-        {#each deviations as deviation (deviation.label)}
+        {#each deviations as deviation, dev_idx (deviation.label)}
           {@const delta = deviation.deltas[experimental_point]}
           {@const segment_rms = deviation.segments[segment_key]}
           {#if delta !== null}
-            <br />{num_structures > 1 ? `${deviation.label}: ` : ``}Δ = {format_deviation(
-              delta,
-              true,
-            )}
+            <!-- each model keyed to its band colour: the chip wears the measured points' -->
+            <br />{#if num_structures > 1}<ColorKey color={plot_color(dev_idx)}
+                >{deviation.label}</ColorKey
+              >{`: `}{/if}Δ = {format_deviation(delta, true)}
             {#if segment_rms}(path stretch RMS {format_deviation(segment_rms.rms)}){/if}
           {/if}
         {/each}

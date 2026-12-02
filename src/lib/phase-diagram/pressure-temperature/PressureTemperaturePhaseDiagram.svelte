@@ -14,7 +14,7 @@
   import { symbol_map } from '#lib/labels.ts'
   import { PlotControls } from '#lib/plot/index.ts'
   import { sanitize_html, sanitize_svg } from '#lib/sanitize.ts'
-  import { TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
+  import { ColorKey, TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
   import { tooltip as hint } from 'svelte-widgets/attachments'
   import { json_source } from '#lib/io/export.ts'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
@@ -920,6 +920,13 @@
   {/each}
 {/snippet}
 
+<!-- phases named in the tooltip keyed to their region colours, unless the chip wears it -->
+{#snippet phase_names(phases: readonly PtPhase[], sep: string, keyed = true)}
+  {#each phases as phase, idx (phase.id)}{idx ? sep : ``}<ColorKey
+      color={keyed ? phase_colors.get(phase.id) : null}>{@html name_html(phase)}</ColorKey
+    >{/each}
+{/snippet}
+
 <CartesianFrame
   {frame}
   plot_class="pt-phase-diagram"
@@ -1118,11 +1125,11 @@
             <strong>
               {#if special}{special.label ?? SPECIAL_STYLES[special.type].label}
                 {#if special.label}<small>{SPECIAL_STYLES[special.type].label}</small>{/if}
-              {:else if info.phase}{@html name_html(info.phase)}
+              {:else if info.phase}{@render phase_names([info.phase], ``, !tooltip_color)}
               {:else}No mapped phase{/if}
             </strong>
             {#if special?.phases?.length}
-              <p>{@html phases_of(special.phases).map(name_html).join(` + `)}</p>
+              <p>{@render phase_names(phases_of(special.phases), ` + `)}</p>
             {:else if info.phase?.description && !special}
               <p>{info.phase.description}</p>
             {/if}
@@ -1137,17 +1144,15 @@
               {@const { boundary, compare, point, sigma_p, sigma_t } = info.boundary_hit}
               <section>
                 <strong>
-                  {#if boundary.label}{boundary.label}{:else}
-                    {@html phases_of(
-                      boundary.phases,
-                      compare ? compare_phase_by_id : phase_by_id,
-                    )
-                      .map(name_html)
-                      .join(` ⇌ `)}
-                  {/if}
+                  {#if boundary.label}{boundary.label}{:else}{@render phase_names(
+                      phases_of(boundary.phases, compare ? compare_phase_by_id : phase_by_id),
+                      ` ⇌ `,
+                    )}{/if}
                   {#if boundary.metastable}<small>(metastable)</small>{/if}
                 </strong>
-                {#if compare}<small>{compare_name}</small>{/if}
+                {#if compare}<small
+                    ><ColorKey color={COMPARE_COLOR}>{compare_name}</ColorKey></small
+                  >{/if}
                 <dl>{@render coords(point, [sigma_p, sigma_t])}</dl>
                 {#if sigma_p || sigma_t}<small>± {n_sigma}σ standard error</small>{/if}
               </section>

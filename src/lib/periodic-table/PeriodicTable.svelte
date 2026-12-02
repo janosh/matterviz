@@ -28,7 +28,7 @@
   import { type ColorScale, get_scale_type_name } from '#lib/plot/core/types.ts'
   import { colors } from '#lib/state.svelte.ts'
   import type { ComponentProps, Snippet } from 'svelte'
-  import type { TooltipProp } from '#lib/tooltip/index.ts'
+  import { ColorKey, type TooltipProp } from '#lib/tooltip/index.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import type { HTMLAttributes, SVGAttributes } from 'svelte/elements'
   import type { MissingCellStyle } from '#lib/heatmap-matrix/index.ts'
@@ -483,10 +483,17 @@
   // box in px (at most 2.5x wider than tall, centered, so wide insets don't flatten it) and
   // ticks as [px, label], about one per 60px on x and 40px on y
   let zoom_size = $state({ width: 0, height: 0 })
+  // With no tile hovered, focused or pinned (the pointer crossing the gap between two tiles
+  // or leaving the table), the inset keeps the last enlarged plot instead of flashing the
+  // hint; a hovered tile without a plot still shows the hint
+  let last_zoomed: ChemicalElement | null = null
   let zoom = $derived.by(() => {
-    const element = [pin.value?.element, active_element].find(
-      (elem) => elem && tile_plot_result.marks[elem.symbol],
-    )
+    const targets = [pin.value?.element, active_element]
+    const current = targets.find((elem) => elem && tile_plot_result.marks[elem.symbol])
+    if (current) last_zoomed = current
+    const element = targets.some(Boolean)
+      ? current
+      : last_zoomed && tile_plot_result.marks[last_zoomed.symbol] && last_zoomed
     const marks = element && tile_plot_result.marks[element.symbol]
     const axes = element && tile_plot_result.axes[element.symbol]
     if (!element || !marks || !axes) return null
@@ -771,13 +778,7 @@
           float_fmt: tile_props?.float_fmt,
         })}
         {#each lane_lines as { name, text, color }, idx (idx)}
-          <!-- a lane's dot in its color, its name tinted toward the text color for contrast -->
-          <br /><small
-            >{#if color}<span class="lane-swatch" style:background={color}></span><span
-                class="lane-name"
-                style:--lane-color={color}>{name}</span
-              >{:else}{name}{/if}: {text}</small
-          >
+          <br /><small><ColorKey {color}>{name}</ColorKey>: {text}</small>
         {/each}
         {#if values.length > labeled}
           <!-- split values take their split_labels names -->
@@ -947,17 +948,6 @@
       left: 50%;
       transform: translateX(-50%);
     }
-  }
-  .lane-swatch {
-    display: inline-block;
-    width: 0.6em;
-    height: 0.6em;
-    margin-right: 0.3em;
-    border-radius: 50%;
-  }
-  .lane-name {
-    color: color-mix(in oklab, var(--lane-color) 65%, currentColor);
-    font-weight: 600;
   }
   div.spacer {
     grid-row: 8;

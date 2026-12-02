@@ -401,6 +401,18 @@ describe(`PhaseLadder`, () => {
     ]) {
       expect(text).toContain(part)
     }
+    // the transition's phases (and the note's) keyed to their bands' fills
+    const keys = [...wrapper.querySelectorAll<HTMLElement>(`.plot-tooltip .color-key`)].map(
+      (key) => [key.textContent?.trim(), key.style.getPropertyValue(`--key-color`)],
+    )
+    const fill_of = (phase: string) =>
+      wrapper.querySelector(`.band[data-phase="${phase}"]`)?.getAttribute(`fill`)
+    expect(keys).toEqual([
+      [`α-Sn`, fill_of(`alpha`)],
+      [`Liquid`, LIQUID_COLOR],
+      [`Liquid`, LIQUID_COLOR],
+      [`β-Sn`, fill_of(`beta`)],
+    ])
     expect(
       row_el(wrapper, `Model A (synthetic)`).querySelector(`.transition.lit`),
     ).not.toBeNull()

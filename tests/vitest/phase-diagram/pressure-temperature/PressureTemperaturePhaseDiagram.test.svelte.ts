@@ -198,6 +198,8 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     const text = tooltip_text(wrapper) ?? ``
     expect(text).toContain(`ε-Fe`)
     expect(text).toContain(`hcp`)
+    // the chip wears the region's colour, so its name needs no key
+    expect(wrapper.querySelector(`.plot-tooltip .color-key`)).toBeNull()
     expect(wrapper.querySelector(`.regions path.lit`)?.getAttribute(`data-phase`)).toBe(
       `epsilon`,
     )
@@ -237,6 +239,16 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
       expect(text).toContain(`α-Fe ⇌ ε-Fe`)
       expect(text).toContain(sigma_text)
       expect(text).toContain(note)
+      // on the neutral chip, the line's phases keyed to their region fills
+      const region_fill = (phase: string) =>
+        wrapper.querySelector(`.regions path[data-phase="${phase}"]`)?.getAttribute(`fill`)
+      const keys = [
+        ...wrapper.querySelectorAll<HTMLElement>(`.plot-tooltip section .color-key`),
+      ].map((key) => [key.textContent, key.style.getPropertyValue(`--key-color`)])
+      expect(keys).toEqual([
+        [`α-Fe`, region_fill(`alpha`)],
+        [`ε-Fe`, region_fill(`epsilon`)],
+      ])
       expect(wrapper.querySelector(`.boundary.lit`)?.getAttribute(`data-boundary`)).toBe(
         `alpha-epsilon`,
       )
@@ -514,6 +526,13 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     const hit = on_phase_hover.mock.lastCall?.[0]?.boundary_hit
     expect([hit?.boundary.id, hit?.compare]).toEqual([`epsilon-liquid`, true])
     expect(tooltip_text(wrapper)).toMatch(/ε-Fe ⇌ Liquid\s*Fe \(illustrative\) \(comparison\)/)
+    // the comparison's own phase ids have no region, its name is keyed to its line colour
+    const compare_keys = [
+      ...wrapper.querySelectorAll<HTMLElement>(`.plot-tooltip section .color-key`),
+    ].map((key) => [key.textContent, key.style.getPropertyValue(`--key-color`)])
+    expect(compare_keys).toEqual([
+      [`Fe (illustrative) (comparison)`, expect.stringContaining(`--pt-compare-color`)],
+    ])
     expect(
       wrapper.querySelector(
         `.legend-item[aria-label="Toggle visibility for Fe (illustrative) (comparison)"]`,

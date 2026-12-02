@@ -278,6 +278,14 @@ test.describe(`StructureScene Component Tests`, { tag: `@webgl` }, () => {
       }
       // partial occupancies render next to each species
       await expect(elements.locator(`.occupancy`)).toHaveText([`0.645`, `0.345`, `0.01`])
+      // the chip is neutral, so each species is keyed to its own wedge's element colour
+      await expect(elements.locator(`.color-key`)).toHaveText([`Zn`, `Fe`, `Pb`])
+      const key_colors = await elements
+        .locator(`.color-key`)
+        .evaluateAll((keys) =>
+          keys.map((key) => (key as HTMLElement).style.getPropertyValue(`--key-color`)),
+        )
+      expect(new Set(key_colors.filter(Boolean)).size).toBe(3)
       // tooltip must respect its max-width (wrap) rather than grow unbounded: a 10rem cap is
       // narrower than the three long species, which fit on one line under the default 16rem
       const { width, max_width, line_count } = await elements.evaluate((element) => {

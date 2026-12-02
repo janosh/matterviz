@@ -1793,6 +1793,9 @@
             property_colors,
             hidden_elements,
           )}
+          species_colors={atom_color_field || property_colors?.colors[site_idx]
+            ? null
+            : palette}
           bond_summary={bond_neighbor_summary(filtered_bond_pairs, site_idx, structure)}
           anchor_radius={0.5 * HOVER_SHELL_SCALE * (hover_shell?.radius ?? 0)}
           extra_rows={tooltip}

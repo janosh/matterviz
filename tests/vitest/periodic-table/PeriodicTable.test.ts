@@ -522,7 +522,12 @@ describe(`PeriodicTable`, () => {
     iron.dispatchEvent(mouse(`click`))
     iron.dispatchEvent(mouse(`mouseleave`))
     flushSync()
-    expect(title()).toBeUndefined()
+    // unpinned, the inset keeps Iron until the next hover replaces it (no hint flash)
+    expect(title()).toBe(`26 Iron`)
+    nickel.dispatchEvent(mouse(`mouseenter`))
+    flushSync()
+    expect(title()).toBe(`28 Nickel`)
+    nickel.dispatchEvent(mouse(`mouseleave`))
     // a pinned tile without a plot leaves hovered plot tiles their inset
     cobalt.dispatchEvent(mouse(`mouseenter`))
     cobalt.dispatchEvent(mouse(`click`))
@@ -584,6 +589,10 @@ describe(`PeriodicTable`, () => {
         )
       if (x_labels) expect(tick_labels(`middle`)).toEqual(x_labels)
       if (y_labels) expect(tick_labels(`end`)).toEqual(y_labels)
+      // leaving the tile (crossing a gap or the table edge) keeps the plot, no hint flash
+      doc_query(`[data-element-symbol="Fe"]`).dispatchEvent(new MouseEvent(`mouseleave`))
+      flushSync()
+      expect(zoom.querySelector(`.title`)?.textContent).toBe(`26 Iron`)
       // a tile without a plot shows the hint again
       doc_query(`[data-element-symbol="Co"]`).dispatchEvent(mouseenter)
       flushSync()
@@ -1064,18 +1073,15 @@ describe(`PeriodicTable`, () => {
     const tooltip_text = doc_query(`.plot-tooltip`).textContent ?? ``
     expect(tooltip_text).toContain(`Reference: 2`)
     expect(tooltip_text).toContain(`M0: 0 (−2)M1: 1 (−1)M2: 2 (0)M3: 3 (+1)M4: 4 (+2)`)
-    // each lane's name takes its lane color (tinted for contrast in CSS) after a swatch in it;
-    // the Reference line stays neutral
-    const names = [...document.querySelectorAll<HTMLElement>(`.plot-tooltip .lane-name`)]
+    // each lane's name is keyed to its lane color (ColorKey); the Reference line stays neutral
+    const names = [...document.querySelectorAll<HTMLElement>(`.plot-tooltip .color-key`)]
     expect(
-      names.map((name) => [name.textContent, name.style.getPropertyValue(`--lane-color`)]),
+      names.map((name) => [name.textContent, name.style.getPropertyValue(`--key-color`)]),
     ).toEqual(split_labels.map((label, idx) => [label, lane_colors[idx]]))
-    const swatches = document.querySelectorAll<HTMLElement>(`.plot-tooltip .lane-swatch`)
-    expect([...swatches].map((swatch) => swatch.style.background)).toEqual(lane_colors)
     const reference = [...document.querySelectorAll(`.plot-tooltip small`)].find((line) =>
       line.textContent?.startsWith(`Reference`),
     )
-    expect(reference?.querySelector(`.lane-name, .lane-swatch`)).toBeNull()
+    expect(reference?.querySelector(`.color-key`)).toBeNull()
   })
 
   // off-range dumbbell values get a label in the enlarged plot: flush with the edge their
