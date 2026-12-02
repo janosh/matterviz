@@ -44,7 +44,7 @@ jobs:
           pnpm exec vp check
           pnpm typecheck
       - name: Run prek checks
-        uses: j178/prek-action@v3.1.0
+        uses: j178/prek-action@v3.1.2
 
       # The root tsconfig excludes extensions/, and `vp build` strips types without
       # checking them, so extensions/vscode/tsconfig.json never ran anywhere. The

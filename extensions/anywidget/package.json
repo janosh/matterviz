@@ -23,17 +23,17 @@
     "prepublishOnly": "pnpm run build"
   },
   "devDependencies": {
-    "@spglib/moyo-wasm": "^0.22.0",
-    "@sveltejs/vite-plugin-svelte": "^7.3.1",
-    "@types/node": "^26.6.6",
+    "@spglib/moyo-wasm": "^0.22.3",
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "@types/node": "^26.6.11",
     "anywidget": "^0.11.0",
     "happy-dom": "^21.0.4",
     "matterviz": "link:../..",
-    "svelte": "^5.59.1",
+    "svelte": "^5.59.2",
     "svelte-widgets": "link:../../node_modules/svelte-widgets",
     "typescript": "^6.0.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8000",
-    "vite-plus": "1.7.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+    "vite-plus": "1.8.0"
   },
-  "packageManager": "pnpm@12.21.0"
+  "packageManager": "pnpm@12.25.1"
 }

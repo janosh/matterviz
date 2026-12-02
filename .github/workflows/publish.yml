@@ -286,7 +286,7 @@ jobs:
         with:
           extensions: jupyterlab
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.2.0
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           cache-dependency-glob: extensions/jupyterlab/pyproject.toml
       - name: Build prebuilt labextension and wheel
@@ -402,7 +402,7 @@ jobs:
           name: matterviz-jupyterlab-wheel-${{ needs.prepare.outputs.version }}
           path: release
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.2.0
+        uses: astral-sh/setup-uv@v10.4.1
       - name: Publish or verify PyPI wheel
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
