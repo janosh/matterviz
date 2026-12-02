@@ -42,7 +42,7 @@ const measured: Record<string, number> = {
   '/convex-hull': 2.52,
   '/convex-hull/chempot-diagram': 1.53,
   '/convex-hull/synthesis-planning': 1.26,
-  '/how-to/hook-up-to-external-api': 1.65,
+  '/guides/external-apis': 1.65,
   '/neb': 1.18,
   '/plot/binned-scatter': 1.17,
   '/spectral/bands': 1.41,

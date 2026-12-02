@@ -531,7 +531,7 @@ test(`a file dropped on the binary phase diagram leaves ?file= out of the URL`, 
 test.each([
   [PlotHub, [`/plot/`]],
   [SpectralHub, [`/spectral/`]],
-  [GuidesHub, [`/how-to/`, `/acknowledgements`]],
+  [GuidesHub, [`/guides/`, `/acknowledgements`]],
   [ThermodynamicsHub, [`/convex-hull`, `/phase-diagram`]],
   [ElementsHub, [`/periodic-table`, `/composition`]],
 ])(`hub %# links all its pages`, (hub, prefixes) => {
