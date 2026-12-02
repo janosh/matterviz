@@ -85,7 +85,6 @@
     line_kwargs = {},
     path_mode = `strict`,
     path_length,
-    show_legend,
     x_axis = {},
     y_axis = {},
     x_positions = $bindable(),
@@ -109,12 +108,7 @@
     experimental_deviations = $bindable(),
     experimental_extent = $bindable(),
     display = $bindable({ x_grid: false, y_grid: true, y_zero_line: true }),
-    show_controls,
     controls_open = $bindable(false),
-    // DOM id of the plot's root element.
-    id: identifier,
-    // Test id set on the plot's root element.
-    'data-testid': data_testid,
     point_hit_padding = 3,
     // the padding the plot settled on; BandsAndDos aligns both panels to it
     resolved_padding = $bindable(),
@@ -759,7 +753,7 @@
   // A deviation in the axis unit, e.g. `0.12 THz`
   const format_deviation = (value: number, signed = false): string => {
     const text = format_num(convert_band_values([value])[0], signed ? `+.3~g` : `.3~g`)
-    return `${text} ${band_type === `phonon` ? frequency_unit_text(axis_unit) : `eV`}`
+    return `${text} ${frequency_unit_text(axis_unit)}`
   }
   // legend suffix per band structure label: its RMS deviation over the measured points it
   // covers, and how many those are where models cover different ones (union mode)
@@ -1008,11 +1002,13 @@
         ? `No band structure data to display.`
         : `No plottable band segments were found in the provided data.`),
   )
-  // Only the generic DOM attributes make sense on the EmptyState div
+  // Only the generic DOM attributes (and id/test id) make sense on the EmptyState div
   let empty_state_attrs = $derived(
     Object.fromEntries(
       Object.entries(rest).filter(
-        ([key]) => [`class`, `style`, `role`].includes(key) || key.startsWith(`aria-`),
+        ([key]) =>
+          [`id`, `data-testid`, `class`, `style`, `role`].includes(key) ||
+          key.startsWith(`aria-`),
       ),
     ) as HTMLAttributes<HTMLDivElement>,
   )
@@ -1177,8 +1173,6 @@
   <ScatterPlot
     {...rest}
     tooltip={rest.tooltip ?? bands_tooltip}
-    id={identifier}
-    data-testid={data_testid}
     series={show_difference
       ? experimental_series
       : [...series_data, ...(mode_series ? [mode_series] : []), ...experimental_series]}
@@ -1193,7 +1187,6 @@
     y_axis={internal_y_axis}
     bind:view
     bind:display
-    {show_legend}
     legend={rest.legend === undefined
       ? num_structures > 1 || experimental
         ? {}
@@ -1202,7 +1195,6 @@
     hover_config={{ threshold_px: 50, click_threshold_px: 10, ...rest.hover_config }}
     {selected_point}
     style={`--tick-active-fill: var(--bands-active-tick-color, ${HIGHLIGHT.pin}); ${rest.style ?? ``}`}
-    {show_controls}
     bind:controls_open
     bind:resolved_padding
     on_point_hover={(event) => {
@@ -1557,10 +1549,5 @@
     {/if}
   {/snippet}
 {:else}
-  <EmptyState
-    id={identifier}
-    data-testid={data_testid}
-    {...empty_state_attrs}
-    message={empty_state_msg}
-  />
+  <EmptyState {...empty_state_attrs} message={empty_state_msg} />
 {/if}

@@ -21,7 +21,6 @@
     get_colorable_property_keys,
     get_atom_color_mode_options,
     next_atom_color_config,
-    structure_has_selective_dynamics,
   } from '#lib/structure/atom-properties.ts'
   import type { SymmetryDataset } from '#lib/symmetry/index.ts'
   import { type Snippet, untrack } from 'svelte'
@@ -79,11 +78,7 @@
 
   let colorable_property_keys = $derived(get_colorable_property_keys(structure))
   let color_mode_options = $derived(
-    get_atom_color_mode_options({
-      has_sym_data: Boolean(sym_data),
-      has_selective_dynamics: structure_has_selective_dynamics(structure),
-      colorable_property_keys,
-    }),
+    get_atom_color_mode_options(structure, Boolean(sym_data), colorable_property_keys),
   )
 
   let show_element_legend = $derived(

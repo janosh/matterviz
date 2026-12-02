@@ -569,8 +569,14 @@ export const atom_color_mode_unavailable_reason = (
 }
 
 // One option list keeps labels, availability, and explanations in sync across both pickers.
-export const get_atom_color_mode_options = (context: AtomColorModeContext) =>
-  Object.entries(SETTINGS_CONFIG.structure.atom_color_mode.enum ?? {}).map(
+export const get_atom_color_mode_options = (
+  structure: AnyStructure | undefined | null,
+  has_sym_data: boolean,
+  colorable_property_keys: readonly string[],
+) => {
+  const has_selective_dynamics = structure_has_selective_dynamics(structure)
+  const context = { has_sym_data, has_selective_dynamics, colorable_property_keys }
+  return Object.entries(SETTINGS_CONFIG.structure.atom_color_mode.enum ?? {}).map(
     ([value, label]) =>
       [
         value as AtomColorMode,
@@ -578,3 +584,4 @@ export const get_atom_color_mode_options = (context: AtomColorModeContext) =>
         atom_color_mode_unavailable_reason(value as AtomColorMode, context),
       ] as const,
   )
+}

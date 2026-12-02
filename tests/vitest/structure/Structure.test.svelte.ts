@@ -2558,6 +2558,29 @@ test(`invalid pair cutoffs keep the viewer usable with one notice until fixed`, 
   expect(analysis.displayed_structure?.sites.length).toBeGreaterThan(5)
 })
 
+// the info pane's coordination and angle plots bond with the same validated strategy as
+// the scene, so an unknown name falls back there too instead of failing inside the pane
+// (a molecule, so the pane's analysis opens on coordination numbers)
+test(`info pane analysis gets the validated bonding strategy`, async () => {
+  mock_gpu()
+  const state = $state<{ active_pane: StructurePane | null }>({ active_pane: `info` })
+  await mount_settled(
+    bind_props(
+      {
+        structure: { sites: structure.sites },
+        scene_props: { bonding_strategy: `nope` as `pair_cutoffs` },
+      },
+      state,
+    ),
+  )
+  const details = doc_query<HTMLDetailsElement>(`.structure-info-pane details.analysis`)
+  details.open = true
+  details.dispatchEvent(new Event(`toggle`))
+  await tick()
+  expect(details.textContent).not.toContain(`Unknown bonding strategy`)
+  expect(details.textContent).toContain(`Coordination Number`)
+})
+
 test(`clears stale picks in the same flush that shrinks the displayed structure`, async () => {
   // What StructureScene's overlays index sites with is the session's validated selection,
   // so a pick is never visible next to a displayed structure that lacks that site. Here the

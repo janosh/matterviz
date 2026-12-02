@@ -1304,18 +1304,16 @@
     // step_label_positions are frame indices; the axis is drawn in x units
     ticks: step_label_positions.map(x_map.to_x),
   })
-  let y_axis_labels = $derived(generate_axis_labels(plot_series))
-  let y_axis_scale_types = $derived(generate_axis_scale_types(plot_series))
-  let y_axis_ranges = $derived(generate_axis_ranges(plot_series))
-  let y_axis = $derived({
-    label: y_axis_labels.y,
-    scale_type: y_axis_scale_types.y,
-    range: y_axis_ranges.y,
-  })
-  let y2_axis = $derived({
-    label: y_axis_labels.y2,
-    scale_type: y_axis_scale_types.y2,
-    range: y_axis_ranges.y2,
+  let { y: y_axis, y2: y2_axis } = $derived.by(() => {
+    const labels = generate_axis_labels(plot_series)
+    const scale_types = generate_axis_scale_types(plot_series)
+    const ranges = generate_axis_ranges(plot_series)
+    const axis = (key: `y` | `y2`) => ({
+      label: labels[key],
+      scale_type: scale_types[key],
+      range: ranges[key],
+    })
+    return { y: axis(`y`), y2: axis(`y2`) }
   })
   let plot_loading = $derived(
     !session.properties_complete &&
@@ -1345,8 +1343,6 @@
     if (!scrub_active) last_settled_step = current_step_idx
     return last_settled_step
   })
-  const handle_plot_click = (data: { x: number }): void =>
-    session.commit(x_map.to_frame(data.x))
 
   let current_display_mode = $derived.by(() => {
     const option = DISPLAY_MODES.find((entry) => entry.mode === effective_display_mode)
@@ -2313,7 +2309,7 @@
               bind:controls_open={scatter_controls_open}
               current_x_value={x_map.to_x(settled_plot_step_idx)}
               on_plot_click={(event) => {
-                if (plot_skimming) handle_plot_click(event)
+                if (plot_skimming) session.commit(x_map.to_frame(event.x))
                 scatter_props.on_plot_click?.(event)
               }}
               range_padding={0}

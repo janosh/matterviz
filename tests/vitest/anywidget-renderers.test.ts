@@ -188,7 +188,7 @@ test(
     expect(defaulted).toEqual([])
     const names = docs.flatMap(([, { props }]) => props.map(({ name }) => name))
     expect(new Set(names.filter((name) => name in HTMLElement.prototype))).toEqual(
-      new Set([`children`, `id`, `normalize`, `onkeydown`, `style`, `title`]),
+      new Set([`children`, `normalize`, `onkeydown`, `style`, `title`]),
     )
   },
 )

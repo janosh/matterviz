@@ -657,7 +657,6 @@
     removed_bonds: shift_edits(removed_bonds, 1),
     bond_order_overrides: shift_edits(bond_order_overrides, 1),
   })
-  const current_bond_edit_state = () => shown_edits
 
   function apply_bond_edit_result(result: BondEditResult, close_menu = true) {
     if (!result.changed) return
@@ -675,7 +674,7 @@
     // atom's display index names a different atom once the image set renumbers
     const target = canonical_bond_target(rendered_target)
     const result = add_or_restore_bond(
-      current_bond_edit_state(),
+      shown_edits,
       target,
       editable_perceived_bond_pairs,
       bond_edit_order,
@@ -706,17 +705,12 @@
   }
   const set_context_bond_order = (order: BondOrder) =>
     edit_bond(bond_context_target, (target) =>
-      apply_set_bond_order(
-        current_bond_edit_state(),
-        target,
-        editable_perceived_bond_pairs,
-        order,
-      ),
+      apply_set_bond_order(shown_edits, target, editable_perceived_bond_pairs, order),
     )
 
   const remove_bond = (bond: BondKeyTarget | null) =>
     edit_bond(bond, (target) =>
-      apply_delete_bond(current_bond_edit_state(), target, editable_perceived_bond_pairs),
+      apply_delete_bond(shown_edits, target, editable_perceived_bond_pairs),
     )
 
   function select_edit_bonds_site(site_idx: number, event: Event | TapEvent): void {

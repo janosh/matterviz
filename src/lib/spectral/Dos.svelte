@@ -40,7 +40,6 @@
     units = $bindable(`THz`),
     normalize = $bindable(null),
     orientation = `vertical`,
-    show_legend,
     x_axis = {},
     y_axis = {},
     view = $bindable(),
@@ -49,7 +48,6 @@
     fermi_level,
     spin_mode = $bindable(`mirror`),
     display = $bindable({ x_grid: true, y_grid: true, x_zero_line: true, y_zero_line: true }),
-    show_controls,
     controls_open = $bindable(false),
     show_normalize_control = false,
     show_units_control = false,
@@ -273,8 +271,6 @@
   })
   const density_axis_range = $derived(density_range ?? data_density_extent)
   const frequency_range = $derived(compute_range(is_horizontal ? `y` : `x`, false))
-  let x_range = $derived(is_horizontal ? density_axis_range : frequency_range)
-  let y_range = $derived(is_horizontal ? frequency_range : density_axis_range)
   const a2f_axis = $derived<AxisConfig>({
     label: `α²F(ω)`,
     format: `.2f`,
@@ -291,14 +287,14 @@
   const internal_x_axis = $derived<AxisConfig>({
     label: is_horizontal ? density_label : value_label,
     format: `.2f`,
-    range: x_range,
+    range: is_horizontal ? density_axis_range : frequency_range,
     ...(is_horizontal && { ticks: 4 }),
     ...x_axis,
   })
   const internal_y_axis = $derived<AxisConfig>({
     label: is_horizontal ? value_label : density_label,
     format: `.2f`,
-    range: y_range,
+    range: is_horizontal ? frequency_range : density_axis_range,
     ...y_axis,
   })
 
@@ -321,7 +317,6 @@
   })
 
   let safe_sigma_range = $derived(helpers.validate_sigma_range(effective_sigma_range))
-  let sigma_step = $derived(helpers.compute_sigma_step(effective_sigma_range))
 
   function build_stacked_area_path(
     area: StackedAreaData,
@@ -383,14 +378,12 @@
     bind:view
     bind:display
     bind:resolved_padding
-    {show_legend}
     hover_config={{ threshold_px: 50, ...rest.hover_config }}
     on_point_hover={(event) => {
       const hovered = is_horizontal ? event?.point?.y : event?.point?.x
       hovered_frequency = hovered == null ? null : hovered / display_factor
       rest.on_point_hover?.(event)
     }}
-    {show_controls}
     bind:controls_open
   >
     {#snippet controls_extra()}
@@ -431,7 +424,7 @@
             type="range"
             min={safe_sigma_range[0]}
             max={safe_sigma_range[1]}
-            step={sigma_step}
+            step={(safe_sigma_range[1] - safe_sigma_range[0]) / 100}
             bind:value={sigma}
           />
         </label>
