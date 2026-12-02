@@ -404,7 +404,6 @@ export const mount_spec = (
 ): (() => void) => {
   element.style.boxSizing = `border-box`
   element.style.maxWidth = `100%`
-  element.style.marginRight = `2em` // avoid overflow in vscode-interactive cell container
   const interaction = spec.interactions?.(model)
   const { props, dispose } = reactive_widget(
     model,

@@ -656,6 +656,7 @@
     gap: 0.8em;
     min-width: 0;
     max-width: 100%;
+    container-type: inline-size;
   }
   .synthesis-planner > * {
     min-width: 0;
@@ -766,7 +767,7 @@
     display: flex;
     flex-direction: column;
   }
-  @media (max-width: 900px) {
+  @container (max-width: 900px) {
     .detail {
       grid-template-columns: 1fr;
     }

@@ -878,7 +878,9 @@ under its open panes -->
     display: flex;
     flex-direction: column;
     gap: 0.4em;
-    min-height: 560px;
+    /* grows past a fixed host height when the panes need more (stacked below) */
+    min-height: min-content;
+    container-type: inline-size;
   }
   .explorer-header {
     display: flex;
@@ -927,7 +929,7 @@ under its open panes -->
     position: relative;
     grid-template-columns: minmax(0, var(--split-pane-size, 54.7619%)) minmax(0, 1fr);
     flex: 1;
-    min-height: 0;
+    min-height: 500px;
     border-block: var(--pane-rule);
   }
   .plot-pane,
@@ -1106,13 +1108,12 @@ under its open panes -->
       }
     }
   }
-  /* Stack the panes on phones and portrait tablets. A landscape phone (e.g. 844×390) keeps them
-     side by side: ~940px of stacked panes could never show structure and plot together. */
-  @media (max-width: 699px), (max-width: 900px) and (orientation: portrait) {
-    .phonon-mode-explorer {
-      min-height: 940px;
-    }
+  /* Stack the panes in a narrow explorer (a phone, a notebook cell). Width alone decides: a
+     landscape phone keeps them side by side, since ~880px of stacked panes could never show
+     structure and plot together on its screen. */
+  @container (max-width: 699px) {
     .panes {
+      min-height: 880px;
       grid-template-columns: 1fr;
       grid-template-rows: minmax(340px, 1fr) minmax(340px, 1fr);
       /* bands and spectrum stacked inside the plot pane need room for both */
@@ -1129,7 +1130,7 @@ under its open panes -->
       border-block: var(--pane-rule);
     }
   }
-  @media (max-width: 560px) {
+  @container (max-width: 560px) {
     .tabs {
       width: 100%;
       button {

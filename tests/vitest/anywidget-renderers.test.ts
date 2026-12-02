@@ -832,6 +832,8 @@ describe(`render() lifecycle`, () => {
     expect(listener_count(model)).toBeGreaterThan(0)
     // the app styles reach only into elements of the scope class, which render() gives the widget
     expect(element.matches(widget_scope)).toBe(true)
+    // fills its output cell: max-width caps overflow, no margin leaves a gap on one side
+    expect(element.style.cssText).toBe(`box-sizing: border-box; max-width: 100%;`)
     expect(document.querySelector(`style#matterviz-widget-styles`)?.textContent).toBe(
       `.cell-output-ipywidget-background:has(${widget_scope}) { background: transparent !important; }\n`,
     )
