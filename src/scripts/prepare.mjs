@@ -6,7 +6,7 @@
 // variable in .github/actions/setup and builds dist/ explicitly where a job needs it.
 // `--dry-run` prints the commands that would run, one per line, without running them.
 import { execSync } from 'node:child_process'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, `../..`)
@@ -14,13 +14,9 @@ const dry_run = process.argv.includes(`--dry-run`)
 const skip_build =
   Boolean(process.env.MATTERVIZ_SKIP_PREPARE) || existsSync(resolve(root, `dist/index.js`))
 
-// Mirrors the `package:dist` script, which stays the explicit rebuild entry point
-const package_dist = [
-  `svelte-package`,
-  `node src/scripts/package-dist-assets.mjs`,
-  `vp build --config src/elements/vite.config.ts`,
-  `node src/scripts/check-dist-imports.mjs`,
-]
+// The `package:dist` script's steps, run directly whichever package manager installs us
+const { scripts } = JSON.parse(readFileSync(resolve(root, `package.json`), `utf8`))
+const package_dist = scripts[`package:dist`].split(` && `)
 const commands = [`svelte-kit sync`, ...(skip_build ? [] : package_dist)]
 
 // A linked consumer (matbench's site) imports dist/, not src/, so a dist/ older than the last

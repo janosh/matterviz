@@ -43,6 +43,8 @@ jobs:
         run: |
           pnpm exec vp check
           pnpm typecheck
+      # --all-files, so sync-vscode-settings also fails when extensions/vscode/package.json no
+      # longer matches the #lib settings and file types it is generated from
       - name: Run prek checks
         uses: j178/prek-action@v3.1.2
 
@@ -55,11 +57,6 @@ jobs:
         run: |
           pnpm -C extensions/vscode run typecheck
           pnpm -C extensions/vscode test
-
-      # Its settings and custom-editor selectors are generated from #lib, but only by a local
-      # prebuild, so a change to the shared lists could land with package.json left behind.
-      - name: Check VS Code package.json is in sync with #lib
-        run: pnpm -C extensions/vscode run sync-config -- --check
 
       # Same blind spot as vscode: this tsconfig ran nowhere.
       - name: Type-check and test JupyterLab extension
@@ -91,7 +88,7 @@ jobs:
       - name: Build and validate package exports and types
         run: |
           pnpm package:dist
-          pnpm run publint
+          pnpm exec publint
       # otherwise only gh-pages.yml (main) and publish.yml build it, so a broken build would
       # surface as a failed docs deploy after merge
       - name: Build anywidget bundle

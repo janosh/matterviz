@@ -79,6 +79,8 @@ def write_cube(
     box_size: float,
     density_fn: Callable[[Vec3], float],
     orbital: bool = False,
+    digits: int = 5,
+    zero_below: float = 0.0,
 ) -> str:
     """Write a Gaussian .cube file from a density function.
 
@@ -89,6 +91,8 @@ def write_cube(
         box_size: box side length in Angstrom (centered at origin)
         density_fn: Cartesian position in Angstrom -> value
         orbital: if True, write negative n_atoms + orbital header line
+        digits: mantissa decimals per value (fewer shrink large demo payloads)
+        zero_below: write values below this fraction of the largest |value| as 0
     """
     origin = [-box_size / 2] * 3
     voxel = box_size / n_grid
@@ -122,8 +126,14 @@ def write_cube(
                 coord_z = origin[2] + index_z * voxel
                 values.append(density_fn((coord_x, coord_y, coord_z)))
 
+    cutoff = zero_below * max(map(abs, values))
     for idx in range(0, len(values), 6):
-        lines.append("  ".join(f"{val:.5E}" for val in values[idx : idx + 6]))
+        lines.append(
+            "  ".join(
+                f"{val if abs(val) >= cutoff else 0.0:.{digits}E}"
+                for val in values[idx : idx + 6]
+            )
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -528,6 +538,8 @@ def generate_glycine_density_cube() -> str:
         GLYCINE_GRID,
         GLYCINE_BOX,
         density,
+        digits=3,  # 4 significant digits, 1.1 MB -> 220 KB gzipped
+        zero_below=1e-8,
     )
 
 
@@ -551,6 +563,7 @@ def generate_glycine_esp_cube() -> str:
         GLYCINE_GRID,
         GLYCINE_BOX,
         potential,
+        digits=2,  # isosurface vertices move at most 0.1 grid spacings
     )
 
 

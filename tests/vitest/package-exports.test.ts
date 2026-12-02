@@ -445,6 +445,7 @@ describe(`prepare hook`, () => {
   const scratch_root = mkdtempSync(join(tmpdir(), `matterviz-prepare-`))
   const script = join(scratch_root, `src/scripts/prepare.mjs`)
   cpSync(join(repo_root, `src/scripts/prepare.mjs`), script)
+  cpSync(join(repo_root, `package.json`), join(scratch_root, `package.json`))
   afterAll(() => rmSync(scratch_root, { recursive: true, force: true }))
 
   const dry_run = (env: Record<string, string> = {}) => {
@@ -461,12 +462,11 @@ describe(`prepare hook`, () => {
     `svelte-package`,
     `node src/scripts/package-dist-assets.mjs`,
     `vp build --config src/elements/vite.config.ts`,
-    `node src/scripts/check-dist-imports.mjs`,
   ]
 
   test(`package.json and CI configure dependency preparation`, () => {
     expect(pkg.scripts.prepare).toBe(`node src/scripts/prepare.mjs`)
-    // the hook's build half must stay in lockstep with the explicit rebuild script
+    // the hook's build half runs these steps of the explicit rebuild script
     expect(pkg.scripts[`package:dist`]).toBe(build_cmds.join(` && `))
     // Git preparation strips lowercase npm_* variables before spawning npm install.
     const setup = readFileSync(join(repo_root, `.github/actions/setup/action.yml`), `utf8`)

@@ -750,7 +750,7 @@ type GizmoHandleHit = { key: string; x: number; y: number }
 // overrun the test timeout. The gizmo only shows while its viewer is hovered, so the real
 // pointer first parks at the canvas centre: inside the viewer, away from the bottom-left corner
 // the sweep probes, and clear of overlays outside the viewer that a corner could land on.
-export async function sweep_gizmo_handles(
+async function sweep_gizmo_handles(
   canvas: Locator,
   options: { probe?: number; steps?: number; bottom_offset?: number } = {},
 ): Promise<GizmoHandleHit[]> {

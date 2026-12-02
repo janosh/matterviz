@@ -2,7 +2,7 @@
 // (not the .svelte file) so tests can import these named exports with proper types
 // -- the ambient `*.svelte` module declaration only types the default export.
 
-export type StubHandle = {
+type StubHandle = {
   read: () => Record<string, unknown>
   write: (key: string, value: unknown) => void
 }

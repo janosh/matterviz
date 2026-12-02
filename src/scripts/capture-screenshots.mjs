@@ -1,24 +1,15 @@
-// Usage: node src/scripts/capture-screenshots.mjs <readme|polyhedra> [polyhedra_out_dir]
-// readme: the readme.md gallery (dark mode, 2x), uploaded with --clobber to the release its
-// links name (RELEASE_TAG overrides; SHOTS=name,name picks images). The JupyterLab readme shot
-// needs a running Lab, so it isn't covered here.
+// Usage: node src/scripts/capture-screenshots.mjs (dev server on PORT, default 3000)
+// Captures the readme.md gallery (dark mode, 2x) and uploads it with --clobber to the release
+// its links name (RELEASE_TAG overrides; SHOTS=name,name picks images). The JupyterLab readme
+// shot needs a running Lab, so it isn't covered here.
 import { chromium } from '@playwright/test'
 import { execFile } from 'node:child_process'
 import { mkdir, readFile, unlink } from 'node:fs/promises'
 import { promisify } from 'node:util'
 
 const exec_file = promisify(execFile)
-const profile = process.argv[2]
-if (![`readme`, `polyhedra`].includes(profile)) {
-  throw new Error(`Expected screenshot profile "readme" or "polyhedra", got ${profile}`)
-}
-
-const port = process.env.PORT ?? (profile === `polyhedra` ? `3017` : `3000`)
-const base_url = `http://localhost:${port}`
-const output_dir =
-  profile === `readme`
-    ? `/tmp/matterviz-screenshots`
-    : (process.argv[3] ?? `/tmp/polyhedra-shots`)
+const base_url = `http://localhost:${process.env.PORT ?? `3000`}`
+const output_dir = `/tmp/matterviz-screenshots`
 
 const navigate = async (page, url) => {
   const response = await page.goto(url, { waitUntil: `networkidle` })
@@ -240,42 +231,6 @@ const capture_readme = async (browser) => {
   console.info(`\nSaved to: ${output_dir}`)
 }
 
-const capture_polyhedra = async (browser) => {
-  const settle_ms = Number(process.env.SCREENSHOT_DELAY ?? 4500)
-  const cases = [
-    { file: `Li4Fe3Mn1(PO4)4.cif` },
-    { file: `mp-756175.json` },
-    { file: `LiFePO4.cif` },
-    { file: `BaTiO3-tetragonal.poscar`, supercell: `2x2x2` },
-    { file: `NaCl-cubic.poscar`, supercell: `2x2x2` },
-    { file: `quartz.extxyz`, supercell: `2x2x2` },
-    { file: `TiO2.cif`, supercell: `2x2x2` },
-    { file: `Li10GeP2S12.cif`, supercell: `2x2x2` },
-    { file: `Bi2Zr2O8-Fm3m.json` },
-    { file: `MgNiF6.cif`, supercell: `2x2x2` },
-  ]
-  const page = await browser.newPage({ viewport: { width: 1100, height: 850 } })
-  let failed = false
-
-  for (const { file, supercell } of cases) {
-    const params = new URLSearchParams({ file })
-    if (supercell) params.set(`supercell`, supercell)
-    try {
-      await navigate(page, `${base_url}/structure/polyhedra?${params}`)
-      await page.waitForTimeout(settle_ms)
-      const slug = file.replaceAll(/[^\w.-]/g, `_`)
-      await page
-        .locator(`.bleed-1400 canvas`)
-        .screenshot({ path: `${output_dir}/${slug}.png` })
-      console.info(`Captured ${file}`)
-    } catch (error) {
-      failed = true
-      console.error(`Failed ${file}: ${error}`)
-    }
-  }
-  if (failed) process.exitCode = 1
-}
-
 try {
   await fetch(base_url, { signal: AbortSignal.timeout(5000) })
 } catch {
@@ -284,8 +239,7 @@ try {
 await mkdir(output_dir, { recursive: true })
 const browser = await chromium.launch()
 try {
-  if (profile === `readme`) await capture_readme(browser)
-  else await capture_polyhedra(browser)
+  await capture_readme(browser)
 } finally {
   await browser.close()
 }

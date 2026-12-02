@@ -288,7 +288,14 @@ test.each([
 )
 
 const { jobs: release_jobs } = load(readFileSync(`.github/workflows/publish.yml`, `utf8`)) as {
-  jobs: Record<string, { needs?: string | string[]; steps: { run?: string }[] }>
+  jobs: Record<
+    string,
+    {
+      if?: string
+      needs?: string | string[]
+      steps: { run?: string; env?: { PASSED: string } }[]
+    }
+  >
 }
 
 test(`release builds overlap CI while every publisher waits for CI and all artifacts`, () => {
@@ -297,15 +304,41 @@ test(`release builds overlap CI while every publisher waits for CI and all artif
   for (const name of packages) expect(release_jobs[name].needs).toBe(`prepare`)
   const publishers = Object.keys(release_jobs).filter((name) => name.startsWith(`publish_`))
   expect(publishers).toHaveLength(3)
-  // publishers wait on ci_gate, which fails unless CI passed (reused from main or run here):
-  // gating on ci directly would publish when ci is skipped by a cancelled ci_status
+  // publishers wait on release_gate, which fails unless CI passed (reused from main or run
+  // here) and every artifact built: gating on ci directly would publish when ci is skipped by
+  // a cancelled ci_status
+  const gate = release_jobs.release_gate
+  expect(new Set(gate.needs)).toEqual(new Set([`ci_status`, `ci`, ...packages]))
   for (const name of publishers) {
-    expect(new Set(release_jobs[name].needs)).toEqual(
-      new Set([`prepare`, `ci_gate`, ...packages]),
-    )
+    expect(release_jobs[name].needs).toEqual([`prepare`, `release_gate`])
+    const if_gate = (result: string) =>
+      eval_expr(release_jobs[name].if?.slice(3, -2) ?? ``, {
+        needs: { release_gate: { result } },
+        cancelled: () => false,
+      })
+    expect([`success`, `failure`, `skipped`].map(if_gate), name).toEqual([true, false, false])
   }
-  expect(new Set(release_jobs.ci_gate.needs)).toEqual(new Set([`ci_status`, `ci`]))
   expect(new Set(release_jobs.finalize.needs)).toEqual(new Set([`prepare`, ...publishers]))
+
+  // CI counts as passed when it ran here, or ci_status reused a passing run and skipped it
+  const expression = gate.steps[0].env?.PASSED.slice(3, -2) ?? ``
+  const passed = (results: Record<string, string>, reused = `false`) =>
+    eval_expr(expression, {
+      needs: {
+        ci_status: { result: `success`, outputs: { passed: reused } },
+        ci: { result: `success` },
+        ...Object.fromEntries(packages.map((name) => [name, { result: `success` }])),
+        ...Object.fromEntries(
+          Object.entries(results).map(([name, result]) => [name, { result }]),
+        ),
+      },
+    })
+  expect(passed({})).toBe(true)
+  expect(passed({ ci: `skipped` }, `true`)).toBe(true)
+  expect(passed({ ci: `skipped` })).toBe(false)
+  for (const name of [`ci_status`, `ci`, ...packages])
+    for (const result of [`failure`, `cancelled`, `skipped`])
+      expect(passed({ [name]: result }), `${name}: ${result}`).toBe(false)
 })
 
 test.each(

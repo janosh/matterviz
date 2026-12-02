@@ -22,7 +22,6 @@
   "main": "lib/index.js",
   "scripts": {
     "build": "vite build && jupyter-builder build . && node -e \"require('fs').copyFileSync('install.json', 'data/share/jupyter/labextensions/matterviz-jupyterlab/install.json')\"",
-    "build:viewer": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

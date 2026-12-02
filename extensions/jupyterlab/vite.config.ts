@@ -3,7 +3,6 @@ import { resolve } from 'node:path'
 import type { Plugin, PluginOption } from 'vite'
 import { defineConfig } from 'vite'
 import {
-  json_gz_worker_plugins,
   lib_aliases,
   vite_plugin_json_gz,
   vite_plugin_moyo_wasm_source,
@@ -43,7 +42,7 @@ export default defineConfig({
     stub_vite_preload(),
     svelte({ compilerOptions: { runes: true } }),
   ],
-  worker: { plugins: json_gz_worker_plugins() as unknown as () => PluginOption[] },
+  worker: { plugins: () => [json_gz_plugin()] },
   build: {
     outDir: `lib`,
     target: `es2023`,

@@ -2,11 +2,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { resolve } from 'node:path'
 import { make_config } from 'svelte-widgets/vite-config'
 import { defineConfig, type PluginOption } from 'vite'
-import {
-  json_gz_worker_plugins,
-  lib_aliases,
-  vite_plugin_json_gz,
-} from '../../src/vite-plugins.ts'
+import { lib_aliases, vite_plugin_json_gz } from '../../src/vite-plugins.ts'
 
 // Fail the build instead of shipping a worker that only breaks inside a VS Code webview
 const self_contained_worker: PluginOption = {
@@ -57,11 +53,7 @@ export default defineConfig(({ mode }) => ({
   worker: {
     format: `es`,
     plugins: () =>
-      [
-        ...json_gz_worker_plugins()(),
-        stub_moyo_worker,
-        self_contained_worker,
-      ] as PluginOption[],
+      [vite_plugin_json_gz(), stub_moyo_worker, self_contained_worker] as PluginOption[],
     rolldownOptions: { output: { codeSplitting: false } },
   },
   build: {

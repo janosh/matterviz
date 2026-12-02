@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pymatgen.core
+
 # pymatgen property name -> MatterViz property name. `_states` values are lists of
 # oxidation states, which pymatgen leaves unordered.
 KEY_MAP = {
@@ -35,7 +37,7 @@ def extract_pymatgen_properties(
 
 
 def main() -> None:
-    """Main entry point."""
+    """Merge pymatgen's element properties into data.json.gz in place."""
     gz_path = Path(__file__).parents[1] / "lib" / "element" / "data.json.gz"
 
     print(f"Loading existing data from {gz_path}")
@@ -45,10 +47,6 @@ def main() -> None:
     print(f"Loaded {len(existing_data)} elements")
 
     print("Loading pymatgen periodic table data...")
-    try:
-        import pymatgen.core
-    except ImportError as error:
-        raise ImportError("pymatgen is required to refresh element data") from error
     pymatgen_path = Path(pymatgen.core.__file__).parent / "periodic_table.json.gz"
     pymatgen_data: dict[str, Any] = json.loads(
         gzip.decompress(pymatgen_path.read_bytes())

@@ -11,9 +11,6 @@ export const split_query = (path: string): [clean: string, query: string] => {
   return [clean, path.slice(clean.length)]
 }
 
-const resolve_from_importer = (clean: string, importer?: string): string =>
-  importer ? resolve(dirname(split_query(importer)[0]), clean) : clean
-
 // package.json `imports` (`#lib/*` -> `./src/lib/*`), mapped here synchronously rather than
 // through this.resolve(): awaiting a nested resolve inside resolveId hung the client build
 // on CI runners with no error and no CPU use.
@@ -41,7 +38,9 @@ const resolve_subpath_import = (specifier: string): string | null => {
 export const resolve_specifier = (clean: string, importer?: string): string | null =>
   clean.startsWith(`#`)
     ? resolve_subpath_import(clean)
-    : resolve_from_importer(clean, importer)
+    : importer
+      ? resolve(dirname(split_query(importer)[0]), clean)
+      : clean
 
 // Transparently import .json.gz files as ES modules.
 // Query-aware mode leaves ?raw and ?url to peer plugins and resolves relative importer paths.
@@ -92,12 +91,6 @@ export function vite_plugin_json_gz({
     },
   }
 }
-
-// Worker bundles get their own plugin list; .json.gz fixtures must decode there too
-export const json_gz_worker_plugins =
-  (options?: Parameters<typeof vite_plugin_json_gz>[0]) => (): Plugin[] => [
-    vite_plugin_json_gz(options),
-  ]
 
 // Redirect bare `three` to the WebGPU compatibility shim without matching subpaths.
 // Use a structural type because separate Vite/Vite+ Alias types exceed TS's instantiation depth.

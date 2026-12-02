@@ -1,3 +1,4 @@
+// Finishes svelte-package's dist/ for consumers (`pnpm package:dist`, before the elements build)
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
@@ -25,9 +26,15 @@ writeFileSync(data_js, source)
 // verbatim into dist/, and declaration emit adds extensionless `import("../math")` types. Point
 // each at its shipped file (`.js`, `/index.js`) and fail on any that names none. tsconfig's
 // rewriteRelativeImportExtensions can't: it rejects `.ts` on `#lib/*` (TS2877), skips .d.ts.
+// Then fail on repo-private specifiers left behind: svelte-package only rewrites default and
+// namespace imports whose identifier is letters+digits, so e.g.
+// `import element_data from '#lib/...'` would ship an unresolvable '#lib' import.
 const dist_dir = resolve(import.meta.dirname, `../../dist`)
 const relative_import =
   /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"`])(\.{1,2}\/[^'"`?$]*)\2/gu
+const private_import =
+  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])((?:#\w|\$app\/|\$lib|\$env\/)[^'"]*)\1/gu
+const leaks = []
 const is_file = (path) => statSync(path, { throwIfNoEntry: false })?.isFile()
 for (const entry of readdirSync(dist_dir, { recursive: true, withFileTypes: true })) {
   if (!entry.isFile() || !/\.(?:js|ts|svelte)$/u.test(entry.name)) continue
@@ -41,4 +48,9 @@ for (const entry of readdirSync(dist_dir, { recursive: true, withFileTypes: true
     return `${keyword}${quote}${js_specifier}${suffix}${quote}`
   })
   if (specified !== source) writeFileSync(file, specified)
+  for (const match of specified.matchAll(private_import))
+    leaks.push(`${file.slice(dist_dir.length + 1)}: ${match[2]}`)
+}
+if (leaks.length) {
+  throw new Error(`dist/ has ${leaks.length} unresolved private imports:\n${leaks.join(`\n`)}`)
 }
