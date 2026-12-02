@@ -26,7 +26,7 @@ import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import { inverse_3x3, mul_3x3_vec3, solve_linear_system } from '#lib/math.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { make_rng } from '../numeric-helpers.ts'
+import { make_rng, max_abs_error } from '../numeric-helpers.ts'
 import { load_json, make_phase } from '../test-fixtures.ts'
 
 const make_elem = (element: string, energy = -1.0) =>
@@ -592,8 +592,6 @@ describe(`hull invariants`, () => {
       ),
     )
   }
-  const max_abs_diff = (values_a: readonly number[], values_b: readonly number[]) =>
-    values_a.reduce((max, val, idx) => Math.max(max, Math.abs(val - values_b[idx])), 0)
   // raw energies only, so every check recomputes E_form and the hull from scratch
   const strip_cached = (entries: PhaseData[]): PhaseData[] =>
     entries.map(
@@ -619,7 +617,7 @@ describe(`hull invariants`, () => {
     )
     for (const input of [with_e_form, strip_cached(entries)]) {
       const results = compute_e_above_hull(input, input)
-      expect(max_abs_diff(results, shipped)).toBeLessThan(1e-10)
+      expect(max_abs_error(results, shipped)).toBeLessThan(1e-10)
       for (const [idx, entry] of entries.entries()) {
         expect(results[idx] < 1e-6, entry.entry_id).toBe(entry.is_stable)
       }
@@ -641,8 +639,8 @@ describe(`hull invariants`, () => {
             NaN),
       )
       const model_dists = model.entries.map((entry) => entry.e_above_hull ?? NaN)
-      expect(max_abs_diff(lp_dists, model_dists)).toBeLessThan(1e-12)
-      expect(max_abs_diff(lp_dists, compute_e_above_hull(entries, entries))).toBeLessThan(
+      expect(max_abs_error(lp_dists, model_dists)).toBeLessThan(1e-12)
+      expect(max_abs_error(lp_dists, compute_e_above_hull(entries, entries))).toBeLessThan(
         1e-12,
       )
     },
@@ -664,7 +662,7 @@ describe(`hull invariants`, () => {
         ),
     }))
     const expected = compute_e_above_hull(entries, entries)
-    expect(max_abs_diff(compute_e_above_hull(shifted, shifted), expected)).toBeLessThan(1e-12)
+    expect(max_abs_error(compute_e_above_hull(shifted, shifted), expected)).toBeLessThan(1e-12)
   })
 
   test.each(fixtures)(`%s: distances invariant under entry order`, (_name, raw) => {
@@ -676,7 +674,7 @@ describe(`hull invariants`, () => {
     for (const [pos, dist] of compute_e_above_hull(permuted, permuted).entries()) {
       restored[order[pos]] = dist
     }
-    expect(max_abs_diff(restored, compute_e_above_hull(entries, entries))).toBeLessThan(1e-12)
+    expect(max_abs_error(restored, compute_e_above_hull(entries, entries))).toBeLessThan(1e-12)
   })
 
   // 1:1 mixtures of random entry pairs, 0.5 eV/atom above the mixture (itself >= the hull),
@@ -702,7 +700,7 @@ describe(`hull invariants`, () => {
       const extended = [...entries, ...above]
       const extended_dists = compute_e_above_hull(extended, extended)
       const expected = compute_e_above_hull(entries, entries)
-      expect(max_abs_diff(extended_dists.slice(0, entries.length), expected)).toBeLessThan(
+      expect(max_abs_error(extended_dists.slice(0, entries.length), expected)).toBeLessThan(
         1e-12,
       )
       expect(Math.min(...extended_dists.slice(entries.length))).toBeGreaterThanOrEqual(
@@ -736,7 +734,7 @@ describe(`hull invariants`, () => {
       return (e_form_per_atom ?? NaN) + 0.5 * min_frac
     })
     // exact up to a few eps of the ~0.1 eV energies
-    expect(max_abs_diff(compute_e_above_hull(quinary, quinary), analytic)).toBeLessThan(1e-14)
+    expect(max_abs_error(compute_e_above_hull(quinary, quinary), analytic)).toBeLessThan(1e-14)
   })
 
   // Φ = E + correction - μ_O n_O per non-O atom: the Legendre transform written out by hand
@@ -777,13 +775,12 @@ describe(`hull invariants`, () => {
       expect(real.map((entry) => entry.entry_id ?? ``).toSorted()).toEqual(
         [...expected.keys()].toSorted(),
       )
-      const diffs = real.map(({ entry_id, e_above_hull }) =>
-        Math.abs((e_above_hull ?? NaN) - (expected.get(entry_id ?? ``) ?? NaN)),
+      const by_hand = real.map(({ entry_id }) => expected.get(entry_id ?? ``) ?? NaN)
+      const dists = real.map(({ e_above_hull }) => e_above_hull ?? NaN)
+      expect(max_abs_error(dists, by_hand)).toBeLessThan(1e-12)
+      expect(real.map(({ is_stable }) => is_stable)).toEqual(
+        by_hand.map((dist) => dist < 1e-6),
       )
-      expect(Math.max(...diffs)).toBeLessThan(1e-12)
-      for (const { entry_id, is_stable } of real) {
-        expect(is_stable, entry_id).toBe((expected.get(entry_id ?? ``) ?? NaN) < 1e-6)
-      }
     },
   )
 
@@ -794,7 +791,7 @@ describe(`hull invariants`, () => {
     const sub_dists = compute_e_above_hull(o_free, o_free)
     const by_id = new Map(real.map((entry) => [entry.entry_id, entry.e_above_hull ?? NaN]))
     const o_free_dists = o_free.map(({ entry_id }) => by_id.get(entry_id) ?? NaN)
-    expect(max_abs_diff(o_free_dists, sub_dists)).toBeLessThan(1e-12)
+    expect(max_abs_error(o_free_dists, sub_dists)).toBeLessThan(1e-12)
     const oxide_dists = real.flatMap((entry) =>
       entry.full_composition?.O ? [entry.e_above_hull ?? NaN] : [],
     )

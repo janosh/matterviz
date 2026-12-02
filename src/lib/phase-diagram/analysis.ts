@@ -220,14 +220,8 @@ export function lower_hull(curves: readonly GibbsCurve[]): HullVertex[] {
     .flatMap(({ id, points }) => points.map((point, idx) => ({ point, id, idx })))
     .toSorted(({ point: [x_a, g_a] }, { point: [x_b, g_b] }) => x_a - x_b || g_a - g_b)
   // only the first point at each x (lowest G, then first listed) can be a lower-hull vertex
-  const lowest: HullVertex[] = []
-  const points: Vec2[] = []
-  for (const entry of sorted) {
-    if (entry.point[0] === points.at(-1)?.[0]) continue
-    lowest.push(entry)
-    points.push(entry.point)
-  }
-  return monotone_chain(points).map((idx) => lowest[idx])
+  const lowest = sorted.filter(({ point }, idx) => point[0] !== sorted[idx - 1]?.point[0])
+  return monotone_chain(lowest, ({ point }) => point)
 }
 
 // Hull edges that are common tangents (tie lines) at that T: ones joining two phases, or

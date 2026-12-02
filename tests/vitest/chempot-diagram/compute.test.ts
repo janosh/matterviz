@@ -787,8 +787,8 @@ describe(`orthonormal_2d`, () => {
 })
 
 describe(`config.elements projection vs subsystem`, () => {
-  // every stable phase of the full Fe-Li-O hull, in our alphabetical formula-key notation
-  const fe_li_o_stable = words(`Fe Fe2O3 Fe3O4 FeLi2O3 FeLi5O4 FeLiO2 FeO Li Li2O LiO O`)
+  // every stable phase of the full Fe-Li-O hull
+  const fe_li_o_stable = hull_stable_keys(entries)
 
   test(`binary elements on ternary data triggers projection (includes Li phases)`, () => {
     const result = compute_chempot_diagram(entries, {

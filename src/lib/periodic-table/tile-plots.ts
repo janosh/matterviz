@@ -452,7 +452,12 @@ export function tile_plot_marks(
   const kind = used_kinds[0]?.[1]
   for (const [name, option_kinds] of OPTION_KINDS) {
     const value = config[name]
-    if (kind && value !== undefined && value !== false && !option_kinds.includes(kind))
+    // false and an all-null range ([null, null]: fit the data) mean unset, like undefined
+    const unset =
+      value === undefined ||
+      value === false ||
+      (Array.isArray(value) && value.every((end) => end == null))
+    if (kind && !unset && !option_kinds.includes(kind))
       throw new Error(
         `tile_plot_config.${name} applies only to ${option_kinds.join(` and `)} tile plots, not ${kind}`,
       )

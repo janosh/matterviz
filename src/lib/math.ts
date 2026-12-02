@@ -1511,23 +1511,27 @@ const cross_2d = (origin: Vec2, point_a: Vec2, point_b: Vec2): number =>
   (point_a[0] - origin[0]) * (point_b[1] - origin[1]) -
   (point_a[1] - origin[1]) * (point_b[0] - origin[0])
 
-// Indices into `sorted` (points pre-sorted by x, then y) of one half of Andrew's monotone
-// chain: the lower chain, or the upper one for reversed input. A middle point leaves unless the
-// turn is strictly convex (cross > tolerance), so collinear points are dropped.
-export function monotone_chain(sorted: readonly Vec2[], tolerance = 0): number[] {
-  const chain: number[] = []
-  for (let idx = 0; idx < sorted.length; idx++) {
+// One half of Andrew's monotone chain over items pre-sorted by their point's x, then y: the
+// lower chain, or the upper one for reversed input. A middle item leaves unless the turn is
+// strictly convex (cross > tolerance), so collinear points are dropped.
+export function monotone_chain<T>(
+  sorted: readonly T[],
+  point_of: (item: T) => Vec2,
+  tolerance = 0,
+): T[] {
+  const chain: T[] = []
+  for (const item of sorted) {
     while (
       chain.length >= 2 &&
       cross_2d(
-        sorted[chain[chain.length - 2]],
-        sorted[chain[chain.length - 1]],
-        sorted[idx],
+        point_of(chain[chain.length - 2]),
+        point_of(chain[chain.length - 1]),
+        point_of(item),
       ) <= tolerance
     ) {
       chain.pop()
     }
-    chain.push(idx)
+    chain.push(item)
   }
   return chain
 }
@@ -1537,9 +1541,9 @@ export function convex_hull_2d(points: Vec2[], tolerance = 0): Vec2[] {
   if (points.length < 3) return [...points]
 
   const sorted = points.toSorted((pt_a, pt_b) => pt_a[0] - pt_b[0] || pt_a[1] - pt_b[1])
-  const reversed = sorted.toReversed()
-  const lower = monotone_chain(sorted, tolerance).map((idx) => sorted[idx])
-  const upper = monotone_chain(reversed, tolerance).map((idx) => reversed[idx])
+  const as_point = (point: Vec2) => point
+  const lower = monotone_chain(sorted, as_point, tolerance)
+  const upper = monotone_chain(sorted.toReversed(), as_point, tolerance)
 
   // Remove last point of each half (it's the first point of the other)
   lower.pop()

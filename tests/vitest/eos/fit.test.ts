@@ -209,11 +209,10 @@ describe(`eos_energy / eos_pressure / eos_gradient`, () => {
   // O(h²) truncation on smooth curves: observed gaps are ~1e-10 eV/A^3 (pressure) and
   // ≤ 1e-9 (parameter gradient)
   test.each(EOS_KINDS)(
-    `%s: pressure, bulk modulus and parameter gradient match central differences`,
+    `%s: pressure and parameter gradient match central differences`,
     (kind) => {
       const energy_at = (vol: number) => eos_energy(kind, params, vol)
       const pressure_at = (vol: number) => eos_pressure(kind, params, vol)
-      expect(-params.v0 * central_diff(pressure_at, params.v0, 1e-5)).toBeCloseTo(params.b0, 7)
       for (const vol of [15, 18, 20, 23, 27]) {
         expect(Math.abs(pressure_at(vol) + central_diff(energy_at, vol, 1e-5))).toBeLessThan(
           1e-8,

@@ -258,10 +258,11 @@ describe(`ElementTile`, () => {
     [3, `triangular`, `(horizontal, vertical)`],
     [4, `vertical`, `(quadrant, triangular)`],
   ] as const)(`%s segments with split_layout=%s`, (n_segments, split_layout, valid) => {
-    const mount = () => mount_tile({ segments: colored_segments(n_segments), split_layout })
-    if (valid === null) expect(mount).not.toThrow()
+    const render_tile = () =>
+      mount_tile({ segments: colored_segments(n_segments), split_layout })
+    if (valid === null) expect(render_tile).not.toThrow()
     else
-      expect(mount).toThrow(
+      expect(render_tile).toThrow(
         `ElementTile split_layout "${split_layout}" is not valid for ${n_segments} segments of H ${valid}`,
       )
   })

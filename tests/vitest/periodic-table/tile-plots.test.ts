@@ -477,7 +477,8 @@ describe(`tile_plot_marks`, () => {
         [{ relative: true }, [`dumbbell`]],
         [{ color: `red` }, all_kinds],
         [{ x_range: [0, 3] }, all_kinds],
-        [{ log_y: false, relative: false }, all_kinds],
+        // false and an all-null range ([null, null]: fit the data) count as unset
+        [{ log_y: false, relative: false, y_range: [null, null] }, all_kinds],
       ] satisfies [Args[1], string[]][]
     ).flatMap(([config, valid_kinds]) =>
       Object.entries(kind_plots).map(([kind, plots]) => {
