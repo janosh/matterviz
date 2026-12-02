@@ -180,6 +180,21 @@ export interface TooltipPaint {
   background: string
   color: string
 }
+// OKLab lightness (0 black to 1 white) of a color's opaque hue, null where JS cannot resolve
+// it. Same scale as oklch()'s l, so CSS can clamp a tint against a known backdrop.
+export const oklab_lightness = (color: string): number | null => {
+  const parsed = to_rendered_rgb(color.trim())
+  if (!parsed) return null
+  const [red, green, blue] = [parsed.r, parsed.g, parsed.b].map((channel) => {
+    const val = channel / 255
+    return val <= 0.04045 ? val / 12.92 : ((val + 0.055) / 1.055) ** 2.4
+  })
+  const long = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue)
+  const medium = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue)
+  const short = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue)
+  return 0.2104542553 * long + 0.793617785 * medium - 0.0040720468 * short
+}
+
 // Paint a tooltip in its hovered mark's color: an opaque fill as is, a translucent one
 // flattened to its opaque hue, each with black/white text by WCAG contrast. Null for fills JS
 // cannot resolve (var(), currentcolor, transparent, none): the neutral theme chip.

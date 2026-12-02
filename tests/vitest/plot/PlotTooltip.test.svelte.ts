@@ -103,22 +103,25 @@ describe(`PlotTooltip`, () => {
 
   // Contrast ratios are covered in colors.test.ts; here only the wiring. No fill (or one
   // that resolves to nothing) paints the neutral --plot-tooltip-bg chip (resolved where it renders)
-  // The chip's color-scheme follows its fill, so light-dark() inside (ColorKey) matches it
+  // The chip's color-scheme follows its fill, so light-dark() inside (ColorKey) matches it, and
+  // its fill's OKLab lightness lets ColorKey keep its tint clear of a mid-tone fill
   test.each([
-    [`#000000`, `rgb(0, 0, 0)`, `rgb(255, 255, 255)`, `dark`],
-    [`#4fc3f7`, `rgb(79, 195, 247)`, `rgb(0, 0, 0)`, `light`],
-    [`rgba(79, 195, 247, 0.4)`, `rgb(79, 195, 247)`, `rgb(0, 0, 0)`, `light`], // flattened
-    [null, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`, `dark`],
-    [`transparent`, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`, `dark`],
-    [`var(--unset-color)`, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`, `dark`],
+    [`#000000`, `rgb(0, 0, 0)`, `rgb(255, 255, 255)`, `dark`, 0],
+    [`#4fc3f7`, `rgb(79, 195, 247)`, `rgb(0, 0, 0)`, `light`, 0.7726],
+    [`rgba(79, 195, 247, 0.4)`, `rgb(79, 195, 247)`, `rgb(0, 0, 0)`, `light`, 0.7726], // flattened
+    [null, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`, `dark`, 0.1149],
+    [`transparent`, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`, `dark`, 0.1149],
+    [`var(--unset-color)`, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`, `dark`, 0.1149],
   ])(
-    `bg_color %s paints %s with %s text, scheme %s`,
-    (background, expected_bg, expected_text, expected_scheme) => {
+    `bg_color %s paints %s with %s text, scheme %s, lightness %s`,
+    (background, expected_bg, expected_text, expected_scheme, expected_lightness) => {
       body_var(`--plot-tooltip-bg`, `rgba(5, 5, 5, 0.9)`)
       const tooltip = mount_tooltip({ bg_color: background })
       expect(d3_color(tooltip.style.backgroundColor)?.formatRgb()).toBe(expected_bg)
       expect(d3_color(tooltip.style.color)?.formatRgb()).toBe(expected_text)
       expect(tooltip.style.colorScheme).toBe(expected_scheme)
+      const lightness = Number(tooltip.style.getPropertyValue(`--plot-tooltip-lightness`))
+      expect(lightness).toBeCloseTo(expected_lightness, 4)
     },
   )
 

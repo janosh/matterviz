@@ -6,6 +6,7 @@
   import { format_vec3 } from '#lib/labels.ts'
   import { CanvasTooltip } from '#lib/scene/index.ts'
   import { ColorKey } from '#lib/tooltip/index.ts'
+  import type { bond_neighbor_summary } from './bond-rendering.ts'
   import type { Site } from '#lib/structure/index.ts'
   import type { Snippet } from 'svelte'
 
@@ -26,7 +27,7 @@
     // element -> drawn colour: on a neutral chip (a site split into element wedges), each
     // species is keyed to its wedge. Omit where atoms are not drawn in element colours.
     species_colors?: Readonly<Record<string, string>> | null
-    bond_summary: string | null // see bond_neighbor_summary
+    bond_summary: ReturnType<typeof bond_neighbor_summary>
     anchor_radius: number // scene-space radius of the hover shell, kept clear on screen
     extra_rows?: Snippet<[{ site: Site; site_idx: number }]>
   } = $props()
@@ -53,7 +54,15 @@
   <div class="coordinates">abc: {format_vec3(site.abc, `.3~f`)}</div>
   <div class="coordinates">xyz: {format_vec3(site.xyz, `.3~f`)} <small>Å</small></div>
   {#if bond_summary}
-    <div class="coordinates">Bonds: {bond_summary}</div>
+    <!-- neighbours keyed to their atoms, bar those drawn in the chip's own colour -->
+    <div class="coordinates">
+      Bonds: {bond_summary.count} ({#each bond_summary.by_element as [element, count], idx (element)}{idx
+          ? `, `
+          : ``}<ColorKey
+          color={species_colors?.[element] === bg_color ? null : species_colors?.[element]}
+          >{element}</ColorKey
+        >: {count}{/each})
+    </div>
   {/if}
   {#if extra_rows}{@render extra_rows({ site, site_idx })}{/if}
 </CanvasTooltip>

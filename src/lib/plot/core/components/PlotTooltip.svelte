@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { type TooltipPaint, tooltip_paint } from '#lib/colors/index.ts'
+  import { oklab_lightness, type TooltipPaint, tooltip_paint } from '#lib/colors/index.ts'
   import {
     css_var_names,
     resolve_color_token,
@@ -148,6 +148,9 @@
   // The chip's own scheme, so light-dark() inside it (e.g. ColorKey's tint) follows its fill
   // rather than the page: a dark mark's chip on a light page reads as dark
   const color_scheme = $derived(paint && (paint.color === `white` ? `dark` : `light`))
+  // and its fill's lightness, so such a tint keeps clear of a mid-tone fill (a red O atom's
+  // chip) as well as of the near-white or near-black neutral chips
+  const lightness = $derived(paint && oklab_lightness(paint.background))
 </script>
 
 <div
@@ -156,6 +159,7 @@
   style:background-color={paint?.background}
   style:color={paint?.color}
   style:color-scheme={color_scheme}
+  style:--plot-tooltip-lightness={lightness}
   style:--plot-tooltip-cap={max_width != null ? `${max_width}px` : undefined}
   style:position={fixed ? `fixed` : `absolute`}
   style:left="{pos.x}px"

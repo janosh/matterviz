@@ -2,7 +2,7 @@
   lang="ts"
   generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
 >
-  import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
+  import { ColorKey, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import ViewerError from '#lib/layout/ViewerError.svelte'
   import { format_value } from '#lib/labels.ts'
   import type { BasePlotProps, LegendConfig, Orientation } from '#lib/plot/index.ts'
@@ -599,15 +599,17 @@
       {@const { at_pointer, ...pos } = tip_anchor.current}
       <!-- Solid chip bg (PlotTooltip auto-contrasts text). Links use their ribbon color, or for
     a url(...) gradient ribbon the source node color it fades from. -->
+      {@const chip_color =
+        tip_info.type === `link` && tip_info.color.startsWith(`url(`)
+          ? node_colors[tip_info.source_idx]
+          : tip_info.color}
       <PlotTooltip
         {...pos}
         offset={{ x: 10, y: 5 }}
         avoid_cursor={at_pointer}
         constrain_to={{ width, height }}
         fallback_size={{ width: 140, height: 44 }}
-        bg_color={tip_info.type === `link` && tip_info.color.startsWith(`url(`)
-          ? node_colors[tip_info.source_idx]
-          : tip_info.color}
+        bg_color={chip_color}
         pinned={pin.value !== null}
       >
         {#if tooltip}
@@ -618,10 +620,14 @@
           />
         {:else}
           {@const { source_idx, target_idx, source_label, target_label } = tip_info}
-          {source_label ?? node_by_idx.get(source_idx)?.id} &rarr; {target_label ??
-            node_by_idx.get(target_idx)?.id}: <TooltipValue
-            value={fmt_value(tip_info.value)}
-          />
+          <!-- each end keyed to its node, unless the chip already wears that node's color -->
+          {@const key_of = (idx: number) =>
+            node_colors[idx] === chip_color ? null : node_colors[idx]}
+          <ColorKey color={key_of(source_idx)}
+            >{source_label ?? node_by_idx.get(source_idx)?.id}</ColorKey
+          > &rarr; <ColorKey color={key_of(target_idx)}
+            >{target_label ?? node_by_idx.get(target_idx)?.id}</ColorKey
+          >: <TooltipValue value={fmt_value(tip_info.value)} />
         {/if}
       </PlotTooltip>
     {/if}

@@ -4,7 +4,7 @@
   import { humanize } from '#lib/labels.ts'
   import { array_extent } from '#lib/math.ts'
   import { sanitize_formula, sanitize_html } from '#lib/sanitize.ts'
-  import { TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
+  import { ColorKey, TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
   import type {
     BinaryPhaseDiagram,
     CompUnit,
@@ -33,6 +33,7 @@
     hover_info,
     data,
     overlays = [],
+    overlay_colors = [],
     phase_color_keys = [],
     match_of = () => undefined,
     temp_unit = `K`,
@@ -45,6 +46,8 @@
     // Overlay diagrams in hover_info.overlay_hits order, null for a hidden one: each shown
     // one's phase set at the hovered point is listed too
     overlays?: readonly (BinaryPhaseDiagram | null)[]
+    // Each overlay's boundary stroke color in `overlays` order: its name is keyed to it
+    overlay_colors?: readonly string[]
     // Color keys shared with the diagram, so lever-rule swatches match its region fills
     phase_color_keys?: readonly string[]
     // Phase id -> the reference phase it stands in for (the diagram's phase_matches)
@@ -93,6 +96,7 @@
       return [
         {
           name: overlay_name(overlay, overlays.length),
+          color: overlay_colors[idx],
           label: region_label(hit.region, phase_labeler(overlay)),
           lever: hit.lever_rule && lever_parts(hit.lever_rule, overlay),
         },
@@ -307,8 +311,8 @@
           <small>{temp_unit}</small>
         </dd>
       {/if}
-      {#each overlay_rows as { name, label }, idx (idx)}
-        <dt>{name}</dt>
+      {#each overlay_rows as { name, color, label }, idx (idx)}
+        <dt><ColorKey {color}>{name}</ColorKey></dt>
         <dd class="overlay-phase">{@html html_label(label)}</dd>
       {/each}
       {#each matches as [phase, target], idx (idx)}

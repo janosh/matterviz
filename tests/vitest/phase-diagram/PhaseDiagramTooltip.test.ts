@@ -159,7 +159,8 @@ describe(`PhaseDiagramTooltip`, () => {
   })
 
   // the parent looks the overlay's phase set up once per move and carries it in the hover; a
-  // snapshot taken while the overlay was shown lists nothing once it is hidden
+  // snapshot taken while the overlay was shown lists nothing once it is hidden. The overlay's
+  // name is keyed to its boundary stroke color.
   test.each([
     [shifted_eutectic, `α + β`, `Overlay lever rule α: 80 % at 0 at%β: 20 % at 100 at%`],
     [null, undefined, undefined],
@@ -171,8 +172,12 @@ describe(`PhaseDiagramTooltip`, () => {
       composition: 0.2,
       temperature: 550,
     })
-    mount_tooltip({ hover_info, overlays: [overlay] })
+    mount_tooltip({ hover_info, overlays: [overlay], overlay_colors: [`#e6007e`] })
     expect(document.querySelector(`.overlay-phase`)?.textContent?.trim()).toBe(phase)
+    const name_key = document.querySelector<HTMLElement>(`dt .color-key`)
+    expect(
+      name_key && [name_key.textContent, name_key.style.getPropertyValue(`--key-color`)],
+    ).toEqual(overlay ? [`Overlay`, `#e6007e`] : null)
     const overlay_lever = document.querySelector(`.overlay-lever`)
     expect(overlay_lever?.textContent?.replaceAll(/\s+/g, ` `).trim()).toBe(lever)
     // the overlay's bar is split by its own lever rule, in its own phases' colors

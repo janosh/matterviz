@@ -126,15 +126,22 @@ describe(`Sankey`, () => {
   })
 
   // an explicit link color wins over the node color in both ribbon and tooltip; a static
-  // var() ribbon resolves to its own grey, not the source node's color
-  test.each<[`source` | `target` | `static`, string?, string?]>([
-    [`source`],
-    [`target`],
-    [`source`, `#123456`],
-    [`static`, undefined, `#888888`],
+  // var() ribbon resolves to its own grey, not the source node's color. Each end the chip
+  // doesn't already wear is keyed to its node's color (first link: A -> C).
+  const [key_a, key_c] = [
+    [`A`, `#e15759`],
+    [`C`, `#59a14f`],
+  ]
+  test.each<
+    [`source` | `target` | `static`, string | undefined, string | undefined, string[][]]
+  >([
+    [`source`, undefined, undefined, [key_c]],
+    [`target`, undefined, undefined, [key_a]],
+    [`source`, `#123456`, undefined, [key_a, key_c]],
+    [`static`, undefined, `#888888`, [key_a, key_c]],
   ])(
     `link tooltip wears the ribbon color in %s mode (link color %s)`,
-    async (link_color_mode, color, expected) => {
+    async (link_color_mode, color, expected, keys) => {
       const links = data.links.map((link) => ({ ...link, color: color ?? link.color }))
       const plot = await mount_sized_sankey({ data: { ...data, links }, link_color_mode })
       const link = query(plot, `.links path`)
@@ -144,6 +151,11 @@ describe(`Sankey`, () => {
       expect(hex(tooltip.style.backgroundColor)).toBe(
         expected ?? hex(link.getAttribute(`stroke`)),
       )
+      const keyed = [...tooltip.querySelectorAll<HTMLElement>(`.color-key`)].map((key) => [
+        key.textContent,
+        key.style.getPropertyValue(`--key-color`),
+      ])
+      expect(keyed).toEqual(keys)
     },
   )
 

@@ -255,6 +255,17 @@ test.describe(`StructureScene Component Tests`, { tag: `@webgl` }, () => {
       await expect(tooltip).toContainText(
         symbols.length === 3 ? `Bonds: 2 (H: 1, O: 1)` : `Bonds: 1 (O: 1)`,
       )
+      // each neighbour element keyed to its atoms' colour on the C atom's chip
+      const keys = await tooltip
+        .locator(`.coordinates .color-key`)
+        .evaluateAll((nodes) =>
+          nodes.map((node) => [
+            node.textContent,
+            (node as HTMLElement).style.getPropertyValue(`--key-color`),
+          ]),
+        )
+      expect(keys.map(([element]) => element)).toEqual(symbols.slice(1).toSorted())
+      expect(Object.fromEntries(keys).O).toBe(`#fe0300`)
     }
   })
 
