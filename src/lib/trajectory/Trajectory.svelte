@@ -142,7 +142,7 @@
     generate_axis_ranges,
     generate_axis_scale_types,
     generate_plot_series,
-    find_property,
+    find_temperature,
     is_energy_property,
     plateau_estimate,
     property_config_for,
@@ -1063,8 +1063,8 @@
     }
   })
   // === local order ===
-  // compute_local_order options (empty: resolved on frame 1), solid-fraction sweep size and the
-  // share of the run the plateaus are averaged over
+  // compute_local_order options (empty: resolved on the most ordered probed frame),
+  // solid-fraction sweep size and the share of the run the plateaus are averaged over
   let local_order_cutoff = $state<number | null>(null)
   let local_order_bond_threshold = $state<number | null>(0.7)
   let local_order_min_bonds = $state<number | null>(null)
@@ -1100,11 +1100,11 @@
   const plateau_fraction = $derived(Math.min(1, positive_int(plateau_tail_percent, 25) / 100))
   // Only over finished series: the tail of rows still streaming in (or of a sweep still
   // running) is the run's start, not its plateau
-  const temperature_plateau = $derived(
-    local_order_enabled && session.properties_complete
-      ? plateau_estimate(session.property_rows, `temperature`, plateau_fraction)
-      : null,
-  )
+  const temperature_plateau = $derived.by(() => {
+    if (!local_order_enabled || !session.properties_complete) return null
+    const key = find_temperature(session.property_rows)?.[0]
+    return key ? plateau_estimate(session.property_rows, key, plateau_fraction) : null
+  })
   const solid_fraction_plateau = $derived(
     local_order_tracker.progress
       ? null
@@ -1121,9 +1121,7 @@
     }
     if (pre_reveal_properties || local_order_tracker.rows.length === 0) return
     pre_reveal_properties = { keys: untrack(() => visible_properties) }
-    const temperature_key = untrack(
-      () => find_property(session.property_rows, `temperature`)?.[0],
-    )
+    const temperature_key = untrack(() => find_temperature(session.property_rows)?.[0])
     visible_properties = [...(temperature_key ? [temperature_key] : []), SOLID_FRACTION_KEY]
   })
 
@@ -2114,7 +2112,7 @@
               </SettingsGroup>
               <SettingsGroup title="Local order" open={local_order !== `off`}>
                 <label
-                  title="Steinhardt q̄ (Lechner-Dellago; degree from frame 1's median shell: 3 for tetrahedral shells of at most 4 neighbors as in diamond, 4 for at most 6 as in simple cubic and rock salt, else 6) or the ten Wolde-Frenkel solid/liquid label of every atom, computed per frame in a worker; also plots the solid fraction of sampled frames"
+                  title="Steinhardt q̄ (Lechner-Dellago; degree from the median shell of the most ordered sampled frame: 3 for tetrahedral shells of at most 4 neighbors as in diamond, 4 for at most 6 as in simple cubic and rock salt, else 6) or the ten Wolde-Frenkel solid/liquid label of every atom, computed per frame in a worker; also plots the solid fraction of sampled frames"
                 >
                   Color atoms by
                   <select bind:value={local_order}>
@@ -2131,7 +2129,7 @@
                 {#if local_order !== `off`}
                   {@const { resolved, error, progress } = local_order_tracker}
                   <label
-                    title="Neighbor shell radius; empty: first minimum of g(r) in frame 1 (of its unlike-species pairs where the order is ionic, as in rock salt)"
+                    title="Neighbor shell radius; empty: first minimum of g(r) in the most ordered sampled frame (of its unlike-species pairs where the order is ionic, as in rock salt)"
                   >
                     Cutoff (Å)
                     <input
@@ -2167,7 +2165,7 @@
                     />
                   </label>
                   <label
-                    title="Solid-like bonds an atom needs to count as solid; empty: a strict majority of frame 1's median neighbor count (7 in fcc, 4 in rock salt, 3 in diamond)"
+                    title="Solid-like bonds an atom needs to count as solid; empty: a strict majority of the most ordered sampled frame's median neighbor count (7 in fcc, 4 in rock salt, 3 in diamond)"
                   >
                     Min. solid bonds
                     <input
@@ -2206,10 +2204,16 @@
                           `.3~f`,
                         )} Å · q{resolved.degree}{resolved.neighbors === `unlike`
                           ? ` · unlike neighbors`
-                          : ``}
+                          : ``}{resolved.from_frame === undefined
+                          ? ``
+                          : ` · resolved on frame ${display_idx(resolved.from_frame)}`}
                       </small>
                     {:else}
-                      <small>Classifying atoms…</small>
+                      <small>
+                        {resolved
+                          ? `Classifying atoms…`
+                          : `Resolving the neighbor shell on the most ordered sampled frame…`}
+                      </small>
                     {/if}
                     {#if progress}
                       <small>Solid fraction: frame {progress.done} of {progress.total}…</small>
@@ -2217,14 +2221,14 @@
                     {#each [[`T`, temperature_plateau, ` K`], [`Solid fraction`, solid_fraction_plateau, ``]] as const as [name, plateau, unit] (name)}
                       {#if plateau}
                         <small
-                          title="Mean and sample standard deviation σ of {plateau.n_samples} samples from frame {display_idx(
+                          title="Mean of {plateau.n_samples} samples from frame {display_idx(
                             plateau.first_frame,
-                          )} on. Successive MD frames are correlated, so σ is the spread of the plateau, not the uncertainty of its mean."
+                          )} on. ±SEM is the standard error of that mean from Flyvbjerg-Petersen block averaging (read at blocks of {plateau.sem_block_size}, a lower bound if those are still correlated): successive MD frames are correlated, so σ / √n would be too small. σ is the sample standard deviation, the spread of the plateau."
                         >
-                          {name} plateau: {format_num(plateau.mean, `.4~g`)}{unit} (σ {format_num(
-                            plateau.std,
+                          {name} plateau: {format_num(plateau.mean, `.4~g`)} ± {format_num(
+                            plateau.sem,
                             `.2~g`,
-                          )}{unit})
+                          )}{unit} (±SEM; σ {format_num(plateau.std, `.2~g`)}{unit})
                         </small>
                       {/if}
                     {/each}

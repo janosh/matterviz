@@ -1,10 +1,13 @@
 import type { DataSeries } from '#lib/plot/index.ts'
+import { mulberry32 } from '#lib/math.ts'
 import { trajectory_property_config } from '#lib/labels.ts'
 import { smooth_moving_average } from '#lib/plot/core/data-cleaning.ts'
 import type { TrajectoryMetadata } from '#lib/trajectory/index.ts'
 import {
   available_x_quantities,
   build_x_map,
+  extract_label_and_unit,
+  find_temperature,
   generate_axis_labels,
   generate_axis_ranges,
   generate_axis_scale_types,
@@ -483,6 +486,40 @@ describe(`summarize_properties`, () => {
   })
 })
 
+describe(`temperature aliases`, () => {
+  it.each([
+    [[`temperature`], `temperature`],
+    [[`Temperature`], `Temperature`],
+    [[`temp`], `temp`],
+    [[`Temp`], `Temp`], // LAMMPS thermo column
+    [[`c_temp`], `c_temp`], // LAMMPS compute
+    [[`v_temp`], `v_temp`], // LAMMPS variable
+    [[`T`], `T`],
+    // the most specific alias wins whatever the column order
+    [[`T`, `c_temp`, `Temp`, `temperature`], `temperature`],
+    [[`T`, `c_temp`, `Temp`], `Temp`],
+    [[`T`, `v_temp`], `v_temp`],
+    // a lower-case t is a time, and no other key merely containing an alias counts
+    [[`t`], undefined],
+    [[`tempo`, `c_temp_ions`, `energy`, `Tc`], undefined],
+  ])(`columns %j hold the temperature under %s`, (keys, expected) => {
+    const rows = create_rows(
+      [1300, 1310].map((value) => Object.fromEntries(keys.map((key) => [key, value]))),
+    )
+    expect(find_temperature(rows)?.[0]).toBe(expected)
+    if (!expected) return
+    // the alias plots as a temperature and feeds the plateau
+    expect(extract_label_and_unit(expected, trajectory_property_config)).toMatchObject({
+      clean_label: `Temperature`,
+      unit: `K`,
+    })
+    expect(plateau_estimate(rows, expected, 1)?.mean).toBe(1305)
+  })
+  it.each([`t`, `tempo`, `Tc`])(`%s gets no temperature label`, (key) => {
+    expect(extract_label_and_unit(key, trajectory_property_config).unit).toBe(``)
+  })
+})
+
 describe(`plateau_estimate`, () => {
   // T relaxes 1500 -> 1360 over 8 frames, then alternates 1350/1370 for 8 more: the last half
   // (frames 8..15 of 0..15, threshold 7.5) is exactly the plateau, mean 1360, sample std
@@ -493,9 +530,13 @@ describe(`plateau_estimate`, () => {
     ...Array.from({ length: 8 }, (_, idx) => ({ Temperature: idx % 2 ? 1370 : 1350 })),
   ])
   it(`averages the tail of a property, matching its key loosely`, () => {
+    // pair averages are all 1360 (the alternation is anticorrelated), so blocking stays at
+    // single samples: sem = std / sqrt(8)
     expect(plateau_estimate(rows, `temperature`, 0.5)).toEqual({
       mean: 1360,
       std: expect.closeTo(Math.sqrt(800 / 7), 12),
+      sem: expect.closeTo(10 / Math.sqrt(7), 12),
+      sem_block_size: 1,
       n_samples: 8,
       first_frame: 8,
     })
@@ -509,6 +550,56 @@ describe(`plateau_estimate`, () => {
       mean: 1360,
       std: expect.closeTo(Math.sqrt(200), 12),
       n_samples: 2,
+    })
+  })
+  // AR(1) series x_i = ρ x_(i-1) + sqrt(1 - ρ²) ξ_i of unit variance: its mean has the exact
+  // variance [(1 + ρ)/(1 - ρ) - 2ρ(1 - ρ^N)/(N (1 - ρ)²)]/N, i.e. σ sqrt((1 + ρ)/((1 - ρ) N))
+  // up to 0.5% here, and σ/sqrt(N) at ρ = 0. Measured over 200 seeds, the ratio of the blocked
+  // SEM to it averages 1.00, 0.98, 0.96 with a 5-95% spread of 0.98-1.03, 0.88-1.11, 0.79-1.24
+  // (blocks still slightly correlated bias it low), so the mean of 20 seeds must land within
+  // 3%, 10%, 15%. The naive σ/sqrt(N) is 0.58 and 0.23 of the truth at ρ = 0.5 and 0.9.
+  it.each([
+    [0, 0.03, 1],
+    [0.5, 0.1, 0.58],
+    [0.9, 0.15, 0.23],
+  ])(
+    `block-averages the SEM of an AR(1) series with ρ = %s to within %s`,
+    (rho, tolerance, naive_share) => {
+      const n_samples = 4096
+      const exact = Math.sqrt(
+        ((1 + rho) / (1 - rho) -
+          (2 * rho * (1 - rho ** n_samples)) / (n_samples * (1 - rho) ** 2)) /
+          n_samples,
+      )
+      expect(exact / Math.sqrt((1 + rho) / ((1 - rho) * n_samples))).toBeCloseTo(1, 2)
+      const [ratios, naive_ratios] = [[] as number[], [] as number[]]
+      for (let seed = 1; seed <= 20; seed++) {
+        const random = mulberry32(seed)
+        const gaussian = () =>
+          Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
+        let value = gaussian()
+        const series = Array.from({ length: n_samples }, () => {
+          value = rho * value + Math.sqrt(1 - rho * rho) * gaussian()
+          return { x: value }
+        })
+        const { sem = NaN, std = NaN } = plateau_estimate(create_rows(series), `x`, 1) ?? {}
+        ratios.push(sem / exact)
+        naive_ratios.push(std / Math.sqrt(n_samples) / exact)
+      }
+      const average = (values: number[]) =>
+        values.reduce((sum, value) => sum + value, 0) / values.length
+      expect(Math.abs(average(ratios) - 1)).toBeLessThan(tolerance)
+      expect(Math.abs(average(naive_ratios) - naive_share)).toBeLessThan(0.02)
+    },
+  )
+  it(`reads the SEM of a series too short to decorrelate at its largest blocks of at least 4`, () => {
+    // a ramp never decorrelates: 16 samples block down to the 4 means 1.5, 5.5, 9.5, 13.5,
+    // whose sample std 4 sqrt(5/3) over sqrt(4) is the (lower bound on the) SEM
+    const ramp = create_rows(Array.from({ length: 16 }, (_, idx) => ({ x: idx })))
+    expect(plateau_estimate(ramp, `x`, 1)).toMatchObject({
+      sem: expect.closeTo(2 * Math.sqrt(5 / 3), 12),
+      sem_block_size: 4,
+      n_samples: 16,
     })
   })
   it.each([

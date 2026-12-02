@@ -2,9 +2,9 @@
 // displayed frame is classified lazily in a worker (coalesced to the latest frame while one
 // request runs, cached per frame), and a sampled sweep yields the per-frame solid fraction the
 // trajectory plot shows next to the frame properties (temperature, energy, ...). One neighbor
-// radius and solid-bond count serve the whole run (the user's, else what frame 1 resolves: its
-// first g(r) minimum, median-shell bond count and Steinhardt degree) so every frame is
-// classified alike.
+// shell, solid-bond count and Steinhardt degree serve the whole run (the user's, else what the
+// run's most ordered probed frame resolves, see ORDERED_SHARE) so every frame is classified
+// alike.
 import type { AtomColorConfig } from '#lib/structure/atom-properties.ts'
 import type { AnyStructure, Site } from '#lib/structure/index.ts'
 import { get_orig_site_idx, site_count } from '#lib/structure/site.ts'
@@ -18,7 +18,8 @@ import { color_interpolator } from '#lib/plot/core/scales.ts'
 import type { ColorScaleConfig } from '#lib/plot/core/types.ts'
 import { getAbortSignal } from 'svelte'
 import { to_error } from 'svelte-widgets/utils'
-import { sweep_frames } from './analysis.ts'
+import { sweep_frame_plan, sweep_frames } from './analysis.ts'
+import { materialize_frame_result } from './frame.ts'
 import type { TrajectoryMetadata } from './index.ts'
 import type { TrajectoryRun } from './run.ts'
 
@@ -53,6 +54,22 @@ const DEFAULT_SCHEMES = { q_bar: `interpolateViridis`, solid: `interpolateRdBu` 
 // Per-frame results kept for revisits (~9 B per atom each: q̄ and the label)
 const CACHE_FRAMES = 32
 const ROWS_THROTTLE_MS = 200
+// The options are resolved on one frame, which must be a crystalline one: a liquid's shell is
+// wider, sparser and orderless, so a run that starts molten and freezes would be classified with
+// the wrong radius, bond count and degree (MACE-MP-0 Si: the 2024 K liquid resolves 3.19 Å,
+// l = 6 and 4 bonds, under which the 1518 K crystal reads 21% solid, against 99% under its own
+// 3.04 Å, l = 3 and 3 bonds). So up to PROBE_FRAMES of the sweep's frames, evenly spaced from
+// its first to its last, are each classified with what they resolve themselves, and the run takes
+// the options of the earliest one whose solid fraction reaches ORDERED_SHARE of the highest.
+// That margin keeps frame 1 for a run that starts ordered: an equilibrated crystal's fraction
+// wanders by a few percent between frames (MACE-MP-0 CuAu at 1100 K: 0.87-0.98), and whichever
+// frame happened to top it would change the cutoff with the sweep size. A liquid frame reads
+// under 2% solid under its own options (0.000 Si and CuAu, 0.002-0.016 NaCl), far below
+// either, so a run whose highest fraction stays under NO_ORDER has no crystalline frame to
+// prefer and keeps its first.
+const PROBE_FRAMES = 8
+const ORDERED_SHARE = 0.8
+const NO_ORDER = 0.05
 
 // What a frame's classification keeps: the q̄ and solid/liquid arrays the colors read, and
 // the shell and degree it was classified with (q_l and the counts would cost ~16 B per atom
@@ -67,11 +84,12 @@ export type LocalOrderFrame = Pick<
   | `min_solid_bonds`
   | `solid_fraction`
 >
-// The frame-1 options every later frame of a run is classified with
+// The options every frame of a run is classified with, and the 0-based frame that resolved
+// them (none when the caller set all four)
 export type LocalOrderResolved = Pick<
   LocalOrderFrame,
   `cutoff` | `neighbors` | `degree` | `min_solid_bonds`
->
+> & { from_frame?: number }
 
 // Atom colors for one frame: a fixed-range q̄ ramp or the two-color solid/liquid label, in
 // `scheme` (default viridis for q̄, red-blue for solid/liquid). Sites map to atoms through
@@ -114,8 +132,8 @@ export interface LocalOrderTrackerInputs {
   run: () => TrajectoryRun | undefined
   // The frame on display; its structure must be the full frame (all atoms, source order)
   frame: () => { idx: number; structure: AnyStructure } | undefined
-  // compute_local_order options; a missing cutoff, min_solid_bonds or degree is resolved on
-  // the run's first frame and then held for every frame
+  // compute_local_order options; a missing cutoff, neighbor rule, min_solid_bonds or degree is
+  // resolved on the run's most ordered probed frame and then held for every frame
   options: () => Omit<LocalOrderOptions, `pbc`>
   // Frames the solid-fraction sweep samples, evenly spaced over the run
   max_frames: () => number
@@ -123,7 +141,8 @@ export interface LocalOrderTrackerInputs {
 
 // Must be called during component initialisation: it owns two effects
 export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
-  // Frame 1's cutoff, solid-bond count and degree (the caller's, else resolved there)
+  // Undefined until the probe frames are classified: no frame is shown or swept before, so
+  // none is ever classified with options the run then drops
   let resolved = $state.raw<LocalOrderResolved>()
   let rows = $state.raw<TrajectoryMetadata[]>([])
   // Set while the sweep runs, so readers can tell partial rows from the finished series
@@ -145,12 +164,16 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
   let wanted: { idx: number; structure: AnyStructure } | undefined
   let displayed_idx: number | undefined
 
+  const request = (structure: AnyStructure, { options, signal }: Job) =>
+    compute_local_order_async(structure, options, { signal }).then(
+      ({ q_l: _q_l, n_neighbors: _counts, n_solid_bonds: _bonds, ...kept }): LocalOrderFrame =>
+        kept,
+    )
   // A frame's result, requested unless cached; least recently used frames are evicted
-  const classify = (frame_idx: number, structure: AnyStructure, { options, signal }: Job) => {
+  const classify = (frame_idx: number, structure: AnyStructure, owner: Job) => {
     const entry: Entry = cache.get(frame_idx) ?? {
-      request: compute_local_order_async(structure, options, { signal }).then(
-        ({ q_l: _q_l, n_neighbors: _counts, n_solid_bonds: _bonds, ...kept }) =>
-          (entry.result = kept),
+      request: request(structure, owner).then(
+        (result) => (entry.result = result),
         (exc: unknown) => {
           if (cache.get(frame_idx) === entry) cache.delete(frame_idx)
           throw exc
@@ -168,8 +191,8 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
   // a failure of a replaced or unmounted run's request says nothing about the current one
   const is_current = (owner: Job) => owner === job && !owner.signal.aborted
 
-  // Run-level: sweep sampled frames for the solid fraction. The sweep starts at frame 1, whose
-  // resolved cutoff, bond count and degree then hold for every later frame.
+  // Run-level: resolve the options on the most ordered probe frame (see ORDERED_SHARE), then
+  // sweep the sampled frames for the solid fraction
   $effect(() => {
     const [run, options, max_frames] = [
       inputs.run(),
@@ -193,36 +216,88 @@ export function create_local_order_tracker(inputs: LocalOrderTrackerInputs) {
     const collected: TrajectoryMetadata[] = []
     let flushed_at = 0
     const on_progress = (done: number, total: number) => (progress = { done, total })
-    void sweep_frames(
-      run,
-      { max_frames, signal: owner.signal, on_progress },
-      async (frame, frame_number) => {
-        const result = await classify(frame_number, frame.structure, owner)
-        if (owner !== job) return
-        if (!resolved) {
-          const { cutoff, neighbors, min_solid_bonds, degree } = result
-          resolved = { cutoff, neighbors, min_solid_bonds, degree }
-          owner.options = { ...options, ...resolved }
+    const resolve = async () => {
+      // nothing to resolve, so nothing to probe
+      if (
+        options.cutoff !== undefined &&
+        options.neighbors &&
+        options.degree !== undefined &&
+        options.min_solid_bonds !== undefined
+      ) {
+        const { cutoff, neighbors, degree, min_solid_bonds } = options
+        resolved = { cutoff, neighbors, degree, min_solid_bonds }
+        return
+      }
+      const { frame_numbers } = sweep_frame_plan(run.frame_count, max_frames)
+      const n_probes = Math.min(PROBE_FRAMES, frame_numbers.length)
+      const probes: { frame_number: number; result: LocalOrderFrame }[] = []
+      // A frame too disordered to resolve a shell (no g(r) peak, under 3 neighbors) is no
+      // candidate; the run fails with the first such error only when no probe frame resolves
+      let first_exc: unknown
+      for (let probe = 0; probe < n_probes; probe++) {
+        const spread = n_probes > 1 ? (frame_numbers.length - 1) / (n_probes - 1) : 0
+        const frame_number = frame_numbers[Math.round(probe * spread)]
+        const frame = await materialize_frame_result(
+          run.read_frame(frame_number, owner.signal),
+        )
+        owner.signal.throwIfAborted()
+        try {
+          probes.push({ frame_number, result: await request(frame.structure, owner) })
+        } catch (exc) {
+          owner.signal.throwIfAborted()
+          first_exc ??= exc
         }
-        collected.push({
-          frame_number,
-          step: frame.step,
-          properties: { [SOLID_FRACTION_KEY]: result.solid_fraction },
-        })
-        if (performance.now() - flushed_at < ROWS_THROTTLE_MS) return
-        flushed_at = performance.now()
-        rows = [...collected]
-      },
-    ).then(
-      () => {
-        if (owner !== job) return
-        rows = collected
-        progress = undefined
-      },
-      (exc: unknown) => {
-        if (is_current(owner)) sweep_error = to_error(exc).message
-      },
-    )
+      }
+      const top = Math.max(...probes.map((probe) => probe.result.solid_fraction))
+      const chosen = probes.find(
+        (probe) => top < NO_ORDER || probe.result.solid_fraction >= ORDERED_SHARE * top,
+      )
+      if (!chosen) throw first_exc
+      if (owner !== job) return
+      const { cutoff, neighbors, min_solid_bonds, degree } = chosen.result
+      owner.options = { ...options, cutoff, neighbors, min_solid_bonds, degree }
+      // its own options are the run's, so its result stands
+      cache.set(chosen.frame_number, {
+        request: Promise.resolve(chosen.result),
+        result: chosen.result,
+      })
+      resolved = {
+        cutoff,
+        neighbors,
+        min_solid_bonds,
+        degree,
+        from_frame: chosen.frame_number,
+      }
+    }
+    const sweep = () =>
+      sweep_frames(
+        run,
+        { max_frames, signal: owner.signal, on_progress },
+        async (frame, frame_number) => {
+          const result = await classify(frame_number, frame.structure, owner)
+          if (owner !== job) return
+          collected.push({
+            frame_number,
+            step: frame.step,
+            properties: { [SOLID_FRACTION_KEY]: result.solid_fraction },
+          })
+          if (performance.now() - flushed_at < ROWS_THROTTLE_MS) return
+          flushed_at = performance.now()
+          rows = [...collected]
+        },
+      )
+    void resolve()
+      .then(sweep)
+      .then(
+        () => {
+          if (owner !== job) return
+          rows = collected
+          progress = undefined
+        },
+        (exc: unknown) => {
+          if (is_current(owner)) sweep_error = to_error(exc).message
+        },
+      )
   })
 
   // Classify whichever frame is displayed latest; one request in flight at a time. An outcome

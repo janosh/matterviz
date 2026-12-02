@@ -368,6 +368,14 @@ export interface TrajPropertyConfig {
   axis_group?: string
   range?: [number, number]
 }
+// Keys MD codes write the temperature under, most specific first and matched
+// case-insensitively: `temperature` and `temp` (ASE, extXYZ, LAMMPS thermo's `Temp`) and LAMMPS'
+// compute and variable columns `c_temp` and `v_temp`. A bare `T` ranks last and counts in upper
+// case only: `t` is a time. -1 for any other key.
+const TEMPERATURE_KEYS = [`temperature`, `temp`, `c_temp`, `v_temp`]
+export const temperature_key_rank = (key: string): number =>
+  key === `T` ? TEMPERATURE_KEYS.length : TEMPERATURE_KEYS.indexOf(key.toLowerCase())
+
 export const trajectory_property_config: Record<string, TrajPropertyConfig> = {
   // Energy properties
   energy: { label: `Energy`, unit: `eV` },

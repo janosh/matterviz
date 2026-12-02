@@ -106,9 +106,11 @@
 <p>
   <code>local_order</code> (or <em>Local order</em> in the structure settings) colors every
   atom by its Lechner-Dellago averaged Steinhardt <code>q̄l</code> or by the ten Wolde-Frenkel
-  solid/liquid label, computed per frame in a worker. Unless set, frame 1 fixes the neighbor
-  shell (its first g(r) minimum, of unlike species only where the order is ionic as in rock
-  salt), the solid-bond count and the degree l for the whole run. A sampled sweep adds the
+  solid/liquid label, computed per frame in a worker. Unless set, the most ordered of up to 8
+  sampled frames (frame 1 unless a later one is clearly more crystalline, as when a melt
+  freezes) fixes the neighbor shell (its first g(r) minimum, of unlike species only where the
+  order is ionic as in rock salt), the solid-bond count and the degree l for the whole run. A
+  sampled sweep adds the
   <em>solid fraction</em> to the plot beside the temperature, and the settings report the
   temperature plateau, which in an NPH coexistence run estimates the model's melting point as
   long as both phases survive (a warning says when one did not). Click the plot to seek.

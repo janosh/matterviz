@@ -10,11 +10,13 @@ import {
   solid_liquid_colors,
   SOLID_FRACTION_KEY,
 } from '#lib/trajectory/local-order.svelte.ts'
+import type { TrajectoryFrame } from '#lib/trajectory/index.ts'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { synthetic_coexistence_frames } from '#site/coexistence.ts'
 import { rgb } from 'd3-color'
 import { flushSync } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
+import { make_diamond, with_random_displacements } from '../structure-id/lattices.ts'
 
 // The worker client, synchronous underneath (happy-dom has no Worker) but holding back the
 // request for `held.structure` until held.release() lands it (or, given false, fails it like a
@@ -41,14 +43,15 @@ vi.mock(`#lib/structure-id/async-compute.svelte.ts`, async () => {
     },
   }
 })
-// A tracker over `run` (while host.enabled) displaying host.frame_idx
+// A tracker over a run of `shown` (while host.enabled) displaying host.frame_idx
 type Host = { enabled: boolean; frame_idx: number; options?: Omit<LocalOrderOptions, `pbc`> }
-const track = (host: Host, max_frames: number, traj = run) => {
+const track = (host: Host, max_frames: number, shown: TrajectoryFrame[] = frames) => {
+  const traj = trajectory_from_frames(shown)
   let tracker: ReturnType<typeof create_local_order_tracker> | undefined
   const dispose = $effect.root(() => {
     tracker = create_local_order_tracker({
       run: () => (host.enabled ? traj : undefined),
-      frame: () => ({ idx: host.frame_idx, structure: frames[host.frame_idx].structure }),
+      frame: () => ({ idx: host.frame_idx, structure: shown[host.frame_idx].structure }),
       options: () => host.options ?? {},
       max_frames: () => max_frames,
     })
@@ -58,9 +61,15 @@ const track = (host: Host, max_frames: number, traj = run) => {
   return { tracker, dispose }
 }
 
+// Which of `structures` a request was for: frames read through the run are copies, told apart
+// by their first (randomly displaced) site
+const frame_idx_of = (structures: readonly AnyStructure[], requested: unknown): number =>
+  structures.findIndex(
+    ({ sites }) => sites[0].xyz[0] === (requested as AnyStructure).sites[0].xyz[0],
+  )
+
 // 4x4x8 fcc cells = 512 atoms: big enough for a clean g(r) minimum, small enough to sweep fast
 const frames = synthetic_coexistence_frames({ reps: [4, 4, 8], n_frames: 6, relax_frames: 2 })
-const run = trajectory_from_frames(frames)
 const NN = 3.615 / Math.SQRT2
 // Crystal fraction of each frame by construction: the share of sites below the interface,
 // 0.35 + 0.15 exp(-t / 2), floored to whole fcc layers (8 layers of c = 1/16 each)
@@ -138,10 +147,11 @@ describe(`create_local_order_tracker`, () => {
         Math.abs(properties[SOLID_FRACTION_KEY] - crystal_share(frame_number)),
       ).toBeLessThan(0.07)
     }
-    // frame 1 (half crystal) resolves its first g(r) minimum, between the first and second fcc
-    // shell, and its median shell of 12 needs 7 solid bonds at degree 6: all then fixed for
-    // every frame
-    const { cutoff, neighbors, min_solid_bonds, degree } = tracker.resolved ?? {}
+    // frame 1 (half crystal, the most ordered of the run) resolves its first g(r) minimum,
+    // between the first and second fcc shell, and its median shell of 12 needs 7 solid bonds at
+    // degree 6: all then fixed for every frame
+    const { cutoff, neighbors, min_solid_bonds, degree, from_frame } = tracker.resolved ?? {}
+    expect(from_frame).toBe(0)
     expect(neighbors).toBe(`all`)
     expect((cutoff ?? NaN) / NN).toBeGreaterThan(1.1)
     expect((cutoff ?? NaN) / NN).toBeLessThan(1.38)
@@ -154,11 +164,21 @@ describe(`create_local_order_tracker`, () => {
     await vi.waitFor(() => expect(tracker.shown_for(frames[5].structure)?.frame_idx).toBe(5))
     // a structure with another atom count gets no (misaligned) result
     expect(tracker.shown_for({ sites: frames[5].structure.sites.slice(1) })).toBeUndefined()
-    // frames 1, 3 (displayed and swept), 5 and 6: one request each, the sweep reused the cache;
-    // frame 1 resolves the options, every later frame is classified with them
-    expect(held.calls.map(({ options }) => options)).toEqual([
-      {},
-      ...Array.from({ length: 3 }, () => ({ cutoff, neighbors, min_solid_bonds, degree })),
+    // the swept frames 1, 3 and 5 are probed with their own options and frame 1's become the
+    // run's. Its probe result is kept, so only frames 3 (displayed and swept: one request), 5
+    // and 6 are then classified with them.
+    const resolved = { cutoff, neighbors, min_solid_bonds, degree }
+    expect(
+      held.calls.map(({ structure, options }) => [
+        frame_idx_of(
+          frames.map((frame) => frame.structure),
+          structure,
+        ),
+        options,
+      ]),
+    ).toEqual([
+      ...[0, 2, 4].map((frame_idx) => [frame_idx, {}]),
+      ...[2, 4, 5].map((frame_idx) => [frame_idx, resolved]),
     ])
     // only q̄, the label and the options are kept per frame
     expect(
@@ -178,6 +198,96 @@ describe(`create_local_order_tracker`, () => {
     expect(tracker.rows).toEqual([])
     expect(tracker.resolved).toBeUndefined()
     expect(tracker.shown_for(frames[5].structure)).toBeUndefined()
+    dispose()
+  })
+
+  // The run's options come from its most ordered probe frame, not from frame 1
+  const diamond = make_diamond()
+  const as_frames = (structures: AnyStructure[]): TrajectoryFrame[] =>
+    structures.map((structure, step) => ({ step, metadata: {}, structure }))
+  // ±0.1 Å keeps the crystal (cut at 3.08 Å, l = 3, 3 bonds, 100% solid). ±0.8 Å leaves a
+  // disordered frame that resolves a far wider shell (5.1-5.4 Å, l = 6, 15-17 bonds) and reads
+  // 0% solid, or 0.5-1.9% (seeds 2, 1, 3) once a bond needs only 0.5.
+  const [crystal, melt] = [0.1, 0.8].map((amplitude) =>
+    [2, 1, 3].map((seed) => with_random_displacements(diamond, amplitude, seed)),
+  )
+  test.each([
+    [`a melt that freezes takes the crystal's`, [...melt, ...crystal], 6, {}, 3],
+    [`a crystal that melts keeps frame 1's`, [...crystal, ...melt], 6, {}, 0],
+    // frame 1 reads 49.8% solid, frames 4 and 6 50.0%: within the margin, so frame 1 stays (and
+    // of the 12 frames only 8, evenly spaced, are probed)
+    [
+      `a run starting ordered keeps frame 1's when later frames read barely more solid`,
+      synthetic_coexistence_frames({ reps: [4, 4, 8], n_frames: 12, solid_end: 0.45 }).map(
+        ({ structure }) => structure,
+      ),
+      12,
+      {},
+      0,
+    ],
+    // a receding interface played backwards: the first 5 frames have no g(r) peak at all, the
+    // rest read 11%, 19% and 50% solid
+    [
+      `frames without a shell are no candidates`,
+      synthetic_coexistence_frames({
+        reps: [4, 4, 8],
+        n_frames: 8,
+        relax_frames: 1,
+        solid_end: 0,
+      })
+        .map(({ structure }) => structure)
+        .toReversed(),
+      8,
+      {},
+      7,
+    ],
+    // no frame is crystalline (0.5%, 1.9%, 0.5% solid): noise picks none over frame 1
+    [`a run without crystalline order keeps frame 1's`, melt, 3, { bond_threshold: 0.5 }, 0],
+  ] as const)(`%s options`, async (_name, structures, n_frames, options, from_frame) => {
+    held.calls.length = 0
+    const host = $state<Host>({ enabled: true, frame_idx: 0, options })
+    const { tracker, dispose } = track(host, n_frames, as_frames([...structures]))
+    await vi.waitFor(() => expect(tracker.rows).toHaveLength(n_frames))
+    expect(tracker.error).toBeUndefined()
+    const { cutoff, neighbors, degree, min_solid_bonds } = compute_local_order(
+      structures[from_frame],
+      options,
+    )
+    const resolved = { ...options, cutoff, neighbors, degree, min_solid_bonds }
+    expect(tracker.resolved).toEqual({
+      cutoff,
+      neighbors,
+      degree,
+      min_solid_bonds,
+      from_frame,
+    })
+    // every frame is classified with exactly those: for a run resolved on frame 1, the solid
+    // fractions are bit-identical to classifying with frame 1's options
+    expect(tracker.rows.map(({ properties }) => properties[SOLID_FRACTION_KEY])).toEqual(
+      structures.map((structure) => compute_local_order(structure, resolved).solid_fraction),
+    )
+    // probed: at most 8 of the swept frames, evenly spaced from the first to the last
+    const probed = held.calls
+      .filter((call) => call.options.cutoff === undefined)
+      .map((call) => frame_idx_of(structures, call.structure))
+    expect(probed).toEqual(
+      n_frames > 8 ? [0, 2, 3, 5, 6, 8, 9, 11] : Array.from(structures.keys()),
+    )
+    dispose()
+  })
+
+  test(`options set in full are not resolved: no probe requests, no from_frame`, async () => {
+    held.calls.length = 0
+    const options = { cutoff: 3.1, neighbors: `all`, degree: 6, min_solid_bonds: 7 } as const
+    const host = $state<Host>({ enabled: true, frame_idx: 0, options })
+    const { tracker, dispose } = track(host, 6)
+    await vi.waitFor(() => expect(tracker.rows).toHaveLength(6))
+    // one request per swept frame (frame 1 is also the displayed one), each with the caller's
+    // options; with one left open, 6 probes would come first
+    expect(held.calls.map((call) => call.options)).toEqual(
+      Array.from({ length: 6 }, () => options),
+    )
+    expect(tracker.resolved).toEqual(options)
     dispose()
   })
 
@@ -260,9 +370,9 @@ describe(`create_local_order_tracker`, () => {
         cutoff,
       })
       const resolved = { cutoff, neighbors, min_solid_bonds, degree }
-      expect(tracker.resolved).toEqual(resolved)
+      expect(tracker.resolved).toEqual({ ...resolved, from_frame: 0 })
       expect(held.calls.slice(n_calls).map(({ options }) => options)).toEqual([
-        { cutoff },
+        ...Array.from({ length: 3 }, () => ({ cutoff })),
         resolved,
         resolved,
       ])

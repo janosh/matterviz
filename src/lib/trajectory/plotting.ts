@@ -6,6 +6,7 @@ import {
   from_display_idx,
   humanize,
   SCF_AXIS_GROUP,
+  temperature_key_rank,
   trajectory_property_config,
 } from '#lib/labels.ts'
 import type { TrajPropertyConfig } from '#lib/labels.ts'
@@ -382,26 +383,67 @@ export function summarize_properties(
 
 // A property's key as the rows spell it and its samples, matched case- and separator-
 // insensitively (`Temperature` for `temperature`), or undefined when no row carries it
-export function find_property(rows: readonly TrajectoryMetadata[], key: string) {
+function find_property(rows: readonly TrajectoryMetadata[], key: string) {
   const target = normalize_property_key(key)
   for (const entry of cached_properties(rows).all)
     if (normalize_property_key(entry[0]) === target) return entry
   return undefined
 }
 
+// The rows' temperature under whichever alias they spell it (the best-ranked, see
+// temperature_key_rank), as find_property returns it
+export function find_temperature(rows: readonly TrajectoryMetadata[]) {
+  let found: ReturnType<typeof find_property>
+  let found_rank = Infinity
+  for (const entry of cached_properties(rows).all) {
+    const rank = temperature_key_rank(entry[0])
+    if (rank >= 0 && rank < found_rank) [found, found_rank] = [entry, rank]
+  }
+  return found
+}
+
+// Standard error of the mean of a correlated series by block averaging (Flyvbjerg & Petersen,
+// JCP 91, 461 (1989)): neighbors are averaged in pairs, level after level, and the naive SEM of
+// the block means, std / sqrt(n_blocks), grows until the blocks outlast the correlation time.
+// It is read where that curve levels off: at the first level whose successor exceeds it by no
+// more than its own statistical error, sem / sqrt(2 (n_blocks - 1)). A series too short to get
+// there is read at its largest blocks that still number MIN_SEM_BLOCKS, which is then a lower
+// bound. An odd level drops its last block.
+const MIN_SEM_BLOCKS = 4
+function blocked_sem(values: readonly number[]): { sem: number; block_size: number } {
+  const naive_sem = (blocks: readonly number[]) =>
+    sample_std(blocks) / Math.sqrt(blocks.length)
+  let blocks = values
+  let level = { sem: naive_sem(blocks), block_size: 1 }
+  while (blocks.length >= 2 * MIN_SEM_BLOCKS) {
+    const pairs = Array.from(
+      { length: blocks.length >> 1 },
+      (_unused, idx) => (blocks[2 * idx] + blocks[2 * idx + 1]) / 2,
+    )
+    const next = { sem: naive_sem(pairs), block_size: 2 * level.block_size }
+    if (next.sem <= level.sem * (1 + 1 / Math.sqrt(2 * (blocks.length - 1)))) break
+    ;[blocks, level] = [pairs, next]
+  }
+  return level
+}
+
 export interface PlateauEstimate {
   mean: number
   // sample standard deviation σ of the tail: its spread, not the uncertainty of the mean
-  // (successive MD frames are correlated)
   std: number
+  // block-averaged standard error of the mean (successive MD frames are correlated, so
+  // std / sqrt(n_samples) would be too small) and the samples per block it was read at
+  sem: number
+  sem_block_size: number
   n_samples: number
   first_frame: number // 0-based frame number the tail starts at
 }
 
-// Mean ± std of a property over the last `tail_fraction` of its frame range: the temperature an
-// NPH solid-liquid coexistence run settles onto (the model's melting point), or any other
-// quantity's equilibrated plateau. `key` matches case- and separator-insensitively
-// (`Temperature`, `temperature`). null when the rows lack it or the tail holds < 2 samples.
+// Mean, spread and standard error of a property over the last `tail_fraction` of its frame
+// range: the temperature an NPH solid-liquid coexistence run settles onto (the model's melting
+// point), or any other quantity's equilibrated plateau. `key` matches case- and
+// separator-insensitively (`Temperature`, `temperature`). null when the rows lack it or the tail
+// holds < 2 samples.
 export function plateau_estimate(
   rows: readonly TrajectoryMetadata[],
   key: string,
@@ -421,19 +463,26 @@ export function plateau_estimate(
     (value, idx) => frame_indices[idx] >= start && Number.isFinite(value),
   )
   if (tail.length < 2) return null
+  const { sem, block_size } = blocked_sem(tail)
   return {
     mean: mean(tail),
     std: sample_std(tail),
+    sem,
+    sem_block_size: block_size,
     n_samples: tail.length,
     first_frame: Math.ceil(start),
   }
 }
 
-// A property's config, matched exactly, else case-insensitively (Energy -> energy)
+// A property's config, matched exactly, else case-insensitively (Energy -> energy), else as
+// the temperature it is an alias of (Temp, c_temp, T)
 export const property_config_for = (
   key: string,
   property_config: Record<string, TrajPropertyConfig>,
-): TrajPropertyConfig | undefined => property_config[key] ?? property_config[key.toLowerCase()]
+): TrajPropertyConfig | undefined =>
+  property_config[key] ??
+  property_config[key.toLowerCase()] ??
+  (temperature_key_rank(key) >= 0 ? property_config.temperature : undefined)
 
 export function extract_label_and_unit(
   key: string,
