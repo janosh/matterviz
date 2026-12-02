@@ -45,7 +45,7 @@
   --dragover-bg: light-dark(rgba(79, 70, 229, 0.1), rgba(0, 122, 204, 0.1));
   --nav-link-bg: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.15));
   --nav-link-bg-hover: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.2));
-  --nav-link-active-color: light-dark(darkseagreen, mediumseagreen);
+  --nav-link-active-color: var(--accent-color);
   --plot-legend-bg-color: light-dark(rgba(255, 255, 255, 0.6), rgba(0, 0, 0, 0.2));
   --plot-legend-border: 1px solid light-dark(rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.2));
   --plot-legend-item-color: var(--text-color);
@@ -78,7 +78,6 @@
   --dropzone-bg: rgba(0, 0, 0, 0.01);
   --dragover-border: 1px solid #2563eb;
   --dragover-bg: rgba(37, 99, 235, 0.05);
-  --nav-link-active-color: coral;
   --plot-legend-bg-color: rgba(255, 255, 255, 0.9);
   --plot-legend-border: 1px solid rgba(0, 0, 0, 0.1);
   --github-corner-bg-hover: #1e3a8a;
@@ -105,7 +104,6 @@
   --dropzone-bg: rgba(15, 15, 15, 0.7);
   --dragover-border: 1px solid #0ea5e9;
   --dragover-bg: rgba(14, 165, 233, 0.05);
-  --nav-link-active-color: lightseagreen;
   --plot-legend-bg-color: rgba(0, 0, 0, 0.3);
   --plot-legend-border: 1px solid rgba(255, 255, 255, 0.1);
   --github-corner-bg-hover: #38bdf8;

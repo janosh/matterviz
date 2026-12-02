@@ -30,6 +30,7 @@
   import TaskStatus from 'svelte-widgets/TaskStatus.svelte'
   import {
     Atom,
+    Auto,
     Check,
     Database,
     Graph,
@@ -209,7 +210,7 @@
   type EventHandler = (data: TrajHandlerData) => void
 
   const DISPLAY_MODES = [
-    { mode: `auto`, icon: TwoColumns, label: `Automatic` },
+    { mode: `auto`, icon: Auto, label: `Automatic` },
     { mode: `structure`, icon: Atom, label: `Structure-only` },
     { mode: `structure+plot`, icon: TwoColumns, label: `Structure + Plot` },
     { mode: `plot`, icon: ScatterPlotIcon, label: `Plot-only` },
