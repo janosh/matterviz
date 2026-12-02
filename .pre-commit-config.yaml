@@ -42,7 +42,7 @@ repos:
         # silently disabled this check.
         entry: bash -c 'gunzip -c src/lib/element/data.json.gz | check-jsonschema --schemafile src/lib/element/data.schema.json -'
         language: python
-        additional_dependencies: [check-jsonschema==0.37.4]
+        additional_dependencies: [check-jsonschema==0.40.0]
         files: ^src/lib/element/data\.(json\.gz|schema\.json)$
         pass_filenames: false
 
@@ -53,21 +53,21 @@ repos:
         stages: [pre-commit, commit-msg]
         args:
           - --ignore-words-list
-          # statics: static (single-point) calculations
+          # te, nd: element symbols Te and Nd; ges: GES keyword in TDB files; curvelinear: d3's curveLinear
           # conect: PDB bond-connectivity record name; trough: a dip in a curve
           # skelton: Jonathan Michael Skelton, author of the cited Phonopy-Spectroscopy
           # cna: common neighbor analysis; mater: journal abbreviation (Acta Mater.); afterall: Vitest lifecycle hook
-          # coo: the formula CoO (cobalt(II) oxide); startin: File System Access API's startIn option
-          # ser: PDB residue name of serine; teh: the formula TeH (tellurium hydride ion) in Pourbaix data
-          - 'te,ba,nd,ore,claus,manuel,ges,mey,curvelinear,tennant,struc,slac,statics,conect,trough,skelton,cna,mater,afterall,coo,startin,ser,teh'
+          # coo: the formula CoO (cobalt(II) oxide); ser: PDB residue name of serine
+          # teh: the formula TeH (tellurium hydride ion) in Pourbaix data
+          - 'te,nd,ges,curvelinear,conect,trough,skelton,cna,mater,afterall,coo,ser,teh'
           - --check-filenames
 
   - repo: https://github.com/igorshubovych/markdownlint-cli
-    rev: v0.49.1
+    rev: v0.50.1
     hooks:
       - id: markdownlint
-        # MD013: line too long
-        # MD033: no inline HTML
-        # MD041: first line in a file should be a top-level heading
+        # MD013 (line length): prose is never hard-wrapped, one line per paragraph
+        # MD033 (inline HTML): docs pages embed Svelte components and HTML
+        # MD041 (first line h1): mdsvex pages open with <script> or an example fence
         args: [--disable, MD013, MD033, MD041, '--']
         exclude: changelog\.md$

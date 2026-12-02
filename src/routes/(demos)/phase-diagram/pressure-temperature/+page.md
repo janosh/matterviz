@@ -16,7 +16,7 @@ An iron-like system with four solids, the liquid and three triple points. No reg
 <details>
 <summary>How the uncertainty bands work</summary>
 
-Every boundary carries propagated standard errors, as a free-energy pipeline produces them: `sigma_t` (temperature at fixed pressure) on the shallow lines and `sigma_p` (pressure at fixed temperature) on the near-vertical α–ε line. Along the line's normal the band spans the larger of the two errors' projections, so each kind widens the band where it matters. Where a line has both, they are two views of one free-energy error (σ<sub>T</sub> / σ<sub>P</sub> = |dT/dP|), so they aren't added. Here bands span 2σ; the controls switch to error bars or another width.
+Every boundary carries propagated standard errors, as a free-energy pipeline produces them: `sigma_t` (temperature at fixed pressure) on the shallow lines and `sigma_p` (pressure at fixed temperature) on the near-vertical α–ε line. Along the line's normal the band spans the larger of the two errors' projections, so each kind widens the band where it matters. Where a line has both, they are two views of one free-energy error $(\sigma_T / \sigma_P = \lvert dT/dP \rvert)$, so they aren't added. Here bands span 2σ; the controls switch to error bars or another width.
 
 </details>
 
@@ -128,7 +128,7 @@ A water-like system with temperature on x (`swap_axes`), pressure on a log y axi
 {#if ladder}<PhaseLadder {rows} phases={ladder.phases} />{/if}
 ```
 
-Each row is a `LadderRow`: `{ label, transitions: { from?, to, temperature, uncertainty?, lower_bound? }[], flag? }`, transitions in ascending temperature, each `from` the previous `to`. Optional `phases` (the P–T diagram's `{ id, name, color, description }`) name and color the phases, one color per phase across all rows. `pt_ladder_row(data, pressure, { label, temperature_unit })` cuts a P–T diagram at one pressure (in its own unit) into a row in `temperature_unit` (default K): each stable boundary crossing becomes a transition whose σ is the larger of the line's σ<sub>T</sub> and the T shift its σ<sub>P</sub> causes along the line, so the error bar spans the diagram's uncertainty band where the isobar cuts it. Crossings at a triple point merge into one, and the phases come from the diagram's regions. Below, the illustrative iron diagram's 0 GPa cut sits under the experimental row.
+Each row is a `LadderRow`: `{ label, transitions: { from?, to, temperature, uncertainty?, lower_bound? }[], flag? }`, transitions in ascending temperature, each `from` the previous `to`. Optional `phases` (the P–T diagram's `{ id, name, color, description }`) name and color the phases, one color per phase across all rows. `pt_ladder_row(data, pressure, { label, temperature_unit })` cuts a P–T diagram at one pressure (in its own unit) into a row in `temperature_unit` (default K): each stable boundary crossing becomes a transition whose $\sigma$ is the larger of the line's $\sigma_T$ and the $T$ shift its $\sigma_P$ causes along the line, so the error bar spans the diagram's uncertainty band where the isobar cuts it. Crossings at a triple point merge into one, and the phases come from the diagram's regions. Below, the illustrative iron diagram's 0 GPa cut sits under the experimental row.
 
 ```svelte example
 <script lang="ts">

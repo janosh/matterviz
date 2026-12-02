@@ -13,7 +13,7 @@ Three inputs are needed:
 | Born charges + dielectric  | phonopy `BORN`                                           | `parse_born`                         |
 | Polarizability derivatives | LEPSILON finite differences (VASP, phonopy-spectroscopy) | supplied directly as `raman_tensors` |
 
-Eigenvectors follow phonopy's convention: eigenvectors of the mass-weighted dynamical matrix, normalised to `sum |e|² = 1`, so the physical displacement of atom κ is `e_κ / sqrt(M_κ)`. `parse_phonon_modes` verifies the normalisation and rejects files that violate it.
+Eigenvectors follow phonopy's convention: eigenvectors of the mass-weighted dynamical matrix, normalised to $\sum \lvert e \rvert^2 = 1$, so the physical displacement of atom $\kappa$ is $e_\kappa / \sqrt{M_\kappa}$. `parse_phonon_modes` verifies the normalisation and rejects files that violate it.
 
 > **NaCl** is real first-principles data: Γ-point modes and Born effective charges from [PhononDB](https://github.com/atztogo/phonondb) (PBEsol, [dataset](https://mdr.nims.go.jp/concern/datasets/gf06g7088), DOI [10.48505/nims.4197](https://doi.org/10.48505/nims.4197)), solved from the published force constants with phonopy. Its TO mode lands at 168.5 cm⁻¹ against ~164 cm⁻¹ measured.
 >
@@ -60,7 +60,7 @@ This compact NaCl Γ→X path was generated from the same published PhononDB for
 
 ## Infrared spectrum of NaCl
 
-Rocksalt NaCl has one triply degenerate T₁u optical mode. Its IR intensity is analytic, `Z*²/μ` with μ the reduced mass, which makes it a good end-to-end check of the pipeline.
+Rocksalt NaCl has one triply degenerate T₁u optical mode. Its IR intensity is analytic, $Z^{*2}/\mu$ with $\mu$ the reduced mass, which makes it a good end-to-end check of the pipeline.
 
 ```svelte example
 <script lang="ts">
@@ -82,7 +82,7 @@ Rocksalt NaCl has one triply degenerate T₁u optical mode. Its IR intensity is 
 <IrRamanSpectrum {spectrum} fwhm={8} style="height: 400px" />
 ```
 
-The three acoustic modes are identified at Γ and excluded from the stick spectrum: with `sum_κ Z*_κ = 0` and every atom displaced identically, their dipole derivative cancels exactly.
+The three acoustic modes are identified at Γ and excluded from the stick spectrum: with $\sum_\kappa Z^*_\kappa = 0$ and every atom displaced identically, their dipole derivative cancels exactly.
 
 ## IR and Raman selection rules in α-quartz
 

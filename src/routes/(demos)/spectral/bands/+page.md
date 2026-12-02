@@ -93,7 +93,7 @@ For gapped electronic structures, `Bands` automatically annotates VBM/CBM and th
 
 ### Measured Dispersions (Inelastic Neutron Scattering)
 
-Pass `experimental` to overlay measured points `(q, ω, σ)` with error bars, e.g. phonon dispersions from inelastic neutron scattering. q-points may be given in the band structure's cell, the conventional cell of `structure` (`cell: 'conventional'`) or any other via a matrix, and land on the path through the crystal's point group: `[ξ, 0, 0]` data below meet a Γ→X that runs along `[0, ξ, 0]`. Points that land nowhere are dropped with a notice. Each model's RMS deviation joins its legend label, `experimental_mode="difference"` (or Measured under Path in the controls) plots ω<sub>model</sub> − ω<sub>exp</sub> around a zero line, and `bind:experimental_deviations` hands out the per-stretch RMS for tables.
+Pass `experimental` to overlay measured points $(q, \omega, \sigma)$ with error bars, e.g. phonon dispersions from inelastic neutron scattering. q-points may be given in the band structure's cell, the conventional cell of `structure` (`cell: 'conventional'`) or any other via a matrix, and land on the path through the crystal's point group: `[ξ, 0, 0]` data below meet a Γ→X that runs along `[0, ξ, 0]`. Points that land nowhere are dropped with a notice. Each model's RMS deviation joins its legend label, `experimental_mode="difference"` (or Measured under Path in the controls) plots $\omega_\text{model} - \omega_\text{exp}$ around a zero line, and `bind:experimental_deviations` hands out the per-stretch RMS for tables.
 
 The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ→X and Γ→L with seeded Gaussian noise, written along `[ξ, 0, 0]` and `[ξ, ξ, −ξ]` of the conventional cubic cell in meV. They are not experimental data.
 
@@ -184,7 +184,7 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
 
 #### Non-Reciprocal Magnons (`symmetry: 'none'`)
 
-A Dzyaloshinskii–Moriya interaction makes magnons non-reciprocal: for a field-polarized ferromagnetic chain, linear spin-wave theory gives `ω(q) = 2JS(1 − cos qa) + 2DS sin qa + gμ_B B`, so `ω(q) ≠ ω(−q)`. `symmetry: 'none'` keeps each point at its own q, where only the model with DMI fits; the default `'crystal'` would also land it at −q, reading the dispersion's own asymmetry as model error. The points are again **synthetic** (the DMI model plus seeded noise).
+A Dzyaloshinskii–Moriya interaction makes magnons non-reciprocal: for a field-polarized ferromagnetic chain, linear spin-wave theory gives $\omega(q) = 2JS(1 - \cos qa) + 2DS \sin qa + g\mu_\mathrm{B} B$, so $\omega(q) \neq \omega(-q)$. `symmetry: 'none'` keeps each point at its own $q$, where only the model with DMI fits; the default `'crystal'` would also land it at $-q$, reading the dispersion's own asymmetry as model error. The points are again **synthetic** (the DMI model plus seeded noise).
 
 ```svelte example
 <script lang="ts">
@@ -413,4 +413,4 @@ The `Bands` component automatically detects and handles:
 | Pymatgen Phonon     | `@class: "PhononBandStructureSymmLine"`, `qpoints`, `bands` (array), `lattice_rec` | Pymatgen phonon band structure (phonopy-convention `recip_lattice`, no 2π, is accepted too and scaled) |
 | Native matterviz    | `qpoints`, `bands` (array), `branches`, `distance`                                 | Internal matterviz format                                                                              |
 
-Pymatgen inputs need the reciprocal lattice because k-path distances are measured in Cartesian reciprocal space (`|Mᵀ·Δq|`, like pymatgen and phonopy); the native format carries precomputed `distance` values instead. A pymatgen-shaped input without `lattice_rec.matrix` (or `recip_lattice.matrix`) is rejected with an error naming the missing key, which `Bands` shows in place of the plot.
+Pymatgen inputs need the reciprocal lattice because k-path distances are measured in Cartesian reciprocal space ($\lvert M^\mathsf{T} \Delta q \rvert$, like pymatgen and phonopy); the native format carries precomputed `distance` values instead. A pymatgen-shaped input without `lattice_rec.matrix` (or `recip_lattice.matrix`) is rejected with an error naming the missing key, which `Bands` shows in place of the plot.

@@ -194,8 +194,8 @@ Displacements are chained through the minimum image convention, so a torsion who
 
 _Camera → View → Look down_ points the camera along a crystallographic direction while keeping the current viewing distance. Two index conventions are offered because they only coincide for cubic cells:
 
-- **Zone axis [uvw]** is a direct-lattice direction, `u·a + v·b + w·c`.
-- **Plane normal (hkl)** needs the reciprocal lattice, `h·b1 + k·b2 + l·b3`.
+- **Zone axis [uvw]** is a direct-lattice direction, $u\mathbf{a} + v\mathbf{b} + w\mathbf{c}$.
+- **Plane normal (hkl)** needs the reciprocal lattice, $h\mathbf{b}_1 + k\mathbf{b}_2 + l\mathbf{b}_3$.
 
 For a triclinic cell the two can differ by tens of degrees for the same index triple. The control is disabled for molecules, which have no lattice. The flight reuses the same easing and pole handling as the orientation gizmo's axis handles.
 

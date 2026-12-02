@@ -156,11 +156,13 @@ export const widget_components = (lib_dir: string): Plugin => ({
   },
 })
 
-// Inline <code> may wrap at its spaces, but a lone bracket or operator (`}`, `]`, `=>`)
-// must not start a line: glue each punctuation-only token to its neighbour with a no-break
-// space (opening brackets to the right, others to the left). Runs after the markdown
-// preprocessor, so it sees markdown's entity-escaped braces as well as .svelte markup and
-// `<code>{`...`}</code>` template literals. <pre> blocks keep their own whitespace.
+// A lone bracket or operator must not start or end a line. Inline <code> may wrap at its
+// spaces, but each punctuation-only token (`}`, `]`, `=>`) is glued to its neighbour with a
+// no-break space (opening brackets to the right, others to the left); markdown math, which
+// arrives as {@html "<math>…"}, is wrapped in a nowrap span with the brackets and
+// punctuation touching it, so `($x$),` can't break before the formula. Runs after the
+// markdown preprocessor, so it sees markdown's entity-escaped braces as well as .svelte
+// markup and `<code>{`...`}</code>` template literals. <pre> blocks keep their whitespace.
 const nbsp_lone_delimiters = (text: string, nbsp: string) => {
   const ent = `&#123;|&#125;|&gt;|&lt;|&amp;`
   const opener = `(?:[([{]|&#123;)`
@@ -169,25 +171,33 @@ const nbsp_lone_delimiters = (text: string, nbsp: string) => {
     .replaceAll(new RegExp(`(?<=(?:^|\\s)${opener}{1,3}) (?=\\S)`, `g`), nbsp)
     .replaceAll(new RegExp(`(?<=\\S) (?=${token}(?:\\s|$))`, `g`), nbsp)
 }
-export const inline_code_preprocess = {
-  name: `inline-code-nowrap-delimiters`,
+export const nowrap_delimiters_preprocess = {
+  name: `nowrap-delimiters`,
   markup: ({ content, filename }: { content: string; filename?: string }) => {
     if (!filename?.match(/\/src\/.*\.(?:svelte|md|svx)$/) || filename.includes(`node_modules`))
       return undefined
-    const code = content.replaceAll(
-      /(?<!<pre[^>]*>\s*)(?<open><code(?:\s[^>]*)?>)(?<inner>[^<]*)<\/code>/g,
-      (...args: unknown[]) => {
-        const { open, inner } = args.at(-1) as { open: string; inner: string }
-        const literal = /^\{`(?<text>[^`$]*)`\}$/.exec(inner)?.groups?.text
-        const body =
-          literal !== undefined
-            ? `{\`${nbsp_lone_delimiters(literal, ` `)}\`}`
-            : inner.includes(`{`)
-              ? inner // a Svelte expression: leave it alone
-              : nbsp_lone_delimiters(inner, `&nbsp;`)
-        return `${open}${body}</code>`
-      },
-    )
+    const code = content
+      .replaceAll(
+        /(?<!<pre[^>]*>\s*)(?<open><code(?:\s[^>]*)?>)(?<inner>[^<]*)<\/code>/g,
+        (...args: unknown[]) => {
+          const { open, inner } = args.at(-1) as { open: string; inner: string }
+          const literal = /^\{`(?<text>[^`$]*)`\}$/.exec(inner)?.groups?.text
+          const body =
+            literal !== undefined
+              ? `{\`${nbsp_lone_delimiters(literal, ` `)}\`}`
+              : inner.includes(`{`)
+                ? inner // a Svelte expression: leave it alone
+                : nbsp_lone_delimiters(inner, `&nbsp;`)
+          return `${open}${body}</code>`
+        },
+      )
+      .replaceAll(
+        /(?<lead>[([]*)(?<math>\{@html "\\u003cmath>(?:[^"\\]|\\.)*"\})(?<trail>[)\],.;:!?]*)/g,
+        (match: string, ...args: unknown[]) => {
+          const { lead, trail } = args.at(-1) as { lead: string; trail: string }
+          return lead || trail ? `<span style="white-space: nowrap">${match}</span>` : match
+        },
+      )
     return code === content ? undefined : { code }
   },
 }
