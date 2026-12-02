@@ -131,7 +131,9 @@ const expect_orbit_families = (
 
 describe(`compute_xrd_pattern parity with pymatgen JSON`, () => {
   // Pair each structure file with its precomputed XRD pattern from ../fixtures/xrd. These pin
-  // what no invariant can: the form-factor tables and the Lorentz-polarization convention.
+  // what no invariant can: the form-factor tables, the Lorentz-polarization convention and
+  // (mp-10018 only) the 1e-5° peak-merge tolerance, which every other test lets range from
+  // 1e-6° to 1e-3°.
   const file_pairs = file_system
     .readdirSync(structures_dir)
     .filter((name) => /\.json(?:\.gz)?$/.test(name) && xrd_patterns[fixture_id(name)])
@@ -139,9 +141,9 @@ describe(`compute_xrd_pattern parity with pymatgen JSON`, () => {
   // pymatgen merges hkl whose absolute indices are permutations of each other, wrong for these
   // cells (mp-10018 is Fm-3m in a primitive basis, mp-12712 is R-3); orbits cover them instead
   const pymatgen_misgrouped = new Set([`mp-10018-Ac1-cubic`, `mp-12712`])
-  // cells symmetric only to symprec: their nominally equal lines split by ~1e-4° at high 2θ,
+  // a cell symmetric only to symprec: its nominally equal lines split by ~1e-4° at high 2θ,
   // more than the 1e-5° merge tolerance, so some orbits span two adjacent peaks
-  const near_symmetric = new Set([`mp-10018-Ac1-cubic`, `mp-862690-Ac4-hexagonal`])
+  const near_symmetric = new Set([`mp-10018-Ac1-cubic`])
 
   // Guards the table below against silently becoming empty
   test(`found structure/XRD JSON pairs`, () => {
@@ -183,15 +185,9 @@ describe(`compute_xrd_pattern parity with pymatgen JSON`, () => {
       const n_split = expect_orbit_families(structure, computed, symmetry_rotations, 90)
       expect(n_split > 0).toBe(near_symmetric.has(fixture_id(name)))
       if (pymatgen_misgrouped.has(fixture_id(name))) return
-      // pymatgen writes Miller–Bravais (h, k, i, l) for hexagonal cells; drop i to compare
-      // with our 3 indices
       const family_text = (families: XrdPattern[`hkls`], idx: number) =>
         (families?.[idx] ?? [])
-          .map(({ hkl, multiplicity }) => {
-            const indices: number[] = hkl
-            const hkl_3 = indices.length === 4 ? [indices[0], indices[1], indices[3]] : indices
-            return `${hkl_3}×${multiplicity}`
-          })
+          .map(({ hkl, multiplicity }) => `${hkl}×${multiplicity}`)
           .toSorted()
           .join(`; `)
       for (const idx of expected.x.keys()) {

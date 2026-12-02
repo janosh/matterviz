@@ -361,6 +361,7 @@ describe(`lower_hull and common_tangents`, () => {
     ).toEqual([[0.005, 0.025]])
   })
 
+  // an exact duplicate (C's point) keeps the first-listed curve's vertex
   test(`at a repeated x only the lowest point enters the hull`, () => {
     const hull = lower_hull([
       {
@@ -377,6 +378,7 @@ describe(`lower_hull and common_tangents`, () => {
           [1, 9],
         ],
       },
+      { id: `C`, points: [[0, 1]] },
     ])
     expect(hull.map(({ point, id, idx }) => [...point, id, idx])).toEqual([
       [0, 1, `B`, 0],

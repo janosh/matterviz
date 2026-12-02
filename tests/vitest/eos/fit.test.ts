@@ -107,7 +107,9 @@ describe(`fit_eos`, () => {
   // Beyond the typical solid (v0 40 A^3, b0 0.6 eV/A^3): a soft material (b0 1e-3), a tiny
   // and a huge cell (v0 0.04 and 4e7 A^3). Without Marquardt scaling of the normal matrix its
   // diagonal spans 1e10 and the solver's pivot test rejects every step, so the fit silently
-  // returned the parabola guess (b0_prime = 4 exactly, b0 off by 11%)
+  // returned the parabola guess (b0_prime = 4 exactly, b0 off by 11%). Measured worst gap
+  // 1.2e-11 (B0' of the soft Vinet case): its ~1e-5 eV cubic term sits on E0 = -10.5 eV, whose
+  // 1.8e-15 eV ulp caps how well B0' is determined
   test.each(
     EOS_KINDS.flatMap((kind) =>
       [
@@ -121,17 +123,20 @@ describe(`fit_eos`, () => {
     const volumes = Array.from({ length: 11 }, (_, idx) => params.v0 * (0.85 + 0.03 * idx))
     const energies = volumes.map((vol) => eos_energy(kind, params, vol))
     const fit = fit_eos(volumes, energies, kind)
-    for (const key of PARAM_KEYS) expect(rel_err(fit[key], params[key])).toBeLessThan(1e-8)
+    for (const key of PARAM_KEYS) expect(rel_err(fit[key], params[key])).toBeLessThan(1e-10)
     expect(fit.rmse).toBeLessThan(1e-9)
   })
 
   // Expansion-heavy scan (0.95–1.6·V0): anharmonicity pulls the parabola vertex below the
-  // smallest volume although V0 is bracketed, so a vertex-in-range guard rejected it
+  // smallest volume although V0 is bracketed, so a vertex-in-range guard rejected it. The
+  // guess sits far off, so LM takes many steps and its stopping rule shows: measured worst gap
+  // 1.7e-15 at the 1e-12 relative step tolerance, 1.4e-10 to 5.3e-9 at 1e-6 and up to 9.7e-12
+  // (BM, Vinet) at 1e-8
   test.each(EOS_KINDS)(`%s fits a bracketed but lopsided scan`, (kind) => {
     const volumes = Array.from({ length: 14 }, (_, idx) => 40 * (0.95 + 0.05 * idx))
     const energies = volumes.map((vol) => eos_energy(kind, truth, vol))
     const fit = fit_eos(volumes, energies, kind)
-    for (const key of PARAM_KEYS) expect(rel_err(fit[key], truth[key])).toBeLessThan(1e-8)
+    for (const key of PARAM_KEYS) expect(rel_err(fit[key], truth[key])).toBeLessThan(1e-12)
   })
 
   // 8 exact points from 1.2·V0 (or 1.3·V0) outward: before the bracket check, Vinet returned

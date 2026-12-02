@@ -1,5 +1,5 @@
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
-import { create_lattice_converters, min_image_displacement } from '#lib/math.ts'
+import * as math from '#lib/math.ts'
 import type { Crystal, Pbc } from '#lib/structure/index.ts'
 import {
   apply_structure_id,
@@ -47,38 +47,71 @@ const max_finite = (values: Float64Array): number =>
 // finds all 12 of its neighbors instead of the 8 that happen to lie inside the box
 const distances_to = (crystal: Crystal, target_idx: number): number[] => {
   const { matrix, pbc } = crystal.lattice
-  const converters = create_lattice_converters(matrix)
+  const converters = math.create_lattice_converters(matrix)
   const target = crystal.sites[target_idx].xyz
   return crystal.sites.map(({ xyz }) =>
-    Math.hypot(...min_image_displacement(target, xyz, matrix, converters, pbc)),
+    Math.hypot(...math.min_image_displacement(target, xyz, matrix, converters, pbc)),
   )
 }
 
 // Geometric neighbor-list correctness (brute-force oracle, sorting, partial pbc, validation)
 // lives in tests/vitest/structure/bonding.test.ts; these cover what structure-id layers on top.
 describe(`neighbor list`, () => {
-  test(`unwrapped trajectory coordinates classify the same as wrapped ones`, () => {
-    // A trajectory frame can carry coordinates far outside the cell. The neighbor list wraps
-    // before generating images, so the classification must not depend on which image of an
-    // atom the file happened to store. (get_pbc_image_sites cannot be used here: its
-    // is_scattered_trajectory guard returns zero images once >10% of atoms sit outside.)
-    const wrapped = make_fcc([3, 3, 3])
-    // Whole-cell translations only: the structure is physically identical, just stored with
-    // a third of its atoms in neighboring images the way an unwrapped MD dump would.
-    const unwrapped = {
-      ...wrapped,
-      sites: wrapped.sites.map((site, idx) => {
-        if (idx % 3 !== 0) return site
-        const cells: Vec3 = [2, -1, 3]
-        return {
-          ...site,
-          abc: site.abc.map((coord, axis) => coord + cells[axis]) as Vec3,
-          xyz: shift_by_cells(site.xyz, wrapped.lattice.matrix, cells),
-        }
-      }),
+  // A trajectory frame can carry coordinates far outside the cell, and one crystal has many
+  // cell bases. Both are storage choices, so the CNA types must match the plain storage atom
+  // for atom. (get_pbc_image_sites cannot be used here: its is_scattered_trajectory guard
+  // returns zero images once >10% of atoms sit outside.)
+  // Whole-cell translations of every third atom, the way an unwrapped MD dump stores them:
+  // fractional coordinates land in [3, 4), [-2, -1) and [4, 5)
+  const unwrap = (crystal: Crystal): Crystal => ({
+    ...crystal,
+    sites: crystal.sites.map((site, idx) => {
+      if (idx % 3 !== 0) return site
+      const cells: Vec3 = [3, -2, 4]
+      return {
+        ...site,
+        abc: site.abc.map((coord, axis) => coord + cells[axis]) as Vec3,
+        xyz: shift_by_cells(site.xyz, crystal.lattice.matrix, cells),
+      }
+    }),
+  })
+  // Same lattice, basis (a, b + 2a, c - 2b + 2a): the cell heights shrink to 1.7 and 4.9 A
+  // while the vector lengths grow, so image padding sized by length instead of height misses
+  // neighbors. Positions stay put; abc is recomputed in the new basis.
+  const shear = (crystal: Crystal): Crystal => {
+    const [vec_a, vec_b, vec_c] = crystal.lattice.matrix
+    const matrix: Matrix3x3 = [
+      vec_a,
+      math.add(vec_b, math.scale(vec_a, 2)),
+      math.add(vec_c, math.scale(vec_b, -2), math.scale(vec_a, 2)),
+    ]
+    const cart_to_frac = math.create_cart_to_frac(matrix)
+    return {
+      sites: crystal.sites.map((site) => ({ ...site, abc: cart_to_frac(site.xyz) })),
+      lattice: { ...crystal.lattice, matrix, ...math.compute_lattice_params(matrix) },
     }
-    const result = compute_structure_id(unwrapped, { skip_csp: true })
-    expect(result.populations.fcc).toBe(108)
+  }
+  // Every atom within 4.7 A of site 0 (fcc shells 1-3, 42 atoms) removed: site 0 keeps only
+  // its 4th shell, the 12 nearest-neighbor vectors scaled by 2, which adaptive CNA reads as
+  // fcc. With nothing inside the seed radius it is the one center the k-nearest query hands
+  // to its per-center straggler scan, which builds periodic images on its own.
+  const with_void = (crystal: Crystal): Crystal => {
+    const distances = distances_to(crystal, 0)
+    const sites = crystal.sites.filter((_site, idx) => idx === 0 || distances[idx] > 4.7)
+    return { ...crystal, sites }
+  }
+  const void_fcc = with_void(make_fcc([4, 4, 4]))
+  test.each([
+    [`unwrapped`, make_fcc([3, 3, 3]), unwrap, 108, 0],
+    [`sheared`, make_fcc([3, 3, 3]), shear, 108, 0],
+    [`unwrapped void`, void_fcc, unwrap, 122, 92],
+  ])(`%s storage classifies like the plain one`, (_label, plain, store, n_fcc, n_other) => {
+    const result = compute_structure_id(store(plain), { skip_csp: true })
+    const reference = compute_structure_id(plain, { skip_csp: true })
+    const { fcc, other } = result.populations
+    expect([fcc, other]).toEqual([n_fcc, n_other]) // sums to n_atoms: no hcp, bcc or ico
+    expect(result.cna_types?.[0]).toBe(CNA_TYPES.fcc)
+    expect(result.cna_types).toEqual(reference.cna_types)
   })
 
   test(`a non-periodic axis is not wrapped`, () => {

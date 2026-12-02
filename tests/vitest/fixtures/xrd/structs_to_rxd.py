@@ -1,8 +1,12 @@
 """Write pymatgen XRD reference patterns (Cu Ka, 2theta <= 90 deg) for the named structures.
 
 Each name is a file stem in src/site/structures; the pattern lands next to this script as
-<name>.json. Run from the repo root, e.g.:
-uv run --no-project --with pymatgen python tests/vitest/fixtures/xrd/structs_to_rxd.py mp-1 mp-12712
+<name>.json. The committed patterns come from pymatgen 2025.10.7, which merges consecutive
+lines within 1e-5 deg as compute_xrd_pattern does. Run from the repo root:
+uv run --no-project --python 3.13 --with pymatgen==2025.10.7 python tests/vitest/fixtures/xrd/structs_to_rxd.py mp-1 mp-12712 mp-10018-Ac1-cubic Bi2Zr2O8-Fm3m
+That reproduces mp-1, mp-10018 and Bi2Zr2O8 byte for byte and mp-12712 to 3e-14 (one peak lists
+its two hkl families in swapped order). pymatgen 2026.10.24 instead bins 2theta on a 1e-5 deg
+grid, which splits mp-10018's near-degenerate lines (17 peaks become 21).
 """
 
 import argparse
@@ -33,3 +37,4 @@ for name in args.names:
             },
             file,
         )
+        file.write("\n")

@@ -1,7 +1,7 @@
 // Derived views of a binary-phase-diagram/2: phase fractions along an isopleth, where two
 // diagrams disagree on the phase set, and the Gibbs-energy curves with their convex hull
 
-import { sorted_numbers, type Vec2, type Vec3 } from '#lib/math.ts'
+import { monotone_chain, sorted_numbers, type Vec2, type Vec3 } from '#lib/math.ts'
 import type { BinaryPhaseDiagram, DiagramRegion, GibbsEnergyGrid } from './types.ts'
 import { compute_lever_rule, find_isotherm_intersections, find_region_at } from './utils.ts'
 
@@ -216,26 +216,18 @@ export interface HullVertex {
 // Lower convex hull of the curves' points (monotone chain). Collinear points are dropped, so
 // at an invariant T the middle phase's vertex can leave the hull.
 export function lower_hull(curves: readonly GibbsCurve[]): HullVertex[] {
-  const all = curves
+  const sorted = curves
     .flatMap(({ id, points }) => points.map((point, idx) => ({ point, id, idx })))
     .toSorted(({ point: [x_a, g_a] }, { point: [x_b, g_b] }) => x_a - x_b || g_a - g_b)
-  const hull: HullVertex[] = []
-  for (const entry of all) {
-    // a later point at the same x is never lower (sorted by G within x)
-    if (hull.at(-1)?.point[0] === entry.point[0]) continue
-    while (hull.length >= 2) {
-      const [[x_1, g_1], [x_2, g_2]] = [
-        hull[hull.length - 2].point,
-        hull[hull.length - 1].point,
-      ]
-      const [x_3, g_3] = entry.point
-      // drop the middle point unless the turn is strictly convex from below
-      if ((x_2 - x_1) * (g_3 - g_1) - (g_2 - g_1) * (x_3 - x_1) > 0) break
-      hull.pop()
-    }
-    hull.push(entry)
+  // only the first point at each x (lowest G, then first listed) can be a lower-hull vertex
+  const lowest: HullVertex[] = []
+  const points: Vec2[] = []
+  for (const entry of sorted) {
+    if (entry.point[0] === points.at(-1)?.[0]) continue
+    lowest.push(entry)
+    points.push(entry.point)
   }
-  return hull
+  return monotone_chain(points).map((idx) => lowest[idx])
 }
 
 // Hull edges that are common tangents (tie lines) at that T: ones joining two phases, or
