@@ -2,9 +2,11 @@ import { display_idx } from '#lib/labels.ts'
 import {
   element_from_atomic_number,
   element_from_lammps_type,
+  is_elem_symbol,
   symbol_to_atomic_number,
 } from '#lib/element/helpers.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
+import { parse_species_key } from '#lib/composition/parse.ts'
 import { BOHR_TO_ANGSTROM, HARTREE_TO_EV } from '#lib/constants.ts'
 import {
   cell_to_lattice_matrix,
@@ -19,6 +21,8 @@ import { parse_leading_num } from '#lib/utils.ts'
 import { yield_turn } from 'svelte-widgets/utils'
 import { LineScanner, parse_float_token } from '#lib/structure/parsers/shared.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
+import type { Site } from '#lib/structure/index.ts'
+import { OCCUPANCY_TOL } from '#lib/structure/partial-occupancy.ts'
 import type { ExtxyzColumn, XyzFrameSpec } from '#lib/trajectory/helpers.ts'
 import {
   compute_force_stats,
@@ -166,6 +170,8 @@ function read_extxyz_move_flags(
 const RESERVED_EXTXYZ_COLUMNS = new Set([
   `species`,
   `pos`,
+  `occu`,
+  `oxidation_state`,
   `forces`,
   `force`,
   ...MOVE_FLAG_COLUMNS,
@@ -224,7 +230,7 @@ function parse_extxyz_pbc(comment: string): Pbc | undefined {
 // bare value is consumed whole, so `Properties=species:S:1:pos:R:3` yields no colon pairs.
 // A bare value's trailing comma separates pairs (CP2K: `i =  5, time =  2.500, E = -17.1`)
 const EXTXYZ_PAIR_RE =
-  /(?:^|\s)(?<key>[A-Za-z_]\w*)\s*[=:]\s*(?:"(?<double>[^"]*)"|'(?<single>[^']*)'|(?<bare>\S+?),?(?=\s|$))/gu
+  /(?:^|\s)(?<key>[A-Za-z_]\w*)\s*(?<sep>[=:])\s*(?:"(?<double>[^"]*)"|'(?<single>[^']*)'|(?<bare>\S+?),?(?=\s|$))/gu
 
 // CP2K's header (MD adds `time = ...` between): `i` is the step, `E` the energy in Hartree
 const CP2K_COMMENT_RE = /^\s*i\s*=\s*\d+,\s*(?:time|E)\s*=/
@@ -248,6 +254,12 @@ const METADATA_KEY_ALIASES: Record<string, string> = {
   max_force: `force_max`, fmax: `force_max`,
   e_gap: `bandgap`, gap: `bandgap`,
 }
+
+// Text a comment value means as text: it holds a letter, is no `nan`/`inf` and does not start
+// like a number (a broken or unit-suffixed number like `time=1,2`, `time=0.5ps` or
+// `energy=nan` stays out rather than become a string where a number belongs)
+const is_text_label = (raw: string): boolean =>
+  /[A-Za-z]/u.test(raw) && !/^\s*[+-]?(?:\d|\.\d|nan\s*$|inf(?:inity)?\s*$)/iu.test(raw)
 
 const comment_scalar = (raw: string): number | boolean | undefined => {
   const token = raw.trim()
@@ -279,16 +291,19 @@ function comment_signal(raw: string, key: string): number[] | Matrix3x3 | undefi
 }
 
 // One pass over the comment's pairs yields every view a frame needs: scalars, flags, quoted
-// 3-/9-component signals and the step. Two passes had drifted apart on their reserved keys.
+// 3-/9-component signals, text labels and the step. Two passes had drifted apart on their
+// reserved keys.
 export function parse_xyz_comment_metadata(comment: string): {
   step?: number
   properties: Record<string, number>
   flags: Record<string, boolean>
   signals: Record<string, number[] | number[][]>
+  labels: Record<string, string>
 } {
   const properties: Record<string, number> = {}
   const flags: Record<string, boolean> = {}
   const signals: Record<string, number[] | number[][]> = {}
+  const labels: Record<string, string> = {}
   for (const { groups } of comment.matchAll(EXTXYZ_PAIR_RE)) {
     if (!groups?.key) continue
     const quoted = groups.double ?? groups.single
@@ -301,6 +316,10 @@ export function parse_xyz_comment_metadata(comment: string): {
       // `lower` like the scalars below: `Stress=` and `stress=` are one series
       const signal = quoted === undefined ? undefined : comment_signal(raw.trim(), lower)
       if (signal) signals[lower] = signal
+      // else text (`icsd_id=icsd_000001`, `formula="Cr4 Te8 O22"`, ASE's `config_type`),
+      // only from `=` pairs: a `key: text` pair is as likely free prose (`written by: ...`)
+      else if (groups.sep === `=` && is_text_label(raw) && !(lower in labels))
+        labels[lower] = raw
       continue
     }
     // Lowercase, so `Free_Energy=` and `free_energy=` are one series, not two half-populated
@@ -313,15 +332,16 @@ export function parse_xyz_comment_metadata(comment: string): {
   if (CP2K_COMMENT_RE.test(comment)) {
     if (properties.energy !== undefined) properties.energy *= HARTREE_TO_EV
     const { i: step, ...rest } = properties
-    return { step, properties: rest, flags, signals }
+    return { step, properties: rest, flags, signals, labels }
   }
   const lammps_step = LAMMPS_XYZ_COMMENT_RE.exec(comment)?.groups?.step
   if (lammps_step !== undefined) {
     delete properties.timestep // the step itself
-    return { step: Number(lammps_step), properties, flags, signals }
+    return { step: Number(lammps_step), properties, flags, signals, labels }
   }
   const step = /(?:^|\s)(?:step|frame|ionic_step)\s*[=:]?\s*(?<step>\d+)/i.exec(comment)?.[1]
-  return { step: step ? Math.trunc(Number(step)) : undefined, properties, flags, signals }
+  const step_num = step ? Math.trunc(Number(step)) : undefined
+  return { step: step_num, properties, flags, signals, labels }
 }
 
 // Element of the atom on the scanned line: the symbol token, or the atomic number when the
@@ -336,10 +356,30 @@ const scanned_element = (
   return element_from_atomic_number(scanner.num(atomic_number_col))
 }
 
+// Consecutive atom lines closer than this (Å) are species of one disordered site when the
+// frame declares `occu`. Writers print a site's species with the same coordinates, so its
+// lines agree to the last printed digit (1e-5 still absorbs 6-decimal rounding), while
+// distinct ICSD sites can sit 6e-4 Å apart (icsd_039578's split Ho, each fully occupied).
+const XYZ_SITE_TOLERANCE = 1e-5
+// A charged species token as pymatgen's XYZ writer prints it (str(Species)): Fe2+, O2-, Na+
+const CHARGED_SPECIES_RE = /^[A-Z][a-z]?(?:\d+(?:\.\d+)?)?[+-]$/u
+
+const same_site = (prev: readonly number[] | undefined, pos: readonly number[]): boolean =>
+  prev !== undefined &&
+  (prev[0] - pos[0]) ** 2 + (prev[1] - pos[1]) ** 2 + (prev[2] - pos[2]) ** 2 <=
+    XYZ_SITE_TOLERANCE ** 2
+
 // Symbols are case-normalised (`FE` -> `Fe`) like the structure parsers do. Unknown symbols
 // are skipped (with a warning) rather than rejected because real files carry them: ASE writes
 // `X` for ghost/dummy atoms and some codes emit placeholder species. A frame with no
 // recognised atom at all, or a malformed coordinate, is corruption and names its line.
+// With an `occu` column, a run of consecutive lines at one position is one disordered site
+// listing each line's {element, occu} (one line per species of a pymatgen site, as the ICSD
+// extXYZ conversion and matterviz's exporter write it); its first line's other columns stand
+// for the site. Lines are compared unwrapped: a site's species never sit a cell apart. Only
+// consecutive lines merge: the convention writes a site's species together, a run keeps this
+// O(1) per line, and scattered split partial sites still draw as one atom
+// (merge_split_partial_sites).
 function parse_xyz_atom_lines(
   lines: TextLines,
   { start, num_atoms, comment }: XyzFrameSpec,
@@ -352,6 +392,8 @@ function parse_xyz_atom_lines(
   site_properties: Record<string, unknown>[]
   // the raw species token of each kept atom read off a label (`O1` -> O), else undefined
   labels: (string | undefined)[]
+  // each site's species when the frame declares `occu`, else null (one fully occupied atom)
+  species: Site[`species`][] | null
 } {
   const { atomic_number_col, symbol_col, pos_col, forces_col, min_cols, layout, spec_error } =
     parse_extxyz_columns(comment)
@@ -361,11 +403,18 @@ function parse_xyz_atom_lines(
   const forces: number[][] = []
   const site_properties: Record<string, unknown>[] = []
   const labels: (string | undefined)[] = []
+  const occu_col = layout?.occu?.offset ?? -1
+  const oxidation_col = layout?.oxidation_state?.offset ?? -1
+  // each kept site's species, built when the frame can hold more than one element per site
+  // (`occu`) or charges (an `oxidation_state` column or a charged token, from which on)
+  let species: Site[`species`][] | null = occu_col >= 0 || oxidation_col >= 0 ? [] : null
   const extra_columns = Object.entries(layout ?? {})
     .filter(([name]) => !RESERVED_EXTXYZ_COLUMNS.has(name))
     .map(([name, column]) => [EXTXYZ_COLUMN_ALIASES.get(name) ?? name, column] as const)
   const has_move_flags = MOVE_FLAG_COLUMNS.some((name) => layout?.[name])
   let move_flag_count = 0
+  // the previous line's position, skipped or kept: a skipped `X` elsewhere ends a site's run
+  let prev_pos: number[] | undefined
 
   const scanner = new LineScanner()
   for (let idx = 0; idx < num_atoms; idx++) {
@@ -375,6 +424,14 @@ function parse_xyz_atom_lines(
     const n_cols = lines.scan(scanner, line_idx)
     // the quoted line is only built on error
     const quoted = () => lines.line(line_idx) ?? ``
+    // a declared numeric column every atom line must hold
+    const required_num = (col: number, name: string): number => {
+      const value = scanner.num(col)
+      if (Number.isFinite(value)) return value
+      throw new TypeError(
+        `XYZ ${frame_label} line ${line_number} has no numeric ${name} (column ${col + 1}): "${quoted()}"`,
+      )
+    }
     if (n_cols < min_cols) {
       throw new Error(
         `XYZ ${frame_label} line ${line_number} has ${n_cols} columns, expected at least ${min_cols}: "${quoted()}"`,
@@ -402,8 +459,17 @@ function parse_xyz_atom_lines(
       )
     }
     let label: string | undefined
-    if (!element_symbol && atomic_number_col < 0) {
-      label = scanner.str(symbol_col)
+    let token_charge: number | undefined
+    const token = element_symbol || atomic_number_col >= 0 ? `` : scanner.str(symbol_col)
+    // a charged element (`Fe2+`); an unknown one (`D+`, `Hw+`) is a label like any other
+    if (
+      CHARGED_SPECIES_RE.test(token) &&
+      is_elem_symbol(/^[A-Z][a-z]?/u.exec(token)?.[0] ?? ``)
+    ) {
+      ;({ element: element_symbol, oxidation_state: token_charge } = parse_species_key(token))
+      species ??= elements.map((element) => [{ element, occu: 1 }])
+    } else if (token) {
+      label = token
       element_symbol = element_from_species_label(label)
       if (element_symbol)
         warn_once(
@@ -418,8 +484,56 @@ function parse_xyz_atom_lines(
         `unknown-element:${symbol}`,
         `Skipping XYZ atoms with unknown element symbol "${symbol}", first in ${frame_label} at line ${line_number}`,
       )
+      prev_pos = pos
       continue
     }
+    const column_charge =
+      oxidation_col >= 0 ? required_num(oxidation_col, `oxidation_state`) : undefined
+    if (
+      token_charge !== undefined &&
+      column_charge !== undefined &&
+      token_charge !== column_charge
+    )
+      warn_once(
+        `charge-conflict`,
+        `XYZ species "${token}" disagrees with its oxidation_state ${column_charge}, first in ${frame_label} at line ${line_number}; kept the symbol's charge`,
+      )
+    const oxidation_state = token_charge ?? column_charge
+    const occu = occu_col >= 0 ? required_num(occu_col, `occu`) : 1
+    const spec =
+      oxidation_state === undefined
+        ? { element: element_symbol, occu }
+        : { element: element_symbol, occu, oxidation_state }
+    if (species && occu_col >= 0) {
+      if (!(occu > 0 && occu <= 1 + OCCUPANCY_TOL)) {
+        warn_once(
+          `occu-range`,
+          `XYZ occu ${occu} outside (0, 1], first in ${frame_label} at line ${line_number}; kept as written`,
+        )
+      }
+      const site_species = species.at(-1)
+      const same = same_site(prev_pos, pos) && same_site(positions.at(-1), pos)
+      prev_pos = pos
+      if (site_species && same) {
+        // a repeated species (one pymatgen site's Fe2+ and Fe3+ written as two `Fe` lines)
+        // is one entry; Fe2+ and Fe3+ stay two, as in the CIF reader
+        const repeat = site_species.find(
+          (entry) =>
+            entry.element === element_symbol && entry.oxidation_state === oxidation_state,
+        )
+        if (repeat) repeat.occu += occu
+        else site_species.push(spec)
+        const total = site_species.reduce((sum, entry) => sum + entry.occu, 0)
+        if (total > 1 + OCCUPANCY_TOL) {
+          warn_once(
+            `occu-sum`,
+            `XYZ site occupancies sum to ${total} > 1, first in ${frame_label} at line ${line_number}; kept as written`,
+          )
+        }
+        continue
+      }
+    }
+    species?.push([spec])
     elements.push(element_symbol)
     labels.push(label)
     positions.push(pos)
@@ -478,7 +592,7 @@ function parse_xyz_atom_lines(
       delete props.constraint_basis
     }
   }
-  return { elements, positions, forces, site_properties, labels }
+  return { elements, positions, forces, site_properties, labels, species }
 }
 
 // Run metadata of an extXYZ whose velocities parse_xyz_atom_lines derives from ASE momenta,
@@ -492,7 +606,7 @@ export function extxyz_run_metadata(comment: string | undefined): Record<string,
 
 // Comment-line fields of a frame, shared by the record and numeric decoders
 function xyz_frame_header(comment: string, frame_label: string, collector: WarningCollector) {
-  const { step, properties, flags, signals } = parse_xyz_comment_metadata(comment)
+  const { step, properties, flags, signals, labels } = parse_xyz_comment_metadata(comment)
   const ipi = parse_ipi_header(comment)
   const lattice_matrix = parse_extxyz_lattice(comment) ?? ipi.lattice
   const parsed_pbc = parse_extxyz_pbc(comment)
@@ -503,15 +617,16 @@ function xyz_frame_header(comment: string, frame_label: string, collector: Warni
     )
   }
   const pbc = lattice_matrix ? (parsed_pbc ?? ([true, true, true] satisfies Pbc)) : undefined
-  return { step, properties, flags, signals, pos_scale: ipi.pos_scale, lattice_matrix, pbc }
+  const { pos_scale } = ipi
+  return { step, properties, flags, signals, labels, pos_scale, lattice_matrix, pbc }
 }
 
 // Frame metadata from the comment and the atoms' force statistics
 function xyz_frame_metadata(
-  { properties, flags, signals }: ReturnType<typeof xyz_frame_header>,
+  { properties, flags, signals, labels }: ReturnType<typeof xyz_frame_header>,
   force_stats: ReturnType<typeof compute_force_stats>,
 ): Record<string, unknown> {
-  const metadata: Record<string, unknown> = { ...properties, ...flags, ...signals }
+  const metadata: Record<string, unknown> = { ...labels, ...properties, ...flags, ...signals }
   // an extXYZ `stress=` follows ASE (eV/Å³, tensile positive); store it like every other
   // reader, with its pressure, unless the comment states a pressure itself
   const stress = ase_stress_metadata(signals.stress)
@@ -528,12 +643,8 @@ export function build_xyz_frame(
   collector: WarningCollector,
 ): TrajectoryFrame {
   const header = xyz_frame_header(frame.comment, opts.frame_label, collector)
-  const { elements, positions, forces, site_properties, labels } = parse_xyz_atom_lines(
-    lines,
-    frame,
-    opts.frame_label,
-    collector.warn_once,
-  )
+  const { elements, positions, forces, site_properties, labels, species } =
+    parse_xyz_atom_lines(lines, frame, opts.frame_label, collector.warn_once)
   const { pos_scale } = header
   if (pos_scale !== 1) {
     for (const xyz of positions) for (const axis of [0, 1, 2]) xyz[axis] *= pos_scale
@@ -549,14 +660,19 @@ export function build_xyz_frame(
     collector.warn,
   )
   label_sites(built, labels)
+  if (species) {
+    for (const [idx, site] of built.structure.sites.entries()) site.species = species[idx]
+  }
   return built
 }
 
-const PLAIN_XYZ_COLUMNS = new Set([`species`, `pos`, `forces`, `force`])
+const PLAIN_XYZ_COLUMNS = new Set([`species`, `pos`, `forces`, `force`, `occu`])
 // The numeric frame encode_frame makes of build_xyz_frame's, decoded straight from the atom
 // lines when they hold only a species symbol, positions and optional forces: no Site, species
-// record, label or per-atom array (1k atoms: 0.65 -> 0.22 ms per frame). Other layouts, and
-// frames with an unrecognised or integer species, return null: they take build_xyz_frame,
+// record, label or per-atom array (1k atoms: 0.65 -> 0.22 ms per frame). An `occu` column
+// qualifies while every site is ordered (occu exactly 1, no line co-located with the one
+// before). Other layouts, frames with an unrecognised or integer species, and disordered
+// frames return null: they take build_xyz_frame,
 // whose frame a caller either encodes or uses as it is (a plot row needs no numeric frame).
 export function read_xyz_frame(
   lines: TextLines,
@@ -570,6 +686,9 @@ export function read_xyz_frame(
   const plain = Object.keys(layout ?? {}).every((name) => PLAIN_XYZ_COLUMNS.has(name))
   if (spec_error || num_atoms === 0 || !plain) return null
   const header = xyz_frame_header(comment, opts.frame_label, collector)
+  const occu_col = layout?.occu?.offset ?? -1
+  // build_xyz_frame's site tolerance, in the scaled units `positions` holds
+  const site_tol_sq = (XYZ_SITE_TOLERANCE * header.pos_scale) ** 2
   const numbers = new Uint8Array(num_atoms)
   const positions = new Float64Array(num_atoms * 3)
   const forces = new Float64Array(forces_col >= 0 ? num_atoms * 3 : 0)
@@ -587,6 +706,18 @@ export function read_xyz_frame(
       const coord = scanner.num(pos_col + axis)
       if (!Number.isFinite(coord)) return null
       positions[idx * 3 + axis] = coord * header.pos_scale
+    }
+    if (occu_col >= 0) {
+      if (scanner.num(occu_col) !== 1) return null
+      const offset = idx * 3
+      if (
+        idx > 0 &&
+        (positions[offset] - positions[offset - 3]) ** 2 +
+          (positions[offset + 1] - positions[offset - 2]) ** 2 +
+          (positions[offset + 2] - positions[offset - 1]) ** 2 <=
+          site_tol_sq
+      )
+        return null
     }
     if (forces_col < 0 || n_cols < forces_col + 3) continue
     const force_x = scanner.num(forces_col)

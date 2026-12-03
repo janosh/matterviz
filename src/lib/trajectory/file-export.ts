@@ -85,7 +85,12 @@ export function trajectory_frame_to_extxyz_str(frame: TrajectoryFrame): string {
     // Number.isFinite, not typeof: a NaN or Infinity would emit `energy=NaN` into the comment,
     // which every downstream extXYZ reader parses back as a number that isn't one.
     if (typeof value === `boolean` || Number.isFinite(value)) extra.push(`${name}=${value}`)
-    else {
+    // a text label (`icsd_id`, `config_type`), quoted; one holding a quote, a backslash (an
+    // escape to ASE) or a line break can't be written into the one-line comment as is and is
+    // left out
+    else if (typeof value === `string`) {
+      if (!/["\\\r\n]/u.test(value)) extra.push(`${name}="${value}"`)
+    } else {
       const array_value = extxyz_array_value(name, value)
       if (array_value) extra.push(`${name}="${array_value}"`)
     }

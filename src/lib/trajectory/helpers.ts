@@ -527,7 +527,7 @@ export type ExtxyzColumn = { offset: number; ncols: number; type: string }
 // Columns the readers interpret by name, matched case-insensitively (`Z`, `Pos`). Every other
 // name keeps its case, so a site property `Mass` round-trips as `Mass`.
 const EXTXYZ_NAMED_COLUMN =
-  /^(?:species|pos|forces?|z|move_mask|selective_dynamics|velocities|momenta|charges|masses)$/
+  /^(?:species|pos|forces?|z|occu|oxidation_state|move_mask|selective_dynamics|velocities|momenta|charges|masses)$/
 
 // Column layout an extXYZ comment line declares. Without a `Properties=` spec (plain XYZ)
 // `layout` is null and the caller falls back to the `symbol x y z` shape.
@@ -589,6 +589,11 @@ export function parse_extxyz_columns(comment: string): {
       spec_error = `Properties=${spec} declares both 'forces' and 'force'; keep one`
     } else if (layout?.pos?.ncols !== 3) {
       spec_error = `Properties=${spec} does not declare a 3-column pos field`
+    } else {
+      const multi = [`occu`, `oxidation_state`].find(
+        (name) => (layout?.[name]?.ncols ?? 1) !== 1,
+      )
+      if (multi) spec_error = `Properties=${spec} declares ${multi} with more than 1 column`
     }
   }
   return {

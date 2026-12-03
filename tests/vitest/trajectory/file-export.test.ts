@@ -96,8 +96,8 @@ describe(`trajectory_frame_to_extxyz_str`, () => {
     )[0]
 
   // Frame-level fields (step, energy, …) live outside the structure the single-structure
-  // exporter sees; scalars/booleans join the comment, numeric vectors as quoted arrays, while
-  // strings, non-finites and a stress of unknown units (no stress_frobenius) do not.
+  // exporter sees; scalars/booleans join the comment, numeric vectors and text as quoted
+  // values, while non-finites and a stress of unknown units (no stress_frobenius) do not.
   test.each([0, 2])(`merges frame scalars into the comment for %i sites`, (site_count) => {
     const lines = trajectory_frame_to_extxyz_str(
       make_frame(5, two_sites.slice(0, site_count), {
@@ -110,6 +110,9 @@ describe(`trajectory_frame_to_extxyz_str`, () => {
         stress: [1, 2, 3, 4, 5, 6],
         dipole: [0.5, -1, 2],
         label: `some string`,
+        quoted: `say "hi"`,
+        multiline: `two\nlines`,
+        windows_path: `C:\\data`,
       }),
     ).split(`\n`)
     expect(lines).toHaveLength(site_count + 2)
@@ -122,7 +125,10 @@ describe(`trajectory_frame_to_extxyz_str`, () => {
     expect(comment).toContain(`converged=true`)
     expect(comment).toContain(`dipole="0.5 -1 2"`)
     expect(comment).not.toContain(`stress`)
-    expect(comment).not.toContain(`some string`)
+    // text labels round-trip quoted; one holding a `"`, `\` or line break has no plain
+    // extXYZ spelling
+    expect(comment).toContain(`label="some string"`)
+    expect(comment).not.toMatch(/quoted|multiline|windows_path/)
     expect(comment).not.toMatch(/NaN|Infinity/)
   })
 

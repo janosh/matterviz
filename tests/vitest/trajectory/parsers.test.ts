@@ -9,6 +9,7 @@ import type { ElementSymbol } from '#lib'
 import { structure_to_json_str, structure_to_xyz_str } from '#lib/structure/export.ts'
 import { get_element_counts } from '#lib/structure/density.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
+import type { Site } from '#lib/structure/index.ts'
 import { parse_xyz, structure_from_json } from '#lib/structure/parse.ts'
 import type { TrajectoryFrame, TrajectoryRun } from '#lib/trajectory/index.ts'
 import { is_loaded_signal, is_signal_descriptor } from '#lib/trajectory/run.ts'
@@ -1516,6 +1517,7 @@ describe(`indexed and byte-sourced XYZ, XDATCAR and LAMMPS`, () => {
     [`LAMMPS with a scalar named like a vector channel`, `md.lammpstrj`, () => two_frames(`id type x y z velocity`, [`2 1 1 2 3 1`, `1 2 5 5 5 1`])],
     [`LAMMPS with an integer-named column`, `md.lammpstrj`, () => two_frames(`id type x y z 1`, [`2 1 1 2 3 1`, `1 2 5 5 5 1`])],
     [`LAMMPS with per-atom masses and image flags`, `md.lammpstrj`, () => two_frames(`id mass x y z ix iy iz`, [`2 28.0855 1 2 3 1 0 -1`, `1 15.999 5 5 5 0 0 0`], `pp pp ff`)],
+    [`EXTXYZ with disordered occu sites`, `md.extxyz`, () => [0, 1].map((step) => `4\nLattice="5 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3:occu:R:1 step=${step}\nFe 0 0 ${step} 0.5\nCo 0 0 ${step} 0.5\nO 1 1 1 0.75\nO 2 2 2 1`).join(`\n`)],
     [`CRLF EXTXYZ with non-ASCII comments and a half-written last line`, `md.extxyz`, () => `${synthetic_extxyz(4, 3).replaceAll(`pbc=`, `note="Å→漢 🎉" pbc=`)}3\nstep=9\nAu 0 0 0\nCu 1 1 1\nAu 2 2`.replaceAll(`\n`, `\r\n`)],
   ])(`%s reads the same frames, plot rows and warnings`, async (_label, filename, make_text, options = {}) => {
     const text = make_text()
@@ -1565,6 +1567,8 @@ describe(`indexed and byte-sourced XYZ, XDATCAR and LAMMPS`, () => {
   // (2-3.5x per frame; ASE 20k atoms: 4x)
   it.each<[string, () => string | ArrayBuffer]>([
     [`md.extxyz`, () => synthetic_extxyz(4, 5)],
+    // oxfmt-ignore
+    [`ordered-occu.extxyz`, () => Array(2).fill(`2\nLattice="5 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3:occu:R:1\nFe 0 0 0 1\nO 1 1 1 1.0`).join(`\n`)],
     [`XDATCAR`, site_text(`trajectories/vasp-XDATCAR.MD.gz`)],
     // oxfmt-ignore
     [`md.lammpstrj`, () => two_frames(`id type xs ys zs vx vy vz fx fy fz q`, [`2 1 0.1 0.2 0.3 1 2 3 1 0 1 0.5`, `1 2 0.5 0.5 0.5 1 1 1 0 0 0 -0.5`])],
@@ -1816,6 +1820,8 @@ describe(`XYZ`, () => {
       { orig_site_idx: 7, orig_unit_cell_idx: 2, completion_image: true }],
     // names the reader interprets match in any case; any other column keeps its own
     [`Mass:R:1:Charges:R:1`, `H 0 0 0 1.5 -0.5`, { Mass: 1.5, charge: -0.5 }],
+    // `occu` goes into the species, not the properties
+    [`Occu:R:1:charge:R:1`, `H 0 0 0 1 -0.5`, { charge: -0.5 }],
     // A column too short on the line is dropped for that atom rather than stored as NaN
     [`charge:R:1:extra:R:1`, `H 0 0 0 0.5`, { charge: 0.5 }],
     // Non-finite numeric tokens are dropped the same way
@@ -1830,6 +1836,137 @@ describe(`XYZ`, () => {
     expect(site.provenance).toBeUndefined()
     expect(get_element_counts(structure)).toEqual({ H: 1 })
     if (atom_line.includes(`1.0D3`)) expect(site.xyz).toEqual([1000, 0, 0])
+  })
+
+  // A disordered site is written as consecutive lines at one position, one per species, each
+  // with its `occu`: they are one site listing every species, as a CIF's are. Both the
+  // in-memory and the indexed (large-file) run merge them, and export writes them back.
+  const occu_comment = `Lattice="5 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3:occu:R:1`
+  // oxfmt-ignore
+  it.each([
+    [`ordered sites`, [`Fe 0 0 0 1`, `O 1 1 1 1`], [[[`Fe`, 1]], [[`O`, 1]]], []],
+    [`a mixed site, a vacancy and a split repeated element`,
+      [`Fe 0 0 0 0.5`, `Co 0 0 0 0.5`, `O 1 1 1 0.75`, `Li 2 2 2 0.25`, `Li 2 2 2.000001 0.25`, `O 0 0 0 1`],
+      [[[`Fe`, 0.5], [`Co`, 0.5]], [[`O`, 0.75]], [[`Li`, 0.5]], [[`O`, 1]]], []],
+    // farther apart than the tolerance (icsd_039578's two Ho sites 6e-4 A apart, a pair 2e-5
+    // apart), or with another site between: separate sites
+    // an unknown species (`X`) skipped inside a run keeps it, one elsewhere ends it
+    [`unknown species in and between runs`, [`Fe 0 0 0 0.5`, `X 0 0 0 0.2`, `Co 0 0 0 0.3`, `X 1 1 1 1`, `Ni 0 0 0 0.5`, `X 2 2 2 1`, `Cu 2 2 2 0.5`],
+      [[[`Fe`, 0.5], [`Co`, 0.3]], [[`Ni`, 0.5]], [[`Cu`, 0.5]]], [`unknown element symbol "X"`]],
+    [`near but not co-located lines`, [`Ho 0.00018 3.118003 5.61193 1`, `Ho -0.00036 3.117691 5.61193 1`, `Cu 4 4 4 0.5`, `Au 4 4 4.00002 0.5`, `Fe 3 3 3 0.5`, `O 1 1 1 1`, `Co 3 3 3 0.5`],
+      [[[`Ho`, 1]], [[`Ho`, 1]], [[`Cu`, 0.5]], [[`Au`, 0.5]], [[`Fe`, 0.5]], [[`O`, 1]], [[`Co`, 0.5]]], []],
+    [`out-of-range occupancies`, [`Fe 0 0 0 0`, `O 1 1 1 1.5`], [[[`Fe`, 0]], [[`O`, 1.5]]],
+      [`XYZ occu 0 outside (0, 1]`]],
+    // the eager open reads ordered occu frames numerically: a co-located pair must still merge
+    [`co-located fully occupied lines`, [`Fe 0 0 0 1`, `Co 0 0 0 1`, `O 1 1 1 1`], [[[`Fe`, 1], [`Co`, 1]], [[`O`, 1]]],
+      [`XYZ site occupancies sum to 2 > 1`]],
+    [`a site summing past full occupancy`, [`Fe 0 0 0 0.7`, `Co 0 0 0 0.7`], [[[`Fe`, 0.7], [`Co`, 0.7]]],
+      [`XYZ site occupancies sum to 1.4 > 1`]],
+  ])(`extXYZ occu: %s`, async (_case, atoms, expected, warnings) => {
+    const frame = xyz_frame(atoms, occu_comment)
+    for (const index_above_bytes of [Infinity, 0]) {
+      const run = await open(`${frame}\n${frame}`, `occu.extxyz`, { index_above_bytes })
+      for (const { structure } of await frames_of(run)) {
+        const species = structure.sites.map((site) =>
+          site.species.map(({ element, occu }) => [element, occu]),
+        )
+        expect(species).toEqual(expected)
+        for (const { properties } of structure.sites) expect(properties).toEqual({})
+      }
+      expect(run.warnings).toHaveLength(warnings.length)
+      for (const [idx, warning] of warnings.entries()) expect(run.warnings[idx]).toContain(warning)
+    }
+    if (warnings.length > 0) return
+    const site_species = ({ sites }: { sites: { species: unknown }[] }) =>
+      sites.map((site) => site.species)
+    const structure = parse_xyz(frame)
+    const reparsed = parse_xyz(structure_to_xyz_str(structure))
+    expect(site_species(reparsed)).toEqual(site_species(structure))
+  })
+
+  // Charges come as pymatgen's symbols (`Fe2+`, its XYZ writer prints str(Species)) or an
+  // `oxidation_state` column (what the exporter writes: ASE rejects `Fe2+`); one site's Fe2+
+  // and Fe3+ stay two species
+  // oxfmt-ignore
+  it.each([
+    [`charged symbols`, `species:S:1:pos:R:3`, [`Fe2+ 0 0 0`, `O2- 1 1 1`, `Fe2.5+ 2 2 2`],
+      [[[`Fe`, 1, 2]], [[`O`, 1, -2]], [[`Fe`, 1, 2.5]]]],
+    [`a charged symbol after plain ones`, `species:S:1:pos:R:3`, [`Na 0 0 0`, `Cl- 1 1 1`],
+      [[[`Na`, 1, undefined]], [[`Cl`, 1, -1]]]],
+    [`a mixed-valence site in an oxidation_state column`, `species:S:1:pos:R:3:occu:R:1:oxidation_state:R:1`,
+      [`Fe 0 0 0 0.5 2`, `Fe 0 0 0 0.5 3`, `O 1 1 1 1 -2`], [[[`Fe`, 0.5, 2], [`Fe`, 0.5, 3]], [[`O`, 1, -2]]]],
+  ])(`extXYZ charges: %s`, async (_case, properties, atoms, expected) => {
+    const frame = xyz_frame(atoms, `Lattice="5 0 0 0 5 0 0 0 5" Properties=${properties}`)
+    const site_species = ({ sites }: { sites: Site[] }) =>
+      sites.map((site) => site.species.map(({ element, occu, oxidation_state }) => [element, occu, oxidation_state]))
+    for (const index_above_bytes of [Infinity, 0]) {
+      const run = await open(`${frame}\n${frame}`, `charged.extxyz`, { index_above_bytes })
+      for (const { structure } of await frames_of(run)) expect(site_species(structure)).toEqual(expected)
+      expect(run.warnings).toEqual([])
+    }
+    // export writes charges only when every species has one
+    const all_charged = expected.flat().every(([, , charge]) => charge !== undefined)
+    const exported_text = structure_to_xyz_str(parse_xyz(frame))
+    const exported = site_species(parse_xyz(exported_text))
+    const uncharged = expected.map((site) => site.map(([element, occu]) => [element, occu, undefined]))
+    expect(exported).toEqual(all_charged ? expected : uncharged)
+  })
+
+  // Charge edge cases warn and keep reading: a symbol's charge wins over a disagreeing column,
+  // a charged token naming no element is a label like any other, and a skipped atom's columns
+  // are never read
+  // oxfmt-ignore
+  it.each([
+    [`a charged symbol disagreeing with its column`, `species:S:1:pos:R:3:oxidation_state:R:1`, [`Fe2+ 0 0 0 3`],
+      [[[`Fe`, 1, 2]]], [`"Fe2+" disagrees with its oxidation_state 3`]],
+    [`charged tokens naming no element`, `species:S:1:pos:R:3`, [`Hw+ 0 0 0`, `D+ 1 1 1`],
+      [[[`H`, 1, undefined]]], [`species are labels (first "Hw+"`, `unknown element symbol "D+"`]],
+    [`a skipped atom with a non-numeric charge`, `species:S:1:pos:R:3:oxidation_state:R:1`, [`X 1 1 1 -`, `Fe 0 0 0 2`],
+      [[[`Fe`, 1, 2]]], [`unknown element symbol "X"`]],
+  ])(`extXYZ charges warn on %s`, async (_case, properties, atoms, expected, warnings) => {
+    const frame = xyz_frame(atoms, `Lattice="5 0 0 0 5 0 0 0 5" Properties=${properties}`)
+    for (const index_above_bytes of [Infinity, 0]) {
+      const run = await open(`${frame}\n${frame}`, `charged.extxyz`, { index_above_bytes })
+      for (const { structure } of await frames_of(run))
+        expect(structure.sites.map((site) => site.species.map(({ element, occu, oxidation_state }) => [element, occu, oxidation_state]))).toEqual(expected)
+      expect(run.warnings).toHaveLength(warnings.length)
+      for (const [idx, warning] of warnings.entries()) expect(run.warnings[idx]).toContain(warning)
+    }
+  })
+
+  // Text header values (an ICSD id, a formula, ASE's config_type) are frame metadata and the
+  // plot row's labels on every path, and trajectory export writes them back
+  it(`keeps text header values as frame metadata and row labels`, async () => {
+    const comment = `${occu_comment} icsd_id=icsd_000001 formula="Cr4 Te8 O22" config_type='bulk' note: free prose time=1,2 elapsed=0.5ps energy=nan E=-3`
+    const frame = xyz_frame([`Cr 0 0 0 1`], comment)
+    const labels = { icsd_id: `icsd_000001`, formula: `Cr4 Te8 O22`, config_type: `bulk` }
+    for (const index_above_bytes of [Infinity, 0]) {
+      const run = await open(`${frame}\n${frame}`, `labels.extxyz`, { index_above_bytes })
+      await run.properties.done
+      expect(run.properties.rows.map((row) => row.labels)).toEqual([labels, labels])
+      const [decoded] = await frames_of(run)
+      expect(decoded.metadata).toMatchObject({ ...labels, energy: -3 })
+      // a broken or unit-suffixed number is no label (frame_atom_batch would choke on it)
+      const numeric_keys = Object.keys(decoded.metadata ?? {}).filter((key) =>
+        /^(?:time|elapsed)$/u.test(key),
+      )
+      expect(numeric_keys).toEqual([])
+      const exported = await open(
+        Array(2).fill(trajectory_frame_to_extxyz_str(decoded)).join(`\n`),
+        `labels.extxyz`,
+      )
+      await exported.properties.done
+      expect(exported.properties.rows[0].labels).toEqual(labels)
+    }
+  })
+
+  it.each([
+    [`Fe 0 0 0 half`, `occu:R:1`, `line 3 has no numeric occu (column 5): "Fe 0 0 0 half"`],
+    [`Fe 0 0 0`, `occu:R:1`, `line 3 has no numeric occu (column 5)`],
+    [`Fe 0 0 0 1 1 1`, `occu:R:3`, `declares occu with more than 1 column`],
+  ])(`extXYZ occu rejects %s with Properties=...:%s`, (atom, tail, message) => {
+    const text = xyz_frame([atom], `Properties=species:S:1:pos:R:3:${tail}`)
+    expect(() => parse_xyz_trajectory(text, create_warning_collector())).toThrow(message)
   })
 
   it.each<[string, Record<string, number>]>([

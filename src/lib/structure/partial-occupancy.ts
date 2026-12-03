@@ -63,6 +63,11 @@ export const single_element_occupancy = (
 export const is_full_occupancy = (occupancy: number): boolean =>
   Math.abs(occupancy - 1) <= OCCUPANCY_TOL
 
+// Disordered: several elements on the site, or a total occupancy below 1. Species differing
+// only in oxidation state (Fe2+ 0.5 + Fe3+ 0.5) still name one fully occupied element.
+export const is_disordered_site = ({ species }: Pick<Site, `species`>): boolean =>
+  species.length > 0 && !(single_element_occupancy(species) >= 1 - OCCUPANCY_TOL)
+
 // A site's species as drawn: each element once with its occupancies summed, so mixed-valence
 // Fe2+ 0.5 / Fe3+ 0.5 is one full Fe sphere rather than two half wedges with a seam. Returns
 // the input itself when no element repeats (the common case allocates nothing).
@@ -87,9 +92,13 @@ export const merge_species_by_element = (species: Site[`species`]): Site[`specie
 // Disordered sites are often stored as separate single-species partial sites at the same
 // position; merge them into one render site whose `species` holds every element. Ordered and
 // unmatched sites keep their own Site object, in input order, followed by the merged groups.
+// `mergeable` picks the sites that may join a group: by default one visible element short of
+// full occupancy (NaN compares false), as drawn.
 export const merge_split_partial_sites = (
   sites: Site[],
   hidden_elements: ReadonlySet<string> = new Set(),
+  mergeable = (site: Site): boolean =>
+    single_element_occupancy(site.species, hidden_elements) < 1 - OCCUPANCY_TOL,
 ): RenderSite[] => {
   const make_render_site = (site_idx: number, source_site_indices: number[], site?: Site) => ({
     site_idx,
@@ -107,8 +116,7 @@ export const merge_split_partial_sites = (
   const groups_by_bucket = new Map<string, number[]>()
   const bucket_of = (coord: number) => Math.round(coord / MERGE_BUCKET_SIZE)
   for (const [site_idx, site] of sites.entries()) {
-    // one visible element short of full occupancy (NaN compares false)
-    if (!(single_element_occupancy(site.species, hidden_elements) < 1 - OCCUPANCY_TOL)) {
+    if (!mergeable(site)) {
       render_sites.push(make_render_site(site_idx, [site_idx]))
       continue
     }
