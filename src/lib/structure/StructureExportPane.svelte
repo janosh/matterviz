@@ -12,7 +12,6 @@
   import type { AnyStructure } from '#lib/structure/index.ts'
   import type { SymmetryDataset } from '#lib/symmetry/analyze.ts'
   import * as exports from '#lib/structure/export.ts'
-  import { is_disordered_site } from '#lib/structure/partial-occupancy.ts'
   import { prediction_to_json, type StructureToolPrediction } from './host-tool.svelte.ts'
   import Icon from 'svelte-widgets/Icon.svelte'
   import { Camera as CameraIcon } from 'svelte-widgets/icons'
@@ -101,8 +100,8 @@
   const show_xyz_note = $derived(
     export_pane_open &&
       structure !== undefined &&
-      structure.sites.some(is_disordered_site) &&
-      !exports.xyz_export_unavailable_reason(structure),
+      !exports.xyz_export_unavailable_reason(structure) &&
+      exports.xyz_writes_occu(structure),
   )
 
   const sections = $derived<ExportSection[]>([

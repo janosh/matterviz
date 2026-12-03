@@ -68,8 +68,29 @@ export function create_structure_filename(
   return `${parts.length > 0 ? parts.join(`-`) : `structure`}${suffix}`
 }
 
-// Shown by the export panes beside XYZ export of disordered sites (HTML)
-export const XYZ_DISORDER_NOTE = `XYZ writes each disordered site as one line per species with an <code>occu</code> column: matterviz merges them back into one site, ASE, OVITO and VMD show stacked full atoms.`
+// Shown by the export panes when XYZ export writes `occu` lines (HTML, see xyz_writes_occu)
+export const XYZ_DISORDER_NOTE = `XYZ writes each disordered or mixed-valence site as one line per species with an <code>occu</code> column: matterviz merges them back into one site, ASE, OVITO and VMD show stacked full atoms.`
+
+// XYZ charges go in an `oxidation_state` column (ASE rejects pymatgen's `Fe2+` symbols), and
+// only when every species has one, as the CIF writer's oxidation loop does
+const xyz_writes_charges = ({ sites }: AnyStructure): boolean =>
+  sites.every(({ species }) =>
+    species.every(({ oxidation_state }) => Number.isFinite(oxidation_state)),
+  )
+
+// Whether XYZ export writes `occu` lines (see XYZ_DISORDER_NOTE): a disordered site is one
+// line per species at the site's position, each with its `occu`, as is a mixed-valence one
+// (Fe2+ 0.5, Fe3+ 0.5) when charges are written. An overfull site (Fe 1.5, or Fe2+ 0.8 with
+// Fe3+ 0.8) is kept as written too.
+export const xyz_writes_occu = (structure: AnyStructure): boolean => {
+  const has_charges = xyz_writes_charges(structure)
+  return structure.sites.some(
+    (site) =>
+      is_disordered_site(site) ||
+      (has_charges && site.species.length > 1) ||
+      site.species.reduce((sum, { occu }) => sum + occu, 0) > 1 + OCCUPANCY_TOL,
+  )
+}
 
 // POSCAR holds one fully occupied element per site, so a disordered site has no faithful
 // representation there: refuse it rather than silently write a full atom of its first species
@@ -326,21 +347,8 @@ export function structure_to_xyz_str(structure?: AnyStructure): string {
   const has_forces = forces.length > 0 && forces.every((force) => force !== null)
   const move_flags = site_move_flags(structure, true)
   const extra_columns = numeric_site_columns(structure)
-  // Charges go in an `oxidation_state` column (ASE rejects pymatgen's `Fe2+` symbols), and
-  // only when every species has one, as the CIF writer's oxidation loop does
-  const has_charges = structure.sites.every(({ species }) =>
-    species.every(({ oxidation_state }) => Number.isFinite(oxidation_state)),
-  )
-  // A disordered site is one line per species at the site's position, each with its `occu`
-  // (the extXYZ reader merges them back into one site; ASE, OVITO and VMD see stacked atoms),
-  // as is a mixed-valence one (Fe2+ 0.5, Fe3+ 0.5) when charges are written. An overfull
-  // occupancy (Fe 1.5) is kept as written too.
-  const has_occu = structure.sites.some(
-    (site) =>
-      is_disordered_site(site) ||
-      (has_charges && site.species.length > 1) ||
-      site.species.some(({ occu }) => occu > 1 + OCCUPANCY_TOL),
-  )
+  const has_charges = xyz_writes_charges(structure)
+  const has_occu = xyz_writes_occu(structure)
 
   const comment_parts: string[] = []
   if (lattice_matrix) {
@@ -385,11 +393,8 @@ export function structure_to_xyz_str(structure?: AnyStructure): string {
     const tail = columns.length > 0 ? ` ${columns.join(` `)}` : ``
     // zero-occupancy species have no line (the reader flags occu 0), unless they are all
     const present = site.species.filter(({ occu }) => occu !== 0)
-    const written = has_occu
-      ? present.length > 0
-        ? present
-        : site.species
-      : site.species.slice(0, 1)
+    const all_species = present.length > 0 ? present : site.species
+    const written = has_occu ? all_species : site.species.slice(0, 1)
     for (const { element, occu, oxidation_state } of written) {
       const occu_col = has_occu ? ` ${occu ?? 1}` : ``
       const charge_col = has_charges ? ` ${oxidation_state}` : ``

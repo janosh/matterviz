@@ -395,9 +395,12 @@ describe(`StructureExportPane`, () => {
       disabled: [`POSCAR`], reason: `Site 1 has partial or mixed occupancy`, xyz_note: true },
     { name: `partial occupancy with invalid xyz`, structure: { ...simple_structure, sites: [{ ...first_site, species: cu_half, xyz: [NaN, 0, 0] }, ...other_sites] },
       disabled: [`XYZ`, `POSCAR`], reason: `ite 1` }, // XYZ: `site 1` coordinates, POSCAR: `Site 1` occupancy
-    // one element over both oxidation states is one fully occupied site
+    // one element over both oxidation states is one fully occupied site. XYZ writes Fe2+ and
+    // Fe3+ a line each while every species is charged (the note), else one Fe line
     { name: `mixed valence`, structure: { ...simple_structure, sites: [{ ...first_site, species: fe_mixed_valence }, ...other_sites] },
-      disabled: [], reason: `` },
+      disabled: [] as string[], reason: ``, xyz_note: true },
+    { name: `mixed valence beside an uncharged site`, structure: { ...simple_structure, sites: [{ ...first_site, species: fe_mixed_valence }, { ...first_site, species: [{ element: `O`, occu: 1 }] }] },
+      disabled: [] as string[], reason: `` },
   ])(`$name disables $disabled`, ({ structure, disabled, reason, xyz_note = false }) => {
     mount_pane({ structure: structure as AnyStructure | undefined })
     expect(document.body.textContent?.includes(`ASE, OVITO and VMD show stacked full atoms`)).toBe(xyz_note)

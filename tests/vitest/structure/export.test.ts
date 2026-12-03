@@ -686,8 +686,26 @@ describe(`Export functionality`, () => {
           },
         ],
       } as AnyStructure
+      const cu_overfull_split = {
+        ...disordered,
+        sites: [
+          {
+            ...site,
+            species: [
+              { element: `Cu`, occu: 0.8, oxidation_state: 1 },
+              { element: `Cu`, occu: 0.8 },
+            ],
+          },
+        ],
+      } as AnyStructure
       it.each([
         [`an overfull site`, cu(1.5), [`Cu 2.50000000 2.50000000 2.50000000 1.5`]],
+        // one element past full only as a sum (no charge column: not every species has one)
+        [
+          `a site overfull over two species`,
+          cu_overfull_split,
+          Array(2).fill(`Cu 2.50000000 2.50000000 2.50000000 0.8`),
+        ],
         [
           `a zero-occupancy species`,
           with_zero_au,

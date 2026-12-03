@@ -1937,9 +1937,15 @@ describe(`XYZ`, () => {
   // Text header values (an ICSD id, a formula, ASE's config_type) are frame metadata and the
   // plot row's labels on every path, and trajectory export writes them back
   it(`keeps text header values as frame metadata and row labels`, async () => {
-    const comment = `${occu_comment} icsd_id=icsd_000001 formula="Cr4 Te8 O22" config_type='bulk' note: free prose time=1,2 elapsed=0.5ps energy=nan E=-3`
+    const comment = `${occu_comment} icsd_id=icsd_000001 formula="Cr4 Te8 O22" config_type='bulk' constructor=ase note: free prose time=1,2 elapsed=0.5ps energy=nan E=-3`
     const frame = xyz_frame([`Cr 0 0 0 1`], comment)
-    const labels = { icsd_id: `icsd_000001`, formula: `Cr4 Te8 O22`, config_type: `bulk` }
+    // `constructor`: a key every object inherits is a key like any other
+    const labels = {
+      icsd_id: `icsd_000001`,
+      formula: `Cr4 Te8 O22`,
+      config_type: `bulk`,
+      constructor: `ase`,
+    }
     for (const index_above_bytes of [Infinity, 0]) {
       const run = await open(`${frame}\n${frame}`, `labels.extxyz`, { index_above_bytes })
       await run.properties.done

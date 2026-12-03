@@ -24,9 +24,9 @@
     poscar_export_unavailable_reason,
     XYZ_DISORDER_NOTE,
     xyz_export_unavailable_reason,
+    xyz_writes_occu,
   } from '#lib/structure/export.ts'
   import type { AnyStructure } from '#lib/structure/index.ts'
-  import { is_disordered_site } from '#lib/structure/partial-occupancy.ts'
   import type { TrajectoryRun } from '#lib/trajectory/index.ts'
   import type { TrajectoryFrameResolver } from '#lib/trajectory/file-export.ts'
   import {
@@ -150,8 +150,8 @@
   const show_xyz_note = $derived(
     export_pane_open &&
       !xyz_reason &&
-      [run?.preview.structure, current_structure].some((structure) =>
-        structure?.sites.some(is_disordered_site),
+      [run?.preview.structure, current_structure].some(
+        (structure) => structure && xyz_writes_occu(structure),
       ),
   )
 

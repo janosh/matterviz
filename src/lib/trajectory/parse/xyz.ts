@@ -318,14 +318,14 @@ export function parse_xyz_comment_metadata(comment: string): {
       if (signal) signals[lower] = signal
       // else text (`icsd_id=icsd_000001`, `formula="Cr4 Te8 O22"`, ASE's `config_type`),
       // only from `=` pairs: a `key: text` pair is as likely free prose (`written by: ...`)
-      else if (groups.sep === `=` && is_text_label(raw) && !(lower in labels))
+      else if (groups.sep === `=` && is_text_label(raw) && !Object.hasOwn(labels, lower))
         labels[lower] = raw
       continue
     }
     // Lowercase, so `Free_Energy=` and `free_energy=` are one series, not two half-populated
     const canonical = METADATA_KEY_ALIASES[lower] ?? lower
     // leftmost wins
-    if (canonical in properties || canonical in flags) continue
+    if (Object.hasOwn(properties, canonical) || Object.hasOwn(flags, canonical)) continue
     if (typeof value === `boolean`) flags[canonical] = value
     else properties[canonical] = value
   }
@@ -392,7 +392,7 @@ function parse_xyz_atom_lines(
   site_properties: Record<string, unknown>[]
   // the raw species token of each kept atom read off a label (`O1` -> O), else undefined
   labels: (string | undefined)[]
-  // each site's species when the frame declares `occu`, else null (one fully occupied atom)
+  // each site's species when the frame holds `occu` or charges, else null (one full atom each)
   species: Site[`species`][] | null
 } {
   const { atomic_number_col, symbol_col, pos_col, forces_col, min_cols, layout, spec_error } =
@@ -672,8 +672,8 @@ const PLAIN_XYZ_COLUMNS = new Set([`species`, `pos`, `forces`, `force`, `occu`])
 // record, label or per-atom array (1k atoms: 0.65 -> 0.22 ms per frame). An `occu` column
 // qualifies while every site is ordered (occu exactly 1, no line co-located with the one
 // before). Other layouts, frames with an unrecognised or integer species, and disordered
-// frames return null: they take build_xyz_frame,
-// whose frame a caller either encodes or uses as it is (a plot row needs no numeric frame).
+// frames return null: they take build_xyz_frame, whose frame a caller either encodes or uses
+// as it is (a plot row needs no numeric frame).
 export function read_xyz_frame(
   lines: TextLines,
   frame: XyzFrameSpec,
