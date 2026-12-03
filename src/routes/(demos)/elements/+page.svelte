@@ -2,11 +2,11 @@
   import SubpageGrid from 'svelte-widgets/SubpageGrid.svelte'
   import {
     Atom,
-    ElectronShells,
+    AtomVariant,
+    ChartPie,
     Filter,
     PaletteSwatch,
     PeriodicTable,
-    PieChart,
     Subscript,
   } from 'svelte-widgets/icons'
   import { to_subpages } from '#site/overview.ts'
@@ -16,10 +16,10 @@
     [`/periodic-table`, `Periodic Table`, PeriodicTable, `Heatmap periodic table of element properties, with multi-value tiles, inset plots and hover details.`],
     [`/hydrogen`, `Element Pages`, Atom, `A page per element, from hydrogen to oganesson, with its photo, Bohr model, properties and trends across the table.`],
     [`/periodic-table/element-colors`, `Element Color Schemes`, PaletteSwatch, `Compare the Jmol, VESTA, alloy and other element color palettes side by side on the periodic table.`],
-    [`/composition`, `Chemical Composition`, PieChart, `Pie, bubble and bar charts of a composition, colored by element, with label, amount and size controls.`],
+    [`/composition`, `Chemical Composition`, ChartPie, `Pie, bubble and bar charts of a composition, colored by element, with label, amount and size controls.`],
     [`/composition/formula`, `Chemical Formula`, Subscript, `Formulas with colored element symbols, subscripts and oxidation states, parsed from nested, hydrate or charged notation.`],
     [`/composition/formula-filter`, `Formula Filter`, Filter, `Search input that infers exact formula, chemical system or element subset matching from what you type.`],
-    [`/bohr-atoms`, `Bohr Atoms`, ElectronShells, `Bohr models of every element with orbiting electrons arranged in their shells.`],
+    [`/bohr-atoms`, `Bohr Atoms`, AtomVariant, `Bohr models of every element with orbiting electrons arranged in their shells.`],
   ])
 </script>
 

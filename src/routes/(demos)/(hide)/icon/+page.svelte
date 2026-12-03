@@ -8,7 +8,10 @@
   import Usage from './usage.md'
 
   // Every glyph, loaded by +page.ts without pinning them all into the shared icons module
-  let { data }: { data: { icons: Record<string, IconData> } } = $props()
+  let {
+    data,
+  }: { data: { icons: Record<string, IconData>; aliases: Record<string, string[]> } } =
+    $props()
 
   let filter_text = $state(``)
   // dev SSR keeps export order but browsers sort namespace keys: sort so both render alike
@@ -18,7 +21,14 @@
   const icon_svg = (entry: IconData): string => entry.d ?? entry.markup
 
   let filtered_icons = $derived(
-    icon_entries.filter(([name]) => !filter_text || fuzzy_match(filter_text, name)),
+    icon_entries.filter(
+      ([name]) =>
+        !filter_text ||
+        fuzzy_match(filter_text, name) ||
+        data.aliases[name]?.some((alias) =>
+          alias.toLowerCase().includes(filter_text.toLowerCase()),
+        ),
+    ),
   )
 </script>
 
@@ -38,7 +48,11 @@
 <div class="controls">
   <label>
     <Icon icon={Search} style="font-size: 1.2em" />
-    <input type="text" placeholder="Filter icons (fuzzy search)..." bind:value={filter_text} />
+    <input
+      type="text"
+      placeholder="Filter icons by name or use, e.g. Brillouin zone..."
+      bind:value={filter_text}
+    />
   </label>
   <span class="count">
     {filtered_icons.length} / {icon_entries.length} icons
@@ -69,6 +83,7 @@
       >
         <code>{icon_name}</code>
       </button>
+      <small class="aka">{data.aliases[icon_name]?.join(`, `)}</small>
     </div>
   {/each}
 </div>
@@ -120,14 +135,14 @@
   .icon-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-    grid-template-rows: repeat(auto-fill, auto auto);
+    grid-template-rows: repeat(auto-fill, auto auto auto);
     gap: 8pt;
     margin-block: 1em;
   }
   .icon-card {
     display: grid;
     grid-template-rows: subgrid;
-    grid-row: span 2;
+    grid-row: span 3;
     justify-items: center;
     padding: 6pt;
     border-radius: 6pt;
@@ -171,6 +186,12 @@
   }
   .icon-card :is(.svg-btn:hover, .name-btn:hover code) {
     background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+  .aka {
+    font-size: max(0.7em, 11px);
+    line-height: 1.2;
+    text-align: center;
+    opacity: 0.6;
   }
   .no-results {
     display: flex;

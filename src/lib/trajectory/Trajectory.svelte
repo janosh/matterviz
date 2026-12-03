@@ -31,11 +31,11 @@
   import {
     Atom,
     Auto,
+    ScatterPlot as ScatterPlotIcon,
     Check,
+    TwoColumns,
     Database,
     Graph,
-    ScatterPlot as ScatterPlotIcon,
-    TwoColumns,
   } from 'svelte-widgets/icons'
   import { clamp, html_to_text, to_error, value_key } from 'svelte-widgets/utils'
   import {

@@ -24,8 +24,8 @@
   import {
     ArrowUp,
     Atom,
+    AtomVariant,
     Circle,
-    ElectronShells,
     Gas,
     Info,
     Liquid,
@@ -64,7 +64,7 @@
     'First Ionization Energy': ArrowUp,
     'Ionization Energies': ArrowUp,
     'Melting Point': Liquid,
-    'Number of Shells': ElectronShells,
+    'Number of Shells': AtomVariant,
     'Specific Heat': ArrowUp,
     Density: Scale,
     Electronegativity: Atom,

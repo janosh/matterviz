@@ -17,13 +17,13 @@
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
   import {
-    HeatmapTable as HeatmapTableIcon,
-    BrillouinZone,
-    Close,
-    Grid2x2,
     HeatmapMatrix,
-    Reset,
+    Close,
     TwoColumns,
+    BrillouinZone,
+    Reset,
+    HeatmapTable as HeatmapTableIcon,
+    ViewGrid,
   } from 'svelte-widgets/icons'
   import type SiteTable from './SiteTable.svelte'
   import { DOCKED_SCROLL_STYLE, has_site_data, load_site_table } from './site-table.ts'
@@ -145,7 +145,7 @@
   const MULTI_VIEW_MIN_PANE = { width: 300, height: 200, gap: 1 }
   const STRUCTURE_LAYOUTS = {
     single: { mode: `single`, icon: BrillouinZone, label: `3D single view` },
-    multi: { mode: `multi`, icon: Grid2x2, label: `3D multi-view grid` },
+    multi: { mode: `multi`, icon: ViewGrid, label: `3D multi-view grid` },
     slice: { mode: `slice`, icon: HeatmapMatrix, label: `2D cross-section` },
     split: { mode: `split`, icon: TwoColumns, label: `3D + 2D cross-section` },
   } as const

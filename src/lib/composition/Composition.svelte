@@ -7,12 +7,12 @@
   import { copy_text } from 'svelte-widgets/browser'
   import type { CmdAction, CmdSection, IconData } from 'svelte-widgets'
   import {
-    BarPlot,
     Braces,
+    BarPlot,
     BubblePlot,
+    ChartPie as PieIcon,
     Download,
     Molecule,
-    PieChart as PieIcon,
   } from 'svelte-widgets/icons'
   import { figure_sources } from '#lib/io/export.ts'
   import { type CompositionChartProps, MISSING_ELEMENT_COLOR } from './chart.ts'

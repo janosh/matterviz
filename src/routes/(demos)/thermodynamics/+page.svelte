@@ -1,5 +1,6 @@
 <script lang="ts">
   import SubpageGrid from 'svelte-widgets/SubpageGrid.svelte'
+  import { MortarPestle } from 'svelte-widgets/icons'
   import {
     to_subpages,
     BinaryPhaseDiagramIcon,
@@ -7,7 +8,6 @@
     ConvexHullIcon,
     PourbaixIcon,
     PressureTemperatureIcon,
-    SynthesisIcon,
     TernaryTemperatureIcon,
   } from '#site/overview.ts'
 
@@ -15,7 +15,7 @@
   const subpages = to_subpages([
     [`/convex-hull`, `Convex Hulls`, ConvexHullIcon, `Binary, ternary and quaternary formation-energy hulls with stability coloring, highlighted entries and a statistics panel.`],
     [`/convex-hull/chempot-diagram`, `Chemical Potential Diagram`, ChemPotIcon, `Stability domains of every phase in chemical-potential space, in 2D for binaries and 3D for ternaries.`],
-    [`/convex-hull/synthesis-planning`, `Synthesis Planner`, SynthesisIcon, `Rank precursor routes by driving force and selectivity, and see how temperature and gas pressure shift them.`],
+    [`/convex-hull/synthesis-planning`, `Synthesis Planner`, MortarPestle, `Rank precursor routes by driving force and selectivity, and see how temperature and gas pressure shift them.`],
     [`/phase-diagram`, `Binary Phase Diagram`, BinaryPhaseDiagramIcon, `Isobaric temperature–composition diagrams from JSON, SVG or CALPHAD .tdb files, with tie-lines and lever-rule readouts.`],
     [`/phase-diagram/ternary`, `Ternary T–x Phase Diagram`, TernaryTemperatureIcon, `Ternary stability landscapes swept over temperature from Gibbs energies, with exactly located phase transitions.`],
     [`/phase-diagram/pressure-temperature`, `Pressure–Temperature`, PressureTemperatureIcon, `Single-component P–T diagrams with stability fields, coexistence lines, triple and critical points and their uncertainties.`],

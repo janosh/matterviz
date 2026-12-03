@@ -6,7 +6,7 @@
   import { trajectory_files } from '#site/trajectories.ts'
   import CopyButton from 'svelte-widgets/CopyButton.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
-  import { NPM, Python, VSCode } from 'svelte-widgets/icons'
+  import { NPM, OpenVSX, Python, VSCode } from 'svelte-widgets/icons'
   import { tooltip } from 'svelte-widgets/attachments'
 
   const default_trajectory_file = `Cr0.25Fe0.25Co0.25Ni0.25-mace-omat-qha.xyz.gz`
@@ -17,11 +17,6 @@
   let structure_filenames = $state([...structure_pair])
   const vscode_ext_url = `https://marketplace.visualstudio.com/items?itemName=Janosh.matterviz`
   const open_vsx_ext_url = `https://open-vsx.org/extension/janosh/matterviz`
-  // simple-icons:openvsx (not in svelte-widgets/icons yet)
-  const OpenVSX = {
-    viewBox: `0 0 24 24`,
-    d: `M3.12 0h8.86l4.421 7.667H7.56Zm3.892 8.685h8.86l-4.42 7.648h-8.86Zm9.976 0l4.42 7.648L16.988 24l-4.42-7.667Z`,
-  }
 
   const load_structure_picker = async () => {
     const [{ default: FilePicker }, { structure_files }, { molecule_files }] =

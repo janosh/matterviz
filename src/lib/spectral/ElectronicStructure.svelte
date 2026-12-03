@@ -62,14 +62,14 @@
   import Icon from 'svelte-widgets/Icon.svelte'
   import {
     Atom,
-    BandStructure,
     DensityOfStates,
-    FermiSurface as FermiSurfaceIcon,
-    Grid2x2,
-    LinePlot,
+    ChartLine,
+    BandStructure,
+    CosineWave,
     LinkOff,
     LinkVariant,
-    Phonons,
+    FermiSurface as FermiSurfaceIcon,
+    ViewGrid,
   } from 'svelte-widgets/icons'
   import SplitPane from 'svelte-widgets/SplitPane.svelte'
   import TaskStatus from 'svelte-widgets/TaskStatus.svelte'
@@ -117,8 +117,8 @@
     { pane: `fermi`, icon: FermiSurfaceIcon, label: `Fermi surface` },
     { pane: `bands`, icon: BandStructure, label: `Band structure` },
     { pane: `dos`, icon: DensityOfStates, label: `Density of states` },
-    { pane: `phonon`, icon: Phonons, label: `Phonon spectra` },
-    { pane: `trends`, icon: LinePlot, label: `Sweep descriptors` },
+    { pane: `phonon`, icon: CosineWave, label: `Phonon spectra` },
+    { pane: `trends`, icon: ChartLine, label: `Sweep descriptors` },
   ] as const
   const PANE_IDS = PANES.map(({ pane }) => pane)
   // Beside each other, the divider keeps bands and DOS this wide (px), room for their axes
@@ -992,7 +992,7 @@
       {#if controls_config.visible(`panes`)}
         <ToolbarMenu label="Shown panes" class="panes-menu">
           {#snippet button()}
-            <Icon icon={Grid2x2} />
+            <Icon icon={ViewGrid} />
           {/snippet}
           {#each PANES as { pane, icon, label } (pane)}
             {#if pane !== `trends` || sweep?.descriptors?.length}
