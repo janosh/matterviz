@@ -25,7 +25,7 @@ import { mount_scene } from '../scene/mount.ts'
 import { brighten_hex } from '#lib/scene/index.ts'
 import * as extras from '@threlte/extras'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
-import type { BufferGeometry, Object3D, SphereGeometry } from 'three/webgpu'
+import type { BufferGeometry, Object3D } from 'three/webgpu'
 import {
   ClippingGroup,
   EdgesGeometry,
@@ -37,6 +37,7 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  SphereGeometry,
   SRGBColorSpace,
   Vector3,
 } from 'three/webgpu'
@@ -47,6 +48,7 @@ import type * as colors from '#lib/colors/index.ts'
 import { tooltip_paint } from '#lib/colors/index.ts'
 import {
   afterEach,
+  assert,
   beforeEach,
   describe,
   expect,
@@ -500,7 +502,9 @@ test(`ScatterPlot3DScene keeps data in the box, idles, and hovers in data coordi
   const marker_radius = new Vector3().setFromMatrixScale(marker_matrix).x
   expect(halo?.scale.x).toBeCloseTo(1.04 * marker_radius, 12)
   expect(halo?.geometry).toBe(instances().geometry)
-  const { widthSegments, heightSegments } = (instances().geometry as SphereGeometry).parameters
+  const { geometry } = instances()
+  assert(geometry instanceof SphereGeometry)
+  const { widthSegments, heightSegments } = geometry.parameters
   expect([widthSegments, heightSegments]).toEqual([32, 32])
   // outgrowing the mesh's capacity swaps in a larger one and renders again, and the
   // tooltip follows the same logical point to its new values

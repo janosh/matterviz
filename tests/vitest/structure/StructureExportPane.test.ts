@@ -12,7 +12,7 @@ import StructureExportPane from '#lib/structure/StructureExportPane.svelte'
 import * as export_funcs from '#lib/structure/export.ts'
 import { mount, tick, type ComponentProps } from 'svelte'
 import { fromStore, writable } from 'svelte/store'
-import { type Scene, type WebGPURenderer, PerspectiveCamera, Vector3 } from 'three/webgpu'
+import { type WebGPURenderer, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { doc_query, mock_canvas_context, set_input } from '../setup.ts'
 import { simple_structure } from '../test-fixtures.ts'
@@ -62,7 +62,7 @@ vi.mock(`#lib/scene/export.ts`, () => ({
 
 describe(`StructureExportPane`, () => {
   let wrapper_div: HTMLDivElement
-  const mock_scene = {} as Scene
+  const mock_scene = new Scene()
 
   beforeEach(() => {
     wrapper_div = document.createElement(`div`)

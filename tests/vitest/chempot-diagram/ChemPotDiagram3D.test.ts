@@ -309,8 +309,12 @@ test(`keyboard walks the domains and Enter pins`, async () => {
   // the bounding box (#666 lines): 12 distinct edges between 8 corners, each along one axis
   const box = scene
     .getObjectsByProperty(`type`, `LineSegments`)
-    .map((obj) => obj as THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>)
-    .find(({ material }) => material.color.getHexString() === `666666`)
+    .find(
+      (obj): obj is THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial> =>
+        obj instanceof THREE.LineSegments &&
+        obj.material instanceof THREE.LineBasicMaterial &&
+        obj.material.color.getHexString() === `666666`,
+    )
   const coords = [...(box?.geometry.getAttribute(`position`).array ?? [])]
   const edges = Array.from({ length: coords.length / 6 }, (_, idx) =>
     [0, 3].map((end) => coords.slice(6 * idx + end, 6 * idx + end + 3)),

@@ -10,7 +10,7 @@ import type { ShowSymmetryKinds, SymmetryElement } from '#lib/symmetry/index.ts'
 import { SYM_ELEM_COLORS, tile_symmetry_elements } from '#lib/symmetry/symmetry-elements.ts'
 import type { LatticePlane } from '#lib/structure/lattice-planes.ts'
 import { flushSync, mount, unmount } from 'svelte'
-import { type BufferGeometry, Vector3 } from 'three/webgpu'
+import { BufferGeometry, Vector3 } from 'three/webgpu'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { threlte_stub } from '../isosurface/threlte-stub.ts'
 
@@ -191,7 +191,8 @@ test.each([
     const geometries = () =>
       threlte_stub.nodes
         .flatMap((node, idx) => {
-          if (!node.props.geometry) return []
+          const { geometry: plane_geometry } = node.props
+          if (!(plane_geometry instanceof BufferGeometry)) return []
           const color = threlte_stub.nodes[idx + 1]?.props.color
           const rank =
             node.tag === `LineSegments`
@@ -201,7 +202,7 @@ test.each([
                 : color === SYM_ELEM_COLORS.mirror || color === SYM_ELEM_COLORS.glide
                   ? 1
                   : 0
-          return [{ geometry: node.props.geometry as BufferGeometry, rank }]
+          return [{ geometry: plane_geometry, rank }]
         })
         .toSorted((left, right) => left.rank - right.rank)
         .map(({ geometry: item }) => item)

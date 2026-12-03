@@ -2,7 +2,7 @@ import { renderer_registry, scene_registry } from '#lib/io/export.ts'
 import { camera_flight_registry } from '#lib/scene/camera-flight.ts'
 import CameraFlightPane from '#lib/scene/CameraFlightPane.svelte'
 import { mount, tick, unmount } from 'svelte'
-import { type Scene, type WebGPURenderer, PerspectiveCamera } from 'three/webgpu'
+import { type WebGPURenderer, PerspectiveCamera, Scene } from 'three/webgpu'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { doc_query, mock_canvas_context } from '../setup.ts'
 import { flight_controller } from './mount.ts'
@@ -17,7 +17,7 @@ test(`numbers the MD frame caption from 1 and lets file drops on waypoints reach
   camera_flight_registry.set(canvas, flight_controller(camera))
   const renderer = { init: async () => {}, render: vi.fn() }
   renderer_registry.set(canvas, renderer as unknown as WebGPURenderer)
-  scene_registry.set(canvas, { scene: {} as Scene, camera })
+  scene_registry.set(canvas, { scene: new Scene(), camera })
   const timeline = { start: 0, end: 9, current: 4, prepare: async () => {} }
   const props = { open: true, canvas, timeline, on_export: vi.fn() }
   const pane = mount(CameraFlightPane, {

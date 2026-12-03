@@ -20,7 +20,7 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three/webgpu'
-import { describe, expect, test, vi } from 'vite-plus/test'
+import { assert, describe, expect, test, vi } from 'vite-plus/test'
 
 const make_site = (species: Site[`species`], xyz: Vec3, label: string): Site => ({
   species,
@@ -306,7 +306,8 @@ describe(`PartialAtoms`, () => {
     track()
     expect(disposals.get(kept.geometry)).toHaveBeenCalledOnce()
     const [rebuilt] = meshes(partial)
-    expect((rebuilt.geometry as SphereGeometry).parameters.widthSegments).toBe(20)
+    assert(rebuilt.geometry instanceof SphereGeometry)
+    expect(rebuilt.geometry.parameters.widthSegments).toBe(20)
     partial.dispose()
     expect(partial.children).toEqual([])
     for (const spy of disposals.values()) expect(spy).toHaveBeenCalledOnce()
