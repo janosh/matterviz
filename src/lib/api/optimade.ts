@@ -21,6 +21,8 @@ export interface OptimadeStructure {
       mass?: number[]
       original_name?: string
     }[]
+    // groups of correlated sites: each group is present with its probability, never together
+    assemblies?: { sites_in_groups: number[][]; group_probabilities: number[] }[] | null
     n_sites?: number
     last_modified?: string
     immutable_id?: string
