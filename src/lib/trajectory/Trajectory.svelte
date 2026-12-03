@@ -2396,7 +2396,7 @@
       <h3>Load Trajectory</h3>
       {#if allow_file_drop}
         <FileInput
-          label="Choose trajectory file"
+          labels={{ choose: `Choose trajectory file` }}
           ondrop={(event) => event.stopPropagation()}
           on_files={(files) => {
             const input = files[0]

@@ -120,9 +120,12 @@
   {load_pagefind}
   navigate={(url) => goto(url)}
   strip_html_suffix
-  aria_label="Search the MatterViz site"
-  placeholder="Search pages and commands..."
-  no_matching_options_msg="No matches"
+  labels={{
+    menu: `Search the MatterViz site`,
+    search: `Search the MatterViz site`,
+    search_placeholder: `Search pages and commands...`,
+    no_matches: `No matches`,
+  }}
   max_options={12}
   dialog_props={{
     class: `site-search-dialog`,

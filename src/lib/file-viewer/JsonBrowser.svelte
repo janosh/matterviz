@@ -1,8 +1,8 @@
 <script lang="ts">
   import { pick_contrast_color } from 'svelte-widgets/attachments'
   import { contrast_text_color, resolve_backdrop } from '#lib/colors/index.ts'
-  import { format_path, resolve_path } from 'svelte-widgets/json-tree/path'
-  import { relative_path_segments } from 'svelte-widgets/json-tree/utils'
+  import { format_path } from 'svelte-widgets/json-tree/path'
+  import { get_value_at_path, relative_path_segments } from 'svelte-widgets/json-tree/utils'
   import { plural } from '#lib/labels.ts'
   import JsonTree from 'svelte-widgets/JsonTree.svelte'
   import PaneDivider from 'svelte-widgets/SplitPane.svelte'
@@ -110,7 +110,7 @@
     if (typeof raw_path !== `string`) return null
     if (typeof detected_type !== `string` || !(detected_type in TYPE_LABELS)) return null
     const data_path = strip_type_suffix(raw_path)
-    const val = resolve_path(value, data_path)
+    const val = get_value_at_path(value, data_path)
     if (val === undefined) return null
     return { data_path, detected_type: detected_type as RenderableType, val }
   }

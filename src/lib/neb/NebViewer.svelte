@@ -338,7 +338,7 @@
         visible={controls_config.visible}
         {playback}
         item_name="image"
-        play_title={playback.is_playing ? `Pause` : `Play along the path`}
+        labels={{ play: `Play along the path` }}
         aria_label="NEB image"
         aria_valuetext={image_caption}
         disable_step_while_playing={false}
