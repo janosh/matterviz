@@ -65,7 +65,7 @@
     DensityOfStates,
     ChartLine,
     BandStructure,
-    CosineWave,
+    Phonons,
     LinkOff,
     LinkVariant,
     FermiSurface as FermiSurfaceIcon,
@@ -117,7 +117,7 @@
     { pane: `fermi`, icon: FermiSurfaceIcon, label: `Fermi surface` },
     { pane: `bands`, icon: BandStructure, label: `Band structure` },
     { pane: `dos`, icon: DensityOfStates, label: `Density of states` },
-    { pane: `phonon`, icon: CosineWave, label: `Phonon spectra` },
+    { pane: `phonon`, icon: Phonons, label: `Phonon spectra` },
     { pane: `trends`, icon: ChartLine, label: `Sweep descriptors` },
   ] as const
   const PANE_IDS = PANES.map(({ pane }) => pane)
