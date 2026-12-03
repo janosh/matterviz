@@ -41,19 +41,8 @@ describe.skipIf(!deps_dir)(`custom-elements guide snippets`, () => {
 
   test(`the React snippet type-checks against the built package`, () => {
     const [tsx] = code_blocks(`tsx`)
-    // what the guide tells TSX users to declare for the mv-* tags
-    const tags = `import type { DetailedHTMLProps, HTMLAttributes } from 'react'
-declare module 'react' {
-  namespace JSX {
-    interface IntrinsicElements {
-      'mv-structure': DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & {
-        source?: string
-        show_controls?: boolean
-      }
-    }
-  }
-}`
-    const files = [`${deps_dir}/guide-snippet.tsx`, `${deps_dir}/mv-tags.d.ts`]
+    const [tags] = code_blocks(`ts`) // the guide's JSX.IntrinsicElements declaration
+    const files = [`${deps_dir}/guide-snippet.tsx`, `${deps_dir}/mv-tags.ts`] // .ts, not .d.ts: skipLibCheck would skip it
     writeFileSync(files[0], tsx)
     writeFileSync(files[1], tags)
     const program = ts.createProgram(files, {

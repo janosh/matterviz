@@ -104,4 +104,21 @@ export default function StructureEmbed() {
 }
 ```
 
-React 18 and older pass every value as a string attribute: set objects through the ref as well. In TSX, declare the `mv-*` tags in `JSX.IntrinsicElements`. The bundle needs a browser (`document`, `customElements`), so with server rendering (Next.js, Nuxt) import it on the client only, e.g. `useEffect(() => void import('matterviz/elements'), [])`.
+React 18 and older pass every value as a string attribute: set objects through the ref as well. In TSX, declare the `mv-*` tags you use in `JSX.IntrinsicElements`, e.g. in a `.d.ts` file:
+
+```ts
+import type { DetailedHTMLProps, HTMLAttributes } from 'react'
+
+declare module 'react' {
+  namespace JSX {
+    interface IntrinsicElements {
+      'mv-structure': DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & {
+        source?: string
+        show_controls?: boolean
+      }
+    }
+  }
+}
+```
+
+The bundle needs a browser (`document`, `customElements`), so with server rendering (Next.js, Nuxt) import it on the client only, e.g. `useEffect(() => void import('matterviz/elements'), [])`.

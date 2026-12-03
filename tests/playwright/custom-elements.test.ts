@@ -377,14 +377,14 @@ test.describe(`custom-element bundle`, () => {
         .poll(() => element.evaluate((node) => Reflect.get(node, `trajectory`)?.frame_count))
         .toBe(20)
       // same-origin: the parse worker starts from its own URL. Cross-origin: never from its URL
-      // (browsers refuse that) but from a blob: shim, next to check_blob_workers' blob: probe
+      // (browsers refuse that) but from a same-origin blob: shim
       const parse_workers = workers.filter((url) =>
         url.startsWith(`${origin}/assets/parse-worker-`),
       )
       const blob_workers = workers.filter((url) => url.startsWith(`blob:${page_origin}/`))
       if (cross_origin) {
         expect(parse_workers).toEqual([])
-        expect(blob_workers.length).toBeGreaterThanOrEqual(2)
+        expect(blob_workers.length).toBeGreaterThan(0)
       } else expect(parse_workers.length).toBeGreaterThan(0)
       expect(fallbacks).toEqual([])
     })

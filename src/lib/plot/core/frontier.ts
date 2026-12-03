@@ -38,13 +38,15 @@ export const running_best_indices = (points: readonly Point[], better: Better): 
 
 // Step line tracing the running best: flat at each record's y, stepping up (or down) at
 // the next record's x, extended to end_x (e.g. today on a time axis) so the current best
-// reads as still standing. Null without points.
+// reads as still standing. Null without a segment to draw (no points, or one record that
+// end_x doesn't extend), like pareto_staircase.
 export const running_best_line = (
   points: readonly Point[],
   better: Better,
   end_x: number,
 ): Line | null => {
-  assert_finite([...points, { x: end_x, y: 0 }])
+  assert_finite(points)
+  if (!Number.isFinite(end_x)) throw new RangeError(`end_x must be finite: ${end_x}`)
   const records = running_best_indices(points, better).map((idx) => points[idx])
   if (records.length === 0) return null
   const line: Line = { x: [], y: [] }
@@ -61,7 +63,7 @@ export const running_best_line = (
     line.x.push(end_x)
     line.y.push(last.y)
   }
-  return line
+  return line.x.length < 2 ? null : line
 }
 
 // Non-dominated staircase for two directed axes: the points no other point beats (at
