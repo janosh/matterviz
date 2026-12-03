@@ -84,6 +84,7 @@ export { default as StructureScene } from './StructureScene.svelte'
 export { default as StructureViewport } from './StructureViewport.svelte'
 export { default as TrajectoryLines } from './TrajectoryLines.svelte'
 export type * from './trajectory-lines.ts'
+export * from './order-disorder.ts'
 export * from './supercell.ts'
 export * from './validation.ts'
 

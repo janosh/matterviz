@@ -35,7 +35,7 @@
   import ViewerError from '#lib/layout/ViewerError.svelte'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
   import { ToastStore } from 'svelte-widgets/toast-queue'
-  import { parse_warnings_notice } from '#lib/labels.ts'
+  import { parse_warnings_notice, plural } from '#lib/labels.ts'
   import { chain_handlers, clamp, to_error } from 'svelte-widgets/utils'
   import { is_editable_event_target, shortcut_attrs } from 'svelte-widgets/shortcuts'
   import { key_walk_root, wheel_zoom_gate, webgpu_available } from '#lib/scene/index.ts'
@@ -100,6 +100,7 @@
   import CellSelect from './CellSelect.svelte'
   import type { DisplacementSummary } from './measure.ts'
   import { StructureSession } from './session.svelte.ts'
+  import { order_disordered_structure } from './order-disorder.ts'
   import StructureControls from './StructureControls.svelte'
   import StructureEditToolbar from './StructureEditToolbar.svelte'
   import StructureExportPane from './StructureExportPane.svelte'
@@ -167,6 +168,7 @@
     multi_view = $bindable(false),
     views = DEFAULT_STRUCTURE_VIEWS,
     enable_measure_mode = true,
+    enable_order_disorder = true,
     measure_mode = $bindable<MeasureMode>(`distance`),
     bond_edit_mode = $bindable<BondEditMode>(`add`),
     bond_edit_order = $bindable<BondOrder>(1),
@@ -274,6 +276,9 @@
     views?: StructureView[]
     // Offer the measure-mode control (distances, angles, dihedrals, bond and atom editing).
     enable_measure_mode?: boolean
+    // Offer sampling an ordered supercell of a disordered input (Cell controls). Off where the
+    // structure is a view the host overwrites, e.g. a trajectory frame.
+    enable_order_disorder?: boolean
     // What clicking atoms does, measure distance/angle/dihedral or edit bonds/atoms.
     measure_mode?: MeasureMode
     // Whether edit-bonds mode adds or deletes bonds.
@@ -749,6 +754,17 @@
           ? original_active_volume_id
           : active_volume_id,
       volumetric_data,
+    )
+  }
+  // One seeded ordering of the input's disordered sites in a supercell, as an undoable edit
+  const order_disorder = (scaling: string, seed: number): void => {
+    const input = session.plain_input
+    if (!input || !(`lattice` in input)) throw new Error(`Ordering needs a periodic crystal`)
+    const { structure: ordered, report } = order_disordered_structure(input, scaling, seed)
+    session.replace_structure(ordered)
+    const { sites, n_vacancies, max_deviation } = report
+    show_toast(
+      `Ordered ${plural(sites.length, `disordered site`)} in a ${scaling} supercell (seed ${seed}): ${plural(n_vacancies, `vacant site`)} removed, composition off by at most ${format_num(max_deviation, `.1~%`)} per site; undo in edit-atoms mode`,
     )
   }
   // A run adopts its result's geometry as the input: one undoable edit of the raw structure
@@ -1695,6 +1711,7 @@
                 bind:fly_to_request={session.fly_to_request}
                 {persist_settings}
                 {controls_extra}
+                order_disorder={enable_order_disorder ? order_disorder : undefined}
               />
             {/if}
 

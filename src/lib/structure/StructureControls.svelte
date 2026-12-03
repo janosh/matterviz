@@ -70,6 +70,7 @@
   import { get_majority_element, read_pair_cutoffs } from '#lib/structure/bonding.ts'
   import { element_by_symbol } from '#lib/element/data.ts'
   import { is_valid_supercell_input } from '#lib/structure/supercell.ts'
+  import { has_disordered_sites } from '#lib/structure/order-disorder.ts'
   import {
     has_lattice_matrix,
     has_usable_lattice,
@@ -115,6 +116,7 @@
     pane_props = {},
     toggle_props = {},
     controls_extra,
+    order_disorder,
     ...rest
   }: Omit<ComponentProps<typeof ControlPane>, `children`> & {
     controls_open?: boolean // Control pane state
@@ -155,6 +157,9 @@
     pane_props?: PaneProps
     toggle_props?: PaneToggleProps
     controls_extra?: Snippet // host settings shown above the built-in groups
+    // Replaces the input with one ordered sampling of its disordered sites in a supercell;
+    // the row shows only with this set and disordered sites present. Throws on bad input.
+    order_disorder?: (scaling: string, seed: number) => void
   } = $props()
 
   let controls_pane = $state<HTMLDivElement | null>(null)
@@ -552,6 +557,7 @@
     polyhedra_color: `Color mode and optional uniform color for coordination polyhedra`,
     site_label_bg_hex: `Background color behind atom labels`,
     site_label_bg_opacity: `Opacity of the background behind atom labels`,
+    order_disorder: `Replace the structure with one ordered configuration in a supercell: disordered sites' copies get species in proportion to their occupancies, pooled over equivalent sites (largest-remainder rounding, vacancies removed), placed by a seeded shuffle. Random, not energy-ranked. Undo in edit-atoms mode restores the disordered input.`,
     supercell_scaling: `Repeat the unit cell along each lattice direction ("2x2x2", "3x1x2", "2"), or give a supercell matrix as 9 integers row by row, new lattice = M · lattice ("1 1 0, -1 1 0, 0 0 1")`,
     trajectory_line_elements: `Atomic species whose trajectory trails are displayed`,
     zone_axis: `Point the camera along a crystallographic direction or plane normal`,
@@ -991,6 +997,30 @@
   // Applied on Enter/blur: per keystroke, the `3` of `3x1x1` started a 27-tile build
   let supercell_draft = $derived(supercell_scaling)
   let supercell_input_valid = $derived(is_valid_supercell_input(supercell_draft))
+
+  // Ordering disordered sites: supercell and seed of the next sampling, and why the last failed
+  let order_scaling = $state(`2x2x2`)
+  let order_seed = $state(0)
+  // cleared when the structure changes, so an old failure never labels a new input
+  let order_error = $derived.by(() => {
+    void structure
+    return ``
+  })
+  let order_scaling_valid = $derived(is_valid_supercell_input(order_scaling))
+  let show_order_disorder = $derived(
+    Boolean(order_disorder) &&
+      periodic &&
+      structure !== undefined &&
+      has_disordered_sites(structure),
+  )
+  const run_order_disorder = () => {
+    try {
+      order_disorder?.(order_scaling, order_seed)
+      order_error = ``
+    } catch (exc) {
+      order_error = to_error(exc).message
+    }
+  }
 
   // Rotation is stored in radians; the sliders show degrees in [0, 360)
   const wrap_degrees = (degrees: number): number => ((degrees % 360) + 360) % 360
@@ -1580,6 +1610,42 @@
             </small>
           {/if}
           {@render setting_rows(cell_rows)}
+          {#if show_order_disorder}
+            <div class="setting" {...setting_row(`order_disorder`)}>
+              <span>Order disorder</span>
+              <span class="ctrl-pair">
+                <input
+                  type="text"
+                  bind:value={order_scaling}
+                  aria-label="Ordering supercell"
+                  aria-invalid={!order_scaling_valid}
+                  placeholder="2x2x2"
+                  autocomplete="off"
+                  spellcheck="false"
+                  style:width="5em"
+                  style:border={order_scaling_valid ? undefined : `1px dashed red`}
+                />
+                <input
+                  type="number"
+                  bind:value={order_seed}
+                  step="1"
+                  aria-label="Ordering seed"
+                  title="Seed: the same seed gives the same ordering"
+                  style:width="4em"
+                />
+                <button
+                  type="button"
+                  onclick={run_order_disorder}
+                  disabled={!order_scaling_valid || !Number.isInteger(order_seed)}
+                >
+                  Order
+                </button>
+              </span>
+            </div>
+            {#if order_error}
+              <small class="control-error">{order_error}</small>
+            {/if}
+          {/if}
         </SettingsSection>
       {/if}
     </SettingsGroup>
