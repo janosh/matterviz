@@ -559,6 +559,7 @@ describe(`controls`, () => {
     [`step`, `.step-slider`],
     [`fps`, `.fps-section`],
     [`info-pane`, `.trajectory-info-toggle`],
+    [`frames-pane`, `.trajectory-frames-toggle`],
     [`export-pane`, `.trajectory-export-toggle`],
     [`x-axis`, `.x-quantity-select`],
     [`view-mode`, `.view-mode-button`],
@@ -1543,6 +1544,7 @@ describe(`panes`, () => {
   // The structure's controls pane is this viewer's `controls`, so it pins inside Structure
   test.each([
     [`info`, `msd`, `.trajectory-info-pane`],
+    [`frames`, `export`, `.trajectory-frames-pane`],
     [`msd`, `export`, `.trajectory-msd-pane`],
     [`vacf`, `info`, `.trajectory-vacf-pane`],
     [`rdf`, `hotspots`, `.trajectory-rdf-pane`],
@@ -1573,6 +1575,63 @@ describe(`panes`, () => {
       expect(pin().getAttribute(`aria-pressed`)).toBe(`${opens_pinned}`)
     },
   )
+
+  // Only multi-frame runs list their frames; a row click pauses playback and shows the frame
+  test.each([
+    [[0], false],
+    [[0, 10, 20], true],
+  ])(`steps %j show the frames toggle: %s`, async (steps, shown) => {
+    const on_step_change = vi.fn<(data: TrajHandlerData) => void>()
+    const props = $state(
+      default_props({
+        trajectory: make_run({ steps }),
+        active_pane: null as Pane,
+        current_step_idx: 0,
+        auto_play: shown,
+        on_step_change,
+      }),
+    )
+    const target = await mount_ticked(props)
+    const toggle = target.querySelector<HTMLButtonElement>(`.trajectory-frames-toggle`)
+    expect(toggle !== null).toBe(shown)
+    if (!toggle) return
+    await fire(toggle)
+    expect(props.active_pane).toBe(`frames`)
+    const rows = query(target, `.trajectory-frames-pane`).querySelectorAll(`tbody tr td`)
+    // frame, step (recorded every 10 steps), then the energy column
+    expect(rows[0]?.textContent?.trim()).toBe(`1`)
+    await fire(
+      [
+        ...query(target, `.trajectory-frames-pane`).querySelectorAll(`tbody tr`),
+      ][2]?.querySelector(`td`),
+    )
+    expect(props.current_step_idx).toBe(2)
+    expect(on_step_change).toHaveBeenLastCalledWith({ step_idx: 2, frame_count: 3 })
+    expect(doc_query(`.play-button`).getAttribute(`aria-label`)).toBe(`Play`)
+  })
+
+  // extXYZ writes a disordered site as `occu` lines: the export pane says how other readers
+  // show them once the preview or the displayed frame has one. The frame's viewer offers no
+  // ordering: the next frame would overwrite the ordered supercell.
+  test(`the trajectory export pane notes disordered frames`, async () => {
+    const structure_props = last_props<StructureProps>(structure_component)
+    const frames = [0, 1].map((step) => make_trajectory_frame(step, 2))
+    frames[1].structure.sites[0].species = [{ element: `H`, occu: 0.5 }]
+    const props = $state(
+      default_props({
+        trajectory: trajectory_from_frames(frames),
+        active_pane: `export` as Pane,
+        current_step_idx: 0,
+      }),
+    )
+    const target = await mount_ticked(props)
+    const note_shown = () =>
+      query(target, `.info-section .export-pane`).textContent?.includes(`stacked full atoms`)
+    expect(note_shown()).toBe(false)
+    props.current_step_idx = 1
+    await vi.waitFor(() => expect(note_shown()).toBe(true))
+    expect(structure_props().enable_order_disorder).toBe(false)
+  })
 
   test(`the spectroscopy pane pauses playback and takes over the plot region`, async () => {
     const on_pause = vi.fn()

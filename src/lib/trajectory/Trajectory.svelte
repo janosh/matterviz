@@ -90,6 +90,7 @@
   import TrajectoryStructureIdPane from '#lib/structure-id/TrajectoryStructureIdPane.svelte'
   import TrajectorySpectroscopyPane from '#lib/spectral/TrajectorySpectroscopyPane.svelte'
   import TrajectoryHotspotPane from './TrajectoryHotspotPane.svelte'
+  import TrajectoryFramesPane from './TrajectoryFramesPane.svelte'
   import type { HotspotResult, HotspotMetric, HotspotCoverage } from './hotspots.ts'
   import { hotspot_display_values } from './hotspots.ts'
   import type { HotspotScale } from './hotspot-colors.ts'
@@ -174,6 +175,7 @@
   export type TrajectoryPane =
     | `controls`
     | `info`
+    | `frames`
     | `msd`
     | `vacf`
     | `rdf`
@@ -190,6 +192,7 @@
     | `step`
     | `fps`
     | `info-pane`
+    | `frames-pane`
     | `export-pane`
     | `msd-pane`
     | `vacf-pane`
@@ -357,7 +360,7 @@
     trajectory_controls?: Snippet<[ControlsProps]>
     // Extra actions beside the default playback controls.
     extra_controls?: Snippet
-    // The focused floating pane (controls, info, analyses, export); pinned ones stay beside it
+    // The focused floating pane (controls, info, frames, analyses, export); pinned ones stay beside it
     active_pane?: TrajectoryPane | null
     // The data inspector, a resizable sidebar beside the structure and plot. Not a
     // floating pane, so it stays open beside whichever pane is active. Hiding its
@@ -1773,6 +1776,25 @@
               ]}
             />
           {/if}
+          <!-- Lists the frames to find one by its text labels (an ICSD id or formula in a
+          structure collection) or properties, and jump to it -->
+          {#if total_frames > 1 && controls_config.visible(`frames-pane`)}
+            <TrajectoryFramesPane
+              run={trajectory}
+              {current_step_idx}
+              property_rows={session.property_rows}
+              properties_complete={session.properties_complete}
+              on_frame_select={(idx) => {
+                player.pause()
+                session.commit(idx)
+              }}
+              bind:pane_open={() => is_pane_open(`frames`), pane_setter(`frames`)}
+              pin={pin_of(`frames`)}
+              pane_props={{
+                style: `--pane-max-height: var(--traj-pane-max-height); --pane-width: min(40em, calc(100vw - 3em))`,
+              }}
+            />
+          {/if}
           {#if controls_config.visible(`export-pane`)}
             <TrajectoryExportPane
               bind:export_pane_open={() => is_pane_open(`export`), pane_setter(`export`)}
@@ -1781,6 +1803,7 @@
               run={trajectory}
               {wrapper}
               {current_step_idx}
+              current_structure={session.current_structure}
               filename={trajectory.provenance.filename || `trajectory`}
               on_step_change={(idx) => {
                 player.pause()
@@ -2002,6 +2025,8 @@
               // analysis on every slider event dominated small-molecule scrubbing
               analyze_symmetry: false,
               ...structure_props,
+              // the next frame would overwrite an ordered supercell
+              enable_order_disorder: false,
             }}
             // Off while worker-prepared frames play: a frame with image atoms is not the one
             // prepared, so its sites, bonds and atom records were rebuilt on the main thread

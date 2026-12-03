@@ -370,8 +370,14 @@ describe(`StructureExportPane`, () => {
   const without_abc = simple_structure.sites.map(({ abc: _abc, ...site }) => site)
   const [first_site, ...other_sites] = simple_structure.sites
   const cu_half = [{ element: `Cu` as const, occu: 0.5 }]
+  const fe_mixed_valence = [2, 3].map((oxidation_state) => ({
+    element: `Fe` as const,
+    occu: 0.5,
+    oxidation_state,
+  }))
   // Each format's eligibility reason disables its download and copy buttons, shown in the
-  // title and the aria-describedby hint; the other formats stay enabled
+  // title and the aria-describedby hint; the other formats stay enabled. A disordered site
+  // XYZ can write (as `occu` lines) adds a note on how other readers show it.
   // oxfmt-ignore
   test.each([
     { name: `no structure`, structure: undefined, disabled: [`JSON`, `XYZ`, `CIF`, `POSCAR`], reason: `No structure loaded` },
@@ -384,11 +390,17 @@ describe(`StructureExportPane`, () => {
       disabled: [`CIF`, `POSCAR`], reason: `three finite numeric components` },
     { name: `invalid xyz`, structure: { ...simple_structure, sites: simple_structure.sites.map((site) => ({ ...site, xyz: [NaN, 0, 0] })) },
       disabled: [`XYZ`], reason: `three finite numeric components` },
-    // POSCAR/XYZ hold one fully occupied element per site; CIF and JSON keep the disorder
+    // POSCAR holds one fully occupied element per site; CIF, JSON and extXYZ (`occu`) keep it
     { name: `partial occupancy`, structure: { ...simple_structure, sites: [{ ...first_site, species: cu_half }, ...other_sites] },
-      disabled: [`XYZ`, `POSCAR`], reason: `Site 1 has partial or mixed occupancy` },
-  ])(`$name disables $disabled`, ({ structure, disabled, reason }) => {
+      disabled: [`POSCAR`], reason: `Site 1 has partial or mixed occupancy`, xyz_note: true },
+    { name: `partial occupancy with invalid xyz`, structure: { ...simple_structure, sites: [{ ...first_site, species: cu_half, xyz: [NaN, 0, 0] }, ...other_sites] },
+      disabled: [`XYZ`, `POSCAR`], reason: `ite 1` }, // XYZ: `site 1` coordinates, POSCAR: `Site 1` occupancy
+    // one element over both oxidation states is one fully occupied site
+    { name: `mixed valence`, structure: { ...simple_structure, sites: [{ ...first_site, species: fe_mixed_valence }, ...other_sites] },
+      disabled: [], reason: `` },
+  ])(`$name disables $disabled`, ({ structure, disabled, reason, xyz_note = false }) => {
     mount_pane({ structure: structure as AnyStructure | undefined })
+    expect(document.body.textContent?.includes(`ASE, OVITO and VMD show stacked full atoms`)).toBe(xyz_note)
     for (const label of [`JSON`, `XYZ`, `CIF`, `POSCAR`]) {
       for (const action of [`Download`, `Copy`]) {
         const button = get_button(`${action} ${label}`)

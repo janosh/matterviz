@@ -12,6 +12,7 @@
   import type { AnyStructure } from '#lib/structure/index.ts'
   import type { SymmetryDataset } from '#lib/symmetry/analyze.ts'
   import * as exports from '#lib/structure/export.ts'
+  import { is_disordered_site } from '#lib/structure/partial-occupancy.ts'
   import { prediction_to_json, type StructureToolPrediction } from './host-tool.svelte.ts'
   import Icon from 'svelte-widgets/Icon.svelte'
   import { Camera as CameraIcon } from 'svelte-widgets/icons'
@@ -95,6 +96,14 @@
       return null
     }
   }
+
+  // Only while open: reading a numeric frame's sites builds its Site records
+  const show_xyz_note = $derived(
+    export_pane_open &&
+      structure !== undefined &&
+      structure.sites.some(is_disordered_site) &&
+      !exports.xyz_export_unavailable_reason(structure),
+  )
 
   const sections = $derived<ExportSection[]>([
     ...(prediction
@@ -190,6 +199,11 @@
     class: [`structure-export-toggle`, toggle_props?.class],
   }}
 >
+  {#snippet header()}
+    {#if show_xyz_note}
+      <small style="font-size: 0.8em; opacity: 0.75">{@html exports.XYZ_DISORDER_NOTE}</small>
+    {/if}
+  {/snippet}
   {#if prediction && (on_reset_prediction_surfaces || on_clear_prediction)}
     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
       {#if on_reset_prediction_surfaces}

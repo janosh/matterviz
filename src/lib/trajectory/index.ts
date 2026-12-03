@@ -56,6 +56,7 @@ export { default as TrajectoryAnalysisPane } from './TrajectoryAnalysisPane.svel
 export { default as TrajectoryDataInspector } from './TrajectoryDataInspector.svelte'
 export { default as TrajectoryError } from './TrajectoryError.svelte'
 export { default as TrajectoryExportPane } from './TrajectoryExportPane.svelte'
+export { default as TrajectoryFramesPane } from './TrajectoryFramesPane.svelte'
 export { default as TrajectoryInfoPane } from './TrajectoryInfoPane.svelte'
 export { full_data_extractor, structural_data_extractor } from './extract.ts'
 export type {
