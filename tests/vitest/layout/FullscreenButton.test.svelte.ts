@@ -43,19 +43,19 @@ const mount_button = (wrapper?: HTMLElement) => {
 describe(`FullscreenButton`, () => {
   test(`without a wrapper the flag is the state and every flip is reported`, async () => {
     const { state, on_change, button } = mount_button()
-    const view_box = () => button.querySelector(`svg`)?.getAttribute(`viewBox`)
+    const glyph = () => button.querySelector(`svg`)?.innerHTML
     expect(button.getAttribute(`aria-pressed`)).toBe(`false`)
     // no wrapper, so no key to advertise
     expect(button.title).toBe(`Enter fullscreen`)
     expect(button.hasAttribute(`aria-keyshortcuts`)).toBe(false)
-    const enter_view_box = view_box()
+    const enter_glyph = glyph()
     button.click()
     flushSync()
     await tick()
     expect(state.fullscreen).toBe(true)
     expect(button.getAttribute(`aria-pressed`)).toBe(`true`)
     expect(button.title).toBe(`Exit fullscreen`)
-    expect(view_box()).not.toBe(enter_view_box) // the icon swaps to the exit glyph
+    expect(glyph()).not.toBe(enter_glyph) // the icon swaps to the exit glyph
     button.click()
     flushSync()
     await tick()
