@@ -226,7 +226,9 @@
   })
 
   // shared by the explorer and the spinner that stands in for it so the page never reflows
-  const explorer_height = `height: min(720px, calc(100vh - 110px))`
+  // the floor keeps the viewer tall enough that its legend and playback bar clear the
+  // supercell control on short windows
+  const explorer_height = `height: min(720px, calc(100vh - 110px)); min-height: 640px`
   let selected_filename = $state(DEFAULT_FILENAME)
   // stays on the previous fixture while the next one downloads so the explorer never blanks
   let selected_fixture = $state.raw<ModeFixture>()
