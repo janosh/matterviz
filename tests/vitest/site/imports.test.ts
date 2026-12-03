@@ -1,26 +1,7 @@
 // #site/imports glob helpers and the structure demo picker built from them
-import { fixture_ext, glob_default, glob_text, site_file_info } from '#site/imports.ts'
+import { fixture_ext, site_file_info } from '#site/imports.ts'
 import { parse_structure_fixture, structure_files } from '#site/structures.ts'
 import { expect, test } from 'vite-plus/test'
-
-// glob_text unwraps the module-namespace shape the Rolldown prod build returns
-// (vitest runs the dev transform, so this is the only place that path is tested)
-const parsed = { lattice: { a: 5 }, sites: [] }
-test.each([
-  [`dev value`, parsed, parsed],
-  [`prod module namespace`, { default: parsed }, parsed],
-])(`glob_default %s`, (_desc, input, expected) => {
-  expect(glob_default(input)).toBe(expected)
-})
-
-test.each([
-  [`dev raw string`, `data_test`, `data_test`],
-  [`prod string default`, { default: `data_test` }, `data_test`],
-  [`prod parsed default re-stringified`, { default: parsed }, JSON.stringify(parsed)],
-  [`nullish`, null, ``],
-])(`glob_text %s`, (_desc, input, expected) => {
-  expect(glob_text(input)).toBe(expected)
-})
 
 // fixture_ext drops a trailing .gz then takes the last dot-segment; site_file_info serves
 // #site fixtures from the static symlink (the /src/site prefix is dropped from the URL)

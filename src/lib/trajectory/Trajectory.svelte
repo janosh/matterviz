@@ -30,11 +30,12 @@
   import TaskStatus from 'svelte-widgets/TaskStatus.svelte'
   import {
     Atom,
+    Auto,
+    ScatterPlot as ScatterPlotIcon,
     Check,
+    TwoColumns,
     Database,
     Graph,
-    ScatterPlot as ScatterPlotIcon,
-    TwoColumns,
   } from 'svelte-widgets/icons'
   import { clamp, html_to_text, to_error, value_key } from 'svelte-widgets/utils'
   import {
@@ -209,7 +210,7 @@
   type EventHandler = (data: TrajHandlerData) => void
 
   const DISPLAY_MODES = [
-    { mode: `auto`, icon: TwoColumns, label: `Automatic` },
+    { mode: `auto`, icon: Auto, label: `Automatic` },
     { mode: `structure`, icon: Atom, label: `Structure-only` },
     { mode: `structure+plot`, icon: TwoColumns, label: `Structure + Plot` },
     { mode: `plot`, icon: ScatterPlotIcon, label: `Plot-only` },
@@ -2395,7 +2396,7 @@
       <h3>Load Trajectory</h3>
       {#if allow_file_drop}
         <FileInput
-          label="Choose trajectory file"
+          labels={{ choose: `Choose trajectory file` }}
           ondrop={(event) => event.stopPropagation()}
           on_files={(files) => {
             const input = files[0]

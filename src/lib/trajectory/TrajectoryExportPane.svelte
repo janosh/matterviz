@@ -415,7 +415,7 @@
         spinner
         label={`Exporting ${running.label}…`}
         value={running.progress}
-        cancel_label="Cancel export"
+        labels={{ cancel: `Cancel export` }}
         on_cancel={() => running?.controller.abort()}
       />
     </div>

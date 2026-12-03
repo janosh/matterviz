@@ -491,9 +491,9 @@ export function decode_finite_frames<Frame>(
       frames.push(decode(frame_idx))
     } catch (error) {
       if (!(error instanceof Error) || frame_count === 1) throw error
-      if (
-        !(error instanceof NonFiniteFrameError || error.cause instanceof NonFiniteFrameError)
-      )
+      if (!(
+        error instanceof NonFiniteFrameError || error.cause instanceof NonFiniteFrameError
+      ))
         throw error
       skipped.push(error.message)
     }

@@ -9,7 +9,7 @@ import { DEFAULTS } from '#lib/settings.ts'
 import type { ThemeName } from '#lib/theme/index.ts'
 import { Buffer } from 'node:buffer'
 import type * as node_fs from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import type * as node_path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -110,7 +110,12 @@ const capture_commands = (): Map<string, CommandCallback> => {
 }
 
 // One shared log channel: extension.ts creates it lazily and keeps it for the session
-const mock_output_channel = vi.hoisted(() => ({ info: vi.fn(), dispose: vi.fn() }))
+const mock_output_channel = vi.hoisted(() => ({
+  info: vi.fn(),
+  warn: vi.fn(),
+  error: vi.fn(),
+  dispose: vi.fn(),
+}))
 const mock_vscode = vi.hoisted(() => ({
   window: {
     showInformationMessage: vi.fn(),
@@ -167,7 +172,6 @@ const mock_vscode = vi.hoisted(() => ({
       writeText: vi.fn(() => Promise.resolve()),
       readText: vi.fn(() => Promise.resolve(``)),
     },
-    openExternal: vi.fn((_uri: { toString: () => string }) => Promise.resolve(true)),
   },
 }))
 
@@ -591,6 +595,18 @@ describe(`MatterViz Extension`, () => {
     },
   )
 
+  test(`a file change that can't be read reports it once, with one prefix`, async () => {
+    await render_file(`/test/structure.cif`)
+    mock_vscode.workspace.fs.stat.mockRejectedValueOnce(new Error(`File not found`))
+    fire_event(mock_file_system_watcher.onDidChange)
+    await vi.waitFor(() =>
+      expect(mock_vscode.window.showErrorMessage).toHaveBeenCalledWith(
+        `Failed to reload structure.cif: File not found`,
+        `Report Bug`,
+      ),
+    )
+  })
+
   // Simultaneous opens share one read. A file change while it loads evicts the load, so the
   // re-request after fileUpdated indexes the new bytes instead of receiving the stale run. The
   // next load waits for the running one (one pass per file at a time), and a change while it
@@ -770,13 +786,13 @@ describe(`MatterViz Extension`, () => {
     [`missing run`, `/test/missing.extxyz`, 0, `No indexed trajectory is open`],
     [`unsubscribed path`, `/etc/passwd`, 0, `this panel was not opened on it`],
   ])(`request_frame reports %s`, async (label, file_path, frame_index, error) => {
-    const console_error = vi.spyOn(console, `error`).mockImplementation(() => {})
     if (label !== `unsubscribed path`) subscribe(file_path, mock_webview)
     await handle_msg(frame_msg(file_path, frame_index, `none`), mock_webview)
     // the log numbers frames from 1 like the step input
-    expect(console_error).toHaveBeenCalledWith(
-      `Failed to load frame ${frame_index + 1}:`,
-      expect.stringContaining(error),
+    expect(mock_output_channel.error).toHaveBeenCalledWith(
+      expect.stringMatching(
+        new RegExp(`^Failed to load frame ${frame_index + 1}: .*${error}`),
+      ),
     )
     expect(mock_webview.postMessage).toHaveBeenLastCalledWith({
       command: `frame_response`,
@@ -914,9 +930,13 @@ describe(`MatterViz Extension`, () => {
     expect(html).toContain(`background-color: var(--vscode-editor-background, Canvas);`)
   })
 
-  test(`error messages toast and do not log`, async () => {
+  test(`error messages toast with a Report Bug button and log as errors`, async () => {
     await handle_msg({ command: `error`, text: `Error message` }, mock_webview)
-    expect(mock_vscode.window.showErrorMessage).toHaveBeenCalledWith(`Error message`)
+    expect(mock_vscode.window.showErrorMessage).toHaveBeenCalledWith(
+      `Error message`,
+      `Report Bug`,
+    )
+    expect(mock_output_channel.error).toHaveBeenCalledWith(`Error message`)
     expect(mock_output_channel.info).not.toHaveBeenCalled()
   })
 
@@ -980,7 +1000,8 @@ describe(`MatterViz Extension`, () => {
     if (write_error)
       mock_vscode.workspace.fs.writeFile.mockRejectedValue(new Error(write_error))
     await handle_msg({ command: `saveAs`, content, filename: `test` }, mock_webview)
-    if (error) expect(mock_vscode.window.showErrorMessage).toHaveBeenCalledWith(error)
+    if (error)
+      expect(mock_vscode.window.showErrorMessage).toHaveBeenCalledWith(error, `Report Bug`)
     expect(mock_vscode.workspace.fs.writeFile).toHaveBeenCalledTimes(write_error ? 1 : 0)
   })
 
@@ -1030,54 +1051,59 @@ describe(`MatterViz Extension`, () => {
     mock_vscode.window.tabGroups.activeTabGroup.activeTab = null
     await render(mock_context)
     expect(mock_vscode.window.showErrorMessage).toHaveBeenCalledWith(
-      `Failed: No file selected. MatterViz needs an active editor to know what to render.`,
+      `No file selected. MatterViz needs an active editor to know what to render.`,
     )
   })
 
   describe(`Bug Reporting`, () => {
-    let mock_opened_document: { content: string; language: string } | null = null
     let report_bug_command: CommandCallback | null = null
     const mock_env = mock_vscode.env
 
     // every mock has to be in place before activate() registers the command
     beforeEach(() => {
-      mock_opened_document = null
+      deactivate() // empties the recent log an earlier test filled
       mock_env.appName = `Cursor`
       mock_env.remoteName = undefined
+      mock_vscode.commands.executeCommand.mockClear()
       const command_registry = capture_commands()
-      mock_vscode.workspace.openTextDocument = vi.fn(
-        (options: { content: string; language: string }) => {
-          mock_opened_document = { content: options.content, language: options.language }
-          return Promise.resolve({
-            uri: { fsPath: `/tmp/bug-report.md` },
-            getText: () => options.content,
-          })
-        },
-      )
-      mock_vscode.window.showTextDocument = vi.fn(() => Promise.resolve())
-      // no follow-up action chosen by default
-      mock_vscode.window.showInformationMessage = vi.fn(() => Promise.resolve(undefined))
       activate(mock_context)
       report_bug_command = command_registry.get(`matterviz.report_bug`) ?? null
     })
 
-    const run_report_bug = async (): Promise<string> => {
+    const open_calls = () =>
+      mock_vscode.commands.executeCommand.mock.calls.filter(
+        (args: unknown[]) => args[0] === `vscode.open`,
+      )
+    // GitHub's bug form opened with the report in its bug-report field
+    const opened_form = () => {
+      // a string: VS Code would re-encode a Uri, breaking the query
+      const href = open_calls().at(-1)?.[1]
+      expect(href).toBeTypeOf(`string`)
+      const url = new URL(String(href))
+      const { searchParams: params } = url
+      return { href, url, body: params.get(`bug-report`) ?? ``, title: params.get(`title`) }
+    }
+    const run_report_bug = async () => {
       expect(report_bug_command).not.toBeNull()
       await report_bug_command?.()
-      return mock_opened_document?.content ?? ``
+      return opened_form()
     }
 
     // rendering a file registers its watcher, which populates the report
     const start_watching = (filename: string) => render_file(`/test/${filename}`)
 
-    test(`should generate bug report with environment information`, async () => {
-      const content = await run_report_bug()
-      expect(mock_opened_document?.language).toBe(`markdown`)
+    test(`opens the prefilled bug form with environment information`, async () => {
+      const { url, body, title } = await run_report_bug()
+      expect(title).toBeNull() // from the palette there is no error to name it after
+      expect(`${url.origin}${url.pathname}`).toBe(
+        `https://github.com/janosh/matterviz/issues/new`,
+      )
+      expect(url.searchParams.get(`template`)).toBe(`bug_report.yml`)
       for (const snippet of [
+        `### What happened`,
         `### Environment`,
         `### System Resources`,
         `### Active Files & Extension State`,
-        `### Console Logs`,
         `- **Editor**: Cursor`,
         `- **MatterViz Version**: ${pkg_json.version}`,
         `- **UI Kind**: Desktop`,
@@ -1087,18 +1113,15 @@ describe(`MatterViz Extension`, () => {
         `- **Process RSS**:`,
         `- **Process Heap Used**:`,
         `- **Process Heap Total**:`,
-        `**Please check for console errors/warnings:**`,
-        `Toggle Developer Tools`,
-        `Tip: You can filter console messages`,
         `No files currently being watched/rendered.`,
-        `https://github.com/janosh/matterviz/issues`,
+        `### Recent Log\n\n\`\`\`text\n[info] MatterViz extension activated`,
       ]) {
-        expect(content).toContain(snippet)
+        expect(body).toContain(snippet)
       }
-      expect(content).toMatch(/\*\*Generated\*\*: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/)
+      expect(body).not.toContain(`### Error`)
 
       mock_env.remoteName = `ssh-remote`
-      expect(await run_report_bug()).toContain(`- **Remote Session**: Yes (ssh-remote)`)
+      expect((await run_report_bug()).body).toContain(`- **Remote Session**: Yes (ssh-remote)`)
     })
 
     test(`lists watched files with their sizes (Unknown when stat fails) and state counters`, async () => {
@@ -1112,51 +1135,106 @@ describe(`MatterViz Extension`, () => {
           ? Promise.resolve({ size: sizes[uri.fsPath], type: 1 })
           : Promise.reject(new Error(`File not found`)),
       )
-      const names = [`structure.cif`, `trajectory.traj`, `big.cif`, `error-file.cif`]
+      // & # + % would end or corrupt the query unless the whole body is encoded
+      const names = [`structure.cif`, `trajectory.traj`, `big.cif`, `a&b #1+2%.cif`]
       for (const name of names) await start_watching(name)
 
-      const content = await run_report_bug()
+      const { body } = await run_report_bug()
       const expected_sizes = [`1 KiB`, `1 MiB`, `1 GiB`, `Unknown`]
       for (const [idx, name] of names.entries()) {
-        expect(content).toContain(
-          `**${name}**\n- **Path**: \`/test/${name}\`\n- **Size**: ${expected_sizes[idx]}`,
-        )
+        expect(body).toContain(`- \`/test/${name}\` (${expected_sizes[idx]})`)
       }
-      expect(content).toContain(`- **Has Watcher**: true`)
-      expect(content).toContain(`- **Active Watchers**: 4`)
+      expect(body).toContain(`- **Active Watchers**: 4`)
       for (const counter of [
         `Active Trajectory Runs`,
         `Auto-Render Timers`,
         `Active Auto-Render Panels`,
       ])
-        expect(content).toMatch(new RegExp(`- \\*\\*${counter}\\*\\*: \\d+`))
+        expect(body).toMatch(new RegExp(`- \\*\\*${counter}\\*\\*: \\d+`))
     })
 
-    test(`follow-up actions copy the report or open GitHub issues`, async () => {
-      mock_vscode.window.showInformationMessage = vi.fn(() =>
-        Promise.resolve(`Copy to Clipboard`),
-      )
-      const content = await run_report_bug()
-      expect(mock_env.clipboard.writeText).toHaveBeenCalledWith(content)
-      expect(mock_vscode.window.showInformationMessage).toHaveBeenCalledWith(
-        `Debug information copied to clipboard!`,
-      )
-      mock_vscode.window.showInformationMessage = vi.fn(() =>
-        Promise.resolve(`Open GitHub Issues`),
-      )
-      await run_report_bug()
-      expect(mock_env.openExternal.mock.calls[0][0].toString()).toContain(
-        `https://github.com/janosh/matterviz/issues/new`,
-      )
+    test(`an error's Report Bug button names the error, its file type and stack`, async () => {
+      mock_vscode.window.showErrorMessage.mockResolvedValueOnce(`Report Bug`)
+      mock_vscode.workspace.createFileSystemWatcher.mockImplementationOnce(() => {
+        throw new Error(`watcher limit reached`)
+      })
+      await render_file(`/test/big-run.extxyz`)
+      await vi.waitFor(() => expect(open_calls()).toHaveLength(1))
+      const { body, title } = opened_form()
+      const message = `Failed to watch big-run.extxyz: watcher limit reached`
+      expect(title).toBe(`[vscode] ${message}`)
+      expect(body).toContain(`### Error\n\n${message}\n\n- **File**: \`.extxyz\`, `)
+      expect(body).toContain(`\`\`\`text\nError: watcher limit reached\n    at `)
+      expect(body).toContain(`[error] ${message}`) // the recent log has it too
     })
 
-    test(`should handle errors during report generation`, async () => {
-      mock_vscode.workspace.openTextDocument = vi.fn(() =>
-        Promise.reject(new Error(`Failed to create document`)),
+    test(`the recent log keeps the last 12 lines, truncated, without telemetry`, async () => {
+      for (let idx = 0; idx < 20; idx++)
+        await handle_msg(
+          { command: `info`, text: `line ${idx} ${`y`.repeat(300)}` },
+          mock_webview,
+        )
+      await handle_msg({ command: `info`, text: `telemetry {"kind":"x"}` }, mock_webview)
+      const log_lines = (await run_report_bug()).body.match(/^\[info\] .*$/gm) ?? []
+      expect(log_lines.map((line) => line.split(` `)[2])).toEqual(
+        Array.from({ length: 12 }, (_, idx) => `${idx + 8}`),
       )
-      await run_report_bug()
+      expect(Math.max(...log_lines.map((line) => line.length))).toBe(`[info] `.length + 200)
+    })
+
+    test(`shows the home folder as ~, whole path segments only`, async () => {
+      await render_file(`${homedir()}/data/LiFePO4.cif`)
+      await render_file(`${homedir()}2/x.cif`) // not in home: a longer name sharing its prefix
+      await handle_msg({ command: `info`, text: `read ${homedir()}/a\nb.cif` }, mock_webview)
+      const { body } = await run_report_bug()
+      expect(body).toContain(`- \`~/data/LiFePO4.cif\``)
+      expect(body).toContain(`- \`${homedir()}2/x.cif\``)
+      expect(body).toContain(`[info] read ~/a b.cif`) // log entries are one line each
+      expect(body.replaceAll(`${homedir()}2`, ``)).not.toContain(homedir())
+    })
+
+    test(`ignores the home folder's case on Windows`, async () => {
+      const platform = Object.getOwnPropertyDescriptor(process, `platform`)
+      Object.defineProperty(process, `platform`, { value: `win32` })
+      try {
+        await render_file(`${homedir().toUpperCase()}/x.cif`)
+        expect((await run_report_bug()).body).toContain(`- \`~/x.cif\``)
+      } finally {
+        if (platform) Object.defineProperty(process, `platform`, platform)
+      }
+    })
+
+    // worst case: a long error, many long paths and a full log of text that encodes to 9
+    // characters per character, with an emoji the title's cut halves
+    test(`cuts the report to fit the URL and keeps it encodable`, async () => {
+      for (let idx = 0; idx < 30; idx++) await start_watching(`${`x`.repeat(150)}-${idx}.cif`)
+      for (let idx = 0; idx < 20; idx++)
+        await handle_msg({ command: `info`, text: `#&%+ ${`日本`.repeat(150)}` }, mock_webview)
+      mock_vscode.window.showErrorMessage.mockResolvedValueOnce(`Report Bug`)
+      const error_text = `${`E`.repeat(110)}🧪${`E`.repeat(5000)}`
+      await handle_msg({ command: `error`, text: error_text }, mock_webview)
+      await vi.waitFor(() => expect(open_calls()).toHaveLength(1))
+      const { href, body, title } = opened_form()
+      expect(String(href).length).toBeLessThanOrEqual(7500)
+      expect(title).toBe(`[vscode] ${`E`.repeat(110)}\uFFFD`) // emoji halved at 120 units
+      expect(body).toContain(`### Error\n\n${error_text.slice(0, 1000)}\n`)
+      expect(body).toContain(`### Environment`) // cut from the end, the log first
+      expect(body.endsWith(`\n\n(cut to fit the URL)`)).toBe(true)
+    })
+
+    test(`leaves a report that fits whole`, async () => {
+      for (let idx = 0; idx < 30; idx++) await start_watching(`${idx}.cif`)
+      const { body } = await run_report_bug()
+      expect(body.match(/^- `\/test\//gm)).toHaveLength(10)
+      expect(body).toContain(`- and 20 more`)
+      expect(body).not.toContain(`(cut to fit the URL)`)
+    })
+
+    test(`shows an error when the browser can't be opened`, async () => {
+      mock_vscode.commands.executeCommand.mockRejectedValueOnce(new Error(`no browser`))
+      await report_bug_command?.()
       expect(mock_vscode.window.showErrorMessage).toHaveBeenCalledWith(
-        expect.stringContaining(`Failed to collect debug information`),
+        `Failed to open a bug report: no browser`,
       )
     })
   })
@@ -1206,11 +1284,13 @@ describe(`MatterViz Extension`, () => {
     )
 
     test(`invalid theme setting warns and follows the VS Code theme`, () => {
-      const warn = vi.spyOn(console, `warn`).mockImplementation(() => undefined)
       stub_theme_config(`invalid-theme`)
       mock_vscode.window.activeColorTheme = { kind: mock_vscode.ColorThemeKind.Dark }
       expect(get_theme()).toBe(`dark`)
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining(`invalid-theme`))
+      // in the Output panel (and so in bug reports), not the devtools console
+      expect(mock_output_channel.warn).toHaveBeenCalledWith(
+        expect.stringContaining(`invalid-theme`),
+      )
     })
   })
 
@@ -1327,7 +1407,8 @@ describe(`MatterViz Extension`, () => {
         const document = provider.openCustomDocument({ fsPath: `/test/broken.cif` }, {}, {})
         await provider.resolveCustomEditor(document, setup_panel().mock_panel, {})
         expect(mock_vscode.window.showErrorMessage).toHaveBeenCalledWith(
-          expect.stringContaining(`Failed:`),
+          `Failed to open broken.cif: disk on fire`,
+          `Report Bug`,
         )
       })
     })
@@ -1398,7 +1479,8 @@ describe(`MatterViz Extension`, () => {
         })
         const panel = await render_file(`/test/large-file.cif`)
         expect(mock_vscode.window.showErrorMessage).toHaveBeenCalledWith(
-          expect.stringContaining(`failed to start watching file`),
+          `Failed to watch large-file.cif: File system watcher creation failed`,
+          `Report Bug`,
         )
         expect(panel.webview.postMessage).not.toHaveBeenCalledWith(
           expect.objectContaining({ command: `error` }),
@@ -1466,7 +1548,8 @@ describe(`MatterViz Extension`, () => {
       get_open_document_callback()(mock_document)
       await vi.waitFor(() => {
         expect(mock_vscode.window.showErrorMessage).toHaveBeenCalledWith(
-          expect.stringContaining(`MatterViz auto-render failed:`),
+          `Failed to auto-render structure.cif: File not found`, // one prefix, not one per layer
+          `Report Bug`,
         )
       })
     })
@@ -1533,10 +1616,9 @@ describe(`MatterViz Extension`, () => {
     ] as const)(
       `structure.%s override %s resolves to %s`,
       (key, value, expected, n_warnings) => {
-        const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
         apply_overrides({ [`structure.${key}`]: value })
         expect(get_defaults().structure[key]).toBe(expected)
-        expect(warn).toHaveBeenCalledTimes(n_warnings)
+        expect(mock_output_channel.warn).toHaveBeenCalledTimes(n_warnings)
       },
     )
 
@@ -1547,7 +1629,6 @@ describe(`MatterViz Extension`, () => {
 
     // every structure.* key = `invalid`: typed leaves keep their default, free strings take it
     test(`rejects mistyped structure values per leaf`, () => {
-      vi.spyOn(console, `warn`).mockImplementation(() => {})
       apply_config({
         get: vi.fn(),
         inspect: vi.fn((key: string) =>

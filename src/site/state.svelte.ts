@@ -83,9 +83,10 @@ export const open_element_page = ({ name }: ChemicalElement): void =>
   void goto(`/${name.toLowerCase()}`)
 
 const ROUTE_LABELS: Record<string, string> = {
-  '/how-to/hook-up-to-external-api': `Hook up to external API`,
-  '/how-to/use-in-notebooks': `Use in notebooks`,
-  '/how-to/use-without-svelte': `Use without Svelte`,
+  '/guides/external-apis': `External APIs`,
+  '/guides/notebooks': `Notebooks`,
+  '/guides/custom-elements': `Custom elements`,
+  '/guides/vscode': `VS Code`,
   '/neb': `NEB`,
   '/structure/diff': `Structure Diff`,
   '/structure/rdf': `RDF`,
@@ -155,7 +156,7 @@ export const NAV_GROUPS: NavGroup[] = [
     Color: under(`/plot`, [`color-bar`, `color-scales`]),
     Recipes: under(`/plot`, [`linked-brushing`, `data-cleaning`, `eos`, `spacegroup-bar-plot`]),
   } },
-  { label: `Guides`, href: `/guides`, prefixes: [`/guides`, `/how-to`, `/acknowledgements`] },
+  { label: `Guides`, href: `/guides`, prefixes: [`/guides`, `/acknowledgements`] },
 ]
 
 // Routes that exist but stay out of the dropdowns: the layout adds `/` as Home itself, the
@@ -241,9 +242,10 @@ export const PAGE_COMPONENTS: Record<string, string[]> = {
   '/convex-hull/synthesis-planning': [`SynthesisPlanner`],
   '/elements': [],
   '/guides': [],
-  '/how-to/hook-up-to-external-api': [],
-  '/how-to/use-in-notebooks': [],
-  '/how-to/use-without-svelte': [`Structure`],
+  '/guides/external-apis': [],
+  '/guides/notebooks': [],
+  '/guides/custom-elements': [`Structure`],
+  '/guides/vscode': [],
   '/icon': [],
   '/layout/json-tree': [],
   '/neb': [`NebViewer`, `NebPlot`],

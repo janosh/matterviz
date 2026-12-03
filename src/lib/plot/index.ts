@@ -19,8 +19,9 @@ export * from './treemap/index.ts'
 
 // core/ is deliberately NOT re-exported in bulk. It holds tick math, layout solvers,
 // pan/zoom internals and decoration plumbing that must stay free to change, so only the
-// prop-facing types and standalone components below are published. In-repo code that needs
-// an internal symbol imports its `#lib/plot/core/...` module path directly.
+// prop-facing types, standalone components and a few standalone helpers below are
+// published. In-repo code that needs an internal symbol imports its `#lib/plot/core/...`
+// module path directly.
 export {
   ColorBar,
   ColorScaleSelect,
@@ -165,6 +166,7 @@ export type HistogramOptions = PlotElementOptions &
   >
 
 export { create_axis_loader } from './core/axis-utils.ts'
+export { pareto_staircase, running_best_line } from './core/frontier.ts'
 export {
   create_collapsible_legend,
   type CollapsibleLegend,

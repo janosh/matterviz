@@ -8,7 +8,7 @@
   import type { CompositionType } from '#lib/composition/index.ts'
   import { element_by_symbol, is_elem_symbol, type ElementSymbol } from '#lib/element/index.ts'
   import Icon from 'svelte-widgets/Icon.svelte'
-  import { ChevronCollapse, ChevronExpand, Close } from 'svelte-widgets/icons'
+  import { Close, ChevronCollapse, ChevronExpand } from 'svelte-widgets/icons'
   import { display_idx, ELEM_SYMBOLS } from '#lib/labels.ts'
   import { ColorBar } from '#lib/plot/index.ts'
   import { resolve_color_scale } from '#lib/plot/core/scales.ts'

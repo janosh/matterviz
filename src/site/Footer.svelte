@@ -1,13 +1,13 @@
 <script lang="ts">
   import pkg from '#root/package.json'
   import Footer from 'svelte-widgets/Footer.svelte'
-  import { HandsClapping, License, RepoFork } from 'svelte-widgets/icons'
+  import { HandClap, License, RepoFork } from 'svelte-widgets/icons'
 </script>
 
 <Footer
   links={[
     { href: `${pkg.repository}/blob/main/license`, label: `License`, icon: License },
-    { href: `/acknowledgements`, label: `Acknowledgements`, icon: HandsClapping },
+    { href: `/acknowledgements`, label: `Acknowledgements`, icon: HandClap },
     {
       href: `${pkg.repository}/blob/main/contributing.md`,
       label: `Contributing`,

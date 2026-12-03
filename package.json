@@ -38,7 +38,10 @@
       "svelte": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./elements": "./dist/elements/matterviz-elements.js",
+    "./elements": {
+      "types": "./dist/elements/matterviz-elements.d.ts",
+      "default": "./dist/elements/matterviz-elements.js"
+    },
     "./element/data": {
       "types": "./dist/element/data.d.ts",
       "default": "./dist/element/data.js"
@@ -361,7 +364,7 @@
     "@types/node": "^26.6.11",
     "@types/three": "^0.187.0",
     "@typescript/native": "npm:typescript@7.1.0-beta",
-    "@vitest/coverage-v8": "5.1.1",
+    "@vitest/coverage-v8": "5.1.2",
     "@wooorm/starry-night": "^3.11.0",
     "happy-dom": "^21.0.4",
     "knip": "^6.50.0",
@@ -371,9 +374,9 @@
     "svelte-check": "^4.7.9",
     "temml": "^0.14.0",
     "typescript": "^6.0.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
-    "vite-plus": "1.8.0",
-    "vitest": "5.1.1"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
+    "vite-plus": "1.9.0",
+    "vitest": "5.1.2"
   },
   "peerDependencies": {
     "svelte": "^5.48.0"

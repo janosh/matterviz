@@ -12,6 +12,11 @@ import type * as h5wasm from 'h5wasm'
 import { values_per_sample } from '../helpers.ts'
 import { DEFAULT_POSITION_STREAM_MAX_BYTES, resolve_frame_range } from '../runs/accumulate.ts'
 
+// The parts of an h5wasm Dataset the readers below use, so tests can pass a plain stub
+export type DatasetReader = Pick<Dataset, 'shape' | 'slice'> & {
+  metadata: Pick<Dataset['metadata'], 'chunks' | 'size'>
+}
+
 export const is_hdf5_dataset = (entity: Entity | null): entity is Dataset =>
   entity !== null && `to_array` in entity
 
@@ -65,7 +70,11 @@ export const required_dataset = (
 
 // A dataset's shape, rejecting scalars and degenerate axes: every dataset the trajectory
 // parsers read is indexed along at least one axis of positive length
-export const dataset_shape = (dataset: Dataset, path: string, format: string): number[] => {
+export const dataset_shape = (
+  dataset: DatasetReader,
+  path: string,
+  format: string,
+): number[] => {
   const shape = dataset.shape ?? []
   if (shape.length === 0 || shape.some((size) => !Number.isInteger(size) || size < 1)) {
     throw new Error(`${format} dataset ${path} has invalid shape [${shape.join(`, `)}]`)
@@ -89,7 +98,7 @@ export const require_shape = (
 
 // Exactly `count` numbers along a single axis (step axes, per-replica ids)
 export const read_numeric_1d = (
-  dataset: Dataset,
+  dataset: DatasetReader,
   path: string,
   count: number,
   format: string,
@@ -162,7 +171,7 @@ export const read_dataset = (h5_file: h5wasm.File, path: string, format?: string
 }
 
 const requested_hyperslab_values = (
-  dataset: Dataset,
+  dataset: DatasetReader,
   path: string,
   ranges: Parameters<Dataset[`slice`]>[0],
 ): number => {
@@ -216,7 +225,7 @@ const finite_or_throw = (value: unknown, path: string): number =>
   to_finite_number(value) ?? not_numeric(path)
 
 const validated_numeric_hyperslab = (
-  dataset: Dataset,
+  dataset: DatasetReader,
   path: string,
   ranges: Parameters<Dataset[`slice`]>[0],
 ): ArrayLike<unknown> => {
@@ -241,7 +250,7 @@ const validated_numeric_hyperslab = (
 }
 
 export const read_numeric_hyperslab = (
-  dataset: Dataset,
+  dataset: DatasetReader,
   path: string,
   ranges: Parameters<Dataset[`slice`]>[0],
 ): number[] =>
@@ -274,7 +283,7 @@ export const with_stream_progress = <T>(
 // Keep each native read bounded even when a full frame exceeds one slice. Split the first
 // varying dimension so concatenating the pieces preserves row-major order, including strides.
 export const read_numeric_buffer = (
-  dataset: Dataset,
+  dataset: DatasetReader,
   path: string,
   ranges: Parameters<Dataset[`slice`]>[0],
 ): Float64Array => {
@@ -491,7 +500,7 @@ export const resolve_stream_channels = (
 }
 
 export const read_numeric_samples = (
-  dataset: Dataset,
+  dataset: DatasetReader,
   path: string,
   sample_count: number,
   sample_size: number,

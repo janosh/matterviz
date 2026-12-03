@@ -282,7 +282,10 @@ describe(`StructureInfoPane`, () => {
     )
     for (const spy of [rdf_spy, cn_spy, angle_spy]) expect(spy).not.toHaveBeenCalled()
     doc_query(`.analysis summary`).click()
-    await tick()
+    // the plots load on opening: wait for the first one to mount
+    await vi.waitFor(() => expect(periodic ? rdf_spy : cn_spy).toHaveBeenCalled(), {
+      timeout: 8000, // first import compiles three plot modules: slow on CI, under testTimeout
+    })
     const selector = doc_query<HTMLSelectElement>(
       `select[aria-label="Structure analysis plot"]`,
     )

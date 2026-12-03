@@ -13,6 +13,7 @@ const origin = `https://elements.test`
 const cif_path = `src/site/structures/LiFePO4.cif`
 const h5_path = `src/site/trajectories/flame-gold-cluster-55-atoms.h5`
 let dist_dir = ``
+let requested: string[] = [] // pathnames the page fetched from the bundle origin
 
 const page_html = (body: string): string =>
   `<!doctype html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`
@@ -29,11 +30,17 @@ test.describe(`custom-element bundle`, () => {
   test.afterAll(() => rmSync(dist_dir, { recursive: true, force: true }))
 
   test.beforeEach(async ({ context }) => {
+    requested = []
+    // CORS headers as on a CDN, so pages on another origin can import the bundle
+    const headers = { 'access-control-allow-origin': `*` }
     await context.route(`${origin}/**`, (route) => {
       const { pathname } = new URL(route.request().url())
-      if (pathname === `/structure.cif`) return route.fulfill({ path: cif_path })
-      if (pathname === `/trajectory.h5`) return route.fulfill({ path: h5_path })
-      if (extname(pathname) === `.js`) return route.fulfill({ path: `${dist_dir}${pathname}` })
+      requested.push(pathname)
+      if (pathname === `/structure.cif`) return route.fulfill({ path: cif_path, headers })
+      if (pathname === `/trajectory.h5`) return route.fulfill({ path: h5_path, headers })
+      if (extname(pathname) === `.js`) {
+        return route.fulfill({ path: `${dist_dir}${pathname}`, headers })
+      }
       return route.fulfill({ status: 404 })
     })
   })
@@ -48,10 +55,17 @@ test.describe(`custom-element bundle`, () => {
       route.fulfill({
         contentType: `text/html`,
         body: page_html(`
+          <style>html { --text-color: rgb(1, 2, 3) }</style>
           <table><tbody><tr><td>host</td></tr></tbody></table>
           <button>host</button>
           <section data-theme="light"></section>
           <mv-structure source="/structure.cif" show_controls="false" style="height: 400px"></mv-structure>
+          <script>
+            document.querySelector('mv-structure').on_file_load = (data) => {
+              const { filename, structure } = data
+              window.file_load = { is_event: data instanceof Event, filename, n_sites: structure.sites.length }
+            }
+          </script>
           <script type="module" src="/matterviz-elements.js"></script>`),
       }),
     )
@@ -59,6 +73,19 @@ test.describe(`custom-element bundle`, () => {
 
     const element = page.locator(`mv-structure`)
     await expect(element.locator(`canvas`)).toBeVisible()
+    // on_* callbacks get a plain object, not a DOM event
+    await expect
+      .poll(() => page.evaluate(() => Reflect.get(globalThis, `file_load`)))
+      .toEqual({ is_event: false, filename: `structure.cif`, n_sites: 28 })
+    // only the components the page uses are downloaded: of the registry's component chunks
+    // (named after their file), the page fetched Structure's alone
+    const component_names = new Set(
+      Object.values(COMPONENTS).map((path) => path.split(`/`).at(-1)),
+    )
+    const fetched_components = requested
+      .map((path) => /^\/assets\/(?<chunk>\w+)-/.exec(path)?.groups?.chunk)
+      .filter((name) => component_names.has(name))
+    expect([...new Set(fetched_components)]).toEqual([`Structure`])
     // `structure` is bindable: the component writes the parsed file back through the accessor,
     // as the plain object (structuredClone throws on a $state proxy, whose every read of a
     // 30k-site structure went through proxy traps)
@@ -79,9 +106,22 @@ test.describe(`custom-element bundle`, () => {
     expect(
       await element.evaluate((node) => Reflect.get(node, `show_controls`)),
     ).toBeUndefined()
+    // a bare attribute is true
+    await element.evaluate((node) => node.setAttribute(`show_controls`, ``))
+    expect(await element.evaluate((node) => Reflect.get(node, `show_controls`))).toBe(true)
     // the element follows the (dark) page theme on itself, and hides like any element
     expect(await element.evaluate((node) => getComputedStyle(node).colorScheme)).toBe(`dark`)
     expect(await element.evaluate((node) => getComputedStyle(node).display)).toBe(`block`)
+    // fills its parent's width, and a page rule beats the bundle's color tokens
+    expect(
+      await element.evaluate((node) => ({
+        width: node.getBoundingClientRect().width,
+        text_color: getComputedStyle(node).getPropertyValue(`--text-color`).trim(),
+      })),
+    ).toEqual({
+      width: await page.evaluate(() => document.body.clientWidth),
+      text_color: `rgb(1, 2, 3)`,
+    })
     await element.evaluate((node) => node.toggleAttribute(`hidden`, true))
     expect(await element.evaluate((node) => getComputedStyle(node).display)).toBe(`none`)
     await element.evaluate((node) => node.toggleAttribute(`hidden`, false))
@@ -308,24 +348,49 @@ test.describe(`custom-element bundle`, () => {
     expect(page_errors).toEqual([])
   })
 
-  test(`mv-trajectory parses HDF5 in its self-contained worker`, async ({ page }) => {
-    const workers: string[] = []
-    page.on(`worker`, (worker) => workers.push(new URL(worker.url()).pathname))
-    await page.route(`${origin}/`, (route) =>
-      route.fulfill({
-        contentType: `text/html`,
-        body: page_html(`
-          <mv-trajectory source="/trajectory.h5" style="height: 400px"></mv-trajectory>
-          <script type="module" src="/matterviz-elements.js"></script>`),
-      }),
-    )
-    await page.goto(`${origin}/`)
+  // from another origin (a CDN copy), the worker starts from a same-origin blob: shim instead
+  // of falling back to the main thread
+  for (const page_origin of [origin, `https://page.test`]) {
+    const cross_origin = page_origin !== origin
+    test(`mv-trajectory parses HDF5 in its worker${cross_origin ? ` from another origin` : ``}`, async ({
+      page,
+    }) => {
+      const workers: string[] = []
+      page.on(`worker`, (worker) => workers.push(worker.url()))
+      const fallbacks: string[] = [] // check_blob_workers warns when it falls back
+      page.on(
+        `console`,
+        (msg) => msg.text().includes(`main thread`) && fallbacks.push(msg.text()),
+      )
+      await page.route(`${page_origin}/`, (route) =>
+        route.fulfill({
+          contentType: `text/html`,
+          body: page_html(`
+            <mv-trajectory source="${origin}/trajectory.h5" style="height: 400px"></mv-trajectory>
+            <script type="module" src="${origin}/matterviz-elements.js"></script>`),
+        }),
+      )
+      await page.goto(`${page_origin}/`)
 
-    const element = page.locator(`mv-trajectory`)
-    await expect
-      .poll(() => element.evaluate((node) => Reflect.get(node, `trajectory`)?.frame_count))
-      .toBe(20)
-    expect(workers.some((path) => path.startsWith(`/assets/parse-worker-`))).toBe(true)
+      const element = page.locator(`mv-trajectory`)
+      await expect
+        .poll(() => element.evaluate((node) => Reflect.get(node, `trajectory`)?.frame_count))
+        .toBe(20)
+      // same-origin: the parse worker starts from its own URL. Cross-origin: never from its URL
+      // (browsers refuse that) but from a same-origin blob: shim
+      const parse_workers = workers.filter((url) =>
+        url.startsWith(`${origin}/assets/parse-worker-`),
+      )
+      const blob_workers = workers.filter((url) => url.startsWith(`blob:${page_origin}/`))
+      if (cross_origin) {
+        expect(parse_workers).toEqual([])
+        expect(blob_workers.length).toBeGreaterThan(0)
+      } else expect(parse_workers.length).toBeGreaterThan(0)
+      expect(fallbacks).toEqual([])
+    })
+  }
+
+  test(`the bundle ships no unused three.js decoders`, () => {
     // three's DRACO/KTX2 decoders, which nothing in the bundle loads, aren't shipped
     expect(
       readdirSync(`${dist_dir}/assets`).filter((name) => /draco|basis/.test(name)),

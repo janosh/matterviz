@@ -10,7 +10,6 @@ import {
 import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js'
 import {
   type Material,
-  type MeshPhongMaterial,
   type MeshStandardMaterialParameters,
   type Object3D,
   BufferGeometry,
@@ -23,12 +22,13 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshPhongMaterial,
   MeshStandardMaterial,
   Scene,
   ShaderMaterial,
   SphereGeometry,
 } from 'three/webgpu'
-import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vite-plus/test'
+import { afterEach, assert, beforeEach, describe, expect, it, test, vi } from 'vite-plus/test'
 
 const stl_spy = vi.fn()
 const obj_spy = vi.fn()
@@ -247,8 +247,9 @@ describe(`3D Export Color Preservation`, () => {
       converted.traverse((obj) => {
         if (obj.name === name) {
           for (const child of obj.children) {
-            const mat = (child as Mesh).material as MeshStandardMaterial
-            colors.push([mat.color.r, mat.color.g, mat.color.b])
+            assert(child instanceof Mesh && child.material instanceof MeshStandardMaterial)
+            const { r, g, b } = child.material.color
+            colors.push([r, g, b])
           }
         }
       })
@@ -348,7 +349,9 @@ describe(`3D Export Color Preservation`, () => {
         const mtl = mtl_for(named(`test`, { color: new Color().fromArray(rgb) }))
         expect(mtl).toContain(`Kd ${diffuse_color}`)
         expect(mtl).toContain(`Ka ${ambient_color}`)
-        const { color } = new MTLLoader().parse(mtl, ``).create(`test`) as MeshPhongMaterial
+        const material = new MTLLoader().parse(mtl, ``).create(`test`)
+        assert(material instanceof MeshPhongMaterial)
+        const { color } = material
         // six-decimal sRGB quantization → ~1e-5 linear; linear-write error is ~0.29
         expect(color.toArray()).toEqual(rgb.map((channel) => expect.closeTo(channel, 4)))
       },
@@ -424,7 +427,8 @@ test.each([`atoms`, `arrows`])(
     atoms.updateMatrixWorld(true)
     const scene = new Scene().add(atoms)
     const captured = convert_instanced_meshes_to_regular(scene)
-    const meshes = captured.children[0].children as Mesh[]
+    const meshes = captured.children[0].children
+    assert(meshes.every((child) => child instanceof Mesh))
     expect(meshes).toHaveLength(3)
     expect(meshes[0].material).toBe(meshes[2].material)
     expect(meshes[0].material).not.toBe(meshes[1].material)

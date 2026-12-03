@@ -35,8 +35,7 @@
     "commands": [
       {
         "command": "matterviz.open",
-        "title": "Open",
-        "category": "MatterViz"
+        "title": "Open with MatterViz"
       },
       {
         "command": "matterviz.report_bug",

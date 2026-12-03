@@ -19,6 +19,7 @@ import {
   HDF5_MAX_LOGICAL_SLICE_BYTES,
   HDF5_MAX_WHOLE_DATASET_BYTES,
   hdf5_frames_per_slice,
+  type DatasetReader,
   read_dataset,
   read_numeric_1d,
   read_numeric_buffer,
@@ -2658,8 +2659,11 @@ describe(`unsupported format messages`, () => {
 
 describe(`HDF5 slice budgets`, () => {
   // An h5wasm dataset stub: `size` bytes per value, `slice` serving hyperslab reads
-  const fake_dataset = (shape: number[], slice: unknown, size = 8) =>
-    ({ metadata: { size }, shape, slice }) as unknown as H5Dataset
+  const fake_dataset = (
+    shape: number[],
+    slice: DatasetReader['slice'],
+    size = 8,
+  ): DatasetReader => ({ metadata: { chunks: null, size }, shape, slice })
   // oxfmt-ignore
   it.each([
     [`finite`, 12n, 12], [`unsafe`, 2n ** 60n, null], [`overflowing`, 10n ** 400n, null], [`multi-value`, [1, 2], null],
@@ -2715,7 +2719,7 @@ describe(`HDF5 slice budgets`, () => {
     )
     // and an overlong step axis is rejected before a hyperslab read could truncate it
     expect(() =>
-      read_numeric_1d({ shape: [3] } as H5Dataset, `/steps/positions`, 2, `TorchSim HDF5`),
+      read_numeric_1d(fake_dataset([3], vi.fn()), `/steps/positions`, 2, `TorchSim HDF5`),
     ).toThrow(`TorchSim HDF5 dataset /steps/positions has shape [3], expected [2]`)
   })
 
@@ -2757,9 +2761,12 @@ describe(`HDF5 slice budgets`, () => {
 
   it.each([1, 3])(`splits oversized numeric samples with stride %i`, (stride) => {
     const sample_size = HDF5_MAX_LOGICAL_SLICE_BYTES / 8 + 3
-    const slice = vi.fn((ranges: number[][]) => {
-      const [start, end, sample_stride = 1] = ranges[0]
-      const [column_start = 0, column_end = sample_size, column_stride = 1] = ranges[1] ?? []
+    // h5wasm reads a missing or null bound as the whole axis
+    const bounds = (range: Parameters<DatasetReader['slice']>[0][number] = []) =>
+      range.map((bound) => bound ?? undefined)
+    const slice = vi.fn<DatasetReader['slice']>((ranges) => {
+      const [start = 0, end = 5, sample_stride = 1] = bounds(ranges[0])
+      const [column_start = 0, column_end = sample_size, column_stride = 1] = bounds(ranges[1])
       const columns = Math.ceil((column_end - column_start) / column_stride)
       const length = Math.ceil((end - start) / sample_stride) * columns
       expect(length * 8).toBeLessThanOrEqual(HDF5_MAX_LOGICAL_SLICE_BYTES)

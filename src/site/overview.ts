@@ -31,19 +31,9 @@ export const CohpIcon = glyph(
   `<line x1="6" y1="5" x2="18" y2="5" stroke-width="1.6"/><g fill="currentColor" stroke="none"><circle cx="6" cy="5" r="2.6"/><circle cx="18" cy="5" r="2.6" opacity="0.7"/></g><line x1="2" y1="15.5" x2="22" y2="15.5" stroke-width="1" opacity="0.4"/><path d="M2 15.5c2 0 3-5 5-5s3 5 4.5 5" fill="currentColor" stroke="none" opacity="0.35"/><path d="M2 15.5c2 0 3-5 5-5s3 5 4.5 5c1.5 0 2.5 5 4.5 5s2.5-3.5 6-5" fill="none" stroke-width="1.4" stroke-linecap="round"/>`,
 )
 
-// mirrored stick spectra: IR absorption dips from the top, Raman peaks from the bottom
-export const IrRamanIcon = glyph(
-  `<g stroke-width="1" opacity="0.4"><line x1="2" y1="3" x2="22" y2="3"/><line x1="2" y1="21" x2="22" y2="21"/></g><g stroke-width="1.7" stroke-linecap="round"><line x1="5" y1="3" x2="5" y2="8"/><line x1="10" y1="3" x2="10" y2="11"/><line x1="17" y1="3" x2="17" y2="6.5"/></g><g stroke-width="1.7" stroke-linecap="round" opacity="0.7"><line x1="7.5" y1="21" x2="7.5" y2="14"/><line x1="13" y1="21" x2="13" y2="17"/><line x1="19.5" y1="21" x2="19.5" y2="12"/></g>`,
-)
-
 // bonded atoms with the alternating displacement arrows of one phonon eigenvector
 export const PhononModeIcon = glyph(
   `<path d="M5 16L12 8l7 8" fill="none" stroke-width="1.2" opacity="0.45"/><g fill="currentColor" stroke="none"><circle cx="5" cy="16" r="2.4"/><circle cx="12" cy="8" r="2.4" opacity="0.75"/><circle cx="19" cy="16" r="2.4"/></g><g fill="none" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19.5v3m-1.5-1.5L5 22.5l1.5-1.5"/><path d="M12 4.5v-3m-1.5 1.5L12 1.5l1.5 1.5"/><path d="M19 19.5v3m-1.5-1.5l1.5 1.5l1.5-1.5"/></g>`,
-)
-
-// two scatter panels: a brush selects points in one, the same points light up in the other
-export const LinkedBrushingIcon = glyph(
-  `<g fill="none" stroke-width="1.1" stroke-linecap="round" opacity="0.6"><path d="M2 3v17h8.5"/><path d="M13.5 3v17H22"/></g><rect x="3.5" y="4" width="6.5" height="7.5" rx="0.6" fill="currentColor" fill-opacity="0.15" stroke-width="1" stroke-dasharray="1.5 1.1"/><g fill="currentColor" stroke="none"><circle cx="5.6" cy="6.4" r="1.4"/><circle cx="8" cy="9.2" r="1.4"/><circle cx="6" cy="16.5" r="1.1" opacity="0.3"/><circle cx="16.5" cy="8" r="1.6"/><circle cx="20" cy="13" r="1.6"/><circle cx="17" cy="17" r="1.1" opacity="0.3"/></g>`,
 )
 
 // an energy-volume scan with its asymmetric equation-of-state fit and the equilibrium volume
@@ -59,11 +49,6 @@ export const ConvexHullIcon = glyph(
 // chemical-potential space split into the stability domains of competing phases
 export const ChemPotIcon = glyph(
   `<rect x="3" y="3" width="18" height="18" rx="1" fill="none" stroke-width="1" opacity="0.45"/><path d="M3 13l7-2l5 5l-2 5H3z" fill="currentColor" stroke="none" opacity="0.18"/><path d="M3 13l7-2l3-8M10 11l5 5l6-1M15 16l-2 5" fill="none" stroke-width="1.5" stroke-linejoin="round"/>`,
-)
-
-// two precursors react into a bonded product
-export const SynthesisIcon = glyph(
-  `<g fill="none" stroke-width="1.4"><circle cx="4.5" cy="7.5" r="2.5"/><circle cx="19.5" cy="9" r="2.3"/></g><g fill="currentColor" stroke="none" opacity="0.7"><circle cx="4.5" cy="16.5" r="2.5"/><circle cx="19.5" cy="15" r="2.3"/></g><g fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12h6.5m-2.5-2.5l2.5 2.5l-2.5 2.5"/><path d="M19.5 11.3v1.4"/></g>`,
 )
 
 // temperature vs composition: two liquidus curves meeting at a eutectic

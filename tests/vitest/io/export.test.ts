@@ -10,8 +10,8 @@ import {
   type ExportSources,
 } from '#lib/io/export.ts'
 import { download } from 'svelte-widgets/browser'
-import type { Camera, Scene, WebGPURenderer } from 'three/webgpu'
-import { Color, Vector2, PerspectiveCamera } from 'three/webgpu'
+import type { WebGPURenderer } from 'three/webgpu'
+import { Camera, Color, PerspectiveCamera, Scene, Vector2 } from 'three/webgpu'
 import { plan_movie, movie_frame } from '#lib/trajectory/movie.ts'
 import { create_depth_cue, depth_cues } from '#lib/scene/lighting.ts'
 import { crc32 } from 'node:zlib'
@@ -119,7 +119,7 @@ test.each([`success`, `sink-error`, `cancel`, `blocked-sink`] as const)(
     const camera = new PerspectiveCamera(50, 4 / 3)
     camera.position.set(0, 0, 10)
     const original = camera.clone()
-    scene_registry.set(canvas, { scene: {} as Scene, camera })
+    scene_registry.set(canvas, { scene: new Scene(), camera })
     const capture_canvas = mock_offscreen_canvas()
     const plan = plan_movie(
       {
@@ -296,7 +296,7 @@ describe(`canvas_to_png_blob`, () => {
       renderer.getPixelRatio.mockReturnValue(display_ratio)
       renderer.getContext().getConfiguration().device.limits.maxTextureDimension2D =
         max_dimension
-      const view = { scene: {} as Scene, camera: {} as Camera }
+      const view = { scene: new Scene(), camera: new Camera() }
       scene_registry.set(canvas, view)
       const png = await canvas_to_png_blob(canvas, dpi, supersample)
       expect((await read_png(png)).dpi).toBeCloseTo(dpi, 1)
@@ -327,9 +327,10 @@ describe(`canvas_to_png_blob`, () => {
   const register_depth_cue = (canvas: HTMLCanvasElement, background: Color | null) => {
     const cue = create_depth_cue()
     cue.strength.value = 0.3
-    const scene = { background } as unknown as Scene
+    const scene = new Scene()
+    scene.background = background
     depth_cues.set(scene, cue)
-    scene_registry.set(canvas, { scene, camera: {} as Camera })
+    scene_registry.set(canvas, { scene, camera: new Camera() })
     return cue
   }
   test.each([
@@ -415,8 +416,8 @@ describe(`canvas_to_png_blob`, () => {
     async (outcome) => {
       const { canvas, renderer } = make_canvas_with_renderer()
       const ready = Promise.withResolvers<undefined>()
-      const scene = {} as Scene
-      scene_registry.set(canvas, { scene, camera: {} as Camera, ready: () => ready.promise })
+      const scene = new Scene()
+      scene_registry.set(canvas, { scene, camera: new Camera(), ready: () => ready.promise })
       const capture = canvas_to_png_blob(canvas, 144)
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(renderer.setDrawingBufferSize).not.toHaveBeenCalled()
@@ -452,7 +453,7 @@ describe(`canvas_to_png_blob`, () => {
         ratio = next
       },
     )
-    scene_registry.set(canvas, { scene: {} as Scene, camera: {} as Camera })
+    scene_registry.set(canvas, { scene: new Scene(), camera: new Camera() })
     const captures = [canvas_to_png_blob(canvas, 200), canvas_to_png_blob(canvas, 144)]
     // each supersampled capture encodes twice: its render, then the downscale
     for (let encode_idx = 0; encode_idx < 4; encode_idx++) {
@@ -473,7 +474,7 @@ describe(`canvas_to_png_blob`, () => {
     `restores the renderer and rejects when high-DPI %s fails`,
     async (failure_stage) => {
       const { canvas, renderer } = make_canvas_with_renderer()
-      scene_registry.set(canvas, { scene: {} as Scene, camera: {} as Camera })
+      scene_registry.set(canvas, { scene: new Scene(), camera: new Camera() })
       const method = failure_stage === `toBlob` ? canvas.toBlob : renderer[failure_stage]
       vi.mocked(method).mockImplementationOnce(() => {
         throw new Error(`${failure_stage} failed`)
@@ -652,7 +653,7 @@ test.each([
 // GPU canvases read back blank once presented, so the frame is canvas_to_png_blob's re-render
 test(`canvas_figure takes a GPU canvas's frame from a re-render of its scene`, async () => {
   const { canvas, renderer } = make_canvas_with_renderer()
-  const view = { scene: {} as Scene, camera: {} as Camera }
+  const view = { scene: new Scene(), camera: new Camera() }
   scene_registry.set(canvas, view)
   const png = await canvas_figure(canvas, { format: `png`, dpi: 72 })
   expect((await read_png(png)).dpi).toBeCloseTo(72, 1)
@@ -919,7 +920,7 @@ describe(`export_trajectory_video`, () => {
       getTracks: vi.fn().mockReturnValue(tracks),
     }
     const { canvas, renderer } = make_canvas_with_renderer()
-    const view = { scene: {} as Scene, camera: {} as Camera }
+    const view = { scene: new Scene(), camera: new Camera() }
     // The exact device limit is valid; only larger dimensions must be refused.
     renderer.getContext().getConfiguration().device.limits.maxTextureDimension2D =
       format === `mp4` ? 2400 : 1600

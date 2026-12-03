@@ -1046,7 +1046,8 @@
       opacity: 0.95;
     }
   }
-  @media (max-width: 700px) {
+  /* finger-sized targets on touch screens */
+  @media (pointer: coarse) {
     :is(.icon-btn, .history-remove, .history-pin) {
       min-width: 32px;
       min-height: 32px;

@@ -30,13 +30,15 @@ writeFileSync(data_js, source)
 // rewriteRelativeImportExtensions can't: it rejects `.ts` on `#lib/*` (TS2877), skips .d.ts.
 // Then fail on repo-private specifiers left behind: svelte-package only rewrites default and
 // namespace imports whose identifier is letters+digits, so e.g.
-// `import element_data from '#lib/...'` would ship an unresolvable '#lib' import. This runs
+// `import element_data from '#lib/...'` would ship an unresolvable '#lib' import, as would a
+// template-literal import() specifier (only import() takes one, so a comment like
+// "from `#lib/x.ts`" doesn't count). This runs
 // before `vp build` writes dist/elements, so that bundle goes unscanned: vite resolves every
 // import into it, leaving no specifiers to leak (0 matches today).
 const relative_import =
   /(?<keyword>\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(?<quote>['"`])(?<specifier>\.{1,2}\/[^'"`?$]*)\k<quote>/gu
 const private_import =
-  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(?<quote>['"])(?<specifier>(?:#\w|\$app\/|\$lib|\$env\/)[^'"]*)\k<quote>/gu
+  /(?:\bfrom\s*['"]|\bimport\s+['"]|\bimport\s*\(\s*['"`])(?<specifier>(?:#\w|\$app\/|\$lib|\$env\/)[^'"`]*)['"`]/gu
 const leaks = []
 const is_file = (path) => statSync(path, { throwIfNoEntry: false })?.isFile()
 for (const entry of readdirSync(dist_dir, { recursive: true, withFileTypes: true })) {

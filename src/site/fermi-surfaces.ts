@@ -6,7 +6,7 @@ import { fixture_ext, site_file_info } from '#site/imports.ts'
 // The static symlink serves these fixtures at /fermi-surfaces/<name>.
 const fermi_file_modules = import.meta.glob(
   `#site/fermi-surfaces/*.{bxsf,bxsf.gz,frmsf,frmsf.gz,json.gz}`,
-  { query: `?url` },
+  { query: '?url' },
 )
 
 // FRMSF files carrying per-k-point color data (Fermi velocity, orbital character) rather

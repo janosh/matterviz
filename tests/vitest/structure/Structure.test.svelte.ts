@@ -2592,9 +2592,11 @@ test(`info pane analysis bonds with the scene's validated strategy and options`,
   const details = doc_query<HTMLDetailsElement>(`.structure-info-pane details.analysis`)
   details.open = true
   details.dispatchEvent(new Event(`toggle`))
-  await tick()
+  // the analysis plots load on opening
+  await vi.waitFor(() => expect(details.textContent).toContain(`Coordination Number`), {
+    timeout: 8000, // first import compiles three plot modules: slow on CI, under testTimeout
+  })
   expect(details.textContent).not.toContain(`Unknown bonding strategy`)
-  expect(details.textContent).toContain(`Coordination Number`)
   // Pair cutoffs bond only H-H (each H to its 3 H neighbors, C to none), then only C-H; the
   // strategy's empty default cutoffs (what the pane bonded with before it got the options)
   // bond nothing. Each set reaches the plots past their per-structure caches.

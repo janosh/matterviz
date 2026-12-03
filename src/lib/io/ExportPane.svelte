@@ -10,15 +10,9 @@
   import type { Snippet } from 'svelte'
   import Popover from 'svelte-widgets/Popover.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
-  import { Check, Copy, Download } from 'svelte-widgets/icons'
+  import { Check, Copy, Download, ExportVariant } from 'svelte-widgets/icons'
   import { create_clipboard_feedback, FileExportState } from 'svelte-widgets/browser'
   import type { HTMLAttributes } from 'svelte/elements'
-
-  // mdi:export-variant is not included in svelte-widgets' generated icon set.
-  const export_variant = {
-    viewBox: `0 0 24 24`,
-    d: `M12,1L8,5H11V14H13V5H16M18,23H6C4.89,23 4,22.1 4,21V9A2,2 0 0,1 6,7H9V9H6V21H18V9H15V7H18A2,2 0 0,1 20,9V21A2,2 0 0,1 18,23Z`,
-  }
 
   let {
     export_pane_open = $bindable(false),
@@ -100,7 +94,7 @@
     class_prefix="export"
     pane_props={{ ...rest, ...pane_props, class: [rest.class, pane_props.class] }}
     {toggle_props}
-    closed_icon={export_variant}
+    closed_icon={ExportVariant}
   >
     {#if export_pane_open}
       <ExportDestination {state} disabled={busy} />

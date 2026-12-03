@@ -89,6 +89,14 @@ jobs:
         run: |
           pnpm package:dist
           pnpm exec publint
+      # vue, react and @types/react install into a scratch dir only, never package.json; the
+      # repo symlinked in as matterviz resolves the snippets' imports through its export map
+      - name: Compile the custom-elements guide's Vue and React snippets
+        run: |
+          deps=$(mktemp -d)
+          npm install --prefix "$deps" --no-save --no-package-lock --ignore-scripts react@19 @types/react@19 vue@3
+          ln -s "$PWD" "$deps/node_modules/matterviz"
+          MATTERVIZ_SNIPPET_DEPS="$deps" pnpm exec vitest run tests/vitest/doc-snippets.test.ts
       # otherwise only gh-pages.yml (main) and publish.yml build it, so a broken build would
       # surface as a failed docs deploy after merge
       - name: Build anywidget bundle

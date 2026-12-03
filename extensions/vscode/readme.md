@@ -36,7 +36,7 @@ Search for "MatterViz" in the VS Code Extensions marketplace.
 
 1. **Open a structure file** in VS Code (`.cif`, `.poscar`, `.xyz`, `.json`, etc.)
 2. **Right-click** the file in the explorer
-3. **Select "MatterViz: Open"** from the context menu
+3. **Select "Open with MatterViz"** from the context menu
 4. **Or use the keyboard shortcut**: `Ctrl+Shift+V` (Windows/Linux) / `Cmd+Shift+V` (Mac)
 
 Binary files MatterViz can decode (ASE `.traj`, `.h5`/`.hdf5`) open in MatterViz directly. To use a different editor for them, override `workbench.editorAssociations`, e.g. `"*.h5": "default"`.
@@ -171,18 +171,17 @@ MatterViz provides extensive customization options through VSCode settings. Acce
 
 ## 🐛 Bug Reporting
 
-If you encounter any issues with MatterViz, you can use the built-in bug reporting command to collect debug information:
+Run **"MatterViz: Report Bug"** from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`). It opens a [GitHub bug report](https://github.com/janosh/matterviz/issues/new?template=bug_report.yml) in your browser, already filled in with:
 
-1. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`)
-2. Run **"MatterViz: Report Bug"**
-3. The command will open a new document with detailed debug information including:
-   - Your OS and version
-   - VSCode/Cursor version
-   - MatterViz version
-   - Remote vs local session
-   - Files currently being rendered
-   - System resources and memory usage
-4. Copy the information and include it when [creating a GitHub issue](https://github.com/janosh/matterviz/issues/new)
+- Your OS and version
+- VS Code or Cursor version
+- MatterViz version
+- Remote vs local session
+- Files currently being rendered (your home folder shows as `~`)
+- System resources and memory usage
+- The last few lines of the **MatterViz** output channel
+
+Unexpected errors also come with a **Report Bug** button, which fills in that error, its stack trace and the failing file's type and size. The file itself is never attached, but a parse error may quote a line of it, so check the report, describe what went wrong, then submit.
 
 Render confirmations (which file was rendered, how many sites/frames) are logged to the **MatterViz** channel in the Output panel (`View → Output`) rather than shown as notifications; errors still appear as notifications.
 

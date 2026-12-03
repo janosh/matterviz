@@ -113,9 +113,29 @@ let extension_version = `unknown`
 // "MatterViz" entry in the Output panel. Render confirmations land here rather than as toasts:
 // with auto-save every keystroke re-renders, and a notification per render buried the editor
 let output_channel: vscode.LogOutputChannel | undefined
-const log_info = (message: string): void => {
+// The last log, warning and error lines, for bug reports (a LogOutputChannel can't be read
+// back), bounded in count and line length to keep reports short
+const recent_log: string[] = []
+const max_recent_log = 12
+const max_log_line = 200
+// Paths name the user (/Users/<name>/...), so reports show the home folder as ~. Whole path
+// segments only (home /home/al leaves /home/alice alone), ignoring case on Windows, where
+// Uri.fsPath lowercases the drive letter os.homedir() capitalizes.
+const redact_home = (text: string): string => {
+  const home = operating_system.homedir()
+  if (home.length <= 1) return text
+  const flags = process.platform === `win32` ? `giu` : `gu`
+  const escaped = home.replace(/[\\^$.*+?()[\]{}|]/gu, `\\$&`)
+  return text.replace(new RegExp(`${escaped}(?![\\p{L}\\p{N}_.-])`, flags), `~`)
+}
+const log = (level: `info` | `warn` | `error`, message: string): void => {
   output_channel ??= vscode.window.createOutputChannel(`MatterViz`, { log: true })
-  output_channel.info(message)
+  output_channel[level](message)
+  if (message.startsWith(`telemetry `)) return // long JSON, not a bug report's business
+  // one line per entry, redacted before the cut so no partial home path survives it
+  const line = redact_home(message).replaceAll(/\s*\n\s*/gu, ` `)
+  recent_log.push(`[${level}] ${line.slice(0, max_log_line)}`)
+  if (recent_log.length > max_recent_log) recent_log.shift()
 }
 // matterviz.telemetry: one `telemetry {json}` line per measurement in the MatterViz output
 // channel (VS Code also writes it to the extension host's log folder, on the remote machine
@@ -123,7 +143,7 @@ const log_info = (message: string): void => {
 const telemetry_enabled = (): boolean =>
   vscode.workspace.getConfiguration(`matterviz`).get(`telemetry`, false)
 const log_telemetry = (record: Record<string, unknown> & { kind: string }): void =>
-  log_info(`telemetry ${JSON.stringify({ ...record, side: record.side ?? `host` })}`)
+  log(`info`, `telemetry ${JSON.stringify({ ...record, side: record.side ?? `host` })}`)
 // Frames and bytes this host posted per file in the current window, including frames the
 // webview superseded before they arrived (which its own summaries never see)
 const posted_frames = new Map<string, { frames: number; bytes: number; since: number }>()
@@ -206,20 +226,13 @@ const host_transfer_error = (
   )
 }
 
-// Read file from filesystem using VSCode API (works with remote SSH)
+// Read file from filesystem using VSCode API (works with remote SSH). Errors say what went
+// wrong, not which file: callers prefix their action and the file name.
 export const read_file = async (file_path: string): Promise<FileData> => {
   const filename = path.basename(file_path)
   const uri = vscode.Uri.file(file_path)
-
   // Check file size to avoid loading huge files into memory
-  let file_size: number
-  try {
-    file_size = (await vscode.workspace.fs.stat(uri)).size
-  } catch (error) {
-    throw new Error(`Failed to access file ${filename}: ${to_error(error).message}`, {
-      cause: error,
-    })
-  }
+  const file_size = (await vscode.workspace.fs.stat(uri)).size
 
   const transfer = plan_host_file_transfer({
     filename,
@@ -237,29 +250,23 @@ export const read_file = async (file_path: string): Promise<FileData> => {
     return { filename, content: transfer.content, is_base64: false }
   }
 
-  try {
-    const read_start = performance.now()
-    const bytes = await vscode.workspace.fs.readFile(uri)
-    // Text by its byte-order mark: a UTF-16 file (Windows PowerShell redirection) read as
-    // UTF-8 reached the parsers as NUL-interleaved garbage
-    const content = transfer.is_base64
-      ? Buffer.from(bytes).toString(`base64`)
-      : new TextDecoder(text_encoding_of(bytes)).decode(bytes)
-    // The whole content then rides in the webview's bootstrap HTML
-    if (telemetry_enabled())
-      log_telemetry({
-        kind: `host_file_inline`,
-        file: filename,
-        file_bytes: file_size,
-        payload_chars: content.length,
-        read_ms: Math.round(performance.now() - read_start),
-      })
-    return { filename, content, is_base64: transfer.is_base64 }
-  } catch (error) {
-    throw new Error(`Failed to read file ${filename}: ${to_error(error).message}`, {
-      cause: error,
+  const read_start = performance.now()
+  const bytes = await vscode.workspace.fs.readFile(uri)
+  // Text by its byte-order mark: a UTF-16 file (Windows PowerShell redirection) read as
+  // UTF-8 reached the parsers as NUL-interleaved garbage
+  const content = transfer.is_base64
+    ? Buffer.from(bytes).toString(`base64`)
+    : new TextDecoder(text_encoding_of(bytes)).decode(bytes)
+  // The whole content then rides in the webview's bootstrap HTML
+  if (telemetry_enabled())
+    log_telemetry({
+      kind: `host_file_inline`,
+      file: filename,
+      file_bytes: file_size,
+      payload_chars: content.length,
+      read_ms: Math.round(performance.now() - read_start),
     })
-  }
+  return { filename, content, is_base64: transfer.is_base64 }
 }
 
 // Resolve the file a command should act on: explicit URI, then active editor, then active tab
@@ -299,7 +306,8 @@ export const get_theme = (): ThemeName => {
     .get<string>(`theme`, AUTO_THEME)
   if (!is_valid_theme_mode(theme_setting)) {
     const allowed = [AUTO_THEME, ...Object.keys(COLOR_THEMES)].join(`, `)
-    console.warn(
+    log(
+      `warn`,
       `Ignoring invalid matterviz.theme = ${JSON.stringify(theme_setting)}; expected one of ${allowed}, following the VS Code theme`,
     )
     return get_system_theme()
@@ -348,7 +356,8 @@ const read_explicit_overrides = (
     // Same admissibility rule as the persisted viewer state: an out-of-range or mistyped
     // settings.json value is reported and the schema default applies through merge()
     if (!is_valid_setting_value(value, setting)) {
-      console.warn(
+      log(
+        `warn`,
         `Ignoring invalid matterviz.${full_key} = ${JSON.stringify(value)}; using the default ${JSON.stringify(setting.value)}`,
       )
       continue
@@ -426,11 +435,11 @@ export const handle_msg = async (
   webview: WebviewLike,
 ): Promise<void> => {
   if (msg.command === `info` && msg.text) {
-    log_info(msg.text)
+    log(`info`, msg.text)
   } else if (msg.command === `telemetry`) {
     if (telemetry_enabled()) log_telemetry({ ...msg.record, side: `webview` })
   } else if (msg.command === `error` && msg.text) {
-    vscode.window.showErrorMessage(msg.text)
+    void show_error(msg.text, { file_path: webview_file_paths.get(webview) })
   } else if (msg.command === `request_large_file` && msg.file_path) {
     // Index the file here (the payload never crosses into the webview), answer with the run
     // summary, then stream its per-frame plot rows as they are extracted
@@ -472,7 +481,7 @@ export const handle_msg = async (
       })
     } catch (error) {
       const error_message = to_error(error).message
-      console.error(`Failed to setup indexed parsing:`, error_message)
+      log(`error`, `Failed to set up indexed parsing: ${error_message}`)
       webview.postMessage({
         command,
         request_id: msg.request_id,
@@ -508,7 +517,7 @@ export const handle_msg = async (
       if (telemetry_enabled()) count_posted_frame(file_path, frame)
     } catch (error) {
       const error_message = to_error(error).message
-      console.error(`Failed to load frame ${msg.frame_index + 1}:`, error_message)
+      log(`error`, `Failed to load frame ${msg.frame_index + 1}: ${error_message}`)
       webview.postMessage({
         command: `frame_response`,
         request_id: msg.request_id,
@@ -531,9 +540,7 @@ export const handle_msg = async (
       vscode.window.showInformationMessage(`Saved: ${path.basename(uri.fsPath)}`)
     } catch (error: unknown) {
       const error_type = typeof msg.content === `string` ? `text file` : `binary data`
-      vscode.window.showErrorMessage(
-        `Failed to save ${error_type}: ${to_error(error).message}`,
-      )
+      void show_error(`Failed to save ${error_type}: ${to_error(error).message}`, { error })
     }
   }
 }
@@ -604,10 +611,10 @@ function start_watching_file(file_path: string, webview: WebviewLike): void {
     active_watchers.set(file_path, watcher)
   } catch (error) {
     active_watcher_subscribers.delete(file_path)
-    console.error(`Failed to start watching file ${file_path}:`, error)
     // Shown here, not posted into the webview: the webview has no error surface of its own
     // (it reports errors TO the host for exactly this treatment)
-    vscode.window.showErrorMessage(`MatterViz: failed to start watching file: ${error}`)
+    const message = `Failed to watch ${path.basename(file_path)}: ${to_error(error).message}`
+    void show_error(message, { error, file_path })
   }
 }
 
@@ -615,7 +622,7 @@ function post_to_webview(webview: WebviewLike, message: HostToWebviewMessage): v
   try {
     webview.postMessage(message)
   } catch (error) {
-    console.error(`[MatterViz] Failed to send ${message.command} message:`, error)
+    log(`error`, `Failed to send ${message.command} message: ${to_error(error).message}`)
   }
 }
 
@@ -633,9 +640,9 @@ async function broadcast_file_updated(
     // the last panel may have closed during the read, leaving nothing to dispose the run
     if (active_watcher_subscribers.get(file_path)?.size) prewarm_run(file_path, data)
   } catch (error) {
-    console.error(`[MatterViz] Failed to read updated file ${file_path}:`, error)
     // once per failure, not per subscriber; shown, as in start_watching_file
-    vscode.window.showErrorMessage(`MatterViz: failed to read updated file: ${error}`)
+    const message = `Failed to reload ${path.basename(file_path)}: ${to_error(error).message}`
+    void show_error(message, { error, file_path })
   }
 }
 
@@ -826,13 +833,19 @@ export const render = async (
   context: vscode.ExtensionContext,
   uri?: vscode.Uri,
 ): Promise<void> => {
+  const file_path = resolve_target_uri(uri)?.fsPath
   try {
-    const target = resolve_target_uri(uri)
-    const file = await get_file(uri)
     // Use the same resolved path as get_file so active-tab fallbacks still get a watcher
-    create_webview_panel(context, file, target?.fsPath)
+    create_webview_panel(context, await get_file(uri), file_path)
   } catch (error: unknown) {
-    vscode.window.showErrorMessage(`Failed: ${to_error(error).message}`)
+    const { message } = to_error(error)
+    // without a file, the user has nothing selected: theirs to fix, not a bug to report
+    if (file_path)
+      void show_error(`Failed to open ${path.basename(file_path)}: ${message}`, {
+        error,
+        file_path,
+      })
+    else vscode.window.showErrorMessage(message)
   }
 }
 
@@ -870,8 +883,8 @@ class Provider implements vscode.CustomReadonlyEditorProvider {
     webview_panel: vscode.WebviewPanel,
     _token: vscode.CancellationToken,
   ): Promise<void> {
+    const file_path = document.uri.fsPath
     try {
-      const file_path = document.uri.fsPath
       webview_panel.webview.options = {
         enableScripts: true,
         localResourceRoots: webview_resource_roots(this.context),
@@ -879,7 +892,8 @@ class Provider implements vscode.CustomReadonlyEditorProvider {
       setup_webview_panel(this.context, webview_panel, await read_file(file_path), file_path)
       // Note: webview_panel disposal is managed by VSCode for custom editors
     } catch (error: unknown) {
-      vscode.window.showErrorMessage(`Failed: ${to_error(error).message}`)
+      const message = `Failed to open ${path.basename(file_path)}: ${to_error(error).message}`
+      void show_error(message, { error, file_path })
     }
   }
 }
@@ -887,7 +901,7 @@ class Provider implements vscode.CustomReadonlyEditorProvider {
 // Activate extension
 export const activate = (context: vscode.ExtensionContext) => {
   extension_version = String(context.extension.packageJSON.version)
-  log_info(`MatterViz extension activated (v${extension_version})`)
+  log(`info`, `MatterViz extension activated (v${extension_version})`)
 
   update_supported_resource_context(vscode.window.activeTextEditor)
 
@@ -895,7 +909,7 @@ export const activate = (context: vscode.ExtensionContext) => {
     vscode.commands.registerCommand(`matterviz.open`, (uri?: vscode.Uri) =>
       open_resource(context, uri),
     ),
-    vscode.commands.registerCommand(`matterviz.report_bug`, report_bug),
+    vscode.commands.registerCommand(`matterviz.report_bug`, () => report_bug()),
     vscode.window.registerCustomEditorProvider(`matterviz.viewer`, new Provider(context), {
       webviewOptions: { retainContextWhenHidden: true },
     }),
@@ -930,8 +944,8 @@ export const activate = (context: vscode.ExtensionContext) => {
             active_auto_render_panels.set(file_path, panel)
             panel.onDidDispose(() => active_auto_render_panels.delete(file_path))
           } catch (error: unknown) {
-            console.error(`Error auto-rendering file:`, error)
-            vscode.window.showErrorMessage(`MatterViz auto-render failed: ${error}`)
+            const message = `Failed to auto-render ${path.basename(file_path)}: ${to_error(error).message}`
+            void show_error(message, { error, file_path })
           } finally {
             auto_render_timers.delete(file_path)
           }
@@ -943,30 +957,70 @@ export const activate = (context: vscode.ExtensionContext) => {
   )
 }
 
-// Collect debug information for bug reporting
-async function collect_debug_info(): Promise<string> {
+// === Bug reporting ===
+const issues_url = `https://github.com/janosh/matterviz/issues/new`
+// Keep the prefilled issue URL well under the ~8 KB GitHub accepts
+const max_listed_files = 10
+const max_stack_lines = 8
+const max_error_length = 1000
+// The error a report starts from: what failed, and with which file
+type ErrorContext = { message: string; error?: unknown; file_path?: string }
+
+// Error toast with a Report Bug button, which opens GitHub's bug form with this error filled in
+const show_error = async (
+  message: string,
+  context: Omit<ErrorContext, `message`> = {},
+): Promise<void> => {
+  log(`error`, message)
+  const action = await vscode.window.showErrorMessage(message, `Report Bug`)
+  if (action === `Report Bug`) await report_bug({ message, ...context })
+}
+
+const file_size = async (file_path: string): Promise<string> => {
+  try {
+    return format_bytes((await vscode.workspace.fs.stat(vscode.Uri.file(file_path))).size)
+  } catch {
+    return format_bytes(undefined) // Unknown, e.g. for a deleted file
+  }
+}
+
+// The failing error's message, stack and file type/size (not the file itself)
+const error_section = async ({ message, error, file_path }: ErrorContext): Promise<string> => {
+  const stack =
+    (error instanceof Error && error.stack?.split(`\n`).slice(0, max_stack_lines)) || []
+  const file = file_path
+    ? `\n- **File**: \`${path.extname(file_path) || `no extension`}\`, ${await file_size(file_path)}\n`
+    : ``
+  const stack_block = stack.length ? `\n\`\`\`text\n${stack.join(`\n`)}\n\`\`\`\n` : ``
+  // capped so a huge message can't push the environment out of the URL budget
+  return `### Error\n\n${message.slice(0, max_error_length)}\n${file}${stack_block}\n`
+}
+
+// Debug information for a bug report, as the body of GitHub's bug form
+async function collect_debug_info(context?: ErrorContext): Promise<string> {
   const { remoteName: remote_name } = vscode.env
   const ui_kind = vscode.env.uiKind === vscode.UIKind.Desktop ? `Desktop` : `Web`
 
-  // Actively watched/rendered files, stats fetched in parallel
-  const file_sections = await Promise.all(
-    Array.from(active_watchers.keys()).map(async (file_path) => {
-      let file_size: number | undefined // stays undefined (Unknown) for a deleted file
-      try {
-        file_size = (await vscode.workspace.fs.stat(vscode.Uri.file(file_path))).size
-      } catch {}
-      return [
-        `**${path.basename(file_path)}**`,
-        `- **Path**: \`${file_path}\``,
-        `- **Size**: ${format_bytes(file_size)}`,
-        `- **Has Watcher**: true`,
-        `- **Has Trajectory Run**: ${active_runs.has(file_path)}\n\n`,
-      ].join(`\n`)
+  // Watched/rendered files, stats fetched in parallel
+  const watched = [...active_watchers.keys()]
+  const file_lines = await Promise.all(
+    watched.slice(0, max_listed_files).map(async (file_path) => {
+      const run = active_runs.has(file_path) ? `, trajectory run` : ``
+      return `- \`${file_path}\` (${await file_size(file_path)}${run})\n`
     }),
   )
+  const n_unlisted = watched.length - file_lines.length
+  if (n_unlisted > 0) file_lines.push(`- and ${n_unlisted} more\n`)
   const memory_usage = process.memoryUsage()
+  const log_block = recent_log.length
+    ? `\n### Recent Log\n\n\`\`\`text\n${recent_log.join(`\n`)}\n\`\`\`\n`
+    : ``
 
-  return `### Environment
+  return `### What happened
+
+<!-- What you did, what you expected and what happened instead -->
+
+${context ? await error_section(context) : ``}### Environment
 
 - **Editor**: ${vscode.env.appName}
 - **Editor Version**: ${vscode.version}
@@ -991,59 +1045,41 @@ async function collect_debug_info(): Promise<string> {
 - **Auto-Render Timers**: ${auto_render_timers.size}
 - **Active Auto-Render Panels**: ${active_auto_render_panels.size}
 
-${
-  file_sections.length === 0
-    ? `No files currently being watched/rendered.\n\n`
-    : `Currently watching/rendering ${file_sections.length} file(s):\n\n${file_sections.join(``)}`
-}### Console Logs
-
-**Please check for console errors/warnings:**
-
-1. Open Developer Tools:
-   - Cursor/VSCode: Help → Toggle Developer Tools (or Cmd/Ctrl+Shift+I)
-2. Go to the "Console" tab
-3. Look for any errors or warnings related to MatterViz (especially in red)
-4. Copy and paste any relevant error messages into your GitHub issue
-
-Tip: You can filter console messages by typing "matterviz" in the filter box.
-
----
-
-**Generated**: ${new Date().toISOString()}
-
-Please include this information when reporting bugs at:
-https://github.com/janosh/matterviz/issues
-`
+${file_lines.join(``) || `No files currently being watched/rendered.\n`}${log_block}`
 }
 
-// Command to report a bug with debug information
-async function report_bug(): Promise<void> {
+// VS Code's own issue reporter keeps its URLs below this; GitHub rejects much past 8 KB
+const max_url_length = 7500
+const cut_mark = encodeURIComponent(`\n\n(cut to fit the URL)`)
+// URL-encodes text, cut from the end (the recent log, then the file list) to fit the budget:
+// non-ASCII text encodes to up to 9 characters per character. toWellFormed() replaces lone
+// surrogates (e.g. an emoji halved by a slice), which encodeURIComponent rejects.
+const encode_within = (text: string, budget: number): string => {
+  const chars = Array.from(text.toWellFormed(), (char) => encodeURIComponent(char))
+  let encoded = chars.join(``)
+  if (encoded.length <= budget) return encoded
+  encoded = ``
+  for (const char of chars) {
+    if (encoded.length + char.length + cut_mark.length > budget) break
+    encoded += char
+  }
+  return encoded + cut_mark
+}
+
+// Opens GitHub's bug form in the browser with the debug information filled in, for the user
+// to describe the bug and review it before submitting. From an error, the title names it.
+async function report_bug(context?: ErrorContext): Promise<void> {
   try {
-    const debug_info = await collect_debug_info()
-    const doc = await vscode.workspace.openTextDocument({
-      content: debug_info,
-      language: `markdown`,
-    })
-    await vscode.window.showTextDocument(doc, { preview: false })
-
-    const action = await vscode.window.showInformationMessage(
-      `Debug information collected. Please copy this information and include it when reporting a bug on GitHub.`,
-      `Copy to Clipboard`,
-      `Open GitHub Issues`,
-    )
-
-    if (action === `Copy to Clipboard`) {
-      await vscode.env.clipboard.writeText(debug_info)
-      vscode.window.showInformationMessage(`Debug information copied to clipboard!`)
-    } else if (action === `Open GitHub Issues`) {
-      vscode.env.openExternal(
-        vscode.Uri.parse(`https://github.com/janosh/matterviz/issues/new`),
-      )
-    }
+    const title_text = context && redact_home(`[vscode] ${context.message}`).slice(0, 120)
+    const title = title_text ? `&title=${encode_within(title_text, max_url_length)}` : ``
+    const form_url = `${issues_url}?template=bug_report.yml${title}&bug-report=`
+    const body = redact_home(await collect_debug_info(context))
+    // vscode.open takes the URL as a string and opens it as is. openExternal only takes a
+    // Uri, opened as encodeURI(uri.toString(true)), which leaves the body's & # + = unescaped
+    const url = form_url + encode_within(body, max_url_length - form_url.length)
+    await vscode.commands.executeCommand(`vscode.open`, url)
   } catch (error: unknown) {
-    vscode.window.showErrorMessage(
-      `Failed to collect debug information: ${to_error(error).message}`,
-    )
+    vscode.window.showErrorMessage(`Failed to open a bug report: ${to_error(error).message}`)
   }
 }
 
@@ -1061,4 +1097,5 @@ export const deactivate = (): void => {
   active_auto_render_panels.clear()
   output_channel?.dispose()
   output_channel = undefined
+  recent_log.length = 0
 }

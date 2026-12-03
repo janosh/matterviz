@@ -21,14 +21,14 @@
 
 ## 🧰 &thinsp; Use it where you work
 
-|                      |                                                                                                                                                                                                         |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **VS Code / Cursor** | Right-click any structure or trajectory file → _MatterViz: Open_. Install from the [VS Code Marketplace] or [Open VSX]. Works over Remote SSH. [Settings and file formats](extensions/vscode/readme.md) |
-| **JupyterLab**       | Double-click files in the JupyterLab file browser (HDF5 and JSON via right-click → **Open With** → **MatterViz**): `pip install matterviz-jupyterlab`. [Details](extensions/jupyterlab/readme.md)       |
-| **Jupyter / Marimo** | Notebook widgets for pymatgen and ASE objects via [`pymatviz`](https://github.com/janosh/pymatviz/blob/main/readme.md#interactive-widgets)                                                              |
-| **Svelte apps**      | `npm add matterviz` and import components (quick start below)                                                                                                                                           |
-| **React, Vue, HTML** | Prebuilt custom elements like `<mv-structure>` and `<mv-trajectory>`, no build step needed. [Guide](https://matterviz.janosh.dev/how-to/use-without-svelte)                                             |
-| **Command line**     | `pnpm snapshot` renders structure images in batch; `pnpm movie` scripts camera flights through MD trajectories into MP4/WebM. Run either with `--help` from a repo checkout                             |
+|                      |                                                                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **VS Code / Cursor** | Right-click any structure or trajectory file → _Open with MatterViz_. Install from the [VS Code Marketplace] or [Open VSX]. Works over Remote SSH. [Guide](https://matterviz.janosh.dev/guides/vscode) |
+| **JupyterLab**       | Double-click files in the JupyterLab file browser (HDF5 and JSON via right-click → **Open With** → **MatterViz**): `pip install matterviz-jupyterlab`. [Details](extensions/jupyterlab/readme.md)      |
+| **Jupyter / Marimo** | Notebook widgets for pymatgen and ASE objects via [`pymatviz`](https://github.com/janosh/pymatviz/blob/main/readme.md#interactive-widgets)                                                             |
+| **Svelte apps**      | `npm add matterviz` and import components (quick start below)                                                                                                                                          |
+| **React, Vue, HTML** | Prebuilt custom elements like `<mv-structure>` and `<mv-trajectory>`, no build step needed. [Guide](https://matterviz.janosh.dev/guides/custom-elements)                                               |
+| **Command line**     | `pnpm snapshot` renders structure images in batch; `pnpm movie` scripts camera flights through MD trajectories into MP4/WebM. Run either with `--help` from a repo checkout                            |
 
 [VS Code Marketplace]: https://marketplace.visualstudio.com/items?itemName=janosh.matterviz
 [Open VSX]: https://open-vsx.org/extension/janosh/matterviz
@@ -112,8 +112,8 @@ Not using Svelte? The same components ship as custom elements:
 ## 📚 &thinsp; Learn more
 
 - **[Live demos](https://matterviz.janosh.dev)**: every component with its source code and a documented props table
-- **[Use without Svelte](https://matterviz.janosh.dev/how-to/use-without-svelte)**: React, Vue and plain HTML
-- **[Connect to external APIs](https://matterviz.janosh.dev/how-to/hook-up-to-external-api)**: fetch structures from OPTIMADE databases
+- **[Use without Svelte](https://matterviz.janosh.dev/guides/custom-elements)**: React, Vue and plain HTML
+- **[Connect to external APIs](https://matterviz.janosh.dev/guides/external-apis)**: fetch structures from OPTIMADE databases
 - **[Changelog](changelog.md)**: breaking changes and migration notes for each release
 
 ## 🙏 &thinsp; Acknowledgements

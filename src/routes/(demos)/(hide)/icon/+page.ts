@@ -17,7 +17,19 @@ const import_source = (src: string): Promise<Record<string, unknown>> =>
 const is_icon = (value: unknown): value is IconData =>
   typeof value === `object` && value !== null && `viewBox` in value
 
-export const load = async (): Promise<{ icons: Record<string, IconData> }> => {
+// each generated glyph line ends `// <iconify-id> aka <alias>, <alias>` when the manifest lists
+// what it can stand for (Octahedron: Brillouin zone)
+const parse_aliases = (src: string): Record<string, string[]> =>
+  Object.fromEntries(
+    [...src.matchAll(/^export const (?<name>\w+) = .* \/\/ \S+ aka (?<aliases>.+)$/gm)].map(
+      ({ groups }) => [groups?.name, groups?.aliases.split(`, `) ?? []],
+    ),
+  )
+
+export const load = async (): Promise<{
+  icons: Record<string, IconData>
+  aliases: Record<string, string[]>
+}> => {
   const modules = await Promise.all([custom_src, generated_src].map(import_source))
   const icons = Object.fromEntries(
     modules.flatMap((module) =>
@@ -29,5 +41,5 @@ export const load = async (): Promise<{ icons: Record<string, IconData> }> => {
       `Icon gallery found no svelte-widgets glyphs (${Object.keys(icons).length} exports)`,
     )
   }
-  return { icons }
+  return { icons, aliases: parse_aliases(generated_src) }
 }

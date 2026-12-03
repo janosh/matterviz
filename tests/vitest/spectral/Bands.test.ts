@@ -1124,13 +1124,15 @@ describe(`Bands component`, () => {
     },
   )
 
-  // the popup's 3D zone loads on the first click (a dynamic import), so it lands a tick later
+  // the popup's 3D zone loads on the first click (a dynamic import of three.js), so it lands
+  // later; its first import compiles the zone modules, which takes > 1 s on a loaded CI runner
+  const lazy_import = { timeout: 8000 }
   const bz_popup = () =>
     vi.waitFor(() => {
       const popup = document.querySelector<HTMLElement>(`.bz-popup`)
       if (!popup) throw new Error(`no .bz-popup yet`)
       return popup
-    })
+    }, lazy_import)
 
   it(`opens a Brillouin zone popup marking the clicked symmetry point`, async () => {
     // the band data's own reciprocal lattice is enough, no structure needed. The path is
@@ -1240,10 +1242,12 @@ describe(`Bands component`, () => {
       })
       const label = tick_labels()[1]
       await fire(label, mouse(`click`))
-      await vi.waitFor(() =>
-        expect(document.querySelector(`.bz-popup-error`)?.textContent).toContain(
-          `failed to load`,
-        ),
+      await vi.waitFor(
+        () =>
+          expect(document.querySelector(`.bz-popup-error`)?.textContent).toContain(
+            `failed to load`,
+          ),
+        lazy_import,
       )
       expect(document.querySelector(`.bz-popup`)).toBeNull()
       expect(label.getAttribute(`aria-pressed`)).toBe(`false`)

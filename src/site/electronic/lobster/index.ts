@@ -2,7 +2,6 @@
 // COHPCAR/COOPCAR/COBICAR.lobster, optional ICOHPLIST-type lists and POSCAR, and a SOURCE.txt
 // saying where the data comes from (shown with the demo, `[text](url)` links allowed)
 import { type LobsterFiles, parse_lobster_files } from '#lib/spectral/lobster.ts'
-import { glob_text } from '#site/imports.ts'
 
 export type LobsterSample = LobsterFiles & {
   name: string
@@ -10,17 +9,16 @@ export type LobsterSample = LobsterFiles & {
 }
 
 // LICENSE.txt carries the upstream license with the copied files; it isn't sample data
-const raw_files = import.meta.glob([`./*/*`, `!./*/LICENSE.txt`], {
-  query: `?raw`,
-  import: `default`,
+const raw_files = import.meta.glob<string>([`./*/*`, `!./*/LICENSE.txt`], {
+  query: '?raw',
+  import: 'default',
   eager: true,
 })
 
 const by_folder: Record<string, Record<string, string>> = {}
 for (const [path, text] of Object.entries(raw_files)) {
   const [, folder, filename] = path.split(`/`)
-  // glob_text: builds hand over the module, dev and tests its default export
-  by_folder[folder] = { ...by_folder[folder], [filename]: glob_text(text) }
+  by_folder[folder] = { ...by_folder[folder], [filename]: text }
 }
 
 export const lobster_samples: Record<string, LobsterSample> = Object.fromEntries(

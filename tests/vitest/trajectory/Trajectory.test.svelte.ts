@@ -484,6 +484,11 @@ describe(`display modes`, () => {
       [`Structure + Plot`, `true`],
       [`Plot-only`, `false`],
     ])
+    // each mode gets its own glyph, so Automatic doesn't pass for Structure + Plot
+    const option_icons = [...target.querySelectorAll(`${CONTROLS} .view-mode-option svg`)].map(
+      (svg) => svg.innerHTML,
+    )
+    expect(new Set(option_icons).size).toBe(4)
     menu_option(target, `Plot-only`).click()
     await tick()
     expect(props.display_mode).toBe(`plot`)

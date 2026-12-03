@@ -4,9 +4,7 @@
   const [first_tag, ...other_tags] = Object.values(COMPONENTS).map(tag_name)
 </script>
 
-# Use MatterViz on non‑Svelte sites
-
-## Custom elements
+# Custom elements: MatterViz without Svelte
 
 MatterViz ships its main components prebuilt as [custom elements](https://developer.mozilla.org/docs/Web/API/Web_components/Using_custom_elements) in `matterviz/elements`. They work in plain HTML, React, Vue or any other framework, with Svelte, three.js and every other dependency bundled. Importing the bundle defines these tags:
 
@@ -14,7 +12,7 @@ MatterViz ships its main components prebuilt as [custom elements](https://develo
 
 Each takes the props of the component it wraps (`mv-structure` takes those of [`Structure`](https://github.com/janosh/matterviz/blob/main/src/lib/structure/Structure.svelte), listed at the bottom of this page) as element properties or attributes. Only the components a page uses are downloaded.
 
-### Plain HTML
+## Plain HTML
 
 ```html
 <mv-structure source="/TiO2.cif" style="height: 500px"></mv-structure>
@@ -27,9 +25,9 @@ Each takes the props of the component it wraps (`mv-structure` takes those of [`
 </script>
 ```
 
-Pin a version in the CDN URL (`matterviz@x.y.z`) for production. To serve it yourself, copy `node_modules/matterviz/dist/elements/` into your static files and import `matterviz-elements.js` from there: keep the whole folder, since the entry file loads its chunks and workers relative to itself. From another origin (like a CDN), browsers refuse those workers, so file parsing and analysis then run on the main thread.
+Pin a version in the CDN URL (`matterviz@x.y.z`) for production. To serve it yourself, copy `node_modules/matterviz/dist/elements/` into your static files and import `matterviz-elements.js` from there: keep the whole folder, since the entry file loads its chunks and workers relative to itself. From another origin (like a CDN), workers start through a same-origin `blob:` URL, so file parsing and analysis stay off the main thread unless the page's Content Security Policy blocks `blob:` workers. If the bundle itself loads from `file://`, they run on the main thread.
 
-### Properties, attributes and callbacks
+## Properties, attributes and callbacks
 
 - **Properties** take any value: `viewer.structure = parsed_structure`, `viewer.show_controls = false`. Assigning one re-renders the component. To change an object prop, assign a new object: mutating it in place only re-renders for bindable props other than the data ones (`structure`, `bonds`, `fermi_data`, `band_data`, `bz_data`, `trajectory`, `volumetric_data`), which stay plain objects so large inputs render fast.
 - **Attributes** suit static markup. A bare attribute is `true` (`<mv-structure show_controls>`), values that parse as JSON arrive parsed (`show_controls="false"`, `png_dpi="300"`, `scene_props='{"atom_radius": 0.5}'`) and anything else as a string (`source="/TiO2.cif"`).
@@ -40,7 +38,7 @@ Pin a version in the CDN URL (`matterviz@x.y.z`) for production. To serve it you
 
 Every prop is settable except Svelte snippets (markup can't be passed in from outside) and `style`, `id` and `class`, which stay the element's own. Props named like a DOM member (a plot's `title`, a histogram's `normalize`) belong to the component. Set `title` as a property: as an attribute it also shows the browser's tooltip over the whole element.
 
-### With a bundler
+## With a bundler
 
 ```sh
 npm install matterviz
@@ -106,13 +104,21 @@ export default function StructureEmbed() {
 }
 ```
 
-React 18 and older pass every value as a string attribute: set objects through the ref as well. In TSX, declare the `mv-*` tags in `JSX.IntrinsicElements`. The bundle needs a browser (`document`, `customElements`), so with server rendering (Next.js, Nuxt) import it on the client only, e.g. `useEffect(() => void import('matterviz/elements'), [])`.
+React 18 and older pass every value as a string attribute: set objects through the ref as well. In TSX, declare the `mv-*` tags you use in `JSX.IntrinsicElements`, e.g. in a `.d.ts` file:
 
-## VS Code Extension
+```ts
+import type { DetailedHTMLProps, HTMLAttributes } from 'react'
 
-A VS Code extension for previewing structure files directly in the editor.
+declare module 'react' {
+  namespace JSX {
+    interface IntrinsicElements {
+      'mv-structure': DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & {
+        source?: string
+        show_controls?: boolean
+      }
+    }
+  }
+}
+```
 
-| Resource        | Link                                                                                    |
-| --------------- | --------------------------------------------------------------------------------------- |
-| **Marketplace** | [MatterViz](https://marketplace.visualstudio.com/items?itemName=janosh.matterviz)       |
-| **Source**      | [`extensions/vscode/`](https://github.com/janosh/matterviz/tree/main/extensions/vscode) |
+The bundle needs a browser (`document`, `customElements`), so with server rendering (Next.js, Nuxt) import it on the client only, e.g. `useEffect(() => void import('matterviz/elements'), [])`.

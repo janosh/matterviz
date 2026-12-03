@@ -83,66 +83,72 @@ import { make_session } from './structure/session-harness.svelte.ts'
 
 // Each baseline is a case's median time over the median of the reference workload, timed
 // right before every rep (see measure). Timing both together cancels the machine's speed and
-// its load at that moment: over 6 suite runs at load averages of 5-12 from parallel agents,
-// every ratio stayed within 0.86-1.18x of its median. Medians of those runs on an M4 Pro, Node
-// 24.22 (CI's major), Vitest 5.1, happy-dom 21 (2026-12-02). Re-measure when you speed a path
+// load, but not its architecture: on x64 CI the cases run at 0.39-0.93x their arm64 ratio, so
+// each case keeps [arm64, x64] baselines. arm64: medians of 6 suite runs on an M4 Pro, Node
+// 24.22, Vitest 5.1, happy-dom 21 (2026-12-02; within 0.86-1.18x of median at load 5-12). x64:
+// medians of 3 GitHub ubuntu-latest CI runs (2026-12-02, within 1.2x of median), or the slower
+// run for cases that settle at one of two speeds per process (marching cubes, make_supercell,
+// neighbor_query k=16). Re-measure when you speed a path
 // up; never raise a baseline to pass a slow run. Notes give a case's time before the fix it
 // guards, in ms on the machine of the day.
 const BASELINES = {
-  'ScatterPlot 100k points canvas mount': 4.63,
-  'Trajectory 100x64 mount': 4.13,
-  'Trajectory 100 frame switches': 1.51,
-  'JsonTree 2k keys mount': 38.5,
-  'HeatmapTable 10k x 30 virtual mount': 17.4,
-  'e_above_hull 10k ternary entries': 0.904,
-  'CHGCAR 80x80x96 parse': 1.58,
+  'ScatterPlot 100k points canvas mount': [4.63, 3.03],
+  'Trajectory 100x64 mount': [4.13, 3.17],
+  'Trajectory 100 frame switches': [1.51, 1.4],
+  'JsonTree 2k keys mount': [38.5, 25.7],
+  'HeatmapTable 10k x 30 virtual mount': [17.4, 11.3],
+  'e_above_hull 10k ternary entries': [0.904, 0.507],
+  'CHGCAR 80x80x96 parse': [1.58, 0.864],
   // 187 vs 116 ms when rows were split into token strings and number arrays first. Processes
   // settle at ~80 or ~120 ms (V8 tiering), so the slow mode sits at 1.45x this median.
-  'COHPCAR 300 pairs x 2 spins x 2000 energies parse': 5.35,
+  'COHPCAR 300 pairs x 2 spins x 2000 energies parse': [5.35, 3.55],
   // V8 tiering: processes used to settle at ~5 or 11-16 ms per rep
-  'marching cubes 64^3': 0.349,
-  'neighbor_query 1792 sites': 0.161,
-  'XRD 444 sites': 1.81,
+  'marching cubes 64^3': [0.349, 0.429],
+  'neighbor_query 1792 sites': [0.161, 0.099],
+  'XRD 444 sites': [1.81, 0.934],
   // Wall-clock guards moved here from the default suite (they failed under CPU contention)
-  'polyhedra 8000-site detect': 0.927,
-  'polyhedra 8000-site buffer merge': 0.14,
-  'quickhull 4D 775 entries': 0.47,
-  'density binning 1M points': 0.957,
-  'neighbor_query 39304 sites + flyaway atom': 1.37,
-  'coordination colors 27000 atoms': 0.234,
-  'make_supercell 1000 sites x 3x3x3': 0.432,
-  'hotspots 1M atoms x 4 frames': 13.3,
+  'polyhedra 8000-site detect': [0.927, 0.537],
+  'polyhedra 8000-site buffer merge': [0.14, 0.089],
+  'quickhull 4D 775 entries': [0.47, 0.252],
+  'density binning 1M points': [0.957, 0.366],
+  'neighbor_query 39304 sites + flyaway atom': [1.37, 0.733],
+  'coordination colors 27000 atoms': [0.234, 0.139],
+  'make_supercell 1000 sites x 3x3x3': [0.432, 0.284],
+  'hotspots 1M atoms x 4 frames': [13.3, 7.67],
   // 171 vs 20 ms with per-atom element and velocity-source lookups
-  'frame_atom_batch 50k atoms x 20 frames': 0.677,
+  'frame_atom_batch 50k atoms x 20 frames': [0.677, 0.467],
   // 538 MB: 21k frames of 1000 atoms, opened indexed
-  'XYZ Blob past the string limit open': 21.5,
-  'Fermi Cu 25^3 d-band hover sweep': 1.56,
+  'XYZ Blob past the string limit open': [21.5, 17.2],
+  'Fermi Cu 25^3 d-band hover sweep': [1.56, 0.85],
   // BZ: 68 vs 12.5 ms before the flat beyond-plane rows; formulas: two DOMPurify passes each
-  'BZ order 3 fcc vertices': 1.05,
-  'sanitize_html 20k distinct formulas': 2.61,
+  'BZ order 3 fcc vertices': [1.05, 0.425],
+  'sanitize_html 20k distinct formulas': [2.61, 1.21],
   // 960 vs 265 ms before the anneal queried labels and markers through their own grids
-  'label placement 300 labels': 16.1,
+  'label placement 300 labels': [16.1, 9.87],
   // ~50 s before kept matches were indexed by von Mises bucket for the duplicate check
-  'lattice match 2000 A^2 unbounded': 48.1,
+  'lattice match 2000 A^2 unbounded': [48.1, 25.8],
   // 614 vs 182 ms with per-candidate allocations in the glide reduction
-  'symmetry elements 41472 ops': 21.3,
+  'symmetry elements 41472 ops': [21.3, 12.3],
   // ~4 s copying the session's write back through the host's $state proxy on release
-  'Structure 97k-atom drag frame + release': 1.16,
+  'Structure 97k-atom drag frame + release': [1.16, 0.666],
   // a full neighbor search takes ~9x as long
-  'drag bond neighbor query 97k atoms': 0.948,
+  'drag bond neighbor query 97k atoms': [0.948, 0.37],
   // V8 tiering split processes at ~4.2 or ~7.5 ms before the envelope read packed coefficients
-  'Pourbaix Fe 21 slider ticks + heatmap': 0.251,
+  'Pourbaix Fe 21 slider ticks + heatmap': [0.251, 0.13],
   // the index pass on 444 sites took 4.1 vs 0.18 ms recomputing the atom spacing per site
-  'structure diff 1000 sites index + shuffled': 2.53,
+  'structure diff 1000 sites index + shuffled': [2.53, 1.71],
   // 3.5 vs 1.3 ms per tick (Chrome) rerunning the point-group checks on every energy edit
-  'Wulff Ir 21 slider ticks': 2.64,
+  'Wulff Ir 21 slider ticks': [2.64, 1.6],
   // formerly 3 s and 1.1 s
-  'neighbor_query k=16 4913 sites + flyaway atom': 0.815,
-  'transform_cell 4000 sites with site properties': 0.645,
-  'symmetrized CIF 216-site rock salt supercell': 2.66,
-  'Histogram 100k values x 5000 bins mount': 22.9,
+  'neighbor_query k=16 4913 sites + flyaway atom': [0.815, 0.524],
+  'transform_cell 4000 sites with site properties': [0.645, 0.457],
+  'symmetrized CIF 216-site rock salt supercell': [2.66, 1.51],
+  'Histogram 100k values x 5000 bins mount': [22.9, 15.3],
 } as const
 type Case = keyof typeof BASELINES
+const ARCH_COLUMN = { arm64: 0, x64: 1 }[process.arch as string]
+if (ARCH_COLUMN === undefined) throw new Error(`no perf baselines for ${process.arch}`)
+const baseline = (name: Case): number => BASELINES[name][ARCH_COLUMN]
 // Under 2x so an injected 2x slowdown fails even in a run that drew a fast reference
 const BAND = 1.75
 // The 538 MB Blob open is GC and memory-bandwidth bound, which the CPU-bound reference doesn't
@@ -418,7 +424,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
     vi.restoreAllMocks()
     const rows = results.map(
       ({ name, median_ms, reference_ms }) =>
-        `${name.padEnd(48)} ${median_ms.toFixed(1).padStart(7)} ms / ${reference_ms.toFixed(1)} ms = ${(median_ms / reference_ms).toFixed(3).padStart(7)} (baseline ${BASELINES[name]})`,
+        `${name.padEnd(48)} ${median_ms.toFixed(1).padStart(7)} ms / ${reference_ms.toFixed(1)} ms = ${(median_ms / reference_ms).toFixed(3).padStart(7)} (baseline ${baseline(name)})`,
     )
     console.info(`perf baselines (case / reference medians):\n${rows.join(`\n`)}`)
   })
@@ -432,15 +438,15 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
       ratio,
       `${name}: median ${median_ms.toFixed(1)} ms over ${timings.length} runs is ${ratio.toFixed(
         3,
-      )}x the reference (${reference_ms.toFixed(1)} ms), over ${band}x baseline ${BASELINES[name]}`,
-    ).toBeLessThanOrEqual(band * BASELINES[name])
+      )}x the reference (${reference_ms.toFixed(1)} ms), over ${band}x baseline ${baseline(name)}`,
+    ).toBeLessThanOrEqual(band * baseline(name))
   }
 
   // `reps` trades runtime for noise rejection: cases over 1.5x the reference get 5, others 15
   const measure = async (
     name: Case,
     run: () => unknown,
-    reps = BASELINES[name] > 1.5 ? 5 : 15,
+    reps = BASELINES[name][0] > 1.5 ? 5 : 15, // arm64 column: same rep counts on every machine
   ) => {
     const [timings, reference_timings]: number[][] = [[], []]
     for (let rep = 0; rep < reps; rep++) {

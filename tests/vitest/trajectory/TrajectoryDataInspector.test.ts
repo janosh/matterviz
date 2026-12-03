@@ -397,7 +397,11 @@ test.each([false, true])(
       selected_atoms: linked ? [] : undefined,
     })
     await open_tab(`frames`)
-    expect(body_rows()[2].getAttribute(`tabindex`)).toBe(linked ? `0` : null)
+    // clickable rows are focusable, but the table is one Tab stop (roving tabindex)
+    const tabindices = body_rows().map((row) => row.getAttribute(`tabindex`))
+    expect(tabindices).toEqual(
+      tabindices.map((_tabindex, idx) => (linked ? (idx ? `-1` : `0`) : null)),
+    )
     body_rows()[2].click()
     if (linked) expect(on_step_change).toHaveBeenCalledExactlyOnceWith(2)
     else expect(on_step_change).not.toHaveBeenCalled()

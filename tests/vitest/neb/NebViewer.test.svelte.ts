@@ -456,7 +456,7 @@ describe(`NebViewer`, () => {
     for (const [key, expected_idx, expected_label] of [
       [` `, 2, `Pause`],
       [`ArrowRight`, 3, `Pause`],
-      [` `, 3, `Play`],
+      [` `, 3, `Play along the path`],
     ] as const) {
       const event = new KeyboardEvent(`keydown`, { key, bubbles: true, cancelable: true })
       slider.dispatchEvent(event)

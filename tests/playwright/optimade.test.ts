@@ -79,8 +79,8 @@ test.describe(`OPTIMADE route`, () => {
     }, mocks)
   })
 
-  test(`how-to page highlights the OPTIMADE viewer source`, async ({ page }) => {
-    await page.goto(`/how-to/hook-up-to-external-api`)
+  test(`external-APIs guide highlights the OPTIMADE viewer source`, async ({ page }) => {
+    await page.goto(`/guides/external-apis`)
     const source = page
       .locator(`details`)
       .filter({ hasText: `OptimadeStructureViewer.svelte` })

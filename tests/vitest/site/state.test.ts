@@ -163,9 +163,10 @@ describe(`group_nav_routes`, () => {
     expect(nav_routes.find(({ href }) => href === `/guides`)).toMatchObject({
       label: `Guides`,
       children: expect.arrayContaining([
-        { href: `/how-to/use-without-svelte`, label: `Use without Svelte` },
-        { href: `/how-to/use-in-notebooks`, label: `Use in notebooks` },
-        { href: `/how-to/hook-up-to-external-api`, label: `Hook up to external API` },
+        { href: `/guides/custom-elements`, label: `Custom elements` },
+        { href: `/guides/notebooks`, label: `Notebooks` },
+        { href: `/guides/external-apis`, label: `External APIs` },
+        { href: `/guides/vscode`, label: `VS Code` },
         { href: `/acknowledgements`, label: `Acknowledgements` },
       ]),
     })

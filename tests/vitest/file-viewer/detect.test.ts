@@ -6,7 +6,7 @@ import {
   is_plottable_data,
   scan_renderable_paths,
 } from '#lib/file-viewer/detect.ts'
-import { resolve_path } from 'svelte-widgets/json-tree/path'
+import { get_value_at_path } from 'svelte-widgets/json-tree/utils'
 import { IDENTITY_MATRIX3 } from '../test-fixtures.ts'
 
 const read_json_gz = (path: string): unknown =>
@@ -135,7 +135,7 @@ describe(`scan_renderable_paths`, () => {
     ])
     // every scanned path resolves back to a value that re-detects as the same type
     for (const [path, type] of fixture_paths)
-      expect(detect_view_type(resolve_path(fixture, path)), path).toBe(type)
+      expect(detect_view_type(get_value_at_path(fixture, path)), path).toBe(type)
   })
 
   // pymatgen phonon band structures never serialise `branches`, which detection used to
@@ -182,7 +182,7 @@ describe(`scan_renderable_paths`, () => {
     ),
   ] as [string, unknown, string][])(`%s round-trips through path %s`, (_label, data, path) => {
     expect([...scan_renderable_paths(data)]).toEqual([[path, `structure`]])
-    expect(resolve_path(data, path)).toBe(si_structure)
+    expect(get_value_at_path(data, path)).toBe(si_structure)
   })
 
   // a plottable table registers a second badge under a \x00-suffixed path at the same node

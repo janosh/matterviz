@@ -12,7 +12,7 @@
   import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.ts'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
-  import { TransportPause, TransportPlay } from 'svelte-widgets/icons'
+  import { Pause, Play } from 'svelte-widgets/icons'
   import { canvas_text_color } from '#lib/canvas-surface.svelte.ts'
   import { relevant_gases as find_relevant_gases } from '#lib/convex-hull/gas-thermodynamics.ts'
   import type { GasSpecies, PhaseData, PhaseEntriesLoadData } from '#lib/convex-hull/types.ts'
@@ -535,7 +535,7 @@
               content: `${playing ? `Pause` : `Heat`} at ${settings.play_speed} K/s (space)`,
             })}
           >
-            <Icon icon={playing ? TransportPause : TransportPlay} />
+            <Icon icon={playing ? Pause : Play} />
           </button>
           <div class="slider-wrap">
             <div class="event-ticks" aria-hidden="true">

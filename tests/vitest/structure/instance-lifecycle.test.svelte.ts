@@ -65,6 +65,7 @@ import {
   type Color,
   InstancedBufferAttribute,
   InstancedMesh,
+  Line,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -1054,9 +1055,7 @@ test(`edit-bonds hover highlight follows bond thickness`, () => {
   const highlight = () => {
     const found: Mesh[] = []
     scene.traverse((object) => {
-      const material = object instanceof Mesh ? object.material : undefined
-      if (material && `opacity` in material && material.opacity === 0.25)
-        found.push(object as Mesh)
+      if (object instanceof Mesh && object.material.opacity === 0.25) found.push(object)
     })
     if (found.length !== 1)
       throw new Error(`expected one hover highlight, got ${found.length}`)
@@ -1263,7 +1262,7 @@ test.each<[string, SceneProps, number[], number]>([
       Number(label.textContent?.replace(`°`, ``)),
     )
     expect(angles).toEqual(expected)
-    const meshes = scene.getObjectsByProperty(`type`, `Mesh`) as Mesh[]
+    const meshes = scene.getObjectsByProperty(`type`, `Mesh`).filter((obj) => obj instanceof Mesh)
     const arcs = meshes.filter(({ geometry }) => geometry instanceof TubeGeometry)
     expect(arcs).toHaveLength(expected.filter((angle) => angle !== 180).length)
     const edges = measure_cylinders(scene)
@@ -1330,10 +1329,12 @@ test(`angle arcs clear their vertex atoms`, () => {
     measure_mode: `angle`,
     measured_sites: [0, 1, 2],
   })
-  const arc_starts = (scene.getObjectsByProperty(`type`, `Mesh`) as Mesh[]).flatMap(
-    ({ geometry }) =>
+  const arc_starts = scene
+    .getObjectsByProperty(`type`, `Mesh`)
+    .filter((obj) => obj instanceof Mesh)
+    .flatMap(({ geometry }) =>
       geometry instanceof TubeGeometry ? [geometry.parameters.path.getPoint(0)] : [],
-  )
+    )
   expect(
     arc_starts.map((start, idx) => start.distanceTo(new Vector3(...corners[idx][1]))),
   ).toEqual(corners.map(([, , atomic_radius]) => expect.closeTo(atomic_radius + 0.2, 6)))
@@ -2193,10 +2194,10 @@ test(`Scene marks a volumetric slice plane with a translucent fan fill and a clo
   const state = $state({ slice_polygon: square })
   const { scene } = mount_carbon(state)
   const plane_meshes = () => ({
-    outlines: scene.getObjectsByProperty(`type`, `Line`) as Mesh[],
-    fill: (scene.getObjectsByProperty(`type`, `Mesh`) as Mesh[]).find(
-      (mesh) => mesh.renderOrder === 1000,
-    ),
+    outlines: scene.getObjectsByProperty(`type`, `Line`).filter((obj) => obj instanceof Line),
+    fill: scene
+      .getObjectsByProperty(`type`, `Mesh`)
+      .find((obj): obj is Mesh => obj instanceof Mesh && obj.renderOrder === 1000),
   })
   const { outlines, fill } = plane_meshes()
   // the corners plus the first again, closing the outline by hand

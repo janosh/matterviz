@@ -28,7 +28,7 @@
   import type { QueryParams, UrlParamEntry } from 'svelte-widgets/browser'
   import { bool_from_param, bool_url_entry, sync_url_params } from 'svelte-widgets/browser'
   import { to_error } from 'svelte-widgets/utils'
-  import { glob_basename, glob_default } from '#site/imports.ts'
+  import { glob_basename } from '#site/imports.ts'
   import { latest_load } from '#site/state.svelte.ts'
   import { untrack } from 'svelte'
 
@@ -123,7 +123,7 @@
 
   // Lazy globs keyed by basename: each fixture is a separate chunk fetched on demand rather
   // than ~300 KB of eigenvectors bundled into the page
-  type Loaders<Value> = Record<string, () => Promise<Value | { default: Value }>>
+  type Loaders<Value> = Record<string, () => Promise<Value>>
   const by_basename = <Value>(loaders: Loaders<Value>): Loaders<Value> =>
     Object.fromEntries(
       Object.entries(loaders).map(([path, loader]) => [glob_basename(path), loader]),
@@ -131,13 +131,13 @@
   const mode_loaders = by_basename(
     import.meta.glob<string>(
       [`#site/phonons/ir-raman/*.yaml`, `#site/phonons/ir-raman/*.yaml.gz`],
-      { query: `?raw`, import: `default` },
+      { query: '?raw', import: 'default' },
     ),
   )
   const born_loaders = by_basename(
     import.meta.glob<string>(`#site/phonons/ir-raman/*.BORN`, {
-      query: `?raw`,
-      import: `default`,
+      query: '?raw',
+      import: 'default',
     }),
   )
   const raman_loaders = by_basename(
@@ -146,7 +146,7 @@
         `#site/phonons/ir-raman/*-raman-tensors.json`,
         `#site/phonons/ir-raman/*-raman-tensors.json.gz`,
       ],
-      { import: `default` },
+      { import: 'default' },
     ),
   )
   const loader_for = <Value>(loaders: Loaders<Value>, filename: string) => {
@@ -177,9 +177,9 @@
     const meta = FIXTURE_META[filename]
     const promise = (async (): Promise<ModeFixture> => {
       const [yaml_text, born_text, raman_data] = await Promise.all([
-        loader_for(mode_loaders, filename)().then(glob_default),
-        meta.born ? loader_for(born_loaders, meta.born)().then(glob_default) : undefined,
-        meta.raman ? loader_for(raman_loaders, meta.raman)().then(glob_default) : undefined,
+        loader_for(mode_loaders, filename)(),
+        meta.born ? loader_for(born_loaders, meta.born)() : undefined,
+        meta.raman ? loader_for(raman_loaders, meta.raman)() : undefined,
       ])
       const modes = parse_phonon_modes(yaml_text)
       const spectrum = born_text
@@ -226,6 +226,8 @@
   })
 
   // shared by the explorer and the spinner that stands in for it so the page never reflows
+  // the floor keeps the viewer tall enough that its legend and playback bar clear the
+  // supercell control on short windows
   const explorer_height = `height: min(720px, calc(100vh - 110px)); min-height: 640px`
   let selected_filename = $state(DEFAULT_FILENAME)
   // stays on the previous fixture while the next one downloads so the explorer never blanks
