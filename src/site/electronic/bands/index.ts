@@ -4,7 +4,7 @@ import { normalize_band_structure } from '#lib/spectral/index.ts'
 
 const imports = import.meta.glob<unknown>([`./*-bands.json`, `./*-bands.json.gz`], {
   eager: true,
-  import: `default`,
+  import: 'default',
 })
 
 // Export with IDs extracted from filenames (e.g. ./cao-2605-bands.json -> cao_2605)

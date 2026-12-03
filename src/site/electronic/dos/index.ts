@@ -4,7 +4,7 @@ import type { PymatgenCompleteDos } from '#lib/spectral/helpers.ts'
 
 const imports = import.meta.glob<PymatgenCompleteDos>([`./*.json`, `./*.json.gz`], {
   eager: true,
-  import: `default`,
+  import: 'default',
 })
 
 const entries = Object.entries(imports)

@@ -64,7 +64,7 @@ export const normalize_phonon_fixture = (key: string, data: PhononData): PhononF
 // Uncompressed for dev, gzipped in git; same file set as index.ts's eager glob
 const loaders = new Map(
   Object.entries(
-    import.meta.glob<PhononData>([`./*.json`, `./*.json.gz`], { import: `default` }),
+    import.meta.glob<PhononData>([`./*.json`, `./*.json.gz`], { import: 'default' }),
   ).map(([path, load]) => [phonon_fixture_key(path), load]),
 )
 

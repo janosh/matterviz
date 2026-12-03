@@ -271,9 +271,11 @@ export function compute_pourbaix_diagram(
   } = config
   const conditions = { log_conc, temperature, water_energy, element_log_conc }
   const log_concs = [log_conc, ...Object.values(element_log_conc)]
-  if (
-    !(temperature > 0 && Number.isFinite(water_energy) && log_concs.every(Number.isFinite))
-  ) {
+  if (!(
+    temperature > 0 &&
+    Number.isFinite(water_energy) &&
+    log_concs.every(Number.isFinite)
+  )) {
     throw new Error(
       `Pourbaix needs T > 0 K and finite log_conc, water_energy, got ${JSON.stringify(conditions)}`,
     )

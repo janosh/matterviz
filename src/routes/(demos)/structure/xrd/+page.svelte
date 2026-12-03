@@ -34,7 +34,7 @@
   // static/xrd symlinks these fixtures so the globbed files remain available at /xrd/<name>.
   const xrd_file_modules = import.meta.glob(
     `#site/xrd/*.{xy,xye,xrdml,brml,ras,uxd,UXD,gsas,gsa,gda,raw,dat,csv,asc,txt,fxye,xy.gz,xye.gz,xrdml.gz,brml.gz,ras.gz,uxd.gz,UXD.gz,gsas.gz,gsa.gz,gda.gz,raw.gz,dat.gz,csv.gz,asc.gz,txt.gz,fxye.gz}`,
-    { query: `?url` },
+    { query: '?url' },
   )
 
   // Extension -> how FilePicker groups, labels and tints that format; one table so category

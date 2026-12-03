@@ -539,9 +539,11 @@
       const { x: xs, y: ys, z: zs } = srs
       for (let point_idx = 0; point_idx < xs.length; point_idx++) {
         const [coord_x, coord_y, coord_z] = [xs[point_idx], ys[point_idx], zs[point_idx]]
-        if (
-          !(Number.isFinite(coord_x) && Number.isFinite(coord_y) && Number.isFinite(coord_z))
-        )
+        if (!(
+          Number.isFinite(coord_x) &&
+          Number.isFinite(coord_y) &&
+          Number.isFinite(coord_z)
+        ))
           continue
         positions.push(
           normalize_to_scene(coord_x, ranges_x, scene_x),

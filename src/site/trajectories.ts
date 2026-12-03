@@ -16,7 +16,7 @@ const trajectory_type = (name: string): string => {
 // ?url like the other site registries: only the keys are read, and the static symlink serves
 // the fixtures at /trajectories/<name>
 export const trajectory_files: FileInfo[] = Object.keys(
-  import.meta.glob(`#site/trajectories/*`, { query: `?url` }),
+  import.meta.glob(`#site/trajectories/*`, { query: '?url' }),
 ).map((path) => {
   const file = site_file_info(path)
   return { ...file, type: trajectory_type(file.name) }

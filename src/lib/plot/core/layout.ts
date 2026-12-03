@@ -668,14 +668,12 @@ export function compute_element_placement(
   ) => {
     const { x: left, y: top, width: rect_w = 0, height: rect_h = 0 } = rect
     // negated so NaN coordinates fail too
-    if (
-      !(
-        left <= grid_right &&
-        left + rect_w >= x_min &&
-        top <= grid_bottom &&
-        top + rect_h >= y_min
-      )
-    )
+    if (!(
+      left <= grid_right &&
+      left + rect_w >= x_min &&
+      top <= grid_bottom &&
+      top + rect_h >= y_min
+    ))
       return 0
     const [col_lo, row_lo] = [cell(left, x_min, cols - 1), cell(top, y_min, rows - 1)]
     const col_hi = Math.max(col_lo + 1, cell(left + rect_w, x_min, cols, Math.ceil))

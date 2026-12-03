@@ -10,10 +10,10 @@ import {
   structure_from_json,
 } from '#lib/structure/parse.ts'
 import { is_crystal } from '#lib/structure/validation.ts'
-import { fixture_ext, glob_basename, glob_text, site_file_info } from '#site/imports.ts'
+import { fixture_ext, glob_basename, site_file_info } from '#site/imports.ts'
 
 export const structures = Object.entries(
-  import.meta.glob<unknown>(`./structures/*.json`, { eager: true, import: `default` }),
+  import.meta.glob<unknown>(`./structures/*.json`, { eager: true, import: 'default' }),
 )
   .flatMap(([path, data]) => {
     const identifier = glob_basename(path).split(`.`)[0]
@@ -36,10 +36,10 @@ export const structures = Object.entries(
 
 export const structure_map = new Map(structures.map((struct) => [struct.id, struct]))
 
-const raw_structure_modules = import.meta.glob(`#site/structures/*`, {
+const raw_structure_modules = import.meta.glob<string>(`#site/structures/*`, {
   eager: true,
-  query: `?raw`,
-  import: `default`,
+  query: '?raw',
+  import: 'default',
 })
 
 // Parsed structure fixture by filename; throws (at build/test time) for an unknown fixture
@@ -47,7 +47,7 @@ export const parse_structure_fixture = (filename: string): AnyStructure => {
   const entry = Object.entries(raw_structure_modules).find(([path]) =>
     path.endsWith(`/${filename}`),
   )
-  const text = glob_text(entry?.[1])
+  const text = entry?.[1]
   if (!text) throw new Error(`Unknown structure fixture ${filename}`)
   return parse_structure_file(text, filename)
 }
@@ -56,7 +56,7 @@ export const structure_files: FileInfo[] = Object.entries(raw_structure_modules)
   ([path, value]) => {
     const file = site_file_info(path, { type: fixture_ext(path).toUpperCase() })
     // raw_text_plugin decompresses eager `?raw` gzip imports before they reach this map.
-    const category = detect_structure_type(file.name.replace(/\.gz$/i, ``), glob_text(value))
+    const category = detect_structure_type(file.name.replace(/\.gz$/i, ``), value)
     return { ...file, category }
   },
 )
