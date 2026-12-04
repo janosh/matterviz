@@ -1032,14 +1032,15 @@ test.describe(`Trajectory Component`, () => {
 
   test.describe(`layout and configuration options`, () => {
     test(
-      `distribution selection stays independent of layout and fits narrow panes`,
+      `distribution selection stays independent of layout and the bar stays one row`,
       { tag: `@single-viewer` },
       async ({ page }) => {
         const content = await select_display_mode(trajectory_viewer, `Plot-only`)
-        const plot_type = trajectory_viewer.getByLabel(`Plot type`, { exact: true })
-        await plot_type.selectOption(`distribution`)
-        const property = trajectory_viewer.getByLabel(`Distribution property`, { exact: true })
-        await expect(property).toHaveValue(`energy`)
+        // the plot's header toggle and x-axis title pick plot type and property, not the bar
+        const plot_type_toggle = trajectory_viewer.locator(`.plot-type-toggle`)
+        const property = trajectory_viewer.locator(`.histogram .x-label .axis-trigger`)
+        await plot_type_toggle.click()
+        await expect(property).toContainText(`Energy (eV)`)
         await expect(trajectory_viewer.locator(`.histogram-series`)).toHaveCount(1)
         const coverage = trajectory_viewer.locator(
           `.plot-controls-pane .distribution-coverage`,
@@ -1051,25 +1052,20 @@ test.describe(`Trajectory Component`, () => {
         await expect(coverage).toHaveText(`Frames with values: 3 / 3`)
         await plot_toggle.click()
         await expect(coverage).toBeHidden()
-        await property.selectOption(`force_max`)
-        await expect(property.locator(`option:checked`)).toHaveText(`Fmax (eV/Å)`)
-        await expect(trajectory_viewer.locator(`.histogram .axis-label`).first()).toHaveText(
-          `Fmax (eV/Å)`,
-        )
+        await property.click()
+        await page.getByRole(`option`, { name: `Fmax (eV/Å)`, exact: true }).click()
+        await expect(property).toContainText(`Fmax (eV/Å)`)
         for (const width of [1200, 750, 500]) {
           await page.setViewportSize({ width, height: 1000 })
+          // with no plot pickers in it, the control bar stays one row
           await expect(async () => {
-            const bounds = await require_bbox(controls)
-            for (const element of [plot_type, property]) {
-              const box = await require_bbox(element)
-              expect(box.x).toBeGreaterThanOrEqual(bounds.x - 1)
-              expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1)
-              expect(box.y).toBeGreaterThanOrEqual(bounds.y - 1)
-              expect(box.y + box.height).toBeLessThanOrEqual(bounds.y + bounds.height + 1)
-            }
+            const bar = await require_bbox(controls)
+            const play = await require_bbox(controls.locator(`.play-button`))
+            expect(bar.height).toBeLessThan(2 * play.height)
           }).toPass()
-          for (const type of [`time-series`, `distribution`]) {
-            await plot_type.selectOption(type)
+          // to the time series and back to the distribution
+          for (const _toggle of [0, 1]) {
+            await plot_type_toggle.click()
             await expect(async () => {
               const bounds = await require_bbox(content)
               const chart = await require_bbox(content.locator(`.plot-frame`))
@@ -1085,14 +1081,13 @@ test.describe(`Trajectory Component`, () => {
         }
         await page.setViewportSize({ width: 1200, height: 1000 })
         await select_display_mode(trajectory_viewer, `Structure + Plot`)
-        await expect(plot_type).toHaveValue(`distribution`)
-        await expect(property).toHaveValue(`force_max`)
-        await plot_type.selectOption(`time-series`)
+        await expect(property).toContainText(`Fmax (eV/Å)`)
+        await plot_type_toggle.click()
         await expect(content).toHaveClass(/show-both/)
         await expect(trajectory_viewer.locator(`.scatter`)).toBeVisible()
         await expect(trajectory_viewer.locator(`.scatter .legend-item`)).toHaveCount(2)
-        await plot_type.selectOption(`distribution`)
-        await expect(property).toHaveValue(`force_max`)
+        await plot_type_toggle.click()
+        await expect(property).toContainText(`Fmax (eV/Å)`)
       },
     )
 
@@ -1137,9 +1132,15 @@ test.describe(`Trajectory Component`, () => {
       const slider_box = await require_bbox(slider)
       const fps_box = await require_bbox(trajectory_viewer.locator(`.fps-section`))
       expect(slider_box.x + slider_box.width).toBeLessThanOrEqual(fps_box.x + 1)
+      // At 520px and below the FPS input (its +/- keys remain) gives its room to the slider
+      await set_width(`360px`)
+      await expect(trajectory_viewer.locator(`.fps-section`)).toBeHidden()
+      await expect(async () => {
+        expect((await require_bbox(slider)).width).toBeGreaterThanOrEqual(100)
+      }).toPass()
       // Narrower still, the step section starts a row below the transport buttons rather
       // than squeezing the slider (SequenceControls' content-sized basis)
-      await set_width(`360px`)
+      await set_width(`260px`)
       await expect(async () => {
         const nav_box = await require_bbox(trajectory_viewer.locator(`.nav-section`))
         const narrow_slider = await require_bbox(slider)

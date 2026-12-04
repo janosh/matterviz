@@ -1,6 +1,10 @@
 import { tooltip_paint } from '#lib/colors/index.ts'
 import { host } from '#lib/host.ts'
-import { AXIS_TITLE_OFFSET, type Rect } from '#lib/plot/core/layout.ts'
+import {
+  AXIS_TITLE_OFFSET,
+  type Rect,
+  resolve_axis_title_layout,
+} from '#lib/plot/core/layout.ts'
 import { SHORTCUTS, shortcuts_for, type ShortcutScope } from '#lib/shortcuts.ts'
 import type { ComponentDoc } from 'svelte-widgets'
 import { is_plain_object } from 'svelte-widgets/utils'
@@ -17,8 +21,12 @@ export {
   trigger_resize_observer,
 } from './environment.ts'
 
+// A picker title's trigger is taller than a text line; PlotAxis centres it that much lower
+const picker_title = resolve_axis_title_layout({ options: [{ key: `x`, label: `x` }] })
+const PICKER_TITLE_SHIFT = (picker_title.height - picker_title.line_height) / 2
+
 // Axis titles where PlotAxes puts them, not moved by a stale label_shift: y and y2 at the plot
-// area's vertical middle, x one title offset below it
+// area's vertical middle, x one title offset below it (plus PICKER_TITLE_SHIFT for a picker)
 export function expect_axis_titles_placed(root: ParentNode): void {
   const labels = `text.x-label, text.y-label, text.y2-label`
   const plots = [...root.querySelectorAll(`svg`)].filter(
@@ -30,7 +38,8 @@ export function expect_axis_titles_placed(root: ParentNode): void {
     const [top, height] = [`y`, `height`].map((attr) => Number(rect?.getAttribute(attr)))
     for (const label of svg.querySelectorAll(labels)) {
       const is_x = label.classList.contains(`x-label`)
-      const expected = is_x ? top + height + AXIS_TITLE_OFFSET : top + height / 2
+      const shift = label.hasAttribute(`data-export-only`) ? PICKER_TITLE_SHIFT : 0
+      const expected = is_x ? top + height + AXIS_TITLE_OFFSET + shift : top + height / 2
       expect(Number(label.getAttribute(`y`)), label.textContent ?? ``).toBeCloseTo(expected, 6)
     }
   }
