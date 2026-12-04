@@ -5,6 +5,7 @@
 // Frames are analysed one at a time in the RDF worker and only the n_pairs x n_bins
 // histograms come back, so a 100k-frame run never needs its positions in memory at once
 // (unlike MSD/VACF, which are lag analyses and need the whole series).
+import { without_image_sites } from '#lib/structure/site.ts'
 import { display_idx } from '#lib/labels.ts'
 import { compute_lattice_params } from '#lib/math.ts'
 import { has_usable_lattice, lattice_unavailable_reason } from '#lib/structure/validation.ts'
@@ -152,7 +153,8 @@ export async function collect_trajectory_rdf(
     run,
     // Frames are independent, so each worker in the RDF pool gets one
     { max_frames, on_progress, signal, start_frame, end_frame, concurrency: RDF_WORKER_COUNT },
-    async ({ structure, step }, frame_number) => {
+    async ({ structure: displayed, step }, frame_number) => {
+      const structure = without_image_sites(displayed)
       if (!Number.isFinite(step)) {
         throw new TypeError(
           `collect_trajectory_rdf: frame ${display_idx(frame_number)} has invalid step ${step}`,

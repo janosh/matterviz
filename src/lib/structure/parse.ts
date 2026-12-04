@@ -26,6 +26,7 @@ import {
   cart_to_frac_with_fallback,
   cell_params_to_matrix,
   cif_block_ids,
+  cif_lines,
   complete_lattice_matrix,
   count_elements,
   element_from_candidates,
@@ -37,7 +38,6 @@ import {
   leading_letters,
   make_lattice,
   mat3x3_from_rows,
-  normalize_cif_names,
   parse_cif_uncertain_number,
   parse_coordinate,
   parse_element_symbol,
@@ -53,9 +53,10 @@ import {
   parse_vasp_header,
 } from '#lib/structure/parsers/vasp-header.ts'
 import { wrap_to_unit_cell } from '#lib/structure/pbc.ts'
+import { OCCUPANCY_TOL } from '#lib/structure/partial-occupancy.ts'
 import { make_site } from '#lib/structure/site.ts'
 import { ADP_COMPONENTS, ADP_KEY } from '#lib/structure/thermal-ellipsoids.ts'
-import { is_xyz_atom_line, TextLines } from '#lib/trajectory/helpers.ts'
+import { is_xyz_atom_line, TextLines, xyz_geometry_comment } from '#lib/trajectory/helpers.ts'
 import { create_warning_collector, parse_warn } from '#lib/trajectory/parse/shared.ts'
 // One extXYZ implementation for both the single-structure and trajectory readers
 import { build_xyz_frame, index_xyz_frames } from '#lib/trajectory/parse/xyz.ts'
@@ -228,30 +229,65 @@ interface PhonopyCell {
 
 type OptimadeSpecies = NonNullable<OptimadeStructure[`attributes`][`species`]>[number]
 
-// OPTIMADE species_at_sites holds species NAMES (e.g. 'Si1'): the highest-concentration
-// element of the named entry's chemical_symbols wins ('vacancy' skipped), else the name is
-// read as an element symbol. sym_idx (-1 on fallback) indexes the entry's mass/concentration.
-function resolve_optimade_element(
+// OPTIMADE species_at_sites holds species NAMES (e.g. 'Si1'; 'C' may name a Ti species). The
+// named entry gives one Species per element with its concentration as occu, dominant first.
+// 'vacancy' and 'X' (a non-chemical dummy) add no entry: their share is the site's gap below
+// full occupancy, as for a CIF vacancy. Without chemical_symbols the name is read as an
+// element. Concentration is required for several symbols (never guessed), 1 for one symbol.
+// mass is the occupancy-weighted mean of the site's element masses (the virtual-crystal mass).
+function resolve_optimade_species(
   species_name: string,
-  species_list: OptimadeSpecies[] | undefined,
-  index: number,
-): { symbol: ElementSymbol; sym_idx: number; spec: OptimadeSpecies | undefined } {
-  const spec = species_list?.find((entry) => entry.name === species_name)
-  let best: { symbol: ElementSymbol; conc: number; sym_idx: number } | undefined
-  for (const [sym_idx, symbol] of (spec?.chemical_symbols ?? []).entries()) {
-    if (!is_elem_symbol(symbol)) continue
-    const conc = spec?.concentration?.[sym_idx] ?? 0
-    if (!best || conc > best.conc) best = { symbol, conc, sym_idx }
-  }
-  if (best) return { symbol: best.symbol, sym_idx: best.sym_idx, spec }
+  spec: OptimadeSpecies | undefined,
+  context: string,
+): { species: Species[]; mass?: number; total: number; has_dummy: boolean } {
   // the name may be an element with a trailing atom index (e.g. 'O1')
   const stripped = species_name.replace(/\d+$/, ``)
-  if (is_elem_symbol(stripped)) return { symbol: stripped, sym_idx: -1, spec }
-  return {
-    symbol: parse_element_symbol(species_name, `OPTIMADE site ${display_idx(index)}`),
-    sym_idx: -1,
-    spec,
+  const symbols = spec?.chemical_symbols ?? [
+    is_elem_symbol(stripped) ? stripped : species_name,
+  ]
+  if (!Array.isArray(symbols) || symbols.length === 0)
+    throw new Error(
+      `${context}: species '${species_name}' chemical_symbols must be a non-empty list, got ${JSON.stringify(symbols)}`,
+    )
+  const { concentration, mass } = spec ?? {}
+  if (!concentration && symbols.length > 1)
+    throw new Error(
+      `${context}: species '${species_name}' lists ${symbols.length} chemical_symbols but no concentration`,
+    )
+  const concentrations = concentration ?? [1]
+  for (const [key, values] of Object.entries({ concentration: concentrations, mass })) {
+    if (values && (!Array.isArray(values) || values.length !== symbols.length))
+      throw new Error(
+        `${context}: species '${species_name}' ${key} ${JSON.stringify(values)} does not match its ${symbols.length} chemical_symbols`,
+      )
   }
+  const species: Species[] = []
+  let total = 0
+  let weighted_mass = 0
+  let has_dummy = false
+  for (const [sym_idx, symbol] of symbols.entries()) {
+    const occu = concentrations[sym_idx]
+    if (!is_finite_number(occu) || occu < 0)
+      throw new Error(
+        `${context}: species '${species_name}' has invalid concentration ${occu} for '${symbol}'`,
+      )
+    total += occu
+    if (symbol === `X`) has_dummy = true
+    if (symbol === `vacancy` || symbol === `X` || occu === 0) continue
+    const element = parse_element_symbol(symbol, context)
+    const elem_mass = mass?.[sym_idx]
+    if (mass && !is_finite_number(elem_mass))
+      throw new Error(`${context}: species '${species_name}' has invalid mass ${elem_mass}`)
+    weighted_mass += occu * (elem_mass ?? 0)
+    // a repeated symbol is one entry
+    const repeat = species.find((spec_entry) => spec_entry.element === element)
+    if (repeat) repeat.occu += occu
+    else species.push({ element, occu })
+  }
+  species.sort((spec_a, spec_b) => spec_b.occu - spec_a.occu)
+  const element_occu = species.reduce((sum, { occu }) => sum + occu, 0)
+  const site_mass = mass && element_occu > 0 ? weighted_mass / element_occu : undefined
+  return { species, ...(site_mass !== undefined && { mass: site_mass }), total, has_dummy }
 }
 
 export const parse_poscar = (content: string): Crystal => {
@@ -683,21 +719,12 @@ const cif_symops_of = (row: string, n_columns: number, symop_col: number): strin
 // start with anything) are skipped whole: multi-line values are unsupported, as in parse_mmcif.
 const cif_loop_lines = (lines: readonly string[], data_start: number): string[] => {
   const rows: string[] = []
-  let in_text_field = false
   let awaiting_value = false // a bare `_tag` takes the next line as its value
   for (let idx = data_start; idx < lines.length; idx++) {
     const raw = lines[idx]
     const line = raw.trim()
-    // Delimiters are only recognised in column 1, so an indented `  ;` is field content
-    if (in_text_field) {
-      if (raw.startsWith(`;`)) {
-        in_text_field = false
-        awaiting_value = false
-      }
-      continue
-    }
-    if (raw.startsWith(`;`)) {
-      in_text_field = true
+    if (raw === `;`) {
+      awaiting_value = false
       continue
     }
     if (is_cif_loop_header(line) || is_cif_data_header(line)) break
@@ -841,10 +868,9 @@ const cif_adps = (lines: string[], reciprocal_lengths: Vec3): Map<string, math.M
 }
 
 export const parse_cif = (content: string): Crystal => {
-  const text = content.trim()
-  if (!text) throw new Error(`CIF file is empty`)
+  if (!content.trim()) throw new Error(`CIF file is empty`)
 
-  const lines = normalize_cif_names(text.split(`\n`))
+  const lines = cif_lines(content)
   const block_ids = cif_block_ids(lines)
 
   // The first atom-site loop with coordinates, an element column and a readable row (a
@@ -1296,10 +1322,18 @@ export function json_species(species: unknown, where: string): Species[] {
   })
 }
 
-// A JSON site's label, named like every other parser's (`C1`) when it carries none: pymatgen
-// Molecule JSON before labels existed writes only `name`, as do hand-written files
-const json_site_label = (label: unknown, species: Species[], idx: number): string =>
-  typeof label === `string` ? label : `${species[0].element}${idx + 1}`
+// Validate the supplied coordinates before conversion: multiplying a null component by a
+// lattice length silently places that atom at zero. Older pymatgen sites may omit the label.
+const json_site = (site: StructureLike['sites'][number], idx: number) => {
+  const where = `JSON site ${display_idx(idx)}`
+  for (const key of [`abc`, `xyz`] as const) {
+    if (site[key] != null && !math.is_finite_vec3(site[key]))
+      throw new Error(`${where} ${key} must contain 3 finite numbers`)
+  }
+  const species = json_species(site.species, where)
+  const label = typeof site.label === `string` ? site.label : `${species[0].element}${idx + 1}`
+  return { ...site, species, label, properties: site.properties ?? {} }
+}
 
 // Promote a structure-like JSON object to an AnyStructure: the lattice is rebuilt from its
 // matrix (pbc kept when declared), every site gets abc and xyz, and periodic fractional
@@ -1310,20 +1344,13 @@ export function structure_from_json(
 ): AnyStructure {
   const { lattice: raw_lattice, sites: raw_sites, ...rest } = raw
   if (!raw_lattice) {
-    const sites = raw_sites.map((site, idx) => {
+    const sites = raw_sites.map((raw_site, idx) => {
+      const site = json_site(raw_site, idx)
       if (!site.xyz)
         throw new Error(
           `JSON site ${display_idx(idx)} has no xyz and the structure has no lattice`,
         )
-      const species = json_species(site.species, `JSON site ${display_idx(idx)}`)
-      return {
-        ...site,
-        species,
-        label: json_site_label(site.label, species, idx),
-        properties: site.properties ?? {},
-        xyz: site.xyz,
-        abc: site.abc ?? ([0, 0, 0] as Vec3),
-      }
+      return { ...site, xyz: site.xyz, abc: site.abc ?? ([0, 0, 0] as Vec3) }
     })
     return { ...rest, sites }
   }
@@ -1332,9 +1359,7 @@ export function structure_from_json(
   const frac_to_cart = math.create_frac_to_cart(lattice.matrix)
   const cart_to_frac = cart_to_frac_with_fallback(matrix, { context: `JSON lattice` }).convert
   const sites = raw_sites.map((raw_site, idx) => {
-    const species = json_species(raw_site.species, `JSON site ${display_idx(idx)}`)
-    const label = json_site_label(raw_site.label, species, idx)
-    const site = { ...raw_site, species, label, properties: raw_site.properties ?? {} }
+    const site = json_site(raw_site, idx)
     if (site.abc && site.xyz) return { ...site, abc: site.abc, xyz: site.xyz }
     if (site.abc) return { ...site, abc: site.abc, xyz: frac_to_cart(site.abc) }
     if (site.xyz) return { ...site, xyz: site.xyz, abc: cart_to_frac(site.xyz) }
@@ -1556,15 +1581,76 @@ const optimade_lattice = ({
   return lattice_vectors.every(is_null_row) ? null : make_lattice(matrix, pbc)
 }
 
+// Probability of each site listed in OPTIMADE assemblies: a group's sites are present together
+// with the group's probability, and a site in no group always. Sites keep this marginal
+// occupancy; that a group's sites appear together (and never with another group's) has no
+// per-site representation, so a used assembly warns.
+const optimade_site_probabilities = (
+  assemblies: OptimadeStructure[`attributes`][`assemblies`],
+  n_sites: number,
+): { probabilities: Map<number, number>; correlated: boolean } => {
+  const probabilities = new Map<number, number>()
+  let correlated = false
+  if (!assemblies) return { probabilities, correlated }
+  if (!Array.isArray(assemblies))
+    throw new TypeError(
+      `OPTIMADE assemblies must be a list, got ${JSON.stringify(assemblies)}`,
+    )
+  let scales_sites = false
+  for (const [assembly_idx, assembly] of assemblies.entries()) {
+    const context = `OPTIMADE assembly ${display_idx(assembly_idx)}`
+    const { sites_in_groups, group_probabilities } = assembly ?? {}
+    if (
+      !Array.isArray(sites_in_groups) ||
+      !Array.isArray(group_probabilities) ||
+      sites_in_groups.length !== group_probabilities.length
+    )
+      throw new Error(
+        `${context} needs sites_in_groups and group_probabilities of equal length`,
+      )
+    let variable_sites = 0
+    for (const [group_idx, group] of sites_in_groups.entries()) {
+      const probability = group_probabilities[group_idx]
+      if (!is_finite_number(probability) || probability < 0)
+        throw new Error(`${context} has invalid group probability ${probability}`)
+      if (!Array.isArray(group))
+        throw new TypeError(
+          `${context} group ${display_idx(group_idx)} is not a list of sites`,
+        )
+      if (probability > 0 && probability < 1) variable_sites += group.length
+      for (const site_idx of group) {
+        if (!Number.isInteger(site_idx) || site_idx < 0 || site_idx >= n_sites)
+          throw new Error(`${context} lists site index ${site_idx} outside 0..${n_sites - 1}`)
+        if (probabilities.has(site_idx))
+          throw new Error(`${context}: site index ${site_idx} is in more than one group`)
+        probabilities.set(site_idx, probability)
+        scales_sites ||= probability < 1
+      }
+    }
+    correlated ||= variable_sites > 1
+    const prob_sum = group_probabilities.reduce((sum, prob) => sum + prob, 0)
+    if (prob_sum > 1 + OCCUPANCY_TOL)
+      parse_warn(`${context}: group probabilities sum to ${prob_sum} > 1; kept as written`)
+  }
+  if (scales_sites)
+    parse_warn(
+      `OPTIMADE assemblies: each grouped site shows its marginal occupancy (concentration × group probability); which sites occur together is not shown`,
+    )
+  return { probabilities, correlated }
+}
+
 // Convert an OPTIMADE structure entry to a Crystal (see optimade_lattice) or Molecule. An
-// invalid site throws rather than silently vanishing. Other attributes become `properties`;
-// per site, the chosen element's mass and non-trivial concentration are kept.
+// invalid site throws rather than silently vanishing; a site with no chemical element (only
+// vacancy, 'X' or a zero-probability assembly group) is skipped with a warning. Disordered
+// sites list every element (see resolve_optimade_species, assemblies scale the occupancy).
+// Other attributes become `properties`; per site, the (mean) element mass is kept.
 export function optimade_to_structure(optimade: OptimadeStructure): AnyStructure {
   const {
     lattice_vectors: _lattice_vectors, // read by optimade_lattice, excluded from properties
     cartesian_site_positions: positions,
     species_at_sites,
-    species, // excluded from the properties rest
+    species, // excluded from the properties rest, as is assemblies
+    assemblies,
     ...properties
   } = optimade.attributes
   if (!Array.isArray(positions) || !Array.isArray(species_at_sites))
@@ -1575,35 +1661,70 @@ export function optimade_to_structure(optimade: OptimadeStructure): AnyStructure
     throw new Error(
       `OPTIMADE structure has ${positions.length} positions but ${species_at_sites.length} species_at_sites`,
     )
-  const species_list = Array.isArray(species) ? species : undefined
+  const species_by_name = new Map<string, OptimadeSpecies>()
+  if (Array.isArray(species)) {
+    for (const spec of species)
+      if (!species_by_name.has(spec.name)) species_by_name.set(spec.name, spec)
+  }
+  const resolved_by_name = new Map<string, ReturnType<typeof resolve_optimade_species>>()
 
   const lattice = optimade_lattice(optimade.attributes)
   const cart_to_frac = lattice
     ? cart_to_frac_with_fallback(lattice.matrix, { context: `OPTIMADE lattice` }).convert
     : null
 
-  const sites = positions.map((position, idx) => {
+  const { probabilities, correlated } = optimade_site_probabilities(
+    assemblies,
+    positions.length,
+  )
+  // Source indices may be dropped below. Retain the constraint, without stale indices.
+  if (correlated) properties.optimade_correlated_assemblies = true
+  const sites: Site[] = []
+  let n_overfull = 0
+  let n_empty = 0
+  let has_dummy = false
+  for (const [idx, position] of positions.entries()) {
     const species_name = species_at_sites[idx]
+    const context = `OPTIMADE site ${display_idx(idx)}`
     if (typeof species_name !== `string` || !species_name)
-      throw new Error(`OPTIMADE site ${display_idx(idx)} has no species name`)
+      throw new Error(`${context} has no species name`)
     const xyz = vec3_from_values(position, `OPTIMADE atom position ${display_idx(idx)}`)
-    const {
-      symbol: element,
-      sym_idx,
-      spec,
-    } = resolve_optimade_element(species_name, species_list, idx)
-    const abc: Vec3 = cart_to_frac ? cart_to_frac(xyz) : [0, 0, 0]
-
-    // sym_idx -1 (name resolved without chemical_symbols) reads the single-element entry 0
-    const spec_idx = Math.max(sym_idx, 0)
-    const mass = spec?.mass?.[spec_idx]
-    const concentration = spec?.concentration?.[spec_idx]
-    const site_props: Record<string, unknown> = {
-      ...(mass !== undefined && { mass }),
-      ...(concentration !== undefined && concentration !== 1 && { concentration }),
+    let resolved = resolved_by_name.get(species_name)
+    if (!resolved) {
+      resolved = resolve_optimade_species(
+        species_name,
+        species_by_name.get(species_name),
+        context,
+      )
+      resolved_by_name.set(species_name, resolved)
     }
-    return make_site(element, abc, xyz, `${element}${idx + 1}`, site_props)
-  })
+    if (resolved.total > 1 + OCCUPANCY_TOL) n_overfull++
+    has_dummy ||= resolved.has_dummy
+    const probability = probabilities.get(idx) ?? 1
+    const site_species = resolved.species
+      .map((entry) => ({ ...entry, occu: entry.occu * probability }))
+      .filter(({ occu }) => occu > 0)
+    if (site_species.length === 0) {
+      n_empty++
+      continue
+    }
+    const abc: Vec3 = cart_to_frac ? cart_to_frac(xyz) : [0, 0, 0]
+    const label = `${site_species.map(({ element }) => element).join(``)}${idx + 1}`
+    const site_props = resolved.mass === undefined ? {} : { mass: resolved.mass }
+    sites.push({ species: site_species, abc, xyz, label, properties: site_props })
+  }
+  if (n_overfull > 0)
+    parse_warn(
+      `OPTIMADE: ${plural(n_overfull, `site`)} with species concentrations summing past 1; kept as written`,
+    )
+  if (has_dummy)
+    parse_warn(
+      `OPTIMADE: non-chemical 'X' species are not drawn; their share shows as unoccupied`,
+    )
+  if (n_empty > 0)
+    parse_warn(
+      `OPTIMADE: skipped ${plural(n_empty, `site`)} with no chemical element (only vacancy, 'X' or zero probability)`,
+    )
 
   return { sites, id: optimade.id, properties, ...(lattice && { lattice }) }
 }
@@ -1632,7 +1753,7 @@ const STRUCTURE_TYPE_RULES: [RegExp, (content: string) => StructureKind][] = [
     // same shape parse_extxyz_lattice accepts; `includes('Lattice=')` called `lattice="..."` a
     // molecule while the parser still read its cell
     (content) =>
-      /\bLattice\s*=/i.test(content.trim().split(/\r?\n/, 2)[1] ?? ``)
+      /\bLattice\s*=/i.test(xyz_geometry_comment(content.trim().split(/\r?\n/, 2)[1] ?? ``))
         ? `crystal`
         : `molecule`,
   ],
@@ -1651,7 +1772,11 @@ const STRUCTURE_TYPE_RULES: [RegExp, (content: string) => StructureKind][] = [
   [VASP_FILES_REGEX, () => `crystal`],
 ]
 
-export const detect_structure_type = (filename: string, content: string): StructureKind => {
+export const detect_structure_type = (
+  filename: string,
+  raw_content: string,
+): StructureKind => {
+  const content = raw_content.replace(/^\uFEFF/, ``)
   // Normalize compressed suffixes (gz, gzip, zip, xz, bz2) for detection parity
   const name = strip_compression_extensions(filename)
 

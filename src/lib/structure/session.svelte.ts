@@ -43,6 +43,7 @@ import type {
   Site,
   StructureBond,
 } from './index.ts'
+import { order_disordered_structure } from './order-disorder.ts'
 import { normalize_fractional_coords } from './parse.ts'
 import { apply_tool_geometry } from './prediction.ts'
 import type { StructureToolGeometry, StructureToolPrediction } from './prediction.ts'
@@ -65,6 +66,7 @@ import {
   site_count,
 } from './site.ts'
 import { make_supercell, parse_supercell_matrix } from './supercell.ts'
+import { is_crystal } from './validation.ts'
 
 // State the component owns as (bindable) props, read and written through these accessors so
 // a caller-bound prop and the session never hold two copies
@@ -542,7 +544,7 @@ export class StructureSession {
   history = new History<EditSnapshot>()
   // Set before every internal structure write so the invalidation effect keeps history and
   // selection for the session's own edits (external loads/frames clear both)
-  private is_internal_edit = false
+  private pending_edit: `structure` | `structure-and-bonds` | undefined
   // Whether the change the invalidation effect last saw was such a write (read by the viewer's
   // camera refit, whose pre-effect runs after this session's)
   own_write = false
@@ -654,14 +656,17 @@ export class StructureSession {
           this.notice(cell_failed)
           inputs.set_cell_type(`original`)
         }
-        const internal = this.is_internal_edit
-        this.own_write = internal
-        this.is_internal_edit = false
+        const internal = this.pending_edit
+        this.own_write = Boolean(internal)
+        this.pending_edit = undefined
         if (structure_changed) {
-          // The binding stays undefined until the first edit (source bonds live on the
-          // structure); a bound set equal to what we emitted for the previous structure is
-          // stale, so hand the new structure's own bonds back out in its place
-          if (!bonds_replaced && this.own_bonds !== undefined) {
+          // Refresh bonds left over from the previous structure. Ordering and undo can
+          // explicitly write the new binding in the same edit.
+          if (
+            internal !== `structure-and-bonds` &&
+            !bonds_replaced &&
+            this.own_bonds !== undefined
+          ) {
             this.emit_bonds(this.normalized_structure?.properties?.bonds)
           }
           this.bond_edit_base = undefined
@@ -844,6 +849,7 @@ export class StructureSession {
 
   // === edit-bonds ===
   private emit_bonds(bonds: StructureBond[] | undefined, own = true): void {
+    if (this.pending_edit) this.pending_edit = `structure-and-bonds`
     this.inputs.set_bonds(bonds)
     this.emitted_bonds = this.inputs.bonds()
     this.emitted_plain = bonds
@@ -957,13 +963,28 @@ export class StructureSession {
     this.push_undo()
     this.write_structure(next)
   }
+  order_disorder = (scaling: string, seed: number) => {
+    const bonds = this.inputs.bonds()
+    // Bound bond shifts address the wrapped input, even when the file has unwrapped sites.
+    const input = bonds ? this.normalized_structure : this.plain_input
+    if (!is_crystal(input)) throw new Error(`Ordering needs a periodic crystal`)
+    const result = order_disordered_structure(
+      bonds ? { ...input, properties: { ...input.properties, bonds } } : input,
+      scaling,
+      seed,
+    )
+    this.replace_structure(result.structure)
+    if (bonds)
+      this.emit_bonds(this.normalized_structure?.properties?.bonds, bonds === this.own_bonds)
+    return result
+  }
   // A write that adds or removes sites shifts every tile and image copy behind the input's own
   // sites, so only that unchanged prefix keeps its state (an edit then selects what it made)
   private write_structure(next: AnyStructure): void {
     const count = site_count(this.inputs.structure())
     if (next.sites.length !== count)
       this.keep_base_selection(Math.min(count, next.sites.length))
-    this.is_internal_edit = true
+    this.pending_edit = `structure`
     this.adopt_structure(next)
   }
   // Write a new input through the binding, keeping the plain object it is: the binding (a

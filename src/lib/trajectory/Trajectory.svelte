@@ -32,7 +32,9 @@
     Atom,
     Auto,
     ScatterPlot as ScatterPlotIcon,
+    ChartLine,
     Check,
+    Histogram as HistogramIcon,
     TwoColumns,
     Database,
     Graph,
@@ -63,6 +65,7 @@
   import { to_color_scale_config } from '#lib/plot/core/scales.ts'
   import type { ColorScaleConfig, ScatterHandlerProps } from '#lib/plot/core/types.ts'
   import { Histogram, ScatterPlot } from '#lib/plot/index.ts'
+  import type { Dims as PlotHeaderDims } from '#lib/plot/core/components/ChartHeaderControls.svelte'
   import { DEFAULTS } from '#lib/settings.ts'
   import type {
     Site,
@@ -165,7 +168,11 @@
   import { open_material, MaterialOpenError } from '#lib/file-viewer/open.ts'
   import * as file_io from '../io/index.ts'
   import { HDF5_EXT_REGEX } from '../constants.ts'
-  import { Hdf5GroupSelectionRequiredError, type OpenTrajectoryOptions } from './open.ts'
+  import {
+    Hdf5GroupSelectionRequiredError,
+    type OpenTrajectoryOptions,
+    trajectory_from_frames,
+  } from './open.ts'
   import { get_unsupported_format_message } from './parse/index.ts'
   import TrajectoryError from './TrajectoryError.svelte'
 
@@ -357,7 +364,7 @@
     trajectory_controls?: Snippet<[ControlsProps]>
     // Extra actions beside the default playback controls.
     extra_controls?: Snippet
-    // The focused floating pane (controls, info, analyses, export); pinned ones stay beside it
+    // The focused floating pane (controls, info, frames, analyses, export); pinned ones stay beside it
     active_pane?: TrajectoryPane | null
     // The data inspector, a resizable sidebar beside the structure and plot. Not a
     // floating pane, so it stays open beside whichever pane is active. Hiding its
@@ -477,14 +484,24 @@
       }
     }
     try {
-      const opened = await open_material(material_source, {
+      let opened = await open_material(material_source, {
         ...loading_options,
+        // a one-frame XYZ/XDATCAR/dump parses like the same file with more frames
+        single_frame_trajectories: true,
         hdf5_group_path,
         signal: controller.signal,
         on_progress,
         on_acquired: (payload) => (pending.payload = payload),
       })
       if (load_controller !== controller || controller.signal.aborted) return opened.dispose()
+      if (opened.type === `structure`) {
+        const { data: structure, filename, warnings, provenance } = opened
+        const run = trajectory_from_frames([{ structure, step: 0, metadata: {} }], {
+          provenance: { filename, source_bytes: provenance.file_size },
+          warnings,
+        })
+        opened = { ...opened, type: `trajectory`, data: run, dispose: () => run.dispose() }
+      }
       if (opened.type !== `trajectory`) {
         opened.dispose()
         throw new Error(`${opened.filename} is ${opened.type}, not a trajectory`)
@@ -695,6 +712,10 @@
   // playback or scrub step starts one, and an instant spinner flashed and shifted the bar
   const slow_read = create_delayed_flag(() => session.loading)
   const { player, controller } = session
+  const select_frame = (idx: number) => {
+    player.pause()
+    session.commit(idx)
+  }
   let movie_abort: AbortController | undefined
   let movie_generation = 0
   $effect(() => {
@@ -719,8 +740,7 @@
     if (!uses_structure_renderer())
       throw new Error(`Select a view mode containing the structure before rendering a movie`)
     signal.throwIfAborted()
-    player.pause()
-    session.commit(idx)
+    select_frame(idx)
     await prepare_structure_frame(idx, signal)
   }
   const movie_canvas = () => {
@@ -1191,7 +1211,7 @@
       trajectory?.time_step?.unit,
     ),
   )
-  // The host's (or the user's, via the select) standing request; only an x_quantity value
+  // The host's (or the user's, via the x-axis title) standing request; only an x_quantity value
   // the component did not write back itself counts as one, and it survives runs that cannot
   // honour it so it is restored once one can.
   let requested_x_quantity: TrajectoryXQuantity | undefined = untrack(() => x_quantity)
@@ -1296,12 +1316,32 @@
       ? `${distribution_series.label} (${distribution_series.unit})`
       : (distribution_series?.label ?? `Value`),
     unit: distribution_series?.unit,
+    // the axis title picks which property the histogram shows, given a choice and controls
+    ...(distribution_properties.length > 1 &&
+      controls_config.mode !== `never` && {
+        options: distribution_properties.map(({ id, label, unit }) => ({
+          key: id,
+          label: html_to_text(label ?? id),
+          unit,
+        })),
+        selected_key: distribution_series?.id,
+      }),
   })
   let distribution_count_axis = $derived({ format: `.3~g`, ...histogram_props.y_axis })
   let x_axis = $derived({
     label: x_map.unit ? `${x_map.label} (${x_map.unit})` : x_map.label,
     // step_label_positions are frame indices; the axis is drawn in x units
     ticks: step_label_positions.map(x_map.to_x),
+    // the axis title picks frame, step or time when the run records more than one
+    ...(x_quantity_options.length > 1 &&
+      controls_config.visible(`x-axis`) && {
+        options: x_quantity_options.map((key) => ({
+          key,
+          label: X_QUANTITY_LABELS[key],
+          unit: key === `time` ? trajectory?.time_step?.unit : undefined,
+        })),
+        selected_key: x_map.quantity,
+      }),
   })
   let { y: y_axis, y2: y2_axis } = $derived.by(() => {
     const labels = generate_axis_labels(plot_series)
@@ -1639,29 +1679,6 @@
       {fullscreen}
       bind:height={controls_height}
     >
-      {#if show_plot && !spectroscopy_open && controls_config.mode !== `never`}
-        <div class="plot-toolbar">
-          <select aria-label="Plot type" bind:value={plot_type}>
-            <option value="time-series">Time series</option>
-            <option value="distribution">Distribution</option>
-          </select>
-          {#if plot_type === `distribution`}
-            <select
-              aria-label="Distribution property"
-              disabled={!distribution_series}
-              bind:value={
-                () => distribution_series?.id ?? ``, (value) => (distribution_property = value)
-              }
-            >
-              {#each distribution_properties as srs (srs.id)}
-                <option value={srs.id}
-                  >{html_to_text(srs.label ?? srs.id)}{srs.unit && ` (${srs.unit})`}</option
-                >
-              {/each}
-            </select>
-          {/if}
-        </div>
-      {/if}
       {#if trajectory_controls}
         {@render trajectory_controls({
           trajectory,
@@ -1781,11 +1798,9 @@
               run={trajectory}
               {wrapper}
               {current_step_idx}
+              current_structure={session.current_structure}
               filename={trajectory.provenance.filename || `trajectory`}
-              on_step_change={(idx) => {
-                player.pause()
-                session.commit(idx)
-              }}
+              on_step_change={select_frame}
               resolve_frame={session.resolve_frame}
               prepare_display_frame={uses_structure_renderer()
                 ? prepare_structure_frame
@@ -1876,18 +1891,6 @@
                 />
               {/snippet}
             </ToolbarMenu>
-          {/if}
-          {#if show_plot && !spectroscopy_open && plot_type === `time-series` && plot_series.length > 0 && x_quantity_options.length > 1 && controls_config.visible(`x-axis`)}
-            <select
-              bind:value={() => x_map.quantity, (choice) => (x_quantity = choice)}
-              class="x-quantity-select"
-              title="Plot x axis"
-              aria-label="Plot x axis"
-            >
-              {#each x_quantity_options as option (option)}
-                <option value={option}>{X_QUANTITY_LABELS[option]}</option>
-              {/each}
-            </select>
           {/if}
           {#if has_plot_properties && controls_config.visible(`view-mode`)}
             <ToolbarMenu
@@ -2002,6 +2005,8 @@
               // analysis on every slider event dominated small-molecule scrubbing
               analyze_symmetry: false,
               ...structure_props,
+              // the next frame would overwrite an ordered supercell
+              enable_order_disorder: false,
             }}
             // Off while worker-prepared frames play: a frame with image atoms is not the one
             // prepared, so its sites, bonds and atom records were rebuilt on the main thread
@@ -2275,6 +2280,27 @@
         />
 
         {#if show_plot && !spectroscopy_open}
+          <!-- In the plot's own header (not the sequence bar, which narrow viewers wrapped):
+          switches between the time series and the distribution of one property -->
+          {#snippet plot_type_toggle(dims: PlotHeaderDims)}
+            {@const to_distribution = plot_type === `time-series`}
+            {#if has_plot_properties}
+              <button
+                type="button"
+                class="plot-type-toggle"
+                aria-label={to_distribution ? `Show distribution` : `Show time series`}
+                title={to_distribution
+                  ? `Histogram of one property over all frames`
+                  : `Properties against ${x_map.label.toLowerCase()}`}
+                onclick={() => (plot_type = to_distribution ? `distribution` : `time-series`)}
+              >
+                <Icon icon={to_distribution ? HistogramIcon : ChartLine} />
+              </button>
+            {/if}
+            {@render (plot_type === `time-series`
+              ? scatter_props.header_controls
+              : histogram_props.header_controls)?.(dims)}
+          {/snippet}
           {#if plot_loading}
             <Spinner
               text="Sampling trajectory plot data..."
@@ -2320,6 +2346,11 @@
               range_padding={0}
               style="height: 100%"
               hover_config={trajectory_hover_config}
+              header_controls={plot_type_toggle}
+              on_axis_change={(axis, key) => {
+                if (axis === `x`) x_quantity = key as TrajectoryXQuantity
+                scatter_props.on_axis_change?.(axis, key)
+              }}
             >
               {#snippet controls_extra(config)}
                 {@render energy_controls(
@@ -2338,6 +2369,11 @@
               mode="single"
               show_legend={histogram_props.show_legend ?? false}
               style="height: 100%"
+              header_controls={plot_type_toggle}
+              on_axis_change={(axis, key) => {
+                if (axis === `x`) distribution_property = key
+                histogram_props.on_axis_change?.(axis, key)
+              }}
             >
               {#snippet controls_extra(config)}
                 <small
@@ -2373,7 +2409,7 @@
           properties_complete={session.properties_complete}
           {current_step_idx}
           {current_frame}
-          on_step_change={session.commit}
+          on_step_change={select_frame}
           bind:selected_atoms={
             // the inspector names source atoms; a render sample shows only some of them as sites
             () => site_source_atoms(selected_sites, current_frame),
@@ -2542,14 +2578,18 @@
       grid-template-rows: minmax(0, 1fr) !important;
     }
   }
-  .plot-toolbar {
-    display: flex;
-    gap: 0.5em;
-    min-width: 0;
-    select {
-      min-width: 0;
-      max-width: min(12em, 30cqw);
+  /* Very narrow viewers: the FPS input (its +/- keys still work) gives its space to the
+     slider, so the bar stays one row down to ~440px */
+  @container trajectory (max-width: 520px) {
+    .trajectory :global(.trajectory-controls .fps-section) {
+      display: none;
     }
+  }
+  /* match the plot header's other icon buttons, not the global button chrome */
+  .plot-type-toggle {
+    display: flex;
+    padding: 2pt;
+    background: transparent;
   }
   button.filename {
     align-items: center;
@@ -2596,13 +2636,6 @@
       color: var(--text-color-muted);
       cursor: not-allowed;
     }
-  }
-  .x-quantity-select {
-    padding: 1pt 2pt;
-    font-size: 0.85em;
-    background: transparent;
-    border: var(--tooltip-border);
-    border-radius: 3pt;
   }
   /* Keep ViewerPane's toggle for layout anchoring; the analysis menu owns clicks. Fully
      global: the wrapper is ToolbarMenu's root (a child component), so a scoped selector

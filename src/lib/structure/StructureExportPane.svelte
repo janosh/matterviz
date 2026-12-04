@@ -96,6 +96,14 @@
     }
   }
 
+  // Only while open: reading a numeric frame's sites builds its Site records
+  const show_xyz_note = $derived(
+    export_pane_open &&
+      structure !== undefined &&
+      !exports.xyz_export_unavailable_reason(structure) &&
+      exports.xyz_writes_occu(structure),
+  )
+
   const sections = $derived<ExportSection[]>([
     ...(prediction
       ? [
@@ -190,6 +198,11 @@
     class: [`structure-export-toggle`, toggle_props?.class],
   }}
 >
+  {#snippet header()}
+    {#if show_xyz_note}
+      <small style="font-size: 0.8em; opacity: 0.75">{@html exports.XYZ_DISORDER_NOTE}</small>
+    {/if}
+  {/snippet}
   {#if prediction && (on_reset_prediction_surfaces || on_clear_prediction)}
     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
       {#if on_reset_prediction_surfaces}

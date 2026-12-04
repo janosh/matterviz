@@ -874,6 +874,22 @@ describe(`X-ray source lines`, () => {
     expect(compute_xrd_pattern(silicon, { wavelength }).lines).toEqual([{ wavelength: 1, weight: 0.75 }, { wavelength: 0.5, weight: 0.25 }])
   })
 
+  test.each([0, 1e-5])(
+    `coincident lines preserve Friedel multiplicities at merge tolerance %s`,
+    (peak_merge_tol) => {
+      const line = { wavelength: WAVELENGTHS.CuKa1, weight: 1 }
+      const options = { wavelength: [line, line], peak_merge_tol }
+      const { hkls } = compute_xrd_pattern(silicon, options)
+      expect(hkls).toEqual(
+        compute_xrd_pattern(silicon, { ...options, symmetry_rotations: [math.IDENTITY_3X3] })
+          .hkls,
+      )
+      expect(new Set(hkls?.flat().map(({ multiplicity }) => multiplicity))).toEqual(
+        new Set([peak_merge_tol ? 4 : 1]),
+      )
+    },
+  )
+
   test.each([
     [[], /lists no lines/],
     [[{ wavelength: 1, weight: 0 }], /Invalid line weight: 0/],

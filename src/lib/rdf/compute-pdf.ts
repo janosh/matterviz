@@ -1,4 +1,5 @@
 import { compute_lattice_params } from '#lib/math.ts'
+import { get_element_counts } from '#lib/structure/density.ts'
 import { type PdfWeighting, pdf_scattering_weights } from '#lib/scattering/index.ts'
 import type { AnyStructure, Crystal } from '#lib/structure/index.ts'
 import { to_error } from 'svelte-widgets/utils'
@@ -24,19 +25,9 @@ const with_pdf_defaults = <T extends RdfOptions>(options: T): T => ({
   n_bins: options.n_bins ?? PDF_DEFAULT_N_BINS,
 })
 
-// Occupancy-weighted atom count per element. Mirrors exactly the weights compute-rdf sums for its
-// ideal-gas normalization (Σ occu over the sites carrying that element), so the fractions c_a
-// derived here stay in step with the g_ab(r) they multiply. Any other composition source
-// (formula string, oxidation-state map) could silently disagree on partial occupancies.
-export function site_composition(structure: AnyStructure): Record<string, number> {
-  const counts: Record<string, number> = {}
-  for (const site of structure.sites) {
-    for (const { element, occu } of site.species) {
-      counts[element] = (counts[element] ?? 0) + occu
-    }
-  }
-  return counts
-}
+// Occupancy-weighted composition of the physical sites used in RDF normalization.
+export const site_composition: (structure: AnyStructure) => Record<string, number> =
+  get_element_counts
 
 // Number density ρ0 = N/V in atoms/Å³, using the original cell exactly as compute-rdf's
 // normalization does — not the expanded image cloud.

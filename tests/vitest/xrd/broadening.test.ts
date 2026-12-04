@@ -32,19 +32,20 @@ function measure_fwhm(x_values: number[], y_values: number[]): number {
 }
 
 describe(`compute_broadened_pattern`, () => {
-  test(`generates correct grid based on range and step_size`, () => {
-    const empty = { x: [], y: [] }
-    // both ends are included when the span divides evenly, otherwise the last whole step
-    expect(compute_broadened_pattern(empty, DEFAULT_BROADENING, [10, 12], 0.5).x).toEqual([
-      10, 10.5, 11, 11.5, 12,
-    ])
-    expect(
-      compute_broadened_pattern(empty, DEFAULT_BROADENING, [10, 12], 0.7).x.at(-1),
-    ).toBeCloseTo(11.4)
-    // (0.3 - 0) / 0.1 is 2.9999999999999996, so flooring the raw quotient dropped the endpoint
-    const fp_grid = compute_broadened_pattern(empty, DEFAULT_BROADENING, [0, 0.3], 0.1)
-    expect(fp_grid.x).toHaveLength(4)
-    expect(fp_grid.x.at(-1)).toBe(0.3) // pinned exactly, not 0 + 3 * 0.1
+  const origin = 2 ** 50 // quarter steps remain exactly representable
+  // oxfmt-ignore
+  test.each<[Vec2, number, number[]]>([
+    [[10, 12], 0.5, [10, 10.5, 11, 11.5, 12]],
+    [[10, 12], 0.7, [10, 10.7, 11.4]],
+    [[0, 0.3], 0.1, [0, 0.1, 0.2, 0.3]], // pin the endpoint, even though 0.3 / 0.1 < 3
+    [[10.1, 10.2], 0.1, [10.1, 10.2]],
+    [[0, 1e-10], 1, [0]],
+    [[0, 2.999999999], 1, [0, 1, 2]],
+    [[origin, origin + 1.5], 1, [origin, origin + 1]],
+    [[origin, origin + 2.25], 1, [origin, origin + 1, origin + 2]],
+  ])(`grids %j at step %d`, (range, step, expected) => {
+    const grid = compute_broadened_pattern({ x: [], y: [] }, DEFAULT_BROADENING, range, step)
+    expect(grid.x).toEqual(expected)
   })
 
   // flooring a negative radicand at 1e-9 gave FWHM 3.16e-5°, far under the 0.02° grid step, so
@@ -167,6 +168,15 @@ describe(`compute_broadened_pattern`, () => {
 })
 
 describe(`broaden_peaks`, () => {
+  test.each([0.5, 2 ** -100])(`retains the Gaussian tail at eta=%s`, (eta) => {
+    const at_five_fwhm = (shape: number) =>
+      broaden_peaks({ x: [0], y: [1] }, () => 1, shape, [0, 5], 5).y[1]
+    // Power-of-two weights make the expected scaling exact for each component.
+    const gaussian = at_five_fwhm(0)
+    expect(gaussian).toBeGreaterThan(0)
+    expect(at_five_fwhm(eta)).toBe((1 - eta) * gaussian + eta * at_five_fwhm(1))
+  })
+
   // Area normalisation and FWHM of each profile, through the public API. The Lorentzian
   // integral is the analytic (2/π) atan(40) of the ±20 FWHM window, the Gaussian's tails
   // are gone by then.

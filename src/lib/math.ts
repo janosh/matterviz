@@ -62,7 +62,9 @@ export const finite_vec3_from_values = (values: unknown): Vec3 | undefined => {
 export const is_pbc = (value: unknown): value is Pbc =>
   Array.isArray(value) &&
   value.length === 3 &&
-  value.every((flag) => typeof flag === `boolean`)
+  typeof value[0] === `boolean` &&
+  typeof value[1] === `boolean` &&
+  typeof value[2] === `boolean`
 
 // Column-major 4x4 matrix as flat 16-element tuple (for Three.js/WebGL)
 // oxfmt-ignore
@@ -179,7 +181,7 @@ export const partition_point = <Value>(
 // ascending `long` values with the least summed squared deviation (for a convex cost the best of
 // all one-to-one assignments), e.g. measured modes to a model's bands or a row's transitions to
 // a reference's: each short value's index into `long`. Throws when `short` is the longer.
-// O(short × long).
+// Only long.length - short.length values can be skipped in a complete assignment.
 export function match_sorted(short: readonly number[], long: readonly number[]): number[] {
   const [n_short, n_long] = [short.length, long.length]
   if (n_short > n_long) {
@@ -187,22 +189,32 @@ export function match_sorted(short: readonly number[], long: readonly number[]):
       `match_sorted needs short (${n_short}) no longer than long (${n_long})`,
     )
   }
-  // cost[row][col]: least cost of the first `row` short values on the first `col` long ones
-  const width = n_long + 1
-  const cost = new Float64Array((n_short + 1) * width).fill(Infinity)
-  cost.fill(0, 0, width)
-  for (let row = 1; row <= n_short; row++) {
-    for (let col = row; col <= n_long; col++) {
-      const matched = cost[(row - 1) * width + col - 1] + (long[col - 1] - short[row - 1]) ** 2
-      cost[row * width + col] = Math.min(cost[row * width + col - 1], matched)
+  if (n_short === 0) return []
+  if (n_short === n_long) return Array.from({ length: n_short }, (_, idx) => idx)
+  const width = n_long - n_short + 1
+  const cost = new Float64Array(width)
+  const take = new Uint8Array(n_short * width)
+  for (let row = 0; row < n_short; row++) {
+    let best = Infinity
+    for (let skipped = 0; skipped < width; skipped++) {
+      // cost[skipped] is still the previous row. Skipping the current long value keeps
+      // this row's previous best and wins ties, selecting the earlier index.
+      const matched = cost[skipped] + (long[row + skipped] - short[row]) ** 2
+      if (matched < best) {
+        best = matched
+        take[row * width + skipped] = 1
+      }
+      cost[skipped] = best
     }
   }
-  const assigned: number[] = []
-  for (let [row, col] = [n_short, n_long]; row > 0; col--) {
-    // long value `col` unused where skipping it costs as much
-    if (cost[row * width + col] === cost[row * width + col - 1]) continue
-    assigned[row - 1] = col - 1
-    row--
+  if (!Number.isFinite(cost[width - 1])) {
+    throw new RangeError(`match_sorted has no assignment with finite squared deviation`)
+  }
+  const assigned = Array<number>(n_short)
+  let skipped = width - 1
+  for (let row = n_short - 1; row >= 0; row--) {
+    while (!take[row * width + skipped]) skipped--
+    assigned[row] = row + skipped
   }
   return assigned
 }
@@ -285,6 +297,28 @@ export const min_image_displacement = (
 ): Vec3 =>
   min_image_displacement_into(from, target, lattice_matrix, converters, pbc, [0, 0, 0])
 
+const cartesian_norm_sq = (
+  lattice: Matrix3x3,
+  coord_a: number,
+  coord_b: number,
+  coord_c: number,
+  out?: Vec3,
+) => {
+  const vec_a = lattice[0]
+  const vec_b = lattice[1]
+  const vec_c = lattice[2]
+  const cart_x = coord_a * vec_a[0] + coord_b * vec_b[0] + coord_c * vec_c[0]
+  const cart_y = coord_a * vec_a[1] + coord_b * vec_b[1] + coord_c * vec_c[1]
+  const cart_z = coord_a * vec_a[2] + coord_b * vec_b[2] + coord_c * vec_c[2]
+  const length_sq = cart_x * cart_x + cart_y * cart_y + cart_z * cart_z
+  if (out && Number.isFinite(length_sq)) {
+    out[0] = cart_x
+    out[1] = cart_y
+    out[2] = cart_z
+  }
+  return length_sq
+}
+
 // Allocation-free variant for frame-major unwrap loops: writes the displacement into `out`
 // and returns it
 export function min_image_displacement_into(
@@ -308,24 +342,24 @@ export function min_image_displacement_into(
   const { lattice, reciprocal, reciprocal_axis_norms, diagonal } = (
     converters ?? create_lattice_converters(lattice_matrix)
   ).search_basis(pbc)
-  const [
-    [lattice_ax, lattice_ay, lattice_az],
-    [lattice_bx, lattice_by, lattice_bz],
-    [lattice_cx, lattice_cy, lattice_cz],
-  ] = lattice
   const [[ra0, ra1, ra2], [rb0, rb1, rb2], [rc0, rc1, rc2]] = reciprocal
   // fractional displacement: frac_i = b_i · delta
   const frac_a = ra0 * delta_x + ra1 * delta_y + ra2 * delta_z
   const frac_b = rb0 * delta_x + rb1 * delta_y + rb2 * delta_z
   const frac_c = rc0 * delta_x + rc1 * delta_y + rc2 * delta_z
 
-  const wrapped_a = pbc[0] ? frac_a - Math.round(frac_a) : frac_a
-  const wrapped_b = pbc[1] ? frac_b - Math.round(frac_b) : frac_b
-  const wrapped_c = pbc[2] ? frac_c - Math.round(frac_c) : frac_c
-  let best_x = wrapped_a * lattice_ax + wrapped_b * lattice_bx + wrapped_c * lattice_cx
-  let best_y = wrapped_a * lattice_ay + wrapped_b * lattice_by + wrapped_c * lattice_cy
-  let best_z = wrapped_a * lattice_az + wrapped_b * lattice_bz + wrapped_c * lattice_cz
-  let best_dist_sq = best_x * best_x + best_y * best_y + best_z * best_z
+  const wrapped_a = pbc[0] ? frac_a - Math.round(frac_a) : 0
+  const wrapped_b = pbc[1] ? frac_b - Math.round(frac_b) : 0
+  const wrapped_c = pbc[2] ? frac_c - Math.round(frac_c) : 0
+  const save_image = (coord_a: number, coord_b: number, coord_c: number) =>
+    cartesian_norm_sq(
+      lattice,
+      pbc[0] ? coord_a : frac_a,
+      pbc[1] ? coord_b : frac_b,
+      pbc[2] ? coord_c : frac_c,
+      out,
+    )
+  let best_dist_sq = save_image(wrapped_a, wrapped_b, wrapped_c)
   if (!Number.isFinite(best_dist_sq)) {
     throw new TypeError(
       `Minimum-image displacement is non-finite: from=[${from}], target=[${target}], ` +
@@ -334,24 +368,30 @@ export function min_image_displacement_into(
   }
   // (Near-)diagonal cell (ordinary MD boxes): axes are independent, so rounding each periodic
   // fractional component already minimizes the distance, no candidate search needed
-  if (diagonal) {
-    out[0] = best_x
-    out[1] = best_y
-    out[2] = best_z
-    return out
-  }
+  if (diagonal) return out
+  // In the search basis the open part is orthogonal to the periodic plane or line. It is
+  // the same for every image and would only inflate the radius and mask in-plane differences.
+  if (!(pbc[0] && pbc[1] && pbc[2]))
+    best_dist_sq = cartesian_norm_sq(lattice, wrapped_a, wrapped_b, wrapped_c)
   const search_radius = Math.sqrt(best_dist_sq) + EPS
 
   // |frac_i + shift_i| <= |b_i| * radius for any candidate within the radius
   const bound_a = pbc[0] ? reciprocal_axis_norms[0] * search_radius : 0
   const bound_b = pbc[1] ? reciprocal_axis_norms[1] * search_radius : 0
   const bound_c = pbc[2] ? reciprocal_axis_norms[2] * search_radius : 0
-  const a_min = pbc[0] ? Math.ceil(-frac_a - bound_a) : 0
-  const a_max = pbc[0] ? Math.floor(-frac_a + bound_a) : 0
-  const b_min = pbc[1] ? Math.ceil(-frac_b - bound_b) : 0
-  const b_max = pbc[1] ? Math.floor(-frac_b + bound_b) : 0
-  const c_min = pbc[2] ? Math.ceil(-frac_c - bound_c) : 0
-  const c_max = pbc[2] ? Math.floor(-frac_c + bound_c) : 0
+  // If even a unit shift lies outside the radius on every axis, only the starting image fits.
+  if (
+    bound_a < 1 - Math.abs(wrapped_a) &&
+    bound_b < 1 - Math.abs(wrapped_b) &&
+    bound_c < 1 - Math.abs(wrapped_c)
+  )
+    return out
+  const a_min = Math.ceil(-wrapped_a - bound_a)
+  const a_max = Math.floor(-wrapped_a + bound_a)
+  const b_min = Math.ceil(-wrapped_b - bound_b)
+  const b_max = Math.floor(-wrapped_b + bound_b)
+  const c_min = Math.ceil(-wrapped_c - bound_c)
+  const c_max = Math.floor(-wrapped_c + bound_c)
   const candidate_count = (a_max - a_min + 1) * (b_max - b_min + 1) * (c_max - c_min + 1)
   if (!(candidate_count <= MAX_MIN_IMAGE_CANDIDATES)) {
     const norms = JSON.stringify(reciprocal_axis_norms)
@@ -362,27 +402,20 @@ export function min_image_displacement_into(
   }
 
   for (let shift_a = a_min; shift_a <= a_max; shift_a++) {
-    const cand_a = frac_a + shift_a
+    const cand_a = wrapped_a + shift_a
     for (let shift_b = b_min; shift_b <= b_max; shift_b++) {
-      const cand_b = frac_b + shift_b
+      const cand_b = wrapped_b + shift_b
       for (let shift_c = c_min; shift_c <= c_max; shift_c++) {
-        const cand_c = frac_c + shift_c
-        const cand_x = cand_a * lattice_ax + cand_b * lattice_bx + cand_c * lattice_cx
-        const cand_y = cand_a * lattice_ay + cand_b * lattice_by + cand_c * lattice_cy
-        const cand_z = cand_a * lattice_az + cand_b * lattice_bz + cand_c * lattice_cz
-        const cand_dist_sq = cand_x * cand_x + cand_y * cand_y + cand_z * cand_z
+        if (shift_a === 0 && shift_b === 0 && shift_c === 0) continue // starting image
+        const cand_c = wrapped_c + shift_c
+        const cand_dist_sq = cartesian_norm_sq(lattice, cand_a, cand_b, cand_c)
         if (cand_dist_sq < best_dist_sq) {
           best_dist_sq = cand_dist_sq
-          best_x = cand_x
-          best_y = cand_y
-          best_z = cand_z
+          save_image(cand_a, cand_b, cand_c)
         }
       }
     }
   }
-  out[0] = best_x
-  out[1] = best_y
-  out[2] = best_z
   return out
 }
 
@@ -1388,28 +1421,27 @@ export function polygon_centroid(vertices: readonly Vec2[]): Vec2 {
     vertices.reduce((acc, [, coord_y]) => acc + coord_y, 0) / vertices.length,
   ]
   if (vertices.length < 3) return vertex_average()
-  const signed_area = polygon_signed_area(vertices)
-  const { width, height } = compute_bounding_box_2d(vertices)
-  if (Math.abs(signed_area) <= EPS * width * height) return vertex_average()
-
-  let [center_x, center_y] = [0, 0]
-  for (let idx = 0; idx < vertices.length; idx++) {
-    const [coord_x_0, coord_y_0] = vertices[idx]
-    const [coord_x_1, coord_y_1] = vertices[(idx + 1) % vertices.length]
-    const cross = coord_x_0 * coord_y_1 - coord_x_1 * coord_y_0
-    center_x += (coord_x_0 + coord_x_1) * cross
-    center_y += (coord_y_0 + coord_y_1) * cross
+  const [origin_x, origin_y] = vertices[0]
+  let [twice_area, moment_x, moment_y] = [0, 0, 0]
+  // Triangle fan about the first vertex. Local coordinates keep the products on the scale
+  // of the polygon even when the diagram's axes have a large offset.
+  for (let idx = 1; idx + 1 < vertices.length; idx++) {
+    const [left, right] = [vertices[idx], vertices[idx + 1]]
+    const cross = cross_2d(vertices[0], left, right)
+    twice_area += cross
+    moment_x += (left[0] - origin_x + (right[0] - origin_x)) * cross
+    moment_y += (left[1] - origin_y + (right[1] - origin_y)) * cross
   }
-  const factor = 1 / (6 * signed_area)
-  return [center_x * factor, center_y * factor]
+  const { width, height } = compute_bounding_box_2d(vertices)
+  if (Math.abs(twice_area) / 2 <= EPS * width * height) return vertex_average()
+  return [origin_x + moment_x / (3 * twice_area), origin_y + moment_y / (3 * twice_area)]
 }
 
 // Signed polygon area via the shoelace formula, positive for counter-clockwise vertices
 export function polygon_signed_area(vertices: readonly Vec2[]): number {
   let area = 0
-  for (let idx = 0; idx < vertices.length; idx++) {
-    const [[x_0, y_0], [x_1, y_1]] = [vertices[idx], vertices[(idx + 1) % vertices.length]]
-    area += x_0 * y_1 - x_1 * y_0
+  for (let idx = 1; idx + 1 < vertices.length; idx++) {
+    area += cross_2d(vertices[0], vertices[idx], vertices[idx + 1])
   }
   return area / 2
 }

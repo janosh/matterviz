@@ -7,7 +7,13 @@ import { mount, tick, unmount } from 'svelte'
 import { derived, fromStore, writable } from 'svelte/store'
 import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { doc_query, limit_math_spread, query, trigger_resize_observer } from '../setup.ts'
+import {
+  doc_query,
+  limit_math_spread,
+  query,
+  set_input,
+  trigger_resize_observer,
+} from '../setup.ts'
 import { make_run as make_shared_run, with_property_rows } from '../test-fixtures.ts'
 
 let mounted_inspector: ReturnType<typeof mount> | undefined
@@ -239,10 +245,8 @@ test(`frames tab lists every frame by step and hides constant columns`, async ()
   await open_tab(`frames`)
   expect(body_rows()).toHaveLength(4)
   expect_headers(`Energy (eV)`, `Fmax (eV/Å)`)
-  // The MD step names each row, repeated by neither a frame column nor the `Step` property
-  expect(header_texts()[0]).toMatch(/^Step/)
-  expect(header_texts().filter((text) => /^(?:Step|Frame)/.test(text))).toHaveLength(1)
-  expect(body_rows().map((row) => cell_texts(row)[0])).toEqual([`0`, `10`, `20`, `30`])
+  expect(header_texts().slice(0, 2)).toEqual([`Frame`, expect.stringMatching(/^Step\b/)])
+  expect(body_rows().map((row) => cell_texts(row)[1])).toEqual([`0`, `10`, `20`, `30`])
   expect(document.body.textContent).not.toContain(`Sampled frames`)
   // The cubic cell repeats in every frame: its constant columns start hidden, and one the user
   // shows again stays
@@ -308,17 +312,53 @@ test(`sampled property rows keep their real frame numbers and disclose sampling`
     frame_number: sample_idx * 200,
     step: sample_idx * 200,
     properties: { energy: -100 - sample_idx, temperature: 300 + sample_idx },
+    labels: {
+      icsd_id: `ICSD_${sample_idx}`,
+      formula: sample_idx === 1 ? `Li2O` : `Au`,
+      frame: `catalog ${sample_idx}`,
+    },
   }))
-  await mount_inspector({ run: with_property_rows(make_run(1), rows, 100_000) })
+  const stream = writable(rows.slice(0, 1))
+  const snapshot = fromStore(stream)
+  const on_step_change = vi.fn()
+  await mount_inspector({
+    run: with_property_rows(make_run(1), rows, 100_000),
+    current_step_idx: 200,
+    on_step_change,
+    get property_rows() {
+      return snapshot.current
+    },
+    get properties_complete() {
+      return snapshot.current.length === rows.length
+    },
+  })
   await open_tab(`frames`)
+  expect(document.body.textContent).toContain(`Loading frame properties: 1 of 100,000`)
+  stream.set(rows)
+  await tick()
   expect(document.body.textContent).toContain(`Sampled frames: 100 of 100,000`)
   // the notice above the table keeps the table toolbar out of the tab row
   expect(doc_query(`.inspector-tabs`).dataset.toolbar).toBe(`row`)
   const rendered = expect_virtualized(100)
   expect_headers(`Temperature (K)`)
   expect(header_texts().some((text) => text.includes(`Volume`))).toBe(false)
-  expect(cell_texts(rendered[0])[0]).toBe(`0`)
-  expect(cell_texts(rendered[1])[0]).toBe(`200`)
+  expect(cell_texts(rendered[1]).slice(0, 2)).toEqual([`201`, `200`])
+  expect(rendered[1].classList.contains(`hovered`)).toBe(true)
+  expect(rendered[1].querySelector(`sub`)?.textContent).toBe(`2`)
+  doc_query<HTMLButtonElement>(`button[aria-label="Search"]`).click()
+  await tick()
+  const search = doc_query<HTMLInputElement>(`input[type="search"]`)
+  for (const [query_text, frame_number] of [
+    [`icsd_99`, `19801`],
+    [`li2o`, `201`],
+  ]) {
+    set_input(search, query_text)
+    await vi.waitFor(() =>
+      expect(body_rows().map((row) => cell_texts(row)[0])).toEqual([frame_number]),
+    )
+  }
+  body_rows()[0].click()
+  expect(on_step_change).toHaveBeenCalledExactlyOnceWith(200)
 })
 
 test(`atoms tab expands arbitrary scalar and vec3 site properties`, async () => {

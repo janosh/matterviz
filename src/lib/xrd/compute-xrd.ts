@@ -222,7 +222,21 @@ const IDENTITY_ROTATION = [1, 0, 0, 0, 1, 0, 0, 0, 1]
 // rotation W (± folds in Friedel pairs). Never touches intensities. Family key = smallest image,
 // representative = largest member (lexicographic), families sorted by representative.
 function get_unique_families(hkls: Hkl[], recip_rotations: readonly number[]): HklObj[] {
-  const families = new Map<string, { hkl: Hkl; multiplicity: number }>()
+  type Family = { hkl: Hkl; multiplicity: number }
+  if (hkls.length === 1) return [{ hkl: hkls[0], multiplicity: 1 }]
+  if (recip_rotations === IDENTITY_ROTATION) {
+    // Both Friedel mates occur at exactly the same angle. Coincident source lines can
+    // contribute the same pair more than once.
+    const positive = hkls.filter(([h_idx, k_idx, l_idx]) => (h_idx || k_idx || l_idx) > 0)
+    const families: Family[] = []
+    for (const hkl of positive.toSorted(compare_hkl)) {
+      const last = families.at(-1)
+      if (last && compare_hkl(last.hkl, hkl) === 0) last.multiplicity += 2
+      else families.push({ hkl, multiplicity: 2 })
+    }
+    return families
+  }
+  const families = new Map<string, Family>()
   for (const hkl of hkls) {
     const [h_idx, k_idx, l_idx] = hkl
     let [min_h, min_k, min_l] = [Infinity, Infinity, Infinity]
@@ -618,29 +632,23 @@ export function compute_xrd_pattern(structure: Crystal, options: XrdOptions = {}
     recip_points,
   )
 
-  // One reflection per line it satisfies Bragg's law for. Each line's reflections arrive sorted
-  // by |g|, hence by 2θ; a stable sort interleaves several lines and leaves one line's order
-  // (so a monochromatic pattern) exactly as enumerated.
-  type Reflection = {
-    two_theta: number
-    intensity: number
-    hkl: Hkl
-    g_norm: number
-    line: number
-  }
-  const reflections: Reflection[] = []
-  let max_f_squared = 0
-  for (const [line_idx, { wavelength, weight }] of lines.entries()) {
+  // Equal |g| shares one Bragg angle and Lorentz factor per wavelength. Sort those shells
+  // across lines, keeping the enumerated order of the reflections within each shell.
+  type Shell = { two_theta: number; line: number; lorentz: number; start: number; end: number }
+  const shells: Shell[] = []
+  for (const [line_idx, { wavelength }] of lines.entries()) {
     const [min_radius, max_radius] = line_radii[line_idx]
-    for (let point_idx = 0; point_idx < recip_points.length; point_idx++) {
-      const { hkl, g_norm } = recip_points[point_idx]
-      if (g_norm === 0 || g_norm < min_radius || g_norm > max_radius) continue
+    for (let start = 0, end = 0; start < recip_points.length; start = end) {
+      const { g_norm } = recip_points[start]
+      if (g_norm > max_radius) break
+      end = start + 1
+      while (end < recip_points.length && recip_points[end].g_norm === g_norm) end++
+      if (g_norm === 0 || g_norm < min_radius) continue
 
       // clamp: FP error can push the asin argument past 1
       const clamped_asin_arg = clamp((wavelength * g_norm) / 2, -1, 1)
       // exact back-reflection (zero Lorentz denominator) would take the normalization max
       if (clamped_asin_arg >= 1) continue
-      if (f_squared[point_idx] > max_f_squared) max_f_squared = f_squared[point_idx]
       const theta = Math.asin(clamped_asin_arg)
 
       const sin_theta = Math.sin(theta)
@@ -649,13 +657,11 @@ export function compute_xrd_pattern(structure: Crystal, options: XrdOptions = {}
       // Only X-rays get the polarization term (1 + cos²2θ): nuclear neutron and Coulomb
       // electron scattering use the bare powder Lorentz factor 1/(sin²θ·|cosθ|)
       const polarization = radiation === `xray` ? 1 + Math.cos(2 * theta) ** 2 : 1
-      const intensity = weight * f_squared[point_idx] * (polarization / denom)
       const two_theta = math.to_degrees(2 * theta)
-      reflections.push({ two_theta, intensity, hkl, g_norm, line: line_idx })
+      shells.push({ two_theta, line: line_idx, lorentz: polarization / denom, start, end })
     }
   }
-  if (lines.length > 1)
-    reflections.sort((refl_1, refl_2) => refl_1.two_theta - refl_2.two_theta)
+  if (lines.length > 1) shells.sort((left, right) => left.two_theta - right.two_theta)
 
   // Merge 2θs within tolerance. Reflections are sorted by 2θ, so one can only merge into the
   // last peak (scanning all peaks cost 50 of 275 ms). A peak's line is that of its strongest
@@ -664,16 +670,31 @@ export function compute_xrd_pattern(structure: Crystal, options: XrdOptions = {}
   const peaks: (Peak & { line: number; line_intensity: number })[] = []
   const merge_tol = options.peak_merge_tol ?? TWO_THETA_TOL
   const scaled_tol = options.scaled_intensity_tol ?? SCALED_INTENSITY_TOL
-  for (const { two_theta, intensity, hkl, g_norm, line } of reflections) {
-    // hkls stay 3-index even for hexagonal cells where pymatgen uses Miller–Bravais (hkil)
-    const last = peaks.at(-1)
-    if (last && Math.abs(last.two_theta - two_theta) < merge_tol) {
-      last.intensity += intensity
-      last.hkls.push(hkl)
-      if (intensity > last.line_intensity) [last.line, last.line_intensity] = [line, intensity]
-    } else {
-      const d_hkl = 1 / g_norm
-      peaks.push({ two_theta, intensity, hkls: [hkl], d_hkl, line, line_intensity: intensity })
+  let max_f_squared = 0
+  for (const { two_theta, line, lorentz, start, end } of shells) {
+    const { weight } = lines[line]
+    for (let idx = start; idx < end; idx++) {
+      const { hkl, g_norm } = recip_points[idx]
+      if (f_squared[idx] > max_f_squared) max_f_squared = f_squared[idx]
+      const intensity = weight * f_squared[idx] * lorentz
+      // hkls stay 3-index even for hexagonal cells where pymatgen uses Miller–Bravais (hkil)
+      const last = peaks.at(-1)
+      if (last && Math.abs(last.two_theta - two_theta) < merge_tol) {
+        last.intensity += intensity
+        last.hkls.push(hkl)
+        if (intensity > last.line_intensity)
+          [last.line, last.line_intensity] = [line, intensity]
+      } else {
+        const d_hkl = 1 / g_norm
+        peaks.push({
+          two_theta,
+          intensity,
+          hkls: [hkl],
+          d_hkl,
+          line,
+          line_intensity: intensity,
+        })
+      }
     }
   }
 

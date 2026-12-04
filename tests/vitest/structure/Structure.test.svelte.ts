@@ -41,6 +41,7 @@ import type {
 import { structure_host_tool } from '#lib/structure/host-tool.svelte.ts'
 import { prediction_from_json, prediction_to_json } from '#lib/structure/prediction.ts'
 import { make_supercell } from '#lib/structure/supercell.ts'
+import { order_disordered_structure } from '#lib/structure/order-disorder.ts'
 import * as coordination from '#lib/coordination/compute-coordination.ts'
 import { compute_bonds, strategy_bonding_options } from '#lib/structure/bonding.ts'
 import * as bond_angles from '#lib/bond-angles/compute-bond-angles.ts'
@@ -1766,7 +1767,7 @@ test(`shows a dismissible symmetry warning when analysis fails`, async () => {
   expect(document.querySelector(`.symmetry-error`)).toBeNull()
 })
 
-test.each([`disabled`, `molecule`, `empty`, `unmounted`] as const)(
+test.each([`disabled`, `molecule`, `empty`, `vacant`, `unmounted`] as const)(
   `ignores a pending symmetry failure after becoming %s`,
   async (transition) => {
     vi.stubEnv(`VITEST`, ``)
@@ -1781,12 +1782,14 @@ test.each([`disabled`, `molecule`, `empty`, `unmounted`] as const)(
     if (transition === `disabled`) props.analyze_symmetry = false
     else if (transition === `molecule`) props.structure = { sites: structure.sites }
     else if (transition === `empty`) props.structure = undefined
+    else if (transition === `vacant`) props.structure = { ...structure, sites: [] }
     else for (const component of mounted.splice(0)) await unmount(component)
     flushSync()
     pending.reject(new Error(`stale symmetry result`))
     await tick()
     await tick()
     expect(error).not.toHaveBeenCalled()
+    expect(analyze).toHaveBeenCalledOnce()
     expect(analysis.sym_data).toBeNull()
     expect(document.querySelector(`.symmetry-error`)).toBeNull()
   },
@@ -2137,6 +2140,84 @@ test.each([
       expect(state.measure_mode).toBe(mode)
       expect(toggle.style.boxShadow).toBe(``)
     }
+  },
+)
+
+test.each([0.75, 0.01])(
+  `copies the ordering report for occupancy %s through undo and redo`,
+  async (occu) => {
+    const input = make_crystal(4, [{ element: `Cu`, abc: [0, 0, 0], occu }])
+    await mount_settled({
+      structure: input,
+      active_pane: `controls`,
+      measure_mode: `edit-atoms`,
+    })
+    const copy = `button[aria-label="Copy ordering report"]`
+    expect(document.querySelector(copy)).toBeNull()
+    const scaling = `2x1x2`
+    const seed = 7
+    set_aria_input(`Ordering supercell`, scaling)
+    set_aria_input(`Ordering seed`, String(seed))
+    await fire(doc_query(`[data-key="order_disorder"] button`))
+    expect(document.querySelector(`[data-key="order_disorder"] button`)).toBeNull()
+    const clipboard = vi.spyOn(navigator.clipboard, `writeText`).mockResolvedValue()
+    await fire(doc_query(copy))
+    const { report } = order_disordered_structure(input, scaling, seed)
+    const [[text]] = clipboard.mock.calls
+    expect(JSON.parse(text)).toEqual({ seed, scaling, ...report })
+    await press(`z`)
+    expect(document.querySelector(copy)).toBeNull()
+    await press(`z`, { ctrlKey: true, shiftKey: true })
+    await fire(doc_query(copy))
+    expect(clipboard.mock.calls).toEqual([[text], [text]])
+  },
+)
+
+test.each([`supplied`, `added`, `deleted`, `boundary-split`])(
+  `ordering remaps %s bonds through undo and redo`,
+  async (mode) => {
+    mock_gpu()
+    const split = mode === `boundary-split`
+    const input = make_crystal(4, [
+      { element: `Cu`, abc: [0, 0, 0], occu: 0.01 },
+      { element: `O`, abc: [split ? 1 - 1e-9 : 1.5, 0, 0], occu: split ? 0.99 : 1 },
+      [`N`, [0.75, 0, 0]],
+    ])
+    const bond = (site_idx_1: number, site_idx_2: number): StructureBond => ({
+      site_idx_1,
+      site_idx_2,
+      order: 2,
+    })
+    input.properties = { bonds: [{ ...bond(1, 2), order: 1 }] }
+    const source = [bond(1, 2)]
+    const state = $state<StructureProps>({
+      structure: input,
+      bonds: mode === `added` ? [] : source,
+      active_pane: `controls`,
+      measure_mode: `edit-bonds`,
+    })
+    await mount_settled(bind_props({}, state))
+    if (mode === `added` || mode === `deleted`) {
+      const scene = scene_stub.props
+      if (!scene?.on_bond_edit_start) throw new Error(`Missing bond-edit callback`)
+      scene.on_bond_edit_start()
+      if (mode === `added`) scene.added_bonds = source
+      else scene.removed_bonds = source
+      await tick()
+    }
+    const before = mode === `deleted` ? [] : source
+    const after = split ? [bond(0, 1)] : mode === `deleted` ? [] : [bond(0, 1), bond(2, 3)]
+    const stored = split ? [{ ...bond(0, 1), cell_shift: [-1, 0, 0] }] : after
+    expect(state.bonds).toEqual(before)
+    set_aria_input(`Ordering supercell`, split ? `1x1x1` : `2x1x1`)
+    await fire(doc_query(`[data-key="order_disorder"] button`))
+    expect([state.structure?.properties?.bonds, state.bonds]).toEqual([stored, after])
+    state.measure_mode = `edit-atoms`
+    await tick()
+    await press(`z`)
+    expect([state.structure, state.bonds]).toEqual([input, before])
+    await press(`z`, { ctrlKey: true, shiftKey: true })
+    expect([state.structure?.properties?.bonds, state.bonds]).toEqual([stored, after])
   },
 )
 

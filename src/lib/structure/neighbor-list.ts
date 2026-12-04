@@ -130,6 +130,10 @@ function coarse_boundary_masks(
 
 type NeighborDistanceVisitor = (center: number, neighbor: number, distance: number) => void
 
+// Packed column-major index for the directed upper triangle (center <= neighbor).
+export const upper_triangle_row = (center: number, neighbor: number): number =>
+  (neighbor * (neighbor + 1)) / 2 + center
+
 // A weighted pair-distance histogram the sweep fills itself, sparing histogram consumers (the
 // RDF) a visitor call per contact (1.38x on a 4000-atom frame at 10 A). Site `site` is of kind
 // `kinds[site]` (-1: never counted) and weighs `weights[site]`; each directed contact
@@ -143,6 +147,8 @@ export type PairHistogram = {
   bin_size: number
   n_bins: number
   counts: Float64Array
+  // Store only center <= neighbor, at upper_triangle_row(center, neighbor).
+  upper_triangle?: boolean
 }
 
 const NO_HISTOGRAM: PairHistogram = {
@@ -508,7 +514,15 @@ export function neighbor_query_cutoff(
   const n_groups = visit ? n_bins : n_cloud
   // A histogram's fields, read once here instead of per contact (8% of the RDF kernel)
   const histogram = typeof visit === `object` ? visit : NO_HISTOGRAM
-  const { kinds, weights, n_kinds, bin_size, n_bins: hist_bins, counts } = histogram
+  const {
+    kinds,
+    weights,
+    n_kinds,
+    bin_size,
+    n_bins: hist_bins,
+    counts,
+    upper_triangle,
+  } = histogram
   for (let group_idx = 0; group_idx < n_groups; group_idx++) {
     const bin_idx = visit ? group_idx : bin_of[group_idx]
     const bin_first = bin_start[bin_idx]
@@ -590,10 +604,18 @@ export function neighbor_query_cutoff(
             const kind_b = kinds[site_b]
             if (hist_bin < 0 || kind_a < 0 || kind_b < 0) continue
             const weight = weights[site_a] * weights[site_b]
-            if (slot_a < n_sites)
-              counts[(kind_a * n_kinds + kind_b) * hist_bins + hist_bin] += weight
-            if (slot_b < n_sites)
-              counts[(kind_b * n_kinds + kind_a) * hist_bins + hist_bin] += weight
+            if (slot_a < n_sites && (!upper_triangle || kind_a <= kind_b)) {
+              const row = upper_triangle
+                ? upper_triangle_row(kind_a, kind_b)
+                : kind_a * n_kinds + kind_b
+              counts[row * hist_bins + hist_bin] += weight
+            }
+            if (slot_b < n_sites && (!upper_triangle || kind_b <= kind_a)) {
+              const row = upper_triangle
+                ? upper_triangle_row(kind_b, kind_a)
+                : kind_b * n_kinds + kind_a
+              counts[row * hist_bins + hist_bin] += weight
+            }
             continue
           }
           if (band) {

@@ -490,10 +490,10 @@ export const parse_reference_md_h5_file = (
       n_frames,
       (frame_idx) => production_steps[frame_idx],
       (frame_indices, stride) => {
-        const energy_values = energy ? read_replica_frames(energy, 0, n_frames, stride) : null
-        const temperature_values = temperature
-          ? read_replica_frames(temperature, 0, n_frames, stride)
-          : null
+        const read = (manifest?: ObservableManifest) =>
+          manifest && read_replica_frames(manifest, frame_indices[0], n_frames, stride)
+        const energy_values = read(energy)
+        const temperature_values = read(temperature)
         return frame_indices.map((frame_number, sample_idx) => ({
           time_ps: times_ps[frame_number],
           volume,

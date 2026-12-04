@@ -283,9 +283,10 @@ describe(`periodic boundary handling`, () => {
   // re-applying the minimum image would destroy real drift, e.g. LAMMPS xu/yu/zu moving 12 Å
   // per step in a 10 Å cell. `break` cannot tell that drift from wrapping and drops every
   // step; with no cell at all it never breaks.
-  test.each([
+  test.each<[string, number, Partial<TrajectoryPositionStream>, number]>([
     [`coords_unwrapped`, 12, { coords_unwrapped: true }, 4],
     [`aperiodic`, 1, { lattice_matrices: null, pbc: null }, 0],
+    [`open cell`, 1, { pbc: [false, false, false] }, 0],
   ])(`a %s stream is used as-is`, (_label, step, overrides, break_drops) => {
     const frames = Array.from({ length: 5 }, (_, frame_idx) => [[frame_idx * step, 0, 0]])
     const stream = make_position_stream(frames, [`Li`], overrides)

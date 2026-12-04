@@ -407,9 +407,17 @@ describe(`MD HDF5`, () => {
     assert(source.kind === `lazy` && source.lazy.read_atoms)
     const run = hdf5_run(source.lazy, { format: `md-hdf5` }, [])
     onTestFinished(() => run.dispose())
-    // One scalar read for the preview and one batched read for the entire sampled plot.
-    expect(slices.filter(({ path }) => path === `/frames/energy`)).toHaveLength(2)
     const plot_stride = Math.ceil(frames / 1000)
+    const indices = Array.from({ length: frames }, (_unused, idx) => idx).filter(
+      (idx) => idx % plot_stride === 0 || idx === frames - 1,
+    )
+    // Preview, one strided plot read, and only the missing endpoint.
+    const energy_slices = slices
+      .filter(({ path }) => path === `/frames/energy`)
+      .map(({ ranges }) => ranges[0])
+    const has_tail = (frames - 1) % plot_stride !== 0
+    expect(energy_slices).toHaveLength(has_tail ? 3 : 2)
+    if (has_tail) expect(energy_slices).toContainEqual([frames - 1, frames, 1])
     expect(
       run.properties.rows.map(({ frame_number, step, properties }) => [
         frame_number,
@@ -417,14 +425,7 @@ describe(`MD HDF5`, () => {
         properties.energy,
         properties.time,
       ]),
-    ).toEqual(
-      Array.from({ length: Math.ceil(frames / plot_stride) }, (_unused, idx) => [
-        idx * plot_stride,
-        2300 + idx * plot_stride,
-        -10 + idx * plot_stride,
-        (2300 + idx * plot_stride) * 0.5,
-      ]),
-    )
+    ).toEqual(indices.map((idx) => [idx, 2300 + idx, -10 + idx, (2300 + idx) * 0.5]))
     expect(run.preview.structure.sites.length).toBeLessThanOrEqual(2000)
     const sample_stride = Math.ceil(atoms / 2000)
     expect(

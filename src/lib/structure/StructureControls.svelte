@@ -55,7 +55,7 @@
     get_structure_vector_keys,
     RESET_VIEW_TITLE,
     group_vector_keys,
-    vector_palette_color,
+    VECTOR_PALETTE,
   } from '#lib/structure/index.ts'
   import type { ElementSymbol } from '#lib/element/index.ts'
   import type { AtomColorConfig } from '#lib/structure/atom-properties.ts'
@@ -70,6 +70,7 @@
   import { get_majority_element, read_pair_cutoffs } from '#lib/structure/bonding.ts'
   import { element_by_symbol } from '#lib/element/data.ts'
   import { is_valid_supercell_input } from '#lib/structure/supercell.ts'
+  import { has_disordered_sites } from '#lib/structure/order-disorder.ts'
   import {
     has_lattice_matrix,
     has_usable_lattice,
@@ -115,6 +116,8 @@
     pane_props = {},
     toggle_props = {},
     controls_extra,
+    order_disorder,
+    ordering_report,
     ...rest
   }: Omit<ComponentProps<typeof ControlPane>, `children`> & {
     controls_open?: boolean // Control pane state
@@ -155,6 +158,10 @@
     pane_props?: PaneProps
     toggle_props?: PaneToggleProps
     controls_extra?: Snippet // host settings shown above the built-in groups
+    // Replaces the input with one ordered sampling of its disordered sites in a supercell;
+    // the row shows only with this set and disordered sites present. Throws on bad input.
+    order_disorder?: (scaling: string, seed: number) => void
+    ordering_report?: () => string
   } = $props()
 
   let controls_pane = $state<HTMLDivElement | null>(null)
@@ -298,18 +305,15 @@
     settings_import_status = { message, error }
   }
 
-  const { copied: copied_view_state, copy: copy_view_state_text } = create_clipboard_feedback(
-    1200,
-    (error) => {
-      console.error(`Failed to copy viewer settings to clipboard`, error)
-      set_status(`Clipboard access failed`, true)
-    },
-  )
+  const { copied, copy } = create_clipboard_feedback(1200, (error) => {
+    console.error(`Clipboard access failed`, error)
+    set_status(`Clipboard access failed`, true)
+  })
 
   const serialize_current_view_state = (): string =>
     serialize_structure_view_state(current_view_state)
   const copy_view_state = (): void =>
-    void copy_view_state_text(serialize_current_view_state(), `viewer-settings`)
+    void copy(serialize_current_view_state(), `viewer-settings`)
   const export_state = new FileExportState(() => `matterviz-view-settings`)
   const download_view_state = () =>
     export_state.run(async ({ filename, open }) =>
@@ -552,6 +556,7 @@
     polyhedra_color: `Color mode and optional uniform color for coordination polyhedra`,
     site_label_bg_hex: `Background color behind atom labels`,
     site_label_bg_opacity: `Opacity of the background behind atom labels`,
+    order_disorder: `Replace the structure with one ordered configuration in a supercell: disordered sites' copies get species in proportion to their occupancies, pooled over equivalent sites (largest-remainder rounding, vacancies removed), placed by a seeded shuffle. Random, not energy-ranked. Undo in edit-atoms mode restores the disordered input.`,
     supercell_scaling: `Repeat the unit cell along each lattice direction ("2x2x2", "3x1x2", "2"), or give a supercell matrix as 9 integers row by row, new lattice = M · lattice ("1 1 0, -1 1 0, 0 0 1")`,
     trajectory_line_elements: `Atomic species whose trajectory trails are displayed`,
     zone_axis: `Point the camera along a crystallographic direction or plane normal`,
@@ -992,6 +997,24 @@
   let supercell_draft = $derived(supercell_scaling)
   let supercell_input_valid = $derived(is_valid_supercell_input(supercell_draft))
 
+  // Ordering disordered sites: supercell and seed of the next sampling, and why the last failed
+  let order_scaling = $state(`2x2x2`)
+  let order_seed = $state(0)
+  // cleared when the structure changes, so an old failure never labels a new input
+  let order_error = $derived.by(() => {
+    void structure
+    return ``
+  })
+  let order_scaling_valid = $derived(is_valid_supercell_input(order_scaling))
+  const run_order_disorder = () => {
+    try {
+      order_disorder?.(order_scaling, order_seed)
+      order_error = ``
+    } catch (exc) {
+      order_error = to_error(exc).message
+    }
+  }
+
   // Rotation is stored in radians; the sliders show degrees in [0, 360)
   const wrap_degrees = (degrees: number): number => ((degrees % 360) + 360) % 360
   let rotation_degrees = $derived(
@@ -1246,7 +1269,7 @@
         <SettingsSection title="Visibility" layout="grid" {...sections.visibility}>
           <div class="toggle-grid">
             {@render setting_rows(visibility_rows)}
-            {#each vector_groups as { category, keys, label } (category)}
+            {#each vector_groups as { category, keys, label }, group_idx (category)}
               {@const group_visible = keys.some(is_key_visible)}
               {@const color = scene_props.vector_configs?.[keys[0]]?.color}
               {@const description = `Visibility and color of ${label} vectors${keys.length > 1 ? ` (${keys.length} components)` : ``}`}
@@ -1260,7 +1283,7 @@
                   class="swatch"
                   type="color"
                   aria-label={`${label} color`}
-                  value={color ?? vector_palette_color(available_vector_keys, keys[0])}
+                  value={color ?? VECTOR_PALETTE[group_idx % VECTOR_PALETTE.length]}
                   onchange={(evt) =>
                     update_vector_configs(keys, { color: evt.currentTarget.value })}
                 />
@@ -1580,6 +1603,51 @@
             </small>
           {/if}
           {@render setting_rows(cell_rows)}
+          {#if order_disorder && periodic && structure && has_disordered_sites(structure)}
+            <div class="setting" {...setting_row(`order_disorder`)}>
+              <span>Order disorder</span>
+              <span class="ctrl-pair">
+                <input
+                  type="text"
+                  bind:value={order_scaling}
+                  aria-label="Ordering supercell"
+                  aria-invalid={!order_scaling_valid}
+                  placeholder="2x2x2"
+                  autocomplete="off"
+                  spellcheck="false"
+                  style:width="5em"
+                  style:border={order_scaling_valid ? undefined : `1px dashed red`}
+                />
+                <input
+                  type="number"
+                  bind:value={order_seed}
+                  step="1"
+                  aria-label="Ordering seed"
+                  title="Seed: the same seed gives the same ordering"
+                  style:width="4em"
+                />
+                <button
+                  type="button"
+                  onclick={run_order_disorder}
+                  disabled={!order_scaling_valid || !Number.isInteger(order_seed)}
+                >
+                  Order
+                </button>
+              </span>
+            </div>
+            {#if order_error}
+              <small class="control-error">{order_error}</small>
+            {/if}
+          {/if}
+          {#if ordering_report}
+            <button
+              type="button"
+              aria-label="Copy ordering report"
+              onclick={() => ordering_report && copy(ordering_report(), `ordering-report`)}
+            >
+              {copied.has(`ordering-report`) ? `Copied ✓` : `Copy ordering report`}
+            </button>
+          {/if}
         </SettingsSection>
       {/if}
     </SettingsGroup>
@@ -1784,7 +1852,7 @@
       <ExportDestination state={export_state} />
       <div class="settings-actions">
         <button type="button" onclick={copy_view_state} aria-label="Copy viewer settings JSON">
-          {copied_view_state.has(`viewer-settings`) ? `Copied ✓` : `Copy JSON`}
+          {copied.has(`viewer-settings`) ? `Copied ✓` : `Copy JSON`}
         </button>
         <button
           type="button"

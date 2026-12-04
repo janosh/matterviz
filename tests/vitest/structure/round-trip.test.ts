@@ -31,7 +31,8 @@ type Capability = {
   coords: `abc` | `xyz` // the coordinate kind the file stores, compared to coords_tol
   coords_tol: number
   occu_tol: number
-  oxidation_states: boolean
+  // `all_or_none`: kept only when every species has one (extXYZ's oxidation_state column)
+  oxidation_states: boolean | `all_or_none`
   // verbatim: every label survives as is; unique: CIF's _atom_site_label must identify one
   // row, so a label's first occurrence survives and repeats come back as `${label}_k`
   labels: `verbatim` | `unique` | false
@@ -81,13 +82,14 @@ const CAPABILITIES: Record<RoundTripFormat, Capability> = {
     site_properties: (site) => as_text(site.properties),
   },
   xyz: {
-    ordered_only: true,
+    // a disordered site is one `occu` line per species, merged back on read
+    ordered_only: false,
     lattice: `matrix`,
     lattice_tol: printed(8),
     coords: `xyz`,
     coords_tol: printed(6),
     occu_tol: 0,
-    oxidation_states: false,
+    oxidation_states: `all_or_none`,
     labels: false,
     charge_and_pbc: false,
     regroups_by_element: false,
@@ -139,7 +141,7 @@ const KNOWN_LOSSES: Record<string, Partial<Record<RoundTripFormat, string>>> = {
   'scientific-notation.poscar': { cif: `merges two atoms 0.007 Å apart` },
 }
 
-// Fe2+ 0.5 / Fe3+ 0.5 share one site (one Fe to POSCAR/XYZ), Mn2.5+ prints a fractional charge,
+// Fe2+ 0.5 / Fe3+ 0.5 share one site (one Fe to POSCAR), Mn2.5+ prints a fractional charge,
 // Ni0+ is a decorated zero charge that JSON and CIF must keep (not drop as undecorated)
 const mixed_valence = make_crystal(4, [
   { element: `Fe`, abc: [0, 0, 0], label: `Fe1` },
@@ -280,6 +282,12 @@ describe(`structure I/O round-trip contract`, () => {
     const first_with_label = new Map<string, number>()
     for (const [idx, { label }] of structure.sites.entries())
       if (!first_with_label.has(label)) first_with_label.set(label, idx)
+    const keeps_charges =
+      cap.oxidation_states === true ||
+      (cap.oxidation_states === `all_or_none` &&
+        structure.sites.every(({ species }) =>
+          species.every(({ oxidation_state }) => oxidation_state !== undefined),
+        ))
     for (const [new_idx, orig_idx] of order.entries()) {
       const site = structure.sites[orig_idx]
       const new_site = reparsed.sites[new_idx]
@@ -292,7 +300,6 @@ describe(`structure I/O round-trip contract`, () => {
       const species = cap.ordered_only
         ? [{ element: site.species[0].element, occu: 1 }]
         : site.species
-      // formats without charges read every species back undecorated (no oxidation_state key)
       expect(
         new_site.species.map((spec) => [
           spec.element,
@@ -302,7 +309,7 @@ describe(`structure I/O round-trip contract`, () => {
       ).toEqual(
         species.map(({ element, oxidation_state }) => [
           element,
-          cap.oxidation_states && oxidation_state !== undefined ? oxidation_state : `absent`,
+          keeps_charges && oxidation_state !== undefined ? oxidation_state : `absent`,
         ]),
       )
       const occu_diffs = species.map(({ occu }, idx) =>

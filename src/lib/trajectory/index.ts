@@ -92,6 +92,8 @@ export interface TrajectoryMetadata {
   frame_number: number
   step: number
   properties: Record<string, number>
+  // The frame's text values (extXYZ `icsd_id=...`, `config_type=...`): for lookup, not plots
+  labels?: Record<string, string>
 }
 
 // Contiguous samples with an independent MD-step axis.

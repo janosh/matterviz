@@ -149,6 +149,9 @@ type StructureProps = ComponentProps<typeof structure_component.default>
 
 // Structure renders its own view-mode/fullscreen buttons, so control queries stay in the bar
 const CONTROLS = `.trajectory-controls`
+const X_PICKER = `.scatter .x-label .axis-trigger`
+const option_labels = (selector = `[role="option"]`) =>
+  Array.from(document.querySelectorAll(selector), (option) => option.textContent.trim())
 const menu_option = (target: ParentNode, text: string): HTMLButtonElement => {
   const option = [
     ...target.querySelectorAll<HTMLButtonElement>(`${CONTROLS} .view-mode-option`),
@@ -174,7 +177,7 @@ const legend_state = (target: ParentNode): Record<string, boolean> =>
     ]),
   )
 const axis_labels = (target: ParentNode): string[] =>
-  [...target.querySelectorAll(`.scatter .axis-label`)].map(
+  [...target.querySelectorAll(`.scatter text.axis-label`)].map(
     (element) => element.textContent?.trim() ?? ``,
   )
 
@@ -530,8 +533,11 @@ describe(`controls`, () => {
         if (!plot) throw new Error(`Missing ${plot_type} plot`)
         await resize_element(plot, 400, 300)
         expect(plot.querySelector(`svg`)).not.toBeNull()
-        expect(plot.querySelector(`.fullscreen-button, .control-pane-toggle`)).toBeNull()
-        expect(target.querySelector(`.plot-toolbar`)).toBeNull()
+        // no controls: neither header buttons nor axis-title pickers
+        expect(
+          plot.querySelector(`.fullscreen-button, .control-pane-toggle, .axis-trigger`),
+        ).toBeNull()
+        expect(target.querySelector(`.plot-type-toggle`)).toBeNull()
       }
       expect(target.querySelector(`.trajectory-controls`)).toBeNull()
       expect(target.querySelector(`.filename`)).toBeNull()
@@ -553,16 +559,17 @@ describe(`controls`, () => {
     },
   )
 
+  // the x-axis quantity picker is the plot's axis title, the rest sit in the control bar
   const HIDEABLE_CONTROLS = [
-    [`filename`, `.filename`],
-    [`nav`, `.play-button`],
-    [`step`, `.step-slider`],
-    [`fps`, `.fps-section`],
-    [`info-pane`, `.trajectory-info-toggle`],
-    [`export-pane`, `.trajectory-export-toggle`],
-    [`x-axis`, `.x-quantity-select`],
-    [`view-mode`, `.view-mode-button`],
-    [`fullscreen`, `.fullscreen-button`],
+    [`filename`, `${CONTROLS} .filename`],
+    [`nav`, `${CONTROLS} .play-button`],
+    [`step`, `${CONTROLS} .step-slider`],
+    [`fps`, `${CONTROLS} .fps-section`],
+    [`info-pane`, `${CONTROLS} .trajectory-info-toggle`],
+    [`export-pane`, `${CONTROLS} .trajectory-export-toggle`],
+    [`x-axis`, X_PICKER],
+    [`view-mode`, `${CONTROLS} .view-mode-button`],
+    [`fullscreen`, `${CONTROLS} .fullscreen-button`],
   ] as const
 
   test(`every hideable control renders by default`, async () => {
@@ -573,16 +580,17 @@ describe(`controls`, () => {
     expect(target.querySelector(`.trajectory-data-inspector-sidebar`)).toBeNull()
     expect(query(target, `.viewer-row`).classList.contains(`docked-sidebar-row`)).toBe(false)
     for (const [hidden, selector] of HIDEABLE_CONTROLS) {
-      expect(target.querySelector(`${CONTROLS} ${selector}`), hidden).not.toBeNull()
+      expect(target.querySelector(selector), hidden).not.toBeNull()
     }
-    for (const plot_type of [`time-series`, `distribution`] as const) {
-      props.plot_type = plot_type
-      await tick()
-      const selectors = target.querySelectorAll(`${CONTROLS} .plot-toolbar select`)
-      expect(Array.from(selectors, (element) => element.getAttribute(`aria-label`))).toEqual(
-        plot_type === `time-series` ? [`Plot type`] : [`Plot type`, `Distribution property`],
-      )
-      expect(target.querySelector(`.content-area .plot-toolbar`)).toBeNull()
+    expect(target.querySelector(`${CONTROLS} .plot-type-toggle`)).toBeNull()
+    for (const [plot, next_plot] of [
+      [`.scatter`, `.histogram`],
+      [`.histogram`, `.scatter`],
+    ]) {
+      expect(target.querySelector(`${plot} .x-label .axis-trigger`), plot).not.toBeNull()
+      await fire(query(target, `${plot} .header-controls .plot-type-toggle`))
+      expect(target.querySelector(next_plot), next_plot).not.toBeNull()
+      expect(target.querySelector(plot), plot).toBeNull()
     }
   })
 
@@ -898,9 +906,9 @@ describe(`controls`, () => {
     const props = $state(default_props({ show_controls: { hidden: [names[0]] } }))
     const target = await mount_ticked(props)
     const shown = () =>
-      HIDEABLE_CONTROLS.filter(
-        ([, selector]) => target.querySelector(`${CONTROLS} ${selector}`) !== null,
-      ).map(([name]) => name)
+      HIDEABLE_CONTROLS.filter(([, selector]) => target.querySelector(selector) !== null).map(
+        ([name]) => name,
+      )
     expect(shown(), `${names[0]} at mount`).toEqual(names.slice(1))
     for (const hidden of [...names.slice(1), names[0]]) {
       props.show_controls = { hidden: [hidden] }
@@ -961,7 +969,7 @@ describe(`controls`, () => {
     const target = mount_trajectory(props)
     expect(target.querySelector(`.step-slider`)).toBeNull()
     expect(target.querySelector(`.filename`)).toBeNull()
-    expect(target.querySelector(`${CONTROLS} [aria-label="Plot type"]`)).not.toBeNull()
+    expect(target.querySelector(`.plot-type-toggle`)).not.toBeNull()
     expect(doc_query(`.custom-controls span`).textContent).toBe(`movie.extxyz 0/3`)
     doc_query<HTMLButtonElement>(`.custom-controls button`).click()
     flushSync()
@@ -1041,18 +1049,23 @@ describe(`plot`, () => {
     properties.finish()
     await tick()
     expect(coverage()).toContain(`Frames with values: 2 / 5 · sampled`)
-    expect(target.querySelector(`.histogram .axis-label`)?.textContent).toBe(`Energy (eV)`)
+    expect(target.querySelector(`.histogram text.axis-label`)?.textContent).toBe(`Energy (eV)`)
     expect(target.querySelector(`.histogram .legend-item`)).toBeNull()
     expect(target.querySelector(`.histogram .y2-axis`)).toBeNull()
 
     props.distribution_property = `force_max`
     await tick()
     expect(coverage()).toContain(`Frames with values: 1 / 5 · sampled`)
-    expect(target.querySelector(`.histogram .axis-label`)?.textContent).toBe(`Fmax (eV/Å)`)
-    expect(
-      query<HTMLSelectElement>(target, `[aria-label="Distribution property"]`).value,
-    ).toBe(`force_max`)
-    expect(target.querySelector(`option[value="force_max"]`)?.textContent).toBe(`Fmax (eV/Å)`)
+    expect(target.querySelector(`.histogram text.axis-label`)?.textContent).toBe(`Fmax (eV/Å)`)
+    // Axis options decode the host's HTML label to plain text.
+    props.property_labels = { force_max: `&alpha; F<sub>max</sub>` }
+    await tick()
+    await fire(query(target, `.histogram .x-label .axis-trigger`))
+    expect(option_labels()).toEqual([`Energy (eV)`, `α Fmax (eV/Å)`])
+    await fire(doc_query(`[role="option"]:not([aria-selected="true"])`))
+    expect(props.distribution_property).toBe(`energy`)
+    props.distribution_property = `force_max`
+    await tick()
     const count_ticks = [...target.querySelectorAll(`.histogram .y-axis .tick text`)].map(
       (label) => label.textContent,
     )
@@ -1064,13 +1077,12 @@ describe(`plot`, () => {
     await tick()
     expect(coverage()).toContain(`Frames with values: 3 / 3`)
     expect(coverage()).not.toContain(`sampled`)
-    expect(target.querySelector(`.histogram .axis-label`)?.textContent).toBe(`Temperature (K)`)
+    expect(target.querySelector(`.histogram text.axis-label`)?.textContent).toBe(
+      `Temperature (K)`,
+    )
     // Flat distributions remain useful; only the automatic time plot should be hidden.
     expect(target.querySelector(`.histogram`)).not.toBeNull()
-    // Options are plain text: a custom HTML label must read as rendered, entities decoded
-    props.property_labels = { temperature: `&alpha; T<sub>ion</sub>` }
-    await tick()
-    expect(target.querySelector(`option[value="temperature"]`)?.textContent).toBe(`α Tion (K)`)
+    expect(target.querySelector(`.histogram .axis-trigger`)).toBeNull()
     props.plot_type = `time-series`
     await tick()
     expect(target.querySelector(`.content-area > .plot-frame`)).toBeNull()
@@ -1078,7 +1090,7 @@ describe(`plot`, () => {
     await tick()
     menu_option(target, `Plot-only`).click()
     await tick()
-    expect(target.querySelector(`[aria-label="Plot type"]`)).not.toBeNull()
+    expect(target.querySelector(`.plot-type-toggle`)).not.toBeNull()
   })
 
   test(`time-series visibility survives legend actions, parent writes and distribution selection`, async () => {
@@ -1129,8 +1141,8 @@ describe(`plot`, () => {
     props.plot_type = `distribution`
     props.distribution_property = `force_max`
     await tick()
-    expect(target.querySelector(`.x-quantity-select`)).toBeNull()
-    expect(target.querySelector(`.histogram .axis-label`)?.textContent).toBe(`Fmax (eV/Å)`)
+    expect(target.querySelector(X_PICKER)).toBeNull()
+    expect(target.querySelector(`.histogram text.axis-label`)?.textContent).toBe(`Fmax (eV/Å)`)
     expect(props.visible_properties).toEqual([`volume`])
     props.plot_type = `time-series`
     await tick()
@@ -1198,7 +1210,7 @@ describe(`plot`, () => {
 
   // oxfmt-ignore
   test.each([
-    [`time when steps and a time step exist`, make_run(), `time`, [`Frame`, `Step`, `Time`]],
+    [`time when steps and a time step exist`, make_run(), `time`, [`Frame`, `Step`, `Time (fs)`]],
     [`step without a time step`, make_run({ time_step: null }), `step`, [`Frame`, `Step`]],
     [`frame when steps equal frame numbers`, make_run({ steps: [0, 1, 2], time_step: null }), `frame`, []],
   ] as const)(
@@ -1207,21 +1219,31 @@ describe(`plot`, () => {
       const props = $state(default_props({ trajectory: run, x_quantity: undefined }))
       const target = await mount_ticked(props)
       expect(props.x_quantity).toBe(expected)
-      const select = target.querySelector<HTMLSelectElement>(`.x-quantity-select`)
-      // The select only appears when there is a choice to make
-      expect([...(select?.options ?? [])].map((option) => option.textContent)).toEqual(options)
-      if (select) expect(select.value).toBe(expected)
+      const picker = target.querySelector(X_PICKER)
+      expect(picker !== null).toBe(options.length > 0)
+      if (picker) await fire(picker)
+      expect(option_labels()).toEqual(options)
+      expect(option_labels(`[role="option"][aria-selected="true"]`)).toEqual(options.slice(-1))
     },
   )
 
   test(`an explicit x_quantity is honoured and survives runs that cannot show it`, async () => {
+    const on_axis_change = vi.fn()
+    const header_controls = createRawSnippet(() => ({
+      render: () => `<span class="host-header">host</span>`,
+    }))
     const props = $state(
-      default_props({ x_quantity: `step` as TrajectoryXQuantity | undefined }),
+      default_props({
+        x_quantity: `step` as TrajectoryXQuantity | undefined,
+        scatter_props: { on_axis_change, header_controls },
+      }),
     )
     const target = await mount_ticked(props)
     expect(props.x_quantity).toBe(`step`)
     expect(axis_labels(target)[0]).toBe(`Step`)
-    expect(doc_query<HTMLSelectElement>(`.x-quantity-select`).value).toBe(`step`)
+    expect(doc_query(X_PICKER).getAttribute(`aria-label`)).toBe(`x axis: Step`)
+    expect(target.querySelector(`.scatter .header-controls .plot-type-toggle`)).not.toBeNull()
+    expect(target.querySelector(`.scatter .header-controls .host-header`)).not.toBeNull()
 
     props.trajectory = make_run({ steps: [0, 1, 2], time_step: null })
     await tick()
@@ -1231,12 +1253,15 @@ describe(`plot`, () => {
     await tick()
     expect(props.x_quantity).toBe(`step`)
 
-    // A host writing the prop is a new standing request (happy-dom cannot drive the
-    // <select>: its :checked only matches inputs, which Svelte's select binding relies on)
     props.x_quantity = `time`
     await tick()
     expect(axis_labels(target)[0]).toBe(`Time (fs)`)
-    expect(doc_query<HTMLSelectElement>(`.x-quantity-select`).value).toBe(`time`)
+    await fire(doc_query(X_PICKER))
+    expect(option_labels(`[role="option"][aria-selected="true"]`)).toEqual([`Time (fs)`])
+    await fire(doc_query(`[role="option"]`))
+    expect(props.x_quantity).toBe(`frame`)
+    expect(axis_labels(target)[0]).toBe(`Frame`)
+    expect(on_axis_change).toHaveBeenCalledExactlyOnceWith(`x`, `frame`)
   })
 
   // oxfmt-ignore
@@ -1278,7 +1303,7 @@ describe(`plot`, () => {
             prepare_scatter.mock.lastCall?.[0].find((srs) => srs.id === `energy`)?.y,
           ).toEqual(relative ? [0, 1, 2] : [-3, -2, -1])
         } else {
-          expect(target.querySelector(`.histogram .axis-label`)?.textContent).toContain(
+          expect(target.querySelector(`.histogram text.axis-label`)?.textContent).toContain(
             `${label} (eV)`,
           )
         }
@@ -1574,6 +1599,35 @@ describe(`panes`, () => {
     },
   )
 
+  test(`selecting a frame in the data inspector pauses playback and displays it`, async () => {
+    const target = await mount_ticked(default_props({ data_inspector_open: true, fps: 1 }))
+    const inspector = query(target, `.trajectory-data-inspector-sidebar`)
+    await fire(query(inspector, `button[role="tab"][data-value="frames"]`))
+    const play = query(target, `${CONTROLS} .play-button`)
+    await fire(play)
+    expect(play.getAttribute(`aria-label`)).toBe(`Pause`)
+    await fire(query(inspector, `tbody tr[data-row-idx="2"] td`))
+    expect(play.getAttribute(`aria-label`)).toBe(`Play`)
+    expect(query(target, `.step-slider`).getAttribute(`aria-valuetext`)).toBe(`3 of 3`)
+  })
+
+  test(`the trajectory export pane notes disordered frames`, async () => {
+    const structure_props = last_props<StructureProps>(structure_component)
+    const frames = [0, 1].map((step) => make_trajectory_frame(step, 2))
+    frames[1].structure.sites[0].species = [{ element: `H`, occu: 0.5 }]
+    const trajectory = trajectory_from_frames(frames)
+    const props = $state(
+      default_props({ trajectory, active_pane: `export` as Pane, current_step_idx: 0 }),
+    )
+    const target = await mount_ticked(props)
+    const note_shown = () =>
+      query(target, `.info-section .export-pane`).textContent?.includes(`stacked full atoms`)
+    expect(note_shown()).toBe(false)
+    props.current_step_idx = 1
+    await vi.waitFor(() => expect(note_shown()).toBe(true))
+    expect(structure_props().enable_order_disorder).toBe(false)
+  })
+
   test(`the spectroscopy pane pauses playback and takes over the plot region`, async () => {
     const on_pause = vi.fn()
     const props = $state(
@@ -1590,7 +1644,7 @@ describe(`panes`, () => {
       doc_query(`[aria-label="${label}"]`).getAttribute(`aria-keyshortcuts`),
     )
     expect(nav_keys).toEqual([`ArrowLeft`, `Space`, `ArrowRight`])
-    expect(target.querySelector(`.x-quantity-select`)).not.toBeNull()
+    expect(target.querySelector(X_PICKER)).not.toBeNull()
     // the info pane ends with them all, `trajectory` (V) included since the run has a plot
     expect_shortcuts_in_pane(target, `.trajectory-info-pane`, [
       `viewer`,
@@ -1604,7 +1658,7 @@ describe(`panes`, () => {
     expect(on_pause).toHaveBeenCalledOnce()
     expect(target.querySelector(`.trajectory.spectroscopy-mode`)).not.toBeNull()
     expect(target.querySelector(`.scatter`)).toBeNull()
-    expect(target.querySelector(`.x-quantity-select`)).toBeNull()
+    expect(target.querySelector(X_PICKER)).toBeNull()
     expect(doc_query(`.trajectory-spectroscopy-inline`).hidden).toBe(false)
 
     props.active_pane = null

@@ -527,7 +527,17 @@ export type ExtxyzColumn = { offset: number; ncols: number; type: string }
 // Columns the readers interpret by name, matched case-insensitively (`Z`, `Pos`). Every other
 // name keeps its case, so a site property `Mass` round-trips as `Mass`.
 const EXTXYZ_NAMED_COLUMN =
-  /^(?:species|pos|forces?|z|move_mask|selective_dynamics|velocities|momenta|charges|masses)$/
+  /^(?:species|pos|forces?|z|occu|oxidation_state|move_mask|selective_dynamics|velocities|momenta|charges|masses)$/
+
+// Free-text values can quote a previous frame's cell, step or column layout. Remove those
+// values before reading structural fields, keeping the quoted fields that define geometry.
+export function xyz_geometry_comment(comment: string): string {
+  if (!/["'\\]/u.test(comment)) return comment
+  return comment.replaceAll(
+    /(?:^|\s)(?!(?:lattice|pbc|properties)\s*=)[A-Za-z_][\w-]*\s*[=:]\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s\\]*(?:\\.[^\s\\]*)+)/giu,
+    ` `,
+  )
+}
 
 // Column layout an extXYZ comment line declares. Without a `Properties=` spec (plain XYZ)
 // `layout` is null and the caller falls back to the `symbol x y z` shape.
@@ -551,7 +561,9 @@ export function parse_extxyz_columns(comment: string): {
   // The whole value, quotes included and empty allowed, so a declared-but-empty `Properties=""`
   // is told apart from no `Properties=` at all. Nothing may sit between `=` and the value: with
   // `\s*` there, `Properties= Lattice="..."` skipped the gap and captured `Lattice=` instead.
-  const spec_match = /(?:^|\s)Properties\s*=(?<properties>"[^"]*"|'[^']*'|\S*)/i.exec(comment)
+  const spec_match = /(?:^|\s)Properties\s*=(?<properties>"[^"]*"|'[^']*'|\S*)/i.exec(
+    xyz_geometry_comment(comment),
+  )
   const spec = spec_match?.groups?.properties.replaceAll(/^["']|["']$/gu, ``)
   const fields = spec?.split(`:`) ?? []
   // Every third field is a name. A repeat silently overwrote the first entry and moved its
@@ -589,6 +601,11 @@ export function parse_extxyz_columns(comment: string): {
       spec_error = `Properties=${spec} declares both 'forces' and 'force'; keep one`
     } else if (layout?.pos?.ncols !== 3) {
       spec_error = `Properties=${spec} does not declare a 3-column pos field`
+    } else {
+      const multi = [`occu`, `oxidation_state`].find(
+        (name) => (layout?.[name]?.ncols ?? 1) !== 1,
+      )
+      if (multi) spec_error = `Properties=${spec} declares ${multi} with more than 1 column`
     }
   }
   return {
@@ -681,6 +698,12 @@ export function* iter_xyz_frames(
   }
   return torn
 }
+
+// Whether an XYZ frame (complete or cut off by the end of `text`) opens the text, blank lines
+// aside. A file no name marks as XYZ is only taken for one when its first line is the atom
+// count: a POSCAR's trailing `1` / `Direct` / `0 0 0` reads as a frame further down.
+export const starts_with_xyz_frame = (text: string): boolean =>
+  iter_xyz_frames(new TextLines(text.trimStart())).next().value?.start === 0
 
 // Count XYZ frames, stopping early once `limit` frames are found (format sniffing only
 // needs to know whether there are at least two).

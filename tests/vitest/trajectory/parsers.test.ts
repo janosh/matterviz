@@ -31,6 +31,7 @@ import {
 import {
   FORMAT_PATTERNS,
   is_indexable_trajectory_filename,
+  is_single_frame_trajectory,
   is_trajectory_file,
 } from '#lib/trajectory/format-detect.ts'
 import { get_unsupported_format_message } from '#lib/trajectory/parse/index.ts'
@@ -926,6 +927,27 @@ describe(`VASP run output detection`, () => {
     expect([is_trajectory_file(filename), is_indexable_trajectory_filename(filename)]).toEqual([is_traj, indexable])
   })
 
+  // A file viewer opens one frame as a structure (is_trajectory_file); the trajectory viewer
+  // also reads one frame of a trajectory format as a run (is_single_frame_trajectory), but never
+  // a structure format: a 1-atom POSCAR ends in what reads as an XYZ frame, a stray marker in a
+  // CIF comment or notes is no XDATCAR or dump
+  const xyz_frame = `1\nProperties=species:S:1:pos:R:3 energy=-1\nFe 0 0 0\n`
+  const dump_frame = `ITEM: TIMESTEP\n0\nITEM: NUMBER OF ATOMS\n1\nITEM: BOX BOUNDS pp pp pp\n0 1\n0 1\n0 1\nITEM: ATOMS id type x y z\n1 1 0 0 0\n`
+  const cell = `1.0\n5.43 0 0\n0 5.43 0\n0 0 5.43\n`
+  // oxfmt-ignore
+  it.each([
+    [`one.extxyz`, false, true, xyz_frame],
+    [`two.xyz`, true, true, xyz_frame + xyz_frame],
+    [`8a3bf2c4`, false, true, xyz_frame], // a blob: URL basename gives no hint
+    [`md`, false, true, dump_frame],
+    [`Si_run`, false, true, `Si\n${cell}Si\n1\nDirect configuration=     1\n0 0 0\n`],
+    [`POSCAR`, false, false, `Cu\n${cell}Cu\n1\nDirect\n0 0 0\n`],
+    [`Si.cif`, false, false, `data_Si\n# from Direct configuration= 3\n_cell_length_a 5.43\n`],
+    [`notes`, false, false, `see ITEM: TIMESTEP in the LAMMPS docs\n`],
+  ])(`%s: is_trajectory_file %s, is_single_frame_trajectory %s`, (filename, multi, single, content) => {
+    expect([is_trajectory_file(filename, content), is_single_frame_trajectory(filename, content)]).toEqual([multi, single])
+  })
+
   const modeling = `<?xml version="1.0"?>\n<modeling>\n<generator/>`
   const banner = ` vasp.6.4.2 18Apr23\n POSITION TOTAL-FORCE`
   // oxfmt-ignore
@@ -1516,6 +1538,7 @@ describe(`indexed and byte-sourced XYZ, XDATCAR and LAMMPS`, () => {
     [`LAMMPS with a scalar named like a vector channel`, `md.lammpstrj`, () => two_frames(`id type x y z velocity`, [`2 1 1 2 3 1`, `1 2 5 5 5 1`])],
     [`LAMMPS with an integer-named column`, `md.lammpstrj`, () => two_frames(`id type x y z 1`, [`2 1 1 2 3 1`, `1 2 5 5 5 1`])],
     [`LAMMPS with per-atom masses and image flags`, `md.lammpstrj`, () => two_frames(`id mass x y z ix iy iz`, [`2 28.0855 1 2 3 1 0 -1`, `1 15.999 5 5 5 0 0 0`], `pp pp ff`)],
+    [`EXTXYZ with disordered occu sites`, `md.extxyz`, () => [0, 1].map((step) => `4\nLattice="5 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3:occu:R:1 step=${step}\nFe 0 0 ${step} 0.5\nCo 0 0 ${step} 0.5\nO 1 1 1 0.75\nO 2 2 2 1`).join(`\n`)],
     [`CRLF EXTXYZ with non-ASCII comments and a half-written last line`, `md.extxyz`, () => `${synthetic_extxyz(4, 3).replaceAll(`pbc=`, `note="Å→漢 🎉" pbc=`)}3\nstep=9\nAu 0 0 0\nCu 1 1 1\nAu 2 2`.replaceAll(`\n`, `\r\n`)],
   ])(`%s reads the same frames, plot rows and warnings`, async (_label, filename, make_text, options = {}) => {
     const text = make_text()
@@ -1565,6 +1588,8 @@ describe(`indexed and byte-sourced XYZ, XDATCAR and LAMMPS`, () => {
   // (2-3.5x per frame; ASE 20k atoms: 4x)
   it.each<[string, () => string | ArrayBuffer]>([
     [`md.extxyz`, () => synthetic_extxyz(4, 5)],
+    // oxfmt-ignore
+    [`ordered-occu.extxyz`, () => Array(2).fill(`2\nLattice="5 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3:occu:R:1\nFe 0 0 0 1\nO 1 1 1 1.0`).join(`\n`)],
     [`XDATCAR`, site_text(`trajectories/vasp-XDATCAR.MD.gz`)],
     // oxfmt-ignore
     [`md.lammpstrj`, () => two_frames(`id type xs ys zs vx vy vz fx fy fz q`, [`2 1 0.1 0.2 0.3 1 2 3 1 0 1 0.5`, `1 2 0.5 0.5 0.5 1 1 1 0 0 0 -0.5`])],
@@ -1816,6 +1841,8 @@ describe(`XYZ`, () => {
       { orig_site_idx: 7, orig_unit_cell_idx: 2, completion_image: true }],
     // names the reader interprets match in any case; any other column keeps its own
     [`Mass:R:1:Charges:R:1`, `H 0 0 0 1.5 -0.5`, { Mass: 1.5, charge: -0.5 }],
+    // `occu` goes into the species, not the properties
+    [`Occu:R:1:charge:R:1`, `H 0 0 0 1 -0.5`, { charge: -0.5 }],
     // A column too short on the line is dropped for that atom rather than stored as NaN
     [`charge:R:1:extra:R:1`, `H 0 0 0 0.5`, { charge: 0.5 }],
     // Non-finite numeric tokens are dropped the same way
@@ -1830,6 +1857,89 @@ describe(`XYZ`, () => {
     expect(site.provenance).toBeUndefined()
     expect(get_element_counts(structure)).toEqual({ H: 1 })
     if (atom_line.includes(`1.0D3`)) expect(site.xyz).toEqual([1000, 0, 0])
+  })
+
+  const occu_column = `:occu:R:1`
+  const charge_column = `:oxidation_state:R:1`
+  // oxfmt-ignore
+  it.each([
+    [`ordered sites`, occu_column, [`Fe 0 0 0 1`, `O 1 1 1 1`], [[[`Fe`, 1]], [[`O`, 1]]], []],
+    [`a mixed site, a vacancy and a split repeated element`, occu_column,
+      [`Fe 0 0 0 0.5`, `Co 0 0 0 0.5`, `O 1 1 1 0.75`, `Li 2 2 2 0.25`, `Li 2 2 2.000001 0.25`, `O 0 0 0 1`],
+      [[[`Fe`, 0.5], [`Co`, 0.5]], [[`O`, 0.75]], [[`Li`, 0.5]], [[`O`, 1]]], []],
+    // an unknown species (`X`) skipped inside a run keeps it, one elsewhere ends it
+    [`unknown species in and between runs`, occu_column, [`Fe 0 0 0 0.5`, `X 0 0 0 0.2`, `Co 0 0 0 0.3`, `X 1 1 1 1`, `Ni 0 0 0 0.5`, `X 2 2 2 1`, `Cu 2 2 2 0.5`],
+      [[[`Fe`, 0.5], [`Co`, 0.3]], [[`Ni`, 0.5]], [[`Cu`, 0.5]]], [`unknown element symbol "X"`]],
+    [`near but not co-located lines`, occu_column, [`Ho 0.00018 3.118003 5.61193 1`, `Ho -0.00036 3.117691 5.61193 1`, `Cu 4 4 4 0.5`, `Au 4 4 4.00002 0.5`, `Fe 3 3 3 0.5`, `O 1 1 1 1`, `Co 3 3 3 0.5`],
+      [[[`Ho`, 1]], [[`Ho`, 1]], [[`Cu`, 0.5]], [[`Au`, 0.5]], [[`Fe`, 0.5]], [[`O`, 1]], [[`Co`, 0.5]]], []],
+    [`out-of-range occupancies`, occu_column, [`Fe 0 0 0 0`, `O 1 1 1 1.5`], [[[`Fe`, 0]], [[`O`, 1.5]]],
+      [`XYZ occu 0 outside (0, 1]`]],
+    // the eager open reads ordered occu frames numerically: a co-located pair must still merge
+    [`co-located fully occupied lines`, occu_column, [`Fe 0 0 0 1`, `Co 0 0 0 1`, `O 1 1 1 1`], [[[`Fe`, 1], [`Co`, 1]], [[`O`, 1]]],
+      [`XYZ site occupancies sum to 2 > 1`]],
+    [`a site summing past full occupancy`, occu_column, [`Fe 0 0 0 0.7`, `Co 0 0 0 0.7`], [[[`Fe`, 0.7], [`Co`, 0.7]]],
+      [`XYZ site occupancies sum to 1.4 > 1`]],
+    [`charged symbols`, ``, [`Fe2+ 0 0 0`, `O2- 1 1 1`, `Fe2.5+ 2 2 2`],
+      [[[`Fe`, 1, 2]], [[`O`, 1, -2]], [[`Fe`, 1, 2.5]]], []],
+    [`a charged symbol after plain ones`, ``, [`Na 0 0 0`, `Cl- 1 1 1`],
+      [[[`Na`, 1, undefined]], [[`Cl`, 1, -1]]], []],
+    [`a mixed-valence site in an oxidation_state column`, occu_column + charge_column,
+      [`Fe 0 0 0 0.5 2`, `Fe 0 0 0 0.5 3`, `O 1 1 1 1 -2`], [[[`Fe`, 0.5, 2], [`Fe`, 0.5, 3]], [[`O`, 1, -2]]], []],
+    [`a charged symbol disagreeing with its column`, charge_column, [`Fe2+ 0 0 0 3`],
+      [[[`Fe`, 1, 2]]], [`"Fe2+" disagrees with its oxidation_state 3`]],
+    [`charged tokens naming no element`, ``, [`Hw+ 0 0 0`, `D+ 1 1 1`],
+      [[[`H`, 1, undefined]]], [`species are labels (first "Hw+"`, `unknown element symbol "D+"`]],
+    [`a skipped atom with a non-numeric charge`, charge_column, [`X 1 1 1 -`, `Fe 0 0 0 2`],
+      [[[`Fe`, 1, 2]]], [`unknown element symbol "X"`]],
+  ])(`extXYZ species: %s`, async (_case, columns, atoms, expected, warnings) => {
+    const frame = xyz_frame(atoms, pbc_comment + columns)
+    const species = expected.map((site) => site.map(([element, occu, oxidation_state]) =>
+      oxidation_state === undefined ? { element, occu } : { element, occu, oxidation_state }
+    ))
+    for (const index_above_bytes of [Infinity, 0]) {
+      const run = await open(`${frame}\n${frame}`, `species.extxyz`, { index_above_bytes })
+      for (const { structure: { sites } } of await frames_of(run)) {
+        expect(sites.map((site) => site.species)).toEqual(species)
+        for (const site of sites) expect(site.properties).toEqual({})
+      }
+      expect(run.warnings).toEqual(warnings.map((message) => expect.stringContaining(message)))
+    }
+    if (warnings.length) return
+    // Export writes charges only when every species has one.
+    const all_charged = expected.flat().every(([, , state]) => state !== undefined)
+    const exported = parse_xyz(structure_to_xyz_str(parse_xyz(frame)))
+    const uncharged = species.map((site) => site.map(({ element, occu }) => ({ element, occu })))
+    expect(exported.sites.map((site) => site.species)).toEqual(all_charged ? species : uncharged)
+  })
+
+  it.each([Infinity, 0])(
+    `preserves frame labels with an index threshold of %s`,
+    async (index_above_bytes) => {
+      const config_type = `reference "old" C:\\data step 8 Lattice='2 0 0 0 2 0 0 0 2' pbc='F F F' Properties=old`
+      const escaped = config_type.replaceAll(/["\\]/gu, `\\$&`)
+      const comment = `config_type="${escaped}" note=old\\ step=7 ${pbc_comment} step=52 icsd_id=000001 sample-id='42-B' formula="Cr4 Te8 O22" constructor=ase by: free prose time=1,2 elapsed=0.5ps energy=nan E="-003"`
+      const frame = xyz_frame([`Cr 0 0 0`], comment)
+      // oxfmt-ignore
+      const labels = { config_type, note: `old step=7`, icsd_id: `000001`, 'sample-id': `42-B`, formula: `Cr4 Te8 O22`, constructor: `ase` }
+      const run = await open(`${frame}\n${frame}`, `labels.extxyz`, { index_above_bytes })
+      await run.properties.done
+      expect(run.properties.rows.map((row) => row.labels)).toEqual([labels, labels])
+      const decoded = await materialize_frame_result(run.read_frame(1))
+      expect(decoded.step).toBe(52)
+      expect(lattice_of(decoded)).toMatchObject({ pbc: [true, true, true], a: 10 })
+      expect(decoded.metadata).toEqual({ ...labels, energy: -3, volume: 1000 })
+      const exported = await open(trajectory_frame_to_extxyz_str(decoded), `labels.extxyz`)
+      expect(exported.properties.rows[0].labels).toEqual(labels)
+    },
+  )
+
+  it.each([
+    [`Fe 0 0 0 half`, `occu:R:1`, `line 3 has no numeric occu (column 5): "Fe 0 0 0 half"`],
+    [`Fe 0 0 0`, `occu:R:1`, `line 3 has no numeric occu (column 5)`],
+    [`Fe 0 0 0 1 1 1`, `occu:R:3`, `declares occu with more than 1 column`],
+  ])(`extXYZ occu rejects %s with Properties=...:%s`, (atom, tail, message) => {
+    const text = xyz_frame([atom], `Properties=species:S:1:pos:R:3:${tail}`)
+    expect(() => parse_xyz_trajectory(text, create_warning_collector())).toThrow(message)
   })
 
   it.each<[string, Record<string, number>]>([
@@ -2628,7 +2738,10 @@ describe(`JSON`, () => {
     [[], /at least one frame/],
     [{ frames: [{ step: 0 }] }, /Invalid structure in trajectory frame 1/],
     [{ sites: [] }, /Invalid structure in single structure/],
-    [{ frames: [{ structure: { sites: [{ species: [{ element: `H`, occu: 1 }], xyz: [Number.NaN, 0, 0], abc: [0, 0, 0] }] }, step: 0 }] }, `Frame 1 atom 1 has invalid Cartesian coordinates`],
+    [{ frames: [
+      { sites: [{ species: [`H`], xyz: [0, 0, 0] }] },
+      { sites: [{ species: [`H`], xyz: [Number.NaN, 0, 0], abc: [0, 0, 0] }] },
+    ] }, `Invalid structure in trajectory frame 2: JSON site 1 xyz must contain 3 finite numbers`],
   ])(`trajectory_from_json rejects %j`, (value, error) => {
     expect(() => trajectory_from_json(value)).toThrow(error)
   })
@@ -2886,10 +2999,10 @@ describe(`HDF5`, () => {
       extra(data, file.create_group(`steps`))
     })
 
+  const cube = (edge: number) => [edge, 0, 0, 0, edge, 0, 0, 0, edge]
   // TorchSim writes an all-zero cell with pbc=false for non-periodic states (molecules): it
   // must not become a lattice (downstream inverts it and hits a singular matrix). A real cell
   // keeps its lattice whether periodic or decorative, per frame when the cell is dynamic.
-  const cube = (edge: number) => [edge, 0, 0, 0, edge, 0, 0, 0, edge]
   // oxfmt-ignore
   it.each([
     { label: `all-zero dynamic cell, pbc=false`, cells: [cube(0), cube(0)], pbc: [0, 0, 0],
@@ -3259,22 +3372,28 @@ describe(`HDF5`, () => {
     expect(selected.pbc).toEqual([false, false, false])
   })
 
-  it(`streams long generic runs with variable cells without materialising every frame`, async () => {
-    const n_frames = 12
+  it.each([12, 1002])(`streams %i HDF5 frames with variable cells`, async (n_frames) => {
     const steps = Array.from({ length: n_frames }, (_unused, frame_idx) => frame_idx * 2)
-    const content = await h_walk_h5(`long-generic`, steps, (data) =>
+    const content = await h_walk_h5(`long-generic`, steps, (data) => {
+      create_dataset(data, `energy`, steps, [n_frames])
       create_dataset(
         data,
         `cells`,
         flat_frames(n_frames, (frame_idx) => [10 + frame_idx, 0, 0, 0, 10, 0, 0, 0, 10]),
         [n_frames, 3, 3],
-      ),
-    )
+      )
+    })
     const slice_spy = vi.spyOn(H5Dataset.prototype, `slice`)
     onTestFinished(() => slice_spy.mockRestore())
     const run = await open(content, `long-generic.h5`)
     expect(run.frame_count).toBe(n_frames)
-    expect(run.properties.rows).toHaveLength(n_frames)
+    expect(run.properties.rows).toHaveLength(n_frames === 12 ? 12 : 502)
+    const last = n_frames - 1
+    expect(run.properties.rows.at(-1)).toEqual({
+      frame_number: last,
+      step: last * 2,
+      properties: { energy: last * 2, volume: (10 + last) * 100 },
+    })
     expect(await materialize_frame_result(run.read_frame(11))).toMatchObject({
       step: 22,
       structure: { sites: [{ xyz: [11, 0, 0] }], lattice: { matrix: cell_21 } },
@@ -3282,7 +3401,7 @@ describe(`HDF5`, () => {
     slice_spy.mockClear()
     const stream = await collect(run)
     expect(slice_spy).toHaveBeenCalledTimes(2) // one positions hyperslab, one cells hyperslab
-    expect(stream.lattice_matrices?.at(-1)).toEqual(cell_21)
+    expect(stream.lattice_matrices?.[11]).toEqual(cell_21)
   })
 
   it(`reconstructs a selected replica trajectory from Reference MD velocities`, async () => {
@@ -3412,7 +3531,12 @@ describe(`HDF5`, () => {
     const interval = reference_checkpoint_interval(1500, checkpoint_bytes, budget_bytes)
     expect(interval).toBe(300)
     expect(Math.ceil(1500 / interval) * checkpoint_bytes).toBeLessThanOrEqual(budget_bytes)
-    const run = await open_replica(258)
+    const run = await open_replica(2000)
+    expect(run.properties.rows.at(-1)).toEqual({
+      frame_number: 1999,
+      step: 3998,
+      properties: { time_ps: 999.5, volume: 1000, energy: 2009, temperature: 2309 },
+    })
     for (const frame_idx of [255, 256, 257]) {
       const frame = await materialize_frame_result(run.read_frame(frame_idx))
       expect(frame.structure.sites.map(({ xyz }) => xyz)).toEqual(replica_xyz(frame_idx))

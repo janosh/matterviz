@@ -5,12 +5,12 @@ import { EV_PER_A3_TO_GPA } from '#lib/constants.ts'
 import { strip_compression_extensions } from '#lib/io/decompress.ts'
 import { display_idx, trajectory_property_config } from '#lib/labels.ts'
 import { structure_to_poscar_str, structure_to_xyz_str } from '#lib/structure/export.ts'
-import { is_finite_matrix3x3, transpose_3x3 } from '#lib/math.ts'
+import { is_finite_matrix3x3, partition_point, transpose_3x3 } from '#lib/math.ts'
 import { is_finite_number } from '#lib/utils.ts'
 import { to_error, yield_turn } from 'svelte-widgets/utils'
 import { rows_to_csv } from 'svelte-widgets/format'
 import { zipSync } from 'fflate'
-import { full_data_extractor } from './extract.ts'
+import { frame_property_row } from './extract.ts'
 import type { TrajectoryFrame, TrajectoryMetadata } from './index.ts'
 import { extract_label_and_unit } from './plotting.ts'
 import { ASE_3X3_KEYS } from './parse/xyz.ts'
@@ -64,6 +64,21 @@ function extxyz_array_value(key: string, value: unknown): string | undefined {
   return is_3x3_key ? transpose_3x3(value).flat().join(` `) : `_JSON ${JSON.stringify(value)}`
 }
 
+// ASE infers numbers and booleans even inside quotes. Its _JSON form preserves ambiguous
+// strings, and lets a line break stay inside a single-line header. ASE always reads uid as text.
+function extxyz_label_value(key: string, value: string): string {
+  const uid = key.toLowerCase() === `uid`
+  if (uid && /[\r\n]/u.test(value))
+    throw new Error(`An extXYZ uid cannot contain a line break`)
+  // An initial word outside ASE's numeric and boolean vocabularies makes a plain value text.
+  const word = value.trimStart().split(/[\s,]/u, 1)[0]
+  const plain =
+    /^[a-z]/iu.test(word) && !/^(?:nan|inf(?:inity)?|true|false|[tf])$/iu.test(word)
+  const text =
+    uid || (plain && !/[\r\n]/u.test(value)) ? value : `_JSON ${JSON.stringify(value)}`
+  return text.replaceAll(/[\\"]/gu, `\\$&`)
+}
+
 // Serialize one frame as an extXYZ block, preserving the metadata that lives on the frame
 // rather than its structure. Single-structure export reads forces off site properties and
 // knows nothing about energy or step, so both are merged in here. Vectors go out as quoted
@@ -73,6 +88,7 @@ function extxyz_array_value(key: string, value: unknown): string | undefined {
 export function trajectory_frame_to_extxyz_str(frame: TrajectoryFrame): string {
   const xyz = structure_to_xyz_str(frame.structure)
   const extra = [`step=${frame.step}`]
+  let empty_uid = ``
   const metadata = frame.metadata ?? {}
   for (let [key, value] of Object.entries(metadata)) {
     if (SKIP_METADATA_KEYS.has(key)) continue
@@ -81,17 +97,21 @@ export function trajectory_frame_to_extxyz_str(frame: TrajectoryFrame): string {
         continue
       value = value.map((row) => row.map((gpa) => -gpa / EV_PER_A3_TO_GPA))
     }
-    const name = key.replaceAll(/[^A-Za-z0-9_]/g, `_`)
+    const name = key.replaceAll(/[^\w-]/gu, `_`)
     // Number.isFinite, not typeof: a NaN or Infinity would emit `energy=NaN` into the comment,
     // which every downstream extXYZ reader parses back as a number that isn't one.
     if (typeof value === `boolean` || Number.isFinite(value)) extra.push(`${name}=${value}`)
+    // ASE's parser consumes the next pair after an empty uid unless it ends the header.
+    else if (value === `` && name.toLowerCase() === `uid`) empty_uid = ` ${name}=""`
+    else if (typeof value === `string`)
+      extra.push(`${name}="${extxyz_label_value(name, value)}"`)
     else {
       const array_value = extxyz_array_value(name, value)
       if (array_value) extra.push(`${name}="${array_value}"`)
     }
   }
   // Only the header changes; keep atom rows intact instead of splitting and joining them all.
-  return xyz.replace(/^[^\n]*\n[^\n]*/, (header) => `${header} ${extra.join(` `)}`)
+  return xyz.replace(/^[^\n]*\n[^\n]*/, (header) => `${header} ${extra.join(` `)}${empty_uid}`)
 }
 
 // Walk an inclusive frame range, resolving one frame at a time. The event loop gets a turn
@@ -217,6 +237,7 @@ export interface TrajectoryPropertyRow {
   frame: number
   step: number
   properties: Record<string, number>
+  labels?: Record<string, string>
 }
 
 export interface TrajectoryPropertyTable {
@@ -231,13 +252,17 @@ export interface TrajectoryPropertyTable {
 // `Step` duplicates the row's own step column. Non-finite values are dropped rather than
 // written as `NaN`/`Infinity` text, leaving the cell empty - same rule the extXYZ comment
 // writer applies.
-const numeric_properties = (data: Record<string, unknown>): Record<string, number> => {
-  const properties: Record<string, number> = {}
-  for (const [key, value] of Object.entries(data)) {
-    if (key === `Step`) continue
-    if (is_finite_number(value)) properties[key] = value
+function export_row({
+  frame_number: frame,
+  step,
+  properties,
+  labels,
+}: TrajectoryMetadata): TrajectoryPropertyRow {
+  const numeric: Record<string, number> = Object.create(null)
+  for (const [key, value] of Object.entries(properties)) {
+    if (key !== `Step` && is_finite_number(value)) numeric[key] = value
   }
-  return properties
+  return { frame, step, properties: numeric, ...(labels && { labels }) }
 }
 
 // Rows straight off the run's property rows, or null when they miss even one frame of the
@@ -247,17 +272,12 @@ function property_rows(
   start_frame: number,
   end_frame: number,
 ): TrajectoryPropertyRow[] | null {
-  if (metadata_rows.length === 0) return null
-  const by_frame = new Map(metadata_rows.map((meta) => [meta.frame_number, meta]))
+  const start = partition_point(metadata_rows, (row) => row.frame_number < start_frame)
   const rows: TrajectoryPropertyRow[] = []
   for (let frame_idx = start_frame; frame_idx <= end_frame; frame_idx++) {
-    const meta = by_frame.get(frame_idx)
-    if (!meta) return null
-    rows.push({
-      frame: frame_idx,
-      step: meta.step,
-      properties: numeric_properties(meta.properties),
-    })
+    const meta = metadata_rows[start + frame_idx - start_frame]
+    if (meta?.frame_number !== frame_idx) return null
+    rows.push(export_row(meta))
   }
   return rows
 }
@@ -291,72 +311,66 @@ export async function collect_frame_property_rows(
     on_progress,
     signal,
   )) {
-    rows.push({
-      frame: frame_idx,
-      step: frame.step,
-      properties: numeric_properties(
-        serialize_frame(frame_idx, () => full_data_extractor(frame)),
-      ),
-    })
+    rows.push(
+      serialize_frame(frame_idx, () => export_row(frame_property_row(frame, frame_idx))),
+    )
   }
   return { start_frame, end_frame, source: `frames`, rows }
 }
 
-// Union of property keys in first-seen order. A frame that failed to yield e.g. density must
-// not drop that column for every other frame (rows_to_csv only reads the first row's keys).
-const property_key_order = (rows: TrajectoryPropertyRow[]): string[] => {
-  const keys = new Set<string>()
-  for (const row of rows) for (const key of Object.keys(row.properties)) keys.add(key)
-  return [...keys]
-}
-
-const property_unit = (key: string): string =>
-  extract_label_and_unit(key, trajectory_property_config).unit
-
-// One row per frame, `frame,step` first, then every property observed anywhere in the range.
-// Each column is headed by the extractor key with its unit appended (`energy (eV)`), not by
-// the plot label, which carries markup (`F<sub>max</sub>`) and shifts with display tweaks.
-export function frame_rows_to_csv({ rows }: TrajectoryPropertyTable): string {
-  const columns = property_key_order(rows)
-    .filter((key) => key !== `frame` && key !== `step`)
-    .map((key) => {
-      const unit = property_unit(key)
-      return { key, header: unit ? `${key} (${unit})` : key }
-    })
-  return rows_to_csv(
-    rows.map(({ frame, step, properties }) => {
-      const record: Record<string, number | string | null> = {
-        frame: display_idx(frame),
-        step,
+// Name columns over the whole range. Numbers take precedence, so a label cannot overwrite
+// a property, a unit-bearing CSV header, or the row's own frame and step.
+function property_table_data(rows: TrajectoryPropertyRow[], csv: boolean) {
+  const headers = new Set([`frame`, `step`])
+  const names: Record<string, string> = Object.create(null)
+  const label_names: Record<string, string> = Object.create(null)
+  const units: Record<string, string> = Object.create(null)
+  const add_header = (name: string, prefix: string) => {
+    while (headers.has(name)) name = `${prefix}:${name}`
+    headers.add(name)
+    return name
+  }
+  for (const { properties } of rows) {
+    for (const key of Object.keys(properties)) {
+      if (key in names) continue
+      const { unit } = extract_label_and_unit(key, trajectory_property_config)
+      const name = add_header(csv && unit ? `${key} (${unit})` : key, `property`)
+      names[key] = name
+      if (unit) units[name] = unit
+    }
+  }
+  const records = rows.map(({ frame, step, properties, labels }) => {
+    const record: Record<string, string | number> = Object.create(null)
+    for (const [key, value] of Object.entries(properties)) record[names[key]] = value
+    record.frame = display_idx(frame)
+    record.step = step
+    if (labels) {
+      for (const [key, value] of Object.entries(labels)) {
+        label_names[key] ??= add_header(key, `label`)
+        record[label_names[key]] = value
       }
-      for (const { key, header } of columns) record[header] = properties[key] ?? null
-      return record
-    }),
-    // explicit header: object key order would put integer-like keys ("1", "10") first
-    [`frame`, `step`, ...columns.map(({ header }) => header)],
-  )
+    }
+    return record
+  })
+  return { headers, records, units }
 }
 
-// Same numbers as the CSV, but keys stay bare and units move into their own map so a consumer
-// can index `row.energy` without parsing a header.
+export function frame_rows_to_csv({ rows }: TrajectoryPropertyTable): string {
+  const { headers, records } = property_table_data(rows, true)
+  // Explicit headers keep frame and step ahead of integer-like property names.
+  return rows_to_csv(records, [...headers])
+}
+
 export function frame_rows_to_json(table: TrajectoryPropertyTable): string {
   const { start_frame, end_frame, source, rows } = table
-  const units: Record<string, string> = {}
-  for (const key of property_key_order(rows)) {
-    const unit = property_unit(key)
-    if (unit) units[key] = unit
-  }
+  const { records, units } = property_table_data(rows, false)
   return `${JSON.stringify(
     {
       frame_range: [start_frame, end_frame].map(display_idx),
       n_frames: rows.length,
       source,
       units,
-      rows: rows.map(({ frame, step, properties }) => ({
-        ...properties,
-        frame: display_idx(frame),
-        step,
-      })),
+      rows: records,
     },
     null,
     2,

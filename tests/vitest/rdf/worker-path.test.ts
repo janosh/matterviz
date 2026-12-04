@@ -29,7 +29,11 @@ test(`ships positions, lattice and species, and matches the sync per-pair and al
     [`Cl`, [0.5, 0.5, 0.5]],
   ])
   crystal.sites[0].properties.on_click = () => {}
-  const result = await compute_rdfs_async(crystal, { cutoff: 5, n_bins: 50 })
+  const displayed = {
+    ...crystal,
+    sites: [{ ...crystal.sites[0], provenance: { image_of: 1 } }, ...crystal.sites],
+  }
+  const result = await compute_rdfs_async(displayed, { cutoff: 5, n_bins: 50 })
   expect_module_worker(stub.instances, `src/lib/rdf/rdf-worker.ts`)
   const { input: payload } = stub.posted[0].message
   expect(Object.keys(payload).toSorted()).toEqual([`lattice`, `species`, `xyz`])
@@ -44,7 +48,7 @@ test(`ships positions, lattice and species, and matches the sync per-pair and al
   ])
   expect(result).toEqual(compute_all_pair_rdfs(crystal, { cutoff: 5, n_bins: 50 }))
   // the same workers serve the one all-atom g(r), so RdfPlot's `full` mode leaves the main thread
-  const full = await compute_rdfs_async(crystal, { cutoff: 5, n_bins: 50, mode: `full` })
+  const full = await compute_rdfs_async(displayed, { cutoff: 5, n_bins: 50, mode: `full` })
   expect(full).toEqual([compute_rdf(crystal, { cutoff: 5, n_bins: 50 })])
   expect(stub.posted[1].message.options.mode).toBe(`full`)
 })

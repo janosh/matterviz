@@ -58,22 +58,30 @@ test.each([
 )
 
 test.each([
-  [`unit-tests`, [`unit-test-shards`, `publint`], []],
+  [`unit-tests`, [`unit-test-shards`, `publint`, `performance`], []],
   [`e2e-tests`, [`e2e-test-shards`, `e2e-source`], [`e2e-gate`]],
 ])(`%s requires every test job to succeed`, (gate_name, dependencies, deciders) => {
   const gate = jobs[gate_name]
   expect(gate.if).toBe(`always()`)
   expect(gate.needs).toEqual([...deciders, ...dependencies])
   const [step] = gate.steps
-  const gate_status = (results: Record<string, string>, run_e2e: string) => {
+  const gate_status = (
+    results: Record<string, string>,
+    run_e2e: string,
+    event_name = `pull_request`,
+  ) => {
     const needs = Object.fromEntries([
       [`e2e-gate`, { result: `success`, outputs: { run: run_e2e } }],
       ...dependencies.map((name) => [name, { result: results[name] ?? `success` }]),
     ])
-    const result = eval_expr(step.env.RESULT.slice(3, -2), { needs })
+    const result = eval_expr(step.env.RESULT.slice(3, -2), { needs, github: { event_name } })
     return spawnSync(`bash`, [`-e`, `-c`, step.run], {
       env: { ...process.env, RESULT: String(result) },
     }).status
+  }
+  if (gate_name === `unit-tests`) {
+    expect(gate_status({ performance: `failure` }, `true`, `push`)).toBe(0)
+    expect(gate_status({ performance: `skipped` }, `true`, `release`)).toBe(0)
   }
   // a failed e2e-gate leaves its output empty (``): skipped E2E must fail then too
   for (const run_e2e of [`true`, `false`, ``]) {
@@ -106,12 +114,17 @@ test.each([`true`, `false`, ``])(`E2E jobs run only when e2e-gate outputs run=%j
   expect(jobs[`e2e-test-shards`].needs).toContain(`build-site`)
 })
 
-// The 333k-atom hotspot E2E test takes ~10 min on CI's CPU renderer, so PRs skip it.
+// PRs run the isolated timing suite. The 333k-atom E2E takes ~10 min on CI's CPU renderer.
 test.each([
   [`pull_request`, ``],
   [`push`, `1`],
   [`workflow_dispatch`, `1`],
-])(`source E2E on %s sets MATTERVIZ_PERF=%j`, (event_name, expected) => {
+])(`performance jobs on %s set source E2E MATTERVIZ_PERF=%j`, (event_name, expected) => {
+  for (const workflow of [`CI`, `Publish`]) {
+    expect(eval_expr(jobs.performance.if, { github: { event_name, workflow } })).toBe(
+      workflow === `CI`,
+    )
+  }
   const env = jobs[`e2e-source`].steps.find(({ run }) => run?.includes(`playwright test`))?.env
   const expression = env?.MATTERVIZ_PERF?.slice(3, -2) ?? ``
   expect(eval_expr(expression, { github: { event_name } })).toBe(expected)

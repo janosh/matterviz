@@ -109,10 +109,15 @@ describe(`collect_trajectory_rdf`, () => {
           }
         : site,
     )
-    const result = await collect_trajectory_rdf(run_of([mixed, mixed]), {
+    const displayed = {
+      ...mixed,
+      sites: [...mixed.sites, { ...mixed.sites[0], provenance: { image_of: 0 } }],
+    }
+    const result = await collect_trajectory_rdf(run_of([mixed, displayed]), {
       cutoff: 6,
       n_bins: 120,
     })
+    expect(result.n_atoms).toBe(mixed.sites.length)
     expect(result.curves.map((curve) => curve.label)).toEqual([
       `Cl-Cl`,
       `Cl-K`,

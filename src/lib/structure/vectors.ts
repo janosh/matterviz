@@ -59,14 +59,8 @@ export const vector_category = (key: string): string =>
     .join(`_`) || key
 
 // Vector keys by category, both in first-seen order
-export const group_vector_keys = (keys: readonly string[]): Map<string, string[]> => {
-  const groups = new Map<string, string[]>()
-  for (const key of keys) {
-    const category = vector_category(key)
-    groups.set(category, [...(groups.get(category) ?? []), key])
-  }
-  return groups
-}
+export const group_vector_keys = (keys: readonly string[]): Map<string, string[]> =>
+  Map.groupBy(keys, vector_category)
 
 // A category's components share one palette color, so its swatch shows what they draw in
 export const vector_palette_color = (keys: readonly string[], key: string): string => {
@@ -100,12 +94,19 @@ export const default_vector_configs = (keys: string[]) => {
       default_layer_rank(left) - default_layer_rank(right) || compare_vector_keys(left, right),
   )
   const shown_category = vector_category(first_key)
+  const categories = keys.map(vector_category)
+  const colors = Object.fromEntries(
+    [...new Set(categories)].map((name, idx) => [
+      name,
+      VECTOR_PALETTE[idx % VECTOR_PALETTE.length],
+    ]),
+  )
   return Object.fromEntries(
-    keys.map((key) => [
+    keys.map((key, idx) => [
       key,
       {
-        visible: vector_category(key) === shown_category,
-        color: keys.length > 1 ? vector_palette_color(keys, key) : null,
+        visible: categories[idx] === shown_category,
+        color: keys.length > 1 ? colors[categories[idx]] : null,
         scale: vector_display_defaults(key).scale,
       },
     ]),

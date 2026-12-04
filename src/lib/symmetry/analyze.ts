@@ -198,8 +198,8 @@ export async function analyze_structure_symmetry(
   // drops a queued or running worker analysis (a superseded or unmounted viewer's)
   signal?: AbortSignal,
 ): Promise<SymmetryDataset> {
-  if (!(`lattice` in structure)) {
-    throw new Error(`Symmetry analysis requires a periodic structure with a lattice`)
+  if (!(`lattice` in structure) || !structure.sites.length) {
+    throw new Error(`Symmetry analysis requires a periodic structure with at least one site`)
   }
   // Snapshot every input before the first await: a structure edited while the analysis runs
   // must not pair the ops found for the old cell with its new lattice or species

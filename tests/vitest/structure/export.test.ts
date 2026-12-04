@@ -48,10 +48,11 @@ const diag_lattice = (lattice_a: number, lattice_b = lattice_a, lattice_c = latt
   pbc: [true, true, true], a: lattice_a, b: lattice_b, c: lattice_c, alpha: 90, beta: 90, gamma: 90, volume: lattice_a * lattice_b * lattice_c,
 })
 
+// the fixtures' species are all charged, so each row ends in its oxidation_state column
 // oxfmt-ignore
 const water_xyz_rows = [
-  `H 0.75700000 0.58600000 0.00000000`, `O 0.00000000 0.00000000 0.00000000`,
-  `H -0.75700000 0.58600000 0.00000000`,
+  `H 0.75700000 0.58600000 0.00000000 1`, `O 0.00000000 0.00000000 0.00000000 -2`,
+  `H -0.75700000 0.58600000 0.00000000 1`,
 ]
 
 // oxfmt-ignore
@@ -60,10 +61,10 @@ const xyz_cases = [
     expected: [`3`, ...water_xyz_rows] },
   { name: `complex structure`, structure: complex_structure,
     expected: [
-      `7`, `Li 0.00000000 0.00000000 0.00000000`,
-      `Fe 2.50000000 0.00000000 0.00000000`, `P 0.00000000 2.50000000 0.00000000`,
-      `O 1.25000000 1.25000000 0.00000000`, `O 3.75000000 1.25000000 0.00000000`,
-      `O 1.25000000 3.75000000 0.00000000`, `O 3.75000000 3.75000000 0.00000000`,
+      `7`, `Li 0.00000000 0.00000000 0.00000000 1`,
+      `Fe 2.50000000 0.00000000 0.00000000 2`, `P 0.00000000 2.50000000 0.00000000 5`,
+      `O 1.25000000 1.25000000 0.00000000 -2`, `O 3.75000000 1.25000000 0.00000000 -2`,
+      `O 1.25000000 3.75000000 0.00000000 -2`, `O 3.75000000 3.75000000 0.00000000 -2`,
     ] },
   { name: `empty structure`, structure: { ...simple_structure, sites: [] }, expected: [`0`] },
 ]
@@ -291,6 +292,8 @@ describe(`Export functionality`, () => {
       [[], `no species`],
       // a mixed site whose later species lacks an element (CIF would write `undefined`)
       [[{ element: `Fe`, occu: 0.5 }, { element: undefined, occu: 0.5 }], `a species with no element`],
+      // CIF wrote `NaN`, extXYZ an `occu` its reader rejects
+      [[{ element: `Fe`, occu: 0.5 }, { element: `Co`, occu: NaN }], `a non-finite occupancy`],
     ])(
       `refuses a site with species %j in every format`,
       (species, problem) => {
@@ -596,42 +599,32 @@ describe(`Export functionality`, () => {
     })
 
     describe(`disordered sites`, () => {
-      const disordered: AnyStructure = {
+      const base = make_site(`Cu`, [0.25, 0.25, 0.25], [2.5, 2.5, 2.5])
+      const with_species = (species: Site[`species`], label = `M1`): AnyStructure => ({
         ...simple_structure,
-        sites: [
-          {
-            species: [
-              { element: `Cu`, occu: 0.7 },
-              { element: `Au`, occu: 0.3 },
-            ],
-            abc: [0.25, 0.25, 0.25],
-            xyz: [2.5, 2.5, 2.5],
-            label: `M1`,
-            properties: {},
-          },
-        ],
-      }
-      const [site] = disordered.sites
+        sites: [{ ...base, species, label }],
+      })
+      const disordered = with_species([
+        { element: `Cu`, occu: 0.7 },
+        { element: `Au`, occu: 0.3 },
+      ])
       const cu = (occu: number | undefined) =>
-        ({
-          ...disordered,
-          sites: [{ ...site, species: [{ element: `Cu` as const, occu }] }],
-        }) as AnyStructure
+        with_species([{ element: `Cu`, occu }] as Site[`species`])
       // species differing only in oxidation state are one element
-      const mixed_valence: AnyStructure = {
-        ...disordered,
-        sites: [
-          {
-            ...site,
-            label: ``,
-            species: [2, 3].map((oxidation_state) => ({
-              element: `Fe` as const,
-              occu: 0.5,
-              oxidation_state,
-            })),
-          },
-        ],
-      }
+      const mixed_valence = with_species(
+        [2, 3].map((oxidation_state) => ({ element: `Fe`, occu: 0.5, oxidation_state })),
+        ``,
+      )
+
+      it(`unoccupied undecorated species leave the mixed-valence XYZ round trip unchanged`, () => {
+        const salt = structuredClone(mixed_valence)
+        salt.sites.push(simple_structure.sites[1]) // a fully occupied O2– site
+        const xyz = structure_to_xyz_str(salt)
+        const expected = salt.sites.map(({ species }) => [...species])
+        salt.sites[0].species.unshift({ element: `Fe`, occu: 0 })
+        expect(structure_to_xyz_str(salt)).toBe(xyz)
+        expect(parse_xyz(xyz).sites.map(({ species }) => species)).toEqual(expected)
+      })
 
       it(`CIF writes one row per species with its own occupancy`, () => {
         const atom_rows = structure_to_cif_str(disordered)
@@ -645,24 +638,38 @@ describe(`Export functionality`, () => {
         ])
       })
 
-      // POSCAR and XYZ hold one fully occupied element per site: refuse a mixed site (rather
-      // than keep Cu only) and a partial one (rather than write a full Cu)
+      const xyz_row = (element: string, occu: number) =>
+        `${element} 2.50000000 2.50000000 2.50000000 ${occu}`
+      const occupancy_xyz = (structure: AnyStructure) => {
+        const xyz = structure_to_xyz_str(structure)
+        const [count, comment, ...rows] = xyz.split(`\n`)
+        expect(count).toBe(String(rows.length))
+        expect(comment).toContain(`Properties=species:S:1:pos:R:3:occu:R:1 `)
+        return { xyz, rows }
+      }
+      // oxfmt-ignore
       it.each([
-        [`mixed`, disordered, `Cu:0.7, Au:0.3`],
-        [`partial`, cu(0.7), `Cu:0.7`],
-        [`just below the 3-decimal tolerance`, cu(0.99), `Cu:0.99`],
-      ])(`POSCAR and XYZ refuse a %s site`, (_name, struct, species_str) => {
+        [`mixed`, disordered, `Cu:0.7, Au:0.3`, [xyz_row(`Cu`, 0.7), xyz_row(`Au`, 0.3)]],
+        [`partial`, cu(0.7), `Cu:0.7`, [xyz_row(`Cu`, 0.7)]],
+        [`just below the 3-decimal tolerance`, cu(0.99), `Cu:0.99`, [xyz_row(`Cu`, 0.99)]],
+      ])(`POSCAR refuses and extXYZ round-trips a %s site`, (_name, struct, species_str, rows) => {
         const msg = `Site 1 has partial or mixed occupancy (${species_str})`
         expect(() => structure_to_poscar_str(struct)).toThrow(`POSCAR export: ${msg}`)
-        expect(() => structure_to_xyz_str(struct)).toThrow(`XYZ export: ${msg}`)
-        for (const reason of [
-          poscar_export_unavailable_reason,
-          xyz_export_unavailable_reason,
-        ]) {
-          expect(reason(struct)).toContain(msg)
-        }
+        expect(poscar_export_unavailable_reason(struct)).toContain(msg)
         expect(fractional_export_unavailable_reason(struct)).toBeUndefined()
+        expect(xyz_export_unavailable_reason(struct)).toBeUndefined()
+        const exported = occupancy_xyz(struct)
+        expect(exported.rows).toEqual(rows)
+        expect(parse_xyz(exported.xyz).sites.map(({ species }) => species)).toEqual([struct.sites[0].species])
       })
+
+      // Mixed valence gets no charge column when another species has unknown charge.
+      // oxfmt-ignore
+      it.each([
+        [`overfull`, cu(1.5), [xyz_row(`Cu`, 1.5)]],
+        [`overfull across two species`, with_species([{ element: `Cu`, occu: 0.8, oxidation_state: 1 }, { element: `Cu`, occu: 0.8 }]), Array(2).fill(xyz_row(`Cu`, 0.8))],
+        [`zero occupancy`, with_species([{ element: `Cu`, occu: 0.7 }, { element: `Au`, occu: 0 }]), [xyz_row(`Cu`, 0.7)]],
+      ])(`writes the extXYZ occupancy for %s`, (_name, struct, rows) => { expect(occupancy_xyz(struct).rows).toEqual(rows) })
 
       it.each([
         [`an occupancy printed to 3 decimals`, cu(0.999), `Cu`],
@@ -691,10 +698,8 @@ describe(`Export functionality`, () => {
         expect(cif).toMatch(/^Fe1 Fe2\+ [^\n]+\nFe1_1 Fe3\+ /m)
         expect(cif).toContain(`_atom_type_oxidation_number\n  Fe2+ 2\n  Fe3+ 3\n`)
         expect(cif).toContain(`\n_chemical_formula_sum Fe\n`)
-        const [mv_site] = mixed_valence.sites
-        const [fe2, fe3] = mv_site.species
-        const species = [fe2, { element: fe3.element, occu: fe3.occu }]
-        const partly = { ...mixed_valence, sites: [{ ...mv_site, species }] }
+        const [fe2, fe3] = mixed_valence.sites[0].species
+        const partly = with_species([fe2, { element: fe3.element, occu: fe3.occu }], ``)
         for (const struct of [disordered, partly])
           expect(structure_to_cif_str(struct)).not.toContain(`_atom_type_symbol`)
         expect(structure_to_cif_str(disordered)).not.toMatch(/[+-] /)

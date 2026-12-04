@@ -8,7 +8,7 @@ const PARTIAL_OCCUPANCY_SLICE_GAP_RAD = 1e-3
 export const OCCUPANCY_TOL = 1e-3
 const NO_HIDDEN_ELEMENTS: ReadonlySet<string> = new Set()
 const MIN_PHI_LENGTH = 1e-4
-const MERGE_DISTANCE_TOLERANCE = 1e-8
+export const MERGE_DISTANCE_TOLERANCE = 1e-8
 // Bucket edge for the merge lookup, far wider than the tolerance so a group almost never sits
 // close enough to a face for a coincident partner to land in the next bucket along
 const MERGE_BUCKET_SIZE = MERGE_DISTANCE_TOLERANCE * 1e3
@@ -63,6 +63,11 @@ export const single_element_occupancy = (
 export const is_full_occupancy = (occupancy: number): boolean =>
   Math.abs(occupancy - 1) <= OCCUPANCY_TOL
 
+// Disordered: several elements on the site, or a total occupancy below 1. Species differing
+// only in oxidation state (Fe2+ 0.5 + Fe3+ 0.5) still name one fully occupied element.
+export const is_disordered_site = ({ species }: Pick<Site, `species`>): boolean =>
+  species.length > 0 && !(single_element_occupancy(species) >= 1 - OCCUPANCY_TOL)
+
 // A site's species as drawn: each element once with its occupancies summed, so mixed-valence
 // Fe2+ 0.5 / Fe3+ 0.5 is one full Fe sphere rather than two half wedges with a seam. Returns
 // the input itself when no element repeats (the common case allocates nothing).
@@ -87,9 +92,13 @@ export const merge_species_by_element = (species: Site[`species`]): Site[`specie
 // Disordered sites are often stored as separate single-species partial sites at the same
 // position; merge them into one render site whose `species` holds every element. Ordered and
 // unmatched sites keep their own Site object, in input order, followed by the merged groups.
+// `mergeable` picks the sites that may join a group: by default one visible element short of
+// full occupancy (NaN compares false), as drawn.
 export const merge_split_partial_sites = (
   sites: Site[],
-  hidden_elements: ReadonlySet<string> = new Set(),
+  hidden_elements: ReadonlySet<string> = NO_HIDDEN_ELEMENTS,
+  mergeable = (site: Site): boolean =>
+    single_element_occupancy(site.species, hidden_elements) < 1 - OCCUPANCY_TOL,
 ): RenderSite[] => {
   const make_render_site = (site_idx: number, source_site_indices: number[], site?: Site) => ({
     site_idx,
@@ -98,37 +107,28 @@ export const merge_split_partial_sites = (
     source_site_indices,
   })
   const render_sites: RenderSite[] = []
-  const groups: { center: Vec3; indices: number[] }[] = []
-  // Groups indexed by coordinate bucket, each registered under its own bucket and the few
-  // neighbours it lies close to (see `neighbor_offsets`), so a lookup is one key even when two
-  // coincident sites round to opposite sides of a boundary. Scanning every group was quadratic
-  // per trajectory frame: 218 ms for 8k split-partial sites, which hiding one species of an
-  // alloy reaches at any site count (its one visible species sums under 1).
+  const groups: number[][] = []
+  // Register each group in every bucket touched by its tolerance radius for one lookup per site.
   const groups_by_bucket = new Map<string, number[]>()
   const bucket_of = (coord: number) => Math.round(coord / MERGE_BUCKET_SIZE)
-  for (const [site_idx, site] of sites.entries()) {
-    // one visible element short of full occupancy (NaN compares false)
-    if (!(single_element_occupancy(site.species, hidden_elements) < 1 - OCCUPANCY_TOL)) {
+  for (let site_idx = 0; site_idx < sites.length; site_idx++) {
+    const site = sites[site_idx]
+    if (!mergeable(site)) {
       render_sites.push(make_render_site(site_idx, [site_idx]))
       continue
     }
     const [basis_x, basis_y, basis_z] = site.xyz.map(bucket_of)
-    // candidates arrive in group-creation order, so the first hit is the one `find` returned
-    let group_idx = -1
-    for (const candidate of groups_by_bucket.get(`${basis_x},${basis_y},${basis_z}`) ?? []) {
-      const [delta_x, delta_y, delta_z] = subtract(groups[candidate].center, site.xyz)
-      const dist_sq = delta_x * delta_x + delta_y * delta_y + delta_z * delta_z
-      if (dist_sq <= MERGE_DISTANCE_TOLERANCE ** 2) {
-        group_idx = candidate
-        break
-      }
-    }
-    if (group_idx !== -1) {
-      groups[group_idx].indices.push(site_idx)
+    const candidates = groups_by_bucket.get(`${basis_x},${basis_y},${basis_z}`)
+    const group_idx = candidates?.find((candidate) => {
+      const [dx, dy, dz] = subtract(sites[groups[candidate][0]].xyz, site.xyz)
+      return dx * dx + dy * dy + dz * dz <= MERGE_DISTANCE_TOLERANCE ** 2
+    })
+    if (group_idx !== undefined) {
+      groups[group_idx].push(site_idx)
       continue
     }
     const new_idx = groups.length
-    groups.push({ center: site.xyz, indices: [site_idx] })
+    groups.push([site_idx])
     for (const off_x of neighbor_offsets(site.xyz[0], basis_x)) {
       for (const off_y of neighbor_offsets(site.xyz[1], basis_y)) {
         for (const off_z of neighbor_offsets(site.xyz[2], basis_z)) {
@@ -140,7 +140,7 @@ export const merge_split_partial_sites = (
       }
     }
   }
-  for (const { indices } of groups) {
+  for (const indices of groups) {
     const [representative_idx] = indices
     const species = indices.length > 1 ? indices.flatMap((idx) => sites[idx].species) : null
     const merged = species ? { ...sites[representative_idx], species } : undefined

@@ -57,7 +57,7 @@ const two_sites: Vec3[] = [[0, 0, 0], [1, 1, 1]]
 const frames = [
   make_frame(0, two_sites, { energy: -10.5, force_max: 0.25 }),
   make_frame(5, [[0.1, 0, 0], [1.1, 1, 1]], { energy: -11.25, force_max: 0.1 }),
-  make_frame(9, [[0.2, 0, 0], [1.2, 1, 1]], { energy: -11.5, force_max: 0.01 }),
+  make_frame(9, [[0.2, 0, 0], [1.2, 1, 1]], { energy: -11.5, force_max: 0.01, icsd_id: `0042` }),
 ]
 const resolver = (idx: number) => frames[idx] ?? null
 const make_async_resolver = () => vi.fn((idx: number) => Promise.resolve(frames[idx] ?? null))
@@ -96,9 +96,14 @@ describe(`trajectory_frame_to_extxyz_str`, () => {
     )[0]
 
   // Frame-level fields (step, energy, …) live outside the structure the single-structure
-  // exporter sees; scalars/booleans join the comment, numeric vectors as quoted arrays, while
-  // strings, non-finites and a stress of unknown units (no stress_frobenius) do not.
+  // exporter sees; scalars/booleans join the comment, numeric vectors and text as quoted
+  // values, while non-finites and a stress of unknown units (no stress_frobenius) do not.
   test.each([0, 2])(`merges frame scalars into the comment for %i sites`, (site_count) => {
+    // oxfmt-ignore
+    const labels = {
+      label: `some string`, quoted: `say "hi"`, windows_path: `C:\\data`, multiline: `two\nlines`,
+      numeric: `001`, bool_list: `True,False`, empty: ``, uid: `_JSON "001"`, unicode: `測定`,
+    }
     const lines = trajectory_frame_to_extxyz_str(
       make_frame(5, two_sites.slice(0, site_count), {
         energy: -11.25,
@@ -109,7 +114,7 @@ describe(`trajectory_frame_to_extxyz_str`, () => {
         bad_energy: Number.NaN,
         stress: [1, 2, 3, 4, 5, 6],
         dipole: [0.5, -1, 2],
-        label: `some string`,
+        ...labels,
       }),
     ).split(`\n`)
     expect(lines).toHaveLength(site_count + 2)
@@ -122,8 +127,19 @@ describe(`trajectory_frame_to_extxyz_str`, () => {
     expect(comment).toContain(`converged=true`)
     expect(comment).toContain(`dipole="0.5 -1 2"`)
     expect(comment).not.toContain(`stress`)
-    expect(comment).not.toContain(`some string`)
+    expect(comment).toContain(`label="some string"`)
+    if (site_count)
+      expect(parse_exported_frames(lines.join(`\n`))[0].metadata).toMatchObject(labels)
     expect(comment).not.toMatch(/NaN|Infinity/)
+  })
+
+  test(`writes an empty uid last and rejects a multiline uid`, () => {
+    const write = (uid: string) =>
+      trajectory_frame_to_extxyz_str(make_frame(0, two_sites, { uid, energy: -1 }))
+    const text = write(``)
+    expect(text.split(`\n`)[1]).toMatch(/energy=-1 uid=""$/u)
+    expect(parse_exported_frames(text)[0].metadata).toMatchObject({ uid: ``, energy: -1 })
+    expect(() => write(`a\nb`)).toThrow(/uid.*line break/u)
   })
 
   test(`round-trips per-atom vectors and frame scalars through parse and export`, () => {
@@ -305,7 +321,6 @@ const plot_metadata: TrajectoryMetadata[] = [
   { frame_number: 2, step: 9, properties: { energy: -11.5, force_max: 0.01 } },
 ]
 
-const run_with_properties = trajectory_from_frames(frames, { properties: plot_metadata })
 const run_without_properties = with_property_rows(trajectory, [])
 
 test.each([`extXYZ`, `POSCAR`, `properties`] as const)(
@@ -376,29 +391,41 @@ describe(`collect_frame_property_rows`, () => {
       expect(rows).toHaveLength(3)
       expect(resolver_spy.mock.calls.map(([idx]) => idx)).toEqual([0, 1, 2])
       expect(rows.map(({ properties }) => properties.energy)).toEqual([-10.5, -11.25, -11.5])
+      expect(rows[2].labels).toEqual({ icsd_id: `0042` })
     },
   )
 
   test(`reads run properties instead of frames when they cover the range`, async () => {
+    let reads = 0
+    const metadata = Array.from({ length: 1024 }, (_, idx) => ({
+      ...plot_metadata[idx % plot_metadata.length],
+      get frame_number() {
+        reads++
+        return idx
+      },
+    }))
+    const run = with_property_rows(trajectory, metadata, metadata.length)
+    reads = 0
     const spy_resolver = vi.fn(resolver)
     const on_progress = vi.fn()
     const { rows, source } = await collect_frame_property_rows(
-      0,
-      2,
+      900,
+      902,
       spy_resolver,
-      run_with_properties,
+      run,
       on_progress,
     )
     expect(source).toBe(`properties`)
+    expect(reads).toBeLessThan(32)
     expect(spy_resolver).not.toHaveBeenCalled()
     expect(on_progress.mock.calls).toEqual([[3, 3]])
     // oxfmt-ignore
-    expect(rows.map(({ frame, step }) => [frame, step])).toEqual([[0, 0], [1, 5], [2, 9]])
+    expect(rows.map(({ frame, step }) => [frame, step])).toEqual([[900, 0], [901, 5], [902, 9]])
     expect(rows[2].properties).toEqual({ energy: -11.5, force_max: 0.01 })
     // the property-row shortcut must not skip the resolver path's range check
-    await expect(
-      collect_frame_property_rows(2, 1, resolver, run_with_properties),
-    ).rejects.toThrow(`Invalid trajectory frame range`)
+    await expect(collect_frame_property_rows(2, 1, resolver, run)).rejects.toThrow(
+      `Invalid trajectory frame range`,
+    )
   })
 })
 
@@ -417,11 +444,12 @@ describe(`frame_rows_to_csv`, () => {
     const lines = frame_rows_to_csv(table).split(`\n`)
     expect(lines[0]).toBe(
       `frame,step,energy (eV),force_max (eV/Å),volume (Å³),a (Å),b (Å),c (Å),` +
-        `alpha (°),beta (°),gamma (°),density (g/cm³)`,
+        `alpha (°),beta (°),gamma (°),density (g/cm³),icsd_id`,
     )
     expect(lines).toHaveLength(4) // header + 3 frames
     expect(lines[1].startsWith(`1,0,-10.5,0.25,125,5,5,5,90,90,90,`)).toBe(true)
     expect(lines[3].startsWith(`3,9,-11.5,0.01,`)).toBe(true)
+    expect(lines[3].endsWith(`,0042`)).toBe(true)
   })
 
   // rows_to_csv keys off the first row alone, so a property only later frames carry would
@@ -433,12 +461,13 @@ describe(`frame_rows_to_csv`, () => {
         frame: 1,
         step: 1,
         properties: { energy: -2, temperature: 300, some_custom_prop: 1.5 },
+        labels: { frame: `last`, 'energy (eV)': `hot, cold`, 'label:frame': `aliased` },
       },
     ])
     expect(frame_rows_to_csv(table).split(`\n`)).toEqual([
-      `frame,step,2,energy (eV),temperature (K),some_custom_prop`,
-      `1,0,5,-1,,`,
-      `2,1,,-2,300,1.5`,
+      `frame,step,2,property:frame,property:step,energy (eV),temperature (K),some_custom_prop,label:frame,label:energy (eV),label:label:frame`,
+      `1,0,5,999,999,-1,,,,,`,
+      `2,1,,,,-2,300,1.5,last,"hot, cold",aliased`,
     ])
   })
 })
@@ -460,24 +489,31 @@ describe(`frame_rows_to_json`, () => {
     expect(parsed.rows[0]).toMatchObject({ frame: 2, step: 5, energy: -11.25, volume: 125 })
   })
 
-  // frame/step keys inside properties must not leak into the JSON rows (row identity wins)
+  // Identity, numeric properties and labels can each use the same name.
   test(`records properties as the source when the table came from them`, async () => {
-    const colliding = with_property_rows(
-      trajectory,
-      plot_metadata.map((row) => ({
+    const colliding = trajectory_from_frames(frames, {
+      properties: plot_metadata.map((row) => ({
         ...row,
         properties: { ...row.properties, frame: 999, step: 999 },
+        labels: { step: `iteration`, energy: `potential` },
       })),
-    )
+    })
     const parsed = JSON.parse(
       frame_rows_to_json(await collect_frame_property_rows(0, 2, resolver, colliding)),
     )
     expect(parsed.source).toBe(`properties`)
-    expect(parsed.rows).toEqual([
-      { frame: 1, step: 0, energy: -10.5, force_max: 0.25 },
-      { frame: 2, step: 5, energy: -11.25, force_max: 0.1 },
-      { frame: 3, step: 9, energy: -11.5, force_max: 0.01 },
-    ])
+    expect(parsed.units).toEqual({ energy: `eV`, force_max: `eV/Å` })
+    expect(parsed.rows).toEqual(
+      plot_metadata.map(({ frame_number, step, properties }) => ({
+        ...properties,
+        frame: frame_number + 1,
+        step,
+        'property:frame': 999,
+        'property:step': 999,
+        'label:step': `iteration`,
+        'label:energy': `potential`,
+      })),
+    )
   })
 })
 

@@ -100,6 +100,7 @@
           {on_select}
           disabled={loading}
           class="axis-trigger"
+          aria-label={`${axis_type} axis: ${title_layout.label}`}
         />
         {#if loading}
           <Spinner

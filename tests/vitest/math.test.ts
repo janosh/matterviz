@@ -317,6 +317,19 @@ describe(`pbc_dist`, () => {
   // oxfmt-ignore
   const wire_lattice: math.Matrix3x3 = [[20, 0, 0], [0, 20, 0], [0, 0, 10]]
 
+  test.each([0, 500, 1e9])(`keeps the nearest in-plane image at height %d`, (height) => {
+    // Subtracting the first lattice row gives the unique nearest in-plane image.
+    // oxfmt-ignore
+    const sheared: math.Matrix3x3 = [[2, 0, 0], [1, 2, 0], [0, 0, 1]]
+    const target: Vec3 = [1.25, 0.75, height]
+    const pbc: Pbc3 = [true, true, false]
+    expect(math.min_image_displacement([0, 0, 0], target, sheared, undefined, pbc)).toEqual([
+      -0.75,
+      0.75,
+      height,
+    ])
+  })
+
   // oxfmt-ignore
   test.each([
     [`slab: z not periodic`, slab_lattice, [5, 5, 1], [5, 5, 19], [true, true, false], 18],
@@ -788,6 +801,7 @@ test.each([
   [[true, false, true], true],
   [[true, true], false],
   [[true, true, true, true], false],
+  [Array<boolean>(3), false],
   [[1, 0, 1], false],
   [new Uint8Array([1, 0, 1]), false],
   [null, false],
@@ -1241,26 +1255,34 @@ test.each(([
 )
 
 describe(`polygon_signed_area and polygon_label_point`, () => {
-  const square = (x_min: number, y_min: number, size: number): Vec2[] => [
-    [x_min, y_min],
-    [x_min + size, y_min],
-    [x_min + size, y_min + size],
-    [x_min, y_min + size],
-  ]
+  // oxfmt-ignore
+  const square: Vec2[] = [[0, 0], [1, 0], [1, 1], [0, 1]]
+  // The collinear midpoint makes the vertex average differ from the area centroid.
+  const extra_vertex: Vec2[] = [square[0], [0.5, 0], ...square.slice(1)]
   // oxfmt-ignore
   const c_shape: Vec2[] = [[0, 0], [3, 0], [3, 1], [1, 1], [1, 2], [3, 2], [3, 3], [0, 3]]
 
-  test(`signed area is positive counter-clockwise and negative clockwise`, () => {
-    expect(math.polygon_signed_area(square(0, 0, 10))).toBe(100)
-    expect(math.polygon_signed_area(square(0, 0, 10).toReversed())).toBe(-100)
+  test(`signed area accounts for concavity`, () => {
     expect(math.polygon_signed_area(c_shape)).toBe(7)
   })
 
-  test(`polygon_label_point uses the centroid of a convex region with its full extent`, () => {
-    expect(math.polygon_label_point(square(0, 0, 10))).toEqual({
-      at: [5, 5],
-      width: 10,
-      height: 10,
+  test.each<[number, number, Vec2[]]>([
+    [0, 10, square],
+    [1e9, 2, extra_vertex],
+    [-1e9, 2, extra_vertex],
+  ])(`square at %d with side %d retains its geometry`, (offset, size, vertices) => {
+    const polygon = vertices.map(([col, row]): Vec2 => [
+      offset + col * size,
+      offset + row * size,
+    ])
+    const center = [offset + size / 2, offset + size / 2]
+    expect(math.polygon_signed_area(polygon)).toBe(size ** 2)
+    expect(math.polygon_signed_area(polygon.toReversed())).toBe(-(size ** 2))
+    expect(math.polygon_centroid(polygon)).toEqual(center)
+    expect(math.polygon_label_point(polygon)).toEqual({
+      at: center,
+      width: size,
+      height: size,
     })
   })
 
@@ -1669,12 +1691,15 @@ describe(`index helpers`, () => {
     [[5], [1, 2, 6, 9], [2]],
     [[], [1, 2], []],
     [[3, 3], [3, 3], [0, 1]],
+    [[2, 4], [1, 3, 5], [0, 1]], // tied costs keep the earliest assignment
+    [[1e190], [0, 1e190], [1]], // unused candidate's squared cost overflows
   ])(`match_sorted(%j, %j) -> %j`, (short, long, expected) => {
     expect(math.match_sorted(short, long)).toEqual(expected)
   })
 
-  test(`match_sorted throws when the first list is the longer`, () => {
+  test(`match_sorted rejects impossible assignments`, () => {
     expect(() => math.match_sorted([1, 2], [1])).toThrow(/no longer than long/)
+    expect(() => math.match_sorted([1e190], [0, 1e100])).toThrow(/finite squared deviation/)
   })
 })
 

@@ -247,6 +247,19 @@ test(`multi-frame XYZ text opens as a trajectory run`, async () => {
   run.dispose()
 })
 
+// One frame is a structure to the file viewer; the trajectory viewer (single_frame_trajectories)
+// reads it as the run it would be with more frames, step included
+test(`one XYZ frame opens as a structure, or as a one-frame run when asked`, async () => {
+  const frame = `2\nstep=7\nH 0 0 0\nH 0 0 0.74`
+  expect((await parse_file_content(frame, `h2.xyz`)).type).toBe(`structure`)
+  const options = { single_frame_trajectories: true }
+  const result = await parse_file_content(frame, `h2.xyz`, false, options)
+  if (result.type !== `trajectory`) throw new Error(`expected a run, got ${result.type}`)
+  expect(result.data.frame_count).toBe(1)
+  expect((await materialize_frame_result(result.data.read_frame(0))).step).toBe(7)
+  result.data.dispose()
+})
+
 // Text past one JS string reaches only the chunked trajectory reader, never a string decode
 test(`routes a byte payload past the string limit to the trajectory reader`, async () => {
   const blob = new Blob([`data_big`])

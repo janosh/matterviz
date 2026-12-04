@@ -132,8 +132,8 @@ export function trapezoid_weights(grid: readonly number[]): number[] {
   return weights
 }
 
-// One ±4σ-windowed Gaussian local average Σ K·y / Σ K (contribution < 0.01% beyond). On an
-// ascending grid the window only moves forward, so two pointers bound the inner loop at O(n·w)
+// One ±4σ-windowed Gaussian local average Σ K·y / Σ K (contribution < 0.01% beyond). On
+// ordered grids the window only moves forward, so two pointers bound the inner loop at O(n·w)
 // not O(n²).
 function gaussian_pass(
   grid: readonly number[],
@@ -145,6 +145,8 @@ function gaussian_pass(
   const cutoff = 4 * sigma
   const inv_two_sigma_sq = 1 / (2 * sigma ** 2)
   const ascending = grid.every((value, idx) => idx === 0 || value >= grid[idx - 1])
+  const descending =
+    !ascending && grid.every((value, idx) => idx === 0 || value <= grid[idx - 1])
 
   let window_start = 0
   let window_end = 0
@@ -153,13 +155,16 @@ function gaussian_pass(
     if (ascending) {
       while (window_start < n_pts && center - grid[window_start] > cutoff) window_start++
       while (window_end < n_pts && grid[window_end] - center <= cutoff) window_end++
+    } else if (descending) {
+      while (window_start < n_pts && grid[window_start] - center > cutoff) window_start++
+      while (window_end < n_pts && center - grid[window_end] <= cutoff) window_end++
     } else window_end = n_pts
 
     let sum = 0
     let kernel_sum = 0
     for (let jdx = window_start; jdx < window_end; jdx++) {
       const delta = center - grid[jdx]
-      // Exact bounds on ascending grids; the fallback range is the whole array
+      // Exact bounds on ordered grids; the fallback range is the whole array
       if (Math.abs(delta) > cutoff) continue
       const kernel = Math.exp(-(delta ** 2) * inv_two_sigma_sq)
       sum += values[jdx] * kernel
@@ -1052,12 +1057,15 @@ function check_occupations({ bands, filling, spin }: SpinChannel): void {
 // Highest filled (`top`) and lowest empty (`bottom`) state of one spin channel at each
 // q-point, or null if a band is partially filled (a metal)
 function channel_edges({ bands, filling, spin }: SpinChannel, n_qpoints: number) {
-  const unset = (energy: number) =>
-    Array.from({ length: n_qpoints }, () => ({ energy, band_idx: -1 }))
+  const unset = (energy: number) => ({
+    energies: new Float64Array(n_qpoints).fill(energy),
+    band_indices: new Int32Array(n_qpoints),
+  })
   const [top, bottom] = [unset(-Infinity), unset(Infinity)]
   for (const [band_idx, band] of bands.entries()) {
     let [has_filled, has_empty] = [false, false]
-    for (const [k_idx, energy] of band.entries()) {
+    for (let k_idx = 0; k_idx < band.length; k_idx++) {
+      const energy = band[k_idx]
       if (!Number.isFinite(energy)) continue
       if (typeof filling === `number`) {
         // states within FERMI_LEVEL_TOL of E_F are neither
@@ -1065,13 +1073,16 @@ function channel_edges({ bands, filling, spin }: SpinChannel, n_qpoints: number)
         has_empty ||= energy > filling + FERMI_LEVEL_TOL
       } else if (filling[band_idx][k_idx] > FILLED_OCCUPATION) has_filled = true
       else has_empty = true
+      if (has_filled && has_empty) return null
     }
-    if (has_filled && has_empty) return null
     // a band without empty states (incl. one only touching E_F) is a valence band
     const [edges, sign] = has_empty ? [bottom, -1] : [top, 1]
-    for (const [k_idx, energy] of band.entries()) {
-      if (Number.isFinite(energy) && sign * (energy - edges[k_idx].energy) > 0)
-        edges[k_idx] = { energy, band_idx }
+    for (let k_idx = 0; k_idx < band.length; k_idx++) {
+      const energy = band[k_idx]
+      if (Number.isFinite(energy) && sign * (energy - edges.energies[k_idx]) > 0) {
+        edges.energies[k_idx] = energy
+        edges.band_indices[k_idx] = band_idx
+      }
     }
   }
   return { top, bottom, spin }
@@ -1096,18 +1107,19 @@ export function electronic_band_gap(
       ]
     : [{ bands, filling }]
   for (const channel of channels) check_occupations(channel)
-  const n_qpoints = Math.max(
-    0,
-    ...channels.flatMap((channel) => channel.bands.map((band) => band.length)),
-  )
+  let n_qpoints = 0
+  for (const channel of channels) {
+    for (const band of channel.bands) n_qpoints = Math.max(n_qpoints, band.length)
+  }
   const per_channel = channels.map((channel) => channel_edges(channel, n_qpoints))
   if (!per_channel.every((edges) => edges !== null)) return null
-  const edge_energies = (side: `top` | `bottom`) =>
-    per_channel.flatMap((edges) => edges[side].map(({ energy }) => energy))
-  const [vbm_energy, cbm_energy] = [
-    Math.max(...edge_energies(`top`)),
-    Math.min(...edge_energies(`bottom`)),
-  ]
+  let [vbm_energy, cbm_energy] = [-Infinity, Infinity]
+  for (const { top, bottom } of per_channel) {
+    for (let k_idx = 0; k_idx < n_qpoints; k_idx++) {
+      vbm_energy = Math.max(vbm_energy, top.energies[k_idx])
+      cbm_energy = Math.min(cbm_energy, bottom.energies[k_idx])
+    }
+  }
   const gap = cbm_energy - vbm_energy
   if (!(Number.isFinite(gap) && gap > 0)) return null
 
@@ -1120,45 +1132,49 @@ export function electronic_band_gap(
     tol: number,
   ): types.BandEdge | null => {
     for (const { [side]: edges, spin } of per_channel) {
-      const { energy, band_idx } = edges[k_idx]
-      if (Math.abs(energy - target) <= tol)
-        return { energy, band_idx, qpoint_idx: k_idx, ...(spin && { spin }) }
+      if (Math.abs(edges.energies[k_idx] - target) <= tol)
+        return {
+          energy: target,
+          band_idx: edges.band_indices[k_idx],
+          qpoint_idx: k_idx,
+          ...(spin && { spin }),
+        }
     }
     return null
   }
-  const k_indices = Array.from({ length: n_qpoints }, (_, k_idx) => k_idx)
-  const direct_k = k_indices.find(
-    (k_idx) =>
-      edge_at(k_idx, `top`, vbm_energy, FERMI_LEVEL_TOL) &&
-      edge_at(k_idx, `bottom`, cbm_energy, FERMI_LEVEL_TOL),
-  )
   // The shared q-point of a direct gap, else the first one reaching the edge exactly. The
   // edge energy is the global extremum either way.
-  const locate = (side: `top` | `bottom`, target: number): types.BandEdge => {
-    const [candidates, tol] =
-      direct_k === undefined ? [k_indices, 0] : [[direct_k], FERMI_LEVEL_TOL]
-    for (const k_idx of candidates) {
-      const edge = edge_at(k_idx, side, target, tol)
-      if (edge) return { ...edge, energy: target }
+  let [vbm, cbm]: [types.BandEdge | null, types.BandEdge | null] = [null, null]
+  let is_direct = false
+  for (let k_idx = 0; k_idx < n_qpoints; k_idx++) {
+    const top = edge_at(k_idx, `top`, vbm_energy, FERMI_LEVEL_TOL)
+    if (top) {
+      const bottom = edge_at(k_idx, `bottom`, cbm_energy, FERMI_LEVEL_TOL)
+      if (bottom) {
+        ;[vbm, cbm, is_direct] = [top, bottom, true]
+        break
+      }
     }
-    throw new Error(`electronic_band_gap: no q-point reaches the band edge at ${target}`)
+    vbm ??= edge_at(k_idx, `top`, vbm_energy, 0)
+    cbm ??= edge_at(k_idx, `bottom`, cbm_energy, 0)
   }
+  if (!vbm || !cbm) throw new Error(`electronic_band_gap: failed to locate band edges`)
 
   // Smallest vertical gap within one spin channel (first q-point on ties); none when no
   // channel has both filled and empty bands (e.g. every spin-up band filled, every down empty)
   let direct_gap: types.ElectronicBandGap[`direct_gap`] = null
   for (const { top, bottom, spin } of per_channel) {
-    for (const k_idx of k_indices) {
-      const energy = bottom[k_idx].energy - top[k_idx].energy
+    for (let k_idx = 0; k_idx < n_qpoints; k_idx++) {
+      const energy = bottom.energies[k_idx] - top.energies[k_idx]
       if (Number.isFinite(energy) && energy < (direct_gap?.energy ?? Infinity))
         direct_gap = { energy, qpoint_idx: k_idx, ...(spin && { spin }) }
     }
   }
   return {
     gap,
-    vbm: locate(`top`, vbm_energy),
-    cbm: locate(`bottom`, cbm_energy),
-    is_direct: direct_k !== undefined,
+    vbm,
+    cbm,
+    is_direct,
     direct_gap,
   }
 }

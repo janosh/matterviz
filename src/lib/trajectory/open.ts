@@ -12,7 +12,7 @@ import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import { is_structure_like, structure_from_json } from '#lib/structure/parse.ts'
 import { FORMAT_PATTERNS, xyz_ext_hint } from './format-detect.ts'
-import { count_xyz_frames, has_multiple_xyz_frames, TextLines } from './helpers.ts'
+import { has_multiple_xyz_frames, starts_with_xyz_frame, TextLines } from './helpers.ts'
 import type { NumericFrame } from './frame.ts'
 import type {
   AtomTypeMapping,
@@ -83,14 +83,19 @@ const run_from_parsed = (
 // matrix + pbc and no scalar lattice params, older dumps no pbc at all, so the lattice is
 // rebuilt from its matrix. Coordinates stay as written, like every other reader's frames.
 const frame_structure = (structure: unknown, label: string | number): AnyStructure => {
+  const context = typeof label === `number` ? `trajectory frame ${display_idx(label)}` : label
   if (!is_structure_like(structure)) {
-    const context =
-      typeof label === `number` ? `trajectory frame ${display_idx(label)}` : label
     throw new Error(
       `Invalid structure in ${context}: expected non-empty 'sites' array with species and coordinates`,
     )
   }
-  return structure_from_json(structure, { wrap: false })
+  try {
+    return structure_from_json(structure, { wrap: false })
+  } catch (error) {
+    throw new Error(`Invalid structure in ${context}: ${to_error(error).message}`, {
+      cause: error,
+    })
+  }
 }
 
 // Frame objects or bare structures from a JSON array or `{ frames }`; step defaults to index
@@ -207,7 +212,7 @@ const parse_text = (
     return parsed(parse_lammps_trajectory(text, collector.warn, atom_type_mapping))
   }
   const data = whole()
-  if (xyz_hint || (xyz_hint === null && count_xyz_frames(head, 1) === 1)) {
+  if (xyz_hint || (xyz_hint === null && starts_with_xyz_frame(head))) {
     // The trajectory reader, as for two frames: the structure parser dropped a lone EXTXYZ
     // frame's energy, forces and step, and wrapped its sites into the cell
     try {

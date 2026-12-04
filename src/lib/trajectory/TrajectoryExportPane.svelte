@@ -22,8 +22,11 @@
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import {
     poscar_export_unavailable_reason,
+    XYZ_DISORDER_NOTE,
     xyz_export_unavailable_reason,
+    xyz_writes_occu,
   } from '#lib/structure/export.ts'
+  import type { AnyStructure } from '#lib/structure/index.ts'
   import type { TrajectoryRun } from '#lib/trajectory/index.ts'
   import type { TrajectoryFrameResolver } from '#lib/trajectory/file-export.ts'
   import {
@@ -54,6 +57,7 @@
     video_height = $bindable(1080),
     bitrate_mbps = $bindable(20),
     current_step_idx = 0,
+    current_structure,
     on_step_change,
     resolve_frame,
     prepare_display_frame,
@@ -74,6 +78,8 @@
     video_height?: number
     bitrate_mbps?: number
     current_step_idx?: number
+    // The displayed frame's structure, checked with the preview for disordered sites
+    current_structure?: AnyStructure
     // Function to change trajectory step during export
     on_step_change?: (step_idx: number) => Promise<void> | void
     // Loads one frame by index. Indexed trajectories keep only a few frames in `frames`, so
@@ -140,6 +146,14 @@
     gated_preview && poscar_export_unavailable_reason(gated_preview),
   )
   const xyz_reason = $derived(gated_preview && xyz_export_unavailable_reason(gated_preview))
+  // Other frames are not read for this: the preview and the displayed frame stand for the run
+  const show_xyz_note = $derived(
+    export_pane_open &&
+      !xyz_reason &&
+      [run?.preview.structure, current_structure].some(
+        (structure) => structure && xyz_writes_occu(structure),
+      ),
+  )
 
   let canvas = $state.raw<HTMLCanvasElement | null>(null)
   $effect(() => observe_canvas_presence(wrapper, (found) => (canvas = found)))
@@ -340,8 +354,8 @@
             label: format.toUpperCase(),
             hint:
               format === `csv`
-                ? `One row per frame over frames ${range}: frame number, MD step, then every extracted property with its unit in the header`
-                : `Same per-frame numbers as the CSV, with a separate units map`,
+                ? `One row per frame over frames ${range}: frame number, MD step, then numeric properties with units and text labels`
+                : `Same per-frame properties and labels as the CSV, with a separate units map`,
             copy_text: () =>
               run_export(format.toUpperCase(), (signal) => serialize_table(format, signal)),
           },
@@ -407,6 +421,9 @@
     >
       {@render frame_range_inputs(`Start Frame`, `End Frame`)}
     </SettingsSection>
+    {#if show_xyz_note}
+      <small style="font-size: 0.8em; opacity: 0.75">{@html XYZ_DISORDER_NOTE}</small>
+    {/if}
   {/snippet}
 
   {#if running}

@@ -15,7 +15,7 @@ import {
   lattice_unavailable_reason,
 } from './validation.ts'
 import { get_element_counts } from './density.ts'
-import { OCCUPANCY_TOL, single_element_occupancy } from './partial-occupancy.ts'
+import { is_disordered_site, OCCUPANCY_TOL } from './partial-occupancy.ts'
 import { wrap_frac_coord } from './pbc.ts'
 import { species_key, structure_json_data } from './site.ts'
 import { ADP_COMPONENTS, site_adp } from './thermal-ellipsoids.ts'
@@ -68,12 +68,42 @@ export function create_structure_filename(
   return `${parts.length > 0 ? parts.join(`-`) : `structure`}${suffix}`
 }
 
-// POSCAR and XYZ hold one fully occupied element per site, so a disordered site (several
-// elements, or a total occupancy below 1) has no faithful representation there: refuse it
-// rather than silently write a full atom of its first species. Species differing only in
-// oxidation state (Fe2+ 0.5 + Fe3+ 0.5) still name one fully occupied element.
-const is_disordered_site = ({ species }: Site): boolean =>
-  species.length > 0 && !(single_element_occupancy(species) >= 1 - OCCUPANCY_TOL)
+// Shown by the export panes when XYZ export writes `occu` lines (HTML, see xyz_writes_occu)
+export const XYZ_DISORDER_NOTE = `XYZ writes each disordered or mixed-valence site as one line per species with an <code>occu</code> column: matterviz merges them back into one site, ASE, OVITO and VMD show stacked full atoms.`
+
+// Omit unoccupied species, except when they are the only records for a site.
+const xyz_species = (species: Site[`species`]): Site[`species`] => {
+  if (!species.some(({ occu }) => occu === 0)) return species
+  const present = species.filter(({ occu }) => occu !== 0)
+  return present.length ? present : species
+}
+
+// XYZ charges go in an `oxidation_state` column (ASE rejects pymatgen's `Fe2+` symbols), and
+// only when every species has one, as the CIF writer's oxidation loop does
+const xyz_writes_charges = ({ sites }: AnyStructure): boolean =>
+  sites.every(({ species }) =>
+    xyz_species(species).every(({ oxidation_state }) => Number.isFinite(oxidation_state)),
+  )
+
+// Whether XYZ export writes `occu` lines (see XYZ_DISORDER_NOTE): a disordered site is one
+// line per species at the site's position, each with its `occu`, as is a mixed-valence one
+// (Fe2+ 0.5, Fe3+ 0.5) when charges are written. An overfull site (Fe 1.5, or Fe2+ 0.8 with
+// Fe3+ 0.8) is kept as written too.
+export const xyz_writes_occu = (structure: AnyStructure): boolean => {
+  const has_charges = xyz_writes_charges(structure)
+  return structure.sites.some((site) => {
+    const species = xyz_species(site.species)
+    return (
+      is_disordered_site({ species }) ||
+      (has_charges && species.length > 1) ||
+      species.reduce((sum, { occu }) => sum + occu, 0) > 1 + OCCUPANCY_TOL
+    )
+  })
+}
+
+// POSCAR holds one fully occupied element per site, so a disordered site has no faithful
+// representation there: refuse it rather than silently write a full atom of its first species
+// (extXYZ writes it as `occu` lines, see XYZ_DISORDER_NOTE).
 const disordered_site_error = (site: Site, idx: number): string =>
   `Site ${display_idx(idx)} has partial or mixed occupancy (${site.species
     .map(({ element, occu }) => `${element}:${occu}`)
@@ -88,6 +118,8 @@ const site_export_reason = (
     if (!site.species.length) return `Site ${display_idx(idx)} has no species`
     if (site.species.some((spec) => !spec?.element))
       return `Site ${display_idx(idx)} has a species with no element`
+    if (site.species.some(({ occu }) => occu !== undefined && !Number.isFinite(occu)))
+      return `Site ${display_idx(idx)} has a non-finite occupancy`
     if (ordered_only && is_disordered_site(site)) return disordered_site_error(site, idx)
   }
   return undefined
@@ -148,7 +180,7 @@ export const poscar_export_unavailable_reason = (
 export const xyz_export_unavailable_reason = (structure?: AnyStructure): string | undefined =>
   coordinate_export_unavailable_reason(structure, false) ??
   (structure &&
-    (site_export_reason(structure, true) ??
+    (site_export_reason(structure, false) ??
       xyz_column_clash(structure) ??
       constraint_reason(structure, true)))
 
@@ -238,6 +270,8 @@ const flag_columns = (flags?: boolean[] | null): string[] =>
 const XYZ_RESERVED_PROPERTIES = new Set([
   `species`,
   `pos`,
+  `occu`,
+  `oxidation_state`,
   `force`,
   `forces`,
   `selective_dynamics`,
@@ -322,6 +356,8 @@ export function structure_to_xyz_str(structure?: AnyStructure): string {
   const has_forces = forces.length > 0 && forces.every((force) => force !== null)
   const move_flags = site_move_flags(structure, true)
   const extra_columns = numeric_site_columns(structure)
+  const has_charges = xyz_writes_charges(structure)
+  const has_occu = xyz_writes_occu(structure)
 
   const comment_parts: string[] = []
   if (lattice_matrix) {
@@ -329,6 +365,8 @@ export function structure_to_xyz_str(structure?: AnyStructure): string {
     comment_parts.push(`Lattice="${values.join(` `)}"`)
   }
   const property_cols = [`species:S:1`, `pos:R:3`]
+  if (has_occu) property_cols.push(`occu:R:1`)
+  if (has_charges) property_cols.push(`oxidation_state:R:1`)
   if (has_forces) property_cols.push(`forces:R:3`)
   // Per-axis `move_mask:L:3`, which is what ASE itself writes for a FixCartesian constraint
   // and reads back as one. The whole-atom `move_mask:L:1` cannot express a partial `T F T`:
@@ -343,7 +381,7 @@ export function structure_to_xyz_str(structure?: AnyStructure): string {
   }
 
   const frac_to_cart = lattice_matrix ? math.create_frac_to_cart(lattice_matrix) : null
-  const lines = [String(structure.sites.length), comment_parts.join(` `)]
+  const atom_lines: string[] = []
   for (const [site_idx, site] of structure.sites.entries()) {
     // xyz is authoritative; abc is converted when xyz is missing (see get_frac_coords for
     // why a site with neither throws)
@@ -354,15 +392,23 @@ export function structure_to_xyz_str(structure?: AnyStructure): string {
         : undefined
     if (!coords || !math.is_finite_vec3_like(coords))
       throw new Error(coordinate_error(site_idx))
-    const columns = coords.map((coord) => coord.toFixed(8))
+    const position = coords.map((coord) => coord.toFixed(8)).join(` `)
+    const columns: string[] = []
     if (has_forces) columns.push(...(forces[site_idx] ?? []).map((val) => val.toFixed(8)))
     columns.push(...flag_columns(move_flags?.[site_idx]))
     // full precision: arbitrary per-atom data, not coordinates on a 1e-8 grid
     for (const { key } of extra_columns)
       columns.push(...[site.properties[key]].flat().map(String))
-    lines.push(`${site.species[0].element} ${columns.join(` `)}`)
+    const tail = columns.length > 0 ? ` ${columns.join(` `)}` : ``
+    const all_species = xyz_species(site.species)
+    const written = has_occu ? all_species : all_species.slice(0, 1)
+    for (const { element, occu, oxidation_state } of written) {
+      const occu_col = has_occu ? ` ${occu ?? 1}` : ``
+      const charge_col = has_charges ? ` ${oxidation_state}` : ``
+      atom_lines.push(`${element} ${position}${occu_col}${charge_col}${tail}`)
+    }
   }
-  return lines.join(`\n`)
+  return [String(atom_lines.length), comment_parts.join(` `), ...atom_lines].join(`\n`)
 }
 
 // CIF data block name: the alphabetical formula with occupancies rounded to integers

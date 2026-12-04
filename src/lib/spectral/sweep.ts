@@ -4,12 +4,16 @@
 // the sweep's loader on demand. Descriptors are per-frame scalars plotted against the axis: a frame's
 // supplied value wins, built-in ones are computed from its data when it supplies none.
 import { is_elem_symbol } from '#lib/element/helpers.ts'
+import { count_atoms_in_composition } from '#lib/composition/reduce.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import { normalize_band_grid, normalize_fermi_surface } from '#lib/fermi-surface/parse.ts'
 import type { BandGridData, FermiSurfaceData } from '#lib/fermi-surface/types.ts'
-import { add, create_lattice_converters, det_3x3, pbc_dist, scale } from '#lib/math.ts'
+import { create_lattice_converters, det_3x3, pbc_dist } from '#lib/math.ts'
 import type { LatticeConverters } from '#lib/math.ts'
-import type { Crystal, Pbc } from '#lib/structure/index.ts'
+import type { Crystal, Pbc, Site } from '#lib/structure/index.ts'
+import { get_element_counts } from '#lib/structure/density.ts'
+import { merge_split_partial_sites } from '#lib/structure/partial-occupancy.ts'
+import { is_image_site } from '#lib/structure/site.ts'
 import { is_structure_like, structure_from_json } from '#lib/structure/parse.ts'
 import { is_crystal } from '#lib/structure/validation.ts'
 import { JSON_KINDS } from '#lib/utils.ts'
@@ -182,8 +186,12 @@ export function series_spacing({ frames }: SweepSeries): number {
 }
 
 // === computed descriptors ===
-export const volume_per_atom = (structure: Crystal): number =>
-  Math.abs(det_3x3(structure.lattice.matrix)) / structure.sites.length
+export function volume_per_atom(structure: Crystal): number {
+  const n_atoms = count_atoms_in_composition(get_element_counts(structure))
+  if (!(n_atoms > 0))
+    throw new RangeError(`Volume per atom needs a positive occupied atom count`)
+  return Math.abs(det_3x3(structure.lattice.matrix)) / n_atoms
+}
 
 // Shortest non-zero periodic translation, the distance of a site to its own image (Infinity
 // without periodic axes). Searched in the Gauss-reduced periodic basis the minimum-image code
@@ -191,15 +199,19 @@ export const volume_per_atom = (structure: Crystal): number =>
 // the input cell: [[3,0,0],[9.5,0.5,0],[0,0,10]] reaches 0.707 Å = |b − 3a| this way.
 const shortest_translation = (converters: LatticeConverters, pbc: Pbc): number => {
   const [vec_a, vec_b, vec_c] = converters.search_basis(pbc).lattice
-  const shifts = (axis: number) => (pbc[axis] ? [-2, -1, 0, 1, 2] : [0])
-  const lengths = shifts(0).flatMap((n_a) =>
-    shifts(1).flatMap((n_b) =>
-      shifts(2).map((n_c) =>
-        Math.hypot(...add(scale(vec_a, n_a), scale(vec_b, n_b), scale(vec_c, n_c))),
-      ),
-    ),
-  )
-  return Math.min(...lengths.filter((length) => length > 0))
+  const [max_a, max_b, max_c] = pbc.map((periodic) => (periodic ? 2 : 0))
+  let shortest = Infinity
+  for (let shift_a = 0; shift_a <= max_a; shift_a++) {
+    for (let shift_b = shift_a ? -max_b : 0; shift_b <= max_b; shift_b++) {
+      // Opposite translations have the same length. Skip the origin and count each pair once.
+      for (let shift_c = shift_a || shift_b ? -max_c : 1; shift_c <= max_c; shift_c++) {
+        const component = (axis: number) =>
+          shift_a * vec_a[axis] + shift_b * vec_b[axis] + shift_c * vec_c[axis]
+        shortest = Math.min(shortest, Math.hypot(component(0), component(1), component(2)))
+      }
+    }
+  }
+  return shortest
 }
 
 // Shortest distance between two sites (or a site and its own image) under the lattice's
@@ -210,23 +222,39 @@ export function min_pair_distance(
   pair?: [ElementSymbol, ElementSymbol],
 ): number | undefined {
   const [elem_a, elem_b] = pair ?? []
-  const matches = (site: Crystal[`sites`][number], element?: string) =>
-    element === undefined || site.species[0]?.element === element
-  const { sites, lattice } = structure
-  const converters = create_lattice_converters(lattice.matrix)
-  const self_image = shortest_translation(converters, lattice.pbc)
+  const {
+    lattice: { matrix, pbc },
+    sites: input,
+  } = structure
+  // Split records at one partial site are alternative occupants, never a zero-distance pair.
+  const can_share_site = (site: Site) =>
+    site.species.reduce((sum, { occu }) => sum + occu, 0) < 1 && !is_image_site(site)
+  const sites = input.some(can_share_site)
+    ? merge_split_partial_sites(input, undefined, can_share_site).map(({ site }) => site)
+    : input
+  const occupied = (site: Site, element?: ElementSymbol) =>
+    site.species.some(
+      (species) => species.occu > 0 && (!element || species.element === element),
+    )
+  const indices_a: number[] = []
+  const indices_b: number[] = elem_a === elem_b ? indices_a : []
+  for (let idx = 0; idx < sites.length; idx++) {
+    const site = sites[idx]
+    if (is_image_site(site)) continue
+    if (occupied(site, elem_a)) indices_a.push(idx)
+    if (indices_a !== indices_b && occupied(site, elem_b)) indices_b.push(idx)
+  }
+  if (!indices_a.length || !indices_b.length) return undefined
+  const converters = create_lattice_converters(matrix)
+  let self_image: number | undefined
   let shortest = Infinity
-  for (const [idx_a, site_a] of sites.entries()) {
-    for (let idx_b = idx_a; idx_b < sites.length; idx_b++) {
-      const site_b = sites[idx_b]
-      const is_pair =
-        (matches(site_a, elem_a) && matches(site_b, elem_b)) ||
-        (matches(site_a, elem_b) && matches(site_b, elem_a))
-      if (!is_pair) continue
+  for (const [pos_a, idx_a] of indices_a.entries()) {
+    for (let pos_b = indices_a === indices_b ? pos_a : 0; pos_b < indices_b.length; pos_b++) {
+      const idx_b = indices_b[pos_b]
       const dist =
         idx_a === idx_b
-          ? self_image
-          : pbc_dist(site_a.xyz, site_b.xyz, lattice.matrix, converters, lattice.pbc)
+          ? (self_image ??= shortest_translation(converters, pbc))
+          : pbc_dist(sites[idx_a].xyz, sites[idx_b].xyz, matrix, converters, pbc)
       shortest = Math.min(shortest, dist)
     }
   }
@@ -314,7 +342,8 @@ export function compute_descriptor(
   if (spec.compute === `fermi_dos`) return at_fermi
   if (spec.compute === `fermi_dos_share`) {
     const projected = spec.element && doses?.[spec.element]
-    const share = projected && dos_at_energy(projected, fermi_energy)
+    if (projected?.type !== `electronic` || projected.energy_unit !== `eV`) return undefined
+    const share = dos_at_energy(projected, fermi_energy)
     return share !== undefined && at_fermi ? share / at_fermi : undefined
   }
   return undefined

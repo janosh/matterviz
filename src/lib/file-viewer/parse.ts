@@ -21,6 +21,7 @@ import { prediction_from_json } from '#lib/structure/prediction.ts'
 import { parse_structure_file, structure_from_json_value } from '#lib/structure/parse.ts'
 import {
   is_indexable_trajectory_filename,
+  is_single_frame_trajectory,
   KNOWN_FORMAT_EXT_REGEX,
 } from '#lib/trajectory/format-detect.ts'
 import { base64_to_array_buffer } from '#lib/utils.ts'
@@ -110,11 +111,13 @@ const resolve_large_file = async (
 }
 
 // Host-configurable loading knobs forwarded to open_trajectory (VS Code settings reach the
-// webview this way; the defaults otherwise come from DEFAULTS.trajectory)
+// webview this way; the defaults otherwise come from DEFAULTS.trajectory), plus
+// single_frame_trajectories: the trajectory viewer reads a one-frame XYZ, XDATCAR or LAMMPS
+// dump as a trajectory, where the file viewer opens it as a structure
 export type TrajectoryLoadOptions = Pick<
   OpenTrajectoryOptions,
   `hdf5_group_path` | `index_above_bytes` | `atom_type_mapping`
->
+> & { single_frame_trajectories?: boolean }
 
 const trajectory_result = async (
   source: TrajectorySource,
@@ -123,7 +126,8 @@ const trajectory_result = async (
   on_progress?: (progress: ParseProgress) => void,
 ): Promise<ParseResult> => {
   try {
-    const data = await open_trajectory(source, { ...load_options, filename, on_progress })
+    const { single_frame_trajectories: _classified, ...open_options } = load_options
+    const data = await open_trajectory(source, { ...open_options, filename, on_progress })
     return { type: `trajectory`, filename, data }
   } catch (error) {
     if (error instanceof VaspoutElectronicOnlyError)
@@ -270,7 +274,11 @@ export const parse_file_content = async (
   const trajectory_json =
     is_plain_object(parsed_json) &&
     (parsed_json[`@class`] === `Trajectory` || Array.isArray(parsed_json.frames))
-  if (trajectory_json || is_trajectory_file(filename, content)) {
+  if (
+    trajectory_json ||
+    is_trajectory_file(filename, content) ||
+    (load_options.single_frame_trajectories && is_single_frame_trajectory(filename, content))
+  ) {
     try {
       return await trajectory_result(content, filename, load_options, on_progress)
     } catch (error) {

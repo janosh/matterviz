@@ -59,8 +59,13 @@ export const full_data_extractor: TrajectoryDataExtractor = (
 export const frame_property_row = (
   frame: TrajectoryFrame,
   frame_number: number,
-): TrajectoryMetadata => ({
-  frame_number,
-  step: frame.step,
-  properties: full_data_extractor(frame),
-})
+): TrajectoryMetadata => {
+  const row: TrajectoryMetadata = {
+    frame_number,
+    step: frame.step,
+    properties: full_data_extractor(frame),
+  }
+  for (const [key, value] of Object.entries(frame.metadata ?? {}))
+    if (typeof value === `string`) (row.labels ??= Object.create(null))[key] = value
+  return row
+}

@@ -37,6 +37,11 @@ describe(`mmCIF content sniffing`, () => {
   test.each([
     [`dot-notation Cartesian atom sites`, `data_x\n_atom_site.Cartn_x\n1.0\n`, true],
     [`the same tag indented`, `data_x\n   _atom_site.Cartn_x\n`, true],
+    [
+      `a tag quoted in a text field`,
+      `data_x\n_audit_note\n;Example\n_atom_site.Cartn_x\n;\n`,
+      false,
+    ],
     // small-molecule CIF2: dotted tags but fractional coordinates, read by parse_cif
     [`dot-notation fractional atom sites`, `data_x\n_atom_site.fract_x\n0.5\n`, false],
     [`plain CIF underscore tags`, `data_x\n_atom_site_type_symbol\nSi 0 0 0\n`, false],

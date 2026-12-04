@@ -268,6 +268,14 @@ describe(`reduced PDF G(r)`, () => {
     ])
     const volume = 4 * 6 * 8 // lower-triangular, so the triple product is the diagonal product
     expect(number_density(structure)).toBeCloseTo(3 / volume, 15)
+    const displayed = {
+      ...structure,
+      sites: [...structure.sites, { ...structure.sites[0], provenance: { image_of: 0 } }],
+    }
+    for (const calculate of [compute_pdf, compute_total_pdf]) {
+      const options = { cutoff: 6, n_bins: 24 }
+      expect(calculate(displayed, options)).toEqual(calculate(structure, options))
+    }
   })
 
   // rho_0 = N/V is the normalization every g(r) and G(r) divides by, so each way it can

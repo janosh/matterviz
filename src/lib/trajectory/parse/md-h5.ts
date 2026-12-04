@@ -391,7 +391,7 @@ export const parse_md_h5_file = (file: H5File, group_path?: string): LazyTraject
       (idx) => steps[idx],
       (indices, stride) => {
         const scalars = SCALARS.map(
-          (name) => [name, read_samples(name, 0, frame_count, stride)] as const,
+          (name) => [name, read_samples(name, indices[0], frame_count, stride)] as const,
         )
         return indices.map((frame_idx, sample_idx) => ({
           ...Object.fromEntries(scalars.map(([name, values]) => [name, values[sample_idx]])),

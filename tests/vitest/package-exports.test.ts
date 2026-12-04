@@ -340,7 +340,9 @@ describe(`package.json exports`, () => {
           `structure_to_poscar_str`,
           `structure_to_xyz_str`,
           `symmetrized_cif_unavailable_reason`,
+          `XYZ_DISORDER_NOTE`,
           `xyz_export_unavailable_reason`,
+          `xyz_writes_occu`,
         ].toSorted(),
       )
     },
