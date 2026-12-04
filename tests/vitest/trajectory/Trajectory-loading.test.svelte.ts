@@ -176,6 +176,38 @@ describe(`source`, () => {
     expect(target.querySelector(`.filename`)?.textContent).toContain(expected.filename)
   })
 
+  // A single structure in any format opens as a one-frame run rather than being refused
+  // oxfmt-ignore
+  test.each([
+    [`one-frame extXYZ`, `fe-ni.extxyz`, [`Fe`, `Ni`],
+      `2\nLattice="3 0 0 0 3 0 0 0 3" Properties=species:S:1:pos:R:3 pbc="T T T"\nFe 0 0 0\nNi 1.5 1.5 1.5\n`],
+    [`POSCAR`, `POSCAR`, [`Si`, `Si`],
+      `Si\n1.0\n5.43 0 0\n0 5.43 0\n0 0 5.43\nSi\n2\nDirect\n0 0 0\n0.25 0.25 0.25\n`],
+  ])(`loads a %s structure as a one-frame run`, async (_label, filename, elements, text) => {
+    const on_file_load = vi.fn<(data: TrajHandlerData) => void>()
+    const on_error = vi.fn()
+    mount_viewer({ source: new File([text], filename), on_file_load, on_error })
+    await vi.waitFor(() => expect(on_file_load).toHaveBeenCalledOnce())
+    const [{ trajectory, frame_count, total_atoms }] = on_file_load.mock.calls[0]
+    expect({ frame_count, total_atoms }).toEqual({ frame_count: 1, total_atoms: 2 })
+    expect(trajectory?.provenance.filename).toBe(filename)
+    const sites = trajectory?.preview?.structure.sites ?? []
+    expect(sites.map(({ species }) => species[0].element)).toEqual(elements)
+    expect(on_error).not.toHaveBeenCalled()
+  })
+
+  test(`refuses a file that is neither a trajectory nor a structure`, async () => {
+    vi.spyOn(console, `error`).mockImplementation(() => {})
+    const on_file_load = vi.fn()
+    const on_error = vi.fn<(data: TrajHandlerData) => void>()
+    mount_viewer({ source: new File([`{"foo": 1}`], `notes.json`), on_file_load, on_error })
+    await vi.waitFor(() => expect(on_error).toHaveBeenCalledOnce())
+    expect(on_error.mock.calls[0][0].error_msg).toContain(
+      `notes.json is json_browser, not a trajectory`,
+    )
+    expect(on_file_load).not.toHaveBeenCalled()
+  })
+
   // oxfmt-ignore
   test.each([
     [`unparsable blob URL content`, BLOB_URL, () => new Response(`not a trajectory in any format`), { source_filename: BLOB_FILENAME }],

@@ -166,7 +166,11 @@
   import { open_material, MaterialOpenError } from '#lib/file-viewer/open.ts'
   import * as file_io from '../io/index.ts'
   import { HDF5_EXT_REGEX } from '../constants.ts'
-  import { Hdf5GroupSelectionRequiredError, type OpenTrajectoryOptions } from './open.ts'
+  import {
+    Hdf5GroupSelectionRequiredError,
+    type OpenTrajectoryOptions,
+    trajectory_from_frames,
+  } from './open.ts'
   import { get_unsupported_format_message } from './parse/index.ts'
   import TrajectoryError from './TrajectoryError.svelte'
 
@@ -409,9 +413,35 @@
   })
   const hdf5_leaf = (path: string): string => path.slice(path.lastIndexOf(`/`) + 1)
 
+  type OpenedRun = Extract<OpenedMaterial, { type: `trajectory` }>
+  // A single structure (CIF, POSCAR, one-frame extXYZ, …) opens as a one-frame run, like a
+  // bare structure in JSON; other materials (band structures, phase diagrams, …) are refused
+  const as_run = (opened: OpenedMaterial): OpenedRun => {
+    if (opened.type === `trajectory`) return opened
+    if (opened.type !== `structure`) {
+      opened.dispose()
+      throw new Error(`${opened.filename} is ${opened.type}, not a trajectory`)
+    }
+    const { data: structure, filename, warnings, provenance } = opened
+    const run = trajectory_from_frames([{ structure, step: 0, metadata: {} }], {
+      provenance: { filename, source_bytes: provenance.file_size },
+      warnings,
+    })
+    return {
+      type: `trajectory`,
+      data: run,
+      filename,
+      warnings,
+      provenance,
+      dispose: () => run.dispose(),
+    }
+  }
+
   // Adopt `run` as the one on display; the previous owned run is disposed only now, so a
   // failed or superseded load never leaves the viewer empty
-  const adopt = (opened: Extract<OpenedMaterial, { type: `trajectory` }>): void => {
+  // Adopt `run` as the one on display; the previous owned run is disposed only now, so a
+  // failed or superseded load never leaves the viewer empty
+  const adopt = (opened: OpenedRun): void => {
     const previous = owned?.material
     trajectory = opened.data
     // Bindable writes may proxy the run; retain the bound identity for ownership checks.
@@ -488,12 +518,9 @@
         on_acquired: (payload) => (pending.payload = payload),
       })
       if (load_controller !== controller || controller.signal.aborted) return opened.dispose()
-      if (opened.type !== `trajectory`) {
-        opened.dispose()
-        throw new Error(`${opened.filename} is ${opened.type}, not a trajectory`)
-      }
-      const run = opened.data
-      adopt(opened)
+      const material = as_run(opened)
+      const run = material.data
+      adopt(material)
       on_file_load?.({
         trajectory: run,
         frame_count: run.frame_count,
