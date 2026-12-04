@@ -7,7 +7,7 @@ import type { ElementSymbol } from '#lib/element/index.ts'
 import { mulberry32 } from '#lib/math.ts'
 import { remap_bonds_after_deletion } from './bonding.ts'
 import type { Crystal, Site, Species } from './index.ts'
-import { merge_split_partial_sites, OCCUPANCY_TOL } from './partial-occupancy.ts'
+import { coincident_site_groups, OCCUPANCY_TOL } from './partial-occupancy.ts'
 import { make_supercell, type SupercellScaling } from './supercell.ts'
 
 export type OrderedSpeciesReport = {
@@ -19,7 +19,7 @@ export type OrderedSpeciesReport = {
 
 // One disordered input site (split partial sites at one position count as one)
 export type OrderedSiteReport = {
-  site_idx: number // the input site whose images carry the assigned species
+  site_idx: number // first input site of the group
   source_site_indices: number[] // every input site merged into it
   n_images: number
   species: OrderedSpeciesReport[]
@@ -34,7 +34,7 @@ export type OrderDisorderReport = {
   max_deviation: number // over all sites, 0 when nothing was disordered
 }
 
-type SpeciesSlot = Species & { source_idx: number }
+type SpeciesSlot = Species & { source_idx: number; source_occupancies?: Map<number, number> }
 
 // Ordered: one input site holding one species fully occupied (a missing occu counts as 1, as
 // everywhere else). Everything else is sampled, including mixed-valence sites (Fe2+ 0.5 /
@@ -91,8 +91,15 @@ function site_species_slots(sites: Site[], source_indices: number[]): SpeciesSlo
         )
       const key = species_slot_key({ element, occu, oxidation_state })
       const prev = slots.get(key)
-      if (prev) prev.occu += occu
-      else
+      if (prev) {
+        if (occu > 0 && prev.occu === 0) prev.source_idx = source_idx
+        if (occu > 0 && (prev.source_occupancies || prev.source_idx !== source_idx)) {
+          prev.source_occupancies ??= new Map([[prev.source_idx, prev.occu]])
+          const sources = prev.source_occupancies
+          sources.set(source_idx, (sources.get(source_idx) ?? 0) + occu)
+        }
+        prev.occu += occu
+      } else
         slots.set(key, {
           element,
           occu,
@@ -121,7 +128,33 @@ type SiteGroup = {
   source_site_indices: number[]
   slots: SpeciesSlot[]
   fractions: number[] // per slot, then the vacancy fraction last
-  picks: number[] // per image: slot index, or -1 for a vacancy
+  counts: number[] // realised counts in the same order as fractions
+  picks: (SpeciesSlot | undefined)[] // per image, undefined for a vacancy
+}
+
+// Before the image shuffle, the picks for each species form one contiguous run. Divide that
+// run among its contributing split records so each selected image carries its source's bonds
+// and properties, even when two records specify the same element and oxidation state.
+function assign_split_sources({ slots, counts, picks }: SiteGroup, rand: () => number) {
+  let start = 0
+  for (const [idx, slot] of slots.entries()) {
+    const sources = slot.source_occupancies
+    if (!sources) {
+      start += counts[idx]
+      continue
+    }
+    const source_counts = largest_remainder_counts(
+      [...sources.values()].map((occu) => occu / slot.occu),
+      counts[idx],
+      rand,
+    )
+    let source_rank = 0
+    for (const source_idx of sources.keys()) {
+      const end = start + source_counts[source_rank++]
+      const source = { ...slot, source_idx }
+      while (start < end) picks[start++] = source
+    }
+  }
 }
 
 // Ordered configuration of `structure` in the supercell `scaling`. Disordered input sites at
@@ -146,17 +179,23 @@ export function order_disordered_structure(
   const n_sites = sites.length
   const supercell = make_supercell(structure, scaling)
   const n_images = n_sites === 0 ? 1 : supercell.sites.length / n_sites
-  const rand = mulberry32(seed)
+  const report: OrderDisorderReport = { n_images, sites: [], n_vacancies: 0, max_deviation: 0 }
 
   // Group every disordered site by position (not only single-element ones, as drawn), so a
   // [Ni 0.25, Co 0.25] site and an [Fe 0.5] site at one spot are sampled as one
+  // Even a nearly full Fe site can share its position with a trace of another species. Apply
+  // the tolerance only after grouping; an isolated nearly full site stays as supplied.
+  const partial_groups = coincident_site_groups(
+    sites,
+    ({ species }) => species.length !== 1 || (species[0].occu ?? 1) !== 1,
+  )
+  const rand = mulberry32(seed)
+  // Drawing a tie among split records must preserve the seed's species assignments.
+  const source_rand = mulberry32(~seed)
   const pools = new Map<string, SiteGroup[]>()
   const groups: SiteGroup[] = []
-  for (const { site_idx, source_site_indices } of merge_split_partial_sites(
-    sites,
-    undefined,
-    (site) => !is_ordered_site(site),
-  )) {
+  for (const source_site_indices of partial_groups) {
+    const [site_idx] = source_site_indices
     if (source_site_indices.length === 1 && is_ordered_site(sites[site_idx])) continue
     const slots = site_species_slots(sites, source_site_indices)
     const total = slots.reduce((sum, { occu }) => sum + occu, 0)
@@ -169,7 +208,14 @@ export function order_disordered_structure(
       ...slots.map(({ occu }) => (full ? occu / total : occu)),
       full ? 0 : 1 - total,
     ]
-    const group = { site_idx, source_site_indices, slots, fractions, picks: [] }
+    const group: SiteGroup = {
+      site_idx,
+      source_site_indices,
+      slots,
+      fractions,
+      counts: fractions.map(() => 0),
+      picks: [],
+    }
     groups.push(group)
     const pool_key = [...slots.map(species_slot_key), `vacancy`]
       .map((key, idx) => `${key}:${fractions[idx].toPrecision(12)}`)
@@ -178,58 +224,61 @@ export function order_disordered_structure(
     if (pool) pool.push(group)
     else pools.set(pool_key, [group])
   }
+  if (groups.length === 0) return { structure: supercell, report }
 
   for (const pool of pools.values()) {
-    const n_slots = pool[0].slots.length
     const counts = largest_remainder_counts(pool[0].fractions, n_images * pool.length, rand)
     const dealt_to = shuffle([...pool], rand)
     let deal_idx = 0
     for (const [slot_idx, count] of counts.entries()) {
       for (let copy = 0; copy < count; copy++) {
-        dealt_to[deal_idx++ % pool.length].picks.push(slot_idx === n_slots ? -1 : slot_idx)
+        const group = dealt_to[deal_idx++ % pool.length]
+        group.counts[slot_idx]++
+        group.picks.push(group.slots[slot_idx])
       }
     }
-    for (const { picks } of pool) shuffle(picks, rand)
+    for (const group of pool) {
+      if (group.source_site_indices.length > 1) assign_split_sources(group, source_rand)
+      shuffle(group.picks, rand)
+    }
   }
-
-  const report_sites = groups.map(
-    ({ site_idx, source_site_indices, slots, fractions, picks }) => {
-      const realised = (slot_idx: number) =>
-        picks.filter((pick) => pick === slot_idx).length / n_images
-      const species = slots.map(({ element, oxidation_state }, slot_idx) => ({
-        element,
-        ...(oxidation_state !== undefined && { oxidation_state }),
-        requested: fractions[slot_idx],
-        realised: realised(slot_idx),
-      }))
-      const vacancy = { requested: fractions[slots.length], realised: realised(-1) }
-      const max_deviation = Math.max(
-        ...[...species, vacancy].map(({ requested, realised: got }) =>
-          Math.abs(got - requested),
-        ),
-      )
-      return { site_idx, source_site_indices, n_images, species, vacancy, max_deviation }
-    },
-  )
-  const report: OrderDisorderReport = {
-    n_images,
-    sites: report_sites,
-    n_vacancies: groups.reduce(
-      (sum, { picks }) => sum + picks.filter((pick) => pick === -1).length,
-      0,
-    ),
-    max_deviation: report_sites.reduce((max, site) => Math.max(max, site.max_deviation), 0),
-  }
-  if (groups.length === 0) return { structure: supercell, report }
 
   const group_of = new Map<number, SiteGroup>()
   for (const group of groups) {
-    for (const source_idx of group.source_site_indices) group_of.set(source_idx, group)
+    const { site_idx, source_site_indices, slots, fractions, counts } = group
+    for (const source_idx of source_site_indices) group_of.set(source_idx, group)
+    const vacancy = {
+      requested: fractions[slots.length],
+      realised: counts[slots.length] / n_images,
+    }
+    let max_deviation = Math.abs(vacancy.realised - vacancy.requested)
+    const species = slots.map(({ element, oxidation_state }, idx) => {
+      const requested = fractions[idx]
+      const realised = counts[idx] / n_images
+      max_deviation = Math.max(max_deviation, Math.abs(realised - requested))
+      return {
+        element,
+        ...(oxidation_state !== undefined && { oxidation_state }),
+        requested,
+        realised,
+      }
+    })
+    report.sites.push({
+      site_idx,
+      source_site_indices,
+      n_images,
+      species,
+      vacancy,
+      max_deviation,
+    })
+    report.n_vacancies += counts[slots.length]
+    report.max_deviation = Math.max(report.max_deviation, max_deviation)
   }
   // make_supercell writes copy after copy of the input sites, so supercell site k is copy
   // floor(k / n_sites) of input site k % n_sites (its provenance says so for real tilings)
   const new_sites: Site[] = []
-  const removed = new Set<number>()
+  const bonds = supercell.properties?.bonds
+  const removed = bonds && new Set<number>()
   for (const [super_idx, super_site] of supercell.sites.entries()) {
     const site_idx = super_idx % n_sites
     const copy_idx = Math.floor(super_idx / n_sites)
@@ -242,22 +291,27 @@ export function order_disordered_structure(
       continue
     }
     // Keep the chosen source in its own slot so its explicit bonds survive reindexing.
-    const slot = group.slots[group.picks[copy_idx]]
+    const slot = group.picks[copy_idx]
     if (slot?.source_idx === site_idx) {
-      const { source_idx: _source, ...species } = slot
-      new_sites.push({ ...super_site, species: [{ ...species, occu: 1 }] })
-    } else removed.add(super_idx)
+      const { element, oxidation_state } = slot
+      new_sites.push({
+        ...super_site,
+        species: [
+          { element, occu: 1, ...(oxidation_state !== undefined && { oxidation_state }) },
+        ],
+      })
+    } else removed?.add(super_idx)
   }
-  const bonds = supercell.properties?.bonds
   const ordered: Crystal = {
     ...supercell,
     sites: new_sites,
-    ...(bonds && {
-      properties: {
-        ...supercell.properties,
-        bonds: remap_bonds_after_deletion(bonds, removed),
-      },
-    }),
+    ...(bonds &&
+      removed && {
+        properties: {
+          ...supercell.properties,
+          bonds: remap_bonds_after_deletion(bonds, removed),
+        },
+      }),
   }
   return { structure: ordered, report }
 }

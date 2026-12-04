@@ -242,6 +242,12 @@ describe(`normalize_system_name`, () => {
   ])(`normalizes "$input" to "$expected"`, ({ input, expected }) => {
     expect(normalize_system_name(input)).toBe(expected)
   })
+
+  test(`parses a long sequence of symbols without recursion`, () => {
+    expect(normalize_system_name(`CuMg`.repeat(5000))).toBe(
+      `${`CU-`.repeat(5000)}${`MG-`.repeat(4999)}MG`,
+    )
+  })
 })
 
 describe(`extract_tdb_reference`, () => {

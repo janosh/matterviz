@@ -7,6 +7,10 @@ import type { Vec2 } from '#lib/math.ts'
 // Gaussian sigma per unit FWHM: fwhm = 2 sqrt(2 ln 2) sigma
 const SIGMA_PER_FWHM = 1 / (2 * Math.sqrt(2 * Math.log(2)))
 
+// About 4.5 FWHM from the center. This selects where to try the exact tail check below.
+const TAIL_EXPONENT = -56
+const TAIL_WEIGHT = Math.exp(TAIL_EXPONENT)
+
 // Parallel x/y arrays: discrete peaks on the way in, a sampled curve on the way out.
 type PeakCurve = { x: number[]; y: number[] }
 
@@ -101,6 +105,33 @@ export function broaden_peaks(
   }
   const intensity_floor = 1e-5 * tallest
 
+  function fill_mixed(
+    start_idx: number,
+    end_idx: number,
+    coord_x_0: number,
+    intensity: number,
+    fwhm: number,
+  ): void {
+    const gamma = fwhm / 2
+    const lorentz_prefactor = shape_factor / (Math.PI * gamma)
+    const inv_gamma_sq = 1 / (gamma * gamma)
+    const sigma = fwhm * SIGMA_PER_FWHM
+    const gauss_prefactor = (1 - shape_factor) / (sigma * Math.sqrt(2 * Math.PI))
+    const gauss_exponent = -1 / (2 * sigma * sigma)
+    const max_gaussian_tail = gauss_prefactor * TAIL_WEIGHT
+    for (let idx = start_idx; idx <= end_idx; idx++) {
+      const offset_sq = (x_values[idx] - coord_x_0) ** 2
+      const exponent = gauss_exponent * offset_sq
+      const lorentz = lorentz_prefactor / (1 + offset_sq * inv_gamma_sq)
+      // The Gaussian lies below max_gaussian_tail here. Skip exp only if adding even
+      // that upper bound leaves the Lorentzian unchanged in f64.
+      const profile =
+        exponent < TAIL_EXPONENT && lorentz + max_gaussian_tail === lorentz
+          ? lorentz
+          : gauss_prefactor * Math.exp(exponent) + lorentz
+      y_values[idx] += intensity * profile
+    }
+  }
   let fill_steps = 0
   for (let peak_idx = 0; peak_idx < peak_pos.length; peak_idx++) {
     const coord_x_0 = peak_pos[peak_idx]
@@ -124,7 +155,8 @@ export function broaden_peaks(
     // by the grid span: start_idx/end_idx below are already clamped, so even a diverging
     // fwhm_fn costs only one pass, while a span-derived window makes the same peaks broaden
     // to different values depending on how much of them the caller asked to plot.
-    const window = 20 * fwhm
+    // At 17 FWHM the Gaussian factor is exp(−4 ln(2) · 17²), exactly zero in f64.
+    const window = (shape_factor === 0 ? 17 : 20) * fwhm
     // Skip peaks whose tails cannot reach the grid. The margin is the peak's own window, not
     // a fixed number of x-units: cm^-1 spectra run FWHM of tens, where an off-grid peak
     // still contributes visibly.
@@ -143,26 +175,28 @@ export function broaden_peaks(
 
     // Area-normalized pseudo-Voigt: shape_factor mixes Lorentzian (1) into Gaussian (0).
     // Per-peak constants hoisted out of the grid loop.
-    const gamma = fwhm / 2
-    const lorentz_prefactor = shape_factor / (Math.PI * gamma)
-    const inv_gamma_sq = 1 / (gamma * gamma)
     if (shape_factor === 1) {
+      const gamma = fwhm / 2
+      const lorentz_prefactor = 1 / (Math.PI * gamma)
+      const inv_gamma_sq = 1 / (gamma * gamma)
       for (let idx = start_idx; idx <= end_idx; idx++) {
         const offset_sq = (x_values[idx] - coord_x_0) ** 2
         y_values[idx] += intensity * (lorentz_prefactor / (1 + offset_sq * inv_gamma_sq))
       }
       continue
     }
-    const sigma = fwhm * SIGMA_PER_FWHM
-    const gauss_prefactor = (1 - shape_factor) / (sigma * Math.sqrt(2 * Math.PI))
-    const gauss_exponent = -1 / (2 * sigma * sigma)
-    for (let idx = start_idx; idx <= end_idx; idx++) {
-      const offset_sq = (x_values[idx] - coord_x_0) ** 2
-      y_values[idx] +=
-        intensity *
-        (gauss_prefactor * Math.exp(gauss_exponent * offset_sq) +
-          lorentz_prefactor / (1 + offset_sq * inv_gamma_sq))
+    if (shape_factor === 0) {
+      const sigma = fwhm * SIGMA_PER_FWHM
+      const gauss_prefactor = 1 / (sigma * Math.sqrt(2 * Math.PI))
+      const gauss_exponent = -1 / (2 * sigma * sigma)
+      for (let idx = start_idx; idx <= end_idx; idx++) {
+        const offset_sq = (x_values[idx] - coord_x_0) ** 2
+        const exponent = gauss_exponent * offset_sq
+        y_values[idx] += intensity * (gauss_prefactor * Math.exp(exponent))
+      }
+      continue
     }
+    fill_mixed(start_idx, end_idx, coord_x_0, intensity, fwhm)
   }
 
   // Only x/y come back: a continuous profile has no single reflection (or mode) per grid

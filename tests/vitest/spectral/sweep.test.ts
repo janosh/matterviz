@@ -118,6 +118,19 @@ describe(`computed descriptors`, () => {
     ...mixed,
     sites: mixed.sites[0].species.map((spec) => ({ ...mixed.sites[0], species: [spec] })),
   }
+  const split_mixed = {
+    ...mixed,
+    sites: [
+      {
+        ...mixed.sites[0],
+        species: [
+          { element: `Cu` as const, occu: 0.25 },
+          { element: `Fe` as const, occu: 0.25 },
+        ],
+      },
+      split.sites[1],
+    ],
+  }
   const vacancy = lone_cu(FCC)
   vacancy.sites[0].species[0].occu = 0.5
   const phonon_total = { type: `phonon` as const, frequencies: [0, 2], densities: [1, 1] }
@@ -145,6 +158,9 @@ describe(`computed descriptors`, () => {
     [`an absent element`, nacl, [`H`, `H`], undefined],
     [`a minority species on a mixed site`, mixed, [`Cu`, `Ni`], 4 / Math.SQRT2],
     [`a split mixed site`, split, [`Cu`, `Ni`], 4 / Math.SQRT2],
+    [`a trace occupant in a separate record`, { ...mixed, sites: [0.9995, 0.0005].map((occu, idx) => ({ ...mixed.sites[0], species: [{ ...mixed.sites[0].species[idx], occu }] })) }, [`Cu`, `Ni`], 4 / Math.SQRT2],
+    [`a split record with two alternative occupants`, split_mixed, [`Fe`, `Ni`], 4 / Math.SQRT2],
+    [`an image preceding the original split site`, { ...split, sites: [{ ...split.sites[0], provenance: { image_of: 1 } }, ...split.sites] }, [`Cu`, `Ni`], 4 / Math.SQRT2],
     [`the closest occupied pair including all split species`, split, undefined, 4 / Math.SQRT2],
     [`a zero-occupancy species`, mixed, [`Fe`, `Ni`], undefined],
   ])(`min_pair_distance: %s`, (_desc, structure, elements, expected) => {

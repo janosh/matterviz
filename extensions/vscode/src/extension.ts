@@ -255,7 +255,7 @@ export const read_file = async (file_path: string): Promise<FileData> => {
   // Text by its byte-order mark: a UTF-16 file (Windows PowerShell redirection) read as
   // UTF-8 reached the parsers as NUL-interleaved garbage
   const content = transfer.is_base64
-    ? Buffer.from(bytes).toString(`base64`)
+    ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(`base64`)
     : new TextDecoder(text_encoding_of(bytes)).decode(bytes)
   // The whole content then rides in the webview's bootstrap HTML
   if (telemetry_enabled())

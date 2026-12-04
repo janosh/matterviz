@@ -194,32 +194,35 @@ const longest_label = (labels: readonly string[]): number =>
 // digit's unit is at most the step, and for d3's 1-2-5 steps it divides the step, so every
 // tick prints exactly. The 1e-9 slack keeps float noise in the step (0.30000000000000004 - 0.2)
 // from adding a digit at exact powers of ten.
-const tick_resolution_digits = (
-  values: readonly number[],
-): { significant: number; decimals: number } => {
-  let min_step = Infinity
+const tick_spacing = (values: readonly number[]) => {
+  let min_value = Infinity
   let max_abs = 0
-  for (const [idx, value] of values.entries()) {
-    if (!Number.isFinite(value)) continue
+  let min_step = Infinity
+  let max_step = 0
+  let repeated = false
+  for (let idx = 0; idx < values.length; idx++) {
+    const value = values[idx]
+    if (!Number.isFinite(value)) {
+      min_value = -Infinity // log ticks must all be positive and finite
+      continue
+    }
+    min_value = Math.min(min_value, value)
     max_abs = Math.max(max_abs, Math.abs(value))
     const step = Math.abs(value - values[idx - 1])
-    if (step > 0 && step < min_step) min_step = step
+    if (step === 0) repeated = true
+    else if (step < min_step) min_step = step
+    if (step > max_step) max_step = step
   }
-  if (!Number.isFinite(min_step) || max_abs === 0) return { significant: 0, decimals: 0 }
+  // Wide, unevenly spaced positive ticks use log labels. Repeats count as zero-width
+  // steps for this test but do not require extra digits to distinguish their labels.
+  const log_spaced =
+    min_value > 0 && max_abs / min_value >= 100 && (repeated || max_step > 1.5 * min_step)
+  const has_step = Number.isFinite(min_step) && max_abs > 0
   return {
-    significant: Math.ceil(Math.log10(max_abs / min_step) - 1e-9) + 1,
-    decimals: Math.max(0, Math.ceil(-Math.log10(min_step) - 1e-9)),
+    log_spaced,
+    significant: has_step ? Math.ceil(Math.log10(max_abs / min_step) - 1e-9) + 1 : 0,
+    decimals: has_step ? Math.max(0, Math.ceil(-Math.log10(min_step) - 1e-9)) : 0,
   }
-}
-
-// Log-axis ticks: positive, spanning at least two decades and not evenly spaced. The linear
-// step-resolution logic below would give them a dozen digits (0.000001 next to 10).
-const is_log_spaced = (values: readonly number[]): boolean => {
-  if (!values.every((value) => Number.isFinite(value) && value > 0)) return false
-  const [min, max] = [Math.min(...values), Math.max(...values)]
-  if (max / min < 100) return false
-  const steps = values.slice(1).map((value, idx) => Math.abs(value - values[idx]))
-  return Math.max(...steps) > 1.5 * Math.min(...steps)
 }
 
 // Retain compact adaptive labels while adjacent distinct tick values render distinctly and
@@ -232,15 +235,13 @@ export const format_tick_values = (
 ): string[] => {
   if (formatter || values.length < 2)
     return values.map((value) => format_value_or_num(value, formatter))
-  if (is_log_spaced(values)) {
+  const resolution = tick_spacing(values)
+  if (resolution.log_spaced) {
     // compact scientific below 0.01 (1e-6, 2.5e-5), else adaptive (0.01, 0.5, 1, 100, 10k)
     const log_labels = values.map((value) => format_num(value, value < 1e-2 ? `.3~e` : ``))
     // near-coincident ticks fall through to the precision search below
     if (!labels_collide(values, log_labels)) return log_labels
   }
-
-  let labels = values.map((value) => format_num(value))
-  const resolution = tick_resolution_digits(values)
 
   const labels_with_precision = (precision: number, fixed = false): string[] =>
     values.map((value) =>
@@ -257,20 +258,21 @@ export const format_tick_values = (
       Number(/\.(?<precision>\d+)/u.exec(fmt)?.groups?.precision ?? DEFAULT_TICK_PRECISION),
     ),
   )
-  if (resolution.significant <= minimum_precision && !labels_collide(values, labels)) {
-    return labels
+  if (resolution.significant <= minimum_precision) {
+    const labels = values.map((value) => format_num(value))
+    if (!labels_collide(values, labels)) return labels
   }
-  const first_precision = Math.min(
+  let precision = Math.min(
     MAX_TICK_PRECISION,
     Math.max(minimum_precision + 1, resolution.significant),
   )
-  for (let precision = first_precision; precision <= MAX_TICK_PRECISION; precision++) {
-    labels = labels_with_precision(precision)
-    if (!labels_collide(values, labels)) break
+  let labels = labels_with_precision(precision)
+  while (precision < MAX_TICK_PRECISION && labels_collide(values, labels)) {
+    labels = labels_with_precision(++precision)
   }
   const first_decimals = Math.min(MAX_TICK_PRECISION, resolution.decimals)
-  for (let precision = first_decimals; precision <= MAX_TICK_PRECISION; precision++) {
-    const fixed_labels = labels_with_precision(precision, true)
+  for (let decimals = first_decimals; decimals <= MAX_TICK_PRECISION; decimals++) {
+    const fixed_labels = labels_with_precision(decimals, true)
     if (!labels_collide(values, fixed_labels)) {
       return longest_label(fixed_labels) < longest_label(labels) ? fixed_labels : labels
     }

@@ -186,6 +186,19 @@ describe(`compute_broadened_pattern`, () => {
 })
 
 describe(`broaden_peaks`, () => {
+  test.each([0.5, 2 ** -100])(
+    `retains a resolvable Gaussian tail at mixing fraction %s`,
+    (eta) => {
+      const sample = (shape: number) =>
+        broaden_peaks({ x: [0], y: [1] }, () => 1, shape, [0, 5], 5).y[1]
+      // At five FWHM the unit Gaussian still contributes when the Lorentzian fraction is tiny.
+      // Power-of-two weights make the expected scale of each component exact in f64.
+      const gaussian = sample(0)
+      expect(gaussian).toBeGreaterThan(0)
+      expect(sample(eta)).toBe((1 - eta) * gaussian + eta * sample(1))
+    },
+  )
+
   // Area normalisation and FWHM of each profile, through the public API. The Lorentzian
   // integral is the analytic (2/π) atan(40) of the ±20 FWHM window, the Gaussian's tails
   // are gone by then.

@@ -106,31 +106,58 @@ describe(`order_disordered_structure`, () => {
     expect(winners.size).toBeGreaterThan(1)
   })
 
-  test(`split partial sites keep their own labels and bonds and report as one site`, () => {
-    const input = crystal([
-      [[[`Fe`, 0.5]], origin],
-      [[[`Ni`, 0.5]], origin],
-      [[[`O`, 1]], center],
-    ])
-    input.properties = { bonds: [{ site_idx_1: 1, site_idx_2: 2, order: 2 }] }
-    const { structure, report } = order_disordered_structure(input, `2x2x2`, 3)
-    expect(structure.sites).toHaveLength(16)
-    for (const { species, label } of structure.sites.filter(
-      (site) => site.species[0].element !== `O`,
-    ))
-      expect(label).toMatch(species[0].element === `Fe` ? /^Fe0_/ : /^Ni1_/)
-    const bonds = structure.properties?.bonds ?? []
-    expect(bonds).toHaveLength(4)
-    for (const { site_idx_1, site_idx_2, order } of bonds) {
-      expect([
-        structure.sites[site_idx_1].species[0].element,
-        structure.sites[site_idx_2].species[0].element,
-        order,
-      ]).toEqual([`Ni`, `O`, 2])
-    }
-    expect(report.sites.map(({ source_site_indices }) => source_site_indices)).toEqual([
-      [0, 1],
-    ])
+  test.each([
+    { second: `Ni`, occu: [0.5, 0.5], counts: [4, 4] },
+    { second: `Fe`, occu: [0.25, 0.75], counts: [2, 6] },
+    { second: `Fe`, occu: [0, 0.5], counts: [0, 4] },
+  ] as const)(
+    `split Fe/$second at $occu keep their own labels and bonds and report as one site`,
+    ({ second, occu, counts }) => {
+      const input = crystal([
+        [[[`Fe`, occu[0]]], origin],
+        [[[second, occu[1]]], origin],
+        [[[`O`, 1]], center],
+      ])
+      input.properties = { bonds: [{ site_idx_1: 1, site_idx_2: 2, order: 2 }] }
+      const { structure, report } = order_disordered_structure(input, `2x2x2`, 3)
+      expect(structure.sites).toHaveLength(8 + counts[0] + counts[1])
+      for (const [idx, element] of [`Fe`, second].entries()) {
+        const source_copies = structure.sites.filter(({ label }) =>
+          label.startsWith(`${element}${idx}_`),
+        )
+        expect(source_copies.map(({ species }) => species[0].element)).toEqual(
+          Array(counts[idx]).fill(element),
+        )
+      }
+      const bonds = structure.properties?.bonds ?? []
+      expect(bonds).toHaveLength(counts[1])
+      for (const { site_idx_1, site_idx_2, order } of bonds) {
+        expect([
+          structure.sites[site_idx_1].label.split(`_`)[0],
+          structure.sites[site_idx_2].species[0].element,
+          order,
+        ]).toEqual([`${second}1`, `O`, 2])
+      }
+      expect(report.sites.map(({ source_site_indices }) => source_site_indices)).toEqual([
+        [0, 1],
+      ])
+      expect(report.sites[0].species).toHaveLength(second === `Fe` ? 1 : 2)
+    },
+  )
+
+  test(`near-full and trace split occupancies draw the same atoms as one mixed site`, () => {
+    const mixture: SpeciesInput[] = [
+      [`Fe`, 0.9995],
+      [`Ni`, 0.0005],
+    ]
+    const order = (sites: [SpeciesInput[], Vec3][]) =>
+      order_disordered_structure(crystal(sites), `20x10x10`, 7)
+    const split = order(mixture.map((entry) => [[entry], origin]))
+    const mixed = order([[mixture, origin]])
+    expect(split.structure.sites).toHaveLength(2000)
+    const atoms = ({ sites }: Crystal) => sites.map(({ species, xyz }) => ({ species, xyz }))
+    expect(atoms(split.structure)).toEqual(atoms(mixed.structure))
+    expect(split.report.sites[0].species).toEqual(mixed.report.sites[0].species)
   })
 
   test(`report gives requested vs realised fractions`, () => {

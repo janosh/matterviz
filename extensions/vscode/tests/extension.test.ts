@@ -400,6 +400,8 @@ describe(`MatterViz Extension`, () => {
     [`test.json`, false],
     [``, false],
   ])(`file reading: "%s" → base64:%s`, async (filename, is_base64) => {
+    const storage = Buffer.from(`[mock content]`)
+    mock_vscode.workspace.fs.readFile.mockResolvedValue(storage.subarray(1, -1))
     const content = is_base64 ? Buffer.from(`mock content`).toString(`base64`) : `mock content`
     expect(await read_file(`/test/${filename}`)).toEqual({ filename, is_base64, content })
   })

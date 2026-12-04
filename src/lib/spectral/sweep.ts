@@ -8,15 +8,11 @@ import { count_atoms_in_composition } from '#lib/composition/reduce.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import { normalize_band_grid, normalize_fermi_surface } from '#lib/fermi-surface/parse.ts'
 import type { BandGridData, FermiSurfaceData } from '#lib/fermi-surface/types.ts'
-import { add, create_lattice_converters, det_3x3, pbc_dist, scale } from '#lib/math.ts'
+import { create_lattice_converters, det_3x3, pbc_dist } from '#lib/math.ts'
 import type { LatticeConverters } from '#lib/math.ts'
-import type { Crystal, Pbc } from '#lib/structure/index.ts'
+import type { Crystal, Pbc, Site } from '#lib/structure/index.ts'
 import { get_element_counts } from '#lib/structure/density.ts'
-import {
-  merge_split_partial_sites,
-  OCCUPANCY_TOL,
-  single_element_occupancy,
-} from '#lib/structure/partial-occupancy.ts'
+import { merge_split_partial_sites } from '#lib/structure/partial-occupancy.ts'
 import { is_image_site } from '#lib/structure/site.ts'
 import { is_structure_like, structure_from_json } from '#lib/structure/parse.ts'
 import { is_crystal } from '#lib/structure/validation.ts'
@@ -203,15 +199,22 @@ export function volume_per_atom(structure: Crystal): number {
 // the input cell: [[3,0,0],[9.5,0.5,0],[0,0,10]] reaches 0.707 Å = |b − 3a| this way.
 const shortest_translation = (converters: LatticeConverters, pbc: Pbc): number => {
   const [vec_a, vec_b, vec_c] = converters.search_basis(pbc).lattice
-  const shifts = (axis: number) => (pbc[axis] ? [-2, -1, 0, 1, 2] : [0])
-  const lengths = shifts(0).flatMap((n_a) =>
-    shifts(1).flatMap((n_b) =>
-      shifts(2).map((n_c) =>
-        Math.hypot(...add(scale(vec_a, n_a), scale(vec_b, n_b), scale(vec_c, n_c))),
-      ),
-    ),
-  )
-  return Math.min(...lengths.filter((length) => length > 0))
+  const [max_a, max_b, max_c] = pbc.map((periodic) => (periodic ? 2 : 0))
+  let shortest = Infinity
+  for (let shift_a = 0; shift_a <= max_a; shift_a++) {
+    for (let shift_b = shift_a ? -max_b : 0; shift_b <= max_b; shift_b++) {
+      // Opposite translations have the same length. Skip the origin and count each pair once.
+      for (let shift_c = shift_a || shift_b ? -max_c : 1; shift_c <= max_c; shift_c++) {
+        const length = Math.hypot(
+          shift_a * vec_a[0] + shift_b * vec_b[0] + shift_c * vec_c[0],
+          shift_a * vec_a[1] + shift_b * vec_b[1] + shift_c * vec_c[1],
+          shift_a * vec_a[2] + shift_b * vec_b[2] + shift_c * vec_c[2],
+        )
+        shortest = Math.min(shortest, length)
+      }
+    }
+  }
+  return shortest
 }
 
 // Shortest distance between two sites (or a site and its own image) under the lattice's
@@ -224,10 +227,12 @@ export function min_pair_distance(
   const [elem_a, elem_b] = pair ?? []
   const { lattice } = structure
   // Split records at one partial site are alternative occupants, never a zero-distance pair.
-  const sites = structure.sites.some(
-    ({ species }) => single_element_occupancy(species) < 1 - OCCUPANCY_TOL,
-  )
-    ? merge_split_partial_sites(structure.sites).map(({ site }) => site)
+  const can_share_site = (site: Site) =>
+    site.species.reduce((sum, { occu }) => sum + occu, 0) < 1 && !is_image_site(site)
+  const sites = structure.sites.some(can_share_site)
+    ? merge_split_partial_sites(structure.sites, undefined, can_share_site).map(
+        ({ site }) => site,
+      )
     : structure.sites
   const occupied_indices = (element?: ElementSymbol) => {
     const indices: number[] = []
@@ -244,14 +249,14 @@ export function min_pair_distance(
   const indices_b = elem_a === elem_b ? indices_a : occupied_indices(elem_b)
   if (!indices_a.length || !indices_b.length) return undefined
   const converters = create_lattice_converters(lattice.matrix)
-  const self_image = shortest_translation(converters, lattice.pbc)
+  let self_image: number | undefined
   let shortest = Infinity
   for (const [pos_a, idx_a] of indices_a.entries()) {
     for (let pos_b = indices_a === indices_b ? pos_a : 0; pos_b < indices_b.length; pos_b++) {
       const idx_b = indices_b[pos_b]
       const dist =
         idx_a === idx_b
-          ? self_image
+          ? (self_image ??= shortest_translation(converters, lattice.pbc))
           : pbc_dist(
               sites[idx_a].xyz,
               sites[idx_b].xyz,

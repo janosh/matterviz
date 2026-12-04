@@ -77,6 +77,10 @@ test.each([
   [[1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4], undefined,
     [`1e-6`, `2e-6`, `5e-6`, `1e-5`, `2e-5`, `5e-5`, `1e-4`]],
   [[1, 10, 100, 1000, 10_000], undefined, [`1`, `10`, `100`, `1k`, `10k`]],
+  // A repeated tick contributes a zero gap for log spacing, even on a descending axis.
+  [[0.1, 0.0505, 0.0505, 0.001], undefined, [`0.1`, `0.0505`, `0.0505`, `1e-3`]],
+  [[0.1, 0.0505, 0.001], undefined, [`0.1`, `0.0505`, `0.001`]],
+  [[0.1, NaN, 0.001], undefined, [`0.1`, `NaN`, `0.001`]],
   // evenly spaced ticks over a wide range stay linear-formatted
   [[0, 2000, 4000, 6000], undefined, [`0`, `2k`, `4k`, `6k`]],
 ])(`format_tick_values(%j, %s) = %j`, (values, formatter, expected) => {
@@ -107,11 +111,20 @@ test.each([0.5, 1, 2, 5, 10, 25])(`tick labels near 1000 resolve a span of %s`, 
   }
 })
 
-test(`adaptive formatting handles large arrays of colliding labels`, () => {
-  const values = Array.from({ length: 150_000 }, (_, idx) => -1539 + (idx % 2))
+test.each([
+  [
+    [-1539, -1538],
+    [`−1539`, `−1538`],
+  ],
+  [
+    [1e-4, 1e-4, 1],
+    [`1e-4`, `1e-4`, `1`],
+  ],
+] as const)(`formats 150,000 ticks repeating %j`, (pattern, expected) => {
+  const values = Array.from({ length: 150_000 }, (_, idx) => pattern[idx % pattern.length])
   const labels = format_tick_values(values)
   expect(labels).toHaveLength(values.length)
-  expect(new Set(labels)).toEqual(new Set([`−1539`, `−1538`]))
+  expect(labels.every((label, idx) => label === expected[idx % expected.length])).toBe(true)
 })
 
 test(`symbol_names lists d3's fill-then-stroke symbols once each, symbol_map resolves them`, () => {

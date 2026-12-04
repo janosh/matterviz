@@ -111,16 +111,27 @@ test.each([`x`, `€`, `😀`])(
 )
 
 // Jupyter's contents API sends base64 as 76-column lines (Python's base64.encodebytes)
-test.each([false, true])(
-  `base64 padding (76-column wrapped: %s) does not push an exactly-at-limit file over the cap`,
-  async (wrapped) => {
+test.each([
+  [false, 0],
+  [true, 0],
+  [true, 1],
+] as const)(
+  `base64 size guard with wrapping=%s and %i bytes above the cap`,
+  async (wrapped, extra_bytes) => {
     // 100 MiB leaves one byte in the final base64 quartet (two padding characters).
-    const payload = `A`.repeat(Math.ceil(MAX_PARSE_BYTES / 3) * 4 - 2) + `==`
+    const padding = 2 - extra_bytes
+    const payload =
+      `A`.repeat(Math.ceil(MAX_PARSE_BYTES / 3) * 4 - padding) + `=`.repeat(padding)
     const content = wrapped ? `${payload.replaceAll(/.{76}/g, `$&\n`)}\n` : payload
     const context = make_context(content, Promise.resolve())
     context.contentsModel.format = `base64`
     const viewer = new_viewer(context)
     try {
+      if (extra_bytes) {
+        await vi.waitFor(() => expect(viewer.node.textContent).toContain(`above the`))
+        expect(parse_in_worker).not.toHaveBeenCalled()
+        return
+      }
       await vi.waitFor(() => expect(create_display).toHaveBeenCalledOnce())
       expect(parse_in_worker).toHaveBeenCalledExactlyOnceWith(
         content,

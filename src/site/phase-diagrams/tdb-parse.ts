@@ -231,57 +231,23 @@ export const is_real_element = (sym: string): boolean =>
 // Known element symbols for parsing concatenated system names (e.g., "CuMg" -> ["CU", "MG"])
 const KNOWN_ELEMENTS = new Set(ELEM_SYMBOLS.map((sym) => sym.toUpperCase()))
 
-// Extract element symbols from a concatenated string (e.g., "CuMg" -> ["CU", "MG"])
-// Returns null if the string doesn't fully match as element symbols
-// Uses backtracking to handle ambiguous cases (e.g., "NBR" -> ["N", "BR"] not ["NB", ?])
-function extract_elements_from_string(input: string): string[] | null {
-  const upper = input.toUpperCase()
-
-  function parse(idx: number): string[] | null {
-    if (idx >= upper.length) return []
-
-    // Try two-letter symbol first (prefer longer match)
-    if (idx + 1 < upper.length) {
-      const two_letter = upper.slice(idx, idx + 2)
-      if (KNOWN_ELEMENTS.has(two_letter)) {
-        const rest = parse(idx + 2)
-        if (rest !== null) return [two_letter, ...rest]
-      }
-    }
-
-    const one_letter = upper[idx]
-    if (KNOWN_ELEMENTS.has(one_letter)) {
-      const rest = parse(idx + 1)
-      if (rest !== null) return [one_letter, ...rest]
-    }
-
-    return null
-  }
-
-  const elements = parse(0)
-  return elements && elements.length >= 2 ? elements : null
-}
-
-// Normalize a system name string to canonical form (e.g., "cumg", "Cu-Mg", "CU_MG" -> "CU-MG")
+// Prefer the longest element that leaves a parseable suffix (NBR is N + BR, not NB + R).
 export function normalize_system_name(input: string): string {
-  if (!input) return ``
+  const upper = input.toUpperCase()
+  const parts = upper.split(/[-_]/).filter(Boolean)
+  if (parts.length >= 2) return parts.toSorted().join(`-`)
 
-  const delimiter_parts = input.split(/[-_]/).filter(Boolean)
-
-  let elements: string[]
-  if (delimiter_parts.length >= 2) {
-    // Has delimiter, normalize each part
-    elements = delimiter_parts.map((part) => part.toUpperCase())
-  } else {
-    // No delimiter, try to parse concatenated symbols
-    const parsed = extract_elements_from_string(input)
-    if (!parsed) {
-      // Couldn't parse as elements, return uppercased input as-is
-      return input.toUpperCase()
-    }
-    elements = parsed
+  const widths = new Uint8Array(upper.length + 1)
+  widths[upper.length] = 1 // The empty suffix is valid.
+  for (let idx = upper.length - 1; idx >= 0; idx--) {
+    if (widths[idx + 2] && KNOWN_ELEMENTS.has(upper.slice(idx, idx + 2))) widths[idx] = 2
+    else if (widths[idx + 1] && KNOWN_ELEMENTS.has(upper[idx])) widths[idx] = 1
   }
-
+  if (!widths[0]) return upper
+  const elements: string[] = []
+  for (let idx = 0; idx < upper.length; idx += widths[idx]) {
+    elements.push(upper.slice(idx, idx + widths[idx]))
+  }
   return elements.toSorted().join(`-`)
 }
 

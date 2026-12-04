@@ -35,6 +35,25 @@ const load_viewer = (): Promise<typeof viewer_module> =>
 // WASM memory on top of the string the model is already holding.
 export const MAX_PARSE_BYTES = 100 * 1024 * 1024
 
+// JupyterLab omits the byte count. Only measure it when the string could exceed the limit.
+function oversized_file_bytes(content: string, is_base64: boolean): number | undefined {
+  if (content.length * (is_base64 ? 0.75 : 3) <= MAX_PARSE_BYTES) return
+  let bytes = content.length
+  if (is_base64) {
+    // The contents API wraps base64 at 76 columns. Count separators without collecting
+    // a match per line, and stop once the remaining payload is guaranteed to fit.
+    let payload_chars = content.length
+    const separators = /[\s=]/g
+    while (separators.test(content)) {
+      if (--payload_chars * 0.75 <= MAX_PARSE_BYTES) return
+    }
+    bytes = Math.floor(payload_chars * 0.75)
+  } else if (/[^\p{ASCII}]/u.test(content)) {
+    bytes = new Blob([content]).size
+  }
+  return bytes > MAX_PARSE_BYTES ? bytes : undefined
+}
+
 const matterviz_icon = new LabIcon({
   name: `matterviz:file`,
   svgstr: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#616161" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="jp-icon3"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>`,
@@ -102,13 +121,8 @@ export class MatterVizViewer extends Widget {
     const filename = PathExt.basename(this.context.path)
     const is_base64 = this.context.contentsModel?.format === `base64`
     const content = this.context.model.toString()
-    // JupyterLab omits `size` from contentsModel. Text counts UTF-8 bytes; base64 counts
-    // only payload characters: the server wraps it in 76-column lines, and `=` pads.
-    const byte_size = is_base64
-      ? Math.floor(((content.length - (content.match(/[\s=]/g)?.length ?? 0)) * 3) / 4)
-      : new Blob([content]).size
-
-    if (byte_size > MAX_PARSE_BYTES) {
+    const byte_size = oversized_file_bytes(content, is_base64)
+    if (byte_size !== undefined) {
       const message = `File is ${format_bytes(byte_size)}, above the ${format_bytes(MAX_PARSE_BYTES)} viewer limit. Open it from a notebook instead, where the kernel parses it in Python rather than holding every byte in the browser.`
       await this.show_error(filename, message, generation)
       return
