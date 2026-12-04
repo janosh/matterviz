@@ -417,8 +417,10 @@
   const hdf5_leaf = (path: string): string => path.slice(path.lastIndexOf(`/`) + 1)
 
   type OpenedRun = Extract<OpenedMaterial, { type: `trajectory` }>
-  // A single structure (CIF, POSCAR, one-frame extXYZ, …) opens as a one-frame run, like a
-  // bare structure in JSON; other materials (band structures, phase diagrams, …) are refused
+  // A structure file (CIF, POSCAR, structure JSON, …) opens as a one-frame run, like a bare
+  // structure in trajectory JSON; other materials (band structures, phase diagrams, …) are
+  // refused. One-frame trajectory files (XYZ, XDATCAR, LAMMPS dumps) never get here: they
+  // parse as trajectories (single_frame_trajectories).
   const as_run = (opened: OpenedMaterial): OpenedRun => {
     if (opened.type === `trajectory`) return opened
     if (opened.type !== `structure`) {
@@ -513,6 +515,8 @@
     try {
       const opened = await open_material(material_source, {
         ...loading_options,
+        // a one-frame XYZ/XDATCAR/dump parses like the same file with more frames
+        single_frame_trajectories: true,
         hdf5_group_path,
         signal: controller.signal,
         on_progress,

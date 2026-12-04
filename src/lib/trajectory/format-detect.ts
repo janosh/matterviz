@@ -16,7 +16,7 @@ import { strip_compression_extensions } from '#lib/io/decompress.ts'
 import { has_ase_traj_magic, has_hdf5_magic, magic_head } from '#lib/io/is-binary.ts'
 import { is_lammps_data_content } from '#lib/structure/format-detect.ts'
 import { parse_leading_num } from '#lib/utils.ts'
-import { has_multiple_xyz_frames } from './helpers.ts'
+import { has_multiple_xyz_frames, starts_with_xyz_frame } from './helpers.ts'
 
 export const is_trajectory_filename = (filename: string): boolean => {
   const base_name = strip_compression_extensions(filename)
@@ -169,4 +169,16 @@ export function is_trajectory_file(filename: string, content?: string): boolean 
   // data file must not be claimed here just because its name carries a trajectory keyword
   if (/\.data$/i.test(base_name) && is_lammps_data_content(content)) return false
   return is_trajectory_filename(filename)
+}
+
+// One frame of a format open_trajectory reads (XYZ, XDATCAR, LAMMPS dump). The file viewer opens
+// it as a structure; the trajectory viewer reads it as the run it would be with more frames.
+// XDATCAR and dumps go by their header sniffers, not a bare marker (a CIF comment quoting
+// `Direct configuration=`); a hint-less XYZ frame must open the text. Sniffs a 64 KB head.
+export function is_single_frame_trajectory(filename: string, content: string): boolean {
+  const head = content.slice(0, 65_536)
+  if (FORMAT_PATTERNS.vasp(head, filename) || FORMAT_PATTERNS.lammpstrj(head, filename))
+    return true
+  const xyz_hint = xyz_ext_hint(filename)
+  return xyz_hint === true || (xyz_hint === null && starts_with_xyz_frame(head))
 }

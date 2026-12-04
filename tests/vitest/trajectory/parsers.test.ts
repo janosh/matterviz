@@ -32,6 +32,7 @@ import {
 import {
   FORMAT_PATTERNS,
   is_indexable_trajectory_filename,
+  is_single_frame_trajectory,
   is_trajectory_file,
 } from '#lib/trajectory/format-detect.ts'
 import { get_unsupported_format_message } from '#lib/trajectory/parse/index.ts'
@@ -925,6 +926,27 @@ describe(`VASP run output detection`, () => {
     [`XDATCAR_nvt.gz`, true, true], [`XDATCAR_md.json`, true, false], [`md.xyz`, true, true],
   ])(`is_trajectory_file(%s) -> %s, is_indexable_trajectory_filename -> %s`, (filename, is_traj, indexable) => {
     expect([is_trajectory_file(filename), is_indexable_trajectory_filename(filename)]).toEqual([is_traj, indexable])
+  })
+
+  // A file viewer opens one frame as a structure (is_trajectory_file); the trajectory viewer
+  // also reads one frame of a trajectory format as a run (is_single_frame_trajectory), but never
+  // a structure format: a 1-atom POSCAR ends in what reads as an XYZ frame, a stray marker in a
+  // CIF comment or notes is no XDATCAR or dump
+  const xyz_frame = `1\nProperties=species:S:1:pos:R:3 energy=-1\nFe 0 0 0\n`
+  const dump_frame = `ITEM: TIMESTEP\n0\nITEM: NUMBER OF ATOMS\n1\nITEM: BOX BOUNDS pp pp pp\n0 1\n0 1\n0 1\nITEM: ATOMS id type x y z\n1 1 0 0 0\n`
+  const cell = `1.0\n5.43 0 0\n0 5.43 0\n0 0 5.43\n`
+  // oxfmt-ignore
+  it.each([
+    [`one.extxyz`, false, true, xyz_frame],
+    [`two.xyz`, true, true, xyz_frame + xyz_frame],
+    [`8a3bf2c4`, false, true, xyz_frame], // a blob: URL basename gives no hint
+    [`md`, false, true, dump_frame],
+    [`Si_run`, false, true, `Si\n${cell}Si\n1\nDirect configuration=     1\n0 0 0\n`],
+    [`POSCAR`, false, false, `Cu\n${cell}Cu\n1\nDirect\n0 0 0\n`],
+    [`Si.cif`, false, false, `data_Si\n# from Direct configuration= 3\n_cell_length_a 5.43\n`],
+    [`notes`, false, false, `see ITEM: TIMESTEP in the LAMMPS docs\n`],
+  ])(`%s: is_trajectory_file %s, is_single_frame_trajectory %s`, (filename, multi, single, content) => {
+    expect([is_trajectory_file(filename, content), is_single_frame_trajectory(filename, content)]).toEqual([multi, single])
   })
 
   const modeling = `<?xml version="1.0"?>\n<modeling>\n<generator/>`

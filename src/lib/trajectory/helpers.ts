@@ -687,6 +687,12 @@ export function* iter_xyz_frames(
   return torn
 }
 
+// Whether an XYZ frame (complete or cut off by the end of `text`) opens the text, blank lines
+// aside. A file no name marks as XYZ is only taken for one when its first line is the atom
+// count: a POSCAR's trailing `1` / `Direct` / `0 0 0` reads as a frame further down.
+export const starts_with_xyz_frame = (text: string): boolean =>
+  iter_xyz_frames(new TextLines(text.trimStart())).next().value?.start === 0
+
 // Count XYZ frames, stopping early once `limit` frames are found (format sniffing only
 // needs to know whether there are at least two).
 export function count_xyz_frames(
