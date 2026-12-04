@@ -132,8 +132,8 @@ export function trapezoid_weights(grid: readonly number[]): number[] {
   return weights
 }
 
-// One ±4σ-windowed Gaussian local average Σ K·y / Σ K (contribution < 0.01% beyond). On an
-// ascending grid the window only moves forward, so two pointers bound the inner loop at O(n·w)
+// One ±4σ-windowed Gaussian local average Σ K·y / Σ K (contribution < 0.01% beyond). On
+// ordered grids the window only moves forward, so two pointers bound the inner loop at O(n·w)
 // not O(n²).
 function gaussian_pass(
   grid: readonly number[],
@@ -145,6 +145,8 @@ function gaussian_pass(
   const cutoff = 4 * sigma
   const inv_two_sigma_sq = 1 / (2 * sigma ** 2)
   const ascending = grid.every((value, idx) => idx === 0 || value >= grid[idx - 1])
+  const descending =
+    !ascending && grid.every((value, idx) => idx === 0 || value <= grid[idx - 1])
 
   let window_start = 0
   let window_end = 0
@@ -153,13 +155,16 @@ function gaussian_pass(
     if (ascending) {
       while (window_start < n_pts && center - grid[window_start] > cutoff) window_start++
       while (window_end < n_pts && grid[window_end] - center <= cutoff) window_end++
+    } else if (descending) {
+      while (window_start < n_pts && grid[window_start] - center > cutoff) window_start++
+      while (window_end < n_pts && center - grid[window_end] <= cutoff) window_end++
     } else window_end = n_pts
 
     let sum = 0
     let kernel_sum = 0
     for (let jdx = window_start; jdx < window_end; jdx++) {
       const delta = center - grid[jdx]
-      // Exact bounds on ascending grids; the fallback range is the whole array
+      // Exact bounds on ordered grids; the fallback range is the whole array
       if (Math.abs(delta) > cutoff) continue
       const kernel = Math.exp(-(delta ** 2) * inv_two_sigma_sq)
       sum += values[jdx] * kernel

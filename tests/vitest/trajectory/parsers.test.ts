@@ -1942,12 +1942,15 @@ describe(`XYZ`, () => {
   // Text header values (an ICSD id, a formula, ASE's config_type) are frame metadata and the
   // plot row's labels on every path, and trajectory export writes them back
   it(`keeps text header values as frame metadata and row labels`, async () => {
-    const config_type = `reference step 8 Lattice='2 0 0 0 2 0 0 0 2' pbc='F F F' Properties=old`
-    const comment = `config_type="${config_type}" ${occu_comment} step=52 icsd_id=icsd_000001 formula="Cr4 Te8 O22" constructor=ase note: free prose time=1,2 elapsed=0.5ps energy=nan E=-3`
+    const config_type = `reference "old" C:\\data step 8 Lattice='2 0 0 0 2 0 0 0 2' pbc='F F F' Properties=old`
+    const escaped = config_type.replaceAll(/["\\]/gu, `\\$&`)
+    const comment = `config_type="${escaped}" note=old\\ step=7 ${occu_comment} step=52 icsd_id=000001 sample-id='42-B' formula="Cr4 Te8 O22" constructor=ase by: free prose time=1,2 elapsed=0.5ps energy=nan E="-003"`
     const frame = xyz_frame([`Cr 0 0 0 1`], comment)
     // `constructor`: a key every object inherits is a key like any other
     const labels = {
-      icsd_id: `icsd_000001`,
+      icsd_id: `000001`,
+      'sample-id': `42-B`,
+      note: `old step=7`,
       formula: `Cr4 Te8 O22`,
       config_type,
       constructor: `ase`,
@@ -3040,10 +3043,25 @@ describe(`HDF5`, () => {
       extra(data, file.create_group(`steps`))
     })
 
+  const cube = (edge: number) => [edge, 0, 0, 0, edge, 0, 0, 0, edge]
+  it(`reads TorchSim energy and volume at the actual last sampled frame`, async () => {
+    const steps = Array.from({ length: 1002 }, (_unused, idx) => idx)
+    const buffer = await h_walk_h5(`torch-sim-endpoint`, steps, (data) => {
+      create_dataset(data, `energy`, steps, [steps.length])
+      const cells = steps.flatMap((idx) => cube(2 + (idx % 2)))
+      create_dataset(data, `cell`, cells, [steps.length, 3, 3])
+    })
+    const run = await open(buffer, `torch-sim.h5`)
+    expect(run.properties.rows.at(-1)).toEqual({
+      frame_number: 1001,
+      step: 1001,
+      properties: { energy: 1001, volume: 27 },
+    })
+  })
+
   // TorchSim writes an all-zero cell with pbc=false for non-periodic states (molecules): it
   // must not become a lattice (downstream inverts it and hits a singular matrix). A real cell
   // keeps its lattice whether periodic or decorative, per frame when the cell is dynamic.
-  const cube = (edge: number) => [edge, 0, 0, 0, edge, 0, 0, 0, edge]
   // oxfmt-ignore
   it.each([
     { label: `all-zero dynamic cell, pbc=false`, cells: [cube(0), cube(0)], pbc: [0, 0, 0],
@@ -3566,7 +3584,12 @@ describe(`HDF5`, () => {
     const interval = reference_checkpoint_interval(1500, checkpoint_bytes, budget_bytes)
     expect(interval).toBe(300)
     expect(Math.ceil(1500 / interval) * checkpoint_bytes).toBeLessThanOrEqual(budget_bytes)
-    const run = await open_replica(258)
+    const run = await open_replica(2000)
+    expect(run.properties.rows.at(-1)).toEqual({
+      frame_number: 1999,
+      step: 3998,
+      properties: { time_ps: 999.5, volume: 1000, energy: 2009, temperature: 2309 },
+    })
     for (const frame_idx of [255, 256, 257]) {
       const frame = await materialize_frame_result(run.read_frame(frame_idx))
       expect(frame.structure.sites.map(({ xyz }) => xyz)).toEqual(replica_xyz(frame_idx))

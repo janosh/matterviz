@@ -4,6 +4,7 @@ import * as math from '#lib/math.ts'
 import type { AnyStructure, Site } from '#lib/structure/index.ts'
 import { explicit_only } from '#lib/structure/bonding.ts'
 import { structure_to_cif_str } from '#lib/structure/export.ts'
+import { order_disordered_structure } from '#lib/structure/order-disorder.ts'
 import {
   detect_structure_type,
   normalize_fractional_coords,
@@ -2084,6 +2085,23 @@ describe(`optimade_to_structure`, () => {
     expect(site_species).toEqual(expected)
     expect(warn_spy.mock.calls).toEqual([warning ?? []].flat().map((text) => [text]))
     expect(result.properties).not.toHaveProperty(`assemblies`)
+  })
+
+  // oxfmt-ignore
+  it.each([
+    { sites_in_groups: [[0], [1]], group_probabilities: [0.5, 0.5], ordered_count: null },
+    { sites_in_groups: [[0, 1]], group_probabilities: [0.5], ordered_count: null },
+    { sites_in_groups: [[0]], group_probabilities: [0.5], ordered_count: 12 },
+    { sites_in_groups: [[0], [1]], group_probabilities: [1, 0], ordered_count: 8 },
+  ])(`orders assembly $sites_in_groups with probabilities $group_probabilities only when independent`, ({ ordered_count, ...assembly }) => {
+    const entry = optimade_structure_from(cubic_matrix(4), [[1, 0, 0], [2, 0, 0]])
+    entry.attributes.assemblies = [assembly]
+    const structure = optimade_to_structure(entry)
+    assert(`lattice` in structure)
+    expect(structure.properties?.optimade_correlated_assemblies).toBe(ordered_count === null || undefined)
+    const order = () => order_disordered_structure(structure, `8x1x1`, 7)
+    if (ordered_count === null) expect(order).toThrow(/correlated OPTIMADE assemblies/)
+    else expect(order().structure.sites).toHaveLength(ordered_count)
   })
 
   // Invalid site data throws instead of silently dropping atoms: a structure rendered with

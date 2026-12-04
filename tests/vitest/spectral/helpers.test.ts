@@ -283,8 +283,7 @@ describe(`gaussian_kernel_smooth`, () => {
     expect(gaussian_kernel_smooth(clustered, alternating, 0)).toBe(alternating) // sigma <= 0
   })
 
-  // The two-pointer window is only valid on an ascending grid; anything else falls back to
-  // scanning every point. Pin both to an unwindowed reference.
+  // Compare both ordered windows and the unordered scan to an unwindowed reference.
   const brute_force = (x_values: number[], y_values: number[], sigma: number): number[] =>
     x_values.map((center) => {
       const kernels = x_values.map((other) =>
@@ -298,15 +297,27 @@ describe(`gaussian_kernel_smooth`, () => {
   const grid = Array.from({ length: 60 }, (_, idx) => idx * 0.1)
   it.each([
     [`ascending`, grid],
-    // every non-monotonic grid takes the same unwindowed fallback
     [`descending`, grid.toReversed()],
+    [`descending with ties`, grid.map((_val, idx) => grid[Math.floor(idx / 2)]).toReversed()],
     [`with duplicates`, grid.map((val, idx) => (idx % 4 === 0 ? grid[0] : val))],
   ])(`matches an unwindowed reference on a %s grid`, (_label, x_values) => {
     const y_values = x_values.map((_, idx) => ((idx * 37) % 11) + 0.5)
     const expected = brute_force(x_values, y_values, 0.25)
     const smoothed = gaussian_kernel_smooth(x_values, y_values, 0.25)
-    const errors = smoothed.map((val, idx) => Math.abs(val - expected[idx]))
-    expect(Math.max(...errors)).toBeLessThan(1e-10)
+    expect(smoothed).toEqual(expected)
+  })
+
+  it(`visits a bounded window on a descending grid`, () => {
+    const descending = Array.from({ length: 500 }, (_, idx) => 500 - idx)
+    let reads = 0
+    const measured = new Proxy(descending, {
+      get(target, key) {
+        reads++
+        return Reflect.get(target, key)
+      },
+    })
+    expect(gaussian_kernel_smooth(measured, descending, 0.125)).toEqual(descending)
+    expect(reads).toBeLessThan(10 * descending.length)
   })
 })
 

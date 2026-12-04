@@ -8,7 +8,7 @@ const PARTIAL_OCCUPANCY_SLICE_GAP_RAD = 1e-3
 export const OCCUPANCY_TOL = 1e-3
 const NO_HIDDEN_ELEMENTS: ReadonlySet<string> = new Set()
 const MIN_PHI_LENGTH = 1e-4
-const MERGE_DISTANCE_TOLERANCE = 1e-8
+export const MERGE_DISTANCE_TOLERANCE = 1e-8
 // Bucket edge for the merge lookup, far wider than the tolerance so a group almost never sits
 // close enough to a face for a coincident partner to land in the next bucket along
 const MERGE_BUCKET_SIZE = MERGE_DISTANCE_TOLERANCE * 1e3
@@ -107,32 +107,14 @@ export const merge_split_partial_sites = (
     source_site_indices,
   })
   const render_sites: RenderSite[] = []
-  const groups = coincident_site_groups(sites, mergeable, (idx) =>
-    render_sites.push(make_render_site(idx, [idx])),
-  )
-  for (const indices of groups) {
-    const [representative_idx] = indices
-    const species = indices.length > 1 ? indices.flatMap((idx) => sites[idx].species) : null
-    const merged = species ? { ...sites[representative_idx], species } : undefined
-    render_sites.push(make_render_site(representative_idx, indices, merged))
-  }
-  return render_sites
-}
-
-// Group eligible sites by position in first-seen order. Rendering also needs the skipped sites.
-export const coincident_site_groups = (
-  sites: Site[],
-  eligible: (site: Site) => boolean,
-  on_ineligible?: (idx: number) => void,
-): number[][] => {
   const groups: number[][] = []
   // Register each group in every bucket touched by its tolerance radius for one lookup per site.
   const groups_by_bucket = new Map<string, number[]>()
   const bucket_of = (coord: number) => Math.round(coord / MERGE_BUCKET_SIZE)
   for (let site_idx = 0; site_idx < sites.length; site_idx++) {
     const site = sites[site_idx]
-    if (!eligible(site)) {
-      on_ineligible?.(site_idx)
+    if (!mergeable(site)) {
+      render_sites.push(make_render_site(site_idx, [site_idx]))
       continue
     }
     const [basis_x, basis_y, basis_z] = site.xyz.map(bucket_of)
@@ -158,7 +140,13 @@ export const coincident_site_groups = (
       }
     }
   }
-  return groups
+  for (const indices of groups) {
+    const [representative_idx] = indices
+    const species = indices.length > 1 ? indices.flatMap((idx) => sites[idx].species) : null
+    const merged = species ? { ...sites[representative_idx], species } : undefined
+    render_sites.push(make_render_site(representative_idx, indices, merged))
+  }
+  return render_sites
 }
 
 // Bond partners as coordination and bond-angle analysis count them: split partial sites that

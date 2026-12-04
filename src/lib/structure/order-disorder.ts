@@ -1,8 +1,9 @@
 import type { ElementSymbol } from '#lib/element/index.ts'
-import { mulberry32 } from '#lib/math.ts'
-import { remap_bonds_after_deletion } from './bonding.ts'
+import { type Vec3, add, create_frac_to_cart, mulberry32 } from '#lib/math.ts'
+import { remap_bonds_after_deletion, shift_bonds_for_moved_sites } from './bonding.ts'
 import type { Crystal, Site, Species } from './index.ts'
-import { coincident_site_groups, OCCUPANCY_TOL } from './partial-occupancy.ts'
+import { neighbor_query_cutoff } from './neighbor-list.ts'
+import { MERGE_DISTANCE_TOLERANCE, OCCUPANCY_TOL } from './partial-occupancy.ts'
 import { make_supercell, type SupercellScaling } from './supercell.ts'
 
 export type OrderedSpeciesReport = {
@@ -110,6 +111,50 @@ type SiteGroup = {
   picks: ({ source_idx: number; species: Species } | undefined)[]
 }
 
+function periodic_partial_site_groups(structure: Crystal) {
+  const { sites } = structure
+  // Exact duplicates have identical neighborhoods. Query each position only once to avoid
+  // materializing all pairs of coincident records.
+  const by_position = new Map<string, number[]>()
+  for (let idx = 0; idx < sites.length; idx++) {
+    const { species, xyz } = sites[idx]
+    if (species.length === 1 && (species[0].occu ?? 1) === 1) continue
+    const key = xyz.join(` `)
+    const group = by_position.get(key)
+    if (group) group.push(idx)
+    else by_position.set(key, [idx])
+  }
+  const positions = [...by_position.values()]
+  const shifts = new Map<number, Vec3>()
+  if (positions.length < 2) return { groups: positions, shifts }
+  const { offsets, neighbors, images } = neighbor_query_cutoff(
+    { ...structure, sites: positions.map(([idx]) => sites[idx]) },
+    MERGE_DISTANCE_TOLERANCE,
+    { unique_pairs: true, image_geometry: true },
+  )
+  const assigned = new Uint8Array(positions.length)
+  const groups: number[][] = []
+  for (const [center, members] of positions.entries()) {
+    if (assigned[center]) continue
+    assigned[center] = 1
+    for (let edge = offsets[center]; edge < offsets[center + 1]; edge++) {
+      const neighbor = neighbors[edge]
+      if (assigned[neighbor]) continue
+      assigned[neighbor] = 1
+      const shift: Vec3 = [images[3 * edge], images[3 * edge + 1], images[3 * edge + 2]]
+      const moved = shift.some(Boolean)
+      for (const idx of positions[neighbor]) {
+        members.push(idx)
+        if (moved) shifts.set(idx, shift)
+      }
+    }
+    groups.push(
+      members.length === 1 ? members : members.toSorted((left, right) => left - right),
+    )
+  }
+  return { groups, shifts }
+}
+
 // Pool species and vacancy quotas across equivalent sites, deal the images round-robin, and
 // shuffle within each site. A second draw assigns duplicate species to their split records.
 export function order_disordered_structure(
@@ -118,9 +163,33 @@ export function order_disordered_structure(
   seed: number,
 ): { structure: Crystal; report: OrderDisorderReport } {
   if (!Number.isInteger(seed)) throw new TypeError(`Seed must be an integer, got ${seed}`)
+  if (structure.properties?.optimade_correlated_assemblies === true)
+    throw new Error(
+      `Cannot order correlated OPTIMADE assemblies from marginal site occupancies; supply a structure with an explicit assembly configuration`,
+    )
   const { sites } = structure
   const n_sites = sites.length
-  const supercell = make_supercell(structure, scaling)
+  // Align each selected source with its group's unit-cell copy before tiling. The same
+  // translations must also move its bond endpoints to preserve their physical displacements.
+  const { groups: partial_groups, shifts } = periodic_partial_site_groups(structure)
+  let aligned = structure
+  if (shifts.size) {
+    const to_cart = create_frac_to_cart(structure.lattice.matrix)
+    const aligned_sites = sites.map((site, idx) => {
+      const shift = shifts.get(idx)
+      return shift
+        ? { ...site, abc: add(site.abc, shift), xyz: add(site.xyz, to_cart(shift)) }
+        : site
+    })
+    aligned = { ...structure, sites: aligned_sites }
+    const bonds = structure.properties?.bonds
+    if (bonds)
+      aligned.properties = {
+        ...structure.properties,
+        bonds: shift_bonds_for_moved_sites(bonds, (idx) => shifts.get(idx)),
+      }
+  }
+  const supercell = make_supercell(aligned, scaling)
   const n_images = n_sites === 0 ? 1 : supercell.sites.length / n_sites
   const rand = mulberry32(seed)
   const source_rand = mulberry32(~seed)
@@ -128,10 +197,7 @@ export function order_disordered_structure(
   const groups: SiteGroup[] = []
   const group_of = new Map<number, SiteGroup>()
   // Group trace occupants with their near-full partners before applying the occupancy tolerance.
-  for (const source_site_indices of coincident_site_groups(
-    sites,
-    ({ species }) => species.length !== 1 || (species[0].occu ?? 1) !== 1,
-  )) {
+  for (const source_site_indices of partial_groups) {
     const [site_idx] = source_site_indices
     if (source_site_indices.length === 1 && is_ordered_site(sites[site_idx])) continue
     const slots = site_species_slots(sites, source_site_indices)

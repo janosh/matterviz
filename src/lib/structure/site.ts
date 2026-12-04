@@ -174,6 +174,21 @@ export const make_site = (
 export const is_image_site = (site: Site | undefined): boolean =>
   site?.provenance?.image_of !== undefined
 
+// Remove viewer-generated copies, retaining real supercell sites. When filtering, record
+// each retained site's input index for highlighting in the original structure.
+export function without_image_sites(
+  structure: AnyStructure,
+  source_indices?: number[],
+): AnyStructure {
+  if (numeric_sites.has(structure) || !structure.sites.some(is_image_site)) return structure
+  const sites = structure.sites.filter((site, idx) => {
+    if (is_image_site(site)) return false
+    source_indices?.push(idx)
+    return true
+  })
+  return { ...structure, sites }
+}
+
 // Index of the site a PBC image copies; every other site is its own source
 export const get_image_source_idx = (site: Site | undefined, site_idx: number): number =>
   site?.provenance?.image_of ?? site_idx

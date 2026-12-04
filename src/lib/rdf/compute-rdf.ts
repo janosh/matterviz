@@ -3,7 +3,12 @@
 // N_a · N_b · V_shell / V (exact shell volume), so g(r) → 1 for an uncorrelated system.
 import { compute_lattice_params, is_valid_index, sorted_numbers } from '#lib/math.ts'
 import type { AnyStructure, Site } from '#lib/structure/index.ts'
-import { distance_bin, visit_neighbor_distances } from '#lib/structure/neighbor-list.ts'
+import {
+  distance_bin,
+  upper_triangle_row,
+  visit_neighbor_distances,
+} from '#lib/structure/neighbor-list.ts'
+import { without_image_sites } from '#lib/structure/site.ts'
 import { has_usable_lattice, lattice_unavailable_reason } from '#lib/structure/validation.ts'
 import type { RdfOptions, RdfPattern } from './index.ts'
 
@@ -17,8 +22,9 @@ const species_weights = (sites: Site[], element: string | undefined): Float64Arr
     ),
   )
 
-// Bound allocations: one radius grid and one n_bins-long histogram per ordered element pair.
+// The all-pair calculation holds both the packed counters and the returned curves.
 const MAX_RDF_BINS = 1_000_000
+const MAX_RDF_HISTOGRAM_BYTES = 128 * 1024 ** 2
 
 // Only the histogram grid is retained. Neighbours stream into it so wide cutoffs on large
 // frames never allocate pair lists, displacement vectors or per-contact bin indices. Takes any
@@ -47,7 +53,7 @@ function prepare_rdf(structure: AnyStructure, options: RdfOptions) {
     bin_size,
     volume,
     bin_of: (distance: number) => distance_bin(distance, bin_size, n_bins),
-    r: Array.from({ length: n_bins }, (_unused, idx) => (idx + 0.5) * bin_size),
+    make_radii: () => Array.from({ length: n_bins }, (_unused, idx) => (idx + 0.5) * bin_size),
   }
 }
 
@@ -81,15 +87,18 @@ export function first_shell(
 }
 
 function normalize_histogram(
-  { n_bins, bin_size, volume, r: radius }: ReturnType<typeof prepare_rdf>,
-  g_r: number[],
+  { n_bins, bin_size, volume }: ReturnType<typeof prepare_rdf>,
+  radius: number[],
+  counts: number[] | Float64Array,
   pair_weight: number,
   element_pair: [string, string] | undefined,
 ): RdfPattern {
-  if (pair_weight > 0) {
-    for (let idx = 0; idx < n_bins; idx++) {
-      g_r[idx] /= (pair_weight * shell_volume(radius[idx], bin_size)) / volume
-    }
+  const g_r = Array.isArray(counts) ? counts : Array<number>(n_bins)
+  for (let idx = 0; idx < n_bins; idx++) {
+    g_r[idx] =
+      pair_weight > 0
+        ? counts[idx] / ((pair_weight * shell_volume(radius[idx], bin_size)) / volume)
+        : counts[idx]
   }
   return { r: radius, g_r, element_pair }
 }
@@ -99,6 +108,7 @@ function normalize_histogram(
 export function compute_rdf(structure: AnyStructure, options: RdfOptions = {}): RdfPattern {
   const { center_species, neighbor_species } = options
   const prepared = prepare_rdf(structure, options)
+  structure = without_image_sites(structure)
   const center_weights = species_weights(structure.sites, center_species)
   const neighbor_weights = species_weights(structure.sites, neighbor_species)
   const g_r = Array<number>(prepared.n_bins).fill(0)
@@ -115,6 +125,7 @@ export function compute_rdf(structure: AnyStructure, options: RdfOptions = {}): 
     neighbor_weights.reduce((sum, occu) => sum + occu, 0)
   return normalize_histogram(
     prepared,
+    prepared.make_radii(),
     g_r,
     pair_weight,
     center_species && neighbor_species ? [center_species, neighbor_species] : undefined,
@@ -134,6 +145,8 @@ export function rdf_bin_sites(
 ): { site_indices: number[]; neighbor_indices: number[]; n_pairs: number } {
   const { bin_idx, element_pair } = options
   const prepared = prepare_rdf(structure, options)
+  const source_indices: number[] = []
+  structure = without_image_sites(structure, source_indices)
   if (!is_valid_index(bin_idx, prepared.n_bins)) {
     throw new Error(`bin_idx must be an integer in [0, ${prepared.n_bins}), got ${bin_idx}`)
   }
@@ -148,8 +161,8 @@ export function rdf_bin_sites(
     if (!center_weights[center] || !neighbor_weights[neighbor]) return
     if (prepared.bin_of(dist) !== bin_idx) return
     n_pairs++
-    centers.add(center)
-    neighbors.add(neighbor)
+    centers.add(source_indices[center] ?? center)
+    neighbors.add(source_indices[neighbor] ?? neighbor)
   })
   return {
     site_indices: sorted_numbers(centers),
@@ -173,15 +186,17 @@ export function rdf_bin_site_index(
 ): (bin_idx: number) => ReturnType<typeof rdf_bin_sites> {
   const { element_pair } = options
   const prepared = prepare_rdf(structure, options)
+  const source_indices: number[] = []
+  const cell = without_image_sites(structure, source_indices)
   const { n_bins } = prepared
-  const n_words = Math.ceil(structure.sites.length / 32)
+  const n_words = Math.ceil(cell.sites.length / 32)
   if (2 * Int32Array.BYTES_PER_ELEMENT * n_bins * n_words > MAX_RDF_BIN_INDEX_BYTES)
     return (bin_idx) => rdf_bin_sites(structure, { ...options, bin_idx })
   const [centers, neighbors] = [0, 1].map(() => new Int32Array(n_bins * n_words))
   const n_pairs = new Float64Array(n_bins)
-  const center_weights = species_weights(structure.sites, element_pair?.[0])
-  const neighbor_weights = species_weights(structure.sites, element_pair?.[1])
-  visit_neighbor_distances(structure, prepared, (center, neighbor, dist) => {
+  const center_weights = species_weights(cell.sites, element_pair?.[0])
+  const neighbor_weights = species_weights(cell.sites, element_pair?.[1])
+  visit_neighbor_distances(cell, prepared, (center, neighbor, dist) => {
     if (!center_weights[center] || !neighbor_weights[neighbor]) return
     const bin = prepared.bin_of(dist)
     if (bin < 0) return
@@ -196,7 +211,8 @@ export function rdf_bin_site_index(
       let word = bits[bin_idx * n_words + word_idx]
       while (word !== 0) {
         const low_bit = word & -word
-        sites.push(word_idx * 32 + 31 - Math.clz32(low_bit))
+        const idx = word_idx * 32 + 31 - Math.clz32(low_bit)
+        sites.push(source_indices[idx] ?? idx)
         word ^= low_bit
       }
     }
@@ -237,11 +253,20 @@ export function compute_all_pair_rdfs(
   options: PairRdfOptions = {},
 ): RdfPattern[] {
   const prepared = prepare_rdf(structure, options)
+  structure = without_image_sites(structure)
   const element_set = new Set<string>()
   for (const { species } of structure.sites) {
     for (const { element } of species) element_set.add(element)
   }
   const elements = [...element_set].toSorted()
+  const n_elements = elements.length
+  const n_pairs = (n_elements * (n_elements + 1)) / 2
+  const { n_bins, bin_size } = prepared
+  const bytes = (2 * n_pairs + 1) * n_bins * Float64Array.BYTES_PER_ELEMENT
+  if (bytes > MAX_RDF_HISTOGRAM_BYTES)
+    throw new RangeError(
+      `RDF histogram for ${n_pairs} pairs × ${n_bins} bins needs ${bytes} bytes, above the ${MAX_RDF_HISTOGRAM_BYTES}-byte limit`,
+    )
   const element_ids = new Map(elements.map((element, idx) => [element, idx]))
   const counts = new Float64Array(elements.length)
   const site_offsets = new Int32Array(structure.sites.length + 1)
@@ -272,15 +297,21 @@ export function compute_all_pair_rdfs(
     site_offsets[site_idx + 1] = species_ids.length
     if (site_offsets[site_idx + 1] - site_offsets[site_idx] > 1) ordered = false
   }
-  // (center element, neighbor element, bin); rows with center > neighbor are never read
-  const { n_bins, bin_size } = prepared
-  const n_elements = elements.length
-  const histogram = new Float64Array(n_elements * n_elements * n_bins)
+  // Store only the directed center <= neighbor counts used by the output.
+  const histogram = new Float64Array(n_pairs * n_bins)
   visit_neighbor_distances(
     structure,
     prepared,
     ordered
-      ? { kinds, weights, n_kinds: n_elements, bin_size, n_bins, counts: histogram }
+      ? {
+          kinds,
+          weights,
+          n_kinds: n_elements,
+          bin_size,
+          n_bins,
+          counts: histogram,
+          upper_triangle: true,
+        }
       : (center, neighbor, distance) => {
           const bin = prepared.bin_of(distance)
           if (bin < 0) return
@@ -298,20 +329,23 @@ export function compute_all_pair_rdfs(
             ) {
               const neighbor_species = species_ids[neighbor_slot]
               if (center_species <= neighbor_species) {
-                histogram[(center_species * n_elements + neighbor_species) * n_bins + bin] +=
-                  center_weight * site_weights[neighbor_slot]
+                histogram[
+                  upper_triangle_row(center_species, neighbor_species) * n_bins + bin
+                ] += center_weight * site_weights[neighbor_slot]
               }
             }
           }
         },
   )
+  const radii = prepared.make_radii()
   return elements.flatMap((el_a, idx_a) =>
     elements.slice(idx_a).map((el_b, offset) => {
       const idx_b = idx_a + offset
-      const row = (idx_a * n_elements + idx_b) * n_bins
+      const row = upper_triangle_row(idx_a, idx_b) * n_bins
       return normalize_histogram(
         prepared,
-        Array.from(histogram.subarray(row, row + n_bins)),
+        radii,
+        histogram.subarray(row, row + n_bins),
         counts[idx_a] * counts[idx_b],
         [el_a, el_b],
       )

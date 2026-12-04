@@ -531,11 +531,13 @@ const EXTXYZ_NAMED_COLUMN =
 
 // Free-text values can quote a previous frame's cell, step or column layout. Remove those
 // values before reading structural fields, keeping the quoted fields that define geometry.
-export const xyz_geometry_comment = (comment: string): string =>
-  comment.replaceAll(
-    /(?:^|\s)(?!(?:lattice|pbc|properties)\s*=)[A-Za-z_]\w*\s*[=:]\s*(?:"[^"]*"|'[^']*')/giu,
+export function xyz_geometry_comment(comment: string): string {
+  if (!/["'\\]/u.test(comment)) return comment
+  return comment.replaceAll(
+    /(?:^|\s)(?!(?:lattice|pbc|properties)\s*=)[A-Za-z_][\w-]*\s*[=:]\s*(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s\\]*(?:\\.[^\s\\]*)+)/giu,
     ` `,
   )
+}
 
 // Column layout an extXYZ comment line declares. Without a `Properties=` spec (plain XYZ)
 // `layout` is null and the caller falls back to the `symbol x y z` shape.

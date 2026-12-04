@@ -1588,9 +1588,10 @@ const optimade_lattice = ({
 const optimade_site_probabilities = (
   assemblies: OptimadeStructure[`attributes`][`assemblies`],
   n_sites: number,
-): Map<number, number> => {
+): { probabilities: Map<number, number>; correlated: boolean } => {
   const probabilities = new Map<number, number>()
-  if (!assemblies) return probabilities
+  let correlated = false
+  if (!assemblies) return { probabilities, correlated }
   if (!Array.isArray(assemblies))
     throw new TypeError(
       `OPTIMADE assemblies must be a list, got ${JSON.stringify(assemblies)}`,
@@ -1607,6 +1608,7 @@ const optimade_site_probabilities = (
       throw new Error(
         `${context} needs sites_in_groups and group_probabilities of equal length`,
       )
+    let variable_sites = 0
     for (const [group_idx, group] of sites_in_groups.entries()) {
       const probability = group_probabilities[group_idx]
       if (!is_finite_number(probability) || probability < 0)
@@ -1615,6 +1617,7 @@ const optimade_site_probabilities = (
         throw new TypeError(
           `${context} group ${display_idx(group_idx)} is not a list of sites`,
         )
+      if (probability > 0 && probability < 1) variable_sites += group.length
       for (const site_idx of group) {
         if (!Number.isInteger(site_idx) || site_idx < 0 || site_idx >= n_sites)
           throw new Error(`${context} lists site index ${site_idx} outside 0..${n_sites - 1}`)
@@ -1624,6 +1627,7 @@ const optimade_site_probabilities = (
         scales_sites ||= probability < 1
       }
     }
+    correlated ||= variable_sites > 1
     const prob_sum = group_probabilities.reduce((sum, prob) => sum + prob, 0)
     if (prob_sum > 1 + OCCUPANCY_TOL)
       parse_warn(`${context}: group probabilities sum to ${prob_sum} > 1; kept as written`)
@@ -1632,7 +1636,7 @@ const optimade_site_probabilities = (
     parse_warn(
       `OPTIMADE assemblies: each grouped site shows its marginal occupancy (concentration × group probability); which sites occur together is not shown`,
     )
-  return probabilities
+  return { probabilities, correlated }
 }
 
 // Convert an OPTIMADE structure entry to a Crystal (see optimade_lattice) or Molecule. An
@@ -1669,7 +1673,12 @@ export function optimade_to_structure(optimade: OptimadeStructure): AnyStructure
     ? cart_to_frac_with_fallback(lattice.matrix, { context: `OPTIMADE lattice` }).convert
     : null
 
-  const site_probabilities = optimade_site_probabilities(assemblies, positions.length)
+  const { probabilities, correlated } = optimade_site_probabilities(
+    assemblies,
+    positions.length,
+  )
+  // Source indices may be dropped below. Retain the constraint, without stale indices.
+  if (correlated) properties.optimade_correlated_assemblies = true
   const sites: Site[] = []
   let n_overfull = 0
   let n_empty = 0
@@ -1691,7 +1700,7 @@ export function optimade_to_structure(optimade: OptimadeStructure): AnyStructure
     }
     if (resolved.total > 1 + OCCUPANCY_TOL) n_overfull++
     has_dummy ||= resolved.has_dummy
-    const probability = site_probabilities.get(idx) ?? 1
+    const probability = probabilities.get(idx) ?? 1
     const site_species = resolved.species
       .map((entry) => ({ ...entry, occu: entry.occu * probability }))
       .filter(({ occu }) => occu > 0)

@@ -1,5 +1,5 @@
 import * as math from '#lib/math.ts'
-import type { Matrix3x3 } from '#lib/math.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import {
   compute_all_pair_rdfs,
   compute_rdf,
@@ -291,6 +291,12 @@ describe(`compute_all_pair_rdfs`, () => {
     [`K`, [0.6, 0.6, 0.6]],
     [`Al`, [0.8, 0.8, 0.8]],
   ])
+  test(`bounds packed counters and output together before allocating`, () => {
+    // At 600k bins the 15 counters and 15 output curves each fit separately.
+    expect(() => compute_all_pair_rdfs(five_species, { n_bins: 600_000 })).toThrow(
+      /15 pairs × 600000 bins needs 148800000 bytes/,
+    )
+  })
   test.each<[string, Crystal, [string, string][]]>([
     [`Lu-Al`, lu_al_structure, sorted_pairs(`Lu`, `Al`)],
     [`Pd`, pd_structure, [[`Pd`, `Pd`]]],
@@ -418,6 +424,18 @@ describe(`compute_all_pair_rdfs`, () => {
 describe(`rdf_bin_sites`, () => {
   const options = { cutoff: 8, n_bins: 80 }
 
+  test(`highlights original sites and counts both periodic contacts across a cell face`, () => {
+    const cell = make_crystal(4, [
+      [`Cu`, [0, 0, 0]],
+      [`O`, [0.5, 0, 0]],
+    ])
+    const image = { ...cell.sites[0], xyz: [4, 0, 0] as Vec3, provenance: { image_of: 1 } }
+    const structure = { ...cell, sites: [image, ...cell.sites] }
+    const opts = { cutoff: 2.5, n_bins: 5, element_pair: [`O`, `Cu`] as const }
+    const expected = { site_indices: [2], neighbor_indices: [1], n_pairs: 2 }
+    expect(rdf_bin_sites(structure, { ...opts, bin_idx: 4 })).toEqual(expected)
+    expect(rdf_bin_site_index(structure, opts)(4)).toEqual(expected)
+  })
   // Re-finding a bin's pairs with a search cut at that bin's upper edge must recover exactly
   // the contacts the full-cutoff histogram counted, in every bin (empty ones included).
   // Ordered structures carry unit occupancies, so counts are integers up to division round-off
@@ -459,7 +477,11 @@ describe(`rdf_bin_sites`, () => {
   // 1000 sites on 200k bins would take 51 MB of bitsets: past the budget each bin gets its own
   // search, the same answer for no retained memory
   test(`answers bins by per-bin searches when the bitsets exceed their budget`, () => {
-    const structure = make_supercell(make_rocksalt(ROCKSALT_A), [5, 5, 5])
+    const cell = make_supercell(make_rocksalt(ROCKSALT_A), [5, 5, 5])
+    const structure = {
+      ...cell,
+      sites: [{ ...cell.sites[0], provenance: { image_of: 1 } }, ...cell.sites],
+    }
     const fine = { cutoff: 4, n_bins: 200_000 }
     const before = process.memoryUsage().arrayBuffers
     const index = rdf_bin_site_index(structure, fine)
@@ -468,7 +490,8 @@ describe(`rdf_bin_sites`, () => {
     for (const bin_idx of [140_000, 140_001, 199_999]) {
       expect(index(bin_idx)).toEqual(rdf_bin_sites(structure, { ...fine, bin_idx }))
     }
-    expect(index(140_000).n_pairs).toBe(6 * structure.sites.length)
+    expect(index(140_000).n_pairs).toBe(6 * cell.sites.length)
+    expect(index(140_000).site_indices[0]).toBe(1)
     expect(() => index(200_000)).toThrow(`bin_idx must be an integer in [0, 200000)`)
   })
 

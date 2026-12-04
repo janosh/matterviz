@@ -623,6 +623,20 @@ describe(`Export functionality`, () => {
         ``,
       )
 
+      it(`unoccupied undecorated species leave the mixed-valence XYZ round trip unchanged`, () => {
+        const salt = structuredClone(mixed_valence)
+        salt.sites.push({
+          ...salt.sites[0],
+          xyz: [1, 0, 0],
+          species: [{ element: `O`, occu: 1, oxidation_state: -2 }],
+        })
+        const xyz = structure_to_xyz_str(salt)
+        const expected = salt.sites.map(({ species }) => [...species])
+        salt.sites[0].species.unshift({ element: `Fe`, occu: 0 })
+        expect(structure_to_xyz_str(salt)).toBe(xyz)
+        expect(parse_xyz(xyz).sites.map(({ species }) => species)).toEqual(expected)
+      })
+
       it(`CIF writes one row per species with its own occupancy`, () => {
         const atom_rows = structure_to_cif_str(disordered)
           .split(`\n`)

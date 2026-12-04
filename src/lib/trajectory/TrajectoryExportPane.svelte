@@ -354,8 +354,8 @@
             label: format.toUpperCase(),
             hint:
               format === `csv`
-                ? `One row per frame over frames ${range}: frame number, MD step, then every extracted property with its unit in the header`
-                : `Same per-frame numbers as the CSV, with a separate units map`,
+                ? `One row per frame over frames ${range}: frame number, MD step, then numeric properties with units and text labels`
+                : `Same per-frame properties and labels as the CSV, with a separate units map`,
             copy_text: () =>
               run_export(format.toUpperCase(), (signal) => serialize_table(format, signal)),
           },

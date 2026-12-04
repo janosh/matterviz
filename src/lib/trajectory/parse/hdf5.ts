@@ -755,13 +755,21 @@ const parse_torch_sim_datasets = (
       valid_frame_count,
       (frame_idx) => steps[frame_idx],
       (frame_indices, stride) => {
+        const read = (dataset: Dataset, path: string, width: number) =>
+          read_numeric_samples(
+            dataset,
+            path,
+            valid_frame_count,
+            width,
+            stride,
+            undefined,
+            frame_indices[0],
+          )
         const sampled_energy =
-          energy_dataset && energy_path
-            ? read_numeric_samples(energy_dataset, energy_path, valid_frame_count, 1, stride)
-            : null
+          energy_dataset && energy_path ? read(energy_dataset, energy_path, 1) : null
         const sampled_cells =
           cells_dataset && cell_path && dynamic_cells
-            ? read_numeric_samples(cells_dataset, cell_path, valid_frame_count, 9, stride)
+            ? read(cells_dataset, cell_path, 9)
             : null
         return frame_indices.map((_frame_number, sample_idx) => {
           const lattice = sampled_cells

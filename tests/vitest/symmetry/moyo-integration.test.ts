@@ -272,6 +272,7 @@ describe(`reference structures`, () => {
     await expect(analyze_structure_symmetry({ sites: [] }, {})).rejects.toThrow(
       /requires a periodic structure/,
     )
+    await expect(analyze_crystal(make_crystal(4, []))).rejects.toThrow(/at least one site/)
   })
 
   // moyo sees one label per distinct site composition, so a mixed site is never matched to a

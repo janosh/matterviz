@@ -231,7 +231,7 @@ function parse_extxyz_pbc(comment: string): Pbc | undefined {
 // bare value is consumed whole, so `Properties=species:S:1:pos:R:3` yields no colon pairs.
 // A bare value's trailing comma separates pairs (CP2K: `i =  5, time =  2.500, E = -17.1`)
 const EXTXYZ_PAIR_RE =
-  /(?:^|\s)(?<key>[A-Za-z_]\w*)\s*(?<sep>[=:])\s*(?:"(?<double>[^"]*)"|'(?<single>[^']*)'|(?<bare>\S+?),?(?=\s|$))/gu
+  /(?:^|\s)(?<key>[A-Za-z_][\w-]*)\s*(?<sep>[=:])\s*(?:"(?<double>(?:[^"\\]|\\.)*)"|'(?<single>(?:[^'\\]|\\.)*)'|(?<bare>(?:[^\s\\]|\\.)+?),?(?=\s|$))/gu
 
 // CP2K's header (MD adds `time = ...` between): `i` is the step, `E` the energy in Hartree
 const CP2K_COMMENT_RE = /^\s*i\s*=\s*\d+,\s*(?:time|E)\s*=/
@@ -276,12 +276,14 @@ export const ASE_3X3_KEYS = new Set([`stress`, `virial`])
 
 // A quoted multi-value payload as ASE reads it: a flat vector (9 values stay flat), a 3x3 key's
 // column-major matrix, or a `_JSON` vector (ASE's 1-vector, as plain `7` is a scalar) or matrix
-function comment_signal(raw: string, key: string): number[] | Matrix3x3 | undefined {
+function comment_signal(raw: string, key: string): string | number[] | Matrix3x3 | undefined {
   if (raw.startsWith(`_JSON `)) {
     const parsed: unknown = JSON.parse(raw.slice(`_JSON `.length))
     const is_vector =
       Array.isArray(parsed) && parsed.length > 0 && parsed.every(Number.isFinite)
-    return is_vector || is_finite_matrix3x3(parsed) ? parsed : undefined
+    return typeof parsed === `string` || is_vector || is_finite_matrix3x3(parsed)
+      ? parsed
+      : undefined
   }
   const values = raw.split(/[\s,]+/u).map(parse_float_token)
   if (!values.every(Number.isFinite)) return undefined
@@ -307,19 +309,32 @@ export function parse_xyz_comment_metadata(
   const properties: Record<string, number> = {}
   const flags: Record<string, boolean> = {}
   const signals: Record<string, number[] | number[][]> = {}
-  const labels: Record<string, string> = {}
+  const labels: Record<string, string> = Object.create(null)
   for (const { groups } of comment.matchAll(EXTXYZ_PAIR_RE)) {
     if (!groups?.key) continue
-    const quoted = groups.double ?? groups.single
-    const raw = quoted ?? groups.bare ?? ``
     const lower = groups.key.toLowerCase()
     if (RESERVED_COMMENT_KEY_RE.test(lower)) continue
+    const quoted = groups.double ?? groups.single
+    const escaped = quoted ?? groups.bare ?? ``
+    const raw = escaped.includes(`\\`)
+      ? escaped.replaceAll(/\\(?<char>.)/gu, `$<char>`)
+      : escaped
+    // Identifier fields carry text even when all digits. Keep zero padding and punctuation.
+    if (
+      groups.sep === `=` &&
+      (lower === `uid` ||
+        (/(?:^|[_-])(?:id|uid|uuid|identifier)$/u.test(lower) && !raw.startsWith(`_JSON `)))
+    ) {
+      labels[lower] ??= raw
+      continue
+    }
     const value = comment_scalar(raw)
     if (value === undefined) {
       // Not a scalar: a quoted multi-value payload is a vector or 3x3 matrix signal, under
       // `lower` like the scalars below: `Stress=` and `stress=` are one series
       const signal = quoted === undefined ? undefined : comment_signal(raw.trim(), lower)
-      if (signal) signals[lower] = signal
+      if (typeof signal === `string`) labels[lower] ??= signal
+      else if (signal) signals[lower] = signal
       // else text (`icsd_id=icsd_000001`, `formula="Cr4 Te8 O22"`, ASE's `config_type`),
       // only from `=` pairs: a `key: text` pair is as likely free prose (`written by: ...`)
       else if (groups.sep === `=` && is_text_label(raw) && !Object.hasOwn(labels, lower))
@@ -327,7 +342,9 @@ export function parse_xyz_comment_metadata(
       continue
     }
     // Lowercase, so `Free_Energy=` and `free_energy=` are one series, not two half-populated
-    const canonical = METADATA_KEY_ALIASES[lower] ?? lower
+    const canonical = Object.hasOwn(METADATA_KEY_ALIASES, lower)
+      ? METADATA_KEY_ALIASES[lower]
+      : lower
     // leftmost wins
     if (Object.hasOwn(properties, canonical) || Object.hasOwn(flags, canonical)) continue
     if (typeof value === `boolean`) flags[canonical] = value

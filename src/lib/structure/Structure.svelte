@@ -757,10 +757,15 @@
     )
   }
   // One seeded ordering of the input's disordered sites in a supercell, as an undoable edit
+  const ordering_reports = new WeakMap<AnyStructure, () => string>()
+  const ordering_report = $derived(
+    session.plain_input && ordering_reports.get(session.plain_input),
+  )
   const order_disorder = (scaling: string, seed: number): void => {
     const input = session.plain_input
     if (!input || !(`lattice` in input)) throw new Error(`Ordering needs a periodic crystal`)
     const { structure: ordered, report } = order_disordered_structure(input, scaling, seed)
+    ordering_reports.set(ordered, () => JSON.stringify({ seed, scaling, ...report }, null, 2))
     session.replace_structure(ordered)
     const { sites, n_vacancies, max_deviation } = report
     show_toast(
@@ -909,12 +914,13 @@
   // under a resting cursor fires pointerenter, and every consumer starts with a press or key.
   let symmetry_demanded = $state(false)
   let symmetry_wanted = $derived(
-    analyze_symmetry === true ||
-      (analyze_symmetry === `on-demand` &&
-        (symmetry_demanded ||
-          active_pane !== null ||
-          cell_type !== `original` ||
-          atom_color_config.mode === `wyckoff`)),
+    site_count(structure) > 0 &&
+      (analyze_symmetry === true ||
+        (analyze_symmetry === `on-demand` &&
+          (symmetry_demanded ||
+            active_pane !== null ||
+            cell_type !== `original` ||
+            atom_color_config.mode === `wyckoff`))),
   )
   // Read only by CellSelect, which shows for crystals alone
   let symmetry_analyzing = $derived(symmetry_wanted && !sym_data && !symmetry_error)
@@ -1548,7 +1554,7 @@
             {/if}
             <button onclick={tool_controller.clear}>Clear prediction</button>
           </p>{/if}
-        {#if has_scene_content}
+        {#if has_scene_content || ordering_report}
           <ViewerChrome
             {controls_config}
             bind:fullscreen
@@ -1712,6 +1718,7 @@
                 {persist_settings}
                 {controls_extra}
                 order_disorder={enable_order_disorder ? order_disorder : undefined}
+                {ordering_report}
               />
             {/if}
 

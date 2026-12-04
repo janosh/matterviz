@@ -151,6 +151,39 @@ describe(`order_disordered_structure`, () => {
     },
   )
 
+  test.each([`2x2x1`, `1 1 0, -1 1 0, 0 0 1`])(
+    `periodic split records keep their seeded positions, properties and bonds in a %s supercell`,
+    (scaling) => {
+      const input = crystal([
+        [[[`Fe`, 0.5]], origin],
+        [[[`Ni`, 0.5]], origin],
+        [[[`O`, 1]], center],
+      ])
+      input.lattice.pbc = [true, true, false]
+      input.sites[1].properties = { magmom: 2 }
+      input.properties = { bonds: [{ site_idx_1: 1, site_idx_2: 2, order: 2 }] }
+      const shifted = structuredClone(input)
+      shifted.sites[1].abc = [1, -2, 0]
+      shifted.sites[1].xyz = [4, -8, 0]
+      shifted.properties = {
+        bonds: [{ site_idx_1: 1, site_idx_2: 2, order: 2, cell_shift: [1, -2, 0] }],
+      }
+      for (const seed of [0, 7]) {
+        const order = (value: Crystal) => order_disordered_structure(value, scaling, seed)
+        const expected = order(input)
+        expect(expected.report.n_vacancies).toBe(0)
+        expect(order(shifted)).toEqual(expected)
+      }
+      // A sub-tolerance separation across the periodic face still denotes one position.
+      shifted.sites[1].abc[0] -= 1e-9
+      shifted.sites[1].xyz[0] -= 4e-9
+      expect(order_disordered_structure(shifted, scaling, 7).report.n_vacancies).toBe(0)
+      shifted.sites[1].abc[2] = 1
+      shifted.sites[1].xyz[2] = 4
+      expect(order_disordered_structure(shifted, scaling, 7).report.sites).toHaveLength(2)
+    },
+  )
+
   test(`near-full and trace split occupancies draw the same atoms as one mixed site`, () => {
     const mixture: SpeciesInput[] = [
       [`Fe`, 0.9995],

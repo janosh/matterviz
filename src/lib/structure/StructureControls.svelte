@@ -117,6 +117,7 @@
     toggle_props = {},
     controls_extra,
     order_disorder,
+    ordering_report,
     ...rest
   }: Omit<ComponentProps<typeof ControlPane>, `children`> & {
     controls_open?: boolean // Control pane state
@@ -160,6 +161,7 @@
     // Replaces the input with one ordered sampling of its disordered sites in a supercell;
     // the row shows only with this set and disordered sites present. Throws on bad input.
     order_disorder?: (scaling: string, seed: number) => void
+    ordering_report?: () => string
   } = $props()
 
   let controls_pane = $state<HTMLDivElement | null>(null)
@@ -303,18 +305,15 @@
     settings_import_status = { message, error }
   }
 
-  const { copied: copied_view_state, copy: copy_view_state_text } = create_clipboard_feedback(
-    1200,
-    (error) => {
-      console.error(`Failed to copy viewer settings to clipboard`, error)
-      set_status(`Clipboard access failed`, true)
-    },
-  )
+  const { copied, copy } = create_clipboard_feedback(1200, (error) => {
+    console.error(`Clipboard access failed`, error)
+    set_status(`Clipboard access failed`, true)
+  })
 
   const serialize_current_view_state = (): string =>
     serialize_structure_view_state(current_view_state)
   const copy_view_state = (): void =>
-    void copy_view_state_text(serialize_current_view_state(), `viewer-settings`)
+    void copy(serialize_current_view_state(), `viewer-settings`)
   const export_state = new FileExportState(() => `matterviz-view-settings`)
   const download_view_state = () =>
     export_state.run(async ({ filename, open }) =>
@@ -1646,6 +1645,15 @@
               <small class="control-error">{order_error}</small>
             {/if}
           {/if}
+          {#if ordering_report}
+            <button
+              type="button"
+              aria-label="Copy ordering report"
+              onclick={() => ordering_report && copy(ordering_report(), `ordering-report`)}
+            >
+              {copied.has(`ordering-report`) ? `Copied ✓` : `Copy ordering report`}
+            </button>
+          {/if}
         </SettingsSection>
       {/if}
     </SettingsGroup>
@@ -1850,7 +1858,7 @@
       <ExportDestination state={export_state} />
       <div class="settings-actions">
         <button type="button" onclick={copy_view_state} aria-label="Copy viewer settings JSON">
-          {copied_view_state.has(`viewer-settings`) ? `Copied ✓` : `Copy JSON`}
+          {copied.has(`viewer-settings`) ? `Copied ✓` : `Copy JSON`}
         </button>
         <button
           type="button"

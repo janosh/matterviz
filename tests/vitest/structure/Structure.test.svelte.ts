@@ -41,6 +41,7 @@ import type {
 import { structure_host_tool } from '#lib/structure/host-tool.svelte.ts'
 import { prediction_from_json, prediction_to_json } from '#lib/structure/prediction.ts'
 import { make_supercell } from '#lib/structure/supercell.ts'
+import { order_disordered_structure } from '#lib/structure/order-disorder.ts'
 import * as coordination from '#lib/coordination/compute-coordination.ts'
 import { compute_bonds, strategy_bonding_options } from '#lib/structure/bonding.ts'
 import * as bond_angles from '#lib/bond-angles/compute-bond-angles.ts'
@@ -1766,7 +1767,7 @@ test(`shows a dismissible symmetry warning when analysis fails`, async () => {
   expect(document.querySelector(`.symmetry-error`)).toBeNull()
 })
 
-test.each([`disabled`, `molecule`, `empty`, `unmounted`] as const)(
+test.each([`disabled`, `molecule`, `empty`, `vacant`, `unmounted`] as const)(
   `ignores a pending symmetry failure after becoming %s`,
   async (transition) => {
     vi.stubEnv(`VITEST`, ``)
@@ -1781,12 +1782,14 @@ test.each([`disabled`, `molecule`, `empty`, `unmounted`] as const)(
     if (transition === `disabled`) props.analyze_symmetry = false
     else if (transition === `molecule`) props.structure = { sites: structure.sites }
     else if (transition === `empty`) props.structure = undefined
+    else if (transition === `vacant`) props.structure = { ...structure, sites: [] }
     else for (const component of mounted.splice(0)) await unmount(component)
     flushSync()
     pending.reject(new Error(`stale symmetry result`))
     await tick()
     await tick()
     expect(error).not.toHaveBeenCalled()
+    expect(analyze).toHaveBeenCalledOnce()
     expect(analysis.sym_data).toBeNull()
     expect(document.querySelector(`.symmetry-error`)).toBeNull()
   },
@@ -2137,6 +2140,35 @@ test.each([
       expect(state.measure_mode).toBe(mode)
       expect(toggle.style.boxShadow).toBe(``)
     }
+  },
+)
+
+test.each([0.75, 0.01])(
+  `copies the ordering report for occupancy %s through undo and redo`,
+  async (occu) => {
+    const input = make_crystal(4, [{ element: `Cu`, abc: [0, 0, 0], occu }])
+    await mount_settled({
+      structure: input,
+      active_pane: `controls`,
+      measure_mode: `edit-atoms`,
+    })
+    const copy = `button[aria-label="Copy ordering report"]`
+    expect(document.querySelector(copy)).toBeNull()
+    const scaling = `2x1x2`
+    const seed = 7
+    set_aria_input(`Ordering supercell`, scaling)
+    set_aria_input(`Ordering seed`, String(seed))
+    await fire(doc_query(`[data-key="order_disorder"] button`))
+    const clipboard = vi.spyOn(navigator.clipboard, `writeText`).mockResolvedValue()
+    await fire(doc_query(copy))
+    const { report } = order_disordered_structure(input, scaling, seed)
+    const [[text]] = clipboard.mock.calls
+    expect(JSON.parse(text)).toEqual({ seed, scaling, ...report })
+    await press(`z`)
+    expect(document.querySelector(copy)).toBeNull()
+    await press(`z`, { ctrlKey: true, shiftKey: true })
+    await fire(doc_query(copy))
+    expect(clipboard.mock.calls).toEqual([[text], [text]])
   },
 )
 

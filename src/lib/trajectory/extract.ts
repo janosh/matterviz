@@ -66,6 +66,6 @@ export const frame_property_row = (
     properties: full_data_extractor(frame),
   }
   for (const [key, value] of Object.entries(frame.metadata ?? {}))
-    if (typeof value === `string`) (row.labels ??= {})[key] = value
+    if (typeof value === `string`) (row.labels ??= Object.create(null))[key] = value
   return row
 }

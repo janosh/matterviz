@@ -2,6 +2,7 @@
 // One structure's RDFs (compute_rdfs) via a small pool of persistent Web Workers (main-thread fallback
 // without Worker); the trajectory sweep in compute-trajectory-rdf.ts keeps one frame per worker
 // and RdfPlot one request per structure.
+import { without_image_sites } from '#lib/structure/site.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import { to_structure_id_payload } from '#lib/structure-id/worker-payload.ts'
 import { create_worker_client } from 'svelte-widgets/worker-client'
@@ -16,7 +17,8 @@ const create_rdf_client = () =>
     compute_sync: compute_rdfs,
     // Positions, lattice and species per site (see worker-payload.ts); site properties can
     // hold non-cloneable values and nothing in the histogram reads them
-    build_payload: (structure) => to_structure_id_payload(structure, true),
+    build_payload: (structure) =>
+      to_structure_id_payload(without_image_sites(structure), true),
   })
 
 // Frames are independent, so a sweep keeps several workers busy (sparing the main thread and

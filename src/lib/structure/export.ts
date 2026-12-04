@@ -71,11 +71,18 @@ export function create_structure_filename(
 // Shown by the export panes when XYZ export writes `occu` lines (HTML, see xyz_writes_occu)
 export const XYZ_DISORDER_NOTE = `XYZ writes each disordered or mixed-valence site as one line per species with an <code>occu</code> column: matterviz merges them back into one site, ASE, OVITO and VMD show stacked full atoms.`
 
+// Omit unoccupied species, except when they are the only records for a site.
+const xyz_species = (species: Site[`species`]): Site[`species`] => {
+  if (!species.some(({ occu }) => occu === 0)) return species
+  const present = species.filter(({ occu }) => occu !== 0)
+  return present.length ? present : species
+}
+
 // XYZ charges go in an `oxidation_state` column (ASE rejects pymatgen's `Fe2+` symbols), and
 // only when every species has one, as the CIF writer's oxidation loop does
 const xyz_writes_charges = ({ sites }: AnyStructure): boolean =>
   sites.every(({ species }) =>
-    species.every(({ oxidation_state }) => Number.isFinite(oxidation_state)),
+    xyz_species(species).every(({ oxidation_state }) => Number.isFinite(oxidation_state)),
   )
 
 // Whether XYZ export writes `occu` lines (see XYZ_DISORDER_NOTE): a disordered site is one
@@ -84,12 +91,14 @@ const xyz_writes_charges = ({ sites }: AnyStructure): boolean =>
 // Fe3+ 0.8) is kept as written too.
 export const xyz_writes_occu = (structure: AnyStructure): boolean => {
   const has_charges = xyz_writes_charges(structure)
-  return structure.sites.some(
-    (site) =>
-      is_disordered_site(site) ||
-      (has_charges && site.species.length > 1) ||
-      site.species.reduce((sum, { occu }) => sum + occu, 0) > 1 + OCCUPANCY_TOL,
-  )
+  return structure.sites.some((site) => {
+    const species = xyz_species(site.species)
+    return (
+      is_disordered_site({ species }) ||
+      (has_charges && species.length > 1) ||
+      species.reduce((sum, { occu }) => sum + occu, 0) > 1 + OCCUPANCY_TOL
+    )
+  })
 }
 
 // POSCAR holds one fully occupied element per site, so a disordered site has no faithful
@@ -391,10 +400,8 @@ export function structure_to_xyz_str(structure?: AnyStructure): string {
     for (const { key } of extra_columns)
       columns.push(...[site.properties[key]].flat().map(String))
     const tail = columns.length > 0 ? ` ${columns.join(` `)}` : ``
-    // zero-occupancy species have no line (the reader flags occu 0), unless they are all
-    const present = site.species.filter(({ occu }) => occu !== 0)
-    const all_species = present.length > 0 ? present : site.species
-    const written = has_occu ? all_species : site.species.slice(0, 1)
+    const all_species = xyz_species(site.species)
+    const written = has_occu ? all_species : all_species.slice(0, 1)
     for (const { element, occu, oxidation_state } of written) {
       const occu_col = has_occu ? ` ${occu ?? 1}` : ``
       const charge_col = has_charges ? ` ${oxidation_state}` : ``

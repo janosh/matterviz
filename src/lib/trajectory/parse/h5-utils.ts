@@ -122,16 +122,21 @@ export const lattice_from_values = (values: ArrayLike<number>, offset = 0): Matr
     ),
   )
 
-// Plot rows for at most ~1000 evenly spaced frames: the plot is sampled, never the run.
-// `read_properties` receives the sampled frame indices and the stride to read them with.
+// Read the regular plot sample in one batch, plus the endpoint if it falls between strides.
 export const sampled_property_rows = (
   n_frames: number,
   step_of: (frame_idx: number) => number,
   read_properties: (frame_indices: number[], stride: number) => Record<string, number>[],
 ): TrajectoryMetadata[] => {
+  if (!n_frames) return []
   const stride = Math.max(1, Math.ceil(n_frames / 1000))
   const frame_indices = sampled_indices(n_frames, stride)
   const properties = read_properties(frame_indices, stride)
+  const last = n_frames - 1
+  if (frame_indices.at(-1) !== last) {
+    properties.push(...read_properties([last], 1))
+    frame_indices.push(last)
+  }
   return frame_indices.map((frame_number, sample_idx) => ({
     frame_number,
     step: step_of(frame_number),
