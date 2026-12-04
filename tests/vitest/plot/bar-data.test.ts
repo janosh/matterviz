@@ -67,7 +67,7 @@ describe(`normalize_categorical`, () => {
     expect(internal_series[2].y).toEqual([NaN, NaN, 9])
   })
 
-  // errors follow their bars into category order; absent categories get 0, scalars stay
+  // Errors follow their bars into category order; absent categories have no uncertainty.
   test(`remaps y_error onto the category order`, () => {
     const categories = [`a`, `b`, `c`]
     const remapped = (y_error: BarSeries[`y_error`]) =>
@@ -76,10 +76,15 @@ describe(`normalize_categorical`, () => {
     expect(remapped([0.1, 0.2])).toEqual([0.2, 0, 0.1])
     expect(remapped({ lower: [0.1, 0.2], upper: 0.5 })).toEqual({
       lower: [0.2, 0, 0.1],
-      upper: 0.5,
+      upper: [0.5, 0, 0.5],
     })
-    expect(remapped(0.3)).toBe(0.3)
+    expect(remapped(0.3)).toEqual([0.3, 0, 0.3])
     expect(remapped(undefined)).toBeUndefined()
+    const { internal_series } = normalize_categorical(
+      [{ x: [`a`], y: [100], y_error: 2 }],
+      [`a`, `missing`],
+    )
+    expect(auto_ranges(internal_series, { axes: { y: { nice: false } } }).y).toEqual([0, 102])
   })
 
   // oxfmt-ignore

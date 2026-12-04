@@ -214,15 +214,25 @@ export const count_elements = (elements: readonly string[]): Record<string, numb
 
 // CIF2 and mmCIF spell data names with a dot after the category (`_atom_site.fract_x`,
 // `_cell.length_a`): the same names as the CIF1 underscore spelling every reader matches,
-// so both parsers rewrite a line-leading name to it first
-export const normalize_cif_names = (lines: readonly string[]): string[] =>
-  lines.map((line) => line.replace(/^(?<name>[ \t]*_[^\s.]+)\./, `$<name>_`))
+// so both parsers rewrite a line-leading name to it first. Represent a semicolon text
+// field by its opening delimiter alone: examples in prose can contain any crystallographic
+// tag, loop or data block and must never become part of the parsed structure.
+export const cif_lines = (content: string): string[] => {
+  let in_text_field = false
+  return content.split(/\r?\n/).map((line) => {
+    if (line.startsWith(`;`)) {
+      in_text_field = !in_text_field
+      return in_text_field ? `;` : ``
+    }
+    return in_text_field ? `` : line.replace(/^(?<name>[ \t]*_[^\s.]+)\./, `$<name>_`)
+  })
+}
 
 // A blank or `#` comment line, which CIF allows anywhere whitespace is
 export const is_cif_blank_or_comment = (trimmed: string): boolean =>
   trimmed === `` || trimmed.startsWith(`#`)
 
-// Key-value cell parameters (`_cell_length_a 5.43(2)`, from normalize_cif_names lines; never
+// Key-value cell parameters (`_cell_length_a 5.43(2)`, from cif_lines; never
 // looped). Tags match a line's whole first token case-insensitively, so an uncertainty tag
 // (`_cell_length_a_su`/`_esd`, which some writers emit first) cannot shadow the value. A bare
 // tag takes its value from the next non-comment line, as CIF allows. Returns [a, b, c, alpha,
@@ -548,13 +558,8 @@ export const is_cif_loop_header = (line: string): boolean => /^\s*loop_\s*$/i.te
 export const cif_block_ids = (lines: readonly string[]): number[] => {
   const block_ids: number[] = []
   let block_id = 0
-  let in_text_field = false
   for (const line of lines) {
-    // A text field opens and closes ONLY on a `;` in column 1, so test the raw line: an
-    // indented `  ;` is content, and trimming would end the field early.
-    if (in_text_field) in_text_field = !line.startsWith(`;`)
-    else if (line.startsWith(`;`)) in_text_field = true
-    else if (is_cif_data_header(line)) block_id++
+    if (is_cif_data_header(line)) block_id++
     block_ids.push(block_id)
   }
   return block_ids

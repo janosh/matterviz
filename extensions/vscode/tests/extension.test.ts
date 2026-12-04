@@ -387,7 +387,8 @@ describe(`MatterViz Extension`, () => {
   const fire_event = (
     listener: { mock: { calls: unknown[][] } },
     event: unknown = undefined,
-  ): void => (listener.mock.calls[0][0] as (event: unknown) => void)(event)
+  ): void | Promise<void> =>
+    (listener.mock.calls[0][0] as (event: unknown) => void | Promise<void>)(event)
 
   test.each([
     [`test.gz`, true],
@@ -584,14 +585,14 @@ describe(`MatterViz Extension`, () => {
       // a load in progress stays in active_runs (a failed one would drop out)
       mock_vscode.workspace.fs.readFile.mockImplementation(() => new Promise(() => {}))
       const panel = await render_file(file_path)
-      fire_event(mock_file_system_watcher.onDidChange)
+      const updating = fire_event(mock_file_system_watcher.onDidChange)
       if (closes) fire_event(panel.onDidDispose) // while the changed file is read
-      await vi.waitFor(() =>
-        expect(panel.webview.postMessage).toHaveBeenCalledWith(
-          expect.objectContaining({ command: `fileUpdated` }),
-        ),
-      )
+      await updating
+      const updated = expect.objectContaining({ command: `fileUpdated` })
+      if (closes) expect(panel.webview.postMessage).not.toHaveBeenCalledWith(updated)
+      else expect(panel.webview.postMessage).toHaveBeenCalledWith(updated)
       expect(active_runs.has(file_path)).toBe(!closes)
+      if (!closes) fire_event(panel.onDidDispose)
     },
   )
 
@@ -1440,6 +1441,33 @@ describe(`MatterViz Extension`, () => {
     })
 
     describe(`file change notifications`, () => {
+      test.each([`new revision`, `deletion`, `panel close`])(
+        `discards an in-flight read after %s`,
+        async (event) => {
+          const panel = await render_file(`/test/file.cif`)
+          const pending = Promise.withResolvers<Uint8Array>()
+          const read_file = mock_vscode.workspace.fs.readFile.mockClear()
+          read_file.mockReturnValueOnce(pending.promise)
+          const updating = fire_event(mock_file_system_watcher.onDidChange)
+          await vi.waitFor(() => expect(read_file).toHaveBeenCalledOnce())
+          if (event === `new revision`) {
+            fire_event(mock_file_system_watcher.onDidChange)
+            await vi.waitFor(() =>
+              expect(panel.webview.postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({ command: `fileUpdated` }),
+              ),
+            )
+          } else if (event === `deletion`) fire_event(mock_file_system_watcher.onDidDelete)
+          else fire_event(panel.onDidDispose)
+
+          pending.resolve(Buffer.from(`stale`))
+          await updating
+          expect(panel.webview.postMessage).not.toHaveBeenCalledWith(
+            expect.objectContaining({ data: expect.objectContaining({ content: `stale` }) }),
+          )
+        },
+      )
+
       test.each([
         {
           label: `change`,

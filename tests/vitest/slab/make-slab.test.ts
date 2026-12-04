@@ -201,6 +201,16 @@ describe(`lattice basis`, () => {
     expect(multiplicity).toBe(1)
   })
 
+  test(`a translation exchanging Fe2+ and Fe3+ does not shrink the surface cell`, () => {
+    const mixed_valence = make_crystal(5, [
+      [`Fe`, [0, 0, 0], 2],
+      [`Fe`, [0.5, 0, 0], 3],
+    ])
+    const { crystal, in_plane_index } = make_oriented_bulk(mixed_valence, [0, 0, 1])
+    expect(in_plane_index).toBe(1)
+    expect(crystal.sites.map(({ species }) => species[0].oxidation_state)).toEqual([2, 3])
+  })
+
   // oxfmt-ignore
   const shrink: [Vec3, number][] = [[[1, 1, 1], 4], [[1, 0, 0], 2], [[1, 1, 0], 2]]
   test.each(shrink)(`fcc (%s) in-plane primitive cell shrinks %ix`, (miller, index) => {

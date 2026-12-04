@@ -55,7 +55,7 @@
     get_structure_vector_keys,
     RESET_VIEW_TITLE,
     group_vector_keys,
-    vector_palette_color,
+    VECTOR_PALETTE,
   } from '#lib/structure/index.ts'
   import type { ElementSymbol } from '#lib/element/index.ts'
   import type { AtomColorConfig } from '#lib/structure/atom-properties.ts'
@@ -1276,7 +1276,7 @@
         <SettingsSection title="Visibility" layout="grid" {...sections.visibility}>
           <div class="toggle-grid">
             {@render setting_rows(visibility_rows)}
-            {#each vector_groups as { category, keys, label } (category)}
+            {#each vector_groups as { category, keys, label }, group_idx (category)}
               {@const group_visible = keys.some(is_key_visible)}
               {@const color = scene_props.vector_configs?.[keys[0]]?.color}
               {@const description = `Visibility and color of ${label} vectors${keys.length > 1 ? ` (${keys.length} components)` : ``}`}
@@ -1290,7 +1290,7 @@
                   class="swatch"
                   type="color"
                   aria-label={`${label} color`}
-                  value={color ?? vector_palette_color(available_vector_keys, keys[0])}
+                  value={color ?? VECTOR_PALETTE[group_idx % VECTOR_PALETTE.length]}
                   onchange={(evt) =>
                     update_vector_configs(keys, { color: evt.currentTarget.value })}
                 />

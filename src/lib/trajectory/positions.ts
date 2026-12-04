@@ -3,7 +3,11 @@
 // Worker bundles can import them without dragging a component in.
 import { fft_in_place, next_power_of_two } from '#lib/fft.ts'
 import type { LatticeConverters, Matrix3x3, Vec3 } from '#lib/math.ts'
-import { create_lattice_converters, min_image_displacement_into } from '#lib/math.ts'
+import {
+  create_lattice_converters,
+  min_image_displacement_into,
+  same_values,
+} from '#lib/math.ts'
 import type { Pbc } from '#lib/structure/index.ts'
 import type { TrajectoryPositionStream } from './index.ts'
 
@@ -145,11 +149,41 @@ export function unwrap_flat_positions(
 const is_diagonal = ([[, ab, ac], [ba, , bc], [ca, cb]]: Matrix3x3): boolean =>
   ab === 0 && ac === 0 && ba === 0 && bc === 0 && ca === 0 && cb === 0
 
+// Frame cells are mutable: callers can replace a matrix or edit one of its rows in place.
+// Check each shared matrix only once, including on trajectories using one fixed cell.
+function snapshot_cells(cells: (Matrix3x3 | null)[]) {
+  const order = cells.slice()
+  const values = new Map<Matrix3x3, number[]>()
+  for (const cell of cells) {
+    if (cell && !values.has(cell)) values.set(cell, cell.flat())
+  }
+  return (current: (Matrix3x3 | null)[]) => {
+    if (!same_values(current, order)) return false
+    for (const [cell, snapshot] of values) {
+      for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 3; col++) {
+          if (cell[row][col] !== snapshot[3 * row + col]) return false
+        }
+      }
+    }
+    return true
+  }
+}
+
 // Unwrapping allocates a second copy of the whole trajectory, so it must not rerun every
 // time the playhead moves or another reader (MSD, VACF, trails) gets the same sweep. Keyed on
-// the position buffer, which consumers share inside their own stream objects (each holds its
-// sweep's cells too): a new sweep gets a fresh unwrap, collectable with its buffer.
-const unwrap_cache = new WeakMap<Float64Array, Float64Array>()
+// the position buffer shared by readers, with the layout, cells and periodic axes used for
+// the last calculation. Retain at most one trajectory-sized result per buffer.
+const unwrap_cache = new WeakMap<
+  Float64Array,
+  {
+    coords: Float64Array
+    cells_match: ReturnType<typeof snapshot_cells>
+    pbc: Pbc
+    n_atoms: number
+    n_frames: number
+  }
+>()
 
 // Unwrapped coordinates of a stream, or the stream's own BY IDENTITY when nothing was ever
 // folded (no lattice) or the parser already unwrapped them (LAMMPS xu/yu/zu) - re-applying
@@ -160,19 +194,26 @@ export const unwrapped_positions_of = (
   stream: TrajectoryPositionStream,
 ): { coords: Float64Array; unwrapped: boolean } => {
   const { positions, n_frames, n_atoms, lattice_matrices, coords_unwrapped, pbc } = stream
-  const has_lattice = Boolean(lattice_matrices?.some((matrix) => matrix != null))
-  if (coords_unwrapped || !has_lattice) return { coords: positions, unwrapped: false }
-  let coords = unwrap_cache.get(positions)
-  if (!coords) {
-    coords = unwrap_flat_positions(
-      positions,
-      n_frames,
-      n_atoms,
-      lattice_matrices,
-      pbc ?? [true, true, true],
-    )
-    unwrap_cache.set(positions, coords)
-  }
+  if (coords_unwrapped || !lattice_matrices || (pbc && !pbc.some(Boolean)))
+    return { coords: positions, unwrapped: false }
+  const axes: Pbc = pbc ?? [true, true, true]
+  const cached = unwrap_cache.get(positions)
+  if (
+    cached?.n_atoms === n_atoms &&
+    cached.n_frames === n_frames &&
+    same_values(cached.pbc, axes) &&
+    cached.cells_match(lattice_matrices)
+  )
+    return { coords: cached.coords, unwrapped: true }
+  if (!lattice_matrices.some(Boolean)) return { coords: positions, unwrapped: false }
+  const coords = unwrap_flat_positions(positions, n_frames, n_atoms, lattice_matrices, axes)
+  unwrap_cache.set(positions, {
+    coords,
+    cells_match: snapshot_cells(lattice_matrices),
+    pbc: [...axes],
+    n_atoms,
+    n_frames,
+  })
   return { coords, unwrapped: true }
 }
 
@@ -225,8 +266,8 @@ export function resolve_lag_time_unit(
   time_unit: string | undefined,
   unit_example: string,
 ): string {
-  if (delta_time !== undefined && !(delta_time > 0)) {
-    throw new Error(`${analysis_name}: dt must be positive, got ${delta_time}`)
+  if (delta_time !== undefined && (!Number.isFinite(delta_time) || delta_time <= 0)) {
+    throw new Error(`${analysis_name}: dt must be positive and finite, got ${delta_time}`)
   }
   if (delta_time !== undefined && !time_unit) {
     throw new Error(

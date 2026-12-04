@@ -222,12 +222,9 @@ export function order_disordered_structure(
   }
   if (groups.length === 0) return { structure: supercell, report }
 
-  // per input site: its group if it is the site whose position the group's images take, null
-  // if another site of the group holds it, undefined for an ordered site
-  const group_of = new Map<number, SiteGroup | null>()
+  const group_of = new Map<number, SiteGroup>()
   for (const group of groups) {
-    for (const source_idx of group.source_site_indices) group_of.set(source_idx, null)
-    group_of.set(group.site_idx, group)
+    for (const source_idx of group.source_site_indices) group_of.set(source_idx, group)
   }
   // make_supercell writes copy after copy of the input sites, so supercell site k is copy
   // floor(k / n_sites) of input site k % n_sites (its provenance says so for real tilings)
@@ -240,18 +237,16 @@ export function order_disordered_structure(
     if (supercell !== structure && tiled_from !== site_idx)
       throw new Error(`Supercell site ${super_idx} tiles site ${tiled_from}, not ${site_idx}`)
     const group = group_of.get(site_idx)
-    if (group === undefined) new_sites.push(super_site)
-    else if (group === null || group.picks[copy_idx] === -1) removed.add(super_idx)
-    else {
-      const { element, oxidation_state, source_idx } = group.slots[group.picks[copy_idx]]
-      const source_copy = supercell.sites[copy_idx * n_sites + source_idx]
-      const species: Species = {
-        element,
-        occu: 1,
-        ...(oxidation_state !== undefined && { oxidation_state }),
-      }
-      new_sites.push({ ...source_copy, species: [species] })
+    if (!group) {
+      new_sites.push(super_site)
+      continue
     }
+    // Keep the chosen source in its own slot so its explicit bonds survive reindexing.
+    const slot = group.slots[group.picks[copy_idx]]
+    if (slot?.source_idx === site_idx) {
+      const { source_idx: _source, ...species } = slot
+      new_sites.push({ ...super_site, species: [{ ...species, occu: 1 }] })
+    } else removed.add(super_idx)
   }
   const bonds = supercell.properties?.bonds
   const ordered: Crystal = {

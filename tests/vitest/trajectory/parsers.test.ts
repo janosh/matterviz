@@ -1959,13 +1959,14 @@ describe(`XYZ`, () => {
   // Text header values (an ICSD id, a formula, ASE's config_type) are frame metadata and the
   // plot row's labels on every path, and trajectory export writes them back
   it(`keeps text header values as frame metadata and row labels`, async () => {
-    const comment = `${occu_comment} icsd_id=icsd_000001 formula="Cr4 Te8 O22" config_type='bulk' constructor=ase note: free prose time=1,2 elapsed=0.5ps energy=nan E=-3`
+    const config_type = `reference step 8 Lattice='2 0 0 0 2 0 0 0 2' pbc='F F F' Properties=old`
+    const comment = `config_type="${config_type}" ${occu_comment} step=52 icsd_id=icsd_000001 formula="Cr4 Te8 O22" constructor=ase note: free prose time=1,2 elapsed=0.5ps energy=nan E=-3`
     const frame = xyz_frame([`Cr 0 0 0 1`], comment)
     // `constructor`: a key every object inherits is a key like any other
     const labels = {
       icsd_id: `icsd_000001`,
       formula: `Cr4 Te8 O22`,
-      config_type: `bulk`,
+      config_type,
       constructor: `ase`,
     }
     for (const index_above_bytes of [Infinity, 0]) {
@@ -1973,6 +1974,8 @@ describe(`XYZ`, () => {
       await run.properties.done
       expect(run.properties.rows.map((row) => row.labels)).toEqual([labels, labels])
       const [decoded] = await frames_of(run)
+      expect(decoded.step).toBe(52)
+      expect(lattice_of(decoded)).toMatchObject({ pbc: [true, true, true], a: 5 })
       expect(decoded.metadata).toMatchObject({ ...labels, energy: -3 })
       // a broken or unit-suffixed number is no label (frame_atom_batch would choke on it)
       const numeric_keys = Object.keys(decoded.metadata ?? {}).filter((key) =>
@@ -2793,7 +2796,10 @@ describe(`JSON`, () => {
     [[], /at least one frame/],
     [{ frames: [{ step: 0 }] }, /Invalid structure in trajectory frame 1/],
     [{ sites: [] }, /Invalid structure in single structure/],
-    [{ frames: [{ structure: { sites: [{ species: [{ element: `H`, occu: 1 }], xyz: [Number.NaN, 0, 0], abc: [0, 0, 0] }] }, step: 0 }] }, `Frame 1 atom 1 has invalid Cartesian coordinates`],
+    [{ frames: [
+      { sites: [{ species: [`H`], xyz: [0, 0, 0] }] },
+      { sites: [{ species: [`H`], xyz: [Number.NaN, 0, 0], abc: [0, 0, 0] }] },
+    ] }, `Invalid structure in trajectory frame 2: JSON site 1 xyz must contain 3 finite numbers`],
   ])(`trajectory_from_json rejects %j`, (value, error) => {
     expect(() => trajectory_from_json(value)).toThrow(error)
   })

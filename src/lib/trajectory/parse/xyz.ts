@@ -37,6 +37,7 @@ import {
   NonFiniteFrameError,
   parse_extxyz_columns,
   TextLines,
+  xyz_geometry_comment,
 } from '#lib/trajectory/helpers.ts'
 import type { TrajectoryFrame, TrajectoryMetadata } from '#lib/trajectory/index.ts'
 import { frame_property_row } from '../extract.ts'
@@ -293,7 +294,10 @@ function comment_signal(raw: string, key: string): number[] | Matrix3x3 | undefi
 // One pass over the comment's pairs yields every view a frame needs: scalars, flags, quoted
 // 3-/9-component signals, text labels and the step. Two passes had drifted apart on their
 // reserved keys.
-export function parse_xyz_comment_metadata(comment: string): {
+export function parse_xyz_comment_metadata(
+  comment: string,
+  geometry = xyz_geometry_comment(comment),
+): {
   step?: number
   properties: Record<string, number>
   flags: Record<string, boolean>
@@ -339,7 +343,7 @@ export function parse_xyz_comment_metadata(comment: string): {
     delete properties.timestep // the step itself
     return { step: Number(lammps_step), properties, flags, signals, labels }
   }
-  const step = /(?:^|\s)(?:step|frame|ionic_step)\s*[=:]?\s*(?<step>\d+)/i.exec(comment)?.[1]
+  const step = /(?:^|\s)(?:step|frame|ionic_step)\s*[=:]?\s*(?<step>\d+)/i.exec(geometry)?.[1]
   const step_num = step ? Math.trunc(Number(step)) : undefined
   return { step: step_num, properties, flags, signals, labels }
 }
@@ -606,11 +610,15 @@ export function extxyz_run_metadata(comment: string | undefined): Record<string,
 
 // Comment-line fields of a frame, shared by the record and numeric decoders
 function xyz_frame_header(comment: string, frame_label: string, collector: WarningCollector) {
-  const { step, properties, flags, signals, labels } = parse_xyz_comment_metadata(comment)
-  const ipi = parse_ipi_header(comment)
-  const lattice_matrix = parse_extxyz_lattice(comment) ?? ipi.lattice
-  const parsed_pbc = parse_extxyz_pbc(comment)
-  if (parsed_pbc === undefined && /\bpbc\s*=/iu.test(comment)) {
+  const geometry = xyz_geometry_comment(comment)
+  const { step, properties, flags, signals, labels } = parse_xyz_comment_metadata(
+    comment,
+    geometry,
+  )
+  const ipi = parse_ipi_header(geometry)
+  const lattice_matrix = parse_extxyz_lattice(geometry) ?? ipi.lattice
+  const parsed_pbc = parse_extxyz_pbc(geometry)
+  if (parsed_pbc === undefined && /\bpbc\s*=/iu.test(geometry)) {
     collector.warn_once(
       `invalid-pbc`,
       `Invalid EXTXYZ pbc (first seen in ${frame_label}); defaulting to fully periodic [T, T, T]`,

@@ -20,7 +20,12 @@ import { unwrapped_positions_of } from '#lib/trajectory/positions.ts'
 import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
 import { NumericSites } from '#lib/structure/site.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { image_options, make_crystal, make_position_stream } from '../test-fixtures.ts'
+import {
+  cubic_matrix,
+  image_options,
+  make_crystal,
+  make_position_stream,
+} from '../test-fixtures.ts'
 
 // One atom drifting +1 Å along x per frame, wrapped into a 10 Å cell: 0,1,…,9,0,1,…
 // The wrap between frames 9 and 10 is the artefact unwrapping must remove.
@@ -266,6 +271,19 @@ describe(`periodic boundary handling`, () => {
     expect(coords).not.toBe(stream.positions)
   })
 
+  test.each<Partial<TrajectoryPositionStream>>([
+    { lattice_matrices: [cubic_matrix(32), cubic_matrix(32)] },
+    { pbc: [false, true, true] },
+  ])(`recomputes minimum-image steps for changed cell or periodicity %o`, (overrides) => {
+    const stream = make_position_stream([[[1, 0, 0]], [[7, 0, 0]]], [`Li`], {
+      lattice_matrices: [cubic_matrix(8), cubic_matrix(8)],
+    })
+    expect(unwrapped_positions_of(stream).coords[3]).toBe(-1)
+    expect(unwrapped_positions_of({ ...stream, ...overrides }).coords).toEqual(
+      stream.positions,
+    )
+  })
+
   test(`break mode keeps wrapped coordinates and omits only the crossing segments`, () => {
     const drawn = draw(wrapping_stream(25), { wrap_mode: `break` })
     // 24 steps, two of which (9->10 and 19->20) wrap
@@ -283,9 +301,10 @@ describe(`periodic boundary handling`, () => {
   // re-applying the minimum image would destroy real drift, e.g. LAMMPS xu/yu/zu moving 12 Å
   // per step in a 10 Å cell. `break` cannot tell that drift from wrapping and drops every
   // step; with no cell at all it never breaks.
-  test.each([
+  test.each<[string, number, Partial<TrajectoryPositionStream>, number]>([
     [`coords_unwrapped`, 12, { coords_unwrapped: true }, 4],
     [`aperiodic`, 1, { lattice_matrices: null, pbc: null }, 0],
+    [`open cell`, 1, { pbc: [false, false, false] }, 0],
   ])(`a %s stream is used as-is`, (_label, step, overrides, break_drops) => {
     const frames = Array.from({ length: 5 }, (_, frame_idx) => [[frame_idx * step, 0, 0]])
     const stream = make_position_stream(frames, [`Li`], overrides)

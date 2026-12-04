@@ -12,6 +12,7 @@ import {
   drift_positions,
   make_rng,
   max_rel_error,
+  on_x_axis,
 } from './helpers.ts'
 
 const ballistic = (velocity: [number, number, number], n_frames: number) =>
@@ -308,6 +309,16 @@ describe(`per-element decomposition`, () => {
 })
 
 describe(`centre-of-mass drift removal`, () => {
+  it(`uses the current atomic masses when streams share coordinates`, () => {
+    const stream = build_positions([on_x_axis(0, 0), on_x_axis(0, 2)])
+    const options = { remove_com_drift: true }
+    expect(compute_msd(stream, options).curves[0].msd).toEqual([1])
+    stream.elements[1] = `Au`
+    const reference = compute_msd({ ...stream, positions: stream.positions.slice() }, options)
+    expect(reference.curves[0].msd[0]).toBeGreaterThan(1.9)
+    expect(compute_msd(stream, options).curves).toEqual(reference.curves)
+  })
+
   const elements = [`Li`, `O`, `O`, `Si`] as ElementSymbol[]
   const rng = make_rng(7)
   const sites = elements.map(() => [rng(), rng(), rng()].map((value) => 4 * value))
@@ -470,6 +481,7 @@ describe(`input validation`, () => {
     [`fractional max_lags`, () => compute_msd(drifting(20), { max_lags: 1.5 }), /max_lags must be a positive integer/],
     // the full dt/time_unit contract (resolve_lag_time_unit) is tested in trajectory/positions
     [`dt without a time unit`, () => compute_msd(drifting(20), { dt: 0.5 }), /dt was supplied .* without time_unit/],
+    [`infinite timestep`, () => compute_msd(drifting(20), { dt: Infinity, time_unit: `ps` }), /dt must be/],
     [`drift removal without a standard atomic mass`, () => compute_msd({ ...drift_positions(5), elements: [`H`, `Xx`] as ElementSymbol[] }, { remove_com_drift: true }),
       /remove_com_drift: no mass for atom 1 \(Xx\)/],
   ])(`throws on %s`, (_label, run, pattern) => {

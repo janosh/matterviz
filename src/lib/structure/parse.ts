@@ -26,6 +26,7 @@ import {
   cart_to_frac_with_fallback,
   cell_params_to_matrix,
   cif_block_ids,
+  cif_lines,
   complete_lattice_matrix,
   count_elements,
   element_from_candidates,
@@ -37,7 +38,6 @@ import {
   leading_letters,
   make_lattice,
   mat3x3_from_rows,
-  normalize_cif_names,
   parse_cif_uncertain_number,
   parse_coordinate,
   parse_element_symbol,
@@ -56,7 +56,7 @@ import { wrap_to_unit_cell } from '#lib/structure/pbc.ts'
 import { OCCUPANCY_TOL } from '#lib/structure/partial-occupancy.ts'
 import { make_site } from '#lib/structure/site.ts'
 import { ADP_COMPONENTS, ADP_KEY } from '#lib/structure/thermal-ellipsoids.ts'
-import { is_xyz_atom_line, TextLines } from '#lib/trajectory/helpers.ts'
+import { is_xyz_atom_line, TextLines, xyz_geometry_comment } from '#lib/trajectory/helpers.ts'
 import { create_warning_collector, parse_warn } from '#lib/trajectory/parse/shared.ts'
 // One extXYZ implementation for both the single-structure and trajectory readers
 import { build_xyz_frame, index_xyz_frames } from '#lib/trajectory/parse/xyz.ts'
@@ -719,21 +719,12 @@ const cif_symops_of = (row: string, n_columns: number, symop_col: number): strin
 // start with anything) are skipped whole: multi-line values are unsupported, as in parse_mmcif.
 const cif_loop_lines = (lines: readonly string[], data_start: number): string[] => {
   const rows: string[] = []
-  let in_text_field = false
   let awaiting_value = false // a bare `_tag` takes the next line as its value
   for (let idx = data_start; idx < lines.length; idx++) {
     const raw = lines[idx]
     const line = raw.trim()
-    // Delimiters are only recognised in column 1, so an indented `  ;` is field content
-    if (in_text_field) {
-      if (raw.startsWith(`;`)) {
-        in_text_field = false
-        awaiting_value = false
-      }
-      continue
-    }
-    if (raw.startsWith(`;`)) {
-      in_text_field = true
+    if (raw === `;`) {
+      awaiting_value = false
       continue
     }
     if (is_cif_loop_header(line) || is_cif_data_header(line)) break
@@ -877,10 +868,9 @@ const cif_adps = (lines: string[], reciprocal_lengths: Vec3): Map<string, math.M
 }
 
 export const parse_cif = (content: string): Crystal => {
-  const text = content.trim()
-  if (!text) throw new Error(`CIF file is empty`)
+  if (!content.trim()) throw new Error(`CIF file is empty`)
 
-  const lines = normalize_cif_names(text.split(`\n`))
+  const lines = cif_lines(content)
   const block_ids = cif_block_ids(lines)
 
   // The first atom-site loop with coordinates, an element column and a readable row (a
@@ -1332,10 +1322,18 @@ export function json_species(species: unknown, where: string): Species[] {
   })
 }
 
-// A JSON site's label, named like every other parser's (`C1`) when it carries none: pymatgen
-// Molecule JSON before labels existed writes only `name`, as do hand-written files
-const json_site_label = (label: unknown, species: Species[], idx: number): string =>
-  typeof label === `string` ? label : `${species[0].element}${idx + 1}`
+// Validate the supplied coordinates before conversion: multiplying a null component by a
+// lattice length silently places that atom at zero. Older pymatgen sites may omit the label.
+const json_site = (site: StructureLike['sites'][number], idx: number) => {
+  const where = `JSON site ${display_idx(idx)}`
+  for (const key of [`abc`, `xyz`] as const) {
+    if (site[key] != null && !math.is_finite_vec3(site[key]))
+      throw new Error(`${where} ${key} must contain 3 finite numbers`)
+  }
+  const species = json_species(site.species, where)
+  const label = typeof site.label === `string` ? site.label : `${species[0].element}${idx + 1}`
+  return { ...site, species, label, properties: site.properties ?? {} }
+}
 
 // Promote a structure-like JSON object to an AnyStructure: the lattice is rebuilt from its
 // matrix (pbc kept when declared), every site gets abc and xyz, and periodic fractional
@@ -1346,20 +1344,13 @@ export function structure_from_json(
 ): AnyStructure {
   const { lattice: raw_lattice, sites: raw_sites, ...rest } = raw
   if (!raw_lattice) {
-    const sites = raw_sites.map((site, idx) => {
+    const sites = raw_sites.map((raw_site, idx) => {
+      const site = json_site(raw_site, idx)
       if (!site.xyz)
         throw new Error(
           `JSON site ${display_idx(idx)} has no xyz and the structure has no lattice`,
         )
-      const species = json_species(site.species, `JSON site ${display_idx(idx)}`)
-      return {
-        ...site,
-        species,
-        label: json_site_label(site.label, species, idx),
-        properties: site.properties ?? {},
-        xyz: site.xyz,
-        abc: site.abc ?? ([0, 0, 0] as Vec3),
-      }
+      return { ...site, xyz: site.xyz, abc: site.abc ?? ([0, 0, 0] as Vec3) }
     })
     return { ...rest, sites }
   }
@@ -1368,9 +1359,7 @@ export function structure_from_json(
   const frac_to_cart = math.create_frac_to_cart(lattice.matrix)
   const cart_to_frac = cart_to_frac_with_fallback(matrix, { context: `JSON lattice` }).convert
   const sites = raw_sites.map((raw_site, idx) => {
-    const species = json_species(raw_site.species, `JSON site ${display_idx(idx)}`)
-    const label = json_site_label(raw_site.label, species, idx)
-    const site = { ...raw_site, species, label, properties: raw_site.properties ?? {} }
+    const site = json_site(raw_site, idx)
     if (site.abc && site.xyz) return { ...site, abc: site.abc, xyz: site.xyz }
     if (site.abc) return { ...site, abc: site.abc, xyz: frac_to_cart(site.abc) }
     if (site.xyz) return { ...site, xyz: site.xyz, abc: cart_to_frac(site.xyz) }
@@ -1668,7 +1657,12 @@ export function optimade_to_structure(optimade: OptimadeStructure): AnyStructure
     throw new Error(
       `OPTIMADE structure has ${positions.length} positions but ${species_at_sites.length} species_at_sites`,
     )
-  const species_list = Array.isArray(species) ? species : undefined
+  const species_by_name = new Map<string, OptimadeSpecies>()
+  if (Array.isArray(species)) {
+    for (const spec of species)
+      if (!species_by_name.has(spec.name)) species_by_name.set(spec.name, spec)
+  }
+  const resolved_by_name = new Map<string, ReturnType<typeof resolve_optimade_species>>()
 
   const lattice = optimade_lattice(optimade.attributes)
   const cart_to_frac = lattice
@@ -1686,8 +1680,15 @@ export function optimade_to_structure(optimade: OptimadeStructure): AnyStructure
     if (typeof species_name !== `string` || !species_name)
       throw new Error(`${context} has no species name`)
     const xyz = vec3_from_values(position, `OPTIMADE atom position ${display_idx(idx)}`)
-    const spec = species_list?.find((entry) => entry.name === species_name)
-    const resolved = resolve_optimade_species(species_name, spec, context)
+    let resolved = resolved_by_name.get(species_name)
+    if (!resolved) {
+      resolved = resolve_optimade_species(
+        species_name,
+        species_by_name.get(species_name),
+        context,
+      )
+      resolved_by_name.set(species_name, resolved)
+    }
     if (resolved.total > 1 + OCCUPANCY_TOL) n_overfull++
     has_dummy ||= resolved.has_dummy
     const probability = site_probabilities.get(idx) ?? 1
@@ -1743,7 +1744,7 @@ const STRUCTURE_TYPE_RULES: [RegExp, (content: string) => StructureKind][] = [
     // same shape parse_extxyz_lattice accepts; `includes('Lattice=')` called `lattice="..."` a
     // molecule while the parser still read its cell
     (content) =>
-      /\bLattice\s*=/i.test(content.trim().split(/\r?\n/, 2)[1] ?? ``)
+      /\bLattice\s*=/i.test(xyz_geometry_comment(content.trim().split(/\r?\n/, 2)[1] ?? ``))
         ? `crystal`
         : `molecule`,
   ],
@@ -1762,7 +1763,11 @@ const STRUCTURE_TYPE_RULES: [RegExp, (content: string) => StructureKind][] = [
   [VASP_FILES_REGEX, () => `crystal`],
 ]
 
-export const detect_structure_type = (filename: string, content: string): StructureKind => {
+export const detect_structure_type = (
+  filename: string,
+  raw_content: string,
+): StructureKind => {
+  const content = raw_content.replace(/^\uFEFF/, ``)
   // Normalize compressed suffixes (gz, gzip, zip, xz, bz2) for detection parity
   const name = strip_compression_extensions(filename)
 

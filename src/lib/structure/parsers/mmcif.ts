@@ -8,6 +8,7 @@ import { parse_warn } from '#lib/trajectory/parse/shared.ts'
 import {
   cell_frame,
   cif_block_ids,
+  cif_lines,
   drop_placeholder_cell,
   element_from_candidates,
   is_cif_data_header,
@@ -16,7 +17,6 @@ import {
   iter_cif_loops,
   keep_first_alt_locs,
   leading_letters,
-  normalize_cif_names,
   parsed_result,
   parse_cif_uncertain_number,
   read_cell_params,
@@ -28,8 +28,14 @@ import {
 // spells its tags with dots too (`_atom_site.fract_x`) but stores fractional coordinates
 // plus symops, which only parse_cif expands. Horizontal whitespace only, never `\s`: under
 // /m, `^\s*` rescans every newline run from each line start, quadratic on blank-line files.
-export const is_mmcif_content = (content: string): boolean =>
-  /^[ \t]*_atom_site\.cartn_[xyz]\b/im.test(content)
+export const is_mmcif_content = (content: string): boolean => {
+  let in_text_field = false
+  for (const [marker] of content.matchAll(/^;|^[ \t]*_atom_site\.cartn_[xyz]\b/gim)) {
+    if (marker === `;`) in_text_field = !in_text_field
+    else if (!in_text_field) return true
+  }
+  return false
+}
 
 // Map the part after `_atom_site_` (names normalized from `_atom_site.`) to the field we need,
 // lowercased for case-insensitive matching (mmCIF mixes cases, e.g. `Cartn_x`)
@@ -81,7 +87,7 @@ const mmcif_element = (
 }
 
 export const parse_mmcif = (content: string): AnyStructure => {
-  const lines = normalize_cif_names(content.split(/\r?\n/))
+  const lines = cif_lines(content)
 
   const block_ids = cif_block_ids(lines)
   let headers: string[] = []
@@ -97,10 +103,8 @@ export const parse_mmcif = (content: string): AnyStructure => {
       const line = lines[row_idx].trim()
       // CIF whitespace is free-form: a blank line inside the loop is not its end
       if (!line) continue
-      // mmCIF terminates a loop with `#`, a new tag, a new loop or a new data block
-      if (line === `#` || line.startsWith(`_`)) break
-      if (line.startsWith(`#`)) continue // a comment inside the loop, not a row
-      if (is_cif_loop_header(line) || is_cif_data_header(line)) break
+      if (line.startsWith(`#`) || line === `;`) continue
+      if (line.startsWith(`_`) || is_cif_loop_header(line) || is_cif_data_header(line)) break
       const tokens = split_cif_tokens(line)
       // Loop values are a token stream: one line may hold several whole rows
       const n_columns = headers.length

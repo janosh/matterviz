@@ -128,15 +128,25 @@ describe(`parse_tdb`, () => {
     ])
   })
 
+  test(`reads every declaration up to ! and ignores inline comments through the newline`, () => {
+    const content = `ELEMENT\tAL FCC! ELEMENT ZN HCP! $ inline ! comment\r\nFUNCTION TEST 298 +100 $ continuation\n+200; 1000 N !`
+    const { data, binary_system, temperature_range } = parse_tdb(content)
+    expect(binary_system).toEqual([`AL`, `ZN`])
+    expect(data.comments).toEqual([`inline ! comment`, `continuation`])
+    expect(data.functions[0].temperature_ranges[0].expr).toBe(`+100 +200`)
+    expect(temperature_range).toEqual([298, 1000])
+  })
+
   test(`is case-insensitive for keywords`, () => {
-    const content = `element al fcc_a1 0.02698 4577.3 28.32!\nPHASE liquid % 1 1.0 !`
+    const content = `element al fcc_a1 0.02698 4577.3 28.32!\nPHASE liquid % 1 1.0 ! constituent LIQUID:AL,ZN:VA:!`
     const { data } = parse_tdb(content)
     expect(data.elements[0].symbol).toBe(`AL`)
     expect(data.phases[0].name).toBe(`liquid`)
+    expect(data.phases[0].constituents).toEqual([[`AL`, `ZN`], [`VA`]])
   })
 
   test(`handles nested parentheses in PARAMETER expressions`, () => {
-    const content = `PARAMETER G(FCC_A1,AL:VA;0) 298.15 +GHSER(AL)+1000*(T-298.15); 6000 N !`
+    const content = `PARAMETER G(FCC_A1,AL:VA; 0\n) 298.15 +GHSER(AL)+1000*(T-298.15); 6000 N !`
     const result = parse_tdb(content)
     expect(result.data.parameters).toHaveLength(1)
     expect(result.data.parameters[0]?.expression).toContain(`GHSER(AL)`)
@@ -170,6 +180,7 @@ FUNCTION GHSERCU    298.15  -7770.458+130.485403*T-24.112392*T*LN(T)
                   -.00265684*T**2+1.29223E-07*T**3+52478*T**(-1); 1358.02 Y
         -13542.33+183.804197*T-31.38*T*LN(T)+3.64643E+29*T**(-9);  3200 N !
 PHASE LIQUID:L %  1  1.0  !
+CONSTITUENT LIQUID:L :CU,MG : !
 PHASE FCC_A1  %&  2 1   1 !
 PHASE HCP_A3  %  2 1   .5 !
 PHASE CU2MG  %  2 2 1 !
@@ -184,6 +195,7 @@ CONSTITUENT CU2MG :CU,MG : CU,MG : !
       `CU2MG`,
     ])
     expect(data.phases[1]).toMatchObject({ model_hints: `%&`, sublattice_count: 2 })
+    expect(data.phases[0].constituents).toEqual([[`CU`, `MG`]])
     expect(data.phases[3].constituents).toEqual([
       [`CU`, `MG`],
       [`CU`, `MG`],
@@ -202,6 +214,7 @@ describe(`get_system_name`, () => {
     { elements: [`ZN`, `AL`], expected: `AL-ZN` },
     { elements: [`al`, `zn`], expected: `AL-ZN` },
     { elements: [`FE`, `C`, `VA`], expected: `C-FE` },
+    { elements: [`fe`, `va`, `/-`], expected: `FE` },
     { elements: [], expected: `` },
   ])(`$elements returns $expected`, ({ elements, expected }) => {
     expect(get_system_name(elements)).toBe(expected)

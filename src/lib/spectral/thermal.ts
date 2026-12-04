@@ -69,8 +69,10 @@ export function thermal_properties(
     for (let idx = 0; idx < weights.length; idx++) {
       const mode_x = mode_energies[idx] / thermal_energy
       const exp_neg = Math.exp(-mode_x)
-      const one_minus_exp_neg = -Math.expm1(-mode_x)
-      const log_occupation = Math.log(one_minus_exp_neg)
+      // Below ln 2, exp(-x) is near 1; above it, 1 - exp(-x) is near 1.
+      const small_x = mode_x < Math.LN2
+      const one_minus_exp_neg = small_x ? -Math.expm1(-mode_x) : 1 - exp_neg
+      const log_occupation = small_x ? Math.log(one_minus_exp_neg) : Math.log1p(-exp_neg)
       const ratio = mode_x / one_minus_exp_neg
       // At T = 0 (or underflowed k_B T), x = ∞ is a frozen mode. For finite x,
       // multiply by exp(−x) before the second x factor, whose square may overflow.

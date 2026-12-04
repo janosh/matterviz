@@ -12,7 +12,7 @@
 // rather than of the absolute position.
 import { element_by_symbol } from '#lib/element/data.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
-import { mean as mean_of } from '#lib/math.ts'
+import { mean as mean_of, same_values } from '#lib/math.ts'
 import { thz_per_inverse_time } from '#lib/spectral/frequency-units.ts'
 import {
   analysis_fail,
@@ -107,10 +107,13 @@ export function fit_einstein_diffusion(
 // Coordinates relative to each frame's centre of mass, as a new buffer (the input may be the
 // stream's cached unwrap) kept with that input, so an options edit does not redo it. By
 // standard atomic masses: a position stream carries symbols only.
-const drift_free_cache = new WeakMap<Float64Array, Float64Array>()
+const drift_free_cache = new WeakMap<
+  Float64Array,
+  { drift_free: Float64Array; elements: ElementSymbol[] }
+>()
 function without_com_drift(coords: Float64Array, elements: ElementSymbol[]): Float64Array {
   const cached = drift_free_cache.get(coords)
-  if (cached) return cached
+  if (cached && same_values(elements, cached.elements)) return cached.drift_free
   const masses = elements.map((element, atom_idx) => {
     const mass = element_by_symbol.get(element)?.atomic_mass
     if (mass) return mass
@@ -130,7 +133,7 @@ function without_com_drift(coords: Float64Array, elements: ElementSymbol[]): Flo
       }
     }
   }
-  drift_free_cache.set(coords, drift_free)
+  drift_free_cache.set(coords, { drift_free, elements: [...elements] })
   return drift_free
 }
 

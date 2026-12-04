@@ -5,6 +5,7 @@ import {
   curve_slots,
   lag_range,
   resolve_lag_time_unit,
+  unwrapped_positions_of,
   unwrap_flat_positions,
   validate_position_stream_layout,
 } from '#lib/trajectory/positions.ts'
@@ -15,7 +16,29 @@ import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
 import { accumulate_positions } from '#lib/trajectory/runs/accumulate.ts'
 import { encode_frame, materialize_frame, type NumericFrame } from '#lib/trajectory/frame.ts'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
-import { IDENTITY_MATRIX3, make_frame, make_position_stream } from '../test-fixtures.ts'
+import {
+  cubic_matrix,
+  IDENTITY_MATRIX3,
+  make_frame,
+  make_position_stream,
+} from '../test-fixtures.ts'
+
+it(`invalidates the shared unwrap when frame cells change in place`, () => {
+  const box = cubic_matrix(8)
+  const cells: TrajectoryPositionStream['lattice_matrices'] = [box, box]
+  const stream = make_position_stream([[[1, 0, 0]], [[7, 0, 0]]], [`Li`], {
+    lattice_matrices: cells,
+  })
+  expect(unwrapped_positions_of(stream).coords[3]).toBe(-1)
+  box[0][0] = 32
+  expect(unwrapped_positions_of(stream).coords[3]).toBe(7)
+  cells[1] = cubic_matrix(8)
+  expect(unwrapped_positions_of(stream).coords[3]).toBe(-1)
+  cells.fill(null)
+  const { coords, unwrapped } = unwrapped_positions_of(stream)
+  expect(coords).toBe(stream.positions)
+  expect(unwrapped).toBe(false)
+})
 
 // Orthogonal cells take an inlined per-frame loop; it must reproduce the generic
 // minimum-image path bit for bit, including a cell that changes mid-run (NPT) and open axes
@@ -159,9 +182,9 @@ describe(`resolve_lag_time_unit`, () => {
   })
 
   it.each([
-    [0, `fs`, /compute_msd: dt must be positive, got 0/],
-    [-1, `fs`, /dt must be positive, got -1/],
-    [Number.NaN, `fs`, /dt must be positive, got NaN/],
+    [0, `fs`, /compute_msd: dt must be positive and finite, got 0/],
+    [-1, `fs`, /dt must be positive and finite, got -1/],
+    [Number.NaN, `fs`, /dt must be positive and finite, got NaN/],
     [0.5, undefined, /dt was supplied \(0\.5\) without time_unit; pass e.g. time_unit: 'fs'/],
     [0.5, ``, /without time_unit/],
     [0.5, `frame`, /time_unit 'frame' cannot be combined with dt/],

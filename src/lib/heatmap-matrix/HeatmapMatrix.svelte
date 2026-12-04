@@ -266,6 +266,7 @@
           row_has_data[y_idx] = true
           unknown_rows--
         }
+        if (unknown_cols === 0) break // this row and every column are now known to have data
       }
     }
     const visible = (order: number[], items: AxisItem[], has_data: boolean[]) =>
@@ -721,7 +722,9 @@
     matrix_to_rows(
       vis_x.map((x_idx) => x_items[x_idx]),
       vis_y.map((y_idx) => y_items[y_idx]),
-      vis_y.map((y_idx) => vis_x.map((x_idx) => get_value(x_idx, y_idx))),
+      vis_y.map((y_idx) =>
+        vis_x.map((x_idx) => (is_hidden_cell(x_idx, y_idx) ? null : get_value(x_idx, y_idx))),
+      ),
     )
   const export_sources: ExportSources = {
     ...figure_sources(() => matrix_el),

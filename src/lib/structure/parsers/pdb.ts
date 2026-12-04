@@ -37,10 +37,14 @@ const read_cryst1_params = (line: string): number[] | null => {
 
 // Whether a PDB declares a real (non-placeholder) unit cell — drives crystal/molecule
 // classification in detect_structure_type without running the full parse.
-export const pdb_has_lattice = (content: string): boolean =>
-  content
-    .split(/\r?\n/)
-    .some((line) => line.startsWith(`CRYST1`) && is_real_cell(read_cryst1_params(line)))
+export const pdb_has_lattice = (content: string): boolean => {
+  for (const [line] of content.matchAll(/^(?:CRYST1|END(?=[ \t\r\n]|$))[^\r\n]*/gim)) {
+    if (line.slice(0, 6).trim().toUpperCase() === `END`) break
+    if (line.slice(0, 6).toUpperCase() === `CRYST1` && is_real_cell(read_cryst1_params(line)))
+      return true
+  }
+  return false
+}
 
 // Element symbol from columns 77-78, falling back to the atom-name convention: a 2-char
 // symbol starts in column 13 and a 1-char symbol is right-justified into column 14,

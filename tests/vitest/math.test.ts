@@ -317,6 +317,26 @@ describe(`pbc_dist`, () => {
   // oxfmt-ignore
   const wire_lattice: math.Matrix3x3 = [[20, 0, 0], [0, 20, 0], [0, 0, 10]]
 
+  test.each([0, 500, 1e9])(
+    `open-axis separation %d preserves the closest in-plane image`,
+    (height) => {
+      // Rounding fractional components picks (1.25, 0.75); subtracting the first lattice
+      // row gives the unique closer image, independently of the height above the slab.
+      const lattice: math.Matrix3x3 = [
+        [2, 0, 0],
+        [1, 2, 0],
+        [0, 0, 1],
+      ]
+      expect(
+        math.min_image_displacement([0, 0, 0], [1.25, 0.75, height], lattice, undefined, [
+          true,
+          true,
+          false,
+        ]),
+      ).toEqual([-0.75, 0.75, height])
+    },
+  )
+
   // oxfmt-ignore
   test.each([
     [`slab: z not periodic`, slab_lattice, [5, 5, 1], [5, 5, 19], [true, true, false], 18],
@@ -788,6 +808,7 @@ test.each([
   [[true, false, true], true],
   [[true, true], false],
   [[true, true, true, true], false],
+  [Array<boolean>(3), false],
   [[1, 0, 1], false],
   [new Uint8Array([1, 0, 1]), false],
   [null, false],
@@ -1256,6 +1277,16 @@ describe(`polygon_signed_area and polygon_label_point`, () => {
     expect(math.polygon_signed_area(c_shape)).toBe(7)
   })
 
+  test.each([1e9, -1e9])(`translating a polygon by %d preserves its geometry`, (offset) => {
+    const polygon = square(offset, offset, 2)
+    polygon.splice(1, 0, [offset + 1, offset]) // vertex average differs from area centroid
+    const center = [offset + 1, offset + 1]
+    expect(math.polygon_signed_area(polygon)).toBe(4)
+    expect(math.polygon_signed_area(polygon.toReversed())).toBe(-4)
+    expect(math.polygon_centroid(polygon)).toEqual(center)
+    expect(math.polygon_label_point(polygon)).toEqual({ at: center, width: 2, height: 2 })
+  })
+
   test(`polygon_label_point uses the centroid of a convex region with its full extent`, () => {
     expect(math.polygon_label_point(square(0, 0, 10))).toEqual({
       at: [5, 5],
@@ -1669,12 +1700,15 @@ describe(`index helpers`, () => {
     [[5], [1, 2, 6, 9], [2]],
     [[], [1, 2], []],
     [[3, 3], [3, 3], [0, 1]],
+    [[2, 4], [1, 3, 5], [0, 1]], // tied costs keep the earliest assignment
+    [[1e190], [0, 1e190], [1]], // unused candidate's squared cost overflows
   ])(`match_sorted(%j, %j) -> %j`, (short, long, expected) => {
     expect(math.match_sorted(short, long)).toEqual(expected)
   })
 
   test(`match_sorted throws when the first list is the longer`, () => {
     expect(() => math.match_sorted([1, 2], [1])).toThrow(/no longer than long/)
+    expect(() => math.match_sorted([1e190], [0, 1e100])).toThrow(/finite squared deviation/)
   })
 })
 

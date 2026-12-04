@@ -5,17 +5,11 @@ import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import type { Site } from '#lib/structure/index.ts'
 import { wrap_to_unit_cell } from '#lib/structure/pbc.ts'
+import { species_key } from '#lib/structure/site.ts'
 import { MAX_TRANSLATION_PROBES, SLAB_POSITION_TOLERANCE } from './types.ts'
 
-// Two sites are interchangeable when they carry the same species at the same
-// occupancies. Sorted so the ordering inside a disordered site cannot change the key.
 export const species_keys_of = (sites: Site[]): string[] =>
-  sites.map((site) =>
-    site.species
-      .map(({ element, occu }) => `${element}:${occu}`)
-      .toSorted()
-      .join(`,`),
-  )
+  sites.map(({ species }) => species_key(species))
 
 // Fractional offset folded into [-0.5, 0.5): the nearest periodic image of a coordinate
 // difference along one axis.

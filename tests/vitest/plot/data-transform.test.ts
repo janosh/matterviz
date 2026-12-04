@@ -28,6 +28,7 @@ describe(`data-transform utility functions`, () => {
       [`returns default color when no styles defined`, {}, fallback],
       [`returns default color when styles exist but no color`, { line_style: { width: 2 }, point_style: { radius: 5 } }, fallback],
       [`handles empty point_style array`, { point_style: [] }, fallback],
+      [`skips holes in point styles`, { point_style: Array<{ fill: string }>(2).concat({ fill: `red` }) }, `red`],
     ])(`%s`, (_name, styles, expected) => {
       const series: DataSeries = { x: [1, 2, 3], y: [1, 2, 3], ...styles }
       expect(extract_series_color(series)).toBe(expected)

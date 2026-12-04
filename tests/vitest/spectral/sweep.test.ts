@@ -111,10 +111,23 @@ describe(`validate_sweep`, () => {
 })
 
 describe(`computed descriptors`, () => {
+  const mixed = lone_cu(FCC)
+  mixed.sites[0].species.push({ element: `Ni`, occu: 0.5 }, { element: `Fe`, occu: 0 })
+  mixed.sites[0].species[0].occu = 0.5
+  const split = {
+    ...mixed,
+    sites: mixed.sites[0].species.map((spec) => ({ ...mixed.sites[0], species: [spec] })),
+  }
+  const vacancy = lone_cu(FCC)
+  vacancy.sites[0].species[0].occu = 0.5
   const phonon_total = { type: `phonon` as const, frequencies: [0, 2], densities: [1, 1] }
-  test(`volume per atom is the cell volume over the site count`, () => {
+  test(`volume per atom uses the occupied atom count`, () => {
     expect(volume_per_atom(cu)).toBeCloseTo(16, 12) // fcc primitive cell: a³/4
     expect(volume_per_atom(nacl)).toBeCloseTo(8, 12) // 64 Å³ / 8 sites
+    expect(volume_per_atom(mixed)).toBe(16)
+    expect(volume_per_atom(split)).toBe(16)
+    expect(volume_per_atom(vacancy)).toBe(32)
+    expect(() => volume_per_atom({ ...cu, sites: [] })).toThrow(/positive occupied atom count/)
   })
 
   // oxfmt-ignore
@@ -130,6 +143,10 @@ describe(`computed descriptors`, () => {
     [`Cl–Na (order-free)`, nacl, [`Cl`, `Na`], 2],
     [`Na–Na`, nacl, [`Na`, `Na`], 4 / Math.SQRT2],
     [`an absent element`, nacl, [`H`, `H`], undefined],
+    [`a minority species on a mixed site`, mixed, [`Cu`, `Ni`], 4 / Math.SQRT2],
+    [`a split mixed site`, split, [`Cu`, `Ni`], 4 / Math.SQRT2],
+    [`the closest occupied pair including all split species`, split, undefined, 4 / Math.SQRT2],
+    [`a zero-occupancy species`, mixed, [`Fe`, `Ni`], undefined],
   ])(`min_pair_distance: %s`, (_desc, structure, elements, expected) => {
     const dist = min_pair_distance(structure, elements)
     if (expected === undefined) expect(dist).toBeUndefined()
@@ -200,6 +217,7 @@ describe(`computed descriptors`, () => {
     [`no total from a lone element projection`, { Cu: dos([0, 2], [1, 3]) }, fermi_dos, undefined],
     [`no total from a phonon DOS`, { total: phonon_total }, fermi_dos, undefined],
     [`no share without its projection`, { total }, h_share, undefined],
+    [`no share from a projection in unknown units`, { total, H: dos([0, 2], [1, 1], { energy_unit: null }) }, h_share, undefined],
   ])(`%s`, (_desc, doses, spec, expected) => {
     expect(compute_descriptor({ band_data: grid, doses }, spec)).toBe(expected)
   })

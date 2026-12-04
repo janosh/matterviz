@@ -83,14 +83,19 @@ const run_from_parsed = (
 // matrix + pbc and no scalar lattice params, older dumps no pbc at all, so the lattice is
 // rebuilt from its matrix. Coordinates stay as written, like every other reader's frames.
 const frame_structure = (structure: unknown, label: string | number): AnyStructure => {
+  const context = typeof label === `number` ? `trajectory frame ${display_idx(label)}` : label
   if (!is_structure_like(structure)) {
-    const context =
-      typeof label === `number` ? `trajectory frame ${display_idx(label)}` : label
     throw new Error(
       `Invalid structure in ${context}: expected non-empty 'sites' array with species and coordinates`,
     )
   }
-  return structure_from_json(structure, { wrap: false })
+  try {
+    return structure_from_json(structure, { wrap: false })
+  } catch (error) {
+    throw new Error(`Invalid structure in ${context}: ${to_error(error).message}`, {
+      cause: error,
+    })
+  }
 }
 
 // Frame objects or bare structures from a JSON array or `{ frames }`; step defaults to index

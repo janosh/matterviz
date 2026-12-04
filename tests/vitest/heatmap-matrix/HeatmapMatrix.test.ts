@@ -1114,6 +1114,12 @@ test.each([
   // integer-like labels keep their column order (object keys would sort them first)
   [`csv`, (data: string) => data.split(`\n`)[0], `y_key,10,2,1`, { x: [`10`, `2`, `1`] }],
   [`json`, (data: string) => JSON.parse(data)[2], { y_key: `Z`, A: 7, B: 8, C: 9 }, {}],
+  [
+    `json`,
+    (data: string) => JSON.parse(data)[0],
+    { y_key: `X`, A: 1, B: null, C: null },
+    { symmetric: `lower` },
+  ],
   // every cell and label lands in the drawing (all mocked to one 40x20 box here)
   [`svg`, svg_texts, expect.arrayContaining([`A`, `X`, `1`, `9`]), {}],
 ] as const)(

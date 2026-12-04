@@ -45,6 +45,25 @@ describe(`compute_broadened_pattern`, () => {
     const fp_grid = compute_broadened_pattern(empty, DEFAULT_BROADENING, [0, 0.3], 0.1)
     expect(fp_grid.x).toHaveLength(4)
     expect(fp_grid.x.at(-1)).toBe(0.3) // pinned exactly, not 0 + 3 * 0.1
+    expect(compute_broadened_pattern(empty, DEFAULT_BROADENING, [10.1, 10.2], 0.1).x).toEqual([
+      10.1, 10.2,
+    ])
+    expect(compute_broadened_pattern(empty, DEFAULT_BROADENING, [0, 1e-10], 1).x).toEqual([0])
+    // This span ends just short of the third step by much more than an f64 ulp.
+    expect(
+      compute_broadened_pattern(empty, DEFAULT_BROADENING, [0, 2.999999999], 1).x,
+    ).toEqual([0, 1, 2])
+    // At 2^50 even a quarter of a step is exactly representable.
+    const origin = 2 ** 50
+    for (const width of [1.5, 2.25]) {
+      const { x } = compute_broadened_pattern(
+        empty,
+        DEFAULT_BROADENING,
+        [origin, origin + width],
+        1,
+      )
+      expect(x.map((coord) => coord - origin)).toEqual(width < 2 ? [0, 1] : [0, 1, 2])
+    }
   })
 
   // flooring a negative radicand at 1e-9 gave FWHM 3.16e-5°, far under the 0.02° grid step, so

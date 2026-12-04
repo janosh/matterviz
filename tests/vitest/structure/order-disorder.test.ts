@@ -106,15 +106,28 @@ describe(`order_disordered_structure`, () => {
     expect(winners.size).toBeGreaterThan(1)
   })
 
-  test(`split partial sites keep their own labels and report as one site`, () => {
+  test(`split partial sites keep their own labels and bonds and report as one site`, () => {
     const input = crystal([
       [[[`Fe`, 0.5]], origin],
       [[[`Ni`, 0.5]], origin],
+      [[[`O`, 1]], center],
     ])
+    input.properties = { bonds: [{ site_idx_1: 1, site_idx_2: 2, order: 2 }] }
     const { structure, report } = order_disordered_structure(input, `2x2x2`, 3)
-    expect(structure.sites).toHaveLength(8)
-    for (const { species, label } of structure.sites)
+    expect(structure.sites).toHaveLength(16)
+    for (const { species, label } of structure.sites.filter(
+      (site) => site.species[0].element !== `O`,
+    ))
       expect(label).toMatch(species[0].element === `Fe` ? /^Fe0_/ : /^Ni1_/)
+    const bonds = structure.properties?.bonds ?? []
+    expect(bonds).toHaveLength(4)
+    for (const { site_idx_1, site_idx_2, order } of bonds) {
+      expect([
+        structure.sites[site_idx_1].species[0].element,
+        structure.sites[site_idx_2].species[0].element,
+        order,
+      ]).toEqual([`Ni`, `O`, 2])
+    }
     expect(report.sites.map(({ source_site_indices }) => source_site_indices)).toEqual([
       [0, 1],
     ])

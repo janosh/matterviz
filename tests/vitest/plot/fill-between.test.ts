@@ -319,6 +319,7 @@ describe(`compute_fill_segments`, () => {
       {
         upper: series_ref(1),
         lower: series_ref(0),
+        curve: `linear`,
         x_range,
         where: (_unused_coord_x, y_up, y_lo) => y_up > y_lo,
       },
@@ -330,6 +331,42 @@ describe(`compute_fill_segments`, () => {
       // The 24-step crossing search resolves these unit intervals within 2^-24.
       expect(segment.upper[0].x).toBeCloseTo(expected[idx][0], 6)
       expect(segment.upper.at(-1)?.x).toBeCloseTo(expected[idx][1], 6)
+    }
+  })
+
+  it.each([
+    [`stepBefore`, 0],
+    [`step`, 5],
+    [`stepAfter`, 10],
+  ] as const)(`starts a conditional %s fill at its jump`, (curve, start) => {
+    const [segment] = compute_fill_segments(
+      {
+        lower: 1,
+        upper: { type: `data`, x: [0, 10, 20], values: [0, 2, 2] },
+        curve,
+        where: (_x, upper_y, lower_y) => upper_y > lower_y,
+      },
+      [],
+      domains,
+    )
+    expect([segment.upper[0].x, segment.upper.at(-1)?.x]).toEqual([start, 20])
+  })
+
+  it(`finds a conditional crossing on the monotone curve`, () => {
+    const xs = [0, 1, 2]
+    const ys = [0, 2, 0]
+    const [segment] = compute_fill_segments(
+      {
+        upper: { type: `data`, x: xs, values: ys },
+        lower: 1,
+        where: (_x, upper_y, lower_y) => upper_y > lower_y,
+      },
+      [],
+      domains,
+    )
+    for (const point of [segment.upper[0], segment.upper.at(-1)]) {
+      // The endpoint's slope is at most 3 across a unit-wide, 24-times bisected bracket.
+      expect(Math.abs((point?.y ?? Infinity) - 1)).toBeLessThan(3 * 2 ** -24)
     }
   })
 
@@ -346,17 +383,19 @@ describe(`compute_fill_segments`, () => {
     expect(segments).toEqual([])
   })
 
-  it(`clips a stepAfter curve to its held value, not a linear interpolation`, () => {
-    // upper series y=[30,35,33] at x=[0,10,20]; clip at x=5 and x=15. stepAfter holds the previous
-    // knot's y (30 in [0,10), 35 in [10,20)) — linear interpolation would give 32.5 and 34.
+  it.each([
+    [`stepAfter`, [5, 15], [30, 35]],
+    [`stepBefore`, [5, 10], [35, 35]],
+    [`stepBefore`, [10, 15], [35, 33]],
+  ] as const)(`clips %s to the held values at %j`, (curve, [start, end], [first, last]) => {
     const segments = compute_fill_segments(
-      { upper: series_ref(1), lower: series_ref(0), curve: `stepAfter`, x_range: [5, 15] },
+      { upper: series_ref(1), lower: series_ref(0), curve, x_range: [start, end] },
       series,
       domains,
     )
-    expect(segments[0].upper_curve).toBe(`stepAfter`)
-    expect(segments[0].upper[0]).toEqual(make_point(5, 30))
-    expect(segments[0].upper.at(-1)).toEqual(make_point(15, 35))
+    expect(segments[0].upper_curve).toBe(curve)
+    expect(segments[0].upper[0]).toEqual(make_point(start, first))
+    expect(segments[0].upper.at(-1)).toEqual(make_point(end, last))
   })
 })
 
@@ -375,6 +414,22 @@ describe(`generate_fill_path`, () => {
     const lower_reversed = series_line(lower.toReversed())
     expect(path.endsWith(`${lower_reversed.slice(1)}Z`)).toBe(true)
   })
+
+  it.each([
+    [`stepBefore`, `L0,5`],
+    [`stepAfter`, `L2,2`],
+  ] as const)(
+    `keeps the lower %s edge's jump at the same x on the return trace`,
+    (curve, corner) => {
+      const path = generate_fill_path(
+        zip_points([0, 2], [8, 8]),
+        zip_points([0, 2], [2, 5]),
+        `linear`,
+        curve,
+      )
+      expect(path).toBe(`M0,8L2,8L2,5${corner}L0,2Z`)
+    },
+  )
 
   const curve_types = `linear monotoneX monotoneY step stepBefore stepAfter basis cardinal catmullRom natural`
   it.each(curve_types.split(` `) as FillCurveType[])(

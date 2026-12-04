@@ -51,9 +51,16 @@ export function broaden_peaks(
   // +1 samples max_x itself; ceil() stopped a full step short on evenly dividing spans. The
   // quotient is integral only to float error ((0.3 - 0) / 0.1 is 2.9999999999999996, which
   // floors to 2 and drops the endpoint), so round it inside a scaled tolerance.
-  const span_steps = (max_x - min_x) / step_size
+  const span = max_x - min_x
+  const span_steps = span / step_size
   const whole_steps = Math.round(span_steps)
-  const spans_to_max = Math.abs(span_steps - whole_steps) <= 1e-9 * Math.max(1, whole_steps)
+  // Compare in both coordinate systems: 10.1 + 0.1 hits 10.2 exactly, while 3 * 0.1
+  // misses 0.3 by one ulp of the span. An ulp of a large origin can be an entire grid step.
+  const rounded_span = whole_steps * step_size
+  const spans_to_max =
+    whole_steps > 0 &&
+    (min_x + rounded_span === max_x ||
+      Math.abs(rounded_span - span) <= 2 * Number.EPSILON * span)
   const n_steps = (spans_to_max ? whole_steps : Math.floor(span_steps)) + 1
   // Neither span nor step is bounded on its own: [0, 1e9] at 0.02 is 5e10 points (399 GB,
   // an uncatchable SIGKILL)
@@ -65,8 +72,8 @@ export function broaden_peaks(
   }
   // f64, not f32: at cm^-1 values in the thousands f32 resolves to ~2.4e-4, which shows up
   // as grid-dependent noise whenever the same peaks are broadened over two different spans
-  const x_values = new Float64Array(n_steps)
-  const y_values = new Float64Array(n_steps)
+  const x_values = Array<number>(n_steps)
+  const y_values = Array<number>(n_steps).fill(0)
   for (let idx = 0; idx < n_steps; idx++) x_values[idx] = min_x + idx * step_size
   // min_x + n*step accumulates its own error, so pin the endpoint exactly when it is included
   if (spans_to_max) x_values[n_steps - 1] = max_x
@@ -136,12 +143,19 @@ export function broaden_peaks(
 
     // Area-normalized pseudo-Voigt: shape_factor mixes Lorentzian (1) into Gaussian (0).
     // Per-peak constants hoisted out of the grid loop.
-    const sigma = fwhm * SIGMA_PER_FWHM
-    const gauss_prefactor = (1 - shape_factor) / (sigma * Math.sqrt(2 * Math.PI))
-    const gauss_exponent = -1 / (2 * sigma * sigma)
     const gamma = fwhm / 2
     const lorentz_prefactor = shape_factor / (Math.PI * gamma)
     const inv_gamma_sq = 1 / (gamma * gamma)
+    if (shape_factor === 1) {
+      for (let idx = start_idx; idx <= end_idx; idx++) {
+        const offset_sq = (x_values[idx] - coord_x_0) ** 2
+        y_values[idx] += intensity * (lorentz_prefactor / (1 + offset_sq * inv_gamma_sq))
+      }
+      continue
+    }
+    const sigma = fwhm * SIGMA_PER_FWHM
+    const gauss_prefactor = (1 - shape_factor) / (sigma * Math.sqrt(2 * Math.PI))
+    const gauss_exponent = -1 / (2 * sigma * sigma)
     for (let idx = start_idx; idx <= end_idx; idx++) {
       const offset_sq = (x_values[idx] - coord_x_0) ** 2
       y_values[idx] +=
@@ -153,5 +167,5 @@ export function broaden_peaks(
 
   // Only x/y come back: a continuous profile has no single reflection (or mode) per grid
   // point, so any per-peak labelling the caller attached does not survive
-  return { x: Array.from(x_values), y: Array.from(y_values) }
+  return { x: x_values, y: y_values }
 }

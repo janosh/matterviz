@@ -916,6 +916,18 @@ describe(`normalize_band_structure`, () => {
 })
 
 describe(`electronic_band_gap`, () => {
+  it(`finds band edges on paths longer than the argument limit`, () => {
+    const valence = Array<number>(600_000).fill(-2)
+    valence[valence.length - 1] = -1
+    const result = electronic_band_gap([valence, [2]], 0)
+    expect(result).toMatchObject({
+      gap: 3,
+      is_direct: false,
+      vbm: { energy: -1, qpoint_idx: valence.length - 1 },
+      direct_gap: { energy: 4, qpoint_idx: 0 },
+    })
+  })
+
   // oxfmt-ignore
   it.each([
     [`insulator`, [[-2, -1], [1, 3]], 0, { vbm: -1, cbm: 1, gap: 2 }],

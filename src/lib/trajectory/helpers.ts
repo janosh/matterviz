@@ -529,6 +529,14 @@ export type ExtxyzColumn = { offset: number; ncols: number; type: string }
 const EXTXYZ_NAMED_COLUMN =
   /^(?:species|pos|forces?|z|occu|oxidation_state|move_mask|selective_dynamics|velocities|momenta|charges|masses)$/
 
+// Free-text values can quote a previous frame's cell, step or column layout. Remove those
+// values before reading structural fields, keeping the quoted fields that define geometry.
+export const xyz_geometry_comment = (comment: string): string =>
+  comment.replaceAll(
+    /(?:^|\s)(?!(?:lattice|pbc|properties)\s*=)[A-Za-z_]\w*\s*[=:]\s*(?:"[^"]*"|'[^']*')/giu,
+    ` `,
+  )
+
 // Column layout an extXYZ comment line declares. Without a `Properties=` spec (plain XYZ)
 // `layout` is null and the caller falls back to the `symbol x y z` shape.
 export function parse_extxyz_columns(comment: string): {
@@ -551,7 +559,9 @@ export function parse_extxyz_columns(comment: string): {
   // The whole value, quotes included and empty allowed, so a declared-but-empty `Properties=""`
   // is told apart from no `Properties=` at all. Nothing may sit between `=` and the value: with
   // `\s*` there, `Properties= Lattice="..."` skipped the gap and captured `Lattice=` instead.
-  const spec_match = /(?:^|\s)Properties\s*=(?<properties>"[^"]*"|'[^']*'|\S*)/i.exec(comment)
+  const spec_match = /(?:^|\s)Properties\s*=(?<properties>"[^"]*"|'[^']*'|\S*)/i.exec(
+    xyz_geometry_comment(comment),
+  )
   const spec = spec_match?.groups?.properties.replaceAll(/^["']|["']$/gu, ``)
   const fields = spec?.split(`:`) ?? []
   // Every third field is a name. A repeat silently overwrote the first entry and moved its

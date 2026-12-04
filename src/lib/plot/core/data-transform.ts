@@ -20,9 +20,12 @@ export const is_transparent_or_none = (color: string | undefined | null): boolea
 export const shown_point_style = (
   series_data: { point_style?: PointStyle[] | PointStyle } | null | undefined,
 ): PointStyle | undefined => {
-  const styles = [series_data?.point_style ?? []].flat()
+  const styles = series_data?.point_style
+  if (!Array.isArray(styles)) return styles ?? undefined
+  // A hover may ask for the style of a 100k-point line. Stop at the first shown point.
   return (
-    styles.find((style) => !style?.fill || !is_transparent_or_none(style.fill)) ?? styles[0]
+    styles.find((style) => style && (!style.fill || !is_transparent_or_none(style.fill))) ??
+    styles.find(Boolean)
   )
 }
 
