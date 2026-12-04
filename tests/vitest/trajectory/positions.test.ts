@@ -23,21 +23,28 @@ import {
   make_position_stream,
 } from '../test-fixtures.ts'
 
-it(`invalidates the shared unwrap when frame cells change in place`, () => {
+it(`invalidates the shared unwrap for replaced and mutated cells or periodicity`, () => {
   const box = cubic_matrix(8)
   const cells: TrajectoryPositionStream['lattice_matrices'] = [box, box]
   const stream = make_position_stream([[[1, 0, 0]], [[7, 0, 0]]], [`Li`], {
     lattice_matrices: cells,
   })
-  expect(unwrapped_positions_of(stream).coords[3]).toBe(-1)
+  const coords = (input = stream) => unwrapped_positions_of(input).coords
+  for (const overrides of [
+    { lattice_matrices: [cubic_matrix(32), cubic_matrix(32)] },
+    { pbc: [false, true, true] },
+  ] satisfies Partial<TrajectoryPositionStream>[]) {
+    expect(coords()[3]).toBe(-1)
+    expect(coords({ ...stream, ...overrides })).toEqual(stream.positions)
+  }
+  expect(coords()[3]).toBe(-1)
   box[0][0] = 32
-  expect(unwrapped_positions_of(stream).coords[3]).toBe(7)
+  expect(coords()[3]).toBe(7)
   cells[1] = cubic_matrix(8)
-  expect(unwrapped_positions_of(stream).coords[3]).toBe(-1)
+  expect(coords()[3]).toBe(-1)
   cells.fill(null)
-  const { coords, unwrapped } = unwrapped_positions_of(stream)
-  expect(coords).toBe(stream.positions)
-  expect(unwrapped).toBe(false)
+  expect(coords()).toBe(stream.positions)
+  expect(unwrapped_positions_of(stream).unwrapped).toBe(false)
 })
 
 // Orthogonal cells take an inlined per-frame loop; it must reproduce the generic

@@ -2748,7 +2748,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
     [`a blank line inside the loop`, mmcif_cell(5.0, `Cartn`, [`Si 1.0 0.0 0.0`, ``, `Si 3.0 0.0 0.0`, `#`])],
     // loop values are a token stream: one line may hold several whole rows
     [`two rows on one line`, mmcif_cell(5.0, `Cartn`, [`Si 1.0 0.0 0.0 Si 3.0 0.0 0.0`])],
-    // only a bare `#` separator ends the loop, a comment line inside it is skipped
+    // Both empty and named comments between atom rows belong to the same loop.
     [`a comment inside the loop`, mmcif_cell(5.0, `Cartn`, [`Si 1.0 0.0 0.0`, `# chain B`, `Si 3.0 0.0 0.0`, `#`])],
     [`an empty comment inside the loop`, mmcif_cell(5.0, `Cartn`, [`Si 1.0 0.0 0.0`, `#`, `Si 3.0 0.0 0.0`])],
   ])(`mmCIF keeps only rows reaching the coordinate columns with %s`, (_name, content) => {

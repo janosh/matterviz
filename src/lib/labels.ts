@@ -195,9 +195,9 @@ const longest_label = (labels: readonly string[]): number =>
 // tick prints exactly. The 1e-9 slack keeps float noise in the step (0.30000000000000004 - 0.2)
 // from adding a digit at exact powers of ten.
 const tick_spacing = (values: readonly number[]) => {
-  let min_value = Infinity
-  let max_abs = 0
   let min_step = Infinity
+  let max_abs = 0
+  let min_value = Infinity
   let max_step = 0
   let repeated = false
   for (let idx = 0; idx < values.length; idx++) {
@@ -209,19 +209,20 @@ const tick_spacing = (values: readonly number[]) => {
     min_value = Math.min(min_value, value)
     max_abs = Math.max(max_abs, Math.abs(value))
     const step = Math.abs(value - values[idx - 1])
+    if (step > 0 && step < min_step) min_step = step
     if (step === 0) repeated = true
-    else if (step < min_step) min_step = step
     if (step > max_step) max_step = step
   }
   // Wide, unevenly spaced positive ticks use log labels. Repeats count as zero-width
   // steps for this test but do not require extra digits to distinguish their labels.
   const log_spaced =
     min_value > 0 && max_abs / min_value >= 100 && (repeated || max_step > 1.5 * min_step)
-  const has_step = Number.isFinite(min_step) && max_abs > 0
+  if (!Number.isFinite(min_step) || max_abs === 0)
+    return { significant: 0, decimals: 0, log_spaced }
   return {
     log_spaced,
-    significant: has_step ? Math.ceil(Math.log10(max_abs / min_step) - 1e-9) + 1 : 0,
-    decimals: has_step ? Math.max(0, Math.ceil(-Math.log10(min_step) - 1e-9)) : 0,
+    significant: Math.ceil(Math.log10(max_abs / min_step) - 1e-9) + 1,
+    decimals: Math.max(0, Math.ceil(-Math.log10(min_step) - 1e-9)),
   }
 }
 
@@ -258,21 +259,22 @@ export const format_tick_values = (
       Number(/\.(?<precision>\d+)/u.exec(fmt)?.groups?.precision ?? DEFAULT_TICK_PRECISION),
     ),
   )
+  let labels: string[] = []
   if (resolution.significant <= minimum_precision) {
-    const labels = values.map((value) => format_num(value))
+    labels = values.map((value) => format_num(value))
     if (!labels_collide(values, labels)) return labels
   }
-  let precision = Math.min(
+  const first_precision = Math.min(
     MAX_TICK_PRECISION,
     Math.max(minimum_precision + 1, resolution.significant),
   )
-  let labels = labels_with_precision(precision)
-  while (precision < MAX_TICK_PRECISION && labels_collide(values, labels)) {
-    labels = labels_with_precision(++precision)
+  for (let precision = first_precision; precision <= MAX_TICK_PRECISION; precision++) {
+    labels = labels_with_precision(precision)
+    if (!labels_collide(values, labels)) break
   }
   const first_decimals = Math.min(MAX_TICK_PRECISION, resolution.decimals)
-  for (let decimals = first_decimals; decimals <= MAX_TICK_PRECISION; decimals++) {
-    const fixed_labels = labels_with_precision(decimals, true)
+  for (let precision = first_decimals; precision <= MAX_TICK_PRECISION; precision++) {
+    const fixed_labels = labels_with_precision(precision, true)
     if (!labels_collide(values, fixed_labels)) {
       return longest_label(fixed_labels) < longest_label(labels) ? fixed_labels : labels
     }

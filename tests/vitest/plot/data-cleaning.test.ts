@@ -50,8 +50,8 @@ const unstable = (stable_length: number, unstable_length: number, growth_rate = 
 const variance = (values: readonly number[], mean: number): number =>
   values.reduce((sum, val) => sum + (val - mean) ** 2, 0) / values.length
 
-const alternating = (length: number, high = 10) =>
-  Array.from({ length }, (_, idx) => (idx % 2 ? high : 0))
+const alternating = (length: number, high = 10, low = 0) =>
+  Array.from({ length }, (_, idx) => (idx % 2 ? high : low))
 
 // Series of y against its own index as x
 const indexed = (coord_y: number[]) => ({ x: coord_y.map((_, idx) => idx), y: coord_y })
@@ -101,9 +101,7 @@ describe(`detect_instability`, () => {
   })
 
   it.each([1, 1e-200])(`detects alternating signs at amplitude %s`, (amplitude) => {
-    const { x, y } = indexed(
-      Array.from({ length: 25 }, (_, idx) => (idx % 2 ? amplitude : -amplitude)),
-    )
+    const { x, y } = indexed(alternating(25, amplitude, -amplitude))
     const detected = detect_instability(x, y, {
       oscillation_weights: { derivative_variance: 0, amplitude_growth: 0 },
     })

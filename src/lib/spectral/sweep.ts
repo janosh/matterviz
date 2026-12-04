@@ -205,12 +205,9 @@ const shortest_translation = (converters: LatticeConverters, pbc: Pbc): number =
     for (let shift_b = shift_a ? -max_b : 0; shift_b <= max_b; shift_b++) {
       // Opposite translations have the same length. Skip the origin and count each pair once.
       for (let shift_c = shift_a || shift_b ? -max_c : 1; shift_c <= max_c; shift_c++) {
-        const length = Math.hypot(
-          shift_a * vec_a[0] + shift_b * vec_b[0] + shift_c * vec_c[0],
-          shift_a * vec_a[1] + shift_b * vec_b[1] + shift_c * vec_c[1],
-          shift_a * vec_a[2] + shift_b * vec_b[2] + shift_c * vec_c[2],
-        )
-        shortest = Math.min(shortest, length)
+        const component = (axis: number) =>
+          shift_a * vec_a[axis] + shift_b * vec_b[axis] + shift_c * vec_c[axis]
+        shortest = Math.min(shortest, Math.hypot(component(0), component(1), component(2)))
       }
     }
   }
@@ -225,30 +222,30 @@ export function min_pair_distance(
   pair?: [ElementSymbol, ElementSymbol],
 ): number | undefined {
   const [elem_a, elem_b] = pair ?? []
-  const { lattice } = structure
+  const {
+    lattice: { matrix, pbc },
+    sites: input,
+  } = structure
   // Split records at one partial site are alternative occupants, never a zero-distance pair.
   const can_share_site = (site: Site) =>
     site.species.reduce((sum, { occu }) => sum + occu, 0) < 1 && !is_image_site(site)
-  const sites = structure.sites.some(can_share_site)
-    ? merge_split_partial_sites(structure.sites, undefined, can_share_site).map(
-        ({ site }) => site,
-      )
-    : structure.sites
-  const occupied_indices = (element?: ElementSymbol) => {
-    const indices: number[] = []
-    for (const [idx, site] of sites.entries()) {
-      if (is_image_site(site)) continue
-      const { species } = site
-      if (species.some((spec) => spec.occu > 0 && (!element || spec.element === element))) {
-        indices.push(idx)
-      }
-    }
-    return indices
+  const sites = input.some(can_share_site)
+    ? merge_split_partial_sites(input, undefined, can_share_site).map(({ site }) => site)
+    : input
+  const occupied = (site: Site, element?: ElementSymbol) =>
+    site.species.some(
+      (species) => species.occu > 0 && (!element || species.element === element),
+    )
+  const indices_a: number[] = []
+  const indices_b: number[] = elem_a === elem_b ? indices_a : []
+  for (let idx = 0; idx < sites.length; idx++) {
+    const site = sites[idx]
+    if (is_image_site(site)) continue
+    if (occupied(site, elem_a)) indices_a.push(idx)
+    if (indices_a !== indices_b && occupied(site, elem_b)) indices_b.push(idx)
   }
-  const indices_a = occupied_indices(elem_a)
-  const indices_b = elem_a === elem_b ? indices_a : occupied_indices(elem_b)
   if (!indices_a.length || !indices_b.length) return undefined
-  const converters = create_lattice_converters(lattice.matrix)
+  const converters = create_lattice_converters(matrix)
   let self_image: number | undefined
   let shortest = Infinity
   for (const [pos_a, idx_a] of indices_a.entries()) {
@@ -256,14 +253,8 @@ export function min_pair_distance(
       const idx_b = indices_b[pos_b]
       const dist =
         idx_a === idx_b
-          ? (self_image ??= shortest_translation(converters, lattice.pbc))
-          : pbc_dist(
-              sites[idx_a].xyz,
-              sites[idx_b].xyz,
-              lattice.matrix,
-              converters,
-              lattice.pbc,
-            )
+          ? (self_image ??= shortest_translation(converters, pbc))
+          : pbc_dist(sites[idx_a].xyz, sites[idx_b].xyz, matrix, converters, pbc)
       shortest = Math.min(shortest, dist)
     }
   }

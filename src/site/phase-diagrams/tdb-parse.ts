@@ -76,12 +76,8 @@ export function parse_tdb(content: string): TdbParseResult {
     data.comments.push(line.slice(comment + 1).trim())
     return line.slice(0, comment).trim()
   })
-  for (const statement of lines
-    .filter(Boolean)
-    .join(` `)
-    .split(/(?<=!)/)) {
-    parse_tdb_line(statement.trim(), data)
-  }
+  const declarations = lines.filter(Boolean).join(` `)
+  for (const line of declarations.match(/[^!]+!?/g) ?? []) parse_tdb_line(line.trim(), data)
 
   const { elements, phases, functions, parameters } = data
   if ([elements, phases, functions, parameters].every((items) => items.length === 0)) {
@@ -112,87 +108,93 @@ export function parse_tdb(content: string): TdbParseResult {
   return { data, binary_system, temperature_range }
 }
 
+interface LineParser {
+  pattern: RegExp
+  handler: (match: RegExpMatchArray, data: TdbData) => void
+}
+
 // Match whole commands so DEFINE_SYSTEM_DEFAULT ELEMENT is ignored.
-function parse_tdb_line(line: string, data: TdbData): void {
-  const element =
-    /^ELEMENT\s+(?<symbol>\S+)\s+(?<phase>[^!\s]+)(?:\s+(?<mass>[\d.E+-]+)\s+(?<enthalpy>[\d.E+-]+)\s+(?<entropy>[\d.E+-]+))?/i.exec(
-      line,
-    )
-  if (element) {
-    const [, symbol, reference_phase, mass = 0, enthalpy = 0, entropy = 0] = element
-    data.elements.push({
-      symbol: symbol.toUpperCase(),
-      reference_phase,
-      mass: Number(mass),
-      enthalpy: Number(enthalpy),
-      entropy: Number(entropy),
-    })
-    return
-  }
-  const phase_match =
-    /^PHASE\s+(?<name>\S+)\s+(?<hints>%\S*)\s+(?<count>\d+)\s+(?<sites>.+?)!/i.exec(line)
-  if (phase_match) {
-    const [, name, model_hints, count, sites] = phase_match
-    data.phases.push({
-      name,
-      model_hints,
-      sublattice_count: Number(count),
-      sublattice_sites: sites.trim().split(/\s+/).map(Number).filter(Number.isFinite),
-    })
-    return
-  }
-  const constituent = /^CONSTITUENT\s+(?<spec>[^!]+)!/i.exec(line)
-  if (constituent) {
-    // Phase names can include a model suffix (LIQUID:L). Match the longest declared name
-    // followed by a colon, including in compact declarations such as LIQUID:L:AL,MG:!.
-    const spec = constituent[1].toUpperCase()
-    let phase: TdbPhase | undefined
-    for (const candidate of data.phases) {
-      const { name } = candidate
-      if (
-        name.length > (phase?.name.length ?? 0) &&
-        spec.startsWith(name.toUpperCase()) &&
-        spec.slice(name.length).trimStart().startsWith(`:`)
-      )
-        phase = candidate
-    }
-    if (phase) {
-      phase.constituents = constituent[1]
+const LINE_PARSERS: LineParser[] = [
+  {
+    // ELEMENT AL FCC_A1 2.698154E-02 4.5773304E+03 2.871870E+01!
+    pattern:
+      /^ELEMENT\s+(?<symbol>\S+)\s+(?<reference_phase>[^!\s]+)(?:\s+(?<mass>[\d.E+-]+)\s+(?<enthalpy>[\d.E+-]+)\s+(?<entropy>[\d.E+-]+))?/i,
+    handler: (match, data) => {
+      data.elements.push({
+        symbol: match[1].toUpperCase(),
+        reference_phase: match[2],
+        mass: Number(match[3] ?? 0),
+        enthalpy: Number(match[4] ?? 0),
+        entropy: Number(match[5] ?? 0),
+      })
+    },
+  },
+  {
+    // PHASE LIQUID % 1 1.0 !
+    pattern: /^PHASE\s+(?<name>\S+)\s+(?<model_hints>%\S*)\s+(?<count>\d+)\s+(?<sites>.+?)!/i,
+    handler: (match, data) => {
+      const sublattice_sites = match[4].trim().split(/\s+/).map(Number).filter(Number.isFinite)
+      data.phases.push({
+        name: match[1],
+        model_hints: match[2],
+        sublattice_count: Number(match[3]),
+        sublattice_sites,
+      })
+    },
+  },
+  {
+    // CONSTITUENT FCC_A1 :AL,ZN : VA : !
+    pattern: /^CONSTITUENT\s+(?<spec>[^!]+)!/i,
+    handler: (match, data) => {
+      // Model suffixes can contain colons. Match the longest declared phase name.
+      const spec = match[1].toUpperCase()
+      let phase: TdbPhase | undefined
+      for (const candidate of data.phases) {
+        const { name } = candidate
+        if (
+          name.length > (phase?.name.length ?? 0) &&
+          spec.startsWith(name.toUpperCase()) &&
+          spec.slice(name.length).trimStart().startsWith(`:`)
+        )
+          phase = candidate
+      }
+      if (!phase) return
+      phase.constituents = match[1]
         .slice(phase.name.length)
         .split(`:`)
-        .map((site) =>
-          site
+        .map((sub) =>
+          sub
             .split(`,`)
             .map((name) => name.trim())
             .filter(Boolean),
         )
-        .filter((site) => site.length > 0)
-    }
-    return
-  }
-  const func = /^FUNCTION\s+(?<name>\S+)\s+(?<body>.+?)!/i.exec(line)
-  if (func) {
-    const [, name, expression] = func
-    const temperature_ranges = parse_temperature_ranges(expression)
-    if (temperature_ranges.length)
-      data.functions.push({ name, expression, temperature_ranges })
-    return
-  }
-  const parameter =
-    /^PARAMETER\s+(?<type>\w+)\((?<phase>[^,()]+),(?<sites>[^;()]+);\s*(?<order>\d+)\s*\)\s+(?<expression>.+?)!/i.exec(
-      line,
-    )
-  if (parameter) {
-    const [, type, phase, sites, order, expression] = parameter
-    data.parameters.push({
-      type,
-      phase,
-      constituents: sites.split(`,`).map((name) => name.trim()),
-      order: Number(order),
-      expression,
-    })
-  }
-}
+        .filter((sublattice) => sublattice.length > 0)
+    },
+  },
+  {
+    // FUNCTION GHSERAL 298.15 expr1; 700 Y expr2; 933.47 Y expr3; 2900 N !
+    pattern: /^FUNCTION\s+(?<name>\S+)\s+(?<body>.+?)!/i,
+    handler: ([, name, expression], data) => {
+      const temperature_ranges = parse_temperature_ranges(expression)
+      if (temperature_ranges.length)
+        data.functions.push({ name, expression, temperature_ranges })
+    },
+  },
+  {
+    // PARAMETER G(LIQUID,AL;0) 298.15 +GHSERAL+11005.029-11.841867*T; 6000 N !
+    pattern:
+      /^PARAMETER\s+(?<type>\w+)\((?<phase>[^,()]+),(?<sites>[^;()]+);\s*(?<order>\d+)\s*\)\s+(?<expression>.+?)!/i,
+    handler: (match, data) => {
+      data.parameters.push({
+        type: match[1],
+        phase: match[2],
+        constituents: match[3].split(`,`).map((name) => name.trim()),
+        order: Number(match[4]),
+        expression: match[5],
+      })
+    },
+  },
+]
 
 // Parse temperature ranges from a FUNCTION body: `T_lo expr_1; T_1 Y expr_2; ...; T_hi N`.
 // Each `; T Y` closes the previous range at T and opens the next one; `; T N` closes the
@@ -214,6 +216,13 @@ function parse_temperature_ranges(body: string): TdbFunction[`temperature_ranges
   }
   // Filter out invalid ranges where max <= min (malformed data)
   return ranges.filter((range) => range.max > range.min)
+}
+
+function parse_tdb_line(line: string, data: TdbData): void {
+  for (const parser of LINE_PARSERS) {
+    const match = line.match(parser.pattern)
+    if (match) return parser.handler(match, data)
+  }
 }
 
 // Get a normalized system name from elements (e.g., "AL-ZN" always alphabetically sorted)

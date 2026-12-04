@@ -218,22 +218,8 @@ const piecewise_eval = (
 }
 
 // Build a boundary with a y(x) evaluator that precomputes tangents (monotone) once
-function prepare_boundary(
-  { points, curve }: ResolvedBoundary,
-  step_midpoint?: (left: number, right: number) => number,
-): PreparedBoundary {
-  // d3's centered step jumps halfway between its original knots in screen space. Make
-  // those jumps explicit before clipping creates new endpoints or splits a conditional fill.
-  if (curve === `step` && step_midpoint) {
-    const steps = [points[0]]
-    for (let idx = 1; idx < points.length; idx++) {
-      const { x, y } = points[idx]
-      steps.push({ x: step_midpoint(points[idx - 1].x, x), y })
-    }
-    steps.push(points[points.length - 1])
-    points = steps
-    curve = `stepAfter`
-  }
+function prepare_boundary(boundary: ResolvedBoundary): PreparedBoundary {
+  const { points, curve } = boundary
   const x_values = points.map((point) => point.x)
   const y_values = points.map((point) => point.y)
   const tangents = MONOTONE_LIKE.has(curve) ? monotone_tangents(x_values, y_values) : null
@@ -395,6 +381,21 @@ function clip_boundary(boundary: PreparedBoundary, start_x: number, end_x: numbe
 
 const midpoint = (left: number, right: number) => left / 2 + right / 2
 
+// Binary-search a continuous change inside a knot interval, evaluating the plotted curve.
+function where_crossing(
+  left: number,
+  right: number,
+  passes: (x: number) => boolean,
+  cond_left: boolean,
+): number {
+  for (let iter = 0; iter < 24; iter++) {
+    const mid = midpoint(left, right)
+    if (passes(mid) === cond_left) left = mid
+    else right = mid
+  }
+  return midpoint(left, right)
+}
+
 // Split the overlap into x-intervals where region.where passes (whole overlap when no condition)
 function where_intervals(
   upper: PreparedBoundary,
@@ -413,28 +414,23 @@ function where_intervals(
   const intervals: Vec2[] = []
   // A step has one held value across the open interval; the knot itself can carry the
   // other side's value, which must not manufacture a crossing halfway to the next knot.
-  const held = (edge: PreparedBoundary, left: number, right: number) =>
-    edge.curve === `stepAfter`
-      ? edge.eval(left)
-      : edge.curve === `stepBefore`
-        ? edge.eval(right)
-        : undefined
+  const held = (edge: PreparedBoundary, left: number, right: number) => {
+    if (edge.curve === `stepAfter`) return edge.eval(left)
+    return edge.curve === `stepBefore` ? edge.eval(right) : undefined
+  }
+  let previous_pass: boolean | undefined
   for (let idx = 1; idx < xs.length; idx++) {
     let [start, end] = [xs[idx - 1], xs[idx]]
     const upper_y = held(upper, start, end)
     const lower_y = held(lower, start, end)
     const passes = (x: number) => where(x, upper_y ?? upper.eval(x), lower_y ?? lower.eval(x))
-    const [pass_start, pass_end] = [passes(start), passes(end)]
+    const [pass_start, pass_end] = [previous_pass ?? passes(start), passes(end)]
+    previous_pass = upper_y === undefined && lower_y === undefined ? pass_end : undefined
     if (!pass_start && !pass_end) continue
     if (pass_start !== pass_end) {
-      let [left, right] = [start, end]
-      for (let iter = 0; iter < 24; iter++) {
-        const mid = midpoint(left, right)
-        if (passes(mid) === pass_start) left = mid
-        else right = mid
-      }
-      if (pass_start) end = midpoint(left, right)
-      else start = midpoint(left, right)
+      const cross = where_crossing(start, end, passes, pass_start)
+      if (pass_start) end = cross
+      else start = cross
     }
     if (!(end > start)) continue
     const previous = intervals.at(-1)
@@ -465,13 +461,6 @@ export function compute_fill_segments(
   lower ??= resolve_boundary_points(region.lower, series, domains, own_x(upper))
   if (!upper || !lower || upper.points.length === 0 || lower.points.length === 0) return []
 
-  // An explicit region.curve overrides the per-boundary curve (advanced: may no longer match the
-  // series line). Default keeps each edge's own curve, so series edges coincide with their line.
-  if (region.curve) {
-    upper.curve = region.curve
-    lower.curve = region.curve
-  }
-
   // x-overlap = intersection of both x-domains, constrained by region.x_range
   const [x_lo, x_hi] = region.x_range ?? [null, null]
   const start_x = Math.max(upper.points[0].x, lower.points[0].x, x_lo ?? -Infinity)
@@ -483,15 +472,21 @@ export function compute_fill_segments(
   if (!(end_x > start_x)) return []
 
   // Prepare only overlapping boundaries, caching tangents once for all where/clip evaluations.
-  const prepare = (edge: ResolvedBoundary) => {
-    const clipped = start_x > edge.points[0].x || end_x < edge.points[edge.points.length - 1].x
-    return prepare_boundary(
-      edge,
-      clipped || region.where ? (domains.step_midpoint ?? midpoint) : undefined,
+  for (const edge of [upper, lower]) {
+    edge.curve = region.curve ?? edge.curve
+    if (edge.curve !== `step`) continue
+    const { points } = edge
+    if (!region.where && start_x === points[0].x && end_x === points.at(-1)?.x) continue
+    // Preserve d3's screen-space midpoint jumps before clipping changes the endpoints.
+    const center = domains.step_midpoint ?? midpoint
+    edge.points = points.map((point, idx) =>
+      idx === 0 ? point : { x: center(points[idx - 1].x, point.x), y: point.y },
     )
+    edge.points.push(points[points.length - 1])
+    edge.curve = `stepAfter`
   }
-  const prepared_upper = prepare(upper)
-  const prepared_lower = prepare(lower)
+  const prepared_upper = prepare_boundary(upper)
+  const prepared_lower = prepare_boundary(lower)
   const [y_min, y_max] = region.y_range ?? [null, null]
   const clamp_y = (point: Pt): Pt => ({
     x: point.x,
@@ -507,12 +502,12 @@ export function compute_fill_segments(
   )
   const segments: FillSegment[] = []
   for (const [interval_start, interval_end] of intervals) {
-    const up_pts = clip_boundary(prepared_upper, interval_start, interval_end).map(clamp_y)
-    const lo_pts = clip_boundary(prepared_lower, interval_start, interval_end).map(clamp_y)
+    const up_pts = clip_boundary(prepared_upper, interval_start, interval_end)
+    const lo_pts = clip_boundary(prepared_lower, interval_start, interval_end)
     if (up_pts.length >= 2 && lo_pts.length >= 2) {
       segments.push({
-        upper: up_pts,
-        lower: lo_pts,
+        upper: region.y_range ? up_pts.map(clamp_y) : up_pts,
+        lower: region.y_range ? lo_pts.map(clamp_y) : lo_pts,
         upper_curve: prepared_upper.curve,
         lower_curve: prepared_lower.curve,
       })
@@ -563,13 +558,9 @@ export function generate_fill_path(
   if (upper.length < 2 || lower.length < 2) return ``
   const upper_path = trace(upper, upper_curve)
   // The return trace walks right to left, so a jump before a knot becomes a jump after it.
-  const reverse_curve =
-    lower_curve === `stepBefore`
-      ? `stepAfter`
-      : lower_curve === `stepAfter`
-        ? `stepBefore`
-        : lower_curve
-  const lower_path = trace(lower.toReversed(), reverse_curve)
+  if (lower_curve === `stepBefore`) lower_curve = `stepAfter`
+  else if (lower_curve === `stepAfter`) lower_curve = `stepBefore`
+  const lower_path = trace(lower.toReversed(), lower_curve)
   if (!upper_path || !lower_path) return ``
   // join upper end -> lower end (drop the lower path's leading "M"), then close to upper start
   return `${upper_path}L${lower_path.slice(1)}Z`

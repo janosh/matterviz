@@ -111,35 +111,26 @@ describe(`validate_sweep`, () => {
 })
 
 describe(`computed descriptors`, () => {
-  const mixed = lone_cu(FCC)
-  mixed.sites[0].species.push({ element: `Ni`, occu: 0.5 }, { element: `Fe`, occu: 0 })
-  mixed.sites[0].species[0].occu = 0.5
-  const split = {
-    ...mixed,
-    sites: mixed.sites[0].species.map((spec) => ({ ...mixed.sites[0], species: [spec] })),
-  }
-  const split_mixed = {
-    ...mixed,
-    sites: [
-      {
-        ...mixed.sites[0],
-        species: [
-          { element: `Cu` as const, occu: 0.25 },
-          { element: `Fe` as const, occu: 0.25 },
-        ],
-      },
-      split.sites[1],
-    ],
-  }
-  const vacancy = lone_cu(FCC)
-  vacancy.sites[0].species[0].occu = 0.5
+  const colocated = (...groups: [ElementSymbol, number][][]): typeof cu => ({
+    ...cu,
+    sites: groups.map((group) => ({
+      ...cu.sites[0],
+      species: group.map(([element, occu]) => ({ element, occu })),
+    })),
+  })
+  const mixed = colocated([
+    [`Cu`, 0.5],
+    [`Ni`, 0.5],
+    [`Fe`, 0],
+  ])
+  const split = colocated([[`Cu`, 0.5]], [[`Ni`, 0.5]], [[`Fe`, 0]])
   const phonon_total = { type: `phonon` as const, frequencies: [0, 2], densities: [1, 1] }
   test(`volume per atom uses the occupied atom count`, () => {
     expect(volume_per_atom(cu)).toBeCloseTo(16, 12) // fcc primitive cell: a³/4
     expect(volume_per_atom(nacl)).toBeCloseTo(8, 12) // 64 Å³ / 8 sites
     expect(volume_per_atom(mixed)).toBe(16)
     expect(volume_per_atom(split)).toBe(16)
-    expect(volume_per_atom(vacancy)).toBe(32)
+    expect(volume_per_atom(colocated([[`Cu`, 0.5]]))).toBe(32)
     expect(() => volume_per_atom({ ...cu, sites: [] })).toThrow(/positive occupied atom count/)
   })
 
@@ -158,8 +149,8 @@ describe(`computed descriptors`, () => {
     [`an absent element`, nacl, [`H`, `H`], undefined],
     [`a minority species on a mixed site`, mixed, [`Cu`, `Ni`], 4 / Math.SQRT2],
     [`a split mixed site`, split, [`Cu`, `Ni`], 4 / Math.SQRT2],
-    [`a trace occupant in a separate record`, { ...mixed, sites: [0.9995, 0.0005].map((occu, idx) => ({ ...mixed.sites[0], species: [{ ...mixed.sites[0].species[idx], occu }] })) }, [`Cu`, `Ni`], 4 / Math.SQRT2],
-    [`a split record with two alternative occupants`, split_mixed, [`Fe`, `Ni`], 4 / Math.SQRT2],
+    [`a trace occupant in a separate record`, colocated([[`Cu`, 0.9995]], [[`Ni`, 0.0005]]), [`Cu`, `Ni`], 4 / Math.SQRT2],
+    [`a split record with two alternative occupants`, colocated([[`Cu`, 0.25], [`Fe`, 0.25]], [[`Ni`, 0.5]]), [`Fe`, `Ni`], 4 / Math.SQRT2],
     [`an image preceding the original split site`, { ...split, sites: [{ ...split.sites[0], provenance: { image_of: 1 } }, ...split.sites] }, [`Cu`, `Ni`], 4 / Math.SQRT2],
     [`the closest occupied pair including all split species`, split, undefined, 4 / Math.SQRT2],
     [`a zero-occupancy species`, mixed, [`Fe`, `Ni`], undefined],

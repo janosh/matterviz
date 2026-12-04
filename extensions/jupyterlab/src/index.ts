@@ -42,12 +42,11 @@ function oversized_file_bytes(content: string, is_base64: boolean): number | und
   if (is_base64) {
     // The contents API wraps base64 at 76 columns. Count separators without collecting
     // a match per line, and stop once the remaining payload is guaranteed to fit.
-    let payload_chars = content.length
     const separators = /[\s=]/g
     while (separators.test(content)) {
-      if (--payload_chars * 0.75 <= MAX_PARSE_BYTES) return
+      if (--bytes * 0.75 <= MAX_PARSE_BYTES) return
     }
-    bytes = Math.floor(payload_chars * 0.75)
+    bytes = Math.floor(bytes * 0.75)
   } else if (/[^\p{ASCII}]/u.test(content)) {
     bytes = new Blob([content]).size
   }

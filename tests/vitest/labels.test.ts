@@ -111,15 +111,10 @@ test.each([0.5, 1, 2, 5, 10, 25])(`tick labels near 1000 resolve a span of %s`, 
   }
 })
 
+// oxfmt-ignore
 test.each([
-  [
-    [-1539, -1538],
-    [`−1539`, `−1538`],
-  ],
-  [
-    [1e-4, 1e-4, 1],
-    [`1e-4`, `1e-4`, `1`],
-  ],
+  [[-1539, -1538], [`−1539`, `−1538`]],
+  [[1e-4, 1e-4, 1], [`1e-4`, `1e-4`, `1`]],
 ] as const)(`formats 150,000 ticks repeating %j`, (pattern, expected) => {
   const values = Array.from({ length: 150_000 }, (_, idx) => pattern[idx % pattern.length])
   const labels = format_tick_values(values)

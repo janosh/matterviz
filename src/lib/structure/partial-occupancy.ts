@@ -89,58 +89,6 @@ export const merge_species_by_element = (species: Site[`species`]): Site[`specie
   return [...merged.values()]
 }
 
-// Group eligible sites by position in first-seen order; rendering also visits ineligible
-// sites to keep them in the scene, while ordering can skip them without allocating anything.
-export const coincident_site_groups = (
-  sites: Site[],
-  eligible: (site: Site) => boolean,
-  on_ineligible?: (idx: number) => void,
-): number[][] => {
-  const groups: number[][] = []
-  // Groups indexed by coordinate bucket, each registered under its own bucket and the few
-  // neighbours it lies close to (see `neighbor_offsets`), so a lookup is one key even when two
-  // coincident sites round to opposite sides of a boundary. Scanning every group was quadratic
-  // per trajectory frame: 218 ms for 8k split-partial sites, which hiding one species of an
-  // alloy reaches at any site count (its one visible species sums under 1).
-  const groups_by_bucket = new Map<string, number[][]>()
-  const bucket_of = (coord: number) => Math.round(coord / MERGE_BUCKET_SIZE)
-  for (let site_idx = 0; site_idx < sites.length; site_idx++) {
-    const site = sites[site_idx]
-    if (!eligible(site)) {
-      on_ineligible?.(site_idx)
-      continue
-    }
-    const [basis_x, basis_y, basis_z] = site.xyz.map(bucket_of)
-    // candidates arrive in group-creation order, so the first hit is the one `find` returned
-    let coincident: number[] | undefined
-    for (const candidate of groups_by_bucket.get(`${basis_x},${basis_y},${basis_z}`) ?? []) {
-      const [delta_x, delta_y, delta_z] = subtract(sites[candidate[0]].xyz, site.xyz)
-      const dist_sq = delta_x * delta_x + delta_y * delta_y + delta_z * delta_z
-      if (dist_sq <= MERGE_DISTANCE_TOLERANCE ** 2) {
-        coincident = candidate
-        break
-      }
-    }
-    if (coincident) {
-      coincident.push(site_idx)
-      continue
-    }
-    const indices = [site_idx]
-    groups.push(indices)
-    for (const off_x of neighbor_offsets(site.xyz[0], basis_x)) {
-      for (const off_y of neighbor_offsets(site.xyz[1], basis_y)) {
-        for (const off_z of neighbor_offsets(site.xyz[2], basis_z)) {
-          const key = `${basis_x + off_x},${basis_y + off_y},${basis_z + off_z}`
-          const bucket = groups_by_bucket.get(key)
-          if (bucket) bucket.push(indices)
-          else groups_by_bucket.set(key, [indices])
-        }
-      }
-    }
-  }
-  return groups
-}
-
 // Disordered sites are often stored as separate single-species partial sites at the same
 // position; merge them into one render site whose `species` holds every element. Ordered and
 // unmatched sites keep their own Site object, in input order, followed by the merged groups.
@@ -169,6 +117,48 @@ export const merge_split_partial_sites = (
     render_sites.push(make_render_site(representative_idx, indices, merged))
   }
   return render_sites
+}
+
+// Group eligible sites by position in first-seen order. Rendering also needs the skipped sites.
+export const coincident_site_groups = (
+  sites: Site[],
+  eligible: (site: Site) => boolean,
+  on_ineligible?: (idx: number) => void,
+): number[][] => {
+  const groups: number[][] = []
+  // Register each group in every bucket touched by its tolerance radius for one lookup per site.
+  const groups_by_bucket = new Map<string, number[]>()
+  const bucket_of = (coord: number) => Math.round(coord / MERGE_BUCKET_SIZE)
+  for (let site_idx = 0; site_idx < sites.length; site_idx++) {
+    const site = sites[site_idx]
+    if (!eligible(site)) {
+      on_ineligible?.(site_idx)
+      continue
+    }
+    const [basis_x, basis_y, basis_z] = site.xyz.map(bucket_of)
+    const candidates = groups_by_bucket.get(`${basis_x},${basis_y},${basis_z}`)
+    const group_idx = candidates?.find((candidate) => {
+      const [dx, dy, dz] = subtract(sites[groups[candidate][0]].xyz, site.xyz)
+      return dx * dx + dy * dy + dz * dz <= MERGE_DISTANCE_TOLERANCE ** 2
+    })
+    if (group_idx !== undefined) {
+      groups[group_idx].push(site_idx)
+      continue
+    }
+    const new_idx = groups.length
+    groups.push([site_idx])
+    for (const off_x of neighbor_offsets(site.xyz[0], basis_x)) {
+      for (const off_y of neighbor_offsets(site.xyz[1], basis_y)) {
+        for (const off_z of neighbor_offsets(site.xyz[2], basis_z)) {
+          const key = `${basis_x + off_x},${basis_y + off_y},${basis_z + off_z}`
+          const bucket = groups_by_bucket.get(key)
+          if (bucket) bucket.push(new_idx)
+          else groups_by_bucket.set(key, [new_idx])
+        }
+      }
+    }
+  }
+  return groups
 }
 
 // Bond partners as coordination and bond-angle analysis count them: split partial sites that

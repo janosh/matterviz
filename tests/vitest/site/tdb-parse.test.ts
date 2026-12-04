@@ -113,32 +113,19 @@ describe(`parse_tdb`, () => {
     expect(result.binary_system).toBeUndefined()
   })
 
-  test(`handles Windows line endings`, () => {
-    const content = `ELEMENT AL FCC_A1 0.02698 4577.3 28.32!\r\nELEMENT ZN HCP_ZN 0.06538 5656.8 41.63!`
-    expect(parse_tdb(content).data.elements.map((element) => element.symbol)).toEqual([
-      `AL`,
-      `ZN`,
-    ])
-  })
-
-  test(`joins continuation lines until the closing !`, () => {
-    const content = `FUNCTION TEST 298.15 +100\n+200\n+300; 1000 N !`
-    expect(parse_tdb(content).data.functions[0].temperature_ranges).toEqual([
-      { min: 298.15, max: 1000, expr: `+100 +200 +300` },
-    ])
-  })
-
-  test(`reads every declaration up to ! and ignores inline comments through the newline`, () => {
-    const content = `ELEMENT\tAL FCC! ELEMENT ZN HCP! $ inline ! comment\r\nFUNCTION TEST 298 +100 $ continuation\n+200; 1000 N !`
+  test(`reads adjacent declarations and skips inline comments through the newline`, () => {
+    const content = `ELEMENT\tAL FCC! ELEMENT ZN HCP! $ inline ! comment\r\nFUNCTION TEST 298.15 +100 $ continuation\n+200\n+300; 1000 N !`
     const { data, binary_system, temperature_range } = parse_tdb(content)
     expect(binary_system).toEqual([`AL`, `ZN`])
     expect(data.comments).toEqual([`inline ! comment`, `continuation`])
-    expect(data.functions[0].temperature_ranges[0].expr).toBe(`+100 +200`)
-    expect(temperature_range).toEqual([298, 1000])
+    expect(data.functions[0].temperature_ranges).toEqual([
+      { min: 298.15, max: 1000, expr: `+100 +200 +300` },
+    ])
+    expect(temperature_range).toEqual([298.15, 1000])
   })
 
   test(`is case-insensitive for keywords`, () => {
-    const content = `element al fcc_a1 0.02698 4577.3 28.32!\nPHASE liquid % 1 1.0 ! constituent LIQUID:AL,ZN:VA:!`
+    const content = `element al fcc_a1 0.02698 4577.3 28.32!\r\nPHASE liquid % 1 1.0 ! constituent LIQUID:AL,ZN:VA:!`
     const { data } = parse_tdb(content)
     expect(data.elements[0].symbol).toBe(`AL`)
     expect(data.phases[0].name).toBe(`liquid`)

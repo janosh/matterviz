@@ -400,9 +400,9 @@ describe(`MatterViz Extension`, () => {
     [`test.json`, false],
     [``, false],
   ])(`file reading: "%s" → base64:%s`, async (filename, is_base64) => {
-    const storage = Buffer.from(`[mock content]`)
-    mock_vscode.workspace.fs.readFile.mockResolvedValue(storage.subarray(1, -1))
-    const content = is_base64 ? Buffer.from(`mock content`).toString(`base64`) : `mock content`
+    const bytes = Buffer.from(`[mock content]`).subarray(1, -1)
+    mock_vscode.workspace.fs.readFile.mockResolvedValue(bytes)
+    const content = bytes.toString(is_base64 ? `base64` : `utf8`)
     expect(await read_file(`/test/${filename}`)).toEqual({ filename, is_base64, content })
   })
 
@@ -590,9 +590,10 @@ describe(`MatterViz Extension`, () => {
       const updating = fire_event(mock_file_system_watcher.onDidChange)
       if (closes) fire_event(panel.onDidDispose) // while the changed file is read
       await updating
-      const updated = expect.objectContaining({ command: `fileUpdated` })
-      if (closes) expect(panel.webview.postMessage).not.toHaveBeenCalledWith(updated)
-      else expect(panel.webview.postMessage).toHaveBeenCalledWith(updated)
+      const updates = panel.webview.postMessage.mock.calls.filter(
+        ([msg]) => msg.command === `fileUpdated`,
+      )
+      expect(updates).toHaveLength(closes ? 0 : 1)
       expect(active_runs.has(file_path)).toBe(!closes)
       if (!closes) fire_event(panel.onDidDispose)
     },
@@ -1424,15 +1425,11 @@ describe(`MatterViz Extension`, () => {
       const panel2 = await render_file(file_path)
       expect(mock_vscode.workspace.createFileSystemWatcher).toHaveBeenCalledTimes(1)
       mock_vscode.workspace.fs.readFile.mockClear()
-      fire_event(mock_file_system_watcher.onDidChange)
-
-      await vi.waitFor(() => {
-        for (const { webview } of [panel1, panel2]) {
-          expect(webview.postMessage).toHaveBeenCalledWith(
-            expect.objectContaining({ command: `fileUpdated`, file_path }),
-          )
-        }
-      })
+      await fire_event(mock_file_system_watcher.onDidChange)
+      for (const { webview } of [panel1, panel2])
+        expect(webview.postMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ command: `fileUpdated`, file_path }),
+        )
       // one shared read fans out to both panels rather than one read per panel
       expect(mock_vscode.workspace.fs.readFile).toHaveBeenCalledTimes(1)
 
@@ -1453,11 +1450,9 @@ describe(`MatterViz Extension`, () => {
           const updating = fire_event(mock_file_system_watcher.onDidChange)
           await vi.waitFor(() => expect(read_file).toHaveBeenCalledOnce())
           if (event === `new revision`) {
-            fire_event(mock_file_system_watcher.onDidChange)
-            await vi.waitFor(() =>
-              expect(panel.webview.postMessage).toHaveBeenCalledWith(
-                expect.objectContaining({ command: `fileUpdated` }),
-              ),
+            await fire_event(mock_file_system_watcher.onDidChange)
+            expect(panel.webview.postMessage).toHaveBeenCalledWith(
+              expect.objectContaining({ command: `fileUpdated` }),
             )
           } else if (event === `deletion`) fire_event(mock_file_system_watcher.onDidDelete)
           else fire_event(panel.onDidDispose)
@@ -1495,11 +1490,8 @@ describe(`MatterViz Extension`, () => {
         },
       ])(`notifies webview on file $label`, async ({ register, expected }) => {
         const panel = await render_file(`/test/file.cif`)
-        fire_event(mock_file_system_watcher[register])
-
-        await vi.waitFor(() => {
-          expect(panel.webview.postMessage).toHaveBeenCalledWith(expected)
-        })
+        await fire_event(mock_file_system_watcher[register])
+        expect(panel.webview.postMessage).toHaveBeenCalledWith(expected)
       })
 
       // the webview has no error surface, so a posted `error` message left it silently stale

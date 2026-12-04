@@ -149,71 +149,45 @@ export function unwrap_flat_positions(
 const is_diagonal = ([[, ab, ac], [ba, , bc], [ca, cb]]: Matrix3x3): boolean =>
   ab === 0 && ac === 0 && ba === 0 && bc === 0 && ca === 0 && cb === 0
 
-// Frame cells are mutable: callers can replace a matrix or edit one of its rows in place.
-// Check each shared matrix only once, including on trajectories using one fixed cell.
-function snapshot_cells(cells: (Matrix3x3 | null)[]) {
-  const order = cells.slice()
-  const values = new Map<Matrix3x3, number[]>()
-  for (const cell of cells) {
-    if (cell && !values.has(cell)) values.set(cell, cell.flat())
-  }
-  return (current: (Matrix3x3 | null)[]) => {
-    if (!same_values(current, order)) return false
-    for (const [cell, snapshot] of values) {
-      for (let row = 0; row < 3; row++) {
-        for (let col = 0; col < 3; col++) {
-          if (cell[row][col] !== snapshot[3 * row + col]) return false
-        }
-      }
-    }
-    return true
-  }
-}
-
-// Unwrapping allocates a second copy of the whole trajectory, so it must not rerun every
-// time the playhead moves or another reader (MSD, VACF, trails) gets the same sweep. Keyed on
-// the position buffer shared by readers, with the layout, cells and periodic axes used for
-// the last calculation. Retain at most one trajectory-sized result per buffer.
+// Each buffer retains its latest unwrap. Readers can share it if the shape, cell values
+// and periodic axes still match, even when the stream or its cells have been edited in place.
 const unwrap_cache = new WeakMap<
   Float64Array,
-  {
-    coords: Float64Array
-    cells_match: ReturnType<typeof snapshot_cells>
-    pbc: Pbc
-    n_atoms: number
-    n_frames: number
-  }
+  (next: TrajectoryPositionStream, axes: Pbc) => Float64Array | undefined
 >()
 
-// Unwrapped coordinates of a stream, or the stream's own BY IDENTITY when nothing was ever
-// folded (no lattice) or the parser already unwrapped them (LAMMPS xu/yu/zu) - re-applying
-// the minimum image to those would truncate every real displacement beyond half a box, see
-// the CALLER BEWARE note on unwrap_flat_positions. The second value says which happened,
-// for the result summaries.
 export const unwrapped_positions_of = (
   stream: TrajectoryPositionStream,
 ): { coords: Float64Array; unwrapped: boolean } => {
   const { positions, n_frames, n_atoms, lattice_matrices, coords_unwrapped, pbc } = stream
-  if (coords_unwrapped || !lattice_matrices || (pbc && !pbc.some(Boolean)))
-    return { coords: positions, unwrapped: false }
   const axes: Pbc = pbc ?? [true, true, true]
-  const cached = unwrap_cache.get(positions)
-  if (
-    cached?.n_atoms === n_atoms &&
-    cached.n_frames === n_frames &&
-    same_values(cached.pbc, axes) &&
-    cached.cells_match(lattice_matrices)
-  )
-    return { coords: cached.coords, unwrapped: true }
-  if (!lattice_matrices.some(Boolean)) return { coords: positions, unwrapped: false }
-  const coords = unwrap_flat_positions(positions, n_frames, n_atoms, lattice_matrices, axes)
-  unwrap_cache.set(positions, {
-    coords,
-    cells_match: snapshot_cells(lattice_matrices),
-    pbc: [...axes],
-    n_atoms,
-    n_frames,
-  })
+  if (coords_unwrapped || !lattice_matrices || !axes.some(Boolean))
+    return { coords: positions, unwrapped: false }
+  let coords = unwrap_cache.get(positions)?.(stream, axes)
+  if (!coords) {
+    if (!lattice_matrices.some(Boolean)) return { coords: positions, unwrapped: false }
+    coords = unwrap_flat_positions(positions, n_frames, n_atoms, lattice_matrices, axes)
+    const order = lattice_matrices.slice()
+    const saved_axes = [...axes]
+    const snapshots = new Map<Matrix3x3, number[]>()
+    for (const cell of order)
+      if (cell && !snapshots.has(cell)) snapshots.set(cell, cell.flat())
+    unwrap_cache.set(positions, (next, next_axes) => {
+      if (
+        next.n_atoms !== n_atoms ||
+        next.n_frames !== n_frames ||
+        !same_values(saved_axes, next_axes) ||
+        !next.lattice_matrices ||
+        !same_values(order, next.lattice_matrices)
+      )
+        return undefined
+      for (const [cell, values] of snapshots)
+        for (let row = 0; row < 3; row++)
+          for (let col = 0; col < 3; col++)
+            if (cell[row][col] !== values[3 * row + col]) return undefined
+      return coords
+    })
+  }
   return { coords, unwrapped: true }
 }
 

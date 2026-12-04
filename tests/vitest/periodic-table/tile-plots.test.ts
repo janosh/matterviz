@@ -106,12 +106,9 @@ describe(`tile_plot_marks`, () => {
   })
 
   test(`overlaid histograms can exceed the engine's argument limit across series`, () => {
-    const counts = new Uint32Array(1000)
-    counts[999] = 3
-    const { marks, axes } = tile_plot_marks(
-      { Fe: Array.from({ length: 180 }, () => ({ counts })) },
-      { bins: counts.length, x_range: [0, 1] },
-    )
+    const counts = new Uint32Array(1000).fill(3, 999)
+    const series = Array.from({ length: 180 }, () => ({ counts }))
+    const { marks, axes } = tile_plot_marks({ Fe: series }, { bins: 1000, x_range: [0, 1] })
     expect(axes.Fe?.y).toEqual([0, 3])
     expect(marks.Fe).toHaveLength(180)
     expect(marks.Fe?.at(-1)).toEqual({ kind: `bars`, d: bar(999, 0, 1000) })

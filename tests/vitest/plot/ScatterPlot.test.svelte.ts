@@ -2839,29 +2839,18 @@ describe(`ScatterPlot`, () => {
   test.each([`linear`, `log`] as const)(
     `clipped step fill follows the plotted jump on a %s x axis`,
     async (scale_type) => {
+      const upper = { type: `series`, series_idx: 0 } as const
       const plot = await mount_sized_scatter_plot({
-        series: [
-          {
-            x: [1, 100],
-            y: [2, 8],
-            markers: `line`,
-            line_style: { curve: `step`, color: `crimson` },
-          },
-        ],
+        series: [{ x: [1, 100], y: [2, 8], markers: `line`, line_style: { curve: `step` } }],
         x_axis: { range: [1, 100], scale_type },
-        y_axis: { range: [0, 10] },
-        fill_regions: [
-          { lower: 0, upper: { type: `series`, series_idx: 0 }, x_range: [1, 64] },
-        ],
+        fill_regions: [{ lower: 0, upper, x_range: [1, 64] }],
         line_tween: { duration: 0 },
       })
-      const path = (selector: string) => query(plot, selector).getAttribute(`d`) ?? ``
-      // d3's full step line turns vertically at the midpoint in pixels; the fill uses the
-      // same jump even after clipping off the right endpoint (data midpoint 50.5 vs log 10).
-      const line = path(`path[stroke="crimson"]`)
-      const turn = /^M[^L]+(?<jump>L[^L]+L[^L]+)/.exec(line)?.groups?.jump
+      // The jump in pixel space must be shared (linear data midpoint 50.5 vs log 10).
+      const [line] = attrs_of(plot, `g[data-series-id] > path[fill="none"]`, `d`)
+      const turn = line?.match(/^M[^L]+(?<jump>L[^L]+L[^L]+)/)?.groups?.jump
       expect(turn).toBeDefined()
-      expect(path(`.fill-region path`)).toContain(turn)
+      expect(query(plot, `.fill-region path`).getAttribute(`d`)).toContain(turn)
     },
   )
 

@@ -94,22 +94,22 @@ export const default_vector_configs = (keys: string[]) => {
       default_layer_rank(left) - default_layer_rank(right) || compare_vector_keys(left, right),
   )
   const shown_category = vector_category(first_key)
-  // Keep the config entries in input order, assigning colors as each category first appears.
-  const colors = new Map<string, string>()
+  const categories = keys.map(vector_category)
+  const colors = Object.fromEntries(
+    [...new Set(categories)].map((name, idx) => [
+      name,
+      VECTOR_PALETTE[idx % VECTOR_PALETTE.length],
+    ]),
+  )
   return Object.fromEntries(
-    keys.map((key) => {
-      const category = vector_category(key)
-      const color = colors.get(category) ?? VECTOR_PALETTE[colors.size % VECTOR_PALETTE.length]
-      colors.set(category, color)
-      return [
-        key,
-        {
-          visible: category === shown_category,
-          color: keys.length > 1 ? color : null,
-          scale: vector_display_defaults(key).scale,
-        },
-      ]
-    }),
+    keys.map((key, idx) => [
+      key,
+      {
+        visible: categories[idx] === shown_category,
+        color: keys.length > 1 ? colors[categories[idx]] : null,
+        scale: vector_display_defaults(key).scale,
+      },
+    ]),
   )
 }
 

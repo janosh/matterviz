@@ -106,42 +106,48 @@ describe(`order_disordered_structure`, () => {
     expect(winners.size).toBeGreaterThan(1)
   })
 
-  test.each([
-    { second: `Ni`, occu: [0.5, 0.5], counts: [4, 4] },
-    { second: `Fe`, occu: [0.25, 0.75], counts: [2, 6] },
-    { second: `Fe`, occu: [0, 0.5], counts: [0, 4] },
-  ] as const)(
-    `split Fe/$second at $occu keep their own labels and bonds and report as one site`,
-    ({ second, occu, counts }) => {
-      const input = crystal([
-        [[[`Fe`, occu[0]]], origin],
-        [[[second, occu[1]]], origin],
-        [[[`O`, 1]], center],
-      ])
-      input.properties = { bonds: [{ site_idx_1: 1, site_idx_2: 2, order: 2 }] }
-      const { structure, report } = order_disordered_structure(input, `2x2x2`, 3)
-      expect(structure.sites).toHaveLength(8 + counts[0] + counts[1])
-      for (const [idx, element] of [`Fe`, second].entries()) {
-        const source_copies = structure.sites.filter(({ label }) =>
-          label.startsWith(`${element}${idx}_`),
-        )
-        expect(source_copies.map(({ species }) => species[0].element)).toEqual(
-          Array(counts[idx]).fill(element),
-        )
+  // oxfmt-ignore
+  const bonded_cases: [string, SpeciesInput[], Vec3, 1 | 2, number][] = [
+    [`split elements`, [[`Fe`, 0.5], [`Ni`, 0.5]], [2, 2, 2], 2, 3],
+    [`split records for one element`, [[`Fe`, 0.25], [`Fe`, 0.75]], [2, 2, 2], 2, 3],
+    [`a zero-occupancy first record`, [[`Fe`, 0], [`Fe`, 0.5]], [2, 2, 2], 2, 3],
+    [`a half-vacant site`, [[`Li`, 0.5]], [2, 1, 1], 1, 0],
+  ]
+  test.each(bonded_cases)(
+    `%s: only the selected source's label and bonds survive`,
+    (_name, partials, scaling, order, seed) => {
+      const sources: SpeciesInput[] = [...partials, [`O`, 1]]
+      const input = crystal(
+        sources.map((source, idx) => [[source], idx < partials.length ? origin : center]),
+      )
+      const bonded = partials.length - 1
+      input.properties = {
+        bonds: [{ site_idx_1: bonded, site_idx_2: partials.length, order }],
       }
+      const { structure, report } = order_disordered_structure(input, scaling, seed)
+      const n_images = scaling[0] * scaling[1] * scaling[2]
+      const labels = structure.sites.map(({ label }) => label.split(`_`)[0])
+      const expected_labels = sources.flatMap(([element, occu], idx) =>
+        Array<string>(n_images * occu).fill(`${element}${idx}`),
+      )
+      expect(labels.toSorted()).toEqual(expected_labels.toSorted())
+      expect(structure.sites.map(({ species }) => species[0].element)).toEqual(
+        labels.map((label) => label.replace(/\d+$/, ``)),
+      )
       const bonds = structure.properties?.bonds ?? []
-      expect(bonds).toHaveLength(counts[1])
-      for (const { site_idx_1, site_idx_2, order } of bonds) {
-        expect([
-          structure.sites[site_idx_1].label.split(`_`)[0],
-          structure.sites[site_idx_2].species[0].element,
+      expect(bonds).toHaveLength(n_images * partials[bonded][1])
+      for (const { site_idx_1, site_idx_2, order: actual_order } of bonds)
+        expect([labels[site_idx_1], labels[site_idx_2], actual_order]).toEqual([
+          `${partials[bonded][0]}${bonded}`,
+          `O${partials.length}`,
           order,
-        ]).toEqual([`${second}1`, `O`, 2])
-      }
-      expect(report.sites.map(({ source_site_indices }) => source_site_indices)).toEqual([
-        [0, 1],
+        ])
+      expect(report.sites).toMatchObject([
+        { source_site_indices: partials.map((_, idx) => idx) },
       ])
-      expect(report.sites[0].species).toHaveLength(second === `Fe` ? 1 : 2)
+      expect(report.sites[0].species).toHaveLength(
+        new Set(partials.map(([element]) => element)).size,
+      )
     },
   )
 
@@ -215,25 +221,6 @@ describe(`order_disordered_structure`, () => {
     expect(structure).toEqual(make_supercell(input, `2x1x1`))
     expect(report).toEqual({ n_images: 2, sites: [], n_vacancies: 0, max_deviation: 0 })
     expect(order_disordered_structure(input, `1x1x1`, 0).structure).toBe(input)
-  })
-
-  test(`bonds to vacant images are dropped and the rest reindexed`, () => {
-    const input = crystal([
-      [[[`Li`, 0.5]], origin],
-      [[[`O`, 1]], center],
-    ])
-    input.properties = { bonds: [{ site_idx_1: 0, site_idx_2: 1, order: 1 }] }
-    const { structure } = order_disordered_structure(input, `2x1x1`, 0)
-    expect(structure.sites.map(({ species }) => species[0].element).toSorted()).toEqual([
-      `Li`,
-      `O`,
-      `O`,
-    ])
-    const bonds = structure.properties?.bonds ?? []
-    expect(bonds).toHaveLength(1)
-    const [{ site_idx_1, site_idx_2 }] = bonds
-    expect(structure.sites[site_idx_1].species[0].element).toBe(`Li`)
-    expect(structure.sites[site_idx_2].species[0].element).toBe(`O`)
   })
 
   // oxfmt-ignore

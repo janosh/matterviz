@@ -297,6 +297,28 @@ export const min_image_displacement = (
 ): Vec3 =>
   min_image_displacement_into(from, target, lattice_matrix, converters, pbc, [0, 0, 0])
 
+const cartesian_norm_sq = (
+  lattice: Matrix3x3,
+  coord_a: number,
+  coord_b: number,
+  coord_c: number,
+  out?: Vec3,
+) => {
+  const vec_a = lattice[0]
+  const vec_b = lattice[1]
+  const vec_c = lattice[2]
+  const cart_x = coord_a * vec_a[0] + coord_b * vec_b[0] + coord_c * vec_c[0]
+  const cart_y = coord_a * vec_a[1] + coord_b * vec_b[1] + coord_c * vec_c[1]
+  const cart_z = coord_a * vec_a[2] + coord_b * vec_b[2] + coord_c * vec_c[2]
+  const length_sq = cart_x * cart_x + cart_y * cart_y + cart_z * cart_z
+  if (out && Number.isFinite(length_sq)) {
+    out[0] = cart_x
+    out[1] = cart_y
+    out[2] = cart_z
+  }
+  return length_sq
+}
+
 // Allocation-free variant for frame-major unwrap loops: writes the displacement into `out`
 // and returns it
 export function min_image_displacement_into(
@@ -320,24 +342,24 @@ export function min_image_displacement_into(
   const { lattice, reciprocal, reciprocal_axis_norms, diagonal } = (
     converters ?? create_lattice_converters(lattice_matrix)
   ).search_basis(pbc)
-  const [
-    [lattice_ax, lattice_ay, lattice_az],
-    [lattice_bx, lattice_by, lattice_bz],
-    [lattice_cx, lattice_cy, lattice_cz],
-  ] = lattice
   const [[ra0, ra1, ra2], [rb0, rb1, rb2], [rc0, rc1, rc2]] = reciprocal
   // fractional displacement: frac_i = b_i · delta
   const frac_a = ra0 * delta_x + ra1 * delta_y + ra2 * delta_z
   const frac_b = rb0 * delta_x + rb1 * delta_y + rb2 * delta_z
   const frac_c = rc0 * delta_x + rc1 * delta_y + rc2 * delta_z
 
-  let wrapped_a = pbc[0] ? frac_a - Math.round(frac_a) : frac_a
-  let wrapped_b = pbc[1] ? frac_b - Math.round(frac_b) : frac_b
-  let wrapped_c = pbc[2] ? frac_c - Math.round(frac_c) : frac_c
-  const best_x = wrapped_a * lattice_ax + wrapped_b * lattice_bx + wrapped_c * lattice_cx
-  const best_y = wrapped_a * lattice_ay + wrapped_b * lattice_by + wrapped_c * lattice_cy
-  const best_z = wrapped_a * lattice_az + wrapped_b * lattice_bz + wrapped_c * lattice_cz
-  let best_dist_sq = best_x * best_x + best_y * best_y + best_z * best_z
+  const wrapped_a = pbc[0] ? frac_a - Math.round(frac_a) : 0
+  const wrapped_b = pbc[1] ? frac_b - Math.round(frac_b) : 0
+  const wrapped_c = pbc[2] ? frac_c - Math.round(frac_c) : 0
+  const save_image = (coord_a: number, coord_b: number, coord_c: number) =>
+    cartesian_norm_sq(
+      lattice,
+      pbc[0] ? coord_a : frac_a,
+      pbc[1] ? coord_b : frac_b,
+      pbc[2] ? coord_c : frac_c,
+      out,
+    )
+  let best_dist_sq = save_image(wrapped_a, wrapped_b, wrapped_c)
   if (!Number.isFinite(best_dist_sq)) {
     throw new TypeError(
       `Minimum-image displacement is non-finite: from=[${from}], target=[${target}], ` +
@@ -346,22 +368,11 @@ export function min_image_displacement_into(
   }
   // (Near-)diagonal cell (ordinary MD boxes): axes are independent, so rounding each periodic
   // fractional component already minimizes the distance, no candidate search needed
-  out[0] = best_x
-  out[1] = best_y
-  out[2] = best_z
   if (diagonal) return out
   // In the search basis the open part is orthogonal to the periodic plane or line. It is
   // the same for every image and would only inflate the radius and mask in-plane differences.
-  const partial = !(pbc[0] && pbc[1] && pbc[2])
-  if (partial) {
-    if (!pbc[0]) wrapped_a = 0
-    if (!pbc[1]) wrapped_b = 0
-    if (!pbc[2]) wrapped_c = 0
-    const proj_x = wrapped_a * lattice_ax + wrapped_b * lattice_bx + wrapped_c * lattice_cx
-    const proj_y = wrapped_a * lattice_ay + wrapped_b * lattice_by + wrapped_c * lattice_cy
-    const proj_z = wrapped_a * lattice_az + wrapped_b * lattice_bz + wrapped_c * lattice_cz
-    best_dist_sq = proj_x * proj_x + proj_y * proj_y + proj_z * proj_z
-  }
+  if (!(pbc[0] && pbc[1] && pbc[2]))
+    best_dist_sq = cartesian_norm_sq(lattice, wrapped_a, wrapped_b, wrapped_c)
   const search_radius = Math.sqrt(best_dist_sq) + EPS
 
   // |frac_i + shift_i| <= |b_i| * radius for any candidate within the radius
@@ -397,24 +408,10 @@ export function min_image_displacement_into(
       for (let shift_c = c_min; shift_c <= c_max; shift_c++) {
         if (shift_a === 0 && shift_b === 0 && shift_c === 0) continue // starting image
         const cand_c = wrapped_c + shift_c
-        const cand_x = cand_a * lattice_ax + cand_b * lattice_bx + cand_c * lattice_cx
-        const cand_y = cand_a * lattice_ay + cand_b * lattice_by + cand_c * lattice_cy
-        const cand_z = cand_a * lattice_az + cand_b * lattice_bz + cand_c * lattice_cz
-        const cand_dist_sq = cand_x * cand_x + cand_y * cand_y + cand_z * cand_z
+        const cand_dist_sq = cartesian_norm_sq(lattice, cand_a, cand_b, cand_c)
         if (cand_dist_sq < best_dist_sq) {
           best_dist_sq = cand_dist_sq
-          if (partial) {
-            const full_a = pbc[0] ? cand_a : frac_a
-            const full_b = pbc[1] ? cand_b : frac_b
-            const full_c = pbc[2] ? cand_c : frac_c
-            out[0] = full_a * lattice_ax + full_b * lattice_bx + full_c * lattice_cx
-            out[1] = full_a * lattice_ay + full_b * lattice_by + full_c * lattice_cy
-            out[2] = full_a * lattice_az + full_b * lattice_bz + full_c * lattice_cz
-          } else {
-            out[0] = cand_x
-            out[1] = cand_y
-            out[2] = cand_z
-          }
+          save_image(cand_a, cand_b, cand_c)
         }
       }
     }

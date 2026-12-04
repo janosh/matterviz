@@ -3,7 +3,7 @@
 // must error instead of leaving a blank panel. Mock `./viewer` and @jupyterlab/*
 // (@microsoft/fast throws outside a real browser); keep @lumino/widgets real.
 import type { DocumentRegistry } from '@jupyterlab/docregistry'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 const create_display = vi.fn((root: HTMLElement) => {
   root.textContent = `mounted`
@@ -120,18 +120,19 @@ test.each([
   async (wrapped, extra_bytes) => {
     // 100 MiB leaves one byte in the final base64 quartet (two padding characters).
     const padding = 2 - extra_bytes
-    const payload =
-      `A`.repeat(Math.ceil(MAX_PARSE_BYTES / 3) * 4 - padding) + `=`.repeat(padding)
-    const content = wrapped ? `${payload.replaceAll(/.{76}/g, `$&\n`)}\n` : payload
+    const n_chars = Math.ceil(MAX_PARSE_BYTES / 3) * 4
+    const n_lines = wrapped ? Math.floor((n_chars - 1) / 76) : 0
+    const body =
+      `${`A`.repeat(76)}\n`.repeat(n_lines) + `A`.repeat(n_chars - n_lines * 76 - padding)
+    const content = body + `=`.repeat(padding) + (wrapped ? `\n` : ``)
     const context = make_context(content, Promise.resolve())
     context.contentsModel.format = `base64`
     const viewer = new_viewer(context)
-    try {
-      if (extra_bytes) {
-        await vi.waitFor(() => expect(viewer.node.textContent).toContain(`above the`))
-        expect(parse_in_worker).not.toHaveBeenCalled()
-        return
-      }
+    onTestFinished(() => viewer.dispose())
+    if (extra_bytes) {
+      await vi.waitFor(() => expect(viewer.node.textContent).toContain(`above the`))
+      expect(parse_in_worker).not.toHaveBeenCalled()
+    } else {
       await vi.waitFor(() => expect(create_display).toHaveBeenCalledOnce())
       expect(parse_in_worker).toHaveBeenCalledExactlyOnceWith(
         content,
@@ -139,8 +140,6 @@ test.each([
         true,
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       )
-    } finally {
-      viewer.dispose()
     }
   },
 )
