@@ -22,7 +22,6 @@ import gzip
 import itertools
 import json
 import os
-import tempfile
 import time
 from collections import Counter
 from typing import Any
@@ -179,12 +178,8 @@ def fetch_system(
             print(f"{system}: {'-'.join(subset)} -> {len(items)} entries")
     entries.sort(key=lambda entry: (len(entry["composition"]), entry["e_above_hull"]))
     os.makedirs(directory, exist_ok=True)
-    # A subsequent run skips existing systems, so publish only a complete gzip stream.
-    with tempfile.TemporaryDirectory(dir=directory) as tmp_dir:
-        pending = f"{tmp_dir}/{system}.json.gz"
-        with gzip.open(pending, mode="wt", encoding="utf-8") as file:
-            json.dump(entries, file, separators=(",", ":"))
-        os.replace(pending, filename)
+    with gzip.open(filename, mode="wt", encoding="utf-8") as file:
+        json.dump(entries, file, separators=(",", ":"))
     n_stable = sum(entry["is_stable"] for entry in entries)
     print(f"{system}: wrote {len(entries)} entries ({n_stable} stable) to {filename}")
 

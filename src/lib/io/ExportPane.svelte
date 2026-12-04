@@ -27,6 +27,7 @@
     png_dpi = $bindable(DEFAULT_PNG_DPI),
     toggle_props = {},
     pane_props = {},
+    position,
     header,
     children,
     ...rest
@@ -45,6 +46,7 @@
     png_dpi?: number
     toggle_props?: PaneToggleProps
     pane_props?: PaneProps
+    position?: 'absolute' | 'fixed'
     // Pane-specific controls rendered above the sections (e.g. a frame range shared by them)
     header?: Snippet
     // Pane-specific extras rendered below the sections (e.g. video export controls)
@@ -90,6 +92,7 @@
 {#if all_sections.length || header || children}<ViewerPane
     bind:open={export_pane_open}
     {pin}
+    {position}
     pane_name="export options"
     class_prefix="export"
     pane_props={{ ...rest, ...pane_props, class: [rest.class, pane_props.class] }}

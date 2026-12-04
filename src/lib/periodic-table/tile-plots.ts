@@ -1,7 +1,7 @@
 import { format_num } from 'svelte-widgets/format'
 import { is_elem_symbol } from '#lib/element/helpers.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
-import { array_max, type Vec2 } from '#lib/math.ts'
+import type { Vec2 } from '#lib/math.ts'
 import { resolve_color_scale } from '#lib/plot/core/scales.ts'
 import type { ColorScale } from '#lib/plot/core/types.ts'
 
@@ -125,20 +125,13 @@ const finite_extent = (arrays: Iterable<number>[]): Vec2 | null => {
     }
   }
   if (!Number.isFinite(min)) return null
-  if (min !== max) return [min, max]
-  // Half a unit rounds away for large constants. Keep both bounds finite at ±MAX_VALUE.
-  const pad = Math.max(0.5, Math.abs(min) * Number.EPSILON)
-  return [Math.max(-Number.MAX_VALUE, min - pad), Math.min(Number.MAX_VALUE, max + pad)]
+  return min === max ? [min - 0.5, max + 0.5] : [min, max]
 }
 
 // A user range with its null ends filled from the data ([0, 1] when there is none to draw)
 const resolve_range = (name: string, range: Range | undefined, data: Numbers[]): Vec2 => {
-  let [lo, hi] = range ?? [null, null]
-  if (lo == null || hi == null) {
-    const auto = finite_extent(data) ?? [0, 1]
-    lo ??= auto[0]
-    hi ??= auto[1]
-  }
+  const auto = finite_extent(data) ?? [0, 1]
+  const [lo, hi] = [range?.[0] ?? auto[0], range?.[1] ?? auto[1]]
   if (!(Number.isFinite(lo) && Number.isFinite(hi) && lo < hi))
     throw new Error(
       `tile_plot_config.${name} must be finite numbers lo < hi, got [${lo}, ${hi}]`,
@@ -557,8 +550,7 @@ export function tile_plot_marks(
     const tiles = [...Map.groupBy(hists, ([sym]) => sym)]
       .map(([symbol, entries]) => {
         const counts = entries.map(series_counts)
-        const max_count = counts.reduce((peak, series) => Math.max(peak, array_max(series)), 0)
-        return { symbol, entries, counts, max_count }
+        return { symbol, entries, counts, max_count: Math.max(...counts.flat()) }
       })
       .filter(({ max_count }) => max_count > 0)
     // no bars, no scale: a color bar would explain nothing

@@ -76,22 +76,42 @@
     }
   })
 
-  // One pass yields both rows and columns: the columns are the union of the property
-  // keys seen across entries, in first-seen order.
+  // Streamed snapshots retain their earlier entries. Reuse their flat rows and search text.
+  const cached_rows = new WeakMap<TrajectoryMetadata, RowData>()
   let frame_table = $derived.by(() => {
+    const label_keys = new Set<string>()
     const property_keys = new Set<string>()
-    const rows = frame_source.entries.map(({ frame_number, step, properties }) => {
-      const row: RowData = { frame_idx: frame_number, step }
-      for (const [key, value] of Object.entries(properties)) {
+    const rows = frame_source.entries.map((entry) => {
+      const { frame_number, step, labels, properties } = entry
+      const cached = cached_rows.get(entry)
+      const row: RowData = cached ?? {
+        frame_idx: frame_number,
+        frame: display_idx(frame_number),
+        step,
+      }
+      if (labels)
+        for (const key of Object.keys(labels)) {
+          label_keys.add(key)
+          if (!cached) row[`label_${key}`] = labels[key]
+        }
+      for (const key of Object.keys(properties)) {
         // `Step` duplicates the step column
         if (key === `Step`) continue
-        row[`${PROP_PREFIX}${key}`] = value
+        if (!cached) row[`${PROP_PREFIX}${key}`] = properties[key]
         property_keys.add(key)
       }
+      if (!cached) cached_rows.set(entry, row)
       return row
     })
     const columns: Column[] = [
+      { id: `frame`, label: `Frame`, format: `d`, color_scale: null, pin: `left` },
       { id: `step`, label: `Step`, format: `d`, color_scale: null, pin: `left` },
+      ...[...label_keys].map((key) => ({
+        id: `label_${key}`,
+        label: key,
+        color_scale: null,
+        cell: key.toLowerCase() === `formula` ? formula_cell : undefined,
+      })),
       ...[...property_keys].map((key) => property_column(key)),
     ]
     return { rows, columns }
@@ -103,8 +123,8 @@
     const { rows, columns } = frame_table
     const [first] = rows
     if (rows.length < 2 || !frame_source.complete) return columns
-    const is_constant = ({ id, pin }: Column) =>
-      !pin && rows.every((row) => Object.is(row[id], first[id]))
+    const is_constant = ({ id }: Column) =>
+      id.startsWith(PROP_PREFIX) && rows.every((row) => Object.is(row[id], first[id]))
     return columns.map((col) => (is_constant(col) ? { ...col, visible: false } : col))
   })
 
@@ -313,6 +333,10 @@
   }
 </script>
 
+{#snippet formula_cell({ val }: CellSnippetArgs)}
+  {#if typeof val === `string`}<FormulaText text={val} />{/if}
+{/snippet}
+
 <!-- as HeatmapTable's default cells, with the unit as a small suffix -->
 {#snippet value_cell({ row, col, val }: CellSnippetArgs)}
   {#if row.key === `formula` && typeof val === `string`}<FormulaText text={val} />{:else}
@@ -358,6 +382,8 @@ so a closed inspector builds no tables -->
           <HeatmapTable
             data={frame_table.rows}
             columns={frame_columns}
+            row_key="frame_idx"
+            highlighted_row_id={shown_step_idx}
             search={{ placeholder: `Filter frames`, fuzzy: true }}
             export_formats={[`csv`, `json`]}
             export_filename="trajectory-frames"

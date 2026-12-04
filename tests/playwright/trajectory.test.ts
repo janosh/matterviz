@@ -97,9 +97,17 @@ test(`demo viewers keep a data inspector within its box, a quarter wide, evenly 
       [sidebar_bg, `none`],
     ])
   }
+  const viewer = viewers.first()
+  const inspector = viewer.getByRole(`complementary`, { name: `data inspector` })
+  await inspector.getByRole(`tab`, { name: /Frames/ }).click()
+  await inspector.getByRole(`button`, { name: `Export`, exact: true }).click()
+  const [download] = await Promise.all([
+    page.waitForEvent(`download`),
+    inspector.getByRole(`button`, { name: `Download JSON` }).click(),
+  ])
+  expect(download.suggestedFilename()).toBe(`trajectory-frames.json`)
   // narrow, the inspector stacks under the viewer, ruled off in place of the hidden divider
   await page.setViewportSize({ width: 560, height: 1200 })
-  const viewer = viewers.first()
   await viewer.scrollIntoViewIfNeeded()
   await expect(viewer.locator(`:scope > .viewer-row`)).toHaveClass(/docked-sidebar-stacked/)
   await expect(viewer.locator(`.trajectory-data-inspector-sidebar`)).toHaveCSS(

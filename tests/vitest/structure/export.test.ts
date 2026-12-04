@@ -599,42 +599,29 @@ describe(`Export functionality`, () => {
     })
 
     describe(`disordered sites`, () => {
-      const disordered: AnyStructure = {
+      const with_species = (species: Site[`species`], label = `M1`): AnyStructure => ({
         ...simple_structure,
         sites: [
           {
-            species: [
-              { element: `Cu`, occu: 0.7 },
-              { element: `Au`, occu: 0.3 },
-            ],
+            species,
             abc: [0.25, 0.25, 0.25],
             xyz: [2.5, 2.5, 2.5],
-            label: `M1`,
+            label,
             properties: {},
           },
         ],
-      }
-      const [site] = disordered.sites
+      })
+      const disordered = with_species([
+        { element: `Cu`, occu: 0.7 },
+        { element: `Au`, occu: 0.3 },
+      ])
       const cu = (occu: number | undefined) =>
-        ({
-          ...disordered,
-          sites: [{ ...site, species: [{ element: `Cu` as const, occu }] }],
-        }) as AnyStructure
+        with_species([{ element: `Cu`, occu }] as Site[`species`])
       // species differing only in oxidation state are one element
-      const mixed_valence: AnyStructure = {
-        ...disordered,
-        sites: [
-          {
-            ...site,
-            label: ``,
-            species: [2, 3].map((oxidation_state) => ({
-              element: `Fe` as const,
-              occu: 0.5,
-              oxidation_state,
-            })),
-          },
-        ],
-      }
+      const mixed_valence = with_species(
+        [2, 3].map((oxidation_state) => ({ element: `Fe`, occu: 0.5, oxidation_state })),
+        ``,
+      )
 
       it(`CIF writes one row per species with its own occupancy`, () => {
         const atom_rows = structure_to_cif_str(disordered)
@@ -674,41 +661,23 @@ describe(`Export functionality`, () => {
 
       // occupancies one line per site would lose: an overfull one stays in `occu`; a
       // zero-occupancy species gets no line (the reader would flag occu 0)
-      const with_zero_au = {
-        ...disordered,
-        sites: [
-          {
-            ...site,
-            species: [
-              { element: `Cu`, occu: 0.7 },
-              { element: `Au`, occu: 0 },
-            ],
-          },
-        ],
-      } as AnyStructure
-      const cu_overfull_split = {
-        ...disordered,
-        sites: [
-          {
-            ...site,
-            species: [
-              { element: `Cu`, occu: 0.8, oxidation_state: 1 },
-              { element: `Cu`, occu: 0.8 },
-            ],
-          },
-        ],
-      } as AnyStructure
       it.each([
         [`an overfull site`, cu(1.5), [`Cu 2.50000000 2.50000000 2.50000000 1.5`]],
         // one element past full only as a sum (no charge column: not every species has one)
         [
           `a site overfull over two species`,
-          cu_overfull_split,
+          with_species([
+            { element: `Cu`, occu: 0.8, oxidation_state: 1 },
+            { element: `Cu`, occu: 0.8 },
+          ]),
           Array(2).fill(`Cu 2.50000000 2.50000000 2.50000000 0.8`),
         ],
         [
           `a zero-occupancy species`,
-          with_zero_au,
+          with_species([
+            { element: `Cu`, occu: 0.7 },
+            { element: `Au`, occu: 0 },
+          ]),
           [`Cu 2.50000000 2.50000000 2.50000000 0.7`],
         ],
       ])(`extXYZ writes %s`, (_name, struct, atom_lines) => {
@@ -744,10 +713,8 @@ describe(`Export functionality`, () => {
         expect(cif).toMatch(/^Fe1 Fe2\+ [^\n]+\nFe1_1 Fe3\+ /m)
         expect(cif).toContain(`_atom_type_oxidation_number\n  Fe2+ 2\n  Fe3+ 3\n`)
         expect(cif).toContain(`\n_chemical_formula_sum Fe\n`)
-        const [mv_site] = mixed_valence.sites
-        const [fe2, fe3] = mv_site.species
-        const species = [fe2, { element: fe3.element, occu: fe3.occu }]
-        const partly = { ...mixed_valence, sites: [{ ...mv_site, species }] }
+        const [fe2, fe3] = mixed_valence.sites[0].species
+        const partly = with_species([fe2, { element: fe3.element, occu: fe3.occu }], ``)
         for (const struct of [disordered, partly])
           expect(structure_to_cif_str(struct)).not.toContain(`_atom_type_symbol`)
         expect(structure_to_cif_str(disordered)).not.toMatch(/[+-] /)

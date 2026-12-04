@@ -287,7 +287,7 @@
             ],
           },
         ]}
-        pane_props={{ style: `position: fixed` }}
+        position="fixed"
         toggle_props={{ class: `icon-btn`, title: `Export`, style: `position: static` }}
       />
     {/if}

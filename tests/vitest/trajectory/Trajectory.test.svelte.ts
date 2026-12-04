@@ -570,7 +570,6 @@ describe(`controls`, () => {
     [`step`, `${CONTROLS} .step-slider`],
     [`fps`, `${CONTROLS} .fps-section`],
     [`info-pane`, `${CONTROLS} .trajectory-info-toggle`],
-    [`frames-pane`, `${CONTROLS} .trajectory-frames-toggle`],
     [`export-pane`, `${CONTROLS} .trajectory-export-toggle`],
     [`x-axis`, X_PICKER],
     [`view-mode`, `${CONTROLS} .view-mode-button`],
@@ -1588,7 +1587,6 @@ describe(`panes`, () => {
   // The structure's controls pane is this viewer's `controls`, so it pins inside Structure
   test.each([
     [`info`, `msd`, `.trajectory-info-pane`],
-    [`frames`, `export`, `.trajectory-frames-pane`],
     [`msd`, `export`, `.trajectory-msd-pane`],
     [`vacf`, `info`, `.trajectory-vacf-pane`],
     [`rdf`, `hotspots`, `.trajectory-rdf-pane`],
@@ -1620,38 +1618,16 @@ describe(`panes`, () => {
     },
   )
 
-  // Only multi-frame runs list their frames; a row click pauses playback and shows the frame
-  test.each([
-    [[0], false],
-    [[0, 10, 20], true],
-  ])(`steps %j show the frames toggle: %s`, async (steps, shown) => {
-    const on_step_change = vi.fn<(data: TrajHandlerData) => void>()
-    const props = $state(
-      default_props({
-        trajectory: make_run({ steps }),
-        active_pane: null as Pane,
-        current_step_idx: 0,
-        auto_play: shown,
-        on_step_change,
-      }),
-    )
-    const target = await mount_ticked(props)
-    const toggle = target.querySelector<HTMLButtonElement>(`.trajectory-frames-toggle`)
-    expect(toggle !== null).toBe(shown)
-    if (!toggle) return
-    await fire(toggle)
-    expect(props.active_pane).toBe(`frames`)
-    const rows = query(target, `.trajectory-frames-pane`).querySelectorAll(`tbody tr td`)
-    // frame, step (recorded every 10 steps), then the energy column
-    expect(rows[0]?.textContent?.trim()).toBe(`1`)
-    await fire(
-      [
-        ...query(target, `.trajectory-frames-pane`).querySelectorAll(`tbody tr`),
-      ][2]?.querySelector(`td`),
-    )
-    expect(props.current_step_idx).toBe(2)
-    expect(on_step_change).toHaveBeenLastCalledWith({ step_idx: 2, frame_count: 3 })
-    expect(doc_query(`.play-button`).getAttribute(`aria-label`)).toBe(`Play`)
+  test(`selecting a frame in the data inspector pauses playback and displays it`, async () => {
+    const target = await mount_ticked(default_props({ data_inspector_open: true, fps: 1 }))
+    const inspector = query(target, `.trajectory-data-inspector-sidebar`)
+    await fire(query(inspector, `button[role="tab"][data-value="frames"]`))
+    const play = query(target, `${CONTROLS} .play-button`)
+    await fire(play)
+    expect(play.getAttribute(`aria-label`)).toBe(`Pause`)
+    await fire(query(inspector, `tbody tr[data-row-idx="2"] td`))
+    expect(play.getAttribute(`aria-label`)).toBe(`Play`)
+    expect(query(target, `.step-slider`).getAttribute(`aria-valuetext`)).toBe(`3 of 3`)
   })
 
   // extXYZ writes a disordered site as `occu` lines: the export pane says how other readers

@@ -93,7 +93,6 @@
   import TrajectoryStructureIdPane from '#lib/structure-id/TrajectoryStructureIdPane.svelte'
   import TrajectorySpectroscopyPane from '#lib/spectral/TrajectorySpectroscopyPane.svelte'
   import TrajectoryHotspotPane from './TrajectoryHotspotPane.svelte'
-  import TrajectoryFramesPane from './TrajectoryFramesPane.svelte'
   import type { HotspotResult, HotspotMetric, HotspotCoverage } from './hotspots.ts'
   import { hotspot_display_values } from './hotspots.ts'
   import type { HotspotScale } from './hotspot-colors.ts'
@@ -182,7 +181,6 @@
   export type TrajectoryPane =
     | `controls`
     | `info`
-    | `frames`
     | `msd`
     | `vacf`
     | `rdf`
@@ -199,7 +197,6 @@
     | `step`
     | `fps`
     | `info-pane`
-    | `frames-pane`
     | `export-pane`
     | `msd-pane`
     | `vacf-pane`
@@ -1805,25 +1802,6 @@
               ]}
             />
           {/if}
-          <!-- Lists the frames to find one by its text labels (an ICSD id or formula in a
-          structure collection) or properties, and jump to it -->
-          {#if total_frames > 1 && controls_config.visible(`frames-pane`)}
-            <TrajectoryFramesPane
-              run={trajectory}
-              {current_step_idx}
-              property_rows={session.property_rows}
-              properties_complete={session.properties_complete}
-              on_frame_select={(idx) => {
-                player.pause()
-                session.commit(idx)
-              }}
-              bind:pane_open={() => is_pane_open(`frames`), pane_setter(`frames`)}
-              pin={pin_of(`frames`)}
-              pane_props={{
-                style: `--pane-max-height: var(--traj-pane-max-height); --pane-width: min(40em, calc(100vw - 3em))`,
-              }}
-            />
-          {/if}
           {#if controls_config.visible(`export-pane`)}
             <TrajectoryExportPane
               bind:export_pane_open={() => is_pane_open(`export`), pane_setter(`export`)}
@@ -2446,7 +2424,10 @@
           properties_complete={session.properties_complete}
           {current_step_idx}
           {current_frame}
-          on_step_change={session.commit}
+          on_step_change={(idx) => {
+            player.pause()
+            session.commit(idx)
+          }}
           bind:selected_atoms={
             // the inspector names source atoms; a render sample shows only some of them as sites
             () => site_source_atoms(selected_sites, current_frame),

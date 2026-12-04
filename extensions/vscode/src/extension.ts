@@ -255,7 +255,7 @@ export const read_file = async (file_path: string): Promise<FileData> => {
   // Text by its byte-order mark: a UTF-16 file (Windows PowerShell redirection) read as
   // UTF-8 reached the parsers as NUL-interleaved garbage
   const content = transfer.is_base64
-    ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(`base64`)
+    ? Buffer.from(bytes).toString(`base64`)
     : new TextDecoder(text_encoding_of(bytes)).decode(bytes)
   // The whole content then rides in the webview's bootstrap HTML
   if (telemetry_enabled())
@@ -594,26 +594,10 @@ function start_watching_file(file_path: string, webview: WebviewLike): void {
     )
 
     // Read once on change, then fan out to every subscribed panel
-    let revision = 0
-    watcher.onDidChange(async () => {
-      const current = ++revision
-      const recipients = [...subscribers]
-      const is_current = () =>
-        current === revision && active_watchers.get(file_path) === watcher
-      try {
-        dispose_run(file_path)
-        const data = await read_file(file_path)
-        if (!is_current()) return
-        const theme = get_theme()
-        for (const webview of recipients) {
-          if (subscribers.has(webview))
-            post_to_webview(webview, { command: `fileUpdated`, file_path, data, theme })
-        }
-        prewarm_run(file_path, data)
-      } catch (error) {
-        if (!is_current()) return
-        const message = `Failed to reload ${path.basename(file_path)}: ${to_error(error).message}`
-        void show_error(message, { error, file_path })
+    watcher.onDidChange(() => {
+      const change_subscribers = [...(active_watcher_subscribers.get(file_path) ?? [])]
+      if (change_subscribers.length > 0) {
+        void broadcast_file_updated(file_path, change_subscribers)
       }
     })
 
@@ -639,6 +623,26 @@ function post_to_webview(webview: WebviewLike, message: HostToWebviewMessage): v
     webview.postMessage(message)
   } catch (error) {
     log(`error`, `Failed to send ${message.command} message: ${to_error(error).message}`)
+  }
+}
+
+async function broadcast_file_updated(
+  file_path: string,
+  subscribers: WebviewLike[],
+): Promise<void> {
+  try {
+    dispose_run(file_path)
+    const data = await read_file(file_path)
+    const theme = get_theme()
+    for (const webview of subscribers) {
+      post_to_webview(webview, { command: `fileUpdated`, file_path, data, theme })
+    }
+    // the last panel may have closed during the read, leaving nothing to dispose the run
+    if (active_watcher_subscribers.get(file_path)?.size) prewarm_run(file_path, data)
+  } catch (error) {
+    // once per failure, not per subscriber; shown, as in start_watching_file
+    const message = `Failed to reload ${path.basename(file_path)}: ${to_error(error).message}`
+    void show_error(message, { error, file_path })
   }
 }
 

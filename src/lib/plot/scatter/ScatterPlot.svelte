@@ -1265,11 +1265,6 @@
           x_domain: x_ax.domain,
           y_domain: y_ax.domain,
           y2_domain: axis_scales.y2.domain,
-          step_midpoint: (left: number, right: number) => {
-            const middle_px = (x_px(left) + x_px(right)) / 2
-            const middle_x = Number(x_ax.scale.invert(middle_px))
-            return Math.min(right, Math.max(left, middle_x))
-          },
         }
         // Hidden fills keep an entry without paths so their legend item persists greyed-out
         const hidden = region.visible === false || series_hidden

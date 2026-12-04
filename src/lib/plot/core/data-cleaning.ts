@@ -195,15 +195,14 @@ function detect_amplitude_growth(values: number[], window_size: number): MethodR
 // Method 3: more than max_changes derivative sign changes inside one window
 function detect_sign_change_frequency(values: number[], window_size: number): MethodResult {
   const max_changes = 3
-  const n_derivs = values.length - 1
-  if (n_derivs < window_size * 2) return NO_ONSET
+  const derivs = compute_derivatives(values)
+  if (derivs.length < window_size * 2) return NO_ONSET
   const half_window = Math.floor(window_size / 2)
   let max_score = 0
-  for (let idx = half_window; idx < n_derivs - half_window; idx++) {
+  for (let idx = half_window; idx < derivs.length - half_window; idx++) {
     let sign_changes = 0
     for (let jdx = idx - half_window + 1; jdx < idx + half_window + 1; jdx++) {
-      const [prev, cur, next] = [values[jdx - 1], values[jdx], values[jdx + 1]]
-      if ((prev < cur && cur > next) || (prev > cur && cur < next)) sign_changes++
+      if (derivs[jdx] * derivs[jdx - 1] < 0) sign_changes++
     }
     const score = sign_changes / max_changes
     if (score > max_score) max_score = score

@@ -1860,6 +1860,18 @@ describe(`XYZ`, () => {
     if (atom_line.includes(`1.0D3`)) expect(site.xyz).toEqual([1000, 0, 0])
   })
 
+  const check_xyz_sites = async (
+    frame: string,
+    warnings: string[],
+    check: (sites: Site[]) => void,
+  ) => {
+    for (const index_above_bytes of [Infinity, 0]) {
+      const run = await open(`${frame}\n${frame}`, `species.extxyz`, { index_above_bytes })
+      for (const { structure } of await frames_of(run)) check(structure.sites)
+      expect(run.warnings).toEqual(warnings.map((warning) => expect.stringContaining(warning)))
+    }
+  }
+
   // A disordered site is written as consecutive lines at one position, one per species, each
   // with its `occu`: they are one site listing every species, as a CIF's are. Both the
   // in-memory and the indexed (large-file) run merge them, and export writes them back.
@@ -1886,24 +1898,15 @@ describe(`XYZ`, () => {
       [`XYZ site occupancies sum to 1.4 > 1`]],
   ])(`extXYZ occu: %s`, async (_case, atoms, expected, warnings) => {
     const frame = xyz_frame(atoms, occu_comment)
-    for (const index_above_bytes of [Infinity, 0]) {
-      const run = await open(`${frame}\n${frame}`, `occu.extxyz`, { index_above_bytes })
-      for (const { structure } of await frames_of(run)) {
-        const species = structure.sites.map((site) =>
-          site.species.map(({ element, occu }) => [element, occu]),
-        )
-        expect(species).toEqual(expected)
-        for (const { properties } of structure.sites) expect(properties).toEqual({})
-      }
-      expect(run.warnings).toHaveLength(warnings.length)
-      for (const [idx, warning] of warnings.entries()) expect(run.warnings[idx]).toContain(warning)
-    }
+    await check_xyz_sites(frame, warnings, (sites) => {
+      expect(sites.map((site) => site.species.map(({ element, occu }) => [element, occu]))).toEqual(expected)
+      for (const { properties } of sites) expect(properties).toEqual({})
+    })
     if (warnings.length > 0) return
-    const site_species = ({ sites }: { sites: { species: unknown }[] }) =>
-      sites.map((site) => site.species)
+    const site_species = ({ species }: Site) => species
     const structure = parse_xyz(frame)
     const reparsed = parse_xyz(structure_to_xyz_str(structure))
-    expect(site_species(reparsed)).toEqual(site_species(structure))
+    expect(reparsed.sites.map(site_species)).toEqual(structure.sites.map(site_species))
   })
 
   // Charges come as pymatgen's symbols (`Fe2+`, its XYZ writer prints str(Species)) or an
@@ -1912,48 +1915,28 @@ describe(`XYZ`, () => {
   // oxfmt-ignore
   it.each([
     [`charged symbols`, `species:S:1:pos:R:3`, [`Fe2+ 0 0 0`, `O2- 1 1 1`, `Fe2.5+ 2 2 2`],
-      [[[`Fe`, 1, 2]], [[`O`, 1, -2]], [[`Fe`, 1, 2.5]]]],
+      [[[`Fe`, 1, 2]], [[`O`, 1, -2]], [[`Fe`, 1, 2.5]]], []],
     [`a charged symbol after plain ones`, `species:S:1:pos:R:3`, [`Na 0 0 0`, `Cl- 1 1 1`],
-      [[[`Na`, 1, undefined]], [[`Cl`, 1, -1]]]],
+      [[[`Na`, 1, undefined]], [[`Cl`, 1, -1]]], []],
     [`a mixed-valence site in an oxidation_state column`, `species:S:1:pos:R:3:occu:R:1:oxidation_state:R:1`,
-      [`Fe 0 0 0 0.5 2`, `Fe 0 0 0 0.5 3`, `O 1 1 1 1 -2`], [[[`Fe`, 0.5, 2], [`Fe`, 0.5, 3]], [[`O`, 1, -2]]]],
-  ])(`extXYZ charges: %s`, async (_case, properties, atoms, expected) => {
-    const frame = xyz_frame(atoms, `Lattice="5 0 0 0 5 0 0 0 5" Properties=${properties}`)
-    const site_species = ({ sites }: { sites: Site[] }) =>
-      sites.map((site) => site.species.map(({ element, occu, oxidation_state }) => [element, occu, oxidation_state]))
-    for (const index_above_bytes of [Infinity, 0]) {
-      const run = await open(`${frame}\n${frame}`, `charged.extxyz`, { index_above_bytes })
-      for (const { structure } of await frames_of(run)) expect(site_species(structure)).toEqual(expected)
-      expect(run.warnings).toEqual([])
-    }
-    // export writes charges only when every species has one
-    const all_charged = expected.flat().every(([, , charge]) => charge !== undefined)
-    const exported_text = structure_to_xyz_str(parse_xyz(frame))
-    const exported = site_species(parse_xyz(exported_text))
-    const uncharged = expected.map((site) => site.map(([element, occu]) => [element, occu, undefined]))
-    expect(exported).toEqual(all_charged ? expected : uncharged)
-  })
-
-  // Charge edge cases warn and keep reading: a symbol's charge wins over a disagreeing column,
-  // a charged token naming no element is a label like any other, and a skipped atom's columns
-  // are never read
-  // oxfmt-ignore
-  it.each([
+      [`Fe 0 0 0 0.5 2`, `Fe 0 0 0 0.5 3`, `O 1 1 1 1 -2`], [[[`Fe`, 0.5, 2], [`Fe`, 0.5, 3]], [[`O`, 1, -2]]], []],
     [`a charged symbol disagreeing with its column`, `species:S:1:pos:R:3:oxidation_state:R:1`, [`Fe2+ 0 0 0 3`],
       [[[`Fe`, 1, 2]]], [`"Fe2+" disagrees with its oxidation_state 3`]],
     [`charged tokens naming no element`, `species:S:1:pos:R:3`, [`Hw+ 0 0 0`, `D+ 1 1 1`],
       [[[`H`, 1, undefined]]], [`species are labels (first "Hw+"`, `unknown element symbol "D+"`]],
     [`a skipped atom with a non-numeric charge`, `species:S:1:pos:R:3:oxidation_state:R:1`, [`X 1 1 1 -`, `Fe 0 0 0 2`],
       [[[`Fe`, 1, 2]]], [`unknown element symbol "X"`]],
-  ])(`extXYZ charges warn on %s`, async (_case, properties, atoms, expected, warnings) => {
+  ])(`extXYZ charges: %s`, async (_case, properties, atoms, expected, warnings) => {
     const frame = xyz_frame(atoms, `Lattice="5 0 0 0 5 0 0 0 5" Properties=${properties}`)
-    for (const index_above_bytes of [Infinity, 0]) {
-      const run = await open(`${frame}\n${frame}`, `charged.extxyz`, { index_above_bytes })
-      for (const { structure } of await frames_of(run))
-        expect(structure.sites.map((site) => site.species.map(({ element, occu, oxidation_state }) => [element, occu, oxidation_state]))).toEqual(expected)
-      expect(run.warnings).toHaveLength(warnings.length)
-      for (const [idx, warning] of warnings.entries()) expect(run.warnings[idx]).toContain(warning)
-    }
+    const species = (sites: Site[]) =>
+      sites.map((site) => site.species.map(({ element, occu, oxidation_state }) => [element, occu, oxidation_state]))
+    await check_xyz_sites(frame, warnings, (sites) => expect(species(sites)).toEqual(expected))
+    if (warnings.length) return
+    // Export writes charges only when every species has one.
+    const all_charged = expected.flat().every(([, , charge]) => charge !== undefined)
+    const exported = parse_xyz(structure_to_xyz_str(parse_xyz(frame)))
+    const uncharged = expected.map((site) => site.map(([element, occu]) => [element, occu, undefined]))
+    expect(species(exported.sites)).toEqual(all_charged ? expected : uncharged)
   })
 
   // Text header values (an ICSD id, a formula, ASE's config_type) are frame metadata and the

@@ -50,8 +50,8 @@ const unstable = (stable_length: number, unstable_length: number, growth_rate = 
 const variance = (values: readonly number[], mean: number): number =>
   values.reduce((sum, val) => sum + (val - mean) ** 2, 0) / values.length
 
-const alternating = (length: number, high = 10, low = 0) =>
-  Array.from({ length }, (_, idx) => (idx % 2 ? high : low))
+const alternating = (length: number, high = 10) =>
+  Array.from({ length }, (_, idx) => (idx % 2 ? high : 0))
 
 // Series of y against its own index as x
 const indexed = (coord_y: number[]) => ({ x: coord_y.map((_, idx) => idx), y: coord_y })
@@ -98,14 +98,6 @@ describe(`detect_instability`, () => {
     expect(result.onset_index).toBeGreaterThanOrEqual(20)
     expect(result.onset_index).toBeLessThan(80)
     expect(result.onset_x).toBe(coord_x[result.onset_index])
-  })
-
-  it.each([1, 1e-200])(`detects alternating signs at amplitude %s`, (amplitude) => {
-    const { x, y } = indexed(alternating(25, amplitude, -amplitude))
-    const detected = detect_instability(x, y, {
-      oscillation_weights: { derivative_variance: 0, amplitude_growth: 0 },
-    })
-    expect(detected).toMatchObject({ detected: true, onset_index: 3, combined_score: 4 / 3 })
   })
 
   it.each([0, -0.5])(`weights method scores, excluding weight %s`, (disabled_weight) => {

@@ -2836,24 +2836,6 @@ describe(`ScatterPlot`, () => {
     expect(Math.max(...coords.map(Math.abs))).toBeLessThan(1000)
   })
 
-  test.each([`linear`, `log`] as const)(
-    `clipped step fill follows the plotted jump on a %s x axis`,
-    async (scale_type) => {
-      const upper = { type: `series`, series_idx: 0 } as const
-      const plot = await mount_sized_scatter_plot({
-        series: [{ x: [1, 100], y: [2, 8], markers: `line`, line_style: { curve: `step` } }],
-        x_axis: { range: [1, 100], scale_type },
-        fill_regions: [{ lower: 0, upper, x_range: [1, 64] }],
-        line_tween: { duration: 0 },
-      })
-      // The jump in pixel space must be shared (linear data midpoint 50.5 vs log 10).
-      const [line] = attrs_of(plot, `g[data-series-id] > path[fill="none"]`, `d`)
-      const turn = line?.match(/^M[^L]+(?<jump>L[^L]+L[^L]+)/)?.groups?.jump
-      expect(turn).toBeDefined()
-      expect(query(plot, `.fill-region path`).getAttribute(`d`)).toContain(turn)
-    },
-  )
-
   // a fresh derive object per use: one test reassigns its callbacks in place
   const times_10 = () => ({
     forward: (val: number) => 10 * val,

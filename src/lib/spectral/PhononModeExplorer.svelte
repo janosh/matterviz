@@ -744,7 +744,6 @@ under its open panes -->
               `hotspots-pane`,
               `structure-id-pane`,
               `data-inspector-pane`,
-              `frames-pane`,
               `x-axis`,
               `view-mode`,
             ],

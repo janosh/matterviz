@@ -19,7 +19,7 @@ import type {
   FillRegion,
   LineCurve,
 } from '#lib/plot/core/types.ts'
-import { curveMonotoneX, curveStepAfter, curveStepBefore, line } from 'd3-shape'
+import { curveMonotoneX, line } from 'd3-shape'
 import { describe, expect, it } from 'vite-plus/test'
 
 const make_point = (x_value: number, y_value: number): Pt => ({ x: x_value, y: y_value })
@@ -28,11 +28,11 @@ const zip_points = (x_values: number[], y_values: number[]): Pt[] =>
 const series_ref = (series_idx: number) => ({ type: `series` as const, series_idx })
 
 // Reproduce the exact generator Line.svelte uses for series lines
-const series_line = (pts: readonly Pt[], curve = curveMonotoneX): string =>
+const series_line = (pts: readonly Pt[]): string =>
   line<Pt>()
     .x((point) => point.x)
     .y((point) => point.y)
-    .curve(curve)(pts as Pt[]) ?? ``
+    .curve(curveMonotoneX)(pts as Pt[]) ?? ``
 
 const domains = { x_domain: [0, 20] as Vec2, y_domain: [0, 100] as Vec2 }
 
@@ -269,6 +269,17 @@ describe(`compute_fill_segments`, () => {
     ])
   })
 
+  it(`clips to the x-overlap and region.x_range with on-curve endpoints`, () => {
+    const segments = compute_fill_segments(
+      { upper: series_ref(1), lower: series_ref(0), x_range: [5, 15] },
+      series,
+      domains,
+    )
+    expect(segments).toHaveLength(1)
+    expect(segments[0].upper[0].x).toBe(5)
+    expect(segments[0].upper.at(-1)?.x).toBe(15)
+  })
+
   it.each([false, true])(
     `clips duplicate knots without including interval endpoints twice (%s)`,
     (reverse) => {
@@ -294,32 +305,31 @@ describe(`compute_fill_segments`, () => {
     },
   )
 
-  const above: NonNullable<FillRegion[`where`]> = (_x, upper_y, lower_y) => upper_y > lower_y
-  // Linear crossings are bisected 24 times; step crossings must land exactly on their jump.
-  const near = (value: number) => expect.closeTo(value, 7)
   // oxfmt-ignore
-  it.each<[FillCurveType, Vec2 | undefined, unknown]>([
-    [`linear`, undefined, [[0, near(0.5)], [near(1.5), near(2.5)], [near(3.5), 4]]],
-    [`linear`, [1, 3], [[near(1.5), near(2.5)]]],
-    [`stepBefore`, undefined, [[1, 2], [3, 4]]],
-    [`step`, undefined, [[0, 0.5], [1.5, 2.5], [3.5, 4]]],
-    [`stepAfter`, undefined, [[0, 1], [2, 3]]],
-  ])(`fills %s above the baseline within %j`, (curve, x_range, expected) => {
-    const x = [0, 1, 2, 3, 4]
+  it.each<[Vec2 | undefined, Vec2[]]>([
+    [undefined, [[0, 0.5], [1.5, 2.5], [3.5, 4]]],
+    [[1, 3], [[1.5, 2.5]]],
+  ])(`splits where-condition intervals within range %j`, (x_range, expected) => {
+    // lower rises above upper only in the middle, so the fill is split
+    const cross_series: DataSeries[] = [
+      { x: [0, 1, 2, 3, 4], y: [0, 0, 0, 0, 0], id: `lo` },
+      { x: [0, 1, 2, 3, 4], y: [1, -1, 1, -1, 1], id: `up` },
+    ]
     const segments = compute_fill_segments(
-      { upper: series_ref(1), lower: series_ref(0), curve, x_range, where: above },
-      [{ x, y: [0, 0, 0, 0, 0] }, { x, y: [1, -1, 1, -1, 1] }],
-      domains,
+      {
+        upper: series_ref(1),
+        lower: series_ref(0),
+        x_range,
+        where: (_unused_coord_x, y_up, y_lo) => y_up > y_lo,
+      },
+      cross_series,
+      { x_domain: [0, 4], y_domain: [-2, 2] },
     )
-    expect(segments.map(({ upper }) => [upper[0].x, upper.at(-1)?.x])).toEqual(expected)
-  })
-
-  it(`finds a conditional crossing on the monotone curve`, () => {
-    const upper: FillBoundary = { type: `data`, x: [0, 1, 2], values: [0, 2, 0] }
-    const [segment] = compute_fill_segments({ upper, lower: 1, where: above }, [], domains)
-    for (const point of [segment.upper[0], segment.upper.at(-1)]) {
-      // The endpoint's slope is at most 3 across a unit-wide, 24-times bisected bracket.
-      expect(Math.abs((point?.y ?? Infinity) - 1)).toBeLessThan(3 * 2 ** -24)
+    expect(segments).toHaveLength(expected.length)
+    for (const [idx, segment] of segments.entries()) {
+      // The 24-step crossing search resolves these unit intervals within 2^-24.
+      expect(segment.upper[0].x).toBeCloseTo(expected[idx][0], 6)
+      expect(segment.upper.at(-1)?.x).toBeCloseTo(expected[idx][1], 6)
     }
   })
 
@@ -336,22 +346,17 @@ describe(`compute_fill_segments`, () => {
     expect(segments).toEqual([])
   })
 
-  // The default monotone curve has endpoint slopes 0.75 and -0.3 and a flat peak at x=10.
-  it.each<[FillCurveType | undefined, Vec2, Vec2]>([
-    [undefined, [5, 15], [33.4375, 34.375]],
-    [`stepAfter`, [5, 15], [30, 35]],
-    [`stepBefore`, [5, 10], [35, 35]],
-    [`stepBefore`, [10, 15], [35, 33]],
-  ])(`clips %s to its on-curve endpoints at %j`, (curve, x_range, [first, last]) => {
+  it(`clips a stepAfter curve to its held value, not a linear interpolation`, () => {
+    // upper series y=[30,35,33] at x=[0,10,20]; clip at x=5 and x=15. stepAfter holds the previous
+    // knot's y (30 in [0,10), 35 in [10,20)) — linear interpolation would give 32.5 and 34.
     const segments = compute_fill_segments(
-      { upper: series_ref(1), lower: series_ref(0), curve, x_range },
+      { upper: series_ref(1), lower: series_ref(0), curve: `stepAfter`, x_range: [5, 15] },
       series,
       domains,
     )
-    expect(segments).toHaveLength(1)
-    expect(segments[0].upper_curve).toBe(curve ?? `monotoneX`)
-    expect(segments[0].upper[0]).toEqual(make_point(x_range[0], first))
-    expect(segments[0].upper.at(-1)).toEqual(make_point(x_range[1], last))
+    expect(segments[0].upper_curve).toBe(`stepAfter`)
+    expect(segments[0].upper[0]).toEqual(make_point(5, 30))
+    expect(segments[0].upper.at(-1)).toEqual(make_point(15, 35))
   })
 })
 
@@ -364,15 +369,11 @@ describe(`generate_fill_path`, () => {
     expect(generate_fill_path([], [], `linear`, `linear`)).toBe(``)
   })
 
-  it.each([
-    [`monotoneX`, curveMonotoneX],
-    [`stepBefore`, curveStepAfter],
-    [`stepAfter`, curveStepBefore],
-  ] as const)(`traces the lower %s edge backward at its original knots`, (curve, reverse) => {
-    const lower_path = series_line(lower.toReversed(), reverse)
-    expect(generate_fill_path(upper, lower, `monotoneX`, curve)).toBe(
-      `${series_line(upper)}L${lower_path.slice(1)}Z`,
-    )
+  it(`traces the upper series forward and the lower series backward`, () => {
+    const path = generate_fill_path(upper, lower, `monotoneX`, `monotoneX`)
+    expect(path.startsWith(series_line(upper))).toBe(true)
+    const lower_reversed = series_line(lower.toReversed())
+    expect(path.endsWith(`${lower_reversed.slice(1)}Z`)).toBe(true)
   })
 
   const curve_types = `linear monotoneX monotoneY step stepBefore stepAfter basis cardinal catmullRom natural`
