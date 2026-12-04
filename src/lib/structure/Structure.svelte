@@ -100,7 +100,6 @@
   import CellSelect from './CellSelect.svelte'
   import type { DisplacementSummary } from './measure.ts'
   import { StructureSession } from './session.svelte.ts'
-  import { order_disordered_structure } from './order-disorder.ts'
   import StructureControls from './StructureControls.svelte'
   import StructureEditToolbar from './StructureEditToolbar.svelte'
   import StructureExportPane from './StructureExportPane.svelte'
@@ -762,11 +761,8 @@
     session.plain_input && ordering_reports.get(session.plain_input),
   )
   const order_disorder = (scaling: string, seed: number): void => {
-    const input = session.plain_input
-    if (!input || !(`lattice` in input)) throw new Error(`Ordering needs a periodic crystal`)
-    const { structure: ordered, report } = order_disordered_structure(input, scaling, seed)
+    const { structure: ordered, report } = session.order_disorder(scaling, seed)
     ordering_reports.set(ordered, () => JSON.stringify({ seed, scaling, ...report }, null, 2))
-    session.replace_structure(ordered)
     const { sites, n_vacancies, max_deviation } = report
     show_toast(
       `Ordered ${plural(sites.length, `disordered site`)} in a ${scaling} supercell (seed ${seed}): ${plural(n_vacancies, `vacant site`)} removed, composition off by at most ${format_num(max_deviation, `.1~%`)} per site; undo in edit-atoms mode`,

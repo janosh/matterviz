@@ -227,12 +227,6 @@ function parse_extxyz_pbc(comment: string): Pbc | undefined {
   return lookup_extxyz_bools(words.slice(0, 3))
 }
 
-// Every `key=value` (or `key: value`) pair of an extXYZ comment, in order. Quote-aware, and a
-// bare value is consumed whole, so `Properties=species:S:1:pos:R:3` yields no colon pairs.
-// A bare value's trailing comma separates pairs (CP2K: `i =  5, time =  2.500, E = -17.1`)
-const EXTXYZ_PAIR_RE =
-  /(?:^|\s)(?<key>[A-Za-z_][\w-]*)\s*(?<sep>[=:])\s*(?:"(?<double>(?:[^"\\]|\\.)*)"|'(?<single>(?:[^'\\]|\\.)*)'|(?<bare>(?:[^\s\\]|\\.)+?),?(?=\s|$))/gu
-
 // CP2K's header (MD adds `time = ...` between): `i` is the step, `E` the energy in Hartree
 const CP2K_COMMENT_RE = /^\s*i\s*=\s*\d+,\s*(?:time|E)\s*=/
 // LAMMPS `dump xyz` header: ` Atoms. Timestep: 100`
@@ -247,28 +241,18 @@ const RESERVED_COMMENT_KEY_RE = /^(?:lattice|properties|pbc|step|frame|ionic_ste
 // `total_energy`, an MD total (potential + kinetic) that folding into `energy` mislabeled and
 // dropped on re-import. No bare `t`: as often a time as a temperature.
 // oxfmt-ignore
-const METADATA_KEY_ALIASES: Record<string, string> = {
+const METADATA_KEY_ALIASES = new Map(Object.entries({
   e: `energy`, etot: `total_energy`,
   vol: `volume`, v: `volume`,
   press: `pressure`, p: `pressure`,
   temp: `temperature`,
   max_force: `force_max`, fmax: `force_max`,
   e_gap: `bandgap`, gap: `bandgap`,
-}
+}))
 
-// Text a comment value means as text: it holds a letter, is no `nan`/`inf` and does not start
-// like a number (a broken or unit-suffixed number like `time=1,2`, `time=0.5ps` or
-// `energy=nan` stays out rather than become a string where a number belongs)
+// Malformed numbers such as time=0.5ps or energy=nan must stay out of text labels.
 const is_text_label = (raw: string): boolean =>
   /[A-Za-z]/u.test(raw) && !/^\s*[+-]?(?:\d|\.\d|nan\s*$|inf(?:inity)?\s*$)/iu.test(raw)
-
-const comment_scalar = (raw: string): number | boolean | undefined => {
-  const token = raw.trim()
-  if (!token || /\s/u.test(token)) return undefined // multi-value: a signal, not a scalar
-  // number first so `1`/`0` stay numbers, not flags; Fortran writers emit `1.0D-3`
-  const num = parse_float_token(token)
-  return Number.isFinite(num) ? num : EXTXYZ_BOOL.get(token.toLowerCase())
-}
 
 // ASE's 3x3 keys besides Lattice: it lists their 9 values column-major and writes every other
 // matrix as `_JSON [[...], ...]`, while other 9-value arrays stay flat in their listed order
@@ -279,12 +263,12 @@ export const ASE_3X3_KEYS = new Set([`stress`, `virial`])
 function comment_signal(raw: string, key: string): string | number[] | Matrix3x3 | undefined {
   if (raw.startsWith(`_JSON `)) {
     const parsed: unknown = JSON.parse(raw.slice(`_JSON `.length))
+    if (typeof parsed === `string`) return parsed
     const is_vector =
       Array.isArray(parsed) && parsed.length > 0 && parsed.every(Number.isFinite)
-    return typeof parsed === `string` || is_vector || is_finite_matrix3x3(parsed)
-      ? parsed
-      : undefined
+    return is_vector || is_finite_matrix3x3(parsed) ? parsed : undefined
   }
+  if (!/^[\d.+-]/u.test(raw)) return undefined
   const values = raw.split(/[\s,]+/u).map(parse_float_token)
   if (!values.every(Number.isFinite)) return undefined
   if (values.length === 9 && ASE_3X3_KEYS.has(key)) return mat3x3_from_flat_col_major(values)
@@ -310,7 +294,11 @@ export function parse_xyz_comment_metadata(
   const flags: Record<string, boolean> = {}
   const signals: Record<string, number[] | number[][]> = {}
   const labels: Record<string, string> = Object.create(null)
-  for (const { groups } of comment.matchAll(EXTXYZ_PAIR_RE)) {
+  // Quoted and escaped values span whitespace. A final comma separates bare CP2K pairs.
+  const pairs =
+    /(?:^|\s)(?<key>[A-Za-z_][\w-]*)\s*(?<sep>[=:])\s*(?:"(?<double>(?:[^"\\]|\\.)*)"|'(?<single>(?:[^'\\]|\\.)*)'|(?<bare>(?:[^\s\\]|\\.)+?),?(?=\s|$))/gu
+  for (let match = pairs.exec(comment); match; match = pairs.exec(comment)) {
+    const { groups } = match
     if (!groups?.key) continue
     const lower = groups.key.toLowerCase()
     if (RESERVED_COMMENT_KEY_RE.test(lower)) continue
@@ -328,23 +316,20 @@ export function parse_xyz_comment_metadata(
       labels[lower] ??= raw
       continue
     }
-    const value = comment_scalar(raw)
+    const num = parse_float_token(raw)
+    const value = Number.isFinite(num) ? num : EXTXYZ_BOOL.get(raw.trim().toLowerCase())
     if (value === undefined) {
       // Not a scalar: a quoted multi-value payload is a vector or 3x3 matrix signal, under
       // `lower` like the scalars below: `Stress=` and `stress=` are one series
       const signal = quoted === undefined ? undefined : comment_signal(raw.trim(), lower)
       if (typeof signal === `string`) labels[lower] ??= signal
       else if (signal) signals[lower] = signal
-      // else text (`icsd_id=icsd_000001`, `formula="Cr4 Te8 O22"`, ASE's `config_type`),
-      // only from `=` pairs: a `key: text` pair is as likely free prose (`written by: ...`)
-      else if (groups.sep === `=` && is_text_label(raw) && !Object.hasOwn(labels, lower))
-        labels[lower] = raw
+      // Only '=' denotes a label; ':' also appears in prose such as 'written by: ASE'.
+      else if (groups.sep === `=` && is_text_label(raw)) labels[lower] ??= raw
       continue
     }
     // Lowercase, so `Free_Energy=` and `free_energy=` are one series, not two half-populated
-    const canonical = Object.hasOwn(METADATA_KEY_ALIASES, lower)
-      ? METADATA_KEY_ALIASES[lower]
-      : lower
+    const canonical = METADATA_KEY_ALIASES.get(lower) ?? lower
     // leftmost wins
     if (Object.hasOwn(properties, canonical) || Object.hasOwn(flags, canonical)) continue
     if (typeof value === `boolean`) flags[canonical] = value
@@ -361,8 +346,7 @@ export function parse_xyz_comment_metadata(
     return { step: Number(lammps_step), properties, flags, signals, labels }
   }
   const step = /(?:^|\s)(?:step|frame|ionic_step)\s*[=:]?\s*(?<step>\d+)/i.exec(geometry)?.[1]
-  const step_num = step ? Math.trunc(Number(step)) : undefined
-  return { step: step_num, properties, flags, signals, labels }
+  return { step: step ? Number(step) : undefined, properties, flags, signals, labels }
 }
 
 // Element of the atom on the scanned line: the symbol token, or the atomic number when the
@@ -377,10 +361,7 @@ const scanned_element = (
   return element_from_atomic_number(scanner.num(atomic_number_col))
 }
 
-// Consecutive atom lines closer than this (Å) are species of one disordered site when the
-// frame declares `occu`. Writers print a site's species with the same coordinates, so its
-// lines agree to the last printed digit (1e-5 still absorbs 6-decimal rounding), while
-// distinct ICSD sites can sit 6e-4 Å apart (icsd_039578's split Ho, each fully occupied).
+// Allow 6-decimal coordinate rounding when grouping species; distinct ICSD sites sit 6e-4 Å apart.
 const XYZ_SITE_TOLERANCE = 1e-5
 // A charged species token as pymatgen's XYZ writer prints it (str(Species)): Fe2+, O2-, Na+
 const CHARGED_SPECIES_RE = /^[A-Z][a-z]?(?:\d+(?:\.\d+)?)?[+-]$/u
@@ -394,13 +375,8 @@ const same_site = (prev: readonly number[] | undefined, pos: readonly number[]):
 // are skipped (with a warning) rather than rejected because real files carry them: ASE writes
 // `X` for ghost/dummy atoms and some codes emit placeholder species. A frame with no
 // recognised atom at all, or a malformed coordinate, is corruption and names its line.
-// With an `occu` column, a run of consecutive lines at one position is one disordered site
-// listing each line's {element, occu} (one line per species of a pymatgen site, as the ICSD
-// extXYZ conversion and matterviz's exporter write it); its first line's other columns stand
-// for the site. Lines are compared unwrapped: a site's species never sit a cell apart. Only
-// consecutive lines merge: the convention writes a site's species together, a run keeps this
-// O(1) per line, and scattered split partial sites still draw as one atom
-// (merge_split_partial_sites).
+// With `occu`, consecutive lines at one unwrapped position list a site's species. Its first
+// line provides the other columns. Scattered partial sites are handled by merge_split_partial_sites.
 function parse_xyz_atom_lines(
   lines: TextLines,
   { start, num_atoms, comment }: XyzFrameSpec,
@@ -426,8 +402,6 @@ function parse_xyz_atom_lines(
   const labels: (string | undefined)[] = []
   const occu_col = layout?.occu?.offset ?? -1
   const oxidation_col = layout?.oxidation_state?.offset ?? -1
-  // each kept site's species, built when the frame can hold more than one element per site
-  // (`occu`) or charges (an `oxidation_state` column or a charged token, from which on)
   let species: Site[`species`][] | null = occu_col >= 0 || oxidation_col >= 0 ? [] : null
   const extra_columns = Object.entries(layout ?? {})
     .filter(([name]) => !RESERVED_EXTXYZ_COLUMNS.has(name))
@@ -536,8 +510,7 @@ function parse_xyz_atom_lines(
       const same = same_site(prev_pos, pos) && same_site(positions.at(-1), pos)
       prev_pos = pos
       if (site_species && same) {
-        // a repeated species (one pymatgen site's Fe2+ and Fe3+ written as two `Fe` lines)
-        // is one entry; Fe2+ and Fe3+ stay two, as in the CIF reader
+        // Merge repeated species while keeping distinct oxidation states.
         const repeat = site_species.find(
           (entry) =>
             entry.element === element_symbol && entry.oxidation_state === oxidation_state,

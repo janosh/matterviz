@@ -141,7 +141,7 @@ const KNOWN_LOSSES: Record<string, Partial<Record<RoundTripFormat, string>>> = {
   'scientific-notation.poscar': { cif: `merges two atoms 0.007 Å apart` },
 }
 
-// Fe2+ 0.5 / Fe3+ 0.5 share one site (one Fe to POSCAR/XYZ), Mn2.5+ prints a fractional charge,
+// Fe2+ 0.5 / Fe3+ 0.5 share one site (one Fe to POSCAR), Mn2.5+ prints a fractional charge,
 // Ni0+ is a decorated zero charge that JSON and CIF must keep (not drop as undecorated)
 const mixed_valence = make_crystal(4, [
   { element: `Fe`, abc: [0, 0, 0], label: `Fe1` },
@@ -282,6 +282,12 @@ describe(`structure I/O round-trip contract`, () => {
     const first_with_label = new Map<string, number>()
     for (const [idx, { label }] of structure.sites.entries())
       if (!first_with_label.has(label)) first_with_label.set(label, idx)
+    const keeps_charges =
+      cap.oxidation_states === true ||
+      (cap.oxidation_states === `all_or_none` &&
+        structure.sites.every(({ species }) =>
+          species.every(({ oxidation_state }) => oxidation_state !== undefined),
+        ))
     for (const [new_idx, orig_idx] of order.entries()) {
       const site = structure.sites[orig_idx]
       const new_site = reparsed.sites[new_idx]
@@ -294,13 +300,6 @@ describe(`structure I/O round-trip contract`, () => {
       const species = cap.ordered_only
         ? [{ element: site.species[0].element, occu: 1 }]
         : site.species
-      // formats without charges read every species back undecorated (no oxidation_state key)
-      const keeps_charges =
-        cap.oxidation_states === `all_or_none`
-          ? structure.sites.every(({ species: all_species }) =>
-              all_species.every(({ oxidation_state }) => oxidation_state !== undefined),
-            )
-          : cap.oxidation_states
       expect(
         new_site.species.map((spec) => [
           spec.element,

@@ -599,17 +599,10 @@ describe(`Export functionality`, () => {
     })
 
     describe(`disordered sites`, () => {
+      const base = make_site(`Cu`, [0.25, 0.25, 0.25], [2.5, 2.5, 2.5])
       const with_species = (species: Site[`species`], label = `M1`): AnyStructure => ({
         ...simple_structure,
-        sites: [
-          {
-            species,
-            abc: [0.25, 0.25, 0.25],
-            xyz: [2.5, 2.5, 2.5],
-            label,
-            properties: {},
-          },
-        ],
+        sites: [{ ...base, species, label }],
       })
       const disordered = with_species([
         { element: `Cu`, occu: 0.7 },
@@ -625,11 +618,7 @@ describe(`Export functionality`, () => {
 
       it(`unoccupied undecorated species leave the mixed-valence XYZ round trip unchanged`, () => {
         const salt = structuredClone(mixed_valence)
-        salt.sites.push({
-          ...salt.sites[0],
-          xyz: [1, 0, 0],
-          species: [{ element: `O`, occu: 1, oxidation_state: -2 }],
-        })
+        salt.sites.push(simple_structure.sites[1]) // a fully occupied O2– site
         const xyz = structure_to_xyz_str(salt)
         const expected = salt.sites.map(({ species }) => [...species])
         salt.sites[0].species.unshift({ element: `Fe`, occu: 0 })
@@ -649,56 +638,38 @@ describe(`Export functionality`, () => {
         ])
       })
 
-      // POSCAR holds one fully occupied element per site: refuse a mixed site (rather than
-      // keep Cu only) and a partial one (rather than write a full Cu). extXYZ writes one
-      // `occu` line per species, which its reader merges back into the same site.
+      const xyz_row = (element: string, occu: number) =>
+        `${element} 2.50000000 2.50000000 2.50000000 ${occu}`
+      const occupancy_xyz = (structure: AnyStructure) => {
+        const xyz = structure_to_xyz_str(structure)
+        const [count, comment, ...rows] = xyz.split(`\n`)
+        expect(count).toBe(String(rows.length))
+        expect(comment).toContain(`Properties=species:S:1:pos:R:3:occu:R:1 `)
+        return { xyz, rows }
+      }
       // oxfmt-ignore
       it.each([
-        [`mixed`, disordered, `Cu:0.7, Au:0.3`, [`Cu 2.50000000 2.50000000 2.50000000 0.7`, `Au 2.50000000 2.50000000 2.50000000 0.3`]],
-        [`partial`, cu(0.7), `Cu:0.7`, [`Cu 2.50000000 2.50000000 2.50000000 0.7`]],
-        [`just below the 3-decimal tolerance`, cu(0.99), `Cu:0.99`, [`Cu 2.50000000 2.50000000 2.50000000 0.99`]],
-      ])(`POSCAR refuses and extXYZ round-trips a %s site`, (_name, struct, species_str, atom_lines) => {
+        [`mixed`, disordered, `Cu:0.7, Au:0.3`, [xyz_row(`Cu`, 0.7), xyz_row(`Au`, 0.3)]],
+        [`partial`, cu(0.7), `Cu:0.7`, [xyz_row(`Cu`, 0.7)]],
+        [`just below the 3-decimal tolerance`, cu(0.99), `Cu:0.99`, [xyz_row(`Cu`, 0.99)]],
+      ])(`POSCAR refuses and extXYZ round-trips a %s site`, (_name, struct, species_str, rows) => {
         const msg = `Site 1 has partial or mixed occupancy (${species_str})`
         expect(() => structure_to_poscar_str(struct)).toThrow(`POSCAR export: ${msg}`)
         expect(poscar_export_unavailable_reason(struct)).toContain(msg)
         expect(fractional_export_unavailable_reason(struct)).toBeUndefined()
         expect(xyz_export_unavailable_reason(struct)).toBeUndefined()
-        const xyz = structure_to_xyz_str(struct).split(`\n`)
-        expect(xyz[0]).toBe(String(atom_lines.length))
-        expect(xyz[1]).toContain(`Properties=species:S:1:pos:R:3:occu:R:1 `)
-        expect(xyz.slice(2)).toEqual(atom_lines)
-        const reparsed = parse_xyz(xyz.join(`\n`))
-        expect(reparsed.sites.map(({ species }) => species)).toEqual(
-          struct.sites.map(({ species }) => species),
-        )
+        const exported = occupancy_xyz(struct)
+        expect(exported.rows).toEqual(rows)
+        expect(parse_xyz(exported.xyz).sites.map(({ species }) => species)).toEqual([struct.sites[0].species])
       })
 
-      // occupancies one line per site would lose: an overfull one stays in `occu`; a
-      // zero-occupancy species gets no line (the reader would flag occu 0)
+      // Mixed valence gets no charge column when another species has unknown charge.
+      // oxfmt-ignore
       it.each([
-        [`an overfull site`, cu(1.5), [`Cu 2.50000000 2.50000000 2.50000000 1.5`]],
-        // one element past full only as a sum (no charge column: not every species has one)
-        [
-          `a site overfull over two species`,
-          with_species([
-            { element: `Cu`, occu: 0.8, oxidation_state: 1 },
-            { element: `Cu`, occu: 0.8 },
-          ]),
-          Array(2).fill(`Cu 2.50000000 2.50000000 2.50000000 0.8`),
-        ],
-        [
-          `a zero-occupancy species`,
-          with_species([
-            { element: `Cu`, occu: 0.7 },
-            { element: `Au`, occu: 0 },
-          ]),
-          [`Cu 2.50000000 2.50000000 2.50000000 0.7`],
-        ],
-      ])(`extXYZ writes %s`, (_name, struct, atom_lines) => {
-        const xyz = structure_to_xyz_str(struct).split(`\n`)
-        expect(xyz[1]).toContain(`:occu:R:1`)
-        expect(xyz.slice(2)).toEqual(atom_lines)
-      })
+        [`overfull`, cu(1.5), [xyz_row(`Cu`, 1.5)]],
+        [`overfull across two species`, with_species([{ element: `Cu`, occu: 0.8, oxidation_state: 1 }, { element: `Cu`, occu: 0.8 }]), Array(2).fill(xyz_row(`Cu`, 0.8))],
+        [`zero occupancy`, with_species([{ element: `Cu`, occu: 0.7 }, { element: `Au`, occu: 0 }]), [xyz_row(`Cu`, 0.7)]],
+      ])(`writes the extXYZ occupancy for %s`, (_name, struct, rows) => { expect(occupancy_xyz(struct).rows).toEqual(rows) })
 
       it.each([
         [`an occupancy printed to 3 decimals`, cu(0.999), `Cu`],

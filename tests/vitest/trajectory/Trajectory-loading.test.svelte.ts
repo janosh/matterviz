@@ -153,6 +153,8 @@ describe(`source`, () => {
   })
 
   const XYZ_FILE = new File([MULTI_FRAME_XYZ], `dropped.xyz`)
+  const fe_ni_xyz = `2\nLattice="3 0 0 0 3 0 0 0 3" Properties=species:S:1:pos:R:3 energy=-3.25 pbc="T T T"\nFe 0 0 0\nNi 1.5 1.5 1.5\n`
+  const cu_poscar = `Cu\n1.0\n3.6 0 0\n0 3.6 0\n0 0 3.6\nCu\n1\nDirect\n0 0 0\n`
   const ASE_BYTES = read_binary_test_file(ASE_FIXTURE)
   // oxfmt-ignore
   test.each([
@@ -162,7 +164,11 @@ describe(`source`, () => {
     // binary payloads rely on the filename for format detection
     [`bytes with a filename`, { data: ASE_BYTES, filename: ASE_FIXTURE }, `ase`,
       { frame_count: 2, total_atoms: 8, filename: ASE_FIXTURE, source_filename: ASE_FIXTURE, file_size: ASE_BYTES.byteLength }],
-  ] as const)(`loads %s and reports its identity`, async (_label, source, format, expected) => {
+    [`one-frame extXYZ`, new File([fe_ni_xyz], `fe-ni.extxyz`), `xyz`,
+      { frame_count: 1, total_atoms: 2, filename: `fe-ni.extxyz` }, [`Fe`, `Ni`], -3.25],
+    [`single-atom POSCAR`, new File([cu_poscar], `POSCAR`), undefined,
+      { frame_count: 1, total_atoms: 1, filename: `POSCAR` }, [`Cu`]],
+  ] as const)(`loads %s and reports its identity`, async (...[_label, source, format, expected, elements, energy]) => {
     vi.spyOn(globalThis, `fetch`).mockImplementation(async () => new Response(MULTI_FRAME_XYZ))
     const on_file_load = vi.fn<(data: TrajHandlerData) => void>()
     const on_error = vi.fn()
@@ -170,65 +176,35 @@ describe(`source`, () => {
     await vi.waitFor(() => expect(on_file_load).toHaveBeenCalledOnce())
     const [payload] = on_file_load.mock.calls[0]
     expect(payload).toMatchObject(expected)
-    expect(payload.trajectory?.provenance).toMatchObject({ format, filename: expected.filename })
+    const run = payload.trajectory
+    expect([run?.provenance.format, run?.provenance.filename]).toEqual([format, expected.filename])
+    if (elements) {
+      expect(run?.preview.structure.sites.map(({ species }) => species[0].element)).toEqual(elements)
+      await vi.waitFor(() => expect(run?.properties.rows.map((row) => row.properties.energy)).toEqual([energy]))
+    }
     expect(on_error).not.toHaveBeenCalled()
     expect(target.querySelector(`.spinner`)).toBeNull()
     expect(target.querySelector(`.filename`)?.textContent).toContain(expected.filename)
   })
 
-  // One frame loads like more: a one-frame extXYZ parses as a trajectory (its energy row and
-  // format as with two frames), a structure format opens as a one-frame run (a 1-atom POSCAR,
-  // whose last lines read like an XYZ frame, included)
   // oxfmt-ignore
   test.each([
-    [`one-frame extXYZ`, `fe-ni.extxyz`, [`Fe`, `Ni`], `xyz`, -3.25,
-      `2\nLattice="3 0 0 0 3 0 0 0 3" Properties=species:S:1:pos:R:3 energy=-3.25 pbc="T T T"\nFe 0 0 0\nNi 1.5 1.5 1.5\n`],
-    [`POSCAR`, `POSCAR`, [`Cu`], undefined, undefined,
-      `Cu\n1.0\n3.6 0 0\n0 3.6 0\n0 0 3.6\nCu\n1\nDirect\n0 0 0\n`],
-  ])(`loads a %s as a one-frame run`, async (_label, filename, elements, format, energy, text) => {
-    const on_file_load = vi.fn<(data: TrajHandlerData) => void>()
-    const on_error = vi.fn()
-    mount_viewer({ source: new File([text], filename), on_file_load, on_error })
-    await vi.waitFor(() => expect(on_file_load).toHaveBeenCalledOnce())
-    const [{ trajectory, frame_count, total_atoms }] = on_file_load.mock.calls[0]
-    if (!trajectory) throw new Error(`no run for ${filename}`)
-    expect({ frame_count, total_atoms }).toEqual({ frame_count: 1, total_atoms: elements.length })
-    const { provenance, preview, properties } = trajectory
-    expect([provenance.filename, provenance.format]).toEqual([filename, format])
-    const sites = preview?.structure.sites ?? []
-    expect(sites.map(({ species }) => species[0].element)).toEqual(elements)
-    await vi.waitFor(() => expect(properties.rows).toHaveLength(1))
-    expect(properties.rows[0].properties.energy).toBe(energy)
-    expect(on_error).not.toHaveBeenCalled()
-  })
-
-  test(`refuses a file that is neither a trajectory nor a structure`, async () => {
-    vi.spyOn(console, `error`).mockImplementation(() => {})
-    const on_file_load = vi.fn()
-    const on_error = vi.fn<(data: TrajHandlerData) => void>()
-    mount_viewer({ source: new File([`{"foo": 1}`], `notes.json`), on_file_load, on_error })
-    await vi.waitFor(() => expect(on_error).toHaveBeenCalledOnce())
-    expect(on_error.mock.calls[0][0].error_msg).toContain(
-      `notes.json is json_browser, not a trajectory`,
-    )
-    expect(on_file_load).not.toHaveBeenCalled()
-  })
-
-  // oxfmt-ignore
-  test.each([
+    [`non-trajectory JSON file`, new File([`{"foo":1}`], `notes.json`), undefined,
+      { filename: `notes.json`, error_msg: expect.stringContaining(`notes.json is json_browser, not a trajectory`) }],
     [`unparsable blob URL content`, BLOB_URL, () => new Response(`not a trajectory in any format`), { source_filename: BLOB_FILENAME }],
     [`unparsable compressed URL content`, `https://example.com/bad.xyz.gz`,
       () => new Response(`not a trajectory in any format`, { headers: { 'content-encoding': `gzip` } }), { source_filename: `bad.xyz.gz` }],
     [`a failed fetch`, `https://example.com/missing.xyz`, () => new Response(null, { status: 404, statusText: `Not Found` }),
       { error_msg: expect.stringMatching(/^Failed to load trajectory: missing\.xyz: .*HTTP 404 Not Found/), filename: `missing.xyz`, source_filename: `missing.xyz` }],
-  ])(`reports source identity for %s`, async (_label, url, make_response, expected) => {
-    vi.spyOn(globalThis, `fetch`).mockImplementation(async () => make_response())
+  ] as const)(`reports source identity for %s`, async (_label, source, make_response, expected) => {
+    if (make_response) vi.spyOn(globalThis, `fetch`).mockImplementation(async () => make_response())
     vi.spyOn(console, `error`).mockImplementation(() => {})
     const on_file_load = vi.fn()
     const on_error = vi.fn<(data: TrajHandlerData) => void>()
-    mount_viewer({ source: url, on_file_load, on_error })
+    mount_viewer({ source, on_file_load, on_error })
     await vi.waitFor(() => expect(on_error).toHaveBeenCalledOnce())
-    expect(on_error.mock.calls[0][0]).toMatchObject({ ...expected, source_url: url })
+    expect(on_error.mock.calls[0][0]).toMatchObject(expected)
+    expect(on_error.mock.calls[0][0].source_url).toBe(typeof source === `string` ? source : undefined)
     expect(on_file_load).not.toHaveBeenCalled()
     expect(doc_query(`h3`).textContent).toBe(`Error`)
   })

@@ -99,16 +99,10 @@ describe(`trajectory_frame_to_extxyz_str`, () => {
   // exporter sees; scalars/booleans join the comment, numeric vectors and text as quoted
   // values, while non-finites and a stress of unknown units (no stress_frobenius) do not.
   test.each([0, 2])(`merges frame scalars into the comment for %i sites`, (site_count) => {
+    // oxfmt-ignore
     const labels = {
-      label: `some string`,
-      quoted: `say "hi"`,
-      multiline: `two\nlines`,
-      windows_path: `C:\\data`,
-      numeric: `001`,
-      bool_list: `True,False`,
-      empty: ``,
-      uid: `_JSON "001"`,
-      unicode: `測定`,
+      label: `some string`, quoted: `say "hi"`, windows_path: `C:\\data`, multiline: `two\nlines`,
+      numeric: `001`, bool_list: `True,False`, empty: ``, uid: `_JSON "001"`, unicode: `測定`,
     }
     const lines = trajectory_frame_to_extxyz_str(
       make_frame(5, two_sites.slice(0, site_count), {
@@ -140,14 +134,12 @@ describe(`trajectory_frame_to_extxyz_str`, () => {
   })
 
   test(`writes an empty uid last and rejects a multiline uid`, () => {
-    const text = trajectory_frame_to_extxyz_str(
-      make_frame(0, two_sites, { uid: ``, energy: -1 }),
-    )
+    const write = (uid: string) =>
+      trajectory_frame_to_extxyz_str(make_frame(0, two_sites, { uid, energy: -1 }))
+    const text = write(``)
     expect(text.split(`\n`)[1]).toMatch(/energy=-1 uid=""$/u)
     expect(parse_exported_frames(text)[0].metadata).toMatchObject({ uid: ``, energy: -1 })
-    expect(() =>
-      trajectory_frame_to_extxyz_str(make_frame(0, two_sites, { uid: `a\nb` })),
-    ).toThrow(/uid.*line break/u)
+    expect(() => write(`a\nb`)).toThrow(/uid.*line break/u)
   })
 
   test(`round-trips per-atom vectors and frame scalars through parse and export`, () => {
@@ -329,7 +321,6 @@ const plot_metadata: TrajectoryMetadata[] = [
   { frame_number: 2, step: 9, properties: { energy: -11.5, force_max: 0.01 } },
 ]
 
-const run_with_properties = trajectory_from_frames(frames, { properties: plot_metadata })
 const run_without_properties = with_property_rows(trajectory, [])
 
 test.each([`extXYZ`, `POSCAR`, `properties`] as const)(
@@ -405,31 +396,9 @@ describe(`collect_frame_property_rows`, () => {
   )
 
   test(`reads run properties instead of frames when they cover the range`, async () => {
-    const spy_resolver = vi.fn(resolver)
-    const on_progress = vi.fn()
-    const { rows, source } = await collect_frame_property_rows(
-      0,
-      2,
-      spy_resolver,
-      run_with_properties,
-      on_progress,
-    )
-    expect(source).toBe(`properties`)
-    expect(spy_resolver).not.toHaveBeenCalled()
-    expect(on_progress.mock.calls).toEqual([[3, 3]])
-    // oxfmt-ignore
-    expect(rows.map(({ frame, step }) => [frame, step])).toEqual([[0, 0], [1, 5], [2, 9]])
-    expect(rows[2].properties).toEqual({ energy: -11.5, force_max: 0.01 })
-    // the property-row shortcut must not skip the resolver path's range check
-    await expect(
-      collect_frame_property_rows(2, 1, resolver, run_with_properties),
-    ).rejects.toThrow(`Invalid trajectory frame range`)
-  })
-
-  test(`a short export seeks into sorted property rows`, async () => {
     let reads = 0
     const metadata = Array.from({ length: 1024 }, (_, idx) => ({
-      ...plot_metadata[0],
+      ...plot_metadata[idx % plot_metadata.length],
       get frame_number() {
         reads++
         return idx
@@ -437,9 +406,26 @@ describe(`collect_frame_property_rows`, () => {
     }))
     const run = with_property_rows(trajectory, metadata, metadata.length)
     reads = 0
-    const table = await collect_frame_property_rows(900, 902, resolver, run)
-    expect(table.rows.map(({ frame }) => frame)).toEqual([900, 901, 902])
+    const spy_resolver = vi.fn(resolver)
+    const on_progress = vi.fn()
+    const { rows, source } = await collect_frame_property_rows(
+      900,
+      902,
+      spy_resolver,
+      run,
+      on_progress,
+    )
+    expect(source).toBe(`properties`)
     expect(reads).toBeLessThan(32)
+    expect(spy_resolver).not.toHaveBeenCalled()
+    expect(on_progress.mock.calls).toEqual([[3, 3]])
+    // oxfmt-ignore
+    expect(rows.map(({ frame, step }) => [frame, step])).toEqual([[900, 0], [901, 5], [902, 9]])
+    expect(rows[2].properties).toEqual({ energy: -11.5, force_max: 0.01 })
+    // the property-row shortcut must not skip the resolver path's range check
+    await expect(collect_frame_property_rows(2, 1, resolver, run)).rejects.toThrow(
+      `Invalid trajectory frame range`,
+    )
   })
 })
 
@@ -505,14 +491,13 @@ describe(`frame_rows_to_json`, () => {
 
   // Identity, numeric properties and labels can each use the same name.
   test(`records properties as the source when the table came from them`, async () => {
-    const colliding = with_property_rows(
-      trajectory,
-      plot_metadata.map((row) => ({
+    const colliding = trajectory_from_frames(frames, {
+      properties: plot_metadata.map((row) => ({
         ...row,
         properties: { ...row.properties, frame: 999, step: 999 },
         labels: { step: `iteration`, energy: `potential` },
       })),
-    )
+    })
     const parsed = JSON.parse(
       frame_rows_to_json(await collect_frame_property_rows(0, 2, resolver, colliding)),
     )

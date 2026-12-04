@@ -2031,20 +2031,15 @@ describe(`optimade_to_structure`, () => {
     expect_sites_reconstruct(result)
   })
 
-  // Every element of a species entry keeps its concentration as occu (dominant first);
-  // vacancy and X add no entry, leaving the site partly unoccupied, as CIF disorder does.
-  // Names without a species list or chemical_symbols are read as element symbols.
-  type SpeciesCase = {
-    name: string
-    species?: OptimadeStructure[`attributes`][`species`]
-    at_sites: string[]
-    expected: [string, number][][]
-    assemblies?: OptimadeStructure[`attributes`][`assemblies`]
-    warning?: string | string[]
-  }
+  const site_attributes = (...species_at_sites: string[]) => ({
+    species_at_sites,
+    cartesian_site_positions: species_at_sites.map((_, idx) => [idx, 0, 0]),
+  })
+  const skipped = `OPTIMADE: skipped 1 site with no chemical element (only vacancy, 'X' or zero probability)`
+  const marginal = `OPTIMADE assemblies: each grouped site shows its marginal occupancy (concentration × group probability); which sites occur together is not shown`
   const fe_co = { name: `FeCo`, chemical_symbols: [`Fe`, `Co`], concentration: [0.5, 0.5] }
   // oxfmt-ignore
-  it.each<SpeciesCase>([
+  it.each([
     { name: `ordered named species`, species: [{ name: `Si1`, chemical_symbols: [`Si`], concentration: [1] }], at_sites: [`Si1`, `Si1`], expected: [[[`Si`, 1]], [[`Si`, 1]]] },
     { name: `names without species list`, at_sites: [`Fe`, `O2`], expected: [[[`Fe`, 1]], [[`O`, 1]]] },
     { name: `one symbol without concentration`, species: [{ name: `C`, chemical_symbols: [`Ti`] }], at_sites: [`C`], expected: [[[`Ti`, 1]]] },
@@ -2056,30 +2051,23 @@ describe(`optimade_to_structure`, () => {
     { name: `X dummy share`, species: [{ name: `FeX`, chemical_symbols: [`Fe`, `X`], concentration: [0.75, 0.25] }], at_sites: [`FeX`], expected: [[[`Fe`, 0.75]]],
       warning: `OPTIMADE: non-chemical 'X' species are not drawn; their share shows as unoccupied` },
     { name: `vacancy-only site`, species: [{ name: `v`, chemical_symbols: [`vacancy`], concentration: [1] }], at_sites: [`Fe`, `v`], expected: [[[`Fe`, 1]]],
-      warning: `OPTIMADE: skipped 1 site with no chemical element (only vacancy, 'X' or zero probability)` },
+      warning: skipped },
     { name: `concentrations past 1`, species: [{ name: `A`, chemical_symbols: [`Fe`, `Co`], concentration: [0.75, 0.5] }], at_sites: [`A`], expected: [[[`Fe`, 0.75], [`Co`, 0.5]]],
       warning: `OPTIMADE: 1 site with species concentrations summing past 1; kept as written` },
     { name: `assemblies scale occupancy`, species: [fe_co], at_sites: [`Fe`, `FeCo`, `O`],
       assemblies: [{ sites_in_groups: [[0], [1, 2]], group_probabilities: [0.25, 0.75] }],
       expected: [[[`Fe`, 0.25]], [[`Fe`, 0.375], [`Co`, 0.375]], [[`O`, 0.75]]],
-      warning: `OPTIMADE assemblies: each grouped site shows its marginal occupancy (concentration × group probability); which sites occur together is not shown` },
+      warning: marginal },
     // every group certain: nothing is scaled, so nothing to warn about
     { name: `assemblies of certain groups`, at_sites: [`Fe`, `O`], assemblies: [{ sites_in_groups: [[0, 1]], group_probabilities: [1] }],
       expected: [[[`Fe`, 1]], [[`O`, 1]]] },
     { name: `a zero-probability group skipped`, at_sites: [`Fe`, `O`], assemblies: [{ sites_in_groups: [[0], [1]], group_probabilities: [1, 0] }],
-      expected: [[[`Fe`, 1]]], warning: [
-        `OPTIMADE assemblies: each grouped site shows its marginal occupancy (concentration × group probability); which sites occur together is not shown`,
-        `OPTIMADE: skipped 1 site with no chemical element (only vacancy, 'X' or zero probability)`] },
+      expected: [[[`Fe`, 1]]], warning: [marginal, skipped] },
   ])(`resolves species_at_sites: $name`, ({ species, at_sites, expected, assemblies, warning }) => {
     const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
     onTestFinished(() => warn_spy.mockRestore())
     const result = optimade_to_structure(
-      optimade(`test-species`, {
-        cartesian_site_positions: at_sites.map((_, idx) => [idx, 0, 0]),
-        species_at_sites: at_sites,
-        species,
-        assemblies,
-      }),
+      optimade(`test-species`, { ...site_attributes(...at_sites), species, assemblies }),
     )
     const site_species = result.sites.map((site) => site.species.map(({ element, occu }) => [element, occu]))
     expect(site_species).toEqual(expected)
@@ -2104,8 +2092,14 @@ describe(`optimade_to_structure`, () => {
     else expect(order().structure.sites).toHaveLength(ordered_count)
   })
 
-  // Invalid site data throws instead of silently dropping atoms: a structure rendered with
-  // missing sites is worse than an error the UI can show
+  const named_species = (
+    chemical_symbols: unknown,
+    concentration?: number[],
+    mass?: number[],
+  ) => ({
+    ...site_attributes(`A`),
+    species: [{ name: `A`, chemical_symbols, concentration, mass }],
+  })
   // oxfmt-ignore
   it.each([
     [`missing positions and species`, { elements: [`Fe`] }, /missing cartesian_site_positions or species_at_sites/],
@@ -2115,23 +2109,22 @@ describe(`optimade_to_structure`, () => {
     [`a position with too few components`, { cartesian_site_positions: [[0, 0]], species_at_sites: [`Fe`] }, /position 1: expected 3 coordinates, got 2/],
     [`a non-numeric position`, { cartesian_site_positions: [[0, `bad`, 0]], species_at_sites: [`Fe`] }, /position 1: expected 3 finite coordinates/],
     [`a non-finite position`, { cartesian_site_positions: [[Infinity, 0, 0]], species_at_sites: [`Fe`] }, /position 1: expected 3 finite coordinates/],
-    [`a 2-row lattice`, { lattice_vectors: [[1, 0, 0], [0, 1, 0]], cartesian_site_positions: [[0, 0, 0]], species_at_sites: [`Fe`] }, /Expected 3x3 matrix for OPTIMADE lattice_vectors, got 2 rows/],
-    [`a null lattice row along a periodic direction`, { dimension_types: [1, 1, 1], lattice_vectors: [[1, 0, 0], [0, 1, 0], [null, null, null]], cartesian_site_positions: [[0, 0, 0]], species_at_sites: [`Fe`] }, /lattice_vectors row 3: expected 3 finite coordinates/],
+    [`a 2-row lattice`, { lattice_vectors: [[1, 0, 0], [0, 1, 0]], ...site_attributes(`Fe`) }, /Expected 3x3 matrix for OPTIMADE lattice_vectors, got 2 rows/],
+    [`a null lattice row along a periodic direction`, { dimension_types: [1, 1, 1], lattice_vectors: [[1, 0, 0], [0, 1, 0], [null, null, null]], ...site_attributes(`Fe`) }, /lattice_vectors row 3: expected 3 finite coordinates/],
     // malformed species and assemblies: corrupt data throws instead of a guessed site
-    [`several symbols without concentration`, { cartesian_site_positions: [[0, 0, 0]], species_at_sites: [`A`], species: [{ name: `A`, chemical_symbols: [`Fe`, `Co`] }] }, /species 'A' lists 2 chemical_symbols but no concentration/],
-    [`concentration length mismatch`, { cartesian_site_positions: [[0, 0, 0]], species_at_sites: [`A`], species: [{ name: `A`, chemical_symbols: [`Fe`, `Co`], concentration: [1] }] }, /species 'A' concentration \[1\] does not match its 2 chemical_symbols/],
-    [`mass length mismatch`, { cartesian_site_positions: [[0, 0, 0]], species_at_sites: [`A`], species: [{ name: `A`, chemical_symbols: [`Fe`], concentration: [1], mass: [1, 2] }] }, /species 'A' mass \[1,2\] does not match its 1 chemical_symbols/],
-    [`a negative concentration`, { cartesian_site_positions: [[0, 0, 0]], species_at_sites: [`A`], species: [{ name: `A`, chemical_symbols: [`Fe`, `Co`], concentration: [1.5, -0.5] }] }, /species 'A' has invalid concentration -0.5 for 'Co'/],
-    [`an unknown chemical symbol`, { cartesian_site_positions: [[0, 0, 0]], species_at_sites: [`A`], species: [{ name: `A`, chemical_symbols: [`Qq`], concentration: [1] }] }, /site 1: 'Qq' is not an element symbol/],
-    [`an assembly site out of range`, { cartesian_site_positions: [[0, 0, 0], [1, 0, 0]], species_at_sites: [`Fe`, `Fe`], assemblies: [{ sites_in_groups: [[0], [3]], group_probabilities: [0.5, 0.5] }] }, /assembly 1 lists site index 3 outside 0..1/],
-    [`a site in two assembly groups`, { cartesian_site_positions: [[0, 0, 0], [1, 0, 0]], species_at_sites: [`Fe`, `Fe`], assemblies: [{ sites_in_groups: [[0]], group_probabilities: [1] }, { sites_in_groups: [[0, 1]], group_probabilities: [1] }] }, /assembly 2: site index 0 is in more than one group/],
-    [`chemical_symbols not a list`, { cartesian_site_positions: [[0, 0, 0]], species_at_sites: [`A`], species: [{ name: `A`, chemical_symbols: `Fe`, concentration: [1] }] }, /species 'A' chemical_symbols must be a non-empty list, got "Fe"/],
-    [`empty chemical_symbols`, { cartesian_site_positions: [[0, 0, 0]], species_at_sites: [`A`], species: [{ name: `A`, chemical_symbols: [], concentration: [] }] }, /species 'A' chemical_symbols must be a non-empty list, got \[\]/],
-    [`a null assembly`, { cartesian_site_positions: [[0, 0, 0]], species_at_sites: [`Fe`], assemblies: [null] }, /assembly 1 needs sites_in_groups and group_probabilities of equal length/],
-    [`assembly length mismatch`, { cartesian_site_positions: [[0, 0, 0], [1, 0, 0]], species_at_sites: [`Fe`, `Fe`], assemblies: [{ sites_in_groups: [[0], [1]], group_probabilities: [1] }] }, /assembly 1 needs sites_in_groups and group_probabilities of equal length/],
+    [`several symbols without concentration`, named_species([`Fe`, `Co`]), /species 'A' lists 2 chemical_symbols but no concentration/],
+    [`concentration length mismatch`, named_species([`Fe`, `Co`], [1]), /species 'A' concentration \[1\] does not match its 2 chemical_symbols/],
+    [`mass length mismatch`, named_species([`Fe`], [1], [1, 2]), /species 'A' mass \[1,2\] does not match its 1 chemical_symbols/],
+    [`a negative concentration`, named_species([`Fe`, `Co`], [1.5, -0.5]), /species 'A' has invalid concentration -0.5 for 'Co'/],
+    [`an unknown chemical symbol`, named_species([`Qq`], [1]), /site 1: 'Qq' is not an element symbol/],
+    [`an assembly site out of range`, { ...site_attributes(`Fe`, `Fe`), assemblies: [{ sites_in_groups: [[0], [3]], group_probabilities: [0.5, 0.5] }] }, /assembly 1 lists site index 3 outside 0..1/],
+    [`a site in two assembly groups`, { ...site_attributes(`Fe`, `Fe`), assemblies: [{ sites_in_groups: [[0]], group_probabilities: [1] }, { sites_in_groups: [[0, 1]], group_probabilities: [1] }] }, /assembly 2: site index 0 is in more than one group/],
+    [`chemical_symbols not a list`, named_species(`Fe`, [1]), /species 'A' chemical_symbols must be a non-empty list, got "Fe"/],
+    [`empty chemical_symbols`, named_species([], []), /species 'A' chemical_symbols must be a non-empty list, got \[\]/],
+    [`a null assembly`, { ...site_attributes(`Fe`), assemblies: [null] }, /assembly 1 needs sites_in_groups and group_probabilities of equal length/],
+    [`assembly length mismatch`, { ...site_attributes(`Fe`, `Fe`), assemblies: [{ sites_in_groups: [[0], [1]], group_probabilities: [1] }] }, /assembly 1 needs sites_in_groups and group_probabilities of equal length/],
     [`2 dimension_types`,
-      { dimension_types: [1, 1], lattice_vectors: cubic_matrix(1), cartesian_site_positions: [[0, 0, 0]],
-        species_at_sites: [`Fe`] },
+      { dimension_types: [1, 1], lattice_vectors: cubic_matrix(1), ...site_attributes(`Fe`) },
       /dimension_types must list 3 directions, got \[1,1\]/],
   ])(`throws on %s`, (_name, attributes, expected_error) => {
     const entry = optimade(`x`, attributes as OptimadeStructure[`attributes`])

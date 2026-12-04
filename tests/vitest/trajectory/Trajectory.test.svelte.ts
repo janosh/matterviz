@@ -149,13 +149,9 @@ type StructureProps = ComponentProps<typeof structure_component.default>
 
 // Structure renders its own view-mode/fullscreen buttons, so control queries stay in the bar
 const CONTROLS = `.trajectory-controls`
-// the time-series x-axis title doubles as the frame/step/time picker
 const X_PICKER = `.scatter .x-label .axis-trigger`
-// labels of an open axis-title picker's options, and of its selected one
-const option_labels = (): string[] =>
-  [...document.querySelectorAll(`[role="option"]`)].map((opt) => opt.textContent?.trim() ?? ``)
-const selected_option = (): string =>
-  doc_query(`[role="option"][aria-selected="true"]`).textContent?.trim() ?? ``
+const option_labels = (selector = `[role="option"]`) =>
+  Array.from(document.querySelectorAll(selector), (option) => option.textContent.trim())
 const menu_option = (target: ParentNode, text: string): HTMLButtonElement => {
   const option = [
     ...target.querySelectorAll<HTMLButtonElement>(`${CONTROLS} .view-mode-option`),
@@ -586,16 +582,13 @@ describe(`controls`, () => {
     for (const [hidden, selector] of HIDEABLE_CONTROLS) {
       expect(target.querySelector(selector), hidden).not.toBeNull()
     }
-    // plot type and its axis pickers live in the plot, so they cost the bar no width
     expect(target.querySelector(`${CONTROLS} .plot-type-toggle`)).toBeNull()
-    // the header toggle flips time series and distribution, back and forth
     for (const [plot, next_plot] of [
       [`.scatter`, `.histogram`],
       [`.histogram`, `.scatter`],
-    ] as const) {
+    ]) {
       expect(target.querySelector(`${plot} .x-label .axis-trigger`), plot).not.toBeNull()
-      query<HTMLButtonElement>(target, `${plot} .header-controls .plot-type-toggle`).click()
-      await tick()
+      await fire(query(target, `${plot} .header-controls .plot-type-toggle`))
       expect(target.querySelector(next_plot), next_plot).not.toBeNull()
       expect(target.querySelector(plot), plot).toBeNull()
     }
@@ -1064,15 +1057,12 @@ describe(`plot`, () => {
     await tick()
     expect(coverage()).toContain(`Frames with values: 1 / 5 · sampled`)
     expect(target.querySelector(`.histogram text.axis-label`)?.textContent).toBe(`Fmax (eV/Å)`)
-    // the axis title picks the property: open it and pick back to energy. Options are plain
-    // text: a custom HTML label must read as rendered, entities decoded
+    // Axis options decode the host's HTML label to plain text.
     props.property_labels = { force_max: `&alpha; F<sub>max</sub>` }
     await tick()
-    query<HTMLButtonElement>(target, `.histogram .x-label .axis-trigger`).click()
-    await tick()
+    await fire(query(target, `.histogram .x-label .axis-trigger`))
     expect(option_labels()).toEqual([`Energy (eV)`, `α Fmax (eV/Å)`])
-    doc_query<HTMLButtonElement>(`[role="option"]:not([aria-selected="true"])`).click()
-    await tick()
+    await fire(doc_query(`[role="option"]:not([aria-selected="true"])`))
     expect(props.distribution_property).toBe(`energy`)
     props.distribution_property = `force_max`
     await tick()
@@ -1092,7 +1082,6 @@ describe(`plot`, () => {
     )
     // Flat distributions remain useful; only the automatic time plot should be hidden.
     expect(target.querySelector(`.histogram`)).not.toBeNull()
-    // one property leaves nothing to pick: a plain title
     expect(target.querySelector(`.histogram .axis-trigger`)).toBeNull()
     props.plot_type = `time-series`
     await tick()
@@ -1221,7 +1210,7 @@ describe(`plot`, () => {
 
   // oxfmt-ignore
   test.each([
-    [`time when steps and a time step exist`, make_run(), `time`, [`Frame`, `Step`, `Time`]],
+    [`time when steps and a time step exist`, make_run(), `time`, [`Frame`, `Step`, `Time (fs)`]],
     [`step without a time step`, make_run({ time_step: null }), `step`, [`Frame`, `Step`]],
     [`frame when steps equal frame numbers`, make_run({ steps: [0, 1, 2], time_step: null }), `frame`, []],
   ] as const)(
@@ -1230,18 +1219,15 @@ describe(`plot`, () => {
       const props = $state(default_props({ trajectory: run, x_quantity: undefined }))
       const target = await mount_ticked(props)
       expect(props.x_quantity).toBe(expected)
-      // The axis title is a picker only when there is a choice to make
-      const picker = target.querySelector<HTMLButtonElement>(X_PICKER)
+      const picker = target.querySelector(X_PICKER)
       expect(picker !== null).toBe(options.length > 0)
-      picker?.click()
-      await tick()
-      expect(option_labels().map((label) => label.split(` (`)[0])).toEqual(options)
-      if (picker) expect(selected_option().toLowerCase()).toContain(expected)
+      if (picker) await fire(picker)
+      expect(option_labels()).toEqual(options)
+      expect(option_labels(`[role="option"][aria-selected="true"]`)).toEqual(options.slice(-1))
     },
   )
 
   test(`an explicit x_quantity is honoured and survives runs that cannot show it`, async () => {
-    // a host's own header buttons and axis callback survive the ones Trajectory adds
     const on_axis_change = vi.fn()
     const header_controls = createRawSnippet(() => ({
       render: () => `<span class="host-header">host</span>`,
@@ -1255,7 +1241,6 @@ describe(`plot`, () => {
     const target = await mount_ticked(props)
     expect(props.x_quantity).toBe(`step`)
     expect(axis_labels(target)[0]).toBe(`Step`)
-    expect(doc_query(X_PICKER).textContent).toContain(`Step`)
     expect(doc_query(X_PICKER).getAttribute(`aria-label`)).toBe(`x axis: Step`)
     expect(target.querySelector(`.scatter .header-controls .plot-type-toggle`)).not.toBeNull()
     expect(target.querySelector(`.scatter .header-controls .host-header`)).not.toBeNull()
@@ -1268,16 +1253,12 @@ describe(`plot`, () => {
     await tick()
     expect(props.x_quantity).toBe(`step`)
 
-    // A host writing the prop is a new standing request
     props.x_quantity = `time`
     await tick()
     expect(axis_labels(target)[0]).toBe(`Time (fs)`)
-    // picking on the axis title writes the prop back
-    doc_query<HTMLButtonElement>(X_PICKER).click()
-    await tick()
-    expect(selected_option()).toBe(`Time (fs)`)
-    doc_query<HTMLButtonElement>(`[role="option"]`).click()
-    await tick()
+    await fire(doc_query(X_PICKER))
+    expect(option_labels(`[role="option"][aria-selected="true"]`)).toEqual([`Time (fs)`])
+    await fire(doc_query(`[role="option"]`))
     expect(props.x_quantity).toBe(`frame`)
     expect(axis_labels(target)[0]).toBe(`Frame`)
     expect(on_axis_change).toHaveBeenCalledExactlyOnceWith(`x`, `frame`)
@@ -1630,19 +1611,13 @@ describe(`panes`, () => {
     expect(query(target, `.step-slider`).getAttribute(`aria-valuetext`)).toBe(`3 of 3`)
   })
 
-  // extXYZ writes a disordered site as `occu` lines: the export pane says how other readers
-  // show them once the preview or the displayed frame has one. The frame's viewer offers no
-  // ordering: the next frame would overwrite the ordered supercell.
   test(`the trajectory export pane notes disordered frames`, async () => {
     const structure_props = last_props<StructureProps>(structure_component)
     const frames = [0, 1].map((step) => make_trajectory_frame(step, 2))
     frames[1].structure.sites[0].species = [{ element: `H`, occu: 0.5 }]
+    const trajectory = trajectory_from_frames(frames)
     const props = $state(
-      default_props({
-        trajectory: trajectory_from_frames(frames),
-        active_pane: `export` as Pane,
-        current_step_idx: 0,
-      }),
+      default_props({ trajectory, active_pane: `export` as Pane, current_step_idx: 0 }),
     )
     const target = await mount_ticked(props)
     const note_shown = () =>

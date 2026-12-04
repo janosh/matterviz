@@ -413,35 +413,9 @@
   })
   const hdf5_leaf = (path: string): string => path.slice(path.lastIndexOf(`/`) + 1)
 
-  type OpenedRun = Extract<OpenedMaterial, { type: `trajectory` }>
-  // A structure file (CIF, POSCAR, structure JSON, …) opens as a one-frame run, like a bare
-  // structure in trajectory JSON; other materials (band structures, phase diagrams, …) are
-  // refused. One-frame trajectory files (XYZ, XDATCAR, LAMMPS dumps) never get here: they
-  // parse as trajectories (single_frame_trajectories).
-  const as_run = (opened: OpenedMaterial): OpenedRun => {
-    if (opened.type === `trajectory`) return opened
-    if (opened.type !== `structure`) {
-      opened.dispose()
-      throw new Error(`${opened.filename} is ${opened.type}, not a trajectory`)
-    }
-    const { data: structure, filename, warnings, provenance } = opened
-    const run = trajectory_from_frames([{ structure, step: 0, metadata: {} }], {
-      provenance: { filename, source_bytes: provenance.file_size },
-      warnings,
-    })
-    return {
-      type: `trajectory`,
-      data: run,
-      filename,
-      warnings,
-      provenance,
-      dispose: () => run.dispose(),
-    }
-  }
-
   // Adopt `run` as the one on display; the previous owned run is disposed only now, so a
   // failed or superseded load never leaves the viewer empty
-  const adopt = (opened: OpenedRun): void => {
+  const adopt = (opened: Extract<OpenedMaterial, { type: `trajectory` }>): void => {
     const previous = owned?.material
     trajectory = opened.data
     // Bindable writes may proxy the run; retain the bound identity for ownership checks.
@@ -510,7 +484,7 @@
       }
     }
     try {
-      const opened = await open_material(material_source, {
+      let opened = await open_material(material_source, {
         ...loading_options,
         // a one-frame XYZ/XDATCAR/dump parses like the same file with more frames
         single_frame_trajectories: true,
@@ -520,9 +494,20 @@
         on_acquired: (payload) => (pending.payload = payload),
       })
       if (load_controller !== controller || controller.signal.aborted) return opened.dispose()
-      const material = as_run(opened)
-      const run = material.data
-      adopt(material)
+      if (opened.type === `structure`) {
+        const { data: structure, filename, warnings, provenance } = opened
+        const run = trajectory_from_frames([{ structure, step: 0, metadata: {} }], {
+          provenance: { filename, source_bytes: provenance.file_size },
+          warnings,
+        })
+        opened = { ...opened, type: `trajectory`, data: run, dispose: () => run.dispose() }
+      }
+      if (opened.type !== `trajectory`) {
+        opened.dispose()
+        throw new Error(`${opened.filename} is ${opened.type}, not a trajectory`)
+      }
+      const run = opened.data
+      adopt(opened)
       on_file_load?.({
         trajectory: run,
         frame_count: run.frame_count,
@@ -727,6 +712,10 @@
   // playback or scrub step starts one, and an instant spinner flashed and shifted the bar
   const slow_read = create_delayed_flag(() => session.loading)
   const { player, controller } = session
+  const select_frame = (idx: number) => {
+    player.pause()
+    session.commit(idx)
+  }
   let movie_abort: AbortController | undefined
   let movie_generation = 0
   $effect(() => {
@@ -751,8 +740,7 @@
     if (!uses_structure_renderer())
       throw new Error(`Select a view mode containing the structure before rendering a movie`)
     signal.throwIfAborted()
-    player.pause()
-    session.commit(idx)
+    select_frame(idx)
     await prepare_structure_frame(idx, signal)
   }
   const movie_canvas = () => {
@@ -1812,10 +1800,7 @@
               {current_step_idx}
               current_structure={session.current_structure}
               filename={trajectory.provenance.filename || `trajectory`}
-              on_step_change={(idx) => {
-                player.pause()
-                session.commit(idx)
-              }}
+              on_step_change={select_frame}
               resolve_frame={session.resolve_frame}
               prepare_display_frame={uses_structure_renderer()
                 ? prepare_structure_frame
@@ -2424,10 +2409,7 @@
           properties_complete={session.properties_complete}
           {current_step_idx}
           {current_frame}
-          on_step_change={(idx) => {
-            player.pause()
-            session.commit(idx)
-          }}
+          on_step_change={select_frame}
           bind:selected_atoms={
             // the inspector names source atoms; a render sample shows only some of them as sites
             () => site_source_atoms(selected_sites, current_frame),

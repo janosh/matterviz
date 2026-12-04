@@ -1006,12 +1006,6 @@
     return ``
   })
   let order_scaling_valid = $derived(is_valid_supercell_input(order_scaling))
-  let show_order_disorder = $derived(
-    Boolean(order_disorder) &&
-      periodic &&
-      structure !== undefined &&
-      has_disordered_sites(structure),
-  )
   const run_order_disorder = () => {
     try {
       order_disorder?.(order_scaling, order_seed)
@@ -1609,7 +1603,7 @@
             </small>
           {/if}
           {@render setting_rows(cell_rows)}
-          {#if show_order_disorder}
+          {#if order_disorder && periodic && structure && has_disordered_sites(structure)}
             <div class="setting" {...setting_row(`order_disorder`)}>
               <span>Order disorder</span>
               <span class="ctrl-pair">
