@@ -64,11 +64,12 @@
     prepare_display_frame,
     on_flight_start,
     export_formats,
+    export_filename,
     on_export,
     pane_props = {},
     toggle_props = {},
     ...rest
-  }: Omit<ExportProps, `export_filename`> & {
+  }: ExportProps & {
     export_pane_open?: boolean
     flight_pane_open?: boolean
     pin_of?: (pane: `export` | `flight`) => PanePin
@@ -76,6 +77,8 @@
     // The viewer's root: the figure of image exports, its structure view the source of
     // video ones
     wrapper?: HTMLDivElement
+    // The trajectory's source file, whose cleaned-up base name files export under unless
+    // `export_filename` names them (used as given)
     filename?: string
     current_step_idx?: number
     // The displayed frame's structure, checked with the preview for disordered sites
@@ -95,7 +98,8 @@
 
   type TableFormat = `csv` | `json`
 
-  const export_state = new FileExportState(() => trajectory_export_basename(filename))
+  const default_basename = $derived(export_filename ?? trajectory_export_basename(filename))
+  const export_state = new FileExportState(() => default_basename)
 
   // Which export is running (one at a time) and how far along it is
   let running = $state<{
@@ -543,7 +547,7 @@
       bind:open={flight_pane_open}
       pin={pin_of?.(`flight`)}
       {canvas}
-      {filename}
+      filename={default_basename}
       source_key={run}
       disabled={running !== null}
       bind:busy={flight_running}

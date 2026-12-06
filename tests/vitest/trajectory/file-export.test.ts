@@ -664,6 +664,20 @@ describe(`TrajectoryExportPane property export`, () => {
     },
   )
 
+  // a caller's export_filename names the files as given; only the source file's name is
+  // cleaned up (extension dropped, unsafe characters replaced)
+  test.each([
+    [undefined, `run`],
+    [`my run.v2`, `my run.v2`],
+  ])(`export_filename=%j names the files %j`, async (export_filename, basename) => {
+    open_pane({ run: trajectory, export_filename })
+    await tick()
+    const name = doc_query<HTMLInputElement>(`.export-destination input[type="text"]`)
+    expect(name.value).toBe(basename)
+    await click(`Download extXYZ`)
+    await downloaded_text(`${basename}.extxyz`, `chemical/x-xyz`)
+  })
+
   test.each([false, true])(
     `video export requires frame navigation=%s`,
     async (can_navigate) => {

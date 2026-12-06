@@ -1806,7 +1806,8 @@
               wrapper={root}
               {current_step_idx}
               current_structure={session.current_structure}
-              filename={export_filename ?? (trajectory.provenance.filename || `trajectory`)}
+              {export_filename}
+              filename={trajectory.provenance.filename || `trajectory`}
               on_step_change={select_frame}
               resolve_frame={session.resolve_frame}
               prepare_display_frame={uses_structure_renderer()
