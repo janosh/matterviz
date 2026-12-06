@@ -61,10 +61,12 @@ const PNG_SUPERSAMPLE_PIXELS = 16e6
 // PNG of a GPU canvas at `png_dpi` (72 DPI = one pixel per CSS pixel), independent of the
 // screen's devicePixelRatio: its registered scene re-rendered at that pixel ratio times the
 // supersampling factor (the drawing buffer is cleared after present, so even a same-size
-// capture renders first). Figure exports call it for the canvases bind_renderer registers.
+// capture renders first). Figure exports call it for the canvases bind_renderer registers,
+// with the `background` they paint behind the figure, if any.
 export async function canvas_to_png_blob(
   canvas: HTMLCanvasElement,
   png_dpi: number,
+  background?: string,
 ): Promise<Blob> {
   const renderer = renderer_registry.get(canvas)
   if (!renderer) throw new Error(`No GPU renderer is registered for this canvas`)
@@ -96,8 +98,10 @@ export async function canvas_to_png_blob(
         : (width * factor + 0.5) / orig_size.width
     const resize = Math.abs(render_ratio - orig_pixel_ratio) > 1e-6
     // On a transparent PNG a depth cue would fade toward the page color and leave faded parts
-    // grey, so such captures render without it; opaque ones keep it
-    const transparent = !view?.scene.background && renderer.getClearAlpha() < 1
+    // grey, so such captures render without it; ones over a background (the export's, or the
+    // scene's own) keep it
+    const transparent =
+      background === undefined && !view?.scene.background && renderer.getClearAlpha() < 1
     const cue = view && transparent ? depth_cues.get(view.scene) : undefined
     try {
       if (cue) cue.shown.value = 0

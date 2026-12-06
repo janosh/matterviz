@@ -294,7 +294,7 @@ describe(`StructureExportPane`, () => {
     await vi.waitFor(() => {
       expect(on_export).toHaveBeenCalledExactlyOnceWith(
         `png`,
-        expect.objectContaining({ filename: `charge-density-slice`, png_dpi: 144 }),
+        expect.objectContaining({ filename: `charge-density-slice.png`, png_dpi: 144 }),
       )
     })
     expect(document.body.textContent).not.toContain(`3D model`)
@@ -318,6 +318,39 @@ describe(`StructureExportPane`, () => {
     )
     expect(export_funcs.create_structure_filename).toHaveBeenCalledWith(simple_structure)
   })
+
+  // the pane's own formats (structure files, 3D models) answer to export_formats and
+  // on_export like the image ones: on_export gets every file a format writes
+  test.each([
+    [`cif`, `CIF`, [`structure-basename.cif`]],
+    [`obj`, `OBJ`, [`structure-basename.obj`, `structure-basename.mtl`]],
+  ] as const)(
+    `export_formats=[png, %s] offers PNG and %s, whose files %j on_export takes`,
+    async (format, label, filenames) => {
+      const on_export = vi.fn()
+      mount_pane({
+        structure: simple_structure,
+        scene: mock_scene,
+        wrapper: wrapper_div,
+        export_formats: [`png`, format],
+        on_export,
+      })
+      const offered = [...document.querySelectorAll(`button[aria-label^="Download "]`)].map(
+        (button) => button.getAttribute(`aria-label`),
+      )
+      expect(offered).toEqual([`Download PNG`, `Download ${label}`])
+      get_button(`Download ${label}`).dispatchEvent(new Event(`click`, { bubbles: true }))
+      await vi.waitFor(() => expect(on_export).toHaveBeenCalledTimes(filenames.length))
+      expect(on_export.mock.calls.map(([called]) => called)).toEqual(
+        filenames.map(() => format),
+      )
+      expect(new Set(on_export.mock.calls.map(([, { filename }]) => filename))).toEqual(
+        new Set(filenames),
+      )
+      if (format === `cif`) expect(on_export.mock.calls[0][1].data).toBe(mock_contents.cif)
+      expect(download).not.toHaveBeenCalled()
+    },
+  )
 
   test(`3D export buttons are disabled without scene`, () => {
     mount_pane({ structure: simple_structure, scene: undefined })

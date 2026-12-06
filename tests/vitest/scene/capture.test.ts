@@ -280,12 +280,14 @@ describe(`canvas_to_png_blob`, () => {
     return cue
   }
   test.each([
-    [`transparent`, 0, null, 0],
-    [`opaque clear color`, 1, null, 0.3],
-    [`scene background`, 0, new Color(`white`), 0.3],
+    [`transparent`, 0, null, undefined, 0],
+    [`opaque clear color`, 1, null, undefined, 0.3],
+    [`scene background`, 0, new Color(`white`), undefined, 0.3],
+    // an opaque export paints its own background behind the transparent canvas
+    [`figure background`, 0, null, `rgb(20, 20, 20)`, 0.3],
   ])(
-    `a %s capture draws the 0.3 depth cue (clear alpha %s, background %s) at %s, then redraws`,
-    async (_desc, clear_alpha, background, captured) => {
+    `a %s capture draws the 0.3 depth cue (clear alpha %s, scene background %s, export background %s) at %s, then redraws`,
+    async (_desc, clear_alpha, background, export_background, captured) => {
       const { canvas, renderer } = make_canvas_with_renderer()
       renderer.getClearAlpha.mockReturnValue(clear_alpha)
       const cue = register_depth_cue(canvas, background)
@@ -293,7 +295,7 @@ describe(`canvas_to_png_blob`, () => {
       renderer.render.mockImplementation(
         () => void strengths.push(cue.strength.value * cue.shown.value),
       )
-      await canvas_to_png_blob(canvas, 72)
+      await canvas_to_png_blob(canvas, 72, export_background)
       expect([strengths, cue.strength.value]).toEqual([[captured, 0.3], 0.3])
     },
   )

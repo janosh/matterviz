@@ -6,8 +6,9 @@ import { webgl_on_ci_for_tagged } from './helpers.ts'
 
 webgl_on_ci_for_tagged()
 
-// What a saved image shows: its pixel size, its top left pixel (RGBA) and how many distinct
-// colors a sparse sample of it holds (a blank or failed render holds one), decoded by the page
+// What a saved image shows: its pixel size, its top left pixel (RGBA), how many distinct
+// colors a sparse sample of it holds (a blank or failed render holds one) and the share of
+// that sample that is opaque, decoded by the page
 const inspect_image = (page: Page, file: Buffer, type = `image/png`) =>
   page.evaluate(
     async ([encoded, mime]) => {
@@ -21,9 +22,19 @@ const inspect_image = (page: Page, file: Buffer, type = `image/png`) =>
       const { data } = ctx.getImageData(0, 0, width, height)
       const colors = new Set<number>()
       const stride = 4 * Math.max(1, Math.floor(data.length / 4 / 20_000))
-      for (let pos = 0; pos < data.length; pos += stride)
+      let [n_sampled, n_opaque] = [0, 0]
+      for (let pos = 0; pos < data.length; pos += stride) {
         colors.add(new DataView(data.buffer).getUint32(pos))
-      return { width, height, n_colors: colors.size, corner: [...data.subarray(0, 4)] }
+        n_sampled += 1
+        if (data[pos + 3] === 255) n_opaque += 1
+      }
+      return {
+        width,
+        height,
+        n_colors: colors.size,
+        opaque: n_opaque / n_sampled,
+        corner: [...data.subarray(0, 4)],
+      }
     },
     [file.toString(`base64`), type],
   )
@@ -38,6 +49,11 @@ const inspect_svg = (page: Page, markup: string) =>
       // controls and HTML never reach a figure: an SVG holding either fails to rasterize
       foreign: count(`parsererror, foreignObject, button, input, select`),
       images: count(`image[href^="data:image/"]`),
+      // the first embedded image (a GPU scene), as base64 PNG
+      scene: doc
+        .querySelector(`image[href^="data:image/png;base64,"]`)
+        ?.getAttribute(`href`)
+        ?.split(`,`)[1],
       // the positioned groups (ticks, markers) of charts nested in an HTML figure
       chart_groups: count(`svg svg g[transform]`),
       drawn: count(`path, rect, circle, line, text, image`),
@@ -141,6 +157,13 @@ for (const [name, route, toggle, tag, n_images, n_chart_groups] of [
     expect(svg.drawn, `SVG marks`).toBeGreaterThan(3)
     // a GPU scene embeds as an image under its vector labels
     expect(svg.images).toBeGreaterThanOrEqual(n_images)
+    if (n_images) {
+      // and that image shows the scene: shaded atoms on a clear canvas, where a render that
+      // never ran (its text labels drawn all the same) leaves one color and nothing opaque
+      const scene = await inspect_image(page, Buffer.from(svg.scene ?? ``, `base64`))
+      expect(scene.n_colors, `scene colors`).toBeGreaterThan(32)
+      expect(scene.opaque, `opaque share of the scene`).toBeGreaterThan(0.02)
+    }
     // charts inside a figure keep their structure: ticks and markers stay where they are
     expect(svg.chart_groups).toBeGreaterThanOrEqual(n_chart_groups)
     // both files show the same figure: the PNG is the SVG at 2 px per unit (144 DPI)

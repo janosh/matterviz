@@ -29,6 +29,7 @@
     state: export_state = new FileExportState(() => filename),
     busy,
     png_dpi = $bindable(DEFAULT_PNG_DPI),
+    opaque = $bindable(false),
     labels,
     toggle_props = {},
     pane_props = {},
@@ -38,11 +39,12 @@
   }: HTMLAttributes<HTMLDivElement> &
     Pick<
       ComponentProps<typeof ExportPanel>,
-      `filename` | `state` | `busy` | `png_dpi` | `labels` | `header` | `children`
+      `filename` | `state` | `busy` | `png_dpi` | `opaque` | `labels` | `header` | `children`
     > & {
       export_pane_open?: boolean
       pin?: PanePin
-      // Pane-specific sections, listed after the standard ones built from `sources`
+      // Pane-specific sections, listed after the standard ones built from `sources`. An item
+      // with a `format` id is one `export_formats` can leave out and `on_export` can take.
       sections?: ExportSection[]
       // Serializers for the standard formats: the figure's images (see figure_sources) and
       // the component's data (CSV, JSON, ...), see export_sections
@@ -53,11 +55,7 @@
       pane_props?: PaneProps
     } = $props()
 
-  let opaque = $state(false)
-  const all_sections = $derived([
-    ...export_sections(sources, { export_formats, on_export, labels }),
-    ...sections,
-  ])
+  const all_sections = $derived(export_sections(sources, { export_formats, labels, sections }))
 </script>
 
 <!-- export_formats=[] hides the pane, pane-specific sections and extras included -->
@@ -77,6 +75,7 @@
         {busy}
         bind:png_dpi
         bind:opaque
+        {on_export}
         {labels}
         render_html={sanitize_html}
         {header}

@@ -103,13 +103,26 @@ test(`export pane exports the whole diagram as one figure`, async () => {
   const on_export = vi.fn()
   await mount_diagram({ entries, on_export })
   const result = await export_via_pane(on_export, `SVG`)
-  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`, `GLB`])
+  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`, `View`, `GLB`])
   expect(export_figure).toHaveBeenCalledExactlyOnceWith(doc_query(`.chempot-diagram-3d`), {
     format: `svg`,
     dpi: expect.any(Number),
     background: undefined, // transparent unless the pane asks for the page's
   })
   expect(result.data).toBe(`<svg/>`)
+})
+
+// the view alone (camera, colors, label toggles), which the diagram's JSON holds beside its
+// data; export_formats names the diagram's own formats like the standard ones
+test(`View exports the view settings on their own, export_formats narrows the pane`, async () => {
+  const on_export = vi.fn()
+  await mount_diagram({ entries, on_export, export_formats: [`svg`, `view`] })
+  const result = await export_via_pane(on_export, `View`)
+  expect(result.offered).toEqual([`SVG`, `View`])
+  expect(result.format).toBe(`view`)
+  expect(result.filename).toMatch(/^.+-view\.json$/)
+  const view: unknown = JSON.parse(String(result.data))
+  expect(view).toHaveProperty(`camera_position`)
 })
 
 test(`occlude_tick_labels hides overlapped tick labels, writing only labels that flip`, () => {

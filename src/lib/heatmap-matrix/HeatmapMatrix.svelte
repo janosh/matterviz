@@ -5,7 +5,7 @@
   import { DEFAULT_PNG_DPI } from 'svelte-widgets/figure-export'
   import ExportPane from '#lib/io/ExportPane.svelte'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
-  import { json_source, run_export, figure_sources } from 'svelte-widgets/export'
+  import { export_sink, json_source, run_export, figure_sources } from 'svelte-widgets/export'
   import type { ExportProps, ExportSources } from 'svelte-widgets/export'
   import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.ts'
 
@@ -716,6 +716,9 @@
   }
 
   const export_state = new FileExportState(() => export_filename)
+  // the export pane's image options, which the `e` shortcut exports with too
+  let png_dpi = $state(DEFAULT_PNG_DPI)
+  let opaque = $state(false)
   // Visible matrix (rendered order) as tidy rows for CSV/JSON; the grid as SVG for figures
   const visible_rows = () =>
     matrix_to_rows(
@@ -749,8 +752,9 @@
       )
       const source = format && export_sources[format]
       if (format && source && controls_mode.mode !== `never`)
-        void export_state.run((context) =>
-          run_export(format, source, { ...context, png_dpi: DEFAULT_PNG_DPI }, on_export),
+        void export_state.run(
+          (context) => run_export(format, source, { ...context, png_dpi, opaque }),
+          export_sink(format, on_export, { png_dpi, opaque }),
         )
       return
     }
@@ -883,6 +887,8 @@
       {export_formats}
       {on_export}
       state={export_state}
+      bind:png_dpi
+      bind:opaque
       toggle_props={{
         class: [`control-pane-toggle`, controls_mode.class],
         style: `position: absolute; top: var(--heatmap-controls-toggle-top, 6px); right: calc(var(--heatmap-controls-toggle-right, 6px) + 2.2em); z-index: var(--heatmap-controls-toggle-z-index, 20)`,

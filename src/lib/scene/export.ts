@@ -232,6 +232,7 @@ export const model_export_items = (
   ready = true,
 ) =>
   formats.map((format) => ({
+    format,
     label: format.toUpperCase(),
     hint: MODEL_HINTS[format],
     save_as_reason: format === `obj` ? OBJ_SAVE_AS_REASON : undefined,

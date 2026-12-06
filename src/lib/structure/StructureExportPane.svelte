@@ -104,6 +104,7 @@
             title: `Prediction`,
             items: [
               {
+                format: `prediction`,
                 label: `Export prediction`,
                 hint: `JSON with input structure, site properties, density grids, model/version, units and calculation settings`,
                 on_download: async ({ filename, open }: FileExportContext) => {
@@ -121,10 +122,11 @@
       : []),
     {
       title: `Data`,
-      items: Object.values(exports.STRUCT_TEXT_FORMATS).map(
-        ({ label, hint, to_str, ext, mime, unavailable_reason }) => {
+      items: Object.entries(exports.STRUCT_TEXT_FORMATS).map(
+        ([format, { label, hint, to_str, ext, mime, unavailable_reason }]) => {
           const disabled_reason = unavailable_reason(structure, sym_data)
           return {
+            format,
             label,
             hint,
             disabled_reason,

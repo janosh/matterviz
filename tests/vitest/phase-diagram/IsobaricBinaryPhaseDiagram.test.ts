@@ -308,7 +308,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     await click_export(`JSON`)
     await vi.waitFor(() => expect(on_export).toHaveBeenCalledOnce())
     const [format, context] = on_export.mock.calls[0]
-    expect([format, context.filename]).toEqual([`json`, filename])
+    expect([format, context.filename]).toEqual([`json`, `${filename}.json`])
     expect(context.data).toBe(JSON.stringify(eutectic, null, 2))
   })
 

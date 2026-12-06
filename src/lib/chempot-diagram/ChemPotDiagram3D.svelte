@@ -945,11 +945,26 @@
     ...figure_sources(() => wrapper),
     json: json_source(export_json_payload),
   }
+  const view_json = () => JSON.stringify(current_view_settings(), null, 2)
   const export_sections: ExportSection[] = [
+    {
+      title: `Settings`,
+      items: [
+        {
+          format: `view`,
+          label: `View`,
+          hint: `Camera and display settings as JSON`,
+          on_download: async ({ filename, open }) =>
+            (await open(`${filename}-view.json`, `application/json`))(view_json()),
+          copy_text: view_json,
+        },
+      ],
+    },
     {
       title: `3D model`,
       items: [
         {
+          format: `glb`,
           label: `GLB`,
           on_download: (context) =>
             export_glb_file(

@@ -848,7 +848,7 @@ describe(`ScatterPlot3D smoke tests`, () => {
     expect_shortcuts_in_pane(plot, `.scatter-3d-controls-pane`, [`viewer`, `camera`])
     const result = await export_via_pane(on_export, `CSV`, plot)
     expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`])
-    expect(result.filename).toBe(`scatter3d`)
+    expect(result.filename).toBe(`scatter3d.csv`)
     expect(String(result.data).split(`\n`)).toEqual([
       `series,x,y,color_value,size_value,z`,
       ...Array.from(

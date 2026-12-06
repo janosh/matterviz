@@ -809,7 +809,7 @@ describe(`BarPlot`, () => {
     if (on_export) {
       expect(save).not.toHaveBeenCalled()
       expect(on_export.mock.calls[0][0]).toBe(`csv`)
-      expect(on_export.mock.calls[0][1].filename).toBe(`Category`)
+      expect(on_export.mock.calls[0][1].filename).toBe(`Category.csv`)
     } else expect(save.mock.calls[0][1]).toBe(`Category.csv`)
   })
 

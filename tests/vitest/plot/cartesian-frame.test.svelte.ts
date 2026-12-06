@@ -1235,7 +1235,7 @@ test.each<[ExportProps[`export_formats`], boolean]>([
     target.style.backgroundColor = `rgb(1, 2, 3)`
     target.getBoundingClientRect = () => new DOMRect(0, 0, 100, 50)
     const { data, filename } = await export_via_pane(on_export, `SVG`, target)
-    expect(filename).toBe(`figure`)
+    expect(filename).toBe(`figure.svg`)
     expect(data).toMatch(/<svg [^>]*viewBox="0 0 100 50".*fill="rgb\(1, 2, 3\)"/)
   },
 )

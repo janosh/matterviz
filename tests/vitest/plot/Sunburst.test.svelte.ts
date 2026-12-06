@@ -189,7 +189,7 @@ describe(`Sunburst`, () => {
     expect([offered, format, filename]).toEqual([
       [`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`],
       `csv`,
-      `sunburst`,
+      `sunburst.csv`,
     ])
     expect(String(data).split(`\n`)).toEqual([
       `path,depth,value,fraction`,

@@ -479,6 +479,6 @@ test(`Treemap export offers the figure and a node CSV; export_formats narrows it
   const plot = await mount_sized_treemap({ on_export, export_formats: [`svg`, `csv`] })
   const result = await export_via_pane(on_export, `CSV`, plot)
   expect(result.offered).toEqual([`SVG`, `CSV`])
-  expect(result.filename).toBe(`treemap`)
+  expect(result.filename).toBe(`treemap.csv`)
   expect(String(result.data).split(`\n`)).toContain(`A / A2,2,6,0.3`)
 })

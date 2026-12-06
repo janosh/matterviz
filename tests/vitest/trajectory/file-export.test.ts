@@ -612,6 +612,58 @@ describe(`TrajectoryExportPane property export`, () => {
     expect(exported.map(({ step }) => step)).toEqual([5, 9])
   })
 
+  // the pane's own formats (trajectory files, videos) answer to export_formats and on_export
+  // like the image ones
+  test.each([
+    [
+      [`extxyz`, `webm`],
+      [`extXYZ`, `WebM`],
+    ],
+    [[`png`], [`PNG`]],
+  ] as const)(
+    `export_formats=%j offers %j, which on_export takes`,
+    async (formats, offered) => {
+      vi.stubGlobal(`MediaRecorder`, { isTypeSupported: () => true })
+      const wrapper = Object.assign(document.createElement(`div`), {
+        className: `viewport-stage`,
+      })
+      wrapper.append(document.createElement(`canvas`))
+      document.body.append(wrapper)
+      vi.mocked(trajectory_video.export_trajectory_video).mockImplementation(
+        async (_canvas, _filename, options) => {
+          await options?.on_save?.(new Blob([`video`], { type: `video/webm` }))
+        },
+      )
+      const on_export = vi.fn()
+      open_pane({
+        run: trajectory,
+        wrapper,
+        on_step_change: vi.fn(),
+        export_formats: formats,
+        on_export,
+      })
+      await tick()
+      const labels = [...document.querySelectorAll(`button[aria-label^="Download "]`)].map(
+        (button) => button.getAttribute(`aria-label`)?.replace(`Download `, ``),
+      )
+      expect(labels).toEqual(offered)
+      const has_video = offered.some((label) => label === `WebM`)
+      expect(document.body.textContent.includes(`Export Video`)).toBe(has_video)
+      if (!has_video) return
+      await click(`Download WebM`)
+      await vi.waitFor(() => expect(on_export).toHaveBeenCalledOnce())
+      await click(`Download extXYZ`)
+      await vi.waitFor(() => expect(on_export).toHaveBeenCalledTimes(2))
+      expect(
+        on_export.mock.calls.map(([format, { filename, mime }]) => [format, filename, mime]),
+      ).toEqual([
+        [`webm`, `run.webm`, `video/webm`],
+        [`extxyz`, `run.extxyz`, `chemical/x-xyz`],
+      ])
+      expect(download).not.toHaveBeenCalled()
+    },
+  )
+
   test.each([false, true])(
     `video export requires frame navigation=%s`,
     async (can_navigate) => {

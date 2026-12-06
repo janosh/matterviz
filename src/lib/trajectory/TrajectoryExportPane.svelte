@@ -12,10 +12,11 @@
     is_video_export_supported,
     type VideoFormat,
   } from '#lib/trajectory/video.ts'
-  import { observe_canvas_presence } from 'svelte-widgets/figure-export'
+  import { DEFAULT_PNG_DPI, observe_canvas_presence } from 'svelte-widgets/figure-export'
   import { FileExportState, type FileExportContext } from 'svelte-widgets/browser'
   import ExportPane from '#lib/io/ExportPane.svelte'
   import {
+    export_sink,
     figure_sources,
     type ExportItem,
     type ExportProps,
@@ -62,6 +63,8 @@
     resolve_frame,
     prepare_display_frame,
     on_flight_start,
+    export_formats,
+    on_export,
     pane_props = {},
     toggle_props = {},
     ...rest
@@ -101,6 +104,8 @@
     controller: AbortController
   } | null>(null)
   let flight_running = $state(false)
+  let png_dpi = $state(DEFAULT_PNG_DPI)
+  let opaque = $state(false)
   let video_fps = $state(30)
   let video_width = $state(1920)
   let video_height = $state(1080)
@@ -160,11 +165,15 @@
   $effect(() =>
     observe_canvas_presence(wrapper, (found) => (canvas = found), `.viewport-stage canvas`),
   )
-  const video_formats = ([`webm`, `mp4`] as const).map((format) => ({
-    format,
-    label: format === `webm` ? `WebM` : `MP4`,
-    supported: is_video_export_supported(format),
-  }))
+  const video_formats = $derived(
+    ([`webm`, `mp4`] as const)
+      .filter((format) => export_formats?.includes(format) ?? true)
+      .map((format) => ({
+        format,
+        label: format === `webm` ? `WebM` : `MP4`,
+        supported: is_video_export_supported(format),
+      })),
+  )
   let file_size_bytes = $derived(
     canvas ? (bitrate_mbps * 1e6 * video_frame_count) / video_fps / 8 : 0,
   )
@@ -305,6 +314,7 @@
       items: [
         data_export_item(
           {
+            format: `extxyz`,
             label: `extXYZ`,
             hint: `All frames ${range} as one extended XYZ file`,
             disabled_reason: xyz_reason,
@@ -316,6 +326,7 @@
         ),
         data_export_item(
           {
+            format: `poscar`,
             label: `POSCAR ZIP`,
             hint: `One numbered POSCAR per frame, zipped`,
             disabled_reason: poscar_reason,
@@ -340,6 +351,7 @@
       items: ([`csv`, `json`] as const).map((format) =>
         data_export_item(
           {
+            format,
             label: format.toUpperCase(),
             hint:
               format === `csv`
@@ -400,6 +412,10 @@
   }}
   sources={figure_sources(() => wrapper)}
   {sections}
+  {export_formats}
+  {on_export}
+  bind:png_dpi
+  bind:opaque
   {...rest}
 >
   {#snippet header()}
@@ -428,89 +444,95 @@
     </div>
   {/if}
 
-  <h4>Export Video · AV1</h4>
+  {#if video_formats.length}
+    <h4>Export Video · AV1</h4>
 
-  {#if run && on_step_change}
-    <button
-      type="button"
-      disabled={running !== null}
-      style="display: inline-flex; align-items: center; gap: 0.5em; justify-self: start"
-      onclick={() => {
-        flight_pane_open = true
-        export_pane_open = false
-      }}
-    >
-      <Icon icon={Camera} /> Plan camera flight
-    </button>
-  {/if}
-
-  {#if !video_formats.some(({ supported }) => supported)}
-    <StatusMessage
-      message="This browser does not support AV1 video recording."
-      type="warning"
-      class="warning"
-    />
-  {:else}
-    <SettingsSection
-      title="Video Settings"
-      changed_keys={video_settings_settings.changed_keys}
-      on_reset={() =>
-        ({ video_fps, video_width, video_height, bitrate_mbps } =
-          video_settings_settings.snapshot())}
-    >
-      <NumberRangeInput min={10} max={60} step={1} bind:value={video_fps}
-        >Frame Rate (FPS)</NumberRangeInput
+    {#if run && on_step_change}
+      <button
+        type="button"
+        disabled={running !== null}
+        style="display: inline-flex; align-items: center; gap: 0.5em; justify-self: start"
+        onclick={() => {
+          flight_pane_open = true
+          export_pane_open = false
+        }}
       >
+        <Icon icon={Camera} /> Plan camera flight
+      </button>
+    {/if}
 
-      <NumberRangeInput min={2} max={7680} step={2} bind:value={video_width}
-        >Width (px)</NumberRangeInput
-      >
-      <NumberRangeInput min={2} max={4320} step={2} bind:value={video_height}
-        >Height (px)</NumberRangeInput
-      >
-      <NumberRangeInput min={1} max={200} step={1} bind:value={bitrate_mbps}
-        >Bitrate (Mbps)</NumberRangeInput
-      >
-      {#if camera_flight}<small
-          >Includes camera flight · {video_frame_count} video frames</small
-        >{/if}
-    </SettingsSection>
-
-    <div class="export-buttons">
-      {#each video_formats as { label, format, supported } (format)}
-        <div style="display: flex; align-items: center; gap: 4pt">
-          {label}
-          <button
-            type="button"
-            onclick={() => export_state.run((context) => export_video(format, context))}
-            disabled={data_export_disabled ||
-              export_state.disabled ||
-              !on_step_change ||
-              !canvas ||
-              !supported}
-            aria-label="Download {label}"
-            {@attach tooltip({
-              content: supported
-                ? `Export AV1 video as ${label}`
-                : `AV1 recording in ${label} is not supported in this browser`,
-            })}
-          >
-            <Icon icon={Download} />
-          </button>
-        </div>
-      {/each}
-    </div>
-
-    <div class="export-info">
-      {format_num(video_frame_count / video_fps, `.1f`)}s ({export_frame_count} frames: {range})
-      {#if file_size_bytes > 0}• ~{format_bytes(file_size_bytes)}{/if}
-    </div>
-
-    {#if run && !canvas}
+    {#if !video_formats.some(({ supported }) => supported)}
       <StatusMessage
-        message="Video needs the structure view, which is not showing"
+        message="This browser does not support AV1 video recording."
         type="warning"
+        class="warning"
       />
+    {:else}
+      <SettingsSection
+        title="Video Settings"
+        changed_keys={video_settings_settings.changed_keys}
+        on_reset={() =>
+          ({ video_fps, video_width, video_height, bitrate_mbps } =
+            video_settings_settings.snapshot())}
+      >
+        <NumberRangeInput min={10} max={60} step={1} bind:value={video_fps}
+          >Frame Rate (FPS)</NumberRangeInput
+        >
+
+        <NumberRangeInput min={2} max={7680} step={2} bind:value={video_width}
+          >Width (px)</NumberRangeInput
+        >
+        <NumberRangeInput min={2} max={4320} step={2} bind:value={video_height}
+          >Height (px)</NumberRangeInput
+        >
+        <NumberRangeInput min={1} max={200} step={1} bind:value={bitrate_mbps}
+          >Bitrate (Mbps)</NumberRangeInput
+        >
+        {#if camera_flight}<small
+            >Includes camera flight · {video_frame_count} video frames</small
+          >{/if}
+      </SettingsSection>
+
+      <div class="export-buttons">
+        {#each video_formats as { label, format, supported } (format)}
+          <div style="display: flex; align-items: center; gap: 4pt">
+            {label}
+            <button
+              type="button"
+              onclick={() =>
+                export_state.run(
+                  (context) => export_video(format, context),
+                  export_sink(format, on_export, { png_dpi, opaque }),
+                )}
+              disabled={data_export_disabled ||
+                export_state.disabled ||
+                !on_step_change ||
+                !canvas ||
+                !supported}
+              aria-label="Download {label}"
+              {@attach tooltip({
+                content: supported
+                  ? `Export AV1 video as ${label}`
+                  : `AV1 recording in ${label} is not supported in this browser`,
+              })}
+            >
+              <Icon icon={Download} />
+            </button>
+          </div>
+        {/each}
+      </div>
+
+      <div class="export-info">
+        {format_num(video_frame_count / video_fps, `.1f`)}s ({export_frame_count} frames: {range})
+        {#if file_size_bytes > 0}• ~{format_bytes(file_size_bytes)}{/if}
+      </div>
+
+      {#if run && !canvas}
+        <StatusMessage
+          message="Video needs the structure view, which is not showing"
+          type="warning"
+        />
+      {/if}
     {/if}
   {/if}
 </ExportPane>

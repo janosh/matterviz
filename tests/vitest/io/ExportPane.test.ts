@@ -35,7 +35,7 @@ describe(`ExportPane`, () => {
     await click_export(`SVG`)
     await vi.waitFor(() => expect(on_export).toHaveBeenCalledOnce())
     const [format, context] = on_export.mock.calls[0]
-    expect([format, context.filename]).toEqual([`svg`, filename])
+    expect([format, context.filename]).toEqual([`svg`, `${filename}.svg`])
     expect(context.data).toContain(
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"`,
     )

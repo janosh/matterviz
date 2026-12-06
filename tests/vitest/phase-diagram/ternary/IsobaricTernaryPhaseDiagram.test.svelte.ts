@@ -304,7 +304,7 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
     const [format, context] = on_export.mock.calls[0]
     expect([format, context.filename]).toEqual([
       `json`,
-      `ternary-phase-diagram-${toy_elements.join(`-`)}`,
+      `ternary-phase-diagram-${toy_elements.join(`-`)}.json`,
     ])
     // Float64Arrays are plain arrays in JSON, NaN (a phase undefined at T) is null
     const as_json = (values: Float64Array) =>

@@ -113,7 +113,10 @@ export function bind_renderer(
     if (renderer) renderer_registry.set(renderer.domElement, renderer)
     // figure exports holding this canvas draw it by re-rendering the scene at their resolution
     const unset_renderer =
-      canvas && set_export_renderer(canvas, (dpi) => canvas_to_png_blob(canvas, dpi))
+      canvas &&
+      set_export_renderer(canvas, (dpi, background) =>
+        canvas_to_png_blob(canvas, dpi, background),
+      )
     // `camera.current` is not reactive, so subscribe to be notified when the active camera changes
     const unsubscribe = threlte.camera.subscribe((camera) => {
       on_bind?.(threlte.scene, camera)
