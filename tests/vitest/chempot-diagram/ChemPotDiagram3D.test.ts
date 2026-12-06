@@ -695,13 +695,17 @@ test(`the domain tooltip stays compact and left-aligned`, async () => {
 })
 
 // Each grid pane keeps its own hover (tooltip only there) while every pane highlights it
-test(`a quaternary grid shares one arity legend; a domain hovered in one pane is highlighted in all, tooltip only in its own`, async () => {
+test(`a quaternary grid shares one arity legend; a domain hovered in one pane is highlighted in all, tooltip only in its own; each pane exports under its own name`, async () => {
   const bound: { hover_info: ChemPotHoverInfo | null } = { hover_info: null }
   vi.spyOn(console, `error`).mockImplementation(() => undefined)
   const config = { projection_mode: `grid` as const, default_min_limit: -25 }
+  const on_export = vi.fn()
   mounted = mount(ChemPotDiagram, {
     target: document.body,
-    props: bind_props({ entries: ytos_entries, config }, bound),
+    props: bind_props(
+      { entries: ytos_entries, config, export_filename: `ytos`, on_export },
+      bound,
+    ),
   })
   const scenes = () =>
     threlte_stub.nodes
@@ -743,6 +747,13 @@ test(`a quaternary grid shares one arity legend; a domain hovered in one pane is
   expect(bound.hover_info).toBeNull()
   expect(tooltip_panes()).toEqual([0, 0, 0, 0])
   expect(highlights()).toEqual(Array(4).fill(null))
+  // the given export name carries each pane's projection: four panes, four file names
+  const projections = [...document.querySelectorAll(`.projection-label`)].map((label) =>
+    label.textContent.replace(` projection`, ``),
+  )
+  expect(new Set(projections).size).toBe(4)
+  const { filename } = await export_via_pane(on_export, `SVG`, panes[1])
+  expect(filename).toBe(`ytos-${projections[1]}.svg`)
 })
 
 test(`slicing a quaternary at fixed mu re-sections on the main thread and plots section areas`, async () => {
