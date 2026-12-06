@@ -6,7 +6,7 @@
   import TemperatureSlider from '#lib/convex-hull/TemperatureSlider.svelte'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import Spinner from 'svelte-widgets/Spinner.svelte'
-  import { json_source } from '#lib/io/export.ts'
+  import { json_source } from 'svelte-widgets/export'
   import { ScatterPlot } from '#lib/plot/index.ts'
   import type { AxisConfig, DataSeries, UserContentProps } from '#lib/plot/core/types.ts'
   import ChemPotControls from './ChemPotControls.svelte'
@@ -33,6 +33,9 @@
     hover_info = $bindable(null),
     highlighted_formula = null,
     tooltip,
+    export_formats,
+    export_filename,
+    on_export,
   }: ChemPotDiagramProps = $props()
   // Plot wrapper element (pointer hit-testing), bound from the ScatterPlot
   let wrapper = $state<HTMLDivElement>()
@@ -299,8 +302,10 @@
       bind:y_axis
       legend={null}
       show_controls
-      export_filename={export_basename}
+      export_filename={export_filename ?? export_basename}
       {export_sources}
+      {export_formats}
+      {on_export}
       controls_extra={chempot_controls}
       user_content={domain_labels}
       // hover drives the ChemPot tooltip below; the plot's own point tooltip would double it

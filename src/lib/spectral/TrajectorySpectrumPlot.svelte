@@ -190,6 +190,9 @@
     axis_modes={{ x: `shared`, y: `free` }}
     axis_visibility={{ x: `outer`, x2: `none`, y: `outer`, y2: `none` }}
     style="height: 100%; min-height: 0"
+    export_formats={rest.export_formats}
+    export_filename={rest.export_filename}
+    on_export={rest.on_export}
   >
     {#snippet children(context)}
       {@render spectrum_panel(context.data.kind, context.data.response, context)}

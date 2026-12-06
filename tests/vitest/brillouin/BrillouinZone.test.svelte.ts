@@ -472,7 +472,7 @@ test(`export pane saves the zone geometry as JSON named by its order`, async () 
   vi.stubGlobal(`download`, save)
   mount_zone({ structure: cubic })
   await vi.waitFor(() => expect(document.querySelector(`.bz-export-toggle`)).not.toBeNull())
-  expect(await click_export(`JSON`)).toEqual([`PNG`, `JSON`])
+  expect(await click_export(`JSON`)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
   await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
   const [json, filename, mime] = save.mock.calls[0]
   expect([filename, mime]).toEqual([`brillouin-zone-bz-order-1.json`, `application/json`])

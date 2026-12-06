@@ -116,11 +116,11 @@ const open_export_pane = async (diagram: Locator): Promise<Locator> => {
   return pane
 }
 
-// The view snapshot is the only readout of the live camera, and each read costs a download.
+// The JSON export's view is the only readout of the live camera, and each read costs a download.
 const read_view_zoom = async (page: Page, export_pane: Locator): Promise<number> => {
-  const view_button = get_export_button(export_pane, `View`)
-  const download = await expect_download_suffix(page, view_button, `-view.json`)
-  const view = JSON.parse(await readFile(await download.path(), `utf8`))
+  const json_button = get_export_button(export_pane, `JSON`)
+  const download = await expect_download_suffix(page, json_button, `.json`)
+  const { view } = JSON.parse(await readFile(await download.path(), `utf8`))
   expect(Number.isFinite(view.orthographic_zoom), `view snapshot zoom`).toBe(true)
   return view.orthographic_zoom
 }

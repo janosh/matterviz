@@ -242,7 +242,7 @@ describe(`NebViewer`, () => {
     const on_export = vi.fn()
     const viewer = await mount_viewer({ paths: reaction_paths, on_export })
     const result = await export_via_pane(on_export, format, query(viewer, `.neb-controls`))
-    expect(result.offered).toEqual([`PNG`, `CSV`, `JSON`])
+    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
     expect([result.format, result.filename]).toEqual([format.toLowerCase(), `reaction-path`])
     expect(pick(String(result.data))).toEqual(expected)
   })

@@ -1,4 +1,5 @@
-import { renderer_registry, scene_registry } from '#lib/io/export.ts'
+import { canvas_to_png_blob, renderer_registry, scene_registry } from '#lib/scene/capture.ts'
+import { set_export_renderer } from 'svelte-widgets/figure-export'
 import { useThrelte } from '@threlte/core'
 import { type Camera, type Scene, WebGPUBackend, WebGPURenderer } from 'three/webgpu'
 
@@ -108,13 +109,20 @@ export function bind_renderer(
   const threlte = useThrelte<WebGPURenderer>()
   $effect(() => {
     const renderer = threlte.renderer
+    const canvas = renderer?.domElement
     if (renderer) renderer_registry.set(renderer.domElement, renderer)
+    // figure exports holding this canvas draw it by re-rendering the scene at their resolution
+    const unset_renderer =
+      canvas && set_export_renderer(canvas, (dpi) => canvas_to_png_blob(canvas, dpi))
     // `camera.current` is not reactive, so subscribe to be notified when the active camera changes
-    return threlte.camera.subscribe((camera) => {
+    const unsubscribe = threlte.camera.subscribe((camera) => {
       on_bind?.(threlte.scene, camera)
-      if (renderer)
-        scene_registry.set(renderer.domElement, { scene: threlte.scene, camera, ready })
+      if (canvas) scene_registry.set(canvas, { scene: threlte.scene, camera, ready })
     })
+    return () => {
+      unsubscribe()
+      unset_renderer?.()
+    }
   })
   return threlte
 }

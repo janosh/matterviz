@@ -587,7 +587,7 @@ test.each([
   const on_export = vi.fn()
   const plot = await mount_sized_sankey({ data, on_export })
   const result = await export_via_pane(on_export, format, plot)
-  expect(result.offered).toEqual([`PNG`, `SVG`, `CSV`, `JSON`])
+  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
   expect([result.format, result.filename]).toEqual([format.toLowerCase(), `sankey`])
   expect(result.data).toBe(expected)
 })

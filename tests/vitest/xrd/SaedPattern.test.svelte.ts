@@ -3,7 +3,13 @@ import { compute_saed_pattern } from '#lib/xrd/saed.ts'
 import SaedPattern from '#lib/xrd/SaedPattern.svelte'
 import { mount, tick, unmount } from 'svelte'
 import { expect, test } from 'vite-plus/test'
-import { bind_props, count_attribute_updates, query, resize_element } from '../setup.ts'
+import {
+  bind_props,
+  count_attribute_updates,
+  mount_in_test,
+  query,
+  resize_element,
+} from '../setup.ts'
 import { make_crystal } from '../test-fixtures.ts'
 
 // Simple cubic Al, by default down [001]: a square net of hk0 spots, strongest first
@@ -84,5 +90,9 @@ test(`a pattern without spots overlays the shared empty state`, async () => {
   expect(
     document.querySelector(`.saed-pattern .empty-state.overlay[role="status"]`)?.textContent,
   ).toMatch(/No reflections satisfy the excitation condition/)
+  // the pattern's one piece of chrome, which export_formats=[] removes
+  expect(document.querySelector(`.saed-pattern button.export-toggle`)).not.toBeNull()
   await unmount(component)
+  mount_in_test(SaedPattern, { pattern, export_formats: [] })
+  expect(document.querySelector(`.saed-pattern button.export-toggle`)).toBeNull()
 })

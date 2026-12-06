@@ -1,6 +1,6 @@
 <script lang="ts">
   import LazyMount from 'svelte-widgets/LazyMount.svelte'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import CodeBlock from 'svelte-widgets/CodeBlock.svelte'
   import { ScatterPlot } from '#lib'
   import {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import Icon from 'svelte-widgets/Icon.svelte'
   import { Database, Globe, Link } from 'svelte-widgets/icons'
   import {

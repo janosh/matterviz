@@ -2,7 +2,6 @@ import { pick_contrast_color } from 'svelte-widgets/attachments'
 import type { Paint } from '#lib/colors/index.ts'
 import {
   add_alpha,
-  composite_colors,
   CONTRAST_MEMO_LIMIT,
   contrast_color_memo,
   contrast_text_color,
@@ -255,14 +254,6 @@ describe(`pick_contrast_color`, () => {
     for (const color of colors.slice(0, 5)) plain(color)
     expect(pick).toHaveBeenCalledTimes(n_colors + 5)
   })
-})
-
-test.each([
-  [`rgba(255, 255, 255, 0.1)`, `black`, `rgb(26, 26, 26)`],
-  [`transparent`, `red`, `rgb(255, 0, 0)`],
-  [`red`, `transparent`, `rgb(255, 0, 0)`],
-])(`composites %s over %s`, (foreground, backdrop, expected) => {
-  expect(composite_colors(foreground, backdrop)).toBe(expected)
 })
 
 describe(`add_alpha`, () => {

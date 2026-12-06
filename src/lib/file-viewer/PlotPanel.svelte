@@ -5,7 +5,7 @@
   import { Reset } from 'svelte-widgets/icons'
   import { BarPlot, Histogram, ScatterPlot } from '#lib/plot/index.ts'
   import ScatterPlot3D from '#lib/plot/scatter-3d/ScatterPlot3D.svelte'
-  import { type Column, TABLE_EXPORT_FORMATS } from '#lib/table/index.ts'
+  import type { Column } from '#lib/table/index.ts'
   import HeatmapTable from '#lib/table/HeatmapTable.svelte'
   import {
     build_bar_series,
@@ -241,7 +241,6 @@
             data={table_data}
             columns={table_columns}
             search
-            export_formats={TABLE_EXPORT_FORMATS}
             allow_better_toggle
             show_controls
             virtual

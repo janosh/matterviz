@@ -1,6 +1,6 @@
-// HTML overlay label helpers for the 3D chemical potential diagram: tick label occlusion and
-// composited PNG/SVG snapshots (plus GLB export)
-import { canvas_figure, type FileDestination } from '#lib/io/export.ts'
+// Helpers of the 3D chemical potential diagram: its view settings, tick label occlusion and
+// GLB export
+import type { FileDestination } from 'svelte-widgets/browser'
 import { pad_rect, rects_overlap } from '#lib/plot/core/layout.ts'
 import type { ColorScale } from '#lib/plot/core/types.ts'
 import { export_scene_as } from '#lib/scene/index.ts'
@@ -15,7 +15,7 @@ interface XYZ {
 const xyz_tuple = (point?: XYZ | null): number[] | null =>
   point ? [point.x, point.y, point.z] : null
 
-// Serializable snapshot of the current 3D view (embedded in SVG/JSON exports)
+// Serializable snapshot of the current 3D view (embedded in JSON exports)
 export function get_view_settings(opts: {
   elements: string[]
   camera_projection: string
@@ -62,39 +62,6 @@ export function occlude_tick_labels(wrapper: HTMLElement): boolean {
       tick_label.style.visibility = occluded[idx] ? `hidden` : ``
   }
   return occluded.includes(true)
-}
-
-// The 3D canvas (re-rendered at the export DPI) with its HTML overlay labels (tick, axis and
-// domain labels) drawn on top
-const chempot_figure = (
-  wrapper: HTMLElement | undefined,
-  format: `png` | `svg`,
-  png_dpi?: number,
-): Promise<Blob> =>
-  canvas_figure(wrapper?.querySelector(`canvas`), {
-    format,
-    dpi: png_dpi,
-    overlays: [
-      ...(wrapper?.querySelectorAll<HTMLElement>(`.tick-label, .axis-label, .domain-label`) ??
-        []),
-    ],
-  })
-
-export const chempot_png_blob = (wrapper: HTMLElement | undefined, png_dpi: number) =>
-  chempot_figure(wrapper, `png`, png_dpi)
-
-// SVG snapshot: the rendered canvas as an embedded image, overlay labels as real text nodes
-// and the view settings as metadata
-export async function chempot_svg_string(
-  wrapper: HTMLElement | undefined,
-  view_settings: Record<string, unknown>,
-): Promise<string> {
-  const markup = await (await chempot_figure(wrapper, `svg`)).text()
-  const doc = new DOMParser().parseFromString(markup, `image/svg+xml`)
-  const metadata = doc.createElementNS(doc.documentElement.namespaceURI, `metadata`)
-  metadata.textContent = JSON.stringify(view_settings)
-  doc.documentElement.prepend(metadata)
-  return `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(doc.documentElement)}`
 }
 
 interface ChemPotGlbParts {

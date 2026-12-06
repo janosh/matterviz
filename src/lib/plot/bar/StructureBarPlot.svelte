@@ -14,7 +14,7 @@
     Orientation,
   } from '#lib/plot/core/types.ts'
   import { on_change } from '#lib/plot/core/interactions.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { structure_drop_zone } from '#lib/plot/core/structure-input.ts'
   import type {
     StructureEntry,

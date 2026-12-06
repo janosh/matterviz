@@ -10,7 +10,7 @@
   import { PlotTooltip, SankeyControls } from '#lib/plot/index.ts'
   import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
   import InsetLegend from '#lib/plot/core/components/InsetLegend.svelte'
-  import { json_source, figure_sources } from '#lib/io/export.ts'
+  import { json_source, figure_sources } from 'svelte-widgets/export'
   import { csv_source } from '#lib/plot/core/utils/chart-export.ts'
   import {
     closest_data_idx,

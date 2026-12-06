@@ -878,11 +878,9 @@ test.describe(`Trajectory Component`, () => {
   })
 
   // === Export pane ===
-  // Each always-mounted alert region of the export pane (StatusMessage keeps its empty one in
-  // the DOM, hidden from the accessibility tree) must be empty: a count of one rules out both an
-  // extra error alert and a selector that matches nothing.
+  // The export pane mounts its alert only while it has an error to show
   const expect_no_alerts = (pane: Locator) =>
-    expect(pane.getByRole(`alert`, { includeHidden: true })).toHaveText([``])
+    expect(pane.getByRole(`alert`, { includeHidden: true })).toHaveCount(0)
   const video_inputs = [`Width (px)`, `Height (px)`, `Frame Rate (FPS)`]
   // Opens the export pane, names the file and optionally sets the video [width, height, fps]
   const open_export_pane = async (video: [number, number, number] | [] = []) => {

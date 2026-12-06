@@ -1130,7 +1130,7 @@ test.each([
     mount_matrix({ values: numbered_values, ...axes, ...props })
     await tick()
     const result = await export_via_pane(on_export, format.toUpperCase())
-    expect(result.offered).toEqual([`PNG`, `SVG`, `CSV`, `JSON`])
+    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
     expect([result.format, result.filename]).toEqual([format, `heatmap`])
     expect(pick(String(result.data))).toEqual(expected)
   },

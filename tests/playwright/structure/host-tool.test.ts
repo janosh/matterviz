@@ -7,7 +7,7 @@ import {
 
 const scene_state = (page: Page) =>
   page.evaluate(async () => {
-    const module_path = `/src/lib/io/export.ts`
+    const module_path = `/src/lib/scene/capture.ts`
     const { scene_registry, renderer_registry } = await import(/* @vite-ignore */ module_path)
     const pan_module = `/src/lib/scene/pan.ts`
     const { read_pan_offset } = await import(/* @vite-ignore */ pan_module)
@@ -107,7 +107,7 @@ test(`prediction tools render with WebGPU and hand keyboard/camera ownership to 
   await page.locator(`button.structure-controls-toggle`).click()
   // Seed the live camera directly: a damped drag keeps changing the pose until suspension.
   await page.evaluate(async () => {
-    const export_module = `/src/lib/io/export.ts`
+    const export_module = `/src/lib/scene/capture.ts`
     const pan_module = `/src/lib/scene/pan.ts`
     const { scene_registry } = await import(/* @vite-ignore */ export_module)
     const { set_pan_offset } = await import(/* @vite-ignore */ pan_module)

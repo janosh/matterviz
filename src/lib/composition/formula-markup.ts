@@ -1,6 +1,6 @@
 // Formula markup (subscripts/superscripts) as HTML or SVG. Pure string work with no
-// element-data imports (only the bare symbol list), so sanitize.ts (imported by every plot and
-// table) can format formulas without pulling the periodic-table dataset into consumers' bundles.
+// element-data imports (only the bare symbol list), so sanitize.ts and formula labels can
+// format formulas without pulling the periodic-table dataset into consumers' bundles.
 import { ELEM_SYMBOLS } from '#lib/element/types.ts'
 
 // Markup token for rendering a formula: plain text, subscript, or superscript run.

@@ -348,7 +348,7 @@ test(`PNG export waits for the surface of a just-changed isovalue @source`, asyn
   const surface_ids = () =>
     page.evaluate(() => (Reflect.get(globalThis, `surface_ids`) as () => string[])())
   await page.evaluate(async () => {
-    const module_path = `/src/lib/io/export.ts`
+    const module_path = `/src/lib/scene/capture.ts`
     const { scene_registry } = await import(/* @vite-ignore */ module_path)
     const canvas = document.querySelector(`.structure-fullscreen-root canvas`)
     Reflect.set(globalThis, `surface_ids`, () => {
@@ -366,7 +366,7 @@ test(`PNG export waits for the surface of a just-changed isovalue @source`, asyn
   })
   await expect.poll(async () => (await surface_ids()).length).toBeGreaterThan(0)
   const { before, encoded } = await page.evaluate(async () => {
-    const module_path = `/src/lib/io/export.ts`
+    const module_path = `/src/lib/scene/capture.ts`
     const { canvas_to_png_blob } = await import(/* @vite-ignore */ module_path)
     const canvas = document.querySelector<HTMLCanvasElement>(
       `.structure-fullscreen-root canvas`,

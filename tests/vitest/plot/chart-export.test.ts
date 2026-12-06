@@ -1,7 +1,6 @@
 import {
   chart_export_filename,
   csv_source,
-  export_filename,
   series_to_csv_rows,
 } from '#lib/plot/core/utils/chart-export.ts'
 import { describe, expect, test } from 'vite-plus/test'
@@ -42,32 +41,17 @@ describe(`series_to_csv_rows`, () => {
   })
 })
 
-describe(`export_filename`, () => {
-  test.each([
-    [[`Energy vs Volume`], `Energy-vs-Volume`],
-    [[`E (eV)`, `V`], `E-eV-V`],
-    [[undefined, `  `, `x`], `x`],
-    [[], `chart`], // never yields an empty filename
-    [[`///`], `chart`],
-    [[`Énergie`, `ΔE<sub>F</sub> (eV)`, `Fe₂O₃`], `Énergie-ΔEF-eV-Fe₂O₃`],
-    [[`${`a`.repeat(99)} b`], `a`.repeat(99)], // the cut must not strand a dash
-    [[`-${`a`.repeat(98)}--b`], `${`a`.repeat(98)}-b`], // leading dashes cost no length
-    [[`形`.repeat(150)], `形`.repeat(33)], // 100 bytes: 3 per CJK, 4 per astral code point
-    [[`𝐸`.repeat(150)], `𝐸`.repeat(25)],
-  ])(`%j -> %s`, (parts, expected) => {
-    expect(export_filename(...parts)).toBe(expected)
-  })
-})
-
 test(`chart_export_filename slugs the title and axis labels; csv_source builds lazily`, () => {
   const frame = { title_config: { text: `My Chart` }, axes: { x: { label: `E (eV)` }, y: {} } }
   expect(chart_export_filename(frame)).toBe(`My-Chart-E-eV`)
+  // never an empty filename
+  expect(chart_export_filename({ axes: { x: {}, y: {} } })).toBe(`chart`)
   let built = 0
   const source = csv_source(() => {
     built++
     return { header: [`a`], rows: [[1], [Number.NaN]] }
   })
   expect(built).toBe(0)
-  expect(source(144)).toBe(`a\n1\n`)
+  expect(source({ png_dpi: 144 })).toBe(`a\n1\n`)
   expect(built).toBe(1)
 })

@@ -16,6 +16,9 @@
     hover_info = $bindable(null),
     highlighted_formula = null,
     tooltip,
+    export_formats,
+    export_filename,
+    on_export,
   }: ChemPotDiagramProps = $props()
 
   const all_elements = $derived(entry_elements(entries))
@@ -73,6 +76,9 @@
       {height}
       {highlighted_formula}
       {tooltip}
+      {export_formats}
+      {export_filename}
+      {on_export}
       bind:temperature
       bind:hover_info
     />
@@ -102,6 +108,8 @@
             height={grid_height}
             highlighted_formula={grid_hover?.formula ?? highlighted_formula}
             {tooltip}
+            {export_formats}
+            {on_export}
             bind:temperature
             bind:hover_info={
               () => pane_hovers[pane_idx], (info) => set_pane_hover(pane_idx, info)

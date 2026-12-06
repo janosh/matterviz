@@ -5,12 +5,12 @@
   import { DEFAULT_PNG_DPI } from 'svelte-widgets/figure-export'
   import ExportPane from '#lib/io/ExportPane.svelte'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
-  import { json_source, run_export, figure_sources } from '#lib/io/export.ts'
-  import type { ExportProps, ExportSources } from '#lib/io/export.ts'
+  import { json_source, run_export, figure_sources } from 'svelte-widgets/export'
+  import type { ExportProps, ExportSources } from 'svelte-widgets/export'
   import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.ts'
 
   import { contrast_color_memo, is_color, resolve_backdrop } from '#lib/colors/index.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { quantile_unordered, type Vec2 } from '#lib/math.ts'
   import type { AxisConfig, BasePlotProps, ColorScale } from '#lib/plot/core/types.ts'
   import { get_scale_type_name } from '#lib/plot/core/types.ts'
@@ -882,7 +882,6 @@
       sources={export_sources}
       {export_formats}
       {on_export}
-      filename={export_filename}
       state={export_state}
       toggle_props={{
         class: [`control-pane-toggle`, controls_mode.class],

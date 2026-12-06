@@ -21,7 +21,7 @@
     in_range,
     reciprocal_lattice,
   } from '#lib/math.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
   import type {

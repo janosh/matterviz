@@ -2,7 +2,6 @@
   import { copy_text } from 'svelte-widgets/browser'
   import { format_num } from 'svelte-widgets/format'
   import { add_alpha } from '#lib/colors/index.ts'
-  import { DEFAULT_PNG_DPI } from 'svelte-widgets/figure-export'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
@@ -13,7 +12,7 @@
   import { symbol } from 'd3-shape'
   import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.ts'
   import { ViewerChrome } from '#lib/layout/index.ts'
-  import { sanitize_html, sanitize_svg } from '#lib/sanitize.ts'
+  import { sanitize_html, sanitize_svg } from 'svelte-widgets/sanitize'
   import {
     array_extent,
     compute_bounding_box_2d,
@@ -34,7 +33,7 @@
   import { type Snippet, untrack } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import { SvelteSet } from 'svelte/reactivity'
-  import { figure_sources, type ExportProps } from '#lib/io/export.ts'
+  import { figure_sources, filename_slug, type ExportProps } from 'svelte-widgets/export'
   import { compute_isopleth, phase_disagreement } from './analysis.ts'
   import {
     BOUNDARY_STYLES,
@@ -58,7 +57,7 @@
   } from './diagram.ts'
   import PhaseDiagramControls from './PhaseDiagramControls.svelte'
   import PhaseDiagramEditorPane from './PhaseDiagramEditorPane.svelte'
-  import PhaseDiagramExportPane from './PhaseDiagramExportPane.svelte'
+  import ExportPane from '#lib/io/ExportPane.svelte'
   import PhaseDiagramTooltip from './PhaseDiagramTooltip.svelte'
   import { parse_phase_diagram_svg } from './svg-to-diagram.ts'
   import {
@@ -89,6 +88,7 @@
     CHAR_WIDTH_EM,
     compute_label_properties,
     convert_temp,
+    diagram_json,
     find_region_at,
     format_composition,
     format_temperature,
@@ -135,8 +135,7 @@
     show_controls,
     controls_open = $bindable(false),
     export_pane_open = $bindable(false),
-    png_dpi = $bindable(DEFAULT_PNG_DPI),
-    export_filename = `phase-diagram`,
+    export_filename,
     export_formats,
     on_export,
     editor_open = $bindable(false),
@@ -230,8 +229,6 @@
       controls_open?: boolean
       // Whether the export pane is open (shortcut `e`).
       export_pane_open?: boolean
-      // Resolution of PNG exports in dots per inch.
-      png_dpi?: number
       // Whether the diagram editor pane is open.
       editor_open?: boolean
       // Dropped phase-diagram SVGs (parsed) and v2 JSON files replace the diagram
@@ -249,6 +246,9 @@
       // Extra content rendered over the diagram, given its pixel size and fullscreen state.
       children?: Snippet<[{ width: number; height: number; fullscreen: boolean }]>
     } = $props()
+
+  // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
+  let root = $state<HTMLDivElement>()
   const uid = $props.id()
 
   // Keep calculations safe while the template renders the missing-data state
@@ -1312,7 +1312,7 @@
 <div
   {...rest}
   class={[`binary-phase-diagram`, rest.class, { fullscreen }]}
-  bind:this={wrapper}
+  bind:this={() => root, (node) => (wrapper = root = node)}
   {@attach keys}
   bind:clientWidth={width}
   bind:clientHeight={height}
@@ -1336,7 +1336,7 @@
     <ViewerChrome
       {controls_config}
       bind:fullscreen
-      {wrapper}
+      wrapper={root}
       fullscreen_bg_css_var="--pd-bg-fullscreen"
       style="--viewer-buttons-top: var(--ctrl-btn-top, 30px); --viewer-buttons-right: var(--ctrl-btn-right, 20px)"
     >
@@ -1366,19 +1366,20 @@
           shortcut_scopes={[`viewer`, `binary-phase-diagram`]}
         />
       {/if}
-      {#if export_formats?.length !== 0 && controls_config.visible(`export-pane`)}
-        <PhaseDiagramExportPane
+      {#if controls_config.visible(`export-pane`)}
+        <ExportPane
           bind:export_pane_open
-          bind:png_dpi
-          {data}
-          components={data.components}
-          image_sources={figure_sources(() =>
+          sources={{
             // looked up per export: the SVG re-mounts when the diagram is cleared and reloaded
-            wrapper?.querySelector<SVGSVGElement>(`svg.binary-phase-diagram`),
-          )}
-          filename={export_filename}
+            ...figure_sources(() =>
+              root?.querySelector<SVGSVGElement>(`svg.binary-phase-diagram`),
+            ),
+            json: () => diagram_json(data),
+          }}
+          filename={export_filename ?? filename_slug(`phase-diagram`, ...data.components)}
           {export_formats}
           {on_export}
+          toggle_props={{ class: `pd-export-toggle`, title: `Export phase diagram` }}
         />
       {/if}
       {#if controls_config.visible(`editor`)}

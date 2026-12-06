@@ -1,9 +1,8 @@
-// The numbers behind a chart: CSV tables and export filenames (figures go through io/export).
+// The numbers behind a chart: CSV tables and export filenames (figures go through svelte-widgets/export).
 
-import type { ExportSource } from '#lib/io/export.ts'
+import { type ExportSource, filename_slug } from 'svelte-widgets/export'
 import { series_text } from '#lib/plot/core/data-transform.ts'
 import type { ArrayColumn, NumericColumn } from '#lib/plot/core/types.ts'
-import { html_to_text } from 'svelte-widgets/utils'
 import { type CsvCell, csv_line } from 'svelte-widgets/format'
 
 // === CSV ===
@@ -43,33 +42,13 @@ export function series_to_csv_rows(series: readonly CsvSeries[]): {
   return { header, rows }
 }
 
-// Slug safe for a filename across platforms, from a chart title or axis labels. Labels are
-// HTML (E<sub>F</sub>) and may be non-ASCII (Énergie, ΔE): an ASCII-only \w dropped those
-// letters. Capped at 100 UTF-8 bytes (filesystems allow 255, leaving the extension room), cut
-// by code point so no pair splits, after dropping leading dashes and before trailing ones.
-export const export_filename = (...parts: (string | undefined)[]): string => {
-  const slug = parts
-    .map((part) => html_to_text(part ?? ``).trim())
-    .filter(Boolean)
-    .join(`-`)
-    .replaceAll(/[^\p{L}\p{M}\p{N}_.-]+/gu, `-`)
-    .replaceAll(/-{2,}/g, `-`) // a label like "E (eV)" leaves a dash on both sides of ")"
-  let [cut, n_bytes] = [``, 0]
-  for (const char of slug.replace(/^-+/, ``)) {
-    n_bytes += new TextEncoder().encode(char).length
-    if (n_bytes > 100) break
-    cut += char
-  }
-  return cut.replace(/-+$/, ``) || `chart`
-}
-
 type ChartExportSource = {
   title_config?: { text?: string } | null
   axes: { x: { label?: string }; y: { label?: string } }
 }
 
 export const chart_export_filename = (frame: ChartExportSource): string =>
-  export_filename(frame.title_config?.text, frame.axes.x.label, frame.axes.y.label)
+  filename_slug(frame.title_config?.text, frame.axes.x.label, frame.axes.y.label) || `chart`
 
 // CSV export source from a lazily built table
 export const csv_source =

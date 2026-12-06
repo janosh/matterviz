@@ -4,7 +4,7 @@ import { validate_camera_flight } from '#lib/scene/camera-flight.ts'
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu'
 import type { MaterialSource } from '#lib/file-viewer/open.ts'
 import type { TrajectoryController } from './index.ts'
-import type { VideoFormat } from '#lib/io/export.ts'
+import type { VideoFormat } from '#lib/trajectory/video.ts'
 
 export type MovieRenderOptions = {
   signal?: AbortSignal

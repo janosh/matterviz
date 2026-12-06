@@ -12,12 +12,14 @@
   import { Reset } from 'svelte-widgets/icons'
   import { ViewerChrome } from '#lib/layout/index.ts'
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import { json_source, figure_sources, type ExportSources } from '#lib/io/export.ts'
   import {
-    csv_source,
-    export_filename as chart_filename,
-  } from '#lib/plot/core/utils/chart-export.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+    figure_sources,
+    filename_slug,
+    json_source,
+    type ExportSources,
+  } from 'svelte-widgets/export'
+  import { csv_source } from '#lib/plot/core/utils/chart-export.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { join_hover_link } from '#lib/tooltip/index.ts'
   import { first_duplicate } from '#lib/utils.ts'
   import ConvexHullControls from './ConvexHullControls.svelte'
@@ -104,6 +106,8 @@
     on_export,
     ...rest
   }: ConvexHullProps = $props()
+  // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
+  let root = $state<HTMLDivElement>()
 
   const entries = $derived(entries_prop ?? [])
   // entry_id keys selection, highlighting and structure previews: a repeat resolves to the first
@@ -209,7 +213,7 @@
       const clicked = probe_composition
       // Only the very next click can complete this double-click. Capture it even if it
       // hits a marker and never reaches set_probe. Preserve any intervening host edit.
-      wrapper?.addEventListener(
+      root?.addEventListener(
         `click`,
         (next) => {
           if (
@@ -226,7 +230,7 @@
     on_point_hover: () => on_point_hover,
     on_file_load: () => on_file_load,
     entry_category: () => entry_category,
-    wrapper: () => wrapper,
+    wrapper: () => root,
     actions: () => ({
       b: () => (color_mode = color_mode === `stability` ? `energy` : `stability`),
       s: () => (show_stable = !show_stable),
@@ -318,8 +322,9 @@
     children,
   })
   // === Export ===
-  // The plotted entries (one row each, element amounts as columns) as CSV/JSON; the figure as
-  // SVG/PNG of the 2D plot, or a PNG of the 3D/4D canvas redrawn at export resolution
+  // The plotted entries (one row each, element amounts as columns) as CSV/JSON; the figure is
+  // the 2D plot's SVG, or the 3D/4D view (its canvases redrawn at export resolution under
+  // their color bars)
   const entry_records = () =>
     [...hull_data.stable_entries, ...hull_data.unstable_entries].map((entry) => ({
       entry_id: entry.entry_id ?? null,
@@ -331,14 +336,9 @@
       is_stable: entry.is_stable ?? null,
     }))
   const export_sources = $derived<ExportSources>({
-    ...(dim === 2
-      ? figure_sources(() => wrapper?.querySelector<SVGSVGElement>(`:scope > svg`))
-      : {
-          png: (png_dpi) => {
-            if (!renderer) throw new Error(`Convex hull canvas has not rendered yet`)
-            return renderer.to_png_blob(png_dpi)
-          },
-        }),
+    ...figure_sources(() =>
+      dim === 2 ? root?.querySelector<SVGSVGElement>(`:scope > svg`) : root,
+    ),
     csv: csv_source(() => {
       const { elements } = hull_data
       const values = [`energy_per_atom`, `e_form_per_atom`, `e_above_hull`] as const
@@ -400,7 +400,7 @@
   <ViewerChrome
     {controls_config}
     bind:fullscreen
-    {wrapper}
+    wrapper={root}
     fullscreen_bg_css_var="--hull-bg-fullscreen"
     on_fullscreen_change={context?.recenter_camera}
     class="convex-hull-toolbar"
@@ -449,9 +449,9 @@
       />
     {/if}
 
-    {#if export_formats?.length !== 0 && controls_config.visible(`export-pane`)}
+    {#if controls_config.visible(`export-pane`)}
       <ExportPane
-        filename={export_filename ?? chart_filename(title || `convex-hull`)}
+        filename={export_filename ?? (filename_slug(title) || `convex-hull`)}
         sources={export_sources}
         {export_formats}
         {on_export}
@@ -545,7 +545,7 @@
   {/if}
 
   {#if (hull_data.has_temp_data && temperature !== undefined) || hull_data.gas_config}
-    <div class="right-controls">
+    <div class="right-controls" data-export-exclude>
       {@render temperature_slider()}
       {#if hull_data.gas_config}
         <GasPressureControls
@@ -574,7 +574,7 @@
         {x_axis}
         {y_axis}
         bind:fullscreen
-        bind:wrapper
+        bind:wrapper={() => root, (node) => (wrapper = root = node)}
         bind:display
       />
     {:else}
@@ -584,7 +584,7 @@
         {selected_entry}
         {overlay}
         bind:this={renderer}
-        bind:wrapper
+        bind:wrapper={() => root, (node) => (wrapper = root = node)}
         {dim}
         {merged_controls}
         {controls_config}

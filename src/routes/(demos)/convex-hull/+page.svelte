@@ -2,7 +2,7 @@
   import LazyMount from 'svelte-widgets/LazyMount.svelte'
   import FilePicker from '#lib/FilePicker.svelte'
   import { url_selection } from '#site/state.svelte.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import type { ElementSymbol } from '#lib'
   import {
     type ConvexHullEntry,

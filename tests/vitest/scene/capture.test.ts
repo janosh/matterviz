@@ -1,30 +1,12 @@
-import {
-  canvas_figure,
-  canvas_to_png_blob,
-  export_canvas_as_png,
-  export_sections,
-  export_trajectory_video,
-  render_video_frames,
-  renderer_registry,
-  scene_registry,
-  type ExportSources,
-} from '#lib/io/export.ts'
+import { canvas_to_png_blob, renderer_registry, scene_registry } from '#lib/scene/capture.ts'
+import { export_trajectory_video, render_video_frames } from '#lib/trajectory/video.ts'
 import { download } from 'svelte-widgets/browser'
 import type { WebGPURenderer } from 'three/webgpu'
 import { Camera, Color, PerspectiveCamera, Scene, Vector2 } from 'three/webgpu'
 import { plan_movie, movie_frame } from '#lib/trajectory/movie.ts'
 import { create_depth_cue, depth_cues } from '#lib/scene/lighting.ts'
 import { crc32 } from 'node:zlib'
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  onTestFinished,
-  test,
-  vi,
-} from 'vite-plus/test'
-import { mock_object_url } from '../setup.ts'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { png_blob } from '../test-fixtures.ts'
 
 vi.mock(`svelte-widgets/browser`, async (import_original) => ({
@@ -88,6 +70,7 @@ const make_mock_canvas = (
   ) as HTMLCanvasElement
 
 function make_canvas_with_renderer(toBlob_impl?: (callback_fn: BlobCallback) => void) {
+  const canvas = make_mock_canvas(toBlob_impl)
   const renderer = {
     // Capture paths await init() before rendering, since WebGPURenderer.render() throws
     // while the GPU device is still being acquired.
@@ -95,7 +78,13 @@ function make_canvas_with_renderer(toBlob_impl?: (callback_fn: BlobCallback) => 
     render: vi.fn(),
     getPixelRatio: vi.fn().mockReturnValue(1),
     getClearAlpha: vi.fn().mockReturnValue(0),
-    setDrawingBufferSize: vi.fn(),
+    // floors the buffer's size, as three does
+    setDrawingBufferSize: vi
+      .fn()
+      .mockImplementation((width: number, height: number, ratio: number) => {
+        canvas.width = Math.floor(width * ratio)
+        canvas.height = Math.floor(height * ratio)
+      }),
     getSize: vi.fn().mockReturnValue(new Vector2(800, 600)),
     getContext: vi.fn().mockReturnValue({
       getConfiguration: vi.fn().mockReturnValue({
@@ -103,7 +92,6 @@ function make_canvas_with_renderer(toBlob_impl?: (callback_fn: BlobCallback) => 
       }),
     }),
   }
-  const canvas = make_mock_canvas(toBlob_impl)
   renderer_registry.set(canvas, renderer as unknown as WebGPURenderer)
   // supersampled PNGs are downscaled into an offscreen canvas that encodes like the live one
   const offscreen = mock_offscreen_canvas()
@@ -209,97 +197,33 @@ const mock_offscreen_canvas = (): HTMLCanvasElement & {
   return canvas as unknown as HTMLCanvasElement & { getContext: ReturnType<typeof vi.fn> }
 }
 
-// Keep image events controllable, including slow loads and late events after a timeout.
-const mock_image = (src_behaviour: `load` | `error` | `throw` | `never`, delay_ms = 0) => {
-  const images: EventTarget[] = []
-  vi.stubGlobal(
-    `Image`,
-    class MockImage extends EventTarget {
-      constructor() {
-        super()
-        images.push(this)
-      }
-      set src(_url: string) {
-        if (src_behaviour === `throw`) throw new Error(`image setup failed`)
-        if (src_behaviour === `never`) return
-        const dispatch = () => this.dispatchEvent(new Event(src_behaviour))
-        if (delay_ms) setTimeout(dispatch, delay_ms)
-        else queueMicrotask(dispatch)
-      }
-    },
-  )
-  return images
-}
-
 describe(`canvas_to_png_blob`, () => {
   test.each([
-    { width: 800, height: 600, delay_ms: 0 },
-    { width: 800, height: 600, delay_ms: 6000 },
-    { width: 4000, height: 4000, delay_ms: 40_000 },
-  ])(`encodes $width×$height PNG after $delay_ms ms`, async ({ width, height, delay_ms }) => {
-    vi.useFakeTimers()
-    const canvas = make_mock_canvas((callback) =>
-      setTimeout(() => callback(png_blob()), delay_ms),
-    )
-    Object.assign(canvas, { width, height })
-    const pending = canvas_to_png_blob(canvas, 72).catch((error: unknown) => error)
-    await vi.runAllTimersAsync()
-    expect(await read_png((await pending) as Blob)).toEqual({
-      chunks: [`IHDR`, `pHYs`, `IDAT`, `IEND`],
-      dpi: expect.closeTo(72, 1), // integer pixels per meter: 2835 -> 72.009
-    })
-    // at native resolution the canvas itself is encoded, with no offscreen rescale
-    expect(canvas.toBlob).toHaveBeenCalledExactlyOnceWith(expect.any(Function), `image/png`)
-    expect(vi.getTimerCount()).toBe(0)
-  })
-
-  test.each([
-    // backing store already at 2x CSS size (a HiDPI screen): encoded as-is, no resampling
-    { client: [400, 300], dpi: 144, direct: true, size: [800, 600] },
-    // 1x screen: redrawn into an offscreen canvas at the export size
-    { client: [800, 600], dpi: 144, direct: false, size: [1600, 1200] },
-    // unmeasured (detached) canvases treat their backing store as CSS pixels
-    { client: [0, 0], dpi: 150, direct: false, size: [1667, 1250] },
-  ])(
-    `2D canvas at $dpi DPI with CSS size $client -> $size (direct=$direct)`,
-    async ({ client, dpi, direct, size }) => {
-      const canvas = make_mock_canvas()
-      Object.assign(canvas, { clientWidth: client[0], clientHeight: client[1] })
-      const scaled_canvas = mock_offscreen_canvas()
-      const png = await canvas_to_png_blob(canvas, dpi)
-      expect((await read_png(png)).dpi).toBeCloseTo(dpi, 1)
-      expect(canvas.toBlob).toHaveBeenCalledTimes(direct ? 1 : 0)
-      if (direct) return
-      expect([scaled_canvas.width, scaled_canvas.height]).toEqual(size)
-      const context = scaled_canvas.getContext.mock.results[0].value as { drawImage: unknown }
-      expect(context.drawImage).toHaveBeenCalledWith(canvas, 0, 0, ...size)
-    },
-  )
-
-  test.each([
-    // [dpi, display ratio, supersample, GPU texture limit, render ratio, output size]
-    [72, 1, 1, 8192, 1, null],
-    [72, 1, 2, 8192, 2, [800, 600]],
-    [72, 2, 4, 8192, 4, [800, 600]],
+    // [dpi, display ratio, GPU texture limit, render ratio, output size]: supersampled 2x
+    [72, 1, 8192, 2, [800, 600]],
     // the export ratio is absolute: a HiDPI screen's ratio is not multiplied in again
-    [200, 2, 2, 8192, (2 * 200) / 72, [2222, 1666]],
-    // supersampling shrinks to what the GPU's texture limit fits: 2x of 3333 px > 6000
-    [300, 1, 2, 6000, 300 / 72, null],
-    [72, 1, 4, 2000, 2, [800, 600]],
-    // and to the pixel budget: 4x of 1600x1200 is 30.7 MP, 2x is 7.7 MP; 2x of 3333x2500 is 33 MP
-    [144, 1, 4, 16384, 4, [1600, 1200]],
-    [300, 1, 2, 16384, 300 / 72, null],
+    [200, 2, 8192, (2 * 200) / 72, [2222, 1667]],
+    // supersampling shrinks to what the GPU's texture limit fits: 2x of 800 px > 1000, of
+    // 3333 px > 6000
+    [72, 1, 1000, 1, null],
+    [300, 1, 6000, 300 / 72, null],
+    // and to the pixel budget: 2x of 1600x1200 is 7.7 MP, of 3333x2500 is 33 MP
+    [144, 1, 16384, 4, [1600, 1200]],
+    [300, 1, 16384, 300 / 72, null],
   ])(
-    `GPU canvas at DPI %s, display ratio %s, supersample %s, limit %s renders at ratio %s into %s`,
-    async (dpi, display_ratio, supersample, max_dimension, render_ratio, output_size) => {
+    `GPU canvas at DPI %s, display ratio %s, limit %s renders at ratio %s into %s`,
+    async (dpi, display_ratio, max_dimension, render_ratio, output_size) => {
       const { canvas, renderer, offscreen } = make_canvas_with_renderer()
       renderer.getPixelRatio.mockReturnValue(display_ratio)
       renderer.getContext().getConfiguration().device.limits.maxTextureDimension2D =
         max_dimension
       const view = { scene: new Scene(), camera: new Camera() }
       scene_registry.set(canvas, view)
-      const png = await canvas_to_png_blob(canvas, dpi, supersample)
-      expect((await read_png(png)).dpi).toBeCloseTo(dpi, 1)
+      const png = await canvas_to_png_blob(canvas, dpi)
+      expect(await read_png(png)).toEqual({
+        chunks: [`IHDR`, `pHYs`, `IDAT`, `IEND`],
+        dpi: expect.closeTo(dpi, 1), // integer pixels per meter: 2835 -> 72.009
+      })
       // the drawing buffer is cleared after present, so even same-size captures re-render,
       // then render again so the viewer never keeps showing the capture frame
       expect(renderer.render.mock.calls).toEqual(
@@ -320,6 +244,28 @@ describe(`canvas_to_png_blob`, () => {
         output_size && [0, 0, ...output_size],
       )
       if (output_size) expect([offscreen.width, offscreen.height]).toEqual(output_size)
+    },
+  )
+
+  // Figures round their pixel size where three floors the drawing buffer's: the capture aims
+  // half a pixel past a width the exact ratio would leave short, and resamples a render
+  // that then comes out a pixel taller than the rounded height
+  test.each([
+    { size: [800, 600], limit: 3000, output: [2778, 2083], resampled: false }, // 2777.8 wide
+    { size: [1000, 950], limit: 1400, output: [1389, 1319], resampled: true }, // 1319.4 tall
+  ])(
+    `a $size canvas exports $output px (resampled: $resampled)`,
+    async ({ size, limit, output, resampled }) => {
+      const { canvas, renderer, offscreen } = make_canvas_with_renderer()
+      renderer.getSize.mockReturnValue(new Vector2(...size))
+      renderer.getContext().getConfiguration().device.limits.maxTextureDimension2D = limit
+      await canvas_to_png_blob(canvas, size[0] === 800 ? 250 : 100)
+      expect(renderer.setDrawingBufferSize.mock.calls[0]).toEqual([
+        ...size,
+        (output[0] + 0.5) / size[0],
+      ])
+      expect(offscreen.getContext).toHaveBeenCalledTimes(resampled ? 1 : 0)
+      if (resampled) expect([offscreen.width, offscreen.height]).toEqual(output)
     },
   )
 
@@ -354,12 +300,14 @@ describe(`canvas_to_png_blob`, () => {
 
   test(`a depth cue change during a pending capture survives its release`, async () => {
     let finish_encode = () => {}
-    const { canvas } = make_canvas_with_renderer((callback) => {
+    const { canvas, renderer } = make_canvas_with_renderer((callback) => {
       finish_encode = () => callback(png_blob())
     })
     const cue = register_depth_cue(canvas, null)
-    // one encode only: a supersampled capture would also encode its downscale
-    const pending = canvas_to_png_blob(canvas, 72, 1)
+    // one encode only (no room to supersample): a supersampled capture would also encode
+    // its downscale
+    renderer.getContext().getConfiguration().device.limits.maxTextureDimension2D = 1000
+    const pending = canvas_to_png_blob(canvas, 72)
     await vi.waitFor(() => expect(canvas.toBlob).toHaveBeenCalled())
     cue.strength.value = 0.6 // SceneLights writes the user's new setting mid-encode
     finish_encode()
@@ -407,7 +355,15 @@ describe(`canvas_to_png_blob`, () => {
       `Canvas tainted`,
     ],
   ])(`rejects when toBlob %s`, async (_desc, to_blob, message) => {
-    await expect(canvas_to_png_blob(make_mock_canvas(to_blob), 72)).rejects.toThrow(message)
+    const { canvas } = make_canvas_with_renderer(to_blob)
+    await expect(canvas_to_png_blob(canvas, 72)).rejects.toThrow(message)
+  })
+
+  // figure exports draw 2D canvases themselves; only bind_renderer's canvases come here
+  test(`refuses a canvas without a registered GPU renderer`, async () => {
+    await expect(canvas_to_png_blob(make_mock_canvas(), 72)).rejects.toThrow(
+      `No GPU renderer is registered`,
+    )
   })
 
   // A scene still preparing what its props request (isosurfaces meshing) must not be encoded
@@ -492,7 +448,8 @@ describe(`canvas_to_png_blob`, () => {
     { width: 20_000, height: 20_000, deadline_ms: 300_000 },
   ])(`bounds a stalled $width×$height PNG encode`, async ({ width, height, deadline_ms }) => {
     vi.useFakeTimers()
-    const canvas = make_mock_canvas(() => {}) // never invokes callback
+    const { canvas, renderer } = make_canvas_with_renderer(() => {}) // never invokes callback
+    renderer.setDrawingBufferSize.mockImplementation(() => {}) // keeps the size under test
     Object.assign(canvas, { width, height })
     const settled = vi.fn()
     void canvas_to_png_blob(canvas, 72).then(settled, settled)
@@ -506,182 +463,9 @@ describe(`canvas_to_png_blob`, () => {
   })
 })
 
-const parse_svg = (markup: string): Element =>
-  new DOMParser().parseFromString(markup, `image/svg+xml`).documentElement
-
-describe(`export_sections`, () => {
-  const png_source = vi.fn(async (png_dpi: number) => new Blob([`${png_dpi}`]))
-  const sources: ExportSources = {
-    png: png_source,
-    svg: () => `<svg/>`,
-    csv: () => `a,b`,
-    json: () => `{}`,
-  }
-  const context = (open = vi.fn()) => ({
-    filename: `chart`,
-    destination: `downloads` as const,
-    open,
-    png_dpi: 300,
-  })
-  const labels = (sections: ReturnType<typeof export_sections>) =>
-    sections.map(({ title, items }) => [title, items.map((item) => item.label)])
-
-  test.each([
-    [
-      undefined,
-      [
-        [`Image`, [`PNG`, `SVG`]],
-        [`Data`, [`CSV`, `JSON`]],
-      ],
-    ],
-    [
-      [`json`, `png`] as const,
-      [
-        [`Image`, [`PNG`]],
-        [`Data`, [`JSON`]],
-      ],
-    ],
-    [[`csv`, `md`] as const, [[`Data`, [`CSV`]]]], // formats without a source are skipped
-    [[] as const, []], // [] hides everything
-  ])(`export_formats=%j offers %j`, (export_formats, expected) => {
-    expect(labels(export_sections(sources, { export_formats }))).toEqual(expected)
-  })
-
-  test.each([
-    [`png`, `chart.png`, `image/png`],
-    [`svg`, `chart.svg`, `image/svg+xml;charset=utf-8`],
-    [`csv`, `chart.csv`, `text/csv;charset=utf-8`],
-    [`json`, `chart.json`, `application/json`],
-  ] as const)(`%s saves %s as %s`, async (format, filename, mime) => {
-    const items = export_sections(sources).flatMap((section) => section.items)
-    const item = items.find((entry) => entry.label === format.toUpperCase())
-    const write = vi.fn()
-    const open = vi.fn(async () => write)
-    await item?.on_download?.(context(open))
-    expect(open).toHaveBeenCalledExactlyOnceWith(filename, mime)
-    expect(write).toHaveBeenCalledExactlyOnceWith(expect.anything())
-    if (format === `png`) {
-      expect(png_source).toHaveBeenCalledWith(300) // the pane's DPI
-      // the file opens (a Save As dialog answered) before anything is encoded
-      expect(open.mock.invocationCallOrder[0]).toBeLessThan(
-        png_source.mock.invocationCallOrder.at(-1) ?? 0,
-      )
-    }
-    expect(item?.show_dpi).toBe(format === `png`)
-    expect(Boolean(item?.copy_text)).toBe(format !== `png`)
-  })
-
-  test(`on_export receives the serialized file instead of the default save`, async () => {
-    const on_export = vi.fn()
-    const [section] = export_sections(sources, { export_formats: [`csv`], on_export })
-    const open = vi.fn()
-    await section.items[0].on_download?.(context(open))
-    expect(open).not.toHaveBeenCalled()
-    expect(on_export).toHaveBeenCalledExactlyOnceWith(
-      `csv`,
-      expect.objectContaining({
-        data: `a,b`,
-        mime: `text/csv;charset=utf-8`,
-        filename: `chart`,
-      }),
-    )
-    expect(await section.items[0].copy_text?.()).toBe(`a,b`)
-  })
-})
-
-// 3D charts lay HTML legends/color bars over a GPU canvas; the PNG redraws them on the frame
-test(`canvas_figure draws the overlays' SVG redraw over the canvas frame`, async () => {
-  const canvas = Object.assign(make_mock_canvas(), {
-    clientWidth: 800,
-    clientHeight: 600,
-    getBoundingClientRect: () => new DOMRect(0, 0, 800, 600),
-  })
-  const legend = document.createElement(`div`)
-  legend.innerHTML = `<svg><circle r="3" fill="red"></circle></svg>`
-  document.body.append(legend)
-  onTestFinished(() => legend.remove())
-  const frame = { close: vi.fn() }
-  vi.stubGlobal(
-    `createImageBitmap`,
-    vi.fn(async () => frame),
-  )
-  const object_url = mock_object_url()
-  const images = mock_image(`load`)
-  const offscreen = mock_offscreen_canvas()
-
-  expect(
-    await canvas_figure(canvas, { format: `png`, dpi: 72, overlays: [legend] }),
-  ).toBeInstanceOf(Blob)
-  const { drawImage } = offscreen.getContext.mock.results[0].value as {
-    drawImage: ReturnType<typeof vi.fn>
-  }
-  expect(drawImage.mock.calls).toEqual([
-    [frame, 0, 0, 800, 600],
-    [images[0], 0, 0, 800, 600],
-  ])
-  expect(frame.close).toHaveBeenCalledOnce()
-  const overlay_svg = parse_svg(await (object_url.create.mock.calls[0][0] as Blob).text())
-  expect(overlay_svg.querySelector(`circle`)?.getAttribute(`fill`)).toBe(`red`)
-})
-
-// Without overlays the canvas frame passes through as is; overlays on a canvas that has not
-// been laid out have no geometry to sit on and are refused, as is a canvas not yet rendered
-test.each([
-  [`no overlays`, 0, 800, null],
-  [`an unlaid-out canvas`, 1, 0, `has not been laid out (zero size)`],
-  [`no canvas`, 0, 800, `No canvas to export yet`],
-])(`canvas_figure with %s`, async (label, n_overlays, size, error) => {
-  const canvas = Object.assign(
-    make_mock_canvas((callback) => callback(png_blob())),
-    {
-      getBoundingClientRect: () => new DOMRect(0, 0, size, size),
-    },
-  )
-  const bitmap_spy = vi.fn()
-  vi.stubGlobal(`createImageBitmap`, bitmap_spy)
-  const overlays = Array.from({ length: n_overlays }, () => document.createElement(`div`))
-  const result = canvas_figure(label === `no canvas` ? null : canvas, {
-    format: `png`,
-    dpi: 72,
-    overlays,
-  })
-  if (error) await expect(result).rejects.toThrow(error)
-  else expect((await read_png(await result)).dpi).toBeCloseTo(72, 1)
-  expect(bitmap_spy).not.toHaveBeenCalled()
-})
-
-// GPU canvases read back blank once presented, so the frame is canvas_to_png_blob's re-render
-test(`canvas_figure takes a GPU canvas's frame from a re-render of its scene`, async () => {
-  const { canvas, renderer } = make_canvas_with_renderer()
-  const view = { scene: new Scene(), camera: new Camera() }
-  scene_registry.set(canvas, view)
-  const png = await canvas_figure(canvas, { format: `png`, dpi: 72 })
-  expect((await read_png(png)).dpi).toBeCloseTo(72, 1)
-  expect(renderer.render).toHaveBeenCalledWith(view.scene, view.camera)
-})
-
-test.each([
-  [`structure.png`, `structure-150dpi.png`], // suffix injected before extension
-  [`structure.PNG`, `structure-150dpi.png`],
-  [`structure`, `structure-150dpi.png`], // .png appended when missing
-])(`export_canvas_as_png downloads %s as %s`, async (filename, expected_filename) => {
-  mock_offscreen_canvas() // 150 DPI rescales through an offscreen 2D canvas
-  await export_canvas_as_png(make_mock_canvas(), filename, 150)
-  expect(download).toHaveBeenCalledWith(expect.any(Blob), expected_filename, `image/png`)
-})
-
 describe(`export_trajectory_video`, () => {
   beforeEach(() => {
     vi.spyOn(console, `error`).mockImplementation(() => {})
-  })
-
-  test.each([0, -1, NaN, Infinity, 2 ** 31])(`rejects stop_timeout_ms=%s`, async (timeout) => {
-    const { canvas, renderer } = make_canvas_with_renderer()
-    await expect(
-      export_trajectory_video(canvas, `test`, { stop_timeout_ms: timeout }),
-    ).rejects.toThrow(`Invalid stop_timeout_ms: ${timeout}`)
-    expect(renderer.init).not.toHaveBeenCalled()
-    expect(download).not.toHaveBeenCalled()
   })
 
   test.each([
@@ -698,11 +482,12 @@ describe(`export_trajectory_video`, () => {
         ? { isTypeSupported: (mime: string) => mime === supported_mime }
         : undefined,
     )
-    await expect(export_trajectory_video(null, `test`, { format })).rejects.toThrow(
-      `Canvas not ready`,
-    )
     await expect(
-      export_trajectory_video(make_mock_canvas(), `test`, { format }),
+      export_trajectory_video(make_mock_canvas(), `test`, {
+        format,
+        fps: 30,
+        total_frames: 1,
+      }),
     ).rejects.toThrow(`AV1 recording (video/${format};codecs=`)
     expect(download).not.toHaveBeenCalled()
   })
@@ -728,10 +513,6 @@ describe(`export_trajectory_video`, () => {
           throw new Error(message)
         })
       else if (failure === `width` || failure === `height`) {
-        renderer.getPixelRatio.mockReturnValue(2)
-        renderer.getSize.mockReturnValue(
-          failure === `width` ? new Vector2(800, 600) : new Vector2(600, 800),
-        )
         message = `Export resolution ${failure === `width` ? `9600×7200` : `7200×9600`} exceeds this GPU's 8192px limit per dimension`
       } else if (failure === `webgl`) {
         renderer.getContext.mockReturnValue({
@@ -755,8 +536,12 @@ describe(`export_trajectory_video`, () => {
             : `device failed`
       }
 
+      const [width, height] =
+        failure === `width` ? [9600, 7200] : failure === `height` ? [7200, 9600] : [4800, 3600]
       const result = export_trajectory_video(canvas, `test.webm`, {
-        resolution_multiplier: 6,
+        width,
+        height,
+        fps: 30,
         total_frames: 0,
         on_finish,
       }).catch((error: unknown) => error)
@@ -787,6 +572,8 @@ describe(`export_trajectory_video`, () => {
       const on_step = vi.fn()
       if (phase === `before-start`) cancel()
       const result = export_trajectory_video(canvas, `test.webm`, {
+        fps: 30,
+        total_frames: 100,
         signal: controller.signal,
         on_step,
         on_progress: () => {
@@ -810,15 +597,9 @@ describe(`export_trajectory_video`, () => {
     [`success-mp4`, undefined, { stop_delay_ms: 6000 }],
     [`success-save`, undefined, { stop_delay_ms: 6000 }],
     [`success-size-scaled`, undefined, { fps: 1 / 60, stop_delay_ms: 40_000 }],
-    [`success-override`, undefined, { stop_delay_ms: 40_000, stop_timeout_ms: 60_000 }],
     [`save-error`, `folder write failed`],
     [`download-error`, `download failed`],
     [`timeout`, `Recording timeout - recorder did not stop`],
-    [
-      `timeout-override`,
-      `Recording timeout - recorder did not stop`,
-      { stop_timeout_ms: 1500, cleanup_delay_ms: 1500 },
-    ],
     [
       `timeout-size-cap`,
       `Recording timeout - recorder did not stop`,
@@ -843,12 +624,10 @@ describe(`export_trajectory_video`, () => {
     const {
       fps = 24,
       stop_delay_ms = 0,
-      stop_timeout_ms,
       cleanup_delay_ms = 30_000,
     }: {
       fps?: number
       stop_delay_ms?: number
-      stop_timeout_ms?: number
       cleanup_delay_ms?: number
     } = settings ?? {}
     vi.useFakeTimers()
@@ -859,6 +638,8 @@ describe(`export_trajectory_video`, () => {
     const recorder_create = vi.fn()
     const success = outcome.startsWith(`success`)
     const format = outcome === `success-mp4` ? `mp4` : undefined
+    // the video is 2x or 3x the viewer's 800x600 drawing buffer
+    const [video_width, video_height] = format === `mp4` ? [2400, 1800] : [1600, 1200]
     const mime_type = format === `mp4` ? `video/mp4;codecs=av01` : `video/webm;codecs=av1`
     let recording_started = false
     let recording_started_at = 0
@@ -957,8 +738,8 @@ describe(`export_trajectory_video`, () => {
     )
     const expected_error = new Error(error_message)
     if (outcome === `restore-size-error`)
-      renderer.setDrawingBufferSize.mockImplementation((_width, _height, ratio) => {
-        if (ratio === 1) throw expected_error
+      renderer.setDrawingBufferSize.mockImplementation((width) => {
+        if (width === 800) throw expected_error
       })
     const custom_save = outcome === `success-save` || outcome === `save-error`
     const on_save = vi.fn(async (_blob: Blob) => {
@@ -985,10 +766,10 @@ describe(`export_trajectory_video`, () => {
       format,
       fps,
       total_frames,
-      stop_timeout_ms,
+      width: video_width,
+      height: video_height,
       on_step,
       on_save: custom_save ? on_save : undefined,
-      resolution_multiplier: format === `mp4` ? undefined : 2,
       signal: controller.signal,
       on_finish: () => {
         cleanup_delay = performance.now() - stop_started
@@ -1006,9 +787,9 @@ describe(`export_trajectory_video`, () => {
       expect(on_save).not.toHaveBeenCalled()
       for (const track of tracks) expect(track.stop).not.toHaveBeenCalled()
       expect(renderer.setDrawingBufferSize).toHaveBeenLastCalledWith(
-        800,
-        600,
-        format === `mp4` ? 3 : 2,
+        video_width,
+        video_height,
+        1,
       )
     }
     if (outcome === `abort-read`) {
@@ -1024,7 +805,8 @@ describe(`export_trajectory_video`, () => {
     if (error_message) expect(await result).toEqual(expected_error)
     else {
       await expect(export_promise).resolves.toBeUndefined()
-      expect(renderer.render).toHaveBeenLastCalledWith(view.scene, view.camera)
+      // a video at its own size renders through a copy of the camera, at that aspect
+      expect(renderer.render).toHaveBeenLastCalledWith(view.scene, expect.any(Camera))
       const container = format ?? `webm`
       if (custom_save) expect(on_save).toHaveBeenCalledExactlyOnceWith(expect.any(Blob))
       else
@@ -1043,15 +825,16 @@ describe(`export_trajectory_video`, () => {
 
     expect(recorder_create).toHaveBeenCalledExactlyOnceWith(stream, {
       mimeType: mime_type,
-      videoBitsPerSecond: fps === 24 ? 1_152_000 : 1_000_000,
+      // 0.1 bit per pixel and frame, at least 1 Mbps
+      videoBitsPerSecond: fps === 24 ? video_width * video_height * 2.4 : 1_000_000,
     })
     expect(recorder_stop).toHaveBeenCalledTimes(outcome === `stop-error` ? 2 : 1)
     expect(renderer.setDrawingBufferSize.mock.calls).toEqual([
-      [800, 600, format === `mp4` ? 3 : 2],
+      [video_width, video_height, 1],
       [800, 600, 1],
     ])
     expect(capture_canvas.captureStream).toHaveBeenCalledWith(fps)
-    expect([capture_canvas.width, capture_canvas.height]).toEqual([800, 600])
+    expect([capture_canvas.width, capture_canvas.height]).toEqual([video_width, video_height])
     expect(captured_steps).toEqual(completed_frames ? [0, 1] : total_frames ? [0] : [])
     if (outcome === `success`) {
       // Frame preparation fits inside each 24 FPS interval; it must not add another delay.

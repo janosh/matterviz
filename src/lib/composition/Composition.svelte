@@ -14,7 +14,7 @@
     Download,
     Molecule,
   } from 'svelte-widgets/icons'
-  import { figure_sources } from '#lib/io/export.ts'
+  import { export_sections, figure_sources, type ExportProps } from 'svelte-widgets/export'
   import { type CompositionChartProps, MISSING_ELEMENT_COLOR } from './chart.ts'
   import BarChart from './BarChart.svelte'
   import BubbleChart from './BubbleChart.svelte'
@@ -31,6 +31,9 @@
     mode = $bindable(`pie`),
     on_parse,
     color_scheme = $bindable(`Vesta`),
+    export_formats,
+    export_filename,
+    on_export,
     ...rest
   }: Omit<CompositionChartProps, `composition` | `svg_node`> & {
     // Formula string (parsed, charges like Fe2+O2- kept) or amounts keyed by element or
@@ -40,7 +43,7 @@
     mode?: CompositionChartMode
     // Called with the parsed composition (canonical species keys) whenever it changes.
     on_parse?: (composition: SpeciesComposition) => void
-  } = $props()
+  } & ExportProps = $props()
 
   let svg_node = $state<SVGSVGElement | null>(null)
 
@@ -50,6 +53,7 @@
 
   let context_menu_at = $state<{ x: number; y: number } | null>(null)
   let export_pane_open = $state(false)
+  const sources = figure_sources(() => svg_node)
 
   const mode_actions = (
     [
@@ -95,7 +99,14 @@
   const context_menu_actions = $derived<CmdSection<CompositionAction>[]>([
     { title: `Display Mode`, selected: mode, actions: mode_actions },
     { title: `Color Scheme`, selected: color_scheme, actions: color_scheme_actions },
-    { title: `Export`, actions: export_actions },
+    {
+      title: `Export`,
+      // no formats, no pane to open
+      actions: export_actions.filter(
+        ({ id }) =>
+          id !== `export_files` || export_sections(sources, { export_formats }).length > 0,
+      ),
+    },
   ])
 </script>
 
@@ -142,9 +153,11 @@ path below, which has no pointer position to read -->
 
 <ExportPane
   bind:export_pane_open
-  filename={get_species_formula(parsed, { delim: `` })}
+  filename={export_filename ?? (get_species_formula(parsed, { delim: `` }) || `composition`)}
   toggle_props={{ style: `display: none` }}
-  sources={figure_sources(() => svg_node)}
+  {sources}
+  {export_formats}
+  {on_export}
 />
 
 <style>

@@ -73,8 +73,8 @@ describe(`FermiSlice`, () => {
     expect(mock_error.mock.calls[0][0].message).toMatch(/Degenerate plane normal/)
   })
 
-  test(`passes class/style to the wrapper and export_svg/slice_data to children`, async () => {
-    type SnippetData = { slice_data: FermiSliceData | null; export_svg: () => string | null }
+  test(`passes class/style to the wrapper and slice_data to children`, async () => {
+    type SnippetData = { slice_data: FermiSliceData | null }
     let received: SnippetData | undefined
     const children_snippet = createRawSnippet<[SnippetData]>((data) => {
       received = data()
@@ -98,8 +98,9 @@ describe(`FermiSlice`, () => {
 
     expect(document.querySelector(`.children-rendered`)).not.toBeNull()
     expect(received?.slice_data).toBeNull() // null when no fermi_data
-    // the empty axes still export as a standalone SVG document
-    expect(received?.export_svg()).toMatch(/^<svg[^>]*role="application"/)
+    // the export button is the slice's only chrome
+    const toggles = [...wrapper.querySelectorAll(`.header-controls .pane-toggle`)]
+    expect(toggles.map((toggle) => toggle.getAttribute(`aria-label`))).toEqual([`Export`])
   })
 
   // Labels follow the in-plane directions: a (010) slice's vertical axis runs along −kz

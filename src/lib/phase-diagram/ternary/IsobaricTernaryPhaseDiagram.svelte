@@ -8,7 +8,6 @@
   import { resolve_css_color } from '#lib/colors/index.ts'
   import { is_dark_mode, watch_dark_mode } from 'svelte-widgets/theme-core'
   import { get_electro_neg_formula } from '#lib/composition/index.ts'
-  import { DEFAULT_PNG_DPI } from 'svelte-widgets/figure-export'
   import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.ts'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
@@ -20,13 +19,13 @@
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import { file_drop_zone } from '#lib/io/file-drop.ts'
   import { as_text } from '#lib/io/decompress.ts'
-  import { canvas_figure, type ExportProps, type ExportSources } from '#lib/io/export.ts'
+  import { figure_sources, filename_slug, type ExportProps } from 'svelte-widgets/export'
   import type { FileLoadCallback } from '#lib/io/types.ts'
   import { ViewerChrome } from '#lib/layout/index.ts'
   import LiveMessage from 'svelte-widgets/LiveMessage.svelte'
   import type { Vec2 } from '#lib/math.ts'
   import { PlotTooltip } from '#lib/plot/index.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import {
     create_renderer,
     key_walk_root,
@@ -40,7 +39,8 @@
   import type { TooltipProp } from '#lib/tooltip/index.ts'
   import type { HTMLAttributes } from 'svelte/elements'
   import { tooltip as attach_tooltip, viewer_keydown } from 'svelte-widgets/attachments'
-  import PhaseDiagramExportPane from '../PhaseDiagramExportPane.svelte'
+  import ExportPane from '#lib/io/ExportPane.svelte'
+  import { diagram_json } from '../utils.ts'
   import { compute_ternary_phase_diagram_async } from './async-compute.svelte.ts'
   import {
     compute_section,
@@ -81,8 +81,7 @@
     show_controls,
     controls_open = $bindable(false),
     export_pane_open = $bindable(false),
-    png_dpi = $bindable(DEFAULT_PNG_DPI),
-    export_filename = `ternary-phase-diagram`,
+    export_filename,
     export_formats,
     on_export,
     on_phase_hover,
@@ -123,8 +122,6 @@
       controls_open?: boolean
       // Whether the export pane is open (shortcut `e`).
       export_pane_open?: boolean
-      // Resolution of PNG exports in dots per inch.
-      png_dpi?: number
       // Called with what the tooltip describes, or null when the pointer leaves or the diagram unmounts.
       on_phase_hover?: (hover: TernaryPhaseHover | null) => void
       // Whether the diagram fills the screen.
@@ -373,23 +370,9 @@
   )
   const formula_html = (phase: number) =>
     sanitize_html(get_electro_neg_formula(model?.phases[phase].label ?? ``, { delim: `` }))
-  // The shown section view, looked up per export (views re-mount it): the 2D section's canvas
-  // with its annotation layer (pinned probe, selection rings), or the prism's GPU canvas with
-  // its HTML tick, axis and phase labels
-  const image_sources: ExportSources = {
-    png: (dpi) => {
-      const panel = wrapper?.querySelector(`.section-panel`)
-      const overlays = `canvas.pulse-overlay, :is(.tick-label, .axis-label, .phase-label)`
-      return canvas_figure(
-        panel?.querySelector<HTMLCanvasElement>(`canvas:not(.pulse-overlay)`),
-        {
-          format: `png`,
-          dpi,
-          overlays: [...(panel?.querySelectorAll<HTMLElement>(overlays) ?? [])],
-        },
-      )
-    },
-  }
+  // The shown section view: the 2D section's canvas under its annotation layer (pinned probe,
+  // selection rings), or the prism's GPU canvas under its HTML tick, axis and phase labels
+  let section_panel = $state<HTMLElement>()
 
   // === File drop ===
 
@@ -456,16 +439,18 @@
         shortcut_scopes={[`viewer`, `ternary-phase-diagram`]}
       />
     {/if}
-    {#if export_formats?.length !== 0 && controls_config.visible(`export-pane`)}
-      <PhaseDiagramExportPane
+    {#if controls_config.visible(`export-pane`)}
+      <ExportPane
         bind:export_pane_open
-        bind:png_dpi
-        data={diagram_raw}
-        components={model?.elements}
-        {image_sources}
-        filename={export_filename}
+        sources={{
+          ...figure_sources(() => section_panel),
+          ...(diagram_raw && { json: () => diagram_json(diagram_raw) }),
+        }}
+        filename={export_filename ??
+          filename_slug(`ternary-phase-diagram`, ...(model?.elements ?? []))}
         {export_formats}
         {on_export}
+        toggle_props={{ class: `pd-export-toggle`, title: `Export phase diagram` }}
       />
     {/if}
   </ViewerChrome>
@@ -479,8 +464,8 @@
 
   {#if model && section}
     <div class={[`panels`, { 'with-side': settings.show_map || settings.show_events }]}>
-      <div class="section-panel">
-        <div class="view-toggle" role="group" aria-label="View mode">
+      <div class="section-panel" bind:this={section_panel} data-export-backdrop>
+        <div class="view-toggle" role="group" aria-label="View mode" data-export-exclude>
           {#each [[`section`, `2D section`], [`prism`, `3D prism`]] as const as [mode, label] (mode)}
             <button
               type="button"
@@ -525,7 +510,7 @@
         {:else}
           <div class="prism-fallback"><Spinner text="Sweeping temperatures…" /></div>
         {/if}
-        <div class="temperature-bar">
+        <div class="temperature-bar" data-export-exclude>
           <button
             type="button"
             class="play-btn"
@@ -583,7 +568,7 @@
             </span>
           {/if}
         </div>
-        <div class="bracket">
+        <div class="bracket" data-export-exclude>
           {#each [[prev_event, -1], [next_event, 1]] as const as [event, dir] (dir)}
             <button
               type="button"

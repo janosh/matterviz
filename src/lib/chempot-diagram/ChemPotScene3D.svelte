@@ -8,7 +8,7 @@
     CameraProjection3D,
     DisplayConfig3D,
   } from '#lib/plot/core/types.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import type { ThreltePointerEvent } from '#lib/scene/index.ts'
   import {
     bind_renderer,

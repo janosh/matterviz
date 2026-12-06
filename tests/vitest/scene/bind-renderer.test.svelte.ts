@@ -1,5 +1,5 @@
 import { globSync, readFileSync } from 'node:fs'
-import { renderer_registry, scene_registry } from '#lib/io/export.ts'
+import { renderer_registry, scene_registry } from '#lib/scene/capture.ts'
 import {
   bind_renderer,
   create_renderer,

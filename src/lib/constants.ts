@@ -55,9 +55,6 @@ export const TRAJECTORY_ENERGY_KEYS = [
   `total_energy`,
 ] as const
 
-// Scale both video dimensions relative to the viewer's drawing buffer.
-export const DEFAULT_VIDEO_RESOLUTION = 3
-
 // Canonical element-color scheme names live in this dependency-free module because settings
 // and extension build scripts need the choices without loading the color tables themselves.
 export const ELEMENT_COLOR_SCHEME_NAMES = [

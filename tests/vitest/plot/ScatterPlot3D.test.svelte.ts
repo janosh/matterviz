@@ -43,7 +43,7 @@ import {
 } from 'three/webgpu'
 import { SETTLE_MS } from '#lib/plot/core/settling-tween.svelte.ts'
 import { type InstanceTween, srgb_parser } from '#lib/plot/scatter-3d/instance-tween.svelte.ts'
-import { canvas_figure } from '#lib/io/export.ts'
+import { export_figure } from 'svelte-widgets/figure-export'
 import type * as colors from '#lib/colors/index.ts'
 import { tooltip_paint } from '#lib/colors/index.ts'
 import {
@@ -75,10 +75,10 @@ vi.mock(`#lib/colors/index.ts`, async (import_original) => {
   const actual = await import_original<typeof colors>()
   return { ...actual, tooltip_paint: vi.fn(actual.tooltip_paint) }
 })
-// jsdom has no WebGPU canvas to rasterize; the export test checks what the PNG composites
-vi.mock(`#lib/io/export.ts`, async (import_original) => ({
+// jsdom has no WebGPU canvas to rasterize; the export test checks which figure is exported
+vi.mock(`svelte-widgets/figure-export`, async (import_original) => ({
   ...(await import_original<Record<string, unknown>>()),
-  canvas_figure: vi.fn(async () => new Blob([`png`], { type: `image/png` })),
+  export_figure: vi.fn(async () => new Blob([`png`], { type: `image/png` })),
 }))
 vi.mock(`$app/state`, () => ({
   page: {
@@ -847,7 +847,7 @@ describe(`ScatterPlot3D smoke tests`, () => {
     )
     expect_shortcuts_in_pane(plot, `.scatter-3d-controls-pane`, [`viewer`, `camera`])
     const result = await export_via_pane(on_export, `CSV`, plot)
-    expect(result.offered).toEqual([`PNG`, `CSV`])
+    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`])
     expect(result.filename).toBe(`scatter3d`)
     expect(String(result.data).split(`\n`)).toEqual([
       `series,x,y,color_value,size_value,z`,
@@ -857,16 +857,14 @@ describe(`ScatterPlot3D smoke tests`, () => {
           `Test Series,${x},${basic_series.y[idx]},${color_values[idx]},,${basic_series.z[idx]}`,
       ),
     ])
-    // the PNG composites the HTML color bar and legend over the re-rendered scene canvas
-    const canvas = document.createElement(`canvas`)
-    plot.append(canvas)
+    // the whole plot is the figure: the scene canvas under its HTML color bar and legend
     on_export.mockClear()
     const png = await export_via_pane(on_export, `PNG`, plot)
     expect(png.data).toBeInstanceOf(Blob)
-    expect(canvas_figure).toHaveBeenCalledExactlyOnceWith(canvas, {
+    expect(export_figure).toHaveBeenCalledExactlyOnceWith(plot, {
       format: `png`,
       dpi: expect.any(Number),
-      overlays: [query(plot, `.colorbar`), query(plot, `.legend`)],
+      background: undefined, // transparent unless the pane asks for the page's
     })
   })
 

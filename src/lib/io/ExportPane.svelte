@@ -1,19 +1,21 @@
 <script lang="ts">
-  import { clamp } from 'svelte-widgets/utils'
-  import { DEFAULT_PNG_DPI } from 'svelte-widgets/figure-export'
-  import ExportDestination from 'svelte-widgets/ExportDestination.svelte'
   import { type PaneProps, type PaneToggleProps, ViewerPane } from '#lib/overlays/index.ts'
   import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
-  import type { ExportItem, ExportSection } from './types.ts'
-  import { export_sections, type ExportProps, type ExportSources } from './export.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
-  import type { Snippet } from 'svelte'
-  import Popover from 'svelte-widgets/Popover.svelte'
-  import Icon from 'svelte-widgets/Icon.svelte'
-  import { Check, Copy, Download, ExportVariant } from 'svelte-widgets/icons'
-  import { create_clipboard_feedback, FileExportState } from 'svelte-widgets/browser'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import type { ComponentProps } from 'svelte'
+  import { FileExportState } from 'svelte-widgets/browser'
   import type { HTMLAttributes } from 'svelte/elements'
+  import {
+    export_sections,
+    type ExportProps,
+    type ExportSection,
+    type ExportSources,
+  } from 'svelte-widgets/export'
+  import ExportPanel from 'svelte-widgets/ExportPanel.svelte'
+  import { DEFAULT_PNG_DPI } from 'svelte-widgets/figure-export'
+  import { ExportVariant } from 'svelte-widgets/icons'
 
+  // A viewer's export pane: svelte-widgets' ExportPanel in a pane the viewer can pin
   let {
     export_pane_open = $bindable(false),
     pin,
@@ -22,77 +24,46 @@
     export_formats,
     on_export,
     filename = `export`,
-    state = new FileExportState(() => filename),
-    busy = false,
+    // created here, not in the panel, which unmounts on close: the typed name, the picked
+    // folder and the image options stay as the user left them
+    state: export_state = new FileExportState(() => filename),
+    busy,
     png_dpi = $bindable(DEFAULT_PNG_DPI),
+    labels,
     toggle_props = {},
     pane_props = {},
-    position,
     header,
     children,
     ...rest
-  }: HTMLAttributes<HTMLDivElement> & {
-    export_pane_open?: boolean
-    pin?: PanePin
-    // Pane-specific sections, listed after the standard ones built from `sources`
-    sections?: ExportSection[]
-    // Serializers for the standard formats (PNG, SVG, CSV, JSON, ...), see export_sections
-    sources?: ExportSources
-    export_formats?: ExportProps[`export_formats`]
-    on_export?: ExportProps[`on_export`]
-    filename?: string
-    state?: FileExportState
-    busy?: boolean
-    png_dpi?: number
-    toggle_props?: PaneToggleProps
-    pane_props?: PaneProps
-    position?: 'absolute' | 'fixed'
-    // Pane-specific controls rendered above the sections (e.g. a frame range shared by them)
-    header?: Snippet
-    // Pane-specific extras rendered below the sections (e.g. video export controls)
-    children?: Snippet
-  } = $props()
+  }: HTMLAttributes<HTMLDivElement> &
+    Pick<
+      ComponentProps<typeof ExportPanel>,
+      `filename` | `state` | `busy` | `png_dpi` | `labels` | `header` | `children`
+    > & {
+      export_pane_open?: boolean
+      pin?: PanePin
+      // Pane-specific sections, listed after the standard ones built from `sources`
+      sections?: ExportSection[]
+      // Serializers for the standard formats: the figure's images (see figure_sources) and
+      // the component's data (CSV, JSON, ...), see export_sections
+      sources?: ExportSources
+      export_formats?: ExportProps[`export_formats`]
+      on_export?: ExportProps[`on_export`]
+      toggle_props?: PaneToggleProps
+      pane_props?: PaneProps
+    } = $props()
 
-  const pane_id = $props.id()
+  let opaque = $state(false)
   const all_sections = $derived([
-    ...export_sections(sources, { export_formats, on_export }),
+    ...export_sections(sources, { export_formats, on_export, labels }),
     ...sections,
   ])
-  const [min_dpi, max_dpi] = [50, 600]
-
-  // Clamp DPI into [min_dpi, max_dpi] on input change (fires on blur, before any download click)
-  function clamp_dpi(): void {
-    if (!Number.isFinite(png_dpi)) png_dpi = DEFAULT_PNG_DPI
-    else png_dpi = Math.round(clamp(png_dpi, min_dpi, max_dpi))
-  }
-
-  const { copied, copy } = create_clipboard_feedback()
-  const handle_copy = async (item: ExportItem, key: string) => {
-    if (busy || item.disabled) return
-    try {
-      const text = await item.copy_text?.()
-      if (text) await copy(text, key)
-    } catch (error) {
-      console.error(`Failed to copy ${item.label} to clipboard`, error)
-    }
-  }
 </script>
 
-{#snippet export_label(label: string, hint: string | undefined, aria_label: string)}
-  {#if hint}
-    <Popover trigger_mode="hover" trap_focus={false} aria-label={aria_label}>
-      {#snippet trigger(trigger_props)}<span {...trigger_props}>{label}</span>{/snippet}
-      {@html sanitize_html(hint)}
-    </Popover>
-  {:else}
-    {label}
-  {/if}
-{/snippet}
-
-{#if all_sections.length || header || children}<ViewerPane
+<!-- export_formats=[] hides the pane, pane-specific sections and extras included -->
+{#if export_formats?.length !== 0 && (all_sections.length || header || children)}<ViewerPane
     bind:open={export_pane_open}
     {pin}
-    {position}
     pane_name="export options"
     class_prefix="export"
     pane_props={{ ...rest, ...pane_props, class: [rest.class, pane_props.class] }}
@@ -100,111 +71,16 @@
     closed_icon={ExportVariant}
   >
     {#if export_pane_open}
-      <ExportDestination {state} disabled={busy} />
-      {@render header?.()}
-      {#each all_sections as section, sec_idx (section.title ?? sec_idx)}
-        {#if section.title}
-          <h4>
-            {@render export_label(section.title, section.tooltip, `Export section details`)}
-          </h4>
-        {/if}
-        <div class="export-grid">
-          {#each section.items as item, item_idx (item.label)}
-            {@const copy_key = `${sec_idx}-${item_idx}`}
-            <!-- not a <label>: it would forward label-text clicks to the first (download) button -->
-            {@const save_as_blocked =
-              Boolean(item.save_as_reason) && state.destination === `save-as`}
-            {@const why = item.disabled
-              ? item.disabled_reason
-              : save_as_blocked
-                ? item.save_as_reason
-                : undefined}
-            {@const hint_id = why ? `${pane_id}-${copy_key}-hint` : undefined}
-            {@const why_suffix = why ? ` — ${why}` : ``}
-            <span class="export-item" class:disabled={item.disabled}>
-              {@render export_label(item.label, item.hint, `Export format details`)}
-              {#if item.on_download}
-                <button
-                  type="button"
-                  onclick={() =>
-                    state.run((context) => item.on_download?.({ ...context, png_dpi }))}
-                  disabled={busy || state.disabled || item.disabled || save_as_blocked}
-                  aria-label={`Download ${item.label}`}
-                  aria-describedby={hint_id}
-                  title={`Download ${item.label}${
-                    item.show_dpi ? ` (${png_dpi} DPI)` : ``
-                  }${why_suffix}`}
-                >
-                  <Icon icon={Download} />
-                </button>
-              {/if}
-              {#if item.copy_text}
-                <button
-                  type="button"
-                  onclick={() => handle_copy(item, copy_key)}
-                  disabled={busy || item.disabled}
-                  aria-label="Copy {item.label} to clipboard"
-                  aria-describedby={hint_id}
-                  title={`Copy ${item.label} to clipboard${why_suffix}`}
-                >
-                  <Icon icon={copied.has(copy_key) ? Check : Copy} />
-                </button>
-              {/if}
-              {#if why}<small id={hint_id} class="disabled-reason">{why}</small>{/if}
-              {#if item.show_dpi}
-                <span class="dpi-input"
-                  >(DPI: <input
-                    type="number"
-                    min={min_dpi}
-                    max={max_dpi}
-                    bind:value={png_dpi}
-                    onchange={clamp_dpi}
-                    title="Export resolution in dots per inch"
-                  />)</span
-                >
-              {/if}
-            </span>
-          {/each}
-        </div>
-      {/each}
-      {@render children?.()}
+      <ExportPanel
+        sections={all_sections}
+        state={export_state}
+        {busy}
+        bind:png_dpi
+        bind:opaque
+        {labels}
+        render_html={sanitize_html}
+        {header}
+        {children}
+      />
     {/if}
   </ViewerPane>{/if}
-
-<style>
-  h4 {
-    display: flex;
-    align-items: center;
-    margin: 0;
-  }
-  .export-grid {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4pt 10pt;
-    font-size: 0.95em;
-  }
-  .export-item {
-    display: flex;
-    align-items: center;
-    gap: 4pt;
-    white-space: nowrap;
-    &.disabled {
-      opacity: 0.6;
-    }
-  }
-  .disabled-reason {
-    font-size: 0.85em;
-    opacity: 0.8;
-    white-space: normal;
-  }
-  .export-grid input[type='number'] {
-    width: 3.5em;
-  }
-  .dpi-input {
-    display: inline-flex;
-    align-items: center;
-    gap: 2pt;
-    white-space: nowrap;
-  }
-</style>

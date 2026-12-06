@@ -1,7 +1,7 @@
 <script lang="ts">
   // Ranked routes as a sortable heatmap table; clicking a row selects the route
   import type { RowData } from 'svelte-widgets/table'
-  import { HeatmapTable, TABLE_EXPORT_FORMATS, type Column } from '#lib/table/index.ts'
+  import { HeatmapTable, type Column } from '#lib/table/index.ts'
   import { format_equation_html } from './format.ts'
   import { describe_downhill_windows } from './thermo.ts'
   import type { SynthesisRoute } from './types.ts'
@@ -121,7 +121,6 @@
     density="compact"
     pagination={{ page_size: 15, page_sizes: [15, 30, 100] }}
     search={{ placeholder: `Filter reactions…` }}
-    export_formats={TABLE_EXPORT_FORMATS}
     export_filename="synthesis-routes"
   />
 </div>

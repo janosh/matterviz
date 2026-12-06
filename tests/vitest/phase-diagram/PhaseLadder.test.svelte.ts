@@ -456,7 +456,7 @@ describe(`PhaseLadder`, () => {
     expect(tooltip_text(wrapper)).toContain(`≥ +209 K`)
     // the focused tick becomes the ladder's one tab stop
     expect(tick_el?.getAttribute(`tabindex`)).toBe(`0`)
-    expect(wrapper.querySelectorAll(`[tabindex="0"]`)).toHaveLength(1)
+    expect(wrapper.querySelectorAll(`svg [tabindex="0"]`)).toHaveLength(1)
     tick_el?.dispatchEvent(new FocusEvent(`blur`))
     await tick()
     expect(tooltip_text(wrapper)).toBeNull()
@@ -473,7 +473,7 @@ describe(`PhaseLadder`, () => {
     `ticks are one tab stop that arrow keys and Home/End move (window %j)`,
     async (temperature_range, steps) => {
       const wrapper = await mount_ladder({ temperature_range })
-      const stops = () => wrapper.querySelectorAll(`[tabindex="0"]`)
+      const stops = () => wrapper.querySelectorAll(`svg [tabindex="0"]`)
       expect(stops()).toHaveLength(1)
       expect(stops()[0].getAttribute(`data-tick`)).toBe(`0-0`)
       const n_ticks = wrapper.querySelectorAll(`.transition`).length
@@ -532,7 +532,7 @@ describe(`PhaseLadder`, () => {
     async (_label, props, message) => {
       const wrapper = await mount_ladder(props)
       expect(wrapper.querySelector(`.status-message.error`)?.textContent?.trim()).toBe(message)
-      expect(wrapper.querySelector(`svg`)).toBeNull()
+      expect(wrapper.querySelector(`svg`)).toBeNull() // no chart, no export button
     },
   )
 

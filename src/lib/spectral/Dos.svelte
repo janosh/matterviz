@@ -7,7 +7,7 @@
   import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.ts'
   import { plot_color } from '#lib/colors/index.ts'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { array_extent, type Vec2 } from '#lib/math.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
   import { accumulate_extent, empty_extent } from '#lib/plot/core/scales.ts'

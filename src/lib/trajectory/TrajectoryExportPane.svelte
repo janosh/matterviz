@@ -7,16 +7,20 @@
   import { track_settings } from '#lib/controls.ts'
   import type { PaneProps, PaneToggleProps } from '#lib/overlays/index.ts'
   import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
-  import type { VideoFormat } from '#lib/io/export.ts'
-  import { export_trajectory_video, is_video_export_supported } from '#lib/io/export.ts'
-  import { observe_canvas_presence } from 'svelte-widgets/figure-export'
   import {
-    ExportCancelledError,
-    FileExportState,
-    type FileExportContext,
-  } from 'svelte-widgets/browser'
+    export_trajectory_video,
+    is_video_export_supported,
+    type VideoFormat,
+  } from '#lib/trajectory/video.ts'
+  import { observe_canvas_presence } from 'svelte-widgets/figure-export'
+  import { FileExportState, type FileExportContext } from 'svelte-widgets/browser'
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import type { ExportItem, ExportSection } from '#lib/io/types.ts'
+  import {
+    figure_sources,
+    type ExportItem,
+    type ExportProps,
+    type ExportSection,
+  } from 'svelte-widgets/export'
   import { display_idx, from_display_idx } from '#lib/labels.ts'
   import TaskStatus from 'svelte-widgets/TaskStatus.svelte'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
@@ -38,7 +42,7 @@
     trajectory_export_basename,
   } from '#lib/trajectory/file-export.ts'
   import { tooltip } from 'svelte-widgets/attachments'
-  import { abortable, clamp, to_error } from 'svelte-widgets/utils'
+  import { abortable, clamp } from 'svelte-widgets/utils'
   import { getAbortSignal } from 'svelte'
   import CameraFlightPane from '#lib/scene/CameraFlightPane.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
@@ -52,10 +56,6 @@
     run,
     wrapper,
     filename = `trajectory`,
-    video_fps = $bindable(30),
-    video_width = $bindable(1920),
-    video_height = $bindable(1080),
-    bitrate_mbps = $bindable(20),
     current_step_idx = 0,
     current_structure,
     on_step_change,
@@ -65,18 +65,15 @@
     pane_props = {},
     toggle_props = {},
     ...rest
-  }: {
+  }: Omit<ExportProps, `export_filename`> & {
     export_pane_open?: boolean
     flight_pane_open?: boolean
     pin_of?: (pane: `export` | `flight`) => PanePin
     run?: TrajectoryRun
-    // Canvas wrapper for video export
+    // The viewer's root: the figure of image exports, its structure view the source of
+    // video ones
     wrapper?: HTMLDivElement
     filename?: string
-    video_fps?: number
-    video_width?: number
-    video_height?: number
-    bitrate_mbps?: number
     current_step_idx?: number
     // The displayed frame's structure, checked with the preview for disordered sites
     current_structure?: AnyStructure
@@ -103,8 +100,11 @@
     progress: number
     controller: AbortController
   } | null>(null)
-  let export_error = $state<string>()
   let flight_running = $state(false)
+  let video_fps = $state(30)
+  let video_width = $state(1920)
+  let video_height = $state(1080)
+  let bitrate_mbps = $state(20)
   let camera_flight = $state.raw<CameraFlight>()
   let run_signal: AbortSignal
   $effect(() => {
@@ -156,7 +156,10 @@
   )
 
   let canvas = $state.raw<HTMLCanvasElement | null>(null)
-  $effect(() => observe_canvas_presence(wrapper, (found) => (canvas = found)))
+  // the structure view's canvas, not one a plot paints its markers on
+  $effect(() =>
+    observe_canvas_presence(wrapper, (found) => (canvas = found), `.viewport-stage canvas`),
+  )
   const video_formats = ([`webm`, `mp4`] as const).map((format) => ({
     format,
     label: format === `webm` ? `WebM` : `MP4`,
@@ -187,27 +190,19 @@
     if (running) running.progress = (done / total) * 100
   }
 
-  // Run one export, surfacing its progress and error. The task acts through side effects (a
-  // download or a clipboard write) or returns the text to copy.
+  // Run one export under the progress bar and its cancel button. The task acts through side
+  // effects (a download) or returns the text to copy. Errors go to the pane, which shows
+  // them; a cancelled task throws its signal's reason, which the pane takes as a cancel.
   async function run_export<Result>(
     label: string,
     task: (signal: AbortSignal) => Promise<Result>,
-  ): Promise<Result | null> {
-    if (running || flight_running) return null
-    export_error = undefined
+  ): Promise<Result> {
     const controller = new AbortController()
     running = { label, progress: 0, controller }
     try {
-      const result = await task(controller.signal)
-      controller.signal.throwIfAborted()
-      return result
+      return await task(controller.signal)
     } catch (error) {
-      // a dismissed Save As dialog cancels like the cancel button does
-      if (!controller.signal.aborted && !(error instanceof ExportCancelledError)) {
-        console.error(`Trajectory ${label} export failed:`, error)
-        export_error = to_error(error).message
-      }
-      return null
+      throw controller.signal.aborted ? controller.signal.reason : error
     } finally {
       running = null
     }
@@ -236,7 +231,7 @@
     serialize: (signal: AbortSignal, filename: string) => Promise<string | Blob>,
   ): ExportItem => ({
     ...item,
-    disabled: data_export_disabled || Boolean(item.disabled_reason),
+    disabled: data_export_disabled,
     on_download: ({ filename: basename, open }) =>
       run_export(item.label, async (signal) => {
         const write = await open(`${basename}${suffix}`, mime, signal)
@@ -245,16 +240,10 @@
   })
 
   async function export_video(format: VideoFormat, context: FileExportContext) {
-    if (!run || !on_step_change || !canvas || export_frame_count === 0) {
-      export_error = !run
-        ? `No trajectory`
-        : !on_step_change
-          ? `Frame navigation unavailable`
-          : !canvas
-            ? `Canvas not ready`
-            : `Invalid frame range`
-      return
-    }
+    // the video buttons are disabled until all three exist
+    if (!run || !on_step_change || !canvas)
+      throw new Error(`The trajectory viewer is not ready for video export`)
+    const video_canvas = canvas
     const original_step = current_step_idx
     const export_run = run
     const lifetime_signal = run_signal
@@ -266,7 +255,7 @@
       const write = await context.open(output_name, `video/${format}`, signal)
       // The viewer pauses playback here, before a lazy frame read can take over.
       await on_step_change(original_step)
-      await export_trajectory_video(canvas, output_name, {
+      await export_trajectory_video(video_canvas, output_name, {
         format,
         fps: video_fps,
         total_frames: frame_count,
@@ -312,7 +301,7 @@
 
   let sections = $derived<ExportSection[]>([
     {
-      title: `Export Data`,
+      title: `Data`,
       items: [
         data_export_item(
           {
@@ -347,7 +336,7 @@
       ],
     },
     {
-      title: `Export Properties`,
+      title: `Properties`,
       items: ([`csv`, `json`] as const).map((format) =>
         data_export_item(
           {
@@ -409,6 +398,7 @@
     ...toggle_props,
     class: [`trajectory-export-toggle`, toggle_props?.class],
   }}
+  sources={figure_sources(() => wrapper)}
   {sections}
   {...rest}
 >
@@ -437,7 +427,6 @@
       />
     </div>
   {/if}
-  <StatusMessage message={export_error} type="error" class="error-message" />
 
   <h4>Export Video · AV1</h4>
 
@@ -518,7 +507,10 @@
     </div>
 
     {#if run && !canvas}
-      <StatusMessage message="Waiting for canvas..." type="warning" />
+      <StatusMessage
+        message="Video needs the structure view, which is not showing"
+        type="warning"
+      />
     {/if}
   {/if}
 </ExportPane>

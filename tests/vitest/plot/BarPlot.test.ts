@@ -776,7 +776,7 @@ describe(`BarPlot`, () => {
   // hidden series, no zero rows for categories a series lacks. export_formats narrows the
   // pane and on_export takes over saving.
   test.each([
-    [`default`, {}, [`PNG`, `SVG`, `CSV`]],
+    [`default`, {}, [`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`]],
     [`csv only + on_export`, { export_formats: [`csv`] as const }, [`CSV`]],
   ])(`CSV export lists the caller's visible series (%s)`, async (desc, props, offered) => {
     const save = vi.fn()

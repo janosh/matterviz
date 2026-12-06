@@ -4,7 +4,7 @@
   // a native popover list. Reports picks via `on_select`, shows the caller's `selected_key`.
   import { anchored_popover, close_before_removal } from 'svelte-widgets/attachments'
   import type { AxisOption as Option } from '#lib/plot/core/types.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { is_modifier_chord } from 'svelte-widgets/shortcuts'
   import type { HTMLButtonAttributes } from 'svelte/elements'
 

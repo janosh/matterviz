@@ -1,5 +1,5 @@
 import type { ShowControlsProp } from '#lib/controls.ts'
-import type { ExportProps } from '#lib/io/export.ts'
+import type { ExportProps } from 'svelte-widgets/export'
 import type { SceneControlProps } from '#lib/scene/props.svelte.ts'
 import type { HTMLAttributes } from 'svelte/elements'
 
@@ -29,7 +29,6 @@ export type SceneViewerProps<ControlName extends string, FullscreenData> = Viewe
 > &
   ExportProps & {
     controls_open?: boolean // whether the settings pane is open
-    png_dpi?: number // resolution in dots per inch of PNG exports
     // Camera, lighting and interaction options of the scene, e.g. { gizmo: false }; not the
     // scene, camera or projection the viewer binds or sets itself
     scene_controls?: Omit<SceneControlProps, `scene` | `camera` | `camera_projection`>

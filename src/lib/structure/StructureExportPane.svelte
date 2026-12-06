@@ -3,11 +3,10 @@
 
   import type { PaneProps, PaneToggleProps } from '#lib/overlays/index.ts'
   import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
-  import type { ExportSection } from '#lib/io/index.ts'
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import { export_canvas_as_png } from '#lib/io/export.ts'
+  import { figure_sources, type ExportProps, type ExportSection } from 'svelte-widgets/export'
   import { DEFAULT_PNG_DPI, observe_canvas_presence } from 'svelte-widgets/figure-export'
-  import { export_scene_as, OBJ_SAVE_AS_REASON } from '#lib/scene/index.ts'
+  import { model_export_items } from '#lib/scene/index.ts'
   import CameraFlightPane from '#lib/scene/CameraFlightPane.svelte'
   import type { AnyStructure } from '#lib/structure/index.ts'
   import type { SymmetryDataset } from '#lib/symmetry/analyze.ts'
@@ -29,13 +28,14 @@
     on_reset_prediction_surfaces,
     wrapper = undefined,
     scene = undefined,
-    image_canvas = undefined,
-    image_filename = undefined,
+    export_formats,
+    export_filename,
+    on_export,
     enable_3d_export = true,
     png_dpi = $bindable(DEFAULT_PNG_DPI),
     pane_props = {},
     toggle_props = {},
-  }: {
+  }: ExportProps & {
     export_pane_open?: boolean
     flight_pane_open?: boolean
     pin_of?: (pane: `export` | `flight`) => PanePin
@@ -50,51 +50,44 @@
     on_reset_prediction_surfaces?: () => void
     wrapper?: HTMLDivElement
     scene?: Scene
-    image_canvas?: HTMLCanvasElement
-    image_filename?: string
     enable_3d_export?: boolean
     png_dpi?: number
     pane_props?: PaneProps
     toggle_props?: PaneToggleProps
   } = $props()
   const export_state = new FileExportState(
-    () => image_filename ?? exports.create_structure_filename(structure),
+    () => export_filename ?? exports.create_structure_filename(structure),
   )
-
-  const model_3d_formats = [
-    {
-      label: `GLB`,
-      format: `glb`,
-      hint: `Export as GLB (binary GLTF) - preserves element colors and materials, ideal for visualization in Blender, Unity, web viewers`,
-    },
-    {
-      label: `OBJ`,
-      format: `obj`,
-      hint: `Export as OBJ (Wavefront Object) - widely supported 3D format with material references, works in most 3D applications`,
-    },
-  ] as const
 
   let wrapper_canvas = $state.raw<HTMLCanvasElement | null>(null)
   let flight_running = $state(false)
 
-  $effect(() => observe_canvas_presence(wrapper, (found) => (wrapper_canvas = found)))
-  let has_canvas = $derived(Boolean(image_canvas || wrapper_canvas))
+  // the first 3D view's canvas, not one in the viewer's children (a plot's marker canvas)
+  $effect(() =>
+    observe_canvas_presence(
+      wrapper,
+      (found) => (wrapper_canvas = found),
+      `.viewport-stage canvas`,
+    ),
+  )
 
-  // Set by a failed export; cleared with the prediction it is about (a cleared or replaced one
-  // has no Prediction section left whose next export would reset it)
-  let prediction_error = $derived.by(() => {
-    void prediction
-    return ``
-  })
+  // a throw shows as the pane's error, for the download and the copy alike
   function prediction_text(): string | null {
-    prediction_error = ``
     try {
       return prediction ? prediction_to_json(prediction) : null
     } catch (error) {
-      prediction_error = `Export failed: ${String(error)}. Correct the prediction metadata and retry.`
-      return null
+      throw new Error(
+        `Export failed: ${String(error)}. Correct the prediction metadata and retry.`,
+        { cause: error },
+      )
     }
   }
+  // that error is about the prediction it failed on: it goes when the prediction does (a
+  // cleared one has no Prediction section left whose next export would reset it)
+  $effect(() => {
+    void prediction
+    export_state.error = ``
+  })
 
   // Only while open: reading a numeric frame's sites builds its Site records
   const show_xyz_note = $derived(
@@ -127,14 +120,13 @@
         ]
       : []),
     {
-      title: `Export as text`,
+      title: `Data`,
       items: Object.values(exports.STRUCT_TEXT_FORMATS).map(
         ({ label, hint, to_str, ext, mime, unavailable_reason }) => {
           const disabled_reason = unavailable_reason(structure, sym_data)
           return {
             label,
             hint,
-            disabled: Boolean(disabled_reason),
             disabled_reason,
             on_download: async ({ filename, open }: FileExportContext) => {
               if (structure)
@@ -147,42 +139,16 @@
         },
       ),
     },
-    {
-      title: `Export as image`,
-      items: [
-        {
-          label: `PNG`,
-          disabled: !has_canvas,
-          disabled_reason: has_canvas ? undefined : `Waiting for the 3D view to render`,
-          show_dpi: true,
-          on_download: (context: FileExportContext) => {
-            const canvas = image_canvas ?? wrapper?.querySelector(`canvas`)
-            if (!canvas) throw new Error(`Canvas element not found for PNG export`)
-            return export_canvas_as_png(canvas, context.filename, png_dpi, context)
-          },
-        },
-      ],
-    },
     ...(enable_3d_export
       ? [
           {
-            title: `Export as 3D model`,
-            items: model_3d_formats.map(({ label, format, hint }) => ({
-              label,
-              hint,
-              save_as_reason: format === `obj` ? OBJ_SAVE_AS_REASON : undefined,
-              disabled: !scene,
-              disabled_reason: scene ? undefined : `Waiting for the 3D view to render`,
-              on_download: (context: FileExportContext) =>
-                scene && export_scene_as(scene, format, context.filename, context),
-            })),
+            title: `3D model`,
+            items: model_export_items(() => scene, [`glb`, `obj`], Boolean(scene)),
           },
         ]
       : []),
   ])
 </script>
-
-{#if prediction_error}<p role="alert">{prediction_error}</p>{/if}
 
 <ExportPane
   state={export_state}
@@ -190,6 +156,9 @@
   bind:export_pane_open
   pin={pin_of?.(`export`)}
   bind:png_dpi
+  sources={figure_sources(() => wrapper)}
+  {export_formats}
+  {on_export}
   sections={export_pane_open ? sections : []}
   {pane_props}
   toggle_props={{
@@ -234,7 +203,7 @@
     pin={pin_of?.(`flight`)}
     canvas={wrapper_canvas}
     source_key={series_key}
-    filename={image_filename ?? `structure`}
+    filename={export_filename ?? `structure`}
     bind:busy={flight_running}
     disabled={export_state.busy}
     class_prefix="structure-flight"

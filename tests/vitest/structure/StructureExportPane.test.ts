@@ -1,13 +1,13 @@
 import type { AnyStructure } from '#lib'
-import { Check, Copy } from 'svelte-widgets/icons'
 import app_css from '#lib/app.css?inline'
-import { export_canvas_as_png, renderer_registry, scene_registry } from '#lib/io/export.ts'
+import { renderer_registry, scene_registry } from '#lib/scene/capture.ts'
+import { export_figure } from 'svelte-widgets/figure-export'
 import type { CameraFlight } from '#lib/scene/camera-flight.ts'
 import {
   camera_flight_registry,
   create_camera_flight_controller,
 } from '#lib/scene/camera-flight.ts'
-import { export_scene_as } from '#lib/scene/export.ts'
+import { OBJ_SAVE_AS_REASON } from '#lib/scene/export.ts'
 import StructureExportPane from '#lib/structure/StructureExportPane.svelte'
 import * as export_funcs from '#lib/structure/export.ts'
 import { mount, tick, type ComponentProps } from 'svelte'
@@ -51,13 +51,10 @@ vi.mock(`#lib/structure/export.ts`, async (import_original) => {
   }
 })
 
-vi.mock(`#lib/io/export.ts`, async (importOriginal) => ({
+// happy-dom lays nothing out: the drawing is svelte-widgets', here only what it is asked for
+vi.mock(`svelte-widgets/figure-export`, async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  export_canvas_as_png: vi.fn(),
-}))
-vi.mock(`#lib/scene/export.ts`, () => ({
-  export_scene_as: vi.fn(() => Promise.resolve()),
-  OBJ_SAVE_AS_REASON: `OBJ writes two files`,
+  export_figure: vi.fn(async () => new Blob([`png`], { type: `image/png` })),
 }))
 
 describe(`StructureExportPane`, () => {
@@ -65,7 +62,10 @@ describe(`StructureExportPane`, () => {
   const mock_scene = new Scene()
 
   beforeEach(() => {
-    wrapper_div = document.createElement(`div`)
+    // the viewer's 3D stage: the camera flight drives the canvas inside it
+    wrapper_div = Object.assign(document.createElement(`div`), {
+      className: `viewport-stage`,
+    })
     wrapper_div.append(document.createElement(`canvas`))
     document.body.append(wrapper_div)
   })
@@ -80,7 +80,11 @@ describe(`StructureExportPane`, () => {
 
   test(`text export actions and camera planning share the export pane`, async () => {
     const validate = vi.spyOn(export_funcs.STRUCT_TEXT_FORMATS.xyz, `unavailable_reason`)
-    mount_pane({ structure: simple_structure, export_pane_open: false })
+    mount_pane({
+      structure: simple_structure,
+      export_pane_open: false,
+      export_filename: `my-crystal`,
+    })
     expect(validate).not.toHaveBeenCalled()
     expect(document.querySelector(`.export-item`)).toBeNull()
     const flight_anchor = doc_query<HTMLButtonElement>(`.structure-flight-toggle`)
@@ -104,6 +108,9 @@ describe(`StructureExportPane`, () => {
     launch_flight?.click()
     await tick()
     expect(document.querySelector(`.export-pane.viewer-pane-open`)).toBeNull()
+    // the flight's files are named like the viewer's other exports
+    const path_name = `.structure-flight-pane details.files input[title^="Base file name"]`
+    expect(doc_query<HTMLInputElement>(path_name).value).toBe(`my-crystal-camera`)
     doc_query<HTMLButtonElement>(
       `.structure-flight-pane.viewer-pane-open footer button`,
     ).click()
@@ -161,34 +168,15 @@ describe(`StructureExportPane`, () => {
     })
   })
 
-  test(`shows checkmark feedback after successful copy`, async () => {
-    vi.useFakeTimers()
-    mount_pane({ structure: simple_structure })
-    const copy_btn = get_button(`Copy JSON`)
-    // the button's icon: Copy, Check while the copy is confirmed, then Copy again
-    const icon_path = () => copy_btn.querySelector(`path`)?.getAttribute(`d`)
-    expect(icon_path()).toBe(Copy.d)
-    copy_btn.dispatchEvent(new Event(`click`, { bubbles: true }))
-    await vi.waitFor(() => expect(icon_path()).toBe(Check.d))
-    vi.advanceTimersByTime(1000)
-    await vi.waitFor(() => expect(icon_path()).toBe(Copy.d))
-    vi.useRealTimers()
-  })
-
-  test(`PNG DPI input seeds the download title and updates it on edit`, async () => {
+  // the viewer's png_dpi (which a notebook widget drives) reaches the pane's DPI field
+  test(`png_dpi seeds the pane's DPI`, () => {
     mount_pane({ structure: simple_structure, wrapper: wrapper_div, png_dpi: 150 })
-    const dpi_input = doc_query<HTMLInputElement>(
-      `input[type="number"][title*="dots per inch"]`,
+    expect(doc_query<HTMLInputElement>(`label[title*="dots per inch"] input`).value).toBe(
+      `150`,
     )
-    expect(dpi_input.value).toBe(`150`)
-    expect(get_button(`PNG`).title).toContain(`(150 DPI)`)
-    // editing the DPI updates the download button's title
-    set_input(dpi_input, `200`)
-    await tick()
-    expect(get_button(`PNG`).title).toContain(`(200 DPI)`)
   })
 
-  test(`PNG and camera flight share canvas readiness and one observer`, async () => {
+  test(`camera flight waits for the scene canvas through one observer`, async () => {
     wrapper_div.innerHTML = ``
     const style = document.createElement(`style`)
     style.textContent = app_css
@@ -204,16 +192,14 @@ describe(`StructureExportPane`, () => {
     const flight_styles = getComputedStyle(doc_query(`.camera-flight`))
     expect(export_styles.fontSize).toBe(`12px`)
     expect(flight_styles.fontSize).toBe(export_styles.fontSize)
-    const disabled_buttons = () => [
-      get_button(`PNG`).disabled,
-      doc_query<HTMLButtonElement>(`.camera-flight .actions button`).disabled,
-    ]
+    const flight_disabled = () =>
+      doc_query<HTMLButtonElement>(`.camera-flight .actions button`).disabled
     expect(observe.mock.calls.filter(([target]) => target === wrapper_div)).toHaveLength(1)
-    expect(disabled_buttons()).toEqual([true, true])
+    expect(flight_disabled()).toBe(true)
     wrapper_div.append(document.createElement(`canvas`))
-    await vi.waitFor(() => expect(disabled_buttons()).toEqual([false, false]))
+    await vi.waitFor(() => expect(flight_disabled()).toBe(false))
     wrapper_div.innerHTML = ``
-    await vi.waitFor(() => expect(disabled_buttons()).toEqual([true, true]))
+    await vi.waitFor(() => expect(flight_disabled()).toBe(true))
   })
 
   // a trajectory's frames replace the structure under one series key: only a new series
@@ -295,48 +281,43 @@ describe(`StructureExportPane`, () => {
     expect(controller.capture()).toEqual(inspected)
   })
 
-  test(`slice export uses its explicit canvas and hides 3D formats`, async () => {
-    const slice_canvas = document.createElement(`canvas`)
+  test(`slice export names files after the slice and hides 3D formats`, async () => {
+    const on_export = vi.fn()
     mount_pane({
       structure: simple_structure,
       wrapper: wrapper_div,
-      image_canvas: slice_canvas,
-      image_filename: `charge-density-slice`,
+      export_filename: `charge-density-slice`,
       enable_3d_export: false,
+      on_export,
     })
     get_button(`PNG`).click()
     await vi.waitFor(() => {
-      expect(export_canvas_as_png).toHaveBeenCalledWith(
-        slice_canvas,
-        `charge-density-slice`,
-        144,
-        expect.objectContaining({ destination: `downloads`, open: expect.any(Function) }),
+      expect(on_export).toHaveBeenCalledExactlyOnceWith(
+        `png`,
+        expect.objectContaining({ filename: `charge-density-slice`, png_dpi: 144 }),
       )
     })
-    expect(document.body.textContent).not.toContain(`Export as 3D model`)
+    expect(document.body.textContent).not.toContain(`3D model`)
     expect(document.body.textContent).not.toContain(`Plan camera flight`)
     expect(document.querySelector(`.structure-flight-toggle`)).toBeNull()
   })
 
-  test.each([`glb`, `obj`] as const)(
-    `%s 3D export hands the scene to export_scene_as`,
-    async (format) => {
-      vi.mocked(export_scene_as).mockClear()
-      mount_pane({ structure: simple_structure, scene: mock_scene })
-      const download_btn = get_button(`Download ${format.toUpperCase()}`)
-      expect(download_btn.disabled).toBe(false)
-      download_btn.dispatchEvent(new Event(`click`, { bubbles: true }))
-      await vi.waitFor(() =>
-        expect(export_scene_as).toHaveBeenCalledWith(
-          mock_scene,
-          format,
-          `structure-basename`,
-          expect.objectContaining({ destination: `downloads`, open: expect.any(Function) }),
-        ),
-      )
-      expect(export_funcs.create_structure_filename).toHaveBeenCalledWith(simple_structure)
-    },
-  )
+  // the scene's model files (OBJ with its material file) under the structure's name
+  test.each([
+    [`glb`, [`structure-basename.glb`]],
+    [`obj`, [`structure-basename.obj`, `structure-basename.mtl`]],
+  ] as const)(`%s 3D export saves the scene as %j`, async (format, filenames) => {
+    mount_pane({ structure: simple_structure, scene: mock_scene })
+    const download_btn = get_button(`Download ${format.toUpperCase()}`)
+    expect(download_btn.disabled).toBe(false)
+    download_btn.dispatchEvent(new Event(`click`, { bubbles: true }))
+    await vi.waitFor(() =>
+      expect(new Set(download.mock.calls.map(([, filename]) => filename))).toEqual(
+        new Set(filenames),
+      ),
+    )
+    expect(export_funcs.create_structure_filename).toHaveBeenCalledWith(simple_structure)
+  })
 
   test(`3D export buttons are disabled without scene`, () => {
     mount_pane({ structure: simple_structure, scene: undefined })
@@ -357,7 +338,7 @@ describe(`StructureExportPane`, () => {
     await tick()
     const obj_btn = get_button(`Download OBJ`)
     expect(obj_btn.disabled).toBe(true)
-    expect(obj_btn.title).toBe(`Download OBJ — OBJ writes two files`)
+    expect(obj_btn.title).toBe(`Download OBJ — ${OBJ_SAVE_AS_REASON}`)
     expect(get_button(`Download GLB`).disabled).toBe(false)
   })
 
@@ -456,7 +437,7 @@ describe(`StructureExportPane`, () => {
   test.each([
     { desc: `explicit dpi`, props: { png_dpi: 200 } },
     { desc: `default dpi (144 = 2x)`, props: {} },
-  ])(`PNG export button invokes export_canvas_as_png with $desc`, async ({ props }) => {
+  ])(`PNG export draws the whole viewer with $desc`, async ({ props }) => {
     mount_pane({
       structure: simple_structure,
       wrapper: wrapper_div,
@@ -467,12 +448,12 @@ describe(`StructureExportPane`, () => {
     await vi.waitFor(() => expect(png_btn.disabled).toBe(false))
     png_btn.dispatchEvent(new Event(`click`, { bubbles: true }))
     await vi.waitFor(() => {
-      expect(export_canvas_as_png).toHaveBeenCalledWith(
-        wrapper_div.querySelector(`canvas`),
-        `structure-basename`,
-        props.png_dpi ?? 144,
-        expect.objectContaining({ destination: `downloads`, open: expect.any(Function) }),
-      )
+      // the viewer's root, not its canvas: legends and labels over the scene are in the image
+      expect(export_figure).toHaveBeenCalledExactlyOnceWith(wrapper_div, {
+        format: `png`,
+        dpi: props.png_dpi ?? 144,
+        background: undefined,
+      })
     })
   })
 })
@@ -495,8 +476,10 @@ test(`prediction export reports invalid metadata in the pane until the predictio
     },
   })
   doc_query<HTMLButtonElement>(`button[title="Download Export prediction"]`).click()
-  await tick()
-  expect(doc_query(`[role="alert"]`).textContent).toContain(`provenance.settings.invalid`)
+  vi.spyOn(console, `error`).mockImplementation(() => {})
+  await vi.waitFor(() =>
+    expect(doc_query(`[role="alert"]`).textContent).toContain(`provenance.settings.invalid`),
+  )
   expect(doc_query(`[role="alert"]`).textContent).toContain(`retry`)
   // clearing it removes the section whose next export would have reset the alert
   prediction.set(undefined)

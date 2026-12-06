@@ -6,12 +6,12 @@
   import { is_finite_number } from '#lib/utils.ts'
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
-  import type { ExportSources } from '#lib/io/export.ts'
+  import type { ExportSources } from 'svelte-widgets/export'
   import { accumulate_error_extent, error_bar_path } from '#lib/plot/core/error-bars.ts'
   import { csv_source, series_to_csv_rows } from '#lib/plot/core/utils/chart-export.ts'
   import { plot_color, resolve_computed_color } from '#lib/colors/index.ts'
   import { format_value, format_value_or_num } from '#lib/labels.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { partition_point, type Point2D, type Vec2 } from '#lib/math.ts'
   import {
     type BasePlotProps,

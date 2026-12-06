@@ -9,8 +9,12 @@
   import TemperatureSlider from '#lib/convex-hull/TemperatureSlider.svelte'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import Spinner from 'svelte-widgets/Spinner.svelte'
-  import type { ExportSection } from '#lib/io/index.ts'
-  import { json_source, type ExportSources } from '#lib/io/export.ts'
+  import {
+    figure_sources,
+    json_source,
+    type ExportSection,
+    type ExportSources,
+  } from 'svelte-widgets/export'
   import ExportPane from '#lib/io/ExportPane.svelte'
   import { ViewerChrome } from '#lib/layout/index.ts'
   import LiveMessage from 'svelte-widgets/LiveMessage.svelte'
@@ -59,13 +63,7 @@
     domain_formula_text,
     highlight_key_of,
   } from './controls-state.svelte.ts'
-  import {
-    chempot_png_blob,
-    chempot_svg_string,
-    export_glb_file,
-    get_view_settings,
-    occlude_tick_labels,
-  } from './export.ts'
+  import { export_glb_file, get_view_settings, occlude_tick_labels } from './export.ts'
   import type { VisibleDomainLabel } from './compute.ts'
   import {
     assign_faces_to_domains,
@@ -113,6 +111,9 @@
     hover_info = $bindable(null),
     highlighted_formula = null,
     tooltip,
+    export_formats,
+    export_filename,
+    on_export,
   }: ChemPotDiagramProps & {
     show_controls?: ShowControlsProp<
       `controls` | `fullscreen` | `export-pane` | `formulas` | `slice`
@@ -941,22 +942,13 @@
   })
 
   const export_sources: ExportSources = {
-    png: (png_dpi) => chempot_png_blob(wrapper, png_dpi),
-    svg: () => chempot_svg_string(wrapper, current_view_settings()),
+    ...figure_sources(() => wrapper),
     json: json_source(export_json_payload),
   }
   const export_sections: ExportSection[] = [
     {
-      title: `Extras`,
+      title: `3D model`,
       items: [
-        {
-          label: `View`,
-          hint: `Camera and display settings as JSON`,
-          on_download: async ({ filename, open }) =>
-            (await open(`${filename}-view.json`, `application/json`))(
-              JSON.stringify(current_view_settings(), null, 2),
-            ),
-        },
         {
           label: `GLB`,
           on_download: (context) =>
@@ -1045,6 +1037,7 @@
   bind:this={wrapper}
   bind:clientWidth={container_width}
   bind:clientHeight={container_height}
+  data-export-backdrop
   class={['chempot-diagram-3d', { fullscreen }]}
   style="width: {fullscreen ? `100vw` : `100%`}; height: {fullscreen
     ? `100vh`
@@ -1074,7 +1067,9 @@
   >
     {#if controls_config.visible(`export-pane`)}
       <ExportPane
-        filename={export_basename}
+        filename={export_filename ?? export_basename}
+        {export_formats}
+        {on_export}
         bind:export_pane_open={export_pane.get, export_pane.set}
         sources={export_sources}
         sections={export_sections}

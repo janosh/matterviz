@@ -57,21 +57,21 @@ import { rgb } from 'd3-color'
 import { DEFAULT_CUTAWAY } from '#lib/structure/cutaway.ts'
 import type { AtomColorField } from '#lib/structure/atom-color-field.ts'
 import {
-  fire,
   assertHoverScopedShortcut,
   bind_props,
-  mock_parse_worker,
   create_drop_event,
   deferred_fetch_responses,
   doc_query,
   expect_shortcuts_in_pane,
+  fire,
   keydown,
   mock_fullscreen,
+  mock_parse_worker,
   mouse,
   press_window_key,
-  trigger_resize_observer,
   resize_element,
   set_input,
+  trigger_resize_observer,
 } from '../setup.ts'
 import {
   BAD_ROW_CIF,
@@ -1857,7 +1857,14 @@ test(`switches a volumetric structure between shared 3D and slice views`, async 
   expect(document.querySelector(`[data-testid="volume-slice"]`)).toBeNull()
   await select_structure_layout(`2D cross-section`)
   expect(props.display_mode).toBe(`slice`)
-  expect(document.querySelector(`[data-testid="volume-slice"]`)).toBeInstanceOf(HTMLElement)
+  // the viewer's export covers the slice, which shows no export button of its own, and
+  // names its files after the sliced volume
+  expect(doc_query(`[data-testid="volume-slice"]`).querySelector(`.export-toggle`)).toBeNull()
+  const export_toggle = doc_query(`button.structure-export-toggle`)
+  await fire(export_toggle)
+  const name_input = `input[title^="Base file name"]`
+  expect(doc_query<HTMLInputElement>(name_input).value).toBe(`Charge-density-slice`)
+  await fire(export_toggle)
   expect(document.querySelector(`button[title="Measure / Edit"]`)).toBeNull()
   set_aria_input(`Slice position on canvas`, `0.75`)
   await tick()
@@ -1997,7 +2004,7 @@ test(`window keydown shortcuts are scoped to the hovered viewer`, async () => {
   expect(doc_query(`.structure-info-toggle`).style.boxShadow).toBe(``)
 })
 
-// hiding the info pane's control also drops its `i` shortcut
+// hiding the info pane's control also drops its `i` shortcut, and no formats the export pane
 test(`show_controls hidden info-pane disables the i shortcut`, async () => {
   const state = $state({ active_pane: null as StructurePane | null })
   const props = { structure, show_controls: { hidden: [`info-pane` as const] } }
@@ -2005,6 +2012,8 @@ test(`show_controls hidden info-pane disables the i shortcut`, async () => {
   await fire(doc_query(`.structure`), keydown(`i`))
   expect(state.active_pane).toBeNull()
   expect(document.querySelector(`.structure-info-toggle`)).toBeNull()
+  await mount_settled({ structure, export_formats: [] })
+  expect(document.querySelectorAll(`.structure-export-toggle`)).toHaveLength(1)
 })
 
 // Each layer key flips its layer off then back on, restoring the mode it had (polyhedra's
@@ -2910,7 +2919,7 @@ test(`export, flight and controls panes exclude each other unless pinned, keepin
   const toggle_pane = async (pane: `export` | `controls` | `flight`): Promise<void> => {
     await fire(doc_query(`.structure-${pane}-toggle`))
   }
-  const dpi_selector = `input[type="number"][title*="dots per inch"]`
+  const dpi_selector = `label[title*="dots per inch"] input`
   await toggle_pane(`export`)
   expect(props.active_pane).toBe(`export`)
   const dpi_input = doc_query<HTMLInputElement>(dpi_selector)

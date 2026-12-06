@@ -2,7 +2,6 @@
   import { InformationOutline } from 'svelte-widgets/icons'
   import { format_num } from 'svelte-widgets/format'
   import type { MaterialSource } from '#lib/file-viewer/open.ts'
-  import { DEFAULT_PNG_DPI } from 'svelte-widgets/figure-export'
   import { normalize_show_controls } from '#lib/controls.ts'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import type { Spinner } from 'svelte-widgets'
@@ -35,7 +34,7 @@
   import { type ComponentProps, type Snippet, untrack } from 'svelte'
   import type { Camera, Scene } from 'three/webgpu'
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import { canvas_sources, json_source } from '#lib/io/export.ts'
+  import { figure_sources, json_source } from 'svelte-widgets/export'
   import BrillouinZoneControls from './BrillouinZoneControls.svelte'
   import BrillouinZoneScene from './BrillouinZoneScene.svelte'
   import BrillouinZoneTooltip from './BrillouinZoneTooltip.svelte'
@@ -109,7 +108,6 @@
     hovered = $bindable(false),
     dragover = $bindable(false),
     allow_file_drop = true,
-    png_dpi = $bindable(DEFAULT_PNG_DPI),
     export_formats,
     export_filename,
     on_export,
@@ -197,6 +195,8 @@
       // Called with the data of the hovered zone point or k-path point, or null when the pointer leaves.
       on_point_hover?: (data: BZHoverData | null) => void
     } = $props()
+  // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
+  let root = $state<HTMLDivElement>()
 
   let export_pane_open = $state(false)
   let current_filename = $state<string | undefined>(undefined)
@@ -413,9 +413,10 @@
     return cards
   })
 
-  // PNG re-renders the scene at the export DPI; JSON holds the zone and its reciprocal lattice
+  // Images of the view (the scene re-rendered at the export DPI under its labels); JSON holds
+  // the zone and its reciprocal lattice
   const export_sources = $derived({
-    ...canvas_sources(() => wrapper?.querySelector(`canvas`)),
+    ...figure_sources(() => root),
     ...(zone && {
       json: json_source(() => {
         const { order, volume, vertices, faces, edges, k_lattice: recip } = zone
@@ -430,7 +431,7 @@
       if (!controls_config.visible(`info-pane`)) return false // leaves the key to the host
       info_pane_open = !info_pane_open
     },
-    r: () => reset_scene_cameras(wrapper),
+    r: () => reset_scene_cameras(root),
     Escape: pin.unpin,
   }))
   const key_walk = key_walk_root() // the zone's faces, by keyboard (see KeyWalk)
@@ -443,7 +444,8 @@
   role="application"
   tabindex="0"
   aria-label="Brillouin zone viewer"
-  bind:this={wrapper}
+  bind:this={() => root, (node) => (wrapper = root = node)}
+  data-export-backdrop
   bind:clientWidth={width}
   bind:clientHeight={height}
   {...rest}
@@ -476,7 +478,7 @@
       {controls_config}
       filename={current_filename}
       bind:fullscreen
-      {wrapper}
+      wrapper={root}
       fullscreen_bg_css_var="--bz-bg-fullscreen"
       on_fullscreen_change={(value) =>
         on_fullscreen_change?.({ structure, bz_data: zone, bz_order, fullscreen: value })}
@@ -494,12 +496,11 @@
         </ViewerPane>
       {/if}
 
-      {#if export_formats?.length !== 0 && controls_config.visible(`export-pane`)}
+      {#if controls_config.visible(`export-pane`)}
         <ExportPane
           filename={export_filename ??
             `${current_filename || `brillouin-zone`}-bz-order-${zone?.order ?? 1}`}
           bind:export_pane_open
-          bind:png_dpi
           sources={export_sources}
           {export_formats}
           {on_export}

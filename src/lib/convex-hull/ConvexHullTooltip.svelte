@@ -7,7 +7,7 @@
     get_electro_neg_formula,
   } from '#lib/composition/index.ts'
   import { element_by_symbol, type ElementSymbol } from '#lib/element/index.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { TooltipContent } from '#lib/tooltip/index.ts'
   import { type PolymorphStats, get_entry_category, is_unary_entry } from './helpers.ts'
   import type { ConvexHullTooltipProp, TooltipSnippetProps } from './index.ts'

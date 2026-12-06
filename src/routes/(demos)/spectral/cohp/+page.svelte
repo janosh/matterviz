@@ -14,7 +14,7 @@
   import { as_text, decompress_file } from '#lib/io/decompress.ts'
   import { Structure } from '#lib/structure/index.ts'
   import FilePicker from '#lib/FilePicker.svelte'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { format_num } from 'svelte-widgets/format'
   import { hover_links, join_hover_link } from '#lib/tooltip/hover-link.svelte.ts'
   import { type LobsterSample, lobster_samples } from '#site/electronic/lobster/index.ts'

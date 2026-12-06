@@ -13,7 +13,7 @@
     suggest_legend_tracks,
   } from '#lib/plot/core/decorations/tracks.ts'
   import { type FillPattern, resolve_pattern } from '#lib/plot/core/patterns.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { html_to_text } from 'svelte-widgets/utils'
   import {
     symbol as d3_symbol,

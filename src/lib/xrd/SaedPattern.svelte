@@ -6,6 +6,10 @@
   import { is_activation_key } from '#lib/plot/core/interactions.ts'
   import { create_roving_focus, ROVING_ATTR } from 'svelte-widgets/roving-focus'
   import { untrack } from 'svelte'
+  import ChartHeaderControls, {
+    EXPORT_ONLY,
+  } from '#lib/plot/core/components/ChartHeaderControls.svelte'
+  import type { ExportProps } from 'svelte-widgets/export'
   import type { HTMLAttributes } from 'svelte/elements'
   import { format_hkl, type HklFormat, type SaedPatternData, type SaedSpot } from './index.ts'
   import { laue_zone_label, saed_pattern_radius } from './saed.ts'
@@ -20,6 +24,9 @@
     margin = 28,
     hovered_spot = $bindable(null),
     selected_spot = $bindable(null),
+    export_formats,
+    export_filename = `saed-pattern`,
+    on_export,
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     // Zone-axis electron diffraction spots (with zone axis, wavelength and Laue zones) as computed for a structure.
@@ -42,7 +49,7 @@
     hovered_spot?: SaedSpot | null
     // Spot pinned by a click (or Enter/Space on a focused spot); activating it again unpins it
     selected_spot?: SaedSpot | null
-  } = $props()
+  } & ExportProps = $props()
 
   let width = $state(0)
   let height = $state(0)
@@ -122,6 +129,7 @@
   bind:clientHeight={height}
   {...rest}
   class={[`saed-pattern`, rest.class]}
+  data-export-backdrop
 >
   <svg
     bind:this={svg_element}
@@ -196,6 +204,10 @@
       message="No reflections satisfy the excitation condition down {zone_text}."
     />
   {/if}
+  <ChartHeaderControls
+    show_controls={EXPORT_ONLY}
+    export_pane={{ filename: export_filename, export_formats, on_export }}
+  />
 </div>
 
 <style>

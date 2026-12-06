@@ -740,7 +740,7 @@ describe(`BinnedScatterPlot`, () => {
         ...extra,
       }))
       await mount_plot({ series, ...density_mode(), ...unit_axes })
-      expect(await click_export(`CSV`)).toEqual([`PNG`, `SVG`, `CSV`])
+      expect(await click_export(`CSV`)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`])
       await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
       const [csv, filename, mime] = save.mock.calls[0]
       expect([filename, mime]).toEqual([`chart.csv`, `text/csv;charset=utf-8`])

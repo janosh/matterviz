@@ -13,10 +13,10 @@
   import { track_settings } from '#lib/controls.ts'
   import { symbol_map } from '#lib/labels.ts'
   import { PlotControls } from '#lib/plot/index.ts'
-  import { sanitize_html, sanitize_svg } from '#lib/sanitize.ts'
+  import { sanitize_html, sanitize_svg } from 'svelte-widgets/sanitize'
   import { ColorKey, TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
   import { tooltip as hint } from 'svelte-widgets/attachments'
-  import { json_source } from '#lib/io/export.ts'
+  import { filename_slug, json_source } from 'svelte-widgets/export'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
   import { point_in_polygon, polygon_label_point, type Vec2 } from '#lib/math.ts'
   import {
@@ -940,7 +940,7 @@
   marginal_series={[]}
   empty={!data}
   {export_sources}
-  export_filename={export_filename ?? `${pt_data?.system ?? `pt`}-phase-diagram`}
+  export_filename={export_filename ?? filename_slug(pt_data?.system ?? `pt`, `phase-diagram`)}
   {export_formats}
   {on_export}
   on_mouse_move={handle_mouse_move}

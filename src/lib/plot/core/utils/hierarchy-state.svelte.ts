@@ -2,7 +2,7 @@
 // hover/tooltip, legend muting, coloring, color-bar layout, keyboard). Each chart supplies
 // its projection via the `visible`, `node_center` and `legend_points` hooks.
 
-import { figure_sources, type ExportSources } from '#lib/io/export.ts'
+import { figure_sources, type ExportSources } from 'svelte-widgets/export'
 import { is_modifier_chord } from 'svelte-widgets/shortcuts'
 import type ColorBar from '#lib/plot/core/components/ColorBar.svelte'
 import {

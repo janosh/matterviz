@@ -20,7 +20,7 @@
   import PlotTitle from '#lib/plot/core/components/PlotTitle.svelte'
   import ZoomRect from '#lib/plot/core/components/ZoomRect.svelte'
   import type { UserContentProps } from '#lib/plot/core/types.ts'
-  import { figure_sources, type ExportProps, type ExportSources } from '#lib/io/export.ts'
+  import { figure_sources, type ExportProps, type ExportSources } from 'svelte-widgets/export'
   import { chart_export_filename } from '#lib/plot/core/utils/chart-export.ts'
   import { html_to_text } from 'svelte-widgets/utils'
   import type { Snippet } from 'svelte'
@@ -135,6 +135,9 @@
     ...rest
   }: Props = $props()
 
+  // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
+  let root = $state<HTMLDivElement>()
+
   const pan_zoom = $derived(frame.pan_zoom)
   // An explicit aria-label wins; otherwise the title, then `X label vs Y label`, then the
   // fallback. Axis labels are HTML (E<sub>F</sub>) the attribute would read out verbatim.
@@ -203,7 +206,7 @@
 />
 
 <div
-  bind:this={wrapper}
+  bind:this={() => root, (node) => (wrapper = root = node)}
   bind:clientWidth={frame.width}
   bind:clientHeight={frame.height}
   {...rest}
@@ -215,7 +218,7 @@
     <ChartHeaderControls
       {dims}
       bind:fullscreen
-      {wrapper}
+      wrapper={root}
       {css_prefix}
       {show_controls}
       {controls_toggle_props}

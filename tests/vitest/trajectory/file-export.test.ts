@@ -3,7 +3,7 @@ import type { Crystal } from '#lib/structure/index.ts'
 import app_css from '#lib/app.css?inline'
 import type { Vec3 } from '#lib/math.ts'
 import { parse_poscar, parse_xyz } from '#lib/structure/parse.ts'
-import * as io_export from '#lib/io/export.ts'
+import * as trajectory_video from '#lib/trajectory/video.ts'
 import type { TrajectoryFrame, TrajectoryMetadata } from '#lib/trajectory/index.ts'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import TrajectoryExportPane from '#lib/trajectory/TrajectoryExportPane.svelte'
@@ -32,8 +32,8 @@ import { make_crystal, with_property_rows } from '../test-fixtures.ts'
 // svelte-widgets' FileExportState, which a module mock of svelte-widgets/browser can't reach
 const download = vi.fn()
 beforeEach(() => vi.stubGlobal(`download`, download))
-vi.mock(`#lib/io/export.ts`, async (import_original) => ({
-  ...(await import_original<typeof io_export>()),
+vi.mock(`#lib/trajectory/video.ts`, async (import_original) => ({
+  ...(await import_original<typeof trajectory_video>()),
   export_trajectory_video: vi.fn().mockResolvedValue(undefined),
 }))
 
@@ -521,7 +521,7 @@ describe(`TrajectoryExportPane property export`, () => {
   afterEach(() => {
     document.body.replaceChildren()
     vi.mocked(download).mockClear()
-    vi.mocked(io_export.export_trajectory_video).mockClear()
+    vi.mocked(trajectory_video.export_trajectory_video).mockClear()
     vi.mocked(navigator.clipboard.writeText).mockClear()
     vi.unstubAllGlobals()
   })
@@ -629,8 +629,6 @@ describe(`TrajectoryExportPane property export`, () => {
       open_pane({
         run: trajectory,
         wrapper,
-        video_fps: 45,
-        video_width: 1280,
         on_step_change: can_navigate ? on_step_change : undefined,
         prepare_display_frame: can_navigate ? prepare_display_frame : undefined,
         resolve_frame,
@@ -642,17 +640,28 @@ describe(`TrajectoryExportPane property export`, () => {
         expect(styles.flexDirection).toBe(`column`)
         expect(styles.gap).toBe(`6pt`)
       }
-      await reset_section(`video settings`)
       const number_inputs = document.querySelectorAll<HTMLInputElement>(
         `.settings-section input[type="number"]`,
       )
+      set_input(number_inputs[2], `45`)
+      set_input(number_inputs[3], `1280`)
+      await tick()
+      await reset_section(`video settings`)
       // oxfmt-ignore
       expect([...number_inputs].slice(2).map((input) => input.value)).toEqual([`30`, `1920`, `1080`, `20`])
       expect(doc_query<HTMLButtonElement>(`button[aria-label="Download WebM"]`).disabled).toBe(
         true,
       )
+      // a canvas outside the structure view (a plot's markers) is not what video records
+      wrapper.append(document.createElement(`canvas`))
+      await tick()
+      expect(doc_query(`.export-info`).textContent).not.toContain(`•`)
       const canvas = document.createElement(`canvas`)
-      wrapper.append(canvas)
+      const stage = Object.assign(document.createElement(`div`), {
+        className: `viewport-stage`,
+      })
+      stage.append(canvas)
+      wrapper.append(stage)
       // the size estimate in binary units, like the bytes it divides (format_bytes)
       await vi.waitFor(() =>
         expect(doc_query(`.export-info`).textContent).toMatch(/• ~[\d.]+ KiB/),
@@ -679,10 +688,10 @@ describe(`TrajectoryExportPane property export`, () => {
           }
           await tick()
           for (const label of [`WebM`, `MP4`]) {
-            vi.mocked(io_export.export_trajectory_video).mockClear()
+            vi.mocked(trajectory_video.export_trajectory_video).mockClear()
             let captured = false
             if (idx === 0 && label === `WebM`)
-              vi.mocked(io_export.export_trajectory_video).mockImplementationOnce(
+              vi.mocked(trajectory_video.export_trajectory_video).mockImplementationOnce(
                 async (_canvas, _filename, options) => {
                   await options?.on_step?.(0)
                   captured = true
@@ -691,7 +700,7 @@ describe(`TrajectoryExportPane property export`, () => {
             const format = label.toLowerCase()
             await click(`Download ${label}`)
             await vi.waitFor(() =>
-              expect(io_export.export_trajectory_video).toHaveBeenCalledExactlyOnceWith(
+              expect(trajectory_video.export_trajectory_video).toHaveBeenCalledExactlyOnceWith(
                 replacement,
                 `run.${format}`,
                 expect.objectContaining({
@@ -738,7 +747,9 @@ describe(`TrajectoryExportPane property export`, () => {
         ? { isTypeSupported: (mime: string) => mime === supported_mime }
         : undefined,
     )
-    const wrapper = document.createElement(`div`)
+    const wrapper = Object.assign(document.createElement(`div`), {
+      className: `viewport-stage`,
+    })
     wrapper.append(document.createElement(`canvas`))
     open_pane({ run: trajectory, wrapper, on_step_change: vi.fn() })
     await tick()
@@ -775,7 +786,9 @@ describe(`TrajectoryExportPane property export`, () => {
     async (outcome, error_message) => {
       vi.stubGlobal(`MediaRecorder`, { isTypeSupported: () => true })
       const error_spy = vi.spyOn(console, `error`).mockImplementation(() => {})
-      const wrapper = document.createElement(`div`)
+      const wrapper = Object.assign(document.createElement(`div`), {
+        className: `viewport-stage`,
+      })
       wrapper.append(document.createElement(`canvas`))
       const state = fromStore(writable(trajectory))
       let current_step_idx = 2
@@ -794,7 +807,7 @@ describe(`TrajectoryExportPane property export`, () => {
         return frames[idx]
       })
       let export_signal: AbortSignal | undefined
-      vi.mocked(io_export.export_trajectory_video).mockImplementationOnce(
+      vi.mocked(trajectory_video.export_trajectory_video).mockImplementationOnce(
         async (
           _canvas,
           _filename,
@@ -803,7 +816,7 @@ describe(`TrajectoryExportPane property export`, () => {
             on_step,
             on_finish,
             on_save,
-          }: Parameters<typeof io_export.export_trajectory_video>[2] = {},
+          }: Parameters<typeof trajectory_video.export_trajectory_video>[2],
         ) => {
           export_signal = signal
           try {
@@ -839,7 +852,7 @@ describe(`TrajectoryExportPane property export`, () => {
         document.querySelector(`.export-progress [role="status"]`)?.textContent,
       ).toContain(`Exporting WEBM`)
       const export_settled = vi.fn()
-      const export_result = vi.mocked(io_export.export_trajectory_video).mock.results[0]
+      const export_result = vi.mocked(trajectory_video.export_trajectory_video).mock.results[0]
       void Promise.resolve(export_result.value).then(export_settled, export_settled)
       expect(current_step_idx).toBe(2)
       if (outcome === `cancel-read`) await click(`Cancel export`)
@@ -880,13 +893,15 @@ describe(`TrajectoryExportPane property export`, () => {
       if (outcome === `cancel-read`) expect(on_step_change).not.toHaveBeenCalledWith(0)
       if (!outcome.startsWith(`unmount`)) {
         await vi.waitFor(() => expect(document.querySelector(`.export-progress`)).toBeNull())
-        expect(document.querySelector(`.error-message`)?.textContent?.trim() ?? ``).toBe(
-          error_message,
-        )
+        expect(
+          document
+            .querySelector(`.export-destination + [role="alert"]`)
+            ?.textContent?.trim() ?? ``,
+        ).toBe(error_message)
         resolve_frame.mockImplementation(async (idx) => frames[idx])
         await click(`Download WebM`)
         await vi.waitFor(() =>
-          expect(io_export.export_trajectory_video).toHaveBeenCalledTimes(2),
+          expect(trajectory_video.export_trajectory_video).toHaveBeenCalledTimes(2),
         )
         await vi.waitFor(() => expect(document.querySelector(`.export-progress`)).toBeNull())
       }
@@ -907,7 +922,7 @@ describe(`TrajectoryExportPane property export`, () => {
       await vi.waitFor(() => expect(document.querySelector(`.export-progress`)).toBeNull())
       expect(resolve_frame).toHaveBeenCalledOnce()
       expect(download).not.toHaveBeenCalled()
-      expect(document.querySelector(`.error-message`)).toBeNull()
+      expect(document.querySelector(`.export-destination + [role="alert"]`)).toBeNull()
     },
   )
 
@@ -1007,7 +1022,10 @@ describe(`TrajectoryExportPane property export`, () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
       await tick()
     }
-    expect(document.querySelector(`.error-message`)?.textContent?.trim() ?? ``).toBe(``)
+    expect(
+      document.querySelector(`.export-destination + [role="alert"]`)?.textContent?.trim() ??
+        ``,
+    ).toBe(``)
     expect(error_spy).not.toHaveBeenCalled()
     expect(download).not.toHaveBeenCalled()
     // no frame is read before the dialog is answered

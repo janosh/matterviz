@@ -1,6 +1,6 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { wait_for_renderer, renderer_registry, scene_registry } from '#lib/io/export.ts'
+  import { wait_for_renderer, renderer_registry, scene_registry } from '#lib/scene/capture.ts'
   import { render_scene } from './lighting.ts'
   import ExportDestination from 'svelte-widgets/ExportDestination.svelte'
   import { FileExportState } from 'svelte-widgets/browser'

@@ -15,6 +15,7 @@ import { type ComponentProps, createRawSnippet, type mount, tick, unmount } from
 import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   bind_props,
+  click_export,
   create_drop_event,
   doc_query,
   pin_cycle,
@@ -291,6 +292,24 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       true,
       false,
     ])
+  })
+
+  // named for the system unless the caller names the file; the diagram's own data sits
+  // beside its image
+  test.each([
+    [undefined, `phase-diagram-Al-Cu`],
+    [`custom`, `custom`],
+  ])(`export_filename=%j exports the diagram as %s`, async (export_filename, filename) => {
+    const on_export = vi.fn()
+    await mount_diagram({ on_export, export_filename, export_pane_open: true })
+    const offered = (format: string) =>
+      document.querySelector(`[aria-label="Download ${format}"]`)
+    expect([`PNG`, `SVG`, `JSON`].filter(offered)).toEqual([`PNG`, `SVG`, `JSON`])
+    await click_export(`JSON`)
+    await vi.waitFor(() => expect(on_export).toHaveBeenCalledOnce())
+    const [format, context] = on_export.mock.calls[0]
+    expect([format, context.filename]).toEqual([`json`, filename])
+    expect(context.data).toBe(JSON.stringify(eutectic, null, 2))
   })
 
   // The area centroid of an L-shaped field lies outside it (here at x ≈ 0.31, T ≈ 373, right

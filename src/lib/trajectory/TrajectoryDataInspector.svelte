@@ -347,7 +347,11 @@
 
 <!-- The host puts the sidebar last in a `docked-sidebar-row` and mounts it only while open,
 so a closed inspector builds no tables -->
-<DockedSidebar label="data inspector" class="trajectory-data-inspector-sidebar">
+<DockedSidebar
+  label="data inspector"
+  class="trajectory-data-inspector-sidebar"
+  data-export-exclude
+>
   {#if !run}
     <StatusMessage message="No trajectory loaded" style="border: none" />
   {:else}

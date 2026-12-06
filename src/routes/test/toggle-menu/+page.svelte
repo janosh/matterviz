@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { HeatmapTable, TABLE_EXPORT_FORMATS, type Column } from '#lib/table/index.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { HeatmapTable, type Column } from '#lib/table/index.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { ColumnPicker } from 'svelte-widgets/table'
   import TestSection from '../TestSection.svelte'
   import TestStatus from '../TestStatus.svelte'
@@ -184,7 +184,6 @@
     bind:column_prefs
     show_controls="always"
     search
-    export_formats={TABLE_EXPORT_FORMATS}
     show_column_toggle
     show_row_select
     row_key="Name"

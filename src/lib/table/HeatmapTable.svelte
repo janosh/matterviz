@@ -1,9 +1,8 @@
 <script lang="ts" generics="Row extends object">
   // svelte-widgets' DataTable with heatmap cell colors: a d3 color scale per numeric column
   // (configurable per column and in the controls pane), a translucency control that keeps
-  // text readable over the page, MatterViz number formatting, sanitized HTML cells and the
-  // shared export pane. Sorting, filters, resizing, pinning, selection and the rest are
-  // DataTable's.
+  // text readable over the page, MatterViz number formatting and sanitized HTML cells.
+  // Sorting, filters, resizing, pinning, selection, export and the rest are DataTable's.
   import { format_num } from 'svelte-widgets/format'
   import type { D3InterpolateName } from '#lib/colors/index.ts'
   import type { ShowControlsProp } from '#lib/controls.ts'
@@ -18,12 +17,10 @@
     resolve_backdrop,
     resolve_css_color,
   } from '#lib/colors/index.ts'
-  import ExportPane from '#lib/io/ExportPane.svelte'
-  import type { ExportProps } from '#lib/io/export.ts'
   import { ControlPane } from '#lib/overlays/index.ts'
   import { scheme_name, with_scheme } from '#lib/plot/core/scales.ts'
   import { type ColorScale, SCALE_DEFAULTS } from '#lib/plot/core/types.ts'
-  import { sanitize_html, sanitize_html_ssr } from '#lib/sanitize.ts'
+  import { sanitize_html, sanitize_html_ssr } from 'svelte-widgets/sanitize'
   import { type Column, type ColumnPrefs, make_cell_color_scale } from '#lib/table/index.ts'
   import { html_to_text } from 'svelte-widgets/utils'
   import { onMount } from 'svelte'
@@ -52,10 +49,7 @@
     show_controls = { mode: DEFAULT_CONTROLS_MODE, hidden: [`controls`] },
     // Whether the settings controls pane is open.
     controls_open = $bindable(false),
-    export_formats = [],
-    export_filename = `table-export`,
-    on_export,
-    // Snippet rendered at the end of the controls pane, receiving the export sources.
+    // Snippet rendered at the end of the toolbar.
     controls: host_controls,
     // Active sort as a list of column id and direction entries.
     sort = $bindable([]),
@@ -84,30 +78,25 @@
     | `column_color`
     | `format_number`
     | `render_html`
-    | `export_formats`
-    | `export_filename`
-    | `on_export`
     | `show_controls`
     | `controls_props`
     | `controls_active`
-  > &
-    // Unlike charts, tables opt in to export: export_formats defaults to []
-    ExportProps & {
-      // Stable `id`s key sort, prefs and visibility; optional `key` accessor and `cell` snippet;
-      // `label` only sets the heading. Selectable tables need `row_key` (bind `selected_ids`)
-      // so replacing rows with fresh objects keeps the selection.
-      columns?: Column<Row>[]
-      show_heatmap?: boolean
-      // Heatmap cell background opacity (0–1). Fades fills through CSS color-mix() and
-      // corrects the text contrast for the faded fill over the page.
-      heatmap_opacity?: number
-      // Opaque color painted behind the table, needed for readable text on faded cells when
-      // heatmap_opacity < 1 and the host paints its own surface. Defaults to --page-bg.
-      backdrop?: string
-      // Floating toolbar visibility; defaults to hover with the settings gear hidden.
-      show_controls?: ShowControlsProp<`controls`>
-      controls_open?: boolean
-    } = $props()
+  > & {
+    // Stable `id`s key sort, prefs and visibility; optional `key` accessor and `cell` snippet;
+    // `label` only sets the heading. Selectable tables need `row_key` (bind `selected_ids`)
+    // so replacing rows with fresh objects keeps the selection.
+    columns?: Column<Row>[]
+    show_heatmap?: boolean
+    // Heatmap cell background opacity (0–1). Fades fills through CSS color-mix() and
+    // corrects the text contrast for the faded fill over the page.
+    heatmap_opacity?: number
+    // Opaque color painted behind the table, needed for readable text on faded cells when
+    // heatmap_opacity < 1 and the host paints its own surface. Defaults to --page-bg.
+    backdrop?: string
+    // Floating toolbar visibility; defaults to hover with the settings gear hidden.
+    show_controls?: ShowControlsProp<`controls`>
+    controls_open?: boolean
+  } = $props()
 
   // DOMPurify and the DOM-free SSR sanitizer can serialize equivalent markup differently.
   // Keep the hydration hash stable, then let DOMPurify replace the HTML after mounting.
@@ -232,7 +221,6 @@
   })
 
   const controls_config = $derived(normalize_show_controls(show_controls))
-  let export_pane_open = $state(false)
   const root_style = $derived(
     [
       style,
@@ -265,33 +253,9 @@
   {column_color}
   show_controls={controls_config.mode}
   controls_props={{ class: controls_config.class, style: controls_config.style }}
-  controls_active={controls_open || export_pane_open}
+  controls_active={controls_open}
 >
-  {#snippet controls({ sources })}
-    {#if export_formats.length}
-      <ExportPane
-        bind:export_pane_open
-        {sources}
-        {export_formats}
-        {on_export}
-        filename={export_filename}
-        sections={[
-          {
-            title: `Clipboard`,
-            items: [
-              {
-                label: `TSV`,
-                hint: `Tab-separated, pastes into spreadsheet columns`,
-                copy_text: sources.tsv,
-              },
-            ],
-          },
-        ]}
-        position="fixed"
-        toggle_props={{ class: `icon-btn`, title: `Export`, style: `position: static` }}
-      />
-    {/if}
-
+  {#snippet controls()}
     <ControlPane
       show_controls={controls_config.visible(`controls`)}
       bind:controls_open
@@ -371,7 +335,7 @@
       {/if}
     </ControlPane>
 
-    {@render host_controls?.({ sources })}
+    {@render host_controls?.()}
   {/snippet}
 </DataTable>
 

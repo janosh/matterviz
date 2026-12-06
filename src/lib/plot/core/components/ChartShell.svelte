@@ -24,7 +24,7 @@
   import ChartHeaderControls from '#lib/plot/core/components/ChartHeaderControls.svelte'
   import type { Dims } from '#lib/plot/core/components/ChartHeaderControls.svelte'
   import type { PaneToggleProps } from '#lib/overlays/index.ts'
-  import type { ExportProps, ExportSources } from '#lib/io/export.ts'
+  import type { ExportProps, ExportSources } from 'svelte-widgets/export'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
 
@@ -83,6 +83,9 @@
       children?: Snippet<[Dims]>
     } = $props()
 
+  // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
+  let root = $state<HTMLDivElement>()
+
   const css_vars = $derived(
     Object.entries(chart_css_defaults(css_prefix))
       .map(
@@ -95,7 +98,7 @@
 </script>
 
 <div
-  bind:this={wrapper}
+  bind:this={() => root, (node) => (wrapper = root = node)}
   bind:clientWidth={width}
   bind:clientHeight={height}
   {...rest}
@@ -106,7 +109,7 @@
     <ChartHeaderControls
       {dims}
       bind:fullscreen
-      {wrapper}
+      wrapper={root}
       {css_prefix}
       {show_controls}
       corner

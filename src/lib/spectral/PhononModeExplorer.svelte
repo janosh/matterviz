@@ -30,6 +30,8 @@
   import type { Attachment } from 'svelte/attachments'
   import { on } from 'svelte/events'
   import type { HTMLAttributes } from 'svelte/elements'
+  import ExportPane from '#lib/io/ExportPane.svelte'
+  import { figure_sources, type ExportProps } from 'svelte-widgets/export'
   import { band_point_meta, create_band_path_link } from './band-path-link.svelte.ts'
   import Bands from './Bands.svelte'
   import { frequency_unit_per_thz } from './frequency-units.ts'
@@ -92,6 +94,9 @@
     band_coloring = $bindable(null),
     mode_values,
     trajectory_props = {},
+    export_formats,
+    export_filename = `phonon-modes`,
+    on_export,
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     // Phonon modes (atoms, lattice, q-points with frequencies and eigenvectors, band path), optionally with an IR/Raman spectrum and filename.
@@ -141,7 +146,7 @@
       | `on_loop`
       | `on_controller`
     >
-  } = $props()
+  } & ExportProps = $props()
 
   let error_msg = $state<string>()
   let root = $state<HTMLDivElement>()
@@ -650,6 +655,14 @@ under its open panes -->
       {/if}
     </div>
   </ToolbarMenu>
+  <!-- each pane exports itself; this one exports the whole explorer as one figure -->
+  <ExportPane
+    sources={figure_sources(() => root)}
+    filename={export_filename}
+    {export_formats}
+    {on_export}
+    toggle_props={{ title: `Export all panes` }}
+  />
 {/snippet}
 
 <div

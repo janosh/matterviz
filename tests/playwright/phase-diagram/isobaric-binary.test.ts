@@ -63,7 +63,8 @@ test.describe(`IsobaricBinaryPhaseDiagram`, () => {
     // responsive: the SVG shrinks with the viewport
     const initial = await require_bbox(svg)
     await page.setViewportSize({ width: 500, height: 400 })
-    expect((await require_bbox(svg)).width).toBeLessThan(initial.width)
+    // the resize lands a frame or more later
+    await expect.poll(async () => (await require_bbox(svg)).width).toBeLessThan(initial.width)
   })
 
   test(`tooltip shows phase info over regions only and hides on leave; click or Enter pins it, click, Escape or Space unpins it`, async ({

@@ -964,6 +964,7 @@ describe(`export_svg`, () => {
   // render a probe widget whose component appends `nodes`, then export it
   const render_with = async (spec_extra: object, nodes: Element[]) => {
     const element = document.createElement(`div`)
+    document.body.append(element) // styles compute for attached nodes only
     WIDGETS.export_probe = { ...WIDGETS.scatter_plot, ...spec_extra }
     load_component.export_probe = async () => ({ default: () => element.append(...nodes) })
     const model = new MockModel({ widget_type: `export_probe`, series: [], _synced_keys: [] })
@@ -1011,7 +1012,10 @@ describe(`export_svg`, () => {
   test(`heatmap_matrix exports the matrix grid, not the open controls pane's grid section`, async () => {
     const pane = sized(`div`, [150, 80], sized(`div`, [140, 70]))
     pane.firstElementChild?.classList.add(`settings-section`, `grid`)
-    const matrix = sized(`div`, [300, 200])
+    // one colored cell: a figure that draws nothing is refused
+    const cell = sized(`div`, [300, 200])
+    cell.setAttribute(`style`, `background-color: rgb(1, 2, 3)`)
+    const matrix = sized(`div`, [300, 200], cell)
     matrix.classList.add(`grid`)
     const heatmap = sized(`div`, [320, 220], pane, matrix)
     heatmap.classList.add(`heatmap`)

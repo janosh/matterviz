@@ -5,7 +5,7 @@
   import { format_num } from 'svelte-widgets/format'
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { in_range, type Vec2, type Vec3 } from '#lib/math.ts'
   import type {
     AxisConfig3D,
@@ -153,7 +153,8 @@
     fullscreen?: boolean // reported in handler events, like the 2D charts
   } = $props()
 
-  // Mirrors scene/camera into bindable props and tags the canvas so export_canvas_as_png can re-render at export DPI
+  // Mirrors scene/camera into bindable props and registers the renderer its canvas
+  // re-renders through at export DPI
   bind_renderer((threlte_scene, threlte_camera) => {
     scene = threlte_scene
     camera = threlte_camera

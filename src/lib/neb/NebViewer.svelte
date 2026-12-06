@@ -14,7 +14,7 @@
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
   import { as_text, file_drop_zone } from '#lib/io/index.ts'
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import { canvas_sources, json_source, type ExportProps } from '#lib/io/export.ts'
+  import { figure_sources, json_source, type ExportProps } from 'svelte-widgets/export'
   import { csv_source } from '#lib/plot/core/utils/chart-export.ts'
   import { display_idx, parse_warnings_notice } from '#lib/labels.ts'
   import { FullscreenButton } from '#lib/layout/index.ts'
@@ -111,6 +111,8 @@
       // Called with the new state when fullscreen is toggled.
       on_fullscreen_change?: (fullscreen: boolean) => void
     } = $props()
+  // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
+  let root = $state<HTMLDivElement>()
 
   const dropped_paths = new SvelteMap<string, ReactionPath>()
   let controls_height = $state(0)
@@ -252,10 +254,11 @@
   )
 
   // === Export ===
-  // PNG of the shown image's structure view; CSV of every profiled path's energy profile on
-  // the current reaction coordinate; JSON in the native (re-loadable) reaction-path format
+  // Images of the whole viewer (the shown image's structure beside the energy profile); CSV
+  // of every profiled path's energy profile on the current reaction coordinate; JSON in the
+  // native (re-loadable) reaction-path format
   const export_sources = {
-    ...canvas_sources(() => wrapper?.querySelector(`.structure-pane canvas`)),
+    ...figure_sources(() => root),
     csv: csv_source(() => ({
       header: [`path`, `image`, `reaction_coordinate`, `energy`, `energy_rel_initial`],
       rows: profiled.flatMap(({ key, profile: { coords, energies, analysis } }) =>
@@ -301,7 +304,8 @@
   aria-label="Reaction path viewer"
   tabindex="0"
   {...rest}
-  bind:this={wrapper}
+  bind:this={() => root, (node) => (wrapper = root = node)}
+  data-export-backdrop
   class={[`neb-viewer`, rest.class]}
   {@attach drop_zone}
   {@attach keys}
@@ -354,13 +358,13 @@
         <FullscreenButton
           bind:fullscreen
           hidden={!show_toggle}
-          {wrapper}
+          wrapper={root}
           bg_css_var="--neb-bg-fullscreen"
           on_change={on_fullscreen_change}
           class="fullscreen-button"
         />
       {/if}
-      {#if export_formats?.length !== 0 && controls_config.visible(`export-pane`)}
+      {#if controls_config.visible(`export-pane`)}
         <ExportPane
           filename={export_filename}
           sources={export_sources}

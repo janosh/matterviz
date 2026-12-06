@@ -310,3 +310,8 @@ export function compute_lever_rule(
     fraction_right,
   }
 }
+
+// A diagram as re-loadable JSON. Float64Arrays are written as plain arrays (JSON would make
+// them index-keyed objects).
+export const diagram_json = (diagram: unknown): string =>
+  JSON.stringify(diagram, (_key, val) => (val instanceof Float64Array ? [...val] : val), 2)

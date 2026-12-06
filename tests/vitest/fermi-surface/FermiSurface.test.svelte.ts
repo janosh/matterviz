@@ -559,9 +559,9 @@ test(`the last surface stays up while the next grid's extracts`, async () => {
   expect(rendered).toBeUndefined()
 })
 
-// The viewer's one export pane: a PNG of the view plus the visible sheets as 3D models
+// The viewer's one export pane: images of the view plus the visible sheets as 3D models
 test.each([
-  [{}, [`PNG`, `STL`, `OBJ`, `GLB`]],
+  [{}, [`PNG`, `WebP`, `JPEG`, `SVG`, `STL`, `OBJ`, `GLB`]],
   [{ export_formats: [] }, null],
   [{ show_controls: { hidden: [`export-pane`] } }, null],
 ] as const)(`export pane with %j offers %j`, async (props, offered) => {

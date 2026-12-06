@@ -82,22 +82,3 @@ export interface TileSegment {
 // the badge text; title (default: the text) is its accessible name and hover hint, color
 // its background (default --elem-badge-bg).
 export type TileBadge = string | { text: string; title?: string; color?: string }
-
-// Paint for one kind of nucleon in a Nucleus diagram.
-export interface NucleonPaint {
-  fill?: string
-  // Sector label text color. Defaults to whichever of black/white contrasts with `fill`.
-  text?: string
-  // Suffix after the count, e.g. ` P`.
-  label?: string
-}
-
-// Paint for the element symbol drawn across the middle of a Nucleus.
-export interface SymbolPaint {
-  // Defaults to whichever of black/white contrasts with the neutron fill.
-  text?: string
-  // Halo keeping the symbol legible where it crosses the proton/neutron boundary.
-  // Defaults to a contrasting outline; pass `none` to draw the symbol unoutlined.
-  outline?: string
-  outline_width?: string
-}

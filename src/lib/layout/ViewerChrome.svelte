@@ -35,6 +35,7 @@
 
 <section
   {...rest}
+  data-export-exclude
   class={[`control-buttons`, controls_config.class, rest.class]}
   style={[rest.style, controls_config.style].filter(Boolean).join(`; `)}
 >

@@ -1,4 +1,4 @@
-import { renderer_registry, scene_registry } from '#lib/io/export.ts'
+import { renderer_registry, scene_registry } from '#lib/scene/capture.ts'
 import { camera_flight_registry } from '#lib/scene/camera-flight.ts'
 import CameraFlightPane from '#lib/scene/CameraFlightPane.svelte'
 import { mount, tick, unmount } from 'svelte'

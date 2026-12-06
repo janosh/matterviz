@@ -468,7 +468,7 @@ test(`TernaryPlot CSV export lists normalized fractions per series`, async () =>
   const on_export = vi.fn()
   const plot = await mount_ternary({ series: html_series, labels: [`A`, `B`, `C`], on_export })
   const result = await export_via_pane(on_export, `CSV`, plot)
-  expect(result.offered).toEqual([`PNG`, `SVG`, `CSV`])
+  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`])
   expect(result.filename).toBe(`ternary-A-B-C`)
   const [header, ...rows] = String(result.data).split(`\n`)
   expect(header).toBe(`series,A,B,C,color_value`)

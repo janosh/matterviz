@@ -4,7 +4,7 @@
   // forced StructureViewport to carry context-loss recovery. WebGPU has no equivalent cap, so
   // this route exists to keep that regression visible: every canvas should stay drawn.
   import type { Crystal, ElementSymbol } from '#lib'
-  import { renderer_registry } from '#lib/io/export.ts'
+  import { renderer_registry } from '#lib/scene/capture.ts'
   import { compute_lattice_params, type Matrix3x3, type Vec3 } from '#lib/math.ts'
   import type { Pbc } from '#lib/structure/index.ts'
   import Structure from '#lib/structure/Structure.svelte'

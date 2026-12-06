@@ -108,7 +108,7 @@ All 118 chemical elements with physical and chemical properties. Features column
 ```svelte example
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { element_data, HeatmapTable, TABLE_EXPORT_FORMATS } from 'matterviz'
+  import { element_data, HeatmapTable } from 'matterviz'
 
   // Get unique categories and phases for filters
   const categories = [...new Set(element_data.map((element) => element.category))].sort()
@@ -352,7 +352,6 @@ All 118 chemical elements with physical and chemical properties. Features column
   {columns}
   scroll_props={{ style: `max-height: 500px;` }}
   search
-  export_formats={TABLE_EXPORT_FORMATS}
   show_column_toggle
   show_row_select
   row_key="atomic_number"
@@ -721,7 +720,7 @@ Combines per-column filters, filtered summaries, diverging normalization, quanti
 
 ```svelte example
 <script lang="ts">
-  import { HeatmapTable, TABLE_EXPORT_FORMATS } from 'matterviz'
+  import { HeatmapTable } from 'matterviz'
 
   const rows = [
     { Material: `Fe2O3`, E_form: -8.5, MAE: 0.042, RMSE: 0.089, sigma: 1.2e-6, Tier: `oxide` },
@@ -775,7 +774,6 @@ Combines per-column filters, filtered summaries, diverging normalization, quanti
   {columns}
   {density}
   show_filters
-  export_formats={TABLE_EXPORT_FORMATS}
   summary={[`mean`, `min`, `max`]}
   keyboard_cells
   style="margin-top: 1em"

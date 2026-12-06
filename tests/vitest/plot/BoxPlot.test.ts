@@ -997,7 +997,7 @@ test(`unlabeled boxes are numbered from 1 in ticks, legend, aria-labels and CSV`
   ])
   expect(aria_labels(`g.box-series`)).toEqual([`Box 1, median 2`, `Box 2, median 5`])
   const { data, offered } = await export_via_pane(on_export, `CSV`, plot)
-  expect(offered).toEqual([`PNG`, `SVG`, `CSV`])
+  expect(offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`])
   const [header, ...rows] = String(data).split(`\n`)
   expect(header.split(`,`).slice(0, 3)).toEqual([`series`, `n`, `min`])
   expect(header.endsWith(`,outliers`)).toBe(true)
