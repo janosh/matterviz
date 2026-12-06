@@ -66,20 +66,26 @@ const find_tooltip_hit_point = async (
 }
 
 // First point on a coarse grid (centre outwards along rows) where `surface` itself is the hit
-// target, i.e. no pane, legend or label sits over it.
+// target, i.e. no pane, legend or label sits over it. The grid reaches near the edges: an open
+// export pane covers the middle 60% of a side-by-side demo's canvas both ways.
 const find_uncovered_point = async (surface: Locator): Promise<{ x: number; y: number }> => {
   const box = await require_bbox(surface, `uncovered-point surface`)
-  for (const y_frac of [0.5, 0.65, 0.35, 0.8, 0.2]) {
-    for (const x_frac of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+  const covers = new Set<string>()
+  for (const y_frac of [0.5, 0.65, 0.35, 0.8, 0.2, 0.9, 0.1]) {
+    for (const x_frac of [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9]) {
       const point = { x: box.x + box.width * x_frac, y: box.y + box.height * y_frac }
-      const is_hit = await surface.evaluate(
-        (element, { x, y }) => document.elementFromPoint(x, y) === element,
-        point,
-      )
-      if (is_hit) return point
+      const cover = await surface.evaluate((element, { x, y }) => {
+        const hit = document.elementFromPoint(x, y)
+        if (hit === element) return null
+        return `${hit?.localName}.${hit?.getAttribute(`class`)}`
+      }, point)
+      if (cover === null) return point
+      covers.add(cover)
     }
   }
-  throw new Error(`No uncovered point on surface ${JSON.stringify(box)}`)
+  throw new Error(
+    `No uncovered point on surface ${JSON.stringify(box)}, covered by ${[...covers].join(`, `)}`,
+  )
 }
 
 const expect_download_suffix = async (

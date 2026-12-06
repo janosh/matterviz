@@ -66,9 +66,15 @@ const inspect_svg = (page: Page, markup: string) =>
 // dispatched, and again if it came before hydration attached the handler.
 async function open_export_pane(page: Page, toggle: string) {
   const button = page.locator(toggle).first()
-  // demos further down a page mount as they near the viewport
+  // Demos mount as they near the viewport, so until the figure's own is in, bring the first
+  // unmounted one into view. Scrolling down blindly can pass a demo before hydration lets it
+  // notice, and it then stays unmounted above the viewport.
+  const unmounted = page.locator(`.lazy-mount > .placeholder`).first()
   await expect(async () => {
-    if (!(await button.count())) await page.evaluate(() => window.scrollBy(0, 800))
+    if (!(await button.count())) {
+      if (await unmounted.count()) await unmounted.scrollIntoViewIfNeeded()
+      else await page.evaluate(() => window.scrollBy(0, 800))
+    }
     await expect(button).toBeAttached({ timeout: 500 })
   }).toPass()
   await button.scrollIntoViewIfNeeded()
