@@ -128,7 +128,15 @@ for (const [name, route, toggle, tag, n_images, n_chart_groups] of [
     0,
     8,
   ],
-  [`a 3D viewer`, `/structure`, `.structure .export-toggle`, [`@webgl`], 1, 0],
+  // the viewer the demo page captions: the caption sits inside it but is not its figure
+  [
+    `a 3D viewer`,
+    `/structure`,
+    `.structure:has(.demo-overlay-label) .export-toggle`,
+    [`@webgl`],
+    1,
+    0,
+  ],
   // nested under a parent that re-spreads its props, which once unset the viewer's figure
   [
     `a nested 3D viewer`,
@@ -153,6 +161,9 @@ for (const [name, route, toggle, tag, n_images, n_chart_groups] of [
     expect(svg.text).not.toMatch(
       /export|download|fullscreen|file name|save to|dpi|background/i,
     )
+    // nor is the caption a demo page lays over it
+    for (const caption of await page.locator(`.demo-overlay-label`).allTextContents())
+      if (caption.trim()) expect(svg.text).not.toContain(caption.trim())
     // at the least a viewer's scene under its legend's one element (a box and two texts)
     expect(svg.drawn, `SVG marks`).toBeGreaterThan(3)
     // a GPU scene embeds as an image under its vector labels

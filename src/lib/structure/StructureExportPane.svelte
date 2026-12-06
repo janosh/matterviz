@@ -188,7 +188,7 @@
     <button
       type="button"
       disabled={export_state.busy}
-      style="display: inline-flex; align-items: center; gap: 0.5em; justify-self: start"
+      style="display: inline-flex; align-items: center; gap: 0.5em; justify-self: start; margin-top: 6pt"
       onclick={() => {
         flight_pane_open = true
         export_pane_open = false

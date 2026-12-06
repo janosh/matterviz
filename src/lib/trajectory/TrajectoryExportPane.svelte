@@ -424,6 +424,7 @@
 >
   {#snippet header()}
     <!-- Shared by the data and video exports, so it sits outside the MediaRecorder gate -->
+    <hr />
     <SettingsSection
       title="Frame Range"
       changed_keys={frame_range_settings.changed_keys}
@@ -574,11 +575,32 @@
 {/if}
 
 <style>
+  /* the frame range and video sections, set apart like the export panel's own sections */
+  h4,
+  hr {
+    margin: var(--export-panel-section-gap, 8pt) 0 0;
+    padding-top: var(--export-panel-section-gap, 8pt);
+    border: none;
+    border-top: var(
+      --export-panel-rule,
+      1px solid var(--border-color, color-mix(in srgb, currentColor 18%, transparent))
+    );
+  }
+  hr {
+    width: 100%;
+    height: 0;
+    padding-top: 0;
+    margin-bottom: 4pt;
+    background: none;
+  }
   .export-buttons {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 1ex;
+    gap: var(--export-panel-gap, 8pt 14pt);
+    button {
+      color: var(--export-panel-icon-color, var(--accent-color));
+    }
   }
   .export-progress {
     text-align: center;

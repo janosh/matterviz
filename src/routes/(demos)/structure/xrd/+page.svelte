@@ -226,7 +226,7 @@
 
 {#snippet plane_legend(planes: LatticePlane[], pinned: boolean)}
   {#if planes.length > 0}
-    <p class="demo-overlay-label">
+    <p class="demo-overlay-label" data-export-exclude>
       {#each planes as { hkl, color } (hkl.join(`,`))}
         <span style:color>({format_hkl(hkl, `compact`)})</span>
       {/each}
