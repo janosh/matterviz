@@ -81,9 +81,9 @@ function static_closure(entry: string): { files: Set<string>; packages: Set<stri
 }
 
 describe(`static import graph`, () => {
-  // the two modules every plot and table imports directly. (Plot components themselves
+  // the formula sanitizer and the export pane plots and tables import directly. (Plot components themselves
   // reach element data through unused barrel re-exports, which bundlers prune.)
-  it.each([`sanitize.ts`, `io/export.ts`])(
+  it.each([`sanitize.ts`, `io/ExportPane.svelte`])(
     `%s reaches neither three.js nor the element dataset`,
     (entry) => {
       const { files, packages } = static_closure(entry)

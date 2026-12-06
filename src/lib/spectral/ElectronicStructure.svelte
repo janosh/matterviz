@@ -46,6 +46,8 @@
   import ViewerChrome from '#lib/layout/ViewerChrome.svelte'
   import ViewerError from '#lib/layout/ViewerError.svelte'
   import { raw_file_drop_zone } from '#lib/io/file-drop.ts'
+  import ExportPane from '#lib/io/ExportPane.svelte'
+  import { figure_sources, type ExportProps } from 'svelte-widgets/export'
   import { array_extent, dot, in_range, inverse_3x3 } from '#lib/math.ts'
   import type { Matrix3x3, Vec2 } from '#lib/math.ts'
   import { SHORTCUTS } from '#lib/shortcuts.ts'
@@ -164,6 +166,9 @@
     phonon_ratio = $bindable(0.5),
     sync_rotation = $bindable(true),
     show_controls,
+    export_formats,
+    export_filename = `electronic-structure`,
+    on_export,
     fullscreen = $bindable(false),
     allow_file_drop = true,
     loading = $bindable(false),
@@ -214,7 +219,15 @@
     sync_rotation?: boolean // orbiting one scene turns the other alike
     // the viewer's row; `never` also hides the panes' own controls
     show_controls?: ShowControlsProp<
-      `panes` | `sync-rotation` | `fullscreen` | `series` | `compare` | `nav` | `step` | `fps`
+      | `panes`
+      | `sync-rotation`
+      | `export-pane`
+      | `fullscreen`
+      | `series`
+      | `compare`
+      | `nav`
+      | `step`
+      | `fps`
     >
     // True while the viewer is fullscreen.
     fullscreen?: boolean
@@ -238,7 +251,7 @@
     phonon_props?: Partial<ComponentProps<typeof BandsAndDos>>
     // Extra props for the sweep trends pane; the props this viewer links or fuses (data, fullscreen) override them.
     trends_props?: Partial<ComponentProps<typeof SweepTrends>>
-  } = $props()
+  } & ExportProps = $props()
 
   link_orbits(() => sync_rotation && !frames_differ)
 
@@ -915,6 +928,7 @@
   bind:clientWidth={viewer_width}
   role="group"
   aria-label="Electronic structure viewer"
+  data-export-backdrop
   aria-keyshortcuts={shows_fullscreen_toggle(controls_config)
     ? SHORTCUTS.fullscreen.keys
     : undefined}
@@ -1011,6 +1025,16 @@
             {/if}
           {/each}
         </ToolbarMenu>
+      {/if}
+      <!-- each pane exports itself; this one exports the whole viewer as one figure -->
+      {#if controls_config.visible(`export-pane`)}
+        <ExportPane
+          sources={figure_sources(() => wrapper)}
+          filename={export_filename}
+          {export_formats}
+          {on_export}
+          toggle_props={{ title: `Export all panes` }}
+        />
       {/if}
     </ViewerChrome>
 

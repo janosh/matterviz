@@ -51,6 +51,7 @@
 <div
   {...rest}
   class={[`vertical-slider`, rest.class]}
+  data-export-exclude
   {@attach tooltip({ content: tooltip_content })}
 >
   <label class="slider-header">{@render header(shown)}</label>

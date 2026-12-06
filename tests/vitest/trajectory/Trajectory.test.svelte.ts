@@ -915,6 +915,13 @@ describe(`controls`, () => {
       await tick()
       expect(shown(), hidden).toEqual(names.filter((name) => name !== hidden))
     }
+    // no formats, no export pane
+    props.show_controls = `always`
+    props.export_formats = []
+    await tick()
+    expect(shown(), `export_formats=[]`).toEqual(
+      names.filter((name) => name !== `export-pane`),
+    )
   })
 
   test(`hidden analysis entries leave the menu; hiding all removes the menu`, async () => {

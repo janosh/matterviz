@@ -1,8 +1,7 @@
 <script lang="ts">
   import { open_material, type MaterialSource } from '#lib/file-viewer/open.ts'
   import { DEFAULT_ISOSURFACE_SETTINGS } from '#lib/isosurface/types.ts'
-  import { canvas_to_png_blob } from '#lib/io/export.ts'
-  import { DEFAULT_PNG_DPI, set_png_dpi } from 'svelte-widgets/figure-export'
+  import { DEFAULT_PNG_DPI, export_figure } from 'svelte-widgets/figure-export'
   import { apply_structure_material, Structure } from '#lib/structure/index.ts'
   import type { AnyStructure, StructureDocument } from '#lib/structure/index.ts'
   import {
@@ -16,8 +15,8 @@
   import type { ComponentProps } from 'svelte'
 
   type StructureProps = Partial<ComponentProps<typeof Structure>>
-  const MIME_TYPES = { png: `image/png`, webp: `image/webp`, jpeg: `image/jpeg` } as const
-  type ImageFormat = keyof typeof MIME_TYPES
+  const IMAGE_FORMATS = [`png`, `webp`, `jpeg`] as const
+  type ImageFormat = (typeof IMAGE_FORMATS)[number]
   type SnapshotOptions = {
     png_dpi?: number
     format?: ImageFormat
@@ -94,37 +93,6 @@
     return transform_cell(structure, cell_type, sym_data)
   }
 
-  // The canvas is transparent (Structure paints its background in CSS), so a background is
-  // composited here; JPEG has no alpha, so it starts from white. A browser that cannot
-  // encode a type returns PNG instead, which throws rather than mislabels the file.
-  async function encode(
-    png: Blob,
-    format: ImageFormat,
-    {
-      quality,
-      png_dpi,
-      background,
-    }: { quality: number; png_dpi: number; background?: string },
-  ) {
-    const fills = [format === `jpeg` && `#ffffff`, background].filter(Boolean)
-    if (format === `png` && !fills.length) return png
-    const bitmap = await createImageBitmap(png)
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
-    const ctx = canvas.getContext(`2d`)
-    if (!ctx) throw new Error(`Canvas 2D context not available`)
-    for (const fill of fills) {
-      ctx.fillStyle = String(fill)
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-    }
-    ctx.drawImage(bitmap, 0, 0)
-    bitmap.close()
-    const blob = await canvas.convertToBlob({ type: MIME_TYPES[format], quality })
-    if (blob.type !== MIME_TYPES[format])
-      throw new Error(`This browser cannot encode ${format}`)
-    // convertToBlob drops the pHYs chunk; restore the requested DPI on a composited PNG
-    return format === `png` ? set_png_dpi(blob, png_dpi) : blob
-  }
-
   // Automation entry point for `pnpm snapshot`: open a source (a File, URL or `{ data,
   // filename }` payload), show it with the given Structure props, wait for that exact scene
   // to render, then export the canvas at `png_dpi` through the export pane's own path (a
@@ -137,7 +105,7 @@
     options: StructureProps = {},
   ) {
     const { png_dpi = DEFAULT_PNG_DPI, format = `png`, quality = 0.9 } = snapshot
-    if (!(format in MIME_TYPES)) throw new Error(`Unknown image format ${format}`)
+    if (!IMAGE_FORMATS.includes(format)) throw new Error(`Unknown image format ${format}`)
     // these show other panes or several views, not one exportable canvas
     if ((options.display_mode ?? `structure`) !== `structure` || options.multi_view)
       throw new Error(`Snapshots draw display_mode "structure" without multi_view`)
@@ -167,12 +135,13 @@
     const canvas = stage?.querySelector(`canvas`)
     const wrapper = stage?.querySelector(`[aria-label="Structure viewer"]`)
     if (!canvas || !wrapper) throw new Error(`Structure canvas not found`)
-    const png = await canvas_to_png_blob(canvas, png_dpi)
-    // resolved by the browser as Structure styled it (any CSS color, with its opacity)
+    // The canvas is transparent (Structure paints its background in CSS), so a background is
+    // painted behind it, resolved by the browser as Structure styled it (any CSS color, with
+    // its opacity); JPEG has no alpha and starts from white
     const background = options.background_color
       ? getComputedStyle(wrapper).backgroundColor
       : undefined
-    const blob = await encode(png, format, { quality, png_dpi, background })
+    const blob = await export_figure(canvas, { format, dpi: png_dpi, background, quality })
     const data_url = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader()
       reader.addEventListener(`load`, () => resolve(String(reader.result)))

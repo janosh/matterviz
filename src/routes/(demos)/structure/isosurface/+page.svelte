@@ -215,7 +215,7 @@
     message="Drop CHGCAR, AECCAR, ELFCAR, LOCPOT, PARCHG, or .cube"
   />
   {#if active_file}
-    <p class="demo-overlay-label">
+    <p class="demo-overlay-label" data-export-exclude>
       {active_file.replace(/\.gz$/, ``)}
     </p>
   {/if}

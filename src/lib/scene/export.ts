@@ -3,8 +3,11 @@
 import { AtomInstances } from '#lib/structure/atom-instances.ts'
 import { ArrowMesh } from '#lib/structure/arrow-mesh.ts'
 import { BondMesh } from '#lib/structure/bond-mesh.ts'
-import { BROWSER_DOWNLOADS, type FileDestination } from '#lib/io/export.ts'
-import type { FileExportContext } from 'svelte-widgets/browser'
+import {
+  BROWSER_DOWNLOADS,
+  type FileDestination,
+  type FileExportContext,
+} from 'svelte-widgets/browser'
 import { clamp01 } from '#lib/utils.ts'
 import { to_error } from 'svelte-widgets/utils'
 import type { InstancedMesh, Material, Object3D } from 'three/webgpu'
@@ -217,19 +220,23 @@ export function convert_instanced_meshes_to_regular<T extends Object3D>(scene: T
 }
 
 const MODEL_HINTS: Record<SceneExportFormat, string> = {
-  stl: `3D printing`,
-  obj: `Wavefront`,
-  glb: `web/AR`,
+  stl: `STL - triangle mesh without colors, the usual input of 3D printing slicers`,
+  obj: `OBJ (Wavefront Object) - widely supported 3D format with material references, works in most 3D applications`,
+  glb: `GLB (binary glTF) - preserves colors and materials, ideal for Blender, Unity, web viewers and AR`,
 }
-// Export pane items saving the model get_model returns (nothing while it has none) per format
+// Export pane items saving the model get_model returns (nothing while it has none) per
+// format, disabled with a reason while the viewer reports its 3D view is not `ready`
 export const model_export_items = (
   get_model: () => Object3D | null | undefined,
   formats: SceneExportFormat[],
+  ready = true,
 ) =>
   formats.map((format) => ({
+    format,
     label: format.toUpperCase(),
     hint: MODEL_HINTS[format],
     save_as_reason: format === `obj` ? OBJ_SAVE_AS_REASON : undefined,
+    disabled_reason: ready ? undefined : `Waiting for the 3D view to render`,
     on_download: (context: FileExportContext) => {
       const model = get_model()
       return model && export_scene_as(model, format, context.filename, context)

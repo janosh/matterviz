@@ -21,6 +21,7 @@
   import type { CarrierType, SliceShading } from './compute.ts'
   import type { BandGridData, FermiSliceData, FermiSurfaceData } from './types.ts'
   import { to_error } from 'svelte-widgets/utils'
+  import type { ExportProps } from 'svelte-widgets/export'
 
   let {
     fermi_data,
@@ -40,8 +41,11 @@
     show_legend = true,
     on_error,
     children,
+    export_formats,
+    export_filename = `fermi-slice`,
+    on_export,
     ...rest
-  }: {
+  }: ExportProps & {
     fermi_data?: FermiSurfaceData
     // the grid, mu and factor the surface was extracted with: enable band-energy shading
     band_data?: BandGridData
@@ -59,12 +63,9 @@
     band_colors?: readonly string[]
     show_legend?: boolean
     on_error?: (error: Error) => void
-    children?: Snippet<
-      [{ slice_data: FermiSliceData | null; export_svg: () => string | null }]
-    >
+    children?: Snippet<[{ slice_data: FermiSliceData | null }]>
   } & Omit<HTMLAttributes<HTMLDivElement>, `children`> = $props()
 
-  let wrapper = $state<HTMLDivElement | undefined>(undefined)
   const uid = $props.id()
   const clip_id = `fermi-slice-clip-${uid}`
 
@@ -211,13 +212,9 @@
     const coord_y = invert(scale_y, event.clientY - svg_box.top)
     hovered_k = slice_point_to_k(slice_data, coord_x, coord_y)
   }
-
-  // Returns null if SVG not found, making export failures explicit
-  const export_svg = (): string | null => wrapper?.querySelector(`svg`)?.outerHTML ?? null
 </script>
 
 <ScatterPlot
-  bind:wrapper
   {series}
   x_axis={{ ticks: [], range: [bounds.min[0], bounds.max[0]] }}
   y_axis={{ ticks: [], range: [bounds.min[1], bounds.max[1]] }}
@@ -225,7 +222,10 @@
   line_tween={{ duration: 0 }}
   display={{ x_grid: false, y_grid: false, x_zero_line: false, y_zero_line: false }}
   styles={{ show_points: false, show_lines: true }}
-  show_controls={false}
+  show_controls={{ hidden: [`controls`, `fullscreen`] }}
+  {export_formats}
+  {export_filename}
+  {on_export}
   {show_legend}
   legend={{
     draggable: false,
@@ -304,7 +304,7 @@
     {/if}
   {/snippet}
 </ScatterPlot>
-{@render children?.({ slice_data, export_svg })}
+{@render children?.({ slice_data })}
 
 <style>
   :global(.fermi-slice) {

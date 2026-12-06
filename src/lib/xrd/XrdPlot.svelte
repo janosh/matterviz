@@ -17,7 +17,7 @@
   import type { TooltipProp } from '#lib/tooltip/index.ts'
   import * as file_io from '../io/index.ts'
   import { format_value } from '#lib/labels.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { to_error } from 'svelte-widgets/utils'
   import { array_extent, array_max, type Vec2 } from '#lib/math.ts'
   import { BarPlot, ScatterPlot } from '#lib/plot/index.ts'

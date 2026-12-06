@@ -155,6 +155,7 @@
 
 <div
   {...rest}
+  data-export-exclude
   class={[`plot-tooltip`, { pinned }, rest.class]}
   style:background-color={paint?.background}
   style:color={paint?.color}

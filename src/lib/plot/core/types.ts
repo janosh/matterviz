@@ -1,4 +1,4 @@
-import type { ExportProps } from '#lib/io/export.ts'
+import type { ExportProps } from 'svelte-widgets/export'
 import type { ShowControlsProp } from '#lib/controls.ts'
 import type { PaneProps, PaneToggleProps } from '#lib/overlays/index.ts'
 import type { ShortcutScope } from '#lib/shortcuts.ts'

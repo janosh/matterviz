@@ -157,10 +157,16 @@ describe(`STL and GLB export`, () => {
       }),
     ).toBeUndefined()
     const items = model_export_items(() => model, [`stl`, `glb`])
-    expect(items.map(({ label, hint }) => [label, hint])).toEqual([
-      [`STL`, `3D printing`],
-      [`GLB`, `web/AR`],
+    expect(items.map(({ label, hint }) => [label, hint.split(` - `)[0]])).toEqual([
+      [`STL`, `STL`],
+      [`GLB`, `GLB (binary glTF)`],
     ])
+    // disabled, with the reason shown in the pane, until the viewer reports its view ready
+    expect(
+      [true, false].map(
+        (ready) => model_export_items(() => model, [`stl`], ready)[0].disabled_reason,
+      ),
+    ).toEqual([undefined, `Waiting for the 3D view to render`])
     for (const { on_download } of items)
       await on_download({ filename: `shape`, destination: `downloads`, open })
     expect(saved.size).toBe(2)

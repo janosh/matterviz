@@ -58,7 +58,7 @@
     set_url_param(`file`, fixture)
   }}
 >
-  <h3 class="demo-overlay-label">{display_filename}</h3>
+  <h3 class="demo-overlay-label" data-export-exclude>{display_filename}</h3>
 </Structure>
 
 <FilePicker files={all_files} show_category_filters style="margin-block: 2em" />

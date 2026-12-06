@@ -32,6 +32,10 @@
   import { ColorKey, type TooltipProp } from '#lib/tooltip/index.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import type { HTMLAttributes, SVGAttributes } from 'svelte/elements'
+  import ChartHeaderControls, {
+    EXPORT_ONLY,
+  } from '#lib/plot/core/components/ChartHeaderControls.svelte'
+  import type { ExportProps } from 'svelte-widgets/export'
   import type { MissingCellStyle } from '#lib/heatmap-matrix/index.ts'
   import { type ScaleContext, TableInset } from './index.ts'
   import SplitLegend from './SplitLegend.svelte'
@@ -73,6 +77,9 @@
     on_activate,
     // Keydown handler on the table, run before arrow-key tile navigation; call preventDefault() to skip navigation.
     onkeydown: on_table_keydown,
+    export_formats,
+    export_filename = `periodic-table`,
+    on_export,
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     // Props spread onto every ElementTile (e.g. show_name, symbol_style); the per-tile active, backdrop, element, href, label, segments and split_layout are set by the table.
@@ -149,7 +156,7 @@
     }>
     // Called with the element when an unlinked tile is clicked or activated by keyboard; makes tiles focusable buttons.
     on_activate?: (element: ChemicalElement) => void
-  } = $props()
+  } & ExportProps = $props()
 
   let heat_values = $derived.by(() => {
     if (Array.isArray(heatmap_values)) {
@@ -829,6 +836,11 @@
       {/if}
     </PlotTooltip>
   {/if}
+  <!-- in the empty first row left of He, clear of every tile -->
+  <ChartHeaderControls
+    show_controls={{ ...EXPORT_ONLY, style: `right: calc(100% / 18 + 4px)` }}
+    export_pane={{ filename: export_filename, export_formats, on_export }}
+  />
 </div>
 
 <style>

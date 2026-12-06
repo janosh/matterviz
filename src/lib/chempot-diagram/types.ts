@@ -1,4 +1,5 @@
 import type { PhaseData } from '#lib/convex-hull/types.ts'
+import type { ExportProps } from 'svelte-widgets/export'
 import type { Point2D, Vec2 } from '#lib/math.ts'
 import type ColorBar from '#lib/plot/core/components/ColorBar.svelte'
 import type { ColorScale, ColorScaleConfig } from '#lib/plot/core/types.ts'
@@ -122,7 +123,7 @@ export type ChemPotTooltipConfig = { detail_level?: `compact` | `detailed` }
 export type ChemPotTooltipProp = TooltipProp<ChemPotHoverInfo, ChemPotTooltipConfig>
 
 // Props shared by ChemPotDiagram and its 2D and 3D views
-export type ChemPotDiagramProps = {
+export type ChemPotDiagramProps = ExportProps & {
   // Phase entries with compositions and formation energies; their elements set the diagram axes.
   entries: PhaseData[]
   // Display and computation options: elements shown, projection_mode, color_mode, limits, temperature interpolation and more.

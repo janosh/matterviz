@@ -88,6 +88,19 @@ describe(`TrajectorySpectrumPlot`, () => {
     })
   })
 
+  // export props govern the panels and the grid exporting them all
+  it.each([
+    [undefined, true],
+    [[], false],
+  ] as const)(`export_formats=%j offers export: %s`, async (export_formats, offered) => {
+    const target = render_plot(result(), { export_formats })
+    await tick()
+    const toggles = Array.from(target.querySelectorAll(`button.export-toggle`), (toggle) =>
+      toggle.getAttribute(`aria-label`),
+    )
+    expect(toggles).toEqual(offered ? [`Export`, `Export`, `Export all panels`] : [])
+  })
+
   it(`labels velocity-only output as vibrational rather than IR`, async () => {
     const target = mount_in_test(TrajectorySpectrumPlot, { result: result(false) })
     await tick()

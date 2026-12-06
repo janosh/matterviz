@@ -3,6 +3,7 @@
   import { format_num } from 'svelte-widgets/format'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import { untrack } from 'svelte'
+  import type { ExportProps } from 'svelte-widgets/export'
   import type { HTMLAttributes } from 'svelte/elements'
   import { resolve_slice_plane, sample_plane_slice, upsample_volume } from './slice.ts'
   import { create_volume_slice_settings, type VolumeSliceSettings } from './slice-settings.ts'
@@ -12,13 +13,14 @@
   let {
     volume,
     settings = $bindable(create_volume_slice_settings()),
-    canvas = $bindable(),
+    export_formats,
+    export_filename,
+    on_export,
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     volume?: VolumetricData
     settings?: Partial<VolumeSliceSettings>
-    canvas?: HTMLCanvasElement
-  } = $props()
+  } & ExportProps = $props()
 
   let resolved_settings = $derived(create_volume_slice_settings(settings))
   let sampling_settings = $state<VolumeSliceSettings>()
@@ -88,10 +90,12 @@
       symmetric={render_settings.symmetric}
       contour_levels={render_settings.contour_levels}
       color_bar={{ title: volume?.label ?? `Value` }}
-      bind:canvas
+      {export_formats}
+      {export_filename}
+      {on_export}
     />
     {#if resolved_settings.plane_mode === `hkl`}
-      <label class="slice-position-control">
+      <label class="slice-position-control" data-export-exclude>
         <span>d = {format_num(resolved_settings.position, `.2f`)}</span>
         <input
           type="range"

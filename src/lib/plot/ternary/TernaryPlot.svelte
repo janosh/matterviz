@@ -2,7 +2,7 @@
   lang="ts"
   generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
 >
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { plot_color } from '#lib/colors/index.ts'
   import { TRIANGLE_VERTICES } from '#lib/convex-hull/barycentric-coords.ts'
@@ -35,8 +35,8 @@
   } from '#lib/plot/core/interactions.ts'
   import { filter_padding, type Sides } from '#lib/plot/core/layout.ts'
   import { observe_size } from '#lib/plot/core/utils.ts'
-  import { csv_source, export_filename } from '#lib/plot/core/utils/chart-export.ts'
-  import { figure_sources } from '#lib/io/export.ts'
+  import { csv_source } from '#lib/plot/core/utils/chart-export.ts'
+  import { figure_sources, filename_slug } from 'svelte-widgets/export'
   import { COLOR_BAR_GAP } from '#lib/plot/core/utils/hierarchy-chart.ts'
   import { roving_key } from '#lib/plot/core/utils/roving-focus.ts'
   import { create_roving_focus } from 'svelte-widgets/roving-focus'
@@ -509,7 +509,7 @@
   {controls_toggle_props}
   {header_controls}
   {export_sources}
-  export_filename={export_filename(`ternary`, labels.join(`-`))}
+  export_filename={filename_slug(`ternary`, ...labels)}
   {children}
   {live_message}
   {...rest}

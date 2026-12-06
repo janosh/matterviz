@@ -402,7 +402,7 @@ describe(`ScatterPlot`, () => {
       { x: [3], y: [30], metadata: { label: `from meta` } },
     ]
     await mount_sized_scatter_plot({ series })
-    expect(await click_export(`CSV`)).toEqual([`PNG`, `SVG`, `CSV`])
+    expect(await click_export(`CSV`)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`])
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
     const [csv] = save.mock.calls[0]
     expect(csv).toContain(`Series 2,2,20`)

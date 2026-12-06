@@ -86,7 +86,7 @@
 
   {#if heterostructure}
     <Structure structure={heterostructure} bind:atom_color_config>
-      <p class="demo-overlay-label">
+      <p class="demo-overlay-label" data-export-exclude>
         {bulks.film.value} on {bulks.substrate.value}, {heterostructure.sites.length} atoms
       </p>
     </Structure>

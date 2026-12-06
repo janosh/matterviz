@@ -169,7 +169,7 @@
     }}
     style="height: 100%; min-height: 500px"
   >
-    <h2 class="demo-overlay-label">
+    <h2 class="demo-overlay-label" data-export-exclude>
       {display_filename}
     </h2>
   </Structure>

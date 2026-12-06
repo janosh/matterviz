@@ -342,7 +342,7 @@
   x_axis={x_axis_config}
   y_axis={y_axis_config}
   {show_legend}
-  show_controls={false}
+  show_controls={{ hidden: [`controls`, `fullscreen`] }}
   tooltip={rest.tooltip ?? spacegroup_tooltip}
   {user_content}
 />

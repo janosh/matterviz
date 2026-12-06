@@ -341,7 +341,7 @@
     message="Drop volumetric files (matching structures append as extra volumes)"
   />
   {#if active_scenario}
-    <p class="demo-overlay-label">
+    <p class="demo-overlay-label" data-export-exclude>
       {scenarios.find((entry) => entry.id === active_scenario)?.title}
     </p>
   {/if}

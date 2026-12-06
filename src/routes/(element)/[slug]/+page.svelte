@@ -13,7 +13,7 @@
   import { PeriodicTable, PropertySelect } from '#lib/periodic-table/index.ts'
   import type { D3InterpolateName } from '#lib/colors/index.ts'
   import { ELEM_PROPERTY_LABELS } from '#lib/labels.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { selected } from '#lib/state.svelte.ts'
   import pkg from '#root/package.json'
   import { normalize_static_url } from '#site/state.svelte.ts'

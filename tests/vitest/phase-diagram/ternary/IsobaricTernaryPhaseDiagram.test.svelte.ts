@@ -289,19 +289,23 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
   })
 
   // PNG of the canvas (no SVG to offer), the diagram as JSON, `e` toggles the pane
-  test(`export pane offers PNG and JSON of the computed diagram`, async () => {
+  test(`export pane offers images and JSON of the computed diagram`, async () => {
     const on_export = vi.fn()
-    mount_diagram({ on_export, export_filename: `toy` })
+    mount_diagram({ on_export })
     await wait_for_events()
     doc_query(`.pd-export-toggle`)
     expect(document.querySelector(`[aria-label="Download JSON"]`)).toBeNull() // pane closed
     press(`e`)
     expect(document.querySelector(`[aria-label="Download PNG"]`)).not.toBeNull()
-    expect(document.querySelector(`[aria-label="Download SVG"]`)).toBeNull()
+    // the canvas-drawn section exports as SVG too (its frame embedded under the labels)
+    expect(document.querySelector(`[aria-label="Download SVG"]`)).not.toBeNull()
     await click_export(`JSON`)
     await vi.waitFor(() => expect(on_export).toHaveBeenCalledOnce())
     const [format, context] = on_export.mock.calls[0]
-    expect([format, context.filename]).toEqual([`json`, `toy-${toy_elements.join(`-`)}`])
+    expect([format, context.filename]).toEqual([
+      `json`,
+      `ternary-phase-diagram-${toy_elements.join(`-`)}.json`,
+    ])
     // Float64Arrays are plain arrays in JSON, NaN (a phase undefined at T) is null
     const as_json = (values: Float64Array) =>
       [...values].map((val) => (Number.isNaN(val) ? null : val))

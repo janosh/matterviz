@@ -8,7 +8,7 @@ import {
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import process from 'node:process'
-import type * as IoExport from '#lib/io/export.ts'
+import type * as SceneCapture from '#lib/scene/capture.ts'
 import type * as AtomModule from '#lib/structure/atom-instances.ts'
 import { write_torchsim_si_frames } from '../fixtures/torchsim-h5.ts'
 
@@ -155,9 +155,9 @@ test.describe(`Trajectory performance`, () => {
       // the atoms, and the identity of its atom meshes and camera (null before it mounts)
       const read_scene = () =>
         viewer.evaluate(async (element) => {
-          const export_path = `/src/lib/io/export.ts`
+          const export_path = `/src/lib/scene/capture.ts`
           const atoms_path = `/src/lib/structure/atom-instances.ts`
-          const { scene_registry } = (await import(export_path)) as typeof IoExport
+          const { scene_registry } = (await import(export_path)) as typeof SceneCapture
           const { AtomInstances } = (await import(atoms_path)) as typeof AtomModule
           const canvas = element.querySelector<HTMLCanvasElement>(`.structure canvas`)
           const view = canvas && scene_registry.get(canvas)
@@ -213,8 +213,8 @@ test.describe(`Trajectory performance`, () => {
         atom_canvas.evaluate(async (canvas) => {
           if (!(canvas instanceof HTMLCanvasElement))
             throw new TypeError(`Expected atom canvas`)
-          const export_path = `/src/lib/io/export.ts`
-          const { scene_registry } = (await import(export_path)) as typeof IoExport
+          const export_path = `/src/lib/scene/capture.ts`
+          const { scene_registry } = (await import(export_path)) as typeof SceneCapture
           return scene_registry.get(canvas)?.scene.getObjectByName(`ColorFieldVolume`)?.uuid
         })
       expect(await cloud_id()).toBeUndefined()

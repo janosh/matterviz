@@ -2,11 +2,7 @@ import ChemPotDiagram from '#lib/chempot-diagram/ChemPotDiagram.svelte'
 import ChemPotDiagram3D from '#lib/chempot-diagram/ChemPotDiagram3D.svelte'
 import type ChemPotScene3D from '#lib/chempot-diagram/ChemPotScene3D.svelte'
 import ChemPotTooltip from '#lib/chempot-diagram/ChemPotTooltip.svelte'
-import {
-  chempot_png_blob,
-  chempot_svg_string,
-  occlude_tick_labels,
-} from '#lib/chempot-diagram/export.ts'
+import { occlude_tick_labels } from '#lib/chempot-diagram/export.ts'
 import type { ChemPotHoverInfo } from '#lib/chempot-diagram/types.ts'
 import type { PhaseData } from '#lib/convex-hull/types.ts'
 import type * as scene_module from '#lib/scene/index.ts'
@@ -15,7 +11,7 @@ import type * as convex_module from 'three/examples/jsm/geometries/ConvexGeometr
 import { ARITY_COLORS } from '#lib/chempot-diagram/color.ts'
 import { swizzle_to_render } from '#lib/chempot-diagram/compute.ts'
 import type { Vec3 } from '#lib/math.ts'
-import { DEFAULT_PNG_DPI, dpi_to_scale } from 'svelte-widgets/figure-export'
+import { export_figure } from 'svelte-widgets/figure-export'
 import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import * as THREE from 'three/webgpu'
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
@@ -25,6 +21,7 @@ import {
   bind_props,
   doc_query,
   expect_shortcuts_in_pane,
+  export_via_pane,
   fire,
   keydown,
   pin_cycle,
@@ -32,7 +29,7 @@ import {
   query,
   set_input,
 } from '../setup.ts'
-import { load_json, png_blob } from '../test-fixtures.ts'
+import { load_json } from '../test-fixtures.ts'
 
 // happy-dom has no WebGPU: the scene is swapped for a recording stub (its props are still
 // the component's live deriveds) and every ConvexGeometry build is counted
@@ -65,6 +62,11 @@ vi.mock(`#lib/chempot-diagram/ChemPotScene3D.svelte`, async () => ({
   ),
 }))
 
+vi.mock(`svelte-widgets/figure-export`, async (import_original) => ({
+  ...(await import_original<Record<string, unknown>>()),
+  export_figure: vi.fn(async () => new Blob([`<svg/>`])),
+}))
+
 const entries = load_json<PhaseData[]>(`${import.meta.dirname}/pd_entries_test.json.gz`)
 const ytos_entries = load_json<PhaseData[]>(`${import.meta.dirname}/ytos_entries.json.gz`)
 let mounted: ReturnType<typeof mount> | undefined
@@ -76,44 +78,6 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
-})
-
-// Both snapshots go through the shared canvas + overlay exporters (io/export.test.ts covers their
-// encoding) with the diagram's labels: the SVG embeds the encoded frame (toDataURL of a presented
-// WebGPU canvas is blank), the labels as text and the view settings as metadata
-test(`SVG snapshot of the canvas, its overlay labels and the view settings`, async () => {
-  const wrapper = document.createElement(`div`)
-  wrapper.innerHTML = `<canvas></canvas><span class="tick-label">-2.5</span><span class="domain-label">Li2O</span><span class="other">x</span>`
-  document.body.append(wrapper)
-  onTestFinished(() => wrapper.remove())
-  vi.spyOn(Element.prototype, `getBoundingClientRect`).mockReturnValue(
-    new DOMRect(0, 0, 200, 100),
-  )
-  vi.spyOn(Range.prototype, `getBoundingClientRect`).mockReturnValue(new DOMRect(5, 5, 20, 10))
-  const canvas = doc_query(`canvas`, HTMLCanvasElement)
-  // a backing store already at the export size is encoded as is
-  const scale = dpi_to_scale(DEFAULT_PNG_DPI)
-  Object.assign(canvas, { width: 200 * scale, height: 100 * scale })
-  Object.defineProperties(canvas, {
-    clientWidth: { value: 200 },
-    clientHeight: { value: 100 },
-  })
-  canvas.toBlob = (callback: BlobCallback) => callback(png_blob())
-  const svg = await chempot_svg_string(wrapper, { elements: [`Li`, `O`] })
-  expect(svg).toMatch(/^<\?xml version="1.0" encoding="UTF-8"\?>\n<svg /)
-  expect(svg).toContain(`<image href="data:image/png;base64,iVBORw0KGgo`)
-  const doc = new DOMParser().parseFromString(svg, `image/svg+xml`)
-  expect([...doc.querySelectorAll(`text`)].map(({ textContent }) => textContent)).toEqual([
-    `-2.5`,
-    `Li2O`,
-  ])
-  expect(JSON.parse(doc.querySelector(`metadata`)?.textContent ?? ``)).toEqual({
-    elements: [`Li`, `O`],
-  })
-  // nothing rendered yet: refused rather than an empty image
-  await expect(chempot_png_blob(document.createElement(`div`), 144)).rejects.toThrow(
-    `No canvas to export yet`,
-  )
 })
 
 // Mount, silence the expected console noise and wait out the compute spinner. Returns a getter
@@ -132,6 +96,34 @@ const mount_diagram = async <T>(
     return node.props as T
   }
 }
+
+// The pane hands the whole diagram (scene canvas under its tick and domain labels) to the
+// shared figure export, whose drawing svelte-widgets covers
+test(`export pane exports the whole diagram as one figure`, async () => {
+  const on_export = vi.fn()
+  await mount_diagram({ entries, on_export })
+  const result = await export_via_pane(on_export, `SVG`)
+  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`, `View`, `GLB`])
+  expect(export_figure).toHaveBeenCalledExactlyOnceWith(doc_query(`.chempot-diagram-3d`), {
+    format: `svg`,
+    dpi: expect.any(Number),
+    background: undefined, // transparent unless the pane asks for the page's
+  })
+  expect(result.data).toBe(`<svg/>`)
+})
+
+// the view alone (camera, colors, label toggles), which the diagram's JSON holds beside its
+// data; export_formats names the diagram's own formats like the standard ones
+test(`View exports the view settings on their own, export_formats narrows the pane`, async () => {
+  const on_export = vi.fn()
+  await mount_diagram({ entries, on_export, export_formats: [`svg`, `view`] })
+  const result = await export_via_pane(on_export, `View`)
+  expect(result.offered).toEqual([`SVG`, `View`])
+  expect(result.format).toBe(`view`)
+  expect(result.filename).toMatch(/^.+-view\.json$/)
+  const view: unknown = JSON.parse(String(result.data))
+  expect(view).toHaveProperty(`camera_position`)
+})
 
 test(`occlude_tick_labels hides overlapped tick labels, writing only labels that flip`, () => {
   const wrapper = document.createElement(`div`)
@@ -703,13 +695,17 @@ test(`the domain tooltip stays compact and left-aligned`, async () => {
 })
 
 // Each grid pane keeps its own hover (tooltip only there) while every pane highlights it
-test(`a quaternary grid shares one arity legend; a domain hovered in one pane is highlighted in all, tooltip only in its own`, async () => {
+test(`a quaternary grid shares one arity legend; a domain hovered in one pane is highlighted in all, tooltip only in its own; each pane exports under its own name`, async () => {
   const bound: { hover_info: ChemPotHoverInfo | null } = { hover_info: null }
   vi.spyOn(console, `error`).mockImplementation(() => undefined)
   const config = { projection_mode: `grid` as const, default_min_limit: -25 }
+  const on_export = vi.fn()
   mounted = mount(ChemPotDiagram, {
     target: document.body,
-    props: bind_props({ entries: ytos_entries, config }, bound),
+    props: bind_props(
+      { entries: ytos_entries, config, export_filename: `ytos`, on_export },
+      bound,
+    ),
   })
   const scenes = () =>
     threlte_stub.nodes
@@ -751,6 +747,13 @@ test(`a quaternary grid shares one arity legend; a domain hovered in one pane is
   expect(bound.hover_info).toBeNull()
   expect(tooltip_panes()).toEqual([0, 0, 0, 0])
   expect(highlights()).toEqual(Array(4).fill(null))
+  // the given export name carries each pane's projection: four panes, four file names
+  const projections = [...document.querySelectorAll(`.projection-label`)].map((label) =>
+    label.textContent.replace(` projection`, ``),
+  )
+  expect(new Set(projections).size).toBe(4)
+  const { filename } = await export_via_pane(on_export, `SVG`, panes[1])
+  expect(filename).toBe(`ytos-${projections[1]}.svg`)
 })
 
 test(`slicing a quaternary at fixed mu re-sections on the main thread and plots section areas`, async () => {

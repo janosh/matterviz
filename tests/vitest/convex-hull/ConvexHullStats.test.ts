@@ -439,7 +439,18 @@ describe(`ConvexHullStats`, () => {
       onTestFinished(() => anchor_click.mockRestore())
       mount_stats_table(export_props)
       const offered = await click_export(format, doc_query(`.table-container`))
-      expect(offered).toEqual([`CSV`, `JSON`, `Markdown`, `LaTeX`])
+      // the table as an image, then its rows as data
+      expect(offered).toEqual([
+        `PNG`,
+        `WebP`,
+        `JPEG`,
+        `SVG`,
+        `CSV`,
+        `TSV`,
+        `JSON`,
+        `Markdown`,
+        `LaTeX`,
+      ])
       await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1))
       expect((create.mock.calls[0][0] as Blob).type).toBe(mime_type)
       expect(anchor_click).toHaveBeenCalledTimes(1)

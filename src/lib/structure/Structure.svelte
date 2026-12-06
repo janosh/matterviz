@@ -36,6 +36,7 @@
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
   import { ToastStore } from 'svelte-widgets/toast-queue'
   import { parse_warnings_notice, plural } from '#lib/labels.ts'
+  import { filename_slug } from 'svelte-widgets/export'
   import { chain_handlers, clamp, to_error } from 'svelte-widgets/utils'
   import { is_editable_event_target, shortcut_attrs } from 'svelte-widgets/shortcuts'
   import { key_walk_root, wheel_zoom_gate, webgpu_available } from '#lib/scene/index.ts'
@@ -124,6 +125,7 @@
   } from './prediction.ts'
   import { replace_tool_volumes, tool_surface } from './host-tool-volumes.ts'
   import type { FileLoadCallback } from '#lib/io/index.ts'
+  import type { ExportProps } from 'svelte-widgets/export'
   import type { MaterialSource } from '#lib/file-viewer/open.ts'
   import { create_material_loader } from '#lib/file-viewer/material-loader.svelte.ts'
   import { apply_structure_material } from './material.ts'
@@ -205,6 +207,9 @@
 
     analyze_symmetry = `on-demand`,
     png_dpi = $bindable(DEFAULT_PNG_DPI),
+    export_formats,
+    export_filename,
+    on_export,
     performance_mode = `quality`,
     show_image_atoms = $bindable(DEFAULTS.structure.show_image_atoms),
     image_atom_completion = $bindable(DEFAULTS.structure.image_atom_completion),
@@ -401,7 +406,7 @@
     on_camera_move?: EventHandler
     // Called with the reset camera pose when the camera is reset to fit the structure.
     on_camera_reset?: EventHandler
-  } = $props()
+  } & ExportProps = $props()
 
   // isosurface_settings with defaults filled in, what every read and the controls see
   const iso_settings = $derived(with_isosurface_defaults(isosurface_settings))
@@ -1067,7 +1072,6 @@
   // Primary-pane outputs: scene/camera for export, readouts for the controls pane
   let scene = $state<Scene | undefined>(undefined)
   let camera = $state<Camera | undefined>(undefined)
-  let slice_canvas = $state<HTMLCanvasElement | undefined>(undefined)
   let slice_volume = $derived(
     hidden_volume_ids.has(active_volume_id ?? ``)
       ? undefined
@@ -1398,6 +1402,8 @@
   // Fullscreen takes the row around the viewer, so sidebars docked beside it (the site table, a
   // host's tool panel) stay in view and take width from the scene instead of covering it
   let fullscreen_root = $state<HTMLDivElement>()
+  // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
+  let root = $state<HTMLDivElement>()
   // A host that turns the table off and hides its button (Trajectory) never pays for the scan,
   // and a drag (which only moves atoms) keeps the last result until its release
   let site_data_seen = false
@@ -1465,16 +1471,17 @@
       role="application"
       tabindex="0"
       aria-label="Structure viewer"
-      bind:this={wrapper}
+      bind:this={() => root, (node) => (wrapper = root = node)}
       bind:clientWidth={width}
       bind:clientHeight={height}
+      data-export-backdrop
       {...rest}
       onpointerdown={chain_handlers(() => (symmetry_demanded = true), rest.onpointerdown)}
       onpointerenter={chain_handlers(() => (hovered = true), rest.onpointerenter)}
       onpointerleave={chain_handlers(() => (hovered = false), rest.onpointerleave)}
       onfocusin={chain_handlers(() => (focused = symmetry_demanded = true), rest.onfocusin)}
       onfocusout={chain_handlers((event: FocusEvent) => {
-        if (!(event.relatedTarget instanceof Node && wrapper?.contains(event.relatedTarget)))
+        if (!(event.relatedTarget instanceof Node && root?.contains(event.relatedTarget)))
           focused = false
       }, rest.onfocusout)}
       style={row_sized ? `height: 100%; width: 100%; min-width: 0` : outer_style}
@@ -1537,6 +1544,7 @@
       {:else}
         {#if tool_output_notice}<p
             role="status"
+            data-export-exclude
             style="position: absolute; bottom: 1rem; left: 1rem; right: 1rem; z-index: 2; background: var(--pane-bg, #222); padding: 0.6rem; border-radius: 0.4rem"
           >
             {tool_output_notice}
@@ -1649,8 +1657,17 @@
               />
             {/if}
 
-            {#if controls_config.visible(`export-pane`)}
+            {#if export_formats?.length !== 0 && controls_config.visible(`export-pane`)}
               <StructureExportPane
+                {export_formats}
+                export_filename={export_filename ??
+                  (display_mode === `slice`
+                    ? filename_slug(
+                        volume_by_id.get(active_volume_id ?? ``)?.label ?? `volume`,
+                        `slice`,
+                      )
+                    : undefined)}
+                {on_export}
                 prediction={saved_prediction ?? undefined}
                 on_clear_prediction={tool_controller.clear}
                 on_reset_prediction_surfaces={reset_prediction_surfaces}
@@ -1660,12 +1677,8 @@
                 structure={session.mapped_normalized_structure}
                 {series_key}
                 {sym_data}
-                {wrapper}
+                wrapper={root}
                 {scene}
-                image_canvas={display_mode === `slice` ? slice_canvas : undefined}
-                image_filename={display_mode === `slice`
-                  ? `${volume_by_id.get(active_volume_id ?? ``)?.label ?? `volume`}-slice`
-                  : undefined}
                 enable_3d_export={has_3d_view}
                 bind:png_dpi
                 pane_props={{ style: `--pane-max-height: var(--struct-pane-max-height)` }}
@@ -1796,10 +1809,11 @@
           {/snippet}
 
           {#snippet slice_view()}
+            <!-- the viewer's own export covers the slice -->
             <VolumeSliceView
               volume={slice_volume}
               bind:settings={slice_settings}
-              bind:canvas={slice_canvas}
+              export_formats={[]}
             />
           {/snippet}
 

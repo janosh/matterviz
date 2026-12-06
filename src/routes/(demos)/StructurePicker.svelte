@@ -29,7 +29,7 @@
 
 <script lang="ts">
   import { add_alpha, plot_color } from '#lib/colors/index.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { structures } from '#site/structures.ts'
   import type { HTMLAttributes } from 'svelte/elements'
 

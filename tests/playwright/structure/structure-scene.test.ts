@@ -112,7 +112,7 @@ test(
     const canvas = structure_canvas(page)
     const vertex_counts = () =>
       canvas.evaluate(async (element) => {
-        const module_path = `/src/lib/io/export.ts`
+        const module_path = `/src/lib/scene/capture.ts`
         const { scene_registry } = await import(/* @vite-ignore */ module_path)
         const scene = scene_registry.get(element)?.scene
         const levels: number[] = []

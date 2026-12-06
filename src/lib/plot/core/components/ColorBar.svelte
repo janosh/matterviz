@@ -32,7 +32,7 @@
     get_scale_type_name,
     SCALE_DEFAULTS,
   } from '#lib/plot/core/types.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { range as d3_range } from 'd3-array'
   import { timeFormat } from 'd3-time-format'
   import type { HTMLAttributes } from 'svelte/elements'

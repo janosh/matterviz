@@ -3,7 +3,8 @@
   import { element_by_symbol, type ElementSymbol } from '#lib/element/index.ts'
   import { humanize } from '#lib/labels.ts'
   import { array_extent } from '#lib/math.ts'
-  import { sanitize_formula, sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_formula } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { ColorKey, TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
   import type {
     BinaryPhaseDiagram,

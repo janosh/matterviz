@@ -9,15 +9,24 @@ import { fromStore, writable } from 'svelte/store'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   bind_props,
+  click_export,
   doc_query,
   expect_tooltip_paint,
   export_via_pane,
   form_controls,
   keydown,
   mouse,
+  set_input,
   trigger_resize_observer,
 } from '../setup.ts'
 import HeatmapMatrixReplacementHarness from './HeatmapMatrixReplacementHarness.svelte'
+import * as figure_export from 'svelte-widgets/figure-export'
+
+// the real drawing, which one test replaces: happy-dom encodes no raster image
+vi.mock(`svelte-widgets/figure-export`, async (import_original) => {
+  const original = await import_original<typeof figure_export>()
+  return { ...original, export_figure: vi.fn(original.export_figure) }
+})
 
 const make_items = (labels: readonly string[]): AxisItem[] =>
   labels.map((label, idx) => ({ label, key: label, sort_value: idx }))
@@ -1103,6 +1112,34 @@ test.each([
   if (calls) expect(on_export.mock.calls[0][0]).toBe(`csv`)
 })
 
+// the shortcut exports as the pane would: at the DPI and background chosen in it
+test(`the e shortcut exports an image with the pane's DPI and background`, async () => {
+  const on_export = vi.fn()
+  const png = new Blob([`png`], { type: `image/png` })
+  vi.mocked(figure_export.export_figure).mockResolvedValueOnce(png)
+  mount_matrix({ on_export, export_formats: [`png`], values: numbered_values })
+  await click_export(null)
+  set_input(doc_query<HTMLInputElement>(`.export-grid input[type="number"]`), `300`)
+  doc_query<HTMLInputElement>(`.export-grid input[type="checkbox"]`).click()
+  await tick()
+  doc_query(`.grid`).dispatchEvent(new KeyboardEvent(`keydown`, { key: `e`, bubbles: true }))
+  await vi.waitFor(() => expect(on_export).toHaveBeenCalledOnce())
+  expect(figure_export.export_figure).toHaveBeenLastCalledWith(doc_query(`.grid`), {
+    format: `png`,
+    dpi: 300,
+    background: expect.any(String), // the page's, where the pane's default is none
+  })
+  expect(on_export).toHaveBeenCalledWith(
+    `png`,
+    expect.objectContaining({
+      png_dpi: 300,
+      opaque: true,
+      filename: `heatmap.png`,
+      data: png,
+    }),
+  )
+})
+
 // The export pane sits in the header chrome: CSV/JSON hold the visible matrix as tidy rows,
 // SVG redraws the HTML grid (cells as rects, labels as text)
 const svg_texts = (data: string) =>
@@ -1130,8 +1167,8 @@ test.each([
     mount_matrix({ values: numbered_values, ...axes, ...props })
     await tick()
     const result = await export_via_pane(on_export, format.toUpperCase())
-    expect(result.offered).toEqual([`PNG`, `SVG`, `CSV`, `JSON`])
-    expect([result.format, result.filename]).toEqual([format, `heatmap`])
+    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+    expect([result.format, result.filename]).toEqual([format, `heatmap.${format}`])
     expect(pick(String(result.data))).toEqual(expected)
   },
 )

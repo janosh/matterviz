@@ -1,7 +1,7 @@
 <script lang="ts">
   import { clamp } from 'svelte-widgets/utils'
   import type { GasSpecies, GasThermodynamicsConfig } from '#lib/convex-hull/types.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import type { HTMLAttributes } from 'svelte/elements'
   import {
     compute_gas_chemical_potential,

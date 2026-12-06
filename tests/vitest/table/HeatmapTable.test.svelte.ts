@@ -1,6 +1,6 @@
 import type { CellSnippetArgs, RowData, RowId, SummaryStat } from 'svelte-widgets/table'
 import type { ShowControlsProp } from '#lib/controls.ts'
-import { type ColumnPrefs, type Column, TABLE_EXPORT_FORMATS } from '#lib/table/index.ts'
+import type { ColumnPrefs, Column } from '#lib/table/index.ts'
 import HeatmapTable from '#lib/table/HeatmapTable.svelte'
 import type { Component, ComponentProps } from 'svelte'
 import { createRawSnippet, flushSync, mount, tick } from 'svelte'
@@ -130,8 +130,9 @@ describe(`HeatmapTable`, () => {
       expect(texts(`td.row-num-col`)).toEqual(show_row_numbers ? [`1`, `2`, `3`] : [])
       expect(document.querySelector(`tfoot`)).toBeNull() // no footer snippet -> no tfoot
       expect(document.querySelector(`.empty-row`)).toBeNull() // data present -> no empty row
-      expect(document.querySelector(`.pane-toggle`)).toBeNull()
-      expect(document.querySelector(`button.export-toggle`)).toBeNull() // export is opt-in
+      expect(document.querySelector(`.control-pane-toggle`)).toBeNull()
+      // export is on by default, like the charts
+      expect(document.querySelector(`button.export-toggle`)).not.toBeNull()
       expect(document.querySelector(`.sort-hint`)).toBeNull()
     },
   )
@@ -542,129 +543,24 @@ describe(`HeatmapTable`, () => {
       [...document.querySelectorAll(`.export-pane button[aria-label^="Download "]`)].map(
         (btn) => btn.getAttribute(`aria-label`)?.replace(`Download `, ``),
       )
-    it(`export_formats restricts the options`, async () => {
-      mount_sample({ export_formats: [`csv`] })
+    // DataTable's export pane (tested upstream), reached through the wrapper: images of the
+    // table as shown come first, then its data
+    it.each<[TableProps[`export_formats`], string[]]>([
+      [[`csv`], [`CSV`]],
+      [
+        [`svg`, `md`],
+        [`SVG`, `Markdown`],
+      ],
+      // by default every format, like the charts
+      [undefined, [`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `TSV`, `JSON`, `Markdown`, `LaTeX`]],
+    ])(`export_formats %j restricts the options to %j`, async (export_formats, labels) => {
+      mount_sample({ export_formats })
       await open_export_menu()
-      expect(download_labels()).toEqual([`CSV`])
+      expect(download_labels()).toEqual(labels)
       doc_query(`.table-container`).dispatchEvent(new MouseEvent(`mouseleave`))
       await tick()
       // an open pane keeps the hover toolbar visible
       expect(doc_query(`.control-buttons`).classList.contains(`force-visible`)).toBe(true)
-    })
-
-    // Shared helper: mount, optionally interact, trigger an export, return blob text
-    async function export_table_text(
-      props: Partial<TableProps>,
-      before_export?: () => Promise<void>,
-      format = `CSV`,
-    ): Promise<string> {
-      const create_url = vi.spyOn(URL, `createObjectURL`).mockReturnValue(`blob:test`)
-      const revoke_url = vi.spyOn(URL, `revokeObjectURL`).mockImplementation(() => {})
-      const anchor_click = vi
-        .spyOn(HTMLAnchorElement.prototype, `click`)
-        .mockImplementation(() => {})
-
-      try {
-        mount_table({
-          show_column_toggle: true,
-          export_formats: TABLE_EXPORT_FORMATS,
-          ...props,
-        } as TableProps)
-        if (before_export) await before_export()
-        await open_export_menu()
-        const format_btn = doc_query<HTMLButtonElement>(`[aria-label="Download ${format}"]`)
-        format_btn.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true }))
-        await tick()
-        // A closed Columns menu must not clear the sibling export pane on pointerdown.
-        expect(format_btn.isConnected).toBe(true)
-        await click(format_btn)
-
-        return await (create_url.mock.calls[0][0] as Blob).text()
-      } finally {
-        create_url.mockRestore()
-        revoke_url.mockRestore()
-        anchor_click.mockRestore()
-      }
-    }
-
-    // Escaping itself is covered by the exporter unit tests; this checks the download wiring,
-    // header markup stripping and numeric-column alignment for every format
-    it.each<[string, RowData, string[]]>([
-      [
-        `CSV`,
-        { Model: `say "hi", ok`, 'E<sub>f</sub> &amp; &Delta;H': 1 },
-        [`Model,Ef & ΔH`, `"say ""hi"", ok",1`],
-      ],
-      [
-        `Markdown`,
-        { Model: `a\nb|c`, 'E<sub>f</sub>': 1 },
-        [`| Model | Ef |`, `| :--- | ---: |`, `| a<br>b\\|c | 1 |`],
-      ],
-      [
-        `LaTeX`,
-        { Model: `Fe_2 & x^2 100%`, 'E<sub>f</sub>': 1 },
-        [
-          `\\begin{tabular}{lr}`,
-          `  \\toprule`,
-          `  Model & Ef \\\\`,
-          `  \\midrule`,
-          `  Fe\\_2 \\& x\\textasciicircum{}2 100\\% & 1 \\\\`,
-          `  \\bottomrule`,
-          `\\end{tabular}`,
-        ],
-      ],
-      // JSON keys by column ID and keeps numbers, but string cells lose their markup
-      [
-        `JSON`,
-        { Model: `<b>Fe</b>&amp;O`, 'E<sub>f</sub>': 1 },
-        [`[`, `  {`, `    "Model": "Fe&O",`, `    "E<sub>f</sub>": 1`, `  }`, `]`],
-      ],
-    ])(
-      `downloads %s with stripped headers and aligned numeric columns`,
-      async (format, row, expected) => {
-        const text = await export_table_text(
-          { data: [row], columns: plain_columns(...Object.keys(row)) },
-          undefined,
-          format,
-        )
-        expect(text.split(`\n`)).toEqual(expected)
-      },
-    )
-
-    it(`copy to clipboard writes TSV`, async () => {
-      mount_table({
-        data: [{ Model: `Model\tA\nB`, Score: 1, Value: 2 }],
-        columns: sample_columns,
-        export_formats: [`csv`],
-      })
-      await open_export_menu()
-
-      await click(doc_query(`[aria-label="Copy TSV to clipboard"]`))
-
-      expect(navigator.clipboard.writeText).toHaveBeenCalledExactlyOnceWith(
-        `Model\tScore\tValue\nModel A B\t1\t2`,
-      )
-    })
-
-    it(`exports only the selected rows, in the current sort order`, async () => {
-      const text = await export_table_text(
-        {
-          data: sample_data,
-          columns: sample_columns,
-          show_row_select: true,
-          row_key: `Model`,
-          sort: [{ column: `Value`, dir: `desc` }],
-        },
-        async () => {
-          // the first two rendered rows (C, B): data order would export them as B, C
-          const checkboxes = document.querySelectorAll<HTMLInputElement>(
-            `td.select-col input[type="checkbox"]`,
-          )
-          for (const checkbox of [...checkboxes].slice(0, 2)) await click(checkbox)
-        },
-      )
-      const models = text.trim().split(`\n`).slice(1)
-      expect(models.map((line) => line.split(`,`)[0])).toEqual([`Model C`, `Model B`])
     })
   })
 
@@ -672,8 +568,8 @@ describe(`HeatmapTable`, () => {
     // The wrapper fills DataTable's `controls` slot itself, so a host's `controls` snippet must
     // render inside it once, not resolve to the wrapper's own snippet and recurse
     it(`renders a host controls snippet once next to the export and settings toggles`, () => {
-      const controls = createRawSnippet((args: () => { sources: { csv: () => string } }) => ({
-        render: () => `<button class="host-ctrl">${args().sources.csv().length > 0}</button>`,
+      const controls = createRawSnippet(() => ({
+        render: () => `<button class="host-ctrl"></button>`,
       }))
       mount_table({
         data: sample_data,
@@ -683,7 +579,6 @@ describe(`HeatmapTable`, () => {
       })
       const host_buttons = document.querySelectorAll(`.control-buttons .host-ctrl`)
       expect(host_buttons).toHaveLength(1)
-      expect(host_buttons[0].textContent).toBe(`true`)
       expect(document.querySelector(`.control-buttons button.export-toggle`)).not.toBeNull()
     })
 
@@ -730,7 +625,7 @@ describe(`HeatmapTable`, () => {
           show_row_numbers: false,
         })
         mount_table(bind_props({}, props))
-        await click(document.querySelector<HTMLButtonElement>(`.pane-toggle`))
+        await click(document.querySelector<HTMLButtonElement>(`.control-pane-toggle`))
         props.column_prefs = { Value: { ...color_pref, width: 120 } }
         props.show_heatmap = false
         props.heatmap_opacity = 0.5
@@ -778,7 +673,7 @@ describe(`HeatmapTable`, () => {
       )
       const columns = plain_columns(`Model`, `Score`)
       mount_table(bind_props({ data, columns, show_controls: true, search: true }, state))
-      await click(document.querySelector<HTMLButtonElement>(`.pane-toggle`))
+      await click(document.querySelector<HTMLButtonElement>(`.control-pane-toggle`))
       // each column's selects are named after it (they were unlabeled)
       const color_labels = () =>
         [...document.querySelectorAll(`.col-color-row select`)].map((sel) =>
@@ -810,7 +705,7 @@ describe(`HeatmapTable`, () => {
         { Model: `b`, Score: 2 },
       ]
       mount_table(bind_props({ data, show_controls: true }, state))
-      await click(document.querySelector<HTMLButtonElement>(`.pane-toggle`))
+      await click(document.querySelector<HTMLButtonElement>(`.control-pane-toggle`))
       const scheme = doc_query(`select[aria-label="Score color scheme"]`, HTMLSelectElement)
       const bg = () => cell_at(0, 1).style.getPropertyValue(`--cell-bg`)
       const viridis_bg = bg()

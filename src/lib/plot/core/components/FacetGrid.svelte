@@ -23,6 +23,8 @@
   import type { Rect } from '#lib/plot/core/layout.ts'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
+  import ChartHeaderControls, { EXPORT_ONLY } from './ChartHeaderControls.svelte'
+  import type { ExportProps } from 'svelte-widgets/export'
   import { SvelteMap } from 'svelte/reactivity'
 
   let {
@@ -39,6 +41,9 @@
     title,
     legend,
     color_bar,
+    export_formats,
+    export_filename = `facet-grid`,
+    on_export,
     ...rest
   }: Omit<HTMLAttributes<HTMLDivElement>, `children` | `title`> & {
     // Panels to lay out, each with a unique key, its data and optional explicit row, column and spans
@@ -67,7 +72,7 @@
     legend?: Snippet<[FacetSharedBandContext]>
     // Snippet filling the shared color bar band beside the panels, which needs `shared_bands.color_bar_width` above 0
     color_bar?: Snippet<[FacetSharedBandContext]>
-  } = $props()
+  } & ExportProps = $props()
 
   let [grid_width, grid_height] = $state([0, 0])
   const layout_reports = new SvelteMap<FacetKey, FacetPanelLayoutReport>()
@@ -442,10 +447,21 @@
       {@render color_bar(resolved_geometry.color_bar)}
     </div>
   {/if}
+  <!-- each panel exports itself (top right); this exports the whole grid, top left -->
+  <ChartHeaderControls
+    show_controls={{ ...EXPORT_ONLY, style: `right: auto; left: 4px` }}
+    export_pane={{
+      filename: export_filename,
+      export_formats,
+      on_export,
+      toggle_props: { title: `Export all panels` },
+    }}
+  />
 </div>
 
 <style>
   .facet-grid {
+    position: relative;
     display: grid;
     width: 100%;
     height: 100%;

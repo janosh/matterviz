@@ -140,26 +140,6 @@ export function perceived_brightness(color: string): number {
   return (0.299 * red + 0.587 * green + 0.114 * blue) / 255 // https://stackoverflow.com/a/596243
 }
 
-const composite_rgb = (foreground: RGBColor, backdrop: RGBColor): RGBColor => {
-  const foreground_alpha = clamp01(foreground.opacity)
-  const backdrop_alpha = clamp01(backdrop.opacity)
-  const opacity = foreground_alpha + backdrop_alpha * (1 - foreground_alpha)
-  if (opacity === 0) return rgb(0, 0, 0, 0)
-  const channel = (foreground_value: number, backdrop_value: number): number =>
-    (foreground_value * foreground_alpha +
-      backdrop_value * backdrop_alpha * (1 - foreground_alpha)) /
-    opacity
-  return rgb(
-    channel(foreground.r, backdrop.r),
-    channel(foreground.g, backdrop.g),
-    channel(foreground.b, backdrop.b),
-    opacity,
-  )
-}
-
-export const composite_colors = (foreground: string, backdrop: string): string =>
-  composite_rgb(parse_rgb(foreground), parse_rgb(backdrop)).formatRgb()
-
 // What gets painted where, so text contrast is computed from data instead of inferred from
 // rendered DOM: bg_color on the element itself, backdrop the opaque color behind it, only
 // consulted (and only required) when bg_color is translucent.

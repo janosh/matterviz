@@ -1,8 +1,7 @@
-// HeatmapTable: svelte-widgets' DataTable plus per-column color scales, the heatmap controls
-// pane and MatterViz's export pane. The table engine and its row helpers live upstream in
+// HeatmapTable: svelte-widgets' DataTable plus per-column color scales and the heatmap
+// controls pane. The table engine, its export pane and its row helpers live upstream in
 // svelte-widgets/table.
 import { type D3InterpolateName, contrast_color_memo } from '#lib/colors/index.ts'
-import type { ExportFormat } from '#lib/io/export.ts'
 import {
   resolve_color_scale,
   resolve_value_range,
@@ -19,14 +18,6 @@ import type {
 import { NULL_CELL_COLOR } from 'svelte-widgets/table'
 
 export { default as HeatmapTable } from './HeatmapTable.svelte'
-
-// Formats HeatmapTable's export pane downloads. TSV is offered as a clipboard copy instead.
-export const TABLE_EXPORT_FORMATS = [
-  `csv`,
-  `json`,
-  `md`,
-  `tex`,
-] as const satisfies readonly ExportFormat[]
 
 // A DataTable column plus its heatmap color scale
 export type Column<Row extends object = RowData> = TableColumn<Row> & {

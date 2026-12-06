@@ -5,8 +5,9 @@
   import { TooltipValue } from '#lib/tooltip/index.ts'
   import { webgpu_available } from '#lib/scene/index.ts'
   import { camera_flight_registry } from '#lib/scene/camera-flight.ts'
-  import type { VideoFrameOptions } from '#lib/io/export.ts'
-  import { export_trajectory_video, render_video_frames } from '#lib/io/export.ts'
+  import type { ExportProps } from 'svelte-widgets/export'
+  import type { VideoFrameOptions } from '#lib/trajectory/video.ts'
+  import { export_trajectory_video, render_video_frames } from '#lib/trajectory/video.ts'
   import type { MoviePlan, MovieRenderOptions, TrajectoryViewerController } from './movie.ts'
   import { plan_movie, movie_frame } from './movie.ts'
   import type {
@@ -277,6 +278,9 @@
     on_display_mode_change,
     on_fullscreen_change,
     on_controller,
+    export_formats,
+    export_filename,
+    on_export,
     ...rest
   }: Viewer3DProps<TrajectoryControlName, TrajHandlerData> & {
     // Caller-supplied runs are borrowed (dispose them yourself); runs opened from source or
@@ -387,7 +391,9 @@
     // Scripted playback and movies (see TrajectoryViewerController); null on unmount.
     // Keep a display mode that shows the structure while driving it.
     on_controller?: (controller: TrajectoryViewerController | null) => void
-  } = $props()
+  } & ExportProps = $props()
+  // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
+  let root = $state<HTMLDivElement>()
 
   let loading = $state(false)
   let progress = $state<ParseProgress | null>(null)
@@ -744,7 +750,7 @@
     await prepare_structure_frame(idx, signal)
   }
   const movie_canvas = () => {
-    const canvas = wrapper?.querySelector<HTMLCanvasElement>(`.structure canvas`)
+    const canvas = root?.querySelector<HTMLCanvasElement>(`.structure canvas`)
     if (!canvas) throw new Error(`Trajectory canvas is not ready`)
     return canvas
   }
@@ -803,7 +809,6 @@
         total_frames: checked.video.frame_count,
         camera_flight: checked.camera,
         camera_viewport_height: checked.camera_viewport_height,
-        resolution_multiplier: 1,
         signal,
         on_progress: options.on_progress,
         on_step: (idx) => prepare_movie_frame(movie_frame(checked, idx).source_frame, signal),
@@ -1409,8 +1414,7 @@
       select_display_mode(DISPLAY_MODES[next].mode)
       shortcut_flash.show(`view`)
       // A mode change may unmount the focused plot/structure; keep subsequent shortcuts here.
-      if (wrapper?.contains(wrapper.ownerDocument.activeElement))
-        wrapper.focus({ preventScroll: true })
+      if (root?.contains(root.ownerDocument.activeElement)) root.focus({ preventScroll: true })
       return true
     }
     // `f` is owned by FullscreenButton; panes dismiss themselves via ViewerPane. Escape
@@ -1537,9 +1541,10 @@
     scatter_controls_open ||
     active_pane !== null ||
     pinned_panes.size + structure_pinned.size > 0}
-  bind:this={wrapper}
+  bind:this={() => root, (node) => (wrapper = root = node)}
   bind:clientWidth={width}
   bind:clientHeight={height}
+  data-export-backdrop
   style:--traj-pane-max-height={content_size.height > 0
     ? `${content_size.height}px`
     : undefined}
@@ -1790,15 +1795,18 @@
               ]}
             />
           {/if}
-          {#if controls_config.visible(`export-pane`)}
+          {#if export_formats?.length !== 0 && controls_config.visible(`export-pane`)}
             <TrajectoryExportPane
+              {export_formats}
+              {on_export}
               bind:export_pane_open={() => is_pane_open(`export`), pane_setter(`export`)}
               bind:flight_pane_open={() => is_pane_open(`flight`), pane_setter(`flight`)}
               {pin_of}
               run={trajectory}
-              {wrapper}
+              wrapper={root}
               {current_step_idx}
               current_structure={session.current_structure}
+              {export_filename}
               filename={trajectory.provenance.filename || `trajectory`}
               on_step_change={select_frame}
               resolve_frame={session.resolve_frame}
@@ -1921,7 +1929,7 @@
             <FullscreenButton
               bind:fullscreen
               hidden={!show_toggle}
-              wrapper={fullscreen_target ?? wrapper}
+              wrapper={fullscreen_target ?? root}
               bg_css_var="--traj-bg-fullscreen"
               on_change={(value) =>
                 on_fullscreen_change?.({ ...event_data(), fullscreen: value })}

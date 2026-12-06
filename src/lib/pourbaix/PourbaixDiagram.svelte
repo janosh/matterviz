@@ -1,7 +1,7 @@
 <script lang="ts">
   import { PLOT_COLORS } from '#lib/colors/index.ts'
   import { format_formula_html, format_formula_svg } from '#lib/composition/formula-markup.ts'
-  import { json_source } from '#lib/io/export.ts'
+  import { filename_slug, json_source } from 'svelte-widgets/export'
   import { rgba_to_data_url, slice_to_rgba } from '#lib/isosurface/slice-rendering.ts'
   import { polygon_label_point, type Vec2 } from '#lib/math.ts'
   import ColorBar from '#lib/plot/core/components/ColorBar.svelte'
@@ -16,7 +16,7 @@
   } from '#lib/plot/core/types.ts'
   import type { RefLine } from '#lib/plot/core/types/reference-lines.ts'
   import { ScatterPlot } from '#lib/plot/index.ts'
-  import { sanitize_html, sanitize_svg } from '#lib/sanitize.ts'
+  import { sanitize_html, sanitize_svg } from 'svelte-widgets/sanitize'
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import type { ComponentProps } from 'svelte'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
@@ -382,7 +382,7 @@
     {ref_lines}
     legend={null}
     show_controls
-    export_filename="pourbaix-{data?.elements.join(`-`)}"
+    export_filename={filename_slug(`pourbaix`, ...(data?.elements ?? []))}
     {export_sources}
     controls_extra={pourbaix_controls}
     user_content={domain_layer}

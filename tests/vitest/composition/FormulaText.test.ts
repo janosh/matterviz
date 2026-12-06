@@ -1,6 +1,6 @@
 import { compact_formula, format_formula_html } from '#lib/composition/formula-markup.ts'
 import FormulaText from '#lib/composition/FormulaText.svelte'
-import { sanitize_html } from '#lib/sanitize.ts'
+import { sanitize_html } from 'svelte-widgets/sanitize'
 import { mount } from 'svelte'
 import { expect, test } from 'vite-plus/test'
 

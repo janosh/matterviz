@@ -130,7 +130,7 @@
         payload.x_range[1]
       }, ${payload.y_range[0]}-${payload.y_range[1]})`)}
     on_export={async (format, { data, mime, filename, open }) => {
-      const write = await open(`${filename}.${format}`, mime)
+      const write = await open(filename, mime)
       await write(data)
       last_export_status = `Exported ${format.toUpperCase()}`
     }}

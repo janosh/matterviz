@@ -1,7 +1,6 @@
 <script lang="ts">
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import { canvas_sources } from '#lib/io/export.ts'
-  import { DEFAULT_PNG_DPI } from 'svelte-widgets/figure-export'
+  import { figure_sources } from 'svelte-widgets/export'
   import type { MaterialSource } from '#lib/file-viewer/open.ts'
   import type { BrillouinZoneData } from '#lib/brillouin/index.ts'
   import BrillouinZoneTooltip from '#lib/brillouin/BrillouinZoneTooltip.svelte'
@@ -132,7 +131,6 @@
     export_formats,
     export_filename,
     on_export,
-    png_dpi = $bindable(DEFAULT_PNG_DPI),
     scene_controls = {},
     ...rest
   }: Partial<FermiSurfaceSettings> &
@@ -190,6 +188,8 @@
       // Called with the hovered band, spin and k-point position (or null when the pointer leaves).
       on_point_hover?: (data: FermiHoverData | null) => void
     } = $props()
+  // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
+  let root = $state<HTMLDivElement>()
 
   let scene = $state<Scene | undefined>(undefined)
   let camera = $state<Camera | undefined>(undefined)
@@ -363,16 +363,12 @@
     return () => cancelAnimationFrame(frame)
   })
 
-  // PNG of the view plus the visible sheets as 3D models (OBJ also writes its .mtl)
+  // Besides images of the view, the visible sheets as 3D models (OBJ also writes its .mtl)
   const export_sections = $derived([
     {
       title: `3D model`,
       tooltip: `Visible Fermi surfaces`,
-      items: model_export_items(() => scene, [`stl`, `obj`, `glb`]).map((item) => ({
-        ...item,
-        disabled: !scene,
-        disabled_reason: scene ? undefined : `Waiting for the 3D view to render`,
-      })),
+      items: model_export_items(() => scene, [`stl`, `obj`, `glb`], Boolean(scene)),
     },
   ])
 
@@ -408,7 +404,7 @@
 
   // `f` is owned by FullscreenButton, Escape by the open pane, else it unpins the tooltip
   const keys = viewer_keys(() => ({
-    r: () => reset_scene_cameras(wrapper),
+    r: () => reset_scene_cameras(root),
     Escape: pin.unpin,
   }))
   const key_walk = key_walk_root() // the sheets, by keyboard (see KeyWalk)
@@ -420,9 +416,10 @@
   role="application"
   tabindex="0"
   aria-label="Fermi surface viewer"
-  bind:this={wrapper}
+  bind:this={() => root, (node) => (wrapper = root = node)}
   bind:clientWidth={width}
   bind:clientHeight={height}
+  data-export-backdrop
   {...rest}
   onpointerenter={chain_handlers(() => (hovered = true), rest.onpointerenter)}
   onpointerleave={chain_handlers(() => (hovered = false), rest.onpointerleave)}
@@ -446,7 +443,7 @@
       {controls_config}
       filename={current_filename}
       bind:fullscreen
-      {wrapper}
+      wrapper={root}
       fullscreen_bg_css_var="--fermi-bg-fullscreen"
       on_fullscreen_change={(value) =>
         on_fullscreen_change?.({ fermi_data: surface_data, bz_data, fullscreen: value })}
@@ -479,12 +476,11 @@
           shortcut_scopes={[`viewer`, `camera`]}
         />
       {/if}
-      {#if export_formats?.length !== 0 && controls_config.visible(`export-pane`)}
+      {#if controls_config.visible(`export-pane`)}
         <ExportPane
           filename={export_filename ?? (current_filename || `fermi-surface`)}
-          sources={canvas_sources(() => wrapper?.querySelector(`canvas`))}
+          sources={figure_sources(() => root)}
           sections={export_sections}
-          bind:png_dpi
           {export_formats}
           {on_export}
           toggle_props={{ class: `fermi-export-toggle`, title: `Export Fermi surface` }}

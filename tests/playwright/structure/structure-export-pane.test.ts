@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test'
-import { Check, Copy } from 'svelte-widgets/icons'
 import { readFile } from 'node:fs/promises'
 import {
   goto_structure_test,
@@ -10,12 +9,12 @@ import {
 webgl_on_ci_for_tagged()
 
 test.describe(`StructureExportPane Tests`, { tag: `@webgl` }, () => {
-  test(`format tooltips link their docs; copy shows checkmarks; download keeps its name`, async ({
+  test(`format tooltips link their docs; copy confirms in a toast; download keeps its name`, async ({
     page,
   }) => {
     // always-visible controls: in hover mode the canvas intercepts the toggle's hit test
     await goto_structure_test(page, `/test/structure?show_controls=always`)
-    await page.context().grantPermissions([`clipboard-write`])
+    await page.context().grantPermissions([`clipboard-read`, `clipboard-write`])
     const { pane_div } = await open_structure_export_pane(page)
 
     await test.step(`format labels show tooltips linking their docs on hover`, async () => {
@@ -42,15 +41,17 @@ test.describe(`StructureExportPane Tests`, { tag: `@webgl` }, () => {
       }
     })
 
-    await test.step(`copying two formats in sequence shows checkmark feedback each time`, async () => {
-      for (const format of [`JSON`, `XYZ`]) {
-        const copy_btn = pane_div.locator(`button[title="Copy ${format} to clipboard"]`)
-        // the button's icon: Copy, Check while the copy is confirmed, then Copy again
-        const icon_path = copy_btn.locator(`path`)
-        await expect(icon_path).toHaveAttribute(`d`, Copy.d)
-        await copy_btn.click()
-        await expect(icon_path).toHaveAttribute(`d`, Check.d)
-        await expect(icon_path).toHaveAttribute(`d`, Copy.d)
+    await test.step(`copying two formats in sequence confirms each in a toast`, async () => {
+      for (const [format, content] of [
+        [`JSON`, /^\{\s*"/],
+        [`XYZ`, /^\d+\n/],
+      ] as const) {
+        await pane_div.locator(`button[title="Copy ${format} to clipboard"]`).click()
+        await expect(page.locator(`.copy-toast`)).toHaveText(`Copied!`)
+        // the clipboard holds this format's text, not the previous copy's
+        await expect
+          .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+          .toMatch(content)
       }
     })
 

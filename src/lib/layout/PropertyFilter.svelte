@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from 'svelte-widgets/Icon.svelte'
   import { Close } from 'svelte-widgets/icons'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { html_to_text } from 'svelte-widgets/utils'
   import { type HistogramSeries, Histogram } from '#lib/plot/index.ts'
   import type { HTMLAttributes } from 'svelte/elements'

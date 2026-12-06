@@ -4,7 +4,7 @@
 >
   import { clamp } from 'svelte-widgets/utils'
   import { plot_color } from '#lib/colors/index.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { csv_source, series_to_csv_rows } from '#lib/plot/core/utils/chart-export.ts'
   import { error_getter } from '#lib/plot/core/error-bars.ts'

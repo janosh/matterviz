@@ -22,7 +22,7 @@ import {
   mount_sized,
   set_input,
 } from '../setup.ts'
-import { make_phase, png_blob } from '../test-fixtures.ts'
+import { make_phase } from '../test-fixtures.ts'
 import ConvexHullSelectionHarness from './ConvexHullSelectionHarness.svelte'
 
 // the bound probe_composition of a click-to-probe test
@@ -290,11 +290,11 @@ describe(`convex hull replacement state`, () => {
     expect(titled).toBeGreaterThan(untitled + 15)
   })
 
-  // One export pane for every dimensionality: the 2D plot as SVG/PNG, 3D/4D as a PNG
-  // redrawn at export resolution; entries as CSV (element amounts as columns) and JSON
+  // One export pane for every dimensionality: the 2D plot's SVG, or the 3D/4D scene under
+  // its labels, in every image format; entries as CSV (element amounts as columns) and JSON
   test.each([`Li O`, `Li Fe O`, `Li Fe P O`])(`%s hull export pane`, async (chem_sys) => {
     const elements = chem_sys.split(` `)
-    const offered = [`PNG`, ...(elements.length === 2 ? [`SVG`] : []), `CSV`, `JSON`]
+    const offered = [`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`]
     const entries = [
       ...elements.map((el) => make_phase({ [el]: 1 }, 0, { entry_id: el })),
       make_phase({ [elements[0]]: 2, [elements.at(-1) ?? ``]: 1 }, -2, { entry_id: `mix` }),
@@ -305,7 +305,7 @@ describe(`convex hull replacement state`, () => {
     const target = await mount_hull({ entries, on_export, controls: { title } })
     const result = await export_via_pane(on_export, `CSV`, target)
     expect(result.offered).toEqual(offered)
-    expect(result.filename).toBe(`${elements.join(`-`)}-Ehull`) // slugged like every chart's
+    expect(result.filename).toBe(`${elements.join(`-`)}-Ehull.csv`) // slugged like every chart's
     const [header, ...rows] = String(result.data).split(`\n`)
     const energy_cols = `energy_per_atom,e_form_per_atom,e_above_hull,is_stable`
     const element_cols = elements.toSorted().join(`,`)
@@ -326,34 +326,31 @@ describe(`convex hull replacement state`, () => {
     expect(target.querySelector(`canvas[tabindex="0"]`)?.getAttribute(`aria-label`)).toBe(
       `${chem_sys} & Ehull`,
     )
-    // the canvas hull redraws into a fresh 2x canvas rather than upscaling the screen bitmap
+    // the whole viewer is the figure; its canvas hull redraws into a fresh 2x canvas rather
+    // than upscaling the screen bitmap
     const live_canvas = target.querySelector(`canvas[tabindex="0"]`)
-    const drawn_from: unknown[] = []
+    vi.spyOn(Element.prototype, `getBoundingClientRect`).mockReturnValue(
+      new DOMRect(0, 0, 800, 600),
+    )
     vi.spyOn(HTMLCanvasElement.prototype, `getContext`).mockImplementation(function (
       this: HTMLCanvasElement,
     ) {
-      const ctx = make_canvas_context(this)
-      return new Proxy(ctx, {
-        get: (proxied, prop) =>
-          prop === `drawImage`
-            ? (source: unknown) => void drawn_from.push(source)
-            : Reflect.get(proxied, prop),
-      })
+      return make_canvas_context(this)
     })
-    const sizes: number[][] = []
-    vi.spyOn(HTMLCanvasElement.prototype, `toBlob`).mockImplementation(function (
+    const encoded: [number, number, boolean][] = []
+    vi.spyOn(HTMLCanvasElement.prototype, `toDataURL`).mockImplementation(function (
       this: HTMLCanvasElement,
-      callback: BlobCallback,
     ) {
-      sizes.push([this.width, this.height])
-      callback(png_blob())
+      encoded.push([this.width, this.height, this === live_canvas])
+      return `data:image/png;base64,AAAA`
     })
     on_export.mockClear()
-    await click_export(`PNG`, target)
+    await click_export(`SVG`, target)
     await vi.waitFor(() => expect(on_export).toHaveBeenCalledOnce())
-    expect(on_export.mock.calls[0][1].data).toBeInstanceOf(Blob)
-    expect(sizes).toEqual([[1600, 1200]]) // 2x the unmeasured canvas's 800x600 CSS size
-    expect(drawn_from).not.toContain(live_canvas)
+    const svg = String(on_export.mock.calls[0][1].data)
+    expect(svg).toContain(`<image x="0" y="0" width="800" height="600"`)
+    expect(encoded).toContainEqual([1600, 1200, false]) // 2x the canvas's 800x600 CSS size
+    expect(encoded.every(([, , live]) => !live)).toBe(true)
   })
 
   const submit_probe = async (text: string) => {

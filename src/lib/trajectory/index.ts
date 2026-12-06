@@ -23,6 +23,7 @@ export {
   SOLID_FRACTION_KEY,
 } from './local-order.svelte.ts'
 export * from './movie.ts'
+export * from './video.ts'
 export {
   Hdf5GroupSelectionRequiredError,
   open_trajectory,

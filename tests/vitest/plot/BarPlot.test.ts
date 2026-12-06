@@ -776,7 +776,7 @@ describe(`BarPlot`, () => {
   // hidden series, no zero rows for categories a series lacks. export_formats narrows the
   // pane and on_export takes over saving.
   test.each([
-    [`default`, {}, [`PNG`, `SVG`, `CSV`]],
+    [`default`, {}, [`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`]],
     [`csv only + on_export`, { export_formats: [`csv`] as const }, [`CSV`]],
   ])(`CSV export lists the caller's visible series (%s)`, async (desc, props, offered) => {
     const save = vi.fn()
@@ -809,7 +809,7 @@ describe(`BarPlot`, () => {
     if (on_export) {
       expect(save).not.toHaveBeenCalled()
       expect(on_export.mock.calls[0][0]).toBe(`csv`)
-      expect(on_export.mock.calls[0][1].filename).toBe(`Category`)
+      expect(on_export.mock.calls[0][1].filename).toBe(`Category.csv`)
     } else expect(save.mock.calls[0][1]).toBe(`Category.csv`)
   })
 

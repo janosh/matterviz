@@ -33,7 +33,6 @@ export type BrillouinZoneOptions = Pick<
   | 'ibz_opacity'
   | 'default_k_path'
   | 'show_controls'
-  | 'png_dpi'
   | 'tooltip'
   | 'scene_controls'
 >

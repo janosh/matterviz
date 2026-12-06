@@ -14,7 +14,6 @@
     wheel_zoom_surface,
   } from '#lib/scene/index.ts'
   import { Canvas, T } from '@threlte/core'
-  import { export_figure } from 'svelte-widgets/figure-export'
   import * as extras from '@threlte/extras'
   import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
   import { PerspectiveCamera } from 'three/webgpu'
@@ -166,12 +165,6 @@
     // oxfmt-ignore
     repaint_deps: () => [show_hull_faces, hull_facets, hull_face_color, hull_face_opacity, hull_face_color_mode, color_scale, energy_range, merged_config, overlay],
   })
-  // the canvas surface registers export painters for both layers, so this PNG (and phase
-  // diagrams laying overlays on the canvas) redraws at export resolution
-  export const to_png_blob = async (png_dpi: number): Promise<Blob> => {
-    if (!canvas) throw new Error(`Convex hull canvas has not rendered yet`)
-    return export_figure(canvas, { format: `png`, dpi: png_dpi })
-  }
   export const get_actions = (): Record<string, () => void> => ({
     r: interactions.reset_camera,
     ...strategy.actions?.(camera, interactions.view_scale),
@@ -326,7 +319,11 @@
 
   <!-- Orientation gizmo (configurable placement, default top-right) -->
   {#if gizmo && gizmo_cam_state && webgpu_available()}
-    <div class={[`gizmo-wrapper`, controls_config.class]} data-placement={gizmo_placement}>
+    <div
+      class={[`gizmo-wrapper`, controls_config.class]}
+      data-placement={gizmo_placement}
+      data-export-exclude
+    >
       <Canvas createRenderer={create_renderer} shadows={false}>
         <T.PerspectiveCamera
           makeDefault

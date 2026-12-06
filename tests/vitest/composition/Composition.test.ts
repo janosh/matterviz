@@ -157,4 +157,23 @@ describe(`Composition component`, () => {
     expect(document.querySelector(`[aria-label="Download PNG"]`)).not.toBeNull()
     expect(document.querySelector(`[aria-label="Copy SVG to clipboard"]`)).not.toBeNull()
   })
+
+  test.each<[ComponentProps<typeof Composition>[`export_formats`], boolean]>([
+    [undefined, true],
+    [[`svg`], true],
+    // no image format, no pane to open
+    [[], false],
+    [[`csv`], false],
+  ])(
+    `export_formats=%j lists the export pane in the menu: %s`,
+    async (export_formats, listed) => {
+      mount_composition({ composition: `H2O`, export_formats })
+      await open_context_menu()
+      const labels = Array.from(document.querySelectorAll(`.action-menu button`), (option) =>
+        option.textContent?.trim(),
+      )
+      expect(labels).toContain(`Copy Formula`)
+      expect(labels.includes(`Export files…`)).toBe(listed)
+    },
+  )
 })

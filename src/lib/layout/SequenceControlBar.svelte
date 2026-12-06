@@ -20,6 +20,7 @@
 
 {#if controls_config.mode !== `never` || fullscreen}
   <section
+    data-export-exclude
     class={[`sequence-control-bar`, controls_config.class, class_name]}
     bind:clientHeight={height}
     style={controls_config.mode === `never` ? `display: none` : controls_config.style}

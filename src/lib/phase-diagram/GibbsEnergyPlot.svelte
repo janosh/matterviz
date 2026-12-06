@@ -9,6 +9,10 @@
   import type { Vec2 } from '#lib/math.ts'
   import { sanitize_formula } from '#lib/sanitize.ts'
   import { scaleLinear } from 'd3-scale'
+  import ChartHeaderControls, {
+    EXPORT_ONLY,
+  } from '#lib/plot/core/components/ChartHeaderControls.svelte'
+  import type { ExportProps } from 'svelte-widgets/export'
   import type { HTMLAttributes } from 'svelte/elements'
   import { common_tangents, gibbs_curves, lower_hull } from './analysis.ts'
   import { phase_colors } from './diagram.ts'
@@ -29,6 +33,9 @@
     phase_color_keys = [],
     temp_unit = `K`,
     comp_unit = `at%`,
+    export_formats,
+    export_filename = `gibbs-energy`,
+    on_export,
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     data: BinaryPhaseDiagram // needs data.gibbs_energy
@@ -44,7 +51,7 @@
     phase_color_keys?: readonly string[]
     temp_unit?: TempUnit
     comp_unit?: CompUnit
-  } = $props()
+  } & ExportProps = $props()
 
   let width = $state(0)
   let height = $state(0)
@@ -371,6 +378,10 @@
       </g>
     </svg>
   {/if}
+  <ChartHeaderControls
+    show_controls={EXPORT_ONLY}
+    export_pane={{ filename: export_filename, export_formats, on_export }}
+  />
 </div>
 
 <style>

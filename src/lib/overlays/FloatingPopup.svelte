@@ -60,6 +60,7 @@ a pan behind it must not make it vanish under the cursor -->
   {@attach draggable({ handle_selector: `.drag-handle` })}
   {...rest}
   class={[`floating-popup`, place, rest.class]}
+  data-export-exclude
   role="dialog"
   tabindex="-1"
   bind:this={popup_div}

@@ -1,6 +1,6 @@
 import type { CompositionType } from '#lib/composition/index.ts'
 import type { ShowControlsProp } from '#lib/controls.ts'
-import type { ExportProps } from '#lib/io/export.ts'
+import type { ExportProps } from 'svelte-widgets/export'
 import type { ColorScale } from '#lib/plot/core/types.ts'
 import type { TooltipConfig, TooltipProp } from '#lib/tooltip/index.ts'
 import type { Snippet } from 'svelte'

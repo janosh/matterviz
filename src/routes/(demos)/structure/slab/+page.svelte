@@ -50,11 +50,13 @@
         lattice_planes: slab ? [{ hkl: slab.slab_info.miller_indices }] : [],
       }}
     >
-      <p class="demo-overlay-label">Bulk · {selected.value}</p>
+      <p class="demo-overlay-label" data-export-exclude>Bulk · {selected.value}</p>
     </Structure>
     {#if slab}
       <Structure structure={slab}>
-        <p class="demo-overlay-label">Slab · ({slab.slab_info.miller_indices.join(` `)})</p>
+        <p class="demo-overlay-label" data-export-exclude>
+          Slab · ({slab.slab_info.miller_indices.join(` `)})
+        </p>
       </Structure>
     {/if}
   </section>

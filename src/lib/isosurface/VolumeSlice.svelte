@@ -5,6 +5,10 @@
   import { to_color_scale_config } from '#lib/plot/core/scales.ts'
   import type { ColorScale } from '#lib/plot/core/types.ts'
   import type { ComponentProps } from 'svelte'
+  import ChartHeaderControls, {
+    EXPORT_ONLY,
+  } from '#lib/plot/core/components/ChartHeaderControls.svelte'
+  import type { ExportProps } from 'svelte-widgets/export'
   import type { HTMLAttributes } from 'svelte/elements'
   import type { SliceResult } from './slice.ts'
   import {
@@ -23,7 +27,9 @@
     symmetric = `auto`,
     contour_levels = 10,
     color_bar = {},
-    canvas = $bindable(),
+    export_formats,
+    export_filename = `volume-slice`,
+    on_export,
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     slice?: SliceResult | null
@@ -32,14 +38,14 @@
     symmetric?: boolean | `auto`
     contour_levels?: number | number[]
     color_bar?: Partial<ComponentProps<typeof ColorBar>> | null // null hides it
-    canvas?: HTMLCanvasElement
-  } = $props()
+  } & ExportProps = $props()
 
   let color_scale = $derived(to_color_scale_config(color_scale_prop, DEFAULT_SLICE_SCHEME))
   let value_range = $derived<Vec2>(
     slice ? resolve_slice_value_range(slice, color_scale, symmetric) : [0, 1],
   )
   let contour_thresholds = $derived(resolve_contour_thresholds(value_range, contour_levels))
+  let canvas = $state<HTMLCanvasElement>()
   // Contours are stroked in the canvas's CSS `color` (--volume-slice-contour-color).
   // getComputedStyle forces a style flush and the contour pass repaints on every slider
   // frame, so resolve the colour per theme/style change instead.
@@ -172,6 +178,10 @@
       --cbar-tick-label-font-weight="normal"
     />
   {/if}
+  <ChartHeaderControls
+    show_controls={EXPORT_ONLY}
+    export_pane={{ filename: export_filename, export_formats, on_export }}
+  />
 </div>
 
 <style>

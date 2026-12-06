@@ -46,7 +46,7 @@
   import ScatterPlot3DScene from '#lib/plot/scatter-3d/ScatterPlot3DScene.svelte'
   import { reset_scene_cameras } from '#lib/scene/camera-reset.ts'
   import { viewer_keys } from 'svelte-widgets/attachments'
-  import { canvas_figure } from '#lib/io/export.ts'
+  import { figure_sources } from 'svelte-widgets/export'
   import { csv_source, series_to_csv_rows } from '#lib/plot/core/utils/chart-export.ts'
   import { get_3d_auto_ranges, sample_surface } from './scene-coords.ts'
 
@@ -149,6 +149,8 @@
       | `height`
     > &
     Omit<BasePlotProps, `padding` | `children`> = $props()
+  // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
+  let root = $state<HTMLDivElement>()
 
   // Legend choices are separate from immutable series data.
   const legend_vis = create_legend_visibility(
@@ -238,15 +240,10 @@
     on_point_hover?.(data)
   }
 
-  // PNG re-renders the scene at export resolution with the HTML color bar and legend drawn
-  // on top; CSV lists the visible points
+  // Images re-render the scene at export resolution under the HTML color bar and legend; CSV
+  // lists the visible points
   const export_sources = {
-    png: (png_dpi: number) =>
-      canvas_figure(wrapper?.querySelector(`canvas`), {
-        format: `png`,
-        dpi: png_dpi,
-        overlays: [...(wrapper?.querySelectorAll<HTMLElement>(`[data-export-overlay]`) ?? [])],
-      }),
+    ...figure_sources(() => root),
     csv: csv_source(() =>
       series_to_csv_rows(
         series.flatMap((srs, idx) =>
@@ -275,7 +272,7 @@
   chart_class="scatter-3d"
   css_prefix="scatter3d"
   css_var_fallbacks={{ 'min-height': `400px`, 'border-radius': `var(--border-radius, 3pt)` }}
-  bind:wrapper
+  bind:wrapper={() => root, (node) => (wrapper = root = node)}
   bind:width
   bind:height
   bind:fullscreen
@@ -291,7 +288,7 @@
   )}"
   tabindex={0}
   {...rest}
-  {@attach viewer_keys(() => ({ r: () => reset_scene_cameras(wrapper) }))}
+  {@attach viewer_keys(() => ({ r: () => reset_scene_cameras(root) }))}
   {@attach key_walk.attach}
   {@attach wheel_gate}
 >
@@ -352,7 +349,7 @@
           bind:scene
           bind:camera
           bind:orbit_controls
-          tooltip_portal={wrapper}
+          tooltip_portal={root}
           {tooltip}
           {width}
           {height}

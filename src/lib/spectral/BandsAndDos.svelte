@@ -4,6 +4,8 @@
   // hovering either marks the other.
   import { hide_controls, type ShowControlsProp } from '#lib/controls.ts'
   import PanelsFullscreenButton from '#lib/layout/PanelsFullscreenButton.svelte'
+  import ExportPane from '#lib/io/ExportPane.svelte'
+  import { figure_sources, type ExportProps } from 'svelte-widgets/export'
   import type { BandsOptions, DosOptions } from './index.ts'
   import { type BrillouinZoneOptions, BrillouinZone } from '#lib/brillouin/index.ts'
   import { reciprocal_lattice, type Vec2 } from '#lib/math.ts'
@@ -47,6 +49,9 @@
     sync_y_zoom = true,
     fullscreen = $bindable(false),
     show_controls,
+    export_formats,
+    export_filename = `bands-and-dos`,
+    on_export,
     children,
     ...rest
   }: Omit<HTMLAttributes<HTMLDivElement>, `children`> & {
@@ -82,7 +87,7 @@
     show_controls?: ShowControlsProp<`fullscreen`>
     // Content rendered inside the wrapper, receiving the hovered frequency, band point and q-point index.
     children?: Snippet<[HoveredData]>
-  } = $props()
+  } & ExportProps = $props()
 
   let hovered_band_point = $state<InternalPoint | null>(null)
   let bands_x_positions = $state<Record<string, Vec2>>({})
@@ -135,9 +140,19 @@
   })
 </script>
 
-<!-- the top-right plot's: the DOS side by side, else the bands -->
-{#snippet fullscreen_button(host: boolean)}
-  {#if host}<PanelsFullscreenButton bind:fullscreen controls={show_controls} {wrapper} />{/if}
+<!-- the top-right plot's: the DOS side by side, else the bands. Each panel exports itself;
+this pane exports them all as one figure. -->
+{#snippet panels_chrome(host: boolean)}
+  {#if host}
+    <ExportPane
+      sources={figure_sources(() => wrapper)}
+      filename={export_filename}
+      {export_formats}
+      {on_export}
+      toggle_props={{ title: `Export all panels` }}
+    />
+    <PanelsFullscreenButton bind:fullscreen controls={show_controls} {wrapper} />
+  {/if}
 {/snippet}
 
 <div
@@ -181,7 +196,7 @@
   >
     {#snippet header_controls(dims)}
       {@render bands_props.header_controls?.(dims)}
-      {@render fullscreen_button(!side_by_side)}
+      {@render panels_chrome(!side_by_side)}
     {/snippet}
   </Bands>
 
@@ -227,7 +242,7 @@
   >
     {#snippet header_controls(dims)}
       {@render dos_props.header_controls?.(dims)}
-      {@render fullscreen_button(side_by_side)}
+      {@render panels_chrome(side_by_side)}
     {/snippet}
   </Dos>
 </div>

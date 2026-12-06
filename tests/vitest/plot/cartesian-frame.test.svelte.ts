@@ -7,6 +7,7 @@ import BoxPlot from '#lib/plot/box/BoxPlot.svelte'
 import Histogram from '#lib/plot/histogram/Histogram.svelte'
 import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
 import type { ShowControlsProp } from '#lib/controls.ts'
+import type { ExportProps } from 'svelte-widgets/export'
 import type { Vec2 } from '#lib/math.ts'
 import { type AxisConfig, type AxisRanges, COLOR_BAR_DEFAULTS } from '#lib/plot/core/types.ts'
 import {
@@ -40,6 +41,7 @@ import {
   set_input,
   svg_rect,
   trigger_resize_observer,
+  export_via_pane,
 } from '../setup.ts'
 
 // Passthrough spy, so tests can count decoration solves
@@ -1213,6 +1215,28 @@ test.each([
       query(row, `.controls`).dataset.visible,
       fullscreen_btn && (fullscreen_btn.hidden ? `hidden` : `shown`),
     ]).toEqual(expected)
+  },
+)
+
+// the row's export pane shows the element the row sits in, under the caller's name and formats
+test.each<[ExportProps[`export_formats`], boolean]>([
+  [undefined, true],
+  [[`svg`], true],
+  [[], false],
+])(
+  `ChartHeaderControls export_formats=%j exports the element it sits in: %s`,
+  async (export_formats, offered) => {
+    const on_export = vi.fn()
+    const target = mount_in_test(ChartHeaderControls, {
+      export_pane: { filename: `figure`, export_formats, on_export },
+    })
+    expect(target.querySelector(`button.export-toggle`) !== null).toBe(offered)
+    if (!offered) return
+    target.style.backgroundColor = `rgb(1, 2, 3)`
+    target.getBoundingClientRect = () => new DOMRect(0, 0, 100, 50)
+    const { data, filename } = await export_via_pane(on_export, `SVG`, target)
+    expect(filename).toBe(`figure.svg`)
+    expect(data).toMatch(/<svg [^>]*viewBox="0 0 100 50".*fill="rgb\(1, 2, 3\)"/)
   },
 )
 

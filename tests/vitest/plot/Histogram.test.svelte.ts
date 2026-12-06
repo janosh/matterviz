@@ -874,7 +874,7 @@ test(`Histogram CSV export lists bin edges and counts`, async () => {
     on_export,
   })
   const result = await export_via_pane(on_export, `CSV`, plot)
-  expect(result.offered).toEqual([`PNG`, `SVG`, `CSV`])
+  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`])
   const [header, ...rows] = String(result.data).split(`\n`)
   expect(header).toBe(`series,bin_start,bin_end,count,value`)
   expect(rows.reduce((sum, row) => sum + Number(row.split(`,`)[3]), 0)).toBe(6)

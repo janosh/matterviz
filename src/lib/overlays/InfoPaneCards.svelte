@@ -2,7 +2,7 @@
   // Filterable label/value cards for info panes. Long lists page through `page_size` cards at
   // a time; hosts can decorate cards via `card_attrs`.
   import type { InfoPaneCard, InfoPaneRow } from '#lib/overlays/index.ts'
-  import { sanitize_html } from '#lib/sanitize.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { hover_tooltip } from '#lib/tooltip/hover.svelte.ts'
   import { html_to_text } from 'svelte-widgets/utils'
   import Icon from 'svelte-widgets/Icon.svelte'

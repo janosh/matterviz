@@ -240,9 +240,15 @@ test(`VolumeSliceView re-samples for plane changes only`, async () => {
   const volume = make_volume(
     make_grid(6, 6, 6, (idx_x, idx_y, idx_z) => idx_x + idx_y + idx_z),
   )
-  const props = $state({ volume, settings: { resolution: 16 } })
+  const props = $state<ComponentProps<typeof VolumeSliceView>>({
+    volume,
+    settings: { resolution: 16 },
+  })
   mount(VolumeSliceView, { target: document.body, props })
   await tick()
+  // the view's export props reach its slice: offered by default, [] hides it
+  const export_toggle = () => document.querySelector(`.volume-slice-view button.export-toggle`)
+  expect(export_toggle()).not.toBeNull()
   // edits coalesce to one resample per animation frame
   const settle = async (settings: Partial<VolumeSliceSettings>) => {
     props.settings = { ...props.settings, ...settings }
@@ -261,6 +267,9 @@ test(`VolumeSliceView re-samples for plane changes only`, async () => {
     await settle({ position })
     expect(sample).toHaveBeenCalledTimes(2 + idx)
   }
+  props.export_formats = []
+  await tick()
+  expect(export_toggle()).toBeNull()
 })
 
 // A drag must not drop to a lower preview resolution and then jump back once it rests

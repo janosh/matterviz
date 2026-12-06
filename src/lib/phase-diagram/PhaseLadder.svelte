@@ -9,6 +9,10 @@
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import { scaleLinear } from 'd3-scale'
   import { untrack } from 'svelte'
+  import ChartHeaderControls, {
+    EXPORT_ONLY,
+  } from '#lib/plot/core/components/ChartHeaderControls.svelte'
+  import type { ExportProps } from 'svelte-widgets/export'
   import type { HTMLAttributes } from 'svelte/elements'
   import { format_label_svg } from '#lib/composition/formula-markup.ts'
   import type { Vec2 } from '#lib/math.ts'
@@ -27,7 +31,7 @@
     phase_label,
     pt_phase_colors,
   } from './pressure-temperature/data.ts'
-  import { sanitize_svg } from '#lib/sanitize.ts'
+  import { sanitize_svg } from 'svelte-widgets/sanitize'
   import {
     ladder_bands,
     ladder_errors,
@@ -52,6 +56,9 @@
     reference_row = 0,
     n_sigma = 1,
     on_hover,
+    export_formats,
+    export_filename = `phase-ladder`,
+    on_export,
     ...rest
   }: Omit<HTMLAttributes<HTMLDivElement>, `children`> & {
     // One row per dataset, drawn top to bottom
@@ -69,7 +76,7 @@
     n_sigma?: number
     // Called with the hovered band or transition, null when the pointer leaves
     on_hover?: (info: LadderHover | null) => void
-  } = $props()
+  } & ExportProps = $props()
   const uid = $props.id()
 
   const BAND_H = 18
@@ -575,6 +582,12 @@
         </div>
       </PlotTooltip>
     {/if}
+  {/if}
+  {#if valid}
+    <ChartHeaderControls
+      show_controls={EXPORT_ONLY}
+      export_pane={{ filename: export_filename, export_formats, on_export }}
+    />
   {/if}
 </div>
 

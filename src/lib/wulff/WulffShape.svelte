@@ -13,7 +13,7 @@
   import { css_color_to_hex } from '#lib/colors/index.ts'
   import { normalize_show_controls, track_settings } from '#lib/controls.ts'
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import { canvas_sources, json_source } from '#lib/io/export.ts'
+  import { figure_sources, json_source } from 'svelte-widgets/export'
   import { ViewerChrome, type SceneViewerProps } from '#lib/layout/index.ts'
   import ViewerError from '#lib/layout/ViewerError.svelte'
   import type { Matrix3x3 } from '#lib/math.ts'
@@ -38,7 +38,6 @@
   import { mark_pin } from '#lib/tooltip/pin.svelte.ts'
   import { Canvas } from '@threlte/core'
   import { untrack } from 'svelte'
-  import { DEFAULT_PNG_DPI } from 'svelte-widgets/figure-export'
   import { compute_wulff_shape } from './compute.ts'
   import { wulff_model } from './export.ts'
   import { family_colors, family_label, format_fraction, plane_label } from './format.ts'
@@ -72,7 +71,6 @@
     height = $bindable(0),
     hovered = $bindable(false),
     controls_open = $bindable(false),
-    png_dpi = $bindable(DEFAULT_PNG_DPI),
     export_formats,
     export_filename = `wulff-shape`,
     on_export,
@@ -92,6 +90,8 @@
       // Output: the computed shape, null while there is none (no lattice, invalid input)
       wulff_data?: WulffShapeData | null
     } = $props()
+  // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
+  let root = $state<HTMLDivElement>()
 
   const cell = $derived(structure?.lattice?.matrix ?? lattice)
   const controls_config = $derived(normalize_show_controls(show_controls))
@@ -197,7 +197,7 @@
     defaults,
   )
   const export_sources = $derived({
-    ...canvas_sources(() => wrapper?.querySelector(`canvas`)),
+    ...figure_sources(() => root),
     ...(result.data && {
       json: json_source(() => ({ lattice: cell, input: facets, ...result.data })),
     }),
@@ -217,7 +217,7 @@
       if (!controls_config.visible(`info-pane`)) return false // leaves the key to the host
       info_pane_open = !info_pane_open
     },
-    r: () => reset_scene_cameras(wrapper),
+    r: () => reset_scene_cameras(root),
     Escape: pin.unpin,
   }))
   const key_walk = key_walk_root() // the shape's facets, by keyboard (see KeyWalk)
@@ -230,7 +230,8 @@
   role="application"
   tabindex="0"
   aria-label="Wulff shape viewer"
-  bind:this={wrapper}
+  bind:this={() => root, (node) => (wrapper = root = node)}
+  data-export-backdrop
   bind:clientWidth={width}
   bind:clientHeight={height}
   {...rest}
@@ -251,7 +252,7 @@
     <ViewerChrome
       {controls_config}
       bind:fullscreen
-      {wrapper}
+      wrapper={root}
       fullscreen_bg_css_var="--wulff-bg-fullscreen"
       on_fullscreen_change={(value) =>
         on_fullscreen_change?.({ wulff_data: result.data ?? null, fullscreen: value })}
@@ -268,11 +269,10 @@
           <InfoPaneCards cards={info_cards} empty_label="Wulff shape info" />
         </ViewerPane>
       {/if}
-      {#if export_formats?.length !== 0 && controls_config.visible(`export-pane`)}
+      {#if controls_config.visible(`export-pane`)}
         <ExportPane
           filename={export_filename}
           bind:export_pane_open
-          bind:png_dpi
           sources={export_sources}
           sections={export_sections}
           {export_formats}

@@ -54,7 +54,7 @@ import {
   make_srtio3,
   make_volume,
 } from '../test-fixtures.ts'
-import { scene_registry } from '#lib/io/export.ts'
+import { scene_registry } from '#lib/scene/capture.ts'
 import { scene_renders } from '#lib/scene/lighting.ts'
 import { DEFAULT_ISOSURFACE_SETTINGS, type IsosurfaceSettings } from '#lib/isosurface/types.ts'
 import { get_pbc_image_sites } from '#lib/structure/pbc.ts'

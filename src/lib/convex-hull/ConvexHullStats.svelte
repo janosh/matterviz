@@ -10,7 +10,7 @@
   import type { InfoPaneCard } from '#lib/overlays/index.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import Histogram from '#lib/plot/histogram/Histogram.svelte'
-  import { type Column, TABLE_EXPORT_FORMATS } from '#lib/table/index.ts'
+  import type { Column } from '#lib/table/index.ts'
   import HeatmapTable from '#lib/table/HeatmapTable.svelte'
   import { join_hover_link } from '#lib/tooltip/index.ts'
   import { escape_html } from 'svelte-widgets/utils'
@@ -413,7 +413,6 @@
       : (row: RowData | null) => entry_link.publish((row && row_entry(row)?.entry_id) ?? null)}
     highlighted_row_id={linked_row}
     row_key="#"
-    export_formats={TABLE_EXPORT_FORMATS}
     {export_filename}
   />
 {/snippet}

@@ -186,7 +186,11 @@ describe(`Sunburst`, () => {
     const on_export = vi.fn()
     const plot = await mount_sized_sunburst({ data: tree, on_export })
     const { offered, format, data, filename } = await export_via_pane(on_export, `CSV`, plot)
-    expect([offered, format, filename]).toEqual([[`PNG`, `SVG`, `CSV`], `csv`, `sunburst`])
+    expect([offered, format, filename]).toEqual([
+      [`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`],
+      `csv`,
+      `sunburst.csv`,
+    ])
     expect(String(data).split(`\n`)).toEqual([
       `path,depth,value,fraction`,
       `A,1,10,0.5`,

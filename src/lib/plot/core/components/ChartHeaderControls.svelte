@@ -1,23 +1,27 @@
 <script lang="ts" module>
   // Live size and fullscreen state passed to header_controls/children snippets
   export type Dims = { height: number; width: number; fullscreen: boolean }
+  // show_controls of a figure whose only chrome is the export button
+  export const EXPORT_ONLY = { hidden: [`fullscreen`] } as const
 </script>
 
 <script lang="ts">
   import { normalize_show_controls, shows_fullscreen_toggle } from '#lib/controls.ts'
   import type { ShowControlsProp } from '#lib/controls.ts'
+  import { figure_sources } from 'svelte-widgets/export'
   import ExportPane from '#lib/io/ExportPane.svelte'
   import { FullscreenButton } from '#lib/layout/index.ts'
   import type { PaneToggleProps } from '#lib/overlays/index.ts'
   import type { ComponentProps, Snippet } from 'svelte'
 
   // Hover-revealed header row of ChartShell and CartesianFrame (caller buttons, export
-  // pane, controls toggle, fullscreen button), a direct child of the wrapper revealing it
+  // pane, controls toggle, fullscreen button), a direct child of the wrapper revealing it.
+  // Figures with no other chrome mount it for the export pane alone (see EXPORT_ONLY).
   let {
-    dims,
+    dims = { width: 0, height: 0, fullscreen: false },
     fullscreen = $bindable(false),
     wrapper,
-    css_prefix,
+    css_prefix = `chart`,
     show_controls,
     corner = false,
     chrome_color,
@@ -26,22 +30,25 @@
     export_pane,
     controls,
   }: {
-    dims: Dims
+    dims?: Dims // only read by header_controls
     fullscreen?: boolean
     wrapper?: HTMLDivElement
-    css_prefix: string
+    css_prefix?: string // names the fullscreen background variable
     show_controls?: ShowControlsProp<`controls` | `fullscreen`>
     // Tucked into the corner with tighter spacing (ChartShell), buttons taking chrome_color
     corner?: boolean
     chrome_color?: string
     controls_toggle_props?: PaneToggleProps
     header_controls?: Snippet<[Dims]>
-    // Every chart's one export entry point (hidden when no format is offered)
+    // Every chart's one export entry point (hidden when no format is offered). Its images
+    // show the element this row sits in unless `sources` says otherwise.
     export_pane?: ComponentProps<typeof ExportPane>
     // The controls pane receives layout props and visibility; this row owns mode and style.
     controls?: Snippet<[PaneToggleProps, boolean]>
   } = $props()
 
+  let row = $state<HTMLDivElement>()
+  const own_figure = figure_sources(() => row?.parentElement)
   const controls_config = $derived(normalize_show_controls(show_controls))
   const show_toggle = $derived(shows_fullscreen_toggle(controls_config))
   // ControlPane positions its toggle absolutely by default; static joins the header flex row
@@ -52,6 +59,8 @@
 </script>
 
 <div
+  bind:this={row}
+  data-export-exclude
   class={[`header-controls`, controls_config.class, { corner }]}
   style={controls_config.style}
   style:--chart-chrome-color={chrome_color}
@@ -61,6 +70,7 @@
     {#if export_pane}
       <ExportPane
         {...export_pane}
+        sources={export_pane.sources ?? own_figure}
         toggle_props={{ title: `Export`, ...export_pane.toggle_props }}
       />
     {/if}
