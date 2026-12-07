@@ -1,6 +1,7 @@
 import {
   chart_export_filename,
   csv_source,
+  table_sources,
   series_to_csv_rows,
 } from '#lib/plot/core/utils/chart-export.ts'
 import { describe, expect, test } from 'vite-plus/test'
@@ -43,7 +44,7 @@ describe(`series_to_csv_rows`, () => {
 
 test(`chart_export_filename slugs the title and axis labels; csv_source builds lazily`, () => {
   const frame = { title_config: { text: `My Chart` }, axes: { x: { label: `E (eV)` }, y: {} } }
-  expect(chart_export_filename(frame)).toBe(`My-Chart-E-eV`)
+  expect(chart_export_filename(frame)).toBe(`My-chart-E-eV`) // 2-letter words read as element symbols
   // never an empty filename
   expect(chart_export_filename({ axes: { x: {}, y: {} } })).toBe(`chart`)
   let built = 0
@@ -54,4 +55,24 @@ test(`chart_export_filename slugs the title and axis labels; csv_source builds l
   expect(built).toBe(0)
   expect(source({ png_dpi: 144 })).toBe(`a\n1\n`)
   expect(built).toBe(1)
+})
+
+test(`table_sources gives one table as CSV and as JSON records without empty cells`, () => {
+  const { csv, json } = table_sources(() => ({
+    header: [`series`, `x`, `err`],
+    rows: [
+      [`a`, 0, 0.5],
+      [`b`, 1, null],
+      [`c`, 2, undefined],
+    ],
+  }))
+  expect(csv({ png_dpi: 144 })).toBe(`series,x,err\na,0,0.5\nb,1,\nc,2,`)
+  const records = json({ png_dpi: 144 })
+  if (typeof records !== `string`) throw new TypeError(`JSON is text`)
+  // a real 0 stays, null and undefined cells are left out
+  expect(JSON.parse(records)).toEqual([
+    { series: `a`, x: 0, err: 0.5 },
+    { series: `b`, x: 1 },
+    { series: `c`, x: 2 },
+  ])
 })

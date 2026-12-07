@@ -12,7 +12,7 @@
   import ChartHeaderControls, {
     EXPORT_ONLY,
   } from '#lib/plot/core/components/ChartHeaderControls.svelte'
-  import type { ExportProps } from 'svelte-widgets/export'
+  import { json_source, type ExportProps } from 'svelte-widgets/export'
   import type { HTMLAttributes } from 'svelte/elements'
   import { format_label_svg } from '#lib/composition/formula-markup.ts'
   import type { Vec2 } from '#lib/math.ts'
@@ -586,7 +586,12 @@
   {#if valid}
     <ChartHeaderControls
       show_controls={EXPORT_ONLY}
-      export_pane={{ filename: export_filename, export_formats, on_export }}
+      export_pane={{
+        filename: export_filename,
+        export_formats,
+        on_export,
+        sources: { json: json_source(() => ({ temperature_unit, rows })) },
+      }}
     />
   {/if}
 </div>

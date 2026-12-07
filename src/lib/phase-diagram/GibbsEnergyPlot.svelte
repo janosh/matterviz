@@ -12,7 +12,7 @@
   import ChartHeaderControls, {
     EXPORT_ONLY,
   } from '#lib/plot/core/components/ChartHeaderControls.svelte'
-  import type { ExportProps } from 'svelte-widgets/export'
+  import { json_source, type ExportProps } from 'svelte-widgets/export'
   import type { HTMLAttributes } from 'svelte/elements'
   import { common_tangents, gibbs_curves, lower_hull } from './analysis.ts'
   import { phase_colors } from './diagram.ts'
@@ -205,6 +205,23 @@
   const on_pointerleave = () => {
     if (cursor?.source === uid) cursor = null
   }
+
+  // What is drawn: [x, ΔG_mix] points of every curve, the hull and its tangents
+  const export_sources = $derived(
+    view
+      ? {
+          json: json_source(() => ({
+            components: data.components,
+            temperature: view.t_value,
+            temperature_unit: `K`,
+            energy_unit: `kJ/mol`,
+            curves: view.curves,
+            hull: view.hull,
+            tangents: view.tangents,
+          })),
+        }
+      : undefined,
+  )
 </script>
 
 <div
@@ -380,7 +397,12 @@
   {/if}
   <ChartHeaderControls
     show_controls={EXPORT_ONLY}
-    export_pane={{ filename: export_filename, export_formats, on_export }}
+    export_pane={{
+      filename: export_filename,
+      export_formats,
+      on_export,
+      sources: export_sources,
+    }}
   />
 </div>
 

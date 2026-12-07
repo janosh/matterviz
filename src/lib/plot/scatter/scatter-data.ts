@@ -249,7 +249,7 @@ export type LegendFill = FillRegion & {
   source_idx: number
 }
 
-// Legend label of a series (legend and CSV export): its label, else a series-level
+// Legend label of a series (legend and data export): its label, else a series-level
 // `metadata: { label }` (scatter only), else `Series N` by input position.
 export const scatter_series_label = <Metadata>(
   data_series: DataSeries<Metadata>,

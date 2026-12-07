@@ -776,7 +776,7 @@ describe(`BarPlot`, () => {
   // hidden series, no zero rows for categories a series lacks. export_formats narrows the
   // pane and on_export takes over saving.
   test.each([
-    [`default`, {}, [`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`]],
+    [`default`, {}, [`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`]],
     [`csv only + on_export`, { export_formats: [`csv`] as const }, [`CSV`]],
   ])(`CSV export lists the caller's visible series (%s)`, async (desc, props, offered) => {
     const save = vi.fn()
@@ -809,8 +809,20 @@ describe(`BarPlot`, () => {
     if (on_export) {
       expect(save).not.toHaveBeenCalled()
       expect(on_export.mock.calls[0][0]).toBe(`csv`)
-      expect(on_export.mock.calls[0][1].filename).toBe(`Category.csv`)
-    } else expect(save.mock.calls[0][1]).toBe(`Category.csv`)
+      expect(on_export.mock.calls[0][1].filename).toBe(`category.csv`)
+      return
+    }
+    expect(save.mock.calls[0][1]).toBe(`category.csv`)
+    // JSON holds the same rows as records, empty cells left out
+    save.mockClear()
+    await click_export(`JSON`, plot)
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    expect(save.mock.calls[0][1]).toBe(`category.json`)
+    expect(JSON.parse(save.mock.calls[0][0])).toEqual([
+      { series: `kept`, x: `A`, y: 1, y_error_lower: 0.5, y_error_upper: 0.2 },
+      { series: `kept`, x: `B`, y: 2, y_error_lower: 1, y_error_upper: 0.2 },
+      { series: `Series 3`, x: `B`, y: 4 },
+    ])
   })
 
   // Each error bar sits centred on its bar's (group-offset) slot, symmetric about the bar's

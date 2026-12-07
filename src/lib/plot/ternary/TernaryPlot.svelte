@@ -35,7 +35,7 @@
   } from '#lib/plot/core/interactions.ts'
   import { filter_padding, type Sides } from '#lib/plot/core/layout.ts'
   import { observe_size } from '#lib/plot/core/utils.ts'
-  import { csv_source } from '#lib/plot/core/utils/chart-export.ts'
+  import { table_sources } from '#lib/plot/core/utils/chart-export.ts'
   import { figure_sources, filename_slug } from 'svelte-widgets/export'
   import { COLOR_BAR_GAP } from '#lib/plot/core/utils/hierarchy-chart.ts'
   import { roving_key } from '#lib/plot/core/utils/roving-focus.ts'
@@ -156,7 +156,7 @@
     series[series_idx]?.color ?? plot_color(series_idx)
   const series_label = (series_idx: number): string =>
     series[series_idx]?.label ?? `Series ${series_idx + 1}`
-  // the label as text, for the accessible names and CSV (it may be HTML, e.g. <sub>)
+  // the label as text, for the accessible names and data export (it may be HTML, e.g. <sub>)
   const label_text = (series_idx: number): string =>
     series_text(series[series_idx]?.label, series_idx)
 
@@ -486,7 +486,7 @@
 
   const export_sources = {
     ...figure_sources(() => svg_element),
-    csv: csv_source(() => ({
+    ...table_sources(() => ({
       header: [`series`, ...labels, `color_value`],
       rows: visible_points.map((point) => [
         label_text(point.series_idx),

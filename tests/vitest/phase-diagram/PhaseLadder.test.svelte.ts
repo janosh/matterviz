@@ -21,7 +21,7 @@ import {
 } from '#site/phase-diagrams/pressure-temperature.ts'
 import { type ComponentProps, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { keydown, mount_sized, mouse } from '../setup.ts'
+import { export_via_pane, keydown, mount_sized, mouse } from '../setup.ts'
 
 const [ti, , sn] = element_ladders
 const row_of = ({ rows }: { rows: LadderRow[] }, label: string): LadderRow => {
@@ -370,6 +370,17 @@ describe(`PhaseLadder`, () => {
     expect(wrapper.querySelectorAll(`.hatched`)).toHaveLength(2)
     // labels only where the phase is known (and fits)
     expect(model_d.querySelectorAll(`.phase-label`)).toHaveLength(1)
+  })
+
+  test(`exports images and its rows with their unit as JSON`, async () => {
+    const on_export = vi.fn()
+    const wrapper = await mount_ladder({ temperature_unit: `°C`, on_export })
+    const result = await export_via_pane(on_export, `JSON`, wrapper)
+    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+    expect(result.filename).toBe(`phase-ladder.json`)
+    expect(JSON.parse(String(result.data))).toEqual({ temperature_unit: `°C`, rows: ti.rows })
+    // closed again: an open pane's Escape handler would outlive this test
+    wrapper.querySelector<HTMLButtonElement>(`button.export-toggle`)?.click()
   })
 
   test(`transition tooltip shows T ± σ, Δ vs experiment and a wrong-solid note`, async () => {

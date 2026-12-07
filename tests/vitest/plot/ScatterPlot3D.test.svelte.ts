@@ -833,7 +833,7 @@ describe(`ScatterPlot3D smoke tests`, () => {
     await tick()
   }
 
-  test(`exports a PNG of the scene and a CSV of the visible points`, async () => {
+  test(`exports a PNG of the scene and the visible points as CSV and JSON`, async () => {
     const on_export = vi.fn()
     const color_values = [5, 4, 3, 2, 1]
     const series = [
@@ -847,7 +847,7 @@ describe(`ScatterPlot3D smoke tests`, () => {
     )
     expect_shortcuts_in_pane(plot, `.scatter-3d-controls-pane`, [`viewer`, `camera`])
     const result = await export_via_pane(on_export, `CSV`, plot)
-    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`])
+    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
     expect(result.filename).toBe(`scatter3d.csv`)
     expect(String(result.data).split(`\n`)).toEqual([
       `series,x,y,color_value,size_value,z`,
@@ -857,6 +857,18 @@ describe(`ScatterPlot3D smoke tests`, () => {
           `Test Series,${x},${basic_series.y[idx]},${color_values[idx]},,${basic_series.z[idx]}`,
       ),
     ])
+    on_export.mockClear()
+    const json = await export_via_pane(on_export, `JSON`, plot)
+    expect(json.filename).toBe(`scatter3d.json`)
+    expect(JSON.parse(String(json.data))).toEqual(
+      Array.from(basic_series.x, (x, idx) => ({
+        series: `Test Series`,
+        x,
+        y: basic_series.y[idx],
+        z: basic_series.z[idx],
+        color_value: color_values[idx],
+      })),
+    )
     // the whole plot is the figure: the scene canvas under its HTML color bar and legend
     on_export.mockClear()
     const png = await export_via_pane(on_export, `PNG`, plot)

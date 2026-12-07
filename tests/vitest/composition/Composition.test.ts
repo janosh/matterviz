@@ -4,7 +4,7 @@ import { ELEMENT_COLOR_SCHEMES, ELEMENT_COLOR_SCHEME_NAMES } from '#lib/colors/i
 import { rgb } from 'd3-color'
 import { type ComponentProps, mount, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { doc_query } from '../setup.ts'
+import { doc_query, export_via_pane } from '../setup.ts'
 
 const mount_composition = (props: ComponentProps<typeof Composition>) =>
   mount(Composition, { target: document.body, props })
@@ -144,7 +144,8 @@ describe(`Composition component`, () => {
   )
 
   test(`context menu changes propagate to chart components`, async () => {
-    mount_composition({ composition: `H2O` })
+    const on_export = vi.fn()
+    mount_composition({ composition: `H2O`, on_export })
     await open_context_menu()
 
     click_menu_item(`Bubble Chart`)
@@ -156,12 +157,17 @@ describe(`Composition component`, () => {
     // the shared pane, with PNG at the pane's DPI and a copyable SVG
     expect(document.querySelector(`[aria-label="Download PNG"]`)).not.toBeNull()
     expect(document.querySelector(`[aria-label="Copy SVG to clipboard"]`)).not.toBeNull()
+    // and the parsed amounts as JSON, as Copy Data copies them
+    const result = await export_via_pane(on_export, `JSON`)
+    expect(result.filename).toBe(`H2O.json`)
+    expect(JSON.parse(String(result.data))).toEqual({ H: 2, O: 1 })
   })
 
   test.each<[ComponentProps<typeof Composition>[`export_formats`], boolean]>([
     [undefined, true],
     [[`svg`], true],
-    // no image format, no pane to open
+    [[`json`], true],
+    // no format the chart offers, no pane to open
     [[], false],
     [[`csv`], false],
   ])(

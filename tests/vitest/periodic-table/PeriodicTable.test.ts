@@ -11,7 +11,9 @@ import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount 
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import {
   bind_props,
+  click_export,
   doc_query,
+  export_via_pane,
   pin_cycle,
   keydown,
   mouse,
@@ -822,6 +824,19 @@ describe(`PeriodicTable`, () => {
       )
     },
   )
+
+  test(`exports images, plus the heatmap's values by element as JSON when it has any`, async () => {
+    mount_table()
+    expect(await click_export(null)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`])
+    document.body.innerHTML = ``
+    const on_export = vi.fn()
+    // a real 0 is a value, elements without one are left out
+    mount_table({ heatmap_values: { H: 0, Fe: [1, 2], He: null }, on_export })
+    const result = await export_via_pane(on_export, `JSON`)
+    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+    expect(result.filename).toBe(`periodic-table.json`)
+    expect(JSON.parse(String(result.data))).toEqual({ H: 0, Fe: [1, 2] })
+  })
 
   // log-mode tooltip scale_context.min must be the smallest positive bound, not cs_min
   test(`log-mode tooltip scale_context.min uses the smallest positive value`, async () => {

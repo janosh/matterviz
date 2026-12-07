@@ -187,7 +187,7 @@ describe(`Sunburst`, () => {
     const plot = await mount_sized_sunburst({ data: tree, on_export })
     const { offered, format, data, filename } = await export_via_pane(on_export, `CSV`, plot)
     expect([offered, format, filename]).toEqual([
-      [`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`],
+      [`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`],
       `csv`,
       `sunburst.csv`,
     ])

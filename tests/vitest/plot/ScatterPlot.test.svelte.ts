@@ -402,12 +402,20 @@ describe(`ScatterPlot`, () => {
       { x: [3], y: [30], metadata: { label: `from meta` } },
     ]
     await mount_sized_scatter_plot({ series })
-    expect(await click_export(`CSV`)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`])
+    expect(await click_export(`CSV`)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
     const [csv] = save.mock.calls[0]
     expect(csv).toContain(`Series 2,2,20`)
     expect(csv).toContain(`from meta,3,30`)
     expect(csv).not.toContain(`Series 1`)
+    // JSON holds the same rows as records, without the unused color and size columns
+    save.mockClear()
+    await click_export(`JSON`)
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    expect(JSON.parse(save.mock.calls[0][0])).toEqual([
+      { series: `Series 2`, x: 2, y: 20 },
+      { series: `from meta`, x: 3, y: 30 },
+    ])
   })
 
   test(`error bands draw on their series' y axis and hide with it`, async () => {

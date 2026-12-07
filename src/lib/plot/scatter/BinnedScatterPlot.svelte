@@ -72,7 +72,7 @@
   import type { Obstacle } from '#lib/plot/core/decorations/index.ts'
   import { attach_canvas, prepare_canvas } from '#lib/plot/core/utils.ts'
   import { set_export_painter } from 'svelte-widgets/figure-export'
-  import { csv_source } from '#lib/plot/core/utils/chart-export.ts'
+  import { table_sources } from '#lib/plot/core/utils/chart-export.ts'
   import type { ExportProps } from 'svelte-widgets/export'
   import {
     compute_label_positions,
@@ -351,19 +351,17 @@
       ]
     return { ...bin, series_idx, count: density_grids[series_idx].counts[bin_idx] }
   }
-  // CSV export: the non-empty density bins currently in view (per series when colored apart)
-  const export_sources = {
-    csv: csv_source(() => ({
-      header: [`series`, `x_start`, `x_end`, `y_start`, `y_end`, `count`],
-      rows: density_bin_rows(
-        density_result,
-        x_range,
-        y_range,
-        bin_transforms,
-        series.map((srs, idx) => series_text(srs.label, idx)),
-      ),
-    })),
-  }
+  // Data export: the non-empty density bins currently in view (per series when colored apart)
+  const export_sources = table_sources(() => ({
+    header: [`series`, `x_start`, `x_end`, `y_start`, `y_end`, `count`],
+    rows: density_bin_rows(
+      density_result,
+      x_range,
+      y_range,
+      bin_transforms,
+      series.map((srs, idx) => series_text(srs.label, idx)),
+    ),
+  }))
   const auto_color_range = $derived<Vec2>([
     1,
     Math.max(1, ...density_grids.map(({ max_count }) => max_count)),

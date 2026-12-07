@@ -6,7 +6,7 @@
   import { plot_color } from '#lib/colors/index.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
-  import { csv_source, series_to_csv_rows } from '#lib/plot/core/utils/chart-export.ts'
+  import { series_to_csv_rows, table_sources } from '#lib/plot/core/utils/chart-export.ts'
   import { error_getter } from '#lib/plot/core/error-bars.ts'
   import { format_value_or_num } from '#lib/labels.ts'
   import type {
@@ -700,7 +700,7 @@
   let group_info = $derived(compute_group_info(internal_series, mode))
 
   // === Export ===
-  // Resolved [lower, upper] error magnitudes as CSV columns, like ScatterPlot's
+  // Resolved [lower, upper] error magnitudes as export columns, like ScatterPlot's
   const error_columns = (srs: BarSeries<Metadata>) => {
     const get_error = error_getter(srs.y_error)
     if (!get_error) return undefined
@@ -712,24 +712,22 @@
   }
   // The caller's visible series as given (category names, no padding for absent categories),
   // unlabelled ones numbered by input position as in the legend
-  const export_sources = {
-    csv: csv_source(() =>
-      series_to_csv_rows(
-        series.flatMap((srs, series_idx) =>
-          srs.visible === false
-            ? []
-            : [
-                {
-                  label: srs.label ?? `Series ${series_idx + 1}`,
-                  x: srs.x,
-                  y: srs.y,
-                  extras: error_columns(srs),
-                },
-              ],
-        ),
+  const export_sources = table_sources(() =>
+    series_to_csv_rows(
+      series.flatMap((srs, series_idx) =>
+        srs.visible === false
+          ? []
+          : [
+              {
+                label: srs.label ?? `Series ${series_idx + 1}`,
+                x: srs.x,
+                y: srs.y,
+                extras: error_columns(srs),
+              },
+            ],
       ),
     ),
-  }
+  )
 </script>
 
 <CartesianFrame
