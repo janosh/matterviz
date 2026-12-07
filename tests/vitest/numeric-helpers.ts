@@ -13,6 +13,16 @@ export function make_rng(seed: number): () => number {
   }
 }
 
+// CPU time in ms this thread spent in `run`, for complexity bounds on work that cannot be
+// counted (a regex engine's backtracking, an LP's pivots). Unlike wall-clock time it does not
+// grow while the thread waits for a core, so the bound holds on a loaded machine.
+export const cpu_ms = (run: () => unknown): number => {
+  const start = process.threadCpuUsage()
+  run()
+  const { user, system } = process.threadCpuUsage(start)
+  return (user + system) / 1000
+}
+
 // Largest |a - b| over two equal-length series
 export const max_abs_error = (
   actual: ArrayLike<number>,

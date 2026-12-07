@@ -284,11 +284,6 @@ describe(`compute_isosurface_geometries`, () => {
       units: null,
     })
   }
-  const time_ms = (fn: () => unknown): number => {
-    const start = performance.now()
-    fn()
-    return performance.now() - start
-  }
 
   // An over-budget finite source returned before focusing, so geometry preparation coarsened
   // x to 90 samples (max 0.438) and the 0.9 surface around the lone peak vanished.
@@ -301,16 +296,23 @@ describe(`compute_isosurface_geometries`, () => {
   })
 
   // A focus whose native-sample crop already misses the budget must skip the whole-source
-  // spline-coefficient pass, which costs ~10x a native plane scan.
+  // spline-coefficient pass (~10x a native plane scan): it reads each native sample once, for
+  // the per-plane maxima, and never again. Reads are counted, not timed, so load cannot fail it.
   test(`failed focus on an over-budget source skips the coefficient scan`, () => {
     const size = 125
-    const peak = finite_field(size, (...coords) => Number(coords.every((idx) => idx === 62)))
     const broad = finite_field(size, (...coords) =>
       Math.exp(-coords.reduce((sum, idx) => sum + (idx - 62) ** 2, 0) / 2000),
     )
-    const focused_ms = time_ms(() => expect(cubic_surface_volume(peak, 0.9).dims[0]).toBe(25))
-    const failed_ms = time_ms(() => expect(cubic_surface_volume(broad, 0.05)).toBe(broad))
-    expect(failed_ms).toBeLessThan(focused_ms / 4)
+    let sample_reads = 0
+    const values = new Proxy(broad.values, {
+      get(target, key) {
+        if (typeof key === `string` && /^\d+$/.test(key)) sample_reads++
+        return Reflect.get(target, key)
+      },
+    })
+    const counted = { ...broad, values }
+    expect(cubic_surface_volume(counted, 0.05)).toBe(counted)
+    expect(sample_reads).toBe(size ** 3)
   })
 
   // Focused grids are kept by total size: re-reading A makes B least recently used, so

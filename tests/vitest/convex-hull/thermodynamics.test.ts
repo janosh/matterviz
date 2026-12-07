@@ -1106,9 +1106,11 @@ describe(`hull decomposition`, () => {
         polymorph(idx % 2 ? { Li: 1, Fe: 1 } : { Li: 2, Fe: 2 }, -idx / 2000),
       ),
     ]
-    const start = performance.now()
+    const solve = vi.spyOn(math, `solve_linear_program`)
     const result = decompose_hull_composition({ Li: 1, Fe: 1 }, entries, elements)
-    expect(performance.now() - start).toBeLessThan(500)
+    const [[costs]] = solve.mock.calls
+    solve.mockRestore()
+    expect(costs).toHaveLength(3) // Li, Fe and the lowest LiFe, not all 2002 entries
     expect(result?.decomposition).toEqual([
       { phase: entries.at(-1), atom_fraction: expect.closeTo(1, 12) },
     ])

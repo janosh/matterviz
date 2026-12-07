@@ -6,6 +6,7 @@ import {
   toggle_item,
 } from '#lib/utils.ts'
 import { describe, expect, test } from 'vite-plus/test'
+import { cpu_ms } from './numeric-helpers.ts'
 
 // Quoted attribute values may hold `>` or `<`; an unterminated `<` is text, not a tag that
 // swallows everything up to the next `>`
@@ -25,9 +26,7 @@ test.each([`<a `, `<a "`, `<a '`, `<a "'`, `</b`, `<!`, `<a "<a" `])(
   `html_to_text stays linear on 200 KB of %j`,
   (unit) => {
     const input = unit.repeat(Math.ceil(200_000 / unit.length))
-    const start = performance.now()
-    html_to_text(input)
-    expect(performance.now() - start).toBeLessThan(200)
+    expect(cpu_ms(() => html_to_text(input))).toBeLessThan(200)
   },
 )
 

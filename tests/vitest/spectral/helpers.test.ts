@@ -240,14 +240,17 @@ describe(`display_smoother`, () => {
     const reversed = descending.smooth(comb.toReversed()).toReversed()
     reversed.forEach((value, idx) => expect(value).toBeCloseTo(ascending[idx], 12))
   })
-  it(`bins a dense grid, staying fast and keeping the area`, () => {
+  it(`bins a dense grid, smoothing per bin and keeping the area`, () => {
     const dense = Array.from({ length: 100_001 }, (_, idx) => idx * 0.0005) // 0 to 50
     const spiky = dense.map((_, idx) => (idx % 97 === 0 ? 5 : 0.1))
-    const start = performance.now()
     const { x, smooth } = display_smoother(dense, 50 / 300)
-    const smoothed = smooth(spiky)
-    expect(performance.now() - start).toBeLessThan(500)
     expect(x).toHaveLength(Math.ceil(50 / (50 / 300 / 4)))
+    const exp = vi.spyOn(Math, `exp`) // one kernel per pair averaged
+    const smoothed = smooth(spiky)
+    const n_kernels = exp.mock.calls.length
+    exp.mockRestore()
+    // pairs of bins within 4 widths (16 bins) either side, not pairs of the 100k samples
+    expect(n_kernels).toBeLessThanOrEqual(x.length * 33)
     expect(area(x, smoothed)).toBeCloseTo(area(dense, spiky), 1)
   })
   it(`keeps a 1 eV gap open on a 52 eV span`, () => {

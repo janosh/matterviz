@@ -1,5 +1,5 @@
 import { dodge, type DodgeSide } from '#lib/plot/core/dodge.ts'
-import { describe, expect, test } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import { make_rng } from '../numeric-helpers.ts'
 
 // Seeded normal positions (Box-Muller)
@@ -73,16 +73,19 @@ describe(`dodge`, () => {
   test.each([`both`, `positive`] satisfies DodgeSide[])(
     `%s: circles past max_offset pile at the edge without blocking later ones`,
     (side) => {
-      // 2000 tied values: unbounded this is O(n^3) (4 s); bounded it must stay instant
-      const start = performance.now()
+      const sqrt = vi.spyOn(Math, `sqrt`) // one call per neighbor a circle is checked against
       const offsets = dodge(new Float64Array(2000).fill(5), 2, {
         padding: 0.5,
         side,
         max_offset: 20,
       })
-      expect(performance.now() - start).toBeLessThan(500)
+      const n_checks = sqrt.mock.calls.length
+      sqrt.mockRestore()
       expect(Math.max(...offsets.map(Math.abs))).toBe(20)
       const placed = [...offsets].filter((offset) => Math.abs(offset) < 20)
+      // 2000 tied values: checked against the pile too this is O(n^3) (4 s); bounded, each
+      // circle meets only the few in-slot ones
+      expect(n_checks).toBeLessThanOrEqual(offsets.length * placed.length)
       // In-slot circles keep their unbounded positions: spaced by reach 4.5 from the line
       const unbounded = [
         ...dodge(new Float64Array(placed.length).fill(5), 2, { padding: 0.5, side }),

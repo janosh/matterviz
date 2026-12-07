@@ -12,7 +12,7 @@ import type { Slab } from '#lib/slab/index.ts'
 import type { Crystal, Pbc, Site } from '#lib/structure/index.ts'
 import { structure_map } from '#site/structures.ts'
 import { analyze_structure_symmetry, point_group_rotations } from '#lib/symmetry/analyze.ts'
-import { beforeAll, describe, expect, test } from 'vite-plus/test'
+import { beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 import {
   FCC_FACE_CENTRES,
   make_crystal,
@@ -268,12 +268,14 @@ describe(`lattice basis`, () => {
     ).flat()
     const matrix = base.lattice.matrix.map((row) => math.scale(row, reps)) as math.Matrix3x3
     const supercell = { ...base, lattice: { ...base.lattice, matrix }, sites } as Crystal
-    const started = performance.now()
+    const subtract = vi.spyOn(math, `subtract`) // the search takes one difference per shift
     expect(() => make_slab(supercell, [1, 1, 1])).toThrow(
       /needs 47775744 probes \(6912 shifts x 6912 sites\).* primitive form/s,
     )
+    const n_differences = subtract.mock.calls.length
+    subtract.mockRestore()
     // refused up front, not after the search it is meant to prevent
-    expect(performance.now() - started).toBeLessThan(1000)
+    expect(n_differences).toBeLessThan(sites.length)
   })
 
   test(`(2,2,0) and (1,1,0) describe the same surface`, () => {

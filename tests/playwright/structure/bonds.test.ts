@@ -9,7 +9,6 @@ import {
   dispatch_cancelable_keydown,
   drag_canvas,
   goto_structure_test,
-  IS_CI,
   rendered_instance_counts,
   require_bbox,
   primary_modifier,
@@ -313,13 +312,7 @@ test.describe(`Bond component`, () => {
 
     // Dark Cs–Pb colors catch double sRGB conversion; a thick horizontal bond exposes its
     // gradient. Matching ends mean Bond.svelte lost its instance-color or cylinder-Y TSL varyings.
-    test(`bond color-space gradients and camera moves keep bonds rendered`, async ({
-      page,
-    }) => {
-      // CI's WebGPU presents frames too late for pixel reads, and on its WebGL2 fallback
-      // ANGLE's SwiftShader GL draws this bond flat gray at both ends (~219,221,223); hardware
-      // WebGL2 and WebGPU render the gradient
-      test.skip(IS_CI, `SwiftShader renders the bond gradient flat on CI`)
+    test(`bond color gradients survive camera moves`, { tag: `@webgl` }, async ({ page }) => {
       await dispatch_structure(
         page,
         {
