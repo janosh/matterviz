@@ -9,6 +9,7 @@ import type { Vec2 } from '#lib/math.ts'
 import { rgb } from 'd3-color'
 import { mount, tick, type ComponentProps } from 'svelte'
 import { afterEach, describe, expect, test, vi, onTestFinished } from 'vite-plus/test'
+import { click_export, export_via_pane } from '../setup.ts'
 import { make_grid, make_volume } from '../test-fixtures.ts'
 
 // width x height ramp (0, 1, 2, ...) over the rectangle u_range x v_range, clipped to its corners
@@ -205,12 +206,28 @@ describe(`VolumeSlice`, () => {
     expect(context.strokeStyle).toBe(`rgb(12, 34, 56)`)
   })
 
-  test(`clears stale pixels when the slice is removed`, async () => {
-    const { context, props } = await mount_volume_slice()
+  test(`exports the sampled grid as JSON, and images alone once the slice is removed`, async () => {
+    const on_export = vi.fn()
+    const slice = make_slice(3, 2)
+    slice.mask[4] = 0 // outside the cell/plane polygon
+    slice.data[5] = Number.NaN
+    const { context, props } = await mount_volume_slice({ slice, on_export })
+    const result = await export_via_pane(on_export, `JSON`)
+    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+    expect(result.filename).toBe(`volume-slice.json`)
+    const { data: _data, mask: _mask, ...plane } = slice
+    expect(JSON.parse(String(result.data))).toEqual({
+      ...plane,
+      values: [
+        [0, 1, 2],
+        [3, null, null],
+      ],
+    })
     context.clearRect.mockClear()
     props.slice = null
     await tick()
-    expect(context.clearRect).toHaveBeenCalledWith(0, 0, 4, 4)
+    expect(context.clearRect).toHaveBeenCalledWith(0, 0, 3, 2)
+    expect(await click_export(null)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`])
   })
 
   // a config without scheme keeps the slice's diverging RdBu default, not viridis

@@ -1,6 +1,7 @@
 <script lang="ts">
   import NumberRangeInput from 'svelte-widgets/NumberRangeInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
+  import VideoSettings from '#lib/scene/VideoSettings.svelte'
   import { format_bytes, format_num } from 'svelte-widgets/format'
   import { materialize_frame_result } from '#lib/trajectory/frame.ts'
 
@@ -8,22 +9,24 @@
   import type { PaneProps, PaneToggleProps } from '#lib/overlays/index.ts'
   import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
   import {
-    export_trajectory_video,
-    is_video_export_supported,
+    DEFAULT_VIDEO_SETTINGS,
+    record_video,
+    offered_video_formats,
+    recorder_settings,
+    video_size_bytes,
     type VideoFormat,
-  } from '#lib/trajectory/video.ts'
+  } from '#lib/scene/video.ts'
   import { DEFAULT_PNG_DPI, observe_canvas_presence } from 'svelte-widgets/figure-export'
   import { FileExportState, type FileExportContext } from 'svelte-widgets/browser'
   import ExportPane from '#lib/io/ExportPane.svelte'
+  import { ExportTask } from '#lib/io/export-task.svelte.ts'
   import {
-    export_sink,
     figure_sources,
     type ExportItem,
     type ExportProps,
     type ExportSection,
   } from 'svelte-widgets/export'
   import { display_idx, from_display_idx } from '#lib/labels.ts'
-  import TaskStatus from 'svelte-widgets/TaskStatus.svelte'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import {
     poscar_export_unavailable_reason,
@@ -42,12 +45,11 @@
     serialize_extxyz_frame_range,
     trajectory_export_basename,
   } from '#lib/trajectory/file-export.ts'
-  import { tooltip } from 'svelte-widgets/attachments'
   import { abortable, clamp } from 'svelte-widgets/utils'
   import { getAbortSignal } from 'svelte'
   import CameraFlightPane from '#lib/scene/CameraFlightPane.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
-  import { Camera, Download } from 'svelte-widgets/icons'
+  import { Camera } from 'svelte-widgets/icons'
   import { camera_flight_frame, type CameraFlight } from '#lib/scene/camera-flight.ts'
 
   let {
@@ -101,25 +103,17 @@
   const default_basename = $derived(export_filename ?? trajectory_export_basename(filename))
   const export_state = new FileExportState(() => default_basename)
 
-  // Which export is running (one at a time) and how far along it is
-  let running = $state<{
-    label: string
-    progress: number
-    controller: AbortController
-  } | null>(null)
+  const task = new ExportTask() // the export that is running (one at a time)
   let flight_running = $state(false)
   let png_dpi = $state(DEFAULT_PNG_DPI)
   let opaque = $state(false)
-  let video_fps = $state(30)
-  let video_width = $state(1920)
-  let video_height = $state(1080)
-  let bitrate_mbps = $state(20)
+  let video = $state({ ...DEFAULT_VIDEO_SETTINGS })
   let camera_flight = $state.raw<CameraFlight>()
   let run_signal: AbortSignal
   $effect(() => {
     if (!run) return
     run_signal = getAbortSignal()
-    return () => running?.controller.abort()
+    return task.cancel
   })
 
   let total_frames_available = $derived(run?.frame_count ?? 0)
@@ -143,11 +137,11 @@
   let export_frame_count = $derived(end_frame >= start_frame ? end_frame - start_frame + 1 : 0)
   const flight_duration = $derived(camera_flight?.keyframes.at(-1)?.time ?? 0)
   const video_frame_count = $derived(
-    camera_flight ? Math.max(1, Math.round(flight_duration * video_fps)) : export_frame_count,
+    camera_flight ? Math.max(1, Math.round(flight_duration * video.fps)) : export_frame_count,
   )
   let range = $derived(`${start_frame}-${end_frame}`)
   let data_export_disabled = $derived(
-    running !== null || flight_running || !run || export_frame_count === 0,
+    task.running !== null || flight_running || !run || export_frame_count === 0,
   )
   // Preview is frame zero; only gate ranges containing it. Writers validate every frame.
   const gated_preview = $derived(run && start_idx === 0 ? run.preview.structure : undefined)
@@ -169,18 +163,9 @@
   $effect(() =>
     observe_canvas_presence(wrapper, (found) => (canvas = found), `.viewport-stage canvas`),
   )
-  const video_formats = $derived(
-    ([`webm`, `mp4`] as const)
-      .filter((format) => export_formats?.includes(format) ?? true)
-      .map((format) => ({
-        format,
-        label: format === `webm` ? `WebM` : `MP4`,
-        supported: is_video_export_supported(format),
-      })),
-  )
-  let file_size_bytes = $derived(
-    canvas ? (bitrate_mbps * 1e6 * video_frame_count) / video_fps / 8 : 0,
-  )
+  const video_formats = $derived(offered_video_formats(export_formats))
+  const video_ready = $derived(video_formats.some((item) => !item.disabled_reason))
+  let file_size_bytes = $derived(canvas ? video_size_bytes(video, video_frame_count) : 0)
 
   const frame_at: TrajectoryFrameResolver = (idx, signal) =>
     resolve_frame
@@ -199,27 +184,7 @@
     await prepare_display_frame?.(idx, signal)
   }
 
-  const on_progress = (done: number, total: number) => {
-    if (running) running.progress = (done / total) * 100
-  }
-
-  // Run one export under the progress bar and its cancel button. The task acts through side
-  // effects (a download) or returns the text to copy. Errors go to the pane, which shows
-  // them; a cancelled task throws its signal's reason, which the pane takes as a cancel.
-  async function run_export<Result>(
-    label: string,
-    task: (signal: AbortSignal) => Promise<Result>,
-  ): Promise<Result> {
-    const controller = new AbortController()
-    running = { label, progress: 0, controller }
-    try {
-      return await task(controller.signal)
-    } catch (error) {
-      throw controller.signal.aborted ? controller.signal.reason : error
-    } finally {
-      running = null
-    }
-  }
+  const on_progress = (done: number, total: number) => task.set_progress((done / total) * 100)
 
   // Every frame in the range, resolved one at a time (or read off run properties when they cover
   // the range), so an indexed trajectory exports its full range and not the ~10 frames it
@@ -246,7 +211,7 @@
     ...item,
     disabled: data_export_disabled,
     on_download: ({ filename: basename, open }) =>
-      run_export(item.label, async (signal) => {
+      task.run(item.label, async (signal) => {
         const write = await open(`${basename}${suffix}`, mime, signal)
         await write(await serialize(signal, basename))
       }),
@@ -263,24 +228,19 @@
     const [first_idx, last_idx] = [start_idx, end_idx]
     const flight = camera_flight && structuredClone(camera_flight)
     const frame_count = video_frame_count
-    await run_export(format.toUpperCase(), async (signal) => {
+    await task.run(format.toUpperCase(), async (signal) => {
       const output_name = `${context.filename}.${format}`
       const write = await context.open(output_name, `video/${format}`, signal)
       // The viewer pauses playback here, before a lazy frame read can take over.
       await on_step_change(original_step)
-      await export_trajectory_video(video_canvas, output_name, {
+      await record_video(video_canvas, output_name, {
         format,
-        fps: video_fps,
+        ...recorder_settings(video),
         total_frames: frame_count,
-        width: video_width,
-        height: video_height,
-        bitrate: bitrate_mbps * 1e6,
         camera_flight: flight,
         signal,
         on_save: write,
-        on_progress: (progress) => {
-          if (running) running.progress = progress
-        },
+        on_progress: task.set_progress,
         on_step: (idx) =>
           prepare_frame(
             flight
@@ -362,13 +322,22 @@
                 ? `One row per frame over frames ${range}: frame number, MD step, then numeric properties with units and text labels`
                 : `Same per-frame properties and labels as the CSV, with a separate units map`,
             copy_text: () =>
-              run_export(format.toUpperCase(), (signal) => serialize_table(format, signal)),
+              task.run(format.toUpperCase(), (signal) => serialize_table(format, signal)),
           },
           `_frames_${range}.${format}`,
           format === `csv` ? `text/csv` : `application/json`,
           (signal) => serialize_table(format, signal),
         ),
       ),
+    },
+    {
+      title: `Video · AV1`,
+      items: video_formats.map((item) => ({
+        ...item,
+        hint: `AV1 video of frames ${range}, or of the planned camera flight, as ${item.label}`,
+        disabled: data_export_disabled || !on_step_change || !canvas,
+        on_download: (context: FileExportContext) => export_video(item.format, context),
+      })),
     },
   ])
 
@@ -377,10 +346,6 @@
       start_frame: 1,
       end_frame: last_frame,
     }),
-  )
-  const video_settings_settings = track_settings(
-    () => ({ video_fps, video_width, video_height, bitrate_mbps }),
-    { video_fps: 30, video_width: 1920, video_height: 1080, bitrate_mbps: 20 },
   )
 </script>
 
@@ -405,7 +370,8 @@
 
 <ExportPane
   state={export_state}
-  busy={running !== null || flight_running}
+  busy={flight_running}
+  {task}
   bind:export_pane_open
   pin={pin_of?.(`export`)}
   {pane_props}
@@ -437,107 +403,37 @@
     {/if}
   {/snippet}
 
-  {#if running}
-    <div class="export-info export-progress">
-      <TaskStatus
-        spinner
-        label={`Exporting ${running.label}…`}
-        value={running.progress}
-        labels={{ cancel: `Cancel export` }}
-        on_cancel={() => running?.controller.abort()}
-      />
-    </div>
+  {#if video_formats.length && run && on_step_change}
+    <button
+      type="button"
+      disabled={task.running !== null}
+      style="display: inline-flex; align-items: center; gap: 0.5em; justify-self: start"
+      onclick={() => {
+        flight_pane_open = true
+        export_pane_open = false
+      }}
+    >
+      <Icon icon={Camera} /> Plan camera flight
+    </button>
   {/if}
 
-  {#if video_formats.length}
-    <h4>Export Video · AV1</h4>
+  {#if video_ready}
+    <VideoSettings bind:settings={video}>
+      {#if camera_flight}<small
+          >Includes camera flight · {video_frame_count} video frames</small
+        >{/if}
+    </VideoSettings>
 
-    {#if run && on_step_change}
-      <button
-        type="button"
-        disabled={running !== null}
-        style="display: inline-flex; align-items: center; gap: 0.5em; justify-self: start"
-        onclick={() => {
-          flight_pane_open = true
-          export_pane_open = false
-        }}
-      >
-        <Icon icon={Camera} /> Plan camera flight
-      </button>
-    {/if}
+    <div class="export-info">
+      {format_num(video_frame_count / video.fps, `.1f`)}s ({export_frame_count} frames: {range})
+      {#if file_size_bytes > 0}• ~{format_bytes(file_size_bytes)}{/if}
+    </div>
 
-    {#if !video_formats.some(({ supported }) => supported)}
+    {#if run && !canvas}
       <StatusMessage
-        message="This browser does not support AV1 video recording."
+        message="Video needs the structure view, which is not showing"
         type="warning"
-        class="warning"
       />
-    {:else}
-      <SettingsSection
-        title="Video Settings"
-        changed_keys={video_settings_settings.changed_keys}
-        on_reset={() =>
-          ({ video_fps, video_width, video_height, bitrate_mbps } =
-            video_settings_settings.snapshot())}
-      >
-        <NumberRangeInput min={10} max={60} step={1} bind:value={video_fps}
-          >Frame Rate (FPS)</NumberRangeInput
-        >
-
-        <NumberRangeInput min={2} max={7680} step={2} bind:value={video_width}
-          >Width (px)</NumberRangeInput
-        >
-        <NumberRangeInput min={2} max={4320} step={2} bind:value={video_height}
-          >Height (px)</NumberRangeInput
-        >
-        <NumberRangeInput min={1} max={200} step={1} bind:value={bitrate_mbps}
-          >Bitrate (Mbps)</NumberRangeInput
-        >
-        {#if camera_flight}<small
-            >Includes camera flight · {video_frame_count} video frames</small
-          >{/if}
-      </SettingsSection>
-
-      <div class="export-buttons">
-        {#each video_formats as { label, format, supported } (format)}
-          <div style="display: flex; align-items: center; gap: 4pt">
-            {label}
-            <button
-              type="button"
-              onclick={() =>
-                export_state.run(
-                  (context) => export_video(format, context),
-                  export_sink(format, on_export, { png_dpi, opaque }),
-                )}
-              disabled={data_export_disabled ||
-                export_state.disabled ||
-                !on_step_change ||
-                !canvas ||
-                !supported}
-              aria-label="Download {label}"
-              {@attach tooltip({
-                content: supported
-                  ? `Export AV1 video as ${label}`
-                  : `AV1 recording in ${label} is not supported in this browser`,
-              })}
-            >
-              <Icon icon={Download} />
-            </button>
-          </div>
-        {/each}
-      </div>
-
-      <div class="export-info">
-        {format_num(video_frame_count / video_fps, `.1f`)}s ({export_frame_count} frames: {range})
-        {#if file_size_bytes > 0}• ~{format_bytes(file_size_bytes)}{/if}
-      </div>
-
-      {#if run && !canvas}
-        <StatusMessage
-          message="Video needs the structure view, which is not showing"
-          type="warning"
-        />
-      {/if}
     {/if}
   {/if}
 </ExportPane>
@@ -550,11 +446,13 @@
       {canvas}
       filename={default_basename}
       source_key={run}
-      disabled={running !== null}
+      disabled={task.running !== null}
       bind:busy={flight_running}
       class_prefix="trajectory-flight"
       {pane_props}
-      on_export={() => {
+      {export_formats}
+      {on_export}
+      on_show_export={() => {
         export_pane_open = true
         flight_pane_open = false
       }}
@@ -575,36 +473,17 @@
 {/if}
 
 <style>
-  /* the frame range and video sections, set apart like the export panel's own sections */
-  h4,
+  /* the frame range, set apart like the export panel's own sections */
   hr {
-    margin: var(--export-panel-section-gap, 8pt) 0 0;
-    padding-top: var(--export-panel-section-gap, 8pt);
+    width: 100%;
+    height: 0;
+    margin: var(--export-panel-section-gap, 8pt) 0 4pt;
     border: none;
     border-top: var(
       --export-panel-rule,
       1px solid var(--border-color, color-mix(in srgb, currentColor 18%, transparent))
     );
-  }
-  hr {
-    width: 100%;
-    height: 0;
-    padding-top: 0;
-    margin-bottom: 4pt;
     background: none;
-  }
-  .export-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--export-panel-gap, 8pt 14pt);
-    button {
-      color: var(--export-panel-icon-color, var(--accent-color));
-    }
-  }
-  .export-progress {
-    text-align: center;
-    --task-status-justify: center;
   }
   .export-info {
     margin-top: 1ex;

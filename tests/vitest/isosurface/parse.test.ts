@@ -423,10 +423,12 @@ describe(`parse_cube`, () => {
       /600×600×600 grid needing 216000000 values but only/,
     ],
   ])(`rejects %s without allocating for it`, (_case, content, message) => {
-    vi.spyOn(console, `warn`).mockImplementation(() => {})
-    const start = performance.now()
+    const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
+    const alloc = vi.spyOn(globalThis, `Float64Array`)
     expect(() => parse_cube(content)).toThrow(message)
-    expect(performance.now() - start).toBeLessThan(100) // the atom spin alone took 847 ms
+    // the atom loop used to spin once per declared atom, warning each time (847 ms)
+    expect(warn.mock.calls.length).toBeLessThanOrEqual(1)
+    expect(alloc).not.toHaveBeenCalled()
   })
 
   test(`parses valid .cube with correct structure, z-fastest values, and volume`, () => {

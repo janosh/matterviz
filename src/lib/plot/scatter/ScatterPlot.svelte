@@ -8,7 +8,7 @@
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import type { ExportSources } from 'svelte-widgets/export'
   import { accumulate_error_extent, error_bar_path } from '#lib/plot/core/error-bars.ts'
-  import { csv_source, series_to_csv_rows } from '#lib/plot/core/utils/chart-export.ts'
+  import { series_to_csv_rows, table_sources } from '#lib/plot/core/utils/chart-export.ts'
   import { plot_color, resolve_computed_color } from '#lib/colors/index.ts'
   import { format_value, format_value_or_num } from '#lib/labels.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
@@ -1847,7 +1847,7 @@
       },
     }))
   const export_sources = $derived({
-    csv: csv_source(() => series_to_csv_rows(csv_series())),
+    ...table_sources(() => series_to_csv_rows(csv_series())),
     ...extra_export_sources,
   })
 </script>

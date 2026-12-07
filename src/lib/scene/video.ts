@@ -1,12 +1,12 @@
 // Video export of a GPU scene stepped through frames (a trajectory, a camera flight)
-import type { CameraFlight } from '#lib/scene/camera-flight.ts'
+import type { CameraFlight } from './camera-flight.ts'
 import {
   lock_capture,
   renderer_registry,
   scene_registry,
   validate_capture_size,
   wait_for_renderer,
-} from '#lib/scene/capture.ts'
+} from './capture.ts'
 import { download } from 'svelte-widgets/browser'
 import { export_timeout_ms } from 'svelte-widgets/figure-export'
 import { abortable, clamp, to_error } from 'svelte-widgets/utils'
@@ -26,6 +26,36 @@ export type VideoFormat = keyof typeof video_mime_types
 export const is_video_export_supported = (format: VideoFormat): boolean =>
   typeof MediaRecorder !== `undefined` &&
   MediaRecorder.isTypeSupported(video_mime_types[format])
+
+// The containers an export pane offers (both, less what `export_formats` leaves out), each
+// with its label and, in a browser that cannot record it, why its export item is disabled
+export const offered_video_formats = (export_formats?: readonly string[]) =>
+  (
+    [
+      [`webm`, `WebM`],
+      [`mp4`, `MP4`],
+    ] as const
+  )
+    .filter(([format]) => export_formats?.includes(format) ?? true)
+    .map(([format, label]) => ({
+      format,
+      label,
+      disabled_reason: is_video_export_supported(format)
+        ? undefined
+        : `This browser does not record AV1 as ${label}`,
+    }))
+
+// Frame rate, frame size and bitrate of a recording, as an export pane's Video Settings start
+export const DEFAULT_VIDEO_SETTINGS = { fps: 30, width: 1920, height: 1080, bitrate_mbps: 20 }
+export type VideoSettings = typeof DEFAULT_VIDEO_SETTINGS
+// The settings as the recorder takes them (bitrate in bits/s), and the size of the file they
+// give `n_frames`
+export const recorder_settings = ({ bitrate_mbps, ...frame }: VideoSettings) => ({
+  ...frame,
+  bitrate: bitrate_mbps * 1e6,
+})
+export const video_size_bytes = ({ bitrate_mbps, fps }: VideoSettings, n_frames: number) =>
+  (bitrate_mbps * 1e6 * n_frames) / fps / 8
 
 // Recorder state changes synchronously; its encoder starts and stops asynchronously.
 async function run_recorder_action(
@@ -148,9 +178,9 @@ export async function render_video_frames(
     { render_scene },
   ] = await Promise.all([
     import('three/webgpu'),
-    import('#lib/scene/camera-flight.ts'),
-    import('#lib/scene/pan.ts'),
-    import('#lib/scene/lighting.ts'),
+    import('./camera-flight.ts'),
+    import('./pan.ts'),
+    import('./lighting.ts'),
   ])
   const sample = camera_flight && create_camera_flight_sampler(camera_flight)
   const renderer = renderer_registry.get(canvas)
@@ -253,7 +283,7 @@ export async function render_video_frames(
   }
 }
 
-export async function export_trajectory_video(
+export async function record_video(
   canvas: HTMLCanvasElement,
   filename: string,
   {

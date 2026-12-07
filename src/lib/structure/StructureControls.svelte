@@ -166,6 +166,8 @@
 
   let controls_pane = $state<HTMLDivElement | null>(null)
   let controls_pane_size = $state<StructurePaneSize>()
+  // where a resize drag leaves the pane's width and the height cap of its scrolling content
+  const PANE_SIZE_PROPS = [`width`, `--pane-resized-height`] as const
   let settings_import_status = $state<{ message: string; error: boolean }>()
   const update_scene = (updates: Partial<StructureSettings>): void =>
     void Object.assign(scene_props, updates)
@@ -233,10 +235,8 @@
     controls_pane_size = state.viewer.controls_pane_size
       ? { ...state.viewer.controls_pane_size }
       : undefined
-    if (!controls_pane_size && controls_pane) {
-      controls_pane.style.width = ``
-      controls_pane.style.height = ``
-    }
+    if (!controls_pane_size)
+      for (const prop of PANE_SIZE_PROPS) controls_pane?.style.removeProperty(prop)
   }
 
   const restored_view_state = untrack(() =>
@@ -280,9 +280,11 @@
   $effect(() => {
     const pane = controls_pane
     if (!pane || !controls_pane_size) return
-    for (const key of [`width`, `height`] as const) {
-      const length = `${controls_pane_size[key]}px`
-      if (pane.style[key] !== length) pane.style[key] = length
+    const { width, height } = controls_pane_size
+    for (const [idx, size] of [width, height].entries()) {
+      const length = size ? `${size}px` : ``
+      if (pane.style.getPropertyValue(PANE_SIZE_PROPS[idx]) !== length)
+        pane.style.setProperty(PANE_SIZE_PROPS[idx], length)
     }
   })
   $effect(() => {
@@ -290,11 +292,12 @@
     if (!pane) return
     // Only a pixel size set on the pane (a resize drag) is the user's to keep
     const observer = new ResizeObserver(() => {
-      const [width, height] = [pane.style.width, pane.style.height].map((length) =>
-        length.endsWith(`px`) ? Number(length.slice(0, -2)) : NaN,
-      )
-      if (!Number.isFinite(width) || !Number.isFinite(height)) return
-      if (controls_pane_size?.width !== width || controls_pane_size.height !== height)
+      const [width, height] = PANE_SIZE_PROPS.map((prop) => {
+        const length = pane.style.getPropertyValue(prop)
+        return length.endsWith(`px`) ? Number(length.slice(0, -2)) : undefined
+      })
+      if (!width && !height) return
+      if (controls_pane_size?.width !== width || controls_pane_size?.height !== height)
         controls_pane_size = { width, height }
     })
     observer.observe(pane)

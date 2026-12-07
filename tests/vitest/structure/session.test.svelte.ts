@@ -927,6 +927,21 @@ describe(`edit-atoms`, () => {
     flushSync()
     expect(host.structure?.sites[0].abc[0]).toBeCloseTo(0.1, 12)
     expect(host.structure?.sites[0].xyz[0]).toBeCloseTo(0.5, 12)
+    // dragging a supercell copy moves the site it copies, once even with both selected
+    flush_set(host, { supercell_scaling: `2x1x1` })
+    const copies = (session.displayed_structure?.sites ?? []).flatMap((site, idx) =>
+      session.to_base_site_idx(site, idx) === 0 ? [idx] : [],
+    )
+    expect(copies).toHaveLength(2)
+    session.move_sites([copies[1]], [0.25, 0, 0])
+    session.move_sites(copies, [0.25, 0, 0])
+    flushSync()
+    const lattice_a = 5
+    expect(host.structure?.sites[0].xyz[0]).toBeCloseTo(1, 12)
+    expect(copies.map((idx) => session.displayed_structure?.sites[idx].xyz[0])).toEqual([
+      expect.closeTo(1, 12),
+      expect.closeTo(1 + lattice_a, 12),
+    ])
     for (let step = 0; step < MAX_HISTORY + 5; step++) session.push_undo()
     expect(session.history.undo_stack).toHaveLength(MAX_HISTORY)
   })

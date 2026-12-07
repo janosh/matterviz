@@ -13,6 +13,7 @@ import { can_create_worker } from 'svelte-widgets/worker-client'
 import {
   bind_props,
   click_export,
+  export_via_pane,
   create_drop_event,
   doc_query,
   expect_shortcuts_in_pane,
@@ -574,6 +575,19 @@ test.each([
   const toggle = document.querySelector(`.fermi-export-toggle`)
   expect(toggle === null).toBe(offered === null)
   if (offered) expect(await click_export(null, document)).toEqual(offered)
+})
+
+// A shown surface is also offered as JSON, which loads back as the same surface
+test(`exports the shown surface as JSON the viewer reads back`, async () => {
+  const on_export = vi.fn()
+  mount_fermi({ fermi_data: typed_data, on_export })
+  await vi.waitFor(() => expect(document.querySelector(`.fermi-export-toggle`)).not.toBeNull())
+  const result = await export_via_pane(on_export, `JSON`)
+  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`, `STL`, `OBJ`, `GLB`])
+  expect(result.filename).toBe(`fermi-surface.json`)
+  const exported = JSON.parse(String(result.data))
+  expect(normalize_fermi_surface(exported)).toEqual(typed_data)
+  expect(typed_data.isosurfaces[0].positions.length).toBeGreaterThan(0)
 })
 
 // === Data-driven colouring ===

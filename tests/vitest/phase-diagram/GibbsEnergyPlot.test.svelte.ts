@@ -5,21 +5,17 @@ import type {
   DiagramXFrame,
 } from '#lib/phase-diagram/types.ts'
 import { binary_diagrams } from '#site/phase-diagrams.ts'
-import { tick } from 'svelte'
-import { describe, expect, test } from 'vite-plus/test'
-import { mount_sized } from '../setup.ts'
+import { type ComponentProps, tick } from 'svelte'
+import { describe, expect, test, vi } from 'vite-plus/test'
+import { click_export, export_via_pane, mount_sized } from '../setup.ts'
 import { eutectic } from './fixtures/test-data.ts'
 
 const model = binary_diagrams[`Ag-Cu-model`]
 const [width, height] = [400, 220]
 const pad = { l: 52, r: 12 } // the plot's own padding
 const x_px = (comp: number) => pad.l + comp * (width - pad.l - pad.r)
-const mount_plot = (props: {
-  data: BinaryPhaseDiagram
-  temperature?: number | null
-  cursor?: DiagramCursor | null
-  x_frame?: DiagramXFrame | null
-}) => mount_sized(GibbsEnergyPlot, props, { selector: `.gibbs-energy-plot`, width, height })
+const mount_plot = (props: ComponentProps<typeof GibbsEnergyPlot>) =>
+  mount_sized(GibbsEnergyPlot, props, { selector: `.gibbs-energy-plot`, width, height })
 
 const grid = model.gibbs_energy
 if (!grid) throw new Error(`Expected the demo model to carry Gibbs energies`)
@@ -51,7 +47,8 @@ describe(`GibbsEnergyPlot`, () => {
   // the demo model at 900 K: one fcc miscibility-gap tangent between its two wells, at grid
   // nodes next to the diagram's solvus compositions (0.056 and 0.978)
   test(`draws one curve per model phase and the hull's common tangent`, async () => {
-    const wrapper = await mount_plot({ data: model, temperature: 900 })
+    const on_export = vi.fn()
+    const wrapper = await mount_plot({ data: model, temperature: 900, on_export })
     expect(wrapper.querySelectorAll(`path.curve`)).toHaveLength(2)
     expect(wrapper.querySelector(`path.hull`)).not.toBeNull()
     const tangents = [...wrapper.querySelectorAll(`line.tangent`)]
@@ -74,6 +71,29 @@ describe(`GibbsEnergyPlot`, () => {
     ).toEqual([
       `L`,
       `FCC_A1`, // two composition sets share the fcc curve: named by model phase
+    ])
+    // JSON holds what is drawn as [x, ΔG_mix] points: the curves, the hull and its tangent
+    const result = await export_via_pane(on_export, `JSON`, wrapper)
+    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+    expect(result.filename).toBe(`gibbs-energy.json`)
+    const exported = JSON.parse(String(result.data))
+    expect(exported).toMatchObject({
+      components: model.components,
+      temperature: 900,
+      temperature_unit: `K`,
+      energy_unit: `kJ/mol`,
+    })
+    expect(Object.keys(exported)).toHaveLength(7)
+    expect(exported.curves.map((curve: { id: string }) => curve.id)).toEqual(
+      grid.phases.map((phase) => phase.model_phase),
+    )
+    expect(
+      exported.tangents.map((ends: [number, number][]) => ends.map(([x_val]) => x_val)),
+    ).toEqual([[0.06, 0.98]])
+    // the hull spans both pure components, where the energy of mixing is zero
+    expect([exported.hull[0], exported.hull.at(-1)]).toEqual([
+      [0, 0],
+      [1, 0],
     ])
   })
 
@@ -221,5 +241,7 @@ describe(`GibbsEnergyPlot`, () => {
   ])(`empty state %#`, async (data, temperature, message) => {
     const wrapper = await mount_plot({ data, temperature })
     expect(wrapper.textContent?.trim()).toBe(message)
+    // nothing drawn, no data to export
+    expect(await click_export(null, wrapper)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`])
   })
 })

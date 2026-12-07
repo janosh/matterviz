@@ -5,7 +5,7 @@
   import { hide_controls, type ShowControlsProp } from '#lib/controls.ts'
   import PanelsFullscreenButton from '#lib/layout/PanelsFullscreenButton.svelte'
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import { figure_sources, type ExportProps } from 'svelte-widgets/export'
+  import { figure_sources, json_source, type ExportProps } from 'svelte-widgets/export'
   import type { BandsOptions, DosOptions } from './index.ts'
   import { type BrillouinZoneOptions, BrillouinZone } from '#lib/brillouin/index.ts'
   import { reciprocal_lattice, type Vec2 } from '#lib/math.ts'
@@ -17,6 +17,7 @@
   import Bands from './Bands.svelte'
   import Dos from './Dos.svelte'
   import { create_band_path_link } from './band-path-link.svelte.ts'
+  import { spectral_type } from './helpers.ts'
   import {
     create_bands_dos_sync,
     MIN_SIDE_BY_SIDE_WIDTH,
@@ -138,14 +139,24 @@
       b: DEFAULT_PLOT_PADDING.b,
     },
   })
+
+  // The data of all panels as given, not as displayed: phonon frequencies stay in THz
+  // whatever `units` shows (electronic DOS name their own energy_unit)
+  const data_json = json_source(() => ({
+    ...(spectral_type(band_structs, doses) === `phonon` && { frequency_unit: `THz` }),
+    band_structs,
+    doses,
+    a2f,
+    fermi_level,
+  }))
 </script>
 
 <!-- the top-right plot's: the DOS side by side, else the bands. Each panel exports itself;
-this pane exports them all as one figure. -->
+this pane exports them all as one figure, and their data as given. -->
 {#snippet panels_chrome(host: boolean)}
   {#if host}
     <ExportPane
-      sources={figure_sources(() => wrapper)}
+      sources={{ ...figure_sources(() => wrapper), json: data_json }}
       filename={export_filename}
       {export_formats}
       {on_export}

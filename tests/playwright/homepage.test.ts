@@ -6,9 +6,10 @@ test(`landing page hydrates with correctly sized icons and defers offscreen demo
 }) => {
   test.slow()
   await page.goto(`/`, { waitUntil: `commit` })
-  const npm_icon = page.locator(
-    `code[title="For use in JavaScript/TypeScript/NodeJS."] a[href="https://www.npmjs.com/package/matterviz"] svg`,
-  )
+  // by text, not title: the tooltip attachment strips the server-rendered `title` on hydration
+  const npm_icon = page
+    .locator(`code`, { hasText: `npm install matterviz` })
+    .locator(`a[href="https://www.npmjs.com/package/matterviz"] svg`)
   await expect(npm_icon).toBeVisible()
 
   const icon_to_font_ratio = await npm_icon.evaluate((svg) => {

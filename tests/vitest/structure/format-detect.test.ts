@@ -4,6 +4,7 @@ import {
 } from '#lib/structure/format-detect.ts'
 import { is_mmcif_content } from '#lib/structure/parsers/mmcif.ts'
 import { describe, expect, test } from 'vite-plus/test'
+import { cpu_ms } from '../numeric-helpers.ts'
 
 const lammps_data = `LAMMPS data file
 
@@ -59,10 +60,6 @@ test.each([
   [`LAMMPS`, [is_lammps_data_content, is_lammps_dump_content]],
   [`mmCIF`, [is_mmcif_content]],
 ])(`%s sniffing stays linear on a file of blank lines`, (_format, sniffers) => {
-  const timings = [20_000, 40_000, 80_000].map((count) => {
-    const start = performance.now()
-    for (const sniff of sniffers) sniff(`\n`.repeat(count))
-    return performance.now() - start
-  })
-  expect(Math.max(...timings)).toBeLessThan(100)
+  const blank_lines = `\n`.repeat(80_000)
+  expect(cpu_ms(() => sniffers.map((sniff) => sniff(blank_lines)))).toBeLessThan(100)
 })

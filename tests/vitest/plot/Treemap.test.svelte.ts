@@ -481,4 +481,22 @@ test(`Treemap export offers the figure and a node CSV; export_formats narrows it
   expect(result.offered).toEqual([`SVG`, `CSV`])
   expect(result.filename).toBe(`treemap.csv`)
   expect(String(result.data).split(`\n`)).toContain(`A / A2,2,6,0.3`)
+  // unnarrowed, the nodes also export as the tree they are, in the shape `data` takes
+  const on_json = vi.fn()
+  const full = await mount_sized_treemap({ on_export: on_json })
+  const json = await export_via_pane(on_json, `JSON`, full)
+  expect(json.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+  expect(json.filename).toBe(`treemap.json`)
+  expect(JSON.parse(String(json.data))).toEqual([
+    {
+      label: `A`,
+      value: 10,
+      fraction: 0.5,
+      children: [
+        { label: `A2`, value: 6, fraction: 0.3 }, // as drawn: largest first
+        { label: `A1`, value: 4, fraction: 0.2 },
+      ],
+    },
+    { label: `B`, value: 10, fraction: 0.5 },
+  ])
 })

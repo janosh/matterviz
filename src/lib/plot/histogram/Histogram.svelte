@@ -2,7 +2,7 @@
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import { clamp, html_to_text } from 'svelte-widgets/utils'
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
-  import { csv_source } from '#lib/plot/core/utils/chart-export.ts'
+  import { table_sources } from '#lib/plot/core/utils/chart-export.ts'
   import { format_value_or_num, zero_if_negligible } from '#lib/labels.ts'
   import type { BarStyle, HistogramHandlerProps } from '#lib/plot/index.ts'
   import { HistogramControls } from '#lib/plot/index.ts'
@@ -510,21 +510,13 @@
     }
 
   // === Export ===
-  // Bins have an extent, so CSV reports edges rather than the shared (x, y) long format
-  const export_sources = {
-    csv: csv_source(() => ({
-      header: [`series`, `bin_start`, `bin_end`, `count`, `value`],
-      rows: histogram_bins.flatMap((hist) =>
-        hist.bins.map((bin) => [
-          html_to_text(hist.label),
-          bin.x0,
-          bin.x1,
-          bin.count,
-          bin.value,
-        ]),
-      ),
-    })),
-  }
+  // Bins have an extent, so the table reports edges rather than the shared (x, y) long format
+  const export_sources = table_sources(() => ({
+    header: [`series`, `bin_start`, `bin_end`, `count`, `value`],
+    rows: histogram_bins.flatMap((hist) =>
+      hist.bins.map((bin) => [html_to_text(hist.label), bin.x0, bin.x1, bin.count, bin.value]),
+    ),
+  }))
 </script>
 
 <CartesianFrame

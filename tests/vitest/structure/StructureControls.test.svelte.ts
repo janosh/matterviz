@@ -803,7 +803,7 @@ describe(`StructureControls reactive props`, () => {
     start_pane_resize()
     flushSync()
     pane.style.width = `520px`
-    pane.style.height = `610px`
+    pane.style.setProperty(`--pane-resized-height`, `610px`)
     // The size the drag wrote flows back through state without a second style write: each
     // one on this ancestor makes the color bars inside re-resolve their theme colors
     const style_writes = new MutationObserver(() => {})
@@ -831,9 +831,13 @@ describe(`StructureControls reactive props`, () => {
     start_pane_resize()
     end_pane_resize()
     flushSync()
-    const pane_size = () => [pane.style.width, pane.style.height]
+    const pane_size = () => [
+      pane.style.width,
+      pane.style.getPropertyValue(`--pane-resized-height`),
+    ]
     for (const [controls_pane_size, expected] of [
       [{ width: 600, height: 700 }, [`600px`, `700px`]],
+      [{ width: 640 }, [`640px`, ``]],
       [undefined, [``, ``]],
     ] as const) {
       const shared = create_structure_view_state({ scene_props: {}, controls_pane_size })

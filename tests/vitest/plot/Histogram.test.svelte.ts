@@ -874,8 +874,16 @@ test(`Histogram CSV export lists bin edges and counts`, async () => {
     on_export,
   })
   const result = await export_via_pane(on_export, `CSV`, plot)
-  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`])
+  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
   const [header, ...rows] = String(result.data).split(`\n`)
   expect(header).toBe(`series,bin_start,bin_end,count,value`)
   expect(rows.reduce((sum, row) => sum + Number(row.split(`,`)[3]), 0)).toBe(6)
+  // JSON holds the same bins as records keyed by the CSV's columns
+  on_export.mockClear()
+  const json = await export_via_pane(on_export, `JSON`, plot)
+  const records: Record<string, string | number>[] = JSON.parse(String(json.data))
+  expect(records.map((record) => Object.keys(record).join(','))).toEqual(
+    rows.map(() => header),
+  )
+  expect(records.map((record) => Object.values(record).join(','))).toEqual(rows)
 })

@@ -740,7 +740,7 @@ describe(`BinnedScatterPlot`, () => {
         ...extra,
       }))
       await mount_plot({ series, ...density_mode(), ...unit_axes })
-      expect(await click_export(`CSV`)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`])
+      expect(await click_export(`CSV`)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
       await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
       const [csv, filename, mime] = save.mock.calls[0]
       expect([filename, mime]).toEqual([`chart.csv`, `text/csv;charset=utf-8`])
@@ -752,6 +752,15 @@ describe(`BinnedScatterPlot`, () => {
       expect(cells.reduce((sum, row) => sum + Number(row[5]), 0)).toBe(6)
       for (const [, x_start, x_end] of cells)
         expect(Number(x_start)).toBeLessThan(Number(x_end))
+      // JSON holds the same bins as records keyed by the CSV's columns
+      save.mockClear()
+      await click_export(`JSON`)
+      await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+      const records: Record<string, string | number>[] = JSON.parse(save.mock.calls[0][0])
+      expect(records.map((record) => Object.keys(record).join(','))).toEqual(
+        cells.map(() => header),
+      )
+      expect(records.map((record) => Object.values(record).map(String))).toEqual(cells)
       vi.unstubAllGlobals()
     },
   )

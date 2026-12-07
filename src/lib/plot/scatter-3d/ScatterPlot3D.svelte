@@ -47,7 +47,7 @@
   import { reset_scene_cameras } from '#lib/scene/camera-reset.ts'
   import { viewer_keys } from 'svelte-widgets/attachments'
   import { figure_sources } from 'svelte-widgets/export'
-  import { csv_source, series_to_csv_rows } from '#lib/plot/core/utils/chart-export.ts'
+  import { series_to_csv_rows, table_sources } from '#lib/plot/core/utils/chart-export.ts'
   import { get_3d_auto_ranges, sample_surface } from './scene-coords.ts'
 
   type SceneProps = ComponentProps<typeof ScatterPlot3DScene<Metadata>>
@@ -241,10 +241,10 @@
   }
 
   // Images re-render the scene at export resolution under the HTML color bar and legend; CSV
-  // lists the visible points
+  // and JSON list the visible points
   const export_sources = {
     ...figure_sources(() => root),
-    csv: csv_source(() =>
+    ...table_sources(() =>
       series_to_csv_rows(
         series.flatMap((srs, idx) =>
           srs.visible === false

@@ -2,7 +2,7 @@
 // hover/tooltip, legend muting, coloring, color-bar layout, keyboard). Each chart supplies
 // its projection via the `visible`, `node_center` and `legend_points` hooks.
 
-import { figure_sources, type ExportSources } from 'svelte-widgets/export'
+import { figure_sources, json_source, type ExportSources } from 'svelte-widgets/export'
 import { is_modifier_chord } from 'svelte-widgets/shortcuts'
 import type ColorBar from '#lib/plot/core/components/ColorBar.svelte'
 import {
@@ -453,5 +453,22 @@ export class HierarchyChartState<
         .filter((arc) => arc.depth > 0)
         .map((arc) => [arc.label_path.join(` / `), arc.depth, arc.value, arc.fraction]),
     })),
+    // The same nodes as a tree: the top-level nodes as drawn (sorted, small siblings folded
+    // into their bucket), each with the value drawn for it (a parent's includes its children)
+    // and its share of the total
+    json: json_source(() => {
+      type TreeNode = { label: string; value: number; fraction: number; children?: TreeNode[] }
+      const [top_level, by_idx]: [TreeNode[], (TreeNode | undefined)[]] = [[], []]
+      for (const arc of this.arcs) {
+        if (arc.depth === 0) continue
+        const { value, fraction } = arc
+        const node: TreeNode = { label: arc.label_path.at(-1) ?? ``, value, fraction }
+        by_idx[arc.node_idx] = node
+        const parent = arc.parent_idx == null ? undefined : by_idx[arc.parent_idx]
+        if (parent) (parent.children ??= []).push(node)
+        else top_level.push(node)
+      }
+      return top_level
+    }),
   }
 }

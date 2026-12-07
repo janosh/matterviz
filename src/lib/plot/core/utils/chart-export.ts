@@ -1,6 +1,6 @@
 // The numbers behind a chart: CSV tables and export filenames (figures go through svelte-widgets/export).
 
-import { type ExportSource, filename_slug } from 'svelte-widgets/export'
+import { type ExportSource, filename_slug, json_source } from 'svelte-widgets/export'
 import { series_text } from '#lib/plot/core/data-transform.ts'
 import type { ArrayColumn, NumericColumn } from '#lib/plot/core/types.ts'
 import { type CsvCell, csv_line } from 'svelte-widgets/format'
@@ -50,10 +50,25 @@ type ChartExportSource = {
 export const chart_export_filename = (frame: ChartExportSource): string =>
   filename_slug(frame.title_config?.text, frame.axes.x.label, frame.axes.y.label) || `chart`
 
+type Table = { header: readonly string[]; rows: CsvCell[][] }
+
 // CSV export source from a lazily built table
 export const csv_source =
-  (table: () => { header: readonly string[]; rows: CsvCell[][] }): ExportSource =>
+  (table: () => Table): ExportSource =>
   () => {
     const { header, rows } = table()
     return [header, ...rows].map(csv_line).join(`\n`)
   }
+
+// The same table as CSV and as JSON: one record per row keyed by column, empty cells left out
+export const table_sources = (table: () => Table) => ({
+  csv: csv_source(table),
+  json: json_source(() => {
+    const { header, rows } = table()
+    return rows.map((row) =>
+      Object.fromEntries(
+        header.flatMap((key, idx) => (row[idx] == null ? [] : [[key, row[idx]]])),
+      ),
+    )
+  }),
+})

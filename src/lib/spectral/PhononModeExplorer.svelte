@@ -31,7 +31,7 @@
   import { on } from 'svelte/events'
   import type { HTMLAttributes } from 'svelte/elements'
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import { figure_sources, type ExportProps } from 'svelte-widgets/export'
+  import { figure_sources, json_source, type ExportProps } from 'svelte-widgets/export'
   import { band_point_meta, create_band_path_link } from './band-path-link.svelte.ts'
   import Bands from './Bands.svelte'
   import { frequency_unit_per_thz } from './frequency-units.ts'
@@ -655,9 +655,13 @@ under its open panes -->
       {/if}
     </div>
   </ToolbarMenu>
-  <!-- each pane exports itself; this one exports the whole explorer as one figure -->
+  <!-- each pane exports itself; this one exports the whole explorer as one figure, and the
+  dataset as given (frequencies in THz) with the selected mode -->
   <ExportPane
-    sources={figure_sources(() => root)}
+    sources={{
+      ...figure_sources(() => root),
+      json: json_source(() => ({ frequency_unit: `THz`, selection, ...phonons })),
+    }}
     filename={export_filename}
     {export_formats}
     {on_export}

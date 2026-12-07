@@ -41,7 +41,8 @@
     controls_toggle_props?: PaneToggleProps
     header_controls?: Snippet<[Dims]>
     // Every chart's one export entry point (hidden when no format is offered). Its images
-    // show the element this row sits in unless `sources` says otherwise.
+    // show the element this row sits in unless `sources` says otherwise; `sources` also
+    // carries the chart's data (CSV, JSON).
     export_pane?: ComponentProps<typeof ExportPane>
     // The controls pane receives layout props and visibility; this row owns mode and style.
     controls?: Snippet<[PaneToggleProps, boolean]>
@@ -70,7 +71,7 @@
     {#if export_pane}
       <ExportPane
         {...export_pane}
-        sources={export_pane.sources ?? own_figure}
+        sources={{ ...own_figure, ...export_pane.sources }}
         toggle_props={{ title: `Export`, ...export_pane.toggle_props }}
       />
     {/if}

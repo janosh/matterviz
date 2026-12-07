@@ -42,6 +42,7 @@ describe(`camera flight editing`, () => {
 
   it(`preserves custom timing proportions and can return to automatic spacing`, () => {
     const editor = populated_editor()
+    expect(editor.draft.automatic).toBe(true)
     editor.set_time(1, 2)
     expect(editor.draft.automatic).toBe(false)
     editor.set_duration(20)
@@ -53,10 +54,13 @@ describe(`camera flight editing`, () => {
     expect(editor.draft.duration).toBe(16)
     editor.set_time(2, 24)
     expect(editor.draft.duration).toBe(24)
-    editor.set_automatic(true)
+    editor.space_evenly()
     expect(times(editor)).toEqual([0, 12, 24])
+    editor.add(pose, `last`) // later views keep the even spacing
+    expect([times(editor), editor.draft.automatic]).toEqual([[0, 8, 16, 24], true])
     editor.undo()
-    expect(times(editor)).toEqual([0, 8, 24])
+    editor.undo()
+    expect([times(editor), editor.draft.automatic]).toEqual([[0, 8, 24], false])
     editor.set_interpolation(`linear`)
     editor.undo()
     expect(editor.flight.interpolation).toBe(`smooth`)
@@ -127,7 +131,7 @@ describe(`camera flight editing`, () => {
     editor.set_duration(Number.MAX_VALUE)
     expect(times(editor).every(Number.isFinite)).toBe(true)
     expect(times(editor).at(-1)).toBe(Number.MAX_VALUE)
-    editor.set_automatic(true)
+    editor.space_evenly()
     expect(times(editor).every(Number.isFinite)).toBe(true)
     editor.undo()
     editor.undo()

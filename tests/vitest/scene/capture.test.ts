@@ -1,5 +1,5 @@
 import { canvas_to_png_blob, renderer_registry, scene_registry } from '#lib/scene/capture.ts'
-import { export_trajectory_video, render_video_frames } from '#lib/trajectory/video.ts'
+import { record_video, render_video_frames } from '#lib/scene/video.ts'
 import { download } from 'svelte-widgets/browser'
 import type { WebGPURenderer } from 'three/webgpu'
 import { Camera, Color, PerspectiveCamera, Scene, Vector2 } from 'three/webgpu'
@@ -465,7 +465,7 @@ describe(`canvas_to_png_blob`, () => {
   })
 })
 
-describe(`export_trajectory_video`, () => {
+describe(`record_video`, () => {
   beforeEach(() => {
     vi.spyOn(console, `error`).mockImplementation(() => {})
   })
@@ -485,7 +485,7 @@ describe(`export_trajectory_video`, () => {
         : undefined,
     )
     await expect(
-      export_trajectory_video(make_mock_canvas(), `test`, {
+      record_video(make_mock_canvas(), `test`, {
         format,
         fps: 30,
         total_frames: 1,
@@ -540,7 +540,7 @@ describe(`export_trajectory_video`, () => {
 
       const [width, height] =
         failure === `width` ? [9600, 7200] : failure === `height` ? [7200, 9600] : [4800, 3600]
-      const result = export_trajectory_video(canvas, `test.webm`, {
+      const result = record_video(canvas, `test.webm`, {
         width,
         height,
         fps: 30,
@@ -573,7 +573,7 @@ describe(`export_trajectory_video`, () => {
       const cancel = () => controller.abort(new Error(`cancelled`))
       const on_step = vi.fn()
       if (phase === `before-start`) cancel()
-      const result = export_trajectory_video(canvas, `test.webm`, {
+      const result = record_video(canvas, `test.webm`, {
         fps: 30,
         total_frames: 100,
         signal: controller.signal,
@@ -764,7 +764,7 @@ describe(`export_trajectory_video`, () => {
       if (outcome === `abort-read` && step === 1) await read.promise
     })
 
-    const export_promise = export_trajectory_video(canvas, `test.WEBM`, {
+    const export_promise = record_video(canvas, `test.WEBM`, {
       format,
       fps,
       total_frames,

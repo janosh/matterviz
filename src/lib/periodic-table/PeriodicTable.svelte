@@ -35,7 +35,7 @@
   import ChartHeaderControls, {
     EXPORT_ONLY,
   } from '#lib/plot/core/components/ChartHeaderControls.svelte'
-  import type { ExportProps } from 'svelte-widgets/export'
+  import { json_source, type ExportProps } from 'svelte-widgets/export'
   import type { MissingCellStyle } from '#lib/heatmap-matrix/index.ts'
   import { type ScaleContext, TableInset } from './index.ts'
   import SplitLegend from './SplitLegend.svelte'
@@ -173,6 +173,20 @@
     // missing fallback while explicit 0 maps through the color scale
     return ELEM_SYMBOLS.map((symbol) => heatmap_values[symbol] ?? null)
   })
+  // The heatmap's values by element symbol, when it has any
+  const export_sources = $derived(
+    heat_values.some((value) => value != null)
+      ? {
+          json: json_source(() =>
+            Object.fromEntries(
+              heat_values.flatMap((value, idx) =>
+                value == null ? [] : [[ELEM_SYMBOLS[idx], value]],
+              ),
+            ),
+          ),
+        }
+      : undefined,
+  )
 
   const set_active_element = (element: ChemicalElement | null): void => {
     if (disabled) return
@@ -839,7 +853,12 @@
   <!-- in the empty first row left of He, clear of every tile -->
   <ChartHeaderControls
     show_controls={{ ...EXPORT_ONLY, style: `right: calc(100% / 18 + 4px)` }}
-    export_pane={{ filename: export_filename, export_formats, on_export }}
+    export_pane={{
+      filename: export_filename,
+      export_formats,
+      on_export,
+      sources: export_sources,
+    }}
   />
 </div>
 

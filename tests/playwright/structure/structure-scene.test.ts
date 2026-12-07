@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import {
   canvas_box,
+  canvas_center,
   canvas_screenshot,
   collect_console_errors,
   drag_canvas,
@@ -522,5 +523,72 @@ test.describe(`Edit Atoms Scene`, { tag: `@webgl` }, () => {
     await page.keyboard.press(`${primary_modifier_key}+y`)
     await expect_canvas_renders(canvas)
     expect(console_errors).toHaveLength(0)
+  })
+
+  // threlte re-attaches the gizmo's object as a drag starts, which cleared the grabbed axis:
+  // the press hid the image atoms, then the drag orbited the camera and moved nothing
+  test(`dragging a gizmo arrow moves the selected atom along that axis, undoably`, async ({
+    page,
+  }) => {
+    const structure_div = page.locator(`#test-structure`)
+    const undo = structure_div.locator(`button.undo-redo-btn[aria-label^="Undo"]`)
+    const site_xyz = () =>
+      page.evaluate(() =>
+        (Reflect.get(globalThis, `structure_sites`) as { xyz: number[] }[]).map((site) => [
+          ...site.xyz,
+        ]),
+      )
+    // one atom at the cell (and so canvas) centre: the gizmo's y arrow points straight up
+    const edge = 4
+    await set_structure(page, {
+      lattice: {
+        matrix: [
+          [edge, 0, 0],
+          [0, edge, 0],
+          [0, 0, edge],
+        ],
+        pbc: [true, true, true],
+        a: edge,
+        b: edge,
+        c: edge,
+        alpha: 90,
+        beta: 90,
+        gamma: 90,
+        volume: edge ** 3,
+      },
+      sites: [
+        {
+          species: [{ element: `Cs`, occu: 1 }],
+          abc: [0.5, 0.5, 0.5],
+          xyz: [edge / 2, edge / 2, edge / 2],
+          label: `Cs`,
+          properties: {},
+        },
+      ],
+      properties: {},
+    })
+    await page.getByTestId(`btn-select-site-0`).click()
+    const canvas = structure_canvas(page)
+    const { x: center_x, y: center_y } = await canvas_center(canvas)
+    await expect(undo).toBeDisabled()
+    const [start] = await site_xyz()
+
+    // a press that drags nowhere is no click on the atom behind the arrow: it stays selected
+    await page.mouse.move(center_x, center_y - 45)
+    await page.mouse.down()
+    await page.mouse.up()
+    await page.mouse.down()
+    await page.mouse.move(center_x, center_y - 105, { steps: 8 })
+    await page.mouse.up()
+
+    await expect(undo).toBeEnabled()
+    const [moved] = await site_xyz()
+    // the drag snaps to 0.1 A steps along y; x and z only round-trip through fractional coords
+    expect(moved[1] - start[1]).toBeGreaterThan(0.3)
+    expect(moved[0]).toBeCloseTo(start[0], 9)
+    expect(moved[2]).toBeCloseTo(start[2], 9)
+    // the whole drag is one undo step
+    await undo.click({ force: true })
+    expect(await site_xyz()).toEqual([start])
   })
 })

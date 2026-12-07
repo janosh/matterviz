@@ -14,7 +14,12 @@
     Download,
     Molecule,
   } from 'svelte-widgets/icons'
-  import { export_sections, figure_sources, type ExportProps } from 'svelte-widgets/export'
+  import {
+    export_sections,
+    figure_sources,
+    json_source,
+    type ExportProps,
+  } from 'svelte-widgets/export'
   import { type CompositionChartProps, MISSING_ELEMENT_COLOR } from './chart.ts'
   import BarChart from './BarChart.svelte'
   import BubbleChart from './BubbleChart.svelte'
@@ -53,7 +58,7 @@
 
   let context_menu_at = $state<{ x: number; y: number } | null>(null)
   let export_pane_open = $state(false)
-  const sources = figure_sources(() => svg_node)
+  const sources = { ...figure_sources(() => svg_node), json: json_source(() => parsed) }
 
   const mode_actions = (
     [

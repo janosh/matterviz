@@ -1,6 +1,6 @@
 <script lang="ts">
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import { figure_sources } from 'svelte-widgets/export'
+  import { figure_sources, json_source } from 'svelte-widgets/export'
   import type { MaterialSource } from '#lib/file-viewer/open.ts'
   import type { BrillouinZoneData } from '#lib/brillouin/index.ts'
   import BrillouinZoneTooltip from '#lib/brillouin/BrillouinZoneTooltip.svelte'
@@ -42,7 +42,11 @@
     property_value_range,
     visible_isosurfaces,
   } from './geometry.ts'
-  import { normalize_band_grid, normalize_fermi_surface } from './parse.ts'
+  import {
+    fermi_surface_to_json,
+    normalize_band_grid,
+    normalize_fermi_surface,
+  } from './parse.ts'
   import type { BandGridJson, FermiSurfaceJson } from './parse.ts'
   import { chain_handlers, to_error } from 'svelte-widgets/utils'
   import { can_create_worker } from 'svelte-widgets/worker-client'
@@ -363,7 +367,12 @@
     return () => cancelAnimationFrame(frame)
   })
 
-  // Besides images of the view, the visible sheets as 3D models (OBJ also writes its .mtl)
+  // Besides images of the view: the shown surface (every sheet) as JSON the viewer loads back
+  const export_sources = $derived({
+    ...figure_sources(() => root),
+    ...(shown_surface && { json: json_source(() => fermi_surface_to_json(shown_surface)) }),
+  })
+  // and the visible sheets as 3D models (OBJ also writes its .mtl)
   const export_sections = $derived([
     {
       title: `3D model`,
@@ -479,7 +488,7 @@
       {#if controls_config.visible(`export-pane`)}
         <ExportPane
           filename={export_filename ?? (current_filename || `fermi-surface`)}
-          sources={figure_sources(() => root)}
+          sources={export_sources}
           sections={export_sections}
           {export_formats}
           {on_export}

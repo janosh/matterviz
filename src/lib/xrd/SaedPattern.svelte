@@ -9,7 +9,7 @@
   import ChartHeaderControls, {
     EXPORT_ONLY,
   } from '#lib/plot/core/components/ChartHeaderControls.svelte'
-  import type { ExportProps } from 'svelte-widgets/export'
+  import { json_source, type ExportProps } from 'svelte-widgets/export'
   import type { HTMLAttributes } from 'svelte/elements'
   import { format_hkl, type HklFormat, type SaedPatternData, type SaedSpot } from './index.ts'
   import { laue_zone_label, saed_pattern_radius } from './saed.ts'
@@ -206,7 +206,12 @@
   {/if}
   <ChartHeaderControls
     show_controls={EXPORT_ONLY}
-    export_pane={{ filename: export_filename, export_formats, on_export }}
+    export_pane={{
+      filename: export_filename,
+      export_formats,
+      on_export,
+      sources: { json: json_source(() => pattern) },
+    }}
   />
 </div>
 

@@ -115,12 +115,19 @@ test(`recomputes run only for compute-relevant changes, keep the plot, abort sup
       ]),
     )
   expect(stroke_widths()).toEqual({ Li2O: `3`, O: `6` })
+  // axis ticks and marker centers, which the highlight must not move
+  const layout = () =>
+    [...document.querySelectorAll(`.chempot-diagram-2d g.tick, .marker`)].map((el) =>
+      (el.classList.contains(`marker`) ? el.parentElement : el)?.getAttribute(`transform`),
+    )
+  const layout_before = layout()
   document
     .querySelector(`g[data-series-id="Li2O"] [role="button"]`)
     ?.dispatchEvent(mouse(`click`))
   flushSync()
   expect(props.hover_info?.formula).toBe(`Li2O`)
   expect(stroke_widths()).toEqual({ Li2O: `6`, O: `3` }) // the hovered domain wins
+  expect(layout()).toEqual(layout_before)
   // the pinned tooltip takes the hovered domain's drawn outline color
   const outline = doc_query(`g[data-series-id="Li2O"] > path[stroke]`)
   expect_tooltip_paint(doc_query(`.chempot-tooltip`), outline.getAttribute(`stroke`) ?? ``)

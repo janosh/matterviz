@@ -225,8 +225,9 @@ export async function drag_canvas(
 }
 
 // WebGPU canvases read back black via drawImage, so decode the compositor PNG in-page.
-// Returns a handle to { data, width, height, background } where background is the mean
-// RGB of the four corner pixels. Callers must dispose the handle.
+// Returns a handle to { data, width, height, background } where background is the most
+// common RGB along the edges, not the corners, which a rounded viewer fills with page
+// background. Callers must dispose the handle.
 export const decode_canvas_png = (page: Page, screenshot: Buffer) =>
   page.evaluateHandle(async (base64_png) => {
     const bytes = Uint8Array.from(atob(base64_png), (char) => char.charCodeAt(0))
@@ -244,17 +245,15 @@ export const decode_canvas_png = (page: Page, screenshot: Buffer) =>
       offscreen.width,
       offscreen.height,
     )
-    const corner_indices = [
-      0,
-      (width - 1) * 4,
-      (height - 1) * width * 4,
-      (height * width - 1) * 4,
-    ]
-    const background = [0, 1, 2].map(
-      (channel) =>
-        corner_indices.reduce((sum, pixel_idx) => sum + data[pixel_idx + channel], 0) /
-        corner_indices.length,
-    )
+    const counts = new Map<number, number>()
+    for (let pixel = 0; pixel < width * height; pixel++) {
+      const [col, row] = [pixel % width, Math.floor(pixel / width)]
+      if (row % (height - 1) && col % (width - 1)) continue // interior
+      const rgb = (data[pixel * 4] << 16) | (data[pixel * 4 + 1] << 8) | data[pixel * 4 + 2]
+      counts.set(rgb, (counts.get(rgb) ?? 0) + 1)
+    }
+    const [mode] = [...counts].reduce((best, entry) => (entry[1] > best[1] ? entry : best))
+    const background = [mode >> 16, (mode >> 8) & 255, mode & 255]
     return { data, width, height, background }
   }, screenshot.toString(`base64`))
 

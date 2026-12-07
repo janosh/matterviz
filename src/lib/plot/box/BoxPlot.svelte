@@ -2,6 +2,7 @@
   lang="ts"
   generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
 >
+  import { json_source } from 'svelte-widgets/export'
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import { html_to_text } from 'svelte-widgets/utils'
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
@@ -771,6 +772,13 @@
         stats.outliers.join(` `),
       ]),
     })),
+    // the same summary per box, its outliers as a list
+    json: json_source(() =>
+      visible_boxes.map(({ series: srs, idx, stats }) => ({
+        series: srs.label ? html_to_text(srs.label) : default_box_label(idx),
+        ...stats,
+      })),
+    ),
   }
 </script>
 

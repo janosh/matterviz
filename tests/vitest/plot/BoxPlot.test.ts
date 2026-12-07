@@ -979,8 +979,8 @@ describe(`BoxPlot`, () => {
 
 // The tick of an unlabeled box used to read its 0-based index while legend and CSV said
 // `Box 1`, and its aria-label read `box 1: , median`. The CSV has one row per visible box
-// with its five-number summary and outliers
-test(`unlabeled boxes are numbered from 1 in ticks, legend, aria-labels and CSV`, async () => {
+// with its five-number summary and outliers, the JSON the same with outliers as a list
+test(`unlabeled boxes are numbered from 1 in ticks, legend, aria-labels and exports`, async () => {
   const on_export = vi.fn()
   const plot = await mount_sized_box_plot({
     series: [{ y: [1, 2, 3] }, { y: [4, 5, 6] }],
@@ -997,9 +997,15 @@ test(`unlabeled boxes are numbered from 1 in ticks, legend, aria-labels and CSV`
   ])
   expect(aria_labels(`g.box-series`)).toEqual([`Box 1, median 2`, `Box 2, median 5`])
   const { data, offered } = await export_via_pane(on_export, `CSV`, plot)
-  expect(offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`])
+  expect(offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
   const [header, ...rows] = String(data).split(`\n`)
   expect(header.split(`,`).slice(0, 3)).toEqual([`series`, `n`, `min`])
   expect(header.endsWith(`,outliers`)).toBe(true)
   expect(rows.map((row) => row.split(`,`)[0])).toEqual([`Box 1`, `Box 2`])
+  on_export.mockClear()
+  const json = await export_via_pane(on_export, `JSON`, plot)
+  expect(JSON.parse(String(json.data))).toMatchObject([
+    { series: `Box 1`, n: 3, min: 1, median: 2, max: 3, outliers: [] },
+    { series: `Box 2`, n: 3, min: 4, median: 5, max: 6, outliers: [] },
+  ])
 })

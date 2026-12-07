@@ -2,10 +2,11 @@ import type { SaedOptions, SaedPatternData, SaedSpot } from '#lib/xrd/index.ts'
 import { compute_saed_pattern } from '#lib/xrd/saed.ts'
 import SaedPattern from '#lib/xrd/SaedPattern.svelte'
 import { mount, tick, unmount } from 'svelte'
-import { expect, test } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import {
   bind_props,
   count_attribute_updates,
+  export_via_pane,
   mount_in_test,
   query,
   resize_element,
@@ -95,4 +96,13 @@ test(`a pattern without spots overlays the shared empty state`, async () => {
   await unmount(component)
   mount_in_test(SaedPattern, { pattern, export_formats: [] })
   expect(document.querySelector(`.saed-pattern button.export-toggle`)).toBeNull()
+  document.body.innerHTML = ``
+  // besides its images, the pattern as given (spots, zone axis, wavelength) as JSON
+  const on_export = vi.fn()
+  mount_in_test(SaedPattern, { pattern, on_export })
+  const result = await export_via_pane(on_export, `JSON`)
+  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+  expect(result.filename).toBe(`saed-pattern.json`)
+  expect(result.data).toBe(JSON.stringify(pattern, null, 2))
+  expect(pattern.spots.length).toBeGreaterThan(0)
 })
