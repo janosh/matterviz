@@ -1,6 +1,6 @@
 <script lang="ts">
   import { track_settings } from '#lib/controls.ts'
-  import { DEFAULT_VIDEO_SETTINGS, type VideoSettings } from '#lib/trajectory/video.ts'
+  import { DEFAULT_VIDEO_SETTINGS, type VideoSettings } from '#lib/scene/video.ts'
   import type { Snippet } from 'svelte'
   import NumberRangeInput from 'svelte-widgets/NumberRangeInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'

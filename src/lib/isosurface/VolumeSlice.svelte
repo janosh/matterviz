@@ -8,7 +8,7 @@
   import ChartHeaderControls, {
     EXPORT_ONLY,
   } from '#lib/plot/core/components/ChartHeaderControls.svelte'
-  import type { ExportProps } from 'svelte-widgets/export'
+  import { json_source, type ExportProps } from 'svelte-widgets/export'
   import type { HTMLAttributes } from 'svelte/elements'
   import type { SliceResult } from './slice.ts'
   import {
@@ -157,6 +157,20 @@
   }
 
   $effect(render_slice)
+
+  // The sampled grid with its plane: `values` holds `height` rows of `width` samples, the
+  // first row at v_range[0], with null outside the cell/plane polygon
+  const slice_json = ({ data, mask, ...plane }: SliceResult) => ({
+    ...plane,
+    values: Array.from({ length: plane.height }, (_row, row) =>
+      Array.from(data.subarray(row * plane.width, (row + 1) * plane.width), (value, col) =>
+        mask[row * plane.width + col] && Number.isFinite(value) ? value : null,
+      ),
+    ),
+  })
+  const export_sources = $derived(
+    slice ? { json: json_source(() => slice_json(slice)) } : undefined,
+  )
 </script>
 
 <div {...rest} class={[`volume-slice`, rest.class]}>
@@ -180,7 +194,12 @@
   {/if}
   <ChartHeaderControls
     show_controls={EXPORT_ONLY}
-    export_pane={{ filename: export_filename, export_formats, on_export }}
+    export_pane={{
+      filename: export_filename,
+      export_formats,
+      on_export,
+      sources: export_sources,
+    }}
   />
 </div>
 

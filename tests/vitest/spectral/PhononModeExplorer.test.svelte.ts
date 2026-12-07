@@ -13,6 +13,7 @@ import { flushSync, tick, type ComponentProps } from 'svelte'
 import { expect, test, vi } from 'vite-plus/test'
 import {
   click_when_ready,
+  export_via_pane,
   fire,
   mock_fullscreen,
   mount_in_test,
@@ -248,6 +249,28 @@ test.each([
 
 // Γ→X stretched to Γ→1.5·X leaves the zone: its branch (midpoint inside) is not folded,
 // while the end point folded alone jumps elsewhere. The inset marks the drawn path's point.
+// besides images of all panes: the dataset as given, its frequency unit and the selected mode
+test(`exports the phonon dataset with the selection as JSON`, async () => {
+  const on_export = vi.fn()
+  const selection = { qpoint_idx: 0, mode_idx: 4 }
+  const target = render({ on_export, selection })
+  await vi.waitFor(() =>
+    expect(
+      target.querySelector(`button.export-toggle[aria-label="Export all panes"]`),
+    ).not.toBeNull(),
+  )
+  const toggle = query(target, `button.export-toggle[aria-label="Export all panes"]`)
+  const result = await export_via_pane(on_export, `JSON`, toggle.parentElement ?? target)
+  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+  expect(result.filename).toBe(`phonon-modes.json`)
+  expect(JSON.parse(String(result.data))).toEqual({
+    frequency_unit: `THz`,
+    selection,
+    ...phonons,
+  })
+  expect(modes.qpoints[0].modes[4].eigenvector).not.toBeNull()
+})
+
 test(`marks the selected q-point on the drawn k-path in the inset`, async () => {
   const stretched = {
     ...modes,

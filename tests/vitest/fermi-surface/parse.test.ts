@@ -1,6 +1,7 @@
 // Tests for Fermi surface file parsing via parse_fermi_file, the parsed-data type guard
 // and the demo fixture registry
 import {
+  fermi_surface_to_json,
   normalize_band_grid,
   normalize_fermi_surface,
   parse_fermi_file,
@@ -687,6 +688,55 @@ describe(`normalize_fermi_surface / normalize_band_grid`, () => {
     expect(() => pack({ λ: [1, 2] })).toThrow(
       /Property 'λ' must hold one value per vertex \(3\), got 2/,
     )
+  })
+
+  // fermi_surface_to_json inverts the packing bit for bit, through text: Float32 values no
+  // short decimal equals, a NaN property and a mesh without normals (only -0 reads back as
+  // 0: JSON has no signed zero)
+  test.each([
+    [`given normals`, [0.1, 1 / 3, -Math.SQRT1_2, 1e-7, 3.4e38, 0, 0.3, 0.7, 2 / 3]],
+    [`no normals`, []],
+  ])(`fermi_surface_to_json reads back as the same surface (%s)`, (_label, normals) => {
+    const surface: FermiSurfaceData = {
+      ...typed_surface,
+      energy_unit: `Ry`,
+      isosurfaces: [
+        {
+          positions: Float32Array.of(0.1, 1 / 3, Math.PI, 1e-7, -2.5e-3, 123456.79, 1, 2, 3),
+          indices: Uint32Array.of(0, 1, 2, 2, 1, 0),
+          normals: Float32Array.from(normals),
+          properties: { λ: Float32Array.of(0.2, NaN, 1 / 7) },
+          band_index: 3,
+          spin: `down`,
+        },
+      ],
+    }
+    const json = fermi_surface_to_json(surface)
+    const [mesh_json] = json.isosurfaces
+    expect(mesh_json.faces).toEqual([
+      [0, 1, 2],
+      [2, 1, 0],
+    ])
+    expect(mesh_json.properties).toEqual({ λ: [0.200000003, null, 0.142857149] })
+    expect(`normals` in mesh_json).toBe(normals.length > 0)
+    // 9 significant digits, not the 17 of the widened double
+    expect(JSON.stringify(mesh_json.vertices[0])).toBe(`[0.100000001,0.333333343,3.14159274]`)
+    const text = JSON.stringify(json)
+    const restored = normalize_fermi_surface(JSON.parse(text))
+    const [iso, back] = [surface.isosurfaces[0], restored.isosurfaces[0]]
+    for (const key of [`positions`, `indices`] as const) {
+      expect(Array.from(back[key])).toStrictEqual(Array.from(iso[key]))
+    }
+    expect(Array.from(back.properties?.λ ?? [])).toStrictEqual(
+      Array.from(iso.properties?.λ ?? []),
+    )
+    // without normals the reader recomputes them from the faces
+    if (normals.length) expect(Array.from(back.normals)).toStrictEqual(Array.from(iso.normals))
+    else expect(back.normals).toHaveLength(iso.positions.length)
+    const { isosurfaces: _restored, ...restored_rest } = restored
+    const { isosurfaces: _given, ...surface_rest } = surface
+    expect(restored_rest).toEqual(surface_rest)
+    expect([back.band_index, back.spin]).toEqual([3, `down`])
   })
 })
 

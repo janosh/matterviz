@@ -24,7 +24,7 @@
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import ChartHeaderControls, { EXPORT_ONLY } from './ChartHeaderControls.svelte'
-  import type { ExportProps } from 'svelte-widgets/export'
+  import type { ExportProps, ExportSources } from 'svelte-widgets/export'
   import { SvelteMap } from 'svelte/reactivity'
 
   let {
@@ -44,6 +44,7 @@
     export_formats,
     export_filename = `facet-grid`,
     on_export,
+    export_sources,
     ...rest
   }: Omit<HTMLAttributes<HTMLDivElement>, `children` | `title`> & {
     // Panels to lay out, each with a unique key, its data and optional explicit row, column and spans
@@ -72,6 +73,9 @@
     legend?: Snippet<[FacetSharedBandContext]>
     // Snippet filling the shared color bar band beside the panels, which needs `shared_bands.color_bar_width` above 0
     color_bar?: Snippet<[FacetSharedBandContext]>
+    // Serializers for the data behind all panels (CSV, JSON, ...), which the grid cannot read
+    // off panels it only lays out: offered beside its images under "Export all panels"
+    export_sources?: ExportSources
   } & ExportProps = $props()
 
   let [grid_width, grid_height] = $state([0, 0])
@@ -454,6 +458,7 @@
       filename: export_filename,
       export_formats,
       on_export,
+      sources: export_sources,
       toggle_props: { title: `Export all panels` },
     }}
   />

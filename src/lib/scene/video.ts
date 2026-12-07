@@ -1,12 +1,12 @@
 // Video export of a GPU scene stepped through frames (a trajectory, a camera flight)
-import type { CameraFlight } from '#lib/scene/camera-flight.ts'
+import type { CameraFlight } from './camera-flight.ts'
 import {
   lock_capture,
   renderer_registry,
   scene_registry,
   validate_capture_size,
   wait_for_renderer,
-} from '#lib/scene/capture.ts'
+} from './capture.ts'
 import { download } from 'svelte-widgets/browser'
 import { export_timeout_ms } from 'svelte-widgets/figure-export'
 import { abortable, clamp, to_error } from 'svelte-widgets/utils'
@@ -178,9 +178,9 @@ export async function render_video_frames(
     { render_scene },
   ] = await Promise.all([
     import('three/webgpu'),
-    import('#lib/scene/camera-flight.ts'),
-    import('#lib/scene/pan.ts'),
-    import('#lib/scene/lighting.ts'),
+    import('./camera-flight.ts'),
+    import('./pan.ts'),
+    import('./lighting.ts'),
   ])
   const sample = camera_flight && create_camera_flight_sampler(camera_flight)
   const renderer = renderer_registry.get(canvas)
@@ -283,7 +283,7 @@ export async function render_video_frames(
   }
 }
 
-export async function export_trajectory_video(
+export async function record_video(
   canvas: HTMLCanvasElement,
   filename: string,
   {

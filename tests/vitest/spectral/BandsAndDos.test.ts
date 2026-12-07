@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import {
   clip_rect,
   drag,
+  export_via_pane,
   fire,
   marker_position,
   mount_sized,
@@ -299,4 +300,29 @@ describe(`bands/DOS wrappers`, () => {
       expect(root.querySelectorAll(`.fullscreen-btn`)).toHaveLength(shown)
     },
   )
+
+  // the wrapper's pane adds the data of all panels as given: phonon data names its THz (kept
+  // whatever `units` displays), unset a2f and fermi_level are left out
+  it.each([
+    [`phonon`, { units: `cm-1` }, { frequency_unit: `THz`, ...pair_props }],
+    [
+      `electronic`,
+      { ...electron_pair, fermi_level: 2.5 },
+      { ...electron_pair, fermi_level: 2.5 },
+    ],
+    [
+      `phonon with α²F`,
+      { a2f: { '': phonon_dos } },
+      { frequency_unit: `THz`, ...pair_props, a2f: { '': phonon_dos } },
+    ],
+  ] as const)(`exports %s data as JSON beside the images`, async (_kind, props, expected) => {
+    const on_export = vi.fn()
+    const root = await mount_pair({ ...props, on_export })
+    const toggle = query(root, `button.export-toggle[aria-label="Export all panels"]`)
+    const result = await export_via_pane(on_export, `JSON`, toggle.parentElement ?? root)
+    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+    expect(result.filename).toBe(`bands-and-dos.json`)
+    expect(JSON.parse(String(result.data))).toEqual(expected)
+    toggle.click() // closed again: an open pane's Escape handler would outlive this test
+  })
 })

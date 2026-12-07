@@ -10,6 +10,7 @@
   import { hide_controls } from '#lib/controls.ts'
   import { array_extent } from '#lib/math.ts'
   import { FacetGrid, ScatterPlot } from '#lib/plot/index.ts'
+  import { table_sources } from '#lib/plot/core/utils/chart-export.ts'
   import { frequency_unit_label } from './frequency-units.ts'
   import type {
     RamanChannel,
@@ -113,6 +114,30 @@
         [result.vdos, result.ir, selected_raman_curve].filter((curve) => curve !== null),
       ),
   )
+  // Curve names as in the legends
+  const VDOS_LABEL = `Mass-weighted VDOS`
+  const response_label = (kind: string): string =>
+    kind === `ir` ? `Relative IR intensity` : `Raman ${raman_channel}`
+  // The curves of all panels as one table. Each panel exports its own series.
+  const export_sources = table_sources(() => {
+    const curves = [
+      ...response_panels
+        .filter(({ data }) => data.kind !== `vdos`)
+        .map(({ data }) => ({ label: response_label(data.kind), curve: data.response })),
+      { label: VDOS_LABEL, curve: result.vdos },
+    ]
+    return {
+      header: [`curve`, `frequency`, `frequency_unit`, `normalized_power`],
+      rows: curves.flatMap(({ label, curve }) =>
+        curve.frequencies.map((frequency, idx) => [
+          label,
+          frequency,
+          curve.frequency_unit,
+          curve.normalized_power[idx],
+        ]),
+      ),
+    }
+  })
   let spectroscopy_legend = $derived(
     rest.legend === null
       ? null
@@ -137,7 +162,7 @@
             id: `${kind}-response`,
             x: response.frequencies,
             y: response.normalized_power,
-            label: kind === `ir` ? `Relative IR intensity` : `Raman ${raman_channel}`,
+            label: response_label(kind),
             markers: `line` as const,
             line_style: { color: PLOT_COLORS[0], width: 2 },
           },
@@ -146,7 +171,7 @@
       id: `${kind}-vdos`,
       x: result.vdos.frequencies,
       y: result.vdos.normalized_power,
-      label: `Mass-weighted VDOS`,
+      label: VDOS_LABEL,
       markers: `line` as const,
       line_style: { color: PLOT_COLORS[1], width: 2, dash: `6 4` },
     },
@@ -193,6 +218,7 @@
     export_formats={rest.export_formats}
     export_filename={rest.export_filename}
     on_export={rest.on_export}
+    {export_sources}
   >
     {#snippet children(context)}
       {@render spectrum_panel(context.data.kind, context.data.response, context)}

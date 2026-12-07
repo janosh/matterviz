@@ -6,8 +6,8 @@
   import { webgpu_available } from '#lib/scene/index.ts'
   import { camera_flight_registry } from '#lib/scene/camera-flight.ts'
   import type { ExportProps } from 'svelte-widgets/export'
-  import type { VideoFrameOptions } from '#lib/trajectory/video.ts'
-  import { export_trajectory_video, render_video_frames } from '#lib/trajectory/video.ts'
+  import type { VideoFrameOptions } from '#lib/scene/video.ts'
+  import { record_video, render_video_frames } from '#lib/scene/video.ts'
   import type { MoviePlan, MovieRenderOptions, TrajectoryViewerController } from './movie.ts'
   import { plan_movie, movie_frame } from './movie.ts'
   import type {
@@ -862,7 +862,7 @@
       ),
     export_movie: (plan, options = {}) =>
       run_movie(plan, options, (canvas, settings) =>
-        export_trajectory_video(canvas, trajectory?.provenance.filename ?? `trajectory`, {
+        record_video(canvas, trajectory?.provenance.filename ?? `trajectory`, {
           ...options,
           ...settings,
           bitrate: plan.video.bitrate,

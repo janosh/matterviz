@@ -4,7 +4,7 @@ import TrajectorySpectrumPlot from '#lib/spectral/TrajectorySpectrumPlot.svelte'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { tick, type ComponentProps } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { mount_in_test, query, set_select } from '../setup.ts'
+import { export_via_pane, mount_in_test, query, set_select } from '../setup.ts'
 import { IDENTITY_MATRIX3, make_crystal } from '../test-fixtures.ts'
 
 const curve = {
@@ -99,6 +99,42 @@ describe(`TrajectorySpectrumPlot`, () => {
       toggle.getAttribute(`aria-label`),
     )
     expect(toggles).toEqual(offered ? [`Export`, `Export`, `Export all panels`] : [])
+  })
+
+  // the grid's pane exports the curves of all panels as one table, named as in the legends
+  it.each([
+    [true, [`Relative IR intensity`, `Raman unpolarized`, `Mass-weighted VDOS`]],
+    [false, [`Mass-weighted VDOS`]],
+  ] as const)(`all panels (responses: %s) export curves %j`, async (responses, curves) => {
+    const rows = curves.flatMap((label) =>
+      curve.frequencies.map((frequency, idx) => ({
+        curve: label,
+        frequency,
+        frequency_unit: `THz`,
+        normalized_power: curve.normalized_power[idx],
+      })),
+    )
+    for (const format of [`JSON`, `CSV`] as const) {
+      document.body.innerHTML = ``
+      const on_export = vi.fn()
+      const target = render_plot(result(responses), { on_export })
+      await tick()
+      const grid_toggle = query(target, `button.export-toggle[aria-label="Export all panels"]`)
+      const { offered, filename, data } = await export_via_pane(
+        on_export,
+        format,
+        grid_toggle.parentElement ?? target,
+      )
+      expect(offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+      expect(filename).toBe(`facet-grid.${format.toLowerCase()}`)
+      if (format === `JSON`) expect(JSON.parse(String(data))).toEqual(rows)
+      else {
+        expect(String(data).split(`\n`)).toEqual([
+          `curve,frequency,frequency_unit,normalized_power`,
+          ...rows.map((row) => Object.values(row).join(`,`)),
+        ])
+      }
+    }
   })
 
   it(`labels velocity-only output as vibrational rather than IR`, async () => {

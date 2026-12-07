@@ -10,15 +10,16 @@
   import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
   import {
     DEFAULT_VIDEO_SETTINGS,
-    export_trajectory_video,
+    record_video,
     offered_video_formats,
     recorder_settings,
     video_size_bytes,
     type VideoFormat,
-  } from '#lib/trajectory/video.ts'
+  } from '#lib/scene/video.ts'
   import { DEFAULT_PNG_DPI, observe_canvas_presence } from 'svelte-widgets/figure-export'
   import { FileExportState, type FileExportContext } from 'svelte-widgets/browser'
   import ExportPane from '#lib/io/ExportPane.svelte'
+  import { ExportTask } from '#lib/io/export-task.svelte.ts'
   import {
     figure_sources,
     type ExportItem,
@@ -26,7 +27,6 @@
     type ExportSection,
   } from 'svelte-widgets/export'
   import { display_idx, from_display_idx } from '#lib/labels.ts'
-  import TaskStatus from 'svelte-widgets/TaskStatus.svelte'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import {
     poscar_export_unavailable_reason,
@@ -103,12 +103,7 @@
   const default_basename = $derived(export_filename ?? trajectory_export_basename(filename))
   const export_state = new FileExportState(() => default_basename)
 
-  // Which export is running (one at a time) and how far along it is
-  let running = $state<{
-    label: string
-    progress: number
-    controller: AbortController
-  } | null>(null)
+  const task = new ExportTask() // the export that is running (one at a time)
   let flight_running = $state(false)
   let png_dpi = $state(DEFAULT_PNG_DPI)
   let opaque = $state(false)
@@ -118,7 +113,7 @@
   $effect(() => {
     if (!run) return
     run_signal = getAbortSignal()
-    return () => running?.controller.abort()
+    return task.cancel
   })
 
   let total_frames_available = $derived(run?.frame_count ?? 0)
@@ -146,7 +141,7 @@
   )
   let range = $derived(`${start_frame}-${end_frame}`)
   let data_export_disabled = $derived(
-    running !== null || flight_running || !run || export_frame_count === 0,
+    task.running !== null || flight_running || !run || export_frame_count === 0,
   )
   // Preview is frame zero; only gate ranges containing it. Writers validate every frame.
   const gated_preview = $derived(run && start_idx === 0 ? run.preview.structure : undefined)
@@ -189,27 +184,7 @@
     await prepare_display_frame?.(idx, signal)
   }
 
-  const on_progress = (done: number, total: number) => {
-    if (running) running.progress = (done / total) * 100
-  }
-
-  // Run one export under the progress bar and its cancel button. The task acts through side
-  // effects (a download) or returns the text to copy. Errors go to the pane, which shows
-  // them; a cancelled task throws its signal's reason, which the pane takes as a cancel.
-  async function run_export<Result>(
-    label: string,
-    task: (signal: AbortSignal) => Promise<Result>,
-  ): Promise<Result> {
-    const controller = new AbortController()
-    running = { label, progress: 0, controller }
-    try {
-      return await task(controller.signal)
-    } catch (error) {
-      throw controller.signal.aborted ? controller.signal.reason : error
-    } finally {
-      running = null
-    }
-  }
+  const on_progress = (done: number, total: number) => task.set_progress((done / total) * 100)
 
   // Every frame in the range, resolved one at a time (or read off run properties when they cover
   // the range), so an indexed trajectory exports its full range and not the ~10 frames it
@@ -236,7 +211,7 @@
     ...item,
     disabled: data_export_disabled,
     on_download: ({ filename: basename, open }) =>
-      run_export(item.label, async (signal) => {
+      task.run(item.label, async (signal) => {
         const write = await open(`${basename}${suffix}`, mime, signal)
         await write(await serialize(signal, basename))
       }),
@@ -253,21 +228,19 @@
     const [first_idx, last_idx] = [start_idx, end_idx]
     const flight = camera_flight && structuredClone(camera_flight)
     const frame_count = video_frame_count
-    await run_export(format.toUpperCase(), async (signal) => {
+    await task.run(format.toUpperCase(), async (signal) => {
       const output_name = `${context.filename}.${format}`
       const write = await context.open(output_name, `video/${format}`, signal)
       // The viewer pauses playback here, before a lazy frame read can take over.
       await on_step_change(original_step)
-      await export_trajectory_video(video_canvas, output_name, {
+      await record_video(video_canvas, output_name, {
         format,
         ...recorder_settings(video),
         total_frames: frame_count,
         camera_flight: flight,
         signal,
         on_save: write,
-        on_progress: (progress) => {
-          if (running) running.progress = progress
-        },
+        on_progress: task.set_progress,
         on_step: (idx) =>
           prepare_frame(
             flight
@@ -349,7 +322,7 @@
                 ? `One row per frame over frames ${range}: frame number, MD step, then numeric properties with units and text labels`
                 : `Same per-frame properties and labels as the CSV, with a separate units map`,
             copy_text: () =>
-              run_export(format.toUpperCase(), (signal) => serialize_table(format, signal)),
+              task.run(format.toUpperCase(), (signal) => serialize_table(format, signal)),
           },
           `_frames_${range}.${format}`,
           format === `csv` ? `text/csv` : `application/json`,
@@ -397,7 +370,8 @@
 
 <ExportPane
   state={export_state}
-  busy={running !== null || flight_running}
+  busy={flight_running}
+  {task}
   bind:export_pane_open
   pin={pin_of?.(`export`)}
   {pane_props}
@@ -429,22 +403,10 @@
     {/if}
   {/snippet}
 
-  {#if running}
-    <div class="export-info export-progress">
-      <TaskStatus
-        spinner
-        label={`Exporting ${running.label}…`}
-        value={running.progress}
-        labels={{ cancel: `Cancel export` }}
-        on_cancel={() => running?.controller.abort()}
-      />
-    </div>
-  {/if}
-
   {#if video_formats.length && run && on_step_change}
     <button
       type="button"
-      disabled={running !== null}
+      disabled={task.running !== null}
       style="display: inline-flex; align-items: center; gap: 0.5em; justify-self: start"
       onclick={() => {
         flight_pane_open = true
@@ -484,7 +446,7 @@
       {canvas}
       filename={default_basename}
       source_key={run}
-      disabled={running !== null}
+      disabled={task.running !== null}
       bind:busy={flight_running}
       class_prefix="trajectory-flight"
       {pane_props}
@@ -522,10 +484,6 @@
       1px solid var(--border-color, color-mix(in srgb, currentColor 18%, transparent))
     );
     background: none;
-  }
-  .export-progress {
-    text-align: center;
-    --task-status-justify: center;
   }
   .export-info {
     margin-top: 1ex;

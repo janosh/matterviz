@@ -427,6 +427,42 @@ const fermi_surface_from_json = (json: FermiSurfaceJson): FermiSurfaceData => ({
   ),
 })
 
+// A Float32 as a decimal that reads back as the same Float32: 9 significant digits always do,
+// where the double it widens to prints up to 17
+const float32_json = (value: number): number => Number(value.toPrecision(9))
+const rows_of_3 = (flat: ArrayLike<number>, cell = (value: number) => value): number[][] =>
+  Array.from({ length: flat.length / 3 }, (_, row) => [
+    cell(flat[3 * row]),
+    cell(flat[3 * row + 1]),
+    cell(flat[3 * row + 2]),
+  ])
+
+// Inverse of fermi_surface_from_json: the typed-array meshes as the JSON form this module
+// (and so the viewer) reads back, a property's NaN as null
+export const fermi_surface_to_json = (data: FermiSurfaceData): FermiSurfaceJson => ({
+  ...data,
+  isosurfaces: data.isosurfaces.map(
+    ({ positions, indices, normals, properties, band_index, spin }) => ({
+      band_index,
+      spin,
+      vertices: rows_of_3(positions, float32_json),
+      faces: rows_of_3(indices),
+      // extraction's normals follow the band grid's gradient, which the mesh cannot give back
+      ...(normals.length === positions.length && {
+        normals: rows_of_3(normals, float32_json),
+      }),
+      ...(properties && {
+        properties: Object.fromEntries(
+          Object.entries(properties).map(([name, values]) => [
+            name,
+            Array.from(values, (value) => (Number.isNaN(value) ? null : float32_json(value))),
+          ]),
+        ),
+      }),
+    }),
+  ),
+})
+
 // BandGridData as it appears in JSON: energies are nested [spin][band][kx][ky][kz] arrays,
 // properties the same per name with null for a missing value (JSON has no NaN). An
 // `energy_unit` left out reads as null: unknown, not eV.

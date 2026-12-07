@@ -10,7 +10,7 @@ import {
 import { OBJ_SAVE_AS_REASON } from '#lib/scene/export.ts'
 import StructureExportPane from '#lib/structure/StructureExportPane.svelte'
 import * as export_funcs from '#lib/structure/export.ts'
-import * as video from '#lib/trajectory/video.ts'
+import * as video from '#lib/scene/video.ts'
 import { mount, tick, type ComponentProps } from 'svelte'
 import { fromStore, writable } from 'svelte/store'
 import { type WebGPURenderer, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu'
@@ -52,9 +52,9 @@ vi.mock(`#lib/structure/export.ts`, async (import_original) => {
   }
 })
 
-vi.mock(`#lib/trajectory/video.ts`, async (import_original) => ({
+vi.mock(`#lib/scene/video.ts`, async (import_original) => ({
   ...(await import_original<typeof video>()),
-  export_trajectory_video: vi.fn().mockResolvedValue(undefined),
+  record_video: vi.fn().mockResolvedValue(undefined),
 }))
 
 // happy-dom lays nothing out: the drawing is svelte-widgets', here only what it is asked for
@@ -266,20 +266,20 @@ describe(`StructureExportPane`, () => {
     )
 
     // a recording shows its progress, and cancelling it is no error
-    const record = vi.mocked(video.export_trajectory_video)
+    const record = vi.mocked(video.record_video)
     record.mockImplementationOnce(async (_canvas, _name, { signal, on_progress }) => {
       on_progress?.(40)
       await new Promise((resolve) => signal?.addEventListener(`abort`, resolve))
       throw new Error(`recorder stopped`) // whatever a stopped recorder throws is a cancel
     })
     get_button(`Download WebM`).click()
-    await vi.waitFor(() => expect(pane.textContent).toContain(`Recording WebM…`))
+    await vi.waitFor(() => expect(pane.textContent).toContain(`Exporting WebM…`))
     expect(doc_query<HTMLProgressElement>(`.export-pane progress`).value).toBe(40)
     const cancel = [...pane.querySelectorAll(`button`)].find(
-      (button) => button.textContent === `Cancel recording`,
+      (button) => button.textContent === `Cancel export`,
     )
     cancel?.click()
-    await vi.waitFor(() => expect(pane.textContent).not.toContain(`Recording WebM…`))
+    await vi.waitFor(() => expect(pane.textContent).not.toContain(`Exporting WebM…`))
     expect(pane.querySelector(`[role="alert"]`)).toBeNull()
 
     get_button(`Download WebM`).click()

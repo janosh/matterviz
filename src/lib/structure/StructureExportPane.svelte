@@ -4,6 +4,7 @@
   import type { PaneProps, PaneToggleProps } from '#lib/overlays/index.ts'
   import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
   import ExportPane from '#lib/io/ExportPane.svelte'
+  import { ExportTask } from '#lib/io/export-task.svelte.ts'
   import { figure_sources, type ExportProps, type ExportSection } from 'svelte-widgets/export'
   import { DEFAULT_PNG_DPI, observe_canvas_presence } from 'svelte-widgets/figure-export'
   import { model_export_items } from '#lib/scene/index.ts'
@@ -12,20 +13,18 @@
   import VideoSettings from '#lib/scene/VideoSettings.svelte'
   import {
     DEFAULT_VIDEO_SETTINGS,
-    export_trajectory_video,
+    record_video,
     offered_video_formats,
     recorder_settings,
     video_size_bytes,
     type VideoFormat,
-  } from '#lib/trajectory/video.ts'
+  } from '#lib/scene/video.ts'
   import type { AnyStructure } from '#lib/structure/index.ts'
   import type { SymmetryDataset } from '#lib/symmetry/analyze.ts'
   import * as exports from '#lib/structure/export.ts'
   import { prediction_to_json, type StructureToolPrediction } from './host-tool.svelte.ts'
   import { format_bytes, format_num } from 'svelte-widgets/format'
   import Icon from 'svelte-widgets/Icon.svelte'
-  import TaskStatus from 'svelte-widgets/TaskStatus.svelte'
-  import { onDestroy } from 'svelte'
   import { Camera as CameraIcon } from 'svelte-widgets/icons'
   import type { Scene } from 'three/webgpu'
 
@@ -79,13 +78,7 @@
   let flight_running = $state(false)
   let camera_flight = $state.raw<CameraFlight>()
   let video = $state({ ...DEFAULT_VIDEO_SETTINGS })
-  // The video being recorded: its progress, and the controller its cancel button aborts
-  let recording = $state<{
-    label: string
-    progress: number
-    controller: AbortController
-  } | null>(null)
-  onDestroy(() => recording?.controller.abort())
+  const task = new ExportTask() // the video being recorded
   const video_formats = $derived(
     enable_exports.video === false ? [] : offered_video_formats(export_formats),
   )
@@ -136,29 +129,18 @@
     // the video buttons are disabled until both exist
     if (!wrapper_canvas || !camera_flight) throw new Error(`Plan a camera flight to record`)
     const [canvas, flight, total_frames] = [wrapper_canvas, camera_flight, video_frame_count]
-    const controller = new AbortController()
-    const { signal } = controller
-    recording = { label, progress: 0, controller }
-    try {
+    await task.run(label, async (signal) => {
       const output_name = `${filename}.${format}`
-      const write = await open(output_name, `video/${format}`, signal)
-      await export_trajectory_video(canvas, output_name, {
+      await record_video(canvas, output_name, {
         format,
         ...recorder_settings(video),
         total_frames,
         camera_flight: flight,
         signal,
-        on_save: write,
-        on_progress: (progress) => {
-          if (recording) recording.progress = progress
-        },
+        on_save: await open(output_name, `video/${format}`, signal),
+        on_progress: task.set_progress,
       })
-    } catch (error) {
-      // a cancelled recording throws its signal's reason, which the pane takes as a cancel
-      throw signal.aborted ? signal.reason : error
-    } finally {
-      recording = null
-    }
+    })
   }
 
   const sections = $derived<ExportSection[]>([
@@ -232,6 +214,7 @@
 <ExportPane
   state={export_state}
   busy={flight_running}
+  {task}
   bind:export_pane_open
   pin={pin_of?.(`export`)}
   bind:png_dpi
@@ -259,17 +242,6 @@
       {#if on_clear_prediction}
         <button onclick={on_clear_prediction}>Clear prediction</button>
       {/if}
-    </div>
-  {/if}
-  {#if recording}
-    <div style="margin-top: 1ex; text-align: center; --task-status-justify: center">
-      <TaskStatus
-        spinner
-        label={`Recording ${recording.label}…`}
-        value={recording.progress}
-        labels={{ cancel: `Cancel recording` }}
-        on_cancel={() => recording?.controller.abort()}
-      />
     </div>
   {/if}
   {#if enable_3d_export}

@@ -1876,6 +1876,7 @@
               drag_moved = false
               // threlte's wrapper re-attaches the object once it sees the drag start, and three
               // clears the grabbed axis on detach: every move and the release then do nothing
+              // TODO drop keep_axis once https://github.com/threlte/threlte/issues/1876 is fixed
               const { axis } = controls
               const keep_axis = () => {
                 if (controls.dragging) controls.axis = axis

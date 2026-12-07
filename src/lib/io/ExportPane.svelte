@@ -14,6 +14,9 @@
   import ExportPanel from 'svelte-widgets/ExportPanel.svelte'
   import { DEFAULT_PNG_DPI } from 'svelte-widgets/figure-export'
   import { ExportVariant } from 'svelte-widgets/icons'
+  import TaskStatus from 'svelte-widgets/TaskStatus.svelte'
+  import { onDestroy } from 'svelte'
+  import type { ExportTask } from './export-task.svelte.ts'
 
   // A viewer's export pane: svelte-widgets' ExportPanel in a pane the viewer can pin
   let {
@@ -28,6 +31,7 @@
     // folder and the image options stay as the user left them
     state: export_state = new FileExportState(() => filename),
     busy,
+    task,
     png_dpi = $bindable(DEFAULT_PNG_DPI),
     opaque = $bindable(false),
     labels,
@@ -51,11 +55,15 @@
       sources?: ExportSources
       export_formats?: ExportProps[`export_formats`]
       on_export?: ExportProps[`on_export`]
+      // A long export the pane's own items run (a video, every frame of a trajectory): shown
+      // with its progress and a cancel button, and cancelled with the pane
+      task?: ExportTask
       toggle_props?: PaneToggleProps
       pane_props?: PaneProps
     } = $props()
 
   const all_sections = $derived(export_sections(sources, { export_formats, labels, sections }))
+  onDestroy(() => task?.cancel())
 </script>
 
 <!-- export_formats=[] hides the pane, pane-specific sections and extras included -->
@@ -72,14 +80,34 @@
       <ExportPanel
         sections={all_sections}
         state={export_state}
-        {busy}
+        busy={busy || Boolean(task?.running)}
         bind:png_dpi
         bind:opaque
         {on_export}
         {labels}
         render_html={sanitize_html}
         {header}
-        {children}
-      />
+      >
+        {#if task?.running}
+          <div class="export-progress">
+            <TaskStatus
+              spinner
+              label={`Exporting ${task.running.label}…`}
+              value={task.running.progress}
+              labels={{ cancel: `Cancel export` }}
+              on_cancel={task.cancel}
+            />
+          </div>
+        {/if}
+        {@render children?.()}
+      </ExportPanel>
     {/if}
   </ViewerPane>{/if}
+
+<style>
+  .export-progress {
+    margin-top: 1ex;
+    text-align: center;
+    --task-status-justify: center;
+  }
+</style>
