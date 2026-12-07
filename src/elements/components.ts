@@ -31,6 +31,7 @@ export const COMPONENTS = {
   xrd: `xrd/XrdPlot`,
   rdf_plot: `rdf/RdfPlot`,
   coordination_bar_plot: `coordination/CoordinationBarPlot`,
+  coordination_cutoff_plot: `coordination/CoordinationCutoffPlot`,
   neb_plot: `neb/NebPlot`,
   eos_plot: `eos/EosPlot`,
   pourbaix_diagram: `pourbaix/PourbaixDiagram`,

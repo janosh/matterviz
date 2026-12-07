@@ -195,7 +195,7 @@ test(
 
 // allow_file_drop reaches only viewers that declare it; others would spread it onto a div
 const drop_zones = `structure trajectory convex_hull fermi_surface brillouin_zone phase_diagram
-  ternary_phase_diagram xrd rdf_plot coordination_bar_plot`
+  ternary_phase_diagram xrd rdf_plot coordination_bar_plot coordination_cutoff_plot`
 const drop_zone_widgets = new Set(drop_zones.split(/\s+/))
 
 // The stylesheet the bundle injects into the notebook page

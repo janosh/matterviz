@@ -239,7 +239,7 @@
 
 <!-- one positioned root: the error floats over the plot instead of taking a grid cell
      or pushing it down -->
-<div style="position: relative; height: 100%">
+<div style="position: relative; height: 100%" aria-busy={computing}>
   {#if allow_file_drop && drag_dropped.length > 0}
     <div class="dropped-info">
       {plural(drag_dropped.length, `structure`)} loaded

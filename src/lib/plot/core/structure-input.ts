@@ -63,13 +63,13 @@ export const to_structure_entries = (
 // a $derived is state_unsafe_mutation; callers hop it into `error_msg` with an $effect.
 export const compute_structure_entries = <Data>(
   entries: readonly StructureEntry[],
-  compute: (structure: AnyStructure) => Data,
+  compute: (structure: AnyStructure, entry: StructureEntry) => Data,
 ): { entries: (StructureEntry & { data: Data })[]; error: string | undefined } => {
   const computed: (StructureEntry & { data: Data })[] = []
   const failures: string[] = []
   for (const entry of entries) {
     try {
-      computed.push({ ...entry, data: compute(entry.structure) })
+      computed.push({ ...entry, data: compute(entry.structure, entry) })
     } catch (exc) {
       failures.push(`${entry.label}: ${to_error(exc).message}`)
     }

@@ -10,9 +10,14 @@
   } from '#lib/plot/core/structure-input.ts'
   import type { StructureEntry } from '#lib/plot/core/structure-input.ts'
   import type { BarHandlerProps, BarSeries } from '#lib/plot/core/types.ts'
-  import type { BondingOptions } from '#lib/structure/bonding.ts'
+  import type { BondingOptions, BondingStrategy } from '#lib/structure/bonding.ts'
   import { memo_by_identity, value_key } from 'svelte-widgets/utils'
-  import { compute_coordination_nums, coordination_bar_sites } from './compute-coordination.ts'
+  import { colors } from '#lib/state.svelte.ts'
+  import {
+    compute_coordination_nums,
+    coordination_bar_sites,
+    coordination_data,
+  } from './compute-coordination.ts'
   import type { CoordinationSplitMode } from './index.ts'
 
   // Series identity travels as string metadata, which StructureBarPlot turns into the tooltip
@@ -31,12 +36,18 @@
   let {
     // Structure(s) to analyze: one, a list or a `{ label: structure }` record. Dropped files are added to these.
     structures,
-    // Bonding strategy deciding which atom pairs count as neighbors (`electroneg_ratio` or `explicit_only`).
+    // Bonding strategy deciding which atom pairs count as neighbors (`electroneg_ratio` or `explicit_only`), or a cutoff radius in Å counting every neighbor within it (bonding_options then unused).
     strategy = `electroneg_ratio`,
     // The strategy's options (max_distance_ratio, pair_cutoffs, ...), as the 3D scene bonds with.
     bonding_options,
+    // Precomputed per-site coordination numbers (e.g. from another library), used instead of `strategy`: a list for a lone structure, or a `{ label: list }` record covering every label of `structures` (dropped files are still computed).
+    coordination_nums,
     // Series split: `by_element` (summed over structures), `by_structure`, or `none` for all sites in one series.
     split_mode = `by_element`,
+    // `{ element: CSS color }` overrides of the element colors `by_element` bars take.
+    element_colors = {},
+    // Label each non-empty `by_element` bar with its element symbol.
+    annotate_bars = false,
     mode = $bindable(`grouped`),
     // True while a dropped file is being read; shows the loading message in the empty state.
     loading = $bindable(false),
@@ -45,9 +56,13 @@
     show_controls,
     controls_open = $bindable(false),
     ...rest
-  }: StructurePlotProps & {
+  }: Omit<StructurePlotProps, `strategy`> & {
+    strategy?: BondingStrategy | number
     bonding_options?: BondingOptions
+    coordination_nums?: number[] | Record<string, number[]>
     split_mode?: CoordinationSplitMode
+    element_colors?: Record<string, string>
+    annotate_bars?: boolean
   } = $props()
 
   // Raw: a deep proxy routed every site read of the neighbor search through proxy traps
@@ -55,19 +70,51 @@
   let dropped_entries = $state.raw<StructureEntry[]>([])
 
   // Bonded across each structure's own pbc, the same call the 3D viewer makes, so
-  // boundary-atom coordination matches it. A structure the neighbor search rejects is
-  // reported through error_msg rather than crashing the plot. The search is memoized per
-  // structure object, so one more dropped file searches that file alone.
+  // boundary-atom coordination matches it. A structure the neighbor search rejects (or whose
+  // precomputed numbers don't fit it) is reported through error_msg rather than crashing the
+  // plot. The search is memoized per structure object, so one more dropped file searches that
+  // file alone.
   const coordination_of = memo_by_identity<ReturnType<typeof compute_coordination_nums>>()
-  const computed = $derived(
-    compute_structure_entries(
-      [...to_structure_entries(structures), ...dropped_entries],
-      (structure) =>
-        coordination_of(structure, value_key({ strategy, bonding_options }), () =>
+  const given_entries = $derived(to_structure_entries(structures))
+  // Precomputed numbers of a given entry: a lone list belongs to a lone structure
+  const given_nums = (entry: StructureEntry): number[] | undefined => {
+    if (!coordination_nums || !given_entries.includes(entry)) return undefined
+    if (!Array.isArray(coordination_nums)) {
+      // a record covers every given structure: a gap would mix in strategy-computed numbers
+      const nums = coordination_nums[entry.label]
+      if (!nums) throw new Error(`coordination_nums has no entry for this structure`)
+      return nums
+    }
+    if (given_entries.length === 1) return coordination_nums
+    throw new Error(
+      `a coordination_nums list needs one structure, got ${given_entries.length}`,
+    )
+  }
+  const computed = $derived.by(() => {
+    const result = compute_structure_entries(
+      [...given_entries, ...dropped_entries],
+      (structure, entry) => {
+        const given = given_nums(entry)
+        if (given) return coordination_data(structure, given)
+        return coordination_of(structure, value_key({ strategy, bonding_options }), () =>
           compute_coordination_nums(structure, { strategy, bonding_options }),
-        ),
-    ),
-  )
+        )
+      },
+    )
+    // record keys naming no structure would otherwise be dropped silently
+    const labels = new Set(given_entries.map((entry) => entry.label))
+    const unmatched = Array.isArray(coordination_nums)
+      ? []
+      : Object.keys(coordination_nums ?? {}).filter((label) => !labels.has(label))
+    const unmatched_msg =
+      unmatched.length > 0
+        ? `coordination_nums for unknown structures: ${unmatched.join(`, `)}`
+        : undefined
+    return {
+      ...result,
+      error: [result.error, unmatched_msg].filter(Boolean).join(`; `) || undefined,
+    }
+  })
   $effect(() => {
     error_msg = computed.error
   })
@@ -93,7 +140,12 @@
       }
       return Array.from(by_element.entries())
         .toSorted(([elem_a], [elem_b]) => elem_a.localeCompare(elem_b))
-        .map(([element, histogram]) => ({ label: element, histogram, metadata: { element } }))
+        .map(([element, histogram]) => ({
+          label: element,
+          histogram,
+          color: element_colors[element] ?? colors.element[element],
+          metadata: { element },
+        }))
     }
     if (split_mode === `by_structure`) {
       return entries_with_data.map((entry) => ({
@@ -116,15 +168,20 @@
     return sorted_numbers(seen)
   })
   const bar_series = $derived<BarSeries<PlotMetadata>[]>(
-    groups.map(({ label, histogram, color, metadata }, idx) => ({
-      x: cns,
-      y: cns.map((coordination_num) => histogram.get(coordination_num) ?? 0),
-      label,
-      color: color ?? plot_color(idx),
-      bar_width: 0.8,
-      visible: true,
-      metadata,
-    })),
+    groups.map(({ label, histogram, color, metadata }, idx) => {
+      const counts = cns.map((coordination_num) => histogram.get(coordination_num) ?? 0)
+      const annotate = annotate_bars && split_mode === `by_element`
+      return {
+        x: cns,
+        y: counts,
+        label,
+        color: color ?? plot_color(idx),
+        bar_width: 0.8,
+        visible: true,
+        metadata,
+        ...(annotate && { labels: counts.map((count) => (count ? label : null)) }),
+      }
+    }),
   )
 
   // Axis ticks always show the minimum CN values 0-4, plus whatever the series reach

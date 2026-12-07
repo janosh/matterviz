@@ -1054,6 +1054,7 @@
   bind:clientHeight={container_height}
   data-export-backdrop
   class={['chempot-diagram-3d', { fullscreen }]}
+  aria-busy={diagram_computing}
   style="width: {fullscreen ? `100vw` : `100%`}; height: {fullscreen
     ? `100vh`
     : `${render_height}px`}"

@@ -13,15 +13,21 @@
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
-  import { untrack } from 'svelte'
+  import { getAbortSignal, untrack } from 'svelte'
   import type { TooltipProp } from '#lib/tooltip/index.ts'
   import * as file_io from '../io/index.ts'
   import { format_value } from '#lib/labels.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { to_error } from 'svelte-widgets/utils'
+  import { html_to_text, to_error, value_key } from 'svelte-widgets/utils'
   import { array_extent, array_max, type Vec2 } from '#lib/math.ts'
   import { BarPlot, ScatterPlot } from '#lib/plot/index.ts'
-  import { structure_drop_zone } from '#lib/plot/core/structure-input.ts'
+  import {
+    structure_drop_zone,
+    to_structure_entries,
+    type StructureEntry,
+    type StructureInput,
+  } from '#lib/plot/core/structure-input.ts'
+  import type { AnyStructure } from '#lib/structure/index.ts'
   import {
     compute_xrd_pattern_async,
     structure_xrd_pattern,
@@ -46,6 +52,7 @@
 
   let {
     patterns,
+    structures,
     peak_width = 0.8,
     annotate_peaks = 5,
     hkl_format = `compact`,
@@ -76,10 +83,12 @@
     // the snippet receives the profile point (broadened) or the peak's bar (sticks)
     tooltip?: TooltipProp<ScatterHandlerProps | BarHandlerProps<PeakMeta>>
     // Pattern(s) to plot: one pattern, a `{ label: pattern }` record (values may be `{ pattern, color }`), or a list of entries. Several are overlaid.
-    patterns:
+    patterns?:
       | XrdPattern
       | Record<string, XrdPattern | { pattern: XrdPattern; color?: string }>
       | PatternEntry[]
+    // Crystal(s) whose patterns are computed (off the main thread, with `wavelength` and `radiation`) and overlaid after `patterns`: one, a list or a `{ label: crystal }` record.
+    structures?: StructureInput
     peak_width?: number // stick width in degrees 2θ
     // per pattern: int => its top k, float in (0,1) => fraction of its max. Labels compete
     // across shown patterns: one within 3% of the x-range of a taller label is dropped
@@ -88,10 +97,10 @@
     hkl_format?: HklFormat
     // Append the 2θ angle to peak labels. null shows it only when at most two patterns are plotted.
     show_angles?: boolean | null
-    // Wavelength for patterns computed from a dropped structure file: Å, a line (`CuKa1`), an anode doublet (`CuKa`) or weighted lines. null uses the Cu Kα doublet for X-rays.
+    // Wavelength for patterns computed from `structures` and dropped structure files: Å, a line (`CuKa1`), an anode doublet (`CuKa`) or weighted lines. null uses the Cu Kα doublet for X-rays.
     wavelength?: XrdWavelength | null
-    // Probe used when recomputing a pattern from a dropped structure file. Neutron and
-    // electron both require an explicit `wavelength` (no anode default exists for them).
+    // Probe used when computing patterns from `structures` and dropped structure files. Neutron
+    // and electron both require an explicit `wavelength` (no anode default exists for them).
     radiation?: RadiationType
     // Accept dropped structure files (pattern is computed) or measured XRD data files (added as an extra pattern).
     allow_file_drop?: boolean
@@ -138,21 +147,89 @@
     ),
   })
 
+  // Patterns of `structures` per structure and the options they were computed with, so one
+  // more structure computes that one alone once the earlier ones are in (a change mid-compute
+  // restarts the batch). Results land together, so the plot never shows (or a static export
+  // captures) a partial overlay.
+  const structure_patterns = new WeakMap<AnyStructure, Map<string, XrdPattern>>()
+  type ComputedEntry = PatternEntry & { structure: AnyStructure }
+  const struct_entries = $derived(to_structure_entries(structures))
+  const options_key = $derived(
+    value_key({ wavelength: $state.snapshot(wavelength), radiation }),
+  )
+  // the batch last landed, tagged with the request it answers
+  let computed = $state.raw<{
+    source?: StructureEntry[]
+    key?: string
+    entries: ComputedEntry[]
+    failures: string[]
+  }>({ entries: [], failures: [] })
+  // derived, not set in the effect, so it already reads true on the first paint
+  const computing = $derived(
+    struct_entries.length > 0 &&
+      (computed.source !== struct_entries || computed.key !== options_key),
+  )
+  $effect(() => compute_xrd_pattern_async.mount()) // its idle worker ends with the last plot
+  $effect(() => {
+    const [source, key] = [struct_entries, options_key]
+    const [request_wavelength, request_radiation] = [$state.snapshot(wavelength), radiation]
+    // aborted once the structures or options change, dropping the outdated requests
+    const signal = getAbortSignal()
+    const requests = source.map(async ({ label, structure, color }) => {
+      try {
+        const by_key = structure_patterns.get(structure) ?? new Map<string, XrdPattern>()
+        const pattern =
+          by_key.get(key) ??
+          (await structure_xrd_pattern(
+            structure,
+            request_wavelength,
+            request_radiation,
+            signal,
+          ))
+        structure_patterns.set(structure, by_key.set(key, pattern))
+        return { label, pattern, structure, ...(color && { color }) }
+      } catch (exc) {
+        return `${html_to_text(label)}: ${to_error(exc).message}`
+      }
+    })
+    void Promise.all(requests).then((results) => {
+      if (signal.aborted) return
+      computed = {
+        source,
+        key,
+        entries: results.filter((result) => typeof result !== `string`),
+        failures: results.filter((result) => typeof result === `string`),
+      }
+    })
+  })
+  // While a new batch computes, patterns of other options or of delisted structures hide
+  const shown_computed = $derived.by(() => {
+    if (computed.key !== options_key) return []
+    const listed = new Set(struct_entries.map(({ structure }) => structure))
+    return computed.entries.filter(({ structure }) => listed.has(structure))
+  })
+  const structure_error = $derived(
+    computing ? undefined : computed.failures.join(`; `) || undefined,
+  )
+
   // Normalize various input shapes to a consistent array of { label, pattern, color }
   const pattern_entries = $derived.by<PatternEntry[]>(() => {
-    if (!patterns) return []
-    const base_entries = Array.isArray(patterns)
-      ? (patterns as PatternEntry[])
-      : is_xrd_pattern(patterns)
-        ? [{ label: `XRD Pattern`, pattern: patterns as XrdPattern }]
-        : Object.entries(
-            patterns as Record<string, XrdPattern | { pattern: XrdPattern; color?: string }>,
-          ).map(([label, value]) =>
-            `pattern` in value ? { label, ...value } : { label, pattern: value as XrdPattern },
-          )
-    // Merge user-provided patterns with any dropped-on-the-fly entries. Only profiles are
-    // thinned: every reflection of a stick pattern is a peak, labelled or not
-    return [...base_entries, ...dropped_entries].map((entry) => ({
+    const base_entries = !patterns
+      ? []
+      : Array.isArray(patterns)
+        ? (patterns as PatternEntry[])
+        : is_xrd_pattern(patterns)
+          ? [{ label: `XRD Pattern`, pattern: patterns as XrdPattern }]
+          : Object.entries(
+              patterns as Record<string, XrdPattern | { pattern: XrdPattern; color?: string }>,
+            ).map(([label, value]) =>
+              `pattern` in value
+                ? { label, ...value }
+                : { label, pattern: value as XrdPattern },
+            )
+    // Merge user-provided patterns with computed and dropped-on-the-fly entries. Only
+    // profiles are thinned: every reflection of a stick pattern is a peak, labelled or not
+    return [...base_entries, ...shown_computed, ...dropped_entries].map((entry) => ({
       ...entry,
       pattern: is_profile(entry.pattern)
         ? decimate_pattern(entry.pattern, MAX_RENDERED_POINTS)
@@ -344,7 +421,6 @@
 
   // The latest drop's recoverable parse warnings, one dismissible notice
   let parse_warning_msg = $state<string>()
-  $effect(() => compute_xrd_pattern_async.mount()) // its idle worker ends with the last plot
   // Dropped measured patterns are parsed here; structure files get a computed pattern
   const add_dropped = (label: string, pattern: XrdPattern) => {
     dropped_entries = [{ label, pattern }, ...dropped_entries]
@@ -388,7 +464,7 @@
     [`shape_factor`, `η`, `Pseudo-Voigt shape factor (0=Gaussian, 1=Lorentzian)`, 0.05, 0, 1],
   ]
 
-  const dropped_structure_files_settings = track_settings(() => ({ radiation }), {
+  const computed_patterns_settings = track_settings(() => ({ radiation }), {
     radiation: `xray`,
   })
   const broadening_settings = track_settings(
@@ -405,11 +481,11 @@
 {/snippet}
 
 {#snippet broadening_controls_snippet()}
-  <!-- Scoped to dropped files: this component gets finished patterns, never structures -->
-  {#if allow_file_drop}
+  <!-- Scoped to computed patterns: given ones carry their own probe -->
+  {#if allow_file_drop || structures}
     <SettingsSection
-      title="Dropped structure files"
-      changed_keys={dropped_structure_files_settings.changed_keys}
+      title="Computed patterns"
+      changed_keys={computed_patterns_settings.changed_keys}
       on_reset={() => (radiation = `xray`)}
     >
       <label class="toggle">
@@ -421,7 +497,8 @@
         </select>
       </label>
       <small>
-        Applies to structure files dropped here; patterns already shown are not recomputed.
+        Recomputes the <code>structures</code> patterns; applies to structure files dropped
+        from now on.
         {#if radiation !== `xray` && wavelength === null}
           {radiation} patterns also need an explicit <code>wavelength</code> prop in Å.
         {/if}
@@ -469,25 +546,36 @@
     {@attach drop_zone}
     role="region"
     aria-label="XRD drop zone"
+    aria-busy={computing}
   >
     {#if error_msg}
       <StatusMessage bind:message={error_msg} type="error" dismissible />
+    {:else if structure_error}
+      <StatusMessage message={structure_error} type="error" />
     {:else}
       <StatusMessage
         message={loading
           ? loading_message
-          : allow_file_drop
-            ? `Drag and drop structure files (.cif, .json, etc.) or XRD data files (.xy, .csv, .ras, .uxd, .gsas, .xrdml, .brml, .raw, + .gz) here`
-            : `No XRD data to display`}
+          : computing
+            ? `Computing XRD patterns…`
+            : allow_file_drop
+              ? `Drag and drop structure files (.cif, .json, etc.) or XRD data files (.xy, .csv, .ras, .uxd, .gsas, .xrdml, .brml, .raw, + .gz) here`
+              : `No XRD data to display`}
         style="border: none"
       />
     {/if}
   </EmptyState>
 {:else}
-  <div class="xrd-plot-container" style={`position: relative; ${rest.style ?? ``}`}>
+  <div
+    class="xrd-plot-container"
+    style={`position: relative; ${rest.style ?? ``}`}
+    aria-busy={computing}
+  >
     <ViewerNotices>
       {#if error_msg}
         <StatusMessage bind:message={error_msg} type="error" dismissible />
+      {:else if structure_error}
+        <StatusMessage message={structure_error} type="error" />
       {:else if broadening_error}
         <StatusMessage message={broadening_error} type="error" />
       {/if}

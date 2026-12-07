@@ -308,6 +308,8 @@
   let extraction_job_id = 0
   let committed_job_id = 0
   let extracting = $state(false)
+  // any extraction in flight, warm ones included: aria-busy, so a static export waits for it
+  let busy = $state(false)
   // the newest extraction failed: nothing stands in for its surface
   let extraction_failed = $state(false)
   // nothing commits, reports or clears the spinner after unmount
@@ -325,6 +327,7 @@
     extraction_failed = false
     if (!grid_data) {
       extracting = false
+      busy = false
       return
     }
     const grid = grid_data
@@ -334,6 +337,7 @@
     const options = { mu: mean, interpolation_factor: factor, wigner_seitz }
     const cold = !extraction.fermi_extraction_warm(grid, factor)
     extracting = cold
+    busy = true
     const extract = () =>
       extract_latest(grid, options)
         .then(
@@ -351,7 +355,9 @@
           },
         )
         .finally(() => {
-          if (job_id === extraction_job_id) extracting = false
+          if (job_id !== extraction_job_id) return
+          extracting = false
+          busy = false
         })
     if (can_create_worker()) {
       extract()
@@ -433,6 +439,7 @@
   onpointerenter={chain_handlers(() => (hovered = true), rest.onpointerenter)}
   onpointerleave={chain_handlers(() => (hovered = false), rest.onpointerleave)}
   class={[`fermi-surface`, rest.class, { active: controls_open }]}
+  aria-busy={busy}
   {@attach drop_zone}
   {@attach keys}
   {@attach key_walk.attach}

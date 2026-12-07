@@ -407,6 +407,7 @@
   {...rest}
   bind:this={wrapper}
   class={[`ternary-phase-diagram`, rest.class, { fullscreen }]}
+  aria-busy={computing}
   role="application"
   tabindex="0"
   aria-label="{model?.elements.join(`-`) ?? ``} ternary composition-temperature phase diagram"

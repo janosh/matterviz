@@ -15,8 +15,15 @@ import {
   reset_section,
   resize_element,
   set_input,
+  set_select,
 } from '../setup.ts'
-import { BAD_ROW_CIF, gzip_bytes, init_moyo_for_tests } from '../test-fixtures.ts'
+import {
+  BAD_ROW_CIF,
+  gzip_bytes,
+  init_moyo_for_tests,
+  make_molecule,
+  make_rocksalt,
+} from '../test-fixtures.ts'
 import XrdPlotHarness from './XrdPlotHarness.svelte'
 import { trigger_intersection } from '../environment.ts'
 
@@ -593,7 +600,7 @@ describe(`XrdPlot`, () => {
     expect(target.querySelector(`.scatter`)).toBeInstanceOf(HTMLElement)
     // and it CLEARS on the next valid W, profile and all - a thrown error could not come back
     expect(await set_w(`0.02`)).toEqual([``, 1])
-    for (const section of [`dropped structure files`, `broadening`])
+    for (const section of [`computed patterns`, `broadening`])
       await reset_section(section, target)
     expect(query<HTMLSelectElement>(target, `.toggle select`).value).toBe(`xray`)
     expect(profile_paths(target)).toHaveLength(0)
@@ -657,6 +664,49 @@ describe(`XrdPlot`, () => {
     )
     expect(document.body.textContent).toContain(`si.cif`)
     expect(document.body.textContent).toContain(`scan.xy`)
+  })
+
+  // Patterns of `structures` land together after the given ones while the container reads
+  // aria-busy (static exports wait on it), and a structure that can't diffract is reported
+  test(`structures compute patterns, flag busy and report failures`, async () => {
+    await init_moyo_for_tests()
+    const molecule = make_molecule([[`O`, [0, 0, 0]]])
+    const target = await mount_xrd({
+      patterns: { given: pattern },
+      structures: { NaCl: make_rocksalt(), molecule },
+    })
+    const container = query(target, `.xrd-plot-container`)
+    expect(container.getAttribute(`aria-busy`)).toBe(`true`)
+    await vi.waitFor(() => expect(container.getAttribute(`aria-busy`)).toBe(`false`))
+    await tick()
+    expect(target.textContent).toContain(`NaCl`)
+    expect(target.textContent).toContain(`given`)
+    expect(query(target, `.status-message.error`).textContent).toMatch(
+      /molecule: Cannot compute XRD: structure must have a lattice/,
+    )
+  })
+
+  // a probe change hides the old probe's pattern (same label) until the new one lands
+  test(`a radiation change recomputes and hides the stale pattern meanwhile`, async () => {
+    await init_moyo_for_tests()
+    const target = await mount_xrd({
+      structures: { NaCl: make_rocksalt() },
+      wavelength: 1.5,
+      show_controls: true,
+      controls_open: true,
+    })
+    const busy = () => target.querySelector(`[aria-busy]`)?.getAttribute(`aria-busy`)
+    await vi.waitFor(() => expect(busy()).toBe(`false`))
+    await tick()
+    const peak_count = () => target.querySelectorAll(`path[role="button"]`).length
+    const xray_peaks = peak_count()
+    expect(xray_peaks).toBeGreaterThan(0)
+    set_select(query<HTMLSelectElement>(target, `.toggle select`), `neutron`)
+    expect(busy()).toBe(`true`)
+    expect(peak_count()).toBe(0)
+    await vi.waitFor(() => expect(busy()).toBe(`false`))
+    await tick()
+    expect(peak_count()).toBeGreaterThan(0)
   })
 
   test(`an empty dropped file is reported, not forwarded`, async () => {

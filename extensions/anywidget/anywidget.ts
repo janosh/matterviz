@@ -641,7 +641,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   },
   xrd: {
     static_props: no_file_drop,
-    drive: with_plot_controls(`patterns`),
+    drive: with_plot_controls(`patterns structures wavelength radiation`),
   },
   periodic_table: {
     html_figure: `.periodic-table`,
@@ -675,10 +675,15 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     // Computes its CN series from the structures, so the shared `series` trait has no place here
     static_props: no_file_drop,
     drive: [
-      ...with_plot_controls(`structures strategy split_mode orientation show_legend display
-        legend padding x_axis y_axis`),
+      ...with_plot_controls(`structures strategy coordination_nums split_mode element_colors
+        annotate_bars orientation show_legend display legend padding x_axis y_axis`),
       writeback_prop(`mode`, `grouped`),
     ],
+  },
+  coordination_cutoff_plot: {
+    static_props: no_file_drop,
+    drive: with_plot_controls(`structures cutoff_range n_points element_colors pbc show_legend
+      legend x_axis y_axis`),
   },
   heatmap_matrix: {
     // not the controls pane's SettingsSection (class `settings-section grid`)
