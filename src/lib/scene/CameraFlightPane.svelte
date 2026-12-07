@@ -4,6 +4,7 @@
   import { render_scene } from './lighting.ts'
   import ExportDestination from 'svelte-widgets/ExportDestination.svelte'
   import { FileExportState } from 'svelte-widgets/browser'
+  import { export_sink, type ExportProps } from 'svelte-widgets/export'
   import { display_idx } from '#lib/labels.ts'
   import { ViewerPane, type PaneProps } from '#lib/overlays/index.ts'
   import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
@@ -33,11 +34,13 @@
     busy = $bindable(false),
     timeline,
     timeline_controls,
+    export_formats,
     on_export,
+    on_show_export,
     on_change,
     class_prefix,
     pane_props = {},
-  }: {
+  }: Pick<ExportProps, `export_formats` | `on_export`> & {
     open?: boolean
     pin?: PanePin
     canvas?: HTMLCanvasElement | null
@@ -47,7 +50,8 @@
     busy?: boolean
     timeline?: FlightTimeline
     timeline_controls?: Snippet
-    on_export: () => void
+    // Back to the viewer's export pane, where the flight is recorded
+    on_show_export: () => void
     on_change?: (flight: CameraFlight | undefined) => void
     class_prefix: string
     pane_props?: PaneProps
@@ -64,6 +68,7 @@
   let has_origin = $state(false)
   let movie_time = $state(0)
   let error = $state(``)
+  let files_open = $state(false)
   let duration_error = $state(``)
   let time_errors = $state<Record<number, string>>({})
   let import_input: HTMLInputElement
@@ -171,6 +176,13 @@
     }
   }
 
+  // Playback and marker drags leave times with long float tails: inputs show milliseconds at
+  // most, the playhead the hundredths it steps in
+  const round_time = (time: number, digits = 3) => {
+    const rounded = Math.round(time * 10 ** digits) / 10 ** digits
+    return Number.isFinite(rounded) ? rounded : time // too large to have decimals
+  }
+
   function seek(time: number, waypoint?: number) {
     movie_time = clamp(time, 0, draft.duration)
     if (waypoint !== undefined) editor.select(waypoint)
@@ -271,7 +283,9 @@
       time: clamp(((event.clientX - rect.left) / rect.width) * draft.duration, min, max),
     }
   }
+  // The path file is the `camera_path` format of the viewer's export props
   const path_export = new FileExportState(() => `${filename}-camera`)
+  const path_offered = $derived(export_formats?.includes(`camera_path`) ?? true)
 </script>
 
 <ViewerPane
@@ -349,23 +363,16 @@
           disabled={!canvas}
           title="Create a complete orbit; Undo keeps your previous path">360° orbit</button
         >
-        <details class="files" style="margin-left: auto">
-          <summary>Path files</summary>
-          <ExportDestination state={path_export} disabled={busy} />
-          <div>
-            <button type="button" onclick={() => import_input.click()}>Load path</button>
-            <button
-              type="button"
-              disabled={frames.length < 2 || path_export.disabled}
-              onclick={() =>
-                path_export.run(async ({ filename, open }) =>
-                  (await open(`${filename}.json`, `application/json`))(
-                    JSON.stringify(flight, null, 2),
-                  ),
-                )}>Save path</button
-            >
-          </div>
-        </details>
+        <button
+          type="button"
+          style="margin-left: auto"
+          aria-expanded={files_open}
+          onclick={() => (files_open = !files_open)}
+        >
+          Path files
+          <span style:display="inline-block" style:rotate={files_open ? `90deg` : null}>▸</span
+          >
+        </button>
         <input
           bind:this={import_input}
           type="file"
@@ -374,6 +381,27 @@
           onchange={import_flight}
         />
       </div>
+      <!-- opens under the row, so the toggle stays where it was pressed -->
+      {#if files_open}
+        <div class="files">
+          {#if path_offered}<ExportDestination state={path_export} disabled={busy} />{/if}
+          <button type="button" onclick={() => import_input.click()}>Load path</button>
+          {#if path_offered}
+            <button
+              type="button"
+              disabled={frames.length < 2 || path_export.disabled}
+              onclick={() =>
+                path_export.run(
+                  async ({ filename, open }) =>
+                    (await open(`${filename}.json`, `application/json`))(
+                      JSON.stringify(flight, null, 2),
+                    ),
+                  export_sink(`camera_path`, on_export),
+                )}>Save path</button
+            >
+          {/if}
+        </div>
+      {/if}
 
       {#if frames.length}
         <div class="waypoints" role="group" aria-label="Camera waypoints">
@@ -456,21 +484,21 @@
               step="any"
               aria-label="Flight duration"
               aria-invalid={Boolean(duration_error)}
-              value={draft.duration}
+              value={round_time(draft.duration)}
               onchange={(event) => set_duration(event.currentTarget.value)}
             /> s</span
           ></label
         >
-        <label style="justify-content: flex-end"
-          ><input
-            type="checkbox"
-            checked={draft.automatic}
-            onchange={(event) => {
-              editor.set_automatic(event.currentTarget.checked)
+        {#if !draft.automatic}
+          <button
+            type="button"
+            style="justify-self: end"
+            onclick={() => {
+              editor.space_evenly()
               time_errors = {}
-            }}
-          /> Space views evenly</label
-        >
+            }}>Space views evenly</button
+          >
+        {/if}
       </div>
       {#if duration_error}<p role="alert">{duration_error}</p>{/if}
       <div class="timing">
@@ -498,7 +526,7 @@
                 aria-label={`Keyframe ${selected + 1} time`}
                 disabled={selected === 0}
                 aria-invalid={Boolean(time_errors[selected])}
-                value={frames[selected].time}
+                value={round_time(frames[selected].time)}
                 onchange={(event) => set_time(selected, Number(event.currentTarget.value))}
               /> s</span
             ></label
@@ -558,7 +586,7 @@
             min={0}
             max={draft.duration}
             step={0.01}
-            value={movie_time}
+            value={Math.min(round_time(movie_time, 2), draft.duration)}
             on_commit={(time) => {
               if (time !== undefined) void seek(time)
             }}
@@ -601,7 +629,7 @@
 
     {#if error}<p role="alert">{error}</p>{/if}
     <footer style="display: flex; justify-content: flex-end">
-      <button type="button" disabled={busy} onclick={on_export}>Export options →</button>
+      <button type="button" disabled={busy} onclick={on_show_export}>Export options →</button>
     </footer>
   </section>
 </ViewerPane>
@@ -658,13 +686,15 @@
     .transport {
       flex-wrap: wrap;
     }
-    .files > div {
+    .files {
       display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: flex-end;
       gap: 0.4em;
-      padding-top: 0.4em;
-    }
-    summary {
-      cursor: pointer;
+      :global(.export-destination) {
+        flex: 1;
+      }
     }
     .waypoints {
       display: flex;

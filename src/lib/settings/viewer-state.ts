@@ -9,7 +9,9 @@ export const STRUCTURE_VIEW_STATE_STORAGE_KEY = `matterviz:structure-view:v1`
 type StructureSettings = DefaultSettings[`structure`] & { atom_color_property_key?: string }
 type StructureSettingKey = keyof StructureSettings
 
-export type StructurePaneSize = { width: number; height: number }
+// A resized pane: the width it was dragged to and the height its scrolling content was
+// capped at (a pane is otherwise as tall as its content)
+export type StructurePaneSize = { width?: number; height?: number }
 
 export type StructureViewState = {
   version: typeof STRUCTURE_VIEW_STATE_VERSION
@@ -54,9 +56,9 @@ const in_range = (value: unknown, min: number, max: number): value is number =>
 
 const normalize_pane_size = (value: unknown): StructurePaneSize | undefined => {
   if (!is_plain_object(value)) return undefined
-  const { width, height } = value
-  if (!in_range(width, 200, 10000) || !in_range(height, 100, 10000)) return undefined
-  return { width, height }
+  const width = in_range(value.width, 200, 10000) ? value.width : undefined
+  const height = in_range(value.height, 100, 10000) ? value.height : undefined
+  return width || height ? { width, height } : undefined
 }
 
 const normalize_supercell_scaling = (value: unknown): string => {

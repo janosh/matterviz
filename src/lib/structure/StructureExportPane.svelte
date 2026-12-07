@@ -8,11 +8,24 @@
   import { DEFAULT_PNG_DPI, observe_canvas_presence } from 'svelte-widgets/figure-export'
   import { model_export_items } from '#lib/scene/index.ts'
   import CameraFlightPane from '#lib/scene/CameraFlightPane.svelte'
+  import type { CameraFlight } from '#lib/scene/camera-flight.ts'
+  import VideoSettings from '#lib/scene/VideoSettings.svelte'
+  import {
+    DEFAULT_VIDEO_SETTINGS,
+    export_trajectory_video,
+    offered_video_formats,
+    recorder_settings,
+    video_size_bytes,
+    type VideoFormat,
+  } from '#lib/trajectory/video.ts'
   import type { AnyStructure } from '#lib/structure/index.ts'
   import type { SymmetryDataset } from '#lib/symmetry/analyze.ts'
   import * as exports from '#lib/structure/export.ts'
   import { prediction_to_json, type StructureToolPrediction } from './host-tool.svelte.ts'
+  import { format_bytes, format_num } from 'svelte-widgets/format'
   import Icon from 'svelte-widgets/Icon.svelte'
+  import TaskStatus from 'svelte-widgets/TaskStatus.svelte'
+  import { onDestroy } from 'svelte'
   import { Camera as CameraIcon } from 'svelte-widgets/icons'
   import type { Scene } from 'three/webgpu'
 
@@ -32,6 +45,7 @@
     export_filename,
     on_export,
     enable_3d_export = true,
+    enable_exports = {},
     png_dpi = $bindable(DEFAULT_PNG_DPI),
     pane_props = {},
     toggle_props = {},
@@ -51,6 +65,8 @@
     wrapper?: HTMLDivElement
     scene?: Scene
     enable_3d_export?: boolean
+    // Exports to leave out, e.g. `{ video: false }` where another pane records the flight
+    enable_exports?: { video?: boolean }
     png_dpi?: number
     pane_props?: PaneProps
     toggle_props?: PaneToggleProps
@@ -61,6 +77,20 @@
 
   let wrapper_canvas = $state.raw<HTMLCanvasElement | null>(null)
   let flight_running = $state(false)
+  let camera_flight = $state.raw<CameraFlight>()
+  let video = $state({ ...DEFAULT_VIDEO_SETTINGS })
+  // The video being recorded: its progress, and the controller its cancel button aborts
+  let recording = $state<{
+    label: string
+    progress: number
+    controller: AbortController
+  } | null>(null)
+  onDestroy(() => recording?.controller.abort())
+  const video_formats = $derived(
+    enable_exports.video === false ? [] : offered_video_formats(export_formats),
+  )
+  const flight_duration = $derived(camera_flight?.keyframes.at(-1)?.time ?? 0)
+  const video_frame_count = $derived(Math.max(1, Math.round(flight_duration * video.fps)))
 
   // the first 3D view's canvas, not one in the viewer's children (a plot's marker canvas)
   $effect(() =>
@@ -96,6 +126,40 @@
       !exports.xyz_export_unavailable_reason(structure) &&
       exports.xyz_writes_occu(structure),
   )
+
+  // Records the planned camera flight around the structure as it is drawn
+  async function record_flight(
+    format: VideoFormat,
+    label: string,
+    { filename, open }: FileExportContext,
+  ) {
+    // the video buttons are disabled until both exist
+    if (!wrapper_canvas || !camera_flight) throw new Error(`Plan a camera flight to record`)
+    const [canvas, flight, total_frames] = [wrapper_canvas, camera_flight, video_frame_count]
+    const controller = new AbortController()
+    const { signal } = controller
+    recording = { label, progress: 0, controller }
+    try {
+      const output_name = `${filename}.${format}`
+      const write = await open(output_name, `video/${format}`, signal)
+      await export_trajectory_video(canvas, output_name, {
+        format,
+        ...recorder_settings(video),
+        total_frames,
+        camera_flight: flight,
+        signal,
+        on_save: write,
+        on_progress: (progress) => {
+          if (recording) recording.progress = progress
+        },
+      })
+    } catch (error) {
+      // a cancelled recording throws its signal's reason, which the pane takes as a cancel
+      throw signal.aborted ? signal.reason : error
+    } finally {
+      recording = null
+    }
+  }
 
   const sections = $derived<ExportSection[]>([
     ...(prediction
@@ -147,6 +211,19 @@
             title: `3D model`,
             items: model_export_items(() => scene, [`glb`, `obj`], Boolean(scene)),
           },
+          {
+            title: `Video · AV1`,
+            items: video_formats.map((item) => ({
+              ...item,
+              hint: `AV1 video of the planned camera flight as ${item.label}`,
+              disabled: !wrapper_canvas,
+              disabled_reason:
+                item.disabled_reason ??
+                (camera_flight ? undefined : `Plan a camera flight to record`),
+              on_download: (context: FileExportContext) =>
+                record_flight(item.format, item.label, context),
+            })),
+          },
         ]
       : []),
   ])
@@ -184,6 +261,17 @@
       {/if}
     </div>
   {/if}
+  {#if recording}
+    <div style="margin-top: 1ex; text-align: center; --task-status-justify: center">
+      <TaskStatus
+        spinner
+        label={`Recording ${recording.label}…`}
+        value={recording.progress}
+        labels={{ cancel: `Cancel recording` }}
+        on_cancel={() => recording?.controller.abort()}
+      />
+    </div>
+  {/if}
   {#if enable_3d_export}
     <button
       type="button"
@@ -196,6 +284,14 @@
     >
       <Icon icon={CameraIcon} /> Plan camera flight
     </button>
+    {#if camera_flight && video_formats.some((item) => !item.disabled_reason)}
+      <VideoSettings bind:settings={video}>
+        <small
+          >{format_num(flight_duration, `.1f`)} s camera flight · {video_frame_count} video frames
+          · ~{format_bytes(video_size_bytes(video, video_frame_count))}</small
+        >
+      </VideoSettings>
+    {/if}
   {/if}
 </ExportPane>
 
@@ -210,9 +306,12 @@
     disabled={export_state.busy}
     class_prefix="structure-flight"
     {pane_props}
-    on_export={() => {
+    {export_formats}
+    {on_export}
+    on_show_export={() => {
       flight_pane_open = false
       export_pane_open = true
     }}
+    on_change={(flight) => (camera_flight = flight)}
   />
 {/if}

@@ -10,6 +10,7 @@ import {
 import { OBJ_SAVE_AS_REASON } from '#lib/scene/export.ts'
 import StructureExportPane from '#lib/structure/StructureExportPane.svelte'
 import * as export_funcs from '#lib/structure/export.ts'
+import * as video from '#lib/trajectory/video.ts'
 import { mount, tick, type ComponentProps } from 'svelte'
 import { fromStore, writable } from 'svelte/store'
 import { type WebGPURenderer, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu'
@@ -50,6 +51,11 @@ vi.mock(`#lib/structure/export.ts`, async (import_original) => {
     STRUCT_TEXT_FORMATS: Object.fromEntries(formats),
   }
 })
+
+vi.mock(`#lib/trajectory/video.ts`, async (import_original) => ({
+  ...(await import_original<typeof video>()),
+  export_trajectory_video: vi.fn().mockResolvedValue(undefined),
+}))
 
 // happy-dom lays nothing out: the drawing is svelte-widgets', here only what it is asked for
 vi.mock(`svelte-widgets/figure-export`, async (importOriginal) => ({
@@ -109,7 +115,9 @@ describe(`StructureExportPane`, () => {
     await tick()
     expect(document.querySelector(`.export-pane.viewer-pane-open`)).toBeNull()
     // the flight's files are named like the viewer's other exports
-    const path_name = `.structure-flight-pane details.files input[title^="Base file name"]`
+    doc_query<HTMLButtonElement>(`.structure-flight-pane [aria-expanded=false]`).click()
+    await tick()
+    const path_name = `.structure-flight-pane .files input[title^="Base file name"]`
     expect(doc_query<HTMLInputElement>(path_name).value).toBe(`my-crystal-camera`)
     doc_query<HTMLButtonElement>(
       `.structure-flight-pane.viewer-pane-open footer button`,
@@ -202,12 +210,8 @@ describe(`StructureExportPane`, () => {
     await vi.waitFor(() => expect(flight_disabled()).toBe(true))
   })
 
-  // a trajectory's frames replace the structure under one series key: only a new series
-  // rebuilds the flight session (per frame, that leaked every frame its batch had shown)
-  test.each([
-    [`discards the flight origin on structure replacement`, undefined, true],
-    [`keeps the flight across the frames of one series`, `run`, false],
-  ])(`imports validated paths and %s`, async (_desc, series_key, discards) => {
+  // The viewer canvas as a flight planner drives it: a camera, its controller and a renderer
+  const register_flight_canvas = () => {
     mock_canvas_context()
     vi.spyOn(HTMLCanvasElement.prototype, `toDataURL`).mockReturnValue(
       `data:image/webp;base64,thumbnail`,
@@ -228,6 +232,78 @@ describe(`StructureExportPane`, () => {
       render: vi.fn(),
     } as unknown as WebGPURenderer)
     scene_registry.set(canvas, { scene: mock_scene, camera })
+    return { canvas, controller }
+  }
+
+  test(`records the planned flight as video, in the containers the browser encodes`, async () => {
+    vi.stubGlobal(`MediaRecorder`, {
+      isTypeSupported: (mime: string) => mime.startsWith(`video/webm`),
+    })
+    const { canvas } = register_flight_canvas()
+    mount_pane({
+      structure: simple_structure,
+      wrapper: wrapper_div,
+      export_filename: `orbit`,
+      flight_pane_open: true,
+    })
+    await tick()
+    const pane = doc_query(`.export-pane`)
+    const why_disabled = () =>
+      [...pane.querySelectorAll<HTMLElement>(`.export-item`)]
+        .filter((item) => /^(?:WebM|MP4)/.test(item.textContent?.trim() ?? ``))
+        .map((item) => item.title)
+    // nothing to record yet, and MP4 never in this browser
+    const no_mp4 = `This browser does not record AV1 as MP4`
+    expect(why_disabled()).toEqual([`Plan a camera flight to record`, no_mp4])
+    expect(pane.textContent).not.toContain(`Video Settings`)
+    get_button(`Create a complete orbit`).click()
+    await vi.waitFor(() => expect(document.querySelectorAll(`.waypoint`)).toHaveLength(9))
+    doc_query<HTMLButtonElement>(`.structure-flight-pane footer button`).click()
+    await vi.waitFor(() => expect(why_disabled()).toEqual([``, no_mp4]))
+    expect(pane.textContent).toContain(`Video Settings`)
+    expect(pane.textContent?.replaceAll(/\s+/g, ` `)).toContain(
+      `10.0 s camera flight · 300 video frames · ~24 MiB`,
+    )
+
+    // a recording shows its progress, and cancelling it is no error
+    const record = vi.mocked(video.export_trajectory_video)
+    record.mockImplementationOnce(async (_canvas, _name, { signal, on_progress }) => {
+      on_progress?.(40)
+      await new Promise((resolve) => signal?.addEventListener(`abort`, resolve))
+      throw new Error(`recorder stopped`) // whatever a stopped recorder throws is a cancel
+    })
+    get_button(`Download WebM`).click()
+    await vi.waitFor(() => expect(pane.textContent).toContain(`Recording WebM…`))
+    expect(doc_query<HTMLProgressElement>(`.export-pane progress`).value).toBe(40)
+    const cancel = [...pane.querySelectorAll(`button`)].find(
+      (button) => button.textContent === `Cancel recording`,
+    )
+    cancel?.click()
+    await vi.waitFor(() => expect(pane.textContent).not.toContain(`Recording WebM…`))
+    expect(pane.querySelector(`[role="alert"]`)).toBeNull()
+
+    get_button(`Download WebM`).click()
+    await vi.waitFor(() => expect(record).toHaveBeenCalledTimes(2))
+    const [recorded_canvas, name, options] = record.mock.lastCall ?? []
+    expect([recorded_canvas, name]).toEqual([canvas, `orbit.webm`])
+    expect(options).toMatchObject({
+      format: `webm`,
+      fps: 30,
+      total_frames: 300,
+      width: 1920,
+      height: 1080,
+      bitrate: 20e6,
+    })
+    expect(options?.camera_flight?.keyframes).toHaveLength(9)
+  })
+
+  // a trajectory's frames replace the structure under one series key: only a new series
+  // rebuilds the flight session (per frame, that leaked every frame its batch had shown)
+  test.each([
+    [`discards the flight origin on structure replacement`, undefined, true],
+    [`keeps the flight across the frames of one series`, `run`, false],
+  ])(`imports validated paths and %s`, async (_desc, series_key, discards) => {
+    const { controller } = register_flight_canvas()
     const source = writable(simple_structure)
     const structure = fromStore(source)
     mount(StructureExportPane, {

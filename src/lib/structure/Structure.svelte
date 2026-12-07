@@ -204,6 +204,7 @@
     trajectory_position_stream,
     trajectory_line_end_frame,
     defer_expensive_geometry = false,
+    enable_exports,
 
     analyze_symmetry = `on-demand`,
     png_dpi = $bindable(DEFAULT_PNG_DPI),
@@ -343,6 +344,9 @@
     trajectory_line_end_frame?: number
     // Keep the last computed polyhedra instead of recomputing them, e.g. while scrubbing a trajectory.
     defer_expensive_geometry?: boolean
+    // Exports to leave out of the export pane. A trajectory viewer passes `{ video: false }`:
+    // it plans the camera flight in its own pane and records it there.
+    enable_exports?: { video?: boolean }
     // `on-demand` (default) loads the ~0.75 MB symmetry WASM only once the viewer is touched
     // (press, focus, an open pane) or the display needs it (a conventional/primitive cell,
     // Wyckoff coloring). `true` analyzes eagerly for hosts reading `analysis.sym_data` or
@@ -1680,6 +1684,7 @@
                 wrapper={root}
                 {scene}
                 enable_3d_export={has_3d_view}
+                {enable_exports}
                 bind:png_dpi
                 pane_props={{ style: `--pane-max-height: var(--struct-pane-max-height)` }}
               />

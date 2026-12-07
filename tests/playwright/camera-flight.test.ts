@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type * as CameraFlightModule from '#lib/scene/camera-flight.ts'
 import type { TrajectoryViewerController } from '#lib/trajectory/index.ts'
 import { execFile } from 'node:child_process'
-import { readdir, writeFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { require_bbox } from './helpers.ts'
 
@@ -129,6 +129,50 @@ test(`movie controller renders saved framing, waits for frames and restores afte
   expect(after_resize.images).toEqual(result.images)
   expect(after_resize.cancelled).toContain(`Movie cancelled`)
   expect(after_resize.step).toBe(1)
+})
+
+test(`structure export records the planned camera flight as an AV1 video`, async ({
+  page,
+}, test_info) => {
+  await page.setViewportSize({ width: 1500, height: 1400 })
+  await page.goto(`/test/structure?show_controls=always`, { waitUntil: `networkidle` })
+  const viewer = page.locator(`#test-structure`)
+  const export_pane = viewer.locator(`.export-pane`).first()
+  await viewer.locator(`.structure-export-toggle`).first().click()
+  const webm = export_pane.getByRole(`button`, { name: `Download WebM` })
+  // nothing to record until a flight is planned, and no settings for it either
+  await expect(webm).toBeDisabled()
+  await expect(
+    export_pane.locator(`.export-item[title="Plan a camera flight to record"]`),
+  ).toHaveCount(2)
+  await expect(export_pane.getByText(`Video Settings`)).toBeHidden()
+  await export_pane.getByRole(`button`, { name: `Plan camera flight`, exact: true }).click()
+  const flight = viewer.locator(`.structure-flight-pane`).first()
+  await flight.getByRole(`button`, { name: `360° orbit`, exact: true }).click()
+  await expect(flight.locator(`.waypoint`)).toHaveCount(9)
+  const duration = flight.getByLabel(`Flight duration`, { exact: true })
+  await duration.fill(`1`)
+  await duration.press(`Tab`)
+  await flight.getByRole(`button`, { name: `Export options →`, exact: true }).click()
+  for (const [name, value] of [
+    [`Width (px)`, 640],
+    [`Height (px)`, 360],
+    [`Frame Rate (FPS)`, 10],
+  ] as const)
+    await export_pane.getByRole(`spinbutton`, { name }).fill(`${value}`)
+  await expect(export_pane).toContainText(`1.0 s camera flight · 10 video frames`)
+  const download_event = page.waitForEvent(`download`)
+  await webm.click()
+  const download = await download_event
+  await expect(webm).toBeEnabled()
+  await expect(export_pane.getByRole(`alert`)).toHaveCount(0)
+  expect(download.suggestedFilename()).toMatch(/\.webm$/)
+  const path = test_info.outputPath(`flight.webm`)
+  await download.saveAs(path)
+  const video_data = await readFile(path)
+  // the encoded track, not just the file extension, and more than an empty container
+  expect(video_data.includes(`V_AV1`)).toBe(true)
+  expect(video_data.length).toBeGreaterThan(2000)
 })
 
 // oxlint-disable-next-line vitest/prefer-each -- Playwright has no test.each.
@@ -260,13 +304,16 @@ for (const kind of [`structure`, `trajectory`] as const) {
       const last = await require_bbox(flight.getByLabel(`Last MD frame`, { exact: true }))
       expect(first.y).toBe(last.y)
     }
-    await expect(flight.getByLabel(`Space views evenly`)).toBeChecked()
+    // offered only once a view is timed by hand: views are spaced evenly until then
+    const space_evenly = flight.getByRole(`button`, { name: `Space views evenly` })
+    const undo = flight.getByRole(`button`, { name: `Undo flight edit` })
+    await expect(space_evenly).toBeHidden()
     await flight
       .getByRole(`button`, { name: `View 3 timeline marker`, exact: true })
       .press(`ArrowRight`)
-    await expect(flight.getByLabel(`Space views evenly`)).not.toBeChecked()
-    await flight.getByRole(`button`, { name: `Undo flight edit` }).click()
-    await expect(flight.getByLabel(`Space views evenly`)).toBeChecked()
+    await expect(space_evenly).toBeVisible()
+    await undo.click()
+    await expect(space_evenly).toBeHidden()
     expect(
       await images.evaluateAll((nodes) =>
         nodes.map((node) =>
@@ -298,10 +345,16 @@ for (const kind of [`structure`, `trajectory`] as const) {
     await view_time.press(`Tab`)
     await expect(view_time).toHaveAttribute(`aria-invalid`, `false`)
     await expect(flight.getByRole(`alert`)).toHaveCount(0)
-    await expect(flight.getByLabel(`Space views evenly`)).not.toBeChecked()
-    await flight.getByRole(`button`, { name: `Undo flight edit` }).click()
+    // one click evens the views out and retires the button until a view is timed by hand
+    await space_evenly.click()
     await expect(view_time).toHaveValue(`0.5`)
-    await expect(flight.getByLabel(`Space views evenly`)).toBeChecked()
+    await expect(space_evenly).toBeHidden()
+    await undo.click()
+    await expect(view_time).toHaveValue(`0.6`)
+    await expect(space_evenly).toBeVisible()
+    await undo.click()
+    await expect(view_time).toHaveValue(`0.5`)
+    await expect(space_evenly).toBeHidden()
     await expect(home).toBeEnabled()
     await expect.poll(async () => (await read_pose()).position).not.toEqual(original.position)
     const playhead = flight.getByLabel(`Flight playhead`, { exact: true })
@@ -312,6 +365,10 @@ for (const kind of [`structure`, `trajectory`] as const) {
     const movie_time = flight.getByLabel(`Movie time`, { exact: true })
     await expect(movie_time).toHaveValue(`1`)
     if (kind === `trajectory`) await expect(step_input).toHaveValue(`2`)
+    // shown to the hundredth it steps in, whatever float playback or a seek leaves it at
+    await movie_time.fill(`0.123456`)
+    await movie_time.press(`Tab`)
+    await expect(movie_time).toHaveValue(`0.12`)
     await movie_time.fill(`0.25`)
     await movie_time.press(`Tab`)
     await expect(playhead).toHaveValue(`0.25`)
@@ -353,6 +410,8 @@ for (const kind of [`structure`, `trajectory`] as const) {
     await pause.click()
     await expect(preview).toBeEnabled()
     const paused_time = await playhead.inputValue()
+    expect(paused_time).toMatch(/^\d+(?:\.\d{1,2})?$/)
+    await expect(movie_time).toHaveValue(paused_time)
     await expect(home).toBeEnabled()
     await expect(playhead).toHaveValue(paused_time)
     await preview.click()

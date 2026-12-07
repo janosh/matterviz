@@ -244,7 +244,7 @@
 }
 /* export panes' download and copy icon buttons: compact, with a hover that stands out from
    their resting shade (the generic pane hover barely does) */
-.draggable-pane :is(.export-grid, .export-buttons) button {
+.draggable-pane .export-grid button {
   display: inline-flex;
   align-items: center;
   justify-content: center;

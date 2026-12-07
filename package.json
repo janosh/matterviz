@@ -321,6 +321,7 @@
     "package:watch": "svelte-package --watch",
     "install:anywidget": "pnpm -C extensions/anywidget install --no-lockfile --ignore-workspace --prefer-offline --config.strict-dep-builds=false",
     "build:anywidget": "pnpm package:dist && pnpm install:anywidget && pnpm -C extensions/anywidget build",
+    "sync:widgets": "node src/scripts/sync-widgets.mjs",
     "prepare": "node src/scripts/prepare.mjs",
     "prepublishOnly": "pnpm run package:dist"
   },

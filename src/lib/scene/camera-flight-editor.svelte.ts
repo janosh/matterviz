@@ -30,7 +30,7 @@ export function create_camera_flight_editor() {
     cursor = Math.min(Math.max(cursor + delta, 0), history.length - 1)
     selected = Math.min(selected, draft.views.length - 1)
   }
-  const space_evenly = (views: FlightDraft[`views`], duration: number) =>
+  const evenly_spaced = (views: FlightDraft[`views`], duration: number) =>
     views.map((view, idx) => ({
       ...view,
       time: views.length < 2 ? 0 : (idx / (views.length - 1)) * duration,
@@ -42,7 +42,7 @@ export function create_camera_flight_editor() {
   }
   const set_views = (views: FlightDraft[`views`]) =>
     commit({
-      views: draft.automatic ? space_evenly(views, draft.duration) : views,
+      views: draft.automatic ? evenly_spaced(views, draft.duration) : views,
       duration:
         !draft.automatic && views.length > 1 ? views[views.length - 1].time : draft.duration,
     })
@@ -94,7 +94,7 @@ export function create_camera_flight_editor() {
       // 0.1 s floor, so re-space the remaining views over the old duration
       set_views(
         !draft.automatic && span < 0.1
-          ? space_evenly(views, draft.duration)
+          ? evenly_spaced(views, draft.duration)
           : views.map((view) => ({ ...view, time: view.time - start })),
       )
     },
@@ -111,7 +111,7 @@ export function create_camera_flight_editor() {
       commit({
         duration,
         views: draft.automatic
-          ? space_evenly(draft.views, duration)
+          ? evenly_spaced(draft.views, duration)
           : draft.views.map((view) => ({
               ...view,
               time: (view.time / draft.duration) * duration,
@@ -135,11 +135,10 @@ export function create_camera_flight_editor() {
         views: views.map((view, view_idx) => (view_idx === idx ? { ...view, time } : view)),
       })
     },
-    set_automatic(automatic: boolean) {
-      commit({
-        automatic,
-        views: automatic ? space_evenly(draft.views, draft.duration) : draft.views,
-      })
+    // views stay evenly spaced (`draft.automatic`) through later edits, until one is timed by
+    // hand or a path is loaded
+    space_evenly() {
+      commit({ automatic: true, views: evenly_spaced(draft.views, draft.duration) })
     },
     set_interpolation(interpolation: CameraFlight[`interpolation`]) {
       commit({ interpolation })

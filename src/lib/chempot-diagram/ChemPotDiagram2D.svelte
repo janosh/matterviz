@@ -127,7 +127,9 @@
           width: highlighted ? 6 : 3,
           curve: `linear` as const,
         },
-        point_style: { fill: color, radius: highlighted ? 5 : 3 },
+        // the plot pads its auto ranges for marker size, so a hover-sized marker would
+        // shift the axes: the thicker line alone marks the highlight
+        point_style: { fill: color, radius: 3 },
       }
     }),
   )

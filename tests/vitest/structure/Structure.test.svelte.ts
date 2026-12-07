@@ -1863,7 +1863,7 @@ test(`switches a volumetric structure between shared 3D and slice views`, async 
   const export_toggle = doc_query(`button.structure-export-toggle`)
   await fire(export_toggle)
   const name_input = `input[title^="Base file name"]`
-  expect(doc_query<HTMLInputElement>(name_input).value).toBe(`Charge-density-slice`)
+  expect(doc_query<HTMLInputElement>(name_input).value).toBe(`charge-density-slice`)
   await fire(export_toggle)
   expect(document.querySelector(`button[title="Measure / Edit"]`)).toBeNull()
   set_aria_input(`Slice position on canvas`, `0.75`)

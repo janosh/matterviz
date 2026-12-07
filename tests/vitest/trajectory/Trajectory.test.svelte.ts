@@ -1532,6 +1532,8 @@ describe(`panes`, () => {
       button.textContent?.includes(`Plan camera flight`),
     )
     expect(structure_flight).toBeDefined()
+    // the flight is the trajectory's to record: no video the structure pane could never enable
+    expect(structure_export.textContent).not.toContain(`Video · AV1`)
     structure_flight?.click()
     await tick()
     expect(props.active_pane).toBe(`flight`)

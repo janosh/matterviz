@@ -648,7 +648,10 @@ describe(`TrajectoryExportPane property export`, () => {
       )
       expect(labels).toEqual(offered)
       const has_video = offered.some((label) => label === `WebM`)
-      expect(document.body.textContent.includes(`Export Video`)).toBe(has_video)
+      // the video section and its settings come with the formats
+      for (const text of [`Video · AV1`, `Video Settings`, `Plan camera flight`]) {
+        expect(document.body.textContent.includes(text), text).toBe(has_video)
+      }
       if (!has_video) return
       await click(`Download WebM`)
       await vi.waitFor(() => expect(on_export).toHaveBeenCalledOnce())
@@ -819,19 +822,22 @@ describe(`TrajectoryExportPane property export`, () => {
     wrapper.append(document.createElement(`canvas`))
     open_pane({ run: trajectory, wrapper, on_step_change: vi.fn() })
     await tick()
-    if (enabled_label) {
-      for (const label of [`WebM`, `MP4`]) {
-        expect(
-          doc_query<HTMLButtonElement>(`button[aria-label="Download ${label}"]`).disabled,
-        ).toBe(label !== enabled_label)
-      }
-    } else {
-      expect(doc_query(`.warning`).textContent).toContain(
-        `does not support AV1 video recording`,
-      )
-      expect(document.querySelector(`button[aria-label="Download WebM"]`)).toBeNull()
-      expect(document.querySelector(`button[aria-label="Download MP4"]`)).toBeNull()
+    for (const label of [`WebM`, `MP4`]) {
+      expect(
+        doc_query<HTMLButtonElement>(`button[aria-label="Download ${label}"]`).disabled,
+      ).toBe(label !== enabled_label)
     }
+    // a container this browser cannot record says so in its tooltip, not in a warning box
+    const tooltips = [...document.querySelectorAll<HTMLElement>(`.export-item.disabled`)].map(
+      (item) => item.title,
+    )
+    expect(tooltips).toEqual(
+      [`WebM`, `MP4`]
+        .filter((label) => label !== enabled_label)
+        .map((label) => `This browser does not record AV1 as ${label}`),
+    )
+    expect(document.querySelector(`.warning`)).toBeNull()
+    expect(document.body.textContent.includes(`Video Settings`)).toBe(Boolean(enabled_label))
     expect(doc_query<HTMLButtonElement>(`button[aria-label="Download extXYZ"]`).disabled).toBe(
       false,
     )

@@ -2067,6 +2067,7 @@
               ? undefined
               : trajectory_line_end_frame}
             defer_expensive_geometry={!spectroscopy_open && scrub_active}
+            enable_exports={{ video: false }}
             bind:supercell_scaling
             bind:active_pane={
               () => (active_pane === `controls` ? `controls` : structure_pane),
