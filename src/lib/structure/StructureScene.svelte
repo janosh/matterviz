@@ -570,6 +570,9 @@
   // Plain variable — only used imperatively in TransformControls drag handlers
   let drag_start_centroid: Vec3 | null = null
   let drag_moved = false // whether the current drag pushed its undo point
+  // The last press grabbed a gizmo handle: its click is no click on what lies behind the
+  // handle (the selected atom, which it would deselect, or the add-atom plane)
+  let gizmo_pressed = false
   // Frozen centroid set on drag start. While non-null, the TransformControls mesh
   // position stays at this fixed value so Svelte's reactive centroid updates (from
   // PBC wrapping) don't fight TransformControls. Cleared on mouseUp so the mesh
@@ -726,6 +729,7 @@
     select_edit_bonds_site(site_idx, event)
   }
   const handle_atom_click = (site_idx: number, event: TapEvent) => {
+    if (gizmo_pressed) return
     if (measure_mode === `edit-bonds`) {
       if (bond_edit_mode !== `add`) return
       if (pointer.skip_pressed_click(site_idx)) return
@@ -1870,6 +1874,20 @@
               pointer.drop_hover()
               drag_start_centroid = frozen_centroid = [...centroid] as Vec3
               drag_moved = false
+              // threlte's wrapper re-attaches the object once it sees the drag start, and three
+              // clears the grabbed axis on detach: every move and the release then do nothing
+              const { axis } = controls
+              const keep_axis = () => {
+                if (controls.dragging) controls.axis = axis
+                else controls.removeEventListener(`axis-changed`, keep_axis)
+              }
+              controls.addEventListener(`axis-changed`, keep_axis)
+              gizmo_pressed = true
+              controls.domElement?.addEventListener(
+                `pointerdown`,
+                () => (gizmo_pressed = false),
+                { once: true, capture: true },
+              )
               // pointercancel (touch scroll, OS gesture) drops the capture without a pointerup:
               // three then keeps dragging on hover and never sends mouseUp
               controls.domElement?.addEventListener(
@@ -1894,6 +1912,7 @@
           }}
           onclick={(event: { point: Vector3 }) =>
             // the hit is in world space; sites live in this group's (unrotated) frame
+            !gizmo_pressed &&
             on_add_atom?.(
               cutaway_group.worldToLocal(event.point.clone()).toArray(),
               add_element,

@@ -104,6 +104,7 @@
   $effect(() => {
     Reflect.set(globalThis, `event_calls`, event_calls)
     Reflect.set(globalThis, `structure_bonds`, bonds)
+    Reflect.set(globalThis, `structure_sites`, structure?.sites)
   })
 </script>
 

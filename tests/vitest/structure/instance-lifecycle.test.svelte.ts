@@ -662,13 +662,17 @@ test(`clicks drive measurement, edit-atoms and edit-bonds selections`, () => {
 // The move gizmo pushes its undo point on the first move, not the press (which cleared redo),
 // and a drag ending without mouseUp (pointercancel, unmount) must release dragging_atoms.
 test(`move gizmo pushes one undo point per drag and releases on every drag end`, () => {
+  const interactivity = spy_interactivity()
   let gizmo_props: Partial<ComponentProps<typeof extras.TransformControls>> = {}
   vi.spyOn(extras, `TransformControls`).mockImplementation(
     (_anchor, props) => ((gizmo_props = props), {}),
   )
-  const on_operation_start = vi.fn()
-  const on_sites_moved = vi.fn()
-  const state = $state<SceneProps>({ dragging_atoms: false, selected_sites: [0, 1] })
+  const [on_operation_start, on_sites_moved, on_add_atom] = [vi.fn(), vi.fn(), vi.fn()]
+  const state = $state<SceneProps>({
+    dragging_atoms: false,
+    selected_sites: [0, 1],
+    add_atom_mode: false,
+  })
   mount_structure(
     {
       structure: { sites: carbons_at(0, 2) },
@@ -676,6 +680,7 @@ test(`move gizmo pushes one undo point per drag and releases on every drag end`,
       measure_mode: `edit-atoms`,
       on_operation_start,
       on_sites_moved,
+      on_add_atom,
     },
     state,
   )
@@ -684,20 +689,32 @@ test(`move gizmo pushes one undo point per drag and releases on every drag end`,
     throw new Error(`Missing move gizmo`)
   const dom = document.createElement(`div`)
   const controls = new TransformControls(new OrthographicCamera(), dom)
+  controls.disconnect() // the test presses and releases: three must not raycast on dom events
   controls.addEventListener(`mouseUp`, () => onmouseUp(gizmo_event))
   const gizmo_event = { target: controls } as Parameters<typeof onmouseDown>[0]
+  // three grabs the hovered axis and starts the drag before it sends mouseDown
+  const press = () => {
+    Object.assign(controls, { dragging: true, axis: `X` })
+    onmouseDown(gizmo_event)
+  }
   // press and release in place, with a snapped zero move in between
-  onmouseDown(gizmo_event)
+  press()
   onobjectChange(gizmo_event)
-  onmouseUp(gizmo_event)
+  controls.pointerUp(null)
   expect(on_operation_start).not.toHaveBeenCalled()
   expect(on_sites_moved).not.toHaveBeenCalled()
-  onmouseDown(gizmo_event)
+  press()
+  // threlte re-attaches the object once it sees the drag, and detaching clears the axis:
+  // without it every later move and the release are ignored
+  controls.detach()
+  controls.attach(object)
+  expect(controls.axis).toBe(`X`)
   for (const x_coord of [1.5, 2]) {
     object.position.set(x_coord, 0, 0)
     onobjectChange(gizmo_event)
   }
-  onmouseUp(gizmo_event)
+  controls.pointerUp(null)
+  expect([controls.axis, controls.dragging]).toEqual([null, false])
   expect(on_operation_start).toHaveBeenCalledOnce()
   const move = [
     [0, 1],
@@ -705,8 +722,7 @@ test(`move gizmo pushes one undo point per drag and releases on every drag end`,
   ]
   expect(on_sites_moved.mock.calls).toEqual([move, move])
   // pointercancel drops the pointer capture without a pointerup
-  onmouseDown(gizmo_event)
-  Object.assign(controls, { dragging: true, axis: `X` })
+  press()
   flushSync()
   expect(state.dragging_atoms).toBe(true)
   dom.dispatchEvent(new PointerEvent(`lostpointercapture`))
@@ -714,7 +730,7 @@ test(`move gizmo pushes one undo point per drag and releases on every drag end`,
   expect([state.dragging_atoms, controls.dragging]).toEqual([false, false])
   // deselecting mid-drag unmounts the gizmo, which gets no mouseUp; the drag's move pushed
   // its one undo point and the unmount pushes none
-  onmouseDown(gizmo_event)
+  press()
   object.position.set(3, 0, 0)
   onobjectChange(gizmo_event)
   flushSync()
@@ -722,6 +738,21 @@ test(`move gizmo pushes one undo point per drag and releases on every drag end`,
   flush_set(state, { selected_sites: [] })
   expect(state.dragging_atoms).toBe(false)
   expect(on_operation_start).toHaveBeenCalledTimes(2)
+  // the click ending a press on a handle is none on the atom behind it, nor on the add-atom
+  // plane; one after the next press is
+  pointer_at(interactivity(), 0)
+  expect(state.selected_sites).toEqual([])
+  dom.dispatchEvent(new PointerEvent(`pointerdown`))
+  pointer_at(interactivity(), 0)
+  expect(state.selected_sites).toEqual([0])
+  flush_set(state, { add_atom_mode: true })
+  gizmo_props.onmouseDown?.(gizmo_event)
+  controls.pointerUp(null)
+  pointer_at(interactivity(), 5, 5)
+  expect(on_add_atom).not.toHaveBeenCalled()
+  dom.dispatchEvent(new PointerEvent(`pointerdown`))
+  pointer_at(interactivity(), 5, 5)
+  expect(on_add_atom).toHaveBeenCalledOnce()
 })
 
 // The add-atom plane sits inside the manual-rotation groups: its hit point is in world space
