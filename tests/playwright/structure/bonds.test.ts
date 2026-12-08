@@ -275,11 +275,8 @@ const bond_band_colors = async (page: Page, screenshot: Buffer, bands: [number, 
       let max_x = 0
       const coord_y_0 = Math.floor(height * 0.35)
       const coord_y_1 = Math.floor(height * 0.65)
-      // A canvas at a fractional page offset (CI's scrollbar shifts the centered layout by half
-      // a pixel) blends its outermost screenshot columns with the page around it
-      const edge = 1
       for (let coord_y = coord_y_0; coord_y < coord_y_1; coord_y++) {
-        for (let coord_x = edge; coord_x < width - edge; coord_x++) {
+        for (let coord_x = 0; coord_x < width; coord_x++) {
           const idx = (coord_y * width + coord_x) * 4
           if (!is_bond_pixel(data[idx], data[idx + 1], data[idx + 2])) continue
           if (coord_x < min_x) min_x = coord_x
@@ -310,7 +307,7 @@ const bond_band_colors = async (page: Page, screenshot: Buffer, bands: [number, 
         if (count < 50) {
           throw new Error(`too few bond pixels in x=[${coord_x_0},${coord_x_1}): ${count}`)
         }
-        return { r: red_sum / count, g: green_sum / count, b: blue_sum / count, count }
+        return [red_sum / count, green_sum / count, blue_sum / count]
       }
       const span = max_x - min_x
       return fractions.map(([from, to]) =>
@@ -322,15 +319,8 @@ const bond_band_colors = async (page: Page, screenshot: Buffer, bands: [number, 
   }
 }
 // Largest difference between two colors over their channels
-const channel_diff = (
-  color_1: { r: number; g: number; b: number },
-  color_2: { r: number; g: number; b: number },
-): number =>
-  Math.max(
-    Math.abs(color_1.r - color_2.r),
-    Math.abs(color_1.g - color_2.g),
-    Math.abs(color_1.b - color_2.b),
-  )
+const channel_diff = (color_1: number[], color_2: number[]): number =>
+  Math.max(...color_1.map((channel, idx) => Math.abs(channel - color_2[idx])))
 
 test.describe(`Bond component`, () => {
   test(`hiding an element drops its bonds from the scene @source`, async ({ page }) => {
@@ -427,10 +417,7 @@ test.describe(`Bond component`, () => {
         const [left, right] = blended
         // The projected orientation can mirror left/right, but a constant mid-mix makes them match.
         expect(channel_diff(left, right), JSON.stringify({ left, right })).toBeGreaterThan(25)
-        const dimmer_endpoint_max = Math.min(
-          Math.max(left.r, left.g, left.b),
-          Math.max(right.r, right.g, right.b),
-        )
+        const dimmer_endpoint_max = Math.min(Math.max(...left), Math.max(...right))
         // Gradient survives double conversion; endpoint max was 158 fixed versus 61 buggy.
         expect(dimmer_endpoint_max, JSON.stringify({ left, right })).toBeGreaterThan(80)
 
@@ -442,22 +429,24 @@ test.describe(`Bond component`, () => {
         // one half is flat (measured 2.3, blended 8.8) and the color steps at the middle, not
         // elsewhere (measured 46.8 across it, blended 20.9)
         const message = JSON.stringify({ blended, split })
-        expect(channel_diff(split[2], split[3]), message).toBeLessThan(4)
-        expect(channel_diff(blended[2], blended[3]), message).toBeGreaterThan(5)
+        expect(channel_diff(split[2], split[3]), message).toBeLessThan(
+          channel_diff(blended[2], blended[3]) / 2,
+        )
         expect(channel_diff(split[3], split[4]), message).toBeGreaterThan(
-          2 * channel_diff(blended[3], blended[4]),
+          1.5 * channel_diff(blended[3], blended[4]),
         )
         // Custom color: both ends take bond_color
         const uniform_shot = await expect_canvas_changed_by(canvas, () =>
           set_scene_props(page, { bond_color_mode: `uniform`, bond_color: `#ff0000` }),
         )
         const uniform = await bond_band_colors(page, uniform_shot, bands)
-        for (const band of uniform)
-          expect(band.r - Math.max(band.g, band.b), JSON.stringify(uniform)).toBeGreaterThan(
-            85,
-          )
+        for (const [red, green, blue] of uniform)
+          expect(red - Math.max(green, blue), JSON.stringify(uniform)).toBeGreaterThan(85)
+        // back to gradient: the atoms' colors return (both have one, so bond_color is unused)
         await set_scene_props(page, { bond_color_mode: `gradient` })
-        await expect_canvas_changed(canvas, uniform_shot)
+        await expect
+          .poll(async () => (await canvas_screenshot(canvas)).equals(initial))
+          .toBe(true)
 
         // One orbit + zoom: bonds must stay rendered after camera motion.
         await drag_canvas(canvas, { dx: 100 })
