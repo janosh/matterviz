@@ -337,7 +337,7 @@
     bond_color?: string
     bond_color_mode?: BondColorMode // blend the two atoms' colors, split them, or use bond_color
     // Per-bond colors (e.g. by -ICOHP), one per rendered bond of the rendered structure (image
-    // sites too); undefined keeps a bond's atom colors
+    // sites too); undefined leaves a bond to bond_color_mode
     bond_colors?: (bonds: BondData, structure: AnyStructure) => readonly (string | undefined)[]
     bonding_strategy?: BondingStrategy
     auto_bond_order?: boolean

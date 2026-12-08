@@ -349,7 +349,7 @@
   // Every uniform control is a Row whose schema value type picks the widget (enum → select,
   // boolean → checkbox, number → slider + input, string → color swatch). Rows edit
   // scene_props[key] unless `get`/`set` point elsewhere (e.g. show_image_atoms). `pair` adds a
-  // color swatch whose key names both controls for reset and description.
+  // color input to a mode select: one row, reset and described under the mode's key.
   type StructureSettingKey = keyof typeof SETTINGS_CONFIG.structure
   type Row = {
     key: StructureSettingKey
@@ -359,7 +359,7 @@
     when?: () => boolean // conditional rows (e.g. a color swatch only in uniform mode)
     get?: () => unknown
     set?: (value: unknown) => void
-    // `label` names the swatch, which the row's <label> (naming its first control) does not
+    // `label` names the color input, which the row's label (naming its select) does not
     pair?: { key: StructureSettingKey; label: string; when: () => boolean }
   }
   const row = (key: StructureSettingKey, label: string, step?: number): Row => ({
@@ -563,8 +563,6 @@
     cell_type: `Transform the displayed structure to its original, conventional, or primitive cell`,
     multi_view: `Show synchronized structure views from multiple directions`,
     polyhedra_centers: `Elements used as centers when constructing coordination polyhedra`,
-    bond_color: SETTINGS_CONFIG.structure.bond_color_mode.description, // the row is the mode's
-    polyhedra_color: `Color mode and optional uniform color for coordination polyhedra`,
     site_label_bg_hex: `Background color behind atom labels`,
     site_label_bg_opacity: `Opacity of the background behind atom labels`,
     order_disorder: `Replace the structure with one ordered configuration in a supercell: disordered sites' copies get species in proportion to their occupancies, pooled over equivalent sites (largest-remainder rounding, vacancies removed), placed by a seeded shuffle. Random, not energy-ranked. Undo in edit-atoms mode restores the disordered input.`,
@@ -656,7 +654,7 @@
     const keys: string[] = [...extra_keys]
     for (const current of rows) {
       if (current.pair) {
-        accessors[current.pair.key] = scene_pair(current.key, current.pair.key)
+        accessors[current.key] = scene_pair(current.key, current.pair.key)
       } else if (current.get && current.set) {
         accessors[current.key] = { get: current.get, set: current.set }
       } else keys.push(current.key)
@@ -1183,28 +1181,18 @@
           labels={{ picker: aria_label ?? label, hex: `${aria_label ?? label} hex` }}
           on_commit={set}
         />
-      {:else}
-        <!-- a paired row holds a ColorInput fieldset, which a label must not contain -->
-        <svelte:element
-          this={pair ? `div` : `label`}
-          class={pair && `setting`}
-          {...setting_row(pair?.key ?? key)}
-        >
-          <span>{label}</span>
-          <span class="ctrl-pair">
-            {#if schema.enum}
-              <select aria-label={pair && label} bind:value={() => row_value(current), set}>
-                {@render enum_options(key)}
-              </select>
-            {:else}
-              <input
-                type="checkbox"
-                aria-label={pair && label}
-                bind:checked={() => Boolean(row_value(current)), set}
-              />
-            {/if}
-            {#if pair?.when()}
+      {:else if pair}
+        <!-- a ColorInput is a fieldset, which neither a label nor a span may hold. data-label:
+             its hidden legend and error text are not part of the row's name -->
+        <div class="setting" data-label={label} {...setting_row(key)}>
+          <span><label for="{controls_id}-{key}">{label}</label></span>
+          <div class="ctrl-pair">
+            <select id="{controls_id}-{key}" bind:value={() => row_value(current), set}>
+              {@render enum_options(key)}
+            </select>
+            {#if pair.when()}
               <ColorInput
+                aria-label={pair.label}
                 value={css_color_to_hex(
                   scene_value(pair.key) as string | undefined,
                   `#000000`,
@@ -1213,8 +1201,21 @@
                 on_commit={(value) => update_scene({ [pair.key]: value })}
               />
             {/if}
+          </div>
+        </div>
+      {:else}
+        <label {...setting_row(key)}>
+          <span>{label}</span>
+          <span class="ctrl-pair">
+            {#if schema.enum}
+              <select bind:value={() => row_value(current), set}>
+                {@render enum_options(key)}
+              </select>
+            {:else}
+              <input type="checkbox" bind:checked={() => Boolean(row_value(current)), set} />
+            {/if}
           </span>
-        </svelte:element>
+        </label>
       {/if}
     {/if}
   {/each}
@@ -2052,7 +2053,7 @@
       min-width: 0;
     }
     /* the row's label already names a paired ColorInput */
-    :global(legend) {
+    > :global(fieldset > legend) {
       display: none;
     }
   }

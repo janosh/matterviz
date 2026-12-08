@@ -177,7 +177,7 @@ export function convert_instanced_meshes_to_regular<T extends Object3D>(scene: T
     for (let idx = 0; idx < instanced_mesh.count; idx++) {
       instanced_mesh.getMatrixAt(idx, instance_matrix)
 
-      // a gradient bond takes the midpoint of its start and end colors
+      // a bond takes the midpoint of its start and end colors, whatever its bond_color_mode
       const resolved_color = bond_ends
         ? idx < bond_ends[0].count
           ? new Color()

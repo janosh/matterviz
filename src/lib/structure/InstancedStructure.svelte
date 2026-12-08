@@ -126,7 +126,7 @@
 
   // What the colors were resolved from: a snapshot's topology identity, else the site records
   // (never materialized from columns), whose species arrays coordinate-only edits such as drag
-  // moves carry over
+  // moves carry over; the palette and bond_color; and the sites' property colors
   let previous_bond_colors:
     | { topology: object; appearance: string; site_colors?: string[]; colors: string[] }
     | undefined
@@ -136,15 +136,15 @@
       Array.isArray(previous) &&
       topology.length === previous.length &&
       topology.every((site: Site, idx) => site.species === previous[idx].species))
-  // By entry, not identity: a reactive colors array may be edited in place
+  // By entry, not identity: a reactive colors array may be edited in place. `previous` is a
+  // dense copy, so every index is compared even where `colors` has holes.
   const same_colors = (colors?: string[], previous?: string[]): boolean =>
     colors?.length === previous?.length &&
-    (colors ?? []).every((color, idx) => color === previous?.[idx])
-  // Bond ends take the color their atom shows: its property color, else its element's. A
-  // single custom color is the fallback of a palette without colors.
+    (previous ?? []).every((color, idx) => color === colors?.[idx])
+  // Bond ends take the color their atom shows (its property color, else its element's), or
+  // all take bond_color
   const custom_bond_color = $derived(bond_color_mode === `uniform`)
-  const bond_palette = $derived(custom_bond_color ? {} : palette)
-  const bond_appearance = $derived(JSON.stringify([bond_palette, bond_color]))
+  const bond_appearance = $derived(JSON.stringify([custom_bond_color || palette, bond_color]))
   let bond_site_colors = $derived.by(() => {
     if (!structure || bonds.length === 0) return []
 
@@ -164,13 +164,16 @@
 
     // Resolve once per site, not once per bond endpoint. Bond writes these values directly
     // into its persistent instance-color buffers without allocating per-cylinder objects.
-    const [element_colors, fallback_color] = [bond_palette, bond_color]
-    const color_of = (element: ElementSymbol | null | undefined) =>
-      (element && element_colors[element]) || fallback_color
-    const element_of = site_elements(structure)
+    const [element_colors, fallback_color] = [palette, bond_color]
+    const element_of = custom_bond_color ? undefined : site_elements(structure)
     const resolved_colors = Array.from(
       { length: site_count(structure) },
-      (_unused, site_idx) => site_colors?.[site_idx] || color_of(element_of(site_idx)),
+      (_unused, site_idx) => {
+        const element = element_of?.(site_idx)
+        return (
+          site_colors?.[site_idx] || (element && element_colors[element]) || fallback_color
+        )
+      },
     )
     previous_bond_colors = topology && {
       topology,
