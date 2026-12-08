@@ -483,6 +483,7 @@
   ]
   const vector_rows: Row[] = [
     row(`vector_scale`, `Global scale`, 0.001),
+    row(`vector_scale_mode`, `Scale mode`),
     row(`vector_normalize`, `Normalize`),
     row(`vector_uniform_thickness`, `Uniform width`),
     row(`vector_color_mode`, `Color by`),

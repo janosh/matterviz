@@ -38,6 +38,7 @@ export type StructureSettings = Pick<
   | `element_radius_overrides`
   | `site_radius_overrides`
   | `trajectory_line_elements`
+  | `vector_max_magnitude`
 >
 
 // Appearance and local controls for a Structure embedded in a composite viewer.

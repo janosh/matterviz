@@ -307,10 +307,19 @@ describe(`structure wiring`, () => {
       widget_type: `structure`,
       atom_radius: 0.5,
       show_site_labels: true,
+      vector_scale_mode: `absolute`,
+      vector_max_magnitude: 2.5,
     })
     const stub = run_widget(`structure`, model)
     const { auto_rotate, gizmo } = DEFAULTS.structure
-    const scene_props = { atom_radius: 0.5, show_site_labels: true, auto_rotate, gizmo }
+    const scene_props = {
+      atom_radius: 0.5,
+      show_site_labels: true,
+      vector_scale_mode: `absolute`,
+      vector_max_magnitude: 2.5,
+      auto_rotate,
+      gizmo,
+    }
     expect(stub.read().scene_props).toMatchObject(scene_props)
     expect(`show_site_labels` in stub.read()).toBe(false)
     model.push_from_python(`atom_radius`, 1.2)
@@ -338,8 +347,14 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     expect(WIDGET_MODEL_TARGETS.structure.atom_radius).toEqual([
       [`scene_props`, `atom_radius`],
     ])
+    expect(WIDGET_MODEL_TARGETS.structure.vector_scale_mode).toEqual([
+      [`scene_props`, `vector_scale_mode`],
+    ])
     expect(WIDGET_MODEL_TARGETS.trajectory.atom_radius).toEqual([
       [`structure_props`, `scene_props`, `atom_radius`],
+    ])
+    expect(WIDGET_MODEL_TARGETS.trajectory.vector_max_magnitude).toEqual([
+      [`structure_props`, `scene_props`, `vector_max_magnitude`],
     ])
     expect(WIDGET_MODEL_TARGETS.scatter_plot.x_range).toEqual([[`x_axis`, `range`]])
     expect(WIDGET_MODEL_TARGETS.bands_and_dos.show_legend).toEqual([

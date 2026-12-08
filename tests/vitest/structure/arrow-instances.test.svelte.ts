@@ -13,8 +13,10 @@ import { make_site, numeric_sites } from '#lib/structure/site.ts'
 import { characteristic_atom_spacing } from '#lib/structure/density.ts'
 import {
   compute_display_metrics,
+  max_structure_vector_magnitude,
   prepare_vector_geometry,
   register_structure_vectors,
+  same_vector_geometry,
 } from '#lib/structure/vectors.ts'
 import {
   create_numeric_md_frame,
@@ -159,6 +161,9 @@ test.each(color_mode_cases)(
         { vector_configs: { magmom: { visible: false }, force: { scale: 7 } } },
         { vector_normalize: !vector_normalize },
         { vector_scale: 3 },
+        { vector_scale_mode: `frame` as const },
+        { vector_scale_mode: `absolute` as const },
+        { vector_max_magnitude: 5 },
         { vector_uniform_thickness: true },
         { vector_shaft_radius: 0.123 },
         { vector_arrow_head_radius: 0.123 },
@@ -491,4 +496,151 @@ test.each<[VectorLayerOptions[`vector_color_scale`], number[]]>([
   }
   const [layer] = build_vector_layers(vector_structure(), options, [])
   expect(layer.arrows.colors).toEqual(fractions.map(d3_sc.interpolateViridis))
+})
+
+test(`vector_scale_mode and vector_max_magnitude control lengths and magnitude colors`, () => {
+  const two_atom_cell = (force_mag: number): AnyStructure => ({
+    sites: [
+      make_site(`Si`, [0, 0, 0], [0, 0, 0], `Si`, { force: [force_mag, 0, 0] }),
+      make_site(`Si`, [0.5, 0, 0], [2, 0, 0], `Si`, { force: [-force_mag, 0, 0] }),
+    ],
+  })
+  const base_opts = {
+    ...vector_options(),
+    vector_color_mode: `magnitude` as const,
+    vector_color_scale: `interpolateViridis` as const,
+    vector_configs: { magmom: { visible: false } },
+    char_atom_spacing: 2,
+    vector_scale: 1,
+  }
+
+  // Newton's 3rd law 2-atom pair: per-frame mode keeps equal length and max color across frames,
+  // whereas 'auto' with a shared trajectory peak shrinks lengths and cools colors proportionally.
+  const initial = two_atom_cell(1)
+  const relaxed = two_atom_cell(0.25)
+  const [auto_initial] = build_vector_layers(
+    initial,
+    { ...base_opts, vector_scale_mode: `auto`, vector_max_magnitude: 1 },
+    [],
+  )
+  const [auto_relaxed] = build_vector_layers(
+    relaxed,
+    { ...base_opts, vector_scale_mode: `auto`, vector_max_magnitude: 1 },
+    [],
+  )
+  const expected_auto_scale = 2 * 1.8
+  expect(Math.abs(auto_initial.arrows.placements.lengths[0])).toBeCloseTo(
+    expected_auto_scale,
+    5,
+  )
+  expect(Math.abs(auto_relaxed.arrows.placements.lengths[0])).toBeCloseTo(
+    expected_auto_scale * 0.25,
+    5,
+  )
+  expect(auto_initial.arrows.colors).toEqual([
+    d3_sc.interpolateViridis(1),
+    d3_sc.interpolateViridis(1),
+  ])
+  expect(auto_relaxed.arrows.colors).toEqual([
+    d3_sc.interpolateViridis(0.25),
+    d3_sc.interpolateViridis(0.25),
+  ])
+
+  // 'frame' ignores vector_max_magnitude for both arrow length and magnitude color
+  const [frame_relaxed] = build_vector_layers(
+    relaxed,
+    { ...base_opts, vector_scale_mode: `frame`, vector_max_magnitude: 1 },
+    [],
+  )
+  expect(Math.abs(frame_relaxed.arrows.placements.lengths[0])).toBeCloseTo(
+    expected_auto_scale,
+    5,
+  )
+  expect(frame_relaxed.arrows.colors).toEqual([
+    d3_sc.interpolateViridis(1),
+    d3_sc.interpolateViridis(1),
+  ])
+
+  // 'absolute' draws |vec| * vector_scale directly (or 1 * vector_scale when vector_normalize=true),
+  // while still honoring vector_max_magnitude for magnitude colors
+  const [abs_layer] = build_vector_layers(
+    relaxed,
+    { ...base_opts, vector_scale_mode: `absolute`, vector_scale: 2, vector_max_magnitude: 1 },
+    [],
+  )
+  expect(Math.abs(abs_layer.arrows.placements.lengths[0])).toBeCloseTo(0.25 * 2, 5)
+  expect(abs_layer.arrows.colors).toEqual([
+    d3_sc.interpolateViridis(0.25),
+    d3_sc.interpolateViridis(0.25),
+  ])
+  const [abs_norm_layer] = build_vector_layers(
+    relaxed,
+    {
+      ...base_opts,
+      vector_scale_mode: `absolute`,
+      vector_normalize: true,
+      vector_scale: 2,
+      vector_max_magnitude: 1,
+    },
+    [],
+  )
+  expect(Math.abs(abs_norm_layer.arrows.placements.lengths[0])).toBeCloseTo(2, 5)
+
+  // Non-positive or non-finite overrides fall back to the frame's own max
+  for (const invalid of [0, -2, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const [fallback_layer] = build_vector_layers(
+      relaxed,
+      { ...base_opts, vector_scale_mode: `auto`, vector_max_magnitude: invalid },
+      [],
+    )
+    expect(Math.abs(fallback_layer.arrows.placements.lengths[0])).toBeCloseTo(
+      expected_auto_scale,
+      5,
+    )
+  }
+})
+
+test(`same_vector_geometry compares vector_scale_mode and active vector_max_magnitude`, () => {
+  const base = {
+    ...vector_options(),
+    vector_scale_mode: `auto` as const,
+    vector_max_magnitude: 2,
+  }
+  expect(same_vector_geometry(base, { ...base })).toBe(true)
+  expect(same_vector_geometry(base, { ...base, vector_scale_mode: `frame` })).toBe(false)
+  expect(same_vector_geometry(base, { ...base, vector_scale_mode: `absolute` })).toBe(false)
+  expect(same_vector_geometry(base, { ...base, vector_max_magnitude: 4 })).toBe(false)
+  expect(
+    same_vector_geometry(
+      { ...base, vector_scale_mode: `frame`, vector_max_magnitude: 2 },
+      { ...base, vector_scale_mode: `frame`, vector_max_magnitude: 9 },
+    ),
+  ).toBe(true)
+})
+
+test(`max_structure_vector_magnitude handles site records, numeric frames and missing keys`, () => {
+  const struct = vector_structure()
+  expect(max_structure_vector_magnitude(null)).toBe(0)
+  expect(max_structure_vector_magnitude(struct, [`force`])).toBe(3)
+  expect(max_structure_vector_magnitude(struct, [`magmom`])).toBe(2)
+  expect(max_structure_vector_magnitude(struct)).toBe(3)
+  expect(max_structure_vector_magnitude(struct, [`velocity`])).toBe(0)
+
+  const frame = create_numeric_md_frame(
+    new Float64Array([0, 0, 0, 1, 0, 0]),
+    new Uint8Array([14, 8]),
+    undefined,
+    undefined,
+    0,
+    {},
+    [`force`],
+  )
+  frame.coordinates.set([3, 4, 0], 6)
+  frame.coordinates.set([0, 0, 2], 15)
+  const numeric_struct = new FrameView().update(frame).structure
+  expect(max_structure_vector_magnitude(numeric_struct, [`force`])).toBe(5)
+  const columns = numeric_sites.get(numeric_struct)
+  if (!columns) throw new Error(`Expected numeric columns`)
+  columns.display_metrics = compute_display_metrics(numeric_struct)
+  expect(max_structure_vector_magnitude(numeric_struct, [`force`])).toBe(5)
 })

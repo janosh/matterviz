@@ -5,8 +5,9 @@ import NebViewer from '#lib/neb/NebViewer.svelte'
 import { path_spline } from '#lib/neb/reaction-path.ts'
 import { parse_reaction_path_json } from '#lib/neb/parse.ts'
 import { reaction_paths } from '#site/neb/index.ts'
-import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
+import { type Component, type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import * as structure_index from '#lib/structure/index.ts'
 import {
   assertHoverScopedShortcut,
   mock_fullscreen,
@@ -678,4 +679,35 @@ describe(`NebViewer`, () => {
       expect(summary).toMatch(highest)
     },
   )
+
+  test(`passes path-wide vector_max_magnitude to Structure unless frame mode is selected`, async () => {
+    type StructProps = ComponentProps<typeof structure_index.Structure>
+    const spy = vi.spyOn(
+      structure_index as unknown as { Structure: Component<StructProps> },
+      `Structure`,
+    )
+    const last_struct_props = (): Partial<StructProps> => spy.mock.lastCall?.[1] ?? {}
+    const make_neb_path = (mags: number[]) =>
+      mags.map((mag, idx) => ({
+        ...direct_path.images[idx],
+        structure: {
+          ...direct_path.images[idx].structure,
+          sites: direct_path.images[idx].structure.sites.map((site, site_idx) => ({
+            ...site,
+            properties: { force: [site_idx === 0 ? mag : 0, 0, 0] },
+          })),
+        },
+      }))
+
+    const props = $state<ComponentProps<typeof NebViewer>>({
+      paths: make_neb_path([0.2, 1.5, 0.1]),
+      active_image_idx: 2,
+    })
+    await mount_viewer(props)
+    expect(last_struct_props()?.vector_max_magnitude).toBeCloseTo(1.5)
+
+    props.structure_props = { scene_props: { vector_scale_mode: `frame` } }
+    await tick()
+    expect(last_struct_props()?.vector_max_magnitude).toBeUndefined()
+  })
 })

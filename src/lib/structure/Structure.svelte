@@ -164,6 +164,7 @@
       ...structuredClone(DEFAULTS.structure),
       show_cell_vectors: undefined,
     }),
+    vector_max_magnitude = undefined,
     active_pane = $bindable(null),
     pinned_panes = new SvelteSet<StructurePane>(),
     multi_view = $bindable(false),
@@ -271,6 +272,9 @@
     // `camera_position` unset fits the structure; any tuple, [0, 0, 0] included, is an explicit
     // position. Reset it to undefined to request a fresh fit.
     scene_props?: StructureSettings
+    // Reference peak magnitude used by `vector_scale_mode` (`'auto'` / `'absolute'`) to keep
+    // arrow scaling and magnitude coloring consistent across trajectory frames.
+    vector_max_magnitude?: number
     // The focused floating pane. Pinned ones stay open beside it, unaffected by its changes.
     active_pane?: StructurePane | null
     // Panes the user pinned open; an owner passes its own set to read or clear them
@@ -1165,6 +1169,9 @@
     },
     get scene_children() {
       return scene_children
+    },
+    get vector_max_magnitude() {
+      return scene_props.vector_max_magnitude ?? vector_max_magnitude
     },
   }
   // Scene inputs that follow the displayed frame (tool_trail_positions too, as it reads the

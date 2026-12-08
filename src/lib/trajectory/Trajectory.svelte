@@ -81,7 +81,12 @@
   import { DEFAULT_ATOM_COLOR_CONFIG } from '#lib/structure/atom-properties.ts'
   import type { AtomColorConfig } from '#lib/structure/atom-properties.ts'
   import { DEFAULT_CUTAWAY } from '#lib/structure/cutaway.ts'
-  import { is_vector_key } from '#lib/structure/vectors.ts'
+  import {
+    default_vector_configs,
+    get_structure_vector_keys,
+    is_vector_key,
+    max_structure_vector_magnitude,
+  } from '#lib/structure/vectors.ts'
   import { has_usable_lattice } from '#lib/structure/validation.ts'
   import { rdf_bin_site_index } from '#lib/rdf/compute-rdf.ts'
   import {
@@ -647,6 +652,72 @@
     )
     return vectors.length === available.length ? undefined : { vectors }
   })
+  const available_vector_keys = $derived.by((): string[] => {
+    if (session.current_structure) return get_structure_vector_keys(session.current_structure)
+    const frame =
+      session.scene_frame?.run === trajectory ? session.scene_frame?.frame : undefined
+    if (frame) {
+      const scalar_keys = Object.keys(frame.scalar_columns ?? {}).filter(is_vector_key)
+      const keys = new Set([
+        ...(frame.available_vector_keys ?? frame.vector_keys).filter(is_vector_key),
+        ...scalar_keys,
+      ])
+      return [...keys]
+    }
+    if (!trajectory) return []
+    const preview_keys = get_structure_vector_keys(trajectory.preview.structure)
+    if (preview_keys.length > 0) return preview_keys
+    return Object.entries(trajectory.signals ?? {})
+      .filter(
+        ([key, signal]) =>
+          is_vector_key(key) &&
+          signal.sample_shape.length === 2 &&
+          signal.sample_shape[1] === 3,
+      )
+      .map(([key]) => key)
+  })
+  const visible_vector_keys = $derived.by((): string[] => {
+    if (available_vector_keys.length === 0) return []
+    const configs = trail_scene_props.vector_configs
+    const effective =
+      configs && Object.keys(configs).length > 0
+        ? configs
+        : default_vector_configs(available_vector_keys)
+    return available_vector_keys.filter((key) => effective[key]?.visible !== false)
+  })
+  const visible_vector_sig = $derived(visible_vector_keys.join(`\0`))
+  const only_force_vectors_visible = $derived(
+    visible_vector_keys.length > 0 &&
+      visible_vector_keys.every((key) => key === `force` || key === `forces`),
+  )
+  const properties_force_max = $derived.by((): number => {
+    if (!only_force_vectors_visible) return 0
+    let peak = 0
+    for (const row of session.property_rows) {
+      const force_max = row.properties.force_max
+      if (typeof force_max === `number` && Number.isFinite(force_max) && force_max > peak)
+        peak = force_max
+    }
+    return peak
+  })
+  let vector_max_tracker: {
+    run: TrajectoryRun | undefined
+    sig: string
+    max: number
+  } = { run: undefined, sig: ``, max: 0 }
+  const trajectory_vector_max = $derived.by((): number | undefined => {
+    const mode = trail_scene_props.vector_scale_mode ?? DEFAULTS.structure.vector_scale_mode
+    if (mode === `frame` || visible_vector_keys.length === 0) return undefined
+    if (vector_max_tracker.run !== trajectory || vector_max_tracker.sig !== visible_vector_sig)
+      vector_max_tracker = { run: trajectory, sig: visible_vector_sig, max: 0 }
+    const frame_max = max_structure_vector_magnitude(
+      session.current_structure,
+      visible_vector_keys,
+    )
+    if (frame_max > vector_max_tracker.max) vector_max_tracker.max = frame_max
+    const peak = Math.max(properties_force_max, vector_max_tracker.max)
+    return peak > 0 ? peak : undefined
+  })
   const frame_preparation = $derived.by(() => {
     if (!show_structure || !trajectory?.prepare_frame || trajectory.atom_count < 2000)
       return undefined
@@ -657,6 +728,12 @@
       props.show_polyhedra ?? DEFAULTS.structure.show_polyhedra,
       crystal,
     )
+    const vector_scale_mode = props.vector_scale_mode ?? DEFAULTS.structure.vector_scale_mode
+    const prepared_vector_max =
+      vector_scale_mode === `frame`
+        ? undefined
+        : (props.vector_max_magnitude ??
+          (properties_force_max > 0 ? properties_force_max : undefined))
     return {
       bonds:
         applies_to_structure(props.show_bonds ?? DEFAULTS.structure.show_bonds, crystal) ||
@@ -678,6 +755,10 @@
           ),
           vector_normalize: props.vector_normalize ?? DEFAULTS.structure.vector_normalize,
           vector_scale: props.vector_scale ?? DEFAULTS.structure.vector_scale,
+          vector_scale_mode,
+          ...(prepared_vector_max !== undefined && {
+            vector_max_magnitude: prepared_vector_max,
+          }),
           vector_uniform_thickness:
             props.vector_uniform_thickness ?? DEFAULTS.structure.vector_uniform_thickness,
           vector_shaft_radius:
@@ -2029,6 +2110,7 @@
               () => trail_scene_props,
               (value) => (trail_scene_props = live_scene_props = value)
             }
+            vector_max_magnitude={trajectory_vector_max}
             bind:atom_color_config={
               () => diff_color_config ?? local_order_colors ?? atom_color_config,
               (value) => {

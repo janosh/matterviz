@@ -1,7 +1,13 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
   import type { ScatterPlotOptions } from '#lib/plot/index.ts'
-  import { type StructureOptions, Structure } from '#lib/structure/index.ts'
+  import {
+    type StructureOptions,
+    default_vector_configs,
+    get_structure_vector_keys,
+    max_structure_vector_magnitude,
+    Structure,
+  } from '#lib/structure/index.ts'
   // Reaction-path viewer: energy profile on the left, the structure of the hovered or
   // selected image on the right, with barrier numbers and playback along the path.
   import { DEFAULT_FPS_RANGE } from '#lib/constants.ts'
@@ -178,6 +184,30 @@
     return label && !restated ? `${label}: ${position}` : position
   })
   const energy_unit = $derived(active ? path_energy_unit(active.path) : `eV`)
+  const path_vector_max = $derived.by((): number | undefined => {
+    const images = active?.path.images
+    if (!images || images.length < 2) return undefined
+    const scene_props = structure_props.scene_props
+    if (scene_props?.vector_scale_mode === `frame`) return undefined
+    if (scene_props?.vector_max_magnitude !== undefined)
+      return scene_props.vector_max_magnitude
+    const all_keys = new Set<string>()
+    for (const img of images)
+      for (const key of get_structure_vector_keys(img.structure)) all_keys.add(key)
+    if (all_keys.size === 0) return undefined
+    const key_list = [...all_keys]
+    const configs = scene_props?.vector_configs
+    const effective =
+      configs && Object.keys(configs).length > 0 ? configs : default_vector_configs(key_list)
+    const visible_keys = key_list.filter((key) => effective[key]?.visible !== false)
+    if (visible_keys.length === 0) return undefined
+    let peak = 0
+    for (const img of images) {
+      const mag = max_structure_vector_magnitude(img.structure, visible_keys)
+      if (mag > peak) peak = mag
+    }
+    return peak > 0 ? peak : undefined
+  })
 
   const playback = create_sequence_player({
     get count() {
@@ -407,6 +437,7 @@
         {#if current_image}
           <Structure
             {...structure_props}
+            vector_max_magnitude={path_vector_max}
             allow_file_drop={false}
             structure={current_image.structure}
             structure_series_key={active?.path}

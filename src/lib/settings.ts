@@ -104,6 +104,9 @@ const VECTOR_COLOR_MODES = [
 ] as const
 export type VectorColorMode = (typeof VECTOR_COLOR_MODES)[number]
 
+const VECTOR_SCALE_MODES = [`auto`, `frame`, `absolute`] as const
+export type VectorScaleMode = (typeof VECTOR_SCALE_MODES)[number]
+
 // Per-key overrides for site vector layers (force, magmom, spin, etc.).
 // Omitted fields retain automatic visibility, color, and scale.
 export type VectorLayerConfig = {
@@ -593,6 +596,15 @@ export const SETTINGS_CONFIG = define_settings({
       additionalProperties: { type: `object` },
     }),
     vector_scale: bounded_setting(0.75, `Scale factor for site vector arrows`, 0.001, 10.0),
+    vector_scale_mode: typed_setting<VectorScaleMode>({
+      value: `auto`,
+      description: `How site vector arrow lengths and magnitude colors are scaled. auto = auto-scale to a shared reference peak (e.g. trajectory-wide max) when available, else the current frame's max. frame = auto-scale each frame independently to its own max. absolute = draw lengths directly as |vec| × vector_scale (Å per data unit) without auto-scaling.`,
+      enum: {
+        auto: `Auto`,
+        frame: `Per-frame`,
+        absolute: `Absolute`,
+      },
+    }),
     vector_color: {
       value: `#ff0000`,
       description: `Color for site vector arrows (used in uniform mode and as fallback)`,

@@ -43,6 +43,7 @@ import {
   keydown,
   mock_clipboard_write,
   set_input,
+  set_select,
   expect_axis_titles_placed,
   settle,
   clip_rect,
@@ -2297,4 +2298,109 @@ describe(`diff_reference`, () => {
       )
     },
   )
+})
+
+describe(`trajectory vector scaling`, () => {
+  test(`passes trajectory-wide max to Structure and worker preparation unless frame mode or non-force layer is active`, async () => {
+    const structure_props = last_props<StructureProps>(structure_component)
+    const frames = [0.8, 0.2, 0.05].map((fmax, idx) => {
+      const frame = make_trajectory_frame(idx, 2)
+      frame.metadata = { force_max: fmax }
+      frame.structure.sites[0].properties = { force: [fmax, 0, 0], velocity: [idx + 1, 0, 0] }
+      frame.structure.sites[1].properties = { force: [-fmax, 0, 0], velocity: [0, 0, 0] }
+      return frame
+    })
+    const run = trajectory_from_frames(frames)
+    const preparer = new FramePreparer()
+    const prepare_frame = vi.fn(run.read_frame)
+    let last_preparation:
+      | Parameters<NonNullable<TrajectoryRun[`prepare_frame`]>>[1]
+      | undefined
+    Object.assign(run, {
+      atom_count: 2000,
+      prepare_frame: async (
+        idx: number,
+        preparation: Parameters<NonNullable<TrajectoryRun[`prepare_frame`]>>[1],
+      ) => {
+        last_preparation = preparation
+        return preparer.prepare(await prepare_frame(idx), preparation)
+      },
+    })
+    const props = $state(default_props({ trajectory: run, active_pane: `controls` }))
+    const target = await mount_ticked(props)
+
+    await vi.waitFor(() => expect(last_preparation?.vector_geometry).toBeDefined())
+    expect(last_preparation?.vector_geometry).toMatchObject({
+      vector_scale_mode: `auto`,
+      vector_max_magnitude: 0.8,
+    })
+    expect(structure_props().vector_max_magnitude).toBe(0.8)
+
+    // Stepping to frame 2 (force 0.05) still scales against the global peak 0.8
+    props.current_step_idx = 2
+    await vi.waitFor(() => expect(prepare_frame).toHaveBeenCalledWith(2))
+    expect(structure_props().vector_max_magnitude).toBe(0.8)
+    expect(last_preparation?.vector_geometry?.vector_max_magnitude).toBe(0.8)
+
+    // Switching UI Scale mode to 'frame' clears vector_max_magnitude in both preparation and Structure
+    const mode_select = query(
+      target,
+      `[data-key="vector_scale_mode"] select`,
+      HTMLSelectElement,
+    )
+    set_select(mode_select, `frame`)
+    await vi.waitFor(() =>
+      expect(last_preparation?.vector_geometry?.vector_scale_mode).toBe(`frame`),
+    )
+    expect(last_preparation?.vector_geometry?.vector_max_magnitude).toBeUndefined()
+    expect(structure_props().vector_max_magnitude).toBeUndefined()
+
+    // Back to 'auto', then hide 'force' and show 'velocity': must NOT leak force_max onto velocity
+    set_select(mode_select, `auto`)
+    await vi.waitFor(() => expect(structure_props().vector_max_magnitude).toBe(0.8))
+
+    const force_toggle = query(
+      target,
+      `[data-key="vector_config:force"] input[type="checkbox"]`,
+      HTMLInputElement,
+    )
+    const velocity_toggle = query(
+      target,
+      `[data-key="vector_config:velocity"] input[type="checkbox"]`,
+      HTMLInputElement,
+    )
+    force_toggle.click()
+    velocity_toggle.click()
+    // On frame 2, velocity magnitude is 3 (whereas force_max was 0.8)
+    await vi.waitFor(() => expect(structure_props().vector_max_magnitude).toBe(3))
+    expect(last_preparation?.vector_geometry?.vector_max_magnitude).toBeUndefined()
+
+    // Explicit scene_props.vector_max_magnitude overrides automatic trajectory calculation
+    props.structure_props = { scene_props: { vector_max_magnitude: 5 } }
+    await vi.waitFor(() =>
+      expect(last_preparation?.vector_geometry?.vector_max_magnitude).toBe(5),
+    )
+  })
+
+  test(`tracks running peak across visited frames when force_max metadata is absent`, async () => {
+    const structure_props = last_props<StructureProps>(structure_component)
+    const frames = [0.2, 0.9, 0.1].map((mag, idx) => {
+      const frame = make_trajectory_frame(idx, 2)
+      frame.structure.sites[0].properties = { magmom: [0, 0, mag] }
+      frame.structure.sites[1].properties = { magmom: [0, 0, -mag] }
+      return frame
+    })
+    const run = trajectory_from_frames(frames)
+    const props = $state(default_props({ trajectory: run, current_step_idx: 0 }))
+    await mount_ticked(props)
+    await vi.waitFor(() => expect(structure_props().vector_max_magnitude).toBeCloseTo(0.2))
+
+    props.current_step_idx = 1
+    await vi.waitFor(() => expect(structure_props().vector_max_magnitude).toBeCloseTo(0.9))
+
+    // Frame 2 has smaller magmom (0.1), so running high-water mark stays at 0.9
+    props.current_step_idx = 2
+    await tick()
+    expect(structure_props().vector_max_magnitude).toBeCloseTo(0.9)
+  })
 })

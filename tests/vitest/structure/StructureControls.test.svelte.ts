@@ -436,7 +436,7 @@ describe(`StructureControls schema rows`, () => {
       // Labels
       `site_label_color`, `site_label_size`, `site_label_padding`, `site_label_bg_hex`, `site_label_bg_opacity`, `site_label_offset`,
       // Site vectors
-      `vector_scale`, `vector_normalize`, `vector_uniform_thickness`, `vector_color_mode`, `vector_color`, `vector_origin_gap`, `vector_scale:force`, `vector_scale:magmom`,
+      `vector_scale`, `vector_scale_mode`, `vector_normalize`, `vector_uniform_thickness`, `vector_color_mode`, `vector_color`, `vector_origin_gap`, `vector_scale:force`, `vector_scale:magmom`,
       // Cell
       `cell_type`, `supercell_scaling`, `cell_edge_color`, `cell_edge_opacity`, `cell_surface_color`, `cell_surface_opacity`,
       // Camera
@@ -514,6 +514,19 @@ describe(`StructureControls schema rows`, () => {
     // the completion picker writes its own top-level bindable, like the image-atom toggle
     await choose(`image_atom_completion`, `none`)
     expect(state.image_atom_completion).toBe(`none`)
+    const scale_select = query(
+      target,
+      `[data-key="vector_scale_mode"] select`,
+      HTMLSelectElement,
+    )
+    expect(scale_select.value).toBe(`auto`)
+    expect([...scale_select.options].map((option) => option.value)).toEqual([
+      `auto`,
+      `frame`,
+      `absolute`,
+    ])
+    await choose(`vector_scale_mode`, `absolute`)
+    expect(state.scene_props.vector_scale_mode).toBe(`absolute`)
   })
 
   // the thermal-ellipsoid rows only show for a structure with ADPs (CIF _atom_site_aniso_*),
