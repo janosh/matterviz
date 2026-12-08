@@ -6,6 +6,10 @@ Structures can carry per-site vector data in their `properties` dict. Recognized
 
 `auto` maps `force*` to element colors and `magmom`/`spin` to signed-z colors. Other modes are `element`, `spin direction`, `magnitude` (`vector_color_scale`), and `uniform` (`vector_color`); multi-key data gets a distinct, editable color per key.
 
+## Scale Modes
+
+`vector_scale_mode` controls how arrow lengths and `magnitude` colors scale across structures or frames: `auto` (default) normalizes against `vector_max_magnitude` when provided (such as the global peak in `Trajectory` and `NebViewer`) and falls back to the current frame's max on standalone structures; `frame` always auto-scales each frame to its own max; `absolute` skips auto-scaling so lengths equal `|v| * vector_scale` (while still normalizing `magnitude` colors by `vector_max_magnitude` or the frame max). Set `vector_normalize` to draw uniform-length unit arrows.
+
 ```svelte example
 <script lang="ts">
   import { Structure } from 'matterviz'
