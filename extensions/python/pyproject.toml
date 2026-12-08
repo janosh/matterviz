@@ -1,0 +1,112 @@
+[project]
+name = "matterviz"
+version = "0.10.0"
+description = "MatterViz widgets for Jupyter, marimo and VS Code: structures, trajectories, phase diagrams, spectra and plots for materials science"
+authors = [{ name = "Janosh Riebesell", email = "janosh.riebesell@gmail.com" }]
+readme = "readme.md"
+license = "MIT"
+license-files = ["license"]
+keywords = [
+  "anywidget",
+  "chemistry",
+  "crystallography",
+  "data visualization",
+  "jupyter",
+  "materials informatics",
+]
+classifiers = [
+  "Framework :: Jupyter",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+]
+requires-python = ">=3.12"
+dependencies = ["anywidget>=0.11", "numpy>=2.5.5", "pandas>=2.3.3"]
+
+[project.urls]
+Homepage = "https://matterviz.janosh.dev"
+Repo = "https://github.com/janosh/matterviz"
+Issues = "https://github.com/janosh/matterviz/issues"
+
+[project.optional-dependencies]
+# dimensionality reduction for cluster_compositions (UMAP also needs umap-learn)
+clustering = ["scikit-learn>=1.5"]
+# static image export (to_img, to_svg, to_pdf)
+export = ["playwright>=1.50"]
+test = [
+  "ase>=3.24",
+  "matterviz[clustering,export]",
+  "phonopy>=2.30",
+  "pymatgen>=2025.1.9",
+  "pytest>=8.3",
+  "pytest-cov>=6",
+  "scipy>=1.14", # reference normal quantiles in test_uncertainty
+  "umap-learn>=0.5.7",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.12,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = "" # flat layout: the package sits next to pyproject.toml
+source-exclude = [".DS_Store"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+output-format = "concise"
+extend-exclude = ["matterviz/widgets/_schema_traits.py"] # generated
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  "ANN401", # widgets and converters take duck-typed pymatgen/ASE/phonopy objects
+  "C408", # dict(key=val) kwargs read better for plot and widget options
+  "C901", # plot builders branch on many input types and options
+  "COM812", # conflicts with ruff format
+  "CPY001", # no per-file copyright headers, license file covers the repo
+  "D205", # multi-line docstring summaries
+  "EM", # inline exception messages read better than msg = ... indirection
+  "PLC0415", # lazy imports keep optional deps and heavy widget modules off the import path
+  "PLR0912", # same as C901
+  "PLR0913", # plot functions expose many keyword options
+  "PLR0917", # same as PLR0913
+  "PLR2004", # physical constants and plot defaults are clearer inline
+  "PTH", # house style: os.path over pathlib
+  "TRY003", # long exception messages are the point, no custom exception classes
+]
+pydocstyle.convention = "google"
+isort.lines-after-imports = 2
+isort.split-on-trailing-comma = false
+pep8-naming.ignore-names = ["E_kin", "E_pot", "E_tot", "kT"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"] # public API re-exports
+"matterviz/widgets/*" = ["SLF001"] # anywidget/traitlets internals and widget-private caches
+"**/tests/*" = [
+  "FBT001", # parametrized bool test args
+  "INP001", # tests/widgets has no __init__.py
+  "S101", # pytest asserts
+  "SLF001", # tests inspect private widget state
+]
+"examples/*" = [
+  "ERA001", # commented-out alternative datasets and settings to toggle
+  "INP001", # standalone scripts, not a package
+  "S108", # demo outputs written to /tmp
+  "T201", # scripts report progress and results
+]
+
+[tool.ty.rules]
+# ignores for optional deps (marimo, IPython) are only used in envs without them
+unused-ignore-comment = "ignore"
+
+[[tool.ty.overrides]]
+# examples import heavy optional deps (torch, mp_api, marimo, ...) outside any extra
+include = ["examples/**"]
+rules = { import-not-found = "ignore", unsupported-operator = "ignore" }

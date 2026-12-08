@@ -1,0 +1,316 @@
+"""Structures of other libraries as the pymatgen-layout dicts MatterViz reads.
+
+pymatgen objects serialize themselves (``as_dict()``); ASE ``Atoms`` and phonopy
+``PhonopyAtoms`` are converted here; dicts with a ``sites`` list pass through.
+Nothing here imports those libraries: objects are recognized by class name.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping
+from typing import Any
+
+import numpy as np
+
+
+_PYMATGEN_STRUCTURES = (
+    "pymatgen.core.structure.IStructure",
+    "pymatgen.core.structure.IMolecule",
+)
+_ASE_ATOMS = ("ase.atoms.Atoms",)
+_PHONOPY_ATOMS = ("phonopy.structure.atoms.PhonopyAtoms",)
+
+
+def has_class(obj: Any, *dotted_names: str) -> bool:
+    """Whether ``obj`` is an instance of a class named ``module.QualName`` (or a
+    subclass of one), without importing that class's library.
+    """
+    names = set(dotted_names)
+    return any(
+        f"{cls.__module__}.{cls.__qualname__}" in names for cls in type(obj).__mro__
+    )
+
+
+def is_structure_dict(obj: Any) -> bool:
+    """Whether ``obj`` is a pymatgen-layout structure or molecule dict."""
+    return isinstance(obj, Mapping) and isinstance(obj.get("sites"), list | tuple)
+
+
+def is_structure_like(obj: Any) -> bool:
+    """Whether ``obj`` is a pymatgen Structure/Molecule, ASE Atoms, PhonopyAtoms or
+    a structure dict.
+    """
+    return is_structure_dict(obj) or has_class(
+        obj, *_PYMATGEN_STRUCTURES, *_ASE_ATOMS, *_PHONOPY_ATOMS
+    )
+
+
+def lattice_dict(matrix: Any, pbc: Any = (True, True, True)) -> dict[str, Any]:
+    """pymatgen-layout lattice dict (vectors as rows, in Å) with its parameters."""
+    matrix = np.asarray(matrix, dtype=float).reshape(3, 3)
+    lengths = np.linalg.norm(matrix, axis=1)
+
+    def angle(idx_1: int, idx_2: int) -> float:
+        cos = matrix[idx_1] @ matrix[idx_2] / (lengths[idx_1] * lengths[idx_2])
+        return float(np.degrees(np.arccos(np.clip(cos, -1, 1))))
+
+    return {
+        "matrix": matrix.tolist(),
+        "pbc": [bool(flag) for flag in np.broadcast_to(pbc, 3)],
+        "a": float(lengths[0]),
+        "b": float(lengths[1]),
+        "c": float(lengths[2]),
+        "alpha": angle(1, 2),
+        "beta": angle(0, 2),
+        "gamma": angle(0, 1),
+        "volume": float(abs(np.linalg.det(matrix))),
+    }
+
+
+def _sites_dict(
+    symbols: list[str],
+    cart_coords: np.ndarray,
+    lattice: np.ndarray | None,
+    site_props: Mapping[str, np.ndarray],
+) -> list[dict[str, Any]]:
+    """Fully occupied site dicts, with fractional coordinates given a lattice."""
+    frac_coords = (
+        np.linalg.solve(lattice.T, cart_coords.T).T if lattice is not None else None
+    )
+    sites = []
+    for idx, symbol in enumerate(symbols):
+        site: dict[str, Any] = {
+            "species": [{"element": symbol, "occu": 1}],
+            "xyz": cart_coords[idx].tolist(),
+            "label": symbol,
+            "properties": {
+                key: (val[idx].tolist() if hasattr(val[idx], "tolist") else val[idx])
+                for key, val in site_props.items()
+            },
+        }
+        if frac_coords is not None:
+            site["abc"] = frac_coords[idx].tolist()
+        sites.append(site)
+    return sites
+
+
+def _ase_dict(atoms: Any) -> dict[str, Any]:
+    """Structure dict of ASE Atoms: a crystal if any axis is periodic or the cell is
+    set, else a molecule. Per-atom magnetic moments, charges and velocities (in
+    Å/fs) become site properties (when nonzero), ``atoms.info`` the structure's
+    properties.
+
+    Raises:
+        ValueError: For a periodic cell without volume, e.g. slabs, 2D sheets and
+            nanotubes from ASE builders, whose non-periodic cell vectors are zero.
+    """
+    cell = np.asarray(atoms.cell[:], dtype=float)
+    if not np.isfinite(cell).all():
+        raise ValueError(f"ASE Atoms have a non-finite lattice: {cell.tolist()}")
+    pbc = np.asarray(atoms.pbc, dtype=bool)
+    has_volume = abs(np.linalg.det(cell)) > 1e-12
+    if pbc.any() and not has_volume:
+        zero_axes = [
+            axis for axis, vec in zip("abc", cell, strict=True) if not any(vec)
+        ]
+        got = f"zero cell vectors {zero_axes}" if zero_axes else f"cell {cell.tolist()}"
+        raise ValueError(
+            f"ASE Atoms with pbc={pbc.tolist()} need a cell with volume, got {got}: "
+            "add vacuum along non-periodic axes, e.g. atoms.center(vacuum=10, axis=2)"
+        )
+    has_cell = bool(pbc.any() or has_volume)
+    site_props: dict[str, np.ndarray] = {}
+    for key, getter in (
+        ("magmom", "get_initial_magnetic_moments"),
+        ("charge", "get_initial_charges"),
+        ("velocity", "get_velocities"),
+    ):
+        values = getattr(atoms, getter)()
+        if values is not None and np.any(values):
+            site_props[key] = np.asarray(values)
+    if "velocity" in site_props:  # ASE's internal time unit to Å/fs
+        from ase.units import fs
+
+        site_props["velocity"] = site_props["velocity"] * fs
+    positions = np.asarray(atoms.positions, dtype=float)
+    out: dict[str, Any] = {
+        "sites": _sites_dict(
+            list(atoms.get_chemical_symbols()),
+            positions,
+            cell if has_cell else None,
+            site_props,
+        ),
+        # ASE's CIF reader and spacegroup.crystal store a Spacegroup object
+        "properties": {
+            key: val.no
+            if has_class(val, "ase.spacegroup.spacegroup.Spacegroup")
+            else val
+            for key, val in atoms.info.items()
+        },
+    }
+    if has_cell:
+        out["lattice"] = lattice_dict(cell, pbc)
+    return out
+
+
+def _phonopy_dict(atoms: Any) -> dict[str, Any]:
+    """Structure dict of a PhonopyAtoms (always periodic), with its magnetic moments
+    as site ``magmom`` properties when set.
+    """
+    cell = np.asarray(atoms.cell, dtype=float)
+    frac_coords = np.asarray(atoms.scaled_positions, dtype=float)
+    magmoms = getattr(atoms, "magnetic_moments", None)
+    site_props = {} if magmoms is None else {"magmom": np.asarray(magmoms)}
+    return {
+        "lattice": lattice_dict(cell),
+        "sites": _sites_dict(list(atoms.symbols), frac_coords @ cell, cell, site_props),
+        "properties": {},
+    }
+
+
+def make_structure(
+    lattice: Any,
+    species: Any,
+    coords: Any,
+    *,
+    cartesian: bool = False,
+    pbc: Any = (True, True, True),
+    properties: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Structure dict of a crystal: lattice vectors as rows (Å), one species per
+    site (an element symbol, a charged species like ``Fe2+`` or an
+    ``{species: occupancy}`` mapping for disordered sites) and fractional (or,
+    with ``cartesian``, Cartesian) coordinates.
+
+    Raises:
+        ValueError: If species and coordinates differ in length or a species is
+            not an element symbol with an optional charge.
+    """
+    from matterviz.formula import parse_species_key
+
+    lattice_mat = np.asarray(lattice, dtype=float).reshape(3, 3)
+    coords_arr = np.asarray(coords, dtype=float).reshape(-1, 3)
+    species = list(species)
+    if len(species) != len(coords_arr):
+        raise ValueError(f"got {len(species)} species for {len(coords_arr)} sites")
+    if cartesian:
+        coords_arr = np.linalg.solve(lattice_mat.T, coords_arr.T).T
+    sites = []
+    for spec, frac in zip(species, coords_arr, strict=True):
+        occu = {spec: 1} if isinstance(spec, str) else dict(spec)
+        site_species = []
+        for key, amount in occu.items():
+            elem, oxi = parse_species_key(key)
+            entry = {"element": elem, "occu": amount}
+            site_species.append(
+                entry if oxi is None else {**entry, "oxidation_state": oxi}
+            )
+        sites.append(
+            {
+                "species": site_species,
+                "abc": frac.tolist(),
+                "xyz": (frac @ lattice_mat).tolist(),
+                "label": ",".join(occu),
+                "properties": {},
+            }
+        )
+    return {
+        "lattice": lattice_dict(lattice_mat, pbc),
+        "sites": sites,
+        "properties": dict(properties or {}),
+    }
+
+
+def structure_dict(obj: Any) -> dict[str, Any]:
+    """pymatgen-layout dict (MatterViz's JSON structure format) of a structure-like
+    object: pymatgen's own ``as_dict()``, a conversion of ASE ``Atoms`` or
+    ``PhonopyAtoms``, or a structure dict as is.
+
+    Raises:
+        TypeError: If ``obj`` is not structure-like.
+    """
+    if is_structure_dict(obj):
+        return dict(obj)
+    if has_class(obj, *_PYMATGEN_STRUCTURES):
+        return obj.as_dict()
+    if has_class(obj, *_ASE_ATOMS):
+        return _ase_dict(obj)
+    if has_class(obj, *_PHONOPY_ATOMS):
+        return _phonopy_dict(obj)
+    raise TypeError(
+        "Expected a pymatgen Structure/Molecule, ASE Atoms, PhonopyAtoms or a "
+        f"structure dict with a sites list, got {type(obj).__name__}"
+    )
+
+
+def site_occupancies(struct: Mapping[str, Any]) -> list[dict[str, float]]:
+    """``{element: occupancy}`` of each site of a structure dict, summing species
+    of one element in different oxidation states. Vacant sites map to ``{}``.
+
+    Raises:
+        ValueError: For species that are not elements, like pymatgen DummySpecies,
+            or occupancies that are not finite numbers >= 0, which MatterViz rejects
+            too.
+    """
+    from matterviz.formula import ELEMENTS
+
+    occupancies = []
+    for site in struct["sites"]:
+        occu: dict[str, float] = {}
+        for species in site["species"]:
+            element = species["element"]
+            if element not in ELEMENTS:
+                raise ValueError(
+                    f"{element} is not an element (pymatgen DummySpecies are not "
+                    "supported)"
+                )
+            amount = species.get("occu", 1)
+            if isinstance(amount, bool) or not (
+                isinstance(amount, int | float | np.number)
+                and math.isfinite(amount)
+                and amount >= 0
+            ):
+                raise ValueError(
+                    f"occu must be a finite number >= 0, got {amount!r} for {element}"
+                )
+            occu[element] = occu.get(element, 0) + amount
+        occupancies.append(occu)
+    return occupancies
+
+
+def structure_composition(struct: Mapping[str, Any]) -> dict[str, float]:
+    """``{element: amount}`` of a structure dict, in order of first appearance,
+    rounded to 12 significant digits like parsed formulas.
+    """
+    from matterviz.formula import round_amount
+
+    composition: dict[str, float] = {}
+    for occu in site_occupancies(struct):
+        for element, amount in occu.items():
+            composition[element] = composition.get(element, 0) + amount
+    # summed partial occupancies carry float noise (0.1 + 0.2 sites)
+    return {element: round_amount(amount) for element, amount in composition.items()}
+
+
+def is_periodic(struct: Mapping[str, Any]) -> bool:
+    """Whether a structure dict has a lattice periodic along a, b and c."""
+    lattice = struct.get("lattice")
+    return lattice is not None and all(lattice.get("pbc", (True, True, True)))
+
+
+def check_periodic(struct_dicts: Mapping[Any, Mapping[str, Any]], need: str) -> None:
+    """Raise for structure dicts not periodic along a, b and c (molecules, slabs, ASE
+    Atoms with the default pbc=False), ``need`` naming what requires periodicity,
+    e.g. "XRD needs".
+
+    Raises:
+        TypeError: Naming the non-periodic structures' keys.
+    """
+    if non_periodic := [
+        key for key, struct in struct_dicts.items() if not is_periodic(struct)
+    ]:
+        raise TypeError(
+            f"{need} structures periodic along a, b and c, got {non_periodic} (set "
+            "atoms.pbc = True for ASE Atoms of a crystal)"
+        )

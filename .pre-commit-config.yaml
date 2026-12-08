@@ -70,7 +70,9 @@ repos:
           # cna: common neighbor analysis; mater: journal abbreviation (Acta Mater.); afterall: Vitest lifecycle hook
           # coo: the formula CoO (cobalt(II) oxide); ser: PDB residue name of serine
           # teh: the formula TeH (tellurium hydride ion) in Pourbaix data
-          - 'te,nd,ges,curvelinear,conect,trough,skelton,cna,mater,afterall,coo,ser,teh'
+          # fpr: false positive rate (ROC curves); mape: mean absolute percentage error
+          # abou, nam: author surnames (Jamal Abou Haibeh, Juno Nam) in the Python readme
+          - 'te,nd,ges,curvelinear,conect,trough,skelton,cna,mater,afterall,coo,ser,teh,fpr,mape,abou,nam'
           - --check-filenames
 
   - repo: https://github.com/igorshubovych/markdownlint-cli
