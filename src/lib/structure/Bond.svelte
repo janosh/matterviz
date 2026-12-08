@@ -3,15 +3,25 @@
   import type { BondData } from '#lib/structure/bond-rendering.ts'
   import { prepare_bond_placements, BondFrame } from '#lib/structure/bond-rendering.ts'
   import { T, useThrelte } from '@threlte/core'
-  import { attribute, dot, mix, normalView, positionGeometry, uniform, vec3 } from 'three/tsl'
+  import {
+    attribute,
+    dot,
+    fwidth,
+    mix,
+    normalView,
+    positionGeometry,
+    uniform,
+    vec3,
+  } from 'three/tsl'
   import { BondMesh, set_bond_placement } from './bond-mesh.ts'
-  import { Color, CylinderGeometry, MeshBasicNodeMaterial } from 'three/webgpu'
+  import { CylinderGeometry, MeshBasicNodeMaterial } from 'three/webgpu'
   import { css_to_linear_rgb } from '#lib/scene/colors.ts'
 
   let {
     bonds,
     site_colors,
     bond_colors,
+    split,
     thickness,
     ambient_light,
     directional_light,
@@ -19,9 +29,9 @@
   }: {
     bonds: BondData
     site_colors: string[]
-    // per-bond colors (index-aligned with bonds) replacing the site gradient where defined,
-    // drawn as given so they match a color bar (the site-colored rest stays muted)
+    // per-bond colors (index-aligned with bonds) replacing the site colors where defined
     bond_colors?: readonly (string | undefined)[]
+    split: boolean // each half takes its end's color, rather than blending them along the bond
     thickness: number
     ambient_light: number
     directional_light: number
@@ -61,31 +71,18 @@
   const color_start = attribute(`instanceColorStart`, `vec3`).toVarying(`vBondColorStart`)
   const color_end = attribute(`instanceColorEnd`, `vec3`).toVarying(`vBondColorEnd`)
   const cylinder_t = positionGeometry.y.add(0.5).toVarying(`vBondCylinderT`)
-  const gradient = mix(color_start, color_end, cylinder_t)
-  const luma = dot(gradient, vec3(0.299, 0.587, 0.114))
-  // Atom-colored bonds are muted (half saturation, 70% brightness) so atoms stand out. With
-  // bond_colors the shader draws as given and mute() mutes site colors on the CPU (to 8-bit sRGB).
-  const [muted_saturation, muted_brightness] = [0.5, 0.7]
-  const saturation = uniform(muted_saturation)
-  const brightness = uniform(muted_brightness)
-  const tinted = mix(vec3(luma), gradient, saturation).mul(brightness)
-  const scratch_color = new Color()
-  const mute = (css: string): string => {
-    const [red, green, blue] = css_to_linear_rgb(css)
-    const luma_value = 0.299 * red + 0.587 * green + 0.114 * blue
-    const tone = (val: number) =>
-      muted_brightness * (luma_value + muted_saturation * (val - luma_value))
-    return scratch_color.setRGB(tone(red), tone(green), tone(blue)).getStyle()
-  }
-  // a boolean, so per-hover override arrays don't re-mute every site color
-  const overriding = $derived(bond_colors !== undefined)
-  const drawn_site_colors = $derived(overriding ? site_colors.map(mute) : site_colors)
+  // Split bonds change color at their middle over one pixel, which keeps the edge smooth
+  // (the floor avoids dividing by 0 on end caps, where t is constant).
+  // A uniform, like the other appearance knobs: switching modes rebuilds no material.
+  const split_amount = uniform(0)
+  const split_t = cylinder_t.sub(0.5).div(fwidth(cylinder_t).max(1e-6)).add(0.5).clamp()
+  const gradient = mix(color_start, color_end, mix(cylinder_t, split_t, split_amount))
   // Linear RGB per site, resolved once per palette rather than per cylinder and frame
   const site_rgb = $derived(
-    Float32Array.from(drawn_site_colors.flatMap((css) => css_to_linear_rgb(css))),
+    Float32Array.from(site_colors.flatMap((css) => css_to_linear_rgb(css))),
   )
   const diffuse = dot(normalView, vec3(1, 1, 1).normalize()).max(0)
-  const bond_color = tinted.mul(ambient_intensity.add(directional_intensity.mul(diffuse)))
+  const bond_color = gradient.mul(ambient_intensity.add(directional_intensity.mul(diffuse)))
   // Colors are uploaded in linear space; the renderer applies tone mapping and sRGB output.
   const bond_material = new MeshBasicNodeMaterial()
   bond_material.colorNode = bond_color
@@ -110,8 +107,7 @@
   $effect(() => {
     ambient_intensity.value = ambient_light
     directional_intensity.value = directional_light
-    saturation.value = overriding ? 1 : muted_saturation
-    brightness.value = overriding ? 1 : muted_brightness
+    split_amount.value = split ? 1 : 0
     invalidate()
   })
 

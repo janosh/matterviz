@@ -375,7 +375,7 @@ export const SETTINGS_CONFIG = define_settings({
       maximum: 64,
     },
     bond_thickness: {
-      value: 0.07,
+      value: 0.09,
       description: `Thickness of bonds relative to atom radius`,
       minimum: 0.01,
       maximum: 0.5,
@@ -394,7 +394,15 @@ export const SETTINGS_CONFIG = define_settings({
       description: `When to display bonds between atoms`,
       enum: SHOW_BONDS_ENUM,
     },
-    bond_color: { value: `#666666`, description: `Color for bonds (hex color code)` },
+    bond_color: {
+      value: `#666666`,
+      description: `Custom bond color (used when bond coloring is Custom, and for atoms without an element color)`,
+    },
+    bond_color_mode: {
+      value: `gradient`,
+      description: `Color bonds by blending their two atoms' colors from end to end, by splitting them into two halves at the middle, or all in a single custom color`,
+      enum: { gradient: `Gradient`, split: `Split`, uniform: `Custom` },
+    },
     bonding_strategy: {
       value: `electroneg_ratio`,
       description: `Method for determining bonds between atoms`,
@@ -425,11 +433,11 @@ export const SETTINGS_CONFIG = define_settings({
     polyhedra_color_mode: {
       value: `vertex`,
       description: `Color polyhedra by the atoms at their corners, the center atom, or a single custom color`,
-      enum: { vertex: `Vertex Atoms`, center: `Center Atom`, uniform: `Custom Color` },
+      enum: { vertex: `Vertex Atoms`, center: `Center Atom`, uniform: `Custom` },
     },
     polyhedra_color: {
       value: `#4a90d9`,
-      description: `Custom polyhedra color (used when color mode is Custom Color)`,
+      description: `Custom polyhedra color (used when color mode is Custom)`,
     },
     polyhedra_hide_center_atoms: {
       value: false,

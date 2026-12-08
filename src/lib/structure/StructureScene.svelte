@@ -100,7 +100,12 @@
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
   import { Euler, OrthographicCamera, Quaternion, Vector3 } from 'three/webgpu'
   import type { Mesh, WebGPURenderer } from 'three/webgpu'
-  import { bond_neighbor_summary, bond_records, type BondData } from './bond-rendering.ts'
+  import {
+    bond_neighbor_summary,
+    bond_records,
+    type BondColorMode,
+    type BondData,
+  } from './bond-rendering.ts'
   import {
     type BondEditResult,
     type BondingOptionsByStrategy,
@@ -189,6 +194,7 @@
     auto_rotate = DEFAULTS.structure.auto_rotate,
     bond_thickness = DEFAULTS.structure.bond_thickness,
     bond_color = DEFAULTS.structure.bond_color,
+    bond_color_mode = DEFAULTS.structure.bond_color_mode,
     bond_colors,
     bonding_strategy = DEFAULTS.structure.bonding_strategy,
     auto_bond_order = DEFAULTS.structure.auto_bond_order,
@@ -329,8 +335,9 @@
     hovered_idx?: number | null
     bond_thickness?: number
     bond_color?: string
+    bond_color_mode?: BondColorMode // blend the two atoms' colors, split them, or use bond_color
     // Per-bond colors (e.g. by -ICOHP), one per rendered bond of the rendered structure (image
-    // sites too); undefined keeps a bond's atom-color gradient
+    // sites too); undefined leaves a bond to bond_color_mode
     bond_colors?: (bonds: BondData, structure: AnyStructure) => readonly (string | undefined)[]
     bonding_strategy?: BondingStrategy
     auto_bond_order?: boolean
@@ -1661,6 +1668,7 @@
         bonds={bonds_to_render}
         {bond_color}
         {bond_colors}
+        {bond_color_mode}
         {bond_thickness}
         {bonds_capped}
         {ambient_light}

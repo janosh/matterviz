@@ -33,6 +33,7 @@ import Bond from '#lib/structure/Bond.svelte'
 import * as bond_component from '#lib/structure/Bond.svelte'
 import { BondMesh } from '#lib/structure/bond-mesh.ts'
 import {
+  type BondColorMode,
   BondFrame,
   pack_bonds,
   prepare_bond_placements,
@@ -1401,17 +1402,19 @@ test.each([
   },
 )
 
-test(`Scene reuses bond colors only for a matching topology and appearance`, () => {
+test(`Scene resolves bond colors per mode and reuses them for matching inputs`, () => {
   // Vitest's TS loader sees the legacy *.svelte declaration; this is a Svelte 5 component.
   const component_module = bond_component as unknown as {
     default: Component<ComponentProps<typeof Bond>>
   }
   const original_bond = component_module.default
   const received_colors: string[][] = []
+  let split: boolean | undefined
   vi.spyOn(component_module, `default`).mockImplementation((anchor, props) => {
     $effect(() => {
       received_colors.push(props.site_colors)
     })
+    $effect(() => void (split = props.split))
     return original_bond(anchor, props)
   })
   const oxygen_color = colors.element.O
@@ -1437,7 +1440,11 @@ test(`Scene reuses bond colors only for a matching topology and appearance`, () 
     return next
   }
   let structure = $state.raw(make_structure())
-  const state = $state({ bond_color: `gray` })
+  const state = $state<{
+    bond_color: string
+    bond_color_mode: BondColorMode
+    property_colors: AtomPropertyColors | null
+  }>({ bond_color: `gray`, bond_color_mode: `gradient`, property_colors: null })
   mount_structure(
     {
       get structure() {
@@ -1486,6 +1493,32 @@ test(`Scene reuses bond colors only for a matching topology and appearance`, () 
   flushSync()
   expect(received_colors).toHaveLength(6)
   expect(received_colors[5][1]).toBe(colors.element.N)
+  // a single custom color replaces every site's and follows bond_color; split keeps the sites'
+  flush_set(state, { bond_color_mode: `uniform` })
+  expect(received_colors.at(-1)).toEqual([`white`, `white`])
+  flush_set(state, { bond_color: `teal` })
+  expect(received_colors.at(-1)).toEqual([`teal`, `teal`])
+  expect(split).toBe(false)
+  flush_set(state, { bond_color_mode: `split` })
+  expect(received_colors.at(-1)).toEqual([colors.element.C, colors.element.N])
+  expect(split).toBe(true)
+  // bond ends take the property color their atom shows (an atom without one keeps its
+  // element's), which a custom color still replaces
+  const n_resolved = received_colors.length
+  flush_set(state, { property_colors: { colors: [`red`, ``], values: [1, 2] } })
+  expect(received_colors.at(-1)).toEqual([`red`, colors.element.N])
+  structure = editable([{ ...sites[0], xyz: [0.2, 0, 0] }, structure.sites[1]])
+  flushSync()
+  expect(received_colors).toHaveLength(n_resolved + 1)
+  // property colors are compared by entry: one edited in place recolors its bond end, an
+  // equal new array keeps the resolved colors
+  state.property_colors?.colors.splice(0, 1, `blue`)
+  flushSync()
+  expect(received_colors.at(-1)).toEqual([`blue`, colors.element.N])
+  flush_set(state, { property_colors: { colors: [`blue`, ``], values: [1, 2] } })
+  expect(received_colors).toHaveLength(n_resolved + 2)
+  flush_set(state, { bond_color_mode: `uniform` })
+  expect(received_colors.at(-1)).toEqual([`teal`, `teal`])
 })
 
 test(`prepared bonds reuse placements and uniform colors across topology and appearance changes`, () => {
@@ -1508,7 +1541,12 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
     return new BondFrame(structure, columns, placements)
   }
   let bonds = $state.raw(make_frame(3))
-  const state = $state({ site_colors: [`red`, `red`], thickness: 0.1 })
+  const state = $state<{
+    site_colors: string[]
+    thickness: number
+    bond_colors?: (string | undefined)[]
+    split: boolean
+  }>({ site_colors: [`red`, `red`], thickness: 0.1, bond_colors: undefined, split: false })
   const props = {
     get bonds() {
       return bonds
@@ -1597,6 +1635,18 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
     expect(update).toHaveBeenCalledTimes(uploads)
     expect(mesh.centers.array).toEqual(centers)
   }
+  // A per-bond override replaces only its own bond's colors; the rest keep their site colors
+  bonds = make_frame(2, true)
+  flush_set(state, {
+    site_colors: [`red`, `green`, `red`, `green`],
+    bond_colors: [`blue`, undefined],
+  })
+  for (const [buffer, site_color] of [
+    [colors_start, `red`],
+    [colors_end, `green`],
+  ] as const)
+    expect(Array.from(buffer.array.slice(0, 6))).toEqual([...rgb(`blue`), ...rgb(site_color)])
+  flush_set(state, { bond_colors: undefined })
   // A uniform but incomplete palette must still report the absent endpoint color.
   state.site_colors = [`red`]
   expect(() => flushSync()).toThrow(`Missing bond endpoint color for site indices 0, 1`)
@@ -1958,6 +2008,7 @@ test.each([`atoms`, `arrows`, `bonds`] as const)(
           }))
         },
         site_colors: [`red`, `blue`],
+        split: false,
         thickness: 0.1,
         ambient_light: 0.7,
         directional_light: 0.3,

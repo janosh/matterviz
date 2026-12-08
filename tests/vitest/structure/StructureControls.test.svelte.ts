@@ -277,7 +277,9 @@ describe(`StructureControls schema rows`, () => {
       scene_props: {
         show_site_labels: true,
         auto_bond_order: true,
+        bond_color_mode: `uniform` as const,
         polyhedra_color_mode: `uniform` as const,
+        polyhedra_color: `red`,
         polyhedra_neighbor_mode: `bonded` as const,
         bond_thickness: 0.2,
         cell_edge_color: `#123456`,
@@ -325,7 +327,7 @@ describe(`StructureControls schema rows`, () => {
     }
 
     const swatches = [
-      [`bond_color`, DEFAULTS.structure.bond_color],
+      [`bond_color_mode`, DEFAULTS.structure.bond_color],
       [`cell_edge_color`, `#123456`],
       [`displacement_arrow_color`, DEFAULTS.structure.displacement_arrow_color],
       [`site_label_color`, `#808080`], // the theme-following default shows a neutral swatch
@@ -334,14 +336,23 @@ describe(`StructureControls schema rows`, () => {
       const swatch = row_of(key).querySelector<HTMLInputElement>(`input[type="color"]`)
       expect(swatch?.value, key).toBe(expected)
     }
-    // uniform polyhedra color mode pairs the mode select with its color swatch in ONE row
-    const polyhedra_color_row = row_of(`polyhedra_color`)
+    // uniform polyhedra and bond color modes pair the mode select with its color swatch in
+    // ONE row
+    expect(row_of(`bond_color_mode`).querySelector(`select`)?.value).toBe(`uniform`)
+    const polyhedra_color_row = row_of(`polyhedra_color_mode`)
     expect(polyhedra_color_row.querySelector(`select`)?.value).toBe(`uniform`)
     const polyhedra_swatch =
       polyhedra_color_row.querySelector<HTMLInputElement>(`input[type="color"]`)
-    expect(polyhedra_swatch?.value).toBe(DEFAULTS.structure.polyhedra_color)
-    // the row's label names its select, so the swatch carries its own name
-    expect(polyhedra_swatch?.getAttribute(`aria-label`)).toBe(`Polyhedra color`)
+    expect(polyhedra_swatch?.value).toBe(`#ff0000`) // a CSS color name shows as drawn
+    // the row's label names its select, so the color input and its swatch carry their own name
+    expect(polyhedra_color_row.querySelector(`label`)?.htmlFor).toBe(
+      query(polyhedra_color_row, `select`).id,
+    )
+    for (const selector of [`fieldset`, `input[type="color"]`])
+      expect(
+        polyhedra_color_row.querySelector(selector)?.getAttribute(`aria-label`),
+        selector,
+      ).toBe(`Polyhedra color`)
 
     for (const [key, expected] of [
       [`bond_thickness`, 0.2],
@@ -359,7 +370,7 @@ describe(`StructureControls schema rows`, () => {
     }
 
     // writes land on the row's own target
-    const bond_color = query(row_of(`bond_color`), `input[type="text"]`, HTMLInputElement)
+    const bond_color = query(row_of(`bond_color_mode`), `input[type="text"]`, HTMLInputElement)
     set_input(bond_color, `#wrong`)
     await tick()
     expect(bond_color.getAttribute(`aria-invalid`)).toBe(`true`)
@@ -384,7 +395,11 @@ describe(`StructureControls schema rows`, () => {
     for (const key of [`show_image_atoms`, `keep_molecules_whole`])
       expect(Object.hasOwn(state.scene_props, key), key).toBe(false)
 
-    // conditional rows follow their gate
+    // conditional rows follow their gate: the bond swatch only shows for a custom color
+    await choose(`bond_color_mode`, `split`)
+    expect(state.scene_props.bond_color_mode).toBe(`split`)
+    expect(row_of(`bond_color_mode`).querySelector(`input[type="color"]`)).toBeNull()
+    expect(polyhedra_color_row.querySelector(`input[type="color"]`)).not.toBeNull()
     state.scene_props.auto_bond_order = false
     await tick()
     expect(target.querySelector(`[data-key="aromatic_display"]`)).toBeNull()
@@ -430,9 +445,9 @@ describe(`StructureControls schema rows`, () => {
       // Atoms
       `atom_radius`, `same_size_atoms`, `color_scheme`, `atom_color_mode`,
       // Bonds
-      `bonding_strategy`, `auto_bond_order`, `aromatic_display`, `bond_color`, `bond_thickness`,
+      `bonding_strategy`, `auto_bond_order`, `aromatic_display`, `bond_color_mode`, `bond_thickness`,
       // Polyhedra
-      `polyhedra_neighbor_mode`, `polyhedra_opacity`, `polyhedra_color`, `polyhedra_show_edges`, `polyhedra_hide_center_atoms`, `polyhedra_min_neighbors`, `polyhedra_max_neighbors`, `polyhedra_centers`,
+      `polyhedra_neighbor_mode`, `polyhedra_opacity`, `polyhedra_color_mode`, `polyhedra_show_edges`, `polyhedra_hide_center_atoms`, `polyhedra_min_neighbors`, `polyhedra_max_neighbors`, `polyhedra_centers`,
       // Labels
       `site_label_color`, `site_label_size`, `site_label_padding`, `site_label_bg_hex`, `site_label_bg_opacity`, `site_label_offset`,
       // Site vectors
@@ -450,7 +465,8 @@ describe(`StructureControls schema rows`, () => {
     ])
 
     expect_labelled_settings_grid(target)
-    for (const key of [`show_site_labels`, `bond_color`] as const) {
+    // a plain row and a paired one
+    for (const key of [`show_site_labels`, `bond_color_mode`] as const) {
       const label = query(target, `[data-key="${key}"]`).firstElementChild
       if (!label) throw new Error(`${key} label is missing`)
       label.dispatchEvent(new PointerEvent(`pointerover`, { bubbles: true }))
@@ -1255,7 +1271,7 @@ describe(`StructureControls reactive props`, () => {
     expect(state.scene_props.trajectory_line_elements).toEqual([`H`, `He`])
     for (const key of [
       `atom_radius`,
-      `polyhedra_color`,
+      `polyhedra_color_mode`,
       `polyhedra_centers`,
       `trajectory_line_elements`,
     ])
@@ -1395,7 +1411,13 @@ describe(`StructureControls reactive props`, () => {
     state.scene_props.polyhedra_color_mode = `uniform`
     state.scene_props.polyhedra_color = `#123456`
     await tick()
-    await reset_row(`polyhedra_color`)
+    // the reset names the row, not the color input nested in it
+    expect(
+      doc_query(`[data-key="polyhedra_color_mode"] .setting-reset-button`).getAttribute(
+        `aria-label`,
+      ),
+    ).toBe(`Restore color to initial value`)
+    await reset_row(`polyhedra_color_mode`)
     const { polyhedra_color_mode, polyhedra_color } = DEFAULTS.structure
     expect(state.scene_props).toMatchObject({ polyhedra_color_mode, polyhedra_color })
     expect(reset_button(`polyhedra`)).toBeNull()

@@ -151,7 +151,7 @@ export class BondMesh extends Mesh<InstancedBufferGeometry> {
     // linear RGB per site: six floats copied per cylinder, a new array when a color changes
     site_rgb: Float32Array,
     uniform_color: string | undefined,
-    // per-bond color for both ends, overriding the endpoint-site gradient where defined
+    // per-bond color for both ends, overriding the endpoint sites' colors where defined
     bond_colors?: readonly (string | undefined)[],
   ): boolean {
     // Packed endpoints are unsigned indices. A uniform palette covering its highest index

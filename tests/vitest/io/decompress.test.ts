@@ -66,7 +66,9 @@ describe(`classify_payload decompression`, () => {
     `unzips only the payload, skipping %s in ignored entries`,
     async (metadata) => {
       const zip = zipSync({
-        '.DS_Store': new Uint8Array([2]),
+        // Stored, and large enough that a deflate entry of its size could inflate past the limit:
+        // fflate >= 0.8.4 rejects archives declaring more than 1032x an entry's compressed size
+        '.DS_Store': [new Uint8Array(3 * 1024 * 1024), { level: 0 }],
         'dir/': new Uint8Array(),
         '__MACOSX/._a.cif': new Uint8Array([1]),
         'a.cif': encode(`data_a`),
@@ -76,8 +78,10 @@ describe(`classify_payload decompression`, () => {
         if (view.getUint32(offset, true) !== 0x02014b50) continue
         // First central-directory entry is .DS_Store, never extracted, so its header can't matter
         if (metadata === `unsupported compression`) view.setUint16(offset + 10, 99, true)
-        if (metadata === `oversized metadata`)
+        if (metadata === `oversized metadata`) {
+          view.setUint16(offset + 10, 8, true) // deflate
           view.setUint32(offset + 24, MAX_INFLATED_BYTES + 1, true)
+        }
         break
       }
       expect(await inflate(zip, `a.zip`)).toBe(`data_a`)
