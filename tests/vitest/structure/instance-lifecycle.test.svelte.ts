@@ -1506,6 +1506,13 @@ test(`Scene reuses bond colors only for a matching topology and appearance`, () 
   structure = editable([{ ...sites[0], xyz: [0.2, 0, 0] }, structure.sites[1]])
   flushSync()
   expect(received_colors).toHaveLength(n_resolved + 1)
+  // property colors are compared by entry: one edited in place recolors its bond end, an
+  // equal new array keeps the resolved colors
+  state.property_colors?.colors.splice(0, 1, `blue`)
+  flushSync()
+  expect(received_colors.at(-1)).toEqual([`blue`, colors.element.N])
+  flush_set(state, { property_colors: { colors: [`blue`, ``], values: [1, 2] } })
+  expect(received_colors).toHaveLength(n_resolved + 2)
   flush_set(state, { bond_color_mode: `uniform` })
   expect(received_colors.at(-1)).toEqual([`teal`, `teal`])
 })

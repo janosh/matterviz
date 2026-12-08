@@ -136,6 +136,10 @@
       Array.isArray(previous) &&
       topology.length === previous.length &&
       topology.every((site: Site, idx) => site.species === previous[idx].species))
+  // By entry, not identity: a reactive colors array may be edited in place
+  const same_colors = (colors?: string[], previous?: string[]): boolean =>
+    colors?.length === previous?.length &&
+    (colors ?? []).every((color, idx) => color === previous?.[idx])
   // Bond ends take the color their atom shows: its property color, else its element's. A
   // single custom color is the fallback of a palette without colors.
   const custom_bond_color = $derived(bond_color_mode === `uniform`)
@@ -153,7 +157,7 @@
     if (
       topology &&
       previous?.appearance === appearance &&
-      previous.site_colors === site_colors &&
+      same_colors(site_colors, previous.site_colors) &&
       same_topology(topology, previous.topology)
     )
       return previous.colors
@@ -171,7 +175,7 @@
     previous_bond_colors = topology && {
       topology,
       appearance,
-      site_colors,
+      site_colors: site_colors && [...site_colors],
       colors: resolved_colors,
     }
     return resolved_colors
