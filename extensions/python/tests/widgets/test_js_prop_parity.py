@@ -165,12 +165,6 @@ def test_trait_types_match_js_schema(
     assert not mismatches, hint + "\n".join(mismatches)
 
 
-# like conftest's NEEDS_LOCAL_BUNDLE, which this file can't import when run as a script
-@pytest.mark.xfail(
-    not os.environ.get("MATTERVIZ_ANYWIDGET_DIR"),
-    reason="needs matterviz-anywidget > 0.10.0 (treemap label_align)",
-    strict=False,
-)
 def test_python_traits_match_js_contract(js_contract: dict[str, list[str]]) -> None:
     """Each widget's public synced traits mirror the JS bridge's model keys."""
     drift: list[str] = []

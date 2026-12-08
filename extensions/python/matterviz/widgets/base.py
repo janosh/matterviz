@@ -40,9 +40,10 @@ _ANYWIDGET_CDN = "https://cdn.jsdelivr.net/npm/matterviz-anywidget"
 _ANYWIDGET_MAIN_URL = "https://matterviz.janosh.dev/anywidget"
 # expanded at call time (not import time) so tests can patch os.path.expanduser
 _CACHE_ROOT = "~/.cache/matterviz"
-# first release with the split/ build, widget-model-keys.json, export_svg and the
-# _synced_keys check, so older pins can't serve this package's widgets
-_MIN_ANYWIDGET_VERSION = (0, 10, 0)
+# first release whose bundle reads every prop this package's widgets sync (space-group
+# structures, spacegroup_sunburst, parity, point_density, bond_color_mode, treemap
+# label_align), so older pins can't serve them
+_MIN_ANYWIDGET_VERSION = (0, 11, 0)
 # a matterviz-anywidget version, or a custom (esm_src, css_src) from configure_assets
 type _Bundle = str | tuple[str, str]
 
@@ -189,7 +190,7 @@ def configure_assets(
     Call with no arguments to reset to default (``MATTERVIZ_ANYWIDGET_VERSION``).
 
     Args:
-        version: ``matterviz-anywidget`` npm version to fetch (e.g. ``"0.10.0"``),
+        version: ``matterviz-anywidget`` npm version to fetch (e.g. ``"0.11.0"``),
             or ``"main"`` for the bundle built from matterviz main.
             Mutually exclusive with ``esm_src``/``css_src``.
         esm_src: URL or local file path for the ESM JavaScript bundle.

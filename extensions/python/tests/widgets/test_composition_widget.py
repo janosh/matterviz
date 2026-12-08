@@ -10,7 +10,6 @@ import pytest
 import traitlets as tl
 
 from matterviz.widgets.composition import CompositionWidget
-from tests.widgets.conftest import NEEDS_LOCAL_BUNDLE
 
 
 MANY_ELEMENTS = {"Li": 0.1, "Na": 0.05, "K": 0.05, "Mg": 0.1, "Ca": 0.05, "Ba": 0.05}
@@ -116,7 +115,6 @@ def test_widget_rejects_invalid_compositions(composition: Any, match: str) -> No
 @pytest.mark.skipif(
     importlib.util.find_spec("playwright") is None, reason="needs playwright"
 )
-@NEEDS_LOCAL_BUNDLE
 def test_widget_species_composition_renders() -> None:
     """A species composition renders headlessly."""
     report = CompositionWidget({"Fe2+": 1, "O2-": 1}).render_report(timeout=60)

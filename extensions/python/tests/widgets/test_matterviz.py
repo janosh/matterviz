@@ -96,7 +96,7 @@ def test_cdn_url(version: str, expected_url: str) -> None:
     assert widget_base._cdn_url(version, "matterviz.css") == expected_url
 
 
-@pytest.mark.parametrize("version", ["main", "0.10.0", "1.2.3-rc.1"])
+@pytest.mark.parametrize("version", ["main", "0.11.0", "1.2.3-rc.1"])
 def test_bundle_sources_split_remote_js(
     version: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -121,12 +121,14 @@ def test_bundle_sources_split_remote_js(
 
 @pytest.mark.parametrize(
     ("version", "match"),
-    [("0.9.0", "too old"), ("0.3.9-rc.1", "too old")]
+    [(ver, "too old") for ver in ("0.10.0", "0.9.0", "0.3.9-rc.1")]
     + [(ver, "Invalid") for ver in ("v1.2.3", "not-a-version", "1.2", "1.2.x")],
 )
 @pytest.mark.usefixtures("cache_at_tmp")  # so fetch_widget_asset reaches the check
 def test_rejects_unsupported_versions(version: str, match: str) -> None:
-    """Pre-split (0.10.0) or malformed version pins raise everywhere."""
+    """Pins older than the first bundle with every synced prop, or malformed ones,
+    raise everywhere.
+    """
     for call in (
         widget_base._bundle_sources,
         lambda ver: configure_assets(version=ver),
@@ -162,7 +164,7 @@ def cache_at_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_fetch_widget_asset_downloads_and_caches(cache_at_tmp: Path) -> None:
     """Releases download once and cache; main always re-downloads, uncached."""
     expected_url = (
-        "https://cdn.jsdelivr.net/npm/matterviz-anywidget@0.10.1/build/matterviz.js"
+        "https://cdn.jsdelivr.net/npm/matterviz-anywidget@0.11.1/build/matterviz.js"
     )
     main_dir = cache_at_tmp / "matterviz-anywidget" / "main"
     main_dir.mkdir(parents=True)
@@ -170,14 +172,14 @@ def test_fetch_widget_asset_downloads_and_caches(cache_at_tmp: Path) -> None:
     with patch(
         f"{DOTTED_PATH}.urllib.request.urlopen", side_effect=_fake_urlopen
     ) as mock_dl:
-        for version in ("0.10.1", "0.10.1", "main"):
+        for version in ("0.11.1", "0.11.1", "main"):
             result = widget_base.fetch_widget_asset("matterviz.js", version)
             assert result == "downloaded content"
     assert [call.args[0] for call in mock_dl.call_args_list] == [
         expected_url,
         widget_base._cdn_url("main"),
     ]
-    cached = cache_at_tmp / "matterviz-anywidget" / "0.10.1" / "matterviz.js"
+    cached = cache_at_tmp / "matterviz-anywidget" / "0.11.1" / "matterviz.js"
     assert cached.read_text() == "downloaded content"
     # stale main file neither served nor overwritten
     assert [path.name for path in main_dir.iterdir()] == ["matterviz.js"]

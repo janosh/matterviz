@@ -24,7 +24,7 @@ from matterviz.widgets.scatter_plot import ScatterPlotWidget
 from matterviz.widgets.structure import StructureWidget
 from matterviz.widgets.trajectory import TrajectoryWidget
 from tests.conftest import cubic_structure
-from tests.widgets.conftest import NEEDS_LOCAL_BUNDLE, SI_STRUCT
+from tests.widgets.conftest import SI_STRUCT
 
 
 if TYPE_CHECKING:
@@ -58,10 +58,7 @@ def _blank_fraction(png: bytes) -> float:
 @pytest.mark.parametrize(
     "chart",
     [
-        pytest.param(
-            "treemap",
-            marks=NEEDS_LOCAL_BUNDLE,
-        ),
+        "treemap",
         "sunburst",
     ],
 )

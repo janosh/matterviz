@@ -62,7 +62,6 @@ from matterviz.widgets import (
 )
 from matterviz.widgets.base import MATTERVIZ_ANYWIDGET_VERSION, _cdn_url
 from tests.conftest import FCC_SITES, cubic_structure, rocksalt
-from tests.widgets.conftest import NEEDS_LOCAL_BUNDLE
 
 
 if TYPE_CHECKING:
@@ -305,17 +304,9 @@ def test_cases_cover_every_widget_class() -> None:
     assert widget_classes == {cls.__name__ for cls in WIDGET_CASES}
 
 
-# the treemap sends label_align, which matterviz-anywidget 0.10.0 doesn't read
-
-
 @pytest.mark.parametrize(
     "widget_cls",
-    [
-        pytest.param(cls, marks=NEEDS_LOCAL_BUNDLE)
-        if cls.__name__ == "TreemapWidget"
-        else cls
-        for cls in WIDGET_CASES
-    ],
+    list(WIDGET_CASES),
     ids=lambda cls: cls.__name__,
 )
 def test_widget_renders_and_exports(

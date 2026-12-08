@@ -1,6 +1,6 @@
 [project]
 name = "matterviz"
-version = "0.10.0"
+version = "0.11.0"
 description = "MatterViz widgets for Jupyter, marimo and VS Code: structures, trajectories, phase diagrams, spectra and plots for materials science"
 authors = [{ name = "Janosh Riebesell", email = "janosh.riebesell@gmail.com" }]
 readme = "readme.md"
