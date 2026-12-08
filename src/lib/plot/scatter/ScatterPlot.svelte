@@ -435,10 +435,18 @@
   const own_line = (event: RefLineEvent) => event.line_idx < ref_lines_in.length
 
   // point_density's KDE runs in display space on the final (inferred) scales. Cached per series
-  // by its x then y array (series often share an x column), scales and bandwidth, so axis
-  // label/range edits and legend toggles reuse it
-  type DensityEntry = { key: unknown[]; values: number[] }
+  // by its x then y array (series often share an x column) and checked against the display
+  // coordinates it ran on, so axis label/range edits and legend toggles reuse it while in-place
+  // edits of a $state coordinate array (same identity, new values) rerun it
+  type DensityEntry = {
+    bandwidth?: number
+    x: Float64Array
+    y: Float64Array
+    values: number[]
+  }
   const density_cache = new WeakMap<object, WeakMap<object, DensityEntry>>()
+  const same_values = (left: Float64Array, right: Float64Array) =>
+    left.length === right.length && left.every((val, idx) => Object.is(val, right[idx]))
   const assigned_series = $derived.by(() => {
     if (!point_density) return axis_series
     const { bandwidth } = point_density === true ? {} : point_density
@@ -446,17 +454,19 @@
       if (!srs || typeof srs !== `object` || srs.visible === false) return srs
       const x_scale = srs.x_axis === `x2` ? x2_scale_type : x_scale_type
       const y_scale = srs.y_axis === `y2` ? y2_scale_type : y_scale_type
-      const key = [x_scale, y_scale, bandwidth]
+      // reading every coordinate also subscribes this derived to in-place edits
+      const x = Float64Array.from(srs.x, to_display(x_scale))
+      const y = Float64Array.from(srs.y, to_display(y_scale))
       let by_y = density_cache.get(srs.x)
       if (!by_y) density_cache.set(srs.x, (by_y = new WeakMap()))
       let cached = by_y.get(srs.y)
-      if (!cached || key.some((part, idx) => part !== cached?.key[idx])) {
-        const densities = point_densities(
-          Float64Array.from(srs.x, to_display(x_scale)),
-          Float64Array.from(srs.y, to_display(y_scale)),
-          bandwidth,
-        )
-        cached = { key, values: Array.from(densities) }
+      const stale =
+        !cached ||
+        cached.bandwidth !== bandwidth ||
+        !same_values(cached.x, x) ||
+        !same_values(cached.y, y)
+      if (!cached || stale) {
+        cached = { bandwidth, x, y, values: Array.from(point_densities(x, y, bandwidth)) }
         by_y.set(srs.y, cached)
       }
       return { ...srs, color_values: cached.values }

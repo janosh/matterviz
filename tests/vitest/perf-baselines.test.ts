@@ -152,8 +152,13 @@ const baseline = (name: Case): number => BASELINES[name][ARCH_COLUMN]
 // Under 2x so an injected 2x slowdown fails even in a run that drew a fast reference
 const BAND = 1.75
 // The 538 MB Blob open is GC and memory-bandwidth bound, which the CPU-bound reference doesn't
-// track: CI took 1.9-2.5x its old scaled baseline vs 0.9x locally
-const CASE_BANDS: Partial<Record<Case, number>> = { 'XYZ Blob past the string limit open': 4 }
+// track: CI took 1.9-2.5x its old scaled baseline vs 0.9x locally. Lattice matching allocates
+// ~19k matches and drifts the same way: x64 CI ran 1.0-1.9x its baseline on unchanged code, its
+// worst runs drawing the fastest references; 2.5x still fails the ~30x quadratic duplicate check
+const CASE_BANDS: Partial<Record<Case, number>> = {
+  'XYZ Blob past the string limit open': 4,
+  'lattice match 2000 A^2 unbounded': 2.5,
+}
 
 const median = (values: number[]): number =>
   values.toSorted((left, right) => left - right)[Math.floor(values.length / 2)]

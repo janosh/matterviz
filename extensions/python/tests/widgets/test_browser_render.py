@@ -359,13 +359,20 @@ def test_widget_renders_and_exports(
 
 def test_spacegroups_of_structures_count_in_browser() -> None:
     """Space groups of structures come from moyo in the browser and the export waits
-    for them: rocksalt NaCl and KCl add to the given Fm-3m.
+    for them: rocksalt NaCl and KCl add to the given Fm-3m, and a CsCl-type cell
+    whose corner Fe is split into two half-occupied sites (merged by their Cartesian
+    coordinates, which the synced structures must keep) is Pm-3m.
     """
+    split = cubic_structure(2.87, ["Fe", "Fe", "Ni"], [[0] * 3, [0] * 3, [0.5] * 3])
+    for site in split["sites"][:2]:
+        site["species"] = [{"element": "Fe", "occu": 0.5}]
     widget = mv.spacegroup_sunburst(
-        [225, "P6_3/mmc"], structures={"NaCl": NACL, "KCl": rocksalt(6.3)}
+        [225, "P6_3/mmc"],
+        structures={"NaCl": NACL, "KCl": rocksalt(6.3), "FeNi": split},
     )
     labels = re.findall(r">([^<>]+)</text>", widget.to_img(fmt="svg").decode())
-    assert {"Fm-3m 3", "P6_3/mmc 1", "cubic 3", "hexagonal 1"} <= set(labels)
+    expected = {"Fm-3m 3", "Pm-3m 1", "P6_3/mmc 1", "cubic 4", "hexagonal 1"}
+    assert expected <= set(labels), labels
 
 
 def test_event_loops_work_around_sync_export() -> None:

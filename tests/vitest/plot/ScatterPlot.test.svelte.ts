@@ -886,6 +886,25 @@ describe(`ScatterPlot`, () => {
       expect(kde_inputs()).toEqual([...linear_runs, ...log_ys.map((log_y) => [log_x, log_y])])
     })
 
+    // in-place edits keep the arrays' identity (the cache key) but must not reuse old densities
+    test(`point_density reruns the KDE after in-place coordinate edits`, async () => {
+      const series = $state([{ x: [0, 1, 2], y: [0, 1, 2] }])
+      vi.mocked(point_densities).mockClear()
+      await mount_sized_scatter_plot({ series, point_density: true })
+      expect(point_densities).toHaveBeenCalledTimes(1)
+      series[0].x[2] = 5
+      flushSync()
+      series[0].x.push(7)
+      series[0].y.push(7)
+      flushSync()
+      const kde_xs = vi.mocked(point_densities).mock.calls.map(([xs]) => Array.from(xs))
+      expect(kde_xs).toEqual([
+        [0, 1, 2],
+        [0, 1, 5],
+        [0, 1, 5, 7],
+      ])
+    })
+
     test(`point_density colors points by density and draws the outlier first`, async () => {
       const plot = await mount_sized_scatter_plot({
         series: [{ x: [0, 0.1, 0.05, 0.12, 9], y: [0, 0.1, 0.08, 0.02, 9] }],

@@ -121,17 +121,18 @@ def spacegroup_counts(data: Any) -> dict[str, int]:
     return dict(counts)
 
 
+_SITE_KEYS = ("species", "abc", "xyz")
+
+
 def _symmetry_cell(struct: dict[str, Any]) -> dict[str, Any]:
-    """The fields space group analysis reads (lattice matrix and pbc, site species
-    and fractional coordinates): about half the JSON of a pymatgen structure dict,
-    which also carries Cartesian coordinates, site labels and properties.
+    """The fields space group analysis reads (lattice matrix and pbc, site species,
+    fractional and Cartesian coordinates, the latter to merge split partial sites),
+    dropping the lattice parameters, site labels and properties.
     """
     lattice = struct["lattice"]
     return {
         "lattice": {"matrix": lattice["matrix"], "pbc": lattice["pbc"]},
-        "sites": [
-            {"species": site["species"], "abc": site["abc"]} for site in struct["sites"]
-        ],
+        "sites": [{key: site[key] for key in _SITE_KEYS} for site in struct["sites"]],
     }
 
 

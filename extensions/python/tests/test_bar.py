@@ -73,7 +73,8 @@ def test_spacegroup_structures(
     widget_cls: type[tl.HasTraits], structures: tuple[dict[str, Any], ...]
 ) -> None:
     """Structures sync labeled, reduced to the lattice and site species and
-    fractional coordinates MatterViz analyzes in the browser.
+    coordinates MatterViz analyzes in the browser (Cartesian ones merge split
+    partial sites).
     """
     widget = widget_cls(structures=structures)
     assert widget.data is None
@@ -82,7 +83,7 @@ def test_spacegroup_structures(
         assert synced == {
             "lattice": {key: given["lattice"][key] for key in ("matrix", "pbc")},
             "sites": [
-                {"species": site["species"], "abc": site["abc"]}
+                {key: site[key] for key in ("species", "abc", "xyz")}
                 for site in given["sites"]
             ],
         }
