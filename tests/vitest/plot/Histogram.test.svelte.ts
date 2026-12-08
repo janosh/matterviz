@@ -922,14 +922,16 @@ describe(`Histogram`, () => {
           mode: `overlay`,
           show_controls: true,
           controls_open: true,
-          marginals: { bottom: `histogram` },
+          marginals: { bottom: `histogram`, right: `histogram` },
         },
         state,
       ),
     )
     expect(bar_boxes()).toHaveLength(4) // 2 bins x 2 series
     const strip_bins = compute.mock.calls.map(([, , config]) => config.bins)
-    expect(strip_bins.at(-1)).toEqual([0, 3, 6]) // the bars' edges, not a count of 60
+    // the bars' edges, not a count of 60, but only on the x side: the right strip bins y
+    expect(strip_bins).toContainEqual([0, 3, 6])
+    expect(strip_bins).toContain(60)
     // the number box commits whole entries (on change), which snap to an allowed count
     const { control } = form_controls()
     const commit = async (value: string) => {

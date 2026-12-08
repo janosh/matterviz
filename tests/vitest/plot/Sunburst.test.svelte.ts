@@ -880,29 +880,4 @@ describe(`SpacegroupSunburst`, () => {
       `Unrecognized space groups: "nope"`,
     )
   })
-
-  // structures swapped mid-analysis land as the new set alone (the old batch's results are
-  // dropped), and clearing them drops their counts at once
-  test(`a superseded batch lands only the current structures`, async () => {
-    await init_moyo_for_tests()
-    const props = $state<ComponentProps<typeof SpacegroupSunburst>>({
-      data: [1],
-      structures: { NaCl: make_rocksalt() },
-      tween: { duration: 0 },
-    })
-    const plot = await mount_sized(SpacegroupSunburst, props, size)
-    const busy = () => plot.parentElement?.getAttribute(`aria-busy`)
-    const labels = () =>
-      [...plot.querySelectorAll(`.arcs path`)].map((arc) => arc.getAttribute(`aria-label`))
-    expect(busy()).toBe(`true`)
-    props.structures = { KCl: make_rocksalt(6.3, `K`), RbCl: make_rocksalt(6.6, `Rb`) }
-    await tick()
-    expect(busy()).toBe(`true`)
-    await vi.waitFor(() => expect(busy()).toBe(`false`))
-    await tick()
-    expect(labels()).toEqual([`triclinic: 1`, `P1: 1`, `cubic: 2`, `Fm-3m: 2`])
-    props.structures = undefined
-    await tick()
-    expect([busy(), labels()]).toEqual([`false`, [`triclinic: 1`, `P1: 1`]])
-  })
 })

@@ -240,8 +240,6 @@
   let has_y2_points = $derived(axis_data.has_y2_points)
 
   // === Binning ===
-  // A primary and a secondary x axis bin different quantities, so each gets its own auto count
-  // and the finer of the two bins both (compute_histogram_counts takes a single count)
   // A log x axis has no place for edges at or below 0 (its range would collapse onto the last
   // edge), so their bins drop like the samples there do. With no positive bin left, a count
   // bins the (equally dropped) samples instead.
@@ -267,6 +265,8 @@
   const x_bin_range = $derived(final_x_axis.range)
   const x2_bin_scale = $derived(final_x2_axis.scale_type)
   const x2_bin_range = $derived(final_x2_axis.range)
+  // A primary and a secondary x axis bin different quantities, so each gets its own auto count
+  // and the finer of the two bins both (compute_histogram_counts takes a single count)
   const rule_bin_count = $derived.by(() => {
     const columns_on = (axis: `x` | `x2`) =>
       series.filter((srs) => (srs.x_axis ?? `x`) === axis).map((srs) => srs.values)
@@ -348,12 +348,16 @@
     resolve_legend_visibility(show_legend, legend, series.length),
   )
 
-  // Histogram strips on any side inherit the bars' binning (count or edges); CDFs ignore it
+  // Histogram strips on the x sides inherit the bars' binning (count or edges); CDFs ignore it
   const resolved_marginals = $derived(
     normalize_marginals(
       marginals,
       { top: { type: `cdf` } },
-      { ...tooltip_inherited(tooltip), bins: resolved_bins },
+      // x bins mean nothing to a left or right strip, which bins y
+      (side) => ({
+        ...tooltip_inherited(tooltip),
+        ...((side === `top` || side === `bottom`) && { bins: resolved_bins }),
+      }),
     ),
   )
 

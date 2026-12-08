@@ -411,33 +411,36 @@ export const tooltip_inherited = (tooltip: unknown): MarginalConfig =>
 // Expand the `marginals` prop into per-side resolved configs over the plot's `default_sides`:
 // `true` enables exactly those; a type string applies that type on them (or top+right if
 // none); a per-side map enables ONLY the listed sides, merged over their defaults.
-// `inherited` holds what every side takes from the host unless its default or the user sets it:
-// the plot's tooltip={false} silencing strips, a Histogram's bins so strips match its bars.
+// `inherited` holds what a side takes from the host unless its default or the user sets it
+// (per side when a function): the plot's tooltip={false} silencing strips, a Histogram's bins
+// so its x strips match its bars.
 export function normalize_marginals(
   prop: MarginalsProp | undefined,
   default_sides: Partial<Record<MarginalSide, MarginalSideInput>> = {},
-  inherited: MarginalConfig = {},
+  inherited: MarginalConfig | ((side: MarginalSide) => MarginalConfig) = {},
 ): ResolvedMarginals {
+  const inherit = (side: MarginalSide) =>
+    typeof inherited === `function` ? inherited(side) : inherited
   const result: ResolvedMarginals = { top: null, bottom: null, left: null, right: null }
   if (prop == null || prop === false) return result
 
   if (prop === true) {
     for (const side of MARGINAL_SIDES)
-      result[side] = resolve_side(undefined, default_sides[side], inherited)
+      result[side] = resolve_side(undefined, default_sides[side], inherit(side))
     return result
   }
   if (typeof prop === `string`) {
     const sides =
       Object.keys(default_sides).length > 0 ? default_sides : { top: true, right: true }
     for (const side of MARGINAL_SIDES) {
-      if (side in sides) result[side] = resolve_side(prop, default_sides[side], inherited)
+      if (side in sides) result[side] = resolve_side(prop, default_sides[side], inherit(side))
     }
     return result
   }
   // Explicit per-side map: only sides the user names become active
   for (const side of MARGINAL_SIDES) {
     if (prop[side] !== undefined)
-      result[side] = resolve_side(prop[side], default_sides[side], inherited)
+      result[side] = resolve_side(prop[side], default_sides[side], inherit(side))
   }
   return result
 }

@@ -399,16 +399,17 @@ describe(`CoordinationBarPlot inputs`, () => {
     const container = root.parentElement
     expect(container?.textContent).toMatch(/other: got 1 coordination numbers for 8 sites/)
     expect(container?.textContent).toMatch(/coordination_nums for unknown structures: ghost/)
-    // a record leaving a structure out is reported, not filled in by the bonding search
+    // a record leaving a structure out is reported, not filled in by the bonding search,
+    // also for a label an Object.prototype key shadows
     const partial = (
       await mount_plot({
-        structures: { cubic: simple_cubic, other: make_rocksalt() },
+        structures: { cubic: simple_cubic, constructor: make_rocksalt() },
         coordination_nums: { cubic: [4, 4, 5, 5] },
       })
     ).parentElement
     await tick()
     expect(calc_spy).not.toHaveBeenCalled()
-    expect(partial?.textContent).toMatch(/other: coordination_nums has no entry/)
+    expect(partial?.textContent).toMatch(/constructor: coordination_nums has no entry/)
     expect(container?.querySelector(`svg`)).toBeInstanceOf(SVGSVGElement)
   })
 
@@ -504,13 +505,15 @@ describe(`CoordinationCutoffPlot`, () => {
     await vi.waitFor(() => expect(root.closest(`body > div`)?.textContent).toMatch(message))
   })
 
+  // the plain-text notice names a structure by its label's text, not its markup
   test(`reports a structure the neighbor search rejects`, async () => {
     const root = await mount_sized(
       CoordinationCutoffPlot,
-      { structures: { broken: with_nan_site(), cubic: simple_cubic } },
+      { structures: { '<i>broken</i>': with_nan_site(), cubic: simple_cubic } },
       { selector: `.scatter, .status-message` },
     )
     await tick()
-    expect(root.parentElement?.textContent).toMatch(/broken: .*non-finite position/)
+    const notice = root.parentElement?.querySelector(`.status-message.error`)?.textContent
+    expect(notice).toMatch(/^broken: .*non-finite position/)
   })
 })

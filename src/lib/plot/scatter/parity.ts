@@ -4,18 +4,13 @@
 
 import { format_num } from 'svelte-widgets/format'
 import type { PlotAnnotation, RefLine, RefLineStyle, ScaleType } from '#lib/plot/core/types.ts'
-import { get_scale_type_name } from '#lib/plot/core/types.ts'
+import { get_arcsinh_threshold, get_scale_type_name } from '#lib/plot/core/types.ts'
 
 type Pairs = { xs: number[]; ys: number[] }
 type Metric = (pairs: Pairs) => number
 
-// sklearn's r2_score: NaN for fewer than 2 pairs, and for constant x 1 if exact else 0.
-// Cached per pairs: the badge and the fit's default both ask, as does R2_adj.
-const r2_cache = new WeakMap<Pairs, number>()
-const r2: Metric = (pairs) => {
-  const cached = r2_cache.get(pairs)
-  if (cached !== undefined) return cached
-  const { xs, ys } = pairs
+// sklearn's r2_score: NaN for fewer than 2 pairs, and for constant x 1 if exact else 0
+const r2: Metric = ({ xs, ys }) => {
   const n_pairs = xs.length
   let [mean, res, tot] = [0, 0, 0]
   for (let idx = 0; idx < n_pairs; idx++) mean += xs[idx]
@@ -24,9 +19,7 @@ const r2: Metric = (pairs) => {
     res += (xs[idx] - ys[idx]) ** 2
     tot += (xs[idx] - mean) ** 2
   }
-  const value = n_pairs < 2 ? NaN : tot > 0 ? 1 - res / tot : Number(res === 0)
-  r2_cache.set(pairs, value)
-  return value
+  return n_pairs < 2 ? NaN : tot > 0 ? 1 - res / tot : Number(res === 0)
 }
 const mean_of = ({ xs, ys }: Pairs, term: (x_val: number, y_val: number) => number) => {
   let sum = 0
@@ -54,7 +47,8 @@ export type ParityMetric = keyof typeof PARITY_METRICS
 const METRIC_LABELS: Partial<Record<ParityMetric, string>> = { R2: `R²`, R2_adj: `R²_adj` }
 
 export interface ParityConfig {
-  // Dashed gray y = x line; a style object restyles it (default true)
+  // Dashed gray y = x line; a style object restyles it (default true). Left out where x and
+  // y scale differently, as y = x is a curve there
   identity_line?: boolean | RefLineStyle
   // Least-squares fit over the pairs' x span, labeled with its equation. Unset draws it when
   // R² > 0.3; a style object restyles it
@@ -70,15 +64,6 @@ export interface ParityOverlays {
   badge_lines: string[]
   fit_label: string | null // the fit's equation, also the fit line's annotation
 }
-
-// The badge text with parity lines appended. A snippet badge stays as is: it renders itself
-export const with_badge_lines = (
-  annotation: PlotAnnotation | undefined,
-  lines: readonly string[],
-): PlotAnnotation | undefined =>
-  typeof annotation === `function` || !lines.length
-    ? annotation
-    : [annotation, ...lines].filter(Boolean).join(`\n`)
 
 // Least squares in display space (log10 on log axes), so the fit draws as a straight segment.
 // Null for fewer than 2 usable points, constant x, or axes other than linear/log.
@@ -154,7 +139,14 @@ export function parity_overlays(
   scale_types: { x?: ScaleType; y?: ScaleType },
 ): ParityOverlays {
   const ref_lines: RefLine[] = []
-  if (identity_line) {
+  const [x_name, y_name] = [scale_types.x, scale_types.y].map((type) =>
+    get_scale_type_name(type ?? `linear`),
+  )
+  // a diagonal draws as a straight chord, which is y = x only where both axes map alike
+  const alike_axes =
+    x_name === y_name &&
+    get_arcsinh_threshold(scale_types.x) === get_arcsinh_threshold(scale_types.y)
+  if (identity_line && alike_axes) {
     const style = {
       color: `gray`,
       width: 1,
@@ -184,9 +176,6 @@ export function parity_overlays(
         return `${label} = ${format_num(value, format)}`
       })
     : []
-  const [x_name, y_name] = [scale_types.x, scale_types.y].map((type) =>
-    get_scale_type_name(type ?? `linear`),
-  )
   const fits_axes = [x_name, y_name].every((name) => name === `linear` || name === `log`)
   const wants_fit = fit_line ?? (has_pairs && PARITY_METRICS.R2(pairs) > 0.3)
   const log = { x: x_name === `log`, y: y_name === `log` }
@@ -218,8 +207,9 @@ export function parity_overlays(
 }
 
 // A plot's annotation and ref lines with its parity overlays added, after the caller's lines so
-// their indices hold. `fit_in_badge` moves the fit's equation from its line into the badge, for
-// plots whose ref lines draw no annotations.
+// their indices hold, and badge lines appended to a text annotation (a snippet badge renders
+// itself). `fit_in_badge` moves the fit's equation from its line into the badge, for plots
+// whose ref lines draw no annotations.
 export function with_parity(
   series: Parameters<typeof parity_pairs>[0],
   parity: ParityConfig | undefined,
@@ -237,11 +227,12 @@ export function with_parity(
   const lines = fit_in_badge
     ? overlays.ref_lines.map(({ annotation: _label, ...line }) => line)
     : overlays.ref_lines
+  const badge = fit_in_badge && fit_label ? [...badge_lines, fit_label] : badge_lines
   return {
-    annotation: with_badge_lines(
-      annotation,
-      fit_in_badge && fit_label ? [...badge_lines, fit_label] : badge_lines,
-    ),
+    annotation:
+      typeof annotation === `function` || !badge.length
+        ? annotation
+        : [annotation, ...badge].filter(Boolean).join(`\n`),
     ref_lines: [...ref_lines, ...lines],
   }
 }

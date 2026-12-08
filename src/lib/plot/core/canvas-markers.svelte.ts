@@ -358,8 +358,8 @@ export function draw_markers(
 // order for export) plus an effect painting `layer()` on it, also registered as its export
 // painter so exports redraw at the export pixel ratio. `paint_ms` is what a paint of it costs,
 // for charts that then move the bitmap rather than repaint it mid-gesture: the lesser of the
-// last two, so one slow sample (a cold first paint, a GC pause) doesn't count. Creates an
-// $effect: call during init.
+// last two, so one slow sample (a GC pause, a cold paint once a second one follows) doesn't
+// count; the first paint alone counts until then. Creates an $effect: call during init.
 export function create_marker_canvas(
   layer: () => { markers: MarkerBatch; width: number; height: number },
 ) {

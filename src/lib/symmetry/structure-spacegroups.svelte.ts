@@ -1,34 +1,67 @@
 // Space group numbers of structures, found by moyo off-thread with the in-browser symmetry
 // analysis (sites told apart by element, oxidation state and occupancy, coincident partial
 // sites merged), for the plots that count space groups (SpacegroupBarPlot, SpacegroupSunburst).
+import { create_structure_batch } from '#lib/plot/core/structure-batch.svelte.ts'
 import { to_structure_entries, type StructureInput } from '#lib/plot/core/structure-input.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
-import { getAbortSignal } from 'svelte'
-import { html_to_text, to_error } from 'svelte-widgets/utils'
+import { lattice_pbc_or_throw } from '#lib/structure/neighbor-list.ts'
 import { analyze_structure_symmetry } from './analyze.ts'
 import { count_spacegroups, type SpacegroupData } from './spacegroups.ts'
 
 // One analysis per structure object, shared by every plot on the page and by a batch that
 // supersedes the one it started in. Structures count as immutable here (an in-place edit
 // keeps the old number) and use moyo's default symprec. A failure is not kept, so it retries.
-const number_of = new WeakMap<AnyStructure, Promise<number>>()
+// It runs while any caller waits without having aborted: the last abort drops it from the
+// symmetry worker, a microtask later, so a superseding batch joins it first.
+type Analysis = { number: Promise<number>; controller: AbortController; waiters: number }
+const analyses = new WeakMap<AnyStructure, Analysis>()
 
-const analyze_number = async (structure: AnyStructure): Promise<number> => {
-  // a slab's or wire's 3D space group would count symmetry its vacuum direction lacks
-  if (!(`lattice` in structure) || structure.lattice.pbc.some((periodic) => !periodic)) {
+const analyze_number = async (
+  structure: AnyStructure,
+  signal: AbortSignal,
+): Promise<number> => {
+  // a slab's or wire's 3D space group would count symmetry its vacuum direction lacks. Read as
+  // the neighbor search reads it: a lattice without a valid pbc throws naming it
+  if (lattice_pbc_or_throw(structure).some((periodic) => !periodic)) {
     throw new Error(`space groups need a structure periodic along a, b and c`)
   }
-  return (await analyze_structure_symmetry(structure)).number
+  return (await analyze_structure_symmetry(structure, {}, signal)).number
 }
 
-export function structure_spacegroup(structure: AnyStructure): Promise<number> {
-  let number = number_of.get(structure)
-  if (!number) {
-    number = analyze_number(structure)
-    number_of.set(structure, number)
-    number.catch(() => number_of.delete(structure))
+export function structure_spacegroup(
+  structure: AnyStructure,
+  signal?: AbortSignal,
+): Promise<number> {
+  let analysis = analyses.get(structure)
+  if (!analysis) {
+    const controller = new AbortController()
+    const created: Analysis = {
+      number: analyze_number(structure, controller.signal),
+      controller,
+      waiters: 0,
+    }
+    analyses.set(structure, created)
+    created.number.catch(() => {
+      if (analyses.get(structure) === created) analyses.delete(structure)
+    })
+    analysis = created
   }
-  return number
+  const joined = analysis
+  joined.waiters++
+  signal?.addEventListener(
+    `abort`,
+    () => {
+      joined.waiters--
+      queueMicrotask(() => {
+        if (joined.waiters) return
+        // later callers start anew rather than join the aborted one
+        if (analyses.get(structure) === joined) analyses.delete(structure)
+        joined.controller.abort()
+      })
+    },
+    { once: true },
+  )
+  return joined.number
 }
 
 // The first few of many items, e.g. `"a", "b" and 3 more`, so a notice stays readable
@@ -39,50 +72,24 @@ const listing = (items: readonly string[], separator: string): string => {
 }
 
 // Counts per space group number of `data` plus the space groups of `structures`, for the
-// plots that count them. Call during component init. A batch's results land together, so a
-// plot never shows (nor a static export captures) a partial count, and `computing` already
-// reads true on the first paint. Unparsable `data` entries and structures moyo rejects are
-// named in `error` instead of failing the plot.
+// plots that count them. Call during component init. Structure counts are those of the last
+// whole batch landed (create_structure_batch), so a plot never shows a partial count. Unparsable
+// `data` entries and structures moyo rejects are named in `error` instead of failing the plot.
 export function create_spacegroup_counts(
   data: () => SpacegroupData,
   structures: () => StructureInput | undefined,
 ) {
   const entries = $derived(to_structure_entries(structures()))
-  let analyzed = $state.raw<{
-    source?: typeof entries
-    numbers: number[]
-    failures: string[]
-  }>({ numbers: [], failures: [] })
-  // the batch that landed answers the current structures
-  const ready = $derived(analyzed.source === entries)
-  const computing = $derived(entries.length > 0 && !ready)
-  $effect(() => {
-    const source = entries
-    const signal = getAbortSignal() // set once newer structures supersede this batch
-    const requests = source.map(({ label, structure }) =>
-      structure_spacegroup(structure).catch(
-        (exc: unknown) => `${html_to_text(label)}: ${to_error(exc).message}`,
-      ),
-    )
-    void Promise.all(requests).then((results) => {
-      if (signal.aborted) return
-      analyzed = {
-        source,
-        numbers: results.filter((result) => typeof result === `number`),
-        failures: results.filter((result) => typeof result === `string`),
-      }
-    })
-  })
+  const batch = create_structure_batch(() => entries, structure_spacegroup)
   const counted = $derived(count_spacegroups(data()))
   const counts = $derived.by(() => {
-    if (!ready) return counted.counts
     const merged = new Map(counted.counts)
-    for (const num of analyzed.numbers) merged.set(num, (merged.get(num) ?? 0) + 1)
+    for (const { data: num } of batch.results) merged.set(num, (merged.get(num) ?? 0) + 1)
     return merged
   })
   const error = $derived.by(() => {
     const invalid = [...counted.invalid].map((raw) => JSON.stringify(raw))
-    const failures = ready ? analyzed.failures : []
+    const { failures } = batch
     return (
       [
         invalid.length > 0 && `Unrecognized space groups: ${listing(invalid, `, `)}`,
@@ -97,7 +104,7 @@ export function create_spacegroup_counts(
       return counts
     },
     get computing(): boolean {
-      return computing
+      return batch.computing
     },
     get error(): string | undefined {
       return error

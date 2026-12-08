@@ -172,6 +172,22 @@ describe(`BarPlot`, () => {
     await expect(failed).rejects.toThrow(`periodic along a, b and c`)
     expect(structure_spacegroup(slab)).not.toBe(failed)
     await expect(structure_spacegroup(slab)).rejects.toThrow(`periodic along a, b and c`)
+    // aborting drops the analysis only once no caller waits on it any more
+    const [kcl, rbcl] = [make_rocksalt(6.3, `K`), make_rocksalt(6.6, `Rb`)]
+    const [first, second] = [new AbortController(), new AbortController()]
+    const shared = structure_spacegroup(kcl, first.signal)
+    const kept = structure_spacegroup(kcl)
+    first.abort()
+    expect(await kept).toBe(225)
+    expect(await shared).toBe(225)
+    const dropped = structure_spacegroup(rbcl, second.signal)
+    second.abort()
+    await expect(dropped).rejects.toThrow(`aborted`)
+    expect(await structure_spacegroup(rbcl)).toBe(225) // started anew
+    // a lattice without pbc (old pymatgen JSON) is named, not a TypeError
+    const no_pbc = make_rocksalt()
+    no_pbc.lattice = { ...no_pbc.lattice, pbc: undefined as never }
+    await expect(structure_spacegroup(no_pbc)).rejects.toThrow(`lattice.pbc must be a`)
   })
 
   test(`space-group notices list the first five unparsable spellings`, async () => {

@@ -216,7 +216,10 @@ export function auto_bin_count(
     }
   }
   let [min, max] = [Infinity, -Infinity]
-  for (const pos of pooled) [min, max] = [Math.min(min, pos), Math.max(max, pos)]
+  for (const pos of pooled) {
+    if (pos < min) min = pos
+    if (pos > max) max = pos
+  }
   const span = max - min
   if (!(span > 0)) return 1
   const n_samples = pooled.length

@@ -14,6 +14,7 @@ import type {
 import type { FacetLayoutContext } from '#lib/plot/core/facets.ts'
 import { place_tooltip } from '#lib/plot/core/decorations/tooltip.ts'
 import { level_densities, point_densities } from '#lib/plot/core/density-contours.ts'
+import { create_marker_batch } from '#lib/plot/core/canvas-markers.svelte.ts'
 import { materialize_series_points } from '#lib/plot/scatter/scatter-data.ts'
 import { with_parity } from '#lib/plot/scatter/parity.ts'
 import { estimate_label_size } from '#lib/plot/core/utils/label-placement.ts'
@@ -74,6 +75,11 @@ vi.mock(`#lib/plot/core/density-contours.ts`, async (import_original) => {
   }
 })
 
+// Pass-through spy timing canvas marker batch builds
+vi.mock(`#lib/plot/core/canvas-markers.svelte.ts`, async (import_original) => {
+  const original = await import_original<{ create_marker_batch: typeof create_marker_batch }>()
+  return { ...original, create_marker_batch: vi.fn(original.create_marker_batch) }
+})
 // Pass-through spy counting point rebuilds
 vi.mock(`#lib/plot/scatter/scatter-data.ts`, async (import_original) => {
   const original = await import_original<{
@@ -839,7 +845,7 @@ describe(`ScatterPlot`, () => {
       expect(state.tooltip_point).toMatchObject({ x: 0.05, y: 0.08, point_idx: 3 })
     })
 
-    // The KDE is the costly part (~0.2 s per 1M points): label edits and legend toggles reuse
+    // The KDE is the costly part (~0.1 s per 1M points): label edits and legend toggles reuse
     // it, a scale change reruns it in the new display space, and an inferred log axis counts
     // an axis edit that keeps every scale must not rebuild the points either. Two series share
     // one x column, as a DataFrame's do, without evicting each other's densities.
@@ -1375,11 +1381,22 @@ describe(`ScatterPlot`, () => {
     // A canvas slower than a frame (16 ms) keeps its bitmap mid-pan, shifted by the pan and
     // clipped to the plot, and repaints on release; a fast one repaints every frame. It
     // re-anchors (one repaint, at the live view: nothing left to shift) once the pan uncovers
-    // more than 4 px per ms a paint costs, the plot's width at most. Marker series on two y
-    // axes have no one shift. Paints advance a fake clock instead of taking real time.
-    const paint_clock = (paint_ms: number) => {
+    // more than 4 px per ms a repaint (batch build plus paint) costs, the plot's width at
+    // most. Marker series on two y axes have no one shift. Builds and paints advance a fake
+    // clock instead of taking real time.
+    const paint_clock = (paint_ms: number, build_ms = 0) => {
       const clock = { now: 0, paints: 0 }
       vi.spyOn(performance, `now`).mockImplementation(() => clock.now)
+      const build = vi.mocked(create_marker_batch)
+      const original_build = build.getMockImplementation()
+      if (!original_build) throw new Error(`create_marker_batch spy lost its implementation`)
+      build.mockImplementation((...args) => {
+        clock.now += build_ms
+        return original_build(...args)
+      })
+      onTestFinished(() => {
+        build.mockImplementation(original_build)
+      })
       vi.stubGlobal(
         `Path2D`,
         class {
@@ -1397,6 +1414,14 @@ describe(`ScatterPlot`, () => {
     test.each([
       { desc: `slow canvas holds`, paint_ms: 20, moves: [10, 20, 30], paints: 0, shift: 30 },
       { desc: `fast canvas repaints`, paint_ms: 10, moves: [10, 20, 30], paints: 3, shift: 0 },
+      {
+        desc: `slow batch builds hold a fast canvas`,
+        paint_ms: 10,
+        build_ms: 10,
+        moves: [10, 20, 30],
+        paints: 0,
+        shift: 30,
+      },
       {
         desc: `slow canvas re-anchors past 80 px`,
         paint_ms: 20,
@@ -1419,46 +1444,49 @@ describe(`ScatterPlot`, () => {
         shift: 0,
         y2: true,
       },
-    ])(`mid-pan canvas markers: $desc`, async ({ paint_ms, moves, paints, shift, y2 }) => {
-      const clock = paint_clock(paint_ms)
-      const plot = await mount_canvas(
-        y2 ? { series: [dense, { ...dense, y_axis: `y2` as const }] } : {},
-      )
-      const clip = clip_rect(plot)
-      const send = (type: string, [delta_x, delta_y]: Vec2, buttons = 1) =>
-        fire(
-          plot_svg(plot),
-          pointer(`pointer${type}`, {
-            shiftKey: true,
-            buttons,
-            clientX: clip.x + clip.width / 2 + delta_x,
-            clientY: clip.y + clip.height / 2 + delta_y,
-          }),
+    ])(
+      `mid-pan canvas markers: $desc`,
+      async ({ paint_ms, build_ms, moves, paints, shift, y2 }) => {
+        const clock = paint_clock(paint_ms, build_ms)
+        const plot = await mount_canvas(
+          y2 ? { series: [dense, { ...dense, y_axis: `y2` as const }] } : {},
         )
-      const canvas_object = () => query(plot, `foreignObject`)
-      const clip_path = () => canvas_object().parentElement?.getAttribute(`clip-path`)
-      await send(`down`, [0, 0])
-      const before = clock.paints
-      for (const delta_x of moves) await send(`move`, [delta_x, 5])
-      await flush_render()
-      expect(clock.paints - before).toBe(paints)
-      if (shift) {
-        const offset = translate_of(canvas_object())
-        expect([offset.x, offset.y].map((px) => Math.round(px * 1e9) / 1e9)).toEqual([
-          shift,
-          5,
-        ])
-        expect(clip_path()).toMatch(/^url\(#plot-area-clip-/)
-      } else {
+        const clip = clip_rect(plot)
+        const send = (type: string, [delta_x, delta_y]: Vec2, buttons = 1) =>
+          fire(
+            plot_svg(plot),
+            pointer(`pointer${type}`, {
+              shiftKey: true,
+              buttons,
+              clientX: clip.x + clip.width / 2 + delta_x,
+              clientY: clip.y + clip.height / 2 + delta_y,
+            }),
+          )
+        const canvas_object = () => query(plot, `foreignObject`)
+        const clip_path = () => canvas_object().parentElement?.getAttribute(`clip-path`)
+        await send(`down`, [0, 0])
+        const before = clock.paints
+        for (const delta_x of moves) await send(`move`, [delta_x, 5])
+        await flush_render()
+        expect(clock.paints - before).toBe(paints)
+        if (shift) {
+          const offset = translate_of(canvas_object())
+          expect([offset.x, offset.y].map((px) => Math.round(px * 1e9) / 1e9)).toEqual([
+            shift,
+            5,
+          ])
+          expect(clip_path()).toMatch(/^url\(#plot-area-clip-/)
+        } else {
+          expect(canvas_object().getAttribute(`transform`)).toBeNull()
+          expect(clip_path()).toBeNull()
+        }
+        await send(`up`, [moves.at(-1) ?? 0, 5], 0)
+        await flush_render()
         expect(canvas_object().getAttribute(`transform`)).toBeNull()
         expect(clip_path()).toBeNull()
-      }
-      await send(`up`, [moves.at(-1) ?? 0, 5], 0)
-      await flush_render()
-      expect(canvas_object().getAttribute(`transform`)).toBeNull()
-      expect(clip_path()).toBeNull()
-      if (shift) expect(clock.paints - before).toBe(1) // repainted on release
-    })
+        if (shift) expect(clock.paints - before).toBe(1) // repainted on release
+      },
+    )
 
     // A ctrl+wheel zoom scales the held bitmap about the pointer until the wheel idles (150
     // ms), then repaints once; a zoom past 2x re-anchors at once

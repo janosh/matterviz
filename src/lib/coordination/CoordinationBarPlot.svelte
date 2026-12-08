@@ -80,8 +80,10 @@
   const given_nums = (entry: StructureEntry): number[] | undefined => {
     if (!coordination_nums || !given_entries.includes(entry)) return undefined
     if (!Array.isArray(coordination_nums)) {
-      // a record covers every given structure: a gap would mix in strategy-computed numbers
-      const nums = coordination_nums[entry.label]
+      // a record covers every given structure: a gap would mix in strategy-computed numbers.
+      // Own keys only: a structure labelled `constructor` must not get Object's
+      const nums =
+        Object.hasOwn(coordination_nums, entry.label) && coordination_nums[entry.label]
       if (!nums) throw new Error(`coordination_nums has no entry for this structure`)
       return nums
     }

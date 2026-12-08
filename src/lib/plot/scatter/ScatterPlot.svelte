@@ -27,6 +27,7 @@
     type LabelPlacementConfig,
     type LabelStyle,
     type LayerZIndex,
+    type NumericColumn,
     type PlotAnnotation,
     type PlotConfig,
     type PointStyle,
@@ -434,42 +435,44 @@
   // Parity lines follow the caller's: hovering one reports none of theirs, clicks are dropped
   const own_line = (event: RefLineEvent) => event.line_idx < ref_lines_in.length
 
-  // point_density's KDE runs in display space on the final (inferred) scales. Cached per series
-  // by its x then y array (series often share an x column) and checked against the display
-  // coordinates it ran on, so axis label/range edits and legend toggles reuse it while in-place
-  // edits of a $state coordinate array (same identity, new values) rerun it
-  type DensityEntry = {
-    bandwidth?: number
-    x: Float64Array
-    y: Float64Array
-    values: number[]
+  // point_density's KDE runs in display space on the final (inferred) scales. Kept per series
+  // slot with the display coordinates it ran on, so axis label/range edits and legend toggles
+  // reuse it while in-place edits of a $state coordinate array (same identity, new values)
+  // rerun it. The check reads every coordinate (~5 ms per 1M points, the KDE ~100 ms), which
+  // also subscribes this derived to those edits.
+  type DensityRun = { bandwidth?: number; x: Float64Array; y: Float64Array; values: number[] }
+  const density_runs: (DensityRun | undefined)[] = []
+  // A column's display coordinates: `ran` itself (no allocation) when it already holds them
+  const display_column = (
+    column: NumericColumn,
+    scale_type: ScaleType | undefined,
+    ran: Float64Array | undefined,
+  ): Float64Array => {
+    const shown = to_display(scale_type)
+    if (ran?.length === column.length) {
+      let idx = 0
+      while (idx < column.length && Object.is(shown(column[idx]), ran[idx])) idx++
+      if (idx === column.length) return ran
+    }
+    const out = new Float64Array(column.length)
+    for (let idx = 0; idx < column.length; idx++) out[idx] = shown(column[idx])
+    return out
   }
-  const density_cache = new WeakMap<object, WeakMap<object, DensityEntry>>()
-  const same_values = (left: Float64Array, right: Float64Array) =>
-    left.length === right.length && left.every((val, idx) => Object.is(val, right[idx]))
   const assigned_series = $derived.by(() => {
     if (!point_density) return axis_series
     const { bandwidth } = point_density === true ? {} : point_density
-    return axis_series.map((srs) => {
+    return axis_series.map((srs, series_idx) => {
       if (!srs || typeof srs !== `object` || srs.visible === false) return srs
+      let run = density_runs[series_idx]
       const x_scale = srs.x_axis === `x2` ? x2_scale_type : x_scale_type
       const y_scale = srs.y_axis === `y2` ? y2_scale_type : y_scale_type
-      // reading every coordinate also subscribes this derived to in-place edits
-      const x = Float64Array.from(srs.x, to_display(x_scale))
-      const y = Float64Array.from(srs.y, to_display(y_scale))
-      let by_y = density_cache.get(srs.x)
-      if (!by_y) density_cache.set(srs.x, (by_y = new WeakMap()))
-      let cached = by_y.get(srs.y)
-      const stale =
-        !cached ||
-        cached.bandwidth !== bandwidth ||
-        !same_values(cached.x, x) ||
-        !same_values(cached.y, y)
-      if (!cached || stale) {
-        cached = { bandwidth, x, y, values: Array.from(point_densities(x, y, bandwidth)) }
-        by_y.set(srs.y, cached)
+      const x = display_column(srs.x, x_scale, run?.x)
+      const y = display_column(srs.y, y_scale, run?.y)
+      if (run?.x !== x || run.y !== y || run.bandwidth !== bandwidth) {
+        run = { bandwidth, x, y, values: Array.from(point_densities(x, y, bandwidth)) }
+        density_runs[series_idx] = run
       }
-      return { ...srs, color_values: cached.values }
+      return { ...srs, color_values: run.values }
     })
   })
   // Time axes only differ in range nicing; their scales are linear over epoch milliseconds
@@ -1205,9 +1208,10 @@
   // === Canvas markers during a pan or zoom ===
   // A canvas slower than a frame keeps the bitmap of the view a gesture started from, moved
   // (scaled mid-zoom) and clipped to the plot, and repaints on release, a wheel's idle, or once
-  // the gesture uncovers more than its reach: REACH_PX_PER_PAINT_MS per ms a paint costs, so a
-  // drag of ~1 px/ms spends a quarter of its time repainting. Other changes mid-gesture show
-  // then too. Needs the one axis pair all marker series plot on, which the bitmap moves with.
+  // the gesture uncovers more than its reach: REACH_PX_PER_PAINT_MS per ms a repaint costs
+  // (building the batch plus painting it), so a drag of ~1 px/ms spends a quarter of its time
+  // repainting. Other changes mid-gesture show then too. Needs the one axis pair all marker
+  // series plot on, which the bitmap moves with.
   const SLOW_PAINT_MS = 16
   const REACH_PX_PER_PAINT_MS = 4
   const marker_axes = $derived.by(() => {
@@ -1223,11 +1227,13 @@
     width,
     height,
   }))
+  let build_ms = 0 // the last batch build's, not reactive like paint_ms
+  const repaint_ms = () => build_ms + marker_canvas.paint_ms
   const marker_anchor = create_pan_anchor(
     frame,
-    () => marker_canvas.paint_ms > SLOW_PAINT_MS && marker_axes !== null,
+    () => repaint_ms() > SLOW_PAINT_MS && marker_axes !== null,
     FACET_AXES,
-    { scalable: true, max_reach: () => REACH_PX_PER_PAINT_MS * marker_canvas.paint_ms },
+    { scalable: true, max_reach: () => REACH_PX_PER_PAINT_MS * repaint_ms() },
   )
   const no_markers = create_marker_batch(0)
   const marker_shift = $derived(marker_axes && marker_anchor.transform(...marker_axes))
@@ -1239,7 +1245,9 @@
   const canvas_markers = $derived.by((): MarkerBatch | null => {
     const { held, scales } = marker_anchor
     if (held && anchored_markers?.scales === scales) return anchored_markers.markers
+    const start = performance.now()
     const markers = build_canvas_markers(scales)
+    build_ms = performance.now() - start
     anchored_markers = { scales, markers }
     return markers
   })

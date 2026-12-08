@@ -162,28 +162,38 @@ export function point_densities(
   if (bandwidth !== undefined && !(bandwidth > 0 && bandwidth <= 1)) {
     throw new RangeError(`point_densities: bandwidth must be in (0, 1], got ${bandwidth}`)
   }
-  const out = new Float64Array(xs.length).fill(NaN)
-  const finite = Array.from({ length: xs.length }, (_, idx) => idx).filter(
-    (idx) => Number.isFinite(xs[idx]) && Number.isFinite(ys[idx]),
-  )
-  if (finite.length === 0) return out
+  // indexed loops throughout: callback array builders took ~half the time at 1M points
+  const n_points = xs.length
+  const out = new Float64Array(n_points).fill(NaN)
+  const finite_buf = new Uint32Array(n_points)
+  let n_finite = 0
+  for (let idx = 0; idx < n_points; idx++) {
+    if (Number.isFinite(xs[idx]) && Number.isFinite(ys[idx])) finite_buf[n_finite++] = idx
+  }
+  if (n_finite === 0) return out
+  const finite = finite_buf.subarray(0, n_finite) // indices of the points finite on both axes
   const max_px = POINT_DENSITY_PX - 1
-  const [px_xs, px_ys] = [xs, ys].map((vals) => {
-    const picked = finite.map((idx) => vals[idx])
+  // One axis in grid px, its core mapped onto [0, max_px], plus its std over the core only,
+  // so a few far outliers can't widen the kernel for the bulk
+  const to_px = (vals: ArrayLike<number>): { px: Float64Array; std: number } => {
+    const picked = Array.from<number>({ length: n_finite })
+    for (let rank = 0; rank < n_finite; rank++) picked[rank] = vals[finite[rank]]
     const [lo, hi] = [quantile_unordered(picked, 0.005), quantile_unordered(picked, 0.995)]
     const scale = max_px / (hi - lo || 1)
-    return Float64Array.from({ length: vals.length }, (_, idx) => (vals[idx] - lo) * scale)
-  })
-  // spread over the core only, so a few far outliers can't widen the kernel for the bulk
-  const std_px = (vals: Float64Array) => {
-    const core = finite.map((idx) => Math.min(Math.max(vals[idx], 0), max_px))
-    const mean = core.reduce((sum, val) => sum + val, 0) / core.length
-    return Math.sqrt(core.reduce((sum, val) => sum + (val - mean) ** 2, 0) / core.length)
+    const px = new Float64Array(n_points)
+    for (let idx = 0; idx < n_points; idx++) px[idx] = (vals[idx] - lo) * scale
+    const core = (rank: number) => Math.min(Math.max(px[finite[rank]], 0), max_px)
+    let [mean, variance] = [0, 0]
+    for (let rank = 0; rank < n_finite; rank++) mean += core(rank)
+    mean /= n_finite
+    for (let rank = 0; rank < n_finite; rank++) variance += (core(rank) - mean) ** 2
+    return { px, std: Math.sqrt(variance / n_finite) }
   }
+  const [{ px: px_xs, std: std_x }, { px: px_ys, std: std_y }] = [to_px(xs), to_px(ys)]
   const bandwidth_px = Math.max(
     1,
     bandwidth === undefined
-      ? ((std_px(px_xs) + std_px(px_ys)) / 2) * finite.length ** (-1 / 6)
+      ? ((std_x + std_y) / 2) * n_finite ** (-1 / 6)
       : bandwidth * max_px,
   )
   // density_grid's own padding replicates edge values in its blur, so it reads too high there
@@ -201,8 +211,10 @@ export function point_densities(
   const to_margin = (px: number) => Math.min(Math.max(px, -margin), max_px + margin)
   let max_density = 0
   for (const idx of finite) {
-    const [px_x, px_y] = [px_xs[idx], px_ys[idx]]
-    const [near_x, near_y] = [to_margin(px_x), to_margin(px_y)]
+    const px_x = px_xs[idx]
+    const px_y = px_ys[idx]
+    const near_x = to_margin(px_x)
+    const near_y = to_margin(px_y)
     const near = values[to_cell(near_x) + to_cell(near_y) * n_cols]
     const outside_sq = (px_x - near_x) ** 2 + (px_y - near_y) ** 2
     out[idx] = outside_sq

@@ -3,9 +3,9 @@ import {
   PARITY_METRICS,
   parity_overlays,
   parity_pairs,
-  with_badge_lines,
   with_parity,
 } from '#lib/plot/scatter/parity.ts'
+import type { ScaleType } from '#lib/plot/core/types.ts'
 import { describe, expect, test } from 'vite-plus/test'
 
 const pairs = { xs: [1, 2, 3, 4, 5, 6], ys: [1.1, 1.9, 3.2, 3.8, 5.3, 5.9] }
@@ -89,6 +89,12 @@ describe(`parity`, () => {
     expect(parity_overlays(noise, { fit_line: true }, {}).fit_label).not.toBeNull()
     // arcsinh axes have no straight-segment fit; no pairs, no badge lines
     expect(parity_overlays(pairs, { fit_line: true }, { x: `arcsinh` }).fit_label).toBeNull()
+    // y = x is a curve on mixed axes, which a straight diagonal would misdraw
+    const identity = (x: ScaleType, y: ScaleType) =>
+      parity_overlays(pairs, { fit_line: false }, { x, y }).ref_lines.length
+    expect(identity(`log`, `log`)).toBe(1)
+    expect(identity(`log`, `linear`)).toBe(0)
+    expect(identity({ type: `arcsinh`, threshold: 2 }, `arcsinh`)).toBe(0)
     const empty = parity_overlays({ xs: [], ys: [] }, { identity_line: false }, {})
     expect(empty).toEqual({ ref_lines: [], badge_lines: [], fit_label: null })
   })
@@ -139,12 +145,13 @@ describe(`parity`, () => {
     expect(in_badge.ref_lines.every((line) => line.annotation === undefined)).toBe(true)
   })
 
-  test(`with_badge_lines appends to text badges and leaves snippets alone`, () => {
-    expect(with_badge_lines(`Model A`, [`MAE = 1`])).toBe(`Model A\nMAE = 1`)
-    expect(with_badge_lines(undefined, [`MAE = 1`])).toBe(`MAE = 1`)
-    expect(with_badge_lines(undefined, [])).toBeUndefined()
+  test(`with_parity appends to text badges and leaves snippets alone`, () => {
+    const badge = (annotation: unknown, series = [{ x: [1], y: [2] }]) =>
+      with_parity(series, { metrics: [`MAE`] }, {}, { annotation: annotation as never })
+        .annotation
+    expect(badge(undefined)).toBe(`MAE = 1`)
+    expect(badge(undefined, [])).toBeUndefined() // no pairs, no metrics
     const snippet = () => {}
-    // oxlint-disable-next-line no-unnecessary-type-assertion -- a snippet stand-in
-    expect(with_badge_lines(snippet as never, [`MAE = 1`])).toBe(snippet)
+    expect(badge(snippet)).toBe(snippet)
   })
 })

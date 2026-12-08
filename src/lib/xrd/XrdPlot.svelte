@@ -13,20 +13,20 @@
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
-  import { getAbortSignal, untrack } from 'svelte'
+  import { untrack } from 'svelte'
   import type { TooltipProp } from '#lib/tooltip/index.ts'
   import * as file_io from '../io/index.ts'
   import { format_value } from '#lib/labels.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { html_to_text, to_error, value_key } from 'svelte-widgets/utils'
+  import { to_error, value_key } from 'svelte-widgets/utils'
   import { array_extent, array_max, type Vec2 } from '#lib/math.ts'
   import { BarPlot, ScatterPlot } from '#lib/plot/index.ts'
   import {
     structure_drop_zone,
     to_structure_entries,
-    type StructureEntry,
     type StructureInput,
   } from '#lib/plot/core/structure-input.ts'
+  import { create_structure_batch } from '#lib/plot/core/structure-batch.svelte.ts'
   import type { AnyStructure } from '#lib/structure/index.ts'
   import {
     compute_xrd_pattern_async,
@@ -148,69 +148,32 @@
   })
 
   // Patterns of `structures` per structure and the options they were computed with, so one
-  // more structure computes that one alone once the earlier ones are in (a change mid-compute
-  // restarts the batch). Results land together, so the plot never shows (or a static export
-  // captures) a partial overlay.
+  // more structure computes that one alone once the earlier ones are in (create_structure_batch
+  // lands batches whole and restarts one on a change mid-compute)
   const structure_patterns = new WeakMap<AnyStructure, Map<string, XrdPattern>>()
-  type ComputedEntry = PatternEntry & { structure: AnyStructure }
   const struct_entries = $derived(to_structure_entries(structures))
   const options_key = $derived(
     value_key({ wavelength: $state.snapshot(wavelength), radiation }),
   )
-  // the batch last landed, tagged with the request it answers
-  let computed = $state.raw<{
-    source?: StructureEntry[]
-    key?: string
-    entries: ComputedEntry[]
-    failures: string[]
-  }>({ entries: [], failures: [] })
-  // derived, not set in the effect, so it already reads true on the first paint
-  const computing = $derived(
-    struct_entries.length > 0 &&
-      (computed.source !== struct_entries || computed.key !== options_key),
-  )
   $effect(() => compute_xrd_pattern_async.mount()) // its idle worker ends with the last plot
-  $effect(() => {
-    const [source, key] = [struct_entries, options_key]
-    const [request_wavelength, request_radiation] = [$state.snapshot(wavelength), radiation]
-    // aborted once the structures or options change, dropping the outdated requests
-    const signal = getAbortSignal()
-    const requests = source.map(async ({ label, structure, color }) => {
-      try {
-        const by_key = structure_patterns.get(structure) ?? new Map<string, XrdPattern>()
-        const pattern =
-          by_key.get(key) ??
-          (await structure_xrd_pattern(
-            structure,
-            request_wavelength,
-            request_radiation,
-            signal,
-          ))
-        structure_patterns.set(structure, by_key.set(key, pattern))
-        return { label, pattern, structure, ...(color && { color }) }
-      } catch (exc) {
-        return `${html_to_text(label)}: ${to_error(exc).message}`
-      }
-    })
-    void Promise.all(requests).then((results) => {
-      if (signal.aborted) return
-      computed = {
-        source,
-        key,
-        entries: results.filter((result) => typeof result !== `string`),
-        failures: results.filter((result) => typeof result === `string`),
-      }
-    })
-  })
-  // While a new batch computes, patterns of other options or of delisted structures hide
-  const shown_computed = $derived.by(() => {
-    if (computed.key !== options_key) return []
-    const listed = new Set(struct_entries.map(({ structure }) => structure))
-    return computed.entries.filter(({ structure }) => listed.has(structure))
-  })
-  const structure_error = $derived(
-    computing ? undefined : computed.failures.join(`; `) || undefined,
+  const batch = create_structure_batch(
+    () => struct_entries,
+    async (structure, signal) => {
+      const [key, by_key] = [options_key, structure_patterns.get(structure) ?? new Map()]
+      const pattern: XrdPattern =
+        by_key.get(key) ??
+        (await structure_xrd_pattern(
+          structure,
+          $state.snapshot(wavelength),
+          radiation,
+          signal,
+        ))
+      structure_patterns.set(structure, by_key.set(key, pattern))
+      return pattern
+    },
+    () => options_key,
   )
+  const structure_error = $derived(batch.failures.join(`; `) || undefined)
 
   // Normalize various input shapes to a consistent array of { label, pattern, color }
   const pattern_entries = $derived.by<PatternEntry[]>(() => {
@@ -229,7 +192,11 @@
             )
     // Merge user-provided patterns with computed and dropped-on-the-fly entries. Only
     // profiles are thinned: every reflection of a stick pattern is a peak, labelled or not
-    return [...base_entries, ...shown_computed, ...dropped_entries].map((entry) => ({
+    return [
+      ...base_entries,
+      ...batch.results.map(({ label, color, data }) => ({ label, color, pattern: data })),
+      ...dropped_entries,
+    ].map((entry) => ({
       ...entry,
       pattern: is_profile(entry.pattern)
         ? decimate_pattern(entry.pattern, MAX_RENDERED_POINTS)
@@ -546,7 +513,7 @@
     {@attach drop_zone}
     role="region"
     aria-label="XRD drop zone"
-    aria-busy={computing}
+    aria-busy={batch.computing}
   >
     {#if error_msg}
       <StatusMessage bind:message={error_msg} type="error" dismissible />
@@ -556,7 +523,7 @@
       <StatusMessage
         message={loading
           ? loading_message
-          : computing
+          : batch.computing
             ? `Computing XRD patterns…`
             : allow_file_drop
               ? `Drag and drop structure files (.cif, .json, etc.) or XRD data files (.xy, .csv, .ras, .uxd, .gsas, .xrdml, .brml, .raw, + .gz) here`
@@ -569,7 +536,7 @@
   <div
     class="xrd-plot-container"
     style={`position: relative; ${rest.style ?? ``}`}
-    aria-busy={computing}
+    aria-busy={batch.computing}
   >
     <ViewerNotices>
       {#if error_msg}
