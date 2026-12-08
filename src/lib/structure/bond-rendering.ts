@@ -118,6 +118,9 @@ export class BondFrame {
   }
 }
 export type BondData = readonly BondPair[] | BondFrame
+// How bonds are colored: their two atoms' colors blended end to end or each on its own half,
+// or one custom color for all
+export type BondColorMode = `gradient` | `split` | `uniform`
 // Endpoint site indices and order of bond `idx`, read from a BondFrame's packed columns
 export const bond_site_1 = (bonds: BondData, idx: number): number =>
   bonds instanceof BondFrame ? bonds.columns.indices[idx * 2] : bonds[idx].site_idx_1

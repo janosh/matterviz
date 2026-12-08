@@ -16,7 +16,7 @@
   import type { AtomPropertyColors } from './atom-properties.ts'
   import Bond from './Bond.svelte'
   import { EllipsoidAtoms } from './ellipsoid-atoms.ts'
-  import type { BondData } from './bond-rendering.ts'
+  import type { BondColorMode, BondData } from './bond-rendering.ts'
   import { get_majority_element } from './bonding.ts'
   import InstancedAtoms from './InstancedAtoms.svelte'
   import { PartialAtoms } from './partial-atoms.ts'
@@ -43,6 +43,7 @@
     bonds,
     bond_color,
     bond_colors,
+    bond_color_mode,
     bond_thickness,
     bonds_capped,
     ambient_light,
@@ -63,9 +64,11 @@
     ghost_images: boolean // edit-atoms mode: image atoms ghost and take no pointer events
     atom_events: (atoms: RenderAtom[]) => HoverHandlers // pointer handlers for one mesh's records
     bonds: BondData
-    bond_color: string // fallback for sites without an element color
-    // per-bond color for both ends (e.g. by a bond property); undefined keeps the site gradient
+    // every bond's color in `uniform` bond_color_mode, else of sites without an element color
+    bond_color: string
+    // per-bond color for both ends (e.g. by a bond property); undefined keeps the site colors
     bond_colors?: (bonds: BondData, structure: AnyStructure) => readonly (string | undefined)[]
+    bond_color_mode: BondColorMode
     bond_thickness: number
     bonds_capped: boolean
     ambient_light: number
@@ -125,7 +128,7 @@
   // (never materialized from columns), whose species arrays coordinate-only edits such as drag
   // moves carry over
   let previous_bond_colors:
-    | { topology: object; appearance: string; colors: string[] }
+    | { topology: object; appearance: string; site_colors?: string[]; colors: string[] }
     | undefined
   const same_topology = (topology: object, previous: object): boolean =>
     topology === previous ||
@@ -133,7 +136,11 @@
       Array.isArray(previous) &&
       topology.length === previous.length &&
       topology.every((site: Site, idx) => site.species === previous[idx].species))
-  const bond_appearance = $derived(JSON.stringify([palette, bond_color]))
+  // Bond ends take the color their atom shows: its property color, else its element's. A
+  // single custom color is the fallback of a palette without colors.
+  const custom_bond_color = $derived(bond_color_mode === `uniform`)
+  const bond_palette = $derived(custom_bond_color ? {} : palette)
+  const bond_appearance = $derived(JSON.stringify([bond_palette, bond_color]))
   let bond_site_colors = $derived.by(() => {
     if (!structure || bonds.length === 0) return []
 
@@ -141,25 +148,32 @@
       snapshot_topologies.get(structure) ??
       (numeric_sites.has(structure) ? undefined : structure.sites)
     const appearance = bond_appearance
+    const site_colors = custom_bond_color ? undefined : property_colors?.colors
     const previous = previous_bond_colors
     if (
       topology &&
       previous?.appearance === appearance &&
+      previous.site_colors === site_colors &&
       same_topology(topology, previous.topology)
     )
       return previous.colors
 
     // Resolve once per site, not once per bond endpoint. Bond writes these values directly
     // into its persistent instance-color buffers without allocating per-cylinder objects.
-    const [element_colors, fallback_color] = [palette, bond_color]
+    const [element_colors, fallback_color] = [bond_palette, bond_color]
     const color_of = (element: ElementSymbol | null | undefined) =>
       (element && element_colors[element]) || fallback_color
     const element_of = site_elements(structure)
     const resolved_colors = Array.from(
       { length: site_count(structure) },
-      (_unused, site_idx) => color_of(element_of(site_idx)),
+      (_unused, site_idx) => site_colors?.[site_idx] || color_of(element_of(site_idx)),
     )
-    previous_bond_colors = topology && { topology, appearance, colors: resolved_colors }
+    previous_bond_colors = topology && {
+      topology,
+      appearance,
+      site_colors,
+      colors: resolved_colors,
+    }
     return resolved_colors
   })
 
@@ -242,6 +256,7 @@
     {bonds}
     site_colors={bond_site_colors}
     bond_colors={bond_override_colors}
+    split={bond_color_mode === `split`}
     thickness={bond_thickness}
     capped={bonds_capped}
     {ambient_light}

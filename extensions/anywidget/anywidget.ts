@@ -182,8 +182,8 @@ const hierarchy_drive = (keys: string): DrivenProp[] => [
 // rendering live here too: Structure forwards them to StructureScene via {...scene_props}, not
 // as top-level Structure props
 const scene_pick_keys = words(`atom_radius show_atoms same_size_atoms show_bonds bond_thickness
-  bond_color bonding_strategy vector_configs vector_scale vector_color vector_normalize
-  vector_uniform_thickness vector_origin_gap show_site_labels show_site_indices
+  bond_color bond_color_mode bonding_strategy vector_configs vector_scale vector_color
+  vector_normalize vector_uniform_thickness vector_origin_gap show_site_labels show_site_indices
   cell_edge_opacity cell_surface_opacity cell_edge_color cell_surface_color cell_edge_width
   show_cell_vectors`)
 // All scene traits (deps for the reactive scene_props derived prop); auto_rotate and gizmo

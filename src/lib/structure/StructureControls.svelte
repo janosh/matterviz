@@ -457,7 +457,14 @@
       ...row(`aromatic_display`, `Aromatic`),
       when: () => Boolean(scene_value(`auto_bond_order`)),
     },
-    row(`bond_color`, `Color`),
+    {
+      ...row(`bond_color_mode`, `Color`),
+      pair: {
+        key: `bond_color`,
+        label: `Bond color`,
+        when: () => scene_value(`bond_color_mode`) === `uniform`,
+      },
+    },
     row(`bond_thickness`, `Thickness`, 0.01),
   ]
   const polyhedra_rows: Row[] = [
@@ -556,6 +563,7 @@
     cell_type: `Transform the displayed structure to its original, conventional, or primitive cell`,
     multi_view: `Show synchronized structure views from multiple directions`,
     polyhedra_centers: `Elements used as centers when constructing coordination polyhedra`,
+    bond_color: SETTINGS_CONFIG.structure.bond_color_mode.description, // the row is the mode's
     polyhedra_color: `Color mode and optional uniform color for coordination polyhedra`,
     site_label_bg_hex: `Background color behind atom labels`,
     site_label_bg_opacity: `Opacity of the background behind atom labels`,
@@ -1168,7 +1176,7 @@
         <ColorInput
           {...setting_row(key)}
           {label}
-          value={as_hex_color(
+          value={css_color_to_hex(
             row_value(current) as string | undefined,
             as_hex_color(String(schema.value), theme_text_hex),
           )}
@@ -1176,29 +1184,37 @@
           on_commit={set}
         />
       {:else}
-        <label {...setting_row(pair?.key ?? key)}>
+        <!-- a paired row holds a ColorInput fieldset, which a label must not contain -->
+        <svelte:element
+          this={pair ? `div` : `label`}
+          class={pair && `setting`}
+          {...setting_row(pair?.key ?? key)}
+        >
           <span>{label}</span>
           <span class="ctrl-pair">
             {#if schema.enum}
-              <select bind:value={() => row_value(current), set}>
+              <select aria-label={pair && label} bind:value={() => row_value(current), set}>
                 {@render enum_options(key)}
               </select>
             {:else}
-              <input type="checkbox" bind:checked={() => Boolean(row_value(current)), set} />
+              <input
+                type="checkbox"
+                aria-label={pair && label}
+                bind:checked={() => Boolean(row_value(current)), set}
+              />
             {/if}
             {#if pair?.when()}
-              <input
-                class="swatch"
-                type="color"
-                aria-label={pair.label}
-                bind:value={
-                  () => scene_value(pair.key) as string,
-                  (value) => update_scene({ [pair.key]: value })
-                }
+              <ColorInput
+                value={css_color_to_hex(
+                  scene_value(pair.key) as string | undefined,
+                  `#000000`,
+                )}
+                labels={{ picker: pair.label, hex: `${pair.label} hex` }}
+                on_commit={(value) => update_scene({ [pair.key]: value })}
               />
             {/if}
           </span>
-        </label>
+        </svelte:element>
       {/if}
     {/if}
   {/each}
@@ -2034,6 +2050,10 @@
     select {
       flex: 1;
       min-width: 0;
+    }
+    /* the row's label already names a paired ColorInput */
+    :global(legend) {
+      display: none;
     }
   }
   .axis-inputs {

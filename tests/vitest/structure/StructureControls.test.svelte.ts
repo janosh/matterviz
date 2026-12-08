@@ -277,7 +277,9 @@ describe(`StructureControls schema rows`, () => {
       scene_props: {
         show_site_labels: true,
         auto_bond_order: true,
+        bond_color_mode: `uniform` as const,
         polyhedra_color_mode: `uniform` as const,
+        polyhedra_color: `red`,
         polyhedra_neighbor_mode: `bonded` as const,
         bond_thickness: 0.2,
         cell_edge_color: `#123456`,
@@ -334,12 +336,14 @@ describe(`StructureControls schema rows`, () => {
       const swatch = row_of(key).querySelector<HTMLInputElement>(`input[type="color"]`)
       expect(swatch?.value, key).toBe(expected)
     }
-    // uniform polyhedra color mode pairs the mode select with its color swatch in ONE row
+    // uniform polyhedra and bond color modes pair the mode select with its color swatch in
+    // ONE row
+    expect(row_of(`bond_color`).querySelector(`select`)?.value).toBe(`uniform`)
     const polyhedra_color_row = row_of(`polyhedra_color`)
     expect(polyhedra_color_row.querySelector(`select`)?.value).toBe(`uniform`)
     const polyhedra_swatch =
       polyhedra_color_row.querySelector<HTMLInputElement>(`input[type="color"]`)
-    expect(polyhedra_swatch?.value).toBe(DEFAULTS.structure.polyhedra_color)
+    expect(polyhedra_swatch?.value).toBe(`#ff0000`) // a CSS color name shows as drawn
     // the row's label names its select, so the swatch carries its own name
     expect(polyhedra_swatch?.getAttribute(`aria-label`)).toBe(`Polyhedra color`)
 
@@ -384,7 +388,11 @@ describe(`StructureControls schema rows`, () => {
     for (const key of [`show_image_atoms`, `keep_molecules_whole`])
       expect(Object.hasOwn(state.scene_props, key), key).toBe(false)
 
-    // conditional rows follow their gate
+    // conditional rows follow their gate: the bond swatch only shows for a custom color
+    await choose(`bond_color`, `split`)
+    expect(state.scene_props.bond_color_mode).toBe(`split`)
+    expect(row_of(`bond_color`).querySelector(`input[type="color"]`)).toBeNull()
+    expect(polyhedra_color_row.querySelector(`input[type="color"]`)).not.toBeNull()
     state.scene_props.auto_bond_order = false
     await tick()
     expect(target.querySelector(`[data-key="aromatic_display"]`)).toBeNull()
@@ -450,7 +458,11 @@ describe(`StructureControls schema rows`, () => {
     ])
 
     expect_labelled_settings_grid(target)
-    for (const key of [`show_site_labels`, `bond_color`] as const) {
+    // a paired row is tagged with its swatch's key and described by its mode select
+    for (const [key, setting] of [
+      [`show_site_labels`, `show_site_labels`],
+      [`bond_color`, `bond_color_mode`],
+    ] as const) {
       const label = query(target, `[data-key="${key}"]`).firstElementChild
       if (!label) throw new Error(`${key} label is missing`)
       label.dispatchEvent(new PointerEvent(`pointerover`, { bubbles: true }))
@@ -458,7 +470,7 @@ describe(`StructureControls schema rows`, () => {
         const tooltip = document.querySelector(
           `[id="${label.getAttribute(`aria-describedby`)}"]`,
         )
-        expect(tooltip?.textContent).toBe(SETTINGS_CONFIG.structure[key].description)
+        expect(tooltip?.textContent).toBe(SETTINGS_CONFIG.structure[setting].description)
       })
       label.dispatchEvent(new PointerEvent(`pointerout`, { bubbles: true }))
     }
