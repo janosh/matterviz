@@ -110,7 +110,7 @@
   import { scaleLinear } from 'd3-scale'
   import type { ComponentProps, Snippet } from 'svelte'
   import { getAbortSignal, tick as flush_updates, untrack } from 'svelte'
-  import { tooltip, viewer_keydown } from 'svelte-widgets/attachments'
+  import { focus_within, tooltip, viewer_keydown } from 'svelte-widgets/attachments'
   import { SvelteSet } from 'svelte/reactivity'
   import {
     type ParseProgress,
@@ -1414,7 +1414,7 @@
       select_display_mode(DISPLAY_MODES[next].mode)
       shortcut_flash.show(`view`)
       // A mode change may unmount the focused plot/structure; keep subsequent shortcuts here.
-      if (root?.contains(root.ownerDocument.activeElement)) root.focus({ preventScroll: true })
+      if (root && focus_within(root)) root.focus({ preventScroll: true })
       return true
     }
     // `f` is owned by FullscreenButton; panes dismiss themselves via ViewerPane. Escape

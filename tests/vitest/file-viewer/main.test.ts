@@ -607,7 +607,7 @@ describe(`create_display trajectory display options`, () => {
     const defaults = {
       plot: { display: { x_grid: false } },
       scatter: { point: { size: 7 }, line: { width: 4 }, symbol_type: `Square` },
-      histogram: { bin_count: 12, mode: `single` },
+      histogram: { mode: `single` },
     }
     with_defaults(defaults, () => {
       create_display(make_container(), trajectory_result())
@@ -624,7 +624,9 @@ describe(`create_display trajectory display options`, () => {
       })
       expect(scatter_props).not.toHaveProperty(`symbol_type`)
       expect(scatter_props.styles.line).toMatchObject({ width: 4 })
-      expect(histogram_props).toMatchObject({ bins: 12, mode: `single`, normalize: `count` })
+      expect(histogram_props).toMatchObject({ mode: `single`, normalize: `count` })
+      // no bin count setting: Histogram picks NumPy's 'auto' count per data set
+      expect(histogram_props).not.toHaveProperty(`bins`)
       expect(histogram_props.display).toMatchObject({ x_grid: false })
       for (const stale of [`markers`, `point_size`, `line_width`, `show_grid`, `bin_count`]) {
         expect(scatter_props).not.toHaveProperty(stale)

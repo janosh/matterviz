@@ -5,7 +5,9 @@ import {
   level_densities,
   mass_thresholds,
   multipolygon_path,
+  point_densities,
 } from '#lib/plot/core/density-contours.ts'
+import { quantile_unordered } from '#lib/math.ts'
 import { contourDensity, contours } from 'd3-contour'
 import { describe, expect, test } from 'vite-plus/test'
 
@@ -313,4 +315,101 @@ test(`multipolygon_path closes every ring and rounds coordinates`, () => {
     `M0,0L10.12,0L10.12,10L0,0ZM2,2L2,4.57L4,4L2,2Z`,
   )
   expect(multipolygon_path({ coordinates: [] })).toBe(``)
+})
+
+describe(`point_densities`, () => {
+  // Exact isotropic Gaussian KDE in the same frame: each axis' 0.5-99.5th percentiles over
+  // 255 px, points beyond it where they are
+  const exact_relative_kde = (xs: number[], ys: number[], bandwidth: number) => {
+    const norm = (vals: number[]) => {
+      const [lo, hi] = [0.005, 0.995].map((frac) => quantile_unordered([...vals], frac))
+      return vals.map((val) => ((val - lo) / (hi - lo)) * 255)
+    }
+    const [px_xs, px_ys] = [norm(xs), norm(ys)]
+    const bw_px = bandwidth * 255
+    const kde = px_xs.map((px_x, idx) =>
+      px_xs.reduce(
+        (sum, other_x, jdx) =>
+          sum +
+          Math.exp(
+            -((px_x - other_x) ** 2 + (px_ys[idx] - px_ys[jdx]) ** 2) / (2 * bw_px ** 2),
+          ),
+        0,
+      ),
+    )
+    const max_kde = Math.max(...kde)
+    return kde.map((val) => val / max_kde)
+  }
+
+  // Measured max |grid - exact| 0.031 and 0.025: box blurs and nearest-cell sampling
+  test.each([0.03, 0.08])(`tracks the exact KDE within 0.04 at bandwidth %f`, (bandwidth) => {
+    const [dense, sparse] = [
+      gaussian_cloud(400, [0, 0], 1, 1),
+      gaussian_cloud(100, [4, 3], 2, 2),
+    ]
+    const [xs, ys] = [
+      [...dense.xs, ...sparse.xs],
+      [...dense.ys, ...sparse.ys],
+    ]
+    const grid = point_densities(xs, ys, bandwidth)
+    const exact = exact_relative_kde(xs, ys, bandwidth)
+    expect(Math.max(...exact.map((val, idx) => Math.abs(val - grid[idx])))).toBeLessThan(0.04)
+    expect(Math.max(...grid)).toBe(1)
+  })
+
+  test(`a far outlier leaves the bulk's densities intact`, () => {
+    const { xs, ys } = gaussian_cloud(3000, [0, 0], 1, 5)
+    const clean = point_densities(xs, ys)
+    const with_outlier = point_densities([...xs, 1000], [...ys, 1000])
+    // measured 0.012 (spanning the outlier squeezed the bulk into a few cells: up to 0.98)
+    const max_diff = Math.max(...clean.map((val, idx) => Math.abs(val - with_outlier[idx])))
+    expect(max_diff).toBeLessThan(0.03)
+  })
+
+  // Clamping points past the core onto its edge piled the tails into a dense rim: measured
+  // 0.07 for |x| > 3.5 on a normal cloud (exact 0.001) and 0.36 for a far outlier cluster
+  test(`tails and far outliers stay sparse but positive`, () => {
+    const { xs, ys } = gaussian_cloud(20_000, [0, 0], 1, 7)
+    const tail_xs = [...xs, ...Array.from({ length: 30 }, (_, idx) => 1000 + idx)]
+    const tail_ys = [...ys, ...Array.from({ length: 30 }, (_, idx) => 1000 + idx)]
+    const densities = point_densities(tail_xs, tail_ys)
+    const tails = xs.flatMap((x_val, idx) =>
+      Math.hypot(x_val, ys[idx]) > 3.5 ? [densities[idx]] : [],
+    )
+    expect(tails.length).toBeGreaterThan(20)
+    expect(Math.max(...tails)).toBeLessThan(0.02)
+    const outliers = densities.subarray(xs.length)
+    expect(Math.max(...outliers)).toBeLessThan(0.01)
+    expect(Math.min(...outliers)).toBeGreaterThan(0)
+  })
+
+  test(`default Scott bandwidth ranks the dense cloud above the sparse one`, () => {
+    const [dense, sparse] = [
+      gaussian_cloud(400, [0, 0], 1, 3),
+      gaussian_cloud(50, [6, 6], 3, 4),
+    ]
+    const densities = point_densities([...dense.xs, ...sparse.xs], [...dense.ys, ...sparse.ys])
+    const mean = (vals: Float64Array) => vals.reduce((sum, val) => sum + val, 0) / vals.length
+    expect(mean(densities.subarray(0, 400))).toBeGreaterThan(5 * mean(densities.subarray(400)))
+  })
+
+  test.each([
+    [
+      [1, 1, 1],
+      [2, 2, 2],
+      [1, 1, 1],
+    ],
+    [
+      [1, Number.NaN, 3],
+      [1, 2, Infinity],
+      [1, Number.NaN, Number.NaN],
+    ],
+    [[], [], []],
+  ])(`edge case xs=%j ys=%j`, (xs, ys, expected) => {
+    expect([...point_densities(xs, ys)]).toEqual(expected)
+  })
+
+  test.each([0, -0.1, 1.5, Number.NaN])(`rejects bandwidth %f`, (bandwidth) => {
+    expect(() => point_densities([1, 2], [1, 2], bandwidth)).toThrow(`must be in (0, 1]`)
+  })
 })

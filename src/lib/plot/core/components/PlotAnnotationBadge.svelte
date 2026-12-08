@@ -43,7 +43,11 @@
     white-space: pre-line;
     padding: 3pt 6pt;
     border-radius: 4pt;
-    background: color-mix(in srgb, var(--plot-legend-bg-color, Canvas) 85%, transparent);
+    /* a light tint off the page background, so the box reads on a plot sharing its color */
+    background: var(
+      --plot-annotation-bg,
+      color-mix(in srgb, var(--text-color, CanvasText) 6%, var(--page-bg, Canvas))
+    );
     font-size: var(--plot-annotation-font-size, 0.9em);
   }
 </style>

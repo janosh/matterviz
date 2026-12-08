@@ -143,6 +143,77 @@ export function level_densities(
   return mass_thresholds(grid.values, fractions).map((value) => value / grid.cell_size ** 2)
 }
 
+// Gaussian KDE at each point relative to the densest point (1), gridded over the points' core
+// extent (0.5-99.5th percentiles, so far outliers can't squeeze the bulk into a few cells) with
+// each axis' span mapped to POINT_DENSITY_PX cells, plus a margin of up to 3 kernel stds
+// (half the core at most). Points beyond the margin take its edge value with the Gaussian
+// falloff of their extra distance, plus their own mass (positive, for log color scales).
+// `bandwidth` is the kernel std as a fraction of each span, in (0, 1]; by default Scott's rule,
+// n^(-1/6) standard deviations averaged over both axes. Kernels narrower than a cell widen to
+// one, below which the grid's bilinear splat distorts. Non-finite points get NaN. Within
+// ~0.04 of the peak of an exact KDE (box blurs, nearest-cell sampling), so sparse tails can be
+// off by half their own value: fine on a linear color scale, coarse on a log one.
+const POINT_DENSITY_PX = 256
+export function point_densities(
+  xs: ArrayLike<number>,
+  ys: ArrayLike<number>,
+  bandwidth?: number,
+): Float64Array {
+  if (bandwidth !== undefined && !(bandwidth > 0 && bandwidth <= 1)) {
+    throw new RangeError(`point_densities: bandwidth must be in (0, 1], got ${bandwidth}`)
+  }
+  const out = new Float64Array(xs.length).fill(NaN)
+  const finite = Array.from({ length: xs.length }, (_, idx) => idx).filter(
+    (idx) => Number.isFinite(xs[idx]) && Number.isFinite(ys[idx]),
+  )
+  if (finite.length === 0) return out
+  const max_px = POINT_DENSITY_PX - 1
+  const [px_xs, px_ys] = [xs, ys].map((vals) => {
+    const picked = finite.map((idx) => vals[idx])
+    const [lo, hi] = [quantile_unordered(picked, 0.005), quantile_unordered(picked, 0.995)]
+    const scale = max_px / (hi - lo || 1)
+    return Float64Array.from({ length: vals.length }, (_, idx) => (vals[idx] - lo) * scale)
+  })
+  // spread over the core only, so a few far outliers can't widen the kernel for the bulk
+  const std_px = (vals: Float64Array) => {
+    const core = finite.map((idx) => Math.min(Math.max(vals[idx], 0), max_px))
+    const mean = core.reduce((sum, val) => sum + val, 0) / core.length
+    return Math.sqrt(core.reduce((sum, val) => sum + (val - mean) ** 2, 0) / core.length)
+  }
+  const bandwidth_px = Math.max(
+    1,
+    bandwidth === undefined
+      ? ((std_px(px_xs) + std_px(px_ys)) / 2) * finite.length ** (-1 / 6)
+      : bandwidth * max_px,
+  )
+  // density_grid's own padding replicates edge values in its blur, so it reads too high there
+  const margin = Math.min(3 * bandwidth_px, POINT_DENSITY_PX / 2)
+  const size = POINT_DENSITY_PX + 2 * margin
+  const { values, n_cols, offset } = density_grid(px_xs, px_ys, {
+    width: size,
+    height: size,
+    bandwidth: bandwidth_px,
+    cell_size: 1,
+    origin: [-margin, -margin],
+  })
+  const lone_point = 1 / (2 * Math.PI * bandwidth_px ** 2) // the blurred peak of unit mass
+  const to_cell = (px: number) => Math.floor(px + margin + offset)
+  const to_margin = (px: number) => Math.min(Math.max(px, -margin), max_px + margin)
+  let max_density = 0
+  for (const idx of finite) {
+    const [px_x, px_y] = [px_xs[idx], px_ys[idx]]
+    const [near_x, near_y] = [to_margin(px_x), to_margin(px_y)]
+    const near = values[to_cell(near_x) + to_cell(near_y) * n_cols]
+    const outside_sq = (px_x - near_x) ** 2 + (px_y - near_y) ** 2
+    out[idx] = outside_sq
+      ? near * Math.exp(-outside_sq / (2 * bandwidth_px ** 2)) + lone_point
+      : near
+    max_density = Math.max(max_density, out[idx])
+  }
+  for (const idx of finite) out[idx] /= max_density
+  return out
+}
+
 // GeoJSON MultiPolygon -> SVG path with every coordinate mapped through `to_px` and rounded
 // to 0.01 px. Holes keep d3's opposite winding, so the default nonzero fill cuts them out.
 export function multipolygon_path(

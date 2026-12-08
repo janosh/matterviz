@@ -1043,9 +1043,11 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
 
 // === Pan anchor ===
 // A pan only translates the plot, so mid-pan marks keep the projection of the view it started
-// from (`scales`) and are shifted by `transform` instead of re-rendered. Marks cropped to the
-// view keep `reach` px past each side along `cropped_axes` and re-anchor once the pan travels
-// that far. Call during component init.
+// from (`scales`) and are moved by `transform` instead of re-rendered. Marks cropped to the
+// view keep `reach` px past each side along `cropped_axes` and re-anchor once the pan uncovers
+// more than that. `scalable` marks (a bitmap) also follow a zoom or resize, scaled until it
+// passes 2x either way; others re-anchor on any. `max_reach` (px) caps the reach, for marks
+// that pay a repaint per re-anchor but none per frame. Call during component init.
 export function create_pan_anchor(
   frame: Pick<
     CartesianFrame,
@@ -1053,51 +1055,85 @@ export function create_pan_anchor(
   >,
   enabled: () => boolean,
   cropped_axes: readonly FacetAxis[],
+  { scalable = false, max_reach }: { scalable?: boolean; max_reach?: () => number } = {},
 ) {
   type Anchor = Pick<CartesianFrame, `scales` | `px_per_unit` | `pad`>
+  // live px = scale * anchor px + offset along one axis
+  type AxisMap = { scale: number; offset: number }
   let anchor: Anchor | null = null
   const view = $derived.by(() => {
     const { scales, px_per_unit, pad } = frame
-    // the view at rest is the anchor a pan starts from
+    // the view at rest is the anchor a gesture starts from, also when a wheel's first notch
+    // moves the view in the flush that starts it
+    if (!frame.pan_zoom.is_panning) anchor = { scales, px_per_unit, pad }
     if (!frame.pan_zoom.is_panning || !enabled()) {
-      anchor = enabled() ? { scales, px_per_unit, pad } : null
-      return { scales, reach: { x: 0, y: 0 }, shift: null }
+      return { scales, reach: { x: 0, y: 0 }, maps: null }
     }
-    // px the live scale puts the anchor's view origin at, relative to where the anchor did
-    const shift_of = (from: Anchor, axis: FacetAxis) =>
-      scales[axis](from.scales[axis].domain()[0]) - from.scales[axis].range()[0]
-    const reach = { x: frame.chart_width, y: frame.chart_height }
+    const map_of = (from: Anchor, axis: FacetAxis): AxisMap => {
+      const [dom_lo, dom_hi] = from.scales[axis].domain()
+      const [px_lo, px_hi] = from.scales[axis].range()
+      const live_lo = scales[axis](dom_lo)
+      const ratio = (scales[axis](dom_hi) - live_lo) / (px_hi - px_lo)
+      // a pan's ratio is 1 up to float dust, which must not turn its translate into a matrix
+      const scale = scalable && Math.abs(ratio - 1) > 1e-9 ? ratio : 1
+      return { scale, offset: live_lo - scale * px_lo }
+    }
+    const cap = max_reach?.() ?? Infinity
+    const reach = { x: Math.min(frame.chart_width, cap), y: Math.min(frame.chart_height, cap) }
+    // px of the live view the anchor's no longer covers on either side, within its reach,
+    // and within 2x of its zoom. An axis without a finite projection (a derived x2's) has no
+    // marks to move.
+    const holds = (from: Anchor, axis: FacetAxis): boolean => {
+      const { scale, offset } = map_of(from, axis)
+      if (!Number.isFinite(scale) || !Number.isFinite(offset)) return true
+      const [ends, live] = [from.scales[axis].range(), scales[axis].range()]
+      const [lo, hi] = ends
+        .map((px) => scale * px + offset)
+        .toSorted((px_a, px_b) => px_a - px_b)
+      const uncovered = Math.max(lo - Math.min(...live), Math.max(...live) - hi, 0)
+      const within_zoom = scale >= 0.5 && scale <= 2
+      return within_zoom && uncovered <= reach[axis.startsWith(`x`) ? `x` : `y`]
+    }
     const prev = anchor
     const valid =
-      prev?.px_per_unit === px_per_unit &&
-      prev.pad === pad &&
-      cropped_axes.every(
-        (axis) => Math.abs(shift_of(prev, axis)) <= reach[axis.startsWith(`x`) ? `x` : `y`],
-      )
+      prev !== null &&
+      (scalable || (prev.px_per_unit === px_per_unit && prev.pad === pad)) &&
+      cropped_axes.every((axis) => holds(prev, axis))
     const current = valid ? prev : (anchor = { scales, px_per_unit, pad })
-    const shift = Object.fromEntries(
-      FACET_AXES.map((axis) => [axis, shift_of(current, axis)]),
-    ) as Record<FacetAxis, number>
-    return { scales: current.scales, reach, shift }
+    const maps = Object.fromEntries(
+      FACET_AXES.map((axis) => [axis, map_of(current, axis)]),
+    ) as Record<FacetAxis, AxisMap>
+    return { scales: current.scales, reach, maps }
   })
   // Apart, so that consumers re-run only when the anchor moves, not with the shift per frame
   const scales = $derived(view.scales)
   const reach_x = $derived(view.reach.x)
   const reach_y = $derived(view.reach.y)
   const reach = $derived({ x: reach_x, y: reach_y })
+  const held = $derived(view.maps !== null)
   return {
     get scales() {
       return scales
     },
+    // whether marks keep the anchor's projection (mid-pan), else they follow the live view
+    get held() {
+      return held
+    },
     get reach() {
       return reach
     },
-    // SVG transform of marks drawn on these axes (none unless anchored mid-pan)
+    // SVG transform of marks drawn on these axes (none unless anchored mid-pan): a translate,
+    // or for scalable marks mid-zoom a matrix
     transform: (x_axis: `x` | `x2`, y_axis: `y` | `y2`): string | undefined => {
-      const { shift } = view
-      if (!shift) return undefined
-      const [shift_x, shift_y] = [shift[x_axis], shift[y_axis]]
-      return shift_x || shift_y ? `translate(${shift_x} ${shift_y})` : undefined
+      const { maps } = view
+      if (!maps) return undefined
+      const [map_x, map_y] = [maps[x_axis], maps[y_axis]]
+      if (map_x.scale !== 1 || map_y.scale !== 1) {
+        return `matrix(${map_x.scale} 0 0 ${map_y.scale} ${map_x.offset} ${map_y.offset})`
+      }
+      return map_x.offset || map_y.offset
+        ? `translate(${map_x.offset} ${map_y.offset})`
+        : undefined
     },
   }
 }

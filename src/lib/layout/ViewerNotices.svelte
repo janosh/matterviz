@@ -29,6 +29,11 @@
     /* descendant, not child: each card sits in StatusMessage's display: contents live region */
     :global(.status-message) {
       pointer-events: auto;
+      /* StatusMessage's 10% tint over transparent lets dense content (sunburst arcs, atoms)
+      show through the text; floating cards mix the tint into an opaque page background */
+      &:is(:global(.error, .success, .warning)) {
+        background: color-mix(in srgb, var(--message-color) 10%, var(--page-bg, Canvas));
+      }
     }
   }
 </style>

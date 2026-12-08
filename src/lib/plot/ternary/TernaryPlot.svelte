@@ -598,7 +598,7 @@
             {width}
             {height}
             pointer-events="none"
-            {@attach marker_canvas}
+            {@attach marker_canvas.attach}
           ></foreignObject>
         {/if}
 

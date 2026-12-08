@@ -24,7 +24,7 @@
     is_modifier_chord,
     shortcut_attrs,
   } from 'svelte-widgets/shortcuts'
-  import { tooltip } from 'svelte-widgets/attachments'
+  import { event_origin, tooltip } from 'svelte-widgets/attachments'
   import { SHORTCUTS } from '#lib/shortcuts.ts'
   import type { ComponentProps } from 'svelte'
   import type { Attachment } from 'svelte/attachments'
@@ -424,7 +424,9 @@
         window,
         `keydown`,
         (event) => {
-          const { key, target, shiftKey, defaultPrevented, isComposing } = event
+          const { key, shiftKey, defaultPrevented, isComposing } = event
+          // the key's origin: in a shadow root (a notebook widget) `target` is the host
+          const target = event_origin(event)
           const step = step_keys[key]
           if (!step || !shiftKey || defaultPrevented || isComposing) return
           if (is_modifier_chord(event) || is_editable_event_target(target)) return

@@ -9,7 +9,12 @@ import type { Rect, Sides } from '#lib/plot/core/layout.ts'
 import { type LineCurve, type ScaleType, get_scale_type_name } from '#lib/plot/core/types.ts'
 import type { TooltipProp } from '#lib/tooltip/index.ts'
 import { gaussian_kde } from '#lib/plot/box/kde.ts'
-import { bin_transform, bin_values, normalize_counts } from '#lib/plot/histogram/histogram.ts'
+import {
+  bin_transform,
+  bin_values,
+  type HistogramBins,
+  normalize_counts,
+} from '#lib/plot/histogram/histogram.ts'
 import type { Snippet } from 'svelte'
 import type { ClassValue } from 'svelte/elements'
 
@@ -48,7 +53,7 @@ export interface MarginalConfig {
   gap?: number // gap between strip and plot decorations in px (default 6)
   placement?: MarginalPlacement // default `auto`
   axis?: MarginalAxisBinding // bind to a secondary axis (default primary for the side)
-  bins?: number // histogram bin count (default 60)
+  bins?: HistogramBins // histogram bin count (default 60) or explicit ascending edges
   bandwidth?: number | `silverman` | `scott` // kde bandwidth (default `silverman`)
   normalize?: MarginalNormalize // histogram normalization (default `count`)
   per_series?: boolean // one curve per series, overlaid (default true) vs merged into one
@@ -84,7 +89,7 @@ export type ResolvedMarginalConfig = MarginalConfig & {
   gap: number
   placement: MarginalPlacement
   per_series: boolean
-  bins: number
+  bins: HistogramBins
   bandwidth: number | `silverman` | `scott`
   stroke_width: number
   opacity: number
@@ -384,51 +389,55 @@ const to_config = (
   return input
 }
 
-// Merge a user side-input over the plot's default side-input into a resolved config (or null).
-// tooltip_off: the host plot's tooltip={false}, inherited unless the strip sets its own tooltip
+// Merge a user side-input over the plot's default side-input over what every side inherits from
+// the host plot into a resolved config (or null)
 const resolve_side = (
   user_input: MarginalSideInput | undefined,
   default_input: MarginalSideInput | undefined,
-  tooltip_off: boolean,
+  inherited: MarginalConfig,
 ): ResolvedMarginalConfig | null => {
   const user = to_config(user_input)
   if (user === false) return null // explicit disable wins over any default
   const base = to_config(default_input)
   const base_cfg = base === false ? undefined : base
   if (user === undefined && base_cfg === undefined) return null // side inactive
-  const inherited = tooltip_off ? { tooltip: false as const } : {}
   return { ...MARGINAL_DEFAULTS, ...inherited, ...base_cfg, ...user }
 }
+
+// What a host plot's strips inherit from its `tooltip` prop: false silences them
+export const tooltip_inherited = (tooltip: unknown): MarginalConfig =>
+  tooltip === false ? { tooltip: false } : {}
 
 // Expand the `marginals` prop into per-side resolved configs over the plot's `default_sides`:
 // `true` enables exactly those; a type string applies that type on them (or top+right if
 // none); a per-side map enables ONLY the listed sides, merged over their defaults.
-// tooltip_off (the plot's tooltip={false}) silences strips that don't set their own tooltip.
+// `inherited` holds what every side takes from the host unless its default or the user sets it:
+// the plot's tooltip={false} silencing strips, a Histogram's bins so strips match its bars.
 export function normalize_marginals(
   prop: MarginalsProp | undefined,
   default_sides: Partial<Record<MarginalSide, MarginalSideInput>> = {},
-  tooltip_off = false,
+  inherited: MarginalConfig = {},
 ): ResolvedMarginals {
   const result: ResolvedMarginals = { top: null, bottom: null, left: null, right: null }
   if (prop == null || prop === false) return result
 
   if (prop === true) {
     for (const side of MARGINAL_SIDES)
-      result[side] = resolve_side(undefined, default_sides[side], tooltip_off)
+      result[side] = resolve_side(undefined, default_sides[side], inherited)
     return result
   }
   if (typeof prop === `string`) {
     const sides =
       Object.keys(default_sides).length > 0 ? default_sides : { top: true, right: true }
     for (const side of MARGINAL_SIDES) {
-      if (side in sides) result[side] = resolve_side(prop, default_sides[side], tooltip_off)
+      if (side in sides) result[side] = resolve_side(prop, default_sides[side], inherited)
     }
     return result
   }
   // Explicit per-side map: only sides the user names become active
   for (const side of MARGINAL_SIDES) {
     if (prop[side] !== undefined)
-      result[side] = resolve_side(prop[side], default_sides[side], tooltip_off)
+      result[side] = resolve_side(prop[side], default_sides[side], inherited)
   }
   return result
 }
@@ -663,8 +672,14 @@ export function compute_marginal_curve(
   positional_range: Vec2,
   scale_type: ScaleType,
 ): MarginalCurve {
-  // Ascending range: clean_pairs and the kde grid assume lower <= upper (inverted axes don't)
-  const range = range_bounds(positional_range)
+  // Ascending range: clean_pairs and the kde grid assume lower <= upper (inverted axes don't).
+  // Explicit edges count what lies inside them whatever the view, like the bars they mirror,
+  // so a partly visible boundary bin keeps its full height.
+  const { bins } = config
+  const range =
+    config.type === `histogram` && typeof bins !== `number`
+      ? range_bounds([bins[0], bins.at(-1) ?? bins[0]])
+      : range_bounds(positional_range)
   const { positions: pos, weights: wts } = clean_pairs(positions, weights, range, scale_type)
   // rug returns the raw positions (empty or not); other types short-circuit on empty input
   if (config.type === `rug`) return { kind: `rug`, positions: pos }

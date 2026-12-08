@@ -303,6 +303,59 @@ describe(`reference structures`, () => {
   })
 })
 
+// Space groups pymatgen's SpacegroupAnalyzer gives these disordered cells (checked when the
+// Python package computed them with moyopy): mixed and partial sites count by composition
+const FCC: Vec3[] = [
+  [0, 0, 0],
+  [0.5, 0.5, 0],
+  [0.5, 0, 0.5],
+  [0, 0.5, 0.5],
+]
+const body_centered = (abc: Vec3): Vec3 => abc.map((coord) => (coord + 0.5) % 1) as Vec3
+test.each([
+  [
+    `Fe0.5Ni0.5 fcc`,
+    3.6,
+    FCC.flatMap((abc) => [
+      { element: `Fe`, abc, occu: 0.5 },
+      { element: `Ni`, abc, occu: 0.5 },
+    ]),
+    225,
+  ],
+  [
+    `Cs0.9Cl`,
+    3,
+    [
+      { element: `Cs`, abc: [0, 0, 0] as Vec3, occu: 0.9 },
+      { element: `Cl`, abc: [0.5, 0.5, 0.5] as Vec3 },
+    ],
+    221,
+  ],
+  [
+    `Na0.5K0.5Cl rocksalt`,
+    5.6,
+    [
+      ...FCC.flatMap((abc) => [
+        { element: `Na`, abc, occu: 0.5 },
+        { element: `K`, abc, occu: 0.5 },
+      ]),
+      ...FCC.map((abc) => ({ element: `Cl`, abc: body_centered(abc) })),
+    ],
+    225,
+  ],
+  [
+    `Fe0.5 + Fe0.6 bcc`,
+    3,
+    [
+      { element: `Fe`, abc: [0, 0, 0] as Vec3, occu: 0.5 },
+      { element: `Fe`, abc: [0.5, 0.5, 0.5] as Vec3, occu: 0.6 },
+    ],
+    221,
+  ],
+])(`disordered %s has pymatgen's space group`, async (_label, lattice, sites, expected) => {
+  expect((await analyze_crystal(make_crystal(lattice, sites))).number).toBe(expected)
+})
+
 describe(`moyo-wasm integration`, () => {
   // Issue #139: Mg atoms were missing from Wyckoff table. Root cause: moyo's wyckoffs
   // array indexes the INPUT cell, not std_cell — fixed by grouping input sites by orbit.

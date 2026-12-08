@@ -22,6 +22,7 @@ import {
 } from 'matterviz'
 import { is_binary_envelope, series_from_binary } from 'matterviz/io'
 import { export_figure } from 'svelte-widgets/figure-export'
+import { host } from 'matterviz/host'
 import { DEFAULTS } from 'matterviz/settings'
 import { watch_theme } from 'matterviz/theme/embedded'
 import { type Component, mount, unmount } from 'svelte'
@@ -44,6 +45,8 @@ import {
 
 // Workers ship inline and run from blob: URLs (see vite.config.ts), which a page CSP may refuse
 await check_blob_workers(`MatterViz`)
+// Notebook cells clip their output: fixed panes overflow the cell instead of being cut off
+host.pane_position = `fixed`
 
 const styled_shadow_roots = new WeakSet<ShadowRoot>()
 
@@ -441,8 +444,10 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       ...traj_structure_prop_keys.map(drive_prop),
       derived_prop(
         `source`,
-        [`data_url`, `structure_string`],
+        [`data_url`, `structure_string`, `structure`],
         (model) => {
+          // the loader reads any source over `structure`, which takes precedence
+          if (get_prop(model, `structure`)) return undefined
           const url = get_prop(model, `data_url`)
           const data = get_prop(model, `structure_string`)
           return url || (data ? { data, filename: `string` } : undefined)
@@ -539,7 +544,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     drive: [
       ...cartesian_plot_drive(`styles show_legend marker_renderer color_scale size_scale
         density_contours fill_regions error_bands hover_config label_placement_config
-        point_tween line_tween selected_point highlighted_ids annotation`),
+        point_tween line_tween selected_point highlighted_ids annotation parity point_density marginals`),
       // None hides these, {} keeps the defaults
       nullable_prop(`color_bar`),
       nullable_prop(`size_legend`),
@@ -562,7 +567,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     drive: [
       series_prop,
       ...drive_props(`size_scale density overlays padding range_padding title point_labels
-        selected_point_id marginals annotation show_controls`),
+        selected_point_id marginals annotation parity show_controls`),
       // x_range/y_range fold into the axes like the other cartesian plots'
       ...words(`x y`).map((axis) => merged_prop(`${axis}_axis`, `range`, `${axis}_range`)),
       // Switches between density bins and points as the user zooms (density.auto_point_mode)
@@ -570,14 +575,20 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       nullable_prop(`color_bar`),
     ],
   },
+  // settings the controls pane changes write back, so Python and exports see them
   bar_plot: {
-    drive: cartesian_plot_drive(
-      `show_legend orientation mode bar line color_scale size_scale`,
-    ),
+    drive: [
+      ...cartesian_plot_drive(`show_legend bar line color_scale size_scale`),
+      writeback_prop(`orientation`, `vertical`),
+      writeback_prop(`mode`, `overlay`),
+    ],
   },
   histogram: {
     drive: [
-      ...cartesian_plot_drive(`show_legend bins mode bar`),
+      ...cartesian_plot_drive(`show_legend bar marginals`),
+      writeback_prop(`bins`),
+      writeback_prop(`mode`, DEFAULTS.histogram.mode),
+      writeback_prop(`normalize`, DEFAULTS.histogram.normalize),
       writeback_prop(`selected_series_idx`, 0),
     ],
   },
@@ -696,7 +707,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   },
   spacegroup_bar: {
     // No show_controls: the component renders its BarPlot without controls
-    drive: drive_props(`data show_counts show_legend orientation x_axis y_axis`),
+    drive: drive_props(`data structures show_counts show_legend orientation x_axis y_axis`),
   },
   chem_pot_diagram: {
     // ChemPotDiagram sizes itself through width/height and spreads no rest props, so the
@@ -711,6 +722,10 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   },
   sunburst: {
     drive: hierarchy_drive(`shape inner_radius pad_angle label_rotation`),
+  },
+  spacegroup_sunburst: {
+    // `data` holds space groups, not nodes: the component builds the crystal-system rings
+    drive: hierarchy_drive(`structures shape inner_radius pad_angle label_rotation`),
   },
   sankey: {
     drive: with_plot_controls(`data orientation node_width node_padding node_align min_fraction

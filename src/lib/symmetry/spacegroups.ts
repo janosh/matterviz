@@ -69,8 +69,26 @@ export function spacegroup_to_lattice_system(
 }
 
 // Hermann-Mauguin spellings differ only in subscript underscores and spaces: pymatgen's
-// `P2_1/c`, compact `P21/c` (ICSD, papers), ASE/CIF `P 21/c`, full ITA `P 1 21/c 1`
-const compact_symbol = (symbol: string): string => symbol.replaceAll(/[\s_]/g, ``)
+// `P2_1/c`, compact `P21/c` (ICSD, papers), ASE/CIF `P 21/c`, full ITA `P 1 21/c 1`. Setting
+// suffixes (spglib/CIF `R-3m:H`, `R3c:R`, `Fd-3m:2`) name the same group, so they go too.
+const strip_setting = (symbol: string): string => symbol.replace(/:\w+\s*$/, ``)
+const compact_symbol = (symbol: string): string =>
+  strip_setting(symbol).replaceAll(/[\s_]/g, ``)
+// What joins each two adjacent digits: `_` a screw axis (`4_2`), a space two axes (`4 2 2`),
+// `` either (`P422`, `P42/n`). The table writes every screw axis with `_`, so its `` is two
+// axes, and a spelling may only fill in what the table leaves open: without this, Hall
+// `P 4 2` (89) compacted to `P42` reads as P4_2 (77).
+const digit_joints = (symbol: string): string[] =>
+  Array.from(strip_setting(symbol).matchAll(/\d(?<joint>[\s_]*)(?=\d)/g), ({ groups }) => {
+    const joint = groups?.joint ?? ``
+    return joint.includes(`_`) ? `_` : joint && ` `
+  })
+const joints_agree = (input: string, symbol: string): boolean => {
+  const table_joints = digit_joints(symbol)
+  return digit_joints(input).every(
+    (joint, idx) => !joint || (joint === `_`) === (table_joints[idx] === `_`),
+  )
+}
 
 // Normalize space group input (number, Hermann-Mauguin symbol in any of the spellings above,
 // or numeric string like "225") to a space group number in [1, 230], or null if invalid
@@ -82,11 +100,13 @@ export function normalize_spacegroup(spacegroup: number | string): number | null
   }
   // a Map, not a plain object: `constructor`, `toString`, `__proto__` and friends would be
   // inherited from Object.prototype and come back as a function where a number is promised
-  const num = COMPACT_SYMBOL_TO_NUM.get(compact_symbol(spacegroup))
-  if (num !== undefined) return num
-  // Accept trailing setting qualifiers like `146:R` by parsing the leading integer
-  const int_match = /^\s*(?<num>\d+)/.exec(spacegroup)
-  return int_match ? normalize_spacegroup(Number(int_match[1])) : null
+  const symbol = COMPACT_TO_SYMBOL.get(compact_symbol(spacegroup))
+  if (symbol !== undefined && joints_agree(spacegroup, symbol)) {
+    return SPACEGROUP_SYMBOL_TO_NUM[symbol]
+  }
+  // numeric strings like `225`, `62.0` (a float column's) or `146:R`, but not `62.5`
+  const int_match = /^\s*(?<num>\d+)(?:\.0*)?(?::\w+)?\s*$/.exec(spacegroup)
+  return int_match ? normalize_spacegroup(Number(int_match.groups?.num)) : null
 }
 
 export const SPACEGROUP_SYMBOL_TO_NUM: Record<string, number> = {
@@ -420,11 +440,8 @@ export const SPACEGROUP_SYMBOL_TO_NUM: Record<string, number> = {
 
 // Built once at load. Dropping underscores and spaces must not merge two groups' symbols:
 // the tests normalize every listed symbol back to its own number.
-const COMPACT_SYMBOL_TO_NUM = new Map(
-  Object.entries(SPACEGROUP_SYMBOL_TO_NUM).map(([symbol, num]) => [
-    compact_symbol(symbol),
-    num,
-  ]),
+const COMPACT_TO_SYMBOL = new Map(
+  Object.keys(SPACEGROUP_SYMBOL_TO_NUM).map((symbol) => [compact_symbol(symbol), symbol]),
 )
 
 export const SPACEGROUP_NUM_TO_SYMBOL = Object.entries(SPACEGROUP_SYMBOL_TO_NUM).reduce<
@@ -446,32 +463,62 @@ export function spacegroup_symbol_html(spacegroup: number | string): string | nu
     .replaceAll(/-(?<digit>\d)/g, `<span style="text-decoration: overline">$<digit></span>`)
 }
 
+// Space groups as numbers (1-230), Hermann-Mauguin symbols or numeric strings, one entry per
+// occurrence, or pre-counted as { space_group: count }, which keeps large datasets' payloads
+// at one entry per space group (spellings of one group may repeat)
+export type SpacegroupData = (number | string)[] | Record<string, number>
+
+// Counts per space group number. Entries normalize_spacegroup can't parse are skipped and
+// returned once each in `invalid`, so callers decide whether to warn or report them.
+export function count_spacegroups(data: SpacegroupData): {
+  counts: Map<number, number>
+  invalid: Set<number | string>
+} {
+  const entries: [number | string, number][] = Array.isArray(data)
+    ? data.map((space_group) => [space_group, 1])
+    : Object.entries(data)
+  const counts = new Map<number, number>()
+  const invalid = new Set<number | string>()
+  for (const [raw, count] of entries) {
+    if (!Number.isInteger(count) || count < 0) {
+      throw new RangeError(
+        `Space group ${raw} count must be a non-negative integer, got ${count}`,
+      )
+    }
+    const num = normalize_spacegroup(raw)
+    if (num === null) invalid.add(raw)
+    else if (count) counts.set(num, (counts.get(num) ?? 0) + count)
+  }
+  return { counts, invalid }
+}
+
 interface SpacegroupSunburstMetadata {
   spacegroup: number
   crystal_system: CrystalSystem
   [key: string]: unknown // assignable to SunburstNode's default Record<string, unknown>
 }
 
-// Build crystal-system -> spacegroup hierarchy data for the Sunburst component from a
-// list of spacegroup numbers or symbols (one entry per occurrence; counts become leaf
-// values). Leaf ids follow the pymatviz spacegroup_sunburst scheme, e.g. "cubic/225".
+const is_counts = (
+  spacegroups: SpacegroupData | ReadonlyMap<number, number>,
+): spacegroups is ReadonlyMap<number, number> => spacegroups instanceof Map
+
+// Build crystal-system -> spacegroup hierarchy data for the Sunburst and Treemap components
+// from space groups or from counts per space group number (counts become leaf values).
+// Crystal systems are `keep` nodes, so max_children and min_fraction fold only space groups
+// into Other. Leaf ids follow the pymatviz spacegroup_sunburst scheme, e.g. "cubic/225".
 export function spacegroup_sunburst_data(
-  spacegroups: readonly (number | string)[],
+  spacegroups: SpacegroupData | ReadonlyMap<number, number>,
 ): SunburstNode<SpacegroupSunburstMetadata>[] {
-  const counts = new Map<number, number>()
-  let n_invalid = 0
-  for (const spacegroup of spacegroups) {
-    const num = normalize_spacegroup(spacegroup) // numbers, symbols, numeric strings
-    if (num == null) {
-      n_invalid += 1
-      continue
+  let counts: ReadonlyMap<number, number>
+  if (is_counts(spacegroups)) counts = spacegroups
+  else {
+    const counted = count_spacegroups(spacegroups)
+    counts = counted.counts
+    if (counted.invalid.size > 0) {
+      console.warn(
+        `spacegroup_sunburst_data: skipped ${counted.invalid.size} invalid spacegroup(s) (expected numbers 1-230 or Hermann-Mauguin symbols)`,
+      )
     }
-    counts.set(num, (counts.get(num) ?? 0) + 1)
-  }
-  if (n_invalid > 0) {
-    console.warn(
-      `spacegroup_sunburst_data: skipped ${n_invalid} invalid spacegroup(s) (expected numbers 1-230 or Hermann-Mauguin symbols)`,
-    )
   }
 
   // Emit crystal systems in canonical (space group number) order, only those present
@@ -485,6 +532,7 @@ export function spacegroup_sunburst_data(
         id: system,
         label: system,
         color: CRYSTAL_SYSTEM_COLORS[system],
+        keep: true,
         children: nums.map((num) => ({
           id: `${system}/${num}`,
           label: SPACEGROUP_NUM_TO_SYMBOL[num] ?? `${num}`,

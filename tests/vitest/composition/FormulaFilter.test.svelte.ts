@@ -265,6 +265,39 @@ describe(`FormulaFilter`, () => {
       expect(document.querySelector(`.examples-dropdown`)).toBeNull()
     })
 
+    // a document listener sees a shadow host as the target for clicks inside its tree.
+    // happy-dom doesn't retarget, so emulate it for listeners outside the shadow tree.
+    test(`clicks inside a shadow root keep the dropdown open, outside clicks close it`, () => {
+      const target_getter = Object.getOwnPropertyDescriptor(Event.prototype, `target`)?.get
+      if (!target_getter) throw new Error(`Event.prototype.target has no getter`)
+      vi.spyOn(Event.prototype, `target`, `get`).mockImplementation(function (this: Event) {
+        let target = target_getter.call(this)
+        const listener_root =
+          this.currentTarget instanceof Node ? this.currentTarget.getRootNode() : document
+        while (target instanceof Node) {
+          const root = target.getRootNode()
+          if (!(root instanceof ShadowRoot) || root === listener_root) break
+          target = root.host
+        }
+        return target
+      })
+      const host = document.createElement(`div`)
+      document.body.append(host)
+      const shadow = host.attachShadow({ mode: `open` })
+      mount(FormulaFilter, { target: shadow, props: { value: `` } })
+      flushSync()
+      const query = (selector: string) => shadow.querySelector(selector)
+      ;(query(`.help-btn`) as HTMLButtonElement).click()
+      flushSync()
+      ;(query(`.examples-dropdown .example-category`) as HTMLElement).click()
+      flushSync()
+      expect(query(`.examples-dropdown`)).toBeInstanceOf(HTMLElement)
+
+      document.body.click()
+      flushSync()
+      expect(query(`.examples-dropdown`)).toBeNull()
+    })
+
     test(`flips the dropdown to the left edge when it would overflow the viewport`, async () => {
       mount_filter({ value: `` })
       const rect = vi

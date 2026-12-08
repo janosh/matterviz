@@ -27,6 +27,8 @@ import {
   svg_mark_driver,
   with_measured_text,
 } from '../setup.ts'
+import { structure_spacegroup } from '#lib/symmetry/structure-spacegroups.svelte.ts'
+import { init_moyo_for_tests, make_rocksalt } from '../test-fixtures.ts'
 
 const basic: BarSeries = {
   x: [1, 2, 3, 4, 5],
@@ -117,13 +119,70 @@ describe(`BarPlot`, () => {
       [...plot.querySelectorAll(`.bar-series path[role="button"]`)].map((bar) =>
         bar.getAttribute(`aria-label`),
       )
-    // symbols and numeric keys merge, unparsable keys and zero counts add no bars
+    // symbols and numeric keys merge, unparsable keys and zero counts add no bars, and the
+    // unparsable ones are named rather than dropped silently
     const plot = await mount_sized(
       SpacegroupBarPlot,
-      { data: { 225: 3, 'Fm-3m': 2, 2: 4, 999: 7, 62: 0 } },
+      { data: { 225: 3, 'Fm-3m': 2, 2: 4, 999: 7, '62.5': 1, 62: 0 } },
       { selector: `.bar-plot` },
     )
     expect(bar_labels(plot)).toEqual([`bar 1 of triclinic: 4`, `bar 1 of cubic: 5`])
+    expect(document.querySelector(`.status-message.error`)?.textContent).toContain(
+      `Unrecognized space groups: "999", "62.5"`,
+    )
+  })
+
+  // Space groups of `structures` come from moyo in the browser, counted with `data` once all
+  // land (aria-busy until then, so static exports wait); structures moyo can't take are named
+  test(`space-group bars count structures analyzed in the browser`, async () => {
+    await init_moyo_for_tests()
+    const slab = make_rocksalt()
+    slab.lattice = { ...slab.lattice, pbc: [true, true, false] }
+    const plot = await mount_sized(
+      SpacegroupBarPlot,
+      {
+        data: [225, 2],
+        structures: { NaCl: make_rocksalt(), CsCl: make_rocksalt(4.1, `Cs`, `Cl`), slab },
+      },
+      { selector: `.bar-plot` },
+    )
+    const root = plot.parentElement
+    expect(root?.getAttribute(`aria-busy`)).toBe(`true`)
+    await vi.waitFor(() => expect(root?.getAttribute(`aria-busy`)).toBe(`false`))
+    await tick()
+    expect(
+      [...plot.querySelectorAll(`.bar-series path[role="button"]`)].map((bar) =>
+        bar.getAttribute(`aria-label`),
+      ),
+    ).toEqual([`bar 1 of triclinic: 1`, `bar 1 of cubic: 3`])
+    expect(query(document.body, `.status-message.error`).textContent).toContain(
+      `slab: space groups need a structure periodic along a, b and c`,
+    )
+  })
+
+  // one analysis per structure object, shared across plots; a failure is retried
+  test(`structure_spacegroup caches numbers, not failures`, async () => {
+    await init_moyo_for_tests()
+    const nacl = make_rocksalt()
+    expect(structure_spacegroup(nacl)).toBe(structure_spacegroup(nacl))
+    expect(await structure_spacegroup(nacl)).toBe(225)
+    const slab = make_rocksalt()
+    slab.lattice = { ...slab.lattice, pbc: [true, true, false] }
+    const failed = structure_spacegroup(slab)
+    await expect(failed).rejects.toThrow(`periodic along a, b and c`)
+    expect(structure_spacegroup(slab)).not.toBe(failed)
+    await expect(structure_spacegroup(slab)).rejects.toThrow(`periodic along a, b and c`)
+  })
+
+  test(`space-group notices list the first five unparsable spellings`, async () => {
+    await mount_sized(
+      SpacegroupBarPlot,
+      { data: [`a`, `b`, `c`, `d`, `e`, `f`, `g`, `a`, 225] },
+      { selector: `.bar-plot` },
+    )
+    expect(query(document.body, `.status-message.error`).textContent?.trim()).toBe(
+      `Unrecognized space groups: "a", "b", "c", "d", "e" and 2 more`,
+    )
   })
 
   test.each([-1, 1.5, Number.NaN])(`space-group count %s throws`, async (count) => {

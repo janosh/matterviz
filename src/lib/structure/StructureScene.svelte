@@ -37,7 +37,7 @@
   import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
   import { applies_to_structure, resolve_cell_vectors } from './settings.ts'
   import { create_pulse_animation } from 'svelte-widgets/effects'
-  import { resolve_theme_text_color } from '#lib/state.svelte.ts'
+  import { resolve_css_color } from '#lib/colors/backdrop.svelte.ts'
   import { get_element_palette } from './element-palette.svelte.ts'
   import {
     type AnyStructure,
@@ -1611,7 +1611,11 @@
     threlte.invalidate()
   })
 
-  let measure_line_color = $derived(resolve_theme_text_color() ?? `#808080`)
+  // the viewer's own text color: a widget or fullscreen viewer may differ from the page's
+  const measure_line_color = resolve_css_color(() => renderer.domElement, {
+    css_var: `--text-color`,
+    fallback: `#808080`,
+  })
 </script>
 
 <SceneCamera
@@ -1695,7 +1699,7 @@
           {measure_mode}
           {lattice}
           label_offset={site_label_offset}
-          line_color={measure_line_color}
+          line_color={measure_line_color.current}
           bonds={bonds_to_render}
           {bond_thickness}
           {pulse_opacity}

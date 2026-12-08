@@ -44,7 +44,8 @@
     // Cmd/Ctrl+Arrow scrolls the page; the list only answers bare keys
     if (!dropdown_el || is_modifier_chord(evt)) return
     const buttons = [...dropdown_el.querySelectorAll(`button`)]
-    const idx = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    const { target } = evt // the focused button: the listener shares its tree
+    const idx = target instanceof HTMLButtonElement ? buttons.indexOf(target) : -1
     const len = buttons.length
 
     if (evt.key === `ArrowDown`) {

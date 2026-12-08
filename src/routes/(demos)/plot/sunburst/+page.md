@@ -327,7 +327,7 @@ Pass `color_values` to color arcs by a numeric metric on a continuous d3 colorma
 
 ## Spacegroup sunburst
 
-`spacegroup_sunburst_data` builds the crystal-system &rarr; spacegroup hierarchy from spacegroup numbers or Hermann-Mauguin symbols (one entry per structure), with the same colors and ids as pymatviz's `spacegroup_sunburst` (as seen in [matbench-discovery's symmetry statistics](https://matbench-discovery.materialsproject.org/data#symmetry-statistics)). Real distributions have long tails, so try the grouping controls below.
+`spacegroup_sunburst_data` builds the crystal-system &rarr; spacegroup hierarchy from spacegroup numbers or Hermann-Mauguin symbols (one entry per structure), with the same colors and ids as pymatviz's `spacegroup_sunburst` (as seen in [matbench-discovery's symmetry statistics](https://matbench-discovery.materialsproject.org/data#symmetry-statistics)). Real distributions have long tails, so try the grouping controls below. The `SpacegroupSunburst` component wraps it: pass `data` (numbers, symbols or `{ space_group: count }`) and/or `structures`, whose space groups moyo finds off-thread, and it names unparsable entries in a notice and keeps crystal systems out of the `Other` bucket.
 
 <details>
 <summary>How grouping into "Other" works</summary>

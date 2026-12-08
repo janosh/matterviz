@@ -875,14 +875,6 @@ export const SETTINGS_CONFIG = define_settings({
       description: `Bar heights: raw counts, fraction of samples in the plotted range, or probability density (integrates to 1)`,
       enum: { count: `Count`, probability: `Probability`, density: `Density` },
     },
-    bin_count: {
-      // Wider than the HistogramControls slider (5..100 in steps of 5) on purpose: the
-      // component accepts any positive bin count and tests drive it with 2 and 3.
-      value: 100,
-      description: `Number of bins for histogram plots`,
-      minimum: 1,
-      maximum: 1000,
-    },
     bar: {
       color: { value: `#4A9EFF`, description: `Histogram bar fill color` },
       opacity: opacity_setting(0.7, `Histogram bar opacity`),

@@ -595,7 +595,6 @@ const trajectory_props = (defaults: DefaultSettings) => {
     },
     histogram_props: {
       display: plot.display,
-      bins: histogram.bin_count,
       normalize: histogram.normalize,
       mode: histogram.mode,
       bar: histogram.bar,

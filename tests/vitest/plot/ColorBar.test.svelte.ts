@@ -66,16 +66,12 @@ describe(`ColorBar layout`, () => {
     )
     expect(tick_spans()[0].classList).toContain(`horizontal`)
     expect(tick_spans()[0].classList).toContain(`tick-primary`)
-    // title and outside tick labels get a host-tinted halo (happy-dom drops nested CSS: read it)
-    expect(doc_query(`.colorbar`).style.getPropertyValue(`--cbar-halo`)).toBe(
-      `rgba(10, 20, 30, 0.5)`, // legacy rgba: librsvg paints color(srgb …) fills black
-    )
+    // title and tick labels sit on the plot without a box unless --cbar-*-bg sets one
     flushSync() // injected component CSS lands in document.head from an effect
     const css = document.head.innerHTML.replaceAll(/\s+/g, ` `)
-    const halo = (name: string) =>
-      `background: var(--cbar-${name}-bg, var(--cbar-halo)); backdrop-filter: var(--cbar-${name}-backdrop-filter, blur(0.3px));`
-    expect(css).toContain(halo(`label`))
-    expect(css).toContain(`&:not(.tick-inside) { ${halo(`tick-label`)}`) // not on the gradient
+    expect(css).toContain(`background: var(--cbar-label-bg);`)
+    expect(css).toContain(`background: var(--cbar-tick-label-bg);`)
+    expect(css).not.toContain(`backdrop-filter`)
   })
 
   test(`vertical bars run bottom-up and size from the thickness variable`, () => {

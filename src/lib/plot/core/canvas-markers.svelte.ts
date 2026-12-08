@@ -13,8 +13,18 @@ export const CANVAS_MARKER_THRESHOLD = 1000
 
 // Canvas ignores invalid paint values, so restrict it to colors CSS parses (modern syntax such
 // as rgb(255 255 255) and oklch() included, which d3-color rejects) and SVG's no-paint keyword
-export const canvas_safe_color = (color: string): boolean =>
-  color === `none` || parse_color(color) !== null
+// Memoized: per-point styles (a color scale, point_density) ask once per marker, and parsing
+// dominated building a million styles. Cleared past a bound so arbitrary colors can't pile up.
+const safe_colors = new Map<string, boolean>()
+export const canvas_safe_color = (color: string): boolean => {
+  let safe = safe_colors.get(color)
+  if (safe === undefined) {
+    if (safe_colors.size >= 4096) safe_colors.clear()
+    safe = color === `none` || parse_color(color) !== null
+    safe_colors.set(color, safe)
+  }
+  return safe
+}
 
 // A marker's look apart from its position, so charts build it once per data change and share
 // one object across every marker drawn alike (whose runs then batch by identity)
@@ -346,19 +356,37 @@ export function draw_markers(
 
 // A chart's marker canvas: the attachment that puts it in a foreignObject (keeping SVG paint
 // order for export) plus an effect painting `layer()` on it, also registered as its export
-// painter so exports redraw at the export pixel ratio. Creates an $effect: call during init.
+// painter so exports redraw at the export pixel ratio. `paint_ms` is what a paint of it costs,
+// for charts that then move the bitmap rather than repaint it mid-gesture: the lesser of the
+// last two, so one slow sample (a cold first paint, a GC pause) doesn't count. Creates an
+// $effect: call during init.
 export function create_marker_canvas(
   layer: () => { markers: MarkerBatch; width: number; height: number },
 ) {
   let canvas = $state<HTMLCanvasElement>()
+  // not reactive: read when a gesture starts, never to trigger one
+  let [last_ms, paint_ms] = [Infinity, 0]
   const paint = (target?: HTMLCanvasElement, pixel_ratio?: number) => {
     const { markers, width, height } = layer()
     const surface = prepare_canvas(target, width, height, pixel_ratio)
+    const start = performance.now()
     if (surface) draw_markers(surface.ctx, markers, surface)
+    if (target !== canvas) return // an export's paint
+    // no canvas (yet, or any more) paints nothing: forget the samples
+    if (!surface) [last_ms, paint_ms] = [Infinity, 0]
+    else {
+      const elapsed = performance.now() - start
+      ;[last_ms, paint_ms] = [elapsed, Math.min(last_ms, elapsed)]
+    }
   }
   $effect(() => {
     paint(canvas)
     return canvas ? set_export_painter(canvas, paint) : undefined
   })
-  return attach_canvas(`marker-canvas`, (node) => (canvas = node))
+  return {
+    attach: attach_canvas(`marker-canvas`, (node) => (canvas = node)),
+    get paint_ms() {
+      return paint_ms
+    },
+  }
 }

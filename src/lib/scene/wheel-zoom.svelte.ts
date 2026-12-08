@@ -5,6 +5,7 @@
 // resets the camera (Structure, ChemPotDiagram3D) or copies an entry (convex hulls).
 import { host } from '#lib/host.ts'
 import { getContext, mount, setContext, unmount } from 'svelte'
+import { fullscreen_container } from 'svelte-widgets/browser'
 import WheelZoomHint from './WheelZoomHint.svelte'
 
 export const WHEEL_ZOOM_HINT_MS = 1500
@@ -58,10 +59,7 @@ export class WheelZoomGate {
     const on_wheel = (event: WheelEvent): void => {
       const mode = host.wheel_zoom
       if (mode === `always` || event.ctrlKey || event.metaKey) return
-      // the root's own document or shadow root: in a shadow tree (the notebook widget),
-      // document.fullscreenElement is retargeted to the shadow host
-      const { fullscreenElement } = root.getRootNode() as Document | ShadowRoot
-      if (fullscreenElement?.contains(root) || (mode === `active` && this.active)) return
+      if (fullscreen_container(root) || (mode === `active` && this.active)) return
       // Wheels over panes, legends or a nested viewer's canvas are not this gate's to block. At
       // the root, the target is retargeted into its tree, so contains() holds in a shadow root.
       const { target } = event

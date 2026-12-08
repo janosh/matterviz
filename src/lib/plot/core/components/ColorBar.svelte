@@ -1,7 +1,7 @@
 <script lang="ts">
   import { pick_contrast_color } from 'svelte-widgets/attachments'
   import { format_num } from 'svelte-widgets/format'
-  import { add_alpha, resolve_backdrop } from '#lib/colors/index.ts'
+  import { resolve_backdrop } from '#lib/colors/index.ts'
   import Spinner from 'svelte-widgets/Spinner.svelte'
   import { format_tick_values } from '#lib/labels.ts'
   import type { Vec2 } from '#lib/math.ts'
@@ -307,7 +307,6 @@
   data-export-overlay
   style:flex-direction={wrapper_flex_dir}
   style:--cbar-tick-label-width={`${tick_label_width}px`}
-  style:--cbar-halo={add_alpha(backdrop.current, 0.5)}
   {...rest}
   style={div_style + (rest.style ?? ``)}
   class={[`colorbar`, rest.class]}
@@ -427,9 +426,7 @@
     display: var(--cbar-label-display);
     align-items: center;
     justify-content: center;
-    /* like outside tick labels: grid lines behind fade to a faint trace */
-    background: var(--cbar-label-bg, var(--cbar-halo));
-    backdrop-filter: var(--cbar-label-backdrop-filter, blur(0.3px));
+    background: var(--cbar-label-bg);
     border-radius: var(--cbar-label-border-radius, var(--border-radius, 3pt));
     /* keep title selectable/copyable */
     user-select: text;
@@ -440,11 +437,6 @@
     font-size: var(--cbar-tick-label-font-size, var(--cbar-font-size));
     background: var(--cbar-tick-label-bg);
     border-radius: var(--cbar-tick-label-border-radius, var(--border-radius, 3pt));
-    /* tinted halo, slight blur: grid lines fade (a strong blur smeared them grey); none inside */
-    &:not(.tick-inside) {
-      background: var(--cbar-tick-label-bg, var(--cbar-halo));
-      backdrop-filter: var(--cbar-tick-label-backdrop-filter, blur(0.3px));
-    }
     padding: var(--cbar-tick-label-padding, 0 2px);
     white-space: nowrap;
     /* --- Horizontal Ticks --- */

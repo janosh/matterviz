@@ -114,8 +114,10 @@ describe(`KeyWalkRoot`, () => {
     root.walk = walk
     onTestFinished(root.attach(node))
     onTestFinished(() => outer.remove())
-    const press = (target: HTMLElement, key: string) => {
+    // `host`: the window sees it as the target, as in a shadow root (happy-dom doesn't retarget)
+    const press = (target: HTMLElement, key: string, host?: HTMLElement) => {
       const event = keydown(key)
+      if (host) Object.defineProperty(event, `target`, { get: () => host })
       target.dispatchEvent(event)
       return event.defaultPrevented
     }
@@ -130,6 +132,9 @@ describe(`KeyWalkRoot`, () => {
     expect(root.message).toBe(`target a`)
     expect(press(node, `ArrowLeft`)).toBe(true) // taken by the enclosing viewer, not walked
     expect(walk.current).toBe(`a`)
+    // in a widget's shadow root the key's origin, not the retargeted host, is the root
+    expect(press(node, `ArrowRight`, document.body)).toBe(true)
+    expect(walk.current).toBe(`b`)
     root.walk = null // the scene unregistered
     expect([press(node, `ArrowRight`), root.message]).toEqual([false, ``])
   })

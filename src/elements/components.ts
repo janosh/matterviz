@@ -16,6 +16,7 @@ export const COMPONENTS = {
   ternary_plot: `plot/ternary/TernaryPlot`,
   treemap: `plot/treemap/Treemap`,
   sunburst: `plot/sunburst/Sunburst`,
+  spacegroup_sunburst: `plot/sunburst/SpacegroupSunburst`,
   sankey: `plot/sankey/Sankey`,
   heatmap_matrix: `heatmap-matrix/HeatmapMatrix`,
   band_structure: `spectral/Bands`,

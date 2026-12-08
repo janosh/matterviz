@@ -30,6 +30,8 @@
     type PlotAnnotation,
     type PlotConfig,
     type PointStyle,
+    type RefLineEvent,
+    type ScaleType,
     type ScatterHandlerEvent,
     type ScatterHandlerProps,
     type SelectedMark,
@@ -63,6 +65,7 @@
   import CartesianFrame from '#lib/plot/core/components/CartesianFrame.svelte'
   import ColorBarDecoration from '#lib/plot/core/components/ColorBarDecoration.svelte'
   import PlotAnnotationBadge from '#lib/plot/core/components/PlotAnnotationBadge.svelte'
+  import { type ParityConfig, with_parity } from '#lib/plot/scatter/parity.ts'
   import PlotAxes from '#lib/plot/core/components/PlotAxes.svelte'
   import PlotLegendLayer from '#lib/plot/core/components/PlotLegendLayer.svelte'
   import {
@@ -71,7 +74,11 @@
     create_placed_decoration,
   } from '#lib/plot/core/placed-decoration.svelte.ts'
   import type { ColorBarDecorationProps } from '#lib/plot/core/placed-decoration.svelte.ts'
-  import { type MarginalSeriesInput, normalize_marginals } from '#lib/plot/core/marginals.ts'
+  import {
+    type MarginalSeriesInput,
+    normalize_marginals,
+    tooltip_inherited,
+  } from '#lib/plot/core/marginals.ts'
   import {
     assign_axes,
     axis_labels,
@@ -87,8 +94,9 @@
     density_contours as compute_density_contours,
     density_level_fractions,
     level_densities,
+    point_densities,
   } from '#lib/plot/core/density-contours.ts'
-  import type { FacetAxis } from '#lib/plot/core/facets.ts'
+  import { FACET_AXES, type FacetAxis } from '#lib/plot/core/facets.ts'
   import type { ObstacleSeries } from '#lib/plot/core/decorations/index.ts'
   import { with_obstacle_frame } from '#lib/plot/core/decorations/index.ts'
   import SizeLegend from '#lib/plot/core/components/SizeLegend.svelte'
@@ -155,6 +163,7 @@
     filter_series_to_ranges,
     line_reaches_view,
     legend_row_dedupe,
+    densest_last,
     materialize_series_points,
     type MaterializedSeries,
     project_line_points,
@@ -216,7 +225,7 @@
     error_bands = [],
     on_fill_click,
     on_fill_hover,
-    ref_lines = [],
+    ref_lines: ref_lines_in = [],
     on_ref_line_click,
     on_ref_line_hover,
     selected_series_idx = $bindable(0),
@@ -226,7 +235,8 @@
     fullscreen = $bindable(false),
     children,
     header_controls,
-    annotation,
+    annotation: annotation_in,
+    parity,
     export_sources: extra_export_sources = {},
     controls_extra,
     shortcut_scopes,
@@ -235,6 +245,7 @@
     pan = {},
     marginals = false,
     density_contours = false,
+    point_density = false,
     facet_layout,
     marker_renderer = `auto`,
     error_bar_cap = 4,
@@ -254,6 +265,9 @@
       children?: Snippet<[UserContentProps]>
       // Badge (e.g. MAE/R² stats) auto-placed in the plot area where it overlaps the least data
       annotation?: PlotAnnotation
+      // Parity-plot overlays from the visible primary-axis series: y = x, a least-squares fit
+      // line and regression metrics appended to a text `annotation` badge
+      parity?: ParityConfig
       // Bindable settings-pane overrides: show_points/show_lines and point.symbol_type (fallback
       // symbol) for every series, other point and line styles for the selected series only
       styles?: StyleOverrides
@@ -322,6 +336,11 @@
       resolved_padding?: Required<Sides>
       // Iso-proportion KDE contours under each series' markers (true for the defaults)
       density_contours?: boolean | DensityContourConfig
+      // Color points by their relative Gaussian KDE density (1 = densest) in display space,
+      // densest drawn last. Each series is its own KDE, so each has a point at 1. `bandwidth`:
+      // kernel std as a fraction of each axis' data span (default Scott's rule). Replaces
+      // series `color_values`.
+      point_density?: boolean | { bandwidth?: number }
       // `auto` switches to canvas past CANVAS_MARKER_THRESHOLD visible markers (labelled,
       // hovered and selected points stay SVG); point_events other than onclick force SVG
       marker_renderer?: `auto` | `svg` | `canvas`
@@ -347,8 +366,16 @@
     fallback: `#000`,
   })
 
+  // A value in its axis' display space (log/arcsinh transformed), NaN where it can't plot
+  const to_display = (scale_type?: ScaleType) => {
+    const { forward } = axis_transform(scale_type)
+    const is_log = get_scale_type_name(scale_type) === `log`
+    return (val: number) =>
+      Number.isFinite(val) && !(is_log && val <= 0) ? forward(val) : NaN
+  }
+
   // Assign visible series by unit/axis_group, preserving explicit y_axis. Null entries pass.
-  const assigned_series = $derived.by(() => {
+  const axis_series = $derived.by(() => {
     const assignment = assign_axes(series, {
       is_visible: (srs) => Boolean(srs && typeof srs === `object` && srs.visible !== false),
       priority: (group_key) => (group_key === `dimensionless` ? -1 : 0),
@@ -367,9 +394,7 @@
   })
 
   const inferred_y_axes = $derived.by(() => {
-    const valid_series = assigned_series.filter((srs) =>
-      Boolean(srs && typeof srs === `object`),
-    )
+    const valid_series = axis_series.filter((srs) => Boolean(srs && typeof srs === `object`))
     const labels = axis_labels(valid_series)
     const scale_types = axis_scale_types(valid_series, {
       // axis_group signals unit-compatible data needing its own scale (e.g. SCF residuals)
@@ -392,6 +417,51 @@
   const final_y_axis = $derived({ ...AXIS_DEFAULTS, ...inferred_y_axes.y, ...y_axis })
   const final_x2_axis = $derived({ ...X2_AXIS_DEFAULTS, ...x2_axis })
   const final_y2_axis = $derived({ ...AXIS_DEFAULTS, ...inferred_y_axes.y2, ...y2_axis })
+  // one derived per scale, not an object: a fresh object on every axis edit (a label, a
+  // range) would rerun the parity overlays and rebuild every point below
+  const x_scale_type = $derived(final_x_axis.scale_type)
+  const x2_scale_type = $derived(final_x2_axis.scale_type)
+  const y_scale_type = $derived(final_y_axis.scale_type)
+  const y2_scale_type = $derived(final_y2_axis.scale_type)
+  const { annotation, ref_lines } = $derived(
+    with_parity(
+      axis_series,
+      parity,
+      { x: x_scale_type, y: y_scale_type },
+      { annotation: annotation_in, ref_lines: ref_lines_in },
+    ),
+  )
+  // Parity lines follow the caller's: hovering one reports none of theirs, clicks are dropped
+  const own_line = (event: RefLineEvent) => event.line_idx < ref_lines_in.length
+
+  // point_density's KDE runs in display space on the final (inferred) scales. Cached per series
+  // by its x then y array (series often share an x column), scales and bandwidth, so axis
+  // label/range edits and legend toggles reuse it
+  type DensityEntry = { key: unknown[]; values: number[] }
+  const density_cache = new WeakMap<object, WeakMap<object, DensityEntry>>()
+  const assigned_series = $derived.by(() => {
+    if (!point_density) return axis_series
+    const { bandwidth } = point_density === true ? {} : point_density
+    return axis_series.map((srs) => {
+      if (!srs || typeof srs !== `object` || srs.visible === false) return srs
+      const x_scale = srs.x_axis === `x2` ? x2_scale_type : x_scale_type
+      const y_scale = srs.y_axis === `y2` ? y2_scale_type : y_scale_type
+      const key = [x_scale, y_scale, bandwidth]
+      let by_y = density_cache.get(srs.x)
+      if (!by_y) density_cache.set(srs.x, (by_y = new WeakMap()))
+      let cached = by_y.get(srs.y)
+      if (!cached || key.some((part, idx) => part !== cached?.key[idx])) {
+        const densities = point_densities(
+          Float64Array.from(srs.x, to_display(x_scale)),
+          Float64Array.from(srs.y, to_display(y_scale)),
+          bandwidth,
+        )
+        cached = { key, values: Array.from(densities) }
+        by_y.set(srs.y, cached)
+      }
+      return { ...srs, color_values: cached.values }
+    })
+  })
   // Time axes only differ in range nicing; their scales are linear over epoch milliseconds
   const is_time_x = $derived(is_time_scale(final_x_axis.scale_type))
   const is_time_x2 = $derived(is_time_scale(final_x2_axis.scale_type))
@@ -545,8 +615,11 @@
     exclusion_rects: () => [...colorbar.pinned_rects, ...size_legend_deco.pinned_rects],
     marginals: () => resolved_marginals,
     ref_lines: () => ref_lines,
-    on_ref_line_click: () => on_ref_line_click,
-    on_ref_line_hover: () => on_ref_line_hover,
+    on_ref_line_click: () =>
+      on_ref_line_click && ((event) => own_line(event) && on_ref_line_click(event)),
+    on_ref_line_hover: () =>
+      on_ref_line_hover &&
+      ((event) => on_ref_line_hover(event && own_line(event) ? event : null)),
     pan: () => pan,
     facet_layout: () => facet_layout,
     // Alt+drag selects instead of zooming, hit-tested in screen space (offsets included)
@@ -664,7 +737,7 @@
   })
 
   const resolved_marginals = $derived(
-    normalize_marginals(marginals, { top: true, right: true }, tooltip === false),
+    normalize_marginals(marginals, { top: true, right: true }, tooltip_inherited(tooltip)),
   )
   // A series' color (palette fallback) for marginals and density contours
   const series_color = (srs: DataSeries<Metadata> | undefined, idx: number): string =>
@@ -744,6 +817,10 @@
 
   // InternalPoints built once per data change, picked by range on each pan/zoom frame
   const materialized_series = $derived(materialize_series_points(assigned_series))
+  // Marker paint order: densest last under point_density. Only drawing reorders, so lookups,
+  // keyboard order and exports keep data order
+  const draw_order = (points: InternalPoint<Metadata>[]) =>
+    point_density ? densest_last(points) : points
   // culled against the displayed domains: a derived x2's (forward of x's range, not the pixel-
   // sampled scale domain, which depends on the padding these points feed), not its own range
   const x2_shown = $derived.by((): Vec2 => {
@@ -809,11 +886,8 @@
         y: final_y_axis,
         y2: final_y2_axis,
       }[axis]
-      const { forward } = axis_transform(scale_type)
-      const is_log = get_scale_type_name(scale_type) === `log`
-      const slope = frame.px_per_unit[axis]
-      return (val: number) =>
-        Number.isFinite(val) && !(is_log && val <= 0) ? slope * forward(val) : NaN
+      const [display_val, slope] = [to_display(scale_type), frame.px_per_unit[axis]]
+      return (val: number) => slope * display_val(val)
     }
     return assigned_series.map((srs) => {
       if (!srs || srs.visible === false) return null
@@ -1041,12 +1115,12 @@
       ),
   )
   const line_anchor = create_pan_anchor(frame, () => lines_anchorable, [`x`, `x2`])
+  // The axis pair a series plots on
+  const series_axes = (srs: Pick<DataSeries, `x_axis` | `y_axis`>) =>
+    [srs.x_axis === `x2` ? `x2` : `x`, srs.y_axis === `y2` ? `y2` : `y`] as const
   // The shift of a series' line paths (none unless anchored mid-pan)
   const line_transform = (series_data: Pick<DataSeries, `x_axis` | `y_axis`>) =>
-    line_anchor.transform(
-      series_data.x_axis === `x2` ? `x2` : `x`,
-      series_data.y_axis === `y2` ? `y2` : `y`,
-    )
+    line_anchor.transform(...series_axes(series_data))
   // Projected vertices by layer's x and y arrays, kept while the projection holds so an
   // unmoved Line keeps its path string. Reading every value tracks in-place $state edits.
   // A line its last crop left whole stays whole under a wider pan reach.
@@ -1118,8 +1192,48 @@
     (keys.size > 0 && keys.has(roving_key(point.series_idx, point.point_idx))) ||
     Boolean(point.point_style?.is_highlighted && point.point_style.highlight_effect)
 
+  // === Canvas markers during a pan or zoom ===
+  // A canvas slower than a frame keeps the bitmap of the view a gesture started from, moved
+  // (scaled mid-zoom) and clipped to the plot, and repaints on release, a wheel's idle, or once
+  // the gesture uncovers more than its reach: REACH_PX_PER_PAINT_MS per ms a paint costs, so a
+  // drag of ~1 px/ms spends a quarter of its time repainting. Other changes mid-gesture show
+  // then too. Needs the one axis pair all marker series plot on, which the bitmap moves with.
+  const SLOW_PAINT_MS = 16
+  const REACH_PX_PER_PAINT_MS = 4
+  const marker_axes = $derived.by(() => {
+    const pairs = materialized_series
+      .filter((srs) => has_marker(srs, `points`))
+      .map(series_axes)
+    const [first, ...others] = pairs
+    if (!first) return null
+    return others.every((pair) => pair[0] === first[0] && pair[1] === first[1]) ? first : null
+  })
+  const marker_canvas = create_marker_canvas(() => ({
+    markers: canvas_markers ?? no_markers,
+    width,
+    height,
+  }))
+  const marker_anchor = create_pan_anchor(
+    frame,
+    () => marker_canvas.paint_ms > SLOW_PAINT_MS && marker_axes !== null,
+    FACET_AXES,
+    { scalable: true, max_reach: () => REACH_PX_PER_PAINT_MS * marker_canvas.paint_ms },
+  )
+  const no_markers = create_marker_batch(0)
+  const marker_shift = $derived(marker_axes && marker_anchor.transform(...marker_axes))
+  // The batch painted for the anchor's view, returned as is while the anchor holds
+  let anchored_markers: { scales: typeof frame.scales; markers: MarkerBatch | null } | null =
+    null
+
   // Canvas markers for every plain point, or null when markers must be SVG
   const canvas_markers = $derived.by((): MarkerBatch | null => {
+    const { held, scales } = marker_anchor
+    if (held && anchored_markers?.scales === scales) return anchored_markers.markers
+    const markers = build_canvas_markers(scales)
+    anchored_markers = { scales, markers }
+    return markers
+  })
+  const build_canvas_markers = (scales: typeof frame.scales): MarkerBatch | null => {
     const canvas_requested =
       marker_renderer === `canvas` ||
       (marker_renderer === `auto` && visible_marker_count > CANVAS_MARKER_THRESHOLD)
@@ -1137,9 +1251,9 @@
         const series_styles = marker_styles.get(series_data.orig_series_idx)
         if (!series_styles) continue
         const { by_idx, unsafe } = series_styles
-        const project = series_projector(series_data)
+        const project = series_projector(series_data, scales)
         const legend_opacity = is_legend_dimmed(series_data.orig_series_idx) ? 0.25 : 1
-        for (const point of series_data.filtered_data) {
+        for (const point of draw_order(series_data.filtered_data)) {
           const style = by_idx[point.point_idx]
           if (unsafe.has(style)) return null
           if (is_link_dimmed(point) !== dimmed_pass) continue
@@ -1150,7 +1264,7 @@
       }
     }
     return markers
-  })
+  }
   const use_canvas_markers = $derived(canvas_markers !== null)
   // In canvas mode only labelled/selected/highlighted points get SVG nodes (apart from the
   // hover, so a pointer move doesn't rescan every point)
@@ -1178,13 +1292,6 @@
       return extra.length ? [...points, ...extra] : points
     })
   })
-
-  const no_markers = create_marker_batch(0)
-  const marker_canvas = create_marker_canvas(() => ({
-    markers: canvas_markers ?? no_markers,
-    width,
-    height,
-  }))
 
   // Computed fill regions: merge fill_regions and converted error_bands, resolve boundaries
   type FillSource = `fill_region` | `error_band`
@@ -2061,8 +2168,17 @@
     {#if use_canvas_markers}
       <!-- Keep the canvas in SVG paint order: above lines, below SVG marker overlays and
              explicit above-all layers. Pointer events remain on the parent SVG. -->
-      <foreignObject x="0" y="0" {width} {height} pointer-events="none" {@attach marker_canvas}
-      ></foreignObject>
+      <g clip-path={marker_shift ? `url(#${clip_path_id})` : undefined}>
+        <foreignObject
+          x="0"
+          y="0"
+          {width}
+          {height}
+          transform={marker_shift}
+          pointer-events="none"
+          {@attach marker_canvas.attach}
+        ></foreignObject>
+      </g>
     {/if}
 
     <!-- Canvas mode retains only labelled/hovered/selected points here, drawn in full over
@@ -2072,7 +2188,7 @@
       {#each marker_series as { series_data, series_pos } (series_data._id)}
         {@const rendered_points = use_canvas_markers
           ? (svg_overlay_points_by_series[series_pos] ?? [])
-          : series_data.filtered_data}
+          : draw_order(series_data.filtered_data)}
         {@const project = series_projector(series_data)}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <g
@@ -2225,6 +2341,7 @@
           tick_side: `primary`,
           color_scale: resolved_color_scale.color_scale,
           bar_style: `width: ${COLOR_BAR_DEFAULTS.width}px; height: ${COLOR_BAR_DEFAULTS.horizontal_bar_height}px; ${color_bar.style ?? ``}`,
+          ...(point_density && { title: `Relative point density` }),
           ...color_bar,
         }}
       />

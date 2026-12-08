@@ -149,8 +149,9 @@
       enable_brush?: boolean
       // Called with the brushed rectangle and its cells; needs enable_brush.
       on_brush?: (payload: { x_range: Vec2; y_range: Vec2; cells: CellContext[] }) => void
-      // Width and height of each cell as a CSS length (e.g. `6px`). Virtual scrolling sizes its
-      // window in px, so give px (other units count as 12px there) or disable `virtual`.
+      // Minimum width and height of each cell as a CSS length (e.g. `6px`): cells stretch to fill
+      // the width. Virtual scrolling sizes its window in px, so give px (other units count as 12px
+      // there) or disable `virtual`.
       tile_size?: string
       // Gap between cells as a CSS length (e.g. `1px`); px only under virtual scrolling, like tile_size.
       gap?: string
@@ -183,7 +184,8 @@
       show_row_summaries?: boolean
       // Show the mean of each column in an extra row below the grid.
       show_col_summaries?: boolean
-      // true uses '.3~g', a string is a format_num spec; ignored when `cell` is set
+      // Value text in each cell: true formats like the tooltip (format_num's default), a string
+      // is a format_num spec. Ignored when `cell` is set
       show_values?: boolean | string
       // Controls pane (HeatmapMatrixControls inside the shell)
       show_controls?: ShowControlsProp<`controls`>
@@ -334,6 +336,27 @@
     return (val: CellValue): boolean =>
       val === null ||
       (typeof val === `string` ? !is_color(val) : !Number.isFinite(val) || (log && val <= 0))
+  })
+  const format_value = (raw: number | string): string =>
+    typeof raw === `number`
+      ? format_num(raw, typeof show_values === `string` ? show_values : undefined)
+      : raw
+  // Longest value text (missing labels included), which sizes value fonts so every value fits
+  // its tile. Past 32 rows or columns a strided sample of about 32x32 cells stands in for all
+  let value_chars = $derived.by(() => {
+    if (cell || !show_values) return 1
+    const [n_x, n_y] = [x_items.length, y_items.length]
+    const [x_step, y_step] = [Math.ceil(n_x / 32), Math.ceil(n_y / 32)]
+    let longest = 1
+    for (let y_idx = 0; y_idx < n_y; y_idx += y_step) {
+      for (let x_idx = 0; x_idx < n_x; x_idx += x_step) {
+        const raw = get_value(x_idx, y_idx)
+        const text =
+          raw === null || cell_is_missing(raw) ? (missing.label ?? ``) : format_value(raw)
+        longest = Math.max(longest, text.length)
+      }
+    }
+    return longest
   })
   // Resolved per rendered or inspected cell, so offscreen virtualized cells cost nothing
   const background_at = $derived.by(() => {
@@ -758,10 +781,7 @@
         )
       return
     }
-    // The matrix's own root: inside a shadow root (custom elements, sandboxed notebook
-    // output) document.activeElement is the shadow host, never the focused cell
-    const root = matrix_el?.getRootNode()
-    const active_el = (root instanceof ShadowRoot ? root : document).activeElement
+    const active_el = event.target // the focused cell: the listener shares its tree
     if (!(active_el instanceof HTMLElement) || !active_el.dataset.x) return
     // Enter and Space activate the focused cell like a click (cells are not buttons)
     if (event.key === `Enter` || event.key === ` `) {
@@ -864,6 +884,10 @@
 <div
   class={[`heatmap`, `color-bar-${color_bar_side}`]}
   style:padding-left={y_axis.label ? `1.8em` : undefined}
+  style:--n-cols={col_count + (show_row_summaries ? 1 : 0)}
+  style:--extra-right-y={right_y_labels ? 1 : 0}
+  style:--tile-size={tile_size}
+  style:--gap={gap}
 >
   <HeatmapMatrixControls
     toggle_props={controls_toggle_props}
@@ -903,13 +927,11 @@
     class={[`grid`, rest.class, { virtual: virtual_config }]}
     role={has_interaction_handlers ? `grid` : `table`}
     style={[rest.style, column_vars].filter(Boolean).join(`; `)}
-    style:--n-cols={col_count + (show_row_summaries ? 1 : 0)}
     style:--n-rows={row_count + (show_col_summaries ? 1 : 0)}
-    style:--extra-right-y={right_y_labels ? 1 : 0}
     style:--extra-bottom-x={split_labels.x ? 1 : 0}
     style:--right-y-track={right_y_labels ? `max-content` : `0`}
     style:--bottom-x-track={split_labels.x ? `max-content` : `0`}
-    style:--tile-size={tile_size}
+    style:--value-chars={value_chars}
     style:gap
     onmouseover={handle_mouseover}
     onmouseout={handle_mouseout}
@@ -989,11 +1011,7 @@
               {:else if cell_missing}
                 {#if missing.label}<span class="cell-value">{missing.label}</span>{/if}
               {:else if show_values && raw !== null}
-                <span class="cell-value"
-                  >{typeof raw === `number`
-                    ? format_num(raw, show_values === true ? `.3~g` : show_values)
-                    : raw}</span
-                >
+                <span class="cell-value">{format_value(raw)}</span>
               {/if}
             </div>
           {/if}
@@ -1033,6 +1051,9 @@
     {@render children?.()}
   </div>
 
+  <!-- axis titles take sub/superscript markup like every other plot's (E<sub>F</sub>) -->
+  {#if x_axis.label}<div class="x-title">{@html sanitize_html(x_axis.label)}</div>{/if}
+  {#if y_axis.label}<div class="y-title">{@html sanitize_html(y_axis.label)}</div>{/if}
   {#if color_bar}
     <ColorBar
       title="Value"
@@ -1046,21 +1067,24 @@
       class={[`color-bar`, `color-bar-${color_bar_side}`, color_bar.class]}
     />
   {/if}
-  <!-- axis titles take sub/superscript markup like every other plot's (E<sub>F</sub>) -->
-  {#if x_axis.label}<div class="x-title">{@html sanitize_html(x_axis.label)}</div>{/if}
-  {#if y_axis.label}<div class="y-title">{@html sanitize_html(y_axis.label)}</div>{/if}
 </div>
 
 <style>
   .heatmap {
     position: relative;
-    width: min(100%, var(--heatmap-max-width, 1200px));
+    /* tiles stretch to fill the width up to --heatmap-max-tile (or a larger tile_size) each, so
+       small matrices stay compact instead of growing 300px tiles */
+    width: min(
+      100%,
+      var(--heatmap-max-width, 1200px),
+      (var(--n-cols) + 1 + var(--extra-right-y, 0)) * var(--tile-max) + var(--n-cols) *
+        var(--gap, 0px)
+    );
     max-width: var(--heatmap-max-width, 1200px);
+    margin-inline: auto;
+    --tile-max: max(var(--heatmap-max-tile, 100px), var(--tile-size, 6px));
     box-sizing: border-box;
     container-type: inline-size;
-    &.color-bar-bottom {
-      padding-bottom: 44px;
-    }
     :global(.color-bar) {
       position: absolute;
       background: color-mix(in srgb, var(--page-bg, #fff) 80%, transparent);
@@ -1071,10 +1095,10 @@
       right: 8px;
       top: 8px;
     }
+    /* in flow below the grid and x title, so it never covers cells whatever its height */
     &.color-bar-bottom :global(.color-bar-bottom) {
-      left: 50%;
-      bottom: 80px;
-      transform: translateX(-50%);
+      position: relative;
+      margin: 4px auto 0;
     }
     .x-title {
       text-align: center;
@@ -1094,22 +1118,43 @@
   .grid {
     display: grid;
     grid-template-columns:
-      max-content repeat(var(--n-cols), minmax(var(--tile-size, 6px), 1fr))
+      max-content repeat(var(--n-cols), minmax(var(--tile-size, 6px), var(--tile-max)))
       var(--right-y-track, 0);
     grid-template-rows:
-      max-content repeat(var(--n-rows), minmax(var(--tile-size, 6px), 1fr))
+      max-content repeat(var(--n-rows), minmax(var(--tile-size, 6px), var(--tile-max)))
       var(--bottom-x-track, 0);
     position: relative;
-    width: min(100%, var(--heatmap-max-width, 1200px));
-    max-width: var(--heatmap-max-width, 1200px);
+    /* shrink-wraps tracks capped at --tile-max, else fills the width and scrolls past it */
+    width: fit-content;
+    max-width: 100%;
+    margin-inline: auto;
     aspect-ratio: calc(
       (var(--n-cols) + 1 + var(--extra-right-y, 0)) /
         (var(--n-rows) + 1 + var(--extra-bottom-x, 0))
     );
     overflow: auto;
+    /* rendered tile width (tiles stretch past tile_size up to --tile-max to fill the width) */
+    --tile-px: max(
+      var(--tile-size, 6px),
+      min(
+        var(--tile-max),
+        (100cqi - var(--n-cols) * var(--gap, 0px)) /
+          (var(--n-cols) + 1 + var(--extra-right-y, 0))
+      )
+    );
     /* windowing reads this box's height: a tall, narrow matrix would grow to all its rows */
     &.virtual {
       max-height: var(--heatmap-virtual-max-height, 70vh);
+      /* rows squeeze into that height while columns stretch, so the shorter side sizes text */
+      --tile-px: max(
+        var(--tile-size, 6px),
+        min(
+          (100cqi - var(--n-cols) * var(--gap, 0px)) /
+            (var(--n-cols) + 1 + var(--extra-right-y, 0)),
+          var(--heatmap-virtual-max-height, 70vh) /
+            (var(--n-rows) + 1 + var(--extra-bottom-x, 0))
+        )
+      );
     }
   }
   .row {
@@ -1151,7 +1196,11 @@
       pointer-events: none;
     }
     .cell-value {
-      font-size: clamp(8px, calc(var(--tile-size, 6px) * 0.45), 14px);
+      /* the longest value fills 95% of a tile at 0.6em per (tabular) character, up to 20px.
+         0 below 8px (round() is 0 there), where text no longer reads: tooltips show values */
+      --value-px: min(20px, var(--tile-px) * 0.95 / (0.6 * var(--value-chars, 1)));
+      font-size: min(var(--value-px), round(down, var(--value-px), 8px) * 100);
+      font-variant-numeric: tabular-nums;
       user-select: none;
       white-space: nowrap;
       overflow: hidden;
@@ -1159,7 +1208,7 @@
     }
   }
   :is(.x-label, .y-label) {
-    font-size: clamp(10px, calc(var(--tile-size, 6px) * 0.75), 24px);
+    font-size: clamp(10px, calc(var(--tile-px) * 0.5), 14px);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1196,7 +1245,7 @@
     }
   }
   .summary {
-    font-size: clamp(9px, calc(var(--tile-size, 6px) * 0.6), 14px);
+    font-size: clamp(9px, calc(var(--tile-px) * 0.3), 16px);
     align-self: center;
     justify-self: center;
     color: var(--text-color-muted, currentColor);

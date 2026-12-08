@@ -12,9 +12,25 @@ import {
   parse_species_key,
   type SpeciesComposition,
 } from '#lib/composition/parse.ts'
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vite-plus/test'
 
+// formulas the Python package's parse_formula must parse identically (null where TS
+// throws), checked in extensions/python/tests/test_formula.py
+const shared_vectors: Record<string, CompositionType | null> = JSON.parse(
+  readFileSync(`extensions/python/tests/files/formula_vectors.json`, `utf8`),
+)
+
 describe(`parse_formula`, () => {
+  test.each(Object.entries(shared_vectors))(
+    `%s matches the shared vectors`,
+    (formula, expected) => {
+      if (expected === null)
+        expect(() => parse_formula(formula)).toThrow(/ in formula "|No .*elements/)
+      else expect(Object.entries(parse_formula(formula))).toEqual(Object.entries(expected))
+    },
+  )
+
   test.each([
     [`H2O`, { H: 2, O: 1 }],
     [`NaCl`, { Na: 1, Cl: 1 }],

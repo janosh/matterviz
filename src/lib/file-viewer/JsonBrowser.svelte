@@ -217,8 +217,9 @@
     if (panels.length === 0) return
     function on_keydown(event: KeyboardEvent): void {
       if (event.key !== `Escape` || event.defaultPrevented) return
-      if (is_editable_event_target(event.target)) return
-      const { target } = event
+      // the composed target: a window listener sees a shadow host for keys inside its tree
+      const [target] = event.composedPath()
+      if (is_editable_event_target(target)) return
       const unfocused = target === document.body || target === document.documentElement
       if (target instanceof Node && !unfocused && !root_element?.contains(target)) return
       close_all_panels()

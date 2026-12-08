@@ -145,6 +145,79 @@ test(`electronegativity colorbar retains fitting ticks and thins only crowded la
   }
 })
 
+// tile_size is only a minimum (tiles stretch to fill the width), so text sizes follow the rendered
+// tile, and the bottom color bar sits in the strip reserved below the grid, not on its cells
+test(`labels follow the rendered tile size and the color bar clears the grid`, async ({
+  page,
+}) => {
+  await page.goto(`/plot/heatmap-matrix`, { waitUntil: `networkidle` })
+  // LazyMount renders the 20x20 demo once it nears the viewport
+  await page
+    .getByRole(`heading`, { name: `Symmetric Subset with Custom Tooltip` })
+    .scrollIntoViewIfNeeded()
+  const heatmaps = page.locator(`.heatmap.color-bar-bottom`)
+  await expect.poll(() => heatmaps.count()).toBeGreaterThanOrEqual(2)
+  for (const heatmap of await heatmaps.all()) {
+    const layout = await heatmap.evaluate((node) => {
+      const rect = (selector: string) => node.querySelector(selector)?.getBoundingClientRect()
+      // labels sized by a label_style font-size are left out
+      const label = node.querySelector(`.x-label:not([style*="font-size"])`)
+      return {
+        grid_bottom: rect(`.grid`)?.bottom ?? NaN,
+        color_bar_top: rect(`.color-bar`)?.top ?? NaN,
+        cell_width: rect(`.cell`)?.width ?? NaN,
+        label_px: label ? Number(getComputedStyle(label).fontSize.replace(`px`, ``)) : NaN,
+      }
+    })
+    expect(layout.color_bar_top).toBeGreaterThanOrEqual(layout.grid_bottom)
+    // clamp(10px, tile * 0.5, 14px). The CSS estimates the tile as width / (n_cols + 1), within
+    // 0.5px of the rendered cell here, while the old min-tile_size sizing was 2px off
+    const expected_px = Math.min(14, Math.max(10, layout.cell_width * 0.5))
+    if (!Number.isNaN(layout.label_px)) {
+      expect(Math.abs(layout.label_px - expected_px)).toBeLessThan(1)
+    }
+  }
+
+  // The longest value spans 95% of a tile at 0.6em per character (up to 20px): it fits unclipped
+  // in the ~32px tiles of the 20x20 demo at this width and hides below 8px (the 6px element matrix)
+  await page.setViewportSize({ width: 1800, height: 900 })
+  await page.reload({ waitUntil: `networkidle` })
+  await page
+    .getByRole(`heading`, { name: `Symmetric Subset with Custom Tooltip` })
+    .scrollIntoViewIfNeeded()
+  await expect.poll(() => heatmaps.count()).toBeGreaterThanOrEqual(2)
+  for (const [idx, hidden] of [
+    [0, true],
+    [1, false],
+  ] as const) {
+    await page.locator(`.heatmap-matrix-controls-toggle`).nth(idx).click({ force: true })
+    await page.locator(`.heatmap-controls`).nth(idx).getByLabel(`Values`).check()
+    const values = await heatmaps.nth(idx).evaluate((node) => {
+      const cells = [...node.querySelectorAll(`.cell-value`)]
+      return {
+        cell_width: node.querySelector(`.cell`)?.getBoundingClientRect().width ?? NaN,
+        value_chars: Number(
+          node
+            .querySelector<HTMLElement>(`:scope > .grid`)
+            ?.style.getPropertyValue(`--value-chars`),
+        ),
+        font_px: [...new Set(cells.map((el) => getComputedStyle(el).fontSize))],
+        clipped: cells.filter((el) => el.scrollWidth > el.clientWidth).length,
+        count: cells.length,
+      }
+    })
+    expect(values.count).toBeGreaterThan(0)
+    const value_px = Math.min(20, (values.cell_width * 0.95) / (0.6 * values.value_chars))
+    expect(value_px < 8).toBe(hidden)
+    if (hidden) expect(values.font_px).toEqual([`0px`])
+    else {
+      expect(values.font_px).toHaveLength(1)
+      expect(Number(values.font_px[0].replace(`px`, ``))).toBeCloseTo(value_px, 0)
+      expect(values.clipped).toBe(0)
+    }
+  }
+})
+
 // The element matrix is ~103x103, past the cell count where `virtual` turns on by itself. Windowing is measured from real
 // layout, so it can only be exercised in a browser.
 test.describe(`HeatmapMatrix virtualization`, () => {

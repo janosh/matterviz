@@ -18,7 +18,7 @@
     pane_props = {},
     closed_icon,
     max_width,
-    position = `absolute`,
+    position = host.pane_position,
     resize = `both`,
     shortcut_scopes,
     children,
@@ -72,9 +72,9 @@
 </DraggablePane>
 
 <style>
-  /* These panes scroll with the page (position: absolute), so a pane taller than the screen
+  /* Absolute panes (the default) scroll with the page, so a pane taller than the screen
      would be unreadable on touch: cap it here. DraggablePane sets a tighter inline cap at
-     phone widths and under clipping hosts. */
+     phone widths, under clipping hosts and on fixed panes. */
   :global(.draggable-pane.viewer-pane-open) {
     --pane-viewport-clamp: calc(100dvh - 4em);
   }

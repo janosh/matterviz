@@ -15,6 +15,7 @@
   import { create_pulse_animation } from 'svelte-widgets/effects'
   import ColorBarDecoration from '#lib/plot/core/components/ColorBarDecoration.svelte'
   import PlotAnnotationBadge from '#lib/plot/core/components/PlotAnnotationBadge.svelte'
+  import { type ParityConfig, with_parity } from '#lib/plot/scatter/parity.ts'
   import PlotAxes from '#lib/plot/core/components/PlotAxes.svelte'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import CartesianFrame from '#lib/plot/core/components/CartesianFrame.svelte'
@@ -39,6 +40,7 @@
     add_sides,
     normalize_marginals,
     reserve_marginal_pad,
+    tooltip_inherited,
   } from '#lib/plot/core/marginals.ts'
   import {
     bin_points,
@@ -132,7 +134,8 @@
     pan = {},
     children,
     header_controls,
-    annotation,
+    annotation: annotation_in,
+    parity,
     marginals = false,
     facet_layout,
     ...rest
@@ -183,6 +186,10 @@
       header_controls?: Snippet<[OverlayContext]>
       // Badge (e.g. MAE/R² stats) auto-placed in the plot area where it overlaps the least data
       annotation?: PlotAnnotation
+      // Parity-plot overlays from every series: y = x, a least-squares fit line and regression
+      // metrics appended to a text `annotation` badge (with the fit's equation, as overlay lines
+      // draw no labels here)
+      parity?: ParityConfig
       // Marginal distribution plots along the plot edges: true, a type, or a per-side map
       marginals?: MarginalsProp
       // Layout context a FacetGrid passes to a child plot so panels share padding and axis ranges
@@ -197,8 +204,16 @@
   const grid_display = { x_grid: true, y_grid: true }
   const x_scale_type = $derived(x_axis.scale_type ?? `linear`)
   const y_scale_type = $derived(y_axis.scale_type ?? `linear`)
+  const { annotation, ref_lines } = $derived(
+    with_parity(
+      series,
+      parity,
+      { x: x_scale_type, y: y_scale_type },
+      { annotation: annotation_in, ref_lines: overlays_config.ref_lines, fit_in_badge: true },
+    ),
+  )
   const resolved_marginals = $derived(
-    normalize_marginals(marginals, { top: true, right: true }, tooltip === false),
+    normalize_marginals(marginals, { top: true, right: true }, tooltip_inherited(tooltip)),
   )
   const marginal_series = $derived<MarginalSeriesInput[]>(
     series.map((srs, idx) => ({
@@ -263,7 +278,7 @@
     decorations: () => [...colorbar.items, ...annotation_deco.items],
     exclusion_rects: () => colorbar.pinned_rects,
     marginals: () => resolved_marginals,
-    ref_lines: () => overlays_config.ref_lines,
+    ref_lines: () => ref_lines,
     pan: () => pan,
     facet_layout: () => facet_layout,
     tick_counts: { x: 7, y: 5 },

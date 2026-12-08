@@ -2,14 +2,19 @@ import Histogram from '#lib/plot/histogram/Histogram.svelte'
 import type { Vec2 } from '#lib/math.ts'
 import { plot_color } from '#lib/colors/index.ts'
 import * as marginal_utils from '#lib/plot/core/marginals.ts'
-import type { HistogramSeries } from '#lib/plot/histogram/histogram.ts'
+import type { HistogramBins, SampledHistogramSeries } from '#lib/plot/histogram/histogram.ts'
 import {
+  auto_bin_count,
   bin_values,
+  coarsen_edges,
   compute_count_range,
   compute_histogram_bins,
   compute_histogram_counts,
+  divisors,
   log_safe_range,
   normalize_counts,
+  sample_prebinned,
+  snap_bin_count,
 } from '#lib/plot/histogram/histogram.ts'
 import { flushSync, tick } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
@@ -34,6 +39,12 @@ import {
   set_input,
   svg_mark_driver,
 } from '../setup.ts'
+
+// Pass-through spy counting how often the auto bin rule pools the data
+vi.mock(`#lib/plot/histogram/histogram.ts`, async (import_original) => {
+  const original = await import_original<{ auto_bin_count: typeof auto_bin_count }>()
+  return { ...original, auto_bin_count: vi.fn(original.auto_bin_count) }
+})
 
 // Controls and legend are off unless a test asks for them. Props are mutated in place (not
 // spread) so bind_props accessors survive.
@@ -88,7 +99,7 @@ const max_y_tick = async (props: Record<string, unknown>) =>
   Math.max(...(await y_ticks_after(props)))
 
 // oxfmt-ignore
-const series_of = (values: number[], extra: Partial<HistogramSeries> = {}): HistogramSeries => ({ values, ...extra })
+const series_of = (values: number[], extra: Partial<SampledHistogramSeries> = {}): SampledHistogramSeries => ({ values, ...extra })
 // oxfmt-ignore
 const histogram_cfg = { x_domain: [0, 10] as Vec2, x2_domain: [100, 200] as Vec2, bins: 5, series_color: () => `steelblue` }
 const histogram_bins = (
@@ -103,7 +114,7 @@ const histogram_bins = (
 }
 // count range of a set of series binned over histogram_cfg's domains
 const count_range = (
-  series: HistogramSeries[],
+  series: SampledHistogramSeries[],
   scale_type: `linear` | `log`,
   y_limit: [number | null, number | null] = [null, null],
 ) =>
@@ -135,6 +146,8 @@ describe(`Histogram`, () => {
     [`fractional weights`, { series: [{ values: [1, 2, 3, 4], weights: [0.1, 0.2, 0.3, 0.4] }], bins: 4 }, 0.4, 0.5],
     // integer-formatted half steps used to label small counts `0, 1, 1, 2, 2`
     [`one sample`, { series: [{ values: [1] }] }, 1, 2],
+    // pre-binned counts are integer weights: labels stay exact, not `1.2M`
+    [`large pre-binned counts`, { series: [{ edges: [0, 1], counts: [1234567] }] }, 1e6, 1.5e6],
     [`small counts`, { series: [{ values: [1, 1, 2] }] }, 2, 3],
   ] as const)(`count axis spans the tallest bin for %s`, async (_name, props, lower, upper) => {
     const ticks = await y_ticks_after(props)
@@ -142,6 +155,28 @@ describe(`Histogram`, () => {
     expect(new Set(ticks).size).toBe(ticks.length)
     expect(Math.max(...ticks)).toBeGreaterThanOrEqual(lower)
     expect(Math.max(...ticks)).toBeLessThanOrEqual(upper)
+  })
+
+  test(`unset bins pool NumPy's 'auto' count over every series; the Bins control overrides it and Reset restores it`, async () => {
+    const squares = Array.from({ length: 50 }, (_, idx) => idx ** 2)
+    // the hidden half still counts, so toggling it keeps the bins: 7 pooled vs 6 for the first half
+    const series = [
+      series_of(squares.slice(0, 25)),
+      series_of(squares.slice(25), { visible: false }),
+    ]
+    const state = $state<{ bins?: number | null }>({ bins: null })
+    await mount_histogram(
+      bind_props({ series, show_controls: true, controls_open: true }, state),
+    )
+    const { control, set_value } = form_controls()
+    expect(control(`Bins`).value).toBe(`7`)
+    // spread over the shown series' x domain, one bar each
+    expect(bar_boxes()).toHaveLength(7)
+    await set_value(`Bins`, `25`)
+    expect(state.bins).toBe(25)
+    await reset_section(`histogram`)
+    expect(state.bins).toBeUndefined()
+    expect(control(`Bins`).value).toBe(`7`)
   })
 
   test(`fewer bins and a clipped x range change the count domain`, async () => {
@@ -542,7 +577,7 @@ describe(`Histogram`, () => {
     expect(on_bar_hover).toHaveBeenLastCalledWith(null)
     expect(document.querySelector(`.plot-tooltip`)).toBeNull()
     await fire(first_bar, mouse(`mousemove`))
-    const tooltip_after = (next: HistogramSeries[]) => {
+    const tooltip_after = (next: SampledHistogramSeries[]) => {
       series = next
       flushSync()
       return document.querySelector(`.plot-tooltip`)?.textContent ?? null
@@ -708,6 +743,219 @@ describe(`Histogram`, () => {
     ])
     // the collapsed-domain path shares the policy
     expect(Array.from(bin_values([5, 5], [5, 5], 4, `linear`, [2, NaN]).counts)).toEqual([2])
+  })
+
+  // expected counts from len(np.histogram_bin_edges(values, 'auto')) - 1 (NumPy 2.3)
+  const squares = Array.from({ length: 50 }, (_, idx) => idx ** 2)
+  test.each([
+    [`linspace`, [Array.from({ length: 100 }, (_, idx) => idx / 99)], {}, 8],
+    [`squares`, [squares], {}, 7],
+    [`sin`, [Array.from({ length: 1000 }, (_, idx) => 7 * Math.sin(idx * 0.37))], {}, 11],
+    [`five samples (Sturges wins)`, [[1, 2, 3, 4, 5]], {}, 4],
+    [`zero IQR (sqrt floor)`, [[1, 1, 1, 1, 1, 1, 1, 1, 1, 10]], {}, 7],
+    [`constant`, [[3, 3, 3]], {}, 1],
+    [`empty`, [[]], {}, 1],
+    [
+      `log axis bins by decade`,
+      [Array.from({ length: 200 }, (_, idx) => 10 ** ((4 * idx) / 199))],
+      { scale_type: `log` as const },
+      9,
+    ],
+    [`pinned range drops outliers`, [[...squares, NaN, -5]], { range: [100, 900] as Vec2 }, 6],
+    // NumPy spreads the data's bin width over a pinned range wider than the data
+    [`range wider than data`, [squares], { range: [0, 5000] as Vec2 }, 14],
+    [`half-pinned range`, [squares], { range: [-1000, null] as [number, null] }, 10],
+    // NumPy asks for 1,096,579 bins here; past MAX_AUTO_BINS bars stop being readable
+    [
+      `range far wider than data is capped`,
+      [Array.from({ length: 1000 }, (_, idx) => idx / 999)],
+      { range: [0, 1e5] as Vec2 },
+      10_000,
+    ],
+    [`pooled columns`, [squares.slice(0, 25), squares.slice(25)], {}, 7],
+  ])(`auto_bin_count matches NumPy's 'auto' rule: %s`, (_name, columns, axis, expected) => {
+    expect(auto_bin_count(columns, axis)).toBe(expected)
+  })
+
+  // pooling every value costs ~30 ms per 1M: only the x scale or range re-runs the rule
+  test(`auto bins re-pool only on an x scale or range change`, async () => {
+    const state = $state<{ x_axis: { label: string; scale_type?: `log` } }>({
+      x_axis: { label: `a` },
+    })
+    await mount_histogram(bind_props({ series: [series_of([1, 2, 3, 30, 300])] }, state))
+    vi.mocked(auto_bin_count).mockClear()
+    state.x_axis = { label: `b` }
+    flushSync()
+    expect(auto_bin_count).not.toHaveBeenCalled()
+    state.x_axis = { label: `b`, scale_type: `log` }
+    flushSync()
+    expect(auto_bin_count).toHaveBeenCalled()
+  })
+
+  test(`bin_values with explicit edges matches np.histogram`, () => {
+    // np.histogram(values, bins=[0, 1, 2.5, 3]) -> [2, 2, 2]; weights 1..9 -> [3, 7, 11]
+    const values = [0, 0.5, 1, 1, 2.5, 3, 10, -1, NaN]
+    const edges = [0, 1, 2.5, 3]
+    expect(counts_of(values, [0, 1], edges)).toEqual([2, 2, 2])
+    const weights = values.map((_, idx) => idx + 1)
+    expect(Array.from(bin_values(values, [0, 1], edges, `log`, weights).counts)).toEqual([
+      3, 7, 11,
+    ])
+    for (const bad of [[1], [0, 0, 1], [1, 0], [0, NaN]]) {
+      expect(() => bin_values(values, [0, 1], bad)).toThrow(`edges must be 2 to`)
+    }
+    // edges are in x's units, so an x2 series must get a count
+    const x2_entries = [{ series_data: series_of([150], { x_axis: `x2` }), series_idx: 0 }]
+    expect(() => histogram_bins(x2_entries, { bins: edges })).toThrow(
+      `give x2 series a bin count`,
+    )
+  })
+
+  // a log x axis has no place for an edge at or below 0, so those bins drop like the samples
+  // there do (a scale toggle in the controls must not crash the plot)
+  test.each([
+    [`explicit edges`, { series: [series_of([0.5, 1, 2])], bins: [0, 1, 2] }, 1],
+    [`pre-binned edges`, { series: [{ edges: [-1, 1, 2, 4], counts: [5, 1, 1] }] }, 2],
+  ])(`a log x axis drops the bins of %s at or below 0`, async (_desc, props, n_bars) => {
+    await mount_histogram({ ...props, x_axis: { scale_type: `log` } })
+    expect(bar_boxes()).toHaveLength(n_bars)
+  })
+
+  // with no positive bin left, the edges' count bins the samples, as `bins: 2` would
+  test(`a log x axis bins by count when no edge is positive`, async () => {
+    const boxes = async (bins: HistogramBins) => {
+      document.body.innerHTML = ``
+      await mount_histogram({
+        series: [series_of([1, 2, 3, 30])],
+        bins,
+        x_axis: { scale_type: `log` },
+      })
+      return bar_boxes()
+    }
+    const by_count = await boxes(2)
+    expect(by_count.length).toBeGreaterThan(0)
+    expect(await boxes([-2, -1, 0])).toEqual(by_count)
+  })
+
+  test(`explicit edges set the bars and the x range`, async () => {
+    await mount_histogram({ series: [series_of([0, 0.5, 1, 2.5, 3])], bins: [0, 1, 2.5, 3] })
+    expect(bar_boxes()).toHaveLength(3)
+    const ticks = get_tick_numbers(`x`)
+    expect([Math.min(...ticks), Math.max(...ticks)]).toEqual([0, 3])
+  })
+
+  // Pre-binned counts reach the bars as weighted centers: binned on any coarsening of their
+  // edges (log-spaced here, which needs no scale knowledge) they sum whole fine bins exactly
+  test(`pre-binned counts coarsen exactly to every divisor of their bin count`, () => {
+    const fine = Array.from({ length: 13 }, (_, idx) => 10 ** (idx / 4))
+    const counts = [5, 0, 3, 8, 1, 1, 0, 2, 9, 4, 7, 6]
+    const { series, fine_edges } = sample_prebinned([{ edges: fine, counts, label: `a` }])
+    expect([fine_edges, series[0].label, series[0].weights]).toEqual([fine, `a`, counts])
+    expect(divisors(12)).toEqual([1, 2, 3, 4, 6, 12])
+    for (const n_bins of divisors(12)) {
+      const edges = coarsen_edges(fine, n_bins)
+      const step = 12 / n_bins
+      const merged = Array.from({ length: n_bins }, (_, bin) =>
+        counts.slice(bin * step, (bin + 1) * step).reduce((sum, count) => sum + count, 0),
+      )
+      expect(edges).toEqual(fine.filter((_, idx) => idx % step === 0))
+      expect(counts_of(series[0].values, [0, 1], edges, `linear`, counts)).toEqual(merged)
+    }
+    for (const bad of [NaN, Infinity, 0, -3, 2.5]) {
+      expect(() => coarsen_edges(fine, bad)).toThrow(`n_bins must be a whole count >= 1`)
+    }
+    // other counts snap to the nearest divisor, ties to the coarser
+    expect([5, 7, 9, 100].map((n_bins) => coarsen_edges(fine, n_bins).length - 1)).toEqual([
+      4, 6, 6, 12,
+    ])
+  })
+
+  test.each([
+    [`mixed shapes`, [{ edges: [0, 1], counts: [1] }, { values: [1] }], `can't mix`],
+    [
+      `differing edges`,
+      [
+        { edges: [0, 1], counts: [1] },
+        { edges: [0, 2], counts: [1] },
+      ],
+      `share their edges`,
+    ],
+    [`a missing count`, [{ edges: [0, 1, 2], counts: [1] }], `one count per bin: 2, got 1`],
+    [`descending edges`, [{ edges: [1, 0], counts: [1] }], `strictly ascending`],
+    [`one edge`, [{ edges: [0], counts: [] }], `strictly ascending`],
+    [`an x2 series`, [{ edges: [0, 1], counts: [1], x_axis: `x2` as const }], `x axis only`],
+  ])(`sample_prebinned rejects %s`, (_desc, series, message) => {
+    expect(() => sample_prebinned(series)).toThrow(message)
+  })
+
+  // a move whose nearest count is the current one lands on the next allowed one in its
+  // direction, so keysteps (x1.1 on a log slider, +-1 spinner clicks) walk the divisors
+  test.each([
+    [5, 4, 6],
+    [4.4, 4, 6],
+    [3, 4, 3],
+    [3.6, 4, 3],
+    [4, 4, 4],
+    [5, 6, 4],
+    [13, 12, 12],
+    [0, 1, 1],
+    // other jumps (a slider drag, a typed number) take the nearest count, ties the coarser
+    [10, 2, 12],
+    [5, 12, 4],
+    [100, 3, 12],
+  ])(`snap_bin_count(%i from %i) -> %i`, (value, current, expected) => {
+    expect(snap_bin_count(value, current, [1, 2, 3, 4, 6, 12])).toBe(expected)
+  })
+
+  test(`pre-binned series show their bins, the Bins control steps between divisors and strips inherit the edges`, async () => {
+    const compute = vi.spyOn(marginal_utils, `compute_marginal_curve`)
+    const edges = [0, 1, 2, 3, 4, 5, 6]
+    const series = [
+      { edges, counts: [1, 2, 3, 4, 5, 6] },
+      { edges, counts: [6, 5, 4, 3, 2, 1] },
+    ]
+    const state = $state<{ bins?: number | null }>({ bins: 2 })
+    await mount_histogram(
+      bind_props(
+        {
+          series,
+          mode: `overlay`,
+          show_controls: true,
+          controls_open: true,
+          marginals: { bottom: `histogram` },
+        },
+        state,
+      ),
+    )
+    expect(bar_boxes()).toHaveLength(4) // 2 bins x 2 series
+    const strip_bins = compute.mock.calls.map(([, , config]) => config.bins)
+    expect(strip_bins.at(-1)).toEqual([0, 3, 6]) // the bars' edges, not a count of 60
+    // the number box commits whole entries (on change), which snap to an allowed count
+    const { control } = form_controls()
+    const commit = async (value: string) => {
+      const input = control(`Bins`)
+      input.value = value
+      input.dispatchEvent(new Event(`input`, { bubbles: true }))
+      input.dispatchEvent(new Event(`change`, { bubbles: true }))
+      await tick()
+    }
+    await commit(`4`) // a jump from 2 snaps to the nearest divisor of 6: 3
+    expect([state.bins, control(`Bins`).value]).toEqual([3, `3`])
+    // arrow keys step the log scale by ~x1.03 here, never onto another divisor: they walk them
+    const press = async (key: string) => {
+      control(`Bins`).dispatchEvent(new KeyboardEvent(`keydown`, { key, bubbles: true }))
+      await tick()
+    }
+    await press(`ArrowUp`)
+    expect(state.bins).toBe(6)
+    await press(`ArrowDown`)
+    expect(state.bins).toBe(3)
+    // Reset restores the count the plot was made with, not every fine bin
+    await reset_section(`histogram`)
+    expect([state.bins, bar_boxes().length]).toEqual([2, 4])
+    state.bins = null
+    flushSync()
+    expect(bar_boxes()).toHaveLength(12) // unset shows the given bins
   })
 
   // n_bins IS the allocation (edges + counts + one <rect> each): 5e7 is a 400 MB Float64Array

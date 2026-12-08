@@ -10,6 +10,7 @@ const COLOR_SCHEME = `color-scheme: light dark;`
 // adopted into a shadow root, without color-scheme, which each embedded component root sets
 // itself. The demo site's matterviz-shell layer (body, links, headings) goes, and every other
 // rule is scoped to the `scope` selector, so bare button/input/table rules leave the page alone.
+// The scope root's text takes the theme's --text-color at zero specificity.
 export const scoped_app_css = (scope: string): string => {
   const css = readFileSync(app_css_path, `utf8`).replaceAll(/\/\*[\s\S]*?\*\//g, ``)
   const rules: string[] = []
@@ -34,8 +35,13 @@ export const scoped_app_css = (scope: string): string => {
   const zero_specificity = tokens
     .replace(COLOR_SCHEME, ``)
     .replaceAll(/:root(?:\[[^\]]*\])?/g, (selector) => `:where(${selector})`)
+  // The root sets its own color-scheme, so its text can't inherit the page's color: a
+  // dark widget on an undeclared page (OS dark, white canvas) would draw black on dark.
+  // A fullscreen viewer takes the scheme of the page background it paints, so its text
+  // re-resolves too instead of inheriting the root's resolved color.
   return `${zero_specificity}
 @scope (${scope}) {
+:where(:scope, :fullscreen) { color: var(--text-color); }
 ${scoped.join(`\n`)}
 }`
 }

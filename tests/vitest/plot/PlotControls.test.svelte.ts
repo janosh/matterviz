@@ -469,11 +469,12 @@ test.each<ChartControlsCase>([
   {
     name: `HistogramControls`,
     setup: () => {
+      // unset bins is NumPy's 'auto' count, the reset target
       const state = $state<{
-        bins: number
+        bins?: number
         normalize: HistogramNormalize
         show_legend?: boolean
-      }>({ bins: 100, normalize: `count`, show_legend: undefined })
+      }>({ bins: undefined, normalize: `count`, show_legend: undefined })
       const props = { ...open, series: [{ values: [1, 2] }], resolved_show_legend: true }
       return [mount_in_test(HistogramControls, bind_props(props, state)), state]
     },

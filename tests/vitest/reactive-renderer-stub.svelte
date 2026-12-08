@@ -31,6 +31,10 @@
     log_conc = $bindable(),
     wulff_data = $bindable(),
     hover_info = $bindable(),
+    mode = $bindable(),
+    orientation = $bindable(),
+    bins = $bindable(),
+    normalize = $bindable(),
     ...rest
   }: Record<string, unknown> = $props()
 
@@ -58,6 +62,10 @@
     else if (key === `log_conc`) log_conc = value
     else if (key === `wulff_data`) wulff_data = value
     else if (key === `hover_info`) hover_info = value
+    else if (key === `mode`) mode = value
+    else if (key === `orientation`) orientation = value
+    else if (key === `bins`) bins = value
+    else if (key === `normalize`) normalize = value
     else throw new Error(`reactive-renderer-stub has no $bindable for '${key}'`)
   }
   const read = (): Record<string, unknown> => ({
@@ -85,6 +93,10 @@
     log_conc,
     wulff_data,
     hover_info,
+    mode,
+    orientation,
+    bins,
+    normalize,
   })
   register_stub({ read, write })
 </script>

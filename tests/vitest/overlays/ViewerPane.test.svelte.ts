@@ -1,20 +1,26 @@
 import type { ShowControlsProp } from '#lib/controls.ts'
+import { host } from '#lib/host.ts'
 import ControlPane from '#lib/overlays/ControlPane.svelte'
 import ViewerPane from '#lib/overlays/ViewerPane.svelte'
 import { createRawSnippet, flushSync } from 'svelte'
 import { Expand } from 'svelte-widgets/icons'
-import { expect, test } from 'vite-plus/test'
+import { expect, onTestFinished, test } from 'vite-plus/test'
 import { bind_props, doc_query, fire, mount_in_test } from '../setup.ts'
 
 // ViewerPane's own layer over DraggablePane (which owns positioning): the viewer's names, the
-// export exclusion, the container-aware width cap of absolute panes and the viewer's pin state
+// export exclusion, the container-aware width cap of absolute panes and the viewer's pin state.
+// position defaults to host.pane_position, which an explicit prop overrides.
 test.each([
-  [`absolute`, undefined, `min(450px, 100cqw - 32px)`],
-  [`absolute`, `300px`, `min(300px, 100cqw - 32px)`],
-  [`fixed`, `300px`, `300px`],
+  [undefined, `absolute`, undefined, `min(450px, 100cqw - 32px)`],
+  [`absolute`, `fixed`, `300px`, `min(300px, 100cqw - 32px)`],
+  [undefined, `fixed`, `300px`, `300px`],
 ] as const)(
-  `ViewerPane position=%s max_width=%s caps the pane at %s`,
-  async (position, max_width, cap) => {
+  `ViewerPane position=%s on a %s host with max_width=%s caps the pane at %s`,
+  async (position, host_position, max_width, cap) => {
+    host.pane_position = host_position
+    onTestFinished(() => {
+      host.pane_position = `absolute`
+    })
     const state = $state({ pinned: false })
     const pin = { get: () => state.pinned, set: (pinned: boolean) => (state.pinned = pinned) }
     mount_in_test(ViewerPane, {

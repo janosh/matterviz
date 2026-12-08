@@ -14,7 +14,7 @@
   import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
   import { type PaneProps, type PaneToggleProps, ControlPane } from '#lib/overlays/index.ts'
   import { type ColorSchemeName, AXIS_COLORS, css_color_to_hex } from '#lib/colors/index.ts'
-  import { resolve_theme_text_color } from '#lib/state.svelte.ts'
+  import { resolve_css_color } from '#lib/colors/backdrop.svelte.ts'
   import { ELEMENT_COLOR_SCHEME_NAMES } from '#lib/constants.ts'
   import { scheme_colors } from './element-palette.svelte.ts'
   import ColorInput from 'svelte-widgets/ColorInput.svelte'
@@ -876,7 +876,11 @@
     color?.match(hex_color_pattern)?.[0] ?? fallback
   // An empty color default (site_label_color) follows the theme's text color, so the swatch
   // shows that instead of a stand-in. Display only: nothing is stored until the user picks.
-  let theme_text_hex = $derived(css_color_to_hex(resolve_theme_text_color(), `#808080`))
+  const theme_text = resolve_css_color(() => controls_pane, {
+    css_var: `--text-color`,
+    fallback: `#808080`,
+  })
+  const theme_text_hex = $derived(css_color_to_hex(theme_text.current, `#808080`))
 
   // Every unparsable background (`transparent` included) reports zero opacity, so a picked hex
   // would be lost the moment the slider bottoms out. `remembered_hex` carries it across.

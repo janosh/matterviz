@@ -90,7 +90,8 @@ describe(`HeatmapMatrix rendering`, () => {
     const { x: last_x, y: last_y } = cells[8].dataset
     expect([first_x, first_y, last_x, last_y]).toEqual([`0`, `0`, `2`, `2`])
     const container = doc_query(`.grid`)
-    expect(container.style.getPropertyValue(`--n-cols`)).toBe(`3`)
+    // the root holds the column count: it caps the width at --heatmap-max-tile per column
+    expect(doc_query(`.heatmap`).style.getPropertyValue(`--n-cols`)).toBe(`3`)
     expect(container.style.getPropertyValue(`--n-rows`)).toBe(`3`)
     expect(container.classList.contains(`my-matrix`)).toBe(true)
     expect(container.style.gap).toBe(`2px`)
@@ -508,7 +509,7 @@ describe(`hide_empty`, () => {
       if (hide_empty === `gaps`) {
         const grid = doc_query(`.grid`)
         // a track per item plus the summary track (summaries sat in the 0-width label track)
-        expect(grid.style.getPropertyValue(`--n-cols`)).toBe(`4`)
+        expect(doc_query(`.heatmap`).style.getPropertyValue(`--n-cols`)).toBe(`4`)
         expect(grid.style.getPropertyValue(`--n-rows`)).toBe(`4`)
         expect(doc_query(`.summary-row`).style.gridColumn).toBe(`5`)
         // Gaps retain the ordered A/X and C/Z tracks despite missing B/Y.
@@ -890,17 +891,39 @@ describe(`show_values`, () => {
   ): void => mount_matrix({ x: [`A`], y: [`X`], values: [[value]], ...props })
 
   test.each([
-    [`default format`, [1.2345, 0.001], true],
+    // like the tooltip: 12.3k, not .3~g's 1.23e4
+    [`default format`, [1.2345, 0.001, 12345], true],
     [`custom format`, [Math.PI], `.1f`],
     [`null produces no span`, [null, 1], true],
   ] as const)(`%s`, (_description, row, show_values) => {
-    const x_labels = [`A`, `B`].slice(0, row.length)
+    const x_labels = [`A`, `B`, `C`].slice(0, row.length)
     mount_matrix({ x: x_labels, y: [`X`], values: [[...row]], show_values })
     expect(query_all(`.cell-value`).map((span) => span.textContent)).toEqual(
       row
         .filter((value) => value !== null)
-        .map((value) => format_num(value, show_values === true ? `.3~g` : show_values)),
+        .map((value) => format_num(value, show_values === true ? undefined : show_values)),
     )
+  })
+
+  // --value-chars is the longest cell text, which the CSS divides the tile width by
+  test.each([
+    [
+      `formatted numbers`,
+      [
+        [1, 22],
+        [-0.87345, 12345],
+      ],
+      {},
+      6,
+    ], // −0.873 beats 12.3k
+    [`a format spec`, [[12345.678]], { show_values: `.1f` }, 7],
+    [`a long missing label`, [[1, null]], { missing: { label: `missing` } }, 7],
+    [`hidden values`, [[-0.87345]], { show_values: false }, 1],
+  ] as const)(`--value-chars from %s`, (_desc, values, props, expected) => {
+    const x = [`A`, `B`].slice(0, values[0].length)
+    const y = [`X`, `Y`].slice(0, values.length)
+    mount_matrix({ x, y, values: values.map((row) => [...row]), show_values: true, ...props })
+    expect(doc_query(`.grid`).style.getPropertyValue(`--value-chars`)).toBe(String(expected))
   })
 
   test(`contrasts translucent cell colors against the matrix background`, async () => {
@@ -1185,7 +1208,7 @@ test.each([
   cell.focus()
   const event = keydown(`ArrowRight`, { cancelable: true })
   Object.assign(event, modifiers)
-  doc_query(`.grid`).dispatchEvent(event)
+  cell.dispatchEvent(event)
   await tick()
   expect(event.defaultPrevented).toBe(expect_handled)
 })
@@ -1193,30 +1216,33 @@ test.each([
 // Inside a shadow root (the custom elements, notebook hosts that sandbox widget output)
 // document.activeElement is the shadow host, never the focused cell, so arrow keys and
 // Enter/Space did nothing there
-test(`arrow keys walk cells when mounted in a shadow root`, async () => {
-  const host = document.createElement(`div`)
-  document.body.append(host)
-  const shadow = host.attachShadow({ mode: `open` })
-  const on_click = vi.fn()
-  mount(HeatmapMatrix, {
-    target: shadow,
-    props: { x_items, y_items, values: numbered_values, on_click },
-  })
-  await tick()
-  const shadow_cell = (x_idx: number, y_idx: number): HTMLElement => {
-    const cell = shadow.querySelector<HTMLElement>(
-      `.grid [data-x="${x_idx}"][data-y="${y_idx}"]`,
-    )
-    if (!cell) throw new Error(`no cell at ${x_idx}, ${y_idx}`)
-    return cell
-  }
-  shadow_cell(0, 0).focus()
-  expect(document.activeElement).toBe(host)
-  const arrow_right = keydown(`ArrowRight`, { cancelable: true })
-  shadow_cell(0, 0).dispatchEvent(arrow_right)
-  await tick()
-  expect(arrow_right.defaultPrevented).toBe(true)
-  expect(shadow.activeElement).toBe(shadow_cell(1, 0))
-  shadow_cell(1, 0).dispatchEvent(keydown(`Enter`, { cancelable: true }))
-  expect(on_click).toHaveBeenCalledWith(expect.objectContaining({ x_idx: 1, y_idx: 0 }))
-})
+test.each([`open`, `closed`] as const)(
+  `arrow keys walk cells when mounted in a %s shadow root`,
+  async (mode) => {
+    const host = document.createElement(`div`)
+    document.body.append(host)
+    const shadow = host.attachShadow({ mode })
+    const on_click = vi.fn()
+    mount(HeatmapMatrix, {
+      target: shadow,
+      props: { x_items, y_items, values: numbered_values, on_click },
+    })
+    await tick()
+    const shadow_cell = (x_idx: number, y_idx: number): HTMLElement => {
+      const cell = shadow.querySelector<HTMLElement>(
+        `.grid [data-x="${x_idx}"][data-y="${y_idx}"]`,
+      )
+      if (!cell) throw new Error(`no cell at ${x_idx}, ${y_idx}`)
+      return cell
+    }
+    shadow_cell(0, 0).focus()
+    expect(document.activeElement).toBe(host)
+    const arrow_right = keydown(`ArrowRight`, { cancelable: true })
+    shadow_cell(0, 0).dispatchEvent(arrow_right)
+    await tick()
+    expect(arrow_right.defaultPrevented).toBe(true)
+    expect(shadow.activeElement).toBe(shadow_cell(1, 0))
+    shadow_cell(1, 0).dispatchEvent(keydown(`Enter`, { cancelable: true }))
+    expect(on_click).toHaveBeenCalledWith(expect.objectContaining({ x_idx: 1, y_idx: 0 }))
+  },
+)

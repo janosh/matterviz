@@ -114,6 +114,20 @@ describe(`RdfPlot`, () => {
     expect(plot.textContent?.includes(`g(r) = 1`)).toBe(has_ref_line)
   })
 
+  // default cutoff: twice the longest lattice vector of all crystals, at most 15 Å
+  test.each([
+    [[3], undefined, 6],
+    [[3, 5], undefined, 10],
+    [[9], undefined, 15],
+    [[3], 4, 4],
+  ])(`cells %j with cutoff=%s search to %d Å`, async (cell_sizes, cutoff, expected) => {
+    vi.mocked(compute_rdfs).mockClear()
+    const structures = cell_sizes.map((size) => make_crystal(size, [[`Si`, [0, 0, 0]]]))
+    await mount_sized_rdf_plot({ structures, cutoff })
+    const cutoffs = vi.mocked(compute_rdfs).mock.calls.map(([, options]) => options?.cutoff)
+    expect(cutoffs).toEqual(structures.map(() => expected))
+  })
+
   test.each([
     [{}, `Drag and drop structure files here to visualize RDFs`, true],
     [{ allow_file_drop: false }, `No RDF data to display`, false],

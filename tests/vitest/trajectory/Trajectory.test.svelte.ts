@@ -1738,6 +1738,25 @@ describe(`events`, () => {
     expect([props.display_mode, sibling_props.display_mode]).toEqual([`structure`, `structure+plot`])
   })
 
+  // document.activeElement is the shadow host, so focus inside a widget's shadow root must
+  // still be kept on the viewer when a mode change unmounts the focused structure
+  test(`view shortcut keeps focus on a viewer in a shadow root`, async () => {
+    const host = document.createElement(`div`)
+    document.body.append(host)
+    const shadow = host.attachShadow({ mode: `open` })
+    const props = $state(default_props({ display_mode: `structure` }))
+    mounted.push(mount(Trajectory, { target: shadow, props }))
+    flushSync()
+    const viewer = query(shadow, `.trajectory`)
+    const structure = query(viewer, `.structure`)
+    structure.focus()
+    structure.dispatchEvent(keydown(`v`, { cancelable: true, bubbles: true }))
+    await tick()
+    expect(props.display_mode).toBe(`structure+plot`)
+    expect(shadow.activeElement).toBe(viewer)
+    host.remove()
+  })
+
   // one viewer for every case: an ignored key leaves nothing behind for the next
   test(`view shortcut ignores modified, repeated, composing and editable-target keys`, async () => {
     const changed = vi.fn()

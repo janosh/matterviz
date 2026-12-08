@@ -3,6 +3,7 @@
 // its projection via the `visible`, `node_center` and `legend_points` hooks.
 
 import { figure_sources, json_source, type ExportSources } from 'svelte-widgets/export'
+import { focus_within } from 'svelte-widgets/attachments'
 import { is_modifier_chord } from 'svelte-widgets/shortcuts'
 import type ColorBar from '#lib/plot/core/components/ColorBar.svelte'
 import {
@@ -418,8 +419,7 @@ export class HierarchyChartState<
     if (event.key !== `Escape`) return
     const within =
       this.fullscreen ||
-      (this.wrapper != null &&
-        (this.wrapper.matches(`:hover`) || this.wrapper.contains(document.activeElement)))
+      (this.wrapper != null && (this.wrapper.matches(`:hover`) || focus_within(this.wrapper)))
     if (!within) return
     if (this.zoomed) this.zoom_out()
     else if (this.fullscreen) this.fullscreen = false

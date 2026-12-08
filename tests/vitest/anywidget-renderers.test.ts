@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { is_plain_object } from 'svelte-widgets/utils'
+import { host } from '#lib/host.ts'
 import { DEFAULTS } from '../../src/lib/settings.ts'
 import { DATA_PROPS } from '../../extensions/anywidget/reactive.svelte.ts'
 import { flushSync } from 'svelte'
@@ -100,8 +101,10 @@ const matterviz = await vi.importMock<Record<string, unknown>>(`matterviz`)
 // read now: mock call records don't survive into the tests
 const check_blob_workers_calls = [...check_blob_workers.mock.calls]
 
-test(`importing the widget bundle probes blob: workers once`, () => {
+test(`importing the widget bundle probes blob: workers once and floats panes fixed`, () => {
   expect(check_blob_workers_calls).toEqual([[`MatterViz`]])
+  // so a pane overflows its notebook cell instead of being cut off at the cell's bottom
+  expect(host.pane_position).toBe(`fixed`)
 })
 
 // inline_workers' transform as Vite calls it (it reads nothing from the plugin context)
@@ -215,6 +218,9 @@ test(`scoped_app_css leaves only zero-specificity theme tokens outside the widge
   // the host page keeps its own color-scheme and body/link/heading styles
   expect(tokens).not.toContain(`color-scheme`)
   expect(scoped).not.toContain(`matterviz-shell`)
+  // widget text follows the widget's own color-scheme, not the page's inherited color, and a
+  // fullscreen viewer's text the scheme it takes from the page background it paints
+  expect(scoped).toContain(`:where(:scope, :fullscreen) { color: var(--text-color); }`)
   // bare-element rules apply, but only inside a widget
   for (const rule of [`button {`, `input[type='range'] {`, `table {`]) {
     expect(tokens).not.toContain(rule)
@@ -351,6 +357,11 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     ])
     // SpacegroupBarPlot renders its BarPlot without controls
     expect(WIDGET_MODEL_KEYS.spacegroup_bar).not.toContain(`show_controls`)
+    // space groups of structures are found in the browser
+    for (const widget_type of [`spacegroup_bar`, `spacegroup_sunburst`])
+      expect(WIDGET_MODEL_KEYS[widget_type]).toEqual(
+        expect.arrayContaining([`data`, `structures`]),
+      )
   })
 
   test(`includes drive deps and interaction keys`, () => {
@@ -395,7 +406,8 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     )
     expect(WIDGET_MODEL_KEYS.coordination_bar_plot).not.toContain(`series`)
     const plot_widgets = `scatter_plot scatter_plot_3d bar_plot histogram treemap band_structure
-      dos rdf_plot xrd bands_and_dos sunburst sankey box_plot ternary_plot neb_plot eos_plot
+      dos rdf_plot xrd bands_and_dos sunburst spacegroup_sunburst sankey box_plot ternary_plot
+      neb_plot eos_plot
       coordination_bar_plot pourbaix_diagram cohp`
     for (const widget_type of plot_widgets.split(/\s+/)) {
       expect(WIDGET_MODEL_KEYS[widget_type], widget_type).toEqual(
@@ -418,6 +430,20 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
 })
 
 describe(`widget config wiring`, () => {
+  test(`structure takes precedence over structure_string and data_url as source`, () => {
+    const structure = { sites: [] }
+    const model = new MockModel({ widget_type: `structure`, structure_string: `POSCAR` })
+    const stub = run_widget(`structure`, model)
+    expect(stub.read().source).toEqual({ data: `POSCAR`, filename: `string` })
+    model.push_from_python(`structure`, structure)
+    flushSync()
+    expect(stub.read().source).toBeUndefined()
+    model.push_from_python(`structure`, null)
+    model.push_from_python(`data_url`, `/a.cif`)
+    flushSync()
+    expect(stub.read().source).toBe(`/a.cif`)
+  })
+
   test(`trajectory builds a run from the JSON trait and feeds data_url to the file viewer as source`, () => {
     const payload = { frames: [{ step: 0, structure: { sites: [] } }] }
     const model = new MockModel({
@@ -676,6 +702,11 @@ describe(`writeback wiring`, () => {
     [`trajectory`, `data_inspector_open`, false, true, true],
     [`scatter_plot`, `controls_open`, false, true, true],
     [`histogram`, `selected_series_idx`, 0, 2, 1],
+    [`histogram`, `bins`, null, 30, [0, 1, 3]],
+    [`histogram`, `normalize`, DEFAULTS.histogram.normalize, `density`, `probability`],
+    [`histogram`, `mode`, DEFAULTS.histogram.mode, `single`, `single`],
+    [`bar_plot`, `orientation`, `vertical`, `horizontal`, `horizontal`],
+    [`bar_plot`, `mode`, `overlay`, `stacked`, `grouped`],
     [`treemap`, `zoom_root_id`, null, `root/child-a`, `root/child-b`],
     [`sunburst`, `zoom_root_id`, null, `root/child-a`, `root/child-b`],
     [`ternary_phase_diagram`, `selected_phase`, null, 2, 0],

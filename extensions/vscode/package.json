@@ -1036,13 +1036,6 @@
             "density"
           ]
         },
-        "matterviz.histogram.bin_count": {
-          "type": "number",
-          "default": 100,
-          "description": "Number of bins for histogram plots",
-          "minimum": 1,
-          "maximum": 1000
-        },
         "matterviz.histogram.bar.color": {
           "type": "string",
           "default": "#4A9EFF",

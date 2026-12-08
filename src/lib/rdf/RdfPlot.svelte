@@ -28,7 +28,7 @@
     show_reference_line = true,
     x_axis = {},
     y_axis = {},
-    cutoff = 15,
+    cutoff,
     n_bins = 75,
     pbc,
     allow_file_drop = true,
@@ -52,7 +52,8 @@
     mode?: `element_pairs` | `full`
     // Draw the g(r) = 1 line, the uncorrelated (ideal gas) baseline.
     show_reference_line?: boolean
-    // Maximum distance in Å; the range [0, cutoff) is split into `n_bins` bins.
+    // Maximum distance in Å; the range [0, cutoff) is split into `n_bins` bins. Defaults to
+    // twice the longest lattice vector of the plotted crystals, at most 15 Å.
     cutoff?: number
     // Number of equal-width r bins between 0 and `cutoff`.
     n_bins?: number
@@ -118,7 +119,14 @@
   })
   let computing = $state(false)
   $effect(() => mount_rdf_workers())
-  const options = $derived({ cutoff, n_bins, pbc: $state.snapshot(pbc), mode })
+  // default cutoff: twice the longest lattice vector, at most 15 Å (also with no crystals)
+  const vec_lengths = $derived(
+    struct_list.flatMap(({ struct }) =>
+      struct.lattice.matrix.map((vec) => Math.hypot(...vec)),
+    ),
+  )
+  const r_max = $derived(cutoff ?? (Math.min(15, 2 * Math.max(0, ...vec_lengths)) || 15))
+  const options = $derived({ cutoff: r_max, n_bins, pbc: $state.snapshot(pbc), mode })
   const key = $derived(value_key(options))
   $effect(() => {
     // aborted once the structures or options change: a worker left with only such requests stops
@@ -182,7 +190,7 @@
     if (bin_idx !== null) {
       const index =
         bin_site_indices.get(entry) ??
-        rdf_bin_site_index(structure, { cutoff, n_bins, pbc, element_pair })
+        rdf_bin_site_index(structure, { cutoff: r_max, n_bins, pbc, element_pair })
       bin_site_indices.set(entry, index)
       const { site_indices, neighbor_indices } = index(bin_idx)
       return [{ ...highlight, site_indices, neighbor_indices }]

@@ -30,7 +30,11 @@
   import PlotAxes from '#lib/plot/core/components/PlotAxes.svelte'
   import PlotLegendLayer from '#lib/plot/core/components/PlotLegendLayer.svelte'
   import ReferenceLinesLayer from '#lib/plot/core/components/ReferenceLinesLayer.svelte'
-  import { type MarginalSeriesInput, normalize_marginals } from '#lib/plot/core/marginals.ts'
+  import {
+    type MarginalSeriesInput,
+    normalize_marginals,
+    tooltip_inherited,
+  } from '#lib/plot/core/marginals.ts'
   import { category_tick_labels, merge_secondary_axes } from '#lib/plot/core/axis-utils.ts'
   import {
     create_cartesian_frame,
@@ -546,7 +550,7 @@
     normalize_marginals(
       marginals,
       vertical ? { top: { type: `cdf` } } : { right: { type: `cdf` } },
-      tooltip === false,
+      tooltip_inherited(tooltip),
     ),
   )
   const marginal_series = $derived<MarginalSeriesInput[]>(

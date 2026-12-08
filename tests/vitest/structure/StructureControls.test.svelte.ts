@@ -1088,26 +1088,29 @@ describe(`StructureControls reactive props`, () => {
     )
   })
 
-  // An empty label color follows the theme's text color, so the swatch shows that (and
-  // re-resolves when the theme flips) without writing it back into the setting.
+  // An empty label color follows the viewer's text color, read off the pane (a widget or
+  // fullscreen viewer can be darker than the page root), so the swatch shows that and
+  // re-resolves when the theme flips, without writing it back into the setting. Set on the
+  // pane itself: happy-dom doesn't inherit custom properties.
   test(`empty site label color shows the theme text color`, async () => {
-    const root_style = document.documentElement.style
     const initial_mode = theme_state.mode
     try {
-      root_style.setProperty(`--text-color`, `#13579b`)
       const state = scene_state({ show_site_labels: true, site_label_color: `` })
       await mount_bound_controls(state)
+      const pane_style = doc_query(`.controls-pane`).style
+      pane_style.setProperty(`--text-color`, `#13579b`)
+      theme_state.mode = initial_mode === `dark` ? `light` : `dark`
+      await tick()
       const label_color_input = doc_query<HTMLInputElement>(
         `input[aria-label="Site label color hex"]`,
       )
       expect(label_color_input.value).toBe(`#13579b`)
-      root_style.setProperty(`--text-color`, `#eeeeee`)
-      theme_state.mode = initial_mode === `dark` ? `light` : `dark`
+      pane_style.setProperty(`--text-color`, `#eeeeee`)
+      theme_state.mode = initial_mode
       await tick()
       expect(label_color_input.value).toBe(`#eeeeee`)
       expect(state.scene_props.site_label_color).toBe(``)
     } finally {
-      root_style.removeProperty(`--text-color`)
       theme_state.mode = initial_mode
     }
   })

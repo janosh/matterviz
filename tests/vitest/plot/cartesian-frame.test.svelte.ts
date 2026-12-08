@@ -135,6 +135,7 @@ const frame_charts: FrameChart[] = [
     legend_auto: true,
     props: () => ({
       series: labels.map((label, idx) => ({ values: dist(30, idx), label })),
+      bins: 100, // narrow bars leave room inside (auto bins would cover the plot)
       mode: `overlay`,
     }),
     dense_props: () => ({

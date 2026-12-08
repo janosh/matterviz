@@ -38,7 +38,11 @@
   import PlotAxes from '#lib/plot/core/components/PlotAxes.svelte'
   import PlotLegendLayer from '#lib/plot/core/components/PlotLegendLayer.svelte'
   import ReferenceLinesLayer from '#lib/plot/core/components/ReferenceLinesLayer.svelte'
-  import { type MarginalSeriesInput, normalize_marginals } from '#lib/plot/core/marginals.ts'
+  import {
+    type MarginalSeriesInput,
+    normalize_marginals,
+    tooltip_inherited,
+  } from '#lib/plot/core/marginals.ts'
   import { bar_obstacles, with_obstacle_frame } from '#lib/plot/core/decorations/index.ts'
   import { plot_color, resolve_computed_color } from '#lib/colors/index.ts'
   import { resolve_color_token } from 'svelte-widgets/theme-core'
@@ -646,7 +650,7 @@
     normalize_marginals(
       marginals,
       vertical ? { right: true } : { top: true },
-      tooltip === false,
+      tooltip_inherited(tooltip),
     ),
   )
   const marginal_series = $derived<MarginalSeriesInput[]>(
@@ -1048,7 +1052,7 @@
           width={frame.width}
           height={frame.height}
           pointer-events="none"
-          {@attach sample_canvas}
+          {@attach sample_canvas.attach}
         ></foreignObject>
       {/if}
     </g>

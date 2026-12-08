@@ -1,3 +1,4 @@
+import SpacegroupSunburst from '#lib/plot/sunburst/SpacegroupSunburst.svelte'
 import Sunburst from '#lib/plot/sunburst/Sunburst.svelte'
 import { HierarchyChartState } from '#lib/plot/core/utils/hierarchy-state.svelte.ts'
 import type { PositionedArc, SunburstNode } from '#lib/plot/index.ts'
@@ -5,6 +6,7 @@ import { PLOT_COLORS } from '#lib/colors/index.ts'
 import { type ComponentProps, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { expect_a1_hover, tree } from './hierarchy-fixtures.ts'
+import { init_moyo_for_tests, make_rocksalt } from '../test-fixtures.ts'
 import {
   count_attribute_updates,
   export_via_pane,
@@ -842,5 +844,65 @@ describe(`icicle shape`, () => {
         transforms.filter((transform) => !transform.includes(`rotate`)).length,
       ).toBeGreaterThan(0)
     }, 20)
+  })
+})
+
+// Crystal systems ring the space groups of `data` and of `structures` (moyo in the browser);
+// they are exempt from max_children, which picks space groups within each system
+describe(`SpacegroupSunburst`, () => {
+  test(`counts data and structures, folding only space groups into Other`, async () => {
+    await init_moyo_for_tests()
+    const plot = await mount_sized(
+      SpacegroupSunburst,
+      {
+        data: { 221: 2, 229: 1, 1: 1, 'P 1': 1, nope: 3 },
+        structures: { NaCl: make_rocksalt(), KCl: make_rocksalt(6.3, `K`) },
+        max_children: 1,
+        tween: { duration: 0 },
+      },
+      size,
+    )
+    const root = plot.parentElement
+    await vi.waitFor(() => expect(root?.getAttribute(`aria-busy`)).toBe(`false`))
+    await tick()
+    const labels = [...plot.querySelectorAll(`.arcs path`)].map((arc) =>
+      arc.getAttribute(`aria-label`),
+    )
+    // cubic keeps one of its tied 221 (2) and 225 (2 rocksalts), 229 joins the other in Other
+    expect(labels).toEqual([
+      `triclinic: 2`,
+      `P1: 2`,
+      `cubic: 5`,
+      `Pm-3m: 2`,
+      `Other: 3 (2 grouped)`,
+    ])
+    expect(query(document.body, `.status-message.error`).textContent?.trim()).toBe(
+      `Unrecognized space groups: "nope"`,
+    )
+  })
+
+  // structures swapped mid-analysis land as the new set alone (the old batch's results are
+  // dropped), and clearing them drops their counts at once
+  test(`a superseded batch lands only the current structures`, async () => {
+    await init_moyo_for_tests()
+    const props = $state<ComponentProps<typeof SpacegroupSunburst>>({
+      data: [1],
+      structures: { NaCl: make_rocksalt() },
+      tween: { duration: 0 },
+    })
+    const plot = await mount_sized(SpacegroupSunburst, props, size)
+    const busy = () => plot.parentElement?.getAttribute(`aria-busy`)
+    const labels = () =>
+      [...plot.querySelectorAll(`.arcs path`)].map((arc) => arc.getAttribute(`aria-label`))
+    expect(busy()).toBe(`true`)
+    props.structures = { KCl: make_rocksalt(6.3, `K`), RbCl: make_rocksalt(6.6, `Rb`) }
+    await tick()
+    expect(busy()).toBe(`true`)
+    await vi.waitFor(() => expect(busy()).toBe(`false`))
+    await tick()
+    expect(labels()).toEqual([`triclinic: 1`, `P1: 1`, `cubic: 2`, `Fm-3m: 2`])
+    props.structures = undefined
+    await tick()
+    expect([busy(), labels()]).toEqual([`false`, [`triclinic: 1`, `P1: 1`]])
   })
 })

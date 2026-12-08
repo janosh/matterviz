@@ -1,4 +1,9 @@
-import { dumbbell_lines, tile_plot_marks } from '#lib/periodic-table/tile-plots.ts'
+import {
+  dumbbell_lines,
+  TILE_PLOT_GRID,
+  tile_plot_marks,
+} from '#lib/periodic-table/tile-plots.ts'
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vite-plus/test'
 
 type Args = Parameters<typeof tile_plot_marks>
@@ -514,4 +519,26 @@ describe(`tile_plot_marks`, () => {
         `tile_plot_config.${option} applies only to ${valid_kinds.join(` and `)} tile plots, not ${kind}`,
       )
   })
+})
+
+// the Python package validates tile_props and tile plot bins against hand-kept copies
+test(`Python periodic_table.py constants match the component`, () => {
+  const py_source = readFileSync(
+    `extensions/python/matterviz/widgets/periodic_table.py`,
+    `utf8`,
+  )
+  const svelte_source = readFileSync(`src/lib/periodic-table/PeriodicTable.svelte`, `utf8`)
+  const quoted = (quote: string, block = ``) =>
+    [...block.matchAll(new RegExp(`${quote}(\\w+)${quote}`, `g`))]
+      .map(([, key]) => key)
+      .toSorted()
+  const py_table_props = /_TABLE_TILE_PROPS = frozenset\((?<body>[\s\S]*?)\)\)/.exec(py_source)
+    ?.groups?.body
+  const omitted = /tile_props\?: Omit<[\s\S]*?>,(?<body>[\s\S]*?)>/.exec(svelte_source)?.groups
+    ?.body
+  expect(quoted(`"`, py_table_props)).toEqual(quoted(`\``, omitted))
+  expect(quoted(`\``, omitted)).toContain(`badge`) // guards the regexes against empty matches
+  expect(Number(/_TILE_PLOT_GRID = (?<grid>\d+)/.exec(py_source)?.groups?.grid)).toBe(
+    TILE_PLOT_GRID,
+  )
 })
