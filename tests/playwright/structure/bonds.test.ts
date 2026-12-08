@@ -275,8 +275,11 @@ const bond_band_colors = async (page: Page, screenshot: Buffer, bands: [number, 
       let max_x = 0
       const coord_y_0 = Math.floor(height * 0.35)
       const coord_y_1 = Math.floor(height * 0.65)
+      // A canvas at a fractional page offset (CI's scrollbar shifts the centered layout by half
+      // a pixel) blends its outermost screenshot columns with the page around it
+      const edge = 1
       for (let coord_y = coord_y_0; coord_y < coord_y_1; coord_y++) {
-        for (let coord_x = 0; coord_x < width; coord_x++) {
+        for (let coord_x = edge; coord_x < width - edge; coord_x++) {
           const idx = (coord_y * width + coord_x) * 4
           if (!is_bond_pixel(data[idx], data[idx + 1], data[idx + 2])) continue
           if (coord_x < min_x) min_x = coord_x
