@@ -7,8 +7,8 @@ from numbers import Real
 from typing import TYPE_CHECKING, Any, Literal, get_args
 
 from matterviz.enums import LabelEnum
-from matterviz.interop import has_class
-from matterviz.structures import normalize_periodic_structures, normalize_structures
+from matterviz.interop import check_periodic, has_class
+from matterviz.structures import normalize_structures
 from matterviz.utils import str_labels
 from matterviz.widgets.coordination_bar_plot import CoordinationBarPlotWidget
 
@@ -105,13 +105,11 @@ def coordination_bar_plot(
     if is_cutoff and not 0 <= strategy < math.inf:
         raise ValueError(f"Cutoff must be a finite distance >= 0 Å, got {strategy}")
     # labeled even for one structure: coordination_nums records are keyed by label
-    labeled = str_labels(
-        normalize_periodic_structures(structures)
-        if is_near_neighbors
-        else normalize_structures(structures)
-    )
+    labeled = str_labels(normalize_structures(structures))
     if is_near_neighbors:  # CNs of each site, computed by pymatgen
         from pymatgen.core import Structure
+
+        check_periodic(labeled, "NearNeighbors strategies need")
 
         near_neighbors: Any = strategy
         pmg_structs = {key: Structure.from_dict(val) for key, val in labeled.items()}

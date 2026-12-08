@@ -124,10 +124,10 @@ def test_xrd_plot_mapping() -> None:
         ({"x": [], "y": []}, ValueError, "No intensities found"),
         ({}, ValueError, "patterns must not be empty"),
         ([], ValueError, "Cannot plot empty set of structures"),
-        ([MOCK_PATTERN], TypeError, "Expected a pymatgen Structure"),
-        (  # molecules have no reciprocal lattice
+        ([MOCK_PATTERN], TypeError, "structure dicts need a .sites. list"),
+        (  # molecules have no reciprocal lattice (XrdWidget rejects them too)
             {"H2": {"sites": NACL["sites"], "properties": {}}},
-            TypeError,
+            tl.TraitError,
             r"XRD needs structures periodic along a, b and c, got \['H2'\]",
         ),
         ("invalid", TypeError, "'XRD Pattern': expected a structure"),

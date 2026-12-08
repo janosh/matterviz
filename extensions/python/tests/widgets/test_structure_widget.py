@@ -92,7 +92,7 @@ def test_widget_invalid_structure_handling(invalid_structure: Any) -> None:
     """Widget rejects non-Structure, non-dict inputs with TraitError."""
     type_name = type(invalid_structure).__name__
     with pytest.raises(
-        tl.TraitError, match=f"structure must be a dict, .* got {type_name}$"
+        tl.TraitError, match=f"Expected a pymatgen Structure.* got {type_name}$"
     ):
         StructureWidget(structure=invalid_structure)
 

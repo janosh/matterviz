@@ -10,12 +10,8 @@ import pytest
 
 from matterviz.data import disordered_demo_structures
 from matterviz.interop import make_structure
-from matterviz.structures import (
-    normalize_periodic_structures,
-    normalize_structures,
-    site_symbols,
-)
-from tests.conftest import SI2_STRUCT, SI_STRUCTS
+from matterviz.structures import normalize_structures, site_symbols
+from tests.conftest import SI_STRUCTS
 
 
 if TYPE_CHECKING:
@@ -85,11 +81,3 @@ def test_normalize_structures_errors(
     """Reject unsupported (file paths included) and empty inputs."""
     with pytest.raises(err_cls, match=error_match):
         normalize_structures(invalid_input)
-
-
-def test_normalize_periodic_structures() -> None:
-    """Molecules and slabs fail, crystals pass."""
-    slab = make_structure(np.eye(3) * 4, ["Cu"], [[0, 0, 0]], pbc=(True, True, False))
-    assert list(normalize_periodic_structures([SI2_STRUCT])) == ["1 Si2"]
-    with pytest.raises(TypeError, match=r"periodic along a, b and c, got \['2 H2"):
-        normalize_periodic_structures([SI2_STRUCT, H2O, slab])

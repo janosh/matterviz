@@ -20,7 +20,7 @@ from matterviz import hierarchy
 from matterviz.compositions import count_elements, count_formulas
 from matterviz.data import TEST_FILES
 from matterviz.enums import ElemCountMode
-from matterviz.interop import site_occupancies, structure_dict
+from matterviz.interop import site_occupancies, structure_composition, structure_dict
 from matterviz.structures import normalize_structures, structure_formula
 from matterviz.widgets import (
     BandsAndDosWidget,
@@ -167,6 +167,8 @@ def test_structure_dict_pymatgen_species_and_molecules() -> None:
     dummy = IStructure(Lattice.cubic(3), [DummySpecies("X"), "Fe"], BCC_COORDS)
     with pytest.raises(ValueError, match="X is not an element"):
         site_occupancies(structure_dict(dummy))
+    zero_fe = {"sites": [{"species": [{"element": "Fe", "occu": 0}, {"element": "O"}]}]}
+    assert structure_composition(zero_fe) == {"O": 1}  # zero occupancy: no Fe
     for bad_occu in (None, -0.5, float("nan"), True, "1"):
         sites = [{"species": [{"element": "Fe", "occu": bad_occu}], "xyz": [0] * 3}]
         with pytest.raises(ValueError, match="occu must be a finite number >= 0"):

@@ -65,8 +65,8 @@ def elements_hist(
         BarPlotWidget: one bar per element.
 
     Raises:
-        ValueError: For max_elements < 1, negative element counts or an invalid
-            show_values.
+        ValueError: For max_elements < 1, negative or no positive element counts
+            or an invalid show_values.
     """
     if max_elements is not None and max_elements < 1:  # head(-n) drops the last n
         raise ValueError(f"{max_elements=} must be a positive integer or None")
@@ -74,6 +74,8 @@ def elements_hist(
     if len(negative := elem_counts[elem_counts < 0]):
         raise ValueError(f"element counts must be >= 0, got {negative.to_dict()}")
     non_zero = elem_counts[elem_counts > 0].sort_values(ascending=False)
+    if non_zero.empty:  # would draw an empty plot
+        raise ValueError(f"elements_hist: no element with a positive count in {values}")
     total_count = non_zero.sum()  # percent labels are shares of all elements
     if max_elements is not None:
         non_zero = non_zero.head(max_elements)

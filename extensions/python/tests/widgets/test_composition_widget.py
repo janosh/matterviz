@@ -30,7 +30,6 @@ MANY_ELEMENTS |= {"Fe": 0.15, "Co": 0.05, "Ni": 0.05, "Cu": 0.05, "Zn": 0.05, "O
             dict.fromkeys(["Al", "Co", "Cr", "Fe", "Ni"], 0.2),
         ),
         ("Fe", {"Fe": 1}),
-        pytest.param({}, {}, id="empty"),
         pytest.param({"Fe": 0, "O": 1}, {"O": 1}, id="zero-amounts-dropped"),
         pytest.param({"Fe": 1000.0, "O": 1500.0}, {"Fe": 1000, "O": 1500}, id="large"),
         pytest.param(
@@ -105,6 +104,7 @@ def test_widget_keeps_pymatgen_species() -> None:
         ({"Fe": "a lot"}, "Invalid amount for Fe: .a lot."),
         # MatterViz draws no segment for it, which showed {Fe: -1, O: 2} as all O
         ({"Fe": -1, "O": 2}, "finite and non-negative, got {.Fe.: -1.0}"),
+        *[(comp, "No elements with nonzero amounts") for comp in ({}, {"Fe": 0})],
     ],
 )
 def test_widget_rejects_invalid_compositions(composition: Any, match: str) -> None:

@@ -84,10 +84,7 @@ def _sites_dict(
             "species": [{"element": symbol, "occu": 1}],
             "xyz": cart_coords[idx].tolist(),
             "label": symbol,
-            "properties": {
-                key: (val[idx].tolist() if hasattr(val[idx], "tolist") else val[idx])
-                for key, val in site_props.items()
-            },
+            "properties": {key: val[idx].tolist() for key, val in site_props.items()},
         }
         if frac_coords is not None:
             site["abc"] = frac_coords[idx].tolist()
@@ -228,7 +225,8 @@ def structure_dict(obj: Any) -> dict[str, Any]:
     ``PhonopyAtoms``, or a structure dict as is.
 
     Raises:
-        TypeError: If ``obj`` is not structure-like.
+        TypeError: If ``obj`` is not structure-like, e.g. a dict without a sites
+            list.
     """
     if is_structure_dict(obj):
         return dict(obj)
@@ -238,6 +236,11 @@ def structure_dict(obj: Any) -> dict[str, Any]:
         return _ase_dict(obj)
     if has_class(obj, *_PHONOPY_ATOMS):
         return _phonopy_dict(obj)
+    if isinstance(obj, Mapping):
+        raise TypeError(
+            "structure dicts need a 'sites' list (e.g. from Structure.as_dict()), "
+            f"got keys={sorted(obj)}"
+        )
     raise TypeError(
         "Expected a pymatgen Structure/Molecule, ASE Atoms, PhonopyAtoms or a "
         f"structure dict with a sites list, got {type(obj).__name__}"
@@ -281,7 +284,8 @@ def site_occupancies(struct: Mapping[str, Any]) -> list[dict[str, float]]:
 
 def structure_composition(struct: Mapping[str, Any]) -> dict[str, float]:
     """``{element: amount}`` of a structure dict, in order of first appearance,
-    rounded to 12 significant digits like parsed formulas.
+    rounded to 12 significant digits like parsed formulas, zero-occupancy species
+    left out.
     """
     from matterviz.formula import round_amount
 
@@ -290,7 +294,9 @@ def structure_composition(struct: Mapping[str, Any]) -> dict[str, float]:
         for element, amount in occu.items():
             composition[element] = composition.get(element, 0) + amount
     # summed partial occupancies carry float noise (0.1 + 0.2 sites)
-    return {element: round_amount(amount) for element, amount in composition.items()}
+    return {
+        elem: round_amount(amount) for elem, amount in composition.items() if amount
+    }
 
 
 def is_periodic(struct: Mapping[str, Any]) -> bool:

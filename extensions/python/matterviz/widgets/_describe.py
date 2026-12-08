@@ -124,13 +124,19 @@ def _xy_facts(widget_data: Mapping[str, Any], widget_type: str) -> dict[str, Any
 
 
 def _entries_facts(widget_data: Mapping[str, Any]) -> dict[str, Any]:
-    """Entry count and chemical system for convex-hull / chem-pot widgets."""
+    """Entry count and chemical system (elements with positive amounts, as MatterViz
+    hulls count them) for convex-hull / chem-pot widgets.
+    """
     entries = widget_data.get("entries") or []
     elements: set[str] = set()
     for entry in entries:
         comp = entry.get("composition") if isinstance(entry, Mapping) else None
         if isinstance(comp, Mapping):
-            elements |= {str(key) for key in comp}
+            elements |= {
+                str(key)
+                for key, amt in comp.items()
+                if isinstance(amt, int | float) and amt > 0
+            }
     facts: dict[str, Any] = {"n_entries": len(entries)}
     if elements:
         facts["chemical_system"] = sorted(elements)

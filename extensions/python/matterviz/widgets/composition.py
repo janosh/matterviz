@@ -26,8 +26,7 @@ def _composition_dict(composition: FormulaLike) -> dict[str, float]:
     if isinstance(species_comp := getattr(composition, "composition", None), Mapping):
         composition = species_comp  # pymatgen structures with Species sites
     # MatterViz draws no segment for a negative amount, so reject them
-    amounts = composition_dict(composition, keep_species=True)
-    return {key: amount for key, amount in amounts.items() if amount != 0}
+    return composition_dict(composition, keep_species=True)
 
 
 class CompositionWidget(CompositionTraits, MatterVizWidget):

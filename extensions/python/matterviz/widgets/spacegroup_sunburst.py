@@ -5,7 +5,7 @@ from __future__ import annotations
 from matterviz.widgets._schema_traits import SpacegroupSunburstTraits
 from matterviz.widgets._traits import HierarchyPlotTraits, normalized_trait
 from matterviz.widgets.base import MatterVizWidget
-from matterviz.widgets.spacegroup_bar import periodic_structures, spacegroup_counts
+from matterviz.widgets.spacegroup_bar import spacegroup_counts, symmetry_cells
 
 
 class SpacegroupSunburstWidget(
@@ -26,6 +26,6 @@ class SpacegroupSunburstWidget(
     """
 
     data = normalized_trait(spacegroup_counts)  # into {"<spelling>": count}
-    structures = normalized_trait(periodic_structures)
+    structures = normalized_trait(symmetry_cells)
 
     _positional_traits = ("data",)

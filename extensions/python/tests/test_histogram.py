@@ -149,10 +149,14 @@ def test_elements_hist(
             {"values": {"Fe": 3, "O": -2}},
             re.escape("element counts must be >= 0, got {'O': -2.0}"),
         ),
+        *[
+            ({"values": vals}, "no element with a positive count")
+            for vals in ([], {"Fe": 0})
+        ],
     ],
 )
 def test_elements_hist_invalid_args(kwargs: dict[str, Any], match: str) -> None:
-    """Unknown show_values, non-positive max_elements and negative counts raise."""
+    """Unknown show_values, non-positive max_elements, negative or no counts raise."""
     call_kwargs: dict[str, Any] = {"values": ["Fe2O3", "NaCl"]} | kwargs
     with pytest.raises(ValueError, match=match):
         elements_hist(**call_kwargs)

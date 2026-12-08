@@ -36,6 +36,8 @@ widget_classes = pytest.mark.parametrize(
             {"1": 1, "2": 1, "62": 1, "225": 2},
         ),
         (pd.Series([225, 2, 225], dtype=object), {"2": 1, "225": 2}),
+        # a column named count holds space groups, value_counts() has them as index
+        (pd.Series([225, 225], name="count"), {"225": 2}),
         # number and digit-string keys of one group merge; zeros stay for MatterViz
         # to drop, integral float counts (e.g. a float column) count like ints
         (
@@ -51,6 +53,7 @@ widget_classes = pytest.mark.parametrize(
         "symbols",
         "nullable-series",
         "object-series",
+        "count-named-series",
         "mapping",
     ],
 )
@@ -91,6 +94,24 @@ def test_spacegroup_structures(
     assert set(widget.structures) == {"lattice", "sites"}
     widget.structures = None
     assert widget.structures is None
+
+
+@pytest.mark.parametrize("dropped", ["abc", "xyz"])
+@widget_classes
+def test_spacegroup_structures_without_pbc_or_coords(
+    widget_cls: type[tl.HasTraits], dropped: str
+) -> None:
+    """Lattices without pbc are periodic; sites missing abc or xyz derive them."""
+    struct = make_structure(np.eye(3) * 3 + 0.5, ["Si", "O"], [[0] * 3, [0.5, 0, 0]])
+    del struct["lattice"]["pbc"]
+    full_sites = [dict(site) for site in struct["sites"]]
+    for site in struct["sites"]:
+        del site[dropped]
+    cell = widget_cls(structures=struct).structures
+    assert cell["lattice"]["pbc"] == [True] * 3
+    for site, full in zip(cell["sites"], full_sites, strict=True):
+        for key in ("abc", "xyz"):  # derived: within 2 f64 ulp of 3.5
+            np.testing.assert_allclose(site[key], full[key], rtol=0, atol=1e-15)
 
 
 @pytest.mark.parametrize("pbc", [(False,) * 3, (True, True, False)])

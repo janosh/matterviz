@@ -176,7 +176,8 @@ async def _get_browser() -> Browser:
             state.playwright = await async_playwright().start()
         state.browser = await state.playwright.chromium.launch(
             headless=True,
-            args=["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
+            # Playwright adds --no-sandbox itself (its chromium_sandbox defaults off)
+            args=["--disable-gpu", "--disable-dev-shm-usage"],
         )
         return state.browser
 

@@ -73,6 +73,10 @@ def test_parse_formula_matches_ts(
         ({"Fe": "2"}, TypeError),  # no string or bool coercion, as in TS
         ({"Fe": True}, TypeError),
         ({"Fe": np.float32(0.5), "O": np.int64(1)}, {"Fe": 0.5, "O": 1}),
+        ("H0O", {"O": 1}),  # zero amounts are absent elements, as in TS
+        ({"Fe": 0, "O": 2, "H": 0.0}, {"O": 2}),
+        ("H0", ValueError),  # no element left
+        ({}, ValueError),
         (42, TypeError),
     ],
 )

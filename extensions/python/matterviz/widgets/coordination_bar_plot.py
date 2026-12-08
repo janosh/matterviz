@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from matterviz.interop import check_periodic, is_structure_like
+from matterviz.structures import normalize_structures
 from matterviz.utils import str_labels
 from matterviz.widgets._normalize import structure_to_dict
 from matterviz.widgets._schema_traits import CoordinationBarPlotTraits
@@ -13,19 +15,16 @@ from matterviz.widgets.base import MatterVizWidget
 
 def labeled_structures(structures: Any) -> dict[str, Any] | None:
     """The bare structure dict or ``{label: dict}`` form MatterViz's structure
-    plots take (sequences labeled ``Structure 1``, ...). Keys that stringify alike
-    (e.g. 1 and "1") raise.
+    plots take (``normalize_structures`` with sequences labeled ``Structure 1``, ...,
+    as MatterViz prefixes formulas itself). Empty inputs stay empty, a blank plot.
+    Keys that stringify alike (e.g. 1 and "1") raise.
     """
-    is_struct_dict = isinstance(structures, dict) and "sites" in structures
-    if hasattr(structures, "items") and not is_struct_dict:  # dict, Series
-        labeled = str_labels(dict(structures.items()))
-        return {key: structure_to_dict(val) for key, val in labeled.items()}
-    if isinstance(structures, (list, tuple)):
-        return {
-            f"Structure {idx}": structure_to_dict(struct)
-            for idx, struct in enumerate(structures, start=1)
-        }
-    return structure_to_dict(structures)
+    if structures is None or is_structure_like(structures):
+        return structure_to_dict(structures)
+    if hasattr(structures, "__len__") and len(structures) == 0:
+        return {}
+    labeled = normalize_structures(structures, seq_label="Structure {idx}")
+    return {key: structure_to_dict(val) for key, val in str_labels(labeled).items()}
 
 
 def by_label(labeled: dict[str, Any] | None) -> dict[str, Any]:
@@ -35,6 +34,15 @@ def by_label(labeled: dict[str, Any] | None) -> dict[str, Any]:
     if labeled is not None and isinstance(labeled.get("sites"), list):
         return {"structure": labeled}
     return {} if labeled is None else labeled
+
+
+def periodic_structures(structures: Any, need: str) -> dict[str, Any] | None:
+    """``labeled_structures``, raising TypeError for structures not periodic along
+    a, b and c (see ``check_periodic``, ``need`` naming what requires it).
+    """
+    labeled = labeled_structures(structures)
+    check_periodic(by_label(labeled), need)
+    return labeled
 
 
 class CoordinationBarPlotWidget(CoordinationBarPlotTraits, MatterVizWidget):

@@ -226,11 +226,11 @@ def composition_dict(
     Composition or a structure-like object (see ``matterviz.interop``). Species sum
     into their element unless ``keep_species``, which keys mappings and
     Compositions by canonical species (``species_key``) instead, like TS
-    ``parse_species_composition``.
+    ``parse_species_composition``. Zero amounts are dropped.
 
     Raises:
         ValueError: For unknown elements, non-finite or (unless ``allow_negative``)
-            negative amounts.
+            negative amounts, or no element with a nonzero amount.
         TypeError: For any other type, or mapping amounts that aren't real numbers.
     """
     from matterviz.interop import (
@@ -272,6 +272,9 @@ def composition_dict(
         if not math.isfinite(amt) or (amt < 0 and not allow_negative)
     }:
         raise ValueError(f"Amounts must be finite and non-negative, got {bad}")
+    # zero amounts are absent elements, as TS parse_composition drops them
+    if not (composition := {key: amt for key, amt in composition.items() if amt}):
+        raise ValueError(f"No elements with nonzero amounts in {obj!r}")
     return composition
 
 

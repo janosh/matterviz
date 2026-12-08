@@ -119,7 +119,7 @@ def test_normalize_convex_hull_entry_dicts(container: type) -> None:
     entries = [
         {"composition": "Li2O", "energy": -14.3},
         {"composition": {"Fe": 1}, "energy": -8.3},
-        {"composition": "O", "energy": -4.9},
+        {"composition": "OH0", "energy": -4.9},  # zero H is no hull element
     ]
     result = normalize_convex_hull_entries(container(entries))
     assert result is not None
@@ -394,6 +394,7 @@ def test_normalize_plot_json_errors(
         ([{"x": [0, 1], "y": [0, 1]}], ("values",), ValueError, "key 'values'"),
         ([{"values": 3}], ("values",), TypeError, "values must be list-like"),
         ([{"values": [1, "two"]}], ("values",), TypeError, "must be numeric"),
+        ([{"values": [1, True]}], ("values",), TypeError, "must be numeric"),
         (
             [{"x": [0], "y": [1], "z": [2, 3]}],
             tuple("xyz"),

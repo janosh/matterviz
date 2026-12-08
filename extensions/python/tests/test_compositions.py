@@ -178,9 +178,9 @@ def test_count_elements_options(
                 ("ternary", "Fe-Li-O", 1),
             ],
         ),
-        (
-            ["Fe2O3", {"Fe": 4, "O": 6}, "Fe-O", {"Fe": 1, "O": 1}],
-            [("binary", "Fe-O", 4)],
+        (  # zero amounts don't count toward the chemical system
+            ["Fe2O3", {"Fe": 4, "O": 6, "Li": 0}, "Fe-O", {"Fe": 1, "O": 1}, "H0FeO"],
+            [("binary", "Fe-O", 5)],
         ),
     ],
     ids=["formulas", "arity-order", "mixed-input"],
@@ -201,6 +201,7 @@ def test_count_formulas_chem_sys(
         (["Fe2O3", "NotAFormula"], "chem_sys", "Invalid formula"),
         (["Fe-Zz"], "chem_sys", "Invalid elements in system"),
         (["CH3-"], "chem_sys", "Invalid formula: CH3-"),  # not a chemical system
+        (["Fe0"], "chem_sys", "Invalid formula: Fe0"),  # no element left
         (["Fe2O3"], "invalid", "Invalid group_by="),
     ],
 )
@@ -235,8 +236,12 @@ def test_count_formulas_grouping_modes(
 
 
 @pytest.mark.parametrize("count_mode", list(ElemCountMode))
-def test_count_elements_charged_species(count_mode: ElemCountMode) -> None:
-    """Charged species (Fe3+, O2-) count as their elements in every count mode."""
-    charged = count_elements([{"Fe3+": 2, "O2-": 3}], count_mode=count_mode)
-    neutral = count_elements(["Fe2O3"], count_mode=count_mode)
-    pd.testing.assert_series_equal(charged, neutral)
+@pytest.mark.parametrize(
+    "comp", [{"Fe3+": 2, "O2-": 3}, "Fe2O3H0", {"Fe": 2, "O": 3, "Li": 0}]
+)
+def test_count_elements_equivalent_inputs(
+    count_mode: ElemCountMode, comp: str | dict[str, float]
+) -> None:
+    """Charged species count as their elements, zero amounts not at all."""
+    counts = count_elements([comp], count_mode=count_mode)
+    pd.testing.assert_series_equal(counts, count_elements(["Fe2O3"], count_mode))

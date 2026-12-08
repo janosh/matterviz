@@ -10,12 +10,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from matterviz.interop import check_periodic, is_structure_like
+from matterviz.interop import is_structure_like
 from matterviz.widgets._normalize import materialize_iterator
 from matterviz.widgets._schema_traits import SpacegroupBarTraits
 from matterviz.widgets._traits import normalized_trait
 from matterviz.widgets.base import MatterVizWidget
-from matterviz.widgets.coordination_bar_plot import by_label, labeled_structures
+from matterviz.widgets.coordination_bar_plot import by_label, periodic_structures
 
 
 _STRUCTURES_GO_ELSEWHERE = "Pass structures as structures=, not data="
@@ -95,7 +95,9 @@ def spacegroup_counts(data: Any) -> dict[str, int]:
             "Space group data must be a 1D sequence, iterator or mapping, got "
             f"{type(data).__name__}: {data!r}"
         )
-    if isinstance(data, pd.Series) and data.name in ("count", "proportion"):
+    # value_counts() names its result count/proportion and indexes it by value
+    is_counts = isinstance(data, pd.Series) and data.name in ("count", "proportion")
+    if is_counts and not isinstance(data.index, pd.RangeIndex):
         raise TypeError(
             "Space group data looks like a value_counts() Series, whose values are "
             "counts: pass series.to_dict() as {spacegroup: count}"
@@ -121,22 +123,27 @@ def spacegroup_counts(data: Any) -> dict[str, int]:
     return dict(counts)
 
 
-_SITE_KEYS = ("species", "abc", "xyz")
-
-
 def _symmetry_cell(struct: dict[str, Any]) -> dict[str, Any]:
     """The fields space group analysis reads (lattice matrix and pbc, site species,
     fractional and Cartesian coordinates, the latter to merge split partial sites),
-    dropping the lattice parameters, site labels and properties.
+    dropping the lattice parameters, site labels and properties. A missing pbc
+    (e.g. pre-2022 pymatgen dicts) means periodic, missing ``abc`` or ``xyz`` are
+    derived from the other.
     """
     lattice = struct["lattice"]
-    return {
-        "lattice": {"matrix": lattice["matrix"], "pbc": lattice["pbc"]},
-        "sites": [{key: site[key] for key in _SITE_KEYS} for site in struct["sites"]],
-    }
+    matrix = np.asarray(lattice["matrix"], dtype=float)
+    sites = []
+    for site in struct["sites"]:
+        abc = site.get("abc")
+        if abc is None:
+            abc = np.linalg.solve(matrix.T, np.asarray(site["xyz"], float)).tolist()
+        xyz = site.get("xyz") or (np.asarray(abc, float) @ matrix).tolist()
+        sites.append({"species": site["species"], "abc": abc, "xyz": xyz})
+    pbc = lattice.get("pbc", [True] * 3)
+    return {"lattice": {"matrix": lattice["matrix"], "pbc": pbc}, "sites": sites}
 
 
-def periodic_structures(structures: Any) -> dict[str, Any] | None:
+def symmetry_cells(structures: Any) -> dict[str, Any] | None:
     """``labeled_structures`` reduced to what space group analysis reads, raising
     for structures not periodic along a, b and c (molecules, slabs, ASE Atoms with
     the default pbc=False), whose 3D space group would count symmetry a vacuum
@@ -145,10 +152,9 @@ def periodic_structures(structures: Any) -> dict[str, Any] | None:
     Raises:
         TypeError: Naming the non-periodic structures.
     """
-    if (labeled := labeled_structures(structures)) is None:
+    if (labeled := periodic_structures(structures, "Space groups need")) is None:
         return None
     struct_dicts = by_label(labeled)
-    check_periodic(struct_dicts, "Space groups need")
     cells = {label: _symmetry_cell(struct) for label, struct in struct_dicts.items()}
     return cells if struct_dicts is labeled else cells["structure"]
 
@@ -173,6 +179,6 @@ class SpacegroupBarPlotWidget(SpacegroupBarTraits, MatterVizWidget):
     _unread_base_traits = frozenset({"show_controls"})
 
     data = normalized_trait(spacegroup_counts)  # into {"<spelling>": count}
-    structures = normalized_trait(periodic_structures)
+    structures = normalized_trait(symmetry_cells)
 
     _positional_traits = ("data",)

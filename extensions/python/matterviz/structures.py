@@ -13,7 +13,6 @@ import pandas as pd
 
 from matterviz.formula import formula
 from matterviz.interop import (
-    check_periodic,
     is_structure_like,
     site_occupancies,
     structure_composition,
@@ -47,12 +46,13 @@ type _StructureInputs = (
 
 
 def normalize_structures(
-    systems: _StructureInputs,
+    systems: _StructureInputs, *, seq_label: str = "{idx} {formula}"
 ) -> dict[Hashable, dict[str, Any]]:
     """Map structure-like inputs (single, sequence, iterator or mapping) to
-    structure dicts, keyed by formula for a single input, by "{index} {formula}"
-    for sequences, and by the given keys for mappings/Series. A structure dict (with
-    a "sites" list) counts as a single input.
+    structure dicts, keyed by formula for a single input, by ``seq_label`` (a
+    format string of the 1-based ``idx`` and ``formula``) for sequences, and by the
+    given keys for mappings/Series. A structure dict (with a "sites" list) counts
+    as a single input.
 
     Raises:
         ValueError: If systems is empty.
@@ -72,9 +72,10 @@ def normalize_structures(
         return {key: structure_dict(val) for key, val in systems.items()}
 
     if isinstance(systems, Sequence | np.ndarray) and not isinstance(systems, str):
+        structs = map(structure_dict, systems)
         return {
-            f"{idx} {structure_formula(struct := structure_dict(item))}": struct
-            for idx, item in enumerate(systems, start=1)
+            seq_label.format(idx=idx, formula=structure_formula(struct)): struct
+            for idx, struct in enumerate(structs, start=1)
         }
 
     raise TypeError(
@@ -82,14 +83,3 @@ def normalize_structures(
         "structure dict, a sequence (list, tuple, 1D array, pd.Series) or a mapping "
         f"of them. Got {type(systems)=}"
     )
-
-
-def normalize_periodic_structures(
-    systems: _StructureInputs,
-) -> dict[Hashable, dict[str, Any]]:
-    """normalize_structures, raising TypeError for structures not periodic along all
-    three axes (molecules, slabs, wires, ASE Atoms with the default pbc=False).
-    """
-    struct_dicts = normalize_structures(systems)
-    check_periodic(struct_dicts, "Expected")
-    return struct_dicts

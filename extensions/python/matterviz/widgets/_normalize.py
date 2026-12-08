@@ -362,7 +362,7 @@ def normalize_plot_series(
                     f"{series_index}."
                 )
             for value_idx, value in enumerate(values):
-                if not isinstance(value, (int, float)):
+                if isinstance(value, bool) or not isinstance(value, int | float):
                     raise TypeError(
                         f"Plot series values must be numeric. Got {key}[{value_idx}]="
                         f"{value!r} in series index {series_index}."
@@ -375,35 +375,23 @@ def normalize_plot_series(
 def structure_to_dict(
     structure: Any, *, periodic: bool = False
 ) -> dict[str, Any] | None:
-    """JSON-normalized structure dict widgets sync to JS (None for None) of a dict
-    with a ``sites`` list (schema errors are reported by the renderer) or a single
-    pymatgen ``Structure``/``Molecule``, ASE ``Atoms`` or ``PhonopyAtoms``. Numpy
-    values in properties (e.g. ASE ``Atoms.info``) become lists and floats.
-    ``periodic`` requires a lattice, for widgets drawing the Brillouin zone.
+    """JSON-normalized structure dict widgets sync to JS (None for None) of a
+    structure-like object (see ``matterviz.interop.structure_dict``; schema errors
+    of dicts are reported by the renderer). Numpy values in properties (e.g. ASE
+    ``Atoms.info``) become lists and floats. ``periodic`` requires a lattice, for
+    widgets drawing the Brillouin zone.
 
     Raises:
-        TypeError: If a dict has no ``sites`` list, for any other type (including
-            sequences of structures), or for a lattice-less one when ``periodic``.
+        TypeError: For dicts without a ``sites`` list, any other non-structure
+            (including sequences of structures), or a lattice-less one when
+            ``periodic``.
         ValueError: For non-finite numbers.
     """
     if structure is None:
         return None
-    if isinstance(structure, dict):
-        if not isinstance(structure.get("sites"), list):
-            raise TypeError(
-                "structure dicts need a 'sites' list (e.g. from Structure.as_dict()), "
-                f"got keys={sorted(structure)}"
-            )
-        struct = structure
-    else:
-        from matterviz.interop import is_structure_like, structure_dict
+    from matterviz.interop import structure_dict
 
-        if not is_structure_like(structure):
-            raise TypeError(
-                "structure must be a dict, pymatgen Structure/Molecule, "
-                f"ASE Atoms or PhonopyAtoms, got {type(structure).__name__}"
-            )
-        struct = structure_dict(structure)
+    struct = structure_dict(structure)
     if periodic and "lattice" not in struct:
         raise TypeError(
             f"a periodic structure (with a lattice) is needed, got {sorted(struct)=}"
@@ -417,10 +405,10 @@ def _normalize_entry_compositions(
     """Entries with formula-string compositions (e.g. ``"Li2O"``) parsed to the
     ``{element: amount}`` dicts matterviz expects, dict compositions unchanged.
     """
-    from matterviz.formula import parse_formula
+    from matterviz.formula import composition_dict
 
     return [
-        {**entry, "composition": parse_formula(entry["composition"])}
+        {**entry, "composition": composition_dict(entry["composition"])}
         if isinstance(entry.get("composition"), str)
         else entry
         for entry in entries

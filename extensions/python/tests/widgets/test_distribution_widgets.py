@@ -98,10 +98,11 @@ def test_coordination_structure_inputs() -> None:
     """Structures reach JS as a bare dict or {label: dict}, as MatterViz reads."""
     struct = cubic_structure(3, ["Si"], [0, 0, 0])
     assert CoordinationBarPlotWidget(struct).structures == struct
-    assert CoordinationBarPlotWidget([struct, struct]).structures == {
-        "Structure 1": struct,
-        "Structure 2": struct,
-    }
+    for seq in ([struct, struct], np.array([struct, struct], dtype=object)):
+        assert CoordinationBarPlotWidget(seq).structures == {
+            "Structure 1": struct,
+            "Structure 2": struct,
+        }
     widget = CoordinationBarPlotWidget({1: struct}, strategy="explicit_only")
     assert widget.structures == {"1": struct}
     assert widget.strategy == "explicit_only"
@@ -113,5 +114,5 @@ def test_coordination_structure_inputs() -> None:
     pmg_struct = pytest.importorskip("pymatgen.core").Structure.from_dict(struct)
     widget.structures = pmg_struct  # assignment converts too, keeping JSON syncable
     assert widget.structures == json.loads(json.dumps(pmg_struct.as_dict()))
-    with pytest.raises(tl.TraitError, match="structure must be"):
+    with pytest.raises(tl.TraitError, match="Expected a pymatgen Structure"):
         CoordinationBarPlotWidget(["not a structure"])

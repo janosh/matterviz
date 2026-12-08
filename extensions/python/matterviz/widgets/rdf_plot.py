@@ -6,23 +6,20 @@ from typing import Any
 
 import traitlets as tl
 
-from matterviz.interop import check_periodic
 from matterviz.widgets._normalize import normalize_plot_json
 from matterviz.widgets._schema_traits import RdfPlotTraits
 from matterviz.widgets._traits import JsonInt, normalized_trait, validator
 from matterviz.widgets.base import MatterVizWidget
-from matterviz.widgets.coordination_bar_plot import by_label, labeled_structures
+from matterviz.widgets.coordination_bar_plot import by_label, periodic_structures
 
 
 def rdf_structures(structures: Any) -> dict[str, Any] | None:
-    """labeled_structures, rejecting what has no RDF: structures without sites or
-    not periodic along a, b and c (no cell volume to normalize by).
+    """labeled_structures, rejecting what has no RDF: structures not periodic along
+    a, b and c (no cell volume to normalize by) or without sites.
     """
-    labeled = labeled_structures(structures)
-    struct_dicts = by_label(labeled)
-    if bad := [key for key, val in struct_dicts.items() if not val["sites"]]:
+    labeled = periodic_structures(structures, "RDF needs")
+    if bad := [key for key, val in by_label(labeled).items() if not val["sites"]]:
         raise ValueError(f"RDF structures {bad} contain no sites")
-    check_periodic(struct_dicts, "RDF needs")
     return labeled
 
 

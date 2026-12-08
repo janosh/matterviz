@@ -877,7 +877,7 @@ def test_scalar_traits_take_numpy_reject_non_finite(
         ),
         (ScatterPlotWidget, "y_axis", {"label": np.nan}, "non-finite"),
         (lambda: XrdWidget({"x": [1], "y": [1]}), "patterns", {"x": [1], "y": []}, "x"),
-        (StructureWidget, "structure", 5, "structure must be a dict"),
+        (StructureWidget, "structure", 5, "Expected a pymatgen Structure"),
         (BandStructureWidget, "fermi_level", np.nan, "must be finite"),
         (lambda: SpacegroupBarPlotWidget([225]), "data", [0], r"in \[1, 230\]"),
         # counts and cutoffs need positive values (0 bins or radii used to sync)

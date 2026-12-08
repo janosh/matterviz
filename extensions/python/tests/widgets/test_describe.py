@@ -73,7 +73,7 @@ from tests.conftest import SI2_STRUCT, cubic_structure, rocksalt
             mv.convex_hull(
                 entries=[
                     {"composition": {"Li": 1}, "energy": -1.9},
-                    {"composition": {"O": 1}, "energy": -3.0},
+                    {"composition": {"O": 1, "H": 0}, "energy": -3.0},  # no H
                 ]
             ),
             {"n_entries": 2, "chemical_system": ["Li", "O"]},

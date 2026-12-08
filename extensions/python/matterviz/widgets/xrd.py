@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Mapping
 from typing import Any
 
@@ -10,7 +11,7 @@ from matterviz.widgets._normalize import normalize_xrd_pattern
 from matterviz.widgets._schema_traits import XrdTraits
 from matterviz.widgets._traits import normalized_trait, validator
 from matterviz.widgets.base import MatterVizWidget
-from matterviz.widgets.coordination_bar_plot import labeled_structures
+from matterviz.widgets.coordination_bar_plot import periodic_structures
 
 
 _DIFFRACTION_PATTERN = "pymatgen.analysis.diffraction.core.DiffractionPattern"
@@ -71,7 +72,9 @@ class XrdWidget(XrdTraits, MatterVizWidget):
     """
 
     patterns = normalized_trait(_normalize_patterns)
-    structures = normalized_trait(labeled_structures)
+    structures = normalized_trait(
+        functools.partial(periodic_structures, need="XRD needs")
+    )
 
     _positional_traits = ("patterns",)
 

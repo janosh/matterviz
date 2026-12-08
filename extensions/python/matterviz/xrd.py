@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 import pandas as pd
 
-from matterviz.interop import check_periodic, is_structure_like, structure_dict
+from matterviz.interop import is_structure_like
 from matterviz.structures import normalize_structures
 from matterviz.utils import str_labels
 from matterviz.widgets._normalize import normalize_xrd_pattern
@@ -90,9 +90,6 @@ def xrd_plot(
     structures = {
         label: val for label, val in labeled.items() if is_structure_like(val)
     }
-    check_periodic(
-        {label: structure_dict(val) for label, val in structures.items()}, "XRD needs"
-    )
     given: dict[str, dict[str, Any]] = {}
     for label, value in labeled.items():
         if label in structures:

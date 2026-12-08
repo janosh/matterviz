@@ -151,7 +151,7 @@ def test_coordination_widgets_structure_objects(
 @pytest.mark.parametrize(
     ("kwargs", "match"),
     [
-        ({"structures": "invalid input"}, "structure must be a dict"),
+        ({"structures": "invalid input"}, "Input must be a pymatgen Structure"),
         *[({"n_points": val}, "n_points") for val in ("many", 0, 2.5, True)],
         *[
             ({"cutoff_range": val}, "cutoff_range (must be finite|contains non-finite)")

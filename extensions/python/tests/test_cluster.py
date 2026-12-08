@@ -27,7 +27,7 @@ from matterviz.cluster import (
     project_vectors,
 )
 from matterviz.data import TEST_FILES
-from matterviz.formula import chemical_system, parse_formula
+from matterviz.formula import chemical_system, composition_dict
 
 
 if TYPE_CHECKING:
@@ -125,6 +125,12 @@ def test_magpie_featurize() -> None:
     repeated = magpie_featurize(pd.concat([compositions, compositions[::-1]]))
     np.testing.assert_array_equal(repeated, np.vstack([raw, raw[::-1]]))
     assert magpie_featurize([]).shape == (0, 22 * 6)
+    # zero amounts are absent elements: H0O featurizes as O (min/max/range of Z 8/8/0)
+    np.testing.assert_array_equal(
+        magpie_featurize(["H0O", {"O": 1, "Fe": 0}]), magpie_featurize(["O", "O"])
+    )
+    with pytest.raises(ValueError, match="No elements with nonzero amounts in 'H0'"):
+        magpie_featurize(["H0"])
 
     with pytest.raises(ValueError, match=r"Unknown Magpie features \['Nonexistent"):
         magpie_featurize(compositions, feature_subset=["NonexistentFeature"])
@@ -353,10 +359,12 @@ BASE_KWARGS: dict[str, Any] = dict(embedding_method="one-hot", projection="pca")
 
 @pytest.fixture
 def df_prop() -> pd.DataFrame:
-    """Compositions from 4 chemical systems with a numeric and categorical column."""
+    """Compositions from 4 chemical systems (CuO0 is just Cu) with a numeric and
+    categorical column.
+    """
     return pd.DataFrame(
         {
-            "composition": ["Fe2O3", "FeO", "Al2O3", "Cu", "Au", "Fe3O4"],
+            "composition": ["Fe2O3", "FeO", "Al2O3", "CuO0", "Au", "Fe3O4"],
             "property": [3.0, 1.0, 4.0, -2.0, 5.0, 0.0],
             "category": ["a", "b", "a", "b", "a", "a"],
         }
@@ -467,8 +475,9 @@ def test_chemical_system_visualization(
     )
     df_points = points(widget)
     systems = {
-        comp: chemical_system(parse_formula(comp)) for comp in df_prop.composition
+        comp: chemical_system(composition_dict(comp)) for comp in df_prop.composition
     }
+    assert systems["CuO0"] == "Cu"
     assert df_points["chem_system"].to_dict() == systems
     ordered_systems = sorted(set(systems.values()))
     has_shape = "shape" in show_chem_sys
@@ -718,7 +727,7 @@ def test_annotate_points(df_prop: pd.DataFrame) -> None:
         "Fe2O3": "Fe2O3",
         "FeO": "FeO",
         "Al2O3": "Al2O3",
-        "Cu": None,
+        "CuO0": None,
         "Au": "max",
         "Fe3O4": None,
     }
