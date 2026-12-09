@@ -399,7 +399,10 @@ def test_widget_renders_and_exports(
     # sized like the live figure, else an <img> falls back to 300x150
     assert float(svg.get("width", 0)) > 100, svg.attrib
     assert float(svg.get("height", 0)) > 100, svg.attrib
-    assert "width: 100%" in svg.get("style", ""), svg.attrib  # scales to its container
+    # scales to its container by a rule on its id (CairoSVG blanks inline height: auto)
+    rule = f"@media all{{#{svg.get('id')}{{width:100%;height:auto}}}}"
+    styles = [node.text for node in svg.iter(f"{SVG_NS}style")]
+    assert rule in styles, markup[:300]
     # real content, not just a background: labels and marks
     tags = {node.tag.removeprefix(SVG_NS) for node in svg.iter()}
     assert "text" in tags, f"{widget_cls.__name__} exported no text: {tags}"
@@ -477,16 +480,20 @@ def _in_bundle_page[T](use: Callable[[Page], Coroutine[Any, Any, T]]) -> T:
 
 _RECT = '<rect x="20" y="30" width="10" height="5"/>'
 # an exported root: its viewBox at twice the size, scaling to its container
-_STYLE = 'style="width: 100%; height: auto"'
-_ROOT = f'viewBox="0 0 100 100" width="200" height="200" {_STYLE}'
+_ROOT = 'id="fig" viewBox="0 0 100 100" width="200" height="200"'
+_STYLE = "<style>@media all{#fig{width:100%;height:auto}}</style>"
 
 
 @pytest.mark.parametrize(
     ("attrs", "content", "expected"),
     [
         # the 10x5 rect at (20, 30) plus the 4 unit pad, the size scaled along
-        (_ROOT, _RECT, f'viewBox="16 26 18 13" width="36" height="26" {_STYLE}'),
-        (_ROOT, "", "Error: transparent export painted no pixels"),
+        (
+            _ROOT,
+            _RECT + _STYLE,
+            f'viewBox="16 26 18 13" width="36" height="26">{_RECT}{_STYLE}',
+        ),
+        (_ROOT, _STYLE, "Error: transparent export painted no pixels"),
         ('viewBox="0 0 100 100"', _RECT, "Error: exported SVG has no numeric width"),
         ('width="200" height="200"', _RECT, "Error: exported SVG has no viewBox"),
     ],

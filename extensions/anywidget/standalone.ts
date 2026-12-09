@@ -202,7 +202,7 @@ export async function capture_svg(
 
 // Shrink the viewBox to the painted pixels of the SVG drawn on a canvas at 1 px per unit
 // (getBBox() would count clipped-away geometry), plus `pad` units. The root's numeric width and
-// height (export_svg's figure size) scale along; its style stays. Exported for tests
+// height (export_svg's figure size) scale along; its sizing rule stays. Exported for tests
 export async function trim_svg(svg: string, pad: number): Promise<string> {
   const round = (num: number) => Number(num.toFixed(2))
   const node = new DOMParser().parseFromString(svg, `image/svg+xml`).documentElement
