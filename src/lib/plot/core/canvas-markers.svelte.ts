@@ -359,9 +359,11 @@ export function draw_markers(
 // painter so exports redraw at the export pixel ratio. `paint_ms` is what a paint of it costs,
 // for charts that then move the bitmap rather than repaint it mid-gesture: the lesser of the
 // last two, so one slow sample (a GC pause, a cold paint once a second one follows) doesn't
-// count; the first paint alone counts until then. Creates an $effect: call during init.
+// count; the first paint alone counts until then. `on_paint` runs after each live paint.
+// Creates an $effect: call during init.
 export function create_marker_canvas(
   layer: () => { markers: MarkerBatch; width: number; height: number },
+  on_paint?: () => void,
 ) {
   let canvas = $state<HTMLCanvasElement>()
   // not reactive: read when a gesture starts, never to trigger one
@@ -377,6 +379,7 @@ export function create_marker_canvas(
     else {
       const elapsed = performance.now() - start
       ;[last_ms, paint_ms] = [elapsed, Math.min(last_ms, elapsed)]
+      on_paint?.()
     }
   }
   $effect(() => {

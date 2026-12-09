@@ -1211,7 +1211,8 @@
   // the gesture uncovers more than its reach: REACH_PX_PER_PAINT_MS per ms a repaint costs
   // (building the batch plus painting it), so a drag of ~1 px/ms spends a quarter of its time
   // repainting. Other changes mid-gesture show then too. Needs the one axis pair all marker
-  // series plot on, which the bitmap moves with.
+  // series plot on, which the bitmap moves with. Such a slow canvas also paints the points up
+  // to that reach past the plot (overscan), so the gesture uncovers markers, not blank strips.
   const SLOW_PAINT_MS = 16
   const REACH_PX_PER_PAINT_MS = 4
   const marker_axes = $derived.by(() => {
@@ -1222,36 +1223,73 @@
     if (!first) return null
     return others.every((pair) => pair[0] === first[0] && pair[1] === first[1]) ? first : null
   })
-  const marker_canvas = create_marker_canvas(() => ({
-    markers: canvas_markers ?? no_markers,
-    width,
-    height,
-  }))
+  // a canvas a paint finds slow repaints once with overscan, ready for a gesture
+  let slow_seen = $state(false)
+  const marker_canvas = create_marker_canvas(
+    () => ({
+      markers: canvas_markers ?? no_markers,
+      width: width + 2 * canvas_layer.overscan[0],
+      height: height + 2 * canvas_layer.overscan[1],
+    }),
+    () => {
+      if (is_slow()) slow_seen = true
+    },
+  )
   let build_ms = 0 // the last batch build's, not reactive like paint_ms
   const repaint_ms = () => build_ms + marker_canvas.paint_ms
-  const marker_anchor = create_pan_anchor(
-    frame,
-    () => repaint_ms() > SLOW_PAINT_MS && marker_axes !== null,
-    FACET_AXES,
-    { scalable: true, max_reach: () => REACH_PX_PER_PAINT_MS * repaint_ms() },
-  )
+  const is_slow = () => repaint_ms() > SLOW_PAINT_MS && marker_axes !== null
+  // the reach the held bitmap was painted with: holding it further would uncover blanks
+  let painted_reach = 0
+  const marker_anchor = create_pan_anchor(frame, is_slow, FACET_AXES, {
+    scalable: true,
+    max_reach: () => painted_reach,
+  })
   const no_markers = create_marker_batch(0)
   const marker_shift = $derived(marker_axes && marker_anchor.transform(...marker_axes))
-  // The batch painted for the anchor's view, returned as is while the anchor holds
-  let anchored_markers: { scales: typeof frame.scales; markers: MarkerBatch | null } | null =
-    null
+  type CanvasLayer = { markers: MarkerBatch | null; overscan: Vec2 }
+  // The layer painted for the anchor's view, returned as is while the anchor holds
+  let anchored_layer: (CanvasLayer & { scales: typeof frame.scales }) | null = null
 
-  // Canvas markers for every plain point, or null when markers must be SVG
-  const canvas_markers = $derived.by((): MarkerBatch | null => {
+  // Canvas markers for every plain point (null when markers must be SVG) and the px the
+  // canvas extends past the plot on each side in x and y
+  const canvas_layer = $derived.by((): CanvasLayer => {
     const { held, scales } = marker_anchor
-    if (held && anchored_markers?.scales === scales) return anchored_markers.markers
+    if (held && anchored_layer?.scales === scales) return anchored_layer
+    const reach = slow_seen && is_slow() ? REACH_PX_PER_PAINT_MS * repaint_ms() : 0
+    const overscan: Vec2 = [
+      Math.min(frame.chart_width, reach),
+      Math.min(frame.chart_height, reach),
+    ]
     const start = performance.now()
-    const markers = build_canvas_markers(scales)
+    const markers = build_canvas_markers(scales, overscan)
     build_ms = performance.now() - start
-    anchored_markers = { scales, markers }
-    return markers
+    painted_reach = reach
+    anchored_layer = { scales, markers, overscan }
+    return anchored_layer
   })
-  const build_canvas_markers = (scales: typeof frame.scales): MarkerBatch | null => {
+  const canvas_markers = $derived(canvas_layer.markers)
+  // Series filtered to the overscan band around the view, for the points only it holds
+  const overscan_series = (scales: typeof frame.scales, [over_x, over_y]: Vec2) => {
+    if (!marker_axes || (!over_x && !over_y)) return []
+    const widened = (axis: FacetAxis, over: number): Vec2 => {
+      const [lo, hi] = scales[axis].range().toSorted((px_a, px_b) => px_a - px_b)
+      const ends = [lo - over, hi + over].map((px) => Number(scales[axis].invert(px)))
+      return [Math.min(...ends), Math.max(...ends)]
+    }
+    const [marker_x, marker_y] = marker_axes
+    return filter_series_to_ranges(materialized_series, {
+      x: [x_min, x_max],
+      x2: x2_shown,
+      y: [y_min, y_max],
+      y2: [y2_min, y2_max],
+      [marker_x]: widened(marker_x, over_x),
+      [marker_y]: widened(marker_y, over_y),
+    })
+  }
+  const build_canvas_markers = (
+    scales: typeof frame.scales,
+    overscan: Vec2,
+  ): MarkerBatch | null => {
     const canvas_requested =
       marker_renderer === `canvas` ||
       (marker_renderer === `auto` && visible_marker_count > CANVAS_MARKER_THRESHOLD)
@@ -1261,23 +1299,41 @@
     if (!canvas_requested || !show_points || needs_svg_events) return null
     const selected = selected_point
     const keys = selected_keys
-    const markers = create_marker_batch(visible_marker_count)
+    const [over_x, over_y] = overscan
+    // the plot area grown by the markers' edge reach: points in it are the view's own (an
+    // out-of-range point peeking in stays unpainted, as in SVG), past it only overscan
+    const [left, right] = [pad.l - edge_px, width - pad.r + edge_px]
+    const [top, bottom] = [pad.t - edge_px, height - pad.b + edge_px]
+    const passes = [filtered_series, overscan_series(scales, overscan)]
+    const overscan_count = passes[1].reduce((sum, srs) => sum + srs.filtered_data.length, 0)
+    const markers = create_marker_batch(visible_marker_count + overscan_count)
     // Link-dimmed markers paint in a first pass, so the highlighted ones sit on top of them
     for (const dimmed_pass of highlight_set ? [true, false] : [false]) {
-      for (const series_data of filtered_series) {
-        if (!has_marker(series_data, `points`)) continue
-        const series_styles = marker_styles.get(series_data.orig_series_idx)
-        if (!series_styles) continue
-        const { by_idx, unsafe } = series_styles
-        const project = series_projector(series_data, scales)
-        const legend_opacity = is_legend_dimmed(series_data.orig_series_idx) ? 0.25 : 1
-        for (const point of draw_order(series_data.filtered_data)) {
-          const style = by_idx[point.point_idx]
-          if (unsafe.has(style)) return null
-          if (is_link_dimmed(point) !== dimmed_pass) continue
-          if (needs_static_svg_overlay(point, selected, keys)) continue
-          const opacity = dimmed_pass ? 0.25 : legend_opacity
-          push_marker(markers, project.x_px(point), project.y_px(point), opacity, style)
+      for (const [pass_idx, series_list] of passes.entries()) {
+        for (const series_data of series_list) {
+          if (!has_marker(series_data, `points`)) continue
+          const series_styles = marker_styles.get(series_data.orig_series_idx)
+          if (!series_styles) continue
+          const { by_idx, unsafe } = series_styles
+          const project = series_projector(series_data, scales)
+          const legend_opacity = is_legend_dimmed(series_data.orig_series_idx) ? 0.25 : 1
+          for (const point of draw_order(series_data.filtered_data)) {
+            const style = by_idx[point.point_idx]
+            if (unsafe.has(style)) return null
+            if (is_link_dimmed(point) !== dimmed_pass) continue
+            const [x_px, y_px] = [project.x_px(point), project.y_px(point)]
+            if (pass_idx === 0 && needs_static_svg_overlay(point, selected, keys)) continue
+            if (
+              pass_idx === 1 &&
+              x_px >= left &&
+              x_px <= right &&
+              y_px >= top &&
+              y_px <= bottom
+            )
+              continue
+            const opacity = dimmed_pass ? 0.25 : legend_opacity
+            push_marker(markers, x_px + over_x, y_px + over_y, opacity, style)
+          }
         }
       }
     }
@@ -2186,12 +2242,30 @@
     {#if use_canvas_markers}
       <!-- Keep the canvas in SVG paint order: above lines, below SVG marker overlays and
              explicit above-all layers. Pointer events remain on the parent SVG. -->
-      <g clip-path={marker_shift ? `url(#${clip_path_id})` : undefined}>
+      {@const [over_x, over_y] = canvas_layer.overscan}
+      <!-- at rest, an overscanned canvas shows the plot area and its edge markers' reach -->
+      {#if over_x || over_y}
+        <clipPath id="{clip_path_id}-overscan">
+          <rect
+            x={pad.l - edge_px}
+            y={pad.t - edge_px}
+            width={width - pad.l - pad.r + 2 * edge_px}
+            height={height - pad.t - pad.b + 2 * edge_px}
+          />
+        </clipPath>
+      {/if}
+      <g
+        clip-path={marker_shift
+          ? `url(#${clip_path_id})`
+          : over_x || over_y
+            ? `url(#${clip_path_id}-overscan)`
+            : undefined}
+      >
         <foreignObject
-          x="0"
-          y="0"
-          {width}
-          {height}
+          x={-over_x}
+          y={-over_y}
+          width={width + 2 * over_x}
+          height={height + 2 * over_y}
           transform={marker_shift}
           pointer-events="none"
           {@attach marker_canvas.attach}

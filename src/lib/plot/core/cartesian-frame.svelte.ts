@@ -1080,8 +1080,8 @@ export function create_pan_anchor(
     }
     const cap = max_reach?.() ?? Infinity
     const reach = { x: Math.min(frame.chart_width, cap), y: Math.min(frame.chart_height, cap) }
-    // px of the live view the anchor's no longer covers on either side, within its reach,
-    // and within 2x of its zoom. An axis without a finite projection (a derived x2's) has no
+    // px of the live view the anchor's no longer covers on either side, within its reach
+    // (anchor px, so zooming out by 2x halves it), and within 2x of its zoom. An axis without a finite projection (a derived x2's) has no
     // marks to move.
     const holds = (from: Anchor, axis: FacetAxis): boolean => {
       const { scale, offset } = map_of(from, axis)
@@ -1092,7 +1092,7 @@ export function create_pan_anchor(
         .toSorted((px_a, px_b) => px_a - px_b)
       const uncovered = Math.max(lo - Math.min(...live), Math.max(...live) - hi, 0)
       const within_zoom = scale >= 0.5 && scale <= 2
-      return within_zoom && uncovered <= reach[axis.startsWith(`x`) ? `x` : `y`]
+      return within_zoom && uncovered <= scale * reach[axis.startsWith(`x`) ? `x` : `y`]
     }
     const prev = anchor
     const valid =

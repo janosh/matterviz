@@ -1379,7 +1379,9 @@ describe(`ScatterPlot`, () => {
     })
 
     // A canvas slower than a frame (16 ms) keeps its bitmap mid-pan, shifted by the pan and
-    // clipped to the plot, and repaints on release; a fast one repaints every frame. It
+    // clipped to the plot, and repaints on release; a fast one repaints every frame. A slow
+    // one paints the points within its reach past the plot too (clipped at rest), so the
+    // pan uncovers markers rather than blanks. It
     // re-anchors (one repaint, at the live view: nothing left to shift) once the pan uncovers
     // more than 4 px per ms a repaint (batch build plus paint) costs, the plot's width at
     // most. Marker series on two y axes have no one shift. Builds and paints advance a fake
@@ -1403,13 +1405,13 @@ describe(`ScatterPlot`, () => {
           addPath() {}
         },
       ) // y2's auto symbol; happy-dom has none
-      mock_canvas_context({
+      const ctx = mock_canvas_context({
         clearRect: () => {
           clock.paints++
           clock.now += paint_ms
         },
       })
-      return clock
+      return Object.assign(clock, { ctx })
     }
     test.each([
       { desc: `slow canvas holds`, paint_ms: 20, moves: [10, 20, 30], paints: 0, shift: 30 },
@@ -1464,6 +1466,12 @@ describe(`ScatterPlot`, () => {
           )
         const canvas_object = () => query(plot, `foreignObject`)
         const clip_path = () => canvas_object().parentElement?.getAttribute(`clip-path`)
+        const slow = paint_ms + (build_ms ?? 0) > 16 && !y2
+        // unshifted, a slow canvas shows only the plot of its overscanned bitmap
+        const expect_rest_clip = () => {
+          if (slow) expect(clip_path()).toMatch(/^url\(#plot-area-clip-.+-overscan\)$/)
+          else expect(clip_path()).toBeNull()
+        }
         await send(`down`, [0, 0])
         const before = clock.paints
         for (const delta_x of moves) await send(`move`, [delta_x, 5])
@@ -1478,15 +1486,33 @@ describe(`ScatterPlot`, () => {
           expect(clip_path()).toMatch(/^url\(#plot-area-clip-/)
         } else {
           expect(canvas_object().getAttribute(`transform`)).toBeNull()
-          expect(clip_path()).toBeNull()
+          expect_rest_clip()
         }
         await send(`up`, [moves.at(-1) ?? 0, 5], 0)
         await flush_render()
         expect(canvas_object().getAttribute(`transform`)).toBeNull()
-        expect(clip_path()).toBeNull()
+        expect_rest_clip()
+        // overscan of 4 px per ms a repaint costs on each side, so off-view points are painted
+        const reach = slow ? 4 * (paint_ms + (build_ms ?? 0)) : 0
+        expect(Number(canvas_object().getAttribute(`x`))).toBeCloseTo(-reach, 6)
         if (shift) expect(clock.paints - before).toBe(1) // repainted on release
       },
     )
+
+    // A paint found slow repaints once with the points within reach past the view: x 10-20 of
+    // 0-39 in view, 80 px of reach adds those up to ~2 units past either end
+    test(`slow canvas markers repaint once with overscan`, async () => {
+      const clock = paint_clock(20)
+      const arc = vi.mocked(clock.ctx.arc)
+      const plot = await mount_canvas({ x_axis: { range: [10, 20] } })
+      await flush_render()
+      expect(clock.paints).toBe(2)
+      const in_view = 11
+      const overscanned = arc.mock.calls.length - in_view
+      expect(overscanned).toBeGreaterThan(in_view)
+      expect(overscanned).toBeLessThan(dense.x.length)
+      expect(query(plot, `foreignObject`).getAttribute(`x`)).toBe(`-80`)
+    })
 
     // A ctrl+wheel zoom scales the held bitmap about the pointer until the wheel idles (150
     // ms), then repaints once; a zoom past 2x re-anchors at once
