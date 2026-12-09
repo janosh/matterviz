@@ -676,6 +676,9 @@
   let [y2_min, y2_max] = $derived(frame.ranges.current.y2)
 
   $effect(() => {
+    // A pad reserving the legend's estimated size is given back once it's measured, but hosts
+    // only ever raise the padding they share (synced-axes), so they would keep it
+    if (!frame.legend_measured) return
     const { t, b } = frame.fit_pad
     const next = { ...pad, t: Math.max(pad.t, t), b: Math.max(pad.b, b) }
     // A fresh object per run would loop through a host that feeds it back into the plot

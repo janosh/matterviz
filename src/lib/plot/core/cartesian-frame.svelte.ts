@@ -467,6 +467,9 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     height: 60,
   }
   let legend_footprint = $state(legend_footprint_fallback)
+  // The element legend_footprint was measured on: until it is the rendered legend, the
+  // footprint is the fallback estimate
+  let legend_measured_element = $state<HTMLDivElement | undefined>()
   // A legend a host hides with CSS (e.g. a collapsed toggle) is invisible, so it claims no space
   let legend_hidden = $state(false)
   let legend_cells = $state.raw<LegendCellSizes | null>(null)
@@ -488,6 +491,7 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       if (JSON.stringify(cells) !== JSON.stringify(legend_cells)) legend_cells = cells
       if (offset.x !== legend_offset.x || offset.y !== legend_offset.y) legend_offset = offset
       if (hidden !== legend_hidden) legend_hidden = hidden
+      if (element !== legend_measured_element) legend_measured_element = element
     })
   })
   // A legend left to the frame's layout is placed as a column or wrapped into a row below the
@@ -892,6 +896,10 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     },
     set legend_element(element: HTMLDivElement | undefined) {
       legend_element = element
+    },
+    // whether the legend's footprint is measured (or there is no legend), not the estimate
+    get legend_measured() {
+      return !legend_element || legend_measured_element === legend_element
     },
     get legend_filter_query() {
       return legend_filter_query
