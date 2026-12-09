@@ -31,7 +31,8 @@
     legend: LegendConfig | null | undefined
     measured: boolean
     plot_bounds: Rect
-    points: { x: number; y: number }[]
+    // obstacles to keep clear of: points, or rects (labels) where a size is given
+    points: { x: number; y: number; width?: number; height?: number }[]
     hover_idx?: number | null
   } = $props()
 

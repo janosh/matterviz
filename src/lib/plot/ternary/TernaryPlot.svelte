@@ -33,7 +33,8 @@
     pointer_pos,
     step_point_cursor,
   } from '#lib/plot/core/interactions.ts'
-  import { filter_padding, type Sides } from '#lib/plot/core/layout.ts'
+  import { filter_padding, type Rect, type Sides } from '#lib/plot/core/layout.ts'
+  import { DEFAULT_FONT_SPEC, measure_text_line } from '#lib/plot/core/text-metrics.ts'
   import { observe_size } from '#lib/plot/core/utils.ts'
   import { table_sources } from '#lib/plot/core/utils/chart-export.ts'
   import { figure_sources, filename_slug } from 'svelte-widgets/export'
@@ -483,6 +484,43 @@
     { dy: -10, 'text-anchor': `middle`, 'dominant-baseline': `auto` },
     { dx: -8, 'text-anchor': `end`, 'dominant-baseline': `middle` },
   ] as const
+  // Tick and corner labels sit outside the triangle, in the plot box's free corners where the
+  // inset legend goes, so it keeps clear of them like of the points. Boxes are estimated at the
+  // default font sizes; share of each box left of / above its text anchor:
+  const anchor_share = { start: 0, middle: 0.5, end: 1 } as const
+  const baseline_share = { hanging: 0, middle: 0.5, auto: 0.8 } as const
+  const text_box = (
+    text: string,
+    [anchor_x, anchor_y]: Vec2,
+    attrs: (typeof tick_text_attrs)[number] | (typeof corner_text_attrs)[number],
+    font_size: number,
+  ): Rect => {
+    const box_width = measure_text_line(text, { ...DEFAULT_FONT_SPEC, font_size }).width
+    const box_height = font_size * 1.2
+    return {
+      x: pad.l + anchor_x - anchor_share[attrs[`text-anchor`]] * box_width,
+      y: pad.t + anchor_y - baseline_share[attrs[`dominant-baseline`]] * box_height,
+      width: box_width,
+      height: box_height,
+    }
+  }
+  let label_boxes = $derived([
+    ...(show_ticks ? grid : []).map((line) => {
+      const [tick_x, tick_y] = layout.to_px(line.from)
+      const anchor: Vec2 = [tick_x + 9 * line.outward[0], tick_y - 9 * line.outward[1]]
+      const text = format_value(line.value, tick_format)
+      return text_box(text, anchor, tick_text_attrs[line.component], 10)
+    }),
+    ...labels.map((label, idx) => {
+      const attrs = corner_text_attrs[idx]
+      const [corner_x, corner_y] = corners[idx]
+      const anchor: Vec2 = [
+        corner_x + (`dx` in attrs ? attrs.dx : 0),
+        corner_y + (`dy` in attrs ? attrs.dy : 0),
+      ]
+      return text_box(label, anchor, attrs, 13)
+    }),
+  ])
 
   const export_sources = {
     ...figure_sources(() => svg_element),
@@ -675,7 +713,7 @@
         {legend}
         measured={width > 0 && height > 0}
         plot_bounds={{ x: pad.l, y: pad.t, width: inner_width, height: inner_height }}
-        points={visible_points.map(svg_pixel)}
+        points={[...visible_points.map(svg_pixel), ...label_boxes]}
         bind:hover_idx={legend_hover_idx}
         series_data={legend_data}
         on_toggle={legend_vis.on_toggle}

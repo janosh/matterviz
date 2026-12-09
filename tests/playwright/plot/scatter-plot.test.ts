@@ -672,17 +672,13 @@ test.describe(`ScatterPlot Component Tests`, () => {
 
     // formats
     const tick_format_section = pane.getByTestId(`tick-format-section`)
-    const x_format_input = tick_format_section.locator(
-      `label:has(span:text-is("X-axis")) input[type="text"]`,
-    )
+    const x_format_input = tick_format_section.getByLabel(`X axis tick format`)
     await x_format_input.fill(`.0%`)
     await expect(x_axis.locator(`.tick text`).first()).toContainText(`%`)
     await x_format_input.fill(`invalid`)
     await expect(x_format_input).toHaveClass(/invalid/)
     await x_format_input.fill(``)
-    await tick_format_section
-      .locator(`label:has(span:text-is("Y-axis")) input[type="text"]`)
-      .fill(`.1e`)
+    await tick_format_section.getByLabel(`Y axis tick format`).fill(`.1e`)
     await expect(y_tick_text).toHaveText(/e[+-]?\d/)
 
     // scale types (regression for $bindable reactivity from PlotControls -> ScatterPlot)

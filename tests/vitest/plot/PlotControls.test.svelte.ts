@@ -184,6 +184,17 @@ describe(`PlotControls`, () => {
     })
   })
 
+  // one grid and one row label per axis, so fields line up from section to section
+  test(`axis sections share the axis-fields grid and row labels`, () => {
+    mount_controls({ auto_ranges: { y2: [0, 1] } })
+    for (const test_id of [`scale-type-section`, `ticks-section`, `tick-format-section`]) {
+      const section = doc_query(`[data-testid="${test_id}"]`)
+      expect(section.classList.contains(`axis-fields`), test_id).toBe(true)
+      const row_labels = [...section.querySelectorAll(`label > span:first-child`)]
+      expect(row_labels.map((span) => span.textContent)).toEqual([`X`, `Y`, `Y2`])
+    }
+  })
+
   describe(`tick count inputs`, () => {
     const tick_inputs = () => [
       ...document.querySelectorAll<HTMLInputElement>(`[data-testid="ticks-section"] input`),
