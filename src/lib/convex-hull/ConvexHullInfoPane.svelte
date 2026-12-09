@@ -177,7 +177,10 @@
   {/if}
 
   <!-- A closed pane stays mounted (hidden), and these stats rebuild their entry table on every
-    threshold step, so they only exist while someone can see them -->
+    threshold step, so they only exist while someone can see them. Their overflow: hidden
+    would let the pane's height-capped grid squeeze them to a sliver (a scroll container's
+    minimum height is 0): clip cuts the same corners without being one, so they keep their
+    height and the pane scrolls instead. -->
   {#if pane_open}
     <ConvexHullStats
       model={{ entries: [...stable_entries, ...unstable_entries], phase_stats }}
@@ -185,7 +188,7 @@
       {show_unstable}
       {entry_category}
       {hidden_categories}
-      style="padding: 3pt; background: var(--pane-bg); --hull-stats-table-height: 30rem"
+      style="padding: 3pt; background: var(--pane-bg); --hull-stats-table-height: 30rem; overflow: clip"
     />
   {/if}
 
@@ -207,11 +210,21 @@
     label {
       display: flex;
       flex-direction: column;
+      align-items: stretch;
       flex: 1;
       font-size: 0.9em;
     }
     input {
+      box-sizing: border-box;
+      width: 100%;
       min-width: 0;
+      height: var(--pane-input-height, 1.8em);
+      padding: var(--pane-input-padding, 0 0.5em);
+      border: 1px solid var(--border-color, light-dark(#ccc, #555));
+      border-radius: var(--border-radius, 3pt);
+      background: var(--surface-bg, light-dark(white, #333));
+      color: inherit;
+      font: inherit;
     }
   }
   .probe-error {

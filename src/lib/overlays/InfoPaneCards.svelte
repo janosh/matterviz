@@ -193,8 +193,11 @@
   .info-filter {
     box-sizing: border-box;
     width: 100%;
+    height: var(--pane-input-height, 1.8em);
     margin-bottom: 5pt;
-    padding: 4pt 6pt;
+    padding: var(--pane-input-padding, 0 0.5em);
+    font: inherit;
+    font-size: var(--pane-input-font-size, 0.85em);
     border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
     border-radius: var(--border-radius, 3pt);
     background: color-mix(in srgb, var(--pane-bg, Canvas) 88%, currentColor);

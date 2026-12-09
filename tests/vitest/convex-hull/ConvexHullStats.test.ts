@@ -198,6 +198,9 @@ describe(`ConvexHullStats`, () => {
     })
     flushSync()
     expect(document.querySelectorAll(`.convex-hull-stats`)).toHaveLength(open ? 1 : 0)
+    // clip, not hidden: a scroll container's min height is 0, so the pane's height-capped grid
+    // squeezed the stats (and their entry table) to a one-row sliver
+    if (open) expect(doc_query(`.convex-hull-stats`).style.overflow).toBe(`clip`)
   })
 
   test(`passes through HTML attributes`, () => {
