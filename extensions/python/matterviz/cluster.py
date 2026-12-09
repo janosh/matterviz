@@ -118,7 +118,9 @@ def _magpie_stats(
     minimum, maximum, range, amount-weighted mean and mean absolute deviation, and
     the mode (value of the most abundant element, the smallest one on ties), as
     (n_props, 6) array. Columns reduce one at a time, as matminer's lists do, so
-    the sums match it bit for bit.
+    the sums match it bit for bit. Mode ties are relative only (matminer's
+    ``np.isclose`` also has an absolute 1e-8 tolerance), so scaling a composition
+    never changes its features.
     """
     elements, amounts = zip(*element_amounts, strict=True)
     weights = np.array(amounts)
@@ -127,7 +129,7 @@ def _magpie_stats(
     for column in columns:
         mean = np.average(column, weights=weights)
         avg_dev = np.average(np.abs(column - mean), weights=weights)
-        mode = column[np.isclose(weights, weights.max())].min()
+        mode = column[np.isclose(weights, weights.max(), atol=0)].min()
         lo, hi = column.min(), column.max()
         stats.append((lo, hi, hi - lo, mean, avg_dev, mode))
     return np.array(stats)

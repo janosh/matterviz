@@ -123,6 +123,11 @@ def test_magpie_featurize() -> None:
     np.testing.assert_array_equal(
         magpie_featurize(["H0O", {"O": 1, "Fe": 0}]), magpie_featurize(["O", "O"])
     )
+    # mode ties are scale-invariant: tiny amounts pick the most abundant element too
+    modes = magpie_featurize(
+        [{"H": 1e-9, "O": 2e-9}, "HO2"], feature_subset=["MagpieData mode Number"]
+    )
+    assert modes.ravel().tolist() == [8, 8]
     with pytest.raises(ValueError, match="No elements with nonzero amounts in 'H0'"):
         magpie_featurize(["H0"])
 
