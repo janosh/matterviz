@@ -190,6 +190,14 @@ describe(`IsosurfaceControls`, () => {
     expect(props.settings[label === `Wireframe` ? `wireframe` : `halo`]).toBe(
       label === `Wireframe` ? true : 0.25,
     )
+    // Halo's number field and slider show the same value
+    if (label === `Halo`) {
+      const fields = find_label(label)?.querySelectorAll<HTMLInputElement>(`input`) ?? []
+      expect([...fields].map(({ type, value }) => [type, value])).toEqual([
+        [`number`, `0.25`],
+        [`range`, `0.25`],
+      ])
+    }
   })
 
   // Reset mirrors a fresh file load (auto_isosurface_settings): one auto layer on volume 0,

@@ -2116,15 +2116,10 @@
       width: 100%;
     }
   }
-  /* one level below the section's rows, so the pane's shared grid-field rule misses them */
+  /* one level below the section's rows, so the pane's grid-field spacing misses them */
   :is(.ctrl-pair, .zone-axis label) > select {
-    box-sizing: border-box;
     min-width: 0;
-    height: var(--pane-input-height, 1.8em);
     margin: 0;
-    padding: var(--pane-input-padding, 0 0.5em);
-    border-radius: var(--border-radius, 3pt);
-    font: inherit;
   }
   .zone-axis button {
     padding: 1pt 6pt;
@@ -2183,8 +2178,6 @@
   }
   input,
   select {
-    font-size: inherit;
-    font-family: inherit;
     min-width: 0;
   }
 </style>

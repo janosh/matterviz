@@ -1959,7 +1959,7 @@
         {legend}
         measured
         plot_bounds={{ x: left, y: top, width: plot_width, height: plot_height }}
-        points={legend_obstacles}
+        obstacles={legend_obstacles}
         series_data={legend_series}
         on_toggle={toggle_legend_item}
         draggable={false}

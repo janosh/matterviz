@@ -7,7 +7,7 @@
   import type { ComponentProps } from 'svelte'
 
   // Legend of a chart without a CartesianFrame (Sankey, ternary, sunburst, treemap), placed
-  // inside plot_bounds clear of `points` once the chart is `measured` (non-zero size), else at
+  // inside plot_bounds clear of `obstacles` once the chart is `measured` (non-zero size), else at
   // its top-left. `hover_idx` is the hovered entry's series index. As in PlotLegendLayer, the
   // user's `legend` config overrides other props passed here, while the chart's series_data and
   // handlers stay its own: callbacks on `legend` observe those handlers, never replace them.
@@ -20,7 +20,7 @@
     legend,
     measured,
     plot_bounds,
-    points,
+    obstacles,
     series_data,
     hover_idx = $bindable(null),
     on_toggle,
@@ -31,8 +31,8 @@
     legend: LegendConfig | null | undefined
     measured: boolean
     plot_bounds: Rect
-    // obstacles to keep clear of: points, or rects (labels) where a size is given
-    points: { x: number; y: number; width?: number; height?: number }[]
+    // points, or rects (labels) where a size is given
+    obstacles: { x: number; y: number; width?: number; height?: number }[]
     hover_idx?: number | null
   } = $props()
 
@@ -49,7 +49,7 @@
           element_size:
             legend_size.width && legend_size.height ? legend_size : { width: 120, height: 60 },
           axis_clearance: legend?.axis_clearance,
-          obstacles: points,
+          obstacles,
         })
       : { x: plot_bounds.x + 10, y: plot_bounds.y + 10 },
   )

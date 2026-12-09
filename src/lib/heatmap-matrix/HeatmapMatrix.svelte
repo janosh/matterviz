@@ -1232,6 +1232,9 @@
   }
   .y-label {
     padding: 0 2px;
+    /* dense rows are shorter than the 10px minimum font: clip only the width, else every
+       glyph loses its top and bottom (staggered labels have two rows of room) */
+    overflow: clip visible;
     &:is(.y-edge-left, .y-edge-right) {
       min-width: 1.6em;
     }

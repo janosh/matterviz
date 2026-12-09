@@ -14,6 +14,7 @@
   import type { D3InterpolateName } from '#lib/colors/index.ts'
   import { ELEM_PROPERTY_LABELS } from '#lib/labels.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { html_to_text } from 'svelte-widgets/utils'
   import { selected } from '#lib/state.svelte.ts'
   import pkg from '#root/package.json'
   import { normalize_static_url } from '#site/state.svelte.ts'
@@ -211,7 +212,9 @@
   {#each key_vals as [label, value, icon], idx (label)}
     <!-- skip last item if index is uneven to avoid single dangling item on last row -->
     {#if idx % 2 === 1 || idx < key_vals.length - 1}
-      <div>
+      <!-- long lists (ionization energies, heavy-element configurations) get a row of their
+      own instead of stretching their row's height for every neighbor -->
+      <div class:wide={html_to_text(String(value)).length > 60}>
         <strong>
           <Icon {icon} />
           {@html sanitize_html(value)}
@@ -291,6 +294,7 @@
     display: grid;
     grid-gap: 3em;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    grid-auto-flow: dense; /* pull later stats into the gap a .wide one leaves */
     background-color: rgba(150, 150, 180, 0.2);
     margin: 3em 0;
     padding: 2em 1em;
@@ -300,6 +304,9 @@
     text-align: center;
     display: grid;
     place-content: center;
+    &.wide {
+      grid-column: 1 / -1;
+    }
   }
   section.properties strong {
     font-size: 12pt;

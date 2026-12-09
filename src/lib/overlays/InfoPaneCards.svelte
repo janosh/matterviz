@@ -289,10 +289,9 @@
       color: var(--info-row-label-color);
       text-align: left;
     }
+    /* long values wrap: an ellipsis hid them with no way to read the rest */
     span:nth-child(2) {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
       text-align: var(--info-row-value-align, right);
     }
   }

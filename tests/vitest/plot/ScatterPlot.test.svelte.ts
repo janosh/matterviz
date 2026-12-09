@@ -48,6 +48,7 @@ import {
   pointer,
   query,
   resize_element,
+  mock_legend_box,
   roving_tabindexes,
   set_input,
   svg_query,
@@ -1161,6 +1162,34 @@ describe(`ScatterPlot`, () => {
     await mount_sized_scatter_plot(bind_props({ series: [basic], padding, x_axis }, state))
     await vi.waitFor(() => expect(state.resolved_padding?.b).toBeGreaterThan(padding.b))
     expect(state.resolved_padding).toMatchObject({ t: 7, l: 13, r: 17 })
+  })
+
+  // An unmeasured (0x0, e.g. in an inactive tab) legend's placeholder size would inflate the
+  // pad, which synced-axes hosts only ever raise: report only once the legend has a box
+  test(`resolved_padding waits for the legend to be laid out`, async () => {
+    const state = $state<{ resolved_padding?: Required<Sides> }>({
+      resolved_padding: undefined,
+    })
+    const legend_box = $state({ width: 0, height: 0 })
+    mock_legend_box(legend_box)
+    const series = [
+      { ...basic, label: `A` },
+      { ...basic, label: `B` },
+    ]
+    const props = {
+      series,
+      padding: { t: 7, b: 11, l: 13, r: 17 },
+      // a new legend style re-runs the measurement, as its ResizeObserver would in a browser
+      get legend() {
+        return { style: `--box: ${legend_box.width}px` }
+      },
+    }
+    await mount_sized_scatter_plot(bind_props(props, state))
+    await flush_render()
+    expect(document.querySelector(`.legend`)).not.toBeNull()
+    expect(state.resolved_padding).toBeUndefined()
+    Object.assign(legend_box, { width: 120, height: 60 })
+    await vi.waitFor(() => expect(state.resolved_padding).toMatchObject({ l: 13, r: 17 }))
   })
 
   test(`resolved_padding fed back into the plot settles instead of looping`, async () => {

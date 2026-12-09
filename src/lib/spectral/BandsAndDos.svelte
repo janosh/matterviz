@@ -264,6 +264,10 @@ this pane exports them all as one figure, and their data as given. -->
      below their intrinsic width */
   .bands-and-dos {
     display: grid;
+    /* panes of the narrow side DOS overhang it leftwards over the bands instead of squeezing
+       to a few words per line (absolute panes aren't kept in the viewport, so only hosts with
+       room to their left opt in) */
+    --viewer-pane-min-width: min(320px, 100vw - 32px);
     &.side {
       grid-template-columns: minmax(0, 1fr) var(--side-dos-width);
       grid-template-areas: 'bands dos';

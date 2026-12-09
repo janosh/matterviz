@@ -126,7 +126,7 @@
         </label>
       {/if}
     </SettingsSection>
+    <!-- inside the group so its fields line up with the sections above -->
+    <CameraSection bind:camera_projection default_projection={defaults.camera_projection} />
   </SettingsGroup>
-
-  <CameraSection bind:camera_projection default_projection={defaults.camera_projection} />
 </ControlPane>

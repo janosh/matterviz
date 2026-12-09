@@ -215,15 +215,13 @@
       align-items: stretch;
       flex: 1;
     }
-    input,
+    /* as tall as the field beside it (app.css sizes the field) */
     button {
       box-sizing: border-box;
       height: var(--pane-input-height, 1.8em);
+      padding: 0 0.8em;
       border-radius: var(--border-radius, 3pt);
       font-size: var(--pane-input-font-size, 0.85em);
-    }
-    button {
-      padding: 0 0.8em;
     }
     input {
       /* svelte-widgets gives label > input flex: 1 and a left margin for row labels; in this
@@ -232,11 +230,6 @@
       width: 100%;
       min-width: 0;
       margin: 0;
-      padding: var(--pane-input-padding, 0 0.5em);
-      border: 1px solid var(--border-color, light-dark(#ccc, #555));
-      background: var(--surface-bg, light-dark(white, #333));
-      color: inherit;
-      font-family: inherit;
     }
   }
   .probe-error {

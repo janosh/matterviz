@@ -911,7 +911,7 @@ export const SETTINGS_CONFIG = define_settings({
       value: `tukey` as const,
       description: `How whiskers are computed: 'tukey' (1.5*IQR), 'minmax' (data extremes), 'percentile' (5th/95th), or 'std' (mean ± std)`,
       enum: {
-        tukey: `Tukey (1.5·IQR)`,
+        tukey: `Tukey`,
         minmax: `Min/Max`,
         percentile: `Percentile`,
         std: `Std Dev`,

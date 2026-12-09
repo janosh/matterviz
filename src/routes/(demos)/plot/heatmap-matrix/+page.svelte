@@ -75,9 +75,9 @@
   <label>
     <span>Hide empty</span>
     <select bind:value={hide_mode}>
-      <option value="compact">compact</option>
-      <option value="gaps">gaps</option>
-      <option value={false}>off</option>
+      <option value="compact">Compact</option>
+      <option value="gaps">Gaps</option>
+      <option value={false}>Off</option>
     </select>
   </label>
 {/snippet}

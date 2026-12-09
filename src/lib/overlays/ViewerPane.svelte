@@ -55,12 +55,17 @@
     ...pane_props,
     // a pane floats over its viewer: never part of the figure the viewer exports
     'data-export-exclude': true,
-    class: [`${class_prefix}-pane`, pane_props.class, open && `viewer-pane-open`],
+    class: [
+      `${class_prefix}-pane`,
+      `viewer-pane`,
+      pane_props.class,
+      open && `viewer-pane-open`,
+    ],
   }}
   {closed_icon}
   max_width={position === `fixed`
     ? max_width
-    : `min(${max_width ?? `450px`}, 100cqw - ${container_width_reserve_px}px)`}
+    : `min(${max_width ?? `450px`}, max(100cqw - ${container_width_reserve_px}px, var(--viewer-pane-min-width, 0px)))`}
   {position}
   {resize}
   {...rest}

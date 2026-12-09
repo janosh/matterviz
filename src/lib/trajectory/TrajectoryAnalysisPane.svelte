@@ -507,14 +507,11 @@
       display: flex;
       gap: 4pt;
     }
+    /* the controls' 0.85em already is the field size */
     :global(:is(select, input:is([type='number'], [type='text']))) {
-      box-sizing: border-box;
       width: 100%;
       min-width: 0;
-      height: var(--pane-input-height, 1.8em);
       margin: 0;
-      padding: var(--pane-input-padding, 0 0.5em);
-      border-radius: var(--border-radius, 3pt);
       font: inherit;
     }
     :global(input:is([type='number'], [type='text'])) {

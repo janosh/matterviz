@@ -213,8 +213,10 @@ test(`scoped_app_css leaves only zero-specificity theme tokens outside the widge
     `:where(:root), :host`,
     `:where(:root[data-theme='white']), :host([data-theme='white'])`,
     `:where(:root[data-theme='black']), :host([data-theme='black'])`,
-    `:where(:root)`,
+    `:where(:root), :host`,
   ])
+  // a shadow root has no :root: a :root-only block left notebook buttons without --border-radius
+  for (const selector of selectors) expect(selector).toContain(`:host`)
   // the host page keeps its own color-scheme and body/link/heading styles
   expect(tokens).not.toContain(`color-scheme`)
   expect(scoped).not.toContain(`matterviz-shell`)

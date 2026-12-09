@@ -56,7 +56,7 @@
   bind:controls_open
   pane_class="heatmap-controls"
   toggle_class="heatmap-matrix-controls-toggle"
-  pane_style="z-index: var(--heatmap-controls-pane-z-index, 25); min-width: var(--heatmap-controls-pane-min-width, 220px); --ctrl-label-w: 6.5em; --ctrl-value-w: 4em"
+  pane_style="z-index: var(--heatmap-controls-pane-z-index, 25); min-width: var(--heatmap-controls-pane-min-width, 220px); --ctrl-label-w: 7.5em; --ctrl-value-w: 4em"
   toggle_style="position: absolute; top: var(--heatmap-controls-toggle-top, 6px); right: var(--heatmap-controls-toggle-right, 6px); z-index: var(--heatmap-controls-toggle-z-index, 20)"
   toggle_props={{
     ...toggle_props,

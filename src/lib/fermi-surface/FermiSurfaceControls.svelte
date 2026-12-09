@@ -423,9 +423,9 @@
         >
       </SettingsSection>
     {/if}
+    <!-- inside the group so its fields line up with the sections above -->
+    <CameraSection bind:camera_projection default_projection={defaults.camera_projection} />
   </SettingsGroup>
-
-  <CameraSection bind:camera_projection default_projection={defaults.camera_projection} />
 
   {@render children?.({ fermi_data, band_data })}
 </ControlPane>
@@ -439,11 +439,14 @@
     flex-wrap: wrap;
     gap: 0.5em;
   }
+  /* same size and left edge as the section's other checkbox rows (Show BZ, ...) */
   .band-checkbox {
     display: flex;
     align-items: center;
     gap: 0.3em;
-    font-size: 0.9em;
+    input {
+      margin: 0;
+    }
   }
   /* All/None on the Bands heading row, between its title and Reset: the heading's children
      join this grid, the section body spans the row below */

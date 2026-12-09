@@ -494,8 +494,13 @@
     [anchor_x, anchor_y]: Vec2,
     attrs: (typeof tick_text_attrs)[number] | (typeof corner_text_attrs)[number],
     font_size: number,
+    font_weight = DEFAULT_FONT_SPEC.font_weight,
   ): Rect => {
-    const box_width = measure_text_line(text, { ...DEFAULT_FONT_SPEC, font_size }).width
+    const box_width = measure_text_line(text, {
+      ...DEFAULT_FONT_SPEC,
+      font_size,
+      font_weight,
+    }).width
     const box_height = font_size * 1.2
     return {
       x: pad.l + anchor_x - anchor_share[attrs[`text-anchor`]] * box_width,
@@ -504,12 +509,15 @@
       height: box_height,
     }
   }
+  // a tick's label sits 9px out from the frame along `outward` (unit space, pixels grow down)
+  const tick_label_xy = (line: (typeof grid)[number]): Vec2 => {
+    const [tick_x, tick_y] = layout.to_px(line.from)
+    return [tick_x + 9 * line.outward[0], tick_y - 9 * line.outward[1]]
+  }
   let label_boxes = $derived([
     ...(show_ticks ? grid : []).map((line) => {
-      const [tick_x, tick_y] = layout.to_px(line.from)
-      const anchor: Vec2 = [tick_x + 9 * line.outward[0], tick_y - 9 * line.outward[1]]
       const text = format_value(line.value, tick_format)
-      return text_box(text, anchor, tick_text_attrs[line.component], 10)
+      return text_box(text, tick_label_xy(line), tick_text_attrs[line.component], 10)
     }),
     ...labels.map((label, idx) => {
       const attrs = corner_text_attrs[idx]
@@ -518,7 +526,7 @@
         corner_x + (`dx` in attrs ? attrs.dx : 0),
         corner_y + (`dy` in attrs ? attrs.dy : 0),
       ]
-      return text_box(label, anchor, attrs, 13)
+      return text_box(label, anchor, attrs, 13, `600`)
     }),
   ])
 
@@ -600,10 +608,8 @@
               <!-- `outward` points away from the triangle in unit space, pixels grow down -->
               {@const [out_x, out_y] = [line.outward[0], -line.outward[1]]}
               <line x1={tick_x} y1={tick_y} x2={tick_x + 5 * out_x} y2={tick_y + 5 * out_y} />
-              <text
-                x={tick_x + 9 * out_x}
-                y={tick_y + 9 * out_y}
-                {...tick_text_attrs[line.component]}
+              {@const [label_x, label_y] = tick_label_xy(line)}
+              <text x={label_x} y={label_y} {...tick_text_attrs[line.component]}
                 >{format_value(line.value, tick_format)}</text
               >
             {/each}
@@ -713,7 +719,7 @@
         {legend}
         measured={width > 0 && height > 0}
         plot_bounds={{ x: pad.l, y: pad.t, width: inner_width, height: inner_height }}
-        points={[...visible_points.map(svg_pixel), ...label_boxes]}
+        obstacles={[...visible_points.map(svg_pixel), ...label_boxes]}
         bind:hover_idx={legend_hover_idx}
         series_data={legend_data}
         on_toggle={legend_vis.on_toggle}

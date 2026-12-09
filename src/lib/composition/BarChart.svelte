@@ -63,14 +63,18 @@
       cursor += width
       const label = segment.species + segment_suffix(segment, label_opts)
       const base_scale = clamp(width / 40, 1, 2)
-      const font_scale = fit_font_scale(base_scale, label.length, width * 0.9, 0.6, 12)
-      // thin segments get external labels, alternating above/below to avoid overlap
+      // thin segments get external labels, alternating above/below to avoid overlap. Those
+      // keep the base size: shrunk to their sliver's width they were unreadable specks.
       let label_pos: BarSegment[`label_pos`] = null
+      let font_scale = 1
       if (segment.fraction < THIN_FRACTION) {
         if (width >= MIN_EXTERNAL_WIDTH) {
           label_pos = n_external++ % 2 === 0 ? `above` : `below`
         }
-      } else if (width >= MIN_LABEL_WIDTH) label_pos = `inside`
+      } else if (width >= MIN_LABEL_WIDTH) {
+        label_pos = `inside`
+        font_scale = fit_font_scale(base_scale, label.length, width * 0.9, 0.6, 12)
+      }
       return { ...segment, x: coord_x, width, font_scale, label_pos }
     })
   })
@@ -132,7 +136,7 @@
               ? `middle`
               : `central`}
           class={inside ? `bar-label` : `external-label`}
-          style:fill={inside ? segment.text_color : segment.color}
+          style:fill={inside ? segment.text_color : `var(--text-color, #333)`}
         >
           <!-- abutting tspans and em offsets: see SegmentLabel -->
           <tspan class="element-symbol" style:font-size="{10 * segment.font_scale}px"

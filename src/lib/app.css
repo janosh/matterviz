@@ -111,8 +111,10 @@
 
 /* CSS variables are unlayered so they're available to both layers and to
    components that reference them via var(). Custom properties inherit
-   naturally regardless of layer ordering. */
-:root {
+   naturally regardless of layer ordering. :host for widgets in a shadow root, where :root
+   matches nothing (notebook buttons lost --border-radius). */
+:root,
+:host {
   --theme-transition-duration: 0.3s;
   --table-stripe-bg: color-mix(in hsl, var(--page-bg, black), var(--text-color) 2%);
   --max-text-width: 50em;
@@ -265,11 +267,12 @@
     color: var(--accent-color, cornflowerblue);
   }
 }
-/* Control panes scale with the viewer they float over (its container, else the viewport):
-   12px at phone widths up to 13.5px on wide viewers. Set on the pane itself so its em-based
-   width (DraggablePane's 28em), toolbar icons, text and fields all shrink together. */
-.draggable-pane.control-pane {
-  font-size: var(--control-pane-font-size, clamp(12px, 10px + 0.4cqi, 13.5px));
+/* Viewer panes (controls, export, info) scale with the viewer they float over (its container,
+   else the viewport): 12px at phone widths up to 13.5px on wide viewers. Set on the pane itself
+   so its em-based width (DraggablePane's 28em), toolbar icons, text and fields all shrink
+   together, and every pane of a viewer reads at one size. */
+.draggable-pane.viewer-pane {
+  font-size: var(--viewer-pane-font-size, clamp(12px, 10px + 0.4cqi, 13.5px));
 }
 /* Flow sections need row spacing too; compact horizontal groups own their layout. */
 .draggable-pane :where(.settings-section.flow:not(.ctrl-line):not(.axis-fields)) {
@@ -278,52 +281,55 @@
   gap: 6pt;
   min-width: 0;
 }
-/* Fields scale with their pane's font like its labels and buttons do: unset, text and number
-   inputs keep the UA's fixed 13.33px and selects DraggablePane's 0.8em, so one row mixed
-   three text sizes. (0,1,0): grid sections below and components' scoped styles still win. */
+/* Fields scale with their pane: unset, text and number inputs keep the UA's fixed 13.33px and
+   selects DraggablePane's 0.8em, so one row mixed three text sizes. All take the size of the
+   pane's buttons (not its labels). (0,1,0): components' scoped styles still win unless they
+   are :where()-wrapped themselves. */
 .draggable-pane
   :where(
-    input:not(
-      [type='checkbox'],
-      [type='radio'],
-      [type='range'],
-      [type='color'],
-      [type='file']
-    ),
     select,
+    input:is(:not([type]), [type='text'], [type='search'], [type='number']):not(
+        .multiselect *
+      ),
     textarea
   ) {
-  font-family: inherit;
-  font-size: inherit;
+  font: inherit;
+  font-size: var(--pane-input-font-size, 0.85em);
 }
-/* Grid tracks supply the spacing. Native fields share dimensions regardless of input type
-   or whether their row comes from the component or a caller's snippet. Keep specificity low
-   so controls with intentional compact sizing can override these defaults. */
+/* One look for every pane select, text and number field, in grid rows or a component's own
+   layout: sizing and spacing stay with the layout. MultiSelect's search input sits inside the
+   widget's own box, styled by it at (0,0,0), so both rules leave it out. */
+.draggable-pane
+  :where(
+    select,
+    input:is(:not([type]), [type='text'], [type='search'], [type='number']):not(.multiselect *)
+  ) {
+  box-sizing: border-box;
+  height: var(--pane-input-height, 1.8em);
+  padding: var(--pane-input-padding, 0 0.5em);
+  border: 1px solid var(--border-color, light-dark(#ccc, #555));
+  border-radius: var(--border-radius, 3pt);
+  background: var(--surface-bg, light-dark(white, #333));
+  color: inherit;
+}
+/* Grid tracks supply the spacing: fields fill their track at the pane's field size. Keep
+   specificity low so controls with intentional compact sizing can override these defaults. */
 .draggable-pane
   :where(
     .settings-section.grid
       > :is(label, .setting)
       > :is(select, input:not([type]), input[type='text'], input[type='search'])
   ) {
-  box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  height: var(--pane-input-height, 1.8em);
   margin: 0;
-  padding: var(--pane-input-padding, 0 0.5em);
-  border: 1px solid var(--border-color, light-dark(#ccc, #555));
-  border-radius: var(--border-radius, 3pt);
-  background: var(--surface-bg, light-dark(white, #333));
-  color: inherit;
-  font: inherit;
-  /* the size of the pane's buttons and number inputs, not its labels */
-  font-size: var(--pane-input-font-size, 0.85em);
 }
 .draggable-pane
   :where(.settings-section.grid > :is(label, .setting) > input[type='checkbox']) {
   margin: 0;
 }
-/* number fields start where the selects above them do, not 3pt into the field track */
+/* number fields start where the selects above them do, not 3pt into the field track (must
+   outrank `.draggable-pane input[type='number']` above) */
 .draggable-pane .settings-section.grid > :is(label, .setting) > input[type='number'] {
   margin-left: 0;
 }

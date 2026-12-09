@@ -637,7 +637,7 @@
         {legend}
         measured={width > 0 && height > 0}
         plot_bounds={{ x: pad.l, y: pad.t, width: inner_width, height: inner_height }}
-        points={layout.nodes.map(node_center)}
+        obstacles={layout.nodes.map(node_center)}
         bind:hover_idx={legend_hover_idx}
         series_data={legend_data}
         on_toggle={toggle_node}

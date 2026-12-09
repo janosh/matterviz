@@ -294,8 +294,6 @@ def _classifier_series(
         targets, probs_positive = df_to_arrays(
             df, targets, probs_positive, dropna=False
         )
-    else:  # pair Series by index label, not position
-        targets, probs_positive = align_series(targets, probs_positive)
 
     # {name: {"probs_positive": array, **series_kwargs}}, a lone array named ""
     curves_dict: dict[str, dict[str, Any]] = {"": {"probs_positive": probs_positive}}
@@ -311,6 +309,15 @@ def _classifier_series(
                 f"probs_positive key is required for all classifiers when passing "
                 f"a dict of dicts, but missing for {missing}"
             )
+    if df is None:  # pair Series by index label, not position, nested ones included
+        probs_by_name = {
+            name: cfg["probs_positive"] for name, cfg in curves_dict.items()
+        }
+        targets, probs_by_name = align_series(targets, probs_by_name)
+        curves_dict = {
+            name: {**cfg, "probs_positive": probs_by_name[name]}
+            for name, cfg in curves_dict.items()
+        }
     raw_targets = np.asarray(targets, dtype=float)
     labels = set(np.unique(raw_targets[~np.isnan(raw_targets)]).tolist())
     if not (labels <= {0, 1} or labels <= {-1, 1}):  # e.g. {1, 2} would invert

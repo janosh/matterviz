@@ -532,14 +532,15 @@
       align-items: center;
       gap: 0.4em;
     }
-    /* sized like the pane's other selects, without svelte-widgets' row-label flex: 1 and margin */
+    /* the pane field look, kept here as the stats also render outside panes */
     select {
       flex: none;
       box-sizing: border-box;
       height: var(--pane-input-height, 1.8em);
       margin: 0;
       padding: var(--pane-input-padding, 0 0.5em);
-      border: 1px solid var(--border-color, light-dark(#ccc, #555));
+      border: 1px solid
+        var(--hull-stats-border-color, var(--border-color, light-dark(#ccc, #555)));
       border-radius: var(--border-radius, 3pt);
       background: var(--surface-bg, light-dark(white, #333));
       color: inherit;

@@ -297,7 +297,13 @@ def test_df_input(
     # Series pair by index label: shuffled probs (alone or in a dict) give the
     # same curves
     shuffled = df_clf["prob"].sample(frac=1, random_state=0)
-    for probs_in, expected in ((shuffled, probs), ({"m": shuffled}, {"m": probs})):
+    nested = {"m": {"probs_positive": shuffled, "line": {"width": 3}}}
+    nested_expected = {"m": {"probs_positive": probs, "line": {"width": 3}}}
+    for probs_in, expected in (
+        (shuffled, probs),
+        ({"m": shuffled}, {"m": probs}),
+        (nested, nested_expected),  # Series inside a per-classifier dict
+    ):
         aligned = curve_func(df_clf["target"], probs_in, no_skill=False)
         assert aligned.series == curve_func(targets, expected, no_skill=False).series
 
