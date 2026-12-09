@@ -25,7 +25,9 @@ from matterviz.typing import ElemCountMode
 from matterviz.widgets import (
     BandsAndDosWidget,
     BrillouinZoneWidget,
+    ChemPotDiagramWidget,
     CompositionWidget,
+    ConvexHullWidget,
     PeriodicTableWidget,
     RdfPlotWidget,
     ScatterPlotWidget,
@@ -622,6 +624,10 @@ def test_normalize_convex_hull_entries_pymatgen(source: str) -> None:
         | ({"entry_id": "mp-3"} if getattr(entry, "entry_id", None) else {})
         for entry in entries
     ]
+    if source != "generator":  # consumed above
+        # sibling widgets take the same entries (the chemical potential one raised)
+        for widget_cls in (ConvexHullWidget, ChemPotDiagramWidget):
+            assert widget_cls(obj).entries == result
 
 
 def test_normalize_convex_hull_entries_rejects_transformed_entries() -> None:

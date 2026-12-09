@@ -309,6 +309,8 @@ class HierarchyPlotTraits(tl.HasTraits):
 
     # keep the N largest children per parent, bucketing the rest into "Other" (0 = all)
     max_children = optional_trait(tl.Int, min=0)
+    # levels shown below the zoom root (0 = all)
+    max_depth = optional_trait(tl.Int, min=0)
     # formats offered in the export pane ([] hides it; None = all the browser encodes)
     export_formats = optional_trait(tl.List, trait=tl.Enum(HIERARCHY_EXPORT_FORMATS))
     # two-way synced zoom state: id (string or number) of the cell the view is rooted on

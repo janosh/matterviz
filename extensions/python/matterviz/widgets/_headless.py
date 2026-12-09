@@ -39,11 +39,20 @@ if TYPE_CHECKING:
     from playwright.async_api import Browser, Page, PdfMargins, Playwright
 
 try:
+    from playwright.async_api import Error as PlaywrightError
     from playwright.async_api import TimeoutError as PlaywrightTimeout
 
     _TIMEOUT_ERRORS: tuple[type[Exception], ...] = (TimeoutError, PlaywrightTimeout)
+    # what a render can fail with (asset download, browser, page): render_report
+    # reports these, while bad arguments and a missing playwright raise
+    RENDER_ERRORS: tuple[type[Exception], ...] = (
+        RuntimeError,
+        OSError,
+        PlaywrightError,
+    )
 except ImportError:  # optional: without playwright, _get_browser raises first
     _TIMEOUT_ERRORS = (TimeoutError,)
+    RENDER_ERRORS = (RuntimeError, OSError)
 
 _CAPTURE_FORMATS = ("png", "jpeg", "svg", "pdf")
 # Transparent exports read on any background: no backdrops, and a mid gray for the
@@ -280,10 +289,10 @@ class _RenderInputs:
 
     @property
     def scale_factor(self) -> float:
-        """Device scale factor for the DPI (72 DPI = 1x, never below 1x). Applies to
-        all formats since SVG and PDF can embed raster canvas layers.
+        """Device scale factor for the DPI (72 DPI = 1x, 36 = 0.5x). Applies to all
+        formats since SVG and PDF can embed raster canvas layers.
         """
-        return max(1, self.dpi / 72)
+        return self.dpi / 72
 
 
 async def _capture_page(page: Page, inputs: _RenderInputs) -> bytes:

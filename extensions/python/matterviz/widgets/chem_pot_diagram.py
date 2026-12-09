@@ -5,7 +5,7 @@ from __future__ import annotations
 import traitlets as tl
 
 from matterviz.widgets._normalize import (
-    _normalize_entry_compositions,
+    normalize_convex_hull_entries,
     normalize_plot_json,
 )
 from matterviz.widgets._schema_traits import ChemPotDiagramTraits
@@ -21,7 +21,7 @@ class ChemPotDiagramWidget(ChemPotDiagramTraits, MatterVizWidget):
 
     Examples:
         >>> import matterviz as mv
-        >>> widget = mv.chem_pot_diagram(
+        >>> widget = mv.chem_pot_diagram(  # or PDEntry objects or a PhaseDiagram
         ...     entries=[
         ...         {"name": "Li2O", "energy": -14.3, "composition": {"Li": 2, "O": 1}},
         ...     ],
@@ -30,10 +30,11 @@ class ChemPotDiagramWidget(ChemPotDiagramTraits, MatterVizWidget):
 
     _unread_base_traits = frozenset({"show_controls"})
 
-    # formula string compositions parsed to dicts, numpy to lists
+    # the convex hull's entries (dicts, pymatgen entries or a PhaseDiagram), numpy
+    # to lists
     entries = normalized_trait(
         lambda value: normalize_plot_json(
-            _normalize_entry_compositions(value), "ChemPotDiagram.entries"
+            normalize_convex_hull_entries(value), "ChemPotDiagram.entries"
         ),
         tl.List(),
     )

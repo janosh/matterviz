@@ -243,6 +243,7 @@ def test_python_histogram_rules_and_log_axis() -> None:
         log_steps = np.diff(np.log10(edges))
         np.testing.assert_allclose(log_steps, log_steps[0], rtol=1e-9, atol=0)
         assert sum(log_widget.series[0]["counts"]) == len(values)
+
     log_x: dict[str, Any] = {"x_axis": {"scale_type": "log"}}
     const_edges = histogram(np.full(5, 0.3), bins=10, **log_x).series[0]["edges"]
     np.testing.assert_allclose(
@@ -253,6 +254,23 @@ def test_python_histogram_rules_and_log_axis() -> None:
     assert pinned.series[0]["edges"][0] == 1
     with pytest.raises(ValueError, match="needs positive values"):
         histogram([-1.0, 0.0], **log_x)
+
+
+@pytest.mark.parametrize("rule", ["fd", "sturges"])
+def test_log_axis_rule_ignores_browser_cutoff(
+    rule: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rule gives one bin count on a log x axis whether the browser or Python bins
+    (fd gave 3716 bins below the value cutoff, 44 above it).
+    """
+    values = np.random.default_rng(0).lognormal(size=5000)
+    x_axis = {"scale_type": "log"}
+    browser_bins = histogram(values, bins=rule, x_axis=x_axis).bins
+    histogram_mod = importlib.import_module("matterviz.histogram")
+    monkeypatch.setattr(histogram_mod, "MAX_BROWSER_HISTOGRAM_VALUES", 0)
+    python_bins = histogram(values, bins=rule, x_axis=x_axis).bins
+    expected = len(np.histogram_bin_edges(np.log10(values), rule)) - 1
+    assert browser_bins == python_bins == expected
 
 
 @pytest.mark.parametrize(

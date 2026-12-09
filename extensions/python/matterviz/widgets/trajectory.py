@@ -76,6 +76,8 @@ def _complete_frames(trajectory_data: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("trajectories need at least one frame")
     frames = []
     for frame_idx, frame in enumerate(input_frames):
+        if is_structure_like(frame):  # bare structures among frame dicts
+            frame = {"structure": frame}  # noqa: PLW2901
         if not isinstance(frame, dict) or "structure" not in frame:
             keys = list(frame) if isinstance(frame, dict) else type(frame).__name__
             raise ValueError(
@@ -178,7 +180,11 @@ def _trajectory_payload(trajectory: Any) -> dict[str, Any]:
         result = _frames_trajectory([trajectory], {})
     elif is_dict:
         frames = trajectory.get("frames")
-        if isinstance(frames, list) and frames and all(map(is_structure_like, frames)):
+        if (
+            isinstance(frames, list | tuple)
+            and frames
+            and all(map(is_structure_like, frames))
+        ):
             metadata = trajectory.get("metadata")
             metadata = metadata if isinstance(metadata, dict) else {}
             result = _frames_trajectory(frames, metadata)

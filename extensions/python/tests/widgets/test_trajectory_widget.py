@@ -85,7 +85,9 @@ def test_current_step_idx_in_range_of_frames(
     assert widget.current_step_idx == 7
 
 
-@pytest.mark.parametrize("input_format", ["dict", "list", "tuple", "structure"])
+@pytest.mark.parametrize(
+    "input_format", ["dict", "dict_tuple", "list", "tuple", "structure"]
+)
 def test_widget_trajectory_updates(
     multi_frame_trajectory: dict[str, Any],
     fe3co4_disordered: dict[str, Any],
@@ -108,6 +110,8 @@ def test_widget_trajectory_updates(
     }
     widget.trajectory = {
         "dict": new_trajectory,
+        # a frames tuple in a dict converts like a frames list (it raised)
+        "dict_tuple": new_trajectory | {"frames": tuple(new_trajectory["frames"])},
         "list": new_trajectory["frames"],
         "tuple": tuple(new_trajectory["frames"]),
         "structure": updated_structure,
@@ -122,7 +126,7 @@ def test_widget_trajectory_updates(
             }
             for step_idx in range(1 if input_format == "structure" else 2)
         ],
-        "metadata": {"temperature": 300} if input_format == "dict" else {},
+        "metadata": {"temperature": 300} if "dict" in input_format else {},
     }
     json.dumps(widget.get_state()["trajectory"])
     assert new_trajectory["frames"][0] is updated_structure
@@ -346,21 +350,27 @@ def test_trajectory_widget_dict_frames_pass_through(species: list[Any]) -> None:
     site = {"species": species, "abc": [0.25, 0.5, 0.75]}
     structure = {"lattice": {"matrix": np.eye(3) * 4}, "sites": [site]}
     steps = ({"step": 500}, {}, {"step": np.int64(3000)})
-    frames = [{"structure": structure, **step} for step in steps]
+    frames: list[Any] = [{"structure": structure, **step} for step in steps]
     frames[0]["metadata"] = {"forces": np.zeros((1, 3)), "force_max": 0.5}
+    frames.append(structure)  # a bare structure among frame dicts (it raised)
     widget = TrajectoryWidget(
         trajectory={"frames": frames, "metadata": {"temperature": np.int64(300)}}
     )
     exported = json.loads(json.dumps(widget.to_dict()))["trajectory"]
     assert exported["metadata"] == {"temperature": 300}
-    assert [frame.get("step") for frame in exported["frames"]] == [500, None, 3000]
+    assert [frame.get("step") for frame in exported["frames"]] == [
+        500,
+        None,
+        3000,
+        None,
+    ]
     assert exported["frames"][0]["metadata"] == {
         "forces": [[0.0, 0.0, 0.0]],
         "force_max": 0.5,
     }
-    first = exported["frames"][0]["structure"]
-    assert first["lattice"] == {"matrix": (np.eye(3) * 4).tolist()}
-    assert first["sites"] == [site]
+    for frame in exported["frames"]:
+        assert frame["structure"]["lattice"] == {"matrix": (np.eye(3) * 4).tolist()}
+        assert frame["structure"]["sites"] == [site]
 
 
 @pytest.mark.parametrize(

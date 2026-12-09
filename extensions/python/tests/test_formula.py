@@ -181,6 +181,9 @@ def test_formula_strings(
     assert formula(composition) == spaced
     assert reduced_formula(composition) == reduced
     assert chemical_system(composition) == chem_sys
+    # a formula string names the same system, not its characters (was "2-3-F-O-e")
+    if 0 not in composition.values():
+        assert chemical_system(reduced) == chem_sys
 
 
 @pytest.mark.parametrize(

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import traitlets as tl
+
 from matterviz.widgets._normalize import structure_to_dict
 from matterviz.widgets._schema_traits import StructureDiffTraits
-from matterviz.widgets._traits import normalized_trait
+from matterviz.widgets._traits import normalized_trait, optional_trait
 from matterviz.widgets.base import MatterVizWidget
 
 
@@ -35,5 +37,6 @@ class StructureDiffWidget(StructureDiffTraits, MatterVizWidget):
 
     reference = normalized_trait(structure_to_dict)
     target = normalized_trait(structure_to_dict)
+    hovered_site_idx = optional_trait(tl.Int, min=0)
 
     _positional_traits = ("reference", "target")

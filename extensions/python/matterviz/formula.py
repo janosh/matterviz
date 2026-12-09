@@ -368,6 +368,11 @@ def fractional_composition(composition: Mapping[str, float]) -> dict[str, float]
     return {elem: amt / total for elem, amt in composition.items()}
 
 
-def chemical_system(composition: Mapping[str, float] | Any) -> str:
-    """Alphabetically sorted elements joined by dashes, e.g. ``Fe-O``."""
-    return "-".join(sorted(composition))
+def chemical_system(composition: Mapping[str, float] | str) -> str:
+    """Alphabetically sorted elements joined by dashes, e.g. ``Fe-O``, of a mapping's
+    keys (zero amounts included) or a formula string's elements.
+    """
+    elements = (
+        composition_dict(composition) if isinstance(composition, str) else composition
+    )
+    return "-".join(sorted(map(str, elements)))

@@ -115,6 +115,25 @@ HIGHLY_COMPOSITE = (
 FINE_BINS = 10080
 
 
+def _rule_bin_count(
+    values: np.ndarray, rule: str, lo: float, hi: float, *, log_x: bool
+) -> int:
+    """Bins NumPy's ``rule`` gives over [lo, hi], on log10 values for a log x axis
+    (whose bins are log-spaced), so the count doesn't depend on whether values are
+    pre-binned.
+
+    Raises:
+        ValueError: For a log x axis without positive values in [lo, hi].
+    """
+    if log_x:
+        values = values[(values > 0) & (values >= lo) & (values <= hi)]
+        if not values.size:
+            raise ValueError("a log x axis needs positive values in range to bin")
+        lo = lo if lo > 0 else values.min()
+        values, lo, hi = np.log10(values), np.log10(lo), np.log10(hi)
+    return len(np.histogram_bin_edges(values, rule, range=(lo, hi))) - 1
+
+
 def _fine_edges(
     all_values: np.ndarray, bins: int | str, lo: float, hi: float, *, log_x: bool
 ) -> tuple[np.ndarray, int]:
@@ -139,9 +158,7 @@ def _fine_edges(
         if lo == hi:
             lo, hi = lo / np.sqrt(10), hi * np.sqrt(10)
     if isinstance(bins, str):
-        rule_input = np.log10(shown) if log_x else all_values
-        rule_range = (np.log10(lo), np.log10(hi)) if log_x else (lo, hi)
-        bins = len(np.histogram_bin_edges(rule_input, bins, range=rule_range)) - 1
+        bins = _rule_bin_count(all_values, bins, lo, hi, log_x=log_x)
     coarse = (
         np.geomspace(lo, hi, bins + 1)
         if log_x
@@ -312,8 +329,7 @@ def histogram(
         elif isinstance(bins, str):  # MatterViz runs NumPy's "auto" rule itself; others
             # resolve to a count the browser spreads over its x range
             if bins != "auto":
-                edges = np.histogram_bin_edges(all_values, bins, range=(lo, hi))
-                n_bins = len(edges) - 1
+                n_bins = _rule_bin_count(all_values, bins, lo, hi, log_x=log_x)
         elif user_edges is not None:
             n_bins = user_edges.tolist()
     defaults: dict[str, Any] = {

@@ -25,7 +25,7 @@ from matterviz.widgets._traits import CONTROLS_MODES, optional_trait, validator
 
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Hashable, Mapping
     from typing import Literal
 
     from matterviz.widgets._headless import RenderReport
@@ -105,6 +105,14 @@ def _esm_source(bundle: _Bundle) -> str:
     _check_version(bundle)
     esm_src = _bundle_source(bundle)
     return _cdn_url(bundle, "split/matterviz.js") if _is_url(esm_src) else esm_src
+
+
+def _text_key(bundle: _Bundle) -> Hashable:
+    """Cache key of a bundle's single-file text: a local file's path and mtime, so a
+    rebuild or another ``MATTERVIZ_ANYWIDGET_DIR`` loads afresh, else the bundle.
+    """
+    source = bundle[0] if isinstance(bundle, tuple) else _bundle_source(bundle)
+    return bundle if _is_url(source) else (source, os.stat(source).st_mtime_ns)
 
 
 def _is_url(src: str) -> bool:
@@ -286,8 +294,9 @@ class MatterVizWidget(AnyWidget):
     # bundle text for headless rendering and inline HTML export, loaded on first use
     # and kept, so a widget outlives configure_assets() with the bundle it synced
     _esm_text: str | None
-    _asset_cache: ClassVar[dict[_Bundle, str]] = {}
-    _marimo_urls: ClassVar[dict[_Bundle, str | None]] = {}
+    # bundle text and marimo virtual-file URLs by _text_key
+    _asset_cache: ClassVar[dict[Hashable, str]] = {}
+    _marimo_urls: ClassVar[dict[Hashable, str | None]] = {}
     _configured: ClassVar[_Bundle | None] = None  # set by configure_assets
     widget_type = optional_trait(tl.Unicode)
     style = tl.Unicode(allow_none=True).tag(sync=True)
@@ -421,9 +430,10 @@ class MatterVizWidget(AnyWidget):
         # marimo serves local ESM text as a virtual file (once per bundle) instead of
         # embedding it per widget; its VS Code extension lacks virtual files
         if not _is_url(self._esm) and _in_marimo_runtime():
-            if self._bundle not in cls._marimo_urls:
-                cls._marimo_urls[self._bundle] = _marimo_esm_url(self._esm)
-            self._esm = cls._marimo_urls[self._bundle] or self._esm
+            key = _text_key(self._bundle)
+            if key not in cls._marimo_urls:
+                cls._marimo_urls[key] = _marimo_esm_url(self._esm)
+            self._esm = cls._marimo_urls[key] or self._esm
 
         super().__init__(**kwargs)
 
@@ -547,17 +557,17 @@ class MatterVizWidget(AnyWidget):
 
     def _resolve_esm(self) -> str:
         """Text of the bundle selected at construction (the single file), loaded on
-        first use and cached per bundle until ``configure_assets``.
+        first use and cached by ``_text_key`` until ``configure_assets``.
         """
         if self._esm_text is None:
             cache, bundle = MatterVizWidget._asset_cache, self._bundle
-            if bundle not in cache:
-                cache[bundle] = (
+            if (key := _text_key(bundle)) not in cache:
+                cache[key] = (
                     _read_asset_source(bundle[0])
                     if isinstance(bundle, tuple)
                     else fetch_widget_asset("matterviz.js", bundle)
                 )
-            self._esm_text = cache[bundle]
+            self._esm_text = cache[key]
         return self._esm_text
 
     def describe(self) -> dict[str, Any]:
@@ -626,16 +636,25 @@ class MatterVizWidget(AnyWidget):
         """``RenderReport`` of this widget's visual health, for agents to self-verify
         a render without "looking" at it: cheap input checks (empty/degenerate
         data) plus one headless render (``timeout`` seconds, capture ``dpi``)
-        measuring whether the output is blank, clipped, and canvas/SVG/HTML. Never
-        raises: failures set ``error`` with ``ok=False``. Requires ``playwright``.
+        measuring whether the output is blank, clipped, and canvas/SVG/HTML. Render
+        failures (asset download, browser launch, the render itself) set ``error``
+        with ``ok=False``. Requires ``playwright``.
+
+        Raises:
+            ValueError: For an invalid ``timeout`` or ``dpi``.
+            ImportError: Without ``playwright``.
         """
         from matterviz.widgets._describe import check_inputs, describe_widget
-        from matterviz.widgets._headless import RenderReport, render_diagnostics
+        from matterviz.widgets._headless import (
+            RENDER_ERRORS,
+            RenderReport,
+            render_diagnostics,
+        )
 
         data = self.to_dict()
-        try:  # asset loading, browser launch or the render itself
+        try:
             report = render_diagnostics(self._render_job(timeout=timeout, dpi=dpi))
-        except Exception as exc:  # noqa: BLE001 -- documented never-raises contract
+        except RENDER_ERRORS as exc:
             report = RenderReport(ok=False, error=f"render failed: {exc}")
         return dataclasses.replace(
             report, summary=describe_widget(data), warnings=tuple(check_inputs(data))

@@ -258,6 +258,23 @@ def test_configure_assets_from_source(tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("_clean_asset_cache")
+def test_local_bundle_rebuild_loads_afresh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """New widgets load a rebuilt local bundle, existing ones keep the text they
+    synced (the cache was keyed by version alone and served the old build).
+    """
+    bundle = tmp_path / "matterviz.js"
+    bundle.write_text("/* build 1 */")
+    monkeypatch.setenv("MATTERVIZ_ANYWIDGET_DIR", str(tmp_path))
+    old_widget = widget_base.MatterVizWidget()
+    bundle.write_text("/* build 2 */")
+    os.utime(bundle, ns=(0, bundle.stat().st_mtime_ns + 1))
+    assert widget_base.MatterVizWidget()._esm == "/* build 2 */"
+    assert old_widget._esm == old_widget._resolve_esm() == "/* build 1 */"
+
+
+@pytest.mark.usefixtures("_clean_asset_cache")
 def test_local_bundle_survives_reconfiguration(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

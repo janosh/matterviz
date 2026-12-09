@@ -12,7 +12,7 @@ from matterviz.widgets._traits import optional_trait
 class StructureTraits(tl.HasTraits):
     """structure widget model keys."""
 
-    widget_type = tl.Unicode("structure").tag(sync=True)
+    widget_type = tl.Unicode("structure", read_only=True).tag(sync=True)
     active_pane = optional_trait(tl.CaselessStrEnum, values=['controls', 'export', 'flight', 'info'])
     active_volume_id = optional_trait(tl.Unicode)
     atom_radius = optional_trait(tl.Float)
@@ -61,7 +61,7 @@ class StructureTraits(tl.HasTraits):
 class TrajectoryTraits(tl.HasTraits):
     """trajectory widget model keys."""
 
-    widget_type = tl.Unicode("trajectory").tag(sync=True)
+    widget_type = tl.Unicode("trajectory", read_only=True).tag(sync=True)
     active_pane = optional_trait(tl.CaselessStrEnum, values=['controls', 'export', 'flight', 'hotspots', 'info', 'msd', 'rdf', 'spectroscopy', 'structure-id', 'vacf'])
     atom_radius = optional_trait(tl.Float)
     atom_type_mapping = optional_trait(tl.Dict)
@@ -109,7 +109,7 @@ class TrajectoryTraits(tl.HasTraits):
 class ScatterPlotTraits(tl.HasTraits):
     """scatter_plot widget model keys."""
 
-    widget_type = tl.Unicode("scatter_plot").tag(sync=True)
+    widget_type = tl.Unicode("scatter_plot", read_only=True).tag(sync=True)
     active_point = optional_trait(tl.Dict)
     annotation = optional_trait(tl.Unicode)
     color_bar = optional_trait(tl.Dict)
@@ -154,7 +154,7 @@ class ScatterPlotTraits(tl.HasTraits):
 class ScatterPlot3dTraits(tl.HasTraits):
     """scatter_plot_3d widget model keys."""
 
-    widget_type = tl.Unicode("scatter_plot_3d").tag(sync=True)
+    widget_type = tl.Unicode("scatter_plot_3d", read_only=True).tag(sync=True)
     camera_projection = optional_trait(tl.CaselessStrEnum, values=['orthographic', 'perspective'])
     color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(['interpolateBlues', 'interpolateBrBG', 'interpolateBuGn', 'interpolateBuPu', 'interpolateCividis', 'interpolateCool', 'interpolateCubehelixDefault', 'interpolateGnBu', 'interpolateGreens', 'interpolateGreys', 'interpolateInferno', 'interpolateMagma', 'interpolateOrRd', 'interpolateOranges', 'interpolatePRGn', 'interpolatePiYG', 'interpolatePlasma', 'interpolatePuBu', 'interpolatePuBuGn', 'interpolatePuOr', 'interpolatePuRd', 'interpolatePurples', 'interpolateRainbow', 'interpolateRdBu', 'interpolateRdGy', 'interpolateRdPu', 'interpolateRdYlBu', 'interpolateRdYlGn', 'interpolateReds', 'interpolateSinebow', 'interpolateSpectral', 'interpolateTurbo', 'interpolateViridis', 'interpolateWarm', 'interpolateYlGn', 'interpolateYlGnBu', 'interpolateYlOrBr', 'interpolateYlOrRd']), tl.Dict()])
     controls_open = optional_trait(tl.Bool)
@@ -178,7 +178,7 @@ class ScatterPlot3dTraits(tl.HasTraits):
 class BinnedScatterPlotTraits(tl.HasTraits):
     """binned_scatter_plot widget model keys."""
 
-    widget_type = tl.Unicode("binned_scatter_plot").tag(sync=True)
+    widget_type = tl.Unicode("binned_scatter_plot", read_only=True).tag(sync=True)
     annotation = optional_trait(tl.Unicode)
     color_bar = optional_trait(tl.Dict)
     density = optional_trait(tl.Dict)
@@ -202,7 +202,7 @@ class BinnedScatterPlotTraits(tl.HasTraits):
 class BarPlotTraits(tl.HasTraits):
     """bar_plot widget model keys."""
 
-    widget_type = tl.Unicode("bar_plot").tag(sync=True)
+    widget_type = tl.Unicode("bar_plot", read_only=True).tag(sync=True)
     bar = optional_trait(tl.Dict)
     color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(['interpolateBlues', 'interpolateBrBG', 'interpolateBuGn', 'interpolateBuPu', 'interpolateCividis', 'interpolateCool', 'interpolateCubehelixDefault', 'interpolateGnBu', 'interpolateGreens', 'interpolateGreys', 'interpolateInferno', 'interpolateMagma', 'interpolateOrRd', 'interpolateOranges', 'interpolatePRGn', 'interpolatePiYG', 'interpolatePlasma', 'interpolatePuBu', 'interpolatePuBuGn', 'interpolatePuOr', 'interpolatePuRd', 'interpolatePurples', 'interpolateRainbow', 'interpolateRdBu', 'interpolateRdGy', 'interpolateRdPu', 'interpolateRdYlBu', 'interpolateRdYlGn', 'interpolateReds', 'interpolateSinebow', 'interpolateSpectral', 'interpolateTurbo', 'interpolateViridis', 'interpolateWarm', 'interpolateYlGn', 'interpolateYlGnBu', 'interpolateYlOrBr', 'interpolateYlOrRd']), tl.Dict()])
     controls_open = optional_trait(tl.Bool)
@@ -232,7 +232,7 @@ class BarPlotTraits(tl.HasTraits):
 class HistogramTraits(tl.HasTraits):
     """histogram widget model keys."""
 
-    widget_type = tl.Unicode("histogram").tag(sync=True)
+    widget_type = tl.Unicode("histogram", read_only=True).tag(sync=True)
     bar = optional_trait(tl.Dict)
     bins = optional_trait(tl.Union, trait_types=[tl.Float(), tl.List()])
     controls_open = optional_trait(tl.Bool)
@@ -262,7 +262,7 @@ class HistogramTraits(tl.HasTraits):
 class CompositionTraits(tl.HasTraits):
     """composition widget model keys."""
 
-    widget_type = tl.Unicode("composition").tag(sync=True)
+    widget_type = tl.Unicode("composition", read_only=True).tag(sync=True)
     color_scheme = optional_trait(tl.CaselessStrEnum, values=['Alloy', 'Dark Mode', 'Jmol', 'Muted', 'Pastel', 'Vesta'])
     composition = optional_trait(tl.Union, trait_types=[tl.Unicode(), tl.Dict()])
     mode = optional_trait(tl.CaselessStrEnum, values=['bar', 'bubble', 'pie'])
@@ -273,7 +273,7 @@ class CompositionTraits(tl.HasTraits):
 class ConvexHullTraits(tl.HasTraits):
     """convex_hull widget model keys."""
 
-    widget_type = tl.Unicode("convex_hull").tag(sync=True)
+    widget_type = tl.Unicode("convex_hull", read_only=True).tag(sync=True)
     entries = optional_trait(tl.List)
     hull_face_opacity = optional_trait(tl.Float)
     max_hull_dist_show_labels = optional_trait(tl.Float)
@@ -289,7 +289,7 @@ class ConvexHullTraits(tl.HasTraits):
 class BandStructureTraits(tl.HasTraits):
     """band_structure widget model keys."""
 
-    widget_type = tl.Unicode("band_structure").tag(sync=True)
+    widget_type = tl.Unicode("band_structure", read_only=True).tag(sync=True)
     band_structs = optional_trait(tl.Dict)
     controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
@@ -302,7 +302,7 @@ class BandStructureTraits(tl.HasTraits):
 class DosTraits(tl.HasTraits):
     """dos widget model keys."""
 
-    widget_type = tl.Unicode("dos").tag(sync=True)
+    widget_type = tl.Unicode("dos", read_only=True).tag(sync=True)
     controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
     controls_toggle_props = optional_trait(tl.Dict)
@@ -318,7 +318,7 @@ class DosTraits(tl.HasTraits):
 class BandsAndDosTraits(tl.HasTraits):
     """bands_and_dos widget model keys."""
 
-    widget_type = tl.Unicode("bands_and_dos").tag(sync=True)
+    widget_type = tl.Unicode("bands_and_dos", read_only=True).tag(sync=True)
     band_structs = optional_trait(tl.Dict)
     bz_props = optional_trait(tl.Dict)
     controls_open = optional_trait(tl.Bool)
@@ -337,7 +337,7 @@ class BandsAndDosTraits(tl.HasTraits):
 class FermiSurfaceTraits(tl.HasTraits):
     """fermi_surface widget model keys."""
 
-    widget_type = tl.Unicode("fermi_surface").tag(sync=True)
+    widget_type = tl.Unicode("fermi_surface", read_only=True).tag(sync=True)
     band_data = optional_trait(tl.Dict)
     bz_opacity = optional_trait(tl.Float)
     camera_projection = optional_trait(tl.CaselessStrEnum, values=['orthographic', 'perspective'])
@@ -357,7 +357,7 @@ class FermiSurfaceTraits(tl.HasTraits):
 class BrillouinZoneTraits(tl.HasTraits):
     """brillouin_zone widget model keys."""
 
-    widget_type = tl.Unicode("brillouin_zone").tag(sync=True)
+    widget_type = tl.Unicode("brillouin_zone", read_only=True).tag(sync=True)
     bz_data = optional_trait(tl.Dict)
     camera_projection = optional_trait(tl.CaselessStrEnum, values=['orthographic', 'perspective'])
     default_k_path = optional_trait(tl.Bool)
@@ -376,14 +376,14 @@ class BrillouinZoneTraits(tl.HasTraits):
 class PhaseDiagramTraits(tl.HasTraits):
     """phase_diagram widget model keys."""
 
-    widget_type = tl.Unicode("phase_diagram").tag(sync=True)
+    widget_type = tl.Unicode("phase_diagram", read_only=True).tag(sync=True)
     data = optional_trait(tl.Dict)
 
 
 class XrdTraits(tl.HasTraits):
     """xrd widget model keys."""
 
-    widget_type = tl.Unicode("xrd").tag(sync=True)
+    widget_type = tl.Unicode("xrd", read_only=True).tag(sync=True)
     controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
     controls_toggle_props = optional_trait(tl.Dict)
@@ -396,7 +396,7 @@ class XrdTraits(tl.HasTraits):
 class PeriodicTableTraits(tl.HasTraits):
     """periodic_table widget model keys."""
 
-    widget_type = tl.Unicode("periodic_table").tag(sync=True)
+    widget_type = tl.Unicode("periodic_table", read_only=True).tag(sync=True)
     active_elements = optional_trait(tl.List)
     color_bar = optional_trait(tl.Dict)
     color_overrides = optional_trait(tl.Dict)
@@ -414,7 +414,7 @@ class PeriodicTableTraits(tl.HasTraits):
 class RdfPlotTraits(tl.HasTraits):
     """rdf_plot widget model keys."""
 
-    widget_type = tl.Unicode("rdf_plot").tag(sync=True)
+    widget_type = tl.Unicode("rdf_plot", read_only=True).tag(sync=True)
     controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
     controls_toggle_props = optional_trait(tl.Dict)
@@ -431,7 +431,7 @@ class RdfPlotTraits(tl.HasTraits):
 class CoordinationBarPlotTraits(tl.HasTraits):
     """coordination_bar_plot widget model keys."""
 
-    widget_type = tl.Unicode("coordination_bar_plot").tag(sync=True)
+    widget_type = tl.Unicode("coordination_bar_plot", read_only=True).tag(sync=True)
     annotate_bars = optional_trait(tl.Bool)
     controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
@@ -454,7 +454,7 @@ class CoordinationBarPlotTraits(tl.HasTraits):
 class CoordinationCutoffPlotTraits(tl.HasTraits):
     """coordination_cutoff_plot widget model keys."""
 
-    widget_type = tl.Unicode("coordination_cutoff_plot").tag(sync=True)
+    widget_type = tl.Unicode("coordination_cutoff_plot", read_only=True).tag(sync=True)
     controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
     controls_toggle_props = optional_trait(tl.Dict)
@@ -472,7 +472,7 @@ class CoordinationCutoffPlotTraits(tl.HasTraits):
 class HeatmapMatrixTraits(tl.HasTraits):
     """heatmap_matrix widget model keys."""
 
-    widget_type = tl.Unicode("heatmap_matrix").tag(sync=True)
+    widget_type = tl.Unicode("heatmap_matrix", read_only=True).tag(sync=True)
     color_bar = optional_trait(tl.Dict)
     color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(['interpolateBlues', 'interpolateBrBG', 'interpolateBuGn', 'interpolateBuPu', 'interpolateCividis', 'interpolateCool', 'interpolateCubehelixDefault', 'interpolateGnBu', 'interpolateGreens', 'interpolateGreys', 'interpolateInferno', 'interpolateMagma', 'interpolateOrRd', 'interpolateOranges', 'interpolatePRGn', 'interpolatePiYG', 'interpolatePlasma', 'interpolatePuBu', 'interpolatePuBuGn', 'interpolatePuOr', 'interpolatePuRd', 'interpolatePurples', 'interpolateRainbow', 'interpolateRdBu', 'interpolateRdGy', 'interpolateRdPu', 'interpolateRdYlBu', 'interpolateRdYlGn', 'interpolateReds', 'interpolateSinebow', 'interpolateSpectral', 'interpolateTurbo', 'interpolateViridis', 'interpolateWarm', 'interpolateYlGn', 'interpolateYlGnBu', 'interpolateYlOrBr', 'interpolateYlOrRd']), tl.Dict()])
     gap = optional_trait(tl.Unicode)
@@ -490,7 +490,7 @@ class HeatmapMatrixTraits(tl.HasTraits):
 class SpacegroupBarTraits(tl.HasTraits):
     """spacegroup_bar widget model keys."""
 
-    widget_type = tl.Unicode("spacegroup_bar").tag(sync=True)
+    widget_type = tl.Unicode("spacegroup_bar", read_only=True).tag(sync=True)
     data = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
     orientation = optional_trait(tl.CaselessStrEnum, values=['horizontal', 'vertical'])
     show_counts = optional_trait(tl.Bool)
@@ -503,7 +503,7 @@ class SpacegroupBarTraits(tl.HasTraits):
 class ChemPotDiagramTraits(tl.HasTraits):
     """chem_pot_diagram widget model keys."""
 
-    widget_type = tl.Unicode("chem_pot_diagram").tag(sync=True)
+    widget_type = tl.Unicode("chem_pot_diagram", read_only=True).tag(sync=True)
     config = optional_trait(tl.Dict)
     entries = optional_trait(tl.List)
     height = optional_trait(tl.Float)
@@ -514,7 +514,7 @@ class ChemPotDiagramTraits(tl.HasTraits):
 class TreemapTraits(tl.HasTraits):
     """treemap widget model keys."""
 
-    widget_type = tl.Unicode("treemap").tag(sync=True)
+    widget_type = tl.Unicode("treemap", read_only=True).tag(sync=True)
     controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
     controls_toggle_props = optional_trait(tl.Dict)
@@ -550,7 +550,7 @@ class TreemapTraits(tl.HasTraits):
 class SunburstTraits(tl.HasTraits):
     """sunburst widget model keys."""
 
-    widget_type = tl.Unicode("sunburst").tag(sync=True)
+    widget_type = tl.Unicode("sunburst", read_only=True).tag(sync=True)
     controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
     controls_toggle_props = optional_trait(tl.Dict)
@@ -582,7 +582,7 @@ class SunburstTraits(tl.HasTraits):
 class SpacegroupSunburstTraits(tl.HasTraits):
     """spacegroup_sunburst widget model keys."""
 
-    widget_type = tl.Unicode("spacegroup_sunburst").tag(sync=True)
+    widget_type = tl.Unicode("spacegroup_sunburst", read_only=True).tag(sync=True)
     controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
     controls_toggle_props = optional_trait(tl.Dict)
@@ -615,7 +615,7 @@ class SpacegroupSunburstTraits(tl.HasTraits):
 class SankeyTraits(tl.HasTraits):
     """sankey widget model keys."""
 
-    widget_type = tl.Unicode("sankey").tag(sync=True)
+    widget_type = tl.Unicode("sankey", read_only=True).tag(sync=True)
     controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
     controls_toggle_props = optional_trait(tl.Dict)
@@ -639,7 +639,7 @@ class SankeyTraits(tl.HasTraits):
 class BoxPlotTraits(tl.HasTraits):
     """box_plot widget model keys."""
 
-    widget_type = tl.Unicode("box_plot").tag(sync=True)
+    widget_type = tl.Unicode("box_plot", read_only=True).tag(sync=True)
     bandwidth = optional_trait(tl.Union, trait_types=[tl.Float(), tl.CaselessStrEnum(['scott', 'silverman'])])
     box = optional_trait(tl.Dict)
     controls_open = optional_trait(tl.Bool)
@@ -685,7 +685,7 @@ class BoxPlotTraits(tl.HasTraits):
 class TernaryPlotTraits(tl.HasTraits):
     """ternary_plot widget model keys."""
 
-    widget_type = tl.Unicode("ternary_plot").tag(sync=True)
+    widget_type = tl.Unicode("ternary_plot", read_only=True).tag(sync=True)
     color_bar = optional_trait(tl.Dict)
     color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(['interpolateBlues', 'interpolateBrBG', 'interpolateBuGn', 'interpolateBuPu', 'interpolateCividis', 'interpolateCool', 'interpolateCubehelixDefault', 'interpolateGnBu', 'interpolateGreens', 'interpolateGreys', 'interpolateInferno', 'interpolateMagma', 'interpolateOrRd', 'interpolateOranges', 'interpolatePRGn', 'interpolatePiYG', 'interpolatePlasma', 'interpolatePuBu', 'interpolatePuBuGn', 'interpolatePuOr', 'interpolatePuRd', 'interpolatePurples', 'interpolateRainbow', 'interpolateRdBu', 'interpolateRdGy', 'interpolateRdPu', 'interpolateRdYlBu', 'interpolateRdYlGn', 'interpolateReds', 'interpolateSinebow', 'interpolateSpectral', 'interpolateTurbo', 'interpolateViridis', 'interpolateWarm', 'interpolateYlGn', 'interpolateYlGnBu', 'interpolateYlOrBr', 'interpolateYlOrRd']), tl.Dict()])
     controls_open = optional_trait(tl.Bool)
@@ -705,7 +705,7 @@ class TernaryPlotTraits(tl.HasTraits):
 class TernaryPhaseDiagramTraits(tl.HasTraits):
     """ternary_phase_diagram widget model keys."""
 
-    widget_type = tl.Unicode("ternary_phase_diagram").tag(sync=True)
+    widget_type = tl.Unicode("ternary_phase_diagram", read_only=True).tag(sync=True)
     display = optional_trait(tl.Dict)
     entries = optional_trait(tl.List)
     free_energy_mode = optional_trait(tl.CaselessStrEnum, values=['auto', 'sisso', 'static', 'tabulated'])
@@ -723,7 +723,7 @@ class TernaryPhaseDiagramTraits(tl.HasTraits):
 class NebPlotTraits(tl.HasTraits):
     """neb_plot widget model keys."""
 
-    widget_type = tl.Unicode("neb_plot").tag(sync=True)
+    widget_type = tl.Unicode("neb_plot", read_only=True).tag(sync=True)
     active_image_idx = optional_trait(tl.Float)
     active_path_key = optional_trait(tl.Unicode)
     annotate_barrier = optional_trait(tl.Bool)
@@ -742,7 +742,7 @@ class NebPlotTraits(tl.HasTraits):
 class EosPlotTraits(tl.HasTraits):
     """eos_plot widget model keys."""
 
-    widget_type = tl.Unicode("eos_plot").tag(sync=True)
+    widget_type = tl.Unicode("eos_plot", read_only=True).tag(sync=True)
     controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
     controls_toggle_props = optional_trait(tl.Dict)
@@ -759,7 +759,7 @@ class EosPlotTraits(tl.HasTraits):
 class PhononModeExplorerTraits(tl.HasTraits):
     """phonon_mode_explorer widget model keys."""
 
-    widget_type = tl.Unicode("phonon_mode_explorer").tag(sync=True)
+    widget_type = tl.Unicode("phonon_mode_explorer", read_only=True).tag(sync=True)
     amplitude = optional_trait(tl.Float)
     auto_play = optional_trait(tl.Bool)
     band_coloring = optional_trait(tl.Unicode)
@@ -780,7 +780,7 @@ class PhononModeExplorerTraits(tl.HasTraits):
 class PourbaixDiagramTraits(tl.HasTraits):
     """pourbaix_diagram widget model keys."""
 
-    widget_type = tl.Unicode("pourbaix_diagram").tag(sync=True)
+    widget_type = tl.Unicode("pourbaix_diagram", read_only=True).tag(sync=True)
     composition = optional_trait(tl.Dict)
     controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
@@ -801,7 +801,7 @@ class PourbaixDiagramTraits(tl.HasTraits):
 class StructureDiffTraits(tl.HasTraits):
     """structure_diff widget model keys."""
 
-    widget_type = tl.Unicode("structure_diff").tag(sync=True)
+    widget_type = tl.Unicode("structure_diff", read_only=True).tag(sync=True)
     arrow_scale = optional_trait(tl.Float)
     hovered_site_idx = optional_trait(tl.Float)
     matching = optional_trait(tl.CaselessStrEnum, values=['auto', 'index', 'nearest'])
@@ -816,7 +816,7 @@ class StructureDiffTraits(tl.HasTraits):
 class CohpTraits(tl.HasTraits):
     """cohp widget model keys."""
 
-    widget_type = tl.Unicode("cohp").tag(sync=True)
+    widget_type = tl.Unicode("cohp", read_only=True).tag(sync=True)
     bonds = optional_trait(tl.List)
     controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
@@ -835,7 +835,7 @@ class CohpTraits(tl.HasTraits):
 class WulffShapeTraits(tl.HasTraits):
     """wulff_shape widget model keys."""
 
-    widget_type = tl.Unicode("wulff_shape").tag(sync=True)
+    widget_type = tl.Unicode("wulff_shape", read_only=True).tag(sync=True)
     camera_projection = optional_trait(tl.CaselessStrEnum, values=['orthographic', 'perspective'])
     delta_mu = optional_trait(tl.Float)
     edge_color = optional_trait(tl.Unicode)

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any
 from urllib.error import HTTPError, URLError
 
@@ -165,6 +166,30 @@ def test_trait_types_match_js_schema(
     assert not mismatches, hint + "\n".join(mismatches)
 
 
+# keys that hold an index or a count: JS types them `number`, so the generated trait
+# is a float that each widget must narrow to an int
+_INTEGER_KEY = re.compile(r"_idx$|^n_|^max_(depth|children|links)$|^iterations$")
+
+
+def test_integer_keys_reject_fractions_and_widget_type_is_fixed() -> None:
+    """Index and count traits reject 0.5 (max_depth=1.5 used to sync), and no widget
+    can be built as another type (widget_type="trajectory" made a broken structure).
+    """
+    floats: list[str] = []
+    for cls in WIDGET_CLASSES:
+        kwargs = _MINIMAL_KWARGS.get(cls.__name__, {})
+        for name in cls.public_trait_names():
+            if _INTEGER_KEY.search(name):
+                try:
+                    cls(**kwargs, **{name: 0.5})
+                except tl.TraitError:
+                    continue
+                floats.append(f"{cls.__name__}.{name}")
+        with pytest.raises(tl.TraitError, match="read-only"):
+            cls(**kwargs, widget_type="other")
+    assert not floats, f"index/count traits accept fractions: {floats}"
+
+
 def test_python_traits_match_js_contract(js_contract: dict[str, list[str]]) -> None:
     """Each widget's public synced traits mirror the JS bridge's model keys."""
     drift: list[str] = []
@@ -275,7 +300,8 @@ def schema_traits_source(schema: dict[str, dict[str, dict[str, list[str]]]]) -> 
         cls_name = "".join(map(str.capitalize, widget_type.split("_"))) + "Traits"
         lines += ["", "", f"class {cls_name}(tl.HasTraits):"]
         lines += [f'    """{widget_type} widget model keys."""', ""]
-        lines += [f'    widget_type = tl.Unicode("{widget_type}").tag(sync=True)']
+        type_trait = f'tl.Unicode("{widget_type}", read_only=True)'
+        lines += [f"    widget_type = {type_trait}.tag(sync=True)"]
         lines += [
             f"    {key} = {_trait_source(spec)}"
             for key, spec in keys.items()

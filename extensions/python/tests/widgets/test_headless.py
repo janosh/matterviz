@@ -151,7 +151,14 @@ def test_sync_export_inside_running_loop() -> None:
     [
         ("png", 72, False, 1.0, b"\x89PNG dpi", False),
         ("png", 144, False, 2.0, b"\x89PNG dpi", False),
-        ("png", 36, False, 1.0, b"\x89PNG dpi", False),  # sub-72 DPI clamps to 1x
+        (
+            "png",
+            36,
+            False,
+            0.5,
+            b"\x89PNG dpi",
+            False,
+        ),  # sub-72 DPI (was clamped to 1x)
         ("jpeg", 216, False, 3.0, b"\xff\xd8 dpi", False),
         ("svg", 144, False, 2.0, b"<svg>dpi</svg>", False),  # canvas layers at DPI
         ("pdf", 72, False, 1.0, b"%PDF-vector", False),  # SVG/HTML/2D canvas: vector
@@ -909,14 +916,18 @@ def test_build_html_render_gates(
 @pytest.mark.parametrize(
     ("target", "error"),
     [
-        ("matterviz.widgets.base.MatterVizWidget._resolve_esm", "offline"),
-        (f"{HEADLESS_PATH}._get_browser", "missing Chromium"),
+        ("matterviz.widgets.base.MatterVizWidget._resolve_esm", OSError("offline")),
+        (f"{HEADLESS_PATH}._get_browser", RuntimeError("missing Chromium")),
     ],
 )
-def test_render_report_never_raises(target: str, error: str) -> None:
-    """render_report reports asset or browser failures instead of raising."""
+def test_render_report_reports_render_failures(target: str, error: Exception) -> None:
+    """render_report reports asset or browser failures, while bad arguments raise
+    (it swallowed every exception).
+    """
     widget = ScatterPlotWidget(series=[{"x": [0, 1], "y": [1, 2]}])
-    with patch(target, side_effect=RuntimeError(error)):
+    with patch(target, side_effect=error):
         report = widget.render_report(timeout=5, dpi=72)
+    with pytest.raises(ValueError, match="dpi must be positive"):
+        widget.render_report(dpi=0)
     assert (report.ok, report.error) == (False, f"render failed: {error}")
     assert report.summary["widget_type"] == "scatter_plot"
