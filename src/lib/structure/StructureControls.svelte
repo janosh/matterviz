@@ -1231,7 +1231,7 @@
   resize="both"
   pane_class="controls-pane"
   toggle_class="structure-controls-toggle"
-  pane_style="--pane-max-height: var(--struct-pane-max-height, 70vh); --pane-padding: 1ex 1ex 0;"
+  pane_style="--pane-max-height: var(--struct-pane-max-height, 70vh); --pane-padding: 1ex 1ex 0; --settings-pack-min: 11em;"
   toggle_style=""
   toggle_props={{
     title: controls_open ? `` : `Structure controls`,
@@ -1991,10 +1991,25 @@
       font: inherit;
     }
   }
+  /* a button-look label: the native file input's "No file chosen" text has no room here */
   .import-settings {
-    gap: 4pt;
+    position: relative;
+    padding: 2pt 4pt;
+    border-radius: var(--border-radius, 3pt);
+    background: var(--btn-bg, rgba(0, 0, 0, 0.12));
+    cursor: pointer;
+    &:hover {
+      background: var(--btn-bg-hover, rgba(0, 0, 0, 0.25));
+    }
+    &:focus-within {
+      outline: 2px solid var(--accent-color, #4a9eff);
+    }
     input {
-      max-width: 13em;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
     }
   }
   /* Boolean toggles read faster as a wrapped two-column block than as one row each */
@@ -2052,9 +2067,12 @@
   .ctrl-pair {
     gap: 6pt;
     min-width: 0;
+    /* a packed checkbox row shrinks its label to an ellipsis, never the box */
+    &:has(> input[type='checkbox']) {
+      flex-shrink: 0;
+    }
     select {
       flex: 1;
-      min-width: 0;
     }
     /* the row's label already names a paired ColorInput */
     > :global(fieldset > legend) {
@@ -2077,7 +2095,8 @@
   .zone-axis {
     display: grid;
     gap: 4pt 0;
-    > :is(label, .setting) {
+    /* global: the rotation rows are NumberRangeInput's own labels */
+    > :global(:is(label, .setting)) {
       display: grid;
       grid-template-columns: var(--ctrl-cols);
       align-items: center;
@@ -2087,6 +2106,25 @@
         grid-column: 2 / -1;
       }
     }
+  }
+  /* the section's own range and number rules stop at its direct rows */
+  .rotation-axes > :global(label) {
+    > :global(input[type='number']) {
+      margin-inline-start: 0;
+    }
+    > :global(input[type='range']) {
+      width: 100%;
+    }
+  }
+  /* one level below the section's rows, so the pane's shared grid-field rule misses them */
+  :is(.ctrl-pair, .zone-axis label) > select {
+    box-sizing: border-box;
+    min-width: 0;
+    height: var(--pane-input-height, 1.8em);
+    margin: 0;
+    padding: var(--pane-input-padding, 0 0.5em);
+    border-radius: var(--border-radius, 3pt);
+    font: inherit;
   }
   .zone-axis button {
     padding: 1pt 6pt;
