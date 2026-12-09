@@ -138,8 +138,8 @@
   --menu-option-hover-bg: light-dark(#ececef, #3a3d45);
   --menu-option-selected-color: light-dark(#2563eb, #6ea8ff);
 
-  /* DraggablePane chrome: its text takes --pane-color, paired with the --pane-bg surface */
-  --pane-bg: var(--page-bg);
+  /* DraggablePane chrome: its text takes --pane-color, paired with the --pane-bg surface
+     (defined with the theme tokens above, so panes stand off the page in every theme) */
   --pane-color: var(--text-color);
 
   /* Shared by viewer, sequence and plot toolbars. rem keeps icons independent of local
@@ -278,6 +278,24 @@
   gap: 6pt;
   min-width: 0;
 }
+/* Fields scale with their pane's font like its labels and buttons do: unset, text and number
+   inputs keep the UA's fixed 13.33px and selects DraggablePane's 0.8em, so one row mixed
+   three text sizes. (0,1,0): grid sections below and components' scoped styles still win. */
+.draggable-pane
+  :where(
+    input:not(
+      [type='checkbox'],
+      [type='radio'],
+      [type='range'],
+      [type='color'],
+      [type='file']
+    ),
+    select,
+    textarea
+  ) {
+  font-family: inherit;
+  font-size: inherit;
+}
 /* Grid tracks supply the spacing. Native fields share dimensions regardless of input type
    or whether their row comes from the component or a caller's snippet. Keep specificity low
    so controls with intentional compact sizing can override these defaults. */
@@ -305,10 +323,13 @@
   :where(.settings-section.grid > :is(label, .setting) > input[type='checkbox']) {
   margin: 0;
 }
+/* number fields start where the selects above them do, not 3pt into the field track */
+.draggable-pane .settings-section.grid > :is(label, .setting) > input[type='number'] {
+  margin-left: 0;
+}
 /* ColorInput's legend renders above its swatch, costing a row. Floated, it is an ordinary
-   first item beside the color (grid sections put it in their label track themselves). Compact
-   style rows keep it on top, where it stacks beside a slider instead of wrapping under it. */
-.draggable-pane :not(.style-row, .settings-section.grid) > fieldset:has(> legend + .controls) {
+   first item beside the color (grid sections put it in their label track themselves). */
+.draggable-pane :not(.settings-section.grid) > fieldset:has(> legend + .controls) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -320,7 +341,7 @@
   }
 }
 /* picker swatch and hex field as tall as the pane's other fields, not 2em of label text */
-.draggable-pane :not(.style-row) > fieldset > .controls {
+.draggable-pane fieldset > .controls {
   > .swatch {
     width: 1.6em;
     height: 1.6em;
@@ -407,6 +428,11 @@
   margin: 0;
   flex: 1;
 }
+/* selects render ~2px taller than text and number fields at the same font size */
+.draggable-pane.compact-settings :where(select, input:is([type='text'], [type='number'])) {
+  box-sizing: border-box;
+  height: 1.7em;
+}
 .draggable-pane.compact-settings .ctrl-line input[type='color'] {
   margin: 0;
 }
@@ -426,15 +452,6 @@
 .draggable-pane.compact-settings .axis-fields select {
   min-width: 0;
   flex: 1;
-}
-.draggable-pane.compact-settings .formats > label {
-  flex: 1;
-  min-width: 8em;
-}
-.draggable-pane.compact-settings .formats input[type='text'] {
-  flex: 1;
-  width: 100%;
-  min-width: 5em;
 }
 .draggable-pane.compact-settings .style-row {
   display: flex;

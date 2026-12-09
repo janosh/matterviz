@@ -106,6 +106,11 @@ a pan behind it must not make it vanish under the cursor -->
     box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15);
     overflow: hidden;
   }
+  /* the drag tab is the popup's surface, not a pane's (--pane-bg is darker than --menu-bg) */
+  .floating-popup > :global(.control-tab) {
+    background: var(--popup-bg, var(--menu-bg));
+    border-color: var(--popup-border, var(--menu-border));
+  }
   /* rotated square: its lower-right corner is the tip, only those two sides carry the border */
   .popup-arrow {
     position: absolute;

@@ -1,3 +1,4 @@
+import app_css from '#lib/app.css?raw'
 import type { ShowControlsProp } from '#lib/controls.ts'
 import { host } from '#lib/host.ts'
 import ControlPane from '#lib/overlays/ControlPane.svelte'
@@ -47,6 +48,16 @@ test.each([
     expect([state.pinned, pin_button.getAttribute(`aria-pressed`)]).toEqual([true, `true`])
   },
 )
+
+// A later `:root { --pane-bg: var(--page-bg) }` once overrode the theme token on the site only,
+// so panes matched the page there but stood off it in widgets (:host) and white/black themes
+test(`app.css never aliases --pane-bg to the page background`, () => {
+  const values = [...app_css.matchAll(/--pane-bg:\s*(?<value>[^;]+);/g)].map(
+    (match) => match.groups?.value,
+  )
+  expect(values[0]).toMatch(/^light-dark\(/)
+  expect(values.filter((value) => value?.includes(`--page-bg`))).toEqual([])
+})
 
 test.each([
   [`hover`, true],

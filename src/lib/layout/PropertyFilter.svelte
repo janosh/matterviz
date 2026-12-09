@@ -205,7 +205,7 @@
       }
       &:focus {
         outline: none;
-        border-color: var(--highlight, #4db6ff);
+        border-color: var(--accent-color, #4db6ff);
       }
     }
   }
