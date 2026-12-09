@@ -34,7 +34,7 @@
   --plot-bg: transparent;
   --struct-bg: light-dark(rgba(0, 0, 0, 0.03), rgba(255, 255, 255, 0.07));
   --struct-bg-fullscreen: var(--page-bg);
-  --pane-bg: light-dark(rgb(229, 231, 235), rgb(28 29 33));
+  --pane-bg: light-dark(rgb(245, 246, 248), rgb(28 29 33));
   /* light-dark() takes colors only: a whole `1px solid …` inside it invalidates the property */
   --pane-border: 1px solid light-dark(rgba(0, 0, 0, 0.15), rgba(255, 255, 255, 0.15));
   /* the rule between a viewer's panes where no divider splits them (stacked, compared sides) */

@@ -43,10 +43,10 @@
     white-space: pre-line;
     padding: 3pt 6pt;
     border-radius: 4pt;
-    /* a light tint off the page background, so the box reads on a plot sharing its color */
+    /* the page background, translucent so it lightens rather than hides the data below */
     background: var(
       --plot-annotation-bg,
-      color-mix(in srgb, var(--text-color, CanvasText) 6%, var(--page-bg, Canvas))
+      color-mix(in srgb, var(--page-bg, Canvas) 70%, transparent)
     );
     font-size: var(--plot-annotation-font-size, 0.9em);
   }
