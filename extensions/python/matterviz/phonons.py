@@ -251,7 +251,8 @@ def phonon_dos(
         if project is None:
             dos_dict[label] = total
             continue
-        if not dct.get("pdos") or not dct.get("structure"):
+        pdos = dct.get("pdos")  # list or array: no truthiness test
+        if pdos is None or len(pdos) == 0 or not dct.get("structure"):
             raise TypeError(
                 f"project={project!r} needs a DOS with site projections (pymatgen "
                 "CompletePhononDos, phonopy after run_total_dos and "
@@ -259,7 +260,7 @@ def phonon_dos(
                 f"{type(raw_dos).__name__} for key {label!r}"
             )
         symbols = site_symbols(dct["structure"])
-        site_doses = zip(symbols, np.asarray(dct["pdos"], dtype=float), strict=True)
+        site_doses = zip(symbols, np.asarray(pdos, dtype=float), strict=True)
         projected: dict[str, NDArray[np.float64]] = {}
         for site_idx, (symbol, densities) in enumerate(site_doses, start=1):
             if project == "site":

@@ -153,8 +153,11 @@ def test_phonon_dos_projection(
 ) -> None:
     """Element/site projection plots each partial DOS (and optionally the total)."""
     doses = {"A": complete_phonon_dos, "B": complete_phonon_dos}
+    # unlabeled, pdos comes as an array (checking it for truth used to raise)
+    pdos_array = np.asarray(complete_phonon_dos["pdos"])
+    array_pdos = {**complete_phonon_dos, "pdos": pdos_array}
     widget = mv.phonon_dos(
-        doses if labeled else complete_phonon_dos,
+        doses if labeled else array_pdos,
         project=project,
         show_total=show_total,
     )
