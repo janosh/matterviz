@@ -70,6 +70,11 @@
     z-index: var(--viewer-buttons-z-index, var(--z-index-overlay-controls, 100000000));
     /* own compositing layer, or WKWebView paints the canvas over this (see app.css) */
     will-change: transform;
+    /* but not under an open pane: a fixed one (notebook hosts) would take this layer as its
+       containing block and land offset by the toolbar's position. It has its own layer. */
+    &:has(:global(.draggable-pane.pane-open)) {
+      will-change: auto;
+    }
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.2s ease;
