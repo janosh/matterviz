@@ -516,9 +516,13 @@
     grid-area: 1 / 1;
     min-width: 0;
   }
+  /* the shown view alone sizes the shared cell: a taller hidden table left blank space under
+     the histograms (it stays mounted, so its scroll and filters survive a switch) */
   .view-panel[aria-hidden='true'] {
     pointer-events: none;
     visibility: hidden;
+    height: 0;
+    overflow: hidden;
   }
   .table-filters {
     display: flex;

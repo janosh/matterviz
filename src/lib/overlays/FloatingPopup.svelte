@@ -3,7 +3,7 @@
   // BrillouinZonePopup (band structure): Escape/click-outside dismissal, a drag tab and a close
   // button the caller places wherever its viewer keeps controls
   import Icon from 'svelte-widgets/Icon.svelte'
-  import { Cross } from 'svelte-widgets/icons'
+  import { Close } from 'svelte-widgets/icons'
   import { click_outside, draggable } from 'svelte-widgets/attachments'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -35,7 +35,7 @@
 
 {#snippet close_button()}
   <button class="close-btn" onclick={() => on_close?.()} title="Close (Esc)">
-    <Icon icon={Cross} />
+    <Icon icon={Close} />
   </button>
 {/snippet}
 
