@@ -301,10 +301,8 @@
     flex-wrap: wrap;
     gap: 4px;
   }
-  .toggle-btn {
-    &.active {
-      background: light-dark(rgba(25, 118, 210, 0.15), rgba(100, 180, 255, 0.2));
-    }
+  .toggle-btn.active {
+    background: light-dark(rgba(25, 118, 210, 0.15), rgba(100, 180, 255, 0.2));
   }
   .model-summary {
     grid-column: 1 / -1;

@@ -437,10 +437,8 @@
         Table
       </button>
     </div>
-    <div style="display: grid; min-width: 0">
-      {@render view_panel(`stats`, stats_panel)}
-      {@render view_panel(`table`, table_panel)}
-    </div>
+    {@render view_panel(`stats`, stats_panel)}
+    {@render view_panel(`table`, table_panel)}
   {/if}
 </div>
 
@@ -512,14 +510,8 @@
     );
     font-weight: 500;
   }
-  .view-panel {
-    grid-area: 1 / 1;
-    min-width: 0;
-  }
-  /* the shown view alone sizes the shared cell: a taller hidden table left blank space under
-     the histograms (it stays mounted, so its scroll and filters survive a switch) */
+  /* the hidden view stays mounted (its scroll and filters survive a switch) but takes no room */
   .view-panel[aria-hidden='true'] {
-    pointer-events: none;
     visibility: hidden;
     height: 0;
     overflow: hidden;

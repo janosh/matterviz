@@ -335,9 +335,7 @@
   height: var(--pane-input-height, 1.8em);
   padding: 0 0.6em;
   font-size: var(--pane-input-font-size, 0.85em);
-  line-height: normal;
   border: 1px solid var(--border-color, light-dark(#ccc, #555));
-  border-radius: var(--border-radius, 3pt);
 }
 /* number fields start where the selects above them do, not 3pt into the field track (must
    outrank `.draggable-pane input[type='number']` above) */

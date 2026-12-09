@@ -874,29 +874,30 @@ describe(`render() lifecycle`, () => {
     expect(listener_count(model)).toBe(0)
   })
 
-  // marimo fills a shadow root's _css sheet from the value it holds when the view mounts:
-  // views mounted before their model resolved stayed unstyled (38 of 39 in marimo_demo.py)
+  // marimo fills its own _css sheet only for views mounted after their model resolved
   test.each([
-    [`.probe { color: red; }`, `.probe`, null],
-    [`https://cdn.test/matterviz.css`, ``, `https://cdn.test/matterviz.css`],
-  ])(`a shadow root gets the bundle's component CSS from _css %s`, async (css, rule, href) => {
+    [`.probe { color: red; }`, null],
+    [`https://cdn.test/matterviz.css`, `https://cdn.test/matterviz.css`],
+  ])(`a shadow root gets the component CSS from _css %s once`, async (css, href) => {
     const host_el = document.createElement(`div`)
     document.body.append(host_el)
     const shadow = host_el.attachShadow({ mode: `open` })
-    const element = document.createElement(`div`)
-    shadow.append(element)
-    const dispose = await render(
-      new MockModel({ widget_type: `structure`, _css: css }),
-      element,
+    const elements = [document.createElement(`div`), document.createElement(`div`)]
+    shadow.append(...elements)
+    const disposers = await Promise.all(
+      elements.map((element) =>
+        render(new MockModel({ widget_type: `structure`, _css: css }), element),
+      ),
     )
-    const css_text = shadow.adoptedStyleSheets
-      .flatMap((sheet) => [...sheet.cssRules].map((css_rule) => css_rule.cssText))
+    expect(shadow.adoptedStyleSheets).toHaveLength(1)
+    const css_text = [...shadow.adoptedStyleSheets[0].cssRules]
+      .map((css_rule) => css_rule.cssText)
       .join(`\n`)
-    if (rule) expect(css_text).toContain(rule)
-    expect(shadow.querySelector<HTMLLinkElement>(`link[rel=stylesheet]`)?.href ?? null).toBe(
-      href,
-    )
-    dispose()
+    expect(css_text.includes(`.probe`)).toBe(href === null)
+    expect(css_text).not.toContain(`cdn.test`)
+    const links = shadow.querySelectorAll<HTMLLinkElement>(`link[rel=stylesheet]`)
+    expect([...links].map((link) => link.href)).toEqual(href ? [href] : [])
+    for (const dispose of disposers) dispose()
     host_el.remove()
   })
 
