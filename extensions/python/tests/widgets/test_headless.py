@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import functools
-import importlib.util
 import io
 import json
 import os
@@ -24,11 +22,10 @@ from matterviz.widgets._headless import (
     _PROBE_JS,
     _SVG_EXPORT_JS,
     _TRANSPARENT_STYLE,
+    _UNMOUNT_JS,
     _b64,
     _blank_fraction,
-    _build_html,
     _encode_png,
-    _png_pixels,
     _trim,
     build_interactive_html,
     render_diagnostics,
@@ -40,7 +37,6 @@ from matterviz.widgets.base import (
     _esm_source,
     export_widgets,
 )
-from matterviz.widgets.chem_pot_diagram import ChemPotDiagramWidget
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
 
 
@@ -87,7 +83,6 @@ def _mock_page(
                 await on_mount()
             return render_error
         responses = {
-            "() => window.__matterviz_ready": True,
             _SVG_EXPORT_JS: svg_result,
             _PNG_RGBA_JS: [_b64(SHOT_RGBA.tobytes()), 20, 20],
             _PROBE_JS: {
@@ -102,8 +97,7 @@ def _mock_page(
 
     page = MagicMock()
     page.evaluate = AsyncMock(side_effect=evaluate)
-    for method in ("goto", "wait_for_function", "emulate_media"):
-        setattr(page, method, AsyncMock())
+    page.emulate_media = AsyncMock()
     page.is_closed.return_value = False
 
     async def close() -> None:
@@ -240,7 +234,7 @@ def test_warm_page_reused_per_bundle_and_dpi() -> None:
     unmounts = [
         call
         for call in pages[0].evaluate.await_args_list
-        if call.args[0] == "() => window.__matterviz_unmount()"
+        if call.args[0] == _UNMOUNT_JS
     ]
     assert len(unmounts) == 5
     for page in pages:
@@ -383,160 +377,16 @@ def test_batch_exports_render_concurrently_on_capped_pages() -> None:
 def test_bundle_load_error_surfaces() -> None:
     """A bundle that fails to import reports its error and leaves no page behind."""
     page = _mock_page()
-    page.evaluate = AsyncMock(return_value="Error: ESM bundle has no render export")
+    page.evaluate = AsyncMock(return_value="TypeError: standalone is not a function")
     with (
         _serve_pages(page),
-        pytest.raises(RuntimeError, match=r"render failed: .*no render export"),
+        pytest.raises(
+            RuntimeError, match="bundle failed to load: TypeError: standalone"
+        ),
     ):
         _render()
     page.close.assert_awaited_once()
     assert headless_mod._warm_pages == []
-
-
-# === Real Chromium with a synthetic bundle ===
-
-# Renders an <svg>, then (per ``kind``) throws asynchronously, rejects a promise, or
-# creates a WebGL canvas plus one without any context, kept on window for probing
-SYNTHETIC_ESM = """\
-export const export_svg = (el) => el.dataset.svg;
-export default { render({ model, el }) {
-  el.innerHTML = '<svg width="100" height="100"><rect width="50" height="50"/></svg>';
-  el.dataset.svg = model.get("svg") ?? "";
-  el.style.maxWidth = "100%";  // as the bundle caps widgets at their parent's width
-  const kind = model.get("kind");
-  if (kind === "throw") setTimeout(() => { throw new Error("async boom"); }, 0);
-  if (kind === "reject") Promise.reject(new Error("rejected boom"));
-  if (kind === "busy") {  // painted red while computing, blue once done
-    const [root, rect] = [el.firstElementChild, el.querySelector("rect")];
-    root.setAttribute("aria-busy", "true");
-    rect.setAttribute("fill", "red");
-    setTimeout(() => {
-      rect.setAttribute("fill", "blue");
-      root.setAttribute("aria-busy", "false");
-    }, 2000);
-  }
-  if (kind === "canvases") {
-    const [gl_canvas, bare] = [0, 1].map(() => el.appendChild(
-      document.createElement("canvas")));
-    window.__gl = gl_canvas.getContext("webgl");
-    window.__bare = bare;
-  }
-} };
-"""
-needs_playwright = pytest.mark.skipif(
-    importlib.util.find_spec("playwright") is None, reason="needs playwright"
-)
-
-
-@needs_playwright
-@pytest.mark.parametrize(
-    ("kind", "error"),
-    [("throw", "Error: async boom"), ("reject", "Error: rejected boom")],
-)
-def test_uncaught_widget_error_fails_render(kind: str, error: str) -> None:
-    """Errors a widget throws outside render fail the export and the report."""
-    data = {**DUMMY_WIDGET_DATA, "kind": kind}
-    job: dict[str, Any] = {"widget_data": data, "esm_content": SYNTHETIC_ESM}
-    job["timeout"] = 10
-    expected = f"Uncaught {error}"
-    with pytest.raises(RuntimeError, match=f"Widget render failed: {expected}"):
-        _render(**job)
-    report = render_diagnostics(DUMMY_JOB | job)
-    assert (report.ok, report.error) == (False, expected)
-    assert headless_mod._warm_pages == []  # failed pages are retired
-
-
-@needs_playwright
-def test_webgl_pdf_rasterized_and_contexts_freed() -> None:
-    """WebGL makes PDFs raster; unmount frees contexts without creating any."""
-    data = {**DUMMY_WIDGET_DATA, "kind": "canvases"}
-    pdf = _render(
-        widget_data=data, esm_content=SYNTHETIC_ESM, fmt="pdf", dpi=144, timeout=10
-    )
-    # one page holding only the screenshot, lossless at the 2x export scale
-    assert pdf.startswith(b"%PDF")
-    assert pdf.count(b"/Subtype /Image") == 1
-    assert b"/Width 1600" in pdf
-    assert b"/DCTDecode" not in pdf
-    (warm,) = headless_mod._warm_pages
-    probe = "() => [window.__gl?.isContextLost(), !!window.__bare.getContext('2d')]"
-    try:
-        run = headless_mod._run_in_browser_thread
-        assert run(warm.page.evaluate(probe), 10) == [True, True]
-    finally:
-        headless_mod._run_in_browser_thread(headless_mod._retire(warm), 10)
-
-
-@needs_playwright
-@pytest.mark.parametrize(
-    ("svg", "expected"),
-    [
-        # 10x5 rect at (20, 30) plus the 4px pad
-        (
-            '<rect x="20" y="30" width="10" height="5"/>',
-            'viewBox="16 26 18 13" width="18" height="13"',
-        ),
-        ("", "trim failed: transparent export painted no pixels"),
-        (None, "trim failed: exported SVG has no viewBox"),
-    ],
-)
-def test_transparent_svg_trims_to_painted_pixels(
-    svg: str | None, expected: str
-) -> None:
-    """Transparent SVGs trim to painted pixels; unmeasurable ones error."""
-    view_box = "" if svg is None else ' viewBox="0 0 100 100"'
-    data = {
-        **DUMMY_WIDGET_DATA,
-        "svg": f'<svg xmlns="http://www.w3.org/2000/svg"{view_box}>{svg or ""}</svg>',
-    }
-    export = functools.partial(
-        _render,
-        widget_data=data,
-        esm_content=SYNTHETIC_ESM,
-        fmt="svg",
-        dpi=72,
-        timeout=10,
-        transparent=True,
-    )
-    if expected.startswith("trim failed"):
-        with pytest.raises(RuntimeError, match=f"SVG export failed: {expected}"):
-            export()
-    else:
-        assert expected in export().decode()
-
-
-@needs_playwright
-def test_export_waits_while_busy() -> None:
-    """Exports wait while the widget is aria-busy and say so on timeout."""
-    data = {**DUMMY_WIDGET_DATA, "kind": "busy"}
-    png = _render(widget_data=data, esm_content=SYNTHETIC_ESM, dpi=72, timeout=10)
-    assert Image.open(io.BytesIO(png)).convert("RGB").getpixel((25, 25)) == (0, 0, 255)
-    with pytest.raises(RuntimeError, match="still busy"):
-        _render(widget_data=data, esm_content=SYNTHETIC_ESM, dpi=72, timeout=0.5)
-
-
-@needs_playwright
-def test_export_wider_than_page() -> None:
-    """Widgets keep their export width past the 1024px page."""
-    png = _render(esm_content=SYNTHETIC_ESM, dpi=72, width=1300, timeout=10)
-    assert Image.open(io.BytesIO(png)).size == (1300, 600)
-
-
-# === _build_html ===
-
-
-def test_build_html_contains_esm_and_mount() -> None:
-    """Warm-page HTML embeds the ESM (which carries its CSS), mount hooks and hides
-    spinners.
-    """
-    html = _build_html("export default { render() {} }")
-    assert "blob:" not in html  # blob URL is created at runtime, not in source
-    assert "atob(" in html  # base64 decode of ESM
-    hooks = ("mount", "unmount", "probe", "ready")
-    for hook in (f"__matterviz_{name}" for name in hooks):
-        assert f"window.{hook} =" in html
-    # spinner and busy guards so loading states are never captured
-    assert '.spinner[role="status"], [aria-busy="true"]' in html
 
 
 # === to_html / build_interactive_html (browser-free) ===
@@ -593,15 +443,14 @@ def test_to_html_default_uses_cdn_url(
 
 
 def test_to_html_inline() -> None:
-    """inline=True embeds the bundle, shims Worker for chem_pot, rejects esm_url."""
+    """inline=True embeds the bundle, mounts through its standalone module, rejects
+    esm_url.
+    """
     html = _scatter().to_html(inline=True)
     assert "const esm_blob" in html
     assert _esm_source(MATTERVIZ_ANYWIDGET_VERSION) not in html
-    assert ", el, false);" in html
-    chem_pot = ChemPotDiagramWidget(
-        entries=[{"name": "Li", "energy": -1.9, "composition": {"Li": 1}}]
-    )
-    assert ", el, true);" in chem_pot.to_html(inline=True)
+    assert "await import(esm_url)).standalone();" in html
+    assert "mount(el, {" in html
     with pytest.raises(ValueError, match="not both"):
         _scatter().to_html(inline=True, esm_url="https://x/y.js")
 
@@ -652,23 +501,6 @@ def test_blank_fraction() -> None:
     rgba = np.full((8, 8, 4), 255, np.uint8)
     rgba[:2, :3] = (1, 2, 3, 255)  # 6 of 64 pixels
     assert _blank_fraction(rgba) == 58 / 64
-
-
-@needs_playwright
-def test_png_pixels_decoded_exactly() -> None:
-    """PNGs decode to exact RGBA, nearly transparent pixels included."""
-    rgba = np.random.default_rng(0).integers(0, 256, (30, 50, 4), dtype=np.uint8)
-    rgba[..., 3] |= 1  # premultiplying would lose most of the low-alpha colors
-
-    async def decode() -> np.ndarray:
-        page = await (await headless_mod._get_browser()).new_page()
-        try:
-            return await _png_pixels(page, _encode_png(rgba))
-        finally:
-            await page.close()
-
-    decoded = headless_mod._run_in_browser_thread(decode(), 30)
-    np.testing.assert_array_equal(decoded, rgba)
 
 
 def test_overlapping_exports_trim_idle_pages_on_release() -> None:
@@ -851,15 +683,20 @@ def test_container_style_dimensions(
     expected: str,
     transparent: bool,
 ) -> None:
-    """Mount style: transparent theme, user style, then sizes with defaults."""
-    data: dict[str, Any] = {"widget_type": "bar_plot"}
+    """Mount style: transparent theme, user style, then sizes with defaults; the
+    widget's controls are hidden.
+    """
+    data: dict[str, Any] = {"widget_type": "bar_plot", "show_controls": True}
     if style is not None:
         data["style"] = style
     inputs = headless_mod._RenderInputs(
-        data, "", width=width, height=height, transparent=transparent
+        data, "", timeout=2.5, width=width, height=height, transparent=transparent
     )
-    css = headless_mod._mount_args(inputs)[1]["style"]
-    assert css == (f"{_TRANSPARENT_STYLE}; " if transparent else "") + expected
+    data_json, options = headless_mod._mount_args(inputs)
+    theme = f"{_TRANSPARENT_STYLE}; " if transparent else ""
+    assert options == {"style": theme + expected, "max_wait": 2500}
+    assert json.loads(data_json)["show_controls"] is False
+    assert data["show_controls"] is True
 
 
 def test_shutdown_browser_closes_once() -> None:
@@ -888,29 +725,6 @@ def test_get_browser_import_error() -> None:
         pytest.raises(ImportError, match="playwright is required"),
     ):
         headless_mod._run_in_browser_thread(headless_mod._get_browser(), 10)
-
-
-@pytest.mark.parametrize(
-    ("widget_type", "expect_html_fallback", "expect_worker_shim"),
-    [
-        ("periodic_table", True, False),
-        ("heatmap_matrix", True, False),
-        ("scatter_plot", False, False),
-        ("structure", False, False),
-        ("chem_pot_diagram", False, True),
-    ],
-)
-def test_build_html_render_gates(
-    widget_type: str, expect_html_fallback: bool, expect_worker_shim: bool
-) -> None:
-    """_mount_args gates HTML fallback and Worker shim; renders hide controls."""
-    widget_data = {"widget_type": widget_type, "show_controls": True}
-    inputs = headless_mod._RenderInputs(widget_data, "// esm")
-    assert inputs.widget_data == {"widget_type": widget_type, "show_controls": False}
-    assert widget_data["show_controls"] is True
-    options = headless_mod._mount_args(inputs)[1]
-    assert options["allow_html"] is expect_html_fallback
-    assert options["no_worker"] is expect_worker_shim
 
 
 @pytest.mark.parametrize(

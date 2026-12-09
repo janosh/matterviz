@@ -4,7 +4,7 @@ import { host } from '#lib/host.ts'
 import { DEFAULTS } from '../../src/lib/settings.ts'
 import { DATA_PROPS } from '../../extensions/anywidget/reactive.svelte.ts'
 import { flushSync } from 'svelte'
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 import { inline_workers, widget_scope } from '../../extensions/anywidget/vite.config.ts'
 import { widget_components } from '../../src/vite-plugins.ts'
 import { COMPONENTS } from '../../src/elements/components.ts'
@@ -98,6 +98,7 @@ vi.mock(`matterviz/theme/embedded`, () => ({
 
 const anywidget_module = await import(`../../extensions/anywidget/anywidget.ts`)
 const { WIDGETS, WIDGET_MODEL_KEYS, WIDGET_MODEL_TARGETS, mount_spec } = anywidget_module
+const standalone = await import(`../../extensions/anywidget/standalone.ts`)
 // not `import()`: its types resolve through dist/, which a lint-only CI job never builds
 const matterviz = await vi.importMock<Record<string, unknown>>(`matterviz`)
 // read now: mock call records don't survive into the tests
@@ -1104,6 +1105,7 @@ describe(`export_svg`, () => {
     await expect(entry.export_svg(element, 300)).resolves.toMatch(/^<\?xml[\s\S]*<svg/)
     expect(await entry.widget_model_keys()).toBe(WIDGET_MODEL_KEYS)
     expect(await entry.widget_model_targets()).toBe(WIDGET_MODEL_TARGETS)
+    expect(await entry.standalone()).toBe(standalone)
     dispose()
     expect(listener_count(model)).toBe(0)
     await expect(entry.export_svg(element)).rejects.toThrow(`No rendered MatterViz widget`)
@@ -1137,5 +1139,174 @@ describe(`export_svg`, () => {
     if (message)
       await expect(exported()).rejects.toThrow(`MatterViz export_probe renders ${message}`)
     else expect(await exported()).toContain(`<svg`)
+  })
+})
+
+describe(`standalone mount and headless capture`, () => {
+  // happy-dom has no WebGL: canvases hand out a fake context whose loss the tests see. Set before
+  // the first capture, which wraps getContext to track the contexts a widget creates
+  const native_get_context = Object.getOwnPropertyDescriptor(
+    HTMLCanvasElement.prototype,
+    `getContext`,
+  )
+  const lost: unknown[] = []
+  const get_context_calls: HTMLCanvasElement[] = []
+  beforeAll(() => {
+    Object.defineProperty(HTMLCanvasElement.prototype, `getContext`, {
+      configurable: true,
+      value(this: HTMLCanvasElement, kind: string) {
+        get_context_calls.push(this)
+        const lose = { loseContext: () => lost.push(ctx) }
+        const ctx = { canvas: this, getExtension: () => lose }
+        return kind.includes(`webgl`) ? ctx : null
+      },
+    })
+  })
+  afterEach(() => {
+    standalone.unmount()
+    delete WIDGETS.capture_probe
+    delete load_component.capture_probe
+  })
+  afterAll(() => {
+    if (native_get_context)
+      Object.defineProperty(HTMLCanvasElement.prototype, `getContext`, native_get_context)
+  })
+  // happy-dom lays nothing out, so a node reports the given size
+  const laid_out = <T extends Element>(node: T, [width, height]: [number, number]): T => {
+    node.getBoundingClientRect = () => new DOMRect(0, 0, width, height)
+    return node
+  }
+  const svg = () => document.createElementNS(`http://www.w3.org/2000/svg`, `svg`)
+  // a probe widget whose component runs `paint` on the root it mounts into
+  const register = (spec_extra: object, paint: (root: HTMLElement) => void) => {
+    WIDGETS.capture_probe = { drive: [], ...spec_extra }
+    load_component.capture_probe = async () => ({
+      default: () => {
+        const root = document.querySelector(`#widget-root`)
+        if (root instanceof HTMLElement) paint(root)
+      },
+    })
+  }
+  const capture = (max_wait: number) =>
+    standalone.capture(
+      { widget_type: `capture_probe`, _synced_keys: [] },
+      { style: `width: 80px`, max_wait },
+    )
+
+  test(`mount revives base64 binary envelopes wherever they sit and returns the disposer`, async () => {
+    register({}, (root) => root.append(svg()))
+    const envelope = () => ({
+      format: `matterviz-binary-v1`,
+      arrays: { values: { dtype: `uint8`, shape: [2], data: btoa(`\u0001\u0002`) } },
+    })
+    const [top, nested] = [envelope(), envelope()]
+    const traits = {
+      widget_type: `capture_probe`,
+      _synced_keys: [],
+      series: [top],
+      deep: { list: [nested] },
+      label: `AQI=`,
+    }
+    const dispose = await standalone.mount(document.createElement(`div`), traits)
+    const bytes = (data: unknown) =>
+      data instanceof DataView ? [...new Uint8Array(data.buffer)] : data
+    expect([top, nested].map(({ arrays }) => bytes(arrays.values.data))).toEqual([
+      [1, 2],
+      [1, 2],
+    ])
+    expect(traits.label).toBe(`AQI=`) // base64-looking strings outside envelopes stay
+    dispose()
+  })
+
+  // painted at once, but marked busy for `ms`
+  const busy_for = (ms: number) => (root: HTMLElement) => {
+    const wrapper = document.createElement(`div`)
+    wrapper.setAttribute(`aria-busy`, `true`)
+    wrapper.append(svg())
+    root.append(wrapper)
+    if (Number.isFinite(ms)) setTimeout(() => wrapper.setAttribute(`aria-busy`, `false`), ms)
+  }
+  const html_figure = (root: HTMLElement) => {
+    const figure = laid_out(document.createElement(`div`), [300, 200])
+    figure.className = `figure`
+    root.append(figure)
+  }
+  // dispatched after mount, as by a crashing $effect or a stray promise
+  const dispatch_later = (event: Event) => () =>
+    setTimeout(() => window.dispatchEvent(event), 0)
+  const error_event = new ErrorEvent(`error`, { error: new Error(`async boom`) })
+  const rejection = Object.assign(new Event(`unhandledrejection`), {
+    reason: new Error(`rejected boom`),
+  })
+  test.each([
+    [`waits while the widget is busy`, {}, busy_for(1000), 1000, null],
+    [`accepts a laid-out HTML figure`, { html_figure: `.figure` }, html_figure, 0, null],
+    [
+      `reports a widget busy past max_wait`,
+      {},
+      busy_for(Infinity),
+      400,
+      `Widget still busy (loading spinner or aria-busy) after 400ms`,
+    ],
+    [
+      `reports a widget that paints nothing`,
+      {},
+      () => {},
+      400,
+      `No capturable content (canvas, SVG or HTML figure) after 400ms`,
+    ],
+    [
+      `fails on an uncaught error`,
+      {},
+      dispatch_later(error_event),
+      0,
+      `Uncaught Error: async boom`,
+    ],
+    [
+      `fails on an unhandled rejection`,
+      {},
+      dispatch_later(rejection),
+      0,
+      `Uncaught Error: rejected boom`,
+    ],
+    [
+      `reports a failing mount`,
+      {},
+      () => {
+        throw new Error(`mount boom`)
+      },
+      0,
+      `Error: mount boom`,
+    ],
+  ])(`capture %s`, async (_label, spec_extra, paint, min_ms, expected) => {
+    register(spec_extra, paint)
+    const start = Date.now()
+    const error = await capture(expected === null ? 3000 : 400)
+    // first line: Svelte's dev build appends the component stack to errors thrown in mount
+    expect(error?.split(`\n`)[0] ?? null).toBe(expected)
+    expect(Date.now() - start).toBeGreaterThanOrEqual(min_ms)
+    const root = document.querySelector(`#widget-root`)
+    expect(root instanceof HTMLElement && root.style.width).toBe(`80px`)
+  })
+
+  test(`probe sees WebGL canvases and unmount frees their contexts, creating none`, async () => {
+    const [gl_canvas, bare] = [0, 1].map(() =>
+      laid_out(document.createElement(`canvas`), [200, 100]),
+    )
+    register({}, (root) => {
+      root.append(gl_canvas, bare)
+      gl_canvas.getContext(`webgl2`)
+    })
+    get_context_calls.length = 0
+    lost.length = 0
+    expect(await capture(3000)).toBeNull()
+    expect(standalone.probe()).toMatchObject({ content_type: `canvas`, webgl: true })
+    expect(await standalone.capture_svg(72, 4)).toEqual({
+      error: expect.stringContaining(`canvas content, which has no vector form`),
+    })
+    standalone.unmount()
+    expect(lost).toHaveLength(1)
+    expect(get_context_calls).toEqual([gl_canvas]) // none on the bare canvas
+    expect(standalone.probe().webgl).toBe(false)
   })
 })

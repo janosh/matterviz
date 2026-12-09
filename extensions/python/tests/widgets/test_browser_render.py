@@ -26,6 +26,7 @@ import numpy as np
 import pytest
 
 import matterviz as mv
+import matterviz.widgets._headless as headless
 from matterviz.widgets import (
     BandsAndDosWidget,
     BandStructureWidget,
@@ -40,11 +41,14 @@ from matterviz.widgets import (
     CoordinationBarPlotWidget,
     CoordinationCutoffPlotWidget,
     DosWidget,
+    EosPlotWidget,
     FermiSurfaceWidget,
     HeatmapMatrixWidget,
     HistogramWidget,
+    NebPlotWidget,
     PeriodicTableWidget,
     PhaseDiagramWidget,
+    PhononModeExplorerWidget,
     PourbaixDiagramWidget,
     RdfPlotWidget,
     SankeyWidget,
@@ -55,6 +59,8 @@ from matterviz.widgets import (
     StructureDiffWidget,
     StructureWidget,
     SunburstWidget,
+    TernaryPhaseDiagramWidget,
+    TernaryPlotWidget,
     TrajectoryWidget,
     TreemapWidget,
     WulffShapeWidget,
@@ -65,7 +71,9 @@ from tests.conftest import FCC_SITES, cubic_structure, rocksalt
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Coroutine
+
+    from playwright.async_api import Page
 
     from matterviz.widgets.base import MatterVizWidget
 
@@ -161,6 +169,33 @@ def _phonons(request: pytest.FixtureRequest, key: str) -> dict[str, Any]:
     """DFT and MACE phonon ``bands`` or ``doses`` of mp-2758 (conftest fixture)."""
     return request.getfixturevalue("phonon_bands_doses_mp_2758")[key]
 
+
+# One atom in a cubic cell with its three acoustic modes at Gamma and X
+_PHONON_MODES = {
+    "n_atoms": 1,
+    "atoms": [{"symbol": "Si", "mass": 28.09, "coordinates": [0, 0, 0]}],
+    "lattice": (np.eye(3) * 4).tolist(),
+    "qpoints": [
+        {
+            "q_position": q_pos,
+            "distance": dist,
+            "modes": [
+                {
+                    "frequency": freq,
+                    "eigenvector": [[[float(ax == dim), 0.0] for ax in range(3)]],
+                }
+                for dim, freq in enumerate(freqs)
+            ],
+        }
+        for q_pos, dist, freqs in (
+            ([0, 0, 0], 0.0, (0, 0, 0)),
+            ([0.5, 0, 0], 0.6, (4, 4, 7)),
+        )
+    ],
+    "path_segments": [
+        {"start_index": 0, "end_index": 1, "start_label": "G", "end_label": "X"}
+    ],
+}
 
 # widget class -> (factory, whether the figure has a vector form). Factories take the
 # test request for conftest fixtures. WebGL viewers and 3D plots have no vector form,
@@ -278,6 +313,38 @@ WIDGET_CASES: dict[
         lambda _: mv.chem_sys_hierarchy(["Fe2O3", "NaCl", "Fe"], kind="treemap"),
         True,
     ),
+    EosPlotWidget: (
+        lambda _: EosPlotWidget(
+            volumes=[36, 38, 40, 42, 44], energies=[-8.1, -8.35, -8.42, -8.38, -8.25]
+        ),
+        True,
+    ),
+    NebPlotWidget: (
+        lambda _: NebPlotWidget(
+            paths=[
+                {"energy": energy, "structure": cubic_structure(3, ["H"], [[x, 0, 0]])}
+                for x, energy in ((0, 0), (0.25, 0.55), (0.5, -0.1))
+            ]
+        ),
+        True,
+    ),
+    PhononModeExplorerWidget: (
+        lambda _: PhononModeExplorerWidget(phonons={"modes": _PHONON_MODES}),
+        False,
+    ),
+    TernaryPhaseDiagramWidget: (
+        lambda _: TernaryPhaseDiagramWidget(
+            entries=[*HULL_ENTRIES, {"composition": {"Fe": 1}, "energy": -8.3}],
+            temperature=300,
+        ),
+        False,  # the composition section draws on a canvas
+    ),
+    TernaryPlotWidget: (
+        lambda _: TernaryPlotWidget(
+            series=[{"points": [[1, 0, 0], [0.2, 0.5, 0.3]]}], labels=["Li", "Fe", "O"]
+        ),
+        True,
+    ),
     WulffShapeWidget: (
         lambda _: WulffShapeWidget(
             {"lattice": np.eye(3) * 3.84, "miller_list": [[1, 0, 0], [1, 1, 1]]}
@@ -332,6 +399,7 @@ def test_widget_renders_and_exports(
     # sized like the live figure, else an <img> falls back to 300x150
     assert float(svg.get("width", 0)) > 100, svg.attrib
     assert float(svg.get("height", 0)) > 100, svg.attrib
+    assert "width: 100%" in svg.get("style", ""), svg.attrib  # scales to its container
     # real content, not just a background: labels and marks
     tags = {node.tag.removeprefix(SVG_NS) for node in svg.iter()}
     assert "text" in tags, f"{widget_cls.__name__} exported no text: {tags}"
@@ -379,6 +447,69 @@ def test_event_loops_work_around_sync_export() -> None:
         return widget.to_img(fmt="png", dpi=72, timeout=TIMEOUT)
 
     assert asyncio.run(export_in_loop()).startswith(b"\x89PNG")
+
+
+def test_webgl_pdf_rasterized_past_page_width() -> None:
+    """WebGL widgets print as one lossless screenshot at the export scale, keeping a
+    requested width past the 1024px page.
+    """
+    widget = StructureWidget(structure=NACL)
+    pdf = widget.to_img(fmt="pdf", dpi=144, width=1300, timeout=TIMEOUT)
+    assert pdf.startswith(b"%PDF")
+    assert pdf.count(b"/Subtype /Image") == 1
+    assert b"/Width 2600" in pdf
+    assert b"/DCTDecode" not in pdf
+
+
+def _in_bundle_page[T](use: Callable[[Page], Coroutine[Any, Any, T]]) -> T:
+    """Run ``use`` on a warm page with the bundle loaded, as exports get."""
+    esm = ScatterPlotWidget()._resolve_esm()
+
+    async def run() -> T:
+        page = await headless._open_warm_page(esm, 1.0, TIMEOUT)
+        try:
+            return await use(page)
+        finally:
+            await page.close()
+
+    return headless._run_in_browser_thread(run(), 3 * TIMEOUT)
+
+
+_RECT = '<rect x="20" y="30" width="10" height="5"/>'
+# an exported root: its viewBox at twice the size, scaling to its container
+_STYLE = 'style="width: 100%; height: auto"'
+_ROOT = f'viewBox="0 0 100 100" width="200" height="200" {_STYLE}'
+
+
+@pytest.mark.parametrize(
+    ("attrs", "content", "expected"),
+    [
+        # the 10x5 rect at (20, 30) plus the 4 unit pad, the size scaled along
+        (_ROOT, _RECT, f'viewBox="16 26 18 13" width="36" height="26" {_STYLE}'),
+        (_ROOT, "", "Error: transparent export painted no pixels"),
+        ('viewBox="0 0 100 100"', _RECT, "Error: exported SVG has no numeric width"),
+        ('width="200" height="200"', _RECT, "Error: exported SVG has no viewBox"),
+    ],
+)
+def test_transparent_svg_trims_to_painted_pixels(
+    attrs: str, content: str, expected: str
+) -> None:
+    """Transparent SVGs trim to painted pixels, keeping their style; unmeasurable
+    ones error.
+    """
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" {attrs}>{content}</svg>'
+    trim = "([svg, pad]) => matterviz.trim_svg(svg, pad).catch(String)"
+    trimmed = _in_bundle_page(lambda page: page.evaluate(trim, [svg, 4]))
+    assert expected in trimmed
+
+
+def test_png_pixels_decoded_exactly() -> None:
+    """PNGs decode to exact RGBA, nearly transparent pixels included."""
+    rgba = np.random.default_rng(0).integers(0, 256, (30, 50, 4), dtype=np.uint8)
+    rgba[..., 3] |= 1  # premultiplying would lose most of the low-alpha colors
+    png = headless._encode_png(rgba)
+    decoded = _in_bundle_page(lambda page: headless._png_pixels(page, png))
+    np.testing.assert_array_equal(decoded, rgba)
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):

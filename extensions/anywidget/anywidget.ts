@@ -930,9 +930,12 @@ const check_synced_keys = (model: AnyModel, widget_type: string): void => {
   )
 }
 
-// Detect widget type and render
-const render: Render = async (props) => {
-  const { model, el: element } = props
+// Detect widget type and render; resolves to the disposer. Exported for standalone.ts' static
+// models (no kernel)
+export const render_widget = async (
+  model: AnyModel,
+  element: HTMLElement,
+): Promise<() => void> => {
   const widget_type = get_prop(model, `widget_type`) as string | undefined
   // anywidget only logs a throwing render or change handler, which leaves a blank or silently
   // stale cell, so a bad widget_type or malformed trait shows its error in place of the widget
@@ -992,6 +995,7 @@ const render: Render = async (props) => {
     if (cleanups.get(element) === cleanup) cleanup_element(element)
   }
 }
+const render: Render = ({ model, el }) => render_widget(model, el)
 
 // Standalone SVG file content of a rendered widget, through the same serializer as the in-app
 // SVG export: HTML figures redrawn as SVG, else the largest <svg> (under 20px: an icon). Throws

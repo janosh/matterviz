@@ -1,7 +1,9 @@
 """Headless widget rendering via Playwright for image export.
 
 Renders MatterViz widgets in headless Chromium with the ESM bundle (which carries
-its CSS) the notebook frontend uses, and captures them as PNG, JPEG, SVG or PDF.
+its CSS) the notebook frontend uses, and captures them as PNG, JPEG, SVG or PDF. The
+bundle's standalone module (``extensions/anywidget/standalone.ts``) mounts, probes and
+exports the widget; this module drives it with Playwright.
 
 All Playwright calls run on one daemon thread with its own event loop, so sync
 callers (scripts, and Jupyter kernels whose loop is already running) just block on a
@@ -24,11 +26,9 @@ import math
 import os
 import re
 import struct
-import tempfile
 import threading
 import zlib
 from typing import TYPE_CHECKING, Any
-from urllib.request import pathname2url
 
 import numpy as np
 
@@ -131,7 +131,7 @@ if hasattr(os, "register_at_fork"):  # absent on Windows
 
 def _call_budget(timeout: float) -> float:
     """Upper bound in seconds on one export once its warm page is free: browser
-    launch, page open (goto + bundle ready), mount, capture and unmount.
+    launch, page open (content + bundle load), mount, capture and unmount.
     """
     return 3 * timeout + 2 * _PLAYWRIGHT_DEFAULT_TIMEOUT + 2 * _STEP_GRACE
 
@@ -344,29 +344,18 @@ async def _capture_page(page: Page, inputs: _RenderInputs) -> bytes:
         await raster.close()
 
 
-async def _open_warm_page(
-    esm_content: str, scale_factor: float, timeout_ms: int
-) -> Page:
-    """Open a page with the bundle imported and ``window.__matterviz_mount`` ready."""
+async def _open_warm_page(esm_content: str, scale_factor: float, wait_s: float) -> Page:
+    """Open a page with the bundle's standalone module loaded as ``matterviz``,
+    allowing ``wait_s`` seconds each for the page and the bundle to load.
+    """
     page = await (await _get_browser()).new_page(
         viewport={"width": 1024, "height": 768}, device_scale_factor=scale_factor
     )
     try:
-        with tempfile.NamedTemporaryFile(
-            "w", suffix=".html", encoding="utf-8", delete_on_close=False
-        ) as file:
-            file.write(_build_html(esm_content))
-            file.close()
-            await page.goto(
-                f"file:{pathname2url(file.name)}",  # RFC 8089 file URI
-                wait_until="domcontentloaded",
-                timeout=timeout_ms,
-            )
-            await page.wait_for_function(
-                "() => window.__matterviz_ready !== undefined", timeout=timeout_ms
-            )
-        if (ready := await page.evaluate("() => window.__matterviz_ready")) is not True:
-            raise RuntimeError(f"Widget render failed: {ready}")  # noqa: TRY301
+        await page.set_content(_WARM_PAGE_HTML, timeout=wait_s * 1000)
+        load = page.evaluate(_LOAD_JS, esm_content)
+        if error := await asyncio.wait_for(load, wait_s):
+            raise RuntimeError(f"Widget bundle failed to load: {error}")  # noqa: TRY301
     except BaseException:
         with contextlib.suppress(Exception):
             await page.close()
@@ -405,7 +394,7 @@ async def _mounted_widget(
             None,
         )
         if warm is None:
-            page = await _open_warm_page(*key, int(inputs.timeout * 1000))
+            page = await _open_warm_page(*key, inputs.timeout)
             warm = _WarmPage(key, page)
         else:
             _warm_pages.remove(warm)  # re-appended as most recently used
@@ -420,9 +409,7 @@ async def _mounted_widget(
         try:
             yield warm.page, render_error
         finally:
-            await asyncio.wait_for(
-                warm.page.evaluate("() => window.__matterviz_unmount()"), _STEP_GRACE
-            )
+            await asyncio.wait_for(warm.page.evaluate(_UNMOUNT_JS), _STEP_GRACE)
             healthy = render_error is None
     finally:
         # release and uncache before any await, so a cancellation can't leave the
@@ -453,9 +440,9 @@ async def _render_widget(inputs: _RenderInputs) -> bytes:
 
 def _widget_data_json(widget_data: Mapping[str, Any]) -> str:
     """Widget data as JSON safe to embed in a ``<script>``, with binary arrays
-    base64-encoded for ``_REVIVE_BUFFERS_JS`` (see ``json_default``). Every ``<`` is
-    unicode-escaped: besides ``</script>``, a ``<!--<script>`` in a label puts the
-    HTML parser in a state where the real closing tag doesn't end the script.
+    base64-encoded for the bundle's standalone mount (see ``json_default``). Every
+    ``<`` is unicode-escaped: besides ``</script>``, a ``<!--<script>`` in a label puts
+    the HTML parser in a state where the real closing tag doesn't end the script.
 
     Raises:
         TypeError: For any other non-JSON value, instead of stringifying it.
@@ -476,236 +463,19 @@ def _esm_blob_loader_js(esm_content: str) -> str:
     )
 
 
-# Binary buffers arrive base64-encoded; decode each synchronously (no fetch of a data:
-# URL, which a strict CSP blocks) to the DataView a live comm gives
-_REVIVE_BUFFERS_JS = """\
-// unset traits arrive as null, which destructuring defaults would let through
-const { trajectory, volumetric_data, series } = widget_data;
-for (const envelope of [trajectory, ...(volumetric_data ?? []), ...(series ?? [])]) {
-  if (envelope?.format !== "matterviz-binary-v1") continue;
-  for (const spec of Object.values(envelope.arrays)) {
-    const raw = atob(spec.data);
-    const bytes = new Uint8Array(raw.length);
-    for (let idx = 0; idx < raw.length; idx++) bytes[idx] = raw.charCodeAt(idx);
-    spec.data = new DataView(bytes.buffer);
-  }
-}
-"""
-# Imports the bundle from ``esm_url`` and defines async ``mount(widget_data, el,
-# no_worker)``, which renders into ``el`` through an anywidget model mock (render
-# only needs get()) and resolves to render's cleanup function. ``no_worker`` hides
-# Worker from ChemPotDiagram: it resolves its worker URL against ``import.meta.url``,
-# which fails for an embedded (blob/CDN) bundle and leaves a loading spinner, while
-# without Worker it computes on the main thread.
-_MOUNT_FN_JS = (
-    """\
-const mod = await import(esm_url);
-const render_fn = mod.default?.render ?? mod.render;
-if (!render_fn) throw new Error("ESM bundle has no render export");
-const native_worker = globalThis.Worker;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const mount = async (widget_data, el, no_worker) => {
-"""
-    + _REVIVE_BUFFERS_JS
-    + """\
-globalThis.Worker = no_worker ? undefined : native_worker;
-const model = {
-  get: (key) => widget_data[key],
-  set: () => {}, on: () => {}, off: () => {}, save_changes: () => {}, send: () => {},
-};
-// set first: after a throwing render, export reports "no rendered widget"
-window.__matterviz_export_svg = (dpi) => mod.export_svg(el, dpi);
-const cleanup = await render_fn({ model, el });
-// Svelte's bind:clientWidth/Height can miss a size the element already has at mount:
-// briefly widening the wrapper makes its ResizeObserver fire with the real size
-const wrapper = el.firstElementChild;
-if (wrapper) {
-  const width = wrapper.style.width;
-  wrapper.style.width = `${wrapper.clientWidth + 1}px`;
-  await sleep(50);
-  wrapper.style.width = width;
-  await sleep(50);
-}
-return cleanup;
-};
-"""
-)
-# Capture hooks of the warm page, run after _MOUNT_FN_JS. __matterviz_mount resolves
-# once the widget painted capturable content, to an error message or null on success
-# (returned, not thrown, so Playwright needn't translate them).
-_CAPTURE_HOOKS_JS = """\
-// WebGL contexts the widget created, to probe and to free on unmount: calling
-// getContext() on canvases instead would create contexts on bare ones
-const gl_contexts = new Set();
-const native_get_context = HTMLCanvasElement.prototype.getContext;
-HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
-  const ctx = native_get_context.call(this, kind, ...rest);
-  if (ctx && String(kind).includes("webgl")) gl_contexts.add(ctx);
-  return ctx;
-};
-// Uncaught errors/rejections of the mounted widget (e.g. a crashing $effect) fail
-// the render. ResizeObserver loop notices are benign browser warnings.
-let uncaught = [];
-const on_uncaught = (err) => {
-  const msg = String(err);
-  if (!msg.startsWith("ResizeObserver loop")) uncaught.push(`Uncaught ${msg}`);
-};
-window.addEventListener("error", (event) => on_uncaught(event.error ?? event.message));
-window.addEventListener("unhandledrejection", (event) => on_uncaught(event.reason));
-let cleanup = null;
-window.__matterviz_unmount = () => {
-  const unmount = cleanup;
-  cleanup = null;
-  unmount?.();
-  // free WebGL contexts now, not at GC: Chromium caps live contexts per page
-  for (const ctx of gl_contexts) ctx.getExtension("WEBGL_lose_context")?.loseContext();
-  gl_contexts.clear();
-};
-// Content kind, WebGL use and overflow of the root. Canvases under 50 px and SVGs
-// under 20 px are decorations, as in MatterViz export_svg's MIN_FIGURE_*_PX.
-window.__matterviz_probe = () => {
-  const root = document.getElementById("widget-root");
-  const min_size = (node, px) => {
-    const { width, height } = node.getBoundingClientRect();
-    return width >= px && height >= px;
-  };
-  const canvases = [...root.querySelectorAll("canvas")].filter((c) => min_size(c, 50));
-  const has_svg = [...root.querySelectorAll("svg")].some((svg) => min_size(svg, 20));
-  const has_text = root.textContent.trim().length > 0;
-  const rect = root.getBoundingClientRect();
-  const [root_w, root_h] = [Math.round(rect.width), Math.round(rect.height)];
-  return {
-    content_type:
-      canvases.length ? "canvas" : has_svg ? "svg" : has_text ? "html" : "empty",
-    webgl: [...gl_contexts].some((ctx) => canvases.includes(ctx.canvas)),
-    root_w, root_h,
-    clipped: (root_w > 0 && root.scrollWidth > root_w + 4)
-      || (root_h > 0 && root.scrollHeight > root_h + 4),
-  };
-};
-window.__matterviz_mount = async (data_json, options) => {
-  const { style, allow_html, no_worker, max_wait } = options;
-  window.__matterviz_unmount();
-  uncaught = [];
-  const uncaught_error = () => (uncaught.length ? uncaught.join("; ") : null);
-  const el = document.createElement("div");
-  el.id = "widget-root";
-  el.style.cssText = style;
-  document.getElementById("widget-root").replaceWith(el);
-  const two_frames = () =>
-    new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-  try {
-    cleanup = await mount(JSON.parse(data_json), el, no_worker);
-    // poll for painted content, skipping loading spinners and roots that mark
-    // themselves busy (aria-busy while XRD, RDF, hulls etc. compute) so a transient
-    // "Computing..." state is never captured
-    const busy = '.spinner[role="status"], [aria-busy="true"]';
-    for (const start = Date.now(); Date.now() - start < max_wait; await sleep(100)) {
-      await two_frames();
-      if (uncaught.length) return uncaught_error();
-      if (el.querySelector(busy)) continue;
-      if (el.querySelector("canvas, svg")) {
-        await sleep(500); // let Three.js scenes finish their first paint
-        return uncaught_error();
-      }
-      // HTML-only widgets render neither: accept laid-out, non-empty content
-      const child = el.firstElementChild;
-      if (allow_html && child?.getBoundingClientRect().height > 20
-          && el.textContent.trim()) {
-        await sleep(200);
-        return uncaught_error();
-      }
-    }
-    return el.querySelector(busy)
-      ? `Widget still busy (loading spinner or aria-busy) after ${max_wait}ms`
-      : `No capturable content (canvas, SVG, or HTML) after ${max_wait}ms`;
-  } catch (err) {
-    return String(err);
-  }
-};
-"""
-_MOUNT_JS = "([data_json, options]) => window.__matterviz_mount(data_json, options)"
-_PROBE_JS = "() => window.__matterviz_probe()"
-# MatterViz's own vector export (the bundle's export_svg, behind the widget's Export
-# pane), embedding canvas layers at the export DPI. It throws for figures without a
-# vector form; its reason comes back as data so Playwright needn't translate it.
-# With a trim pad, the viewBox shrinks to the painted pixels (the SVG drawn on a canvas
-# at 1 px per unit; getBBox() would count clipped-away geometry) plus that pad.
-_SVG_EXPORT_JS = """\
-async ([dpi, pad]) => {
-    let svg;
-    try { svg = await window.__matterviz_export_svg(dpi); }
-    catch (error) { return { error: String(error?.message ?? error) }; }
-    if (!pad) return { svg };
-    try { return { svg: await trim_svg() }; }
-    catch (error) { return { error: `trim failed: ${error?.message ?? error}` }; }
-
-    async function trim_svg() {  // the svg and pad above
-        const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
-        const node = doc.documentElement;
-        const view_box = node.getAttribute("viewBox");
-        if (!view_box) throw new Error("exported SVG has no viewBox");
-        const [vb_x, vb_y, vb_w, vb_h] = view_box.split(/[\\s,]+/).map(Number);
-        const [width, height] = [Math.ceil(vb_w), Math.ceil(vb_h)];
-        node.setAttribute("width", width);
-        node.setAttribute("height", height);
-        const source = new XMLSerializer().serializeToString(node);
-        const url = URL.createObjectURL(new Blob([source], { type: "image/svg+xml" }));
-        const img = new Image();
-        img.src = url;
-        try { await img.decode(); } finally { URL.revokeObjectURL(url); }
-        const ctx = Object.assign(document.createElement("canvas"), { width, height })
-            .getContext("2d", { willReadFrequently: true });
-        ctx.drawImage(img, 0, 0, width, height);
-        const alpha = ctx.getImageData(0, 0, width, height).data;
-        let [x0, y0, x1, y1] = [width, height, -1, -1];
-        for (let idx = 3; idx < alpha.length; idx += 4) {
-            if (!alpha[idx]) continue;
-            const px = ((idx - 3) / 4) % width, py = Math.floor((idx - 3) / 4 / width);
-            x0 = Math.min(x0, px); x1 = Math.max(x1, px);
-            y0 = Math.min(y0, py); y1 = Math.max(y1, py);
-        }
-        if (x1 < 0) throw new Error("transparent export painted no pixels");
-        const [sx, sy] = [vb_w / width, vb_h / height];
-        const box = [
-            vb_x + x0 * sx - pad, vb_y + y0 * sy - pad,
-            (x1 + 1 - x0) * sx + 2 * pad, (y1 + 1 - y0) * sy + 2 * pad,
-        ].map((num) => +num.toFixed(2));
-        node.setAttribute("viewBox", box.join(" "));
-        node.setAttribute("width", box[2]);
-        node.setAttribute("height", box[3]);
-        return new XMLSerializer().serializeToString(node);
-    }
-}
-"""
-
-# RGBA bytes (base64) of the base64 PNG `png`, decoded by Chromium. Read back from a
-# WebGL texture uploaded without premultiplying: 2D canvases store premultiplied alpha,
-# which rounds the colors of semi-transparent pixels.
-_PNG_RGBA_JS = """\
-async (png) => {
-  const blob = await (await fetch(`data:image/png;base64,${png}`)).blob();
-  const bitmap = await createImageBitmap(
-    blob, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-  const { width, height } = bitmap;
-  const gl = new OffscreenCanvas(width, height).getContext("webgl2");
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-  const texture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.texImage2D(
-    gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
-  gl.framebufferTexture2D(
-    gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-  const pixels = new Uint8Array(width * height * 4);
-  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-  gl.getExtension("WEBGL_lose_context")?.loseContext();
-  let binary = "";
-  for (let idx = 0; idx < pixels.length; idx += 0x8000)
-    binary += String.fromCharCode(...pixels.subarray(idx, idx + 0x8000));
-  return [btoa(binary), width, height];
+# Calls into the bundle's standalone module (extensions/anywidget/standalone.ts), which
+# the warm page loads as window.matterviz. Loading, mounting and SVG export return their
+# errors as data, so Playwright needn't translate them.
+_LOAD_JS = """async (source) => {
+  const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+  try { window.matterviz = await (await import(url)).standalone(); }
+  catch (err) { return String(err); }
 }"""
+_MOUNT_JS = "([traits, options]) => matterviz.capture(JSON.parse(traits), options)"
+_UNMOUNT_JS = "() => matterviz.unmount()"
+_PROBE_JS = "() => matterviz.probe()"
+_SVG_EXPORT_JS = "([dpi, pad]) => matterviz.capture_svg(dpi, pad)"
+_PNG_RGBA_JS = "(png) => matterviz.png_rgba(png)"
 
 
 def _b64(data: bytes) -> str:
@@ -756,14 +526,12 @@ def _blank_fraction(rgba: np.ndarray) -> float:
 
 
 def _mount_args(inputs: _RenderInputs) -> tuple[str, dict[str, Any]]:
-    """Arguments of ``window.__matterviz_mount``: the widget data JSON and options.
+    """Arguments of the bundle's ``capture``: the widget data JSON and options.
 
     The root's inline ``style`` (later declarations win) is the transparent theme if
     requested, the widget's style, explicit sizes, then 800x600 defaults for missing
     dimensions. The widget's own ``style`` (which MatterViz applies to its wrapper)
     fills that root: a wrapper without a size shrinks charts to their 300 px minimum.
-    Only HTML-only widgets (tile grids, no <svg>/<canvas> to wait for) accept HTML
-    content as painted, so charts aren't captured half laid out via stray labels.
     """
     data, width, height = inputs.widget_data, inputs.width, inputs.height
     user_style = data.get("style") or ""
@@ -775,44 +543,30 @@ def _mount_args(inputs: _RenderInputs) -> tuple[str, dict[str, Any]]:
         elif not re.search(rf"(?:^|;)\s*{name}\s*:", user_style, re.IGNORECASE):
             parts.append(f"{name}: {default}px")
     filling = {**data, "style": f"{user_style}; width: 100%; height: 100%"}
-    widget_type = data.get("widget_type")
-    return _widget_data_json(filling), {
-        "style": "; ".join(parts),
-        "allow_html": widget_type in ("periodic_table", "heatmap_matrix"),
-        "no_worker": widget_type == "chem_pot_diagram",
-        "max_wait": int(inputs.timeout * 1000),
-    }
+    options = {"style": "; ".join(parts), "max_wait": int(inputs.timeout * 1000)}
+    return _widget_data_json(filling), options
 
 
-def _html_page(script: str, head: str = "", style: str = "") -> str:
-    """HTML page with an empty ``#widget-root`` and a module script. Its
+def _html_page(head: str, style: str = "", script: str = "") -> str:
+    """HTML page with an empty ``#widget-root`` and an optional module script. Its
     canvas and text follow the OS theme, as the widget's own color-scheme does on a
     page that declares none.
     """
+    script = f'\n<script type="module">\n{script}\n</script>' if script else ""
     return f"""\
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="color-scheme" content="light dark">{head}
 </head><body style="margin: 0; padding: 0; font-family: system-ui, sans-serif;">
-<div id="widget-root" style="{style}"></div>
-<script type="module">
-{script}
-</script>
+<div id="widget-root" style="{style}"></div>{script}
 </body></html>"""
 
 
-def _build_html(esm_content: str) -> str:
-    """Warm-page HTML loading the bundle and defining the capture hooks.
-    ``window.__matterviz_ready`` is true once loaded, else the load error.
-    """
-    esm_loader = _esm_blob_loader_js(esm_content)
-    on_error = "} catch (err) {\n  window.__matterviz_ready = String(err);\n}"
-    ready = f"{_CAPTURE_HOOKS_JS}window.__matterviz_ready = true;\n"
-    script = f"{esm_loader}\ntry {{\n{_MOUNT_FN_JS}{ready}{on_error}"
-    # the bundle caps a mounted widget at its parent's width (inline max-width: 100%),
-    # here the 1024px page: exports keep their requested width
-    head = "<style>#widget-root { max-width: none !important }</style>"
-    return _html_page(script, head)
+# the bundle caps a mounted widget at its parent's width (inline max-width: 100%), here
+# the 1024px page: exports keep their requested width
+_WARM_PAGE_HTML = _html_page(
+    "<style>#widget-root { max-width: none !important }</style>"
+)
 
 
 def build_interactive_html(
@@ -829,7 +583,7 @@ def build_interactive_html(
     must serve it with CORS and a JS MIME type) or ``esm_content`` (inlined as a
     base64 ``blob:`` URL: self-contained, opens offline). The bundle styles itself.
     Client-side interactions work; controls that round-trip through a Python kernel
-    don't (the anywidget model is a no-op mock).
+    don't (the bundle's standalone mount gives the widget a static model).
     """
     if (esm_url is None) == (esm_content is None):
         raise ValueError("provide exactly one of esm_url or esm_content")
@@ -838,25 +592,27 @@ def build_interactive_html(
         if esm_content is None
         else _esm_blob_loader_js(esm_content)
     )
-    no_worker = json.dumps(widget_data.get("widget_type") == "chem_pot_diagram")
     head = (
         '\n<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"\n<title>{html_mod.escape(title)}</title>"
         f'\n<meta name="description" content="{html_mod.escape(description)}">'
     )
-    get_root = 'const el = document.getElementById("widget-root");'
-    mount_call = f"mount({_widget_data_json(widget_data)}, el, {no_worker});"
-    script = f"{esm_loader}\n{_MOUNT_FN_JS}{get_root}\n{mount_call}"
+    script = (
+        f"{esm_loader}\n"
+        "const { mount } = await (await import(esm_url)).standalone();\n"
+        'const el = document.getElementById("widget-root");\n'
+        f"mount(el, {_widget_data_json(widget_data)});"
+    )
     style = html_mod.escape(widget_data.get("style") or "width: 100%; height: 600px;")
-    return _html_page(script, head, style)
+    return _html_page(head, style, script)
 
 
 def render_widgets_headless(jobs: Sequence[Mapping[str, Any]]) -> list[bytes]:
     """Render widgets in headless Chromium and capture them as PNG, JPEG, SVG or PDF.
 
-    Each job is a dict of ``_RenderInputs`` fields. Each widget mounts through a mock
-    anywidget model on a warm page with the bundle loaded, up to ``_MAX_WARM_PAGES``
-    concurrently. Blocks the calling thread, which may run an event loop (Jupyter):
+    Each job is a dict of ``_RenderInputs`` fields. Each widget mounts through the
+    bundle's standalone module on a warm page, up to ``_MAX_WARM_PAGES`` concurrently.
+    Blocks the calling thread, which may run an event loop (Jupyter):
     the browser lives on its own thread.
 
     Returns:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import json
-import shutil
 import subprocess
 from typing import Any
 
@@ -27,7 +26,7 @@ from matterviz.widgets._binary import (
     binary_array,
     volume_envelope,
 )
-from matterviz.widgets._headless import _REVIVE_BUFFERS_JS, _widget_data_json
+from matterviz.widgets._headless import _widget_data_json
 from tests.conftest import cubic_structure
 from tests.widgets.conftest import decode_envelope
 
@@ -370,39 +369,17 @@ def _run_node(script: str) -> str:
     ).stdout
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 def test_headless_json_embeds_buffers_as_base64() -> None:
-    """Headless exports revive only binary array data as DataViews."""
+    """Headless exports embed binary array data as base64 (the bundle's standalone
+    mount decodes it, see anywidget-renderers.test.ts) and leave other data as is.
+    """
     positions = np.random.default_rng(seed=0).random((4, 3, 3)) * 10
-    molecule = _molecule(["O", "H", "H"], positions[0])
-    payload = TrajectoryWidget(trajectory=molecule).trajectory
+    payload = TrajectoryWidget(
+        trajectory=_molecule(["O", "H", "H"], positions[0])
+    ).trajectory
     marker = {"__matterviz_buffer_b64__": "ordinary metadata"}
-    volume = volume_envelope(positions, id="grid")
-    xs = np.arange(_N_BIG)
-    (series,) = ScatterPlotWidget(series=[{"x": xs, "y": xs}]).series
-    data_json = _widget_data_json(
-        {
-            "trajectory": payload,
-            "volumetric_data": [volume],
-            "series": [series, {"x": [1], "y": [2]}],
-            "metadata": marker,
-        }
-    )
-    encoded = json.loads(data_json)["trajectory"]["arrays"]["positions"]["data"]
+    data = json.loads(_widget_data_json({"trajectory": payload, "metadata": marker}))
+    encoded = data["trajectory"]["arrays"]["positions"]["data"]
     assert base64.b64decode(encoded) == bytes(payload["arrays"]["positions"]["data"])
-    assert _REVIVE_BUFFERS_JS in TrajectoryWidget(trajectory=payload).to_html()
-    script = f"""const widget_data = {data_json};
-{_REVIVE_BUFFERS_JS}
-const {{ data }} = widget_data.trajectory.arrays.positions;
-console.log(JSON.stringify([data instanceof DataView,
-  widget_data.volumetric_data[0].arrays.values.data instanceof DataView,
-  widget_data.series[0].arrays.y.data instanceof DataView,
-  widget_data.metadata, Array.from(new Float32Array(data.buffer))]));"""
-    traj_view, vol_view, series_view, metadata, floats = json.loads(_run_node(script))
-    assert [traj_view, vol_view, series_view, metadata] == [True, True, True, marker]
-    np.testing.assert_array_equal(floats, positions[0].astype(np.float32).ravel())
-    # unset traits sync as null and must not break the revive loop
-    nulls = {"trajectory": None, "volumetric_data": None, "series": None}
-    null_script = f"const widget_data = {_widget_data_json(nulls)};\n"
-    null_script += f"{_REVIVE_BUFFERS_JS}console.log('ok')"
-    assert _run_node(null_script).strip() == "ok"
+    assert data["metadata"] == marker
+    assert json.loads(_widget_data_json({"trajectory": None})) == {"trajectory": None}

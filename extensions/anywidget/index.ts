@@ -17,4 +17,7 @@ export const widget_model_keys = async (): Promise<Record<string, readonly strin
 // Where each model key goes, typed into build/widget-model-schema.json at build time
 export const widget_model_targets = async () => (await load()).WIDGET_MODEL_TARGETS
 
+// Widgets outside a notebook: standalone HTML pages mount one, headless exports capture them
+export const standalone = () => import(`./standalone.ts`)
+
 export default { render }
