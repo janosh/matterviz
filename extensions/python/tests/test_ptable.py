@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -11,8 +11,11 @@ import pytest
 import traitlets as tl
 
 import matterviz as mv
-from matterviz.enums import ElemCountMode
 from matterviz.widgets.periodic_table import PeriodicTableWidget, normalize_tile_plots
+
+
+if TYPE_CHECKING:
+    from matterviz.typing import ElemCountMode
 
 
 def test_ptable_heatmap_values_and_defaults() -> None:
@@ -28,9 +31,9 @@ def test_ptable_heatmap_values_and_defaults() -> None:
 @pytest.mark.parametrize(
     ("count_mode", "expected"),
     [
-        (ElemCountMode.composition, {"Fe": 3.0, "O": 4.0, "Li": 1.0}),
-        (ElemCountMode.occurrence, {"Fe": 2.0, "O": 2.0, "Li": 1.0}),
-        (ElemCountMode.reduced_composition, {"Fe": 3.0, "O": 4.0, "Li": 1.0}),
+        ("composition", {"Fe": 3.0, "O": 4.0, "Li": 1.0}),
+        ("occurrence", {"Fe": 2.0, "O": 2.0, "Li": 1.0}),
+        ("reduced_composition", {"Fe": 3.0, "O": 4.0, "Li": 1.0}),
     ],
 )
 def test_ptable_heatmap_count_mode(
@@ -173,17 +176,6 @@ def test_ptable_heatmap_splits_layout_and_tile_props(
 
 
 @pytest.mark.parametrize(
-    ("n_splits", "split_layout"), [(2, "vertical"), (3, "quadrant"), (4, "diagonal")]
-)
-def test_ptable_heatmap_splits_invalid_layout(n_splits: int, split_layout: str) -> None:
-    """A split_layout matterviz doesn't support for the value count raises."""
-    with pytest.raises(ValueError, match=f"{split_layout=} invalid for {n_splits}"):
-        mv.ptable_heatmap_splits(
-            {"Fe": list(range(n_splits))}, split_layout=split_layout
-        )
-
-
-@pytest.mark.parametrize(
     ("tile_props", "match"),
     [
         ({"show_symbol": np.False_}, None),  # numpy values normalized
@@ -279,7 +271,6 @@ def test_ptable_hists_data(data: Any) -> None:
     assert widget.tile_plot_config == {
         "bins": 20,
         "log_y": False,
-        "x_range": [1.0, 3.0],
         "color_scale": "interpolateRdBu",
     }
     assert widget.heatmap_values is None
@@ -297,13 +288,16 @@ def test_ptable_hists_config_and_labels() -> None:
         labels=lambda vals: f"n={len(vals)}" if len(vals) > 1 else None,
         color_bar={"title": "E"},
     )
-    assert widget.tile_plot_config == {"bins": 7, "log_y": True, "x_range": [1.0, 3.5]}
+    # MatterViz fills the None end from the finite data
+    assert widget.tile_plot_config == {"bins": 7, "log_y": True, "x_range": [None, 3.5]}
     # 4.0 lies outside x_range, so MatterViz counts it toward no bin
     assert widget.tile_plots == {"Fe": {"values": [1, 2, 3]}, "O": {"values": [4]}}
     widget.tile_plot_config = widget.tile_plot_config | {"bins": 3}  # rebins in place
     assert widget.labels == {"Fe": "n=3"}
     assert widget.color_bar == {"title": "E"}
     assert mv.ptable_hists(data, labels={"Fe": "a"}).labels == {"Fe": "a"}
+    with pytest.raises(tl.TraitError, match=re.escape("x_range must be [lo, hi]")):
+        mv.ptable_hists(data, x_range=(2, 2))
 
 
 @pytest.mark.parametrize("bins", [0, 1001, True, 2.5])
@@ -338,29 +332,6 @@ def test_ptable_hists_raises(
         mv.ptable_hists(data)
 
 
-@pytest.mark.parametrize(
-    ("data", "x_range", "expected"),
-    [
-        ({"Fe": [1, 2, np.inf]}, (None, 5), [1.0, 5]),  # inf ignored
-        ({"Fe": [3, 3]}, (None, 10), [2.5, 10]),  # equal values padded by 0.5
-        ({"Fe": [np.nan]}, (-1, None), [-1, 1.0]),  # no data: [0, 1]
-        ({"Fe": [1, 2]}, (5, None), "x_range=(5, None) resolves to [5, 2.0]"),
-        ({"Fe": [1, 2]}, (None, 0), "x_range=(None, 0) resolves to [1.0, 0]"),
-        ({"Fe": [1, 2]}, (2, 2), "x_range=(2, 2) resolves to [2, 2]"),
-    ],
-)
-def test_ptable_hists_x_range_resolved(
-    data: dict[str, Any], x_range: tuple[Any, Any], expected: list[float] | str
-) -> None:
-    """None x_range ends are filled from finite data, lo >= hi raises ValueError."""
-    if isinstance(expected, str):
-        with pytest.raises(ValueError, match=re.escape(expected)):
-            mv.ptable_hists(data, x_range=x_range)
-        return
-    widget = mv.ptable_hists(data, x_range=x_range)
-    assert widget.tile_plot_config["x_range"] == expected
-
-
 @pytest.mark.parametrize("mode", ["markers", "line", "line+markers"])
 def test_ptable_scatter_modes_and_series(mode: Any) -> None:
     """(x, y[, color]) tuples become x/y series; mode passes to tile_plot_config."""
@@ -378,8 +349,8 @@ def test_ptable_scatter_modes_and_series(mode: Any) -> None:
     assert widget.tile_plot_config == {
         "mode": mode,
         "color_scale": "interpolateViridis",
-        "x_range": [0, 2.0],  # None ends filled from finite data
-        "y_range": [3.0, 9],
+        "x_range": [0, None],  # MatterViz fills None ends from the data
+        "y_range": [None, 9],
         "color": "red",
     }
 
@@ -427,14 +398,7 @@ def test_ptable_scatter_without_color_values() -> None:
         ({"fe": ([1], [2])}, {}, tl.TraitError, "keys must be element symbols"),
         ({"Fe": ([1], [2], ["red"])}, {}, tl.TraitError, "must be a 1D numeric array:"),
         ({"Fe": ([1, 2], [1])}, {}, tl.TraitError, "array lengths differ"),
-        # one-sided ranges that end up lo >= hi raise in Python, not the frontend
-        *(
-            ({"Fe": ([1, 2], [3, 4])}, kwargs, ValueError, msg)
-            for kwargs, msg in [
-                (dict(x_range=(5, None)), "x_range=(5, None) resolves to [5, 2.0]"),
-                (dict(y_range=(None, -1)), "y_range=(None, -1) resolves to [3.0, -1]"),
-            ]
-        ),
+        ({"Fe": ([1], [2])}, dict(y_range=(1, 0)), tl.TraitError, "y_range must be"),
     ],
 )
 def test_ptable_scatter_raises(

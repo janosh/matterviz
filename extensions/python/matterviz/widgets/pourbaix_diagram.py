@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+import functools
 
 import traitlets as tl
 
@@ -10,21 +10,6 @@ from matterviz.widgets._normalize import normalize_plot_json
 from matterviz.widgets._schema_traits import PourbaixDiagramTraits
 from matterviz.widgets._traits import normalized_trait
 from matterviz.widgets.base import MatterVizWidget
-
-
-def _as_dict(obj: Any) -> Any:
-    """``obj.as_dict()`` of an MSONable object (pymatgen), else obj."""
-    return obj.as_dict() if callable(getattr(obj, "as_dict", None)) else obj
-
-
-def _pourbaix_entries(value: Any) -> Any:
-    """Pourbaix entries as JSON: pymatgen objects (a PourbaixDiagram or a list of
-    PourbaixEntry, IonEntry or ComputedEntry) as their ``as_dict()``, numpy to lists.
-    """
-    value = _as_dict(value)
-    if isinstance(value, list | tuple):
-        value = [_as_dict(entry) for entry in value]
-    return normalize_plot_json(value, "PourbaixDiagram.entries")
 
 
 class PourbaixDiagramWidget(PourbaixDiagramTraits, MatterVizWidget):
@@ -59,6 +44,10 @@ class PourbaixDiagramWidget(PourbaixDiagramTraits, MatterVizWidget):
         ``mv.pourbaix_diagram(MPRester().get_pourbaix_entries(["Zn"]))``.
     """
 
-    entries = normalized_trait(_pourbaix_entries, tl.Union([tl.Dict(), tl.List()]))
+    # pymatgen objects (at any depth) as their as_dict(), numpy to lists
+    entries = normalized_trait(
+        functools.partial(normalize_plot_json, label="PourbaixDiagram.entries"),
+        tl.Union([tl.Dict(), tl.List()]),
+    )
 
     _positional_traits = ("entries",)

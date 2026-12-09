@@ -243,6 +243,7 @@ def _fallback_cases() -> list[Any]:
         # oxidation states, site labels and properties, molecule charge and spin,
         # tiny cell
         [_with_sites(_FE2, species=[fe2_ions] * 2)],
+        [_with_sites(_FE2, species=[["Fe2+"]] * 2)],  # decorated string species
         [_with_sites(_FE2, label=["Fe1", "Fe2"])],
         [_with_sites(_FE2, properties=[{"magmom": 1.0}, {"magmom": -1.0}])],
         [_with_sites(_FE2, properties=[{"velocity": [0, 0, 1]}, {}])],  # ragged
@@ -291,6 +292,10 @@ def test_binary_trajectory_wire_dtypes_and_info_channels() -> None:
         "lattice": "float64",
         "temp": "float64",
     }
+    # bare-string species (valid matterviz JSON) are plain elements
+    str_species = _with_sites(_FE2, species=[["Fe"]] * 2)
+    traj = TrajectoryWidget(trajectory=[str_species]).trajectory
+    assert decode_envelope(traj)["numbers"].tolist() == [26, 26]
 
 
 def test_binary_force_stats_keep_given_values() -> None:
@@ -350,6 +355,11 @@ def test_volume_envelope_round_trip() -> None:
         widget.volumetric_data = [volume | {"grid": grid[0]}]
     widget.volumetric_data = [payload | {"extra": "x"}]
     assert widget.volumetric_data[0]["extra"] == "x"
+    # boolean masks encode as 0/1, numeric strings aren't parsed
+    mask = decode_envelope(volume_envelope(grid > 5, id="mask"))["values"]
+    np.testing.assert_array_equal(mask, grid > 5)
+    with pytest.raises(ValueError, match="must be a numeric array, got <U"):
+        volume_envelope(grid.astype(str), id="text")
 
 
 def _run_node(script: str) -> str:

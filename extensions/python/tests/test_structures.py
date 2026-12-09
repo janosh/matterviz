@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from matterviz.data import disordered_demo_structures
 from matterviz.interop import make_structure
 from matterviz.structures import normalize_structures, site_symbols
 from tests.conftest import SI_STRUCTS
@@ -54,10 +53,9 @@ def test_normalize_structures(input_raw: Any, expected_keys: list[Hashable]) -> 
 
 def test_site_symbols() -> None:
     """Disordered sites give their majority symbol, vacant sites X."""
-    vacant = make_structure(np.eye(3) * 3, [{}, "Fe"], [[0, 0, 0], [0.5] * 3])
-    assert site_symbols(vacant) == ["X", "Fe"]
-    hea = disordered_demo_structures["Fe₀.₅Ni₀.₃Cr₀.₂Al"]
-    assert site_symbols(hea) == ["Fe", "Al"]
+    species = [{}, {"Ni": 0.3, "Fe": 0.5, "Cr": 0.2}, "Al"]
+    struct = make_structure(np.eye(3) * 3, species, [[0, 0, 0], [0.5] * 3, [0.2] * 3])
+    assert site_symbols(struct) == ["X", "Fe", "Al"]
 
 
 @pytest.mark.parametrize(

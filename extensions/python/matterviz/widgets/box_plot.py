@@ -4,10 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-import traitlets as tl
-
 from matterviz.widgets._schema_traits import BoxPlotTraits
-from matterviz.widgets._traits import df_series, optional_trait, validator
+from matterviz.widgets._traits import df_series, validator
 from matterviz.widgets.base import MatterVizWidget, SeriesPlotMixin
 
 
@@ -23,11 +21,6 @@ class BoxPlotWidget(SeriesPlotMixin, BoxPlotTraits, MatterVizWidget):
         >>> import matterviz as mv
         >>> widget = mv.box_plot([{"y": [1, 2, 3, 8], "label": "a"}], kind="violin+box")
     """
-
-    # KDE bandwidth in value-axis units, or "silverman"/"scott"
-    bandwidth = optional_trait(
-        tl.Union, trait_types=[tl.Float(), tl.Enum(["silverman", "scott"])]
-    )
 
     _series_keys = ("y",)  # raw samples
 

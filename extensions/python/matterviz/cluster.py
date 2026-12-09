@@ -14,7 +14,6 @@ import numpy as np
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
-from matterviz.enums import LabelEnum
 from matterviz.formula import (
     ELEMENTS,
     chemical_system,
@@ -39,6 +38,18 @@ if TYPE_CHECKING:
     from matterviz.typing import CompositionLike
 
 
+EmbeddingMethod = Literal["one-hot", "magpie"]
+ProjectionMethod = Literal["pca", "tsne", "umap", "isomap", "kernel_pca"]
+# axis titles of built-in projections, numbered per dimension
+_PROJECTION_LABELS: dict[str, str] = {
+    "pca": "Principal Component",
+    "tsne": "t-SNE Component",
+    "umap": "UMAP Component",
+    "isomap": "Isomap Component",
+    "kernel_pca": "Kernel PCA Component",
+}
+
+
 def _l2_normalize(features: np.ndarray) -> np.ndarray:
     """Rows scaled to unit L2 norm, near-zero rows (norm < 10 eps) unchanged, as in
     sklearn.preprocessing.normalize.
@@ -51,7 +62,6 @@ def _l2_normalize(features: np.ndarray) -> np.ndarray:
 def magpie_featurize(
     compositions: Sequence[CompositionLike] | pd.Series,
     *,
-    normalize: bool = False,
     feature_subset: Sequence[str] | None = None,
 ) -> np.ndarray:
     """Magpie element-property features of chemical formulas or compositions, as
@@ -62,11 +72,6 @@ def magpie_featurize(
     Args:
         compositions (Sequence[CompositionLike] | pd.Series): chemical
             formulas, ``{element: amount}`` mappings or pymatgen Compositions.
-        normalize (bool): If True, L2-normalize each feature vector (default: False).
-            Magpie-style features mix units (e.g. kelvin and eV), so a row norm is
-            dominated by the largest-magnitude ones (melting temperature) and divides
-            every feature by it; column standardization in project_vectors already
-            puts features on a common scale.
         feature_subset (Sequence[str] | None): Feature labels to keep, in this order
             (matminer's ``ElementProperty.feature_labels()``, e.g. ``"MagpieData
             mean Number"``). Defaults to all 132.
@@ -90,7 +95,7 @@ def magpie_featurize(
         if unknown := [label for label in feature_subset if label not in labels]:
             raise ValueError(f"Unknown Magpie features {unknown}, expected {labels}")
         features = features[:, [labels.index(label) for label in feature_subset]]
-    return _l2_normalize(features) if normalize else features
+    return features
 
 
 _MAGPIE_STATS = ("minimum", "maximum", "range", "mean", "avg_dev", "mode")
@@ -183,7 +188,7 @@ def project_vectors(
     Args:
         data (ArrayLike): Input data of shape (n_samples, n_features)
         method ("pca" | "tsne" | "umap" | "isomap" | "kernel_pca"): Projection
-            method to use (see ProjectionMethod enum, default: "pca")
+            method to use (default: "pca")
         n_components (int): Projection dimensions (2 or 3) (default: 2)
         random_state (int | None): Random seed for reproducibility
         scale_data (bool): Whether to standardize input columns before projection
@@ -317,23 +322,6 @@ class ClusterScatterPlot3D(ScatterPlot3DWidget):
     embeddings: np.ndarray | None = None
 
 
-class EmbeddingMethod(LabelEnum):
-    """Supported embedding methods for composition vectorization."""
-
-    one_hot = "one-hot", "One-hot Encoding"
-    magpie = "magpie", "Magpie"
-
-
-class ProjectionMethod(LabelEnum):
-    """Supported projection methods for dimensionality reduction."""
-
-    pca = "pca", "Principal Component"
-    tsne = "tsne", "t-SNE Component"
-    umap = "umap", "UMAP Component"
-    isomap = "isomap", "Isomap Component"
-    kernel_pca = "kernel_pca", "Kernel PCA Component"
-
-
 ShowChemSys = Literal["color", "shape", "color+shape"]
 # matterviz ColorScale: a d3 interpolator name or a {scheme, type, ...} dict
 type ColorScale = str | dict[str, Any]
@@ -353,19 +341,16 @@ def cluster_compositions(  # noqa: PLR0915
     *,
     composition_col: str = "composition",
     prop_name: str | None = None,
-    embedding_method: str
-    | EmbeddingMethod
-    | Callable[..., np.ndarray] = EmbeddingMethod.magpie,
-    projection: ProjectionMethod | Callable[..., np.ndarray] | str,
+    embedding_method: EmbeddingMethod | str | Callable[..., np.ndarray] = "magpie",
+    projection: ProjectionMethod | str | Callable[..., np.ndarray],
     n_components: int = 2,
     marker_size: float = 8,
     show_chem_sys: ShowChemSys | None = None,
     color_discrete_map: Mapping[str, str] | None = None,
     embedding_kwargs: dict[str, Any] | None = None,
     projection_kwargs: dict[str, Any] | None = None,
-    sort: bool | int | Callable[[np.ndarray], np.ndarray] = True,
+    sort: bool = True,
     show_projection_stats: bool = True,
-    log: bool = False,
     color_scale: ColorScale = "interpolateViridis",
     annotate_points: Callable[[pd.Series], str | dict[str, Any] | None] | None = None,
     **kwargs: Any,
@@ -379,15 +364,13 @@ def cluster_compositions(  # noqa: PLR0915
     Args:
         df (pd.DataFrame): DataFrame containing composition data and optionally
             properties and/or pre-computed embeddings.
-        composition_col (str): Name of the column containing one of:
-            - Chemical formulas (as strings)
-            - ``{element: amount}`` mappings or pymatgen Compositions
-            - Pre-computed embeddings (as numpy arrays or lists)
-            Default is "composition".
+        composition_col (str): Name of the column of chemical formulas,
+            ``{element: amount}`` mappings or pymatgen Compositions. Default is
+            "composition".
         prop_name (str | None): Name of the column to use for coloring points.
             If provided, the values in this column will be used to color the points.
             (default: None)
-        embedding_method (str | EmbeddingMethod | Callable[[list[str], Any], ndarray]):
+        embedding_method ("one-hot" | "magpie" | str | Callable):
             Method to convert compositions to vectors (default: "magpie"). Options:
             - "one-hot": One-hot encoding of element fractions
             - "magpie": matminer's Magpie element-property features
@@ -397,7 +380,6 @@ def cluster_compositions(  # noqa: PLR0915
               embedding space.
             - Column name in df: Name of column containing pre-computed embeddings.
               If using this option, the column must contain numpy arrays or lists.
-            Ignored if composition_col contains pre-computed embeddings.
         projection: Method to reduce embedding dimensionality or column name with
             pre-computed coordinates
             - "pca": Principal Component Analysis (linear)
@@ -429,26 +411,19 @@ def cluster_compositions(  # noqa: PLR0915
             embedding function (default: None)
         projection_kwargs (dict[str, Any] | None): Additional keyword arguments for the
             projection function (default: None)
-        sort (bool | int | Callable[[np.ndarray], np.ndarray]): Controls point sorting
-            before plotting (default: True)
-            - True or 1: Sort by prop values in ascending order (highest points
-              plotted last)
-            - False or 0: No sorting
-            - -1: Sort by prop values in descending order (highest points plotted first)
-            - Callable: Custom sorting function. Takes an array of values and returns
-              sorted indices
+        sort (bool): Plot points in ascending order of numeric property values, so
+            the highest are drawn last (default: True).
         show_projection_stats (bool): Whether to show projection statistics
             (default: True). PCA shows the variance explained by each component in
             the axis titles. In 2D, t-SNE (perplexity, learning rate), UMAP
             (n_neighbors, min_dist), Isomap (n_neighbors, metric) and Kernel PCA
             (kernel, gamma) parameters are shown in an annotation badge.
-        log (bool): Log-scale property colors, leaving non-positive values
-            uncolored (default: False).
         color_scale (str | dict): matterviz ColorScale for numeric property colors:
             a d3 interpolator name or a dict with keys scheme and type ("linear",
-            "log", "arcsinh" for large positive and negative values, linear for
-            |x| < 1, or {"type": "arcsinh", "threshold": float} to set where it turns
-            logarithmic) (default: "interpolateViridis").
+            "log" leaving non-positive values uncolored, "arcsinh" for large positive
+            and negative values, linear for |x| < 1, or {"type": "arcsinh",
+            "threshold": float} to set where it turns logarithmic) (default:
+            "interpolateViridis").
         annotate_points (Callable[[pd.Series], str | dict[str, Any] | None] | None):
             2D only. Function returning a text label for each point (or a matterviz
             LabelStyle dict like {"text": ..., "font_size": "10px"}, or None for no
@@ -491,20 +466,18 @@ def cluster_compositions(  # noqa: PLR0915
         )
 
     scale = {"scheme": color_scale} if isinstance(color_scale, str) else color_scale
-    scale = {"scheme": "interpolateViridis", "type": "log" if log else "linear"} | scale
+    scale = {"scheme": "interpolateViridis", "type": "linear"} | scale
     scale_type = (
         scale["type"]["type"] if isinstance(scale["type"], dict) else scale["type"]
     )
-    if scale_type not in ("linear", "log", "arcsinh") or (log and scale_type != "log"):
+    if scale_type not in ("linear", "log", "arcsinh"):
         raise ValueError(
-            f"color scale type {scale['type']!r} must be 'linear', 'log' (or omitted "
-            f"with {log=}), 'arcsinh' or a dict like {{'type': 'arcsinh', "
-            "'threshold': 1}"
+            f"color scale type {scale['type']!r} must be 'linear', 'log', 'arcsinh' "
+            "or a dict like {'type': 'arcsinh', 'threshold': 1}"
         )
 
     # Check if projection is a column name in the DataFrame
-    method_names = list(ProjectionMethod)
-    is_method_name = isinstance(projection, str) and projection in method_names
+    is_method_name = isinstance(projection, str) and projection in _PROJECTION_LABELS
     if is_method_name and projection in df:
         raise ValueError(
             f"df has a column named {projection!r}, which is also a projection "
@@ -556,31 +529,20 @@ def cluster_compositions(  # noqa: PLR0915
         projected = np.array([np.array(coords) for coords in df[projection]])
         comp_strs = [_formula(comp) for comp in compositions]
     else:
-        if isinstance(compositions.iloc[0], (list, np.ndarray)):
-            # composition_col holds pre-computed embeddings, label points by index
-            if show_chem_sys is not None:
-                raise ValueError(
-                    f"{show_chem_sys=} needs compositions, but {composition_col=} "
-                    "holds embeddings"
-                )
-            comp_strs = df.index.tolist()
-            embeddings = np.array([np.array(val) for val in compositions])
+        comp_strs = [_formula(comp) for comp in compositions]
+        if not isinstance(embedding_method, str) and callable(embedding_method):
+            embeddings = embedding_method(compositions, **embedding_kwargs)
+        elif embedding_method in df:
+            embeddings = np.array([np.array(val) for val in df[embedding_method]])
+        elif embedding_method == "one-hot":
+            embeddings = one_hot_encode(compositions, **embedding_kwargs)
+        elif embedding_method == "magpie":
+            embeddings = magpie_featurize(compositions, **embedding_kwargs)
         else:
-            comp_strs = [_formula(comp) for comp in compositions]
-            if not isinstance(embedding_method, str) and callable(embedding_method):
-                embeddings = embedding_method(compositions, **embedding_kwargs)
-            elif embedding_method in df:
-                embeddings = np.array([np.array(val) for val in df[embedding_method]])
-            elif embedding_method == EmbeddingMethod.one_hot:
-                embeddings = one_hot_encode(compositions, **embedding_kwargs)
-            elif embedding_method == EmbeddingMethod.magpie:
-                embeddings = magpie_featurize(compositions, **embedding_kwargs)
-            else:
-                raise ValueError(
-                    f"{embedding_method=} must be in "
-                    f"{[method.value for method in EmbeddingMethod]}, a callable, a "
-                    "column name in the DataFrame or precomputed embeddings"
-                )
+            raise ValueError(
+                f"{embedding_method=} must be 'one-hot', 'magpie', a callable or a "
+                "column name in the DataFrame"
+            )
 
         if not isinstance(projection, str) and callable(projection):
             projected = projection(
@@ -589,13 +551,13 @@ def cluster_compositions(  # noqa: PLR0915
         elif is_method_name:
             projected, projector = project_vectors(
                 embeddings,
-                method=str(projection),
+                method=projection,
                 n_components=n_components,
                 **projection_kwargs,
             )
         else:
             raise ValueError(
-                f"{projection=} must be in {[*map(str, method_names)]}, a callable, "
+                f"{projection=} must be in {[*_PROJECTION_LABELS]}, a callable, "
                 "or column name in the DataFrame"
             )
 
@@ -605,7 +567,7 @@ def cluster_compositions(  # noqa: PLR0915
     # names of pre-computed coordinates and lambdas a generic one)
     method_label = getattr(projection, "__name__", "<lambda>")
     if is_method_name:
-        method_label = ProjectionMethod(projection).label
+        method_label = _PROJECTION_LABELS[projection]
     elif method_label == "<lambda>":
         method_label = "Component"
     axis_labels = [f"{method_label} {dim}" for dim in range(1, n_components + 1)]
@@ -652,22 +614,11 @@ def cluster_compositions(  # noqa: PLR0915
                 stacklevel=2,
             )
 
+    if not isinstance(sort, bool | np.bool_):
+        raise TypeError(f"sort must be a bool, got {sort!r}")
     plot_order = np.arange(len(df))  # df position of each plotted point
     if sort and numeric_props is not None:
-        if callable(sort):
-            plot_order = np.asarray(sort(numeric_props))
-            is_int = plot_order.dtype.kind in "iu"
-            if not (is_int and np.array_equal(np.sort(plot_order), np.arange(len(df)))):
-                raise ValueError(
-                    f"sort callable must return a permutation of indices, got "
-                    f"{plot_order.tolist()}"
-                )
-        elif isinstance(sort, int | np.integer | np.bool_):  # False skipped above
-            plot_order = np.argsort(numeric_props, kind="stable")
-            if sort < 0:
-                plot_order = plot_order[::-1]
-        else:
-            raise TypeError(f"Invalid sort parameter type: {type(sort).__name__}")
+        plot_order = np.argsort(numeric_props, kind="stable")
 
     def finite_or_none(value: Any) -> Any:
         """JSON-safe point values: non-finite floats and missing markers as None."""

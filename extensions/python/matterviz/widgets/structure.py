@@ -15,7 +15,6 @@ from matterviz.widgets._schema_traits import StructureTraits
 from matterviz.widgets._traits import (
     JsonDict,
     JsonList,
-    StructureVizTraits,
     from_frontend,
     index_error,
     normalized_trait,
@@ -126,7 +125,7 @@ def check_layer_volume_ids(
                 )
 
 
-class StructureWidget(StructureVizTraits, StructureTraits, MatterVizWidget):
+class StructureWidget(StructureTraits, MatterVizWidget):
     """MatterViz widget for visualizing structures in Python notebooks.
 
     Structure data can be provided as:
@@ -188,9 +187,6 @@ class StructureWidget(StructureVizTraits, StructureTraits, MatterVizWidget):
     """
 
     structure = normalized_trait(structure_to_dict)
-    # Cell shown: the input cell or MatterViz's (moyo) conventional/primitive standard
-    # cell, which carries site properties over with vectors rotated into its frame
-
     # pymatgen VolumetricData objects or dicts (see volume_to_envelopes), in a list
     # or a {prefix: volume} mapping namespacing ids as "prefix/id", synced as a list
     # of envelopes (Any, not List, so mappings reach the validator)
@@ -198,7 +194,6 @@ class StructureWidget(StructureVizTraits, StructureTraits, MatterVizWidget):
     # [] means no volumes. Any ignores allow_none=False, and None skipping the
     # validator broke the isosurface_settings checks
     volumetric_data.allow_none = False
-    # "structure", "slice" (2D volume slice) or "split" (both side by side)
     slice_settings = JsonDict(default_value={}).tag(sync=True)
 
     # Interaction state (two-way synced with the frontend for ipywidgets linking).

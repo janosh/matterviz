@@ -10,9 +10,8 @@ import pandas as pd
 import pytest
 
 from matterviz.compositions import count_elements, count_formulas
-from matterviz.enums import ElemCountMode
 from matterviz.formula import ELEMENTS, fractional_composition, parse_formula
-from matterviz.typing import ElemCountModeName
+from matterviz.typing import ElemCountMode
 from tests.conftest import cubic_structure
 
 
@@ -34,10 +33,10 @@ ELEMENTS_INDEX = pd.Index(ELEMENTS)
 @pytest.mark.parametrize(
     ("count_mode", "counts"),
     [
-        (ElemCountMode.composition, {"Fe": 22, "O": 63, "P": 12}),
-        (ElemCountMode.fractional_composition, {"Fe": 2.5, "O": 5, "P": 0.5}),
-        (ElemCountMode.reduced_composition, {"Fe": 13, "O": 27, "P": 3}),
-        (ElemCountMode.occurrence, {"Fe": 8, "O": 8, "P": 3}),
+        ("composition", {"Fe": 22, "O": 63, "P": 12}),
+        ("fractional_composition", {"Fe": 2.5, "O": 5, "P": 0.5}),
+        ("reduced_composition", {"Fe": 13, "O": 27, "P": 3}),
+        ("occurrence", {"Fe": 8, "O": 8, "P": 3}),
     ],
 )
 def test_count_elements(
@@ -45,22 +44,15 @@ def test_count_elements(
     count_mode: ElemCountMode,
     counts: dict[str, float],
 ) -> None:
-    """Count modes give identical results as ElemCountMode or its name."""
+    """Each count mode counts strings and dicts alike."""
     expected = pd.Series(counts, index=ELEMENTS_INDEX, name="count")
     series = count_elements(inputs, count_mode=count_mode)
     pd.testing.assert_series_equal(series, expected, check_dtype=False)
-    by_name = count_elements(inputs, count_mode=str(count_mode))  # ty: ignore[invalid-argument-type]
-    pd.testing.assert_series_equal(by_name, series)
-
-
-def test_elem_count_mode_names() -> None:
-    """ElemCountModeName lists exactly the ElemCountMode values."""
-    assert set(get_args(ElemCountModeName)) == {str(mode) for mode in ElemCountMode}
 
 
 @pytest.mark.parametrize(
     "count_mode",
-    [ElemCountMode.composition, ElemCountMode.fractional_composition],
+    ["composition", "fractional_composition"],
 )
 def test_count_elements_exact_sums(count_mode: ElemCountMode) -> None:
     """Element sums over many formulas are exactly rounded (math.fsum)."""
@@ -68,7 +60,7 @@ def test_count_elements_exact_sums(count_mode: ElemCountMode) -> None:
     amounts: dict[str, list[float]] = {}
     for formula in formulas:
         comp = parse_formula(formula)
-        if count_mode == ElemCountMode.fractional_composition:
+        if count_mode == "fractional_composition":
             comp = fractional_composition(comp)
         for elem, amt in comp.items():
             amounts.setdefault(elem, []).append(amt)
@@ -235,7 +227,7 @@ def test_count_formulas_grouping_modes(
     assert dict(zip(df_out[label_col], df_out["count"], strict=True)) == expected
 
 
-@pytest.mark.parametrize("count_mode", list(ElemCountMode))
+@pytest.mark.parametrize("count_mode", get_args(ElemCountMode))
 @pytest.mark.parametrize(
     "comp", [{"Fe3+": 2, "O2-": 3}, "Fe2O3H0", {"Fe": 2, "O": 3, "Li": 0}]
 )

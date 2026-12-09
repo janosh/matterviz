@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, get_args
 
 import numpy as np
 import pandas as pd
@@ -19,7 +19,7 @@ from tests.conftest import SI_STRUCTS, rocksalt
 NACL = rocksalt()  # every site octahedral (CN 6 within 3 Å)
 
 
-@pytest.mark.parametrize("split_mode", list(CnSplitMode))
+@pytest.mark.parametrize("split_mode", get_args(CnSplitMode))
 @pytest.mark.parametrize("strategy", ["electroneg_ratio", "explicit_only", 3.0])
 def test_coordination_bar_plot_in_browser(
     split_mode: CnSplitMode, strategy: str | float
@@ -33,7 +33,7 @@ def test_coordination_bar_plot_in_browser(
         mode="stacked",
     )
     assert isinstance(widget, CoordinationBarPlotWidget)
-    assert (widget.strategy, widget.split_mode) == (strategy, split_mode.value)
+    assert (widget.strategy, widget.split_mode) == (strategy, split_mode)
     assert list(widget.structures) == ["NaCl", "Si"]
     assert widget.structures["NaCl"] == NACL
     assert (widget.element_colors, widget.mode) == ({"Na": "red"}, "stacked")
@@ -88,7 +88,7 @@ def test_coordination_bar_plot_near_neighbors(
             (NACL, {"strategy": val}, ValueError, "finite distance >= 0 Å")
             for val in (-1, float("inf"), np.nan)
         ],
-        (NACL, {"split_mode": "by_structure_and_element"}, ValueError, "not a valid"),
+        (NACL, {"split_mode": "by_structure_and_element"}, tl.TraitError, "split_mode"),
         (
             NACL,
             {"split_mode": "by_structure", "annotate_bars": True},

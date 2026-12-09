@@ -343,7 +343,7 @@
       : raw
   // Longest value text (missing labels included), which sizes value fonts so every value fits
   // its tile. Past 32 rows or columns a strided sample of about 32x32 cells stands in for all
-  let value_chars = $derived.by(() => {
+  const value_chars = $derived.by(() => {
     if (cell || !show_values) return 1
     const [n_x, n_y] = [x_items.length, y_items.length]
     const [x_step, y_step] = [Math.ceil(n_x / 32), Math.ceil(n_y / 32)]

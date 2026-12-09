@@ -304,17 +304,6 @@ def color_bar_trait() -> Any:
     return JsonDict(default_value={}, allow_none=True).tag(sync=True)
 
 
-class StructureVizTraits(tl.HasTraits):
-    """Display options shared by structure-rendering widgets (synced to JS)."""
-
-    # Cell (edge and surface opacities: the schema's None keeps MatterViz's defaults)
-
-    # Appearance
-
-    # UI controls. gizmo: bool or a matterviz GizmoOptions dict
-    gizmo = optional_trait(tl.Union, trait_types=[tl.Bool(), tl.Dict()])
-
-
 class HierarchyPlotTraits(tl.HasTraits):
     """Native coloring, label and zoom traits for hierarchy charts."""
 

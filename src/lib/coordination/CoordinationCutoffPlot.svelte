@@ -82,11 +82,8 @@
     if (!(lo >= 0 && hi >= lo && Number.isFinite(hi))) {
       return `cutoff_range must be [min, max] with 0 <= min <= max, got [${lo}, ${hi}]`
     }
-    if (n_points === 1) return [lo]
-    return Array.from(
-      { length: n_points },
-      (_, idx) => lo + ((hi - lo) * idx) / (n_points - 1),
-    )
+    const n_steps = Math.max(n_points - 1, 1)
+    return Array.from({ length: n_points }, (_, idx) => lo + ((hi - lo) * idx) / n_steps)
   })
   // One neighbor search per structure at the largest cutoff gives every cutoff's counts
   const computed = $derived(

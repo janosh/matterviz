@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 import functools
-from typing import Any
-
-import traitlets as tl
+from typing import TYPE_CHECKING, Any
 
 from matterviz.widgets._normalize import _to_dict, labeled_keys, structure_to_dict
 from matterviz.widgets._schema_traits import BandsAndDosTraits
-from matterviz.widgets._traits import normalized_trait, optional_trait, validator
+from matterviz.widgets._traits import normalized_trait, validator
 from matterviz.widgets.base import MatterVizWidget
-from matterviz.widgets.dos import StackedDosCheck
+from matterviz.widgets.dos import DosInputs
 
 
-class BandsAndDosWidget(StackedDosCheck, BandsAndDosTraits, MatterVizWidget):
+if TYPE_CHECKING:
+    import traitlets as tl
+
+
+class BandsAndDosWidget(DosInputs, BandsAndDosTraits, MatterVizWidget):
     """MatterViz widget for combined band structure + DOS visualization.
 
     Renders bands on the left and DOS on the right with linked energy/frequency axes.
@@ -40,17 +42,14 @@ class BandsAndDosWidget(StackedDosCheck, BandsAndDosTraits, MatterVizWidget):
 
     # converted on every assignment, labels checked by _check_stack_grids
     band_structs = normalized_trait(functools.partial(_to_dict, label="band structure"))
-    doses = normalized_trait(functools.partial(_to_dict, label="DOS"))
     structure = normalized_trait(functools.partial(structure_to_dict, periodic=True))
-    # DOS smearing width in the data unit: THz for phonons, eV for electrons
-    sigma = optional_trait(tl.Float, min=0.0)
 
     _positional_traits = ("band_structs", "doses", "structure")
 
     @validator("band_structs", "doses", "stack")
     def _check_stack_grids(self, proposal: tl.Bunch) -> Any:
         """Also require band structures and DOS to share labels, checked whichever
-        is set last (one validator per trait, so this extends StackedDosCheck's).
+        is set last (one validator per trait, so this extends DosInputs').
         """
         name, value = proposal["trait"].name, proposal["value"]
         if name != "stack":

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from typing import Any
 
 import traitlets as tl
@@ -12,13 +13,17 @@ from matterviz.widgets._traits import normalized_trait, optional_trait, validato
 from matterviz.widgets.base import MatterVizWidget
 
 
-class StackedDosCheck(tl.HasTraits):
-    """Stacked DOS (``stack=True``) need a shared grid, checked whichever of
-    ``doses`` and ``stack`` is set last.
+class DosInputs(tl.HasTraits):
+    """``doses`` and ``sigma`` of the DOS widgets. Stacked DOS (``stack=True``) need
+    a shared grid, checked whichever of ``doses`` and ``stack`` is set last.
     """
 
-    doses: Any  # traits of the widgets using this check
-    stack: Any
+    doses = normalized_trait(functools.partial(_to_dict, label="DOS"))
+    # Gaussian smearing width in the data unit: THz for phonon DOS (pymatgen PhononDos
+    # frequencies), eV for electronic DOS. matterviz reads sigma in the data unit
+    # whatever frequency unit the plot displays.
+    sigma = optional_trait(tl.Float, min=0.0)
+    stack: Any  # a trait of the widgets using this mixin
 
     @validator("doses", "stack")
     def _check_stack_grids(self, proposal: tl.Bunch) -> Any:
@@ -30,7 +35,7 @@ class StackedDosCheck(tl.HasTraits):
         return proposal["value"]
 
 
-class DosWidget(StackedDosCheck, DosTraits, MatterVizWidget):
+class DosWidget(DosInputs, DosTraits, MatterVizWidget):
     """MatterViz widget for visualizing electronic and phonon density of states.
 
     Accepts pymatgen Dos, CompleteDos (e.g. ``Vasprun(...).complete_dos``),
@@ -49,11 +54,5 @@ class DosWidget(StackedDosCheck, DosTraits, MatterVizWidget):
         Several DOS curves overlaid, smeared:
         >>> widget = mv.dos({"DFT": dos, "ML": dos}, sigma=0.05)
     """
-
-    # Gaussian smearing width in the data unit: THz for phonon DOS (pymatgen PhononDos
-    # frequencies), eV for electronic DOS. matterviz reads sigma in the data unit
-    # whatever frequency unit the plot displays.
-    sigma = optional_trait(tl.Float, min=0.0)
-    doses = normalized_trait(lambda value: _to_dict(value, "DOS"))
 
     _positional_traits = ("doses",)

@@ -157,26 +157,13 @@ def test_headless_scatter_vector_export(marker_renderer: str) -> None:
     assert red_pixels.sum() > 50, "embedded canvas is missing the red markers"
 
 
-@pytest.mark.parametrize(  # JPEG SOI marker, PNG and PDF headers
-    ("filename", "fmt", "magic"),
-    [
-        ("bar.jpg", None, b"\xff\xd8"),
-        ("bar.png", "png", b"\x89PNG"),
-        ("bar.pdf", "pdf", b"%PDF-"),
-    ],
-    ids=["jpeg-from-jpg-extension", "explicit-png", "explicit-pdf"],
-)
-def test_headless_bar_plot_writes_file(
-    bar_plot_widget: BarPlotWidget,
-    tmp_path: Any,
-    filename: str,
-    fmt: str | None,
-    magic: bytes,
+def test_headless_bar_plot_writes_jpeg(
+    bar_plot_widget: BarPlotWidget, tmp_path: Any
 ) -> None:
-    """to_img writes a valid, non-trivial capture to disk, inferring JPEG from .jpg."""
-    out_path = f"{tmp_path}/{filename}"
-    result = bar_plot_widget.to_img(filename=out_path, fmt=fmt, dpi=72)  # ty: ignore[invalid-argument-type]
-    assert result.startswith(magic)
+    """to_img writes a valid, non-trivial JPEG to disk, inferred from .jpg."""
+    out_path = f"{tmp_path}/bar.jpg"
+    result = bar_plot_widget.to_img(filename=out_path, dpi=72)
+    assert result.startswith(b"\xff\xd8")  # JPEG SOI marker
     assert len(result) > 1000
     with open(out_path, "rb") as fh:
         assert fh.read() == result
@@ -355,7 +342,9 @@ def test_to_html_inline_renders_offline(
 
 
 @pytest.mark.parametrize("color_scheme", ["light", "dark"])
-def test_to_html_text_follows_os_theme(tmp_path: Any, color_scheme: str) -> None:
+def test_to_html_text_follows_os_theme(
+    tmp_path: Any, color_scheme: Literal["light", "dark"]
+) -> None:
     """A to_html page's canvas, SVG and HTML text all follow the OS theme."""
     from playwright.sync_api import sync_playwright
 

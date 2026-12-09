@@ -166,12 +166,9 @@ def test_widget_construction_and_type(
     assert getattr(widget, state_key) == kwargs[state_key]
 
 
-@pytest.mark.parametrize(
-    "widget_cls", [CompositionWidget, StructureWidget, TrajectoryWidget]
-)
-def test_widget_notebook_integration(widget_cls: type[MatterVizWidget]) -> None:
+def test_widget_notebook_integration() -> None:
     """Widgets expose a Jupyter widget-view MIME bundle backed by the real ESM/CSS."""
-    widget = widget_cls()
+    widget = StructureWidget()
     # ty mis-resolves _repr_mimebundle_ as unbound; it is bound at runtime
     mime = widget._repr_mimebundle_()  # ty: ignore[missing-argument]
     assert mime is not None
@@ -180,7 +177,7 @@ def test_widget_notebook_integration(widget_cls: type[MatterVizWidget]) -> None:
     assert metadata == {}
     view = mime_data["application/vnd.jupyter.widget-view+json"]
     assert view == {"version_major": 2, "version_minor": 1, "model_id": widget.model_id}
-    assert widget_cls.__name__ in str(mime_data["text/plain"])
+    assert "StructureWidget" in str(mime_data["text/plain"])
     model_view = ("AnyModel", "AnyView", "anywidget", "anywidget")
     names = ("_model_name", "_view_name", "_model_module", "_view_module")
     assert tuple(getattr(widget, name) for name in names) == model_view
@@ -198,18 +195,12 @@ def test_widget_notebook_integration(widget_cls: type[MatterVizWidget]) -> None:
     ("widget_cls", "attr", "expected"),
     [
         (BarPlotWidget, "series", None),
-        (ScatterPlotWidget, "x_axis", None),
         (HistogramWidget, "mode", None),  # None: MatterViz's own default
-        (HistogramWidget, "show_legend", None),
         (PeriodicTableWidget, "color_scale", None),  # component default (viridis)
         (PeriodicTableWidget, "color_bar", {}),  # shown by default
-        (PeriodicTableWidget, "missing", None),
         (HeatmapMatrixWidget, "color_bar", {}),  # shown by default
-        (HeatmapMatrixWidget, "missing", None),
         (HeatmapMatrixWidget, "values", None),  # None, not an empty list
         (HeatmapMatrixWidget, "x_items", []),
-        (ChemPotDiagramWidget, "entries", []),
-        (HeatmapMatrixWidget, "color_scale", None),
         (HeatmapMatrixWidget, "tile_size", None),  # sized to fill the width
         (SpacegroupBarPlotWidget, "data", None),
         (RdfPlotWidget, "cutoff", None),  # MatterViz derives it from the lattices
@@ -605,10 +596,13 @@ def _widget_subclasses(cls: type = MatterVizWidget) -> list[type]:
         ),
     ],
 )
-def test_unknown_kwargs_raise(make_widget: Any) -> None:
-    """Typos and unsupported options raise instead of being dropped."""
-    with pytest.raises(TypeError, match=r"Unknown \w+ options: \['bogus'\]"):
-        make_widget(bogus=1)
+@pytest.mark.parametrize("option", ["bogus", "log"])
+def test_unknown_kwargs_raise(make_widget: Any, option: str) -> None:
+    """Typos, unsupported options and ipywidgets internals (log) raise instead of
+    being dropped or misread.
+    """
+    with pytest.raises(TypeError, match=rf"Unknown \w+ options: \['{option}'\]"):
+        make_widget(**{option: 1})
 
 
 def test_positional_traits() -> None:

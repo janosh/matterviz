@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import lzma
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, get_args
 
 import numpy as np
 import pandas as pd
@@ -19,9 +19,9 @@ import matterviz as mv
 from matterviz import hierarchy
 from matterviz.compositions import count_elements, count_formulas
 from matterviz.data import TEST_FILES
-from matterviz.enums import ElemCountMode
 from matterviz.interop import site_occupancies, structure_composition, structure_dict
 from matterviz.structures import normalize_structures, structure_formula
+from matterviz.typing import ElemCountMode
 from matterviz.widgets import (
     BandsAndDosWidget,
     BrillouinZoneWidget,
@@ -273,7 +273,7 @@ def test_site_environments_chemenv_matches_pymatgen() -> None:
     assert [cn for cn, _ in envs] == [int(sym.split(":")[1]) for sym in expected]
 
 
-@pytest.mark.parametrize("count_mode", list(ElemCountMode))
+@pytest.mark.parametrize("count_mode", get_args(ElemCountMode))
 def test_count_elements_pymatgen_compositions(count_mode: ElemCountMode) -> None:
     """Pymatgen Compositions, charged species included, count like formula strings."""
     pytest.importorskip("pymatgen")

@@ -24,12 +24,6 @@ from matterviz.widgets.base import MatterVizWidget
 _HIST_KEYS, _XY_KEYS = frozenset({"values"}), frozenset({"x", "y", "color_values"})
 _COUNT_KEYS = frozenset({"counts"})
 _TILE_PLOT_MODES = ("markers", "line", "line+markers")
-# matterviz split layouts per heat value count, the first being its default
-SPLIT_LAYOUTS: dict[int, tuple[str, ...]] = {
-    2: ("diagonal",),
-    3: ("horizontal", "vertical"),
-    4: ("quadrant", "triangular"),
-}
 # ElementTile props the table sets per tile, so tile_props can't override them.
 # Mirrors (pinned by tests/vitest/periodic-table/tile-plots.test.ts) the tile_props
 # Omit<...> list in matterviz
@@ -274,13 +268,6 @@ class PeriodicTableWidget(PeriodicTableTraits, MatterVizWidget):
     heatmap_values = tl.Any(allow_none=True).tag(sync=True)
     color_scale = color_scale_trait()
     color_bar = color_bar_trait()
-    # how tiles with 2-4 heat values are split (None: matterviz default per count, see
-    # SPLIT_LAYOUTS); a layout not valid for a tile's count falls back to the default
-    split_layout = tl.Enum(
-        sorted({layout for layouts in SPLIT_LAYOUTS.values() for layout in layouts}),
-        default_value=None,
-        allow_none=True,
-    ).tag(sync=True)
     # Highlighted element symbols. None (default): tile clicks pin their tooltip and
     # inset plot. A list (link_selection sets one): clicks toggle elements in it
     active_elements = optional_trait(tl.List, trait=tl.Unicode())

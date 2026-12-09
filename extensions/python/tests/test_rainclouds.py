@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pytest
+import traitlets as tl
 
 import matterviz as mv
 from matterviz.widgets.box_plot import BoxPlotWidget
@@ -33,8 +34,16 @@ def test_rainclouds_series_and_bandwidth(sample_data: dict[str, np.ndarray]) -> 
         # scipy gaussian_kde(bw_method=0.3) kernel std = 0.3 * sample std (ddof=1)
         assert srs["bandwidth"] == pytest.approx(0.3 * values.std(ddof=1), rel=1e-15)
         assert srs["box_width"] == 0.2
-    # without bw, MatterViz's Silverman rule picks each bandwidth
-    assert all("bandwidth" not in srs for srs in mv.rainclouds(sample_data).series)
+    # kind is caseless like its trait, and None means the default (violins shown)
+    for kind in ("VIOLIN", None):
+        widget = mv.rainclouds(sample_data, bw=0.3, kind=kind)
+        assert all("bandwidth" in srs for srs in widget.series)
+    # without bw or violins, MatterViz's Silverman rule picks each bandwidth
+    for widget in (
+        mv.rainclouds(sample_data),
+        mv.rainclouds(sample_data, bw=0.3, kind="box"),
+    ):
+        assert all("bandwidth" not in srs for srs in widget.series)
 
 
 @pytest.mark.parametrize(
@@ -55,27 +64,22 @@ def test_rainclouds_series_and_bandwidth(sample_data: dict[str, np.ndarray]) -> 
             },
         ),
         ({"orientation": "vertical"}, {"orientation": "vertical"}),
-        (  # user style dicts merge over the alpha/point_size defaults
+        (  # user style dicts merge over the defaults
             {
-                "alpha": 0.4,
                 "violin_style": {"stroke_width": 2},
                 "sample_style": {"radius": 5},
+                "violin_width": 0.5,
             },
             {
-                "violin_style": {"opacity": 0.4, "stroke_width": 2},
+                "violin_style": {"opacity": 0.7, "stroke_width": 2},
                 "sample_style": {"radius": 5, "opacity": 0.5},
+                "violin_width": 0.5,
             },
         ),
-        ({"show_box": False}, {"kind": "violin"}),
-        ({"show_violin": False}, {"kind": "box"}),
-        ({"show_points": False}, {"points": "none", "show_outliers": True}),
+        ({"points": "none"}, {"points": "none", "show_outliers": True}),
         (
-            {"points": "swarm", "side": "negative"},
-            {"points": "swarm", "side": "negative"},
-        ),
-        (
-            {"alpha": 0.4, "point_size": 5, "width_viol": 0.5},
-            {"violin_style": {"opacity": 0.4}, "violin_width": 0.5},
+            {"points": "swarm", "side": "negative", "kind": "box"},
+            {"points": "swarm", "side": "negative", "kind": "box"},
         ),
     ],
 )
@@ -86,8 +90,6 @@ def test_rainclouds_options(
     widget = mv.rainclouds(sample_data, **kwargs)
     for key, val in expected.items():
         assert getattr(widget, key) == val, key
-    if "point_size" in kwargs:
-        assert widget.sample_style["radius"] == kwargs["point_size"]
 
 
 def test_rainclouds_with_dataframe() -> None:
@@ -112,12 +114,7 @@ def test_rainclouds_with_dataframe() -> None:
 @pytest.mark.parametrize(
     ("data", "kwargs", "err", "match"),
     [
-        (
-            {"a": [1, 2]},
-            {"show_violin": False, "show_box": False},
-            ValueError,
-            "show_violin",
-        ),
+        ({"a": [1, 2]}, {"kind": "strip"}, tl.TraitError, "'kind' trait"),
         ({}, {}, ValueError, "at least one dataset"),
         ({"a": []}, {}, ValueError, r"non-empty 1D array, got shape \(0,\)"),
         ({"a": [[1, 2]]}, {}, ValueError, r"non-empty 1D array, got shape \(1, 2\)"),

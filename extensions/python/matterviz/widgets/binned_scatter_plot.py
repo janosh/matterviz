@@ -30,7 +30,6 @@ class BinnedScatterPlotWidget(
     """
 
     selected_point_id = optional_trait(tl.Union, trait_types=[tl.Unicode(), tl.Int()])
-    # "density" (bins) or "points"; the frontend switches it as the user zooms
     color_bar = color_bar_trait()
 
     _positional_traits = ("series",)

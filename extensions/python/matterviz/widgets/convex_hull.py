@@ -35,6 +35,5 @@ class ConvexHullWidget(ConvexHullTraits, MatterVizWidget):
     """
 
     entries = normalized_trait(normalize_convex_hull_entries, tl.List())
-    # Display options
 
     _positional_traits = ("entries",)

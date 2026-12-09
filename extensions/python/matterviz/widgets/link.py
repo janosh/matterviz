@@ -106,7 +106,7 @@ class WidgetLink:
             )
 
         self.widgets = unique_widgets
-        self._structures = None if structures is None else list(structures)
+        self._structures = [] if structures is None else list(structures)
         self._series_idx = series_idx
         self._syncing = False
         self._observers: list[tuple[Any, Any, str]] = []
@@ -126,12 +126,12 @@ class WidgetLink:
         # per periodic table (by id), the elements the last index broadcast showed
         self._shown_elements: dict[int, set[str]] = {}
         if any(isinstance(widget, PeriodicTableWidget) for widget in self.widgets):
-            self._elements = list(map(_element_symbols, self._structures or ()))
+            self._elements = list(map(_element_symbols, self._structures))
             # tile clicks dim scatter points by id, and points without one never dim
             for widget in self.widgets:
+                # binary series envelopes keep point_ids as a JSON field
                 if isinstance(widget, ScatterPlotWidget) and not all(
-                    "point_ids" in entry or "point_ids" in entry.get("arrays", {})
-                    for entry in widget.series or ()
+                    "point_ids" in entry for entry in widget.series or ()
                 ):
                     raise ValueError(
                         "link_selection with a PeriodicTableWidget needs every "
@@ -234,7 +234,7 @@ class WidgetLink:
             widget.selected_point = None if widget._point_error(point) else point
             if self._elements:  # the table now shows this structure, not a filter
                 widget.highlighted_ids = None
-        elif isinstance(widget, StructureWidget) and self._structures is not None:
+        elif isinstance(widget, StructureWidget):
             if 0 <= index < len(self._structures):
                 widget.structure = self._structures[index]
             else:

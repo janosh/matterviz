@@ -95,7 +95,7 @@ def _bundle_sources(bundle: _Bundle) -> tuple[str, str]:
     """``(esm_src, css_src)`` the frontend loads: a custom pair as is, else a
     version's ``_bundle_source`` files, with remote JS swapped for the code-split
     entry (``build/split/``), whose chunks load per component (~1.2 MB for a 2D plot
-    vs ~5.8 MB). Text reads (``_load_bundle``) use the single self-contained file.
+    vs ~5.8 MB). Text reads (``_resolve_assets``) use the single self-contained file.
 
     Raises:
         ValueError: For a version ``_check_version`` rejects.
@@ -107,18 +107,6 @@ def _bundle_sources(bundle: _Bundle) -> tuple[str, str]:
     if _is_url(esm_src):
         esm_src = _cdn_url(bundle, "split/matterviz.js")
     return esm_src, _bundle_source(bundle, "matterviz.css")
-
-
-def _load_bundle(bundle: _Bundle, ext: Literal["js", "css"]) -> str:
-    """Text of a bundle's single-file JS or CSS, cached until configure_assets."""
-    cache = MatterVizWidget._asset_cache
-    if (bundle, ext) not in cache:
-        cache[bundle, ext] = (
-            _read_asset_source(bundle[ext == "css"])
-            if isinstance(bundle, tuple)
-            else fetch_widget_asset(f"matterviz.{ext}", bundle)
-        )
-    return cache[bundle, ext]
 
 
 def _is_url(src: str) -> bool:
@@ -147,14 +135,12 @@ def _in_marimo_runtime() -> bool:
 
 def _marimo_esm_url(esm_text: str) -> str | None:
     """Serve ESM text as a marimo virtual file and return its absolute URL, or None
-    if marimo is absent or lacks virtual files (``js()`` would then inline the
-    ~6 MB bundle as a data URL).
+    if the running marimo lacks virtual files (``js()`` would then inline the ~6 MB
+    bundle as a data URL). Called only once ``_in_marimo_runtime()`` is True.
     """
-    try:
-        from marimo._output.data.data import js  # ty: ignore[import-not-found]
-        from marimo._runtime.context import get_context  # ty: ignore[import-not-found]
-    except ImportError:
-        return None
+    from marimo._output.data.data import js  # ty: ignore[import-not-found]
+    from marimo._runtime.context import get_context  # ty: ignore[import-not-found]
+
     context = get_context()
     if not context.virtual_files_supported:
         return None
@@ -439,7 +425,9 @@ class MatterVizWidget(AnyWidget):
         if twice := sorted(kwargs.keys() & set(names[: len(args)])):
             raise TypeError(f"{cls_name} got {twice} positionally and as keywords")
         kwargs = dict.fromkeys(names) | dict(zip(names, args, strict=False)) | kwargs
-        if unknown := kwargs.keys() - self.trait_names() - {"model_id"}:
+        # log, keys and comm are ipywidgets internals, not options
+        options = set(self.trait_names()) - {"log", "keys", "comm"}
+        if unknown := kwargs.keys() - options - {"model_id"}:
             raise TypeError(f"Unknown {cls_name} options: {sorted(unknown)}")
         cls = MatterVizWidget
         self._bundle = (
@@ -584,14 +572,20 @@ class MatterVizWidget(AnyWidget):
         )  # fmt: skip
 
     def _resolve_assets(self) -> tuple[str, str]:
-        """Return ``(esm_content, css_content)`` of the bundle selected at
-        construction, loading it on first use.
+        """``(esm_content, css_content)`` of the bundle selected at construction,
+        the single-file JS and CSS, loaded on first use and cached per bundle until
+        ``configure_assets``.
         """
         if not self._asset_sources:
-            self._asset_sources = (
-                _load_bundle(self._bundle, "js"),
-                _load_bundle(self._bundle, "css"),
-            )
+            cache, bundle = MatterVizWidget._asset_cache, self._bundle
+            for idx, ext in enumerate(("js", "css")):
+                if (bundle, ext) not in cache:
+                    cache[bundle, ext] = (
+                        _read_asset_source(bundle[idx])
+                        if isinstance(bundle, tuple)
+                        else fetch_widget_asset(f"matterviz.{ext}", bundle)
+                    )
+            self._asset_sources = (cache[bundle, "js"], cache[bundle, "css"])
         return self._asset_sources
 
     def describe(self) -> dict[str, Any]:
@@ -649,8 +643,8 @@ class MatterVizWidget(AnyWidget):
             esm_content, css_content = self._resolve_assets()
         elif _is_url(self._sources[1]):
             css_url = self._sources[1]
-        else:
-            css_content = _load_bundle(self._bundle, "css")
+        else:  # the text loaded at construction, which configure_assets keeps
+            css_content = self._resolve_assets()[1]
 
         report = self.describe()
         html = build_interactive_html(
@@ -727,7 +721,6 @@ def from_json(source: str) -> MatterVizWidget:
         for cls in vars(matterviz.widgets).values()
         if isinstance(cls, type) and issubclass(cls, MatterVizWidget)
     }
-    classes.pop(None, None)  # MatterVizWidget itself
     if (widget_cls := classes.get(widget_type)) is None:
         raise ValueError(f"Unknown {widget_type=}, expected one of {sorted(classes)}")
     # read-only outputs (WulffShapeWidget.wulff_data) are recomputed once rendered

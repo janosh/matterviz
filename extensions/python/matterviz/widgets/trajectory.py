@@ -22,7 +22,6 @@ from matterviz.widgets._normalize import normalize_plot_json
 from matterviz.widgets._schema_traits import TrajectoryTraits
 from matterviz.widgets._traits import (
     JsonInt,
-    StructureVizTraits,
     checked_position,
     clamped_position,
     normalized_trait,
@@ -110,48 +109,15 @@ def _attach_forces(frame: dict[str, Any], frame_idx: int) -> dict[str, Any]:
     return {key: val for key, val in frame.items() if key != "metadata"}
 
 
-def _complete_structure(structure: dict[str, Any]) -> dict[str, Any]:
-    """Fill what matterviz's JSON reader does not default itself: a lattice
-    ``matrix`` from cell parameters, ``{element, occu}`` species from bare symbols,
-    site ``label`` and ``properties``. Schema errors are reported by the renderer.
-    """
-    completed = dict(structure)
-    lattice = structure.get("lattice")
-    cell_params = ("a", "b", "c", "alpha", "beta", "gamma")
-    if (
-        isinstance(lattice, dict)
-        and "matrix" not in lattice
-        and set(cell_params) <= lattice.keys()
-    ):
-        matrix = _lattice_from_parameters(*(float(lattice[key]) for key in cell_params))
-        completed["lattice"] = {**lattice, "matrix": matrix.tolist()}
-    sites = []
-    for site_idx, site in enumerate(structure.get("sites", [])):
-        species = [
-            {"element": specie, "occu": 1.0}
-            if isinstance(specie, str)
-            else {"occu": 1.0, **specie}
-            for specie in site.get("species", [])
-        ]
-        coords = {
-            key: [float(coord) for coord in site[key]]
-            for key in ("abc", "xyz")
-            if key in site
-        }
-        element = species[0].get("element", "X") if species else "X"
-        defaults = {"label": f"{element}{site_idx + 1}", "properties": {}}
-        sites.append({**defaults, **site, **coords, "species": species})
-    return {**completed, "sites": sites}
-
-
 def _complete_frames(trajectory_data: dict[str, Any]) -> dict[str, Any]:
-    """Complete every frame of a ``{"frames": [{"structure", "step"?, ...}]}``
-    dict (structures as dicts or objects); ``step`` (x axis of the property
-    plots) defaults to the frame index.
+    """``{"frames": [{"structure", "step"?, "metadata"?}]}`` with structure objects
+    as dicts and per-atom forces as site vectors (see ``_attach_forces``). MatterViz
+    reads the rest (bare species symbols, default site labels, ``step`` defaulting to
+    the frame index) and reports schema errors itself.
 
     Raises:
         TypeError: If there is no ``frames`` list.
-        ValueError: If a frame is not a dict with a ``structure`` key.
+        ValueError: If there are no frames or one is not a dict with a ``structure``.
     """
     if not isinstance(input_frames := trajectory_data.get("frames"), list | tuple):
         raise TypeError(
@@ -167,40 +133,9 @@ def _complete_frames(trajectory_data: dict[str, Any]) -> dict[str, Any]:
                 f"trajectory frame {frame_idx} must be a structure or a dict with "
                 f"a 'structure' key, got {keys}"
             )
-        structure = frame["structure"]
-        if not isinstance(structure, dict):
-            structure = structure_dict(structure)
-        completed = {
-            **frame,
-            "step": frame.get("step", frame_idx),
-            "structure": _complete_structure(structure),
-        }
-        frames.append(_attach_forces(completed, frame_idx))
+        as_dict = {**frame, "structure": structure_dict(frame["structure"])}
+        frames.append(_attach_forces(as_dict, frame_idx))
     return {**trajectory_data, "frames": frames}
-
-
-def _lattice_from_parameters(
-    a_len: float, b_len: float, c_len: float, alpha: float, beta: float, gamma: float
-) -> np.ndarray:
-    """Lattice matrix (vectors as rows, Å) of cell lengths and angles (degrees) in
-    pymatgen's ``Lattice.from_parameters`` orientation: c along z, a in the xz plane.
-    """
-    alpha_r, beta_r, gamma_r = np.radians([alpha, beta, gamma])
-    cos_gamma_star = (np.cos(alpha_r) * np.cos(beta_r) - np.cos(gamma_r)) / (
-        np.sin(alpha_r) * np.sin(beta_r)
-    )
-    gamma_star = np.arccos(np.clip(cos_gamma_star, -1, 1))
-    return np.array(
-        [
-            [a_len * np.sin(beta_r), 0.0, a_len * np.cos(beta_r)],
-            [
-                -b_len * np.sin(alpha_r) * np.cos(gamma_star),
-                b_len * np.sin(alpha_r) * np.sin(gamma_star),
-                b_len * np.cos(alpha_r),
-            ],
-            [0.0, 0.0, c_len],
-        ]
-    )
 
 
 def _frames_trajectory(
@@ -313,7 +248,7 @@ def _trajectory_payload(trajectory: Any) -> dict[str, Any]:
     return normalize_plot_json(result, "trajectory")
 
 
-class TrajectoryWidget(StructureVizTraits, TrajectoryTraits, MatterVizWidget):
+class TrajectoryWidget(TrajectoryTraits, MatterVizWidget):
     """MatterViz widget for visualizing molecular dynamics and geometry optimization
     trajectories in Python notebooks.
 
@@ -375,15 +310,6 @@ class TrajectoryWidget(StructureVizTraits, TrajectoryTraits, MatterVizWidget):
     # Two-way synced displayed frame, in range of the frames (replacing the trajectory
     # with a shorter one clamps it to the last frame)
     current_step_idx = JsonInt(0).tag(sync=True)
-
-    # Layout
-    layout = tl.CaselessStrEnum(
-        ["auto", "horizontal", "vertical"], default_value="auto"
-    ).tag(sync=True)
-    # Visible panes; "auto" hides visually flat plots. Two-way synced.
-    # Plot pane content, independent of display_mode. Two-way synced.
-    # Data inspector sidebar (frame attributes, per-frame and per-atom tables), closed
-    # by default. Two-way synced, so toggling it in the viewer reads back.
 
     step_labels = optional_trait(tl.Union, trait_types=[tl.Int(), tl.List()])
 

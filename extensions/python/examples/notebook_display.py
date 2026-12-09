@@ -33,22 +33,6 @@ nacl = Structure(Lattice.cubic(4.0), ["Na", "Cl"], [[0, 0, 0], [0.5, 0.5, 0.5]])
 nacl
 
 
-# %% Perovskite structure
-Structure(
-    lattice=Lattice.cubic(4.0338),
-    species=["Ba", "Ti", "O", "O", "O"],
-    coords=[(0, 0, 0), (0.5, 0.5, 0.5), (0.5, 0.5, 0), (0.5, 0, 0.5), (0, 0.5, 0.5)],
-)
-
-
-# %% Layered structure
-Structure(
-    lattice=Lattice.hexagonal(3.16, 12.30),
-    species=["Mo", "S", "S"],
-    coords=[(0, 0, 0.5), (0.333, 0.667, 0.375), (0.333, 0.667, 0.625)],
-)
-
-
 # %% pymatgen phonon objects also auto-render
 with zopen(f"{TEST_FILES}/phonons/mp-2758-Sr4Se4-pbe.json.xz", mode="rt") as file:
     doc = PhononDBDoc.from_dict(json.load(file))  # pymatgen-layout dicts
@@ -61,14 +45,6 @@ bands
 
 # %% Phonon DOS auto-renders
 dos
-
-
-# %% Tetragonal structure
-Structure(
-    Lattice.tetragonal(4.59, 2.96),
-    ["Ti", "O", "O"],
-    [(0, 0, 0), (0.3, 0.3, 0), (0.7, 0.7, 0)],
-)
 
 
 # %% ASE Atoms objects also auto-render

@@ -48,6 +48,11 @@ export interface PrebinnedHistogramSeries extends HistogramSeriesMeta {
 
 export type HistogramSeries = SampledHistogramSeries | PrebinnedHistogramSeries
 
+// 2+ finite, strictly ascending bin edges
+const valid_edges = (edges: readonly number[]): boolean =>
+  edges.length > 1 &&
+  edges.every((edge, idx) => Number.isFinite(edge) && (idx === 0 || edge > edges[idx - 1]))
+
 // Pre-binned series as one sample per bin, its center weighted by its count, plus their shared
 // edges: binned on those edges or a coarsening of them (coarsen_edges), the centers reproduce
 // the counts exactly, so everything downstream (bars, marginals, CDF) takes one path. Sampled
@@ -64,8 +69,7 @@ export function sample_prebinned(series: readonly HistogramSeries[]): {
     throw new Error(`Histogram can't mix pre-binned (edges + counts) and sampled series`)
   }
   const { edges } = first
-  const ascending = edges.every((edge, idx) => idx === 0 || edge > edges[idx - 1])
-  if (edges.length < 2 || !ascending || !edges.every(Number.isFinite)) {
+  if (!valid_edges(edges)) {
     throw new Error(`pre-binned edges must be 2+ finite, strictly ascending numbers`)
   }
   const centers = Float64Array.from(
@@ -357,8 +361,7 @@ function bin_by_edges(
 ): { edges: Float64Array; counts: Uint32Array | Float64Array } {
   const edges = Float64Array.from(bin_edges)
   const last_bin = edges.length - 2
-  const ascending = edges.every((edge, idx) => idx === 0 || edge > edges[idx - 1])
-  if (last_bin < 0 || last_bin >= MAX_BINS || !ascending || !edges.every(Number.isFinite)) {
+  if (last_bin >= MAX_BINS || !valid_edges(bin_edges)) {
     throw new Error(
       `bin_values: edges must be 2 to ${MAX_BINS + 1} finite, strictly ascending numbers, got [${bin_edges.join(`, `)}]`,
     )

@@ -152,22 +152,16 @@
   // lands batches whole and restarts one on a change mid-compute)
   const structure_patterns = new WeakMap<AnyStructure, Map<string, XrdPattern>>()
   const struct_entries = $derived(to_structure_entries(structures))
-  const options_key = $derived(
-    value_key({ wavelength: $state.snapshot(wavelength), radiation }),
-  )
+  const options = $derived({ wavelength: $state.snapshot(wavelength), radiation })
+  const options_key = $derived(value_key(options))
   $effect(() => compute_xrd_pattern_async.mount()) // its idle worker ends with the last plot
   const batch = create_structure_batch(
     () => struct_entries,
     async (structure, signal) => {
-      const [key, by_key] = [options_key, structure_patterns.get(structure) ?? new Map()]
-      const pattern: XrdPattern =
-        by_key.get(key) ??
-        (await structure_xrd_pattern(
-          structure,
-          $state.snapshot(wavelength),
-          radiation,
-          signal,
-        ))
+      const [{ wavelength: probe, radiation: kind }, key] = [options, options_key]
+      const by_key = structure_patterns.get(structure) ?? new Map<string, XrdPattern>()
+      const pattern =
+        by_key.get(key) ?? (await structure_xrd_pattern(structure, probe, kind, signal))
       structure_patterns.set(structure, by_key.set(key, pattern))
       return pattern
     },

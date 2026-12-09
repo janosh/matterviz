@@ -16,7 +16,6 @@ from matterviz import (
     compositions,
     coordination,
     data,
-    enums,
     formula,
     hierarchy,
     interop,

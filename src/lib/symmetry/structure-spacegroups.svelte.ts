@@ -32,6 +32,9 @@ export function structure_spacegroup(
   structure: AnyStructure,
   signal?: AbortSignal,
 ): Promise<number> {
+  // an already-aborted caller never sees an abort event, so it would hold its share forever
+  if (signal?.aborted)
+    return Promise.reject(new DOMException(`This operation was aborted`, `AbortError`))
   let analysis = analyses.get(structure)
   if (!analysis) {
     const controller = new AbortController()

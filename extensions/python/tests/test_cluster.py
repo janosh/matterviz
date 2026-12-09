@@ -21,7 +21,6 @@ from matterviz.cluster import (
     CHEM_SYS_SYMBOLS,
     ClusterScatterPlot,
     ClusterScatterPlot3D,
-    ProjectionMethod,
     magpie_featurize,
     one_hot_encode,
     project_vectors,
@@ -106,7 +105,7 @@ def test_magpie_featurize_matches_matminer() -> None:
 
 
 def test_magpie_featurize() -> None:
-    """Featurize a Series, normalized or not, with and without a feature subset."""
+    """Featurize a Series with and without a feature subset."""
     compositions = pd.Series(["H2O", "CO2", "NaCl", "Fe2O3"])
     raw = magpie_featurize(compositions)
     assert raw.shape == (len(compositions), 22 * 6)  # 6 stats of 22 properties
@@ -117,11 +116,6 @@ def test_magpie_featurize() -> None:
     np.testing.assert_array_equal(subset, raw[:, [3, 131]])
     assert subset[0, 0] == (2 * 1 + 8) / 3
     assert subset[2, 1] == 64
-    result = magpie_featurize(compositions, normalize=True)
-    np.testing.assert_allclose(np.linalg.norm(result, axis=1), 1.0, rtol=1e-14, atol=0)
-    np.testing.assert_allclose(
-        raw / np.linalg.norm(raw, axis=1)[:, None], result, rtol=1e-14, atol=0
-    )
     repeated = magpie_featurize(pd.concat([compositions, compositions[::-1]]))
     np.testing.assert_array_equal(repeated, np.vstack([raw, raw[::-1]]))
     assert magpie_featurize([]).shape == (0, 22 * 6)
@@ -189,13 +183,13 @@ def sample_data() -> np.ndarray:
 )
 def test_project_vectors_methods(
     sample_data: np.ndarray,
-    method: ProjectionMethod,
+    method: str,
     kwargs: dict[str, Any],
     expected_obj_type: type,
     extra_attrs: dict[str, Any],
 ) -> None:
     """Each method returns its fitted projector with the given kwargs set."""
-    if method == ProjectionMethod.umap:
+    if method == "umap":
         pytest.importorskip("umap")
         from umap import UMAP
 
@@ -262,7 +256,7 @@ def test_project_vectors_random_state(sample_data: np.ndarray) -> None:
     from umap import UMAP
 
     (result1, umap_obj1), (result2, umap_obj2), (result3, umap_obj3) = (
-        project_vectors(sample_data, method=ProjectionMethod.umap, random_state=seed)
+        project_vectors(sample_data, method="umap", random_state=seed)
         for seed in (0, 0, 1)
     )
     assert isinstance(umap_obj1, UMAP)
@@ -281,8 +275,8 @@ def test_project_vectors_random_state(sample_data: np.ndarray) -> None:
         (100, {"method": "invalid_method"}, "Unknown projection method="),
         (100, {"n_components": 1}, "n_components must be at least 2"),
         (1, {"n_components": 2}, "Need at least n_components=2 samples, got 1"),
-        (100, {"method": ProjectionMethod.tsne, "n_components": 4}, ""),  # sklearn
-        (3, {"method": ProjectionMethod.umap}, "UMAP needs at least n_components"),
+        (100, {"method": "tsne", "n_components": 4}, ""),  # sklearn
+        (3, {"method": "umap"}, "UMAP needs at least n_components"),
     ],
 )
 def test_project_vectors_invalid_inputs(
@@ -295,10 +289,10 @@ def test_project_vectors_invalid_inputs(
 
 @pytest.mark.parametrize(
     ("method", "expected_attrs"),
-    [(ProjectionMethod.tsne, {"perplexity": 20 / 3}), ("umap", {"n_neighbors": 15})],
+    [("tsne", {"perplexity": 20 / 3}), ("umap", {"n_neighbors": 15})],
 )
 def test_project_vectors_small_dataset(
-    method: ProjectionMethod, expected_attrs: dict[str, float]
+    method: str, expected_attrs: dict[str, float]
 ) -> None:
     """t-SNE adjusts perplexity to small datasets, UMAP keeps default n_neighbors."""
     if method == "umap":
@@ -350,7 +344,7 @@ def test_project_vectors_isomap_two_samples() -> None:
     """Isomap clamps n_neighbors below n_samples for tiny inputs."""
     data = np.random.default_rng(seed=0).normal(size=(2, 4))
     with pytest.warns(UserWarning, match="adjusted to n_neighbors=1"):
-        projected, _ = project_vectors(data, method=ProjectionMethod.isomap)
+        projected, _ = project_vectors(data, method="isomap")
     assert projected.shape == (2, 2)
 
 
@@ -388,9 +382,9 @@ def points(widget: ClusterScatterPlot | ClusterScatterPlot3D) -> pd.DataFrame:
 
 
 @pytest.mark.parametrize("n_components", [2, 3])
-@pytest.mark.parametrize("sort", [True, False, -1, np.int64(-1), np.True_, np.False_])
+@pytest.mark.parametrize("sort", [True, False])
 def test_cluster_compositions_property(
-    df_prop: pd.DataFrame, n_components: int, sort: bool | int
+    df_prop: pd.DataFrame, n_components: int, sort: bool
 ) -> None:
     """Numeric properties color one series of points, matching the PCA projection."""
     widget = mv.cluster_compositions(
@@ -406,7 +400,7 @@ def test_cluster_compositions_property(
     (srs,) = widget.series
     assert widget.embeddings is not None
     expected_coords, _ = project_vectors(
-        widget.embeddings, method=ProjectionMethod.pca, n_components=n_components
+        widget.embeddings, method="pca", n_components=n_components
     )
     df_points = points(widget).loc[df_prop["composition"]]
     for dim, axis in enumerate("xyz"[:n_components]):
@@ -416,7 +410,7 @@ def test_cluster_compositions_property(
     np.testing.assert_array_equal(df_points["property"], df_prop["property"])
     np.testing.assert_array_equal(df_points["color_value"], df_prop["property"])
     if sort:
-        assert srs["color_values"] == sorted(srs["color_values"], reverse=sort < 0)
+        assert srs["color_values"] == sorted(srs["color_values"])
     else:
         assert srs["color_values"] == df_prop["property"].tolist()
     assert widget.color_scale == {"scheme": "interpolateViridis", "type": "linear"}
@@ -431,13 +425,11 @@ def test_cluster_compositions_property(
 
 
 @pytest.mark.parametrize(
-    ("log", "color_scale", "expected_type", "expected_color_values"),
+    ("color_scale", "expected_type", "expected_color_values"),
     [
-        (True, "interpolateViridis", "log", [3.0, 1.0, 4.0, None, 5.0, None]),
-        (False, {"type": "log"}, "log", [3.0, 1.0, 4.0, None, 5.0, None]),
-        (False, {"type": "arcsinh"}, "arcsinh", [3.0, 1.0, 4.0, -2.0, 5.0, 0.0]),
+        ({"type": "log"}, "log", [3.0, 1.0, 4.0, None, 5.0, None]),
+        ({"type": "arcsinh"}, "arcsinh", [3.0, 1.0, 4.0, -2.0, 5.0, 0.0]),
         (
-            False,
             {"type": {"type": "arcsinh", "threshold": 0.1}},
             {"type": "arcsinh", "threshold": 0.1},
             [3.0, 1.0, 4.0, -2.0, 5.0, 0.0],
@@ -446,7 +438,6 @@ def test_cluster_compositions_property(
 )
 def test_color_scale(
     df_prop: pd.DataFrame,
-    log: bool,
     color_scale: ColorScale,
     expected_type: str | dict[str, Any],
     expected_color_values: list[float | None],
@@ -455,7 +446,6 @@ def test_color_scale(
     widget = mv.cluster_compositions(
         df_prop,
         prop_name="property",
-        log=log,
         color_scale=color_scale,
         sort=False,
         **BASE_KWARGS,
@@ -566,9 +556,8 @@ def test_projection_stats(
     [
         ({"n_components": 4}, ValueError, "n_components=4 must be 2 or 3"),
         ({"embedding_method": "invalid_method"}, ValueError, "embedding_method="),
-        ({"embedding_method": None}, ValueError, "embedding_method=None must be in"),
+        ({"embedding_method": None}, ValueError, "embedding_method=None must be"),
         ({"projection": None}, ValueError, "projection=None must be in"),
-        ({"prop_name": "property", "sort": "asc"}, TypeError, "Invalid sort"),
         (
             {"df": pd.DataFrame({"composition": [object(), object()]})},
             TypeError,
@@ -587,29 +576,18 @@ def test_projection_stats(
         ({"show_chem_sys": "size"}, ValueError, "show_chem_sys='size' must be"),
         ({"color_scale": {"type": "sqrt"}}, ValueError, "type 'sqrt' must be"),
         (
-            {"log": True, "color_scale": {"type": "arcsinh"}},
-            ValueError,
-            "type 'arcsinh' must be 'linear', 'log' \\(or omitted with log=True\\)",
-        ),
-        (
             {
                 "df": pd.DataFrame({"composition": ["Fe", "Cu"], "prop": [-1, 0]}),
                 "prop_name": "prop",
-                "log": True,
+                "color_scale": {"type": "log"},
             },
             ValueError,
             "Log color scale needs at least one positive finite value",
         ),
         ({"prop_name": "missing"}, ValueError, "prop_name='missing' not found"),
-        (
-            {"prop_name": "property", "sort": np.sort},
-            ValueError,
-            "sort callable must return a permutation",
-        ),
-        (
-            {"prop_name": "property", "sort": lambda vals: np.argsort(vals)[:1]},
-            ValueError,
-            "sort callable must return a permutation",
+        *(
+            ({"sort": sort}, TypeError, "sort must be a bool")
+            for sort in (-1, "asc", len)
         ),
         (
             {"df": pd.DataFrame({"composition": []})},
@@ -628,14 +606,6 @@ def test_projection_stats(
                 f"2 coordinates per row, got 1 rows like {re.escape(repr(coords))}",
             )
             for coords in ([3], "ab", [1, 2, 3])
-        ),
-        (
-            {
-                "df": pd.DataFrame({"composition": [[0.1, 0.2], [0.3, 0.4]]}),
-                "show_chem_sys": "color",
-            },
-            ValueError,
-            "show_chem_sys='color' needs compositions, but .* holds embeddings",
         ),
     ],
 )
@@ -673,7 +643,9 @@ def test_precomputed_coordinates(df_prop: pd.DataFrame, n_components: int) -> No
 
 
 def test_custom_embedding_and_projection(df_prop: pd.DataFrame) -> None:
-    """Custom callables get their kwargs and label axes by function name."""
+    """Custom callables get their kwargs and label axes by function name; a column
+    of precomputed embeddings is projected as is.
+    """
 
     def my_embed(
         compositions: Sequence[str], scale: float = 1, **_kwargs: Any
@@ -702,6 +674,11 @@ def test_custom_embedding_and_projection(df_prop: pd.DataFrame) -> None:
         df_prop, embedding_method=my_embed, projection=lambda emb, **_: emb[:, :2]
     )
     assert widget.x_axis == {"label": "Component 1"}  # lambdas get a generic label
+    df_prop["emb"] = list(my_embed(df_prop.composition))
+    widget = mv.cluster_compositions(
+        df_prop, embedding_method="emb", projection=my_project
+    )
+    np.testing.assert_array_equal(widget.embeddings, my_embed(df_prop.composition))
 
 
 def test_annotate_points(df_prop: pd.DataFrame) -> None:

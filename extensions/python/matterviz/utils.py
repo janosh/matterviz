@@ -98,9 +98,8 @@ def align_series(*values: Any) -> list[Any]:
 
 def df_to_arrays(df: pd.DataFrame | None, *args: Any, dropna: bool = True) -> list[Any]:
     """Columns of df (rows with NaN in any of them dropped unless not dropna) if df
-    is given, else args
-    as arrays (pandas Series aligned by index, see align_series). A list of column
-    names becomes a ``{col: array}`` dict.
+    is given, else args as arrays (pandas Series aligned by index, see
+    align_series). A list of column names becomes a ``{col: array}`` dict.
 
     Raises:
         TypeError: If df is neither a DataFrame nor None.

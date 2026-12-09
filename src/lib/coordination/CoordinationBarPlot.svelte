@@ -76,21 +76,20 @@
   // file alone.
   const coordination_of = memo_by_identity<ReturnType<typeof compute_coordination_nums>>()
   const given_entries = $derived(to_structure_entries(structures))
-  // Precomputed numbers of a given entry: a lone list belongs to a lone structure
+  // Precomputed numbers of a given entry: a lone list belongs to a lone structure, a record
+  // covers every given one (a gap would mix in strategy-computed numbers). Own keys only: a
+  // structure labelled `constructor` must not get Object's
   const given_nums = (entry: StructureEntry): number[] | undefined => {
     if (!coordination_nums || !given_entries.includes(entry)) return undefined
-    if (!Array.isArray(coordination_nums)) {
-      // a record covers every given structure: a gap would mix in strategy-computed numbers.
-      // Own keys only: a structure labelled `constructor` must not get Object's
-      const nums =
-        Object.hasOwn(coordination_nums, entry.label) && coordination_nums[entry.label]
-      if (!nums) throw new Error(`coordination_nums has no entry for this structure`)
-      return nums
+    const n_given = given_entries.length
+    if (Array.isArray(coordination_nums)) {
+      if (n_given === 1) return coordination_nums
+      throw new Error(`a coordination_nums list needs one structure, got ${n_given}`)
     }
-    if (given_entries.length === 1) return coordination_nums
-    throw new Error(
-      `a coordination_nums list needs one structure, got ${given_entries.length}`,
-    )
+    const nums =
+      Object.hasOwn(coordination_nums, entry.label) && coordination_nums[entry.label]
+    if (!nums) throw new Error(`coordination_nums has no entry for this structure`)
+    return nums
   }
   const computed = $derived.by(() => {
     const result = compute_structure_entries(
@@ -104,18 +103,16 @@
       },
     )
     // record keys naming no structure would otherwise be dropped silently
-    const labels = new Set(given_entries.map((entry) => entry.label))
-    const unmatched = Array.isArray(coordination_nums)
+    const unknown = Array.isArray(coordination_nums)
       ? []
-      : Object.keys(coordination_nums ?? {}).filter((label) => !labels.has(label))
-    const unmatched_msg =
-      unmatched.length > 0
-        ? `coordination_nums for unknown structures: ${unmatched.join(`, `)}`
-        : undefined
-    return {
-      ...result,
-      error: [result.error, unmatched_msg].filter(Boolean).join(`; `) || undefined,
-    }
+      : Object.keys(coordination_nums ?? {}).filter(
+          (label) => !given_entries.some((entry) => entry.label === label),
+        )
+    const errors = [
+      result.error,
+      unknown.length && `coordination_nums for unknown structures: ${unknown.join(`, `)}`,
+    ]
+    return { ...result, error: errors.filter(Boolean).join(`; `) || undefined }
   })
   $effect(() => {
     error_msg = computed.error

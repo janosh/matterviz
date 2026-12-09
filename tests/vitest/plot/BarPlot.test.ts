@@ -184,6 +184,13 @@ describe(`BarPlot`, () => {
     second.abort()
     await expect(dropped).rejects.toThrow(`aborted`)
     expect(await structure_spacegroup(rbcl)).toBe(225) // started anew
+    // a caller aborted before it asks takes no share, so a later abort still drops the work
+    const cscl = make_rocksalt(6.9, `Cs`)
+    await expect(structure_spacegroup(cscl, AbortSignal.abort())).rejects.toThrow(`aborted`)
+    const late = new AbortController()
+    const late_dropped = structure_spacegroup(cscl, late.signal)
+    late.abort()
+    await expect(late_dropped).rejects.toThrow(`aborted`)
     // a lattice without pbc (old pymatgen JSON) is named, not a TypeError
     const no_pbc = make_rocksalt()
     no_pbc.lattice = { ...no_pbc.lattice, pbc: undefined as never }

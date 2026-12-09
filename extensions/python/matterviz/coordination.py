@@ -6,7 +6,6 @@ import math
 from numbers import Real
 from typing import TYPE_CHECKING, Any, Literal, get_args
 
-from matterviz.enums import LabelEnum
 from matterviz.interop import check_periodic, has_class
 from matterviz.structures import normalize_structures
 from matterviz.utils import str_labels
@@ -37,21 +36,16 @@ type _Structures = (
 )
 
 
-class CnSplitMode(LabelEnum):
-    """How to split coordination number histograms into bar series. Values match
-    MatterViz's CoordinationBarPlot ``split_mode``.
-    """
-
-    none = "none", "All sites"
-    by_element = "by_element", "By element"
-    by_structure = "by_structure", "By structure"
+# how to split coordination number histograms into bar series, as MatterViz's
+# CoordinationBarPlot split_mode
+CnSplitMode = Literal["none", "by_element", "by_structure"]
 
 
 def coordination_bar_plot(
     structures: _Structures,
     *,
     strategy: CnStrategy | Any = "electroneg_ratio",
-    split_mode: CnSplitMode | str = CnSplitMode.by_element,
+    split_mode: CnSplitMode = "by_element",
     element_colors: Mapping[str, str] | None = None,
     annotate_bars: bool = False,
     **kwargs: Any,
@@ -69,7 +63,8 @@ def coordination_bar_plot(
         strategy (str | float | NearNeighbors): ``"electroneg_ratio"`` (default),
             ``"explicit_only"``, ``"pair_cutoffs"``, a cutoff radius in Å counting
             every neighbor within it, or a pymatgen NearNeighbors instance.
-        split_mode (CnSplitMode | str): Which bar series to draw:
+        split_mode ("by_element" | "by_structure" | "none"): Which bar series to
+            draw:
             "by_element": one series per element, summed over all structures.
             "by_structure": one series per structure.
             "none": one series holding all sites of all structures.
@@ -90,10 +85,9 @@ def coordination_bar_plot(
         TypeError: For strategies of other types, or non-periodic structures with a
             NearNeighbors strategy.
     """
-    split_mode = CnSplitMode(split_mode)
-    if annotate_bars and split_mode != CnSplitMode.by_element:
+    if annotate_bars and split_mode != "by_element":
         raise ValueError(
-            f"annotate_bars needs split_mode='by_element', got {split_mode.value!r}"
+            f"annotate_bars needs split_mode='by_element', got {split_mode!r}"
         )
     is_near_neighbors = has_class(strategy, *_NEAR_NEIGHBORS)
     is_cutoff = isinstance(strategy, Real) and not isinstance(strategy, bool)
@@ -122,7 +116,7 @@ def coordination_bar_plot(
         kwargs = {"strategy": strategy} | kwargs
     return CoordinationBarPlotWidget(
         labeled,
-        split_mode=split_mode.value,
+        split_mode=split_mode,
         element_colors=element_colors,
         annotate_bars=annotate_bars,
         **kwargs,

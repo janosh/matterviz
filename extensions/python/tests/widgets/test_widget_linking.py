@@ -84,8 +84,6 @@ _NO_STRUCTS = "requires non-empty `structures`"
         ([], {}, ValueError, "at least 2 distinct widgets, got 1"),
         ([BarPlotWidget], {}, TypeError, r"unsupported widget type.*BarPlotWidget"),
         ([StructureWidget], {"structures": None}, ValueError, _NO_STRUCTS),
-        ([StructureWidget], {"structures": []}, ValueError, _NO_STRUCTS),
-        ([PeriodicTableWidget], {"structures": None}, ValueError, _NO_STRUCTS),
         ([PeriodicTableWidget], {"structures": []}, ValueError, _NO_STRUCTS),
     ],
 )

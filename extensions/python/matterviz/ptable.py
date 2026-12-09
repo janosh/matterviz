@@ -10,11 +10,9 @@ import pandas as pd
 from pandas.api.types import is_numeric_dtype
 
 from matterviz.compositions import count_elements
-from matterviz.enums import ElemCountMode
 from matterviz.formula import ELEMENTS
 from matterviz.utils import check_unique_labels
 from matterviz.widgets.periodic_table import (
-    SPLIT_LAYOUTS,
     PeriodicTableWidget,
     float_array,
     nullable_floats,
@@ -22,7 +20,7 @@ from matterviz.widgets.periodic_table import (
 
 
 if TYPE_CHECKING:
-    from matterviz.typing import ElemCountModeLike, ElemValues
+    from matterviz.typing import ElemCountMode, ElemValues
 
 
 type ColorScale = str | dict[str, Any]
@@ -58,47 +56,10 @@ def _tile_labels(
     return {sym: str(text) for sym, text in texts.items() if text not in (None, "")}
 
 
-def _resolve_range(
-    name: str,
-    axis_range: tuple[float | None, float | None],
-    arrays: Sequence[np.ndarray[Any, Any]],
-) -> list[float]:
-    """Fill the None ends of a tile plot axis range from the finite data.
-
-    Mirrors matterviz resolve_range (src/lib/periodic-table/tile-plots.ts): the data
-    extent is padded by 0.5 when all values are equal and is [0, 1] without data.
-    Resolving here raises in Python instead of deferring a one-sided range that
-    ends up lo >= hi to a frontend error.
-
-    Raises:
-        ValueError: If the resolved range isn't finite with lo < hi.
-    """
-    if len(axis_range) != 2:
-        raise ValueError(f"{name} must be (lo, hi), got {axis_range!r}")
-    finite = [arr[np.isfinite(arr)] for arr in arrays]
-    finite = [arr for arr in finite if arr.size]
-    if finite:
-        data_lo = float(min(arr.min() for arr in finite))
-        data_hi = float(max(arr.max() for arr in finite))
-        if data_lo == data_hi:
-            data_lo, data_hi = data_lo - 0.5, data_hi + 0.5
-    else:
-        data_lo, data_hi = 0.0, 1.0
-    lo, hi = axis_range
-    lo = data_lo if lo is None else lo
-    hi = data_hi if hi is None else hi
-    if not (np.isfinite(lo) and np.isfinite(hi) and lo < hi):
-        raise ValueError(
-            f"{name}={axis_range} resolves to [{lo}, {hi}] with None ends taken from "
-            f"the data range [{data_lo}, {data_hi}], need finite lo < hi"
-        )
-    return [lo, hi]
-
-
 def ptable_heatmap(
     values: ElemValues,
     *,
-    count_mode: ElemCountModeLike = ElemCountMode.composition,
+    count_mode: ElemCountMode = "composition",
     exclude_elements: str | Sequence[str] = (),
     fill_value: float | None = None,
     heat_mode: Literal["value", "fraction", "percent"] = "value",
@@ -205,7 +166,6 @@ def ptable_heatmap(
 def ptable_heatmap_splits(
     data: pd.DataFrame | pd.Series | Mapping[str, XYArray],
     *,
-    split_layout: str | None = None,
     color_scale: ColorScale = "interpolateViridis",
     **kwargs: Any,
 ) -> PeriodicTableWidget:
@@ -218,14 +178,11 @@ def ptable_heatmap_splits(
             element symbols to 2-4 values each, e.g. {"Fe": [1, 2], "Co": [3, 4]}.
             For a DataFrame, the index holds element symbols and each column is a
             segment. NaN/±inf segments are left uncolored.
-        split_layout (str | None): How tiles are split, by number of values:
-            2 "diagonal" (top-left, bottom-right), 3 "horizontal" (strips top to
-            bottom) or "vertical" (left to right), 4 "quadrant" (reading order) or
-            "triangular" (top, right, bottom, left). Defaults to None, the first
-            layout listed for the count.
         color_scale (str | dict): matterviz ColorScale, see ``ptable_heatmap``.
             Defaults to "interpolateViridis".
-        **kwargs: Passed to PeriodicTableWidget, e.g. color_bar=dict(title="..."),
+        **kwargs: Passed to PeriodicTableWidget, e.g. split_layout (2 values:
+            "diagonal"; 3: "horizontal" or "vertical"; 4: "quadrant" or
+            "triangular"; default the first for the count), color_bar=dict(title=...),
             missing=dict(color="#eee") or tile_props=dict(float_fmt=".2f") to
             format value labels (d3-format spec).
 
@@ -233,9 +190,8 @@ def ptable_heatmap_splits(
         PeriodicTableWidget: Interactive periodic table with split tiles.
 
     Raises:
-        ValueError: If data is empty, has keys that aren't element symbols, not
-            all elements have the same number (2, 3 or 4) of values, or
-            split_layout doesn't support that number.
+        ValueError: If data is empty, has keys that aren't element symbols, or
+            not all elements have the same number (2, 3 or 4) of values.
     """
     check_unique_labels(
         data.index if isinstance(data, pd.DataFrame) else data, "element keys"
@@ -256,14 +212,8 @@ def ptable_heatmap_splits(
     for symbol, values in heatmap_values.items():
         if len(values) != n_splits:
             raise ValueError(f"{symbol}: got {len(values)} values, expected {n_splits}")
-    if split_layout not in (None, *SPLIT_LAYOUTS[n_splits]):
-        raise ValueError(
-            f"{split_layout=} invalid for {n_splits} values per element, use one of "
-            f"{SPLIT_LAYOUTS[n_splits]}"
-        )
     return PeriodicTableWidget(
         heatmap_values=heatmap_values,
-        split_layout=split_layout,
         color_scale=color_scale,
         **kwargs,
     )
@@ -294,9 +244,9 @@ def ptable_hists(
             values are skipped.
         bins (int): Number of bins (1-1000). Defaults to 20.
         x_range (tuple[float | None, float | None]): Range binned for all tiles,
-            values outside it are dropped. A None end is filled from the finite data
-            (padded by 0.5 if all values are equal). Defaults to None (min to max
-            of all values).
+            values outside it are dropped. MatterViz fills a None end from the finite
+            data (padded by 0.5 if all values are equal). Defaults to None (min to
+            max of all values).
         log_y (bool): Bar heights on a log(1 + count) scale. Defaults to False.
         color_scale (str | dict | None): matterviz ColorScale coloring bars by bin
             position, shown in a color bar. None draws bars in the text color
@@ -311,10 +261,10 @@ def ptable_hists(
         PeriodicTableWidget: Interactive periodic table of histograms.
 
     Raises:
-        ValueError: For values that aren't 1D numeric arrays or an x_range that
-            resolves to lo >= hi.
+        ValueError: For values that aren't 1D numeric arrays.
         TraitError: For keys that aren't element symbols, bins outside [1, 1000],
-            an invalid color_scale, or numeric heatmap_values beside a color_scale.
+            an x_range that isn't [lo, hi] with lo < hi, an invalid color_scale, or
+            numeric heatmap_values beside a color_scale.
     """
     check_unique_labels(
         data.columns if isinstance(data, pd.DataFrame) else data, "element keys"
@@ -326,8 +276,9 @@ def ptable_hists(
         ]
         for symbol, vals in columns.items()
     }
-    lo, hi = _resolve_range("x_range", x_range or (None, None), [*elem_values.values()])
-    config: dict[str, Any] = {"bins": bins, "log_y": log_y, "x_range": [lo, hi]}
+    config: dict[str, Any] = {"bins": bins, "log_y": log_y}
+    if x_range is not None:
+        config["x_range"] = list(x_range)
     if color_scale is not None:
         config["color_scale"] = color_scale
     return PeriodicTableWidget(
@@ -367,7 +318,7 @@ def ptable_scatter(
             through them or both. Defaults to "markers".
         x_range (tuple[float | None, float | None]): x range shared by all tiles,
             a None end fits the data (as in ptable_hists). Points outside are
-            dropped. Defaults to None.
+            dropped. Defaults to None (the data range).
         y_range (tuple[float | None, float | None]): Like x_range for y.
         color_scale (str | dict): matterviz ColorScale for color_values. Defaults
             to "interpolateViridis".
@@ -382,11 +333,11 @@ def ptable_scatter(
         PeriodicTableWidget: Interactive periodic table of scatter/line plots.
 
     Raises:
-        ValueError: For series that aren't 2- or 3-tuples or ranges that resolve
-            to lo >= hi.
+        ValueError: For series that aren't 2- or 3-tuples.
         TraitError: For keys that aren't element symbols, non-numeric or non-1D
-            arrays, arrays of differing lengths, an unknown mode, an invalid
-            color_scale, or numeric heatmap_values beside color_values.
+            arrays, arrays of differing lengths, an unknown mode, ranges that aren't
+            [lo, hi] with lo < hi, an invalid color_scale, or numeric heatmap_values
+            beside color_values.
     """
     series_names = sorted(  # key=str: names may mix types, e.g. 1 and "a"
         {name for elem in data.values() if isinstance(elem, Mapping) for name in elem},
@@ -432,12 +383,8 @@ def ptable_scatter(
     if any("color_values" in series for series in all_series):
         config["color_scale"] = color_scale
     for key, axis_range in (("x_range", x_range), ("y_range", y_range)):
-        if axis_range is None:
-            continue  # matterviz fits the data
-        coords = [  # non-numeric arrays raise, _resolve_range skips non-finite
-            float_array(srs[key[0]], f"ptable_scatter: {key}") for srs in all_series
-        ]
-        config[key] = _resolve_range(key, axis_range, coords)
+        if axis_range is not None:  # else matterviz fits the data
+            config[key] = list(axis_range)
     if color is not None:
         config["color"] = color
     return PeriodicTableWidget(

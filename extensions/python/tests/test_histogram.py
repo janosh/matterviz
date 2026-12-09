@@ -120,9 +120,8 @@ def test_elements_hist(
     widget = elements_hist(
         ["Fe2O3", "LiFePO4"],
         bar_width=0.5,
-        opacity=0.9,
         y_axis={"format": "d"},
-        bar={"stroke_width": 3},
+        bar={"stroke_width": 3, "opacity": 0.9},
         **kwargs,
     )
     assert isinstance(widget, BarPlotWidget)

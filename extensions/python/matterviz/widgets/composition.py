@@ -46,6 +46,5 @@ class CompositionWidget(CompositionTraits, MatterVizWidget):
     _unread_base_traits = frozenset({"show_controls"})
 
     composition = normalized_trait(_composition_dict)  # on every assignment
-    # Visualization options
 
     _positional_traits = ("composition",)

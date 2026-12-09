@@ -8,10 +8,12 @@ from typing import Any
 
 import numpy as np
 
+from matterviz.formula import ELEMENTS
 from matterviz.widgets._normalize import normalize_plot_json
 
 
 BINARY_FORMAT = "matterviz-binary-v1"
+_ATOMIC_NUMBERS = {symbol: number for number, symbol in enumerate(ELEMENTS, start=1)}
 
 
 def is_binary_envelope(value: Any, kind: str) -> bool:
@@ -171,8 +173,8 @@ def volume_envelope(values: Any, **fields: Any) -> dict[str, Any]:
     """
     name = f"volume {fields.get('id')!r} values"
     values = np.asarray(values)
-    if values.dtype.kind not in "iuf":  # Numeric strings and boolean masks.
-        values = values.astype(float)
+    if values.dtype.kind == "b":  # boolean masks as 0/1
+        values = values.astype(np.float32)
     grid = binary_array(values, "float32", name=name, shape=(None, None, None))
     return {
         "format": BINARY_FORMAT,
@@ -223,9 +225,11 @@ def _atomic_number(site: Mapping[str, Any]) -> int | None:
     """Atomic number of an ordered site with an undecorated species (no oxidation
     state or spin) and the default label, else None.
     """
-    from matterviz.formula import ELEMENTS
-
-    species = site.get("species") or [{}]
+    # bare-string species (e.g. "Si") are plain elements
+    species = [
+        {"element": spec} if isinstance(spec, str) else spec
+        for spec in site.get("species") or [{}]
+    ]
     element = species[0].get("element")
     plain = (
         len(species) == 1
@@ -233,7 +237,7 @@ def _atomic_number(site: Mapping[str, Any]) -> int | None:
         and species[0].get("occu", 1) == 1
         and site.get("label", element) == element
     )
-    return ELEMENTS.index(element) + 1 if plain and element in ELEMENTS else None
+    return _ATOMIC_NUMBERS.get(element) if plain and isinstance(element, str) else None
 
 
 def site_vectors(columns: Mapping[str, Any], n_sites: int) -> dict[str, Any] | None:
@@ -258,7 +262,7 @@ def _site_arrays(struct: Mapping[str, Any]) -> dict[str, Any] | None:
     3-vector properties of a structure dict, or None for what only JSON holds:
     disordered sites, decorated species (oxidation states, spins), custom site
     labels, non-vector site properties, no sites, a net charge, a non-default spin
-    multiplicity or a lattice without a matrix (completed or reported in JS).
+    multiplicity or a lattice without a matrix (reported in JS).
     """
     lattice = struct.get("lattice")
     if lattice is not None and "matrix" not in lattice:

@@ -10,7 +10,6 @@ import numpy as np
 import pandas as pd
 
 from matterviz.compositions import count_elements
-from matterviz.enums import ElemCountMode
 from matterviz.utils import str_labels
 from matterviz.widgets._normalize import with_defaults
 from matterviz.widgets.bar_plot import BarPlotWidget, bar_axis_defaults
@@ -23,23 +22,22 @@ from matterviz.widgets.histogram import (
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
     from typing import Any, Literal
 
     from numpy.typing import ArrayLike
 
-    from matterviz.typing import ElemCountModeLike, ElemValues
+    from matterviz.typing import ElemCountMode, ElemValues
 
 
 def elements_hist(
     values: ElemValues,
     *,
-    count_mode: ElemCountModeLike = ElemCountMode.composition,
+    count_mode: ElemCountMode = "composition",
     log_y: bool = False,
     max_elements: int | None = None,
     show_values: Literal["percent", "count"] | None = "percent",
     bar_width: float = 0.7,
-    opacity: float = 0.8,
     **kwargs: Any,
 ) -> BarPlotWidget:
     """Bar chart of element occurrence counts, sorted from most to least common.
@@ -57,9 +55,9 @@ def elements_hist(
             their share of the total count (incl. elements dropped by max_elements),
             "count" with the count, None hides labels.
         bar_width (float): Width of bars as fraction of available space. Default = 0.7.
-        opacity (float): Bar opacity between 0 and 1. Default = 0.8.
         **kwargs: BarPlotWidget traits, e.g. ``x_axis``, ``y_axis``, ``bar`` (merged
-            over the defaults set here), ``orientation``, ``style``.
+            over the defaults: opacity 0.8, black stroke of width 1),
+            ``orientation``, ``style``.
 
     Returns:
         BarPlotWidget: one bar per element.
@@ -98,7 +96,7 @@ def elements_hist(
 
     count_axis = {"label": "Element Count", "scale_type": "log" if log_y else "linear"}
     axes = bar_axis_defaults(kwargs, category={"label": "Element"}, value=count_axis)
-    bar_style = {"opacity": opacity, "stroke_width": 1, "stroke_color": "black"}
+    bar_style = {"opacity": 0.8, "stroke_width": 1, "stroke_color": "black"}
     defaults = axes | {"bar": bar_style, "show_legend": False}
     return BarPlotWidget([series], **with_defaults(defaults, kwargs))
 
@@ -167,10 +165,9 @@ def _distributions(
     values: ArrayLike | pd.Series | pd.DataFrame | Mapping[Any, ArrayLike],
     x: str | None,
     color: str | None,
-    sort_groups: Callable[[list[Any]], list[Any]] | None,
 ) -> tuple[Any, dict[str, np.ndarray]]:
     """The x axis title and the finite 1D float arrays to bin, keyed by legend label,
-    as ``histogram`` documents its values, x, color and sort_groups.
+    as ``histogram`` documents its values, x and color.
     """
     if isinstance(values, pd.DataFrame):
         if x is None:
@@ -191,15 +188,6 @@ def _distributions(
         name = getattr(values, "name", None)
         x_axis_title = "Value" if name is None else name
         data = values if isinstance(values, Mapping) else {x_axis_title: values}
-    if sort_groups is not None:
-        keys = list(data)
-        sorted_keys = list(sort_groups(keys))
-        # dict keys are unique, so equal length and key set means a permutation
-        if len(sorted_keys) != len(keys) or set(sorted_keys) != set(keys):
-            raise ValueError(
-                f"sort_groups must return a reordering of {keys}, got {sorted_keys}"
-            )
-        data = {key: data[key] for key in sorted_keys}
     data_arrays = {
         label: np.asarray(vals, dtype=float) for label, vals in str_labels(data).items()
     }
@@ -225,7 +213,6 @@ def histogram(
     *,
     x: str | None = None,
     color: str | None = None,
-    sort_groups: Callable[[list[Any]], list[Any]] | None = None,
     bins: int | Sequence[float] | str = "auto",
     x_range: tuple[float | None, float | None] | None = None,
     density: bool = False,
@@ -247,10 +234,6 @@ def histogram(
         x (str, optional): DataFrame column to bin.
         color (str, optional): DataFrame column to split into one distribution per
             value, in order of first appearance.
-        sort_groups (Callable[[list], list], optional): Reorders the distributions
-            (legend and draw order): takes the list of group keys (``color`` column
-            values or dict keys, in given order) and returns them reordered, e.g.
-            ``sorted`` or ``lambda keys: keys[::-1]``. Defaults to None (keep order).
         bins (int | sequence | str, optional): Number of bins (1 to ``MAX_BINS``), a
             NumPy binning rule like "fd" resolved to its bin count, or ascending bin
             edges (positive on a log x axis). Defaults to
@@ -270,12 +253,11 @@ def histogram(
     Raises:
         ValueError: For empty or non-finite values, labels sharing a string form
             (1 and "1"), a DataFrame without ``x``, an x_range resolving to
-            lo > hi, sort_groups not returning a reordering of the group keys, a bin
-            count out of range, or invalid bin edges.
+            lo > hi, a bin count out of range, or invalid bin edges.
         TypeError: If x or color name columns but values is no DataFrame, or bins
             is a bool.
     """
-    x_axis_title, data_arrays = _distributions(values, x, color, sort_groups)
+    x_axis_title, data_arrays = _distributions(values, x, color)
     if isinstance(bins, bool):
         raise TypeError(f"bins must be a count, rule or edges, got {bins!r}")
     if isinstance(bins, Integral):  # NumPy ints too

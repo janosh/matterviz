@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, get_args
 
 import numpy as np
 import pytest
@@ -107,8 +107,8 @@ def test_coordination_structure_inputs() -> None:
     assert widget.structures == {"1": struct}
     assert widget.strategy == "explicit_only"
     assert widget.mode is None  # the component's default (grouped)
-    for split_mode in CnSplitMode:  # matterviz and MatterViz share split mode names
-        widget.split_mode = split_mode.value
+    for split_mode in get_args(CnSplitMode):  # matterviz and MatterViz share names
+        widget.split_mode = split_mode
     with pytest.raises(tl.TraitError, match="'split_mode' trait"):
         widget.split_mode = "by_structure_and_element"
     pmg_struct = pytest.importorskip("pymatgen.core").Structure.from_dict(struct)

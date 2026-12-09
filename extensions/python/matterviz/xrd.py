@@ -69,16 +69,16 @@ def xrd_plot(
     Returns:
         XrdWidget: The MatterViz XRD plot.
     """
+    if radiation in ("neutron", "electron") and wavelength is None:
+        raise ValueError(f"{radiation=} needs a wavelength (Å), it has no default")
+    if isinstance(patterns, list | tuple):  # sequences hold structures only
+        patterns = normalize_structures(patterns)
     # a pattern dict (x/y keys holding arrays) is one pattern; labels named x and y
     # hold pattern objects
     is_pattern_dict = isinstance(patterns, Mapping) and (
         {"x", "y"} <= patterns.keys()
         and isinstance(patterns["x"], list | tuple | np.ndarray | pd.Series)
     )
-    if radiation in ("neutron", "electron") and wavelength is None:
-        raise ValueError(f"{radiation=} needs a wavelength (Å), it has no default")
-    if isinstance(patterns, list | tuple):  # sequences hold structures only
-        patterns = normalize_structures(patterns)
     is_single = (
         is_structure_like(patterns)
         or is_pattern_dict
@@ -87,12 +87,10 @@ def xrd_plot(
     labeled = str_labels({"XRD Pattern": patterns} if is_single else patterns)
     if not labeled:
         raise ValueError("patterns must not be empty")
-    structures = {
-        label: val for label, val in labeled.items() if is_structure_like(val)
-    }
-    given: dict[str, dict[str, Any]] = {}
+    structures, given = {}, {}
     for label, value in labeled.items():
-        if label in structures:
+        if is_structure_like(value):
+            structures[label] = value
             continue
         expected = (
             f"{label!r}: expected a structure (pymatgen, ASE, phonopy, structure "
@@ -107,13 +105,14 @@ def xrd_plot(
         intensities = np.asarray(pattern["y"], dtype=float)
         if len(intensities) == 0:
             raise ValueError(f"No intensities found in the diffraction pattern {label}")
-        if not np.isfinite(intensities).all() or np.any(intensities < 0):
+        if not (np.isfinite(intensities) & (intensities >= 0)).all():
             raise ValueError(
                 f"Intensities for {label!r} must be finite and non-negative"
             )
         given[label] = pattern
-    has_peak = any(np.any(np.asarray(pat["y"]) > 0) for pat in given.values())
-    if not structures and not has_peak:
+    if not structures and not any(
+        np.any(np.asarray(pat["y"]) > 0) for pat in given.values()
+    ):
         raise ValueError("At least one diffraction intensity must be positive")
     if is_single:  # one unlabeled pattern or structure
         given_patterns = next(iter(given.values()), None)

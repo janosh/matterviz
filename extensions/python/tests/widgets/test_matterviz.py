@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import builtins
-import functools
 import io
 import os
 import urllib.request
@@ -26,7 +25,7 @@ from matterviz.widgets.base import (
 
 if TYPE_CHECKING:
     import types
-    from collections.abc import Callable, Generator
+    from collections.abc import Generator
     from pathlib import Path
 
 DOTTED_PATH = "matterviz.widgets.base"
@@ -289,7 +288,9 @@ def test_local_bundle_survives_reconfiguration(
     widget.current_step_idx = 1
     html = widget.to_html()
     assert "const esm_url = URL.createObjectURL" in html
-    assert "/* local css */" in html
+    # a referenced bundle inlines the local CSS, not the reconfigured default's
+    for page in (html, widget.to_html(esm_url="https://example.com/mv.js")):
+        assert "/* local css */" in page
     assert widget.get_state("_esm") == {"_esm": "/* local js */"}
 
 
@@ -430,19 +431,10 @@ def test_static_png_repr(static_val: str) -> None:
 # === _in_marimo_runtime / _marimo_esm_url ===
 
 
-@pytest.mark.parametrize(
-    ("marimo_helper", "expected"),
-    [
-        (_in_marimo_runtime, False),
-        (functools.partial(_marimo_esm_url, "console.log('hi')"), None),
-    ],
-)
-def test_marimo_helpers_without_marimo(
-    marimo_helper: Callable[[], Any], expected: Any
-) -> None:
-    """No marimo installed: no runtime detected and no virtual-file ESM URL."""
+def test_in_marimo_runtime_without_marimo() -> None:
+    """No marimo installed: no runtime detected."""
     with patch("builtins.__import__", side_effect=_block_marimo):
-        assert marimo_helper() is expected
+        assert _in_marimo_runtime() is False
 
 
 @pytest.mark.parametrize(

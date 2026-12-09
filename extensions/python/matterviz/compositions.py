@@ -7,12 +7,11 @@ import itertools
 import math
 import re
 from collections import defaultdict
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, get_args
 
 import pandas as pd
 from pandas.api.types import is_numeric_dtype, is_string_dtype
 
-from matterviz.enums import ElemCountMode
 from matterviz.formula import (
     _ELECTRONEG_RANK,
     ELEMENTS,
@@ -25,23 +24,19 @@ from matterviz.formula import (
     reduced_formula,
 )
 from matterviz.interop import is_structure_like
+from matterviz.typing import ElemCountMode
 from matterviz.utils import check_unique_labels, element_symbols
 
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from matterviz.typing import (
-        ElemCountModeLike,
-        ElemValues,
-        FormulaGroupBy,
-        FormulaLike,
-    )
+    from matterviz.typing import ElemValues, FormulaGroupBy, FormulaLike
 
 
 def count_elements(
     values: ElemValues,
-    count_mode: ElemCountModeLike = ElemCountMode.composition,
+    count_mode: ElemCountMode = "composition",
     exclude_elements: str | Sequence[str] = (),
     fill_value: float | None = None,
 ) -> pd.Series:
@@ -77,9 +72,10 @@ def count_elements(
     Returns:
         pd.Series: Map element symbols to heatmap values.
     """
-    if count_mode not in set(ElemCountMode):
-        valid_count_modes = [mode.value for mode in ElemCountMode]
-        raise ValueError(f"Invalid {count_mode=}, must be one of {valid_count_modes}")
+    if count_mode not in get_args(ElemCountMode):
+        raise ValueError(
+            f"Invalid {count_mode=}, must be one of {list(get_args(ElemCountMode))}"
+        )
     srs = pd.Series(values)
     countable = (is_composition_like(val) or is_structure_like(val) for val in srs)
 

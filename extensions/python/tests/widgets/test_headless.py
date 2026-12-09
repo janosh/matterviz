@@ -579,10 +579,15 @@ def test_widget_data_json_numpy_scalars_and_unknown_types() -> None:
         _widget_data_json({"bad": object()})
 
 
-def test_to_html_default_uses_cdn_url(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Default to_html references the default-version bundle URL + widget data."""
+def test_to_html_default_uses_cdn_url(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """to_html references the default bundle URLs (or esm_url) and writes the file."""
     monkeypatch.delenv("MATTERVIZ_ANYWIDGET_DIR", raising=False)
-    html = _scatter().to_html()
+    out_path = f"{tmp_path}/sub/widget.html"
+    html = _scatter().to_html(out_path)
+    with open(out_path, encoding="utf-8") as file:
+        assert file.read() == html
     esm_url, css_url = _bundle_sources(MATTERVIZ_ANYWIDGET_VERSION)
     assert esm_url in html  # split entry
     # the CSS is linked like the JS, not downloaded and inlined
@@ -590,6 +595,9 @@ def test_to_html_default_uses_cdn_url(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(html) < 20_000
     assert '"scatter_plot"' in html
     assert "const esm_blob" not in html  # external, not inlined
+    assert "https://example.com/mv.js" in _scatter().to_html(
+        esm_url="https://example.com/mv.js"
+    )
 
 
 def test_to_html_inline() -> None:
@@ -604,15 +612,6 @@ def test_to_html_inline() -> None:
     assert ", el, true);" in chem_pot.to_html(inline=True)
     with pytest.raises(ValueError, match="not both"):
         _scatter().to_html(inline=True, esm_url="https://x/y.js")
-
-
-def test_to_html_writes_file(tmp_path: Any) -> None:
-    """to_html writes the returned HTML to disk when given a filename."""
-    out_path = f"{tmp_path}/widget.html"
-    html = _scatter().to_html(out_path, esm_url="https://example.com/mv.js")
-    assert "https://example.com/mv.js" in html
-    with open(out_path, encoding="utf-8") as file:
-        assert file.read() == html
 
 
 @pytest.mark.parametrize("fmt", ["jpeg", "pdf"])

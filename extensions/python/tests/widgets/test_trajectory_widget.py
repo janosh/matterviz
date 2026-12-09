@@ -147,7 +147,7 @@ def test_widget_complete_lifecycle(
     # None keeps the component default (e.g. controls pinned for trajectories)
     defaults = dict(
         current_step_idx=0,
-        layout="auto",
+        layout=None,
         display_mode=None,
         plot_type=None,
         distribution_property=None,
@@ -338,70 +338,30 @@ def test_trajectory_widget_structure_sequence(n_frames: int) -> None:
     assert widget.trajectory["pbc"] == [True] * 3
 
 
-_CUBIC = {"matrix": [[4, 0, 0], [0, 4, 0], [0, 0, 4]]}
-_ANGLES = ("alpha", "beta", "gamma")
-_SI = {"element": "Si", "occu": 1.0}
-
-
 @pytest.mark.parametrize(
-    ("lattice_input", "species", "expected_species", "coord_key"),
-    [
-        (_CUBIC, ["Si"], [_SI], "abc"),  # bare symbols become {element, occu}
-        (
-            dict(a=4.0, b=5.0, c=6.0, alpha=80.0, beta=85.0, gamma=95.0),
-            [{"element": "Si"}],
-            [_SI],
-            "xyz",
-        ),
-        (_CUBIC, [{**_SI, "occu": 0.5}, {"element": "Ge", "occu": 0.5}], None, "xyz"),
-    ],
+    "species", [["Si"], [{"element": "Si", "occu": 0.5}, {"element": "Ge"}]]
 )
-def test_trajectory_widget_completes_only_non_derivable_fields(
-    lattice_input: dict[str, Any],
-    species: list[Any],
-    expected_species: list[dict[str, Any]] | None,
-    coord_key: str,
-) -> None:
-    """Dict frames gain required fields and serialize NumPy values as JSON numbers."""
-    coords = [0.25, 0.5, 0.75]
-    structure = {
-        "lattice": lattice_input,
-        "sites": [{"species": species, coord_key: coords}],
-    }
-    steps = ({"step": 500}, {}, {"step": 2.5}, {"step": np.int64(3000)})
+def test_trajectory_widget_dict_frames_pass_through(species: list[Any]) -> None:
+    """Dict frames sync as given (MatterViz fills species, labels and steps) apart
+    from per-atom forces moving to the sites and NumPy values becoming JSON.
+    """
+    site = {"species": species, "abc": [0.25, 0.5, 0.75]}
+    structure = {"lattice": {"matrix": np.eye(3) * 4}, "sites": [site]}
+    steps = ({"step": 500}, {}, {"step": np.int64(3000)})
     frames = [{"structure": structure, **step} for step in steps]
     frames[0]["metadata"] = {"forces": np.zeros((1, 3)), "force_max": 0.5}
     widget = TrajectoryWidget(
         trajectory={"frames": frames, "metadata": {"temperature": np.int64(300)}}
     )
-    assert [f["step"] for f in widget.trajectory["frames"]] == [500, 1, 2.5, 3000]
     exported = json.loads(json.dumps(widget.to_dict()))["trajectory"]
-    assert exported["metadata"]["temperature"] == 300
-    assert exported["frames"][3]["step"] == 3000
+    assert exported["metadata"] == {"temperature": 300}
+    assert [frame.get("step") for frame in exported["frames"]] == [500, None, 3000]
     # per-atom forces move to the sites; an explicit force_max is kept
     assert exported["frames"][0]["metadata"] == {"force_max": 0.5, "force_norm": 0.0}
-    frame = widget.trajectory["frames"][0]
-    lattice = frame["structure"]["lattice"]
-    assert set(lattice) == {"matrix", *lattice_input}  # no a/b/c/.../volume/pbc added
-    if "matrix" not in lattice_input:  # pymatgen's from_parameters: c along z
-        vec_a, vec_b, vec_c = matrix = np.array(lattice["matrix"])
-        lengths = np.linalg.norm(matrix, axis=1)  # measured errors: <= 1 f64 ulp
-        np.testing.assert_allclose(lengths, [4, 5, 6], rtol=1e-15, atol=0)
-        cosines = [vec_b @ vec_c / 30, vec_a @ vec_c / 24, vec_a @ vec_b / 20]
-        expected = np.cos(np.radians([lattice_input[key] for key in _ANGLES]))
-        np.testing.assert_allclose(cosines, expected, rtol=0, atol=1e-15)
-        assert vec_a[1] == vec_c[0] == vec_c[1] == 0  # a in the xz plane
-        assert vec_a[0] > 0 < vec_c[2]
-        assert np.linalg.det(matrix) > 0  # right-handed
-    assert frame["structure"]["sites"] == [
-        {
-            "species": expected_species or species,
-            coord_key: coords,
-            "label": "Si1",
-            "properties": {"force": [0.0, 0.0, 0.0]},
-        }
-    ]
-    assert widget.trajectory["frames"][1]["structure"]["sites"][0]["properties"] == {}
+    first, second = (frame["structure"] for frame in exported["frames"][:2])
+    assert first["lattice"] == {"matrix": (np.eye(3) * 4).tolist()}
+    assert first["sites"] == [site | {"properties": {"force": [0.0, 0.0, 0.0]}}]
+    assert second["sites"] == [site]
 
 
 @pytest.mark.parametrize(

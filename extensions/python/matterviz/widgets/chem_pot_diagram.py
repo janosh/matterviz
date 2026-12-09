@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import traitlets as tl
 
 from matterviz.widgets._normalize import (
@@ -42,17 +40,4 @@ class ChemPotDiagramWidget(ChemPotDiagramTraits, MatterVizWidget):
     width = optional_trait(tl.Int, min=1)
     height = optional_trait(tl.Int, min=1)
 
-    def __init__(
-        self, entries: list[dict[str, Any]] | None = None, **kwargs: Any
-    ) -> None:
-        """Initialize a chemical potential diagram widget.
-
-        Args:
-            entries: Phase data entries with ``name``, ``energy``, and
-                ``composition`` fields.
-            **kwargs: Additional widget properties including ``config`` (dict
-                for diagram settings), ``temperature`` (float, Kelvin) and
-                ``width``/``height`` (px, the aspect ratio the diagram keeps as it fills
-                the available width).
-        """
-        super().__init__(entries=[] if entries is None else entries, **kwargs)
+    _positional_traits = ("entries",)
