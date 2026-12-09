@@ -2561,8 +2561,9 @@
        off the plot's axis title and the atom legend */
     contain: size;
     /* the data inspector's width until dragged: a third left the structure and plot
-       panes ~300px each in a 1000px window */
-    --docked-sidebar-max-share: 25%;
+       panes ~300px each in a 1000px window. Floored at the sidebar's 260px drag minimum, else
+       a narrow viewer's quarter truncates the tabs and the value column */
+    --docked-sidebar-max-share: max(25%, 260px);
     &:not(.docked-sidebar-row) {
       display: grid;
       position: relative;

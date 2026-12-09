@@ -634,7 +634,12 @@
       width: 100%;
       min-width: 0;
       max-width: 100%;
+      height: var(--pane-input-height, 1.8em);
       margin: 0;
+      padding: var(--pane-input-padding, 0 0.5em);
+      border-radius: var(--border-radius, 3pt);
+      font: inherit;
+      font-size: var(--pane-input-font-size, 0.85em);
     }
   }
   p {

@@ -622,12 +622,11 @@
     font-weight: 500;
   }
   .param-input {
-    width: 4.5em;
     padding: 2px 4px;
     border: 1px solid var(--border-color, #ccc);
     box-sizing: border-box;
-    border-radius: 3px;
-    background: transparent;
+    border-radius: var(--border-radius, 3pt);
+    background: var(--surface-bg, transparent);
     color: inherit;
   }
   :global(.xrd-plot-container .dragover),

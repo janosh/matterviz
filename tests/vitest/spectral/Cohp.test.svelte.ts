@@ -88,7 +88,17 @@ describe(`Cohp`, () => {
     [true, [`−COHP (eV)`, `E − EF (eV)`, `bonding →`, `← antibonding`]],
     [false, [`E (eV)`]],
   ] as const)(`shift_to_fermi=%s labels axes and sides`, async (shift_to_fermi, labels) => {
-    await mount_plot({ cohp: restricted, shift_to_fermi, show_integrated: true })
+    await mount_plot({
+      cohp: restricted,
+      shift_to_fermi,
+      show_integrated: true,
+      controls_open: true,
+    })
+    // one flex item for the checkbox label text, else the label's gap splits off the subscript
+    const fermi_toggle = [
+      ...document.querySelectorAll(`label:has(> input[type=checkbox])`),
+    ].find((label) => label.textContent?.includes(`E − EF`))
+    expect(fermi_toggle?.querySelector(`:scope > span > sub`)?.textContent).toBe(`F`)
     const all_text = texts().join(`|`)
     for (const label of [...labels, `−ICOHP (eV)`]) expect(all_text).toContain(label)
     expect(document.querySelector(`.fermi-level-line`)).toBeInstanceOf(SVGLineElement)
