@@ -62,22 +62,23 @@ def test_histogram_sends_large_series_as_binary() -> None:
     assert {"values", "weights"} <= set(srs["arrays"])
 
 
-def test_histogram_browser_x_range_and_dataframe() -> None:
-    """A DataFrame column splits by color; values outside x_range are dropped."""
+def test_histogram_browser_x_range_and_series() -> None:
+    """A Series' name titles the x axis, grouped columns split into one distribution
+    per group, values outside x_range are dropped.
+    """
     df_vals = pd.DataFrame({"v": [-1.0, 0.5, 2.0, 3.0], "g": list("ppqq")})
-    widget = histogram(df_vals, x="v", color="g", x_range=(0, 2.5))
+    widget = histogram(dict(list(df_vals.groupby("g")["v"])), x_range=(0, 2.5))
     assert [series_dict["label"] for series_dict in widget.series] == ["p", "q"]
     assert [list(series_dict["values"]) for series_dict in widget.series] == [
         [0.5],
         [2.0],
     ]
-    assert (widget.x_range, widget.x_axis) == ([0, 2.5], {"label": "v"})
+    assert (widget.x_range, widget.x_axis) == ([0, 2.5], {"label": "Value"})
     x_range = np.array([0, 2.5])  # arrays work too, not just tuples
-    assert histogram(df_vals, x="v", x_range=x_range).x_range == [0, 2.5]  # ty: ignore[invalid-argument-type]
-    with pytest.raises(ValueError, match="name the DataFrame column"):
-        histogram(df_vals)
-    with pytest.raises(TypeError, match="need a DataFrame"):
-        histogram([1.0], x="v")
+    named = histogram(df_vals["v"], x_range=x_range)  # ty: ignore[invalid-argument-type]
+    assert (named.x_range, named.x_axis) == ([0, 2.5], {"label": "v"})
+    with pytest.raises(ValueError, match="must be a non-empty 1D array"):
+        histogram(df_vals[["v"]])  # a DataFrame is no 1D array
 
 
 @pytest.mark.parametrize(

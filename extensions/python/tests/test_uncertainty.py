@@ -12,7 +12,7 @@ import pytest
 
 from matterviz.uncertainty import error_decay_with_uncert, qq_gaussian
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
-from tests.conftest import DfOrArrays, xs, y_pred, y_true
+from tests.conftest import ArraysOrSeries, xs, y_pred, y_true
 
 
 if TYPE_CHECKING:
@@ -24,13 +24,12 @@ if TYPE_CHECKING:
 @pytest.mark.parametrize("y_std", [y_true - y_pred, {"y_std_mock": y_true - y_pred}])
 @pytest.mark.parametrize("percentiles", [True, False])
 def test_error_decay_with_uncert(
-    df_or_arrays: DfOrArrays,
+    arrays_or_series: ArraysOrSeries,
     y_std: ArrayLike | dict[str, ArrayLike],
     percentiles: bool,
 ) -> None:
     """Error decay widget has uncertainty, optimal and random series plus a band."""
-    df, x, y = df_or_arrays
-    widget = error_decay_with_uncert(x, y, y_std, df=df, percentiles=percentiles)
+    widget = error_decay_with_uncert(*arrays_or_series, y_std, percentiles=percentiles)
 
     assert isinstance(widget, ScatterPlotWidget)
     assert widget.x_axis == {
@@ -98,14 +97,13 @@ def test_error_decay_random_band_exact(abs_err: list[float]) -> None:
     ],
 )
 def test_qq_gaussian(
-    df_or_arrays: DfOrArrays,
+    arrays_or_series: ArraysOrSeries,
     y_std: ArrayLike | dict[str, ArrayLike],
     kwargs: dict[str, Any],
     parity: dict[str, Any] | None,
 ) -> None:
     """Q-Q widget has one shaded line per uncertainty and an optional identity."""
-    df, x, y = df_or_arrays
-    widget = qq_gaussian(x, y, y_std, df=df, **kwargs)
+    widget = qq_gaussian(*arrays_or_series, y_std, **kwargs)
 
     assert isinstance(widget, ScatterPlotWidget)
     assert widget.x_axis == {"label": "Theoretical Quantile"}
@@ -137,8 +135,8 @@ def test_qq_gaussian_multiple_uncertainties() -> None:
     assert [label.split(" (")[0] for label in labels] == list(uncertainties)
 
     frame = pd.DataFrame({"true": y_true, "pred": y_pred, "sigma": 0.1})
-    (column_series,) = qq_gaussian("true", "pred", "sigma", df=frame).series
-    assert column_series["label"].startswith("sigma (miscal: ")
+    (named,) = qq_gaussian(frame["true"], frame["pred"], frame["sigma"]).series
+    assert named["label"].startswith("sigma (miscal: ")  # the Series name
 
     extreme = qq_gaussian(np.zeros(2), np.full(2, 100), np.ones(2))
     assert extreme.series[-1]["label"] == "std (miscal: 0.50)"
@@ -168,50 +166,21 @@ def test_uncertainty_unsigned_targets_match_floats(plot: Callable) -> None:
 
 
 @pytest.mark.parametrize("plot", [qq_gaussian, error_decay_with_uncert])
-@pytest.mark.parametrize(
-    "std_kind",
-    ["array", "list", "mapping", "column", "columns", "index", "int_column"],
-)
-def test_uncertainty_dataframe_alignment(plot: Callable, std_kind: str) -> None:
-    """Filter external uncertainties with the same row mask as DataFrame targets."""
-    frame = pd.DataFrame(
-        {"true": [0, np.nan, 0], "pred": [3, 99, 1], "std": [2, 10, 1]},
-        index=pd.Index(["a", "b", "c"]),
-    )
-    uncertainties = {
-        "array": frame["std"].to_numpy(),
-        "list": frame["std"].tolist(),
-        "mapping": {"std": frame["std"].to_numpy()},
-        "column": "std",
-        "columns": ["std"],
-        "index": pd.Index(["std"]),  # e.g. df.columns[2:]
-        "int_column": 2,
-    }[std_kind]
-    if std_kind == "int_column":  # all-int column labels, as in df_to_arrays
-        frame.columns = pd.RangeIndex(3)
-        actual = plot(0, 1, uncertainties, df=frame)
-    else:
-        actual = plot("true", "pred", uncertainties, df=frame)
-    expected = plot([0, 0], [3, 1], [2, 1])
-    assert [srs["y"] for srs in actual.series] == [srs["y"] for srs in expected.series]
-    if std_kind != "int_column":  # column 2 labels its curve "2", not "std"
-        assert actual.series == expected.series
-
-
-@pytest.mark.parametrize("plot", [qq_gaussian, error_decay_with_uncert])
 @pytest.mark.parametrize("std_kind", ["series", "mapping"])
 def test_uncertainty_aligns_series_by_index(plot: Callable, std_kind: str) -> None:
     """Shuffled y_true/y_pred/y_std Series pair by index label, not position."""
     idx = list("abcd")
     true_vals, pred_vals, std = [0, 1, 2, 3], [1, 3, 2, 7], [1, 2, 3, 4]
     order = [2, 0, 3, 1]
-    std_srs = pd.Series(std, index=idx).iloc[order[::-1]]
-    actual = plot(
-        pd.Series(true_vals, index=idx),
-        pd.Series(pred_vals, index=idx).iloc[order],
-        std_srs if std_kind == "series" else {"std": std_srs},
-    )
+    std_srs = pd.Series(std, index=idx, name="std").iloc[order[::-1]]
+    y_std = std_srs if std_kind == "series" else {"std": std_srs}
+    frame = pd.DataFrame({"true": true_vals, "pred": pred_vals}, index=idx)
+    actual = plot(frame["true"], frame["pred"].iloc[order], y_std)
     assert actual.series == plot(true_vals, pred_vals, std).series
+    # regression: df= with column names paired a y_std Series by position, silently
+    # misaligned; DataFrame columns now come as Series, so column names raise
+    with pytest.raises(ValueError, match="could not convert string to float"):
+        plot("true", "pred", y_std, df=frame)
 
 
 @pytest.mark.parametrize("plot", [qq_gaussian, error_decay_with_uncert])

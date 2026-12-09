@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from statistics import NormalDist
 from typing import TYPE_CHECKING
 
 import numpy as np
-import pandas as pd
 
-from matterviz.utils import align_series, df_to_arrays
+from matterviz.utils import align_series, series_name, str_labels
 from matterviz.widgets._normalize import with_defaults
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
 
@@ -21,58 +20,25 @@ if TYPE_CHECKING:
 
 
 def _load_regression_data(
-    y_true: ArrayLike | str,
-    y_pred: ArrayLike | str,
-    y_std: ArrayLike | Mapping[str, ArrayLike] | str | Sequence[str],
-    df: pd.DataFrame | None,
+    y_true: ArrayLike, y_pred: ArrayLike, y_std: ArrayLike | Mapping[str, ArrayLike]
 ) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:
-    """Resolve y_true/y_pred/y_std into finite 1D arrays of equal length (y_std as
-    a dict of labeled arrays), pulling columns from df when given.
+    """Finite 1D float arrays of equal length (Series paired by index label), y_std
+    as a dict of labeled arrays (a lone one keyed by its Series name, else "std").
 
     Raises:
         ValueError: For empty arrays, wrong shapes or non-finite values.
     """
-    row_mask = None
-    if df is None:  # pair Series by index label, not position
-        y_true, y_pred, y_std = align_series(y_true, y_pred, y_std)
-    # one df column label (str, or int as df_to_arrays takes; an int can't be an
-    # uncertainty array), or a list of str labels (an int list is uncertainty data)
-    is_column = isinstance(y_std, str) or (
-        df is not None and isinstance(y_std, int) and not isinstance(y_std, bool)
-    )
-    is_sequence = df is not None and isinstance(y_std, Sequence | pd.Index)
-    is_column_list = (
-        is_sequence and not is_column and all(isinstance(col, str) for col in y_std)
-    )
-    # a single df column is labeled by its name, a lone array as "std"
-    std_name = str(y_std) if is_column else "std"
-    if is_column or is_column_list:
-        std_cols = list(y_std) if is_column_list else y_std  # ty: ignore[invalid-argument-type]
-        true_vals, pred_vals, y_std = df_to_arrays(df, y_true, y_pred, std_cols)
-    else:
-        true_vals, pred_vals = df_to_arrays(df, y_true, y_pred)
-        if df is not None:
-            row_mask = df[[y_true, y_pred]].notna().all(axis=1).to_numpy()
-
+    y_true, y_pred, y_std = align_series(y_true, y_pred, y_std)
+    if not isinstance(y_std, Mapping):
+        y_std = {series_name(y_std, "std"): y_std}
     # float: unsigned ints would wrap the residuals (1 - 2 = 255 as uint8)
-    true_vals = np.asarray(true_vals, dtype=float)
-    pred_vals = np.asarray(pred_vals, dtype=float)
+    true_vals = np.asarray(y_true, dtype=float)
+    pred_vals = np.asarray(y_pred, dtype=float)
     if not true_vals.size:
         raise ValueError("Uncertainty plots need non-empty data")
     std_arrays = {
-        str(key): np.asarray(std, dtype=float)
-        for key, std in (
-            y_std if isinstance(y_std, Mapping) else {std_name: y_std}
-        ).items()
+        key: np.asarray(std, dtype=float) for key, std in str_labels(y_std).items()
     }
-    if row_mask is not None:
-        for key, std in std_arrays.items():
-            if std.ndim != 1 or len(std) != len(row_mask):
-                raise ValueError(
-                    f"Uncertainties for {key!r} must have shape {(len(row_mask),)}, "
-                    f"got {std.shape}"
-                )
-        std_arrays = {key: std[row_mask] for key, std in std_arrays.items()}
     for name, values in [
         ("y_true", true_vals),
         ("y_pred", pred_vals),
@@ -88,11 +54,9 @@ def _load_regression_data(
 
 
 def qq_gaussian(
-    y_true: ArrayLike | str,
-    y_pred: ArrayLike | str,
-    y_std: ArrayLike | Mapping[str, ArrayLike] | str | Sequence[str],
-    *,
-    df: pd.DataFrame | None = None,
+    y_true: ArrayLike,
+    y_pred: ArrayLike,
+    y_std: ArrayLike | Mapping[str, ArrayLike],
     **kwargs: Any,
 ) -> ScatterPlotWidget:
     """Q-Q Gaussian plot for uncertainty calibration assessment.
@@ -102,11 +66,10 @@ def qq_gaussian(
     miscalibration area) is shaded and shown in the legend.
 
     Args:
-        y_true: Ground truth targets (array or df column name).
-        y_pred: Model predictions (array or df column name).
-        y_std: Positive standard deviations: one array/column, or a dict (or list of
-            df column names) of several uncertainty estimates to compare.
-        df: DataFrame containing data columns.
+        y_true: Ground truth targets. pandas Series pair by index label.
+        y_pred: Model predictions.
+        y_std: Positive standard deviations: one array (labeled by its Series name)
+            or a dict of several uncertainty estimates to compare.
         **kwargs: Passed to ScatterPlotWidget, e.g. x_axis, y_axis, styles or
             parity, which draws the perfect calibration line y = x in red by default
             (``{"identity_line": {"color": "blue"}}`` restyles it, None hides it).
@@ -114,7 +77,7 @@ def qq_gaussian(
     Returns:
         ScatterPlotWidget: Q-Q calibration plot.
     """
-    y_true, y_pred, y_std = _load_regression_data(y_true, y_pred, y_std, df)
+    y_true, y_pred, y_std = _load_regression_data(y_true, y_pred, y_std)
     residuals = y_pred - y_true
     eps = 1e-10
     exp_proportions = np.linspace(eps, 1 - eps, 100)
@@ -162,11 +125,10 @@ def qq_gaussian(
 
 
 def error_decay_with_uncert(
-    y_true: ArrayLike | str,
-    y_pred: ArrayLike | str,
-    y_std: ArrayLike | Mapping[str, ArrayLike] | str | Sequence[str],
+    y_true: ArrayLike,
+    y_pred: ArrayLike,
+    y_std: ArrayLike | Mapping[str, ArrayLike],
     *,
-    df: pd.DataFrame | None = None,
     percentiles: bool = True,
     **kwargs: Any,
 ) -> ScatterPlotWidget:
@@ -179,18 +141,17 @@ def error_decay_with_uncert(
     replacement), so no shuffling is needed.
 
     Args:
-        y_true: Ground truth targets (array or df column name).
-        y_pred: Model predictions (array or df column name).
-        y_std: Uncertainties: one array/column, or a dict (or list of df column
-            names) of several uncertainty estimates to compare.
-        df: DataFrame containing data columns.
+        y_true: Ground truth targets. pandas Series pair by index label.
+        y_pred: Model predictions.
+        y_std: Uncertainties: one array (labeled by its Series name) or a dict of
+            several uncertainty estimates to compare.
         percentiles: Show excluded samples as a percentage rather than a count.
         **kwargs: Passed to ScatterPlotWidget, e.g. x_axis, y_axis, styles.
 
     Returns:
         ScatterPlotWidget: Error decay plot.
     """
-    y_true, y_pred, y_std = _load_regression_data(y_true, y_pred, y_std, df)
+    y_true, y_pred, y_std = _load_regression_data(y_true, y_pred, y_std)
     abs_err = np.abs(y_true - y_pred)
     n_samples = len(abs_err)
     retained = np.arange(1, n_samples + 1)

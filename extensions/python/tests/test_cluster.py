@@ -393,8 +393,8 @@ def test_cluster_compositions_property(
 ) -> None:
     """Numeric properties color one series of points, matching the PCA projection."""
     widget = mv.cluster_compositions(
-        df_prop,
-        prop_name="property",
+        df_prop.composition,
+        properties=df_prop["property"],
         n_components=n_components,
         sort=sort,
         **BASE_KWARGS,
@@ -449,8 +449,8 @@ def test_color_scale(
 ) -> None:
     """Scale types go to matterviz; log leaves non-positive values uncolored."""
     widget = mv.cluster_compositions(
-        df_prop,
-        prop_name="property",
+        df_prop.composition,
+        properties=df_prop["property"],
         color_scale=color_scale,
         sort=False,
         **BASE_KWARGS,
@@ -466,7 +466,10 @@ def test_chemical_system_visualization(
 ) -> None:
     """Chemical systems split points into series styled by color and/or shape."""
     widget = mv.cluster_compositions(
-        df_prop, prop_name=prop_name, show_chem_sys=show_chem_sys, **BASE_KWARGS
+        df_prop.composition,
+        properties=None if prop_name is None else df_prop[prop_name],
+        show_chem_sys=show_chem_sys,
+        **BASE_KWARGS,
     )
     df_points = points(widget)
     systems = {
@@ -497,7 +500,7 @@ def test_chemical_system_visualization(
 def test_color_discrete_map(df_prop: pd.DataFrame) -> None:
     """color_discrete_map overrides chemical system colors."""
     widget = mv.cluster_compositions(
-        df_prop,
+        df_prop.composition,
         show_chem_sys="color",
         color_discrete_map={"Fe-O": "red"},
         **BASE_KWARGS,
@@ -513,11 +516,12 @@ def test_categorical_property(df_prop: pd.DataFrame, dtype: Any, missing: Any) -
     """Non-numeric properties (missing ones too) split points into one series each."""
     df_prop["category"] = df_prop["category"].astype(dtype)
     df_prop.loc[5, "category"] = missing
-    widget = mv.cluster_compositions(df_prop, prop_name="category", **BASE_KWARGS)
+    comps, categories = df_prop.composition, df_prop.category
+    widget = mv.cluster_compositions(comps, properties=categories, **BASE_KWARGS)
     assert [srs["label"] for srs in widget.series] == ["a", "b", "nan"]
     assert widget.series[-1]["metadata"][0]["category"] is None
     shapes = mv.cluster_compositions(
-        df_prop, prop_name="category", show_chem_sys="shape", **BASE_KWARGS
+        comps, properties=categories, show_chem_sys="shape", **BASE_KWARGS
     )
     colors = {srs["label"]: srs["color"] for srs in shapes.series}
     assert colors["a · Fe-O"] == colors["a · Al-O"] != colors["b · Fe-O"]
@@ -546,7 +550,7 @@ def test_projection_stats(
     """Non-PCA projection parameters show in the 2D annotation badge."""
     for show_stats, expected in ((True, expected_stats), (False, None)):
         widget = mv.cluster_compositions(
-            df_prop,
+            df_prop.composition,
             embedding_method="one-hot",
             projection=projection,
             projection_kwargs=projection_kwargs,
@@ -564,7 +568,7 @@ def test_projection_stats(
         ({"embedding_method": None}, ValueError, "embedding_method=None must be"),
         ({"projection": None}, ValueError, "projection=None must be in"),
         (
-            {"df": pd.DataFrame({"composition": [object(), object()]})},
+            {"compositions": [object(), object()]},
             TypeError,
             "Expected a formula string",
         ),
@@ -582,35 +586,31 @@ def test_projection_stats(
         ({"color_scale": {"type": "sqrt"}}, ValueError, "type 'sqrt' must be"),
         (
             {
-                "df": pd.DataFrame({"composition": ["Fe", "Cu"], "prop": [-1, 0]}),
-                "prop_name": "prop",
+                "compositions": ["Fe", "Cu"],
+                "properties": [-1, 0],
                 "color_scale": {"type": "log"},
             },
             ValueError,
             "Log color scale needs at least one positive finite value",
         ),
-        ({"prop_name": "missing"}, ValueError, "prop_name='missing' not found"),
+        ({"properties": [1, 2]}, ValueError, r"one value per composition \(6\)"),
         *(
             ({"sort": sort}, TypeError, "sort must be a bool")
             for sort in (-1, "asc", len)
         ),
-        (
-            {"df": pd.DataFrame({"composition": []})},
-            ValueError,
-            "df has no rows to cluster",
-        ),
-        *(  # every row of a pre-computed coordinates column is checked
+        ({"compositions": []}, ValueError, "no compositions to cluster"),
+        *(
             (
-                {
-                    "df": pd.DataFrame(
-                        {"composition": ["Fe", "Cu"], "xy": [[1, 2], coords]}
-                    ),
-                    "projection": "xy",
-                },
+                {"projection": np.ones(shape)},
                 ValueError,
-                f"2 coordinates per row, got 1 rows like {re.escape(repr(coords))}",
+                rf"coordinates must have shape \(6, 2\).*got {re.escape(str(shape))}",
             )
-            for coords in ([3], "ab", [1, 2, 3])
+            for shape in ((6, 3), (5, 2), (6,))
+        ),
+        (
+            {"embedding_method": np.ones(6)},
+            ValueError,
+            r"embeddings must have shape \(6, D\), got \(6,\)",
         ),
     ],
 )
@@ -618,18 +618,17 @@ def test_cluster_compositions_invalid_inputs(
     df_prop: pd.DataFrame, kwargs: dict[str, Any], err_type: type[Exception], match: str
 ) -> None:
     """Invalid arguments raise informative errors."""
-    call_kwargs: dict[str, Any] = {"df": df_prop, **BASE_KWARGS, **kwargs}
+    call_kwargs = {"compositions": df_prop.composition, **BASE_KWARGS, **kwargs}
     with pytest.raises(err_type, match=match):
         mv.cluster_compositions(**call_kwargs)
 
 
 @pytest.mark.parametrize("n_components", [2, 3])
 def test_precomputed_coordinates(df_prop: pd.DataFrame, n_components: int) -> None:
-    """A column of coordinates is plotted as is, without projector or embeddings."""
+    """Coordinates are plotted as is, without projector or embeddings."""
     coords = np.random.default_rng(seed=0).random((len(df_prop), n_components))
-    df_prop["coords"] = list(coords)
     widget = mv.cluster_compositions(
-        df_prop, projection="coords", n_components=n_components
+        df_prop.composition, projection=coords, n_components=n_components
     )
     assert widget.projector is None
     assert widget.embeddings is None
@@ -639,8 +638,8 @@ def test_precomputed_coordinates(df_prop: pd.DataFrame, n_components: int) -> No
     assert widget.x_axis == {"label": "Component 1"}
     # partial axis options merge over the default axis label instead of dropping it
     widget = mv.cluster_compositions(
-        df_prop,
-        projection="coords",
+        df_prop.composition,
+        projection=coords,
         n_components=n_components,
         x_axis={"range": [-3, 3]},
     )
@@ -648,8 +647,8 @@ def test_precomputed_coordinates(df_prop: pd.DataFrame, n_components: int) -> No
 
 
 def test_custom_embedding_and_projection(df_prop: pd.DataFrame) -> None:
-    """Custom callables get their kwargs and label axes by function name; a column
-    of precomputed embeddings is projected as is.
+    """Custom callables get their kwargs and label axes by function name;
+    precomputed embeddings are projected as is.
     """
 
     def my_embed(
@@ -665,7 +664,7 @@ def test_custom_embedding_and_projection(df_prop: pd.DataFrame) -> None:
         return embeddings[:, :n_components]
 
     widget = mv.cluster_compositions(
-        df_prop,
+        df_prop.composition,
         embedding_method=my_embed,
         projection=my_project,
         embedding_kwargs={"scale": 2},
@@ -676,18 +675,23 @@ def test_custom_embedding_and_projection(df_prop: pd.DataFrame) -> None:
     assert widget.x_axis == {"label": "my_project 1"}
     np.testing.assert_array_equal(points(widget)["x"], widget.embeddings[:, 0])
     widget = mv.cluster_compositions(
-        df_prop, embedding_method=my_embed, projection=lambda emb, **_: emb[:, :2]
+        df_prop.composition,
+        embedding_method=my_embed,
+        projection=lambda emb, **_: emb[:, :2],
     )
     assert widget.x_axis == {"label": "Component 1"}  # lambdas get a generic label
-    df_prop["emb"] = list(my_embed(df_prop.composition))
     widget = mv.cluster_compositions(
-        df_prop, embedding_method="emb", projection=my_project
+        df_prop.composition,
+        embedding_method=my_embed(df_prop.composition),
+        projection=my_project,
     )
     np.testing.assert_array_equal(widget.embeddings, my_embed(df_prop.composition))
 
 
 def test_annotate_points(df_prop: pd.DataFrame) -> None:
-    """annotate_points labels get each df row plus projected coordinates."""
+    """annotate_points labels get each point's composition, property (paired by
+    index label) and projected coordinates, named by the compositions index label.
+    """
     rows: list[pd.Series] = []
 
     def label(row: pd.Series) -> str | dict[str, str] | None:
@@ -697,10 +701,12 @@ def test_annotate_points(df_prop: pd.DataFrame) -> None:
             return {"text": "max", "font_size": "8px"}
         return row["composition"] if row["property"] > 0 else None
 
+    shuffled = df_prop["property"].sample(frac=1, random_state=0)
     widget = mv.cluster_compositions(
-        df_prop, prop_name="property", annotate_points=label, **BASE_KWARGS
+        df_prop.composition, properties=shuffled, annotate_points=label, **BASE_KWARGS
     )
-    assert {"pca1", "pca2", "composition", "category"} <= set(rows[0].index)
+    assert list(rows[0].index) == ["composition", "property", "pca1", "pca2"]
+    assert [row.name for row in rows] == list(df_prop.index)
     labels = {
         comp: None if pd.isna(text) else text
         for comp, text in points(widget)["point_label"].items()
@@ -719,8 +725,8 @@ def test_cluster_compositions_kwargs(df_prop: pd.DataFrame) -> None:
     """Kwargs override widget defaults; NaN properties become None in metadata."""
     df_prop.loc[1, "property"] = np.nan
     widget = mv.cluster_compositions(
-        df_prop,
-        prop_name="property",
+        df_prop.composition,
+        properties=df_prop["property"],
         sort=False,
         color_scale="interpolatePlasma",
         marker_size=12,

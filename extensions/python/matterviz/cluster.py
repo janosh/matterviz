@@ -22,7 +22,7 @@ from matterviz.formula import (
     fractional_composition,
     is_composition_like,
 )
-from matterviz.utils import PKG_DIR
+from matterviz.utils import PKG_DIR, align_series, series_name
 from matterviz.widgets._normalize import with_defaults
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
 from matterviz.widgets.scatter_plot_3d import ScatterPlot3DWidget
@@ -308,7 +308,7 @@ type Projector = PCA | TSNE | Isomap | KernelPCA | None
 class ClusterScatterPlot(ScatterPlotWidget):
     """2D composition cluster widget carrying the fitted ``projector`` (None for
     custom or pre-computed projections) and the ``embeddings`` that were projected.
-    ``embeddings`` rows follow ``df`` order.
+    ``embeddings`` rows follow the compositions' order.
     """
 
     projector: Projector = None
@@ -339,12 +339,13 @@ def _formula(comp: Any) -> str:
 
 
 def cluster_compositions(  # noqa: PLR0915
-    df: pd.DataFrame,
+    compositions: Sequence[CompositionLike] | pd.Series,
     *,
-    composition_col: str = "composition",
-    prop_name: str | None = None,
-    embedding_method: EmbeddingMethod | str | Callable[..., np.ndarray] = "magpie",
-    projection: ProjectionMethod | str | Callable[..., np.ndarray],
+    properties: ArrayLike | pd.Series | None = None,
+    embedding_method: EmbeddingMethod
+    | Callable[..., np.ndarray]
+    | ArrayLike = "magpie",
+    projection: ProjectionMethod | Callable[..., np.ndarray] | ArrayLike,
     n_components: int = 2,
     marker_size: float = 8,
     show_chem_sys: ShowChemSys | None = None,
@@ -364,14 +365,12 @@ def cluster_compositions(  # noqa: PLR0915
     between different materials.
 
     Args:
-        df (pd.DataFrame): DataFrame containing composition data and optionally
-            properties and/or pre-computed embeddings.
-        composition_col (str): Name of the column of chemical formulas,
-            ``{element: amount}`` mappings or pymatgen Compositions. Default is
-            "composition".
-        prop_name (str | None): Name of the column to use for coloring points.
-            If provided, the values in this column will be used to color the points.
-            (default: None)
+        compositions (Sequence | pd.Series): Chemical formulas, ``{element: amount}``
+            mappings or pymatgen Compositions, e.g. ``df["composition"]``.
+        properties (ArrayLike | pd.Series | None): One value per composition to
+            color points by: numbers on a color scale, other values as categories.
+            Its Series name (default "property") titles the color bar and tooltip,
+            and a Series pairs with compositions by index label. (default: None)
         embedding_method ("one-hot" | "magpie" | str | Callable):
             Method to convert compositions to vectors (default: "magpie"). Options:
             - "one-hot": One-hot encoding of element fractions
@@ -380,10 +379,9 @@ def cluster_compositions(  # noqa: PLR0915
               matminer presets) that takes (N, ) array of compositions and returns
               (N, D) array of values where D is the number of dimensions in the
               embedding space.
-            - Column name in df: Name of column containing pre-computed embeddings.
-              If using this option, the column must contain numpy arrays or lists.
-        projection: Method to reduce embedding dimensionality or column name with
-            pre-computed coordinates
+            - Array: (N, D) pre-computed embeddings, e.g. ``np.stack(df["emb"])``.
+        projection: Method to reduce embedding dimensionality or pre-computed
+            coordinates
             - "pca": Principal Component Analysis (linear)
             - "tsne": t-distributed Stochastic Neighbor Embedding (non-linear)
             - "umap": Uniform Manifold Approximation and Projection (non-linear)
@@ -392,9 +390,7 @@ def cluster_compositions(  # noqa: PLR0915
             - Callable: Custom projection function that takes (N, D) array of values and
               returns (N, n_components) projected array where n_components is 2 or 3 and
               D is the number of dimensions in the embedding space.
-            - Column name in df: Name of column containing pre-computed coordinates.
-              If using this option, the column must contain numpy arrays or lists of
-              length equal to n_components.
+            - Array: (N, n_components) pre-computed coordinates.
         n_components (int): Projection dimensions (2 or 3) (default: 2)
         marker_size (float): Marker diameter in px (default: 8)
         show_chem_sys (ShowChemSys | None): How to visualize chemical systems
@@ -429,8 +425,9 @@ def cluster_compositions(  # noqa: PLR0915
         annotate_points (Callable[[pd.Series], str | dict[str, Any] | None] | None):
             2D only. Function returning a text label for each point (or a matterviz
             LabelStyle dict like {"text": ..., "font_size": "10px"}, or None for no
-            label). Takes a pandas Series of a df row plus the projected
-            coordinates (e.g., 'pca1', 'pca2').
+            label). Takes each point's pandas Series row of composition, property
+            (if given) and projected coordinates (e.g. 'pca1', 'pca2'), named by its
+            compositions index label (position for non-Series).
         **kwargs: Passed to ScatterPlotWidget or ScatterPlot3DWidget
             (depending on n_components)
 
@@ -439,7 +436,7 @@ def cluster_compositions(  # noqa: PLR0915
             attributes:
             - projector: Fitted projection object (PCA, TSNE, etc.) or None for
               custom projection functions and pre-computed coordinates
-            - embeddings: Embeddings used for projection (df row order)
+            - embeddings: Embeddings used for projection (compositions order)
     """
     if n_components not in (2, 3):  # Validate inputs
         raise ValueError(f"{n_components=} must be 2 or 3")
@@ -456,16 +453,20 @@ def cluster_compositions(  # noqa: PLR0915
     if n_components == 3 and annotate_points is not None:
         raise ValueError("annotate_points needs n_components=2 (no 3D point labels)")
 
-    if composition_col not in df:
-        columns = df.columns.tolist()
-        raise ValueError(f"{composition_col=} not found in DataFrame {columns=}")
-    if df.empty:
-        raise ValueError("df has no rows to cluster")
-
-    if prop_name is not None and prop_name not in df:
-        raise ValueError(
-            f"{prop_name=} not found in DataFrame columns: {df.columns.tolist()}"
-        )
+    compositions, properties = align_series(compositions, properties)
+    n_points = len(compositions)
+    if n_points == 0:
+        raise ValueError("no compositions to cluster")
+    # point rows (for annotate_points) keep a Series' index labels
+    row_index = compositions.index if isinstance(compositions, pd.Series) else None
+    prop_name = None if properties is None else series_name(properties, "property")
+    if properties is not None:  # positional from here on, its dtype kept
+        properties = pd.Series(pd.Series(properties).array).infer_objects()
+        if len(properties) != n_points:
+            raise ValueError(
+                f"properties must have one value per composition ({n_points}), "
+                f"got {len(properties)}"
+            )
 
     scale = {"scheme": color_scale} if isinstance(color_scale, str) else color_scale
     scale = {"scheme": "interpolateViridis", "type": "linear"} | scale
@@ -478,33 +479,14 @@ def cluster_compositions(  # noqa: PLR0915
             "or a dict like {'type': 'arcsinh', 'threshold': 1}"
         )
 
-    # Check if projection is a column name in the DataFrame
     is_method_name = isinstance(projection, str) and projection in _PROJECTION_LABELS
-    if is_method_name and projection in df:
-        raise ValueError(
-            f"df has a column named {projection!r}, which is also a projection "
-            "method name; rename the column to plot its pre-computed coordinates"
-        )
-    using_precomputed_coords = not is_method_name and projection in df
-
-    if using_precomputed_coords and (
-        bad_coords := [
-            coords
-            for coords in df[projection]
-            if not isinstance(coords, list | tuple | np.ndarray)
-            or len(coords) != n_components
-        ]
-    ):
-        raise ValueError(
-            f"Column {projection!r} must hold a list or array of {n_components} "
-            f"coordinates per row, got {len(bad_coords)} rows like {bad_coords[0]!r}"
-        )
+    using_precomputed_coords = not (
+        projection is None or isinstance(projection, str) or callable(projection)
+    )
 
     projection_kwargs = projection_kwargs or {}
     embedding_kwargs = embedding_kwargs or {}
 
-    compositions = df[composition_col]
-    properties = None if prop_name is None else df[prop_name].infer_objects()
     # Numeric properties color points on a continuous scale, others split points
     # into one series per category
     numeric_props: np.ndarray | None = None
@@ -527,28 +509,37 @@ def cluster_compositions(  # noqa: PLR0915
 
     projector: Projector = None
     embeddings: np.ndarray | None = None
+    comp_strs = [_formula(comp) for comp in compositions]
     if using_precomputed_coords:
-        projected = np.array([np.array(coords) for coords in df[projection]])
-        comp_strs = [_formula(comp) for comp in compositions]
-    else:
-        comp_strs = [_formula(comp) for comp in compositions]
-        if not isinstance(embedding_method, str) and callable(embedding_method):
-            embeddings = embedding_method(compositions, **embedding_kwargs)
-        elif embedding_method in df:
-            embeddings = np.array([np.array(val) for val in df[embedding_method]])
-        elif embedding_method == "one-hot":
-            embeddings = one_hot_encode(compositions, **embedding_kwargs)
-        elif embedding_method == "magpie":
-            embeddings = magpie_featurize(compositions, **embedding_kwargs)
-        else:
+        projected = np.asarray(projection, dtype=float)
+        if projected.shape != (n_points, n_components):
             raise ValueError(
-                f"{embedding_method=} must be 'one-hot', 'magpie', a callable or a "
-                "column name in the DataFrame"
+                f"pre-computed coordinates must have shape {(n_points, n_components)} "
+                f"(one row of n_components per composition), got {projected.shape}"
             )
+    else:
+        embed_funcs = {"one-hot": one_hot_encode, "magpie": magpie_featurize}
+        if callable(embedding_method):
+            embeddings = np.asarray(embedding_method(compositions, **embedding_kwargs))
+        elif embedding_method is None or isinstance(embedding_method, str):
+            if embedding_method not in embed_funcs:
+                raise ValueError(
+                    f"{embedding_method=} must be 'one-hot', 'magpie', a callable or "
+                    "an array of pre-computed embeddings"
+                )
+            embed_func = embed_funcs[embedding_method]
+            embeddings = embed_func(compositions, **embedding_kwargs)
+        else:
+            embeddings = np.asarray(embedding_method, dtype=float)
+            if embeddings.ndim != 2 or len(embeddings) != n_points:
+                raise ValueError(
+                    f"pre-computed embeddings must have shape ({n_points}, D), got "
+                    f"{embeddings.shape}"
+                )
 
-        if not isinstance(projection, str) and callable(projection):
-            projected = projection(
-                embeddings, n_components=n_components, **projection_kwargs
+        if callable(projection):
+            projected = np.asarray(
+                projection(embeddings, n_components=n_components, **projection_kwargs)
             )
         elif is_method_name:
             projected, projector = project_vectors(
@@ -559,14 +550,14 @@ def cluster_compositions(  # noqa: PLR0915
             )
         else:
             raise ValueError(
-                f"{projection=} must be in {[*_PROJECTION_LABELS]}, a callable, "
-                "or column name in the DataFrame"
+                f"{projection=} must be in {[*_PROJECTION_LABELS]}, a callable or "
+                "an array of pre-computed coordinates"
             )
 
     proj_name = projection if is_method_name else "coordinates"
     coord_names = [f"{proj_name}{dim}" for dim in range(1, n_components + 1)]
-    # built-in methods have standard labels, custom functions their name (column
-    # names of pre-computed coordinates and lambdas a generic one)
+    # built-in methods have standard labels, custom functions their name
+    # (pre-computed coordinates and lambdas a generic one)
     method_label = getattr(projection, "__name__", "<lambda>")
     if is_method_name:
         method_label = _PROJECTION_LABELS[projection]
@@ -618,7 +609,7 @@ def cluster_compositions(  # noqa: PLR0915
 
     if not isinstance(sort, bool | np.bool_):
         raise TypeError(f"sort must be a bool, got {sort!r}")
-    plot_order = np.arange(len(df))  # df position of each plotted point
+    plot_order = np.arange(n_points)  # position of each plotted point
     if sort and numeric_props is not None:
         plot_order = np.argsort(numeric_props, kind="stable")
 
@@ -630,7 +621,7 @@ def cluster_compositions(  # noqa: PLR0915
         return value.item() if isinstance(value, np.generic) else value
 
     def point_metadata(pos: int) -> dict[str, Any]:
-        """Tooltip metadata of the point at df position pos."""
+        """Tooltip metadata of the point at position pos."""
         meta: dict[str, Any] = {"composition": str(comp_strs[pos])}
         if properties is not None:
             meta[str(prop_name)] = finite_or_none(properties.iloc[pos])
@@ -640,12 +631,14 @@ def cluster_compositions(  # noqa: PLR0915
 
     point_labels: dict[int, dict[str, Any]] = {}
     if callable(annotate_points):
-        # Rows are df's (raw values, original index label in row.name) plus the
+        # raw compositions and properties (index label in row.name) plus the
         # projected coordinates
-        df_rows = df.copy()
+        df_rows = pd.DataFrame({"composition": list(compositions)}, index=row_index)
+        if properties is not None:
+            df_rows[prop_name] = properties.array
         for dim, name in enumerate(coord_names):
             df_rows[name] = projected[:, dim]
-        for pos in range(len(df)):
+        for pos in range(n_points):
             label = annotate_points(df_rows.iloc[pos])
             if label:
                 point_labels[pos] = (

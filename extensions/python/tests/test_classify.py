@@ -278,29 +278,30 @@ def test_curve_plotting(
 
 
 @pytest.mark.parametrize("curve_func", [precision_recall_curve, roc_curve])
-def test_df_input(
+def test_series_input(
     binary_classification_data: tuple[np.ndarray, np.ndarray],
     curve_func: Callable[..., ScatterPlotWidget],
 ) -> None:
-    """Test curve plotting with DataFrame input."""
+    """Series names label curves and Series pair with targets by index label."""
     targets, probs = binary_classification_data
     df_clf = pd.DataFrame({"target": targets, "prob": probs})
 
     # no_skill=False for consistent trace counting
-    widget = curve_func("target", "prob", df=df_clf, no_skill=False)
-    assert widget.series == curve_func(targets, probs, no_skill=False).series
+    widget = curve_func(df_clf["target"], df_clf["prob"], no_skill=False)
+    assert widget.series[0]["label"].startswith("prob · ")
+    assert widget.series == curve_func(targets, {"prob": probs}, no_skill=False).series
     # a NaN in one classifier's column drops that row from its curve alone
     df_clf["gappy"] = np.where(np.arange(len(probs)) % 3, probs, np.nan)
-    both = curve_func("target", ["prob", "gappy"], df=df_clf, no_skill=False)
+    as_series = {col: df_clf[col] for col in ("prob", "gappy")}
+    both = curve_func(df_clf["target"], as_series, no_skill=False)
     as_dict = {col: df_clf[col].to_numpy() for col in ("prob", "gappy")}
     assert both.series == curve_func(targets, as_dict, no_skill=False).series
-    # Series pair by index label: shuffled probs (alone or in a dict) give the
-    # same curves
+    # shuffled probs (alone or in a dict) give the same curves
     shuffled = df_clf["prob"].sample(frac=1, random_state=0)
     nested = {"m": {"probs_positive": shuffled, "line": {"width": 3}}}
     nested_expected = {"m": {"probs_positive": probs, "line": {"width": 3}}}
     for probs_in, expected in (
-        (shuffled, probs),
+        (shuffled, {"prob": probs}),
         ({"m": shuffled}, {"m": probs}),
         (nested, nested_expected),  # Series inside a per-classifier dict
     ):
@@ -497,25 +498,6 @@ def test_curve_threshold_metadata() -> None:
     )
 
 
-@pytest.mark.parametrize("curve_func", [precision_recall_curve, roc_curve])
-@pytest.mark.parametrize(
-    "probs",
-    [{"Model A": np.array([0.1, 0.9, 0.2, 0.8])}, np.array([0.1, 0.9, 0.2, 0.8])],
-    ids=["dict", "array"],
-)
-def test_non_column_probs_with_dataframe_raise(
-    curve_func: Callable[..., ScatterPlotWidget], probs: Any
-) -> None:
-    """With a DataFrame, probs_positive must name a column, not hold an array."""
-    df_clf = pd.DataFrame({"target": [0, 1, 0, 1], "probs": [0.1, 0.9, 0.2, 0.8]})
-
-    with pytest.raises(
-        TypeError,
-        match="when passing a DataFrame, probs_positive must be a column name",
-    ):
-        curve_func("target", probs, df=df_clf)
-
-
 def test_curve_labels_match_sklearn() -> None:
     """ROC AUC and PR F1 (positive for probs >= 0.5) in labels match sklearn."""
     rng = np.random.default_rng(seed=0)
@@ -588,13 +570,16 @@ def test_metrics_match_sklearn(n_samples: int, kind: str) -> None:
 
 @pytest.mark.parametrize("curve_func", [precision_recall_curve, roc_curve])
 @pytest.mark.parametrize(
-    "probs", ["probs", 0, ["probs", 0]], ids=["str", "int", "list"]
+    ("probs", "names"),
+    [
+        ({0: [0.1, 0.9, 0.2, 0.8], 1: [0.3, 0.7, 0.4, 0.6]}, {"0", "1"}),
+        (pd.Series([0.1, 0.9, 0.2, 0.8], name=0), {"0"}),
+    ],
 )
-def test_dataframe_column_labels(
-    curve_func: Callable[..., ScatterPlotWidget], probs: Any
+def test_int_classifier_names_label_curves(
+    curve_func: Callable[..., ScatterPlotWidget], probs: Any, names: set[str]
 ) -> None:
-    """probs_positive names one DataFrame column or a list of them, one curve each."""
-    df_clf = pd.DataFrame({"target": [0, 1, 0, 1], "probs": [0.1, 0.9, 0.2, 0.8]})
-    df_clf[0] = [0.3, 0.7, 0.4, 0.6]
-    widget = curve_func("target", probs, df=df_clf, no_skill=False)
-    assert len(widget.series) == (2 if isinstance(probs, list) else 1)
+    """Int classifier names (dict keys, Series names) label their curves, 0 too."""
+    # regression: name 0 is falsy, so its curve was labeled by its score alone
+    widget = curve_func([0, 1, 0, 1], probs, no_skill=False)
+    assert {srs["label"].split(" · ")[0] for srs in widget.series} == names

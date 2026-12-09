@@ -27,12 +27,12 @@ y_pred = xs + 0.1 * np_rng.normal(size=100)
 y_true = xs + 0.1 * np_rng.normal(size=100)
 
 df_regr = pd.DataFrame(dict(y_true=y_true, y_pred=y_pred))  # regression
-DfOrArrays = tuple[pd.DataFrame | None, str | np.ndarray, str | np.ndarray]
+ArraysOrSeries = tuple[np.ndarray, np.ndarray] | tuple[pd.Series, pd.Series]
 
 
-@pytest.fixture(params=[(None, y_true, y_pred), (df_regr, *df_regr.columns[:2])])
-def df_or_arrays(request: pytest.FixtureRequest) -> DfOrArrays:
-    """Regression data as either (None, y_true, y_pred) arrays or (df, x_col, y_col)."""
+@pytest.fixture(params=[(y_true, y_pred), (df_regr.y_true, df_regr.y_pred)])
+def arrays_or_series(request: pytest.FixtureRequest) -> ArraysOrSeries:
+    """Regression data as (y_true, y_pred) arrays or Series named after them."""
     return request.param
 
 

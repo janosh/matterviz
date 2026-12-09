@@ -18,22 +18,19 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import Any
 
-    from tests.conftest import DfOrArrays
+    from tests.conftest import ArraysOrSeries
 
 
-X_COL, Y_COL, *_ = df_regr
-
-
-def test_density_scatter(df_or_arrays: DfOrArrays) -> None:
+def test_density_scatter(arrays_or_series: ArraysOrSeries) -> None:
     """Density scatter sends raw points and turns on point density and parity."""
-    df, x, y = df_or_arrays
-    widget = mv.density_scatter(x, y, df=df)
+    x, y = arrays_or_series
+    widget = mv.density_scatter(x, y)
     assert isinstance(widget, ScatterPlotWidget)
-    assert widget.x_axis == {"label": x if isinstance(x, str) else "Actual"}
-    assert widget.y_axis == {"label": y if isinstance(y, str) else "Predicted"}
+    assert widget.x_axis == {"label": getattr(x, "name", "Actual")}
+    assert widget.y_axis == {"label": getattr(y, "name", "Predicted")}
     (srs,) = widget.series
-    np.testing.assert_array_equal(srs["x"], df_regr[X_COL])
-    np.testing.assert_array_equal(srs["y"], df_regr[Y_COL])
+    np.testing.assert_array_equal(srs["x"], df_regr.y_true)
+    np.testing.assert_array_equal(srs["y"], df_regr.y_pred)
     assert srs["markers"] == "points"
     # MatterViz's defaults: Scott bandwidth; y = x, auto fit, MAE and R²
     assert widget.point_density == widget.parity == {}
@@ -56,9 +53,8 @@ def test_density_plots_use_series_names_and_drop_nan(
         {"label": "Actual"},
         {"label": "Predicted"},
     )
-    # integer df column labels name the axes too
-    df_int_cols = pd.DataFrame({0: x_vals, 1: y_vals})
-    int_cols = plot_func(0, 1, df=df_int_cols)
+    # integer Series names (e.g. int DataFrame column labels) name the axes too
+    int_cols = plot_func(x_vals.rename(0), y_vals.rename(1))
     assert (int_cols.x_axis, int_cols.y_axis) == ({"label": "0"}, {"label": "1"})
 
 
@@ -71,16 +67,16 @@ def test_density_plots_use_series_names_and_drop_nan(
     ],
 )
 def test_binned_density_plots(
-    df_or_arrays: DfOrArrays, hist_kwargs: dict[str, Any]
+    arrays_or_series: ArraysOrSeries, hist_kwargs: dict[str, Any]
 ) -> None:
     """Binned density plots send raw points, overlays and marginal histograms."""
-    df, x, y = df_or_arrays
+    x, y = arrays_or_series
     parity = {"fit_line": True}
-    widget = mv.density_hexbin(x, y, df=df, parity=parity, **hist_kwargs)
+    widget = mv.density_hexbin(x, y, parity=parity, **hist_kwargs)
     assert isinstance(widget, BinnedScatterPlotWidget)
-    np.testing.assert_array_equal(widget.series[0]["x"], df_regr[X_COL])
-    np.testing.assert_array_equal(widget.series[0]["y"], df_regr[Y_COL])
-    assert widget.x_axis == {"label": x if isinstance(x, str) else "Actual"}
+    np.testing.assert_array_equal(widget.series[0]["x"], df_regr.y_true)
+    np.testing.assert_array_equal(widget.series[0]["y"], df_regr.y_pred)
+    assert widget.x_axis == {"label": getattr(x, "name", "Actual")}
     assert widget.parity == parity
     with_hist = "marginal_bins" in hist_kwargs
     assert bool(widget.marginals) == with_hist
@@ -89,9 +85,7 @@ def test_binned_density_plots(
         assert type(widget.marginals["top"]["bins"]) is int
     assert widget.density.get("bin_px") == hist_kwargs.get("bin_px")
     if with_hist:  # user marginals merge per side over the marginal_bins histograms
-        custom = mv.density_hexbin(
-            x, y, df=df, marginals={"right": None}, **hist_kwargs
-        )
+        custom = mv.density_hexbin(x, y, marginals={"right": None}, **hist_kwargs)
         assert custom.marginals == {
             "top": {"type": "histogram", "bins": 100},
             "right": None,

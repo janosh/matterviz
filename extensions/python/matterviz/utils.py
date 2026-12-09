@@ -1,4 +1,4 @@
-"""Package paths, element lookups and DataFrame column extraction."""
+"""Package paths, element lookups and label/Series alignment helpers."""
 
 from __future__ import annotations
 
@@ -26,6 +26,12 @@ def check_unique_labels(labels: Any, name: str) -> None:
     if isinstance(index, pd.Index) and index.has_duplicates:
         dupes = index[index.duplicated()].unique().tolist()
         raise ValueError(f"{name} must be unique, got duplicates {dupes}")
+
+
+def series_name(values: Any, default: str) -> str:
+    """Name of a pandas Series (any value's name attribute) as str, else default."""
+    name = getattr(values, "name", None)
+    return default if name is None else str(name)
 
 
 def str_labels[T](labeled: Mapping[Any, T] | pd.Series) -> dict[str, T]:
@@ -93,47 +99,4 @@ def align_series(*values: Any) -> list[Any]:
         if isinstance(value, Mapping)
         else aligned(value)
         for value in values
-    ]
-
-
-def df_to_arrays(df: pd.DataFrame | None, *args: Any, dropna: bool = True) -> list[Any]:
-    """Columns of df (rows with NaN in any of them dropped unless not dropna) if df
-    is given, else args as arrays (pandas Series aligned by index, see
-    align_series). A list of column names becomes a ``{col: array}`` dict.
-
-    Raises:
-        TypeError: If df is neither a DataFrame nor None.
-        ValueError: If df is None but args holds column names, or df is given and args
-            holds arrays.
-    """
-    if df is None:
-        if cols := [arg for arg in args if isinstance(arg, str)]:
-            raise ValueError(f"got column names but no df to get data from: {cols}")
-        return list(map(np.asarray, align_series(*args)))
-    if not isinstance(df, pd.DataFrame):
-        raise TypeError(f"df should be pandas DataFrame or None, got {type(df)}")
-    is_col = [isinstance(arg, str | int) for arg in args]
-    is_col_list = [
-        isinstance(arg, list | tuple) and all(isinstance(col, str | int) for col in arg)
-        for arg in args
-    ]
-    if bad := [
-        arg
-        for arg, single, multi in zip(args, is_col, is_col_list, strict=True)
-        if not (single or multi)
-    ]:
-        raise ValueError(
-            f"with a df, pass column names (or lists of them), not data, got {bad}"
-        )
-    flat_cols = [
-        col
-        for arg, single in zip(args, is_col, strict=True)
-        for col in ([arg] if single else arg)
-    ]
-    df_no_nan = df.dropna(subset=flat_cols) if dropna else df
-    return [
-        df_no_nan[arg].to_numpy()
-        if single
-        else {col: df_no_nan[col].to_numpy() for col in arg}
-        for arg, single in zip(args, is_col, strict=True)
     ]

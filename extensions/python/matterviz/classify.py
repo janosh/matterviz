@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
 
-from matterviz.utils import align_series, df_to_arrays
+from matterviz.utils import align_series, series_name, str_labels
 from matterviz.widgets._normalize import with_defaults
 from matterviz.widgets.heatmap_matrix import HeatmapMatrixWidget
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
@@ -250,7 +250,7 @@ def confusion_matrix(
     )
 
 
-type Predictions = ArrayLike | str | Mapping[str, ArrayLike | dict[str, Any]]
+type Predictions = ArrayLike | Mapping[str, ArrayLike | dict[str, Any]]
 
 
 # SVG stroke-dasharrays cycled over classifiers to tell overlapping curves apart
@@ -258,9 +258,8 @@ LINE_DASHES = ("", "6 4", "2 3", "8 3 2 3", "12 4", "2 6")
 
 
 def _classifier_series(
-    targets: ArrayLike | str,
+    targets: ArrayLike,
     probs_positive: Predictions,
-    df: pd.DataFrame | None,
     *,
     build_series: Callable[[str, np.ndarray, np.ndarray], tuple[dict[str, Any], float]],
     required_classes: tuple[float, ...],
@@ -270,54 +269,28 @@ def _classifier_series(
     probabilities) without NaN rows. Each classifier's targets must hold
     required_classes (0 negative, 1 positive) for its curve to be defined.
     """
-    if df is not None:
-        if not isinstance(targets, str):
-            raise ValueError(
-                f"when passing a DataFrame, targets must be a column name, got "
-                f"{type(targets).__name__}"
-            )
-
-        # column labels (str or int), or a list of them for several models; arrays
-        # could misalign with the rows dropped for NaN
-        def is_label(val: Any) -> bool:
-            return isinstance(val, str | int) and not isinstance(val, bool)
-
-        is_list = isinstance(probs_positive, list)
-        is_label_list = is_list and all(map(is_label, probs_positive))
-        if not (is_label(probs_positive) or is_label_list):
-            raise TypeError(
-                "when passing a DataFrame, probs_positive must be a column name or "
-                f"list of them, got {type(probs_positive).__name__}. Pass df=None to "
-                "use arrays or a dict of predictions."
-            )
-        # NaN rows drop per classifier below, not jointly for all of them
-        targets, probs_positive = df_to_arrays(
-            df, targets, probs_positive, dropna=False
+    # {name: {"probs_positive": array, **series_kwargs}}, a lone array keyed by its
+    # Series name ("" if unnamed: the label shows just the score)
+    if not isinstance(probs_positive, Mapping):
+        probs_positive = {series_name(probs_positive, ""): probs_positive}
+    curves_dict = {
+        name: probs if isinstance(probs, dict) else {"probs_positive": probs}
+        for name, probs in str_labels(probs_positive).items()
+    }
+    if missing := [
+        name for name, cfg in curves_dict.items() if "probs_positive" not in cfg
+    ]:
+        raise ValueError(
+            f"probs_positive key is required for all classifiers when passing "
+            f"a dict of dicts, but missing for {missing}"
         )
-
-    # {name: {"probs_positive": array, **series_kwargs}}, a lone array named ""
-    curves_dict: dict[str, dict[str, Any]] = {"": {"probs_positive": probs_positive}}
-    if isinstance(probs_positive, Mapping):
-        curves_dict = {
-            name: probs if isinstance(probs, dict) else {"probs_positive": probs}
-            for name, probs in probs_positive.items()
-        }
-        if missing := [
-            name for name, cfg in curves_dict.items() if "probs_positive" not in cfg
-        ]:
-            raise ValueError(
-                f"probs_positive key is required for all classifiers when passing "
-                f"a dict of dicts, but missing for {missing}"
-            )
-    if df is None:  # pair Series by index label, not position, nested ones included
-        probs_by_name = {
-            name: cfg["probs_positive"] for name, cfg in curves_dict.items()
-        }
-        targets, probs_by_name = align_series(targets, probs_by_name)
-        curves_dict = {
-            name: {**cfg, "probs_positive": probs_by_name[name]}
-            for name, cfg in curves_dict.items()
-        }
+    # pair Series by index label, not position, nested ones included
+    probs_by_name = {name: cfg["probs_positive"] for name, cfg in curves_dict.items()}
+    targets, probs_by_name = align_series(targets, probs_by_name)
+    curves_dict = {
+        name: {**cfg, "probs_positive": probs_by_name[name]}
+        for name, cfg in curves_dict.items()
+    }
     raw_targets = np.asarray(targets, dtype=float)
     labels = set(np.unique(raw_targets[~np.isnan(raw_targets)]).tolist())
     if not (labels <= {0, 1} or labels <= {-1, 1}):  # e.g. {1, 2} would invert
@@ -359,10 +332,9 @@ def _classifier_series(
 
 
 def roc_curve(
-    targets: ArrayLike | str,
+    targets: ArrayLike,
     probs_positive: Predictions,
     *,
-    df: pd.DataFrame | None = None,
     no_skill: dict[str, Any] | Literal[False] | None = None,
     **kwargs: Any,
 ) -> ScatterPlotWidget:
@@ -370,14 +342,13 @@ def roc_curve(
     sorted by AUC (descending).
 
     Args:
-        targets (ArrayLike | str): Ground truth binary labels (0/1 or -1/1)
+        targets (ArrayLike): Ground truth binary labels (0/1 or -1/1). pandas
+            Series pair with predictions by index label.
         probs_positive (Predictions): Either:
-            - Predicted probabilities for positive class, or
+            - Predicted probabilities for positive class (a Series' name labels it)
             - dict of form {"name": probabilities}, or
             - dict of form {"name": {"probs_positive": np.array, **series_kwargs}}
               with matterviz series overrides like color or line_style
-        df (pd.DataFrame | None): Optional DataFrame containing targets and
-            probs_positive columns
         no_skill (dict[str, Any] | False): matterviz RefLine overrides (e.g. style,
             annotation, merged one level deep into the defaults) for the no-skill
             diagonal, or False to hide it.
@@ -407,7 +378,7 @@ def roc_curve(
 
     # ROC rates need both classes (FPR is 0/0 without negatives, TPR without positives)
     series = _classifier_series(
-        targets, probs_positive, df, build_series=build_series, required_classes=(0, 1)
+        targets, probs_positive, build_series=build_series, required_classes=(0, 1)
     )
     ref_lines = []
     if no_skill is not False:
@@ -431,10 +402,9 @@ def roc_curve(
 
 
 def precision_recall_curve(
-    targets: ArrayLike | str,
+    targets: ArrayLike,
     probs_positive: Predictions,
     *,
-    df: pd.DataFrame | None = None,
     no_skill: dict[str, Any] | Literal[False] | None = None,
     **kwargs: Any,
 ) -> ScatterPlotWidget:
@@ -442,14 +412,13 @@ def precision_recall_curve(
     (descending, predicting positive for probabilities >= 0.5).
 
     Args:
-        targets (ArrayLike | str): Ground truth binary labels (0/1 or -1/1)
+        targets (ArrayLike): Ground truth binary labels (0/1 or -1/1). pandas
+            Series pair with predictions by index label.
         probs_positive (Predictions): Either:
-            - Predicted probabilities for positive class, or
+            - Predicted probabilities for positive class (a Series' name labels it)
             - dict of form {"name": probabilities}, or
             - dict of form {"name": {"probs_positive": np.array, **series_kwargs}}
               with matterviz series overrides like color or line_style
-        df (pd.DataFrame | None): Optional DataFrame containing targets and
-            probs_positive columns
         no_skill (dict[str, Any] | False): matterviz RefLine overrides (e.g. style,
             annotation, merged one level deep) for the no-skill baselines (one
             horizontal line per distinct positive-class prevalence), or False to
@@ -494,7 +463,7 @@ def precision_recall_curve(
 
     # recall is 0/0 without positives, while all-positive targets give a valid curve
     series = _classifier_series(
-        targets, probs_positive, df, build_series=build_series, required_classes=(1,)
+        targets, probs_positive, build_series=build_series, required_classes=(1,)
     )
     ref_lines = []
     if no_skill is not False:

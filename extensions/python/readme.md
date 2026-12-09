@@ -63,7 +63,7 @@ widget.to_json("structure.json")  # mv.from_json("structure.json") restores it
 | Classification         | [`confusion_matrix`](matterviz/classify.py), [`roc_curve`](matterviz/classify.py), [`precision_recall_curve`](matterviz/classify.py)                                                                                                 |
 | Composition clustering | [`cluster_compositions`](matterviz/cluster.py), [`magpie_featurize`](matterviz/cluster.py), [`one_hot_encode`](matterviz/cluster.py)                                                                                                 |
 
-`cluster_compositions` embeds compositions (one-hot element fractions, Magpie features, a column of precomputed embeddings or any callable) and projects them to 2D or 3D (PCA, t-SNE, UMAP, Isomap, kernel PCA):
+Plot functions take data as arrays or pandas Series (e.g. `df["col"]`): a Series' name labels its axis, curve or legend entry, and Series pair with each other by index label. `cluster_compositions` embeds compositions (one-hot element fractions, Magpie features, an array of precomputed embeddings or any callable) and projects them to 2D or 3D (PCA, t-SNE, UMAP, Isomap, kernel PCA):
 
 ```py
 import pandas as pd
@@ -73,7 +73,10 @@ df_comp = pd.DataFrame(
     {"composition": ["Fe2O3", "Al2O3", "SiO2", "TiO2"], "prop": [1, 2, 3, 4]}
 )
 mv.cluster_compositions(
-    df_comp, prop_name="prop", embedding_method="one-hot", projection="pca"
+    df_comp["composition"],
+    properties=df_comp["prop"],
+    embedding_method="one-hot",
+    projection="pca",
 )
 ```
 

@@ -21,38 +21,54 @@ def test_sankey(
     df_float: pd.DataFrame, labels_with_counts: bool | Literal["percent"]
 ) -> None:
     """Widget data is sankey_flow_data and links cover every row."""
-    widget = mv.sankey(
-        df_float, "A", "B", labels_with_counts=labels_with_counts, node_align="left"
-    )
+    cols = df_float.A, df_float.B
+    widget = mv.sankey(*cols, labels_with_counts=labels_with_counts, node_align="left")
     assert isinstance(widget, SankeyWidget)
     assert widget.node_align == "left"
-    flow = sankey_flow_data(df_float, "A", "B", labels_with_counts=labels_with_counts)
+    flow = sankey_flow_data(*cols, labels_with_counts=labels_with_counts)
     assert widget.data == flow
     assert sum(lnk["value"] for lnk in widget.data["links"]) == len(df_float)
 
 
 @pytest.mark.parametrize(
-    ("source", "target", "kwargs", "err", "match"),
+    ("source", "target", "kwargs", "match"),
     [
-        ("nonexistent", "b", {}, KeyError, "nonexistent"),
-        ("a", "c", {}, ValueError, "No rows with values in both"),
-        ("a", "a", {}, ValueError, "source and target must be different columns"),
+        ([1, 2], [None, None], {}, "No rows with values in both"),
+        ([1, 2], [3], {}, "same length"),
         (
-            "a",
-            "b",
+            pd.Series([1, 2], index=[0, 1]),
+            pd.Series([3, 4], index=[5, 6]),
+            {},
+            "share no index labels",
+        ),
+        (
+            [1, 2],
+            [3, 4],
             {"labels_with_counts": "pct"},
-            ValueError,
             "labels_with_counts='pct' must be True, False or 'percent'",
         ),
     ],
 )
 def test_sankey_invalid_inputs(
-    source: str, target: str, kwargs: dict[str, Any], err: type[Exception], match: str
+    source: Any, target: Any, kwargs: dict[str, Any], match: str
 ) -> None:
-    """Missing, identical or disjoint columns and invalid label modes raise."""
-    df_in = pd.DataFrame({"a": [1, 2], "b": [3, 4], "c": [None, None]})
-    with pytest.raises(err, match=match):
-        mv.sankey(df_in, source, target, **kwargs)
+    """Unlinked, unequal or disjoint columns and invalid label modes raise."""
+    with pytest.raises(ValueError, match=match):
+        mv.sankey(source, target, **kwargs)
+
+
+def test_sankey_columns_pair_by_index() -> None:
+    """Series pair by index label; unnamed arrays' nodes come from "source" and
+    "target" columns, also for equal values.
+    """
+    src = pd.Series(["a", "b", "b"], index=[0, 1, 2])
+    tgt = pd.Series(["y", "x", "x"], index=[2, 1, 0])
+    flow = sankey_flow_data(src, tgt, labels_with_counts=False)
+    links = [(lnk["source"], lnk["target"], lnk["value"]) for lnk in flow["links"]]
+    assert [node["label"] for node in flow["nodes"]] == ["a", "b", "x", "y"]
+    assert links == [(0, 2, 1), (1, 2, 1), (1, 3, 1)]  # a-x, b-x, b-y by label
+    columns = [node["metadata"]["column"] for node in flow["nodes"]]
+    assert columns == ["source", "source", "target", "target"]
 
 
 SHARED = {"src": ["A", "A", "A", "B"], "tgt": ["C", "C", "A", "C"]}
@@ -82,9 +98,8 @@ def test_sankey_flow_data(
     expected_links: list[tuple[int, int, int]] | None,
 ) -> None:
     """A value in both columns gets one node per side, so no link is a self-loop."""
-    flow = sankey_flow_data(
-        pd.DataFrame(data), "src", "tgt", labels_with_counts=labels_with_counts
-    )
+    df_in = pd.DataFrame(data)
+    flow = sankey_flow_data(df_in.src, df_in.tgt, labels_with_counts=labels_with_counts)
     assert [node["label"] for node in flow["nodes"]] == expected_labels
     node_columns = [node["metadata"]["column"] for node in flow["nodes"]]
     assert node_columns == ["src"] * 2 + ["tgt"] * 2
@@ -101,13 +116,11 @@ def test_sankey_flow_data(
         ([("A",)], ["B"], ["('A',): 1", "B: 1"]),
     ],
 )
-@pytest.mark.parametrize("cols", [["src", "tgt"], ["count", "tgt"]])
 def test_sankey_flow_data_keeps_column_values(
-    source: list[Any], target: list[Any], expected_labels: list[str], cols: list[str]
+    source: list[Any], target: list[Any], expected_labels: list[str]
 ) -> None:
-    """Node values keep each column's own type, also for a "count" column."""
-    df_flows = pd.DataFrame(dict(zip(cols, (source, target), strict=True)))
-    nodes = sankey_flow_data(df_flows, *cols)["nodes"]
+    """Node values keep each column's own type."""
+    nodes = sankey_flow_data(source, target)["nodes"]
     assert [node["label"] for node in nodes] == expected_labels
 
 
@@ -119,8 +132,8 @@ def test_sankey_flow_data_skips_unused_categories() -> None:
             "tgt": pd.Categorical(["x", "x"], categories=["x", "y"]),
         }
     )
-    flow = sankey_flow_data(df_cat, "src", "tgt", labels_with_counts=False)
+    flow = sankey_flow_data(df_cat.src, df_cat.tgt, labels_with_counts=False)
     assert [node["label"] for node in flow["nodes"]] == ["a", "x"]
     assert flow["links"] == [{"source": 0, "target": 1, "value": 1}]
     with pytest.raises(ValueError, match="No rows with values in both"):
-        mv.sankey(df_cat.iloc[1:], "src", "tgt")
+        mv.sankey(df_cat.src.iloc[1:], df_cat.tgt.iloc[1:])

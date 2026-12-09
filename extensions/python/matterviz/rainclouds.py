@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
-import pandas as pd
 
 from matterviz.utils import str_labels
 from matterviz.widgets._normalize import with_defaults
@@ -13,14 +12,14 @@ from matterviz.widgets.box_plot import BoxPlotWidget
 
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping
     from typing import Any
+
+    from numpy.typing import ArrayLike
 
 
 def rainclouds(
-    data: Mapping[
-        str, Sequence[float] | np.ndarray | pd.Series | tuple[pd.DataFrame, str]
-    ],
+    data: Mapping[str, ArrayLike],
     *,
     bw: float | None = None,
     width_box: float = 0.1,
@@ -35,8 +34,8 @@ def rainclouds(
     violin is scaled to its own maximum density.
 
     Args:
-        data (dict[str, Sequence[float] | tuple[pd.DataFrame, str]]): Map from labels
-            to either sequences of floats or (DataFrame, column name) tuples.
+        data (dict[str, ArrayLike]): Map from labels to sequences of floats (lists,
+            arrays or pandas Series like ``df[col]``).
         bw (float, optional): KDE bandwidth as a multiple of each dataset's sample
             standard deviation (scipy's ``gaussian_kde(bw_method=bw)`` convention).
             Defaults to None: MatterViz's Silverman rule picks it per dataset.
@@ -65,11 +64,7 @@ def rainclouds(
 
     series: list[dict[str, Any]] = []
     for label, data_itm in str_labels(data).items():
-        match data_itm:
-            case (pd.DataFrame() as df_i, col):
-                values = np.asarray(df_i[col], dtype=float)
-            case _:
-                values = np.asarray(data_itm, dtype=float)
+        values = np.asarray(data_itm, dtype=float)
         if values.ndim != 1 or len(values) == 0:
             raise ValueError(
                 f"rainclouds data for {label!r} must be a non-empty 1D array, got "

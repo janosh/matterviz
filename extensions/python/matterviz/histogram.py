@@ -7,10 +7,9 @@ from numbers import Integral
 from typing import TYPE_CHECKING
 
 import numpy as np
-import pandas as pd
 
 from matterviz.compositions import count_elements
-from matterviz.utils import str_labels
+from matterviz.utils import series_name, str_labels
 from matterviz.widgets._normalize import with_defaults
 from matterviz.widgets.bar_plot import BarPlotWidget, bar_axis_defaults
 from matterviz.widgets.histogram import (
@@ -179,32 +178,13 @@ def _fine_edges(
 
 
 def _distributions(
-    values: ArrayLike | pd.Series | pd.DataFrame | Mapping[Any, ArrayLike],
-    x: str | None,
-    color: str | None,
-) -> tuple[Any, dict[str, np.ndarray]]:
+    values: ArrayLike | Mapping[Any, ArrayLike],
+) -> tuple[str, dict[str, np.ndarray]]:
     """The x axis title and the finite 1D float arrays to bin, keyed by legend label,
-    as ``histogram`` documents its values, x and color.
+    as ``histogram`` documents its values.
     """
-    if isinstance(values, pd.DataFrame):
-        if x is None:
-            raise ValueError("name the DataFrame column to bin with x=")
-        df_used = values[
-            list(dict.fromkeys([x, color] if color is not None else [x]))
-        ].dropna()
-        groups = (
-            df_used.groupby(color, sort=False, observed=True)
-            if color is not None
-            else [(x, df_used)]
-        )
-        # grouped keys 1 and "1" would share a legend label: str_labels raises
-        x_axis_title, data = x, {key: grp[x] for key, grp in groups}
-    elif x is not None or color is not None:
-        raise TypeError(f"x={x!r} and color={color!r} need a DataFrame")
-    else:
-        name = getattr(values, "name", None)
-        x_axis_title = "Value" if name is None else name
-        data = values if isinstance(values, Mapping) else {x_axis_title: values}
+    x_axis_title = series_name(values, "Value")
+    data = values if isinstance(values, Mapping) else {x_axis_title: values}
     data_arrays = {
         label: np.asarray(vals, dtype=float) for label, vals in str_labels(data).items()
     }
@@ -226,10 +206,8 @@ def _distributions(
 
 
 def histogram(
-    values: ArrayLike | pd.Series | pd.DataFrame | Mapping[Any, ArrayLike],
+    values: ArrayLike | Mapping[Any, ArrayLike],
     *,
-    x: str | None = None,
-    color: str | None = None,
     bins: int | Sequence[float] | str = "auto",
     x_range: tuple[float | None, float | None] | None = None,
     density: bool = False,
@@ -244,13 +222,11 @@ def histogram(
     the browser, whose bins slider then steps between exact coarsenings of them.
 
     Args:
-        values: Values to bin: a sequence, NumPy array or pandas Series, a dict of
-            named ones (keys label the legend), or a DataFrame with ``x`` naming
-            the column to bin. NaN/inf values raise a ValueError rather than being
-            silently dropped (DataFrame rows with NaN are dropped).
-        x (str, optional): DataFrame column to bin.
-        color (str, optional): DataFrame column to split into one distribution per
-            value, in order of first appearance.
+        values: Values to bin: a sequence, NumPy array or pandas Series (whose name
+            titles the x axis), or a dict of named ones (keys label the legend,
+            e.g. ``dict(list(df.groupby(color)[x]))`` splits column x by column
+            color). NaN/inf values raise a ValueError rather than being silently
+            dropped.
         bins (int | sequence | str, optional): Number of bins (1 to ``MAX_BINS``), a
             NumPy binning rule like "fd" resolved to its bin count, or ascending bin
             edges (positive on a log x axis). Defaults to
@@ -269,12 +245,11 @@ def histogram(
 
     Raises:
         ValueError: For empty or non-finite values, labels sharing a string form
-            (1 and "1"), a DataFrame without ``x``, an x_range resolving to
-            lo > hi, a bin count out of range, or invalid bin edges.
-        TypeError: If x or color name columns but values is no DataFrame, or bins
-            is a bool.
+            (1 and "1"), an x_range resolving to lo > hi, a bin count out of
+            range, or invalid bin edges.
+        TypeError: If bins is a bool.
     """
-    x_axis_title, data_arrays = _distributions(values, x, color)
+    x_axis_title, data_arrays = _distributions(values)
     if isinstance(bins, bool):
         raise TypeError(f"bins must be a count, rule or edges, got {bins!r}")
     if isinstance(bins, Integral):  # NumPy ints too
@@ -333,7 +308,7 @@ def histogram(
         elif user_edges is not None:
             n_bins = user_edges.tolist()
     defaults: dict[str, Any] = {
-        "x_axis": {"label": str(x_axis_title)},
+        "x_axis": {"label": x_axis_title},
         "y_axis": {
             "label": "Density" if density else "Count",
             "scale_type": "log" if log_y else "linear",

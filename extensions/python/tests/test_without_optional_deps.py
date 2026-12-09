@@ -68,7 +68,7 @@ widgets = [
     mv.composition(composition="Fe2O3"),
     mv.ptable_heatmap(mv.count_elements(["Fe2O3", {{"Na": 1, "Cl": 1}}])),
     mv.cluster_compositions(
-        __import__("pandas").DataFrame({{"composition": ["Fe2O3", "NaCl", "LiCoO2"]}}),
+        ["Fe2O3", "NaCl", "LiCoO2"],
         embedding_method="one-hot",
         projection="pca",
     ),
