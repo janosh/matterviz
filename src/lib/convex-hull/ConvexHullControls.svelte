@@ -217,29 +217,24 @@
     options.map(([text, tip, value]) => [text, tip, current === value, () => set(value)])
 </script>
 
-<!-- Buttons sit directly in the row's grid tracks unless `wrap_class` groups them in one cell -->
-{#snippet toggle_buttons(options: readonly ToggleOption[])}
-  {#each options as [text, tip, active, select] (text)}
-    <button
-      type="button"
-      class={[`toggle-btn`, active && `active`]}
-      aria-pressed={active}
-      onclick={select}
-      {@attach tooltip({ content: tip })}
-    >
-      {text}
-    </button>
-  {/each}
-{/snippet}
-
-{#snippet toggle_row(label: string, options: readonly ToggleOption[], wrap_class?: string)}
+<!-- One flex group spanning the value and wide tracks: buttons placed in those tracks directly
+  get mismatched widths, the first squeezed into the 4em value track -->
+{#snippet toggle_row(label: string, options: readonly ToggleOption[], group_class?: string)}
   <div class="setting">
     <span class="control-label">{label}</span>
-    {#if wrap_class}
-      <div class={wrap_class}>{@render toggle_buttons(options)}</div>
-    {:else}
-      {@render toggle_buttons(options)}
-    {/if}
+    <div class={[`toggle-group`, group_class]}>
+      {#each options as [text, tip, active, select] (text)}
+        <button
+          type="button"
+          class={[`toggle-btn`, active && `active`]}
+          aria-pressed={active}
+          onclick={select}
+          {@attach tooltip({ content: tip })}
+        >
+          {text}
+        </button>
+      {/each}
+    </div>
   </div>
 {/snippet}
 
@@ -532,8 +527,7 @@
   }
   /* Button groups and paired inputs do not fit the 4em value track, so they take the value
      and wide tracks together and wrap inside that span when the pane is narrow */
-  .face-color-mode-buttons,
-  .energy-source-buttons,
+  .toggle-group,
   .camera-fields {
     grid-column: 2 / -1;
     display: flex;

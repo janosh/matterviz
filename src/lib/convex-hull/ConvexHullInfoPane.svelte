@@ -207,24 +207,36 @@
     gap: 4pt;
     align-items: end;
     padding: 3pt;
+    /* on the form, so the field and button share one size and line up */
+    font-size: 0.9em;
     label {
       display: flex;
       flex-direction: column;
       align-items: stretch;
       flex: 1;
-      font-size: 0.9em;
+    }
+    input,
+    button {
+      box-sizing: border-box;
+      height: var(--pane-input-height, 1.8em);
+      border-radius: var(--border-radius, 3pt);
+      font-size: var(--pane-input-font-size, 0.85em);
+    }
+    button {
+      padding: 0 0.8em;
     }
     input {
-      box-sizing: border-box;
+      /* svelte-widgets gives label > input flex: 1 and a left margin for row labels; in this
+         column label they'd collapse the field to its text height and indent it */
+      flex: none;
       width: 100%;
       min-width: 0;
-      height: var(--pane-input-height, 1.8em);
+      margin: 0;
       padding: var(--pane-input-padding, 0 0.5em);
       border: 1px solid var(--border-color, light-dark(#ccc, #555));
-      border-radius: var(--border-radius, 3pt);
       background: var(--surface-bg, light-dark(white, #333));
       color: inherit;
-      font: inherit;
+      font-family: inherit;
     }
   }
   .probe-error {

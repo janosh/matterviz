@@ -127,6 +127,9 @@
     display: flex;
     align-items: center;
     gap: 4pt;
+  }
+  /* on labels only: on .pane-row too, the color scale labels nested in it shrank twice */
+  label {
     font-size: 0.9em;
   }
   .pane-row select {

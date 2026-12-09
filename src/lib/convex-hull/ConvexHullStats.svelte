@@ -377,7 +377,8 @@
   <div class="table-filters">
     {#if max_n_el > 2}
       <label>
-        Min N<sub>el</sub>:
+        <!-- one flex item, or the label's gap splits N from its subscript -->
+        <span>Min N<sub>el</sub>:</span>
         <select bind:value={min_n_elements}>
           {#each Array.from({ length: max_n_el }, (_, idx) => idx + 1) as nel (nel)}
             <option value={nel}>{nel}{nel === 1 ? ` (all)` : ``}</option>
@@ -531,20 +532,27 @@
       align-items: center;
       gap: 0.4em;
     }
+    /* sized like the pane's other selects, without svelte-widgets' row-label flex: 1 and margin */
     select {
-      padding: 2pt 4pt;
-      border: 1px solid
-        var(--hull-stats-border-color, color-mix(in srgb, currentColor 20%, transparent));
-      border-radius: 3pt;
-      background: transparent;
+      flex: none;
+      box-sizing: border-box;
+      height: var(--pane-input-height, 1.8em);
+      margin: 0;
+      padding: var(--pane-input-padding, 0 0.5em);
+      border: 1px solid var(--border-color, light-dark(#ccc, #555));
+      border-radius: var(--border-radius, 3pt);
+      background: var(--surface-bg, light-dark(white, #333));
       color: inherit;
-      font-size: inherit;
+      font: inherit;
     }
   }
   .filter-count,
   .subsystem-label {
     color: var(--text-color-muted, light-dark(#666, #bbb));
     font-size: 0.9em;
+  }
+  .subsystem-label {
+    flex-basis: 100%; /* chips start on their own row instead of one trailing the label */
   }
   .subsystem-coverage {
     display: flex;
