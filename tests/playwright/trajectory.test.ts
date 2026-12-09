@@ -49,7 +49,7 @@ test(`homepage keeps the compressed trajectory source URL after loading`, async 
 // A tall inspector table grew the row past the viewer's clipped bottom (Ag run: +149px); the
 // sticky column showed the page's background instead of the sidebar's; the undragged inspector
 // is capped at a quarter of the row
-test(`demo viewers keep a data inspector within its box, a quarter wide, evenly shaded`, async ({
+test(`demo viewers keep a data inspector within its box, a quarter wide (260px at least), evenly shaded`, async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1000, height: 1200 })
@@ -66,8 +66,8 @@ test(`demo viewers keep a data inspector within its box, a quarter wide, evenly 
   await expect(viewers).toHaveCount(6)
   for (const viewer of await viewers.all()) {
     await viewer.scrollIntoViewIfNeeded()
-    const { overflow, width_share, sidebar_bg, sticky_bgs } = await viewer.evaluate(
-      (element) => {
+    const { overflow, sidebar_width, row_width, sidebar_bg, sticky_bgs } =
+      await viewer.evaluate((element) => {
         const row = element.querySelector(`:scope > .viewer-row`)
         const sidebar = element.querySelector(`.trajectory-data-inspector-sidebar`)
         const sticky_cells = sidebar?.querySelectorAll(
@@ -78,8 +78,8 @@ test(`demo viewers keep a data inspector within its box, a quarter wide, evenly 
         return {
           overflow:
             row.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom,
-          width_share:
-            sidebar.getBoundingClientRect().width / row.getBoundingClientRect().width,
+          sidebar_width: sidebar.getBoundingClientRect().width,
+          row_width: row.getBoundingClientRect().width,
           sidebar_bg: getComputedStyle(sidebar).backgroundColor,
           // [color, image] of the sticky cells in an odd (striped) and an even row
           sticky_bgs: [...sticky_cells].map((cell) => {
@@ -87,11 +87,11 @@ test(`demo viewers keep a data inspector within its box, a quarter wide, evenly 
             return [backgroundColor, backgroundImage.split(`(`)[0]]
           }),
         }
-      },
-    )
+      })
     expect(overflow).toBeLessThanOrEqual(1)
-    // wider, it squashes the structure and plot panes in a 1000px window
-    expect(width_share).toBeLessThanOrEqual(0.25 + 0.002)
+    // wider, it squashes the structure and plot panes in a 1000px window; floored at the
+    // sidebar's 260px drag minimum, which narrow viewers' quarter falls below
+    expect(sidebar_width).toBeLessThanOrEqual(Math.max(0.25 * row_width, 260) + 1)
     expect(sticky_bgs).toEqual([
       [sidebar_bg, `linear-gradient`],
       [sidebar_bg, `none`],

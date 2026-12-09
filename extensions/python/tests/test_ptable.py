@@ -383,7 +383,7 @@ def test_ptable_scatter_raises() -> None:
     with pytest.raises(
         ValueError, match=re.escape("must be an (x, y) or (x, y, color")
     ):
-        mv.ptable_scatter({"Fe": ([1],)})
+        mv.ptable_scatter({"Fe": ([1],)})  # ty: ignore[invalid-argument-type]
 
 
 def test_tile_plots_sync_as_json() -> None:

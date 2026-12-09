@@ -38,11 +38,15 @@
 
   // Leave room for the pane's protruding control tab plus a small inset on both sides.
   const container_width_reserve_px = 32
+  // A pane the user moved or resized has left its anchor: it keeps only the caller's cap, so a
+  // resize can widen it past the default 450px fit to its viewer
+  let has_been_dragged = $state(false)
 </script>
 
 <DraggablePane
   bind:open
   bind:pane
+  bind:has_been_dragged
   bind:persistent={
     () => pin?.get() ?? persistent, (pinned) => (pin ? pin.set(pinned) : (persistent = pinned))
   }
@@ -63,7 +67,7 @@
     ],
   }}
   {closed_icon}
-  max_width={position === `fixed`
+  max_width={position === `fixed` || has_been_dragged
     ? max_width
     : `min(${max_width ?? `450px`}, max(100cqw - ${container_width_reserve_px}px, var(--viewer-pane-min-width, 0px)))`}
   {position}
