@@ -7,6 +7,7 @@ import type { ModelKeySchema, ModelKeyTarget, ModelKind } from './reactive.svelt
 const kind_order: readonly ModelKind[] = [
   `string`,
   `number`,
+  `integer`,
   `boolean`,
   `object`,
   `array`,
@@ -92,6 +93,40 @@ const intersect = (schemas: ModelKeySchema[], where: string): ModelKeySchema => 
     throw new Error(`${where} has no JSON kind all its targets accept`)
   }
   return values && type.includes(`string`) ? { type, enum: values } : { type }
+}
+
+// Model keys holding an index or a count, with their least valid value (max_* = 0 shows all).
+// TS types them `number`, so the schema marks them integers for the Python traits. Another key
+// named like an index or count fails the build until listed here
+const integer_keys = new Map(
+  Object.entries({
+    active_image_idx: 0,
+    current_step_idx: 0,
+    hovered_site_idx: 0,
+    selected_series_idx: 0,
+    iterations: 0,
+    max_children: 0,
+    max_depth: 0,
+    max_links: 0,
+    n_bins: 1,
+    n_frames: 1,
+    n_points: 1,
+    n_samples: 1,
+  }),
+)
+
+const with_integer = (key: string, schema: ModelKeySchema, where: string): ModelKeySchema => {
+  const minimum = integer_keys.get(key)
+  const takes_number = schema.type.includes(`number`)
+  if (minimum === undefined) {
+    if (takes_number && /_idx$|^n_[a-z]/.test(key)) {
+      throw new Error(`${where} names an index or count: list it in integer_keys`)
+    }
+    return schema
+  }
+  if (!takes_number) throw new Error(`${where} is in integer_keys but takes no number`)
+  const type = schema.type.map((kind) => (kind === `number` ? `integer` : kind))
+  return { ...schema, type, minimum }
 }
 
 // widget_type -> model key -> schema. components maps widget_type to its path under dist_dir
@@ -192,7 +227,7 @@ export type ${widget_type} = ComponentProps<typeof C_${widget_type}>`,
                     `${widget_type}.${target.join(`.`)}`,
                   ),
             )
-            return [[key, intersect(schemas, where)]]
+            return [[key, with_integer(key, intersect(schemas, where), where)]]
           } catch (error) {
             errors.push(error instanceof Error ? error.message : String(error))
             return []

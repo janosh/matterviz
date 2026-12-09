@@ -6,7 +6,7 @@ import math
 from typing import Any
 
 from matterviz.widgets._schema_traits import CoordinationCutoffPlotTraits
-from matterviz.widgets._traits import JsonInt, normalized_trait, validator
+from matterviz.widgets._traits import normalized_trait, validator
 from matterviz.widgets.base import MatterVizWidget
 from matterviz.widgets.coordination_bar_plot import labeled_structures
 
@@ -33,7 +33,6 @@ class CoordinationCutoffPlotWidget(CoordinationCutoffPlotTraits, MatterVizWidget
 
     # a structure dict or {label: structure dict}, converted on every assignment
     structures = normalized_trait(labeled_structures)
-    n_points = JsonInt(None, allow_none=True, min=1).tag(sync=True)
 
     @validator("cutoff_range")
     def _check_cutoff_range(self, proposal: dict[str, Any]) -> list[float] | None:

@@ -8,7 +8,7 @@ import traitlets as tl
 
 from matterviz.widgets._normalize import normalize_plot_json
 from matterviz.widgets._schema_traits import RdfPlotTraits
-from matterviz.widgets._traits import JsonInt, normalized_trait, validator
+from matterviz.widgets._traits import normalized_trait, validator
 from matterviz.widgets.base import MatterVizWidget
 from matterviz.widgets.coordination_bar_plot import by_label, periodic_structures
 
@@ -60,7 +60,6 @@ class RdfPlotWidget(RdfPlotTraits, MatterVizWidget):
 
     patterns = normalized_trait(_rdf_patterns, tl.Union([tl.Dict(), tl.List()]))
     structures = normalized_trait(rdf_structures)
-    n_bins = JsonInt(None, allow_none=True, min=1).tag(sync=True)
 
     _positional_traits = ("structures",)
 

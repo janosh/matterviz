@@ -121,9 +121,21 @@ export type DrivenProp = {
 }
 
 // JSON kinds of a model value. enum lists the allowed strings when every string the prop
-// accepts is a literal (e.g. camera_projection: perspective | orthographic)
-export type ModelKind = `string` | `number` | `boolean` | `object` | `array` | `null`
-export type ModelKeySchema = { type: readonly ModelKind[]; enum?: readonly string[] }
+// accepts is a literal (e.g. camera_projection: perspective | orthographic). integer (with its
+// minimum) replaces number for index and count keys, see integer_keys in model-schema.ts
+export type ModelKind =
+  | `string`
+  | `number`
+  | `integer`
+  | `boolean`
+  | `object`
+  | `array`
+  | `null`
+export type ModelKeySchema = {
+  type: readonly ModelKind[]
+  enum?: readonly string[]
+  minimum?: number
+}
 export type ModelKeyTarget = readonly string[] | ModelKeySchema
 
 // Plain driven key (trait name == component prop name).

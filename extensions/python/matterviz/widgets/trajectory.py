@@ -263,7 +263,7 @@ class TrajectoryWidget(TrajectoryTraits, MatterVizWidget):
     trajectory = normalized_trait(_trajectory_payload)  # on every assignment
     # Two-way synced displayed frame, in range of the frames (replacing the trajectory
     # with a shorter one clamps it to the last frame)
-    current_step_idx = JsonInt(0).tag(sync=True)
+    current_step_idx = JsonInt(0, min=0).tag(sync=True)
 
     step_labels = optional_trait(tl.Union, trait_types=[tl.Int(), tl.List()])
 

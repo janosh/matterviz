@@ -86,6 +86,11 @@ structure_diff = widgets.StructureDiffWidget
 sunburst = widgets.SunburstWidget
 trajectory = widgets.TrajectoryWidget
 treemap = widgets.TreemapWidget
+eos_plot = widgets.EosPlotWidget
+neb_plot = widgets.NebPlotWidget
+phonon_mode_explorer = widgets.PhononModeExplorerWidget
+ternary_phase_diagram = widgets.TernaryPhaseDiagramWidget
+ternary_plot = widgets.TernaryPlotWidget
 wulff_shape = widgets.WulffShapeWidget
 
 

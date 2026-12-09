@@ -14,7 +14,7 @@ if (!has_build) {
   )
 }
 
-type KeySchema = { type: string[]; enum?: string[] }
+type KeySchema = { type: string[]; enum?: string[]; minimum?: number }
 const read_json = (name: string): unknown =>
   has_build ? JSON.parse(readFileSync(`${build_dir}/${name}`, `utf8`)) : {}
 
@@ -57,7 +57,10 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     [`scatter_plot`, `x_range`, { type: [`array`] }],
     // nullable_prop: None hides the bar
     [`scatter_plot`, `color_bar`, { type: [`object`, `null`] }],
-    [`structure`, `hovered_site_idx`, { type: [`number`, `null`] }],
+    // index and count keys are integers (TS has only number)
+    [`structure`, `hovered_site_idx`, { type: [`integer`, `null`], minimum: 0 }],
+    [`rdf_plot`, `n_bins`, { type: [`integer`], minimum: 1 }],
+    [`treemap`, `max_depth`, { type: [`integer`], minimum: 0 }],
     // declared by the transforming derived prop
     [`structure`, `volumetric_data`, { type: [`object`, `array`] }],
     [`structure`, `style`, { type: [`string`, `null`] }],
@@ -66,11 +69,14 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
   })
 
   test(`descriptors list JSON kinds in a fixed order, enums only for strings`, () => {
-    const kinds = [`string`, `number`, `boolean`, `object`, `array`, `null`]
+    const kinds = [`string`, `number`, `integer`, `boolean`, `object`, `array`, `null`]
     for (const [widget_type, keys] of Object.entries(schema)) {
-      for (const [key, { type, enum: values, ...rest }] of Object.entries(keys)) {
+      for (const [key, { type, enum: values, minimum, ...rest }] of Object.entries(keys)) {
         const where = `${widget_type}.${key}`
         expect(rest, where).toEqual({})
+        // integer replaces number and always has a minimum
+        expect(type.includes(`integer`), where).toBe(minimum !== undefined)
+        expect(type.includes(`integer`) && type.includes(`number`), where).toBe(false)
         expect(type.length, where).toBeGreaterThan(0)
         expect(type, where).toEqual(kinds.filter((kind) => type.includes(kind)))
         if (values) {

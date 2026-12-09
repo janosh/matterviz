@@ -69,7 +69,7 @@ class HistogramWidget(SeriesPlotMixin, HistogramTraits, MatterVizWidget):
     ).tag(sync=True)
     # Two-way synced index of the active series in single-mode controls, in range of
     # the series (replacing them with fewer clamps it to the last one)
-    selected_series_idx = JsonInt(default_value=0).tag(sync=True)
+    selected_series_idx = JsonInt(default_value=0, min=0).tag(sync=True)
 
     _series_keys = ("values",)  # raw samples (optional "weights" ride along)
 

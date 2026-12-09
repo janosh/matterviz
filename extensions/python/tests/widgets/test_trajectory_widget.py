@@ -54,9 +54,10 @@ def test_current_step_idx_in_range_of_frames(
     traj = _fe2_frames(5) if binary else multi_frame_trajectory  # envelope or JSON
     widget = TrajectoryWidget(trajectory=traj, current_step_idx=4)
     assert widget.current_step_idx == 4
-    for bad in (5, -1):
-        with pytest.raises(tl.TraitError, match=rf"current_step_idx={bad} .*0 to 4"):
-            widget.current_step_idx = bad
+    with pytest.raises(tl.TraitError, match=r"current_step_idx=5 .*0 to 4"):
+        widget.current_step_idx = 5
+    with pytest.raises(tl.TraitError, match="should not be less than 0"):
+        widget.current_step_idx = -1
     with pytest.raises(tl.TraitError, match="current_step_idx=5"):
         TrajectoryWidget(trajectory=traj, current_step_idx=5)
 

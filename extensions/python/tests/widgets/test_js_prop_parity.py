@@ -6,15 +6,15 @@ doesn't read is silently dead (historic examples: ``missing_color``,
 prop users cannot set. The bundle build writes its ``WIDGET_MODEL_KEYS`` contract
 to ``widget-model-keys.json`` next to ``matterviz.js``; this test diffs it against
 each widget's public synced traits in both directions. ``widget-model-schema.json``
-gives each key's JSON kinds (``{"type": [...], "enum": [...]}``, typed from the
-component props it drives), which each trait's traitlets type must fit.
+gives each key's JSON kinds (``{"type": [...], "enum": [...], "minimum": ...}``,
+typed from the component props it drives, ``integer`` for index and count keys),
+which each trait's traitlets type must fit.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import re
 from typing import Any
 from urllib.error import HTTPError, URLError
 
@@ -66,7 +66,7 @@ def js_contract() -> dict[str, list[str]]:
 
 
 @pytest.fixture(scope="module")
-def js_schema() -> dict[str, dict[str, dict[str, list[str]]]]:
+def js_schema() -> dict[str, dict[str, dict[str, Any]]]:
     """The active bundle's {widget_type: {model key: {type, enum?}}} schema."""
     return _load_bundle_json(SCHEMA_FILE)
 
@@ -94,9 +94,9 @@ def _trait_kinds(trait: tl.TraitType) -> tuple[set[str], list[str] | None]:
         return kinds, str_values or None
     for trait_cls, kind in (
         (tl.Unicode, "string"),
-        (tl.Bool, "boolean"),  # before Int: not an Int subclass, but explicit
+        (tl.Bool, "boolean"),
         (tl.Float, "number"),
-        (tl.Int, "number"),
+        (tl.Int, "integer"),
         (tl.Dict, "object"),
         (tl.List, "array"),
         (tl.Tuple, "array"),
@@ -120,10 +120,12 @@ def _value_kind(value: object) -> str:
 
 
 def _schema_mismatches(
-    name: str, trait: tl.TraitType, schema: dict[str, list[str]]
+    name: str, trait: tl.TraitType, schema: dict[str, Any]
 ) -> list[str]:
     """Ways a trait's type doesn't fit the JS schema descriptor of its key."""
     js_kinds = set(schema["type"])
+    if "number" in js_kinds:  # an int is a number
+        js_kinds.add("integer")
     js_enum = schema.get("enum")
     py_kinds, py_enum = _trait_kinds(trait)
     problems: list[str] = []
@@ -132,6 +134,8 @@ def _schema_mismatches(
             problems += [f"{name}: tl.Any where JS takes only {schema['type']}"]
     elif extra := py_kinds - js_kinds:
         problems += [f"{name}: Python allows {sorted(extra)}, JS takes {schema}"]
+    if "minimum" in schema and getattr(trait, "min", None) != schema["minimum"]:
+        problems += [f"{name}: min {getattr(trait, 'min', None)}, JS takes {schema}"]
     # None reaches JS props as unset (the component default), so allow_none always
     # fits; a key whose prop takes null (e.g. color_bar=None hides it) needs it
     if "null" in js_kinds and not trait.allow_none:
@@ -146,7 +150,7 @@ def _schema_mismatches(
 
 def test_trait_types_match_js_schema(
     js_contract: dict[str, list[str]],
-    js_schema: dict[str, dict[str, dict[str, list[str]]]],
+    js_schema: dict[str, dict[str, dict[str, Any]]],
 ) -> None:
     """Each synced trait's type fits its key's JSON kinds in the bundle schema."""
     assert js_schema.keys() == js_contract.keys()
@@ -166,32 +170,23 @@ def test_trait_types_match_js_schema(
     assert not mismatches, hint + "\n".join(mismatches)
 
 
-# keys that hold an index or a count: JS types them `number`, so the generated trait
-# is a float that each widget must narrow to an int
-_INTEGER_KEY = re.compile(r"_idx$|^n_|^max_(depth|children|links)$|^iterations$")
-
-
-def test_integer_keys_reject_fractions_and_widget_type_is_fixed() -> None:
-    """Index and count traits reject 0.5 (max_depth=1.5 used to sync), and no widget
-    can be built as another type (widget_type="trajectory" made a broken structure).
+def test_widget_type_is_read_only() -> None:
+    """No widget can be built as another type (widget_type="trajectory" made a
+    broken structure widget).
     """
-    floats: list[str] = []
     for cls in WIDGET_CLASSES:
-        kwargs = _MINIMAL_KWARGS.get(cls.__name__, {})
-        for name in cls.public_trait_names():
-            if _INTEGER_KEY.search(name):
-                try:
-                    cls(**kwargs, **{name: 0.5})
-                except tl.TraitError:
-                    continue
-                floats.append(f"{cls.__name__}.{name}")
         with pytest.raises(tl.TraitError, match="read-only"):
-            cls(**kwargs, widget_type="other")
-    assert not floats, f"index/count traits accept fractions: {floats}"
+            cls(**_MINIMAL_KWARGS.get(cls.__name__, {}), widget_type="other")
 
 
 def test_python_traits_match_js_contract(js_contract: dict[str, list[str]]) -> None:
-    """Each widget's public synced traits mirror the JS bridge's model keys."""
+    """Each JS widget type has a Python widget, whose public synced traits mirror
+    the bridge's model keys (five bundle widgets had no Python class).
+    """
+    py_types = {
+        cls.class_traits()["widget_type"].default_value for cls in WIDGET_CLASSES
+    }
+    assert py_types == js_contract.keys()
     drift: list[str] = []
     for cls in WIDGET_CLASSES:
         widget = cls(**_MINIMAL_KWARGS.get(cls.__name__, {}))
@@ -247,6 +242,9 @@ def test_public_trait_names_exclude_framework_traits() -> None:
         (tl.Unicode(), {"type": ["string"], "enum": ["a"]}, 1),
         (tl.Bool(), {"type": ["string"], "enum": ["a"]}, 1),
         (tl.Int(allow_none=True), {"type": ["number"]}, 0),
+        (tl.Int(min=0), {"type": ["integer"], "minimum": 0}, 0),
+        (tl.Int(min=1), {"type": ["integer"], "minimum": 0}, 1),
+        (tl.Float(), {"type": ["integer"], "minimum": 0}, 2),  # 1.5 fits, no min
         (tl.Dict(), {"type": ["object", "null"]}, 1),
         (tl.Dict(allow_none=True), {"type": ["object", "null"]}, 0),
         (tl.Any(), {"type": ["object"]}, 1),
@@ -256,21 +254,23 @@ def test_public_trait_names_exclude_framework_traits() -> None:
     ],
 )
 def test_schema_mismatches(
-    trait: tl.TraitType, schema: dict[str, list[str]], n_problems: int
+    trait: tl.TraitType, schema: dict[str, Any], n_problems: int
 ) -> None:
-    """_schema_mismatches flags extra kinds, null, lone tl.Any and enum drift."""
+    """_schema_mismatches flags extra kinds, null, lone tl.Any, enum and min drift."""
     assert len(_schema_mismatches("key", trait, schema)) == n_problems
 
 
 _KIND_TRAITS = {"boolean": "tl.Bool", "number": "tl.Float", "string": "tl.Unicode"}
-_KIND_TRAITS |= {"object": "tl.Dict", "array": "tl.List"}
+_KIND_TRAITS |= {"integer": "tl.Int", "object": "tl.Dict", "array": "tl.List"}
 
 
-def _trait_source(spec: dict[str, list[str]]) -> str:
+def _trait_source(spec: dict[str, Any]) -> str:
     """Source of a None-default synced trait taking a model key's JSON kinds."""
     members = [
         f"tl.CaselessStrEnum({spec['enum']})"
         if kind == "string" and "enum" in spec
+        else f"{trait}(min={spec['minimum']})"
+        if kind == "integer"
         else f"{trait}()"
         for kind, trait in _KIND_TRAITS.items()
         if kind in spec["type"]
@@ -279,10 +279,12 @@ def _trait_source(spec: dict[str, list[str]]) -> str:
         return f"optional_trait(tl.Union, trait_types=[{', '.join(members)}])"
     if members[0].startswith("tl.CaselessStrEnum"):
         return f"optional_trait(tl.CaselessStrEnum, values={spec['enum']})"
+    if members[0].startswith("tl.Int"):
+        return f"optional_trait(tl.Int, min={spec['minimum']})"
     return f"optional_trait({members[0].removesuffix('()')})"
 
 
-def schema_traits_source(schema: dict[str, dict[str, dict[str, list[str]]]]) -> str:
+def schema_traits_source(schema: dict[str, dict[str, dict[str, Any]]]) -> str:
     """Source of _schema_traits.py: a traits mixin per widget type."""
     base_keys = set(MatterVizWidget.public_trait_names())
     lines = [

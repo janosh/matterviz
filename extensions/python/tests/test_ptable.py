@@ -11,7 +11,7 @@ import pytest
 import traitlets as tl
 
 import matterviz as mv
-from matterviz.widgets.periodic_table import PeriodicTableWidget, normalize_tile_plots
+from matterviz.widgets.periodic_table import PeriodicTableWidget
 
 
 if TYPE_CHECKING:
@@ -296,15 +296,6 @@ def test_ptable_hists_config_and_labels() -> None:
     assert widget.labels == {"Fe": "n=3"}
     assert widget.color_bar == {"title": "E"}
     assert mv.ptable_hists(data, labels={"Fe": "a"}).labels == {"Fe": "a"}
-    with pytest.raises(tl.TraitError, match=re.escape("x_range must be [lo, hi]")):
-        mv.ptable_hists(data, x_range=(2, 2))
-
-
-@pytest.mark.parametrize("bins", [0, 1001, True, 2.5])
-def test_ptable_hists_invalid_bins(bins: Any) -> None:
-    """Bin counts that aren't ints in matterviz's [1, 1000] raise."""
-    with pytest.raises(tl.TraitError, match="bins must be an int in"):
-        mv.ptable_hists({"Fe": [1, 2]}, bins=bins)
 
 
 @pytest.mark.parametrize(
@@ -316,7 +307,6 @@ def test_ptable_hists_invalid_bins(bins: Any) -> None:
             "ptable_hists: Fe must be a 1D numeric array",
         ),
         ({"Fe": 3}, ValueError, "ptable_hists: Fe must be a 1D numeric array"),
-        ({"Xx": [1]}, tl.TraitError, "keys must be element symbols, got ['Xx']"),
         (
             pd.DataFrame([[1, 2], [3, 4]], columns=pd.Index(["Fe", "Fe"])),
             ValueError,
@@ -327,7 +317,7 @@ def test_ptable_hists_invalid_bins(bins: Any) -> None:
 def test_ptable_hists_raises(
     data: Any, err_type: type[Exception], err_msg: str
 ) -> None:
-    """2D or scalar values and unknown elements raise instead of being coerced."""
+    """2D or scalar values and duplicate elements raise instead of being coerced."""
     with pytest.raises(err_type, match=re.escape(err_msg)):
         mv.ptable_hists(data)
 
@@ -374,7 +364,7 @@ def test_ptable_scatter_named_series_and_labels() -> None:
 
 
 def test_ptable_scatter_without_color_values() -> None:
-    """Heat values work without color_values and raise beside them."""
+    """Heat values work beside series without color_values."""
     data = {
         "Fe": np.array([[1.0, 2.0], [3.0, 4.0]]),
         "O": {"b": ([1], [2]), "a": ([1], [3])},
@@ -382,133 +372,44 @@ def test_ptable_scatter_without_color_values() -> None:
     widget = mv.ptable_scatter(data, heatmap_values={"Fe": 1})
     assert "color_scale" not in widget.tile_plot_config
     assert widget.heatmap_values == {"Fe": 1}
-    with pytest.raises(tl.TraitError, match="not both"):
-        mv.ptable_scatter({"Fe": ([1], [2], [3])}, heatmap_values={"Fe": 1})
     hists = mv.ptable_hists({"Fe": [1]}, color_scale=None, heatmap_values={"Fe": 1})
     assert hists.heatmap_values == {"Fe": 1}
     assert widget.tile_plots["Fe"] == {"x": [1.0, 2.0], "y": [3.0, 4.0]}
     assert [srs["color"] for srs in widget.tile_plots["O"]] == ["#fc8d62", "#66c2a5"]
 
 
-@pytest.mark.parametrize(
-    ("data", "kwargs", "err_type", "err_msg"),
-    [
-        ({"Fe": ([1], [2])}, dict(mode="lines"), tl.TraitError, "mode must be one of"),
-        ({"Fe": ([1],)}, {}, ValueError, "must be an (x, y) or (x, y, color_values)"),
-        ({"fe": ([1], [2])}, {}, tl.TraitError, "keys must be element symbols"),
-        ({"Fe": ([1], [2], ["red"])}, {}, tl.TraitError, "must be a 1D numeric array:"),
-        ({"Fe": ([1, 2], [1])}, {}, tl.TraitError, "array lengths differ"),
-        ({"Fe": ([1], [2])}, dict(y_range=(1, 0)), tl.TraitError, "y_range must be"),
-    ],
-)
-def test_ptable_scatter_raises(
-    data: dict[str, Any],
-    kwargs: dict[str, Any],
-    err_type: type[Exception],
-    err_msg: str,
-) -> None:
-    """Bad modes, tuples, keys, ranges and non-numeric color values raise."""
-    with pytest.raises(err_type, match=re.escape(err_msg)):
-        mv.ptable_scatter(data, **kwargs)
+def test_ptable_scatter_raises() -> None:
+    """Tuples of neither (x, y) nor (x, y, color_values) raise."""
+    with pytest.raises(
+        ValueError, match=re.escape("must be an (x, y) or (x, y, color")
+    ):
+        mv.ptable_scatter({"Fe": ([1],)})
 
 
-def test_normalize_tile_plots() -> None:
-    """Numpy arrays become lists with non-finite as None, structure is kept."""
+def test_tile_plots_sync_as_json() -> None:
+    """Tile plots and their config sync as JSON on every assignment (numpy arrays,
+    non-finite to None) and pass to the table as given: it checks their shape and
+    shows any error in place (Python's copy of those checks rejected dumbbell series
+    and lane_colors).
+    """
     plots = {
         "Fe": {"values": np.array([1, np.nan, np.inf]), "color": "red"},
         "O": [{"values": [2]}, {"values": (3.5,)}],
     }
-    assert normalize_tile_plots(plots) == {
+    widget = PeriodicTableWidget(tile_plots=plots)
+    assert widget.tile_plots == {
         "Fe": {"values": [1.0, None, None], "color": "red"},
-        "O": [{"values": [2.0]}, {"values": [3.5]}],
+        "O": [{"values": [2]}, {"values": [3.5]}],
     }
-    assert normalize_tile_plots(None) is None
-    # assignments after construction are normalized too
-    widget = PeriodicTableWidget()
     widget.tile_plots = {"Fe": {"x": np.arange(2), "y": [np.nan, 1]}}
-    assert widget.tile_plots == {"Fe": {"x": [0.0, 1.0], "y": [None, 1.0]}}
-
-
-@pytest.mark.parametrize(
-    ("plots", "err_type", "err_msg"),
-    [
-        ({"Fe": [1, 2]}, TypeError, "tile_plots['Fe'][0] must be a dict, got int"),
-        ({"Fe": {"x": [1]}}, ValueError, "needs keys {values}, {counts} or {x, y"),
-        ({"Fe": {"values": [1], "x": [1]}}, ValueError, "needs keys {values}, {c"),
-        ({"Fe": {"counts": [1, -1]}}, ValueError, "counts must be finite and non-neg"),
-        ({"Fe": {"counts": [1, np.nan]}}, ValueError, "counts must be finite"),
-        ({"Fe": {"values": [1], "size": 2}}, ValueError, "got ['size', 'values']"),
-        ({"Fe": {"values": 1}}, ValueError, "must be a 1D numeric array"),
-        ({"Fe": {"values": [[1]]}}, ValueError, "must be a 1D numeric array"),
-        ({"Xx": {"values": [1]}}, ValueError, "keys must be element symbols"),
-        ({"Fe": {"values": [1], "color": 5}}, TypeError, "color must be a CSS color"),
-        (
-            {"Fe": {"x": [1, 2], "y": [1, 2], "color_values": [1]}},
-            ValueError,
-            "array lengths differ {'x': 2, 'y': 2, 'color_values': 1}",
-        ),
-        (
-            {"Fe": {"values": [1]}, "O": {"x": [1], "y": [1]}},
-            ValueError,
-            "mixes ['histogram', 'x/y'] series",
-        ),
-        (
-            {"Fe": {"values": [1]}, "O": {"counts": [1]}},
-            ValueError,
-            "mixes ['counts', 'histogram'] series",
-        ),
-    ],
-)
-def test_normalize_tile_plots_raises(
-    plots: dict[str, Any], err_type: type[Exception], err_msg: str
-) -> None:
-    """Malformed series fail early in Python instead of throwing in the browser."""
-    with pytest.raises(err_type, match=re.escape(err_msg)):
-        normalize_tile_plots(plots)
-
-
-@pytest.mark.parametrize(
-    "config",
-    [
-        {"mode": "lines"},
-        {"bins": 2.5},
-        {"color_scale": "viridis"},
-        {"x_range": [1, 2, 3]},
-        {"x_range": [2, 1]},
-        {"y_range": [1, 1]},
-        {"x_range": ["a", None]},
-        {"x_range": [False, True]},
-        {"color_scale": {"scheme": "viridis"}},
-        {"log_y": "yes"},
-        {"bnis": 5},
-        {"color": 1},
-    ],
-)
-def test_tile_plot_config_validation(config: dict[str, Any]) -> None:
-    """tile_plot_config rejects values and keys matterviz would choke on or ignore."""
-    with pytest.raises(tl.TraitError):
-        PeriodicTableWidget(tile_plot_config=config)
-
-
-def test_tile_plot_config_post_init_and_color_scale_conflict() -> None:
-    """Assignments normalize numpy scalars; one color scale per table is enforced."""
-    widget = PeriodicTableWidget()
+    assert widget.tile_plots == {"Fe": {"x": [0, 1], "y": [None, 1]}}
     widget.tile_plot_config = {"bins": np.int64(5), "x_range": (np.float32(0), None)}
     assert widget.tile_plot_config == {"bins": 5, "x_range": [0.0, None]}
-    with pytest.raises(tl.TraitError, match="not both"):
-        PeriodicTableWidget(
-            heatmap_values={"Fe": [1, None]},
-            tile_plot_config={"color_scale": "interpolateViridis"},
-        )
-    widget.tile_plot_config = {"color_scale": "interpolateViridis"}
-    for heat_values in ({"Fe": 1}, {"Fe": np.int64(1)}, np.ones(3), {"Fe": " 1.5"}):
-        with pytest.raises(tl.TraitError, match="not both"):
-            widget.heatmap_values = heat_values
-    widget.heatmap_values = {"Fe": "red", "O": None}  # colors don't need the scale
-    # reverse order: heat values first, then a config with a color scale
-    widget = PeriodicTableWidget(heatmap_values={"Fe": 1})
-    with pytest.raises(tl.TraitError, match="not both"):
-        widget.tile_plot_config = {"color_scale": "interpolateViridis"}
+    dumbbells = {"Fe": {"anchor": 1.0, "values": [1.2, 0.9]}}
+    widget = PeriodicTableWidget(
+        tile_plots=dumbbells, tile_plot_config={"lane_colors": ["red", "blue"]}
+    )
+    assert widget.tile_plots == dumbbells
     widget.heatmap_values = {"Fe": np.int64(2)}  # normalized to JSON on assignment
     assert type(widget.heatmap_values["Fe"]) is int
 

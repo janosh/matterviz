@@ -18,7 +18,6 @@ from matterviz.widgets._traits import (
     from_frontend,
     index_error,
     normalized_trait,
-    optional_trait,
     validator,
 )
 from matterviz.widgets.base import MatterVizWidget
@@ -207,7 +206,6 @@ class StructureWidget(StructureTraits, MatterVizWidget):
     # cell_type="original"). A new structure drops indices beyond its sites.
     selected_sites = JsonList(tl.Int(), default_value=[]).tag(sync=True)
     highlighted_sites = JsonList(tl.Int(), default_value=[]).tag(sync=True)
-    hovered_site_idx = optional_trait(tl.Int, min=0)
     _frontend_state_traits = ("selected_sites", "highlighted_sites")
 
     def _n_own_sites(self, structure: Any) -> int | None:

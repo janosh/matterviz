@@ -4,10 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-import traitlets as tl
-
 from matterviz.widgets._schema_traits import SankeyTraits
-from matterviz.widgets._traits import optional_trait, validator
+from matterviz.widgets._traits import validator
 from matterviz.widgets.base import MatterVizWidget
 
 
@@ -26,9 +24,6 @@ class SankeyWidget(SankeyTraits, MatterVizWidget):
         ...     }
         ... )
     """
-
-    max_links = optional_trait(tl.Int, min=0)  # outgoing links per node (0 = all)
-    iterations = optional_trait(tl.Int, min=0)  # d3-sankey relaxation passes
 
     @validator("data")
     def _validate_data(self, proposal: dict[str, Any]) -> dict[str, Any] | None:
