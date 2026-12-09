@@ -861,6 +861,12 @@ describe(`Histogram`, () => {
       expect(edges).toEqual(fine.filter((_, idx) => idx % step === 0))
       expect(counts_of(series[0].values, [0, 1], edges, `linear`, counts)).toEqual(merged)
     }
+    // bins one float wide, whose midpoints round up onto the next edge, keep their counts
+    const tight = [1, 2, 3, 4].map((step) => 1 + step * Number.EPSILON)
+    const tight_series = sample_prebinned([{ edges: tight, counts: [10, 20, 30] }]).series
+    expect(counts_of(tight_series[0].values, [0, 1], tight, `linear`, [10, 20, 30])).toEqual([
+      10, 20, 30,
+    ])
     for (const bad of [NaN, Infinity, 0, -3, 2.5]) {
       expect(() => coarsen_edges(fine, bad)).toThrow(`n_bins must be a whole count >= 1`)
     }

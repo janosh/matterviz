@@ -72,10 +72,13 @@ export function sample_prebinned(series: readonly HistogramSeries[]): {
   if (!valid_edges(edges)) {
     throw new Error(`pre-binned edges must be 2+ finite, strictly ascending numbers`)
   }
-  const centers = Float64Array.from(
-    { length: edges.length - 1 },
-    (_unused, idx) => (edges[idx] + edges[idx + 1]) / 2,
-  )
+  // bins narrow as adjacent floats can round their midpoint up onto the next edge, moving the
+  // count into the neighbor: such a bin samples at its left edge, which it always holds
+  const centers = Float64Array.from({ length: edges.length - 1 }, (_unused, idx) => {
+    const [lo, hi] = [edges[idx], edges[idx + 1]]
+    const mid = (lo + hi) / 2
+    return mid < hi ? mid : lo
+  })
   const from_counts = prebinned.map(({ edges: own_edges, counts, ...meta }) => {
     // edges are in x's units, like explicit bins (compute_histogram_counts)
     if (meta.x_axis === `x2`) throw new Error(`pre-binned series bin on the x axis only`)
