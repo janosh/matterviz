@@ -1,12 +1,12 @@
 """Headless widget rendering via Playwright for image export.
 
-Renders MatterViz widgets in headless Chromium with the ESM bundle and CSS the
-notebook frontend uses, and captures them as PNG, JPEG, SVG or PDF.
+Renders MatterViz widgets in headless Chromium with the ESM bundle (which carries
+its CSS) the notebook frontend uses, and captures them as PNG, JPEG, SVG or PDF.
 
 All Playwright calls run on one daemon thread with its own event loop, so sync
 callers (scripts, and Jupyter kernels whose loop is already running) just block on a
 future: no loop is left running in the caller's thread and no ``nest_asyncio`` is
-needed. Each (bundle, CSS, DPI) combination keeps a warm page with the bundle
+needed. Each (bundle, DPI) combination keeps a warm page with the bundle
 loaded; exports mount into it and unmount afterwards.
 """
 
