@@ -705,5 +705,256 @@ def _(PhonopyAtoms):
     )
 
 
+@app.cell
+def _(mo):
+    mo.md("""
+    ### Interfaces
+    Lattice-match a GaAs film onto a Si substrate with pymatgen's
+    `CoherentInterfaceBuilder` (Zur-McGill / ZSL superlattice search), then stack the
+    strained slabs. Changing a Miller index reruns the lattice match; gap, vacuum,
+    layer counts and termination only restack the cached match. MatterViz has its own
+    TypeScript ZSL interface builder (`src/lib/interface`) that powers the web demo at
+    [/structure/interface](https://matterviz.janosh.dev/structure/interface).
+    """)
+
+
+@app.cell
+def _(mo):
+    _miller_options = {"(100)": (1, 0, 0), "(110)": (1, 1, 0), "(111)": (1, 1, 1)}
+    substrate_miller = mo.ui.dropdown(
+        _miller_options, value="(100)", label="Si substrate"
+    )
+    film_miller = mo.ui.dropdown(_miller_options, value="(100)", label="GaAs film")
+    interface_gap = mo.ui.slider(1.0, 4.0, step=0.25, value=2.0, label="gap (Å)")
+    interface_vacuum = mo.ui.slider(0, 20, step=1, value=10, label="vacuum (Å)")
+    substrate_layers = mo.ui.slider(1, 4, value=2, label="substrate layers")
+    film_layers = mo.ui.slider(1, 4, value=2, label="film layers")
+    return (
+        film_layers,
+        film_miller,
+        interface_gap,
+        interface_vacuum,
+        substrate_layers,
+        substrate_miller,
+    )
+
+
+@app.cell
+def _(Lattice, Structure, film_miller, mo, substrate_miller):
+    from pymatgen.analysis.interfaces.coherent_interfaces import (
+        CoherentInterfaceBuilder,
+    )
+
+    _si_struct = Structure.from_spacegroup(
+        "Fd-3m", Lattice.cubic(5.431), ["Si"], [[0, 0, 0]]
+    )
+    _gaas_struct = Structure.from_spacegroup(
+        "F-43m", Lattice.cubic(5.653), ["Ga", "As"], [[0, 0, 0], [0.25, 0.25, 0.25]]
+    )
+    # cell boundary caches the ZSL match: only Miller index changes rerun this cell
+    interface_builder = CoherentInterfaceBuilder(
+        substrate_structure=_si_struct,
+        film_structure=_gaas_struct,
+        film_miller=film_miller.value,
+        substrate_miller=substrate_miller.value,
+        label_index=True,  # keep symmetry-equivalent but distinct terminations
+    )
+    _term_options = {
+        f"{film_term} | {sub_term}": (film_term, sub_term)
+        for film_term, sub_term in interface_builder.terminations
+    }
+    termination = mo.ui.dropdown(
+        _term_options,
+        value=next(iter(_term_options)),
+        label="termination (film | substrate)",
+    )
+    return interface_builder, termination
+
+
+@app.cell
+def _(
+    film_layers,
+    film_miller,
+    interface_builder,
+    interface_gap,
+    interface_vacuum,
+    mo,
+    mv,
+    substrate_layers,
+    substrate_miller,
+    termination,
+):
+    _controls = [
+        mo.hstack([substrate_miller, film_miller, termination], justify="start"),
+        mo.hstack(
+            [interface_gap, interface_vacuum, substrate_layers, film_layers],
+            justify="start",
+        ),
+    ]
+    if _zsl_matches := interface_builder.zsl_matches:
+        # ZSL matches come sorted by area, so the first is the smallest supercell
+        _interface = next(
+            interface_builder.get_interfaces(
+                termination.value,
+                gap=interface_gap.value,
+                vacuum_over_film=interface_vacuum.value,
+                film_thickness=film_layers.value,
+                substrate_thickness=substrate_layers.value,
+            )
+        )
+        _von_mises = _interface.interface_properties["von_mises_strain"]
+        _output = [
+            mo.md(
+                f"**{len(_interface)} atoms** ({_interface.formula}), smallest of "
+                f"{len(_zsl_matches)} ZSL matches: match area "
+                f"{_zsl_matches[0].match_area:.1f} Å^2, von Mises film strain "
+                f"{_von_mises:.2%}"
+            ),
+            mv.structure(structure=_interface, style="height: 400px;"),
+        ]
+    else:
+        _output = [mo.md("**No ZSL match** for this Miller pair, try another one.")]
+    mo.vstack([*_controls, *_output])
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    ### Point Defects
+    Enumerate the symmetry-distinct sites of SrTiO3 perovskite with pymatgen's
+    `SpacegroupAnalyzer`, then create a vacancy, substitution or interstitial in an
+    n x n x n supercell. The defect site (or, for vacancies, its nearest-neighbor
+    shell) is highlighted via the widget's `highlighted_sites`.
+    """)
+
+
+@app.cell
+def _(Lattice, Structure, mo):
+    from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
+
+    srtio3_host = Structure.from_spacegroup(
+        "Pm-3m",
+        Lattice.cubic(3.905),
+        ["Sr", "Ti", "O"],
+        [[0, 0, 0], [0.5, 0.5, 0.5], [0.5, 0.5, 0]],
+    )
+    _sym_struct = SpacegroupAnalyzer(srtio3_host).get_symmetrized_structure()
+    _site_options = {
+        f"{srtio3_host[group[0]].species_string} ({wyckoff}, x{len(group)})": group[0]
+        for group, wyckoff in zip(
+            _sym_struct.equivalent_indices, _sym_struct.wyckoff_symbols, strict=True
+        )
+    }
+    defect_kind = mo.ui.dropdown(
+        ["vacancy", "substitution", "interstitial"], value="vacancy", label="defect"
+    )
+    defect_site = mo.ui.dropdown(
+        _site_options, value=next(iter(_site_options)), label="host site"
+    )
+    dopant = mo.ui.dropdown(
+        ["La", "Nb", "Ba", "Ca", "Fe", "N", "F", "H", "Li"], value="La", label="dopant"
+    )
+    supercell_size = mo.ui.slider(1, 3, value=2, label="supercell n")
+    interstitial_frac = mo.ui.array(
+        [
+            mo.ui.slider(0, 1, step=0.05, value=0.25, label=f"{axis} (host cell)")
+            for axis in "abc"
+        ]
+    )
+    return (
+        defect_kind,
+        defect_site,
+        dopant,
+        interstitial_frac,
+        srtio3_host,
+        supercell_size,
+    )
+
+
+@app.cell
+def _(
+    defect_kind,
+    defect_site,
+    dopant,
+    interstitial_frac,
+    mo,
+    mv,
+    np,
+    srtio3_host,
+    supercell_size,
+):
+    _n_cells = supercell_size.value
+    _defect_struct = srtio3_host * _n_cells
+    _kind = defect_kind.value
+    if _kind == "interstitial":
+        # slider coords are fractions of one host cell, placed in the first cell
+        _defect_struct.append(
+            dopant.value, np.array(interstitial_frac.value) / _n_cells
+        )
+        _defect_idx = len(_defect_struct) - 1
+        _nearest = min(
+            nbr.nn_distance
+            for nbr in _defect_struct.get_neighbors(_defect_struct[_defect_idx], r=6)
+        )
+        _highlighted = [_defect_idx]
+        _info = f"{dopant.value} interstitial, nearest atom at {_nearest:.2f} Å"
+    else:
+        # supercell index of the chosen host site
+        _target_frac = _defect_struct.lattice.get_fractional_coords(
+            srtio3_host[defect_site.value].coords
+        )
+        _defect_idx = int(
+            np.argmin(
+                _defect_struct.lattice.get_all_distances(
+                    _target_frac, _defect_struct.frac_coords
+                )[0]
+            )
+        )
+        _host_elem = _defect_struct[_defect_idx].species_string
+        if _kind == "substitution":
+            _defect_struct.replace(_defect_idx, dopant.value)
+            _highlighted = [_defect_idx]
+            _info = f"{dopant.value} on {_host_elem} site ({dopant.value}_{_host_elem})"
+        else:
+            _neighbors = [
+                nbr
+                for nbr in _defect_struct.get_neighbors(
+                    _defect_struct[_defect_idx], r=3.5
+                )
+                if nbr.index != _defect_idx
+            ]
+            _shell_dist = min(nbr.nn_distance for nbr in _neighbors)
+            _shell = {
+                nbr.index for nbr in _neighbors if nbr.nn_distance < _shell_dist + 0.1
+            }
+            _defect_struct.remove_sites([_defect_idx])
+            # indices after the removed site shift down by one
+            _highlighted = sorted(idx - (idx > _defect_idx) for idx in _shell)
+            _info = (
+                f"{_host_elem} vacancy (V_{_host_elem}), {len(_shell)} nearest-"
+                f"neighbor sites at {_shell_dist:.2f} Å highlighted"
+            )
+    _controls = [defect_kind, supercell_size]
+    if _kind != "interstitial":
+        _controls.append(defect_site)
+    if _kind != "vacancy":
+        _controls.append(dopant)
+    mo.vstack(
+        [
+            mo.hstack(_controls, justify="start"),
+            *([interstitial_frac.hstack()] if _kind == "interstitial" else []),
+            mo.md(
+                f"**{_info}** in {_n_cells}x{_n_cells}x{_n_cells} SrTiO3 supercell: "
+                f"{_defect_struct.formula}, {len(_defect_struct)} atoms"
+            ),
+            mv.structure(
+                structure=_defect_struct,
+                highlighted_sites=_highlighted,
+                style="height: 400px;",
+            ),
+        ]
+    )
+
+
 if __name__ == "__main__":
     app.run()
