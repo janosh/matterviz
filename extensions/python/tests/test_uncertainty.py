@@ -159,6 +159,15 @@ def test_qq_gaussian_multiple_uncertainties() -> None:
 
 
 @pytest.mark.parametrize("plot", [qq_gaussian, error_decay_with_uncert])
+def test_uncertainty_unsigned_targets_match_floats(plot: Callable) -> None:
+    """Unsigned int targets give the same curves as floats (no wrapped residuals)."""
+    as_uint = [np.array(vals, dtype="uint8") for vals in ([1, 2, 5], [2, 1, 3])]
+    actual = plot(*as_uint, np.array([1, 2, 1], dtype="uint8"))
+    expected = plot([1.0, 2.0, 5.0], [2.0, 1.0, 3.0], [1.0, 2.0, 1.0])
+    assert actual.series == expected.series
+
+
+@pytest.mark.parametrize("plot", [qq_gaussian, error_decay_with_uncert])
 @pytest.mark.parametrize(
     "std_kind",
     ["array", "list", "mapping", "column", "columns", "index", "int_column"],

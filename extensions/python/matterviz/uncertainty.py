@@ -54,11 +54,13 @@ def _load_regression_data(
         if df is not None:
             row_mask = df[[y_true, y_pred]].notna().all(axis=1).to_numpy()
 
-    true_vals, pred_vals = np.asarray(true_vals), np.asarray(pred_vals)
+    # float: unsigned ints would wrap the residuals (1 - 2 = 255 as uint8)
+    true_vals = np.asarray(true_vals, dtype=float)
+    pred_vals = np.asarray(pred_vals, dtype=float)
     if not true_vals.size:
         raise ValueError("Uncertainty plots need non-empty data")
     std_arrays = {
-        str(key): np.asarray(std)
+        str(key): np.asarray(std, dtype=float)
         for key, std in (
             y_std if isinstance(y_std, Mapping) else {std_name: y_std}
         ).items()
