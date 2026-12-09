@@ -15,6 +15,7 @@ import type { LatticeType, Pbc } from '#lib/structure/index.ts'
 import { is_plain_object } from 'svelte-widgets/utils'
 import { BOOKKEEPING_METADATA_KEYS } from './extract.ts'
 import { create_numeric_md_frame, write_frame_vector } from './frame.ts'
+import { packed_force_stats } from './helpers.ts'
 import type { TrajectoryMetadata } from './index.ts'
 import type { TrajectoryProvenance, TrajectoryRun } from './run.ts'
 import { numeric_run } from './runs/memory.ts'
@@ -129,6 +130,22 @@ export function trajectory_from_binary(
     }
   }
   const vector_keys = vectors.map(([name]) => name)
+  // force_max/force_norm per frame from per-atom forces, as the file parsers record them; a
+  // given finite value wins
+  const force = vectors.find(([name]) => name === `force`)?.[1]
+  if (force) {
+    for (const [name, computed] of Object.entries(packed_force_stats(force, n_atoms))) {
+      const idx = scalars.findIndex(([key]) => key === name)
+      const given = scalars[idx]?.[1]
+      const values = given
+        ? computed.map((value, frame_idx) =>
+            Number.isFinite(given[frame_idx]) ? given[frame_idx] : value,
+          )
+        : computed
+      if (idx === -1) scalars.push([name, values])
+      else scalars[idx] = [name, values]
+    }
+  }
 
   if (fields.metadata !== undefined && !is_plain_object(fields.metadata))
     throw new TypeError(`Binary trajectory metadata must be an object`)

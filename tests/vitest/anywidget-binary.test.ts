@@ -154,6 +154,25 @@ describe(`trajectory_from_binary`, () => {
     expect(preview_elements).toEqual([`Si`, `O`])
   })
 
+  // as the file parsers record them; a given finite value wins, a NaN one is filled in
+  test(`computes force_max and force_norm from the force channel`, () => {
+    const force_max = arr(Float64Array.of(9, Number.NaN, 7), [n_frames])
+    const run = trajectory_from_binary(envelope(`trajectory`, traj_arrays({ force_max })))
+    const norms = (frame_idx: number) =>
+      [0, 1].map((atom_idx) => {
+        const offset = (frame_idx * n_atoms + atom_idx) * 3
+        return Math.hypot(forces[offset], forces[offset + 1], forces[offset + 2])
+      })
+    const rows = run.properties.rows.map(({ properties }) => properties)
+    expect(rows.map((row) => row.force_max)).toEqual([9, Math.max(...norms(1)), 7])
+    for (const [frame_idx, row] of rows.entries()) {
+      const rms = Math.sqrt(norms(frame_idx).reduce((sum, norm) => sum + norm ** 2, 0) / 2)
+      expect(row.force_norm).toBeCloseTo(rms, 14)
+      const { metadata } = (run.read_frame(frame_idx) as NumericFrame).header
+      expect(metadata?.force_norm).toBe(row.force_norm)
+    }
+  })
+
   test(`float32 positions and vectors widen exactly, a shared cell and default steps apply to every frame`, async () => {
     const positions_f32 = Float32Array.from(positions)
     const forces_f32 = Float32Array.from(forces)

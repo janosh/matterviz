@@ -901,8 +901,6 @@ def test_trajectory_widget_with_ase_atoms(
     assert payload.get("pbc") == (atoms.pbc.tolist() if cell else None)
     assert arrays["temperature"].tolist() == [300]
     assert arrays["energy"].tolist() == [energy]
-    assert arrays["force_max"].tolist() == [2.0]
-    np.testing.assert_allclose(arrays["force_norm"], [2 / np.sqrt(len(atoms))])
     assert arrays["force"][0].tolist() == forces.tolist()
 
     step_frame = {"structure": atoms, "step": 7}

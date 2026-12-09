@@ -298,18 +298,18 @@ def test_binary_trajectory_wire_dtypes_and_info_channels() -> None:
     assert decode_envelope(traj)["numbers"].tolist() == [26, 26]
 
 
-def test_binary_force_stats_keep_given_values() -> None:
-    """Given force_max/force_norm win, else they come from per-atom forces."""
+def test_binary_given_force_stats_pass_through() -> None:
+    """Given force_max/force_norm sync as is, NaN where absent (MatterViz fills them
+    from the forces).
+    """
     forces = np.array([[3.0, 4.0, 0.0], [0.0, 0.0, 0.0]])  # norms 5 and 0
     frames = [
         {"structure": _FE2, "forces": forces, "force_max": 9.0, "force_norm": 8.0},
         {"structure": _FE2, "forces": 2 * forces},
     ]
     arrays = decode_envelope(TrajectoryWidget(trajectory=frames).trajectory)
-    assert arrays["force_max"].tolist() == [9.0, 10.0]
-    np.testing.assert_allclose(
-        arrays["force_norm"], [8.0, 10 / np.sqrt(2)], rtol=1e-15, atol=0
-    )
+    np.testing.assert_array_equal(arrays["force_max"], [9.0, np.nan])
+    np.testing.assert_array_equal(arrays["force_norm"], [8.0, np.nan])
     np.testing.assert_array_equal(arrays["force"], [forces, 2 * forces])
 
 

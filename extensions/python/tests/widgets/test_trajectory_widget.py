@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import json
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
@@ -295,7 +294,6 @@ def test_trajectory_widget_frame_properties_and_ase_results() -> None:
     assert arrays["temperature"].tolist() == [300, 301]
     assert arrays["energy"].tolist() == [-1, -2]
     np.testing.assert_array_equal(arrays["force"], [velocities * 0, velocities])
-    assert arrays["force_max"].tolist() == [0, np.linalg.norm(velocities[1])]
 
 
 @pytest.mark.parametrize("extra", [{}, {"stress": np.ones(6), "frame_stress": 42}])
@@ -342,8 +340,8 @@ def test_trajectory_widget_structure_sequence(n_frames: int) -> None:
     "species", [["Si"], [{"element": "Si", "occu": 0.5}, {"element": "Ge"}]]
 )
 def test_trajectory_widget_dict_frames_pass_through(species: list[Any]) -> None:
-    """Dict frames sync as given (MatterViz fills species, labels and steps) apart
-    from per-atom forces moving to the sites and NumPy values becoming JSON.
+    """Dict frames sync as given, NumPy values as JSON: MatterViz fills species,
+    labels and steps and moves per-atom forces to the sites.
     """
     site = {"species": species, "abc": [0.25, 0.5, 0.75]}
     structure = {"lattice": {"matrix": np.eye(3) * 4}, "sites": [site]}
@@ -356,12 +354,13 @@ def test_trajectory_widget_dict_frames_pass_through(species: list[Any]) -> None:
     exported = json.loads(json.dumps(widget.to_dict()))["trajectory"]
     assert exported["metadata"] == {"temperature": 300}
     assert [frame.get("step") for frame in exported["frames"]] == [500, None, 3000]
-    # per-atom forces move to the sites; an explicit force_max is kept
-    assert exported["frames"][0]["metadata"] == {"force_max": 0.5, "force_norm": 0.0}
-    first, second = (frame["structure"] for frame in exported["frames"][:2])
+    assert exported["frames"][0]["metadata"] == {
+        "forces": [[0.0, 0.0, 0.0]],
+        "force_max": 0.5,
+    }
+    first = exported["frames"][0]["structure"]
     assert first["lattice"] == {"matrix": (np.eye(3) * 4).tolist()}
-    assert first["sites"] == [site | {"properties": {"force": [0.0, 0.0, 0.0]}}]
-    assert second["sites"] == [site]
+    assert first["sites"] == [site]
 
 
 @pytest.mark.parametrize(
@@ -376,7 +375,7 @@ def test_trajectory_widget_dict_frames_pass_through(species: list[Any]) -> None:
 def test_trajectory_widget_with_structure_metadata(
     properties: dict[str, Any], as_pymatgen: bool
 ) -> None:
-    """Structure properties become frame metadata, forces site vectors."""
+    """Structure properties become frame metadata, forces a vector channel."""
     structure: Any = _fe2_frames(1)[0] | {"properties": properties}
     if as_pymatgen:
         from pymatgen.core import Structure
@@ -388,11 +387,7 @@ def test_trajectory_widget_with_structure_metadata(
     scalars = {key: arr.tolist() for key, arr in arrays.items() if arr.ndim == 1}
     scalars.pop("numbers")
     if "forces" in properties:
-        assert scalars == {
-            "energy": [-1.23],
-            "force_max": [pytest.approx(0.5, rel=1e-15)],
-            "force_norm": [pytest.approx(0.5 / np.sqrt(2), rel=1e-15)],
-        }
+        assert scalars == {"energy": [-1.23]}  # MatterViz adds the force stats
         # float32 vectors: within 1 float32 ulp of the float64 input
         np.testing.assert_allclose(
             arrays["force"][0], properties["forces"], rtol=1.2e-7, atol=0
@@ -401,58 +396,16 @@ def test_trajectory_widget_with_structure_metadata(
         assert scalars == {key: [val] for key, val in properties.items()}
 
 
-def test_trajectory_widget_normalization_regressions(
+def test_trajectory_widget_forces_pass_through(
     fe3co4_disordered: dict[str, Any],
 ) -> None:
-    """Forces normalize to site lists with stats; bad forces raise."""
+    """Frame forces sync as JSON metadata (MatterViz moves them to the sites)."""
     forces = np.array([[1.0, 0.0, 0.0], [0.0, 2.0, 0.0]])
     frames = [{"structure": fe3co4_disordered, "forces": forces, "energy": -1.5}]
     widget = TrajectoryWidget(trajectory=frames, layout="horizontal")
-
-    (frame,) = widget.trajectory["frames"]
-    assert frame["metadata"] == {
-        "energy": -1.5,
-        "force_max": 2.0,
-        "force_norm": pytest.approx(np.sqrt(2.5), rel=1e-15),
-    }
-    site_forces = [site["properties"]["force"] for site in frame["structure"]["sites"]]
-    assert site_forces == [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0]]
-    for bad_frame, match in (
-        ({"force": [0.1, 0.2, 0.3]}, r"frame 0 'force' must be per-atom.*\(3,\)"),
-        ({"forces": forces, "force": forces}, "both 'force' and 'forces'"),
-    ):
-        with pytest.raises(tl.TraitError, match=match):
-            TrajectoryWidget(trajectory=[{"structure": fe3co4_disordered, **bad_frame}])
-    # a frames dict takes structure objects too, and frames lacking one raise
-    obj_frames = {"frames": [{"structure": fe3co4_disordered, "energy": -1.5}]}
-    (obj_frame,) = TrajectoryWidget(trajectory=obj_frames).trajectory["frames"]
-    assert obj_frame["structure"] == fe3co4_disordered
-    with pytest.raises(
-        tl.TraitError, match=r"frame 0 must be .* 'structure' key, got \['energy'\]"
-    ):
-        TrajectoryWidget(trajectory={"frames": [{"energy": -1.5}]})
-    # bare structure dicts are frames too, schema errors left to the renderer
-    bare = TrajectoryWidget(trajectory={"frames": [{"sites": [], "lattice": {}}]})
-    assert bare.trajectory["frames"][0]["structure"] == {"sites": [], "lattice": {}}
-    json.dumps(widget.trajectory)  # round-trips as standard JSON
-    # layout used to be filtered from to_dict() by _EXCLUDED_TRAITS, so headless
-    # to_img/to_html exports silently ignored it
-    assert widget.to_dict().get("layout") == "horizontal"
-
-    # normalization must not mutate the caller's structure dicts (a shallow
-    # lattice copy used to leak setdefault/assignments into the input)
-    struct_dict = copy.deepcopy(fe3co4_disordered)
-    struct_dict["lattice"].pop("pbc", None)
-    lattice_before = {**struct_dict["lattice"]}
-    TrajectoryWidget(trajectory={"frames": [{"structure": struct_dict}]})
-    assert struct_dict["lattice"] == lattice_before
-    sites_before = json.dumps(struct_dict["sites"])
-    TrajectoryWidget(
-        trajectory={
-            "frames": [{"structure": struct_dict, "metadata": {"forces": forces}}]
-        }
-    )
-    assert json.dumps(struct_dict["sites"]) == sites_before
+    exported = json.loads(json.dumps(widget.to_dict()))["trajectory"]
+    (frame,) = exported["frames"]
+    assert frame["metadata"] == {"forces": forces.tolist(), "energy": -1.5}
 
 
 @pytest.mark.parametrize("displacement", [False, True])
@@ -488,7 +441,6 @@ def test_pymatgen_trajectory(displacement: bool) -> None:
     np.testing.assert_array_equal(arrays["lattice"], lattices)
     assert arrays["energy"].tolist() == [-1.0, -2.0, -3.0]
     np.testing.assert_array_equal(arrays["force"], forces)
-    assert arrays["force_max"].tolist() == arrays["force_norm"].tolist() == [300, 4, 0]
     expected = np.einsum("fai,fij->faj", frac, lattices).astype(np.float32)
     np.testing.assert_array_equal(arrays["positions"], expected)  # not wrapped
     traj.frame_properties = [None, {"energy": -2.0}, {}]

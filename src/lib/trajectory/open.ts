@@ -12,7 +12,12 @@ import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import { is_structure_like, structure_from_json } from '#lib/structure/parse.ts'
 import { FORMAT_PATTERNS, xyz_ext_hint } from './format-detect.ts'
-import { has_multiple_xyz_frames, starts_with_xyz_frame, TextLines } from './helpers.ts'
+import {
+  attach_frame_forces,
+  has_multiple_xyz_frames,
+  starts_with_xyz_frame,
+  TextLines,
+} from './helpers.ts'
 import type { NumericFrame } from './frame.ts'
 import type {
   AtomTypeMapping,
@@ -25,7 +30,7 @@ import { open_hdf5_trajectory } from './parse/hdf5.ts'
 import { parse_lammps_trajectory } from './parse/lammps.ts'
 import { parse_vasp_outcar } from './parse/outcar.ts'
 import { parse_pymatgen_trajectory } from './parse/pymatgen.ts'
-import type { ParsedTrajectory, WarningCollector } from './parse/shared.ts'
+import type { ParsedTrajectory, WarnFn, WarningCollector } from './parse/shared.ts'
 import { collect_parse_warnings, create_warning_collector } from './parse/shared.ts'
 import { read_xdatcar_snapshots } from './parse/vasp.ts'
 import { parse_vasprun_xml } from './parse/vasprun.ts'
@@ -98,15 +103,19 @@ const frame_structure = (structure: unknown, label: string | number): AnyStructu
   }
 }
 
-// Frame objects or bare structures from a JSON array or `{ frames }`; step defaults to index
-const json_frames = (entries: unknown[]): TrajectoryFrame[] =>
+// Frame objects or bare structures from a JSON array or `{ frames }`; step defaults to index.
+// Per-atom forces in frame metadata move to the sites, with force_max/force_norm recorded.
+const json_frames = (entries: unknown[], warn: WarnFn): TrajectoryFrame[] =>
   entries.map((entry, idx) => {
     const frame = entry as Record<string, unknown> | null
-    return {
-      structure: frame_structure(frame?.structure ?? frame, idx),
-      step: typeof frame?.step === `number` ? frame.step : idx,
-      metadata: (frame?.metadata as Record<string, unknown>) || {},
-    }
+    const structure = frame_structure(frame?.structure ?? frame, idx)
+    const metadata = attach_frame_forces(
+      structure,
+      (frame?.metadata as Record<string, unknown> | undefined) ?? {},
+      `trajectory frame ${display_idx(idx)}`,
+      warn,
+    )
+    return { structure, step: typeof frame?.step === `number` ? frame.step : idx, metadata }
   })
 
 // Structure parsers report through parse_warn: route a successful parse's warnings onto the
@@ -118,7 +127,8 @@ const parse_json_value = (value: unknown, collector: WarningCollector): ParsedTr
 }
 
 const parse_json_frames = (value: unknown, collector: WarningCollector): ParsedTrajectory => {
-  if (Array.isArray(value)) return { format: `json`, frames: json_frames(value), metadata: {} }
+  if (Array.isArray(value))
+    return { format: `json`, frames: json_frames(value, collector.warn), metadata: {} }
   if (!is_plain_object(value)) throw new Error(`Invalid data format`)
   // `lattice` is null (not absent) for a pymatgen molecule trajectory
   if (
@@ -131,7 +141,7 @@ const parse_json_frames = (value: unknown, collector: WarningCollector): ParsedT
   }
   if (Array.isArray(value.frames)) {
     const metadata = (value.metadata ?? {}) as Record<string, unknown>
-    return { format: `json`, frames: json_frames(value.frames), metadata }
+    return { format: `json`, frames: json_frames(value.frames, collector.warn), metadata }
   }
   if (value.sites) {
     const frames = [

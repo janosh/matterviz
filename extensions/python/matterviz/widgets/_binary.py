@@ -201,15 +201,6 @@ def frame_input(item: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     return struct, {**(struct.get("properties") or {}), **results, **props}
 
 
-def force_stats(forces: np.ndarray) -> dict[str, Any]:
-    """Max and RMS per-atom force magnitude for one frame or a stack of frames."""
-    norms = np.linalg.norm(forces.astype(float, copy=False), axis=-1)
-    return {
-        "force_max": norms.max(axis=-1),
-        "force_norm": np.sqrt(np.mean(norms**2, axis=-1)),
-    }
-
-
 def _exact(values: np.ndarray) -> bool:
     """Whether values are real numbers float64 holds exactly (no bools, strings,
     objects or integers beyond 2^53).
@@ -334,10 +325,11 @@ def _stacked_channels(  # noqa: PLR0911
     channels: list[tuple[dict[str, Any], dict[str, Any], Any]], n_sites: int
 ) -> dict[str, Any] | None:
     """Binary arrays of per-frame channels from ``_frame_channels``: per-atom
-    vectors as float32, scalars as float64 (NaN where a frame lacks one) plus
-    ``force_max``/``force_norm`` of the forces, stress as float64 ``frame_stress``.
-    None if frames differ in vectors or stress, a scalar isn't exact in float64,
-    steps aren't finite or channel names clash with reserved arrays.
+    vectors as float32, scalars as float64 (NaN where a frame lacks one, so MatterViz
+    fills in ``force_max``/``force_norm`` from the forces), stress as float64
+    ``frame_stress``. None if frames differ in vectors or stress, a scalar isn't
+    exact in float64, steps aren't finite or channel names clash with reserved
+    arrays or the force stats.
     """
     vector_keys = set(channels[0][0])
     has_stress = channels[0][2] is not None
@@ -380,14 +372,6 @@ def _stacked_channels(  # noqa: PLR0911
     if "steps" in scalars and not np.isfinite(scalars["steps"]).all():
         return None
 
-    if (force := vectors.get("force")) is not None:
-        for name, computed in force_stats(force).items():
-            given = scalars.get(name)
-            scalars[name] = (
-                computed
-                if given is None
-                else np.where(np.isnan(given), computed, given)
-            )
     arrays = {
         name: binary_array(values, "float32", name=name)
         for name, values in vectors.items()

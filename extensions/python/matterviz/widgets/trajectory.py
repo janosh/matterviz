@@ -11,7 +11,6 @@ import traitlets as tl
 from matterviz.interop import has_class, is_structure_like, structure_dict
 from matterviz.widgets._binary import (
     BINARY_FORMAT,
-    force_stats,
     frame_input,
     is_binary_envelope,
     site_vectors,
@@ -59,61 +58,11 @@ def n_frames(trajectory: Any) -> int | None:
     return len(trajectory) if isinstance(trajectory, list | tuple) else None
 
 
-def _attach_forces(frame: dict[str, Any], frame_idx: int) -> dict[str, Any]:
-    """Move per-atom forces from frame metadata (``force`` or ``forces``) to each
-    site's ``properties.force`` (MatterViz draws site vectors, not frame
-    metadata ones) and record ``force_max``/``force_norm`` (max and RMS of the
-    per-atom force norms, like matterviz's parsers) from the sites'
-    ``force``/``forces`` vectors unless the metadata already has them. Returns
-    a new frame; inputs are not mutated.
-
-    Raises:
-        ValueError: If both ``force`` and ``forces`` are given, or the forces are
-            not an (n_sites, 3) array.
-    """
-    metadata = dict(frame.get("metadata") or {})
-    sites = frame["structure"].get("sites", [])
-    if "force" in metadata and "forces" in metadata:
-        raise ValueError(
-            f"trajectory frame {frame_idx} metadata has both 'force' and "
-            "'forces'; keep one"
-        )
-    if (force_key := "forces" if "forces" in metadata else "force") in metadata:
-        forces = np.asarray(metadata.pop(force_key), dtype=float)
-        if forces.shape != (len(sites), 3):
-            raise ValueError(
-                f"trajectory frame {frame_idx} {force_key!r} must be per-atom with "
-                f"shape (n_sites, 3) = ({len(sites)}, 3), got {forces.shape}"
-            )
-        sites = [
-            {**site, "properties": {**site.get("properties", {}), "force": vec}}
-            for site, vec in zip(sites, forces.tolist(), strict=True)
-        ]
-        frame = {**frame, "structure": {**frame["structure"], "sites": sites}}
-
-    for key in ("force", "forces"):
-        site_vecs = [site.get("properties", {}).get(key) for site in sites]
-        if not sites or any(vec is None for vec in site_vecs):
-            continue
-        vectors = np.asarray(site_vecs, dtype=float)
-        if vectors.shape != (len(sites), 3):
-            raise ValueError(
-                f"trajectory frame {frame_idx} site property {key!r} must be one "
-                f"3-vector per site, got shape {vectors.shape}"
-            )
-        for name, value in force_stats(vectors).items():
-            metadata.setdefault(name, float(value))
-        break
-    if metadata:
-        return {**frame, "metadata": metadata}
-    return {key: val for key, val in frame.items() if key != "metadata"}
-
-
 def _complete_frames(trajectory_data: dict[str, Any]) -> dict[str, Any]:
     """``{"frames": [{"structure", "step"?, "metadata"?}]}`` with structure objects
-    as dicts and per-atom forces as site vectors (see ``_attach_forces``). MatterViz
-    reads the rest (bare species symbols, default site labels, ``step`` defaulting to
-    the frame index) and reports schema errors itself.
+    as dicts. MatterViz reads the rest (bare species symbols, default site labels,
+    ``step`` defaulting to the frame index, per-atom ``force``/``forces`` metadata as
+    site vectors with ``force_max``/``force_norm``) and reports schema errors itself.
 
     Raises:
         TypeError: If there is no ``frames`` list.
@@ -133,8 +82,7 @@ def _complete_frames(trajectory_data: dict[str, Any]) -> dict[str, Any]:
                 f"trajectory frame {frame_idx} must be a structure or a dict with "
                 f"a 'structure' key, got {keys}"
             )
-        as_dict = {**frame, "structure": structure_dict(frame["structure"])}
-        frames.append(_attach_forces(as_dict, frame_idx))
+        frames.append({**frame, "structure": structure_dict(frame["structure"])})
     return {**trajectory_data, "frames": frames}
 
 
@@ -154,7 +102,7 @@ def _frames_trajectory(
         frame = {"structure": structure, "step": properties.get("step", step_idx)}
         if properties:
             frame["metadata"] = properties
-        json_frames.append(_attach_forces(frame, step_idx))
+        json_frames.append(frame)
     return {"frames": json_frames, "metadata": metadata}
 
 
@@ -263,10 +211,10 @@ class TrajectoryWidget(TrajectoryTraits, MatterVizWidget):
     ASE, PhonopyAtoms or structure dicts), or a list of ``{"structure": struct,
     "step": 10, "energy": 1.23, ...}`` dicts (``step``, else the frame index, is the
     plots' x axis; structure properties, ASE ``info`` and ASE calculator results add
-    to the properties). Per-atom forces under a
-    frame's ``force``/``forces`` key (or an ASE calculator's results) move to
-    site ``properties.force`` and add ``force_max``/``force_norm`` to the frame
-    metadata, as matterviz's own parsers do. Six-component or 3x3 frame
+    to the properties). MatterViz moves per-atom forces under a frame's
+    ``force``/``forces`` key (or an ASE calculator's results) to site
+    ``properties.force`` and adds ``force_max``/``force_norm`` to the frame
+    metadata, as its file parsers do. Six-component or 3x3 frame
     stresses travel as float64 ``frame_stress`` (order and units kept).
     Structure sequences and pymatgen Trajectories sync as a
     ``matterviz-binary-v1`` envelope when representable (custom bundles must
