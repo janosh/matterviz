@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import Mock
 
 import numpy as np
@@ -156,7 +156,7 @@ def test_widget_complete_lifecycle(
     )
     assert {key: getattr(widget, key) for key in defaults} == defaults
 
-    options = dict(
+    options: dict[str, Any] = dict(
         style="width: 800px; height: 600px",
         show_controls=False,
         layout="horizontal",

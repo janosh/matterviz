@@ -163,5 +163,6 @@ def test_coordination_cutoff_plot_invalid_inputs(
     kwargs: dict[str, Any], match: str
 ) -> None:
     """CoordinationCutoffPlotWidget rejects invalid structures and options."""
+    options: dict[str, Any] = {"structures": NACL} | kwargs
     with pytest.raises(tl.TraitError, match=match):
-        CoordinationCutoffPlotWidget(**{"structures": NACL} | kwargs)
+        CoordinationCutoffPlotWidget(**options)

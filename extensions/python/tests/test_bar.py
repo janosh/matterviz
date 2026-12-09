@@ -17,6 +17,9 @@ from matterviz.widgets import SpacegroupBarPlotWidget, SpacegroupSunburstWidget
 from tests.conftest import rocksalt
 
 
+SpacegroupWidgetType = type[SpacegroupBarPlotWidget] | type[SpacegroupSunburstWidget]
+
+
 widget_classes = pytest.mark.parametrize(
     "widget_cls", [SpacegroupBarPlotWidget, SpacegroupSunburstWidget]
 )
@@ -59,7 +62,7 @@ widget_classes = pytest.mark.parametrize(
 )
 @widget_classes
 def test_spacegroup_counts(
-    widget_cls: type[tl.HasTraits], data: Any, counts: dict[str, int]
+    widget_cls: SpacegroupWidgetType, data: Any, counts: dict[str, int]
 ) -> None:
     """Inputs sync as per-spelling int counts, numbers as their integer digits, and
     re-validating the synced form is a no-op.
@@ -73,7 +76,7 @@ def test_spacegroup_counts(
 
 @widget_classes
 def test_spacegroup_structures(
-    widget_cls: type[tl.HasTraits], structures: tuple[dict[str, Any], ...]
+    widget_cls: SpacegroupWidgetType, structures: tuple[dict[str, Any], ...]
 ) -> None:
     """Structures sync labeled, reduced to the lattice and site species and
     coordinates MatterViz analyzes in the browser (Cartesian ones merge split
@@ -99,7 +102,7 @@ def test_spacegroup_structures(
 @pytest.mark.parametrize("dropped", ["abc", "xyz"])
 @widget_classes
 def test_spacegroup_structures_without_pbc_or_coords(
-    widget_cls: type[tl.HasTraits], dropped: str
+    widget_cls: SpacegroupWidgetType, dropped: str
 ) -> None:
     """Lattices without pbc are periodic; sites missing abc or xyz derive them."""
     struct = make_structure(np.eye(3) * 3 + 0.5, ["Si", "O"], [[0] * 3, [0.5, 0, 0]])
@@ -117,7 +120,7 @@ def test_spacegroup_structures_without_pbc_or_coords(
 @pytest.mark.parametrize("pbc", [(False,) * 3, (True, True, False)])
 @widget_classes
 def test_spacegroup_non_periodic_structures(
-    widget_cls: type[tl.HasTraits], pbc: tuple[bool, bool, bool]
+    widget_cls: SpacegroupWidgetType, pbc: tuple[bool, bool, bool]
 ) -> None:
     """Molecules and slabs raise naming them and how to fix ASE Atoms."""
     slab = make_structure(np.eye(3) * 3, ["Si"], [[0, 0, 0]], pbc=pbc)
@@ -153,7 +156,7 @@ def test_spacegroup_non_periodic_structures(
 )
 @widget_classes
 def test_spacegroup_invalid_data(
-    widget_cls: type[tl.HasTraits], data: Any, match: str
+    widget_cls: SpacegroupWidgetType, data: Any, match: str
 ) -> None:
     """Invalid data raises instead of being dropped or misread by the frontend."""
     with pytest.raises(tl.TraitError, match=match):

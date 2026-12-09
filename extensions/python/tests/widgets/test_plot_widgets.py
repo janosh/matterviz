@@ -26,7 +26,9 @@ from matterviz.widgets.scatter_plot_3d import ScatterPlot3DWidget
 def test_to_dict_reflects_constructor_values_and_mutations() -> None:
     """to_dict values match the constructor args and pick up later mutations."""
     series = [{"values": [2.0, 3.0], "label": "h"}, {"values": [1.0], "label": "g"}]
-    options = dict(series=series, bins=25, mode="overlay", selected_series_idx=1)
+    options: dict[str, Any] = dict(
+        series=series, bins=25, mode="overlay", selected_series_idx=1
+    )
     widget = HistogramWidget(**options, x_axis={"label": "v"})
     state = widget.to_dict()
     assert {key: state[key] for key in options} == options

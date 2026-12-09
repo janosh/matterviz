@@ -403,7 +403,7 @@ def test_frontend_settings_round_trip(
     assert widget.get_state(trait)[trait] == value
     if trait == "wulff_data":
         with pytest.raises(tl.TraitError, match="read-only"):
-            widget.wulff_data = None
+            setattr(widget, trait, None)
 
 
 _TREE = [{"label": "a", "value": 1}, {"label": "b", "value": 2}]

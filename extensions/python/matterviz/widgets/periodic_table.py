@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import traitlets as tl
@@ -18,6 +18,10 @@ from matterviz.widgets._traits import (
     validator,
 )
 from matterviz.widgets.base import MatterVizWidget
+
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 # numeric arrays a tile plot series may hold, per series kind
@@ -335,7 +339,7 @@ class PeriodicTableWidget(PeriodicTableTraits, MatterVizWidget):
 
     def __init__(
         self,
-        heatmap_values: dict[str, Any] | list[Any] | None = None,
+        heatmap_values: dict[str, Any] | pd.Series | list[Any] | None = None,
         **kwargs: Any,
     ) -> None:
         """Initialize the PeriodicTableWidget.
