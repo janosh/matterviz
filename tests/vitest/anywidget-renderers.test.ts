@@ -874,6 +874,32 @@ describe(`render() lifecycle`, () => {
     expect(listener_count(model)).toBe(0)
   })
 
+  // marimo fills a shadow root's _css sheet from the value it holds when the view mounts:
+  // views mounted before their model resolved stayed unstyled (38 of 39 in marimo_demo.py)
+  test.each([
+    [`.probe { color: red; }`, `.probe`, null],
+    [`https://cdn.test/matterviz.css`, ``, `https://cdn.test/matterviz.css`],
+  ])(`a shadow root gets the bundle's component CSS from _css %s`, async (css, rule, href) => {
+    const host_el = document.createElement(`div`)
+    document.body.append(host_el)
+    const shadow = host_el.attachShadow({ mode: `open` })
+    const element = document.createElement(`div`)
+    shadow.append(element)
+    const dispose = await render(
+      new MockModel({ widget_type: `structure`, _css: css }),
+      element,
+    )
+    const css_text = shadow.adoptedStyleSheets
+      .flatMap((sheet) => [...sheet.cssRules].map((css_rule) => css_rule.cssText))
+      .join(`\n`)
+    if (rule) expect(css_text).toContain(rule)
+    expect(shadow.querySelector<HTMLLinkElement>(`link[rel=stylesheet]`)?.href ?? null).toBe(
+      href,
+    )
+    dispose()
+    host_el.remove()
+  })
+
   // regression: a mount throwing on a malformed trait leaked every model listener, and
   // render() left the theme watcher running and the partial DOM in place
   test(`a throwing mount unregisters the model listeners it added`, async () => {

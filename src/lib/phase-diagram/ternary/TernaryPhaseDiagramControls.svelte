@@ -302,8 +302,6 @@
     gap: 4px;
   }
   .toggle-btn {
-    border: 1px solid var(--border-color, rgba(0, 0, 0, 0.2));
-    padding: 1px 6px;
     &.active {
       background: light-dark(rgba(25, 118, 210, 0.15), rgba(100, 180, 255, 0.2));
     }

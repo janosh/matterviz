@@ -1961,8 +1961,9 @@
     border-radius: var(--border-radius, 3pt);
     background: color-mix(in srgb, currentColor 8%, transparent);
     color: inherit;
-    /* host pages often style bare buttons larger than the pane's own text */
-    font: inherit;
+    /* host pages often style bare buttons larger than the pane's own text (family only:
+       `font: inherit` also took the pane's 1.5 line-height) */
+    font-family: inherit;
     font-size: 0.9em;
     &:hover {
       background: color-mix(in srgb, currentColor 16%, transparent);
@@ -1988,7 +1989,8 @@
     gap: 4pt;
     button,
     .import-settings {
-      font: inherit;
+      font-family: inherit;
+      font-size: inherit;
     }
   }
   /* a button-look label: the native file input's "No file chosen" text has no room here */

@@ -489,9 +489,6 @@
   .control-label {
     font-weight: 500;
   }
-  button {
-    border: 1px solid var(--border-color, rgba(0, 0, 0, 0.2));
-  }
   .toggle-btn.active {
     background: light-dark(rgba(25, 118, 210, 0.15), rgba(100, 180, 255, 0.2));
   }

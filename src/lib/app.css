@@ -268,11 +268,11 @@
   }
 }
 /* Viewer panes (controls, export, info) scale with the viewer they float over (its container,
-   else the viewport): 12px at phone widths up to 13.5px on wide viewers. Set on the pane itself
+   else the viewport): 13px at phone widths up to 15px on wide viewers. Set on the pane itself
    so its em-based width (DraggablePane's 28em), toolbar icons, text and fields all shrink
    together, and every pane of a viewer reads at one size. */
 .draggable-pane.viewer-pane {
-  font-size: var(--viewer-pane-font-size, clamp(12px, 10px + 0.4cqi, 13.5px));
+  font-size: var(--viewer-pane-font-size, clamp(13px, 11px + 0.45cqi, 15px));
 }
 /* Flow sections need row spacing too; compact horizontal groups own their layout. */
 .draggable-pane :where(.settings-section.flow:not(.ctrl-line):not(.axis-fields)) {
@@ -327,6 +327,17 @@
 .draggable-pane
   :where(.settings-section.grid > :is(label, .setting) > input[type='checkbox']) {
   margin: 0;
+}
+/* segmented choice buttons (hull color mode, ternary view) sit in field rows: a field's
+   height, size and frame rather than a full-size text button's */
+.draggable-pane :where(.toggle-group > button) {
+  box-sizing: border-box;
+  height: var(--pane-input-height, 1.8em);
+  padding: 0 0.6em;
+  font-size: var(--pane-input-font-size, 0.85em);
+  line-height: normal;
+  border: 1px solid var(--border-color, light-dark(#ccc, #555));
+  border-radius: var(--border-radius, 3pt);
 }
 /* number fields start where the selects above them do, not 3pt into the field track (must
    outrank `.draggable-pane input[type='number']` above) */
@@ -606,6 +617,8 @@
     border: none;
     border-radius: var(--border-radius);
     padding: 2pt 4pt;
+    /* the UA's: a host reset's `font: inherit` (marimo's Tailwind) would carry a pane's 1.5 */
+    line-height: normal;
   }
   button:disabled {
     opacity: 0.5;

@@ -60,14 +60,24 @@ declare const SCOPED_APP_CSS: string
 const widget_base_css = `.cell-output-ipywidget-background:has(.${WIDGET_CLASS}) { background: transparent !important; }
 ${SCOPED_APP_CSS}`
 
-// Install the app styles once per root (document head, or the widget's shadow root)
-function inject_app_css(target_element: HTMLElement): void {
+// Install the app styles once per root (document head, or the widget's shadow root). A shadow
+// root (marimo) also gets the bundle's component CSS (the model's _css): marimo 0.26 fills its
+// own per-root _css sheet from the value it holds when the view mounts, so a view mounted before
+// its model resolved keeps an empty sheet (no later _css change refills it) and renders unstyled.
+function inject_app_css(target_element: HTMLElement, component_css: unknown): void {
   const root_node = target_element.getRootNode()
   if (root_node instanceof ShadowRoot) {
     if (styled_shadow_roots.has(root_node)) return
     const sheet = new CSSStyleSheet()
-    sheet.replaceSync(widget_base_css)
+    const is_url = typeof component_css === `string` && /^https?:\/\//.test(component_css)
+    const inline_css = typeof component_css === `string` && !is_url ? component_css : ``
+    sheet.replaceSync(`${inline_css}\n${widget_base_css}`)
     root_node.adoptedStyleSheets = [...root_node.adoptedStyleSheets, sheet]
+    if (is_url) {
+      const link = document.createElement(`link`)
+      Object.assign(link, { rel: `stylesheet`, href: component_css })
+      root_node.prepend(link)
+    }
     styled_shadow_roots.add(root_node)
     return
   }
@@ -952,7 +962,7 @@ const render: Render = async (props) => {
 
   cleanup_element(element)
   element.classList.add(WIDGET_CLASS)
-  inject_app_css(element)
+  inject_app_css(element, model.get(`_css`))
   // Workers fetch moyo from the CDN; a host-served WASM (offline use) keeps symmetry here
   const { matterviz_moyo_wasm_url } = globalThis as { matterviz_moyo_wasm_url?: string }
   if (matterviz_moyo_wasm_url) set_moyo_wasm_source(matterviz_moyo_wasm_url)

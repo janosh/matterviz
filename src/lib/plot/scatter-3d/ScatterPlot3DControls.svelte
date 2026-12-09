@@ -270,14 +270,11 @@
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 4pt;
+    /* look and size from app.css's shared pane field rule */
     input[type] {
-      box-sizing: border-box;
       width: 100%;
       min-width: 0;
-      height: 1.8em;
       margin: 0;
-      padding: 0 4px;
-      font-size: inherit;
     }
   }
 </style>
