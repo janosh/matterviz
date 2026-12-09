@@ -48,43 +48,29 @@ await check_blob_workers(`MatterViz`)
 // Notebook cells clip their output: fixed panes overflow the cell instead of being cut off
 host.pane_position = `fixed`
 
-const styled_shadow_roots = new WeakSet<ShadowRoot>()
-
 // The bundled app styles, which reach only into elements of this class (every widget's root),
 // plus VS Code's opaque notebook output background cleared behind them. Theme-independent:
 // every token in app.css is light-dark(), resolved against the widget element's own
 // color-scheme (set in render).
 const WIDGET_CLASS = `matterviz-widget`
-// app.css scoped to WIDGET_CLASS, inlined by vite.config.ts's `define`
+// the bundle's component CSS and app.css scoped to WIDGET_CLASS, inlined by vite.config.ts
+declare const COMPONENT_CSS: string
 declare const SCOPED_APP_CSS: string
-const widget_base_css = `.cell-output-ipywidget-background:has(.${WIDGET_CLASS}) { background: transparent !important; }
-${SCOPED_APP_CSS}`
+let widget_sheet: CSSStyleSheet | undefined
 
-// Install the app styles once per root (document head, or the widget's shadow root). A shadow
-// root (marimo) also gets the component CSS (_css): marimo fills its own copy only for views
-// mounted after their model resolved, and never from a URL.
-function inject_app_css(target_element: HTMLElement, component_css: unknown): void {
+// Adopt the one widget sheet into the root a widget renders in: the document (Jupyter, VS Code,
+// exported HTML) or its own shadow root (marimo), once per root, all sharing one parsed sheet
+function adopt_widget_css(target_element: HTMLElement): void {
   const root_node = target_element.getRootNode()
-  if (root_node instanceof ShadowRoot) {
-    if (styled_shadow_roots.has(root_node)) return
-    const css = typeof component_css === `string` ? component_css : ``
-    const is_url = /^https?:\/\//.test(css)
-    const sheet = new CSSStyleSheet()
-    sheet.replaceSync(is_url ? widget_base_css : `${css}\n${widget_base_css}`)
-    root_node.adoptedStyleSheets = [...root_node.adoptedStyleSheets, sheet]
-    if (is_url)
-      root_node.prepend(
-        Object.assign(document.createElement(`link`), { rel: `stylesheet`, href: css }),
-      )
-    styled_shadow_roots.add(root_node)
-    return
+  const root = root_node instanceof ShadowRoot ? root_node : document
+  if (!widget_sheet) {
+    widget_sheet = new CSSStyleSheet()
+    widget_sheet.replaceSync(`${COMPONENT_CSS}
+.cell-output-ipywidget-background:has(.${WIDGET_CLASS}) { background: transparent !important; }
+${SCOPED_APP_CSS}`)
   }
-  const style_id = `matterviz-widget-styles`
-  if (document.getElementById(style_id)) return
-  const style = document.createElement(`style`)
-  style.id = style_id
-  style.textContent = widget_base_css
-  document.head.append(style)
+  if (root.adoptedStyleSheets.includes(widget_sheet)) return
+  root.adoptedStyleSheets = [...root.adoptedStyleSheets, widget_sheet]
 }
 
 // Per-element teardown of the mounted widget: theme observer, model listeners + writeback
@@ -960,7 +946,7 @@ const render: Render = async (props) => {
 
   cleanup_element(element)
   element.classList.add(WIDGET_CLASS)
-  inject_app_css(element, model.get(`_css`))
+  adopt_widget_css(element)
   // Workers fetch moyo from the CDN; a host-served WASM (offline use) keeps symmetry here
   const { matterviz_moyo_wasm_url } = globalThis as { matterviz_moyo_wasm_url?: string }
   if (matterviz_moyo_wasm_url) set_moyo_wasm_source(matterviz_moyo_wasm_url)

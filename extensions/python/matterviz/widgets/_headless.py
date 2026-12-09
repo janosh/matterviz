@@ -81,7 +81,7 @@ class _BrowserThread:
 class _WarmPage:
     """A page with the bundle loaded, reused by later exports with the same key."""
 
-    key: tuple[str, str, float]
+    key: tuple[str, float]
     page: Page
     users: int = 0  # the export using it (0 or 1): never evicted while in use
 
@@ -247,8 +247,7 @@ class _RenderInputs:
 
     Attributes:
         widget_data: Traitlet values (from ``widget._frontend_state()``).
-        esm_content: ESM bundle text (``matterviz.js``).
-        css_content: CSS text (``matterviz.css``).
+        esm_content: ESM bundle text (``matterviz.js``, its CSS included).
         fmt: ``"png"``, ``"jpeg"``, ``"svg"`` or ``"pdf"``.
         dpi: Browser ``device_scale_factor`` (72 DPI = 1x, 144 = 2x). Applies to
             PNG/JPEG and canvas pixels in SVG/PDF, not to vector content.
@@ -264,7 +263,6 @@ class _RenderInputs:
 
     widget_data: dict[str, Any]
     esm_content: str
-    css_content: str
     fmt: str = "png"
     dpi: int = 150
     timeout: float = 30.0
@@ -275,7 +273,7 @@ class _RenderInputs:
 
     def __post_init__(self) -> None:
         """Validate the options and hide the widget's controls."""
-        names = [field.name for field in dataclasses.fields(self)[3:]]
+        names = [field.name for field in dataclasses.fields(self)[2:]]
         render_options(**{name: getattr(self, name) for name in names})
         hidden_controls = {**self.widget_data, "show_controls": False}
         object.__setattr__(self, "widget_data", hidden_controls)
@@ -338,7 +336,7 @@ async def _capture_page(page: Page, inputs: _RenderInputs) -> bytes:
 
 
 async def _open_warm_page(
-    esm_content: str, css_content: str, scale_factor: float, timeout_ms: int
+    esm_content: str, scale_factor: float, timeout_ms: int
 ) -> Page:
     """Open a page with the bundle imported and ``window.__matterviz_mount`` ready."""
     page = await (await _get_browser()).new_page(
@@ -348,7 +346,7 @@ async def _open_warm_page(
         with tempfile.NamedTemporaryFile(
             "w", suffix=".html", encoding="utf-8", delete_on_close=False
         ) as file:
-            file.write(_build_html(esm_content, css_content))
+            file.write(_build_html(esm_content))
             file.close()
             await page.goto(
                 f"file:{pathname2url(file.name)}",  # RFC 8089 file URI
@@ -386,7 +384,7 @@ async def _mounted_widget(
     recently used first. A page whose mount errored, timed out or failed to unmount
     is retired; errors raised by the caller's capture leave it in service.
     """
-    key = (inputs.esm_content, inputs.css_content, inputs.scale_factor)
+    key = (inputs.esm_content, inputs.scale_factor)
     pages_lock = _get_browser_thread().pages_lock
     async with pages_lock:
         warm = next(
@@ -777,8 +775,8 @@ def _mount_args(inputs: _RenderInputs) -> tuple[str, dict[str, Any]]:
     }
 
 
-def _html_page(css_content: str, script: str, head: str = "", style: str = "") -> str:
-    """HTML page with the CSS, an empty ``#widget-root`` and a module script. Its
+def _html_page(script: str, head: str = "", style: str = "") -> str:
+    """HTML page with an empty ``#widget-root`` and a module script. Its
     canvas and text follow the OS theme, as the widget's own color-scheme does on a
     page that declares none.
     """
@@ -786,7 +784,6 @@ def _html_page(css_content: str, script: str, head: str = "", style: str = "") -
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="color-scheme" content="light dark">{head}
-<style>{css_content}</style>
 </head><body style="margin: 0; padding: 0; font-family: system-ui, sans-serif;">
 <div id="widget-root" style="{style}"></div>
 <script type="module">
@@ -795,7 +792,7 @@ def _html_page(css_content: str, script: str, head: str = "", style: str = "") -
 </body></html>"""
 
 
-def _build_html(esm_content: str, css_content: str) -> str:
+def _build_html(esm_content: str) -> str:
     """Warm-page HTML loading the bundle and defining the capture hooks.
     ``window.__matterviz_ready`` is true once loaded, else the load error.
     """
@@ -806,14 +803,12 @@ def _build_html(esm_content: str, css_content: str) -> str:
     # the bundle caps a mounted widget at its parent's width (inline max-width: 100%),
     # here the 1024px page: exports keep their requested width
     head = "<style>#widget-root { max-width: none !important }</style>"
-    return _html_page(css_content, script, head)
+    return _html_page(script, head)
 
 
 def build_interactive_html(
     widget_data: dict[str, Any],
     *,
-    css_content: str | None = None,
-    css_url: str | None = None,
     esm_url: str | None = None,
     esm_content: str | None = None,
     title: str = "MatterViz widget",
@@ -823,15 +818,12 @@ def build_interactive_html(
 
     Exactly one ESM source must be given: ``esm_url`` (imported by URL, so the host
     must serve it with CORS and a JS MIME type) or ``esm_content`` (inlined as a
-    base64 ``blob:`` URL: self-contained, opens offline). Likewise exactly one of
-    ``css_url`` (linked) or ``css_content`` (inlined).
+    base64 ``blob:`` URL: self-contained, opens offline). The bundle styles itself.
     Client-side interactions work; controls that round-trip through a Python kernel
     don't (the anywidget model is a no-op mock).
     """
     if (esm_url is None) == (esm_content is None):
         raise ValueError("provide exactly one of esm_url or esm_content")
-    if (css_url is None) == (css_content is None):
-        raise ValueError("provide exactly one of css_url or css_content")
     esm_loader = (
         f"const esm_url = {json.dumps(esm_url)};"
         if esm_content is None
@@ -843,13 +835,11 @@ def build_interactive_html(
         f"\n<title>{html_mod.escape(title)}</title>"
         f'\n<meta name="description" content="{html_mod.escape(description)}">'
     )
-    if css_url is not None:
-        head += f'\n<link rel="stylesheet" href="{html_mod.escape(css_url)}">'
     get_root = 'const el = document.getElementById("widget-root");'
     mount_call = f"mount({_widget_data_json(widget_data)}, el, {no_worker});"
     script = f"{esm_loader}\n{_MOUNT_FN_JS}{get_root}\n{mount_call}"
     style = html_mod.escape(widget_data.get("style") or "width: 100%; height: 600px;")
-    return _html_page(css_content or "", script, head, style)
+    return _html_page(script, head, style)
 
 
 def render_widgets_headless(jobs: Sequence[Mapping[str, Any]]) -> list[bytes]:

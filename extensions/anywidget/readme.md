@@ -4,9 +4,9 @@ A prebuilt [anywidget](https://anywidget.dev) bundle that renders MatterViz
 components in notebook environments (Jupyter, marimo, VS Code) and anywhere an
 ESM module can be loaded.
 
-`anywidget.ts` dispatches on a `widget_type` string to the matching MatterViz Svelte component, mounts it into the host element, and forwards the widget's traitlet values as props. The build entry `index.ts` loads it lazily and exports `render`, an async `export_svg(element, png_dpi?)`, `widget_model_keys()` and `widget_model_targets()`. It builds twice: a single self-contained ESM file (`build/matterviz.js`) with all dependencies (matterviz components, Svelte runtime, three.js, ...) inlined, plus its CSS (`build/matterviz.css`), and a code-split `build/split/`.
+`anywidget.ts` dispatches on a `widget_type` string to the matching MatterViz Svelte component, mounts it into the host element, and forwards the widget's traitlet values as props. The build entry `index.ts` loads it lazily and exports `render`, an async `export_svg(element, png_dpi?)`, `widget_model_keys()` and `widget_model_targets()`. It builds twice: a single self-contained ESM file (`build/matterviz.js`) with all dependencies (matterviz components, Svelte runtime, three.js, ...) and its CSS inlined, and a code-split `build/split/`. Each widget adopts one shared stylesheet holding that CSS into the root it renders in (the document, or marimo's per-widget shadow root), so the bundle never relies on how a host applies anywidget's `_css`.
 
-`build/split/` has a tiny entry `matterviz.js` (anywidget fails a widget whose `_esm` module takes over 2 s to import) that loads the widget code, each widget's component and its dependencies as chunks on first render, so a 2D plot fetches ~1.2 MB (~0.45 MB gzip) instead of all 5.8 MB, skipping three.js. Its chunks load relative to the entry's URL, so it only works imported by URL (jsDelivr, the docs site); hosts that load the bundle as text (a local build synced to the notebook, marimo virtual files, headless or inline HTML export) use the single file. `build/matterviz.css` styles both. The docs site's copy (pymatviz's `main`) replaces its chunks on each deploy, so a notebook page loaded before a deploy may need a reload; pinned npm versions are immutable.
+`build/split/` has a tiny entry `matterviz.js` (anywidget fails a widget whose `_esm` module takes over 2 s to import) that loads the widget code, each widget's component and its dependencies as chunks on first render, so a 2D plot fetches ~1.2 MB (~0.45 MB gzip) instead of all 5.8 MB, skipping three.js. Its chunks load relative to the entry's URL, so it only works imported by URL (jsDelivr, the docs site); hosts that load the bundle as text (a local build synced to the notebook, marimo virtual files, headless or inline HTML export) use the single file. The docs site's copy (pymatviz's `main`) replaces its chunks on each deploy, so a notebook page loaded before a deploy may need a reload; pinned npm versions are immutable.
 
 This is a peer of `extensions/vscode`: a framework adapter
 that wraps the MatterViz component library for a specific host runtime.
@@ -125,7 +125,7 @@ The bundle has no URL of its own to load worker files from (anywidget imports it
 pnpm install && pnpm package:dist
 
 pnpm install:anywidget             # standalone install, no lockfile or pnpm-workspace.yaml
-pnpm -C extensions/anywidget build # -> build/matterviz.{js,css}, build/split/ + build/widget-model-{keys,schema}.json
+pnpm -C extensions/anywidget build # -> build/matterviz.js, build/split/ + build/widget-model-{keys,schema}.json
 ```
 
 ### Building from a matterviz checkout in downstream CI
@@ -142,7 +142,7 @@ cd matterviz
 corepack enable # picks up the pinned pnpm from package.json
 MATTERVIZ_SKIP_PREPARE=1 pnpm install --config.strict-dep-builds=false
 pnpm build:anywidget
-# bundle: extensions/anywidget/build/matterviz.js + build/matterviz.css
+# bundle: extensions/anywidget/build/matterviz.js
 ```
 
 pymatviz reads that directory when `MATTERVIZ_ANYWIDGET_DIR` points at it

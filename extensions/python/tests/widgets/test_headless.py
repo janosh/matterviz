@@ -37,7 +37,7 @@ from matterviz.widgets._headless import (
 from matterviz.widgets.base import (
     MATTERVIZ_ANYWIDGET_VERSION,
     MatterVizWidget,
-    _bundle_sources,
+    _esm_source,
     export_widgets,
 )
 from matterviz.widgets.chem_pot_diagram import ChemPotDiagramWidget
@@ -54,10 +54,7 @@ DUMMY_WIDGET_DATA: dict[str, Any] = {"widget_type": "scatter_plot", "style": ""}
 SHOT_RGBA = np.zeros((20, 20, 4), np.uint8)
 SHOT_RGBA[10, 11] = (255, 0, 0, 255)
 DUMMY_ESM = "export default { render() {} }"
-DUMMY_CSS = ".widget {}"
-DUMMY_JOB: dict[str, Any] = dict(
-    widget_data=DUMMY_WIDGET_DATA, esm_content=DUMMY_ESM, css_content=DUMMY_CSS
-)
+DUMMY_JOB: dict[str, Any] = dict(widget_data=DUMMY_WIDGET_DATA, esm_content=DUMMY_ESM)
 
 
 def _render(**options: Any) -> bytes:
@@ -522,10 +519,10 @@ def test_export_wider_than_page() -> None:
 
 
 def test_build_html_contains_esm_and_mount() -> None:
-    """Warm-page HTML embeds CSS and ESM, mount hooks and hides spinners."""
-    css = "body { color: red; }"
-    html = _build_html("export default { render() {} }", css)
-    assert f"<style>{css}</style>" in html
+    """Warm-page HTML embeds the ESM (which carries its CSS), mount hooks and hides
+    spinners.
+    """
+    html = _build_html("export default { render() {} }")
     assert "blob:" not in html  # blob URL is created at runtime, not in source
     assert "atob(" in html  # base64 decode of ESM
     hooks = ("mount", "unmount", "probe", "ready")
@@ -545,20 +542,10 @@ def _scatter() -> ScatterPlotWidget:
     )
 
 
-@pytest.mark.parametrize(
-    ("kwargs", "match"),
-    [
-        ({"css_content": ""}, "esm_url or esm_content"),
-        ({"css_content": "", "esm_url": "x", "esm_content": "y"}, "esm_url or esm"),
-        ({"esm_url": "x"}, "css_url or css_content"),
-        ({"esm_url": "x", "css_url": "y", "css_content": "z"}, "css_url or css"),
-    ],
-)
-def test_build_interactive_html_requires_one_source_each(
-    kwargs: dict[str, str], match: str
-) -> None:
-    """build_interactive_html demands exactly one ESM and one CSS source."""
-    with pytest.raises(ValueError, match=f"exactly one of {match}"):
+@pytest.mark.parametrize("kwargs", [{}, {"esm_url": "x", "esm_content": "y"}])
+def test_build_interactive_html_requires_one_esm_source(kwargs: dict[str, str]) -> None:
+    """build_interactive_html demands exactly one ESM source."""
+    with pytest.raises(ValueError, match="exactly one of esm_url or esm_content"):
         build_interactive_html({"widget_type": "scatter_plot"}, **kwargs)
 
 
@@ -582,16 +569,14 @@ def test_widget_data_json_numpy_scalars_and_unknown_types() -> None:
 def test_to_html_default_uses_cdn_url(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    """to_html references the default bundle URLs (or esm_url) and writes the file."""
+    """to_html references the default bundle URL (or esm_url) and writes the file."""
     monkeypatch.delenv("MATTERVIZ_ANYWIDGET_DIR", raising=False)
     out_path = f"{tmp_path}/sub/widget.html"
     html = _scatter().to_html(out_path)
     with open(out_path, encoding="utf-8") as file:
         assert file.read() == html
-    esm_url, css_url = _bundle_sources(MATTERVIZ_ANYWIDGET_VERSION)
-    assert esm_url in html  # split entry
-    # the CSS is linked like the JS, not downloaded and inlined
-    assert f'<link rel="stylesheet" href="{css_url}">' in html
+    assert _esm_source(MATTERVIZ_ANYWIDGET_VERSION) in html  # split entry
+    assert "stylesheet" not in html  # the bundle styles itself
     assert len(html) < 20_000
     assert '"scatter_plot"' in html
     assert "const esm_blob" not in html  # external, not inlined
@@ -604,7 +589,7 @@ def test_to_html_inline() -> None:
     """inline=True embeds the bundle, shims Worker for chem_pot, rejects esm_url."""
     html = _scatter().to_html(inline=True)
     assert "const esm_blob" in html
-    assert _bundle_sources(MATTERVIZ_ANYWIDGET_VERSION)[0] not in html
+    assert _esm_source(MATTERVIZ_ANYWIDGET_VERSION) not in html
     assert ", el, false);" in html
     chem_pot = ChemPotDiagramWidget(
         entries=[{"name": "Li", "energy": -1.9, "composition": {"Li": 1}}]
@@ -806,7 +791,7 @@ def test_to_img_rejects_invalid_args(
     """to_img and export_widgets reject bad formats and settings up front."""
     widget = _make_widget()
     with patch.object(
-        MatterVizWidget, "_resolve_assets", side_effect=RuntimeError("assets")
+        MatterVizWidget, "_resolve_esm", side_effect=RuntimeError("assets")
     ):
         if filename := img_kwargs.get("filename"):
             img_kwargs = {**img_kwargs, "filename": f"{tmp_path}/{filename}"}
@@ -823,7 +808,7 @@ def test_to_img_falls_back_from_marimo_url(mock_render: Mock) -> None:
     widget._esm = "./@file/virtual-esm-url.js"
     widget.to_img(fmt="png")
     ((job,),) = mock_render.call_args.args
-    assert job["esm_content"] == widget._resolve_assets()[0]
+    assert job["esm_content"] == widget._resolve_esm()
 
 
 # === headless mount option unit tests ===
@@ -864,7 +849,7 @@ def test_container_style_dimensions(
     if style is not None:
         data["style"] = style
     inputs = headless_mod._RenderInputs(
-        data, "", "", width=width, height=height, transparent=transparent
+        data, "", width=width, height=height, transparent=transparent
     )
     css = headless_mod._mount_args(inputs)[1]["style"]
     assert css == (f"{_TRANSPARENT_STYLE}; " if transparent else "") + expected
@@ -913,7 +898,7 @@ def test_build_html_render_gates(
 ) -> None:
     """_mount_args gates HTML fallback and Worker shim; renders hide controls."""
     widget_data = {"widget_type": widget_type, "show_controls": True}
-    inputs = headless_mod._RenderInputs(widget_data, "// esm", "/* css */")
+    inputs = headless_mod._RenderInputs(widget_data, "// esm")
     assert inputs.widget_data == {"widget_type": widget_type, "show_controls": False}
     assert widget_data["show_controls"] is True
     options = headless_mod._mount_args(inputs)[1]
@@ -924,7 +909,7 @@ def test_build_html_render_gates(
 @pytest.mark.parametrize(
     ("target", "error"),
     [
-        ("matterviz.widgets.base.MatterVizWidget._resolve_assets", "offline"),
+        ("matterviz.widgets.base.MatterVizWidget._resolve_esm", "offline"),
         (f"{HEADLESS_PATH}._get_browser", "missing Chromium"),
     ],
 )

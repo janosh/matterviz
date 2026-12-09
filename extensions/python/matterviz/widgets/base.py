@@ -44,8 +44,8 @@ _CACHE_ROOT = "~/.cache/matterviz"
 # structures, spacegroup_sunburst, parity, point_density, bond_color_mode, treemap
 # label_align), so older pins can't serve them
 _MIN_ANYWIDGET_VERSION = (0, 11, 0)
-# a matterviz-anywidget version, or a custom (esm_src, css_src) from configure_assets
-type _Bundle = str | tuple[str, str]
+# a matterviz-anywidget version, or a custom (esm_src,) from configure_assets
+type _Bundle = str | tuple[str]
 
 
 def _check_version(version: str) -> None:
@@ -91,22 +91,20 @@ def _bundle_source(version: str, filename: str = "matterviz.js") -> str:
     return path
 
 
-def _bundle_sources(bundle: _Bundle) -> tuple[str, str]:
-    """``(esm_src, css_src)`` the frontend loads: a custom pair as is, else a
-    version's ``_bundle_source`` files, with remote JS swapped for the code-split
-    entry (``build/split/``), whose chunks load per component (~1.2 MB for a 2D plot
-    vs ~5.8 MB). Text reads (``_resolve_assets``) use the single self-contained file.
+def _esm_source(bundle: _Bundle) -> str:
+    """ESM source the frontend loads (the bundle carries its own CSS): a custom one
+    as is, else a version's ``_bundle_source``, with remote JS swapped for the
+    code-split entry (``build/split/``), whose chunks load per component (~1.2 MB for
+    a 2D plot vs ~5.8 MB). Text reads (``_resolve_esm``) use the single file.
 
     Raises:
         ValueError: For a version ``_check_version`` rejects.
     """
     if isinstance(bundle, tuple):
-        return bundle
+        return bundle[0]
     _check_version(bundle)
     esm_src = _bundle_source(bundle)
-    if _is_url(esm_src):
-        esm_src = _cdn_url(bundle, "split/matterviz.js")
-    return esm_src, _bundle_source(bundle, "matterviz.css")
+    return _cdn_url(bundle, "split/matterviz.js") if _is_url(esm_src) else esm_src
 
 
 def _is_url(src: str) -> bool:
@@ -165,12 +163,7 @@ def _read_asset_source(src: str) -> str:
         return file.read()
 
 
-def configure_assets(
-    *,
-    version: str | None = None,
-    esm_src: str | None = None,
-    css_src: str | None = None,
-) -> None:
+def configure_assets(*, version: str | None = None, esm_src: str | None = None) -> None:
     """Configure matterviz widget assets globally for all subsequent widgets.
 
     Call with no arguments to reset to default (``MATTERVIZ_ANYWIDGET_VERSION``).
@@ -178,27 +171,13 @@ def configure_assets(
     Args:
         version: ``matterviz-anywidget`` npm version to fetch (e.g. ``"0.11.0"``),
             or ``"main"`` for the bundle built from matterviz main.
-            Mutually exclusive with ``esm_src``/``css_src``.
-        esm_src: URL or local file path for the ESM JavaScript bundle.
-        css_src: URL or local file path for the CSS stylesheet.
-            Derived from ``esm_src`` by replacing ``.js`` → ``.css`` if omitted.
+            Mutually exclusive with ``esm_src``.
+        esm_src: URL or local file path for the ESM bundle (it carries its CSS).
     """
-    if version and (esm_src or css_src):
+    if version and esm_src:
         raise ValueError(
-            "configure_assets() accepts either 'version' or 'esm_src'/'css_src', "
-            "not both."
+            "configure_assets() accepts either 'version' or 'esm_src', not both."
         )
-    if css_src and not esm_src:
-        raise ValueError(
-            "configure_assets() requires 'esm_src' when 'css_src' is provided."
-        )
-    if esm_src and css_src is None:
-        if not re.search(r"\.m?js$", esm_src):
-            raise ValueError(
-                "configure_assets() can derive 'css_src' only when 'esm_src' "
-                "ends with .js or .mjs."
-            )
-        css_src = re.sub(r"\.m?js$", ".css", esm_src)
 
     if version:
         _check_version(version)
@@ -207,7 +186,7 @@ def configure_assets(
     cls = MatterVizWidget
     cls._asset_cache.clear()
     cls._marimo_urls.clear()
-    cls._configured = version or ((esm_src, css_src) if esm_src and css_src else None)
+    cls._configured = version or ((esm_src,) if esm_src else None)
 
 
 def fetch_widget_asset(filename: str, version_override: str | None = None) -> str:
@@ -301,14 +280,13 @@ class MatterVizWidget(AnyWidget):
     """
 
     _esm: str
-    _css: str
     _bundle: _Bundle
-    # what the frontend loads, see _bundle_sources
-    _sources: tuple[str, str]
+    # what the frontend loads, see _esm_source
+    _esm_src: str
     # bundle text for headless rendering and inline HTML export, loaded on first use
     # and kept, so a widget outlives configure_assets() with the bundle it synced
-    _asset_sources: tuple[str, str] | None
-    _asset_cache: ClassVar[dict[tuple[_Bundle, str], str]] = {}
+    _esm_text: str | None
+    _asset_cache: ClassVar[dict[_Bundle, str]] = {}
     _marimo_urls: ClassVar[dict[_Bundle, str | None]] = {}
     _configured: ClassVar[_Bundle | None] = None  # set by configure_assets
     widget_type = optional_trait(tl.Unicode)
@@ -433,17 +411,13 @@ class MatterVizWidget(AnyWidget):
         self._bundle = (
             version_override or cls._configured or MATTERVIZ_ANYWIDGET_VERSION
         )
-        self._sources = _bundle_sources(self._bundle)
-        self._asset_sources = None
-        # Remote sources sync as URLs, which anywidget imports (JS) or links (CSS):
-        # construction fetches nothing (works offline) and saved notebooks carry a
-        # short URL per widget, not a ~6 MB bundle copy. Local files (e.g. a
-        # MATTERVIZ_ANYWIDGET_DIR build) sync as text, the browser can't load a path.
-        self._esm, self._css = (
-            self._sources
-            if all(map(_is_url, self._sources))
-            else self._resolve_assets()
-        )
+        self._esm_src = _esm_source(self._bundle)
+        self._esm_text = None
+        # A remote bundle syncs as its URL, which anywidget imports: construction
+        # fetches nothing (works offline) and saved notebooks carry a short URL per
+        # widget, not a ~6 MB bundle copy. A local file (e.g. a MATTERVIZ_ANYWIDGET_DIR
+        # build) syncs as text, the browser can't load a path.
+        self._esm = self._esm_src if _is_url(self._esm_src) else self._resolve_esm()
         # marimo serves local ESM text as a virtual file (once per bundle) instead of
         # embedding it per widget; its VS Code extension lacks virtual files
         if not _is_url(self._esm) and _in_marimo_runtime():
@@ -565,28 +539,26 @@ class MatterVizWidget(AnyWidget):
 
     def _render_job(self, **options: Any) -> dict[str, Any]:
         """Headless render job (``_RenderInputs`` fields) exporting this widget."""
-        esm_content, css_content = self._resolve_assets()
         return dict(
-            widget_data=self._frontend_state(), esm_content=esm_content,
-            css_content=css_content, **options,
-        )  # fmt: skip
+            widget_data=self._frontend_state(),
+            esm_content=self._resolve_esm(),
+            **options,
+        )
 
-    def _resolve_assets(self) -> tuple[str, str]:
-        """``(esm_content, css_content)`` of the bundle selected at construction,
-        the single-file JS and CSS, loaded on first use and cached per bundle until
-        ``configure_assets``.
+    def _resolve_esm(self) -> str:
+        """Text of the bundle selected at construction (the single file), loaded on
+        first use and cached per bundle until ``configure_assets``.
         """
-        if not self._asset_sources:
+        if self._esm_text is None:
             cache, bundle = MatterVizWidget._asset_cache, self._bundle
-            for idx, ext in enumerate(("js", "css")):
-                if (bundle, ext) not in cache:
-                    cache[bundle, ext] = (
-                        _read_asset_source(bundle[idx])
-                        if isinstance(bundle, tuple)
-                        else fetch_widget_asset(f"matterviz.{ext}", bundle)
-                    )
-            self._asset_sources = (cache[bundle, "js"], cache[bundle, "css"])
-        return self._asset_sources
+            if bundle not in cache:
+                cache[bundle] = (
+                    _read_asset_source(bundle[0])
+                    if isinstance(bundle, tuple)
+                    else fetch_widget_asset("matterviz.js", bundle)
+                )
+            self._esm_text = cache[bundle]
+        return self._esm_text
 
     def describe(self) -> dict[str, Any]:
         """Return structured, machine-parseable facts about this widget's data.
@@ -632,25 +604,15 @@ class MatterVizWidget(AnyWidget):
         if inline and esm_url is not None:
             raise ValueError("pass either inline=True or esm_url=..., not both")
 
-        # reference the bundle matching the active CSS (avoid a JS/CSS version
-        # mismatch); a local source has no public URL, so it is inlined instead
-        if not inline and esm_url is None and _is_url(self._sources[0]):
-            esm_url = self._sources[0]
-        # a referenced bundle links its CSS too when that is remote; anything
-        # local is inlined. build_interactive_html takes one ESM and one CSS source
-        esm_content = css_content = css_url = None
-        if esm_url is None:
-            esm_content, css_content = self._resolve_assets()
-        elif _is_url(self._sources[1]):
-            css_url = self._sources[1]
-        else:  # the text loaded at construction, which configure_assets keeps
-            css_content = self._resolve_assets()[1]
+        # reference the widget's own bundle; a local source has no public URL, so it
+        # is inlined instead
+        if not inline and esm_url is None and _is_url(self._esm_src):
+            esm_url = self._esm_src
+        esm_content = self._resolve_esm() if esm_url is None else None
 
         report = self.describe()
         html = build_interactive_html(
             self._frontend_state(),
-            css_content=css_content,
-            css_url=css_url,
             esm_url=esm_url,
             esm_content=esm_content,
             title=short_summary(report),

@@ -83,39 +83,33 @@ def test_clear_widget_cache(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("version", "expected_url"),
     [
-        ("main", "https://matterviz.janosh.dev/anywidget/matterviz.css"),
+        ("main", "https://matterviz.janosh.dev/anywidget/matterviz.js"),
         (
             "0.8.0",
-            "https://cdn.jsdelivr.net/npm/matterviz-anywidget@0.8.0/build/matterviz.css",
+            "https://cdn.jsdelivr.net/npm/matterviz-anywidget@0.8.0/build/matterviz.js",
         ),
     ],
 )
 def test_cdn_url(version: str, expected_url: str) -> None:
     """Version "main" maps to the matterviz docs site, npm versions to jsDelivr."""
-    assert widget_base._cdn_url(version, "matterviz.css") == expected_url
+    assert widget_base._cdn_url(version) == expected_url
 
 
 @pytest.mark.parametrize("version", ["main", "0.11.0", "1.2.3-rc.1"])
-def test_bundle_sources_split_remote_js(
+def test_esm_source_split_remote_js(
     version: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Remote JS is the split entry; remote CSS and local builds single files."""
+    """Remote JS is the split entry, a local build the single file."""
     monkeypatch.delenv("MATTERVIZ_ANYWIDGET_DIR", raising=False)
-    assert widget_base._bundle_sources(version) == (
-        widget_base._cdn_url(version, "split/matterviz.js"),
-        widget_base._cdn_url(version, "matterviz.css"),
-    )
-    for ext in ("js", "css"):
-        (tmp_path / f"matterviz.{ext}").write_text(f"/* {ext} */")
+    split_url = widget_base._cdn_url(version, "split/matterviz.js")
+    assert widget_base._esm_source(version) == split_url
+    (tmp_path / "matterviz.js").write_text("/* js */")
     monkeypatch.setenv("MATTERVIZ_ANYWIDGET_DIR", str(tmp_path))
-    assert widget_base._bundle_sources(version) == (
-        f"{tmp_path}/matterviz.js",
-        f"{tmp_path}/matterviz.css",
-    )
+    assert widget_base._esm_source(version) == f"{tmp_path}/matterviz.js"
     # a dev dir without the bundle (typo, unbuilt) fails instead of using the CDN
     monkeypatch.setenv("MATTERVIZ_ANYWIDGET_DIR", str(tmp_path / "missing"))
     with pytest.raises(FileNotFoundError, match="MATTERVIZ_ANYWIDGET_DIR has no"):
-        widget_base._bundle_sources(version)
+        widget_base._esm_source(version)
 
 
 @pytest.mark.parametrize(
@@ -129,7 +123,7 @@ def test_rejects_unsupported_versions(version: str, match: str) -> None:
     raise everywhere.
     """
     for call in (
-        widget_base._bundle_sources,
+        widget_base._esm_source,
         lambda ver: configure_assets(version=ver),
         lambda ver: widget_base.MatterVizWidget(version_override=ver),
         lambda ver: widget_base.fetch_widget_asset("matterviz.js", ver),
@@ -240,36 +234,27 @@ def test_configure_assets_with_version() -> None:
         widget = widget_base.MatterVizWidget()
         html = widget.to_html(inline=False)
         mock_fetch.assert_not_called()
-        assets = widget._resolve_assets()
+        esm_text = widget._resolve_esm()
 
     cdn = f"{widget_base._ANYWIDGET_CDN}@0.19.0/build"
     # the frontend imports the CDN bundle, headless renders get its text
-    assert (widget._esm, widget._css) == (
-        f"{cdn}/split/matterviz.js",
-        f"{cdn}/matterviz.css",
-    )
-    assert assets == ("matterviz.js@0.19.0", "matterviz.css@0.19.0")
+    assert widget._esm == f"{cdn}/split/matterviz.js"
+    assert esm_text == "matterviz.js@0.19.0"
     assert f"{cdn}/split/matterviz.js" in html
-    assert f'href="{cdn}/matterviz.css"' in html
     assert f"@{widget_base.MATTERVIZ_ANYWIDGET_VERSION}/" not in html
 
 
-@pytest.mark.parametrize("explicit_css", [True, False], ids=["css_src", "derived"])
 @pytest.mark.usefixtures("_clean_asset_cache")
-def test_configure_assets_from_sources(tmp_path: Path, explicit_css: bool) -> None:
-    """configure_assets(esm_src, css_src) applies to the class and new widgets."""
-    esm_file = tmp_path / "matterviz.js"
-    css_file = tmp_path / ("custom.css" if explicit_css else "matterviz.css")
+def test_configure_assets_from_source(tmp_path: Path) -> None:
+    """configure_assets(esm_src=...) applies to new widgets, which sync no CSS."""
+    esm_file = tmp_path / "custom.js"
     esm_file.write_text("configured esm")
-    css_file.write_text("configured css")
-
-    css_kwargs = {"css_src": str(css_file)} if explicit_css else {}
-    configure_assets(esm_src=str(esm_file), **css_kwargs)
+    configure_assets(esm_src=str(esm_file))
 
     widget = widget_base.MatterVizWidget(widget_type="test")
-    # local files sync as text: the browser can't load a local path
-    assert (widget._esm, widget._css) == ("configured esm", "configured css")
-    assert widget._resolve_assets() == ("configured esm", "configured css")
+    # a local file syncs as text: the browser can't load a local path
+    assert widget._esm == widget._resolve_esm() == "configured esm"
+    assert "_css" not in widget.get_state()
 
 
 @pytest.mark.usefixtures("_clean_asset_cache")
@@ -279,8 +264,7 @@ def test_local_bundle_survives_reconfiguration(
     """Existing widgets export and sync with the local bundle they loaded."""
     from matterviz.widgets import TrajectoryWidget
 
-    for ext in ("js", "css"):
-        (tmp_path / f"matterviz.{ext}").write_text(f"/* local {ext} */")
+    (tmp_path / "matterviz.js").write_text("/* local js */")
     monkeypatch.setenv("MATTERVIZ_ANYWIDGET_DIR", str(tmp_path))
     widget = TrajectoryWidget()
     configure_assets()
@@ -288,9 +272,6 @@ def test_local_bundle_survives_reconfiguration(
     widget.current_step_idx = 1
     html = widget.to_html()
     assert "const esm_url = URL.createObjectURL" in html
-    # a referenced bundle inlines the local CSS, not the reconfigured default's
-    for page in (html, widget.to_html(esm_url="https://example.com/mv.js")):
-        assert "/* local css */" in page
     assert widget.get_state("_esm") == {"_esm": "/* local js */"}
 
 
@@ -307,20 +288,20 @@ def test_default_assets_sync_as_urls() -> None:
         state = ipywidgets.Widget.get_manager_state(widgets=widgets)["state"]
     fetch.assert_not_called()
     assert widgets[0].data[0]["children"][0]["label"] == "Fe-O"
-    sources = widget_base._bundle_sources(widget_base.MATTERVIZ_ANYWIDGET_VERSION)
+    esm_src = widget_base._esm_source(widget_base.MATTERVIZ_ANYWIDGET_VERSION)
     for widget in widgets:
         model_state = state[widget.model_id]["state"]
-        assert (model_state["_esm"], model_state["_css"]) == sources
+        assert model_state["_esm"] == esm_src
+        assert "_css" not in model_state  # the bundle styles itself
 
-    def fake_fetch(name: str, _version: str | None = None) -> str:
-        """Return stub bundle sources."""
-        return "export default { render() {} }" if name.endswith(".js") else "/*c*/"
-
-    with patch(f"{DOTTED_PATH}.fetch_widget_asset", side_effect=fake_fetch):
+    stub_esm = "export default { render() {} }"
+    with patch(f"{DOTTED_PATH}.fetch_widget_asset", return_value=stub_esm) as fetch:
         html = widgets[0].to_html(inline=True)
-    assert "/*c*/" in html
-    assert widgets[0]._resolve_assets() == (fake_fetch("x.js"), "/*c*/")
-    assert (widgets[0]._esm, widgets[0]._css) == sources  # synced URLs unchanged
+    version = widget_base.MATTERVIZ_ANYWIDGET_VERSION
+    fetch.assert_called_once_with("matterviz.js", version)
+    assert "const esm_url = URL.createObjectURL" in html
+    assert widgets[0]._resolve_esm() == stub_esm
+    assert widgets[0]._esm == esm_src  # synced URL unchanged
 
 
 @pytest.mark.usefixtures("_clean_asset_cache")
@@ -328,30 +309,19 @@ def test_configure_assets_reset() -> None:
     """configure_assets() with no args resets to the default bundle."""
     with patch(f"{DOTTED_PATH}.fetch_widget_asset", return_value="preset"):
         configure_assets(version="1.0.0")
-        assert widget_base.MatterVizWidget()._resolve_assets() == ("preset", "preset")
+        assert widget_base.MatterVizWidget()._resolve_esm() == "preset"
 
     configure_assets()
 
     assert (MatterVizWidget._asset_cache, MatterVizWidget._configured) == ({}, None)
-    pinned_esm = widget_base._bundle_sources(widget_base.MATTERVIZ_ANYWIDGET_VERSION)[0]
+    pinned_esm = widget_base._esm_source(widget_base.MATTERVIZ_ANYWIDGET_VERSION)
     assert MatterVizWidget()._esm == pinned_esm
 
 
-@pytest.mark.parametrize(
-    ("kwargs", "match"),
-    [
-        ({"version": "1.0.0", "esm_src": "/f.js"}, "not both"),
-        ({"version": "1.0.0", "css_src": "/f.css"}, "not both"),
-        ({"css_src": "/f.css"}, "requires 'esm_src'"),
-        ({"esm_src": "/bundle"}, "derive 'css_src'"),
-    ],
-)
-def test_configure_assets_rejects_invalid_combos(
-    kwargs: dict[str, str], match: str
-) -> None:
-    """configure_assets rejects invalid argument combinations."""
-    with pytest.raises(ValueError, match=match):
-        configure_assets(**kwargs)
+def test_configure_assets_rejects_version_and_source() -> None:
+    """configure_assets takes a version or an ESM source, not both."""
+    with pytest.raises(ValueError, match="not both"):
+        configure_assets(version="1.0.0", esm_src="/f.js")
 
 
 # === MatterVizWidget.__init__ ===
@@ -364,14 +334,11 @@ def test_lazy_matterviz_widget_version_override() -> None:
         widget = widget_base.MatterVizWidget(version_override="2.0.0")
         mock.assert_not_called()
         for _ in range(2):
-            assert widget._resolve_assets() == ("v2 content", "v2 content")
+            assert widget._resolve_esm() == "v2 content"
             widget = widget_base.MatterVizWidget(version_override="2.0.0")
 
-    assert [mock_call.args for mock_call in mock.call_args_list] == [
-        ("matterviz.js", "2.0.0"),
-        ("matterviz.css", "2.0.0"),
-    ]
-    assert (widget._esm, widget._css) == widget_base._bundle_sources("2.0.0")
+    mock.assert_called_once_with("matterviz.js", "2.0.0")
+    assert widget._esm == widget_base._esm_source("2.0.0")
 
 
 @pytest.mark.parametrize("set_after_init", [False, True])
@@ -501,8 +468,7 @@ def test_init_marimo_assets(
 ) -> None:
     """In marimo, local ESM serves as a virtual file; remote bundles keep URLs."""
     if local:
-        for ext in ("js", "css"):
-            (tmp_path / f"matterviz.{ext}").write_text(f"/* {ext} */")
+        (tmp_path / "matterviz.js").write_text("/* js */")
         monkeypatch.setenv("MATTERVIZ_ANYWIDGET_DIR", str(tmp_path))
     with (
         patch(f"{DOTTED_PATH}._in_marimo_runtime", return_value=True),
@@ -510,12 +476,9 @@ def test_init_marimo_assets(
     ):
         widget = widget_base.MatterVizWidget()
 
-    remote_js, remote_css = widget_base._bundle_sources(
-        widget_base.MATTERVIZ_ANYWIDGET_VERSION
-    )
+    remote_js = widget_base._esm_source(widget_base.MATTERVIZ_ANYWIDGET_VERSION)
     expected = {"virtual": virtual_url, "text": "/* js */", "remote": remote_js}
     assert widget._esm == expected[expected_esm]
-    assert widget._css == ("/* css */" if local else remote_css)
     assert to_url.call_count == local
 
 
@@ -532,7 +495,7 @@ def test_export_widgets(fmt: str, ext: str, tmp_path: Any) -> None:
     widgets = {"a": mv.bar_plot([{"x": [1], "y": [2]}]), "b": mv.structure()}
     out_dir = f"{tmp_path}/out"
     with (
-        patch.object(MatterVizWidget, "_resolve_assets", return_value=("esm", "css")),
+        patch.object(MatterVizWidget, "_resolve_esm", return_value="esm"),
         patch(
             "matterviz.widgets._headless.render_widgets_headless",
             side_effect=_widget_type_bytes,

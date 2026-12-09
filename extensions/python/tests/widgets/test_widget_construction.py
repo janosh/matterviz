@@ -182,11 +182,10 @@ def test_widget_notebook_integration() -> None:
     names = ("_model_name", "_view_name", "_model_module", "_view_module")
     assert tuple(getattr(widget, name) for name in names) == model_view
     # the frontend loads remote bundles by URL, local builds as text
-    esm, css = widget._resolve_assets()
-    pinned_esm = base._bundle_sources(MATTERVIZ_ANYWIDGET_VERSION)[0]
+    esm = widget._resolve_esm()
+    pinned_esm = base._esm_source(MATTERVIZ_ANYWIDGET_VERSION)
     assert widget._esm in (esm, pinned_esm)
     assert len(esm) > 1000
-    assert len(css) > 100
     assert "export default" in esm or " as default" in esm
     assert "render" in esm
 

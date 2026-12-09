@@ -86,7 +86,9 @@ vi.mock(`virtual:matterviz-widget-components`, async () => {
   return { default: load_component }
 })
 vi.mock(`svelte-widgets/worker-client`, () => ({ check_blob_workers }))
-vi.stubGlobal(`SCOPED_APP_CSS`, ``) // vite.config.ts defines it as the scoped app.css
+// vite.config.ts defines these as the scoped app.css and the bundle's component CSS
+vi.stubGlobal(`SCOPED_APP_CSS`, ``)
+vi.stubGlobal(`COMPONENT_CSS`, `.probe { color: red; }`)
 vi.mock(`matterviz/theme`, () => ({ COLOR_THEMES: {} }))
 const { stop_theme } = vi.hoisted(() => ({ stop_theme: vi.fn() }))
 vi.mock(`matterviz/theme/embedded`, () => ({
@@ -867,38 +869,37 @@ describe(`render() lifecycle`, () => {
     expect(element.matches(widget_scope)).toBe(true)
     // fills its output cell: max-width caps overflow, no margin leaves a gap on one side
     expect(element.style.cssText).toBe(`box-sizing: border-box; max-width: 100%;`)
-    expect(document.querySelector(`style#matterviz-widget-styles`)?.textContent).toBe(
-      `.cell-output-ipywidget-background:has(${widget_scope}) { background: transparent !important; }\n`,
-    )
     dispose()
     expect(listener_count(model)).toBe(0)
   })
 
-  // marimo fills its own _css sheet only for views mounted after their model resolved
-  test.each([
-    [`.probe { color: red; }`, null],
-    [`https://cdn.test/matterviz.css`, `https://cdn.test/matterviz.css`],
-  ])(`a shadow root gets the component CSS from _css %s once`, async (css, href) => {
-    const host_el = document.createElement(`div`)
-    document.body.append(host_el)
-    const shadow = host_el.attachShadow({ mode: `open` })
+  // one parsed sheet for every widget: adopted once into each root a widget renders in, the
+  // document (Jupyter) and each shadow root (marimo), never as host-applied _css
+  test(`widgets share one adopted sheet with the component and app CSS, once per root`, async () => {
+    const hosts = [document.createElement(`div`), document.createElement(`div`)]
+    document.body.append(...hosts)
     const elements = [document.createElement(`div`), document.createElement(`div`)]
-    shadow.append(...elements)
+    const shadows = hosts.map((host_el) => host_el.attachShadow({ mode: `open` }))
+    shadows[0].append(...elements)
+    const in_document = document.createElement(`div`)
+    document.body.append(in_document)
+    const shadow_el = document.createElement(`div`)
+    shadows[1].append(shadow_el)
     const disposers = await Promise.all(
-      elements.map((element) =>
-        render(new MockModel({ widget_type: `structure`, _css: css }), element),
+      [...elements, in_document, shadow_el].map((element) =>
+        render(new MockModel({ widget_type: `structure` }), element),
       ),
     )
-    expect(shadow.adoptedStyleSheets).toHaveLength(1)
-    const css_text = [...shadow.adoptedStyleSheets[0].cssRules]
-      .map((css_rule) => css_rule.cssText)
-      .join(`\n`)
-    expect(css_text.includes(`.probe`)).toBe(href === null)
-    expect(css_text).not.toContain(`cdn.test`)
-    const links = shadow.querySelectorAll<HTMLLinkElement>(`link[rel=stylesheet]`)
-    expect([...links].map((link) => link.href)).toEqual(href ? [href] : [])
+    const [sheet] = shadows[0].adoptedStyleSheets
+    for (const root of [...shadows, document]) {
+      expect(root.adoptedStyleSheets.filter((adopted) => adopted === sheet)).toHaveLength(1)
+    }
+    const css_text = [...sheet.cssRules].map((css_rule) => css_rule.cssText).join(`\n`)
+    expect(css_text).toContain(`.probe`)
+    expect(css_text).toContain(`.cell-output-ipywidget-background:has(${widget_scope})`)
+    expect(document.querySelector(`link[rel=stylesheet], style`)).toBeNull()
     for (const dispose of disposers) dispose()
-    host_el.remove()
+    for (const host_el of [...hosts, in_document]) host_el.remove()
   })
 
   // regression: a mount throwing on a malformed trait leaked every model listener, and

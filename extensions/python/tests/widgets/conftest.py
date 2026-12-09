@@ -15,7 +15,7 @@ SI_STRUCT = cubic_structure(3, ["Si"], [0, 0, 0])
 @pytest.fixture(scope="session", autouse=True)
 def ensure_widget_assets() -> None:
     """Warm the widget asset cache once so per-widget construction is fast."""
-    MatterVizWidget()._resolve_assets()
+    MatterVizWidget()._resolve_esm()
 
 
 def decode_envelope(payload: dict[str, Any]) -> dict[str, np.ndarray]:

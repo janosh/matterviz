@@ -11,8 +11,7 @@
   ],
   "type": "module",
   "exports": {
-    ".": "./build/matterviz.js",
-    "./style.css": "./build/matterviz.css"
+    ".": "./build/matterviz.js"
   },
   "publishConfig": {
     "access": "public"

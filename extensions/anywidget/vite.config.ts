@@ -88,11 +88,33 @@ const emit_widget_model_keys: Rolldown.Plugin = {
   },
 }
 
-// The split build's CSS repeats the single file's: hosts link build/matterviz.css
-const drop_css: Rolldown.Plugin = {
-  name: `drop-split-css`,
+// Moves the component CSS into the chunk with anywidget.ts (its COMPONENT_CSS), so the bundle is
+// the one file hosts load: no separate stylesheet, no reliance on how a host applies anywidget's _css
+const component_css_marker = `__MATTERVIZ_COMPONENT_CSS__`
+const embed_css: Rolldown.Plugin = {
+  name: `embed-component-css`,
   generateBundle(_options, bundle) {
-    for (const file of Object.keys(bundle)) if (file.endsWith(`.css`)) delete bundle[file]
+    const css_files = Object.keys(bundle).filter((file) => file.endsWith(`.css`))
+    const css = css_files.map((file) => String(Reflect.get(bundle[file], `source`))).join(`\n`)
+    for (const file of css_files) delete bundle[file]
+    const chunks = Object.values(bundle).filter(
+      (out) => out.type === `chunk` && out.code.includes(component_css_marker),
+    )
+    const [chunk] = chunks
+    if (
+      chunks.length !== 1 ||
+      chunk.type !== `chunk` ||
+      chunk.code.split(component_css_marker).length !== 2
+    ) {
+      throw new Error(
+        `embed-component-css: the CSS marker must occur exactly once in the bundle`,
+      )
+    }
+    // the minifier folds the marker into whichever string literal it starts: escape for any quote
+    const escaped = JSON.stringify(css)
+      .slice(1, -1)
+      .replaceAll(/['`$]/g, String.raw`\$&`)
+    chunk.code = chunk.code.replace(component_css_marker, () => escaped)
   },
 }
 
@@ -114,7 +136,10 @@ const config = make_config({ fmt: { printWidth: 95 } })
 
 export default defineConfig({
   ...config, // shared lint/fmt/build
-  define: { SCOPED_APP_CSS: JSON.stringify(scoped_app_css(widget_scope)) },
+  define: {
+    SCOPED_APP_CSS: JSON.stringify(scoped_app_css(widget_scope)),
+    COMPONENT_CSS: JSON.stringify(component_css_marker),
+  },
   resolve: {
     // Array form so `three` matches exactly — a string alias prefix-matches and would
     // rewrite three/webgpu, three/tsl and three/examples/* too.
@@ -147,7 +172,6 @@ export default defineConfig({
     lib: {
       entry: resolve(import.meta.dirname, `index.ts`),
       fileName: `matterviz`,
-      cssFileName: `matterviz`,
     },
     rolldownOptions: {
       // Nothing bundles these files again, so minify fully (Vite's ES lib builds keep whitespace
@@ -155,8 +179,8 @@ export default defineConfig({
       // hosts loading the bundle as text, build/split/ an entry + per-widget chunks for hosts
       // importing it by URL (a 2D plot skips three.js)
       output: [
-        { ...minified, codeSplitting: false, plugins: [emit_widget_model_keys] },
-        { ...minified, dir: `build/split`, plugins: [drop_css] },
+        { ...minified, codeSplitting: false, plugins: [embed_css, emit_widget_model_keys] },
+        { ...minified, dir: `build/split`, plugins: [embed_css] },
       ],
     },
   },
