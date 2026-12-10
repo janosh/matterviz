@@ -341,9 +341,14 @@ def test_structure_viz_bond_color_props(
         "interpolatePlasma",
         {"scheme": "interpolateTurbo", "value_range": [1, 3]},
     ):
-        bond_props = dict(bond_color_mode="length", bond_color_scale=scale)
-        widget = widget_cls(bond_color="#00ff00", **bond_props)
-        assert {key: widget.to_dict()[key] for key in bond_props} == bond_props
+        widget = widget_cls(
+            bond_color="#00ff00", bond_color_mode="length", bond_color_scale=scale
+        )
+        state = widget.to_dict()
+        assert (state["bond_color_mode"], state["bond_color_scale"]) == (
+            "length",
+            scale,
+        )
     for key, bad_value in (
         ("bond_color_mode", "uniform"),
         ("bond_color_scale", "Plasma"),

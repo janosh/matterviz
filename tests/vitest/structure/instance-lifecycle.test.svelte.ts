@@ -1714,10 +1714,10 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
   flush_set(state, { color_mode: `length`, bond_colors: [undefined, `blue`, undefined] })
   expect(mesh.material).not.toBe(drawn_material)
   expect(colors_of(colors_start)).toEqual([-1, -1, -1, ...rgb(`blue`), -1, -1, -1])
-  const ramp_colors = (fractions: (number | undefined)[]) =>
-    fractions.map(
-      (fraction) => fraction !== undefined && rgb(d3_sc.interpolateViridis(fraction)),
-    )
+  const ramp_colors = (
+    fractions: (number | undefined)[],
+    interpolate: (fraction: number) => string = d3_sc.interpolateViridis,
+  ) => fractions.map((fraction) => fraction !== undefined && rgb(interpolate(fraction)))
   const length_colors = () =>
     [0, 1, 2].map((idx) => mesh.length_color(idx, new Color())?.toArray() ?? false)
   expect(mesh.length_colors).toMatchObject({ min: 1, scale: 0.5 })
@@ -1729,6 +1729,10 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
     color_scale: { scheme: `interpolateViridis`, value_range: [2, 4] },
   })
   expect(length_colors()).toEqual(ramp_colors([0, 0, 0.5]))
+  // an in-place edit of the scale config (same object, same range) rewrites the ramp too
+  if (typeof state.color_scale === `object`) state.color_scale.scheme = `interpolatePlasma`
+  flushSync()
+  expect(length_colors()).toEqual(ramp_colors([0, 0, 0.5], d3_sc.interpolatePlasma))
   // neither playback nor a changed topology rewrites a color: new lengths only move the
   // ramp's range, and the marker already covers every instance the buffer holds
   const color_version = colors_start.version

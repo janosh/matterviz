@@ -33,6 +33,7 @@
     RGBAFormat,
   } from 'three/webgpu'
   import { css_to_linear_rgb } from '#lib/scene/colors.ts'
+  import { value_key } from 'svelte-widgets/utils'
 
   let {
     bonds,
@@ -158,8 +159,9 @@
   })
 
   // The ramp spans the scale's value range in LENGTH_RAMP_SIZE even steps of length, so any
-  // scale type maps on the GPU as a linear one. Rewritten only when the scale or range changes.
-  let ramp_source: [ColorScale, number, number] | undefined
+  // scale type maps on the GPU as a linear one. Rewritten only when the scale (by value, so an
+  // in-place edit of a reactive config counts) or range changes.
+  let ramp_source: [string, number, number] | undefined
   $effect(() => {
     if (!by_length) {
       mesh.material = bond_material
@@ -171,7 +173,7 @@
     const shading = length_shading
     const scale = resolve_color_scale(color_scale, () => bond_length_range(bonds))
     const [min, max] = scale.color_scale.value_range
-    const source: [ColorScale, number, number] = [color_scale, min, max]
+    const source: [string, number, number] = [value_key(color_scale), min, max]
     if (!ramp_source?.every((value, idx) => value === source[idx])) {
       ramp_source = source
       for (let step = 0; step < LENGTH_RAMP_SIZE; step++) {
