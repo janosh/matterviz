@@ -578,6 +578,28 @@ describe(`BarPlot`, () => {
     expect(lines[0].getAttribute(`${axis}1`)).toBe(lines[0].getAttribute(`${axis}2`))
   })
 
+  // integer positions are slots: each gets its integer as tick label, and a zero line across
+  // them only shows where positions run both sides of zero (signed x), not at the first bar
+  test.each([
+    [`sample indices`, [0, 1, 2], undefined, [`0`, `1`, `2`], 1],
+    [`sparse integers`, [0, 5, 10], undefined, [`0`, `5`, `10`], 1],
+    [`signed integers`, [-1, 0, 1], undefined, [`−1`, `0`, `1`], 2],
+    [`caller ticks win`, [0, 1, 2], [0, 2], [`0`, `2`], 1],
+  ] as const)(
+    `numeric bar positions: %s`,
+    async (_name, coord_x, ticks, labels, n_zero_lines) => {
+      const plot = await mount_sized_bar_plot({
+        series: [{ x: [...coord_x], y: [4.2, 5.1, 4.8] }],
+        x_axis: ticks ? { ticks: [...ticks] } : {},
+      })
+      const tick_labels = [...plot.querySelectorAll(`g.x-axis g.tick text`)].map((node) =>
+        node.textContent?.trim(),
+      )
+      expect(tick_labels).toEqual(labels)
+      expect(plot.querySelectorAll(`.zero-line`)).toHaveLength(n_zero_lines)
+    },
+  )
+
   test.each([`vertical`, `horizontal`] as const)(
     `rounds corners on the free end of %s bars`,
     async (orientation) => {
