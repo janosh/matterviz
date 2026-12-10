@@ -137,12 +137,16 @@ def _to_dict(obj: Any, label: str) -> dict[str, Any] | None:
         return None
     if isinstance(obj, dict):  # a single dict or {label: obj} (values dicts too)
         dct = {
-            key: _without_unread(val)
-            if isinstance(val, dict)
-            else (_object_dict(val) or val)
+            key: val if isinstance(val, dict) else (_object_dict(val) or val)
             for key, val in obj.items()
-            if key not in _UNREAD_KEYS
         }
+        # all-dict values make a {label: dataset} mapping, as labeled_keys reads it:
+        # its keys are legend labels (a curve may be named "pdos"), so only each
+        # dataset drops its unread fields
+        if dct and all(isinstance(val, dict) for val in dct.values()):
+            dct = {key: _without_unread(val) for key, val in dct.items()}
+        else:
+            dct = _without_unread(dct)
     elif (dct := _object_dict(obj)) is None:
         raise TypeError(
             f"Unsupported type for {label}: {type(obj)}. "

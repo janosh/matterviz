@@ -106,6 +106,11 @@ def test_to_dict_drops_unread_fields() -> None:
     for value in (obj, big):
         assert _to_dict(value, "band structure") == {"bands": [1]}
         assert _to_dict({"DFT": value}, "band structure") == {"DFT": {"bands": [1]}}
+        # legend labels that share an unread field's name keep their dataset
+        assert _to_dict({"pdos": value, "projections": value}, "DOS") == {
+            "pdos": {"bands": [1]},
+            "projections": {"bands": [1]},
+        }
     assert len(big) == 5
 
 
