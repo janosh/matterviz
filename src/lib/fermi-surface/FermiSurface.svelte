@@ -576,7 +576,8 @@
         </PlotTooltip>
       {/if}
     {/if}
-  {:else}
+  {:else if !error_msg}
+    <!-- an error card stands in for the empty state, whose label would show through it -->
     <EmptyState>
       <h3>Drop Fermi Surface File</h3>
       <p>Supports BXSF, FRMSF, JSON (+ .gz)</p>

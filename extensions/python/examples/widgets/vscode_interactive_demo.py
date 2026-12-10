@@ -405,9 +405,7 @@ GridBox(children=children, layout=layout)
 
 
 # %% Render remote ASE trajectory file
-matterviz_traj_dir_url: Final = (
-    "https://github.com/janosh/matterviz/raw/6288721042/src/site/trajectories"
-)
+matterviz_traj_dir_url: Final = "https://raw.githubusercontent.com/janosh/matterviz/6288721042/src/site/trajectories"
 
 file_name = "Cr0.25Fe0.25Co0.25Ni0.25-mace-omat-qha.xyz.gz"
 ase_traj_widget = mv.trajectory(
@@ -450,7 +448,7 @@ traj_widget.show()
 # Load a VASP CHGCAR file and render charge density isosurfaces with custom settings.
 
 matterviz_iso_dir_url: Final = (
-    "https://github.com/janosh/matterviz/raw/550d96d2/src/site/isosurfaces"
+    "https://raw.githubusercontent.com/janosh/matterviz/550d96d2/src/site/isosurfaces"
 )
 
 

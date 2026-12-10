@@ -3018,17 +3018,23 @@ test.each([
   // the loading overlay replaces both messages, which its label would overlap
   [`undefined structure while loading`, undefined, true, null],
   [`empty sites while loading`, { sites: [] }, true, null],
-])(`shows the expected message for %s`, (_description, test_structure, loading, message) => {
-  mount_structure({ structure: test_structure as AnyStructure, loading })
-  const text = document.body.textContent ?? ``
-  if (message)
-    expect(document.querySelector(`.empty-state.overlay[role="status"]`)?.textContent).toBe(
-      message,
-    )
-  else
-    for (const empty of [`No structure provided`, `No sites found`])
-      expect(text).not.toContain(empty)
-})
+  // so does an error card, whose blurred backdrop showed the empty-state text as a smudge
+  [`undefined structure with an error`, undefined, false, null, `Failed to fetch`],
+])(
+  `shows the expected message for %s`,
+  (_description, test_structure, loading, message, error_msg?: string) => {
+    mount_structure({ structure: test_structure as AnyStructure, loading, error_msg })
+    if (error_msg) expect(doc_query(`.viewer-error`).textContent).toContain(error_msg)
+    const text = document.body.textContent ?? ``
+    if (message)
+      expect(document.querySelector(`.empty-state.overlay[role="status"]`)?.textContent).toBe(
+        message,
+      )
+    else
+      for (const empty of [`No structure provided`, `No sites found`])
+        expect(text).not.toContain(empty)
+  },
+)
 
 // Each viewer's auto-rotate speed input, by label, not by `[max="2"]`: several sliders share
 // that bound, so a positional match follows whichever section the pane renders first

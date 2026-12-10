@@ -311,11 +311,14 @@
   {@attach keys}
 >
   {#if !active || !profile}
-    <EmptyState
-      message={allow_file_drop
-        ? `Drop a matterviz-reaction-path JSON or a multi-frame extended-XYZ file here`
-        : `No reaction path to display`}
-    />
+    <!-- an error card stands in for the empty state, whose label would show through it -->
+    {#if !error_msg}
+      <EmptyState
+        message={allow_file_drop
+          ? `Drop a matterviz-reaction-path JSON or a multi-frame extended-XYZ file here`
+          : `No reaction path to display`}
+      />
+    {/if}
   {:else}
     <SequenceControlBar
       class="neb-controls"

@@ -425,9 +425,7 @@ def _(mo):
 
 @app.cell
 def _(Final, os, mv):
-    matterviz_traj_dir_url: Final = (
-        "https://github.com/janosh/matterviz/raw/6288721042/src/site/trajectories"
-    )
+    matterviz_traj_dir_url: Final = "https://raw.githubusercontent.com/janosh/matterviz/6288721042/src/site/trajectories"
 
     _file_name = "flame-gold-cluster-55-atoms.h5"
     if not os.path.isfile(f"tmp/{_file_name}"):
@@ -468,9 +466,7 @@ def _(matterviz_traj_dir_url, mv):
 
 @app.cell
 def _(Final):
-    matterviz_iso_dir_url: Final = (
-        "https://github.com/janosh/matterviz/raw/550d96d2/src/site/isosurfaces"
-    )
+    matterviz_iso_dir_url: Final = "https://raw.githubusercontent.com/janosh/matterviz/550d96d2/src/site/isosurfaces"
     return (matterviz_iso_dir_url,)
 
 

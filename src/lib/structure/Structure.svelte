@@ -1853,8 +1853,9 @@
             focus_hotkey={null}
             class="viewer-toast"
           />
-        {:else if !loading}
-          <!-- the loading overlay stands in for the empty state; its label would overlap this one -->
+        {:else if !loading && !error_msg}
+          <!-- the loading overlay and an error card stand in for the empty state: its label would
+               show through them -->
           <EmptyState
             overlay
             message={structure ? `No sites found in structure` : `No structure provided`}

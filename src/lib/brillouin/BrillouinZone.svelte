@@ -574,7 +574,8 @@
     {/if}
   {:else if structure}
     <p class="warn">Structure must have a lattice to compute Brillouin zone</p>
-  {:else}
+  {:else if !error_msg}
+    <!-- an error card stands in for the empty state, whose label would show through it -->
     <EmptyState>
       <h3>Drop Structure File</h3>
       <p>Supports CIF, POSCAR, JSON, (ext)XYZ, (+ .gz)</p>
