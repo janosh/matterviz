@@ -90,7 +90,7 @@ print(len(widgets))
 
 def test_widgets_without_optional_deps() -> None:
     """Widgets build and serialize with all optional deps unimportable."""
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
         [sys.executable, "-c", SCRIPT], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stderr

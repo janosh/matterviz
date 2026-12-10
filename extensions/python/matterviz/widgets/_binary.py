@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from collections.abc import Mapping
+from itertools import starmap
 from typing import Any
 
 import numpy as np
@@ -321,7 +322,7 @@ def _frame_channels(
     return vectors, scalars, stress
 
 
-def _stacked_channels(  # noqa: PLR0911
+def _stacked_channels(  # ruff: ignore[too-many-return-statements]
     channels: list[tuple[dict[str, Any], dict[str, Any], Any]], n_sites: int
 ) -> dict[str, Any] | None:
     """Binary arrays of per-frame channels from ``_frame_channels``: per-atom
@@ -448,9 +449,7 @@ def stacked_envelope(
         return None
     if cells is not None and (np.abs(np.linalg.det(cells)) < 1e-6).any():
         return None
-    channels = _all_or_none(
-        [_frame_channels(vectors, props) for vectors, props in frame_data]
-    )
+    channels = _all_or_none(list(starmap(_frame_channels, frame_data)))
     if (
         channels is None
         or (arrays_out := _stacked_channels(channels, len(numbers))) is None

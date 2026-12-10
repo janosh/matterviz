@@ -160,7 +160,7 @@ def _to_dict(obj: Any, label: str) -> dict[str, Any] | None:
 _JSON_SCALARS = frozenset({type(None), bool, str, int})
 
 
-def normalize_plot_json(value: Any, label: str) -> Any:  # noqa: PLR0911
+def normalize_plot_json(value: Any, label: str) -> Any:  # ruff: ignore[too-many-return-statements]
     """Recursively normalize a widget prop value to JSON-safe dict/list/str/bool/
     int/float/None, naming it ``label`` in errors.
 

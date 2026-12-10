@@ -3,9 +3,10 @@
 Run with `marimo edit examples/widgets/marimo_demo.py --no-sandbox --watch`.
 """
 
-# ruff: noqa: ANN001, ANN202, B018, N803
-# marimo cells are generated as `def _(...):` with injected args — these rules
-# conflict with marimo's code generation pattern and cannot be fixed per-cell.
+# marimo generates cells as `def _(...):` with injected args and `_`-prefixed cell-local
+# names, which these rules can't tell apart from real code:
+# ruff: file-ignore[missing-type-function-argument, missing-return-type-private-function]
+# ruff: file-ignore[invalid-argument-name, used-dummy-variable]
 # marimo scrolls outputs taller than ~580px (a 610px cap minus padding), so widget
 # heights here stay below that.
 # /// script
@@ -434,7 +435,7 @@ def _(Final, os, mv):
         import urllib.request
 
         os.makedirs("tmp", exist_ok=True)
-        urllib.request.urlretrieve(  # noqa: S310
+        urllib.request.urlretrieve(
             f"{matterviz_traj_dir_url}/{_file_name}", f"tmp/{_file_name}"
         )
 

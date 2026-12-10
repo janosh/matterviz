@@ -338,7 +338,7 @@ def _formula(comp: Any) -> str:
     return formula(composition_dict(comp))
 
 
-def cluster_compositions(  # noqa: PLR0915
+def cluster_compositions(  # ruff: ignore[too-many-statements]
     compositions: Sequence[CompositionLike] | pd.Series,
     *,
     properties: ArrayLike | pd.Series | None = None,

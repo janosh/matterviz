@@ -128,7 +128,7 @@ def _read_asset_source(src: str) -> str:
     """Read asset content from an HTTP(S) URL, ``file://`` URI, or local path."""
     if _is_url(src):
         # timeout so a stalled connection fails fast instead of hanging
-        with urllib.request.urlopen(src, timeout=30) as response:  # noqa: S310
+        with urllib.request.urlopen(src, timeout=30) as response:  # ruff: ignore[suspicious-url-open-usage]
             return response.read().decode("utf-8")
     src = src.removeprefix("file://")
     if not os.path.isfile(src):

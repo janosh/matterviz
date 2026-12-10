@@ -324,14 +324,18 @@ def test_forked_child_starts_own_browser_thread() -> None:
     headless_mod._warm_pages.append(MagicMock())
     pid = os.fork()
     if pid == 0:  # child: exit code reports the outcome, never return into pytest
+
+        def child_ok() -> bool:
+            if headless_mod._warm_pages != []:
+                return False
+            if headless_mod._get_browser_thread().thread is parent_thread:
+                return False
+            coro = asyncio.sleep(0, result=42)
+            return headless_mod._run_in_browser_thread(coro, 5) == 42
+
         try:
-            pages_cleared = headless_mod._warm_pages == []
-            browser_thread = headless_mod._get_browser_thread().thread
-            ok = pages_cleared and browser_thread is not parent_thread
-            if ok:
-                coro = asyncio.sleep(0, result=42)
-                ok = headless_mod._run_in_browser_thread(coro, 5) == 42
-        except BaseException:  # noqa: BLE001
+            ok = child_ok()
+        except BaseException:  # ruff: ignore[blind-except]
             ok = False
         os._exit(0 if ok else 1)
     _, status = os.waitpid(pid, 0)

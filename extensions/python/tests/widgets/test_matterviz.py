@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 DOTTED_PATH = "matterviz.widgets.base"
 
 
-def _fake_urlopen(url: str, *args: Any, **kwargs: Any) -> io.BytesIO:  # noqa: ARG001
+def _fake_urlopen(url: str, *args: Any, **kwargs: Any) -> io.BytesIO:  # ruff: ignore[unused-function-argument]
     """Return a readable context-manager response simulating ``urlopen``."""
     return io.BytesIO(b"downloaded content")
 
@@ -117,9 +117,9 @@ def test_pinned_anywidget_version_resolves() -> None:
     """The pinned bundle URL is fetchable (skips when offline or unpublished)."""
     url = widget_base._cdn_url(widget_base.MATTERVIZ_ANYWIDGET_VERSION)
     try:
-        with urllib.request.urlopen(url, timeout=10) as response:  # noqa: S310
+        with urllib.request.urlopen(url, timeout=10) as response:  # ruff: ignore[suspicious-url-open-usage]
             status = response.status
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # ruff: ignore[blind-except]
         pytest.skip(f"matterviz-anywidget bundle not reachable at {url}: {exc}")
     assert status == 200
 
@@ -160,7 +160,7 @@ def test_fetch_widget_asset_downloads_and_caches(cache_at_tmp: Path) -> None:
     assert (main_dir / "matterviz.js").read_text() == "cached content"
 
 
-def test_fetch_widget_asset_download_error(cache_at_tmp: Path) -> None:  # noqa: ARG001
+def test_fetch_widget_asset_download_error(cache_at_tmp: Path) -> None:  # ruff: ignore[unused-function-argument]
     """Network failures raise FileNotFoundError naming the package and version."""
     with (
         patch(

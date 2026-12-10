@@ -50,7 +50,7 @@ def test_import_skips_heavy_modules() -> None:
     """Importing matterviz skips heavy optional dependencies to stay fast."""
     loaded = f"sorted(set({HEAVY_MODULES!r}) & sys.modules.keys())"
     code = f"import sys, matterviz; print({loaded})"
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
     assert result.stdout.strip() == "[]", "heavy modules loaded on import"

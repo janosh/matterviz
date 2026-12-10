@@ -20,7 +20,7 @@ from typing import Any, NoReturn
 
 
 ELEMENTS: tuple[str, ...] = tuple(
-    "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn "  # noqa: SIM905
+    "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn "  # ruff: ignore[split-static-string]
     "Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La "
     "Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po "
     "At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg "
@@ -30,7 +30,7 @@ _ELEMENT_SET = frozenset(ELEMENTS)
 # Elements by ascending electronegativity (cations first), alphabetical among ties and
 # elements without one, as matterviz's TS sort_by_electronegativity orders formulas
 ELECTRONEG_ORDER: tuple[str, ...] = tuple(
-    "Fr Cs K Rb Ba Ra Na Sr Li Ca Ac La Yb Ce Pm Pr Nd Sm Eu Gd Tb Dy Y Ho Er Tm Lu "  # noqa: SIM905
+    "Fr Cs K Rb Ba Ra Na Sr Li Ca Ac La Yb Ce Pm Pr Nd Sm Eu Gd Tb Dy Y Ho Er Tm Lu "  # ruff: ignore[split-static-string]
     "Pu Am Bk Cf Cm Es Fm Hf Lr Md No Th Mg Zr Np Sc U Pa Ta Ti Mn Be Nb Al Tl V Zn "
     "Cr Cd In Ga Fe Co Cu Re Si Tc Ni Ag Sn Hg Po Ge Bi B Sb Te Mo As P At H Ir Os "
     "Pd Rn Ru Pt Rh Pb W Au C Se S Xe I Br Kr N Cl O F Ar Bh Cn Db Ds Fl He Hs Lv Mc "
@@ -56,7 +56,7 @@ _SPECIES_KEY_RE = re.compile(
 )
 # JavaScript's \s, so formulas lose the same characters as in matterviz's TS parser
 _JS_WHITESPACE_RE = re.compile(
-    "[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+"
+    r"[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+"
 )
 # finest ratio resolved when reducing fractional amounts (pymatgen's and matterviz's)
 MAX_FORMULA_DENOMINATOR = 10_000
@@ -72,11 +72,11 @@ def _normalize_unicode(formula: str) -> str:
     """
     formula = _JS_WHITESPACE_RE.sub("", formula).translate(_SUBSCRIPTS)
     formula = re.sub(
-        "[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+",
+        r"[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+",
         lambda run: "^" + run[0].translate(_SUPERSCRIPTS),
         formula,
     )
-    return re.sub("[⋅•∙]", "·", formula).replace("−", "-")  # noqa: RUF001
+    return re.sub(r"[⋅•∙]", "·", formula).replace("−", "-")  # ruff: ignore[ambiguous-unicode-character-string]
 
 
 def round_amount(amount: float) -> float:
@@ -89,7 +89,7 @@ def round_amount(amount: float) -> float:
     return float(_TO_PRECISION_12.plus(decimal.Decimal(amount)))
 
 
-def parse_formula(formula: str) -> dict[str, float]:  # noqa: PLR0915
+def parse_formula(formula: str) -> dict[str, float]:  # ruff: ignore[too-many-statements]
     """``{element: amount}`` of a formula, summing repeated elements in order of
     first appearance: ``CuSO4·5H2O`` -> ``{Cu: 1, S: 1, O: 9, H: 10}``.
 
@@ -383,7 +383,7 @@ def chemical_system(composition: Mapping[str, float] | str) -> str:
 # render the same in Python and the browser; tests/files/formula_html_vectors.json holds
 # TS's output.
 _MARKUP_NUM = r"\d+(?:\.\d+|/\d+)?|\.\d+"
-_MARKUP_SIGN = "[+\\-−]"  # noqa: RUF001
+_MARKUP_SIGN = "[+\\-−]"  # ruff: ignore[ambiguous-unicode-character-string]
 _MARKUP_VAR = "[xyzδn]"
 _MARKUP_TERM = rf"(?:{_MARKUP_NUM})?{_MARKUP_VAR}|{_MARKUP_NUM}"
 # a parenthesized stoichiometric expression has an operator, unlike a group:
@@ -405,7 +405,7 @@ _MARKUP_TOKEN_RE = re.compile(
     rf"|(?P<sup>{_MARKUP_SIGN}(?:\d+|\Z))"
     r"|(?P<element>[A-Z][a-z]*)"
     rf"|(?P<other>{_MARKUP_SIGN}|\.(?!\d)|\^|[)\]}}{_MARKUP_SEPARATORS}]"
-    rf"|[^A-Z\d.^+\-−)\]}}{_MARKUP_SEPARATORS}]+)",  # noqa: RUF001
+    rf"|[^A-Z\d.^+\-−)\]}}{_MARKUP_SEPARATORS}]+)",  # ruff: ignore[ambiguous-unicode-character-string]
     re.ASCII,
 )
 _MARKUP_SYMBOLS = _ELEMENT_SET | _ISOTOPES
@@ -474,7 +474,7 @@ def _escape_text(text: str) -> str:
 def _formula_part_html(formula: str) -> str:
     """One formula as HTML; lone elements and ions without a caret stay plain (Li+)."""
     compound = bool(re.search(r"\d", formula, re.ASCII)) or (
-        len(re.findall("[A-Z]", formula)) >= 2
+        len(re.findall(r"[A-Z]", formula)) >= 2
     )
     if not compound and "^" not in formula:
         return _escape_text(formula)

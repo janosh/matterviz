@@ -104,7 +104,7 @@ _warm_pages: list[_WarmPage] = []
 
 def _get_browser_thread() -> _BrowserThread:
     """Return the browser thread, starting it on first use."""
-    global _browser_thread  # noqa: PLW0603
+    global _browser_thread  # ruff: ignore[global-statement]
     with _browser_thread_lock:
         if _browser_thread is None:
             loop = asyncio.new_event_loop()
@@ -225,7 +225,7 @@ def render_options(
     width: int | None,
     height: int | None,
     quality: int,
-    transparent: bool,  # noqa: FBT001
+    transparent: bool,  # ruff: ignore[boolean-type-hint-positional-argument]
 ) -> dict[str, Any]:
     """Headless render options as ``_RenderInputs`` keyword arguments, validated
     before any asset loading.
@@ -355,7 +355,7 @@ async def _open_warm_page(esm_content: str, scale_factor: float, wait_s: float) 
         await page.set_content(_WARM_PAGE_HTML, timeout=wait_s * 1000)
         load = page.evaluate(_LOAD_JS, esm_content)
         if error := await asyncio.wait_for(load, wait_s):
-            raise RuntimeError(f"Widget bundle failed to load: {error}")  # noqa: TRY301
+            raise RuntimeError(f"Widget bundle failed to load: {error}")  # ruff: ignore[raise-within-try]
     except BaseException:
         with contextlib.suppress(Exception):
             await page.close()
