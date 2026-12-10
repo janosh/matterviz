@@ -212,7 +212,11 @@
 </script>
 
 <script lang="ts">
-  import { type ViewerPaneOptions, ViewerPane } from '#lib/overlays/index.ts'
+  import {
+    type ViewerPaneOptions,
+    INFO_PANE_MAX_WIDTH,
+    ViewerPane,
+  } from '#lib/overlays/index.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
 
   let {
@@ -258,7 +262,7 @@
   bind:open={pane_open}
   pane_name="trajectory info"
   class_prefix="trajectory-info"
-  max_width="24em"
+  max_width={INFO_PANE_MAX_WIDTH}
   toggle_props={{
     'aria-label': pane_open ? `Close trajectory info` : `Open trajectory info`,
     ...toggle_props,

@@ -1701,7 +1701,7 @@ test.each([
   [`var(--brand)`, 0.4, `color-mix(in srgb, var(--brand) 40%, transparent)`],
 ])(`background_color %s at opacity %f gives %s`, (color, opacity, expected) => {
   mount_structure({ background_color: color, background_opacity: opacity })
-  const css = doc_query(`.structure`).style.getPropertyValue(`--struct-bg`)
+  const css = doc_query(`.structure`).style.getPropertyValue(`--scene-bg`)
   if (typeof expected === `string`) expect(css).toBe(expected)
   else {
     const parsed = rgb(css)
@@ -3011,7 +3011,16 @@ test(`info pane search selects a site and its card updates highlighted sites`, a
 })
 
 test.each([
-  [`undefined structure`, undefined, false, `No structure provided`],
+  // a viewer that takes files asks for one, one that doesn't says what's missing
+  [`undefined structure`, undefined, false, `Drop a structure file`],
+  [
+    `undefined structure without file drop`,
+    undefined,
+    false,
+    `No structure to display`,
+    ``,
+    false,
+  ],
   [`structure without sites`, {}, false, `No sites found in structure`],
   [`structure with null sites`, { sites: null }, false, `No sites found in structure`],
   [`structure with empty sites`, { sites: [] }, false, `No sites found in structure`],
@@ -3022,16 +3031,25 @@ test.each([
   [`undefined structure with an error`, undefined, false, null, `Failed to fetch`],
 ])(
   `shows the expected message for %s`,
-  (_description, test_structure, loading, message, error_msg?: string) => {
-    mount_structure({ structure: test_structure as AnyStructure, loading, error_msg })
+  (_description, test_structure, loading, message, error_msg = ``, allow_file_drop = true) => {
+    mount_structure({
+      structure: test_structure as AnyStructure,
+      loading,
+      error_msg: error_msg || undefined,
+      allow_file_drop,
+    })
     if (error_msg) expect(doc_query(`.viewer-error`).textContent).toContain(error_msg)
     const text = document.body.textContent ?? ``
     if (message)
-      expect(document.querySelector(`.empty-state.overlay[role="status"]`)?.textContent).toBe(
-        message,
-      )
+      expect(
+        document.querySelector(`.empty-state.overlay[role="status"]`)?.textContent,
+      ).toContain(message)
     else
-      for (const empty of [`No structure provided`, `No sites found`])
+      for (const empty of [
+        `Drop a structure file`,
+        `No structure to display`,
+        `No sites found`,
+      ])
         expect(text).not.toContain(empty)
   },
 )
@@ -3351,7 +3369,7 @@ test.each([false, true])(
       `Loading structure...`,
     )
     // the empty-state text would be drawn right under the spinner's label
-    expect(document.body.textContent).not.toContain(`No structure provided`)
+    expect(document.body.textContent).not.toContain(`Drop a structure file`)
     if (fails) reject(new Error(`handler failed`))
     else resolve(undefined)
     await vi.waitFor(() => expect(state.loading).toBe(false))

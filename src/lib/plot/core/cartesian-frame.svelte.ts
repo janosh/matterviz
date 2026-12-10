@@ -144,6 +144,10 @@ interface CartesianFrameOptions {
     get: () => Partial<AxisRanges> | undefined
     set: (view: Partial<AxisRanges>) => void
   }
+  // Axes whose plotted data are all integers (see integer_valued): their generated linear
+  // ticks step by whole units, unless the axis config's `ticks` places them (positions,
+  // labels or a step)
+  integer_axes?: () => PerAxis<boolean>
   // Replace a shown axis's generated ticks (e.g. one per category); empty arrays are ignored
   tick_override?: (axis: FacetAxis) => number[] | undefined
   // Axis configs used only to measure tick labels (e.g. category names, not slot indices)
@@ -265,6 +269,10 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       const domain =
         axis === `x2` && x2_derived() ? (axis_scales.x2.domain() as Vec2) : axis_ranges[axis]
       if (!domain.every(Number.isFinite)) return []
+      // a derived x2 ticks converted units, which x's integer data says nothing about
+      const integer =
+        !(axis === `x2` && x2_derived()) &&
+        (config.integer ?? opts.integer_axes?.()[axis] === true)
       const generated = generate_ticks(
         domain,
         tick_scale_type(axis),
@@ -273,6 +281,7 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
         {
           default_count: opts.tick_counts?.[axis] ?? DEFAULT_TICK_COUNTS[axis],
           format: config.format,
+          integer,
         },
       )
       return placeable(axis, generated)

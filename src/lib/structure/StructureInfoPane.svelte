@@ -8,7 +8,7 @@
     PaneProps,
     PaneToggleProps,
   } from '#lib/overlays/index.ts'
-  import { ViewerPane } from '#lib/overlays/index.ts'
+  import { INFO_PANE_MAX_WIDTH, ViewerPane } from '#lib/overlays/index.ts'
   import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import { get_electro_neg_formula } from '#lib/composition/index.ts'
@@ -322,7 +322,7 @@
   bind:open={pane_open}
   pane_name="structure info"
   class_prefix="structure-info"
-  max_width="24em"
+  max_width={INFO_PANE_MAX_WIDTH}
   {toggle_props}
   pane_props={{
     ...pane_props,

@@ -2080,7 +2080,8 @@
     border-radius: 4px;
     font-size: 12px;
     white-space: nowrap;
-    background: var(--tooltip-bg, rgba(0, 0, 0, 0.75));
-    color: var(--tooltip-color, white);
+    /* a cursor name tag, not a tooltip: dark on any theme, like the cursor it labels */
+    background: rgba(0, 0, 0, 0.75);
+    color: white;
   }
 </style>

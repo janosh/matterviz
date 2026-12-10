@@ -112,10 +112,19 @@ describe(`PlotTooltip`, () => {
     [null, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`, `dark`, 0.1149],
     [`transparent`, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`, `dark`, 0.1149],
     [`var(--unset-color)`, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`, `dark`, 0.1149],
+    // the theme's shared --tooltip-bg (also the [title] tooltips') when no plot override
+    [null, `rgb(5, 5, 5)`, `rgb(255, 255, 255)`, `dark`, 0.1149, `--tooltip-bg`],
   ])(
     `bg_color %s paints %s with %s text, scheme %s, lightness %s`,
-    (background, expected_bg, expected_text, expected_scheme, expected_lightness) => {
-      body_var(`--plot-tooltip-bg`, `rgba(5, 5, 5, 0.9)`)
+    (
+      background,
+      expected_bg,
+      expected_text,
+      expected_scheme,
+      expected_lightness,
+      bg_var = `--plot-tooltip-bg`,
+    ) => {
+      body_var(bg_var, `rgba(5, 5, 5, 0.9)`)
       const tooltip = mount_tooltip({ bg_color: background })
       expect(d3_color(tooltip.style.backgroundColor)?.formatRgb()).toBe(expected_bg)
       expect(d3_color(tooltip.style.color)?.formatRgb()).toBe(expected_text)

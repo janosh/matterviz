@@ -54,7 +54,7 @@
     show_controls="never"
     {structure_props}
     on_controller={(value) => (controller = value ?? undefined)}
-    style="width: 100%; height: 100%; --traj-border-radius: 0"
+    style="width: 100%; height: 100%; --scene-border-radius: 0"
   />
   <div class="source-controls">
     <input

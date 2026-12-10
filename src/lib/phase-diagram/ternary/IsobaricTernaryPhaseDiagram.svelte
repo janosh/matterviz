@@ -609,9 +609,14 @@
       {/if}
     </div>
   {:else if entries.length === 0}
-    <EmptyState
-      message="Drop a JSON file of convex-hull entries (3 elements) to compute a ternary T–x diagram"
-    />
+    {#if allow_file_drop}
+      <EmptyState>
+        <h3>Drop a convex hull entries file</h3>
+        <p>Supports JSON entries spanning 3 elements, computed into a ternary T–x diagram</p>
+      </EmptyState>
+    {:else}
+      <EmptyState message="No convex hull entries to display" />
+    {/if}
   {/if}
 
   {#if hover && model && section && tooltip !== false}
@@ -689,8 +694,8 @@
     height: 100%;
     min-height: 480px;
     container-type: inline-size;
-    background: var(--pd-bg, var(--scene-bg));
-    border-radius: var(--pd-border-radius, var(--scene-border-radius));
+    background: var(--scene-bg);
+    border-radius: var(--scene-border-radius);
     --ternary-pin: var(--ternary-pin-color, light-dark(#c2185b, #ff4fa8));
     &.dragover {
       outline: var(--pd-dragover-border, var(--dragover-border));

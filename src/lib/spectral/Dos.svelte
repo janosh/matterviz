@@ -289,12 +289,14 @@
     format: `.2f`,
     range: is_horizontal ? density_axis_range : frequency_range,
     ...(is_horizontal && { ticks: 4 }),
+    integer: false, // frequencies and densities are continuous, like the bands beside them
     ...x_axis,
   })
   const internal_y_axis = $derived<AxisConfig>({
     label: is_horizontal ? value_label : density_label,
     format: `.2f`,
     range: is_horizontal ? frequency_range : density_axis_range,
+    integer: false,
     ...y_axis,
   })
 

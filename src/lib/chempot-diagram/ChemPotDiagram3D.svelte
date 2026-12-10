@@ -1246,7 +1246,7 @@
       />
     {:else}
       <EmptyState>
-        <p>Cannot compute chemical potential diagram.</p>
+        <h3>Cannot compute chemical potential diagram</h3>
         <p>{diagram_error ?? `Need at least 2 elements with elemental reference entries.`}</p>
       </EmptyState>
     {/if}
@@ -1317,8 +1317,8 @@
   .chempot-diagram-3d {
     position: relative;
     container-type: size;
-    background: var(--chempot-3d-bg, var(--scene-bg));
-    border-radius: var(--chempot-3d-border-radius, var(--scene-border-radius));
+    background: var(--scene-bg);
+    border-radius: var(--scene-border-radius);
   }
   .scene {
     height: 100%;

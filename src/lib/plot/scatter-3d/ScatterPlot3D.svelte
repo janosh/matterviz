@@ -272,7 +272,7 @@
   chart_class="scatter-3d"
   css_prefix="scatter3d"
   css_var_fallbacks={{
-    'min-height': `400px`,
+    'intrinsic-height': `400px`,
     'border-radius': `var(--scene-border-radius)`,
     bg: `var(--scene-bg)`,
   }}

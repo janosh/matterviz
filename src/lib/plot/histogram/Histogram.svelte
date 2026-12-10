@@ -33,6 +33,7 @@
     accumulate_extent,
     create_axis_scales,
     empty_extent,
+    integer_valued,
     nice_range_from_extent,
   } from '#lib/plot/core/scales.ts'
   import {
@@ -228,16 +229,32 @@
     const x1_extent = empty_extent()
     const x2_extent = empty_extent()
     let has_y2_points = false
+    const columns: Record<`x` | `x2`, ArrayLike<number>[]> = { x: [], x2: [] }
     for (const { series_data: srs } of selected_series_entries) {
       const extent = srs.x_axis === `x2` ? x2_extent : x1_extent
       const previous_count = extent.n_finite
       accumulate_extent(extent, srs.values, srs.weights)
       has_y2_points ||= srs.y_axis === `y2` && extent.n_finite > previous_count
+      columns[srs.x_axis === `x2` ? `x2` : `x`].push(srs.values)
     }
-    return { x1_extent, x2_extent, has_y2_points }
+    return { x1_extent, x2_extent, has_y2_points, columns }
   })
   let has_x2_points = $derived(axis_data.x2_extent.n_finite > 0)
   let has_y2_points = $derived(axis_data.has_y2_points)
+  // Axes whose data are integers tick by whole units: x over integer samples (pre-binned:
+  // integer bin centers or edges) and raw counts of unweighted or integer-weighted samples.
+  // Density and probability values are fractions, so those value axes keep fractional steps.
+  const integer_axes = $derived.by(() => {
+    const integer_counts = normalize === `count` && count_format === `d`
+    return {
+      x:
+        integer_valued(axis_data.columns.x) ||
+        (fine_edges !== null && integer_valued([fine_edges])),
+      x2: integer_valued(axis_data.columns.x2),
+      y: integer_counts,
+      y2: integer_counts,
+    }
+  })
 
   // === Binning ===
   // A log x axis has no place for edges at or below 0 (its range would collapse onto the last
@@ -375,6 +392,7 @@
       y2: { range: log_safe_range(final_y2_axis), scale_type: final_y2_axis.scale_type },
     }),
     range_sync: `per-axis`,
+    integer_axes: () => integer_axes,
     has_x2: () => has_x2_points,
     has_y2: () => has_y2_points,
     padding: () => padding,

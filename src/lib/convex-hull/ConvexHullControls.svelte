@@ -500,7 +500,7 @@
   .legend-item {
     display: flex;
     align-items: center;
-    border-radius: var(--hull-border-radius, var(--border-radius, 3pt));
+    border-radius: var(--border-radius, 3pt);
     cursor: pointer;
     white-space: nowrap;
   }

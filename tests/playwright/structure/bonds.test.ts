@@ -444,9 +444,18 @@ test.describe(`Bond component`, () => {
           expect(red - Math.max(green, blue), JSON.stringify(uniform)).toBeGreaterThan(85)
         // back to gradient: the atoms' colors return (both have one, so bond_color is unused)
         await set_scene_props(page, { bond_color_mode: `gradient` })
+        // by color, not bytes: the clip also holds the overlays and translucent well, which
+        // differed by a few levels on CI with no visible change
         await expect
-          .poll(async () => (await canvas_screenshot(canvas)).equals(initial))
-          .toBe(true)
+          .poll(async () => {
+            const restored = await bond_band_colors(
+              page,
+              await canvas_screenshot(canvas),
+              bands,
+            )
+            return Math.max(...restored.map((color, idx) => channel_diff(color, blended[idx])))
+          })
+          .toBeLessThanOrEqual(3)
 
         // One orbit + zoom: bonds must stay rendered after camera motion.
         await drag_canvas(canvas, { dx: 100 })

@@ -1,7 +1,12 @@
 <script lang="ts">
   import { InformationOutline } from 'svelte-widgets/icons'
   import { format_num } from 'svelte-widgets/format'
-  import { type PaneProps, type PaneToggleProps, ViewerPane } from '#lib/overlays/index.ts'
+  import {
+    type PaneProps,
+    type PaneToggleProps,
+    INFO_PANE_MAX_WIDTH,
+    ViewerPane,
+  } from '#lib/overlays/index.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import type { ShortcutScope } from '#lib/shortcuts.ts'
@@ -145,7 +150,7 @@
   bind:open={pane_open}
   pane_name="convex hull info"
   class_prefix="convex-hull-info"
-  max_width="24em"
+  max_width={INFO_PANE_MAX_WIDTH}
   {toggle_props}
   {pane_props}
   closed_icon={InformationOutline}

@@ -84,7 +84,7 @@
     show_legend: false,
     show_controls: false,
     padding: { t: 5, b: 22, l: 35, r: 5 },
-    style: `height: 100px; --histogram-min-height: 100px`,
+    style: `height: 100px`,
   } as const
 
   // Stat cards: phase counts, stability, then one per energy distribution (each followed
@@ -444,8 +444,8 @@
 
 <style>
   .convex-hull-stats {
-    background: var(--hull-stats-bg, var(--hull-bg, var(--plot-bg)));
-    border-radius: var(--hull-border-radius, var(--border-radius, 3pt));
+    background: var(--hull-stats-bg, var(--plot-bg));
+    border-radius: var(--border-radius, 3pt);
     box-sizing: border-box;
     max-width: 100%;
     overflow: hidden;

@@ -313,11 +313,14 @@
   {#if !active || !profile}
     <!-- an error card stands in for the empty state, whose label would show through it -->
     {#if !error_msg}
-      <EmptyState
-        message={allow_file_drop
-          ? `Drop a matterviz-reaction-path JSON or a multi-frame extended-XYZ file here`
-          : `No reaction path to display`}
-      />
+      {#if allow_file_drop}
+        <EmptyState>
+          <h3>Drop a reaction path file</h3>
+          <p>Supports matterviz-reaction-path JSON and multi-frame extended XYZ</p>
+        </EmptyState>
+      {:else}
+        <EmptyState message="No reaction path to display" />
+      {/if}
     {/if}
   {:else}
     <SequenceControlBar
@@ -493,8 +496,8 @@
     /* Keep embedded viewer controls below the sequence bar. */
     isolation: isolate;
     /* one scene well around structure and plot: the scenes inside don't tint it again */
-    background: var(--neb-bg, var(--scene-bg));
-    border-radius: var(--neb-border-radius, var(--scene-border-radius));
+    background: var(--scene-bg);
+    border-radius: var(--scene-border-radius);
     > :global(*) {
       --scene-bg: transparent;
       --scene-border-radius: 0;

@@ -106,11 +106,5 @@ export const see_through_sidebar: Attachment<HTMLElement> = (node) => {
   node.style.background = `transparent`
   const paint = () => node.style.setProperty(`--table-sticky-cell-bg`, get_bg_color(node))
   paint()
-  return watch_theme_changes(node, paint, [
-    `--scene-bg`,
-    `--struct-bg`,
-    `--traj-bg`,
-    `background`,
-    `background-color`,
-  ])
+  return watch_theme_changes(node, paint, [`--scene-bg`, `background`, `background-color`])
 }

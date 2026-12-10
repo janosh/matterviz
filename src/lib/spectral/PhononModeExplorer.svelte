@@ -950,8 +950,8 @@ under its open panes -->
     min-height: 500px;
     border-block: var(--pane-rule);
     /* one scene well around trajectory and bands: the scenes inside don't tint it again */
-    background: var(--phonon-mode-bg, var(--scene-bg));
-    border-radius: var(--phonon-mode-border-radius, var(--scene-border-radius));
+    background: var(--scene-bg);
+    border-radius: var(--scene-border-radius);
     > :global(*) {
       --scene-bg: transparent;
       --scene-border-radius: 0;
@@ -969,7 +969,6 @@ under its open panes -->
     overflow: hidden;
     /* Bands and IrRamanSpectrum both use ScatterPlot's public sizing contract. */
     --scatter-height: 100%;
-    --scatter-min-height: 0;
     &.side_by_side {
       grid-template-columns: minmax(0, 1fr) var(
           --phonon-spectrum-width,
@@ -990,8 +989,7 @@ under its open panes -->
     position: relative;
     z-index: 1;
     container-type: inline-size;
-    --traj-border-radius: 0;
-    --struct-border-radius: 0;
+    --scene-border-radius: 0;
     /* bottom-left is the one corner the structure viewer keeps free of controls */
     :global(.structure .bz-inset) {
       position: absolute;
@@ -1001,8 +999,8 @@ under its open panes -->
       --bz-width: var(--phonon-bz-inset-size, clamp(100px, 22cqi, 160px));
       --bz-height: var(--phonon-bz-inset-size, clamp(100px, 22cqi, 160px));
       --bz-min-width: 0;
-      --bz-bg: var(--chip-bg);
-      --bz-border-radius: var(--border-radius, 3pt);
+      --scene-bg: var(--chip-bg);
+      --scene-border-radius: var(--border-radius, 3pt);
       &:global(.enlarged) {
         --bz-width: min(50cqi, 70cqb);
         --bz-height: min(50cqi, 70cqb);

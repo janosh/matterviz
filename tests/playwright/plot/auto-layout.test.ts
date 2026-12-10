@@ -201,3 +201,46 @@ test(`adaptive demo stays readable after fonts and narrow/wide resizes`, async (
 
   assert_no_page_errors()
 })
+
+// A chart's default height only applies when nothing else sizes it: an explicit height
+// (smaller or larger than the default) wins, where a min-height floor used to override it
+for (const [route, selector, default_height] of [
+  [`/test/scatter-plot`, `.scatter`, 350],
+  [`/test/histogram`, `.histogram`, 300],
+  [`/test/sunburst`, `.sunburst`, 300],
+  [`/test/scatter-plot-3d`, `.scatter-3d`, 400],
+  [`/test/trajectory`, `.trajectory`, 500],
+] as const) {
+  test(`${selector} on ${route}: explicit heights beat the ${default_height}px default`, async ({
+    page,
+  }) => {
+    await page.goto(route, { waitUntil: `networkidle` })
+    const chart = page.locator(selector).first()
+    await expect(chart).toBeVisible()
+    const heights = await chart.evaluate((element: HTMLElement) => {
+      // the box's height, and how much of it its in-flow content fills: a flex column under an
+      // intrinsic height left the svg (or the trajectory's viewer row) at 0-150px
+      const measure = (height: string) => {
+        element.style.height = height
+        const box = element.getBoundingClientRect().height
+        const filled = [...element.children]
+          .filter((child) => getComputedStyle(child).position !== `absolute`)
+          .reduce((sum, child) => sum + child.getBoundingClientRect().height, 0)
+        return [Math.round(box), Math.round(filled)]
+      }
+      // an auto height in a block wrapper falls back to the intrinsic default
+      const wrapper = document.createElement(`div`)
+      element.before(wrapper)
+      wrapper.append(element)
+      const sizes = [measure(`auto`), measure(`120px`), measure(`640px`)]
+      wrapper.before(element)
+      wrapper.remove()
+      return sizes
+    })
+    expect(heights).toEqual([
+      [default_height, default_height],
+      [120, 120],
+      [640, 640],
+    ])
+  })
+}

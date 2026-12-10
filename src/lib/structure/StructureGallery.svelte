@@ -742,7 +742,7 @@
     overflow: hidden;
     border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
     border-radius: var(--scene-border-radius);
-    background: var(--structure-gallery-card-bg, var(--scene-bg));
+    background: var(--scene-bg);
     > :global(*) {
       --scene-bg: transparent;
       --scene-border-radius: 0;

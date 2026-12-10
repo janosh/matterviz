@@ -92,10 +92,16 @@ test(`demo viewers keep a data inspector within its box, a quarter wide (260px a
     // wider, it squashes the structure and plot panes in a 1000px window; floored at the
     // sidebar's 260px drag minimum, which narrow viewers' quarter falls below
     expect(sidebar_width).toBeLessThanOrEqual(Math.max(0.25 * row_width, 260) + 1)
+    // the sidebar is see-through (the viewer's well continues under it); its sticky cells
+    // paint the opaque color that well shows, the same in striped and plain rows
+    expect(sidebar_bg).toBe(`rgba(0, 0, 0, 0)`)
+    const [[striped_bg], [plain_bg]] = sticky_bgs
+    expect(striped_bg).toMatch(/^rgb\(/)
     expect(sticky_bgs).toEqual([
-      [sidebar_bg, `linear-gradient`],
-      [sidebar_bg, `none`],
+      [striped_bg, `linear-gradient`],
+      [striped_bg, `none`],
     ])
+    expect(plain_bg).toBe(striped_bg)
   }
   const viewer = viewers.first()
   const inspector = viewer.getByRole(`complementary`, { name: `data inspector` })
@@ -213,7 +219,9 @@ test.describe(`Trajectory Component`, () => {
     page,
   }) => {
     const empty_trajectory = page.locator(`#empty-state`)
-    await expect(empty_trajectory.locator(`.empty-state h3`)).toHaveText(`Load Trajectory`)
+    await expect(empty_trajectory.locator(`.empty-state h3`)).toHaveText(
+      `Drop a trajectory file`,
+    )
     await expect(empty_trajectory.locator(`.empty-state > p`)).toContainText(
       `multi-frame (ext)XYZ`,
     )
@@ -1349,16 +1357,16 @@ test.describe(`Trajectory Component`, () => {
       { tag: `@single-viewer` },
       async ({ page }) => {
         await expect(trajectory_viewer.locator(`.scatter`)).toBeVisible()
-        for (const min_height of [500, 420]) {
-          if (min_height !== 500) {
+        for (const intrinsic_height of [500, 420]) {
+          if (intrinsic_height !== 500) {
             await trajectory_viewer.evaluate((element, height) => {
-              element.style.setProperty(`--traj-min-height`, `${height}px`)
-            }, min_height)
+              element.style.setProperty(`--traj-intrinsic-height`, `${height}px`)
+            }, intrinsic_height)
           }
           // Cross the portrait/landscape boundary in both directions, then a phone width.
           for (const width of [1200, 899, 901, 390, 1200]) {
             await page.setViewportSize({ width, height: 900 })
-            await expect(trajectory_viewer).toHaveCSS(`height`, `${min_height}px`)
+            await expect(trajectory_viewer).toHaveCSS(`height`, `${intrinsic_height}px`)
           }
         }
       },

@@ -579,8 +579,8 @@
   {:else if !error_msg}
     <!-- an error card stands in for the empty state, whose label would show through it -->
     <EmptyState>
-      <h3>Drop Fermi Surface File</h3>
-      <p>Supports BXSF, FRMSF, JSON (+ .gz)</p>
+      <h3>Drop a Fermi surface file</h3>
+      <p>Supports BXSF, FRMSF and JSON, each optionally gzipped</p>
     </EmptyState>
   {/if}
 </div>
@@ -593,8 +593,8 @@
     width: var(--fermi-width, 100%);
     max-width: var(--fermi-max-width, 100%);
     min-width: var(--fermi-min-width, 300px);
-    border-radius: var(--fermi-border-radius, var(--scene-border-radius));
-    background: var(--fermi-bg, var(--scene-bg));
+    border-radius: var(--scene-border-radius);
+    background: var(--scene-bg);
     color: var(--fermi-text-color, var(--text-color));
     :global(.control-buttons) {
       left: 1ex;

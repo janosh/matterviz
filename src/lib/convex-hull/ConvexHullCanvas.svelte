@@ -364,8 +364,8 @@
     container-type: size; /* enable cqh/cqw for responsive sizing */
     width: 100%;
     height: var(--hull-height, 500px);
-    background: var(--hull-bg, var(--scene-bg));
-    border-radius: var(--hull-border-radius, var(--scene-border-radius));
+    background: var(--scene-bg);
+    border-radius: var(--scene-border-radius);
   }
   .convex-hull-canvas:fullscreen {
     border-radius: 0;

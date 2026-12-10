@@ -170,7 +170,7 @@
             : context.data.series}
           facet_layout={context}
           show_controls={{ hidden: [`fullscreen`] }}
-          style="height: 100%; min-height: 0"
+          style="height: 100%"
           {...plot_configs[plot_type].props}
         />
       </div>

@@ -1,6 +1,6 @@
 <script module lang="ts">
   // The neutral chip for marks without a usable fill, also the CSS default below
-  const NEUTRAL_BG = `var(--plot-tooltip-bg, light-dark(rgba(255, 255, 255, 0.95), rgba(0, 0, 0, 0.85)))`
+  const NEUTRAL_BG = `var(--plot-tooltip-bg, var(--tooltip-bg, light-dark(rgba(255, 255, 255, 0.95), rgba(0, 0, 0, 0.85))))`
 </script>
 
 <script lang="ts">
@@ -182,13 +182,13 @@
   :where(.plot-tooltip) {
     background: var(
       --plot-tooltip-bg,
-      light-dark(rgba(255, 255, 255, 0.95), rgba(0, 0, 0, 0.85))
+      var(--tooltip-bg, light-dark(rgba(255, 255, 255, 0.95), rgba(0, 0, 0, 0.85)))
     );
     color: var(--plot-tooltip-color, light-dark(#222, #eee));
     max-width: min(var(--plot-tooltip-max-width, 16rem), var(--plot-tooltip-cap, 100vw));
     border: var(
       --plot-tooltip-border,
-      1px solid color-mix(in srgb, currentColor 18%, transparent)
+      var(--tooltip-border, 1px solid color-mix(in srgb, currentColor 18%, transparent))
     );
     box-shadow: var(--plot-tooltip-shadow, 0 4px 12px rgba(0, 0, 0, 0.15));
   }

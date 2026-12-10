@@ -17,7 +17,12 @@
   import { ViewerChrome, type SceneViewerProps } from '#lib/layout/index.ts'
   import ViewerError from '#lib/layout/ViewerError.svelte'
   import type { Matrix3x3 } from '#lib/math.ts'
-  import { type InfoPaneCard, ControlPane, ViewerPane } from '#lib/overlays/index.ts'
+  import {
+    type InfoPaneCard,
+    ControlPane,
+    INFO_PANE_MAX_WIDTH,
+    ViewerPane,
+  } from '#lib/overlays/index.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import { PlotTooltip } from '#lib/plot/index.ts'
   import { reset_scene_cameras } from '#lib/scene/camera-reset.ts'
@@ -261,6 +266,7 @@
           bind:open={info_pane_open}
           pane_name="Wulff shape info"
           class_prefix="wulff-info"
+          max_width={INFO_PANE_MAX_WIDTH}
           closed_icon={InformationOutline}
           toggle_props={shortcut_attrs(SHORTCUTS.info_pane)}
           shortcut_scopes={[`viewer`, `camera`]}
@@ -393,8 +399,8 @@
     container-type: size;
     height: var(--wulff-height, 500px);
     width: var(--wulff-width, 100%);
-    border-radius: var(--wulff-border-radius, var(--scene-border-radius));
-    background: var(--wulff-bg, var(--scene-bg));
+    border-radius: var(--scene-border-radius);
+    background: var(--scene-bg);
     color: var(--wulff-text-color, var(--text-color));
   }
   .wulff-shape.active {

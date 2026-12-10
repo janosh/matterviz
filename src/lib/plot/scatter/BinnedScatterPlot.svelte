@@ -60,6 +60,7 @@
     collect_size_range,
     resolve_color_scale,
     create_size_scale,
+    integer_valued,
   } from '#lib/plot/core/scales.ts'
   import type {
     AxisConfig,
@@ -261,11 +262,20 @@
     y: pin_range(y_axis, data_ranges.y),
   })
 
+  // integer x or y (indices, counts) tick by whole units; the scan stops at the first fraction
+  const integer_axes = $derived({
+    x: integer_valued(series.map((srs) => srs.x)),
+    x2: false,
+    y: integer_valued(series.map((srs) => srs.y)),
+    y2: false,
+  })
+
   const frame = create_cartesian_frame({
     controls_row: () => shows_fullscreen_toggle(normalize_show_controls(show_controls)),
     // No default tick format: it would skip format_tick_values' duplicate avoidance
     axes: () => ({ x: x_axis, x2: empty_axis, y: y_axis, y2: empty_axis }),
     auto_ranges: () => ({ ...auto_ranges, x2: unit_range, y2: unit_range }),
+    integer_axes: () => integer_axes,
     shared_xy_range: () => shared_xy_range,
     has_x2: () => false,
     has_y2: () => false,

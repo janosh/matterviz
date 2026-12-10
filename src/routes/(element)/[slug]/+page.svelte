@@ -149,7 +149,7 @@
     {y_unit}
     {color_scale}
     onmouseleave={() => (selected.element = element)}
-    style="min-height: initial"
+    style="--scatter-intrinsic-height: 0"
   />
 </section>
 
@@ -264,7 +264,7 @@
     section.viz {
       grid-template-columns: 1fr;
       /* the scatter's height comes from stretching beside the photo; stacked, its row would
-         otherwise collapse to zero (it sets min-height: initial) */
+         otherwise collapse to zero (its intrinsic height is 0) */
       grid-template-rows: auto 15rem;
     }
     section.viz :global(img) {

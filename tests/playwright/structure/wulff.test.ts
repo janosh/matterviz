@@ -61,7 +61,7 @@ test(`the picked example and its edits sync to the URL and survive a reload`, as
   const number = page.getByLabel(`Surface energy of {001} (number)`)
   await number.fill(`0.7`)
   await number.press(`Enter`)
-  await page.getByTitle(`Remove {100}`).click()
+  await page.getByRole(`button`, { name: `Remove {100}` }).click()
   await page.locator(`.delta-mu input`).fill(`-1.5`)
   const params = () => {
     const { searchParams } = new URL(page.url())
@@ -72,7 +72,7 @@ test(`the picked example and its edits sync to the URL and survive a reload`, as
   await page.reload()
   await mounted(page)
   await expect(number).toHaveValue(`0.7`)
-  await expect(page.getByTitle(`Remove {100}`)).toHaveCount(0)
+  await expect(page.getByRole(`button`, { name: `Remove {100}` })).toHaveCount(0)
   await expect(page.locator(`.delta-mu input`)).toHaveValue(`-1.5`)
   expect(params()).toEqual(expected)
   const active = page.locator(`.file-item.active`)

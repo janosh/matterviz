@@ -59,6 +59,7 @@
     create_size_scale,
     edge_range_padding,
     empty_extent,
+    integer_valued,
     log_floor_scale,
     nice_range_from_extent,
   } from '#lib/plot/core/scales.ts'
@@ -508,6 +509,8 @@
     }
     let has_x2_points = false
     let has_y2_points = false
+    // drawn columns per axis, for integer_axes (error bars widen ranges, not the data)
+    const columns: Record<FacetAxis, ArrayLike<number>[]> = { x: [], x2: [], y: [], y2: [] }
 
     for (const srs of assigned_series) {
       if (!srs || srs.visible === false) continue
@@ -519,6 +522,8 @@
         const drawn = drawn_xy(layer.x, layer.y)
         accumulate_extent(x_extent, drawn.x)
         accumulate_extent(y_extent, drawn.y)
+        columns[x_ax].push(drawn.x)
+        columns[series_y_axis].push(drawn.y)
         // Error bars must fit in the axis range or caps get clipped (underlays have none)
         if (layer === srs) {
           accumulate_error_extent(x_extent, drawn.x, srs.x_error)
@@ -528,7 +533,11 @@
         has_y2_points ||= series_y_axis === `y2` && drawn.n_drawn > 0
       }
     }
-    return { ...extents, has_x2_points, has_y2_points }
+    // Axes whose drawn data are all integers (indices, epochs, counts) tick by whole units
+    const integer_axes = Object.fromEntries(
+      FACET_AXES.map((axis) => [axis, integer_valued(columns[axis])]),
+    ) as Record<FacetAxis, boolean>
+    return { ...extents, has_x2_points, has_y2_points, integer_axes }
   })
 
   let { has_x2_points, has_y2_points } = $derived(extents_by_axis)
@@ -611,6 +620,7 @@
       y: extents_by_axis.y.n_finite > 0,
       y2: extents_by_axis.y2.n_finite > 0,
     }),
+    integer_axes: () => extents_by_axis.integer_axes,
     has_x2: () => has_x2_points,
     has_y2: () => has_y2_points,
     padding: () => padding,
@@ -2070,7 +2080,7 @@
   {export_sources}
   plot_class="scatter"
   css_prefix="scatter"
-  css_var_fallbacks={{ 'min-height': `350px` }}
+  css_var_fallbacks={{ 'intrinsic-height': `350px` }}
   aria_label="Scatter plot"
   bind:fullscreen
   bind:wrapper

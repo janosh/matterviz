@@ -14,7 +14,12 @@
   import { create_material_loader } from '#lib/file-viewer/material-loader.svelte.ts'
   import type { FileLoadCallback, FileLoadData } from '#lib/io/index.ts'
   import { ViewerChrome, type SceneViewerProps } from '#lib/layout/index.ts'
-  import { type InfoPaneCard, type InfoPaneRow, ViewerPane } from '#lib/overlays/index.ts'
+  import {
+    type InfoPaneCard,
+    type InfoPaneRow,
+    INFO_PANE_MAX_WIDTH,
+    ViewerPane,
+  } from '#lib/overlays/index.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
   import { PlotTooltip } from '#lib/plot/index.ts'
@@ -487,6 +492,7 @@
           bind:open={info_pane_open}
           pane_name="Brillouin zone info"
           class_prefix="bz-info"
+          max_width={INFO_PANE_MAX_WIDTH}
           closed_icon={InformationOutline}
           toggle_props={shortcut_attrs(SHORTCUTS.info_pane)}
           shortcut_scopes={[`viewer`, `camera`, `brillouin`]}
@@ -576,10 +582,14 @@
     <p class="warn">Structure must have a lattice to compute Brillouin zone</p>
   {:else if !error_msg}
     <!-- an error card stands in for the empty state, whose label would show through it -->
-    <EmptyState>
-      <h3>Drop Structure File</h3>
-      <p>Supports CIF, POSCAR, JSON, (ext)XYZ, (+ .gz)</p>
-    </EmptyState>
+    {#if allow_file_drop}
+      <EmptyState>
+        <h3>Drop a structure file</h3>
+        <p>Supports CIF, POSCAR, JSON and (ext)XYZ, each optionally gzipped</p>
+      </EmptyState>
+    {:else}
+      <EmptyState message="No structure to display" />
+    {/if}
   {/if}
 </div>
 
@@ -591,8 +601,8 @@
     width: var(--bz-width, 100%);
     max-width: var(--bz-max-width, 100%);
     min-width: var(--bz-min-width, 300px);
-    border-radius: var(--bz-border-radius, var(--scene-border-radius));
-    background: var(--bz-bg, var(--scene-bg));
+    border-radius: var(--scene-border-radius);
+    background: var(--scene-bg);
     color: var(--bz-text-color, var(--text-color));
   }
   .brillouin-zone.active {

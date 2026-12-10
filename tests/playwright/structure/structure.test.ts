@@ -834,7 +834,8 @@ test.describe(`Export and edit controls`, () => {
       { title_selector: `PNG`, extension: `.png` },
     ]
     for (const { title_selector, extension } of export_cases) {
-      const export_btn = export_pane.locator(`button[title*="${title_selector}"]`)
+      // by name: the hover tooltip strips a title while the pointer rests on its button
+      const export_btn = export_pane.getByRole(`button`, { name: title_selector })
       await expect(export_btn).toBeVisible()
       // Cap each wait: a hung GPU toBlob used to burn the whole 90s test budget on PNG.
       const [download] = await Promise.all([

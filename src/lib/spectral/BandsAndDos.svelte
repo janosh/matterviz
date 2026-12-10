@@ -273,7 +273,6 @@ this pane exports them all as one figure, and their data as given. -->
     --scene-bg: transparent;
     width: var(--bands-dos-width, 100%);
     height: var(--bands-dos-height, 500px);
-    min-height: var(--bands-dos-min-height, 400px);
     gap: var(--bands-dos-gap, 1em);
     > :global(*) {
       min-width: 0;

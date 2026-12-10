@@ -157,6 +157,25 @@ describe(`Histogram`, () => {
     expect(Math.max(...ticks)).toBeLessThanOrEqual(upper)
   })
 
+  // integer samples and raw counts tick by whole units; a `.1f` count format turns off the
+  // integer-format rounding, so only the integer data keep those count ticks whole. Densities
+  // and fractional samples keep fractional steps.
+  // oxfmt-ignore
+  test.each([
+    [`integer samples`, { series: [{ values: [0, 1, 1, 2, 3] }] }, `x`, true],
+    [`fractional samples`, { series: [{ values: [0, 0.5, 1.5, 2.5, 3] }] }, `x`, false],
+    [`pre-binned integer edges`, { series: [{ edges: [0, 1, 2, 3], counts: [1, 2, 1] }] }, `x`, true],
+    [`raw counts`, { series: [{ values: [1, 1, 2] }], y_axis: { format: `.1f` } }, `y`, true],
+    [`integer-weighted counts`, { series: [{ values: [1, 2], weights: [1, 2] }], y_axis: { format: `.1f` } }, `y`, true],
+    [`fractional weights`, { series: [{ values: [1, 2], weights: [0.5, 1.5] }], y_axis: { format: `.1f` } }, `y`, false],
+    [`density`, { series: [{ values: [1, 1, 2] }], normalize: `density` }, `y`, false],
+  ] as const)(`whole-unit ticks for %s`, async (_name, props, axis, whole) => {
+    await mount_histogram(props)
+    const ticks = get_tick_numbers(axis)
+    expect(ticks.length).toBeGreaterThan(1)
+    expect(ticks.every(Number.isInteger)).toBe(whole)
+  })
+
   test(`unset bins pool NumPy's 'auto' count over every series; the Bins control overrides it and Reset restores it`, async () => {
     const squares = Array.from({ length: 50 }, (_, idx) => idx ** 2)
     // the hidden half still counts, so toggling it keeps the bins: 7 pooled vs 6 for the first half

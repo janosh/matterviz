@@ -34,7 +34,6 @@
     'svg-width': `100%`,
     'svg-height': `100%`,
     'svg-max-height': `none`,
-    'svg-flex': `1`,
     'svg-overflow': `visible`,
     'font-weight': ``,
     'font-size': ``,
@@ -324,12 +323,15 @@
     position: relative;
     width: var(--plot-frame-width);
     height: var(--plot-frame-height);
-    min-height: var(--plot-frame-min-height);
+    contain-intrinsic-height: var(--plot-frame-intrinsic-height);
+    /* a flex item's auto minimum would turn that default back into a floor */
+    min-height: 0;
     container-type: size; /* enable cqh for panes if explicit height is set */
     z-index: var(--plot-frame-z-index);
     flex: var(--plot-frame-flex);
     display: var(--plot-frame-display);
-    flex-direction: column;
+    /* one cell the svg fills: unlike a flex column, grid tracks also fill an intrinsic height */
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     background: var(--plot-frame-bg);
     border-radius: var(--plot-frame-border-radius);
   }
@@ -367,7 +369,6 @@
     width: var(--plot-frame-svg-width);
     height: var(--plot-frame-svg-height);
     max-height: var(--plot-frame-svg-max-height);
-    flex: var(--plot-frame-svg-flex);
     overflow: var(--plot-frame-svg-overflow);
     fill: var(--text-color);
     font-weight: var(--plot-frame-font-weight);

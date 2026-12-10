@@ -743,7 +743,6 @@
   svg {
     width: var(--ternary-svg-width, 100%);
     height: var(--ternary-svg-height, 100%);
-    flex: var(--ternary-svg-flex, 1);
     overflow: var(--ternary-svg-overflow, visible);
     fill: var(--text-color);
     font-size: var(--ternary-font-size, 11px);

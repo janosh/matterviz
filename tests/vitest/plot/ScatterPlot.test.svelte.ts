@@ -2682,14 +2682,31 @@ describe(`ScatterPlot`, () => {
   })
 
   // an integer-format axis zoomed below one unit has no integer to label: decimal ticks, not
-  // an empty axis or repeated `0`s; compact labels that would collide gain precision
+  // an empty axis or repeated `0`s; compact labels that would collide gain precision. Integer
+  // data on a small span tick by whole units instead of fractional steps between them.
   // oxfmt-ignore
   test.each<[string, number[], AxisConfig, string[]]>([
     [`integer format without an integer in range`, [0.2, 0.8], { format: `d`, range: [0.2, 0.8], ticks: 4 }, [`0.2`, `0.4`, `0.6`, `0.8`]],
     [`compact labels that would collide`, [-1539, -1537], { ticks: [-1539, -1538, -1537] }, [`−1539`, `−1538`, `−1537`]],
+    [`integer data`, [0, 2], {}, [`0`, `1`, `2`]],
+    [`fractional data`, [0, 1.5], {}, [`0`, `0.5`, `1`, `1.5`]],
+    [`integer data with a caller step`, [0, 2], { ticks: -0.5 }, [`0`, `0.5`, `1`, `1.5`, `2`]],
+    [`integer data opted out`, [0, 2], { integer: false }, [`0`, `0.5`, `1`, `1.5`, `2`]],
+    [`fractional data forced to integers`, [0, 1.5], { integer: true }, [`0`, `1`]],
   ])(`y tick labels for %s`, async (_desc, y, y_axis, expected) => {
     const plot = await mount_sized_scatter_plot({ series: [{ x: [0, 1], y }], y_axis })
     expect(axis_tick_labels(plot, `y`)).toEqual(expected)
+  })
+
+  // integer x (sample indices, epochs) over a short span, alone or with a fractional series
+  // oxfmt-ignore
+  test.each<[string, ComponentProps<typeof ScatterPlot>[`series`], string[]]>([
+    [`sample indices`, [{ x: [0, 1, 2, 3], y: [0.1, 0.4, 0.2, 0.3] }], [`0`, `1`, `2`, `3`]],
+    [`epochs across two series`, [{ x: [1, 2], y: [1, 2] }, { x: [3, 4], y: [2, 1] }], [`1`, `2`, `3`, `4`]],
+    [`a fractional series beside integers`, [{ x: [0, 1], y: [1, 2] }, { x: [1.5], y: [1] }], [`0`, `0.5`, `1`, `1.5`]],
+  ])(`x tick labels for %s`, async (_desc, series, expected) => {
+    const plot = await mount_sized_scatter_plot({ series })
+    expect(axis_tick_labels(plot, `x`)).toEqual(expected)
   })
 
   const color_series = [{ x: [1, 2, 3], y: [10, 20, 30], color_values: [100, 200, 300] }]

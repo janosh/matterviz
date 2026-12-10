@@ -2437,7 +2437,7 @@
     </div>
   {:else}
     <EmptyState class="trajectory-empty-state">
-      <h3>Load Trajectory</h3>
+      <h3>{allow_file_drop ? `Drop a trajectory file` : `No trajectory to display`}</h3>
       {#if allow_file_drop}
         <FileInput
           labels={{ choose: `Choose trajectory file` }}
@@ -2447,13 +2447,12 @@
             if (input) void open_source({ input }, begin_load())
           }}
         />
+        <p>
+          Supports multi-frame (ext)XYZ, ASE .traj, pymatgen or structure-array JSON, VASP
+          XDATCAR, OUTCAR and vasprun.xml, LAMMPS dumps (.lammpstrj) and HDF5 (.h5, .hdf5),
+          each optionally gzipped
+        </p>
       {/if}
-      <p>
-        Drop a trajectory file here or provide trajectory data via props. Supported:
-        multi-frame (ext)XYZ, ASE .traj, pymatgen or structure-array JSON, VASP XDATCAR, OUTCAR
-        and vasprun.xml, LAMMPS dumps (.lammpstrj) and HDF5 (.h5, .hdf5), each optionally
-        gzipped.
-      </p>
     </EmptyState>
   {/if}
 </div>
@@ -2504,15 +2503,27 @@
     }
   }
   .trajectory {
-    display: flex;
-    flex-direction: column;
+    /* control bar, then the content row taking the rest: unlike a flex column, grid tracks also
+       fill the intrinsic height below */
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    > .viewer-row,
+    > .trajectory-loading,
+    > :global(.trajectory-empty-state),
+    > :global(.hdf5-group-picker) {
+      grid-row: 2;
+    }
     height: var(--traj-height, 100%);
     position: relative;
-    min-height: var(--traj-min-height, 500px);
-    border-radius: var(--traj-border-radius, var(--scene-border-radius));
+    /* the height when neither caller nor parent sets one: unlike a min-height floor, an
+       explicit height (or a shorter parent) wins */
+    contain-intrinsic-height: var(--traj-intrinsic-height, 500px);
+    /* a flex item's auto minimum would turn that default back into a floor */
+    min-height: 0;
+    border-radius: var(--scene-border-radius);
     overflow: var(--traj-overflow, visible);
     /* one scene well around structure and plot: the scenes inside don't tint it again */
-    background: var(--traj-bg, var(--scene-bg));
+    background: var(--scene-bg);
     color: var(--traj-color, var(--text-color, CanvasText));
     box-sizing: border-box;
     /* no layout containment: it would make this the containing block of fixed descendants,
@@ -2576,11 +2587,6 @@
     isolation: isolate;
     flex: 1;
     min-height: 0; /* important for tall structure viewers not to overflow */
-    /* The panes share this box, so a plot's own floor (350px for scatter, 300px for
-       histogram) must not bid for track space: minmax(0, 1fr) above caps the track;
-       without this the plot would just overflow it. */
-    --scatter-min-height: 0;
-    --histogram-min-height: 0;
     &:is(.hide-plot, .hide-structure) {
       grid-template-columns: minmax(0, 1fr) !important;
       grid-template-rows: minmax(0, 1fr) !important;

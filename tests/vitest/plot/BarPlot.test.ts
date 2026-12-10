@@ -578,25 +578,49 @@ describe(`BarPlot`, () => {
     expect(lines[0].getAttribute(`${axis}1`)).toBe(lines[0].getAttribute(`${axis}2`))
   })
 
-  // integer positions are slots: each gets its integer as tick label, and a zero line across
-  // them only shows where positions run both sides of zero (signed x), not at the first bar
+  // integer positions (sample indices) tick by whole units on whichever axis holds them, not by
+  // fractional steps between bars; a zero line across them only shows where positions run both
+  // sides of zero (signed x), not at the first bar. A tick count still rounds onto integers;
+  // caller positions and steps win.
+  const heights = [4.2, 5.1, 4.8]
+  // oxfmt-ignore
+  test.each<[string, Partial<ComponentProps<typeof BarPlot>>, `x` | `x2` | `y`, string[], number]>([
+    [`sample indices`, { series: [{ x: [0, 1, 2], y: heights }] }, `x`, [`0`, `1`, `2`], 1],
+    // past a few slots, the generated integer ticks (d3's step 1 here) label the gaps too
+    [`sparse integers`, { series: [{ x: [0, 5, 10], y: heights }] }, `x`, [`0`, `1`, `2`, `3`, `4`, `5`, `6`, `7`, `8`, `9`, `10`], 1],
+    [`signed integers`, { series: [{ x: [-1, 0, 1], y: heights }] }, `x`, [`−1`, `0`, `1`], 2],
+    [`fractional positions keep fractional ticks`, { series: [{ x: [0, 0.5, 1], y: heights }] }, `x`, [`−0.2`, `0`, `0.2`, `0.4`, `0.6`, `0.8`, `1`, `1.2`], 1],
+    [`caller tick array wins`, { series: [{ x: [0, 1, 2], y: heights }], x_axis: { ticks: [0, 2] } }, `x`, [`0`, `2`], 1],
+    [`caller tick count rounds onto integers`, { series: [{ x: [0, 1, 2], y: heights }], x_axis: { ticks: 20 } }, `x`, [`0`, `1`, `2`], 1],
+    [`caller tick step wins`, { series: [{ x: [0, 1, 2], y: heights }], x_axis: { ticks: -0.5 } }, `x`, [`0`, `0.5`, `1`, `1.5`, `2`], 1],
+    [`horizontal bars`, { series: [{ x: [0, 1, 2], y: heights }], orientation: `horizontal` }, `y`, [`0`, `1`, `2`], 1],
+    [`grouped bars on x2`, { series: [{ x: [0, 1, 2], y: heights }, { x: [0, 1, 2], y: [1, 2, 3], x_axis: `x2` }], mode: `grouped` }, `x2`, [`0`, `1`, `2`], 1],
+    [`stacked bars on x2`, { series: [{ x: [0, 1, 2], y: heights, x_axis: `x2` }, { x: [0, 1, 2], y: [1, 2, 3], x_axis: `x2` }], mode: `stacked` }, `x2`, [`0`, `1`, `2`], 1],
+  ])(`numeric bar positions: %s`, async (_name, props, axis, labels, n_zero_lines) => {
+    const plot = await mount_sized_bar_plot(props)
+    const tick_labels = [...plot.querySelectorAll(`g.${axis}-axis g.tick text`)].map((node) =>
+      node.textContent?.trim(),
+    )
+    expect(tick_labels).toEqual(labels)
+    expect(plot.querySelectorAll(`.zero-line`)).toHaveLength(n_zero_lines)
+  })
+
+  // integer bar heights (counts) tick the value axis by whole units too
   test.each([
-    [`sample indices`, [0, 1, 2], undefined, [`0`, `1`, `2`], 1],
-    [`sparse integers`, [0, 5, 10], undefined, [`0`, `5`, `10`], 1],
-    [`signed integers`, [-1, 0, 1], undefined, [`−1`, `0`, `1`], 2],
-    [`caller ticks win`, [0, 1, 2], [0, 2], [`0`, `2`], 1],
+    [`vertical`, `y`, [1, 2, 1], [`0`, `1`, `2`]],
+    [`horizontal`, `x`, [1, 2, 1], [`0`, `1`, `2`]],
+    [`vertical`, `y`, [0.5, 1, 1.5], [`0`, `0.2`, `0.4`, `0.6`, `0.8`, `1`, `1.2`, `1.4`]],
   ] as const)(
-    `numeric bar positions: %s`,
-    async (_name, coord_x, ticks, labels, n_zero_lines) => {
+    `%s value axis %s over heights %j`,
+    async (orientation, axis, coord_y, labels) => {
       const plot = await mount_sized_bar_plot({
-        series: [{ x: [...coord_x], y: [4.2, 5.1, 4.8] }],
-        x_axis: ticks ? { ticks: [...ticks] } : {},
+        series: [{ x: [0, 1, 2], y: [...coord_y] }],
+        orientation,
       })
-      const tick_labels = [...plot.querySelectorAll(`g.x-axis g.tick text`)].map((node) =>
-        node.textContent?.trim(),
+      const tick_labels = [...plot.querySelectorAll(`g.${axis}-axis g.tick text`)].map(
+        (node) => node.textContent?.trim(),
       )
       expect(tick_labels).toEqual(labels)
-      expect(plot.querySelectorAll(`.zero-line`)).toHaveLength(n_zero_lines)
     },
   )
 

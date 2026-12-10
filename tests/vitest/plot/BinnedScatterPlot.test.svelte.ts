@@ -1247,10 +1247,11 @@ describe(`BinnedScatterPlot`, () => {
       },
     })
     expect(render_mode()).toBe(`density`)
-    // One x-order scan, one x/y binning scan, and two binary boundary searches.
+    // One x-order scan, one x/y binning scan, two binary boundary searches, and the
+    // integer-tick scans of x and y, which stop at the first fraction (2 reads each here)
     expect(counter.reads).toBeGreaterThanOrEqual(n_points * 3)
     expect(counter.reads).toBeLessThanOrEqual(
-      n_points * 3 + 2 * Math.ceil(Math.log2(n_points)),
+      n_points * 3 + 2 * Math.ceil(Math.log2(n_points)) + 4,
     )
     counter.reads = 0
     hover_plot(420, 280)
@@ -1288,4 +1289,12 @@ test(`does not force a tick format that collapses distinct labels`, async () => 
     expect(ticks.length).toBeGreaterThan(1)
     expect(new Set(ticks).size).toBe(ticks.length)
   }
+})
+
+// integer x (sample indices) ticks by whole units while a fractional y keeps its steps
+test(`integer data ticks by whole units per axis`, async () => {
+  await mount_plot({ series: [{ x: [0, 1, 2, 1, 0], y: [0.1, 0.25, 0.4, 0.3, 0.2] }] })
+  const values = (axis: `x` | `y`) => tick_labels(axis).filter(Boolean).map(Number)
+  expect(values(`x`)).toEqual([0, 1, 2])
+  expect(values(`y`).some((val) => !Number.isInteger(val))).toBe(true)
 })

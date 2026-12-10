@@ -3,10 +3,11 @@
   export const chart_css_defaults: Record<string, string> = {
     width: `100%`,
     height: `auto`,
-    'min-height': `300px`,
+    // height when neither the caller nor the parent sets one (an explicit height wins)
+    'intrinsic-height': `300px`,
     'z-index': `auto`,
     flex: `1`,
-    display: `flex`,
+    display: `grid`,
     bg: `var(--plot-bg)`,
     'border-radius': `0`,
     'fullscreen-z-index': `var(--z-index-overlay-nav, 100000001)`,
@@ -134,12 +135,15 @@
     position: relative;
     width: var(--chart-shell-width);
     height: var(--chart-shell-height);
-    min-height: var(--chart-shell-min-height);
+    contain-intrinsic-height: var(--chart-shell-intrinsic-height);
+    /* a flex item's auto minimum would turn that default back into a floor */
+    min-height: 0;
     container-type: size;
     z-index: var(--chart-shell-z-index);
     flex: var(--chart-shell-flex);
     display: var(--chart-shell-display);
-    flex-direction: column;
+    /* one cell the chart fills: unlike a flex column, grid tracks also fill an intrinsic height */
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     background: var(--chart-shell-bg);
     border-radius: var(--chart-shell-border-radius);
   }

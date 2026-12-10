@@ -368,7 +368,7 @@
 
 {#if `error` in result}
   <EmptyState>
-    <p>Cannot compute Pourbaix diagram.</p>
+    <h3>Cannot compute Pourbaix diagram</h3>
     <p>{result.error}</p>
   </EmptyState>
 {:else}

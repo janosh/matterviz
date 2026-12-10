@@ -1471,7 +1471,7 @@
       class:active={active_pane !== null || pinned_panes.size > 0}
       class:multi-view={is_multi_view_active}
       style:--struct-viewport-gap="{MULTI_VIEW_MIN_PANE.gap}px"
-      style:--struct-bg={background_override}
+      style:--scene-bg={background_override}
       style:--struct-pane-max-height="calc({height}px - 50px)"
       role="application"
       tabindex="0"
@@ -1857,10 +1857,17 @@
         {:else if !loading && !error_msg}
           <!-- the loading overlay and an error card stand in for the empty state: its label would
                show through them -->
-          <EmptyState
-            overlay
-            message={structure ? `No sites found in structure` : `No structure provided`}
-          />
+          {#if !structure && allow_file_drop}
+            <EmptyState overlay>
+              <h3>Drop a structure file</h3>
+              <p>Supports CIF, POSCAR, JSON and (ext)XYZ, each optionally gzipped</p>
+            </EmptyState>
+          {:else}
+            <EmptyState
+              overlay
+              message={structure ? `No sites found in structure` : `No structure to display`}
+            />
+          {/if}
         {/if}
       {/if}
       <ViewerError bind:message={error_msg} dismissible />
@@ -1930,15 +1937,11 @@
     height: var(--struct-height, 500px);
     width: var(--struct-width, 100%);
     /* viewer and see-through sidebar share one scene well */
-    background: var(--struct-bg, var(--scene-bg));
-    border-radius: var(--struct-border-radius, var(--scene-border-radius));
+    background: var(--scene-bg);
+    border-radius: var(--scene-border-radius);
     > :global(*) {
       --scene-bg: transparent;
       --scene-border-radius: 0;
-    }
-    /* painted by the row; a background_color (inline on the viewer) still tints the viewer */
-    > .structure {
-      --struct-bg: transparent;
     }
   }
   /* The site table's toolbar (up to six 22px buttons, 142px) shares the header row, left of
@@ -1986,9 +1989,8 @@
     width: var(--struct-width, 100%);
     max-width: var(--struct-max-width, 100%);
     min-width: var(--struct-min-width, 300px);
-    /* Square by default; opt into rounding with --struct-border-radius. */
-    border-radius: var(--struct-border-radius, var(--scene-border-radius));
-    background: var(--struct-bg, var(--scene-bg));
+    border-radius: var(--scene-border-radius);
+    background: var(--scene-bg);
     color: var(--text-color);
     display: flex;
     &.dragover {

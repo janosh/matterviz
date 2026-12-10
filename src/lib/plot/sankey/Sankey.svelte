@@ -650,7 +650,6 @@
   svg {
     width: var(--sankey-svg-width, 100%);
     height: var(--sankey-svg-height, 100%);
-    flex: var(--sankey-svg-flex, 1);
     overflow: var(--sankey-svg-overflow, visible);
     fill: var(--text-color);
     font-size: var(--sankey-font-size, 11px);

@@ -431,7 +431,12 @@ test(`electronic-structure sweep: both DOS share one column, the bar the viewer'
     const style = getComputedStyle(bar)
     return [style.borderTopLeftRadius, style.borderBottomLeftRadius]
   })
-  expect(corners).toEqual([`8px`, `0px`]) // the demo's --electronic-border-radius
+  // the bar takes the viewer's own top corners (the docs site's --scene-border-radius)
+  const viewer_radius = await viewer.evaluate(
+    (node) => getComputedStyle(node).borderTopLeftRadius,
+  )
+  expect(viewer_radius).not.toBe(`0px`)
+  expect(corners).toEqual([viewer_radius, `0px`])
 })
 
 // The stacked sweep viewer's panes, one column each its own height: none overlaps another and

@@ -62,6 +62,7 @@
     resolve_color_scale,
     to_color_scale_config,
     create_size_scale,
+    integer_valued,
   } from '#lib/plot/core/scales.ts'
   import { get_scale_type_name, has_marker, SCALE_DEFAULTS } from '#lib/plot/core/types.ts'
   import {
@@ -252,14 +253,10 @@
     on_ref_line_hover: () => on_ref_line_hover,
     pan: () => pan,
     facet_layout: () => facet_layout,
+    integer_axes: () => integer_axes,
     // Categorical axes show one tick per category instead of generated numeric ticks
-    tick_override: (axis) => {
-      if (cat_tick_indices.length > 0 && cat_axes.includes(axis)) return cat_tick_indices
-      // a caller's own ticks win over the slot labels
-      if (axis === cat_axis && plot_axes[axis].ticks === undefined && slot_ticks.length > 0)
-        return slot_ticks
-      return undefined
-    },
+    tick_override: (axis) =>
+      cat_tick_indices.length > 0 && cat_axes.includes(axis) ? cat_tick_indices : undefined,
     // Numeric x keeps its own ticks: measuring `undefined` would size the padding from the
     // numeric values instead of the user's custom labels
     measured_axes: () =>
@@ -330,7 +327,7 @@
   )
   let cat_axis: `x` | `y` = $derived(orientation === `horizontal` ? `y` : `x`)
 
-  // Bar positions of the shown series, read for the position axis's ticks and zero line
+  // Bar positions of the shown series, read for the position axis's zero line
   let shown_positions = $derived(
     internal_series.filter((srs) => srs.visible ?? true).flatMap((srs) => [...srs.x]),
   )
@@ -339,21 +336,12 @@
   let positions_straddle_zero = $derived(
     shown_positions.some((pos) => pos < 0) && shown_positions.some((pos) => pos > 0),
   )
-  // Keeps category- and slot-axis zeros off (and settings checkboxes in sync) across
+  // Keeps category- and position-axis zeros off (and settings checkboxes in sync) across
   // orientation flips
   const category_display = create_category_display(
     () => display,
     () => (category_list.length > 0 || !positions_straddle_zero ? cat_axis : null),
   )
-  // Integer positions (sample indices, years, counts) are slots: each is labelled by its own
-  // integer rather than by fractional generated ticks between them. Past this many slots the
-  // generated ticks (integers at that span anyway) read better than a thinned slot list.
-  const MAX_SLOT_TICKS = 50
-  let slot_ticks = $derived.by(() => {
-    if (category_list.length > 0 || !shown_positions.every(Number.isInteger)) return []
-    const slots = [...new Set(shown_positions)].toSorted((pos_a, pos_b) => pos_a - pos_b)
-    return slots.length <= MAX_SLOT_TICKS ? slots : []
-  })
 
   // Every category goes to the shared adaptive resolver, which thins them by measured width
   let cat_tick_indices = $derived(category_list.map((_, idx) => idx))
@@ -408,6 +396,21 @@
     srs: Pick<BarSeries, `x_axis` | `y_axis`>,
   ): `x` | `x2` | `y` | `y2` =>
     vertical ? (srs.y_axis === `y2` ? `y2` : `y`) : srs.x_axis === `x2` ? `x2` : `x`
+  // Position (category) axis a series draws against: x/x2 for vertical bars, y for horizontal
+  const position_axis_key = (srs: Pick<BarSeries, `x_axis`>): `x` | `x2` | `y` =>
+    vertical ? (srs.x_axis === `x2` ? `x2` : `x`) : `y`
+  // Axes whose shown positions or values are all integers (sample indices, years, counts),
+  // which then tick by whole units instead of fractional steps between bars
+  let integer_axes = $derived.by(() => {
+    const columns: Record<FacetAxis, ArrayLike<number>[]> = { x: [], x2: [], y: [], y2: [] }
+    for (const srs of visible_series) {
+      columns[position_axis_key(srs)].push(srs.x)
+      columns[value_axis_key(srs)].push(srs.y)
+    }
+    return Object.fromEntries(
+      FACET_AXES.map((axis) => [axis, integer_valued(columns[axis])]),
+    ) as Record<FacetAxis, boolean>
+  })
   // A series' category (x/x2 vertical, y horizontal) and value pixel scales. Log value axes
   // clamp to the axis minimum so bars grow from the plot edge instead of vanishing with NaN
   // geometry; other value scales are the plain ones, which keeps the view's range (read by
@@ -418,7 +421,7 @@
   ) => {
     const value_axis = value_axis_key(srs)
     return {
-      cat_scale: scales[vertical ? (srs.x_axis === `x2` ? `x2` : `x`) : `y`],
+      cat_scale: scales[position_axis_key(srs)],
       val_scale:
         get_scale_type_name(plot_axes[value_axis].scale_type) === `log`
           ? frame.value_scale(value_axis, scales)

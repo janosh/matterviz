@@ -190,7 +190,7 @@ test(`a caller-supplied bz_data without a structure renders the zone`, async () 
   await tick()
   expect(rendered()).toBe(external)
   const viewer = document.body.querySelector(`.brillouin-zone`)
-  expect(viewer?.textContent).not.toContain(`Drop Structure File`)
+  expect(viewer?.textContent).not.toContain(`Drop a structure file`)
   expect(viewer?.querySelector(`.control-buttons`)).not.toBeNull()
   // Zone-only info rows; the real lattice needs a structure
   expect(viewer?.textContent).toContain(`Vertices / Faces`)
