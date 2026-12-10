@@ -13,7 +13,7 @@ import {
   build_structure_props_from_settings as structure_props,
 } from '#lib/settings.ts'
 import type { DefaultSettings } from '#lib/settings.ts'
-import type { DownloadData } from 'svelte-widgets/browser'
+import { set_download_handler, type DownloadData } from 'svelte-widgets/browser'
 import { set_moyo_wasm_source } from '#lib/symmetry/index.ts'
 import { apply_theme_to_dom, is_valid_theme_name } from '#lib/theme/index.ts'
 import type { TrajectoryController, TrajHandlerData } from '#lib/trajectory/index.ts'
@@ -222,9 +222,10 @@ const post_to_host = (command: `info` | `error`, text: string): void => {
   vscode_api?.postMessage({ command, text })
 }
 
-// Route `download` (from svelte-widgets/browser, which checks for this global override) through the host's save dialog
-export const setup_vscode_download = (): void => {
-  if (!vscode_api) return
+// Route svelte-widgets' `download` (and every downloads export) through the host's save dialog;
+// returns the disposer that restores browser downloads
+export const setup_vscode_download = (): (() => void) | undefined => {
+  if (!vscode_api) return undefined
   const download = (data: DownloadData, filename: string): void => {
     if (!filename?.trim()) {
       console.error(`Invalid filename provided to download`)
@@ -248,7 +249,7 @@ export const setup_vscode_download = (): void => {
       post_to_host(`error`, `Download failed: ${error}`)
     }
   }
-  Object.assign(globalThis, { download })
+  return set_download_handler(download)
 }
 
 // Runs behind mounted trajectory displays: a worker-served run holds a worker and a port, a

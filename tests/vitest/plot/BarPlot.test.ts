@@ -9,6 +9,7 @@ import { SvelteMap } from 'svelte/reactivity'
 import { point_in_rect, rects_overlap } from '#lib/plot/core/layout.ts'
 import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
 import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
+import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   clip_rect,
@@ -908,10 +909,7 @@ describe(`BarPlot`, () => {
     [`csv only + on_export`, { export_formats: [`csv`] as const }, [`CSV`]],
   ])(`CSV export lists the caller's visible series (%s)`, async (desc, props, offered) => {
     const save = vi.fn()
-    vi.stubGlobal(`download`, save) // the global hook download() defers to
-    onTestFinished(() => {
-      vi.unstubAllGlobals()
-    })
+    onTestFinished(set_download_handler(save))
     const on_export = desc === `default` ? undefined : vi.fn()
     const plot = await mount_sized_bar_plot({
       series: [

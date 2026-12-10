@@ -25,6 +25,7 @@ import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount 
 import { SvelteSet } from 'svelte/reactivity'
 import { rgb } from 'd3-color'
 import { interpolateViridis } from 'd3-scale-chromatic'
+import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   bind_props,
@@ -424,7 +425,7 @@ describe(`ScatterPlot`, () => {
   // CSV series names match the legend: label, else series metadata.label, else `Series N`
   test(`CSV export names series as the legend does, numbered past hidden ones`, async () => {
     const save = vi.fn()
-    vi.stubGlobal(`download`, save) // the global hook download() defers to
+    onTestFinished(set_download_handler(save))
     const series = [
       { x: [1], y: [10], visible: false },
       { x: [2], y: [20] },

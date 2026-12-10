@@ -51,7 +51,16 @@ import StructureViewport from '#lib/structure/StructureViewport.svelte'
 import type StructureScene from '#lib/structure/StructureScene.svelte'
 import { structures } from '#site/structures.ts'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { set_download_handler, type DownloadHandler } from 'svelte-widgets/browser'
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vite-plus/test'
 import { Matrix4, OrthographicCamera } from 'three/webgpu'
 import { rgb } from 'd3-color'
 import { DEFAULT_CUTAWAY } from '#lib/structure/cutaway.ts'
@@ -3516,8 +3525,8 @@ test(`an edited URL-loaded structure still follows a source change`, async () =>
 })
 
 const mock_prediction_export = () => {
-  const download = vi.fn<(data: string, filename: string, mime_type: string) => void>()
-  vi.stubGlobal(`download`, download)
+  const download = vi.fn<DownloadHandler>()
+  onTestFinished(set_download_handler(download))
   // The viewer gives an import a fresh `run_id`, so the export carries that one.
   return async (prediction: StructureProps[`prediction`], run_id: number) => {
     // Export rows are created on opening; exercise the same control as the user.
@@ -3536,7 +3545,9 @@ const mock_prediction_export = () => {
         `application/json`,
       ),
     )
-    expect(prediction_from_json(download.mock.calls[0][0])).toEqual({ ...prediction, run_id })
+    const [json] = download.mock.calls[0]
+    assert(typeof json === `string`)
+    expect(prediction_from_json(json)).toEqual({ ...prediction, run_id })
   }
 }
 

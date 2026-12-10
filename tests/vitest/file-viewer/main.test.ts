@@ -45,11 +45,6 @@ vi.mock('svelte', async (import_original) => ({
   mount: vi.fn(() => ({})),
 }))
 
-declare global {
-  // download function added by VSCode integration, typed as the shared contract it overrides
-  var download: (content: DownloadData, filename: string, contentType: string) => void
-}
-
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
@@ -1025,7 +1020,9 @@ describe(`LARGE_FILE markers`, () => {
 })
 
 describe(`VSCode Download Integration`, () => {
-  // Fresh module graph (drops the cached vscode_api), stubbed API, download override installed
+  // Fresh module graph (drops the cached vscode_api), stubbed API, download handler set. The
+  // reset graph has its own svelte-widgets, so `download` comes from that one.
+  let download: (data: DownloadData, filename: string, type: string) => void
   const init_download = async () => {
     vi.resetModules()
     const mock_post_message = vi.fn()
@@ -1035,13 +1032,16 @@ describe(`VSCode Download Integration`, () => {
       getState: vi.fn(),
     }))
     const { setup_vscode_download } = await import(`#lib/file-viewer/main.ts`)
-    setup_vscode_download()
+    const dispose = setup_vscode_download()
+    assert(dispose, `no download handler without the VS Code API`)
+    onTestFinished(dispose)
+    ;({ download } = await import(`svelte-widgets/browser`))
     return mock_post_message
   }
 
-  test(`sets up global download override when VSCode API is available`, async () => {
+  test(`routes downloads to the host's save dialog when the VS Code API is available`, async () => {
     const mock_post_message = await init_download()
-    globalThis.download(`test content`, `test.json`, `application/json`)
+    download(`test content`, `test.json`, `application/json`)
     expect(mock_post_message).toHaveBeenCalledWith({
       command: `saveAs`,
       content: `test content`,
@@ -1061,7 +1061,7 @@ describe(`VSCode Download Integration`, () => {
     ],
   ])(`saves %s as raw bytes`, async (_case, make_data) => {
     const mock_post_message = await init_download()
-    globalThis.download(make_data(), `structure.stl`, `model/stl`)
+    download(make_data(), `structure.stl`, `model/stl`)
     await vi.waitFor(() => expect(mock_post_message).toHaveBeenCalledOnce())
     const [{ content, ...message }] = mock_post_message.mock.calls[0]
     expect(message).toEqual({ command: `saveAs`, filename: `structure.stl` })
@@ -1071,14 +1071,14 @@ describe(`VSCode Download Integration`, () => {
 
   test.each([``, `   `])(`rejects invalid filename: "%s"`, async (filename) => {
     const mock_post_message = await init_download()
-    globalThis.download(`test content`, filename, `application/json`)
+    download(`test content`, filename, `application/json`)
     expect(mock_post_message).not.toHaveBeenCalled()
   })
 
   test(`reports binary data it cannot read`, async () => {
     const mock_post_message = await init_download()
     vi.spyOn(Blob.prototype, `arrayBuffer`).mockRejectedValueOnce(new Error(`unreadable`))
-    globalThis.download(new Blob([`data`]), `test.png`, `image/png`)
+    download(new Blob([`data`]), `test.png`, `image/png`)
     await vi.waitFor(() =>
       expect(mock_post_message).toHaveBeenCalledExactlyOnceWith({
         command: `error`,
@@ -1092,7 +1092,7 @@ describe(`VSCode Download Integration`, () => {
     mock_post_message.mockImplementationOnce(() => {
       throw new Error(`Network error`)
     })
-    globalThis.download(`test content`, `test.json`, `application/json`)
+    download(`test content`, `test.json`, `application/json`)
     expect(mock_post_message).toHaveBeenCalledWith({
       command: `error`,
       text: `Download failed: Error: Network error`,

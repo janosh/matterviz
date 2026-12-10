@@ -9,7 +9,8 @@ import { export_figure } from 'svelte-widgets/figure-export'
 import { plot_color } from '#lib/colors/index.ts'
 import { interpolateBlues, interpolateReds, interpolateViridis } from 'd3-scale-chromatic'
 import { createRawSnippet, mount, tick, unmount, type ComponentProps } from 'svelte'
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import { set_download_handler } from 'svelte-widgets/browser'
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   bind_props,
   CANVAS_NOOP_METHODS,
@@ -732,7 +733,7 @@ describe(`BinnedScatterPlot`, () => {
     async (_desc, extra, labels) => {
       mock_canvas_context()
       const save = vi.fn()
-      vi.stubGlobal(`download`, save)
+      onTestFinished(set_download_handler(save))
       const series = [`A`, `B`].map((label, idx) => ({
         label,
         x: [0.1 + idx * 0.5, 0.15 + idx * 0.5, 0.9],
@@ -761,7 +762,6 @@ describe(`BinnedScatterPlot`, () => {
         cells.map(() => header),
       )
       expect(records.map((record) => Object.values(record).map(String))).toEqual(cells)
-      vi.unstubAllGlobals()
     },
   )
 

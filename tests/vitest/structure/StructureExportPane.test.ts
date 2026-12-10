@@ -14,6 +14,7 @@ import * as video from '#lib/scene/video.ts'
 import { mount, tick, type ComponentProps } from 'svelte'
 import { fromStore, writable } from 'svelte/store'
 import { type WebGPURenderer, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu'
+import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { doc_query, mock_canvas_context, set_input } from '../setup.ts'
 import { simple_structure } from '../test-fixtures.ts'
@@ -27,7 +28,7 @@ const mount_pane = (props: ComponentProps<typeof StructureExportPane>) =>
 // Saves reach `download`'s global hook (the one VS Code webviews install), also from inside
 // svelte-widgets' FileExportState, which a module mock of svelte-widgets/browser can't reach
 const download = vi.fn()
-beforeEach(() => vi.stubGlobal(`download`, download))
+beforeEach(() => set_download_handler(download))
 afterEach(() => void vi.unstubAllGlobals())
 
 // what each mocked serializer returns

@@ -5,7 +5,8 @@ import type { BrillouinZoneData, BZOrder } from '#lib/brillouin/types.ts'
 import { cross_3d, dot, type Matrix3x3, reciprocal_lattice, subtract } from '#lib/math.ts'
 import type * as symmetry from '#lib/symmetry/analyze.ts'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { set_download_handler } from 'svelte-widgets/browser'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   click_export,
   create_drop_event,
@@ -556,7 +557,7 @@ test(`Escape closes the open info pane`, async () => {
 
 test(`export pane saves the zone geometry as JSON named by its order`, async () => {
   const save = vi.fn()
-  vi.stubGlobal(`download`, save)
+  onTestFinished(set_download_handler(save))
   mount_zone({ structure: cubic })
   await vi.waitFor(() => expect(document.querySelector(`.bz-export-toggle`)).not.toBeNull())
   expect(await click_export(`JSON`)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
@@ -571,7 +572,6 @@ test(`export pane saves the zone geometry as JSON named by its order`, async () 
     `edges`,
     `reciprocal_lattice`,
   ])
-  vi.unstubAllGlobals()
 })
 
 // The default high-symmetry path needs symmetry only while no band k_path is given; its
