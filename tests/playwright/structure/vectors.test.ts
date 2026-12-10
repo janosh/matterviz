@@ -70,14 +70,8 @@ test.describe(`Site Vectors`, { tag: `@webgl` }, () => {
       await expect(pane_div.getByRole(`region`, { name: /site vectors/i })).toBeVisible()
       await expect(row(pane_div, `vector_config:force`)).toBeVisible()
       await expect(row(pane_div, `vector_scale`)).toBeVisible()
-      await expect(row(pane_div, `vector_scale_mode`)).toBeVisible()
       await expect(row(pane_div, `vector_origin_gap`)).toHaveCount(0)
       await expect(pane_div.locator(`[data-key^="vector_scale:"]`)).toHaveCount(0)
-
-      const scale_mode = row(pane_div, `vector_scale_mode`).locator(`select`)
-      await expect(scale_mode).toHaveValue(`auto`)
-      await expect_canvas_changed_by(canvas, () => scale_mode.selectOption(`absolute`))
-      await expect(scale_mode).toHaveValue(`absolute`)
     })
 
     await test.step(`multi vector keys: per-key layer toggles and scale sliders`, async () => {

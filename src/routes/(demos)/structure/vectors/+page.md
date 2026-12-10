@@ -8,7 +8,7 @@ Structures can carry per-site vector data in their `properties` dict. Recognized
 
 ## Scale Modes
 
-`vector_scale_mode` controls how arrow lengths and `magnitude` colors scale across structures or frames: `auto` (default) normalizes against `vector_max_magnitude` when provided (such as the global peak in `Trajectory` and `NebViewer`) and falls back to the current frame's max on standalone structures; `frame` always auto-scales each frame to its own max; `absolute` skips auto-scaling so lengths equal `|v| * vector_scale` (while still normalizing `magnitude` colors by `vector_max_magnitude` or the frame max). Set `vector_normalize` to draw uniform-length unit arrows.
+Arrows scale so the longest one spans `1.8 * vector_scale` characteristic atom spacings. `Trajectory` and `NebViewer` pass `vector_max_magnitudes` (the run's largest `force_max`, or each key's max over all NEB images), so arrows keep one scale across frames and shrink as a relaxation converges. Set `vector_scale_mode: 'frame'` to fit each frame to its own largest vector instead, or `vector_normalize` for unit-length arrows.
 
 ```svelte example
 <script lang="ts">

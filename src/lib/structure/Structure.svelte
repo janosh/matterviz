@@ -165,7 +165,7 @@
       ...structuredClone(DEFAULTS.structure),
       show_cell_vectors: undefined,
     }),
-    vector_max_magnitude = undefined,
+    vector_max_magnitudes = undefined,
     active_pane = $bindable(null),
     pinned_panes = new SvelteSet<StructurePane>(),
     multi_view = $bindable(false),
@@ -273,9 +273,10 @@
     // `camera_position` unset fits the structure; any tuple, [0, 0, 0] included, is an explicit
     // position. Reset it to undefined to request a fresh fit.
     scene_props?: StructureSettings
-    // Reference peak magnitude used by `vector_scale_mode` (`'auto'` / `'absolute'`) to keep
-    // arrow scaling and magnitude coloring consistent across trajectory frames.
-    vector_max_magnitude?: number
+    // Series-wide max magnitude per vector key (e.g. { force: 0.8 }), set by Trajectory and
+    // NebViewer so arrows keep one scale across frames unless scene_props.vector_scale_mode
+    // is 'frame'
+    vector_max_magnitudes?: Readonly<Record<string, number>>
     // The focused floating pane. Pinned ones stay open beside it, unaffected by its changes.
     active_pane?: StructurePane | null
     // Panes the user pinned open; an owner passes its own set to read or clear them
@@ -1171,8 +1172,8 @@
     get scene_children() {
       return scene_children
     },
-    get vector_max_magnitude() {
-      return scene_props.vector_max_magnitude ?? vector_max_magnitude
+    get vector_max_magnitudes() {
+      return scene_props.vector_scale_mode === `frame` ? undefined : vector_max_magnitudes
     },
   }
   // Scene inputs that follow the displayed frame (tool_trail_positions too, as it reads the
@@ -1702,6 +1703,7 @@
                 bind:controls_open={() => is_pane_open(`controls`), pane_setter(`controls`)}
                 pin={pin_of(`controls`)}
                 {scene_props}
+                vector_series_keys={Object.keys(vector_max_magnitudes ?? {})}
                 bind:host_trail_shown={
                   () => host_trail_shown,
                   (shown) =>

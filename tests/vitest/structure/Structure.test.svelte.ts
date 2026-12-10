@@ -49,6 +49,7 @@ import * as export_funcs from '#lib/structure/export.ts'
 import StructureOwnerHarness from './StructureOwnerHarness.svelte'
 import StructureViewport from '#lib/structure/StructureViewport.svelte'
 import type StructureScene from '#lib/structure/StructureScene.svelte'
+import type { VectorScaleMode } from '#lib/settings.ts'
 import { structures } from '#site/structures.ts'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
 import { set_download_handler, type DownloadHandler } from 'svelte-widgets/browser'
@@ -286,6 +287,17 @@ test(`loads strings, URLs and dropped files; caller-owned structures skip fetchi
 // must not depend on it (see shared_viewport_props), while the frame-varying inputs, which
 // travel as props of their own, still arrive, and unset trail styling falls back to scene_props.
 // Coordination colors follow the frame too, so they must not reach the bundle either.
+// Series maxima from Trajectory/NebViewer reach the scene unless the user picks per-frame
+test(`vector_scale_mode frame withholds series vector maxima from the scene`, async () => {
+  mock_gpu()
+  const scene_props = $state<{ vector_scale_mode?: VectorScaleMode }>({})
+  await mount_settled({ structure, scene_props, vector_max_magnitudes: { force: 2 } })
+  expect(scene_stub.props?.vector_max_magnitudes).toEqual({ force: 2 })
+  scene_props.vector_scale_mode = `frame`
+  await tick()
+  expect(scene_stub.props?.vector_max_magnitudes).toBeUndefined()
+})
+
 test(`a new frame leaves the shared viewport bundle alone`, async () => {
   mock_gpu()
   let bundle_reads = 0

@@ -446,6 +446,7 @@ describe(`StructureControls schema rows`, () => {
     )
     const target = await mount_bound_controls(state, {
       structure: vector_structure,
+      vector_series_keys: [`force`],
       displacement_summary: { rmsd: 0.1, max_displacement: 0.2, error: null },
     })
     // oxfmt-ignore
@@ -546,13 +547,9 @@ describe(`StructureControls schema rows`, () => {
       HTMLSelectElement,
     )
     expect(scale_select.value).toBe(`auto`)
-    expect([...scale_select.options].map((option) => option.value)).toEqual([
-      `auto`,
-      `frame`,
-      `absolute`,
-    ])
-    await choose(`vector_scale_mode`, `absolute`)
-    expect(state.scene_props.vector_scale_mode).toBe(`absolute`)
+    expect([...scale_select.options].map((option) => option.value)).toEqual([`auto`, `frame`])
+    await choose(`vector_scale_mode`, `frame`)
+    expect(state.scene_props.vector_scale_mode).toBe(`frame`)
   })
 
   // the thermal-ellipsoid rows only show for a structure with ADPs (CIF _atom_site_aniso_*),
@@ -1369,7 +1366,10 @@ describe(`StructureControls reactive props`, () => {
       ...Object.fromEntries(spin_keys.map((key) => [key, [0, 0.1, 0]])),
     })
     const state = scene_state({})
-    const target = await mount_bound_controls(state, { structure })
+    const target = await mount_bound_controls(state, {
+      structure,
+      vector_series_keys: [`velocity`],
+    })
     const row_keys = (prefix: string) =>
       [...target.querySelectorAll(`[data-key^="${prefix}:"]`)].map((row) =>
         row.getAttribute(`data-key`),
@@ -1377,6 +1377,8 @@ describe(`StructureControls reactive props`, () => {
     expect(row_keys(`vector_config`)).toEqual(
       [`force`, `spin_norm`, `spin`].map((category) => `vector_config:${category}`),
     )
+    // series-wide maxima only for a key this structure lacks: the scale mode would do nothing
+    expect(target.querySelector(`[data-key="vector_scale_mode"]`)).toBeNull()
     doc_query<HTMLInputElement>(
       `[data-key="vector_config:spin"] input[type="checkbox"]`,
     ).click()

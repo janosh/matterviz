@@ -598,11 +598,10 @@
         "matterviz.structure.vector_scale_mode": {
           "type": "string",
           "default": "auto",
-          "description": "How site vector arrow lengths and magnitude colors are scaled. auto = auto-scale to a shared reference peak (e.g. trajectory-wide max) when available, else the current frame's max. frame = auto-scale each frame independently to its own max. absolute = draw lengths directly as |vec| × vector_scale (Å per data unit) without auto-scaling.",
+          "description": "Reference magnitude for site vector arrow lengths and magnitude colors in trajectories and reaction paths. auto = the largest magnitude across all frames where known (a trajectory's force_max, every NEB image), so arrows shrink as forces converge; other vector keys scale per frame. frame = each frame's own largest magnitude, e.g. to see the residual forces of a converged frame.",
           "enum": [
             "auto",
-            "frame",
-            "absolute"
+            "frame"
           ]
         },
         "matterviz.structure.vector_color": {

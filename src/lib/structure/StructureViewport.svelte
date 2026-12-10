@@ -47,7 +47,7 @@
     | `bonding_options`
     | `bonding_strategy`
     | `scene_children`
-    | `vector_max_magnitude`
+    | `vector_max_magnitudes`
 
   // Self-heal a lost GPU device (driver reset, resource pressure): unlike WebGL there is no
   // "restored" event, so recovery means remounting the <Canvas> for a fresh renderer.
@@ -548,7 +548,7 @@
         bonding_options={scene_input(`bonding_options`)}
         bonding_strategy={scene_input(`bonding_strategy`)}
         scene_children={scene_input(`scene_children`)}
-        vector_max_magnitude={scene_input(`vector_max_magnitude`)}
+        vector_max_magnitudes={scene_input(`vector_max_magnitudes`)}
         auto_rotate={in_grid ? 0 : scene_props.auto_rotate}
         symmetry_elements={session.shows_input_frame ? scene_props.symmetry_elements : []}
         lattice_planes={session.shows_input_frame ? scene_props.lattice_planes : []}

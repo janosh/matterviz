@@ -86,6 +86,7 @@
   let {
     controls_open = $bindable(false),
     scene_props,
+    vector_series_keys = [],
     show_image_atoms = $bindable(DEFAULTS.structure.show_image_atoms),
     image_atom_completion = $bindable(DEFAULTS.structure.image_atom_completion),
     keep_molecules_whole = $bindable(DEFAULTS.structure.keep_molecules_whole),
@@ -124,6 +125,7 @@
     // A reactive ($state) object: controls edit it in place, so the viewer and any parent
     // holding it see each change without a binding or a fresh copy per edit
     scene_props: StructureSettings
+    vector_series_keys?: readonly string[] // keys with series-wide maxima from the host
     trajectory_position_stream?: TrajectoryPositionStream | null
     show_image_atoms?: boolean
     image_atom_completion?: ImageAtomCompletion
@@ -491,7 +493,10 @@
   ]
   const vector_rows: Row[] = [
     row(`vector_scale`, `Global scale`, 0.001),
-    row(`vector_scale_mode`, `Scale mode`),
+    {
+      ...row(`vector_scale_mode`, `Scale to`),
+      when: () => available_vector_keys.some((key) => vector_series_keys.includes(key)),
+    },
     row(`vector_normalize`, `Normalize`),
     row(`vector_uniform_thickness`, `Uniform width`),
     row(`vector_color_mode`, `Color by`),

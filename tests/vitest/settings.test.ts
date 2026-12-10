@@ -55,8 +55,6 @@ describe(`Settings`, () => {
   test.each([
     [`enum member`, struct_cfg.show_bonds, `never`, true],
     [`off-enum string`, struct_cfg.show_bonds, `sometimes`, false],
-    [`vector_scale_mode enum`, struct_cfg.vector_scale_mode, `absolute`, true],
-    [`off-enum vector_scale_mode`, struct_cfg.vector_scale_mode, `bogus`, false],
     [`number in range`, struct_cfg.atom_radius, 1.5, true],
     [`number above maximum`, struct_cfg.atom_radius, 99, false],
     [`non-finite number`, struct_cfg.atom_radius, NaN, false],
@@ -634,7 +632,6 @@ describe(`Structure viewer state serialization`, () => {
       const state = create_structure_view_state({
         scene_props: {
           atom_radius: 1.25,
-          vector_scale_mode: `absolute` as const,
           show_cell_vectors,
           camera_projection: `perspective`,
           vector_configs: { force: { visible: false } },
@@ -667,7 +664,6 @@ describe(`Structure viewer state serialization`, () => {
           background_opacity: 0.4,
           structure: {
             atom_radius: 1.25,
-            vector_scale_mode: `absolute`,
             camera_projection: `perspective`,
             cell_edge_opacity: 0.8,
             depth_cue: 0.35,
@@ -708,7 +704,6 @@ describe(`Structure viewer state serialization`, () => {
           structure: {
             atom_radius: 99,
             show_atoms: `yes`,
-            vector_scale_mode: `bogus`,
             camera_projection: `fisheye`,
             depth_cue: 1.5,
             rotation: [0, `bad`, 0],
@@ -733,7 +728,6 @@ describe(`Structure viewer state serialization`, () => {
       structure: {
         atom_radius: DEFAULTS.structure.atom_radius,
         show_atoms: DEFAULTS.structure.show_atoms,
-        vector_scale_mode: DEFAULTS.structure.vector_scale_mode,
         camera_projection: DEFAULTS.structure.camera_projection,
         depth_cue: DEFAULTS.structure.depth_cue,
         rotation: DEFAULTS.structure.rotation,

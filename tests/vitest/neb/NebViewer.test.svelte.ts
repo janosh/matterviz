@@ -684,34 +684,26 @@ describe(`NebViewer`, () => {
     },
   )
 
-  test(`passes path-wide vector_max_magnitude to Structure unless frame mode is selected`, async () => {
+  test(`passes path-wide vector maxima per key to Structure`, async () => {
     type StructProps = ComponentProps<typeof structure_index.Structure>
     const spy = vi.spyOn(
       structure_index as unknown as { Structure: Component<StructProps> },
       `Structure`,
     )
-    const last_struct_props = (): Partial<StructProps> => spy.mock.lastCall?.[1] ?? {}
-    const make_neb_path = (mags: number[]) =>
-      mags.map((mag, idx) => ({
-        ...direct_path.images[idx],
-        structure: {
-          ...direct_path.images[idx].structure,
-          sites: direct_path.images[idx].structure.sites.map((site, site_idx) => ({
-            ...site,
-            properties: { force: [site_idx === 0 ? mag : 0, 0, 0] },
-          })),
-        },
+    // forces peak at image 1, magmoms at image 2: each key keeps its own path max
+    const paths = [
+      [0.2, 1],
+      [1.5, 0],
+      [0.1, 3],
+    ].map(([force, magmom], idx) => {
+      const image = direct_path.images[idx]
+      const sites = image.structure.sites.map((site, site_idx) => ({
+        ...site,
+        properties: site_idx === 0 ? { force: [force, 0, 0], magmom: [0, 0, -magmom] } : {},
       }))
-
-    const props = $state<ComponentProps<typeof NebViewer>>({
-      paths: make_neb_path([0.2, 1.5, 0.1]),
-      active_image_idx: 2,
+      return { ...image, structure: { ...image.structure, sites } }
     })
-    await mount_viewer(props)
-    expect(last_struct_props()?.vector_max_magnitude).toBeCloseTo(1.5)
-
-    props.structure_props = { scene_props: { vector_scale_mode: `frame` } }
-    await tick()
-    expect(last_struct_props()?.vector_max_magnitude).toBeUndefined()
+    await mount_viewer({ paths, active_image_idx: 2 })
+    expect(spy.mock.lastCall?.[1].vector_max_magnitudes).toEqual({ force: 1.5, magmom: 3 })
   })
 })

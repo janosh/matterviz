@@ -180,9 +180,9 @@ const hierarchy_drive = (keys: string): DrivenProp[] => [
 // as top-level Structure props
 const scene_pick_keys = words(`atom_radius show_atoms same_size_atoms show_bonds bond_thickness
   bond_color bond_color_mode bond_color_scale bonding_strategy vector_configs vector_scale
-  vector_scale_mode vector_max_magnitude vector_color vector_normalize vector_uniform_thickness
-  vector_origin_gap show_site_labels show_site_indices cell_edge_opacity cell_surface_opacity
-  cell_edge_color cell_surface_color cell_edge_width show_cell_vectors`)
+  vector_scale_mode vector_color vector_normalize vector_uniform_thickness vector_origin_gap
+  show_site_labels show_site_indices cell_edge_opacity cell_surface_opacity cell_edge_color
+  cell_surface_color cell_edge_width show_cell_vectors`)
 // All scene traits (deps for the reactive scene_props derived prop); auto_rotate and gizmo
 // are defaulted in get_scene_props rather than picked verbatim.
 const scene_prop_keys = [...scene_pick_keys, `auto_rotate`, `gizmo`]

@@ -52,11 +52,10 @@ class StructureTraits(tl.HasTraits):
     structure_string = optional_trait(tl.Union, trait_types=[tl.Unicode(), tl.Dict()])
     vector_color = optional_trait(tl.Unicode)
     vector_configs = optional_trait(tl.Dict)
-    vector_max_magnitude = optional_trait(tl.Float)
     vector_normalize = optional_trait(tl.Bool)
     vector_origin_gap = optional_trait(tl.Float)
     vector_scale = optional_trait(tl.Float)
-    vector_scale_mode = optional_trait(tl.CaselessStrEnum, values=['absolute', 'auto', 'frame'])
+    vector_scale_mode = optional_trait(tl.CaselessStrEnum, values=['auto', 'frame'])
     vector_uniform_thickness = optional_trait(tl.Bool)
     volumetric_data = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
 
@@ -104,11 +103,10 @@ class TrajectoryTraits(tl.HasTraits):
     trajectory = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
     vector_color = optional_trait(tl.Unicode)
     vector_configs = optional_trait(tl.Dict)
-    vector_max_magnitude = optional_trait(tl.Float)
     vector_normalize = optional_trait(tl.Bool)
     vector_origin_gap = optional_trait(tl.Float)
     vector_scale = optional_trait(tl.Float)
-    vector_scale_mode = optional_trait(tl.CaselessStrEnum, values=['absolute', 'auto', 'frame'])
+    vector_scale_mode = optional_trait(tl.CaselessStrEnum, values=['auto', 'frame'])
     vector_uniform_thickness = optional_trait(tl.Bool)
 
 

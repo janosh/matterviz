@@ -9,7 +9,7 @@ import {
 import { characteristic_atom_spacing } from './density.ts'
 import type { Vec3 } from '#lib/math.ts'
 import { EPS, is_finite_vec3, normalize_vec, compute_in_plane_basis } from '#lib/math.ts'
-import type { VectorLayerConfig, VectorScaleMode } from '#lib/settings.ts'
+import type { VectorLayerConfig } from '#lib/settings.ts'
 import type { AnyStructure, Site } from './index.ts'
 
 // Recognized prefixes for per-site vector data (force, magnetic moment, spin, velocity).
@@ -156,8 +156,10 @@ export function vector_reader(
   }
 }
 
-// Compute once in the worker; color, visibility and normalization stay viewer settings.
-export function compute_display_metrics(structure: AnyStructure): DisplayMetrics {
+// Per-site magnitudes and their max for every vector key (NaN where a site has none)
+export function compute_vector_magnitudes(
+  structure: AnyStructure,
+): DisplayMetrics[`vector_magnitudes`] {
   const count = site_count(structure)
   const vector_magnitudes: DisplayMetrics[`vector_magnitudes`] = {}
   for (const key of get_structure_vector_keys(structure)) {
@@ -174,18 +176,22 @@ export function compute_display_metrics(structure: AnyStructure): DisplayMetrics
     }
     vector_magnitudes[key] = { values, max }
   }
-  return {
-    vector_magnitudes,
-    characteristic_atom_spacing: characteristic_atom_spacing(structure),
-  }
+  return vector_magnitudes
 }
+
+// Compute once in the worker; color, visibility and normalization stay viewer settings.
+export const compute_display_metrics = (structure: AnyStructure): DisplayMetrics => ({
+  vector_magnitudes: compute_vector_magnitudes(structure),
+  characteristic_atom_spacing: characteristic_atom_spacing(structure),
+})
 
 export type VectorGeometrySettings = {
   vector_configs: Record<string, Pick<VectorLayerConfig, 'visible' | 'scale'>>
   vector_normalize: boolean
   vector_scale: number
-  vector_scale_mode?: VectorScaleMode
-  vector_max_magnitude?: number
+  // Series-wide (trajectory, reaction path) max magnitude per vector key: a floor on the
+  // frame's own max for visible keys, so arrow lengths and magnitude colors keep one scale
+  vector_max_magnitudes?: Readonly<Record<string, number>>
   vector_uniform_thickness: boolean
   vector_shaft_radius: number
   vector_arrow_head_radius: number
@@ -210,37 +216,6 @@ export type PreparedVectorGeometry = {
   }[]
 }
 
-const normalize_max_magnitude = (value: number | undefined): number | undefined =>
-  typeof value === `number` && Number.isFinite(value) && value > 0 ? value : undefined
-
-// Compute the peak vector magnitude across visible/requested keys on a structure.
-export function max_structure_vector_magnitude(
-  structure: AnyStructure | null | undefined,
-  keys?: readonly string[],
-): number {
-  if (!structure) return 0
-  const target_keys = keys ?? get_structure_vector_keys(structure)
-  if (target_keys.length === 0) return 0
-  const columns = numeric_sites.get(structure)
-  const count = site_count(structure)
-  let max = 0
-  for (const key of target_keys) {
-    const cached = columns?.display_metrics?.vector_magnitudes[key]
-    if (cached) {
-      max = Math.max(max, cached.max)
-      continue
-    }
-    const read = vector_reader(structure, key)
-    if (!read) continue
-    for (let idx = 0; idx < count; idx++) {
-      const vector = read(idx)
-      if (!vector) continue
-      max = Math.max(max, Math.hypot(vector[0], vector[1], vector[2]))
-    }
-  }
-  return max
-}
-
 // Compare only geometry inputs: colors may change without rebuilding placements.
 export function same_vector_geometry(
   left: VectorGeometrySettings,
@@ -255,17 +230,10 @@ export function same_vector_geometry(
     `vector_arrow_head_length`,
   ] as const)
     if (!Object.is(left[key], right[key])) return false
-  const left_mode = left.vector_scale_mode ?? `auto`
-  const right_mode = right.vector_scale_mode ?? `auto`
-  if (left_mode !== right_mode) return false
-  if (
-    left_mode !== `frame` &&
-    !Object.is(
-      normalize_max_magnitude(left.vector_max_magnitude),
-      normalize_max_magnitude(right.vector_max_magnitude),
-    )
-  )
-    return false
+  const left_maxima = left.vector_max_magnitudes ?? {}
+  const right_maxima = right.vector_max_magnitudes ?? {}
+  for (const key of new Set([...Object.keys(left_maxima), ...Object.keys(right_maxima)]))
+    if (!Object.is(left_maxima[key], right_maxima[key])) return false
   const keys = new Set([
     ...Object.keys(left.vector_configs),
     ...Object.keys(right.vector_configs),
@@ -294,8 +262,7 @@ export function prepare_vector_geometry(
     vector_configs,
     vector_normalize,
     vector_scale,
-    vector_scale_mode = `auto`,
-    vector_max_magnitude,
+    vector_max_magnitudes,
     vector_uniform_thickness,
     vector_shaft_radius,
     vector_arrow_head_radius,
@@ -328,27 +295,19 @@ export function prepare_vector_geometry(
     source.magnitude = source.cached ? source.cached.values[idx] : Math.hypot(...vector)
     return true
   }
-  const override_max =
-    vector_scale_mode === `frame` ? undefined : normalize_max_magnitude(vector_max_magnitude)
-  let max_magnitude = override_max ?? 0
-  if (override_max === undefined) {
-    for (const source of sources) {
-      if (source.cached && nothing_hidden) {
-        max_magnitude = Math.max(max_magnitude, source.cached.max)
-      } else {
-        for (let idx = 0; idx < count; idx++)
-          if (site_visible(idx) && read_vector(source, idx))
-            max_magnitude = Math.max(max_magnitude, source.magnitude)
-      }
+  let max_magnitude = 0
+  for (const source of sources) {
+    max_magnitude = Math.max(max_magnitude, vector_max_magnitudes?.[source.key] ?? 0)
+    if (source.cached && nothing_hidden) {
+      max_magnitude = Math.max(max_magnitude, source.cached.max)
+    } else {
+      for (let idx = 0; idx < count; idx++)
+        if (site_visible(idx) && read_vector(source, idx))
+          max_magnitude = Math.max(max_magnitude, source.magnitude)
     }
   }
   const effective_max = vector_normalize ? 1 : max_magnitude
-  const auto_scale =
-    vector_scale_mode === `absolute`
-      ? 1
-      : effective_max > 1e-10
-        ? (spacing * 1.8) / effective_max
-        : 1
+  const auto_scale = effective_max > 1e-10 ? (spacing * 1.8) / effective_max : 1
   const global_scale = auto_scale * vector_scale
   const uniform_size = (size: number): number =>
     vector_uniform_thickness ? resolve_arrow_size(size, spacing) : size
@@ -437,8 +396,7 @@ export function prepare_vector_geometry(
       ),
       vector_normalize,
       vector_scale,
-      vector_scale_mode,
-      ...(override_max !== undefined && { vector_max_magnitude: override_max }),
+      vector_max_magnitudes,
       vector_uniform_thickness,
       vector_shaft_radius,
       vector_arrow_head_radius,
