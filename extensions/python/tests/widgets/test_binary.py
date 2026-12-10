@@ -334,6 +334,11 @@ def test_binary_trajectory_describe_and_numpy_metadata() -> None:
     np.testing.assert_array_equal(
         decode_envelope(boxed_traj)["lattice"], _FE2["lattice"]["matrix"]
     )
+    # boxed beside unboxed: JSON keeps the one cell rather than drop it for all frames
+    unboxed = {key: val for key, val in _FE2.items() if key != "lattice"}
+    mixed = TrajectoryWidget(trajectory=[boxed, unboxed]).trajectory
+    has_cell = ["lattice" in frame["structure"] for frame in mixed["frames"]]
+    assert has_cell == [True, False]
     assert json.dumps(traj["metadata"]) == '{"T": 300.0, "arr": [0, 1]}'
     no_positions = {"format": BINARY_FORMAT, "kind": "trajectory", "arrays": {}}
     with pytest.raises(ValueError, match=r"lacks arrays \['numbers', 'positions'\]"):

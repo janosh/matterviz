@@ -395,8 +395,8 @@ def trajectory_to_envelope(
 ) -> dict[str, Any] | None:
     """Binary envelope of trajectory frames (structure dict and properties pairs from
     ``frame_input``), or None for data only JSON holds: no frames, sites
-    ``_site_arrays`` rejects or species, order or periodicity changing across frames
-    (and what ``stacked_envelope`` rejects).
+    ``_site_arrays`` rejects, species, order or periodicity changing across frames, a
+    cell on only some frames (and what ``stacked_envelope`` rejects).
     """
     site_arrays = _all_or_none([_site_arrays(struct) for struct, _ in frames])
     if site_arrays is None:
@@ -407,9 +407,13 @@ def trajectory_to_envelope(
         arrays["numbers"] != numbers or arrays["pbc"] != pbc for arrays in site_arrays
     ):
         return None
-    # boxed molecules (pbc all False) keep their cell, as their structure dicts do
-    matrices = _all_or_none([arrays["matrix"] for arrays in site_arrays])
-    cells = None if matrices is None else np.array(matrices, dtype=float)
+    # boxed molecules (pbc all False) keep their cell, as their structure dicts do;
+    # boxed and unboxed frames mixed have no one cell array, so JSON keeps each one's
+    matrices = [arrays["matrix"] for arrays in site_arrays]
+    present = [matrix for matrix in matrices if matrix is not None]
+    if 0 < len(present) < len(matrices):
+        return None
+    cells = np.array(present, dtype=float) if present else None
     return stacked_envelope(
         numbers,
         pbc,
