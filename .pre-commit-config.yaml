@@ -46,8 +46,23 @@ repos:
         files: ^src/lib/element/data\.(json\.gz|schema\.json)$
         pass_filenames: false
 
+  - repo: local
+    hooks:
+      - id: ty
+        name: ty check
+        # Whole projects, not the staged files, since a type error can surface in an unchanged
+        # importer. The package checks under its own pyproject's [tool.ty] config; scripts and
+        # fixtures elsewhere under defaults. ty resolves imports in the uvx env it runs from
+        # (pinned, with the package's test extras and the scripts' mp_api, h5py and requests),
+        # not an active venv, so every machine and CI check against the same deps. uv caches
+        # that env, so later runs take ~1 s.
+        entry: bash -c 'ty=(env -u VIRTUAL_ENV uvx -q --python 3.12 --from ty==1.3.0 --with-editable "./extensions/python[test]" --with mp-api --with h5py --with requests ty); "${ty[@]}" check --project extensions/python && "${ty[@]}" check --exclude extensions/python'
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false
+
   # the Python package (extensions/python) lints and formats with its own pyproject's ruff
-  # config; ty and pytest run in CI's Python job, which installs the package's extras
+  # config; pytest runs in CI's Python job, which installs the package's extras
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
     hooks:
@@ -75,12 +90,12 @@ repos:
           - 'te,nd,ges,curvelinear,conect,trough,skelton,cna,mater,afterall,coo,ser,teh,fpr,mape,abou,nam'
           - --check-filenames
 
-  - repo: https://github.com/igorshubovych/markdownlint-cli
-    rev: v0.50.1
+  - repo: https://github.com/rvben/rumdl-pre-commit
+    rev: v0.4.1
     hooks:
-      - id: markdownlint
+      - id: rumdl-check
         # MD013 (line length): prose is never hard-wrapped, one line per paragraph
         # MD033 (inline HTML): docs pages embed Svelte components and HTML
         # MD041 (first line h1): mdsvex pages open with <script> or an example fence
-        args: [--disable, MD013, MD033, MD041, '--']
+        args: [--disable, 'MD013,MD033,MD041']
         exclude: changelog\.md$

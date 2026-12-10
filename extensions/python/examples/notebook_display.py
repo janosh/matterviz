@@ -13,7 +13,6 @@ and other notebook environments. Simply import matterviz and use pymatgen object
 # ]
 # ///
 
-# ruff: noqa: B018
 import json
 
 from ase.build import bulk
@@ -23,7 +22,7 @@ from pymatgen.core import Lattice, Structure
 from pymatgen.phonon.bandstructure import PhononBandStructureSymmLine
 from pymatgen.phonon.dos import PhononDos
 
-import matterviz  # noqa: F401  # importing in a kernel enables auto-display
+import matterviz  # ruff: ignore[unused-import]  # importing in a kernel enables auto-display
 from matterviz.data import TEST_FILES
 from matterviz.phonons import PhononDBDoc
 

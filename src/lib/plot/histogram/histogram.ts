@@ -200,14 +200,13 @@ export function log_safe_range(axis: Pick<AxisConfig, `range` | `scale_type`>): 
   return [drop_non_positive(lower), drop_non_positive(upper)]
 }
 
-// NumPy's `'auto'` bin count (np.histogram_bin_edges(values, 'auto')): the narrower of
-// Freedman-Diaconis, floored at half the sqrt rule's width (so at most 2 sqrt(n) bins), and
-// Sturges, from the pooled columns in the axis' bin space (a log axis bins by decade), spread
-// over the pinned range where set, else the data's span (NumPy's `range=`). Samples outside the
-// range, non-finite or (on log) non-positive ones are left out; weights are ignored, as in
-// NumPy. One bin without spread. Unlike NumPy, capped at MAX_AUTO_BINS: a range pinned far
-// wider than the data would otherwise ask for millions of bars. Only the count is NumPy's: the
-// bins spread over the plotted (padded, niced) domain, so edges differ.
+// NumPy's `'auto'` bin count (np.histogram_bin_edges(values, 'auto', range)): the narrower of
+// Freedman-Diaconis, floored at half the sqrt rule's width, and Sturges, over the pooled columns
+// in the axis' bin space (log bins by decade), spread over the pinned range, else the data's
+// span. Out-of-range, non-finite and (on log) non-positive samples are left out, and weights
+// ignored, as in NumPy. One bin without spread. Unlike NumPy, capped at MAX_AUTO_BINS: a range pinned
+// far wider than the data would otherwise ask for millions of bars. Only the count is NumPy's:
+// the bins spread over the plotted (padded, niced) domain.
 const MAX_AUTO_BINS = 10_000
 export function auto_bin_count(
   columns: readonly NumericColumn[],
@@ -216,17 +215,16 @@ export function auto_bin_count(
   const { fwd } = bin_transform(scale_type)
   const [lower, upper] = log_safe_range({ range, scale_type })
   const pooled: number[] = []
+  let [min, max] = [Infinity, -Infinity]
   for (const values of columns) {
     for (const val of values) {
       if ((lower !== null && val < lower) || (upper !== null && val > upper)) continue
       const pos = fwd(val)
-      if (Number.isFinite(pos)) pooled.push(pos)
+      if (!Number.isFinite(pos)) continue
+      pooled.push(pos)
+      min = Math.min(min, pos)
+      max = Math.max(max, pos)
     }
-  }
-  let [min, max] = [Infinity, -Infinity]
-  for (const pos of pooled) {
-    if (pos < min) min = pos
-    if (pos > max) max = pos
   }
   const span = max - min
   if (!(span > 0)) return 1

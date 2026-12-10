@@ -78,7 +78,6 @@ test(`payload: demo routes are enumerated and every measurement names one`, () =
   expect(Object.keys(measured).filter((route) => !demo_routes.includes(route))).toEqual([])
 })
 
-// oxlint-disable-next-line vitest/prefer-each -- Playwright has no test.each.
 for (const route of demo_routes) {
   test(`payload: ${route}`, async ({ page }) => {
     // context-level events also cover requests from web workers

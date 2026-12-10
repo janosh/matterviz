@@ -33,7 +33,12 @@
     SceneLights,
   } from '#lib/scene/index.ts'
   import type { SceneControlProps, TapEvent } from '#lib/scene/index.ts'
-  import type { ShowBonds, VectorColorMode, VectorLayerConfig } from '#lib/settings.ts'
+  import type {
+    ShowBonds,
+    VectorColorMode,
+    VectorLayerConfig,
+    VectorScaleMode,
+  } from '#lib/settings.ts'
   import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
   import { applies_to_structure, resolve_cell_vectors } from './settings.ts'
   import { create_pulse_animation } from 'svelte-widgets/effects'
@@ -63,7 +68,7 @@
     outgrows_view,
   } from '#lib/structure/index.ts'
   import { build_vector_layers, pack_arrows, type VectorLayer } from './arrow-instances.ts'
-  import { resolve_arrow_size } from './vectors.ts'
+  import { resolve_arrow_size, type VectorGeometrySettings } from './vectors.ts'
   import ArrowInstances from './ArrowInstances.svelte'
   import BondContextMenu from './BondContextMenu.svelte'
   import BondEditTargets from './BondEditTargets.svelte'
@@ -180,6 +185,8 @@
     site_label_padding = DEFAULTS.structure.site_label_padding,
     vector_configs = {},
     vector_scale = DEFAULTS.structure.vector_scale,
+    vector_max_magnitudes = undefined,
+    vector_scale_mode = DEFAULTS.structure.vector_scale_mode as VectorScaleMode,
     vector_color = DEFAULTS.structure.vector_color,
     vector_color_mode = DEFAULTS.structure.vector_color_mode as VectorColorMode,
     vector_color_scale = DEFAULTS.structure.vector_color_scale,
@@ -324,6 +331,8 @@
     show_site_indices?: boolean
     vector_configs?: Record<string, VectorLayerConfig>
     vector_scale?: number
+    vector_max_magnitudes?: VectorGeometrySettings[`vector_max_magnitudes`]
+    vector_scale_mode?: VectorScaleMode
     vector_color?: string
     vector_color_mode?: VectorColorMode
     vector_color_scale?: ColorScale
@@ -1515,6 +1524,8 @@
         palette,
         char_atom_spacing,
         vector_scale,
+        vector_max_magnitudes,
+        vector_scale_mode,
         vector_origin_gap,
         get_site_radius,
         vector_color_scale,

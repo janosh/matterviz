@@ -43,10 +43,18 @@ jobs:
         run: |
           pnpm exec vp check
           pnpm typecheck
+      # ty type-checks the Python package and the scripts and fixtures outside it in a uvx env
+      # of their deps (see its hook)
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          enable-cache: true
+          cache-dependency-glob: extensions/python/pyproject.toml
       # --all-files, so sync-vscode-settings also fails when extensions/vscode/package.json no
       # longer matches the #lib settings and file types it is generated from
       - name: Run prek checks
         uses: j178/prek-action@v3.1.2
+        with:
+          extra-args: --all-files
 
       # The root tsconfig excludes extensions/, and `vp build` strips types without
       # checking them, so extensions/vscode/tsconfig.json never ran anywhere. The
@@ -144,7 +152,7 @@ jobs:
         run: pnpm exec vitest run tests/vitest/perf-baselines.test.ts --maxWorkers=1 --no-file-parallelism --fsModuleCache --fsModuleCachePath=.cache/vitest --reporter=verbose --silent=false
 
   # The Python package against the bundle built from this commit, whose schema its committed
-  # traits (_schema_traits.py) must match. Ruff runs in prek above.
+  # traits (_schema_traits.py) must match. Ruff and ty run in prek above.
   python:
     name: Python package
     runs-on: ubuntu-latest
@@ -172,7 +180,6 @@ jobs:
         run: uv pip install -e '.[test]' && playwright install --with-deps chromium
       - name: Check generated widget traits match the bundle
         run: uv run tests/widgets/test_js_prop_parity.py && git diff --exit-code matterviz/widgets/_schema_traits.py
-      - run: uvx ty check
       - run: uv run pytest --durations 20
 
   # Include performance in the required PR check. Releases reuse main's unit-test result

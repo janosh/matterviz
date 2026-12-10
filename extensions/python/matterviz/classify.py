@@ -354,11 +354,11 @@ def roc_curve(
             diagonal, or False to hide it.
         **kwargs: Passed to ScatterPlotWidget, e.g. x_axis, y_axis, styles.
 
-    Raises:
-        ValueError: If a classifier's targets lack either class.
-
     Returns:
         ScatterPlotWidget: ROC curves with point metadata holding the thresholds.
+
+    Raises:
+        ValueError: If a classifier's targets lack either class.
     """
 
     def build_series(
@@ -425,11 +425,11 @@ def precision_recall_curve(
             hide them.
         **kwargs: Passed to ScatterPlotWidget, e.g. x_axis, y_axis, styles.
 
-    Raises:
-        ValueError: If a classifier's targets have no positives.
-
     Returns:
         ScatterPlotWidget: PR curves with point metadata holding thresholds and F1.
+
+    Raises:
+        ValueError: If a classifier's targets have no positives.
     """
     baselines: dict[float, list[str]] = {}
 

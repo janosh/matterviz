@@ -8,7 +8,7 @@ import { BondFrame } from '#lib/structure/bond-rendering.ts'
 import { numeric_sites } from '#lib/structure/site.ts'
 import type { DisplayFrame, FramePreparation } from './prepare.ts'
 import { display_cache_budget, display_frame_bytes } from './prepare.ts'
-import type { NumericFrame, FrameChannels } from './frame.ts'
+import type { NumericFrame, FrameChannels, VectorMaxima } from './frame.ts'
 import { encode_frame, FrameView, materialize_frame } from './frame.ts'
 import { create_sequence_player } from 'svelte-widgets/sequence-player'
 import type { SequencePlayerInputs } from 'svelte-widgets/sequence-player'
@@ -166,6 +166,21 @@ export function create_trajectory_session(
       clearTimeout(timer)
       unsubscribe?.()
     }
+  })
+  // the run's vector maxima, settled apart from its rows (see TrajectoryProperties)
+  let vector_maxima = $state.raw<{ value?: VectorMaxima; pending: boolean }>({
+    pending: false,
+  })
+  $effect(() => {
+    const source = inputs.run()?.properties
+    const write = () => {
+      vector_maxima = {
+        value: source?.vector_max_magnitudes,
+        pending: source?.vector_maxima_pending ?? false,
+      }
+    }
+    write()
+    return source?.subscribe_vector_maxima(write)
   })
 
   // === frame cache (per run; swapping runs drops it) ===
@@ -853,6 +868,13 @@ export function create_trajectory_session(
     },
     get properties_complete() {
       return properties.complete
+    },
+    // the run's per-key vector maxima, and whether a scan is still computing them
+    get vector_max_magnitudes() {
+      return vector_maxima.value
+    },
+    get vector_maxima_pending() {
+      return vector_maxima.pending
     },
     get cached_frames() {
       return cache.size

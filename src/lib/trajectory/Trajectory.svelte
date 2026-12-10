@@ -678,6 +678,10 @@
           ),
           vector_normalize: props.vector_normalize ?? DEFAULTS.structure.vector_normalize,
           vector_scale: props.vector_scale ?? DEFAULTS.structure.vector_scale,
+          // the run's per-key maxima, so arrows keep one scale across frames and shrink as a
+          // relaxation converges (unset, scaling per frame, until its scan settles them)
+          vector_max_magnitudes: session.vector_max_magnitudes,
+          vector_scale_mode: props.vector_scale_mode,
           vector_uniform_thickness:
             props.vector_uniform_thickness ?? DEFAULTS.structure.vector_uniform_thickness,
           vector_shaft_radius:
@@ -2010,6 +2014,8 @@
 
           <Structure
             allow_file_drop={false}
+            vector_max_magnitudes={session.vector_max_magnitudes}
+            vector_maxima_pending={session.vector_maxima_pending}
             style="height: 100%; min-height: 0"
             {...{
               // Coordinate playback is not a stream of new crystals to classify: symmetry

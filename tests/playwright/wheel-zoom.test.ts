@@ -65,7 +65,6 @@ async function wheel_over(page: Page, root: Locator, zoom = false) {
 }
 
 test.describe(`cooperative wheel zoom`, { tag: `@webgl` }, () => {
-  // oxlint-disable-next-line vitest/prefer-each -- Playwright has no test.each.
   for (const [route, find_root] of VIEWERS) {
     test(`${route}: idle plain wheel scrolls the page, ⌘ + wheel zooms`, async ({ page }) => {
       await page.goto(route, { waitUntil: `domcontentloaded` })

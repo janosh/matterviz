@@ -176,7 +176,6 @@ test.describe(`Periodic Table`, () => {
   // A caller's height narrows the table to its shape: the rows used to squeeze under 98px
   // square tiles, stacking each period over the next. Unsized, it still fills the width, in
   // flex and grid parents too (they size an aspect-ratio box to its contained, 0 content).
-  // oxlint-disable-next-line vitest/prefer-each -- Playwright has no test.each.
   for (const parent_display of [`block`, `flex`, `flex; flex-direction: column`, `grid`]) {
     test(`an explicit height fits the table without overlapping tiles in a ${parent_display} parent`, async ({
       page,

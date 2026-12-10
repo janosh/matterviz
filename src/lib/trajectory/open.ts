@@ -42,7 +42,7 @@ import { trajectory_from_frames, trajectory_from_snapshots } from './runs/memory
 
 export { Hdf5GroupSelectionRequiredError } from './parse/h5-utils.ts'
 export { VaspoutElectronicOnlyError } from './parse/vaspout-h5.ts'
-export { trajectory_from_frame_source, trajectory_from_frames } from './runs/memory.ts'
+export { trajectory_from_frames } from './runs/memory.ts'
 
 export interface OpenTrajectoryOptions {
   filename?: string
@@ -284,7 +284,7 @@ export async function open_trajectory(
     // inside the try: an abort before the run owns the lazy source must still free its file copy
     try {
       signal?.throwIfAborted()
-      return hdf5_run(result.lazy, hdf5_provenance, collector.warnings)
+      return hdf5_run(result.lazy, hdf5_provenance, collector)
     } catch (error) {
       result.lazy.dispose?.()
       throw error

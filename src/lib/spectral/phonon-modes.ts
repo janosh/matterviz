@@ -521,6 +521,9 @@ export function phonon_mode_run(
   }
 
   return numeric_run(n_frames, read_frame, {
+    // displacements peak at 1 over the continuous cycle (normalized above), so the amplitude
+    // is the run's max, which a frame's sampled phase reaches at most
+    vector_max_magnitudes: { [PHONON_VECTOR_KEY]: amplitude },
     provenance: {
       filename: `${filename_stem}-mode-${selection.mode_idx + 1}-q${selection.qpoint_idx + 1}`,
     },

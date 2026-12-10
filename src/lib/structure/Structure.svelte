@@ -108,6 +108,7 @@
   import StructureInfoPane from './StructureInfoPane.svelte'
   import { applies_to_structure, resolve_cell_vectors } from './settings.ts'
   import type { StructureSettings } from './settings.ts'
+  import type { VectorGeometrySettings } from './vectors.ts'
   import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
   import StructureViewport from './StructureViewport.svelte'
   import type { TrajectoryLinesStats } from './trajectory-lines.ts'
@@ -165,6 +166,8 @@
       ...structuredClone(DEFAULTS.structure),
       show_cell_vectors: undefined,
     }),
+    vector_max_magnitudes = undefined,
+    vector_maxima_pending = false,
     active_pane = $bindable(null),
     pinned_panes = new SvelteSet<StructurePane>(),
     multi_view = $bindable(false),
@@ -272,6 +275,12 @@
     // `camera_position` unset fits the structure; any tuple, [0, 0, 0] included, is an explicit
     // position. Reset it to undefined to request a fresh fit.
     scene_props?: StructureSettings
+    // Series-wide max magnitude per vector key (e.g. { force: 0.8 }), set by Trajectory and
+    // NebViewer so arrows keep one scale across frames unless scene_props.vector_scale_mode
+    // is 'frame'
+    vector_max_magnitudes?: VectorGeometrySettings[`vector_max_magnitudes`]
+    // vector_max_magnitudes are still being computed: the controls show "Scale to" disabled
+    vector_maxima_pending?: boolean
     // The focused floating pane. Pinned ones stay open beside it, unaffected by its changes.
     active_pane?: StructurePane | null
     // Panes the user pinned open; an owner passes its own set to read or clear them
@@ -1167,6 +1176,9 @@
     get scene_children() {
       return scene_children
     },
+    get vector_max_magnitudes() {
+      return vector_max_magnitudes
+    },
   }
   // Scene inputs that follow the displayed frame (tool_trail_positions too, as it reads the
   // frame's tool_input), passed beside the bundle above like active_sites and property_colors
@@ -1695,6 +1707,8 @@
                 bind:controls_open={() => is_pane_open(`controls`), pane_setter(`controls`)}
                 pin={pin_of(`controls`)}
                 {scene_props}
+                vector_series_keys={Object.keys(vector_max_magnitudes ?? {})}
+                vector_series_pending={vector_maxima_pending}
                 bind:host_trail_shown={
                   () => host_trail_shown,
                   (shown) =>

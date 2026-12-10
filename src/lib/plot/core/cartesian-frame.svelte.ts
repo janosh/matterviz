@@ -512,9 +512,7 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       if (hidden !== legend_hidden) legend_hidden = hidden
       const laid_out =
         !element || hidden || (element.offsetWidth > 0 && element.offsetHeight > 0)
-      const measured_element = laid_out ? element : undefined
-      if (measured_element !== legend_measured_element)
-        legend_measured_element = measured_element
+      legend_measured_element = laid_out ? element : undefined
     })
   })
   // A legend left to the frame's layout is placed as a column or wrapped into a row below the
@@ -1167,8 +1165,8 @@ export function create_pan_anchor(
     const cap = max_reach?.() ?? Infinity
     const reach = { x: Math.min(frame.chart_width, cap), y: Math.min(frame.chart_height, cap) }
     // px of the live view the anchor's no longer covers on either side, within its reach
-    // (anchor px, so zooming out by 2x halves it), and within 2x of its zoom. An axis without a finite projection (a derived x2's) has no
-    // marks to move.
+    // (anchor px, so zooming out by 2x halves it), and within 2x of its zoom. An axis without a
+    // finite projection (a derived x2's) has no marks to move.
     const holds = (from: Anchor, axis: FacetAxis): boolean => {
       const { scale, offset } = map_of(from, axis)
       if (!Number.isFinite(scale) || !Number.isFinite(offset)) return true

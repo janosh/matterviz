@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from unittest.mock import Mock
 
 import numpy as np
@@ -14,10 +14,6 @@ from matterviz.notebook import create_widget
 from matterviz.widgets import TrajectoryWidget
 from tests.conftest import cubic_structure
 from tests.widgets.conftest import decode_envelope
-
-
-if TYPE_CHECKING:
-    from typing import Any
 
 
 def _fe2_frames(n_frames: int) -> list[dict[str, Any]]:

@@ -16,7 +16,7 @@
   import type { HTMLAttributes } from 'svelte/elements'
   import Bands from './Bands.svelte'
   import Dos from './Dos.svelte'
-  import { create_band_path_link } from './band-path-link.svelte.ts'
+  import { BandPathLink } from './band-path-link.svelte.ts'
   import { spectral_type } from './helpers.ts'
   import {
     create_bands_dos_sync,
@@ -94,7 +94,7 @@
   let bands_x_positions = $state<Record<string, Vec2>>({})
   // The k-path is the first structure's, in the structure's reciprocal lattice (as the BZ);
   // points of further structures map onto it by x
-  const link = create_band_path_link({
+  const link = new BandPathLink({
     band_struct: () => Object.values(band_structs)[0],
     k_lattice: () =>
       structure && reciprocal_lattice(structure.lattice.matrix, { two_pi: true }),

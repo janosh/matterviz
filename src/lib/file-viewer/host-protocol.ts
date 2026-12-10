@@ -5,7 +5,7 @@ import type { ThemeName } from '#lib/theme/index.ts'
 import type { Vec3 } from '#lib/math.ts'
 import { cart_to_frac_with_fallback } from '#lib/structure/parsers/shared.ts'
 import { site_stride, vector_offset } from '#lib/structure/site.ts'
-import type { FrameChannels, NumericFrame } from '#lib/trajectory/frame.ts'
+import type { FrameChannels, NumericFrame, VectorMaxima } from '#lib/trajectory/frame.ts'
 import type { TrajectoryMetadata, TrajectoryRunSummary } from '#lib/trajectory/index.ts'
 
 export interface FileData {
@@ -115,6 +115,9 @@ export type HostToWebviewMessage =
       rows: TrajectoryMetadata[]
       complete: boolean
     }
+  // The run's vector maxima once its scan settled them (unset: unknown), if the summary had
+  // them pending
+  | { command: `vector_maxima`; request_id: string; vector_max_magnitudes?: VectorMaxima }
   // Parse warnings the run's later reads added since its summary or last such message
   | { command: `trajectory_warnings`; request_id: string; warnings: readonly string[] }
 

@@ -1,11 +1,10 @@
 """Tests for matterviz.classify: confusion matrices, ROC and precision-recall curves."""
 
 # `.values` below is HeatmapMatrixWidget's trait, not a pandas attribute
-# ruff: noqa: PD011
+# ruff: file-ignore[pandas-use-of-dot-values]
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np

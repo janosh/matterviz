@@ -255,6 +255,16 @@ export const with_property_rows = (
   frame_count = run.frame_count,
 ): TrajectoryRun => ({ ...run, frame_count, properties: new TrajectoryProperties(rows, true) })
 
+// Resolves once a run's pending vector maxima settle (at once when nothing is pending)
+export const vector_maxima_settled = (properties: TrajectoryProperties): Promise<void> =>
+  new Promise((settle) => {
+    if (!properties.vector_maxima_pending) return settle()
+    const unsubscribe = properties.subscribe_vector_maxima(() => {
+      unsubscribe()
+      settle()
+    })
+  })
+
 // Test data factory for creating mock structures. Site coords are deliberately
 // inconsistent (abc all-zero, xyz spaced along x) and the default lattice is
 // degenerate (all params 0) — tests only need distinguishable dummy objects.

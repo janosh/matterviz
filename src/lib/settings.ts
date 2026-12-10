@@ -104,6 +104,8 @@ const VECTOR_COLOR_MODES = [
 ] as const
 export type VectorColorMode = (typeof VECTOR_COLOR_MODES)[number]
 
+export type VectorScaleMode = `auto` | `frame`
+
 // Per-key overrides for site vector layers (force, magmom, spin, etc.).
 // Omitted fields retain automatic visibility, color, and scale.
 export type VectorLayerConfig = {
@@ -608,6 +610,11 @@ export const SETTINGS_CONFIG = define_settings({
       additionalProperties: { type: `object` },
     }),
     vector_scale: bounded_setting(0.75, `Scale factor for site vector arrows`, 0.001, 10.0),
+    vector_scale_mode: typed_setting<VectorScaleMode>({
+      value: `auto`,
+      description: `Reference magnitude for site vector arrow lengths and magnitude colors in trajectories and reaction paths. auto = each vector key's largest magnitude across all frames (once a trajectory file is scanned; HDF5 files sample frames), so arrows shrink as forces converge; shown vector keys share one reference, the largest of their run maxima and the frame's own magnitudes. frame = each frame's own largest magnitude, e.g. to see the residual forces of a converged frame. No effect on a single structure.`,
+      enum: { auto: `All frames`, frame: `Each frame` },
+    }),
     vector_color: {
       value: `#ff0000`,
       description: `Color for site vector arrows (used in uniform mode and as fallback)`,
@@ -652,7 +659,7 @@ export const SETTINGS_CONFIG = define_settings({
     },
     vector_arrow_head_length: {
       value: -0.1,
-      description: `Length of vector arrow head (negative = relative to length or atom spacing with uniform thickness, positive = absolute)`,
+      description: `Length of vector arrow head (negative = relative to length or atom spacing with uniform thickness, positive = absolute). Heads are capped at half the arrow's length, keeping their proportions.`,
       minimum: -0.5,
       maximum: 0.5,
     },

@@ -7,6 +7,7 @@ import {
   FrameView,
   materialize_frame,
   materialize_frame_result,
+  raise_vector_maxima,
   select_frame_channels,
   wrap_frame_coordinates,
 } from '#lib/trajectory/frame.ts'
@@ -23,7 +24,11 @@ import {
   get_colorable_property_keys,
   structure_has_selective_dynamics,
 } from '#lib/structure/atom-properties.ts'
-import { get_structure_vector_keys, prepare_vector_geometry } from '#lib/structure/vectors.ts'
+import {
+  compute_vector_magnitudes,
+  get_structure_vector_keys,
+  prepare_vector_geometry,
+} from '#lib/structure/vectors.ts'
 import { compute_bonds } from '#lib/structure/bonding.ts'
 import {
   display_frame_bytes,
@@ -48,11 +53,16 @@ import { buffer_source } from '#lib/trajectory/parse/ase.ts'
 import { index_xyz_file, parse_xyz_trajectory } from '#lib/trajectory/parse/xyz.ts'
 import { create_warning_collector, post_new_warnings } from '#lib/trajectory/parse/shared.ts'
 import { host_read_concurrency, host_run } from '#lib/trajectory/runs/host.ts'
+import { hdf5_run } from '#lib/trajectory/runs/hdf5.ts'
 import { indexed_text_run } from '#lib/trajectory/runs/indexed-text.ts'
 import { serve_run_over_port, worker_run } from '#lib/trajectory/runs/worker.ts'
 import { describe, expect, it, onTestFinished, test, vi } from 'vite-plus/test'
 import { max_abs_error, max_rel_error } from '../numeric-helpers.ts'
-import { make_trajectory_frame, read_binary_test_file } from '../test-fixtures.ts'
+import {
+  make_trajectory_frame,
+  read_binary_test_file,
+  vector_maxima_settled,
+} from '../test-fixtures.ts'
 import { synthetic_extxyz } from './fixtures.ts'
 
 const N_FRAMES = 40
@@ -65,6 +75,37 @@ const bare_run = (source: Omit<SyncRunSource, `provenance` | `metadata` | `warni
   sync_run({ provenance: {}, metadata: {}, warnings: [], ...source })
 
 describe(`numeric frames`, () => {
+  // dense vectors (a non-finite one skipped), a scalar column as z overriding the dense
+  // vector of its name, a vector on one record site, and a dense non-vector key left out
+  it(`raise_vector_maxima reads site vectors as the arrows do`, () => {
+    const frame = make_trajectory_frame(0, 3)
+    const vectors: Record<string, unknown>[] = [
+      {
+        force: [3, 4, 0],
+        velocity: [1, 1, 1],
+        spin: -2.5,
+        momentum: [9, 9, 9],
+        magmom: [0, 0, 7],
+      },
+      { force: [NaN, 50, 0], velocity: [2, -2, 1], spin: 0.5, momentum: [9, 9, 9] },
+      { force: [1, 2, 2], velocity: [0.5, 0, 0], spin: 1, momentum: [9, 9, 9] },
+    ]
+    for (const [site_idx, site] of frame.structure.sites.entries())
+      site.properties = { ...site.properties, ...vectors[site_idx] }
+    const numeric = encode_frame(frame)
+    expect(numeric.scalar_columns && Object.keys(numeric.scalar_columns)).toEqual([`spin`])
+    const maxima: Record<string, number> = { velocity: 10 }
+    raise_vector_maxima(numeric, maxima)
+    // as the arrows' own magnitudes, which use Math.hypot: within a few f64 eps
+    const arrows = compute_vector_magnitudes(materialize_frame(numeric).structure)
+    expect(Object.keys(maxima).toSorted()).toEqual([`force`, `magmom`, `spin`, `velocity`])
+    for (const [key, expected] of Object.entries({ force: 5, magmom: 7, spin: 2.5 })) {
+      expect(Math.abs(maxima[key] - expected) / expected).toBeLessThan(1e-15)
+      expect(Math.abs(maxima[key] - arrows[key].max) / expected).toBeLessThan(1e-15)
+    }
+    expect(maxima.velocity).toBe(10) // raised only, never lowered
+  })
+
   it(`counts shared backing buffers once, including their unused capacity`, () => {
     const frame = encode_frame(make_trajectory_frame(0, 2))
     const storage = new Float64Array(128)
@@ -531,7 +572,13 @@ const RUN_CASES: RunCase[] = [
     n_frames: 100,
     n_atoms: 55,
   },
-  { name: `worker port`, make: make_worker_run, sync_reads: false },
+  // serves a progressive run, so rows and vector maxima stream over the port
+  {
+    name: `worker port`,
+    make: () =>
+      make_worker_run(indexed_text_run(XYZ_TEXT, `xyz`, {}, create_warning_collector())),
+    sync_reads: false,
+  },
   { name: `host`, make: make_host_run, sync_reads: false, has_collect: false },
 ].map((entry) => ({
   sync_reads: true,
@@ -582,6 +629,7 @@ describe.each(RUN_CASES)(
         name === `host` ? host_read_concurrency(run.atom_count) : undefined,
       )
       await run.properties.done
+      await vector_maxima_settled(run.properties)
       const { rows } = run.properties
       expect(rows.length).toBeGreaterThan(0)
       expect(rows.length).toBeLessThanOrEqual(n_frames)
@@ -593,10 +641,18 @@ describe.each(RUN_CASES)(
       expect(last_row?.step).toBe(
         (await materialize_frame_result(run.read_frame(last_row?.frame_number ?? 0))).step,
       )
+      // the vector maxima of every frame, however the run (or its worker/host) carries them
+      const maxima: Record<string, number> = {}
+      for (let frame_idx = 0; frame_idx < n_frames; frame_idx++)
+        raise_vector_maxima(await run.read_frame(frame_idx), maxima)
+      expect(Object.keys(maxima).length).toBeGreaterThan(0)
+      expect(run.properties.vector_max_magnitudes).toEqual(maxima)
       run.dispose()
     })
 
     it(`read_frame rejects with the abort reason; dispose is idempotent and later reads fail`, async () => {
+      const warn = vi.spyOn(console, `warn`)
+      onTestFinished(() => warn.mockRestore())
       const run = await make()
       const controller = new AbortController()
       const reason = new Error(`stale scrub`)
@@ -621,6 +677,9 @@ describe.each(RUN_CASES)(
       if (run.collect_positions)
         await expect(run.collect_positions()).rejects.toThrow(/disposed/)
       expect(run.properties.complete).toBe(true)
+      // background scans stop without touching the released source
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(warn).not.toHaveBeenCalled()
     })
   },
 )
@@ -753,6 +812,73 @@ describe(`index_xyz_file`, () => {
     }
     run.dispose()
   })
+})
+
+// Reads past the scan's per-turn budget put each frame on its own turn, so disposal lands
+// mid-scan: the scan stops before its next read of the released file
+test(`hdf5 vector scan stops reading once the run is disposed`, async () => {
+  const reads: number[] = []
+  const frame = make_trajectory_frame(0, 2)
+  frame.structure.sites[0].properties = { force: [1, 0, 0] }
+  const run = hdf5_run(
+    {
+      format: `md-hdf5`,
+      metadata: {},
+      frame_count: 4,
+      properties: [],
+      preview: frame,
+      read_frame: (frame_idx) => {
+        reads.push(frame_idx)
+        const until = performance.now() + 10
+        while (performance.now() < until);
+        return encode_frame(frame)
+      },
+      collect_positions: () => {
+        throw new Error(`unused`)
+      },
+    },
+    {},
+    create_warning_collector(),
+  )
+  await vi.waitFor(() => expect(reads).toEqual([0, 1]))
+  run.dispose()
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  expect(reads).toEqual([0, 1])
+  expect(run.properties.vector_max_magnitudes).toBeUndefined()
+})
+
+// The scan reads frames past the first even when frame 0 has no vectors (a signal on its own
+// step axis), and a frame whose read fails costs only its own vectors, with a run warning
+test.each([
+  [`vectors from frame 1 on`, [undefined, 2, 3, 1], undefined, { force: 3 }],
+  [`frame 2 fails`, [1, 4, undefined, 2], 2, { force: 4 }],
+])(`hdf5 vector scan: %s`, async (_label, forces, failing_idx, expected) => {
+  const run = hdf5_run(
+    {
+      format: `hdf5`,
+      metadata: {},
+      frame_count: forces.length,
+      properties: [],
+      read_frame: (frame_idx) => {
+        if (frame_idx === failing_idx) throw new Error(`torn chunk`)
+        const frame = make_trajectory_frame(frame_idx, 2)
+        const force = forces[frame_idx]
+        if (force !== undefined) frame.structure.sites[0].properties = { force: [0, force, 0] }
+        return { ...encode_frame(frame), available_vector_keys: [`force`] }
+      },
+      collect_positions: () => {
+        throw new Error(`unused`)
+      },
+    },
+    {},
+    create_warning_collector(() => {}),
+  )
+  await vector_maxima_settled(run.properties)
+  expect(run.properties.vector_max_magnitudes).toEqual(expected)
+  expect(run.warnings).toEqual(
+    failing_idx === undefined ? [] : [`Skipping vector maxima of frame 3: torn chunk`],
+  )
+  run.dispose()
 })
 
 describe(`collect_positions parity with the memory run`, () => {

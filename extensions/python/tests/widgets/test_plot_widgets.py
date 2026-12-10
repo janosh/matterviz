@@ -243,18 +243,18 @@ def test_heatmap_matrix_takes_dataframe() -> None:
     widget = HeatmapMatrixWidget(df_matrix)
     assert [item["key"] for item in widget.x_items] == ["c1", "c2"]
     assert [item["key"] for item in widget.y_items] == ["r1", "r2"]
-    assert widget.values == [[1, 2], [3, 4]]  # noqa: PD011
+    assert widget.values == [[1, 2], [3, 4]]  # ruff: ignore[pandas-use-of-dot-values]
     with pytest.raises(ValueError, match="in the DataFrame, not both"):
         HeatmapMatrixWidget(df_matrix, values=[[0]])
     # NaN cells become None (empty cells) instead of failing as non-finite
     widget = HeatmapMatrixWidget(pd.DataFrame({"a": [1.0, float("nan")]}))
-    assert widget.values == [[1.0], [None]]  # noqa: PD011
+    assert widget.values == [[1.0], [None]]  # ruff: ignore[pandas-use-of-dot-values]
     # reassigned items and values normalize like constructor ones
     widget.x_items, widget.y_items = "Fe", np.array(["O", "Li"])
     widget.values = np.eye(2)
     assert widget.x_items == [{"key": "Fe", "label": "Fe"}]
     assert [item["key"] for item in widget.y_items] == ["O", "Li"]
-    assert widget.values == [[1.0, 0.0], [0.0, 1.0]]  # noqa: PD011
+    assert widget.values == [[1.0, 0.0], [0.0, 1.0]]  # ruff: ignore[pandas-use-of-dot-values]
     assert type(widget.values) is list
     widget.show_values = np.False_  # syncs a plain bool
     assert widget.get_state(["show_values"]) == {"show_values": False}

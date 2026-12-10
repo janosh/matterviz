@@ -55,6 +55,7 @@ class StructureTraits(tl.HasTraits):
     vector_normalize = optional_trait(tl.Bool)
     vector_origin_gap = optional_trait(tl.Float)
     vector_scale = optional_trait(tl.Float)
+    vector_scale_mode = optional_trait(tl.CaselessStrEnum, values=['auto', 'frame'])
     vector_uniform_thickness = optional_trait(tl.Bool)
     volumetric_data = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
 
@@ -105,6 +106,7 @@ class TrajectoryTraits(tl.HasTraits):
     vector_normalize = optional_trait(tl.Bool)
     vector_origin_gap = optional_trait(tl.Float)
     vector_scale = optional_trait(tl.Float)
+    vector_scale_mode = optional_trait(tl.CaselessStrEnum, values=['auto', 'frame'])
     vector_uniform_thickness = optional_trait(tl.Bool)
 
 

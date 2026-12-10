@@ -6,10 +6,15 @@
 // responsive.
 import { display_idx } from '#lib/labels.ts'
 import { to_error, yield_turn } from 'svelte-widgets/utils'
-import { encode_frame, type NumericFrame } from '../frame.ts'
+import {
+  encode_frame,
+  materialize_frame,
+  raise_vector_maxima,
+  type NumericFrame,
+} from '../frame.ts'
 import { create_plot_row_frame, iter_xyz_frames, TextLines } from '../helpers.ts'
 import type { XyzFrameSpec } from '../helpers.ts'
-import type { AtomTypeMapping, TrajectoryMetadata } from '../index.ts'
+import type { AtomTypeMapping, TrajectoryFrame, TrajectoryMetadata } from '../index.ts'
 import { type AseFrames, type ByteSource, open_ase_frames } from '../parse/ase.ts'
 import { open_lammps_frames } from '../parse/lammps.ts'
 import type { WarnFn, WarningCollector } from '../parse/shared.ts'
@@ -72,6 +77,21 @@ const xyz_file_frames = ({ source, offsets }: XyzFile) => {
   }
 }
 
+// A numeric frame's plot row frame: its atoms dropped, records materialized
+const numeric_row_frame = (numeric: NumericFrame, warn: WarnFn): TrajectoryFrame => {
+  if (!(numeric.sites instanceof Uint8Array)) return materialize_frame(numeric)
+  const { header, structure, sites } = numeric
+  const { lattice } = structure
+  return create_plot_row_frame(
+    sites,
+    lattice?.matrix,
+    lattice?.pbc,
+    header.step,
+    header.metadata ?? {},
+    warn,
+  )
+}
+
 // `frame_at` locates a frame by line index, never in an array of line strings (see
 // iter_xyz_frames): in the text held in memory, or in the frame's own lines read from a file
 const xyz_source = (
@@ -97,17 +117,7 @@ const xyz_source = (
     plot_row_frame: (frame_idx) => {
       const frame = args(frame_idx)
       const numeric = read_xyz_frame(...frame)
-      if (!numeric) return build_xyz_frame(...frame)
-      const { header, structure, sites } = numeric
-      const { lattice } = structure
-      return create_plot_row_frame(
-        sites,
-        lattice?.matrix,
-        lattice?.pbc,
-        header.step,
-        header.metadata ?? {},
-        collector.warn,
-      )
+      return numeric ? numeric_row_frame(numeric, collector.warn) : build_xyz_frame(...frame)
     },
     metadata: extxyz_run_metadata(frame_count > 0 ? frame_at(0)[1].comment : undefined),
   }
@@ -157,7 +167,7 @@ export const indexed_text_run = (
     if (!source) throw new Error(`Indexed ${format} trajectory was released`)
     return source.read(frame_idx)
   }
-  const properties = new TrajectoryProperties()
+  const properties = new TrajectoryProperties([], false, `pending`)
   const run = sync_run({
     label: `Indexed ${format} trajectory`,
     frame_count,
@@ -175,8 +185,24 @@ export const indexed_text_run = (
       source = null
     },
   })
+  // The scan raises these to every frame's site vectors, its rows then coming from each
+  // frame's whole decode. XYZ rows decode whole frames for their force stats anyway, so every
+  // XYZ frame is scanned (extXYZ columns can vary per frame). ASE, LAMMPS and XDATCAR rows skip
+  // positions, so their frames decode whole only when the first frame has vectors.
+  const maxima: Record<string, number> = {}
+  const first = format === `xyz` ? undefined : read(0)
+  if (first) raise_vector_maxima(first, maxima)
+  const scan_vectors = !first || Object.keys(maxima).length > 0
+  const row_frame = (frame_idx: number, frames: AseFrames): TrajectoryFrame => {
+    if (!scan_vectors) return frames.plot_row_frame(frame_idx)
+    const numeric = frame_idx === 0 && first ? first : frames.read(frame_idx)
+    if (numeric !== first) raise_vector_maxima(numeric, maxima)
+    return numeric_row_frame(numeric, warn_once)
+  }
+  let scanned = false
   // Yield before each batch so the preview appears before scanning property columns.
-  // Disposal finishes `properties`, stopping work on the next event-loop turn.
+  // Disposal finishes `properties` and settles its maxima unknown, stopping work on the next
+  // event-loop turn.
   void (async () => {
     try {
       for (let frame_idx = 0; frame_idx < frame_count;) {
@@ -188,7 +214,7 @@ export const indexed_text_run = (
         do {
           try {
             // Exactly an in-memory run's row; plot-row frames skip positions and sites
-            batch.push(frame_property_row(source.plot_row_frame(frame_idx), frame_idx))
+            batch.push(frame_property_row(row_frame(frame_idx, source), frame_idx))
           } catch (error) {
             collector.warn(`Skipping plot data of frame ${display_idx(frame_idx)}`, error)
           }
@@ -201,8 +227,13 @@ export const indexed_text_run = (
           collector.warn(`Plot data subscriber failed after frame ${frame_idx}`, error)
         }
       }
+      scanned = true
     } finally {
-      properties.finish()
+      try {
+        properties.finish()
+      } finally {
+        properties.settle_vector_maxima(scanned ? maxima : undefined)
+      }
     }
   })().catch((error: unknown) =>
     collector.warn(`Indexed ${format} plot data extraction failed`, error),

@@ -176,7 +176,6 @@ test(`structure export records the planned camera flight as an AV1 video`, async
   expect(video_data.length).toBeGreaterThan(2000)
 })
 
-// oxlint-disable-next-line vitest/prefer-each -- Playwright has no test.each.
 for (const kind of [`structure`, `trajectory`] as const) {
   test(`${kind} camera planner edits, scrubs, pauses and restores the view @source`, async ({
     page,

@@ -1,4 +1,3 @@
-// oxlint-disable eslint-plugin-unicorn/relative-url-style -- Vite worker detection needs the `./` prefix
 // Fermi surface extraction off the main thread: 5-30 ms per mu on a typical grid is too slow
 // for a band-plot hover or mu drag extracting every frame
 import { is_plain_object } from 'svelte-widgets/utils'

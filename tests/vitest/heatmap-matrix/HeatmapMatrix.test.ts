@@ -912,16 +912,9 @@ describe(`show_values`, () => {
   })
 
   // --value-chars is the longest cell text, which the CSS divides the tile width by
+  // oxfmt-ignore
   test.each([
-    [
-      `formatted numbers`,
-      [
-        [1, 22],
-        [-0.87345, 12345],
-      ],
-      {},
-      6,
-    ], // −0.873 beats 12.3k
+    [`formatted numbers`, [[1, 22], [-0.87345, 12345]], {}, 6], // −0.873 beats 12.3k
     [`a format spec`, [[12345.678]], { show_values: `.1f` }, 7],
     [`a long missing label`, [[1, null]], { missing: { label: `missing` } }, 7],
     [`hidden values`, [[-0.87345]], { show_values: false }, 1],
@@ -947,7 +940,6 @@ describe(`show_values`, () => {
     mount_single_value(42, {
       show_values: true,
       // not a real snippet - only presence matters for suppressing .cell-value
-      // oxlint-disable-next-line no-unnecessary-type-assertion -- svelte-check needs it
       cell: (() => {}) as never,
     })
     expect(document.querySelectorAll(`.cell-value`)).toHaveLength(0)

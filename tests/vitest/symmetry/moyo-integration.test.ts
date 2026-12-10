@@ -22,6 +22,7 @@ import {
   spacegroup_to_crystal_sys,
   spacegroup_to_lattice_system,
 } from '#lib/symmetry/spacegroups.ts'
+import { structure_spacegroup } from '#lib/symmetry/structure-spacegroups.svelte.ts'
 import { structure_map } from '#site/structures.ts'
 import {
   analyze_cell,
@@ -31,7 +32,12 @@ import {
 } from '@spglib/moyo-wasm'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 import { make_rng } from '../numeric-helpers.ts'
-import { fcc_primitive_matrix, init_moyo_for_tests, make_crystal } from '../test-fixtures.ts'
+import {
+  fcc_primitive_matrix,
+  init_moyo_for_tests,
+  make_crystal,
+  make_rocksalt,
+} from '../test-fixtures.ts'
 
 beforeAll(init_moyo_for_tests)
 
@@ -720,4 +726,43 @@ describe(`transform_cell carries site properties`, () => {
     const shifted: SymmetryDataset = { ...sym_data, std_origin_shift: [0.5, 0.5, 0.5] }
     expect(() => transform_cell(orig, `conventional`, shifted)).toThrow(/No input site within/)
   })
+})
+
+// one analysis per structure object, shared across plots; a failure is retried
+test(`structure_spacegroup caches numbers, not failures`, async () => {
+  const rocksalt = make_rocksalt()
+  expect(structure_spacegroup(rocksalt)).toBe(structure_spacegroup(rocksalt))
+  expect(await structure_spacegroup(rocksalt)).toBe(225)
+  const slab = make_rocksalt()
+  slab.lattice = { ...slab.lattice, pbc: [true, true, false] }
+  const failed = structure_spacegroup(slab)
+  await expect(failed).rejects.toThrow(`periodic along a, b and c`)
+  expect(structure_spacegroup(slab)).not.toBe(failed)
+  await expect(structure_spacegroup(slab)).rejects.toThrow(`periodic along a, b and c`)
+  // aborting drops the analysis only once no caller waits on it any more
+  const [kcl, rbcl] = [make_rocksalt(6.3, `K`), make_rocksalt(6.6, `Rb`)]
+  const [first, second] = [new AbortController(), new AbortController()]
+  const shared = structure_spacegroup(kcl, first.signal)
+  const kept = structure_spacegroup(kcl)
+  first.abort()
+  expect(await kept).toBe(225)
+  expect(await shared).toBe(225)
+  const dropped = structure_spacegroup(rbcl, second.signal)
+  second.abort()
+  await Promise.resolve()
+  const restarted = structure_spacegroup(rbcl) // forgotten on abort, before the rejection lands
+  expect(restarted).not.toBe(dropped)
+  await expect(dropped).rejects.toThrow(`aborted`)
+  expect(await restarted).toBe(225)
+  // a caller aborted before it asks takes no share, so a later abort still drops the work
+  const cscl = make_rocksalt(6.9, `Cs`)
+  await expect(structure_spacegroup(cscl, AbortSignal.abort())).rejects.toThrow(`aborted`)
+  const late = new AbortController()
+  const late_dropped = structure_spacegroup(cscl, late.signal)
+  late.abort()
+  await expect(late_dropped).rejects.toThrow(`aborted`)
+  // a lattice without pbc (old pymatgen JSON) is named, not a TypeError
+  const no_pbc = make_rocksalt()
+  no_pbc.lattice = { ...no_pbc.lattice, pbc: undefined as never }
+  await expect(structure_spacegroup(no_pbc)).rejects.toThrow(`lattice.pbc must be a`)
 })

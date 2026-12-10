@@ -377,7 +377,7 @@ def test_volume_envelope_round_trip() -> None:
 def _run_node(script: str) -> str:
     """Run a script in node via stdin (a large series' base64 overflows argv)."""
     cmd = ["node", "-"]
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
         cmd, input=script, capture_output=True, text=True, check=True
     ).stdout
 

@@ -23,6 +23,7 @@ import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
 import { BondMesh } from '#lib/structure/bond-mesh.ts'
 import { css_to_linear_rgb } from '#lib/scene/colors.ts'
 import { make_site } from '#lib/structure/site.ts'
+import { arrow_parts } from '#lib/structure/vectors.ts'
 import { cubic_matrix } from '../test-fixtures.ts'
 
 // Arrows from it along a, b, c run outside the cell, also for negative vector components (last
@@ -170,16 +171,32 @@ describe(`quaternion_from_direction and rotation_from_direction`, () => {
   )
 })
 
+// [1, 1, 1] at 0.5 is 0.866 long, so its 0.8 head caps at half that
 test.each([
-  [[1, 1, 1], 0.5, 0.8],
-  [[0, 3, 4], 2, -0.1],
-] as [Vec3, number, number][])(
+  [[1, 1, 1], 0.5, [0.05, 0.1, 0.8]],
+  [[0, 3, 4], 2, [0.05, 0.1, -0.1]],
+] as [Vec3, number, [number, number, number]][])(
   `arrow shaft and head meet, the tip on the vector's end, for vector $0`,
-  (vector, scale, head) => {
-    const { head_center, head_length, shaft_length } = arrow_axis_geometry(vector, scale, head)
-    expect(head_center - head_length * 0.5).toBe(shaft_length)
+  (vector, scale, dimensions) => {
+    const geometry = arrow_axis_geometry(vector, scale, dimensions)
+    const { head_center, head_length, shaft_length } = geometry
+    // (shaft + head / 2) - head / 2 rounds to within an ulp of the shaft
+    expect(Math.abs(head_center - head_length * 0.5 - shaft_length)).toBeLessThanOrEqual(
+      2 * Number.EPSILON * shaft_length,
+    )
     // an arrow from a ghost atom to its target must not poke past the target's center
     expect(head_center + head_length * 0.5).toBeCloseTo(Math.hypot(...vector) * scale, 12)
+    // the parts instanced arrows of this length get
+    const { shaft_len, shaft_radius, head_len, head_radius } = arrow_parts(
+      Math.hypot(...vector) * scale,
+      dimensions,
+    )
+    expect(geometry).toMatchObject({
+      shaft_length: shaft_len,
+      shaft_radius,
+      head_length: head_len,
+      head_radius,
+    })
   },
 )
 
@@ -189,9 +206,11 @@ test.each([
   [`non-finite vector`, [Number.NaN, 0, 0], 1],
   [`non-finite scale`, [1, 2, 3], Number.NaN],
 ] as [string, Vec3, number][])(`collapses arrow geometry for %s`, (_name, vector, scale) => {
-  expect(arrow_axis_geometry(vector, scale, 0.8)).toEqual({
+  expect(arrow_axis_geometry(vector, scale, [0.05, 0.1, 0.8])).toEqual({
     head_length: 0,
+    head_radius: 0,
     shaft_length: 0,
+    shaft_radius: 0,
     shaft_center: 0,
     head_center: 0,
     rotation: [0, 0, 0],

@@ -11,10 +11,11 @@ import { display_idx } from '#lib/labels.ts'
 import type { Matrix3x3 } from '#lib/math.ts'
 import { TIME_UNIT_TO_THZ } from '#lib/spectral/frequency-units.ts'
 import { make_lattice } from '#lib/structure/parsers/shared.ts'
+import { is_vector_key } from '#lib/structure/vectors.ts'
 import type { LatticeType, Pbc } from '#lib/structure/index.ts'
 import { is_plain_object } from 'svelte-widgets/utils'
 import { BOOKKEEPING_METADATA_KEYS } from './extract.ts'
-import { create_numeric_md_frame, write_frame_vector } from './frame.ts'
+import { create_numeric_md_frame, max_squared_norm, write_frame_vector } from './frame.ts'
 import { packed_force_stats } from './helpers.ts'
 import type { TrajectoryMetadata } from './index.ts'
 import type { TrajectoryProvenance, TrajectoryRun } from './run.ts'
@@ -130,18 +131,25 @@ export function trajectory_from_binary(
     }
   }
   const vector_keys = vectors.map(([name]) => name)
+  // the run's vector maxima straight from the packed arrays: bit-identical to vector_maxima
+  // over read() but 6-39x faster, since that encodes every frame for the scan (+54-106% parse
+  // time from 1000 frames x 100 atoms to 10 frames x 200k atoms)
+  const vector_max_magnitudes = Object.fromEntries(
+    vectors.flatMap(([name, values]) => {
+      const max_squared = is_vector_key(name) ? max_squared_norm(values, 0, 3) : -1
+      return max_squared < 0 ? [] : [[name, Math.sqrt(max_squared)]]
+    }),
+  )
   // force_max/force_norm per frame from per-atom forces, as the file parsers record them; a
   // given finite value wins
   const force = vectors.find(([name]) => name === `force`)?.[1]
   if (force) {
     for (const [name, computed] of Object.entries(packed_force_stats(force, n_atoms))) {
       const idx = scalars.findIndex(([key]) => key === name)
-      const given = scalars[idx]?.[1]
-      const values = given
-        ? computed.map((value, frame_idx) =>
-            Number.isFinite(given[frame_idx]) ? given[frame_idx] : value,
-          )
-        : computed
+      const given = scalars[idx]?.[1] ?? computed
+      const values = computed.map((value, frame_idx) =>
+        Number.isFinite(given[frame_idx]) ? given[frame_idx] : value,
+      )
       if (idx === -1) scalars.push([name, values])
       else scalars[idx] = [name, values]
     }
@@ -225,5 +233,6 @@ export function trajectory_from_binary(
     metadata: { ...fields.metadata },
     time_step: time_step as TrajectoryRun[`time_step`],
     properties,
+    vector_max_magnitudes,
   })
 }

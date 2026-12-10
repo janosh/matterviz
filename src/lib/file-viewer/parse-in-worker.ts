@@ -1,8 +1,6 @@
 // Parse files in a module worker shared by every concurrent parse on the page. A trajectory
 // remains owned by that worker and the main thread receives a TrajectoryRun backed by its
 // MessagePort. Large runs prepare their display frames in a few more workers.
-// oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
-// oxlint-disable eslint-plugin-unicorn/relative-url-style
 import { HDF5_EXT_REGEX } from '#lib/constants.ts'
 import { has_hdf5_magic, magic_head } from '#lib/io/is-binary.ts'
 import { frame_transfers, type NumericFrame } from '#lib/trajectory/frame.ts'

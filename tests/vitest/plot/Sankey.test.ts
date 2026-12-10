@@ -52,6 +52,13 @@ const mount_sized_sankey = (
 ): Promise<HTMLElement> =>
   mount_sized(Sankey, props, { selector: `.sankey`, width: 500, height: 360 })
 
+// Types a value into the controls pane's number input with this max (which tells them apart)
+const set_number = async (plot: HTMLElement, max: string, value: number) => {
+  const input = query(plot, `input[type="number"][max="${max}"]`, HTMLInputElement)
+  input.value = `${value}`
+  await fire(input, new Event(`input`, { bubbles: true }))
+}
+
 describe(`Sankey`, () => {
   test.each([
     [`never`, false, false],
@@ -359,16 +366,8 @@ describe(`Sankey`, () => {
       [...plot.querySelectorAll<SVGGElement>(`.node`)]
         .filter((node_g) => node_g.style.opacity === `1`)
         .map((node_g) => node_g.querySelector(`.node-label`)?.textContent?.trim())
-    const set_number = async (max: string, value: number) => {
-      const input = [...plot.querySelectorAll<HTMLInputElement>(`input[type="number"]`)].find(
-        (number_input) => number_input.max === max,
-      )
-      if (!input) throw new Error(`no number input with max ${max}`)
-      input.value = `${value}`
-      await fire(input, new Event(`input`, { bubbles: true }))
-    }
     const hover_calls = on_node_hover.mock.calls.length
-    await set_number(`20`, 2) // max_links folds b and c
+    await set_number(plot, `20`, 2) // max_links folds b and c
     expect(plot.querySelectorAll(`.nodes rect`)).toHaveLength(4)
     expect(tooltip()?.textContent).toMatch(/a.*4/)
     expect(lit()).toEqual([`src`, `a`])
@@ -379,7 +378,7 @@ describe(`Sankey`, () => {
     await fire(node(2), mouse(`mousemove`, { clientX: 200, clientY: 150 }))
     const anchor = () => [tooltip()?.style.left, tooltip()?.style.top]
     const pinned_at = anchor()
-    await set_number(`20`, 0) // unfold: a moves back to 3, still pinned
+    await set_number(plot, `20`, 0) // unfold: a moves back to 3, still pinned
     expect(plot.querySelectorAll(`.nodes rect`)).toHaveLength(5)
     expect(anchor()).toEqual(pinned_at)
     expect([tooltip()?.classList.contains(`pinned`), tooltip()?.textContent]).toEqual([
@@ -388,7 +387,7 @@ describe(`Sankey`, () => {
     ])
     expect(lit()).toEqual([`src`, `a`])
     await fire(node(3), mouse(`mousemove`)) // back onto a, which then folds hovered and pinned
-    await set_number(`0.2`, 0.05) // min_fraction folds a, b and c
+    await set_number(plot, `0.2`, 0.05) // min_fraction folds a, b and c
     expect(plot.querySelectorAll(`.nodes rect`)).toHaveLength(3)
     expect(tooltip()).toBeNull()
     expect(lit()).toHaveLength(3) // nothing dimmed
@@ -419,12 +418,7 @@ describe(`Sankey`, () => {
       await fire(ribbon(idx))
       expect(pinned()).toEqual([true, expect.stringMatching(new RegExp(`Y:\\s*${value}`))])
     }
-    const padding_input = [
-      ...plot.querySelectorAll<HTMLInputElement>(`input[type="number"]`),
-    ].find((input) => input.max === `40`)
-    if (!padding_input) throw new Error(`no node_padding input`)
-    padding_input.value = `20`
-    await fire(padding_input, new Event(`input`, { bubbles: true }))
+    await set_number(plot, `40`, 20) // node_padding
     expect(pinned()).toEqual([true, expect.stringMatching(/Y:\s*3/)])
   })
 

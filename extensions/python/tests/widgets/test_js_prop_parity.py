@@ -318,4 +318,4 @@ if __name__ == "__main__":
     source = schema_traits_source(_load_bundle_json(SCHEMA_FILE))
     with open(out_path, "w", encoding="utf-8") as file:
         file.write(source)
-    print(f"wrote {out_path}")  # noqa: T201
+    print(f"wrote {out_path}")  # ruff: ignore[print]

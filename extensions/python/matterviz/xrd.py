@@ -58,6 +58,9 @@ def xrd_plot(
             (default) means X-rays.
         **kwargs: Passed to XrdWidget, e.g. ``style`` or ``controls_open``.
 
+    Returns:
+        XrdWidget: The MatterViz XRD plot.
+
     Raises:
         ValueError: If patterns are empty, labels collide as strings, an intensity
             is negative or not finite, no intensity is positive, a numeric
@@ -65,9 +68,6 @@ def xrd_plot(
             wavelength.
         TypeError: If patterns is not a structure or pattern, a mapping of them or a
             sequence of structures, or a structure is not periodic along a, b and c.
-
-    Returns:
-        XrdWidget: The MatterViz XRD plot.
     """
     if radiation in ("neutron", "electron") and wavelength is None:
         raise ValueError(f"{radiation=} needs a wavelength (Å), it has no default")

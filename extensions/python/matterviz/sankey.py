@@ -40,11 +40,11 @@ def sankey(
         **kwargs: SankeyWidget traits, e.g. ``orientation``, ``node_align``,
             ``link_color_mode``, ``value_format``, ``style``.
 
-    Raises:
-        ValueError: If no row has values in both columns.
-
     Returns:
         SankeyWidget: The Sankey diagram.
+
+    Raises:
+        ValueError: If no row has values in both columns.
     """
     flow_data = sankey_flow_data(source, target, labels_with_counts=labels_with_counts)
     if not flow_data["links"]:
@@ -70,10 +70,6 @@ def sankey_flow_data(
         labels_with_counts (bool | "percent"): Whether to append counts to labels.
             If "percent", shows percentages of linked rows instead. Defaults to True.
 
-    Raises:
-        ValueError: If source and target differ in length or labels_with_counts is
-            invalid.
-
     Returns:
         dict[str, list[dict]]: SankeyWidget data with keys
             - "nodes": ``{"id", "label", "metadata": {"column"}}`` per distinct value,
@@ -81,6 +77,10 @@ def sankey_flow_data(
               "target"). A value in both columns gets one node per side, so no link
               is a self-loop.
             - "links": ``{"source", "target", "value"}`` with node ids and row counts.
+
+    Raises:
+        ValueError: If source and target differ in length or labels_with_counts is
+            invalid.
     """
     if labels_with_counts not in (True, False, "percent"):
         raise ValueError(f"{labels_with_counts=} must be True, False or 'percent'")

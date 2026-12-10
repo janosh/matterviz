@@ -27,6 +27,12 @@ vi.mock(`#lib/symmetry/analyze.ts`, async (original) => ({
   ...(await original<typeof symmetry>()),
   analyze_structure_symmetry,
 }))
+// moyo's real analysis, for tests that let it run
+const real_analyze = async () => {
+  await init_moyo_for_tests()
+  const actual = await vi.importActual<typeof symmetry>(`#lib/symmetry/analyze.ts`)
+  return actual.analyze_structure_symmetry
+}
 
 let mounted_component: ReturnType<typeof mount> | undefined
 
@@ -92,10 +98,7 @@ test(`loads dropped structures and reports their provenance`, async () => {
 // A dropped file is no stream: with the IBZ shown, the second file's load must report its own
 // zone, not the one of the last analyzed structure kept up for streamed updates
 test(`a second dropped file reports its own zone while the IBZ is shown`, async () => {
-  await init_moyo_for_tests()
-  const { analyze_structure_symmetry: analyze } = await vi.importActual<typeof symmetry>(
-    `#lib/symmetry/analyze.ts`,
-  )
+  const analyze = await real_analyze()
   analyze_structure_symmetry.mockImplementation(analyze)
   const on_file_load = vi.fn()
   const props = $state({
@@ -405,10 +408,7 @@ test(`an IBZ failure keeps the zone rendered and clears once show_ibz is off`, a
 // structure never overwrites the current space group.
 const identity_op = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] }
 test(`a structure change keeps the previous zone and IBZ until its symmetry lands`, async () => {
-  await init_moyo_for_tests()
-  const { analyze_structure_symmetry: analyze } = await vi.importActual<typeof symmetry>(
-    `#lib/symmetry/analyze.ts`,
-  )
+  const analyze = await real_analyze()
   const pending = Promise.withResolvers<unknown>()
   analyze_structure_symmetry
     .mockImplementationOnce(analyze)
@@ -440,10 +440,7 @@ test(`a structure change keeps the previous zone and IBZ until its symmetry land
 // A caller's zone follows its structure at once, so a previous structure's symmetry must not
 // meet it: no wedge cut with the old rotations, no default path rejecting the new zone
 test(`a caller's bz_data updated with its structure never meets the old symmetry`, async () => {
-  await init_moyo_for_tests()
-  const { analyze_structure_symmetry: analyze } = await vi.importActual<typeof symmetry>(
-    `#lib/symmetry/analyze.ts`,
-  )
+  const analyze = await real_analyze()
   const primitive_zone = async (structure: ReturnType<typeof fcc_cell>) =>
     compute_brillouin_zone(
       high_symmetry_kpath(structure.lattice.matrix, await analyze(structure)).k_lattice,
@@ -606,10 +603,7 @@ test.each([
   [`fcc`, fcc_cell(4)],
   [`bcc`, make_crystal(4, bcc_sites)],
 ])(`default k-path of a conventional %s cell lies in the zone`, async (_name, structure) => {
-  await init_moyo_for_tests()
-  const { analyze_structure_symmetry: analyze } = await vi.importActual<typeof symmetry>(
-    `#lib/symmetry/analyze.ts`,
-  )
+  const analyze = await real_analyze()
   analyze_structure_symmetry.mockImplementationOnce(analyze)
   const { matrix } = structure.lattice
   const { points } = kpath_to_k_path_data(

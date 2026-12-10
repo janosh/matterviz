@@ -50,7 +50,7 @@ def phonopy_bands_dict(band_structure: Any) -> dict[str, Any]:
     doesn't draw them).
     """
     # phonopy keeps the primitive cell and dynamical matrix only as private attributes
-    cell = band_structure._cell  # noqa: SLF001
+    cell = band_structure._cell  # ruff: ignore[private-member-access]
     qpoints = np.concatenate(band_structure.qpoints)
     bounds = np.cumsum([0, *(len(path) for path in band_structure.qpoints)])
     labels_dict: dict[str, list[float]] = {}
@@ -76,7 +76,7 @@ def phonopy_bands_dict(band_structure: Any) -> dict[str, Any]:
         "bands": np.concatenate(band_structure.frequencies).T.tolist(),
         "labels_dict": labels_dict,
         "branches": branches,
-        "has_nac": has_class(band_structure._dynamical_matrix, _NAC_DYNMAT),  # noqa: SLF001
+        "has_nac": has_class(band_structure._dynamical_matrix, _NAC_DYNMAT),  # ruff: ignore[private-member-access]
         "structure": structure_dict(cell),
     }
 

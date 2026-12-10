@@ -77,7 +77,7 @@ def _complete_frames(trajectory_data: dict[str, Any]) -> dict[str, Any]:
     frames = []
     for frame_idx, frame in enumerate(input_frames):
         if is_structure_like(frame):  # bare structures among frame dicts
-            frame = {"structure": frame}  # noqa: PLW2901
+            frame = {"structure": frame}  # ruff: ignore[redefined-loop-name]
         if not isinstance(frame, dict) or "structure" not in frame:
             keys = list(frame) if isinstance(frame, dict) else type(frame).__name__
             raise ValueError(
@@ -220,7 +220,8 @@ class TrajectoryWidget(TrajectoryTraits, MatterVizWidget):
     to the properties). MatterViz moves per-atom forces under a frame's
     ``force``/``forces`` key (or an ASE calculator's results) to site
     ``properties.force`` and adds ``force_max``/``force_norm`` to the frame
-    metadata, as its file parsers do. Six-component or 3x3 frame
+    metadata, as its file parsers do: plot series only, arrows scale to the site
+    vectors' own maxima over the run. Six-component or 3x3 frame
     stresses travel as float64 ``frame_stress`` (order and units kept).
     Structure sequences and pymatgen Trajectories sync as a
     ``matterviz-binary-v1`` envelope when representable (custom bundles must

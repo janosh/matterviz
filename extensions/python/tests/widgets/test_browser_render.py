@@ -394,7 +394,7 @@ def test_widget_renders_and_exports(
             widget.to_img(fmt="svg", timeout=TIMEOUT)
         return
     markup = widget.to_img(fmt="svg", timeout=TIMEOUT).decode()
-    svg = ET.fromstring(markup)  # noqa: S314 (our own export)
+    svg = ET.fromstring(markup)  # ruff: ignore[suspicious-xml-element-tree-usage] (our own export)
     assert svg.tag == f"{SVG_NS}svg"
     # sized like the live figure, else an <img> falls back to 300x150
     assert float(svg.get("width", 0)) > 100, svg.attrib
@@ -522,7 +522,7 @@ def test_png_pixels_decoded_exactly() -> None:
 class _QuietHandler(SimpleHTTPRequestHandler):
     """Static file server for the split bundle, without request logs."""
 
-    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+    def log_message(self, format: str, *args: object) -> None:  # ruff: ignore[builtin-argument-shadowing]
         """Drop request logs."""
 
 
@@ -556,7 +556,7 @@ def test_split_bundle_loads_only_its_widget_chunks(
             esm_url = _cdn_url(MATTERVIZ_ANYWIDGET_VERSION, "split/matterviz.js")
             origin = esm_url.removesuffix("/split/matterviz.js")
             try:
-                urllib.request.urlopen(esm_url, timeout=10).close()  # noqa: S310
+                urllib.request.urlopen(esm_url, timeout=10).close()  # ruff: ignore[suspicious-url-open-usage]
             except urllib.error.HTTPError:  # reachable but missing: a real failure
                 raise
             except OSError as exc:

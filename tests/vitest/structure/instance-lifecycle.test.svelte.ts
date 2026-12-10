@@ -26,6 +26,7 @@ import * as polyhedra_module from '#lib/structure/polyhedra.ts'
 import { get_center_of_mass } from '#lib/structure/index.ts'
 import StructureScene from '#lib/structure/StructureScene.svelte'
 import ArrowInstances from '#lib/structure/ArrowInstances.svelte'
+import * as arrow_instances from '#lib/structure/arrow-instances.ts'
 import { pack_arrows } from '#lib/structure/arrow-instances.ts'
 import { ArrowMesh } from '#lib/structure/arrow-mesh.ts'
 import { PartialAtoms } from '#lib/structure/partial-atoms.ts'
@@ -2244,6 +2245,20 @@ test(`equal polyhedra settings keep the hulls`, () => {
   expect([hulls.mock.calls.length, polyhedra_faces(scene)]).toEqual([1, undefined])
 })
 
+// the scale mode decides whether the host's series maxima set the arrows' scale
+test(`series vector maxima and their scale mode reach the vector layers`, () => {
+  const build = vi.spyOn(arrow_instances, `build_vector_layers`)
+  mount_structure({
+    structure: sio4({ force: [0.5, 0, 0] }),
+    vector_max_magnitudes: { force: 2 },
+    vector_scale_mode: `frame`,
+  })
+  expect(build.mock.lastCall?.[1]).toMatchObject({
+    vector_max_magnitudes: { force: 2 },
+    vector_scale_mode: `frame`,
+  })
+})
+
 // Whole-atom mode selects sites instead of clipping atoms, bonds and polyhedra, but per-site
 // overlays (force arrows) keep the surface clip, and shell endpoints outside keep their labels
 test(`whole-atom cutaway unclips shells but keeps overlays clipped and endpoint labels`, () => {
@@ -2603,7 +2618,6 @@ test.each([`full lattice params`, `matrix only`])(`camera far plane from a %s`, 
     ...crystal,
     lattice: label === `matrix only` ? { matrix, pbc } : lattice,
   }
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the malformed input under test
   const { camera } = mount_structure({ structure: structure as AnyStructure })
   if (!(camera.current instanceof OrthographicCamera))
     throw new TypeError(`expected the default orthographic camera`)

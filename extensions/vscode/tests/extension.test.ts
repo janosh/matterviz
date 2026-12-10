@@ -450,12 +450,13 @@ describe(`MatterViz Extension`, () => {
 
   test(`large compressed EXTXYZ request opens an indexed run, streams plot rows and serves frames`, async () => {
     const file_path = `/test/movie.extxyz.gz`
-    // Exceed the host's 5000-row flush plus a 2000-row scan chunk, leaving a final tail.
+    // Exceed the host's 5000-row flush plus a 2000-row scan chunk, leaving a final tail. The
+    // largest force sits mid-run.
     const n_frames = 7100
     const trajectory = Array.from(
       { length: n_frames },
       (_unused, idx) =>
-        `1\nProperties=species:S:1:pos:R:3:forces:R:3 frame=${idx} energy=${-idx}\nH ${idx} 0 0 0 0 1`,
+        `1\nProperties=species:S:1:pos:R:3:forces:R:3 frame=${idx} energy=${-idx}\nH ${idx} 0 0 0 0 ${idx === 4321 ? 3 : 1}`,
     ).join(`\n`)
     const compressed = new Uint8Array(gzipSync(`${trajectory}\n`))
     mock_vscode.workspace.fs.stat.mockResolvedValue({ size: compressed.byteLength, type: 1 })
@@ -490,7 +491,12 @@ describe(`MatterViz Extension`, () => {
     // every summary field must survive structured cloning into the webview
     expect(() => structuredClone(response)).not.toThrow()
     await run?.properties.done
-    type Streamed = { command: string; request_id: string; rows: Row[]; complete: boolean }
+    type Streamed = {
+      command: string
+      request_id: string
+      rows: Row[]
+      complete: boolean
+    }
     // each panel gets every row exactly once: the summary's rows, then its own stream
     for (const webview of [mock_webview, webview_b]) {
       const messages = webview.postMessage.mock.calls.map(([message]) => message)
@@ -501,6 +507,14 @@ describe(`MatterViz Extension`, () => {
       // stamped with the request that opened the run, which the webview matches on
       const request_id = webview === mock_webview ? `large-request` : `request-b`
       expect(stream_calls.at(-1)).toMatchObject({ request_id, complete: true })
+      // the run's vector maxima follow in their own message, once its scan settled them
+      expect(
+        messages.filter(
+          (message) => (message as { command: string }).command === `vector_maxima`,
+        ),
+      ).toEqual([
+        { command: `vector_maxima`, request_id, vector_max_magnitudes: { force: 3 } },
+      ])
       expect(stream_calls.every((message) => message.request_id === request_id)).toBe(true)
       expect(
         stream_calls.slice(0, -1).every(({ rows, complete }) => rows.length > 0 && !complete),

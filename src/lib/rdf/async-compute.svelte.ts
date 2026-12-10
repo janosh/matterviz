@@ -1,4 +1,3 @@
-// oxlint-disable eslint-plugin-unicorn/relative-url-style -- Vite worker detection needs the `./` prefix
 // One structure's RDFs (compute_rdfs) via a small pool of persistent Web Workers (main-thread fallback
 // without Worker); the trajectory sweep in compute-trajectory-rdf.ts keeps one frame per worker
 // and RdfPlot one request per structure.

@@ -14,12 +14,11 @@
   import type { AnyStructure, Crystal, Pbc } from '#lib/structure/index.ts'
   import { is_crystal } from '#lib/structure/validation.ts'
   import { element_site_indices } from '#lib/trajectory/linked-sites.ts'
-  import { value_key } from 'svelte-widgets/utils'
   import type { Snippet } from 'svelte'
   import { on_change, series_hover_props } from '#lib/plot/core/interactions.ts'
   import { compute_rdfs_async, mount_rdf_workers } from './async-compute.svelte.ts'
   import { label_structures, rdf_baseline, rdf_bin_site_index } from './index.ts'
-  import type { RdfEntry, RdfPattern } from './index.ts'
+  import type { RdfEntry } from './index.ts'
   import type { RdfsOptions } from './compute-rdf.ts'
   import { bind_error_report } from './error-report.svelte.ts'
 
@@ -124,23 +123,16 @@
   )
   const r_max = $derived(cutoff ?? (Math.min(15, 2 * Math.max(0, ...vec_lengths)) || 15))
   const options = $derived({ cutoff: r_max, n_bins, pbc: $state.snapshot(pbc), mode })
-  const key = $derived(value_key(options))
-  // Each structure's curves under the options key they were computed with, so one more dropped
-  // file searches that file alone (in the RDF worker pool, one structure per worker)
-  const computed_rdfs = new WeakMap<AnyStructure, Record<string, RdfPattern[]>>()
   // The last landed curves stay up (flagged by batch.computing) while newer structures or
-  // options compute, so the plot updates in place rather than blanking and remounting
+  // options compute, so the plot updates in place rather than blanking and remounting. One
+  // more dropped file searches that file alone (in the RDF worker pool, one per worker).
   const batch = create_structure_batch(
     () => struct_list,
-    async (structure, signal) => {
-      const [request_key, request_options] = [key, options] // read together, cached together
-      const rdfs =
-        computed_rdfs.get(structure)?.[request_key] ??
-        (await compute_rdfs_async(structure, request_options, { signal }))
-      computed_rdfs.set(structure, { [request_key]: rdfs })
-      return { rdfs, options: request_options }
-    },
-    () => key,
+    async (structure, signal, computed_with) => ({
+      rdfs: await compute_rdfs_async(structure, computed_with, { signal }),
+      options: computed_with,
+    }),
+    () => options,
   )
   // Explicitly supplied patterns come first, in the order they were given. Joined apart from
   // the batch so new patterns don't re-run the structures' neighbour searches.

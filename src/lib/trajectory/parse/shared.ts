@@ -1,5 +1,5 @@
 import { is_finite_number } from '#lib/utils.ts'
-import type { NumericFrame, FrameChannels } from '../frame.ts'
+import type { NumericFrame, FrameChannels, VectorMaxima } from '../frame.ts'
 import { EV_PER_A3_TO_GPA } from '#lib/constants.ts'
 import type { Matrix3x3 } from '#lib/math.ts'
 import type { ReadAtoms } from '../atom-batches.ts'
@@ -148,6 +148,9 @@ export interface LazyTrajectorySource extends ParsedRunFacts {
   read_frame: (frame_idx: number, channels?: FrameChannels) => NumericFrame
   // Sampled per-frame scalars (at most ~1000 rows) for the plot pane
   properties: TrajectoryMetadata[]
+  // The run's exact vector maxima, from readers whose open pass sees every vector anyway;
+  // without them hdf5_run scans a frame sample after the open
+  vector_max_magnitudes?: VectorMaxima
   collect_positions: (options: PositionStreamOptions) => TrajectoryPositionStream
   // Descriptors for what collect_positions can stream, plus any signal read eagerly
   signals?: Record<string, TrajectoryRunSignal>

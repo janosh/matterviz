@@ -159,8 +159,7 @@
   const uid = $props.id()
 
   // Pre-binned input becomes weighted bin centers here, so only `resolved_bins` knows about it
-  const prebinned = $derived(sample_prebinned(series_in))
-  const fine_edges = $derived(prebinned.fine_edges)
+  const { series: sampled_series, fine_edges } = $derived(sample_prebinned(series_in))
   const legend_vis = create_legend_visibility<SampledHistogramSeries>(
     () => series,
     () => hidden_series,
@@ -169,7 +168,7 @@
       on_hidden_series_change?.(next)
     },
   )
-  let series: SampledHistogramSeries[] = $derived(legend_vis.resolve(prebinned.series))
+  let series: SampledHistogramSeries[] = $derived(legend_vis.resolve(sampled_series))
 
   // Merge defaults without writing into the caller's bound state. No default tick format:
   // PlotAxis' format_num uses plain decimals below 1 (0.2 must not render as 200m)
@@ -325,7 +324,7 @@
     const edge_extent =
       typeof resolved_bins === `number`
         ? null
-        : accumulate_extent(empty_extent(), [resolved_bins[0], resolved_bins.at(-1) ?? NaN])
+        : accumulate_extent(empty_extent(), [resolved_bins[0], resolved_bins[bin_count]])
     const nice_for = (extent: typeof axis_data.x1_extent, axis: AxisConfig) =>
       nice_range_from_extent(
         edge_extent ?? extent,

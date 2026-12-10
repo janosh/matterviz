@@ -170,7 +170,6 @@
       return
     }
     length_shading ??= create_length_shading()
-    const shading = length_shading
     const scale = resolve_color_scale(color_scale, () => bond_length_range(bonds))
     const [min, max] = scale.color_scale.value_range
     const source: [string, number, number] = [value_key(color_scale), min, max]
@@ -178,14 +177,14 @@
       ramp_source = source
       for (let step = 0; step < LENGTH_RAMP_SIZE; step++) {
         const length = min + (step / (LENGTH_RAMP_SIZE - 1)) * (max - min)
-        shading.ramp.set(css_to_linear_rgb(scale.color_fn(length)), step * 4)
+        length_shading.ramp.set(css_to_linear_rgb(scale.color_fn(length)), step * 4)
       }
-      shading.texture.needsUpdate = true
+      length_shading.texture.needsUpdate = true
       length_min.value = min
       length_scale.value = max > min ? 1 / (max - min) : 0
     }
-    mesh.material = shading.material
-    mesh.length_colors = { ramp: shading.ramp, min, scale: length_scale.value }
+    mesh.material = length_shading.material
+    mesh.length_colors = { ramp: length_shading.ramp, min, scale: length_scale.value }
     invalidate()
   })
 

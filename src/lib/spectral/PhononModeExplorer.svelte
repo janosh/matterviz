@@ -32,7 +32,7 @@
   import type { HTMLAttributes } from 'svelte/elements'
   import ExportPane from '#lib/io/ExportPane.svelte'
   import { figure_sources, json_source, type ExportProps } from 'svelte-widgets/export'
-  import { band_point_meta, create_band_path_link } from './band-path-link.svelte.ts'
+  import { band_point_meta, BandPathLink } from './band-path-link.svelte.ts'
   import Bands from './Bands.svelte'
   import { frequency_unit_per_thz } from './frequency-units.ts'
   import {
@@ -271,7 +271,7 @@
     })
   })
   // the q-point hovered on the dispersion, marked on the inset's k-path
-  const path_link = create_band_path_link({
+  const path_link = new BandPathLink({
     band_struct: () => band_structure,
     k_lattice: () => bz_inset.value?.k_lattice,
   })

@@ -1,7 +1,3 @@
-// VS Code's webview postMessage API takes a single argument (no targetOrigin),
-// so unicorn's require-post-message-target-origin is a false positive here.
-// oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
-
 // oxlint-disable-next-line eslint-plugin-import/no-unassigned-import -- side-effect only
 import '#lib/app.css'
 // oxlint-disable-next-line eslint-plugin-import/no-unassigned-import -- side-effect only
@@ -70,7 +66,6 @@ use_host_preparation(() =>
   can_create_worker()
     ? create_prepare_pool({
         create_worker: () =>
-          // oxlint-disable-next-line eslint-plugin-unicorn/relative-url-style -- Vite worker detection needs the `./` prefix
           new Worker(new URL(`./host-prepare-worker.js`, import.meta.url), { type: `module` }),
         transfers: host_prepare_transfers,
         on_timing: telemetry.prepared,

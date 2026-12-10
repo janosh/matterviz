@@ -2,10 +2,12 @@
 // bytes or HDF5 handle) and answers read_frame / collect_positions requests; the client side
 // is itself a TrajectoryRun whose dispose() releases the port and lets the caller stop the
 // worker once nothing else uses it.
-//
-// MessagePort.postMessage takes no targetOrigin (that's window.postMessage).
-// oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
-import { frame_transfers, type NumericFrame, type FrameChannels } from '../frame.ts'
+import {
+  frame_transfers,
+  type FrameChannels,
+  type NumericFrame,
+  type VectorMaxima,
+} from '../frame.ts'
 import type { DisplayFrame, FramePreparation } from '../prepare.ts'
 import { FramePreparer, display_frame_transfers } from '../prepare.ts'
 import { to_error } from 'svelte-widgets/utils'
@@ -42,6 +44,7 @@ type RunPortReply =
   | { id: number; hotspot: { kind: `preview` | `partial`; result: HotspotResult } }
   // Unsolicited: progressive property rows and new warnings of the served run
   | { properties: TrajectoryMetadata[]; complete: boolean }
+  | { vector_maxima_settled: true; vector_max_magnitudes?: VectorMaxima }
   | { warnings: readonly string[] }
 
 const abort_error = (): DOMException => new DOMException(`Request aborted`, `AbortError`)
@@ -63,9 +66,13 @@ export const serve_run_over_port = (run: TrajectoryRun): MessagePort => {
   const unsubscribe = run.properties.subscribe((batch, complete) =>
     post({ properties: batch, complete }),
   )
+  const unsubscribe_maxima = run.properties.subscribe_vector_maxima((vector_max_magnitudes) =>
+    post({ vector_maxima_settled: true, vector_max_magnitudes }),
+  )
   const unsubscribe_warnings = post_new_warnings(run, (warnings) => post({ warnings }))
   const dispose = (): void => {
     unsubscribe()
+    unsubscribe_maxima()
     unsubscribe_warnings?.()
     for (const controller of controllers.values()) controller.abort(abort_error())
     controllers.clear()
@@ -242,7 +249,7 @@ export const worker_run = (
     disposed_reason = reason
     for (const request of pending.values()) request.settle(undefined, reason)
     try {
-      properties.finish()
+      properties.close()
     } finally {
       try {
         dispose_run_port(port)
@@ -254,10 +261,11 @@ export const worker_run = (
   port.addEventListener(`message`, (event: MessageEvent<RunPortReply>) => {
     const reply = event.data
     if (`properties` in reply) {
-      if (properties.complete) return
-      properties.deliver(reply.properties, reply.complete, `Worker`)
+      if (!properties.complete) properties.deliver(reply.properties, reply.complete, `Worker`)
       return
     }
+    if (`vector_maxima_settled` in reply)
+      return properties.settle_vector_maxima(reply.vector_max_magnitudes)
     if (`warnings` in reply) return warnings.receive(reply.warnings)
     const request = pending.get(reply.id)
     if (!request) return

@@ -1,4 +1,3 @@
-// oxlint-disable eslint-plugin-unicorn/relative-url-style -- Vite worker detection needs the `./` prefix
 // compute_trajectory_spectroscopy via a persistent Web Worker; see create_worker_client for
 // `.cancel` / `.mount` semantics. The client is shared by every mounted pane, so a pane holds
 // a `.mount()` claim for its lifetime (the worker ends with the last one), never `.cancel()`.

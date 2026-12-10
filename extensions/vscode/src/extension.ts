@@ -1,6 +1,3 @@
-// VS Code's webview postMessage API takes a single argument (no targetOrigin),
-// so unicorn's require-post-message-target-origin is a false positive here.
-// oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
 import {
   is_auto_renderable_filename,
   is_matterviz_filename,
@@ -546,8 +543,9 @@ export const handle_msg = async (
 }
 
 // Forward the run's plot rows to the webview in batches (rows extracted before the summary
-// went out are in the summary itself, later ones arrive as plot_metadata_stream messages) and
-// the warnings its later frame reads add. Returns what stops both.
+// went out are in the summary itself, later ones arrive as plot_metadata_stream messages),
+// its vector maxima once they settle, and the warnings its later frame reads add. Returns
+// what stops all three.
 function stream_run_updates(
   run: TrajectoryRun,
   request_id: string,
@@ -573,8 +571,12 @@ function stream_run_updates(
         pending = []
         if (complete) unsubscribe_rows()
       })
+  const unsubscribe_maxima = run.properties.subscribe_vector_maxima((vector_max_magnitudes) =>
+    post_to_webview(webview, { command: `vector_maxima`, request_id, vector_max_magnitudes }),
+  )
   return () => {
     unsubscribe_rows()
+    unsubscribe_maxima()
     unsubscribe_warnings?.()
   }
 }

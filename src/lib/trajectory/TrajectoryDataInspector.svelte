@@ -9,9 +9,8 @@
   import { display_idx } from '#lib/labels.ts'
   import { get_electro_neg_formula } from '#lib/composition/index.ts'
   import FormulaText from '#lib/composition/FormulaText.svelte'
-  import { type AnyStructure, get_density, get_element_counts } from '#lib/structure/index.ts'
-  import { numeric_sites, site_count } from '#lib/structure/site.ts'
-  import { vector_reader } from '#lib/structure/vectors.ts'
+  import { get_density, get_element_counts } from '#lib/structure/index.ts'
+  import { site_count } from '#lib/structure/site.ts'
   import { HeatmapTable, type Column } from '#lib/table/index.ts'
   import SiteTable from '#lib/structure/SiteTable.svelte'
   import DockedSidebar from 'svelte-widgets/DockedSidebar.svelte'
@@ -22,9 +21,9 @@
     property_column,
     property_config,
     PROP_PREFIX,
-    vec3_norm,
   } from '#lib/structure/site-table.ts'
   import { BOOKKEEPING_METADATA_KEYS } from './extract.ts'
+  import { site_force_stats } from './helpers.ts'
   import { sampled_source_indices } from './linked-sites.ts'
   import type { TrajectoryFrame, TrajectoryMetadata, TrajectoryRun } from './index.ts'
   import { summarize_run_info, trajectory_info_cards } from './TrajectoryInfoPane.svelte'
@@ -177,23 +176,6 @@
     return { source_indices, total_atoms }
   })
 
-  // The largest per-site force, from the renderer's cached magnitudes when the frame has
-  // them. A loop, since Math.max(...norms) overflows the call stack past ~125k atoms.
-  const max_site_force = (structure: AnyStructure): number | undefined => {
-    let max: number | undefined
-    const count = site_count(structure)
-    for (const key of [`force`, `forces`]) {
-      const cached = numeric_sites.get(structure)?.display_metrics?.vector_magnitudes[key]
-      const read = vector_reader(structure, key, cached?.values)
-      if (!read) continue
-      for (let site_idx = 0; site_idx < count; site_idx++) {
-        const norm = cached ? cached.values[site_idx] : vec3_norm(read(site_idx) ?? [NaN])
-        if (Number.isFinite(norm) && norm > (max ?? -1)) max = norm
-      }
-    }
-    return max
-  }
-
   // The displayed frame's scalars as attribute/value rows, updating while the trajectory plays:
   // what the file recorded for this frame, then what its structure implies. A recorded value
   // wins over a derived one of the same name.
@@ -248,7 +230,7 @@
     }
     if (typeof recorded.energy === `number` && n_atoms)
       add(`energy_per_atom`, recorded.energy / n_atoms)
-    if (!sample) add(`force_max`, max_site_force(structure))
+    if (!sample) add(`force_max`, site_force_stats(structure)?.force_max)
     return rows
   })
   const global_columns: Column[] = [

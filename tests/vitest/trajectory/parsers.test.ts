@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { materialize_frame_result } from '#lib/trajectory/frame.ts'
+import { materialize_frame_result, raise_vector_maxima } from '#lib/trajectory/frame.ts'
 import { trajectory_frame_to_extxyz_str } from '#lib/trajectory/file-export.ts'
 // Format parser behaviour through the public entry point: content sniffing, XDATCAR, LAMMPS,
 // XYZ/EXTXYZ, ASE, JSON, unsupported-format messages and HDF5 (TorchSim + Reference MD).
@@ -69,7 +69,12 @@ import process from 'node:process'
 import { Dataset as H5Dataset, type File as H5File, type Group as H5Group } from 'h5wasm'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { rejection_of } from '../setup.ts'
-import { make_crystal, read_binary_test_file, read_maybe_gz } from '../test-fixtures.ts'
+import {
+  make_crystal,
+  read_binary_test_file,
+  read_maybe_gz,
+  vector_maxima_settled,
+} from '../test-fixtures.ts'
 import type { H5Spec } from './fixtures.ts'
 import {
   create_dataset,
@@ -1502,7 +1507,11 @@ describe(`indexed and byte-sourced XYZ, XDATCAR and LAMMPS`, () => {
     for (let frame_idx = 0; frame_idx < eager.frame_count; frame_idx++)
       expect(run.read_frame(frame_idx)).toStrictEqual(eager.read_frame(frame_idx))
     await run.properties.done
+    await vector_maxima_settled(run.properties)
     expect(run.properties.rows).toStrictEqual(eager.properties.rows)
+    expect(run.properties.vector_max_magnitudes).toStrictEqual(
+      eager.properties.vector_max_magnitudes,
+    )
     expect(run.metadata).toStrictEqual(eager.metadata)
     expect(run.warnings).toStrictEqual(eager.warnings)
     // velocity is absent from most inputs, so both runs must also reject alike
@@ -1533,6 +1542,7 @@ describe(`indexed and byte-sourced XYZ, XDATCAR and LAMMPS`, () => {
     [`EXTXYZ with forces missing on some atoms`, `md.extxyz`, () => `2\nLattice="5 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3:forces:R:3 energy=1\nH 0 0 0 1 2 3\nO 1 1 1\n2\nProperties=species:S:1:pos:R:3:forces:R:3 energy=2\nH 0 0 0 1 2 3\nO 1 1 1 NaN 0 0`],
     [`i-PI frames in Bohr and Å`, `md.xyz`, () => `2\n# CELL(abcABC): 10 10 10 90 90 90 Step: 4 positions{angstrom} cell{angstrom}\nH 0 0 0\nO 1 1 1\n2\n# CELL(abcABC): 10 10 10 90 90 90 Step: 5 positions{atomic_unit} cell{atomic_unit}\nH 0 0 0.5\nO 1 1 1`],
     [`XYZ with lower-case species and exponents`, `md.xyz`, () => `2\nenergy=1\nh 0 0 0\nO 1 1 1\n2\nstep=3\nh 0 0 0\no 1 1 1e-3`],
+    [`EXTXYZ with forces from frame 1 on`, `md.extxyz`, () => `2\nLattice="5 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3 energy=1\nH 0 0 0\nO 1 1 1\n2\nLattice="5 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3:forces:R:3 energy=2\nH 0 0 0 0 3 4\nO 1 1 1 1 0 0`],
     [`EXTXYZ with velocities, stress and partial pbc`, `md.extxyz`, () => `2\nLattice="5 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3:velocities:R:3 energy=1 pbc="T F T"\nH 0 0 0 1 2 3\nO 1 1 1 1 1 1\n2\nLattice="5 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3:velocities:R:3 stress="1 0 0 0 1 0 0 0 1"\nH 0 0 0 1 2 3\nO 1 1 1 1 1 1`],
     [`LAMMPS with a non-finite compute column`, `md.lammpstrj`, () => two_frames(`id element x y z fx fy fz c_pe`, [`2 Si 1 2 3 1 2 3 NaN`, `1 O 5 5 5 1 1 1 2`])],
     [`LAMMPS with a scalar named like a vector channel`, `md.lammpstrj`, () => two_frames(`id type x y z velocity`, [`2 1 1 2 3 1`, `1 2 5 5 5 1`])],
@@ -1544,8 +1554,9 @@ describe(`indexed and byte-sourced XYZ, XDATCAR and LAMMPS`, () => {
     const text = make_text()
     const eager = await open(text, filename, { ...options, index_above_bytes: Infinity })
     const indexed = await open(text, filename, { ...options, index_above_bytes: 0 })
-    // indexed plot rows arrive progressively, eager ones with the run
+    // indexed plot rows and vector maxima arrive with the scan, eager ones with the run
     expect([eager.properties.complete, indexed.properties.complete]).toEqual([true, false])
+    expect(indexed.properties.vector_maxima_pending).toBe(true)
     await expect_same_run(indexed, eager)
     // The eager XYZ open reads numeric frames directly (as XDATCAR's does): they must equal
     // parse_xyz_trajectory's Site records as trajectory_from_frames encodes them
@@ -2238,14 +2249,17 @@ describe(`ASE`, () => {
     const buffer = ase_frames([true, true, true], box, [[2, 3], [0.3, 0, 0, 0, 0.4, 0]])
     const { frames } = parse_ase_trajectory(buffer, no_warnings)
     const run = await open(buffer, `calc.traj`)
-    // Row extraction starts after open resolves. It re-reads frame 0's two float64 atomic
-    // numbers (frame 1 inherits frame 0's decoded ones) and each frame's six force
-    // components, never a position
+    // Row extraction starts after open resolves. Frames with forces decode whole for the
+    // vector maxima; frame 0's decode at open (which found its forces) serves its row, so the
+    // scan reads frame 1's six position and six force components (with frame 0's numbers)
     const reads = vi.spyOn(DataView.prototype, `getFloat64`)
     onTestFinished(() => reads.mockRestore())
     await run.properties.done
-    expect(reads).toHaveBeenCalledTimes(2 + 2 * 6)
-    expect(run.properties.rows).toStrictEqual(trajectory_from_frames(frames).properties.rows)
+    expect(reads).toHaveBeenCalledTimes(12)
+    const eager = trajectory_from_frames(frames).properties
+    expect(run.properties.rows).toStrictEqual(eager.rows)
+    expect(run.properties.vector_max_magnitudes).toEqual(eager.vector_max_magnitudes)
+    expect(Object.keys(eager.vector_max_magnitudes ?? {})).toEqual([`force`])
     expect(Object.keys(run.properties.rows[1].properties)).toEqual(
       expect.arrayContaining([`bandgap`, `temperature`, `a`, `volume`, `density`, `pressure`]),
     )
@@ -3492,6 +3506,14 @@ describe(`HDF5`, () => {
       if (frame_idx % 4 === 3)
         expect(xyz).toEqual(await site_xyz(await varied_run(), frame_idx))
     }
+    // the open pass settles the exact velocity maximum, so no scan reads frames after it
+    const maxima: Record<string, number> = {}
+    for (let frame_idx = 0; frame_idx < 12; frame_idx++)
+      raise_vector_maxima(await sequential.read_frame(frame_idx), maxima)
+    const fresh = await varied_run()
+    expect(fresh.properties.vector_maxima_pending).toBe(false)
+    expect(fresh.properties.vector_max_magnitudes).toEqual(maxima)
+    expect(Object.keys(maxima)).toEqual([`velocity`])
     const stream = await collect(run, { frame_stride: 2, vector_keys: [`velocity`] })
     expect(stream).toMatchObject({
       n_frames: 6,

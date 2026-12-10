@@ -57,28 +57,45 @@ source-exclude = [".DS_Store"]
 testpaths = ["tests"]
 
 [tool.ruff]
+required-version = ">=0.17.6" # rule names as selectors and in ruff: ignore[...] comments
 output-format = "concise"
 extend-exclude = ["matterviz/widgets/_schema_traits.py"] # generated
 
 [tool.ruff.lint]
+preview = true
 select = ["ALL"]
 ignore = [
-  "ANN401", # widgets and converters take duck-typed pymatgen/ASE/phonopy objects
-  "C408", # dict(key=val) kwargs read better for plot and widget options
-  "C901", # plot builders branch on many input types and options
-  "COM812", # conflicts with ruff format
-  "CPY001", # no per-file copyright headers, license file covers the repo
-  "D205", # multi-line docstring summaries
   "EM", # inline exception messages read better than msg = ... indirection
-  "PLC0415", # lazy imports keep optional deps and heavy widget modules off the import path
-  "PLR0912", # same as C901
-  "PLR0913", # plot functions expose many keyword options
-  "PLR0917", # same as PLR0913
-  "PLR2004", # physical constants and plot defaults are clearer inline
   "PTH", # house style: os.path over pathlib
-  "TRY003", # long exception messages are the point, no custom exception classes
+  "any-type", # widgets and converters take duck-typed pymatgen/ASE/phonopy objects
+  "complex-structure", # plot builders branch on many input types and options
+  "docstring-extraneous-exception", # a docstring may name what its callees raise
+  "docstring-missing-exception", # docstrings document behavior, not every raise
+  "docstring-missing-returns", # nor every return value
+  "docstring-missing-yields", # nor every yield
+  "hardcoded-string-charset", # "0123456789" next to its subscript twin reads better than string.digits
+  "import-outside-top-level", # lazy imports keep optional deps and heavy modules off the import path
+  "magic-value-comparison", # physical constants and plot defaults are clearer inline
+  "missing-blank-line-after-summary", # multi-line docstring summaries
+  "missing-copyright-notice", # no per-file copyright headers, license file covers the repo
+  "missing-trailing-comma", # conflicts with ruff format
+  "no-self-use", # traitlets @validator/@default handlers must be methods
+  "non-augmented-assignment", # x = x / y builds anew: /= raises on int arrays, |= skips trait events
+  "non-empty-init-module", # __init__.py holds the public API (lazy widget imports, notebook setup)
+  "literal-membership", # a set literal raises on unhashable input where the tuple fell through
+  "raise-vanilla-args", # long exception messages are the point, no custom exception classes
+  "read-whole-file", # house style: open() over pathlib read_text
+  "reimplemented-operator", # key=lambda row: row[0] reads as well as operator.itemgetter(0)
+  "reimplemented-starmap", # a comprehension reads better than list(starmap(...))
+  "too-many-arguments", # plot functions expose many keyword options
+  "too-many-branches", # same as complex-structure
+  "too-many-locals", # same as complex-structure
+  "too-many-positional-arguments", # same as too-many-arguments
+  "unnecessary-collection-call", # dict(key=val) kwargs read better for plot and widget options
+  "write-whole-file", # same as read-whole-file, for write_text
 ]
 pydocstyle.convention = "google"
+pylint.allow-dunder-method-names = ["_repr_mimebundle_"] # IPython's display protocol
 isort.lines-after-imports = 2
 isort.split-on-trailing-comma = false
 pep8-naming.ignore-names = ["E_kin", "E_pot", "E_tot", "kT"]
@@ -87,19 +104,29 @@ pep8-naming.ignore-names = ["E_kin", "E_pot", "E_tot", "kT"]
 docstring-code-format = true
 
 [tool.ruff.lint.per-file-ignores]
-"__init__.py" = ["F401"] # public API re-exports
-"matterviz/widgets/*" = ["SLF001"] # anywidget/traitlets internals and widget-private caches
+"__init__.py" = ["unused-import"] # public API re-exports
+# anywidget/traitlets internals, widget caches
+"matterviz/widgets/*" = ["private-member-access"]
 "**/tests/*" = [
-  "FBT001", # parametrized bool test args
-  "INP001", # tests/widgets has no __init__.py
-  "S101", # pytest asserts
-  "SLF001", # tests inspect private widget state
+  "assert", # pytest asserts
+  "boolean-type-hint-positional-argument", # parametrized bool test args
+  "float-equality-comparison", # exactly representable values, or exactness is the point
+  "implicit-namespace-package", # tests/widgets has no __init__.py
+  "import-private-name", # tests exercise private helpers directly
+  "private-member-access", # tests inspect private widget state
+  "pytest-fixture-autouse", # conftest fixtures that isolate every test (bundle dir, browser)
+  "suspicious-subprocess-import", # tests spawn interpreters; the call rules still check calls
+  "suspicious-xml-etree-import", # tests parse exported SVGs
+  "unused-async", # callbacks the event-loop APIs under test require to be async
 ]
 "examples/*" = [
-  "ERA001", # commented-out alternative datasets and settings to toggle
-  "INP001", # standalone scripts, not a package
-  "S108", # demo outputs written to /tmp
-  "T201", # scripts report progress and results
+  "commented-out-code", # commented-out alternative datasets and settings to toggle
+  "hardcoded-temp-file", # demo outputs written to /tmp
+  "implicit-namespace-package", # standalone scripts, not a package
+  "module-import-not-at-top-of-file", # notebook-style scripts import per cell
+  "print", # scripts report progress and results
+  "suspicious-url-open-usage", # demos download sample data from fixed URLs
+  "useless-expression", # a bare expression displays a widget in notebook cells
 ]
 
 [tool.ty.rules]

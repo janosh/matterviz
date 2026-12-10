@@ -1,6 +1,5 @@
 // Worker side of prepare-pool.ts: decodes each input it is sent into a frame, prepares it and
 // moves the DisplayFrame back. Its FramePreparer keeps bond-search scratch warm between frames.
-// oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
 import { to_error } from 'svelte-widgets/utils'
 import type { NumericFrame } from './frame.ts'
 import { type FramePreparation, FramePreparer, display_frame_transfers } from './prepare.ts'

@@ -86,6 +86,8 @@
   let {
     controls_open = $bindable(false),
     scene_props,
+    vector_series_keys = [],
+    vector_series_pending = false,
     show_image_atoms = $bindable(DEFAULTS.structure.show_image_atoms),
     image_atom_completion = $bindable(DEFAULTS.structure.image_atom_completion),
     keep_molecules_whole = $bindable(DEFAULTS.structure.keep_molecules_whole),
@@ -124,6 +126,9 @@
     // A reactive ($state) object: controls edit it in place, so the viewer and any parent
     // holding it see each change without a binding or a fresh copy per edit
     scene_props: StructureSettings
+    vector_series_keys?: readonly string[] // keys with series-wide maxima from the host
+    // the host's series maxima are still being computed (a trajectory file's background scan)
+    vector_series_pending?: boolean
     trajectory_position_stream?: TrajectoryPositionStream | null
     show_image_atoms?: boolean
     image_atom_completion?: ImageAtomCompletion
@@ -354,6 +359,8 @@
     step?: number
     aria_label?: string
     when?: () => boolean // conditional rows (e.g. a color swatch only in uniform mode)
+    // why a shown row can't be used yet (its tooltip), keeping the pane's shape stable
+    disabled_reason?: () => string | undefined
     get?: () => unknown
     set?: (value: unknown) => void
     // `label` names the color input, which the row's label (naming its select) does not
@@ -491,6 +498,18 @@
   ]
   const vector_rows: Row[] = [
     row(`vector_scale`, `Global scale`, 0.001),
+    {
+      ...row(`vector_scale_mode`, `Scale to`),
+      when: () =>
+        available_vector_keys.some(
+          (key) =>
+            is_key_visible(key) && (vector_series_pending || vector_series_keys.includes(key)),
+        ),
+      disabled_reason: () =>
+        vector_series_pending
+          ? `Available once every frame's vectors are scanned; until then each frame scales to itself`
+          : undefined,
+    },
     row(`vector_normalize`, `Normalize`),
     row(`vector_uniform_thickness`, `Uniform width`),
     row(`vector_color_mode`, `Color by`),
@@ -1220,11 +1239,18 @@
           </div>
         </div>
       {:else}
-        <label {...setting_row(key)}>
+        {@const disabled_reason = current.disabled_reason?.()}
+        <label
+          {...setting_row(key, disabled_reason)}
+          class:disabled={Boolean(disabled_reason)}
+        >
           <span>{label}</span>
           <span class="ctrl-pair">
             {#if schema.enum}
-              <select bind:value={() => row_value(current), set}>
+              <select
+                bind:value={() => row_value(current), set}
+                disabled={Boolean(disabled_reason)}
+              >
                 {@render enum_options(key)}
               </select>
             {:else}

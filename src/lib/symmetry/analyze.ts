@@ -115,7 +115,6 @@ const analyze_cell_async = create_worker_client<
 >({
   label: `Symmetry`,
   create_worker: () =>
-    // oxlint-disable-next-line eslint-plugin-unicorn/relative-url-style -- Vite worker detection needs the `./` prefix
     new Worker(new URL(`./moyo-worker.js`, import.meta.url), { type: `module` }),
   compute_sync: ({ cell }, options) => {
     if (!options) throw new Error(`moyo analysis needs symprec and setting`)

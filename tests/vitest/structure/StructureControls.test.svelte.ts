@@ -446,6 +446,7 @@ describe(`StructureControls schema rows`, () => {
     )
     const target = await mount_bound_controls(state, {
       structure: vector_structure,
+      vector_series_keys: [`force`],
       displacement_summary: { rmsd: 0.1, max_displacement: 0.2, error: null },
     })
     // oxfmt-ignore
@@ -461,7 +462,7 @@ describe(`StructureControls schema rows`, () => {
       // Labels
       `site_label_color`, `site_label_size`, `site_label_padding`, `site_label_bg_hex`, `site_label_bg_opacity`, `site_label_offset`,
       // Site vectors
-      `vector_scale`, `vector_normalize`, `vector_uniform_thickness`, `vector_color_mode`, `vector_color`, `vector_origin_gap`, `vector_scale:force`, `vector_scale:magmom`,
+      `vector_scale`, `vector_scale_mode`, `vector_normalize`, `vector_uniform_thickness`, `vector_color_mode`, `vector_color`, `vector_origin_gap`, `vector_scale:force`, `vector_scale:magmom`,
       // Cell
       `cell_type`, `supercell_scaling`, `cell_edge_color`, `cell_edge_opacity`, `cell_surface_color`, `cell_surface_opacity`,
       // Camera
@@ -540,6 +541,15 @@ describe(`StructureControls schema rows`, () => {
     // the completion picker writes its own top-level bindable, like the image-atom toggle
     await choose(`image_atom_completion`, `none`)
     expect(state.image_atom_completion).toBe(`none`)
+    const scale_select = query(
+      target,
+      `[data-key="vector_scale_mode"] select`,
+      HTMLSelectElement,
+    )
+    expect(scale_select.value).toBe(`auto`)
+    expect([...scale_select.options].map((option) => option.value)).toEqual([`auto`, `frame`])
+    await choose(`vector_scale_mode`, `frame`)
+    expect(state.scene_props.vector_scale_mode).toBe(`frame`)
   })
 
   // the thermal-ellipsoid rows only show for a structure with ADPs (CIF _atom_site_aniso_*),
@@ -1356,7 +1366,10 @@ describe(`StructureControls reactive props`, () => {
       ...Object.fromEntries(spin_keys.map((key) => [key, [0, 0.1, 0]])),
     })
     const state = scene_state({})
-    const target = await mount_bound_controls(state, { structure })
+    const target = await mount_bound_controls(state, {
+      structure,
+      vector_series_keys: [`velocity`, `spin_s0_l0_m0`],
+    })
     const row_keys = (prefix: string) =>
       [...target.querySelectorAll(`[data-key^="${prefix}:"]`)].map((row) =>
         row.getAttribute(`data-key`),
@@ -1364,10 +1377,15 @@ describe(`StructureControls reactive props`, () => {
     expect(row_keys(`vector_config`)).toEqual(
       [`force`, `spin_norm`, `spin`].map((category) => `vector_config:${category}`),
     )
+    // the scale mode row follows the shown keys with series-wide maxima: an absent one
+    // (velocity) never counts, a spin component only until its category is hidden
+    const mode_row = () => target.querySelector(`[data-key="vector_scale_mode"]`)
+    expect(mode_row()).not.toBeNull()
     doc_query<HTMLInputElement>(
       `[data-key="vector_config:spin"] input[type="checkbox"]`,
     ).click()
     await tick()
+    expect(mode_row()).toBeNull()
     const { vector_configs } = state.scene_props
     expect(spin_keys.map((key) => vector_configs?.[key]?.visible)).toEqual([
       undefined,
@@ -1380,6 +1398,28 @@ describe(`StructureControls reactive props`, () => {
     await reset_row(`vector_config:spin`)
     expect(state.scene_props).toStrictEqual({})
   })
+
+  // While the host's series maxima are pending (a trajectory scan), "Scale to" shows disabled
+  // with the reason as its tooltip, so the pane keeps its shape when the scan completes
+  test.each([
+    [`pending`, true, [], `disabled`],
+    [`known`, false, [`force`], `enabled`],
+    [`none`, false, [], `absent`],
+  ])(
+    `%s series maxima: the scale mode row is %4$s`,
+    async (_label, pending, keys, expected) => {
+      const target = await mount_bound_controls(scene_state({}), {
+        structure: with_site_props({ force: [0.1, 0, 0] }),
+        vector_series_keys: keys,
+        vector_series_pending: pending,
+      })
+      const mode_row = target.querySelector<HTMLElement>(`[data-key="vector_scale_mode"]`)
+      const select = mode_row?.querySelector(`select`)
+      expect(select ? (select.disabled ? `disabled` : `enabled`) : `absent`).toBe(expected)
+      expect(mode_row?.classList.contains(`disabled`) ?? false).toBe(pending)
+      if (pending) expect(mode_row?.dataset.description).toMatch(/once every frame's vectors/)
+    },
+  )
 
   // Section resets include site-vector scales stored in vector_configs.
   test(`offers section resets only after changes and restores defaults`, async () => {

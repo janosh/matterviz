@@ -3,7 +3,11 @@ import { wrap_frac_coord, type Pbc } from '#lib/structure/pbc.ts'
 import { type Matrix3x3, type Vec3, same_values } from '#lib/math.ts'
 import { cart_to_frac_with_fallback, make_lattice } from '#lib/structure/parsers/shared.ts'
 import type { AnyStructure, LatticeType, Site } from '#lib/structure/index.ts'
-import { register_structure_vectors } from '#lib/structure/vectors.ts'
+import {
+  is_vector_key,
+  register_structure_vectors,
+  try_parse_vec3,
+} from '#lib/structure/vectors.ts'
 import { element_from_atomic_number, symbol_to_atomic_number } from '#lib/element/helpers.ts'
 import {
   make_site,
@@ -308,6 +312,69 @@ export function materialize_frame_result(
   result: NumericFrame | Promise<NumericFrame>,
 ): TrajectoryFrame | Promise<TrajectoryFrame> {
   return result instanceof Promise ? result.then(materialize_frame) : materialize_frame(result)
+}
+
+// The largest site vector magnitude per vector key over a run's frames: arrows in every frame
+// scale to it (see VectorGeometrySettings), so they shrink as a relaxation converges
+export type VectorMaxima = Readonly<Record<string, number>>
+
+// Largest finite squared norm of the vec3s at offset, offset + stride, ... of `values`, -1 if
+// none is finite. Squared norms: 9x faster than Math.hypot, within 4.3e-16 relative of it; a
+// component past ~1e154 overflows to Infinity and is skipped like a non-finite vector.
+export function max_squared_norm(
+  values: ArrayLike<number>,
+  offset: number,
+  stride: number,
+): number {
+  let max_squared = -1
+  for (let idx = offset; idx < values.length; idx += stride) {
+    const squared = values[idx] ** 2 + values[idx + 1] ** 2 + values[idx + 2] ** 2
+    if (squared > max_squared && Number.isFinite(squared)) max_squared = squared
+  }
+  return max_squared
+}
+
+// Raise `maxima` to this frame's largest magnitude per vector key, read as the arrows read
+// them (vector_reader): dense vector columns, scalar columns as z vectors (overriding a dense
+// vector of the same name) and sparse vectors on site records. Non-finite vectors are skipped,
+// and a key gets an entry only once it has a finite vector.
+export function raise_vector_maxima(
+  frame: NumericFrame,
+  maxima: Record<string, number>,
+): void {
+  const { vector_keys, scalar_columns = {}, coordinates, sites } = frame
+  const raise = (key: string, max_squared: number): void => {
+    if (max_squared >= 0) maxima[key] = Math.max(maxima[key] ?? 0, Math.sqrt(max_squared))
+  }
+  const width = site_stride(vector_keys)
+  for (const [column, key] of vector_keys.entries()) {
+    if (is_vector_key(key) && !Object.hasOwn(scalar_columns, key))
+      raise(key, max_squared_norm(coordinates, vector_offset(column), width))
+  }
+  for (const [key, values] of Object.entries(scalar_columns)) {
+    if (!is_vector_key(key)) continue
+    let max_squared = -1
+    for (const value of values)
+      if (value * value > max_squared && Number.isFinite(value)) max_squared = value * value
+    raise(key, max_squared)
+  }
+  if (sites instanceof Uint8Array) return
+  for (const { properties } of sites) {
+    for (const key of Object.keys(properties ?? {})) {
+      const vector = is_vector_key(key) && try_parse_vec3(properties[key])
+      if (vector) raise(key, max_squared_norm(vector, 0, 3))
+    }
+  }
+}
+
+// Fold of raise_vector_maxima over the given frames
+export function vector_maxima(
+  frame_indices: Iterable<number>,
+  read: (frame_idx: number) => NumericFrame,
+): VectorMaxima {
+  const maxima: Record<string, number> = {}
+  for (const frame_idx of frame_indices) raise_vector_maxima(read(frame_idx), maxima)
+  return maxima
 }
 
 // A frame's buffers to move with it (a shared one is not transferable: it is shared as is)

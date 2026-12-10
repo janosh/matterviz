@@ -544,7 +544,7 @@ test(`starts cross-origin workers from fetched blob scripts`, async () => {
   vi.stubGlobal(`fetch`, fetch_mock)
   const worker = new ShimmedWorker(new URL(resource_url), { type: `module` })
   const transfer = [new ArrayBuffer(8)]
-  worker.postMessage(`queued`, transfer) // oxlint-disable-line unicorn/require-post-message-target-origin
+  worker.postMessage(`queued`, transfer)
   const messages: unknown[] = []
   const on_message = vi.fn()
   worker.addEventListener(`message`, (event) => messages.push(event.data))
@@ -556,7 +556,7 @@ test(`starts cross-origin workers from fetched blob scripts`, async () => {
   expect(await object_url_blobs[0].text()).toBe(`self.onmessage = () => {}`)
   expect(native.url).toBe(`blob:${location.origin}/mock-1`)
   expect(native.options).toEqual({ type: `module` })
-  worker.postMessage(`direct`) // oxlint-disable-line unicorn/require-post-message-target-origin
+  worker.postMessage(`direct`)
   expect(native.posted).toEqual([
     { message: `queued`, options: { transfer } },
     { message: `direct`, options: undefined },
@@ -576,7 +576,7 @@ test(`starts cross-origin workers from fetched blob scripts`, async () => {
   // The fetched script is reused, and terminate reaches the native worker
   new ShimmedWorker(resource_url, { type: `module` }).terminate()
   worker.terminate()
-  worker.postMessage(`dropped`) // oxlint-disable-line unicorn/require-post-message-target-origin
+  worker.postMessage(`dropped`)
   await Promise.resolve()
   expect(fetch_mock).toHaveBeenCalledOnce()
   expect(native.terminated).toBe(true)

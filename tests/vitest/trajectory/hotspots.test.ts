@@ -30,6 +30,7 @@ import { open_trajectory } from '#lib/trajectory/open.ts'
 import { open_hdf5_trajectory } from '#lib/trajectory/parse/hdf5.ts'
 import { create_warning_collector } from '#lib/trajectory/parse/shared.ts'
 import { hdf5_run } from '#lib/trajectory/runs/hdf5.ts'
+import { vector_maxima_settled } from '../test-fixtures.ts'
 
 // A cell of length `len_x` along x with a unit y-z cross section
 // oxfmt-ignore
@@ -640,8 +641,18 @@ describe(`spatial kinetic hotspots`, () => {
     const opened = await open_hdf5_trajectory(bytes, create_warning_collector(), `million.h5`)
     if (opened.kind !== `lazy` || !opened.lazy.read_atoms)
       throw new Error(`Missing numeric source`)
-    const run = hdf5_run(opened.lazy, { filename: `million.h5`, format: `hdf5` }, [])
+    const read_frame = vi.spyOn(opened.lazy, `read_frame`)
+    const run = hdf5_run(
+      opened.lazy,
+      { filename: `million.h5`, format: `hdf5` },
+      create_warning_collector(),
+    )
     onTestFinished(() => run.dispose())
+    // a whole frame of positions and velocities is past half the scan's byte budget, so the
+    // vector scan reads frame 0 alone
+    await vector_maxima_settled(run.properties)
+    expect(read_frame.mock.calls.map(([frame_idx]) => frame_idx)).toEqual([0])
+    expect(run.properties.vector_max_magnitudes).toEqual({ velocity: 1 })
     expect(run.atom_count).toBe(n_atoms)
     expect(run.preview.structure.sites.length).toBeLessThanOrEqual(2000)
     expect(run.preview.metadata?.render_sample).toBe(true)

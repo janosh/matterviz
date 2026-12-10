@@ -233,6 +233,14 @@ export default defineConfig({
       // Parsers, UTF-16 fixtures and stable hashes deliberately operate on code units;
       // replacing these APIs with code points can change encodings and hash values.
       'eslint-plugin-unicorn/prefer-code-point': `off`,
+      // Worker URLs need their `./` (the anywidget build's inline-workers plugin throws without
+      // it), but this rule checks only quoted literals, never the backtick strings used here
+      'eslint-plugin-unicorn/relative-url-style': `off`,
+      'eslint-plugin-unicorn/require-post-message-target-origin': `off`,
+      // Where code picks sqrt of squares (bonds, labels, polyhedra, camera fit), it's ~1.7x faster
+      // than Math.hypot (8 vs 14 ns per 3D norm in Node, agreeing to ~2 ulp) or matches a sibling
+      // computation bit for bit; hypot stays fine elsewhere
+      'eslint-plugin-unicorn/prefer-modern-math-apis': `off`,
       // Local imports name their file. ignorePackages would skip `#lib/*` too, so ignore what
       // isn't local instead, plus the bare `#lib`/`#site` barrels. Resolving each import, the
       // rule also flags `#lib/x.svelte` loading x.svelte.ts. tests/vitest/import-specifiers.test.ts

@@ -1012,7 +1012,10 @@ describe(`property mirroring`, () => {
     const backing = trajectory_from_frames(frames(3))
     const progressive = new TrajectoryProperties()
     const run = host_run(
-      { ...summarize_run(backing), properties: { rows: [], complete: false } },
+      {
+        ...summarize_run(backing),
+        properties: { rows: [], complete: false, vector_maxima_pending: false },
+      },
       async (idx) => backing.read_frame(idx),
     )
     Object.defineProperty(run, `properties`, { value: progressive })

@@ -5,6 +5,7 @@ import {
   FrameView,
   materialize_frame,
   materialize_frame_result,
+  vector_maxima,
 } from '#lib/trajectory/frame.ts'
 import { get_structure_vector_keys } from '#lib/structure/vectors.ts'
 // Committed-prefix MD trajectories retain explicit units and static topology.
@@ -12,12 +13,13 @@ import { open_trajectory } from '#lib/trajectory/open.ts'
 import { open_h5_source } from '#lib/trajectory/parse/h5-utils.ts'
 import { open_hdf5_trajectory } from '#lib/trajectory/parse/hdf5.ts'
 import { create_warning_collector } from '#lib/trajectory/parse/shared.ts'
-import { hdf5_run } from '#lib/trajectory/runs/hdf5.ts'
+import { hdf5_run, VECTOR_SCAN_FRAMES } from '#lib/trajectory/runs/hdf5.ts'
 import { Dataset, type File as H5File, type Group } from 'h5wasm'
 import { readFileSync } from 'node:fs'
 import process from 'node:process'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { h5_bytes } from './fixtures.ts'
+import { vector_maxima_settled } from '../test-fixtures.ts'
 
 // What producers record: their own CODATA edition's factor (2018 is 7e-10 off the reader's
 // 2022 one), possibly float32-rounded (~6e-8 off); a wrong unit is off by orders of magnitude
@@ -249,7 +251,7 @@ describe(`MD HDF5`, () => {
   it(`maps every scientific channel, row-vector cell, units and static identities`, async () => {
     const opened = await open_hdf5_trajectory(await fixture(), create_warning_collector())
     assert(opened.kind === `lazy` && opened.lazy.read_atoms)
-    const run = hdf5_run(opened.lazy, { format: `md-hdf5` }, [])
+    const run = hdf5_run(opened.lazy, { format: `md-hdf5` }, create_warning_collector())
     onTestFinished(() => run.dispose())
     expect(run.provenance.format).toBe(`md-hdf5`)
     expect(run.frame_count).toBe(3)
@@ -405,18 +407,44 @@ describe(`MD HDF5`, () => {
     })
     const source = await open_hdf5_trajectory(buffer, create_warning_collector())
     assert(source.kind === `lazy` && source.lazy.read_atoms)
-    const run = hdf5_run(source.lazy, { format: `md-hdf5` }, [])
+    const open_slices = slices.splice(0)
+    const run = hdf5_run(source.lazy, { format: `md-hdf5` }, create_warning_collector())
     onTestFinished(() => run.dispose())
+    // a whole preview is the run's first read
+    const run_slices = slices.splice(0)
+    // the vector scan runs after the open, reading single frames from the first to the last:
+    // all, or VECTOR_SCAN_FRAMES evenly spread over 2003
+    expect(run.properties.complete).toBe(true)
+    expect(run.properties.vector_maxima_pending).toBe(true)
+    await vector_maxima_settled(run.properties)
+    const scanned = new Set(
+      slices
+        .splice(0)
+        .filter(({ path }) => path === `/frames/forces`)
+        .map(({ ranges }) => Number(ranges[0][0])),
+    )
+    expect(scanned.size).toBe(Math.min(frames, VECTOR_SCAN_FRAMES))
+    expect(scanned.has(frames - 1)).toBe(true)
+    expect(Object.keys(run.properties.vector_max_magnitudes ?? {}).toSorted()).toEqual([
+      `force`,
+      `spin`,
+      `velocity`,
+    ])
+    // the maxima fold every frame the scan read, not just the first
+    expect(run.properties.vector_max_magnitudes).toEqual(
+      vector_maxima(scanned, source.lazy.read_frame),
+    )
     const plot_stride = Math.ceil(frames / 1000)
     const indices = Array.from({ length: frames }, (_unused, idx) => idx).filter(
       (idx) => idx % plot_stride === 0 || idx === frames - 1,
     )
-    // Preview, one strided plot read, and only the missing endpoint.
-    const energy_slices = slices
+    // One strided plot read, only the missing endpoint, and a sampled preview (a whole one is
+    // the run's first read)
+    const energy_slices = open_slices
       .filter(({ path }) => path === `/frames/energy`)
       .map(({ ranges }) => ranges[0])
     const has_tail = (frames - 1) % plot_stride !== 0
-    expect(energy_slices).toHaveLength(has_tail ? 3 : 2)
+    expect(energy_slices).toHaveLength(1 + Number(has_tail) + Number(atoms > 2000))
     if (has_tail) expect(energy_slices).toContainEqual([frames - 1, frames, 1])
     expect(
       run.properties.rows.map(({ frame_number, step, properties }) => [
@@ -441,11 +469,12 @@ describe(`MD HDF5`, () => {
         [`/committed_frames`, `/successful`, `/static/pbc`].includes(path),
       ),
     ).toBe(true)
-    const atomic_reads = slices.filter(({ path }) =>
+    const preview_reads = atoms > 2000 ? open_slices : run_slices
+    const atomic_reads = preview_reads.filter(({ path }) =>
       Object.keys(ATOMIC).some((key) => path === `/frames/${key}`),
     )
     expect(run.atom_count).toBe(atoms)
-    expect(atomic_reads.map(({ path }) => path).toSorted()).toEqual(
+    expect([...new Set(atomic_reads.map(({ path }) => path))].toSorted()).toEqual(
       (atoms > 2000 ? [`positions`] : Object.keys(ATOMIC))
         .map((name) => `/frames/${name}`)
         .toSorted(),

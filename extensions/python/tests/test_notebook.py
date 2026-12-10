@@ -38,8 +38,7 @@ def shell() -> Any:
     """IPython shell with notebook_mode turned off again after each test."""
     from IPython.core.interactiveshell import InteractiveShell
 
-    ipython = InteractiveShell.instance()
-    yield ipython
+    yield InteractiveShell.instance()
     mv.notebook_mode(on=False)
 
 
@@ -110,7 +109,7 @@ def test_notebook_mode_imports_nothing() -> None:
         "print(sorted(mod for mod in ('ase', 'pymatgen.phonon.dos', "
         "'pymatgen.analysis.diffraction.core', 'phonopy') if mod in sys.modules))"
     )
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
     assert result.stdout.strip() == "[]"

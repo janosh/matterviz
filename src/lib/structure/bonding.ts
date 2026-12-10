@@ -1067,7 +1067,6 @@ export class BondSearch {
         const delta_z =
           (coordinates ? coordinates[partner * stride + 2] : sites[partner].xyz[2]) - origin_z
         // Match the full finite query's arithmetic, including its subnormal-distance path.
-        // oxlint-disable-next-line eslint-plugin-unicorn/prefer-modern-math-apis -- same arithmetic as full query
         distances[slot] = Math.sqrt(delta_x * delta_x + delta_y * delta_y + delta_z * delta_z)
       }
     }

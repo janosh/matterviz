@@ -1,7 +1,9 @@
+import type { TrajectoryRun } from '#lib/trajectory/run.ts'
 import {
   FrameView,
   materialize_frame,
   materialize_frame_result,
+  raise_vector_maxima,
 } from '#lib/trajectory/frame.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import { create_cart_to_frac, create_frac_to_cart, dot } from '#lib/math.ts'
@@ -364,6 +366,23 @@ describe(`staged phonon runs`, () => {
     const named = phonon_mode_run(pattern_a, { n_frames: 4, filename_stem: `NaCl` })
     expect(named.provenance.filename).toMatch(/^NaCl-mode-\d+-q\d+$/)
     expect(long_run.properties.rows).toHaveLength(4000)
+    // the run's vector max is the amplitude, the normalized pattern's peak over the continuous
+    // cycle: the 4000 sampled frames reach it to 1 - cos(pi / 4000) ~ 3e-7, 4 frames stay below
+    const sampled_max = (run: TrajectoryRun, n_frames: number): number => {
+      const maxima: Record<string, number> = {}
+      for (let frame_idx = 0; frame_idx < n_frames; frame_idx++) {
+        const frame = run.read_frame(frame_idx)
+        if (frame instanceof Promise) throw new TypeError(`sync`)
+        raise_vector_maxima(frame, maxima)
+      }
+      return maxima[PHONON_VECTOR_KEY]
+    }
+    for (const run of [short_run, long_run])
+      expect(run.properties.vector_max_magnitudes).toEqual({ [PHONON_VECTOR_KEY]: 0.5 })
+    const long_gap = 0.5 - sampled_max(long_run, 4000)
+    expect(long_gap).toBeGreaterThanOrEqual(-1e-15)
+    expect(long_gap).toBeLessThanOrEqual(0.5 * (1 - Math.cos(Math.PI / 4000)))
+    expect(sampled_max(short_run, 4)).toBeLessThanOrEqual(0.5 + 1e-15)
     // Frame 1000 of 4000 is a quarter cycle, like frame 1 of 4.
     const quarter_a = materialize_frame_result(short_run.read_frame(1))
     const quarter_b = materialize_frame_result(long_run.read_frame(1000))

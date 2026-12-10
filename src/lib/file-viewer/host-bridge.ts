@@ -5,10 +5,6 @@
 // reach the host for a `LARGE_FILE:` marker without dragging in the viewer's
 // component graph. This module also owns the single `acquireVsCodeApi()` call:
 // VS Code throws on a second acquisition, so nothing else may call it.
-//
-// VS Code's webview postMessage API takes a single argument (no targetOrigin),
-// so unicorn's require-post-message-target-origin is a false positive here.
-// oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
 
 import { display_idx } from '#lib/labels.ts'
 import type { FrameChannels } from '#lib/trajectory/frame.ts'
@@ -156,6 +152,8 @@ export async function request_large_file_content(
           if (message.command === `trajectory_warnings`) run.receive_warnings(message.warnings)
           else if (message.command === `plot_metadata_stream` && !run.properties.complete)
             run.properties.deliver(message.rows, message.complete, `Host`)
+          else if (message.command === `vector_maxima`)
+            run.properties.settle_vector_maxima(message.vector_max_magnitudes)
         }
         const preview_frame = frame_from_wire(data.preview)
         // frames with the preview's atomic numbers arrive without them (WireFrame sites)

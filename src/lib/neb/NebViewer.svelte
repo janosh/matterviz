@@ -2,6 +2,7 @@
   import { format_num } from 'svelte-widgets/format'
   import type { ScatterPlotOptions } from '#lib/plot/index.ts'
   import { type StructureOptions, Structure } from '#lib/structure/index.ts'
+  import { compute_vector_magnitudes } from '#lib/structure/vectors.ts'
   // Reaction-path viewer: energy profile on the left, the structure of the hovered or
   // selected image on the right, with barrier numbers and playback along the path.
   import { DEFAULT_FPS_RANGE } from '#lib/constants.ts'
@@ -178,6 +179,14 @@
     return label && !restated ? `${label}: ${position}` : position
   })
   const energy_unit = $derived(active ? path_energy_unit(active.path) : `eV`)
+  // Path-wide max per vector key, so arrows keep one scale while stepping through images
+  const path_vector_max_magnitudes = $derived.by(() => {
+    const maxima: Record<string, number> = {}
+    for (const { structure } of active?.path.images ?? [])
+      for (const [key, { max }] of Object.entries(compute_vector_magnitudes(structure)))
+        maxima[key] = Math.max(maxima[key] ?? 0, max)
+    return maxima
+  })
 
   const playback = create_sequence_player({
     get count() {
@@ -412,6 +421,7 @@
         {#if current_image}
           <Structure
             {...structure_props}
+            vector_max_magnitudes={path_vector_max_magnitudes}
             allow_file_drop={false}
             structure={current_image.structure}
             structure_series_key={active?.path}

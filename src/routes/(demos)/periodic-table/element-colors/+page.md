@@ -1,7 +1,3 @@
-<script lang="ts">
-  import pkg from '#root/package.json'
-</script>
-
 # Element Color Schemes
 
 **Multi-scheme comparison**: Compare 3 color palettes side by side as horizontal bars in each element tile.
@@ -125,4 +121,4 @@
 </style>
 ```
 
-Suggestions for new color schemes or improvements to the custom ones are welcome via [GitHub issues]({pkg.repository}/issues)!
+Suggestions for new color schemes or improvements to the custom ones are welcome via [GitHub issues](https://github.com/janosh/matterviz/issues)!

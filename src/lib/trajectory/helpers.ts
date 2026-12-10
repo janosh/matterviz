@@ -20,6 +20,7 @@ import {
   numeric_sites,
   NumericSites,
   snapshot_topologies,
+  vector_offset,
 } from '#lib/structure/site.ts'
 import type { TrajectoryFrame, TrajectoryPositionStream } from './index.ts'
 import type { WarnFn } from './parse/shared.ts'
@@ -320,11 +321,34 @@ export function attach_frame_forces(
   if (site_forces)
     for (const [idx, site] of sites.entries())
       site.properties = { ...site.properties, force: site_forces[idx] }
-  const vectors = sites
-    .map(({ properties }) => properties?.force ?? properties?.forces)
-    .filter(is_finite_vec3_like)
-  const stats = vectors.length === sites.length && compute_force_stats(vectors)
-  return { ...stats, ...(site_forces ? rest : metadata) }
+  return { ...site_force_stats(structure), ...(site_forces ? rest : metadata) }
+}
+
+// compute_force_stats of each site's `force` (else `forces`) property, null unless every
+// site has a finite 3-vector. Column frames read their packed vectors in place rather than
+// materializing a Site record per atom.
+export function site_force_stats(
+  structure: AnyStructure,
+): ReturnType<typeof compute_force_stats> {
+  const columns = numeric_sites.get(structure)
+  if (!columns) {
+    const vectors = structure.sites
+      .map(({ properties }) => properties?.force ?? properties?.forces)
+      .filter(is_finite_vec3_like)
+    return vectors.length === structure.sites.length ? compute_force_stats(vectors) : null
+  }
+  // A scalar column overrides a vector of the same name, so `force` read as a scalar fails
+  // like its Site record would rather than falling back to `forces`
+  const { coordinates, length, stride, vector_keys, scalar_columns = {} } = columns
+  const key = [`force`, `forces`].find(
+    (name) => vector_keys.includes(name) || Object.hasOwn(scalar_columns, name),
+  )
+  if (key === undefined || Object.hasOwn(scalar_columns, key)) return null
+  const start = vector_offset(vector_keys.indexOf(key))
+  const vectors = Array.from({ length }, (_unused, idx) =>
+    coordinates.subarray(idx * stride + start, idx * stride + start + 3),
+  )
+  return vectors.every(is_finite_vec3_like) ? compute_force_stats(vectors) : null
 }
 
 // A frame's forces if they are one finite 3-vector per atom, else null, warning when present

@@ -44,7 +44,7 @@ np_rng = np.random.default_rng(seed=0)
 
 
 # %% Convex Hull — compute stability from PhaseDiagram entries
-from pymatgen.analysis.phase_diagram import PDEntry, PhaseDiagram  # noqa: E402
+from pymatgen.analysis.phase_diagram import PDEntry, PhaseDiagram
 
 
 # Stable phases on the convex hull
@@ -432,9 +432,7 @@ if not os.path.isfile(local_path):
     import urllib.request
 
     os.makedirs(tmp_dir, exist_ok=True)
-    urllib.request.urlretrieve(  # noqa: S310
-        f"{matterviz_traj_dir_url}/{file_name}", local_path
-    )
+    urllib.request.urlretrieve(f"{matterviz_traj_dir_url}/{file_name}", local_path)
 
 traj_widget = mv.trajectory(data_url=local_path, display_mode="structure+plot")
 traj_widget.show()
@@ -556,7 +554,7 @@ heatmap_widget.show()
 
 
 # %% SpacegroupBarPlot — space group frequencies
-spacegroup_counts = {1: 2, 2: 3, 12: 2, 14: 4, 15: 2, 62: 5, 63: 2, 139: 3, 141: 2, 148: 2, 166: 4, 167: 2, 194: 4, 216: 2, 221: 3, 225: 5, 227: 3, 229: 2}  # fmt: skip  # noqa: E501
+spacegroup_counts = {1: 2, 2: 3, 12: 2, 14: 4, 15: 2, 62: 5, 63: 2, 139: 3, 141: 2, 148: 2, 166: 4, 167: 2, 194: 4, 216: 2, 221: 3, 225: 5, 227: 3, 229: 2}  # fmt: skip  # ruff: ignore[line-too-long]
 spacegroup_widget = mv.spacegroup_bar_plot(
     data=spacegroup_counts, style="height: 350px;"
 )
@@ -601,9 +599,9 @@ rdf_widget.show()
 
 
 # %% PourbaixDiagram — Zn in water
-from pymatgen.analysis.pourbaix_diagram import IonEntry, PourbaixEntry  # noqa: E402
-from pymatgen.core.ion import Ion  # noqa: E402
-from pymatgen.entries.computed_entries import ComputedEntry  # noqa: E402
+from pymatgen.analysis.pourbaix_diagram import IonEntry, PourbaixEntry
+from pymatgen.core.ion import Ion
+from pymatgen.entries.computed_entries import ComputedEntry
 
 
 zn_ions = {"Zn[2+]": -1.524, "HZnO2[-1]": -4.809, "ZnO2[2-]": -3.982}
@@ -652,7 +650,7 @@ for remote, local in {
         import urllib.request
 
         os.makedirs(lobster_dir, exist_ok=True)
-        urllib.request.urlretrieve(f"{lobster_url}/{remote}", f"{lobster_dir}/{local}")  # noqa: S310
+        urllib.request.urlretrieve(f"{lobster_url}/{remote}", f"{lobster_dir}/{local}")
 cohp_widget = mv.cohp(lobster_dir, show_integrated=True, style="height: 500px;")
 cohp_widget.show()
 
@@ -663,7 +661,7 @@ cohp_widget.show()
 
 
 # %% WulffShape — Ir (mp-101)
-from pymatgen.analysis.wulff import WulffShape  # noqa: E402
+from pymatgen.analysis.wulff import WulffShape
 
 
 ir_surface_energies = {
@@ -699,7 +697,7 @@ bulk("Al", "fcc", a=4.05) * (2, 2, 2)
 # %% ASE molecule
 ase_molecule = molecule("H2O")
 ase_molecule.center(vacuum=3.0)
-ase_molecule  # noqa: B018
+ase_molecule
 
 
 # %% [markdown]
@@ -713,7 +711,7 @@ phonopy_atoms = PhonopyAtoms(
     positions=[[0.0, 0.0, 0.0], [0.5, 0.5, 0.5]],
     cell=[[4, 0, 0], [0, 4, 0], [0, 0, 4]],
 )
-phonopy_atoms  # noqa: B018
+phonopy_atoms
 
 
 # === Export all widgets to image files ===
@@ -726,7 +724,7 @@ phonopy_atoms  # noqa: B018
 
 
 # %% Export widgets to all supported formats
-from matterviz.widgets.base import MatterVizWidget  # noqa: E402, I001
+from matterviz.widgets.base import MatterVizWidget  # ruff: ignore[unsorted-imports]
 
 EXPORT_DIR = f"{os.path.dirname(__file__)}/exports"
 os.makedirs(EXPORT_DIR, exist_ok=True)
