@@ -175,9 +175,9 @@
 <Footer />
 
 <style>
-  /* The library keeps viewers square; the docs site rounds them (render pages reset it to 0) */
+  /* the docs site rounds every scene well more than the library's 4px (render pages reset it) */
   :global(:root) {
-    --struct-border-radius: 8pt;
+    --scene-border-radius: 8pt;
   }
   .site-search-btn {
     background: transparent;

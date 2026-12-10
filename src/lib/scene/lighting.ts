@@ -1,6 +1,7 @@
 // Depth cueing, shared by SceneLights and SurfaceMaterial: a scene fog node with a linear
 // fade from none at the content's nearest point to `strength` at its farthest, toward the
 // viewer's CSS background color (the canvas is clear).
+import { get_bg_color } from 'svelte-widgets/attachments'
 import { agxToneMapping, mix, output, positionView, uniform, vec4 } from 'three/tsl'
 import {
   type Camera,
@@ -66,30 +67,15 @@ export const depth_cue_fog = (cue: DepthCue, agx: boolean): Node => {
 }
 
 // The canvas is transparent, so its background is its ancestors' backgrounds composited down
-// to the first opaque one (or the white page canvas). Painting each into a 1px canvas resolves
-// any CSS color syntax (color-mix, oklch) to sRGB bytes.
+// to the first opaque one or the page canvas (get_bg_color crosses shadow roots: notebooks
+// like marimo mount widgets in one). Painting that into a 1px canvas resolves any CSS color
+// syntax to sRGB bytes.
 let probe: CanvasRenderingContext2D | null | undefined
 export function css_background_rgb(element: Element): [number, number, number] {
   probe ??= document.createElement(`canvas`).getContext(`2d`, { willReadFrequently: true })
   if (!probe) throw new Error(`css_background_rgb needs a 2D canvas context`)
-  const layers: Uint8ClampedArray[] = []
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    probe.clearRect(0, 0, 1, 1)
-    // an unparsable color leaves fillStyle unchanged, so reset it to paint nothing instead
-    probe.fillStyle = `transparent`
-    probe.fillStyle = getComputedStyle(node).backgroundColor
-    probe.fillRect(0, 0, 1, 1)
-    const rgba = probe.getImageData(0, 0, 1, 1).data
-    if (rgba[3] > 0) layers.push(rgba)
-    if (rgba[3] === 255) break
-  }
-  return layers.reduceRight<[number, number, number]>(
-    (under, [red, green, blue, alpha]) => {
-      const weight = alpha / 255
-      return [red, green, blue].map(
-        (channel, idx) => channel * weight + under[idx] * (1 - weight),
-      ) as [number, number, number]
-    },
-    [255, 255, 255],
-  )
+  probe.fillStyle = get_bg_color(element)
+  probe.fillRect(0, 0, 1, 1)
+  const [red, green, blue] = probe.getImageData(0, 0, 1, 1).data
+  return [red, green, blue]
 }

@@ -460,10 +460,19 @@
       filename={current_filename}
       bind:fullscreen
       wrapper={root}
-      fullscreen_bg_css_var="--fermi-bg-fullscreen"
       on_fullscreen_change={(value) =>
         on_fullscreen_change?.({ fermi_data: surface_data, bz_data, fullscreen: value })}
     >
+      {#if controls_config.visible(`export-pane`)}
+        <ExportPane
+          filename={export_filename ?? (current_filename || `fermi-surface`)}
+          sources={export_sources}
+          sections={export_sections}
+          {export_formats}
+          {on_export}
+          toggle_props={{ class: `fermi-export-toggle`, title: `Export Fermi surface` }}
+        />
+      {/if}
       {#if controls_config.visible(`controls`)}
         <FermiSurfaceControls
           bind:controls_open
@@ -490,16 +499,6 @@
           bind:interpolation_factor
           bind:camera_projection
           shortcut_scopes={[`viewer`, `camera`]}
-        />
-      {/if}
-      {#if controls_config.visible(`export-pane`)}
-        <ExportPane
-          filename={export_filename ?? (current_filename || `fermi-surface`)}
-          sources={export_sources}
-          sections={export_sections}
-          {export_formats}
-          {on_export}
-          toggle_props={{ class: `fermi-export-toggle`, title: `Export Fermi surface` }}
         />
       {/if}
     </ViewerChrome>
@@ -593,8 +592,8 @@
     width: var(--fermi-width, 100%);
     max-width: var(--fermi-max-width, 100%);
     min-width: var(--fermi-min-width, 300px);
-    border-radius: var(--fermi-border-radius, 0);
-    background: var(--fermi-bg, var(--surface-bg));
+    border-radius: var(--fermi-border-radius, var(--scene-border-radius));
+    background: var(--fermi-bg, var(--scene-bg));
     color: var(--fermi-text-color, var(--text-color));
     :global(.control-buttons) {
       left: 1ex;
@@ -612,7 +611,6 @@
     z-index: var(--z-index-viewer-pane-open, 12);
   }
   .fermi-surface:fullscreen {
-    background: var(--fermi-bg-fullscreen, var(--surface-bg));
     overflow: hidden;
   }
   .fermi-surface:fullscreen :global(canvas) {
@@ -620,8 +618,9 @@
     width: 100vw !important;
   }
   .fermi-surface.dragover {
-    background: var(--fermi-dragover-bg, var(--dragover-bg));
-    border: var(--fermi-dragover-border, var(--dragover-border));
+    outline: var(--fermi-dragover-border, var(--dragover-border));
+    outline-offset: -1px;
+    background-color: var(--fermi-dragover-bg, var(--dragover-bg));
   }
   .fermi-surface :global(canvas) {
     user-select: none;

@@ -253,7 +253,6 @@
       {controls_config}
       bind:fullscreen
       wrapper={root}
-      fullscreen_bg_css_var="--wulff-bg-fullscreen"
       on_fullscreen_change={(value) =>
         on_fullscreen_change?.({ wulff_data: result.data ?? null, fullscreen: value })}
     >
@@ -394,7 +393,8 @@
     container-type: size;
     height: var(--wulff-height, 500px);
     width: var(--wulff-width, 100%);
-    background: var(--wulff-bg, var(--surface-bg));
+    border-radius: var(--wulff-border-radius, var(--scene-border-radius));
+    background: var(--wulff-bg, var(--scene-bg));
     color: var(--wulff-text-color, var(--text-color));
   }
   .wulff-shape.active {
@@ -404,7 +404,6 @@
     z-index: var(--z-index-viewer-pane-open, 12);
   }
   .wulff-shape:fullscreen {
-    background: var(--wulff-bg-fullscreen, var(--surface-bg));
     overflow: hidden;
   }
   .legend {
@@ -418,7 +417,7 @@
     font-size: 0.8em;
     line-height: 1.5;
     border-radius: 4px;
-    background: var(--wulff-legend-bg, color-mix(in srgb, var(--surface-bg) 75%, transparent));
+    background: var(--wulff-legend-bg, var(--chip-bg));
     pointer-events: none;
     li {
       display: flex;

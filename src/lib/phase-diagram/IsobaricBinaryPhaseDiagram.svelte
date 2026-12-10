@@ -1337,9 +1337,24 @@
       {controls_config}
       bind:fullscreen
       wrapper={root}
-      fullscreen_bg_css_var="--pd-bg-fullscreen"
       style="--viewer-buttons-top: var(--ctrl-btn-top, 30px); --viewer-buttons-right: var(--ctrl-btn-right, 20px)"
     >
+      {#if controls_config.visible(`export-pane`)}
+        <ExportPane
+          bind:export_pane_open
+          sources={{
+            // looked up per export: the SVG re-mounts when the diagram is cleared and reloaded
+            ...figure_sources(() =>
+              root?.querySelector<SVGSVGElement>(`svg.binary-phase-diagram`),
+            ),
+            json: () => diagram_json(data),
+          }}
+          filename={export_filename ?? filename_slug(`phase-diagram`, ...data.components)}
+          {export_formats}
+          {on_export}
+          toggle_props={{ class: `pd-export-toggle`, title: `Export phase diagram` }}
+        />
+      {/if}
       {#if controls_config.visible(`controls`)}
         <PhaseDiagramControls
           bind:controls_open
@@ -1364,22 +1379,6 @@
           has_observations={all_markers.length > 0}
           {has_uncertainty}
           shortcut_scopes={[`viewer`, `binary-phase-diagram`]}
-        />
-      {/if}
-      {#if controls_config.visible(`export-pane`)}
-        <ExportPane
-          bind:export_pane_open
-          sources={{
-            // looked up per export: the SVG re-mounts when the diagram is cleared and reloaded
-            ...figure_sources(() =>
-              root?.querySelector<SVGSVGElement>(`svg.binary-phase-diagram`),
-            ),
-            json: () => diagram_json(data),
-          }}
-          filename={export_filename ?? filename_slug(`phase-diagram`, ...data.components)}
-          {export_formats}
-          {on_export}
-          toggle_props={{ class: `pd-export-toggle`, title: `Export phase diagram` }}
         />
       {/if}
       {#if controls_config.visible(`editor`)}
@@ -2025,9 +2024,6 @@
     aspect-ratio: 6 / 5; /* Default aspect ratio matching 600x500 */
     background: var(--pd-bg, transparent);
     container-type: inline-size;
-    &.fullscreen {
-      background: var(--pd-bg-fullscreen, var(--page-bg, #1a1a2e)) !important;
-    }
     @container (max-width: 500px) {
       min-height: min(300px, var(--pd-min-height, 300px)); /* never raise a caller's floor */
     }

@@ -140,41 +140,40 @@ test(`depth cue rejects non-finite depth points`, () => {
 })
 
 // Half-blue over red; the unparsable color between them must not repeat the blue, as a
-// browser 2D context keeps its last fillStyle when assigned one
-test(`css_background_rgb composites translucent ancestors, skipping unparsable colors`, async () => {
+// browser 2D context keeps its last fillStyle when assigned one. The red sits outside the
+// shadow root the canvas renders in, as a notebook page holds a widget's shadow host.
+test(`css_background_rgb composites translucent ancestors across a shadow root, skipping unparsable colors`, async () => {
   const { css_background_rgb: background_rgb } =
     await vi.importActual<typeof lighting_module>(`#lib/scene/lighting.ts`)
-  const colors: Record<string, number[]> = {
-    transparent: [0, 0, 0, 0],
-    'rgba(0, 0, 255, 0.5)': [0, 0, 255, 128],
-    'rgb(255, 0, 0)': [255, 0, 0, 255],
-  }
-  let [style, pixel] = [`transparent`, [0, 0, 0, 0]]
+  // a 1px canvas that paints `rgb(r g b)`, the composited color get_bg_color hands it
+  let pixel: number[] = []
   const context = {
-    get fillStyle() {
-      return style
+    fillStyle: ``,
+    fillRect() {
+      const { red, green, blue } =
+        /^rgb\((?<red>\d+) (?<green>\d+) (?<blue>\d+)\)$/u.exec(this.fillStyle)?.groups ?? {}
+      pixel = [red, green, blue, `255`].map(Number)
     },
-    set fillStyle(value: string) {
-      if (value in colors) style = value
-    },
-    clearRect: () => (pixel = [0, 0, 0, 0]),
-    fillRect: () => (pixel = colors[style]),
     getImageData: () => ({ data: Uint8ClampedArray.from(pixel) }),
   }
   vi.spyOn(HTMLCanvasElement.prototype, `getContext`).mockReturnValue(
     context as unknown as CanvasRenderingContext2D,
   )
   vi.spyOn(window, `getComputedStyle`).mockImplementation(
-    (node) => ({ backgroundColor: (node as HTMLElement).dataset.bg }) as CSSStyleDeclaration,
+    (node) =>
+      ({
+        backgroundColor: (node as HTMLElement).dataset.bg ?? `rgba(0, 0, 0, 0)`,
+      }) as CSSStyleDeclaration,
   )
   onTestFinished(() => void vi.restoreAllMocks())
   const host = document.createElement(`div`)
-  host.innerHTML = `<div data-bg="rgb(255, 0, 0)"><div data-bg="bogus"><p data-bg="rgba(0, 0, 255, 0.5)"></p></div></div>`
-  host.querySelector(`p`)?.append(renderer.domElement)
-  const weight = 128 / 255
-  expect(background_rgb(renderer.domElement)).toEqual(
-    [255 * (1 - weight), 0, 255 * weight].map((channel) => expect.closeTo(channel, 9)),
-  )
+  host.innerHTML = `<div data-bg="rgb(255, 0, 0)"><div data-bg="bogus"><span></span></div></div>`
+  const shadow = host.querySelector(`span`)?.attachShadow({ mode: `open` })
+  if (!shadow) throw new Error(`no shadow root`)
+  shadow.innerHTML = `<p data-bg="rgba(0, 0, 255, 0.5)"></p>`
+  shadow.querySelector(`p`)?.append(renderer.domElement)
+  // half blue over the red the walk reaches through the shadow host and the unparsable layer
+  expect(background_rgb(renderer.domElement)).toEqual([128, 0, 128])
 })
 
 test(`ambient occlusion renders after the depth-cue update and before the auto render`, () => {

@@ -1701,7 +1701,7 @@ test.each([
   [`var(--brand)`, 0.4, `color-mix(in srgb, var(--brand) 40%, transparent)`],
 ])(`background_color %s at opacity %f gives %s`, (color, opacity, expected) => {
   mount_structure({ background_color: color, background_opacity: opacity })
-  const css = doc_query(`.structure`).style.getPropertyValue(`--struct-bg-override`)
+  const css = doc_query(`.structure`).style.getPropertyValue(`--struct-bg`)
   if (typeof expected === `string`) expect(css).toBe(expected)
   else {
     const parsed = rgb(css)

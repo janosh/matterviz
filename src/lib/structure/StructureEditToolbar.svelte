@@ -228,7 +228,7 @@
     box-sizing: border-box;
     padding: 0.25em;
     border-radius: var(--border-radius, 3pt);
-    background: color-mix(in srgb, var(--page-bg, Canvas) 85%, transparent);
+    background: var(--chip-bg);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
   }
   .undo-redo-btn {

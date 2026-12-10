@@ -149,3 +149,78 @@ test.describe(`ThemeControl`, () => {
     await context.close()
   })
 })
+
+// Every orbitable 3D scene paints the one translucent --scene-bg well with the shared corner
+// radius, and a composite paints that well once: the scenes nested in it stay flat
+test.describe(`scene background`, () => {
+  const scenes = [
+    [`/structure`, `.structure`],
+    [`/spectral/brillouin-zone`, `.brillouin-zone`],
+    [`/spectral/fermi-surface`, `.fermi-surface`],
+    [`/structure/wulff`, `.wulff-shape`],
+    [`/convex-hull`, `.convex-hull-canvas:is(.convex-hull-3d, .convex-hull-4d)`],
+    [`/convex-hull/chempot-diagram`, `.chempot-diagram-3d`],
+    [`/phase-diagram/ternary`, `.ternary-phase-diagram`],
+    [`/plot/scatter-plot-3d`, `.scatter-3d`],
+    [`/trajectory`, `.trajectory`],
+    [`/spectral/electronic-structure`, `.electronic-structure`],
+    [`/neb`, `.neb-viewer .panes`],
+    [`/spectral/phonon-mode-explorer`, `.phonon-mode-explorer .panes`],
+  ] as const
+  for (const [route, selector] of scenes) {
+    test(`${route} ${selector} paints the scene well`, async ({ page }) => {
+      test.slow()
+      await page.goto(route, { waitUntil: `networkidle` })
+      const well = page.locator(selector).first()
+      await well.scrollIntoViewIfNeeded()
+      await expect(well).toBeVisible()
+      const styles = await well.evaluate((node) => {
+        // resolve the tokens where the well sits, so a page's own overrides count
+        const probe = document.createElement(`div`)
+        probe.style.cssText = `background: var(--scene-bg); border-radius: var(--scene-border-radius)`
+        node.parentElement?.append(probe)
+        const [expected, actual] = [probe, node].map((el) => getComputedStyle(el))
+        const result = {
+          background: [actual.backgroundColor, expected.backgroundColor],
+          radius: [actual.borderTopLeftRadius, expected.borderTopLeftRadius],
+          nested: [
+            ...node.querySelectorAll(
+              `.structure, .brillouin-zone, .fermi-surface, .scatter-3d`,
+            ),
+          ]
+            // a BZ inset floats over its scene as a chip, not a nested well
+            .filter((nested) => !nested.closest(`.bz-inset`))
+            .map((nested) => getComputedStyle(nested).backgroundColor),
+        }
+        probe.remove()
+        return result
+      })
+      expect(styles.background[0]).toBe(styles.background[1])
+      expect(styles.background[0]).not.toBe(`rgba(0, 0, 0, 0)`)
+      expect(styles.radius[0]).toBe(styles.radius[1])
+      for (const nested of styles.nested) expect(nested).toBe(`rgba(0, 0, 0, 0)`)
+    })
+  }
+
+  // fullscreen looks like the page: the page color moves onto ::backdrop and the viewer keeps
+  // its own translucent well over it, instead of trading the well for an opaque fill
+  test(`a fullscreen scene keeps its well over the page-colored backdrop`, async ({
+    page,
+  }) => {
+    await page.goto(`/spectral/brillouin-zone`, { waitUntil: `networkidle` })
+    const zone = page.locator(`.brillouin-zone`).first()
+    const inline_bg = await zone.evaluate((node) => getComputedStyle(node).backgroundColor)
+    await zone.hover()
+    await zone.getByRole(`button`, { name: /^Enter fullscreen$/ }).click()
+    await expect
+      .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
+      .toBe(true)
+    const { well, backdrop, page_bg } = await zone.evaluate((node) => ({
+      well: getComputedStyle(node).backgroundColor,
+      backdrop: getComputedStyle(node, `::backdrop`).backgroundColor,
+      page_bg: getComputedStyle(document.body).backgroundColor,
+    }))
+    expect(well).toBe(inline_bg)
+    expect(backdrop).toBe(page_bg)
+  })
+})

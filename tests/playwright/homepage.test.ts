@@ -53,11 +53,6 @@ test(`periodic table inset neutralises the plot panel tint and shrinks its label
   // axis titles take this directly, tick labels 0.8em of it
   await expect(inset).toHaveCSS(`--scatter-font-size`, `12px`)
   await expect(inset).toHaveCSS(`--scatter-fullscreen-font-size`, `16px`)
-  const fullscreen_bg = await inset.evaluate((node) =>
-    getComputedStyle(node).getPropertyValue(`--scatter-fullscreen-bg`).trim(),
-  )
-  expect(fullscreen_bg).not.toBe(``)
-  expect(fullscreen_bg).not.toBe(`transparent`)
 
   // The anchor exists before loading and remains unique after the demo mounts.
   const heatmap_heading = page.getByRole(`heading`, {

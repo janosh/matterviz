@@ -796,9 +796,9 @@ describe(`ScatterPlot`, () => {
       plot.querySelectorAll<HTMLElement>(`.legend-item`)[1].click()
       await tick()
       expect(badge()).toBe(`Model A\nMAE = 0`)
-      // the badge gets a tinted box (happy-dom drops nested CSS: read the injected sheet)
+      // the badge gets the shared chip box (happy-dom drops nested CSS: read the injected sheet)
       const css = document.head.innerHTML.replaceAll(/\s+/g, ` `)
-      expect(css).toMatch(/background: var\( --plot-annotation-bg,/)
+      expect(css).toContain(`background: var(--plot-annotation-bg, var(--chip-bg))`)
     })
 
     test(`parity skips auto-assigned y2 series and keeps the caller's ref-line events`, async () => {

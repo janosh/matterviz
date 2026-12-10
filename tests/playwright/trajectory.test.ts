@@ -1163,7 +1163,6 @@ test.describe(`Trajectory Component`, () => {
       await expect(page.locator(`#no-controls .trajectory-controls`)).toHaveCount(0)
       const hover_viewer = page.locator(`#vertical-layout`)
       const hover_controls = hover_viewer.locator(`.trajectory-controls`)
-      await expect(hover_viewer).toHaveCSS(`border-radius`, `4px`)
       const surface_bg = await hover_viewer.evaluate(
         (element) => getComputedStyle(element).backgroundColor,
       )
@@ -1171,13 +1170,16 @@ test.describe(`Trajectory Component`, () => {
         .locator(`body`)
         .evaluate((element) => getComputedStyle(element).backgroundColor)
       expect(surface_bg).not.toBe(page_bg)
-      await expect(
-        hover_viewer.locator(`.content-area .structure-site-layout > .structure`),
-      ).toHaveCSS(`background-color`, surface_bg)
-      await expect(hover_viewer.locator(`.content-area > .scatter`)).toHaveCSS(
-        `background-color`,
-        surface_bg,
-      )
+      // one scene well around structure and plot: neither tints it again
+      for (const pane of [
+        `.content-area .structure-site-layout > .structure`,
+        `.content-area > .scatter`,
+      ]) {
+        await expect(hover_viewer.locator(pane)).toHaveCSS(
+          `background-color`,
+          `rgba(0, 0, 0, 0)`,
+        )
+      }
       await expect(hover_controls).toHaveCSS(`position`, `absolute`)
       await hover_viewer.hover()
       await expect(hover_controls).toBeVisible()

@@ -1069,7 +1069,7 @@
     z-index: -1;
   }
   .point-label {
-    background: var(--binned-scatter-label-bg, color-mix(in srgb, Canvas 84%, transparent));
+    background: var(--binned-scatter-label-bg, var(--chip-bg));
     border: 0 !important;
     border-radius: var(--binned-scatter-label-radius, 3px);
     box-shadow: none;

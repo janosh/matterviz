@@ -88,7 +88,6 @@
     fermi_props={{ show_controls: `hover` }}
     bands_props={{ y_axis: { range: [fermi_energy - 4, fermi_energy + 4] } }}
     class="bleed-1400"
-    style="--electronic-border-radius: 8px"
   />
 {:else}
   <p>Loading Cu band grid…</p>
@@ -133,6 +132,6 @@
     fermi_props={{ show_controls: `hover` }}
     bands_props={{ y_axis: { range: [fermi_energy - 6, fermi_energy + 6] } }}
     class="bleed-1400 sweep-demo"
-    style="--electronic-border-radius: 8px; --electronic-height: 1300px"
+    style="--electronic-height: 1300px"
   />
 {/if}

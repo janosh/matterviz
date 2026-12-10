@@ -1,6 +1,6 @@
 <script module lang="ts">
   // Public CSS knobs shared by Cartesian and non-Cartesian chart shells.
-  export const chart_css_defaults = (prefix: string): Record<string, string> => ({
+  export const chart_css_defaults: Record<string, string> = {
     width: `100%`,
     height: `auto`,
     'min-height': `300px`,
@@ -10,8 +10,7 @@
     bg: `var(--plot-bg)`,
     'border-radius': `0`,
     'fullscreen-z-index': `var(--z-index-overlay-nav, 100000001)`,
-    'fullscreen-bg': `var(--${prefix}-bg, var(--plot-bg, transparent))`,
-  })
+  }
 </script>
 
 <script lang="ts">
@@ -87,7 +86,7 @@
   let root = $state<HTMLDivElement>()
 
   const css_vars = $derived(
-    Object.entries(chart_css_defaults(css_prefix))
+    Object.entries(chart_css_defaults)
       .map(
         ([key, fallback]) =>
           `--chart-shell-${key}: var(--${css_prefix}-${key}, ${css_var_fallbacks[key] ?? fallback});`,
@@ -110,7 +109,6 @@
       {dims}
       bind:fullscreen
       wrapper={root}
-      {css_prefix}
       {show_controls}
       corner
       {chrome_color}
@@ -154,12 +152,11 @@
     z-index: var(--chart-shell-fullscreen-z-index);
     margin: 0;
     border-radius: 0;
-    background: var(--chart-shell-fullscreen-bg);
     max-height: none !important;
     overflow: hidden;
     /* border-top (not padding-top): bind:clientHeight includes padding but excludes
     borders - padding made the chart overflow + clip its bottom 2em */
-    border-top: var(--plot-fullscreen-padding-top, 2em) solid var(--chart-shell-fullscreen-bg);
+    border-top: var(--plot-fullscreen-padding-top, 2em) solid transparent;
     box-sizing: border-box;
   }
   /* absolute children start below that border, so the chrome sat on the chart's top grid line

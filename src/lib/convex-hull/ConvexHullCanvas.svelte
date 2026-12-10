@@ -271,6 +271,7 @@
 
 <div
   {...rest}
+  data-export-backdrop
   class={[`convex-hull-canvas`, `convex-hull-${dim}d`, rest.class]}
   {style}
   data-has-selection={selected_entry !== null}
@@ -363,16 +364,17 @@
     container-type: size; /* enable cqh/cqw for responsive sizing */
     width: 100%;
     height: var(--hull-height, 500px);
-    background: var(--hull-bg, var(--plot-bg));
-    border-radius: var(--hull-border-radius, 0);
+    background: var(--hull-bg, var(--scene-bg));
+    border-radius: var(--hull-border-radius, var(--scene-border-radius));
   }
   .convex-hull-canvas:fullscreen {
     border-radius: 0;
-    background: var(--hull-bg-fullscreen, var(--hull-bg, var(--plot-bg)));
     overflow: hidden;
   }
   .convex-hull-canvas:global(.dragover) {
-    border: 2px dashed var(--accent-color, #1976d2);
+    outline: var(--hull-dragover-border, var(--dragover-border));
+    outline-offset: -1px;
+    background-color: var(--hull-dragover-bg, var(--dragover-bg));
   }
   canvas {
     width: 100%;

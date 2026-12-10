@@ -883,7 +883,6 @@ under its open panes -->
   /* fullscreen: panes reach the screen edges, only the title row keeps a gutter, no rule */
   .phonon-mode-explorer:fullscreen {
     box-sizing: border-box;
-    background: var(--page-bg, var(--surface-bg, Canvas));
     .explorer-header {
       padding: 0.4em 0.6em 0;
     }
@@ -950,6 +949,13 @@ under its open panes -->
     flex: 1;
     min-height: 500px;
     border-block: var(--pane-rule);
+    /* one scene well around trajectory and bands: the scenes inside don't tint it again */
+    background: var(--phonon-mode-bg, var(--scene-bg));
+    border-radius: var(--phonon-mode-border-radius, var(--scene-border-radius));
+    > :global(*) {
+      --scene-bg: transparent;
+      --scene-border-radius: 0;
+    }
   }
   .plot-pane,
   .trajectory-pane {
@@ -995,7 +1001,7 @@ under its open panes -->
       --bz-width: var(--phonon-bz-inset-size, clamp(100px, 22cqi, 160px));
       --bz-height: var(--phonon-bz-inset-size, clamp(100px, 22cqi, 160px));
       --bz-min-width: 0;
-      --bz-bg: color-mix(in srgb, var(--surface-bg, #fff) 70%, transparent);
+      --bz-bg: var(--chip-bg);
       --bz-border-radius: var(--border-radius, 3pt);
       &:global(.enlarged) {
         --bz-width: min(50cqi, 70cqb);
@@ -1011,7 +1017,7 @@ under its open panes -->
         padding: 2px;
         border: 0;
         border-radius: 3px;
-        background: color-mix(in srgb, var(--surface-bg, #fff) 70%, transparent);
+        background: var(--chip-bg);
         color: inherit;
         opacity: 0;
         transition: opacity 0.15s;

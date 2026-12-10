@@ -912,9 +912,9 @@ describe(`ScatterPlot3D smoke tests`, () => {
     [`surface-only plot without series`, { series: [], surfaces: [grid_surface] }],
   ])(`mounts with %s`, async (_desc, props) => {
     await mount_plot(props)
-    // the chart's fullscreen background is mapped onto the shared shell
+    // a 3D scene's background is the shared tinted well, not a 2D plot's transparent one
     expect(query(container, `.scatter-3d`).getAttribute(`style`)).toContain(
-      `--chart-shell-fullscreen-bg: var(--scatter3d-fullscreen-bg, var(--scatter3d-bg, var(--plot-bg, transparent)))`,
+      `--chart-shell-bg: var(--scatter3d-bg, var(--scene-bg));`,
     )
     const pane = query(container, `.draggable-pane:not(.export-pane)`)
     expect(pane.style.display).toBe(props.controls_open ? `grid` : `none`)

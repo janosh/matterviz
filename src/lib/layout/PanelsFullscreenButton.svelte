@@ -22,7 +22,6 @@
     padding: 1em;
     overflow: auto;
     grid-auto-rows: minmax(0, 1fr);
-    background: var(--fullscreen-bg, var(--page-bg, Canvas));
   }
   :global(.mv-panels:fullscreen > *) {
     height: 100%;

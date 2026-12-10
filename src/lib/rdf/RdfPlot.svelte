@@ -293,8 +293,9 @@
 
 <style>
   :global(.dragover) {
-    outline: 2px dashed var(--accent-color, #4e79a7);
-    outline-offset: 4px;
+    outline: var(--dragover-border);
+    outline-offset: -1px;
+    background-color: var(--dragover-bg);
   }
   .empty-drop {
     outline: 2px dashed var(--border-color, #ccc);

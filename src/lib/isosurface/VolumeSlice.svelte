@@ -230,10 +230,7 @@
     /* a chip, not a text halo: tick labels must stay legible over any slice colour */
     padding: 4px 6px;
     border-radius: 4px;
-    background: var(
-      --volume-slice-colorbar-bg,
-      color-mix(in srgb, var(--struct-bg, var(--page-bg, #fff)) 75%, transparent)
-    );
+    background: var(--volume-slice-colorbar-bg, var(--chip-bg));
   }
   .volume-slice :global(.slice-colorbar.vertical) {
     top: 50%;

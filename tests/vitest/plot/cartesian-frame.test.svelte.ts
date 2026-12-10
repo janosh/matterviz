@@ -1204,7 +1204,6 @@ test.each([
     const target = mount_in_test(ChartHeaderControls, {
       dims: { width: 320, height: 200, fullscreen },
       fullscreen,
-      css_prefix: `scatter`,
       show_controls,
       header_controls: createRawSnippet((dims: () => { width: number; height: number }) => ({
         render: () => `<span class="custom">${dims().width}x${dims().height}</span>`,

@@ -18,7 +18,7 @@
     if (source_filename) active_file = source_filename
   }
 
-  const viewer_style = `max-height: 700px; --traj-border-radius: 6pt; --traj-overflow: clip; --sequence-controls-border-radius: 0`
+  const viewer_style = `max-height: 700px; --traj-overflow: clip; --sequence-controls-border-radius: 0`
   // The sample LAMMPS dumps in the picker name atoms by bare integer type, which the parser
   // would otherwise read as atomic numbers (H, He) with a warning. Only the LAMMPS parser
   // reads this mapping, so it goes to the empty drop target meant for those dumps, not to

@@ -1075,27 +1075,7 @@
   ondblclick={handle_dblclick}
 >
   <LiveMessage message={key_walk.message} />
-  <ViewerChrome
-    {controls_config}
-    bind:fullscreen
-    {wrapper}
-    fullscreen_bg_css_var="--chempot-3d-bg-fullscreen"
-  >
-    {#if controls_config.visible(`export-pane`)}
-      <ExportPane
-        filename={export_filename ?? export_basename}
-        {export_formats}
-        {on_export}
-        bind:export_pane_open={export_pane.get, export_pane.set}
-        sources={export_sources}
-        sections={export_sections}
-        pane_props={{ class: `chempot-export-pane` }}
-        toggle_props={{
-          class: `chempot-export-toggle`,
-          title: `Export chemical potential diagram`,
-        }}
-      />
-    {/if}
+  <ViewerChrome {controls_config} bind:fullscreen {wrapper}>
     {#if controls_config.visible(`formulas`)}
       <ViewerPane
         bind:open={formulas_pane.get, formulas_pane.set}
@@ -1142,6 +1122,21 @@
       </ViewerPane>
     {/if}
 
+    {#if controls_config.visible(`export-pane`)}
+      <ExportPane
+        filename={export_filename ?? export_basename}
+        {export_formats}
+        {on_export}
+        bind:export_pane_open={export_pane.get, export_pane.set}
+        sources={export_sources}
+        sections={export_sections}
+        pane_props={{ class: `chempot-export-pane` }}
+        toggle_props={{
+          class: `chempot-export-toggle`,
+          title: `Export chemical potential diagram`,
+        }}
+      />
+    {/if}
     {#if controls_config.visible(`slice`) && chempot.slice_elements.length > 0}
       <ViewerPane
         bind:open={slice_pane.get, slice_pane.set}
@@ -1322,6 +1317,8 @@
   .chempot-diagram-3d {
     position: relative;
     container-type: size;
+    background: var(--chempot-3d-bg, var(--scene-bg));
+    border-radius: var(--chempot-3d-border-radius, var(--scene-border-radius));
   }
   .scene {
     height: 100%;
@@ -1329,9 +1326,6 @@
     &.stale {
       opacity: 0.45;
     }
-  }
-  .chempot-diagram-3d:fullscreen {
-    background: var(--chempot-3d-bg-fullscreen, var(--bg-color, #fff));
   }
   .chempot-diagram-3d :global(.chempot-temp-slider) {
     /* overlays the scene: in flow it pushes the fixed-height viewer's canvas out of its box */

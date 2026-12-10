@@ -21,7 +21,6 @@
     dims = { width: 0, height: 0, fullscreen: false },
     fullscreen = $bindable(false),
     wrapper,
-    css_prefix = `chart`,
     show_controls,
     corner = false,
     chrome_color,
@@ -33,7 +32,6 @@
     dims?: Dims // only read by header_controls
     fullscreen?: boolean
     wrapper?: HTMLDivElement
-    css_prefix?: string // names the fullscreen background variable
     show_controls?: ShowControlsProp<`controls` | `fullscreen`>
     // Tucked into the corner with tighter spacing (ChartShell), buttons taking chrome_color
     corner?: boolean
@@ -78,12 +76,7 @@
   {/if}
   {@render controls?.(toggle_props, controls_config.visible(`controls`))}
   {#if fullscreen || show_toggle}
-    <FullscreenButton
-      bind:fullscreen
-      hidden={!show_toggle}
-      {wrapper}
-      bg_css_var="--{css_prefix}-fullscreen-bg"
-    />
+    <FullscreenButton bind:fullscreen hidden={!show_toggle} {wrapper} />
   {/if}
 </div>
 

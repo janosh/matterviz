@@ -631,9 +631,9 @@
   }
   :global(.xrd-plot-container .dragover),
   :global(.xrd-empty-state.dragover) {
-    outline: 2px dashed var(--primary-color, cornflowerblue);
-    outline-offset: -2px;
-    background: rgba(100, 149, 237, 0.1);
+    outline: var(--dragover-border);
+    outline-offset: -1px;
+    background-color: var(--dragover-bg);
   }
   :global(.xrd-empty-state) {
     min-height: 200px;

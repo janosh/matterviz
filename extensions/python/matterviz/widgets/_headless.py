@@ -63,7 +63,7 @@ _TRANSPARENT_STYLE = (
     f"--text-color: {_TRANSPARENT_GRAY}; --text-color-muted: {_TRANSPARENT_GRAY}; "
     f"--plot-legend-item-color: {_TRANSPARENT_GRAY}; "
     f"--text-muted: {_TRANSPARENT_GRAY}; "
-    "--page-bg: transparent; --surface-bg: transparent; --struct-bg: transparent; "
+    "--page-bg: transparent; --surface-bg: transparent; --scene-bg: transparent; "
     "--plot-legend-bg-color: transparent"
 )
 _TRIM_PAD_PX = 4  # CSS px of margin kept around trimmed content

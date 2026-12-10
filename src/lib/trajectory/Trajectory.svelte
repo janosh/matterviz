@@ -1930,7 +1930,6 @@
               bind:fullscreen
               hidden={!show_toggle}
               wrapper={fullscreen_target ?? root}
-              bg_css_var="--traj-bg-fullscreen"
               on_change={(value) =>
                 on_fullscreen_change?.({ ...event_data(), fullscreen: value })}
               class="fullscreen-button"
@@ -2007,7 +2006,7 @@
 
           <Structure
             allow_file_drop={false}
-            style="height: 100%; min-height: 0; border-radius: var(--struct-border-radius, 0)"
+            style="height: 100%; min-height: 0"
             {...{
               // Coordinate playback is not a stream of new crystals to classify: symmetry
               // analysis on every slider event dominated small-molecule scrubbing
@@ -2510,24 +2509,24 @@
     height: var(--traj-height, 100%);
     position: relative;
     min-height: var(--traj-min-height, 500px);
-    --traj-surface-bg: var(
-      --traj-bg,
-      color-mix(in srgb, var(--page-bg, Canvas) 97%, var(--text-color, CanvasText) 3%)
-    );
-    --struct-bg: var(--traj-surface-bg);
-    --plot-bg: var(--traj-surface-bg);
-    border-radius: var(--traj-border-radius, 4px);
+    border-radius: var(--traj-border-radius, var(--scene-border-radius));
     overflow: var(--traj-overflow, visible);
-    background: var(--traj-surface-bg);
+    /* one scene well around structure and plot: the scenes inside don't tint it again */
+    background: var(--traj-bg, var(--scene-bg));
     color: var(--traj-color, var(--text-color, CanvasText));
     box-sizing: border-box;
     /* no layout containment: it would make this the containing block of fixed descendants,
        pinning viewport-positioned tooltips (BZ inset, plots) to the viewer's corner */
     z-index: var(--traj-z-index, 1);
     container: trajectory / size; /* cqw/cqh for chrome and panes */
+    > :global(*) {
+      --scene-bg: transparent;
+      --scene-border-radius: 0;
+    }
     &:global(.dragover) {
+      outline: var(--traj-dragover-border, var(--dragover-border));
+      outline-offset: -1px;
       background-color: var(--traj-dragover-bg, var(--dragover-bg));
-      border: var(--traj-dragover-border, var(--dragover-border));
     }
     &.active {
       z-index: 2; /* info/control panes of an active viewer overlay those of the next one */
@@ -2539,7 +2538,6 @@
       height: 100vh !important;
       width: 100vw !important;
       border-radius: 0 !important;
-      background: var(--traj-bg-fullscreen, var(--traj-surface-bg));
       overflow: hidden;
     }
     &:has(:global(.viewer-pane-open), :global(.view-mode-dropdown)) {

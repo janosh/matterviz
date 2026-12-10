@@ -78,7 +78,7 @@
     flex-direction: column;
     align-items: center;
     gap: 4px;
-    background: color-mix(in srgb, var(--hull-bg, transparent) 80%, transparent);
+    background: var(--chip-bg);
     padding: 3px 5px;
     border-radius: var(--border-radius, 6pt);
     backdrop-filter: blur(2px);

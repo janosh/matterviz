@@ -13,7 +13,6 @@
     controls_config,
     filename,
     fullscreen = $bindable(false),
-    fullscreen_bg_css_var = `--fullscreen-bg`,
     on_fullscreen_change,
     wrapper,
     children,
@@ -22,7 +21,6 @@
     controls_config: ShowControlsState
     filename?: string
     fullscreen?: boolean
-    fullscreen_bg_css_var?: string
     on_fullscreen_change?: (fullscreen: boolean) => void
     wrapper?: HTMLDivElement
     children?: Snippet // viewer-specific panes and controls, before the fullscreen toggle
@@ -52,7 +50,6 @@
       bind:fullscreen
       hidden={!show_toggle}
       {wrapper}
-      bg_css_var={fullscreen_bg_css_var}
       on_change={on_fullscreen_change}
       {...tooltip_attachment}
     />

@@ -32,8 +32,12 @@
   --plot-tooltip-bg: light-dark(rgba(243, 244, 246, 0.95), rgba(0, 40, 60, 0.95));
   --tooltip-border: var(--pane-border);
   --plot-bg: transparent;
-  --struct-bg: light-dark(rgba(0, 0, 0, 0.03), rgba(255, 255, 255, 0.07));
-  --struct-bg-fullscreen: var(--page-bg);
+  /* the faint well behind every orbitable 3D scene (structure, BZ, Fermi surface, ...): a
+     translucent tint, so it reads the same on any host page (docs, notebooks, VS Code) */
+  --scene-bg: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.04));
+  --scene-border-radius: 4px;
+  /* labels, legends and colorbars floating over a scene or plot: lighten what's under them */
+  --chip-bg: color-mix(in srgb, var(--page-bg) 80%, transparent);
   --pane-bg: light-dark(rgb(245, 246, 248), rgb(28 29 33));
   /* light-dark() takes colors only: a whole `1px solid …` inside it invalidates the property */
   --pane-border: 1px solid light-dark(rgba(0, 0, 0, 0.15), rgba(255, 255, 255, 0.15));
@@ -72,7 +76,6 @@
   --error-border: 1px solid #fecaca;
   --text-color-muted: #374151;
   --plot-tooltip-bg: rgba(255, 255, 255, 0.98);
-  --struct-bg: rgba(0, 0, 0, 0.025);
   --pane-bg: rgb(248, 250, 252);
   --pane-border: 1px solid rgba(0, 0, 0, 0.075);
   --dropzone-bg: rgba(0, 0, 0, 0.01);
@@ -85,6 +88,7 @@
 :root[data-theme='black'],
 :host([data-theme='black']) {
   --page-bg: #000000;
+  --scene-bg: rgba(255, 255, 255, 0.07); /* 4% barely lifts pure black */
   --text-color: #f5f5f5;
   --surface-bg: rgb(19, 19, 19);
   --surface-bg-hover: #1f1f1f;
@@ -98,7 +102,6 @@
   --error-border: 1px solid #991b1b;
   --text-color-muted: #d1d5db;
   --plot-tooltip-bg: rgba(20, 20, 20, 0.98);
-  --struct-bg: rgba(255, 255, 255, 0.1);
   --pane-bg: rgb(26, 26, 26);
   --pane-border: 1px solid rgba(255, 255, 255, 0.075);
   --dropzone-bg: rgba(15, 15, 15, 0.7);
@@ -609,6 +612,15 @@
    can override if needed, but these target elements that typically
    only appear inside MatterViz component trees. */
 @layer matterviz-components {
+  /* a fullscreen viewer keeps its own background (a scene's translucent well), so the page
+     color goes behind it as on the page: the fullscreen helper sets --fullscreen-bg inline to
+     the page's painted color and ::backdrop inherits it */
+  :fullscreen::backdrop {
+    background: var(--fullscreen-bg, Canvas);
+  }
+  :fullscreen {
+    --scene-border-radius: 0;
+  }
   button {
     color: var(--text-color);
     cursor: pointer;

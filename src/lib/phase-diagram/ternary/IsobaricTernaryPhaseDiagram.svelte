@@ -406,6 +406,7 @@
 <div
   {...rest}
   bind:this={wrapper}
+  data-export-backdrop
   class={[`ternary-phase-diagram`, rest.class, { fullscreen }]}
   aria-busy={computing}
   role="application"
@@ -417,12 +418,21 @@
   {@attach wheel_gate}
 >
   <LiveMessage message={key_walk.message} />
-  <ViewerChrome
-    {controls_config}
-    bind:fullscreen
-    {wrapper}
-    fullscreen_bg_css_var="--pd-bg-fullscreen"
-  >
+  <ViewerChrome {controls_config} bind:fullscreen {wrapper}>
+    {#if controls_config.visible(`export-pane`)}
+      <ExportPane
+        bind:export_pane_open
+        sources={{
+          ...figure_sources(() => section_panel),
+          ...(diagram_raw && { json: () => diagram_json(diagram_raw) }),
+        }}
+        filename={export_filename ??
+          filename_slug(`ternary-phase-diagram`, ...(model?.elements ?? []))}
+        {export_formats}
+        {on_export}
+        toggle_props={{ class: `pd-export-toggle`, title: `Export phase diagram` }}
+      />
+    {/if}
     {#if controls_config.visible(`controls`)}
       <TernaryPhaseDiagramControls
         bind:controls_open
@@ -438,20 +448,6 @@
         n_phases={diagram_raw?.phases.length ?? 0}
         n_events={events.length}
         shortcut_scopes={[`viewer`, `ternary-phase-diagram`]}
-      />
-    {/if}
-    {#if controls_config.visible(`export-pane`)}
-      <ExportPane
-        bind:export_pane_open
-        sources={{
-          ...figure_sources(() => section_panel),
-          ...(diagram_raw && { json: () => diagram_json(diagram_raw) }),
-        }}
-        filename={export_filename ??
-          filename_slug(`ternary-phase-diagram`, ...(model?.elements ?? []))}
-        {export_formats}
-        {on_export}
-        toggle_props={{ class: `pd-export-toggle`, title: `Export phase diagram` }}
       />
     {/if}
   </ViewerChrome>
@@ -693,13 +689,13 @@
     height: 100%;
     min-height: 480px;
     container-type: inline-size;
-    background: var(--pd-bg, transparent);
+    background: var(--pd-bg, var(--scene-bg));
+    border-radius: var(--pd-border-radius, var(--scene-border-radius));
     --ternary-pin: var(--ternary-pin-color, light-dark(#c2185b, #ff4fa8));
-    &.fullscreen {
-      background: var(--pd-bg-fullscreen, var(--page-bg, #1a1a2e)) !important;
-    }
     &.dragover {
-      outline: 2px dashed var(--accent-color, #1976d2);
+      outline: var(--pd-dragover-border, var(--dragover-border));
+      outline-offset: -1px;
+      background-color: var(--pd-dragover-bg, var(--dragover-bg));
     }
   }
   .diagram-title {

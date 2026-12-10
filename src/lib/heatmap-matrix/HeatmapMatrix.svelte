@@ -1087,7 +1087,7 @@
     container-type: inline-size;
     :global(.color-bar) {
       position: absolute;
-      background: color-mix(in srgb, var(--page-bg, #fff) 80%, transparent);
+      background: var(--chip-bg);
       padding: 0.3rem max(0.4rem, calc(var(--cbar-tick-label-width, 0px) / 2 + 2px));
       border-radius: var(--border-radius, 3pt);
     }

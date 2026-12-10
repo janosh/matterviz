@@ -43,11 +43,7 @@
     white-space: pre-line;
     padding: 3pt 6pt;
     border-radius: 4pt;
-    /* the page background, translucent so it lightens rather than hides the data below */
-    background: var(
-      --plot-annotation-bg,
-      color-mix(in srgb, var(--page-bg, Canvas) 70%, transparent)
-    );
+    background: var(--plot-annotation-bg, var(--chip-bg));
     font-size: var(--plot-annotation-font-size, 0.9em);
   }
 </style>

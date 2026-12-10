@@ -741,8 +741,12 @@
     min-inline-size: 0;
     overflow: hidden;
     border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
-    border-radius: 6px;
-    background: var(--structure-gallery-card-bg, light-dark(#e9edf2, #343941));
+    border-radius: var(--scene-border-radius);
+    background: var(--structure-gallery-card-bg, var(--scene-bg));
+    > :global(*) {
+      --scene-bg: transparent;
+      --scene-border-radius: 0;
+    }
     contain: layout paint style;
   }
   .structure-card :global(.structure) {

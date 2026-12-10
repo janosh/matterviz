@@ -479,7 +479,6 @@
       filename={current_filename}
       bind:fullscreen
       wrapper={root}
-      fullscreen_bg_css_var="--bz-bg-fullscreen"
       on_fullscreen_change={(value) =>
         on_fullscreen_change?.({ structure, bz_data: zone, bz_order, fullscreen: value })}
     >
@@ -591,8 +590,8 @@
     width: var(--bz-width, 100%);
     max-width: var(--bz-max-width, 100%);
     min-width: var(--bz-min-width, 300px);
-    border-radius: var(--bz-border-radius, 0);
-    background: var(--bz-bg, var(--surface-bg));
+    border-radius: var(--bz-border-radius, var(--scene-border-radius));
+    background: var(--bz-bg, var(--scene-bg));
     color: var(--bz-text-color, var(--text-color));
   }
   .brillouin-zone.active {
@@ -602,7 +601,6 @@
     z-index: var(--z-index-viewer-pane-open, 12);
   }
   .brillouin-zone:fullscreen {
-    background: var(--bz-bg-fullscreen, var(--surface-bg));
     overflow: hidden;
   }
   .brillouin-zone:fullscreen :global(canvas) {
@@ -610,8 +608,9 @@
     width: 100vw !important;
   }
   .brillouin-zone.dragover {
-    background: var(--bz-dragover-bg, var(--dragover-bg));
-    border: var(--bz-dragover-border, var(--dragover-border));
+    outline: var(--bz-dragover-border, var(--dragover-border));
+    outline-offset: -1px;
+    background-color: var(--bz-dragover-bg, var(--dragover-bg));
   }
   .brillouin-zone :global(canvas) {
     user-select: none;

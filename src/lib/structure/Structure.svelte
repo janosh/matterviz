@@ -1374,7 +1374,7 @@
   const key_walk = key_walk_root() // the active pane's atoms, by keyboard (see KeyWalk)
   const wheel_gate = wheel_zoom_gate()
 
-  // Only override the themed --struct-bg when a color is given, its own alpha scaled by the
+  // Only override the themed --scene-bg when a color is given, its own alpha scaled by the
   // opacity. Any CSS color: appending an alpha byte made `white` or `#fff` invalid, which drops
   // the var() fallback too and leaves the viewer transparent. Colors the browser resolves
   // later (var(), currentColor) go through color-mix, which scales their alpha the same way.
@@ -1470,7 +1470,7 @@
       class:active={active_pane !== null || pinned_panes.size > 0}
       class:multi-view={is_multi_view_active}
       style:--struct-viewport-gap="{MULTI_VIEW_MIN_PANE.gap}px"
-      style:--struct-bg-override={background_override}
+      style:--struct-bg={background_override}
       style:--struct-pane-max-height="calc({height}px - 50px)"
       role="application"
       tabindex="0"
@@ -1567,7 +1567,6 @@
             {controls_config}
             bind:fullscreen
             wrapper={fullscreen_root}
-            fullscreen_bg_css_var="--struct-bg-fullscreen"
             on_fullscreen_change={(value) =>
               on_fullscreen_change?.({ structure, fullscreen: value })}
             style="--viewer-buttons-gap: var(--struct-buttons-gap, 4pt); --viewer-buttons-btn-padding: var(--struct-buttons-btn-padding, 1px 2px); --viewer-buttons-align: var(--struct-buttons-align, stretch); --viewer-buttons-hover-bg: transparent; --viewer-buttons-hover-color: light-dark(#000, #fff)"
@@ -1907,7 +1906,6 @@
   .structure-fullscreen-root:fullscreen {
     display: flex;
     overflow: hidden;
-    background: var(--struct-bg-fullscreen, var(--struct-bg));
     /* the viewer row fills what docked siblings leave, whatever size the caller's style asks */
     > .structure-site-layout {
       display: flex;
@@ -1977,13 +1975,14 @@
     max-width: var(--struct-max-width, 100%);
     min-width: var(--struct-min-width, 300px);
     /* Square by default; opt into rounding with --struct-border-radius. */
-    border-radius: var(--struct-border-radius, 0);
-    background: var(--struct-bg-override, var(--struct-bg));
+    border-radius: var(--struct-border-radius, var(--scene-border-radius));
+    background: var(--struct-bg, var(--scene-bg));
     color: var(--text-color);
     display: flex;
     &.dragover {
-      background: var(--struct-dragover-bg, var(--dragover-bg));
-      border: var(--struct-dragover-border, var(--dragover-border));
+      outline: var(--struct-dragover-border, var(--dragover-border));
+      outline-offset: -1px;
+      background-color: var(--struct-dragover-bg, var(--dragover-bg));
     }
   }
   .structure.active {
@@ -2038,7 +2037,7 @@
       bottom: calc(50% + clamp(4pt, 3cqmin, 8pt));
     }
   }
-  /* Ensure canvas is transparent so the themed --struct-bg shows through */
+  /* Ensure canvas is transparent so the themed --scene-bg shows through */
   .structure :global(canvas) {
     background: transparent;
     cursor: var(--canvas-cursor, default);

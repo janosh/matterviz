@@ -359,7 +359,6 @@
           bind:fullscreen
           hidden={!show_toggle}
           wrapper={root}
-          bg_css_var="--neb-bg-fullscreen"
           on_change={on_fullscreen_change}
           class="fullscreen-button"
         />
@@ -452,7 +451,6 @@
     padding: 8pt;
     box-sizing: border-box;
     overflow: auto;
-    background: var(--neb-bg-fullscreen, var(--page-bg, Canvas));
   }
   .neb-viewer:fullscreen .panes {
     flex: 1;
@@ -466,8 +464,9 @@
     min-height: 0 !important;
   }
   .neb-viewer.dragover {
-    outline: 2px dashed var(--accent-color, #4e79a7);
-    outline-offset: 4px;
+    outline: var(--neb-dragover-border, var(--dragover-border));
+    outline-offset: -1px;
+    background-color: var(--neb-dragover-bg, var(--dragover-bg));
   }
   .path-control {
     display: flex;
@@ -490,6 +489,13 @@
     position: relative;
     /* Keep embedded viewer controls below the sequence bar. */
     isolation: isolate;
+    /* one scene well around structure and plot: the scenes inside don't tint it again */
+    background: var(--neb-bg, var(--scene-bg));
+    border-radius: var(--neb-border-radius, var(--scene-border-radius));
+    > :global(*) {
+      --scene-bg: transparent;
+      --scene-border-radius: 0;
+    }
     grid-template-columns: minmax(0, var(--split-pane-size, 60%)) minmax(0, 1fr);
     /* stacked: the structure under the plot, a rule in place of the hidden divider */
     @container (max-width: 900px) {
