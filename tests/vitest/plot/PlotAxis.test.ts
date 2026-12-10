@@ -2,7 +2,6 @@ import PlotAxis from '#lib/plot/core/components/PlotAxis.svelte'
 import { export_figure } from 'svelte-widgets/figure-export'
 import {
   AXIS_LABEL_HEIGHT,
-  AXIS_TITLE_OFFSET,
   resolve_axis_title_layout,
   TITLE_EDGE_AIR,
 } from '#lib/plot/core/layout.ts'
@@ -558,23 +557,4 @@ describe(`PlotAxis`, () => {
       expect(text.querySelector(`tspan`)?.getAttribute(`dy`)).toBe(first_dy)
     },
   )
-
-  test(`only outside tick labels push the x-axis title down`, async () => {
-    const label_y = height - pad.b + AXIS_TITLE_OFFSET
-    const title_y = async (inside: boolean): Promise<number> => {
-      const svg = await mount_measured_axis({
-        side: `x`,
-        axis: {
-          label: `state`,
-          tick_label: { inside, auto_layout: { strategies: [`rotate`] } },
-        },
-        label_x: 100,
-        label_y,
-      })
-      return Number(query(svg, `.axis-label.x-label`).getAttribute(`y`))
-    }
-    const [outside_title, inside_title] = [await title_y(false), await title_y(true)]
-    expect(inside_title).toBe(label_y)
-    expect(outside_title).toBeGreaterThan(label_y)
-  })
 })

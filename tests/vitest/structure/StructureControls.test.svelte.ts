@@ -24,7 +24,6 @@ import { type ComponentProps, flushSync, mount, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   bind_props,
-  click_when_ready,
   doc_query,
   expect_labelled_settings_grid,
   query,
@@ -672,8 +671,11 @@ describe(`StructureControls layout`, () => {
     ])
     expect(groups[0]?.matches(`:first-of-type`)).toBe(true)
     expect(groups[3]?.matches(`:first-of-type`)).toBe(false)
-    const descriptions = await click_when_ready(target, `.description-toggle`)
-    expect(descriptions.getAttribute(`aria-expanded`)).toBe(`true`)
+    // descriptions are search text (data-description), hover tooltips and aria-description
+    expect(target.querySelector(`[data-description]`)).not.toBeNull()
+    expect(
+      target.querySelector(`[data-key="color_scheme"]`)?.getAttribute(`aria-description`),
+    ).toMatch(/\w/u)
 
     doc_query<HTMLButtonElement>(`.open-search`).click()
     await tick()
@@ -696,9 +698,6 @@ describe(`StructureControls layout`, () => {
     state.controls_open = true
     await tick()
     expect(target.querySelector<HTMLInputElement>(`input[type="search"]`)?.value).toBe(`damp`)
-    expect(target.querySelector(`.description-toggle`)?.getAttribute(`aria-expanded`)).toBe(
-      `true`,
-    )
     expect(
       target.querySelector<HTMLInputElement>(`[data-key="atom_radius"] input[type="number"]`)
         ?.valueAsNumber,

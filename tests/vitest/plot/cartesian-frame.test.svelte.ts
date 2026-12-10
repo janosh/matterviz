@@ -12,6 +12,7 @@ import type { Vec2 } from '#lib/math.ts'
 import { type AxisConfig, type AxisRanges, COLOR_BAR_DEFAULTS } from '#lib/plot/core/types.ts'
 import {
   AXIS_LABEL_HEIGHT,
+  AXIS_TITLE_OFFSET,
   DEFAULT_PLOT_PADDING,
   rect_within_rect,
   rects_overlap,
@@ -991,11 +992,11 @@ describe(`cartesian frame`, () => {
   test.each(categorical_charts)(
     `$name rotates long category names outward and keeps short ones upright`,
     async (chart) => {
-      const mount_with_cats = (cats: string[], strategies?: `rotate`[]) =>
+      const mount_with_cats = (cats: string[], strategies?: `rotate`[], inside = false) =>
         with_measured_text(() =>
           mount_chart(chart, {
             ...chart.props(cats, `vertical`),
-            x_axis: { label: `state`, tick_label: { auto_layout: { strategies } } },
+            x_axis: { label: `state`, tick_label: { inside, auto_layout: { strategies } } },
           }),
         )
       const x_tick_labels = (plot: HTMLElement) => [
@@ -1020,6 +1021,13 @@ describe(`cartesian frame`, () => {
       // the tilted labels still fit: the x baseline moves up to make room for them
       expect(baseline_of(long)).toBeGreaterThan(0)
       expect(baseline_of(long)).toBeLessThan(baseline_of(short))
+      // and only outside ones push the title below their band
+      const title_offset = (plot: HTMLElement): number =>
+        Number(plot.querySelector(`text.x-label`)?.getAttribute(`y`)) - baseline_of(plot)
+      const inside = await mount_with_cats(long_cats, [`rotate`], true)
+      expect(title_offset(long)).toBeGreaterThan(AXIS_TITLE_OFFSET)
+      expect(title_offset(short)).toBe(AXIS_TITLE_OFFSET)
+      expect(title_offset(inside)).toBe(AXIS_TITLE_OFFSET)
     },
   )
 

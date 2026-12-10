@@ -621,6 +621,14 @@ test.describe(`ScatterPlot Component Tests`, () => {
       )
       expect([fullscreen.width, fullscreen.height]).toEqual([gear.width, gear.height])
     }
+    // export-variant's ink spans 22 of 24 units: its crop sizes it to the gear's 20-unit height
+    const [gear_glyph, export_glyph] = await Promise.all(
+      [gear_button, scatter_plot.getByRole(`button`, { name: /^Export/ })].map((button) =>
+        require_bbox(button.locator(`svg path`)),
+      ),
+    )
+    expect(export_glyph.height / gear_glyph.height).toBeGreaterThan(0.97)
+    expect(export_glyph.height / gear_glyph.height).toBeLessThan(1.03)
     for (const active of [false, true]) {
       await expect(fullscreen_button).toHaveAttribute(`aria-pressed`, String(active))
       const gear = await require_bbox(gear_button.locator(`svg path`))
@@ -629,6 +637,20 @@ test.describe(`ScatterPlot Component Tests`, () => {
       for (const dim of [`width`, `height`] as const) {
         expect(glyph[dim] / gear[dim]).toBeLessThan(0.96)
         expect(glyph[dim] / gear[dim]).toBeGreaterThan(0.92)
+      }
+      if (active) {
+        // fullscreen chrome sits in the band the frame reserves above the chart (its top
+        // border), clear of the top grid line, and isn't clipped by the frame's overflow
+        const band = await scatter_plot.evaluate((node) => node.clientTop)
+        const chrome = await require_bbox(scatter_plot.locator(`:scope > .header-controls`))
+        expect(band).toBeGreaterThan(chrome.height)
+        expect(chrome.y).toBeGreaterThanOrEqual(0)
+        expect(chrome.y + chrome.height).toBeLessThanOrEqual(band)
+        const on_top = await fullscreen_button.evaluate((button) => {
+          const { x, y, width, height } = button.getBoundingClientRect()
+          return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+        })
+        expect(on_top).toBe(true)
       }
       await fullscreen_button.click()
     }

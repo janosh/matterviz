@@ -556,15 +556,39 @@ describe(`marginal value-axis`, () => {
     )
   })
 
-  test(`y-strip (right kde) renders a horizontal 'density' value-axis`, async () => {
-    const root = await mount_scatter({ marginals: { right: { type: `kde` } } })
-    const axis = root.querySelector(`.marginal-axis-right`)
-    expect(axis).not.toBeNull()
-    expect(axis?.querySelector(`.marginal-axis-title`)?.textContent).toBe(`density`)
-    expect(tick_labels(axis).length).toBeGreaterThan(0)
-    // y-strip spine is horizontal (y1 === y2)
-    const spine = axis?.querySelector(`line`)
-    expect(spine?.getAttribute(`y2`)).toBe(spine?.getAttribute(`y1`))
+  test(`kde strips mirror the host axes: tick marks, titles on the host titles`, async () => {
+    // host y labels (1,000s) wider than the x density's (0-2 over a unit range), so the strip's
+    // title has room to sit on the host's
+    const root = await mount_scatter({
+      series: [{ x: [0.1, 0.3, 0.5, 0.6, 0.9], y: [1000, 2500, 3000, 4000, 5000] }],
+      x_axis: { label: `Actual` },
+      y_axis: { label: `Predicted` },
+      marginals: { top: { type: `kde` }, right: { type: `kde` } },
+    })
+    // a host title's center: its <text> anchor point
+    const host_title = (side: string, attr: string) =>
+      Number(query(root, `text.${side}-label`).getAttribute(attr))
+    for (const [side, attr, host_side] of [
+      [`top`, `x`, `y`],
+      [`right`, `y`, `x`],
+    ]) {
+      const axis = query(root, `.marginal-axis-${side}`)
+      const title = query(axis, `.marginal-axis-title`)
+      expect(title.textContent).toBe(`density`)
+      expect(Number(title.getAttribute(attr))).toBe(host_title(host_side, attr))
+      // spine, then one 5px tick mark per label
+      const [spine, ...marks] = axis.querySelectorAll(`line`)
+      expect(marks).toHaveLength(tick_labels(axis).length)
+      expect(marks.length).toBeGreaterThan(0)
+      const horizontal = side === `right`
+      expect(spine.getAttribute(horizontal ? `y2` : `x2`)).toBe(
+        spine.getAttribute(horizontal ? `y1` : `x1`),
+      )
+      const [from, to] = horizontal ? [`y1`, `y2`] : [`x1`, `x2`]
+      const length = (mark: Element) =>
+        Math.abs(Number(mark.getAttribute(to)) - Number(mark.getAttribute(from)))
+      expect([...marks].map(length)).toEqual([...marks].map(() => 5))
+    }
   })
 
   // rug has no value and value_axis:false opts out; empty data gives a degenerate [0,0] domain

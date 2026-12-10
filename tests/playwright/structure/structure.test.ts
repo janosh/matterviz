@@ -897,6 +897,23 @@ test.describe(`Show Buttons Tests`, () => {
   }
 })
 
+test(`info pane's Wyckoff table fills the pane's width`, async ({ page }) => {
+  await goto_structure_test(page, always_controls_url)
+  // wider than the table's columns need, so a table sized to its content would fall short
+  await page.addStyleTag({
+    content: `.structure-info-pane { width: 600px !important; max-width: none !important; }`,
+  })
+  await page.locator(`.structure-info-toggle`).click()
+  const details = page.locator(`.structure-info-pane details.wyckoff`)
+  // a row, not the <table>: a display:block table box spans the pane while its rows hug content
+  const table = details.locator(`thead tr`)
+  await expect(table).toBeVisible({ timeout: 15_000 })
+  const [details_box, table_box] = await Promise.all(
+    [details, table].map((el) => el.boundingBox()),
+  )
+  expect(table_box?.width).toBeCloseTo(details_box?.width ?? 0, 0)
+})
+
 test(`should trigger on_file_load event when structure is loaded from a source URL`, async ({
   page,
 }) => {

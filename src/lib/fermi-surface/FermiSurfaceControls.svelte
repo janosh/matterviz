@@ -461,7 +461,7 @@
     > :global(.settings-section) {
       grid-area: 2 / 1 / 3 / -1;
     }
-    :global(.heading-actions) {
+    :global(.settings-section-heading > .reset-button) {
       grid-area: 1 / 3;
     }
   }

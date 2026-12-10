@@ -39,10 +39,15 @@ import {
 } from '#lib/plot/core/interactions.ts'
 import type { Rect, Sides } from '#lib/plot/core/layout.ts'
 import {
+  AXIS_TITLE_OFFSET,
+  axis_title_wrap_width,
   compute_auto_padding,
   DEFAULT_PLOT_PADDING,
   filter_padding,
+  resolve_axis_title_layout,
   sides_equal,
+  y_axis_label_x,
+  y2_axis_label_x,
 } from '#lib/plot/core/layout.ts'
 import { type ResolvedMarginals, reserve_marginal_pad } from '#lib/plot/core/marginals.ts'
 import { create_pan_zoom } from '#lib/plot/core/pan-zoom.svelte.ts'
@@ -58,7 +63,11 @@ import {
   log_floor_scale,
 } from '#lib/plot/core/scales.ts'
 import type { FontSpec } from '#lib/plot/core/text-metrics.ts'
-import { measured_axis, resolve_tick_layout } from '#lib/plot/core/tick-layout.ts'
+import {
+  measured_axis,
+  resolve_tick_layout,
+  TICK_LABEL_HEIGHT,
+} from '#lib/plot/core/tick-layout.ts'
 import type {
   AxisConfig,
   AxisRanges,
@@ -774,6 +783,54 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       ).band
     return { y_max: band(`y`), y2_max: band(`y2`) }
   })
+  // Outside x/x2 titles move past the rendered tick-label band, and a wrapped title (centered on
+  // its point, which padding reserves for its first line only) by its extra lines
+  const x_title_shift = (axis: `x` | `x2`): number => {
+    const config = measured_axis_config(axis)
+    const extent = { start: 0, end: width }
+    const { band } = resolve_tick_layout(
+      measured_axis(config, ticks[axis], scales[axis], extent, tick_font),
+      chart_width,
+      axis,
+    )
+    const band_shift = config.tick_label?.inside ? 0 : Math.max(0, band - TICK_LABEL_HEIGHT)
+    const title = resolve_axis_title_layout(
+      stable_axes[axis],
+      axis_title_wrap_width(true, chart_width),
+    )
+    return band_shift + Math.max(0, (title.height - title.line_height) / 2)
+  }
+  // Each axis title's center: PlotAxes draws the titles there and marginal strips line their
+  // own value-axis titles up with them
+  const axis_title_points = $derived.by((): Record<FacetAxis, { x: number; y: number }> => {
+    const shift = (axis: FacetAxis) => stable_axes[axis].label_shift ?? {}
+    const center_x = pad.l + chart_width / 2
+    const center_y = pad.t + chart_height / 2
+    return {
+      x: {
+        x: center_x + (shift(`x`).x ?? 0),
+        y: height - pad.b + AXIS_TITLE_OFFSET + (shift(`x`).y ?? 0) + x_title_shift(`x`),
+      },
+      x2: {
+        x: center_x + (shift(`x2`).x ?? 0),
+        y: Math.max(12, pad.t - (shift(`x2`).y ?? AXIS_TITLE_OFFSET)) - x_title_shift(`x2`),
+      },
+      y: {
+        x: y_axis_label_x(stable_axes.y, pad.l, tick_label_widths.y_max, chart_height),
+        y: center_y + (shift(`y`).y ?? 0),
+      },
+      y2: {
+        x: y2_axis_label_x(
+          stable_axes.y2,
+          width,
+          pad.r,
+          tick_label_widths.y2_max,
+          chart_height,
+        ),
+        y: center_y + (shift(`y2`).y ?? 0),
+      },
+    }
+  })
 
   const legend_tween = create_placed_tween({
     placement: () =>
@@ -1015,6 +1072,9 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     },
     get tick_label_widths() {
       return tick_label_widths
+    },
+    get axis_title_points() {
+      return axis_title_points
     },
     get title_config() {
       return title_config
