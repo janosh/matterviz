@@ -507,6 +507,8 @@ test.each<[string, Partial<VectorLayerOptions>, number[], number]>([
   ],
   [`series max below frame max`, { vector_max_magnitudes: { force: 1 } }, [1 / 3, 1, 0], 3],
   [`series max of a hidden key`, { vector_max_magnitudes: { magmom: 6 } }, [1 / 3, 1, 0], 3],
+  [`NaN series max`, { vector_max_magnitudes: { force: NaN } }, [1 / 3, 1, 0], 3],
+  [`infinite series max`, { vector_max_magnitudes: { force: Infinity } }, [1 / 3, 1, 0], 3],
   [
     `explicit auto mode`,
     { vector_max_magnitudes: { force: 6 }, vector_scale_mode: `auto` },

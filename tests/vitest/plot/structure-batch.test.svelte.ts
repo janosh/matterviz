@@ -121,3 +121,30 @@ test(`create_structure_batch keeps the last whole batch up until the newest land
   for (let round = 0; round < 5; round++) await settle() // time for a next batch to start
   expect(calls).toHaveLength(6)
 })
+
+// An analysis that takes options gets them from a getter, never an undefined default
+test(`create_structure_batch requires options once its analysis takes them`, () => {
+  const analyze = async (
+    _structure: AnyStructure,
+    _signal: AbortSignal,
+    options: { width: number },
+  ) => options.width
+  const cleanup = $effect.root(() => {
+    // @ts-expect-error the options getter is missing
+    create_structure_batch(() => [], analyze)
+    expect(
+      create_structure_batch(
+        () => [],
+        analyze,
+        () => ({ width: 1 }),
+      ).results,
+    ).toEqual([])
+    expect(
+      create_structure_batch(
+        () => [],
+        async () => 1,
+      ).results,
+    ).toEqual([])
+  })
+  cleanup()
+})

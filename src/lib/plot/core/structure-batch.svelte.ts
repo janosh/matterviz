@@ -39,7 +39,10 @@ export function create_structure_batch<Data, Options = undefined>(
   // must keep its identity until the structures change (a $derived), or every read restarts
   entries: () => readonly StructureEntry[],
   analyze: (structure: AnyStructure, signal: AbortSignal, options: Options) => Promise<Data>,
-  options: () => Options = () => undefined as Options,
+  // required unless the analysis takes none, so the default's cast only ever names undefined
+  ...[options = () => undefined as Options]: undefined extends Options
+    ? [options?: () => Options]
+    : [options: () => Options]
 ) {
   let landed = $state.raw<{
     source?: readonly StructureEntry[]

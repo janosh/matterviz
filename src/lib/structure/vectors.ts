@@ -251,12 +251,17 @@ export function same_vector_geometry(
   return true
 }
 
-// The series maxima a frame's scale honors
+// The series maxima a frame's scale honors. A caller's non-finite max would make every arrow
+// NaN (or zero-length for Infinity), so that key scales to its frame max instead.
 const series_floors = ({
   vector_max_magnitudes,
   vector_scale_mode,
 }: VectorGeometrySettings): Readonly<Record<string, number>> =>
-  (vector_scale_mode === `frame` ? undefined : vector_max_magnitudes) ?? {}
+  vector_scale_mode === `frame` || !vector_max_magnitudes
+    ? {}
+    : Object.fromEntries(
+        Object.entries(vector_max_magnitudes).filter(([, max]) => Number.isFinite(max)),
+      )
 
 // Worker and custom viewer filters share one geometry path. Only the current site's
 // vectors are scratch; placements go directly into their final f32 buffers.
