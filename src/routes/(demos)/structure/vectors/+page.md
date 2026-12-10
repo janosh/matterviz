@@ -2,14 +2,6 @@
 
 Structures can carry per-site vector data in their `properties` dict. Recognized keys include `force`, `magmom`, `spin` and prefixed variants like `force_DFT` or `magmom_MLFF`. When multiple vector keys are present, each gets its own color, toggle, and per-key scale slider. Only one layer draws by default, picked in the order magmoms, spins, forces; the others stay one toggle away under Visibility.
 
-## Color Modes
-
-`auto` maps `force*` to element colors and `magmom`/`spin` to signed-z colors. Other modes are `element`, `spin direction`, `magnitude` (`vector_color_scale`), and `uniform` (`vector_color`); multi-key data gets a distinct, editable color per key.
-
-## Scale Modes
-
-Arrows scale so the longest one spans `1.8 * vector_scale` characteristic atom spacings. `Trajectory` and `NebViewer` pass `vector_max_magnitudes` (each vector key's largest magnitude over all frames or NEB images; trajectory files fill it in once scanned, large HDF5 files from a frame sample), so arrows keep one scale across frames and shrink as a relaxation converges. Set `vector_scale_mode: 'frame'` to fit each frame to its own largest vector instead, or `vector_normalize` for unit-length arrows.
-
 ```svelte example
 <script lang="ts">
   import { Structure } from 'matterviz'
@@ -289,3 +281,13 @@ Arrows scale so the longest one spans `1.8 * vector_scale` characteristic atom s
   }
 </style>
 ```
+
+## Color Modes
+
+`auto` maps `force*` to element colors and `magmom`/`spin` to signed-z colors. Other modes are `element`, `spin direction`, `magnitude` (`vector_color_scale`), and `uniform` (`vector_color`); multi-key data gets a distinct, editable color per key.
+
+## Scale Modes
+
+Arrows scale so the longest one spans `1.8 * vector_scale` characteristic atom spacings. `Trajectory` and `NebViewer` pass `vector_max_magnitudes` (each vector key's largest magnitude over all frames or NEB images), so arrows keep one scale across frames and shrink as a relaxation converges. Set `vector_scale_mode: 'frame'` to fit each frame to its own largest vector instead, or `vector_normalize` for unit-length arrows.
+
+Trajectory files read on demand (ASE, HDF5, and large XYZ, LAMMPS and XDATCAR files) find these maxima in a background scan after they open, HDF5 ones from a frame sample when large. Until it finishes, each frame scales to itself and the Scale to control stays hidden, so arrows may shrink once when the scan completes.
