@@ -21,7 +21,7 @@
   "type": "module",
   "main": "lib/index.js",
   "scripts": {
-    "build": "vite build && jupyter-builder build . && node -e \"require('fs').copyFileSync('install.json', 'data/share/jupyter/labextensions/matterviz-jupyterlab/install.json')\"",
+    "build": "vite build && jupyter-builder build . && node -e \"const fs = require('fs'), out = 'data/share/jupyter/labextensions/matterviz-jupyterlab'; fs.copyFileSync('install.json', out + '/install.json'); fs.cpSync('lib/assets', out + '/static/assets', { recursive: true, filter: (path) => !path.endsWith('.map') })\"",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

@@ -292,10 +292,16 @@ jobs:
           labextension="matterviz_jupyterlab-$RELEASE_VERSION.data/data/share/jupyter/labextensions/matterviz-jupyterlab"
           # remoteEntry is the federated entry point, which webpack content-hashes.
           # unzip -l exits 11 when its pattern matches nothing, so no grep needed.
-          for shipped in package.json install.json static/style.js 'static/remoteEntry.*.js'; do
+          # workers and the moyo WASM ship as files beside each other, unbundled
+          for shipped in package.json install.json static/style.js 'static/remoteEntry.*.js' \
+            'static/assets/moyo-worker-*.js' 'static/assets/moyo_wasm_bg-*.wasm'; do
             unzip -l "$wheel" "$labextension/$shipped" > /dev/null || {
               echo "::error::wheel is missing $labextension/$shipped"; exit 1; }
           done
+          # webpack inlines a build-machine path wherever import.meta.url reaches it
+          if grep -l 'file:///' data/share/jupyter/labextensions/matterviz-jupyterlab/static/*.js; then
+            echo "::error::labextension bundles a file:/// URL"; exit 1
+          fi
       - name: Upload JupyterLab wheel
         uses: actions/upload-artifact@v7
         with:
