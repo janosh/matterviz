@@ -2015,18 +2015,19 @@
   .binary-phase-diagram:not(:focus-visible) {
     outline: none;
   }
-  /* div only: the svg shares the class (export lookups) and a floor here would stretch it */
+  /* div only: the svg shares the class (export lookups) and must not take the box's sizing */
   div.binary-phase-diagram {
     position: relative;
     width: 100%;
     height: 100%;
-    min-height: var(--pd-min-height, 400px); /* 0 lets a caller's own height apply */
-    aspect-ratio: 6 / 5; /* Default aspect ratio matching 600x500 */
+    /* unsized (an auto-height parent) it is 6:5 of its width; a caller's height wins, as no
+       min-height floors it. Size containment keeps the svg, drawn at the measured size, from
+       holding the box at its old height when its width shrinks, and its intrinsic size is
+       what a shrink-to-fit parent (inline-block, abspos, flex row item) gives it */
+    aspect-ratio: 6 / 5;
+    contain-intrinsic-size: 480px 400px;
     background: var(--pd-bg, transparent);
-    container-type: inline-size;
-    @container (max-width: 500px) {
-      min-height: min(300px, var(--pd-min-height, 300px)); /* never raise a caller's floor */
-    }
+    container-type: size;
   }
   .phase-regions path {
     transition: opacity 0.15s ease;

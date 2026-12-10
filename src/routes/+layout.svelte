@@ -148,8 +148,11 @@
   aria-label="Main navigation"
   pathname={page.url.pathname}
   --nav-dropdown-z-index="var(--z-index-overlay-nav)"
+  --nav-mobile-inset="1rem auto"
 >
-  <!-- Nav dropdown uses --z-index-overlay-nav to sit above overlay controls. -->
+  <!-- Nav dropdown uses --z-index-overlay-nav to sit above overlay controls; the mobile
+       panel hugs its widest entry beside the burger instead of spanning the viewport (drop
+       --nav-mobile-inset once svelte-widgets' Nav hugs by default). -->
   <button
     onclick={(event: MouseEvent) => {
       event.stopPropagation()
@@ -159,9 +162,9 @@
     class="site-search-btn"
     {@attach tooltip({ content: `Search (⌘K)` })}
   >
-    <Icon icon={Search} style="width: 1.4em; height: 1.4em" />
+    <Icon icon={Search} />
     <!-- Only the mobile menu has room to spell it out; the desktop nav keeps the bare icon -->
-    <span class="search-label">Search pages and commands...</span>
+    <span class="search-label">Search</span>
   </button>
 </Nav>
 
@@ -184,28 +187,30 @@
   }
   .site-search-btn {
     background: transparent;
+    --icon-size: 1.4em;
   }
   .search-label {
     display: none;
   }
-  /* In the menu the icon-only button reads as a stray glyph, so give it the full row and an
-     input's affordance. It still opens the command palette (which owns the real input). */
+  /* In the menu the icon-only button reads as a stray glyph, so it gets a labelled row in
+     the entries' own font and color (it opens the command palette, which owns the input) */
   :global(nav.mobile) .site-search-btn {
     display: flex;
     align-items: center;
-    gap: 0.5em;
+    gap: 0.4em;
     width: 100%;
-    min-height: 1.5rem;
-    padding: 0 4pt;
+    padding: 1pt 4pt;
     border: none;
     border-radius: var(--nav-radius);
     background: var(--nav-link-bg);
+    font: inherit;
+    line-height: 1.3; /* Nav's entries' */
     color: inherit;
     text-align: start;
+    --icon-size: 1em;
   }
   :global(nav.mobile) .search-label {
     display: inline;
-    opacity: 0.65;
   }
   /* iOS Safari zooms the page when a focused input's font is under 16px; phones get a
      finger-sized field, the desktop palette keeps the widget's compact size */

@@ -439,16 +439,19 @@ def test_in_marimo_runtime_with_context(error: str | None, expected: bool) -> No
 
 
 @pytest.mark.parametrize(
-    ("has_request", "virtual_files", "expected"),
+    ("has_request", "virtual_files", "scheme", "expected"),
     [
         # ./@file/ URL resolved against the request's base_url
-        (True, True, "http://localhost:8080/@file/12345-abc.js"),
-        (False, True, "./@file/12345-abc.js"),  # no request context: relative URL
-        (True, False, None),  # no virtual files (VS Code extension)
+        (True, True, "http", "http://localhost:8080/@file/12345-abc.js"),
+        # `marimo run` cells see the websocket's request: served over http(s)
+        (True, True, "ws", "http://localhost:8080/@file/12345-abc.js"),
+        (True, True, "wss", "https://localhost:8080/@file/12345-abc.js"),
+        (False, True, "http", "./@file/12345-abc.js"),  # no request: relative URL
+        (True, False, "http", None),  # no virtual files (VS Code extension)
     ],
 )
 def test_marimo_esm_url(
-    has_request: bool, virtual_files: bool, expected: str | None
+    has_request: bool, virtual_files: bool, scheme: str, expected: str | None
 ) -> None:
     """Serves the ESM as a marimo virtual file and returns its (absolute) URL."""
     data_mod, ctx_mod = MagicMock(), MagicMock()
@@ -456,7 +459,7 @@ def test_marimo_esm_url(
     context = ctx_mod.get_context.return_value
     context.virtual_files_supported = virtual_files
     request = MagicMock()
-    request.base_url = {"scheme": "http", "netloc": "localhost:8080", "path": "/"}
+    request.base_url = {"scheme": scheme, "netloc": "localhost:8080", "path": "/"}
     context.request = request if has_request else None
     mods = {"marimo._output.data.data": data_mod, "marimo._runtime.context": ctx_mod}
     with patch.dict("sys.modules", mods):

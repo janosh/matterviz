@@ -155,7 +155,10 @@ def _marimo_esm_url(esm_text: str) -> str | None:
         return relative_url
     base = context.request.base_url
     path = base.get("path", "/")
-    return urljoin(f"{base['scheme']}://{base['netloc']}{path}", relative_url)
+    # cells that `marimo run` executes take the websocket's request, whose ws(s) scheme
+    # marimo's frontend doesn't count as a URL: it imports the string as module text
+    scheme = {"ws": "http", "wss": "https"}.get(base["scheme"], base["scheme"])
+    return urljoin(f"{scheme}://{base['netloc']}{path}", relative_url)
 
 
 def _read_asset_source(src: str) -> str:

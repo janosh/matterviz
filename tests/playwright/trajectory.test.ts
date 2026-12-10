@@ -49,6 +49,25 @@ test(`homepage keeps the compressed trajectory source URL after loading`, async 
 // A tall inspector table grew the row past the viewer's clipped bottom (Ag run: +149px); the
 // sticky column showed the page's background instead of the sidebar's; the undragged inspector
 // is capped at a quarter of the row
+// the error card takes the content row below the controls, not an auto-height row of its own
+test(`a load error fills the viewer below its controls`, async ({ page }) => {
+  await page.goto(`/test/trajectory`, { waitUntil: `domcontentloaded` })
+  await expect(page.locator(`h1`)).toHaveAttribute(`data-hydrated`, `true`, {
+    timeout: HYDRATION_TIMEOUT,
+  })
+  const viewer = page.locator(`.trajectory`).first()
+  await drop_file(page, viewer, `not a trajectory`, `broken.xyz`)
+  const error = viewer.locator(`.trajectory-error`)
+  await expect(error).toContainText(`Failed to parse trajectory`)
+  const [viewer_box, error_box] = await Promise.all([
+    viewer.boundingBox(),
+    error.boundingBox(),
+  ])
+  if (!viewer_box || !error_box) throw new Error(`Missing viewer or error card geometry`)
+  expect(error_box.y + error_box.height).toBeCloseTo(viewer_box.y + viewer_box.height, 0)
+  expect(error_box.height).toBeGreaterThan(viewer_box.height * 0.8)
+})
+
 test(`demo viewers keep a data inspector within its box, a quarter wide (260px at least), evenly shaded`, async ({
   page,
 }) => {

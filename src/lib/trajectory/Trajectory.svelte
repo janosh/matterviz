@@ -1651,7 +1651,11 @@
       </TaskStatus>
     </div>
   {:else if error_msg}
-    <TrajectoryError {error_msg} on_dismiss={() => (error_msg = null)} />
+    <TrajectoryError
+      {error_msg}
+      on_dismiss={() => (error_msg = null)}
+      class="trajectory-error"
+    />
   {:else if trajectory}
     {#if hdf5_selection}
       <button
@@ -2509,6 +2513,7 @@
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
     > .viewer-row,
     > .trajectory-loading,
+    > :global(.trajectory-error),
     > :global(.trajectory-empty-state),
     > :global(.hdf5-group-picker) {
       grid-row: 2;
