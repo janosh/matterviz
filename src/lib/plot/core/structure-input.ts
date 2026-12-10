@@ -8,7 +8,7 @@ import type { FileLoadCallback } from '#lib/io/index.ts'
 import { parse_warnings_notice } from '#lib/labels.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import { materialize_frame_result } from '#lib/trajectory/frame.ts'
-import { to_error } from 'svelte-widgets/utils'
+import { html_to_text, to_error } from 'svelte-widgets/utils'
 import type { Attachment } from 'svelte/attachments'
 
 export interface StructureEntry {
@@ -63,15 +63,15 @@ export const to_structure_entries = (
 // a $derived is state_unsafe_mutation; callers hop it into `error_msg` with an $effect.
 export const compute_structure_entries = <Data>(
   entries: readonly StructureEntry[],
-  compute: (structure: AnyStructure) => Data,
+  compute: (structure: AnyStructure, entry: StructureEntry) => Data,
 ): { entries: (StructureEntry & { data: Data })[]; error: string | undefined } => {
   const computed: (StructureEntry & { data: Data })[] = []
   const failures: string[] = []
   for (const entry of entries) {
     try {
-      computed.push({ ...entry, data: compute(entry.structure) })
+      computed.push({ ...entry, data: compute(entry.structure, entry) })
     } catch (exc) {
-      failures.push(`${entry.label}: ${to_error(exc).message}`)
+      failures.push(`${html_to_text(entry.label)}: ${to_error(exc).message}`) // notices are plain text
     }
   }
   return { entries: computed, error: failures.length > 0 ? failures.join(`; `) : undefined }

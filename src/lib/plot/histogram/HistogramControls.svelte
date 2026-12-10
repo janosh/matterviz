@@ -9,14 +9,21 @@
   import type { BarStyle, HistogramSeries, PlotConfig } from '#lib/plot/index.ts'
   import { PlotControls } from '#lib/plot/index.ts'
   import type { PlotControlsProps } from '#lib/plot/core/types.ts'
-  import { type HistogramNormalize, uses_bar_color } from '#lib/plot/histogram/histogram.ts'
+  import {
+    type HistogramBins,
+    type HistogramNormalize,
+    snap_bin_count,
+    uses_bar_color,
+  } from '#lib/plot/histogram/histogram.ts'
   import { legend_mode_to_prop } from '#lib/plot/core/utils/series-visibility.ts'
   import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
-  import type { Snippet } from 'svelte'
+  import { type Snippet, untrack } from 'svelte'
 
   let {
     series = [],
-    bins = $bindable(DEFAULTS.histogram.bin_count),
+    bins = $bindable(),
+    bin_count = 1,
+    bin_choices = null,
     normalize = $bindable(DEFAULTS.histogram.normalize),
     mode = $bindable(DEFAULTS.histogram.mode),
     bar = $bindable({}),
@@ -34,7 +41,12 @@
     ...rest
   }: Omit<PlotControlsProps, `children` | `post_children`> & {
     series?: readonly HistogramSeries[]
-    bins?: number
+    // undefined/null = NumPy's 'auto' count; Histogram resolves `bins` into `bin_count`.
+    // Moving the slider replaces explicit edges by a count
+    bins?: HistogramBins | null
+    bin_count?: number
+    // The counts pre-binned series coarsen to exactly; the slider steps between them
+    bin_choices?: readonly number[] | null
     normalize?: HistogramNormalize
     mode?: `single` | `overlay`
     bar?: BarStyle
@@ -51,12 +63,16 @@
   const set_bar = (key: keyof typeof DEFAULTS.histogram.bar) => (value: string | number) =>
     (bar = { ...bar, [key]: value })
 
-  const histogram_settings = track_settings(() => ({ bins, normalize, mode, show_legend }), {
-    bins: DEFAULTS.histogram.bin_count,
-    normalize: DEFAULTS.histogram.normalize,
-    mode: DEFAULTS.histogram.mode,
-    show_legend: legend_mode_to_prop(DEFAULTS.histogram.show_legend),
-  })
+  const histogram_settings = track_settings(
+    () => ({ bins: bins ?? undefined, normalize, mode, show_legend }),
+    {
+      // the bins the plot was made with (a pre-binned widget's count, not all its fine bins)
+      bins: untrack(() => bins) ?? undefined,
+      normalize: DEFAULTS.histogram.normalize,
+      mode: DEFAULTS.histogram.mode,
+      show_legend: legend_mode_to_prop(DEFAULTS.histogram.show_legend),
+    },
+  )
   const bar_style_settings = track_settings(() => resolved_bar, DEFAULTS.histogram.bar)
 </script>
 
@@ -76,7 +92,19 @@
     on_reset={() => ({ bins, normalize, mode, show_legend } = histogram_settings.snapshot())}
     layout="flow"
   >
-    <NumberRangeInput min={5} max={100} step={5} bind:value={bins}>Bins</NumberRangeInput>
+    <!-- pre-binned counts span decades (1 to ~10^4), so their slider is logarithmic and the
+    number box commits whole entries, which snap to the nearest allowed count -->
+    <NumberRangeInput
+      min={1}
+      max={bin_choices?.at(-1) ?? Math.max(100, bin_count)}
+      step={bin_choices ? `any` : 1}
+      scale={bin_choices ? `log` : `linear`}
+      commit={bin_choices ? `change` : `input`}
+      bind:value={
+        () => bin_count,
+        (value) => (bins = bin_choices ? snap_bin_count(value, bin_count, bin_choices) : value)
+      }>Bins</NumberRangeInput
+    >
     <div class="ctrl-line">
       <label>
         <span>Normalize</span>

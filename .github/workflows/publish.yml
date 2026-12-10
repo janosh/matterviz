@@ -6,9 +6,9 @@ name: Publish
 #
 # npm publishes via OIDC trusted publishing (no token) -- configure a Trusted Publisher for
 # both `matterviz` and `matterviz-anywidget` on npmjs.com pointing at this repo + publish.yml.
-# PyPI publishes matterviz-jupyterlab the same way (pending publisher until first
-# release): https://pypi.org/manage/account/publishing/ → owner `janosh`, repo
-# `matterviz`, workflow `publish.yml`, no environment.
+# PyPI publishes matterviz-jupyterlab and the matterviz Python package the same way (pending
+# publisher until first release): https://pypi.org/manage/account/publishing/ → owner
+# `janosh`, repo `matterviz`, workflow `publish.yml`, no environment.
 # The VS Code Marketplace is NOT auto-published (the publisher's Azure org can't issue a
 # publish PAT/identity): upload the VSIX from the GitHub release by hand at
 # https://marketplace.visualstudio.com/manage.
@@ -84,9 +84,10 @@ jobs:
             assert_version "$manifest" "$(node -p "require('./$manifest').version")" "$version"
           done
 
-          # Fail before building the labextension whose wheel filename pins this version.
-          assert_version extensions/jupyterlab/pyproject.toml \
-            "$(py_version extensions/jupyterlab/pyproject.toml)" "$version"
+          # Fail before building wheels whose filenames pin this version.
+          for manifest in extensions/jupyterlab/pyproject.toml extensions/python/pyproject.toml; do
+            assert_version "$manifest" "$(py_version "$manifest")" "$version"
+          done
 
           tag_ref="refs/tags/v$version"
           tag_sha=$(git rev-list -n 1 "$tag_ref" 2>/dev/null || true)
@@ -239,7 +240,7 @@ jobs:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           pnpm run build
-          test -s build/matterviz.js && test -s build/matterviz.css && test -s build/split/matterviz.js
+          test -s build/matterviz.js && test -s build/split/matterviz.js
           test -s build/widget-model-keys.json && test -s build/widget-model-schema.json
           js_bytes=$(wc -c < build/matterviz.js)
           test "$js_bytes" -gt 1000000 || {
@@ -291,15 +292,51 @@ jobs:
           labextension="matterviz_jupyterlab-$RELEASE_VERSION.data/data/share/jupyter/labextensions/matterviz-jupyterlab"
           # remoteEntry is the federated entry point, which webpack content-hashes.
           # unzip -l exits 11 when its pattern matches nothing, so no grep needed.
-          for shipped in package.json install.json static/style.js 'static/remoteEntry.*.js'; do
+          # workers and the moyo WASM ship as files beside each other, unbundled
+          for shipped in package.json install.json static/style.js 'static/remoteEntry.*.js' \
+            'static/assets/moyo-worker-*.js' 'static/assets/moyo_wasm_bg-*.wasm'; do
             unzip -l "$wheel" "$labextension/$shipped" > /dev/null || {
               echo "::error::wheel is missing $labextension/$shipped"; exit 1; }
           done
+          # webpack inlines a build-machine path wherever import.meta.url reaches it
+          if grep -l 'file:///' data/share/jupyter/labextensions/matterviz-jupyterlab/static/*.js; then
+            echo "::error::labextension bundles a file:/// URL"; exit 1
+          fi
       - name: Upload JupyterLab wheel
         uses: actions/upload-artifact@v7
         with:
           name: matterviz-jupyterlab-wheel-${{ needs.prepare.outputs.version }}
           path: extensions/jupyterlab/release/matterviz_jupyterlab-${{ needs.prepare.outputs.version }}-py3-none-any.whl
+          if-no-files-found: error
+          retention-days: 7
+
+  # The repo pins the Python package to the bundle built from main ("main", which matches its
+  # traits on every commit); the release wheel pins the anywidget npm release of its version.
+  package_python:
+    name: Build matterviz Python package
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.1
+      - name: Stamp bundle version and build wheel and sdist
+        working-directory: extensions/python
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          base=matterviz/widgets/base.py
+          pin="MATTERVIZ_ANYWIDGET_VERSION = \"$RELEASE_VERSION\""
+          sed -i "s/^MATTERVIZ_ANYWIDGET_VERSION = \"main\"$/$pin/" "$base"
+          uv build --out-dir release
+          unzip -p "release/matterviz-$RELEASE_VERSION-py3-none-any.whl" "$base" | grep -qx "$pin" || {
+            echo "::error::matterviz wheel doesn't pin matterviz-anywidget $RELEASE_VERSION"; exit 1; }
+      - name: Upload Python package
+        uses: actions/upload-artifact@v7
+        with:
+          name: matterviz-python-dist-${{ needs.prepare.outputs.version }}
+          path: extensions/python/release/
           if-no-files-found: error
           retention-days: 7
 
@@ -310,14 +347,22 @@ jobs:
   release_gate:
     name: Require passing CI and all artifacts
     needs:
-      [ci_status, ci, package_matterviz, package_anywidget, package_vscode, package_jupyterlab]
+      [
+        ci_status,
+        ci,
+        package_matterviz,
+        package_anywidget,
+        package_vscode,
+        package_jupyterlab,
+        package_python,
+      ]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Check CI and build results
         env:
-          PASSED: ${{ needs.ci_status.result == 'success' && (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.ci_status.outputs.passed == 'true')) && needs.package_matterviz.result == 'success' && needs.package_anywidget.result == 'success' && needs.package_vscode.result == 'success' && needs.package_jupyterlab.result == 'success' }}
-          RESULTS: ci_status=${{ needs.ci_status.result }} ci=${{ needs.ci.result }} matterviz=${{ needs.package_matterviz.result }} anywidget=${{ needs.package_anywidget.result }} vscode=${{ needs.package_vscode.result }} jupyterlab=${{ needs.package_jupyterlab.result }}
+          PASSED: ${{ needs.ci_status.result == 'success' && (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.ci_status.outputs.passed == 'true')) && needs.package_matterviz.result == 'success' && needs.package_anywidget.result == 'success' && needs.package_vscode.result == 'success' && needs.package_jupyterlab.result == 'success' && needs.package_python.result == 'success' }}
+          RESULTS: ci_status=${{ needs.ci_status.result }} ci=${{ needs.ci.result }} matterviz=${{ needs.package_matterviz.result }} anywidget=${{ needs.package_anywidget.result }} vscode=${{ needs.package_vscode.result }} jupyterlab=${{ needs.package_jupyterlab.result }} python=${{ needs.package_python.result }}
         run: |
           [ "$PASSED" = true ] || { echo "::error::CI or a release build didn't pass: $RESULTS"; exit 1; }
 
@@ -370,21 +415,24 @@ jobs:
 
           npx --yes npm@latest publish "$tarball" --ignore-scripts --access public
 
+  # After npm: the matterviz wheel loads matterviz-anywidget of its own version from jsDelivr,
+  # so it must not reach PyPI before that bundle is on npm (the JupyterLab wheel waits too).
   publish_pypi:
-    name: Publish JupyterLab extension to PyPI
-    needs: [prepare, release_gate]
-    # release_gate needs the `ci` job that is skipped when CI already passed, and a skipped
-    # ancestor skips every job without a status function
-    if: ${{ !cancelled() && needs.release_gate.result == 'success' }}
+    name: Publish Python packages to PyPI
+    needs: [prepare, publish_npm]
+    # publish_npm runs after release_gate, whose skipped `ci` ancestor skips every job
+    # without a status function
+    if: ${{ !cancelled() && needs.publish_npm.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write # PyPI mints a short-lived upload token from this OIDC identity
     steps:
-      - name: Download JupyterLab wheel
+      - name: Download JupyterLab wheel and matterviz wheel and sdist
         uses: actions/download-artifact@v8
         with:
-          name: matterviz-jupyterlab-wheel-${{ needs.prepare.outputs.version }}
+          pattern: matterviz-{jupyterlab-wheel,python-dist}-${{ needs.prepare.outputs.version }}
+          merge-multiple: true
           path: release
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.1
@@ -393,8 +441,14 @@ jobs:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          wheel="release/matterviz_jupyterlab-$RELEASE_VERSION-py3-none-any.whl"
-          test -s "$wheel" || { echo "::error::$wheel missing from the build artifact"; exit 1; }
+          dists=(
+            "release/matterviz_jupyterlab-$RELEASE_VERSION-py3-none-any.whl"
+            "release/matterviz-$RELEASE_VERSION-py3-none-any.whl"
+            "release/matterviz-$RELEASE_VERSION.tar.gz"
+          )
+          for dist in "${dists[@]}"; do
+            test -s "$dist" || { echo "::error::$dist missing from the build artifacts"; exit 1; }
+          done
 
           # `always` fails loudly when the OIDC identity is missing instead of silently
           # falling back to a token. --check-url turns a re-run over an already-published
@@ -408,7 +462,7 @@ jobs:
             publish_args+=(--check-url https://pypi.org/simple/)
           fi
 
-          uv publish "${publish_args[@]}" "$wheel"
+          uv publish "${publish_args[@]}" "${dists[@]}"
 
   publish_open_vsx:
     name: Publish VS Code extension to Open VSX

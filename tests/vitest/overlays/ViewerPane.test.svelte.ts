@@ -1,20 +1,37 @@
+import app_css from '#lib/app.css?raw'
 import type { ShowControlsProp } from '#lib/controls.ts'
+import { host } from '#lib/host.ts'
 import ControlPane from '#lib/overlays/ControlPane.svelte'
 import ViewerPane from '#lib/overlays/ViewerPane.svelte'
 import { createRawSnippet, flushSync } from 'svelte'
 import { Expand } from 'svelte-widgets/icons'
-import { expect, test } from 'vite-plus/test'
+import { expect, onTestFinished, test } from 'vite-plus/test'
 import { bind_props, doc_query, fire, mount_in_test } from '../setup.ts'
 
 // ViewerPane's own layer over DraggablePane (which owns positioning): the viewer's names, the
-// export exclusion, the container-aware width cap of absolute panes and the viewer's pin state
+// export exclusion, the container-aware width cap of absolute panes and the viewer's pin state.
+// position defaults to host.pane_position, which an explicit prop overrides.
 test.each([
-  [`absolute`, undefined, `min(450px, 100cqw - 32px)`],
-  [`absolute`, `300px`, `min(300px, 100cqw - 32px)`],
-  [`fixed`, `300px`, `300px`],
+  [
+    undefined,
+    `absolute`,
+    undefined,
+    `min(450px, max(100cqw - 32px, var(--viewer-pane-min-width, 0px)))`,
+  ],
+  [
+    `absolute`,
+    `fixed`,
+    `300px`,
+    `min(300px, max(100cqw - 32px, var(--viewer-pane-min-width, 0px)))`,
+  ],
+  [undefined, `fixed`, `300px`, `300px`],
 ] as const)(
-  `ViewerPane position=%s max_width=%s caps the pane at %s`,
-  async (position, max_width, cap) => {
+  `ViewerPane position=%s on a %s host with max_width=%s caps the pane at %s`,
+  async (position, host_position, max_width, cap) => {
+    host.pane_position = host_position
+    onTestFinished(() => {
+      host.pane_position = `absolute`
+    })
     const state = $state({ pinned: false })
     const pin = { get: () => state.pinned, set: (pinned: boolean) => (state.pinned = pinned) }
     mount_in_test(ViewerPane, {
@@ -32,6 +49,7 @@ test.each([
     expect(pane.hasAttribute(`data-export-exclude`)).toBe(true)
     expect(pane.style.maxWidth).toBe(cap)
     expect(pane.classList.contains(`viewer-pane-open`)).toBe(false)
+    expect(pane.classList.contains(`viewer-pane`)).toBe(true) // app.css sizes its font
 
     await fire(toggle)
     expect(pane.classList.contains(`viewer-pane-open`)).toBe(true)
@@ -41,6 +59,16 @@ test.each([
     expect([state.pinned, pin_button.getAttribute(`aria-pressed`)]).toEqual([true, `true`])
   },
 )
+
+// --pane-bg is a theme token of its own: aliased to --page-bg, panes would blend into the page
+// on the site while standing off it in widgets (:host) and the white/black themes
+test(`app.css never aliases --pane-bg to the page background`, () => {
+  const values = [...app_css.matchAll(/--pane-bg:\s*(?<value>[^;]+);/g)].map(
+    (match) => match.groups?.value,
+  )
+  expect(values[0]).toMatch(/^light-dark\(/)
+  expect(values.filter((value) => value?.includes(`--page-bg`))).toEqual([])
+})
 
 test.each([
   [`hover`, true],

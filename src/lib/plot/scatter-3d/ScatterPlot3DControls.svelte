@@ -271,13 +271,9 @@
     align-items: center;
     gap: 4pt;
     input[type] {
-      box-sizing: border-box;
       width: 100%;
       min-width: 0;
-      height: 1.8em;
       margin: 0;
-      padding: 0 4px;
-      font-size: inherit;
     }
   }
 </style>

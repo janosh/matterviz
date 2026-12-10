@@ -25,7 +25,7 @@
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **VS Code / Cursor** | Right-click any structure or trajectory file → _Open with MatterViz_. Install from the [VS Code Marketplace] or [Open VSX]. Works over Remote SSH. [Guide](https://matterviz.janosh.dev/guides/vscode) |
 | **JupyterLab**       | Double-click files in the JupyterLab file browser (HDF5 and JSON via right-click → **Open With** → **MatterViz**): `pip install matterviz-jupyterlab`. [Details](extensions/jupyterlab/readme.md)      |
-| **Jupyter / Marimo** | Notebook widgets for pymatgen and ASE objects via [`pymatviz`](https://github.com/janosh/pymatviz/blob/main/readme.md#interactive-widgets)                                                             |
+| **Jupyter / Marimo** | Notebook widgets for pymatgen, ASE and phonopy objects: `pip install matterviz`. [Guide](https://matterviz.janosh.dev/guides/notebooks)                                                                |
 | **Svelte apps**      | `npm add matterviz` and import components (quick start below)                                                                                                                                          |
 | **React, Vue, HTML** | Prebuilt custom elements like `<mv-structure>` and `<mv-trajectory>`, no build step needed. [Guide](https://matterviz.janosh.dev/guides/custom-elements)                                               |
 | **Command line**     | `pnpm snapshot` renders structure images in batch; `pnpm movie` scripts camera flights through MD trajectories into MP4/WebM. Run either with `--help` from a repo checkout                            |
@@ -134,6 +134,6 @@ Use [`citation.cff`](citation.cff) or cite the [Zenodo record](https://doi.org/1
   url = {https://github.com/janosh/matterviz},
   note = {10.5281/zenodo.17094509 - https://github.com/janosh/matterviz},
   urldate = {2026-11-10}, % optional, replace with your date of access
-  version = {0.10.0}, % replace with the version you use
+  version = {0.11.0}, % replace with the version you use
 }
 ```

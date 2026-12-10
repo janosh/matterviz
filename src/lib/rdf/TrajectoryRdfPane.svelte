@@ -116,10 +116,12 @@
     <label>
       Cutoff
       <input type="number" aria-label="RDF cutoff" min="0.5" step="0.5" bind:value={cutoff} />
-      <span>Å</span>
-      {#if half_cell !== null && safe_cutoff > half_cell}
-        <span class="hint">beyond half the cell ({format_num(half_cell, `.3~g`)} Å)</span>
-      {/if}
+      <span
+        >Å
+        {#if half_cell !== null && safe_cutoff > half_cell}
+          <span class="hint">beyond half the cell ({format_num(half_cell, `.3~g`)} Å)</span>
+        {/if}</span
+      >
     </label>
     <label>
       Bins

@@ -8,7 +8,7 @@
     PaneProps,
     PaneToggleProps,
   } from '#lib/overlays/index.ts'
-  import { ViewerPane } from '#lib/overlays/index.ts'
+  import { INFO_PANE_MAX_WIDTH, ViewerPane } from '#lib/overlays/index.ts'
   import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import { get_electro_neg_formula } from '#lib/composition/index.ts'
@@ -322,7 +322,7 @@
   bind:open={pane_open}
   pane_name="structure info"
   class_prefix="structure-info"
-  max_width="24em"
+  max_width={INFO_PANE_MAX_WIDTH}
   {toggle_props}
   pane_props={{
     ...pane_props,
@@ -498,7 +498,7 @@
   .structure-info :global(.site-cards) {
     --info-card-padding: 4pt 8pt;
     --info-row-value-align: left;
-    font-size: 0.8em;
+    font-size: 0.9em; /* times the card table's 0.9em: no smaller than ~10px in a 12px pane */
   }
   .structure-info :global(.site-card) {
     border-left: 3px solid var(--site-color, #888);
@@ -517,7 +517,7 @@
     display: grid;
     gap: 1pt;
     padding: 4pt 0;
-    font-size: 0.8em;
+    font-size: 0.85em;
     line-height: 1.25;
     span:first-child {
       font-weight: 600;

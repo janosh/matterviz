@@ -134,3 +134,44 @@ test(`resolve_css_color keeps translucent tokens`, () => {
   )
   expect(fill.current).toBe(`rgba(0, 0, 0, 0.85)`)
 })
+
+// happy-dom rejects light-dark() on a probe's style, so stand in for the browser: the probe
+// keeps any value and computes light-dark() to the branch for its nearest color-scheme
+const emulate_browser_probe = (): void => {
+  const probe = document.createElement(`span`)
+  Object.defineProperty(probe, `style`, { value: { color: `` } })
+  vi.spyOn(document, `createElement`).mockReturnValue(probe)
+  const real = globalThis.getComputedStyle
+  vi.spyOn(globalThis, `getComputedStyle`).mockImplementation((element) => {
+    if (!(element instanceof HTMLSpanElement)) return real(element)
+    const { color } = element.style
+    const branches = /^light-dark\((?<light>.+), (?<dark>.+)\)$/.exec(color)?.groups
+    const { light = color, dark = color } = branches ?? {}
+    let scheme = ``
+    for (let node = element.parentElement; node && !scheme; node = node.parentElement)
+      scheme = node.style.colorScheme
+    return { color: scheme === `dark` ? dark : light } as CSSStyleDeclaration
+  })
+}
+
+// The structure viewer's measure lines and label swatch take --text-color from the viewer, not
+// the page root: a widget or fullscreen viewer can sit in a dark subtree of a light page
+test.each([
+  [`transparent`, `dark`, `#808080`],
+  [`not-a-color`, `dark`, `#808080`],
+  [`#123456`, `dark`, `#123456`],
+  [`light-dark(#123456, #eee)`, `light`, `#123456`],
+  [`light-dark(#123456, #eee)`, `dark`, `#eee`],
+])(`resolve_css_color: --text-color %j in a %s subtree -> %s`, (token, scheme, expected) => {
+  document.documentElement.style.colorScheme = `light`
+  const subtree = make_node()
+  subtree.style.colorScheme = scheme
+  const node = document.createElement(`div`)
+  node.style.setProperty(`--text-color`, token)
+  subtree.append(node)
+  emulate_browser_probe() // after the nodes above: every later createElement is the probe
+  const text = observe(() =>
+    resolve_css_color(() => node, { css_var: `--text-color`, fallback: `#808080` }),
+  )
+  expect(text.current).toBe(expected)
+})

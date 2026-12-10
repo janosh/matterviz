@@ -49,7 +49,7 @@ The periodic table supports multiple values per element with different visual la
                 {title}
                 color_scale={{ scheme: `interpolateRdYlBu`, value_range: [...range] }}
                 orientation="horizontal"
-                bar_style="width: 180px; height: 12px"
+                bar_style="height: 12px"
                 tick_labels={3}
                 title_side="top"
               />
@@ -64,12 +64,12 @@ The periodic table supports multiple values per element with different visual la
 </LazyMount>
 
 <style>
+  /* side by side, sharing the inset's width: wrapped, they ran into the tiles below */
   .color-bars {
-    display: flex;
-    flex-wrap: wrap;
-    place-content: center;
-    align-items: center;
-    gap: 1.5em 2em;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: center;
+    gap: 2em;
     padding: 0.5em;
   }
 </style>

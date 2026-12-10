@@ -982,7 +982,6 @@
       {controls_config}
       bind:fullscreen
       {wrapper}
-      fullscreen_bg_css_var="--electronic-bg-fullscreen"
       style={top_row_style}
       {@attach observe_size(({ width }) => (chrome_width = width))}
     >
@@ -1383,21 +1382,23 @@
     container-type: inline-size;
     width: var(--electronic-width, 100%);
     height: var(--electronic-height, 500px);
-    border-radius: var(--electronic-border-radius, 0);
-    background: var(--electronic-bg, var(--struct-bg));
-    --struct-bg-override: transparent;
+    border-radius: var(--scene-border-radius);
+    /* one scene well around every pane: the scenes inside don't tint it again */
+    background: var(--scene-bg);
     /* the Structure pane's buttons match the Fermi pane's and the top row's they share a row with */
     --struct-buttons-gap: 1px;
     --struct-buttons-btn-padding: 4px;
     --struct-buttons-align: center;
     /* the control bar spans the viewer's top edge, so it takes the viewer's corners there */
-    --sequence-controls-border-radius: var(--electronic-border-radius, 0)
-      var(--electronic-border-radius, 0) 0 0;
-    --fermi-bg: transparent;
+    --sequence-controls-border-radius: var(--scene-border-radius) var(--scene-border-radius) 0
+      0;
     --struct-height: 100%;
     --struct-min-width: 0;
     --fermi-height: 100%;
-    --scatter-min-height: 0;
+    > :global(*) {
+      --scene-bg: transparent;
+      --scene-border-radius: 0;
+    }
     &.two-rows {
       height: var(--electronic-height, 860px);
       > .panes {
@@ -1459,14 +1460,14 @@
       }
     }
     &.dragover {
-      background: var(--electronic-dragover-bg, var(--dragover-bg));
       outline: var(--electronic-dragover-border, var(--dragover-border));
+      outline-offset: -1px;
+      background-color: var(--electronic-dragover-bg, var(--dragover-bg));
     }
     &:fullscreen {
       width: 100vw;
       height: 100vh;
       border-radius: 0;
-      background: var(--electronic-bg-fullscreen, var(--electronic-bg, var(--struct-bg)));
     }
   }
   /* isolated so nothing in the panes (their buttons, a host's tool) stacks above the hover
@@ -1487,15 +1488,16 @@
       var(--menu-option-selected-color, light-dark(#2563eb, #6ea8ff))
     );
   }
+  /* one cell the content fills (an auto row would size to a plot's default height instead) */
   .row,
   .pane {
     position: relative;
     display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-width: 0;
     min-height: 0;
   }
   .row {
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     &.horizontal {
       grid-template-columns: minmax(0, var(--split-pane-size, 50%)) minmax(0, 1fr);
     }

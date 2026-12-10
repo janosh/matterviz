@@ -282,7 +282,7 @@ ITEM: ATOMS id type x y z\n1 1 0 0 0\n2 2 1 1 1\n3 2 2 2 2`
     expect(target.querySelector(`.trajectory-empty-state`)).toBeNull()
     doc_query<HTMLButtonElement>(`button`).click()
     await tick()
-    expect(target.querySelector(`h3`)?.textContent).toBe(`Load Trajectory`)
+    expect(target.querySelector(`h3`)?.textContent).toBe(`Drop a trajectory file`)
     expect(target.querySelector(`.trajectory-empty-state`)).not.toBeNull()
   })
 

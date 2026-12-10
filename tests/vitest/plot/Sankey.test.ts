@@ -335,32 +335,97 @@ describe(`Sankey`, () => {
     expect(dimmed()).toEqual([[], 0])
   })
 
-  // Id-only links must be named by id, not "undefined" or a layout index. Hover state is
-  // index-based and folding renumbers nodes, so a hovered node's tooltip must not outlive it.
-  test(`id-only nodes name links by id; refolding clears a stale hover`, async () => {
+  // Id-only links must be named by id, not "undefined" or a layout index. Folding renumbers
+  // nodes (here b and c fold, moving a from 3 to 1): a hovered or pinned node keeps its tooltip
+  // and highlight while it survives a refold, and loses them once it folds away itself.
+  test(`id-only nodes name links by id; refolds keep a surviving node's hover and pin`, async () => {
     const on_node_hover = vi.fn()
     const plot = await mount_sized_sankey({
-      data: tail,
+      data: { ...tail, nodes: [`src`, `b`, `c`, `a`, `big`].map((id) => ({ id })) },
       controls_open: true,
       on_node_hover,
       on_link_click: vi.fn(),
     })
-    const tooltip_text = () => plot.querySelector(`.plot-tooltip`)?.textContent
+    const tooltip = () => plot.querySelector<HTMLElement>(`.plot-tooltip`)
     const link = query(plot, `.links path`)
     expect(link.getAttribute(`aria-label`)).toBe(`flow src to big: 90`)
     await fire(link, mouse(`mousemove`))
-    expect(tooltip_text()).toMatch(/src\s*→\s*big/)
-    await fire(query(plot, `[data-sankey-node-idx="4"]`), mouse(`mousemove`))
-    expect(tooltip_text()).toMatch(/c.*3/)
-    const min_fraction_input = [
-      ...plot.querySelectorAll<HTMLInputElement>(`input[type="number"]`),
-    ].find((input) => input.max === `0.2`)
-    if (!min_fraction_input) throw new Error(`no min_fraction input`)
-    min_fraction_input.value = `0.05`
-    await fire(min_fraction_input, new Event(`input`, { bubbles: true }))
-    expect(plot.querySelectorAll(`.nodes rect`)).toHaveLength(3) // a, b, c folded
-    expect(tooltip_text()).toBeUndefined()
+    expect(tooltip()?.textContent).toMatch(/src\s*→\s*big/)
+    const node = (idx: number) => query(plot, `[data-sankey-node-idx="${idx}"]`)
+    await fire(node(3), mouse(`mousemove`))
+    expect(tooltip()?.textContent).toMatch(/a.*4/)
+    // fully opaque nodes: the hovered one and its link partner src
+    const lit = () =>
+      [...plot.querySelectorAll<SVGGElement>(`.node`)]
+        .filter((node_g) => node_g.style.opacity === `1`)
+        .map((node_g) => node_g.querySelector(`.node-label`)?.textContent?.trim())
+    const set_number = async (max: string, value: number) => {
+      const input = [...plot.querySelectorAll<HTMLInputElement>(`input[type="number"]`)].find(
+        (number_input) => number_input.max === max,
+      )
+      if (!input) throw new Error(`no number input with max ${max}`)
+      input.value = `${value}`
+      await fire(input, new Event(`input`, { bubbles: true }))
+    }
+    const hover_calls = on_node_hover.mock.calls.length
+    await set_number(`20`, 2) // max_links folds b and c
+    expect(plot.querySelectorAll(`.nodes rect`)).toHaveLength(4)
+    expect(tooltip()?.textContent).toMatch(/a.*4/)
+    expect(lit()).toEqual([`src`, `a`])
+    expect(on_node_hover).toHaveBeenCalledTimes(hover_calls) // same node, no re-fire
+    await fire(node(1)) // pin a at its new index
+    expect(tooltip()?.classList.contains(`pinned`)).toBe(true)
+    // the pointer moves on to big; the pinned chip holds its anchor through the refold
+    await fire(node(2), mouse(`mousemove`, { clientX: 200, clientY: 150 }))
+    const anchor = () => [tooltip()?.style.left, tooltip()?.style.top]
+    const pinned_at = anchor()
+    await set_number(`20`, 0) // unfold: a moves back to 3, still pinned
+    expect(plot.querySelectorAll(`.nodes rect`)).toHaveLength(5)
+    expect(anchor()).toEqual(pinned_at)
+    expect([tooltip()?.classList.contains(`pinned`), tooltip()?.textContent]).toEqual([
+      true,
+      expect.stringMatching(/a.*4/),
+    ])
+    expect(lit()).toEqual([`src`, `a`])
+    await fire(node(3), mouse(`mousemove`)) // back onto a, which then folds hovered and pinned
+    await set_number(`0.2`, 0.05) // min_fraction folds a, b and c
+    expect(plot.querySelectorAll(`.nodes rect`)).toHaveLength(3)
+    expect(tooltip()).toBeNull()
+    expect(lit()).toHaveLength(3) // nothing dimmed
     expect(on_node_hover).toHaveBeenLastCalledWith(null)
+  })
+
+  // Parallel links share their endpoints, so each is told apart by its rank among them: a
+  // click on one re-pins rather than unpins the other, and a relayout keeps the right one
+  test(`parallel links pin separately and keep their pin through a relayout`, async () => {
+    const plot = await mount_sized_sankey({
+      data: {
+        nodes: [{ id: `X` }, { id: `Y` }],
+        links: [
+          { source: `X`, target: `Y`, value: 5 },
+          { source: `X`, target: `Y`, value: 3 },
+        ],
+      },
+      controls_open: true,
+    })
+    const tooltip = () => plot.querySelector(`.plot-tooltip`)
+    const pinned = () => [tooltip()?.classList.contains(`pinned`), tooltip()?.textContent]
+    const ribbon = (idx: number) => query(plot, `[data-sankey-link-idx="${idx}"]`)
+    for (const [idx, value] of [
+      [0, 5],
+      [1, 3],
+    ]) {
+      await fire(ribbon(idx), mouse(`mousemove`))
+      await fire(ribbon(idx))
+      expect(pinned()).toEqual([true, expect.stringMatching(new RegExp(`Y:\\s*${value}`))])
+    }
+    const padding_input = [
+      ...plot.querySelectorAll<HTMLInputElement>(`input[type="number"]`),
+    ].find((input) => input.max === `40`)
+    if (!padding_input) throw new Error(`no node_padding input`)
+    padding_input.value = `20`
+    await fire(padding_input, new Event(`input`, { bubbles: true }))
+    expect(pinned()).toEqual([true, expect.stringMatching(/Y:\s*3/)])
   })
 
   test.each([

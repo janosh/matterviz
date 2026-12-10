@@ -72,8 +72,8 @@
       <a href="/guides/notebooks">
         <Icon icon={Python} />
       </a>
-      pip install pymatviz
-      <CopyButton content="pip install pymatviz" style="background: transparent" />
+      pip install matterviz
+      <CopyButton content="pip install matterviz" style="background: transparent" />
     </code>
   </span>
 
@@ -151,7 +151,7 @@
 
 <div class="notebooks">
   <p>
-    MatterViz's viewers and plots are also notebook widgets via <code>pymatviz</code>. Pass
+    MatterViz's viewers and plots are also notebook widgets via <code>matterviz</code>. Pass
     them pymatgen, ASE or phonopy objects and pandas DataFrames, then rotate, scrub and hover
     right in Jupyter, marimo or VS Code notebooks (<a href="/guides/notebooks">guide</a>).
   </p>

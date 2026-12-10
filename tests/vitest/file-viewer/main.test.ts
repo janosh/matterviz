@@ -45,11 +45,6 @@ vi.mock('svelte', async (import_original) => ({
   mount: vi.fn(() => ({})),
 }))
 
-declare global {
-  // download function added by VSCode integration, typed as the shared contract it overrides
-  var download: (content: DownloadData, filename: string, contentType: string) => void
-}
-
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
@@ -544,14 +539,36 @@ describe(`create_display trajectory display options`, () => {
     filename: `relax.h5`,
   })
 
-  // Non-VS Code hosts leave --vscode-* unset; a dark hex fallback blackened light-mode shells
-  test(`viewer shell follows MatterViz theme tokens when VS Code vars are absent`, () => {
+  // The shared viewer styles against MatterViz tokens only; each host maps its own palette
+  // onto the same set (a host-specific var like --vscode-* blackened light-mode Lab shells)
+  test(`viewer styles against MatterViz tokens that every host maps from its palette`, () => {
     const container = make_container()
     create_display(container, trajectory_result())
-    expect(container.style.background).toContain(`--page-bg`)
-    expect(container.style.background).not.toContain(`#1e1e1e`)
-    expect(container.style.color).toContain(`--text-color`)
-    expect(container.style.color).not.toContain(`#d4d4d4`)
+    expect([container.style.background, container.style.color]).toEqual([
+      `var(--page-bg)`,
+      `var(--text-color)`,
+    ])
+    const read = (path: string) =>
+      readFileSync(resolve(import.meta.dirname, `../../..`, path), `utf8`)
+    for (const file of [`main.ts`, `PlotPanel.svelte`, `JsonBrowser.svelte`]) {
+      expect(read(`src/lib/file-viewer/${file}`)).not.toMatch(/--(?:vscode|jp)-/)
+    }
+    const mapped_tokens = (css: string, host_prefix: string) =>
+      [...css.matchAll(new RegExp(`(--[\\w-]+): var\\(--${host_prefix}-`, `g`))]
+        .map(([, token]) => token)
+        .toSorted()
+    const vscode_tokens = mapped_tokens(read(`src/lib/file-viewer/vscode-theme.css`), `vscode`)
+    expect(vscode_tokens).toEqual([
+      `--accent-color`,
+      `--border-color`,
+      `--error-color`,
+      `--page-bg`,
+      `--text-color`,
+      `--text-color-muted`,
+    ])
+    expect(mapped_tokens(read(`extensions/jupyterlab/src/index.css`), `jp`)).toEqual(
+      vscode_tokens,
+    )
   })
 
   test(`trajectory display options reach the mounted Trajectory component`, () => {
@@ -607,7 +624,7 @@ describe(`create_display trajectory display options`, () => {
     const defaults = {
       plot: { display: { x_grid: false } },
       scatter: { point: { size: 7 }, line: { width: 4 }, symbol_type: `Square` },
-      histogram: { bin_count: 12, mode: `single` },
+      histogram: { mode: `single` },
     }
     with_defaults(defaults, () => {
       create_display(make_container(), trajectory_result())
@@ -624,7 +641,9 @@ describe(`create_display trajectory display options`, () => {
       })
       expect(scatter_props).not.toHaveProperty(`symbol_type`)
       expect(scatter_props.styles.line).toMatchObject({ width: 4 })
-      expect(histogram_props).toMatchObject({ bins: 12, mode: `single`, normalize: `count` })
+      expect(histogram_props).toMatchObject({ mode: `single`, normalize: `count` })
+      // no bin count setting: Histogram picks NumPy's 'auto' count per data set
+      expect(histogram_props).not.toHaveProperty(`bins`)
       expect(histogram_props.display).toMatchObject({ x_grid: false })
       for (const stale of [`markers`, `point_size`, `line_width`, `show_grid`, `bin_count`]) {
         expect(scatter_props).not.toHaveProperty(stale)
@@ -1001,7 +1020,9 @@ describe(`LARGE_FILE markers`, () => {
 })
 
 describe(`VSCode Download Integration`, () => {
-  // Fresh module graph (drops the cached vscode_api), stubbed API, download override installed
+  // Fresh module graph (drops the cached vscode_api), stubbed API, download handler set. The
+  // reset graph has its own svelte-widgets, so `download` comes from that one.
+  let download: (data: DownloadData, filename: string, type: string) => void
   const init_download = async () => {
     vi.resetModules()
     const mock_post_message = vi.fn()
@@ -1011,13 +1032,16 @@ describe(`VSCode Download Integration`, () => {
       getState: vi.fn(),
     }))
     const { setup_vscode_download } = await import(`#lib/file-viewer/main.ts`)
-    setup_vscode_download()
+    const dispose = setup_vscode_download()
+    assert(dispose, `no download handler without the VS Code API`)
+    onTestFinished(dispose)
+    ;({ download } = await import(`svelte-widgets/browser`))
     return mock_post_message
   }
 
-  test(`sets up global download override when VSCode API is available`, async () => {
+  test(`routes downloads to the host's save dialog when the VS Code API is available`, async () => {
     const mock_post_message = await init_download()
-    globalThis.download(`test content`, `test.json`, `application/json`)
+    download(`test content`, `test.json`, `application/json`)
     expect(mock_post_message).toHaveBeenCalledWith({
       command: `saveAs`,
       content: `test content`,
@@ -1037,7 +1061,7 @@ describe(`VSCode Download Integration`, () => {
     ],
   ])(`saves %s as raw bytes`, async (_case, make_data) => {
     const mock_post_message = await init_download()
-    globalThis.download(make_data(), `structure.stl`, `model/stl`)
+    download(make_data(), `structure.stl`, `model/stl`)
     await vi.waitFor(() => expect(mock_post_message).toHaveBeenCalledOnce())
     const [{ content, ...message }] = mock_post_message.mock.calls[0]
     expect(message).toEqual({ command: `saveAs`, filename: `structure.stl` })
@@ -1047,14 +1071,14 @@ describe(`VSCode Download Integration`, () => {
 
   test.each([``, `   `])(`rejects invalid filename: "%s"`, async (filename) => {
     const mock_post_message = await init_download()
-    globalThis.download(`test content`, filename, `application/json`)
+    download(`test content`, filename, `application/json`)
     expect(mock_post_message).not.toHaveBeenCalled()
   })
 
   test(`reports binary data it cannot read`, async () => {
     const mock_post_message = await init_download()
     vi.spyOn(Blob.prototype, `arrayBuffer`).mockRejectedValueOnce(new Error(`unreadable`))
-    globalThis.download(new Blob([`data`]), `test.png`, `image/png`)
+    download(new Blob([`data`]), `test.png`, `image/png`)
     await vi.waitFor(() =>
       expect(mock_post_message).toHaveBeenCalledExactlyOnceWith({
         command: `error`,
@@ -1068,7 +1092,7 @@ describe(`VSCode Download Integration`, () => {
     mock_post_message.mockImplementationOnce(() => {
       throw new Error(`Network error`)
     })
-    globalThis.download(`test content`, `test.json`, `application/json`)
+    download(`test content`, `test.json`, `application/json`)
     expect(mock_post_message).toHaveBeenCalledWith({
       command: `error`,
       text: `Download failed: Error: Network error`,

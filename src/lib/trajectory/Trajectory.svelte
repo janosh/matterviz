@@ -110,7 +110,7 @@
   import { scaleLinear } from 'd3-scale'
   import type { ComponentProps, Snippet } from 'svelte'
   import { getAbortSignal, tick as flush_updates, untrack } from 'svelte'
-  import { tooltip, viewer_keydown } from 'svelte-widgets/attachments'
+  import { focus_within, tooltip, viewer_keydown } from 'svelte-widgets/attachments'
   import { SvelteSet } from 'svelte/reactivity'
   import {
     type ParseProgress,
@@ -1414,7 +1414,7 @@
       select_display_mode(DISPLAY_MODES[next].mode)
       shortcut_flash.show(`view`)
       // A mode change may unmount the focused plot/structure; keep subsequent shortcuts here.
-      if (root?.contains(root.ownerDocument.activeElement)) root.focus({ preventScroll: true })
+      if (root && focus_within(root)) root.focus({ preventScroll: true })
       return true
     }
     // `f` is owned by FullscreenButton; panes dismiss themselves via ViewerPane. Escape
@@ -1651,7 +1651,11 @@
       </TaskStatus>
     </div>
   {:else if error_msg}
-    <TrajectoryError {error_msg} on_dismiss={() => (error_msg = null)} />
+    <TrajectoryError
+      {error_msg}
+      on_dismiss={() => (error_msg = null)}
+      class="trajectory-error"
+    />
   {:else if trajectory}
     {#if hdf5_selection}
       <button
@@ -1930,7 +1934,6 @@
               bind:fullscreen
               hidden={!show_toggle}
               wrapper={fullscreen_target ?? root}
-              bg_css_var="--traj-bg-fullscreen"
               on_change={(value) =>
                 on_fullscreen_change?.({ ...event_data(), fullscreen: value })}
               class="fullscreen-button"
@@ -2007,7 +2010,7 @@
 
           <Structure
             allow_file_drop={false}
-            style="height: 100%; min-height: 0; border-radius: var(--struct-border-radius, 0)"
+            style="height: 100%; min-height: 0"
             {...{
               // Coordinate playback is not a stream of new crystals to classify: symmetry
               // analysis on every slider event dominated small-molecule scrubbing
@@ -2438,7 +2441,7 @@
     </div>
   {:else}
     <EmptyState class="trajectory-empty-state">
-      <h3>Load Trajectory</h3>
+      <h3>{allow_file_drop ? `Drop a trajectory file` : `No trajectory to display`}</h3>
       {#if allow_file_drop}
         <FileInput
           labels={{ choose: `Choose trajectory file` }}
@@ -2448,13 +2451,12 @@
             if (input) void open_source({ input }, begin_load())
           }}
         />
+        <p>
+          Supports multi-frame (ext)XYZ, ASE .traj, pymatgen or structure-array JSON, VASP
+          XDATCAR, OUTCAR and vasprun.xml, LAMMPS dumps (.lammpstrj) and HDF5 (.h5, .hdf5),
+          each optionally gzipped
+        </p>
       {/if}
-      <p>
-        Drop a trajectory file here or provide trajectory data via props. Supported:
-        multi-frame (ext)XYZ, ASE .traj, pymatgen or structure-array JSON, VASP XDATCAR, OUTCAR
-        and vasprun.xml, LAMMPS dumps (.lammpstrj) and HDF5 (.h5, .hdf5), each optionally
-        gzipped.
-      </p>
     </EmptyState>
   {/if}
 </div>
@@ -2505,29 +2507,42 @@
     }
   }
   .trajectory {
-    display: flex;
-    flex-direction: column;
+    /* control bar, then the content row taking the rest: unlike a flex column, grid tracks also
+       fill the intrinsic height below */
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    > .viewer-row,
+    > .trajectory-loading,
+    > :global(.trajectory-error),
+    > :global(.trajectory-empty-state),
+    > :global(.hdf5-group-picker) {
+      grid-row: 2;
+    }
     height: var(--traj-height, 100%);
     position: relative;
-    min-height: var(--traj-min-height, 500px);
-    --traj-surface-bg: var(
-      --traj-bg,
-      color-mix(in srgb, var(--page-bg, Canvas) 97%, var(--text-color, CanvasText) 3%)
-    );
-    --struct-bg: var(--traj-surface-bg);
-    --plot-bg: var(--traj-surface-bg);
-    border-radius: var(--traj-border-radius, 4px);
+    /* the height when neither caller nor parent sets one: unlike a min-height floor, an
+       explicit height (or a shorter parent) wins */
+    contain-intrinsic-height: var(--traj-intrinsic-height, 500px);
+    /* a flex item's auto minimum would turn that default back into a floor */
+    min-height: 0;
+    border-radius: var(--scene-border-radius);
     overflow: var(--traj-overflow, visible);
-    background: var(--traj-surface-bg);
+    /* one scene well around structure and plot: the scenes inside don't tint it again */
+    background: var(--scene-bg);
     color: var(--traj-color, var(--text-color, CanvasText));
     box-sizing: border-box;
     /* no layout containment: it would make this the containing block of fixed descendants,
        pinning viewport-positioned tooltips (BZ inset, plots) to the viewer's corner */
     z-index: var(--traj-z-index, 1);
     container: trajectory / size; /* cqw/cqh for chrome and panes */
+    > :global(*) {
+      --scene-bg: transparent;
+      --scene-border-radius: 0;
+    }
     &:global(.dragover) {
+      outline: var(--traj-dragover-border, var(--dragover-border));
+      outline-offset: -1px;
       background-color: var(--traj-dragover-bg, var(--dragover-bg));
-      border: var(--traj-dragover-border, var(--dragover-border));
     }
     &.active {
       z-index: 2; /* info/control panes of an active viewer overlay those of the next one */
@@ -2539,7 +2554,6 @@
       height: 100vh !important;
       width: 100vw !important;
       border-radius: 0 !important;
-      background: var(--traj-bg-fullscreen, var(--traj-surface-bg));
       overflow: hidden;
     }
     &:has(:global(.viewer-pane-open), :global(.view-mode-dropdown)) {
@@ -2561,8 +2575,9 @@
        off the plot's axis title and the atom legend */
     contain: size;
     /* the data inspector's width until dragged: a third left the structure and plot
-       panes ~300px each in a 1000px window */
-    --docked-sidebar-max-share: 25%;
+       panes ~300px each in a 1000px window. Floored at the sidebar's 260px drag minimum, else
+       a narrow viewer's quarter truncates the tabs and the value column */
+    --docked-sidebar-max-share: max(25%, 260px);
     &:not(.docked-sidebar-row) {
       display: grid;
       position: relative;
@@ -2577,11 +2592,6 @@
     isolation: isolate;
     flex: 1;
     min-height: 0; /* important for tall structure viewers not to overflow */
-    /* The panes share this box, so a plot's own floor (350px for scatter, 300px for
-       histogram) must not bid for track space: minmax(0, 1fr) above caps the track;
-       without this the plot would just overflow it. */
-    --scatter-min-height: 0;
-    --histogram-min-height: 0;
     &:is(.hide-plot, .hide-structure) {
       grid-template-columns: minmax(0, 1fr) !important;
       grid-template-rows: minmax(0, 1fr) !important;

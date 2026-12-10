@@ -142,7 +142,7 @@
     box-sizing: border-box;
     padding: 0.35em 0.6em;
     border-radius: var(--border-radius, 3pt);
-    background: color-mix(in srgb, var(--page-bg, Canvas) 85%, transparent);
+    background: var(--chip-bg);
     box-shadow: 0 1px 4px color-mix(in srgb, currentColor 15%, transparent);
     font-size: 0.8em;
     opacity: 0;

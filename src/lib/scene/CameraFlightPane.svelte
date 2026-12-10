@@ -747,8 +747,9 @@
         gap: 0.4em;
       }
     }
+    /* half a 24px marker on each side: the end markers are centered on the track's ends */
     .timeline {
-      padding: 0.3em 0.8em 0;
+      padding: 0.3em 12px 0;
     }
     .markers {
       position: relative;

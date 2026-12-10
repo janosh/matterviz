@@ -1,6 +1,6 @@
 {
   "name": "matterviz",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Interactive visualizations for materials science: periodic tables, 3D structures, MD trajectories, heatmaps, scatter plots.",
   "keywords": [
     "chemistry",
@@ -409,7 +409,6 @@
       "extensions/jupyterlab": {
         "ignoreDependencies": [
           "@jupyter/builder",
-          "@spglib/moyo-wasm",
           "css-loader",
           "process",
           "style-loader"

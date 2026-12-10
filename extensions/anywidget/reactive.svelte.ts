@@ -118,12 +118,27 @@ export type DrivenProp = {
   fallback?: unknown
   targets?: Readonly<Record<string, ModelKeyTarget>>
   to_model?: (value: unknown) => unknown
+  // Stored on every trait event even when equal, so the component sees an update it can tell
+  // from its own write (highlights it would clear for a new structure sent without them)
+  refresh?: boolean
 }
 
 // JSON kinds of a model value. enum lists the allowed strings when every string the prop
-// accepts is a literal (e.g. camera_projection: perspective | orthographic)
-export type ModelKind = `string` | `number` | `boolean` | `object` | `array` | `null`
-export type ModelKeySchema = { type: readonly ModelKind[]; enum?: readonly string[] }
+// accepts is a literal (e.g. camera_projection: perspective | orthographic). integer (with its
+// minimum) replaces number for index and count keys, see integer_keys in model-schema.ts
+export type ModelKind =
+  | `string`
+  | `number`
+  | `integer`
+  | `boolean`
+  | `object`
+  | `array`
+  | `null`
+export type ModelKeySchema = {
+  type: readonly ModelKind[]
+  enum?: readonly string[]
+  minimum?: number
+}
 export type ModelKeyTarget = readonly string[] | ModelKeySchema
 
 // Plain driven key (trait name == component prop name).
@@ -216,7 +231,8 @@ export function reactive_widget(
   // change event means a new payload; stringifying a 30k-site structure took 12 ms)
   const apply = (spec: DrivenProp): void => {
     const [value, prev] = [value_of(spec), get(spec.prop)]
-    const changed = DATA_PROPS.has(spec.prop) ? prev !== value : !equal(prev, value)
+    const changed =
+      spec.refresh || (DATA_PROPS.has(spec.prop) ? prev !== value : !equal(prev, value))
     // drive-only trait cleared (None): store drops the key so the component falls back
     if (value === undefined || changed) store(spec.prop, value)
   }

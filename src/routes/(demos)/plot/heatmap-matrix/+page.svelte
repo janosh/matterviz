@@ -75,9 +75,9 @@
   <label>
     <span>Hide empty</span>
     <select bind:value={hide_mode}>
-      <option value="compact">compact</option>
-      <option value="gaps">gaps</option>
-      <option value={false}>off</option>
+      <option value="compact">Compact</option>
+      <option value="gaps">Gaps</option>
+      <option value={false}>Off</option>
     </select>
   </label>
 {/snippet}
@@ -184,7 +184,6 @@
           (dblclick_info = `${cell.x_item.label}-${cell.y_item.label}: ${format_cell_value(
             cell.value,
           )}`)}
-        style="margin: 1em auto"
       >
         {#snippet tooltip(ctx)}
           {@const x_el = ctx.x_item.data as ChemicalElement}
@@ -220,7 +219,6 @@
         tile_size="50px"
         gap="2px"
         label_style="font-size: 0.85em;"
-        style="margin: 1em auto"
       >
         {#snippet cell(ctx)}
           {#if typeof ctx.value === `number` && ctx.value > 0}

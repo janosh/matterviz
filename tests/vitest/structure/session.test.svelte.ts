@@ -821,6 +821,20 @@ describe(`edit-atoms`, () => {
     expect(session.history.undo_stack).toHaveLength(0)
   })
 
+  // a notebook streams a defect structure and its highlighted site in one update
+  it.each([3, 4])(
+    `a new %i-site structure clears stale highlights but keeps ones sent with it`,
+    (n_sites) => {
+      const { host } = make_session({ structure: crystal(4) })
+      flush_set(host, { highlighted_sites: [1] })
+      flush_set(host, { structure: crystal(n_sites) })
+      expect(host.highlighted_sites).toEqual([])
+      flush_set(host, { highlighted_sites: [1] })
+      flush_set(host, { structure: crystal(n_sites + 1), highlighted_sites: [2] })
+      expect(host.highlighted_sites).toEqual([2])
+    },
+  )
+
   it(`highlight and hover follow their atoms through a delete and drop on its undo`, () => {
     const { host, session } = make_session({
       measure_mode: `edit-atoms`,

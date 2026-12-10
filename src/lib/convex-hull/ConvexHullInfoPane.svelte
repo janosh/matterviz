@@ -1,7 +1,12 @@
 <script lang="ts">
   import { InformationOutline } from 'svelte-widgets/icons'
   import { format_num } from 'svelte-widgets/format'
-  import { type PaneProps, type PaneToggleProps, ViewerPane } from '#lib/overlays/index.ts'
+  import {
+    type PaneProps,
+    type PaneToggleProps,
+    INFO_PANE_MAX_WIDTH,
+    ViewerPane,
+  } from '#lib/overlays/index.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import type { ShortcutScope } from '#lib/shortcuts.ts'
@@ -145,7 +150,7 @@
   bind:open={pane_open}
   pane_name="convex hull info"
   class_prefix="convex-hull-info"
-  max_width="24em"
+  max_width={INFO_PANE_MAX_WIDTH}
   {toggle_props}
   {pane_props}
   closed_icon={InformationOutline}
@@ -177,7 +182,10 @@
   {/if}
 
   <!-- A closed pane stays mounted (hidden), and these stats rebuild their entry table on every
-    threshold step, so they only exist while someone can see them -->
+    threshold step, so they only exist while someone can see them. Their overflow: hidden
+    would let the pane's height-capped grid squeeze them to a sliver (a scroll container's
+    minimum height is 0): clip cuts the same corners without being one, so they keep their
+    height and the pane scrolls instead. -->
   {#if pane_open}
     <ConvexHullStats
       model={{ entries: [...stable_entries, ...unstable_entries], phase_stats }}
@@ -185,7 +193,7 @@
       {show_unstable}
       {entry_category}
       {hidden_categories}
-      style="padding: 3pt; background: var(--pane-bg); --hull-stats-table-height: 30rem"
+      style="padding: 3pt; background: var(--pane-bg); --hull-stats-table-height: 30rem; overflow: clip"
     />
   {/if}
 
@@ -204,14 +212,29 @@
     gap: 4pt;
     align-items: end;
     padding: 3pt;
+    /* on the form, so the field and button share one size and line up */
+    font-size: 0.9em;
     label {
       display: flex;
       flex-direction: column;
+      align-items: stretch;
       flex: 1;
-      font-size: 0.9em;
+    }
+    /* as tall as the field beside it (app.css sizes the field) */
+    button {
+      box-sizing: border-box;
+      height: var(--pane-input-height, 1.8em);
+      padding: 0 0.8em;
+      border-radius: var(--border-radius, 3pt);
+      font-size: var(--pane-input-font-size, 0.85em);
     }
     input {
+      /* svelte-widgets gives label > input flex: 1 and a left margin for row labels; in this
+         column label they'd collapse the field to its text height and indent it */
+      flex: none;
+      width: 100%;
       min-width: 0;
+      margin: 0;
     }
   }
   .probe-error {

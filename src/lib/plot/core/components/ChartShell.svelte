@@ -1,17 +1,17 @@
 <script module lang="ts">
   // Public CSS knobs shared by Cartesian and non-Cartesian chart shells.
-  export const chart_css_defaults = (prefix: string): Record<string, string> => ({
+  export const chart_css_defaults: Record<string, string> = {
     width: `100%`,
     height: `auto`,
-    'min-height': `300px`,
+    // height when neither the caller nor the parent sets one (an explicit height wins)
+    'intrinsic-height': `300px`,
     'z-index': `auto`,
     flex: `1`,
-    display: `flex`,
+    display: `grid`,
     bg: `var(--plot-bg)`,
     'border-radius': `0`,
     'fullscreen-z-index': `var(--z-index-overlay-nav, 100000001)`,
-    'fullscreen-bg': `var(--${prefix}-bg, var(--plot-bg, transparent))`,
-  })
+  }
 </script>
 
 <script lang="ts">
@@ -87,7 +87,7 @@
   let root = $state<HTMLDivElement>()
 
   const css_vars = $derived(
-    Object.entries(chart_css_defaults(css_prefix))
+    Object.entries(chart_css_defaults)
       .map(
         ([key, fallback]) =>
           `--chart-shell-${key}: var(--${css_prefix}-${key}, ${css_var_fallbacks[key] ?? fallback});`,
@@ -110,7 +110,6 @@
       {dims}
       bind:fullscreen
       wrapper={root}
-      {css_prefix}
       {show_controls}
       corner
       {chrome_color}
@@ -136,12 +135,15 @@
     position: relative;
     width: var(--chart-shell-width);
     height: var(--chart-shell-height);
-    min-height: var(--chart-shell-min-height);
+    contain-intrinsic-height: var(--chart-shell-intrinsic-height);
+    /* a flex item's auto minimum would turn that default back into a floor */
+    min-height: 0;
     container-type: size;
     z-index: var(--chart-shell-z-index);
     flex: var(--chart-shell-flex);
     display: var(--chart-shell-display);
-    flex-direction: column;
+    /* one cell the chart fills: unlike a flex column, grid tracks also fill an intrinsic height */
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     background: var(--chart-shell-bg);
     border-radius: var(--chart-shell-border-radius);
   }
@@ -154,12 +156,19 @@
     z-index: var(--chart-shell-fullscreen-z-index);
     margin: 0;
     border-radius: 0;
-    background: var(--chart-shell-fullscreen-bg);
     max-height: none !important;
     overflow: hidden;
     /* border-top (not padding-top): bind:clientHeight includes padding but excludes
     borders - padding made the chart overflow + clip its bottom 2em */
-    border-top: var(--plot-fullscreen-padding-top, 2em) solid var(--chart-shell-fullscreen-bg);
+    border-top: var(--plot-fullscreen-padding-top, 2em) solid transparent;
     box-sizing: border-box;
+  }
+  /* absolute children start below that border, so the chrome sat on the chart's top grid line
+     and crowded its corner annotations: centered in the band instead. Fixed, as the frame's
+     overflow: hidden clips its border band; the frame itself is fixed at the viewport's top */
+  .chart-shell.fullscreen > :global(.header-controls) {
+    position: fixed;
+    top: calc(0.5 * var(--plot-fullscreen-padding-top, 2em));
+    translate: 0 -50%;
   }
 </style>

@@ -701,8 +701,8 @@
   .remap-dropdown {
     position: absolute;
     bottom: 100%;
-    left: 50%;
-    transform: translateX(-50%);
+    /* the legend hugs the viewer's right edge: grow leftward, not centered past that edge */
+    right: 0;
     margin-bottom: 0.4rem;
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.25);
   }

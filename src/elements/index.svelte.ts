@@ -2,6 +2,7 @@
 // element mounts its MatterViz component into its own light DOM, so tooltips the components
 // portal to <body> keep their styles. Bundled into dist/elements/ by ./vite.config.ts.
 import { watch_theme } from '#lib/theme/embedded.ts'
+import { tooltip } from 'svelte-widgets/attachments'
 import { check_blob_workers, disable_workers } from 'svelte-widgets/worker-client'
 import { mount, unmount } from 'svelte'
 import elements, { css } from 'virtual:matterviz-elements'
@@ -63,6 +64,7 @@ for (const [tag, spec] of Object.entries(elements)) {
     readonly #internals = this.attachInternals()
     #app: Record<string, unknown> | undefined
     #stop_theme: (() => void) | undefined
+    #stop_tooltips: ReturnType<ReturnType<typeof tooltip>> = undefined
 
     static {
       for (const name of prop_names) {
@@ -103,6 +105,9 @@ for (const [tag, spec] of Object.entries(elements)) {
     async connectedCallback() {
       // The page theme, read from this element's ancestors (which a DOM move changes), as a
       // :state() the stylesheet maps to color-scheme, so an inline color-scheme still wins
+      // titled icons and controls get the styled tooltip, not the browser's slow native one
+      this.#stop_tooltips?.()
+      this.#stop_tooltips = tooltip({ delegate: `[title]` })(this)
       this.#stop_theme?.()
       this.#stop_theme = watch_theme(this, (theme) => {
         this.#internals.states.delete(theme === `dark` ? `light` : `dark`)
@@ -121,6 +126,8 @@ for (const [tag, spec] of Object.entries(elements)) {
       // component (and its WebGL context) instead of rebuilding it
       queueMicrotask(() => {
         if (this.isConnected) return
+        this.#stop_tooltips?.()
+        this.#stop_tooltips = undefined
         this.#stop_theme?.()
         this.#stop_theme = undefined
         if (this.#app) void unmount(this.#app)

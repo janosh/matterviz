@@ -25,6 +25,8 @@ import {
   fire,
   keydown,
   pin_cycle,
+  resize_element,
+  trigger_resize_observer,
   pin_spot,
   query,
   set_input,
@@ -99,6 +101,20 @@ const mount_diagram = async <T>(
 
 // The pane hands the whole diagram (scene canvas under its tick and domain labels) to the
 // shared figure export, whose drawing svelte-widgets covers
+// width and height set the shape while the container is narrower and cap the height once wider
+test.each([
+  [300, 150],
+  [1000, 500],
+  [2000, 500],
+])(`a %ipx container renders a 1000x500 diagram %ipx tall`, async (container, expected) => {
+  await mount_diagram({ entries, width: 1000, height: 500 })
+  const wrapper = doc_query(`.chempot-diagram-3d`)
+  await resize_element(wrapper, container, 0)
+  trigger_resize_observer(wrapper)
+  await tick()
+  expect(wrapper.style.height).toBe(`${expected}px`)
+})
+
 test(`export pane exports the whole diagram as one figure`, async () => {
   const on_export = vi.fn()
   await mount_diagram({ entries, on_export })

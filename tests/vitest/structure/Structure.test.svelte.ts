@@ -51,7 +51,16 @@ import StructureViewport from '#lib/structure/StructureViewport.svelte'
 import type StructureScene from '#lib/structure/StructureScene.svelte'
 import { structures } from '#site/structures.ts'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { set_download_handler, type DownloadHandler } from 'svelte-widgets/browser'
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vite-plus/test'
 import { Matrix4, OrthographicCamera } from 'three/webgpu'
 import { rgb } from 'd3-color'
 import { DEFAULT_CUTAWAY } from '#lib/structure/cutaway.ts'
@@ -1701,7 +1710,7 @@ test.each([
   [`var(--brand)`, 0.4, `color-mix(in srgb, var(--brand) 40%, transparent)`],
 ])(`background_color %s at opacity %f gives %s`, (color, opacity, expected) => {
   mount_structure({ background_color: color, background_opacity: opacity })
-  const css = doc_query(`.structure`).style.getPropertyValue(`--struct-bg-override`)
+  const css = doc_query(`.structure`).style.getPropertyValue(`--scene-bg`)
   if (typeof expected === `string`) expect(css).toBe(expected)
   else {
     const parsed = rgb(css)
@@ -2569,6 +2578,7 @@ test(`site-indexed state survives coordinate updates, clears on topology or seri
   props.measured_sites = [0]
   props.highlighted_sites = [0]
   props.hovered_site_idx = 0
+  await tick() // state of the old atoms (highlights sent with a structure stay)
   props.structure = { ...structure, sites: structure.sites.slice(1) }
   await tick()
   expect(props.selected_sites).toEqual([])
@@ -3011,24 +3021,48 @@ test(`info pane search selects a site and its card updates highlighted sites`, a
 })
 
 test.each([
-  [`undefined structure`, undefined, false, `No structure provided`],
+  // a viewer that takes files asks for one, one that doesn't says what's missing
+  [`undefined structure`, undefined, false, `Drop a structure file`],
+  [
+    `undefined structure without file drop`,
+    undefined,
+    false,
+    `No structure to display`,
+    ``,
+    false,
+  ],
   [`structure without sites`, {}, false, `No sites found in structure`],
   [`structure with null sites`, { sites: null }, false, `No sites found in structure`],
   [`structure with empty sites`, { sites: [] }, false, `No sites found in structure`],
   // the loading overlay replaces both messages, which its label would overlap
   [`undefined structure while loading`, undefined, true, null],
   [`empty sites while loading`, { sites: [] }, true, null],
-])(`shows the expected message for %s`, (_description, test_structure, loading, message) => {
-  mount_structure({ structure: test_structure as AnyStructure, loading })
-  const text = document.body.textContent ?? ``
-  if (message)
-    expect(document.querySelector(`.empty-state.overlay[role="status"]`)?.textContent).toBe(
-      message,
-    )
-  else
-    for (const empty of [`No structure provided`, `No sites found`])
-      expect(text).not.toContain(empty)
-})
+  // so does an error card, whose blurred backdrop showed the empty-state text as a smudge
+  [`undefined structure with an error`, undefined, false, null, `Failed to fetch`],
+])(
+  `shows the expected message for %s`,
+  (_description, test_structure, loading, message, error_msg = ``, allow_file_drop = true) => {
+    mount_structure({
+      structure: test_structure as AnyStructure,
+      loading,
+      error_msg: error_msg || undefined,
+      allow_file_drop,
+    })
+    if (error_msg) expect(doc_query(`.viewer-error`).textContent).toContain(error_msg)
+    const text = document.body.textContent ?? ``
+    if (message)
+      expect(
+        document.querySelector(`.empty-state.overlay[role="status"]`)?.textContent,
+      ).toContain(message)
+    else
+      for (const empty of [
+        `Drop a structure file`,
+        `No structure to display`,
+        `No sites found`,
+      ])
+        expect(text).not.toContain(empty)
+  },
+)
 
 // Each viewer's auto-rotate speed input, by label, not by `[max="2"]`: several sliders share
 // that bound, so a positional match follows whichever section the pane renders first
@@ -3345,7 +3379,7 @@ test.each([false, true])(
       `Loading structure...`,
     )
     // the empty-state text would be drawn right under the spinner's label
-    expect(document.body.textContent).not.toContain(`No structure provided`)
+    expect(document.body.textContent).not.toContain(`Drop a structure file`)
     if (fails) reject(new Error(`handler failed`))
     else resolve(undefined)
     await vi.waitFor(() => expect(state.loading).toBe(false))
@@ -3491,8 +3525,8 @@ test(`an edited URL-loaded structure still follows a source change`, async () =>
 })
 
 const mock_prediction_export = () => {
-  const download = vi.fn<(data: string, filename: string, mime_type: string) => void>()
-  vi.stubGlobal(`download`, download)
+  const download = vi.fn<DownloadHandler>()
+  onTestFinished(set_download_handler(download))
   // The viewer gives an import a fresh `run_id`, so the export carries that one.
   return async (prediction: StructureProps[`prediction`], run_id: number) => {
     // Export rows are created on opening; exercise the same control as the user.
@@ -3511,7 +3545,9 @@ const mock_prediction_export = () => {
         `application/json`,
       ),
     )
-    expect(prediction_from_json(download.mock.calls[0][0])).toEqual({ ...prediction, run_id })
+    const [json] = download.mock.calls[0]
+    assert(typeof json === `string`)
+    expect(prediction_from_json(json)).toEqual({ ...prediction, run_id })
   }
 }
 

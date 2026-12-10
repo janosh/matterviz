@@ -1,6 +1,6 @@
 {
   "name": "matterviz-anywidget",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Prebuilt anywidget bundle for MatterViz: renders MatterViz components (structures, trajectories, plots, periodic tables, ...) in Jupyter/marimo/VS Code via a self-contained ESM file or a code-split build (build/split/) that loads each widget's code on first render. Consumed by pymatviz and other Python wrappers, and served over CDNs (jsDelivr/unpkg) for HTML export.",
   "homepage": "https://github.com/janosh/matterviz",
   "license": "MIT",
@@ -11,8 +11,7 @@
   ],
   "type": "module",
   "exports": {
-    ".": "./build/matterviz.js",
-    "./style.css": "./build/matterviz.css"
+    ".": "./build/matterviz.js"
   },
   "publishConfig": {
     "access": "public"

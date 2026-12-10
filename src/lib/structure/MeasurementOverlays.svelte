@@ -257,8 +257,9 @@
     height: 1.2em;
     padding: 0 0.25em;
     border-radius: 999px;
-    background: var(--btn-bg-hover);
-    color: var(--text-color);
+    /* opaque like the measure labels: a translucent pill left the index unreadable on atoms */
+    background: var(--measure-label-bg, var(--surface-bg));
+    color: var(--measure-label-color, var(--text-color));
     font-size: 0.85em;
     line-height: 1;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);

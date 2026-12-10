@@ -84,7 +84,7 @@
     show_legend: false,
     show_controls: false,
     padding: { t: 5, b: 22, l: 35, r: 5 },
-    style: `height: 100px; --histogram-min-height: 100px`,
+    style: `height: 100px`,
   } as const
 
   // Stat cards: phase counts, stability, then one per energy distribution (each followed
@@ -377,7 +377,8 @@
   <div class="table-filters">
     {#if max_n_el > 2}
       <label>
-        Min N<sub>el</sub>:
+        <!-- one flex item, or the label's gap splits N from its subscript -->
+        <span>Min N<sub>el</sub>:</span>
         <select bind:value={min_n_elements}>
           {#each Array.from({ length: max_n_el }, (_, idx) => idx + 1) as nel (nel)}
             <option value={nel}>{nel}{nel === 1 ? ` (all)` : ``}</option>
@@ -436,17 +437,15 @@
         Table
       </button>
     </div>
-    <div style="display: grid; min-width: 0">
-      {@render view_panel(`stats`, stats_panel)}
-      {@render view_panel(`table`, table_panel)}
-    </div>
+    {@render view_panel(`stats`, stats_panel)}
+    {@render view_panel(`table`, table_panel)}
   {/if}
 </div>
 
 <style>
   .convex-hull-stats {
-    background: var(--hull-stats-bg, var(--hull-bg, var(--plot-bg)));
-    border-radius: var(--hull-border-radius, var(--border-radius, 3pt));
+    background: var(--hull-stats-bg, var(--plot-bg));
+    border-radius: var(--border-radius, 3pt);
     box-sizing: border-box;
     max-width: 100%;
     overflow: hidden;
@@ -511,13 +510,11 @@
     );
     font-weight: 500;
   }
-  .view-panel {
-    grid-area: 1 / 1;
-    min-width: 0;
-  }
+  /* the hidden view stays mounted (its scroll and filters survive a switch) but takes no room */
   .view-panel[aria-hidden='true'] {
-    pointer-events: none;
     visibility: hidden;
+    height: 0;
+    overflow: hidden;
   }
   .table-filters {
     display: flex;
@@ -531,20 +528,28 @@
       align-items: center;
       gap: 0.4em;
     }
+    /* the pane field look, kept here as the stats also render outside panes */
     select {
-      padding: 2pt 4pt;
+      flex: none;
+      box-sizing: border-box;
+      height: var(--pane-input-height, 1.8em);
+      margin: 0;
+      padding: var(--pane-input-padding, 0 0.5em);
       border: 1px solid
-        var(--hull-stats-border-color, color-mix(in srgb, currentColor 20%, transparent));
-      border-radius: 3pt;
-      background: transparent;
+        var(--hull-stats-border-color, var(--border-color, light-dark(#ccc, #555)));
+      border-radius: var(--border-radius, 3pt);
+      background: var(--surface-bg, light-dark(white, #333));
       color: inherit;
-      font-size: inherit;
+      font: inherit;
     }
   }
   .filter-count,
   .subsystem-label {
     color: var(--text-color-muted, light-dark(#666, #bbb));
     font-size: 0.9em;
+  }
+  .subsystem-label {
+    flex-basis: 100%; /* chips start on their own row instead of one trailing the label */
   }
   .subsystem-coverage {
     display: flex;

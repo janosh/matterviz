@@ -33,6 +33,8 @@ import Bond from '#lib/structure/Bond.svelte'
 import * as bond_component from '#lib/structure/Bond.svelte'
 import { BondMesh } from '#lib/structure/bond-mesh.ts'
 import {
+  type BondColorMode,
+  BOND_ORDER_COLORS,
   BondFrame,
   pack_bonds,
   prepare_bond_placements,
@@ -40,6 +42,8 @@ import {
 import { cache_prepared_polyhedra, type Polyhedron } from '#lib/structure/polyhedra.ts'
 import { merge_polyhedra_buffers } from '#lib/structure/polyhedra-render.ts'
 import { css_to_linear_rgb } from '#lib/scene/colors.ts'
+import type { ColorScale } from '#lib/plot/core/types.ts'
+import * as d3_sc from 'd3-scale-chromatic'
 import { colors } from '#lib/state.svelte.ts'
 import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
 import { cache_prepared_bonds } from '#lib/structure/bonding.ts'
@@ -62,7 +66,7 @@ import type { Component, ComponentProps } from 'svelte'
 import { createRawSnippet, flushSync, untrack } from 'svelte'
 import {
   Box3,
-  type Color,
+  Color,
   InstancedBufferAttribute,
   InstancedMesh,
   Line,
@@ -1401,17 +1405,19 @@ test.each([
   },
 )
 
-test(`Scene reuses bond colors only for a matching topology and appearance`, () => {
+test(`Scene resolves bond colors per mode and reuses them for matching inputs`, () => {
   // Vitest's TS loader sees the legacy *.svelte declaration; this is a Svelte 5 component.
   const component_module = bond_component as unknown as {
     default: Component<ComponentProps<typeof Bond>>
   }
   const original_bond = component_module.default
   const received_colors: string[][] = []
+  let color_mode: BondColorMode | undefined
   vi.spyOn(component_module, `default`).mockImplementation((anchor, props) => {
     $effect(() => {
       received_colors.push(props.site_colors)
     })
+    $effect(() => void (color_mode = props.color_mode))
     return original_bond(anchor, props)
   })
   const oxygen_color = colors.element.O
@@ -1437,7 +1443,11 @@ test(`Scene reuses bond colors only for a matching topology and appearance`, () 
     return next
   }
   let structure = $state.raw(make_structure())
-  const state = $state({ bond_color: `gray` })
+  const state = $state<{
+    bond_color: string
+    bond_color_mode: BondColorMode
+    property_colors: AtomPropertyColors | null
+  }>({ bond_color: `gray`, bond_color_mode: `gradient`, property_colors: null })
   mount_structure(
     {
       get structure() {
@@ -1486,6 +1496,47 @@ test(`Scene reuses bond colors only for a matching topology and appearance`, () 
   flushSync()
   expect(received_colors).toHaveLength(6)
   expect(received_colors[5][1]).toBe(colors.element.N)
+  // a single custom color replaces every site's and follows bond_color, as it does in the
+  // modes coloring a bond by its length or order; split keeps the sites'
+  flush_set(state, { bond_color_mode: `custom` })
+  expect(received_colors.at(-1)).toEqual([`white`, `white`])
+  flush_set(state, { bond_color: `teal` })
+  expect(received_colors.at(-1)).toEqual([`teal`, `teal`])
+  for (const mode of [`length`, `order`, `split`] as const) {
+    const n_resolved = received_colors.length
+    flush_set(state, { bond_color_mode: mode })
+    expect(color_mode).toBe(mode)
+    // modes sharing bond_color reuse the resolved colors
+    if (mode === `split`)
+      expect(received_colors.at(-1)).toEqual([colors.element.C, colors.element.N])
+    else expect(received_colors).toHaveLength(n_resolved)
+  }
+  // bond ends take the property color their atom shows (an atom without one keeps its
+  // element's), which a custom color still replaces
+  const n_resolved = received_colors.length
+  flush_set(state, { property_colors: { colors: [`red`, ``], values: [1, 2] } })
+  expect(received_colors.at(-1)).toEqual([`red`, colors.element.N])
+  structure = editable([{ ...sites[0], xyz: [0.2, 0, 0] }, structure.sites[1]])
+  flushSync()
+  expect(received_colors).toHaveLength(n_resolved + 1)
+  // property colors are compared by entry: one edited in place recolors its bond end, an
+  // equal new array keeps the resolved colors
+  state.property_colors?.colors.splice(0, 1, `blue`)
+  flushSync()
+  expect(received_colors.at(-1)).toEqual([`blue`, colors.element.N])
+  flush_set(state, { property_colors: { colors: [`blue`, ``], values: [1, 2] } })
+  expect(received_colors).toHaveLength(n_resolved + 2)
+  flush_set(state, { bond_color_mode: `custom` })
+  expect(received_colors.at(-1)).toEqual([`teal`, `teal`])
+  // a species reassigned in place on a reactive structure recolors its bond end
+  const reactive = $state({ sites: [sites[0], make_site(`N`, [0, 0, 0], [1, 0, 0], `N`)] })
+  cache_prepared_bonds(reactive, `electroneg_ratio`, {}, new BondFrame(reactive, one_bond()))
+  structure = reactive
+  flush_set(state, { bond_color_mode: `gradient`, property_colors: null })
+  expect(received_colors.at(-1)).toEqual([colors.element.C, colors.element.N])
+  reactive.sites[1].species = [{ element: `S`, occu: 1, oxidation_state: 0 }]
+  flushSync()
+  expect(received_colors.at(-1)).toEqual([colors.element.C, colors.element.S])
 })
 
 test(`prepared bonds reuse placements and uniform colors across topology and appearance changes`, () => {
@@ -1508,7 +1559,19 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
     return new BondFrame(structure, columns, placements)
   }
   let bonds = $state.raw(make_frame(3))
-  const state = $state({ site_colors: [`red`, `red`], thickness: 0.1 })
+  const state = $state<{
+    site_colors: string[]
+    thickness: number
+    bond_colors?: (string | undefined)[]
+    color_mode: BondColorMode
+    color_scale: ColorScale
+  }>({
+    site_colors: [`red`, `red`],
+    thickness: 0.1,
+    bond_colors: undefined,
+    color_mode: `gradient`,
+    color_scale: `interpolateViridis`,
+  })
   const props = {
     get bonds() {
       return bonds
@@ -1597,6 +1660,103 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
     expect(update).toHaveBeenCalledTimes(uploads)
     expect(mesh.centers.array).toEqual(centers)
   }
+  // A per-bond override replaces only its own bond's colors; the rest keep their site colors
+  bonds = make_frame(2, true)
+  flush_set(state, {
+    site_colors: [`red`, `green`, `red`, `green`],
+    bond_colors: [`blue`, undefined],
+  })
+  for (const [buffer, site_color] of [
+    [colors_start, `red`],
+    [colors_end, `green`],
+  ] as const)
+    expect(Array.from(buffer.array.slice(0, 6))).toEqual([...rgb(`blue`), ...rgb(site_color)])
+  flush_set(state, { bond_colors: undefined })
+
+  // By order: a bond with an order takes its BOND_ORDER_COLORS color at both ends (on each of
+  // its strands), one without keeps its site colors, and a per-bond override wins
+  // from site 0 to one site per bond, `length` away along x
+  const ordered = (orders: (BondOrder | undefined)[], lengths = orders.map(() => 1)) => {
+    const columns = pack_bonds(
+      orders.map((bond_order, idx): BondPair => ({
+        pos_1: [0, 0, 0],
+        pos_2: [lengths[idx], 0, 0],
+        site_idx_1: 0,
+        site_idx_2: idx + 1,
+        bond_length: lengths[idx],
+        bond_order,
+      })),
+    )
+    const sites = [0, ...lengths].map((pos_x) => make_site(`C`, [0, 0, 0], [pos_x, 0, 0], `C`))
+    return new BondFrame({ sites }, columns)
+  }
+  const colors_of = ({ array }: { array: ArrayLike<number> }) =>
+    Array.from(array).slice(0, mesh.count * 3)
+  bonds = ordered([2, undefined])
+  flush_set(state, { color_mode: `order` })
+  for (const [color, bond_colors] of [
+    [BOND_ORDER_COLORS[2], undefined],
+    [`blue`, [`blue`, undefined]],
+  ] as const) {
+    flush_set(state, { bond_colors: bond_colors && [...bond_colors] })
+    const double_bond = [color, color].flatMap(rgb)
+    expect(colors_of(colors_start)).toEqual([...double_bond, ...rgb(`red`)])
+    expect(colors_of(colors_end)).toEqual([...double_bond, ...rgb(`red`)])
+  }
+  flush_set(state, { color_mode: `gradient`, bond_colors: undefined })
+  expect(colors_of(colors_start)).toEqual(Array(3).fill(rgb(`red`)).flat())
+
+  // By length: the shader colors every bond from its displacement and a ramp over the bonds'
+  // lengths, so their color buffers hold only the marker (a negative color) and overrides
+  const drawn_material = mesh.material
+  expect(mesh.length_color(0, new Color())).toBeUndefined()
+  bonds = ordered([undefined, undefined, undefined], [1, 2, 3])
+  flush_set(state, { color_mode: `length`, bond_colors: [undefined, `blue`, undefined] })
+  expect(mesh.material).not.toBe(drawn_material)
+  expect(colors_of(colors_start)).toEqual([-1, -1, -1, ...rgb(`blue`), -1, -1, -1])
+  const ramp_colors = (
+    fractions: (number | undefined)[],
+    interpolate: (fraction: number) => string = d3_sc.interpolateViridis,
+  ) => fractions.map((fraction) => fraction !== undefined && rgb(interpolate(fraction)))
+  const length_colors = () =>
+    [0, 1, 2].map((idx) => mesh.length_color(idx, new Color())?.toArray() ?? false)
+  expect(mesh.length_colors).toMatchObject({ min: 1, scale: 0.5 })
+  expect(length_colors()).toEqual(ramp_colors([0, undefined, 1]))
+  // a set value range keeps a length's color whatever the other bonds' lengths, and lengths
+  // outside it take the ramp's ends
+  flush_set(state, {
+    bond_colors: undefined,
+    color_scale: { scheme: `interpolateViridis`, value_range: [2, 4] },
+  })
+  expect(length_colors()).toEqual(ramp_colors([0, 0, 0.5]))
+  // an in-place edit of the scale config (same object, same range) rewrites the ramp too
+  if (typeof state.color_scale === `object`) state.color_scale.scheme = `interpolatePlasma`
+  flushSync()
+  expect(length_colors()).toEqual(ramp_colors([0, 0, 0.5], d3_sc.interpolatePlasma))
+  // neither playback nor a changed topology rewrites a color: new lengths only move the
+  // ramp's range, and the marker already covers every instance the buffer holds
+  const color_version = colors_start.version
+  expect(Array.from(colors_start.array)).toEqual(Array(colors_start.array.length).fill(-1))
+  flush_set(state, { color_scale: `interpolateViridis` })
+  bonds = ordered([undefined, 2], [4, 1])
+  flushSync()
+  expect(mesh.count).toBe(3)
+  bonds = ordered([undefined, undefined, undefined], [1, 5, 2])
+  flushSync()
+  expect(colors_start.version).toBe(color_version)
+  expect(mesh.length_colors).toMatchObject({ min: 1, scale: 0.25 })
+  expect(length_colors()).toEqual(ramp_colors([0, 1, 0.25]))
+  // bonds as long as each other (to float32 resolution) have no range to spread over, so all
+  // take the scale's middle color
+  bonds = ordered([undefined, undefined, undefined], [2, 2 + 1e-9, 2])
+  flushSync()
+  expect(mesh.length_colors).toMatchObject({ min: expect.closeTo(2, 6), scale: 0 })
+  expect(length_colors()).toEqual(ramp_colors([0.5, 0.5, 0.5]))
+  flush_set(state, { color_mode: `gradient` })
+  expect(mesh.material).toBe(drawn_material)
+  expect(mesh.length_colors).toBeUndefined()
+  expect(colors_of(colors_start)).toEqual(Array(3).fill(rgb(`red`)).flat())
+
   // A uniform but incomplete palette must still report the absent endpoint color.
   state.site_colors = [`red`]
   expect(() => flushSync()).toThrow(`Missing bond endpoint color for site indices 0, 1`)
@@ -1840,7 +2000,7 @@ test(`numeric polyhedra reuse outlines and resolve colors without decoding atom 
   if (!columns) throw new Error(`Expected numeric sites`)
   const get_site = vi.spyOn(columns, `get`)
   const state = $state<SceneProps>({
-    polyhedra_color_mode: `uniform`,
+    polyhedra_color_mode: `custom`,
     polyhedra_show_edges: false,
     show_polyhedra: `always`,
     defer_expensive_geometry: false,
@@ -1872,7 +2032,7 @@ test(`numeric polyhedra reuse outlines and resolve colors without decoding atom 
     edges.material.addEventListener(`dispose`, disposal)
     const face_geometry = faces.geometry
     face_geometry.addEventListener(`dispose`, face_disposal)
-    for (const value of [`vertex`, `center`, `uniform`] as const) {
+    for (const value of [`vertex`, `center`, `custom`] as const) {
       flush_set(state, { polyhedra_color_mode: value })
       expect(scene.getObjectById(edges.id)).toBe(edges)
       // vertex sites 1-4 alternate O (odd) / H (even), see the atomic numbers above
@@ -1882,7 +2042,7 @@ test(`numeric polyhedra reuse outlines and resolve colors without decoding atom 
         `#808080`
       const expected = merge_polyhedra_buffers(
         [poly],
-        value === `uniform` ? { mode: value, color: `yellow` } : { mode: value, site_color },
+        value === `custom` ? { mode: value, color: `yellow` } : { mode: value, site_color },
       )
       // recoloring rewrites the same face geometry in place rather than rebuilding it
       expect(faces.geometry).toBe(face_geometry)
@@ -1958,6 +2118,8 @@ test.each([`atoms`, `arrows`, `bonds`] as const)(
           }))
         },
         site_colors: [`red`, `blue`],
+        color_mode: `gradient`,
+        color_scale: `interpolateViridis`,
         thickness: 0.1,
         ambient_light: 0.7,
         directional_light: 0.3,

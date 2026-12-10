@@ -4,8 +4,11 @@ import {
   get_alphabetical_formula,
   get_electro_neg_formula,
   get_species_formula,
+  sort_by_electronegativity,
 } from '#lib/composition/format.ts'
 import { parse_formula, parse_species_composition } from '#lib/composition/parse.ts'
+import { ELEM_SYMBOLS } from '#lib/element/types.ts'
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vite-plus/test'
 
 describe(`get_alphabetical_formula`, () => {
@@ -51,6 +54,14 @@ describe(`get_alphabetical_formula`, () => {
 })
 
 describe(`get_electro_neg_formula`, () => {
+  // the Python package orders reduced formulas by the same ranking (formula.py)
+  test(`matches the Python package's ELECTRONEG_ORDER`, () => {
+    const source = readFileSync(`extensions/python/matterviz/formula.py`, `utf8`)
+    const block = /ELECTRONEG_ORDER[\s\S]*?\.split\(\)/.exec(source)?.[0] ?? ``
+    const py_order = block.match(/\b[A-Z][a-z]?\b/g) // element symbols
+    expect(py_order).toEqual(sort_by_electronegativity([...ELEM_SYMBOLS]))
+  })
+
   // formatting options are shared with get_alphabetical_formula (tested above)
   test.each([
     [`O2Ti`, {}, `Ti O<sub>2</sub>`],

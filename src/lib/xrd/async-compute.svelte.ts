@@ -50,13 +50,17 @@ export async function structure_xrd_pattern(
   // Probe wavelength (see XrdOptions.wavelength), null for the radiation's default
   wavelength: XrdWavelength | null,
   radiation: RadiationType = `xray`,
+  // aborting drops this caller's claim on the worker's result
+  signal?: AbortSignal,
 ): Promise<XrdPattern> {
   if (!is_crystal(structure)) {
     throw new Error(`Cannot compute XRD: structure must have a lattice and atomic sites`)
   }
-  return compute_xrd_pattern_async(structure, {
-    wavelength: wavelength ?? undefined,
-    radiation,
-    symmetry_rotations: await xrd_symmetry_rotations(structure),
-  })
+  const symmetry_rotations = await xrd_symmetry_rotations(structure)
+  signal?.throwIfAborted()
+  return compute_xrd_pattern_async(
+    structure,
+    { wavelength: wavelength ?? undefined, radiation, symmetry_rotations },
+    { signal },
+  )
 }

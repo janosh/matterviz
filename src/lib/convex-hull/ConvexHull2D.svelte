@@ -320,10 +320,3 @@ fit the axes' tick labels and titles -->
   {@render children?.({ model: hull_data.model, highlighted_entries, selected_entry })}
   {@render chrome(null)}
 </ScatterPlot>
-
-<style>
-  :global(.convex-hull-2d:fullscreen) {
-    background: var(--hull-bg-fullscreen, var(--hull-bg, var(--plot-bg))) !important;
-    overflow: hidden;
-  }
-</style>

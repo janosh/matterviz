@@ -433,6 +433,14 @@ describe(`BarChart`, () => {
     )
     expect(y_values).toEqual(expected_y) // LABEL_HEIGHT/2 and below-row center
     expect(document.querySelectorAll(`text.bar-label`)).toHaveLength(n_inside)
+    // external labels keep the base size in the text color, not shrunk to their sliver in
+    // its own (often pale) segment color
+    for (const label of document.querySelectorAll<SVGTextElement>(`text.external-label`)) {
+      expect(label.style.fill).toBe(`var(--text-color, #333)`)
+      expect(label.querySelector<SVGTSpanElement>(`.element-symbol`)?.style.fontSize).toBe(
+        `10px`,
+      )
+    }
   })
 
   test(`shows amount and percentage tspans when enabled`, () => {

@@ -256,3 +256,16 @@ test.each([
     expect(target.querySelector(`.extra`) !== null).toBe(children_shown)
   },
 )
+
+// The toolbar's own compositing layer (will-change: transform) would be the containing block
+// of a fixed pane inside it (notebook hosts), landing the pane offset by the toolbar's
+// position, off-screen. An open pane drops the layer (happy-dom drops nested CSS and computes
+// no containing blocks: read the injected sheet).
+test(`ViewerChrome drops its compositing layer under an open pane`, () => {
+  mount_in_test(ViewerChrome, { controls_config: normalize_show_controls(`hover`) })
+  flushSync()
+  const css = document.head.innerHTML.replaceAll(/\s+/g, ` `)
+  expect(css).toMatch(
+    /section\.control-buttons\.svelte-\w+ \{[^}]*&:has\(\.draggable-pane\.pane-open\) \{ will-change: auto; \}/,
+  )
+})

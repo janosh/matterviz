@@ -114,8 +114,8 @@ test(`table search, pagination, selection and export use the visible data`, asyn
   await expect(score_header).toBeVisible()
   await table.getByRole(`button`, { name: `Columns`, exact: true }).click() // closes the menu
   await rows.first().getByRole(`checkbox`).check()
-  const clear_selection = table.getByTitle(`Clear 1 selected row`)
-  await expect(clear_selection).toBeVisible()
+  const clear_selection = table.locator(`button.selection-badge`)
+  await expect(clear_selection).toHaveAttribute(`title`, `Clear 1 selected row`)
   await clear_selection.click()
   await expect(rows.first().getByRole(`checkbox`)).not.toBeChecked()
 })

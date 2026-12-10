@@ -5,12 +5,12 @@ import BrillouinZoneScene from '#lib/brillouin/BrillouinZoneScene.svelte'
 import { compute_brillouin_zone } from '#lib/brillouin/compute.ts'
 import { face_anchors } from '#lib/brillouin/geometry.ts'
 import { mark_pin } from '#lib/tooltip/pin.svelte.ts'
-import type { BZHover, KPathData } from '#lib/brillouin/index.ts'
-import { euclidean_dist, reciprocal_lattice } from '#lib/math.ts'
+import type { BrillouinZoneData, BZHover, KPathData } from '#lib/brillouin/index.ts'
+import { euclidean_dist, reciprocal_lattice, scale, type Vec3 } from '#lib/math.ts'
 import { brighten_hex, faces_centroid } from '#lib/scene/index.ts'
 import { DEFAULTS } from '#lib/settings.ts'
 import { flushSync, mount, unmount } from 'svelte'
-import { Vector3 } from 'three/webgpu'
+import { type Camera, Vector3 } from 'three/webgpu'
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   hover_highlight,
@@ -229,4 +229,50 @@ test.each([
   expect(on_kpath_click.mock.calls).toEqual(handled ? [[1]] : [])
   // an unhandled k-path click pins that q-point's tooltip
   expect(pin.value?.qpoint_idx).toBe(handled ? undefined : 1)
+})
+
+// The camera takes the default pose once, at the first measured fit. A new lattice streamed
+// in (a notebook slider) rescales its live offset by the change in fit distance, keeping the
+// orbit direction instead of snapping it back, and a resize leaves it alone
+test(`a lattice update keeps the camera's orbit direction and refits its distance`, () => {
+  const zone_of = (cell_len: number) =>
+    compute_brillouin_zone(reciprocal_lattice(cubic_matrix(cell_len), { two_pi: true }))
+  const mount_scene = (bz_data: BrillouinZoneData) => {
+    const props = $state({
+      bz_data,
+      gizmo: false,
+      width: 0,
+      height: 0,
+      camera: undefined as Camera | undefined,
+    })
+    const mounted = mount(BrillouinZoneScene, {
+      target: document.body,
+      props: bind_props({}, props),
+    })
+    onTestFinished(() => unmount(mounted))
+    flushSync()
+    Object.assign(props, { width: 800, height: 600 })
+    flushSync()
+    return props
+  }
+  const position = () =>
+    threlte_stub.nodes.findLast(({ tag }) => tag === `PerspectiveCamera`)?.props
+      .position as Vec3
+  mount_scene(zone_of(2.5))
+  const fresh_distance = Math.hypot(...position()) // what a fresh mount fits the small cell to
+  const props = mount_scene(zone_of(8))
+  const fitted = position()
+  // the user orbits to another direction at the fitted distance
+  const direction: Vec3 = [0.6, 0.8, 0]
+  props.camera?.position.set(...scale(direction, Math.hypot(...fitted)))
+  props.bz_data = zone_of(2.5)
+  flushSync()
+  const moved = position()
+  expect(Math.hypot(...moved)).toBeCloseTo(fresh_distance, 9)
+  expect(scale(moved, 1 / Math.hypot(...moved))).toEqual(
+    direction.map((val) => expect.closeTo(val, 9)),
+  )
+  props.width = 400
+  flushSync()
+  expect(position()).toBe(moved)
 })

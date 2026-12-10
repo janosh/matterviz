@@ -46,7 +46,8 @@ test.describe(`StructureExportPane Tests`, { tag: `@webgl` }, () => {
         [`JSON`, /^\{\s*"/],
         [`XYZ`, /^\d+\n/],
       ] as const) {
-        await pane_div.locator(`button[title="Copy ${format} to clipboard"]`).click()
+        const name = `Copy ${format} to clipboard`
+        await pane_div.getByRole(`button`, { name, exact: true }).click()
         await expect(page.locator(`.copy-toast`)).toHaveText(`Copied!`)
         // the clipboard holds this format's text, not the previous copy's
         await expect

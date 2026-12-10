@@ -43,7 +43,9 @@
   const group = new Group()
   const cue = create_depth_cue()
   const fog_on = $derived(Boolean(depth_points?.length) && depth_cue > 0)
-  // Background changes (theme, background_color via --struct-bg-override) do not render the
+  // inline writes that can recolor what's behind the canvas (background_color sets --scene-bg)
+  const BACKGROUND_PROPS = [`--scene-bg`, `background`, `background-color`]
+  // Background changes (theme, background_color via --scene-bg) do not render the
   // scene, so they are watched rather than read per frame
   const read_background = () => {
     const [red, green, blue] = css_background_rgb(renderer.domElement)
@@ -57,9 +59,7 @@
     depth_cues.set(scene, cue)
     scene.fogNode = depth_cue_fog(cue, toneMapping.current === AgXToneMapping)
     read_background()
-    const unwatch = watch_theme_changes(renderer.domElement, read_background, [
-      `--struct-bg-override`,
-    ])
+    const unwatch = watch_theme_changes(renderer.domElement, read_background, BACKGROUND_PROPS)
     return () => {
       unwatch()
       depth_cues.delete(scene)

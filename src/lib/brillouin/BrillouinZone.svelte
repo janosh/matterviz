@@ -14,7 +14,12 @@
   import { create_material_loader } from '#lib/file-viewer/material-loader.svelte.ts'
   import type { FileLoadCallback, FileLoadData } from '#lib/io/index.ts'
   import { ViewerChrome, type SceneViewerProps } from '#lib/layout/index.ts'
-  import { type InfoPaneCard, type InfoPaneRow, ViewerPane } from '#lib/overlays/index.ts'
+  import {
+    type InfoPaneCard,
+    type InfoPaneRow,
+    INFO_PANE_MAX_WIDTH,
+    ViewerPane,
+  } from '#lib/overlays/index.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
   import { PlotTooltip } from '#lib/plot/index.ts'
@@ -239,6 +244,7 @@
         throw new Error(`${opened.filename} is ${opened.type}, not a structure`)
       }
       structure = opened.data as Crystal // the zone needs a lattice; AnyStructure is wider
+      analysis.clear() // the zone below is the new file's, not the last analyzed structure's
       current_filename = opened.filename
       const loaded = { structure, bz_order, ...opened.provenance }
       on_file_load?.({ ...loaded, bz_data: zone })
@@ -256,7 +262,7 @@
   // With the default k-path shown, it is the zone of the path's primitive cell, so every path
   // point lies on or inside it.
   const derived_bz = $derived.by((): { zone?: BrillouinZoneData; error?: string } => {
-    const real = structure?.lattice?.matrix
+    const real = shown_structure?.lattice?.matrix
     try {
       const lattice =
         path_k_lattice ?? k_lattice ?? (real && reciprocal_lattice(real, { two_pi: true }))
@@ -275,9 +281,8 @@
     (error) => on_error?.({ error_msg: error, structure, bz_order }),
   )
 
-  // One symmetry analysis serves the IBZ wedge and the info pane's space group, run while
-  // either is shown; a result for a replaced structure never lands, and the previous one's
-  // wedge and space group do not linger while it runs
+  // One symmetry analysis serves the IBZ wedge, default k-path and the info pane's space group,
+  // run while any is shown; a result for a replaced structure never lands
   const needs_symmetry = $derived(
     show_ibz ||
       (default_k_path && !k_path) ||
@@ -285,6 +290,10 @@
   )
   const analysis = structure_symmetry(() => (needs_symmetry ? structure : undefined))
   const symmetry = $derived(analysis.current)
+  // While a streamed structure is analyzed, zone, wedge, path and lattice info stay those of the
+  // last analyzed one, never its symmetry over the new lattice. A caller's bz_data follows its
+  // structure at once, so then the wedge and path wait for that structure's own analysis.
+  const shown_structure = $derived(bz_data ? structure : (symmetry.of ?? structure))
   // The IBZ is an optional overlay, so its failures (symmetry analysis rejecting, a degenerate
   // wedge) are a dismissible notice and on_error while the zone keeps rendering, never the
   // fatal `error_msg` that blanks the whole viewer
@@ -294,11 +303,13 @@
       error: `IBZ computation failed: ${to_error(err).message}`,
     })
     if (!show_ibz || !zone) return { data: null }
+    // a previous structure's rotations do not cut this one's zone
+    if (symmetry.of !== shown_structure) return { data: null }
     if (`error` in symmetry) return failed(symmetry.error)
     if (!symmetry.data) return { data: null }
     // rotations act on input-fractional coords; the shown zone's own cell (rows 2π K⁻ᵀ = P·L,
     // e.g. the default k-path's primitive cell or a supplied zone's) wants x_zone = P⁻ᵀ·x_input
-    const lattice = structure?.lattice?.matrix
+    const lattice = shown_structure?.lattice?.matrix
     const zone_cell = reciprocal_lattice(zone.k_lattice, { two_pi: true })
     const prim_t = lattice && transpose_3x3(dot(zone_cell, inverse_3x3(lattice)) as Matrix3x3)
     const to_zone = (rot: Matrix3x3) =>
@@ -313,9 +324,9 @@
   // The default k-path follows the structure (its primitive cell), not a caller's k_lattice
   type DefaultKPath = Partial<HighSymmKPath> & { data?: KPathData; error?: string }
   const default_k_path_result = $derived.by((): DefaultKPath => {
-    const lattice = structure?.lattice?.matrix
+    const lattice = shown_structure?.lattice?.matrix
     const { data } = symmetry
-    if (k_path || !default_k_path || !lattice || symmetry.of !== structure) return {}
+    if (k_path || !default_k_path || !lattice || symmetry.of !== shown_structure) return {}
     try {
       if (!data) throw symmetry.error
       const kpath = high_symmetry_kpath(lattice, data)
@@ -342,7 +353,8 @@
   let pending_load = $state.raw<BZHandlerData>()
   $effect(() => {
     const loaded = pending_load
-    if (!path_k_lattice || !loaded) return
+    // a previous structure's path (shown until the loaded one's analysis lands) is not its own
+    if (!path_k_lattice || !loaded || shown_structure !== structure) return
     pending_load = undefined
     if (loaded.structure !== structure) return
     // the loader's error path no longer wraps this call, so report a throw the way it does
@@ -384,9 +396,9 @@
       },
     ]
     const cards: InfoPaneCard[] = [{ title: `Brillouin Zone`, rows: zone_rows }]
-    const lattice = structure?.lattice
+    const lattice = shown_structure?.lattice
     if (lattice) {
-      const { number, hm_symbol } = symmetry.data ?? {}
+      const { number, hm_symbol } = (symmetry.of === shown_structure && symmetry.data) || {}
       const value = `${number ?? ``} ${hm_symbol ? `(${hm_symbol})` : ``}`.trim()
       zone_rows.push({ label: `Space Group`, value, key: `space-group` })
       const { a, b, c, alpha, beta, gamma } = lattice
@@ -458,7 +470,7 @@
   {@attach wheel_gate}
 >
   <LiveMessage message={key_walk.message} />
-  {@render children?.({ structure, bz_data: zone })}
+  {@render children?.({ structure: shown_structure, bz_data: zone })}
   {#if loading}
     <TaskStatus overlay spinner label="Loading structure..." {spinner_props} />
   {:else if error_msg}
@@ -479,15 +491,20 @@
       filename={current_filename}
       bind:fullscreen
       wrapper={root}
-      fullscreen_bg_css_var="--bz-bg-fullscreen"
       on_fullscreen_change={(value) =>
-        on_fullscreen_change?.({ structure, bz_data: zone, bz_order, fullscreen: value })}
+        on_fullscreen_change?.({
+          structure: shown_structure,
+          bz_data: zone,
+          bz_order,
+          fullscreen: value,
+        })}
     >
       {#if zone && controls_config.visible(`info-pane`)}
         <ViewerPane
           bind:open={info_pane_open}
           pane_name="Brillouin zone info"
           class_prefix="bz-info"
+          max_width={INFO_PANE_MAX_WIDTH}
           closed_icon={InformationOutline}
           toggle_props={shortcut_attrs(SHORTCUTS.info_pane)}
           shortcut_scopes={[`viewer`, `camera`, `brillouin`]}
@@ -575,11 +592,16 @@
     {/if}
   {:else if structure}
     <p class="warn">Structure must have a lattice to compute Brillouin zone</p>
-  {:else}
-    <EmptyState>
-      <h3>Drop Structure File</h3>
-      <p>Supports CIF, POSCAR, JSON, (ext)XYZ, (+ .gz)</p>
-    </EmptyState>
+  {:else if !error_msg}
+    <!-- an error card stands in for the empty state, whose label would show through it -->
+    {#if allow_file_drop}
+      <EmptyState>
+        <h3>Drop a structure file</h3>
+        <p>Supports CIF, POSCAR, JSON and (ext)XYZ, each optionally gzipped</p>
+      </EmptyState>
+    {:else}
+      <EmptyState message="No structure to display" />
+    {/if}
   {/if}
 </div>
 
@@ -591,8 +613,8 @@
     width: var(--bz-width, 100%);
     max-width: var(--bz-max-width, 100%);
     min-width: var(--bz-min-width, 300px);
-    border-radius: var(--bz-border-radius, 0);
-    background: var(--bz-bg, var(--surface-bg));
+    border-radius: var(--scene-border-radius);
+    background: var(--scene-bg);
     color: var(--bz-text-color, var(--text-color));
   }
   .brillouin-zone.active {
@@ -602,7 +624,6 @@
     z-index: var(--z-index-viewer-pane-open, 12);
   }
   .brillouin-zone:fullscreen {
-    background: var(--bz-bg-fullscreen, var(--surface-bg));
     overflow: hidden;
   }
   .brillouin-zone:fullscreen :global(canvas) {
@@ -610,8 +631,9 @@
     width: 100vw !important;
   }
   .brillouin-zone.dragover {
-    background: var(--bz-dragover-bg, var(--dragover-bg));
-    border: var(--bz-dragover-border, var(--dragover-border));
+    outline: var(--bz-dragover-border, var(--dragover-border));
+    outline-offset: -1px;
+    background-color: var(--bz-dragover-bg, var(--dragover-bg));
   }
   .brillouin-zone :global(canvas) {
     user-select: none;

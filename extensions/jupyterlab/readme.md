@@ -54,4 +54,6 @@ The build runs in two stages, which is load-bearing:
 
 Webpack cannot build MatterViz directly: the source relies on Vite-only features (`import.meta.glob`, `.json.gz` imports) and Svelte compilation. Feeding it already-compiled ESM sidesteps both. Vite's dynamic-import chunks survive the second pass, so HDF5 support stays a ~4.6 MB chunk fetched only when someone actually opens an `.h5` file.
 
+Workers and WASM files are the exception: webpack would bundle each `new URL('x.js', import.meta.url)` worker as a module (its `.js` rule wins) and rename the moyo WASM its worker looks up by name. So the Vite stage resolves `lib/assets/` URLs against webpack's runtime `__webpack_public_path__`, and `pnpm build` copies `lib/assets/` into `static/assets/` unchanged.
+
 `jupyter-builder build` emits an asset-size warning for the three-dimensional viewer chunks. That is expected for a bundle carrying three.js.

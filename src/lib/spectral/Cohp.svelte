@@ -272,7 +272,9 @@
           <label><input type="checkbox" bind:checked={show_integrated} /> Integrated</label>
           <label><input type="checkbox" bind:checked={show_average} /> Average</label>
           <label
-            ><input type="checkbox" bind:checked={shift_to_fermi} /> E − E<sub>F</sub></label
+            ><input type="checkbox" bind:checked={shift_to_fermi} />
+            <!-- one flex item, else the label's gap splits the subscript off -->
+            <span>E − E<sub>F</sub></span></label
           >
         </SettingsSection>
       {/snippet}

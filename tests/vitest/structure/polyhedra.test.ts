@@ -45,7 +45,7 @@ import {
 } from '../test-fixtures.ts'
 import { octahedron_points } from './geometry-fixtures.ts'
 
-const uniform_red = { mode: `uniform`, color: `#ff0000` } as const
+const custom_red = { mode: `custom`, color: `#ff0000` } as const
 // Deterministic pseudo-random numbers in [0, 1] (LCG, glibc parameters)
 const lcg = (seed: number) => () => {
   seed = (seed * 1103515245 + 12345) & 0x7fffffff
@@ -685,7 +685,7 @@ describe(`compute_polyhedra`, () => {
     const supercell = make_supercell(make_rocksalt(), [10, 10, 10])
     const polyhedra = compute_polyhedra(supercell, electroneg_ratio(supercell))
     expect(polyhedra.length).toBeGreaterThan(500) // most interior Na render
-    expect(merge_polyhedra_buffers(polyhedra, uniform_red).triangle_count).toBeGreaterThan(0)
+    expect(merge_polyhedra_buffers(polyhedra, custom_red).triangle_count).toBeGreaterThan(0)
   })
 })
 
@@ -835,7 +835,7 @@ describe(`merge_polyhedra_buffers`, () => {
     const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
     const buffers = merge_polyhedra_buffers(
       [loose_triangles(n_loose), poly_from_hull(hull_pts)],
-      uniform_red,
+      custom_red,
     )
     expect(buffers.triangle_count).toBe(n_triangles)
     expect(buffers.positions).toHaveLength(n_triangles * 9)
@@ -853,7 +853,7 @@ describe(`merge_polyhedra_buffers`, () => {
     const expected_rgb = new Float32Array(new Color(`#57178f`).toArray())
     const { colors, edge_colors } = merge_polyhedra_buffers(
       [poly_from_hull(octahedron_points)],
-      { mode: `uniform`, color: `#57178f` },
+      { mode: `custom`, color: `#57178f` },
     )
     for (const buffer of [colors, edge_colors]) {
       for (let idx = 0; idx < buffer.length; idx++) {
@@ -901,7 +901,7 @@ describe(`merge_polyhedra_buffers`, () => {
     }
     const buffers = merge_polyhedra_buffers(
       [poly_from_hull(skewed), poly_from_hull(octahedron_points), sliver],
-      uniform_red,
+      custom_red,
     )
     const reference = new BufferGeometry().setAttribute(
       `position`,
@@ -940,7 +940,7 @@ describe(`merge_polyhedra_buffers`, () => {
           pts.map(([pos_x, pos_y, pos_z]): Vec3 => [pos_x + shift, pos_y, pos_z]),
         ),
       )
-      return merge_polyhedra_buffers(polys, uniform_red)
+      return merge_polyhedra_buffers(polys, custom_red)
     }
     const big = merged([octahedron_points, octahedron_points], 0) // 16 triangles
     const geometry = update_polyhedra_faces(null, big)
@@ -973,7 +973,7 @@ describe(`merge_polyhedra_buffers`, () => {
   })
 
   test(`empty input yields empty buffers`, () => {
-    const buffers = merge_polyhedra_buffers([], uniform_red)
+    const buffers = merge_polyhedra_buffers([], custom_red)
     expect(buffers.triangle_count).toBe(0)
     expect(buffers.positions).toHaveLength(0)
     expect(buffers.edge_count).toBe(0)

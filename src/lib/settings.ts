@@ -375,7 +375,7 @@ export const SETTINGS_CONFIG = define_settings({
       maximum: 64,
     },
     bond_thickness: {
-      value: 0.07,
+      value: 0.09,
       description: `Thickness of bonds relative to atom radius`,
       minimum: 0.01,
       maximum: 0.5,
@@ -394,7 +394,22 @@ export const SETTINGS_CONFIG = define_settings({
       description: `When to display bonds between atoms`,
       enum: SHOW_BONDS_ENUM,
     },
-    bond_color: { value: `#666666`, description: `Color for bonds (hex color code)` },
+    bond_color: {
+      value: `#666666`,
+      description: `Custom bond color (used when bond coloring is Custom, for bonds without an order when it is By order, and for atoms without an element color)`,
+    },
+    bond_color_mode: {
+      value: `gradient`,
+      description: `Color bonds by blending their two atoms' colors from end to end, by splitting them into two halves at the middle, all in a single custom color, by their length, or by their bond order`,
+      enum: {
+        gradient: `Gradient`,
+        split: `Split`,
+        custom: `Custom`,
+        length: `By length`,
+        order: `By order`,
+      },
+    },
+    bond_color_scale: color_scale_setting(`coloring bonds by length`),
     bonding_strategy: {
       value: `electroneg_ratio`,
       description: `Method for determining bonds between atoms`,
@@ -425,11 +440,11 @@ export const SETTINGS_CONFIG = define_settings({
     polyhedra_color_mode: {
       value: `vertex`,
       description: `Color polyhedra by the atoms at their corners, the center atom, or a single custom color`,
-      enum: { vertex: `Vertex Atoms`, center: `Center Atom`, uniform: `Custom Color` },
+      enum: { vertex: `Vertex Atoms`, center: `Center Atom`, custom: `Custom` },
     },
     polyhedra_color: {
       value: `#4a90d9`,
-      description: `Custom polyhedra color (used when color mode is Custom Color)`,
+      description: `Custom polyhedra color (used when color mode is Custom)`,
     },
     polyhedra_hide_center_atoms: {
       value: false,
@@ -875,14 +890,6 @@ export const SETTINGS_CONFIG = define_settings({
       description: `Bar heights: raw counts, fraction of samples in the plotted range, or probability density (integrates to 1)`,
       enum: { count: `Count`, probability: `Probability`, density: `Density` },
     },
-    bin_count: {
-      // Wider than the HistogramControls slider (5..100 in steps of 5) on purpose: the
-      // component accepts any positive bin count and tests drive it with 2 and 3.
-      value: 100,
-      description: `Number of bins for histogram plots`,
-      minimum: 1,
-      maximum: 1000,
-    },
     bar: {
       color: { value: `#4A9EFF`, description: `Histogram bar fill color` },
       opacity: opacity_setting(0.7, `Histogram bar opacity`),
@@ -911,7 +918,7 @@ export const SETTINGS_CONFIG = define_settings({
       value: `tukey` as const,
       description: `How whiskers are computed: 'tukey' (1.5*IQR), 'minmax' (data extremes), 'percentile' (5th/95th), or 'std' (mean ± std)`,
       enum: {
-        tukey: `Tukey (1.5·IQR)`,
+        tukey: `Tukey`,
         minmax: `Min/Max`,
         percentile: `Percentile`,
         std: `Std Dev`,

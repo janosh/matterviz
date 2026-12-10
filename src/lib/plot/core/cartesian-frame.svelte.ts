@@ -39,10 +39,15 @@ import {
 } from '#lib/plot/core/interactions.ts'
 import type { Rect, Sides } from '#lib/plot/core/layout.ts'
 import {
+  AXIS_TITLE_OFFSET,
+  axis_title_wrap_width,
   compute_auto_padding,
   DEFAULT_PLOT_PADDING,
   filter_padding,
+  resolve_axis_title_layout,
   sides_equal,
+  y_axis_label_x,
+  y2_axis_label_x,
 } from '#lib/plot/core/layout.ts'
 import { type ResolvedMarginals, reserve_marginal_pad } from '#lib/plot/core/marginals.ts'
 import { create_pan_zoom } from '#lib/plot/core/pan-zoom.svelte.ts'
@@ -58,7 +63,11 @@ import {
   log_floor_scale,
 } from '#lib/plot/core/scales.ts'
 import type { FontSpec } from '#lib/plot/core/text-metrics.ts'
-import { measured_axis, resolve_tick_layout } from '#lib/plot/core/tick-layout.ts'
+import {
+  measured_axis,
+  resolve_tick_layout,
+  TICK_LABEL_HEIGHT,
+} from '#lib/plot/core/tick-layout.ts'
 import type {
   AxisConfig,
   AxisRanges,
@@ -135,6 +144,10 @@ interface CartesianFrameOptions {
     get: () => Partial<AxisRanges> | undefined
     set: (view: Partial<AxisRanges>) => void
   }
+  // Axes whose plotted data are all integers (see integer_valued): their generated linear
+  // ticks step by whole units, unless the axis config's `ticks` places them (positions,
+  // labels or a step)
+  integer_axes?: () => PerAxis<boolean>
   // Replace a shown axis's generated ticks (e.g. one per category); empty arrays are ignored
   tick_override?: (axis: FacetAxis) => number[] | undefined
   // Axis configs used only to measure tick labels (e.g. category names, not slot indices)
@@ -256,6 +269,10 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       const domain =
         axis === `x2` && x2_derived() ? (axis_scales.x2.domain() as Vec2) : axis_ranges[axis]
       if (!domain.every(Number.isFinite)) return []
+      // a derived x2 ticks converted units, which x's integer data says nothing about
+      const integer =
+        !(axis === `x2` && x2_derived()) &&
+        (config.integer ?? opts.integer_axes?.()[axis] === true)
       const generated = generate_ticks(
         domain,
         tick_scale_type(axis),
@@ -264,6 +281,7 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
         {
           default_count: opts.tick_counts?.[axis] ?? DEFAULT_TICK_COUNTS[axis],
           format: config.format,
+          integer,
         },
       )
       return placeable(axis, generated)
@@ -467,6 +485,10 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     height: 60,
   }
   let legend_footprint = $state(legend_footprint_fallback)
+  // The element legend_footprint was measured on: until it is the rendered legend, laid out
+  // (an ancestor's display: none, e.g. an inactive tab, leaves it 0x0), the footprint is the
+  // fallback estimate
+  let legend_measured_element = $state<HTMLDivElement | undefined>()
   // A legend a host hides with CSS (e.g. a collapsed toggle) is invisible, so it claims no space
   let legend_hidden = $state(false)
   let legend_cells = $state.raw<LegendCellSizes | null>(null)
@@ -488,6 +510,11 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       if (JSON.stringify(cells) !== JSON.stringify(legend_cells)) legend_cells = cells
       if (offset.x !== legend_offset.x || offset.y !== legend_offset.y) legend_offset = offset
       if (hidden !== legend_hidden) legend_hidden = hidden
+      const laid_out =
+        !element || hidden || (element.offsetWidth > 0 && element.offsetHeight > 0)
+      const measured_element = laid_out ? element : undefined
+      if (measured_element !== legend_measured_element)
+        legend_measured_element = measured_element
     })
   })
   // A legend left to the frame's layout is placed as a column or wrapped into a row below the
@@ -765,6 +792,54 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       ).band
     return { y_max: band(`y`), y2_max: band(`y2`) }
   })
+  // Outside x/x2 titles move past the rendered tick-label band, and a wrapped title (centered on
+  // its point, which padding reserves for its first line only) by its extra lines
+  const x_title_shift = (axis: `x` | `x2`): number => {
+    const config = measured_axis_config(axis)
+    const extent = { start: 0, end: width }
+    const { band } = resolve_tick_layout(
+      measured_axis(config, ticks[axis], scales[axis], extent, tick_font),
+      chart_width,
+      axis,
+    )
+    const band_shift = config.tick_label?.inside ? 0 : Math.max(0, band - TICK_LABEL_HEIGHT)
+    const title = resolve_axis_title_layout(
+      stable_axes[axis],
+      axis_title_wrap_width(true, chart_width),
+    )
+    return band_shift + Math.max(0, (title.height - title.line_height) / 2)
+  }
+  // Each axis title's center: PlotAxes draws the titles there and marginal strips line their
+  // own value-axis titles up with them
+  const axis_title_points = $derived.by((): Record<FacetAxis, { x: number; y: number }> => {
+    const shift = (axis: FacetAxis) => stable_axes[axis].label_shift ?? {}
+    const center_x = pad.l + chart_width / 2
+    const center_y = pad.t + chart_height / 2
+    return {
+      x: {
+        x: center_x + (shift(`x`).x ?? 0),
+        y: height - pad.b + AXIS_TITLE_OFFSET + (shift(`x`).y ?? 0) + x_title_shift(`x`),
+      },
+      x2: {
+        x: center_x + (shift(`x2`).x ?? 0),
+        y: Math.max(12, pad.t - (shift(`x2`).y ?? AXIS_TITLE_OFFSET)) - x_title_shift(`x2`),
+      },
+      y: {
+        x: y_axis_label_x(stable_axes.y, pad.l, tick_label_widths.y_max, chart_height),
+        y: center_y + (shift(`y`).y ?? 0),
+      },
+      y2: {
+        x: y2_axis_label_x(
+          stable_axes.y2,
+          width,
+          pad.r,
+          tick_label_widths.y2_max,
+          chart_height,
+        ),
+        y: center_y + (shift(`y2`).y ?? 0),
+      },
+    }
+  })
 
   const legend_tween = create_placed_tween({
     placement: () =>
@@ -893,6 +968,14 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     set legend_element(element: HTMLDivElement | undefined) {
       legend_element = element
     },
+    // whether the legend's footprint is measured (or none shows), not the estimate: a legend
+    // about to mount has no element yet, so it is unmeasured too
+    get legend_measured() {
+      return (
+        !opts.legend_visible() ||
+        (Boolean(legend_element) && legend_measured_element === legend_element)
+      )
+    },
     get legend_filter_query() {
       return legend_filter_query
     },
@@ -999,6 +1082,9 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     get tick_label_widths() {
       return tick_label_widths
     },
+    get axis_title_points() {
+      return axis_title_points
+    },
     get title_config() {
       return title_config
     },
@@ -1043,9 +1129,11 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
 
 // === Pan anchor ===
 // A pan only translates the plot, so mid-pan marks keep the projection of the view it started
-// from (`scales`) and are shifted by `transform` instead of re-rendered. Marks cropped to the
-// view keep `reach` px past each side along `cropped_axes` and re-anchor once the pan travels
-// that far. Call during component init.
+// from (`scales`) and are moved by `transform` instead of re-rendered. Marks cropped to the
+// view keep `reach` px past each side along `cropped_axes` and re-anchor once the pan uncovers
+// more than that. `scalable` marks (a bitmap) also follow a zoom or resize, scaled until it
+// passes 2x either way; others re-anchor on any. `max_reach` (px) caps the reach, for marks
+// that pay a repaint per re-anchor but none per frame. Call during component init.
 export function create_pan_anchor(
   frame: Pick<
     CartesianFrame,
@@ -1053,51 +1141,85 @@ export function create_pan_anchor(
   >,
   enabled: () => boolean,
   cropped_axes: readonly FacetAxis[],
+  { scalable = false, max_reach }: { scalable?: boolean; max_reach?: () => number } = {},
 ) {
   type Anchor = Pick<CartesianFrame, `scales` | `px_per_unit` | `pad`>
+  // live px = scale * anchor px + offset along one axis
+  type AxisMap = { scale: number; offset: number }
   let anchor: Anchor | null = null
   const view = $derived.by(() => {
     const { scales, px_per_unit, pad } = frame
-    // the view at rest is the anchor a pan starts from
+    // the view at rest is the anchor a gesture starts from, also when a wheel's first notch
+    // moves the view in the flush that starts it
+    if (!frame.pan_zoom.is_panning) anchor = { scales, px_per_unit, pad }
     if (!frame.pan_zoom.is_panning || !enabled()) {
-      anchor = enabled() ? { scales, px_per_unit, pad } : null
-      return { scales, reach: { x: 0, y: 0 }, shift: null }
+      return { scales, reach: { x: 0, y: 0 }, maps: null }
     }
-    // px the live scale puts the anchor's view origin at, relative to where the anchor did
-    const shift_of = (from: Anchor, axis: FacetAxis) =>
-      scales[axis](from.scales[axis].domain()[0]) - from.scales[axis].range()[0]
-    const reach = { x: frame.chart_width, y: frame.chart_height }
+    const map_of = (from: Anchor, axis: FacetAxis): AxisMap => {
+      const [dom_lo, dom_hi] = from.scales[axis].domain()
+      const [px_lo, px_hi] = from.scales[axis].range()
+      const live_lo = scales[axis](dom_lo)
+      const ratio = (scales[axis](dom_hi) - live_lo) / (px_hi - px_lo)
+      // a pan's ratio is 1 up to float dust, which must not turn its translate into a matrix
+      const scale = scalable && Math.abs(ratio - 1) > 1e-9 ? ratio : 1
+      return { scale, offset: live_lo - scale * px_lo }
+    }
+    const cap = max_reach?.() ?? Infinity
+    const reach = { x: Math.min(frame.chart_width, cap), y: Math.min(frame.chart_height, cap) }
+    // px of the live view the anchor's no longer covers on either side, within its reach
+    // (anchor px, so zooming out by 2x halves it), and within 2x of its zoom. An axis without a finite projection (a derived x2's) has no
+    // marks to move.
+    const holds = (from: Anchor, axis: FacetAxis): boolean => {
+      const { scale, offset } = map_of(from, axis)
+      if (!Number.isFinite(scale) || !Number.isFinite(offset)) return true
+      const [ends, live] = [from.scales[axis].range(), scales[axis].range()]
+      const [lo, hi] = ends
+        .map((px) => scale * px + offset)
+        .toSorted((px_a, px_b) => px_a - px_b)
+      const uncovered = Math.max(lo - Math.min(...live), Math.max(...live) - hi, 0)
+      const within_zoom = scale >= 0.5 && scale <= 2
+      return within_zoom && uncovered <= scale * reach[axis.startsWith(`x`) ? `x` : `y`]
+    }
     const prev = anchor
     const valid =
-      prev?.px_per_unit === px_per_unit &&
-      prev.pad === pad &&
-      cropped_axes.every(
-        (axis) => Math.abs(shift_of(prev, axis)) <= reach[axis.startsWith(`x`) ? `x` : `y`],
-      )
+      prev !== null &&
+      (scalable || (prev.px_per_unit === px_per_unit && prev.pad === pad)) &&
+      cropped_axes.every((axis) => holds(prev, axis))
     const current = valid ? prev : (anchor = { scales, px_per_unit, pad })
-    const shift = Object.fromEntries(
-      FACET_AXES.map((axis) => [axis, shift_of(current, axis)]),
-    ) as Record<FacetAxis, number>
-    return { scales: current.scales, reach, shift }
+    const maps = Object.fromEntries(
+      FACET_AXES.map((axis) => [axis, map_of(current, axis)]),
+    ) as Record<FacetAxis, AxisMap>
+    return { scales: current.scales, reach, maps }
   })
   // Apart, so that consumers re-run only when the anchor moves, not with the shift per frame
   const scales = $derived(view.scales)
   const reach_x = $derived(view.reach.x)
   const reach_y = $derived(view.reach.y)
   const reach = $derived({ x: reach_x, y: reach_y })
+  const held = $derived(view.maps !== null)
   return {
     get scales() {
       return scales
     },
+    // whether marks keep the anchor's projection (mid-pan), else they follow the live view
+    get held() {
+      return held
+    },
     get reach() {
       return reach
     },
-    // SVG transform of marks drawn on these axes (none unless anchored mid-pan)
+    // SVG transform of marks drawn on these axes (none unless anchored mid-pan): a translate,
+    // or for scalable marks mid-zoom a matrix
     transform: (x_axis: `x` | `x2`, y_axis: `y` | `y2`): string | undefined => {
-      const { shift } = view
-      if (!shift) return undefined
-      const [shift_x, shift_y] = [shift[x_axis], shift[y_axis]]
-      return shift_x || shift_y ? `translate(${shift_x} ${shift_y})` : undefined
+      const { maps } = view
+      if (!maps) return undefined
+      const [map_x, map_y] = [maps[x_axis], maps[y_axis]]
+      if (map_x.scale !== 1 || map_y.scale !== 1) {
+        return `matrix(${map_x.scale} 0 0 ${map_y.scale} ${map_x.offset} ${map_y.offset})`
+      }
+      return map_x.offset || map_y.offset
+        ? `translate(${map_x.offset} ${map_y.offset})`
+        : undefined
     },
   }
 }

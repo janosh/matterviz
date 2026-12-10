@@ -42,6 +42,11 @@ export interface SankeyLinkHandlerProps<Metadata = Record<string, unknown>> {
   link_idx: number
   source_idx: number
   target_idx: number
+  // Endpoint node ids: unlike the indices, they survive data updates that renumber nodes
+  source_id: string | number
+  target_id: string | number
+  // Index among links sharing this source and target (0 unless parallel links join them)
+  parallel_idx: number
   source_label?: string
   target_label?: string
   value: number

@@ -1,3 +1,4 @@
+import SpacegroupSunburst from '#lib/plot/sunburst/SpacegroupSunburst.svelte'
 import Sunburst from '#lib/plot/sunburst/Sunburst.svelte'
 import { HierarchyChartState } from '#lib/plot/core/utils/hierarchy-state.svelte.ts'
 import type { PositionedArc, SunburstNode } from '#lib/plot/index.ts'
@@ -5,6 +6,7 @@ import { PLOT_COLORS } from '#lib/colors/index.ts'
 import { type ComponentProps, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { expect_a1_hover, tree } from './hierarchy-fixtures.ts'
+import { init_moyo_for_tests, make_rocksalt } from '../test-fixtures.ts'
 import {
   count_attribute_updates,
   export_via_pane,
@@ -460,21 +462,39 @@ describe(`Sunburst`, () => {
     },
   )
 
-  // hover/focus state is index-based - swapping data must clear it, else the old
-  // tooltip lingers and whatever node now occupies the index renders as hovered
-  test(`swapping data clears stale hover/tooltip state`, async () => {
+  // hover/focus state is index-based, and new data renumbers nodes: a data update (e.g. a
+  // notebook slider) must carry it to the hovered node's new index while that node survives,
+  // and clear it once the node is gone, else the old tooltip lingers and whatever node now
+  // occupies the index renders as hovered
+  test(`data updates keep a surviving node's hover and focus, clear a vanished one's`, async () => {
     // mounted with the $state object itself so reassigning data reaches the component
-    const props = $state({ data: tree, tween: { duration: 0 } })
+    const on_node_hover = vi.fn()
+    const props = $state({ data: tree, tween: { duration: 0 }, on_node_hover })
     const plot = await mount_sized(Sunburst, props, size)
+    const tooltip = () => plot.querySelector(`.plot-tooltip`)
+    const veil = () => plot.querySelector<SVGPathElement>(`.hover-veil`)
+    await fire(arc_path(plot, `B`), new FocusEvent(`focusin`, { bubbles: true }))
     await fire(arc_path(plot, `B`), mouse(`mousemove`))
-    expect(plot.querySelector(`.plot-tooltip`)).not.toBeNull()
+    expect(tooltip()?.textContent).toMatch(/B[\s\S]*50 % of total/)
+    // C comes first, moving B from index 4 to 5 and taking the first-visible tab stop
+    props.data = [{ label: `C`, value: 50 }, ...tree]
+    await flush_render()
+    expect(tooltip()?.textContent).toMatch(/B: 10 \(14.3 % of total/)
+    expect(veil()?.getAttribute(`d`)?.match(/M/g)).toHaveLength(2) // disk + B's wedge
+    const tab_stops = [...plot.querySelectorAll(`.arcs path[tabindex="0"]`)]
+    expect(tab_stops.map((path) => path.getAttribute(`aria-label`))).toEqual([
+      expect.stringMatching(/^B\b/),
+    ])
+    expect(on_node_hover).toHaveBeenCalledOnce() // same node: no re-fire
     props.data = Array.from({ length: 5 }, (_node, idx) => ({
       label: `N${idx}`,
       value: idx + 1,
     }))
     await flush_render()
-    expect(plot.querySelector(`.plot-tooltip`)).toBeNull()
+    expect(tooltip()).toBeNull()
+    expect(on_node_hover).toHaveBeenLastCalledWith(null)
     // no arc of the new data may inherit the stale hover highlight/dimming
+    expect(veil()).toBeNull()
     const opacities = [...plot.querySelectorAll(`.arcs path`)].map((path) =>
       path.getAttribute(`fill-opacity`),
     )
@@ -842,5 +862,40 @@ describe(`icicle shape`, () => {
         transforms.filter((transform) => !transform.includes(`rotate`)).length,
       ).toBeGreaterThan(0)
     }, 20)
+  })
+})
+
+// Crystal systems ring the space groups of `data` and of `structures` (moyo in the browser);
+// they are exempt from max_children, which picks space groups within each system
+describe(`SpacegroupSunburst`, () => {
+  test(`counts data and structures, folding only space groups into Other`, async () => {
+    await init_moyo_for_tests()
+    const plot = await mount_sized(
+      SpacegroupSunburst,
+      {
+        data: { 221: 2, 229: 1, 1: 1, 'P 1': 1, nope: 3 },
+        structures: { NaCl: make_rocksalt(), KCl: make_rocksalt(6.3, `K`) },
+        max_children: 1,
+        tween: { duration: 0 },
+      },
+      size,
+    )
+    const root = plot.parentElement
+    await vi.waitFor(() => expect(root?.getAttribute(`aria-busy`)).toBe(`false`))
+    await tick()
+    const labels = [...plot.querySelectorAll(`.arcs path`)].map((arc) =>
+      arc.getAttribute(`aria-label`),
+    )
+    // cubic keeps one of its tied 221 (2) and 225 (2 rocksalts), 229 joins the other in Other
+    expect(labels).toEqual([
+      `triclinic: 2`,
+      `P1: 2`,
+      `cubic: 5`,
+      `Pm-3m: 2`,
+      `Other: 3 (2 grouped)`,
+    ])
+    expect(query(document.body, `.status-message.error`).textContent?.trim()).toBe(
+      `Unrecognized space groups: "nope"`,
+    )
   })
 })

@@ -401,15 +401,23 @@
   }
   .spectroscopy-controls > label > :is(select, input:not([type='checkbox']), span),
   .compact-inputs input {
+    box-sizing: border-box;
     width: 100%;
     min-width: 0;
     max-width: none;
-    font: inherit;
   }
+  /* the timestep takes the room the short unit field leaves (a number input does not shrink) */
   .compact-inputs {
     display: flex;
     align-items: center;
     gap: 0.35em;
+    input {
+      flex: 1;
+      margin: 0;
+    }
+    input:not([type='number']) {
+      flex: 0 0 4.5em;
+    }
   }
   .provenance,
   .progress,

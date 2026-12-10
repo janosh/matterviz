@@ -1,6 +1,7 @@
 import TernaryPlot from '#lib/plot/ternary/TernaryPlot.svelte'
 import { CANVAS_MARKER_THRESHOLD } from '#lib/plot/core/canvas-markers.svelte.ts'
 import * as spatial_index from '#lib/plot/core/spatial-index.ts'
+import { clear_text_metrics_cache } from '#lib/plot/core/text-metrics.ts'
 import { make_rng } from '../numeric-helpers.ts'
 import type { ColorScaleConfig, TernaryPointProps, TernarySeries } from '#lib/plot/index.ts'
 import { type ComponentProps, tick } from 'svelte'
@@ -322,6 +323,85 @@ describe(`TernaryPlot`, () => {
   ])(`legend visibility for %j is %s`, async (props, visible) => {
     const plot = await mount_ternary(props)
     expect(plot.querySelector(`.legend`) !== null).toBe(visible)
+  })
+
+  // Tick and corner labels fill the plot box's free corners: placed clear of the points
+  // alone, a narrow plot's legend landed on an edge's tick labels
+  test.each([
+    [360, 420],
+    [440, 420],
+    [500, 400],
+  ])(`a %ix%i plot's legend covers no tick or corner label`, async (width, height) => {
+    // a path from the top corner down the middle, then to the right one (demo data)
+    const path = Array.from({ length: 16 }, (_, idx): Triple =>
+      idx <= 10
+        ? [idx / 30, 1 - idx / 15, idx / 30]
+        : [1 / 3 + (2 / 15) * (idx - 10), (1 - (idx - 10) / 5) / 3, (1 - (idx - 10) / 5) / 3],
+    )
+    const mixing = [
+      { label: `Path`, points: path },
+      { label: `Corners`, points: corners },
+    ]
+    const labels = [`SiO2`, `Li2O`, `Al2O3`] as const
+    const props = { series: mixing, labels, show_legend: true }
+    // happy-dom has no layout: give the legend (only) a browser-like 120x45 box, and drop
+    // label widths cached from tests whose canvas measured every string 0 wide
+    clear_text_metrics_cache()
+    const [legend_w, legend_h] = [120, 45]
+    const legend_size = (el: Element, idx: 0 | 1) =>
+      el.classList.contains(`legend`) ? [legend_w, legend_h][idx] : 0
+    vi.spyOn(HTMLElement.prototype, `offsetWidth`, `get`).mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return legend_size(this, 0)
+    })
+    vi.spyOn(HTMLElement.prototype, `offsetHeight`, `get`).mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return legend_size(this, 1)
+    })
+    vi.spyOn(Element.prototype, `getBoundingClientRect`).mockImplementation(function (
+      this: Element,
+    ) {
+      return DOMRect.fromRect({ width: legend_size(this, 0), height: legend_size(this, 1) })
+    })
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
+    const plot = await mount_sized(TernaryPlot, props, { selector: `.ternary`, width, height })
+    const legend = query(plot, `.legend`)
+    const [left, top] = [legend.style.left, legend.style.top].map((px) =>
+      Number(px.slice(0, -2)),
+    )
+    const pad = translate_of(plot.querySelector(`svg > g`))
+    const texts = [...plot.querySelectorAll(`:is(.ticks, .corner-labels) text`)]
+    expect(texts.length).toBeGreaterThan(3)
+    // share of a text's box left of / above its anchor
+    const shares: Record<string, number> = {
+      start: 0,
+      middle: 0.5,
+      end: 1,
+      hanging: 0,
+      auto: 0.8,
+    }
+    for (const label of texts) {
+      const attr = (name: string) => Number(label.getAttribute(name) ?? 0)
+      // 0.6em per character, 1.2em tall: 10px ticks, 13px corner labels
+      const font_size = label.closest(`.ticks`) ? 10 : 13
+      const box_w = 0.6 * font_size * (label.textContent?.length ?? 0)
+      const box_h = 1.2 * font_size
+      const [anchor, baseline] = [`text-anchor`, `dominant-baseline`].map(
+        (name) => shares[label.getAttribute(name) ?? ``] ?? 0,
+      )
+      const box_x = pad.x + attr(`x`) + attr(`dx`) - anchor * box_w
+      const box_y = pad.y + attr(`y`) + attr(`dy`) - baseline * box_h
+      const overlaps =
+        box_x < left + legend_w &&
+        box_x + box_w > left &&
+        box_y < top + legend_h &&
+        box_y + box_h > top
+      expect(overlaps, `${label.textContent} at ${box_x},${box_y}`).toBe(false)
+    }
   })
 
   test.each([

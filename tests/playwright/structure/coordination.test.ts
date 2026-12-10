@@ -7,7 +7,10 @@ test(`structure picker selects one structure and toggles many`, async ({ page })
   const [single_picker, multi_picker] = [0, 1].map((idx) =>
     page.locator(`nav.structure-picker`).nth(idx),
   )
-  const single_target = single_picker.getByTitle(`mp-1`, { exact: true })
+  // by its id label: the hover tooltip strips the title while the pointer rests on it
+  const by_id = (picker: typeof single_picker) =>
+    picker.locator(`button`, { has: page.locator(`.id`, { hasText: /^mp-1$/ }) })
+  const single_target = by_id(single_picker)
   // retried as a unit: a click that lands before hydration is silently dropped
   await expect(async () => {
     await single_target.click()
@@ -23,7 +26,7 @@ test(`structure picker selects one structure and toggles many`, async ({ page })
     .getByRole(`region`, { name: `Multiple Structures Overlay` })
     .scrollIntoViewIfNeeded()
   const tiles = page.locator(`.selected-structures-grid .structure-tile`)
-  const multi_target = multi_picker.getByTitle(`mp-1`, { exact: true })
+  const multi_target = by_id(multi_picker)
   await expect(tiles).toHaveCount(3)
   await expect(multi_target).toHaveAttribute(`aria-pressed`, `false`)
   await multi_target.click()

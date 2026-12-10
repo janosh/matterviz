@@ -433,7 +433,7 @@
   const missing_fill = (category: ElementCategory): string => {
     const category_color = colors.category[category] || `#cccccc`
     if (missing.color === `element-category`) return category_color
-    return missing.color || (heat_values.length ? `#666` : category_color)
+    return missing.color || (heat_values.length ? `#ccc` : category_color)
   }
 
   // Categories with an element showing data (a heat value or color override). In heatmap mode
@@ -865,7 +865,15 @@
 <style>
   .periodic-table {
     container-type: inline-size; /* for gap: 0.3cqw */
-    width: 100%; /* prevent collapse in shrink-to-fit contexts */
+    /* 18 square tiles across, 9.5 down: a caller's height narrows the table to fit instead
+       of squeezing rows into overlapping tiles */
+    aspect-ratio: 1.8944;
+    max-width: 100%;
+    /* fill flex and grid parents, which size it to its contained (0) content width */
+    contain-intrinsic-inline-size: 100vw;
+    min-width: 0;
+    margin-inline: auto;
+    align-content: start;
     display: grid;
     grid-template-columns: repeat(18, minmax(var(--ptable-min-tile-size, 0px), 1fr));
     position: relative;
@@ -877,6 +885,8 @@
   @container (max-width: 600px) {
     .periodic-table {
       --ptable-min-tile-size: 2rem;
+      /* tiles wider than the ratio allows; with overflow clipping, the ratio would cut them */
+      aspect-ratio: auto;
       overflow-x: auto;
       overflow-y: hidden;
       /* a sideways flick at either end must not drag the whole page */

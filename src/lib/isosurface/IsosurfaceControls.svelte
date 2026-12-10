@@ -614,7 +614,14 @@
       })}
     >
       <span>Halo</span>
-      <span>{format_num(settings.halo, `.2f`)}</span>
+      <!-- value field then slider, like the structure settings rows below -->
+      <input
+        type="number"
+        min={0}
+        max={0.5}
+        step={0.01}
+        bind:value={() => settings.halo, (halo) => update_settings({ halo })}
+      />
       <input
         type="range"
         min={0}

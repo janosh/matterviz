@@ -83,6 +83,10 @@
     font-size: 0.85em;
     border-collapse: collapse;
     margin-top: 4pt;
+    /* the pane's height-capped grid otherwise squeezes a table (one made a scroll container by
+       a host's table { overflow: auto } in particular) to a sliver: keep its rows and let the
+       pane scroll instead */
+    height: max-content;
     /* rows come from the caller's snippet, so their cells sit outside this component's scope */
     th,
     :global(td) {
@@ -99,7 +103,7 @@
   .analysis-download {
     font-size: inherit;
     padding: 0 4pt;
-    margin-left: 4pt;
+    margin: 4pt 4pt 0 0;
     background: var(--surface-bg-hover, rgba(128, 128, 128, 0.2));
     border-radius: 3pt;
   }

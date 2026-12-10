@@ -135,6 +135,26 @@ export function materialize_series_points<Metadata = Record<string, unknown>>(
   return out
 }
 
+// Points in ascending color_value (point_density's relative densities in [0, 1]) bucketed to
+// 1/256 steps by a stable counting sort, so a million points reorder in O(n) without per-bucket
+// arrays on every pan frame; ties keep data order and NaN/null sort first
+const DENSITY_BUCKETS = 256
+export const densest_last = <Point extends { color_value?: number | null }>(
+  points: readonly Point[],
+): Point[] => {
+  const levels = new Uint16Array(points.length)
+  const starts = new Uint32Array(DENSITY_BUCKETS + 2)
+  for (let idx = 0; idx < points.length; idx++) {
+    const level = Math.round((points[idx].color_value ?? 0) * DENSITY_BUCKETS)
+    levels[idx] = Math.min(Math.max(level, 0), DENSITY_BUCKETS) || 0
+    starts[levels[idx] + 1]++
+  }
+  for (let level = 0; level <= DENSITY_BUCKETS; level++) starts[level + 1] += starts[level]
+  const ordered = points.slice() // every slot is overwritten below
+  for (let idx = 0; idx < points.length; idx++) ordered[starts[levels[idx]]++] = points[idx]
+  return ordered
+}
+
 // A layer's coordinates with each point missing either one masked to NaN: such a point is not
 // drawn (materialize_series_points drops it), so neither coordinate nor its error bar may widen
 // an axis. The masked copies are made at the first gap, so gap-free layers come back as given.

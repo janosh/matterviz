@@ -101,6 +101,29 @@ test.each([
   void unmount(component)
 })
 
+// A streamed structure (a notebook slider) keeps the previous shape up while the new one's
+// point group is analyzed, instead of blanking the viewer behind a spinner on every update
+test(`WulffShape keeps the previous shape while a new structure is analyzed`, async () => {
+  const props = $state({
+    facets: two_families,
+    structure: wulff_examples[0].structure,
+    wulff_data: null as WulffShapeData | null,
+  })
+  const component = mount(WulffShape, { target: document.body, props })
+  try {
+    await vi.waitFor(() => expect(props.wulff_data).not.toBeNull())
+    const first = props.wulff_data
+    props.structure = wulff_examples[1].structure
+    flushSync()
+    expect(props.wulff_data).toEqual(first)
+    expect(document.querySelector(`.legend`)).not.toBeNull()
+    expect(document.body.textContent).not.toContain(`Analyzing symmetry`)
+    await vi.waitFor(() => expect(props.wulff_data).not.toEqual(first))
+  } finally {
+    void unmount(component)
+  }
+})
+
 // The shared viewer chrome: show_controls drops named controls (all of them for false), and
 // scene_controls reach the scene's camera
 test.each([

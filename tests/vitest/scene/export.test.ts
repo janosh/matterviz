@@ -1,6 +1,6 @@
 import { AtomInstances } from '#lib/structure/atom-instances.ts'
 import { ArrowMesh } from '#lib/structure/arrow-mesh.ts'
-import { BondMesh } from '#lib/structure/bond-mesh.ts'
+import { BondMesh, LENGTH_RAMP_SIZE } from '#lib/structure/bond-mesh.ts'
 import { prepare_bond_placements } from '#lib/structure/bond-rendering.ts'
 import {
   convert_instanced_meshes_to_regular,
@@ -285,10 +285,10 @@ describe(`3D Export Color Preservation`, () => {
             prepare_bond_placements(
               [0, 1, 2].map((idx) => ({
                 pos_1: [idx, 0, 0],
-                pos_2: [idx, 1, 0],
+                pos_2: [idx, idx + 1, 0],
                 site_idx_1: idx,
                 site_idx_2: idx + 1,
-                bond_length: 1,
+                bond_length: idx + 1,
               })),
             ),
           )
@@ -298,6 +298,18 @@ describe(`3D Export Color Preservation`, () => {
         const expected = [0.5, 0, 0.5, 0.5, 0.3, 0.5, 0, 0.5, 0.5]
         expect(converted_group_colors(scene, `bonds`).flat()).toEqual(
           expected.map((channel) => expect.closeTo(channel, 5)),
+        )
+        if (!(bonds instanceof BondMesh)) return
+        // bonds colored by length (a negative start color) take their length's ramp color, here
+        // a gray ramp over lengths 1 to 3; the middle bond keeps the colors of its ends
+        const ramp = Float32Array.from(
+          { length: LENGTH_RAMP_SIZE * 4 },
+          (_unused, idx) => Math.floor(idx / 4) / (LENGTH_RAMP_SIZE - 1),
+        )
+        bonds.length_colors = { ramp, min: 1, scale: 0.5 }
+        bonds.colors_start.array.fill(-1, 0, 3).fill(-1, 6, 9)
+        expect(converted_group_colors(scene, `bonds`).flat()).toEqual(
+          [0, 0, 0, 0.5, 0.3, 0.5, 1, 1, 1].map((channel) => expect.closeTo(channel, 5)),
         )
       },
     )

@@ -18,11 +18,12 @@ import { widget_model_schema } from './model-schema.ts'
 // dist/, where the `matterviz` imports resolve
 const dist_dir = resolve(import.meta.dirname, `../../dist`)
 
-// Load moyo (spglib) symmetry WASM from jsDelivr by default. Hosts can set
-// globalThis.matterviz_moyo_wasm_url to a local/data URL before symmetry analysis.
+// The single-file bundle can't ship moyo's (spglib) symmetry WASM as a sibling asset, so the
+// page and its workers load the installed version from jsDelivr, only once an analysis runs
 const moyo_version = createRequire(import.meta.url)(`@spglib/moyo-wasm/package.json`).version
 const moyo_wasm_cdn = `https://cdn.jsdelivr.net/npm/@spglib/moyo-wasm@${moyo_version}/moyo_wasm_bg.wasm`
-const moyo_wasm_source = `globalThis.matterviz_moyo_wasm_url ?? ${JSON.stringify(moyo_wasm_cdn)}`
+const moyo_wasm_from_cdn = () =>
+  vite_plugin_moyo_wasm_source(`moyo-wasm-cdn`, JSON.stringify(moyo_wasm_cdn))
 
 // The bundle loads from a blob:, CDN or file:// URL, against which emitted worker files can't
 // start, so each `new Worker(new URL('./x.js', import.meta.url), options)` becomes Vite's inline
@@ -88,11 +89,33 @@ const emit_widget_model_keys: Rolldown.Plugin = {
   },
 }
 
-// The split build's CSS repeats the single file's: hosts link build/matterviz.css
-const drop_css: Rolldown.Plugin = {
-  name: `drop-split-css`,
+// Moves the component CSS into the chunk with anywidget.ts (its COMPONENT_CSS), so the bundle is
+// the one file hosts load: no separate stylesheet, no reliance on how a host applies anywidget's _css
+const component_css_marker = `__MATTERVIZ_COMPONENT_CSS__`
+const embed_css: Rolldown.Plugin = {
+  name: `embed-component-css`,
   generateBundle(_options, bundle) {
-    for (const file of Object.keys(bundle)) if (file.endsWith(`.css`)) delete bundle[file]
+    const css_files = Object.keys(bundle).filter((file) => file.endsWith(`.css`))
+    const css = css_files.map((file) => String(Reflect.get(bundle[file], `source`))).join(`\n`)
+    for (const file of css_files) delete bundle[file]
+    const chunks = Object.values(bundle).filter(
+      (out) => out.type === `chunk` && out.code.includes(component_css_marker),
+    )
+    const [chunk] = chunks
+    if (
+      chunks.length !== 1 ||
+      chunk.type !== `chunk` ||
+      chunk.code.split(component_css_marker).length !== 2
+    ) {
+      throw new Error(
+        `embed-component-css: the CSS marker must occur exactly once in the bundle`,
+      )
+    }
+    // the minifier folds the marker into whichever string literal it starts: escape for any quote
+    const escaped = JSON.stringify(css)
+      .slice(1, -1)
+      .replaceAll(/['`$]/g, String.raw`\$&`)
+    chunk.code = chunk.code.replace(component_css_marker, () => escaped)
   },
 }
 
@@ -102,7 +125,7 @@ const minified = { minify: true, comments: false } as const
 // type deep-compares them and exceeds TypeScript's instantiation depth.
 const plugins = [
   inline_workers as unknown,
-  vite_plugin_moyo_wasm_source(`moyo-wasm-cdn`, moyo_wasm_source) as unknown,
+  moyo_wasm_from_cdn() as unknown,
   vite_plugin_json_gz() as unknown,
   svelte() as unknown,
   widget_components(dist_dir) as unknown,
@@ -114,7 +137,10 @@ const config = make_config({ fmt: { printWidth: 95 } })
 
 export default defineConfig({
   ...config, // shared lint/fmt/build
-  define: { SCOPED_APP_CSS: JSON.stringify(scoped_app_css(widget_scope)) },
+  define: {
+    SCOPED_APP_CSS: JSON.stringify(scoped_app_css(widget_scope)),
+    COMPONENT_CSS: JSON.stringify(component_css_marker),
+  },
   resolve: {
     // Array form so `three` matches exactly — a string alias prefix-matches and would
     // rewrite three/webgpu, three/tsl and three/examples/* too.
@@ -131,14 +157,10 @@ export default defineConfig({
     dedupe: [`three`],
   },
   plugins,
-  // One file per module worker (an inline worker has no URL to load chunks from). Workers can't
-  // read host globals, so theirs is the CDN moyo (anywidget.ts handles matterviz_moyo_wasm_url)
+  // One file per module worker (an inline worker has no URL to load chunks from)
   worker: {
     format: `es`,
-    plugins: () => [
-      vite_plugin_moyo_wasm_source(`moyo-wasm-cdn`, JSON.stringify(moyo_wasm_cdn)),
-      vite_plugin_json_gz(),
-    ],
+    plugins: () => [moyo_wasm_from_cdn(), vite_plugin_json_gz()],
     rolldownOptions: { output: { codeSplitting: false } },
   },
   build: {
@@ -147,7 +169,6 @@ export default defineConfig({
     lib: {
       entry: resolve(import.meta.dirname, `index.ts`),
       fileName: `matterviz`,
-      cssFileName: `matterviz`,
     },
     rolldownOptions: {
       // Nothing bundles these files again, so minify fully (Vite's ES lib builds keep whitespace
@@ -155,8 +176,8 @@ export default defineConfig({
       // hosts loading the bundle as text, build/split/ an entry + per-widget chunks for hosts
       // importing it by URL (a 2D plot skips three.js)
       output: [
-        { ...minified, codeSplitting: false, plugins: [emit_widget_model_keys] },
-        { ...minified, dir: `build/split`, plugins: [drop_css] },
+        { ...minified, codeSplitting: false, plugins: [embed_css, emit_widget_model_keys] },
+        { ...minified, dir: `build/split`, plugins: [embed_css] },
       ],
     },
   },

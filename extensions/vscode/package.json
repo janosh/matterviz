@@ -1,7 +1,7 @@
 {
   "name": "matterviz",
   "displayName": "MatterViz",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Visualize crystal structures and MD trajectories in VSCode",
   "categories": [
     "Data Science",
@@ -238,7 +238,7 @@
         },
         "matterviz.structure.bond_thickness": {
           "type": "number",
-          "default": 0.07,
+          "default": 0.09,
           "description": "Thickness of bonds relative to atom radius",
           "minimum": 0.01,
           "maximum": 0.5
@@ -271,7 +271,27 @@
         "matterviz.structure.bond_color": {
           "type": "string",
           "default": "#666666",
-          "description": "Color for bonds (hex color code)"
+          "description": "Custom bond color (used when bond coloring is Custom, for bonds without an order when it is By order, and for atoms without an element color)"
+        },
+        "matterviz.structure.bond_color_mode": {
+          "type": "string",
+          "default": "gradient",
+          "description": "Color bonds by blending their two atoms' colors from end to end, by splitting them into two halves at the middle, all in a single custom color, by their length, or by their bond order",
+          "enum": [
+            "gradient",
+            "split",
+            "custom",
+            "length",
+            "order"
+          ]
+        },
+        "matterviz.structure.bond_color_scale": {
+          "type": [
+            "string",
+            "object"
+          ],
+          "default": "interpolateViridis",
+          "description": "Color scale for coloring bonds by length: a d3 scheme name (e.g. interpolatePlasma) or a { type, scheme, value_range, palette_range } config"
         },
         "matterviz.structure.bonding_strategy": {
           "type": "string",
@@ -322,13 +342,13 @@
           "enum": [
             "vertex",
             "center",
-            "uniform"
+            "custom"
           ]
         },
         "matterviz.structure.polyhedra_color": {
           "type": "string",
           "default": "#4a90d9",
-          "description": "Custom polyhedra color (used when color mode is Custom Color)"
+          "description": "Custom polyhedra color (used when color mode is Custom)"
         },
         "matterviz.structure.polyhedra_hide_center_atoms": {
           "type": "boolean",
@@ -1035,13 +1055,6 @@
             "probability",
             "density"
           ]
-        },
-        "matterviz.histogram.bin_count": {
-          "type": "number",
-          "default": 100,
-          "description": "Number of bins for histogram plots",
-          "minimum": 1,
-          "maximum": 1000
         },
         "matterviz.histogram.bar.color": {
           "type": "string",

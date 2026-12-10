@@ -11,6 +11,7 @@ import {
   step_point_cursor,
 } from '#lib/plot/core/interactions.ts'
 import { useThrelte } from '@threlte/core'
+import { event_origin } from 'svelte-widgets/attachments'
 import { getContext, setContext } from 'svelte'
 import { on } from 'svelte/events'
 import { is_modifier_chord } from 'svelte-widgets/shortcuts'
@@ -100,8 +101,9 @@ export class KeyWalkRoot {
   // enclosing viewer's: a key one of them took (Trajectory's arrows step frames, the ternary
   // diagram's ArrowLeft/Right step temperature) never walks.
   attach = (node: HTMLElement): (() => void) => {
+    // the key's origin: in a shadow root (a notebook widget) `target` is the host
     const off_keydown = on(window, `keydown`, (event) => {
-      if (event.target === node && this.walk?.handle_key(event)) event.preventDefault()
+      if (event_origin(event) === node && this.walk?.handle_key(event)) event.preventDefault()
     })
     const off_focusout = on(node, `focusout`, (event) => {
       if (focus_left(event, node)) this.walk?.clear()

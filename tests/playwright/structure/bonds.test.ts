@@ -256,6 +256,72 @@ const run_hide_restore_cycle = async (page: Page) => {
   await expect_counts((counts) => expect(counts).toEqual(all_visible))
 }
 
+// From the middle rows of a canvas screenshot: the mean color of the drawn bond in each band of
+// its horizontal extent (fractions from its left to its right end)
+const bond_band_colors = async (page: Page, screenshot: Buffer, bands: [number, number][]) => {
+  const decoded = await decode_canvas_png(page, screenshot)
+  try {
+    return await decoded.evaluate(({ data, width, height, background }, fractions) => {
+      const is_bond_pixel = (red: number, green: number, blue: number) => {
+        const chroma = Math.max(red, green, blue) - Math.min(red, green, blue)
+        const background_delta = Math.max(
+          Math.abs(red - background[0]),
+          Math.abs(green - background[1]),
+          Math.abs(blue - background[2]),
+        )
+        return chroma > 15 || background_delta > 12
+      }
+      let min_x = width
+      let max_x = 0
+      const coord_y_0 = Math.floor(height * 0.35)
+      const coord_y_1 = Math.floor(height * 0.65)
+      for (let coord_y = coord_y_0; coord_y < coord_y_1; coord_y++) {
+        for (let coord_x = 0; coord_x < width; coord_x++) {
+          const idx = (coord_y * width + coord_x) * 4
+          if (!is_bond_pixel(data[idx], data[idx + 1], data[idx + 2])) continue
+          if (coord_x < min_x) min_x = coord_x
+          if (coord_x > max_x) max_x = coord_x
+        }
+      }
+      if (max_x - min_x < 40) {
+        throw new Error(`bond bbox too narrow: x=[${min_x},${max_x}]`)
+      }
+      const mean_bond_rgb = (coord_x_0: number, coord_x_1: number) => {
+        let red_sum = 0
+        let green_sum = 0
+        let blue_sum = 0
+        let count = 0
+        for (let coord_y = coord_y_0; coord_y < coord_y_1; coord_y++) {
+          for (let coord_x = coord_x_0; coord_x < coord_x_1; coord_x++) {
+            const idx = (coord_y * width + coord_x) * 4
+            const red = data[idx]
+            const green = data[idx + 1]
+            const blue = data[idx + 2]
+            if (!is_bond_pixel(red, green, blue)) continue
+            red_sum += red
+            green_sum += green
+            blue_sum += blue
+            count++
+          }
+        }
+        if (count < 50) {
+          throw new Error(`too few bond pixels in x=[${coord_x_0},${coord_x_1}): ${count}`)
+        }
+        return [red_sum / count, green_sum / count, blue_sum / count]
+      }
+      const span = max_x - min_x
+      return fractions.map(([from, to]) =>
+        mean_bond_rgb(min_x + Math.floor(span * from), min_x + Math.ceil(span * to) + 1),
+      )
+    }, bands)
+  } finally {
+    await decoded.dispose()
+  }
+}
+// Largest difference between two colors over their channels
+const channel_diff = (color_1: number[], color_2: number[]): number =>
+  Math.max(...color_1.map((channel, idx) => Math.abs(channel - color_2[idx])))
+
 test.describe(`Bond component`, () => {
   test(`hiding an element drops its bonds from the scene @source`, async ({ page }) => {
     await run_hide_restore_cycle(page)
@@ -312,116 +378,117 @@ test.describe(`Bond component`, () => {
 
     // Dark Cs–Pb colors catch double sRGB conversion; a thick horizontal bond exposes its
     // gradient. Matching ends mean Bond.svelte lost its instance-color or cylinder-Y TSL varyings.
-    test(`bond color gradients survive camera moves`, { tag: `@webgl` }, async ({ page }) => {
-      await dispatch_structure(
-        page,
-        {
-          sites: [
-            make_site(`Cs`, [-1.2, 0, 0], [0, 0, 0]),
-            make_site(`Pb`, [1.2, 0, 0], [0, 0, 0]),
-          ],
-          properties: { bonds: bond_0_1(1) },
-        },
-        {
-          show_atoms: false,
-          bond_thickness: 0.45,
-          // Perspective: ortho zoom is sized for the page's default mp-1 cell and does not
-          // re-fit when this dimer replaces it, which would shrink the bond to a few pixels.
-          camera_projection: `perspective`,
-          ...front_camera,
-          show_bonds: `always`,
-          auto_rotate: 0,
-        },
-      )
-      const canvas = await wait_for_3d_canvas(page, `#test-structure`)
-      const initial = await canvas_screenshot(canvas)
-      const decoded_initial = await decode_canvas_png(page, initial)
-      try {
-        const halves = await decoded_initial.evaluate(
-          ({ data, width, height, background }) => {
-            const is_bond_pixel = (red: number, green: number, blue: number) => {
-              const chroma = Math.max(red, green, blue) - Math.min(red, green, blue)
-              const background_delta = Math.max(
-                Math.abs(red - background[0]),
-                Math.abs(green - background[1]),
-                Math.abs(blue - background[2]),
-              )
-              return chroma > 15 || background_delta > 12
-            }
-            let min_x = width
-            let max_x = 0
-            const coord_y_0 = Math.floor(height * 0.35)
-            const coord_y_1 = Math.floor(height * 0.65)
-            for (let coord_y = coord_y_0; coord_y < coord_y_1; coord_y++) {
-              for (let coord_x = 0; coord_x < width; coord_x++) {
-                const idx = (coord_y * width + coord_x) * 4
-                if (!is_bond_pixel(data[idx], data[idx + 1], data[idx + 2])) continue
-                if (coord_x < min_x) min_x = coord_x
-                if (coord_x > max_x) max_x = coord_x
-              }
-            }
-            if (max_x - min_x < 40) {
-              throw new Error(`bond bbox too narrow: x=[${min_x},${max_x}]`)
-            }
-            const mean_bond_rgb = (coord_x_0: number, coord_x_1: number) => {
-              let red_sum = 0
-              let green_sum = 0
-              let blue_sum = 0
-              let count = 0
-              for (let coord_y = coord_y_0; coord_y < coord_y_1; coord_y++) {
-                for (let coord_x = coord_x_0; coord_x < coord_x_1; coord_x++) {
-                  const idx = (coord_y * width + coord_x) * 4
-                  const red = data[idx]
-                  const green = data[idx + 1]
-                  const blue = data[idx + 2]
-                  if (!is_bond_pixel(red, green, blue)) continue
-                  red_sum += red
-                  green_sum += green
-                  blue_sum += blue
-                  count++
-                }
-              }
-              if (count < 50) {
-                throw new Error(
-                  `too few bond pixels in x=[${coord_x_0},${coord_x_1}): ${count}`,
-                )
-              }
-              return { r: red_sum / count, g: green_sum / count, b: blue_sum / count, count }
-            }
-            const span = max_x - min_x
-            return {
-              left: mean_bond_rgb(min_x, min_x + Math.floor(span * 0.3)),
-              right: mean_bond_rgb(max_x - Math.floor(span * 0.3), max_x + 1),
-            }
+    test(
+      `bonds blend or split their atoms' colors and survive camera moves`,
+      { tag: `@webgl` },
+      async ({ page }) => {
+        await dispatch_structure(
+          page,
+          {
+            sites: [
+              make_site(`Cs`, [-1.2, 0, 0], [0, 0, 0]),
+              make_site(`Pb`, [1.2, 0, 0], [0, 0, 0]),
+            ],
+            properties: { bonds: bond_0_1(1) },
+          },
+          {
+            show_atoms: false,
+            bond_thickness: 0.45,
+            // Perspective: ortho zoom is sized for the page's default mp-1 cell and does not
+            // re-fit when this dimer replaces it, which would shrink the bond to a few pixels.
+            camera_projection: `perspective`,
+            ...front_camera,
+            show_bonds: `always`,
+            auto_rotate: 0,
           },
         )
+        const canvas = await wait_for_3d_canvas(page, `#test-structure`)
+        const initial = await canvas_screenshot(canvas)
+        // The bond's two ends, then two bands on one side of its middle and one on the other
+        // (seen in perspective past its near end cap, the middle sits at ~0.4 of its extent)
+        const bands: [number, number][] = [
+          [0, 0.3],
+          [0.7, 1],
+          [0.08, 0.18],
+          [0.2, 0.3],
+          [0.5, 0.6],
+        ]
+        const blended = await bond_band_colors(page, initial, bands)
+        const [left, right] = blended
         // The projected orientation can mirror left/right, but a constant mid-mix makes them match.
-        const max_channel_diff = Math.max(
-          Math.abs(halves.right.r - halves.left.r),
-          Math.abs(halves.right.g - halves.left.g),
-          Math.abs(halves.right.b - halves.left.b),
-        )
-        expect(max_channel_diff, JSON.stringify(halves)).toBeGreaterThan(25)
-        const dimmer_endpoint_max = Math.min(
-          Math.max(halves.left.r, halves.left.g, halves.left.b),
-          Math.max(halves.right.r, halves.right.g, halves.right.b),
-        )
-        // Gradient survives double conversion; endpoint max was 124 fixed versus 52 buggy.
-        expect(dimmer_endpoint_max, JSON.stringify(halves)).toBeGreaterThan(80)
-      } finally {
-        await decoded_initial.dispose()
-      }
+        expect(channel_diff(left, right), JSON.stringify({ left, right })).toBeGreaterThan(25)
+        const dimmer_endpoint_max = Math.min(Math.max(...left), Math.max(...right))
+        // Gradient survives double conversion; endpoint max was 158 fixed versus 61 buggy.
+        expect(dimmer_endpoint_max, JSON.stringify({ left, right })).toBeGreaterThan(80)
 
-      // One orbit + zoom: bonds must stay rendered after camera motion.
-      await drag_canvas(canvas, { dx: 100 })
-      await expect_canvas_changed(canvas, initial)
-      const after_camera = await expect_canvas_changed_by(canvas, async () => {
-        const { x: coord_x, y: coord_y } = await canvas_center(canvas)
-        await page.mouse.move(coord_x, coord_y)
-        await zoom_wheel(page, -200)
-      })
-      expect(await count_canvas_content_pixels(page, after_camera)).toBeGreaterThan(100)
-    })
+        // Split: each half takes its atom's color, which mix only along the edge between them
+        const split_shot = await expect_canvas_changed_by(canvas, () =>
+          set_scene_props(page, { bond_color_mode: `split` }),
+        )
+        const split = await bond_band_colors(page, split_shot, bands)
+        // one half is flat (measured 2.3, blended 8.8) and the color steps at the middle, not
+        // elsewhere (measured 46.8 across it, blended 20.9)
+        const message = JSON.stringify({ blended, split })
+        expect(channel_diff(split[2], split[3]), message).toBeLessThan(
+          channel_diff(blended[2], blended[3]) / 2,
+        )
+        expect(channel_diff(split[3], split[4]), message).toBeGreaterThan(
+          1.5 * channel_diff(blended[3], blended[4]),
+        )
+        // Custom color: both ends take bond_color
+        const custom_shot = await expect_canvas_changed_by(canvas, () =>
+          set_scene_props(page, { bond_color_mode: `custom`, bond_color: `#ff0000` }),
+        )
+        const custom = await bond_band_colors(page, custom_shot, bands)
+        for (const [red, green, blue] of custom)
+          expect(red - Math.max(green, blue), JSON.stringify(custom)).toBeGreaterThan(85)
+        // By length: the whole bond takes the color scale's color at its length (2.4 A), here
+        // viridis' yellow and dark purple ends. By order: a single bond's blue. Each compares
+        // its two strongest channels with its weakest (measured 55, 67 and 60).
+        const viridis = (value_range: [number, number]) => ({
+          bond_color_mode: `length`,
+          bond_color_scale: { scheme: `interpolateViridis`, value_range },
+        })
+        for (const [props, [bright_1, bright_2, dark], min_diff] of [
+          [viridis([0, 2.4]), [0, 1, 2], 35],
+          [viridis([2.4, 5]), [0, 2, 1], 40],
+          [{ bond_color_mode: `order` }, [2, 2, 0], 35],
+        ] as const) {
+          const shot = await expect_canvas_changed_by(canvas, () =>
+            set_scene_props(page, props),
+          )
+          for (const color of await bond_band_colors(page, shot, bands))
+            expect(
+              Math.min(color[bright_1], color[bright_2]) - color[dark],
+              JSON.stringify({ props, color }),
+            ).toBeGreaterThan(min_diff)
+        }
+        // back to gradient: the atoms' colors return (both have one, so bond_color is unused)
+        await set_scene_props(page, { bond_color_mode: `gradient` })
+        // by color, not bytes: the clip also holds the overlays and translucent well, which
+        // differed by a few levels on CI with no visible change
+        await expect
+          .poll(async () => {
+            const restored = await bond_band_colors(
+              page,
+              await canvas_screenshot(canvas),
+              bands,
+            )
+            return Math.max(...restored.map((color, idx) => channel_diff(color, blended[idx])))
+          })
+          .toBeLessThanOrEqual(3)
+
+        // One orbit + zoom: bonds must stay rendered after camera motion.
+        await drag_canvas(canvas, { dx: 100 })
+        await expect_canvas_changed(canvas, initial)
+        const after_camera = await expect_canvas_changed_by(canvas, async () => {
+          const { x: coord_x, y: coord_y } = await canvas_center(canvas)
+          await page.mouse.move(coord_x, coord_y)
+          await zoom_wheel(page, -200)
+        })
+        expect(await count_canvas_content_pixels(page, after_camera)).toBeGreaterThan(100)
+      },
+    )
 
     test(`edit-bonds context menu sets explicit bond order`, async ({ page }) => {
       await dispatch_two_atom_bond_structure(page, 1)

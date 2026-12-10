@@ -88,17 +88,26 @@
     <NumberRangeInput min={0} max={40} step={1} bind:value={node_padding}
       >Node padding</NumberRangeInput
     >
-    <NumberRangeInput min={0} max={0.2} step={0.005} bind:value={min_fraction}
-      >Group links below (fraction of outflow)</NumberRangeInput
+    <!-- the grid's label track truncates, so long names stay short and explain in a tooltip -->
+    <NumberRangeInput
+      min={0}
+      max={0.2}
+      step={0.005}
+      bind:value={min_fraction}
+      title={SETTINGS_CONFIG.sankey.min_fraction.description}>Min fraction</NumberRangeInput
     >
-    <NumberRangeInput min={0} max={20} step={1} bind:value={max_links}
-      >Max links per node (0 = all)</NumberRangeInput
+    <NumberRangeInput
+      min={0}
+      max={20}
+      step={1}
+      bind:value={max_links}
+      title={SETTINGS_CONFIG.sankey.max_links.description}>Max links</NumberRangeInput
     >
     <NumberRangeInput min={0.05} max={1} step={0.05} bind:value={link_opacity}
       >Link opacity</NumberRangeInput
     >
     <label>
-      <span>Show node labels</span>
+      <span>Node labels</span>
       <input type="checkbox" bind:checked={show_node_labels} />
     </label>
   </SettingsSection>

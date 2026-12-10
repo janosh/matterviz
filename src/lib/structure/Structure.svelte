@@ -10,6 +10,7 @@
   // Structure viewer: panes, toolbar, keyboard shortcuts, symmetry and the single/multi-view viewport
   // layout. Acquisition and parsing use the shared material loader.
   import type { ColorSchemeName } from '#lib/colors/index.ts'
+  import { see_through_sidebar } from '#lib/colors/backdrop.svelte.ts'
   import { rgb } from 'd3-color'
   import { DEFAULT_PNG_DPI } from 'svelte-widgets/figure-export'
   import { normalize_show_controls } from '#lib/controls.ts'
@@ -1374,7 +1375,7 @@
   const key_walk = key_walk_root() // the active pane's atoms, by keyboard (see KeyWalk)
   const wheel_gate = wheel_zoom_gate()
 
-  // Only override the themed --struct-bg when a color is given, its own alpha scaled by the
+  // Only override the themed --scene-bg when a color is given, its own alpha scaled by the
   // opacity. Any CSS color: appending an alpha byte made `white` or `#fff` invalid, which drops
   // the var() fallback too and leaves the viewer transparent. Colors the browser resolves
   // later (var(), currentColor) go through color-mix, which scales their alpha the same way.
@@ -1470,7 +1471,7 @@
       class:active={active_pane !== null || pinned_panes.size > 0}
       class:multi-view={is_multi_view_active}
       style:--struct-viewport-gap="{MULTI_VIEW_MIN_PANE.gap}px"
-      style:--struct-bg-override={background_override}
+      style:--scene-bg={background_override}
       style:--struct-pane-max-height="calc({height}px - 50px)"
       role="application"
       tabindex="0"
@@ -1567,7 +1568,6 @@
             {controls_config}
             bind:fullscreen
             wrapper={fullscreen_root}
-            fullscreen_bg_css_var="--struct-bg-fullscreen"
             on_fullscreen_change={(value) =>
               on_fullscreen_change?.({ structure, fullscreen: value })}
             style="--viewer-buttons-gap: var(--struct-buttons-gap, 4pt); --viewer-buttons-btn-padding: var(--struct-buttons-btn-padding, 1px 2px); --viewer-buttons-align: var(--struct-buttons-align, stretch); --viewer-buttons-hover-bg: transparent; --viewer-buttons-hover-color: light-dark(#000, #fff)"
@@ -1854,12 +1854,20 @@
             focus_hotkey={null}
             class="viewer-toast"
           />
-        {:else if !loading}
-          <!-- the loading overlay stands in for the empty state; its label would overlap this one -->
-          <EmptyState
-            overlay
-            message={structure ? `No sites found in structure` : `No structure provided`}
-          />
+        {:else if !loading && !error_msg}
+          <!-- the loading overlay and an error card stand in for the empty state: its label would
+               show through them -->
+          {#if !structure && allow_file_drop}
+            <EmptyState overlay>
+              <h3>Drop a structure file</h3>
+              <p>Supports CIF, POSCAR, JSON and (ext)XYZ, each optionally gzipped</p>
+            </EmptyState>
+          {:else}
+            <EmptyState
+              overlay
+              message={structure ? `No sites found in structure` : `No structure to display`}
+            />
+          {/if}
         {/if}
       {/if}
       <ViewerError bind:message={error_msg} dismissible />
@@ -1868,6 +1876,7 @@
       <DockedSidebar
         label="site table"
         class="structure-site-sidebar"
+        {@attach see_through_sidebar}
         bind:width={sidebar_width}
       >
         {#snippet header()}
@@ -1907,7 +1916,6 @@
   .structure-fullscreen-root:fullscreen {
     display: flex;
     overflow: hidden;
-    background: var(--struct-bg-fullscreen, var(--struct-bg));
     /* the viewer row fills what docked siblings leave, whatever size the caller's style asks */
     > .structure-site-layout {
       display: flex;
@@ -1928,8 +1936,13 @@
   .structure-site-layout.docked-sidebar-row {
     height: var(--struct-height, 500px);
     width: var(--struct-width, 100%);
-    /* viewer and sidebar read as one rounded box */
-    --docked-sidebar-radius: var(--struct-border-radius, 0);
+    /* viewer and see-through sidebar share one scene well */
+    background: var(--scene-bg);
+    border-radius: var(--scene-border-radius);
+    > :global(*) {
+      --scene-bg: transparent;
+      --scene-border-radius: 0;
+    }
   }
   /* The site table's toolbar (up to six 22px buttons, 142px) shares the header row, left of
      the close button; the gap keeps the title clear of it when the sidebar fits its content,
@@ -1976,14 +1989,14 @@
     width: var(--struct-width, 100%);
     max-width: var(--struct-max-width, 100%);
     min-width: var(--struct-min-width, 300px);
-    /* Square by default; opt into rounding with --struct-border-radius. */
-    border-radius: var(--struct-border-radius, 0);
-    background: var(--struct-bg-override, var(--struct-bg));
+    border-radius: var(--scene-border-radius);
+    background: var(--scene-bg);
     color: var(--text-color);
     display: flex;
     &.dragover {
-      background: var(--struct-dragover-bg, var(--dragover-bg));
-      border: var(--struct-dragover-border, var(--dragover-border));
+      outline: var(--struct-dragover-border, var(--dragover-border));
+      outline-offset: -1px;
+      background-color: var(--struct-dragover-bg, var(--dragover-bg));
     }
   }
   .structure.active {
@@ -2038,7 +2051,7 @@
       bottom: calc(50% + clamp(4pt, 3cqmin, 8pt));
     }
   }
-  /* Ensure canvas is transparent so the themed --struct-bg shows through */
+  /* Ensure canvas is transparent so the themed --scene-bg shows through */
   .structure :global(canvas) {
     background: transparent;
     cursor: var(--canvas-cursor, default);

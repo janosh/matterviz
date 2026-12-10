@@ -142,9 +142,10 @@ test(`structure export records the planned camera flight as an AV1 video`, async
   const webm = export_pane.getByRole(`button`, { name: `Download WebM` })
   // nothing to record until a flight is planned, and no settings for it either
   await expect(webm).toBeDisabled()
-  await expect(
-    export_pane.locator(`.export-item[title="Plan a camera flight to record"]`),
-  ).toHaveCount(2)
+  for (const format of [`WebM`, `MP4`])
+    await expect(
+      export_pane.getByRole(`button`, { name: `Download ${format}` }),
+    ).toHaveAccessibleDescription(`Plan a camera flight to record`)
   await expect(export_pane.getByText(`Video Settings`)).toBeHidden()
   await export_pane.getByRole(`button`, { name: `Plan camera flight`, exact: true }).click()
   const flight = viewer.locator(`.structure-flight-pane`).first()

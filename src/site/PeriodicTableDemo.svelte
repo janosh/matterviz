@@ -147,7 +147,7 @@
             if (element) selected.element = element
           }}
           color_scale={{ scheme: color_scale }}
-          style="min-height: initial"
+          style="--scatter-intrinsic-height: 0"
         />
       {:else}
         <ElementStats element={stats_element} />

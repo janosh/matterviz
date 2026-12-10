@@ -58,7 +58,7 @@ test.each([
 )
 
 test.each([
-  [`unit-tests`, [`unit-test-shards`, `publint`, `performance`], []],
+  [`unit-tests`, [`unit-test-shards`, `publint`, `performance`, `python`], []],
   [`e2e-tests`, [`e2e-test-shards`, `e2e-source`], [`e2e-gate`]],
 ])(`%s requires every test job to succeed`, (gate_name, dependencies, deciders) => {
   const gate = jobs[gate_name]
@@ -320,7 +320,7 @@ const { jobs: release_jobs } = load(readFileSync(`.github/workflows/publish.yml`
 
 test(`release builds overlap CI while every publisher waits for CI and all artifacts`, () => {
   const packages = Object.keys(release_jobs).filter((name) => name.startsWith(`package_`))
-  expect(packages).toHaveLength(4)
+  expect(packages).toHaveLength(5)
   for (const name of packages) expect(release_jobs[name].needs).toBe(`prepare`)
   const publishers = Object.keys(release_jobs).filter((name) => name.startsWith(`publish_`))
   expect(publishers).toHaveLength(3)
@@ -330,10 +330,13 @@ test(`release builds overlap CI while every publisher waits for CI and all artif
   const gate = release_jobs.release_gate
   expect(new Set(gate.needs)).toEqual(new Set([`ci_status`, `ci`, ...packages]))
   for (const name of publishers) {
-    expect(release_jobs[name].needs).toEqual([`prepare`, `release_gate`])
+    // the matterviz wheel loads its own matterviz-anywidget version from npm, so PyPI waits
+    // for publish_npm, which waits for release_gate
+    const upstream = name === `publish_pypi` ? `publish_npm` : `release_gate`
+    expect(release_jobs[name].needs).toEqual([`prepare`, upstream])
     const if_gate = (result: string) =>
       eval_expr(release_jobs[name].if?.slice(3, -2) ?? ``, {
-        needs: { release_gate: { result } },
+        needs: { [upstream]: { result } },
         cancelled: () => false,
       })
     expect([`success`, `failure`, `skipped`].map(if_gate), name).toEqual([true, false, false])
@@ -371,7 +374,12 @@ test.each(
   const scratch = mkdtempSync(join(tmpdir(), `matterviz-publish-`))
   onTestFinished(() => rmSync(scratch, { recursive: true, force: true }))
   mkdirSync(join(scratch, `release`))
-  writeFileSync(join(scratch, `release/matterviz_jupyterlab-0.7.0-py3-none-any.whl`), `wheel`)
+  for (const dist of [
+    `matterviz_jupyterlab-0.7.0-py3-none-any.whl`,
+    `matterviz-0.7.0-py3-none-any.whl`,
+    `matterviz-0.7.0.tar.gz`,
+  ])
+    writeFileSync(join(scratch, `release`, dist), `dist`)
   // Stub network commands, then execute the actual workflow shell and inspect its arguments.
   const { status, stdout, stderr } = spawnSync(
     `bash`,
@@ -396,8 +404,18 @@ test.each(
   expect(args.includes(`--dry-run`)).toBe(dry_run)
   expect(args.includes(`--force`)).toBe(job === `publish_npm` && dry_run)
   expect(args.includes(`--check-url`)).toBe(job === `publish_pypi` && !dry_run)
-  if (job === `publish_pypi`)
-    expect(args).toEqual(expect.arrayContaining([`--trusted-publishing`, `always`]))
+  if (job === `publish_pypi`) {
+    // both Python packages upload together: the labextension wheel and matterviz wheel + sdist
+    expect(args).toEqual(
+      expect.arrayContaining([
+        `--trusted-publishing`,
+        `always`,
+        `release/matterviz_jupyterlab-0.7.0-py3-none-any.whl`,
+        `release/matterviz-0.7.0-py3-none-any.whl`,
+        `release/matterviz-0.7.0.tar.gz`,
+      ]),
+    )
+  }
 })
 
 test(`PLAYWRIGHT_PORT moves the e2e server off the default port`, async () => {

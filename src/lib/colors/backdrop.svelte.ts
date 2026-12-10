@@ -1,6 +1,7 @@
 import { is_concrete_color, is_opaque_color } from '#lib/colors/index.ts'
 import { get_bg_color } from 'svelte-widgets/attachments'
 import { resolve_color_token, watch_theme_changes } from 'svelte-widgets/theme-core'
+import type { Attachment } from 'svelte/attachments'
 
 const DEFAULT_BACKDROP_VAR = `--page-bg`
 
@@ -97,3 +98,13 @@ export const resolve_backdrop = (
     ...options,
     require_opaque: true,
   })
+
+// A docked sidebar is see-through, so its viewer's scene well continues under it, but sticky
+// table cells must hide the rows scrolling beneath them: they take the opaque color the sidebar
+// shows (the well composited over the host page), re-read on theme and background changes
+export const see_through_sidebar: Attachment<HTMLElement> = (node) => {
+  node.style.background = `transparent`
+  const paint = () => node.style.setProperty(`--table-sticky-cell-bg`, get_bg_color(node))
+  paint()
+  return watch_theme_changes(node, paint, [`--scene-bg`, `background`, `background-color`])
+}

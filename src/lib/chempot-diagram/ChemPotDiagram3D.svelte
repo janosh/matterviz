@@ -186,12 +186,14 @@
   let container_height = $state(0)
   const base_aspect_ratio = $derived(height > 0 && width > 0 ? height / width : 1)
   const render_width = $derived(container_width > 0 ? container_width : width)
+  // narrower containers keep the width:height ratio, wider ones the height: scaling it with a
+  // full-width notebook cell made a 500px diagram 900px tall, past the output's scroll cap
   const render_height = $derived(
     fullscreen
       ? container_height > 0
         ? container_height
         : height
-      : Math.round(render_width * base_aspect_ratio),
+      : Math.round(Math.min(render_width, width) * base_aspect_ratio),
   )
 
   let mounted = $state(false)
@@ -1054,6 +1056,7 @@
   bind:clientHeight={container_height}
   data-export-backdrop
   class={['chempot-diagram-3d', { fullscreen }]}
+  aria-busy={diagram_computing}
   style="width: {fullscreen ? `100vw` : `100%`}; height: {fullscreen
     ? `100vh`
     : `${render_height}px`}"
@@ -1074,27 +1077,7 @@
   ondblclick={handle_dblclick}
 >
   <LiveMessage message={key_walk.message} />
-  <ViewerChrome
-    {controls_config}
-    bind:fullscreen
-    {wrapper}
-    fullscreen_bg_css_var="--chempot-3d-bg-fullscreen"
-  >
-    {#if controls_config.visible(`export-pane`)}
-      <ExportPane
-        filename={export_filename ?? export_basename}
-        {export_formats}
-        {on_export}
-        bind:export_pane_open={export_pane.get, export_pane.set}
-        sources={export_sources}
-        sections={export_sections}
-        pane_props={{ class: `chempot-export-pane` }}
-        toggle_props={{
-          class: `chempot-export-toggle`,
-          title: `Export chemical potential diagram`,
-        }}
-      />
-    {/if}
+  <ViewerChrome {controls_config} bind:fullscreen {wrapper}>
     {#if controls_config.visible(`formulas`)}
       <ViewerPane
         bind:open={formulas_pane.get, formulas_pane.set}
@@ -1141,6 +1124,21 @@
       </ViewerPane>
     {/if}
 
+    {#if controls_config.visible(`export-pane`)}
+      <ExportPane
+        filename={export_filename ?? export_basename}
+        {export_formats}
+        {on_export}
+        bind:export_pane_open={export_pane.get, export_pane.set}
+        sources={export_sources}
+        sections={export_sections}
+        pane_props={{ class: `chempot-export-pane` }}
+        toggle_props={{
+          class: `chempot-export-toggle`,
+          title: `Export chemical potential diagram`,
+        }}
+      />
+    {/if}
     {#if controls_config.visible(`slice`) && chempot.slice_elements.length > 0}
       <ViewerPane
         bind:open={slice_pane.get, slice_pane.set}
@@ -1250,7 +1248,7 @@
       />
     {:else}
       <EmptyState>
-        <p>Cannot compute chemical potential diagram.</p>
+        <h3>Cannot compute chemical potential diagram</h3>
         <p>{diagram_error ?? `Need at least 2 elements with elemental reference entries.`}</p>
       </EmptyState>
     {/if}
@@ -1321,6 +1319,8 @@
   .chempot-diagram-3d {
     position: relative;
     container-type: size;
+    background: var(--scene-bg);
+    border-radius: var(--scene-border-radius);
   }
   .scene {
     height: 100%;
@@ -1328,9 +1328,6 @@
     &.stale {
       opacity: 0.45;
     }
-  }
-  .chempot-diagram-3d:fullscreen {
-    background: var(--chempot-3d-bg-fullscreen, var(--bg-color, #fff));
   }
   .chempot-diagram-3d :global(.chempot-temp-slider) {
     /* overlays the scene: in flow it pushes the fixed-height viewer's canvas out of its box */

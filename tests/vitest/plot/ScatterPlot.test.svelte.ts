@@ -13,7 +13,10 @@ import type {
 } from '#lib/plot/core/types.ts'
 import type { FacetLayoutContext } from '#lib/plot/core/facets.ts'
 import { place_tooltip } from '#lib/plot/core/decorations/tooltip.ts'
-import { level_densities } from '#lib/plot/core/density-contours.ts'
+import { level_densities, point_densities } from '#lib/plot/core/density-contours.ts'
+import { create_marker_batch } from '#lib/plot/core/canvas-markers.svelte.ts'
+import { materialize_series_points } from '#lib/plot/scatter/scatter-data.ts'
+import { with_parity } from '#lib/plot/scatter/parity.ts'
 import { estimate_label_size } from '#lib/plot/core/utils/label-placement.ts'
 import { rects_overlap, type Rect, type Sides } from '#lib/plot/core/layout.ts'
 import { SETTLE_MS } from '#lib/plot/core/settling-tween.svelte.ts'
@@ -22,6 +25,7 @@ import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount 
 import { SvelteSet } from 'svelte/reactivity'
 import { rgb } from 'd3-color'
 import { interpolateViridis } from 'd3-scale-chromatic'
+import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   bind_props,
@@ -45,6 +49,7 @@ import {
   pointer,
   query,
   resize_element,
+  mock_legend_box,
   roving_tabindexes,
   set_input,
   svg_query,
@@ -59,10 +64,35 @@ vi.mock(`#lib/plot/core/decorations/tooltip.ts`, async (import_original) => {
   return { ...original, place_tooltip: vi.fn(original.place_tooltip) }
 })
 
-// Pass-through spy counting the series-wide density level computations
+// Pass-through spies counting the series-wide density level and per-point KDE computations
 vi.mock(`#lib/plot/core/density-contours.ts`, async (import_original) => {
-  const original = await import_original<{ level_densities: typeof level_densities }>()
-  return { ...original, level_densities: vi.fn(original.level_densities) }
+  const original = await import_original<{
+    level_densities: typeof level_densities
+    point_densities: typeof point_densities
+  }>()
+  return {
+    ...original,
+    level_densities: vi.fn(original.level_densities),
+    point_densities: vi.fn(original.point_densities),
+  }
+})
+
+// Pass-through spy timing canvas marker batch builds
+vi.mock(`#lib/plot/core/canvas-markers.svelte.ts`, async (import_original) => {
+  const original = await import_original<{ create_marker_batch: typeof create_marker_batch }>()
+  return { ...original, create_marker_batch: vi.fn(original.create_marker_batch) }
+})
+// Pass-through spy counting point rebuilds
+vi.mock(`#lib/plot/scatter/scatter-data.ts`, async (import_original) => {
+  const original = await import_original<{
+    materialize_series_points: typeof materialize_series_points
+  }>()
+  return { ...original, materialize_series_points: vi.fn(original.materialize_series_points) }
+})
+// and parity overlay rebuilds
+vi.mock(`#lib/plot/scatter/parity.ts`, async (import_original) => {
+  const original = await import_original<{ with_parity: typeof with_parity }>()
+  return { ...original, with_parity: vi.fn(original.with_parity) }
 })
 
 afterEach(() => {
@@ -395,7 +425,7 @@ describe(`ScatterPlot`, () => {
   // CSV series names match the legend: label, else series metadata.label, else `Series N`
   test(`CSV export names series as the legend does, numbered past hidden ones`, async () => {
     const save = vi.fn()
-    vi.stubGlobal(`download`, save) // the global hook download() defers to
+    onTestFinished(set_download_handler(save))
     const series = [
       { x: [1], y: [10], visible: false },
       { x: [2], y: [20] },
@@ -740,6 +770,163 @@ describe(`ScatterPlot`, () => {
         expect(rects_overlap(rect_a, rect_b)).toBe(false)
     })
 
+    // an axis edit that keeps both scales (a label) doesn't recompute the overlays
+    test(`parity metrics follow legend toggles and join a text annotation`, async () => {
+      const series = [
+        { x: [1, 2, 3], y: [1, 2, 3], label: `exact` },
+        { x: [1, 2, 3], y: [2, 3, 4], label: `off by one` },
+      ]
+      const state = $state({ x_axis: { label: `a` } })
+      const plot = await mount_sized_scatter_plot(
+        bind_props(
+          {
+            series,
+            annotation: `Model A`,
+            parity: { metrics: [`MAE` as const] },
+            show_legend: true,
+          },
+          state,
+        ),
+      )
+      const badge = () => query(plot, `.plot-annotation`).textContent?.trim()
+      expect(badge()).toBe(`Model A\nMAE = 0.5`)
+      vi.mocked(with_parity).mockClear()
+      state.x_axis = { label: `b` }
+      flushSync()
+      expect(with_parity).not.toHaveBeenCalled()
+      plot.querySelectorAll<HTMLElement>(`.legend-item`)[1].click()
+      await tick()
+      expect(badge()).toBe(`Model A\nMAE = 0`)
+      // the badge gets the shared chip box (happy-dom drops nested CSS: read the injected sheet)
+      const css = document.head.innerHTML.replaceAll(/\s+/g, ` `)
+      expect(css).toContain(`background: var(--plot-annotation-bg, var(--chip-bg))`)
+    })
+
+    test(`parity skips auto-assigned y2 series and keeps the caller's ref-line events`, async () => {
+      const [on_ref_line_click, on_ref_line_hover] = [vi.fn(), vi.fn()]
+      const plot = await mount_sized_scatter_plot({
+        // a second unit moves to y2, so only the eV series counts
+        series: [
+          { x: [1, 2, 3], y: [1, 2, 3], unit: `eV` },
+          { x: [1, 2, 3], y: [100, 200, 300], unit: `GPa` },
+        ],
+        ref_lines: [{ type: `horizontal`, y: 2, id: `mine` }],
+        on_ref_line_click,
+        on_ref_line_hover,
+        parity: { metrics: [`MAE`] },
+      })
+      expect(query(plot, `.plot-annotation`).textContent?.trim()).toBe(`MAE = 0`)
+      const lines = [...plot.querySelectorAll(`.reference-line`)]
+      expect(lines.length).toBeGreaterThan(1) // the caller's line plus parity's
+      for (const line of lines) {
+        line.dispatchEvent(mouse(`click`))
+        line.dispatchEvent(mouse(`mouseenter`))
+      }
+      // parity's lines are not the caller's: no clicks, and hovering one reports none of theirs
+      const ids = (calls: unknown[][]) =>
+        calls.map(([event]) => (event as { line_id?: string } | null)?.line_id ?? null)
+      expect(ids(on_ref_line_click.mock.calls)).toEqual([`mine`])
+      expect(ids(on_ref_line_hover.mock.calls).filter(Boolean)).toEqual([`mine`])
+      expect(ids(on_ref_line_hover.mock.calls).at(-1)).toBeNull()
+    })
+
+    test(`point_density keeps a hovered point through a recompute`, async () => {
+      const state = $state<{
+        x_axis: { label: string; scale_type?: `arcsinh` }
+        tooltip_point: ComponentProps<typeof ScatterPlot>[`tooltip_point`]
+      }>({ x_axis: { label: `a` }, tooltip_point: null })
+      // data order differs from density order, which point lookups must not assume
+      const series = [{ x: [5, 0, 0.1, 0.05, 9], y: [5, 0, 0.1, 0.08, 9] }]
+      await mount_sized_scatter_plot(
+        bind_props({ series, point_density: true, color_bar: null, hovered: true }, state),
+      )
+      state.tooltip_point = { x: 0.05, y: 0.08, series_idx: 0, point_idx: 3 }
+      flushSync()
+      state.x_axis = { label: `b`, scale_type: `arcsinh` } // the KDE runs in display space
+      flushSync()
+      expect(state.tooltip_point).toMatchObject({ x: 0.05, y: 0.08, point_idx: 3 })
+    })
+
+    // The KDE is the costly part (~0.1 s per 1M points): label edits and legend toggles reuse
+    // it, a scale change reruns it in the new display space, and an inferred log axis counts
+    // an axis edit that keeps every scale must not rebuild the points either. Two series share
+    // one x column, as a DataFrame's do, without evicting each other's densities.
+    test(`point_density reruns the KDE only for new data or display scales`, async () => {
+      const x_col = [1, 10, 100]
+      const series = [
+        { x: x_col, y: [1, 1e3, 1e6], axis_group: `energy` },
+        { x: x_col, y: [1e6, 1e3, 1], axis_group: `energy` },
+      ]
+      const state = $state<{ x_axis: { label: string; scale_type?: `log` } }>({
+        x_axis: { label: `a` },
+      })
+      // raw: a deep $state proxy would wrap the shared x column once per series
+      let shown = $state.raw<DataSeries[]>(series)
+      const props = {
+        point_density: true,
+        get series() {
+          return shown
+        },
+      }
+      vi.mocked(point_densities).mockClear()
+      await mount_sized_scatter_plot(bind_props(props, state))
+      const kde_inputs = () =>
+        vi
+          .mocked(point_densities)
+          .mock.calls.map(([xs, ys]) => [Array.from(xs), Array.from(ys)])
+      // y spans 6 decades of one axis_group, so it is inferred log (forward = ln)
+      const log_ys = series.map(({ y }) => y.map(Math.log))
+      const linear_runs = log_ys.map((log_y) => [x_col, log_y])
+      expect(kde_inputs()).toEqual(linear_runs)
+      vi.mocked(materialize_series_points).mockClear()
+      state.x_axis = { label: `b` }
+      flushSync()
+      expect(kde_inputs()).toHaveLength(2)
+      expect(materialize_series_points).not.toHaveBeenCalled()
+      for (const visible of [false, true]) {
+        shown = [series[0], { ...series[1], visible }] // a legend toggle
+        flushSync()
+      }
+      expect(kde_inputs()).toHaveLength(2)
+      state.x_axis = { label: `b`, scale_type: `log` }
+      flushSync()
+      const log_x = x_col.map(Math.log)
+      expect(kde_inputs()).toEqual([...linear_runs, ...log_ys.map((log_y) => [log_x, log_y])])
+    })
+
+    // in-place edits keep the arrays' identity (the cache key) but must not reuse old densities
+    test(`point_density reruns the KDE after in-place coordinate edits`, async () => {
+      const series = $state([{ x: [0, 1, 2], y: [0, 1, 2] }])
+      vi.mocked(point_densities).mockClear()
+      await mount_sized_scatter_plot({ series, point_density: true })
+      expect(point_densities).toHaveBeenCalledTimes(1)
+      series[0].x[2] = 5
+      flushSync()
+      series[0].x.push(7)
+      series[0].y.push(7)
+      flushSync()
+      const kde_xs = vi.mocked(point_densities).mock.calls.map(([xs]) => Array.from(xs))
+      expect(kde_xs).toEqual([
+        [0, 1, 2],
+        [0, 1, 5],
+        [0, 1, 5, 7],
+      ])
+    })
+
+    test(`point_density colors points by density and draws the outlier first`, async () => {
+      const plot = await mount_sized_scatter_plot({
+        series: [{ x: [0, 0.1, 0.05, 0.12, 9], y: [0, 0.1, 0.08, 0.02, 9] }],
+        point_density: { bandwidth: 0.05 },
+      })
+      const markers = [...plot.querySelectorAll(`.marker`)]
+      const x_px = markers.map((_, idx) => marker_position(plot, idx).x)
+      expect(x_px[0]).toBe(Math.max(...x_px))
+      expect(new Set(markers.map(marker_fill)).size).toBeGreaterThan(1)
+      expect(query(plot, `.colorbar .title-row`).textContent?.trim()).toBe(
+        `Relative point density`,
+      )
+    })
+
     test(`a CSS-hidden legend leaves its corner to the size legend`, async () => {
       const series = [bubbles([1, 5, 9], { label: `a` }), bubbles([2, 6], { label: `b` })]
       const shown = await mount_sized_scatter_plot({ series, color_bar: null })
@@ -978,6 +1165,34 @@ describe(`ScatterPlot`, () => {
     expect(state.resolved_padding).toMatchObject({ t: 7, l: 13, r: 17 })
   })
 
+  // An unmeasured (0x0, e.g. in an inactive tab) legend's placeholder size would inflate the
+  // pad, which synced-axes hosts only ever raise: report only once the legend has a box
+  test(`resolved_padding waits for the legend to be laid out`, async () => {
+    const state = $state<{ resolved_padding?: Required<Sides> }>({
+      resolved_padding: undefined,
+    })
+    const legend_box = $state({ width: 0, height: 0 })
+    mock_legend_box(legend_box)
+    const series = [
+      { ...basic, label: `A` },
+      { ...basic, label: `B` },
+    ]
+    const props = {
+      series,
+      padding: { t: 7, b: 11, l: 13, r: 17 },
+      // a new legend style re-runs the measurement, as its ResizeObserver would in a browser
+      get legend() {
+        return { style: `--box: ${legend_box.width}px` }
+      },
+    }
+    await mount_sized_scatter_plot(bind_props(props, state))
+    await flush_render()
+    expect(document.querySelector(`.legend`)).not.toBeNull()
+    expect(state.resolved_padding).toBeUndefined()
+    Object.assign(legend_box, { width: 120, height: 60 })
+    await vi.waitFor(() => expect(state.resolved_padding).toMatchObject({ l: 13, r: 17 }))
+  })
+
   test(`resolved_padding fed back into the plot settles instead of looping`, async () => {
     const state = $state<{ resolved_padding?: Required<Sides> }>({
       resolved_padding: undefined,
@@ -1191,6 +1406,190 @@ describe(`ScatterPlot`, () => {
       expect(fill_style.mock.calls.every(([color]) => /^rgb\(\d+, 0, 0\)$/.test(color))).toBe(
         true,
       )
+    })
+
+    // A canvas slower than a frame (16 ms) keeps its bitmap mid-pan, shifted by the pan and
+    // clipped to the plot, and repaints on release; a fast one repaints every frame. A slow
+    // one paints the points within its reach past the plot too (clipped at rest), so the
+    // pan uncovers markers rather than blanks. It
+    // re-anchors (one repaint, at the live view: nothing left to shift) once the pan uncovers
+    // more than 4 px per ms a repaint (batch build plus paint) costs, the plot's width at
+    // most. Marker series on two y axes have no one shift. Builds and paints advance a fake
+    // clock instead of taking real time.
+    const paint_clock = (paint_ms: number, build_ms = 0) => {
+      const clock = { now: 0, paints: 0 }
+      vi.spyOn(performance, `now`).mockImplementation(() => clock.now)
+      const build = vi.mocked(create_marker_batch)
+      const original_build = build.getMockImplementation()
+      if (!original_build) throw new Error(`create_marker_batch spy lost its implementation`)
+      build.mockImplementation((...args) => {
+        clock.now += build_ms
+        return original_build(...args)
+      })
+      onTestFinished(() => {
+        build.mockImplementation(original_build)
+      })
+      vi.stubGlobal(
+        `Path2D`,
+        class {
+          addPath() {}
+        },
+      ) // y2's auto symbol; happy-dom has none
+      const ctx = mock_canvas_context({
+        clearRect: () => {
+          clock.paints++
+          clock.now += paint_ms
+        },
+      })
+      return Object.assign(clock, { ctx })
+    }
+    test.each([
+      { desc: `slow canvas holds`, paint_ms: 20, moves: [10, 20, 30], paints: 0, shift: 30 },
+      { desc: `fast canvas repaints`, paint_ms: 10, moves: [10, 20, 30], paints: 3, shift: 0 },
+      {
+        desc: `slow batch builds hold a fast canvas`,
+        paint_ms: 10,
+        build_ms: 10,
+        moves: [10, 20, 30],
+        paints: 0,
+        shift: 30,
+      },
+      {
+        desc: `slow canvas re-anchors past 80 px`,
+        paint_ms: 20,
+        moves: [10, 90],
+        paints: 1,
+        shift: 0,
+      },
+      {
+        desc: `slower canvas reaches farther`,
+        paint_ms: 50,
+        moves: [10, 90],
+        paints: 0,
+        shift: 90,
+      },
+      {
+        desc: `y and y2 markers repaint`,
+        paint_ms: 20,
+        moves: [10, 20, 30],
+        paints: 3,
+        shift: 0,
+        y2: true,
+      },
+    ])(
+      `mid-pan canvas markers: $desc`,
+      async ({ paint_ms, build_ms, moves, paints, shift, y2 }) => {
+        const clock = paint_clock(paint_ms, build_ms)
+        const plot = await mount_canvas(
+          y2 ? { series: [dense, { ...dense, y_axis: `y2` as const }] } : {},
+        )
+        const clip = clip_rect(plot)
+        const send = (type: string, [delta_x, delta_y]: Vec2, buttons = 1) =>
+          fire(
+            plot_svg(plot),
+            pointer(`pointer${type}`, {
+              shiftKey: true,
+              buttons,
+              clientX: clip.x + clip.width / 2 + delta_x,
+              clientY: clip.y + clip.height / 2 + delta_y,
+            }),
+          )
+        const canvas_object = () => query(plot, `foreignObject`)
+        const clip_path = () => canvas_object().parentElement?.getAttribute(`clip-path`)
+        const slow = paint_ms + (build_ms ?? 0) > 16 && !y2
+        // unshifted, a slow canvas shows only the plot of its overscanned bitmap
+        const expect_rest_clip = () => {
+          if (slow) expect(clip_path()).toMatch(/^url\(#plot-area-clip-.+-overscan\)$/)
+          else expect(clip_path()).toBeNull()
+        }
+        await send(`down`, [0, 0])
+        const before = clock.paints
+        for (const delta_x of moves) await send(`move`, [delta_x, 5])
+        await flush_render()
+        expect(clock.paints - before).toBe(paints)
+        if (shift) {
+          const offset = translate_of(canvas_object())
+          expect([offset.x, offset.y].map((px) => Math.round(px * 1e9) / 1e9)).toEqual([
+            shift,
+            5,
+          ])
+          expect(clip_path()).toMatch(/^url\(#plot-area-clip-/)
+        } else {
+          expect(canvas_object().getAttribute(`transform`)).toBeNull()
+          expect_rest_clip()
+        }
+        await send(`up`, [moves.at(-1) ?? 0, 5], 0)
+        await flush_render()
+        expect(canvas_object().getAttribute(`transform`)).toBeNull()
+        expect_rest_clip()
+        // overscan of 4 px per ms a repaint costs on each side, so off-view points are painted
+        const reach = slow ? 4 * (paint_ms + (build_ms ?? 0)) : 0
+        expect(Number(canvas_object().getAttribute(`x`))).toBeCloseTo(-reach, 6)
+        if (shift) expect(clock.paints - before).toBe(1) // repainted on release
+      },
+    )
+
+    // A paint found slow repaints once with the points within reach past the view: x 10-20 of
+    // 0-39 in view, 80 px of reach adds those up to ~2 units past either end
+    test(`slow canvas markers repaint once with overscan`, async () => {
+      const clock = paint_clock(20)
+      const arc = vi.mocked(clock.ctx.arc)
+      // microtasks only, no animation frame: a macrotask could run the deferred rebuild first
+      const plot = await mount_sized(
+        ScatterPlot,
+        { series: [dense], marker_renderer: `canvas`, x_axis: { range: [10, 20] } },
+        { selector: `.scatter` },
+      )
+      await flush_render()
+      // in a task of its own: inside the mount's, it doubled what mounting the chart cost
+      expect([clock.paints, query(plot, `foreignObject`).getAttribute(`x`)]).toEqual([1, `0`])
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      await flush_render()
+      expect(clock.paints).toBe(2)
+      const in_view = 11
+      const overscanned = arc.mock.calls.length - in_view
+      expect(overscanned).toBeGreaterThan(in_view)
+      expect(overscanned).toBeLessThan(dense.x.length)
+      expect(query(plot, `foreignObject`).getAttribute(`x`)).toBe(`-80`)
+    })
+
+    // A ctrl+wheel zoom scales the held bitmap about the pointer until the wheel idles (150
+    // ms), then repaints once; a zoom past 2x re-anchors at once
+    test.each([
+      { desc: `scales the bitmap`, notches: [-20, -20], paints: 0 },
+      { desc: `re-anchors past 2x`, notches: [-20, -60, -60], paints: 1 },
+    ])(`ctrl+wheel zoom on slow canvas markers $desc`, async ({ notches, paints }) => {
+      vi.useFakeTimers({ toFake: [`setTimeout`, `clearTimeout`] })
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
+      const clock = paint_clock(20)
+      const plot = await mount_canvas()
+      const clip = clip_rect(plot)
+      const before = clock.paints
+      for (const deltaY of notches) {
+        // happy-dom drops client coords from a WheelEvent's init
+        const wheel = new WheelEvent(`wheel`, { deltaY, bubbles: true, cancelable: true })
+        Object.assign(wheel, {
+          ctrlKey: true,
+          clientX: clip.x + clip.width / 3,
+          clientY: clip.y + clip.height / 2,
+        })
+        await fire(plot_svg(plot), wheel)
+      }
+      await flush_render()
+      expect(clock.paints - before).toBe(paints)
+      const transform = query(plot, `foreignObject`).getAttribute(`transform`) ?? ``
+      if (!paints) {
+        const [scale_x, , , scale_y] =
+          /^matrix\((?<args>.+)\)$/.exec(transform)?.groups?.args.split(` `).map(Number) ?? []
+        expect(scale_x).toBeCloseTo(Math.exp(0.4), 9) // zoomed in 2 notches of 0.2
+        expect(scale_y).toBeCloseTo(Math.exp(0.4), 9)
+      }
+      vi.advanceTimersByTime(200)
+      await flush_render()
+      expect(query(plot, `foreignObject`).getAttribute(`transform`)).toBeNull()
+      expect(clock.paints - before).toBe(paints + 1)
     })
 
     test(`skips canvas markers when points are hidden`, async () => {
@@ -2293,14 +2692,31 @@ describe(`ScatterPlot`, () => {
   })
 
   // an integer-format axis zoomed below one unit has no integer to label: decimal ticks, not
-  // an empty axis or repeated `0`s; compact labels that would collide gain precision
+  // an empty axis or repeated `0`s; compact labels that would collide gain precision. Integer
+  // data on a small span tick by whole units instead of fractional steps between them.
   // oxfmt-ignore
   test.each<[string, number[], AxisConfig, string[]]>([
     [`integer format without an integer in range`, [0.2, 0.8], { format: `d`, range: [0.2, 0.8], ticks: 4 }, [`0.2`, `0.4`, `0.6`, `0.8`]],
     [`compact labels that would collide`, [-1539, -1537], { ticks: [-1539, -1538, -1537] }, [`−1539`, `−1538`, `−1537`]],
+    [`integer data`, [0, 2], {}, [`0`, `1`, `2`]],
+    [`fractional data`, [0, 1.5], {}, [`0`, `0.5`, `1`, `1.5`]],
+    [`integer data with a caller step`, [0, 2], { ticks: -0.5 }, [`0`, `0.5`, `1`, `1.5`, `2`]],
+    [`integer data opted out`, [0, 2], { integer: false }, [`0`, `0.5`, `1`, `1.5`, `2`]],
+    [`fractional data forced to integers`, [0, 1.5], { integer: true }, [`0`, `1`]],
   ])(`y tick labels for %s`, async (_desc, y, y_axis, expected) => {
     const plot = await mount_sized_scatter_plot({ series: [{ x: [0, 1], y }], y_axis })
     expect(axis_tick_labels(plot, `y`)).toEqual(expected)
+  })
+
+  // integer x (sample indices, epochs) over a short span, alone or with a fractional series
+  // oxfmt-ignore
+  test.each<[string, ComponentProps<typeof ScatterPlot>[`series`], string[]]>([
+    [`sample indices`, [{ x: [0, 1, 2, 3], y: [0.1, 0.4, 0.2, 0.3] }], [`0`, `1`, `2`, `3`]],
+    [`epochs across two series`, [{ x: [1, 2], y: [1, 2] }, { x: [3, 4], y: [2, 1] }], [`1`, `2`, `3`, `4`]],
+    [`a fractional series beside integers`, [{ x: [0, 1], y: [1, 2] }, { x: [1.5], y: [1] }], [`0`, `0.5`, `1`, `1.5`]],
+  ])(`x tick labels for %s`, async (_desc, series, expected) => {
+    const plot = await mount_sized_scatter_plot({ series })
+    expect(axis_tick_labels(plot, `x`)).toEqual(expected)
   })
 
   const color_series = [{ x: [1, 2, 3], y: [10, 20, 30], color_values: [100, 200, 300] }]

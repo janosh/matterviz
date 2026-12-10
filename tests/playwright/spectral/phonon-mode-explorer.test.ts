@@ -154,7 +154,7 @@ test.describe(`PhononModeExplorer`, () => {
     await expect(explorer.locator(`.effect-ring.selected`)).toHaveCount(1)
 
     await step_input.fill(`1`)
-    await explorer.locator(`button[title^="Next step"]`).click()
+    await explorer.getByRole(`button`, { name: `Next step`, exact: true }).click()
     await expect(step_input).toHaveValue(`2`)
 
     const selected_extxyz = await download_extxyz(page, explorer)

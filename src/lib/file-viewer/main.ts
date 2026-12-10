@@ -4,6 +4,8 @@
 
 // oxlint-disable-next-line eslint-plugin-import/no-unassigned-import -- side-effect only
 import '#lib/app.css'
+// oxlint-disable-next-line eslint-plugin-import/no-unassigned-import -- side-effect only
+import './vscode-theme.css'
 import { host } from '#lib/host.ts'
 import { legend_mode_to_prop } from '#lib/plot/core/utils/series-visibility.ts'
 import {
@@ -11,7 +13,7 @@ import {
   build_structure_props_from_settings as structure_props,
 } from '#lib/settings.ts'
 import type { DefaultSettings } from '#lib/settings.ts'
-import type { DownloadData } from 'svelte-widgets/browser'
+import { set_download_handler, type DownloadData } from 'svelte-widgets/browser'
 import { set_moyo_wasm_source } from '#lib/symmetry/index.ts'
 import { apply_theme_to_dom, is_valid_theme_name } from '#lib/theme/index.ts'
 import type { TrajectoryController, TrajHandlerData } from '#lib/trajectory/index.ts'
@@ -22,6 +24,7 @@ import TrajectoryWithDos from './TrajectoryWithDos.svelte'
 import { create_prepare_pool } from '#lib/trajectory/prepare-pool.ts'
 import { AlertCircle } from 'svelte-widgets/icons'
 import { can_create_worker } from 'svelte-widgets/worker-client'
+import { tooltip } from 'svelte-widgets/attachments'
 import {
   get_vscode_api,
   host_prepare_transfers,
@@ -219,9 +222,10 @@ const post_to_host = (command: `info` | `error`, text: string): void => {
   vscode_api?.postMessage({ command, text })
 }
 
-// Route `download` (from svelte-widgets/browser, which checks for this global override) through the host's save dialog
-export const setup_vscode_download = (): void => {
-  if (!vscode_api) return
+// Route svelte-widgets' `download` (and every downloads export) through the host's save dialog;
+// returns the disposer that restores browser downloads
+export const setup_vscode_download = (): (() => void) | undefined => {
+  if (!vscode_api) return undefined
   const download = (data: DownloadData, filename: string): void => {
     if (!filename?.trim()) {
       console.error(`Invalid filename provided to download`)
@@ -245,7 +249,7 @@ export const setup_vscode_download = (): void => {
       post_to_host(`error`, `Download failed: ${error}`)
     }
   }
-  Object.assign(globalThis, { download })
+  return set_download_handler(download)
 }
 
 // Runs behind mounted trajectory displays: a worker-served run holds a worker and a port, a
@@ -376,7 +380,7 @@ const process_file_change = (message: FileChangeMessage): void => {
         await unmount_current_app()
         if (!is_current(gen) || !container) return
         container.innerHTML = `
-          <div style="padding: 2rem; text-align: center; color: var(--vscode-errorForeground);">
+          <div style="padding: 2rem; text-align: center; color: var(--error-color);">
             <h2>File Deleted</h2>
             <p>The file "${escape_html(message.file_path)}" has been deleted.</p>
           </div>
@@ -418,18 +422,15 @@ const create_error_display = (
 ): void => {
   // Only a parser that read the file and rejected it earns the format list
   const rejected = error instanceof MaterialOpenError && error.stage === `parse`
-  const error_color = `var(--error-color, var(--vscode-errorForeground, #f85149))`
-  // Fall back to MatterViz theme tokens (not VS Code dark hex): non-VS Code hosts apply
-  // --page-bg/--text-color and leave --vscode-* unset.
   container.innerHTML = `
     <div style="padding: 20px; text-align: center;
-                background: var(--vscode-editor-background, var(--page-bg, Canvas));
-                color: var(--vscode-editor-foreground, var(--text-color, CanvasText));
+                background: var(--page-bg);
+                color: var(--text-color);
                 height: 100%;
                 display: flex; flex-direction: column; justify-content: center; align-items: center;">
       <svg viewBox="${AlertCircle.viewBox}" width="48" height="48" aria-hidden="true"
-           style="margin-bottom: 16px; color: ${error_color};"><path fill="currentColor" d="${AlertCircle.d}"/></svg>
-      <h2 style="margin: 0 0 15px 0; color: ${error_color};">Failed to ${rejected ? `Parse` : `Open`} File</h2>
+           style="margin-bottom: 16px; color: var(--error-color);"><path fill="currentColor" d="${AlertCircle.d}"/></svg>
+      <h2 style="margin: 0 0 15px 0; color: var(--error-color);">Failed to ${rejected ? `Parse` : `Open`} File</h2>
       <div style="background: color-mix(in srgb, currentColor 8%, transparent); padding: 20px; border-radius: 8px; max-width: 600px;">
         <p style="margin: 0 0 10px 0;"><strong>File:</strong> ${escape_html(filename)}</p>
         <p style="margin: 0 0 10px 0;"><strong>Error:</strong> ${escape_html(error.message)}</p>
@@ -446,15 +447,15 @@ export const create_display = (
   display_options?: DisplayOptions,
 ): MatterVizApp => {
   const { filename } = result
-  // Prefer VS Code tokens when present, else MatterViz theme vars so non-VS Code hosts
-  // follow their light/dark theme.
+  // MatterViz theme tokens, onto which each host maps its own palette (VS Code's vscode-theme.css,
+  // JupyterLab's index.css)
   Object.assign(container.style, {
     width: `100%`,
     height: `100%`,
     position: `absolute`,
     inset: `0`,
-    background: `var(--vscode-editor-background, var(--page-bg, var(--surface-bg, Canvas)))`,
-    color: `var(--vscode-editor-foreground, var(--text-color, CanvasText))`,
+    background: `var(--page-bg)`,
+    color: `var(--text-color)`,
     overflow: `hidden`,
   })
   container.innerHTML = ``
@@ -595,7 +596,6 @@ const trajectory_props = (defaults: DefaultSettings) => {
     },
     histogram_props: {
       display: plot.display,
-      bins: histogram.bin_count,
       normalize: histogram.normalize,
       mode: histogram.mode,
       bar: histogram.bar,
@@ -670,7 +670,15 @@ async function cleanup_matterviz(): Promise<void> {
   await unmount_current_app()
 }
 
+// titled icons and controls get the styled tooltip, not the browser's slow native one, once
+// per webview document
+let tooltips_attached = false
+
 globalThis.initializeMatterViz = async (): Promise<MatterVizApp | null> => {
+  if (!tooltips_attached) {
+    tooltip({ delegate: `[title]` })(document.body)
+    tooltips_attached = true
+  }
   if (!globalThis.matterviz_data) {
     console.warn(`No matterviz_data found on window`)
     return null

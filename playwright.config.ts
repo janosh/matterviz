@@ -25,7 +25,12 @@ export default {
     // 3D failures on CI's software renderer say nothing as a bare log line. First retry only:
     // recording costs time on an already saturated box.
     trace: `on-first-retry`,
-    launchOptions: { args: CHROMIUM_GPU_ARGS }, // shared with the agent CLIs' browser
+    // CHROMIUM_GPU_ARGS: shared with the agent CLIs' browser. --hide-scrollbars: Playwright
+    // passes it to headless browsers only, so CI's headed ones (under Xvfb) drew a classic 15px
+    // scrollbar, which shifts centered content by half a pixel and failed tests only there.
+    // Hiding it in CI, not showing it locally (that takes --disable-features=OverlayScrollbar,
+    // which replaces Playwright's own --disable-features), gives one layout everywhere.
+    launchOptions: { args: [...CHROMIUM_GPU_ARGS, `--hide-scrollbars`] },
   },
   // Software GPU browsers compete for a runner's CPU and memory. Keep each CI shard serial;
   // the shards still run in parallel on separate runners.

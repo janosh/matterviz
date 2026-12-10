@@ -9,6 +9,7 @@ import { SvelteMap } from 'svelte/reactivity'
 import { point_in_rect, rects_overlap } from '#lib/plot/core/layout.ts'
 import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
 import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
+import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   clip_rect,
@@ -27,6 +28,8 @@ import {
   svg_mark_driver,
   with_measured_text,
 } from '../setup.ts'
+import { structure_spacegroup } from '#lib/symmetry/structure-spacegroups.svelte.ts'
+import { init_moyo_for_tests, make_rocksalt } from '../test-fixtures.ts'
 
 const basic: BarSeries = {
   x: [1, 2, 3, 4, 5],
@@ -117,13 +120,93 @@ describe(`BarPlot`, () => {
       [...plot.querySelectorAll(`.bar-series path[role="button"]`)].map((bar) =>
         bar.getAttribute(`aria-label`),
       )
-    // symbols and numeric keys merge, unparsable keys and zero counts add no bars
+    // symbols and numeric keys merge, unparsable keys and zero counts add no bars, and the
+    // unparsable ones are named rather than dropped silently
     const plot = await mount_sized(
       SpacegroupBarPlot,
-      { data: { 225: 3, 'Fm-3m': 2, 2: 4, 999: 7, 62: 0 } },
+      { data: { 225: 3, 'Fm-3m': 2, 2: 4, 999: 7, '62.5': 1, 62: 0 } },
       { selector: `.bar-plot` },
     )
     expect(bar_labels(plot)).toEqual([`bar 1 of triclinic: 4`, `bar 1 of cubic: 5`])
+    expect(document.querySelector(`.status-message.error`)?.textContent).toContain(
+      `Unrecognized space groups: "999", "62.5"`,
+    )
+  })
+
+  // Space groups of `structures` come from moyo in the browser, counted with `data` once all
+  // land (aria-busy until then, so static exports wait); structures moyo can't take are named
+  test(`space-group bars count structures analyzed in the browser`, async () => {
+    await init_moyo_for_tests()
+    const slab = make_rocksalt()
+    slab.lattice = { ...slab.lattice, pbc: [true, true, false] }
+    const plot = await mount_sized(
+      SpacegroupBarPlot,
+      {
+        data: [225, 2],
+        structures: { NaCl: make_rocksalt(), CsCl: make_rocksalt(4.1, `Cs`, `Cl`), slab },
+      },
+      { selector: `.bar-plot` },
+    )
+    const root = plot.parentElement
+    expect(root?.getAttribute(`aria-busy`)).toBe(`true`)
+    await vi.waitFor(() => expect(root?.getAttribute(`aria-busy`)).toBe(`false`))
+    await tick()
+    expect(
+      [...plot.querySelectorAll(`.bar-series path[role="button"]`)].map((bar) =>
+        bar.getAttribute(`aria-label`),
+      ),
+    ).toEqual([`bar 1 of triclinic: 1`, `bar 1 of cubic: 3`])
+    expect(query(document.body, `.status-message.error`).textContent).toContain(
+      `slab: space groups need a structure periodic along a, b and c`,
+    )
+  })
+
+  // one analysis per structure object, shared across plots; a failure is retried
+  test(`structure_spacegroup caches numbers, not failures`, async () => {
+    await init_moyo_for_tests()
+    const nacl = make_rocksalt()
+    expect(structure_spacegroup(nacl)).toBe(structure_spacegroup(nacl))
+    expect(await structure_spacegroup(nacl)).toBe(225)
+    const slab = make_rocksalt()
+    slab.lattice = { ...slab.lattice, pbc: [true, true, false] }
+    const failed = structure_spacegroup(slab)
+    await expect(failed).rejects.toThrow(`periodic along a, b and c`)
+    expect(structure_spacegroup(slab)).not.toBe(failed)
+    await expect(structure_spacegroup(slab)).rejects.toThrow(`periodic along a, b and c`)
+    // aborting drops the analysis only once no caller waits on it any more
+    const [kcl, rbcl] = [make_rocksalt(6.3, `K`), make_rocksalt(6.6, `Rb`)]
+    const [first, second] = [new AbortController(), new AbortController()]
+    const shared = structure_spacegroup(kcl, first.signal)
+    const kept = structure_spacegroup(kcl)
+    first.abort()
+    expect(await kept).toBe(225)
+    expect(await shared).toBe(225)
+    const dropped = structure_spacegroup(rbcl, second.signal)
+    second.abort()
+    await expect(dropped).rejects.toThrow(`aborted`)
+    expect(await structure_spacegroup(rbcl)).toBe(225) // started anew
+    // a caller aborted before it asks takes no share, so a later abort still drops the work
+    const cscl = make_rocksalt(6.9, `Cs`)
+    await expect(structure_spacegroup(cscl, AbortSignal.abort())).rejects.toThrow(`aborted`)
+    const late = new AbortController()
+    const late_dropped = structure_spacegroup(cscl, late.signal)
+    late.abort()
+    await expect(late_dropped).rejects.toThrow(`aborted`)
+    // a lattice without pbc (old pymatgen JSON) is named, not a TypeError
+    const no_pbc = make_rocksalt()
+    no_pbc.lattice = { ...no_pbc.lattice, pbc: undefined as never }
+    await expect(structure_spacegroup(no_pbc)).rejects.toThrow(`lattice.pbc must be a`)
+  })
+
+  test(`space-group notices list the first five unparsable spellings`, async () => {
+    await mount_sized(
+      SpacegroupBarPlot,
+      { data: [`a`, `b`, `c`, `d`, `e`, `f`, `g`, `a`, 225] },
+      { selector: `.bar-plot` },
+    )
+    expect(query(document.body, `.status-message.error`).textContent?.trim()).toBe(
+      `Unrecognized space groups: "a", "b", "c", "d", "e" and 2 more`,
+    )
   })
 
   test.each([-1, 1.5, Number.NaN])(`space-group count %s throws`, async (count) => {
@@ -496,6 +579,52 @@ describe(`BarPlot`, () => {
     expect(lines[0].getAttribute(`${axis}1`)).toBe(lines[0].getAttribute(`${axis}2`))
   })
 
+  // integer positions (sample indices) tick by whole units on whichever axis holds them, not by
+  // fractional steps between bars; a zero line across them only shows where positions run both
+  // sides of zero (signed x), not at the first bar. A tick count still rounds onto integers;
+  // caller positions and steps win.
+  const heights = [4.2, 5.1, 4.8]
+  // oxfmt-ignore
+  test.each<[string, Partial<ComponentProps<typeof BarPlot>>, `x` | `x2` | `y`, string[], number]>([
+    [`sample indices`, { series: [{ x: [0, 1, 2], y: heights }] }, `x`, [`0`, `1`, `2`], 1],
+    // past a few slots, the generated integer ticks (d3's step 1 here) label the gaps too
+    [`sparse integers`, { series: [{ x: [0, 5, 10], y: heights }] }, `x`, [`0`, `1`, `2`, `3`, `4`, `5`, `6`, `7`, `8`, `9`, `10`], 1],
+    [`signed integers`, { series: [{ x: [-1, 0, 1], y: heights }] }, `x`, [`−1`, `0`, `1`], 2],
+    [`fractional positions keep fractional ticks`, { series: [{ x: [0, 0.5, 1], y: heights }] }, `x`, [`−0.2`, `0`, `0.2`, `0.4`, `0.6`, `0.8`, `1`, `1.2`], 1],
+    [`caller tick array wins`, { series: [{ x: [0, 1, 2], y: heights }], x_axis: { ticks: [0, 2] } }, `x`, [`0`, `2`], 1],
+    [`caller tick count rounds onto integers`, { series: [{ x: [0, 1, 2], y: heights }], x_axis: { ticks: 20 } }, `x`, [`0`, `1`, `2`], 1],
+    [`caller tick step wins`, { series: [{ x: [0, 1, 2], y: heights }], x_axis: { ticks: -0.5 } }, `x`, [`0`, `0.5`, `1`, `1.5`, `2`], 1],
+    [`horizontal bars`, { series: [{ x: [0, 1, 2], y: heights }], orientation: `horizontal` }, `y`, [`0`, `1`, `2`], 1],
+    [`grouped bars on x2`, { series: [{ x: [0, 1, 2], y: heights }, { x: [0, 1, 2], y: [1, 2, 3], x_axis: `x2` }], mode: `grouped` }, `x2`, [`0`, `1`, `2`], 1],
+    [`stacked bars on x2`, { series: [{ x: [0, 1, 2], y: heights, x_axis: `x2` }, { x: [0, 1, 2], y: [1, 2, 3], x_axis: `x2` }], mode: `stacked` }, `x2`, [`0`, `1`, `2`], 1],
+  ])(`numeric bar positions: %s`, async (_name, props, axis, labels, n_zero_lines) => {
+    const plot = await mount_sized_bar_plot(props)
+    const tick_labels = [...plot.querySelectorAll(`g.${axis}-axis g.tick text`)].map((node) =>
+      node.textContent?.trim(),
+    )
+    expect(tick_labels).toEqual(labels)
+    expect(plot.querySelectorAll(`.zero-line`)).toHaveLength(n_zero_lines)
+  })
+
+  // integer bar heights (counts) tick the value axis by whole units too
+  test.each([
+    [`vertical`, `y`, [1, 2, 1], [`0`, `1`, `2`]],
+    [`horizontal`, `x`, [1, 2, 1], [`0`, `1`, `2`]],
+    [`vertical`, `y`, [0.5, 1, 1.5], [`0`, `0.2`, `0.4`, `0.6`, `0.8`, `1`, `1.2`, `1.4`]],
+  ] as const)(
+    `%s value axis %s over heights %j`,
+    async (orientation, axis, coord_y, labels) => {
+      const plot = await mount_sized_bar_plot({
+        series: [{ x: [0, 1, 2], y: [...coord_y] }],
+        orientation,
+      })
+      const tick_labels = [...plot.querySelectorAll(`g.${axis}-axis g.tick text`)].map(
+        (node) => node.textContent?.trim(),
+      )
+      expect(tick_labels).toEqual(labels)
+    },
+  )
+
   test.each([`vertical`, `horizontal`] as const)(
     `rounds corners on the free end of %s bars`,
     async (orientation) => {
@@ -780,10 +909,7 @@ describe(`BarPlot`, () => {
     [`csv only + on_export`, { export_formats: [`csv`] as const }, [`CSV`]],
   ])(`CSV export lists the caller's visible series (%s)`, async (desc, props, offered) => {
     const save = vi.fn()
-    vi.stubGlobal(`download`, save) // the global hook download() defers to
-    onTestFinished(() => {
-      vi.unstubAllGlobals()
-    })
+    onTestFinished(set_download_handler(save))
     const on_export = desc === `default` ? undefined : vi.fn()
     const plot = await mount_sized_bar_plot({
       series: [

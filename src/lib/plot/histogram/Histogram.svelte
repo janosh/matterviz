@@ -11,7 +11,11 @@
   import PlotAxes from '#lib/plot/core/components/PlotAxes.svelte'
   import PlotLegendLayer from '#lib/plot/core/components/PlotLegendLayer.svelte'
   import ReferenceLinesLayer from '#lib/plot/core/components/ReferenceLinesLayer.svelte'
-  import { type MarginalSeriesInput, normalize_marginals } from '#lib/plot/core/marginals.ts'
+  import {
+    type MarginalSeriesInput,
+    normalize_marginals,
+    tooltip_inherited,
+  } from '#lib/plot/core/marginals.ts'
   import { AXIS_DEFAULTS, X2_AXIS_DEFAULTS } from '#lib/plot/core/axis-utils.ts'
   import {
     create_cartesian_frame,
@@ -29,23 +33,31 @@
     accumulate_extent,
     create_axis_scales,
     empty_extent,
+    integer_valued,
     nice_range_from_extent,
   } from '#lib/plot/core/scales.ts'
-  import type {
-    AxisConfig,
-    BasePlotProps,
-    CartesianPlotProps,
-    PlotConfig,
+  import {
+    type AxisConfig,
+    type BasePlotProps,
+    type CartesianPlotProps,
+    type PlotConfig,
+    get_scale_type_name,
   } from '#lib/plot/core/types.ts'
   import {
     type BinnedSeries,
     type HistogramBin,
+    type HistogramBins,
     type HistogramNormalize,
     type HistogramSeries,
+    type SampledHistogramSeries,
     bin_transform,
+    coarsen_edges,
     compute_count_range,
     compute_histogram_bins,
     compute_histogram_counts,
+    auto_bin_count,
+    divisors,
+    sample_prebinned,
     histogram_series_color,
     log_safe_range,
   } from '#lib/plot/histogram/histogram.ts'
@@ -74,7 +86,7 @@
     range_padding = 0,
     padding = {},
     title,
-    bins = $bindable(DEFAULTS.histogram.bin_count),
+    bins = $bindable(),
     normalize = $bindable(DEFAULTS.histogram.normalize),
     // explicit type arg keeps `undefined` (auto) in the prop type - a bare fallback
     // would collapse it to plain boolean
@@ -113,10 +125,15 @@
   }: Omit<HTMLAttributes<HTMLDivElement>, `title` | `children`> &
     BasePlotProps &
     CartesianPlotProps<HistogramHandlerProps> & {
-      // Distributions to bin, each a list of sample `values` with optional weights, label and color
+      // Distributions to bin, each sample `values` with optional weights, or pre-binned
+      // `edges` + `counts` (all series alike), plus label and color
       series: readonly HistogramSeries[]
-      // Number of equal-width bins over the x domain (geometric on a log axis)
-      bins?: number
+      // Number of equal-width bins over the x domain (geometric on a log axis), or explicit
+      // ascending bin edges, which also set the x range unless an axis range pins it. Unset (or
+      // null) picks NumPy's 'auto' count over all series, hidden ones included, so toggling a
+      // series keeps the bin count. Pre-binned series take a count, snapped to the nearest
+      // divisor of theirs (merging whole bins), and show their own bins when unset.
+      bins?: HistogramBins | null
       // Bar height scaling: raw `count`, `probability` per bin or `density` (bars integrate to 1)
       normalize?: HistogramNormalize
       // Bar fill, opacity and outline overrides; `color` fills only a lone series without its own color
@@ -141,7 +158,10 @@
     } = $props()
   const uid = $props.id()
 
-  const legend_vis = create_legend_visibility<HistogramSeries>(
+  // Pre-binned input becomes weighted bin centers here, so only `resolved_bins` knows about it
+  const prebinned = $derived(sample_prebinned(series_in))
+  const fine_edges = $derived(prebinned.fine_edges)
+  const legend_vis = create_legend_visibility<SampledHistogramSeries>(
     () => series,
     () => hidden_series,
     (next) => {
@@ -149,7 +169,7 @@
       on_hidden_series_change?.(next)
     },
   )
-  let series: HistogramSeries[] = $derived(legend_vis.resolve(series_in))
+  let series: SampledHistogramSeries[] = $derived(legend_vis.resolve(prebinned.series))
 
   // Merge defaults without writing into the caller's bound state. No default tick format:
   // PlotAxis' format_num uses plain decimals below 1 (0.2 must not render as 200m)
@@ -161,9 +181,15 @@
     label: `Value`,
     ...x2_axis,
   })
-  // Weighted counts can be fractional ($derived.by: the entries are declared further down)
+  // Weighted counts can be fractional; integer weights (pre-binned counts) keep exact integer
+  // labels ($derived.by: the entries are declared further down)
   const count_format = $derived.by(() =>
-    selected_series_entries.some(({ series_data }) => series_data.weights) ? undefined : `d`,
+    selected_series_entries.every(
+      ({ series_data: { weights } }) =>
+        !weights || Array.prototype.every.call(weights, Number.isInteger),
+    )
+      ? `d`
+      : undefined,
   )
   // Normalized bars are fractions, so only raw counts default to integer tick labels
   const value_axis_defaults = $derived(
@@ -203,18 +229,69 @@
     const x1_extent = empty_extent()
     const x2_extent = empty_extent()
     let has_y2_points = false
+    const columns: Record<`x` | `x2`, ArrayLike<number>[]> = { x: [], x2: [] }
     for (const { series_data: srs } of selected_series_entries) {
       const extent = srs.x_axis === `x2` ? x2_extent : x1_extent
       const previous_count = extent.n_finite
       accumulate_extent(extent, srs.values, srs.weights)
       has_y2_points ||= srs.y_axis === `y2` && extent.n_finite > previous_count
+      columns[srs.x_axis === `x2` ? `x2` : `x`].push(srs.values)
     }
-    return { x1_extent, x2_extent, has_y2_points }
+    return { x1_extent, x2_extent, has_y2_points, columns }
   })
   let has_x2_points = $derived(axis_data.x2_extent.n_finite > 0)
   let has_y2_points = $derived(axis_data.has_y2_points)
+  // Axes whose data are integers tick by whole units: x over integer samples (pre-binned:
+  // integer bin centers or edges) and raw counts of unweighted or integer-weighted samples.
+  // Density and probability values are fractions, so those value axes keep fractional steps.
+  const integer_axes = $derived.by(() => {
+    const integer_counts = normalize === `count` && count_format === `d`
+    return {
+      x:
+        integer_valued(axis_data.columns.x) ||
+        (fine_edges !== null && integer_valued([fine_edges])),
+      x2: integer_valued(axis_data.columns.x2),
+      y: integer_counts,
+      y2: integer_counts,
+    }
+  })
 
   // === Binning ===
+  // A log x axis has no place for edges at or below 0 (its range would collapse onto the last
+  // edge), so their bins drop like the samples there do. With no positive bin left, a count
+  // bins the (equally dropped) samples instead.
+  const log_safe_edges = (edges: readonly number[]): HistogramBins => {
+    if (get_scale_type_name(final_x_axis.scale_type) !== `log` || edges[0] > 0) return edges
+    const positive = edges.filter((edge) => edge > 0)
+    return positive.length > 1 ? positive : edges.length - 1
+  }
+  const resolved_bins = $derived.by(() => {
+    if (fine_edges) {
+      // arbitrary edges would split pre-binned bins, whose counts can't be divided
+      if (bins != null && typeof bins !== `number`) {
+        throw new Error(`pre-binned series take a bin count, not edges, to coarsen to`)
+      }
+      return log_safe_edges(bins == null ? fine_edges : coarsen_edges(fine_edges, bins))
+    }
+    if (bins != null) return typeof bins === `number` ? bins : log_safe_edges(bins)
+    return rule_bin_count
+  })
+  // Apart, on the scale types and ranges alone, so other axis edits (a label) don't re-pool
+  // every value (~30 ms per 1M)
+  const x_bin_scale = $derived(final_x_axis.scale_type)
+  const x_bin_range = $derived(final_x_axis.range)
+  const x2_bin_scale = $derived(final_x2_axis.scale_type)
+  const x2_bin_range = $derived(final_x2_axis.range)
+  // A primary and a secondary x axis bin different quantities, so each gets its own auto count
+  // and the finer of the two bins both (compute_histogram_counts takes a single count)
+  const rule_bin_count = $derived.by(() => {
+    const columns_on = (axis: `x` | `x2`) =>
+      series.filter((srs) => (srs.x_axis ?? `x`) === axis).map((srs) => srs.values)
+    return Math.max(
+      auto_bin_count(columns_on(`x`), { scale_type: x_bin_scale, range: x_bin_range }),
+      auto_bin_count(columns_on(`x2`), { scale_type: x2_bin_scale, range: x2_bin_range }),
+    )
+  })
   // Pad-independent (no pixel scales) so the legend obstacle field and the count ranges reuse it
   const count_over = (x_domain: Vec2, x2_domain: Vec2) =>
     compute_histogram_counts(selected_series_entries, {
@@ -222,7 +299,7 @@
       x2_domain,
       x_scale_type: final_x_axis.scale_type,
       x2_scale_type: final_x2_axis.scale_type,
-      bins,
+      bins: resolved_bins,
     })
   // Every view normalizes by the auto-domain totals, so zooming into a tail keeps its density
   const display_bins = (counted: ReturnType<typeof count_over>) =>
@@ -240,14 +317,22 @@
     return { y: range_for(final_y_axis, `y`), y2: range_for(final_y2_axis, `y2`) }
   }
 
+  const bin_count = $derived(
+    typeof resolved_bins === `number` ? resolved_bins : resolved_bins.length - 1,
+  )
   const auto_x_ranges = $derived.by(() => {
+    // explicit edges span the x range exactly, like np.histogram's
+    const edge_extent =
+      typeof resolved_bins === `number`
+        ? null
+        : accumulate_extent(empty_extent(), [resolved_bins[0], resolved_bins.at(-1) ?? NaN])
     const nice_for = (extent: typeof axis_data.x1_extent, axis: AxisConfig) =>
       nice_range_from_extent(
-        extent,
+        edge_extent ?? extent,
         axis.range ?? [null, null],
         axis.scale_type ?? `linear`,
-        range_padding,
-        { nice: axis.nice },
+        edge_extent ? 0 : range_padding,
+        { nice: edge_extent ? false : axis.nice },
       )
     return {
       x: nice_for(axis_data.x1_extent, final_x_axis),
@@ -280,10 +365,17 @@
     resolve_legend_visibility(show_legend, legend, series.length),
   )
 
-  // Pass the histogram's `bins` as the marginal's histogram bin count (not strip thickness)
-  // so a histogram marginal inherits the main binning; CDF marginals ignore it.
+  // Histogram strips on the x sides inherit the bars' binning (count or edges); CDFs ignore it
   const resolved_marginals = $derived(
-    normalize_marginals(marginals, { top: { type: `cdf`, bins } }, tooltip === false),
+    normalize_marginals(
+      marginals,
+      { top: { type: `cdf` } },
+      // x bins mean nothing to a left or right strip, which bins y
+      (side) => ({
+        ...tooltip_inherited(tooltip),
+        ...((side === `top` || side === `bottom`) && { bins: resolved_bins }),
+      }),
+    ),
   )
 
   const frame = create_cartesian_frame({
@@ -300,6 +392,7 @@
       y2: { range: log_safe_range(final_y2_axis), scale_type: final_y2_axis.scale_type },
     }),
     range_sync: `per-axis`,
+    integer_axes: () => integer_axes,
     has_x2: () => has_x2_points,
     has_y2: () => has_y2_points,
     padding: () => padding,
@@ -520,7 +613,7 @@
 </script>
 
 <CartesianFrame
-  empty={!series_in.some((srs) => srs.values.length)}
+  empty={!series.some((srs) => srs.values.length)}
   {frame}
   {export_sources}
   plot_class="histogram"
@@ -605,6 +698,8 @@
       {show_controls}
       bind:controls_open
       bind:bins
+      {bin_count}
+      bin_choices={fine_edges && divisors(fine_edges.length - 1)}
       bind:normalize
       bind:mode
       bind:show_legend

@@ -148,26 +148,9 @@ export const ELEM_HEATMAP_LABELS: Partial<Record<string, keyof ChemicalElement>>
     }),
   )
 
-// Unicode glyphs for common fractions used by format_fractional(); every complement
-// (1/3 <-> 2/3, ...) is listed, so matching against wrapped values alone suffices
-const FRACTION_GLYPHS: readonly (readonly [number, string])[] = [
-  [0, `0`],
-  [1 / 12, `¹⁄₁₂`],
-  [1 / 8, `⅛`],
-  [1 / 6, `⅙`],
-  [1 / 5, `⅕`],
-  [1 / 4, `¼`],
-  [1 / 3, `⅓`],
-  [2 / 5, `⅖`],
-  [1 / 2, `½`],
-  [3 / 5, `⅗`],
-  [2 / 3, `⅔`],
-  [3 / 4, `¾`],
-  [4 / 5, `⁴⁄₅`],
-  [5 / 6, `⁵⁄₆`],
-  [7 / 8, `⁷⁄₈`],
-  [11 / 12, `¹¹⁄₁₂`],
-]
+// denominators format_fractional() writes fractions over, smallest first so the first match
+// is in lowest terms (0.5 is 1/2, not 2/4)
+const FRACTION_DENOMINATORS = [2, 3, 4, 5, 6, 8, 12] as const
 
 // format_value when an explicit format is given, else format_num's adaptive
 // default: SI prefixes for |value| >= 1 (4500 -> 4.5k) but plain decimals
@@ -303,21 +286,27 @@ export const parse_warnings_notice = (
   return `${plural(warnings.length, `parse warning`)}: ${shown}${more > 0 ? ` (and ${more} more)` : ``}`
 }
 
-// Replace common fractional values with unicode glyphs (e.g. 1/2 → ½). The integer part is
-// dropped: callers format fractional coordinates and stoichiometric remainders.
+// Write common fractional values as plain fractions (0.5 → 1/2): unicode glyphs (½, ⁷⁄₈)
+// render unevenly across fonts. The integer part is dropped: callers format fractional
+// coordinates and stoichiometric remainders.
 export function format_fractional(value: number): string {
   if (!Number.isFinite(value)) return String(value)
   const wrapped = ((value % 1) + 1) % 1 // wrap into [0,1)
   const eps = 1e-3
-  // The zero glyph covers both sides of an integer (0.9995 and -1e-7 as well as 1.0005), so
-  // it measures the distance to the nearest integer on the value itself: `wrapped` picks up
-  // float noise (0.999 wraps to 0.9990000000000001, within eps of 1)
-  const match = FRACTION_GLYPHS.find(([target]) =>
-    target === 0
-      ? Math.abs(value - Math.round(value)) <= eps
-      : Math.abs(wrapped - target) < eps,
-  )
-  return match?.[1] ?? format_num(value, `.4~`)
+  // 0 covers both sides of an integer (0.9995 and -1e-7 as well as 1.0005), so it measures
+  // the distance to the nearest integer on the value itself: `wrapped` picks up float noise
+  // (0.999 wraps to 0.9990000000000001, within eps of 1)
+  if (Math.abs(value - Math.round(value)) <= eps) return `0`
+  for (const denominator of FRACTION_DENOMINATORS) {
+    const numerator = Math.round(wrapped * denominator)
+    if (
+      numerator > 0 &&
+      numerator < denominator &&
+      Math.abs(wrapped - numerator / denominator) < eps
+    )
+      return `${numerator}/${denominator}`
+  }
+  return format_num(value, `.4~`)
 }
 
 export const ELEMENT_CATEGORIES = [

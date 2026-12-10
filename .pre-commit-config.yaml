@@ -46,6 +46,17 @@ repos:
         files: ^src/lib/element/data\.(json\.gz|schema\.json)$
         pass_filenames: false
 
+  # the Python package (extensions/python) lints and formats with its own pyproject's ruff
+  # config; ty and pytest run in CI's Python job, which installs the package's extras
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+        files: ^extensions/python/
+      - id: ruff-format
+        files: ^extensions/python/
+
   - repo: https://github.com/codespell-project/codespell
     rev: v2.4.3
     hooks:
@@ -59,7 +70,9 @@ repos:
           # cna: common neighbor analysis; mater: journal abbreviation (Acta Mater.); afterall: Vitest lifecycle hook
           # coo: the formula CoO (cobalt(II) oxide); ser: PDB residue name of serine
           # teh: the formula TeH (tellurium hydride ion) in Pourbaix data
-          - 'te,nd,ges,curvelinear,conect,trough,skelton,cna,mater,afterall,coo,ser,teh'
+          # fpr: false positive rate (ROC curves); mape: mean absolute percentage error
+          # abou, nam: author surnames (Jamal Abou Haibeh, Juno Nam) in the Python readme
+          - 'te,nd,ges,curvelinear,conect,trough,skelton,cna,mater,afterall,coo,ser,teh,fpr,mape,abou,nam'
           - --check-filenames
 
   - repo: https://github.com/igorshubovych/markdownlint-cli

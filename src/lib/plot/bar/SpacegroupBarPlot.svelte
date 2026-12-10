@@ -1,5 +1,9 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
+  import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
+  import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
+  import type { StructureInput } from '#lib/plot/core/structure-input.ts'
+  import { create_spacegroup_counts } from '#lib/symmetry/structure-spacegroups.svelte.ts'
   import type {
     AxisConfig,
     BarPlotOptions,
@@ -26,7 +30,8 @@
   const SYSTEM_LABEL_FONT_PX = 14
   const COUNT_LABEL_GAP_PX = 8 // between the plot area's right edge and horizontal count labels
   let {
-    data,
+    data = [],
+    structures,
     show_counts = true,
     show_legend = false,
     orientation = `vertical`,
@@ -43,35 +48,27 @@
     | `controls_pane_props`
     | `user_content`
   > & {
-    // Space groups to count, as numbers (1-230), Hermann-Mauguin symbols or numeric strings
-    // (unparsable entries are dropped), or pre-counted as { space_group: count }, which keeps
-    // large datasets' payloads at one entry per space group
-    data: (number | string)[] | Record<string, number>
+    // Space groups to count, as numbers (1-230), Hermann-Mauguin symbols or numeric strings,
+    // or pre-counted as { space_group: count }, which keeps large datasets' payloads at one
+    // entry per space group. Unparsable entries are left out and named in a notice.
+    data?: spg.SpacegroupData
+    // Structures whose space groups are found in the browser (moyo, off-thread) and counted
+    // on top of `data`
+    structures?: StructureInput
     // Annotates each crystal system region with its total count
     show_counts?: boolean
   } = $props()
 
-  const histogram = $derived.by(() => {
-    const entries: [number | string, number][] = Array.isArray(data)
-      ? data.map((space_group) => [space_group, 1])
-      : Object.entries(data)
-    const hist = new Map<number, number>()
-    for (const [raw, count] of entries) {
-      if (!Number.isInteger(count) || count < 0) {
-        throw new RangeError(
-          `Space group ${raw} count must be a non-negative integer, got ${count}`,
-        )
-      }
-      const space_group = spg.normalize_spacegroup(raw)
-      if (space_group !== null && count)
-        hist.set(space_group, (hist.get(space_group) ?? 0) + count)
-    }
-    return hist
-  })
+  const spacegroups = create_spacegroup_counts(
+    () => data,
+    () => structures,
+  )
+  // dismissing hides the notice until the message changes
+  let error_msg = $derived(spacegroups.error)
 
   const crystal_system_counts = $derived.by(() => {
     const counts = new Map<CrystalSystem, number>()
-    for (const [space_group, count] of histogram) {
+    for (const [space_group, count] of spacegroups.counts) {
       const system = spg.spacegroup_to_crystal_sys(space_group)
       if (system) counts.set(system, (counts.get(system) ?? 0) + count)
     }
@@ -79,7 +76,7 @@
   })
 
   const sorted_spacegroups = $derived(
-    Array.from(histogram.keys()).toSorted((left, right) => left - right),
+    Array.from(spacegroups.counts.keys()).toSorted((left, right) => left - right),
   )
 
   // Always show full space group range (1-230)
@@ -108,7 +105,7 @@
   const x_axis_ticks = $derived.by(() => {
     // If data is dense (>40 space groups with data), show only multiples of 5
     const candidates =
-      histogram.size > 40
+      spacegroups.counts.size > 40
         ? sorted_spacegroups.filter((space_group) => space_group % 5 === 0)
         : sorted_spacegroups
     // Vertical ticks are rotated 90°, so each label needs ~one line height along the
@@ -134,7 +131,7 @@
       let series = series_by_system.get(system)
       if (!series) series_by_system.set(system, (series = { x: [], y: [] }))
       series.x.push(space_group)
-      series.y.push(histogram.get(space_group) ?? 0)
+      series.y.push(spacegroups.counts.get(space_group) ?? 0)
     }
 
     return symmetry.CRYSTAL_SYSTEMS.flatMap((system) => {
@@ -153,7 +150,7 @@
 
   const total_count = $derived.by(() => {
     let total = 0
-    for (const count of histogram.values()) total += count
+    for (const count of spacegroups.counts.values()) total += count
     return total
   })
   // Crystal system bands over their full theoretical ranges, with count labels
@@ -320,29 +317,35 @@
   </g>
 {/snippet}
 
-<BarPlot
-  {@attach observe_width}
-  {...rest}
-  series={bar_series}
-  {orientation}
-  mode="overlay"
-  padding={{
-    ...padding,
-    // room above the plot area for the stacked count annotations (rows are only computed for
-    // vertical plots): the caller's top padding is a floor, never a cap, or the rows it was
-    // computed for would overlap the bars
-    t: Math.max(
-      padding.t ?? 0,
-      DEFAULT_PLOT_PADDING.t + (show_counts ? COUNT_LABEL_ROW_PX * extra_count_rows : 0),
-    ),
-    ...(count_label_gutter && {
-      r: Math.max(padding.r ?? DEFAULT_PLOT_PADDING.r, count_label_gutter),
-    }),
-  }}
-  x_axis={x_axis_config}
-  y_axis={y_axis_config}
-  {show_legend}
-  show_controls={{ hidden: [`controls`, `fullscreen`] }}
-  tooltip={rest.tooltip ?? spacegroup_tooltip}
-  {user_content}
-/>
+<!-- one positioned root: the notice floats over the plot instead of pushing it down -->
+<div style="position: relative; height: 100%" aria-busy={spacegroups.computing}>
+  <BarPlot
+    {@attach observe_width}
+    {...rest}
+    series={bar_series}
+    {orientation}
+    mode="overlay"
+    padding={{
+      ...padding,
+      // room above the plot area for the stacked count annotations (rows are only computed for
+      // vertical plots): the caller's top padding is a floor, never a cap, or the rows it was
+      // computed for would overlap the bars
+      t: Math.max(
+        padding.t ?? 0,
+        DEFAULT_PLOT_PADDING.t + (show_counts ? COUNT_LABEL_ROW_PX * extra_count_rows : 0),
+      ),
+      ...(count_label_gutter && {
+        r: Math.max(padding.r ?? DEFAULT_PLOT_PADDING.r, count_label_gutter),
+      }),
+    }}
+    x_axis={x_axis_config}
+    y_axis={y_axis_config}
+    {show_legend}
+    show_controls={{ hidden: [`controls`, `fullscreen`] }}
+    tooltip={rest.tooltip ?? spacegroup_tooltip}
+    {user_content}
+  />
+  <ViewerNotices>
+    <StatusMessage bind:message={error_msg} type="error" dismissible />
+  </ViewerNotices>
+</div>

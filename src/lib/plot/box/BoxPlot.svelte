@@ -38,7 +38,11 @@
   import PlotAxes from '#lib/plot/core/components/PlotAxes.svelte'
   import PlotLegendLayer from '#lib/plot/core/components/PlotLegendLayer.svelte'
   import ReferenceLinesLayer from '#lib/plot/core/components/ReferenceLinesLayer.svelte'
-  import { type MarginalSeriesInput, normalize_marginals } from '#lib/plot/core/marginals.ts'
+  import {
+    type MarginalSeriesInput,
+    normalize_marginals,
+    tooltip_inherited,
+  } from '#lib/plot/core/marginals.ts'
   import { bar_obstacles, with_obstacle_frame } from '#lib/plot/core/decorations/index.ts'
   import { plot_color, resolve_computed_color } from '#lib/colors/index.ts'
   import { resolve_color_token } from 'svelte-widgets/theme-core'
@@ -71,6 +75,7 @@
     create_axis_scales,
     edge_range_padding,
     empty_extent,
+    integer_valued,
     nice_range_from_extent,
   } from '#lib/plot/core/scales.ts'
   import { get_scale_type_name } from '#lib/plot/core/types.ts'
@@ -249,9 +254,20 @@
   const val_axis_key = (srs: BoxPlotSeries<Metadata>): `x` | `x2` | `y` | `y2` =>
     vertical ? (is_secondary(srs) ? `y2` : `y`) : is_secondary(srs) ? `x2` : `x`
 
+  // value axes whose distributions are all integers (ratings, counts) tick by whole units
+  const integer_axes = $derived.by(() => {
+    const flags = { x: false, x2: false, y: false, y2: false }
+    for (const axis of [`x`, `x2`, `y`, `y2`] as const) {
+      const columns = series.filter((srs) => val_axis_key(srs) === axis).map((srs) => srs.y)
+      flags[axis] = integer_valued(columns)
+    }
+    return flags
+  })
+
   const frame = create_cartesian_frame({
     controls_row: () => has_controls_row(show_controls),
     axes: () => plot_axes,
+    integer_axes: () => integer_axes,
     auto_ranges: () => auto_ranges,
     has_x2: () => show_x2,
     has_y2: () => show_y2,
@@ -646,7 +662,7 @@
     normalize_marginals(
       marginals,
       vertical ? { right: true } : { top: true },
-      tooltip === false,
+      tooltip_inherited(tooltip),
     ),
   )
   const marginal_series = $derived<MarginalSeriesInput[]>(
@@ -1048,7 +1064,7 @@
           width={frame.width}
           height={frame.height}
           pointer-events="none"
-          {@attach sample_canvas}
+          {@attach sample_canvas.attach}
         ></foreignObject>
       {/if}
     </g>

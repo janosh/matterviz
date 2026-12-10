@@ -398,7 +398,7 @@ describe(`PeriodicTable`, () => {
     )
     const helium = doc_query(`[data-element-symbol="He"]`)
     expect(helium.querySelector(`.value`)).toBeNull()
-    expect(helium.style.backgroundColor).toBe(`#666`)
+    expect(helium.style.backgroundColor).toBe(`#ccc`)
     helium.dispatchEvent(mouseenter)
     await tick()
     expect(doc_query(`.periodic-table > .plot-tooltip`).textContent).toContain(`N/A`)
@@ -651,7 +651,7 @@ describe(`PeriodicTable`, () => {
   test.each([
     [{ He: 5 }, { color: `element-category` }, `#ff8c00`], // category color
     [{ He: 5 }, { color: `#ff0000` }, `#ff0000`], // explicit color
-    [{ He: 5 }, {}, `#666`], // default gray (heatmap shown, H absent)
+    [{ He: 5 }, {}, `#ccc`], // default gray (heatmap shown, H absent)
     [[], {}, `#ff8c00`], // no heatmap -> element category color
   ] as const)(
     `missing resolution heatmap=%j missing=%j -> %s`,
@@ -711,18 +711,18 @@ describe(`PeriodicTable`, () => {
   const plot_bg = expect.stringMatching(/--ptable-plot-tile-bg/)
   test.each<[string, TableProps, unknown[], string]>([
     [`plain table`, {}, [lanthanide_color, actinide_color], `0.8`],
-    [`no f-block data`, { heatmap_values: { Fe: 1 } }, [`#666`, `#666`], `0.8`],
+    [`no f-block data`, { heatmap_values: { Fe: 1 } }, [`#ccc`, `#ccc`], `0.8`],
     [
       `custom missing color and style`,
       { heatmap_values: { Fe: 1 }, missing: { color: `#123456`, style: `opacity: 0.4` } },
       [`#123456`, `#123456`],
       `0.4`,
     ],
-    [`lanthanide data`, { heatmap_values: { La: 1, Fe: 2 } }, [plot_bg, `#666`], `0.8`],
+    [`lanthanide data`, { heatmap_values: { La: 1, Fe: 2 } }, [plot_bg, `#ccc`], `0.8`],
     [
       `a color override counts as data`,
       { heatmap_values: { Fe: 1 }, color_overrides: { U: `red` } },
-      [`#666`, plot_bg],
+      [`#ccc`, plot_bg],
       `0.8`,
     ],
     [

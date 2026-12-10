@@ -2,11 +2,7 @@
   import { in_range, same_values, type Vec2 } from '#lib/math.ts'
   import AxisLabel from '#lib/plot/core/components/AxisLabel.svelte'
   import type { Sides } from '#lib/plot/core/layout.ts'
-  import {
-    axis_title_wrap_width,
-    resolve_axis_title_layout,
-    TITLE_EDGE_AIR,
-  } from '#lib/plot/core/layout.ts'
+  import { axis_title_wrap_width, TITLE_EDGE_AIR } from '#lib/plot/core/layout.ts'
   import type { FontSpec } from '#lib/plot/core/text-metrics.ts'
   import {
     DEFAULT_FONT_SPEC,
@@ -17,7 +13,6 @@
   import {
     centers_tick_lines,
     resolve_tick_layout,
-    TICK_LABEL_HEIGHT,
     tick_font_size,
   } from '#lib/plot/core/tick-layout.ts'
   import { type AxisConfig, DEFAULT_GRID_STYLE } from '#lib/plot/core/types.ts'
@@ -150,16 +145,6 @@
 
   // Same wrap width AxisLabel gets below, so both resolve the same line count
   const title_wrap_width = $derived(axis_title_wrap_width(is_x, is_x ? plot_w : plot_h))
-  // Outside x-axis titles move past the rendered tick-label band. AxisLabel centers its block
-  // on the title point, which compute_auto_padding reserves for the first line only, so a wrapped
-  // title is pushed outward by the extra lines instead of climbing into the tick labels.
-  const title_shift = $derived.by(() => {
-    if (!is_x) return 0
-    const band_shift = inside ? 0 : Math.max(0, tick_layout.band - TICK_LABEL_HEIGHT)
-    const title = resolve_axis_title_layout(axis, title_wrap_width)
-    return band_shift + Math.max(0, (title.height - title.line_height) / 2)
-  })
-
   // `flipped` means above the baseline on x/x2 and right of the spine on y/y2.
   const flipped = $derived((side === `x2` || side === `y2`) !== inside)
   const text_x = $derived((is_x ? 0 : flipped ? 8 : -8) + shift_x)
@@ -308,7 +293,7 @@
   {#if show_label}
     <AxisLabel
       x={label_x ?? 0}
-      y={(label_y ?? 0) + (side === `x` ? title_shift : -title_shift)}
+      y={label_y ?? 0}
       rotate={!is_x}
       label={axis.label ?? ``}
       options={axis.options}

@@ -359,7 +359,7 @@ describe(`PlotLegend`, () => {
         legend,
         measured: false,
         plot_bounds: { x: 0, y: 0, width: 200, height: 100 },
-        points: [],
+        obstacles: [],
         series_data: default_series_data,
         draggable: false,
         on_toggle,
@@ -384,7 +384,7 @@ describe(`PlotLegend`, () => {
       const plot_bounds = { x: 60, y: 25, width: 253, height: 300 }
       mount(InsetLegend, {
         target: document.body,
-        props: { legend: null, measured: true, plot_bounds, points: [], series_data: [] },
+        props: { legend: null, measured: true, plot_bounds, obstacles: [], series_data: [] },
       })
       flushSync() // placed while unmeasured, before it takes its laid-out size
       const legend = doc_query(`.legend`)

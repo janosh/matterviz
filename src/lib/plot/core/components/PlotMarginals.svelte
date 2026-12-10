@@ -31,6 +31,7 @@
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import { TooltipValue } from '#lib/tooltip/index.ts'
   import { format_value } from '#lib/labels.ts'
+  import { DEFAULT_FONT_SPEC, measure_text_line } from '#lib/plot/core/text-metrics.ts'
   import { ticks as d3_ticks } from 'd3-array'
   import { curveMonotoneX, curveMonotoneY, line } from 'd3-shape'
   import { portal } from 'svelte-widgets/attachments'
@@ -44,6 +45,7 @@
     outer_pad,
     has_axis,
     axes,
+    title_points,
     id: identifier,
   }: {
     marginals: ResolvedMarginals
@@ -54,6 +56,8 @@
     outer_pad: Required<Sides> // space occupied by outside legends/colorbars
     has_axis: Record<MarginalSide, boolean>
     axes: MarginalAxes
+    // Host axis title centers: strip titles line up with the x and y titles
+    title_points: Record<`x` | `y`, { x: number; y: number }>
     id: string // unique per host plot; used to scope each strip's clipPath
   } = $props()
 
@@ -119,6 +123,7 @@
   type CurveRender = ReturnType<typeof build_curve_render>
   type ValueAxisRender = {
     spine: { x1: number; y1: number; x2: number; y2: number }
+    marks: { x1: number; y1: number; x2: number; y2: number }[]
     ticks: { x: number; y: number; text: string }[]
     anchor: string // text-anchor shared by all tick labels
     baseline: string // dominant-baseline shared by all tick labels
@@ -248,9 +253,12 @@
     return base
   }
 
-  // The strip's value axis (spine, ticks, title) mirroring a regular axis, with labels outside
-  // the spine and the title beyond: x-strips read as a y-axis (spine on the left edge, rotated
-  // title), y-strips as an x-axis (spine on the bottom edge, on the host's x baseline).
+  // .marginal-axis text at 0.65em of the default 16px
+  const TICK_FONT = { ...DEFAULT_FONT_SPEC, font_size: 10.4 }
+  // The strip's value axis (spine, ticks, title) mirroring the host's axes: tick marks and label
+  // offsets as in PlotAxis, titles centered on the host's titles. x-strips read as a y-axis
+  // (spine on the left edge, rotated title), y-strips as an x-axis (spine on the bottom edge, on
+  // the host's x baseline).
   const build_value_axis = (
     is_x: boolean,
     rect: Rect,
@@ -261,39 +269,43 @@
     const fmt = marginal_value_format(config)
     const title = default_marginal_label(config)
     const [vector_0, vector_1] = [val_scale(domain[0]), val_scale(domain[1])] // spine ends in px
-    const gap = 6 // spine -> tick label
+    const mark = 5 // tick mark length, as PlotAxis
     // value px + label per tick, minus non-finite ones and the baseline tick, which would
-    // overlap the host plot's adjacent axis tick only `gap` px away
+    // overlap the host plot's adjacent axis tick
     const tick_px = d3_ticks(domain[0], domain[1], 3)
       .map((value) => ({ vpx: val_scale(value), text: format_value(value, fmt) }))
       .filter(({ vpx }) => isFinite(vpx) && Math.abs(vpx - vector_0) > 1)
     if (is_x) {
-      // labels left of the spine (anchor end); title rotated beyond the widest label
-      const label_w = Math.max(0, ...tick_px.map(({ text }) => text.length)) * 6 // ~px at 0.65em
-      const translate_y = rect.y + rect.height / 2
-      const title_x = rect.x - gap - label_w - 10
+      // labels left of the spine (anchor end); the title on the host's y title unless labels
+      // wider than the host's push it out (4px past them, half its 12px line), never off the svg
+      const label_w = Math.max(
+        0,
+        ...tick_px.map(({ text }) => measure_text_line(text, TICK_FONT).width),
+      )
+      const title_x = Math.max(6, Math.min(title_points.y.x, rect.x - 8 - label_w - 10))
+      const title_y = rect.y + rect.height / 2
       return {
         spine: { x1: rect.x, y1: vector_0, x2: rect.x, y2: vector_1 },
-        ticks: tick_px.map(({ vpx, text }) => ({ x: rect.x - gap, y: vpx, text })),
+        marks: tick_px.map(({ vpx }) => ({ x1: rect.x - mark, y1: vpx, x2: rect.x, y2: vpx })),
+        ticks: tick_px.map(({ vpx, text }) => ({ x: rect.x - 8, y: vpx, text })),
         anchor: `end`,
         baseline: `central`,
         title: {
           x: title_x,
-          y: translate_y,
+          y: title_y,
           text: title,
-          transform: `rotate(-90, ${title_x}, ${translate_y})`,
+          transform: `rotate(-90, ${title_x}, ${title_y})`,
         },
       }
     }
-    // value axis at the strip's BOTTOM edge (= host plot's x-axis baseline) so it reads as an
-    // extension of the main x-axis; labels hang below the spine, title below them
     const axis_y = rect.y + rect.height
     return {
       spine: { x1: vector_0, y1: axis_y, x2: vector_1, y2: axis_y },
-      ticks: tick_px.map(({ vpx, text }) => ({ x: vpx, y: axis_y + gap, text })),
+      marks: tick_px.map(({ vpx }) => ({ x1: vpx, y1: axis_y, x2: vpx, y2: axis_y + mark })),
+      ticks: tick_px.map(({ vpx, text }) => ({ x: vpx, y: axis_y + 12, text })),
       anchor: `middle`,
       baseline: `hanging`,
-      title: { x: rect.x + rect.width / 2, y: axis_y + gap + 16, text: title },
+      title: { x: rect.x + rect.width / 2, y: title_points.x.y, text: title },
     }
   }
 
@@ -536,6 +548,7 @@
   {#if value_axis}
     <g class={[`marginal-axis`, `marginal-axis-${side}`]}>
       <line {...value_axis.spine} />
+      {#each value_axis.marks as mark, mark_idx (mark_idx)}<line {...mark} />{/each}
       {#each value_axis.ticks as tick, tick_idx (tick_idx)}
         <text
           x={tick.x}

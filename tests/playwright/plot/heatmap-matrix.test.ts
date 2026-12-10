@@ -125,22 +125,115 @@ test(`electronegativity colorbar retains fitting ticks and thins only crowded la
   const labels = bar.locator(`.tick-label`)
   const expected = [`0`, `0.5`, `1`, `1.5`, `2`, `2.5`, `3`, `3.5`]
   await expect(labels).toHaveText(expected)
-  for (const width of [70, 167]) {
-    await bar.evaluate((node, bar_width) => {
-      node.style.width = `${bar_width}px`
-    }, width)
-    if (width === 167) await expect(labels).toHaveText(expected)
+  // the bar stands beside the matrix, so its labels stack bottom (0) to top (3.5)
+  for (const height of [50, 167]) {
+    await bar.evaluate((node, bar_height) => {
+      node.style.height = `${bar_height}px`
+    }, height)
+    if (height === 167) await expect(labels).toHaveText(expected)
     else await expect.poll(() => labels.count()).toBeLessThan(expected.length)
     await expect(labels.first()).toHaveText(`0`)
     await expect(labels.last()).toHaveText(`3.5`)
     const bounds = await labels.evaluateAll((nodes) =>
       nodes.map((node) => {
-        const { left, right } = node.getBoundingClientRect()
-        return { left, right }
+        const { top, bottom } = node.getBoundingClientRect()
+        return { top, bottom }
       }),
     )
     for (let idx = 1; idx < bounds.length; idx++) {
-      expect(bounds[idx].left).toBeGreaterThanOrEqual(bounds[idx - 1].right)
+      expect(bounds[idx].bottom).toBeLessThanOrEqual(bounds[idx - 1].top)
+    }
+  }
+})
+
+// tile_size is only a minimum (tiles stretch to fill the width), so text sizes follow the rendered
+// tile, and the color bar sits in the column reserved beside the grid, not on its cells
+test(`labels follow the rendered tile size and the color bar sits beside the grid`, async ({
+  page,
+}) => {
+  await page.goto(`/plot/heatmap-matrix`, { waitUntil: `networkidle` })
+  // LazyMount renders the 20x20 demo once it nears the viewport
+  await page
+    .getByRole(`heading`, { name: `Symmetric Subset with Custom Tooltip` })
+    .scrollIntoViewIfNeeded()
+  const heatmaps = page.locator(`.heatmap.color-bar-right`)
+  await expect.poll(() => heatmaps.count()).toBeGreaterThanOrEqual(2)
+  for (const heatmap of await heatmaps.all()) {
+    const layout = await heatmap.evaluate((node) => {
+      const rect = (selector: string) => node.querySelector(selector)?.getBoundingClientRect()
+      const edges = (selector: string) =>
+        [...node.querySelectorAll(selector)].map((el) => el.getBoundingClientRect())
+      const ticks = edges(`.color-bar .tick-label`).filter(({ height }) => height > 0)
+      const [export_btn, gear] = edges(`.header-controls > button`)
+      // labels sized by a label_style font-size are left out
+      const label = node.querySelector(`.x-label:not([style*="font-size"])`)
+      return {
+        grid: rect(`.grid`),
+        bar: rect(`.color-bar .bar`),
+        heatmap_right: node.getBoundingClientRect().right,
+        ticks_top: Math.min(...ticks.map(({ top }) => top)),
+        ticks_right: Math.max(...ticks.map(({ right }) => right)),
+        toolbar_bottom: rect(`.header-controls`)?.bottom ?? NaN,
+        icon_gap: (gear?.left ?? NaN) - (export_btn?.right ?? NaN),
+        cell_width: rect(`.cell`)?.width ?? NaN,
+        label_px: label ? Number(getComputedStyle(label).fontSize.replace(`px`, ``)) : NaN,
+      }
+    })
+    const { grid, bar } = layout
+    if (!grid || !bar) throw new Error(`heatmap lacks its grid or color bar`)
+    // a vertical bar right of the tiles, ending with them, its tick labels inside the heatmap
+    // and clear of the corner toolbar, whose two buttons sit side by side
+    expect(bar.height).toBeGreaterThan(bar.width)
+    expect(bar.left).toBeGreaterThan(grid.right)
+    expect(Math.abs(bar.bottom - grid.bottom)).toBeLessThan(1)
+    expect(layout.ticks_right).toBeLessThanOrEqual(layout.heatmap_right)
+    expect(layout.ticks_top).toBeGreaterThanOrEqual(layout.toolbar_bottom)
+    expect(layout.icon_gap).toBeGreaterThanOrEqual(0)
+    expect(layout.icon_gap).toBeLessThan(10)
+    // clamp(10px, tile * 0.5, 14px). The CSS estimates the tile as width / (n_cols + 1), within
+    // 0.5px of the rendered cell here, while the old min-tile_size sizing was 2px off
+    const expected_px = Math.min(14, Math.max(10, layout.cell_width * 0.5))
+    if (!Number.isNaN(layout.label_px)) {
+      expect(Math.abs(layout.label_px - expected_px)).toBeLessThan(1)
+    }
+  }
+
+  // The longest value spans 95% of a tile at 0.6em per character (up to 20px): it fits unclipped
+  // in the ~32px tiles of the 20x20 demo at this width and hides below 8px (the 6px element matrix)
+  await page.setViewportSize({ width: 1800, height: 900 })
+  await page.reload({ waitUntil: `networkidle` })
+  await page
+    .getByRole(`heading`, { name: `Symmetric Subset with Custom Tooltip` })
+    .scrollIntoViewIfNeeded()
+  await expect.poll(() => heatmaps.count()).toBeGreaterThanOrEqual(2)
+  for (const [idx, hidden] of [
+    [0, true],
+    [1, false],
+  ] as const) {
+    await page.locator(`.heatmap-matrix-controls-toggle`).nth(idx).click({ force: true })
+    await page.locator(`.heatmap-controls`).nth(idx).getByLabel(`Values`).check()
+    const values = await heatmaps.nth(idx).evaluate((node) => {
+      const cells = [...node.querySelectorAll(`.cell-value`)]
+      return {
+        cell_width: node.querySelector(`.cell`)?.getBoundingClientRect().width ?? NaN,
+        value_chars: Number(
+          node
+            .querySelector<HTMLElement>(`:scope > .grid`)
+            ?.style.getPropertyValue(`--value-chars`),
+        ),
+        font_px: [...new Set(cells.map((el) => getComputedStyle(el).fontSize))],
+        clipped: cells.filter((el) => el.scrollWidth > el.clientWidth).length,
+        count: cells.length,
+      }
+    })
+    expect(values.count).toBeGreaterThan(0)
+    const value_px = Math.min(20, (values.cell_width * 0.95) / (0.6 * values.value_chars))
+    expect(value_px < 8).toBe(hidden)
+    if (hidden) expect(values.font_px).toEqual([`0px`])
+    else {
+      expect(values.font_px).toHaveLength(1)
+      expect(Number(values.font_px[0].replace(`px`, ``))).toBeCloseTo(value_px, 0)
+      expect(values.clipped).toBe(0)
     }
   }
 })

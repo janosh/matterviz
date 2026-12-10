@@ -30,7 +30,11 @@
   import PlotAxes from '#lib/plot/core/components/PlotAxes.svelte'
   import PlotLegendLayer from '#lib/plot/core/components/PlotLegendLayer.svelte'
   import ReferenceLinesLayer from '#lib/plot/core/components/ReferenceLinesLayer.svelte'
-  import { type MarginalSeriesInput, normalize_marginals } from '#lib/plot/core/marginals.ts'
+  import {
+    type MarginalSeriesInput,
+    normalize_marginals,
+    tooltip_inherited,
+  } from '#lib/plot/core/marginals.ts'
   import { category_tick_labels, merge_secondary_axes } from '#lib/plot/core/axis-utils.ts'
   import {
     create_cartesian_frame,
@@ -58,6 +62,7 @@
     resolve_color_scale,
     to_color_scale_config,
     create_size_scale,
+    integer_valued,
   } from '#lib/plot/core/scales.ts'
   import { get_scale_type_name, has_marker, SCALE_DEFAULTS } from '#lib/plot/core/types.ts'
   import {
@@ -248,6 +253,7 @@
     on_ref_line_hover: () => on_ref_line_hover,
     pan: () => pan,
     facet_layout: () => facet_layout,
+    integer_axes: () => integer_axes,
     // Categorical axes show one tick per category instead of generated numeric ticks
     tick_override: (axis) =>
       cat_tick_indices.length > 0 && cat_axes.includes(axis) ? cat_tick_indices : undefined,
@@ -321,10 +327,20 @@
   )
   let cat_axis: `x` | `y` = $derived(orientation === `horizontal` ? `y` : `x`)
 
-  // Keeps category-axis zeros off (and settings checkboxes in sync) across orientation flips
+  // Bar positions of the shown series, read for the position axis's zero line
+  let shown_positions = $derived(
+    internal_series.filter((srs) => srs.visible ?? true).flatMap((srs) => [...srs.x]),
+  )
+  // A zero line across the bar positions marks an origin only where positions run both sides
+  // of it (signed x like energies); at the edge of 0, 1, 2 it only strikes the first bar
+  let positions_straddle_zero = $derived(
+    shown_positions.some((pos) => pos < 0) && shown_positions.some((pos) => pos > 0),
+  )
+  // Keeps category- and position-axis zeros off (and settings checkboxes in sync) across
+  // orientation flips
   const category_display = create_category_display(
     () => display,
-    () => (category_list.length > 0 ? cat_axis : null),
+    () => (category_list.length > 0 || !positions_straddle_zero ? cat_axis : null),
   )
 
   // Every category goes to the shared adaptive resolver, which thins them by measured width
@@ -380,6 +396,21 @@
     srs: Pick<BarSeries, `x_axis` | `y_axis`>,
   ): `x` | `x2` | `y` | `y2` =>
     vertical ? (srs.y_axis === `y2` ? `y2` : `y`) : srs.x_axis === `x2` ? `x2` : `x`
+  // Position (category) axis a series draws against: x/x2 for vertical bars, y for horizontal
+  const position_axis_key = (srs: Pick<BarSeries, `x_axis`>): `x` | `x2` | `y` =>
+    vertical ? (srs.x_axis === `x2` ? `x2` : `x`) : `y`
+  // Axes whose shown positions or values are all integers (sample indices, years, counts),
+  // which then tick by whole units instead of fractional steps between bars
+  let integer_axes = $derived.by(() => {
+    const columns: Record<FacetAxis, ArrayLike<number>[]> = { x: [], x2: [], y: [], y2: [] }
+    for (const srs of visible_series) {
+      columns[position_axis_key(srs)].push(srs.x)
+      columns[value_axis_key(srs)].push(srs.y)
+    }
+    return Object.fromEntries(
+      FACET_AXES.map((axis) => [axis, integer_valued(columns[axis])]),
+    ) as Record<FacetAxis, boolean>
+  })
   // A series' category (x/x2 vertical, y horizontal) and value pixel scales. Log value axes
   // clamp to the axis minimum so bars grow from the plot edge instead of vanishing with NaN
   // geometry; other value scales are the plain ones, which keeps the view's range (read by
@@ -390,7 +421,7 @@
   ) => {
     const value_axis = value_axis_key(srs)
     return {
-      cat_scale: scales[vertical ? (srs.x_axis === `x2` ? `x2` : `x`) : `y`],
+      cat_scale: scales[position_axis_key(srs)],
       val_scale:
         get_scale_type_name(plot_axes[value_axis].scale_type) === `log`
           ? frame.value_scale(value_axis, scales)
@@ -546,7 +577,7 @@
     normalize_marginals(
       marginals,
       vertical ? { top: { type: `cdf` } } : { right: { type: `cdf` } },
-      tooltip === false,
+      tooltip_inherited(tooltip),
     ),
   )
   const marginal_series = $derived<MarginalSeriesInput[]>(

@@ -546,16 +546,29 @@ test(`the last surface stays up while the next grid's extracts`, async () => {
     flushSync()
     await vi.advanceTimersByTimeAsync(40)
   }
+  const spinner_shown = () =>
+    document.body.textContent?.includes(`Extracting Fermi surface...`)
   await next_frame(doubled)
   expect(rendered?.isosurfaces[0].positions).toBe(first) // held while jobs[1] runs
   expect(rendered_zone).toEqual(IDENTITY_MATRIX3) // in the held surface's zone
+  // the cold extraction behind the held surface spins only once it runs long, not every frame
+  expect(spinner_shown()).toBe(false)
+  await vi.advanceTimersByTimeAsync(300)
+  expect(spinner_shown()).toBe(true)
   const second = jobs[1].settle()
   await tick()
   expect(rendered?.isosurfaces[0].positions).toBe(second)
   expect(rendered_zone).toEqual(doubled)
+  // the spinner goes with the slow extraction, and a quick frame right after does not
+  // inherit it
+  expect(spinner_shown()).toBe(false)
+  await next_frame(doubled)
+  expect(spinner_shown()).toBe(false)
+  jobs[2].settle()
+  await tick()
   // a mu change re-extracts with the committed surface still bound as fermi_data
   await next_frame(doubled, false)
-  jobs[2].fail(new Error(`boom`))
+  jobs[3].fail(new Error(`boom`))
   await tick()
   expect(rendered).toBeUndefined()
 })

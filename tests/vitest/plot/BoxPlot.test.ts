@@ -193,6 +193,19 @@ describe(`BoxPlot`, () => {
     expect(mean_y).toBeLessThanOrEqual(300)
   })
 
+  // integer distributions (ratings, counts) tick by whole units; fractional data keep steps
+  test.each([
+    [`integer ratings`, [1, 2, 2, 3, 3, 3], true],
+    [`fractional scores`, [1.1, 2.3, 2.6, 2.9], false],
+  ])(`value-axis ticks for %s are whole units: %s`, async (_name, values, integers) => {
+    const plot = await mount_sized_box_plot({ series: [{ y: values, label: `Box` }] })
+    const tick_vals = [...plot.querySelectorAll(`g.y-axis .tick text`)].map((label) =>
+      Number(label.textContent?.replace(`−`, `-`)),
+    )
+    expect(tick_vals.length).toBeGreaterThan(1)
+    expect(tick_vals.every(Number.isInteger)).toBe(integers)
+  })
+
   test(`a far outlier expands the value-axis range`, async () => {
     // range_values must reach the extreme outliers, not just the whiskers
     const cluster = dist(200, 0, 1) // ~[-1, 1.4]

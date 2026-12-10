@@ -2,7 +2,6 @@
   import type { CartesianFrame } from '#lib/plot/core/cartesian-frame.svelte.ts'
   import type { FacetAxis } from '#lib/plot/core/facets.ts'
   import PlotAxis from '#lib/plot/core/components/PlotAxis.svelte'
-  import { AXIS_TITLE_OFFSET, y_axis_label_x, y2_axis_label_x } from '#lib/plot/core/layout.ts'
   import type { TicksOption } from '#lib/plot/core/scales.ts'
   import type { DisplayConfig } from '#lib/plot/core/types.ts'
 
@@ -34,32 +33,13 @@
 
 {#snippet plot_axis(side: FacetAxis)}
   {@const axis = frame.axes[side]}
-  {@const pad = frame.pad}
-  {@const shift = axis.label_shift ?? {}}
-  {@const label_x =
-    side === `y`
-      ? y_axis_label_x(axis, pad.l, frame.tick_label_widths.y_max, frame.chart_height)
-      : side === `y2`
-        ? y2_axis_label_x(
-            axis,
-            frame.width,
-            pad.r,
-            frame.tick_label_widths.y2_max,
-            frame.chart_height,
-          )
-        : pad.l + frame.chart_width / 2 + (shift.x ?? 0)}
-  {@const label_y =
-    side === `x`
-      ? frame.height - pad.b + AXIS_TITLE_OFFSET + (shift.y ?? 0)
-      : side === `x2`
-        ? Math.max(12, pad.t - (shift.y ?? AXIS_TITLE_OFFSET))
-        : pad.t + frame.chart_height / 2 + (shift.y ?? 0)}
+  {@const { x: label_x, y: label_y } = frame.axis_title_points[side]}
   <PlotAxis
     {side}
     {axis}
     {label_x}
     {label_y}
-    {pad}
+    pad={frame.pad}
     ticks={frame.ticks[side]}
     minor_ticks={frame.minor_ticks[side]}
     place={frame.scales[side]}

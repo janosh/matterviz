@@ -299,10 +299,24 @@ describe(`WheelZoomGate`, () => {
     onTestFinished(() => shadow_host.remove())
     const shadow = shadow_host.attachShadow({ mode: `open` })
     const { root, canvas, gate, wheel } = make_viewer(`active`, () => true, shadow)
-    // document.fullscreenElement would be the shadow host, which does not contain the root
-    Object.defineProperty(shadow, `fullscreenElement`, { value: root, configurable: true })
+    // document.fullscreenElement retargets to the shadow host, which does not contain the
+    // root: only its shadow root's fullscreenElement names the viewer
+    const set_fullscreen = (element: Element | null) => {
+      Object.defineProperty(document, `fullscreenElement`, {
+        value: element && shadow_host,
+        configurable: true,
+      })
+      Object.defineProperty(shadow, `fullscreenElement`, {
+        value: element,
+        configurable: true,
+      })
+    }
+    onTestFinished(() => {
+      Reflect.deleteProperty(document, `fullscreenElement`)
+    })
+    set_fullscreen(root)
     expect(wheel().zoomed).toBe(true)
-    Object.defineProperty(shadow, `fullscreenElement`, { value: null })
+    set_fullscreen(null)
     expect(wheel().zoomed).toBe(false)
     canvas.dispatchEvent(pointer(`pointerdown`))
     expect(gate.active).toBe(true)

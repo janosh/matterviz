@@ -3,7 +3,7 @@
   // BrillouinZonePopup (band structure): Escape/click-outside dismissal, a drag tab and a close
   // button the caller places wherever its viewer keeps controls
   import Icon from 'svelte-widgets/Icon.svelte'
-  import { Cross } from 'svelte-widgets/icons'
+  import { Close } from 'svelte-widgets/icons'
   import { click_outside, draggable } from 'svelte-widgets/attachments'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -35,7 +35,7 @@
 
 {#snippet close_button()}
   <button class="close-btn" onclick={() => on_close?.()} title="Close (Esc)">
-    <Icon icon={Cross} />
+    <Icon icon={Close} />
   </button>
 {/snippet}
 
@@ -105,6 +105,11 @@ a pan behind it must not make it vanish under the cursor -->
     border-radius: 8px;
     box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15);
     overflow: hidden;
+  }
+  /* the drag tab is the popup's surface, not a pane's (--pane-bg is darker than --menu-bg) */
+  .floating-popup > :global(.control-tab) {
+    background: var(--popup-bg, var(--menu-bg));
+    border-color: var(--popup-border, var(--menu-border));
   }
   /* rotated square: its lower-right corner is the tip, only those two sides carry the border */
   .popup-arrow {

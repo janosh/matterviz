@@ -379,7 +379,7 @@ test(`a structure panel shows its conversion warnings`, async () => {
   )
 })
 
-// A bare lattice document mounted BrillouinZone without its lattice ("Drop Structure File")
+// A bare lattice document mounted BrillouinZone without its lattice ("Drop a structure file")
 test.each([`k_lattice`, `reciprocal_lattice`])(`a bare %s renders its zone`, (key) => {
   const data = {
     [key]: [
@@ -392,5 +392,5 @@ test.each([`k_lattice`, `reciprocal_lattice`])(`a bare %s renders its zone`, (ke
   const app = mount_viewer(document.body, `brillouin_zone`, data, { defaults: DEFAULTS })
   onTestFinished(() => unmount(app))
   flushSync()
-  expect(document.body.textContent).not.toContain(`Drop Structure File`)
+  expect(document.body.textContent).not.toContain(`Drop a structure file`)
 })

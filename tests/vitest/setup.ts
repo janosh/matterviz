@@ -66,6 +66,24 @@ export async function mock_parse_worker(): Promise<void> {
 
 // Opt in only when a test exercises browser fullscreen transitions. Restore descriptors,
 // including absent APIs in happy-dom, so later tests cannot inherit successful fullscreen.
+// happy-dom lays nothing out, and a plot frame counts a 0x0 legend as unmeasured: give
+// `.legend` elements the (live, mutable) box `size` until the test ends, others 0x0
+export const mock_legend_box = (size: { width: number; height: number }): void => {
+  for (const [prop, side] of [
+    [`offsetWidth`, `width`],
+    [`offsetHeight`, `height`],
+  ] as const) {
+    vi.spyOn(HTMLElement.prototype, prop, `get`).mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains(`legend`) ? size[side] : 0
+    })
+  }
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+  })
+}
+
 export const mock_fullscreen = (): (() => void) => {
   const originals = (
     [

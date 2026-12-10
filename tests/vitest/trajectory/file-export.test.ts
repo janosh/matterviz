@@ -23,6 +23,7 @@ import { create_warning_collector } from '#lib/trajectory/parse/shared.ts'
 import { unzipSync } from 'fflate'
 import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { fromStore, writable } from 'svelte/store'
+import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { doc_query, reset_section, set_input } from '../setup.ts'
 import { max_abs_error } from '../numeric-helpers.ts'
@@ -31,7 +32,7 @@ import { make_crystal, with_property_rows } from '../test-fixtures.ts'
 // Saves reach `download`'s global hook (the one VS Code webviews install), also from inside
 // svelte-widgets' FileExportState, which a module mock of svelte-widgets/browser can't reach
 const download = vi.fn()
-beforeEach(() => vi.stubGlobal(`download`, download))
+beforeEach(() => set_download_handler(download))
 vi.mock(`#lib/scene/video.ts`, async (import_original) => ({
   ...(await import_original<typeof trajectory_video>()),
   record_video: vi.fn().mockResolvedValue(undefined),

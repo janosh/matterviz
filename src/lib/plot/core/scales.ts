@@ -68,6 +68,26 @@ export const integer_ticks = (ticks: readonly number[], domain: Vec2): number[] 
   return ints.length > 0 ? ints : [...ticks]
 }
 
+// Whether a plot's data on one axis are integers (sample indices, epochs, counts, years): at
+// least one finite value and no fractional one. Non-finite values are skipped like the range
+// scans skip them; the scan stops at the first fractional value, so float data cost little.
+export function integer_valued(
+  columns: Iterable<ArrayLike<number | null | undefined>>,
+): boolean {
+  let n_finite = 0
+  for (const values of columns) {
+    // indexed, not for-of: typed and other array-likes carry no iterator type
+    const { length } = values
+    for (let idx = 0; idx < length; idx++) {
+      const val = values[idx]
+      if (typeof val !== `number` || !Number.isFinite(val)) continue
+      if (!Number.isInteger(val)) return false
+      n_finite++
+    }
+  }
+  return n_finite > 0
+}
+
 // Tick label format: all-fractional ticks (integer_ticks' fallback) get default decimal
 // labels since an integer format would read `0` for all; others keep the format
 export const tick_label_format = (
@@ -400,9 +420,11 @@ export function generate_ticks(
   scale_type: ScaleType,
   ticks_option: TicksOption | undefined,
   scale_fn: PlotScaleFn, // D3 scale function with .ticks() method
-  options: { default_count?: number; format?: string } = {},
+  // `integer`: the axis's data are integers (see integer_valued), so its generated linear ticks
+  // (default or a tick count) step by whole units; tick positions, labels and steps still win
+  options: { default_count?: number; format?: string; integer?: boolean } = {},
 ): number[] {
-  const { default_count = 8, format } = options
+  const { default_count = 8, format, integer = false } = options
   // Descending domains are supported; branches below need ascending bounds (else zero ticks)
   const [min_val, max_val] = range_bounds(domain)
   const positive_count =
@@ -422,9 +444,16 @@ export function generate_ticks(
 
   if (Array.isArray(ticks_option)) return [...new Set(ticks_option)]
 
-  // Integer formats round each generated label: 0.5 steps read `0, 1, 1, 2`. Explicit
-  // positions and label maps returned above are the caller's.
-  if (is_integer_format(format)) {
+  // Integer formats round each generated label: 0.5 steps read `0, 1, 1, 2`. Integer data
+  // (sample indices, counts) have nothing between whole units to mark, so their fractional
+  // steps round onto every integer the same way (steps of 1+ are integers already). A tick
+  // count only asks for a density (charts merge in a default one), so it rounds too. Explicit
+  // positions and label maps returned above, and steps (negative counts), are the caller's.
+  const integer_data =
+    integer &&
+    (ticks_option === undefined || positive_count !== undefined) &&
+    get_scale_type_name(scale_type) === `linear`
+  if (is_integer_format(format) || integer_data) {
     const ticks = generate_ticks(domain, scale_type, ticks_option, scale_fn, { default_count })
     return math.sorted_numbers(integer_ticks(ticks, domain))
   }

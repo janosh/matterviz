@@ -271,7 +271,12 @@
   empty={!series_in.some((srs) => srs.x.length) && !surfaces.length}
   chart_class="scatter-3d"
   css_prefix="scatter3d"
-  css_var_fallbacks={{ 'min-height': `400px`, 'border-radius': `var(--border-radius, 3pt)` }}
+  css_var_fallbacks={{
+    'intrinsic-height': `400px`,
+    'border-radius': `var(--scene-border-radius)`,
+    bg: `var(--scene-bg)`,
+  }}
+  data-export-backdrop
   bind:wrapper={() => root, (node) => (wrapper = root = node)}
   bind:width
   bind:height
@@ -388,6 +393,11 @@
 </ChartShell>
 
 <style>
+  /* a scene: its toolbar sits where the other 3D viewers' does, not in a 2D chart's corner */
+  :global(.scatter-3d) {
+    --ctrl-btn-top: 1ex;
+    --fullscreen-btn-right: 1ex;
+  }
   :global(.scatter-3d > div:has(> canvas)) {
     flex: 1;
   }

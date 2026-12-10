@@ -672,8 +672,14 @@
     align-items: center;
     gap: 0.4em;
   }
+  /* the UA's fixed 13.33px made fields smaller than their labels */
   .controls input[type='number'] {
+    box-sizing: border-box;
     width: 5em;
+    height: 1.7em;
+    padding: 0 0.4em;
+    border-radius: var(--border-radius, 3pt);
+    font: inherit;
   }
   .controls input[type='range'] {
     width: 10em;
@@ -705,7 +711,6 @@
   .menu-row input[type='number'] {
     width: 5.5em;
     margin-left: auto;
-    padding: 0 3px;
   }
   .copy {
     margin-left: auto;

@@ -131,7 +131,7 @@
       display_mode="structure"
       show_controls="always"
       structure_props={{ ...view, show_host_tool: false, show_controls: `always` }}
-      style="height: 100%; min-height: 0"
+      style="height: 100%"
     />
   </div>
 {/snippet}

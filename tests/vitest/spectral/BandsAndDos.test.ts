@@ -10,6 +10,7 @@ import {
   export_via_pane,
   fire,
   marker_position,
+  mock_legend_box,
   mount_sized,
   mouse,
   plot_svg,
@@ -64,6 +65,7 @@ describe(`bands/DOS wrappers`, () => {
       [50, 50],
     ],
   ] as const)(`side by side, %s fits both panels' titles`, async (_desc, props, sides) => {
+    mock_legend_box({ width: 120, height: 60 }) // the legend fallback's size, laid out
     const root = await mount_pair(props)
     await vi.waitFor(() => {
       const top_bottom = [...root.querySelectorAll(`.scatter`)].map((plot) => {

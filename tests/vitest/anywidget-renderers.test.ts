@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { is_plain_object } from 'svelte-widgets/utils'
+import { host } from '#lib/host.ts'
 import { DEFAULTS } from '../../src/lib/settings.ts'
 import { DATA_PROPS } from '../../extensions/anywidget/reactive.svelte.ts'
 import { flushSync } from 'svelte'
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 import { inline_workers, widget_scope } from '../../extensions/anywidget/vite.config.ts'
 import { widget_components } from '../../src/vite-plugins.ts'
 import { COMPONENTS } from '../../src/elements/components.ts'
@@ -21,7 +22,6 @@ const { check_blob_workers, spectral_doc } = vi.hoisted(() => ({
       ? { normalized: doc }
       : null,
 }))
-const set_moyo_wasm_source = vi.hoisted(() => vi.fn())
 // the real importer is covered in the pourbaix tests
 const import_pymatgen_pourbaix = vi.hoisted(() =>
   vi.fn((json: unknown) => ({
@@ -47,7 +47,6 @@ vi.mock(`matterviz`, async () => {
     volume_from_binary: (raw: unknown) => ({ binary_volume: raw }),
     trajectory_from_binary: (value: unknown) => ({ binary_run_of: value }),
     is_plain_object,
-    set_moyo_wasm_source,
     // the real one builds a run and throws on malformed payloads (covered in open.test.ts)
     trajectory_from_json: (value: unknown) => {
       if (value === `malformed`) throw new Error(`malformed trajectory`)
@@ -85,7 +84,9 @@ vi.mock(`virtual:matterviz-widget-components`, async () => {
   return { default: load_component }
 })
 vi.mock(`svelte-widgets/worker-client`, () => ({ check_blob_workers }))
-vi.stubGlobal(`SCOPED_APP_CSS`, ``) // vite.config.ts defines it as the scoped app.css
+// vite.config.ts defines these as the scoped app.css and the bundle's component CSS
+vi.stubGlobal(`SCOPED_APP_CSS`, ``)
+vi.stubGlobal(`COMPONENT_CSS`, `.probe { color: red; }`)
 vi.mock(`matterviz/theme`, () => ({ COLOR_THEMES: {} }))
 const { stop_theme } = vi.hoisted(() => ({ stop_theme: vi.fn() }))
 vi.mock(`matterviz/theme/embedded`, () => ({
@@ -95,13 +96,16 @@ vi.mock(`matterviz/theme/embedded`, () => ({
 
 const anywidget_module = await import(`../../extensions/anywidget/anywidget.ts`)
 const { WIDGETS, WIDGET_MODEL_KEYS, WIDGET_MODEL_TARGETS, mount_spec } = anywidget_module
+const standalone = await import(`../../extensions/anywidget/standalone.ts`)
 // not `import()`: its types resolve through dist/, which a lint-only CI job never builds
 const matterviz = await vi.importMock<Record<string, unknown>>(`matterviz`)
 // read now: mock call records don't survive into the tests
 const check_blob_workers_calls = [...check_blob_workers.mock.calls]
 
-test(`importing the widget bundle probes blob: workers once`, () => {
+test(`importing the widget bundle probes blob: workers once and floats panes fixed`, () => {
   expect(check_blob_workers_calls).toEqual([[`MatterViz`]])
+  // so a pane overflows its notebook cell instead of being cut off at the cell's bottom
+  expect(host.pane_position).toBe(`fixed`)
 })
 
 // inline_workers' transform as Vite calls it (it reads nothing from the plugin context)
@@ -195,7 +199,7 @@ test(
 
 // allow_file_drop reaches only viewers that declare it; others would spread it onto a div
 const drop_zones = `structure trajectory convex_hull fermi_surface brillouin_zone phase_diagram
-  ternary_phase_diagram xrd rdf_plot coordination_bar_plot`
+  ternary_phase_diagram xrd rdf_plot coordination_bar_plot coordination_cutoff_plot`
 const drop_zone_widgets = new Set(drop_zones.split(/\s+/))
 
 // The stylesheet the bundle injects into the notebook page
@@ -210,11 +214,16 @@ test(`scoped_app_css leaves only zero-specificity theme tokens outside the widge
     `:where(:root), :host`,
     `:where(:root[data-theme='white']), :host([data-theme='white'])`,
     `:where(:root[data-theme='black']), :host([data-theme='black'])`,
-    `:where(:root)`,
+    `:where(:root), :host`,
   ])
+  // a shadow root has no :root: a :root-only block left notebook buttons without --border-radius
+  for (const selector of selectors) expect(selector).toContain(`:host`)
   // the host page keeps its own color-scheme and body/link/heading styles
   expect(tokens).not.toContain(`color-scheme`)
   expect(scoped).not.toContain(`matterviz-shell`)
+  // widget text follows the widget's own color-scheme, not the page's inherited color, and a
+  // fullscreen viewer's text the scheme it takes from the page background it paints
+  expect(scoped).toContain(`:where(:scope, :fullscreen) { color: var(--text-color); }`)
   // bare-element rules apply, but only inside a widget
   for (const rule of [`button {`, `input[type='range'] {`, `table {`]) {
     expect(tokens).not.toContain(rule)
@@ -351,6 +360,11 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     ])
     // SpacegroupBarPlot renders its BarPlot without controls
     expect(WIDGET_MODEL_KEYS.spacegroup_bar).not.toContain(`show_controls`)
+    // space groups of structures are found in the browser
+    for (const widget_type of [`spacegroup_bar`, `spacegroup_sunburst`])
+      expect(WIDGET_MODEL_KEYS[widget_type]).toEqual(
+        expect.arrayContaining([`data`, `structures`]),
+      )
   })
 
   test(`includes drive deps and interaction keys`, () => {
@@ -395,7 +409,8 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     )
     expect(WIDGET_MODEL_KEYS.coordination_bar_plot).not.toContain(`series`)
     const plot_widgets = `scatter_plot scatter_plot_3d bar_plot histogram treemap band_structure
-      dos rdf_plot xrd bands_and_dos sunburst sankey box_plot ternary_plot neb_plot eos_plot
+      dos rdf_plot xrd bands_and_dos sunburst spacegroup_sunburst sankey box_plot ternary_plot
+      neb_plot eos_plot
       coordination_bar_plot pourbaix_diagram cohp`
     for (const widget_type of plot_widgets.split(/\s+/)) {
       expect(WIDGET_MODEL_KEYS[widget_type], widget_type).toEqual(
@@ -418,6 +433,67 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
 })
 
 describe(`widget config wiring`, () => {
+  test(`structure takes precedence over structure_string and data_url as source`, () => {
+    const structure = { sites: [] }
+    const model = new MockModel({ widget_type: `structure`, structure_string: `POSCAR` })
+    const stub = run_widget(`structure`, model)
+    expect(stub.read().source).toEqual({ data: `POSCAR`, filename: `string` })
+    model.push_from_python(`structure`, structure)
+    flushSync()
+    expect(stub.read().source).toBeUndefined()
+    model.push_from_python(`structure`, null)
+    model.push_from_python(`data_url`, `/a.cif`)
+    flushSync()
+    expect(stub.read().source).toBe(`/a.cif`)
+  })
+
+  // a slider streaming structures keeps one camera and selection until the atoms change
+  test(`structure updates with the same species in order share a series key`, () => {
+    const site = (element: string, xyz: number[]) => ({
+      species: [{ element, occu: 1 }],
+      abc: xyz,
+      xyz,
+    })
+    const model = new MockModel({
+      widget_type: `structure`,
+      structure: { sites: [site(`Ga`, [0, 0, 0]), site(`As`, [1, 1, 1])] },
+    })
+    const stub = run_widget(`structure`, model)
+    const key = stub.read().structure_series_key
+    expect(key).toEqual(expect.any(String))
+    model.push_from_python(`structure`, {
+      sites: [site(`Ga`, [0, 0, 0.5]), site(`As`, [1, 1, 1.5])],
+    })
+    flushSync()
+    expect(stub.read().structure_series_key).toBe(key)
+    for (const sites of [
+      [site(`As`, [0, 0, 0]), site(`Ga`, [1, 1, 1])],
+      [site(`Ga`, [0, 0, 0]), site(`As`, [1, 1, 1]), site(`Si`, [2, 2, 2])],
+    ]) {
+      model.push_from_python(`structure`, { sites })
+      flushSync()
+      expect(stub.read().structure_series_key).not.toBe(key)
+    }
+  })
+
+  // a new structure clears highlights it isn't sent with, and traitlets send no event for an
+  // unchanged list, so each structure re-sends Python's highlights as a fresh array
+  test(`each structure update re-sends the highlighted sites`, () => {
+    const model = new MockModel({
+      widget_type: `structure`,
+      structure: { sites: [] },
+      highlighted_sites: [1],
+    })
+    const stub = run_widget(`structure`, model)
+    const first = stub.read().highlighted_sites
+    expect(first).toEqual([1])
+    model.push_from_python(`structure`, { sites: [] })
+    flushSync()
+    const second = stub.read().highlighted_sites
+    expect(second).toEqual([1])
+    expect(second).not.toBe(first)
+  })
+
   test(`trajectory builds a run from the JSON trait and feeds data_url to the file viewer as source`, () => {
     const payload = { frames: [{ step: 0, structure: { sites: [] } }] }
     const model = new MockModel({
@@ -676,6 +752,11 @@ describe(`writeback wiring`, () => {
     [`trajectory`, `data_inspector_open`, false, true, true],
     [`scatter_plot`, `controls_open`, false, true, true],
     [`histogram`, `selected_series_idx`, 0, 2, 1],
+    [`histogram`, `bins`, null, 30, [0, 1, 3]],
+    [`histogram`, `normalize`, DEFAULTS.histogram.normalize, `density`, `probability`],
+    [`histogram`, `mode`, DEFAULTS.histogram.mode, `single`, `single`],
+    [`bar_plot`, `orientation`, `vertical`, `horizontal`, `horizontal`],
+    [`bar_plot`, `mode`, `overlay`, `stacked`, `grouped`],
     [`treemap`, `zoom_root_id`, null, `root/child-a`, `root/child-b`],
     [`sunburst`, `zoom_root_id`, null, `root/child-a`, `root/child-b`],
     [`ternary_phase_diagram`, `selected_phase`, null, 2, 0],
@@ -819,26 +900,48 @@ const render = async (model: MockModel, element = document.createElement(`div`))
 
 describe(`render() lifecycle`, () => {
   // via the real entry point, so cleanup_element + cleanups wiring is covered too
-  // and hands a host-served moyo WASM to the main thread, which inline workers can't see
   test(`the render() disposer unregisters all model listeners`, async () => {
     const model = new MockModel({ widget_type: `structure` })
     const element = document.createElement(`div`)
     document.body.append(element)
-    vi.stubGlobal(`matterviz_moyo_wasm_url`, `http://localhost/moyo.wasm`)
     const dispose = await render(model, element)
-    vi.unstubAllGlobals()
-    expect(set_moyo_wasm_source).toHaveBeenCalledExactlyOnceWith(`http://localhost/moyo.wasm`)
     flushSync()
     expect(listener_count(model)).toBeGreaterThan(0)
     // the app styles reach only into elements of the scope class, which render() gives the widget
     expect(element.matches(widget_scope)).toBe(true)
     // fills its output cell: max-width caps overflow, no margin leaves a gap on one side
     expect(element.style.cssText).toBe(`box-sizing: border-box; max-width: 100%;`)
-    expect(document.querySelector(`style#matterviz-widget-styles`)?.textContent).toBe(
-      `.cell-output-ipywidget-background:has(${widget_scope}) { background: transparent !important; }\n`,
-    )
     dispose()
     expect(listener_count(model)).toBe(0)
+  })
+
+  // one parsed sheet for every widget: adopted once into each root a widget renders in, the
+  // document (Jupyter) and each shadow root (marimo), never as host-applied _css
+  test(`widgets share one adopted sheet with the component and app CSS, once per root`, async () => {
+    const hosts = [document.createElement(`div`), document.createElement(`div`)]
+    document.body.append(...hosts)
+    const elements = [document.createElement(`div`), document.createElement(`div`)]
+    const shadows = hosts.map((host_el) => host_el.attachShadow({ mode: `open` }))
+    shadows[0].append(...elements)
+    const in_document = document.createElement(`div`)
+    document.body.append(in_document)
+    const shadow_el = document.createElement(`div`)
+    shadows[1].append(shadow_el)
+    const disposers = await Promise.all(
+      [...elements, in_document, shadow_el].map((element) =>
+        render(new MockModel({ widget_type: `structure` }), element),
+      ),
+    )
+    const [sheet] = shadows[0].adoptedStyleSheets
+    for (const root of [...shadows, document]) {
+      expect(root.adoptedStyleSheets.filter((adopted) => adopted === sheet)).toHaveLength(1)
+    }
+    const css_text = [...sheet.cssRules].map((css_rule) => css_rule.cssText).join(`\n`)
+    expect(css_text).toContain(`.probe`)
+    expect(css_text).toContain(`.cell-output-ipywidget-background:has(${widget_scope})`)
+    expect(document.querySelector(`link[rel=stylesheet], style`)).toBeNull()
+    for (const dispose of disposers) dispose()
+    for (const host_el of [...hosts, in_document]) host_el.remove()
   })
 
   // regression: a mount throwing on a malformed trait leaked every model listener, and
@@ -1043,6 +1146,7 @@ describe(`export_svg`, () => {
     await expect(entry.export_svg(element, 300)).resolves.toMatch(/^<\?xml[\s\S]*<svg/)
     expect(await entry.widget_model_keys()).toBe(WIDGET_MODEL_KEYS)
     expect(await entry.widget_model_targets()).toBe(WIDGET_MODEL_TARGETS)
+    expect(await entry.standalone()).toBe(standalone)
     dispose()
     expect(listener_count(model)).toBe(0)
     await expect(entry.export_svg(element)).rejects.toThrow(`No rendered MatterViz widget`)
@@ -1076,5 +1180,174 @@ describe(`export_svg`, () => {
     if (message)
       await expect(exported()).rejects.toThrow(`MatterViz export_probe renders ${message}`)
     else expect(await exported()).toContain(`<svg`)
+  })
+})
+
+describe(`standalone mount and headless capture`, () => {
+  // happy-dom has no WebGL: canvases hand out a fake context whose loss the tests see. Set before
+  // the first capture, which wraps getContext to track the contexts a widget creates
+  const native_get_context = Object.getOwnPropertyDescriptor(
+    HTMLCanvasElement.prototype,
+    `getContext`,
+  )
+  const lost: unknown[] = []
+  const get_context_calls: HTMLCanvasElement[] = []
+  beforeAll(() => {
+    Object.defineProperty(HTMLCanvasElement.prototype, `getContext`, {
+      configurable: true,
+      value(this: HTMLCanvasElement, kind: string) {
+        get_context_calls.push(this)
+        const lose = { loseContext: () => lost.push(ctx) }
+        const ctx = { canvas: this, getExtension: () => lose }
+        return kind.includes(`webgl`) ? ctx : null
+      },
+    })
+  })
+  afterEach(() => {
+    standalone.unmount()
+    delete WIDGETS.capture_probe
+    delete load_component.capture_probe
+  })
+  afterAll(() => {
+    if (native_get_context)
+      Object.defineProperty(HTMLCanvasElement.prototype, `getContext`, native_get_context)
+  })
+  // happy-dom lays nothing out, so a node reports the given size
+  const laid_out = <T extends Element>(node: T, [width, height]: [number, number]): T => {
+    node.getBoundingClientRect = () => new DOMRect(0, 0, width, height)
+    return node
+  }
+  const svg = () => document.createElementNS(`http://www.w3.org/2000/svg`, `svg`)
+  // a probe widget whose component runs `paint` on the root it mounts into
+  const register = (spec_extra: object, paint: (root: HTMLElement) => void) => {
+    WIDGETS.capture_probe = { drive: [], ...spec_extra }
+    load_component.capture_probe = async () => ({
+      default: () => {
+        const root = document.querySelector(`#widget-root`)
+        if (root instanceof HTMLElement) paint(root)
+      },
+    })
+  }
+  const capture = (max_wait: number) =>
+    standalone.capture(
+      { widget_type: `capture_probe`, _synced_keys: [] },
+      { style: `width: 80px`, max_wait },
+    )
+
+  test(`mount revives base64 binary envelopes wherever they sit and returns the disposer`, async () => {
+    register({}, (root) => root.append(svg()))
+    const envelope = () => ({
+      format: `matterviz-binary-v1`,
+      arrays: { values: { dtype: `uint8`, shape: [2], data: btoa(`\u0001\u0002`) } },
+    })
+    const [top, nested] = [envelope(), envelope()]
+    const traits = {
+      widget_type: `capture_probe`,
+      _synced_keys: [],
+      series: [top],
+      deep: { list: [nested] },
+      label: `AQI=`,
+    }
+    const dispose = await standalone.mount(document.createElement(`div`), traits)
+    const bytes = (data: unknown) =>
+      data instanceof DataView ? [...new Uint8Array(data.buffer)] : data
+    expect([top, nested].map(({ arrays }) => bytes(arrays.values.data))).toEqual([
+      [1, 2],
+      [1, 2],
+    ])
+    expect(traits.label).toBe(`AQI=`) // base64-looking strings outside envelopes stay
+    dispose()
+  })
+
+  // painted at once, but marked busy for `ms`
+  const busy_for = (ms: number) => (root: HTMLElement) => {
+    const wrapper = document.createElement(`div`)
+    wrapper.setAttribute(`aria-busy`, `true`)
+    wrapper.append(svg())
+    root.append(wrapper)
+    if (Number.isFinite(ms)) setTimeout(() => wrapper.setAttribute(`aria-busy`, `false`), ms)
+  }
+  const html_figure = (root: HTMLElement) => {
+    const figure = laid_out(document.createElement(`div`), [300, 200])
+    figure.className = `figure`
+    root.append(figure)
+  }
+  // dispatched after mount, as by a crashing $effect or a stray promise
+  const dispatch_later = (event: Event) => () =>
+    setTimeout(() => window.dispatchEvent(event), 0)
+  const error_event = new ErrorEvent(`error`, { error: new Error(`async boom`) })
+  const rejection = Object.assign(new Event(`unhandledrejection`), {
+    reason: new Error(`rejected boom`),
+  })
+  test.each([
+    [`waits while the widget is busy`, {}, busy_for(1000), 1000, null],
+    [`accepts a laid-out HTML figure`, { html_figure: `.figure` }, html_figure, 0, null],
+    [
+      `reports a widget busy past max_wait`,
+      {},
+      busy_for(Infinity),
+      400,
+      `Widget still busy (loading spinner or aria-busy) after 400ms`,
+    ],
+    [
+      `reports a widget that paints nothing`,
+      {},
+      () => {},
+      400,
+      `No capturable content (canvas, SVG or HTML figure) after 400ms`,
+    ],
+    [
+      `fails on an uncaught error`,
+      {},
+      dispatch_later(error_event),
+      0,
+      `Uncaught Error: async boom`,
+    ],
+    [
+      `fails on an unhandled rejection`,
+      {},
+      dispatch_later(rejection),
+      0,
+      `Uncaught Error: rejected boom`,
+    ],
+    [
+      `reports a failing mount`,
+      {},
+      () => {
+        throw new Error(`mount boom`)
+      },
+      0,
+      `Error: mount boom`,
+    ],
+  ])(`capture %s`, async (_label, spec_extra, paint, min_ms, expected) => {
+    register(spec_extra, paint)
+    const start = Date.now()
+    const error = await capture(expected === null ? 3000 : 400)
+    // first line: Svelte's dev build appends the component stack to errors thrown in mount
+    expect(error?.split(`\n`)[0] ?? null).toBe(expected)
+    expect(Date.now() - start).toBeGreaterThanOrEqual(min_ms)
+    const root = document.querySelector(`#widget-root`)
+    expect(root instanceof HTMLElement && root.style.width).toBe(`80px`)
+  })
+
+  test(`probe sees WebGL canvases and unmount frees their contexts, creating none`, async () => {
+    const [gl_canvas, bare] = [0, 1].map(() =>
+      laid_out(document.createElement(`canvas`), [200, 100]),
+    )
+    register({}, (root) => {
+      root.append(gl_canvas, bare)
+      gl_canvas.getContext(`webgl2`)
+    })
+    get_context_calls.length = 0
+    lost.length = 0
+    expect(await capture(3000)).toBeNull()
+    expect(standalone.probe()).toMatchObject({ content_type: `canvas`, webgl: true })
+    expect(await standalone.capture_svg(72, 4)).toEqual({
+      error: expect.stringContaining(`canvas content, which has no vector form`),
+    })
+    standalone.unmount()
+    expect(lost).toHaveLength(1)
+    expect(get_context_calls).toEqual([gl_canvas]) // none on the bare canvas
+    expect(standalone.probe().webgl).toBe(false)
   })
 })
