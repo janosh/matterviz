@@ -659,7 +659,7 @@ export const SETTINGS_CONFIG = define_settings({
     },
     vector_arrow_head_length: {
       value: -0.1,
-      description: `Length of vector arrow head (negative = relative to length or atom spacing with uniform thickness, positive = absolute)`,
+      description: `Length of vector arrow head (negative = relative to length or atom spacing with uniform thickness, positive = absolute). Heads are capped at half the arrow's length, keeping their proportions.`,
       minimum: -0.5,
       maximum: 0.5,
     },

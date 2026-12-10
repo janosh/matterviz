@@ -12,7 +12,9 @@ import { build_vector_layers, pack_arrows } from '#lib/structure/arrow-instances
 import { make_site, numeric_sites } from '#lib/structure/site.ts'
 import { characteristic_atom_spacing } from '#lib/structure/density.ts'
 import {
+  arrow_parts,
   compute_display_metrics,
+  MAX_HEAD_FRACTION,
   prepare_vector_geometry,
   register_structure_vectors,
   same_vector_geometry,
@@ -185,19 +187,67 @@ test.each(color_mode_cases)(
   },
 )
 
+// Absolute sizes [0.01, 0.04, 0.1] cap heads below length 0.2; -0.6 caps every relative head
+test.each<[[number, number, number], number, number, number, number, number]>([
+  [[0.01, 0.04, 0.1], 0.05, 0.025, 0.01, 0.025, 0.01],
+  [[0.01, 0.04, 0.1], 0.19, 0.095, 0.01, 0.095, 0.038],
+  [[0.01, 0.04, 0.1], 0.2, 0.1, 0.01, 0.1, 0.04],
+  [[0.01, 0.04, 0.1], 0.21, 0.11, 0.01, 0.1, 0.04],
+  [[0.01, 0.04, 0.1], 1, 0.9, 0.01, 0.1, 0.04],
+  [[0.01, 0.04, 0.1], 3, 2.9, 0.01, 0.1, 0.04],
+  // relative sizes: shaft radius of the shaft length, head radius of the arrow length
+  [[-0.01, -0.04, -0.1], 2, 1.8, 0.018, 0.2, 0.08],
+  [[-0.01, -0.04, -0.6], 1, 0.5, 0.005, 0.5, 0.04 / 1.2],
+  // an uncapped arrow keeps a shaft wider than its head (or a headless one); a capped head
+  // clamps the shaft to its shrunken radius
+  [[0.05, 0.04, 0.1], 1, 0.9, 0.05, 0.1, 0.04],
+  [[0.05, 0, 0.1], 1, 0.9, 0.05, 0.1, 0],
+  [[0.05, 0.04, 0.1], 0.1, 0.05, 0.02, 0.05, 0.02],
+])(
+  `arrow_parts(%j, length %s) = shaft %s x %s, head %s x %s`,
+  (dimensions, length, shaft_len, shaft_radius, head_len, head_radius) => {
+    const parts = arrow_parts(length, dimensions)
+    // literals are f64 decimals and the formula takes at most 3 roundings: 1e-15 relative
+    for (const [actual, expected] of [
+      [parts.shaft_len, shaft_len],
+      [parts.shaft_radius, shaft_radius],
+      [parts.head_len, head_len],
+      [parts.head_radius, head_radius],
+    ])
+      expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1e-15 * expected)
+    // the tip lands on the vector's end and the head never outgrows its cap
+    expect(Math.abs(parts.shaft_len + parts.head_len - length)).toBeLessThanOrEqual(
+      1e-12 * length,
+    )
+    expect(parts.head_len).toBeLessThanOrEqual(MAX_HEAD_FRACTION * length)
+    if (parts.head_len < Math.abs(dimensions[2]) * (dimensions[2] < 0 ? length : 1))
+      expect(parts.shaft_radius).toBeLessThanOrEqual(parts.head_radius)
+    // a capped head keeps the aspect ratio of the full-size head it was shrunk from
+    const [, head_size, head_length] = dimensions
+    const full_aspect =
+      (head_size < 0 ? -head_size * length : head_size) /
+      (head_length < 0 ? -head_length * length : head_length)
+    expect(Math.abs(parts.head_radius / parts.head_len - full_aspect)).toBeLessThanOrEqual(
+      1e-12 * full_aspect,
+    )
+  },
+)
+
 test.each([
   [-0.03, -0.09, -0.2],
   [0.1, 0.2, 0.8],
   [0, 0, 0],
   [-0.03, -0.09, -3],
-  [0.1, 0.2, 0.019999999999],
-  [0.1, 0.2, 0.020000000001],
+  [0.01, 0.04, 0.1],
+  [0.3, 0.04, 0.1],
 ])(
   `arrow matrices match Three.js composition with sizes %j`,
   async (shaft_size, head_size, head_length) => {
+    // unit vectors at scales 0.1 and 2 span capped and full heads; 0.01 / 0.9 and 0.05
+    // give stubs short enough that the old code hid their shafts
     // oxfmt-ignore
     const vectors: Vec3[] = [
-      [0, 0, 0], [0, -1, 0], [1e-9, -1, 0], [1e-7, -1, 0], [0, 0.01 / 0.9, 0], [NaN, 0, 0], [Infinity, 0, 0],
+      [0, 0, 0], [0, -1, 0], [1e-9, -1, 0], [1e-7, -1, 0], [0, 0.01 / 0.9, 0], [0, 0.05, 0], [NaN, 0, 0], [Infinity, 0, 0],
     ]
     for (let idx = 0; idx < 128; idx++)
       vectors.push([Math.sin(idx), Math.cos(idx), idx / 128 - 0.5])
@@ -240,13 +290,15 @@ test.each([
           vector[2] / magnitude,
         )
         const rotation = new Quaternion().setFromUnitVectors(up, direction)
-        const head = head_length < 0 ? length * -head_length : head_length
-        const shaft = Math.max(0, length - head) // the head's tip on the vector's end
-        const shaft_radius = shaft_size < 0 ? shaft * -shaft_size : shaft_size
-        const head_radius = head_size < 0 ? shaft * -head_size : head_size
+        // arrow_parts is pinned to hand values above; this checks the f32 matrix path
+        const {
+          shaft_len: shaft,
+          shaft_radius,
+          head_len: head,
+          head_radius,
+        } = arrow_parts(length, [shaft_size, head_size, head_length])
         const origin = new Vector3(...position).addScaledVector(direction, shaft * 0.5)
-        const size =
-          shaft > 0.01 ? new Vector3(shaft_radius, shaft, shaft_radius) : new Vector3()
+        const size = new Vector3(shaft_radius, shaft, shaft_radius)
         matrix.compose(origin, rotation, size).toArray(expected[0], idx * 16)
         origin.fromArray(position).addScaledVector(direction, shaft + head * 0.5)
         size.set(head > 0 ? head_radius : 0, head, head > 0 ? head_radius : 0)
@@ -540,7 +592,7 @@ test.each<[string, Partial<VectorLayerOptions>, number[], number]>([
     const [layer] = build_vector_layers(vector_structure(), options, [])
     const full_length = options.char_atom_spacing * 1.8 * options.vector_scale
     // lengths are stored as f32 (eps 1.2e-7), so 6 decimals is the tightest honest tolerance
-    expect(Array.from(layer.arrows.placements.lengths, Math.abs)).toEqual(
+    expect(Array.from(layer.arrows.placements.lengths)).toEqual(
       length_fractions.map((fraction) => expect.closeTo(fraction * full_length, 6)),
     )
     expect(layer.arrows.colors).toEqual(

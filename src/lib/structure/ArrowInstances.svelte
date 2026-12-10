@@ -3,7 +3,7 @@
   // Instanced arrows (shaft cylinders + head cones) for per-site vector layers
   // (forces, magnetic moments, ...). Replaces one <Arrow> component per site
   // (2 meshes + 2 geometries + 2 materials each) with 2 draw calls per layer.
-  // Uses the same sizing conventions as Arrow.svelte.
+  // Shaft and head sizes follow arrow_parts in vectors.ts.
   import type { ArrowColumns } from './arrow-instances.ts'
   import { ArrowMesh, arrow_material } from './arrow-mesh.ts'
   import { T, useThrelte } from '@threlte/core'

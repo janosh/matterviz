@@ -27,6 +27,39 @@ const VECTOR_KEY_PREFIXES = [
 export const resolve_arrow_size = (size: number, ref_len: number): number =>
   size < 0 ? ref_len * -size : size
 
+// Heads never outrun half their arrow: a vector shorter than twice its head length would
+// otherwise keep a full-size head whose tip overshoots the vector's end
+export const MAX_HEAD_FRACTION = 0.5
+
+export type ArrowParts = {
+  shaft_len: number
+  shaft_radius: number
+  head_len: number
+  head_radius: number
+}
+
+// Shaft and head sizes of one instanced arrow of `length` with layer `dimensions` [shaft
+// radius, head radius, head length] (sizes as in resolve_arrow_size). The tip lands on the
+// vector's end; a capped head shrinks uniformly (radius scaled with its length) and the
+// shaft never outgrows it, while an uncapped arrow keeps the configured shaft (wider than
+// its head, or headless). arrow_material in arrow-mesh.ts mirrors this formula in TSL.
+export function arrow_parts(
+  length: number,
+  [shaft_size, head_size, head_length]: readonly [number, number, number],
+): ArrowParts {
+  const full_head_len = resolve_arrow_size(head_length, length)
+  const head_len = Math.min(full_head_len, MAX_HEAD_FRACTION * length)
+  const head_scale = full_head_len > head_len ? head_len / full_head_len : 1
+  const shaft_len = length - head_len
+  const head_radius = resolve_arrow_size(head_size, length) * head_scale
+  const full_shaft_radius = resolve_arrow_size(shaft_size, shaft_len)
+  const shaft_radius =
+    head_scale < 1 && head_radius > 0
+      ? Math.min(full_shaft_radius, head_radius)
+      : full_shaft_radius
+  return { shaft_len, shaft_radius, head_len, head_radius }
+}
+
 const has_key_prefix = (key: string, prefix: string): boolean =>
   key === prefix || key.startsWith(`${prefix}_`)
 
@@ -513,7 +546,7 @@ export function write_arrow_placement(
   magnitude: number,
   scale: number,
 ): void {
-  const { origins, lengths, rotations, dimensions } = placements
+  const { origins, lengths, rotations } = placements
   origins[idx * 3] = position[0]
   origins[idx * 3 + 1] = position[1]
   origins[idx * 3 + 2] = position[2]
@@ -522,10 +555,7 @@ export function write_arrow_placement(
     rotations[idx * 4 + 3] = 1
     return
   }
-  // the head's tip lands on the vector's end: the shaft stops a full head length short
-  const shaft_len = Math.max(0, length - resolve_arrow_size(dimensions[2], length))
-  // Preserve the f64 shaft-visibility decision in the sign; the shader uses |length|.
-  lengths[idx] = shaft_len > 0.01 ? length : -length
+  lengths[idx] = length // arrow_parts splits it into shaft and head at draw time
   // Quaternion.setFromUnitVectors(+Y, direction), including its antiparallel branch.
   let quat_x = vector[2] / magnitude
   let quat_z = -(vector[0] / magnitude)
