@@ -25,8 +25,8 @@ describe(`assets_from_public_path`, () => {
       `new URL("assets/x.wasm", __webpack_public_path__)`,
     ],
     [
-      `__vitePreload(() => import("./a.js"), [], import.meta.url)`,
-      `__vitePreload(() => import("./a.js"), [], __webpack_public_path__)`,
+      `__vitePreload(() => base_module(), [], import.meta.url)`,
+      `__vitePreload(() => base_module(), [], __webpack_public_path__)`,
     ],
   ])(`%s`, (code, expected) => {
     const rendered = render(code)
