@@ -53,6 +53,7 @@ import { buffer_source } from '#lib/trajectory/parse/ase.ts'
 import { index_xyz_file, parse_xyz_trajectory } from '#lib/trajectory/parse/xyz.ts'
 import { create_warning_collector, post_new_warnings } from '#lib/trajectory/parse/shared.ts'
 import { host_read_concurrency, host_run } from '#lib/trajectory/runs/host.ts'
+import { hdf5_run } from '#lib/trajectory/runs/hdf5.ts'
 import { indexed_text_run } from '#lib/trajectory/runs/indexed-text.ts'
 import { serve_run_over_port, worker_run } from '#lib/trajectory/runs/worker.ts'
 import { describe, expect, it, onTestFinished, test, vi } from 'vite-plus/test'
@@ -645,6 +646,8 @@ describe.each(RUN_CASES)(
     })
 
     it(`read_frame rejects with the abort reason; dispose is idempotent and later reads fail`, async () => {
+      const warn = vi.spyOn(console, `warn`)
+      onTestFinished(() => warn.mockRestore())
       const run = await make()
       const controller = new AbortController()
       const reason = new Error(`stale scrub`)
@@ -669,6 +672,9 @@ describe.each(RUN_CASES)(
       if (run.collect_positions)
         await expect(run.collect_positions()).rejects.toThrow(/disposed/)
       expect(run.properties.complete).toBe(true)
+      // background scans stop without touching the released source
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(warn).not.toHaveBeenCalled()
     })
   },
 )
@@ -801,6 +807,39 @@ describe(`index_xyz_file`, () => {
     }
     run.dispose()
   })
+})
+
+// Reads past the scan's per-turn budget put each frame on its own turn, so disposal lands
+// mid-scan: the scan stops before its next read of the released file
+test(`hdf5 vector scan stops reading once the run is disposed`, async () => {
+  const reads: number[] = []
+  const frame = make_trajectory_frame(0, 2)
+  frame.structure.sites[0].properties = { force: [1, 0, 0] }
+  const run = hdf5_run(
+    {
+      format: `md-hdf5`,
+      metadata: {},
+      frame_count: 4,
+      properties: [],
+      preview: frame,
+      read_frame: (frame_idx) => {
+        reads.push(frame_idx)
+        const until = performance.now() + 10
+        while (performance.now() < until);
+        return encode_frame(frame)
+      },
+      collect_positions: () => {
+        throw new Error(`unused`)
+      },
+    },
+    {},
+    [],
+  )
+  await vi.waitFor(() => expect(reads).toEqual([0, 1]))
+  run.dispose()
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  expect(reads).toEqual([0, 1])
+  expect(run.properties.vector_max_magnitudes).toBeUndefined()
 })
 
 describe(`collect_positions parity with the memory run`, () => {

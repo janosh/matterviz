@@ -408,9 +408,17 @@ describe(`MD HDF5`, () => {
     const open_slices = slices.splice(0)
     const run = hdf5_run(source.lazy, { format: `md-hdf5` }, [])
     onTestFinished(() => run.dispose())
-    // the run's vector scan reads single frames: every 3rd and the last of 2003, else all
+    // a whole preview is the run's first read
+    const run_slices = slices.splice(0)
+    // the vector scan runs after the open, reading single frames: every 3rd and the last of
+    // 2003, else all
+    expect(run.properties.complete).toBe(false)
+    await run.properties.done
     const scanned = new Set(
-      slices.filter(({ path }) => path === `/frames/forces`).map(({ ranges }) => ranges[0][0]),
+      slices
+        .splice(0)
+        .filter(({ path }) => path === `/frames/forces`)
+        .map(({ ranges }) => ranges[0][0]),
     )
     expect(scanned.size).toBe(frames > VECTOR_SCAN_FRAMES ? Math.ceil(frames / 3) + 1 : frames)
     expect(scanned.has(frames - 1)).toBe(true)
@@ -454,9 +462,7 @@ describe(`MD HDF5`, () => {
         [`/committed_frames`, `/successful`, `/static/pbc`].includes(path),
       ),
     ).toBe(true)
-    // a sampled preview reads at open, a whole one with the scan's frame-0 reads in the run
-    const preview_reads =
-      atoms > 2000 ? open_slices : slices.filter(({ ranges }) => !ranges[0][0])
+    const preview_reads = atoms > 2000 ? open_slices : run_slices
     const atomic_reads = preview_reads.filter(({ path }) =>
       Object.keys(ATOMIC).some((key) => path === `/frames/${key}`),
     )
