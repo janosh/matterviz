@@ -1519,6 +1519,15 @@ test(`Scene resolves bond colors per mode and reuses them for matching inputs`, 
   expect(received_colors).toHaveLength(n_resolved + 2)
   flush_set(state, { bond_color_mode: `uniform` })
   expect(received_colors.at(-1)).toEqual([`teal`, `teal`])
+  // a species reassigned in place on a reactive structure recolors its bond end
+  const reactive = $state({ sites: [sites[0], make_site(`N`, [0, 0, 0], [1, 0, 0], `N`)] })
+  cache_prepared_bonds(reactive, `electroneg_ratio`, {}, new BondFrame(reactive, one_bond()))
+  structure = reactive
+  flush_set(state, { bond_color_mode: `gradient`, property_colors: null })
+  expect(received_colors.at(-1)).toEqual([colors.element.C, colors.element.N])
+  reactive.sites[1].species = [{ element: `S`, occu: 1, oxidation_state: 0 }]
+  flushSync()
+  expect(received_colors.at(-1)).toEqual([colors.element.C, colors.element.S])
 })
 
 test(`prepared bonds reuse placements and uniform colors across topology and appearance changes`, () => {

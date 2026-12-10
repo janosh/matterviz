@@ -7,7 +7,7 @@
   import { element_from_atomic_number } from '#lib/element/helpers.ts'
   import type { ElementSymbol } from '#lib/element/index.ts'
   import type { HoverHandlers } from '#lib/scene/index.ts'
-  import type { AnyStructure, Site } from '#lib/structure/index.ts'
+  import type { AnyStructure } from '#lib/structure/index.ts'
   import { T, useThrelte } from '@threlte/core'
   import { untrack } from 'svelte'
   import { type BufferGeometry, DoubleSide } from 'three/webgpu'
@@ -124,9 +124,10 @@
   })
   $effect(() => () => ellipsoid_meshes.forEach((mesh) => mesh.dispose()))
 
-  // What the colors were resolved from: a snapshot's topology identity, else the site records
-  // (never materialized from columns), whose species arrays coordinate-only edits such as drag
-  // moves carry over; the palette and bond_color; and the sites' property colors
+  // What the colors were resolved from: a snapshot's topology identity, else each site's species
+  // array (site records are never materialized from columns), which coordinate-only edits such
+  // as drag moves carry over and a species edit replaces, in place or not; the palette and
+  // bond_color; and the sites' property colors
   let previous_bond_colors:
     | { topology: object; appearance: string; site_colors?: string[]; colors: string[] }
     | undefined
@@ -135,7 +136,7 @@
     (Array.isArray(topology) &&
       Array.isArray(previous) &&
       topology.length === previous.length &&
-      topology.every((site: Site, idx) => site.species === previous[idx].species))
+      topology.every((species, idx) => species === previous[idx]))
   // By entry, not identity: a reactive colors array may be edited in place. `previous` is a
   // dense copy, so every index is compared even where `colors` has holes.
   const same_colors = (colors?: string[], previous?: string[]): boolean =>
@@ -150,7 +151,7 @@
 
     const topology =
       snapshot_topologies.get(structure) ??
-      (numeric_sites.has(structure) ? undefined : structure.sites)
+      (numeric_sites.has(structure) ? undefined : structure.sites.map((site) => site.species))
     const appearance = bond_appearance
     const site_colors = custom_bond_color ? undefined : property_colors?.colors
     const previous = previous_bond_colors

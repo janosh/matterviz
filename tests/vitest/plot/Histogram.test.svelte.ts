@@ -867,6 +867,16 @@ describe(`Histogram`, () => {
     expect(counts_of(tight_series[0].values, [0, 1], tight, `linear`, [10, 20, 30])).toEqual([
       10, 20, 30,
     ])
+    // edges whose sum overflows to ±Infinity near the float limit still center inside each bin
+    for (const huge of [
+      [-1e308, -9e307, -8e307],
+      [8e307, 9e307, 1e308, Number.MAX_VALUE],
+    ]) {
+      const [{ values }] = sample_prebinned([{ edges: huge, counts: huge.slice(1) }]).series
+      expect(
+        [...values].every((center, idx) => huge[idx] < center && center < huge[idx + 1]),
+      ).toBe(true)
+    }
     for (const bad of [NaN, Infinity, 0, -3, 2.5]) {
       expect(() => coarsen_edges(fine, bad)).toThrow(`n_bins must be a whole count >= 1`)
     }
