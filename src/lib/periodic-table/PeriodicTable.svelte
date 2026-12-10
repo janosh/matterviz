@@ -865,13 +865,11 @@
 <style>
   .periodic-table {
     container-type: inline-size; /* for gap: 0.3cqw */
-    /* the table's own shape (18 square tiles across, 9.5 down, 0.3cqw gaps): unsized it fills
-       the width as before, while a caller's height narrows it to fit instead of squeezing the
-       rows into overlapping tiles. Content that runs taller (bigger gaps) still grows it. */
+    /* 18 square tiles across, 9.5 down: a caller's height narrows the table to fit instead
+       of squeezing rows into overlapping tiles */
     aspect-ratio: 1.8944;
     max-width: 100%;
-    /* flex and grid parents size an aspect-ratio box to its content, which inline-size
-       containment makes 0: claim the viewport's width, so it fills any parent's */
+    /* fill flex and grid parents, which size it to its contained (0) content width */
     contain-intrinsic-inline-size: 100vw;
     min-width: 0;
     margin-inline: auto;

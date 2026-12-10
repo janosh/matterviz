@@ -203,7 +203,9 @@ class StructureWidget(StructureTraits, MatterVizWidget):
     # input (e.g. from a linked plot). Frontend values index the rendered sites,
     # which append image atoms after the structure's own and follow cell_type, so
     # only Python assignments are checked against the structure's sites (with
-    # cell_type="original"). A new structure drops indices beyond its sites.
+    # cell_type="original"). A new structure drops indices beyond its sites, but
+    # keeps highlighted_sites: set both in one hold_trait_notifications() block
+    # when the highlight should change with the structure.
     selected_sites = JsonList(tl.Int(), default_value=[]).tag(sync=True)
     highlighted_sites = JsonList(tl.Int(), default_value=[]).tag(sync=True)
     _frontend_state_traits = ("selected_sites", "highlighted_sites")

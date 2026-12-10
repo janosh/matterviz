@@ -310,6 +310,9 @@ describe(`RdfPlot`, () => {
     expect(vi.mocked(rdf_bin_site_index).mock.lastCall?.[1].cutoff).toBe(15)
     await vi.waitFor(() => expect(busy()).toBe(`false`))
     expect(shown_labels()).toEqual(with_pd)
+    // the same bin hovered again once the new curves land reports them, not the stale ones
+    on_point_hover?.({ series_idx: pd_idx, point: { point_idx: pd_bin ?? 0 } })
+    expect(vi.mocked(rdf_bin_site_index).mock.lastCall?.[1].cutoff).toBe(6)
     expect(searches().map(([, options]) => options?.cutoff)).toEqual([6, 6])
     expect(reported_errors.filter(Boolean)).toEqual([])
     // a structure taken off the list keeps its curves until the recompute lands

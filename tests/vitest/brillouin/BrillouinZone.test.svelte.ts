@@ -88,6 +88,38 @@ test(`loads dropped structures and reports their provenance`, async () => {
   )
 })
 
+// A dropped file is no stream: with the IBZ shown, the second file's load must report its own
+// zone, not the one of the last analyzed structure kept up for streamed updates
+test(`a second dropped file reports its own zone while the IBZ is shown`, async () => {
+  await init_moyo_for_tests()
+  const { analyze_structure_symmetry: analyze } = await vi.importActual<typeof symmetry>(
+    `#lib/symmetry/analyze.ts`,
+  )
+  analyze_structure_symmetry.mockImplementation(analyze)
+  const on_file_load = vi.fn()
+  const props = $state({
+    structure: undefined as typeof cubic | undefined,
+    show_ibz: true,
+    on_file_load,
+    ibz_data: null as ComponentProps<typeof BrillouinZone>[`ibz_data`],
+  })
+  mount_zone(props)
+  await tick()
+  const drop = (text: string, name: string) =>
+    document
+      .querySelector(`.brillouin-zone`)
+      ?.dispatchEvent(create_drop_event(new File([text], name)))
+  drop(poscar, `a3.poscar`)
+  await vi.waitFor(() => expect(props.ibz_data).not.toBeNull())
+  drop(
+    poscar.replaceAll(`3 0 0`, `5 0 0`).replace(`0 3 0`, `0 5 0`).replace(`0 0 3`, `0 0 5`),
+    `a5.poscar`,
+  )
+  await vi.waitFor(() => expect(on_file_load).toHaveBeenCalledTimes(2))
+  expect(props.structure?.lattice.a).toBe(5)
+  expect(on_file_load.mock.calls[1][0].bz_data.volume).toBeCloseTo(external.volume, 8)
+})
+
 // A host on_file_drop owns whatever it stores in `structure`; that value must not read as a
 // caller-supplied one that cancels the URL, or a second source would never be fetched (the
 // on_file_load path is covered by the failing-callback test below)

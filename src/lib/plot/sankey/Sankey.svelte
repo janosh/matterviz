@@ -223,7 +223,7 @@
   }
 
   // Each link's index among links sharing its source and target, by link_idx
-  let parallel_idxs = $derived.by(() => {
+  const parallel_idxs = $derived.by(() => {
     const seen = new Map<string, number>()
     return layout.links.map(({ source, target }) => {
       const ends = JSON.stringify([source.id, target.id])
@@ -245,7 +245,7 @@
   // TooltipPin) when on_node_click/on_link_click leaves the click free. Keyed by ids, not
   // indices, so a data update that renumbers nodes keeps the pin's frozen anchor.
   const pin = new TooltipPin<SankeyHandlerProps<Metadata>>({
-    key: (info) => mark_key(info),
+    key: mark_key,
     enabled: (info) =>
       tooltip !== false && !(info.type === `node` ? on_node_click : on_link_click),
   })

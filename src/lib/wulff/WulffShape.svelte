@@ -104,10 +104,9 @@
   // The structure's point group
   const analysis = structure_symmetry(() => structure)
   const symmetry = $derived(analysis.current)
-  // While a new structure is analyzed, the shape stays that of the structure the last result
-  // belongs to (its cell and point group together), so a streamed structure (a notebook
-  // slider) does not blank the viewer behind a spinner on every update
-  const shown_structure = $derived(symmetry.of ?? structure)
+  // While a streamed structure is analyzed, the shape stays the last analyzed one's (cell and
+  // point group together) instead of blanking behind a spinner
+  const shown_structure = $derived(structure && (symmetry.of ?? structure))
   const cell = $derived(shown_structure?.lattice?.matrix ?? lattice)
 
   // rotations undefined: compute_wulff_shape finds the lattice holohedry (inside its try)
@@ -116,8 +115,7 @@
     if (lattice && structure) return { error: `Pass either lattice or structure, not both` }
     if (!cell) return { error: `Wulff shape needs a lattice, or a structure with one` }
     if (!structure) return { label: `lattice holohedry` }
-    // no result yet for this structure, nor one for a previous structure to keep showing
-    if (symmetry.of !== shown_structure) return null // still analyzing
+    if (!symmetry.of) return null // still analyzing, with no earlier shape to keep
     if (!symmetry.data) {
       return { error: `Symmetry analysis failed: ${to_error(symmetry.error).message}` }
     }

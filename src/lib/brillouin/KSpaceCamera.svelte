@@ -65,12 +65,9 @@
     )
     return math.scale(fallback, distance / Math.hypot(...fallback))
   }
-  // Threlte re-applies a changed position prop to the camera, so the default pose is handed
-  // over only for a new camera (mount, first measured viewport, new projection). New content
-  // (a lattice streamed from a notebook slider, a dropped file) or fov instead rescales the
-  // live camera's offset from the target by the change in fit distance: the orbit direction
-  // stays and the zone keeps its framing. A view reset refits the default pose (reset_zoom
-  // runs before SceneCamera reads position).
+  // Threlte re-applies a changed position prop, so the default pose goes only to a new camera
+  // (mount, first measured viewport, new projection). New content or fov rescales the live
+  // offset from the target by the fit-distance change, keeping the orbit direction.
   let position = $state.raw<Vec3>(untrack(fitted_position))
   let fitted = untrack(() => ({ position, projection: camera_projection, measured }))
   $effect.pre(() => {

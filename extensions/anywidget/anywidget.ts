@@ -451,10 +451,8 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       // would flood the comm channel. A new structure clears highlights it isn't sent with, so
       // each one re-sends Python's, even unchanged ones (traitlets send no event for those)
       {
-        ...derived_prop(`highlighted_sites`, [`highlighted_sites`, `structure`], (model) =>
-          get_prop(model, `highlighted_sites`),
-        ),
-        targets: { highlighted_sites: [`highlighted_sites`] },
+        ...drive_prop(`highlighted_sites`),
+        deps: [`highlighted_sites`, `structure`],
         refresh: true,
       },
       ...traj_structure_prop_keys.map(drive_prop),

@@ -8,12 +8,10 @@ import type { StructureEntry } from '#lib/plot/core/structure-input.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import { html_to_text, to_error } from 'svelte-widgets/utils'
 
-// Runs the newest job handed to it, one at a time: a job in flight finishes (and lands) rather
-// than being aborted by a newer one, which waits, replacing any job waiting before it. Inputs
-// changing faster than a job runs (a notebook slider streaming structures) then keep landing
-// results instead of aborting each other forever, without a backlog. Jobs start a microtask
-// late, so of several handed over in one tick (one flush) only the last runs. Unmounting
-// aborts the job in flight and drops the waiting one.
+// Runs jobs one at a time: the one in flight finishes and lands, and only the newest of those
+// handed over meanwhile runs next, so fast-changing inputs (a streaming slider) keep landing
+// results without a backlog. Jobs start a microtask late, so one flush runs only its last.
+// Unmounting aborts the job in flight and drops the waiting one.
 function create_latest_runner() {
   const controller = new AbortController()
   $effect(() => () => controller.abort())

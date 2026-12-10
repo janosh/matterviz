@@ -187,9 +187,15 @@
       ? [{ ...highlight, site_indices: element_site_indices(structure, element_pair) }]
       : null
   }
+  // new curves under a resting pointer are a new hover, though their indices match the last
+  let entries_version = 0
+  $effect.pre(() => {
+    void entries
+    entries_version++
+  })
   const report_hover = on_change(
     ([entry_idx, bin_idx]: [number | null, number | null]) =>
-      entry_idx === null ? null : `${entry_idx}:${bin_idx}`,
+      entry_idx === null ? null : `${entries_version}:${entry_idx}:${bin_idx}`,
     ([entry_idx, bin_idx]) => {
       on_bin_hover?.(entry_idx === null ? null : { entry: entries[entry_idx], bin_idx })
       on_sites_hover?.(entry_idx === null ? null : hovered_sites(entry_idx, bin_idx))

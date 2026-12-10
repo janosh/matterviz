@@ -308,10 +308,8 @@
   let extraction_job_id = 0
   let committed_job_id = 0
   let extracting = $state(false)
-  // A cold extraction of a new grid behind a drawn surface (a notebook slider streaming
-  // band_data) keeps that surface clean and shows the spinner only once it runs long, where it
-  // blinked over every frame. With nothing drawn, or the drawn grid re-upsampling at a new
-  // factor (which blocks the page without workers), it shows at once.
+  // A cold extraction of a new grid behind a drawn surface (streamed band_data) shows its
+  // spinner only once it runs long; with nothing drawn, or the drawn grid re-upsampling, at once.
   let extracting_behind_surface = $state(false)
   let drawn_grid: BandGridData | undefined
   // set once an extraction has run this long; unlike create_delayed_flag it clears at once
@@ -355,6 +353,8 @@
     const options = { mu: mean, interpolation_factor: factor, wigner_seitz }
     const cold = !extraction.fermi_extraction_warm(grid, factor)
     extracting = cold
+    // also without workers (anywidget), where a blocking extraction keeps the drawn surface
+    // up: a spinner painted first would flash over every streamed frame
     extracting_behind_surface =
       grid !== drawn_grid && untrack(() => shown_surface) !== undefined
     busy = true

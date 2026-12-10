@@ -244,6 +244,7 @@
         throw new Error(`${opened.filename} is ${opened.type}, not a structure`)
       }
       structure = opened.data as Crystal // the zone needs a lattice; AnyStructure is wider
+      analysis.clear() // the zone below is the new file's, not the last analyzed structure's
       current_filename = opened.filename
       const loaded = { structure, bz_order, ...opened.provenance }
       on_file_load?.({ ...loaded, bz_data: zone })
@@ -289,12 +290,9 @@
   )
   const analysis = structure_symmetry(() => (needs_symmetry ? structure : undefined))
   const symmetry = $derived(analysis.current)
-  // While a new structure is analyzed, the zone, wedge, path and lattice info stay those of the
-  // structure the last result belongs to: consistent, where the new lattice with the old
-  // symmetry would mix the two, and none at all blinked the wedge and path out on every
-  // streamed update (and flipped a non-primitive cell's zone to its input cell and back). A
-  // caller's bz_data follows its structure at once, so then the structure is current and the
-  // wedge and path wait for its own analysis.
+  // While a streamed structure is analyzed, zone, wedge, path and lattice info stay those of the
+  // last analyzed one, never its symmetry over the new lattice. A caller's bz_data follows its
+  // structure at once, so then the wedge and path wait for that structure's own analysis.
   const shown_structure = $derived(bz_data ? structure : (symmetry.of ?? structure))
   // The IBZ is an optional overlay, so its failures (symmetry analysis rejecting, a degenerate
   // wedge) are a dismissible notice and on_error while the zone keeps rendering, never the
@@ -400,7 +398,7 @@
     const cards: InfoPaneCard[] = [{ title: `Brillouin Zone`, rows: zone_rows }]
     const lattice = shown_structure?.lattice
     if (lattice) {
-      const { number, hm_symbol } = symmetry.data ?? {}
+      const { number, hm_symbol } = (symmetry.of === shown_structure && symmetry.data) || {}
       const value = `${number ?? ``} ${hm_symbol ? `(${hm_symbol})` : ``}`.trim()
       zone_rows.push({ label: `Space Group`, value, key: `space-group` })
       const { a, b, c, alpha, beta, gamma } = lattice
@@ -472,7 +470,7 @@
   {@attach wheel_gate}
 >
   <LiveMessage message={key_walk.message} />
-  {@render children?.({ structure, bz_data: zone })}
+  {@render children?.({ structure: shown_structure, bz_data: zone })}
   {#if loading}
     <TaskStatus overlay spinner label="Loading structure..." {spinner_props} />
   {:else if error_msg}
@@ -494,7 +492,12 @@
       bind:fullscreen
       wrapper={root}
       on_fullscreen_change={(value) =>
-        on_fullscreen_change?.({ structure, bz_data: zone, bz_order, fullscreen: value })}
+        on_fullscreen_change?.({
+          structure: shown_structure,
+          bz_data: zone,
+          bz_order,
+          fullscreen: value,
+        })}
     >
       {#if zone && controls_config.visible(`info-pane`)}
         <ViewerPane
