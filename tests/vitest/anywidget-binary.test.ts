@@ -158,7 +158,14 @@ describe(`trajectory_from_binary`, () => {
   // given ones stay plot values: arrows scale to the forces' own run max
   test(`computes force_max and force_norm from the force channel`, () => {
     const force_max = arr(Float64Array.of(9, Number.NaN, 7), [n_frames])
-    const run = trajectory_from_binary(envelope(`trajectory`, traj_arrays({ force_max })))
+    // momentum is no vector key: a vec3 channel the arrows never read, so it gets no maximum
+    const momentum = arr(
+      Float64Array.from(forces, (value) => 1e3 * value),
+      [n_frames, n_atoms, 3],
+    )
+    const run = trajectory_from_binary(
+      envelope(`trajectory`, traj_arrays({ force_max, momentum })),
+    )
     const norms = (frame_idx: number) =>
       [0, 1].map((atom_idx) => {
         const offset = (frame_idx * n_atoms + atom_idx) * 3
@@ -168,6 +175,7 @@ describe(`trajectory_from_binary`, () => {
     expect(rows.map((row) => row.force_max)).toEqual([9, Math.max(...norms(1)), 7])
     const run_max = Math.max(...[0, 1, 2].flatMap(norms))
     expect(run_max).toBeLessThan(7)
+    expect(Object.keys(run.properties.vector_max_magnitudes ?? {})).toEqual([`force`])
     // squared-norm scan vs Math.hypot: a few f64 eps (2.2e-16) apart
     const scanned = run.properties.vector_max_magnitudes?.force ?? NaN
     expect(Math.abs(scanned - run_max) / run_max).toBeLessThan(1e-15)
