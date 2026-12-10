@@ -1338,16 +1338,10 @@
             const style = by_idx[point.point_idx]
             if (unsafe.has(style)) return null
             if (is_link_dimmed(point) !== dimmed_pass) continue
-            const [x_px, y_px] = [project.x_px(point), project.y_px(point)]
             if (pass_idx === 0 && needs_static_svg_overlay(point, selected, keys)) continue
-            if (
-              pass_idx === 1 &&
-              x_px >= left &&
-              x_px <= right &&
-              y_px >= top &&
-              y_px <= bottom
-            )
-              continue
+            const [x_px, y_px] = [project.x_px(point), project.y_px(point)]
+            const in_view = x_px >= left && x_px <= right && y_px >= top && y_px <= bottom
+            if (pass_idx === 1 && in_view) continue
             const opacity = dimmed_pass ? 0.25 : legend_opacity
             push_marker(markers, x_px + over_x, y_px + over_y, opacity, style)
           }

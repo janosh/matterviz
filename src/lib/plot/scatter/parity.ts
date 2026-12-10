@@ -59,12 +59,6 @@ export interface ParityConfig {
   format?: string // format_num spec for metric values (default `.3~g`)
 }
 
-export interface ParityOverlays {
-  ref_lines: RefLine[]
-  badge_lines: string[]
-  fit_label: string | null // the fit's equation, also the fit line's annotation
-}
-
 // Least squares in display space (log10 on log axes), so the fit draws as a straight segment.
 // Null for fewer than 2 usable points, constant x, or axes other than linear/log.
 export function least_squares_fit(
@@ -137,7 +131,7 @@ export function parity_overlays(
   pairs: Pairs,
   { identity_line = true, fit_line, metrics = [`MAE`, `R2`], format = `.3~g` }: ParityConfig,
   scale_types: { x?: ScaleType; y?: ScaleType },
-): ParityOverlays {
+): { ref_lines: RefLine[]; badge_lines: string[]; fit_label: string | null } {
   const ref_lines: RefLine[] = []
   const [x_name, y_name] = [scale_types.x, scale_types.y].map((type) =>
     get_scale_type_name(type ?? `linear`),
@@ -151,7 +145,7 @@ export function parity_overlays(
       color: `gray`,
       width: 1,
       dash: `6 4`,
-      ...(identity_line === true ? {} : identity_line),
+      ...(identity_line !== true && identity_line),
     }
     ref_lines.push({
       type: `diagonal`,
@@ -193,7 +187,7 @@ export function parity_overlays(
     color: `currentColor`,
     width: 2,
     dash: `8 4`,
-    ...(fit_line === true || !fit_line ? {} : fit_line),
+    ...(typeof fit_line === `object` && fit_line),
   }
   ref_lines.push({
     type: `segment`,

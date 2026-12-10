@@ -18,7 +18,7 @@
   import * as file_io from '../io/index.ts'
   import { format_value } from '#lib/labels.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { to_error, value_key } from 'svelte-widgets/utils'
+  import { to_error } from 'svelte-widgets/utils'
   import { array_extent, array_max, type Vec2 } from '#lib/math.ts'
   import { BarPlot, ScatterPlot } from '#lib/plot/index.ts'
   import {
@@ -27,7 +27,6 @@
     type StructureInput,
   } from '#lib/plot/core/structure-input.ts'
   import { create_structure_batch } from '#lib/plot/core/structure-batch.svelte.ts'
-  import type { AnyStructure } from '#lib/structure/index.ts'
   import {
     compute_xrd_pattern_async,
     structure_xrd_pattern,
@@ -147,25 +146,14 @@
     ),
   })
 
-  // Patterns of `structures` per structure and the options they were computed with, so one
-  // more structure computes that one alone once the earlier ones are in (create_structure_batch
-  // lands batches whole, and the batch in flight before a newer one starts)
-  const structure_patterns = new WeakMap<AnyStructure, Map<string, XrdPattern>>()
   const struct_entries = $derived(to_structure_entries(structures))
   const options = $derived({ wavelength: $state.snapshot(wavelength), radiation })
-  const options_key = $derived(value_key(options))
   $effect(() => compute_xrd_pattern_async.mount()) // its idle worker ends with the last plot
   const batch = create_structure_batch(
     () => struct_entries,
-    async (structure, signal) => {
-      const [{ wavelength: probe, radiation: kind }, key] = [options, options_key]
-      const by_key = structure_patterns.get(structure) ?? new Map<string, XrdPattern>()
-      const pattern =
-        by_key.get(key) ?? (await structure_xrd_pattern(structure, probe, kind, signal))
-      structure_patterns.set(structure, by_key.set(key, pattern))
-      return pattern
-    },
-    () => options_key,
+    (structure, signal, { wavelength: probe, radiation: kind }) =>
+      structure_xrd_pattern(structure, probe, kind, signal),
+    () => options,
   )
   const structure_error = $derived(batch.failures.join(`; `) || undefined)
 

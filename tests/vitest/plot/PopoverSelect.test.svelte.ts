@@ -82,10 +82,7 @@ describe(`PopoverSelect`, () => {
       document.body.append(host)
       onTestFinished(() => host.remove())
       const shadow = host.attachShadow({ mode })
-      const component = mount(PopoverSelect, {
-        target: shadow,
-        props: { options },
-      })
+      const component = mount(PopoverSelect, { target: shadow, props: { options } })
       onTestFinished(() => unmount(component))
       await tick()
       const trigger = shadow.querySelector<HTMLButtonElement>(`.popover-select-trigger`)

@@ -327,15 +327,13 @@
   )
   let cat_axis: `x` | `y` = $derived(orientation === `horizontal` ? `y` : `x`)
 
-  // Bar positions of the shown series, read for the position axis's zero line
-  let shown_positions = $derived(
-    internal_series.filter((srs) => srs.visible ?? true).flatMap((srs) => [...srs.x]),
-  )
+  let visible_series = $derived(internal_series.filter((srs) => srs.visible ?? true))
   // A zero line across the bar positions marks an origin only where positions run both sides
   // of it (signed x like energies); at the edge of 0, 1, 2 it only strikes the first bar
-  let positions_straddle_zero = $derived(
-    shown_positions.some((pos) => pos < 0) && shown_positions.some((pos) => pos > 0),
-  )
+  let positions_straddle_zero = $derived.by(() => {
+    const positions = visible_series.flatMap((srs) => [...srs.x])
+    return positions.some((pos) => pos < 0) && positions.some((pos) => pos > 0)
+  })
   // Keeps category- and position-axis zeros off (and settings checkboxes in sync) across
   // orientation flips
   const category_display = create_category_display(
@@ -345,8 +343,6 @@
 
   // Every category goes to the shared adaptive resolver, which thins them by measured width
   let cat_tick_indices = $derived(category_list.map((_, idx) => idx))
-
-  let visible_series = $derived(internal_series.filter((srs) => srs.visible ?? true))
 
   // Per-series hatch/texture tiles resolved against the bar color (null: plain fill); ids
   // are scoped to this instance so several bar plots on a page never share <pattern>s

@@ -99,8 +99,6 @@ const mount_diagram = async <T>(
   }
 }
 
-// The pane hands the whole diagram (scene canvas under its tick and domain labels) to the
-// shared figure export, whose drawing svelte-widgets covers
 // width and height set the shape while the container is narrower and cap the height once wider
 test.each([
   [300, 150],
@@ -115,6 +113,8 @@ test.each([
   expect(wrapper.style.height).toBe(`${expected}px`)
 })
 
+// The pane hands the whole diagram (scene canvas under its tick and domain labels) to the
+// shared figure export, whose drawing svelte-widgets covers
 test(`export pane exports the whole diagram as one figure`, async () => {
   const on_export = vi.fn()
   await mount_diagram({ entries, on_export })

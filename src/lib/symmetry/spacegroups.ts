@@ -509,16 +509,13 @@ const is_counts = (
 export function spacegroup_sunburst_data(
   spacegroups: SpacegroupData | ReadonlyMap<number, number>,
 ): SunburstNode<SpacegroupSunburstMetadata>[] {
-  let counts: ReadonlyMap<number, number>
-  if (is_counts(spacegroups)) counts = spacegroups
-  else {
-    const counted = count_spacegroups(spacegroups)
-    counts = counted.counts
-    if (counted.invalid.size > 0) {
-      console.warn(
-        `spacegroup_sunburst_data: skipped ${counted.invalid.size} invalid spacegroup(s) (expected numbers 1-230 or Hermann-Mauguin symbols)`,
-      )
-    }
+  const { counts, invalid } = is_counts(spacegroups)
+    ? { counts: spacegroups, invalid: new Set() }
+    : count_spacegroups(spacegroups)
+  if (invalid.size > 0) {
+    console.warn(
+      `spacegroup_sunburst_data: skipped ${invalid.size} invalid spacegroup(s) (expected numbers 1-230 or Hermann-Mauguin symbols)`,
+    )
   }
 
   // Emit crystal systems in canonical (space group number) order, only those present

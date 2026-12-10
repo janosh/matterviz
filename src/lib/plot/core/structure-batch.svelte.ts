@@ -1,12 +1,13 @@
 // An async analysis of every structure a plot is given (space groups, XRD patterns), run off
 // the render in batches that land whole, so a plot never shows (nor a static export waiting on
 // its aria-busy captures) a partial result. Until the batch for the current structures and
-// `key` (the analysis' options) lands, the last landed one stays up and `computing` flags it
-// stale, so a plot updates in place instead of blanking. Structures the analysis rejects are
+// `options` lands, the last landed one stays up and `computing` flags it stale, so a plot
+// updates in place instead of blanking. Each structure's last result is reused while its
+// options hold, so one more structure computes alone. Structures the analysis rejects are
 // named in `failures` instead of failing the plot. Call during component init.
 import type { StructureEntry } from '#lib/plot/core/structure-input.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
-import { html_to_text, to_error } from 'svelte-widgets/utils'
+import { html_to_text, to_error, value_key } from 'svelte-widgets/utils'
 
 // Runs jobs one at a time: the one in flight finishes and lands, and only the newest of those
 // handed over meanwhile runs next, so fast-changing inputs (a streaming slider) keep landing
@@ -33,11 +34,11 @@ function create_latest_runner() {
   }
 }
 
-export function create_structure_batch<Data>(
+export function create_structure_batch<Data, Options = undefined>(
   // must keep its identity until the structures change (a $derived), or every read restarts
   entries: () => readonly StructureEntry[],
-  analyze: (structure: AnyStructure, signal: AbortSignal) => Promise<Data>,
-  key: () => string = () => ``,
+  analyze: (structure: AnyStructure, signal: AbortSignal, options: Options) => Promise<Data>,
+  options: () => Options = () => undefined as Options,
 ) {
   let landed = $state.raw<{
     source?: readonly StructureEntry[]
@@ -45,8 +46,10 @@ export function create_structure_batch<Data>(
     results: (StructureEntry & { data: Data })[]
     failures: string[]
   }>({ results: [], failures: [] })
+  const key = $derived(value_key(options()))
+  const reused = new WeakMap<AnyStructure, { key: string; data: Data }>()
   // derived, not set in the effect, so it already reads true on the first paint
-  const current = $derived(landed.source === entries() && landed.key === key())
+  const current = $derived(landed.source === entries() && landed.key === key)
   const computing = $derived(entries().length > 0 && !current)
   // The last landed batch, whole, until the next lands (whatever structures or key it was
   // computed for): never a mix of two, so a count over them stays one consistent set. None
@@ -54,12 +57,18 @@ export function create_structure_batch<Data>(
   const shown = $derived(entries().length > 0 ? landed : { results: [], failures: [] })
   const run = create_latest_runner()
   $effect(() => {
-    const [source, request_key] = [entries(), key()]
+    const [source, request, request_key] = [entries(), options(), key]
     void run(async (signal) => {
       const settled = await Promise.all(
         source.map(async (entry) => {
           try {
-            return { ...entry, data: await analyze(entry.structure, signal) }
+            const last = reused.get(entry.structure)
+            const data =
+              last?.key === request_key
+                ? last.data
+                : await analyze(entry.structure, signal, request)
+            reused.set(entry.structure, { key: request_key, data })
+            return { ...entry, data }
           } catch (exc) {
             return `${html_to_text(entry.label)}: ${to_error(exc).message}`
           }

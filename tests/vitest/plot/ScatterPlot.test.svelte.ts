@@ -1410,12 +1410,11 @@ describe(`ScatterPlot`, () => {
 
     // A canvas slower than a frame (16 ms) keeps its bitmap mid-pan, shifted by the pan and
     // clipped to the plot, and repaints on release; a fast one repaints every frame. A slow
-    // one paints the points within its reach past the plot too (clipped at rest), so the
-    // pan uncovers markers rather than blanks. It
-    // re-anchors (one repaint, at the live view: nothing left to shift) once the pan uncovers
-    // more than 4 px per ms a repaint (batch build plus paint) costs, the plot's width at
-    // most. Marker series on two y axes have no one shift. Builds and paints advance a fake
-    // clock instead of taking real time.
+    // one paints the points within its reach past the plot too (clipped at rest), so the pan
+    // uncovers markers rather than blanks. It re-anchors (one repaint, at the live view:
+    // nothing left to shift) once the pan uncovers more than 4 px per ms a repaint (batch
+    // build plus paint) costs, the plot's width at most. Marker series on two y axes have no
+    // one shift. Builds and paints advance a fake clock instead of taking real time.
     const paint_clock = (paint_ms: number, build_ms = 0) => {
       const clock = { now: 0, paints: 0 }
       vi.spyOn(performance, `now`).mockImplementation(() => clock.now)
@@ -1443,39 +1442,14 @@ describe(`ScatterPlot`, () => {
       })
       return Object.assign(clock, { ctx })
     }
+    // oxfmt-ignore
     test.each([
       { desc: `slow canvas holds`, paint_ms: 20, moves: [10, 20, 30], paints: 0, shift: 30 },
       { desc: `fast canvas repaints`, paint_ms: 10, moves: [10, 20, 30], paints: 3, shift: 0 },
-      {
-        desc: `slow batch builds hold a fast canvas`,
-        paint_ms: 10,
-        build_ms: 10,
-        moves: [10, 20, 30],
-        paints: 0,
-        shift: 30,
-      },
-      {
-        desc: `slow canvas re-anchors past 80 px`,
-        paint_ms: 20,
-        moves: [10, 90],
-        paints: 1,
-        shift: 0,
-      },
-      {
-        desc: `slower canvas reaches farther`,
-        paint_ms: 50,
-        moves: [10, 90],
-        paints: 0,
-        shift: 90,
-      },
-      {
-        desc: `y and y2 markers repaint`,
-        paint_ms: 20,
-        moves: [10, 20, 30],
-        paints: 3,
-        shift: 0,
-        y2: true,
-      },
+      { desc: `slow batch builds hold a fast canvas`, paint_ms: 10, build_ms: 10, moves: [10, 20, 30], paints: 0, shift: 30 },
+      { desc: `slow canvas re-anchors past 80 px`, paint_ms: 20, moves: [10, 90], paints: 1, shift: 0 },
+      { desc: `slower canvas reaches farther`, paint_ms: 50, moves: [10, 90], paints: 0, shift: 90 },
+      { desc: `y and y2 markers repaint`, paint_ms: 20, moves: [10, 20, 30], paints: 3, shift: 0, y2: true },
     ])(
       `mid-pan canvas markers: $desc`,
       async ({ paint_ms, build_ms, moves, paints, shift, y2 }) => {
@@ -1547,6 +1521,9 @@ describe(`ScatterPlot`, () => {
       await flush_render()
       expect(clock.paints).toBe(2)
       const in_view = 11
+      // the second paint draws each point once: overscan skips the view's own
+      const coords = arc.mock.calls.slice(in_view).map(([x_px, y_px]) => `${x_px},${y_px}`)
+      expect(new Set(coords).size).toBe(coords.length)
       const overscanned = arc.mock.calls.length - in_view
       expect(overscanned).toBeGreaterThan(in_view)
       expect(overscanned).toBeLessThan(dense.x.length)

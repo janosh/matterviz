@@ -39,10 +39,9 @@ export function compute_coordination_nums(
 ): CoordinationData {
   const { strategy = `electroneg_ratio`, bonding_options, pbc } = options
   if (typeof strategy === `number`) {
-    const per_site = coordination_vs_cutoff(structure, [strategy], pbc)
     return coordination_data(
       structure,
-      per_site.map(([coordination_num]) => coordination_num),
+      coordination_vs_cutoff(structure, [strategy], pbc).flat(),
     )
   }
   // via compute_bonds, not the raw strategy, so repeat passes reuse its memoized neighbor search

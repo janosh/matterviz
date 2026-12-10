@@ -289,8 +289,6 @@
         ))
     )
   })
-  // The sweep, when its phase indices are valid against the live model and section
-  const matched_diagram = $derived(phases_match ? diagram_raw : null)
   // an option change can add or drop phases (gases) without the entries effect clearing hover;
   // pre so no frame renders a stale hover
   $effect.pre(() => {
@@ -346,7 +344,7 @@
     events.findLast((event) => event.temperature <= current_t) ?? null,
   )
   const emphasized_phases = $derived(
-    settings.show_upcoming && next_event && matched_diagram
+    settings.show_upcoming && next_event && phases_match
       ? [...next_event.vanished, ...next_event.appeared]
       : [],
   )
@@ -705,8 +703,8 @@
               `.3f`,
             )} <small>eV/atom</small>{/if}
         </div>
-        {#if matched_diagram}<div class="muted">
-            Stable: {#each matched_diagram.stability_windows[phase] as [lower, upper], idx (idx)}
+        {#if phases_match && diagram_raw}<div class="muted">
+            Stable: {#each diagram_raw.stability_windows[phase] as [lower, upper], idx (idx)}
               {#if idx > 0},
               {/if}{format_num(lower, `.0f`)}–{format_num(upper, `.0f`)} <small>K</small>
             {:else}never stable in range{/each}

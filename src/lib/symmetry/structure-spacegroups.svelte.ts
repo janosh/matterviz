@@ -16,16 +16,25 @@ import { count_spacegroups, type SpacegroupData } from './spacegroups.ts'
 type Analysis = { number: Promise<number>; controller: AbortController; waiters: number }
 const analyses = new WeakMap<AnyStructure, Analysis>()
 
-const analyze_number = async (
-  structure: AnyStructure,
-  signal: AbortSignal,
-): Promise<number> => {
-  // a slab's or wire's 3D space group would count symmetry its vacuum direction lacks. Read as
-  // the neighbor search reads it: a lattice without a valid pbc throws naming it
-  if (lattice_pbc_or_throw(structure).some((periodic) => !periodic)) {
-    throw new Error(`space groups need a structure periodic along a, b and c`)
-  }
-  return (await analyze_structure_symmetry(structure, {}, signal)).number
+// Drops a structure's analysis unless a newer one replaced it
+const forget = (structure: AnyStructure, analysis: Analysis): void => {
+  if (analyses.get(structure) === analysis) analyses.delete(structure)
+}
+
+const start_analysis = (structure: AnyStructure): Analysis => {
+  const controller = new AbortController()
+  const number = (async () => {
+    // a slab's or wire's 3D space group would count symmetry its vacuum direction lacks. Read
+    // as the neighbor search reads it: a lattice without a valid pbc throws naming it
+    if (lattice_pbc_or_throw(structure).some((periodic) => !periodic)) {
+      throw new Error(`space groups need a structure periodic along a, b and c`)
+    }
+    return (await analyze_structure_symmetry(structure, {}, controller.signal)).number
+  })()
+  const analysis = { number, controller, waiters: 0 }
+  analyses.set(structure, analysis)
+  number.catch(() => forget(structure, analysis))
+  return analysis
 }
 
 export function structure_spacegroup(
@@ -35,36 +44,21 @@ export function structure_spacegroup(
   // an already-aborted caller never sees an abort event, so it would hold its share forever
   if (signal?.aborted)
     return Promise.reject(new DOMException(`This operation was aborted`, `AbortError`))
-  let analysis = analyses.get(structure)
-  if (!analysis) {
-    const controller = new AbortController()
-    const created: Analysis = {
-      number: analyze_number(structure, controller.signal),
-      controller,
-      waiters: 0,
-    }
-    analyses.set(structure, created)
-    created.number.catch(() => {
-      if (analyses.get(structure) === created) analyses.delete(structure)
-    })
-    analysis = created
-  }
-  const joined = analysis
-  joined.waiters++
+  const analysis = analyses.get(structure) ?? start_analysis(structure)
+  analysis.waiters++
   signal?.addEventListener(
     `abort`,
     () => {
-      joined.waiters--
+      analysis.waiters--
       queueMicrotask(() => {
-        if (joined.waiters) return
-        // later callers start anew rather than join the aborted one
-        if (analyses.get(structure) === joined) analyses.delete(structure)
-        joined.controller.abort()
+        if (analysis.waiters) return
+        forget(structure, analysis) // later callers start anew rather than join the aborted one
+        analysis.controller.abort()
       })
     },
     { once: true },
   )
-  return joined.number
+  return analysis.number
 }
 
 // The first few of many items, e.g. `"a", "b" and 3 more`, so a notice stays readable

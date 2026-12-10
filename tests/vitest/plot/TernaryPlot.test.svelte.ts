@@ -13,6 +13,7 @@ import {
   fire,
   keydown,
   mock_canvas_context,
+  mock_legend_box,
   mount_sized,
   mouse,
   one_tab_stop,
@@ -348,25 +349,14 @@ describe(`TernaryPlot`, () => {
     // label widths cached from tests whose canvas measured every string 0 wide
     clear_text_metrics_cache()
     const [legend_w, legend_h] = [120, 45]
-    const legend_size = (el: Element, idx: 0 | 1) =>
-      el.classList.contains(`legend`) ? [legend_w, legend_h][idx] : 0
-    vi.spyOn(HTMLElement.prototype, `offsetWidth`, `get`).mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return legend_size(this, 0)
-    })
-    vi.spyOn(HTMLElement.prototype, `offsetHeight`, `get`).mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return legend_size(this, 1)
-    })
+    mock_legend_box({ width: legend_w, height: legend_h })
     vi.spyOn(Element.prototype, `getBoundingClientRect`).mockImplementation(function (
       this: Element,
     ) {
-      return DOMRect.fromRect({ width: legend_size(this, 0), height: legend_size(this, 1) })
-    })
-    onTestFinished(() => {
-      vi.restoreAllMocks()
+      const box = this.classList.contains(`legend`)
+        ? { width: legend_w, height: legend_h }
+        : {}
+      return DOMRect.fromRect(box)
     })
     const plot = await mount_sized(TernaryPlot, props, { selector: `.ternary`, width, height })
     const legend = query(plot, `.legend`)

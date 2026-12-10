@@ -14,7 +14,6 @@ import * as calc_module from '#lib/coordination/compute-coordination.ts'
 import CoordinationBarPlot from '#lib/coordination/CoordinationBarPlot.svelte'
 import CoordinationCutoffPlot from '#lib/coordination/CoordinationCutoffPlot.svelte'
 import { colors } from '#lib/state.svelte.ts'
-import type { Vec2 } from '#lib/math.ts'
 import { tick } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { create_drop_event, mount_sized } from '../setup.ts'
@@ -194,12 +193,6 @@ describe(`coordination_vs_cutoff`, () => {
       [0, 0, 12],
       [0, 0, 12],
     ])
-    // a numeric strategy is the one-cutoff case
-    const at_shell = compute_coordination_nums(make_rocksalt(lattice_const), {
-      strategy: shells[0] + 0.01,
-    })
-    expect(at_shell.coordination_nums).toEqual(Array(8).fill(6))
-    expect([...at_shell.cn_histogram]).toEqual([[6, 8]])
   })
 
   test(`split partial sites at one position are one neighbor and not each other's`, () => {
@@ -376,13 +369,6 @@ describe(`CoordinationBarPlot`, () => {
       expect(on_sites_hover).toHaveBeenLastCalledWith(null)
     },
   )
-})
-
-describe(`CoordinationBarPlot inputs`, () => {
-  const mount_plot = (props: Record<string, unknown>) =>
-    mount_sized(CoordinationBarPlot, props, {
-      selector: `.bar-plot, .status-message, section`,
-    })
 
   // Precomputed numbers (another library's) replace the bonding search for their structure;
   // labels naming no structure and lengths not matching the sites are reported
@@ -419,14 +405,13 @@ describe(`CoordinationBarPlot inputs`, () => {
       strategy: 3,
       split_mode: `none`,
     })
-    const tooltip_of = async () => {
-      root
-        .querySelector(`path[role="button"]`)
-        ?.dispatchEvent(new MouseEvent(`mousemove`, { bubbles: true }))
-      await tick()
-      return document.querySelector(`.plot-tooltip`)?.textContent ?? ``
-    }
-    expect(await tooltip_of()).toMatch(/CN:\s*6[\s\S]*Sites:\s*8/)
+    root
+      .querySelector(`path[role="button"]`)
+      ?.dispatchEvent(new MouseEvent(`mousemove`, { bubbles: true }))
+    await tick()
+    expect(document.querySelector(`.plot-tooltip`)?.textContent).toMatch(
+      /CN:\s*6[\s\S]*Sites:\s*8/,
+    )
   })
 
   test(`by_element bars take element colors, overrides and symbol labels`, async () => {
@@ -447,16 +432,15 @@ describe(`CoordinationBarPlot inputs`, () => {
 })
 
 describe(`CoordinationCutoffPlot`, () => {
+  const mount_plot = (props: Record<string, unknown>) =>
+    mount_sized(CoordinationCutoffPlot, props, { selector: `.scatter, .status-message` })
+
   test(`draws one line per structure and element, grouped by structure`, async () => {
-    const root = await mount_sized(
-      CoordinationCutoffPlot,
-      {
-        structures: { rocksalt: make_rocksalt(), cubic: simple_cubic },
-        cutoff_range: [1, 4.5],
-        n_points: 8,
-      },
-      { selector: `.scatter, .status-message` },
-    )
+    const root = await mount_plot({
+      structures: { rocksalt: make_rocksalt(), cubic: simple_cubic },
+      cutoff_range: [1, 4.5],
+      n_points: 8,
+    })
     expect(root.textContent).toContain(`Cutoff Distance`)
     // Na and Cl in each of the two structures, the second one dashed
     const lines = [...root.querySelectorAll(`path[fill="none"][stroke-width="2"]`)]
@@ -471,12 +455,11 @@ describe(`CoordinationCutoffPlot`, () => {
   // rocksalt: every ion has 6 counter-ions at 2.82 Å and 12 like ions at 3.99 Å, so the
   // mean count of both elements steps 0 -> 6 -> 18 across the cutoffs
   test(`plots each element's mean count per cutoff`, async () => {
-    const on_point_hover = vi.fn()
-    const root = await mount_sized(
-      CoordinationCutoffPlot,
-      { structures: make_rocksalt(), cutoff_range: [2, 4], n_points: 3, on_point_hover },
-      { selector: `.scatter, .status-message` },
-    )
+    const root = await mount_plot({
+      structures: make_rocksalt(),
+      cutoff_range: [2, 4],
+      n_points: 3,
+    })
     const lines = [...root.querySelectorAll(`path[fill="none"][stroke-width="2"]`)]
     expect(lines).toHaveLength(2)
     // y pixel of each line's three vertices: the M point and each Bézier segment's end point
@@ -494,24 +477,18 @@ describe(`CoordinationCutoffPlot`, () => {
 
   test.each([
     [{ n_points: 0 }, /n_points must be a positive integer, got 0/],
-    [{ cutoff_range: [3, 1] as Vec2 }, /cutoff_range must be \[min, max\]/],
+    [{ cutoff_range: [3, 1] }, /cutoff_range must be \[min, max\]/],
   ])(`reports invalid %j`, async (props, message) => {
-    const root = await mount_sized(
-      CoordinationCutoffPlot,
-      { structures: make_rocksalt(), ...props },
-      { selector: `.scatter, .status-message` },
-    )
+    const root = await mount_plot({ structures: make_rocksalt(), ...props })
     // the mount target: the empty-state message and the error notice are both in it
     await vi.waitFor(() => expect(root.closest(`body > div`)?.textContent).toMatch(message))
   })
 
   // the plain-text notice names a structure by its label's text, not its markup
   test(`reports a structure the neighbor search rejects`, async () => {
-    const root = await mount_sized(
-      CoordinationCutoffPlot,
-      { structures: { '<i>broken</i>': with_nan_site(), cubic: simple_cubic } },
-      { selector: `.scatter, .status-message` },
-    )
+    const root = await mount_plot({
+      structures: { '<i>broken</i>': with_nan_site(), cubic: simple_cubic },
+    })
     await tick()
     const notice = root.parentElement?.querySelector(`.status-message.error`)?.textContent
     expect(notice).toMatch(/^broken: .*non-finite position/)

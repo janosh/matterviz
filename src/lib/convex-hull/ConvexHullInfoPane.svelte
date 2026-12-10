@@ -182,10 +182,8 @@
   {/if}
 
   <!-- A closed pane stays mounted (hidden), and these stats rebuild their entry table on every
-    threshold step, so they only exist while someone can see them. Their overflow: hidden
-    would let the pane's height-capped grid squeeze them to a sliver (a scroll container's
-    minimum height is 0): clip cuts the same corners without being one, so they keep their
-    height and the pane scrolls instead. -->
+    threshold step, so they only exist while someone can see them. overflow: clip, not hidden:
+    a scroll container's min height is 0, so the pane's capped grid squeezed it to a sliver -->
   {#if pane_open}
     <ConvexHullStats
       model={{ entries: [...stable_entries, ...unstable_entries], phase_stats }}

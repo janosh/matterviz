@@ -352,14 +352,6 @@
     border-top: var(--plot-fullscreen-padding-top, 2em) solid transparent;
     box-sizing: border-box;
   }
-  /* absolute children start below that border, so the chrome sat on the chart's top grid line
-     and crowded its corner annotations: centered in the band instead. Fixed, as the frame's
-     overflow: hidden clips its border band; the frame itself is fixed at the viewport's top */
-  .plot-frame.fullscreen > :global(.header-controls) {
-    position: fixed;
-    top: calc(0.5 * var(--plot-fullscreen-padding-top, 2em));
-    translate: 0 -50%;
-  }
   .plot-frame.dragover {
     outline: var(--plot-frame-dragover-border);
     outline-offset: -1px;

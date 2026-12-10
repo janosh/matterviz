@@ -109,6 +109,14 @@
   .header-controls.corner > :global(button) {
     color: var(--chart-chrome-color, inherit);
   }
+  /* a fullscreen chart's absolute children start below its border-top band, so the chrome sat
+     on the top grid line and crowded corner annotations: centered in the band instead. Fixed, as
+     the chart's overflow: hidden clips that band; the chart itself is fixed at the viewport top */
+  :global(:is(.plot-frame, .chart-shell).fullscreen) > .header-controls {
+    position: fixed;
+    top: calc(0.5 * var(--plot-fullscreen-padding-top, 2em));
+    translate: 0 -50%;
+  }
   /* lifted while its pane is open, else a chart further down paints over a dragged pane */
   .header-controls:has(:global(.draggable-pane.pane-open)) {
     z-index: var(--z-index-viewer-pane-open, 12);

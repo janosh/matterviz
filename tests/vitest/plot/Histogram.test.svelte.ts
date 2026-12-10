@@ -2,7 +2,7 @@ import Histogram from '#lib/plot/histogram/Histogram.svelte'
 import type { Vec2 } from '#lib/math.ts'
 import { plot_color } from '#lib/colors/index.ts'
 import * as marginal_utils from '#lib/plot/core/marginals.ts'
-import type { HistogramBins, SampledHistogramSeries } from '#lib/plot/histogram/histogram.ts'
+import type { SampledHistogramSeries } from '#lib/plot/histogram/histogram.ts'
 import {
   auto_bin_count,
   bin_values,
@@ -100,6 +100,7 @@ const max_y_tick = async (props: Record<string, unknown>) =>
 
 // oxfmt-ignore
 const series_of = (values: number[], extra: Partial<SampledHistogramSeries> = {}): SampledHistogramSeries => ({ values, ...extra })
+const squares = Array.from({ length: 50 }, (_, idx) => idx ** 2)
 // oxfmt-ignore
 const histogram_cfg = { x_domain: [0, 10] as Vec2, x2_domain: [100, 200] as Vec2, bins: 5, series_color: () => `steelblue` }
 const histogram_bins = (
@@ -177,7 +178,6 @@ describe(`Histogram`, () => {
   })
 
   test(`unset bins pool NumPy's 'auto' count over every series; the Bins control overrides it and Reset restores it`, async () => {
-    const squares = Array.from({ length: 50 }, (_, idx) => idx ** 2)
     // the hidden half still counts, so toggling it keeps the bins: 7 pooled vs 6 for the first half
     const series = [
       series_of(squares.slice(0, 25)),
@@ -765,7 +765,7 @@ describe(`Histogram`, () => {
   })
 
   // expected counts from len(np.histogram_bin_edges(values, 'auto')) - 1 (NumPy 2.3)
-  const squares = Array.from({ length: 50 }, (_, idx) => idx ** 2)
+  // oxfmt-ignore
   test.each([
     [`linspace`, [Array.from({ length: 100 }, (_, idx) => idx / 99)], {}, 8],
     [`squares`, [squares], {}, 7],
@@ -774,23 +774,13 @@ describe(`Histogram`, () => {
     [`zero IQR (sqrt floor)`, [[1, 1, 1, 1, 1, 1, 1, 1, 1, 10]], {}, 7],
     [`constant`, [[3, 3, 3]], {}, 1],
     [`empty`, [[]], {}, 1],
-    [
-      `log axis bins by decade`,
-      [Array.from({ length: 200 }, (_, idx) => 10 ** ((4 * idx) / 199))],
-      { scale_type: `log` as const },
-      9,
-    ],
+    [`log axis bins by decade`, [Array.from({ length: 200 }, (_, idx) => 10 ** ((4 * idx) / 199))], { scale_type: `log` as const }, 9],
     [`pinned range drops outliers`, [[...squares, NaN, -5]], { range: [100, 900] as Vec2 }, 6],
     // NumPy spreads the data's bin width over a pinned range wider than the data
     [`range wider than data`, [squares], { range: [0, 5000] as Vec2 }, 14],
     [`half-pinned range`, [squares], { range: [-1000, null] as [number, null] }, 10],
     // NumPy asks for 1,096,579 bins here; past MAX_AUTO_BINS bars stop being readable
-    [
-      `range far wider than data is capped`,
-      [Array.from({ length: 1000 }, (_, idx) => idx / 999)],
-      { range: [0, 1e5] as Vec2 },
-      10_000,
-    ],
+    [`range far wider than data is capped`, [Array.from({ length: 1000 }, (_, idx) => idx / 999)], { range: [0, 1e5] as Vec2 }, 10_000],
     [`pooled columns`, [squares.slice(0, 25), squares.slice(25)], {}, 7],
   ])(`auto_bin_count matches NumPy's 'auto' rule: %s`, (_name, columns, axis, expected) => {
     expect(auto_bin_count(columns, axis)).toBe(expected)
@@ -831,29 +821,15 @@ describe(`Histogram`, () => {
   })
 
   // a log x axis has no place for an edge at or below 0, so those bins drop like the samples
-  // there do (a scale toggle in the controls must not crash the plot)
+  // there do (a scale toggle in the controls must not crash the plot); with no positive bin
+  // left, the edges' count bins the samples
   test.each([
     [`explicit edges`, { series: [series_of([0.5, 1, 2])], bins: [0, 1, 2] }, 1],
     [`pre-binned edges`, { series: [{ edges: [-1, 1, 2, 4], counts: [5, 1, 1] }] }, 2],
+    [`no positive edge`, { series: [series_of([1, 10, 100])], bins: [-3, -2, -1, 0] }, 3],
   ])(`a log x axis drops the bins of %s at or below 0`, async (_desc, props, n_bars) => {
     await mount_histogram({ ...props, x_axis: { scale_type: `log` } })
     expect(bar_boxes()).toHaveLength(n_bars)
-  })
-
-  // with no positive bin left, the edges' count bins the samples, as `bins: 2` would
-  test(`a log x axis bins by count when no edge is positive`, async () => {
-    const boxes = async (bins: HistogramBins) => {
-      document.body.innerHTML = ``
-      await mount_histogram({
-        series: [series_of([1, 2, 3, 30])],
-        bins,
-        x_axis: { scale_type: `log` },
-      })
-      return bar_boxes()
-    }
-    const by_count = await boxes(2)
-    expect(by_count.length).toBeGreaterThan(0)
-    expect(await boxes([-2, -1, 0])).toEqual(by_count)
   })
 
   test(`explicit edges set the bars and the x range`, async () => {
@@ -905,16 +881,10 @@ describe(`Histogram`, () => {
     ])
   })
 
+  // oxfmt-ignore
   test.each([
     [`mixed shapes`, [{ edges: [0, 1], counts: [1] }, { values: [1] }], `can't mix`],
-    [
-      `differing edges`,
-      [
-        { edges: [0, 1], counts: [1] },
-        { edges: [0, 2], counts: [1] },
-      ],
-      `share their edges`,
-    ],
+    [`differing edges`, [{ edges: [0, 1], counts: [1] }, { edges: [0, 2], counts: [1] }], `share their edges`],
     [`a missing count`, [{ edges: [0, 1, 2], counts: [1] }], `one count per bin: 2, got 1`],
     [`descending edges`, [{ edges: [1, 0], counts: [1] }], `strictly ascending`],
     [`one edge`, [{ edges: [0], counts: [] }], `strictly ascending`],
@@ -925,19 +895,11 @@ describe(`Histogram`, () => {
 
   // a move whose nearest count is the current one lands on the next allowed one in its
   // direction, so keysteps (x1.1 on a log slider, +-1 spinner clicks) walk the divisors
+  // oxfmt-ignore
   test.each([
-    [5, 4, 6],
-    [4.4, 4, 6],
-    [3, 4, 3],
-    [3.6, 4, 3],
-    [4, 4, 4],
-    [5, 6, 4],
-    [13, 12, 12],
-    [0, 1, 1],
+    [5, 4, 6], [4.4, 4, 6], [3, 4, 3], [3.6, 4, 3], [4, 4, 4], [5, 6, 4], [13, 12, 12], [0, 1, 1],
     // other jumps (a slider drag, a typed number) take the nearest count, ties the coarser
-    [10, 2, 12],
-    [5, 12, 4],
-    [100, 3, 12],
+    [10, 2, 12], [5, 12, 4], [100, 3, 12],
   ])(`snap_bin_count(%i from %i) -> %i`, (value, current, expected) => {
     expect(snap_bin_count(value, current, [1, 2, 3, 4, 6, 12])).toBe(expected)
   })

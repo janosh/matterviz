@@ -238,8 +238,6 @@
     info.type === `node`
       ? JSON.stringify([info.id])
       : JSON.stringify([info.source_id, info.target_id, info.parallel_idx])
-  const link_key = (link: PositionedLink): string =>
-    JSON.stringify([link.source.id, link.target.id, parallel_idxs[link.link_idx]])
 
   // The tooltip: the hovered node or link where it was hovered, unless a click pinned one (see
   // TooltipPin) when on_node_click/on_link_click leaves the click free. Keyed by ids, not
@@ -260,7 +258,7 @@
       return node && { info: node_props(node), center: node_center(node) }
     }
     const key = mark_key(info)
-    const link = layout.links.find((candidate) => link_key(candidate) === key)
+    const link = layout.links.find((candidate) => mark_key(link_props(candidate)) === key)
     return link && { info: link_props(link), center: link_center(link) }
   }
   // New data (e.g. a notebook slider streaming it) or a refold renumbers nodes and links:

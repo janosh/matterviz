@@ -933,17 +933,15 @@ describe(`render() lifecycle`, () => {
   // one parsed sheet for every widget: adopted once into each root a widget renders in, the
   // document (Jupyter) and each shadow root (marimo), never as host-applied _css
   test(`widgets share one adopted sheet with the component and app CSS, once per root`, async () => {
-    const hosts = [document.createElement(`div`), document.createElement(`div`)]
-    document.body.append(...hosts)
-    const elements = [document.createElement(`div`), document.createElement(`div`)]
+    const div = () => document.createElement(`div`)
+    const [in_document, ...hosts] = [div(), div(), div()]
+    document.body.append(in_document, ...hosts)
     const shadows = hosts.map((host_el) => host_el.attachShadow({ mode: `open` }))
-    shadows[0].append(...elements)
-    const in_document = document.createElement(`div`)
-    document.body.append(in_document)
-    const shadow_el = document.createElement(`div`)
-    shadows[1].append(shadow_el)
+    const elements = [div(), div(), div()]
+    shadows[0].append(elements[0], elements[1])
+    shadows[1].append(elements[2])
     const disposers = await Promise.all(
-      [...elements, in_document, shadow_el].map((element) =>
+      [...elements, in_document].map((element) =>
         render(new MockModel({ widget_type: `structure` }), element),
       ),
     )

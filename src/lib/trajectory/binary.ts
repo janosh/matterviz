@@ -136,12 +136,10 @@ export function trajectory_from_binary(
   if (force) {
     for (const [name, computed] of Object.entries(packed_force_stats(force, n_atoms))) {
       const idx = scalars.findIndex(([key]) => key === name)
-      const given = scalars[idx]?.[1]
-      const values = given
-        ? computed.map((value, frame_idx) =>
-            Number.isFinite(given[frame_idx]) ? given[frame_idx] : value,
-          )
-        : computed
+      const given = scalars[idx]?.[1] ?? computed
+      const values = computed.map((value, frame_idx) =>
+        Number.isFinite(given[frame_idx]) ? given[frame_idx] : value,
+      )
       if (idx === -1) scalars.push([name, values])
       else scalars[idx] = [name, values]
     }

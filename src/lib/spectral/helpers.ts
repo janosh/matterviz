@@ -405,9 +405,8 @@ function convert_pymatgen_band_structure(
   for (const { start_index, end_index, name } of branches) {
     const end_labels = name.split(`-`)
     if (end_labels.length !== 2) continue
-    for (const [q_idx, label] of [start_index, end_index].map(
-      (idx, pos) => [idx, end_labels[pos]] as const,
-    )) {
+    for (const [pos, q_idx] of [start_index, end_index].entries()) {
+      const label = end_labels[pos]
       if (label && label !== `?`) qpoints[q_idx].label ??= label
     }
   }

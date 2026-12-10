@@ -118,10 +118,8 @@ export class BondFrame {
   }
 }
 export type BondData = readonly BondPair[] | BondFrame
-// How bonds are colored: their two atoms' colors blended end to end or each on its own half,
-// or one custom color for all
-// gradient and split draw a bond in its two atoms' colors, custom in bond_color, length along
-// bond_color_scale and order in BOND_ORDER_COLORS
+// gradient blends a bond's two atom colors end to end, split gives each its own half, custom
+// draws bond_color, length colors along bond_color_scale and order by BOND_ORDER_COLORS
 export type BondColorMode = `gradient` | `split` | `custom` | `length` | `order`
 // A bond without an order keeps bond_color
 export const BOND_ORDER_COLORS: Record<BondOrder, string> = {
