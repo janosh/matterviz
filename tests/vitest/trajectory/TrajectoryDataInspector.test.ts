@@ -178,6 +178,51 @@ test(`global tab derives Fmax from sites past the spread argument limit`, async 
   expect(formula_row?.querySelector(`td sub`)?.textContent).toBe(`2000`)
 })
 
+// Fmax derives as the file parsers record force_max: from every site's finite force 3-vector,
+// read in place from a column frame's packed vectors, and absent when any site lacks one
+const sites_frame = (props: Record<string, unknown>[]) =>
+  make_sites_frame(props.map((properties, site_idx) => make_site(site_idx, properties)))
+const columns_frame = (forces: number[][]) => {
+  const numbers = new Uint8Array(forces.length).fill(26)
+  const positions = new Float64Array(forces.length * 3)
+  const frame = create_numeric_md_frame(positions, numbers, undefined, undefined, 0, {}, [
+    `force`,
+  ])
+  for (const [idx, force] of forces.entries()) frame.coordinates.set(force, idx * 9 + 6)
+  return new FrameView().update(frame)
+}
+test.each([
+  [
+    `5`,
+    `force and forces sites`,
+    () => sites_frame([{ forces: [0, 3, 4] }, { force: [1, 0, 0] }]),
+  ],
+  [undefined, `a site without force`, () => sites_frame([{ forces: [0, 3, 4] }, {}])],
+  [undefined, `a scalar force`, () => sites_frame([{ force: 7 }])],
+  [
+    `10`,
+    `force columns`,
+    () =>
+      columns_frame([
+        [0, 0, 2],
+        [6, 0, 8],
+      ]),
+  ],
+  [
+    undefined,
+    `a NaN force column entry`,
+    () =>
+      columns_frame([
+        [0, 0, 2],
+        [Number.NaN, 0, 8],
+      ]),
+  ],
+])(`global tab derives Fmax %s from %s`, async (expected, _label, make_frame) => {
+  const run = trajectory_from_frames([sites_frame([{}])])
+  await mount_inspector({ run, current_frame: make_frame() })
+  expect(attributes().Fmax).toEqual(expected && [expected, `eV/Å`])
+})
+
 // A render sample previews every n-th atom: counts and per-atom values come from the whole
 // frame, and what only the sample could tell (formula, density, a derived Fmax) is left out
 test(`global tab of a render-sampled frame reports the whole frame`, async () => {

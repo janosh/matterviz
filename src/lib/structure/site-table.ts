@@ -37,7 +37,7 @@ const is_vec3_like = (value: unknown): value is (number | boolean)[] =>
   value.length === 3 &&
   value.every((entry) => typeof entry === `number` || typeof entry === `boolean`)
 
-export const vec3_norm = (vec: readonly (number | boolean)[]): number =>
+const vec3_norm = (vec: readonly (number | boolean)[]): number =>
   Math.hypot(Number(vec[0]), Number(vec[1]), Number(vec[2]))
 
 // Own keys only: a site property named `constructor` or `toString` must not read Object's
