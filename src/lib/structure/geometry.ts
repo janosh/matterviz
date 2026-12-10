@@ -2,7 +2,7 @@
 // SymmetryElements). Kept out of #lib/math, which is pure TS with no three.js dependency.
 import { add, EPS, type Matrix3x3, scale, subtract, type Vec3 } from '#lib/math.ts'
 import { DEFAULTS } from '#lib/settings.ts'
-import { resolve_arrow_size } from './vectors.ts'
+import { arrow_parts, resolve_arrow_size } from './vectors.ts'
 import { Euler, Quaternion, Vector3 } from 'three/webgpu'
 
 const UP_VECTOR = new Vector3(0, 1, 0)
@@ -49,24 +49,40 @@ export function rotation_from_direction(direction: Vec3): Vec3 {
   return [coord_x, coord_y, coord_z]
 }
 
+// One <Arrow>'s parts along +Y and its rotation onto `vector`, sized as instanced arrows are
+// (arrow_parts, with `dimensions` [shaft radius, head radius, head length]): the tip lands on
+// the vector's end. A zero or non-finite vector collapses every part.
 export function arrow_axis_geometry(
   vector: Vec3,
   vector_scale: number,
-  arrow_head_length: number,
+  dimensions: readonly [number, number, number],
 ) {
   const scaled_length = Math.hypot(...vector) * vector_scale
-  const vector_length =
-    Number.isFinite(scaled_length) && scaled_length > EPS ? scaled_length : 0
-  const head_length =
-    vector_length === 0 ? 0 : resolve_arrow_size(arrow_head_length, vector_length)
-  const shaft_length = Math.max(0, vector_length - head_length) // tip on the vector's end
-  const rotation: Vec3 = vector_length === 0 ? [0, 0, 0] : rotation_from_direction(vector)
+  if (!(Number.isFinite(scaled_length) && scaled_length > EPS)) {
+    const [shaft_length, shaft_radius, head_length, head_radius] = [0, 0, 0, 0]
+    const rotation: Vec3 = [0, 0, 0]
+    return {
+      shaft_length,
+      shaft_radius,
+      head_length,
+      head_radius,
+      shaft_center: 0,
+      head_center: 0,
+      rotation,
+    }
+  }
+  const { shaft_len, shaft_radius, head_len, head_radius } = arrow_parts(
+    scaled_length,
+    dimensions,
+  )
   return {
-    head_length,
-    shaft_length,
-    shaft_center: shaft_length * 0.5,
-    head_center: shaft_length + head_length * 0.5,
-    rotation,
+    shaft_length: shaft_len,
+    shaft_radius,
+    head_length: head_len,
+    head_radius,
+    shaft_center: shaft_len * 0.5,
+    head_center: shaft_len + head_len * 0.5,
+    rotation: rotation_from_direction(vector),
   }
 }
 
