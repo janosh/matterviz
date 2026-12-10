@@ -341,10 +341,12 @@ def _stacked_channels(  # noqa: PLR0911
     scalar_keys = list(
         dict.fromkeys(key for _, scalars, _ in channels for key in scalars)
     )
-    # channels can't share a name with each other or with the envelope's own arrays
+    # channels can't share a name with each other or with the envelope's own arrays;
+    # MatterViz reads `steps` as the scalar step axis, which only a frame's step fills
     reserved = {"positions", "numbers", "lattice", "frame_stress"}
     stats = {"force_max", "force_norm"}
-    if vector_keys & {*scalar_keys, *reserved, *stats} or reserved & {*scalar_keys}:
+    vector_taken = {*scalar_keys, *reserved, *stats, "steps"}
+    if vector_keys & vector_taken or reserved & {*scalar_keys}:
         return None
 
     vectors: dict[str, np.ndarray] = {}

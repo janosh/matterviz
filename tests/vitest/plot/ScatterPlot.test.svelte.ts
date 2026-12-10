@@ -1535,6 +1535,10 @@ describe(`ScatterPlot`, () => {
       const arc = vi.mocked(clock.ctx.arc)
       const plot = await mount_canvas({ x_axis: { range: [10, 20] } })
       await flush_render()
+      // in a task of its own: inside the mount's, it doubled what mounting the chart cost
+      expect([clock.paints, query(plot, `foreignObject`).getAttribute(`x`)]).toEqual([1, `0`])
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      await flush_render()
       expect(clock.paints).toBe(2)
       const in_view = 11
       const overscanned = arc.mock.calls.length - in_view

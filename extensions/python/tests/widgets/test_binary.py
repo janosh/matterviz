@@ -261,6 +261,14 @@ def _fallback_cases() -> list[Any]:
         # MatterViz reads Voigt 6 or 3x3 stress only
         *([{"structure": _FE2, "stress": stress}] for stress in (1.5, [1, 2, 3])),
         [_with_sites(_FE2, properties=[{"force_max": [0, 0, 1]}] * 2)],
+        # site vector named like the scalar step axis, with and without frame steps
+        [_with_sites(_FE2, properties=[{"steps": [0, 0, 1]}] * 2)],
+        [
+            {
+                "structure": _with_sites(_FE2, properties=[{"steps": [0, 0, 1]}] * 2),
+                "step": 3,
+            }
+        ],
         [  # site vector named like the stress channel
             {
                 "structure": _with_sites(

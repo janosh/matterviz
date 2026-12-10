@@ -1236,8 +1236,10 @@
     if (!first) return null
     return others.every((pair) => pair[0] === first[0] && pair[1] === first[1]) ? first : null
   })
-  // a canvas a paint finds slow repaints once with overscan, ready for a gesture
+  // a canvas a paint finds slow repaints once with overscan, ready for a gesture. That rebuild
+  // gets a task of its own: run inside the paint's, it doubled the cost of mounting the chart
   let slow_seen = $state(false)
+  let slow_timer: ReturnType<typeof setTimeout> | undefined
   const marker_canvas = create_marker_canvas(
     () => ({
       markers: canvas_markers ?? no_markers,
@@ -1245,9 +1247,11 @@
       height: height + 2 * canvas_layer.overscan[1],
     }),
     () => {
-      if (is_slow()) slow_seen = true
+      if (slow_seen || slow_timer !== undefined || !is_slow()) return
+      slow_timer = setTimeout(() => (slow_seen = true), 0)
     },
   )
+  onDestroy(() => clearTimeout(slow_timer))
   let build_ms = 0 // the last batch build's, not reactive like paint_ms
   const repaint_ms = () => build_ms + marker_canvas.paint_ms
   const is_slow = () => repaint_ms() > SLOW_PAINT_MS && marker_axes !== null
