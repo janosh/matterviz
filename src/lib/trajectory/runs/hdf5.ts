@@ -7,12 +7,13 @@ import { raise_vector_maxima } from '../frame.ts'
 import type { TrajectoryProvenance, TrajectoryRun } from '../run.ts'
 import { sync_run, TrajectoryProperties } from '../run.ts'
 
-// After the open, a scan raises the run's vector maxima to every frame's site vectors: all
-// frames up to this many and this much vector data, else frames at an even stride plus the
-// last, a lower bound that each frame's own max still tops (arrows never overshoot). The frame
-// cap matches the plot rows' sampling (sampled_property_rows). It reads frames for a few ms
-// per event-loop turn, so a million-atom file opens on its sampled preview and arrows scale
-// per frame until it finishes; disposal (which finishes the properties) stops it.
+// After the open, a scan raises the run's vector maxima to the site vectors of up to this
+// many frames and this much read data (a whole frame each), spread evenly from the first to
+// the last frame; past those caps the maxima are a lower bound that each frame's own max still
+// tops (arrows never overshoot), down to the first frame alone for million-atom frames. The
+// frame cap matches the plot rows' sampling (sampled_property_rows). It reads for a few ms per
+// event-loop turn, so arrows scale per frame until it finishes; disposal (which finishes the
+// properties) stops it.
 export const VECTOR_SCAN_FRAMES = 1000
 const VECTOR_SCAN_BYTES = 64 * 2 ** 20
 const VECTOR_SCAN_BUDGET_MS = 8
@@ -28,17 +29,23 @@ const scan_vector_maxima = async (
     if (properties.complete) return
     const first = read_frame(0)
     raise_vector_maxima(first, maxima)
-    const frame_bytes = 24 * first.sites.length * Object.keys(maxima).length
-    const stride = Math.max(
-      Math.ceil(frame_count / VECTOR_SCAN_FRAMES),
-      Math.ceil((frame_count * frame_bytes) / VECTOR_SCAN_BYTES),
+    const n_keys = Object.keys(maxima).length
+    // positions and each vector key, as float64 triples
+    const frame_bytes = 24 * first.sites.length * (1 + n_keys)
+    const n_scanned = n_keys
+      ? Math.max(
+          1,
+          Math.min(
+            frame_count,
+            VECTOR_SCAN_FRAMES,
+            Math.floor(VECTOR_SCAN_BYTES / frame_bytes),
+          ),
+        )
+      : 1
+    const spacing = (frame_count - 1) / (n_scanned - 1)
+    const frame_indices = Array.from({ length: n_scanned - 1 }, (_unused, idx) =>
+      Math.round((idx + 1) * spacing),
     )
-    const frame_indices: number[] = []
-    if (frame_bytes > 0) {
-      for (let frame_idx = stride; frame_idx < frame_count; frame_idx += stride)
-        frame_indices.push(frame_idx)
-      if ((frame_count - 1) % stride !== 0) frame_indices.push(frame_count - 1)
-    }
     for (let idx = 0; idx < frame_indices.length;) {
       await yield_turn()
       if (properties.complete) return

@@ -410,8 +410,8 @@ describe(`MD HDF5`, () => {
     onTestFinished(() => run.dispose())
     // a whole preview is the run's first read
     const run_slices = slices.splice(0)
-    // the vector scan runs after the open, reading single frames: every 3rd and the last of
-    // 2003, else all
+    // the vector scan runs after the open, reading single frames from the first to the last:
+    // all, or VECTOR_SCAN_FRAMES evenly spread over 2003
     expect(run.properties.complete).toBe(false)
     await run.properties.done
     const scanned = new Set(
@@ -420,7 +420,7 @@ describe(`MD HDF5`, () => {
         .filter(({ path }) => path === `/frames/forces`)
         .map(({ ranges }) => ranges[0][0]),
     )
-    expect(scanned.size).toBe(frames > VECTOR_SCAN_FRAMES ? Math.ceil(frames / 3) + 1 : frames)
+    expect(scanned.size).toBe(Math.min(frames, VECTOR_SCAN_FRAMES))
     expect(scanned.has(frames - 1)).toBe(true)
     expect(Object.keys(run.properties.vector_max_magnitudes ?? {}).toSorted()).toEqual([
       `force`,
