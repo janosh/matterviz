@@ -105,7 +105,8 @@ docstring-code-format = true
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["unused-import"] # public API re-exports
-"matterviz/widgets/*" = ["private-member-access"] # anywidget/traitlets internals, widget caches
+# anywidget/traitlets internals, widget caches
+"matterviz/widgets/*" = ["private-member-access"]
 "**/tests/*" = [
   "assert", # pytest asserts
   "boolean-type-hint-positional-argument", # parametrized bool test args
