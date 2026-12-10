@@ -53,7 +53,8 @@ interface BandPathLinkInputs {
   x_positions?: () => Record<string, Vec2> | undefined
 }
 
-class BandPathLink {
+// Exported so declaration files can name a host's link (a private member cannot be inlined)
+export class BandPathLink {
   private band_hover = $state.raw<BandHover | null>(null)
   private path_qpoint = $state<number | null>(null)
   constructor(private readonly inputs: BandPathLinkInputs) {}
@@ -85,6 +86,3 @@ class BandPathLink {
   // BrillouinZone on_kpath_hover
   hover_path = (hover: KPathHover | null) => (this.path_qpoint = hover?.qpoint_index ?? null)
 }
-
-export const create_band_path_link = (inputs: BandPathLinkInputs): BandPathLink =>
-  new BandPathLink(inputs)

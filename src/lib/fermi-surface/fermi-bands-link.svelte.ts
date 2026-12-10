@@ -6,7 +6,7 @@
 // k-path. Without a band grid only the k-path link remains. ElectronicStructure hosts it.
 import type { Matrix3x3, Vec2 } from '#lib/math.ts'
 import type { HoverConfig, ScatterHandlerEvent } from '#lib/plot/core/types.ts'
-import { band_point_meta, create_band_path_link } from '#lib/spectral/band-path-link.svelte.ts'
+import { band_point_meta, BandPathLink } from '#lib/spectral/band-path-link.svelte.ts'
 import { EV_PER_ENERGY_UNIT } from '#lib/spectral/frequency-units.ts'
 import {
   band_crossings,
@@ -81,7 +81,7 @@ export class FermiBandsLink {
   band_spin_mode = $derived.by((): BandsSpinMode => this.caller_spin_mode)
   // FermiSurface's colouring choice; unset follows the grid (see resolve_color_property)
   color_property = $derived.by((): ColorProperty | undefined => this.caller_color_property)
-  readonly path = create_band_path_link({
+  readonly path = new BandPathLink({
     band_struct: () => this.inputs.band_struct(),
     k_lattice: () => this.inputs.k_lattice(),
     x_positions: () => this.x_positions,

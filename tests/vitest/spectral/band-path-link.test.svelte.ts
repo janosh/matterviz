@@ -1,5 +1,5 @@
 import type { Vec2, Vec3 } from '#lib/math.ts'
-import { band_point_meta, create_band_path_link } from '#lib/spectral/band-path-link.svelte.ts'
+import { band_point_meta, BandPathLink } from '#lib/spectral/band-path-link.svelte.ts'
 import type { BandHover } from '#lib/spectral/band-path-link.svelte.ts'
 import type { BaseBandStructure } from '#lib/spectral/types.ts'
 import { flushSync } from 'svelte'
@@ -39,11 +39,11 @@ const hover = (qpoint_idx: number, x = 0, struct = band_struct): BandHover => ({
   metadata: { band_idx: 0, qpoint_idx, frac_coords: struct.qpoints[qpoint_idx].frac_coords },
 })
 
-const make_link = (inputs: Partial<Parameters<typeof create_band_path_link>[0]> = {}) => {
-  let link: ReturnType<typeof create_band_path_link> | undefined
+const make_link = (inputs: Partial<ConstructorParameters<typeof BandPathLink>[0]> = {}) => {
+  let link: BandPathLink | undefined
   roots.push(
     $effect.root(() => {
-      link = create_band_path_link({
+      link = new BandPathLink({
         band_struct: () => band_struct,
         k_lattice: () => IDENTITY_MATRIX3,
         ...inputs,
@@ -55,7 +55,7 @@ const make_link = (inputs: Partial<Parameters<typeof create_band_path_link>[0]> 
 }
 
 // [active q-point, its k-point, its branch range] in one snapshot
-const state = (link: ReturnType<typeof create_band_path_link>) => {
+const state = (link: BandPathLink) => {
   flushSync()
   return [link.active_qpoint, link.hovered_k_point, link.highlighted_qpoint_range]
 }
@@ -72,7 +72,7 @@ test.each([
   expect(band_point_meta(metadata)).toEqual(expected)
 })
 
-describe(`create_band_path_link`, () => {
+describe(`BandPathLink`, () => {
   // the first point of X→M (q-point 3) shades X→M, not the Γ→X branch ending at the same x; a
   // band hover wins over a k-path hover until it clears
   test(`k-path follows the band structure; hovers mark the q-point, k-point and branch`, () => {
