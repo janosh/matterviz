@@ -1399,6 +1399,28 @@ describe(`StructureControls reactive props`, () => {
     expect(state.scene_props).toStrictEqual({})
   })
 
+  // While the host's series maxima are pending (a trajectory scan), "Scale to" shows disabled
+  // with the reason as its tooltip, so the pane keeps its shape when the scan completes
+  test.each([
+    [`pending`, true, [], `disabled`],
+    [`known`, false, [`force`], `enabled`],
+    [`none`, false, [], `absent`],
+  ])(
+    `%s series maxima: the scale mode row is %4$s`,
+    async (_label, pending, keys, expected) => {
+      const target = await mount_bound_controls(scene_state({}), {
+        structure: with_site_props({ force: [0.1, 0, 0] }),
+        vector_series_keys: keys,
+        vector_series_pending: pending,
+      })
+      const mode_row = target.querySelector<HTMLElement>(`[data-key="vector_scale_mode"]`)
+      const select = mode_row?.querySelector(`select`)
+      expect(select ? (select.disabled ? `disabled` : `enabled`) : `absent`).toBe(expected)
+      expect(mode_row?.classList.contains(`disabled`) ?? false).toBe(pending)
+      if (pending) expect(mode_row?.dataset.description).toMatch(/once every frame's vectors/)
+    },
+  )
+
   // Section resets include site-vector scales stored in vector_configs.
   test(`offers section resets only after changes and restores defaults`, async () => {
     // every key defined at its default, so the mount-time snapshot the reset offer compares

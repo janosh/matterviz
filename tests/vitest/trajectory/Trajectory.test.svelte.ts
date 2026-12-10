@@ -2321,7 +2321,8 @@ describe(`diff_reference`, () => {
 })
 
 // The largest force sits mid-run, so neither the first frame nor the frames seen so far give
-// it, and the arrows scale to the site forces themselves, whatever force_max a frame claims
+// it, and the arrows scale to the site forces themselves, whatever force_max a frame claims.
+// While the run's scan is pending, frames scale to themselves and "Scale to" shows disabled.
 test.each([
   [`no force_max`, undefined],
   [`too small a force_max`, 0.01],
@@ -2339,11 +2340,14 @@ test.each([
       return frame
     })
     const run = trajectory_from_frames(frames)
+    const scanned = run.properties
+    const pending = new TrajectoryProperties([...scanned.rows])
     const preparer = new FramePreparer()
     type Preparation = Parameters<NonNullable<TrajectoryRun[`prepare_frame`]>>[1]
     let last_preparation: Preparation | undefined
     let prepared_idx = -1
     Object.assign(run, {
+      properties: pending,
       atom_count: 2000,
       prepare_frame: async (idx: number, preparation: Preparation) => {
         last_preparation = preparation
@@ -2354,16 +2358,22 @@ test.each([
     const props = $state(default_props({ trajectory: run, active_pane: `controls` }))
     const target = await mount_ticked(props)
     await vi.waitFor(() => expect(last_preparation?.vector_geometry).toBeDefined())
-    expect(last_preparation?.vector_geometry?.vector_max_magnitudes).toEqual(expected)
+    expect(last_preparation?.vector_geometry?.vector_max_magnitudes).toBeUndefined()
+    expect(structure_props().vector_maxima_pending).toBe(true)
+    const mode_row = () => target.querySelector<HTMLElement>(`[data-key="vector_scale_mode"]`)
+    expect(mode_row()?.querySelector(`select`)?.disabled).toBe(true)
+    pending.finish(scanned.vector_max_magnitudes)
+    await vi.waitFor(() =>
+      expect(last_preparation?.vector_geometry?.vector_max_magnitudes).toEqual(expected),
+    )
+    expect(structure_props().vector_maxima_pending).toBe(false)
     // one scale across frames: the last frame (force 0.05) still gets the run max
     props.current_step_idx = 2
     await vi.waitFor(() => expect(prepared_idx).toBe(2))
     expect(structure_props().vector_max_magnitudes).toEqual(expected)
     expect(last_preparation?.vector_geometry?.vector_max_magnitudes).toEqual(expected)
-    const mode_select = target.querySelector<HTMLSelectElement>(
-      `[data-key="vector_scale_mode"] select`,
-    )
-    assert(mode_select, `the scale mode row shows for run-wide maxima`)
+    const mode_select = mode_row()?.querySelector(`select`)
+    assert(mode_select && !mode_select.disabled, `the scale mode row is usable once scanned`)
     set_select(mode_select, `frame`)
     await vi.waitFor(() =>
       expect(last_preparation?.vector_geometry?.vector_scale_mode).toBe(`frame`),

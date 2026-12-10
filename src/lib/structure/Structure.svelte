@@ -167,6 +167,7 @@
       show_cell_vectors: undefined,
     }),
     vector_max_magnitudes = undefined,
+    vector_maxima_pending = false,
     active_pane = $bindable(null),
     pinned_panes = new SvelteSet<StructurePane>(),
     multi_view = $bindable(false),
@@ -278,6 +279,8 @@
     // NebViewer so arrows keep one scale across frames unless scene_props.vector_scale_mode
     // is 'frame'
     vector_max_magnitudes?: VectorGeometrySettings[`vector_max_magnitudes`]
+    // vector_max_magnitudes are still being computed: the controls show "Scale to" disabled
+    vector_maxima_pending?: boolean
     // The focused floating pane. Pinned ones stay open beside it, unaffected by its changes.
     active_pane?: StructurePane | null
     // Panes the user pinned open; an owner passes its own set to read or clear them
@@ -1705,6 +1708,7 @@
                 pin={pin_of(`controls`)}
                 {scene_props}
                 vector_series_keys={Object.keys(vector_max_magnitudes ?? {})}
+                vector_series_pending={vector_maxima_pending}
                 bind:host_trail_shown={
                   () => host_trail_shown,
                   (shown) =>

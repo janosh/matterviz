@@ -2016,6 +2016,7 @@
           <Structure
             allow_file_drop={false}
             {vector_max_magnitudes}
+            vector_maxima_pending={!session.properties_complete}
             style="height: 100%; min-height: 0"
             {...{
               // Coordinate playback is not a stream of new crystals to classify: symmetry

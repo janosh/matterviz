@@ -290,4 +290,4 @@ Structures can carry per-site vector data in their `properties` dict. Recognized
 
 Arrows scale so the longest one spans `1.8 * vector_scale` characteristic atom spacings. `Trajectory` and `NebViewer` pass `vector_max_magnitudes` (each vector key's largest magnitude over all frames or NEB images), so arrows keep one scale across frames and shrink as a relaxation converges. Set `vector_scale_mode: 'frame'` to fit each frame to its own largest vector instead, or `vector_normalize` for unit-length arrows.
 
-Trajectory files read on demand (ASE, HDF5, and large XYZ, LAMMPS and XDATCAR files) find these maxima in a background scan after they open, HDF5 ones from a frame sample when large. Until it finishes, each frame scales to itself and the Scale to control stays hidden, so arrows may shrink once when the scan completes.
+Trajectory files read on demand (ASE, HDF5, and large XYZ, LAMMPS and XDATCAR files) find these maxima in a background scan after they open, HDF5 ones from a frame sample when large. Until it finishes, each frame scales to itself and the Scale to control shows disabled, so arrows may shrink once when the scan completes.
