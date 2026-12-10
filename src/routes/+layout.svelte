@@ -105,6 +105,9 @@
       stop?.()
     }
   }
+  // every titled icon and control on the site gets the styled tooltip, not the browser's slow
+  // native one (body, so panes portaled out of a viewer are covered too)
+  $effect(() => tooltip({ delegate: `[title]` })(document.body))
 </script>
 
 <svelte:window

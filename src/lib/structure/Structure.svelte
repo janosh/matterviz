@@ -10,6 +10,7 @@
   // Structure viewer: panes, toolbar, keyboard shortcuts, symmetry and the single/multi-view viewport
   // layout. Acquisition and parsing use the shared material loader.
   import type { ColorSchemeName } from '#lib/colors/index.ts'
+  import { see_through_sidebar } from '#lib/colors/backdrop.svelte.ts'
   import { rgb } from 'd3-color'
   import { DEFAULT_PNG_DPI } from 'svelte-widgets/figure-export'
   import { normalize_show_controls } from '#lib/controls.ts'
@@ -1868,6 +1869,7 @@
       <DockedSidebar
         label="site table"
         class="structure-site-sidebar"
+        {@attach see_through_sidebar}
         bind:width={sidebar_width}
       >
         {#snippet header()}
@@ -1927,8 +1929,17 @@
   .structure-site-layout.docked-sidebar-row {
     height: var(--struct-height, 500px);
     width: var(--struct-width, 100%);
-    /* viewer and sidebar read as one rounded box */
-    --docked-sidebar-radius: var(--struct-border-radius, 0);
+    /* viewer and see-through sidebar share one scene well */
+    background: var(--struct-bg, var(--scene-bg));
+    border-radius: var(--struct-border-radius, var(--scene-border-radius));
+    > :global(*) {
+      --scene-bg: transparent;
+      --scene-border-radius: 0;
+    }
+    /* painted by the row; a background_color (inline on the viewer) still tints the viewer */
+    > .structure {
+      --struct-bg: transparent;
+    }
   }
   /* The site table's toolbar (up to six 22px buttons, 142px) shares the header row, left of
      the close button; the gap keeps the title clear of it when the sidebar fits its content,

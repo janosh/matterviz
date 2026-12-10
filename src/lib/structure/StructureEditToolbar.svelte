@@ -68,6 +68,7 @@
     {#if show_selection_reset}
       <button
         type="button"
+        title="Reset selection and bond edits"
         aria-label="Reset selection and bond edits"
         onclick={() => {
           session.clear_selection()

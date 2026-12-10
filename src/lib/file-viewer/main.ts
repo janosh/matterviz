@@ -22,6 +22,7 @@ import TrajectoryWithDos from './TrajectoryWithDos.svelte'
 import { create_prepare_pool } from '#lib/trajectory/prepare-pool.ts'
 import { AlertCircle } from 'svelte-widgets/icons'
 import { can_create_worker } from 'svelte-widgets/worker-client'
+import { tooltip } from 'svelte-widgets/attachments'
 import {
   get_vscode_api,
   host_prepare_transfers,
@@ -669,7 +670,15 @@ async function cleanup_matterviz(): Promise<void> {
   await unmount_current_app()
 }
 
+// titled icons and controls get the styled tooltip, not the browser's slow native one, once
+// per webview document
+let tooltips_attached = false
+
 globalThis.initializeMatterViz = async (): Promise<MatterVizApp | null> => {
+  if (!tooltips_attached) {
+    tooltip({ delegate: `[title]` })(document.body)
+    tooltips_attached = true
+  }
   if (!globalThis.matterviz_data) {
     console.warn(`No matterviz_data found on window`)
     return null

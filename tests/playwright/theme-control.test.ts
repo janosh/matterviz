@@ -223,4 +223,44 @@ test.describe(`scene background`, () => {
     expect(well).toBe(inline_bg)
     expect(backdrop).toBe(page_bg)
   })
+
+  // the docked site table shares its viewer's well instead of an opaque panel beside it, and
+  // its icon toggle shows the styled tooltip (one delegated from the page), not a native title
+  test(`docked site table shares the structure's well and its toggle has a tooltip`, async ({
+    page,
+  }) => {
+    // a structure with per-site forces, so it offers the site table
+    await page.goto(`/structure/vectors`, { waitUntil: `networkidle` })
+    const viewer = page.locator(`.structure`).first()
+    await viewer.hover()
+    const toggle = viewer.getByRole(`button`, { name: `Show the site table` })
+    await toggle.hover()
+    await expect(
+      page.getByRole(`tooltip`).filter({ hasText: `Show the site table` }),
+    ).toBeVisible()
+    await toggle.click()
+    const row = page.locator(`.structure-site-layout.docked-sidebar-row`).first()
+    const sticky_cell = row.locator(`.structure-site-sidebar th`).first()
+    await expect(sticky_cell).toBeVisible()
+    const styles = await row.evaluate((node) => {
+      const bg = (el: Element | null) => (el ? getComputedStyle(el).backgroundColor : null)
+      const probe = document.createElement(`div`)
+      probe.style.background = `var(--scene-bg)`
+      node.parentElement?.append(probe)
+      const result = {
+        row: bg(node),
+        well: bg(probe),
+        viewer: bg(node.querySelector(`:scope > .structure`)),
+        sidebar: bg(node.querySelector(`.structure-site-sidebar`)),
+        sticky: bg(node.querySelector(`.structure-site-sidebar th`)),
+      }
+      probe.remove()
+      return result
+    })
+    expect(styles.row).toBe(styles.well)
+    expect(styles.viewer).toBe(`rgba(0, 0, 0, 0)`)
+    expect(styles.sidebar).toBe(`rgba(0, 0, 0, 0)`)
+    // opaque, so rows scrolling under the header stay hidden
+    expect(styles.sticky).toMatch(/^rgb\(/u)
+  })
 })

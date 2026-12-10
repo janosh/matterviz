@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { see_through_sidebar } from '#lib/colors/backdrop.svelte.ts'
   import type { CellSnippetArgs, CellVal, RowData } from 'svelte-widgets/table'
   import { is_invalid } from 'svelte-widgets/table'
   import { format_num } from 'svelte-widgets/format'
@@ -350,6 +351,7 @@ so a closed inspector builds no tables -->
 <DockedSidebar
   label="data inspector"
   class="trajectory-data-inspector-sidebar"
+  {@attach see_through_sidebar}
   data-export-exclude
 >
   {#if !run}

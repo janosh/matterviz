@@ -4,7 +4,6 @@
   // viewers render as a direct child of their root; themed via neutral --viewer-* CSS vars.
   // Full-width sequence viewers use SequenceControlBar instead.
   import type { Snippet } from 'svelte'
-  import { createAttachmentKey } from 'svelte/attachments'
   import { tooltip } from 'svelte-widgets/attachments'
   import FullscreenButton from './FullscreenButton.svelte'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -26,8 +25,6 @@
     children?: Snippet // viewer-specific panes and controls, before the fullscreen toggle
   } = $props()
 
-  // Styled tooltip (reads the button's title attr), forwarded as a spreadable attachment
-  const tooltip_attachment = { [createAttachmentKey()]: tooltip() }
   const show_toggle = $derived(shows_fullscreen_toggle(controls_config))
 </script>
 
@@ -35,6 +32,7 @@
   {...rest}
   data-export-exclude
   class={[`control-buttons`, controls_config.class, rest.class]}
+  {@attach tooltip({ delegate: `[title]` })}
   style={[rest.style, controls_config.style].filter(Boolean).join(`; `)}
 >
   {#if filename && controls_config.visible(`filename`)}
@@ -51,7 +49,6 @@
       hidden={!show_toggle}
       {wrapper}
       on_change={on_fullscreen_change}
-      {...tooltip_attachment}
     />
   {/if}
 </section>

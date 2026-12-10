@@ -8,6 +8,7 @@
 <script lang="ts">
   import { normalize_show_controls, shows_fullscreen_toggle } from '#lib/controls.ts'
   import type { ShowControlsProp } from '#lib/controls.ts'
+  import { tooltip } from 'svelte-widgets/attachments'
   import { figure_sources } from 'svelte-widgets/export'
   import ExportPane from '#lib/io/ExportPane.svelte'
   import { FullscreenButton } from '#lib/layout/index.ts'
@@ -61,6 +62,7 @@
   bind:this={row}
   data-export-exclude
   class={[`header-controls`, controls_config.class, { corner }]}
+  {@attach tooltip({ delegate: `[title]` })}
   style={controls_config.style}
   style:--chart-chrome-color={chrome_color}
 >

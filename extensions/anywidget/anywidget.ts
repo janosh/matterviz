@@ -22,6 +22,7 @@ import {
 } from 'matterviz'
 import { is_binary_envelope, series_from_binary } from 'matterviz/io'
 import { export_figure } from 'svelte-widgets/figure-export'
+import { tooltip } from 'svelte-widgets/attachments'
 import { host } from 'matterviz/host'
 import { DEFAULTS } from 'matterviz/settings'
 import { watch_theme } from 'matterviz/theme/embedded'
@@ -959,6 +960,8 @@ export const render_widget = async (
   // before mount so the first paint already has it; a throwing mount stops it and replaces the
   // partial DOM with the error.
   const stop_theme = watch_theme(element, (theme) => (element.style.colorScheme = theme))
+  // titled icons and controls get the styled tooltip, not the browser's slow native one
+  const stop_tooltips = tooltip({ delegate: `[title]` })(element)
   // a cleanup while the component loads (the element rendering again) cancels this render
   let cancelled = false
   let unmount_widget = (): void => {}
@@ -966,6 +969,7 @@ export const render_widget = async (
     cancelled = true
     rendered_types.delete(element)
     stop_theme()
+    stop_tooltips?.()
     unmount_widget()
   }
   cleanups.set(element, cleanup)
