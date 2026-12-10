@@ -29,6 +29,13 @@ test(`landing page hydrates with correctly sized icons and defers offscreen demo
     .toBe(true)
   await page.keyboard.press(`Escape`)
   await expect(page.locator(`.structure canvas`)).toHaveCount(2)
+  // this page scrolls, yet no scrollbar takes layout width: headed (CI) and headless (local)
+  // runs lay out alike (see --hide-scrollbars in playwright.config.ts)
+  const { scrolls, gutter } = await page.evaluate(() => {
+    const { scrollHeight, clientHeight, clientWidth } = document.documentElement
+    return { scrolls: scrollHeight > clientHeight, gutter: innerWidth - clientWidth }
+  })
+  expect({ scrolls, gutter }).toEqual({ scrolls: true, gutter: 0 })
   await expect(
     page.locator(`.trajectory, .fermi-surface, .hull-grid, .periodic-table`),
   ).toHaveCount(0)

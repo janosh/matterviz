@@ -328,3 +328,25 @@ def test_structure_viz_vector_props(
     assert widget.to_dict()["vector_configs"]["force_MLFF"] == {"visible": False}
     assert widget_cls().vector_configs is None
     assert widget_cls(vector_configs={}).vector_configs == {}
+
+
+@pytest.mark.parametrize("widget_cls", [StructureWidget, TrajectoryWidget])
+def test_structure_viz_bond_color_props(
+    widget_cls: type[StructureWidget | TrajectoryWidget],
+) -> None:
+    """Structure widgets sync each bond color mode and the length color scale."""
+    for mode in ("gradient", "split", "custom", "length", "order"):
+        assert widget_cls(bond_color_mode=mode).to_dict()["bond_color_mode"] == mode
+    for scale in (
+        "interpolatePlasma",
+        {"scheme": "interpolateTurbo", "value_range": [1, 3]},
+    ):
+        bond_props = dict(bond_color_mode="length", bond_color_scale=scale)
+        widget = widget_cls(bond_color="#00ff00", **bond_props)
+        assert {key: widget.to_dict()[key] for key in bond_props} == bond_props
+    for key, bad_value in (
+        ("bond_color_mode", "uniform"),
+        ("bond_color_scale", "Plasma"),
+    ):
+        with pytest.raises(tl.TraitError, match=f"The '{key}' trait"):
+            widget_cls(**{key: bad_value})

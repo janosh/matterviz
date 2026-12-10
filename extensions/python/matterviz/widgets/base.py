@@ -41,7 +41,7 @@ _ANYWIDGET_MAIN_URL = "https://matterviz.janosh.dev/anywidget"
 # expanded at call time (not import time) so tests can patch os.path.expanduser
 _CACHE_ROOT = "~/.cache/matterviz"
 # first release whose bundle reads every prop this package's widgets sync (space-group
-# structures, spacegroup_sunburst, parity, point_density, bond_color_mode, treemap
+# structures, spacegroup_sunburst, parity, point_density, bond color modes, treemap
 # label_align), so older pins can't serve them
 _MIN_ANYWIDGET_VERSION = (0, 11, 0)
 # a matterviz-anywidget version, or a custom (esm_src,) from configure_assets

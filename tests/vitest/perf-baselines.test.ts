@@ -677,7 +677,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
     })
     await measure(`polyhedra 8000-site buffer merge`, () => {
       expect(
-        merge_polyhedra_buffers(polyhedra, { mode: `uniform`, color: `#ff0000` })
+        merge_polyhedra_buffers(polyhedra, { mode: `custom`, color: `#ff0000` })
           .triangle_count,
       ).toBeGreaterThan(0)
     })

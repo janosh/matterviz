@@ -396,13 +396,20 @@ export const SETTINGS_CONFIG = define_settings({
     },
     bond_color: {
       value: `#666666`,
-      description: `Custom bond color (used when bond coloring is Custom, and for atoms without an element color)`,
+      description: `Custom bond color (used when bond coloring is Custom, for bonds without an order when it is By order, and for atoms without an element color)`,
     },
     bond_color_mode: {
       value: `gradient`,
-      description: `Color bonds by blending their two atoms' colors from end to end, by splitting them into two halves at the middle, or all in a single custom color`,
-      enum: { gradient: `Gradient`, split: `Split`, uniform: `Custom` },
+      description: `Color bonds by blending their two atoms' colors from end to end, by splitting them into two halves at the middle, all in a single custom color, by their length, or by their bond order`,
+      enum: {
+        gradient: `Gradient`,
+        split: `Split`,
+        custom: `Custom`,
+        length: `By length`,
+        order: `By order`,
+      },
     },
+    bond_color_scale: color_scale_setting(`coloring bonds by length`),
     bonding_strategy: {
       value: `electroneg_ratio`,
       description: `Method for determining bonds between atoms`,
@@ -433,7 +440,7 @@ export const SETTINGS_CONFIG = define_settings({
     polyhedra_color_mode: {
       value: `vertex`,
       description: `Color polyhedra by the atoms at their corners, the center atom, or a single custom color`,
-      enum: { vertex: `Vertex Atoms`, center: `Center Atom`, uniform: `Custom` },
+      enum: { vertex: `Vertex Atoms`, center: `Center Atom`, custom: `Custom` },
     },
     polyhedra_color: {
       value: `#4a90d9`,

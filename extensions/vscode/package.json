@@ -271,17 +271,27 @@
         "matterviz.structure.bond_color": {
           "type": "string",
           "default": "#666666",
-          "description": "Custom bond color (used when bond coloring is Custom, and for atoms without an element color)"
+          "description": "Custom bond color (used when bond coloring is Custom, for bonds without an order when it is By order, and for atoms without an element color)"
         },
         "matterviz.structure.bond_color_mode": {
           "type": "string",
           "default": "gradient",
-          "description": "Color bonds by blending their two atoms' colors from end to end, by splitting them into two halves at the middle, or all in a single custom color",
+          "description": "Color bonds by blending their two atoms' colors from end to end, by splitting them into two halves at the middle, all in a single custom color, by their length, or by their bond order",
           "enum": [
             "gradient",
             "split",
-            "uniform"
+            "custom",
+            "length",
+            "order"
           ]
+        },
+        "matterviz.structure.bond_color_scale": {
+          "type": [
+            "string",
+            "object"
+          ],
+          "default": "interpolateViridis",
+          "description": "Color scale for coloring bonds by length: a d3 scheme name (e.g. interpolatePlasma) or a { type, scheme, value_range, palette_range } config"
         },
         "matterviz.structure.bonding_strategy": {
           "type": "string",
@@ -332,7 +342,7 @@
           "enum": [
             "vertex",
             "center",
-            "uniform"
+            "custom"
           ]
         },
         "matterviz.structure.polyhedra_color": {

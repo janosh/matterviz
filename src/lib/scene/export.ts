@@ -177,19 +177,26 @@ export function convert_instanced_meshes_to_regular<T extends Object3D>(scene: T
     for (let idx = 0; idx < instanced_mesh.count; idx++) {
       instanced_mesh.getMatrixAt(idx, instance_matrix)
 
-      // a bond takes the midpoint of its start and end colors, whatever its bond_color_mode
-      const resolved_color = bond_ends
-        ? idx < bond_ends[0].count
-          ? new Color()
-              .fromBufferAttribute(bond_ends[0], idx)
-              .add(instance_color.fromBufferAttribute(bond_ends[1], idx))
-              .multiplyScalar(0.5)
-          : null
-        : instance_color_attr
-          ? instance_color
-              .fromBufferAttribute(instance_color_attr, idx)
-              .multiply(material_tint)
-          : material_color
+      // a bond takes its length's color where that sets it, else the midpoint of its start and
+      // end colors, whatever its bond_color_mode
+      const length_color =
+        instanced_mesh instanceof BondMesh
+          ? instanced_mesh.length_color(idx, new Color())
+          : undefined
+      const resolved_color =
+        length_color ??
+        (bond_ends
+          ? idx < bond_ends[0].count
+            ? new Color()
+                .fromBufferAttribute(bond_ends[0], idx)
+                .add(instance_color.fromBufferAttribute(bond_ends[1], idx))
+                .multiplyScalar(0.5)
+            : null
+          : instance_color_attr
+            ? instance_color
+                .fromBufferAttribute(instance_color_attr, idx)
+                .multiply(material_tint)
+            : material_color)
       const material = get_material(resolved_color)
       const mesh = new Mesh(shared_geometry, material)
       combined_matrix.multiplyMatrices(instanced_mesh.matrix, instance_matrix)

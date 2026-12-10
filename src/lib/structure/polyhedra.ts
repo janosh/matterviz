@@ -20,7 +20,7 @@ import {
   is_spectator_center,
 } from './bonding.ts'
 
-export type PolyhedraColorMode = `vertex` | `center` | `uniform`
+export type PolyhedraColorMode = `vertex` | `center` | `custom`
 
 export type PolyhedraNeighborMode = `anion` | `bonded`
 

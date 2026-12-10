@@ -195,9 +195,6 @@
     )
     atom_color_config = scale_type ? { ...next, scale_type } : next
   }
-  const vector_color_scale = $derived(
-    scene_props.vector_color_scale ?? DEFAULTS.structure.vector_color_scale,
-  )
   const set_atom_color_scale = (color_scale: ColorScale): void => {
     atom_color_config = { ...atom_color_config, color_scale }
   }
@@ -462,8 +459,12 @@
       pair: {
         key: `bond_color`,
         label: `Bond color`,
-        when: () => scene_value(`bond_color_mode`) === `uniform`,
+        when: () => scene_value(`bond_color_mode`) === `custom`,
       },
+    },
+    {
+      ...row(`bond_color_scale`, `Color scale`),
+      when: () => scene_value(`bond_color_mode`) === `length`,
     },
     row(`bond_thickness`, `Thickness`, 0.01),
   ]
@@ -475,7 +476,7 @@
       pair: {
         key: `polyhedra_color`,
         label: `Polyhedra color`,
-        when: () => scene_value(`polyhedra_color_mode`) === `uniform`,
+        when: () => scene_value(`polyhedra_color_mode`) === `custom`,
       },
     },
     row(`polyhedra_show_edges`, `Edges`),
@@ -496,6 +497,10 @@
     {
       ...row(`vector_color`, `Color`),
       when: () => scene_value(`vector_color_mode`) === `uniform`,
+    },
+    {
+      ...row(`vector_color_scale`, `Color scale`),
+      when: () => scene_value(`vector_color_mode`) === `magnitude`,
     },
     {
       ...row(`vector_origin_gap`, `Origin gap`, 0.02),
@@ -1093,7 +1098,6 @@
       `Site vectors`,
       vector_rows,
       vector_accessors(`vector_scale`, [`scale`]),
-      [`vector_color_scale`],
     ),
     cell: scene_section(`Cell`, cell_rows, {
       supercell_scaling: local({
@@ -1174,6 +1178,14 @@
           bind:value={() => row_value(current) as number | undefined, set}
           >{label}</NumberRangeInput
         >
+      {:else if schema.kind === `color_scale`}
+        <label {...setting_row(key)}>
+          <span>{label}</span>
+          <ColorScaleSelect
+            bind:value={() => row_value(current) as ColorScale, set}
+            style="min-width: 0; border: none"
+          />
+        </label>
       {:else if !schema.enum && typeof schema.value !== `boolean`}
         <ColorInput
           {...setting_row(key)}
@@ -1186,9 +1198,8 @@
           on_commit={set}
         />
       {:else if pair}
-        <!-- a ColorInput is a fieldset, which neither a label nor a span may hold. data-label:
-             its hidden legend and error text are not part of the row's name -->
-        <div class="setting" data-label={label} {...setting_row(key)}>
+        <!-- a ColorInput is a fieldset, which neither a label nor a span may hold -->
+        <div class="setting" {...setting_row(key)}>
           <span><label for="{controls_id}-{key}">{label}</label></span>
           <div class="ctrl-pair">
             <select id="{controls_id}-{key}" bind:value={() => row_value(current), set}>
@@ -1196,6 +1207,7 @@
             </select>
             {#if pair.when()}
               <ColorInput
+                label={null}
                 aria-label={pair.label}
                 value={css_color_to_hex(
                   scene_value(pair.key) as string | undefined,
@@ -1548,18 +1560,6 @@
         {#key available_vector_keys.join(`\0`)}
           <SettingsSection title="Site vectors" layout="grid" {...sections.site_vectors}>
             {@render setting_rows(vector_rows)}
-            {#if scene_value(`vector_color_mode`) === `magnitude`}
-              <label {...setting_row(`vector_color_scale`)}>
-                <span>Color scale</span>
-                <ColorScaleSelect
-                  bind:value={
-                    () => vector_color_scale,
-                    (scale) => update_scene({ vector_color_scale: scale })
-                  }
-                  style="min-width: 0; border: none"
-                />
-              </label>
-            {/if}
             {#if vector_groups.length > 1}
               {#each vector_groups.filter( ({ keys }) => keys.some(is_key_visible) ) as { category, keys, label } (category)}
                 {@const description = `Scale multiplier for ${label} arrows (applied on top of global scale)`}
@@ -2074,10 +2074,6 @@
     }
     select {
       flex: 1;
-    }
-    /* the row's label already names a paired ColorInput */
-    > :global(fieldset > legend) {
-      display: none;
     }
   }
   .axis-inputs {

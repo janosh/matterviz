@@ -6,6 +6,7 @@
   // and their per-frame color/buffer updates; picking resolves hits through instanceId.
   import { element_from_atomic_number } from '#lib/element/helpers.ts'
   import type { ElementSymbol } from '#lib/element/index.ts'
+  import type { ColorScale } from '#lib/plot/core/types.ts'
   import type { HoverHandlers } from '#lib/scene/index.ts'
   import type { AnyStructure } from '#lib/structure/index.ts'
   import { T, useThrelte } from '@threlte/core'
@@ -44,6 +45,7 @@
     bond_color,
     bond_colors,
     bond_color_mode,
+    bond_color_scale,
     bond_thickness,
     bonds_capped,
     ambient_light,
@@ -64,18 +66,20 @@
     ghost_images: boolean // edit-atoms mode: image atoms ghost and take no pointer events
     atom_events: (atoms: RenderAtom[]) => HoverHandlers // pointer handlers for one mesh's records
     bonds: BondData
-    // every bond's color in `uniform` bond_color_mode, else of sites without an element color
+    // every bond's color in `custom` bond_color_mode, that of bonds without an order in `order`
+    // mode, else of sites without an element color
     bond_color: string
     // per-bond color for both ends (e.g. by a bond property); undefined keeps the site colors
     bond_colors?: (bonds: BondData, structure: AnyStructure) => readonly (string | undefined)[]
     bond_color_mode: BondColorMode
+    bond_color_scale: ColorScale // colors of `length` bond_color_mode
     bond_thickness: number
     bonds_capped: boolean
     ambient_light: number
     directional_light: number
     polyhedra: Polyhedron[]
     polyhedra_color_mode: PolyhedraColorMode
-    polyhedra_color: string // used when polyhedra_color_mode is 'uniform'
+    polyhedra_color: string // used when polyhedra_color_mode is 'custom'
     polyhedra_opacity: number
     polyhedra_show_edges: boolean
   } = $props()
@@ -143,8 +147,8 @@
     colors?.length === previous?.length &&
     (previous ?? []).every((color, idx) => color === colors?.[idx])
   // Bond ends take the color their atom shows (its property color, else its element's), or
-  // all take bond_color
-  const custom_bond_color = $derived(bond_color_mode === `uniform`)
+  // all take bond_color in the modes that color a bond whatever its atoms
+  const custom_bond_color = $derived(![`gradient`, `split`].includes(bond_color_mode))
   const bond_appearance = $derived(JSON.stringify([custom_bond_color || palette, bond_color]))
   let bond_site_colors = $derived.by(() => {
     if (!structure || bonds.length === 0) return []
@@ -200,7 +204,7 @@
     }
     return merge_polyhedra_buffers(
       polyhedra,
-      mode === `uniform` ? { mode, color: polyhedra_color } : { mode, site_color },
+      mode === `custom` ? { mode, color: polyhedra_color } : { mode, site_color },
     )
   })
 
@@ -264,7 +268,8 @@
     {bonds}
     site_colors={bond_site_colors}
     bond_colors={bond_override_colors}
-    split={bond_color_mode === `split`}
+    color_mode={bond_color_mode}
+    color_scale={bond_color_scale}
     thickness={bond_thickness}
     capped={bonds_capped}
     {ambient_light}

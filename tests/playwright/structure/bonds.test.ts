@@ -436,12 +436,33 @@ test.describe(`Bond component`, () => {
           1.5 * channel_diff(blended[3], blended[4]),
         )
         // Custom color: both ends take bond_color
-        const uniform_shot = await expect_canvas_changed_by(canvas, () =>
-          set_scene_props(page, { bond_color_mode: `uniform`, bond_color: `#ff0000` }),
+        const custom_shot = await expect_canvas_changed_by(canvas, () =>
+          set_scene_props(page, { bond_color_mode: `custom`, bond_color: `#ff0000` }),
         )
-        const uniform = await bond_band_colors(page, uniform_shot, bands)
-        for (const [red, green, blue] of uniform)
-          expect(red - Math.max(green, blue), JSON.stringify(uniform)).toBeGreaterThan(85)
+        const custom = await bond_band_colors(page, custom_shot, bands)
+        for (const [red, green, blue] of custom)
+          expect(red - Math.max(green, blue), JSON.stringify(custom)).toBeGreaterThan(85)
+        // By length: the whole bond takes the color scale's color at its length (2.4 A), here
+        // viridis' yellow and dark purple ends. By order: a single bond's blue. Each compares
+        // its two strongest channels with its weakest (measured 55, 67 and 60).
+        const viridis = (value_range: [number, number]) => ({
+          bond_color_mode: `length`,
+          bond_color_scale: { scheme: `interpolateViridis`, value_range },
+        })
+        for (const [props, [bright_1, bright_2, dark], min_diff] of [
+          [viridis([0, 2.4]), [0, 1, 2], 35],
+          [viridis([2.4, 5]), [0, 2, 1], 40],
+          [{ bond_color_mode: `order` }, [2, 2, 0], 35],
+        ] as const) {
+          const shot = await expect_canvas_changed_by(canvas, () =>
+            set_scene_props(page, props),
+          )
+          for (const color of await bond_band_colors(page, shot, bands))
+            expect(
+              Math.min(color[bright_1], color[bright_2]) - color[dark],
+              JSON.stringify({ props, color }),
+            ).toBeGreaterThan(min_diff)
+        }
         // back to gradient: the atoms' colors return (both have one, so bond_color is unused)
         await set_scene_props(page, { bond_color_mode: `gradient` })
         // by color, not bytes: the clip also holds the overlays and translucent well, which

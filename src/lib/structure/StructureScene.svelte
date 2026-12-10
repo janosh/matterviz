@@ -195,6 +195,7 @@
     bond_thickness = DEFAULTS.structure.bond_thickness,
     bond_color = DEFAULTS.structure.bond_color,
     bond_color_mode = DEFAULTS.structure.bond_color_mode,
+    bond_color_scale = DEFAULTS.structure.bond_color_scale,
     bond_colors,
     bonding_strategy = DEFAULTS.structure.bonding_strategy,
     auto_bond_order = DEFAULTS.structure.auto_bond_order,
@@ -335,7 +336,11 @@
     hovered_idx?: number | null
     bond_thickness?: number
     bond_color?: string
-    bond_color_mode?: BondColorMode // blend the two atoms' colors, split them, or use bond_color
+    // blend the two atoms' colors, split them, use bond_color, or color by bond length or order
+    bond_color_mode?: BondColorMode
+    // colors of `length` bond_color_mode; unset value_range ends fit the drawn bonds' lengths,
+    // so set both to keep a length's color fixed over a trajectory
+    bond_color_scale?: ColorScale
     // Per-bond colors (e.g. by -ICOHP), one per rendered bond of the rendered structure (image
     // sites too); undefined leaves a bond to bond_color_mode
     bond_colors?: (bonds: BondData, structure: AnyStructure) => readonly (string | undefined)[]
@@ -350,7 +355,7 @@
     polyhedra_opacity?: number
     polyhedra_show_edges?: boolean
     polyhedra_color_mode?: PolyhedraColorMode
-    polyhedra_color?: string // custom color used when polyhedra_color_mode is 'uniform'
+    polyhedra_color?: string // custom color used when polyhedra_color_mode is 'custom'
     polyhedra_hide_center_atoms?: boolean
     polyhedra_min_neighbors?: number // min coordination number to form a polyhedron
     polyhedra_max_neighbors?: number // max CN - skips e.g. CN-12 cuboctahedra
@@ -1669,6 +1674,7 @@
         {bond_color}
         {bond_colors}
         {bond_color_mode}
+        {bond_color_scale}
         {bond_thickness}
         {bonds_capped}
         {ambient_light}

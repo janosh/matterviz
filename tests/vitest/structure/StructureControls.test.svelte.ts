@@ -276,8 +276,8 @@ describe(`StructureControls schema rows`, () => {
       scene_props: {
         show_site_labels: true,
         auto_bond_order: true,
-        bond_color_mode: `uniform` as const,
-        polyhedra_color_mode: `uniform` as const,
+        bond_color_mode: `custom` as const,
+        polyhedra_color_mode: `custom` as const,
         polyhedra_color: `red`,
         polyhedra_neighbor_mode: `bonded` as const,
         bond_thickness: 0.2,
@@ -335,11 +335,11 @@ describe(`StructureControls schema rows`, () => {
       const swatch = row_of(key).querySelector<HTMLInputElement>(`input[type="color"]`)
       expect(swatch?.value, key).toBe(expected)
     }
-    // uniform polyhedra and bond color modes pair the mode select with its color swatch in
+    // custom polyhedra and bond color modes pair the mode select with its color swatch in
     // ONE row
-    expect(row_of(`bond_color_mode`).querySelector(`select`)?.value).toBe(`uniform`)
+    expect(row_of(`bond_color_mode`).querySelector(`select`)?.value).toBe(`custom`)
     const polyhedra_color_row = row_of(`polyhedra_color_mode`)
-    expect(polyhedra_color_row.querySelector(`select`)?.value).toBe(`uniform`)
+    expect(polyhedra_color_row.querySelector(`select`)?.value).toBe(`custom`)
     const polyhedra_swatch =
       polyhedra_color_row.querySelector<HTMLInputElement>(`input[type="color"]`)
     expect(polyhedra_swatch?.value).toBe(`#ff0000`) // a CSS color name shows as drawn
@@ -352,6 +352,7 @@ describe(`StructureControls schema rows`, () => {
         polyhedra_color_row.querySelector(selector)?.getAttribute(`aria-label`),
         selector,
       ).toBe(`Polyhedra color`)
+    expect(polyhedra_color_row.querySelector(`legend`)).toBeNull()
 
     for (const [key, expected] of [
       [`bond_thickness`, 0.2],
@@ -394,10 +395,20 @@ describe(`StructureControls schema rows`, () => {
     for (const key of [`show_image_atoms`, `keep_molecules_whole`])
       expect(Object.hasOwn(state.scene_props, key), key).toBe(false)
 
-    // conditional rows follow their gate: the bond swatch only shows for a custom color
-    await choose(`bond_color_mode`, `split`)
-    expect(state.scene_props.bond_color_mode).toBe(`split`)
-    expect(row_of(`bond_color_mode`).querySelector(`input[type="color"]`)).toBeNull()
+    // conditional rows follow their gate: the bond swatch only shows for a custom color, the
+    // color scale only when coloring by length
+    for (const [mode, scale_rows] of [
+      [`split`, 0],
+      [`length`, 1],
+      [`order`, 0],
+    ] as const) {
+      await choose(`bond_color_mode`, mode)
+      expect(state.scene_props.bond_color_mode).toBe(mode)
+      expect(row_of(`bond_color_mode`).querySelector(`input[type="color"]`)).toBeNull()
+      expect(target.querySelectorAll(`[data-key="bond_color_scale"]`), mode).toHaveLength(
+        scale_rows,
+      )
+    }
     expect(polyhedra_color_row.querySelector(`input[type="color"]`)).not.toBeNull()
     state.scene_props.auto_bond_order = false
     await tick()
@@ -428,7 +439,7 @@ describe(`StructureControls schema rows`, () => {
         show_polyhedra: `always` as const,
         show_site_labels: true,
         auto_bond_order: true,
-        polyhedra_color_mode: `uniform` as const,
+        polyhedra_color_mode: `custom` as const,
         vector_color_mode: `uniform` as const,
       }),
       toggles,
@@ -1258,7 +1269,7 @@ describe(`StructureControls reactive props`, () => {
     state.scene_props = {
       ...state.scene_props,
       atom_radius: 2,
-      polyhedra_color_mode: `uniform`,
+      polyhedra_color_mode: `custom`,
       polyhedra_color: `#123456`,
       polyhedra_excluded_elements: [`Fe`],
       polyhedra_included_elements: [`O`],
@@ -1407,7 +1418,7 @@ describe(`StructureControls reactive props`, () => {
     expect(state.scene_props.polyhedra_show_edges).toBe(true)
     expect(reset_button(`polyhedra`)).toBeNull()
 
-    state.scene_props.polyhedra_color_mode = `uniform`
+    state.scene_props.polyhedra_color_mode = `custom`
     state.scene_props.polyhedra_color = `#123456`
     await tick()
     // the reset names the row, not the color input nested in it

@@ -1,5 +1,5 @@
 import { get_site, numeric_sites } from './site.ts'
-import type { Vec3 } from '#lib/math.ts'
+import type { Vec2, Vec3 } from '#lib/math.ts'
 import type { AnyStructure, BondOrder, BondPair } from '#lib/structure/index.ts'
 import type { TypedArray } from 'three/webgpu'
 
@@ -120,7 +120,31 @@ export class BondFrame {
 export type BondData = readonly BondPair[] | BondFrame
 // How bonds are colored: their two atoms' colors blended end to end or each on its own half,
 // or one custom color for all
-export type BondColorMode = `gradient` | `split` | `uniform`
+// gradient and split draw a bond in its two atoms' colors, custom in bond_color, length along
+// bond_color_scale and order in BOND_ORDER_COLORS
+export type BondColorMode = `gradient` | `split` | `custom` | `length` | `order`
+// A bond without an order keeps bond_color
+export const BOND_ORDER_COLORS: Record<BondOrder, string> = {
+  1: `#4e79a7`,
+  1.5: `#b07aa1`,
+  2: `#f28e2c`,
+  3: `#e15759`,
+  aromatic: `#b07aa1`,
+}
+// Shortest and longest bond, [0, 1] without bonds. Lengths within float32 resolution of each
+// other (as in a cubic crystal, whose equal bonds differ in their last digits) are one length:
+// spread over a color scale, they would take colors from all along it.
+export function bond_length_range(bonds: BondData): Vec2 {
+  let [min, max] = [Infinity, -Infinity]
+  const lengths = bonds instanceof BondFrame ? bonds.columns.lengths : undefined
+  for (let idx = 0; idx < bonds.length; idx++) {
+    const length = lengths ? lengths[idx] : (bonds as readonly BondPair[])[idx].bond_length
+    if (length < min) min = length
+    if (length > max) max = length
+  }
+  if (!(min <= max)) return [0, 1]
+  return max - min > 1e-5 * max ? [min, max] : [(min + max) / 2, (min + max) / 2]
+}
 // Endpoint site indices and order of bond `idx`, read from a BondFrame's packed columns
 export const bond_site_1 = (bonds: BondData, idx: number): number =>
   bonds instanceof BondFrame ? bonds.columns.indices[idx * 2] : bonds[idx].site_idx_1
