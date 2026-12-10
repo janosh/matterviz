@@ -3,41 +3,24 @@
 from __future__ import annotations
 
 import base64
-import builtins
 import io
 import os
 import urllib.request
 from typing import TYPE_CHECKING, Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
 import matterviz as mv
 from matterviz.widgets import base as widget_base
-from matterviz.widgets.base import (
-    MatterVizWidget,
-    _in_marimo_runtime,
-    _marimo_esm_url,
-    _read_asset_source,
-    configure_assets,
-)
+from matterviz.widgets.base import MatterVizWidget, _read_asset_source, configure_assets
 
 
 if TYPE_CHECKING:
-    import types
     from collections.abc import Generator
     from pathlib import Path
 
 DOTTED_PATH = "matterviz.widgets.base"
-
-_real_import = builtins.__import__
-
-
-def _block_marimo(name: str, *args: Any, **kwargs: Any) -> types.ModuleType:
-    """Import hook that raises ImportError for any marimo submodule."""
-    if name.startswith("marimo"):
-        raise ImportError(name)
-    return _real_import(name, *args, **kwargs)
 
 
 def _fake_urlopen(url: str, *args: Any, **kwargs: Any) -> io.BytesIO:  # noqa: ARG001
@@ -50,12 +33,10 @@ def _clean_asset_cache(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
     """Save and restore class-level asset state around a test."""
     monkeypatch.delenv("MATTERVIZ_ANYWIDGET_DIR", raising=False)
     saved_cache = MatterVizWidget._asset_cache.copy()
-    saved_urls = MatterVizWidget._marimo_urls.copy()
     saved_configured = MatterVizWidget._configured
     MatterVizWidget._asset_cache.clear()
     yield
     MatterVizWidget._asset_cache = saved_cache
-    MatterVizWidget._marimo_urls = saved_urls
     MatterVizWidget._configured = saved_configured
 
 
@@ -410,96 +391,6 @@ def test_static_png_repr(static_val: str) -> None:
         },
         {},
     )
-
-
-# === _in_marimo_runtime / _marimo_esm_url ===
-
-
-def test_in_marimo_runtime_without_marimo() -> None:
-    """No marimo installed: no runtime detected."""
-    with patch("builtins.__import__", side_effect=_block_marimo):
-        assert _in_marimo_runtime() is False
-
-
-@pytest.mark.parametrize(
-    ("error", "expected"),
-    [(None, True), ("RuntimeError", False), ("ContextNotInitializedError", False)],
-)
-def test_in_marimo_runtime_with_context(error: str | None, expected: bool) -> None:
-    """Detects a live marimo runtime, False when getting its context fails."""
-    ctx_mod = MagicMock()
-    ctx_mod.ContextNotInitializedError = type(
-        "ContextNotInitializedError", (Exception,), {}
-    )
-    errors = {"RuntimeError": RuntimeError("no context")}
-    errors["ContextNotInitializedError"] = ctx_mod.ContextNotInitializedError()
-    ctx_mod.get_context.side_effect = errors.get(error)
-    with patch.dict("sys.modules", {"marimo._runtime.context": ctx_mod}):
-        assert _in_marimo_runtime() is expected
-
-
-@pytest.mark.parametrize(
-    ("has_request", "virtual_files", "scheme", "expected"),
-    [
-        # ./@file/ URL resolved against the request's base_url
-        (True, True, "http", "http://localhost:8080/@file/12345-abc.js"),
-        # `marimo run` cells see the websocket's request: served over http(s)
-        (True, True, "ws", "http://localhost:8080/@file/12345-abc.js"),
-        (True, True, "wss", "https://localhost:8080/@file/12345-abc.js"),
-        (False, True, "http", "./@file/12345-abc.js"),  # no request: relative URL
-        (True, False, "http", None),  # no virtual files (VS Code extension)
-    ],
-)
-def test_marimo_esm_url(
-    has_request: bool, virtual_files: bool, scheme: str, expected: str | None
-) -> None:
-    """Serves the ESM as a marimo virtual file and returns its (absolute) URL."""
-    data_mod, ctx_mod = MagicMock(), MagicMock()
-    data_mod.js.return_value.url = "./@file/12345-abc.js"
-    context = ctx_mod.get_context.return_value
-    context.virtual_files_supported = virtual_files
-    request = MagicMock()
-    request.base_url = {"scheme": scheme, "netloc": "localhost:8080", "path": "/"}
-    context.request = request if has_request else None
-    mods = {"marimo._output.data.data": data_mod, "marimo._runtime.context": ctx_mod}
-    with patch.dict("sys.modules", mods):
-        assert _marimo_esm_url("const x = 1;") == expected
-    assert data_mod.js.call_count == virtual_files
-
-
-# === _init_marimo_assets ===
-
-
-@pytest.mark.parametrize(
-    ("local", "virtual_url", "expected_esm"),
-    [
-        (True, "http://localhost:2718/@file/123-abc.js", "virtual"),
-        (True, None, "text"),  # no virtual files: inline text
-        (False, "http://localhost:2718/@file/123-abc.js", "remote"),
-    ],
-)
-@pytest.mark.usefixtures("_clean_asset_cache")
-def test_init_marimo_assets(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    local: bool,
-    virtual_url: str | None,
-    expected_esm: str,
-) -> None:
-    """In marimo, local ESM serves as a virtual file; remote bundles keep URLs."""
-    if local:
-        (tmp_path / "matterviz.js").write_text("/* js */")
-        monkeypatch.setenv("MATTERVIZ_ANYWIDGET_DIR", str(tmp_path))
-    with (
-        patch(f"{DOTTED_PATH}._in_marimo_runtime", return_value=True),
-        patch(f"{DOTTED_PATH}._marimo_esm_url", return_value=virtual_url) as to_url,
-    ):
-        widget = widget_base.MatterVizWidget()
-
-    remote_js = widget_base._esm_source(widget_base.MATTERVIZ_ANYWIDGET_VERSION)
-    expected = {"virtual": virtual_url, "text": "/* js */", "remote": remote_js}
-    assert widget._esm == expected[expected_esm]
-    assert to_url.call_count == local
 
 
 def _widget_type_bytes(jobs: list[dict[str, Any]]) -> list[bytes]:

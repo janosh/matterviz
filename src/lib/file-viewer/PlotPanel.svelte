@@ -269,8 +269,8 @@
     flex-wrap: wrap;
     gap: 4px 14px;
     padding: 6px 10px;
-    background: var(--vscode-editor-background, var(--page-bg, var(--surface-bg, Canvas)));
-    border-bottom: 1px solid var(--vscode-panel-border, var(--border-color, #333));
+    background: var(--page-bg);
+    border-bottom: 1px solid var(--border-color);
     align-items: center;
     font-size: 12px;
   }
@@ -278,14 +278,14 @@
     display: flex;
     align-items: center;
     gap: 3px;
-    color: var(--vscode-foreground, var(--text-color, CanvasText));
+    color: var(--text-color);
     font-weight: 500;
   }
   .close-btn,
   .zoom-reset-btn {
     background: none;
     border: none;
-    color: var(--vscode-foreground, var(--text-color, CanvasText));
+    color: var(--text-color);
     cursor: pointer;
     &:hover {
       opacity: 1;
@@ -299,9 +299,9 @@
   }
   .toolbar select,
   .zoom-control input {
-    background: var(--vscode-input-background, var(--surface-bg, Canvas));
-    color: var(--vscode-input-foreground, var(--text-color, CanvasText));
-    border: 1px solid var(--vscode-input-border, #555);
+    background: var(--surface-bg);
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
     border-radius: 3px;
     font-size: 11px;
   }
@@ -319,7 +319,7 @@
     height: 100%;
   }
   .data-badge {
-    color: var(--vscode-descriptionForeground, #888);
+    color: var(--text-color-muted);
     font-size: 11px;
     margin-left: auto;
   }
@@ -327,7 +327,7 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    color: var(--vscode-foreground, var(--text-color, CanvasText));
+    color: var(--text-color);
     font-size: 11px;
     input {
       width: 3.5em;
@@ -345,6 +345,6 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: var(--vscode-descriptionForeground, #888);
+    color: var(--text-color-muted);
   }
 </style>

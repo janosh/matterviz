@@ -13,7 +13,6 @@ import {
   parse_lobster_files,
   parse_surface_energies,
   POURBAIX_DEFAULTS,
-  set_moyo_wasm_source,
   trajectory_from_binary,
   trajectory_from_json,
   volume_from_binary,
@@ -971,9 +970,6 @@ export const render_widget = async (
   cleanup_element(element)
   element.classList.add(WIDGET_CLASS)
   adopt_widget_css(element)
-  // Workers fetch moyo from the CDN; a host-served WASM (offline use) keeps symmetry here
-  const { matterviz_moyo_wasm_url } = globalThis as { matterviz_moyo_wasm_url?: string }
-  if (matterviz_moyo_wasm_url) set_moyo_wasm_source(matterviz_moyo_wasm_url)
   // The widget's theme is its own color-scheme, now and as the host's changes: light-dark()
   // tokens, native form controls and svelte-widgets all resolve against it, and setting it on
   // the element (not the host page's root) leaves the notebook's own scheme alone. Started

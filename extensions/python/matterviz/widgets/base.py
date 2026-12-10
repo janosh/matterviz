@@ -15,7 +15,6 @@ import unicodedata
 import urllib.request
 from collections import defaultdict
 from typing import TYPE_CHECKING, Any, ClassVar
-from urllib.parse import urljoin
 
 import traitlets as tl
 from anywidget import AnyWidget
@@ -125,42 +124,6 @@ def _cache_dir(version: str) -> str:
     return f"{os.path.expanduser(_CACHE_ROOT)}/matterviz-anywidget/{version}"
 
 
-def _in_marimo_runtime() -> bool:
-    """Return whether execution is inside a live marimo runtime context."""
-    try:
-        from marimo._runtime.context import ContextNotInitializedError, get_context  # ty: ignore[import-not-found]
-    except ImportError:
-        return False
-    try:
-        get_context()
-    except (ContextNotInitializedError, RuntimeError):
-        return False
-    else:
-        return True
-
-
-def _marimo_esm_url(esm_text: str) -> str | None:
-    """Serve ESM text as a marimo virtual file and return its absolute URL, or None
-    if the running marimo lacks virtual files (``js()`` would then inline the ~6 MB
-    bundle as a data URL). Called only once ``_in_marimo_runtime()`` is True.
-    """
-    from marimo._output.data.data import js  # ty: ignore[import-not-found]
-    from marimo._runtime.context import get_context  # ty: ignore[import-not-found]
-
-    context = get_context()
-    if not context.virtual_files_supported:
-        return None
-    relative_url = js(esm_text).url
-    if context.request is None:
-        return relative_url
-    base = context.request.base_url
-    path = base.get("path", "/")
-    # cells that `marimo run` executes take the websocket's request, whose ws(s) scheme
-    # marimo's frontend doesn't count as a URL: it imports the string as module text
-    scheme = {"ws": "http", "wss": "https"}.get(base["scheme"], base["scheme"])
-    return urljoin(f"{scheme}://{base['netloc']}{path}", relative_url)
-
-
 def _read_asset_source(src: str) -> str:
     """Read asset content from an HTTP(S) URL, ``file://`` URI, or local path."""
     if _is_url(src):
@@ -196,7 +159,6 @@ def configure_assets(*, version: str | None = None, esm_src: str | None = None) 
     # bundle text on first use (headless render, inline export)
     cls = MatterVizWidget
     cls._asset_cache.clear()
-    cls._marimo_urls.clear()
     cls._configured = version or ((esm_src,) if esm_src else None)
 
 
@@ -282,13 +244,7 @@ def static_png_bundle(widget: MatterVizWidget, **img_kwargs: Any) -> dict[str, s
 
 
 class MatterVizWidget(AnyWidget):
-    """Base widget class that lazily loads and caches MatterViz widget assets.
-
-    Note:
-        The marimo VS Code extension does not support virtual files, so
-        widgets with large JS bundles (>5 MB) cannot render there.  Use
-        ``marimo edit`` in a browser instead.
-    """
+    """Base widget class that lazily loads and caches MatterViz widget assets."""
 
     _esm: str
     _bundle: _Bundle
@@ -297,9 +253,8 @@ class MatterVizWidget(AnyWidget):
     # bundle text for headless rendering and inline HTML export, loaded on first use
     # and kept, so a widget outlives configure_assets() with the bundle it synced
     _esm_text: str | None
-    # bundle text and marimo virtual-file URLs by _text_key
+    # bundle text by _text_key
     _asset_cache: ClassVar[dict[Hashable, str]] = {}
-    _marimo_urls: ClassVar[dict[Hashable, str | None]] = {}
     _configured: ClassVar[_Bundle | None] = None  # set by configure_assets
     widget_type = optional_trait(tl.Unicode)
     style = tl.Unicode(allow_none=True).tag(sync=True)
@@ -430,13 +385,6 @@ class MatterVizWidget(AnyWidget):
         # widget, not a ~6 MB bundle copy. A local file (e.g. a MATTERVIZ_ANYWIDGET_DIR
         # build) syncs as text, the browser can't load a path.
         self._esm = self._esm_src if _is_url(self._esm_src) else self._resolve_esm()
-        # marimo serves local ESM text as a virtual file (once per bundle) instead of
-        # embedding it per widget; its VS Code extension lacks virtual files
-        if not _is_url(self._esm) and _in_marimo_runtime():
-            key = _text_key(self._bundle)
-            if key not in cls._marimo_urls:
-                cls._marimo_urls[key] = _marimo_esm_url(self._esm)
-            self._esm = cls._marimo_urls[key] or self._esm
 
         super().__init__(**kwargs)
 

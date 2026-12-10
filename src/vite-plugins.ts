@@ -113,22 +113,19 @@ export const lib_aliases: { find: string | RegExp; replacement: string }[] = [
   three_compat_alias,
 ]
 
-// wasm-bindgen's moyo glue resolves moyo_wasm_bg.wasm next to itself, which breaks once
-// bundled. Rewrite that lookup to `source` (a JS expression); `prelude` is prepended verbatim
-// for any import the expression needs. Glue without the literal fails the build (else 404s).
+// wasm-bindgen's moyo glue resolves moyo_wasm_bg.wasm next to itself, which bundlers that emit
+// assets (the VS Code and JupyterLab builds) handle natively. A single-file bundle has no sibling
+// asset, so this rewrites that lookup to `source` (a JS expression). Glue without the literal
+// fails the build (else 404s). Hosts serving the WASM elsewhere call set_moyo_wasm_source.
 const moyo_glue_url = `new URL('moyo_wasm_bg.wasm', import.meta.url)`
-export const vite_plugin_moyo_wasm_source = (
-  name: string,
-  source: string,
-  prelude = ``,
-): Plugin => ({
+export const vite_plugin_moyo_wasm_source = (name: string, source: string): Plugin => ({
   name,
   enforce: `pre`,
   transform(code, identifier) {
     if (!identifier.includes(`@spglib/moyo-wasm/moyo_wasm.js`)) return null
     if (!code.includes(moyo_glue_url))
       throw new Error(`${name}: ${moyo_glue_url} not found in ${identifier}`)
-    return { code: prelude + code.replace(moyo_glue_url, source), map: null }
+    return { code: code.replace(moyo_glue_url, source), map: null }
   },
 })
 

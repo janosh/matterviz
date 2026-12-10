@@ -217,10 +217,23 @@ def test_create_widget_unknown_type_raises(bad_input: Any, match: str) -> None:
         create_widget(bad_input)
 
 
-def test_notebook_mode_in_marimo(monkeypatch: pytest.MonkeyPatch) -> None:
-    """In marimo, supported classes get a _display_ that notebook_mode off removes."""
+@pytest.mark.parametrize("running", [True, False])
+def test_notebook_mode_in_marimo(
+    monkeypatch: pytest.MonkeyPatch, running: bool
+) -> None:
+    """In a marimo notebook, supported classes get a _display_ that notebook_mode off
+    removes. An imported marimo without a running notebook (a script) is not one.
+    """
     monkeypatch.setattr("IPython.get_ipython", lambda: None)
-    monkeypatch.setitem(sys.modules, "marimo", type(sys)("marimo"))
+    marimo = type(sys)("marimo")
+    marimo.running_in_notebook = lambda: running  # ty: ignore[unresolved-attribute]
+    monkeypatch.setitem(sys.modules, "marimo", marimo)
+    assert mv.notebook.in_marimo_notebook() is running
+    if not running:
+        with pytest.raises(RuntimeError, match="needs a running IPython session"):
+            mv.notebook_mode(on=True)
+        assert not hasattr(pmg_core.Composition, "_display_")
+        return
     mv.notebook_mode(on=True)
     try:
         composition = pmg_core.Composition("Fe2O3")

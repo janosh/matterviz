@@ -18,11 +18,12 @@ import { widget_model_schema } from './model-schema.ts'
 // dist/, where the `matterviz` imports resolve
 const dist_dir = resolve(import.meta.dirname, `../../dist`)
 
-// Load moyo (spglib) symmetry WASM from jsDelivr by default. Hosts can set
-// globalThis.matterviz_moyo_wasm_url to a local/data URL before symmetry analysis.
+// The single-file bundle can't ship moyo's (spglib) symmetry WASM as a sibling asset, so the
+// page and its workers load the installed version from jsDelivr, only once an analysis runs
 const moyo_version = createRequire(import.meta.url)(`@spglib/moyo-wasm/package.json`).version
 const moyo_wasm_cdn = `https://cdn.jsdelivr.net/npm/@spglib/moyo-wasm@${moyo_version}/moyo_wasm_bg.wasm`
-const moyo_wasm_source = `globalThis.matterviz_moyo_wasm_url ?? ${JSON.stringify(moyo_wasm_cdn)}`
+const moyo_wasm_from_cdn = () =>
+  vite_plugin_moyo_wasm_source(`moyo-wasm-cdn`, JSON.stringify(moyo_wasm_cdn))
 
 // The bundle loads from a blob:, CDN or file:// URL, against which emitted worker files can't
 // start, so each `new Worker(new URL('./x.js', import.meta.url), options)` becomes Vite's inline
@@ -124,7 +125,7 @@ const minified = { minify: true, comments: false } as const
 // type deep-compares them and exceeds TypeScript's instantiation depth.
 const plugins = [
   inline_workers as unknown,
-  vite_plugin_moyo_wasm_source(`moyo-wasm-cdn`, moyo_wasm_source) as unknown,
+  moyo_wasm_from_cdn() as unknown,
   vite_plugin_json_gz() as unknown,
   svelte() as unknown,
   widget_components(dist_dir) as unknown,
@@ -156,14 +157,10 @@ export default defineConfig({
     dedupe: [`three`],
   },
   plugins,
-  // One file per module worker (an inline worker has no URL to load chunks from). Workers can't
-  // read host globals, so theirs is the CDN moyo (anywidget.ts handles matterviz_moyo_wasm_url)
+  // One file per module worker (an inline worker has no URL to load chunks from)
   worker: {
     format: `es`,
-    plugins: () => [
-      vite_plugin_moyo_wasm_source(`moyo-wasm-cdn`, JSON.stringify(moyo_wasm_cdn)),
-      vite_plugin_json_gz(),
-    ],
+    plugins: () => [moyo_wasm_from_cdn(), vite_plugin_json_gz()],
     rolldownOptions: { output: { codeSplitting: false } },
   },
   build: {

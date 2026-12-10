@@ -409,7 +409,6 @@
       "extensions/jupyterlab": {
         "ignoreDependencies": [
           "@jupyter/builder",
-          "@spglib/moyo-wasm",
           "css-loader",
           "process",
           "style-loader"

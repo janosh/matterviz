@@ -1499,10 +1499,11 @@ describe(`MatterViz Extension`, () => {
   })
 
   describe(`Auto-Render Functionality`, () => {
-    const stub_auto_render = (enabled: boolean | string): void => {
+    // undefined leaves auto_render unset: get() then returns whatever default its caller passes
+    const stub_auto_render = (enabled: boolean | string | undefined): void => {
       mock_vscode.workspace.getConfiguration.mockReturnValue({
-        get: vi.fn((key: string, default_val: string) =>
-          key === `auto_render` ? enabled : default_val,
+        get: vi.fn((key: string, default_val: unknown) =>
+          key === `auto_render` && enabled !== undefined ? enabled : default_val,
         ),
       } as unknown as ReturnType<typeof mock_vscode.workspace.getConfiguration>)
     }
@@ -1526,6 +1527,8 @@ describe(`MatterViz Extension`, () => {
         { scheme: `file`, fsPath: `/test/structure.cif` },
         false,
       ],
+      // package.json declares auto_render off by default, so no inline default may turn it on
+      [`auto_render unset`, { scheme: `file`, fsPath: `/test/structure.cif` }, undefined],
     ])(`document-open callback is a no-op for %s`, async (_label, uri, auto_render) => {
       // an eligible name still schedules the 100ms timer that reads the config, so advance past it
       vi.useFakeTimers()

@@ -1,5 +1,4 @@
 // Theme detection for embedded MatterViz views
-import { is_concrete_color, perceived_brightness } from '#lib/colors/index.ts'
 import type { ThemeType } from '#lib/theme/index.ts'
 import {
   declared_color_scheme,
@@ -8,24 +7,19 @@ import {
   watch_theme_changes,
 } from 'svelte-widgets/theme-core'
 
-declare global {
-  var jupyterlab:
-    | {
-        application?: { shell?: { dataset?: { theme?: string } } }
-      }
-    | undefined
-}
-
 // A theme the host states about itself, read through the standard API first — a declared
 // `color-scheme` is what every light-dark() token on the page resolves against — and then
 // through the marker conventions hosts use: a `dark`/`light` word in a class token or in
-// `data-theme` (JupyterLab `jp-theme-dark`, VS Code `vscode-dark`, marimo `dark`/`data-theme`).
+// `data-theme` (VS Code `vscode-dark`, marimo `dark`/`data-theme`), or JupyterLab's
+// `data-jp-theme-light` (Lab < 4.3 declares no color-scheme).
 // Computed color-scheme is `normal` when nothing declared it, and listing both schemes
 // (`light dark`) declares neither, so both fall through to the markers.
 const THEME_WORD = /(?:^|[\s_-])(?<scheme>dark|light)(?=$|[\s_-])/i
 const declared_theme = (element: Element): ThemeType | null => {
   const scheme = declared_color_scheme(element)
   if (scheme) return scheme
+  const jp_light = element.getAttribute(`data-jp-theme-light`)
+  if (jp_light) return jp_light === `true` ? `light` : `dark`
   const markers = `${element.className} ${element.getAttribute(`data-theme`) ?? ``}`
   const word = THEME_WORD.exec(markers)?.groups?.scheme.toLowerCase()
   return word === `dark` || word === `light` ? word : null
@@ -43,16 +37,6 @@ export function detect_parent_theme(target_element?: HTMLElement): ThemeType {
       : (target_element?.parentElement ?? document.body)
   const declared = nearest_declared(start, declared_theme)
   if (declared) return declared
-
-  // JupyterLab: the shell's theme name, or the layout colour its theme CSS defines
-  const jupyter_theme = globalThis.jupyterlab?.application?.shell?.dataset?.theme
-  if (jupyter_theme) return /dark/i.test(jupyter_theme) ? `dark` : `light`
-  const jp_bg = getComputedStyle(document.documentElement)
-    .getPropertyValue(`--jp-layout-color0`)
-    .trim()
-  // a value no color parser reads (a theme's color function) says nothing, rather than
-  // throwing out of detection and every watch_theme notification after it
-  if (is_concrete_color(jp_bg)) return perceived_brightness(jp_bg) < 0.5 ? `dark` : `light`
 
   // Nothing declared: the OS preference. A page that merely styles its body dark has not
   // stated a theme, so its colours are not sniffed.

@@ -48,18 +48,7 @@ export async function mount(
   traits: Record<string, unknown>,
 ): Promise<() => void> {
   revive_buffers(traits)
-  const dispose = await render_widget(static_model(traits), element)
-  // Svelte's bind:clientWidth/Height can miss a size the element already has at mount: briefly
-  // widening the wrapper makes its ResizeObserver fire with the real size
-  const wrapper = element.firstElementChild
-  if (wrapper instanceof HTMLElement) {
-    const { width } = wrapper.style
-    wrapper.style.width = `${wrapper.clientWidth + 1}px`
-    await sleep(50)
-    wrapper.style.width = width
-    await sleep(50)
-  }
-  return dispose
+  return await render_widget(static_model(traits), element)
 }
 
 // === Headless capture ===

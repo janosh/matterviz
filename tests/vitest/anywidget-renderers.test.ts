@@ -22,7 +22,6 @@ const { check_blob_workers, spectral_doc } = vi.hoisted(() => ({
       ? { normalized: doc }
       : null,
 }))
-const set_moyo_wasm_source = vi.hoisted(() => vi.fn())
 // the real importer is covered in the pourbaix tests
 const import_pymatgen_pourbaix = vi.hoisted(() =>
   vi.fn((json: unknown) => ({
@@ -48,7 +47,6 @@ vi.mock(`matterviz`, async () => {
     volume_from_binary: (raw: unknown) => ({ binary_volume: raw }),
     trajectory_from_binary: (value: unknown) => ({ binary_run_of: value }),
     is_plain_object,
-    set_moyo_wasm_source,
     // the real one builds a run and throws on malformed payloads (covered in open.test.ts)
     trajectory_from_json: (value: unknown) => {
       if (value === `malformed`) throw new Error(`malformed trajectory`)
@@ -902,15 +900,11 @@ const render = async (model: MockModel, element = document.createElement(`div`))
 
 describe(`render() lifecycle`, () => {
   // via the real entry point, so cleanup_element + cleanups wiring is covered too
-  // and hands a host-served moyo WASM to the main thread, which inline workers can't see
   test(`the render() disposer unregisters all model listeners`, async () => {
     const model = new MockModel({ widget_type: `structure` })
     const element = document.createElement(`div`)
     document.body.append(element)
-    vi.stubGlobal(`matterviz_moyo_wasm_url`, `http://localhost/moyo.wasm`)
     const dispose = await render(model, element)
-    vi.unstubAllGlobals()
-    expect(set_moyo_wasm_source).toHaveBeenCalledExactlyOnceWith(`http://localhost/moyo.wasm`)
     flushSync()
     expect(listener_count(model)).toBeGreaterThan(0)
     // the app styles reach only into elements of the scope class, which render() gives the widget

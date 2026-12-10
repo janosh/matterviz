@@ -4,6 +4,8 @@
 
 // oxlint-disable-next-line eslint-plugin-import/no-unassigned-import -- side-effect only
 import '#lib/app.css'
+// oxlint-disable-next-line eslint-plugin-import/no-unassigned-import -- side-effect only
+import './vscode-theme.css'
 import { host } from '#lib/host.ts'
 import { legend_mode_to_prop } from '#lib/plot/core/utils/series-visibility.ts'
 import {
@@ -377,7 +379,7 @@ const process_file_change = (message: FileChangeMessage): void => {
         await unmount_current_app()
         if (!is_current(gen) || !container) return
         container.innerHTML = `
-          <div style="padding: 2rem; text-align: center; color: var(--vscode-errorForeground);">
+          <div style="padding: 2rem; text-align: center; color: var(--error-color);">
             <h2>File Deleted</h2>
             <p>The file "${escape_html(message.file_path)}" has been deleted.</p>
           </div>
@@ -419,18 +421,15 @@ const create_error_display = (
 ): void => {
   // Only a parser that read the file and rejected it earns the format list
   const rejected = error instanceof MaterialOpenError && error.stage === `parse`
-  const error_color = `var(--error-color, var(--vscode-errorForeground, #f85149))`
-  // Fall back to MatterViz theme tokens (not VS Code dark hex): non-VS Code hosts apply
-  // --page-bg/--text-color and leave --vscode-* unset.
   container.innerHTML = `
     <div style="padding: 20px; text-align: center;
-                background: var(--vscode-editor-background, var(--page-bg, Canvas));
-                color: var(--vscode-editor-foreground, var(--text-color, CanvasText));
+                background: var(--page-bg);
+                color: var(--text-color);
                 height: 100%;
                 display: flex; flex-direction: column; justify-content: center; align-items: center;">
       <svg viewBox="${AlertCircle.viewBox}" width="48" height="48" aria-hidden="true"
-           style="margin-bottom: 16px; color: ${error_color};"><path fill="currentColor" d="${AlertCircle.d}"/></svg>
-      <h2 style="margin: 0 0 15px 0; color: ${error_color};">Failed to ${rejected ? `Parse` : `Open`} File</h2>
+           style="margin-bottom: 16px; color: var(--error-color);"><path fill="currentColor" d="${AlertCircle.d}"/></svg>
+      <h2 style="margin: 0 0 15px 0; color: var(--error-color);">Failed to ${rejected ? `Parse` : `Open`} File</h2>
       <div style="background: color-mix(in srgb, currentColor 8%, transparent); padding: 20px; border-radius: 8px; max-width: 600px;">
         <p style="margin: 0 0 10px 0;"><strong>File:</strong> ${escape_html(filename)}</p>
         <p style="margin: 0 0 10px 0;"><strong>Error:</strong> ${escape_html(error.message)}</p>
@@ -447,15 +446,15 @@ export const create_display = (
   display_options?: DisplayOptions,
 ): MatterVizApp => {
   const { filename } = result
-  // Prefer VS Code tokens when present, else MatterViz theme vars so non-VS Code hosts
-  // follow their light/dark theme.
+  // MatterViz theme tokens, onto which each host maps its own palette (VS Code's vscode-theme.css,
+  // JupyterLab's index.css)
   Object.assign(container.style, {
     width: `100%`,
     height: `100%`,
     position: `absolute`,
     inset: `0`,
-    background: `var(--vscode-editor-background, var(--page-bg, var(--surface-bg, Canvas)))`,
-    color: `var(--vscode-editor-foreground, var(--text-color, CanvasText))`,
+    background: `var(--page-bg)`,
+    color: `var(--text-color)`,
     overflow: `hidden`,
   })
   container.innerHTML = ``

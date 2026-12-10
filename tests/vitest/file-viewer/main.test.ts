@@ -544,14 +544,36 @@ describe(`create_display trajectory display options`, () => {
     filename: `relax.h5`,
   })
 
-  // Non-VS Code hosts leave --vscode-* unset; a dark hex fallback blackened light-mode shells
-  test(`viewer shell follows MatterViz theme tokens when VS Code vars are absent`, () => {
+  // The shared viewer styles against MatterViz tokens only; each host maps its own palette
+  // onto the same set (a host-specific var like --vscode-* blackened light-mode Lab shells)
+  test(`viewer styles against MatterViz tokens that every host maps from its palette`, () => {
     const container = make_container()
     create_display(container, trajectory_result())
-    expect(container.style.background).toContain(`--page-bg`)
-    expect(container.style.background).not.toContain(`#1e1e1e`)
-    expect(container.style.color).toContain(`--text-color`)
-    expect(container.style.color).not.toContain(`#d4d4d4`)
+    expect([container.style.background, container.style.color]).toEqual([
+      `var(--page-bg)`,
+      `var(--text-color)`,
+    ])
+    const read = (path: string) =>
+      readFileSync(resolve(import.meta.dirname, `../../..`, path), `utf8`)
+    for (const file of [`main.ts`, `PlotPanel.svelte`, `JsonBrowser.svelte`]) {
+      expect(read(`src/lib/file-viewer/${file}`)).not.toMatch(/--(?:vscode|jp)-/)
+    }
+    const mapped_tokens = (css: string, host_prefix: string) =>
+      [...css.matchAll(new RegExp(`(--[\\w-]+): var\\(--${host_prefix}-`, `g`))]
+        .map(([, token]) => token)
+        .toSorted()
+    const vscode_tokens = mapped_tokens(read(`src/lib/file-viewer/vscode-theme.css`), `vscode`)
+    expect(vscode_tokens).toEqual([
+      `--accent-color`,
+      `--border-color`,
+      `--error-color`,
+      `--page-bg`,
+      `--text-color`,
+      `--text-color-muted`,
+    ])
+    expect(mapped_tokens(read(`extensions/jupyterlab/src/index.css`), `jp`)).toEqual(
+      vscode_tokens,
+    )
   })
 
   test(`trajectory display options reach the mounted Trajectory component`, () => {

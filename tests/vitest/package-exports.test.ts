@@ -353,9 +353,9 @@ describe(`package.json exports`, () => {
     () => {
       const source = readFileSync(join(dist_dir, `symmetry/analyze.js`), `utf8`)
       // with no source passed or registered (set_moyo_wasm_source), undefined must reach init()
-      // untouched so wasm-bindgen resolves the .wasm next to its glue module; the anywidget
-      // build rewrites that resolution to a CDN/host URL via the shared moyo plugin in
-      // src/vite-plugins.ts
+      // untouched so wasm-bindgen resolves the .wasm next to its glue module (an asset the VS
+      // Code and JupyterLab builds emit); the single-file anywidget build rewrites that
+      // resolution to the pinned jsDelivr URL via the shared moyo plugin in src/vite-plugins.ts
       expect(source).toContain(`const module_or_path = registered_source`)
       expect(source).toMatch(
         /init\(module_or_path === undefined \? undefined : \{ module_or_path \}\)/,
@@ -365,8 +365,8 @@ describe(`package.json exports`, () => {
         `${repo_root}/extensions/anywidget/vite.config.ts`,
         `utf8`,
       )
-      expect(widget_config).toContain(`globalThis.matterviz_moyo_wasm_url ??`)
       expect(widget_config).toContain(`vite_plugin_moyo_wasm_source(`)
+      expect(widget_config).toContain(`https://cdn.jsdelivr.net/npm/@spglib/moyo-wasm@`)
     },
   )
 

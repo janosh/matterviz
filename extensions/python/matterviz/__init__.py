@@ -101,11 +101,11 @@ except PackageNotFoundError:
     __version__ = "n/a"  # package not correctly installed
 
 
-if "marimo" in sys.modules or hasattr(builtins, "__IPYTHON__"):
+if notebook.in_marimo_notebook() or hasattr(builtins, "__IPYTHON__"):
     from IPython import get_ipython
 
-    # marimo, or an IPython kernel (not just IPython's builtins flag)
-    if "marimo" in sys.modules or get_ipython() is not None:
+    # a marimo notebook, or an IPython kernel (not just IPython's builtins flag)
+    if notebook.in_marimo_notebook() or get_ipython() is not None:
         notebook_mode(on=True)
     del get_ipython
 

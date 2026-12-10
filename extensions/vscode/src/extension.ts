@@ -933,7 +933,8 @@ export const activate = (context: vscode.ExtensionContext) => {
       const timer = setTimeout(() => {
         void (async () => {
           try {
-            if (!vscode.workspace.getConfiguration(`matterviz`).get(`auto_render`, true))
+            // no inline default: package.json declares auto_render's (false)
+            if (!vscode.workspace.getConfiguration(`matterviz`).get<boolean>(`auto_render`))
               return
             const panel = create_webview_panel(
               context,

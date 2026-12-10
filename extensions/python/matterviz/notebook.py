@@ -83,6 +83,14 @@ def _widget_mime_bundle(obj: Any) -> dict[str, Any] | tuple[dict, dict] | None:
     return create_widget(obj)._repr_mimebundle_()
 
 
+def in_marimo_notebook() -> bool:
+    """Whether code runs in a marimo notebook (marimo's public check). Merely having
+    imported marimo (a script, a test) doesn't count.
+    """
+    marimo = sys.modules.get("marimo")
+    return marimo is not None and marimo.running_in_notebook()
+
+
 def _set_marimo_display(module_path: str, class_name: str, *, on: bool) -> None:
     """Add (or remove) create_widget as _display_ on the class if importable."""
     try:
@@ -113,7 +121,7 @@ def notebook_mode(*, on: bool) -> None:
     from IPython import get_ipython
 
     shell = get_ipython()
-    in_marimo = "marimo" in sys.modules
+    in_marimo = in_marimo_notebook()
     if shell is None and not in_marimo:
         raise RuntimeError("notebook_mode needs a running IPython session or marimo")
     for dotted_name in _WIDGET_OF:
