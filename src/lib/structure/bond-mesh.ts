@@ -7,6 +7,7 @@ import {
   vec3,
 } from 'three/tsl'
 import {
+  type Color,
   type Intersection,
   type Material,
   type MeshBasicNodeMaterial,
@@ -21,8 +22,10 @@ import {
   Mesh,
   Vector3,
 } from 'three/webgpu'
-import type { BondData, BondPlacements } from './bond-rendering.ts'
+import type { BondColorMode, BondData, BondPlacements } from './bond-rendering.ts'
 import {
+  BOND_ORDER_COLORS,
+  BOND_ORDERS,
   BondFrame,
   bond_order_at,
   bond_site_1,
@@ -36,6 +39,19 @@ import { InstanceColors } from './instance-colors.ts'
 import { css_to_linear_rgb } from '#lib/scene/colors.ts'
 import type { BondPair } from './index.ts'
 
+// Colors of bonds drawn by length: linear RGBA at LENGTH_RAMP_SIZE even steps of length from
+// `min`, `scale` ramp lengths per unit of bond length (0 when every bond is as long)
+export const LENGTH_RAMP_SIZE = 256
+export type LengthColors = { ramp: Float32Array; min: number; scale: number }
+
+// Linear RGB of each bond order's color, three floats per BOND_ORDERS entry: a typed array like
+// the site palette, which keeps the color loop on one array type
+const ORDER_RGB = Float32Array.from(
+  BOND_ORDERS.flatMap((order) =>
+    order ? css_to_linear_rgb(BOND_ORDER_COLORS[order]) : [0, 0, 0],
+  ),
+)
+
 // Center and displacement preserve short bonds far from the origin. Sending two rounded
 // endpoints instead would lose their separation. Radius/offset encode multiple bond orders.
 export class BondMesh extends Mesh<InstancedBufferGeometry> {
@@ -47,9 +63,18 @@ export class BondMesh extends Mesh<InstancedBufferGeometry> {
   readonly instanceColor = null
   override count = 0
   thickness = 1
+  // Set while bonds are colored by length: instances with a negative start color take theirs
+  // from this ramp in the shader, leaving their two color attributes unread
+  length_colors?: LengthColors
   // The palette and copies of the topology the colors were last written for (columns arrive
   // fresh per frame): playback frames keeping both skip the loop
-  private colored?: { indices: Uint32Array; orders: Uint8Array; site_rgb: Float32Array }
+  private marked = false // every instance's start color is negative (see update_colors)
+  private colored?: {
+    indices: Uint32Array
+    orders: Uint8Array
+    site_rgb: Float32Array
+    by_order: boolean
+  }
 
   constructor(source = new BufferGeometry(), material?: Material, capacity = 0) {
     const geometry = new InstancedBufferGeometry()
@@ -140,6 +165,7 @@ export class BondMesh extends Mesh<InstancedBufferGeometry> {
     this.colors_end = this.geometry.getAttribute(`instanceColorEnd`) as InstanceColors
     this.count = source.count
     this.thickness = source.thickness
+    this.length_colors = source.length_colors
     this.colored = undefined // the cloned color attributes start with fresh history
     return this
   }
@@ -151,13 +177,29 @@ export class BondMesh extends Mesh<InstancedBufferGeometry> {
     // linear RGB per site: six floats copied per cylinder, a new array when a color changes
     site_rgb: Float32Array,
     uniform_color: string | undefined,
-    // per-bond color for both ends, overriding the endpoint-site gradient where defined
+    // per-bond color for both ends, overriding the endpoint sites' colors where defined
     bond_colors?: readonly (string | undefined)[],
+    // `order`: bonds with an order take its BOND_ORDER_COLORS color at both ends. `length`:
+    // site_rgb is negative, which hands bonds without a color of their own to length_colors.
+    mode: BondColorMode = `gradient`,
   ): boolean {
+    // By length the shader reads no color: mark every instance the buffer can hold once, and
+    // neither playback nor a changed topology writes a color again
+    if (mode === `length` && !bond_colors) {
+      if (this.marked) return false
+      this.marked = true
+      this.colored = undefined
+      this.colors_start.array.fill(-1)
+      this.colors_start.upload(this.colors_start.count)
+      return true
+    }
+    this.marked = false
+    const by_order = mode === `order`
     // Packed endpoints are unsigned indices. A uniform palette covering its highest index
     // makes every cylinder color independent of topology and bond order between frames.
     if (
       !bond_colors &&
+      !by_order &&
       uniform_color !== undefined &&
       bonds instanceof BondFrame &&
       placements.max_site_idx * 3 < site_rgb.length
@@ -172,6 +214,7 @@ export class BondMesh extends Mesh<InstancedBufferGeometry> {
       !bond_colors &&
       columns &&
       site_rgb === last?.site_rgb &&
+      by_order === last.by_order &&
       same_values(columns.indices, last.indices) &&
       same_values(columns.orders, last.orders)
     )
@@ -181,16 +224,28 @@ export class BondMesh extends Mesh<InstancedBufferGeometry> {
     for (let idx = 0; idx < bonds.length; idx++) {
       const site_idx_1 = bond_site_1(bonds, idx)
       const site_idx_2 = bond_site_2(bonds, idx)
+      // packed bonds hold their order's BOND_ORDERS index
+      const order_idx = columns
+        ? columns.orders[idx]
+        : BOND_ORDERS.indexOf(bond_order_at(bonds, idx))
       const override = bond_colors?.[idx]
-      if (!override && Math.max(site_idx_1, site_idx_2) * 3 >= site_rgb.length)
+      // an override or order colors both ends, the palette each end by its site
+      let source: ArrayLike<number> = site_rgb
+      let from_1 = site_idx_1 * 3
+      let from_2 = site_idx_2 * 3
+      if (override) {
+        source = css_to_linear_rgb(override)
+        from_1 = 0
+        from_2 = 0
+      } else if (by_order && order_idx > 0) {
+        source = ORDER_RGB
+        from_1 = order_idx * 3
+        from_2 = from_1
+      } else if (Math.max(site_idx_1, site_idx_2) * 3 >= site_rgb.length)
         throw new RangeError(
           `Missing bond endpoint color for site indices ${site_idx_1}, ${site_idx_2}`,
         )
-      // an override colors both ends, the palette each end by its site
-      const source = override ? css_to_linear_rgb(override) : site_rgb
-      const from_1 = override ? 0 : site_idx_1 * 3
-      const from_2 = override ? 0 : site_idx_2 * 3
-      const copies = instance_count_for_order(bond_order_at(bonds, idx))
+      const copies = instance_count_for_order(BOND_ORDERS[order_idx])
       for (let copy_idx = 0; copy_idx < copies; copy_idx++, offset += 3)
         for (let channel = 0; channel < 3; channel++) {
           start[offset + channel] = source[from_1 + channel]
@@ -200,10 +255,28 @@ export class BondMesh extends Mesh<InstancedBufferGeometry> {
     this.colored =
       bond_colors || !columns
         ? undefined
-        : { indices: columns.indices.slice(), orders: columns.orders.slice(), site_rgb }
+        : {
+            indices: columns.indices.slice(),
+            orders: columns.orders.slice(),
+            site_rgb,
+            by_order,
+          }
     this.colors_start.upload(placements.instance_count)
     this.colors_end.upload(placements.instance_count)
     return true
+  }
+
+  // Instance `idx`'s color where its length sets it (see length_colors), as the shader draws it
+  length_color(idx: number, target: Color): Color | undefined {
+    const colors = this.length_colors
+    if (!colors || this.colors_start.getX(idx) >= 0) return undefined
+    const length = Math.hypot(
+      this.deltas.getX(idx),
+      this.deltas.getY(idx),
+      this.deltas.getZ(idx),
+    )
+    const fraction = Math.min(1, Math.max(0, (length - colors.min) * colors.scale))
+    return target.fromArray(colors.ramp, Math.round(fraction * (LENGTH_RAMP_SIZE - 1)) * 4)
   }
 
   dispose(): void {

@@ -143,17 +143,49 @@ jobs:
           MATTERVIZ_PERF: '1'
         run: pnpm exec vitest run tests/vitest/perf-baselines.test.ts --maxWorkers=1 --no-file-parallelism --fsModuleCache --fsModuleCachePath=.cache/vitest --reporter=verbose --silent=false
 
+  # The Python package against the bundle built from this commit, whose schema its committed
+  # traits (_schema_traits.py) must match. Ruff runs in prek above.
+  python:
+    name: Python package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      UV_NO_PROJECT: '1'
+      MATTERVIZ_ANYWIDGET_DIR: ${{ github.workspace }}/extensions/anywidget/build
+    defaults:
+      run:
+        working-directory: extensions/python
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          extensions: anywidget
+      - name: Build anywidget bundle
+        working-directory: extensions/anywidget
+        run: pnpm run build
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          python-version: '3.12' # oldest supported
+          activate-environment: true
+          cache-dependency-glob: extensions/python/pyproject.toml
+      - name: Install package with test extras and Chromium
+        run: uv pip install -e '.[test]' && playwright install --with-deps chromium
+      - name: Check generated widget traits match the bundle
+        run: uv run tests/widgets/test_js_prop_parity.py && git diff --exit-code matterviz/widgets/_schema_traits.py
+      - run: uvx ty check
+      - run: uv run pytest --durations 20
+
   # Include performance in the required PR check. Releases reuse main's unit-test result
   # and keep their separate policy for performance baselines.
   unit-tests:
     name: Unit tests
     if: always()
-    needs: [unit-test-shards, publint, performance]
+    needs: [unit-test-shards, publint, performance, python]
     runs-on: ubuntu-latest
     steps:
       - name: Require unit tests, package checks and PR performance baselines
         env:
-          RESULT: ${{ needs.unit-test-shards.result == 'success' && needs.publint.result == 'success' && (github.event_name != 'pull_request' || needs.performance.result == 'success') && 'success' || 'failure' }}
+          RESULT: ${{ needs.unit-test-shards.result == 'success' && needs.publint.result == 'success' && needs.python.result == 'success' && (github.event_name != 'pull_request' || needs.performance.result == 'success') && 'success' || 'failure' }}
         run: test "$RESULT" = success
 
   # The full E2E suite (~15 min) runs when a PR is opened or reopened, on merge to main, on

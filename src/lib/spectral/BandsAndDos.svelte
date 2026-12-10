@@ -264,23 +264,28 @@ this pane exports them all as one figure, and their data as given. -->
      below their intrinsic width */
   .bands-and-dos {
     display: grid;
+    /* panes of the narrow side DOS overhang it leftwards over the bands instead of squeezing
+       to a few words per line (absolute panes aren't kept in the viewport, so only hosts with
+       room to their left opt in) */
+    --viewer-pane-min-width: min(320px, 100vw - 32px);
+    /* a group of plots: the BZ is the k-path's key, so it stays flat like them instead of
+       tinting a scene well only when a structure is passed */
+    --scene-bg: transparent;
+    width: var(--bands-dos-width, 100%);
+    height: var(--bands-dos-height, 500px);
+    gap: var(--bands-dos-gap, 1em);
+    > :global(*) {
+      min-width: 0;
+      min-height: 0;
+    }
     &.side {
       grid-template-columns: minmax(0, 1fr) var(--side-dos-width);
       grid-template-areas: 'bands dos';
     }
     &.stacked {
       grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
       grid-template-areas: 'bands' 'dos';
-    }
-    &:is(.desktop, .tablet, .phone) {
-      width: var(--bz-bands-dos-width, 100%);
-      height: var(--bz-bands-dos-height, 600px);
-      min-height: var(--bz-bands-dos-min-height, 400px);
-      gap: var(--bz-bands-dos-gap, 1em);
-      > :global(*) {
-        min-width: 0;
-        min-height: 0;
-      }
     }
     &.desktop {
       grid-template-columns: minmax(0, 6fr) minmax(0, 11fr) minmax(0, 3fr);
@@ -297,7 +302,7 @@ this pane exports them all as one figure, and their data as given. -->
       height: auto;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: var(
-        --bz-bands-dos-phone-rows,
+        --bands-dos-phone-rows,
         minmax(340px, auto) minmax(260px, auto) minmax(320px, auto)
       );
       grid-template-areas: 'bands' 'dos' 'bz';

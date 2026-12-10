@@ -205,13 +205,17 @@ test(`hovering another path's spline selects an image of that path`, async () =>
 })
 
 describe(`NebViewer`, () => {
-  test(`shows a drop prompt when no path is supplied`, async () => {
-    const viewer = await mount_viewer()
-    expect(viewer.querySelector(`.empty-state[role="status"]`)?.textContent).toContain(
-      `Drop a matterviz-reaction-path JSON`,
-    )
-    expect(viewer.querySelector(`.scatter`)).toBeNull()
-  })
+  test.each([
+    [true, `Drop a reaction path file`],
+    [false, `No reaction path to display`],
+  ])(
+    `with no path and allow_file_drop=%s, the empty state reads %s`,
+    async (allow_file_drop, text) => {
+      const viewer = await mount_viewer({ allow_file_drop })
+      expect(viewer.querySelector(`.empty-state[role="status"]`)?.textContent).toContain(text)
+      expect(viewer.querySelector(`.scatter`)).toBeNull()
+    },
+  )
 
   // CSV: one row per image of every profiled path; JSON: the native format, re-loadable
   const n_images = Object.values(reaction_paths).reduce(

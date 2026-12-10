@@ -298,12 +298,16 @@
   .category-colors :global(.settings-section) {
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     column-gap: 1em;
-    --ctrl-cols: minmax(0, 1fr) auto 0;
+    --ctrl-cols: minmax(0, 1fr) auto;
   }
   .category-colors :global(.settings-section > label) {
     grid-column: auto;
     text-transform: capitalize;
     transition: background-color 0.2s;
+  }
+  /* names like "Post-Transition Metal" wrap instead of truncating in the narrow columns */
+  .category-colors :global(.settings-section > label > span:first-child) {
+    white-space: normal;
   }
   .category-colors :global(.settings-section > label input[type='color']) {
     width: 25px;

@@ -6,8 +6,9 @@
   // and their per-frame color/buffer updates; picking resolves hits through instanceId.
   import { element_from_atomic_number } from '#lib/element/helpers.ts'
   import type { ElementSymbol } from '#lib/element/index.ts'
+  import type { ColorScale } from '#lib/plot/core/types.ts'
   import type { HoverHandlers } from '#lib/scene/index.ts'
-  import type { AnyStructure, Site } from '#lib/structure/index.ts'
+  import type { AnyStructure } from '#lib/structure/index.ts'
   import { T, useThrelte } from '@threlte/core'
   import { untrack } from 'svelte'
   import { type BufferGeometry, DoubleSide } from 'three/webgpu'
@@ -16,7 +17,7 @@
   import type { AtomPropertyColors } from './atom-properties.ts'
   import Bond from './Bond.svelte'
   import { EllipsoidAtoms } from './ellipsoid-atoms.ts'
-  import type { BondData } from './bond-rendering.ts'
+  import type { BondColorMode, BondData } from './bond-rendering.ts'
   import { get_majority_element } from './bonding.ts'
   import InstancedAtoms from './InstancedAtoms.svelte'
   import { PartialAtoms } from './partial-atoms.ts'
@@ -43,6 +44,8 @@
     bonds,
     bond_color,
     bond_colors,
+    bond_color_mode,
+    bond_color_scale,
     bond_thickness,
     bonds_capped,
     ambient_light,
@@ -63,16 +66,20 @@
     ghost_images: boolean // edit-atoms mode: image atoms ghost and take no pointer events
     atom_events: (atoms: RenderAtom[]) => HoverHandlers // pointer handlers for one mesh's records
     bonds: BondData
-    bond_color: string // fallback for sites without an element color
-    // per-bond color for both ends (e.g. by a bond property); undefined keeps the site gradient
+    // every bond's color in `custom` bond_color_mode, that of bonds without an order in `order`
+    // mode, else of sites without an element color
+    bond_color: string
+    // per-bond color for both ends (e.g. by a bond property); undefined keeps the site colors
     bond_colors?: (bonds: BondData, structure: AnyStructure) => readonly (string | undefined)[]
+    bond_color_mode: BondColorMode
+    bond_color_scale: ColorScale // colors of `length` bond_color_mode
     bond_thickness: number
     bonds_capped: boolean
     ambient_light: number
     directional_light: number
     polyhedra: Polyhedron[]
     polyhedra_color_mode: PolyhedraColorMode
-    polyhedra_color: string // used when polyhedra_color_mode is 'uniform'
+    polyhedra_color: string // used when polyhedra_color_mode is 'custom'
     polyhedra_opacity: number
     polyhedra_show_edges: boolean
   } = $props()
@@ -121,30 +128,41 @@
   })
   $effect(() => () => ellipsoid_meshes.forEach((mesh) => mesh.dispose()))
 
-  // What the colors were resolved from: a snapshot's topology identity, else the site records
-  // (never materialized from columns), whose species arrays coordinate-only edits such as drag
-  // moves carry over
+  // What the colors were resolved from: a snapshot's topology identity, else each site's species
+  // array (site records are never materialized from columns), which coordinate-only edits such
+  // as drag moves carry over and a species edit replaces, in place or not; the palette and
+  // bond_color; and the sites' property colors
   let previous_bond_colors:
-    | { topology: object; appearance: string; colors: string[] }
+    | { topology: object; appearance: string; site_colors?: string[]; colors: string[] }
     | undefined
   const same_topology = (topology: object, previous: object): boolean =>
     topology === previous ||
     (Array.isArray(topology) &&
       Array.isArray(previous) &&
       topology.length === previous.length &&
-      topology.every((site: Site, idx) => site.species === previous[idx].species))
-  const bond_appearance = $derived(JSON.stringify([palette, bond_color]))
+      topology.every((species, idx) => species === previous[idx]))
+  // By entry, not identity: a reactive colors array may be edited in place. `previous` is a
+  // dense copy, so every index is compared even where `colors` has holes.
+  const same_colors = (colors?: string[], previous?: string[]): boolean =>
+    colors?.length === previous?.length &&
+    (previous ?? []).every((color, idx) => color === colors?.[idx])
+  // Bond ends take the color their atom shows (its property color, else its element's), or
+  // all take bond_color in the modes that color a bond whatever its atoms
+  const custom_bond_color = $derived(![`gradient`, `split`].includes(bond_color_mode))
+  const bond_appearance = $derived(JSON.stringify([custom_bond_color || palette, bond_color]))
   let bond_site_colors = $derived.by(() => {
     if (!structure || bonds.length === 0) return []
 
     const topology =
       snapshot_topologies.get(structure) ??
-      (numeric_sites.has(structure) ? undefined : structure.sites)
+      (numeric_sites.has(structure) ? undefined : structure.sites.map((site) => site.species))
     const appearance = bond_appearance
+    const site_colors = custom_bond_color ? undefined : property_colors?.colors
     const previous = previous_bond_colors
     if (
       topology &&
       previous?.appearance === appearance &&
+      same_colors(site_colors, previous.site_colors) &&
       same_topology(topology, previous.topology)
     )
       return previous.colors
@@ -152,14 +170,22 @@
     // Resolve once per site, not once per bond endpoint. Bond writes these values directly
     // into its persistent instance-color buffers without allocating per-cylinder objects.
     const [element_colors, fallback_color] = [palette, bond_color]
-    const color_of = (element: ElementSymbol | null | undefined) =>
-      (element && element_colors[element]) || fallback_color
-    const element_of = site_elements(structure)
+    const element_of = custom_bond_color ? undefined : site_elements(structure)
     const resolved_colors = Array.from(
       { length: site_count(structure) },
-      (_unused, site_idx) => color_of(element_of(site_idx)),
+      (_unused, site_idx) => {
+        const element = element_of?.(site_idx)
+        return (
+          site_colors?.[site_idx] || (element && element_colors[element]) || fallback_color
+        )
+      },
     )
-    previous_bond_colors = topology && { topology, appearance, colors: resolved_colors }
+    previous_bond_colors = topology && {
+      topology,
+      appearance,
+      site_colors: site_colors && [...site_colors],
+      colors: resolved_colors,
+    }
     return resolved_colors
   })
 
@@ -178,7 +204,7 @@
     }
     return merge_polyhedra_buffers(
       polyhedra,
-      mode === `uniform` ? { mode, color: polyhedra_color } : { mode, site_color },
+      mode === `custom` ? { mode, color: polyhedra_color } : { mode, site_color },
     )
   })
 
@@ -242,6 +268,8 @@
     {bonds}
     site_colors={bond_site_colors}
     bond_colors={bond_override_colors}
+    color_mode={bond_color_mode}
+    color_scale={bond_color_scale}
     thickness={bond_thickness}
     capped={bonds_capped}
     {ambient_light}

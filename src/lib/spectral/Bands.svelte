@@ -906,6 +906,8 @@
   const internal_y_axis = $derived<AxisConfig>({
     label: spectral_value_label(band_type === `phonon`, axis_unit),
     format: `.2f`,
+    // energies are continuous even when sampled at integers (else a synced DOS panel disagrees)
+    integer: false,
     ...y_axis,
     // a caller's label and range (e.g. BandsAndDos' shared one) are of frequencies, not
     // deviations

@@ -172,7 +172,7 @@
         {...material}
         {render_token}
         on_rendered={(token) => (rendered_token = token)}
-        style="width: 100%; height: 100%; --struct-height: 100%; --struct-min-width: 0; --struct-border-radius: 0"
+        style="width: 100%; height: 100%; --struct-height: 100%; --struct-min-width: 0; --scene-border-radius: 0"
       />
     {/if}
   {/key}

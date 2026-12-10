@@ -658,8 +658,9 @@ export async function expect_bottom_within(outer: Locator, inner: Locator): Prom
 //   marks as 2D take this path: probing getContext(`2d`) would claim a canvas the 3D renderer
 //   has yet to acquire, turning it into a 2D canvas for good.
 // - 3D canvases: blit is blank without preserveDrawingBuffer, so take a clipped page screenshot
-//   of the compositor's presented frame, snapped outward to whole device pixels so that captures
-//   of an unchanged canvas at a fractional offset compare equal.
+//   of the compositor's presented frame, snapped inward to whole device pixels so that captures
+//   of a canvas at a fractional offset (CI's scrollbar shifts centered ones by half a pixel)
+//   compare equal while unchanged and hold no edge column of page color.
 const canvas_2d_selector = `.marker-canvas, .volume-slice > canvas`
 export async function canvas_screenshot(canvas: Locator): Promise<Buffer> {
   await canvas.scrollIntoViewIfNeeded()
@@ -686,13 +687,13 @@ export async function canvas_screenshot(canvas: Locator): Promise<Buffer> {
     return Buffer.from(data_url.replace(/^data:image\/png;base64,/, ``), `base64`)
   }
 
-  const left = Math.max(0, Math.floor(rect.left * dpr) / dpr)
-  const top = Math.max(0, Math.floor(rect.top * dpr) / dpr)
-  const right = Math.min(view_width, Math.ceil(rect.right * dpr) / dpr)
-  const bottom = Math.min(view_height, Math.ceil(rect.bottom * dpr) / dpr)
+  const left = Math.max(0, Math.ceil(rect.left * dpr) / dpr)
+  const top = Math.max(0, Math.ceil(rect.top * dpr) / dpr)
+  const right = Math.min(view_width, Math.floor(rect.right * dpr) / dpr)
+  const bottom = Math.min(view_height, Math.floor(rect.bottom * dpr) / dpr)
   if (right <= left || bottom <= top) {
     throw new Error(
-      `Canvas ${JSON.stringify(rect)} lies outside the ${view_width}x${view_height} viewport`,
+      `Canvas ${JSON.stringify(rect)} covers no whole pixel of the ${view_width}x${view_height} viewport`,
     )
   }
   return canvas.page().screenshot({

@@ -396,14 +396,34 @@ function convert_pymatgen_band_structure(
     .map((qpoint, idx) =>
       Math.hypot(...frac_to_cart(subtract(qpoint.frac_coords, qpoints[idx].frac_coords))),
     )
+  // pymatgen's (electronic) or matterviz-python's (phonopy) branches, if valid
+  let branches = (Array.isArray(pmg.branches) ? (pmg.branches as types.Branch[]) : []).filter(
+    (branch) => is_valid_branch(branch, qpoints.length),
+  )
+  // A branch names its ends (`X-Γ`). labels_dict, one point per label, misses a label that
+  // recurs at other coordinates (phonopy `Γ X | X' Γ`), so unlabelled ends take these.
+  for (const { start_index, end_index, name } of branches) {
+    const end_labels = name.split(`-`)
+    if (end_labels.length !== 2) continue
+    for (const [q_idx, label] of [start_index, end_index].map(
+      (idx, pos) => [idx, end_labels[pos]] as const,
+    )) {
+      if (label && label !== `?`) qpoints[q_idx].label ??= label
+    }
+  }
   // Indices of q-points starting a new segment: like pymatgen, a step between two labelled
-  // q-points is a boundary (a `Z|X` jump or a junction duplicate `X, X`). Step size is no
-  // signal: in anisotropic cells every step of a long segment can exceed any median multiple.
-  const disc_set = new Set(
-    steps.flatMap((_step, idx) =>
+  // q-points is a boundary (a `Z|X` jump or a junction duplicate `X, X`), as is a branch
+  // starting right after the previous one ends (phonopy's disconnected paths, labelled or
+  // not). Step size is no signal: in anisotropic cells every step of a long segment can
+  // exceed any median multiple.
+  const disc_set = new Set([
+    ...steps.flatMap((_step, idx) =>
       qpoints[idx].label && qpoints[idx + 1].label ? [idx + 1] : [],
     ),
-  )
+    ...branches.flatMap(({ start_index }, idx) =>
+      idx > 0 && start_index === branches[idx - 1].end_index + 1 ? [start_index] : [],
+    ),
+  ])
 
   // Cumulative distance, not advanced across discontinuities
   const distance = [0]
@@ -411,10 +431,6 @@ function convert_pymatgen_band_structure(
     distance.push(disc_set.has(idx + 1) ? distance[idx] : distance[idx] + step)
   }
 
-  // Use pymatgen's branches if valid; otherwise infer them from the path itself
-  let branches = (Array.isArray(pmg.branches) ? (pmg.branches as types.Branch[]) : []).filter(
-    (branch) => is_valid_branch(branch, qpoints.length),
-  )
   // No valid branches is the normal case, not a degraded one: pymatgen's phonon band
   // structures never serialise `branches` (only the electronic one does), so infer them.
   if (branches.length === 0) {

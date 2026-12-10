@@ -18,6 +18,11 @@
   import { onDestroy } from 'svelte'
   import type { ExportTask } from './export-task.svelte.ts'
 
+  // export-variant's ink spans units 1-23 of 24, 10% taller than the gear and info glyphs beside
+  // it, and its tray weighs it down: zoom out to their 20-unit height and lift it 0.7 units
+  // (half its centroid's drop below the ink's middle) so the row reads level
+  const export_icon = { ...ExportVariant, viewBox: `-1.2 -0.5 26.4 26.4` }
+
   // A viewer's export pane: svelte-widgets' ExportPanel in a pane the viewer can pin
   let {
     export_pane_open = $bindable(false),
@@ -74,7 +79,7 @@
     class_prefix="export"
     pane_props={{ ...rest, ...pane_props, class: [rest.class, pane_props.class] }}
     {toggle_props}
-    closed_icon={ExportVariant}
+    closed_icon={export_icon}
   >
     {#if export_pane_open}
       <ExportPanel

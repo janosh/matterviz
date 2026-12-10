@@ -24,7 +24,7 @@
     is_modifier_chord,
     shortcut_attrs,
   } from 'svelte-widgets/shortcuts'
-  import { tooltip } from 'svelte-widgets/attachments'
+  import { event_origin, tooltip } from 'svelte-widgets/attachments'
   import { SHORTCUTS } from '#lib/shortcuts.ts'
   import type { ComponentProps } from 'svelte'
   import type { Attachment } from 'svelte/attachments'
@@ -424,7 +424,9 @@
         window,
         `keydown`,
         (event) => {
-          const { key, target, shiftKey, defaultPrevented, isComposing } = event
+          const { key, shiftKey, defaultPrevented, isComposing } = event
+          // the key's origin: in a shadow root (a notebook widget) `target` is the host
+          const target = event_origin(event)
           const step = step_keys[key]
           if (!step || !shiftKey || defaultPrevented || isComposing) return
           if (is_modifier_chord(event) || is_editable_event_target(target)) return
@@ -881,7 +883,6 @@ under its open panes -->
   /* fullscreen: panes reach the screen edges, only the title row keeps a gutter, no rule */
   .phonon-mode-explorer:fullscreen {
     box-sizing: border-box;
-    background: var(--page-bg, var(--surface-bg, Canvas));
     .explorer-header {
       padding: 0.4em 0.6em 0;
     }
@@ -948,6 +949,13 @@ under its open panes -->
     flex: 1;
     min-height: 500px;
     border-block: var(--pane-rule);
+    /* one scene well around trajectory and bands: the scenes inside don't tint it again */
+    background: var(--scene-bg);
+    border-radius: var(--scene-border-radius);
+    > :global(*) {
+      --scene-bg: transparent;
+      --scene-border-radius: 0;
+    }
   }
   .plot-pane,
   .trajectory-pane {
@@ -961,7 +969,6 @@ under its open panes -->
     overflow: hidden;
     /* Bands and IrRamanSpectrum both use ScatterPlot's public sizing contract. */
     --scatter-height: 100%;
-    --scatter-min-height: 0;
     &.side_by_side {
       grid-template-columns: minmax(0, 1fr) var(
           --phonon-spectrum-width,
@@ -982,8 +989,7 @@ under its open panes -->
     position: relative;
     z-index: 1;
     container-type: inline-size;
-    --traj-border-radius: 0;
-    --struct-border-radius: 0;
+    --scene-border-radius: 0;
     /* bottom-left is the one corner the structure viewer keeps free of controls */
     :global(.structure .bz-inset) {
       position: absolute;
@@ -993,8 +999,8 @@ under its open panes -->
       --bz-width: var(--phonon-bz-inset-size, clamp(100px, 22cqi, 160px));
       --bz-height: var(--phonon-bz-inset-size, clamp(100px, 22cqi, 160px));
       --bz-min-width: 0;
-      --bz-bg: color-mix(in srgb, var(--surface-bg, #fff) 70%, transparent);
-      --bz-border-radius: var(--border-radius, 3pt);
+      --scene-bg: var(--chip-bg);
+      --scene-border-radius: var(--border-radius, 3pt);
       &:global(.enlarged) {
         --bz-width: min(50cqi, 70cqb);
         --bz-height: min(50cqi, 70cqb);
@@ -1009,7 +1015,7 @@ under its open panes -->
         padding: 2px;
         border: 0;
         border-radius: 3px;
-        background: color-mix(in srgb, var(--surface-bg, #fff) 70%, transparent);
+        background: var(--chip-bg);
         color: inherit;
         opacity: 0;
         transition: opacity 0.15s;

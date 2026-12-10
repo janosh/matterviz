@@ -15,6 +15,9 @@ export type ViewerPaneOptions = Omit<
   `children` | `open` | `pane_name` | `class_prefix` | `closed_icon`
 >
 
+// Every viewer's info pane (structure, trajectory, hull, BZ, Wulff) opens at this width cap
+export const INFO_PANE_MAX_WIDTH = `24em`
+
 // Label/value rows grouped into titled cards, as rendered by InfoPaneCards
 export type InfoPaneRow = {
   label: string

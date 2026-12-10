@@ -651,6 +651,10 @@ export interface AxisConfig {
   categories?: readonly string[] // explicit category order/filter for categorical bar plots
   // Unlabeled minor ticks at 2..9 x each decade, on by default for log axes only
   minor_ticks?: boolean
+  // Generated linear ticks at whole units only. Unset, it holds when the plotted data on this
+  // axis are all integers (indices, epochs, counts); false keeps a continuous quantity that
+  // happens to be sampled at integers on fractional ticks
+  integer?: boolean
   // x2_axis only: label the top axis with a function of x (photon energy -> wavelength), ticks
   // at x = inverse(tick) on `scale_type`'s scheme (default x's). No ticks where forward isn't
   // finite and monotonic over the view (1240 / x across 0); a time-scale x axis throws.

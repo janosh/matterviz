@@ -134,7 +134,7 @@
     legend={chart_state.legend}
     measured={chart_state.width > 0 && chart_state.height > 0}
     plot_bounds={{ x: plot_left, y: pad.t, width: inner_width, height: inner_height }}
-    points={chart_state.legend_points()}
+    obstacles={chart_state.legend_points()}
     series_data={chart_state.legend_items}
     on_toggle={chart_state.toggle_category}
     on_item_hover={chart_state.legend_hover}

@@ -13,7 +13,6 @@ import {
   parse_lobster_files,
   parse_surface_energies,
   POURBAIX_DEFAULTS,
-  set_moyo_wasm_source,
   trajectory_from_binary,
   trajectory_from_json,
   volume_from_binary,
@@ -22,6 +21,8 @@ import {
 } from 'matterviz'
 import { is_binary_envelope, series_from_binary } from 'matterviz/io'
 import { export_figure } from 'svelte-widgets/figure-export'
+import { tooltip } from 'svelte-widgets/attachments'
+import { host } from 'matterviz/host'
 import { DEFAULTS } from 'matterviz/settings'
 import { watch_theme } from 'matterviz/theme/embedded'
 import { type Component, mount, unmount } from 'svelte'
@@ -44,36 +45,32 @@ import {
 
 // Workers ship inline and run from blob: URLs (see vite.config.ts), which a page CSP may refuse
 await check_blob_workers(`MatterViz`)
-
-const styled_shadow_roots = new WeakSet<ShadowRoot>()
+// Notebook cells clip their output: fixed panes overflow the cell instead of being cut off
+host.pane_position = `fixed`
 
 // The bundled app styles, which reach only into elements of this class (every widget's root),
 // plus VS Code's opaque notebook output background cleared behind them. Theme-independent:
 // every token in app.css is light-dark(), resolved against the widget element's own
 // color-scheme (set in render).
 const WIDGET_CLASS = `matterviz-widget`
-// app.css scoped to WIDGET_CLASS, inlined by vite.config.ts's `define`
+// the bundle's component CSS and app.css scoped to WIDGET_CLASS, inlined by vite.config.ts
+declare const COMPONENT_CSS: string
 declare const SCOPED_APP_CSS: string
-const widget_base_css = `.cell-output-ipywidget-background:has(.${WIDGET_CLASS}) { background: transparent !important; }
-${SCOPED_APP_CSS}`
+let widget_sheet: CSSStyleSheet | undefined
 
-// Install the app styles once per root (document head, or the widget's shadow root)
-function inject_app_css(target_element: HTMLElement): void {
+// Adopt the one widget sheet into the root a widget renders in: the document (Jupyter, VS Code,
+// exported HTML) or its own shadow root (marimo), once per root, all sharing one parsed sheet
+function adopt_widget_css(target_element: HTMLElement): void {
   const root_node = target_element.getRootNode()
-  if (root_node instanceof ShadowRoot) {
-    if (styled_shadow_roots.has(root_node)) return
-    const sheet = new CSSStyleSheet()
-    sheet.replaceSync(widget_base_css)
-    root_node.adoptedStyleSheets = [...root_node.adoptedStyleSheets, sheet]
-    styled_shadow_roots.add(root_node)
-    return
+  const root = root_node instanceof ShadowRoot ? root_node : document
+  if (!widget_sheet) {
+    widget_sheet = new CSSStyleSheet()
+    widget_sheet.replaceSync(`${COMPONENT_CSS}
+.cell-output-ipywidget-background:has(.${WIDGET_CLASS}) { background: transparent !important; }
+${SCOPED_APP_CSS}`)
   }
-  const style_id = `matterviz-widget-styles`
-  if (document.getElementById(style_id)) return
-  const style = document.createElement(`style`)
-  style.id = style_id
-  style.textContent = widget_base_css
-  document.head.append(style)
+  if (root.adoptedStyleSheets.includes(widget_sheet)) return
+  root.adoptedStyleSheets = [...root.adoptedStyleSheets, widget_sheet]
 }
 
 // Per-element teardown of the mounted widget: theme observer, model listeners + writeback
@@ -182,10 +179,10 @@ const hierarchy_drive = (keys: string): DrivenProp[] => [
 // rendering live here too: Structure forwards them to StructureScene via {...scene_props}, not
 // as top-level Structure props
 const scene_pick_keys = words(`atom_radius show_atoms same_size_atoms show_bonds bond_thickness
-  bond_color bonding_strategy vector_configs vector_scale vector_scale_mode vector_max_magnitude
-  vector_color vector_normalize vector_uniform_thickness vector_origin_gap show_site_labels
-  show_site_indices cell_edge_opacity cell_surface_opacity cell_edge_color cell_surface_color
-  cell_edge_width show_cell_vectors`)
+  bond_color bond_color_mode bond_color_scale bonding_strategy vector_configs vector_scale
+  vector_scale_mode vector_max_magnitude vector_color vector_normalize vector_uniform_thickness
+  vector_origin_gap show_site_labels show_site_indices cell_edge_opacity cell_surface_opacity
+  cell_edge_color cell_surface_color cell_edge_width show_cell_vectors`)
 // All scene traits (deps for the reactive scene_props derived prop); auto_rotate and gizmo
 // are defaulted in get_scene_props rather than picked verbatim.
 const scene_prop_keys = [...scene_pick_keys, `auto_rotate`, `gizmo`]
@@ -426,6 +423,19 @@ export const mount_spec = (
   return teardown
 }
 
+// Python sends a whole new structure on every update (a notebook slider restacking an
+// interface). Like trajectory frames, updates are one series while the sites keep their species
+// in order: the camera and selection carry over instead of re-framing every step. Added or
+// reordered atoms start a new series.
+const species_sequence = (model: AnyModel): string | undefined => {
+  const structure = get_prop(model, `structure`)
+  const sites = is_plain_object(structure) ? structure.sites : undefined
+  if (!Array.isArray(sites)) return undefined
+  return sites
+    .map((site: unknown) => JSON.stringify(is_plain_object(site) ? site.species : site))
+    .join(`;`)
+}
+
 // === Widget registry ===
 // One spec per component of the registry shared with the custom elements, keyed by widget_type.
 // Exported so tests can exercise each widget's drive/writeback/derived wiring.
@@ -434,15 +444,23 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     static_props: no_file_drop,
     drive: [
       // show_site_labels/show_site_indices are delivered via scene_props (see scene_pick_keys),
-      // not as top-level Structure props. highlighted_sites stays drive-only: the component
-      // sets it from info-pane hover (high frequency), so writeback would flood the comm channel.
-      ...drive_props(`show_controls structure png_dpi isosurface_settings highlighted_sites
-        cell_type`),
+      // not as top-level Structure props.
+      ...drive_props(`show_controls structure png_dpi isosurface_settings cell_type`),
+      // Drive-only: the component sets it from info-pane hover (high frequency), so writeback
+      // would flood the comm channel. A new structure clears highlights it isn't sent with, so
+      // each one re-sends Python's, even unchanged ones (traitlets send no event for those)
+      {
+        ...drive_prop(`highlighted_sites`),
+        deps: [`highlighted_sites`, `structure`],
+        refresh: true,
+      },
       ...traj_structure_prop_keys.map(drive_prop),
       derived_prop(
         `source`,
-        [`data_url`, `structure_string`],
+        [`data_url`, `structure_string`, `structure`],
         (model) => {
+          // the loader reads any source over `structure`, which takes precedence
+          if (get_prop(model, `structure`)) return undefined
           const url = get_prop(model, `data_url`)
           const data = get_prop(model, `structure_string`)
           return url || (data ? { data, filename: `string` } : undefined)
@@ -463,6 +481,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
         },
         { volumetric_data: { type: [`object`, `array`] } },
       ),
+      derived_prop(`structure_series_key`, [`structure`], species_sequence),
       writeback_prop(`active_volume_id`),
       writeback_prop(`display_mode`, `structure`),
       writeback_prop(`slice_settings`, {}),
@@ -539,7 +558,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     drive: [
       ...cartesian_plot_drive(`styles show_legend marker_renderer color_scale size_scale
         density_contours fill_regions error_bands hover_config label_placement_config
-        point_tween line_tween selected_point highlighted_ids annotation`),
+        point_tween line_tween selected_point highlighted_ids annotation parity point_density marginals`),
       // None hides these, {} keeps the defaults
       nullable_prop(`color_bar`),
       nullable_prop(`size_legend`),
@@ -562,7 +581,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     drive: [
       series_prop,
       ...drive_props(`size_scale density overlays padding range_padding title point_labels
-        selected_point_id marginals annotation show_controls`),
+        selected_point_id marginals annotation parity show_controls`),
       // x_range/y_range fold into the axes like the other cartesian plots'
       ...words(`x y`).map((axis) => merged_prop(`${axis}_axis`, `range`, `${axis}_range`)),
       // Switches between density bins and points as the user zooms (density.auto_point_mode)
@@ -570,14 +589,20 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       nullable_prop(`color_bar`),
     ],
   },
+  // settings the controls pane changes write back, so Python and exports see them
   bar_plot: {
-    drive: cartesian_plot_drive(
-      `show_legend orientation mode bar line color_scale size_scale`,
-    ),
+    drive: [
+      ...cartesian_plot_drive(`show_legend bar line color_scale size_scale`),
+      writeback_prop(`orientation`, `vertical`),
+      writeback_prop(`mode`, `overlay`),
+    ],
   },
   histogram: {
     drive: [
-      ...cartesian_plot_drive(`show_legend bins mode bar`),
+      ...cartesian_plot_drive(`show_legend bar marginals`),
+      writeback_prop(`bins`),
+      writeback_prop(`mode`, DEFAULTS.histogram.mode),
+      writeback_prop(`normalize`, DEFAULTS.histogram.normalize),
       writeback_prop(`selected_series_idx`, 0),
     ],
   },
@@ -641,7 +666,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   },
   xrd: {
     static_props: no_file_drop,
-    drive: with_plot_controls(`patterns`),
+    drive: with_plot_controls(`patterns structures wavelength radiation`),
   },
   periodic_table: {
     html_figure: `.periodic-table`,
@@ -675,10 +700,15 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     // Computes its CN series from the structures, so the shared `series` trait has no place here
     static_props: no_file_drop,
     drive: [
-      ...with_plot_controls(`structures strategy split_mode orientation show_legend display
-        legend padding x_axis y_axis`),
+      ...with_plot_controls(`structures strategy coordination_nums split_mode element_colors
+        annotate_bars orientation show_legend display legend padding x_axis y_axis`),
       writeback_prop(`mode`, `grouped`),
     ],
+  },
+  coordination_cutoff_plot: {
+    static_props: no_file_drop,
+    drive: with_plot_controls(`structures cutoff_range n_points element_colors pbc show_legend
+      legend x_axis y_axis`),
   },
   heatmap_matrix: {
     // not the controls pane's SettingsSection (class `settings-section grid`)
@@ -691,7 +721,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   },
   spacegroup_bar: {
     // No show_controls: the component renders its BarPlot without controls
-    drive: drive_props(`data show_counts show_legend orientation x_axis y_axis`),
+    drive: drive_props(`data structures show_counts show_legend orientation x_axis y_axis`),
   },
   chem_pot_diagram: {
     // ChemPotDiagram sizes itself through width/height and spreads no rest props, so the
@@ -706,6 +736,10 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   },
   sunburst: {
     drive: hierarchy_drive(`shape inner_radius pad_angle label_rotation`),
+  },
+  spacegroup_sunburst: {
+    // `data` holds space groups, not nodes: the component builds the crystal-system rings
+    drive: hierarchy_drive(`structures shape inner_radius pad_angle label_rotation`),
   },
   sankey: {
     drive: with_plot_controls(`data orientation node_width node_padding node_align min_fraction
@@ -916,9 +950,12 @@ const check_synced_keys = (model: AnyModel, widget_type: string): void => {
   )
 }
 
-// Detect widget type and render
-const render: Render = async (props) => {
-  const { model, el: element } = props
+// Detect widget type and render; resolves to the disposer. Exported for standalone.ts' static
+// models (no kernel)
+export const render_widget = async (
+  model: AnyModel,
+  element: HTMLElement,
+): Promise<() => void> => {
   const widget_type = get_prop(model, `widget_type`) as string | undefined
   // anywidget only logs a throwing render or change handler, which leaves a blank or silently
   // stale cell, so a bad widget_type or malformed trait shows its error in place of the widget
@@ -932,16 +969,15 @@ const render: Render = async (props) => {
 
   cleanup_element(element)
   element.classList.add(WIDGET_CLASS)
-  inject_app_css(element)
-  // Workers fetch moyo from the CDN; a host-served WASM (offline use) keeps symmetry here
-  const { matterviz_moyo_wasm_url } = globalThis as { matterviz_moyo_wasm_url?: string }
-  if (matterviz_moyo_wasm_url) set_moyo_wasm_source(matterviz_moyo_wasm_url)
+  adopt_widget_css(element)
   // The widget's theme is its own color-scheme, now and as the host's changes: light-dark()
   // tokens, native form controls and svelte-widgets all resolve against it, and setting it on
   // the element (not the host page's root) leaves the notebook's own scheme alone. Started
   // before mount so the first paint already has it; a throwing mount stops it and replaces the
   // partial DOM with the error.
   const stop_theme = watch_theme(element, (theme) => (element.style.colorScheme = theme))
+  // titled icons and controls get the styled tooltip, not the browser's slow native one
+  const stop_tooltips = tooltip({ delegate: `[title]` })(element)
   // a cleanup while the component loads (the element rendering again) cancels this render
   let cancelled = false
   let unmount_widget = (): void => {}
@@ -949,6 +985,7 @@ const render: Render = async (props) => {
     cancelled = true
     rendered_types.delete(element)
     stop_theme()
+    stop_tooltips?.()
     unmount_widget()
   }
   cleanups.set(element, cleanup)
@@ -978,6 +1015,7 @@ const render: Render = async (props) => {
     if (cleanups.get(element) === cleanup) cleanup_element(element)
   }
 }
+const render: Render = ({ model, el }) => render_widget(model, el)
 
 // Standalone SVG file content of a rendered widget, through the same serializer as the in-app
 // SVG export: HTML figures redrawn as SVG, else the largest <svg> (under 20px: an icon). Throws

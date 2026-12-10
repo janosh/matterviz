@@ -6,6 +6,7 @@ import type { TrajectoryRdf } from '#lib/rdf/index.ts'
 import type { TrajectoryRun } from '#lib/trajectory/index.ts'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { flushSync, mount, tick, unmount } from 'svelte'
+import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { bind_props, doc_query, set_input } from '../setup.ts'
 import { make_crystal } from '../test-fixtures.ts'
@@ -14,7 +15,7 @@ import { FCC_LATTICE_CONST, make_fcc } from '../structure-id/lattices.ts'
 // Saves reach `download`'s global hook (the one VS Code webviews install), also from inside
 // svelte-widgets' FileExportState, which a module mock of svelte-widgets/browser can't reach
 const download = vi.fn()
-beforeEach(() => vi.stubGlobal(`download`, download))
+beforeEach(() => set_download_handler(download))
 
 const make_run = (n_frames: number, with_time = true): TrajectoryRun =>
   trajectory_from_frames(
@@ -33,7 +34,6 @@ afterEach(async () => {
   if (mounted_component) await unmount(mounted_component)
   mounted_component = undefined
   vi.restoreAllMocks()
-  vi.unstubAllGlobals()
 })
 
 const settle = async (rounds = 6) => {

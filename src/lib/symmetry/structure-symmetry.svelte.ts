@@ -3,15 +3,17 @@ import { getAbortSignal } from 'svelte'
 import { analyze_structure_symmetry, type SymmetryDataset } from './analyze.ts'
 
 // The symmetry dataset of a reactive structure (call during component init), re-analyzed when
-// it changes and reset meanwhile, so the previous one's results do not linger. Results are
-// tagged with their structure (`of`) since derived state reads them before the effect resets
-// them; a rerun or unmount aborts a superseded worker job, whose result never lands.
+// it changes. The previous result stays (tagged with its structure, `of`) until the new one
+// lands, so streamed structures don't blank symmetry overlays; clear() drops it at once (a new
+// file is no stream), as does a structure without lattice. A superseded job never lands.
 export const structure_symmetry = (get_structure: () => Crystal | null | undefined) => {
   let symmetry = $state.raw<{ data?: SymmetryDataset; error?: unknown; of?: Crystal }>({})
   $effect(() => {
-    symmetry = {}
     const of = get_structure()
-    if (!of?.lattice) return
+    if (!of?.lattice) {
+      symmetry = {}
+      return
+    }
     const signal = getAbortSignal()
     void analyze_structure_symmetry(of, {}, signal)
       .then(
@@ -26,5 +28,6 @@ export const structure_symmetry = (get_structure: () => Crystal | null | undefin
     get current() {
       return symmetry
     },
+    clear: () => (symmetry = {}),
   }
 }

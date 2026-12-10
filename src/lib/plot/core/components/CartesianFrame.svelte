@@ -29,18 +29,17 @@
 
   // Public CSS knobs every Cartesian chart exposes (`--histogram-bg`, `--barplot-bg`, …),
   // mapped onto the frame's own variables so this stylesheet isn't duplicated per chart
-  const css_var_defaults = (prefix: string): Record<string, string> => ({
-    ...chart_css_defaults(prefix),
+  const css_var_defaults: Record<string, string> = {
+    ...chart_css_defaults,
     'svg-width': `100%`,
     'svg-height': `100%`,
     'svg-max-height': `none`,
-    'svg-flex': `1`,
     'svg-overflow': `visible`,
     'font-weight': ``,
     'font-size': ``,
     'dragover-border': `var(--dragover-border)`,
     'dragover-bg': `var(--dragover-bg)`,
-  })
+  }
 
   interface Props
     extends Omit<HTMLAttributes<HTMLDivElement>, `title` | `children`>, ExportProps {
@@ -151,7 +150,7 @@
   )
 
   const css_vars = $derived(
-    Object.entries(css_var_defaults(css_prefix))
+    Object.entries(css_var_defaults)
       .map(([key, fallback]) => {
         const value = css_var_fallbacks[key] ?? fallback
         return `--plot-frame-${key}: var(--${css_prefix}-${key}${value ? `, ${value}` : ``});`
@@ -219,7 +218,6 @@
       {dims}
       bind:fullscreen
       wrapper={root}
-      {css_prefix}
       {show_controls}
       {controls_toggle_props}
       {header_controls}
@@ -305,6 +303,7 @@
         outer_pad={frame.outside_pad}
         has_axis={marginal_axis_presence(frame.has_x2, frame.has_y2)}
         axes={marginal_axes}
+        title_points={frame.axis_title_points}
         id={frame.clip_path_id}
       />
     </svg>
@@ -324,12 +323,15 @@
     position: relative;
     width: var(--plot-frame-width);
     height: var(--plot-frame-height);
-    min-height: var(--plot-frame-min-height);
+    contain-intrinsic-height: var(--plot-frame-intrinsic-height);
+    /* a flex item's auto minimum would turn that default back into a floor */
+    min-height: 0;
     container-type: size; /* enable cqh for panes if explicit height is set */
     z-index: var(--plot-frame-z-index);
     flex: var(--plot-frame-flex);
     display: var(--plot-frame-display);
-    flex-direction: column;
+    /* one cell the svg fills: unlike a flex column, grid tracks also fill an intrinsic height */
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     background: var(--plot-frame-bg);
     border-radius: var(--plot-frame-border-radius);
   }
@@ -343,23 +345,30 @@
     z-index: var(--plot-frame-fullscreen-z-index);
     margin: 0;
     border-radius: 0;
-    background: var(--plot-frame-fullscreen-bg);
     max-height: none !important;
     overflow: hidden;
     /* border-top (not padding-top): bind:clientHeight includes padding but excludes
     borders - padding made the chart overflow + clip its bottom 2em (x-axis title) */
-    border-top: var(--plot-fullscreen-padding-top, 2em) solid var(--plot-frame-fullscreen-bg);
+    border-top: var(--plot-fullscreen-padding-top, 2em) solid transparent;
     box-sizing: border-box;
   }
+  /* absolute children start below that border, so the chrome sat on the chart's top grid line
+     and crowded its corner annotations: centered in the band instead. Fixed, as the frame's
+     overflow: hidden clips its border band; the frame itself is fixed at the viewport's top */
+  .plot-frame.fullscreen > :global(.header-controls) {
+    position: fixed;
+    top: calc(0.5 * var(--plot-fullscreen-padding-top, 2em));
+    translate: 0 -50%;
+  }
   .plot-frame.dragover {
-    border: var(--plot-frame-dragover-border);
+    outline: var(--plot-frame-dragover-border);
+    outline-offset: -1px;
     background-color: var(--plot-frame-dragover-bg);
   }
   svg {
     width: var(--plot-frame-svg-width);
     height: var(--plot-frame-svg-height);
     max-height: var(--plot-frame-svg-max-height);
-    flex: var(--plot-frame-svg-flex);
     overflow: var(--plot-frame-svg-overflow);
     fill: var(--text-color);
     font-weight: var(--plot-frame-font-weight);

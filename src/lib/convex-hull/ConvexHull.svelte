@@ -401,7 +401,6 @@
     {controls_config}
     bind:fullscreen
     wrapper={root}
-    fullscreen_bg_css_var="--hull-bg-fullscreen"
     on_fullscreen_change={context?.recenter_camera}
     class="convex-hull-toolbar"
     style="--viewer-buttons-gap: 0"

@@ -1,14 +1,12 @@
 import AnalysisSummary from '#lib/trajectory/AnalysisSummary.svelte'
 import { createRawSnippet } from 'svelte'
+import { set_download_handler } from 'svelte-widgets/browser'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { fire, form_controls, mount_in_test, set_input, settle } from '../setup.ts'
 
 test(`downloads build data only on click and follow the edited export name`, async () => {
-  const download = vi.fn() // svelte-widgets' download() defers to a global one when present
-  vi.stubGlobal(`download`, download)
-  onTestFinished(() => {
-    vi.unstubAllGlobals()
-  })
+  const download = vi.fn()
+  onTestFinished(set_download_handler(download))
   const columns = vi.fn(() => ({ t_ps: [0, 1], msd_A2: [0, 2.5] }))
   const json = vi.fn(() => ({ analysis: `msd` }))
   const target = mount_in_test(AnalysisSummary, {

@@ -121,7 +121,7 @@ interface MergedPolyhedraBuffers {
 // from each hull vertex's own site (`vertex`) or the polyhedron's center site (`center`).
 // site_color must be a pure function of site_idx: it is resolved once per distinct site.
 export type PolyhedraColoring =
-  | { mode: `uniform`; color: string }
+  | { mode: `custom`; color: string }
   | { mode: `vertex` | `center`; site_color: (site_idx: number) => string }
 
 // Merge all polyhedra into single non-indexed position/normal/color arrays (one draw call) plus
@@ -154,7 +154,7 @@ export function merge_polyhedra_buffers(
   const edge_hidden = new Uint8Array(max_faces * 3) // 1 = the last face on it is coplanar
   // Linear rgb per site, resolved once per distinct site
   const site_rgb = new Map<number, ArrayLike<number>>()
-  const site_color = coloring.mode === `uniform` ? () => coloring.color : coloring.site_color
+  const site_color = coloring.mode === `custom` ? () => coloring.color : coloring.site_color
 
   let offset = 0
   let edge_offset = 0

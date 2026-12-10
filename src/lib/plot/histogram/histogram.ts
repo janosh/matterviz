@@ -3,7 +3,7 @@
 // into typed arrays, so a million samples bin in a few milliseconds.
 
 import { zero_if_negligible } from '#lib/labels.ts'
-import type { Vec2 } from '#lib/math.ts'
+import { quantile_unordered, type Vec2 } from '#lib/math.ts'
 import type { FillPattern } from '#lib/plot/core/patterns.ts'
 import {
   accumulate_extent,
@@ -15,12 +15,9 @@ import type { AxisConfig, NumericColumn, ScaleType } from '#lib/plot/core/types.
 import { get_arcsinh_threshold, get_scale_type_name } from '#lib/plot/core/types.ts'
 import { plot_color } from '#lib/colors/index.ts'
 
-// One distribution to bin: `values` are the samples; everything else is legend/axis metadata.
-export interface HistogramSeries {
+// Legend/axis metadata shared by both series shapes
+interface HistogramSeriesMeta {
   id?: string | number // stable key for series reordering
-  values: NumericColumn // plain or typed array
-  // Per-sample weights aligned with `values` (default 1); non-finite ones drop their sample
-  weights?: NumericColumn
   label?: string
   // Bar fill; without one a lone series uses `bar.color`, several the cycled palette
   color?: string
@@ -34,8 +31,122 @@ export interface HistogramSeries {
   y_axis?: `y` | `y2`
 }
 
+// One distribution to bin from its samples
+export interface SampledHistogramSeries extends HistogramSeriesMeta {
+  values: NumericColumn // plain or typed array
+  // Per-sample weights aligned with `values` (default 1); non-finite ones drop their sample
+  weights?: NumericColumn
+}
+
+// A distribution binned elsewhere (NumPy, a database): `counts` between ascending `edges`, one
+// more edge than counts. Every pre-binned series of a plot shares its edges. A bin count
+// coarsens them by merging whole bins, so each count shown is exact.
+export interface PrebinnedHistogramSeries extends HistogramSeriesMeta {
+  edges: readonly number[]
+  counts: NumericColumn
+}
+
+export type HistogramSeries = SampledHistogramSeries | PrebinnedHistogramSeries
+
+// 2+ finite, strictly ascending bin edges
+const valid_edges = (edges: readonly number[]): boolean =>
+  edges.length > 1 &&
+  edges.every((edge, idx) => Number.isFinite(edge) && (idx === 0 || edge > edges[idx - 1]))
+
+// Pre-binned series as one sample per bin, its center weighted by its count, plus their shared
+// edges: binned on those edges or a coarsening of them (coarsen_edges), the centers reproduce
+// the counts exactly, so everything downstream (bars, marginals, CDF) takes one path. Sampled
+// series pass through with `fine_edges` null.
+export function sample_prebinned(series: readonly HistogramSeries[]): {
+  series: SampledHistogramSeries[]
+  fine_edges: readonly number[] | null
+} {
+  const sampled = series.filter((srs): srs is SampledHistogramSeries => !(`edges` in srs))
+  const prebinned = series.filter((srs) => `edges` in srs)
+  const [first] = prebinned
+  if (!first) return { series: sampled, fine_edges: null }
+  if (sampled.length) {
+    throw new Error(`Histogram can't mix pre-binned (edges + counts) and sampled series`)
+  }
+  const { edges } = first
+  if (!valid_edges(edges)) {
+    throw new Error(`pre-binned edges must be 2+ finite, strictly ascending numbers`)
+  }
+  // halves summed, as lo + hi overflows to ±Infinity near the float limit; bins narrow as
+  // adjacent floats can round their midpoint up onto the next edge, moving the count into the
+  // neighbor: such a bin samples at its left edge, which it always holds
+  const centers = Float64Array.from({ length: edges.length - 1 }, (_unused, idx) => {
+    const [lo, hi] = [edges[idx], edges[idx + 1]]
+    const mid = lo / 2 + hi / 2
+    return lo <= mid && mid < hi ? mid : lo
+  })
+  const from_counts = prebinned.map(({ edges: own_edges, counts, ...meta }) => {
+    // edges are in x's units, like explicit bins (compute_histogram_counts)
+    if (meta.x_axis === `x2`) throw new Error(`pre-binned series bin on the x axis only`)
+    if (
+      own_edges.length !== edges.length ||
+      own_edges.some((edge, idx) => edge !== edges[idx])
+    ) {
+      throw new Error(`pre-binned series must share their edges to share one set of bars`)
+    }
+    if (counts.length !== centers.length) {
+      throw new Error(
+        `pre-binned series need one count per bin: ${centers.length}, got ${counts.length}`,
+      )
+    }
+    return { ...meta, values: centers, weights: counts }
+  })
+  return { series: from_counts, fine_edges: edges }
+}
+
+// Divisors of a positive integer, ascending: the bin counts pre-binned series coarsen to exactly
+export function divisors(n_bins: number): number[] {
+  const [small, large]: number[][] = [[], []]
+  for (let div = 1; div * div <= n_bins; div++) {
+    if (n_bins % div) continue
+    small.push(div)
+    if (div * div !== n_bins) large.unshift(n_bins / div)
+  }
+  return [...small, ...large]
+}
+
+// The choice nearest `n_bins` (ties pick the smaller, i.e. coarser, count)
+const nearest_choice = (choices: readonly number[], n_bins: number): number =>
+  choices.reduce((best, choice) =>
+    Math.abs(choice - n_bins) < Math.abs(best - n_bins) ? choice : best,
+  )
+
+// Every step-th fine edge, merging whole fine bins into the divisor of the fine count nearest
+// `n_bins`
+export function coarsen_edges(fine_edges: readonly number[], n_bins: number): number[] {
+  if (!Number.isInteger(n_bins) || n_bins < 1) {
+    throw new Error(`coarsen_edges: n_bins must be a whole count >= 1, got ${n_bins}`)
+  }
+  const n_fine = fine_edges.length - 1
+  const n_coarse = nearest_choice(divisors(n_fine), n_bins)
+  const step = n_fine / n_coarse
+  return fine_edges.filter((_edge, idx) => idx % step === 0)
+}
+
+// A bin-count control's new `value` as an allowed count: the nearest one, except that a move
+// whose nearest is still `current` (a keystep on a log slider, a +-1 spinner click) goes on to
+// the next one in its direction instead of snapping back
+export const snap_bin_count = (
+  value: number,
+  current: number,
+  choices: readonly number[],
+): number => {
+  const nearest = nearest_choice(choices, value)
+  if (nearest !== current || value === current) return nearest
+  return choices[choices.indexOf(current) + Math.sign(value - current)] ?? current
+}
+
 // [min, max] range where either bound may be null (unset)
 type RangeLimit = [number | null, number | null]
+
+// A bin count spread uniformly over the axis' bin space, or explicit ascending bin edges
+// (numpy semantics: [e_i, e_i+1), the last bin also takes its upper edge)
+export type HistogramBins = number | readonly number[]
 
 // How bar heights are scaled: raw counts, fraction of in-domain samples, or probability density
 // (count / (total * bin width in data units), so the bars integrate to 1 even on log-spaced bins)
@@ -87,6 +198,46 @@ export function log_safe_range(axis: Pick<AxisConfig, `range` | `scale_type`>): 
   const drop_non_positive = (bound: number | null) =>
     typeof bound === `number` && bound <= 0 ? null : bound
   return [drop_non_positive(lower), drop_non_positive(upper)]
+}
+
+// NumPy's `'auto'` bin count (np.histogram_bin_edges(values, 'auto')): the narrower of
+// Freedman-Diaconis, floored at half the sqrt rule's width (so at most 2 sqrt(n) bins), and
+// Sturges, from the pooled columns in the axis' bin space (a log axis bins by decade), spread
+// over the pinned range where set, else the data's span (NumPy's `range=`). Samples outside the
+// range, non-finite or (on log) non-positive ones are left out; weights are ignored, as in
+// NumPy. One bin without spread. Unlike NumPy, capped at MAX_AUTO_BINS: a range pinned far
+// wider than the data would otherwise ask for millions of bars. Only the count is NumPy's: the
+// bins spread over the plotted (padded, niced) domain, so edges differ.
+const MAX_AUTO_BINS = 10_000
+export function auto_bin_count(
+  columns: readonly NumericColumn[],
+  { scale_type = `linear`, range }: Pick<AxisConfig, `range` | `scale_type`> = {},
+): number {
+  const { fwd } = bin_transform(scale_type)
+  const [lower, upper] = log_safe_range({ range, scale_type })
+  const pooled: number[] = []
+  for (const values of columns) {
+    for (const val of values) {
+      if ((lower !== null && val < lower) || (upper !== null && val > upper)) continue
+      const pos = fwd(val)
+      if (Number.isFinite(pos)) pooled.push(pos)
+    }
+  }
+  let [min, max] = [Infinity, -Infinity]
+  for (const pos of pooled) {
+    if (pos < min) min = pos
+    if (pos > max) max = pos
+  }
+  const span = max - min
+  if (!(span > 0)) return 1
+  const n_samples = pooled.length
+  const iqr = quantile_unordered(pooled, 0.75) - quantile_unordered(pooled, 0.25)
+  const freedman_diaconis = (2 * iqr) / Math.cbrt(n_samples)
+  const sqrt_rule = span / Math.sqrt(n_samples)
+  const sturges = span / (Math.log2(n_samples) + 1)
+  const width = Math.min(Math.max(freedman_diaconis, sqrt_rule / 2), sturges)
+  const [first, last] = [lower === null ? min : fwd(lower), upper === null ? max : fwd(upper)]
+  return Math.min(Math.ceil((last - first) / width), MAX_AUTO_BINS)
 }
 
 // A bin count is an ALLOCATION (edges, counts, one <rect> each): 5e7 bins is a 400 MB
@@ -152,21 +303,20 @@ function bin_geometry(
   return { lo: lower, hi: upper, edges, degenerate: false, is_linear, fwd, pos_lo, scale }
 }
 
-// Count `values` into `n_bins` uniform bins over `domain` (either order) in the scale's bin
-// space. Values outside the domain and non-finite values are dropped; the upper bound lands in
-// the last bin (numpy convention). On a log scale the domain is clamped to positive values. A
-// collapsed domain yields one bin holding every sample equal to it. Returns `n_bins + 1` edges.
+// Count `values` into `bins`: explicit edges (`domain` and `scale_type` unused), or that many
+// uniform bins over `domain` (either order) in the scale's bin space. Values outside the domain
+// and non-finite values are dropped; the upper bound lands in the last bin (numpy convention).
+// On a log scale the domain is clamped to positive values. A collapsed domain yields one bin
+// holding every sample equal to it. Returns one more edge than bins.
 export function bin_values(
   values: ArrayLike<number>,
   domain: Vec2,
-  n_bins: number,
+  bins: HistogramBins,
   scale_type: ScaleType = `linear`,
   // Per-value weights, index-aligned with `values`; without them each value counts as 1.
   // Weighted totals are fractional, hence a Float64Array rather than the Uint32Array.
   weights?: ArrayLike<number>,
 ): { edges: Float64Array; counts: Uint32Array | Float64Array } {
-  const geometry = bin_geometry(domain, n_bins, scale_type)
-  const { lo: lower, hi: upper, edges, degenerate, is_linear, fwd, pos_lo, scale } = geometry
   const n_values = values.length
   // A short array yields `undefined` weights, and one of those turns the whole Float64Array
   // into NaN. Individual non-finite weights drop in the loops below, like non-finite VALUES.
@@ -175,6 +325,9 @@ export function bin_values(
       `bin_values got ${weights.length} weights for ${n_values} values; they must match one-to-one`,
     )
   }
+  if (typeof bins !== `number`) return bin_by_edges(values, bins, weights)
+  const geometry = bin_geometry(domain, bins, scale_type)
+  const { lo: lower, hi: upper, edges, degenerate, is_linear, fwd, pos_lo, scale } = geometry
   if (degenerate) {
     let count = 0
     for (let idx = 0; idx < n_values; idx++) {
@@ -200,6 +353,37 @@ export function bin_values(
     else if (val < edges[bin_idx] && bin_idx > 0) bin_idx--
     if (!weights) counts[bin_idx] += 1
     else if (Number.isFinite(weights[idx])) counts[bin_idx] += weights[idx]
+  }
+  return { edges, counts }
+}
+
+// Counts over explicit edges, each value's bin found by binary search
+function bin_by_edges(
+  values: ArrayLike<number>,
+  bin_edges: readonly number[],
+  weights?: ArrayLike<number>,
+): { edges: Float64Array; counts: Uint32Array | Float64Array } {
+  const edges = Float64Array.from(bin_edges)
+  const last_bin = edges.length - 2
+  if (last_bin >= MAX_BINS || !valid_edges(bin_edges)) {
+    throw new Error(
+      `bin_values: edges must be 2 to ${MAX_BINS + 1} finite, strictly ascending numbers, got [${bin_edges.join(`, `)}]`,
+    )
+  }
+  const [lower, upper] = [edges[0], edges[last_bin + 1]]
+  const counts = weights ? new Float64Array(last_bin + 1) : new Uint32Array(last_bin + 1)
+  for (let idx = 0; idx < values.length; idx++) {
+    const val = values[idx]
+    if (!(val >= lower && val <= upper)) continue // also drops NaN
+    // the last edge <= val, capped at the last bin, which takes `upper` too
+    let [low, high] = [0, last_bin]
+    while (low < high) {
+      const mid = (low + high + 1) >> 1
+      if (edges[mid] <= val) low = mid
+      else high = mid - 1
+    }
+    if (!weights) counts[low] += 1
+    else if (Number.isFinite(weights[idx])) counts[low] += weights[idx]
   }
   return { edges, counts }
 }
@@ -247,16 +431,20 @@ interface HistogramBinConfig {
   x2_domain: Vec2
   x_scale_type?: ScaleType
   x2_scale_type?: ScaleType
-  bins: number
+  bins: HistogramBins
 }
 
 // Raw counts depend only on samples and the bin geometry, not normalization or styling.
 export function compute_histogram_counts(
-  entries: readonly { series_data: HistogramSeries; series_idx: number }[],
+  entries: readonly { series_data: SampledHistogramSeries; series_idx: number }[],
   config: HistogramBinConfig,
 ) {
   return entries.map(({ series_data, series_idx }) => {
     const use_x2 = series_data.x_axis === `x2`
+    // edges are in x's units: an x2 series bins a different quantity
+    if (use_x2 && typeof config.bins !== `number`) {
+      throw new Error(`explicit bin edges bin x-axis series only; give x2 series a bin count`)
+    }
     const { edges, counts } = bin_values(
       series_data.values,
       use_x2 ? config.x2_domain : config.x_domain,

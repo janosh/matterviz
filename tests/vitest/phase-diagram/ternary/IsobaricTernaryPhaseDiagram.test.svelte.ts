@@ -230,7 +230,9 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
     await vi.waitFor(() => expect(temp_input().value).toBe(`413`)) // +1% of the 1200 K span
   })
 
-  test(`a sweep over other entries is dropped at once; an invalid model clears the diagram`, async () => {
+  // Notebook widgets stream every entries update as a new array: the last sweep stays mounted
+  // (dimmed) while the next runs (was unmounted for a spinner, flashing the map and prism)
+  test(`new entries keep the last sweep mounted until theirs lands; an invalid model clears the diagram`, async () => {
     const state = $state<{ entries: PhaseData[]; diagram: TernaryPhaseDiagram | null }>({
       entries: toy_entries,
       diagram: null,
@@ -238,13 +240,35 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
     const options = { elements: toy_elements }
     mount_it(IsobaricTernaryPhaseDiagram, bind_props({ options }, state))
     await wait_for_events()
-    state.entries = [...toy_entries] // same data, new identity: old phase indices are void
-    flushSync()
-    expect(document.querySelectorAll(`.phase-event-list li`)).toHaveLength(0)
-    expect(
-      doc_query(`.side-panel.computing .spinner[role="status"]`).textContent?.trim(),
-    ).toBe(`Sweeping temperatures…`)
-    await wait_for_events()
+    const map_canvas = doc_query(`.phase-stability-map canvas`)
+    const side_panel = () => doc_query(`.side-panel`)
+    const extra_phase = make_phase({ Li: 2, Na: 1 }, 0.1, { entry_id: `A2B` })
+    // same phases in a new array stay interactive; an added phase makes the stale views inert
+    for (const [next_entries, inert] of [
+      [[...toy_entries], false],
+      [[...toy_entries, extra_phase], true],
+    ] satisfies [PhaseData[], boolean][]) {
+      state.entries = next_entries
+      flushSync()
+      expect(doc_query(`.phase-stability-map canvas`)).toBe(map_canvas)
+      expect(document.querySelectorAll(`.phase-event-list li`)).toHaveLength(3)
+      expect(document.body.textContent).not.toContain(`Sweeping temperatures`)
+      expect([
+        side_panel().classList.contains(`stale`),
+        side_panel().hasAttribute(`inert`),
+      ]).toEqual([true, inert])
+      // the live 2D section stays hoverable; its tooltip only lists stability windows the
+      // stale sweep holds for the same phase (they belonged to another phase)
+      move_to([1, 0])
+      expect(doc_query(`.ternary-tooltip`).textContent?.includes(`Stable:`)).toBe(!inert)
+      await vi.waitFor(() => expect(side_panel().classList.contains(`stale`)).toBe(false))
+      expect([
+        side_panel().hasAttribute(`inert`),
+        doc_query(`.phase-stability-map canvas`),
+      ]).toEqual([false, map_canvas])
+      // the 3 synthetic elemental references join every entry set
+      expect(state.diagram?.phases).toHaveLength(next_entries.length + 3)
+    }
     state.entries = [...toy_entries, { composition: { Rb: 1 }, energy: 0 }]
     flushSync()
     expect(doc_query(`.error`).textContent).toContain(`outside the Li-Na-K system`)
@@ -343,7 +367,9 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
     doc_query(`.ternary-section canvas`)
     unmount_all()
     mount_diagram({ entries: [] })
-    expect(doc_query(`.empty-state[role="status"]`).textContent).toMatch(/Drop a JSON file/)
+    expect(doc_query(`.empty-state[role="status"]`).textContent).toMatch(
+      /^Drop a convex hull entries file/,
+    )
   })
 
   test(`a composition click pins it; the pin itself or Escape removes it, as does a new dataset`, () => {

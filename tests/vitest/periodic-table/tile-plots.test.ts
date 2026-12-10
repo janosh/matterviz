@@ -515,3 +515,5 @@ describe(`tile_plot_marks`, () => {
       )
   })
 })
+
+// the Python package validates tile_props and tile plot bins against hand-kept copies

@@ -759,6 +759,29 @@ describe(`normalize_band_structure`, () => {
     expect(result?.branches).toEqual([make_branch(0, 2, `GAMMA-X`), make_branch(3, 5, `W-L`)])
   })
 
+  // phonopy paths `Γ X | X' Γ`: labels_dict keeps one X, so X' and the closing Γ took their
+  // labels only from branch names, and the X|X' jump counted toward the distance (unlabelled
+  // breaks too)
+  it.each([
+    [`labelled`, [`GAMMA-X`, `X-GAMMA`], [`GAMMA`, null, `X`, `X`, null, `GAMMA`]],
+    [`unlabelled`, [`?-?`, `?-?`], [null, null, null, null, null, null]],
+  ])(`phonopy branches mark %s path breaks`, (_kind, names, labels) => {
+    // oxfmt-ignore
+    const qpoints = [[0, 0, 0], [0.25, 0, 0], [0.5, 0, 0], [0.5, 0.5, 0], [0.25, 0.25, 0], [0, 0, 0]]
+    const result = normalize_band_structure(
+      pmg({
+        qpoints,
+        bands: [[0, 1, 2, 3, 4, 5]],
+        labels_dict: names[0] === `?-?` ? {} : { GAMMA: [0, 0, 0], X: [0.5, 0, 0] },
+        branches: [make_branch(0, 2, names[0]), make_branch(3, 5, names[1])],
+      }),
+    )
+    expect(result?.qpoints.map(({ label }) => label)).toEqual(labels)
+    const diag = Math.hypot(0.25, 0.25)
+    const expected = [0, 0.25, 0.5, 0.5, 0.5 + diag, 0.5 + 2 * diag]
+    result?.distance.forEach((val, idx) => expect(val).toBeCloseTo(expected[idx], 12))
+  })
+
   // pymatgen and phonopy put a fixed point count in each segment, so in an anisotropic cell
   // every step of a long segment is many times the median. A 5x-median jump heuristic used to
   // flag all of them, giving Γ-Z zero width (audit repro: total path 1.07 vs pymatgen's 4.84).

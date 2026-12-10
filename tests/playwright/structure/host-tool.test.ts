@@ -179,7 +179,7 @@ test(`caller camera updates during a host view take precedence over its saved vi
 })
 
 const export_prediction_btn = (page: Page) =>
-  page.getByTitle(`Download Export prediction`, { exact: true })
+  page.getByRole(`button`, { name: `Download Export prediction`, exact: true })
 
 // Click a download button and resolve with the download it triggers
 const click_download = async (button: Locator): Promise<Download> => {
@@ -218,7 +218,9 @@ test(`exports reproducible predictions separately from the original structure`, 
   expect(data.input.sites[0].properties.charge).toBeUndefined()
   expect(data.volumes[0]).toMatchObject({ id: `density`, dims: [12, 12, 12] })
   expect(data.volumes[0].values).toHaveLength(12 ** 3)
-  const original_file = await click_download(page.getByTitle(`Download JSON`, { exact: true }))
+  const original_file = await click_download(
+    page.getByRole(`button`, { name: `Download JSON`, exact: true }),
+  )
   expect(original_file.suggestedFilename()).toBe(`host-result.json`)
   const original = await read_download(original_file)
   expect(original.sites).toEqual(data.input.sites)

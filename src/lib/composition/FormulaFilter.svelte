@@ -233,9 +233,9 @@
   }
 
   function handle_document_click(event: MouseEvent): void {
-    const { target } = event
-    // only clicks outside the filter close its dropdowns
-    if (!(target instanceof Node) || wrapper?.contains(target) !== false) return
+    // only clicks outside the filter close its dropdowns. composedPath, not target: in a
+    // shadow root (notebook widget) a document listener sees the host as the target
+    if (!wrapper || event.composedPath().includes(wrapper)) return
     if (examples_open) close_examples()
     if (history_open) close_history()
   }

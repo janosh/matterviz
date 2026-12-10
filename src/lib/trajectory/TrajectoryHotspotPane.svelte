@@ -630,7 +630,6 @@
       align-self: end;
     }
     :is(select, input:not([type='checkbox'])) {
-      box-sizing: border-box;
       width: 100%;
       min-width: 0;
       max-width: 100%;
@@ -644,7 +643,7 @@
   .thermal-legend {
     display: grid;
     gap: 0.25em;
-    font-size: 0.8em;
+    font-size: 0.85em;
     line-height: 1.3;
     .ramp {
       height: 0.7em;

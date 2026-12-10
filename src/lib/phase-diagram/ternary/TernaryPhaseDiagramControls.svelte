@@ -182,25 +182,30 @@
       {@render toggle_group(MODES, free_energy_mode, (mode) => (free_energy_mode = mode))}
     </div>
     {#if t_range}
-      <!-- Both bounds share a row: as separate rows they spent two lines on two short numbers -->
+      <!-- Both bounds share one cell across the value tracks: as direct grid items the second
+        bound wrapped onto its own line under the label -->
       <div class="setting" {@attach tooltip({ content: `Temperature range of the sweep` })}>
         <span class="control-label">T range (K)</span>
-        {#each [0, 1] as end (end)}
-          {#if end}<span>–</span>{/if}
-          <input
-            type="number"
-            step="50"
-            aria-label={`${end ? `Highest` : `Lowest`} temperature of the sweep (K)`}
-            value={t_range[end]}
-            onchange={(evt) => {
-              const value = evt.currentTarget.valueAsNumber
-              const next: Vec2 = end ? [t_range?.[0] ?? 0, value] : [value, t_range?.[1] ?? 0]
-              if (Number.isFinite(value) && next[0] < next[1]) t_range = next
-              // Rejected input: the bound value is unchanged, so restore the field by hand
-              else evt.currentTarget.value = String(t_range?.[end] ?? ``)
-            }}
-          />
-        {/each}
+        <div class="t-range">
+          {#each [0, 1] as end (end)}
+            {#if end}<span>–</span>{/if}
+            <input
+              type="number"
+              step="50"
+              aria-label={`${end ? `Highest` : `Lowest`} temperature of the sweep (K)`}
+              value={t_range[end]}
+              onchange={(evt) => {
+                const value = evt.currentTarget.valueAsNumber
+                const next: Vec2 = end
+                  ? [t_range?.[0] ?? 0, value]
+                  : [value, t_range?.[1] ?? 0]
+                if (Number.isFinite(value) && next[0] < next[1]) t_range = next
+                // Rejected input: the bound value is unchanged, so restore the field by hand
+                else evt.currentTarget.value = String(t_range?.[end] ?? ``)
+              }}
+            />
+          {/each}
+        </div>
       </div>
     {/if}
     <NumberRangeInput
@@ -280,28 +285,24 @@
     max-width: 340px;
     --ctrl-label-w: 8.5em;
     --ctrl-value-w: 5.5em;
-  }
-  .setting {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    grid-column: 1 / -1;
+    /* checkbox columns wide enough for labels like Unstable phases, which 8.5em truncated */
+    --settings-pack-min: 10.5em;
   }
   .control-label {
     font-weight: 500;
-    min-width: var(--ctrl-label-w);
+  }
+  .t-range {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
   .toggle-group {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
   }
-  .toggle-btn {
-    border: 1px solid var(--border-color, rgba(0, 0, 0, 0.2));
-    padding: 1px 6px;
-    &.active {
-      background: light-dark(rgba(25, 118, 210, 0.15), rgba(100, 180, 255, 0.2));
-    }
+  .toggle-btn.active {
+    background: light-dark(rgba(25, 118, 210, 0.15), rgba(100, 180, 255, 0.2));
   }
   .model-summary {
     grid-column: 1 / -1;

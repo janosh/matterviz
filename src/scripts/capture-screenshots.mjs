@@ -140,7 +140,7 @@ const capture_readme = async (browser) => {
     // transparent: viewers keep an opaque tile (their themed bg, #26272b composited on the
     // dark page, is translucent)
     const transparent_css = `html, body, main { background: transparent !important }
-      div.structure { --struct-bg: #26272b !important }
+      div.structure { --scene-bg: #26272b !important }
       main h3 { visibility: hidden !important }`
     await page.addStyleTag({
       content: [

@@ -16,7 +16,7 @@
     on_sites_hover,
     on_click,
     ...rest
-  }: HTMLAttributes<HTMLTableElement> & {
+  }: HTMLAttributes<HTMLDivElement> & {
     // Occupied Wyckoff orbits (letter, element, site indices) to list as table rows.
     wyckoff_positions: WyckoffPos[]
     db_positions?: MoyoWyckoffPosition[]
@@ -85,83 +85,86 @@
 </script>
 
 {#if rows.length > 0 || unoccupied_rows.length > 0}
-  <table
-    bind:this={table_node}
-    {...rest}
-    class={[`wyckoff-table`, rest.class]}
-    style:--hover-color={HIGHLIGHT.select}
-  >
-    <thead>
-      <tr>
-        {#each [[`Wyckoff`, `Wyckoff position: Multiplicity + Letter`], [`Element`, `Chemical element symbol`], [`Fractional Coords`, `Fractional coordinates within the unit cell`], ...(has_ita_coords ? [[`ITA Coords`, `Representative coordinates from the International Tables: x/y/z mark free parameters, fractions mark symmetry-fixed coordinates`]] : []), ...(has_site_symmetry ? [[`Site Symm.`, `Site symmetry: point group of operations leaving the site invariant`]] : [])] as [col, title] (col)}
-          <th {title}>{col}</th>
+  <!-- the wrapper scrolls sideways in narrow hosts; the table fills it when it fits -->
+  <div {...rest} class={[`wyckoff-table`, rest.class]}>
+    <table bind:this={table_node} style:--hover-color={HIGHLIGHT.select}>
+      <thead>
+        <tr>
+          {#each [[`Wyckoff`, `Wyckoff position: Multiplicity + Letter`], [`Element`, `Chemical element symbol`], [`Fractional Coords`, `Fractional coordinates within the unit cell`], ...(has_ita_coords ? [[`ITA Coords`, `Representative coordinates from the International Tables: x/y/z mark free parameters, fractions mark symmetry-fixed coordinates`]] : []), ...(has_site_symmetry ? [[`Site Symm.`, `Site symmetry: point group of operations leaving the site invariant`]] : [])] as [col, title] (col)}
+            <th {title}>{col}</th>
+          {/each}
+        </tr>
+      </thead>
+      <tbody>
+        {#each rows as wyckoff_pos, row_idx (get_row_key(wyckoff_pos, row_idx))}
+          {@const { wyckoff, elem, abc, site_indices } = wyckoff_pos}
+          {@const row_key = get_row_key(wyckoff_pos, row_idx)}
+          {@const is_selected = selected_key === row_key}
+          <tr
+            class={['wyckoff-row', { selected: is_selected }]}
+            tabindex="0"
+            onmouseenter={() => hover_row(site_indices)}
+            onmouseleave={() => hover_row(null)}
+            onclick={() => select_row(row_key, wyckoff_pos)}
+            onkeydown={(event) => {
+              if ([`Enter`, ` `].includes(event.key)) {
+                event.preventDefault()
+                select_row(row_key, wyckoff_pos)
+              }
+            }}
+          >
+            <td>{wyckoff}</td>
+            <td>
+              <span
+                style:background-color={palette.colors[elem]}
+                style:color={contrast_text_color({
+                  bg_color: palette.colors[elem],
+                  backdrop: backdrop.current,
+                })}
+                style="display: inline-block; padding: 0 4pt; border-radius: 3pt; line-height: 1.25"
+              >
+                {elem}
+              </span>
+            </td>
+            <td>({abc.map(format_fractional).join(`, `)})</td>
+            {#if has_ita_coords}
+              <td>{wyckoff_pos.coordinates ? `(${wyckoff_pos.coordinates})` : ``}</td>
+            {/if}
+            {#if has_site_symmetry}
+              <td>{wyckoff_pos.site_symmetry ?? ``}</td>
+            {/if}
+          </tr>
         {/each}
-      </tr>
-    </thead>
-    <tbody>
-      {#each rows as wyckoff_pos, row_idx (get_row_key(wyckoff_pos, row_idx))}
-        {@const { wyckoff, elem, abc, site_indices } = wyckoff_pos}
-        {@const row_key = get_row_key(wyckoff_pos, row_idx)}
-        {@const is_selected = selected_key === row_key}
-        <tr
-          class={['wyckoff-row', { selected: is_selected }]}
-          tabindex="0"
-          onmouseenter={() => hover_row(site_indices)}
-          onmouseleave={() => hover_row(null)}
-          onclick={() => select_row(row_key, wyckoff_pos)}
-          onkeydown={(event) => {
-            if ([`Enter`, ` `].includes(event.key)) {
-              event.preventDefault()
-              select_row(row_key, wyckoff_pos)
-            }
-          }}
-        >
-          <td>{wyckoff}</td>
-          <td>
-            <span
-              style:background-color={palette.colors[elem]}
-              style:color={contrast_text_color({
-                bg_color: palette.colors[elem],
-                backdrop: backdrop.current,
-              })}
-              style="display: inline-block; padding: 0 4pt; border-radius: 3pt; line-height: 1.25"
-            >
-              {elem}
-            </span>
-          </td>
-          <td>({abc.map(format_fractional).join(`, `)})</td>
-          {#if has_ita_coords}
-            <td>{wyckoff_pos.coordinates ? `(${wyckoff_pos.coordinates})` : ``}</td>
-          {/if}
-          {#if has_site_symmetry}
-            <td>{wyckoff_pos.site_symmetry ?? ``}</td>
-          {/if}
-        </tr>
-      {/each}
-      {#each unoccupied_rows as db_pos (db_pos.letter)}
-        <tr style="opacity: 0.5" title="Wyckoff position not occupied in this structure">
-          <td>{db_pos.multiplicity}{db_pos.letter}</td>
-          <td>&mdash;</td>
-          <td>&mdash;</td>
-          {#if has_ita_coords}
-            <td>({db_pos.coordinates})</td>
-          {/if}
-          {#if has_site_symmetry}
-            <td>{db_pos.site_symmetry}</td>
-          {/if}
-        </tr>
-      {/each}
-    </tbody>
-  </table>
+        {#each unoccupied_rows as db_pos (db_pos.letter)}
+          <tr style="opacity: 0.5" title="Wyckoff position not occupied in this structure">
+            <td>{db_pos.multiplicity}{db_pos.letter}</td>
+            <td>&mdash;</td>
+            <td>&mdash;</td>
+            {#if has_ita_coords}
+              <td>({db_pos.coordinates})</td>
+            {/if}
+            {#if has_site_symmetry}
+              <td>{db_pos.site_symmetry}</td>
+            {/if}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
 {/if}
 
 <style>
   .wyckoff-table {
-    display: block; /* lets the table scroll sideways in narrow hosts instead of widening them */
     max-width: 100%;
     overflow-x: auto;
     margin-top: 0.5em;
-    border-collapse: collapse;
+    /* a real table again (app.css blocks every table so it can scroll; the wrapper does that
+       here), so its rows stretch across the pane instead of hugging their content */
+    table {
+      display: table;
+      width: 100%;
+      border-collapse: collapse;
+    }
   }
   /* no vertical rules between columns (app.css), so the padding keeps them apart */
   .wyckoff-table :is(th, td) {

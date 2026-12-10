@@ -1,4 +1,5 @@
-import { materialize_frame_result } from '#lib/trajectory/frame.ts'
+import { materialize_frame, materialize_frame_result } from '#lib/trajectory/frame.ts'
+import type { NumericFrame } from '#lib/trajectory/frame.ts'
 // open_trajectory: one entry point, one loading policy. The indexing threshold, progressive
 // plot rows, progress/abort, JSON run metadata and HDF5 handle lifetime. The per-format
 // parser behaviour (and the fixture table over every sample file) lives in parsers.test.ts.
@@ -205,6 +206,39 @@ describe(`JSON runs`, () => {
     expect(run.frame_count).toBe(1)
     expect(run.provenance).toEqual({ filename: `mem.json`, format: `json` })
     expect(run.warnings).toEqual([expect.stringMatching(/^Singular JSON lattice/)])
+  })
+
+  // per-atom forces in frame metadata move to the sites, and force_max/force_norm are
+  // recorded as the file parsers do; a given value wins
+  it(`moves frame metadata forces to the sites with force stats`, () => {
+    const frame = (metadata: Record<string, unknown>) => ({
+      ...he_frame(0, 0, -1),
+      structure: {
+        sites: [0, 1].map((x_coord) => he_frame(0, x_coord, 0).structure.sites[0]),
+      },
+      metadata,
+    })
+    const forces = [
+      [3, 4, 0],
+      [0, 0, 0],
+    ]
+    const input = frame({ forces, force_max: 9 })
+    const run = trajectory_from_json([input, frame({ force: forces }), frame({ force: [1] })])
+    const frames = [0, 1, 2].map((idx) =>
+      materialize_frame(run.read_frame(idx) as NumericFrame),
+    )
+    expect(frames[0].metadata).toEqual({ force_max: 9, force_norm: Math.sqrt(12.5) })
+    expect(frames[1].metadata).toEqual({ force_max: 5, force_norm: Math.sqrt(12.5) })
+    expect(frames[0].structure.sites.map((site) => site.properties.force)).toEqual(forces)
+    expect(input.metadata).toEqual({ forces, force_max: 9 }) // the input is not mutated
+    // unusable forces stay in metadata with a warning
+    expect(frames[2].metadata).toEqual({ force: [1] })
+    expect(run.warnings).toEqual([
+      `Ignoring trajectory frame 3 force: expected 2 finite 3-vectors, got 1`,
+    ])
+    expect(() => trajectory_from_json([frame({ force: forces, forces })])).toThrow(
+      `trajectory frame 1 metadata has both 'force' and 'forces', keep one`,
+    )
   })
 
   // oxfmt-ignore

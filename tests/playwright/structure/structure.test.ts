@@ -834,7 +834,8 @@ test.describe(`Export and edit controls`, () => {
       { title_selector: `PNG`, extension: `.png` },
     ]
     for (const { title_selector, extension } of export_cases) {
-      const export_btn = export_pane.locator(`button[title*="${title_selector}"]`)
+      // by name: the hover tooltip strips a title while the pointer rests on its button
+      const export_btn = export_pane.getByRole(`button`, { name: title_selector })
       await expect(export_btn).toBeVisible()
       // Cap each wait: a hung GPU toBlob used to burn the whole 90s test budget on PNG.
       const [download] = await Promise.all([
@@ -895,6 +896,23 @@ test.describe(`Show Buttons Tests`, () => {
       } else await expect(info_toggle).toBeHidden()
     })
   }
+})
+
+test(`info pane's Wyckoff table fills the pane's width`, async ({ page }) => {
+  await goto_structure_test(page, always_controls_url)
+  // wider than the table's columns need, so a table sized to its content would fall short
+  await page.addStyleTag({
+    content: `.structure-info-pane { width: 600px !important; max-width: none !important; }`,
+  })
+  await page.locator(`.structure-info-toggle`).click()
+  const details = page.locator(`.structure-info-pane details.wyckoff`)
+  // a row, not the <table>: a display:block table box spans the pane while its rows hug content
+  const table = details.locator(`thead tr`)
+  await expect(table).toBeVisible({ timeout: 15_000 })
+  const [details_box, table_box] = await Promise.all(
+    [details, table].map((el) => el.boundingBox()),
+  )
+  expect(table_box?.width).toBeCloseTo(details_box?.width ?? 0, 0)
 })
 
 test(`should trigger on_file_load event when structure is loaded from a source URL`, async ({

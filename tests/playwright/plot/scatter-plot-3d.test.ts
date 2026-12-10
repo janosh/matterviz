@@ -421,7 +421,10 @@ test.describe(`ScatterPlot3D Projections`, { tag: `@webgl` }, () => {
     const canvas = await wait_for_3d_canvas(page, CONTAINER_SELECTOR)
     await wait_for_canvas_rendered(canvas)
     const pane = await open_controls_pane(page)
-    const reset_button = pane.locator(`button[title="Reset projections to defaults"]`)
+    const reset_button = pane.getByRole(`button`, {
+      name: `Reset projections to defaults`,
+      exact: true,
+    })
 
     for (const [label, default_val, min, test_val] of [
       [`Opacity`, `0.3`, `0`, `0.7`],

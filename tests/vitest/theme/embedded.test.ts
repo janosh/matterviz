@@ -1,14 +1,6 @@
 // @vitest-environment happy-dom
-import type * as colors from '#lib/colors/index.ts'
 import { detect_parent_theme, watch_theme } from '#lib/theme/embedded.ts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
-
-// Isolate watcher behavior from palette data and theme registration side effects, keeping
-// the real color parsers so an unparsable host colour fails as it would in a browser
-vi.mock(`#lib/colors/index.ts`, async (import_original) => {
-  const { is_concrete_color, perceived_brightness } = await import_original<typeof colors>()
-  return { is_concrete_color, perceived_brightness }
-})
 
 const observers: FakeMutationObserver[] = []
 const observed_targets: Node[] = []
@@ -54,7 +46,8 @@ afterEach(() => {
   document.body.removeAttribute(`style`)
   document.documentElement.removeAttribute(`style`)
   delete document.documentElement.dataset.theme
-  globalThis.jupyterlab = undefined
+  delete document.body.dataset.jpThemeLight
+  delete document.body.dataset.jpThemeName
 })
 
 const make_shadow_element = (): { host: HTMLElement; inner: HTMLElement } => {
@@ -141,27 +134,18 @@ describe(`detect_parent_theme`, () => {
     [`<html data-theme>`, () => (document.documentElement.dataset.theme = `dark`)],
     [`<body class>`, () => document.body.classList.add(`vscode-dark`)],
     [
-      `JupyterLab shell dataset`,
+      // what Lab >= 4.3's themes plugin writes on a theme change
+      `JupyterLab >= 4.3 <body>`,
       () => {
-        globalThis.jupyterlab = {
-          application: { shell: { dataset: { theme: `JupyterLab Dark` } } },
-        }
+        document.body.dataset.jpThemeLight = `false`
+        document.body.dataset.jpThemeName = `JupyterLab Dark`
+        document.body.style.colorScheme = `dark`
       },
     ],
-    [
-      `JupyterLab layout colour`,
-      () => document.documentElement.style.setProperty(`--jp-layout-color0`, `#000`),
-    ],
+    [`JupyterLab < 4.3 <body>`, () => (document.body.dataset.jpThemeLight = `false`)],
   ])(`%s overrides a light system preference`, (_label, apply_host_signal) => {
     prefers_dark = false
     apply_host_signal()
-    expect(detect_parent_theme()).toBe(`dark`)
-  })
-
-  // perceived_brightness threw "Invalid color" on it, so detection itself crashed
-  test(`an unparsable JupyterLab layout colour defers to the system preference`, () => {
-    prefers_dark = true
-    document.documentElement.style.setProperty(`--jp-layout-color0`, `not-a-color`)
     expect(detect_parent_theme()).toBe(`dark`)
   })
 

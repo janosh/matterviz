@@ -39,7 +39,9 @@ describe(`spacegroup_to_crystal_sys / spacegroup_to_lattice_system`, () => {
 
   // oxfmt-ignore
   test.each([
-    0, -1, 231, 1000, 62.5, `invalid`, `P999`, ``, `0`, `231`, `-1`, `231:R`,
+    0, -1, 231, 1000, 62.5, `invalid`, `P999`, ``, `0`, `231`, `-1`, `231:R`, `62.5`, `62x`,
+    // Hall symbols, whose spaced digits are separate axes, not the screw axes P4_2, P3_2, P6_2
+    `P 4 2`, `P 3 2`, `P 6 2`, `P4 2`, `P4_22`,
     // Prototype members: a plain-object lookup inherits Object.prototype, so these passed
     // the `!== undefined` test and came back as a function or object where the signature
     // promises `number | null`, then slipped past `num == null` checks downstream.
@@ -67,6 +69,16 @@ test.each([
   [`P 42 21 2`, 94],
   [`P 4 21 2`, 90],
   [`P 21 21 21`, 19],
+  [`P4_2`, 77],
+  [`P 42`, 77],
+  [`P 4 2 2`, 89],
+  [`P 6 2 2`, 177],
+  [`P 4_2 2 2`, 93],
+  // setting suffixes: hexagonal/rhombohedral axes, origin choice
+  [`R-3m:H`, 166],
+  [`R3c:R`, 161],
+  [`Fd-3m:2`, 227],
+  [`P 4/n :1`, 85],
 ])(`normalize_spacegroup parses %j as %i`, (input, expected) => {
   expect(spg.normalize_spacegroup(input)).toBe(expected)
 })
@@ -150,6 +162,8 @@ describe(`spacegroup_sunburst_data`, () => {
     expect(data.map((node) => node.id)).toEqual([`triclinic`, `hexagonal`, `cubic`])
     const cubic = data[2]
     expect(cubic.color).toBe(spg.CRYSTAL_SYSTEM_COLORS.cubic)
+    // crystal systems never fold into Other: bucketing picks space groups
+    expect(data.every((node) => node.keep)).toBe(true)
     // 3x 225 (number) + 1x 'Fm-3m' (symbol) accumulate into the same leaf
     expect(cubic.children).toEqual([
       {
@@ -180,6 +194,33 @@ describe(`spacegroup_sunburst_data`, () => {
       expect.stringMatching(/skipped 3 invalid spacegroup/),
     )
     warn.mockRestore()
+  })
+
+  // count_spacegroups names each unparsable spelling once, however often it occurs
+  test(`count_spacegroups merges spellings and lists invalid ones once`, () => {
+    expect(spg.count_spacegroups([225, `Fm-3m`, `x`, `x`, 0, `62.0`])).toEqual({
+      counts: new Map([
+        [225, 2],
+        [62, 1],
+      ]),
+      invalid: new Set([`x`, 0]),
+    })
+    // zero counts add nothing, but an unparsable key is still named
+    expect(spg.count_spacegroups({ 225: 0, nope: 0 })).toEqual({
+      counts: new Map(),
+      invalid: new Set([`nope`]),
+    })
+  })
+
+  test(`takes pre-counted { space_group: count } data or counts per number`, () => {
+    expect(spg.spacegroup_sunburst_data(new Map([[225, 3]]))).toEqual(
+      spg.spacegroup_sunburst_data({ 'Fm-3m': 3 }),
+    )
+    const data = spg.spacegroup_sunburst_data({ 225: 3, 'Fm-3m': 2, '1.0': 4, 62: 0 })
+    expect(data.map(({ id, children }) => [id, children?.map(({ value }) => value)])).toEqual([
+      [`triclinic`, [4]],
+      [`cubic`, [5]],
+    ])
   })
 
   test(`returns empty array for empty input`, () => {

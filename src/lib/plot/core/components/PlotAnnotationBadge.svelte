@@ -43,7 +43,7 @@
     white-space: pre-line;
     padding: 3pt 6pt;
     border-radius: 4pt;
-    background: color-mix(in srgb, var(--plot-legend-bg-color, Canvas) 85%, transparent);
+    background: var(--plot-annotation-bg, var(--chip-bg));
     font-size: var(--plot-annotation-font-size, 0.9em);
   }
 </style>

@@ -126,6 +126,8 @@ export type ScatterPlotOptions = PlotElementOptions &
     | 'size_scale'
     | 'color_bar'
     | 'density_contours'
+    | 'point_density'
+    | 'parity'
     | 'size_legend'
     | 'label_placement_config'
     | 'hover_config'

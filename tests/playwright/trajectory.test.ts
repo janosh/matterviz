@@ -49,7 +49,26 @@ test(`homepage keeps the compressed trajectory source URL after loading`, async 
 // A tall inspector table grew the row past the viewer's clipped bottom (Ag run: +149px); the
 // sticky column showed the page's background instead of the sidebar's; the undragged inspector
 // is capped at a quarter of the row
-test(`demo viewers keep a data inspector within its box, a quarter wide, evenly shaded`, async ({
+// the error card takes the content row below the controls, not an auto-height row of its own
+test(`a load error fills the viewer below its controls`, async ({ page }) => {
+  await page.goto(`/test/trajectory`, { waitUntil: `domcontentloaded` })
+  await expect(page.locator(`h1`)).toHaveAttribute(`data-hydrated`, `true`, {
+    timeout: HYDRATION_TIMEOUT,
+  })
+  const viewer = page.locator(`.trajectory`).first()
+  await drop_file(page, viewer, `not a trajectory`, `broken.xyz`)
+  const error = viewer.locator(`.trajectory-error`)
+  await expect(error).toContainText(`Failed to parse trajectory`)
+  const [viewer_box, error_box] = await Promise.all([
+    viewer.boundingBox(),
+    error.boundingBox(),
+  ])
+  if (!viewer_box || !error_box) throw new Error(`Missing viewer or error card geometry`)
+  expect(error_box.y + error_box.height).toBeCloseTo(viewer_box.y + viewer_box.height, 0)
+  expect(error_box.height).toBeGreaterThan(viewer_box.height * 0.8)
+})
+
+test(`demo viewers keep a data inspector within its box, a quarter wide (260px at least), evenly shaded`, async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1000, height: 1200 })
@@ -66,8 +85,8 @@ test(`demo viewers keep a data inspector within its box, a quarter wide, evenly 
   await expect(viewers).toHaveCount(6)
   for (const viewer of await viewers.all()) {
     await viewer.scrollIntoViewIfNeeded()
-    const { overflow, width_share, sidebar_bg, sticky_bgs } = await viewer.evaluate(
-      (element) => {
+    const { overflow, sidebar_width, row_width, sidebar_bg, sticky_bgs } =
+      await viewer.evaluate((element) => {
         const row = element.querySelector(`:scope > .viewer-row`)
         const sidebar = element.querySelector(`.trajectory-data-inspector-sidebar`)
         const sticky_cells = sidebar?.querySelectorAll(
@@ -78,8 +97,8 @@ test(`demo viewers keep a data inspector within its box, a quarter wide, evenly 
         return {
           overflow:
             row.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom,
-          width_share:
-            sidebar.getBoundingClientRect().width / row.getBoundingClientRect().width,
+          sidebar_width: sidebar.getBoundingClientRect().width,
+          row_width: row.getBoundingClientRect().width,
           sidebar_bg: getComputedStyle(sidebar).backgroundColor,
           // [color, image] of the sticky cells in an odd (striped) and an even row
           sticky_bgs: [...sticky_cells].map((cell) => {
@@ -87,15 +106,21 @@ test(`demo viewers keep a data inspector within its box, a quarter wide, evenly 
             return [backgroundColor, backgroundImage.split(`(`)[0]]
           }),
         }
-      },
-    )
+      })
     expect(overflow).toBeLessThanOrEqual(1)
-    // wider, it squashes the structure and plot panes in a 1000px window
-    expect(width_share).toBeLessThanOrEqual(0.25 + 0.002)
+    // wider, it squashes the structure and plot panes in a 1000px window; floored at the
+    // sidebar's 260px drag minimum, which narrow viewers' quarter falls below
+    expect(sidebar_width).toBeLessThanOrEqual(Math.max(0.25 * row_width, 260) + 1)
+    // the sidebar is see-through (the viewer's well continues under it); its sticky cells
+    // paint the opaque color that well shows, the same in striped and plain rows
+    expect(sidebar_bg).toBe(`rgba(0, 0, 0, 0)`)
+    const [[striped_bg], [plain_bg]] = sticky_bgs
+    expect(striped_bg).toMatch(/^rgb\(/)
     expect(sticky_bgs).toEqual([
-      [sidebar_bg, `linear-gradient`],
-      [sidebar_bg, `none`],
+      [striped_bg, `linear-gradient`],
+      [striped_bg, `none`],
     ])
+    expect(plain_bg).toBe(striped_bg)
   }
   const viewer = viewers.first()
   const inspector = viewer.getByRole(`complementary`, { name: `data inspector` })
@@ -213,7 +238,9 @@ test.describe(`Trajectory Component`, () => {
     page,
   }) => {
     const empty_trajectory = page.locator(`#empty-state`)
-    await expect(empty_trajectory.locator(`.empty-state h3`)).toHaveText(`Load Trajectory`)
+    await expect(empty_trajectory.locator(`.empty-state h3`)).toHaveText(
+      `Drop a trajectory file`,
+    )
     await expect(empty_trajectory.locator(`.empty-state > p`)).toContainText(
       `multi-frame (ext)XYZ`,
     )
@@ -1163,7 +1190,6 @@ test.describe(`Trajectory Component`, () => {
       await expect(page.locator(`#no-controls .trajectory-controls`)).toHaveCount(0)
       const hover_viewer = page.locator(`#vertical-layout`)
       const hover_controls = hover_viewer.locator(`.trajectory-controls`)
-      await expect(hover_viewer).toHaveCSS(`border-radius`, `4px`)
       const surface_bg = await hover_viewer.evaluate(
         (element) => getComputedStyle(element).backgroundColor,
       )
@@ -1171,13 +1197,16 @@ test.describe(`Trajectory Component`, () => {
         .locator(`body`)
         .evaluate((element) => getComputedStyle(element).backgroundColor)
       expect(surface_bg).not.toBe(page_bg)
-      await expect(
-        hover_viewer.locator(`.content-area .structure-site-layout > .structure`),
-      ).toHaveCSS(`background-color`, surface_bg)
-      await expect(hover_viewer.locator(`.content-area > .scatter`)).toHaveCSS(
-        `background-color`,
-        surface_bg,
-      )
+      // one scene well around structure and plot: neither tints it again
+      for (const pane of [
+        `.content-area .structure-site-layout > .structure`,
+        `.content-area > .scatter`,
+      ]) {
+        await expect(hover_viewer.locator(pane)).toHaveCSS(
+          `background-color`,
+          `rgba(0, 0, 0, 0)`,
+        )
+      }
       await expect(hover_controls).toHaveCSS(`position`, `absolute`)
       await hover_viewer.hover()
       await expect(hover_controls).toBeVisible()
@@ -1347,16 +1376,16 @@ test.describe(`Trajectory Component`, () => {
       { tag: `@single-viewer` },
       async ({ page }) => {
         await expect(trajectory_viewer.locator(`.scatter`)).toBeVisible()
-        for (const min_height of [500, 420]) {
-          if (min_height !== 500) {
+        for (const intrinsic_height of [500, 420]) {
+          if (intrinsic_height !== 500) {
             await trajectory_viewer.evaluate((element, height) => {
-              element.style.setProperty(`--traj-min-height`, `${height}px`)
-            }, min_height)
+              element.style.setProperty(`--traj-intrinsic-height`, `${height}px`)
+            }, intrinsic_height)
           }
           // Cross the portrait/landscape boundary in both directions, then a phone width.
           for (const width of [1200, 899, 901, 390, 1200]) {
             await page.setViewportSize({ width, height: 900 })
-            await expect(trajectory_viewer).toHaveCSS(`height`, `${min_height}px`)
+            await expect(trajectory_viewer).toHaveCSS(`height`, `${intrinsic_height}px`)
           }
         }
       },

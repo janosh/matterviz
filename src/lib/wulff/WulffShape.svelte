@@ -17,7 +17,12 @@
   import { ViewerChrome, type SceneViewerProps } from '#lib/layout/index.ts'
   import ViewerError from '#lib/layout/ViewerError.svelte'
   import type { Matrix3x3 } from '#lib/math.ts'
-  import { type InfoPaneCard, ControlPane, ViewerPane } from '#lib/overlays/index.ts'
+  import {
+    type InfoPaneCard,
+    ControlPane,
+    INFO_PANE_MAX_WIDTH,
+    ViewerPane,
+  } from '#lib/overlays/index.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import { PlotTooltip } from '#lib/plot/index.ts'
   import { reset_scene_cameras } from '#lib/scene/camera-reset.ts'
@@ -93,13 +98,16 @@
   // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
   let root = $state<HTMLDivElement>()
 
-  const cell = $derived(structure?.lattice?.matrix ?? lattice)
   const controls_config = $derived(normalize_show_controls(show_controls))
   let [info_pane_open, export_pane_open] = $state([false, false])
 
   // The structure's point group
   const analysis = structure_symmetry(() => structure)
   const symmetry = $derived(analysis.current)
+  // While a streamed structure is analyzed, the shape stays the last analyzed one's (cell and
+  // point group together) instead of blanking behind a spinner
+  const shown_structure = $derived(structure && (symmetry.of ?? structure))
+  const cell = $derived(shown_structure?.lattice?.matrix ?? lattice)
 
   // rotations undefined: compute_wulff_shape finds the lattice holohedry (inside its try)
   type PointGroup = { rotations?: Matrix3x3[]; label: string } | { error: string } | null
@@ -107,8 +115,7 @@
     if (lattice && structure) return { error: `Pass either lattice or structure, not both` }
     if (!cell) return { error: `Wulff shape needs a lattice, or a structure with one` }
     if (!structure) return { label: `lattice holohedry` }
-    // a result (or error) for a replaced structure is stale until the effect resets it
-    if (symmetry.of !== structure) return null // still analyzing
+    if (!symmetry.of) return null // still analyzing, with no earlier shape to keep
     if (!symmetry.data) {
       return { error: `Symmetry analysis failed: ${to_error(symmetry.error).message}` }
     }
@@ -253,7 +260,6 @@
       {controls_config}
       bind:fullscreen
       wrapper={root}
-      fullscreen_bg_css_var="--wulff-bg-fullscreen"
       on_fullscreen_change={(value) =>
         on_fullscreen_change?.({ wulff_data: result.data ?? null, fullscreen: value })}
     >
@@ -262,6 +268,7 @@
           bind:open={info_pane_open}
           pane_name="Wulff shape info"
           class_prefix="wulff-info"
+          max_width={INFO_PANE_MAX_WIDTH}
           closed_icon={InformationOutline}
           toggle_props={shortcut_attrs(SHORTCUTS.info_pane)}
           shortcut_scopes={[`viewer`, `camera`]}
@@ -394,7 +401,8 @@
     container-type: size;
     height: var(--wulff-height, 500px);
     width: var(--wulff-width, 100%);
-    background: var(--wulff-bg, var(--surface-bg));
+    border-radius: var(--scene-border-radius);
+    background: var(--scene-bg);
     color: var(--wulff-text-color, var(--text-color));
   }
   .wulff-shape.active {
@@ -404,7 +412,6 @@
     z-index: var(--z-index-viewer-pane-open, 12);
   }
   .wulff-shape:fullscreen {
-    background: var(--wulff-bg-fullscreen, var(--surface-bg));
     overflow: hidden;
   }
   .legend {
@@ -418,7 +425,7 @@
     font-size: 0.8em;
     line-height: 1.5;
     border-radius: 4px;
-    background: var(--wulff-legend-bg, color-mix(in srgb, var(--surface-bg) 75%, transparent));
+    background: var(--wulff-legend-bg, var(--chip-bg));
     pointer-events: none;
     li {
       display: flex;

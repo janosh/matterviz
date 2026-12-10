@@ -1337,9 +1337,24 @@
       {controls_config}
       bind:fullscreen
       wrapper={root}
-      fullscreen_bg_css_var="--pd-bg-fullscreen"
       style="--viewer-buttons-top: var(--ctrl-btn-top, 30px); --viewer-buttons-right: var(--ctrl-btn-right, 20px)"
     >
+      {#if controls_config.visible(`export-pane`)}
+        <ExportPane
+          bind:export_pane_open
+          sources={{
+            // looked up per export: the SVG re-mounts when the diagram is cleared and reloaded
+            ...figure_sources(() =>
+              root?.querySelector<SVGSVGElement>(`svg.binary-phase-diagram`),
+            ),
+            json: () => diagram_json(data),
+          }}
+          filename={export_filename ?? filename_slug(`phase-diagram`, ...data.components)}
+          {export_formats}
+          {on_export}
+          toggle_props={{ class: `pd-export-toggle`, title: `Export phase diagram` }}
+        />
+      {/if}
       {#if controls_config.visible(`controls`)}
         <PhaseDiagramControls
           bind:controls_open
@@ -1364,22 +1379,6 @@
           has_observations={all_markers.length > 0}
           {has_uncertainty}
           shortcut_scopes={[`viewer`, `binary-phase-diagram`]}
-        />
-      {/if}
-      {#if controls_config.visible(`export-pane`)}
-        <ExportPane
-          bind:export_pane_open
-          sources={{
-            // looked up per export: the SVG re-mounts when the diagram is cleared and reloaded
-            ...figure_sources(() =>
-              root?.querySelector<SVGSVGElement>(`svg.binary-phase-diagram`),
-            ),
-            json: () => diagram_json(data),
-          }}
-          filename={export_filename ?? filename_slug(`phase-diagram`, ...data.components)}
-          {export_formats}
-          {on_export}
-          toggle_props={{ class: `pd-export-toggle`, title: `Export phase diagram` }}
         />
       {/if}
       {#if controls_config.visible(`editor`)}
@@ -1959,7 +1958,7 @@
         {legend}
         measured
         plot_bounds={{ x: left, y: top, width: plot_width, height: plot_height }}
-        points={legend_obstacles}
+        obstacles={legend_obstacles}
         series_data={legend_series}
         on_toggle={toggle_legend_item}
         draggable={false}
@@ -2016,21 +2015,19 @@
   .binary-phase-diagram:not(:focus-visible) {
     outline: none;
   }
-  /* div only: the svg shares the class (export lookups) and a floor here would stretch it */
+  /* div only: the svg shares the class (export lookups) and must not take the box's sizing */
   div.binary-phase-diagram {
     position: relative;
     width: 100%;
     height: 100%;
-    min-height: var(--pd-min-height, 400px); /* 0 lets a caller's own height apply */
-    aspect-ratio: 6 / 5; /* Default aspect ratio matching 600x500 */
+    /* unsized (an auto-height parent) it is 6:5 of its width; a caller's height wins, as no
+       min-height floors it. Size containment keeps the svg, drawn at the measured size, from
+       holding the box at its old height when its width shrinks, and its intrinsic size is
+       what a shrink-to-fit parent (inline-block, abspos, flex row item) gives it */
+    aspect-ratio: 6 / 5;
+    contain-intrinsic-size: 480px 400px;
     background: var(--pd-bg, transparent);
-    container-type: inline-size;
-    &.fullscreen {
-      background: var(--pd-bg-fullscreen, var(--page-bg, #1a1a2e)) !important;
-    }
-    @container (max-width: 500px) {
-      min-height: min(300px, var(--pd-min-height, 300px)); /* never raise a caller's floor */
-    }
+    container-type: size;
   }
   .phase-regions path {
     transition: opacity 0.15s ease;
@@ -2084,7 +2081,8 @@
     border-radius: 4px;
     font-size: 12px;
     white-space: nowrap;
-    background: var(--tooltip-bg, rgba(0, 0, 0, 0.75));
-    color: var(--tooltip-color, white);
+    /* a cursor name tag, not a tooltip: dark on any theme, like the cursor it labels */
+    background: rgba(0, 0, 0, 0.75);
+    color: white;
   }
 </style>

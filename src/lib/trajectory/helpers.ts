@@ -260,7 +260,7 @@ export const position_stream_transferables = (
 }
 
 export function compute_force_stats(
-  forces: number[][],
+  forces: readonly ArrayLike<number>[],
 ): { force_max: number; force_norm: number } | null {
   if (forces.length === 0) return null
   let force_max = -Infinity
@@ -272,6 +272,59 @@ export function compute_force_stats(
     sum_sq += magnitude ** 2
   }
   return { force_max, force_norm: Math.sqrt(sum_sq / forces.length) }
+}
+
+// compute_force_stats per frame of packed [n_frames, n_atoms, 3] forces
+export function packed_force_stats(
+  forces: ArrayLike<number>,
+  n_atoms: number,
+): { force_max: Float64Array<ArrayBuffer>; force_norm: Float64Array<ArrayBuffer> } {
+  const n_frames = forces.length / (n_atoms * 3)
+  const force_max = new Float64Array(n_frames)
+  const force_norm = new Float64Array(n_frames)
+  for (let frame_idx = 0; frame_idx < n_frames; frame_idx++) {
+    let [max, sum_sq] = [-Infinity, 0]
+    const end = (frame_idx + 1) * n_atoms * 3
+    for (let offset = frame_idx * n_atoms * 3; offset < end; offset += 3) {
+      const magnitude = Math.hypot(forces[offset], forces[offset + 1], forces[offset + 2])
+      if (magnitude > max) max = magnitude
+      sum_sq += magnitude ** 2
+    }
+    force_max[frame_idx] = max
+    force_norm[frame_idx] = Math.sqrt(sum_sq / n_atoms)
+  }
+  return { force_max, force_norm }
+}
+
+// Per-atom forces of a JSON frame as the file parsers keep them: a `force`/`forces` metadata
+// array moves to each site's `properties.force` (the viewer draws site vectors), and
+// force_max/force_norm come from the sites' force vectors unless metadata already has them.
+// Returns the new metadata; mutates the sites of structure, which the caller owns.
+export function attach_frame_forces(
+  structure: AnyStructure,
+  metadata: Record<string, unknown>,
+  context: string,
+  warn: WarnFn,
+): Record<string, unknown> {
+  const { sites } = structure
+  const { force, forces, ...rest } = metadata
+  if (force !== undefined && forces !== undefined)
+    throw new Error(`${context} metadata has both 'force' and 'forces', keep one`)
+  const key = forces === undefined ? `force` : `forces`
+  const site_forces = checked_site_forces(
+    forces ?? force,
+    sites.length,
+    `${context} ${key}`,
+    warn,
+  )
+  if (site_forces)
+    for (const [idx, site] of sites.entries())
+      site.properties = { ...site.properties, force: site_forces[idx] }
+  const vectors = sites
+    .map(({ properties }) => properties?.force ?? properties?.forces)
+    .filter(is_finite_vec3_like)
+  const stats = vectors.length === sites.length && compute_force_stats(vectors)
+  return { ...stats, ...(site_forces ? rest : metadata) }
 }
 
 // A frame's forces if they are one finite 3-vector per atom, else null, warning when present

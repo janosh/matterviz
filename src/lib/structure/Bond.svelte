@@ -1,17 +1,46 @@
 <script lang="ts">
   import { grow_capacity } from '#lib/math.ts'
-  import type { BondData } from '#lib/structure/bond-rendering.ts'
-  import { prepare_bond_placements, BondFrame } from '#lib/structure/bond-rendering.ts'
+  import { resolve_color_scale } from '#lib/plot/core/scales.ts'
+  import type { ColorScale } from '#lib/plot/core/types.ts'
+  import type { BondColorMode, BondData } from '#lib/structure/bond-rendering.ts'
+  import {
+    bond_length_range,
+    prepare_bond_placements,
+    BondFrame,
+  } from '#lib/structure/bond-rendering.ts'
   import { T, useThrelte } from '@threlte/core'
-  import { attribute, dot, mix, normalView, positionGeometry, uniform, vec3 } from 'three/tsl'
-  import { BondMesh, set_bond_placement } from './bond-mesh.ts'
-  import { Color, CylinderGeometry, MeshBasicNodeMaterial } from 'three/webgpu'
+  import {
+    attribute,
+    dot,
+    fwidth,
+    mix,
+    normalView,
+    positionGeometry,
+    select,
+    textureLoad,
+    uint,
+    uniform,
+    uvec2,
+    vec3,
+  } from 'three/tsl'
+  import { BondMesh, LENGTH_RAMP_SIZE, set_bond_placement } from './bond-mesh.ts'
+  import {
+    type Node,
+    CylinderGeometry,
+    DataTexture,
+    FloatType,
+    MeshBasicNodeMaterial,
+    RGBAFormat,
+  } from 'three/webgpu'
   import { css_to_linear_rgb } from '#lib/scene/colors.ts'
+  import { value_key } from 'svelte-widgets/utils'
 
   let {
     bonds,
     site_colors,
     bond_colors,
+    color_mode,
+    color_scale,
     thickness,
     ambient_light,
     directional_light,
@@ -19,9 +48,13 @@
   }: {
     bonds: BondData
     site_colors: string[]
-    // per-bond colors (index-aligned with bonds) replacing the site gradient where defined,
-    // drawn as given so they match a color bar (the site-colored rest stays muted)
+    // per-bond colors (index-aligned with bonds) replacing the site colors where defined
     bond_colors?: readonly (string | undefined)[]
+    // `split`: each half takes its end's color, rather than blending them along the bond.
+    // `length`: color_scale over the bonds' lengths, `order`: BOND_ORDER_COLORS. Both replace
+    // the site colors (bond_colors still win), `order` only on bonds that have an order.
+    color_mode: BondColorMode
+    color_scale: ColorScale // unset value_range ends fit the drawn bonds' lengths
     thickness: number
     ambient_light: number
     directional_light: number
@@ -31,6 +64,7 @@
   const { invalidate } = useThrelte()
 
   const cylinder_geometry = $derived(new CylinderGeometry(1, 1, 1, 8, 1, !capped))
+  const by_length = $derived(color_mode === `length`)
   const uniform_color = $derived.by(() => {
     const color = site_colors[0]
     for (let idx = 1; idx < site_colors.length; idx++)
@@ -61,35 +95,50 @@
   const color_start = attribute(`instanceColorStart`, `vec3`).toVarying(`vBondColorStart`)
   const color_end = attribute(`instanceColorEnd`, `vec3`).toVarying(`vBondColorEnd`)
   const cylinder_t = positionGeometry.y.add(0.5).toVarying(`vBondCylinderT`)
-  const gradient = mix(color_start, color_end, cylinder_t)
-  const luma = dot(gradient, vec3(0.299, 0.587, 0.114))
-  // Atom-colored bonds are muted (half saturation, 70% brightness) so atoms stand out. With
-  // bond_colors the shader draws as given and mute() mutes site colors on the CPU (to 8-bit sRGB).
-  const [muted_saturation, muted_brightness] = [0.5, 0.7]
-  const saturation = uniform(muted_saturation)
-  const brightness = uniform(muted_brightness)
-  const tinted = mix(vec3(luma), gradient, saturation).mul(brightness)
-  const scratch_color = new Color()
-  const mute = (css: string): string => {
-    const [red, green, blue] = css_to_linear_rgb(css)
-    const luma_value = 0.299 * red + 0.587 * green + 0.114 * blue
-    const tone = (val: number) =>
-      muted_brightness * (luma_value + muted_saturation * (val - luma_value))
-    return scratch_color.setRGB(tone(red), tone(green), tone(blue)).getStyle()
-  }
-  // a boolean, so per-hover override arrays don't re-mute every site color
-  const overriding = $derived(bond_colors !== undefined)
-  const drawn_site_colors = $derived(overriding ? site_colors.map(mute) : site_colors)
-  // Linear RGB per site, resolved once per palette rather than per cylinder and frame
+  // Split bonds change color at their middle over one pixel, which keeps the edge smooth
+  // (the floor avoids dividing by 0 on end caps, where t is constant).
+  // A uniform, like the other appearance knobs: switching modes rebuilds no material.
+  const split_amount = uniform(0)
+  const split_t = cylinder_t.sub(0.5).div(fwidth(cylinder_t).max(1e-6)).add(0.5).clamp()
+  const gradient = mix(color_start, color_end, mix(cylinder_t, split_t, split_amount))
+  // Linear RGB per site, resolved once per palette rather than per cylinder and frame. By
+  // length, a negative color hands every bond without one of its own to the length ramp.
   const site_rgb = $derived(
-    Float32Array.from(drawn_site_colors.flatMap((css) => css_to_linear_rgb(css))),
+    by_length
+      ? new Float32Array(site_colors.length * 3).fill(-1)
+      : Float32Array.from(site_colors.flatMap((css) => css_to_linear_rgb(css))),
   )
   const diffuse = dot(normalView, vec3(1, 1, 1).normalize()).max(0)
-  const bond_color = tinted.mul(ambient_intensity.add(directional_intensity.mul(diffuse)))
   // Colors are uploaded in linear space; the renderer applies tone mapping and sRGB output.
-  const bond_material = new MeshBasicNodeMaterial()
-  bond_material.colorNode = bond_color
-  set_bond_placement(bond_material, radius_scale)
+  const shaded = (color: Node<`vec3`>) => {
+    const material = new MeshBasicNodeMaterial()
+    material.colorNode = color.mul(ambient_intensity.add(directional_intensity.mul(diffuse)))
+    set_bond_placement(material, radius_scale)
+    return material
+  }
+  const bond_material = shaded(gradient)
+  // Bonds colored by length read their color on the GPU, from the displacement every cylinder
+  // already carries: playback rewrites no color buffer, however many bonds change length. In
+  // a material of its own, built on first use, so the other modes' shader stays as it is.
+  const length_min = uniform(0)
+  const length_scale = uniform(0)
+  let length_shading: ReturnType<typeof create_length_shading> | undefined
+  const create_length_shading = () => {
+    const ramp = new Float32Array(LENGTH_RAMP_SIZE * 4)
+    const texture = new DataTexture(ramp, LENGTH_RAMP_SIZE, 1, RGBAFormat, FloatType)
+    const step = attribute(`bondDelta`, `vec3`)
+      .length()
+      .sub(length_min)
+      .mul(length_scale)
+      .clamp()
+      .mul(LENGTH_RAMP_SIZE - 1)
+      .round()
+    const ramp_color = textureLoad(texture, uvec2(uint(step), 0)).xyz.toVarying(
+      `vBondLengthColor`,
+    )
+    const color = select(color_start.x.lessThan(0), ramp_color, gradient)
+    return { ramp, texture, material: shaded(color) }
+  }
   let mesh = $derived(new BondMesh(cylinder_geometry, bond_material, capacity))
 
   $effect(() => {
@@ -103,15 +152,47 @@
   })
 
   $effect(() => {
-    if (mesh.update_colors(bonds, placements, site_rgb, uniform_color, bond_colors))
+    if (
+      mesh.update_colors(bonds, placements, site_rgb, uniform_color, bond_colors, color_mode)
+    )
       invalidate()
+  })
+
+  // The ramp spans the scale's value range in LENGTH_RAMP_SIZE even steps of length, so any
+  // scale type maps on the GPU as a linear one. Rewritten only when the scale (by value, so an
+  // in-place edit of a reactive config counts) or range changes.
+  let ramp_source: [string, number, number] | undefined
+  $effect(() => {
+    if (!by_length) {
+      mesh.material = bond_material
+      mesh.length_colors = undefined
+      invalidate()
+      return
+    }
+    length_shading ??= create_length_shading()
+    const shading = length_shading
+    const scale = resolve_color_scale(color_scale, () => bond_length_range(bonds))
+    const [min, max] = scale.color_scale.value_range
+    const source: [string, number, number] = [value_key(color_scale), min, max]
+    if (!ramp_source?.every((value, idx) => value === source[idx])) {
+      ramp_source = source
+      for (let step = 0; step < LENGTH_RAMP_SIZE; step++) {
+        const length = min + (step / (LENGTH_RAMP_SIZE - 1)) * (max - min)
+        shading.ramp.set(css_to_linear_rgb(scale.color_fn(length)), step * 4)
+      }
+      shading.texture.needsUpdate = true
+      length_min.value = min
+      length_scale.value = max > min ? 1 / (max - min) : 0
+    }
+    mesh.material = shading.material
+    mesh.length_colors = { ramp: shading.ramp, min, scale: length_scale.value }
+    invalidate()
   })
 
   $effect(() => {
     ambient_intensity.value = ambient_light
     directional_intensity.value = directional_light
-    saturation.value = overriding ? 1 : muted_saturation
-    brightness.value = overriding ? 1 : muted_brightness
+    split_amount.value = color_mode === `split` ? 1 : 0
     invalidate()
   })
 
@@ -123,7 +204,11 @@
     const current = cylinder_geometry
     return () => current.dispose()
   })
-  $effect(() => () => bond_material.dispose())
+  $effect(() => () => {
+    bond_material.dispose()
+    length_shading?.material.dispose()
+    length_shading?.texture.dispose()
+  })
 </script>
 
 <T is={mesh} dispose={false} />

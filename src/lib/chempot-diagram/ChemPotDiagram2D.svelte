@@ -272,7 +272,7 @@
   />
 {:else if !diagram_data}
   <EmptyState>
-    <p>Cannot compute chemical potential diagram.</p>
+    <h3>Cannot compute chemical potential diagram</h3>
     <p>{chempot.error ?? `Need at least 2 elements with elemental reference entries.`}</p>
     <!-- the setting that caused the error stays editable -->
     {@render chempot_controls(null)}

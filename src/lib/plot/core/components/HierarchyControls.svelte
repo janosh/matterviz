@@ -15,6 +15,7 @@
   import { type Snippet, untrack } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import { ControlPane } from '#lib/overlays/index.ts'
+  import { tooltip } from 'svelte-widgets/attachments'
 
   let {
     chart,
@@ -146,8 +147,12 @@
         {@render enum_options(SETTINGS_CONFIG[chart].label_text)}
       </select>
     </label>
-    <NumberRangeInput min={0} max={10} step={1} bind:value={max_depth}
-      >Max depth (0 = all)</NumberRangeInput
+    <NumberRangeInput
+      min={0}
+      max={10}
+      step={1}
+      bind:value={max_depth}
+      title={SETTINGS_CONFIG[chart].max_depth.description}>Max depth</NumberRangeInput
     >
     {#if chart === `sunburst` && shape === `sunburst`}
       <NumberRangeInput min={0} max={0.8} step={0.05} bind:value={inner_radius}
@@ -160,29 +165,42 @@
       <NumberRangeInput min={0} max={10} step={0.5} bind:value={padding_inner}
         >Cell gap (px)</NumberRangeInput
       >
-      <NumberRangeInput min={0} max={40} step={1} bind:value={padding_top}
-        >Header height (px, 0 = none)</NumberRangeInput
+      <NumberRangeInput
+        min={0}
+        max={40}
+        step={1}
+        bind:value={padding_top}
+        title={SETTINGS_CONFIG.treemap.padding_top.description}>Header (px)</NumberRangeInput
       >
       <NumberRangeInput min={0} max={10} step={0.5} bind:value={padding_outer}
         >Child inset (px)</NumberRangeInput
       >
     {/if}
-    <NumberRangeInput min={0} max={0.2} step={0.005} bind:value={min_fraction}
-      >Group {chart === `sunburst` ? `slices` : `cells`} below (fraction)</NumberRangeInput
+    <!-- the grid's label track truncates, so long names stay short and explain in a tooltip -->
+    <NumberRangeInput
+      min={0}
+      max={0.2}
+      step={0.005}
+      bind:value={min_fraction}
+      title={SETTINGS_CONFIG[chart].min_fraction.description}>Min fraction</NumberRangeInput
     >
-    <NumberRangeInput min={0} max={20} step={1} bind:value={max_children}
-      >Max children per parent (0 = all)</NumberRangeInput
+    <NumberRangeInput
+      min={0}
+      max={20}
+      step={1}
+      bind:value={max_children}
+      title={SETTINGS_CONFIG[chart].max_children.description}>Max children</NumberRangeInput
     >
     <label>
-      <span>Show {chart === `sunburst` ? `arc` : `cell`} labels</span>
+      <span>{chart === `sunburst` ? `Arc` : `Cell`} labels</span>
       <input type="checkbox" bind:checked={show_labels} />
     </label>
     <label>
       <span>Zoom on click</span>
       <input type="checkbox" bind:checked={zoom_on_click} />
     </label>
-    <label>
-      <span>Show breadcrumbs when zoomed</span>
+    <label {@attach tooltip({ content: `Show breadcrumbs when zoomed` })}>
+      <span>Breadcrumbs</span>
       <input type="checkbox" bind:checked={show_breadcrumbs} />
     </label>
   </SettingsSection>

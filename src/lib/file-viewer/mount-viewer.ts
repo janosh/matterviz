@@ -145,7 +145,7 @@ export function mount_viewer(
     const { structure, k_lattice, reciprocal_lattice, bz_order, vertices, faces } =
       data as Record<string, unknown>
     // detect_view_type accepts a bare {k_lattice | reciprocal_lattice, ...} document, which
-    // without its lattice handed over showed the empty "Drop Structure File" state
+    // without its lattice handed over showed the empty "Drop a structure file" state
     const bz_props: Record<string, unknown> = {
       ...defaults.brillouin,
       ...no_file_drop,

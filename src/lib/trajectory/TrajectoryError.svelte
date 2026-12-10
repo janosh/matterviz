@@ -25,7 +25,6 @@
     border-radius: var(--border-radius, 3pt);
     border: var(--error-border);
     box-sizing: border-box;
-    flex: 1;
   }
   div p {
     max-width: 30em;

@@ -23,6 +23,7 @@ import {
   generate_log_ticks,
   generate_ticks,
   create_size_scale,
+  integer_valued,
   edge_range_padding,
   log_floor_scale,
   nice_range_from_extent,
@@ -939,6 +940,18 @@ describe(`scales`, () => {
       [`.0% percent is not an integer format`, [0, 2], `linear`, 10, { format: `.0%` }, fine_steps],
       [`decimal format keeps fine steps`, [0, 2], `linear`, 10, { format: `.1f` }, fine_steps],
       [`time-style %d is not an integer format`, [0, 2], `linear`, 10, { format: `%d` }, fine_steps],
+      // integer data (sample indices, counts) tick by whole units: fractional steps round onto
+      // every integer, steps of 1+ stay as they are; positions and steps are the caller's
+      [`integer data over a short span`, [-0.5, 2.5], `linear`, undefined, { integer: true }, [0, 1, 2]],
+      [`fractional data over a short span`, [-0.5, 2.5], `linear`, undefined, undefined, [-0.5, 0, 0.5, 1, 1.5, 2, 2.5]],
+      [`integer data on a descending domain`, [2.5, -0.5], `linear`, undefined, { integer: true }, [0, 1, 2]],
+      [`integer data with a tick count`, [0, 2], `linear`, 10, { integer: true }, [0, 1, 2]],
+      [`integer data over a wide span`, [0, 1000], `linear`, undefined, { integer: true }, [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000]],
+      [`integer data keeps a caller step`, [0, 1], `linear`, -0.25, { integer: true }, [0, 0.25, 0.5, 0.75, 1]],
+      [`integer data keeps caller positions`, [0, 2], `linear`, [0.5, 1.5], { integer: true }, [0.5, 1.5]],
+      [`integer data with no integer in range`, [0.2, 0.8], `linear`, 6, { integer: true }, [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]],
+      [`integer data on a log axis`, [0.1, 10], `log`, undefined, { integer: true }, [0.1, 1, 10]],
+      [`integer data on an arcsinh axis`, [0, 1], `arcsinh`, undefined, { integer: true }, [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]],
       [`linear count`, [0, 50], `linear`, 6, undefined, [0, 10, 20, 30, 40, 50]],
       [`degenerate linear domain`, [0, 0], `linear`, 5, undefined, [0]],
       [`degenerate arcsinh domain`, [3, 3], `arcsinh`, 10, undefined, [3]],
@@ -953,6 +966,19 @@ describe(`scales`, () => {
             : scaleLinear().domain(domain).range(range)
       const result = generate_ticks(domain, type, ticks, scale, opts)
       expect(result.map((tick) => Number(tick.toFixed(12)))).toEqual(expected)
+    })
+
+    // oxfmt-ignore
+    test.each<[string, ArrayLike<number | null | undefined>[], boolean]>([
+      [`integers`, [[0, 1, 2]], true],
+      [`a fraction`, [[0, 1, 2.5]], false],
+      [`a fraction in a later column`, [Float64Array.of(1, 2), [3, 3.5]], false],
+      [`non-finite values skipped`, [[NaN, null, undefined, Infinity, 3]], true],
+      [`no finite value`, [[NaN, null]], false],
+      [`no column`, [], false],
+      [`large integers`, [[1e15, -(2 ** 40)]], true],
+    ])(`integer_valued: %s`, (_name, columns, expected) => {
+      expect(integer_valued(columns)).toBe(expected)
     })
 
     // A negative ticks option is a STEP, so its count rides on the domain: `ticks: -1` over

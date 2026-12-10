@@ -1,6 +1,11 @@
 // Utilities for extracting plottable columns from JSON data and building plot series.
 
-import type { BarSeries, DataSeries, DataSeries3D, HistogramSeries } from '#lib/plot/index.ts'
+import type {
+  BarSeries,
+  DataSeries,
+  DataSeries3D,
+  SampledHistogramSeries,
+} from '#lib/plot/index.ts'
 
 export type PlotType = `scatter` | `scatter3d` | `bar` | `histogram` | `table`
 
@@ -225,7 +230,7 @@ export function build_bar_series(
 export function build_histogram_series(
   columns: Map<string, ColumnInfo>,
   mapping: AxisMapping,
-): HistogramSeries {
+): SampledHistogramSeries {
   const col = get_col(columns, mapping.x ?? mapping.y)
   return {
     values: col?.values.filter((value): value is number => Number.isFinite(value)) ?? [],

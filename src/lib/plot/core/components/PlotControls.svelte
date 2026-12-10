@@ -96,9 +96,10 @@
       return auto != null && in_range(0, [range?.[0] ?? auto[0], range?.[1] ?? auto[1]])
     }),
   )
+  // short enough to fit a half-width field without clipping
   const format_placeholders: Record<AxisKey, string> = {
-    x: `.2~s / .0% / %Y-%m-%d`,
-    x2: `.2~s / .0% / %Y-%m-%d`,
+    x: `.2~s / %Y-%m-%d`,
+    x2: `.2~s / %Y-%m-%d`,
     y: `d / .1e / .0%`,
     y2: `.2f / .1e / .0%`,
   }
@@ -392,18 +393,19 @@
   <SettingsSection
     title="Tick format"
     data-testid="tick-format-section"
-    class="ctrl-line formats tick-format-section"
+    class="ctrl-line axis-fields"
     {...tick_format_settings}
     layout="flow"
   >
     {#each visible_axes as [axis, label] (axis)}
       <label>
-        <span>{label}-axis</span>
+        <span>{label}</span>
         <input
           type="text"
           bind:value={format_inputs[axis].get, format_inputs[axis].set}
           class:invalid={format_invalid(format_inputs[axis].get())}
           placeholder={format_placeholders[axis]}
+          aria-label="{label} axis tick format"
         />
       </label>
     {/each}
@@ -431,8 +433,5 @@
     width: auto;
     min-width: 3.2em;
     flex: 1;
-  }
-  :global(.tick-format-section input) {
-    width: 100%;
   }
 </style>

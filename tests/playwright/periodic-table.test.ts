@@ -104,6 +104,44 @@ test.describe(`Periodic Table`, () => {
     }
   })
 
+  // the demos' own insets (split-heatmap color bars, missing-color controls) wrapped into
+  // more rows than the three they span at tablet widths, running over the tiles below
+  test(`demo insets keep their contents off the tiles`, async ({ page }) => {
+    for (const width of [620, 900]) {
+      await page.setViewportSize({ width, height: 1000 })
+      await page.goto(`/periodic-table`, { waitUntil: `networkidle` })
+      // LazyMount mounts each demo as it nears the viewport
+      for (const heading of await page.locator(`h2, h3`).all()) {
+        await heading.scrollIntoViewIfNeeded()
+      }
+      const overlaps = await page.locator(`.periodic-table`).evaluateAll((tables) =>
+        tables.flatMap((table) => {
+          const parts = table.querySelectorAll(
+            `.table-inset :is(label, select, code, input, .colorbar)`,
+          )
+          const tiles = [...table.querySelectorAll(`.element-tile`)].map(
+            (tile) =>
+              [tile.textContent?.trim().slice(0, 3), tile.getBoundingClientRect()] as const,
+          )
+          return [...parts].flatMap((part) => {
+            const box = part.getBoundingClientRect()
+            return tiles
+              .filter(
+                ([, tile]) =>
+                  box.width > 0 &&
+                  box.left < tile.right - 1 &&
+                  box.right > tile.left + 1 &&
+                  box.top < tile.bottom - 1 &&
+                  box.bottom > tile.top + 1,
+              )
+              .map(([symbol]) => `${part.textContent?.trim().slice(0, 20)} on ${symbol}`)
+          })
+        }),
+      )
+      expect(overlaps, `at ${width}px`).toEqual([])
+    }
+  })
+
   // span.value used to out-specify the multi-value rules, so long labels (H density
   // 0.0000899) never shrank and spilled past the tile edge
   test(`multi-value labels stay inside their tiles across widths`, async ({ page }) => {
@@ -134,6 +172,54 @@ test.describe(`Periodic Table`, () => {
       expect(overflowing, `width ${width}`).toEqual([])
     }
   })
+
+  // A caller's height narrows the table to its shape: the rows used to squeeze under 98px
+  // square tiles, stacking each period over the next. Unsized, it still fills the width, in
+  // flex and grid parents too (they size an aspect-ratio box to its contained, 0 content).
+  // oxlint-disable-next-line vitest/prefer-each -- Playwright has no test.each.
+  for (const parent_display of [`block`, `flex`, `flex; flex-direction: column`, `grid`]) {
+    test(`an explicit height fits the table without overlapping tiles in a ${parent_display} parent`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1400, height: 900 })
+      await page.goto(`/periodic-table`)
+      const table = page.locator(`.periodic-table`).first()
+      await expect(table.locator(`[data-element-symbol="Fe"]`)).toBeVisible({
+        timeout: 20_000,
+      })
+      const sizes = await table.evaluate(async (element: HTMLElement, display: string) => {
+        const wrapper = document.createElement(`div`)
+        wrapper.style.cssText = `width: 1000px; display: ${display}`
+        element.before(wrapper)
+        wrapper.append(element)
+        const box = (sel: string) => {
+          const tile = element.querySelector(`[data-element-symbol="${sel}"]`)
+          return tile?.getBoundingClientRect() ?? new DOMRect()
+        }
+        const measure = async (height: string) => {
+          element.style.height = height
+          await new Promise((resolve) => requestAnimationFrame(resolve))
+          const { width, height: box_height, bottom } = element.getBoundingClientRect()
+          return {
+            size: [Math.round(width), Math.round(box_height)],
+            // Ru sits below Fe, Lr closes the f-block rows: neither spills past its neighbor
+            period_overlap: Math.round(box(`Fe`).bottom - box(`Ru`).top),
+            spill: Math.round(box(`Lr`).bottom - bottom),
+            square: Math.round(box(`Fe`).width) === Math.round(box(`Fe`).height),
+          }
+        }
+        return [await measure(``), await measure(`400px`)]
+      }, parent_display)
+      expect(sizes[0]).toMatchObject({ size: [1000, 528], square: true })
+      expect(sizes[1].size[1]).toBe(400)
+      expect(sizes[1].size[0]).toBeLessThan(800)
+      for (const { period_overlap, spill, square } of sizes) {
+        expect(period_overlap).toBeLessThan(0)
+        expect(spill).toBeLessThanOrEqual(0)
+        expect(square).toBe(true)
+      }
+    })
+  }
 
   // A custom inset taller than periods 1–3 must overlay the slot, not stretch those rows
   // (which would open gaps between H/Li/Na and leave period-4 tiles a different size).

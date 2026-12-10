@@ -432,8 +432,7 @@
       {/if}
       {#if time_unit_fallback}
         <label oninput={() => (manual_timing = true)}>
-          <input type="checkbox" bind:checked={use_dt} />
-          Time per source frame
+          <span><input type="checkbox" bind:checked={use_dt} /> Time per source frame</span>
           <input
             type="number"
             min="0"
@@ -486,24 +485,46 @@
 
 <style>
   /* descendants are :global because the controls / hint snippets render inside this div
-     from the analysis panes' own component scopes */
+     from the analysis panes' own component scopes. Labels are subgrids, so every field
+     starts on one line and shares one width: label text, field, then one unit, hint or
+     second field */
   .analysis-controls {
-    display: flex;
-    flex-direction: column;
-    gap: 4pt;
+    display: grid;
+    grid-template-columns: max-content minmax(4em, 6em) minmax(0, 1fr);
+    align-items: center;
+    gap: 4pt 6pt;
     font-size: 0.85em;
+    > :global(*) {
+      grid-column: 1 / -1;
+    }
     :global(label) {
-      display: flex;
+      display: grid;
+      grid-template-columns: subgrid;
       align-items: center;
+    }
+    /* a checkbox is its own label text */
+    :global(label:has(> input[type='checkbox']:first-child)) {
+      display: flex;
       gap: 4pt;
     }
+    /* the controls' 0.85em already is the field size */
+    :global(:is(select, input:is([type='number'], [type='text']))) {
+      width: 100%;
+      min-width: 0;
+      margin: 0;
+      font: inherit;
+    }
     :global(input:is([type='number'], [type='text'])) {
-      width: 5em;
       text-align: center;
     }
+    :global(label > :is(select, input) ~ :is(select, input[type])) {
+      justify-self: start;
+      width: 6em;
+    }
     :global(button) {
-      align-self: flex-start;
-      padding: 2pt 8pt;
+      justify-self: start;
+      height: var(--pane-input-height, 1.8em);
+      padding: 0 8pt;
     }
     :global(.hint) {
       opacity: 0.7;

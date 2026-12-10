@@ -304,6 +304,9 @@
     display: flex;
     align-items: center;
     gap: 0.5em;
+    /* a grid item sizes to its content by default, so the long match labels would
+       widen the select past the group on narrow screens */
+    min-width: 0;
     select {
       flex: 1;
       min-width: 0;

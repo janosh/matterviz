@@ -18,7 +18,7 @@
     pane_props = {},
     closed_icon,
     max_width,
-    position = `absolute`,
+    position = host.pane_position,
     resize = `both`,
     shortcut_scopes,
     children,
@@ -38,11 +38,15 @@
 
   // Leave room for the pane's protruding control tab plus a small inset on both sides.
   const container_width_reserve_px = 32
+  // A pane the user moved or resized has left its anchor: it keeps only the caller's cap, so a
+  // resize can widen it past the default 450px fit to its viewer
+  let has_been_dragged = $state(false)
 </script>
 
 <DraggablePane
   bind:open
   bind:pane
+  bind:has_been_dragged
   bind:persistent={
     () => pin?.get() ?? persistent, (pinned) => (pin ? pin.set(pinned) : (persistent = pinned))
   }
@@ -55,12 +59,17 @@
     ...pane_props,
     // a pane floats over its viewer: never part of the figure the viewer exports
     'data-export-exclude': true,
-    class: [`${class_prefix}-pane`, pane_props.class, open && `viewer-pane-open`],
+    class: [
+      `${class_prefix}-pane`,
+      `viewer-pane`,
+      pane_props.class,
+      open && `viewer-pane-open`,
+    ],
   }}
   {closed_icon}
-  max_width={position === `fixed`
+  max_width={position === `fixed` || has_been_dragged
     ? max_width
-    : `min(${max_width ?? `450px`}, 100cqw - ${container_width_reserve_px}px)`}
+    : `min(${max_width ?? `450px`}, max(100cqw - ${container_width_reserve_px}px, var(--viewer-pane-min-width, 0px)))`}
   {position}
   {resize}
   {...rest}
@@ -72,9 +81,9 @@
 </DraggablePane>
 
 <style>
-  /* These panes scroll with the page (position: absolute), so a pane taller than the screen
+  /* Absolute panes (the default) scroll with the page, so a pane taller than the screen
      would be unreadable on touch: cap it here. DraggablePane sets a tighter inline cap at
-     phone widths and under clipping hosts. */
+     phone widths, under clipping hosts and on fixed panes. */
   :global(.draggable-pane.viewer-pane-open) {
     --pane-viewport-clamp: calc(100dvh - 4em);
   }

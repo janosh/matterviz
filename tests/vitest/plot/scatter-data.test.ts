@@ -8,6 +8,7 @@ import type { LegendFill } from '#lib/plot/scatter/scatter-data.ts'
 import {
   build_fill_legend_items,
   build_series_legend_items,
+  densest_last,
   drawn_xy,
   filter_series_to_ranges,
   line_reaches_view,
@@ -648,4 +649,13 @@ describe(`viewport line projection`, () => {
       })
     },
   )
+})
+
+test(`densest_last orders by quantized color_value, keeping data order within a level`, () => {
+  const points = [0.5, 1, 0, null, 0.5001, Number.NaN, 0.2].map((color_value, point_idx) => ({
+    color_value,
+    point_idx,
+  }))
+  // null and NaN count as least dense; 0.5 and 0.5001 share a 1/256 level
+  expect(densest_last(points).map(({ point_idx }) => point_idx)).toEqual([2, 3, 5, 6, 0, 4, 1])
 })

@@ -1,4 +1,7 @@
+import BrillouinZone from '#lib/brillouin/BrillouinZone.svelte'
+import FermiSurface from '#lib/fermi-surface/FermiSurface.svelte'
 import HeatmapMatrix from '#lib/heatmap-matrix/HeatmapMatrix.svelte'
+import NebViewer from '#lib/neb/NebViewer.svelte'
 import BarPlot from '#lib/plot/bar/BarPlot.svelte'
 import BoxPlot from '#lib/plot/box/BoxPlot.svelte'
 import Histogram from '#lib/plot/histogram/Histogram.svelte'
@@ -58,3 +61,17 @@ describe(`charts overlay the shared empty state exactly while they have no data`
     expect(empty_state?.textContent ?? null).toBe(expected)
   })
 })
+
+// an error card stands in for a viewer's empty state, whose text blurred through it
+// (Structure's case lives with its other messages in Structure.test)
+test.each([BrillouinZone, FermiSurface, NebViewer])(
+  `%o shows only the error card`,
+  (viewer) => {
+    mount(viewer as Component<{ error_msg: string }>, {
+      target: document.body,
+      props: { error_msg: `Failed to fetch` },
+    })
+    expect(document.querySelector(`.viewer-error`)?.textContent).toContain(`Failed to fetch`)
+    expect(document.querySelector(`.empty-state`)).toBeNull()
+  },
+)

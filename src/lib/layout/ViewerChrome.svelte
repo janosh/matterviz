@@ -4,7 +4,6 @@
   // viewers render as a direct child of their root; themed via neutral --viewer-* CSS vars.
   // Full-width sequence viewers use SequenceControlBar instead.
   import type { Snippet } from 'svelte'
-  import { createAttachmentKey } from 'svelte/attachments'
   import { tooltip } from 'svelte-widgets/attachments'
   import FullscreenButton from './FullscreenButton.svelte'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -13,7 +12,6 @@
     controls_config,
     filename,
     fullscreen = $bindable(false),
-    fullscreen_bg_css_var = `--fullscreen-bg`,
     on_fullscreen_change,
     wrapper,
     children,
@@ -22,14 +20,11 @@
     controls_config: ShowControlsState
     filename?: string
     fullscreen?: boolean
-    fullscreen_bg_css_var?: string
     on_fullscreen_change?: (fullscreen: boolean) => void
     wrapper?: HTMLDivElement
     children?: Snippet // viewer-specific panes and controls, before the fullscreen toggle
   } = $props()
 
-  // Styled tooltip (reads the button's title attr), forwarded as a spreadable attachment
-  const tooltip_attachment = { [createAttachmentKey()]: tooltip() }
   const show_toggle = $derived(shows_fullscreen_toggle(controls_config))
 </script>
 
@@ -37,6 +32,7 @@
   {...rest}
   data-export-exclude
   class={[`control-buttons`, controls_config.class, rest.class]}
+  {@attach tooltip({ delegate: `[title]` })}
   style={[rest.style, controls_config.style].filter(Boolean).join(`; `)}
 >
   {#if filename && controls_config.visible(`filename`)}
@@ -52,9 +48,7 @@
       bind:fullscreen
       hidden={!show_toggle}
       {wrapper}
-      bg_css_var={fullscreen_bg_css_var}
       on_change={on_fullscreen_change}
-      {...tooltip_attachment}
     />
   {/if}
 </section>
@@ -70,6 +64,11 @@
     z-index: var(--viewer-buttons-z-index, var(--z-index-overlay-controls, 100000000));
     /* own compositing layer, or WKWebView paints the canvas over this (see app.css) */
     will-change: transform;
+    /* but not under an open pane: a fixed one (notebook hosts) would take this layer as its
+       containing block and land offset by the toolbar's position. It has its own layer. */
+    &:has(:global(.draggable-pane.pane-open)) {
+      will-change: auto;
+    }
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.2s ease;

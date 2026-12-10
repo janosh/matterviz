@@ -73,6 +73,37 @@ describe(`PopoverSelect`, () => {
     },
   )
 
+  // a closed shadow root (notebook widgets) hides the focused option from document-level
+  // focus lookups, so stepping must start from the key's own target
+  test.each([`open`, `closed`] as const)(
+    `arrow keys step through options in a %s shadow root`,
+    async (mode) => {
+      const host = document.createElement(`div`)
+      document.body.append(host)
+      onTestFinished(() => host.remove())
+      const shadow = host.attachShadow({ mode })
+      const component = mount(PopoverSelect, {
+        target: shadow,
+        props: { options },
+      })
+      onTestFinished(() => unmount(component))
+      await tick()
+      const trigger = shadow.querySelector<HTMLButtonElement>(`.popover-select-trigger`)
+      await fire(trigger)
+      const focused_label = () => shadow.activeElement?.textContent?.trim()
+      const press = (key: string) =>
+        fire(shadow.activeElement, keydown(key, { cancelable: true, bubbles: true }))
+      trigger?.focus()
+      await press(`ArrowDown`)
+      expect(focused_label()).toContain(`Energy`)
+      await press(`ArrowDown`)
+      expect(focused_label()).toContain(`Volume`)
+      await press(`ArrowUp`)
+      await press(`ArrowUp`) // wraps to the last option
+      expect(focused_label()).toContain(`Pressure`)
+    },
+  )
+
   test(`renders HTML content (sub/sup) in trigger`, () => {
     const html_options = [{ key: `gap`, label: `E<sub>gap</sub>`, unit: `eV` }]
     mount_select({ options: html_options, selected_key: `gap` })

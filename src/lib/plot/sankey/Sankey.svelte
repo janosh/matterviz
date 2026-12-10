@@ -208,6 +208,10 @@
     x: pad.l + (node.x0 + node.x1) / 2,
     y: pad.t + (node.y0 + node.y1) / 2,
   })
+  const link_center = (link: PositionedLink): { x: number; y: number } => ({
+    x: pad.l + link.mid.x,
+    y: pad.t + link.mid.y,
+  })
 
   // Resolve a link's ribbon color from explicit color or the active color mode
   const link_color = (link: PositionedLink): string => {
@@ -218,19 +222,63 @@
     return node_colors[link.source.node_idx]
   }
 
+  // Each link's index among links sharing its source and target, by link_idx
+  const parallel_idxs = $derived.by(() => {
+    const seen = new Map<string, number>()
+    return layout.links.map(({ source, target }) => {
+      const ends = JSON.stringify([source.id, target.id])
+      const parallel_idx = seen.get(ends) ?? 0
+      seen.set(ends, parallel_idx + 1)
+      return parallel_idx
+    })
+  })
+  // A mark's identity across data updates, which renumber node_idx and link_idx: a node's id,
+  // a link's endpoint ids plus its parallel_idx. JSON, so ids holding a separator can't collide.
+  const mark_key = (info: SankeyHandlerProps<Metadata>): string =>
+    info.type === `node`
+      ? JSON.stringify([info.id])
+      : JSON.stringify([info.source_id, info.target_id, info.parallel_idx])
+  const link_key = (link: PositionedLink): string =>
+    JSON.stringify([link.source.id, link.target.id, parallel_idxs[link.link_idx]])
+
   // The tooltip: the hovered node or link where it was hovered, unless a click pinned one (see
-  // TooltipPin) when on_node_click/on_link_click leaves the click free
+  // TooltipPin) when on_node_click/on_link_click leaves the click free. Keyed by ids, not
+  // indices, so a data update that renumbers nodes keeps the pin's frozen anchor.
   const pin = new TooltipPin<SankeyHandlerProps<Metadata>>({
-    key: (info) => (info.type === `node` ? `node ${info.node_idx}` : `link ${info.link_idx}`),
+    key: mark_key,
     enabled: (info) =>
       tooltip !== false && !(info.type === `node` ? on_node_click : on_link_click),
   })
   const tip_info = $derived(pin.shown(hover_info))
   const tip_anchor = pin.anchored(() => ({ ...hover_pos, at_pointer: hover_at_pointer }))
-  // a pinned payload describes the previous layout
+
+  // The hovered or pinned mark in the current layout (fresh payload + its center), found by
+  // id: payload indices describe the layout they came from. Null once the mark is gone.
+  const relocate = (info: SankeyHandlerProps<Metadata>) => {
+    if (info.type === `node`) {
+      const node = layout.nodes.find(({ id }) => id === info.id)
+      return node && { info: node_props(node), center: node_center(node) }
+    }
+    const key = mark_key(info)
+    const link = layout.links.find((candidate) => link_key(candidate) === key)
+    return link && { info: link_props(link), center: link_center(link) }
+  }
+  // New data (e.g. a notebook slider streaming it) or a refold renumbers nodes and links:
+  // carry the hover and pin over to their marks' new payloads, dropping only marks that left.
+  // Pre-effect, so no frame highlights whatever mark took over the old index.
   $effect.pre(() => {
     void layout
-    untrack(pin.unpin)
+    untrack(() => {
+      const pinned = pin.value && relocate(pin.value)
+      if (pinned) pin.value = pinned.info
+      else pin.unpin()
+      if (!hover_info) return
+      const hovered_mark = relocate(hover_info)
+      if (!hovered_mark) return clear_hover()
+      hover_info = hovered_mark.info
+      // a keyboard-focused tooltip sits on its mark, so follows it; a pointer one stays put
+      if (!hover_at_pointer) hover_pos = hovered_mark.center
+    })
   })
 
   // Node/link indices kept fully opaque for the hover target, or the pinned tooltip's while
@@ -257,12 +305,6 @@
       }
     }
     return null
-  })
-
-  // Hover state is index-based, and new data or a refold renumbers the nodes: clear it
-  $effect(() => {
-    void bucketed_data
-    untrack(clear_hover)
   })
 
   // Missing SvelteSet members subscribe to the whole set. Indexed state gives every
@@ -353,6 +395,9 @@
     link_idx: link.link_idx,
     source_idx: link.source.node_idx,
     target_idx: link.target.node_idx,
+    source_id: link.source.id,
+    target_id: link.target.id,
+    parallel_idx: parallel_idxs[link.link_idx],
     source_label: link.source.label,
     target_label: link.target.label,
     value: link.value,
@@ -383,7 +428,7 @@
       hover_info = node_props(node)
       on_node_hover?.({ ...hover_info, event })
     } else if (link) {
-      hover_pos = cursor ?? { x: pad.l + link.mid.x, y: pad.t + link.mid.y }
+      hover_pos = cursor ?? link_center(link)
       if (prev?.type === `link` && prev.link_idx === link.link_idx) return
       if (prev?.type === `node`) on_node_hover?.(null)
       hover_info = link_props(link)
@@ -637,7 +682,7 @@
         {legend}
         measured={width > 0 && height > 0}
         plot_bounds={{ x: pad.l, y: pad.t, width: inner_width, height: inner_height }}
-        points={layout.nodes.map(node_center)}
+        obstacles={layout.nodes.map(node_center)}
         bind:hover_idx={legend_hover_idx}
         series_data={legend_data}
         on_toggle={toggle_node}
@@ -650,7 +695,6 @@
   svg {
     width: var(--sankey-svg-width, 100%);
     height: var(--sankey-svg-height, 100%);
-    flex: var(--sankey-svg-flex, 1);
     overflow: var(--sankey-svg-overflow, visible);
     fill: var(--text-color);
     font-size: var(--sankey-font-size, 11px);

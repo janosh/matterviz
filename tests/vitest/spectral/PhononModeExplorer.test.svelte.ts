@@ -433,6 +433,26 @@ test(`Shift+arrows step the q-point along the path and the mode`, async () => {
   expect(press(`ArrowLeft`, undefined, document.body)).toEqual(at_q3)
   root.dispatchEvent(new PointerEvent(`pointerleave`))
   expect(press(`ArrowLeft`, undefined, document.body)).toEqual(at_q3)
+  // in a widget's shadow root the window sees the host as target (happy-dom doesn't retarget):
+  // the key's origin decides, so focus in the explorer steps and typing in its field doesn't
+  const host = document.createElement(`div`)
+  document.body.append(host)
+  const from_shadow = (at: Element) => {
+    const event = new KeyboardEvent(`keydown`, {
+      key: `ArrowLeft`,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    })
+    Object.defineProperty(event, `target`, { get: () => host })
+    at.dispatchEvent(event)
+    flushSync()
+    return props.selection
+  }
+  expect(from_shadow(pane)).toEqual({ qpoint_idx: 2, mode_idx: 3 })
+  expect(from_shadow(field)).toEqual({ qpoint_idx: 2, mode_idx: 3 })
+  host.remove()
   // the summary announces each change, and the controls name their keys
   expect(query(target, `[data-testid="phonon-mode-summary"]`).getAttribute(`aria-live`)).toBe(
     `polite`,

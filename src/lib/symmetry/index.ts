@@ -1,5 +1,6 @@
 export * from './analyze.ts'
 export * from './spacegroups.ts'
+export * from './structure-spacegroups.svelte.ts'
 export * from './symmetry-elements.ts'
 export * from './wyckoff.ts'
 export { default as SymmetryElementControls } from './SymmetryElementControls.svelte'

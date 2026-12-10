@@ -1,0 +1,12 @@
+/* VS Code's palette mapped onto the MatterViz theme tokens the file viewer styles against.
+   VS Code webviews tag <body> with data-vscode-theme-kind, so other hosts that load this
+   bundle (JupyterLab maps its own palette in its index.css) keep the MatterViz tokens. Set
+   on <body> to outrank the :root[data-theme] palettes the webview's theme also applies. */
+body[data-vscode-theme-kind] {
+  --page-bg: var(--vscode-editor-background);
+  --text-color: var(--vscode-editor-foreground);
+  --text-color-muted: var(--vscode-descriptionForeground);
+  --border-color: var(--vscode-panel-border);
+  --accent-color: var(--vscode-focusBorder);
+  --error-color: var(--vscode-errorForeground);
+}

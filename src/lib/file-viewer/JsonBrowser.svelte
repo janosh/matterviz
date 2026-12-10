@@ -95,7 +95,7 @@
   let drop_target_panel_idx = $state<number>(-1)
   let canvas_element: HTMLElement | undefined = $state()
   const backdrop = resolve_backdrop(() => canvas_element, {
-    css_var: [`--vscode-editor-background`, `--page-bg`, `--surface-bg`],
+    css_var: `--page-bg`,
   })
 
   let sidebar_element: HTMLElement | undefined = $state()
@@ -217,8 +217,9 @@
     if (panels.length === 0) return
     function on_keydown(event: KeyboardEvent): void {
       if (event.key !== `Escape` || event.defaultPrevented) return
-      if (is_editable_event_target(event.target)) return
-      const { target } = event
+      // the composed target: a window listener sees a shadow host for keys inside its tree
+      const [target] = event.composedPath()
+      if (is_editable_event_target(target)) return
       const unfocused = target === document.body || target === document.documentElement
       if (target instanceof Node && !unfocused && !root_element?.contains(target)) return
       close_all_panels()
@@ -641,9 +642,9 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: var(--vscode-editor-background, var(--page-bg, var(--surface-bg, Canvas)));
-    color: var(--vscode-editor-foreground, var(--text-color, CanvasText));
-    --active-color: var(--vscode-focusBorder, #007fd4);
+    background: var(--page-bg);
+    color: var(--text-color);
+    --active-color: var(--accent-color);
   }
   .json-browser.dragging {
     user-select: none;
@@ -686,7 +687,7 @@
     height: 100%;
     padding: 1rem;
     text-align: center;
-    color: var(--error-color, var(--vscode-errorForeground, #f85149));
+    color: var(--error-color);
   }
   .panel-label {
     position: absolute;
@@ -705,7 +706,7 @@
   /* === Split dividers === */
   .split-divider {
     flex-shrink: 0;
-    background: var(--vscode-panel-border, rgba(255, 255, 255, 0.15));
+    background: var(--border-color);
     transition: background 0.15s;
     z-index: 5;
     touch-action: none;
@@ -720,13 +721,13 @@
   }
   .split-divider:hover,
   .split-divider.active {
-    background: var(--vscode-focusBorder, #007fd4);
+    background: var(--accent-color);
   }
   /* === Drop zone indicators === */
   .drop-indicator {
     position: absolute;
-    background: rgba(0, 127, 212, 0.25);
-    border: 2px solid var(--vscode-focusBorder, #007fd4);
+    background: color-mix(in srgb, var(--accent-color) 25%, transparent);
+    border: 2px solid var(--accent-color);
     z-index: 20;
     pointer-events: none;
     transition: all 0.1s;

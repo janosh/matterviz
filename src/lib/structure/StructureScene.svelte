@@ -42,7 +42,7 @@
   import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
   import { applies_to_structure, resolve_cell_vectors } from './settings.ts'
   import { create_pulse_animation } from 'svelte-widgets/effects'
-  import { resolve_theme_text_color } from '#lib/state.svelte.ts'
+  import { resolve_css_color } from '#lib/colors/backdrop.svelte.ts'
   import { get_element_palette } from './element-palette.svelte.ts'
   import {
     type AnyStructure,
@@ -105,7 +105,12 @@
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
   import { Euler, OrthographicCamera, Quaternion, Vector3 } from 'three/webgpu'
   import type { Mesh, WebGPURenderer } from 'three/webgpu'
-  import { bond_neighbor_summary, bond_records, type BondData } from './bond-rendering.ts'
+  import {
+    bond_neighbor_summary,
+    bond_records,
+    type BondColorMode,
+    type BondData,
+  } from './bond-rendering.ts'
   import {
     type BondEditResult,
     type BondingOptionsByStrategy,
@@ -196,6 +201,8 @@
     auto_rotate = DEFAULTS.structure.auto_rotate,
     bond_thickness = DEFAULTS.structure.bond_thickness,
     bond_color = DEFAULTS.structure.bond_color,
+    bond_color_mode = DEFAULTS.structure.bond_color_mode,
+    bond_color_scale = DEFAULTS.structure.bond_color_scale,
     bond_colors,
     bonding_strategy = DEFAULTS.structure.bonding_strategy,
     auto_bond_order = DEFAULTS.structure.auto_bond_order,
@@ -338,8 +345,13 @@
     hovered_idx?: number | null
     bond_thickness?: number
     bond_color?: string
+    // blend the two atoms' colors, split them, use bond_color, or color by bond length or order
+    bond_color_mode?: BondColorMode
+    // colors of `length` bond_color_mode; unset value_range ends fit the drawn bonds' lengths,
+    // so set both to keep a length's color fixed over a trajectory
+    bond_color_scale?: ColorScale
     // Per-bond colors (e.g. by -ICOHP), one per rendered bond of the rendered structure (image
-    // sites too); undefined keeps a bond's atom-color gradient
+    // sites too); undefined leaves a bond to bond_color_mode
     bond_colors?: (bonds: BondData, structure: AnyStructure) => readonly (string | undefined)[]
     bonding_strategy?: BondingStrategy
     auto_bond_order?: boolean
@@ -352,7 +364,7 @@
     polyhedra_opacity?: number
     polyhedra_show_edges?: boolean
     polyhedra_color_mode?: PolyhedraColorMode
-    polyhedra_color?: string // custom color used when polyhedra_color_mode is 'uniform'
+    polyhedra_color?: string // custom color used when polyhedra_color_mode is 'custom'
     polyhedra_hide_center_atoms?: boolean
     polyhedra_min_neighbors?: number // min coordination number to form a polyhedron
     polyhedra_max_neighbors?: number // max CN - skips e.g. CN-12 cuboctahedra
@@ -1622,7 +1634,11 @@
     threlte.invalidate()
   })
 
-  let measure_line_color = $derived(resolve_theme_text_color() ?? `#808080`)
+  // the viewer's own text color: a widget or fullscreen viewer may differ from the page's
+  const measure_line_color = resolve_css_color(() => renderer.domElement, {
+    css_var: `--text-color`,
+    fallback: `#808080`,
+  })
 </script>
 
 <SceneCamera
@@ -1668,6 +1684,8 @@
         bonds={bonds_to_render}
         {bond_color}
         {bond_colors}
+        {bond_color_mode}
+        {bond_color_scale}
         {bond_thickness}
         {bonds_capped}
         {ambient_light}
@@ -1706,7 +1724,7 @@
           {measure_mode}
           {lattice}
           label_offset={site_label_offset}
-          line_color={measure_line_color}
+          line_color={measure_line_color.current}
           bonds={bonds_to_render}
           {bond_thickness}
           {pulse_opacity}

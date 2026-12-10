@@ -29,7 +29,7 @@
   import { resolve_color_scale } from '#lib/plot/core/scales.ts'
   import type { Crystal } from '#lib/structure/index.ts'
   import { Canvas } from '@threlte/core'
-  import type { ComponentProps, Snippet } from 'svelte'
+  import { type ComponentProps, type Snippet, untrack } from 'svelte'
   import type { Camera, Scene } from 'three/webgpu'
   import { detect_irreducible_bz, preview_interpolation_factor } from './compute.ts'
   import * as extraction from './extract-async.ts'
@@ -308,6 +308,24 @@
   let extraction_job_id = 0
   let committed_job_id = 0
   let extracting = $state(false)
+  // A cold extraction of a new grid behind a drawn surface (streamed band_data) shows its
+  // spinner only once it runs long; with nothing drawn, or the drawn grid re-upsampling, at once.
+  let extracting_behind_surface = $state(false)
+  let drawn_grid: BandGridData | undefined
+  // set once an extraction has run this long; unlike create_delayed_flag it clears at once
+  // when extraction stops, so quick frames after a slow one do not inherit its spinner
+  let slow_extraction = $state(false)
+  $effect(() => {
+    slow_extraction = false
+    if (!extracting) return
+    const timer = setTimeout(() => (slow_extraction = true), 300)
+    return () => clearTimeout(timer)
+  })
+  const show_extracting = $derived(
+    extracting && (!extracting_behind_surface || slow_extraction),
+  )
+  // any extraction in flight, warm ones included: aria-busy, so a static export waits for it
+  let busy = $state(false)
   // the newest extraction failed: nothing stands in for its surface
   let extraction_failed = $state(false)
   // nothing commits, reports or clears the spinner after unmount
@@ -325,6 +343,7 @@
     extraction_failed = false
     if (!grid_data) {
       extracting = false
+      busy = false
       return
     }
     const grid = grid_data
@@ -334,12 +353,18 @@
     const options = { mu: mean, interpolation_factor: factor, wigner_seitz }
     const cold = !extraction.fermi_extraction_warm(grid, factor)
     extracting = cold
+    // also without workers (anywidget), where a blocking extraction keeps the drawn surface
+    // up: a spinner painted first would flash over every streamed frame
+    extracting_behind_surface =
+      grid !== drawn_grid && untrack(() => shown_surface) !== undefined
+    busy = true
     const extract = () =>
       extract_latest(grid, options)
         .then(
           (result) => {
             if (!result || job_id < committed_job_id || grid !== grid_data) return
             committed_job_id = job_id
+            drawn_grid = grid
             fermi_data = result
             error_msg = undefined
           },
@@ -351,7 +376,9 @@
           },
         )
         .finally(() => {
-          if (job_id === extraction_job_id) extracting = false
+          if (job_id !== extraction_job_id) return
+          extracting = false
+          busy = false
         })
     if (can_create_worker()) {
       extract()
@@ -433,6 +460,7 @@
   onpointerenter={chain_handlers(() => (hovered = true), rest.onpointerenter)}
   onpointerleave={chain_handlers(() => (hovered = false), rest.onpointerleave)}
   class={[`fermi-surface`, rest.class, { active: controls_open }]}
+  aria-busy={busy}
   {@attach drop_zone}
   {@attach keys}
   {@attach key_walk.attach}
@@ -445,7 +473,7 @@
   {:else if error_msg}
     <ViewerError bind:message={error_msg} dismissible />
   {:else if surface_data || grid_data}
-    {#if extracting}
+    {#if show_extracting}
       <TaskStatus overlay spinner label="Extracting Fermi surface..." {spinner_props} />
     {/if}
     <ViewerChrome
@@ -453,10 +481,19 @@
       filename={current_filename}
       bind:fullscreen
       wrapper={root}
-      fullscreen_bg_css_var="--fermi-bg-fullscreen"
       on_fullscreen_change={(value) =>
         on_fullscreen_change?.({ fermi_data: surface_data, bz_data, fullscreen: value })}
     >
+      {#if controls_config.visible(`export-pane`)}
+        <ExportPane
+          filename={export_filename ?? (current_filename || `fermi-surface`)}
+          sources={export_sources}
+          sections={export_sections}
+          {export_formats}
+          {on_export}
+          toggle_props={{ class: `fermi-export-toggle`, title: `Export Fermi surface` }}
+        />
+      {/if}
       {#if controls_config.visible(`controls`)}
         <FermiSurfaceControls
           bind:controls_open
@@ -483,16 +520,6 @@
           bind:interpolation_factor
           bind:camera_projection
           shortcut_scopes={[`viewer`, `camera`]}
-        />
-      {/if}
-      {#if controls_config.visible(`export-pane`)}
-        <ExportPane
-          filename={export_filename ?? (current_filename || `fermi-surface`)}
-          sources={export_sources}
-          sections={export_sections}
-          {export_formats}
-          {on_export}
-          toggle_props={{ class: `fermi-export-toggle`, title: `Export Fermi surface` }}
         />
       {/if}
     </ViewerChrome>
@@ -570,10 +597,11 @@
         </PlotTooltip>
       {/if}
     {/if}
-  {:else}
+  {:else if !error_msg}
+    <!-- an error card stands in for the empty state, whose label would show through it -->
     <EmptyState>
-      <h3>Drop Fermi Surface File</h3>
-      <p>Supports BXSF, FRMSF, JSON (+ .gz)</p>
+      <h3>Drop a Fermi surface file</h3>
+      <p>Supports BXSF, FRMSF and JSON, each optionally gzipped</p>
     </EmptyState>
   {/if}
 </div>
@@ -586,8 +614,8 @@
     width: var(--fermi-width, 100%);
     max-width: var(--fermi-max-width, 100%);
     min-width: var(--fermi-min-width, 300px);
-    border-radius: var(--fermi-border-radius, 0);
-    background: var(--fermi-bg, var(--surface-bg));
+    border-radius: var(--scene-border-radius);
+    background: var(--scene-bg);
     color: var(--fermi-text-color, var(--text-color));
     :global(.control-buttons) {
       left: 1ex;
@@ -605,7 +633,6 @@
     z-index: var(--z-index-viewer-pane-open, 12);
   }
   .fermi-surface:fullscreen {
-    background: var(--fermi-bg-fullscreen, var(--surface-bg));
     overflow: hidden;
   }
   .fermi-surface:fullscreen :global(canvas) {
@@ -613,8 +640,9 @@
     width: 100vw !important;
   }
   .fermi-surface.dragover {
-    background: var(--fermi-dragover-bg, var(--dragover-bg));
-    border: var(--fermi-dragover-border, var(--dragover-border));
+    outline: var(--fermi-dragover-border, var(--dragover-border));
+    outline-offset: -1px;
+    background-color: var(--fermi-dragover-bg, var(--dragover-bg));
   }
   .fermi-surface :global(canvas) {
     user-select: none;

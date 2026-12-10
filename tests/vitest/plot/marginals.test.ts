@@ -13,6 +13,7 @@ import {
   marginal_value_scale,
   normalize_marginals,
   reserve_marginal_pad,
+  tooltip_inherited,
   type MarginalSide,
   type MarginalCurve,
   type MarginalRenderContext,
@@ -110,7 +111,8 @@ describe(`normalize_marginals`, () => {
       strip_tooltip,
     ],
   ] as const)(`%s`, (_desc, top, tooltip_off, expected) => {
-    expect(normalize_marginals({ top }, {}, tooltip_off).top?.tooltip).toBe(expected)
+    const inherited = tooltip_inherited(tooltip_off ? false : undefined)
+    expect(normalize_marginals({ top }, {}, inherited).top?.tooltip).toBe(expected)
   })
 })
 
@@ -390,6 +392,18 @@ describe(`compute_marginal_curve`, () => {
     const { bins } = as_bars(curve)
     expect(bins.length).toBeGreaterThan(0)
     expect(Math.min(...bins.map((bin) => bin.pos0))).toBeGreaterThanOrEqual(10)
+  })
+
+  // edges count what lies inside them whatever the view, like the Histogram bars they mirror,
+  // so a boundary bin half out of view keeps its full height rather than undercounting
+  test(`histogram strips on explicit edges ignore the view range`, () => {
+    const positions = [0.5, 1.1, 1.5, 1.9, 2.5]
+    const counts = (view: Vec2) =>
+      as_bars(compute(positions, { bins: [0, 1, 2, 3] }, view)).bins.map((bin) => bin.value)
+    expect(counts([1.4, 2.2])).toEqual([1, 3, 1])
+    expect(counts([1.4, 2.2])).toEqual(counts([0, 3]))
+    // a count still bins only what is in view
+    expect(sum_bins(compute(positions, { bins: 3 }, [1.4, 2.2]))).toBe(2)
   })
 
   // a reversed range (inverted axis) must not crash d3.bin or empty the kde grid; the range

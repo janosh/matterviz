@@ -14,7 +14,7 @@
   import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
   import { type PaneProps, type PaneToggleProps, ControlPane } from '#lib/overlays/index.ts'
   import { type ColorSchemeName, AXIS_COLORS, css_color_to_hex } from '#lib/colors/index.ts'
-  import { resolve_theme_text_color } from '#lib/state.svelte.ts'
+  import { resolve_css_color } from '#lib/colors/backdrop.svelte.ts'
   import { ELEMENT_COLOR_SCHEME_NAMES } from '#lib/constants.ts'
   import { scheme_colors } from './element-palette.svelte.ts'
   import ColorInput from 'svelte-widgets/ColorInput.svelte'
@@ -195,9 +195,6 @@
     )
     atom_color_config = scale_type ? { ...next, scale_type } : next
   }
-  const vector_color_scale = $derived(
-    scene_props.vector_color_scale ?? DEFAULTS.structure.vector_color_scale,
-  )
   const set_atom_color_scale = (color_scale: ColorScale): void => {
     atom_color_config = { ...atom_color_config, color_scale }
   }
@@ -349,7 +346,7 @@
   // Every uniform control is a Row whose schema value type picks the widget (enum → select,
   // boolean → checkbox, number → slider + input, string → color swatch). Rows edit
   // scene_props[key] unless `get`/`set` point elsewhere (e.g. show_image_atoms). `pair` adds a
-  // color swatch whose key names both controls for reset and description.
+  // color input to a mode select: one row, reset and described under the mode's key.
   type StructureSettingKey = keyof typeof SETTINGS_CONFIG.structure
   type Row = {
     key: StructureSettingKey
@@ -359,7 +356,7 @@
     when?: () => boolean // conditional rows (e.g. a color swatch only in uniform mode)
     get?: () => unknown
     set?: (value: unknown) => void
-    // `label` names the swatch, which the row's <label> (naming its first control) does not
+    // `label` names the color input, which the row's label (naming its select) does not
     pair?: { key: StructureSettingKey; label: string; when: () => boolean }
   }
   const row = (key: StructureSettingKey, label: string, step?: number): Row => ({
@@ -457,7 +454,18 @@
       ...row(`aromatic_display`, `Aromatic`),
       when: () => Boolean(scene_value(`auto_bond_order`)),
     },
-    row(`bond_color`, `Color`),
+    {
+      ...row(`bond_color_mode`, `Color`),
+      pair: {
+        key: `bond_color`,
+        label: `Bond color`,
+        when: () => scene_value(`bond_color_mode`) === `custom`,
+      },
+    },
+    {
+      ...row(`bond_color_scale`, `Color scale`),
+      when: () => scene_value(`bond_color_mode`) === `length`,
+    },
     row(`bond_thickness`, `Thickness`, 0.01),
   ]
   const polyhedra_rows: Row[] = [
@@ -468,7 +476,7 @@
       pair: {
         key: `polyhedra_color`,
         label: `Polyhedra color`,
-        when: () => scene_value(`polyhedra_color_mode`) === `uniform`,
+        when: () => scene_value(`polyhedra_color_mode`) === `custom`,
       },
     },
     row(`polyhedra_show_edges`, `Edges`),
@@ -490,6 +498,10 @@
     {
       ...row(`vector_color`, `Color`),
       when: () => scene_value(`vector_color_mode`) === `uniform`,
+    },
+    {
+      ...row(`vector_color_scale`, `Color scale`),
+      when: () => scene_value(`vector_color_mode`) === `magnitude`,
     },
     {
       ...row(`vector_origin_gap`, `Origin gap`, 0.02),
@@ -557,7 +569,6 @@
     cell_type: `Transform the displayed structure to its original, conventional, or primitive cell`,
     multi_view: `Show synchronized structure views from multiple directions`,
     polyhedra_centers: `Elements used as centers when constructing coordination polyhedra`,
-    polyhedra_color: `Color mode and optional uniform color for coordination polyhedra`,
     site_label_bg_hex: `Background color behind atom labels`,
     site_label_bg_opacity: `Opacity of the background behind atom labels`,
     order_disorder: `Replace the structure with one ordered configuration in a supercell: disordered sites' copies get species in proportion to their occupancies, pooled over equivalent sites (largest-remainder rounding, vacancies removed), placed by a seeded shuffle. Random, not energy-ranked. Undo in edit-atoms mode restores the disordered input.`,
@@ -649,7 +660,7 @@
     const keys: string[] = [...extra_keys]
     for (const current of rows) {
       if (current.pair) {
-        accessors[current.pair.key] = scene_pair(current.key, current.pair.key)
+        accessors[current.key] = scene_pair(current.key, current.pair.key)
       } else if (current.get && current.set) {
         accessors[current.key] = { get: current.get, set: current.set }
       } else keys.push(current.key)
@@ -877,7 +888,11 @@
     color?.match(hex_color_pattern)?.[0] ?? fallback
   // An empty color default (site_label_color) follows the theme's text color, so the swatch
   // shows that instead of a stand-in. Display only: nothing is stored until the user picks.
-  let theme_text_hex = $derived(css_color_to_hex(resolve_theme_text_color(), `#808080`))
+  const theme_text = resolve_css_color(() => controls_pane, {
+    css_var: `--text-color`,
+    fallback: `#808080`,
+  })
+  const theme_text_hex = $derived(css_color_to_hex(theme_text.current, `#808080`))
 
   // Every unparsable background (`transparent` included) reports zero opacity, so a picked hex
   // would be lost the moment the slider bottoms out. `remembered_hex` carries it across.
@@ -1084,7 +1099,6 @@
       `Site vectors`,
       vector_rows,
       vector_accessors(`vector_scale`, [`scale`]),
-      [`vector_color_scale`],
     ),
     cell: scene_section(`Cell`, cell_rows, {
       supercell_scaling: local({
@@ -1165,19 +1179,49 @@
           bind:value={() => row_value(current) as number | undefined, set}
           >{label}</NumberRangeInput
         >
+      {:else if schema.kind === `color_scale`}
+        <label {...setting_row(key)}>
+          <span>{label}</span>
+          <ColorScaleSelect
+            bind:value={() => row_value(current) as ColorScale, set}
+            style="min-width: 0; border: none"
+          />
+        </label>
       {:else if !schema.enum && typeof schema.value !== `boolean`}
         <ColorInput
           {...setting_row(key)}
           {label}
-          value={as_hex_color(
+          value={css_color_to_hex(
             row_value(current) as string | undefined,
             as_hex_color(String(schema.value), theme_text_hex),
           )}
           labels={{ picker: aria_label ?? label, hex: `${aria_label ?? label} hex` }}
           on_commit={set}
         />
+      {:else if pair}
+        <!-- a ColorInput is a fieldset, which neither a label nor a span may hold -->
+        <div class="setting" {...setting_row(key)}>
+          <span><label for="{controls_id}-{key}">{label}</label></span>
+          <div class="ctrl-pair">
+            <select id="{controls_id}-{key}" bind:value={() => row_value(current), set}>
+              {@render enum_options(key)}
+            </select>
+            {#if pair.when()}
+              <ColorInput
+                label={null}
+                aria-label={pair.label}
+                value={css_color_to_hex(
+                  scene_value(pair.key) as string | undefined,
+                  `#000000`,
+                )}
+                labels={{ picker: pair.label, hex: `${pair.label} hex` }}
+                on_commit={(value) => update_scene({ [pair.key]: value })}
+              />
+            {/if}
+          </div>
+        </div>
       {:else}
-        <label {...setting_row(pair?.key ?? key)}>
+        <label {...setting_row(key)}>
           <span>{label}</span>
           <span class="ctrl-pair">
             {#if schema.enum}
@@ -1186,17 +1230,6 @@
               </select>
             {:else}
               <input type="checkbox" bind:checked={() => Boolean(row_value(current)), set} />
-            {/if}
-            {#if pair?.when()}
-              <input
-                class="swatch"
-                type="color"
-                aria-label={pair.label}
-                bind:value={
-                  () => scene_value(pair.key) as string,
-                  (value) => update_scene({ [pair.key]: value })
-                }
-              />
             {/if}
           </span>
         </label>
@@ -1211,7 +1244,7 @@
   resize="both"
   pane_class="controls-pane"
   toggle_class="structure-controls-toggle"
-  pane_style="--pane-max-height: var(--struct-pane-max-height, 70vh); --pane-padding: 1ex 1ex 0;"
+  pane_style="--pane-max-height: var(--struct-pane-max-height, 70vh); --pane-padding: 1ex 1ex 0; --settings-pack-min: 11em;"
   toggle_style=""
   toggle_props={{
     title: controls_open ? `` : `Structure controls`,
@@ -1528,18 +1561,6 @@
         {#key available_vector_keys.join(`\0`)}
           <SettingsSection title="Site vectors" layout="grid" {...sections.site_vectors}>
             {@render setting_rows(vector_rows)}
-            {#if scene_value(`vector_color_mode`) === `magnitude`}
-              <label {...setting_row(`vector_color_scale`)}>
-                <span>Color scale</span>
-                <ColorScaleSelect
-                  bind:value={
-                    () => vector_color_scale,
-                    (scale) => update_scene({ vector_color_scale: scale })
-                  }
-                  style="min-width: 0; border: none"
-                />
-              </label>
-            {/if}
             {#if vector_groups.length > 1}
               {#each vector_groups.filter( ({ keys }) => keys.some(is_key_visible) ) as { category, keys, label } (category)}
                 {@const description = `Scale multiplier for ${label} arrows (applied on top of global scale)`}
@@ -1942,7 +1963,7 @@
     background: color-mix(in srgb, currentColor 8%, transparent);
     color: inherit;
     /* host pages often style bare buttons larger than the pane's own text */
-    font: inherit;
+    font-family: inherit;
     font-size: 0.9em;
     &:hover {
       background: color-mix(in srgb, currentColor 16%, transparent);
@@ -1968,13 +1989,29 @@
     gap: 4pt;
     button,
     .import-settings {
-      font: inherit;
+      font-family: inherit;
+      font-size: inherit;
     }
   }
+  /* a button-look label: the native file input's "No file chosen" text has no room here */
   .import-settings {
-    gap: 4pt;
+    position: relative;
+    padding: 2pt 4pt;
+    border-radius: var(--border-radius, 3pt);
+    background: var(--btn-bg, rgba(0, 0, 0, 0.12));
+    cursor: pointer;
+    &:hover {
+      background: var(--btn-bg-hover, rgba(0, 0, 0, 0.25));
+    }
+    &:focus-within {
+      outline: 2px solid var(--accent-color, #4a9eff);
+    }
     input {
-      max-width: 13em;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
     }
   }
   /* Boolean toggles read faster as a wrapped two-column block than as one row each */
@@ -2032,9 +2069,12 @@
   .ctrl-pair {
     gap: 6pt;
     min-width: 0;
+    /* a packed checkbox row shrinks its label to an ellipsis, never the box */
+    &:has(> input[type='checkbox']) {
+      flex-shrink: 0;
+    }
     select {
       flex: 1;
-      min-width: 0;
     }
   }
   .axis-inputs {
@@ -2053,7 +2093,8 @@
   .zone-axis {
     display: grid;
     gap: 4pt 0;
-    > :is(label, .setting) {
+    /* global: the rotation rows are NumberRangeInput's own labels */
+    > :global(:is(label, .setting)) {
       display: grid;
       grid-template-columns: var(--ctrl-cols);
       align-items: center;
@@ -2063,6 +2104,20 @@
         grid-column: 2 / -1;
       }
     }
+  }
+  /* the section's own range and number rules stop at its direct rows */
+  .rotation-axes > :global(label) {
+    > :global(input[type='number']) {
+      margin-inline-start: 0;
+    }
+    > :global(input[type='range']) {
+      width: 100%;
+    }
+  }
+  /* one level below the section's rows, so the pane's grid-field spacing misses them */
+  :is(.ctrl-pair, .zone-axis label) > select {
+    min-width: 0;
+    margin: 0;
   }
   .zone-axis button {
     padding: 1pt 6pt;
@@ -2121,8 +2176,6 @@
   }
   input,
   select {
-    font-size: inherit;
-    font-family: inherit;
     min-width: 0;
   }
 </style>

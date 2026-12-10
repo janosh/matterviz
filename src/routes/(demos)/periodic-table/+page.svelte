@@ -171,15 +171,17 @@
     on_activate={open_element_page}
   >
     {#snippet inset()}
+      <!-- two bars a row sharing the inset's width, in a font scaling with the table (cqw)
+           so the four fit the three rows it spans -->
       <TableInset
-        style="display: grid; grid-template-columns: max-content max-content; gap: 2em; place-content: center"
+        style="grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.2em 2em; align-content: center; --cbar-font-size: min(3cqw, 9pt)"
       >
         {#each four_fold_ranges as [title, range] (title)}
           <ColorBar
             {title}
             color_scale={{ scheme: `interpolateViridis`, value_range: range }}
             orientation="horizontal"
-            bar_style="width: 135px; height: 12px"
+            bar_style="height: 10px"
             tick_labels={3}
             title_side="top"
           />
@@ -208,10 +210,14 @@
     style="margin: 1em auto; max-width: 1000px"
   >
     {#snippet inset()}
-      <TableInset style="display: flex; gap: 1em; justify-content: center; flex-wrap: wrap">
+      <!-- 2x2 in a font scaling with the table (cqw), so the controls fit the three rows the
+           inset spans instead of wrapping into the tiles -->
+      <TableInset
+        style="grid-template-columns: repeat(2, max-content); gap: 0.4em 1em; place-content: center; align-items: center; font-size: min(2cqw, 1em)"
+      >
         <label>
           <input type="checkbox" bind:checked={missing_use_category} />
-          Use element category colors
+          Category colors
         </label>
 
         <label>
@@ -231,7 +237,14 @@
 
         <label>
           Missing opacity: {missing_opacity}
-          <input type="range" min="0.1" max="1" step="0.1" bind:value={missing_opacity} />
+          <input
+            type="range"
+            min="0.1"
+            max="1"
+            step="0.1"
+            bind:value={missing_opacity}
+            style="width: 4em"
+          />
         </label>
       </TableInset>
     {/snippet}

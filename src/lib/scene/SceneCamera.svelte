@@ -4,6 +4,7 @@
   import { type CameraProjection, DEFAULTS } from '#lib/settings.ts'
   import { T, useThrelte } from '@threlte/core'
   import * as extras from '@threlte/extras'
+  import { fullscreen_container } from 'svelte-widgets/browser'
   import { type ComponentProps, untrack } from 'svelte'
   import type { GizmoOptions } from './gizmo.ts'
   import Gizmo from './Gizmo.svelte'
@@ -60,7 +61,7 @@
     const dom_element = orbit_controls?.domElement
     if (!(dom_element instanceof HTMLElement)) return
     const apply_touch_policy = () => {
-      const fullscreen = document.fullscreenElement?.contains(dom_element) ?? false
+      const fullscreen = fullscreen_container(dom_element) !== null
       dom_element.style.touchAction = fullscreen ? `none` : `pan-y`
     }
     apply_touch_policy()

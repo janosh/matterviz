@@ -537,7 +537,6 @@
   :global(.sunburst svg[role='application']) {
     width: var(--sunburst-svg-width, 100%);
     height: var(--sunburst-svg-height, 100%);
-    flex: var(--sunburst-svg-flex, 1);
     overflow: var(--sunburst-svg-overflow, visible);
     fill: var(--text-color);
     font-size: var(--sunburst-font-size, 11px);

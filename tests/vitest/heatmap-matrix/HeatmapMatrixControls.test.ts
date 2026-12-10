@@ -3,6 +3,7 @@ import * as heatmap from '#lib/heatmap-matrix/index.ts'
 import { ELEMENT_ORDERINGS, ORDERING_LABELS } from '#lib/heatmap-matrix/index.ts'
 import HeatmapMatrixControls from '#lib/heatmap-matrix/HeatmapMatrixControls.svelte'
 import { mount, tick, type ComponentProps } from 'svelte'
+import { set_download_handler } from 'svelte-widgets/browser'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   bind_props,
@@ -139,10 +140,9 @@ describe(`HeatmapMatrixControls`, () => {
       expect(labels(pane_idx)).toEqual([`Co`])
       expect(labels(1 - pane_idx)).toEqual(unchanged)
     }
-    // download's global hook also catches saves made inside svelte-widgets' FileExportState
+    // the download handler also catches saves made inside svelte-widgets' FileExportState
     const download = vi.fn()
-    vi.stubGlobal(`download`, download)
-    onTestFinished(() => void vi.unstubAllGlobals())
+    onTestFinished(set_download_handler(download))
     // the demo's on_export saves each file itself; the first heatmap's pane serves its matrix
     for (const format of [`CSV`, `JSON`]) {
       await click_export(format, matrices[0])

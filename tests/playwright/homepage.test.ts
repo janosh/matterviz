@@ -29,6 +29,13 @@ test(`landing page hydrates with correctly sized icons and defers offscreen demo
     .toBe(true)
   await page.keyboard.press(`Escape`)
   await expect(page.locator(`.structure canvas`)).toHaveCount(2)
+  // this page scrolls, yet no scrollbar takes layout width: headed (CI) and headless (local)
+  // runs lay out alike (see --hide-scrollbars in playwright.config.ts)
+  const { scrolls, gutter } = await page.evaluate(() => {
+    const { scrollHeight, clientHeight, clientWidth } = document.documentElement
+    return { scrolls: scrollHeight > clientHeight, gutter: innerWidth - clientWidth }
+  })
+  expect({ scrolls, gutter }).toEqual({ scrolls: true, gutter: 0 })
   await expect(
     page.locator(`.trajectory, .fermi-surface, .hull-grid, .periodic-table`),
   ).toHaveCount(0)
@@ -53,11 +60,6 @@ test(`periodic table inset neutralises the plot panel tint and shrinks its label
   // axis titles take this directly, tick labels 0.8em of it
   await expect(inset).toHaveCSS(`--scatter-font-size`, `12px`)
   await expect(inset).toHaveCSS(`--scatter-fullscreen-font-size`, `16px`)
-  const fullscreen_bg = await inset.evaluate((node) =>
-    getComputedStyle(node).getPropertyValue(`--scatter-fullscreen-bg`).trim(),
-  )
-  expect(fullscreen_bg).not.toBe(``)
-  expect(fullscreen_bg).not.toBe(`transparent`)
 
   // The anchor exists before loading and remains unique after the demo mounts.
   const heatmap_heading = page.getByRole(`heading`, {
