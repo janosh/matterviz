@@ -1087,13 +1087,13 @@
     width: min(
       100%,
       var(--heatmap-max-width, 1200px),
-      var(--col-tracks) * var(--tile-max) + var(--n-cols) * var(--gap, 0px) +
+      var(--n-tracks) * var(--tile-max) + var(--n-cols) * var(--gap, 0px) +
         var(--color-bar-space, 0px)
     );
     max-width: var(--heatmap-max-width, 1200px);
     margin-inline: auto;
     --tile-max: max(var(--heatmap-max-tile, 100px), var(--tile-size, 6px));
-    --col-tracks: calc(var(--n-cols) + 1 + var(--extra-right-y, 0)); /* tiles + y labels */
+    --n-tracks: calc(var(--n-cols) + 1 + var(--extra-right-y, 0)); /* tiles + y labels */
     box-sizing: border-box;
     container-type: inline-size;
     /* the toolbar in the corner, above the column labels' right end and the color bar */
@@ -1151,12 +1151,12 @@
     width: fit-content;
     max-width: 100%;
     margin-inline: auto;
-    aspect-ratio: calc(var(--col-tracks) / (var(--n-rows) + 1 + var(--extra-bottom-x, 0)));
+    aspect-ratio: calc(var(--n-tracks) / (var(--n-rows) + 1 + var(--extra-bottom-x, 0)));
     overflow: auto;
     /* rendered tile width (tiles stretch past tile_size up to --tile-max to fill the width) */
     --tile-fill: calc(
       (100cqi - var(--color-bar-space, 0px) - var(--n-cols) * var(--gap, 0px)) /
-        var(--col-tracks)
+        var(--n-tracks)
     );
     --tile-px: max(var(--tile-size, 6px), min(var(--tile-max), var(--tile-fill)));
     /* windowing reads this box's height: a tall, narrow matrix would grow to all its rows */

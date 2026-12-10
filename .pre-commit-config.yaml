@@ -46,8 +46,22 @@ repos:
         files: ^src/lib/element/data\.(json\.gz|schema\.json)$
         pass_filenames: false
 
+  - repo: local
+    hooks:
+      - id: ty
+        name: ty check
+        # Whole projects, not the staged files, since a type error can surface in an unchanged
+        # importer (~0.2 s each). The package checks under its own pyproject's [tool.ty]
+        # config; scripts and fixtures elsewhere under defaults. Imports resolve against the
+        # active venv, so it needs the package's test extras (and the scripts' mp_api, h5py and
+        # requests). CI's lint job skips it; its Python job checks the package in such an env.
+        entry: bash -c 'cd extensions/python && uvx ty check && cd ../.. && uvx ty check --exclude extensions/python'
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false
+
   # the Python package (extensions/python) lints and formats with its own pyproject's ruff
-  # config; ty and pytest run in CI's Python job, which installs the package's extras
+  # config; pytest runs in CI's Python job, which installs the package's extras
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
     hooks:
@@ -75,12 +89,12 @@ repos:
           - 'te,nd,ges,curvelinear,conect,trough,skelton,cna,mater,afterall,coo,ser,teh,fpr,mape,abou,nam'
           - --check-filenames
 
-  - repo: https://github.com/igorshubovych/markdownlint-cli
-    rev: v0.50.1
+  - repo: https://github.com/rvben/rumdl-pre-commit
+    rev: v0.4.1
     hooks:
-      - id: markdownlint
+      - id: rumdl-check
         # MD013 (line length): prose is never hard-wrapped, one line per paragraph
         # MD033 (inline HTML): docs pages embed Svelte components and HTML
         # MD041 (first line h1): mdsvex pages open with <script> or an example fence
-        args: [--disable, MD013, MD033, MD041, '--']
+        args: [--disable, 'MD013,MD033,MD041']
         exclude: changelog\.md$

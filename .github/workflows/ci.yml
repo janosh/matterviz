@@ -44,9 +44,12 @@ jobs:
           pnpm exec vp check
           pnpm typecheck
       # --all-files, so sync-vscode-settings also fails when extensions/vscode/package.json no
-      # longer matches the #lib settings and file types it is generated from
+      # longer matches the #lib settings and file types it is generated from. ty resolves imports
+      # against an installed env, so it runs in the Python job (package + test extras) instead
       - name: Run prek checks
         uses: j178/prek-action@v3.1.2
+        with:
+          extra-args: --all-files --skip ty
 
       # The root tsconfig excludes extensions/, and `vp build` strips types without
       # checking them, so extensions/vscode/tsconfig.json never ran anywhere. The
