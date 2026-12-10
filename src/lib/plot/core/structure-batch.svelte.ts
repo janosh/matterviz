@@ -1,12 +1,39 @@
 // An async analysis of every structure a plot is given (space groups, XRD patterns), run off
 // the render in batches that land whole, so a plot never shows (nor a static export waiting on
-// its aria-busy captures) a partial result. Newer structures or a new `key` (the analysis'
-// options) abort the batch in flight. Structures the analysis rejects are named in `failures`
-// instead of failing the plot. Call during component init.
+// its aria-busy captures) a partial result. Until the batch for the current structures and
+// `key` (the analysis' options) lands, the last landed one stays up and `computing` flags it
+// stale, so a plot updates in place instead of blanking. Structures the analysis rejects are
+// named in `failures` instead of failing the plot. Call during component init.
 import type { StructureEntry } from '#lib/plot/core/structure-input.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
-import { getAbortSignal } from 'svelte'
 import { html_to_text, to_error } from 'svelte-widgets/utils'
+
+// Runs the newest job handed to it, one at a time: a job in flight finishes (and lands) rather
+// than being aborted by a newer one, which waits, replacing any job waiting before it. Inputs
+// changing faster than a job runs (a notebook slider streaming structures) then keep landing
+// results instead of aborting each other forever, without a backlog. Jobs start a microtask
+// late, so of several handed over in one tick (one flush) only the last runs. Unmounting
+// aborts the job in flight and drops the waiting one.
+function create_latest_runner() {
+  const controller = new AbortController()
+  $effect(() => () => controller.abort())
+  const { signal } = controller
+  let waiting: ((signal: AbortSignal) => Promise<void>) | undefined
+  let running = false
+  return async (job: (signal: AbortSignal) => Promise<void>) => {
+    waiting = job
+    if (running) return
+    running = true
+    await Promise.resolve()
+    while (waiting && !signal.aborted) {
+      const next = waiting
+      waiting = undefined
+      // a failed job is logged without stranding the one waiting behind it
+      await next(signal).catch((exc: unknown) => console.error(exc))
+    }
+    running = false
+  }
+}
 
 export function create_structure_batch<Data>(
   // must keep its identity until the structures change (a $derived), or every read restarts
@@ -23,20 +50,23 @@ export function create_structure_batch<Data>(
   // derived, not set in the effect, so it already reads true on the first paint
   const current = $derived(landed.source === entries() && landed.key === key())
   const computing = $derived(entries().length > 0 && !current)
-  // The last landed batch, whole, until the next lands: never a mix of two, so a count over
-  // them stays one consistent set. None under another key or without structures.
-  const results = $derived(entries().length > 0 && landed.key === key() ? landed.results : [])
+  // The last landed batch, whole, until the next lands (whatever structures or key it was
+  // computed for): never a mix of two, so a count over them stays one consistent set. None
+  // without structures.
+  const shown = $derived(entries().length > 0 ? landed : { results: [], failures: [] })
+  const run = create_latest_runner()
   $effect(() => {
     const [source, request_key] = [entries(), key()]
-    const signal = getAbortSignal() // aborted once newer structures or a new key supersede it
-    const requests = source.map(async (entry) => {
-      try {
-        return { ...entry, data: await analyze(entry.structure, signal) }
-      } catch (exc) {
-        return `${html_to_text(entry.label)}: ${to_error(exc).message}`
-      }
-    })
-    void Promise.all(requests).then((settled) => {
+    void run(async (signal) => {
+      const settled = await Promise.all(
+        source.map(async (entry) => {
+          try {
+            return { ...entry, data: await analyze(entry.structure, signal) }
+          } catch (exc) {
+            return `${html_to_text(entry.label)}: ${to_error(exc).message}`
+          }
+        }),
+      )
       if (signal.aborted) return
       landed = {
         source,
@@ -48,10 +78,10 @@ export function create_structure_batch<Data>(
   })
   return {
     get results() {
-      return results
+      return shown.results
     },
     get failures(): readonly string[] {
-      return current ? landed.failures : []
+      return shown.failures
     },
     get computing(): boolean {
       return computing

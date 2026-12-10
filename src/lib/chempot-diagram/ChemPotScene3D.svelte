@@ -435,28 +435,29 @@
 
 <SceneLights ambient={0.8} directional={0.5} key_position={[1, 1, 1]} />
 
+<!-- A new geometry (entries or colors changed) swaps into the same mesh and material: threlte
+assigns the prop and invalidates the frame, and the diagram disposes the old one. Remounting
+them instead would rebuild the render pipeline on every update. -->
 {#if hull_geometry}
-  {#key hull_geometry}
-    <T.Mesh
-      geometry={hull_geometry}
-      onpointermove={hull_move}
-      onpointerdown={(event: unknown) => {
-        const mesh = face_mesh(pointer_of(event))
-        if (mesh) on_domain_press(mesh, pointer_of(event))
-      }}
-      onpointerleave={hull_leave}
-    >
-      <T.MeshBasicMaterial
-        vertexColors
-        transparent
-        opacity={hull_opacity}
-        side={DoubleSide}
-        polygonOffset
-        polygonOffsetFactor={1}
-        polygonOffsetUnits={1}
-      />
-    </T.Mesh>
-  {/key}
+  <T.Mesh
+    geometry={hull_geometry}
+    onpointermove={hull_move}
+    onpointerdown={(event: unknown) => {
+      const mesh = face_mesh(pointer_of(event))
+      if (mesh) on_domain_press(mesh, pointer_of(event))
+    }}
+    onpointerleave={hull_leave}
+  >
+    <T.MeshBasicMaterial
+      vertexColors
+      transparent
+      opacity={hull_opacity}
+      side={DoubleSide}
+      polygonOffset
+      polygonOffsetFactor={1}
+      polygonOffsetUnits={1}
+    />
+  </T.Mesh>
 {/if}
 
 <T.LineSegments geometry={edge_geometry}>

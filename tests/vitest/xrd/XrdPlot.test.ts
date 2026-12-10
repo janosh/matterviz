@@ -686,8 +686,9 @@ describe(`XrdPlot`, () => {
     )
   })
 
-  // a probe change hides the old probe's pattern (same label) until the new one lands
-  test(`a radiation change recomputes and hides the stale pattern meanwhile`, async () => {
+  // a probe change keeps the old probe's pattern up, flagged busy, until the new one lands:
+  // the plot updates in place, never through the empty state (a remount, a blank frame)
+  test(`a radiation change recomputes in place, the stale pattern shown meanwhile`, async () => {
     await init_moyo_for_tests()
     const target = await mount_xrd({
       structures: { NaCl: make_rocksalt() },
@@ -701,12 +702,15 @@ describe(`XrdPlot`, () => {
     const peak_count = () => target.querySelectorAll(`path[role="button"]`).length
     const xray_peaks = peak_count()
     expect(xray_peaks).toBeGreaterThan(0)
+    const container = query(target, `.xrd-plot-container`)
     set_select(query<HTMLSelectElement>(target, `.toggle select`), `neutron`)
     expect(busy()).toBe(`true`)
-    expect(peak_count()).toBe(0)
+    expect(peak_count()).toBe(xray_peaks)
+    expect(target.querySelector(`.xrd-empty-state`)).toBeNull()
     await vi.waitFor(() => expect(busy()).toBe(`false`))
     await tick()
     expect(peak_count()).toBeGreaterThan(0)
+    expect(target.querySelector(`.xrd-plot-container`)).toBe(container)
   })
 
   test(`an empty dropped file is reported, not forwarded`, async () => {

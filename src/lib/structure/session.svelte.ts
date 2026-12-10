@@ -617,6 +617,8 @@ export class StructureSession {
       // Read every dependency up front; the guards below must not make tracking conditional
       const structure_changed = changed(`structure`, inputs.structure())
       const topology_changed = changed(`topology`, this.topology)
+      // highlights the caller sets along with a new structure address its sites: keep them
+      const highlights_set = changed(`highlighted_sites`, inputs.highlighted_sites())
       // Image sites renumber whenever the drawn copies change: completion settings, an element
       // mapping, atoms moving across the face band (the displayed structure is kept otherwise).
       // Drags drop the images until release, which remaps from the image set before the drag.
@@ -680,7 +682,8 @@ export class StructureSession {
           if (!internal) {
             this.history.clear()
             this.singular_lattice_notified = false
-            if (inputs.highlighted_sites().length > 0) inputs.set_highlighted_sites([])
+            if (!highlights_set && inputs.highlighted_sites().length > 0)
+              inputs.set_highlighted_sites([])
             if (measure_mode === `edit-atoms`) {
               this.clear_selection()
               this.site_radius_overrides.clear()
@@ -701,7 +704,8 @@ export class StructureSession {
         // point at different atoms. The session's own edits manage their selection.
         if (topology_changed && !internal) {
           this.clear_selection()
-          if (inputs.highlighted_sites().length > 0) inputs.set_highlighted_sites([])
+          if (!highlights_set && inputs.highlighted_sites().length > 0)
+            inputs.set_highlighted_sites([])
           if (inputs.hovered_site_idx() !== null) inputs.set_hovered_site_idx(null)
           this.site_radius_overrides.clear()
           // A type mapping and hidden legend values describe the previous file's atoms

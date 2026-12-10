@@ -181,13 +181,35 @@ export class HierarchyChartState<
     this.#opts = opts
     this.chart = opts.chart
     this.node_attr = `data-${opts.chart}-node-idx`
-    // Data changed: clear index-based hover/focus state, which would now point at an
-    // unrelated node. untrack: writing hover state must not re-trigger this effect.
-    $effect(() => {
-      void this.arcs
+    // New arcs (a data update, e.g. a notebook slider streaming it) renumber nodes: move
+    // index-based hover/focus state to its node's new index by id, so the tooltip survives
+    // updates that keep the node, and clear it only once the node is gone. Pre-effect, so no
+    // frame highlights whatever node took over the old index. untrack: writing hover state
+    // must not re-trigger this effect.
+    let prev_arcs: PositionedArc<Metadata>[] = []
+    $effect.pre(() => {
+      const { arcs } = this
       untrack(() => {
-        this.set_hover(null)
-        this.focused_idx = null
+        const idx_by_id = new Map(arcs.map((arc, idx) => [arc.id, idx]))
+        const relocate = (idx: number | null): number | null => {
+          const id = idx == null ? undefined : prev_arcs[idx]?.id
+          return id === undefined ? null : (idx_by_id.get(id) ?? null)
+        }
+        const [hovered_idx, focused_idx] = [
+          relocate(this.hovered_idx),
+          relocate(this.focused_idx),
+        ]
+        prev_arcs = arcs
+        this.focused_idx = focused_idx
+        if (!this.hover_info) this.hovered_idx = hovered_idx // legend hover: dimming only
+        else if (hovered_idx == null) this.set_hover(null)
+        else {
+          this.hovered_idx = hovered_idx
+          this.hover_info = this.#node_props(arcs[hovered_idx])
+          // a keyboard-focused tooltip sits on its node, so follows it; a pointer one stays put
+          if (!this.hover_at_pointer)
+            this.hover_pos = this.#opts.node_center(hovered_idx) ?? this.hover_pos
+        }
       })
     })
     $effect(() => on_fonts_ready((revision) => (this.#font_metrics_revision = revision)))

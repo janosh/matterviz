@@ -2569,6 +2569,7 @@ test(`site-indexed state survives coordinate updates, clears on topology or seri
   props.measured_sites = [0]
   props.highlighted_sites = [0]
   props.hovered_site_idx = 0
+  await tick() // state of the old atoms (highlights sent with a structure stay)
   props.structure = { ...structure, sites: structure.sites.slice(1) }
   await tick()
   expect(props.selected_sites).toEqual([])

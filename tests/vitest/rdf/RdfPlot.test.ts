@@ -292,18 +292,33 @@ describe(`RdfPlot`, () => {
     await vi.waitFor(() => expect(shown_labels()).toEqual(with_pd))
     expect(searches().map(([structure]) => structure)).toEqual([pd_structure])
 
-    // a cutoff superseded before its searches started aborts them: only the latest one runs
+    // a cutoff superseded in the same tick never starts its searches: only the latest runs
     vi.mocked(compute_rdfs).mockClear()
+    const n_mounts = scatter.mock.calls.length
+    const busy = () => plot.closest(`[aria-busy]`)?.getAttribute(`aria-busy`)
     for (const cutoff of [5, 6]) flushSync(() => cutoffs.set(`cutoff`, cutoff))
-    // the curves of the previous cutoff leave at once rather than pose as the new one's
-    expect(shown_labels()).toEqual([`Swapped`])
-    await vi.waitFor(() => expect(shown_labels()).toContain(`Pd-Pd`))
+    // the previous cutoff's curves stay up, flagged busy, rather than blanking the plot
+    expect(shown_labels()).toEqual(with_pd)
+    expect(busy()).toBe(`true`)
+    // and a hover on one searches its bins with the cutoff it was computed with
+    const pd_idx = with_pd.indexOf(`Pd-Pd`)
+    const pd_bin = scatter.mock.lastCall?.[1].series?.[pd_idx].y.findIndex(
+      (g_val) => g_val > 0,
+    )
+    vi.mocked(rdf_bin_site_index).mockClear()
+    on_point_hover?.({ series_idx: pd_idx, point: { point_idx: pd_bin ?? 0 } })
+    expect(vi.mocked(rdf_bin_site_index).mock.lastCall?.[1].cutoff).toBe(15)
+    await vi.waitFor(() => expect(busy()).toBe(`false`))
+    expect(shown_labels()).toEqual(with_pd)
     expect(searches().map(([, options]) => options?.cutoff)).toEqual([6, 6])
-    // and their aborts are not reported as failed computations
     expect(reported_errors.filter(Boolean)).toEqual([])
-    // a structure taken off the list takes its curves with it, before any recompute settles
+    // a structure taken off the list keeps its curves until the recompute lands
     flushSync(() => shown.set(`structures`, [nacl_structure]))
-    expect(shown_labels()).not.toContain(`Pd-Pd`)
+    expect(shown_labels()).toContain(`Pd-Pd`)
+    await vi.waitFor(() => expect(shown_labels()).not.toContain(`Pd-Pd`))
+    // all in place: the same plot, never remounted through the empty state
+    expect(scatter.mock.calls).toHaveLength(n_mounts)
+    expect(plot.isConnected).toBe(true)
   })
 
   // Drops open through open_material, whose parse warnings reach a notice named by file

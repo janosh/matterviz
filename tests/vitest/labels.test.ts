@@ -155,20 +155,20 @@ test.each<[Vec3, string | undefined, string]>([
   expect(format_vec3(vec, fmt)).toBe(expected)
 })
 
-// The integer part is dropped and negatives wrap into [0, 1), so -0.25 reads as ¾. The zero
-// glyph matches up to and including eps (1e-3); every other fraction strictly below eps.
+// The integer part is dropped and negatives wrap into [0, 1), so -0.25 reads as 3/4. Zero
+// matches up to and including eps (1e-3); every other fraction strictly below eps.
 // oxfmt-ignore
 test.each([
-  [0, `0`], [1, `0`], [0.5, `½`], [1.5, `½`], [-10.5, `½`], [0.25, `¼`], [0.75, `¾`],
-  [0.333333333, `⅓`], [0.666666667, `⅔`], [-0.5, `½`], [-0.75, `¼`],
-  [666.67 / 1000, `⅔`], [333.33 / 1000, `⅓`], // Mn666.67Sc333.33 normalised composition
-  [0.2, `⅕`], [0.4, `⅖`], [0.6, `⅗`], [0.8, `⁴⁄₅`], [0.166666667, `⅙`], [0.125, `⅛`],
-  [0.083333333, `¹⁄₁₂`], [-0.25, `¾`], [-0.333333333, `⅔`], [-0.125, `⁷⁄₈`],
+  [0, `0`], [1, `0`], [0.5, `1/2`], [1.5, `1/2`], [-10.5, `1/2`], [0.25, `1/4`], [0.75, `3/4`],
+  [0.333333333, `1/3`], [0.666666667, `2/3`], [-0.5, `1/2`], [-0.75, `1/4`],
+  [666.67 / 1000, `2/3`], [333.33 / 1000, `1/3`], // Mn666.67Sc333.33 normalised composition
+  [0.2, `1/5`], [0.4, `2/5`], [0.6, `3/5`], [0.8, `4/5`], [0.166666667, `1/6`], [0.125, `1/8`],
+  [0.083333333, `1/12`], [0.375, `3/8`], [7 / 12, `7/12`], [2 / 4, `1/2`], [-0.25, `3/4`], [-0.333333333, `2/3`], [-0.125, `7/8`],
   [0.1, `0.1`], [0.65, `0.65`], [0.999, `0.999`], [0.998, `0.998`], [-0.1, `−0.1`],
   [0.001, `0`], [0.001 - 1e-6, `0`], [0.001 + 1e-6, `0.001001`], [1.001, `0`],
-  [1.001 - 1e-6, `0`], [0.5 + 1e-3 - 1e-6, `½`], [0.5 + 1e-3 + 1e-6, `0.501`],
-  [0.25 + 1e-3 - 1e-6, `¼`], [0.25 + 1e-3 + 1e-6, `0.251`],
-  // symmetric around integers: just below one wraps to just below 1, still the zero glyph
+  [1.001 - 1e-6, `0`], [0.5 + 1e-3 - 1e-6, `1/2`], [0.5 + 1e-3 + 1e-6, `0.501`],
+  [0.25 + 1e-3 - 1e-6, `1/4`], [0.25 + 1e-3 + 1e-6, `0.251`],
+  // symmetric around integers: just below one wraps to just below 1, still 0
   [-1e-7, `0`], [1e-7, `0`], [0.9995, `0`], [1.0005, `0`], [0.9999999, `0`], [-0.0005, `0`],
   [Infinity, `Infinity`], [-Infinity, `-Infinity`], [NaN, `NaN`],
 ])(`format_fractional(%s) = %s`, (input, expected) => {

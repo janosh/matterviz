@@ -47,6 +47,7 @@
     create_section_evaluator,
     decompose_phase,
     DEFAULT_N_SAMPLES,
+    type DiagramModel,
     prepare_diagram,
   } from './compute.ts'
   import PhaseEventList from './PhaseEventList.svelte'
@@ -222,19 +223,21 @@
   let computing = $state(false)
   let progress = $state<DiagramProgress | null>(null)
   let compute_error = $state<string | null>(null)
-  // Unproxied result tagged with its inputs: consumers binding `diagram` into deep $state get
-  // proxies back, and a stale sweep must never be paired with new entries/options
+  // Unproxied result tagged with its inputs and model: consumers binding `diagram` into deep
+  // $state get proxies back, and a stale sweep's phase indices must be checked against the
+  // current model before pairing them
   let sweep = $state.raw<{
     diagram: TernaryPhaseDiagram
+    model: DiagramModel
     entries: PhaseData[]
     options: TernaryPhaseDiagramOptions
   } | null>(null)
   $effect(() => {
-    const [current_entries, current_options] = [entries, compute_options]
-    computing = Boolean(model) // an aborted sweep never clears its own flag
+    const [current_entries, current_options, current_model] = [entries, compute_options, model]
+    computing = Boolean(current_model) // an aborted sweep never clears its own flag
     progress = null
     compute_error = null
-    if (!model) {
+    if (!current_model) {
       diagram = null
       sweep = null
       return
@@ -249,7 +252,12 @@
       .then((result) => {
         if (signal.aborted) return
         diagram = result
-        sweep = { diagram: result, entries: current_entries, options: current_options }
+        sweep = {
+          diagram: result,
+          model: current_model,
+          entries: current_entries,
+          options: current_options,
+        }
       })
       .catch((error: unknown) => {
         if (!signal.aborted) compute_error = to_error(error).message
@@ -260,11 +268,36 @@
   })
   // The module's worker outlives a finished sweep; terminate it once this diagram is gone
   $effect(() => compute_ternary_phase_diagram_async.mount())
-  // Phase indices of a sweep over other entries mean nothing against the current model; a sweep
-  // with stale options still shows the same phases while its replacement runs (dimmed, so
-  // continuous option changes such as a pressure drag don't flicker the views)
-  const diagram_raw = $derived(sweep?.entries === entries ? sweep.diagram : null)
-  const fresh = $derived(diagram_raw !== null && sweep?.options === compute_options)
+  // The last sweep stays shown (dimmed) while its replacement runs, so streamed entries or
+  // option changes (a notebook slider, a pressure drag) never unmount the prism or side panel
+  const diagram_raw = $derived(sweep?.diagram ?? null)
+  const fresh = $derived(sweep?.entries === entries && sweep.options === compute_options)
+  // Whether the sweep's phase indices name the same phases in the current model. If not (a
+  // phase added or removed), its views draw their own section and take no input, so no stale
+  // index reaches the model, the selection or the tooltip.
+  const phases_match = $derived.by(() => {
+    if (!sweep || !model) return false
+    const [old_phases, new_phases] = [sweep.model.phases, model.phases]
+    return (
+      sweep.model === model ||
+      (old_phases.length === new_phases.length &&
+        old_phases.every(
+          ({ label, xy }, idx) =>
+            label === new_phases[idx].label &&
+            xy[0] === new_phases[idx].xy[0] &&
+            xy[1] === new_phases[idx].xy[1],
+        ))
+    )
+  })
+  // The sweep, when its phase indices are valid against the live model and section
+  const matched_diagram = $derived(phases_match ? diagram_raw : null)
+  // an option change can add or drop phases (gases) without the entries effect clearing hover;
+  // pre so no frame renders a stale hover
+  $effect.pre(() => {
+    if (phases_match) return
+    hovered_phase = null
+    untrack(() => set_hover(null))
+  })
 
   // === Temperature ===
 
@@ -301,13 +334,19 @@
   const section_at = (temp: number) =>
     evaluator ? evaluator.section_at(temp) : model ? compute_section(model, temp) : null
   const section = $derived(section_at(current_t))
+  // The section the sweep's own views (prism) draw: the live one when phase indices agree,
+  // else the stale sweep's own, from its model
+  const stale_evaluator = $derived(
+    sweep && !phases_match ? create_section_evaluator(sweep.model, sweep.diagram) : null,
+  )
+  const sweep_section = $derived(stale_evaluator?.section_at(current_t) ?? section)
   const events = $derived(diagram_raw?.events ?? [])
   const next_event = $derived(events.find((event) => event.temperature > current_t) ?? null)
   const prev_event = $derived(
     events.findLast((event) => event.temperature <= current_t) ?? null,
   )
   const emphasized_phases = $derived(
-    settings.show_upcoming && next_event
+    settings.show_upcoming && next_event && matched_diagram
       ? [...next_event.vanished, ...next_event.appeared]
       : [],
   )
@@ -486,12 +525,12 @@
           />
         {:else if !mounted || !webgpu_available()}
           <div class="prism-fallback">WebGPU is required for the 3D prism view.</div>
-        {:else if diagram_raw}
-          <div class={[`prism-canvas`, { stale: !fresh }]}>
+        {:else if diagram_raw && sweep_section}
+          <div class={[`prism-canvas`, { stale: !fresh }]} inert={!phases_match}>
             <Canvas createRenderer={create_renderer} shadows={false}>
               <TernaryPrismScene
                 diagram={diagram_raw}
-                {section}
+                section={sweep_section}
                 {settings}
                 bind:temperature={() => current_t, scrub_temperature}
                 bind:selected_phase
@@ -584,7 +623,7 @@
       </div>
 
       {#if (settings.show_map || settings.show_events) && diagram_raw}
-        <div class={[`side-panel`, { stale: !fresh }]}>
+        <div class={[`side-panel`, { stale: !fresh }]} inert={!phases_match}>
           {#if settings.show_map}
             <PhaseStabilityMap
               diagram={diagram_raw}
@@ -666,12 +705,12 @@
               `.3f`,
             )} <small>eV/atom</small>{/if}
         </div>
-        <div class="muted">
-          Stable: {#each diagram_raw?.stability_windows[phase] ?? [] as [lower, upper], idx (idx)}
-            {#if idx > 0},
-            {/if}{format_num(lower, `.0f`)}–{format_num(upper, `.0f`)} <small>K</small>
-          {:else}never stable in range{/each}
-        </div>
+        {#if matched_diagram}<div class="muted">
+            Stable: {#each matched_diagram.stability_windows[phase] as [lower, upper], idx (idx)}
+              {#if idx > 0},
+              {/if}{format_num(lower, `.0f`)}–{format_num(upper, `.0f`)} <small>K</small>
+            {:else}never stable in range{/each}
+          </div>{/if}
         {#if decomposition && decomposition.phases[0] !== phase}
           <div>Decomposes to {@render fractions(decomposition, `.0f`)}</div>
         {/if}

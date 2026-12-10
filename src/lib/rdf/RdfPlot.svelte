@@ -10,15 +10,17 @@
   import { ScatterPlot } from '#lib/plot/index.ts'
   import type { StructureSiteHighlight } from '#lib/plot/core/structure-input.ts'
   import { structure_drop_zone } from '#lib/plot/core/structure-input.ts'
-  import type { Crystal, Pbc } from '#lib/structure/index.ts'
+  import { create_structure_batch } from '#lib/plot/core/structure-batch.svelte.ts'
+  import type { AnyStructure, Crystal, Pbc } from '#lib/structure/index.ts'
   import { is_crystal } from '#lib/structure/validation.ts'
   import { element_site_indices } from '#lib/trajectory/linked-sites.ts'
-  import { html_to_text, to_error, value_key } from 'svelte-widgets/utils'
-  import { getAbortSignal, type Snippet } from 'svelte'
+  import { value_key } from 'svelte-widgets/utils'
+  import type { Snippet } from 'svelte'
   import { on_change, series_hover_props } from '#lib/plot/core/interactions.ts'
   import { compute_rdfs_async, mount_rdf_workers } from './async-compute.svelte.ts'
   import { label_structures, rdf_baseline, rdf_bin_site_index } from './index.ts'
   import type { RdfEntry, RdfPattern } from './index.ts'
+  import type { RdfsOptions } from './compute-rdf.ts'
   import { bind_error_report } from './error-report.svelte.ts'
 
   let {
@@ -97,9 +99,11 @@
     set_loading: (val) => (loading = val),
   })
 
-  // Computed entries keep the structure they came from, for the atoms behind a hover. A
-  // structure the neighbour search rejects is reported, and the others still plot.
-  type ComputedEntry = RdfEntry & { structure?: Crystal }
+  // Computed entries keep the structure and options they came from, for the atoms behind a
+  // hover. A structure the neighbour search rejects is reported, and the others still plot.
+  type ComputedEntry = RdfEntry & {
+    source?: { structure: AnyStructure; options: RdfsOptions }
+  }
   // Normalize structures prop (single, array, or dict) plus dropped files to labeled list
   const struct_list = $derived(
     [
@@ -107,73 +111,54 @@
       ...drag_dropped.map((struct, idx) => ({ struct, label: `Dropped ${idx + 1}` })),
     ].map(({ struct, label }) => {
       const formula = get_electro_neg_formula(struct)
-      return { struct, label: formula && label ? `${formula}: ${label}` : formula || label }
+      const full_label = formula && label ? `${formula}: ${label}` : formula || label
+      return { structure: struct, label: full_label }
     }),
   )
-  // Each structure's curves under the options key they were computed with, so one more dropped
-  // file searches that file alone (in the RDF worker pool, one structure per worker)
-  const computed_rdfs = new WeakMap<Crystal, Record<string, RdfPattern[]>>()
-  let computed = $state.raw<{ key?: string; curves: ComputedEntry[]; failures: string[] }>({
-    curves: [],
-    failures: [],
-  })
-  let computing = $state(false)
   $effect(() => mount_rdf_workers())
   // default cutoff: twice the longest lattice vector, at most 15 Å (also with no crystals)
   const vec_lengths = $derived(
-    struct_list.flatMap(({ struct }) =>
-      struct.lattice.matrix.map((vec) => Math.hypot(...vec)),
+    struct_list.flatMap(({ structure }) =>
+      structure.lattice.matrix.map((vec) => Math.hypot(...vec)),
     ),
   )
   const r_max = $derived(cutoff ?? (Math.min(15, 2 * Math.max(0, ...vec_lengths)) || 15))
   const options = $derived({ cutoff: r_max, n_bins, pbc: $state.snapshot(pbc), mode })
   const key = $derived(value_key(options))
-  $effect(() => {
-    // aborted once the structures or options change: a worker left with only such requests stops
-    const signal = getAbortSignal()
-    const [request_key, request_mode] = [key, mode] // as requested, not as read after an await
-    const requests = struct_list.map(async ({ struct, label }) => {
-      try {
-        const hit = computed_rdfs.get(struct)
-        const rdfs =
-          hit?.[request_key] ?? (await compute_rdfs_async(struct, options, { signal }))
-        computed_rdfs.set(struct, { [request_key]: rdfs })
-        return rdfs.map((pattern): ComputedEntry => ({
-          label: pattern.element_pair?.join(`-`) ?? label,
-          ...(request_mode === `full` ? {} : { legend_group: label }), // Group by structure name
-          pattern,
-          structure: struct,
-        }))
-      } catch (exc) {
-        // the label's formula is <sub> markup for the legend; the notice is plain text
-        return `${html_to_text(label)}: ${to_error(exc).message}`
-      }
-    })
-    computing = requests.length > 0
-    void Promise.all(requests).then((results) => {
-      if (signal.aborted) return
-      computed = {
-        key: request_key,
-        curves: results.flatMap((result) => (typeof result === `string` ? [] : result)),
-        failures: results.filter((result) => typeof result === `string`),
-      }
-      computing = false
-    })
-  })
+  // Each structure's curves under the options key they were computed with, so one more dropped
+  // file searches that file alone (in the RDF worker pool, one structure per worker)
+  const computed_rdfs = new WeakMap<AnyStructure, Record<string, RdfPattern[]>>()
+  // The last landed curves stay up (flagged by batch.computing) while newer structures or
+  // options compute, so the plot updates in place rather than blanking and remounting
+  const batch = create_structure_batch(
+    () => struct_list,
+    async (structure, signal) => {
+      const [request_key, request_options] = [key, options] // read together, cached together
+      const rdfs =
+        computed_rdfs.get(structure)?.[request_key] ??
+        (await compute_rdfs_async(structure, request_options, { signal }))
+      computed_rdfs.set(structure, { [request_key]: rdfs })
+      return { rdfs, options: request_options }
+    },
+    () => key,
+  )
   // Explicitly supplied patterns come first, in the order they were given. Joined apart from
-  // `computed` so new patterns don't re-run the structures' neighbour searches. Curves of other
-  // options (a hover would search their bins with the new ones) or a delisted structure hide.
-  const listed = $derived(new Set(struct_list.map(({ struct }) => struct)))
+  // the batch so new patterns don't re-run the structures' neighbour searches.
   const entries = $derived<ComputedEntry[]>([
     ...(patterns ? [patterns].flat() : []),
-    ...(computed.key === key
-      ? computed.curves.filter(({ structure }) => structure && listed.has(structure))
-      : []),
+    ...batch.results.flatMap(({ structure, label, data: { rdfs, options: computed_with } }) =>
+      rdfs.map((pattern) => ({
+        label: pattern.element_pair?.join(`-`) ?? label,
+        ...(computed_with.mode === `full` ? {} : { legend_group: label }), // Group by structure name
+        pattern,
+        source: { structure, options: computed_with },
+      })),
+    ),
   ])
   // a failure report clears once its structure is gone, a drop error on the next drop
   const error_report = bind_error_report(
     { get: () => error_msg, set: (msg) => (error_msg = msg) },
-    () => [drop_error, ...computed.failures],
+    () => [drop_error, ...batch.failures],
   )
 
   // Each curve's bin → sites index from one neighbour search on its first bin hover, so a
@@ -183,14 +168,16 @@
   // Sites behind a hovered curve point (an r bin) or legend entry (bin_idx null)
   const hovered_sites = (entry_idx: number, bin_idx: number | null) => {
     const entry = entries[entry_idx]
-    const { structure, legend_group, label, pattern } = entry
-    if (!structure) return null
+    const { source, legend_group, label, pattern } = entry
+    if (!source) return null
+    const { structure, options: computed_with } = source
     const highlight = { label: legend_group ?? label, structure }
     const element_pair = pattern.element_pair
     if (bin_idx !== null) {
+      // the options the curve was computed with, not the props', which differ while it is stale
       const index =
         bin_site_indices.get(entry) ??
-        rdf_bin_site_index(structure, { cutoff: r_max, n_bins, pbc, element_pair })
+        rdf_bin_site_index(structure, { ...computed_with, element_pair })
       bin_site_indices.set(entry, index)
       const { site_indices, neighbor_indices } = index(bin_idx)
       return [{ ...highlight, site_indices, neighbor_indices }]
@@ -247,7 +234,7 @@
 
 <!-- one positioned root: the error floats over the plot instead of taking a grid cell
      or pushing it down -->
-<div style="position: relative; height: 100%" aria-busy={computing}>
+<div style="position: relative; height: 100%" aria-busy={batch.computing}>
   {#if allow_file_drop && drag_dropped.length > 0}
     <div class="dropped-info">
       {plural(drag_dropped.length, `structure`)} loaded
@@ -260,7 +247,7 @@
       <StatusMessage
         message={loading
           ? loading_message
-          : computing
+          : batch.computing
             ? `Computing RDF…`
             : allow_file_drop
               ? `Drag and drop structure files here to visualize RDFs`

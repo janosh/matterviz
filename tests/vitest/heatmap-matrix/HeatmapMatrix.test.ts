@@ -631,15 +631,21 @@ describe(`milestone feature props`, () => {
     expect(reds()).toEqual([0, 23, 255])
     expect(state.color_scale).toEqual({ scheme: red_scale, type: `linear` })
 
-    await set_value(`Color bar side`, `vertical`)
-    expect(state.color_bar).toEqual({ title: `Kept`, orientation: `vertical` })
-    expect(doc_query(`.heatmap`).classList.contains(`color-bar-right`)).toBe(true)
+    // a vertical bar beside the matrix unless asked for horizontal below it
+    const side = () =>
+      /color-bar-(?<side>\w+)/.exec(doc_query(`.heatmap`).classList.value)?.groups?.side
+    expect([control(`Color bar side`).value, side()]).toEqual([`vertical`, `right`])
+    expect(doc_query(`.color-bar .bar`).classList.contains(`vertical`)).toBe(true)
+    await set_value(`Color bar side`, `horizontal`)
+    expect(state.color_bar).toEqual({ title: `Kept`, orientation: `horizontal` })
+    expect(side()).toBe(`bottom`)
+    expect(doc_query(`.color-bar .bar`).classList.contains(`horizontal`)).toBe(true)
     control(`Color bar`).click()
     flushSync()
     expect(state.color_bar).toBeNull()
     control(`Color bar`).click() // toggling back on restores the stashed props
     flushSync()
-    expect(state.color_bar).toEqual({ title: `Kept`, orientation: `vertical` })
+    expect(state.color_bar).toEqual({ title: `Kept`, orientation: `horizontal` })
   })
 
   test(`color_bar renders with its title and tick_format overriding the defaults`, () => {

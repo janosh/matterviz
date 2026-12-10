@@ -7,7 +7,11 @@
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import { export_sink, json_source, run_export, figure_sources } from 'svelte-widgets/export'
   import type { ExportProps, ExportSources } from 'svelte-widgets/export'
-  import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.ts'
+  import {
+    hide_controls,
+    normalize_show_controls,
+    type ShowControlsProp,
+  } from '#lib/controls.ts'
 
   import { contrast_color_memo, is_color, resolve_backdrop } from '#lib/colors/index.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
@@ -15,6 +19,7 @@
   import type { AxisConfig, BasePlotProps, ColorScale } from '#lib/plot/core/types.ts'
   import { get_scale_type_name } from '#lib/plot/core/types.ts'
   import { resolve_color_scale, to_color_scale_config } from '#lib/plot/core/scales.ts'
+  import ChartHeaderControls from '#lib/plot/core/components/ChartHeaderControls.svelte'
   import ColorBar from '#lib/plot/core/components/ColorBar.svelte'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import { beside_rect } from '#lib/plot/core/decorations/tooltip.ts'
@@ -123,7 +128,7 @@
       backdrop?: string
       // How the color domain is fitted to the data where value_range leaves an end unset: auto uses min/max, robust the 2nd-98th percentile.
       domain_mode?: HeatmapDomainMode
-      // null hides the bar; orientation `vertical` places it right of the matrix, else below
+      // null hides the bar; orientation `horizontal` places it below the matrix, else right of it
       color_bar?: Partial<ComponentProps<typeof ColorBar>> | null
       // Hovered cell position, null when none.
       active_cell?: CellPos | null
@@ -327,7 +332,8 @@
       return use_log && lower <= 0 ? [value_stats.min_pos ?? upper, upper] : [lower, upper]
     }),
   )
-  let color_bar_side = $derived(color_bar?.orientation === `vertical` ? `right` : `bottom`)
+  // vertical beside the matrix unless asked for horizontal below it
+  let color_bar_side = $derived(color_bar?.orientation === `horizontal` ? `bottom` : `right`)
   // fill for cells with no mappable value (default transparent)
   let missing_fill = $derived(missing.color ?? `transparent`)
   // whether a value lacks a mappable scale color (-> missing fill + label/style decorations)
@@ -889,37 +895,42 @@
   style:--tile-size={tile_size}
   style:--gap={gap}
 >
-  <HeatmapMatrixControls
-    toggle_props={controls_toggle_props}
-    pane_props={controls_pane_props}
-    children={controls_extra}
-    bind:controls_open
-    bind:color_scale
-    bind:domain_mode
-    bind:color_bar
-    bind:search_query
-    bind:symmetric
-    bind:show_values
-    bind:show_row_summaries
-    bind:show_col_summaries
-    {show_controls}
-  />
-  {#if controls_mode.mode !== `never`}
-    <!-- left of the controls toggle, sharing its hover reveal -->
-    <ExportPane
-      sources={export_sources}
-      {export_formats}
-      {on_export}
-      state={export_state}
-      bind:png_dpi
-      bind:opaque
-      toggle_props={{
-        class: [`control-pane-toggle`, controls_mode.class],
-        style: `position: absolute; top: var(--heatmap-controls-toggle-top, 6px); right: calc(var(--heatmap-controls-toggle-right, 6px) + 2.2em); z-index: var(--heatmap-controls-toggle-z-index, 20)`,
-        title: `Export`,
-      }}
-    />
-  {/if}
+  <!-- the charts' header row: export and controls toggles side by side, revealed on hover -->
+  <ChartHeaderControls
+    show_controls={hide_controls<`controls` | `fullscreen`>(show_controls, `fullscreen`)}
+    {controls_toggle_props}
+  >
+    <!-- its own export pane rather than the row's, to bind the image options the `e` shortcut
+         exports with -->
+    {#snippet header_controls()}
+      <ExportPane
+        sources={export_sources}
+        {export_formats}
+        {on_export}
+        state={export_state}
+        bind:png_dpi
+        bind:opaque
+        toggle_props={{ title: `Export` }}
+      />
+    {/snippet}
+    {#snippet controls(toggle_props, visible)}
+      <HeatmapMatrixControls
+        {toggle_props}
+        pane_props={controls_pane_props}
+        children={controls_extra}
+        bind:controls_open
+        bind:color_scale
+        bind:domain_mode
+        bind:color_bar
+        bind:search_query
+        bind:symmetric
+        bind:show_values
+        bind:show_row_summaries
+        bind:show_col_summaries
+        show_controls={visible}
+      />
+    {/snippet}
+  </ChartHeaderControls>
   {#if !x_items.length || !y_items.length}<EmptyState />{/if}
   <div
     {...rest}
@@ -1060,9 +1071,8 @@
       tick_labels={5}
       tick_format=".3~f"
       color_scale={ramp.color_scale}
-      wrapper_style={color_bar_side === `right`
-        ? `--cbar-height: 120px; --cbar-min-height: 120px; --cbar-max-height: 120px;`
-        : `--cbar-width: 180px;`}
+      orientation={color_bar_side === `right` ? `vertical` : `horizontal`}
+      wrapper_style={color_bar_side === `bottom` ? `--cbar-width: 180px;` : undefined}
       {...color_bar}
       class={[`color-bar`, `color-bar-${color_bar_side}`, color_bar.class]}
     />
@@ -1078,26 +1088,38 @@
       100%,
       var(--heatmap-max-width, 1200px),
       (var(--n-cols) + 1 + var(--extra-right-y, 0)) * var(--tile-max) + var(--n-cols) *
-        var(--gap, 0px)
+        var(--gap, 0px) + var(--color-bar-space, 0px)
     );
     max-width: var(--heatmap-max-width, 1200px);
     margin-inline: auto;
     --tile-max: max(var(--heatmap-max-tile, 100px), var(--tile-size, 6px));
     box-sizing: border-box;
     container-type: inline-size;
-    :global(.color-bar) {
-      position: absolute;
-      background: var(--chip-bg);
-      padding: 0.3rem max(0.4rem, calc(var(--cbar-tick-label-width, 0px) / 2 + 2px));
-      border-radius: var(--border-radius, 3pt);
-    }
-    &.color-bar-right :global(.color-bar-right) {
-      right: 8px;
-      top: 8px;
+    /* the toolbar in the corner, above the column labels' right end and the color bar */
+    --viewer-buttons-top: 2px;
+    --fullscreen-btn-right: 2px;
+    /* a column of its own beside the matrix, as tall as the tiles below the column labels
+       (or the corner toolbar, which its top tick label must clear). The width above reserves
+       it, since the inline-size container has no content width */
+    &.color-bar-right {
+      --color-bar-space: var(--heatmap-color-bar-space, 5em);
+      display: grid;
+      /* at least the reserved space (with the gap), so the tile estimate below holds */
+      grid-template-columns: minmax(0, 1fr) minmax(calc(var(--color-bar-space) - 0.5em), auto);
+      column-gap: 0.5em;
+      > :global(.color-bar) {
+        grid-area: 1 / 2;
+        margin-top: var(--heatmap-color-bar-top, max(2em, 30px));
+        /* room for the tick labels, which the bar positions absolutely beside itself */
+        --cbar-tick-gutter: calc(var(--cbar-tick-label-width) + 4px);
+        --cbar-height: auto; /* stretched to the row, which ColorBar's 100% would overshoot */
+      }
+      > :not(:global(.color-bar)) {
+        grid-column: 1;
+      }
     }
     /* in flow below the grid and x title, so it never covers cells whatever its height */
     &.color-bar-bottom :global(.color-bar-bottom) {
-      position: relative;
       margin: 4px auto 0;
     }
     .x-title {
@@ -1138,7 +1160,7 @@
       var(--tile-size, 6px),
       min(
         var(--tile-max),
-        (100cqi - var(--n-cols) * var(--gap, 0px)) /
+        (100cqi - var(--color-bar-space, 0px) - var(--n-cols) * var(--gap, 0px)) /
           (var(--n-cols) + 1 + var(--extra-right-y, 0))
       )
     );
@@ -1149,7 +1171,7 @@
       --tile-px: max(
         var(--tile-size, 6px),
         min(
-          (100cqi - var(--n-cols) * var(--gap, 0px)) /
+          (100cqi - var(--color-bar-space, 0px) - var(--n-cols) * var(--gap, 0px)) /
             (var(--n-cols) + 1 + var(--extra-right-y, 0)),
           var(--heatmap-virtual-max-height, 70vh) /
             (var(--n-rows) + 1 + var(--extra-bottom-x, 0))

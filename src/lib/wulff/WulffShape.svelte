@@ -98,13 +98,17 @@
   // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
   let root = $state<HTMLDivElement>()
 
-  const cell = $derived(structure?.lattice?.matrix ?? lattice)
   const controls_config = $derived(normalize_show_controls(show_controls))
   let [info_pane_open, export_pane_open] = $state([false, false])
 
   // The structure's point group
   const analysis = structure_symmetry(() => structure)
   const symmetry = $derived(analysis.current)
+  // While a new structure is analyzed, the shape stays that of the structure the last result
+  // belongs to (its cell and point group together), so a streamed structure (a notebook
+  // slider) does not blank the viewer behind a spinner on every update
+  const shown_structure = $derived(symmetry.of ?? structure)
+  const cell = $derived(shown_structure?.lattice?.matrix ?? lattice)
 
   // rotations undefined: compute_wulff_shape finds the lattice holohedry (inside its try)
   type PointGroup = { rotations?: Matrix3x3[]; label: string } | { error: string } | null
@@ -112,8 +116,8 @@
     if (lattice && structure) return { error: `Pass either lattice or structure, not both` }
     if (!cell) return { error: `Wulff shape needs a lattice, or a structure with one` }
     if (!structure) return { label: `lattice holohedry` }
-    // a result (or error) for a replaced structure is stale until the effect resets it
-    if (symmetry.of !== structure) return null // still analyzing
+    // no result yet for this structure, nor one for a previous structure to keep showing
+    if (symmetry.of !== shown_structure) return null // still analyzing
     if (!symmetry.data) {
       return { error: `Symmetry analysis failed: ${to_error(symmetry.error).message}` }
     }

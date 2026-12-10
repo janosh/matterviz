@@ -186,12 +186,14 @@
   let container_height = $state(0)
   const base_aspect_ratio = $derived(height > 0 && width > 0 ? height / width : 1)
   const render_width = $derived(container_width > 0 ? container_width : width)
+  // narrower containers keep the width:height ratio, wider ones the height: scaling it with a
+  // full-width notebook cell made a 500px diagram 900px tall, past the output's scroll cap
   const render_height = $derived(
     fullscreen
       ? container_height > 0
         ? container_height
         : height
-      : Math.round(render_width * base_aspect_ratio),
+      : Math.round(Math.min(render_width, width) * base_aspect_ratio),
   )
 
   let mounted = $state(false)

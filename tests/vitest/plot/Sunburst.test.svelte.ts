@@ -462,21 +462,39 @@ describe(`Sunburst`, () => {
     },
   )
 
-  // hover/focus state is index-based - swapping data must clear it, else the old
-  // tooltip lingers and whatever node now occupies the index renders as hovered
-  test(`swapping data clears stale hover/tooltip state`, async () => {
+  // hover/focus state is index-based, and new data renumbers nodes: a data update (e.g. a
+  // notebook slider) must carry it to the hovered node's new index while that node survives,
+  // and clear it once the node is gone, else the old tooltip lingers and whatever node now
+  // occupies the index renders as hovered
+  test(`data updates keep a surviving node's hover and focus, clear a vanished one's`, async () => {
     // mounted with the $state object itself so reassigning data reaches the component
-    const props = $state({ data: tree, tween: { duration: 0 } })
+    const on_node_hover = vi.fn()
+    const props = $state({ data: tree, tween: { duration: 0 }, on_node_hover })
     const plot = await mount_sized(Sunburst, props, size)
+    const tooltip = () => plot.querySelector(`.plot-tooltip`)
+    const veil = () => plot.querySelector<SVGPathElement>(`.hover-veil`)
+    await fire(arc_path(plot, `B`), new FocusEvent(`focusin`, { bubbles: true }))
     await fire(arc_path(plot, `B`), mouse(`mousemove`))
-    expect(plot.querySelector(`.plot-tooltip`)).not.toBeNull()
+    expect(tooltip()?.textContent).toMatch(/B[\s\S]*50 % of total/)
+    // C comes first, moving B from index 4 to 5 and taking the first-visible tab stop
+    props.data = [{ label: `C`, value: 50 }, ...tree]
+    await flush_render()
+    expect(tooltip()?.textContent).toMatch(/B: 10 \(14.3 % of total/)
+    expect(veil()?.getAttribute(`d`)?.match(/M/g)).toHaveLength(2) // disk + B's wedge
+    const tab_stops = [...plot.querySelectorAll(`.arcs path[tabindex="0"]`)]
+    expect(tab_stops.map((path) => path.getAttribute(`aria-label`))).toEqual([
+      expect.stringMatching(/^B\b/),
+    ])
+    expect(on_node_hover).toHaveBeenCalledOnce() // same node: no re-fire
     props.data = Array.from({ length: 5 }, (_node, idx) => ({
       label: `N${idx}`,
       value: idx + 1,
     }))
     await flush_render()
-    expect(plot.querySelector(`.plot-tooltip`)).toBeNull()
+    expect(tooltip()).toBeNull()
+    expect(on_node_hover).toHaveBeenLastCalledWith(null)
     // no arc of the new data may inherit the stale hover highlight/dimming
+    expect(veil()).toBeNull()
     const opacities = [...plot.querySelectorAll(`.arcs path`)].map((path) =>
       path.getAttribute(`fill-opacity`),
     )

@@ -261,7 +261,7 @@
   // With the default k-path shown, it is the zone of the path's primitive cell, so every path
   // point lies on or inside it.
   const derived_bz = $derived.by((): { zone?: BrillouinZoneData; error?: string } => {
-    const real = structure?.lattice?.matrix
+    const real = shown_structure?.lattice?.matrix
     try {
       const lattice =
         path_k_lattice ?? k_lattice ?? (real && reciprocal_lattice(real, { two_pi: true }))
@@ -280,9 +280,8 @@
     (error) => on_error?.({ error_msg: error, structure, bz_order }),
   )
 
-  // One symmetry analysis serves the IBZ wedge and the info pane's space group, run while
-  // either is shown; a result for a replaced structure never lands, and the previous one's
-  // wedge and space group do not linger while it runs
+  // One symmetry analysis serves the IBZ wedge, default k-path and the info pane's space group,
+  // run while any is shown; a result for a replaced structure never lands
   const needs_symmetry = $derived(
     show_ibz ||
       (default_k_path && !k_path) ||
@@ -290,6 +289,13 @@
   )
   const analysis = structure_symmetry(() => (needs_symmetry ? structure : undefined))
   const symmetry = $derived(analysis.current)
+  // While a new structure is analyzed, the zone, wedge, path and lattice info stay those of the
+  // structure the last result belongs to: consistent, where the new lattice with the old
+  // symmetry would mix the two, and none at all blinked the wedge and path out on every
+  // streamed update (and flipped a non-primitive cell's zone to its input cell and back). A
+  // caller's bz_data follows its structure at once, so then the structure is current and the
+  // wedge and path wait for its own analysis.
+  const shown_structure = $derived(bz_data ? structure : (symmetry.of ?? structure))
   // The IBZ is an optional overlay, so its failures (symmetry analysis rejecting, a degenerate
   // wedge) are a dismissible notice and on_error while the zone keeps rendering, never the
   // fatal `error_msg` that blanks the whole viewer
@@ -299,11 +305,13 @@
       error: `IBZ computation failed: ${to_error(err).message}`,
     })
     if (!show_ibz || !zone) return { data: null }
+    // a previous structure's rotations do not cut this one's zone
+    if (symmetry.of !== shown_structure) return { data: null }
     if (`error` in symmetry) return failed(symmetry.error)
     if (!symmetry.data) return { data: null }
     // rotations act on input-fractional coords; the shown zone's own cell (rows 2π K⁻ᵀ = P·L,
     // e.g. the default k-path's primitive cell or a supplied zone's) wants x_zone = P⁻ᵀ·x_input
-    const lattice = structure?.lattice?.matrix
+    const lattice = shown_structure?.lattice?.matrix
     const zone_cell = reciprocal_lattice(zone.k_lattice, { two_pi: true })
     const prim_t = lattice && transpose_3x3(dot(zone_cell, inverse_3x3(lattice)) as Matrix3x3)
     const to_zone = (rot: Matrix3x3) =>
@@ -318,9 +326,9 @@
   // The default k-path follows the structure (its primitive cell), not a caller's k_lattice
   type DefaultKPath = Partial<HighSymmKPath> & { data?: KPathData; error?: string }
   const default_k_path_result = $derived.by((): DefaultKPath => {
-    const lattice = structure?.lattice?.matrix
+    const lattice = shown_structure?.lattice?.matrix
     const { data } = symmetry
-    if (k_path || !default_k_path || !lattice || symmetry.of !== structure) return {}
+    if (k_path || !default_k_path || !lattice || symmetry.of !== shown_structure) return {}
     try {
       if (!data) throw symmetry.error
       const kpath = high_symmetry_kpath(lattice, data)
@@ -347,7 +355,8 @@
   let pending_load = $state.raw<BZHandlerData>()
   $effect(() => {
     const loaded = pending_load
-    if (!path_k_lattice || !loaded) return
+    // a previous structure's path (shown until the loaded one's analysis lands) is not its own
+    if (!path_k_lattice || !loaded || shown_structure !== structure) return
     pending_load = undefined
     if (loaded.structure !== structure) return
     // the loader's error path no longer wraps this call, so report a throw the way it does
@@ -389,7 +398,7 @@
       },
     ]
     const cards: InfoPaneCard[] = [{ title: `Brillouin Zone`, rows: zone_rows }]
-    const lattice = structure?.lattice
+    const lattice = shown_structure?.lattice
     if (lattice) {
       const { number, hm_symbol } = symmetry.data ?? {}
       const value = `${number ?? ``} ${hm_symbol ? `(${hm_symbol})` : ``}`.trim()

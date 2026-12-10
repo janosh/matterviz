@@ -424,6 +424,19 @@ export const mount_spec = (
   return teardown
 }
 
+// Python sends a whole new structure on every update (a notebook slider restacking an
+// interface). Like trajectory frames, updates are one series while the sites keep their species
+// in order: the camera and selection carry over instead of re-framing every step. Added or
+// reordered atoms start a new series.
+const species_sequence = (model: AnyModel): string | undefined => {
+  const structure = get_prop(model, `structure`)
+  const sites = is_plain_object(structure) ? structure.sites : undefined
+  if (!Array.isArray(sites)) return undefined
+  return sites
+    .map((site: unknown) => JSON.stringify(is_plain_object(site) ? site.species : site))
+    .join(`;`)
+}
+
 // === Widget registry ===
 // One spec per component of the registry shared with the custom elements, keyed by widget_type.
 // Exported so tests can exercise each widget's drive/writeback/derived wiring.
@@ -432,10 +445,18 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     static_props: no_file_drop,
     drive: [
       // show_site_labels/show_site_indices are delivered via scene_props (see scene_pick_keys),
-      // not as top-level Structure props. highlighted_sites stays drive-only: the component
-      // sets it from info-pane hover (high frequency), so writeback would flood the comm channel.
-      ...drive_props(`show_controls structure png_dpi isosurface_settings highlighted_sites
-        cell_type`),
+      // not as top-level Structure props.
+      ...drive_props(`show_controls structure png_dpi isosurface_settings cell_type`),
+      // Drive-only: the component sets it from info-pane hover (high frequency), so writeback
+      // would flood the comm channel. A new structure clears highlights it isn't sent with, so
+      // each one re-sends Python's, even unchanged ones (traitlets send no event for those)
+      {
+        ...derived_prop(`highlighted_sites`, [`highlighted_sites`, `structure`], (model) =>
+          get_prop(model, `highlighted_sites`),
+        ),
+        targets: { highlighted_sites: [`highlighted_sites`] },
+        refresh: true,
+      },
       ...traj_structure_prop_keys.map(drive_prop),
       derived_prop(
         `source`,
@@ -463,6 +484,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
         },
         { volumetric_data: { type: [`object`, `array`] } },
       ),
+      derived_prop(`structure_series_key`, [`structure`], species_sequence),
       writeback_prop(`active_volume_id`),
       writeback_prop(`display_mode`, `structure`),
       writeback_prop(`slice_settings`, {}),

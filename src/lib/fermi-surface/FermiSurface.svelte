@@ -29,7 +29,7 @@
   import { resolve_color_scale } from '#lib/plot/core/scales.ts'
   import type { Crystal } from '#lib/structure/index.ts'
   import { Canvas } from '@threlte/core'
-  import type { ComponentProps, Snippet } from 'svelte'
+  import { type ComponentProps, type Snippet, untrack } from 'svelte'
   import type { Camera, Scene } from 'three/webgpu'
   import { detect_irreducible_bz, preview_interpolation_factor } from './compute.ts'
   import * as extraction from './extract-async.ts'
@@ -308,6 +308,24 @@
   let extraction_job_id = 0
   let committed_job_id = 0
   let extracting = $state(false)
+  // A cold extraction of a new grid behind a drawn surface (a notebook slider streaming
+  // band_data) keeps that surface clean and shows the spinner only once it runs long, where it
+  // blinked over every frame. With nothing drawn, or the drawn grid re-upsampling at a new
+  // factor (which blocks the page without workers), it shows at once.
+  let extracting_behind_surface = $state(false)
+  let drawn_grid: BandGridData | undefined
+  // set once an extraction has run this long; unlike create_delayed_flag it clears at once
+  // when extraction stops, so quick frames after a slow one do not inherit its spinner
+  let slow_extraction = $state(false)
+  $effect(() => {
+    slow_extraction = false
+    if (!extracting) return
+    const timer = setTimeout(() => (slow_extraction = true), 300)
+    return () => clearTimeout(timer)
+  })
+  const show_extracting = $derived(
+    extracting && (!extracting_behind_surface || slow_extraction),
+  )
   // any extraction in flight, warm ones included: aria-busy, so a static export waits for it
   let busy = $state(false)
   // the newest extraction failed: nothing stands in for its surface
@@ -337,6 +355,8 @@
     const options = { mu: mean, interpolation_factor: factor, wigner_seitz }
     const cold = !extraction.fermi_extraction_warm(grid, factor)
     extracting = cold
+    extracting_behind_surface =
+      grid !== drawn_grid && untrack(() => shown_surface) !== undefined
     busy = true
     const extract = () =>
       extract_latest(grid, options)
@@ -344,6 +364,7 @@
           (result) => {
             if (!result || job_id < committed_job_id || grid !== grid_data) return
             committed_job_id = job_id
+            drawn_grid = grid
             fermi_data = result
             error_msg = undefined
           },
@@ -452,7 +473,7 @@
   {:else if error_msg}
     <ViewerError bind:message={error_msg} dismissible />
   {:else if surface_data || grid_data}
-    {#if extracting}
+    {#if show_extracting}
       <TaskStatus overlay spinner label="Extracting Fermi surface..." {spinner_props} />
     {/if}
     <ViewerChrome

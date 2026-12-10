@@ -27,7 +27,9 @@ app = marimo.App(width="full")
 
 @app.cell
 def _():
+    import gzip
     import itertools
+    import json
     import os
     from typing import Final
 
@@ -47,7 +49,9 @@ def _():
         PhonopyAtoms,
         Structure,
         bulk,
+        gzip,
         itertools,
+        json,
         mo,
         molecule,
         np,
@@ -332,9 +336,7 @@ def _(mo):
 
 
 @app.cell
-def _(mv):
-    import json
-
+def _(json, mv):
     from monty.io import zopen
     from monty.json import MontyDecoder
 
@@ -527,32 +529,27 @@ def _(iso_settings, matterviz_iso_dir_url, mv):
 def _(mo):
     mo.md("""
     ### Periodic Table Widget
-    Element heatmap showing atomic masses.
+    Element heatmap showing Pauling electronegativities.
     """)
 
 
 @app.cell
-def _(mv):
+def _(mv, np):
+    import warnings
+
+    from pymatgen.core import Element
+
+    # Pauling electronegativity wherever pymatgen knows it: He, Ne, Ar and the
+    # superheavy elements stay blank in the missing-data fill. Under a set height the
+    # table narrows to fit.
+    with warnings.catch_warnings():  # pymatgen warns per element without a value
+        warnings.simplefilter("ignore")
+        _x_vals = {elem.symbol: elem.X for elem in Element}
+    _electronegativity = {sym: val for sym, val in _x_vals.items() if not np.isnan(val)}
     mv.periodic_table(
-        heatmap_values={
-            "H": 1.008,
-            "He": 4.003,
-            "Li": 6.941,
-            "Be": 9.012,
-            "B": 10.81,
-            "C": 12.01,
-            "N": 14.01,
-            "O": 16.00,
-            "F": 19.00,
-            "Ne": 20.18,
-            "Na": 22.99,
-            "Mg": 24.31,
-            "Al": 26.98,
-            "Si": 28.09,
-            "Fe": 55.85,
-        },
+        heatmap_values=_electronegativity,
         color_scale="interpolateViridis",
-        style="height: 400px;",
+        style="height: 480px;",
     )
 
 
@@ -616,39 +613,36 @@ def _(mo):
 
 
 @app.cell
-def _(mv):
-    mv.spacegroup_bar_plot(
-        data=[225, 225, 225, 166, 166, 62, 62, 62, 62, 139, 139, 12, 14, 14, 14, 14],
-        style="height: 350px;",
-    )
+def _(Structure, gzip, json, mv):
+    from matterviz.utils import ROOT
+
+    # Materials Project GGA(+U) entries from the docs site, with relaxed structures
+    site_data = f"{ROOT}/../../src/site"
+    _hull_path = f"{site_data}/convex-hull/quaternaries/Li-Co-Ni-O.json.gz"
+    with gzip.open(_hull_path) as _file:
+        _entries = json.load(_file)
+    _space_groups = [
+        Structure.from_dict(entry["structure"]).get_space_group_info()[1]
+        for entry in _entries
+    ]
+    mv.spacegroup_bar_plot(data=_space_groups, style="height: 350px;")
+    return (site_data,)
 
 
 @app.cell
 def _(mo):
     mo.md("""
     ### Chemical Potential Diagram
-    Stability regions in Li-Fe-O chemical potential space.
+    Stability regions of all 492 Materials Project entries in Li-Fe-O chemical potential
+    space.
     """)
 
 
 @app.cell
-def _(mv):
-    mv.chem_pot_diagram(
-        entries=[
-            {"name": "Li", "energy": -1.9, "composition": {"Li": 1}},
-            {"name": "Fe", "energy": -8.3, "composition": {"Fe": 1}},
-            {"name": "O2", "energy": -4.9, "composition": {"O": 1}},
-            {"name": "Li2O", "energy": -14.3, "composition": {"Li": 2, "O": 1}},
-            {"name": "Fe2O3", "energy": -25.0, "composition": {"Fe": 2, "O": 3}},
-            {
-                "name": "LiFeO2",
-                "energy": -17.5,
-                "composition": {"Li": 1, "Fe": 1, "O": 2},
-            },
-        ],
-        width=1000,
-        height=500,
-    )
+def _(gzip, json, mv, site_data):
+    with gzip.open(f"{site_data}/chempot-diagram/li-fe-o-entries.json.gz") as _file:
+        _li_fe_o_entries = json.load(_file)
+    mv.chem_pot_diagram(entries=_li_fe_o_entries, width=1000, height=500)
 
 
 @app.cell
@@ -730,7 +724,7 @@ def _(mo):
 
 
 @app.cell
-def _(mo):
+def _(mo, mv):
     _miller_options = {"(100)": (1, 0, 0), "(110)": (1, 1, 0), "(111)": (1, 1, 1)}
     substrate_miller = mo.ui.dropdown(
         _miller_options, value="(100)", label="Si substrate"
@@ -740,11 +734,15 @@ def _(mo):
     interface_vacuum = mo.ui.slider(0, 20, step=1, value=10, label="vacuum (Å)")
     substrate_layers = mo.ui.slider(1, 4, value=2, label="substrate layers")
     film_layers = mo.ui.slider(1, 4, value=2, label="film layers")
+    # one viewer the controls restack into, shown by a cell of its own: a widget made
+    # per rerun replaces the whole viewer, which blanks for a moment on every step
+    interface_viewer = mv.structure(style="height: 350px;")
     return (
         film_layers,
         film_miller,
         interface_gap,
         interface_vacuum,
+        interface_viewer,
         substrate_layers,
         substrate_miller,
     )
@@ -789,8 +787,8 @@ def _(
     interface_builder,
     interface_gap,
     interface_vacuum,
+    interface_viewer,
     mo,
-    mv,
     substrate_layers,
     substrate_miller,
     termination,
@@ -814,18 +812,22 @@ def _(
             )
         )
         _von_mises = _interface.interface_properties["von_mises_strain"]
-        _output = [
-            mo.md(
-                f"**{len(_interface)} atoms** ({_interface.formula}), smallest of "
-                f"{len(_zsl_matches)} ZSL matches: match area "
-                f"{_zsl_matches[0].match_area:.1f} Å^2, von Mises film strain "
-                f"{_von_mises:.2%}"
-            ),
-            mv.structure(structure=_interface, style="height: 350px;"),
-        ]
+        interface_viewer.structure = _interface
+        _summary = mo.md(
+            f"**{len(_interface)} atoms** ({_interface.formula}), smallest of "
+            f"{len(_zsl_matches)} ZSL matches: match area "
+            f"{_zsl_matches[0].match_area:.1f} Å^2, von Mises film strain "
+            f"{_von_mises:.2%}"
+        )
     else:
-        _output = [mo.md("**No ZSL match** for this Miller pair, try another one.")]
-    mo.vstack([*_controls, *_output])
+        interface_viewer.structure = None
+        _summary = mo.md("**No ZSL match** for this Miller pair, try another one.")
+    mo.vstack([*_controls, _summary])
+
+
+@app.cell
+def _(interface_viewer):
+    interface_viewer
 
 
 @app.cell
@@ -840,7 +842,7 @@ def _(mo):
 
 
 @app.cell
-def _(Lattice, Structure, mo):
+def _(Lattice, Structure, mo, mv):
     from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 
     srtio3_host = Structure.from_spacegroup(
@@ -872,9 +874,12 @@ def _(Lattice, Structure, mo):
             for axis in "abc"
         ]
     )
+    # one viewer the controls update in place, like the interface one above
+    defect_viewer = mv.structure(style="height: 400px;")
     return (
         defect_kind,
         defect_site,
+        defect_viewer,
         dopant,
         interstitial_frac,
         srtio3_host,
@@ -886,10 +891,10 @@ def _(Lattice, Structure, mo):
 def _(
     defect_kind,
     defect_site,
+    defect_viewer,
     dopant,
     interstitial_frac,
     mo,
-    mv,
     np,
     srtio3_host,
     supercell_size,
@@ -950,6 +955,10 @@ def _(
         _controls.append(defect_site)
     if _kind != "vacancy":
         _controls.append(dopant)
+    # one sync for both, so the highlights never index into the previous structure
+    with defect_viewer.hold_trait_notifications():
+        defect_viewer.structure = _defect_struct
+        defect_viewer.highlighted_sites = _highlighted
     mo.vstack(
         [
             mo.hstack(_controls, justify="start"),
@@ -958,13 +967,13 @@ def _(
                 f"**{_info}** in {_n_cells}x{_n_cells}x{_n_cells} SrTiO3 supercell: "
                 f"{_defect_struct.formula}, {len(_defect_struct)} atoms"
             ),
-            mv.structure(
-                structure=_defect_struct,
-                highlighted_sites=_highlighted,
-                style="height: 400px;",
-            ),
         ]
     )
+
+
+@app.cell
+def _(defect_viewer):
+    defect_viewer
 
 
 if __name__ == "__main__":

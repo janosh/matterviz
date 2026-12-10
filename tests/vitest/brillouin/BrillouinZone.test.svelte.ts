@@ -365,23 +365,78 @@ test(`an IBZ failure keeps the zone rendered and clears once show_ibz is off`, a
   await vi.waitFor(() => expect(viewer?.querySelector(`.status-message`)).toBeNull())
 })
 
-// A structure change must not leave the previous IBZ wedge on the new zone while symmetry
-// reruns, nor let a slow info-pane analysis overwrite the current space group
+// A structure change (a notebook slider streaming it) keeps the previous zone, IBZ wedge and
+// default k-path, all of the structure the last symmetry result belongs to, until the new one
+// lands: no blink of wedge and path, no flip of a conventional cell's primitive zone to its own
+// and back, and never the new zone with the old wedge. A slow info-pane analysis for a replaced
+// structure never overwrites the current space group.
 const identity_op = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0, 0, 0] }
-test(`a structure change drops the previous IBZ while symmetry reruns`, async () => {
+test(`a structure change keeps the previous zone and IBZ until its symmetry lands`, async () => {
+  await init_moyo_for_tests()
+  const { analyze_structure_symmetry: analyze } = await vi.importActual<typeof symmetry>(
+    `#lib/symmetry/analyze.ts`,
+  )
+  const pending = Promise.withResolvers<unknown>()
   analyze_structure_symmetry
-    .mockResolvedValueOnce({ operations: [identity_op] })
-    .mockReturnValueOnce(new Promise(() => {}))
+    .mockImplementationOnce(analyze)
+    .mockReturnValueOnce(pending.promise)
+  const { children, rendered } = zone_probe()
   const state = $state({
-    structure: cubic,
+    structure: fcc_cell(4),
     show_ibz: true,
+    default_k_path: true,
+    children,
     ibz_data: null as ComponentProps<typeof BrillouinZone>[`ibz_data`],
   })
   mount_zone(state)
   await vi.waitFor(() => expect(state.ibz_data).not.toBeNull())
-  state.structure = make_crystal(4, si_site)
+  const [zone, wedge] = [rendered(), state.ibz_data]
+  // the default path's primitive zone: a quarter of the conventional cell's reciprocal volume
+  expect(zone?.volume).toBeCloseTo(4 * ((2 * Math.PI) / 4) ** 3, 8)
+  const next = fcc_cell(4.2)
+  state.structure = next
   flushSync()
+  expect([rendered(), state.ibz_data]).toEqual([zone, wedge])
+  pending.resolve(await analyze(next))
+  await vi.waitFor(() =>
+    expect(rendered()?.volume).toBeCloseTo(4 * ((2 * Math.PI) / 4.2) ** 3, 8),
+  )
+  expect(state.ibz_data?.volume).toBeCloseTo((rendered()?.volume ?? 0) / 48, 8)
+})
+
+// A caller's zone follows its structure at once, so a previous structure's symmetry must not
+// meet it: no wedge cut with the old rotations, no default path rejecting the new zone
+test(`a caller's bz_data updated with its structure never meets the old symmetry`, async () => {
+  await init_moyo_for_tests()
+  const { analyze_structure_symmetry: analyze } = await vi.importActual<typeof symmetry>(
+    `#lib/symmetry/analyze.ts`,
+  )
+  const primitive_zone = async (structure: ReturnType<typeof fcc_cell>) =>
+    compute_brillouin_zone(
+      high_symmetry_kpath(structure.lattice.matrix, await analyze(structure)).k_lattice,
+      1,
+    )
+  const [first, next] = [fcc_cell(4), fcc_cell(4.2)]
+  const pending = Promise.withResolvers<unknown>()
+  analyze_structure_symmetry
+    .mockImplementationOnce(analyze)
+    .mockReturnValueOnce(pending.promise)
+  const state = $state({
+    structure: first,
+    bz_data: await primitive_zone(first),
+    show_ibz: true,
+    default_k_path: true,
+    ibz_data: null as ComponentProps<typeof BrillouinZone>[`ibz_data`],
+  })
+  mount_zone(state)
+  const wedge_ratio = () => ((state.ibz_data?.volume ?? 0) * 48) / state.bz_data.volume
+  await vi.waitFor(() => expect(wedge_ratio()).toBeCloseTo(1, 9))
+  Object.assign(state, { structure: next, bz_data: await primitive_zone(next) })
+  flushSync()
+  expect(document.body.querySelector(`.k-path-error`)).toBeNull()
   expect(state.ibz_data).toBeNull()
+  pending.resolve(await analyze(next))
+  await vi.waitFor(() => expect(wedge_ratio()).toBeCloseTo(1, 9))
 })
 
 test(`the info pane ignores a symmetry result for a replaced structure`, async () => {

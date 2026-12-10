@@ -51,9 +51,9 @@
   // renders the zone several times too small.
   const measured = $derived(width > 0 && height > 0)
   // Perspective frames by distance, not zoom: fit_extent's sphere in view along the default
-  // direction (a fixed 10 |b| framed the zone at about half the viewport). Set when the content,
-  // fov or first measured viewport changes, not on every resize, which would snap an orbit back.
-  const position = $derived.by((): Vec3 => {
+  // direction (a fixed 10 |b| framed the zone at about half the viewport). The viewport size
+  // is read untracked: only the first measured one fits (below), a resize keeps the view.
+  const fitted_position = (): Vec3 => {
     const fallback = default_camera_position(size)
     if (camera_projection !== `perspective` || !measured) return fallback
     const [view_width, view_height] = untrack(() => [width, height])
@@ -64,7 +64,35 @@
       controls.fov,
     )
     return math.scale(fallback, distance / Math.hypot(...fallback))
+  }
+  // Threlte re-applies a changed position prop to the camera, so the default pose is handed
+  // over only for a new camera (mount, first measured viewport, new projection). New content
+  // (a lattice streamed from a notebook slider, a dropped file) or fov instead rescales the
+  // live camera's offset from the target by the change in fit distance: the orbit direction
+  // stays and the zone keeps its framing. A view reset refits the default pose (reset_zoom
+  // runs before SceneCamera reads position).
+  let position = $state.raw<Vec3>(untrack(fitted_position))
+  let fitted = untrack(() => ({ position, projection: camera_projection, measured }))
+  $effect.pre(() => {
+    const next = { position: fitted_position(), projection: camera_projection, measured }
+    const same_camera = next.projection === fitted.projection
+    // a hidden viewer (zero size) keeps its fit for when it shows again
+    if (same_camera && fitted.measured && !next.measured) return
+    untrack(() => {
+      const live = camera?.position.toArray()
+      const ratio = Math.hypot(...next.position) / Math.hypot(...fitted.position)
+      const new_camera = !same_camera || next.measured !== fitted.measured
+      fitted = next
+      if (new_camera || !live) position = next.position
+      else if (ratio !== 1) {
+        position = math.add(target, math.scale(math.subtract(live, target), ratio))
+      }
+    })
   })
+  const reset_view = () => {
+    scene_camera.reset_to_fit()
+    position = fitted_position()
+  }
   const scene_camera = create_scene_camera({
     controls: () => ({ ...controls, camera_projection }),
     target: () => target,
@@ -83,7 +111,7 @@
   {position}
   fov={controls.fov}
   zoom={scene_camera.zoom}
-  reset_zoom={scene_camera.reset_to_fit}
+  reset_zoom={reset_view}
   orbit_props={scene_camera.orbit_props}
   gizmo={controls.gizmo}
 />

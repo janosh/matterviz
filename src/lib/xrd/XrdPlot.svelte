@@ -149,7 +149,7 @@
 
   // Patterns of `structures` per structure and the options they were computed with, so one
   // more structure computes that one alone once the earlier ones are in (create_structure_batch
-  // lands batches whole and restarts one on a change mid-compute)
+  // lands batches whole, and the batch in flight before a newer one starts)
   const structure_patterns = new WeakMap<AnyStructure, Map<string, XrdPattern>>()
   const struct_entries = $derived(to_structure_entries(structures))
   const options = $derived({ wavelength: $state.snapshot(wavelength), radiation })

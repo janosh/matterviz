@@ -449,6 +449,53 @@ describe(`widget config wiring`, () => {
     expect(stub.read().source).toBe(`/a.cif`)
   })
 
+  // a slider streaming structures keeps one camera and selection until the atoms change
+  test(`structure updates with the same species in order share a series key`, () => {
+    const site = (element: string, xyz: number[]) => ({
+      species: [{ element, occu: 1 }],
+      abc: xyz,
+      xyz,
+    })
+    const model = new MockModel({
+      widget_type: `structure`,
+      structure: { sites: [site(`Ga`, [0, 0, 0]), site(`As`, [1, 1, 1])] },
+    })
+    const stub = run_widget(`structure`, model)
+    const key = stub.read().structure_series_key
+    expect(key).toEqual(expect.any(String))
+    model.push_from_python(`structure`, {
+      sites: [site(`Ga`, [0, 0, 0.5]), site(`As`, [1, 1, 1.5])],
+    })
+    flushSync()
+    expect(stub.read().structure_series_key).toBe(key)
+    for (const sites of [
+      [site(`As`, [0, 0, 0]), site(`Ga`, [1, 1, 1])],
+      [site(`Ga`, [0, 0, 0]), site(`As`, [1, 1, 1]), site(`Si`, [2, 2, 2])],
+    ]) {
+      model.push_from_python(`structure`, { sites })
+      flushSync()
+      expect(stub.read().structure_series_key).not.toBe(key)
+    }
+  })
+
+  // a new structure clears highlights it isn't sent with, and traitlets send no event for an
+  // unchanged list, so each structure re-sends Python's highlights as a fresh array
+  test(`each structure update re-sends the highlighted sites`, () => {
+    const model = new MockModel({
+      widget_type: `structure`,
+      structure: { sites: [] },
+      highlighted_sites: [1],
+    })
+    const stub = run_widget(`structure`, model)
+    const first = stub.read().highlighted_sites
+    expect(first).toEqual([1])
+    model.push_from_python(`structure`, { sites: [] })
+    flushSync()
+    const second = stub.read().highlighted_sites
+    expect(second).toEqual([1])
+    expect(second).not.toBe(first)
+  })
+
   test(`trajectory builds a run from the JSON trait and feeds data_url to the file viewer as source`, () => {
     const payload = { frames: [{ step: 0, structure: { sites: [] } }] }
     const model = new MockModel({

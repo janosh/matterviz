@@ -118,6 +118,9 @@ export type DrivenProp = {
   fallback?: unknown
   targets?: Readonly<Record<string, ModelKeyTarget>>
   to_model?: (value: unknown) => unknown
+  // Stored on every trait event even when equal, so the component sees an update it can tell
+  // from its own write (highlights it would clear for a new structure sent without them)
+  refresh?: boolean
 }
 
 // JSON kinds of a model value. enum lists the allowed strings when every string the prop
@@ -228,7 +231,8 @@ export function reactive_widget(
   // change event means a new payload; stringifying a 30k-site structure took 12 ms)
   const apply = (spec: DrivenProp): void => {
     const [value, prev] = [value_of(spec), get(spec.prop)]
-    const changed = DATA_PROPS.has(spec.prop) ? prev !== value : !equal(prev, value)
+    const changed =
+      spec.refresh || (DATA_PROPS.has(spec.prop) ? prev !== value : !equal(prev, value))
     // drive-only trait cleared (None): store drops the key so the component falls back
     if (value === undefined || changed) store(spec.prop, value)
   }
