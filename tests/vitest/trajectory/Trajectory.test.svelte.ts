@@ -2067,7 +2067,7 @@ describe(`panes track progressively loaded property rows`, () => {
   ] as const)(
     `%s follows rows pushed and finished after mount`,
     async (_name, pane_props, pattern, expected) => {
-      const properties = new TrajectoryProperties(rows_for([0, 1]))
+      const properties = new TrajectoryProperties(rows_for([0, 1]), false)
       const trajectory = {
         ...make_shared_run([0, 10, 20, 30, 40]),
         frame_count: 5,
@@ -2192,7 +2192,7 @@ describe(`local_order`, () => {
 
   test(`reports the T plateau only once the property rows finished streaming`, async () => {
     const run = trajectory_from_frames(frames)
-    const properties = new TrajectoryProperties(run.properties.rows.slice(0, 4))
+    const properties = new TrajectoryProperties(run.properties.rows.slice(0, 4), false)
     const target = mount_trajectory(
       default_props({
         trajectory: { ...run, properties },
@@ -2341,7 +2341,7 @@ test.each([
     })
     const run = trajectory_from_frames(frames)
     const scanned = run.properties
-    const pending = new TrajectoryProperties([...scanned.rows])
+    const pending = new TrajectoryProperties([...scanned.rows], true, `pending`)
     const preparer = new FramePreparer()
     type Preparation = Parameters<NonNullable<TrajectoryRun[`prepare_frame`]>>[1]
     let last_preparation: Preparation | undefined
@@ -2362,7 +2362,7 @@ test.each([
     expect(structure_props().vector_maxima_pending).toBe(true)
     const mode_row = () => target.querySelector<HTMLElement>(`[data-key="vector_scale_mode"]`)
     expect(mode_row()?.querySelector(`select`)?.disabled).toBe(true)
-    pending.finish(scanned.vector_max_magnitudes)
+    pending.settle_vector_maxima(scanned.vector_max_magnitudes)
     await vi.waitFor(() =>
       expect(last_preparation?.vector_geometry?.vector_max_magnitudes).toEqual(expected),
     )

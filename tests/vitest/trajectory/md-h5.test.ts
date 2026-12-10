@@ -5,6 +5,7 @@ import {
   FrameView,
   materialize_frame,
   materialize_frame_result,
+  vector_maxima,
 } from '#lib/trajectory/frame.ts'
 import { get_structure_vector_keys } from '#lib/structure/vectors.ts'
 // Committed-prefix MD trajectories retain explicit units and static topology.
@@ -18,6 +19,7 @@ import { readFileSync } from 'node:fs'
 import process from 'node:process'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { h5_bytes } from './fixtures.ts'
+import { vector_maxima_settled } from '../test-fixtures.ts'
 
 // What producers record: their own CODATA edition's factor (2018 is 7e-10 off the reader's
 // 2022 one), possibly float32-rounded (~6e-8 off); a wrong unit is off by orders of magnitude
@@ -249,7 +251,7 @@ describe(`MD HDF5`, () => {
   it(`maps every scientific channel, row-vector cell, units and static identities`, async () => {
     const opened = await open_hdf5_trajectory(await fixture(), create_warning_collector())
     assert(opened.kind === `lazy` && opened.lazy.read_atoms)
-    const run = hdf5_run(opened.lazy, { format: `md-hdf5` }, [])
+    const run = hdf5_run(opened.lazy, { format: `md-hdf5` }, create_warning_collector())
     onTestFinished(() => run.dispose())
     expect(run.provenance.format).toBe(`md-hdf5`)
     expect(run.frame_count).toBe(3)
@@ -406,19 +408,20 @@ describe(`MD HDF5`, () => {
     const source = await open_hdf5_trajectory(buffer, create_warning_collector())
     assert(source.kind === `lazy` && source.lazy.read_atoms)
     const open_slices = slices.splice(0)
-    const run = hdf5_run(source.lazy, { format: `md-hdf5` }, [])
+    const run = hdf5_run(source.lazy, { format: `md-hdf5` }, create_warning_collector())
     onTestFinished(() => run.dispose())
     // a whole preview is the run's first read
     const run_slices = slices.splice(0)
     // the vector scan runs after the open, reading single frames from the first to the last:
     // all, or VECTOR_SCAN_FRAMES evenly spread over 2003
-    expect(run.properties.complete).toBe(false)
-    await run.properties.done
+    expect(run.properties.complete).toBe(true)
+    expect(run.properties.vector_maxima_pending).toBe(true)
+    await vector_maxima_settled(run.properties)
     const scanned = new Set(
       slices
         .splice(0)
         .filter(({ path }) => path === `/frames/forces`)
-        .map(({ ranges }) => ranges[0][0]),
+        .map(({ ranges }) => Number(ranges[0][0])),
     )
     expect(scanned.size).toBe(Math.min(frames, VECTOR_SCAN_FRAMES))
     expect(scanned.has(frames - 1)).toBe(true)
@@ -427,6 +430,10 @@ describe(`MD HDF5`, () => {
       `spin`,
       `velocity`,
     ])
+    // the maxima fold every frame the scan read, not just the first
+    expect(run.properties.vector_max_magnitudes).toEqual(
+      vector_maxima(scanned, source.lazy.read_frame),
+    )
     const plot_stride = Math.ceil(frames / 1000)
     const indices = Array.from({ length: frames }, (_unused, idx) => idx).filter(
       (idx) => idx % plot_stride === 0 || idx === frames - 1,

@@ -58,7 +58,11 @@ import { indexed_text_run } from '#lib/trajectory/runs/indexed-text.ts'
 import { serve_run_over_port, worker_run } from '#lib/trajectory/runs/worker.ts'
 import { describe, expect, it, onTestFinished, test, vi } from 'vite-plus/test'
 import { max_abs_error, max_rel_error } from '../numeric-helpers.ts'
-import { make_trajectory_frame, read_binary_test_file } from '../test-fixtures.ts'
+import {
+  make_trajectory_frame,
+  read_binary_test_file,
+  vector_maxima_settled,
+} from '../test-fixtures.ts'
 import { synthetic_extxyz } from './fixtures.ts'
 
 const N_FRAMES = 40
@@ -625,6 +629,7 @@ describe.each(RUN_CASES)(
         name === `host` ? host_read_concurrency(run.atom_count) : undefined,
       )
       await run.properties.done
+      await vector_maxima_settled(run.properties)
       const { rows } = run.properties
       expect(rows.length).toBeGreaterThan(0)
       expect(rows.length).toBeLessThanOrEqual(n_frames)
@@ -833,13 +838,47 @@ test(`hdf5 vector scan stops reading once the run is disposed`, async () => {
       },
     },
     {},
-    [],
+    create_warning_collector(),
   )
   await vi.waitFor(() => expect(reads).toEqual([0, 1]))
   run.dispose()
   await new Promise((resolve) => setTimeout(resolve, 30))
   expect(reads).toEqual([0, 1])
   expect(run.properties.vector_max_magnitudes).toBeUndefined()
+})
+
+// The scan reads frames past the first even when frame 0 has no vectors (a signal on its own
+// step axis), and a frame whose read fails costs only its own vectors, with a run warning
+test.each([
+  [`vectors from frame 1 on`, [undefined, 2, 3, 1], undefined, { force: 3 }],
+  [`frame 2 fails`, [1, 4, undefined, 2], 2, { force: 4 }],
+])(`hdf5 vector scan: %s`, async (_label, forces, failing_idx, expected) => {
+  const run = hdf5_run(
+    {
+      format: `hdf5`,
+      metadata: {},
+      frame_count: forces.length,
+      properties: [],
+      read_frame: (frame_idx) => {
+        if (frame_idx === failing_idx) throw new Error(`torn chunk`)
+        const frame = make_trajectory_frame(frame_idx, 2)
+        const force = forces[frame_idx]
+        if (force !== undefined) frame.structure.sites[0].properties = { force: [0, force, 0] }
+        return { ...encode_frame(frame), available_vector_keys: [`force`] }
+      },
+      collect_positions: () => {
+        throw new Error(`unused`)
+      },
+    },
+    {},
+    create_warning_collector(() => {}),
+  )
+  await vector_maxima_settled(run.properties)
+  expect(run.properties.vector_max_magnitudes).toEqual(expected)
+  expect(run.warnings).toEqual(
+    failing_idx === undefined ? [] : [`Skipping vector maxima of frame 3: torn chunk`],
+  )
+  run.dispose()
 })
 
 describe(`collect_positions parity with the memory run`, () => {
@@ -992,7 +1031,7 @@ describe(`worker-served run lifecycle`, () => {
         label: `numeric metadata`,
         frame_count: 1,
         read: () => frame,
-        properties: new TrajectoryProperties([], {}),
+        properties: new TrajectoryProperties([], true),
       })
       const run = make_worker_run(served)
       const channels = { vectors: [`force`] }

@@ -140,19 +140,11 @@ type NumericRunExtras = MemoryRunExtras & {
   read_atoms?: ReadAtoms
 }
 
-// Synchronous frame source that is not materialised up front (phonon mode animation builds
-// each frame from a displacement pattern on read). Nothing is validated here: the caller
-// guarantees a constant site count and supplies the property rows and vector maxima.
-export const trajectory_from_frame_source = (
-  frame_count: number,
-  read: (frame_idx: number) => TrajectoryFrame,
-  extras: NumericRunExtras,
-): TrajectoryRun =>
-  numeric_run(frame_count, (frame_idx) => encode_frame(read(frame_idx)), extras)
-
-// Same, for sources that write each frame's columns directly (phonon modes). Frames are
-// immutable snapshots, so a source may hand every frame the same cell and site records;
-// FrameView then clones those once instead of per frame.
+// Synchronous frame source that is not materialised up front, writing each frame's columns
+// directly (phonon mode animation builds each frame from a displacement pattern on read).
+// Nothing is validated here: the caller guarantees a constant site count and supplies the
+// property rows and vector maxima. Frames are immutable snapshots, so a source may hand every
+// frame the same cell and site records; FrameView then clones those once instead of per frame.
 export function numeric_run(
   frame_count: number,
   read: (frame_idx: number) => NumericFrame,
@@ -174,7 +166,7 @@ export function numeric_run(
     provenance,
     metadata,
     warnings,
-    properties: new TrajectoryProperties(properties, vector_max_magnitudes),
+    properties: new TrajectoryProperties(properties, true, vector_max_magnitudes),
     collect_positions: (options) => accumulate_positions(frame_count, read, options),
   })
 }

@@ -114,9 +114,10 @@ export type HostToWebviewMessage =
       request_id: string
       rows: TrajectoryMetadata[]
       complete: boolean
-      // with the last batch: the run's vector maxima
-      vector_max_magnitudes?: VectorMaxima
     }
+  // The run's vector maxima once its scan settled them (unset: unknown), if the summary had
+  // them pending
+  | { command: `vector_maxima`; request_id: string; vector_max_magnitudes?: VectorMaxima }
   // Parse warnings the run's later reads added since its summary or last such message
   | { command: `trajectory_warnings`; request_id: string; warnings: readonly string[] }
 

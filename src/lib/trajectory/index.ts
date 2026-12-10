@@ -27,7 +27,6 @@ export {
   Hdf5GroupSelectionRequiredError,
   open_trajectory,
   type OpenTrajectoryOptions,
-  trajectory_from_frame_source,
   trajectory_from_frames,
   trajectory_from_json,
   VaspoutElectronicOnlyError,

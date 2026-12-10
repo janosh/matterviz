@@ -1,5 +1,10 @@
 import type { FrameChannels } from '../frame.ts'
-import { create_numeric_md_frame, materialize_frame, write_frame_vector } from '../frame.ts'
+import {
+  create_numeric_md_frame,
+  materialize_frame,
+  max_squared_norm,
+  write_frame_vector,
+} from '../frame.ts'
 import {
   compute_lattice_params,
   first_non_increasing_index,
@@ -418,10 +423,14 @@ export const parse_reference_md_h5_file = (
   }
   const checkpoint_positions: Float64Array[] = []
   const integrated_positions = Float64Array.from(initial_positions)
-  integrate_velocity_frames(0, n_frames, integrated_positions, (frame_idx) => {
+  // this pass reads every velocity sample anyway, so it settles the run's exact maximum
+  let max_squared_velocity = -1
+  integrate_velocity_frames(0, n_frames, integrated_positions, (frame_idx, chunk, offset) => {
     if (frame_idx % checkpoint_interval === 0) {
       checkpoint_positions.push(integrated_positions.slice())
     }
+    const sample = chunk.subarray(offset, offset + velocity_sample_size)
+    max_squared_velocity = Math.max(max_squared_velocity, max_squared_norm(sample, 0, 3))
   })
   const assert_frame_number = (frame_number: number): void => {
     if (!is_valid_index(frame_number, n_frames)) {
@@ -619,6 +628,8 @@ export const parse_reference_md_h5_file = (
     frame_count: n_frames,
     read_frame: load_frame,
     properties: sampled_properties(),
+    vector_max_magnitudes:
+      max_squared_velocity < 0 ? {} : { velocity: Math.sqrt(max_squared_velocity) },
     collect_positions,
     dispose: () => {
       checkpoint_positions.length = 0

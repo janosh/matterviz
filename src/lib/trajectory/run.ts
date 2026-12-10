@@ -39,18 +39,21 @@ export interface TrajectoryProvenance {
 }
 
 type PropertiesListener = (batch: TrajectoryMetadata[], complete: boolean) => void
+type VectorMaximaListener = (vector_max_magnitudes: VectorMaxima | undefined) => void
 
 // Frame-level scalar properties (energy, volume, pressure, …) that feed the plot pane, the
-// info pane and the data inspector, and the run's vector maxima. Static runs fill both at
-// construction; progressive runs (indexed text, worker and host streaming) push batches and
-// `finish()` with the maxima of their scan. Rows stay sorted by frame_number and deduplicated
-// so a re-delivered batch cannot double a frame.
+// info pane and the data inspector. Static runs fill `rows` at construction; progressive
+// runs (indexed text, worker and host streaming) push batches and `finish()`. Rows stay
+// sorted by frame_number and deduplicated so a re-delivered batch cannot double a frame.
+// The run's per-key vector maxima settle apart from the rows: given up front, or `pending`
+// until a scan settles them once (a frame sample's lower bound for large HDF5 files), or left
+// unset when unknown (no scan, a scan that failed or was disposed).
 export class TrajectoryProperties {
   rows: readonly TrajectoryMetadata[]
   complete: boolean
-  // Set once every frame was scanned (a sample of them for HDF5, so a lower bound there).
-  // Unset on a run disposed before its scan finished.
   vector_max_magnitudes?: VectorMaxima
+  vector_maxima_pending: boolean
+  private maxima_listeners: readonly VectorMaximaListener[] = []
   private readonly completion = Promise.withResolvers<undefined>()
   // Resolves once `finish()` ran (immediately for static runs)
   readonly done: Promise<void> = this.completion.promise
@@ -60,12 +63,52 @@ export class TrajectoryProperties {
   // A null batch marks completion; queued data batches own their array snapshot.
   private readonly pending_notifications: (TrajectoryMetadata[] | null)[] = []
 
-  // complete iff given the maxima
-  constructor(rows: TrajectoryMetadata[] = [], vector_max_magnitudes?: VectorMaxima) {
+  constructor(
+    rows: TrajectoryMetadata[] = [],
+    complete = false,
+    vector_maxima?: VectorMaxima | `pending`,
+  ) {
     this.rows = sort_rows([...rows])
+    this.complete = complete
+    if (complete) this.completion.resolve(undefined)
+    this.vector_maxima_pending = vector_maxima === `pending`
+    if (vector_maxima !== `pending`) this.vector_max_magnitudes = vector_maxima
+  }
+
+  // Settles pending maxima once (later calls, e.g. disposal after a finished scan, do
+  // nothing) and tells every maxima listener, rethrowing their errors after all ran
+  settle_vector_maxima(vector_max_magnitudes?: VectorMaxima): void {
+    if (!this.vector_maxima_pending) return
+    this.vector_maxima_pending = false
     this.vector_max_magnitudes = vector_max_magnitudes
-    this.complete = vector_max_magnitudes !== undefined
-    if (this.complete) this.completion.resolve(undefined)
+    const errors: unknown[] = []
+    for (const listener of this.maxima_listeners) {
+      try {
+        listener(vector_max_magnitudes)
+      } catch (error) {
+        errors.push(error)
+      }
+    }
+    if (errors.length === 1) throw errors[0]
+    if (errors.length)
+      throw new AggregateError(errors, `${errors.length} vector maxima listeners failed`)
+  }
+
+  // A disposed run's end: rows finish and pending maxima settle unknown, both even when a
+  // listener of the other throws
+  close(): void {
+    try {
+      this.finish()
+    } finally {
+      this.settle_vector_maxima()
+    }
+  }
+
+  subscribe_vector_maxima(listener: VectorMaximaListener): () => void {
+    this.maxima_listeners = [...this.maxima_listeners, listener]
+    return () => {
+      this.maxima_listeners = this.maxima_listeners.filter((other) => other !== listener)
+    }
   }
 
   push(batch: readonly TrajectoryMetadata[]): void {
@@ -83,7 +126,6 @@ export class TrajectoryProperties {
     batch: readonly TrajectoryMetadata[],
     complete: boolean | undefined,
     source: string,
-    vector_max_magnitudes?: VectorMaxima,
   ): void {
     let errors: unknown[] | undefined
     try {
@@ -92,7 +134,7 @@ export class TrajectoryProperties {
       errors = [error]
     }
     try {
-      if (complete) this.finish(vector_max_magnitudes)
+      if (complete) this.finish()
     } catch (error) {
       ;(errors ??= []).push(error)
     }
@@ -100,9 +142,8 @@ export class TrajectoryProperties {
     if (errors) throw new AggregateError(errors, `${source} property notifications failed`)
   }
 
-  finish(vector_max_magnitudes?: VectorMaxima): void {
+  finish(): void {
     if (this.complete) return
-    this.vector_max_magnitudes = vector_max_magnitudes
     this.complete = true
     this.completion.resolve(undefined)
     this.notify(null)
@@ -237,6 +278,7 @@ export interface TrajectoryRunSummary {
     rows: TrajectoryMetadata[]
     complete: boolean
     vector_max_magnitudes?: VectorMaxima
+    vector_maxima_pending: boolean
   }
   time_step?: { value: number; unit: string }
   atom_masses?: number[]
@@ -256,6 +298,7 @@ export const summarize_run = (run: TrajectoryRun): TrajectoryRunSummary => ({
     rows: [...run.properties.rows],
     complete: run.properties.complete,
     vector_max_magnitudes: run.properties.vector_max_magnitudes,
+    vector_maxima_pending: run.properties.vector_maxima_pending,
   },
   time_step: run.time_step,
   atom_masses: run.atom_masses && [...run.atom_masses],
@@ -282,9 +325,9 @@ type SharedRunFields = Pick<
 export const run_fields_from_summary = (
   summary: TrajectoryRunSummary,
 ): SharedRunFields & Pick<TrajectoryRun, `frame_count` | `preview` | `atom_count`> => {
-  const { rows, complete, vector_max_magnitudes } = summary.properties
-  const properties = new TrajectoryProperties(rows, vector_max_magnitudes)
-  if (complete) properties.finish() // a run disposed before its scan finished
+  const { rows, complete, vector_max_magnitudes, vector_maxima_pending } = summary.properties
+  const maxima = vector_maxima_pending ? `pending` : vector_max_magnitudes
+  const properties = new TrajectoryProperties(rows, complete, maxima)
   return {
     atom_count: summary.atom_count,
     frame_count: summary.frame_count,
@@ -397,7 +440,7 @@ export function sync_run(source: SyncRunSource): TrajectoryRun {
       if (disposed) return
       disposed = true
       try {
-        fields.properties.finish()
+        fields.properties.close()
       } finally {
         release?.()
       }

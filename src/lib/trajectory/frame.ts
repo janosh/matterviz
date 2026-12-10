@@ -318,6 +318,22 @@ export function materialize_frame_result(
 // scale to it (see VectorGeometrySettings), so they shrink as a relaxation converges
 export type VectorMaxima = Readonly<Record<string, number>>
 
+// Largest finite squared norm of the vec3s at offset, offset + stride, ... of `values`, -1 if
+// none is finite. Squared norms: 9x faster than Math.hypot, within 4.3e-16 relative of it; a
+// component past ~1e154 overflows to Infinity and is skipped like a non-finite vector.
+export function max_squared_norm(
+  values: ArrayLike<number>,
+  offset: number,
+  stride: number,
+): number {
+  let max_squared = -1
+  for (let idx = offset; idx < values.length; idx += stride) {
+    const squared = values[idx] ** 2 + values[idx + 1] ** 2 + values[idx + 2] ** 2
+    if (squared > max_squared && Number.isFinite(squared)) max_squared = squared
+  }
+  return max_squared
+}
+
 // Raise `maxima` to this frame's largest magnitude per vector key, read as the arrows read
 // them (vector_reader): dense vector columns, scalar columns as z vectors (overriding a dense
 // vector of the same name) and sparse vectors on site records. Non-finite vectors are skipped,
@@ -327,36 +343,26 @@ export function raise_vector_maxima(
   maxima: Record<string, number>,
 ): void {
   const { vector_keys, scalar_columns = {}, coordinates, sites } = frame
-  // squared norms: 9x faster than Math.hypot, within 4.3e-16 relative of it
-  let max_squared = -1
-  const take = (squared: number): void => {
-    if (squared > max_squared && Number.isFinite(squared)) max_squared = squared
-  }
-  const raise = (key: string): void => {
+  const raise = (key: string, max_squared: number): void => {
     if (max_squared >= 0) maxima[key] = Math.max(maxima[key] ?? 0, Math.sqrt(max_squared))
-    max_squared = -1
   }
   const width = site_stride(vector_keys)
   for (const [column, key] of vector_keys.entries()) {
-    if (!is_vector_key(key) || Object.hasOwn(scalar_columns, key)) continue
-    for (let offset = vector_offset(column); offset < coordinates.length; offset += width)
-      take(
-        coordinates[offset] ** 2 + coordinates[offset + 1] ** 2 + coordinates[offset + 2] ** 2,
-      )
-    raise(key)
+    if (is_vector_key(key) && !Object.hasOwn(scalar_columns, key))
+      raise(key, max_squared_norm(coordinates, vector_offset(column), width))
   }
   for (const [key, values] of Object.entries(scalar_columns)) {
     if (!is_vector_key(key)) continue
-    for (const value of values) take(value * value)
-    raise(key)
+    let max_squared = -1
+    for (const value of values)
+      if (value * value > max_squared && Number.isFinite(value)) max_squared = value * value
+    raise(key, max_squared)
   }
   if (sites instanceof Uint8Array) return
   for (const { properties } of sites) {
     for (const key of Object.keys(properties ?? {})) {
       const vector = is_vector_key(key) && try_parse_vec3(properties[key])
-      if (!vector) continue
-      take(vector[0] ** 2 + vector[1] ** 2 + vector[2] ** 2)
-      raise(key)
+      if (vector) raise(key, max_squared_norm(vector, 0, 3))
     }
   }
 }

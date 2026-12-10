@@ -496,7 +496,6 @@ describe(`MatterViz Extension`, () => {
       request_id: string
       rows: Row[]
       complete: boolean
-      vector_max_magnitudes?: Record<string, number>
     }
     // each panel gets every row exactly once: the summary's rows, then its own stream
     for (const webview of [mock_webview, webview_b]) {
@@ -507,15 +506,15 @@ describe(`MatterViz Extension`, () => {
       expect(stream_calls.length).toBeGreaterThan(webview === mock_webview ? 1 : 0)
       // stamped with the request that opened the run, which the webview matches on
       const request_id = webview === mock_webview ? `large-request` : `request-b`
-      // the completing message carries the run's vector maxima, the earlier ones none
-      expect(stream_calls.at(-1)).toMatchObject({
-        request_id,
-        complete: true,
-        vector_max_magnitudes: { force: 3 },
-      })
-      expect(stream_calls.slice(0, -1).some((call) => `vector_max_magnitudes` in call)).toBe(
-        false,
-      )
+      expect(stream_calls.at(-1)).toMatchObject({ request_id, complete: true })
+      // the run's vector maxima follow in their own message, once its scan settled them
+      expect(
+        messages.filter(
+          (message) => (message as { command: string }).command === `vector_maxima`,
+        ),
+      ).toEqual([
+        { command: `vector_maxima`, request_id, vector_max_magnitudes: { force: 3 } },
+      ])
       expect(stream_calls.every((message) => message.request_id === request_id)).toBe(true)
       expect(
         stream_calls.slice(0, -1).every(({ rows, complete }) => rows.length > 0 && !complete),

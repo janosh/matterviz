@@ -137,11 +137,10 @@ export function create_trajectory_session(
   }
 
   // === property rows mirrored into state (runs themselves are rune-free) ===
-  let properties = $state.raw<{
-    rows: readonly TrajectoryMetadata[]
-    complete: boolean
-    vector_max_magnitudes?: VectorMaxima
-  }>({ rows: [], complete: true })
+  let properties = $state.raw<{ rows: readonly TrajectoryMetadata[]; complete: boolean }>({
+    rows: [],
+    complete: true,
+  })
   // Every mirror write re-derives plot series, statistics and panes from all rows so far, so a
   // streaming run coalesces its batches to one write per PROPERTY_MIRROR_MS instead of paying
   // O(frames^2). The first batch after a quiet period and completion write immediately.
@@ -153,11 +152,7 @@ export function create_trajectory_session(
       if (batch) last_batch_write = performance.now()
       clearTimeout(timer)
       timer = undefined
-      properties = {
-        rows: source?.rows ?? [],
-        complete: source?.complete ?? true,
-        vector_max_magnitudes: source?.vector_max_magnitudes,
-      }
+      properties = { rows: source?.rows ?? [], complete: source?.complete ?? true }
     }
     write()
     const unsubscribe = source?.subscribe((_batch, complete) => {
@@ -171,6 +166,21 @@ export function create_trajectory_session(
       clearTimeout(timer)
       unsubscribe?.()
     }
+  })
+  // the run's vector maxima, settled apart from its rows (see TrajectoryProperties)
+  let vector_maxima = $state.raw<{ value?: VectorMaxima; pending: boolean }>({
+    pending: false,
+  })
+  $effect(() => {
+    const source = inputs.run()?.properties
+    const write = () => {
+      vector_maxima = {
+        value: source?.vector_max_magnitudes,
+        pending: source?.vector_maxima_pending ?? false,
+      }
+    }
+    write()
+    return source?.subscribe_vector_maxima(write)
   })
 
   // === frame cache (per run; swapping runs drops it) ===
@@ -859,9 +869,12 @@ export function create_trajectory_session(
     get properties_complete() {
       return properties.complete
     },
-    // the run's per-key vector maxima, once its scan is done
+    // the run's per-key vector maxima, and whether a scan is still computing them
     get vector_max_magnitudes() {
-      return properties.vector_max_magnitudes
+      return vector_maxima.value
+    },
+    get vector_maxima_pending() {
+      return vector_maxima.pending
     },
     get cached_frames() {
       return cache.size

@@ -111,7 +111,7 @@ export const host_run = <Reply>(
       if (disposed) return
       disposed = true
       try {
-        fields.properties.finish()
+        fields.properties.close()
       } finally {
         release()
       }

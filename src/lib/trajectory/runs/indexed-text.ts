@@ -167,7 +167,7 @@ export const indexed_text_run = (
     if (!source) throw new Error(`Indexed ${format} trajectory was released`)
     return source.read(frame_idx)
   }
-  const properties = new TrajectoryProperties()
+  const properties = new TrajectoryProperties([], false, `pending`)
   const run = sync_run({
     label: `Indexed ${format} trajectory`,
     frame_count,
@@ -185,21 +185,24 @@ export const indexed_text_run = (
       source = null
     },
   })
-  // The scan raises these to every frame's site vectors. Frames of a run whose first frame
-  // has vectors decode whole for them (a format's vector columns don't come and go), and
-  // their rows come from that decode; the others read only what their rows need.
+  // The scan raises these to every frame's site vectors, its rows then coming from each
+  // frame's whole decode. XYZ rows decode whole frames for their force stats anyway, so every
+  // XYZ frame is scanned (extXYZ columns can vary per frame). ASE, LAMMPS and XDATCAR rows skip
+  // positions, so their frames decode whole only when the first frame has vectors.
   const maxima: Record<string, number> = {}
-  raise_vector_maxima(read(0), maxima)
-  const scan_vectors = Object.keys(maxima).length > 0
+  const first = format === `xyz` ? undefined : read(0)
+  if (first) raise_vector_maxima(first, maxima)
+  const scan_vectors = !first || Object.keys(maxima).length > 0
   const row_frame = (frame_idx: number, frames: AseFrames): TrajectoryFrame => {
     if (!scan_vectors) return frames.plot_row_frame(frame_idx)
-    const numeric = frames.read(frame_idx)
-    raise_vector_maxima(numeric, maxima)
-    return numeric_row_frame(numeric, collector.warn)
+    const numeric = frame_idx === 0 && first ? first : frames.read(frame_idx)
+    if (numeric !== first) raise_vector_maxima(numeric, maxima)
+    return numeric_row_frame(numeric, warn_once)
   }
   let scanned = false
   // Yield before each batch so the preview appears before scanning property columns.
-  // Disposal finishes `properties` without maxima, stopping work on the next event-loop turn.
+  // Disposal finishes `properties` and settles its maxima unknown, stopping work on the next
+  // event-loop turn.
   void (async () => {
     try {
       for (let frame_idx = 0; frame_idx < frame_count;) {
@@ -226,7 +229,11 @@ export const indexed_text_run = (
       }
       scanned = true
     } finally {
-      properties.finish(scanned ? maxima : undefined)
+      try {
+        properties.finish()
+      } finally {
+        properties.settle_vector_maxima(scanned ? maxima : undefined)
+      }
     }
   })().catch((error: unknown) =>
     collector.warn(`Indexed ${format} plot data extraction failed`, error),

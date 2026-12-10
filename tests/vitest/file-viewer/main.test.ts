@@ -694,7 +694,10 @@ describe(`LARGE_FILE markers`, () => {
     return {
       command: `large_file_response`,
       request_id: request.request_id,
-      run_summary: { ...run_summary, properties: { rows: [], complete: false } },
+      run_summary: {
+        ...run_summary,
+        properties: { rows: [], complete: false, vector_maxima_pending: true },
+      },
       preview: frame_to_wire(encode_frame(preview)),
     }
   }
@@ -828,22 +831,27 @@ describe(`LARGE_FILE markers`, () => {
       [rows.slice(2), true, `stale-request`], // another request's rows must not leak in
       [rows.slice(2), true, own_id],
     ] as const) {
-      // the host's completing batch carries the run's vector maxima
-      const vector_max_magnitudes = complete ? { force: request_id.length } : undefined
       message_bus.dispatchEvent(
         new MessageEvent(`message`, {
-          data: {
-            command: `plot_metadata_stream`,
-            request_id,
-            rows: batch,
-            complete,
-            vector_max_magnitudes,
-          },
+          data: { command: `plot_metadata_stream`, request_id, rows: batch, complete },
         }),
       )
     }
     await run.properties.done
     expect(run.properties.rows.map((row) => row.frame_number)).toEqual([0, 1, 2])
+    // the run's vector maxima settle in their own message, apart from the rows
+    expect(run.properties.vector_maxima_pending).toBe(true)
+    for (const request_id of [`stale-request`, own_id])
+      message_bus.dispatchEvent(
+        new MessageEvent(`message`, {
+          data: {
+            command: `vector_maxima`,
+            request_id,
+            vector_max_magnitudes: { force: request_id.length },
+          },
+        }),
+      )
+    expect(run.properties.vector_maxima_pending).toBe(false)
     expect(run.properties.vector_max_magnitudes).toEqual({ force: own_id.length })
 
     // Warnings the host's later reads hit arrive as they are added

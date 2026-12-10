@@ -43,11 +43,8 @@ type RunPortReply =
   | { id: number; result?: unknown; error?: string; progress?: ParseProgress }
   | { id: number; hotspot: { kind: `preview` | `partial`; result: HotspotResult } }
   // Unsolicited: progressive property rows and new warnings of the served run
-  | {
-      properties: TrajectoryMetadata[]
-      complete: boolean
-      vector_max_magnitudes?: VectorMaxima
-    }
+  | { properties: TrajectoryMetadata[]; complete: boolean }
+  | { vector_maxima_settled: true; vector_max_magnitudes?: VectorMaxima }
   | { warnings: readonly string[] }
 
 const abort_error = (): DOMException => new DOMException(`Request aborted`, `AbortError`)
@@ -67,15 +64,15 @@ export const serve_run_over_port = (run: TrajectoryRun): MessagePort => {
   let hotspot_controller: AbortController | undefined
   const preparer = new FramePreparer()
   const unsubscribe = run.properties.subscribe((batch, complete) =>
-    post({
-      properties: batch,
-      complete,
-      vector_max_magnitudes: run.properties.vector_max_magnitudes,
-    }),
+    post({ properties: batch, complete }),
+  )
+  const unsubscribe_maxima = run.properties.subscribe_vector_maxima((vector_max_magnitudes) =>
+    post({ vector_maxima_settled: true, vector_max_magnitudes }),
   )
   const unsubscribe_warnings = post_new_warnings(run, (warnings) => post({ warnings }))
   const dispose = (): void => {
     unsubscribe()
+    unsubscribe_maxima()
     unsubscribe_warnings?.()
     for (const controller of controllers.values()) controller.abort(abort_error())
     controllers.clear()
@@ -252,7 +249,7 @@ export const worker_run = (
     disposed_reason = reason
     for (const request of pending.values()) request.settle(undefined, reason)
     try {
-      properties.finish()
+      properties.close()
     } finally {
       try {
         dispose_run_port(port)
@@ -264,15 +261,11 @@ export const worker_run = (
   port.addEventListener(`message`, (event: MessageEvent<RunPortReply>) => {
     const reply = event.data
     if (`properties` in reply) {
-      if (properties.complete) return
-      properties.deliver(
-        reply.properties,
-        reply.complete,
-        `Worker`,
-        reply.vector_max_magnitudes,
-      )
+      if (!properties.complete) properties.deliver(reply.properties, reply.complete, `Worker`)
       return
     }
+    if (`vector_maxima_settled` in reply)
+      return properties.settle_vector_maxima(reply.vector_max_magnitudes)
     if (`warnings` in reply) return warnings.receive(reply.warnings)
     const request = pending.get(reply.id)
     if (!request) return
