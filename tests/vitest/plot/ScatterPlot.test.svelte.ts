@@ -1533,7 +1533,12 @@ describe(`ScatterPlot`, () => {
     test(`slow canvas markers repaint once with overscan`, async () => {
       const clock = paint_clock(20)
       const arc = vi.mocked(clock.ctx.arc)
-      const plot = await mount_canvas({ x_axis: { range: [10, 20] } })
+      // microtasks only, no animation frame: a macrotask could run the deferred rebuild first
+      const plot = await mount_sized(
+        ScatterPlot,
+        { series: [dense], marker_renderer: `canvas`, x_axis: { range: [10, 20] } },
+        { selector: `.scatter` },
+      )
       await flush_render()
       // in a task of its own: inside the mount's, it doubled what mounting the chart cost
       expect([clock.paints, query(plot, `foreignObject`).getAttribute(`x`)]).toEqual([1, `0`])
