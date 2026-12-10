@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -225,8 +226,7 @@ def test_notebook_mode_in_marimo(
     removes. An imported marimo without a running notebook (a script) is not one.
     """
     monkeypatch.setattr("IPython.get_ipython", lambda: None)
-    marimo = type(sys)("marimo")
-    marimo.running_in_notebook = lambda: running  # ty: ignore[unresolved-attribute]
+    marimo = SimpleNamespace(running_in_notebook=lambda: running)
     monkeypatch.setitem(sys.modules, "marimo", marimo)
     assert mv.notebook.in_marimo_notebook() is running
     if not running:
