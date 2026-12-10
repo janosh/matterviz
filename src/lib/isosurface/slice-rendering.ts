@@ -86,7 +86,6 @@ export function resolve_contour_thresholds(
   if (Array.isArray(contour_levels)) {
     // Sort before truncating so the cap keeps the lowest thresholds whatever the input order
     const thresholds = contour_levels.filter(Number.isFinite)
-    // oxlint-disable-next-line eslint-plugin-unicorn/no-array-sort -- filter() returns a fresh array
     thresholds.sort((left, right) => left - right)
     return thresholds.slice(0, MAX_CONTOUR_LEVELS)
   }

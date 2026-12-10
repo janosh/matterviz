@@ -527,7 +527,6 @@ export function write_arrow_placement(
   let quat_w = vector[1] / magnitude + 1
   if (quat_w < Number.EPSILON) [quat_x, quat_z, quat_w] = [0, 1, 0]
   const squared_norm = quat_x * quat_x + quat_z * quat_z + quat_w * quat_w
-  // oxlint-disable-next-line eslint-plugin-unicorn/prefer-modern-math-apis -- matches Quaternion.normalize arithmetic
   const inverse = 1 / Math.sqrt(squared_norm)
   rotations[idx * 4] = quat_x * inverse
   rotations[idx * 4 + 2] = quat_z * inverse

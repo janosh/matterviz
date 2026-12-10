@@ -44,7 +44,6 @@ function choose_offset(
     sum_y -= directions[idx + 1]
     sum_z -= directions[idx + 2]
   }
-  // oxlint-disable-next-line eslint-plugin-unicorn/prefer-modern-math-apis -- hypot is slower
   const sum_len = Math.sqrt(sum_x * sum_x + sum_y * sum_y + sum_z * sum_z)
   const short = sum_len < math.EPS
   candidates[3] = short ? pref_x : sum_x / sum_len
@@ -100,7 +99,6 @@ export function site_label_offsets(bonds: BondData, base_offset: Vec3): Map<numb
       pos_2[1] - pos_1[1],
       pos_2[2] - pos_1[2],
     ]
-    // oxlint-disable-next-line eslint-plugin-unicorn/prefer-modern-math-apis -- hypot is slower
     const len = Math.sqrt(delta_x * delta_x + delta_y * delta_y + delta_z * delta_z)
     if (len < math.EPS) continue // a zero-length bond points nowhere
     const [dir_x, dir_y, dir_z] = [delta_x / len, delta_y / len, delta_z / len]

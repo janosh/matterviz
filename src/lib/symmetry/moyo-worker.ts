@@ -1,6 +1,5 @@
 // moyo's analyze_cell off the main thread. Speaks the create_worker_client protocol (see
 // svelte-widgets/worker-serve) by hand, since the WASM must finish its async init before the first request.
-// oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin -- worker postMessage takes no targetOrigin
 import type { MoyoCell } from '@spglib/moyo-wasm'
 import init, {
   analyze_cell,

@@ -39,7 +39,7 @@
     status = `Prediction ${current.id} running`
     let worker: Worker
     try {
-      worker = new Worker(new URL(`prediction-worker.ts`, import.meta.url), {
+      worker = new Worker(new URL(`./prediction-worker.ts`, import.meta.url), {
         type: `module`,
       })
     } catch (error) {
@@ -79,8 +79,6 @@
     if (current.signal.aborted) stop()
     else {
       try {
-        // Worker messages have no Window targetOrigin.
-        // oxlint-disable-next-line eslint-plugin-unicorn/require-post-message-target-origin
         worker.postMessage({ structure: current.structure, delay_ms, fail })
       } catch (error) {
         finish(String(error))

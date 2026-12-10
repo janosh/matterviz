@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises'
 import { expect_centered, require_bbox } from '../helpers.ts'
 
 // Cover ChartShell and the convex-hull toolbar in addition to the nested viewers in Trajectory.
-// oxlint-disable-next-line vitest/prefer-each -- Playwright has no test.each.
 for (const [route, toolbar] of [
   [`/plot/sankey`, `.header-controls`],
   [`/plot/scatter-plot`, `.header-controls`],

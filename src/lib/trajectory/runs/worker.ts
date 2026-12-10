@@ -2,9 +2,6 @@
 // bytes or HDF5 handle) and answers read_frame / collect_positions requests; the client side
 // is itself a TrajectoryRun whose dispose() releases the port and lets the caller stop the
 // worker once nothing else uses it.
-//
-// MessagePort.postMessage takes no targetOrigin (that's window.postMessage).
-// oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
 import { frame_transfers, type NumericFrame, type FrameChannels } from '../frame.ts'
 import type { DisplayFrame, FramePreparation } from '../prepare.ts'
 import { FramePreparer, display_frame_transfers } from '../prepare.ts'

@@ -1,4 +1,3 @@
-// oxlint-disable eslint-plugin-unicorn/relative-url-style -- Vite worker detection needs the `./` prefix
 // Async wrapper for compute_chempot_system via Web Worker.
 // Falls back to synchronous main-thread computation during SSR.
 import { slim_phase_entry } from '#lib/convex-hull/helpers.ts'

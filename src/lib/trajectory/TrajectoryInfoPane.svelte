@@ -30,7 +30,6 @@
   ): InfoPaneRow | null => (value ? { label, value, key, tooltip } : null)
   const fmt = (value: number): string => format_num(value, `.3~s`)
 
-  // oxlint-disable-next-line eslint-plugin-unicorn/prefer-native-coercion-functions -- type predicate needed for narrowing
   const is_info_item = (item: unknown): item is InfoPaneRow => Boolean(item)
 
   // Drop a section whose items all filtered out as falsy

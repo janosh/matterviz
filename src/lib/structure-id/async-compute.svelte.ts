@@ -1,4 +1,3 @@
-// oxlint-disable eslint-plugin-unicorn/relative-url-style -- Vite worker detection needs the `./` prefix
 // Async wrapper for compute_structure_id via a persistent Web Worker.
 // Falls back to synchronous main-thread computation during SSR / where Worker is missing.
 import type { AnyStructure } from '#lib/structure/index.ts'

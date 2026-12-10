@@ -5,10 +5,6 @@
 // reach the host for a `LARGE_FILE:` marker without dragging in the viewer's
 // component graph. This module also owns the single `acquireVsCodeApi()` call:
 // VS Code throws on a second acquisition, so nothing else may call it.
-//
-// VS Code's webview postMessage API takes a single argument (no targetOrigin),
-// so unicorn's require-post-message-target-origin is a false positive here.
-// oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
 
 import { display_idx } from '#lib/labels.ts'
 import type { FrameChannels } from '#lib/trajectory/frame.ts'

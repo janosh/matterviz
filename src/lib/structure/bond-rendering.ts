@@ -225,7 +225,7 @@ export function prepare_bond_placements(bonds: BondData): BondPlacements {
     const delta_x = end[0] - start[0]
     const delta_y = end[1] - start[1]
     const delta_z = end[2] - start[2]
-    // oxlint-disable-next-line eslint-plugin-unicorn/prefer-modern-math-apis -- matches write_bond_transform
+    // sqrt of squares, as write_bond_transform computes it, so both agree bit for bit
     const height = Math.sqrt(delta_x * delta_x + delta_y * delta_y + delta_z * delta_z)
     // Preserve coincident/near-axis branches before converting displacements to f32.
     const basis = height < 1e-10 ? 0 : Math.abs(delta_y / height) > 1 - 1e-10 ? 1 : 2
@@ -268,7 +268,6 @@ export function write_bond_transform(
   const delta_y = pos_2[1] - pos_1[1]
   const delta_z = pos_2[2] - pos_1[2]
   // sqrt is much faster than hypot here; overflow would require coordinates above ~1e154.
-  // oxlint-disable-next-line eslint-plugin-unicorn/prefer-modern-math-apis -- see above
   const height = Math.sqrt(delta_x * delta_x + delta_y * delta_y + delta_z * delta_z)
 
   // Write fixed entries directly; filling all 16 per bond rewrites the other 12 below.
@@ -301,7 +300,6 @@ export function write_bond_transform(
   let up_y = 0
   let up_z = dir_y < 0 ? -1 : 1
   if (Math.abs(dir_y) <= 1 - 1e-10) {
-    // oxlint-disable-next-line eslint-plugin-unicorn/prefer-modern-math-apis -- see above
     const right_length = Math.sqrt(dir_x * dir_x + dir_z * dir_z)
     right_x = -dir_z / right_length
     right_z = dir_x / right_length

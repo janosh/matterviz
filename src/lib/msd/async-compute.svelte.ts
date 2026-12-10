@@ -1,4 +1,3 @@
-// oxlint-disable eslint-plugin-unicorn/relative-url-style -- Vite worker detection needs the `./` prefix
 // compute_msd via a persistent Web Worker (main-thread fallback without Worker); see
 // create_worker_client for `.cancel` / `.mount` semantics
 import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'

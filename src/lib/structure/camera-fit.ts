@@ -184,7 +184,7 @@ export function structure_fit_frame(
     const delta_x = point[0] - center[0]
     const delta_y = point[1] - center[1]
     const delta_z = point[2] - center[2]
-    // oxlint-disable-next-line eslint-plugin-unicorn/prefer-modern-math-apis -- preserve distance arithmetic
+    // sqrt of squares like the distance arithmetic elsewhere (hypot can differ by an ulp)
     const reach = Math.sqrt(delta_x * delta_x + delta_y * delta_y + delta_z * delta_z) + radius
     radius_sq = Math.max(radius_sq, reach * reach)
     const along_right = delta_x * right[0] + delta_y * right[1] + delta_z * right[2]

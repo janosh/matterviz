@@ -1,7 +1,6 @@
 import { expect } from '@playwright/test'
 import { test_without_errors as test } from './helpers.ts'
 
-// oxlint-disable-next-line vitest/prefer-each -- Playwright has no test.each.
 for (const [path, selector] of [
   [`/structure`, `.structure canvas`],
   [`/plot/scatter-plot`, `.scatter`],

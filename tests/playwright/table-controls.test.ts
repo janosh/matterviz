@@ -122,7 +122,6 @@ test(`table search, pagination, selection and export use the visible data`, asyn
 
 // The column menu (a native auto popover) and the export pane overlap, so opening either one
 // must close the other: by light dismiss and the pane's outside-click close respectively
-// oxlint-disable-next-line vitest/prefer-each -- Playwright has no test.each.
 for (const first of [`columns`, `export`] as const) {
   test(`opening the ${first} menu closes the other`, async ({ page }) => {
     const table = page.locator(`#table-controls`)

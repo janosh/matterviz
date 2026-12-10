@@ -4,7 +4,6 @@
 // workers, which decodes it into a frame and prepares it there, and its DisplayFrame moves
 // back. Jobs wait here and go only to an idle worker, so read-ahead that a seek cancels never
 // occupies one. The worker side is serve_preparation (prepare-serve.ts).
-// oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
 import { to_error } from 'svelte-widgets/utils'
 import type { DisplayFrame, FramePreparation } from './prepare.ts'
 

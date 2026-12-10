@@ -1,6 +1,3 @@
-// VS Code's webview postMessage API takes a single argument (no targetOrigin),
-// so unicorn's require-post-message-target-origin is a false positive here.
-// oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
 import {
   is_auto_renderable_filename,
   is_matterviz_filename,

@@ -22,9 +22,6 @@ import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { dispose_run_port, serve_run_over_port } from '#lib/trajectory/runs/worker.ts'
 import { afterEach, describe, expect, it, type Mock, vi } from 'vite-plus/test'
 
-// MessagePort/Worker postMessage take no targetOrigin (that's window.postMessage)
-// oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
-
 const structure_result: ParseResult = {
   type: `structure`,
   data: { sites: [] },

@@ -1,4 +1,3 @@
-// oxlint-disable eslint-plugin-unicorn/relative-url-style -- Vite worker detection needs the `./` prefix
 // compute_xrd_pattern and compute_saed_pattern via persistent Web Workers (main-thread fallback
 // without Worker), plus what needs the main thread's symmetry worker: compute-xrd.ts stays free
 // of Svelte for the worker bundles.

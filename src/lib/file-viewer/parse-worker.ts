@@ -1,6 +1,5 @@
 // Module worker for file parsing. TrajectoryRun instances stay in this worker and cross the
 // boundary as a summary plus a MessagePort implementing read_frame/collect_positions.
-// oxlint-disable eslint-plugin-unicorn/require-post-message-target-origin
 import type { ParseProgress } from '#lib/trajectory/index.ts'
 import { Hdf5GroupSelectionRequiredError } from '#lib/trajectory/parse/index.ts'
 import { summarize_run } from '#lib/trajectory/run.ts'

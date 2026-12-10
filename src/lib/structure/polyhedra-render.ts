@@ -213,7 +213,6 @@ export function merge_polyhedra_buffers(
       const cross_y = Math.fround(cb_z * ab_x - cb_x * ab_z)
       const cross_z = Math.fround(cb_x * ab_y - cb_y * ab_x)
       const inv_len =
-        // oxlint-disable-next-line eslint-plugin-unicorn/prefer-modern-math-apis -- matches Vector3.length bit for bit
         1 / (Math.sqrt(cross_x * cross_x + cross_y * cross_y + cross_z * cross_z) || 1)
       for (let corner = 0; corner < 3; corner++) {
         const vert = verts[face[corner]]

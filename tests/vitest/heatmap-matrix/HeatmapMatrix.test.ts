@@ -940,7 +940,6 @@ describe(`show_values`, () => {
     mount_single_value(42, {
       show_values: true,
       // not a real snippet - only presence matters for suppressing .cell-value
-      // oxlint-disable-next-line no-unnecessary-type-assertion -- svelte-check needs it
       cell: (() => {}) as never,
     })
     expect(document.querySelectorAll(`.cell-value`)).toHaveLength(0)

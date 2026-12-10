@@ -895,7 +895,6 @@ describe(`imported and output writebacks`, () => {
 
 // render() as anywidget calls it (RenderProps also wants signal/host/experimental, unused here)
 const render = async (model: MockModel, element = document.createElement(`div`)) =>
-  // oxlint-disable-next-line no-unnecessary-type-assertion -- svelte-check needs it
   (await anywidget_module.default.render({
     model: as_model(model),
     el: element,
@@ -1138,7 +1137,6 @@ describe(`export_svg`, () => {
       default: () => element.append(sized(`svg`, [200, 100])),
     })
     const model = new MockModel({ widget_type: `export_probe`, series: [], _synced_keys: [] })
-    // oxlint-disable-next-line no-unnecessary-type-assertion -- svelte-check needs it
     const dispose = (await entry.default.render({
       model: as_model(model),
       el: element,

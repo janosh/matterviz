@@ -2618,7 +2618,6 @@ test.each([`full lattice params`, `matrix only`])(`camera far plane from a %s`, 
     ...crystal,
     lattice: label === `matrix only` ? { matrix, pbc } : lattice,
   }
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the malformed input under test
   const { camera } = mount_structure({ structure: structure as AnyStructure })
   if (!(camera.current instanceof OrthographicCamera))
     throw new TypeError(`expected the default orthographic camera`)
