@@ -647,19 +647,9 @@
     )
     return vectors.length === available.length ? undefined : { vectors }
   })
-  // Largest force on any atom in any frame, from the per-frame force_max the parsers record
-  // (finite: rows keep only finite numbers), so force arrows keep one scale and shrink as a
-  // relaxation converges. Other vector keys have no run-wide statistics and scale per frame.
-  const run_force_max = $derived.by(() =>
-    session.property_rows.reduce(
-      (max, { properties }) => Math.max(max, properties.force_max ?? 0),
-      0,
-    ),
-  )
-  // sites carry forces as `force`, or `forces` when they came that way
-  const vector_max_magnitudes = $derived(
-    run_force_max > 0 ? { force: run_force_max, forces: run_force_max } : undefined,
-  )
+  // Each vector key's largest site magnitude in the run, so arrows keep one scale across frames
+  // and shrink as a relaxation converges. Unset (per-frame scale) until the run's scan is done.
+  const vector_max_magnitudes = $derived.by(() => session.vector_max_magnitudes)
   const frame_preparation = $derived.by(() => {
     if (!show_structure || !trajectory?.prepare_frame || trajectory.atom_count < 2000)
       return undefined

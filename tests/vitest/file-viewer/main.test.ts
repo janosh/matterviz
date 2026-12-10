@@ -828,14 +828,23 @@ describe(`LARGE_FILE markers`, () => {
       [rows.slice(2), true, `stale-request`], // another request's rows must not leak in
       [rows.slice(2), true, own_id],
     ] as const) {
+      // the host's completing batch carries the run's vector maxima
+      const vector_max_magnitudes = complete ? { force: request_id.length } : undefined
       message_bus.dispatchEvent(
         new MessageEvent(`message`, {
-          data: { command: `plot_metadata_stream`, request_id, rows: batch, complete },
+          data: {
+            command: `plot_metadata_stream`,
+            request_id,
+            rows: batch,
+            complete,
+            vector_max_magnitudes,
+          },
         }),
       )
     }
     await run.properties.done
     expect(run.properties.rows.map((row) => row.frame_number)).toEqual([0, 1, 2])
+    expect(run.properties.vector_max_magnitudes).toEqual({ force: own_id.length })
 
     // Warnings the host's later reads hit arrive as they are added
     const listener = vi.fn()

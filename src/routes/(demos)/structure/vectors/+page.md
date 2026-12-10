@@ -8,7 +8,7 @@ Structures can carry per-site vector data in their `properties` dict. Recognized
 
 ## Scale Modes
 
-Arrows scale so the longest one spans `1.8 * vector_scale` characteristic atom spacings. `Trajectory` and `NebViewer` pass `vector_max_magnitudes` (the run's largest `force_max`, or each key's max over all NEB images), so arrows keep one scale across frames and shrink as a relaxation converges. Set `vector_scale_mode: 'frame'` to fit each frame to its own largest vector instead, or `vector_normalize` for unit-length arrows.
+Arrows scale so the longest one spans `1.8 * vector_scale` characteristic atom spacings. `Trajectory` and `NebViewer` pass `vector_max_magnitudes` (each vector key's largest magnitude over all frames or NEB images; trajectory files fill it in once scanned, large HDF5 files from a frame sample), so arrows keep one scale across frames and shrink as a relaxation converges. Set `vector_scale_mode: 'frame'` to fit each frame to its own largest vector instead, or `vector_normalize` for unit-length arrows.
 
 ```svelte example
 <script lang="ts">

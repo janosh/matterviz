@@ -220,7 +220,8 @@ class TrajectoryWidget(TrajectoryTraits, MatterVizWidget):
     to the properties). MatterViz moves per-atom forces under a frame's
     ``force``/``forces`` key (or an ASE calculator's results) to site
     ``properties.force`` and adds ``force_max``/``force_norm`` to the frame
-    metadata, as its file parsers do. Six-component or 3x3 frame
+    metadata, as its file parsers do: plot series only, arrows scale to the site
+    vectors' own maxima over the run. Six-component or 3x3 frame
     stresses travel as float64 ``frame_stress`` (order and units kept).
     Structure sequences and pymatgen Trajectories sync as a
     ``matterviz-binary-v1`` envelope when representable (custom bundles must

@@ -8,7 +8,7 @@ import { BondFrame } from '#lib/structure/bond-rendering.ts'
 import { numeric_sites } from '#lib/structure/site.ts'
 import type { DisplayFrame, FramePreparation } from './prepare.ts'
 import { display_cache_budget, display_frame_bytes } from './prepare.ts'
-import type { NumericFrame, FrameChannels } from './frame.ts'
+import type { NumericFrame, FrameChannels, VectorMaxima } from './frame.ts'
 import { encode_frame, FrameView, materialize_frame } from './frame.ts'
 import { create_sequence_player } from 'svelte-widgets/sequence-player'
 import type { SequencePlayerInputs } from 'svelte-widgets/sequence-player'
@@ -137,10 +137,11 @@ export function create_trajectory_session(
   }
 
   // === property rows mirrored into state (runs themselves are rune-free) ===
-  let properties = $state.raw<{ rows: readonly TrajectoryMetadata[]; complete: boolean }>({
-    rows: [],
-    complete: true,
-  })
+  let properties = $state.raw<{
+    rows: readonly TrajectoryMetadata[]
+    complete: boolean
+    vector_max_magnitudes?: VectorMaxima
+  }>({ rows: [], complete: true })
   // Every mirror write re-derives plot series, statistics and panes from all rows so far, so a
   // streaming run coalesces its batches to one write per PROPERTY_MIRROR_MS instead of paying
   // O(frames^2). The first batch after a quiet period and completion write immediately.
@@ -152,7 +153,11 @@ export function create_trajectory_session(
       if (batch) last_batch_write = performance.now()
       clearTimeout(timer)
       timer = undefined
-      properties = { rows: source?.rows ?? [], complete: source?.complete ?? true }
+      properties = {
+        rows: source?.rows ?? [],
+        complete: source?.complete ?? true,
+        vector_max_magnitudes: source?.vector_max_magnitudes,
+      }
     }
     write()
     const unsubscribe = source?.subscribe((_batch, complete) => {
@@ -853,6 +858,10 @@ export function create_trajectory_session(
     },
     get properties_complete() {
       return properties.complete
+    },
+    // the run's per-key vector maxima, once its scan is done
+    get vector_max_magnitudes() {
+      return properties.vector_max_magnitudes
     },
     get cached_frames() {
       return cache.size

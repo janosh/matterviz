@@ -7,6 +7,7 @@ import {
   FrameView,
   materialize_frame,
   materialize_frame_result,
+  raise_vector_maxima,
   select_frame_channels,
   wrap_frame_coordinates,
 } from '#lib/trajectory/frame.ts'
@@ -23,7 +24,11 @@ import {
   get_colorable_property_keys,
   structure_has_selective_dynamics,
 } from '#lib/structure/atom-properties.ts'
-import { get_structure_vector_keys, prepare_vector_geometry } from '#lib/structure/vectors.ts'
+import {
+  compute_vector_magnitudes,
+  get_structure_vector_keys,
+  prepare_vector_geometry,
+} from '#lib/structure/vectors.ts'
 import { compute_bonds } from '#lib/structure/bonding.ts'
 import {
   display_frame_bytes,
@@ -65,6 +70,37 @@ const bare_run = (source: Omit<SyncRunSource, `provenance` | `metadata` | `warni
   sync_run({ provenance: {}, metadata: {}, warnings: [], ...source })
 
 describe(`numeric frames`, () => {
+  // dense vectors (a non-finite one skipped), a scalar column as z overriding the dense
+  // vector of its name, a vector on one record site, and a dense non-vector key left out
+  it(`raise_vector_maxima reads site vectors as the arrows do`, () => {
+    const frame = make_trajectory_frame(0, 3)
+    const vectors: Record<string, unknown>[] = [
+      {
+        force: [3, 4, 0],
+        velocity: [1, 1, 1],
+        spin: -2.5,
+        momentum: [9, 9, 9],
+        magmom: [0, 0, 7],
+      },
+      { force: [NaN, 50, 0], velocity: [2, -2, 1], spin: 0.5, momentum: [9, 9, 9] },
+      { force: [1, 2, 2], velocity: [0.5, 0, 0], spin: 1, momentum: [9, 9, 9] },
+    ]
+    for (const [site_idx, site] of frame.structure.sites.entries())
+      site.properties = { ...site.properties, ...vectors[site_idx] }
+    const numeric = encode_frame(frame)
+    expect(numeric.scalar_columns && Object.keys(numeric.scalar_columns)).toEqual([`spin`])
+    const maxima: Record<string, number> = { velocity: 10 }
+    raise_vector_maxima(numeric, maxima)
+    // as the arrows' own magnitudes, which use Math.hypot: within a few f64 eps
+    const arrows = compute_vector_magnitudes(materialize_frame(numeric).structure)
+    expect(Object.keys(maxima).toSorted()).toEqual([`force`, `magmom`, `spin`, `velocity`])
+    for (const [key, expected] of Object.entries({ force: 5, magmom: 7, spin: 2.5 })) {
+      expect(Math.abs(maxima[key] - expected) / expected).toBeLessThan(1e-15)
+      expect(Math.abs(maxima[key] - arrows[key].max) / expected).toBeLessThan(1e-15)
+    }
+    expect(maxima.velocity).toBe(10) // raised only, never lowered
+  })
+
   it(`counts shared backing buffers once, including their unused capacity`, () => {
     const frame = encode_frame(make_trajectory_frame(0, 2))
     const storage = new Float64Array(128)
@@ -531,7 +567,13 @@ const RUN_CASES: RunCase[] = [
     n_frames: 100,
     n_atoms: 55,
   },
-  { name: `worker port`, make: make_worker_run, sync_reads: false },
+  // serves a progressive run, so rows and vector maxima stream over the port
+  {
+    name: `worker port`,
+    make: () =>
+      make_worker_run(indexed_text_run(XYZ_TEXT, `xyz`, {}, create_warning_collector())),
+    sync_reads: false,
+  },
   { name: `host`, make: make_host_run, sync_reads: false, has_collect: false },
 ].map((entry) => ({
   sync_reads: true,
@@ -593,6 +635,12 @@ describe.each(RUN_CASES)(
       expect(last_row?.step).toBe(
         (await materialize_frame_result(run.read_frame(last_row?.frame_number ?? 0))).step,
       )
+      // the vector maxima of every frame, however the run (or its worker/host) carries them
+      const maxima: Record<string, number> = {}
+      for (let frame_idx = 0; frame_idx < n_frames; frame_idx++)
+        raise_vector_maxima(await run.read_frame(frame_idx), maxima)
+      expect(Object.keys(maxima).length).toBeGreaterThan(0)
+      expect(run.properties.vector_max_magnitudes).toEqual(maxima)
       run.dispose()
     })
 
@@ -905,7 +953,7 @@ describe(`worker-served run lifecycle`, () => {
         label: `numeric metadata`,
         frame_count: 1,
         read: () => frame,
-        properties: new TrajectoryProperties([], true),
+        properties: new TrajectoryProperties([], {}),
       })
       const run = make_worker_run(served)
       const channels = { vectors: [`force`] }

@@ -2,7 +2,7 @@
 // (anywidget / JupyterLab), by PhononModeExplorer and by tests.
 import { is_finite_number } from '#lib/utils.ts'
 import { display_idx } from '#lib/labels.ts'
-import { encode_frame, type NumericFrame } from '../frame.ts'
+import { encode_frame, vector_maxima, type NumericFrame, type VectorMaxima } from '../frame.ts'
 import { first_non_increasing_index, is_finite_vec3_like } from '#lib/math.ts'
 import { frame_property_row } from '../extract.ts'
 import { is_supported_trajectory_signal_shape, values_per_sample } from '../helpers.ts'
@@ -108,7 +108,7 @@ export function trajectory_from_frames(
 // Frames already encoded by a reader that checked validate_frames' other invariants
 export function trajectory_from_snapshots(
   snapshots: NumericFrame[],
-  extras: NumericRunExtras,
+  extras: Omit<NumericRunExtras, `vector_max_magnitudes`>,
 ): TrajectoryRun {
   const bad_idx = snapshots.findIndex(({ header }) => !is_finite_number(header.step))
   if (bad_idx !== -1)
@@ -117,6 +117,10 @@ export function trajectory_from_snapshots(
     )
   return numeric_run(snapshots.length, (frame_idx) => snapshots[frame_idx], {
     ...extras,
+    vector_max_magnitudes: vector_maxima(
+      snapshots.keys(),
+      (frame_idx) => snapshots[frame_idx],
+    ),
     read_atoms: (options, signal) => {
       signal?.throwIfAborted()
       return frame_atom_batch(
@@ -131,12 +135,14 @@ export function trajectory_from_snapshots(
 
 type NumericRunExtras = MemoryRunExtras & {
   properties: TrajectoryMetadata[]
+  // over every frame (see vector_maxima)
+  vector_max_magnitudes: VectorMaxima
   read_atoms?: ReadAtoms
 }
 
 // Synchronous frame source that is not materialised up front (phonon mode animation builds
 // each frame from a displacement pattern on read). Nothing is validated here: the caller
-// guarantees a constant site count and supplies the property rows.
+// guarantees a constant site count and supplies the property rows and vector maxima.
 export const trajectory_from_frame_source = (
   frame_count: number,
   read: (frame_idx: number) => TrajectoryFrame,
@@ -152,7 +158,14 @@ export function numeric_run(
   read: (frame_idx: number) => NumericFrame,
   extras: NumericRunExtras,
 ): TrajectoryRun {
-  const { provenance = {}, metadata = {}, warnings = [], properties, ...fields } = extras
+  const {
+    provenance = {},
+    metadata = {},
+    warnings = [],
+    properties,
+    vector_max_magnitudes,
+    ...fields
+  } = extras
   return sync_run({
     ...fields,
     label: `In-memory trajectory`,
@@ -161,7 +174,7 @@ export function numeric_run(
     provenance,
     metadata,
     warnings,
-    properties: new TrajectoryProperties(properties, true),
+    properties: new TrajectoryProperties(properties, vector_max_magnitudes),
     collect_positions: (options) => accumulate_positions(frame_count, read, options),
   })
 }

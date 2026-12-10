@@ -2,7 +2,12 @@
 // bytes or HDF5 handle) and answers read_frame / collect_positions requests; the client side
 // is itself a TrajectoryRun whose dispose() releases the port and lets the caller stop the
 // worker once nothing else uses it.
-import { frame_transfers, type NumericFrame, type FrameChannels } from '../frame.ts'
+import {
+  frame_transfers,
+  type FrameChannels,
+  type NumericFrame,
+  type VectorMaxima,
+} from '../frame.ts'
 import type { DisplayFrame, FramePreparation } from '../prepare.ts'
 import { FramePreparer, display_frame_transfers } from '../prepare.ts'
 import { to_error } from 'svelte-widgets/utils'
@@ -38,7 +43,11 @@ type RunPortReply =
   | { id: number; result?: unknown; error?: string; progress?: ParseProgress }
   | { id: number; hotspot: { kind: `preview` | `partial`; result: HotspotResult } }
   // Unsolicited: progressive property rows and new warnings of the served run
-  | { properties: TrajectoryMetadata[]; complete: boolean }
+  | {
+      properties: TrajectoryMetadata[]
+      complete: boolean
+      vector_max_magnitudes?: VectorMaxima
+    }
   | { warnings: readonly string[] }
 
 const abort_error = (): DOMException => new DOMException(`Request aborted`, `AbortError`)
@@ -58,7 +67,11 @@ export const serve_run_over_port = (run: TrajectoryRun): MessagePort => {
   let hotspot_controller: AbortController | undefined
   const preparer = new FramePreparer()
   const unsubscribe = run.properties.subscribe((batch, complete) =>
-    post({ properties: batch, complete }),
+    post({
+      properties: batch,
+      complete,
+      vector_max_magnitudes: run.properties.vector_max_magnitudes,
+    }),
   )
   const unsubscribe_warnings = post_new_warnings(run, (warnings) => post({ warnings }))
   const dispose = (): void => {
@@ -252,7 +265,12 @@ export const worker_run = (
     const reply = event.data
     if (`properties` in reply) {
       if (properties.complete) return
-      properties.deliver(reply.properties, reply.complete, `Worker`)
+      properties.deliver(
+        reply.properties,
+        reply.complete,
+        `Worker`,
+        reply.vector_max_magnitudes,
+      )
       return
     }
     if (`warnings` in reply) return warnings.receive(reply.warnings)

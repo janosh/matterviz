@@ -154,7 +154,8 @@ describe(`trajectory_from_binary`, () => {
     expect(preview_elements).toEqual([`Si`, `O`])
   })
 
-  // as the file parsers record them; a given finite value wins, a NaN one is filled in
+  // as the file parsers record them; a given finite value wins, a NaN one is filled in. The
+  // given ones stay plot values: arrows scale to the forces' own run max
   test(`computes force_max and force_norm from the force channel`, () => {
     const force_max = arr(Float64Array.of(9, Number.NaN, 7), [n_frames])
     const run = trajectory_from_binary(envelope(`trajectory`, traj_arrays({ force_max })))
@@ -165,6 +166,11 @@ describe(`trajectory_from_binary`, () => {
       })
     const rows = run.properties.rows.map(({ properties }) => properties)
     expect(rows.map((row) => row.force_max)).toEqual([9, Math.max(...norms(1)), 7])
+    const run_max = Math.max(...[0, 1, 2].flatMap(norms))
+    expect(run_max).toBeLessThan(7)
+    // squared-norm scan vs Math.hypot: a few f64 eps (2.2e-16) apart
+    const scanned = run.properties.vector_max_magnitudes?.force ?? NaN
+    expect(Math.abs(scanned - run_max) / run_max).toBeLessThan(1e-15)
     for (const [frame_idx, row] of rows.entries()) {
       const rms = Math.sqrt(norms(frame_idx).reduce((sum, norm) => sum + norm ** 2, 0) / 2)
       expect(row.force_norm).toBeCloseTo(rms, 14)

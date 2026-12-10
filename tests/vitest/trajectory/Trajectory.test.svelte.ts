@@ -1,6 +1,7 @@
 // Rendering, props, panes and events of Trajectory over a supplied TrajectoryRun.
 // Playback mechanics are tested in svelte-widgets (sequence-player), frame loading/caching in
 // session.test and file acquisition in Trajectory-loading.test; none of that is re-tested here.
+import assert from 'node:assert/strict'
 import type {
   TrajectoryController,
   TrajectoryRun,
@@ -2066,7 +2067,7 @@ describe(`panes track progressively loaded property rows`, () => {
   ] as const)(
     `%s follows rows pushed and finished after mount`,
     async (_name, pane_props, pattern, expected) => {
-      const properties = new TrajectoryProperties(rows_for([0, 1]), false)
+      const properties = new TrajectoryProperties(rows_for([0, 1]))
       const trajectory = {
         ...make_shared_run([0, 10, 20, 30, 40]),
         frame_count: 5,
@@ -2191,7 +2192,7 @@ describe(`local_order`, () => {
 
   test(`reports the T plateau only once the property rows finished streaming`, async () => {
     const run = trajectory_from_frames(frames)
-    const properties = new TrajectoryProperties(run.properties.rows.slice(0, 4), false)
+    const properties = new TrajectoryProperties(run.properties.rows.slice(0, 4))
     const target = mount_trajectory(
       default_props({
         trajectory: { ...run, properties },
@@ -2319,17 +2320,20 @@ describe(`diff_reference`, () => {
   )
 })
 
-// the largest force sits mid-run, so neither the first frame nor the frames seen so far give it
+// The largest force sits mid-run, so neither the first frame nor the frames seen so far give
+// it, and the arrows scale to the site forces themselves, whatever force_max a frame claims
 test.each([
-  [`force_max metadata`, true, { force: 0.8, forces: 0.8 }],
-  [`no force_max metadata`, false, undefined],
+  [`no force_max`, undefined],
+  [`too small a force_max`, 0.01],
+  [`too large a force_max`, 99],
 ])(
-  `%s sets the run-wide vector maxima of Structure and worker preparation`,
-  async (_label, with_force_max, expected) => {
+  `run-wide vector maxima of Structure and worker preparation with %s`,
+  async (_label, force_max) => {
+    const expected = { force: 0.8 }
     const structure_props = last_props<StructureProps>(structure_component)
     const frames = [0.2, 0.8, 0.05].map((force, idx) => {
       const frame = make_trajectory_frame(idx, 2)
-      if (with_force_max) frame.metadata = { force_max: force }
+      if (force_max !== undefined) frame.metadata = { force_max }
       frame.structure.sites[0].properties = { force: [force, 0, 0] }
       frame.structure.sites[1].properties = { force: [-force, 0, 0] }
       return frame
@@ -2359,9 +2363,7 @@ test.each([
     const mode_select = target.querySelector<HTMLSelectElement>(
       `[data-key="vector_scale_mode"] select`,
     )
-    // the scale mode row shows only when there are run-wide maxima to scale to
-    expect(Boolean(mode_select)).toBe(Boolean(expected))
-    if (!mode_select) return
+    assert(mode_select, `the scale mode row shows for run-wide maxima`)
     set_select(mode_select, `frame`)
     await vi.waitFor(() =>
       expect(last_preparation?.vector_geometry?.vector_scale_mode).toBe(`frame`),

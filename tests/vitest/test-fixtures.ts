@@ -253,7 +253,7 @@ export const with_property_rows = (
   run: TrajectoryRun,
   rows: TrajectoryMetadata[],
   frame_count = run.frame_count,
-): TrajectoryRun => ({ ...run, frame_count, properties: new TrajectoryProperties(rows, true) })
+): TrajectoryRun => ({ ...run, frame_count, properties: new TrajectoryProperties(rows, {}) })
 
 // Test data factory for creating mock structures. Site coords are deliberately
 // inconsistent (abc all-zero, xyz spaced along x) and the default lattice is

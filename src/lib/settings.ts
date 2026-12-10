@@ -612,7 +612,7 @@ export const SETTINGS_CONFIG = define_settings({
     vector_scale: bounded_setting(0.75, `Scale factor for site vector arrows`, 0.001, 10.0),
     vector_scale_mode: typed_setting<VectorScaleMode>({
       value: `auto`,
-      description: `Reference magnitude for site vector arrow lengths and magnitude colors in trajectories and reaction paths. auto = the largest magnitude across all frames where known (a trajectory's force_max, every NEB image), so arrows shrink as forces converge; shown vector keys share one reference, the largest of their run maxima and the frame's own magnitudes. frame = each frame's own largest magnitude, e.g. to see the residual forces of a converged frame. No effect on a single structure.`,
+      description: `Reference magnitude for site vector arrow lengths and magnitude colors in trajectories and reaction paths. auto = each vector key's largest magnitude across all frames (once a trajectory file is scanned; HDF5 files sample frames), so arrows shrink as forces converge; shown vector keys share one reference, the largest of their run maxima and the frame's own magnitudes. frame = each frame's own largest magnitude, e.g. to see the residual forces of a converged frame. No effect on a single structure.`,
       enum: { auto: `All frames`, frame: `Each frame` },
     }),
     vector_color: {

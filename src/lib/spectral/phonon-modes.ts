@@ -15,7 +15,7 @@ import type { ResolvedPolyhedraOptions } from '#lib/structure/polyhedra.ts'
 import { make_supercell, parse_supercell_scaling } from '#lib/structure/supercell.ts'
 import { compute_bonds, normalize_structure_bond } from '#lib/structure/bonding.ts'
 import type { TrajectoryRun } from '#lib/trajectory/index.ts'
-import type { NumericFrame } from '#lib/trajectory/frame.ts'
+import { vector_maxima, type NumericFrame } from '#lib/trajectory/frame.ts'
 import { numeric_run } from '#lib/trajectory/runs/memory.ts'
 import { ACOUSTIC_FREQ_THRESHOLD, is_gamma_point } from './helpers.ts'
 import { acoustic_mode_indices } from './ir-raman.ts'
@@ -521,6 +521,7 @@ export function phonon_mode_run(
   }
 
   return numeric_run(n_frames, read_frame, {
+    vector_max_magnitudes: vector_maxima(Array(n_frames).keys(), read_frame),
     provenance: {
       filename: `${filename_stem}-mode-${selection.mode_idx + 1}-q${selection.qpoint_idx + 1}`,
     },

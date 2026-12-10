@@ -1503,6 +1503,9 @@ describe(`indexed and byte-sourced XYZ, XDATCAR and LAMMPS`, () => {
       expect(run.read_frame(frame_idx)).toStrictEqual(eager.read_frame(frame_idx))
     await run.properties.done
     expect(run.properties.rows).toStrictEqual(eager.properties.rows)
+    expect(run.properties.vector_max_magnitudes).toStrictEqual(
+      eager.properties.vector_max_magnitudes,
+    )
     expect(run.metadata).toStrictEqual(eager.metadata)
     expect(run.warnings).toStrictEqual(eager.warnings)
     // velocity is absent from most inputs, so both runs must also reject alike
@@ -1544,8 +1547,9 @@ describe(`indexed and byte-sourced XYZ, XDATCAR and LAMMPS`, () => {
     const text = make_text()
     const eager = await open(text, filename, { ...options, index_above_bytes: Infinity })
     const indexed = await open(text, filename, { ...options, index_above_bytes: 0 })
-    // indexed plot rows arrive progressively, eager ones with the run
+    // indexed plot rows and vector maxima arrive with the scan, eager ones with the run
     expect([eager.properties.complete, indexed.properties.complete]).toEqual([true, false])
+    expect(indexed.properties.vector_max_magnitudes).toBeUndefined()
     await expect_same_run(indexed, eager)
     // The eager XYZ open reads numeric frames directly (as XDATCAR's does): they must equal
     // parse_xyz_trajectory's Site records as trajectory_from_frames encodes them
@@ -2238,14 +2242,17 @@ describe(`ASE`, () => {
     const buffer = ase_frames([true, true, true], box, [[2, 3], [0.3, 0, 0, 0, 0.4, 0]])
     const { frames } = parse_ase_trajectory(buffer, no_warnings)
     const run = await open(buffer, `calc.traj`)
-    // Row extraction starts after open resolves. It re-reads frame 0's two float64 atomic
-    // numbers (frame 1 inherits frame 0's decoded ones) and each frame's six force
-    // components, never a position
+    // Row extraction starts after open resolves. Frames with forces decode whole for the
+    // vector maxima: frame 0's two float64 atomic numbers (frame 1 inherits frame 0's decoded
+    // ones) and each frame's six position and six force components
     const reads = vi.spyOn(DataView.prototype, `getFloat64`)
     onTestFinished(() => reads.mockRestore())
     await run.properties.done
-    expect(reads).toHaveBeenCalledTimes(2 + 2 * 6)
-    expect(run.properties.rows).toStrictEqual(trajectory_from_frames(frames).properties.rows)
+    expect(reads).toHaveBeenCalledTimes(2 + 2 * 12)
+    const eager = trajectory_from_frames(frames).properties
+    expect(run.properties.rows).toStrictEqual(eager.rows)
+    expect(run.properties.vector_max_magnitudes).toEqual(eager.vector_max_magnitudes)
+    expect(Object.keys(eager.vector_max_magnitudes ?? {})).toEqual([`force`])
     expect(Object.keys(run.properties.rows[1].properties)).toEqual(
       expect.arrayContaining([`bandgap`, `temperature`, `a`, `volume`, `density`, `pressure`]),
     )

@@ -556,6 +556,7 @@ function stream_run_updates(
       request_id,
       rows: [...rows],
       complete,
+      ...(complete && { vector_max_magnitudes: run.properties.vector_max_magnitudes }),
     })
   const unsubscribe_warnings = post_new_warnings(run, (warnings) =>
     post_to_webview(webview, { command: `trajectory_warnings`, request_id, warnings }),

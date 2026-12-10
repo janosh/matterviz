@@ -7,7 +7,7 @@
 // through `subscribe` (see session.svelte.ts).
 import { is_valid_index } from '#lib/math.ts'
 import { materialize_frame, select_frame_channels } from './frame.ts'
-import type { NumericFrame, FrameChannels } from './frame.ts'
+import type { NumericFrame, FrameChannels, VectorMaxima } from './frame.ts'
 import type { DisplayFrame, FramePreparation } from './prepare.ts'
 import type {
   CollectPositionsOptions,
@@ -41,12 +41,16 @@ export interface TrajectoryProvenance {
 type PropertiesListener = (batch: TrajectoryMetadata[], complete: boolean) => void
 
 // Frame-level scalar properties (energy, volume, pressure, …) that feed the plot pane, the
-// info pane and the data inspector. Static runs fill `rows` at construction; progressive
-// runs (indexed text, worker and host streaming) push batches and `finish()`. Rows stay
-// sorted by frame_number and deduplicated so a re-delivered batch cannot double a frame.
+// info pane and the data inspector, and the run's vector maxima. Static runs fill both at
+// construction; progressive runs (indexed text, worker and host streaming) push batches and
+// `finish()` with the maxima of their scan. Rows stay sorted by frame_number and deduplicated
+// so a re-delivered batch cannot double a frame.
 export class TrajectoryProperties {
   rows: readonly TrajectoryMetadata[]
   complete: boolean
+  // Set once every frame was scanned (a sample of them for HDF5, so a lower bound there).
+  // Unset on a run disposed before its scan finished.
+  vector_max_magnitudes?: VectorMaxima
   private readonly completion = Promise.withResolvers<undefined>()
   // Resolves once `finish()` ran (immediately for static runs)
   readonly done: Promise<void> = this.completion.promise
@@ -56,10 +60,12 @@ export class TrajectoryProperties {
   // A null batch marks completion; queued data batches own their array snapshot.
   private readonly pending_notifications: (TrajectoryMetadata[] | null)[] = []
 
-  constructor(rows: TrajectoryMetadata[] = [], complete = false) {
+  // complete iff given the maxima
+  constructor(rows: TrajectoryMetadata[] = [], vector_max_magnitudes?: VectorMaxima) {
     this.rows = sort_rows([...rows])
-    this.complete = complete
-    if (complete) this.completion.resolve(undefined)
+    this.vector_max_magnitudes = vector_max_magnitudes
+    this.complete = vector_max_magnitudes !== undefined
+    if (this.complete) this.completion.resolve(undefined)
   }
 
   push(batch: readonly TrajectoryMetadata[]): void {
@@ -77,6 +83,7 @@ export class TrajectoryProperties {
     batch: readonly TrajectoryMetadata[],
     complete: boolean | undefined,
     source: string,
+    vector_max_magnitudes?: VectorMaxima,
   ): void {
     let errors: unknown[] | undefined
     try {
@@ -85,7 +92,7 @@ export class TrajectoryProperties {
       errors = [error]
     }
     try {
-      if (complete) this.finish()
+      if (complete) this.finish(vector_max_magnitudes)
     } catch (error) {
       ;(errors ??= []).push(error)
     }
@@ -93,8 +100,9 @@ export class TrajectoryProperties {
     if (errors) throw new AggregateError(errors, `${source} property notifications failed`)
   }
 
-  finish(): void {
+  finish(vector_max_magnitudes?: VectorMaxima): void {
     if (this.complete) return
+    this.vector_max_magnitudes = vector_max_magnitudes
     this.complete = true
     this.completion.resolve(undefined)
     this.notify(null)
@@ -225,7 +233,11 @@ export interface TrajectoryRunSummary {
   frame_count: number
   preview: TrajectoryFrame
   provenance: TrajectoryProvenance
-  properties: { rows: TrajectoryMetadata[]; complete: boolean }
+  properties: {
+    rows: TrajectoryMetadata[]
+    complete: boolean
+    vector_max_magnitudes?: VectorMaxima
+  }
   time_step?: { value: number; unit: string }
   atom_masses?: number[]
   signals?: Record<string, TrajectoryRunSignal>
@@ -240,7 +252,11 @@ export const summarize_run = (run: TrajectoryRun): TrajectoryRunSummary => ({
   frame_count: run.frame_count,
   preview: run.preview,
   provenance: run.provenance,
-  properties: { rows: [...run.properties.rows], complete: run.properties.complete },
+  properties: {
+    rows: [...run.properties.rows],
+    complete: run.properties.complete,
+    vector_max_magnitudes: run.properties.vector_max_magnitudes,
+  },
   time_step: run.time_step,
   atom_masses: run.atom_masses && [...run.atom_masses],
   signals: run.signals,
@@ -265,18 +281,23 @@ type SharedRunFields = Pick<
 
 export const run_fields_from_summary = (
   summary: TrajectoryRunSummary,
-): SharedRunFields & Pick<TrajectoryRun, `frame_count` | `preview` | `atom_count`> => ({
-  atom_count: summary.atom_count,
-  frame_count: summary.frame_count,
-  preview: summary.preview,
-  provenance: summary.provenance,
-  properties: new TrajectoryProperties(summary.properties.rows, summary.properties.complete),
-  time_step: summary.time_step,
-  atom_masses: summary.atom_masses,
-  signals: summary.signals,
-  metadata: summary.metadata,
-  warnings: summary.warnings,
-})
+): SharedRunFields & Pick<TrajectoryRun, `frame_count` | `preview` | `atom_count`> => {
+  const { rows, complete, vector_max_magnitudes } = summary.properties
+  const properties = new TrajectoryProperties(rows, vector_max_magnitudes)
+  if (complete) properties.finish() // a run disposed before its scan finished
+  return {
+    atom_count: summary.atom_count,
+    frame_count: summary.frame_count,
+    preview: summary.preview,
+    provenance: summary.provenance,
+    properties,
+    time_step: summary.time_step,
+    atom_masses: summary.atom_masses,
+    signals: summary.signals,
+    metadata: summary.metadata,
+    warnings: summary.warnings,
+  }
+}
 
 export const assert_frame_idx = (run: { frame_count: number }, frame_idx: number): void => {
   if (!is_valid_index(frame_idx, run.frame_count)) {

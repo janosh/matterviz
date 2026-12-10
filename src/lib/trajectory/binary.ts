@@ -11,6 +11,7 @@ import { display_idx } from '#lib/labels.ts'
 import type { Matrix3x3 } from '#lib/math.ts'
 import { TIME_UNIT_TO_THZ } from '#lib/spectral/frequency-units.ts'
 import { make_lattice } from '#lib/structure/parsers/shared.ts'
+import { is_vector_key } from '#lib/structure/vectors.ts'
 import type { LatticeType, Pbc } from '#lib/structure/index.ts'
 import { is_plain_object } from 'svelte-widgets/utils'
 import { BOOKKEEPING_METADATA_KEYS } from './extract.ts'
@@ -130,6 +131,20 @@ export function trajectory_from_binary(
     }
   }
   const vector_keys = vectors.map(([name]) => name)
+  // the run's vector maxima straight from the packed (finite) arrays, as raise_vector_maxima
+  // would read the frames
+  const vector_max_magnitudes = Object.fromEntries(
+    vectors
+      .filter(([name]) => is_vector_key(name))
+      .map(([name, values]) => {
+        let max_squared = 0
+        for (let idx = 0; idx < values.length; idx += 3) {
+          const squared = values[idx] ** 2 + values[idx + 1] ** 2 + values[idx + 2] ** 2
+          if (squared > max_squared) max_squared = squared
+        }
+        return [name, Math.sqrt(max_squared)]
+      }),
+  )
   // force_max/force_norm per frame from per-atom forces, as the file parsers record them; a
   // given finite value wins
   const force = vectors.find(([name]) => name === `force`)?.[1]
@@ -223,5 +238,6 @@ export function trajectory_from_binary(
     metadata: { ...fields.metadata },
     time_step: time_step as TrajectoryRun[`time_step`],
     properties,
+    vector_max_magnitudes,
   })
 }

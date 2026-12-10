@@ -151,7 +151,12 @@ export async function request_large_file_content(
           if (message?.request_id !== data.request_id) return
           if (message.command === `trajectory_warnings`) run.receive_warnings(message.warnings)
           else if (message.command === `plot_metadata_stream` && !run.properties.complete)
-            run.properties.deliver(message.rows, message.complete, `Host`)
+            run.properties.deliver(
+              message.rows,
+              message.complete,
+              `Host`,
+              message.vector_max_magnitudes,
+            )
         }
         const preview_frame = frame_from_wire(data.preview)
         // frames with the preview's atomic numbers arrive without them (WireFrame sites)
