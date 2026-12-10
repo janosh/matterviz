@@ -108,6 +108,7 @@
   import StructureInfoPane from './StructureInfoPane.svelte'
   import { applies_to_structure, resolve_cell_vectors } from './settings.ts'
   import type { StructureSettings } from './settings.ts'
+  import type { VectorGeometrySettings } from './vectors.ts'
   import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
   import StructureViewport from './StructureViewport.svelte'
   import type { TrajectoryLinesStats } from './trajectory-lines.ts'
@@ -276,7 +277,7 @@
     // Series-wide max magnitude per vector key (e.g. { force: 0.8 }), set by Trajectory and
     // NebViewer so arrows keep one scale across frames unless scene_props.vector_scale_mode
     // is 'frame'
-    vector_max_magnitudes?: Readonly<Record<string, number>>
+    vector_max_magnitudes?: VectorGeometrySettings[`vector_max_magnitudes`]
     // The focused floating pane. Pinned ones stay open beside it, unaffected by its changes.
     active_pane?: StructurePane | null
     // Panes the user pinned open; an owner passes its own set to read or clear them
@@ -1173,7 +1174,7 @@
       return scene_children
     },
     get vector_max_magnitudes() {
-      return scene_props.vector_scale_mode === `frame` ? undefined : vector_max_magnitudes
+      return vector_max_magnitudes
     },
   }
   // Scene inputs that follow the displayed frame (tool_trail_positions too, as it reads the

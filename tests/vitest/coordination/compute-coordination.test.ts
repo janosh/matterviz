@@ -175,6 +175,12 @@ describe(`coordination_vs_cutoff`, () => {
     expect(rows).toEqual(Array.from({ length: 8 }, () => [26, 0, 0, 6, 18]))
     // a cutoff typed as the shell distance takes the whole shell, alone or among others
     expect(coordination_vs_cutoff(make_rocksalt(lattice_const), [shells[0]])[0]).toEqual([6])
+    // a numeric strategy is the one-cutoff case, for every site
+    const at_shell = compute_coordination_nums(make_rocksalt(lattice_const), {
+      strategy: shells[0] + 0.01,
+    })
+    expect(at_shell.coordination_nums).toEqual(Array(8).fill(6))
+    expect([...at_shell.cn_histogram]).toEqual([[6, 8]])
   })
 
   // the half of a shell whose images round a few ulps long used to fall out of the query

@@ -203,7 +203,8 @@ export function log_safe_range(axis: Pick<AxisConfig, `range` | `scale_type`>): 
 // NumPy's `'auto'` bin count (np.histogram_bin_edges(values, 'auto', range)): the narrower of
 // Freedman-Diaconis, floored at half the sqrt rule's width, and Sturges, over the pooled columns
 // in the axis' bin space (log bins by decade), spread over the pinned range, else the data's
-// span. Weights are ignored, as in NumPy. Unlike NumPy, capped at MAX_AUTO_BINS: a range pinned
+// span. Out-of-range, non-finite and (on log) non-positive samples are left out, and weights
+// ignored, as in NumPy. One bin without spread. Unlike NumPy, capped at MAX_AUTO_BINS: a range pinned
 // far wider than the data would otherwise ask for millions of bars. Only the count is NumPy's:
 // the bins spread over the plotted (padded, niced) domain.
 const MAX_AUTO_BINS = 10_000

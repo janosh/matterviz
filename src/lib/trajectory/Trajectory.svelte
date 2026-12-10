@@ -691,8 +691,8 @@
           ),
           vector_normalize: props.vector_normalize ?? DEFAULTS.structure.vector_normalize,
           vector_scale: props.vector_scale ?? DEFAULTS.structure.vector_scale,
-          vector_max_magnitudes:
-            props.vector_scale_mode === `frame` ? undefined : vector_max_magnitudes,
+          vector_max_magnitudes,
+          vector_scale_mode: props.vector_scale_mode,
           vector_uniform_thickness:
             props.vector_uniform_thickness ?? DEFAULTS.structure.vector_uniform_thickness,
           vector_shaft_radius:

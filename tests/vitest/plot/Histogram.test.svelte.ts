@@ -822,11 +822,15 @@ describe(`Histogram`, () => {
 
   // a log x axis has no place for an edge at or below 0, so those bins drop like the samples
   // there do (a scale toggle in the controls must not crash the plot); with no positive bin
-  // left, the edges' count bins the samples
+  // left, the edges' count bins the samples (2 here, where the auto count gives 3 full bins)
   test.each([
     [`explicit edges`, { series: [series_of([0.5, 1, 2])], bins: [0, 1, 2] }, 1],
     [`pre-binned edges`, { series: [{ edges: [-1, 1, 2, 4], counts: [5, 1, 1] }] }, 2],
-    [`no positive edge`, { series: [series_of([1, 10, 100])], bins: [-3, -2, -1, 0] }, 3],
+    [
+      `no positive edge`,
+      { series: [series_of([1, 3, 10, 30, 100, 300])], bins: [-2, -1, 0] },
+      2,
+    ],
   ])(`a log x axis drops the bins of %s at or below 0`, async (_desc, props, n_bars) => {
     await mount_histogram({ ...props, x_axis: { scale_type: `log` } })
     expect(bar_boxes()).toHaveLength(n_bars)

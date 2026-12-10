@@ -26,6 +26,7 @@ import * as polyhedra_module from '#lib/structure/polyhedra.ts'
 import { get_center_of_mass } from '#lib/structure/index.ts'
 import StructureScene from '#lib/structure/StructureScene.svelte'
 import ArrowInstances from '#lib/structure/ArrowInstances.svelte'
+import * as arrow_instances from '#lib/structure/arrow-instances.ts'
 import { pack_arrows } from '#lib/structure/arrow-instances.ts'
 import { ArrowMesh } from '#lib/structure/arrow-mesh.ts'
 import { PartialAtoms } from '#lib/structure/partial-atoms.ts'
@@ -2242,6 +2243,20 @@ test(`equal polyhedra settings keep the hulls`, () => {
   expect(polyhedra_faces(scene)).toBe(faces)
   flush_set(state, { polyhedra_excluded_elements: [`Si`] })
   expect([hulls.mock.calls.length, polyhedra_faces(scene)]).toEqual([1, undefined])
+})
+
+// the scale mode decides whether the host's series maxima set the arrows' scale
+test(`series vector maxima and their scale mode reach the vector layers`, () => {
+  const build = vi.spyOn(arrow_instances, `build_vector_layers`)
+  mount_structure({
+    structure: sio4({ force: [0.5, 0, 0] }),
+    vector_max_magnitudes: { force: 2 },
+    vector_scale_mode: `frame`,
+  })
+  expect(build.mock.lastCall?.[1]).toMatchObject({
+    vector_max_magnitudes: { force: 2 },
+    vector_scale_mode: `frame`,
+  })
 })
 
 // Whole-atom mode selects sites instead of clipping atoms, bonds and polyhedra, but per-site

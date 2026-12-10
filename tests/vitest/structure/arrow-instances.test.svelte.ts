@@ -507,6 +507,18 @@ test.each<[string, Partial<VectorLayerOptions>, number[], number]>([
   ],
   [`series max below frame max`, { vector_max_magnitudes: { force: 1 } }, [1 / 3, 1, 0], 3],
   [`series max of a hidden key`, { vector_max_magnitudes: { magmom: 6 } }, [1 / 3, 1, 0], 3],
+  [
+    `explicit auto mode`,
+    { vector_max_magnitudes: { force: 6 }, vector_scale_mode: `auto` },
+    [1 / 6, 1 / 2, 0],
+    6,
+  ],
+  [
+    `frame mode`,
+    { vector_max_magnitudes: { force: 6 }, vector_scale_mode: `frame` },
+    [1 / 3, 1, 0],
+    3,
+  ],
   // unit arrows ignore the floor for length but still color by it
   [
     `normalized arrows`,
@@ -551,6 +563,8 @@ test.each<[string, Partial<VectorLayerOptions>, boolean]>([
   [`different max`, { vector_max_magnitudes: { force: 4 } }, false],
   [`extra key`, { vector_max_magnitudes: { force: 2, magmom: 1 } }, false],
   [`maxima dropped`, { vector_max_magnitudes: undefined }, false],
+  [`explicit auto mode`, { vector_scale_mode: `auto` }, true],
+  [`frame mode`, { vector_scale_mode: `frame` }, false],
 ])(`same_vector_geometry with %s is %s`, (_label, changes, expected) => {
   const base = { ...vector_options(), vector_max_magnitudes: { force: 2 } }
   expect(same_vector_geometry(base, { ...base, ...changes })).toBe(expected)
@@ -558,4 +572,10 @@ test.each<[string, Partial<VectorLayerOptions>, boolean]>([
   // prepared geometry records the settings it used, so a worker-prepared frame is reused
   const { settings } = prepare_vector_geometry(vector_structure(), { ...base, ...changes })
   expect(same_vector_geometry(settings, { ...base, ...changes })).toBe(true)
+})
+
+test(`same_vector_geometry ignores series maxima in frame mode`, () => {
+  const frame = { ...vector_options(), vector_scale_mode: `frame` as const }
+  const other_maxima = { ...frame, vector_max_magnitudes: { force: 9 } }
+  expect(same_vector_geometry(frame, other_maxima)).toBe(true)
 })

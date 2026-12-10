@@ -9,7 +9,7 @@ import {
 import { characteristic_atom_spacing } from './density.ts'
 import type { Vec3 } from '#lib/math.ts'
 import { EPS, is_finite_vec3, normalize_vec, compute_in_plane_basis } from '#lib/math.ts'
-import type { VectorLayerConfig } from '#lib/settings.ts'
+import type { VectorLayerConfig, VectorScaleMode } from '#lib/settings.ts'
 import type { AnyStructure, Site } from './index.ts'
 
 // Recognized prefixes for per-site vector data (force, magnetic moment, spin, velocity).
@@ -190,8 +190,10 @@ export type VectorGeometrySettings = {
   vector_normalize: boolean
   vector_scale: number
   // Series-wide (trajectory, reaction path) max magnitude per vector key: a floor on the
-  // frame's own max for visible keys, so arrow lengths and magnitude colors keep one scale
+  // frame's own max for visible keys, so arrow lengths and magnitude colors keep one scale.
+  // 'frame' mode ignores them, fitting each frame to its own largest vector.
   vector_max_magnitudes?: Readonly<Record<string, number>>
+  vector_scale_mode?: VectorScaleMode
   vector_uniform_thickness: boolean
   vector_shaft_radius: number
   vector_arrow_head_radius: number
@@ -230,8 +232,7 @@ export function same_vector_geometry(
     `vector_arrow_head_length`,
   ] as const)
     if (!Object.is(left[key], right[key])) return false
-  const left_maxima = left.vector_max_magnitudes ?? {}
-  const right_maxima = right.vector_max_magnitudes ?? {}
+  const [left_maxima, right_maxima] = [series_floors(left), series_floors(right)]
   for (const key of new Set([...Object.keys(left_maxima), ...Object.keys(right_maxima)]))
     if (!Object.is(left_maxima[key], right_maxima[key])) return false
   const keys = new Set([
@@ -250,6 +251,13 @@ export function same_vector_geometry(
   return true
 }
 
+// The series maxima a frame's scale honors
+const series_floors = ({
+  vector_max_magnitudes,
+  vector_scale_mode,
+}: VectorGeometrySettings): Readonly<Record<string, number>> =>
+  (vector_scale_mode === `frame` ? undefined : vector_max_magnitudes) ?? {}
+
 // Worker and custom viewer filters share one geometry path. Only the current site's
 // vectors are scratch; placements go directly into their final f32 buffers.
 export function prepare_vector_geometry(
@@ -263,11 +271,13 @@ export function prepare_vector_geometry(
     vector_normalize,
     vector_scale,
     vector_max_magnitudes,
+    vector_scale_mode,
     vector_uniform_thickness,
     vector_shaft_radius,
     vector_arrow_head_radius,
     vector_arrow_head_length,
   } = settings
+  const floors = series_floors(settings)
   const columns = numeric_sites.get(structure)
   const stride = columns?.stride ?? 0
   const count = site_count(structure)
@@ -297,7 +307,7 @@ export function prepare_vector_geometry(
   }
   let max_magnitude = 0
   for (const source of sources) {
-    max_magnitude = Math.max(max_magnitude, vector_max_magnitudes?.[source.key] ?? 0)
+    max_magnitude = Math.max(max_magnitude, floors[source.key] ?? 0)
     if (source.cached && nothing_hidden) {
       max_magnitude = Math.max(max_magnitude, source.cached.max)
     } else {
@@ -397,6 +407,7 @@ export function prepare_vector_geometry(
       vector_normalize,
       vector_scale,
       vector_max_magnitudes,
+      vector_scale_mode,
       vector_uniform_thickness,
       vector_shaft_radius,
       vector_arrow_head_radius,

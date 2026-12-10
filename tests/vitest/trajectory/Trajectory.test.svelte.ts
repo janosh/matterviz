@@ -2319,16 +2319,17 @@ describe(`diff_reference`, () => {
   )
 })
 
-test.each<[string, number[] | undefined, Record<string, number> | undefined]>([
-  [`force_max metadata`, [0.8, 0.2, 0.05], { force: 0.8, forces: 0.8 }],
-  [`no force_max metadata`, undefined, undefined],
+// the largest force sits mid-run, so neither the first frame nor the frames seen so far give it
+test.each([
+  [`force_max metadata`, true, { force: 0.8, forces: 0.8 }],
+  [`no force_max metadata`, false, undefined],
 ])(
   `%s sets the run-wide vector maxima of Structure and worker preparation`,
-  async (_label, force_maxima, expected) => {
+  async (_label, with_force_max, expected) => {
     const structure_props = last_props<StructureProps>(structure_component)
-    const frames = [0.8, 0.2, 0.05].map((force, idx) => {
+    const frames = [0.2, 0.8, 0.05].map((force, idx) => {
       const frame = make_trajectory_frame(idx, 2)
-      if (force_maxima) frame.metadata = { force_max: force_maxima[idx] }
+      if (with_force_max) frame.metadata = { force_max: force }
       frame.structure.sites[0].properties = { force: [force, 0, 0] }
       frame.structure.sites[1].properties = { force: [-force, 0, 0] }
       return frame
@@ -2362,9 +2363,10 @@ test.each<[string, number[] | undefined, Record<string, number> | undefined]>([
     expect(Boolean(mode_select)).toBe(Boolean(expected))
     if (!mode_select) return
     set_select(mode_select, `frame`)
-    await vi.waitFor(() => expect(last_preparation?.vector_geometry).toBeDefined())
     await vi.waitFor(() =>
-      expect(last_preparation?.vector_geometry?.vector_max_magnitudes).toBeUndefined(),
+      expect(last_preparation?.vector_geometry?.vector_scale_mode).toBe(`frame`),
     )
+    // still offered, so the user can switch back
+    expect(target.querySelector(`[data-key="vector_scale_mode"]`)).not.toBeNull()
   },
 )

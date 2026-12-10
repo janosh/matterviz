@@ -3,7 +3,7 @@ import type { ComponentProps } from 'svelte'
 import type StructureScene from './StructureScene.svelte'
 import type Structure from './Structure.svelte'
 import type { HTMLAttributes } from 'svelte/elements'
-import type { DefaultSettings, ShowBonds, VectorScaleMode } from '#lib/settings.ts'
+import type { DefaultSettings, ShowBonds } from '#lib/settings.ts'
 import type { AnyStructure } from './index.ts'
 
 type SceneProps = ComponentProps<typeof StructureScene>
@@ -38,11 +38,7 @@ export type StructureSettings = Pick<
   | `element_radius_overrides`
   | `site_radius_overrides`
   | `trajectory_line_elements`
-> & {
-  // read by Structure (and Trajectory's worker preparation), which withhold series-wide vector
-  // maxima from the scene in 'frame' mode
-  vector_scale_mode?: VectorScaleMode
-}
+>
 
 // Appearance and local controls for a Structure embedded in a composite viewer.
 export type StructureOptions = Pick<

@@ -283,21 +283,24 @@ test(`loads strings, URLs and dropped files; caller-owned structures skip fetchi
   expect(fetch_spy.mock.calls.map(([url]) => url)).toEqual([`/loaded.poscar`])
 })
 
-// A played trajectory frame swaps the structure prop. The bundle every viewport prop reads
-// must not depend on it (see shared_viewport_props), while the frame-varying inputs, which
-// travel as props of their own, still arrive, and unset trail styling falls back to scene_props.
-// Coordination colors follow the frame too, so they must not reach the bundle either.
-// Series maxima from Trajectory/NebViewer reach the scene unless the user picks per-frame
-test(`vector_scale_mode frame withholds series vector maxima from the scene`, async () => {
+// Series maxima from Trajectory/NebViewer reach the scene beside the mode that decides on them
+test(`series vector maxima and vector_scale_mode reach the scene`, async () => {
   mock_gpu()
   const scene_props = $state<{ vector_scale_mode?: VectorScaleMode }>({})
   await mount_settled({ structure, scene_props, vector_max_magnitudes: { force: 2 } })
   expect(scene_stub.props?.vector_max_magnitudes).toEqual({ force: 2 })
   scene_props.vector_scale_mode = `frame`
   await tick()
-  expect(scene_stub.props?.vector_max_magnitudes).toBeUndefined()
+  expect(scene_stub.props).toMatchObject({
+    vector_max_magnitudes: { force: 2 },
+    vector_scale_mode: `frame`,
+  })
 })
 
+// A played trajectory frame swaps the structure prop. The bundle every viewport prop reads
+// must not depend on it (see shared_viewport_props), while the frame-varying inputs, which
+// travel as props of their own, still arrive, and unset trail styling falls back to scene_props.
+// Coordination colors follow the frame too, so they must not reach the bundle either.
 test(`a new frame leaves the shared viewport bundle alone`, async () => {
   mock_gpu()
   let bundle_reads = 0

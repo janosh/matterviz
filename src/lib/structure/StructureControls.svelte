@@ -495,7 +495,10 @@
     row(`vector_scale`, `Global scale`, 0.001),
     {
       ...row(`vector_scale_mode`, `Scale to`),
-      when: () => available_vector_keys.some((key) => vector_series_keys.includes(key)),
+      when: () =>
+        available_vector_keys.some(
+          (key) => is_key_visible(key) && vector_series_keys.includes(key),
+        ),
     },
     row(`vector_normalize`, `Normalize`),
     row(`vector_uniform_thickness`, `Uniform width`),

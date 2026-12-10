@@ -7,6 +7,7 @@
 // named in `failures` instead of failing the plot. Call during component init.
 import type { StructureEntry } from '#lib/plot/core/structure-input.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
+import { untrack } from 'svelte'
 import { html_to_text, to_error, value_key } from 'svelte-widgets/utils'
 
 // Runs jobs one at a time: the one in flight finishes and lands, and only the newest of those
@@ -57,16 +58,15 @@ export function create_structure_batch<Data, Options = undefined>(
   const shown = $derived(entries().length > 0 ? landed : { results: [], failures: [] })
   const run = create_latest_runner()
   $effect(() => {
-    const [source, request, request_key] = [entries(), options(), key]
+    // options by key: an equal object in a new identity changes nothing
+    const [source, request, request_key] = [entries(), untrack(options), key]
     void run(async (signal) => {
       const settled = await Promise.all(
         source.map(async (entry) => {
           try {
             const last = reused.get(entry.structure)
-            const data =
-              last?.key === request_key
-                ? last.data
-                : await analyze(entry.structure, signal, request)
+            if (last?.key === request_key) return { ...entry, data: last.data }
+            const data = await analyze(entry.structure, signal, request)
             reused.set(entry.structure, { key: request_key, data })
             return { ...entry, data }
           } catch (exc) {

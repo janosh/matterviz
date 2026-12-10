@@ -1368,7 +1368,7 @@ describe(`StructureControls reactive props`, () => {
     const state = scene_state({})
     const target = await mount_bound_controls(state, {
       structure,
-      vector_series_keys: [`velocity`],
+      vector_series_keys: [`velocity`, `spin_s0_l0_m0`],
     })
     const row_keys = (prefix: string) =>
       [...target.querySelectorAll(`[data-key^="${prefix}:"]`)].map((row) =>
@@ -1377,12 +1377,15 @@ describe(`StructureControls reactive props`, () => {
     expect(row_keys(`vector_config`)).toEqual(
       [`force`, `spin_norm`, `spin`].map((category) => `vector_config:${category}`),
     )
-    // series-wide maxima only for a key this structure lacks: the scale mode would do nothing
-    expect(target.querySelector(`[data-key="vector_scale_mode"]`)).toBeNull()
+    // the scale mode row follows the shown keys with series-wide maxima: an absent one
+    // (velocity) never counts, a spin component only until its category is hidden
+    const mode_row = () => target.querySelector(`[data-key="vector_scale_mode"]`)
+    expect(mode_row()).not.toBeNull()
     doc_query<HTMLInputElement>(
       `[data-key="vector_config:spin"] input[type="checkbox"]`,
     ).click()
     await tick()
+    expect(mode_row()).toBeNull()
     const { vector_configs } = state.scene_props
     expect(spin_keys.map((key) => vector_configs?.[key]?.visible)).toEqual([
       undefined,
