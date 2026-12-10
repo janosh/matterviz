@@ -148,3 +148,42 @@ test(`create_structure_batch requires options once its analysis takes them`, () 
   })
   cleanup()
 })
+
+// Each structure keeps results for its last 8 option sets, so switching back reuses them, and
+// once 8 others were used more recently an option set computes again
+test(`create_structure_batch reuses results across recent option sets`, async () => {
+  const analyze = vi.fn(
+    async (_structure: AnyStructure, _signal: AbortSignal, options: string) => options.length,
+  )
+  const entries = [{ label: `NaCl`, structure: make_rocksalt() }]
+  let opts = $state(`a`)
+  const batches: ReturnType<typeof create_structure_batch<number, string>>[] = []
+  const cleanup = $effect.root(() => {
+    batches.push(
+      create_structure_batch(
+        () => entries,
+        analyze,
+        () => opts,
+      ),
+    )
+  })
+  const [batch] = batches
+  const fresh = Array.from({ length: 7 }, (_unused, idx) => `c`.repeat(idx + 3))
+  const sequence = [`a`, `bb`, `a`, ...fresh, `a`, `bb`]
+  for (const options of sequence) {
+    opts = options
+    flushSync()
+    await vi.waitFor(() =>
+      expect(batch.results.map(({ data }) => data)).toEqual([options.length]),
+    )
+    await vi.waitFor(() => expect(batch.computing).toBe(false))
+  }
+  // reusing a made it more recent than bb, so the 7 fresh sets displace bb alone
+  expect(analyze.mock.calls.map(([, , options]) => options)).toEqual([
+    `a`,
+    `bb`,
+    ...fresh,
+    `bb`,
+  ])
+  cleanup()
+})
