@@ -6,6 +6,8 @@ Run with `marimo edit examples/widgets/marimo_demo.py --no-sandbox --watch`.
 # ruff: noqa: ANN001, ANN202, B018, N803
 # marimo cells are generated as `def _(...):` with injected args — these rules
 # conflict with marimo's code generation pattern and cannot be fixed per-cell.
+# marimo scrolls outputs taller than ~580px (a 610px cap minus padding), so widget
+# heights here stay below that.
 # /// script
 # dependencies = [
 #     "ase>=3.30.0",
@@ -181,10 +183,10 @@ def _(gan_struct, mv):
 
 
 @app.cell
-def _(mo):
-    mo.md("""
+def _(mo, mv):
+    mo.md(f"""
     ### XRD Widget
-    Compute and display an XRD pattern for rutile TiO2.
+    Compute and display an XRD pattern for rutile {mv.formula_html("TiO2")}.
     """)
 
 
@@ -203,6 +205,19 @@ def _(Lattice, Structure, mv):
         ],
     )
     mv.xrd_plot(_tio2_struct, style="height: 350px;")
+
+
+@app.cell
+def _(mo, mv):
+    _formulas = ("TiO2", "Li1-xCoO2", "CuSO4·5H2O", "[Fe(CN)6]^4-", "La2NiO4 + NiO")
+    mo.md(
+        "### Formula Markup\n`mv.formula_html` renders formulas with HTML subscripts "
+        "and superscripts, the way the widgets label them.\n\n"
+        "| Input | Rendered |\n| --- | --- |\n"
+        + "\n".join(
+            f"| `{_formula}` | {mv.formula_html(_formula)} |" for _formula in _formulas
+        )
+    )
 
 
 @app.cell
@@ -233,7 +248,7 @@ def _(Lattice, Structure, np, np_rng, mv):
     mv.trajectory(
         trajectory=_trajectory,
         display_mode="structure+plot",
-        style="height: 600px;",
+        style="height: 560px;",
     )
 
 
@@ -447,7 +462,7 @@ def _(matterviz_traj_dir_url, mv):
         vector_scale=0.5,
         vector_color="#ff4444",
         bonding_strategy="electroneg_ratio",
-        style="height: 600px;",
+        style="height: 560px;",
     )
 
 
@@ -810,7 +825,7 @@ def _(
                 f"{_zsl_matches[0].match_area:.1f} Å^2, von Mises film strain "
                 f"{_von_mises:.2%}"
             ),
-            mv.structure(structure=_interface, style="height: 400px;"),
+            mv.structure(structure=_interface, style="height: 350px;"),
         ]
     else:
         _output = [mo.md("**No ZSL match** for this Miller pair, try another one.")]

@@ -34,6 +34,7 @@ from matterviz.classify import confusion_matrix, precision_recall_curve, roc_cur
 from matterviz.cluster import cluster_compositions
 from matterviz.compositions import count_elements
 from matterviz.coordination import coordination_bar_plot
+from matterviz.formula import formula_html
 from matterviz.hierarchy import chem_env_hierarchy, chem_sys_hierarchy
 from matterviz.histogram import elements_hist, histogram
 from matterviz.notebook import notebook_mode

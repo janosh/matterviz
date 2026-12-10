@@ -15,6 +15,7 @@ from matterviz.formula import (
     chemical_system,
     composition_dict,
     formula,
+    formula_html,
     fractional_composition,
     is_composition_like,
     parse_formula,
@@ -31,6 +32,27 @@ with open(f"{TEST_FILES}/formula_vectors.json", encoding="utf-8") as file:
     # formulas parsed by matterviz's TS parse_formula (null where it throws), shared
     # with tests/vitest/composition/parse.test.ts
     FORMULA_VECTORS: dict[str, dict[str, float] | None] = json.load(file)
+with open(f"{TEST_FILES}/formula_html_vectors.json", encoding="utf-8") as file:
+    # formulas as matterviz's TS format_formula_html renders them, shared with
+    # tests/vitest/composition/formula-markup.test.ts
+    FORMULA_HTML_VECTORS: dict[str, str] = json.load(file)
+
+
+@pytest.mark.parametrize(
+    ("formula_str", "expected"),
+    [
+        *FORMULA_HTML_VECTORS.items(),
+        # each phase of a multi-phase label, which TS's format_formula_html leaves plain
+        ("La2NiO4 + NiO", "La<sub>2</sub>NiO<sub>4</sub> + NiO"),
+        ("Fe3C  +  Fe^3+", "Fe<sub>3</sub>C  +  Fe<sup>3+</sup>"),
+        # text is escaped, so any label embeds safely
+        ("Fe<b>2 & O", "Fe&lt;b><sub>2</sub> &amp; O"),
+        ("", ""),
+    ],
+)
+def test_formula_html(formula_str: str, expected: str) -> None:
+    """formula_html matches TS's format_formula_html and escapes text."""
+    assert formula_html(formula_str) == expected
 
 
 @pytest.mark.parametrize(("formula_str", "expected"), FORMULA_VECTORS.items())

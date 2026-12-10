@@ -376,3 +376,124 @@ def chemical_system(composition: Mapping[str, float] | str) -> str:
         composition_dict(composition) if isinstance(composition, str) else composition
     )
     return "-".join(sorted(map(str, elements)))
+
+
+# === HTML markup ===
+# A port of matterviz's TS scan_formula (composition/formula-markup.ts), so formulas
+# render the same in Python and the browser; tests/files/formula_html_vectors.json holds
+# TS's output.
+_MARKUP_NUM = r"\d+(?:\.\d+|/\d+)?|\.\d+"
+_MARKUP_SIGN = "[+\\-−]"  # noqa: RUF001
+_MARKUP_VAR = "[xyzδn]"
+_MARKUP_TERM = rf"(?:{_MARKUP_NUM})?{_MARKUP_VAR}|{_MARKUP_NUM}"
+# a parenthesized stoichiometric expression has an operator, unlike a group:
+# (1-x) vs (OH)
+_MARKUP_PAREN_EXPR = rf"\((?:{_MARKUP_TERM})(?:{_MARKUP_SIGN}(?:{_MARKUP_TERM}))+\)"
+_MARKUP_COUNT = rf"(?:{_MARKUP_NUM})(?:{_MARKUP_SIGN}(?:{_MARKUP_NUM})?{_MARKUP_VAR})*"
+_MARKUP_SEPARATORS = "·⋅•∙*"
+# what may follow a bare variable count (Lix|Co, (OH)x|·): no letter, so labels (Hex_A3)
+# and words (Taxi) keep their x
+_AFTER_VAR = rf"(?=[A-Z(\[{{)\]}}{_MARKUP_SEPARATORS}]|\Z)"
+_AFTER_VAR_RE = re.compile(_AFTER_VAR)
+# a count (2H2O), hydrate count (CuSO4·5H2O) or reaction coefficient (->2H2O) of whole
+# formula units stays full size; TS finds them with a lookbehind Python can't express
+_COEFF_RE = re.compile(rf"{_MARKUP_NUM}|{_MARKUP_PAREN_EXPR}", re.ASCII)
+_COEFF_CONTEXT_RE = re.compile(rf"(?:[{_MARKUP_SEPARATORS}]\s*|->|→)\Z")
+_MARKUP_TOKEN_RE = re.compile(
+    rf"\^(?P<caret>{_MARKUP_SIGN}\d+|\d+{_MARKUP_SIGN}?|{_MARKUP_SIGN})"
+    rf"|(?P<sub>{_MARKUP_COUNT}|{_MARKUP_PAREN_EXPR}|(?<=[)\]}}]){_MARKUP_VAR}{_AFTER_VAR})"
+    rf"|(?P<sup>{_MARKUP_SIGN}(?:\d+|\Z))"
+    r"|(?P<element>[A-Z][a-z]*)"
+    rf"|(?P<other>{_MARKUP_SIGN}|\.(?!\d)|\^|[)\]}}{_MARKUP_SEPARATORS}]"
+    rf"|[^A-Z\d.^+\-−)\]}}{_MARKUP_SEPARATORS}]+)",  # noqa: RUF001
+    re.ASCII,
+)
+_MARKUP_SYMBOLS = _ELEMENT_SET | _ISOTOPES
+
+
+def _markup_tokens(formula: str) -> list[tuple[str, str]]:
+    """``(kind, text)`` runs of a formula, kind being ``text``, ``sub`` or ``sup``."""
+    tokens: list[tuple[str, str]] = []
+
+    def add_text(text: str) -> None:
+        if tokens and tokens[-1][0] == "text":
+            tokens[-1] = ("text", tokens[-1][1] + text)
+        else:
+            tokens.append(("text", text))
+
+    pos, after_word = 0, False
+    while pos < len(formula):
+        coeff = (
+            pos == 0 or _COEFF_CONTEXT_RE.search(formula, 0, pos)
+        ) and _COEFF_RE.match(formula, pos)
+        if coeff:
+            add_text(coeff[0])
+            pos, after_word = coeff.end(), False
+            continue
+        match = _MARKUP_TOKEN_RE.match(formula, pos)
+        if match is None:  # every character matches some branch, as in TS
+            raise AssertionError(f"unmatched {formula[pos]!r} in {formula!r}")
+        groups = match.groupdict()
+        was_after_word = after_word
+        other = groups["other"]
+        after_word = other is not None and re.search(r"[A-Za-z]\Z", other) is not None
+        if groups["sup"] and was_after_word and tokens and tokens[-1][0] == "text":
+            add_text(groups["sup"])  # an entry id (mp-1234), not a charge
+        elif groups["caret"] is not None:
+            tokens.append(("sup", groups["caret"]))
+        elif groups["sub"] is not None:
+            tokens.append(("sub", groups["sub"]))
+        elif groups["sup"] is not None:
+            tokens.append(("sup", groups["sup"]))
+        elif element := groups["element"]:
+            # a variable count fused onto its symbol (Lix, Tx) is split off, unless the
+            # run is a real symbol (Dy, Sn) or a word goes on (Hex_A3)
+            symbol = element[:-1]
+            fused_var = (
+                element not in _MARKUP_SYMBOLS
+                and element[-1] in "xyzδn"
+                and symbol in _MARKUP_SYMBOLS
+                and _AFTER_VAR_RE.match(formula, match.end()) is not None
+            )
+            if fused_var:
+                add_text(symbol)
+                tokens.append(("sub", element[-1]))
+            else:
+                add_text(element)
+        else:
+            add_text(other)
+        pos = match.end()
+    return tokens
+
+
+def _escape_text(text: str) -> str:
+    """Escape what HTML text content needs (& and <); > stays, as in 2H2+O2->2H2O."""
+    return text.replace("&", "&amp;").replace("<", "&lt;")
+
+
+def _formula_part_html(formula: str) -> str:
+    """One formula as HTML; lone elements and ions without a caret stay plain (Li+)."""
+    compound = bool(re.search(r"\d", formula, re.ASCII)) or (
+        len(re.findall("[A-Z]", formula)) >= 2
+    )
+    if not compound and "^" not in formula:
+        return _escape_text(formula)
+    return "".join(
+        _escape_text(text)
+        if kind == "text"
+        else f"<{kind}>{_escape_text(text)}</{kind}>"
+        for kind, text in _markup_tokens(formula)
+    )
+
+
+def formula_html(formula: str) -> str:
+    """Formula as HTML with ``<sub>`` counts and ``<sup>`` charges, as matterviz's TS
+    ``format_formula_html`` renders it: ``TiO2`` -> ``TiO<sub>2</sub>``, ``SO4^2-`` ->
+    ``SO<sub>4</sub><sup>2-</sup>``, ``CuSO4·5H2O`` keeps its hydrate count full size.
+    Multi-phase labels (``La2NiO4 + NiO``) format each phase. ``&`` and ``<`` are
+    escaped, so any string is safe to embed as HTML text.
+    """
+    return "".join(
+        part if idx % 2 else _formula_part_html(part)
+        for idx, part in enumerate(re.split(r"(\s+\+\s+)", formula))
+    )
