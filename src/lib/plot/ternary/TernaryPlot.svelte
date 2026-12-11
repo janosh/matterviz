@@ -3,7 +3,7 @@
   generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
 >
   import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
+  import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { plot_color } from '#lib/colors/index.ts'
   import { TRIANGLE_VERTICES } from '#lib/convex-hull/barycentric-coords.ts'
   import ViewerError from '#lib/layout/ViewerError.svelte'
@@ -710,6 +710,7 @@
               value={format_value_or_num(tip_info.color_value, color_bar?.tick_format)}
             />
           {/if}
+          <TooltipMetadata metadata={tip_info.metadata} />
         {/if}
       </PlotTooltip>
     {/if}

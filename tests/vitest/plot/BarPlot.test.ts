@@ -829,7 +829,11 @@ describe(`BarPlot`, () => {
       // S1's second bar
       const bars = plot.querySelectorAll(`[data-series-idx="1"] path[role="button"]`)
       await fire(bars[1], mouse(`mousemove`))
-      expect(tooltip_after([s0, { ...s1, y: [6, 37] }])).toMatch(/y: 37/)
+      // the default tooltip ends with the bar's own metadata
+      const metadata = [{ site: `Fe1` }, { site: `O2`, n_atoms: 4 }]
+      expect(tooltip_after([s0, { ...s1, y: [6, 37], metadata }])).toMatch(
+        /y: 37\s*site: O2\s*n_atoms: 4/,
+      )
       expect(on_bar_hover).toHaveBeenCalledOnce()
       expect(tooltip_after(gone)).toBeNull()
       expect(on_bar_hover).toHaveBeenCalledTimes(2)

@@ -79,20 +79,24 @@
     )
     return curve.normalized_power[bin_idx] ?? 0
   }
-  const peak_series = (curve: TrajectorySpectrumCurve): DataSeries => {
+  // The detected modes within a curve's frequency range, each with its index in result.peaks
+  const peaks_in_range = (curve: TrajectorySpectrumCurve) => {
     const min_frequency = curve.frequencies[0] ?? 0
     const max_frequency = curve.frequencies.at(-1) ?? min_frequency
-    const peaks_in_range = result.peaks
+    return result.peaks
       .map((peak, peak_idx) => ({ peak, peak_idx }))
       .filter(({ peak }) => peak.frequency >= min_frequency && peak.frequency <= max_frequency)
+  }
+  const PEAKS_ID = `detected-peaks`
+  const peak_series = (curve: TrajectorySpectrumCurve): DataSeries => {
+    const peaks = peaks_in_range(curve)
     return {
-      id: `detected-peaks`,
-      x: peaks_in_range.map(({ peak }) => peak.frequency),
-      y: peaks_in_range.map(({ peak }) => nearest_power(curve, peak.frequency)),
+      id: PEAKS_ID,
+      x: peaks.map(({ peak }) => peak.frequency),
+      y: peaks.map(({ peak }) => nearest_power(curve, peak.frequency)),
       label: `Detected modes`,
       markers: `points`,
-      metadata: peaks_in_range.map(({ peak, peak_idx }) => ({ peak_idx, ...peak })),
-      point_style: peaks_in_range.map(({ peak_idx }) => ({
+      point_style: peaks.map(({ peak_idx }) => ({
         fill: peak_idx === selected_peak_idx ? `#d62728` : `#111`,
         stroke: `white`,
         stroke_width: 1,
@@ -183,8 +187,12 @@
     show_controls={hide_controls(show_controls, `fullscreen`)}
     {series}
     on_point_click={(event) => {
-      const peak_idx = event.metadata?.peak_idx
-      if (typeof peak_idx === `number`) selected_peak_idx = peak_idx
+      // a marker of the detected modes, which are this panel's peaks_in_range in order
+      const peak =
+        series[event.series_idx]?.id === PEAKS_ID
+          ? peaks_in_range(response)[event.point.point_idx]
+          : undefined
+      if (peak) selected_peak_idx = peak.peak_idx
       rest.on_point_click?.(event)
     }}
     header_controls={facet_layout.index === 0 ? header_controls : undefined}

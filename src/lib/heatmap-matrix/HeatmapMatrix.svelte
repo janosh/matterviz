@@ -888,10 +888,13 @@
 <svelte:window onmouseup={handle_mouseup} />
 
 <div
-  class={[`heatmap`, `color-bar-${color_bar_side}`]}
+  {...rest}
+  class={[`heatmap`, color_bar && `color-bar-${color_bar_side}`, rest.class]}
   style:padding-left={y_axis.label ? `1.8em` : undefined}
   style:--n-cols={col_count + (show_row_summaries ? 1 : 0)}
+  style:--n-rows={row_count + (show_col_summaries ? 1 : 0)}
   style:--extra-right-y={right_y_labels ? 1 : 0}
+  style:--extra-bottom-x={split_labels.x ? 1 : 0}
   style:--tile-size={tile_size}
   style:--gap={gap}
 >
@@ -932,134 +935,142 @@
     {/snippet}
   </ChartHeaderControls>
   {#if !x_items.length || !y_items.length}<EmptyState />{/if}
-  <div
-    {...rest}
-    bind:this={matrix_el}
-    class={[`grid`, rest.class, { virtual: virtual_config }]}
-    role={has_interaction_handlers ? `grid` : `table`}
-    style={[rest.style, column_vars].filter(Boolean).join(`; `)}
-    style:--n-rows={row_count + (show_col_summaries ? 1 : 0)}
-    style:--extra-bottom-x={split_labels.x ? 1 : 0}
-    style:--right-y-track={right_y_labels ? `max-content` : `0`}
-    style:--bottom-x-track={split_labels.x ? `max-content` : `0`}
-    style:--value-chars={value_chars}
-    style:gap
-    onmouseover={handle_mouseover}
-    onmouseout={handle_mouseout}
-    onmousedown={handle_mousedown}
-    onclick={handle_click}
-    ondblclick={handle_dblclick}
-    oncontextmenu={handle_contextmenu}
-    onkeydown={handle_keydown}
-    onfocusin={has_interaction_handlers ? handle_focusin : undefined}
-    onscroll={virtual_config ? sync_scroll : undefined}
-  >
-    {#snippet axis_label(axis: Axis, idx: number)}
-      {@const { label } = (axis === `x` ? x_items : y_items)[idx]}
-      <div
-        class={[`${axis}-label`, split_labels[axis] && EDGE_CLASSES[axis][parity(axis, idx)]]}
-        role={axis === `x` ? `columnheader` : `rowheader`}
-        style={label_style || undefined}
-        style:grid-column={axis === `x` ? grid_line(`x`, idx) : y_label_grid_col(idx)}
-        style:grid-row={axis === `x` ? x_label_grid_row(idx) : grid_line(`y`, idx)}
-        title={label}
-      >
-        {label}
-      </div>
-    {/snippet}
-    <!-- Row means in an extra column on the right, column means in an extra row below -->
-    {#snippet summary_cell(axis: Axis, idx: number)}
-      {@const summary = axis_mean(axis, idx)}
-      <div
-        class={[`summary`, axis === `x` ? `summary-col` : `summary-row`]}
-        role={cell_role}
-        style:grid-column={axis === `x` ? grid_line(`x`, idx) : col_count + 2}
-        style:grid-row={axis === `x` ? row_count + 2 : grid_line(`y`, idx)}
-      >
-        {#if summary != null}{format_num(summary)}{/if}
-      </div>
-    {/snippet}
+  <!-- the box the matrix fits: as tall as its tiles need, or as a height on the root leaves -->
+  <div class={[`matrix-area`, { virtual: virtual_config }]}>
+    <!-- svelte-ignore a11y_mouse_events_have_key_events (hover shows the tooltip; keys move the cells' tab stop and act on the focused cell) -->
+    <div
+      bind:this={matrix_el}
+      class="grid"
+      role={has_interaction_handlers ? `grid` : `table`}
+      style={column_vars}
+      style:--right-y-track={right_y_labels ? `max-content` : `0`}
+      style:--bottom-x-track={split_labels.x ? `max-content` : `0`}
+      style:--value-chars={value_chars}
+      style:gap
+      onmouseover={handle_mouseover}
+      onmouseout={handle_mouseout}
+      onmousedown={handle_mousedown}
+      onclick={handle_click}
+      ondblclick={handle_dblclick}
+      oncontextmenu={handle_contextmenu}
+      onkeydown={handle_keydown}
+      onfocusin={has_interaction_handlers ? handle_focusin : undefined}
+      onscroll={virtual_config ? sync_scroll : undefined}
+    >
+      {#snippet axis_label(axis: Axis, idx: number)}
+        {@const { label } = (axis === `x` ? x_items : y_items)[idx]}
+        <div
+          class={[
+            `${axis}-label`,
+            split_labels[axis] && EDGE_CLASSES[axis][parity(axis, idx)],
+          ]}
+          role={axis === `x` ? `columnheader` : `rowheader`}
+          style={label_style || undefined}
+          style:grid-column={axis === `x` ? grid_line(`x`, idx) : y_label_grid_col(idx)}
+          style:grid-row={axis === `x` ? x_label_grid_row(idx) : grid_line(`y`, idx)}
+          title={label}
+        >
+          {label}
+        </div>
+      {/snippet}
+      <!-- Row means in an extra column on the right, column means in an extra row below -->
+      {#snippet summary_cell(axis: Axis, idx: number)}
+        {@const summary = axis_mean(axis, idx)}
+        <div
+          class={[`summary`, axis === `x` ? `summary-col` : `summary-row`]}
+          role={cell_role}
+          style:grid-column={axis === `x` ? grid_line(`x`, idx) : col_count + 2}
+          style:grid-row={axis === `x` ? row_count + 2 : grid_line(`y`, idx)}
+        >
+          {#if summary != null}{format_num(summary)}{/if}
+        </div>
+      {/snippet}
 
-    <!-- Rows and columns sit in item order, placed by grid lines (--r per row, --c<idx> on the grid): a reorder
+      <!-- Rows and columns sit in item order, placed by grid lines (--r per row, --c<idx> on the grid): a reorder
          rewrites those few variables instead of moving and restyling every cell. Row wrappers are display:contents. -->
-    {#if show_x_labels}
-      <div class="row" role="row">
-        {#if show_y_labels}<div class="corner" role="columnheader"></div>{/if}
-        {#each dom_x as x_idx (x_keys[x_idx])}{@render axis_label(`x`, x_idx)}{/each}
-      </div>
-    {/if}
+      {#if show_x_labels}
+        <div class="row" role="row">
+          {#if show_y_labels}<div class="corner" role="columnheader"></div>{/if}
+          {#each dom_x as x_idx (x_keys[x_idx])}{@render axis_label(`x`, x_idx)}{/each}
+        </div>
+      {/if}
 
-    {#each dom_y as y_idx (y_keys[y_idx])}
-      <div class="row" role="row" style:--r={grid_line(`y`, y_idx)}>
-        {#if show_y_labels}{@render axis_label(`y`, y_idx)}{/if}
-        {#each dom_x as x_idx (x_keys[x_idx])}
-          {#if is_hidden_cell(x_idx, y_idx)}
-            <div class="cell empty" role={cell_role} style:grid-column="var(--c{x_idx})"></div>
+      {#each dom_y as y_idx (y_keys[y_idx])}
+        <div class="row" role="row" style:--r={grid_line(`y`, y_idx)}>
+          {#if show_y_labels}{@render axis_label(`y`, y_idx)}{/if}
+          {#each dom_x as x_idx (x_keys[x_idx])}
+            {#if is_hidden_cell(x_idx, y_idx)}
+              <div
+                class="cell empty"
+                role={cell_role}
+                style:grid-column="var(--c{x_idx})"
+              ></div>
+            {:else}
+              {@const bg_color = background_at(x_idx, y_idx)}
+              {@const raw = get_value(x_idx, y_idx)}
+              {@const cell_missing = cell_is_missing(raw)}
+              {@const selected = selected_key_set.has(cell_pos_key(x_idx, y_idx))}
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex (tabindex only with role gridcell) -->
+              <div
+                class={[`cell`, { interactive: has_interaction_handlers }]}
+                class:selected
+                role={cell_role}
+                tabindex={has_interaction_handlers ? -1 : undefined}
+                aria-selected={has_interaction_handlers ? selected : undefined}
+                data-x={x_idx}
+                data-y={y_idx}
+                style={cell_missing ? missing.style : undefined}
+                style:background-color={bg_color}
+                style:color={cell || show_values ? contrast_for_bg(bg_color) : undefined}
+                style:--heatmap-selected-outline-color={selected
+                  ? contrast_for_bg(bg_color)
+                  : undefined}
+                style:grid-column="var(--c{x_idx})"
+              >
+                {#if cell}
+                  {@render cell(build_cell_context(x_idx, y_idx))}
+                {:else if cell_missing}
+                  {#if missing.label}<span class="cell-value">{missing.label}</span>{/if}
+                {:else if show_values && raw !== null}
+                  <span class="cell-value">{format_value(raw)}</span>
+                {/if}
+              </div>
+            {/if}
+          {/each}
+          {#if show_row_summaries}{@render summary_cell(`y`, y_idx)}{/if}
+        </div>
+      {/each}
+
+      {#if show_col_summaries}
+        <div class="row" role="row">
+          {#each dom_x as x_idx (x_keys[x_idx])}{@render summary_cell(`x`, x_idx)}{/each}
+        </div>
+      {/if}
+
+      <!-- an axis shrunk under an open tooltip leaves its indices dangling until the reset effect -->
+      {#if tooltip !== false && tooltip_hover && x_items[tooltip_hover.pos.x_idx] && y_items[tooltip_hover.pos.y_idx]}
+        {@const { pos, cell } = tooltip_hover}
+        {@const context = build_cell_context(pos.x_idx, pos.y_idx)}
+        {@const { value, x_item, y_item } = context}
+        {@const value_str =
+          value == null ? `` : typeof value === `number` ? format_num(value) : String(value)}
+        <!-- inline, so it beats PlotTooltip's start default while still reading the variable -->
+        <PlotTooltip
+          {...beside_rect(cell, `bottom`, 4)}
+          fixed
+          bg_color={context.bg_color}
+          style="text-align: var(--plot-tooltip-text-align, center)"
+        >
+          {#if typeof tooltip === `function`}
+            {@render tooltip(context)}
           {:else}
-            {@const bg_color = background_at(x_idx, y_idx)}
-            {@const raw = get_value(x_idx, y_idx)}
-            {@const cell_missing = cell_is_missing(raw)}
-            {@const selected = selected_key_set.has(cell_pos_key(x_idx, y_idx))}
-            <!-- svelte-ignore a11y_no_noninteractive_tabindex (tabindex only with role gridcell) -->
-            <div
-              class={[`cell`, { interactive: has_interaction_handlers }]}
-              class:selected
-              role={cell_role}
-              tabindex={has_interaction_handlers ? -1 : undefined}
-              aria-selected={has_interaction_handlers ? selected : undefined}
-              data-x={x_idx}
-              data-y={y_idx}
-              style={cell_missing ? missing.style : undefined}
-              style:background-color={bg_color}
-              style:color={cell || show_values ? contrast_for_bg(bg_color) : undefined}
-              style:--heatmap-selected-outline-color={selected
-                ? contrast_for_bg(bg_color)
-                : undefined}
-              style:grid-column="var(--c{x_idx})"
-            >
-              {#if cell}
-                {@render cell(build_cell_context(x_idx, y_idx))}
-              {:else if cell_missing}
-                {#if missing.label}<span class="cell-value">{missing.label}</span>{/if}
-              {:else if show_values && raw !== null}
-                <span class="cell-value">{format_value(raw)}</span>
-              {/if}
-            </div>
+            {x_item.label} - {y_item.label}{value_str && `: ${value_str}`}
           {/if}
-        {/each}
-        {#if show_row_summaries}{@render summary_cell(`y`, y_idx)}{/if}
-      </div>
-    {/each}
+        </PlotTooltip>
+      {/if}
 
-    {#if show_col_summaries}
-      <div class="row" role="row">
-        {#each dom_x as x_idx (x_keys[x_idx])}{@render summary_cell(`x`, x_idx)}{/each}
-      </div>
-    {/if}
-
-    <!-- an axis shrunk under an open tooltip leaves its indices dangling until the reset effect -->
-    {#if tooltip !== false && tooltip_hover && x_items[tooltip_hover.pos.x_idx] && y_items[tooltip_hover.pos.y_idx]}
-      {@const { pos, cell } = tooltip_hover}
-      {@const context = build_cell_context(pos.x_idx, pos.y_idx)}
-      {@const { value, x_item, y_item } = context}
-      {@const value_str =
-        value == null ? `` : typeof value === `number` ? format_num(value) : String(value)}
-      <!-- inline, so it beats PlotTooltip's start default while still reading the variable -->
-      <PlotTooltip
-        {...beside_rect(cell, `bottom`, 4)}
-        fixed
-        bg_color={context.bg_color}
-        style="text-align: var(--plot-tooltip-text-align, center)"
-      >
-        {#if typeof tooltip === `function`}
-          {@render tooltip(context)}
-        {:else}
-          {x_item.label} - {y_item.label}{value_str && `: ${value_str}`}
-        {/if}
-      </PlotTooltip>
-    {/if}
-
-    {@render children?.()}
+      {@render children?.()}
+    </div>
   </div>
 
   <!-- axis titles take sub/superscript markup like every other plot's (E<sub>F</sub>) -->
@@ -1082,29 +1093,44 @@
 <style>
   .heatmap {
     position: relative;
-    /* tiles stretch to fill the width up to --heatmap-max-tile (or a larger tile_size) each, so
-       small matrices stay compact instead of growing 300px tiles */
+    /* the matrix row takes the height a host gives the root, else its own (see .matrix-area);
+       titles and a color bar below it take theirs */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    /* tiles fill the width up to --heatmap-max-tile (or a larger tile_size) each, so small
+       matrices stay compact instead of growing 300px tiles. A width or height on the root
+       (style, class) replaces this: the matrix then fits the box it is given */
     width: min(
       100%,
       var(--heatmap-max-width, 1200px),
-      var(--n-tracks) * var(--tile-max) + var(--n-cols) * var(--gap, 0px) +
-        var(--color-bar-space, 0px)
+      var(--n-cols) * var(--tile-max) + var(--label-width) + var(--color-bar-space, 0px)
     );
     max-width: var(--heatmap-max-width, 1200px);
     margin-inline: auto;
     --tile-max: max(var(--heatmap-max-tile, 100px), var(--tile-size, 6px));
-    --n-tracks: calc(var(--n-cols) + 1 + var(--extra-right-y, 0)); /* tiles + y labels */
+    /* what the tiles leave of each direction: gaps and an estimate per label track, whose
+       real size is only known once laid out. The matrix centers in whatever the estimate
+       is off by */
+    --label-track: var(--heatmap-label-track, 2em);
+    --label-width: calc(
+      (1 + var(--extra-right-y, 0)) * var(--label-track) + var(--n-cols) * var(--gap, 0px)
+    );
+    --label-height: calc(
+      (1 + var(--extra-bottom-x, 0)) * var(--label-track) + var(--n-rows) * var(--gap, 0px)
+    );
     box-sizing: border-box;
     container-type: inline-size;
     /* the toolbar in the corner, above the column labels' right end and the color bar */
     --viewer-buttons-top: 2px;
     --fullscreen-btn-right: 2px;
+    > :not(:global(.color-bar-right)) {
+      grid-column: 1;
+    }
     /* a column of its own beside the matrix, as tall as the tiles below the column labels
        (or the corner toolbar, which its top tick label must clear). The width above reserves
        it, since the inline-size container has no content width */
     &.color-bar-right {
       --color-bar-space: var(--heatmap-color-bar-space, 5em);
-      display: grid;
       /* at least the reserved space (with the gap), so the tile estimate below holds */
       grid-template-columns: minmax(0, 1fr) minmax(calc(var(--color-bar-space) - 0.5em), auto);
       column-gap: 0.5em;
@@ -1115,11 +1141,13 @@
         --cbar-tick-gutter: calc(var(--cbar-tick-label-width) + 4px);
         --cbar-height: auto; /* stretched to the row, which ColorBar's 100% would overshoot */
       }
-      > :not(:global(.color-bar)) {
-        grid-column: 1;
+      /* the bar's lowest tick label is centered on its end, half a line below the tiles:
+         without an x title under them that is outside the root, where a host clips it */
+      &:not(:has(> .x-title)) {
+        padding-bottom: 0.6em;
       }
     }
-    /* in flow below the grid and x title, so it never covers cells whatever its height */
+    /* in flow below the matrix and x title, so it never covers cells whatever its height */
     &.color-bar-bottom :global(.color-bar-bottom) {
       margin: 4px auto 0;
     }
@@ -1128,9 +1156,13 @@
       font-size: 0.9em;
       margin-top: 4px;
     }
+    /* a placed absolute child is positioned in its grid area, which excludes the root's
+       padding: the matrix's cell centers the title on the tiles, right: 100% moves it out
+       of that cell into the padding reserved for it instead of onto the row labels */
     .y-title {
       position: absolute;
-      left: 0;
+      grid-row: 1 / 2;
+      right: 100%;
       top: 50%;
       writing-mode: vertical-lr;
       transform: translateY(-50%) rotate(180deg);
@@ -1138,39 +1170,53 @@
       white-space: nowrap;
     }
   }
-  .grid {
+  .matrix-area {
+    grid-row: 1;
+    min-height: 0;
     display: grid;
-    grid-template-columns:
-      max-content repeat(var(--n-cols), minmax(var(--tile-size, 6px), var(--tile-max)))
-      var(--right-y-track, 0);
-    grid-template-rows:
-      max-content repeat(var(--n-rows), minmax(var(--tile-size, 6px), var(--tile-max)))
-      var(--bottom-x-track, 0);
-    position: relative;
-    /* shrink-wraps tracks capped at --tile-max, else fills the width and scrolls past it */
-    width: fit-content;
-    max-width: 100%;
-    margin-inline: auto;
-    aspect-ratio: calc(var(--n-tracks) / (var(--n-rows) + 1 + var(--extra-bottom-x, 0)));
-    overflow: auto;
-    /* rendered tile width (tiles stretch past tile_size up to --tile-max to fill the width) */
-    --tile-fill: calc(
-      (100cqi - var(--color-bar-space, 0px) - var(--n-cols) * var(--gap, 0px)) /
-        var(--n-tracks)
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    /* a size container, so the tiles can fit its height as well as its width. That takes its
+       height from outside: the root's when a host sets one, else the height below, which the
+       tiles need at the size the root's width gives them (cqi here is the root's) */
+    container-type: size;
+    --own-tile: max(
+      var(--tile-size, 6px),
+      min(
+        var(--tile-max),
+        (100cqi - var(--color-bar-space, 0px) - var(--label-width)) / var(--n-cols)
+      )
     );
-    --tile-px: max(var(--tile-size, 6px), min(var(--tile-max), var(--tile-fill)));
+    contain-intrinsic-block-size: calc(var(--n-rows) * var(--own-tile) + var(--label-height));
     /* windowing reads this box's height: a tall, narrow matrix would grow to all its rows */
     &.virtual {
       max-height: var(--heatmap-virtual-max-height, 70vh);
-      /* rows squeeze into that height while columns stretch, so the shorter side sizes text */
-      --tile-px: max(
-        var(--tile-size, 6px),
-        min(
-          var(--tile-fill),
-          var(--heatmap-virtual-max-height, 70vh) /
-            (var(--n-rows) + 1 + var(--extra-bottom-x, 0))
-        )
-      );
+    }
+  }
+  .grid {
+    display: grid;
+    /* square tiles as large as both directions of the area allow (cq units here are the
+       area's). Also sizes the text */
+    --tile-fill: calc((100cqi - var(--label-width)) / var(--n-cols));
+    --tile-px: max(
+      var(--tile-size, 6px),
+      min(var(--tile-fill), (100cqb - var(--label-height)) / var(--n-rows))
+    );
+    --column-px: var(--tile-px);
+    grid-template-columns:
+      max-content repeat(var(--n-cols), minmax(var(--tile-size, 6px), var(--column-px)))
+      var(--right-y-track, 0);
+    grid-template-rows:
+      max-content repeat(var(--n-rows), minmax(var(--tile-size, 6px), var(--tile-px)))
+      var(--bottom-x-track, 0);
+    position: relative;
+    /* shrink-wraps its tracks in the middle of the area, and scrolls once they hit tile_size */
+    place-self: center;
+    max-width: 100%;
+    max-height: 100%;
+    overflow: auto;
+    /* rows squeeze into the windowed height while columns keep the width's share */
+    .virtual > & {
+      --column-px: max(var(--tile-size, 6px), min(var(--tile-max), var(--tile-fill)));
     }
   }
   .row {

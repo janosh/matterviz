@@ -5,7 +5,7 @@
   import { clamp } from 'svelte-widgets/utils'
   import { plot_color } from '#lib/colors/index.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
+  import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { series_to_csv_rows, table_sources } from '#lib/plot/core/utils/chart-export.ts'
   import { error_getter } from '#lib/plot/core/error-bars.ts'
   import { format_value_or_num } from '#lib/labels.ts'
@@ -1182,6 +1182,7 @@
               />
             </div>
           {/each}
+          <TooltipMetadata metadata={hover_info.metadata} />
         {/if}
       </PlotTooltip>
     {/if}

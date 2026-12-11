@@ -38,7 +38,7 @@ describe(`normalize_hull_composition_keys`, () => {
     [{ 'V4+': 1, V: 2, 'V3+': 0.5 }, { V: 3.5 }, `merges duplicate elements`],
     [{ Fe: 1, O: 0, Li: -1, Na: NaN, K: Infinity }, { Fe: 1 }, `filters invalid amounts`],
     [{ Fe2O3: 0 }, {}, `non-positive amounts are dropped before the key is checked`],
-    // pymatgen Composition.as_dict() species forms passed through by pymatviz
+    // pymatgen Composition.as_dict() species forms passed through by the Python package
     [{ 'Fe2+,spin=5': 1, 'Fe3+,spin=-5': 2, 'O2-': 4 }, { Fe: 3, O: 4 }, `spin suffixes`],
     [{ 'Fe2.5+': 2, 'O2-': 5 }, { Fe: 2, O: 5 }, `fractional oxidation states`],
     [{ 'Li+': 1, 'Cl-': 1 }, { Li: 1, Cl: 1 }, `unit charges without a digit`],

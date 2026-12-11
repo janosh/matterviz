@@ -15,7 +15,7 @@ export const CRYSTAL_SYSTEM_RANGES: Record<CrystalSystem, Vec2> = {
   cubic: [195, 230],
 }
 
-// Colors matching pymatviz's spacegroup_bar
+// One color per crystal system, shared by the space group bar plot and sunburst
 export const CRYSTAL_SYSTEM_COLORS: Record<CrystalSystem, string> = {
   triclinic: `red`,
   monoclinic: `teal`,
@@ -505,7 +505,7 @@ const is_counts = (
 // Build crystal-system -> spacegroup hierarchy data for the Sunburst and Treemap components
 // from space groups or from counts per space group number (counts become leaf values).
 // Crystal systems are `keep` nodes, so max_children and min_fraction fold only space groups
-// into Other. Leaf ids follow the pymatviz spacegroup_sunburst scheme, e.g. "cubic/225".
+// into Other. Leaf ids are crystal system/space group number, e.g. "cubic/225".
 export function spacegroup_sunburst_data(
   spacegroups: SpacegroupData | ReadonlyMap<number, number>,
 ): SunburstNode<SpacegroupSunburstMetadata>[] {

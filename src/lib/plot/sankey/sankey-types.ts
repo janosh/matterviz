@@ -1,3 +1,5 @@
+import type { SunburstLabelText } from '#lib/plot/core/utils/hierarchy-layout.ts'
+
 // Public input/event types for the Sankey component; layout-result types
 // (PositionedNode/PositionedLink) live in sankey.ts next to the layout math.
 
@@ -5,6 +7,9 @@
 export type SankeyNodeAlign = `left` | `right` | `center` | `justify`
 // How each link ribbon derives its color when no explicit link.color is set
 export type SankeyLinkColorMode = `source` | `target` | `gradient` | `static`
+// What node labels display, as on the hierarchy charts; percent is of the flow entering
+// the diagram (the summed value of the nodes without incoming links)
+export type SankeyLabelText = Exclude<SunburstLabelText, `label+parent-percent`>
 
 export interface SankeyNode<Metadata = Record<string, unknown>> {
   id?: string | number // stable id (defaults to array index); referenced by links

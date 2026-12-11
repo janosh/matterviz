@@ -311,7 +311,7 @@ function parse_frmsf_colors(
 
 // === JSON ===
 
-// Mesh fields as JSON producers (IFermi, pymatviz, our own exports) emit them. `properties`
+// Mesh fields as JSON producers (IFermi, the Python package, our own exports) emit them. `properties`
 // is one value per vertex, either a single unnamed array or arrays keyed by name (null for a
 // vertex without a value, as JSON has no NaN)
 interface JsonMesh {
@@ -629,7 +629,7 @@ function with_stated_unit<T extends { energy_unit: unknown }>(data: T, prop: str
 
 // Bring a `fermi_data` prop into the typed-array form the renderer consumes. Typed data passes
 // through untouched (identity preserved); the JSON mesh form (`vertices`/`faces`/`normals`
-// rows as IFermi's `as_dict()` and pymatviz's `FermiSurfaceWidget(fermi_data=...)` emit,
+// rows as IFermi's `as_dict()` and the Python package's `FermiSurfaceWidget(fermi_data=...)` emit,
 // which can only travel as JSON) is packed into typed arrays. Throws on anything else.
 export function normalize_fermi_surface(
   data: FermiSurfaceData | FermiSurfaceJson | Record<string, unknown>,

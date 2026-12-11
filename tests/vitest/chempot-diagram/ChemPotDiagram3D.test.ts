@@ -25,8 +25,6 @@ import {
   fire,
   keydown,
   pin_cycle,
-  resize_element,
-  trigger_resize_observer,
   pin_spot,
   query,
   set_input,
@@ -99,18 +97,17 @@ const mount_diagram = async <T>(
   }
 }
 
-// width and height set the shape while the container is narrower and cap the height once wider
-test.each([
-  [300, 150],
-  [1000, 500],
-  [2000, 500],
-])(`a %ipx container renders a 1000x500 diagram %ipx tall`, async (container, expected) => {
-  await mount_diagram({ entries, width: 1000, height: 500 })
-  const wrapper = doc_query(`.chempot-diagram-3d`)
-  await resize_element(wrapper, container, 0)
-  trigger_resize_observer(wrapper)
-  await tick()
-  expect(wrapper.style.height).toBe(`${expected}px`)
+// Sized by CSS like every viewer: the caller's style and class land on the root, which its
+// diagram fills, instead of pixel width/height props setting an inline height
+test(`the caller's style and class size the root, not an inline height on the diagram`, async () => {
+  const props = { entries, style: `height: 400px`, class: `mine` }
+  mounted = mount(ChemPotDiagram, { target: document.body, props })
+  await vi.waitFor(() => expect(document.querySelector(`.chempot-diagram-3d`)).not.toBeNull())
+  const root = doc_query(`.chempot-diagram`)
+  expect(root.style.height).toBe(`400px`)
+  expect(root.classList.contains(`mine`)).toBe(true)
+  expect(doc_query(`.chempot-diagram-3d`).parentElement).toBe(root)
+  expect(doc_query(`.chempot-diagram-3d`).getAttribute(`style`)).toBeNull()
 })
 
 // The pane hands the whole diagram (scene canvas under its tick and domain labels) to the

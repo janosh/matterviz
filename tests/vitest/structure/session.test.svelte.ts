@@ -664,9 +664,13 @@ describe(`selection validity`, () => {
     expect(host.measured_sites).toEqual([])
     expect(host.selected_sites).toEqual([])
     // Even a stale write from a host is filtered against the displayed count
-    flush_set(host, { measured_sites: [0, 99], hovered_site_idx: 99 })
+    // (the Python widget sends its site indices unchecked), and stays as the host wrote it
+    const stale = { selected_sites: [-1, 0, 99], highlighted_sites: [99, 1, count] }
+    flush_set(host, { measured_sites: [0, 99], hovered_site_idx: 99, ...stale })
     expect(session.measured_sites).toEqual([0])
     expect(session.hovered_site_idx).toBeNull()
+    expect([session.selected_sites, session.highlighted_sites]).toEqual([[0], [1]])
+    expect(host).toMatchObject(stale)
   })
 
   it.each([

@@ -39,6 +39,8 @@ export function compute_coordination_nums(
 ): CoordinationData {
   const { strategy = `electroneg_ratio`, bonding_options, pbc } = options
   if (typeof strategy === `number`) {
+    if (!(strategy >= 0))
+      throw new Error(`A cutoff radius as bonding strategy can't be negative, got ${strategy}`)
     return coordination_data(
       structure,
       coordination_vs_cutoff(structure, [strategy], pbc).flat(),

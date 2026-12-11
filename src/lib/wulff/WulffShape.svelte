@@ -239,8 +239,7 @@
   aria-label="Wulff shape viewer"
   bind:this={() => root, (node) => (wrapper = root = node)}
   data-export-backdrop
-  bind:clientWidth={width}
-  bind:clientHeight={height}
+  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   {...rest}
   onpointerenter={chain_handlers(() => (hovered = true), rest.onpointerenter)}
   onpointerleave={chain_handlers(() => (hovered = false), rest.onpointerleave)}

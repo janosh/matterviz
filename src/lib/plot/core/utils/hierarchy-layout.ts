@@ -114,7 +114,7 @@ export interface SunburstLayoutOptions {
   // A child must clear both this and `min_fraction`. Not a hard cap: the >= 2 rule wins, so
   // `max_children: 3` shows all four children of a four-child parent. Nodes flagged
   // `keep` are exempt from both and don't count toward this cap.
-  max_children?: number
+  max_children?: MaxChildren
   // Id of the current view root (null = data root). Only picks what `min_fraction`
   // measures against; the layout always covers the whole tree.
   zoom_root_id?: string | number | null
@@ -125,6 +125,19 @@ export interface SunburstLayoutOptions {
   // smaller jobs') for display only: id and `label_short` stay 'Other' so ids stay stable.
   other_label?: string | ((bucket: OtherBucketInfo) => string)
 }
+
+// One cap for every level, or one per parent depth: `[0, 5]` keeps all top-level nodes and
+// five children under each (depths past the end are unlimited). Depths are those of the
+// data, whatever the zoom.
+export type MaxChildren = number | readonly number[]
+
+// The cap on the children of a parent at `depth` (0 = unlimited, as is a JSON host's null)
+const max_children_at = (max_children: MaxChildren | null, depth: number): number =>
+  Array.isArray(max_children) ? (max_children[depth] ?? 0) : ((max_children as number) ?? 0)
+
+// Whether any level is capped
+export const caps_children = (max_children: MaxChildren): boolean =>
+  [max_children].flat().some((cap) => cap > 0)
 
 // Id segment (and compact label) for buckets whose `other_label` is callable
 const OTHER_ID_SEGMENT = `Other`
@@ -164,9 +177,15 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
   if (Array.isArray(data) ? data.length === 0 : !data) {
     return { arcs: [], root: null, max_depth: 0 }
   }
+  const has_cap = caps_children(max_children)
 
-  // Single root node is used directly; arrays get a synthetic invisible root
-  const root_data: SunburstNode<Metadata> = Array.isArray(data) ? { children: data } : data
+  // A single root node is used directly; arrays get a synthetic invisible root, as does a
+  // lone leaf, which as the never-drawn depth-0 root would have no arc
+  const root_data: SunburstNode<Metadata> = Array.isArray(data)
+    ? { children: data }
+    : data.children?.length
+      ? data
+      : { children: [data] }
   const root = hierarchy<SunburstNode<Metadata>>(root_data, (node) => node.children)
 
   // Coerce non-finite/negative input values to 0 so nothing downstream sees NaN
@@ -198,7 +217,7 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
   // `node.children`: unlabeled ids fall back to it and must not move with those options
   // (that would re-point a persisted `zoom_root_id`). Only built when something reorders.
   const input_idx = new Map<HierarchyNode<SunburstNode<Metadata>>, number>()
-  if (sort !== `none` || min_fraction > 0 || max_children > 0) {
+  if (sort !== `none` || min_fraction > 0 || has_cap) {
     root.each((node) => node.children?.forEach((kid, idx) => input_idx.set(kid, idx)))
   }
 
@@ -211,8 +230,7 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
   const in_zoom_subtree = new Set<Node>()
   const node_ids = new Map<Node, string | number>()
   const has_lookups =
-    (min_fraction > 0 || max_children > 0) &&
-    (zoom_root_id != null || Boolean(expanded_parents?.size))
+    (min_fraction > 0 || has_cap) && (zoom_root_id != null || Boolean(expanded_parents?.size))
   // Stable id: explicit, else slash-joined label path (e.g. "cubic/Fm-3m")
   const node_id = (
     node: Node,
@@ -280,7 +298,7 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
   // trailing bucket node holding their merged descendants and shared pattern. Decided once
   // here and read back in flatten, since `max_children` ranks siblings against each other.
   const buckets = new Map<Node, number>() // synthetic bucket node -> siblings folded
-  if (min_fraction > 0 || max_children > 0) {
+  if (min_fraction > 0 || has_cap) {
     // Rewriting `node.children` inside `each` is safe: d3's generator reads children only
     // after yielding a node, so the queue picks up the new array (incl. the bucket's merged
     // subtree, bucketing it recursively) and each node is still visited exactly once.
@@ -295,11 +313,12 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
       // `keep`-flagged children bypass both rules and leave the ranking to the rest
       const eligible = kids.filter((kid) => !kid.data.keep && (kid.value ?? 0) >= threshold)
       // Only a cap that bites pays for the sort; `toSorted` is stable so ties keep input order
+      const cap = max_children_at(max_children, node.depth)
       const ranked = new Set(
-        max_children > 0 && eligible.length > max_children
+        cap > 0 && eligible.length > cap
           ? eligible
               .toSorted((left, right) => (right.value ?? 0) - (left.value ?? 0))
-              .slice(0, max_children)
+              .slice(0, cap)
           : eligible,
       )
       const is_small = (kid: Node) => !kid.data.keep && !ranked.has(kid)

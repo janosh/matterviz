@@ -136,6 +136,15 @@ export const trigger_resize_observer = (element: Element): void => {
     if (observer.observed_elements.has(element)) observer.notify(element)
   }
 }
+// Deliver every observed element's size now, as a browser does before the first paint: for
+// tests that read a measured layout without awaiting the observers' microtask
+export const deliver_resize_observations = (): void => {
+  // listed first: a notified component may observe or disconnect
+  const observed = resize_observers.flatMap((observer) =>
+    Array.from(observer.observed_elements, (element) => [observer, element] as const),
+  )
+  for (const [observer, element] of observed) observer.notify(element)
+}
 globalThis.ResizeObserver = TestResizeObserver
 
 // IntersectionObserver mock: happy-dom ships a constructor whose callback never fires, so

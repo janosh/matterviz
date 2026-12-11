@@ -11,14 +11,12 @@ import {
 import { describe, expect, test } from 'vite-plus/test'
 import { readFileSync } from 'node:fs'
 
-// formulas the Python package's formula_html must render identically, checked in
-// extensions/python/tests/test_formula.py
 const html_vectors: Record<string, string> = JSON.parse(
-  readFileSync(`extensions/python/tests/files/formula_html_vectors.json`, `utf8`),
+  readFileSync(`tests/vitest/composition/formula-html-vectors.json`, `utf8`),
 )
 
 test.each(Object.entries(html_vectors))(
-  `format_formula_html renders %s as the shared vectors`,
+  `format_formula_html renders %s`,
   (formula, expected) => expect(format_formula_html(formula)).toBe(expected),
 )
 

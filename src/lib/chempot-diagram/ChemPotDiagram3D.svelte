@@ -105,8 +105,6 @@
     entries = [],
     show_controls,
     config = {},
-    width = 800,
-    height = 600,
     temperature = $bindable(),
     hover_info = $bindable(null),
     highlighted_formula = null,
@@ -184,17 +182,6 @@
 
   let container_width = $state(0)
   let container_height = $state(0)
-  const base_aspect_ratio = $derived(height > 0 && width > 0 ? height / width : 1)
-  const render_width = $derived(container_width > 0 ? container_width : width)
-  // narrower containers keep the width:height ratio, wider ones the height: scaling it with a
-  // full-width notebook cell made a 500px diagram 900px tall, past the output's scroll cap
-  const render_height = $derived(
-    fullscreen
-      ? container_height > 0
-        ? container_height
-        : height
-      : Math.round(Math.min(render_width, width) * base_aspect_ratio),
-  )
 
   let mounted = $state(false)
   onMount(() => (mounted = true))
@@ -379,7 +366,7 @@
   ])
   const default_camera_target = $derived<Vec3>([...data_center])
   const default_orthographic_zoom = $derived(
-    Math.min(render_width, render_height) / (data_extent * 1.6),
+    Math.min(container_width, container_height) / (data_extent * 1.6),
   )
   // A user gesture pins the view, else the defaults above re-apply when the data center moves
   let camera_position_override = $state<Vec3 | null>(null)
@@ -1052,14 +1039,13 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
   bind:this={wrapper}
-  bind:clientWidth={container_width}
-  bind:clientHeight={container_height}
+  bind:contentRect={
+    null,
+    (box: DOMRectReadOnly) => ({ width: container_width, height: container_height } = box)
+  }
   data-export-backdrop
   class={['chempot-diagram-3d', { fullscreen }]}
   aria-busy={diagram_computing}
-  style="width: {fullscreen ? `100vw` : `100%`}; height: {fullscreen
-    ? `100vh`
-    : `${render_height}px`}"
   role="application"
   tabindex="0"
   {@attach viewer_keys(() => ({
@@ -1319,8 +1305,14 @@
   .chempot-diagram-3d {
     position: relative;
     container-type: size;
+    width: var(--chempot-width, 100%);
+    height: var(--chempot-height, 600px);
     background: var(--scene-bg);
     border-radius: var(--scene-border-radius);
+  }
+  .chempot-diagram-3d.fullscreen {
+    width: 100vw;
+    height: 100vh;
   }
   .scene {
     height: 100%;

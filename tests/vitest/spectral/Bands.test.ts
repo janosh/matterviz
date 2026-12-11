@@ -448,7 +448,7 @@ describe(`Bands component`, () => {
       document.querySelector(`[data-testid="bands-pane"]`)?.getAttribute(`style`),
     ).toContain(`min-width: 20rem`)
     // The controls pane lives in CartesianFrame's measured-only branch, which renders once the
-    // bind:clientWidth effect has flushed; poll for it rather than trusting a single tick.
+    // frame's size observer has reported; poll for it rather than trusting a single tick.
     const path_select = await vi.waitFor(() => {
       const select = document.querySelector(`#bands-path-mode`)
       expect(select).not.toBeNull()

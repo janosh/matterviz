@@ -26,13 +26,14 @@
   {
     subset,
     config = { elements: subset },
-    width = 550,
     height = 500,
+    style = `height: ${height}px`,
   }: {
     subset?: ElementSymbol[]
     config?: ChemPotDiagramConfig
-    width?: number
+    // reserved while the diagram loads
     height?: number
+    style?: string
   } = {},
 )}
   <!-- one region name per diagram: the elements shown, and whether it is a slice -->
@@ -46,7 +47,7 @@
     {:then { default: entries }}
       {@const selected_entries = subset ? filter_by_elements(entries, subset) : entries}
       {#if selected_entries.length}
-        <ChemPotDiagram entries={selected_entries} {config} {width} {height} />
+        <ChemPotDiagram entries={selected_entries} {config} {style} />
       {:else}
         <p>No {subset?.join(`-`) ?? dataset} entries found.</p>
       {/if}
@@ -65,7 +66,7 @@
       Demonstrates pinned tooltips, formal-potential and bounds controls, color modes, and
       export.
     </p>
-    {@render diagram(`Li-Co-Ni-O`, { subset: [`Li`, `O`], width: 650, height: 550 })}
+    {@render diagram(`Li-Co-Ni-O`, { subset: [`Li`, `O`], height: 550 })}
   </section>
 
   <section data-demo-id="ternary">
@@ -97,13 +98,14 @@
       This demo uses the same synthetic G(T) dataset recipe as the convex-hull demo page. Drag
       the temperature slider to recompute stability domains from free energies.
     </p>
-    <LazyMount label="Temperature-dependent chemical potentials">
+    <LazyMount
+      label="Temperature-dependent chemical potentials"
+      style="--chempot-height: 500px"
+    >
       <ChemPotDiagram3D
         entries={temp_ternary_entries}
         config={{ elements: [`Li`, `Fe`, `O`] }}
         bind:temperature={temp_demo_temperature}
-        width={550}
-        height={500}
       />
     </LazyMount>
   </section>
@@ -119,8 +121,8 @@
   </p>
   {@render diagram(`Li-Co-Ni-O`, {
     config: { projection_mode: `grid` },
-    width: 900,
     height: 700,
+    style: `--chempot-pane-height: 336px`,
   })}
 </section>
 
@@ -192,7 +194,7 @@
   h1 {
     margin-bottom: 0.5em;
   }
-  /* Headings and blurbs centered like the page title; the fixed-width diagrams center too */
+  /* Headings and blurbs centered like the page title */
   section {
     text-align: center;
   }

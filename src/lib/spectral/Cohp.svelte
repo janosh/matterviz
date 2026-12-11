@@ -222,8 +222,9 @@
   class={[`cohp-and-dos`, shifted_doses && side_by_side && `side`]}
   style:--side-dos-width="{SIDE_DOS_WIDTH}px"
   style:--linked-tick-font-size={sync.tick_font_size}
-  bind:clientWidth={client_width}
-  bind:clientHeight={client_height}
+  bind:contentRect={
+    null, (box: DOMRectReadOnly) => ({ width: client_width, height: client_height } = box)
+  }
 >
   {#if series_data.length > 0}
     {#snippet cohp_tooltip({ x, y, label, series_idx }: ScatterHandlerProps)}

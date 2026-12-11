@@ -21,13 +21,20 @@ const dims = { width: 400, height: 300, node_width: 20, node_padding: 10 }
 
 describe(`compute_sankey_layout`, () => {
   // box and ribbon sizes are pinned by the raw d3-sankey comparison below
-  test(`assigns depths and conserves node values`, () => {
+  test(`assigns depths, conserves node values and shares of the entering flow`, () => {
     const { nodes } = compute_sankey_layout(tri, dims)
-    expect(nodes.map((node) => [node.depth, node.value])).toEqual([
-      [0, 1],
-      [0, 2],
-      [1, 3], // node.value = max(sum incoming, sum outgoing)
+    expect(nodes.map((node) => [node.depth, node.value, node.fraction])).toEqual([
+      [0, 1, 1 / 3],
+      [0, 2, 2 / 3],
+      [1, 3, 1], // node.value = max(sum incoming, sum outgoing)
     ])
+    // a third column adds no entering flow: fractions stay relative to A + B
+    const chain = {
+      nodes: [...tri.nodes, { label: `D` }],
+      links: [...tri.links, { source: 2, target: 3, value: 1.5 }],
+    }
+    const fractions = compute_sankey_layout(chain, dims).nodes.map((node) => node.fraction)
+    expect(fractions).toEqual([1 / 3, 2 / 3, 1, 0.5])
   })
 
   test(`node boxes and link ribbons match a raw d3-sankey layout to 1e-9`, () => {

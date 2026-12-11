@@ -27,6 +27,7 @@ import {
   spectral_value_label,
 } from './frequency-units.ts'
 import type { KPathData } from '#lib/brillouin/types.ts'
+import { get_majority_element } from '#lib/structure/bonding.ts'
 import type * as types from './types.ts'
 
 // Fractional reciprocal coordinates are equivalent when they differ by a lattice vector.
@@ -972,6 +973,35 @@ export function extract_pdos(
     result[key] = pdos
   }
   return Object.keys(result).length > 0 ? result : null
+}
+
+// Element or site curves (label → DOS) of a site-projected phonon DOS, i.e. a pymatgen
+// CompletePhononDos whose `pdos` holds one density row per site of its `structure`. Element
+// curves sum their sites, in order of first appearance; site curves are labeled by majority
+// element and 1-based site index (Na1). null without a valid projection of every site
+export function extract_phonon_pdos(
+  dos: unknown,
+  project: `element` | `site`,
+): Record<string, types.PhononDos> | null {
+  if (!is_plain_object(dos) || !is_plain_object(dos.structure)) return null
+  const { pdos, structure } = dos
+  const { sites } = structure
+  if (!Array.isArray(pdos) || !Array.isArray(sites)) return null
+  if (pdos.length === 0 || pdos.length !== sites.length) return null
+
+  const result: Record<string, types.PhononDos> = {}
+  for (const [site_idx, densities] of pdos.entries()) {
+    // a site's curve shares the total DOS's frequencies and unit
+    const site_dos = normalize_dos({ ...dos, densities })
+    if (site_dos?.type !== `phonon`) return null
+    const element = get_majority_element(sites[site_idx])
+    if (!element) return null // a site without species is no site to project on
+    const label = project === `site` ? `${element}${site_idx + 1}` : element
+    const summed = result[label]?.densities
+    if (!summed) result[label] = site_dos
+    else for (const [idx, density] of site_dos.densities.entries()) summed[idx] += density
+  }
+  return result
 }
 
 const shift_dos_energies = <T extends PymatgenDos>(dos: T, shift: number): T => ({

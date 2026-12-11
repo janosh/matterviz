@@ -158,7 +158,8 @@
       .join(` `),
   )
 
-  // Container measured by bind:clientWidth/Height; 0 until the first layout pass
+  // The frame's content box (what a padding in the caller's style leaves), 0 until the first
+  // layout pass
   const measured = $derived(Boolean(frame.width && frame.height))
   const dims = $derived({ width: frame.width, height: frame.height, fullscreen })
   const content_ctx = $derived<UserContentProps>({
@@ -206,8 +207,9 @@
 
 <div
   bind:this={() => root, (node) => (wrapper = root = node)}
-  bind:clientWidth={frame.width}
-  bind:clientHeight={frame.height}
+  bind:contentRect={
+    null, (box: DOMRectReadOnly) => ({ width: frame.width, height: frame.height } = box)
+  }
   {...rest}
   class={[plot_class, `plot-frame`, rest.class, { fullscreen }]}
   style={`${css_vars} ${rest.style ?? ``}`}
@@ -335,6 +337,13 @@
     background: var(--plot-frame-bg);
     border-radius: var(--plot-frame-border-radius);
   }
+  /* Every child shares that cell, which makes it the containing block of the overlays (legend,
+     tooltip, chrome): placed from the content box like the svg, they stay on the plot when the
+     frame has padding. Unplaced, or with an auto end line, they are placed from the
+     padding box */
+  .plot-frame > :global(*) {
+    grid-area: 1 / 1 / 2 / 2;
+  }
   .plot-frame.fullscreen {
     position: fixed;
     top: 0;
@@ -347,9 +356,7 @@
     border-radius: 0;
     max-height: none !important;
     overflow: hidden;
-    /* border-top (not padding-top): bind:clientHeight includes padding but excludes
-    borders - padding made the chart overflow + clip its bottom 2em (x-axis title) */
-    border-top: var(--plot-fullscreen-padding-top, 2em) solid transparent;
+    padding-top: var(--plot-fullscreen-padding-top, 2em);
     box-sizing: border-box;
   }
   .plot-frame.dragover {

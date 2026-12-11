@@ -21,6 +21,7 @@ import {
   compute_frequency_range,
   density_divisor,
   extract_k_path_points,
+  extract_phonon_pdos,
   extract_pdos,
   find_gamma_indices,
   branch_qpoint_range,
@@ -1210,6 +1211,55 @@ describe(`normalize_dos`, () => {
     const spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
     expect(normalize_dos(input)).toBeNull()
     spy.mockRestore()
+  })
+})
+
+describe(`extract_phonon_pdos`, () => {
+  const site = (...species: [string, number][]) => ({
+    species: species.map(([element, occu]) => ({ element, occu })),
+  })
+  const pdos = [
+    [1, 2, 3],
+    [10, 20, 30],
+    [100, 200, 300],
+  ]
+  const dos = {
+    frequencies: [0, 1, 2],
+    densities: [111, 222, 333],
+    pdos,
+    // the disordered third site counts as Na, its majority element
+    structure: { sites: [site([`Na`, 1]), site([`Cl`, 1]), site([`K`, 0.4], [`Na`, 0.6])] },
+  }
+
+  it.each([
+    [`element`, { Na: [101, 202, 303], Cl: pdos[1] }],
+    [`site`, { Na1: pdos[0], Cl2: pdos[1], Na3: pdos[2] }],
+  ] as const)(`projects by %s in the total DOS's unit`, (project, expected) => {
+    const untouched = structuredClone(dos)
+    const curves = extract_phonon_pdos(dos, project)
+    expect(Object.keys(curves ?? {})).toEqual(Object.keys(expected))
+    for (const [label, densities] of Object.entries(expected)) {
+      expect(curves?.[label]).toEqual({ type: `phonon`, frequencies: [0, 1, 2], densities })
+    }
+    expect(dos).toEqual(untouched) // input not mutated
+    // a declared unit converts each curve like the total (per meV -> per THz)
+    const in_mev = extract_phonon_pdos({ ...dos, unit: `meV` }, project)
+    const [label, densities] = Object.entries(expected)[0]
+    expect(in_mev?.[label]).toEqual(normalize_dos({ ...dos, unit: `meV`, densities }))
+    expect(in_mev?.[label].densities[0]).not.toBe(densities[0])
+  })
+
+  it.each([
+    [`a total phonon DOS`, { ...dos, pdos: undefined }],
+    [`no structure`, { ...dos, structure: undefined }],
+    [`fewer projections than sites`, { ...dos, pdos: pdos.slice(1) }],
+    [`no projections`, { ...dos, pdos: [], structure: { sites: [] } }],
+    [`a projection off the frequency grid`, { ...dos, pdos: [pdos[0], pdos[1], [1, 2]] }],
+    [`an electronic DOS`, { ...dos, frequencies: undefined, energies: [0, 1, 2] }],
+    // no element to file it under: an `X` curve would merge every such site
+    [`a site without species`, { ...dos, structure: { sites: [site([`Na`, 1]), {}, null] } }],
+  ])(`returns null for %s`, (_label, input) => {
+    expect(extract_phonon_pdos(input, `element`)).toBeNull()
   })
 })
 

@@ -185,6 +185,8 @@ describe(`Treemap`, () => {
     [`a min_fraction bucket`, [{ label: `fat`, value: 900 }, { label: `thin`, children: leaves([40, 30, 30]) }], { min_fraction: 0.1 }, [`a`, `b`, `c`], 1],
     // a rank cap re-applied against the zoom root would make the bucket reappear
     [`a max_children bucket`, [{ label: `p`, children: leaves([5, 4, 3, 2, 1]) }], { max_children: 3 }, [`a`, `b`, `c`, `d`, `e`], 1],
+    // a cap on the second level alone: the lone top-level node needs none
+    [`a per-depth max_children bucket`, [{ label: `p`, children: leaves([5, 4, 3, 2, 1]) }], { max_children: [0, 3] }, [`a`, `b`, `c`, `d`, `e`], 1],
     // zooming to the data root is a reset, which drops expansions incl. the one just made;
     // the view stays on the root, so on_zoom must not report a zoom-out that never happened
     [`a root-level bucket`, leaves([5, 4, 3, 2, 1]), { max_children: 3 }, [`a`, `b`, `c`, `d`, `e`], 0],

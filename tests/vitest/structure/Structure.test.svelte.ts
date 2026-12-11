@@ -2890,8 +2890,8 @@ test(`preserves control chrome overrides and fits the requested grid in portrait
   expect(on_fullscreen_change).toHaveBeenCalledTimes(2)
 })
 
-// `width`/`height` are bindable read-outs of the wrapper's client size, kept current through
-// the ResizeObserver behind bind:clientWidth/clientHeight (the 2x2 grid and the panes size
+// `width`/`height` are bindable read-outs of the wrapper's content box, kept current through
+// the ResizeObserver behind bind:contentRect (the 2x2 grid and the panes size
 // themselves from these)
 test(`bind:width/height report the wrapper size and follow resizes`, async () => {
   mock_viewer_size(640, 480)
@@ -3427,7 +3427,7 @@ test.each([
   },
 )
 
-// A host that passes isosurface_settings alongside source (pymatviz) wants its layers on
+// A host that passes isosurface_settings alongside source (the Python package) wants its layers on
 // the loaded volume, not the automatic 20 %-of-|max| layer
 const caller_layer = {
   volume_id: JSON.stringify([`density.CHGCAR`, `charge density`]),

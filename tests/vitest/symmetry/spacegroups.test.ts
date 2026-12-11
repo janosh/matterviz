@@ -2,8 +2,8 @@ import type { CrystalSystem } from '#lib/symmetry/spacegroups.ts'
 import * as spg from '#lib/symmetry/spacegroups.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
-// exact values are a cross-repo parity contract with pymatviz — don't change one side only
-test(`CRYSTAL_SYSTEM_COLORS match pymatviz colors`, () => {
+// exact values: published space group plots use these colors
+test(`CRYSTAL_SYSTEM_COLORS keep their values`, () => {
   expect(spg.CRYSTAL_SYSTEM_COLORS).toEqual({
     triclinic: `red`,
     monoclinic: `teal`,

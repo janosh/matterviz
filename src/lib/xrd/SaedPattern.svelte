@@ -125,8 +125,7 @@
 </script>
 
 <div
-  bind:clientWidth={width}
-  bind:clientHeight={height}
+  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   {...rest}
   class={[`saed-pattern`, rest.class]}
   data-export-backdrop

@@ -65,10 +65,6 @@ test(`plots one line per series, skipping missing values, with ranges and a thre
   const [fcc, bcc] = props.series ?? []
   expect([fcc.label, bcc.label]).toEqual([`fcc Cu`, `bcc`])
   expect(fcc).toMatchObject({ x: [0, 100], y: [1, 3] })
-  expect(fcc.metadata).toEqual([
-    { series_id: `fcc`, frame_idx: 0 },
-    { series_id: `fcc`, frame_idx: 2 },
-  ])
   // the selected frame's marker is enlarged, the unstable one hollow and grey
   const [selected, unstable] = Array.isArray(fcc.point_style) ? fcc.point_style : []
   expect(selected.radius).toBeGreaterThan(unstable.radius ?? 0)
@@ -153,25 +149,28 @@ test(`a computed descriptor fills frames from their data, its HTML label on the 
 test(`clicking a point selects its series and frame, then calls the caller's handler`, () => {
   const on_point_click = vi.fn()
   const { props, on_frame_select } = render({ on_point_click })
-  // a plot click on a point carrying `metadata`
-  const click = (metadata: Record<string, unknown>) => {
+  // a plot click on the point_idx-th point of the series_idx-th plotted line
+  const click = (series_idx: number, point_idx: number) => {
     const position = { x: 0, y: 0, cx: 0, cy: 0, x_formatted: ``, y_formatted: `` }
     const event: ScatterHandlerEvent = {
       ...position,
-      metadata,
-      series_idx: 0,
+      series_idx,
       x_axis: {},
       y_axis: {},
       event: new MouseEvent(`click`),
-      point: { x: 0, y: 0, series_idx: 0, point_idx: 0, metadata },
+      point: { x: 0, y: 0, series_idx, point_idx },
     }
     props.on_point_click?.(event)
   }
-  click({ series_id: `bcc`, frame_idx: 0 })
-  expect(on_frame_select).toHaveBeenCalledExactlyOnceWith(`bcc`, 0)
-  click({ other: 1 }) // not a sweep point
-  expect(on_frame_select).toHaveBeenCalledOnce()
-  expect(on_point_click).toHaveBeenCalledTimes(2)
+  click(1, 0)
+  expect(on_frame_select).toHaveBeenLastCalledWith(`bcc`, 0)
+  // fcc's middle frame has no value, so its second point is frame 2
+  click(0, 1)
+  expect(on_frame_select).toHaveBeenLastCalledWith(`fcc`, 2)
+  click(5, 0) // no such line
+  click(0, 9) // no such point
+  expect(on_frame_select).toHaveBeenCalledTimes(2)
+  expect(on_point_click).toHaveBeenCalledTimes(4)
 })
 
 test(`overlaid descriptors add a dashed line per series, clicks still selecting frames`, () => {
@@ -200,7 +199,6 @@ test(`overlaid descriptors add a dashed line per series, clicks still selecting 
     `6 4`,
     `6 4`,
   ])
-  expect(lines[2].metadata).toEqual([{ series_id: `fcc`, frame_idx: 0 }])
   expect(props.show_legend).toBe(true)
   expect(props.y_axis?.label).toBe(`Tc (AD) (K)`)
   // one series: overlays are named by their descriptor alone

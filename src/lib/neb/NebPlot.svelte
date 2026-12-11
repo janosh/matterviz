@@ -3,7 +3,12 @@
   import { clamp } from 'svelte-widgets/utils'
   import { format_num } from 'svelte-widgets/format'
   import { track_settings } from '#lib/controls.ts'
-  import { type ScatterPlotOptions, ScatterPlot, type DataSeries } from '#lib/plot/index.ts'
+  import {
+    type DataSeries,
+    type ScatterHandlerEvent,
+    ScatterPlot,
+    type ScatterPlotOptions,
+  } from '#lib/plot/index.ts'
   // Energy profile of one or more reaction paths, with the barrier annotated and the
   // fitted saddle drawn distinctly from the highest computed image.
   import { plot_color } from '#lib/colors/index.ts'
@@ -13,14 +18,8 @@
   import type { PathProfile, PathSplineOptions } from './reaction-path.ts'
   import { normalize_paths, path_energy_unit, path_profile } from './reaction-path.ts'
 
-  // Metadata carried by every image point so hover/click can map back to an image
-  type PointMeta = { path_key: string; image_idx: number }
   // Presentation attributes spread onto the shared `seg` line snippet below
   type SegAttrs = Record<string, string | number>
-  // ScatterPlot's metadata generic must stay mutually assignable with Record<string, unknown>,
-  // so the plotted variant has optional fields and is narrowed before use. Spline samples carry
-  // only their path_key, so the optional image_idx is real, not just a type-level concession.
-  type PlotPointMeta = Partial<PointMeta> & Record<string, unknown>
 
   let {
     paths,
@@ -62,7 +61,7 @@
     // Index of the highlighted image along the active path.
     active_image_idx?: number
     // Called with the path key and image index when an image point is hovered or clicked.
-    on_image_change?: (payload: PointMeta) => void
+    on_image_change?: (payload: { path_key: string; image_idx: number }) => void
     shortcut_scopes?: readonly ShortcutScope[] // NebViewer's, listed at the controls' bottom
   } & Omit<ScatterPlotOptions, `controls_extra`> = $props()
 
@@ -107,37 +106,39 @@
     on_image_change?.({ path_key, image_idx })
   }
 
-  const series = $derived<DataSeries<PlotPointMeta>[]>(
-    profiles.flatMap(({ key, path, color, coords, energies, spline, offset }) => {
+  // Each drawn series with the profile it belongs to, so hovering or clicking one of its
+  // points selects an image of THAT path
+  const drawn = $derived(
+    profiles.flatMap((profile) => {
+      const { key, path, color, coords, energies, spline, offset } = profile
       // the spline shares its images' unit and axis: unitless, it took y and pushed them to y2
       const unit = path_energy_unit(path)
       const axis = { unit, y_axis: unit_axis(unit) }
-      const points: DataSeries<PlotPointMeta> = {
+      const points: DataSeries = {
         id: `${key}-images`,
         x: coords,
         y: energies,
         label: key,
         markers: show_spline ? `points` : `line+points`,
-        metadata: energies.map((_energy, image_idx) => ({ path_key: key, image_idx })),
         point_style: { fill: color, radius: key === active.key ? 6 : 4 },
         line_style: { color, width: 2 },
         ...axis,
       }
-      if (!show_spline) return [points]
-      const curve: DataSeries<PlotPointMeta> = {
+      const images = { profile, is_spline: false, series: points }
+      if (!show_spline) return [images]
+      const curve: DataSeries = {
         id: `${key}-spline`,
         x: spline.coords,
         y: spline.energies.map((energy) => energy - offset),
         label: `${key} (${spline.method})`,
         markers: `line`,
-        // the path key, so hovering this curve selects an image of THIS path
-        metadata: spline.coords.map(() => ({ path_key: key })),
         line_style: { color, width: 1.5, curve: `linear` },
         ...axis,
       }
-      return [curve, points]
+      return [{ profile, is_spline: true, series: curve }, images]
     }),
   )
+  const series = $derived(drawn.map((entry) => entry.series))
 
   const x_label = $derived(
     coord_mode === `image_index` ? `Image number` : `Reaction coordinate (Å)`,
@@ -154,14 +155,14 @@
     opacity: 0.55,
   }
 
-  const select_point = (data: { x: number; metadata?: PlotPointMeta | null } | null) => {
-    if (!data) return
-    const { path_key, image_idx } = data.metadata ?? {}
-    if (path_key === undefined) return
-    if (image_idx !== undefined) return select_image(path_key, image_idx)
-    // A spline sample: map the hovered coordinate to the nearest image of its own path
-    const hovered = profiles.find((profile) => profile.key === path_key)
-    if (hovered) select_image(path_key, nearest_value_idx(hovered.coords, data.x))
+  const select_point = (data: ScatterHandlerEvent | null) => {
+    const hit = data && drawn.at(data.series_idx)
+    if (!hit) return
+    // a spline sample maps to the nearest image of its own path
+    const image_idx = hit.is_spline
+      ? nearest_value_idx(hit.profile.coords, data.x)
+      : data.point.point_idx
+    select_image(hit.profile.key, image_idx)
   }
 
   const profile_settings = track_settings(

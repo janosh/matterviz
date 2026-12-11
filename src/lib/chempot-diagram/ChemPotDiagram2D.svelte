@@ -27,8 +27,6 @@
   let {
     entries = [],
     config = {},
-    width = 800,
-    height = 600,
     temperature = $bindable(),
     hover_info = $bindable(null),
     highlighted_formula = null,
@@ -39,10 +37,8 @@
   }: ChemPotDiagramProps = $props()
   // Plot wrapper element (pointer hit-testing), bound from the ScatterPlot
   let wrapper = $state<HTMLDivElement>()
-  let container_width = $state(0)
-  const base_aspect_ratio = $derived(height > 0 && width > 0 ? height / width : 1)
-  const render_width = $derived(container_width > 0 ? container_width : width)
-  const render_height = $derived(Math.round(render_width * base_aspect_ratio))
+  // the diagram's box, which bounds its tooltip
+  let container_size = $state({ width: 0, height: 0 })
 
   const chempot = create_chempot_state({
     entries: () => entries,
@@ -282,7 +278,9 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div
     class="chempot-diagram-2d"
-    bind:clientWidth={container_width}
+    bind:contentRect={
+      null, ({ width, height }: DOMRectReadOnly) => (container_size = { width, height })
+    }
     role="application"
     tabindex="0"
     onkeydown={(event) => {
@@ -314,7 +312,7 @@
       on_point_hover={handle_hover}
       on_point_click={handle_click}
       tooltip={false}
-      style="--scatter-width: 100%; --scatter-height: {render_height}px"
+      style="--scatter-width: 100%; --scatter-height: 100%"
     />
     <ChemPotLegend
       {color_mode}
@@ -330,7 +328,7 @@
         pinned={pin.value === hover_info.formula}
         {tooltip}
         bg_color={domain_colors.get(hover_info.formula)}
-        constrain_to={{ width: render_width, height: render_height }}
+        constrain_to={container_size}
       />
     {/if}
     {#if chempot.has_temp_data && temperature !== undefined}
@@ -348,7 +346,8 @@
   .chempot-diagram-2d {
     position: relative;
     container-type: inline-size;
-    width: 100%;
+    width: var(--chempot-width, 100%);
+    height: var(--chempot-height, 600px);
   }
   .chempot-diagram-2d :global(.chempot-temp-slider) {
     /* overlays the scene: in flow it pushes the fixed-height viewer's canvas out of its box */

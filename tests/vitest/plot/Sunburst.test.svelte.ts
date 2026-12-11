@@ -825,6 +825,19 @@ describe(`controls pane`, () => {
     expect(n_arcs(plot)).toBe(3) // two largest + Other
     await set_number_input(plot, `0.2`, `0.2`) // min_fraction composes: a child must clear both
     expect(n_arcs(plot)).toBe(2) // only job-7 (8/36) clears 0.2, plus Other
+    // per-depth caps show as their largest; editing replaces them with one cap for all levels
+    const per_depth = await mount_sized_sunburst({
+      data: [{ label: `jobs`, children: long_tail }],
+      max_children: [0, 3],
+      controls_open: true,
+    })
+    expect(n_arcs(per_depth)).toBe(5) // jobs + three largest + Other
+    const cap_input = per_depth.querySelector<HTMLInputElement>(
+      `input[type="number"][max="20"]`,
+    )
+    expect(cap_input?.value).toBe(`3`)
+    await set_number_input(per_depth, `20`, `2`)
+    expect(n_arcs(per_depth)).toBe(4)
   })
 })
 

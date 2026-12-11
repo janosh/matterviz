@@ -38,6 +38,9 @@ export type PositionedNode = D3Node<NodeExtra, LinkExtra> & {
   y1: number
   value: number
   depth: number
+  // Share of the flow entering the diagram: value over the summed value of the nodes
+  // without incoming links
+  fraction: number
 }
 
 // A link after layout, with a precomputed screen-space ribbon path + midpoint
@@ -388,6 +391,10 @@ export function compute_sankey_layout<Metadata = Record<string, unknown>>(
     nodes: PositionedNode[]
     links: PositionedLink[]
   }
+
+  let inflow = 0
+  for (const node of graph.nodes) if (!node.targetLinks?.length) inflow += node.value
+  for (const node of graph.nodes) node.fraction = node.value / inflow
 
   // Build link ribbon paths from raw d3 fields BEFORE transposing node boxes.
   for (const link of graph.links) Object.assign(link, link_geometry(link, is_vertical))

@@ -572,7 +572,7 @@
     two_up_properties && `properties-two-up`,
   ]}
   style={gallery_style}
-  bind:clientWidth={gallery_width}
+  bind:contentRect={null, (box: DOMRectReadOnly) => (gallery_width = box.width)}
 >
   {#if header}
     <header class="structure-gallery-header">

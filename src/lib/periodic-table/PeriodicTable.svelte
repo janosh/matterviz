@@ -652,8 +652,11 @@
       {#if has_tile_plots}
         <figure
           class="tile-zoom"
-          bind:clientWidth={zoom_size.width}
-          bind:clientHeight={zoom_size.height}
+          bind:contentRect={
+            null,
+            (box: DOMRectReadOnly) =>
+              ({ width: zoom_size.width, height: zoom_size.height } = box)
+          }
         >
           {#if zoom}
             {@const { element, marks, box, x_ticks, y_ticks, clip_labels } = zoom}

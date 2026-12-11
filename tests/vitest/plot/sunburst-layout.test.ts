@@ -301,9 +301,18 @@ describe(`compute_sunburst_layout`, () => {
   test(`degenerate inputs: empty, single node, zero values`, () => {
     expect(compute_sunburst_layout([])).toEqual({ arcs: [], root: null, max_depth: 0 })
 
-    const single = compute_sunburst_layout({ label: `only`, value: 3 })
-    expect(single.max_depth).toBe(0)
-    expect(single.arcs).toMatchObject([{ value: 3 }]) // leaf-sum: root is itself a leaf
+    // a lone leaf gets an arc of its own under an invisible root, like a list of one
+    for (const lone of [
+      { label: `only`, value: 3 },
+      { label: `only`, value: 3, children: [] },
+    ]) {
+      const single = compute_sunburst_layout(lone)
+      expect(single).toEqual(compute_sunburst_layout([lone]))
+      expect(single.arcs.map(({ id, depth, value }) => [id, depth, value])).toEqual([
+        [``, 0, 3],
+        [`only`, 1, 3],
+      ])
+    }
 
     const zeros = compute_sunburst_layout([
       { label: `A`, value: 0 },
@@ -642,6 +651,51 @@ describe(`min_fraction 'Other' bucketing`, () => {
     })
     const clusters = [{ label: `big`, value: 100 }, small(`p1`), small(`p2`)]
     expect(ring_labels(clusters, { max_children: 1 }, 2)).toEqual([`x`, `y`, `idle`])
+  })
+
+  // One cap per parent depth: index 0 caps the top level, index 1 its children, and so on
+  // oxfmt-ignore
+  test.each<[string, number | number[], string[], string]>([
+    [`a number caps every level`, 2, [`p`, `q`, `Other`], `ab+ cd+ de+`],
+    [`[0, 2] caps only the second level`, [0, 2], [`p`, `q`, `r`, `s`], `ab+ cd+ de+ de+`],
+    // the folded r and s merge their leaves by label inside the bucket, which stays uncapped
+    [`[2] caps only the top level`, [2], [`p`, `q`, `Other`], `abcd abcd bcde`],
+    [`[2, 0] equals [2]`, [2, 0], [`p`, `q`, `Other`], `abcd abcd bcde`],
+    // a bucket's merged children sit as deep as their unfolded cousins, so share their cap
+    [`[2, 2] caps the bucket's children too`, [2, 2], [`p`, `q`, `Other`], `ab+ cd+ de+`],
+    [`[] folds nothing`, [], [`p`, `q`, `r`, `s`], `abcd abcd bcde bcde`],
+    [`[0, 0] folds nothing`, [0, 0], [`p`, `q`, `r`, `s`], `abcd abcd bcde bcde`],
+  ])(`max_children per depth: %s`, (_name, max_children, top, second) => {
+    // p > q > r = s by total. `second` spells each parent's children, + for an Other bucket
+    const branch = (label: string, values: number[], first = 0): SunburstNode => ({
+      label,
+      children: values.map((value, idx) => ({ label: `abcde`[first + idx], value })),
+    })
+    const two_levels = [
+      branch(`p`, [9, 8, 2, 1]),
+      branch(`q`, [1, 2, 7, 6]),
+      branch(`r`, [1, 1, 3, 2], 1),
+      branch(`s`, [1, 1, 3, 2], 1),
+    ]
+    const second_ring = (opts: SunburstLayoutOptions) => {
+      const { arcs } = compute_sunburst_layout(two_levels, { max_children, ...opts })
+      return arcs
+        .filter((arc) => arc.depth === 1)
+        .map((parent) =>
+          arcs
+            .filter((arc) => arc.parent_idx === parent.node_idx)
+            .map((arc) => (arc.is_other ? `+` : arc.label))
+            .join(``),
+        )
+        .join(` `)
+    }
+    expect(ring_labels(two_levels, { max_children })).toEqual(top)
+    expect(second_ring({})).toBe(second)
+    // depths are the data's, not the view's: zooming into p keeps its children capped by
+    // index 1, and only an expanded parent sheds its bucket
+    expect(second_ring({ zoom_root_id: `p` })).toBe(second)
+    const expanded = second_ring({ zoom_root_id: `p`, expanded_parents: new Set([`p`]) })
+    expect(expanded).toBe(second.replace(/^ab\+/, `abcd`))
   })
 
   // The pass reorders `node.children` while d3's `each` is still walking the tree.

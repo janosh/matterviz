@@ -1489,8 +1489,7 @@
       tabindex="0"
       aria-label="Structure viewer"
       bind:this={() => root, (node) => (wrapper = root = node)}
-      bind:clientWidth={width}
-      bind:clientHeight={height}
+      bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
       data-export-backdrop
       {...rest}
       onpointerdown={chain_handlers(() => (symmetry_demanded = true), rest.onpointerdown)}

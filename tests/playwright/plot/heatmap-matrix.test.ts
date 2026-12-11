@@ -241,7 +241,7 @@ test(`labels follow the rendered tile size and the color bar sits beside the gri
 // The element matrix is ~103x103, past the cell count where `virtual` turns on by itself. Windowing is measured from real
 // layout, so it can only be exercised in a browser.
 test.describe(`HeatmapMatrix virtualization`, () => {
-  const matrix = `.scroll-container .heatmap > .grid`
+  const matrix = `.scroll-container .heatmap .matrix-area > .grid`
 
   // Coverage, not just cell count: a window that is too small still renders a tidy block of
   // cells, it just leaves visible grid area blank. Measuring how far the rendered cells reach
