@@ -13,10 +13,10 @@ import {
   zero_if_negligible,
   superscript_digits,
   subscript_runs,
-  symbol_map,
   symbol_names,
   trajectory_property_config,
 } from '#lib/labels.ts'
+import { symbol_map } from '#lib/plot/core/symbols.ts'
 import { tickStep, ticks } from 'd3-array'
 import * as d3_symbols from 'd3-shape'
 import { describe, expect, test } from 'vite-plus/test'

@@ -6,6 +6,7 @@ import type { ColorSchemeName } from '#lib/constants.ts'
 import { BZ_ORDERS, type BZOrder } from '#lib/brillouin/types.ts'
 import {
   DEFAULT_FPS_RANGE,
+  DEFAULT_SURFACE_FINISH,
   ELEMENT_COLOR_SCHEME_NAMES,
   FERMI_COLOR_PROPERTY,
   FPS_STEP,
@@ -719,7 +720,7 @@ export const SETTINGS_CONFIG = define_settings({
   // Isosurface (volumetric data) settings
   isosurface: {
     surface_finish: typed_setting<SurfaceFinish>({
-      value: `satin`,
+      value: DEFAULT_SURFACE_FINISH,
       description: `Isosurface material. satin: lit, saturated surfaces whose translucent layers take the translucent_shell look so overlapping lobes stay distinct and atoms inside readable; colormapped surfaces shade only toward their silhouette so colors match the legend. translucent_shell: glossy shells with darkened rims, whose faces fade toward the viewer. chalk: matte diffuse. unlit: flat colors.`,
       enum: {
         satin: `Satin`,

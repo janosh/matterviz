@@ -5,7 +5,7 @@ import { LineScanner } from '#lib/structure/parsers/shared.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
 import type { AtomTypeMapping, TrajectoryFrame } from '#lib/trajectory/index.ts'
 import { element_from_lammps_type, symbol_to_atomic_number } from '#lib/element/helpers.ts'
-import { element_for_mass } from '#lib/element/masses.ts'
+import { element_for_mass } from '#lib/element/core.ts'
 import {
   create_plot_row_frame,
   create_trajectory_frame,

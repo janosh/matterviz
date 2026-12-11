@@ -1,5 +1,5 @@
 import { display_idx } from '#lib/labels.ts'
-import { atomic_masses } from '#lib/element/masses.ts'
+import { atomic_masses } from '#lib/element/core.ts'
 import { element_from_atomic_number } from '#lib/element/helpers.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import { FS_IN_ASE_TIME } from '#lib/constants.ts'

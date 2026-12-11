@@ -1,6 +1,6 @@
 // Bounded numeric atom reads for spatial analysis.
 import { display_idx } from '#lib/labels.ts'
-import { atomic_masses } from '#lib/element/masses.ts'
+import { atomic_masses } from '#lib/element/core.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import { finite_vec3_from_values, partition_point } from '#lib/math.ts'

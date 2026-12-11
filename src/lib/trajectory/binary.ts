@@ -2,7 +2,7 @@
 // extensions/anywidget/readme.md). Arrays stay the decoded typed arrays, each frame encoded on
 // read into a numeric MD frame, so no per-site JS objects exist beyond frame 0's preview.
 // The run borrows the payload's buffers (zero-copy), so they must stay unmodified for its life.
-import { atomic_masses } from '#lib/element/masses.ts'
+import { atomic_masses } from '#lib/element/core.ts'
 import { element_from_atomic_number } from '#lib/element/helpers.ts'
 import { checked_array, decode_binary_envelope } from '#lib/io/binary-arrays.ts'
 import type { BinaryArray } from '#lib/io/binary-arrays.ts'

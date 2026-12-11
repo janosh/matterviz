@@ -1,4 +1,4 @@
-import { atomic_masses } from '#lib/element/masses.ts'
+import { atomic_masses } from '#lib/element/core.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
 import { compute_msd, fit_einstein_diffusion, fit_msd_curves } from '#lib/msd/compute-msd.ts'
 import { compute_msd_async } from '#lib/msd/async-compute.svelte.ts'

@@ -24,7 +24,7 @@ import {
 } from '#lib/convex-hull/thermodynamics.ts'
 import type { GasSpecies, GasThermodynamicsConfig, PhaseData } from '#lib/convex-hull/types.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
-import { atomic_masses } from '#lib/element/masses.ts'
+import { atomic_masses } from '#lib/element/core.ts'
 import { array_extent, array_max, array_min, type Vec2 } from '#lib/math.ts'
 import { G_ELEMENT_TEMPERATURES, G_ELEMENTS } from './g-els-data.ts'
 import type { FreeEnergyOptions, FreeEnergySource, PhaseFreeEnergy } from './types.ts'

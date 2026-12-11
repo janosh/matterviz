@@ -14,7 +14,7 @@ import {
   system_fractions,
 } from './thermodynamics.ts'
 import { hull_plot_position } from './model.ts'
-import { element_by_symbol } from '#lib/element/data.ts'
+import { element_core } from '#lib/element/core.ts'
 import { format_fractional } from '#lib/labels.ts'
 import { array_extent, array_max, type Point3D } from '#lib/math.ts'
 import { bisectLeft, bisectRight } from 'd3-array'
@@ -237,7 +237,7 @@ export function build_entry_tooltip_text(
 ): string {
   const is_element = is_unary_entry(entry)
   const elem_symbol = is_element ? Object.keys(entry.composition)[0] : ``
-  const elem_name = element_by_symbol.get(elem_symbol as ElementSymbol)?.name ?? ``
+  const elem_name = element_core.get(elem_symbol as ElementSymbol)?.name ?? ``
 
   let text = is_element
     ? `${elem_symbol}${elem_name ? ` (${elem_name})` : ``}\n`

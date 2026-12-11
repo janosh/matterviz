@@ -2,7 +2,7 @@
 // trajectory parsing can extract density without loading Svelte components in a Web Worker.
 import { AMU_PER_A3_TO_G_PER_CM3 } from '#lib/constants.ts'
 import { display_idx } from '#lib/labels.ts'
-import { atomic_masses } from '#lib/element/masses.ts'
+import { atomic_masses } from '#lib/element/core.ts'
 import * as math from '#lib/math.ts'
 import type { Vec3 } from '#lib/math.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'

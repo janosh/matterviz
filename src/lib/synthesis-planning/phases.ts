@@ -19,7 +19,7 @@ import {
 } from '#lib/convex-hull/thermodynamics.ts'
 import { DEFAULT_GAS_PRESSURES } from '#lib/convex-hull/types.ts'
 import type { GasSpecies, PhaseData } from '#lib/convex-hull/types.ts'
-import { element_by_symbol } from '#lib/element/data.ts'
+import { atomic_masses } from '#lib/element/core.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import { lookup_precursor_info } from './precursor-library.ts'
 import type { PhaseRef, SynthesisConditions } from './types.ts'
@@ -53,9 +53,9 @@ const formula_of = (composition: CompositionType): string =>
 
 const molar_mass_of = (composition: CompositionType): number =>
   Object.entries(composition).reduce((sum, [symbol, amount]) => {
-    const element = element_by_symbol.get(symbol as ElementSymbol)
-    if (!element) throw new Error(`Unknown element ${symbol} in composition`)
-    return sum + element.atomic_mass * amount
+    const mass = atomic_masses.get(symbol as ElementSymbol)
+    if (mass === undefined) throw new Error(`Unknown element ${symbol} in composition`)
+    return sum + mass * amount
   }, 0)
 
 const fraction_vector = (

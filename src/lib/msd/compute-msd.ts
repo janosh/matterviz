@@ -10,7 +10,7 @@
 // autocorrelation taken with the same Wiener–Khinchin kernel as the VACF. Each coordinate is
 // centred on its time average first, so the difference cancels on the scale of the motion
 // rather than of the absolute position.
-import { atomic_masses } from '#lib/element/masses.ts'
+import { atomic_masses } from '#lib/element/core.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
 import { mean as mean_of, same_values } from '#lib/math.ts'
 import { thz_per_inverse_time } from '#lib/spectral/frequency-units.ts'

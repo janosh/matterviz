@@ -1,5 +1,5 @@
 import { display_idx } from '#lib/labels.ts'
-import { atomic_masses } from '#lib/element/masses.ts'
+import { atomic_masses } from '#lib/element/core.ts'
 import { is_elem_symbol } from '#lib/element/helpers.ts'
 import type { WindowType } from '#lib/fft.ts'
 import {

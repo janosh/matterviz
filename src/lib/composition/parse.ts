@@ -1,6 +1,6 @@
 import type { CompositionType } from '#lib/composition/index.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
-import { element_by_symbol } from '#lib/element/data.ts'
+import { atomic_masses, element_core } from '#lib/element/core.ts'
 import { is_elem_symbol } from '#lib/element/helpers.ts'
 import { ELEM_SYMBOLS } from '#lib/element/types.ts'
 import type { Species } from '#lib/structure/index.ts'
@@ -67,7 +67,7 @@ const parse_charge = (charge: string): number => {
 // (NH4+ for ammonium). It only counts as a charge when the element takes that oxidation state
 // (or pymatgen lists none for it); otherwise only the caret form (H^4+) is unambiguous.
 export const is_ambiguous_charge = (element: ElementSymbol, charge: string): boolean => {
-  const known = element_by_symbol.get(element)?.oxidation_states ?? []
+  const known = element_core.get(element)?.oxidation_states ?? []
   return (
     /^[1-9][+-]$/.test(charge) && known.length > 0 && !known.includes(parse_charge(charge))
   )
@@ -365,9 +365,7 @@ export const fractional_composition = (
   for (const [element, amount] of Object.entries(composition)) {
     if (!(amount > 0)) continue
     // Validate the symbol in both modes.
-    const mass = is_elem_symbol(element)
-      ? element_by_symbol.get(element)?.atomic_mass
-      : undefined
+    const mass = is_elem_symbol(element) ? atomic_masses.get(element) : undefined
     if (mass === undefined) throw new Error(`Unknown element: ${element}`)
     weighted.push([element, by_weight ? amount * mass : amount])
   }

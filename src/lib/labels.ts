@@ -2,22 +2,6 @@ import type { ChemicalElement } from '#lib/element/types.ts'
 import type { Vec3 } from '#lib/math.ts'
 import { normalize_unicode_minus } from '#lib/utils.ts'
 import { DEFAULT_FMT, default_spec, format_num } from 'svelte-widgets/format'
-import {
-  type SymbolType,
-  symbolAsterisk,
-  symbolCircle,
-  symbolCross,
-  symbolDiamond,
-  symbolDiamond2,
-  symbolPlus,
-  symbolSquare,
-  symbolSquare2,
-  symbolStar,
-  symbolTimes,
-  symbolTriangle,
-  symbolTriangle2,
-  symbolWye,
-} from 'd3-shape'
 import { timeFormat } from 'd3-time-format'
 
 export { ELEM_SYMBOLS } from '#lib/element/types.ts'
@@ -49,26 +33,24 @@ export function parse_axis_label(label: string): { name: string; unit?: string }
   return { name: label }
 }
 
-// d3-shape symbol names (`Circle`, `Cross`, ...) in d3's fill-then-stroke order, and the
-// matching SymbolType for each. A static map, not one built from the d3-shape namespace at
-// load, so bundles that import labels.ts drop d3-shape.
-export const symbol_map = {
-  Circle: symbolCircle,
-  Cross: symbolCross,
-  Diamond: symbolDiamond,
-  Square: symbolSquare,
-  Star: symbolStar,
-  Triangle: symbolTriangle,
-  Wye: symbolWye,
-  Plus: symbolPlus,
-  Times: symbolTimes,
-  Triangle2: symbolTriangle2,
-  Asterisk: symbolAsterisk,
-  Square2: symbolSquare2,
-  Diamond2: symbolDiamond2,
-} satisfies Record<string, SymbolType>
-export type D3SymbolName = keyof typeof symbol_map
-export const symbol_names = Object.keys(symbol_map) as D3SymbolName[]
+// Marker symbol names in d3-shape's fill-then-stroke order. The SymbolType each one draws is
+// symbol_map in plot/core/symbols.ts, so this module stays free of d3-shape.
+export const symbol_names = [
+  `Circle`,
+  `Cross`,
+  `Diamond`,
+  `Square`,
+  `Star`,
+  `Triangle`,
+  `Wye`,
+  `Plus`,
+  `Times`,
+  `Triangle2`,
+  `Asterisk`,
+  `Square2`,
+  `Diamond2`,
+] as const
+export type D3SymbolName = (typeof symbol_names)[number]
 
 // Format a value for display with optional time formatting
 export function format_value(value: number, formatter?: string): string {

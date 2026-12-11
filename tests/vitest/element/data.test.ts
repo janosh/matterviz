@@ -1,7 +1,12 @@
 // Element data structure plus physicality checks that properties follow periodic trends
 import { type ElementSymbol, element_data } from '#lib/element/index.ts'
 import { element_by_symbol } from '#lib/element/data.ts'
-import { atomic_masses, element_for_mass } from '#lib/element/masses.ts'
+import {
+  atomic_masses,
+  element_core,
+  type ElementCore,
+  element_for_mass,
+} from '#lib/element/core.ts'
 import { get_electro_neg_formula } from '#lib/composition/format.ts'
 import { element_from_lammps_type } from '#lib/element/helpers.ts'
 import { expect, test } from 'vite-plus/test'
@@ -252,10 +257,26 @@ test.each([
   expect(element_for_mass(mass)).toBe(expected)
 })
 
-// compute code reads masses from this small table instead of bundling the full one
-test(`atomic_masses holds every element's weight from the full table, in its order`, () => {
+// compute code reads these small tables instead of bundling the full one
+test(`atomic_masses and element_core hold the full table's values, in its order`, () => {
   expect([...atomic_masses]).toEqual(
     element_data.map(({ symbol, atomic_mass }) => [symbol, atomic_mass]),
+  )
+  const core_keys = Object.keys(element_core.get(`H`) ?? {}) as (keyof ElementCore)[]
+  expect(core_keys.toSorted()).toEqual(
+    `atomic_mass atomic_radius category covalent_radius electronegativity
+    electronegativity_pauling metal metallic_radius metalloid name nonmetal number
+    oxidation_states symbol`.split(/\s+/),
+  )
+  // key by key, so an absent optional key (metallic_radius, oxidation_states) equals undefined
+  expect([...element_core.values()]).toEqual(
+    element_data.map((element) =>
+      Object.fromEntries(core_keys.map((key) => [key, element[key]])),
+    ),
+  )
+  // a fresh array per element: a caller sorting one in place can't change the next lookup
+  expect(element_core.get(`Fe`)?.oxidation_states).not.toBe(
+    element_core.get(`Fe`)?.oxidation_states?.slice(),
   )
 })
 

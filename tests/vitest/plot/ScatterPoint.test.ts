@@ -1,4 +1,5 @@
-import { symbol_map, symbol_names } from '#lib/labels.ts'
+import { symbol_names } from '#lib/labels.ts'
+import { symbol_map } from '#lib/plot/core/symbols.ts'
 import type { PointStyle } from '#lib/plot/core/types.ts'
 import ScatterPoint from '#lib/plot/scatter/ScatterPoint.svelte'
 import { symbol, symbolCircle } from 'd3-shape'
