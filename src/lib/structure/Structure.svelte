@@ -1538,7 +1538,7 @@
         {/if}
       </ViewerNotices>
       {#if show_host_tool && structure_host_tool.component && session.tool_input?.sites.length}
-        <div style:display={active_tool_view?.content ? `none` : `contents`}>
+        <div class="host-tool" style:display={active_tool_view?.content ? `none` : `contents`}>
           <structure_host_tool.component
             structure={session.tool_input}
             prediction={saved_prediction}
@@ -2005,7 +2005,17 @@
     border-radius: var(--scene-border-radius);
     background: var(--scene-bg);
     color: var(--text-color);
-    display: flex;
+    /* one cell the viewport stage fills, shared by every child (a host tool's too, whose
+       wrapper has no box): that makes it the containing block of the overlays (controls,
+       legend, notices, toasts, zoom hint, a caller's children), which then count from the
+       content box like the stage and stay on it when the caller's style pads the root.
+       Unplaced, they would count from the padding box */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*),
+    > .host-tool > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
     &.dragover {
       outline: var(--struct-dragover-border, var(--dragover-border));
       outline-offset: -1px;

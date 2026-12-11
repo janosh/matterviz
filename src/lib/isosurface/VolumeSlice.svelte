@@ -211,6 +211,15 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+    /* one cell the canvas fills, shared by every child: that makes it the containing block of
+       the overlays (color bar, export button), which then count from the content box like the
+       canvas and stay on it when the caller's style pads the root. Unplaced, they would count
+       from the padding box */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
   }
   canvas {
     display: block;
@@ -224,6 +233,8 @@
   }
   .volume-slice :global(.slice-colorbar) {
     position: absolute;
+    /* placed itself: the wrapper carrying its custom properties has no box */
+    grid-area: 1 / 1 / 2 / 2;
     z-index: 1;
     pointer-events: none;
     color: var(--volume-slice-colorbar-color, currentColor);

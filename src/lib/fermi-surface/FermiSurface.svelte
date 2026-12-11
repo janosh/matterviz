@@ -616,6 +616,15 @@
     border-radius: var(--scene-border-radius);
     background: var(--scene-bg);
     color: var(--fermi-text-color, var(--text-color));
+    /* one cell the canvas fills, shared by every child: that makes it the containing block of
+       the overlays (controls, color bar, zoom hint, a caller's children), which then count
+       from the content box like the canvas and stay on it when the caller's style pads the
+       root. Unplaced, they would count from the padding box */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
     :global(.control-buttons) {
       left: 1ex;
       justify-content: flex-end;
@@ -649,6 +658,8 @@
   /* bottom-right corner, placed like the structure viewer's atom legend */
   .fermi-surface :global(.property-colorbar) {
     position: absolute;
+    /* placed itself: the wrapper carrying its custom properties has no box */
+    grid-area: 1 / 1 / 2 / 2;
     bottom: var(--fermi-colorbar-bottom, clamp(4pt, 3cqmin, 8pt));
     right: var(--fermi-colorbar-right, clamp(4pt, 3cqmin, 8pt));
     --cbar-width: var(--fermi-colorbar-width, 140px);

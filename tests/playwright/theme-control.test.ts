@@ -202,6 +202,75 @@ test.describe(`scene background`, () => {
     })
   }
 
+  // A caller's padding insets the drawing and, with it, the overlays that count from the well:
+  // each keeps its distance from the content box instead of staying in the padding band. Listed
+  // per well: one overlay and the edges it is anchored to (top right unless given). A
+  // trajectory's buttons sit in its hover-revealed control bar.
+  const slice_route = `/structure/isosurface?file=Si-CHGCAR.gz&view=slice`
+  type Edge = `top` | `right` | `bottom` | `left`
+  const top_right: Edge[] = [`top`, `right`]
+  const padded_wells: [route: string, selector: string, overlay: string, edges?: Edge[]][] = [
+    [`/structure`, `.structure`, `.control-buttons`],
+    [`/spectral/brillouin-zone`, `.brillouin-zone`, `.control-buttons`],
+    [`/spectral/fermi-surface`, `.fermi-surface`, `.control-buttons`],
+    [`/structure/wulff`, `.wulff-shape`, `.control-buttons`],
+    [`/convex-hull`, `.convex-hull-3d`, `.control-buttons`],
+    [
+      `/test/trajectory`,
+      `.trajectory:has(> .sequence-control-bar.hover-visible)`,
+      `.sequence-control-bar`,
+    ],
+    [`/phase-diagram`, `div.binary-phase-diagram`, `.control-buttons`],
+    [`/phase-diagram/ternary`, `.ternary-phase-diagram`, `.control-buttons`],
+    [`/phase-diagram/ternary`, `.ternary-section`, `.pulse-overlay`],
+    // its canvas is as tall as the room it measures: the content box, not the padding box
+    [`/phase-diagram/ternary`, `.phase-stability-map`, `canvas`, [`top`, `bottom`]],
+    [`/neb`, `.neb-viewer`, `.viewer-notices`, [`top`]],
+    [slice_route, `.volume-slice`, `.header-controls`],
+    [slice_route, `.volume-slice-view`, `.slice-position-control`, [`bottom`]],
+    [`/structure/xrd#electron-diffraction-saed`, `.saed-pattern`, `.header-controls`],
+    // title row, starting at the plot's computed left edge
+    [`/phase-diagram`, `.gibbs-energy-plot`, `header`, [`top`, `left`]],
+  ]
+  for (const [route, selector, overlay, edges = top_right] of padded_wells) {
+    test(`${route} ${selector} keeps ${overlay} inside a padded well`, async ({ page }) => {
+      await page.goto(route, { waitUntil: `domcontentloaded` })
+      const well = page.locator(selector).first()
+      await expect(well.locator(`:scope > ${overlay}`)).toBeAttached({ timeout: 30_000 })
+      // px from each edge of the well's content box to the same edge of the overlay
+      const insets = () =>
+        well.evaluate((node, overlay_selector) => {
+          const child = node.querySelector(`:scope > ${overlay_selector}`)
+          if (!child) throw new Error(`no ${overlay_selector} in the well`)
+          const style = getComputedStyle(node)
+          const px = (prop: string) => Number(style.getPropertyValue(prop).slice(0, -2))
+          const band = (side: string) => px(`border-${side}-width`) + px(`padding-${side}`)
+          const outer = node.getBoundingClientRect()
+          const inner = child.getBoundingClientRect()
+          return {
+            top: inner.top - outer.top - band(`top`),
+            right: outer.right - inner.right - band(`right`),
+            bottom: outer.bottom - inner.bottom - band(`bottom`),
+            left: inner.left - outer.left - band(`left`),
+          }
+        }, overlay)
+      const plain = await insets()
+      await well.evaluate((node) => {
+        node.style.cssText += `; padding: 30px; border: 5px solid; box-sizing: border-box`
+      })
+      // as far from the content box as from the unpadded well's edges (polled: a well that
+      // draws at its measured size lays out again once it has shrunk)
+      await expect
+        .poll(async () => {
+          const padded = await insets()
+          return edges.map((edge) => Math.round(padded[edge] - plain[edge]))
+        })
+        .toEqual(edges.map(() => 0))
+      for (const inset of Object.values(await insets()))
+        expect(inset).toBeGreaterThanOrEqual(-0.5)
+    })
+  }
+
   // fullscreen looks like the page: the page color moves onto ::backdrop and the viewer keeps
   // its own translucent well over it, instead of trading the well for an opaque fill
   test(`a fullscreen scene keeps its well over the page-colored backdrop`, async ({

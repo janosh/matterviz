@@ -447,12 +447,39 @@
 <style>
   .neb-viewer {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 8pt;
+    /* a row each for the control bar, the panes (or the empty state), the barrier tiles and
+       the failed profiles, and a last one taking the height a taller viewer leaves, so the
+       rows always span the box. Margins space them: a gap would also space a row left empty */
+    display: grid;
+    grid-template: repeat(4, auto) minmax(0, 1fr) / minmax(0, 1fr);
     container-type: inline-size;
     --sequence-controls-wrap: wrap;
     --sequence-slider-min-width: 80pt;
+    > :global(.sequence-control-bar.always-visible) {
+      margin-bottom: 8pt;
+    }
+    > .panes,
+    > :global(.empty-state) {
+      grid-row: 2;
+    }
+    > :global(.barrier-summary) {
+      grid-row: 3;
+      margin-top: 8pt;
+    }
+    > :global([role='alert']) > :global(.status-message) {
+      grid-row: 4;
+      margin-top: 8pt;
+    }
+    /* overlays span every row: placed, they count from the content box like the rows and stay
+       on them when the caller's style pads the root. Unplaced, they would count from the
+       padding box */
+    > :global(:is(.viewer-notices, .viewer-error, .sequence-control-bar.hover-visible)) {
+      grid-area: 1 / 1 / -1 / -1;
+    }
+  }
+  /* the panes in fullscreen and the empty state take the leftover height themselves */
+  .neb-viewer:is(:fullscreen, :has(> :global(.empty-state))) {
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
   }
   /* push the chrome buttons (fullscreen, export) to the bar's end */
   .neb-viewer :global(.neb-controls > :is(.fullscreen-button, .neb-export-toggle)) {
@@ -469,7 +496,6 @@
     overflow: auto;
   }
   .neb-viewer:fullscreen .panes {
-    flex: 1;
     min-height: 0;
     grid-auto-rows: minmax(0, 1fr);
   }

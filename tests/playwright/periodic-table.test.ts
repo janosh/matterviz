@@ -314,6 +314,60 @@ test.describe(`Periodic Table`, () => {
         expect(new_box.height).toBeCloseTo(initial_box.height, 0) // same two lines
       })
 
+      await test.step(`tooltip is clamped to a clipping table's padding box`, async () => {
+        const table = page.locator(`.periodic-table`).first()
+        // how far the tooltip of `symbol`'s tile reaches past each side of the box the
+        // table clips to (inside its border), and how far below the tile it starts
+        const tooltip_overshoot = async (symbol: string) => {
+          await hover_until_tooltip(page, get_element_tile(page, symbol))
+          await expect(get_tooltip(page)).toContainText(` ${symbol} `)
+          return table.evaluate((root: HTMLElement, sym) => {
+            const tip = root.querySelector(`.plot-tooltip`)?.getBoundingClientRect()
+            const tile = root
+              .querySelector(`[data-element-symbol="${sym}"]`)
+              ?.getBoundingClientRect()
+            if (!tip || !tile) throw new Error(`no tooltip or tile for ${sym}`)
+            const box = root.getBoundingClientRect()
+            const [left, top] = [box.left + root.clientLeft, box.top + root.clientTop]
+            return {
+              left: left - tip.left,
+              top: top - tip.top,
+              right: tip.right - (left + root.clientWidth),
+              bottom: tip.bottom - (top + root.clientHeight),
+              below_tile: tip.top - tile.bottom,
+            }
+          }, symbol)
+        }
+        // bottom row, right and left column: below or beside these the table ends
+        const edge_tiles = [`Lr`, `Og`, `Fr`] as const
+        // unclipped, the tooltip hangs below the last row and past the side columns
+        const free = { Lr: 0, Og: 0, Fr: 0 }
+        for (const symbol of edge_tiles) {
+          const { left, right, bottom } = await tooltip_overshoot(symbol)
+          free[symbol] = Math.max(left, right, bottom)
+        }
+        expect(Math.min(free.Lr, free.Og, free.Fr)).toBeGreaterThan(5)
+
+        // a border moves the clip box in from the border box the clamp once measured
+        await table.evaluate((root: HTMLElement) => {
+          root.style.overflow = `hidden`
+          root.style.border = `12px solid`
+        })
+        for (const symbol of edge_tiles) {
+          const { below_tile, ...sides } = await tooltip_overshoot(symbol)
+          for (const [side, overshoot] of Object.entries(sides)) {
+            expect(overshoot, `${symbol} tooltip past the ${side} edge`).toBeLessThan(1)
+          }
+          // no room below the last row: the tooltip flips above its tile
+          if (symbol === `Lr`) expect(below_tile).toBeLessThan(0)
+          else expect(below_tile).toBeCloseTo(8, 0)
+        }
+        await table.evaluate((root: HTMLElement) => {
+          root.style.overflow = ``
+          root.style.border = ``
+        })
+      })
+
       await test.step(`selected heatmap values and custom tooltip`, async () => {
         const option_list = await open_heatmap_select(page)
         const first_option = option_list.locator(`li`).first()

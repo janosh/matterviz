@@ -366,6 +366,15 @@
     height: var(--hull-height, 500px);
     background: var(--scene-bg);
     border-radius: var(--scene-border-radius);
+    /* one cell the canvas fills, shared by every child: that makes it the containing block of
+       the overlays (pulse layer, title, controls, color bars, gizmo), which then count from
+       the content box like the canvas and stay on it when the caller's style pads the root.
+       Unplaced, they would count from the padding box */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
   }
   .convex-hull-canvas:fullscreen {
     border-radius: 0;

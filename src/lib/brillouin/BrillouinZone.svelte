@@ -615,6 +615,15 @@
     border-radius: var(--scene-border-radius);
     background: var(--scene-bg);
     color: var(--bz-text-color, var(--text-color));
+    /* one cell the canvas fills, shared by every child: that makes it the containing block of
+       the overlays (controls, notices, zoom hint, a caller's children), which then count from
+       the content box like the canvas and stay on it when the caller's style pads the root.
+       Unplaced, they would count from the padding box */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
   }
   .brillouin-zone.active {
     z-index: var(--bz-active-z-index, 2);

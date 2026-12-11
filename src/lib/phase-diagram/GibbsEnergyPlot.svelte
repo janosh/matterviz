@@ -411,6 +411,15 @@
     width: 100%;
     height: 220px;
     font-size: 11px;
+    /* one cell the svg fills, shared by every child: that makes it the containing block of the
+       overlays (title row, export button), which then count from the content box like the svg
+       and stay on it when the caller's style pads the root. Unplaced, they would count from
+       the padding box */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
     &:has(> .no-data) {
       height: auto;
     }

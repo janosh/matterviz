@@ -315,9 +315,11 @@
   }
 </script>
 
+<!-- sized by its content box, in whole px like the scroll offset: a padding from the caller's
+     style is not room for the canvas -->
 <div
   {...rest}
-  bind:clientHeight={visible_height}
+  bind:contentRect={null, (box: DOMRectReadOnly) => (visible_height = Math.round(box.height))}
   onscroll={(event) => {
     // whole px: a fractional offset (HiDPI, zoom) would blur the translated bars and text
     scroll_top = Math.round(event.currentTarget.scrollTop)

@@ -427,6 +427,14 @@
     width: 100%;
     height: 100%;
     min-height: 200px;
+    /* one cell the canvas fills, shared by both: that makes it the containing block of the
+       pulse overlay, which then counts from the content box like the canvas and stays on it
+       when the caller's style pads the root. Unplaced, it would count from the padding box */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
   }
   canvas {
     display: block;

@@ -725,8 +725,10 @@
 <style>
   .ternary-phase-diagram {
     position: relative;
-    display: flex;
-    flex-direction: column;
+    /* a row each for the title and the error message, the panels (or the empty state) take
+       the rest */
+    display: grid;
+    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
     width: 100%;
     height: 100%;
     min-height: 480px;
@@ -734,6 +736,28 @@
     background: var(--scene-bg);
     border-radius: var(--scene-border-radius);
     --ternary-pin: var(--ternary-pin-color, light-dark(#c2185b, #ff4fa8));
+    > .diagram-title {
+      grid-area: 1 / 1;
+    }
+    > :global([role='alert']) > :global(.status-message) {
+      grid-area: 2 / 1;
+    }
+    > .panels,
+    > :global(.empty-state) {
+      grid-area: 3 / 1;
+    }
+    /* overlays span the three rows: placed, they count from the content box like the rows and
+       stay on them when the caller's style pads the root. Unplaced, they would count from the
+       padding box */
+    > :global(:is(.sr-only, .control-buttons, .wheel-zoom-hint)) {
+      grid-area: 1 / 1 / -1 / -1;
+    }
+    /* a caller's children follow the diagram in rows of their own: an empty box holds the
+       three rows, of which they would otherwise take the first one left free */
+    &::before {
+      content: '';
+      grid-area: 1 / 1 / -1 / -1;
+    }
     &.dragover {
       outline: var(--pd-dragover-border, var(--dragover-border));
       outline-offset: -1px;
@@ -749,7 +773,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-    flex: 1;
     min-height: 0;
     &.with-side {
       grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
