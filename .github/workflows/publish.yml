@@ -4,11 +4,20 @@ name: Publish
 # tag and GitHub release. Runs when a GitHub release `vX.Y.Z` is published from a commit on main
 # (version read from the tag), or by workflow_dispatch for dry runs and partial-release recovery.
 #
+# Recovering a release that published only in part (e.g. npm but not PyPI): use "Re-run failed
+# jobs" on that run, within the 7 days its artifacts are kept. Every publisher skips what the
+# registry already holds and uploads the rest from the same builds. A new dispatch builds
+# again with whatever the unpinned dependencies resolve to by then, so its packages can differ
+# from the published ones, which the publishers refuse.
+#
 # npm publishes via OIDC trusted publishing (no token) -- configure a Trusted Publisher for
 # both `matterviz` and `matterviz-anywidget` on npmjs.com pointing at this repo + publish.yml.
 # PyPI publishes matterviz-jupyterlab and the matterviz Python package the same way: a Trusted
 # Publisher in each project's publishing settings (both projects exist, so not a pending
-# publisher) → owner `janosh`, repo `matterviz`, workflow `publish.yml`, no environment.
+# publisher) → owner `janosh`, repo `matterviz`, workflow `publish.yml`, environment `pypi`.
+# The publish job runs in that GitHub environment, so a publisher naming it accepts no token
+# minted outside it, and the environment's deployment rules (Settings → Environments → pypi)
+# decide which branches and tags may publish. A publisher with no environment accepts any.
 # The VS Code Marketplace is NOT auto-published (the publisher's Azure org can't issue a
 # publish PAT/identity): upload the VSIX from the GitHub release by hand at
 # https://marketplace.visualstudio.com/manage.
@@ -245,8 +254,8 @@ jobs:
           js_bytes=$(wc -c < build/matterviz.js)
           test "$js_bytes" -gt 1000000 || {
             echo "bundle too small ($js_bytes B)"; exit 1; }
-          # Fresh builds are ~6.53 MB (inline workers included); Moyo's base64 WASM adds ~0.98 MB.
-          test "$js_bytes" -lt 6900000 || {
+          # Fresh builds are ~6.36 MB (inline workers included); Moyo's base64 WASM adds ~0.98 MB.
+          test "$js_bytes" -lt 6700000 || {
             echo "bundle too large ($js_bytes B) -- unexpected dependency bundled?"; exit 1; }
           mkdir -p release
           npm pack --ignore-scripts --pack-destination release
@@ -336,6 +345,27 @@ jobs:
           # a symlink in the repo, which the wheel must hold as the file it points to
           unzip -p "$wheel" matterviz/element_data.json.gz | cmp - ../../src/lib/element/data.json.gz || {
             echo "::error::matterviz wheel doesn't hold MatterViz's element table"; exit 1; }
+      - name: Install the wheel alone and construct a widget
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        # Only the wheel and the dependencies it declares, run outside the checkout so
+        # `import matterviz` can't find the source tree: catches a file missing from the wheel
+        # or a dependency missing from its metadata, which the unzip checks above can't
+        working-directory: ${{ runner.temp }}
+        run: |
+          wheel="$GITHUB_WORKSPACE/extensions/python/release/matterviz-$RELEASE_VERSION-py3-none-any.whl"
+          uv run --isolated --no-project --python 3.12 --with "$wheel" python -c '
+          import os
+
+          import matterviz as mv
+          from matterviz.widgets import base
+
+          assert os.sep + "site-packages" + os.sep in mv.__file__, mv.__file__
+          assert base.MATTERVIZ_ANYWIDGET_VERSION == os.environ["RELEASE_VERSION"]
+          assert len(mv.utils.element_data) == 118
+          widget = mv.structure(mv.data.fe3co4_disordered)
+          assert widget.structure["sites"], widget.structure
+          '
       - name: Upload Python package
         uses: actions/upload-artifact@v7
         with:
@@ -412,7 +442,7 @@ jobs:
           if [ -n "$published_integrity" ]; then
             local_integrity="sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
             [ "$published_integrity" = "$local_integrity" ] || {
-              echo "::error::$PACKAGE_NAME@$RELEASE_VERSION exists with different content"; exit 1; }
+              echo "::error::$PACKAGE_NAME@$RELEASE_VERSION exists with different content. If an earlier run of this release published it, recover with Re-run failed jobs on that run (see the header)"; exit 1; }
             echo "::notice::$PACKAGE_NAME@$RELEASE_VERSION already matches; skipping publish"
             exit 0
           fi
@@ -428,6 +458,7 @@ jobs:
     # without a status function
     if: ${{ !cancelled() && needs.publish_npm.result == 'success' }}
     runs-on: ubuntu-latest
+    environment: pypi # named by the PyPI Trusted Publishers (see the header)
     permissions:
       contents: read
       id-token: write # PyPI mints a short-lived upload token from this OIDC identity
@@ -505,7 +536,7 @@ jobs:
             unzip -q release/matterviz.vsix -d "$compare_dir/local"
             unzip -q "$compare_dir/published.vsix" -d "$compare_dir/published"
             if ! diff --recursive --brief "$compare_dir/local" "$compare_dir/published"; then
-              echo "::error::Open VSX matterviz $RELEASE_VERSION exists with different content"; exit 1
+              echo "::error::Open VSX matterviz $RELEASE_VERSION exists with different content. If an earlier run of this release published it, recover with Re-run failed jobs on that run (see the header)"; exit 1
             fi
             echo "::notice::Open VSX matterviz $RELEASE_VERSION already matches; skipping publish"
             exit 0
@@ -563,6 +594,6 @@ jobs:
             unzip -q existing_release/matterviz.vsix -d existing_release/published_contents
             diff --recursive --brief \
               existing_release/local_contents existing_release/published_contents || {
-                echo "::error::$tag already has a different matterviz.vsix"; exit 1; }
+                echo "::error::$tag already has a different matterviz.vsix. If an earlier run of this release uploaded it, recover with Re-run failed jobs on that run (see the header)"; exit 1; }
           fi
           echo "::notice::$tag and its VSIX already exist with the expected content"

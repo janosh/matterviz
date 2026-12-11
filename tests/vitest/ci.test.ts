@@ -313,6 +313,7 @@ const { jobs: release_jobs } = load(readFileSync(`.github/workflows/publish.yml`
     {
       if?: string
       needs?: string | string[]
+      environment?: string
       steps: { run?: string; env?: { PASSED: string } }[]
     }
   >
@@ -342,6 +343,15 @@ test(`release builds overlap CI while every publisher waits for CI and all artif
     expect([`success`, `failure`, `skipped`].map(if_gate), name).toEqual([true, false, false])
   }
   expect(new Set(release_jobs.finalize.needs)).toEqual(new Set([`prepare`, ...publishers]))
+  // only PyPI's token is minted in an environment, whose rules say which refs may publish
+  expect(publishers.map((name) => release_jobs[name].environment)).toEqual(
+    publishers.map((name) => (name === `publish_pypi` ? `pypi` : undefined)),
+  )
+  // the wheel is imported from a clean install before it is uploaded as an artifact
+  const python_steps = release_jobs.package_python.steps.map((step) => step.run ?? ``)
+  expect(
+    python_steps.some((run) => /uv run --isolated --no-project .*--with "\$wheel"/.test(run)),
+  ).toBe(true)
 
   // CI counts as passed when it ran here, or ci_status reused a passing run and skipped it
   const expression = gate.steps[0].env?.PASSED.slice(3, -2) ?? ``
