@@ -3,8 +3,7 @@
 Python-side tests can't see what only fails in the browser (a bundle rejecting a
 payload, a blank canvas, an SVG export missing its size), so each widget type gets
 one realistic instance that must render, paint and export. Runs against the bundle
-matterviz pins (matterviz main's docs-site build while that is "main") unless
-MATTERVIZ_ANYWIDGET_DIR points at a local build.
+built from this checkout (conftest's MATTERVIZ_ANYWIDGET_DIR).
 """
 
 from __future__ import annotations
@@ -12,18 +11,17 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
-import importlib.util
+import io
 import os
 import re
 import threading
-import urllib.error
-import urllib.request
 import xml.etree.ElementTree as ET
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
+from PIL import Image
 
 import matterviz as mv
 import matterviz.widgets._headless as headless
@@ -66,22 +64,22 @@ from matterviz.widgets import (
     WulffShapeWidget,
     XrdWidget,
 )
-from matterviz.widgets.base import MATTERVIZ_ANYWIDGET_VERSION, _cdn_url
-from tests.conftest import FCC_SITES, cubic_structure, rocksalt
+from tests.conftest import (
+    _BLANK_FRACTION_JS,
+    FCC_SITES,
+    cubic_structure,
+    render_report,
+    rocksalt,
+)
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine
-
-    from playwright.async_api import Page
+    from collections.abc import Callable, Iterator
 
     from matterviz.widgets.base import MatterVizWidget
 
 TIMEOUT = 60  # seconds per render, generous for slow CI runners
 SVG_NS = "{http://www.w3.org/2000/svg}"
-pytestmark = pytest.mark.skipif(
-    importlib.util.find_spec("playwright") is None, reason="needs playwright"
-)
 
 
 NACL = rocksalt(5.6)
@@ -214,7 +212,7 @@ WIDGET_CASES: dict[
         ),
         True,
     ),
-    BarPlotWidget: (lambda _: mv.elements_hist(["Fe2O3", "NaCl", "LiFePO4"]), True),
+    BarPlotWidget: (lambda _: mv.elements_hist({"O": 7, "Fe": 3, "Na": 1}), True),
     BinnedScatterPlotWidget: (
         lambda _: BinnedScatterPlotWidget(series=[{"x": XS, "y": YS}]),
         True,
@@ -266,7 +264,7 @@ WIDGET_CASES: dict[
         True,
     ),
     PeriodicTableWidget: (
-        lambda _: mv.ptable_heatmap({"Fe": 3, "O": 7, "Na": 1, "Cl": 2}),
+        lambda _: mv.periodic_table({"Fe": 3, "O": 7, "Na": 1, "Cl": 2}),
         True,
     ),
     PhaseDiagramWidget: (
@@ -384,10 +382,21 @@ def test_widget_renders_and_exports(
     widget = factory(request)
     # by name: other tests reload widget modules, which swaps the class objects
     assert type(widget).__name__ == widget_cls.__name__
+    # a padding in the widget's style insets the figure: sized by a box that counted
+    # its padding, plots ran 2 * padding past it
+    own_style = widget.trait_values()["style"] or ""
+    widget.set_trait("style", f"{own_style}; padding: 24px")
 
-    report = widget.render_report(timeout=TIMEOUT)
-    assert report.error is None, report.error
-    assert not report.is_blank, f"{widget_cls.__name__} rendered blank: {report}"
+    report = render_report(widget, timeout=TIMEOUT)
+    assert report.error is None
+    assert report.overflow <= 2, report
+    # painted, not a blank frame or a lone "Computing..." spinner (~0.99)
+    assert report.blank_fraction < 0.98, report
+    # and inside the box its root was given, not cut off at an edge
+    assert not report.clipped, report
+    # WebGL viewers and 3D plots draw on a canvas
+    assert report.content_type != "empty"
+    assert (report.content_type == "canvas") >= (not vector), report
 
     if not vector:
         with pytest.raises(RuntimeError, match="no vector form"):
@@ -439,7 +448,7 @@ def test_spacegroups_of_structures_count_in_browser() -> None:
 
 def test_event_loops_work_around_sync_export() -> None:
     """Sync exports leave no loop behind and work inside a running loop."""
-    widget = mv.elements_hist(["Fe2O3", "NaCl"])
+    widget = mv.elements_hist({"O": 3, "Fe": 2, "Na": 1, "Cl": 1})
     assert b"<svg" in widget.to_img(fmt="svg", timeout=TIMEOUT)
     with pytest.raises(RuntimeError, match="no running event loop"):
         asyncio.get_running_loop()
@@ -464,18 +473,14 @@ def test_webgl_pdf_rasterized_past_page_width() -> None:
     assert b"/DCTDecode" not in pdf
 
 
-def _in_bundle_page[T](use: Callable[[Page], Coroutine[Any, Any, T]]) -> T:
-    """Run ``use`` on a warm page with the bundle loaded, as exports get."""
+@pytest.fixture(scope="module")
+def bundle_eval() -> Iterator[Callable[[str, Any], Any]]:
+    """``evaluate(js, arg)`` on a warm 1x page with the bundle, as exports get."""
+    run = functools.partial(headless._run_in_browser_thread, budget=3 * TIMEOUT)
     esm = ScatterPlotWidget()._resolve_esm()
-
-    async def run() -> T:
-        page = await headless._open_warm_page(esm, 1.0, TIMEOUT)
-        try:
-            return await use(page)
-        finally:
-            await page.close()
-
-    return headless._run_in_browser_thread(run(), 3 * TIMEOUT)
+    page = run(headless._open_warm_page(esm, 1.0, TIMEOUT))
+    yield lambda js, arg: run(page.evaluate(js, arg))
+    run(page.close())
 
 
 _RECT = '<rect x="20" y="30" width="10" height="5"/>'
@@ -499,24 +504,97 @@ _STYLE = "<style>@media all{#fig{width:100%;height:auto}}</style>"
     ],
 )
 def test_transparent_svg_trims_to_painted_pixels(
-    attrs: str, content: str, expected: str
+    attrs: str, content: str, expected: str, bundle_eval: Callable[[str, Any], Any]
 ) -> None:
     """Transparent SVGs trim to painted pixels, keeping their style; unmeasurable
     ones error.
     """
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" {attrs}>{content}</svg>'
-    trim = "([svg, pad]) => matterviz.trim_svg(svg, pad).catch(String)"
-    trimmed = _in_bundle_page(lambda page: page.evaluate(trim, [svg, 4]))
+    trimmed = bundle_eval("(svg) => matterviz.trim_svg(svg).catch(String)", svg)
     assert expected in trimmed
 
 
-def test_png_pixels_decoded_exactly() -> None:
-    """PNGs decode to exact RGBA, nearly transparent pixels included."""
-    rgba = np.random.default_rng(0).integers(0, 256, (30, 50, 4), dtype=np.uint8)
-    rgba[..., 3] |= 1  # premultiplying would lose most of the low-alpha colors
-    png = headless._encode_png(rgba)
-    decoded = _in_bundle_page(lambda page: headless._png_pixels(page, png))
-    np.testing.assert_array_equal(decoded, rgba)
+def _png(rgba: np.ndarray) -> str:
+    """Base64 PNG of an RGBA array, as screenshots go to the page."""
+    buffer = io.BytesIO()
+    Image.fromarray(rgba).save(buffer, "png")
+    return headless._b64(buffer.getvalue())
+
+
+@pytest.mark.parametrize(
+    ("painted", "expected"),  # (left, top, right, bottom) and (x, y, width, height)
+    [
+        ((30, 20, 50, 45), (26, 16, 28, 33)),  # the painted box plus 4 px of margin
+        ((2, 0, 99, 58), (0, 0, 100, 60)),  # which stays within the screenshot
+        ((99, 59, 100, 60), (95, 55, 5, 5)),  # one corner pixel
+        (None, None),  # nothing painted
+    ],
+)
+def test_painted_clip(
+    painted: tuple[int, int, int, int] | None,
+    expected: tuple[int, int, int, int] | None,
+    bundle_eval: Callable[[str, Any], Any],
+) -> None:
+    """painted_clip bounds a screenshot's pixels with alpha > 0 plus a margin."""
+    rgba = np.zeros((60, 100, 4), np.uint8)
+    rgba[..., :3] = 255  # colors don't count,
+    if painted:
+        left, top, right, bottom = painted
+        rgba[top:bottom, left:right, 3] = 1  # any alpha does
+    clip = bundle_eval("(png) => matterviz.painted_clip(png)", _png(rgba))
+    names = ("x", "y", "width", "height")
+    assert clip == (expected and dict(zip(names, expected, strict=True)))
+
+
+def test_blank_fraction(bundle_eval: Callable[[str, Any], Any]) -> None:
+    """render_report's blank fraction is the most common color's pixel share."""
+    rgba = np.full((8, 8, 4), 255, np.uint8)
+    rgba[:2, :3] = (1, 2, 3, 255)  # 6 of 64 pixels
+    rgba[7, 7] = (255, 255, 254, 255)  # colors one level apart differ
+    blank = bundle_eval(_BLANK_FRACTION_JS, _png(rgba))
+    assert blank == 57 / 64
+
+
+@pytest.mark.parametrize(
+    ("dpi", "root_size"),
+    [(72, (500, 350)), (100, (500, 350)), (150, (500, 350)), (72, (1300, 900))],
+)
+def test_transparent_export_trims_to_painted_pixels(
+    dpi: int, root_size: tuple[int, int]
+) -> None:
+    """Transparent PNGs keep exactly the margin around their painted pixels at
+    whole and fractional device scales and past the 1024x768 page, with gray theme
+    text on no backdrop; the SVG trims to the same box.
+    """
+    root_width, root_height = root_size
+    widget = ScatterPlotWidget(series=[{"x": [0, 1, 2], "y": [0, 1, 4]}])
+    export = functools.partial(
+        widget.to_img,
+        width=root_width,
+        height=root_height,
+        timeout=TIMEOUT,
+        transparent=True,
+    )
+    png = export(dpi=dpi)
+    rgba = np.asarray(Image.open(io.BytesIO(png)))
+    height, width, n_channels = rgba.shape
+    assert n_channels == 4
+    assert root_width * dpi / 72 - 100 < width < root_width * dpi / 72  # trimmed
+    assert root_height * dpi / 72 - 100 < height < root_height * dpi / 72
+    rows, cols = np.nonzero(rgba[..., 3])
+    margins = (rows.min(), cols.min(), height - 1 - rows.max(), width - 1 - cols.max())
+    assert margins == (round(4 * dpi / 72),) * 4
+    opaque = rgba[rgba[..., 3] == 255][:, :3]
+    assert (opaque == 128).all(axis=1).any()  # theme text and axes in mid gray,
+    assert not (opaque < 100).all(axis=1).any()  # not the light theme's dark gray
+    if dpi == 72:  # one SVG unit per pixel
+        markup = export(fmt="svg").decode()
+        root = re.search(r"<svg[^>]*>", markup)
+        assert root is not None
+        attrs = dict(re.findall(r' ([\w-]+)="([^"]*)"', root.group()))
+        assert attrs["fill"] == "rgb(128, 128, 128)"
+        assert (float(attrs["width"]), float(attrs["height"])) == (width, height)
+        assert attrs["viewBox"].split()[2:] == [attrs["width"], attrs["height"]]
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):
@@ -545,22 +623,13 @@ def test_split_bundle_loads_only_its_widget_chunks(
     from playwright.sync_api import sync_playwright
 
     widget = WIDGET_CASES[widget_cls][0](request)
+    build_dir = os.environ["MATTERVIZ_ANYWIDGET_DIR"]
+    handler = functools.partial(_QuietHandler, directory=build_dir)
     with contextlib.ExitStack() as stack:
-        if build_dir := os.environ.get("MATTERVIZ_ANYWIDGET_DIR"):
-            handler = functools.partial(_QuietHandler, directory=build_dir)
-            server = stack.enter_context(_ChunkServer(("127.0.0.1", 0), handler))
-            threading.Thread(target=server.serve_forever, daemon=True).start()
-            stack.callback(server.shutdown)
-            origin = f"http://127.0.0.1:{server.server_port}"
-        else:  # the pinned remote split build (CI has no local one)
-            esm_url = _cdn_url(MATTERVIZ_ANYWIDGET_VERSION, "split/matterviz.js")
-            origin = esm_url.removesuffix("/split/matterviz.js")
-            try:
-                urllib.request.urlopen(esm_url, timeout=10).close()  # ruff: ignore[suspicious-url-open-usage]
-            except urllib.error.HTTPError:  # reachable but missing: a real failure
-                raise
-            except OSError as exc:
-                pytest.skip(f"split bundle unreachable (offline?): {exc}")
+        server = stack.enter_context(_ChunkServer(("127.0.0.1", 0), handler))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        stack.callback(server.shutdown)
+        origin = f"http://127.0.0.1:{server.server_port}"
         html = widget.to_html(esm_url=f"{origin}/split/matterviz.js")
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()

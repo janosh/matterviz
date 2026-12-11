@@ -311,6 +311,14 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     },
   }
 
+  // A grid reconciles each axis across panels, which would undo the sharing. Checked as the
+  // props arrive, not when the measured chart first reads its ranges
+  $effect.pre(() => {
+    if (opts.shared_xy_range?.() && opts.facet_layout()) {
+      throw new Error(`shared_xy_range is not supported in facet grids`)
+    }
+  })
+
   // Re-derive y2 as soon as the mode toggles, before the range effect reads `current`
   let prev_sync_mode = `none`
   $effect.pre(() => {
@@ -338,8 +346,6 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     const { auto, has_data } = synced_auto
     const sources = opts.range_sources?.() ?? opts.axes()
     if (!opts.shared_xy_range?.()) return { auto, has_data, sources }
-    // a grid reconciles each axis across panels, which would undo the sharing
-    if (opts.facet_layout()) throw new Error(`shared_xy_range is not supported in facet grids`)
     const shared = shared_xy_range(sources, auto, has_data)
     const backed = has_data.x !== false || has_data.y !== false
     return {

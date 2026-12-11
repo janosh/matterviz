@@ -8,15 +8,10 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import traitlets as tl
 
+from matterviz.formula import ELEMENTS
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import materialize_iterator, normalize_plot_json
-from matterviz.widgets._schema_traits import PeriodicTableTraits
-from matterviz.widgets._traits import (
-    color_bar_trait,
-    color_scale_trait,
-    optional_trait,
-    validator,
-)
-from matterviz.widgets.base import MatterVizWidget
+from matterviz.widgets._traits import optional_trait, validator
 
 
 if TYPE_CHECKING:
@@ -58,18 +53,6 @@ def float_array(values: Any, label: str) -> np.ndarray[Any, np.dtype[np.float64]
     return arr
 
 
-def nullable_floats(values: Any, label: str) -> list[float | None]:
-    """1D numeric array as a JSON list with NaN/±inf as None (matterviz skips nulls).
-
-    Raises:
-        ValueError: If values isn't a 1D numeric array.
-    """
-    arr = float_array(values, label)
-    out = arr.astype(object)
-    out[~np.isfinite(arr)] = None
-    return out.tolist()
-
-
 def _missing_to_none(value: Any) -> Any:
     """Value with NaN, ±inf and pandas NA as None at any depth (also in numpy arrays
     and generators), which matterviz draws as missing tiles, segments or points.
@@ -90,7 +73,27 @@ def _missing_to_none(value: Any) -> Any:
     return value
 
 
-class PeriodicTableWidget(PeriodicTableTraits, MatterVizWidget):
+def _element_keyed(value: Any, name: str) -> Any:
+    """``_missing_to_none`` of a value, raising for mapping keys that are no element
+    symbol (the table would draw nothing for them).
+    """
+    value = _missing_to_none(value)
+    if isinstance(value, Mapping) and (unknown := sorted(set(value) - set(ELEMENTS))):
+        raise tl.TraitError(f"{name}: keys {unknown} are not element symbols")
+    return value
+
+
+def _series_dict(values: Any) -> dict[Any, Any]:
+    """A pandas Series of per-element values as a dict, whose repeated element
+    labels would keep only the last value.
+    """
+    from matterviz.utils import check_unique_labels  # imports pandas
+
+    check_unique_labels(values, "heatmap_values index")
+    return values.to_dict()
+
+
+class PeriodicTableWidget(schema.PeriodicTableWidget):
     """MatterViz widget for interactive periodic table visualizations.
 
     Supports element heatmaps (scalar or 2-4 split values per tile), custom color
@@ -118,11 +121,7 @@ class PeriodicTableWidget(PeriodicTableTraits, MatterVizWidget):
         ... )
     """
 
-    _unread_base_traits = frozenset({"show_controls"})
-
     heatmap_values = tl.Any(allow_none=True).tag(sync=True)
-    color_scale = color_scale_trait()
-    color_bar = color_bar_trait()
     # Highlighted element symbols. None (default): tile clicks pin their tooltip and
     # inset plot. A list (link_selection sets one): clicks toggle elements in it
     active_elements = optional_trait(tl.List, trait=tl.Unicode())
@@ -153,7 +152,7 @@ class PeriodicTableWidget(PeriodicTableTraits, MatterVizWidget):
         table checks their shape and tile_plot_config, showing any error in place.
         """
         return normalize_plot_json(
-            _missing_to_none(proposal["value"]), "PeriodicTable.tile_plots"
+            _element_keyed(proposal["value"], "tile_plots"), "PeriodicTable.tile_plots"
         )
 
     @validator("heatmap_values")
@@ -166,9 +165,9 @@ class PeriodicTableWidget(PeriodicTableTraits, MatterVizWidget):
 
         value = proposal["value"]
         if isinstance(value, pd.Series):
-            value = value.to_dict()
+            value = _series_dict(value)
         return normalize_plot_json(
-            _missing_to_none(value), "PeriodicTable.heatmap_values"
+            _element_keyed(value, "heatmap_values"), "PeriodicTable.heatmap_values"
         )
 
     def __init__(
@@ -192,5 +191,5 @@ class PeriodicTableWidget(PeriodicTableTraits, MatterVizWidget):
             "style", "width: 100%; max-width: 900px; aspect-ratio: 18/10;"
         )
         if isinstance(heatmap_values, pd.Series):  # traitlets compares the raw init
-            heatmap_values = heatmap_values.to_dict()  # value: Series == dict warns
+            heatmap_values = _series_dict(heatmap_values)  # value: Series == dict warns
         super().__init__(heatmap_values=heatmap_values, **kwargs)

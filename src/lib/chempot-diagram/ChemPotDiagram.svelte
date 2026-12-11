@@ -6,12 +6,13 @@
   import { entry_elements, get_ternary_combinations } from './compute.ts'
   import type { ChemPotDiagramProps, ChemPotHoverInfo } from './types.ts'
   import { CHEMPOT_DEFAULTS } from './types.ts'
+  import type { HTMLAttributes } from 'svelte/elements'
 
+  // Sized like every viewer: by the caller's style or class on the root (rest props), else
+  // --chempot-width (100%) and --chempot-height (600px)
   let {
     entries = [],
     config = {},
-    width = 600,
-    height = 600,
     temperature = $bindable(),
     hover_info = $bindable(null),
     highlighted_formula = null,
@@ -19,7 +20,8 @@
     export_formats,
     export_filename,
     on_export,
-  }: ChemPotDiagramProps = $props()
+    ...rest
+  }: ChemPotDiagramProps & HTMLAttributes<HTMLDivElement> = $props()
 
   const all_elements = $derived(entry_elements(entries))
 
@@ -36,9 +38,8 @@
       : [],
   )
   const show_grid = $derived(ternary_combos.length > 0 && ternary_combos.length <= 12)
-  // Scale down sub-diagrams in grid mode
-  const grid_width = $derived(Math.max(280, Math.round(width * 0.48)))
-  const grid_height = $derived(Math.max(240, Math.round(height * 0.48)))
+  // one diagram fills the root; a grid of projections is as tall as its panes
+  const projections = $derived(n_display > 3 && show_grid)
 
   // Per-pane hovers so only the hovered pane shows a tooltip; the grid's hover (latest pane's,
   // else one still pinned) highlights in all. Keyed by projections, so removed panes reset.
@@ -55,9 +56,9 @@
   }
 </script>
 
-<div>
+<div {...rest} class={[`chempot-diagram`, { projections }, rest.class]}>
   {#if n_display < 2}
-    <div class="chempot-error" role="status" style="width: {width}px; height: {height}px">
+    <div class="chempot-error" role="status">
       <h3>Unsupported Chemical System</h3>
       <p>
         Chemical potential diagrams require at least 2 elements. Found {plural(
@@ -67,13 +68,11 @@
         {display_elements.join(`, `) || `none`}
       </p>
     </div>
-  {:else if n_display <= 3 || !show_grid}
+  {:else if !projections}
     {@const Diagram = n_display === 2 ? ChemPotDiagram2D : ChemPotDiagram3D}
     <Diagram
       {entries}
       {config}
-      {width}
-      {height}
       {highlighted_formula}
       {tooltip}
       {export_formats}
@@ -100,13 +99,11 @@
     <div class="projection-grid">
       {#each ternary_combos as combo, pane_idx (combo.join(`|`))}
         {@const projection = combo.join(`-`)}
-        <div style="min-width: 0">
+        <div class="projection">
           <h4 class="projection-label">{projection} projection</h4>
           <ChemPotDiagram3D
             {entries}
             config={{ ...config, elements: combo }}
-            width={grid_width}
-            height={grid_height}
             highlighted_formula={grid_hover?.formula ?? highlighted_formula}
             {tooltip}
             {export_formats}
@@ -124,6 +121,25 @@
 </div>
 
 <style>
+  .chempot-diagram {
+    width: var(--chempot-width, 100%);
+    height: var(--chempot-height, 600px);
+    /* its one diagram fills it */
+    > :global(*) {
+      --chempot-width: 100%;
+      --chempot-height: 100%;
+    }
+  }
+  /* as tall as its panes; in a box the caller sized, they scroll */
+  .chempot-diagram.projections {
+    height: var(--chempot-height, auto);
+    overflow: auto;
+  }
+  .projection {
+    min-width: 0;
+    --chempot-width: 100%;
+    --chempot-height: var(--chempot-pane-height, 290px);
+  }
   .projection-info {
     margin: 0 0 0.5em;
     font-size: 0.9em;
@@ -151,6 +167,7 @@
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
+    height: 100%;
     padding: 2em;
     text-align: center;
     color: var(--text-color, #666);

@@ -30,19 +30,17 @@ Repo = "https://github.com/janosh/matterviz"
 Issues = "https://github.com/janosh/matterviz/issues"
 
 [project.optional-dependencies]
-# dimensionality reduction for cluster_compositions (UMAP also needs umap-learn)
-clustering = ["scikit-learn>=1.5"]
-# static image export (to_img, to_svg, to_pdf)
+# static image export (to_img, export_widgets)
 export = ["playwright>=1.50"]
 test = [
   "ase>=3.24",
-  "matterviz[clustering,export]",
+  "marimo>=0.26", # runs examples/marimo_demo.py in test_examples
+  "matterviz[export]",
   "phonopy>=2.30",
   "pymatgen>=2025.1.9",
   "pytest>=8.3",
-  "pytest-cov>=6",
+  "scikit-learn>=1.5", # reference classification curves in test_classify
   "scipy>=1.14", # reference normal quantiles in test_uncertainty
-  "umap-learn>=0.5.7",
 ]
 
 [build-system]
@@ -52,9 +50,12 @@ build-backend = "uv_build"
 [tool.uv.build-backend]
 module-root = "" # flat layout: the package sits next to pyproject.toml
 source-exclude = [".DS_Store"]
+# regenerates _schema_traits.py from a checkout's bundle build, which no install has
+wheel-exclude = ["matterviz/widgets/_generate.py"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["matterviz", "tests"]
+addopts = "--doctest-modules"
 
 [tool.ruff]
 required-version = ">=0.17.6" # rule names as selectors and in ruff: ignore[...] comments
@@ -119,21 +120,13 @@ docstring-code-format = true
   "suspicious-xml-etree-import", # tests parse exported SVGs
   "unused-async", # callbacks the event-loop APIs under test require to be async
 ]
-"examples/*" = [
-  "commented-out-code", # commented-out alternative datasets and settings to toggle
-  "hardcoded-temp-file", # demo outputs written to /tmp
-  "implicit-namespace-package", # standalone scripts, not a package
-  "module-import-not-at-top-of-file", # notebook-style scripts import per cell
-  "print", # scripts report progress and results
-  "suspicious-url-open-usage", # demos download sample data from fixed URLs
-  "useless-expression", # a bare expression displays a widget in notebook cells
-]
+"examples/*" = ["useless-expression"] # a bare expression displays a widget in a cell
 
 [tool.ty.rules]
 # ignores for optional deps (marimo, IPython) are only used in envs without them
 unused-ignore-comment = "ignore"
 
 [[tool.ty.overrides]]
-# examples import heavy optional deps (torch, mp_api, marimo, ...) outside any extra
+# marimo_demo.py imports marimo, which is in no extra
 include = ["examples/**"]
-rules = { import-not-found = "ignore", unsupported-operator = "ignore" }
+rules = { import-not-found = "ignore" }

@@ -4,7 +4,7 @@
 >
   import { value_key } from 'svelte-widgets/utils'
   import { is_finite_number } from '#lib/utils.ts'
-  import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
+  import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import type { ExportSources } from 'svelte-widgets/export'
   import { accumulate_error_extent, error_bar_path } from '#lib/plot/core/error-bars.ts'
@@ -511,6 +511,8 @@
     let has_y2_points = false
     // drawn columns per axis, for integer_axes (error bars widen ranges, not the data)
     const columns: Record<FacetAxis, ArrayLike<number>[]> = { x: [], x2: [], y: [], y2: [] }
+    // each visible series' drawn y, which its error bands widen below
+    const drawn_y = new Map<unknown, ArrayLike<number>>()
 
     for (const srs of assigned_series) {
       if (!srs || srs.visible === false) continue
@@ -526,12 +528,20 @@
         columns[series_y_axis].push(drawn.y)
         // Error bars must fit in the axis range or caps get clipped (underlays have none)
         if (layer === srs) {
+          drawn_y.set(srs, drawn.y)
           accumulate_error_extent(x_extent, drawn.x, srs.x_error)
           accumulate_error_extent(y_extent, drawn.y, srs.y_error)
         }
         has_x2_points ||= x_ax === `x2` && drawn.n_drawn > 0
         has_y2_points ||= series_y_axis === `y2` && drawn.n_drawn > 0
       }
+    }
+    // Error bands must fit as error bars do: each widens the y axis of its (visible) series
+    for (const band of error_bands) {
+      const srs = resolve_series_ref(band.series, assigned_series)
+      const series_y = drawn_y.get(srs)
+      if (!srs || !series_y) continue
+      accumulate_error_extent(extents[srs.y_axis === `y2` ? `y2` : `y`], series_y, band.error)
     }
     // Axes whose drawn data are all integers (indices, epochs, counts) tick by whole units
     const integer_axes = Object.fromEntries(
@@ -1874,7 +1884,12 @@
     key: ({ series_idx, point_idx }) => `${series_idx}:${point_idx}`,
     enabled: () => pin_free,
   })
-  const tip_point = $derived(pin.shown(hovered ? tooltip_point : null))
+  // A host names a point by (series_idx, point_idx): the tooltip shows the plotted point's own
+  // label and metadata, which a tooltip_point set from outside need not carry
+  const tip_point = $derived.by(() => {
+    const shown = pin.shown(hovered ? tooltip_point : null)
+    return shown && (plotted_point(shown) ?? shown)
+  })
   let handler_props = $derived(tip_point ? construct_handler_props(tip_point) : null)
   const canvas_points_clickable = $derived(use_canvas_markers && points_interactive)
 
@@ -2431,6 +2446,7 @@
               )}
             />
           {/if}
+          <TooltipMetadata metadata={handler_props.metadata} />
         {/if}
       </PlotTooltip>
     {/if}

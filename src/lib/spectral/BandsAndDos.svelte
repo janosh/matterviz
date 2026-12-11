@@ -171,8 +171,9 @@ this pane exports them all as one figure, and their data as given. -->
   class={[`bands-and-dos mv-panels`, layout, rest.class]}
   style:--side-dos-width="{SIDE_DOS_WIDTH}px"
   style:--linked-tick-font-size={sync.tick_font_size}
-  bind:clientWidth={client_width}
-  bind:clientHeight={client_height}
+  bind:contentRect={
+    null, (box: DOMRectReadOnly) => ({ width: client_width, height: client_height } = box)
+  }
   bind:this={wrapper}
 >
   {@render children?.({

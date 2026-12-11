@@ -89,12 +89,12 @@ describe(`HeatmapMatrix rendering`, () => {
     const { x: first_x, y: first_y } = cells[0].dataset
     const { x: last_x, y: last_y } = cells[8].dataset
     expect([first_x, first_y, last_x, last_y]).toEqual([`0`, `0`, `2`, `2`])
-    const container = doc_query(`.grid`)
-    // the root holds the column count: it caps the width at --heatmap-max-tile per column
-    expect(doc_query(`.heatmap`).style.getPropertyValue(`--n-cols`)).toBe(`3`)
-    expect(container.style.getPropertyValue(`--n-rows`)).toBe(`3`)
-    expect(container.classList.contains(`my-matrix`)).toBe(true)
-    expect(container.style.gap).toBe(`2px`)
+    // the root holds the track counts, which size it and the tiles, and the host's attributes
+    const root = doc_query(`.heatmap`)
+    expect(root.style.getPropertyValue(`--n-cols`)).toBe(`3`)
+    expect(root.style.getPropertyValue(`--n-rows`)).toBe(`3`)
+    expect(root.classList.contains(`my-matrix`)).toBe(true)
+    expect(doc_query(`.grid`).style.gap).toBe(`2px`)
   })
 
   test.each([false, true])(`show_x_labels=%s with the other axis hidden`, (show_x_labels) => {
@@ -507,10 +507,10 @@ describe(`hide_empty`, () => {
       const cells = get_data_cells()
       expect(cells).toHaveLength(hide_empty ? 4 : 9)
       if (hide_empty === `gaps`) {
-        const grid = doc_query(`.grid`)
         // a track per item plus the summary track (summaries sat in the 0-width label track)
-        expect(doc_query(`.heatmap`).style.getPropertyValue(`--n-cols`)).toBe(`4`)
-        expect(grid.style.getPropertyValue(`--n-rows`)).toBe(`4`)
+        const root_style = doc_query(`.heatmap`).style
+        expect(root_style.getPropertyValue(`--n-cols`)).toBe(`4`)
+        expect(root_style.getPropertyValue(`--n-rows`)).toBe(`4`)
         expect(doc_query(`.summary-row`).style.gridColumn).toBe(`5`)
         // Gaps retain the ordered A/X and C/Z tracks despite missing B/Y.
         expect(cell_track(cells[0])).toEqual([2, 2])
@@ -554,7 +554,7 @@ describe(`axis label placement`, () => {
         expect(near_edges).toEqual([true, false, true, false])
         expect(far_edges).toEqual([false, true, false, true])
       }
-      expect(doc_query(`.grid`).style.getPropertyValue(`--extra-bottom-x`)).toBe(`1`)
+      expect(doc_query(`.heatmap`).style.getPropertyValue(`--extra-bottom-x`)).toBe(`1`)
       if (summaries) {
         expect(doc_query(`.summary-col`).style.gridRow).toBe(`6`)
         expect(doc_query(`.summary-row`).style.gridColumn).toBe(`6`)
@@ -856,6 +856,8 @@ describe(`milestone feature props`, () => {
     ]) {
       expect(document.querySelector(sel) !== null, sel).toBe(shown)
     }
+    // without a bar the root reserves no column for one, which pushed the matrix off-center
+    expect(doc_query(`.heatmap`).classList.contains(`color-bar-right`)).toBe(shown)
   })
 
   // flat controls_* props like the charts': toggle props, pane props and extra pane content
@@ -1007,7 +1009,7 @@ describe(`virtualization`, () => {
     mount_matrix({ x: items, y: items, values, virtual, search_query })
     expect(query_all(`.cell[data-x]`)).toHaveLength(n_cells)
     // a windowing grid caps its height (CSS class `virtual`), else a tall one renders every row
-    expect(query_all(`.grid.virtual`)).toHaveLength(n_cells < n_items ** 2 ? 1 : 0)
+    expect(query_all(`.matrix-area.virtual`)).toHaveLength(n_cells < n_items ** 2 ? 1 : 0)
   })
 
   test.each([`auto`, `robust`] as const)(

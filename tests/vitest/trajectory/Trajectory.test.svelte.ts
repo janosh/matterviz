@@ -48,6 +48,7 @@ import {
   expect_axis_titles_placed,
   settle,
   clip_rect,
+  flush_layout,
 } from '../setup.ts'
 import { make_rock_salt, with_random_displacements } from '../structure-id/lattices.ts'
 import { make_run as make_shared_run, make_trajectory_frame } from '../test-fixtures.ts'
@@ -109,7 +110,7 @@ const mount_trajectory = (props: Props): HTMLElement => {
   const target = document.createElement(`div`)
   document.body.append(target)
   mounted.push(mount(Trajectory, { target, props }))
-  flushSync()
+  flush_layout()
   return target
 }
 const mount_ticked = async (props: Props): Promise<HTMLElement> => {

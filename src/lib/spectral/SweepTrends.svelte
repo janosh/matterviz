@@ -65,7 +65,7 @@
       })),
     ),
   )
-  const series = $derived<DataSeries<PointMeta>[]>(
+  const series = $derived<DataSeries[]>(
     points.map(({ entry, line, line_idx, points: line_points }, series_idx) => {
       const { id, label = id } = entry
       // the series' colour, for the hollow rings of points still loading
@@ -103,7 +103,6 @@
         x: line_points.map(({ frame }) => frame.value),
         y: line_points.map(({ value }) => value),
         markers: `line+points`,
-        metadata: line_points.map(({ idx }) => ({ series_id: id, frame_idx: idx })),
         point_style,
         ...(line_idx > 0 && { line_style: { dash: `6 4` } }),
         ...(ranged && {
@@ -172,10 +171,11 @@
     y_axis={{ label: with_unit(spec.label, spec.unit), ...rest.y_axis }}
     current_x_value={selected_value}
     on_point_click={chain_callbacks((event) => {
-      const meta = event.point.metadata
-      if (meta && typeof meta.series_id === `string` && typeof meta.frame_idx === `number`) {
-        on_frame_select(meta.series_id, meta.frame_idx)
-      }
+      // the plotted series are `points` in order; a line skips frames without a value, so
+      // its point index is not the frame index
+      const line = points.at(event.point.series_idx)
+      const frame = line?.points.at(event.point.point_idx)
+      if (line && frame) on_frame_select(line.entry.id, frame.idx)
     }, rest.on_point_click)}
   >
     {#snippet header_controls(dims)}

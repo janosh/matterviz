@@ -4,14 +4,12 @@ from __future__ import annotations
 
 import traitlets as tl
 
-from matterviz.widgets._schema_traits import BinnedScatterPlotTraits
-from matterviz.widgets._traits import color_bar_trait, optional_trait
-from matterviz.widgets.base import MatterVizWidget, SeriesPlotMixin
+from matterviz.widgets import _schema_traits as schema
+from matterviz.widgets._traits import optional_trait
+from matterviz.widgets.base import SeriesPlotMixin
 
 
-class BinnedScatterPlotWidget(
-    SeriesPlotMixin, BinnedScatterPlotTraits, MatterVizWidget
-):
+class BinnedScatterPlotWidget(SeriesPlotMixin, schema.BinnedScatterPlotWidget):
     """MatterViz ``BinnedScatterPlot``: bins points into a screen-space density map
     and switches to individual points when zoomed in far enough.
 
@@ -30,6 +28,3 @@ class BinnedScatterPlotWidget(
     """
 
     selected_point_id = optional_trait(tl.Union, trait_types=[tl.Unicode(), tl.Int()])
-    color_bar = color_bar_trait()
-
-    _positional_traits = ("series",)

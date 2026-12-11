@@ -4,16 +4,15 @@ from __future__ import annotations
 
 import traitlets as tl
 
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import (
     normalize_convex_hull_entries,
     normalize_plot_json,
 )
-from matterviz.widgets._schema_traits import ChemPotDiagramTraits
-from matterviz.widgets._traits import normalized_trait, optional_trait
-from matterviz.widgets.base import MatterVizWidget
+from matterviz.widgets._traits import normalized_trait
 
 
-class ChemPotDiagramWidget(ChemPotDiagramTraits, MatterVizWidget):
+class ChemPotDiagramWidget(schema.ChemPotDiagramWidget):
     """MatterViz widget for chemical potential diagrams.
 
     Visualizes thermodynamic stability regions in chemical potential space
@@ -28,8 +27,6 @@ class ChemPotDiagramWidget(ChemPotDiagramTraits, MatterVizWidget):
         ... )
     """
 
-    _unread_base_traits = frozenset({"show_controls"})
-
     # the convex hull's entries (dicts, pymatgen entries or a PhaseDiagram), numpy
     # to lists
     entries = normalized_trait(
@@ -38,7 +35,3 @@ class ChemPotDiagramWidget(ChemPotDiagramTraits, MatterVizWidget):
         ),
         tl.List(),
     )
-    width = optional_trait(tl.Int, min=1)
-    height = optional_trait(tl.Int, min=1)
-
-    _positional_traits = ("entries",)

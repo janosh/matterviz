@@ -301,13 +301,35 @@ describe(`ScatterPlot`, () => {
   // No pointer event updates or clears the tooltip when the host swaps data or hides a series,
   // so the plot itself must tell on_point_hover once the point is gone
   test(`tooltip follows its point through data changes and closes when it is gone`, async () => {
+    // what the default tooltip lists of it: not the label for screen readers, nested values,
+    // empty strings or non-finite numbers. Integers print whole (rounded, ids would collide)
+    const listed_metadata = {
+      formula: `Fe2O3`,
+      threshold: 0.123456,
+      n_sites: 123456,
+      stable: true,
+      note: ``,
+      gap: NaN,
+    }
     const on_point_hover = vi.fn()
     const state = $state<{
       series: DataSeries[]
       hidden_series: (string | number)[]
       tooltip_point: ComponentProps<typeof ScatterPlot>[`tooltip_point`]
     }>({
-      series: [{ x: [0, 1, 2], y: [0, 1, 2], color_values: [1, NaN, 3], id: `a` }],
+      series: [
+        {
+          x: [0, 1, 2],
+          y: [0, 1, 2],
+          color_values: [1, NaN, 3],
+          id: `a`,
+          metadata: [
+            {},
+            {},
+            { ...listed_metadata, aria_label: `third`, nested: { depth: 1 } },
+          ],
+        },
+      ],
       hidden_series: [],
       tooltip_point: null,
     })
@@ -320,6 +342,7 @@ describe(`ScatterPlot`, () => {
     const tooltip_text = () =>
       plot.querySelector(`.plot-tooltip`)?.textContent?.replaceAll(/\s+/g, ` `).trim()
     const hover_point = (point_idx: number) => {
+      // as a host sets it: named by series and point index, without the point's metadata
       const { x, y, color_values } = state.series[0]
       const [x_val, y_val] = [x[point_idx], y[point_idx]]
       const color_value = color_values?.[point_idx]
@@ -327,7 +350,9 @@ describe(`ScatterPlot`, () => {
       flushSync()
     }
     hover_point(2)
-    expect(tooltip_text()).toContain(`x: 2 y: 2 Color: 3`)
+    expect(tooltip_text()).toContain(
+      `x: 2 y: 2 Color: 3 formula: Fe2O3threshold: 0.1235n_sites: 123456stable: true`,
+    )
     // a NaN color value falls back to the series color, so there is no color to report
     hover_point(1)
     expect(tooltip_text()).toContain(`x: 1 y: 1`)
@@ -481,8 +506,12 @@ describe(`ScatterPlot`, () => {
     ].map((match) => Number(match.groups?.y))
     const marker_y = marker_position(plot, 0).y
     expect(band_ys.length).toBeGreaterThan(0)
-    expect(Math.min(...band_ys)).toBeGreaterThan(marker_y - 50)
-    expect(Math.max(...band_ys)).toBeLessThan(marker_y + 50)
+    // on y2, whose range the band widens: it brackets the marker inside the plot area (on y
+    // it would lie thousands of px off it)
+    expect(Math.min(...band_ys)).toBeLessThan(marker_y)
+    expect(Math.max(...band_ys)).toBeGreaterThan(marker_y)
+    expect(Math.min(...band_ys)).toBeGreaterThanOrEqual(0)
+    expect(Math.max(...band_ys)).toBeLessThanOrEqual(plot.clientHeight)
     // the hidden band's legend entry stays, greyed out
     const band_item = [...plot.querySelectorAll(`.legend-item`)].find((item) =>
       item.textContent?.includes(`A band`),
@@ -991,6 +1020,22 @@ describe(`ScatterPlot`, () => {
       expect(Math.max(...y_values) - Math.min(...y_values)).toBeGreaterThan(1)
     })
 
+    // A band is drawn past its series' values as bars are, so the auto range must reach it:
+    // y stays at 5, and only the +/-100 band puts 100 on the axis
+    test.each([
+      [`shown`, true, true],
+      [`hidden`, false, false],
+    ])(`the axis reaches a %s series' error band: %s`, async (_desc, visible, reaches) => {
+      const plot = await mount_sized_scatter_plot({
+        series: [
+          { x: [1, 2], y: [5, 5], markers: `line`, visible },
+          { x: [1, 2], y: [4, 6], markers: `line` },
+        ],
+        error_bands: [{ series: { type: `series`, series_idx: 0 }, error: 100 }],
+      })
+      expect(plot.querySelector(`.y-axis`)?.textContent?.includes(`100`)).toBe(reaches)
+    })
+
     // Ends at nice tick values used to become the exact auto range, putting the outer
     // markers and their caps on the frame where the plot-area clip cut them in half
     test.each([
@@ -1270,6 +1315,30 @@ describe(`ScatterPlot`, () => {
       expect(Boolean(plot.querySelector(`canvas.marker-canvas`))).toBe(canvas)
       expect(plot.querySelectorAll(`path.marker`)).toHaveLength(canvas ? 0 : n_points)
     })
+
+    // Hosts (the Python widget) send selected_point unchecked: one addressing no point of the
+    // series selects nothing. Canvas mode lifts only the selected point into SVG
+    test.each([
+      [`svg`, { series_idx: 0, point_idx: 39 }, 1],
+      [`svg`, { series_idx: 0, point_idx: 40 }, 0],
+      [`svg`, { series_idx: 0, point_idx: -1 }, 0],
+      [`svg`, { series_idx: 1, point_idx: 0 }, 0],
+      [`canvas`, { series_idx: 0, point_idx: 39 }, 1],
+      [`canvas`, { series_idx: 7, point_idx: 1e6 }, 0],
+    ] as const)(
+      `%s selected_point %o rings %i point`,
+      async (renderer, selected_point, rings) => {
+        const plot = await mount_sized_scatter_plot({
+          series: [dense],
+          marker_renderer: renderer,
+          selected_point,
+        })
+        expect(plot.querySelectorAll(`circle.effect-ring.selected`)).toHaveLength(rings)
+        expect(plot.querySelectorAll(`path.marker`)).toHaveLength(
+          renderer === `canvas` ? rings : dense.x.length,
+        )
+      },
+    )
 
     test(`renders SVG overlays without redrawing the base canvas on hover`, async () => {
       let arcs_since_clear = 0

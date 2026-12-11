@@ -1,29 +1,45 @@
-"""Tests for matterviz.utils: package paths, element lookups and align_series."""
+"""Tests for matterviz.utils: finite checks, element lookups and align_series."""
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from matterviz.utils import PKG_DIR, ROOT, align_series
+from matterviz.formula import ELEMENTS
+from matterviz.utils import align_series, element_data, require_finite
 
 
-def test_dir_globals() -> None:
-    """PKG_DIR is the package directory inside the repo ROOT."""
-    assert os.path.isdir(PKG_DIR)
-    assert os.path.isdir(ROOT)
-    assert os.path.dirname(PKG_DIR) == ROOT
-    assert set(os.listdir(ROOT)) >= {"examples", "matterviz", "tests"}
+@pytest.mark.parametrize(
+    ("values", "n_bad"),
+    [([1, np.nan], 1), ([np.inf, -np.inf, 2.5], 2), (pd.Series([None, 1.0]), 1)],
+)
+def test_require_finite(values: Any, n_bad: int) -> None:
+    """require_finite returns finite input as floats and counts what isn't."""
+    finite = require_finite([1, 2.5], "x")
+    assert finite.dtype == float
+    assert finite.tolist() == [1.0, 2.5]
+    match = rf"^x has {n_bad} non-finite \(NaN/inf\) of {len(values)} values"
+    with pytest.raises(ValueError, match=match):
+        require_finite(values, "x")
+
+
+def test_element_data() -> None:
+    """element_data is MatterViz's element table in Z order, indexed by symbol."""
+    assert tuple(element_data.index) == ELEMENTS
+    assert element_data.number.tolist() == list(range(1, 119))
+    assert element_data.shape[1] == 47
+    iron = element_data.loc["Fe", ["name", "atomic_mass", "electronegativity"]]
+    assert iron.tolist() == ["Iron", 55.8452, 1.83]
+    assert np.isnan(element_data.electronegativity["He"])  # JSON null
 
 
 def test_align_series() -> None:
-    """Series pair by index label (inner join, first Series' order), else pass."""
+    """Series pair by index label (in the first Series' order), else pass."""
     xs = pd.Series([1.0, 2.0, 3.0], index=list("abc"), name="x")
-    ys = pd.Series([30.0, 10.0, 20.0, 99.0], index=list("cabz"), name="y")
+    ys = pd.Series([30.0, 10.0, 20.0], index=list("cab"), name="y")
     x_al, y_al = align_series(xs, ys)
     np.testing.assert_array_equal(x_al, [1, 2, 3])
     np.testing.assert_array_equal(y_al, [10, 20, 30])  # pairs (1,10) (2,20) (3,30)
@@ -35,15 +51,22 @@ def test_align_series() -> None:
     # equal indexes and fewer than 2 Series are no-ops, even beside plain arrays
     same = [xs, xs * 2, [7, 8, 9]]
     assert all(out is val for out, val in zip(align_series(*same), same, strict=True))
-    assert align_series(ys, [1, 2, 3, 4])[1] == [1, 2, 3, 4]
+    assert align_series(ys, [1, 2, 3])[1] == [1, 2, 3]
+    # as are equal indexes with repeated labels: only reordering needs unique ones
+    repeated = pd.concat([xs, xs])
+    assert align_series(repeated, repeated * 2)[0] is repeated
 
 
 @pytest.mark.parametrize(
     ("values", "match"),
     [
         (
-            (pd.Series([1], index=["a"]), pd.Series([2], index=["b"])),
-            "share no index labels",
+            (pd.Series([1], index=["a"]), pd.Series([2], index=["b"], name="y")),
+            "None and 'y' share 0 of their 1 and 1 index labels",
+        ),
+        (  # an inner join dropped the unshared rows without a word
+            (pd.Series([1, 2, 3], name="x"), pd.Series([1, 2, 3], [2, 3, 4], name="y")),
+            "'x' and 'y' share 1 of their 3 and 3 index labels",
         ),
         (
             (pd.Series([1, 2], index=["a", "a"]), pd.Series([2, 3], index=["a", "b"])),
@@ -63,6 +86,6 @@ def test_align_series() -> None:
     ],
 )
 def test_align_series_raises(values: tuple[Any, ...], match: str) -> None:
-    """Disjoint or duplicate indexes and plain arrays beside misaligned Series raise."""
+    """Unshared or duplicate labels and plain arrays beside misaligned Series raise."""
     with pytest.raises(ValueError, match=match):
         align_series(*values)

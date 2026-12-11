@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from matterviz.widgets._schema_traits import TreemapTraits
-from matterviz.widgets._traits import HierarchyNodeTraits
-from matterviz.widgets.base import MatterVizWidget
+from matterviz.widgets import _schema_traits as schema
+from matterviz.widgets._traits import HierarchyPlotTraits
 
 
-class TreemapWidget(HierarchyNodeTraits, TreemapTraits, MatterVizWidget):
+class TreemapWidget(HierarchyPlotTraits, schema.TreemapWidget):
     """MatterViz widget for zoomable treemap charts of hierarchical data.
 
     Data is a nested node dict (or list of root nodes) like

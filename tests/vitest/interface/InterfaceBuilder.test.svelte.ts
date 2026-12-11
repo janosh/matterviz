@@ -7,7 +7,7 @@ import { make_slab } from '#lib/slab/make-slab.ts'
 import type { Crystal } from '#lib/structure/index.ts'
 import { flushSync } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, mount_in_test, mouse } from '../setup.ts'
+import { bind_props, doc_query, flush_layout, mount_in_test, mouse } from '../setup.ts'
 import { make_crystal, fcc_cell } from '../test-fixtures.ts'
 
 const fcc_slab = (lattice_const: number, element: string, hkl: Vec3 = [1, 0, 0]) =>
@@ -50,7 +50,7 @@ describe(`InterfaceBuilder`, () => {
       ...overrides,
     })
     mount_in_test(InterfaceBuilder, bind_props({ substrate, film }, state))
-    flushSync()
+    flush_layout()
     return state
   }
   const select = () => doc_query<HTMLSelectElement>(`.interface-builder select`)

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-from typing import Any, get_args
+from typing import Any
 
 import numpy as np
 import pytest
 import traitlets as tl
+from pymatgen.core import Structure
 
-from matterviz.coordination import CnSplitMode
 from matterviz.widgets.box_plot import BoxPlotWidget
 from matterviz.widgets.coordination_bar_plot import CoordinationBarPlotWidget
 from matterviz.widgets.sankey import SankeyWidget
@@ -25,12 +25,12 @@ from tests.conftest import cubic_structure
     ],
 )
 def test_widget_type_and_defaults(widget_cls: type, widget_type: str) -> None:
-    """Widgets construct empty, defer display defaults to the frontend."""
-    widget = widget_cls()
-    assert widget.widget_type == widget_type
-    state = widget.to_dict()
-    unset = {"orientation", "show_legend", "padding", "legend"}
-    assert all(state[key] is None for key in unset & set(state))
+    """Widgets construct empty, deferring every default to the frontend."""
+    state = widget_cls().to_dict()
+    assert len(state) >= 20
+    assert {key: val for key, val in state.items() if val is not None} == {
+        "widget_type": widget_type
+    }
 
 
 def test_box_plot_series_normalized() -> None:
@@ -62,17 +62,15 @@ def test_box_plot_rejects_invalid_series(series: Any, match: str) -> None:
     assert widget.series == [{"y": [1, 2]}]
 
 
-@pytest.mark.parametrize(
-    ("trait", "valid", "invalid"),
-    # hand-written bandwidth only: test_js_prop_parity pins the generated enums
-    [("bandwidth", "scott", "auto"), ("bandwidth", 0.3, "0.3")],
-)
-def test_box_plot_enum_traits(trait: str, valid: Any, invalid: Any) -> None:
+# hand-written bandwidth only: test_js_prop_parity pins the generated enums
+@pytest.mark.parametrize(("valid", "invalid"), [("scott", "auto"), (0.3, "0.3")])
+def test_box_plot_bandwidth(valid: Any, invalid: Any) -> None:
     """The bandwidth trait takes MatterViz rule names or a number, nothing else."""
-    widget = BoxPlotWidget(**{trait: valid})
-    assert getattr(widget, trait) == valid
-    with pytest.raises(tl.TraitError, match=f"The '{trait}' trait of a BoxPlotWidget"):
-        setattr(widget, trait, invalid)
+    widget = BoxPlotWidget(bandwidth=valid)
+    assert widget.bandwidth == valid
+    with pytest.raises(tl.TraitError, match="The 'bandwidth' trait of a BoxPlotWidget"):
+        widget.bandwidth = invalid
+    assert widget.bandwidth == valid
 
 
 def test_sankey_data() -> None:
@@ -107,11 +105,11 @@ def test_coordination_structure_inputs() -> None:
     assert widget.structures == {"1": struct}
     assert widget.strategy == "explicit_only"
     assert widget.mode is None  # the component's default (grouped)
-    for split_mode in get_args(CnSplitMode):  # matterviz and MatterViz share names
+    for split_mode in ("none", "by_element", "by_structure"):
         widget.split_mode = split_mode
     with pytest.raises(tl.TraitError, match="'split_mode' trait"):
         widget.split_mode = "by_structure_and_element"
-    pmg_struct = pytest.importorskip("pymatgen.core").Structure.from_dict(struct)
+    pmg_struct = Structure.from_dict(struct)
     widget.structures = pmg_struct  # assignment converts too, keeping JSON syncable
     assert widget.structures == json.loads(json.dumps(pmg_struct.as_dict()))
     with pytest.raises(tl.TraitError, match="Expected a pymatgen Structure"):

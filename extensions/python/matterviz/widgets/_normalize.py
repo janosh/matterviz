@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     import pandas as pd
 
@@ -46,7 +46,9 @@ def with_defaults(defaults: dict[str, Any], kwargs: dict[str, Any]) -> dict[str,
 # structures (band projections, CompleteDos.pdos, phonon eigendisplacements), with
 # empty stand-ins set on a shallow copy of a pymatgen object so its as_dict() never
 # builds them. That also drops what pymatgen derives from them: atom_dos and spd_dos
-# of a CompleteDos and the structure of a projected band structure.
+# of a CompleteDos and the structure of a projected band structure. A phonon DOS
+# (it has ``frequencies``) keeps its ``pdos``: one small row per site, which
+# ``project`` plots per element or site.
 _UNREAD_ATTRS = {
     "projections": {},
     "pdos": {},
@@ -109,7 +111,7 @@ def _object_dict(obj: Any) -> dict[str, Any] | None:
 
         obj = copy.copy(obj)  # a shallow copy, the input isn't mutated
         for attr, empty in _UNREAD_ATTRS.items():
-            if attr in vars(obj):
+            if attr in vars(obj) and _is_unread(attr, vars(obj)):
                 setattr(obj, attr, empty)
         dct = obj.as_dict()
     else:
@@ -117,9 +119,16 @@ def _object_dict(obj: Any) -> dict[str, Any] | None:
     return _without_unread(dct)
 
 
+def _is_unread(key: str, fields: Mapping[str, Any]) -> bool:
+    """Whether MatterViz never draws field ``key`` of an object or dict with
+    ``fields``: ``_UNREAD_KEYS``, except the ``pdos`` of a phonon DOS.
+    """
+    return key in _UNREAD_KEYS and not (key == "pdos" and "frequencies" in fields)
+
+
 def _without_unread(dct: dict[str, Any]) -> dict[str, Any]:
-    """Copy of a dict without ``_UNREAD_KEYS``."""
-    return {key: val for key, val in dct.items() if key not in _UNREAD_KEYS}
+    """Copy of a dict without its unread fields (see ``_is_unread``)."""
+    return {key: val for key, val in dct.items() if not _is_unread(key, dct)}
 
 
 def _to_dict(obj: Any, label: str) -> dict[str, Any] | None:

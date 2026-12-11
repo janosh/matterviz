@@ -257,7 +257,7 @@
   })
 
   // Zone derived from the structure at the current order. A caller-supplied `bz_data` (e.g.
-  // pymatviz's `BrillouinZoneWidget(structure=..., bz_data=...)`) wins and is never written
+  // the Python package's `BrillouinZoneWidget(structure=..., bz_data=...)`) wins and is never written
   // back; without one the derived zone renders and follows structure/bz_order changes.
   // With the default k-path shown, it is the zone of the path's primitive cell, so every path
   // point lies on or inside it.
@@ -458,8 +458,7 @@
   aria-label="Brillouin zone viewer"
   bind:this={() => root, (node) => (wrapper = root = node)}
   data-export-backdrop
-  bind:clientWidth={width}
-  bind:clientHeight={height}
+  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   {...rest}
   onpointerenter={chain_handlers(() => (hovered = true), rest.onpointerenter)}
   onpointerleave={chain_handlers(() => (hovered = false), rest.onpointerleave)}

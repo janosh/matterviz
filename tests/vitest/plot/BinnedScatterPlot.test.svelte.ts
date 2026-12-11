@@ -86,7 +86,7 @@ const click_plot = (clientX: number, clientY: number): boolean =>
   plot_svg().dispatchEvent(new MouseEvent(`click`, { bubbles: true, clientX, clientY }))
 const hover_plot = (clientX: number, clientY: number): boolean =>
   plot_svg().dispatchEvent(new MouseEvent(`mousemove`, { bubbles: true, clientX, clientY }))
-// bind:clientWidth reads the element, so both the mocked size and its observer must update
+// the frame's size binding reads its observer, which reports the mocked size: both must update
 const resize_plot = async (next_width: number, next_height: number) => {
   await resize_element(binned_plot(), next_width, next_height)
   trigger_resize_observer(binned_plot())
@@ -986,7 +986,7 @@ describe(`BinnedScatterPlot`, () => {
       await mount_plot(
         bind_props(
           {
-            series: [{ x: [0.5], y: [0.5] }],
+            series: [{ x: [0.5], y: [0.5], metadata: [{ formula: `Fe2O3` }] }],
             ...(mode === `density` ? density_mode({ bin_px: 100 }) : point_mode()),
           },
           state,
@@ -994,7 +994,10 @@ describe(`BinnedScatterPlot`, () => {
       )
       hover_plot(420, mode === `density` ? 247 : 280)
       await tick()
-      expect(document.querySelector(`.plot-tooltip`)).not.toBeNull()
+      // a point's default tooltip lists its metadata; a bin of points has none to list
+      expect(
+        document.querySelector(`.plot-tooltip`)?.textContent?.includes(`formula: Fe2O3`),
+      ).toBe(mode === `points`)
       state.x_axis = { range: [0, 2] }
       await settle()
       expect(document.querySelector(`.plot-tooltip`)).toBeNull()

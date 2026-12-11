@@ -7,15 +7,9 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 import traitlets as tl
 
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import normalize_plot_json
-from matterviz.widgets._schema_traits import HeatmapMatrixTraits
-from matterviz.widgets._traits import (
-    JsonUnion,
-    color_bar_trait,
-    color_scale_trait,
-    normalized_trait,
-)
-from matterviz.widgets.base import MatterVizWidget
+from matterviz.widgets._traits import JsonUnion, normalized_trait
 
 
 if TYPE_CHECKING:
@@ -51,7 +45,7 @@ def _normalize_axis_items(
     return result
 
 
-class HeatmapMatrixWidget(HeatmapMatrixTraits, MatterVizWidget):
+class HeatmapMatrixWidget(schema.HeatmapMatrixWidget):
     """MatterViz widget for 2D heatmap/matrix visualizations.
 
     Supports element-vs-element matrices, confusion matrices, and general
@@ -68,8 +62,6 @@ class HeatmapMatrixWidget(HeatmapMatrixTraits, MatterVizWidget):
 
     x_items = normalized_trait(_normalize_axis_items, tl.List())
     y_items = normalized_trait(_normalize_axis_items, tl.List())
-    color_scale = color_scale_trait()
-    color_bar = color_bar_trait()
     # Values shown on purpose (the component hides them): notebook matrices are
     # mostly small (confusion, correlation), where values are the point
     show_values = JsonUnion([tl.Bool(), tl.Unicode()], default_value=True).tag(

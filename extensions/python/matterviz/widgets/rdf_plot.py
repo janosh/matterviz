@@ -6,10 +6,9 @@ from typing import Any
 
 import traitlets as tl
 
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import normalize_plot_json
-from matterviz.widgets._schema_traits import RdfPlotTraits
 from matterviz.widgets._traits import normalized_trait, validator
-from matterviz.widgets.base import MatterVizWidget
 from matterviz.widgets.coordination_bar_plot import by_label, periodic_structures
 
 
@@ -35,7 +34,7 @@ def _rdf_patterns(patterns: Any) -> Any:
     return normalized
 
 
-class RdfPlotWidget(RdfPlotTraits, MatterVizWidget):
+class RdfPlotWidget(schema.RdfPlotWidget):
     """MatterViz widget for radial distribution function (RDF) plots.
 
     One curve per element pair of each structure (``mode="element_pairs"``, only the
@@ -60,8 +59,6 @@ class RdfPlotWidget(RdfPlotTraits, MatterVizWidget):
 
     patterns = normalized_trait(_rdf_patterns, tl.Union([tl.Dict(), tl.List()]))
     structures = normalized_trait(rdf_structures)
-
-    _positional_traits = ("structures",)
 
     @validator("structures", "patterns")
     def _validate_one_source(self, proposal: tl.Bunch) -> Any:

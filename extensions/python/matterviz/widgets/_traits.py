@@ -20,21 +20,10 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-# Mirror matterviz's D3InterpolateName (src/lib/colors/scale-names.ts): the
-# d3-scale-chromatic interpolators, e.g. "interpolateViridis" (not plain "viridis")
-_D3_NAMES = (
-    "Blues", "BrBG", "BuGn", "BuPu", "Cividis", "Cool", "CubehelixDefault", "GnBu",
-    "Greens", "Greys", "Inferno", "Magma", "OrRd", "Oranges", "PRGn", "PiYG",
-    "Plasma", "PuBu", "PuBuGn", "PuOr", "PuRd", "Purples", "Rainbow", "RdBu",
-    "RdGy", "RdPu", "RdYlBu", "RdYlGn", "Reds", "Sinebow", "Spectral", "Turbo",
-    "Viridis", "Warm", "YlGn", "YlGnBu", "YlOrBr", "YlOrRd",
-)  # fmt: skip
-D3_INTERPOLATORS = tuple(f"interpolate{name}" for name in _D3_NAMES)
 # Mirror matterviz HierarchyChartState.export_sources: svelte-widgets' figure_sources
 # images plus CSV and JSON (hand-kept: ExportFormat is an open union the schema can't
 # enumerate)
 HIERARCHY_EXPORT_FORMATS = ("png", "webp", "jpeg", "svg", "csv", "json")
-CONTROLS_MODES = ("always", "hover", "never")  # svelte-widgets ControlsConfig.mode
 
 
 def trait_errors[**P, R](func: Callable[P, R], *args: P.args, **kwargs: P.kwargs) -> R:
@@ -72,69 +61,15 @@ def validator(*names: str) -> Callable[[Callable[..., Any]], Any]:
     return decorator
 
 
-# === Index traits ===
-# Two-way index traits (trajectory step, histogram series, scatter point, structure
-# sites) are checked against the data length Python knows. Python assignments out of
-# range raise; frontend updates are clamped (or dropped) instead, since they can race
-# a Python data update and a raise would leave the two sides out of sync (ipywidgets
-# echoes a value a validator changed back to the frontend). Replacing the data with
-# shorter data clamps or resets the dependent index (observers on the data traits).
-
-
-def from_frontend(widget: Any, name: str) -> bool:
-    """Whether trait ``name`` is being set by a frontend state update: ipywidgets'
-    ``set_state`` locks the keys it sets in ``_property_lock`` while it sets them.
-    """
-    return name in getattr(widget, "_property_lock", {})
-
-
-def index_error(
-    widget: Any, name: str, index: Any, n_items: int | None, what: str
-) -> IndexError:
-    """IndexError naming the widget trait, the bad index and the valid range."""
-    if n_items is None:
-        valid = "a non-negative int"
-    else:
-        valid = f"0 to {n_items - 1}" if n_items else f"none: no {what}"
-    return IndexError(
-        f"{type(widget).__name__}.{name}={index!r} is out of range for "
-        f"{'unknown' if n_items is None else n_items} {what} (valid: {valid})"
-    )
-
-
-def checked_position(
-    widget: Any, name: str, index: int, n_items: int | None, what: str
-) -> int:
-    """Validated position index (e.g. a trajectory step) into ``n_items`` items.
-    0 always passes, as the position of empty data, and any non-negative index when
-    ``n_items`` is None (data Python doesn't hold, e.g. loaded from a ``data_url``).
-    Frontend updates out of range are clamped into range.
-
-    Raises:
-        IndexError: For an out-of-range index assigned from Python.
-    """
-    last = None if n_items is None else max(n_items - 1, 0)
-    if index >= 0 and (last is None or index <= last):
-        return index
-    if from_frontend(widget, name):
-        return max(0, index if last is None else min(index, last))
-    raise index_error(widget, name, index, n_items, what)
-
-
-def clamped_position(index: int, n_items: int | None) -> int:
-    """Position index clamped into range of ``n_items`` items (unchanged for None),
-    for observers reacting to data replaced by shorter data.
-    """
-    return index if n_items is None else min(index, max(n_items - 1, 0))
-
-
 class JsonFloat(tl.Float):
     """Float trait also taking numpy real scalars (e.g. ``np.float32``, ``np.int64``)
-    and rejecting NaN and infinities, which aren't JSON.
+    and rejecting bools, NaN and infinities (not JSON).
     """
 
     def validate(self, obj: Any, value: Any) -> float:
         """Finite float of value."""
+        if isinstance(value, bool):
+            self.error(obj, value)
         if isinstance(value, (np.floating, np.integer)):
             value = value.item()
         if isinstance(value, float) and not math.isfinite(value):
@@ -218,13 +153,15 @@ _JSON_TRAITS = {
 }
 
 
-def optional_trait(trait_cls: Any, **kwargs: Any) -> Any:
-    """Synced trait defaulting to None so the frontend component default applies.
-    Dict, List and Union traits JSON-normalize every assigned value, Float, Int and
-    Bool traits take numpy scalars (Float rejects non-finite values).
+def optional_trait(trait_cls: Any, default_value: Any = None, **kwargs: Any) -> Any:
+    """Synced trait taking None, its default so the frontend component default
+    applies (a prop whose None means off defaults to ``{}`` instead, e.g.
+    ``color_bar``). Dict, List and Union traits JSON-normalize every assigned value,
+    Float, Int and Bool traits take numpy scalars (Float rejects non-finite values).
     """
     trait_cls = _JSON_TRAITS.get(trait_cls, trait_cls)
-    return trait_cls(allow_none=True, default_value=None, **kwargs).tag(sync=True)
+    trait = trait_cls(allow_none=True, default_value=default_value, **kwargs)
+    return trait.tag(sync=True)
 
 
 # JSON container traits a normalized value is checked against
@@ -278,32 +215,6 @@ def normalized_trait(
     return _Normalized(normalize, output or tl.Dict()).tag(sync=True)
 
 
-def color_scale_trait() -> Any:
-    """Synced matterviz ``ColorScale``: a d3 interpolator name or a config dict.
-
-    The dict form is matterviz's ``ColorScaleConfig`` with keys ``scheme`` (d3
-    interpolator name), ``type`` (``"linear"``, ``"log"``, ``"arcsinh"``),
-    ``value_range`` (``[min, max]`` data values mapped to the palette ends, a None
-    end fits the data) and ``palette_range`` (fraction of the palette to use).
-    None (default) keeps the component's own (viridis for continuous scales).
-    """
-    return optional_trait(
-        tl.Union,
-        trait_types=[
-            tl.CaselessStrEnum(D3_INTERPOLATORS),
-            tl.Dict(per_key_traits={"scheme": tl.CaselessStrEnum(D3_INTERPOLATORS)}),
-        ],
-    )
-
-
-def color_bar_trait() -> Any:
-    """Synced matterviz ``ColorBar`` props dict: ``{}`` (default) shows the default
-    color bar, ``None`` hides it, e.g. ``{"title": "count", "orientation":
-    "vertical"}`` customizes it.
-    """
-    return JsonDict(default_value={}, allow_none=True).tag(sync=True)
-
-
 class HierarchyPlotTraits(tl.HasTraits):
     """Native coloring, label and zoom traits for hierarchy charts."""
 
@@ -324,24 +235,6 @@ class HierarchyPlotTraits(tl.HasTraits):
         return proposal["value"]
 
 
-class HierarchyNodeTraits(HierarchyPlotTraits):
-    """Hierarchy chart traits taking ``data`` as a node or list of root nodes."""
-
-    data = tl.Any(allow_none=True).tag(sync=True)
-    _positional_traits = ("data",)
-
-    @validator("data")
-    def _normalize_hierarchy_data(self, proposal: dict[str, Any]) -> Any:
-        """Normalize data on construction and subsequent assignments. A standalone
-        leaf is wrapped in a list: MatterViz hides a single node's depth-0 root,
-        which would leave a leaf without a cell.
-        """
-        value = proposal["value"]
-        if isinstance(value, dict) and not value.get("children"):
-            value = [value]
-        return normalize_plot_json(value, f"{type(self).__name__}.data")
-
-
 _AXIS_OF_KEY = {"x": "x_axis", "values": "x_axis", "y": "y_axis"}
 
 
@@ -349,13 +242,14 @@ def df_series(
     data: Any, color: str | None, kwargs: dict[str, Any], **columns: str | None
 ) -> Any:
     """Series from DataFrame columns (``columns`` maps series keys to column names),
-    one per value of the ``color`` column, dropping rows with NaN in any of them.
-    Column names become default axis labels in ``kwargs``. Non-DataFrame data passes
-    through unchanged.
+    one per value of the ``color`` column. Column names become default axis labels
+    in ``kwargs``. Non-DataFrame data passes through unchanged.
 
     Raises:
         TypeError: If columns are named but data is no DataFrame.
-        ValueError: If data is a DataFrame but a column name is missing.
+        ValueError: If data is a DataFrame but a column name is missing, or a used
+            column has missing or infinite values (plotting the rest would hide
+            that rows were lost).
     """
     import pandas as pd
 
@@ -372,7 +266,15 @@ def df_series(
     # one column may fill several roles (e.g. color=x), but is selected once
     grouped = color is not None  # "" is a valid column name
     used_cols = list(dict.fromkeys([*named.values(), *([color] if grouped else [])]))
-    df_used = data[used_cols].dropna()
+    df_used = data[used_cols]
+    bad = df_used.isna()
+    numeric = df_used.select_dtypes("number").columns
+    bad[numeric] |= np.isinf(df_used[numeric].to_numpy(dtype=float))
+    if n_bad := int(bad.any(axis=1).sum()):
+        raise ValueError(
+            f"columns {used_cols} have missing or non-finite values in {n_bad} of "
+            f"{len(df_used)} rows. Drop or replace them before plotting."
+        )
     # horizontal bars and boxes put the x column's values on the y axis
     flip = str(kwargs.get("orientation", "")).lower() == "horizontal"
     axes = {"x_axis": "y_axis", "y_axis": "x_axis"} if flip else {}

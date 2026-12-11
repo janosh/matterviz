@@ -925,7 +925,7 @@
 
 <div
   bind:this={wrapper}
-  bind:clientWidth={viewer_width}
+  bind:contentRect={null, (box: DOMRectReadOnly) => (viewer_width = box.width)}
   role="group"
   aria-label="Electronic structure viewer"
   data-export-backdrop
@@ -1146,8 +1146,11 @@
     <div
       class={[`row scenes`, scenes_split ? side.scene_orientation : `single`]}
       style={top_row_style}
-      bind:clientWidth={side.scenes_size.width}
-      bind:clientHeight={side.scenes_size.height}
+      bind:contentRect={
+        null,
+        (box: DOMRectReadOnly) =>
+          ({ width: side.scenes_size.width, height: side.scenes_size.height } = box)
+      }
     >
       {#if shown.has(`structure`)}
         <div class="pane" data-pane="structure" style={pane_style(`structure`, side)}>
@@ -1219,8 +1222,11 @@
             spectra_split ? (side.spectra_side ? `side` : `stacked`) : `single`,
           ]}
           style:--linked-tick-font-size={side.sync.tick_font_size}
-          bind:clientWidth={side.spectra_width}
-          bind:clientHeight={side.spectra_height}
+          bind:contentRect={
+            null,
+            (box: DOMRectReadOnly) =>
+              ({ width: side.spectra_width, height: side.spectra_height } = box)
+          }
         >
           {#if shown.has(`bands`)}
             <div class="pane" data-pane="bands" style={pane_style(`bands`, side)}>

@@ -19,6 +19,7 @@ import {
   mouse,
   query,
   set_input,
+  flush_layout,
 } from '../setup.ts'
 import { CATEGORY_COUNTS } from '../test-fixtures.ts'
 
@@ -496,7 +497,7 @@ describe(`PeriodicTable`, () => {
     expect(cobalt.hasAttribute(`tabindex`)).toBe(false)
     const title = () => document.querySelector(`.tile-zoom .title`)?.textContent
     iron.focus()
-    flushSync()
+    flush_layout() // the inset is measured once shown
     expect(title()).toBe(`26 Iron`)
     iron.dispatchEvent(keydown(`ArrowRight`))
     await tick()
@@ -575,7 +576,7 @@ describe(`PeriodicTable`, () => {
       const hint = `Hover, tap or focus a tile to enlarge its plot`
       expect(zoom.querySelector(`figcaption`)?.textContent).toBe(hint)
       doc_query(`[data-element-symbol="Fe"]`).dispatchEvent(mouseenter)
-      flushSync()
+      flush_layout()
       if (!size) {
         expect(zoom.querySelector(`svg`)).toBeNull()
         expect(zoom.querySelector(`figcaption`)?.textContent).toBe(hint)
@@ -1124,7 +1125,7 @@ describe(`PeriodicTable`, () => {
       },
     })
     doc_query(`[data-element-symbol="Fe"]`).dispatchEvent(mouseenter)
-    flushSync()
+    flush_layout()
     const labels = [
       ...document.querySelectorAll<SVGTextElement>(`.tile-zoom svg > text:not(.title)`),
     ]

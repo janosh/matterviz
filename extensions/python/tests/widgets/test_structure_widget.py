@@ -97,48 +97,27 @@ def test_widget_invalid_structure_handling(invalid_structure: Any) -> None:
         StructureWidget(structure=invalid_structure)
 
 
-def test_widget_handles_large_structures(pmg_structures: tuple[Any, Any]) -> None:
-    """Widget preserves all sites in a 2000-atom supercell."""
-    widget = StructureWidget(structure=pmg_structures[0] * (10, 10, 10))
-    assert len(widget.structure["sites"]) == 2000
-
-
 def _meta(payload: dict[str, Any]) -> dict[str, Any]:
     """Envelope JSON fields (everything but the binary arrays and tags)."""
     return {k: v for k, v in payload.items() if k not in ("format", "kind", "arrays")}
 
 
 @pytest.mark.parametrize("trait_name", ["selected_sites", "highlighted_sites"])
-def test_site_indices_in_range_of_sites(
+def test_site_indices_sync_unchecked(
     fe3co4_disordered: dict[str, Any], trait_name: str
 ) -> None:
-    """Python site indices must address sites; new structures drop extras."""
+    """Site indices sync as set: the viewer, which adds image atoms, ranges them."""
     n_sites = len(fe3co4_disordered["sites"])
-    indices: dict[str, Any] = {trait_name: [0, 1]}
-    widget = StructureWidget(structure=fe3co4_disordered, **indices)
-    for bad in ([0, n_sites], [-1]):
-        bad_idx = bad[-1]
-        with pytest.raises(
-            tl.TraitError, match=rf"{trait_name}\[\d\]={bad_idx} .*0 to {n_sites - 1}"
-        ):
-            setattr(widget, trait_name, bad)
-    assert getattr(widget, trait_name) == [0, 1]
-    image_idx = n_sites + 3  # an image atom clicked in the viewer
-    widget.set_state({trait_name: [1, image_idx]})
-    assert getattr(widget, trait_name) == [1, image_idx]
-    # saved frontend state reloads (the constructor would reject the image atom)
-    assert getattr(from_json(widget.to_json()), trait_name) == [1, image_idx]
-
-    widget.structure = {"sites": [*widget.structure["sites"][:1]]}
-    assert getattr(widget, trait_name) == []  # [1, image_idx] beyond the one site
-    # standardized cells and structures Python doesn't hold have unknown site counts
-    widget.cell_type = "conventional"
-    setattr(widget, trait_name, [5])
-    widget.cell_type = "original"  # back to the one site
-    assert getattr(widget, trait_name) == []
-    indices = {trait_name: [5]}
-    no_structure = StructureWidget(structure_string="...", **indices)
-    assert getattr(no_structure, trait_name) == [5]
+    indices = [1, n_sites + 3]  # an own site and an image atom clicked in the viewer
+    kwargs: dict[str, Any] = {trait_name: indices}
+    widget = StructureWidget(structure=fe3co4_disordered, **kwargs)
+    assert widget.to_dict()[trait_name] == indices
+    assert getattr(from_json(widget.to_json()), trait_name) == indices
+    widget.structure = {"sites": widget.structure["sites"][:1]}
+    assert getattr(widget, trait_name) == indices
+    with pytest.raises(tl.TraitError, match=f"'{trait_name}' trait .* 0.5"):
+        setattr(widget, trait_name, [0, 0.5])
+    assert getattr(widget, trait_name) == indices
 
 
 def test_widget_volumetric_data_trait() -> None:

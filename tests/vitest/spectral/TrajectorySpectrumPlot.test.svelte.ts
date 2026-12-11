@@ -161,11 +161,23 @@ describe(`TrajectorySpectrumPlot`, () => {
       normalized_power: [0, 1, 0],
       nyquist: 2,
     }
-    truncated_response.peaks.push({ ...truncated_response.peaks[0], frequency: 3 })
+    // the out-of-range mode comes first, so the one drawn is point 0 but peak 1
+    truncated_response.peaks.unshift({ ...truncated_response.peaks[0], frequency: 3 })
     const target = render_plot(truncated_response)
     await tick()
     const ir_plot = target.querySelectorAll(`.scatter`)[0]
     expect(ir_plot.querySelectorAll(peak_markers)).toHaveLength(1)
+    // a click selects it by its index among all modes, which marks it in every panel
+    const selected = () =>
+      Array.from(target.querySelectorAll(peak_markers), (marker) =>
+        marker.getAttribute(`fill`)?.includes(`#d62728`),
+      )
+    expect(selected()).toEqual([false, false, false])
+    ir_plot
+      .querySelector(peak_markers)
+      ?.dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
+    await tick()
+    expect(selected()).toEqual([true, false, true])
   })
 
   it(`crops insignificant high-frequency tails while retaining an explicit range`, async () => {

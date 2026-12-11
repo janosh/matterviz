@@ -886,7 +886,7 @@ describe(`cartesian frame`, () => {
         update_range: () => {},
       }
       const props = { series: [{ x: [0, 1], y: [2, 3] }], facet_layout, shared_xy_range: true }
-      // the range sync runs in a post effect, so flush it inside the assertion
+      // thrown by a pre effect, before the chart has a size: flush it inside the assertion
       const chart = component as Component<typeof props>
       expect(() => flushSync(() => mount_in_test(chart, props))).toThrow(
         /not supported in facet grids/,

@@ -309,7 +309,7 @@ test(`extracts fermi_data from a band_data prop and re-extracts when mu changes`
   expect(spinner_shown()).toBe(false)
 })
 
-// pymatviz's FermiSurfaceWidget(fermi_data=...) trait can only carry JSON, so the mesh arrives
+// the Python package's FermiSurfaceWidget(fermi_data=...) trait can only carry JSON, so the mesh arrives
 // as plain vertices/faces/normals rows (IFermi `as_dict()` or our own export format) rather
 // than the Float32Array/Uint32Array form parse_fermi_file returns. Both must render the same
 // surface.
@@ -394,7 +394,7 @@ test.each([
 })
 
 // A malformed payload is reported instead of thrown mid-render. A host that streams props
-// (pymatviz) may send a bad payload and then a good one: the notice the bad one raised must
+// (the Python package) may send a bad payload and then a good one: the notice the bad one raised must
 // not stick, or the viewer stays blank until the user dismisses it
 test(`malformed fermi_data reports via error_msg/on_error and a later valid one clears it`, async () => {
   const on_error = vi.fn()

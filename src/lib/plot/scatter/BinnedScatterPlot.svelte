@@ -9,7 +9,7 @@
   import { series_text } from '#lib/plot/core/data-transform.ts'
   import { normalize_show_controls, shows_fullscreen_toggle } from '#lib/controls.ts'
   import type { ShowControlsProp } from '#lib/controls.ts'
-  import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
+  import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { format_value } from '#lib/labels.ts'
   import type { Point2D, Vec2 } from '#lib/math.ts'
   import { create_pulse_animation } from 'svelte-widgets/effects'
@@ -1032,6 +1032,7 @@
           {@render tooltip(props)}
         {:else if props}
           {@render xy_values(props.x_formatted, props.y_formatted)}
+          <TooltipMetadata metadata={props.metadata} />
         {/if}
       </PlotTooltip>
     {/if}

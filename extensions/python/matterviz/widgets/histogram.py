@@ -7,18 +7,10 @@ from typing import Any
 import numpy as np
 import traitlets as tl
 
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import normalize_plot_json
-from matterviz.widgets._schema_traits import HistogramTraits
-from matterviz.widgets._traits import (
-    JsonInt,
-    JsonList,
-    JsonUnion,
-    checked_position,
-    clamped_position,
-    df_series,
-    validator,
-)
-from matterviz.widgets.base import MatterVizWidget, SeriesPlotMixin
+from matterviz.widgets._traits import JsonInt, JsonList, JsonUnion, df_series, validator
+from matterviz.widgets.base import SeriesPlotMixin
 from matterviz.widgets.periodic_table import float_array
 
 
@@ -48,7 +40,7 @@ def check_log_edges(edges: Any, x_axis: dict[str, Any] | None) -> None:
         )
 
 
-class HistogramWidget(SeriesPlotMixin, HistogramTraits, MatterVizWidget):
+class HistogramWidget(SeriesPlotMixin, schema.HistogramWidget):
     """MatterViz widget wrapper for histogram visualizations. Each series holds the
     raw samples to bin in ``values``; binning happens in the frontend. Or every series
     is pre-binned: ``counts`` between shared ascending ``edges``, which the frontend's
@@ -67,8 +59,8 @@ class HistogramWidget(SeriesPlotMixin, HistogramTraits, MatterVizWidget):
         default_value=None,
         allow_none=True,
     ).tag(sync=True)
-    # Two-way synced index of the active series in single-mode controls, in range of
-    # the series (replacing them with fewer clamps it to the last one)
+    # Two-way synced index of the active series in single-mode controls. An index
+    # without a series shows the first visible one
     selected_series_idx = JsonInt(default_value=0, min=0).tag(sync=True)
 
     _series_keys = ("values",)  # raw samples (optional "weights" ride along)
@@ -119,14 +111,6 @@ class HistogramWidget(SeriesPlotMixin, HistogramTraits, MatterVizWidget):
                 raise ValueError(f"{name}.counts must be numbers >= 0, got {counts}")
         return normalized
 
-    @validator("selected_series_idx")
-    def _check_series_idx(self, proposal: dict[str, Any]) -> int:
-        """Reject indices beyond the series (clamping frontend ones)."""
-        n_series = len(self.series or [])
-        return checked_position(
-            self, "selected_series_idx", proposal["value"], n_series, "series"
-        )
-
     @validator("bins")
     def _check_bins(self, proposal: tl.Bunch) -> Any:
         """Reject bin edges for pre-binned series, whose bins they would split, and
@@ -149,13 +133,6 @@ class HistogramWidget(SeriesPlotMixin, HistogramTraits, MatterVizWidget):
             self.bins if isinstance(self.bins, list) else edges, proposal["value"]
         )
         return proposal["value"]
-
-    @tl.observe("series")
-    def _clamp_series_idx(self, change: dict[str, Any]) -> None:
-        """Move the active series to the last of fewer new series."""
-        self.selected_series_idx = clamped_position(
-            self.selected_series_idx, len(change["new"] or [])
-        )
 
     def __init__(
         self,

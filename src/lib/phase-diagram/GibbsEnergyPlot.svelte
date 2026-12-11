@@ -227,8 +227,7 @@
 <div
   {...rest}
   class={[`gibbs-energy-plot`, rest.class]}
-  bind:clientWidth={width}
-  bind:clientHeight={height}
+  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
 >
   {#if t_value === null}
     <!-- nothing to plot at any T, so no plot-sized box -->

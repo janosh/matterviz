@@ -3,7 +3,7 @@ import type { StructureGalleryItem } from '#lib/structure/index.ts'
 import StructureGallery from '#lib/structure/StructureGallery.svelte'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { doc_query, keydown, mouse } from '../setup.ts'
+import { doc_query, flush_layout, keydown, mouse } from '../setup.ts'
 import { make_crystal } from '../test-fixtures.ts'
 import StructureGalleryHarness from './StructureGalleryHarness.svelte'
 
@@ -57,13 +57,13 @@ const mock_track_size = (track: HTMLElement, horizontal: boolean): void => {
 
 const mount_harness = (initial: ComponentProps<typeof StructureGallery>) => {
   const harness = mount(StructureGalleryHarness, { target: document.body, props: { initial } })
-  flushSync()
+  flush_layout()
   return harness
 }
 
 const mount_gallery = (props: ComponentProps<typeof StructureGallery>, flush = true): void => {
   mount(StructureGallery, { target: document.body, props })
-  if (flush) flushSync()
+  if (flush) flush_layout()
 }
 
 const style_of = (selector: string): string => doc_query(selector).getAttribute(`style`) ?? ``
@@ -216,7 +216,7 @@ describe(`StructureGallery`, () => {
     // 1 visible card + 2 edges + 2*3 overscan, all still label shells
     expect(document.querySelectorAll(`.structure-card`)).toHaveLength(9)
     expect(live_cards()).toBe(0)
-    flushSync()
+    flush_layout()
     expect(live_cards()).toBe(11)
   })
 

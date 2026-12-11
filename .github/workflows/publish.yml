@@ -6,9 +6,9 @@ name: Publish
 #
 # npm publishes via OIDC trusted publishing (no token) -- configure a Trusted Publisher for
 # both `matterviz` and `matterviz-anywidget` on npmjs.com pointing at this repo + publish.yml.
-# PyPI publishes matterviz-jupyterlab and the matterviz Python package the same way (pending
-# publisher until first release): https://pypi.org/manage/account/publishing/ → owner
-# `janosh`, repo `matterviz`, workflow `publish.yml`, no environment.
+# PyPI publishes matterviz-jupyterlab and the matterviz Python package the same way: a Trusted
+# Publisher in each project's publishing settings (both projects exist, so not a pending
+# publisher) → owner `janosh`, repo `matterviz`, workflow `publish.yml`, no environment.
 # The VS Code Marketplace is NOT auto-published (the publisher's Azure org can't issue a
 # publish PAT/identity): upload the VSIX from the GitHub release by hand at
 # https://marketplace.visualstudio.com/manage.
@@ -245,8 +245,8 @@ jobs:
           js_bytes=$(wc -c < build/matterviz.js)
           test "$js_bytes" -gt 1000000 || {
             echo "bundle too small ($js_bytes B)"; exit 1; }
-          # Fresh builds are ~5.86 MB (1.56 MB of it inline workers); Moyo's base64 WASM adds ~0.98 MB.
-          test "$js_bytes" -lt 6150000 || {
+          # Fresh builds are ~6.53 MB (inline workers included); Moyo's base64 WASM adds ~0.98 MB.
+          test "$js_bytes" -lt 6900000 || {
             echo "bundle too large ($js_bytes B) -- unexpected dependency bundled?"; exit 1; }
           mkdir -p release
           npm pack --ignore-scripts --pack-destination release
@@ -330,8 +330,12 @@ jobs:
           pin="MATTERVIZ_ANYWIDGET_VERSION = \"$RELEASE_VERSION\""
           sed -i "s/^MATTERVIZ_ANYWIDGET_VERSION = \"main\"$/$pin/" "$base"
           uv build --out-dir release
-          unzip -p "release/matterviz-$RELEASE_VERSION-py3-none-any.whl" "$base" | grep -qx "$pin" || {
+          wheel="release/matterviz-$RELEASE_VERSION-py3-none-any.whl"
+          unzip -p "$wheel" "$base" | grep -qx "$pin" || {
             echo "::error::matterviz wheel doesn't pin matterviz-anywidget $RELEASE_VERSION"; exit 1; }
+          # a symlink in the repo, which the wheel must hold as the file it points to
+          unzip -p "$wheel" matterviz/element_data.json.gz | cmp - ../../src/lib/element/data.json.gz || {
+            echo "::error::matterviz wheel doesn't hold MatterViz's element table"; exit 1; }
       - name: Upload Python package
         uses: actions/upload-artifact@v7
         with:

@@ -137,3 +137,5 @@ Use [`citation.cff`](citation.cff) or cite the [Zenodo record](https://doi.org/1
   version = {0.11.0}, % replace with the version you use
 }
 ```
+
+[Papers using MatterViz](https://matterviz.janosh.dev/papers) lists publications with MatterViz figures.

@@ -181,6 +181,12 @@ describe(`coordination_vs_cutoff`, () => {
     })
     expect(at_shell.coordination_nums).toEqual(Array(8).fill(6))
     expect([...at_shell.cn_histogram]).toEqual([[6, 8]])
+    // which no length below zero is
+    for (const strategy of [-1, NaN]) {
+      expect(() =>
+        compute_coordination_nums(make_rocksalt(lattice_const), { strategy }),
+      ).toThrow(`can't be negative, got ${strategy}`)
+    }
   })
 
   // the half of a shell whose images round a few ulps long used to fall out of the query

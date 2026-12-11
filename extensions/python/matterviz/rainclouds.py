@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import numpy as np
-
-from matterviz.utils import str_labels
+from matterviz.utils import require_finite, str_labels
 from matterviz.widgets._normalize import with_defaults
 from matterviz.widgets.box_plot import BoxPlotWidget
 
@@ -18,77 +16,52 @@ if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
 
-def rainclouds(
-    data: Mapping[str, ArrayLike],
-    *,
-    bw: float | None = None,
-    width_box: float = 0.1,
-    **kwargs: Any,
-) -> BoxPlotWidget:
+def rainclouds(data: Mapping[str, ArrayLike], **kwargs: Any) -> BoxPlotWidget:
     """Raincloud plot (half violin, box and jittered samples) per dataset.
 
     This plot type was proposed in https://wellcomeopenresearch.org/articles/4-63/v2.
     Each dataset is drawn as a one-sided violin (the cloud), a box plot (the
     umbrella) and jittered samples on the opposite side (the rain). Quartiles,
-    whiskers and the KDE are computed in the frontend from the raw samples. Each
+    whiskers and the KDE are computed in the browser from the raw samples. Each
     violin is scaled to its own maximum density.
 
     Args:
         data (dict[str, ArrayLike]): Map from labels to sequences of floats (lists,
             arrays or pandas Series like ``df[col]``).
-        bw (float, optional): KDE bandwidth as a multiple of each dataset's sample
-            standard deviation (scipy's ``gaussian_kde(bw_method=bw)`` convention).
-            Defaults to None: MatterViz's Silverman rule picks it per dataset.
-        width_box (float, optional): Box width as fraction of each category slot.
-            Defaults to 0.1.
-        **kwargs: BoxPlotWidget traits over the raincloud defaults, e.g.
-            ``orientation`` ("horizontal" default: distributions along the x-axis),
-            ``kind`` ("violin+box" default, "violin" or "box"), ``points`` ("strip"
-            default, "swarm" or "none", which also shows outliers),
-            ``violin_width`` (0.6), ``whisker_mode``, ``show_mean``, ``x_axis``,
-            ``style``. ``violin_style`` (opacity 0.7) and ``sample_style`` (radius 2
-            px, opacity 0.5) merge over the defaults.
+        **kwargs: BoxPlotWidget traits over the raincloud defaults: ``orientation``
+            ("horizontal": distributions along the x-axis), ``kind`` ("violin+box"),
+            ``side`` ("positive"), ``points`` ("strip") on ``point_side``
+            ("negative"), ``violin_width`` (0.6), ``violin_style`` (opacity 0.7) and
+            ``sample_style`` (radius 2 px, opacity 0.5), the style dicts merging
+            over the defaults. Others include ``bandwidth`` ("silverman", "scott"
+            or a kernel std in data units), ``whisker_mode``, ``show_mean``,
+            ``x_axis`` and ``style``.
 
     Returns:
         BoxPlotWidget: one series per dataset.
 
     Raises:
-        ValueError: If data is empty, labels share a string form (1 and "1") or a
-            dataset is empty or holds non-finite values.
+        ValueError: If labels share a string form (1 and "1") or a dataset holds
+            NaN or infinite values.
+
+    Examples:
+        >>> import matterviz as mv
+        >>> widget = mv.rainclouds({"a": [1, 2, 3, 8], "b": [2, 4, 4, 5]})
+        >>> [(srs["label"], srs["y"]) for srs in widget.series]
+        [('a', [1.0, 2.0, 3.0, 8.0]), ('b', [2.0, 4.0, 4.0, 5.0])]
     """
-    if not data:
-        raise ValueError("rainclouds needs at least one dataset")
-    # the traits are caseless, so compare lowercased; None means the default
-    kind = str(kwargs.get("kind") or "violin+box").lower()
-    points = str(kwargs.get("points") or "strip").lower()
-
-    series: list[dict[str, Any]] = []
-    for label, data_itm in str_labels(data).items():
-        values = np.asarray(data_itm, dtype=float)
-        if values.ndim != 1 or len(values) == 0:
-            raise ValueError(
-                f"rainclouds data for {label!r} must be a non-empty 1D array, got "
-                f"shape {values.shape}"
-            )
-        if not np.isfinite(values).all():
-            raise ValueError(f"rainclouds data for {label!r} holds non-finite values")
-        entry: dict[str, Any] = {"y": values, "label": label, "box_width": width_box}
-        # scipy's scalar bw_method scales the sample std; MatterViz takes value units
-        std = values.std(ddof=1) if len(values) > 1 else 0.0
-        if bw is not None and "violin" in kind and std > 0:
-            entry["bandwidth"] = bw * std
-        series.append(entry)
-
-    defaults: dict[str, Any] = {
+    series = [
+        {"y": require_finite(values, f"rainclouds data {label!r}"), "label": label}
+        for label, values in str_labels(data).items()
+    ]
+    defaults = {
         "orientation": "horizontal",
-        "kind": kind,
+        "kind": "violin+box",
         "side": "positive",
+        "points": "strip",
         "point_side": "negative",  # rain falls opposite the cloud
-        "points": points,
         "violin_width": 0.6,
         "violin_style": {"opacity": 0.7},
         "sample_style": {"radius": 2, "opacity": 0.5},
-        # samples are drawn as rain, not as separate outlier markers
-        "show_outliers": points == "none",
     }
     return BoxPlotWidget(series, **with_defaults(defaults, kwargs))

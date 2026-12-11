@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from matterviz.widgets._schema_traits import SunburstTraits
-from matterviz.widgets._traits import HierarchyNodeTraits
-from matterviz.widgets.base import MatterVizWidget
+from matterviz.widgets import _schema_traits as schema
+from matterviz.widgets._traits import HierarchyPlotTraits
 
 
-class SunburstWidget(HierarchyNodeTraits, SunburstTraits, MatterVizWidget):
+class SunburstWidget(HierarchyPlotTraits, schema.SunburstWidget):
     """Show a hierarchy as concentric rings or stacked icicle rows.
 
     Set ``data`` to a node or list of root nodes. Nodes support ``id``,

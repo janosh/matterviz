@@ -318,7 +318,7 @@ test(`recomputes the zone when bz_order or the structure changes`, async () => {
   await vi.waitFor(() => expect(rendered()?.volume).toBeCloseTo(first_volume / 8, 8))
 })
 
-// pymatviz's BrillouinZoneWidget(structure=..., bz_data=...) hands over both: the user's zone
+// the Python package's BrillouinZoneWidget(structure=..., bz_data=...) hands over both: the user's zone
 // must be rendered as-is and never overwritten by (or replaced with) the structure-derived one
 test(`a caller-supplied bz_data wins over the structure-derived zone and is never written back`, async () => {
   const { children, rendered } = zone_probe()

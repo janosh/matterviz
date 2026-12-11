@@ -15,6 +15,16 @@ import { type Component, type ComponentProps, flushSync, mount, tick, unmount } 
 import { prefersReducedMotion } from 'svelte/motion'
 import { expect, onTestFinished, vi } from 'vite-plus/test'
 
+import { deliver_resize_observations } from './environment.ts'
+
+// Flush Svelte, then the size observers a browser runs before it paints, then what they changed:
+// for sync tests that read a measured layout right after mounting or revealing an element
+export const flush_layout = (): void => {
+  flushSync()
+  deliver_resize_observations()
+  flushSync()
+}
+
 export {
   get_resize_observer_count,
   trigger_intersection,

@@ -7,10 +7,9 @@ from typing import Any
 from matterviz.interop import check_periodic, is_structure_like
 from matterviz.structures import normalize_structures
 from matterviz.utils import str_labels
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import structure_to_dict
-from matterviz.widgets._schema_traits import CoordinationBarPlotTraits
 from matterviz.widgets._traits import normalized_trait
-from matterviz.widgets.base import MatterVizWidget
 
 
 def labeled_structures(structures: Any) -> dict[str, Any] | None:
@@ -45,7 +44,7 @@ def periodic_structures(structures: Any, need: str) -> dict[str, Any] | None:
     return labeled
 
 
-class CoordinationBarPlotWidget(CoordinationBarPlotTraits, MatterVizWidget):
+class CoordinationBarPlotWidget(schema.CoordinationBarPlotWidget):
     """Histogram of site coordination numbers, bonded in the frontend.
 
     MatterViz bonds each structure across its periodic boundaries with a bonding
@@ -69,5 +68,3 @@ class CoordinationBarPlotWidget(CoordinationBarPlotTraits, MatterVizWidget):
 
     # a structure dict or {label: structure dict}, converted on every assignment
     structures = normalized_trait(labeled_structures)
-
-    _positional_traits = ("structures",)

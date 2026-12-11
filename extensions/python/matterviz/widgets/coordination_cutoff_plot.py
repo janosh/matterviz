@@ -5,13 +5,12 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from matterviz.widgets._schema_traits import CoordinationCutoffPlotTraits
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._traits import normalized_trait, validator
-from matterviz.widgets.base import MatterVizWidget
 from matterviz.widgets.coordination_bar_plot import labeled_structures
 
 
-class CoordinationCutoffPlotWidget(CoordinationCutoffPlotTraits, MatterVizWidget):
+class CoordinationCutoffPlotWidget(schema.CoordinationCutoffPlotWidget):
     """Lines of each element's mean coordination number vs cutoff radius, from one
     neighbor search per structure in the frontend. Lines are colored by element
     (``element_colors`` overrides), dashed per structure.
@@ -44,5 +43,3 @@ class CoordinationCutoffPlotWidget(CoordinationCutoffPlotTraits, MatterVizWidget
                     f"cutoff_range must be finite 0 <= min <= max, got {cutoffs}"
                 )
         return cutoffs
-
-    _positional_traits = ("structures",)

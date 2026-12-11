@@ -120,7 +120,7 @@ Any node can carry a `pattern` to hatch or texture its cell on top of its color,
 
 ## Chemical system treemap
 
-`chem_sys_sunburst_data` builds the arity &rarr; chemical-system hierarchy from formulas and/or chemical systems (one entry per occurrence). It is the counterpart to pymatviz's `chem_sys_treemap` and shares its data builder with the sunburst version. Entries are normalized to alphabetical element order, so `Li2O`, `LiO` and `O-Li` all count toward `Li-O`. Zoom into an arity group to compare its systems at full size.
+`chem_sys_sunburst_data` builds the arity &rarr; chemical-system hierarchy from formulas and/or chemical systems (one entry per occurrence). It shares its data builder with the sunburst version, and the Python package's `mv.chem_sys_hierarchy` draws with it. Entries are normalized to alphabetical element order, so `Li2O`, `LiO` and `O-Li` all count toward `Li-O`. Zoom into an arity group to compare its systems at full size.
 
 ```svelte example
 <script lang="ts">

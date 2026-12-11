@@ -5,22 +5,16 @@ from __future__ import annotations
 import functools
 from typing import TYPE_CHECKING, Any
 
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import normalize_plot_json
-from matterviz.widgets._schema_traits import FermiSurfaceTraits
-from matterviz.widgets._traits import (
-    color_bar_trait,
-    color_scale_trait,
-    normalized_trait,
-    validator,
-)
-from matterviz.widgets.base import MatterVizWidget
+from matterviz.widgets._traits import normalized_trait, validator
 
 
 if TYPE_CHECKING:
     import traitlets as tl
 
 
-class FermiSurfaceWidget(FermiSurfaceTraits, MatterVizWidget):
+class FermiSurfaceWidget(schema.FermiSurfaceWidget):
     """MatterViz widget for visualizing Fermi surfaces.
 
     Accepts pre-computed Fermi surface data (isosurfaces + reciprocal lattice) or
@@ -56,11 +50,6 @@ class FermiSurfaceWidget(FermiSurfaceTraits, MatterVizWidget):
     band_data = normalized_trait(
         functools.partial(normalize_plot_json, label="FermiSurface.band_data")
     )
-    color_scale = color_scale_trait()
-    # Shown only when color_property is "property"
-    color_bar = color_bar_trait()
-
-    _positional_traits = ("fermi_data", "band_data")
 
     @validator("fermi_data", "band_data")
     def _validate_one_source(self, proposal: tl.Bunch) -> Any:

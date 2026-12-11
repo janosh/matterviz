@@ -477,13 +477,16 @@ describe(`TernaryPlot`, () => {
     expect(bar_extent(plot)).toEqual([0, 5])
   })
 
-  // the tooltip's color row is formatted like the color bar ticks, not a raw float
+  // the tooltip's color row is formatted like the color bar ticks, not a raw float, and the
+  // point's metadata follows it
   test.each([
-    [undefined, `E: 0.333 eV`],
-    [`.1f`, `E: 0.3 eV`],
+    [undefined, `E: 0.333 eV formula: LiFeO2`],
+    [`.1f`, `E: 0.3 eV formula: LiFeO2`],
   ])(`tooltip color value with tick_format %s reads %s`, async (tick_format, expected) => {
     const plot = await mount_ternary({
-      series: [{ points: [[1, 1, 1]], color_values: [1 / 3] }],
+      series: [
+        { points: [[1, 1, 1]], color_values: [1 / 3], metadata: [{ formula: `LiFeO2` }] },
+      ],
       color_bar: { title: `E (eV)`, tick_format },
     })
     await fire(markers(plot)[0], mouse(`mousemove`, { clientX: 100, clientY: 100 }))

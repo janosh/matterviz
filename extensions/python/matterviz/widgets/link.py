@@ -22,14 +22,13 @@ Example:
 
 from __future__ import annotations
 
-import warnings
 from typing import TYPE_CHECKING, Any
 
 from matterviz.interop import structure_composition, structure_dict
 from matterviz.widgets.periodic_table import PeriodicTableWidget
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
 from matterviz.widgets.structure import StructureWidget
-from matterviz.widgets.trajectory import TrajectoryWidget, n_frames
+from matterviz.widgets.trajectory import TrajectoryWidget
 
 
 if TYPE_CHECKING:
@@ -215,38 +214,23 @@ class WidgetLink:
             self._syncing = False
 
     def _apply(self, widget: Any, index: int) -> None:
-        """Reflect the shared ``index`` in a single widget (its sink). An index
-        beyond a trajectory's frames leaves its step unchanged (warning), one beyond
-        the scatter series' points clears its highlight.
+        """Reflect the shared ``index`` in a single widget (its sink). The viewers
+        take any index: a trajectory clamps it to its frames (and reports the frame
+        shown, which then becomes the shared index), a scatter plot highlights
+        nothing for a point it lacks. An index without a structure leaves structure
+        viewers and periodic tables as they are.
         """
         if isinstance(widget, TrajectoryWidget):
-            n_steps = n_frames(widget.trajectory)
-            if n_steps is None or 0 <= index < n_steps:
-                widget.current_step_idx = index
-            else:
-                warnings.warn(
-                    f"link_selection: {index=} out of range for {n_steps} trajectory "
-                    "frames; TrajectoryWidget not updated.",
-                    stacklevel=2,
-                )
+            widget.current_step_idx = index
         elif isinstance(widget, ScatterPlotWidget):
-            point = {"series_idx": self._series_idx, "point_idx": index}
-            widget.selected_point = None if widget._point_error(point) else point
+            widget.selected_point = {"series_idx": self._series_idx, "point_idx": index}
             if self._elements:  # the table now shows this structure, not a filter
                 widget.highlighted_ids = None
+        elif not 0 <= index < len(self._structures):
+            return
         elif isinstance(widget, StructureWidget):
-            if 0 <= index < len(self._structures):
-                widget.structure = self._structures[index]
-            else:
-                n_structs = len(self._structures)
-                warnings.warn(
-                    f"link_selection: {index=} out of range for {n_structs} structures;"
-                    " StructureWidget not updated.",
-                    stacklevel=2,
-                )
-        elif isinstance(widget, PeriodicTableWidget) and 0 <= index < len(
-            self._elements
-        ):
+            widget.structure = self._structures[index]
+        elif isinstance(widget, PeriodicTableWidget):
             self._shown_elements[id(widget)] = self._elements[index]
             widget.active_elements = sorted(self._elements[index])
 

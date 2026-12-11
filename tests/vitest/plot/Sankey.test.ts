@@ -10,7 +10,11 @@ import type {
 } from '#lib/plot/index.ts'
 import type { ComponentProps } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { bucket_sankey_data, compute_sankey_layout } from '#lib/plot/sankey/sankey.ts'
+import {
+  bucket_sankey_data,
+  compute_sankey_layout,
+  type PositionedNode,
+} from '#lib/plot/sankey/sankey.ts'
 import {
   pin_cycle,
   export_via_pane,
@@ -106,6 +110,36 @@ describe(`Sankey`, () => {
         for (const attr of [`role`, `tabindex`, `aria-label`])
           expect(mark.hasAttribute(attr)).toBe(false)
       }
+    },
+  )
+
+  // percent is of the flow entering the diagram (A + B = 12), which C and D carry in full
+  test.each([
+    [{}, [`A`, `B`, `C`, `D`]],
+    [{ label_text: `value` }, [`8`, `4`, `12`, `12`]],
+    [{ label_text: `percent` }, [`66.7%`, `33.3%`, `100%`, `100%`]],
+    [{ label_text: `label+value` }, [`A 8`, `B 4`, `C 12`, `D 12`]],
+    [{ label_text: `label+percent` }, [`A 66.7%`, `B 33.3%`, `C 100%`, `D 100%`]],
+    [
+      { label_text: `label+value`, value_format: `.0%` },
+      [`A 800%`, `B 400%`, `C 1200%`, `D 1200%`],
+    ],
+    // a node_label formatter replaces label_text
+    [
+      {
+        label_text: `value`,
+        node_label: (node: PositionedNode) => `${node.id}: ${node.fraction.toFixed(2)}`,
+      },
+      [`0: 0.67`, `1: 0.33`, `2: 1.00`, `3: 1.00`],
+    ],
+  ] satisfies [Partial<ComponentProps<typeof Sankey>>, string[]][])(
+    `node labels %#: %j`,
+    async (props, expected) => {
+      const plot = await mount_sized_sankey({ data, ...props })
+      const labels = [...plot.querySelectorAll(`.node-label`)].map(
+        (label) => label.textContent,
+      )
+      expect(labels).toEqual(expected)
     },
   )
 
@@ -644,7 +678,8 @@ test.each([
   ],
 ])(`Sankey %s export`, async (format, expected) => {
   const on_export = vi.fn()
-  const plot = await mount_sized_sankey({ data, on_export })
+  // label_text only changes the drawn labels: exports name nodes by label, values apart
+  const plot = await mount_sized_sankey({ data, on_export, label_text: `label+value` })
   const result = await export_via_pane(on_export, format, plot)
   expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
   const ext = format.toLowerCase()

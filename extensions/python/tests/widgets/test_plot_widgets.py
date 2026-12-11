@@ -14,7 +14,6 @@ import pandas as pd
 import pytest
 import traitlets as tl
 
-from matterviz.widgets._binary import BINARY_SERIES_MIN_POINTS
 from matterviz.widgets.bar_plot import BarPlotWidget
 from matterviz.widgets.box_plot import BoxPlotWidget
 from matterviz.widgets.heatmap_matrix import HeatmapMatrixWidget
@@ -36,36 +35,6 @@ def test_to_dict_reflects_constructor_values_and_mutations() -> None:
     widget.x_axis, widget.style = {"label": "updated"}, "height: 999px;"
     state = widget.to_dict()
     assert (state["x_axis"], state["style"]) == ({"label": "updated"}, "height: 999px;")
-
-
-def test_histogram_series_idx_follows_series() -> None:
-    """selected_series_idx clamps frontend values and to fewer new series."""
-    widget = HistogramWidget([{"values": [1]}] * 3, selected_series_idx=2)
-    widget.set_state({"selected_series_idx": 5})  # racing a series update
-    assert widget.selected_series_idx == 2
-    widget.series = [{"values": [1]}] * 2
-    assert widget.selected_series_idx == 1
-    widget.series = None
-    assert widget.selected_series_idx == 0
-
-
-@pytest.mark.parametrize("n_points", [3, BINARY_SERIES_MIN_POINTS])  # JSON, binary
-def test_scatter_selected_point_follows_series(n_points: int) -> None:
-    """selected_point must address a point and resets to None when it can't."""
-    xs = np.arange(n_points)
-    last = {"series_idx": 0, "point_idx": n_points - 1}
-    widget = ScatterPlotWidget([{"x": xs, "y": xs}], selected_point=last)
-    assert widget.selected_point == last
-    match = f"point_idx={n_points} is out of range for {n_points} points"
-    with pytest.raises(tl.TraitError, match=match):
-        widget.selected_point = {"series_idx": 0, "point_idx": n_points}
-    widget.set_state({"selected_point": {"series_idx": 3, "point_idx": 0}})
-    assert widget.selected_point is None
-    widget.selected_point = last
-    widget.series = [{"x": [*xs, n_points], "y": [*xs, 0]}]  # longer: kept
-    assert widget.selected_point == last
-    widget.series = [{"x": xs[:-1], "y": xs[:-1]}]
-    assert widget.selected_point is None
 
 
 @pytest.mark.parametrize(
@@ -91,12 +60,10 @@ def test_histogram_series_updates_normalize(
 
 @pytest.mark.parametrize(
     ("series", "match"),
+    # a ValueError and a TypeError of normalize_plot_series (see test_normalize.py)
     [
         ([{"x": [0, 1], "y": [2, 3]}], "must include key 'values'"),
         ([{"values": [float("nan")]}], "non-finite"),
-        ([{"values": [float("inf")]}], "non-finite"),
-        ([{"values": ["bad"]}], "must be numeric"),
-        ([{"values": 1}], "must be list-like"),
         ([1], "entries must be dicts"),
     ],
 )
@@ -158,9 +125,7 @@ def test_histogram_series_updates_clear(series: Any) -> None:
     ("series", "match"),
     [
         ([{"x": [1], "y": [2], "label": "no-z"}], "keys 'x' and 'y' and 'z'"),
-        (["not-a-dict"], "entries must be dicts"),
         ([{1: [0], "y": [1], "z": [2]}], "keys 'x' and 'y' and 'z'"),
-        ([{"x": [1, 2], "y": [2], "z": [3]}], "x/y/z lengths must match"),
         ([{"x": np.array([1, np.nan]), "y": [2, 3], "z": [3, 4]}], "non-finite"),
         ([{"x": [1], "y": [2], "z": ["a"]}], "must be numeric"),
     ],
@@ -191,9 +156,7 @@ def test_show_not_shadowed_by_display_traitlet(widget_cls: type) -> None:
     mock_display.assert_called_once_with(widget)
 
 
-DF_XY = pd.DataFrame(
-    {"a": [1.0, 2.0, 3.0, np.nan], "b": [4.0, 5.0, 6.0, 7.0], "g": list("ppqq")}
-)
+DF_XY = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [4.0, 5.0, 6.0], "g": list("ppq")})
 
 
 @pytest.mark.parametrize(
@@ -227,12 +190,27 @@ def test_cartesian_widgets_take_dataframe_columns(
         ([{"x": [1], "y": [2]}], {"x": "a"}, TypeError, r"columns \['a', None\] need"),
         (DF_XY, {"x": "a"}, ValueError, r"column\(s\) for \['y'\]"),
         (DF_XY, {"x": "a", "y": "nope"}, KeyError, "nope"),
+        # rows with a missing or infinite value raise instead of being dropped,
+        # in a plotted column or the one that groups them
+        *(
+            (
+                DF_XY.assign(**{col: bad}),
+                {"x": "a", "y": "b", "color": "g"},
+                ValueError,
+                r"\['a', 'b', 'g'\] have missing or non-finite values in 1 of 3 rows",
+            )
+            for col, bad in [
+                ("a", [1, np.nan, 3]),
+                ("b", [np.inf, 5, 6]),
+                ("g", ["p", None, "q"]),
+            ]
+        ),
     ],
 )
 def test_cartesian_dataframe_errors(
     data: Any, kwargs: dict[str, str], err: type[Exception], match: str
 ) -> None:
-    """Column names need a DataFrame that has them all."""
+    """Column names need a DataFrame that has them all, without missing values."""
     with pytest.raises(err, match=match):
         ScatterPlotWidget(data, **kwargs)
 

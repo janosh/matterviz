@@ -143,7 +143,7 @@
       { fermi_data?: FermiSurfaceData; bz_data?: BrillouinZoneData }
     > & {
       // Both accept the typed-array form `parse_fermi_file` returns and the JSON form (plain
-      // `vertices`/`faces` rows, nested energies) that pymatviz/anywidget traits can carry
+      // `vertices`/`faces` rows, nested energies) that Python widget traits can carry
       fermi_data?: FermiSurfaceData | FermiSurfaceJson
       // Band energies on a k-mesh. The surface is extracted from it at `mu` and `interpolation_factor` (in a worker) and written to `fermi_data`.
       band_data?: BandGridData | BandGridJson
@@ -215,7 +215,7 @@
       return { error: `${prefix}: ${to_error(err).message}` }
     }
   }
-  // Normalise the data props once at the boundary: pymatviz's `fermi_data`/`band_data` traits
+  // Normalise the data props once at the boundary: the Python package's `fermi_data`/`band_data` traits
   // can only travel as JSON (plain vertex/face rows, nested energies), while everything below
   // consumes typed arrays. Typed input passes through by identity. A malformed payload is
   // reported through error_msg/on_error instead of throwing mid-render. Separate deriveds, so
@@ -453,8 +453,7 @@
   tabindex="0"
   aria-label="Fermi surface viewer"
   bind:this={() => root, (node) => (wrapper = root = node)}
-  bind:clientWidth={width}
-  bind:clientHeight={height}
+  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   data-export-backdrop
   {...rest}
   onpointerenter={chain_handlers(() => (hovered = true), rest.onpointerenter)}

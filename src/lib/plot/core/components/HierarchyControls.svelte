@@ -6,6 +6,7 @@
   import { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
   import { track_settings, type ShowControlsProp } from '#lib/controls.ts'
   import type {
+    MaxChildren,
     SunburstLabelRotation,
     SunburstLabelText,
     SunburstShape,
@@ -48,7 +49,7 @@
     value_mode?: SunburstValueMode
     max_depth?: number
     min_fraction?: number
-    max_children?: number
+    max_children?: MaxChildren
     show_labels?: boolean
     label_text?: SunburstLabelText
     zoom_on_click?: boolean
@@ -184,11 +185,12 @@
       bind:value={min_fraction}
       title={SETTINGS_CONFIG[chart].min_fraction.description}>Min fraction</NumberRangeInput
     >
+    <!-- per-depth caps show their largest; editing sets one cap for every level -->
     <NumberRangeInput
       min={0}
       max={20}
       step={1}
-      bind:value={max_children}
+      bind:value={() => Math.max(0, ...[max_children].flat()), (cap) => (max_children = cap)}
       title={SETTINGS_CONFIG[chart].max_children.description}>Max children</NumberRangeInput
     >
     <label>

@@ -359,7 +359,11 @@
   <ColorKey color={id == null ? null : colors.get(id)}>{name_of(id)}</ColorKey>
 {/snippet}
 
-<div {...rest} class={[`phase-ladder`, rest.class]} bind:clientWidth={width}>
+<div
+  {...rest}
+  class={[`phase-ladder`, rest.class]}
+  bind:contentRect={null, (box: DOMRectReadOnly) => (width = box.width)}
+>
   {#if !valid}
     <StatusMessage
       type="error"

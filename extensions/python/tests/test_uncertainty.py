@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import stats
 
 from matterviz.uncertainty import error_decay_with_uncert, qq_gaussian
-from matterviz.widgets.scatter_plot import ScatterPlotWidget
 from tests.conftest import ArraysOrSeries, xs, y_pred, y_true
 
 
@@ -20,45 +20,38 @@ if TYPE_CHECKING:
 
     from numpy.typing import ArrayLike
 
+PLOTS = [qq_gaussian, error_decay_with_uncert]
+
 
 @pytest.mark.parametrize("y_std", [y_true - y_pred, {"y_std_mock": y_true - y_pred}])
-@pytest.mark.parametrize("percentiles", [True, False])
 def test_error_decay_with_uncert(
-    arrays_or_series: ArraysOrSeries,
-    y_std: ArrayLike | dict[str, ArrayLike],
-    percentiles: bool,
+    arrays_or_series: ArraysOrSeries, y_std: ArrayLike | dict[str, ArrayLike]
 ) -> None:
     """Error decay widget has uncertainty, optimal and random series plus a band."""
-    widget = error_decay_with_uncert(*arrays_or_series, y_std, percentiles=percentiles)
-
-    assert isinstance(widget, ScatterPlotWidget)
-    assert widget.x_axis == {
-        "label": "Excluded samples (%)" if percentiles else "Excluded samples"
-    }
+    widget = error_decay_with_uncert(*arrays_or_series, y_std)
+    assert widget.x_axis == {"label": "Excluded samples (%)"}
     assert widget.y_axis == {"label": "MAE"}
     assert widget.y_range == [0, None]
-    labels = [srs["label"] for srs in widget.series]
     std_key = "y_std_mock" if isinstance(y_std, dict) else "std"
-    assert labels == [std_key, "error", "random"]
+    assert [srs["label"] for srs in widget.series] == [std_key, "error", "random"]
     (band,) = widget.error_bands
     assert band["series"] == {"type": "series", "series_idx": 2}
-    assert len(band["error"]) == len(widget.series[2]["x"])
+    assert len(band["error"]) == len(widget.series[2]["x"]) == len(y_true)
 
-    nonmonotonic = error_decay_with_uncert(
-        np.zeros(3),
-        np.array([9, 1, 8]),
-        np.array([1, 2, 3]),
-        percentiles=percentiles,
-    )
-    uncert_series, _, random_series = nonmonotonic.series
-    # Retaining 1, 2, then 3 samples must preserve the uncertainty order.
-    np.testing.assert_array_equal(uncert_series["y"], [9, 5, 6])
-    expected_x = np.array([2, 1, 0]) * (100 / 3 if percentiles else 1)
-    np.testing.assert_allclose(uncert_series["x"], expected_x, rtol=1e-14, atol=0)
-    np.testing.assert_array_equal(random_series["x"], uncert_series["x"])
+    # retaining 1, 2, then 3 samples in order of increasing uncertainty
+    small = error_decay_with_uncert(np.zeros(3), [9, 1, 8], [1, 2, 3])
+    uncert_series, optimal_series, random_series = small.series
+    assert uncert_series["y"] == [9, 5, 6]
+    assert optimal_series["y"] == [1, 4.5, 6]
     assert random_series["y"] == [6, 6, 6]
-    # No sampling variance when all samples remain.
-    assert nonmonotonic.error_bands[0]["error"][-1] == 0
+    for srs in small.series:
+        np.testing.assert_allclose(srs["x"], [200 / 3, 100 / 3, 0], rtol=1e-15, atol=0)
+    assert small.error_bands[0]["error"][-1] == 0  # no sampling variance left
+    # more than 100 samples are reduced to 100 evenly spaced exclusion counts
+    large = error_decay_with_uncert(np.zeros(1000), np.arange(1000), np.arange(1000))
+    assert large.series[0]["x"][::99] == [99.9, 0]
+    assert large.series[0]["y"][::99] == [0, 499.5]
+    assert {len(srs["x"]) for srs in large.series} == {100}
 
 
 @pytest.mark.parametrize("key", ["error", "random"])
@@ -71,13 +64,10 @@ def test_error_decay_reserved_keys(key: str) -> None:
 @pytest.mark.parametrize("abs_err", [[3.0], [1.0, 4.0], [0.5, 2.0, 2.0, 7.0, 1.5]])
 def test_error_decay_random_band_exact(abs_err: list[float]) -> None:
     """Random band equals the std of the running MAE over all exclusion orders."""
-    abs_err_arr = np.array(abs_err)
-    n_samples = len(abs_err_arr)
-    perms = np.array(list(itertools.permutations(abs_err_arr)))
+    n_samples = len(abs_err)
+    perms = np.array(list(itertools.permutations(abs_err)))
     expected = perms.cumsum(axis=1).std(axis=0) / np.arange(1, n_samples + 1)
-    widget = error_decay_with_uncert(
-        np.zeros(n_samples), abs_err_arr, np.ones(n_samples), percentiles=False
-    )
+    widget = error_decay_with_uncert(np.zeros(n_samples), abs_err, np.ones(n_samples))
     np.testing.assert_allclose(
         widget.error_bands[0]["error"], expected, rtol=1e-12, atol=1e-15
     )
@@ -104,112 +94,88 @@ def test_qq_gaussian(
 ) -> None:
     """Q-Q widget has one shaded line per uncertainty and an optional identity."""
     widget = qq_gaussian(*arrays_or_series, y_std, **kwargs)
-
-    assert isinstance(widget, ScatterPlotWidget)
     assert widget.x_axis == {"label": "Theoretical Quantile"}
     assert widget.y_axis == {"label": "Observed Quantile"}
     assert widget.x_range == widget.y_range == [0, 1]
-    n_std = len(y_std) if isinstance(y_std, dict) else 1
-    assert len(widget.series) == len(widget.fill_regions) == n_std
-    for idx, (srs, fill) in enumerate(
-        zip(widget.series, widget.fill_regions, strict=True)
-    ):
-        assert "miscal:" in srs["label"]
+    keys = list(y_std) if isinstance(y_std, dict) else ["std"]
+    assert [srs["label"].split(" (miscal: ")[0] for srs in widget.series] == keys
+    for idx, srs in enumerate(widget.series):
+        fill = widget.fill_regions[idx]
         assert fill["upper"] == {"type": "series", "series_idx": idx}
         assert fill["lower"]["values"] == srs["x"]
+    assert len(widget.fill_regions) == len(keys)
     assert widget.parity == parity
-    assert widget.ref_lines is None
 
 
-def test_qq_gaussian_multiple_uncertainties() -> None:
-    """Q-Q plot labels each uncertainty and counts tied residuals in the CDF."""
-    n_samples = 100
-    np_rng = np.random.default_rng(seed=0)
-    y_true = np_rng.normal(0, 1, n_samples)
-    y_pred = y_true + np_rng.normal(0, 0.1, n_samples)
-    uncertainties = {
-        "epistemic": np.abs(np_rng.normal(0.2, 0.05, n_samples)),
-        "aleatoric": np.abs(np_rng.normal(0.15, 0.03, n_samples)),
-    }
-    labels = [srs["label"] for srs in qq_gaussian(y_true, y_pred, uncertainties).series]
-    assert [label.split(" (")[0] for label in labels] == list(uncertainties)
-
-    frame = pd.DataFrame({"true": y_true, "pred": y_pred, "sigma": 0.1})
+def test_qq_gaussian_values() -> None:
+    """Observed proportions are the z-scores' empirical CDF at normal quantiles."""
+    rng = np.random.default_rng(seed=0)
+    frame = pd.DataFrame({"true": rng.normal(size=100), "sigma": 0.5})
+    frame["pred"] = frame["true"] + rng.normal(0, 0.1, 100)  # 5x underconfident
     (named,) = qq_gaussian(frame["true"], frame["pred"], frame["sigma"]).series
-    assert named["label"].startswith("sigma (miscal: ")  # the Series name
+    proportions = np.linspace(1e-10, 1 - 1e-10, 100)
+    assert named["x"] == proportions.tolist()
+    z_scores = ((frame["pred"] - frame["true"]) / 0.5).to_numpy()
+    expected = (z_scores[:, None] <= stats.norm.ppf(proportions)).mean(axis=0)
+    np.testing.assert_array_equal(named["y"], expected)
+    miscal_area = np.trapezoid(np.abs(expected - proportions), proportions)
+    assert (
+        named["label"] == f"sigma (miscal: {miscal_area:.2f})" == "sigma (miscal: 0.19)"
+    )
 
     extreme = qq_gaussian(np.zeros(2), np.full(2, 100), np.ones(2))
-    assert extreme.series[-1]["label"] == "std (miscal: 0.50)"
-    # Repeated residuals on a quantile boundary must all count toward the CDF.
-    proportions = np.linspace(1e-10, 1 - 1e-10, 100)
+    assert extreme.series[0]["label"] == "std (miscal: 0.50)"
+    # repeated residuals on a quantile boundary all count toward the CDF
     quantiles = np.array([NormalDist().inv_cdf(prop) for prop in proportions])
     residuals = np.array([-1, *[quantiles[35]] * 2, 1])
-    observed = qq_gaussian(np.zeros(4), residuals, np.ones(4)).series[-1]["y"]
-    expected = [np.count_nonzero(residuals <= quant) / 4 for quant in quantiles]
-    np.testing.assert_array_equal(observed, expected)
+    observed = qq_gaussian(np.zeros(4), residuals, np.ones(4)).series[0]["y"]
+    assert observed == [np.count_nonzero(residuals <= quant) / 4 for quant in quantiles]
     # stdlib quantiles match scipy's to 2.7 eps here (both within 2.4 eps of 40-digit
     # mpmath values), so 4 eps bounds the difference
-    scipy_stats = pytest.importorskip("scipy.stats")
-    eps = np.finfo(float).eps
     np.testing.assert_allclose(
-        quantiles, scipy_stats.norm.ppf(proportions), rtol=4 * eps, atol=0
+        quantiles, stats.norm.ppf(proportions), rtol=4 * np.finfo(float).eps, atol=0
     )
 
 
-@pytest.mark.parametrize("plot", [qq_gaussian, error_decay_with_uncert])
-def test_uncertainty_unsigned_targets_match_floats(plot: Callable) -> None:
-    """Unsigned int targets give the same curves as floats (no wrapped residuals)."""
-    as_uint = [np.array(vals, dtype="uint8") for vals in ([1, 2, 5], [2, 1, 3])]
-    actual = plot(*as_uint, np.array([1, 2, 1], dtype="uint8"))
-    expected = plot([1.0, 2.0, 5.0], [2.0, 1.0, 3.0], [1.0, 2.0, 1.0])
-    assert actual.series == expected.series
+@pytest.mark.parametrize("plot", PLOTS)
+def test_uncertainty_input_types(plot: Callable) -> None:
+    """Unsigned ints don't wrap residuals and shuffled Series pair by index label."""
+    true_vals, pred_vals, std = [1.0, 2.0, 5.0, 3.0], [2.0, 1.0, 3.0, 7.0], [1, 2, 1, 4]
+    expected = plot(true_vals, pred_vals, std).series
+    as_uint = [np.array(vals, dtype="uint8") for vals in (true_vals, pred_vals, std)]
+    assert plot(*as_uint).series == expected
+    frame = pd.DataFrame({"true": true_vals, "pred": pred_vals}, index=list("abcd"))
+    std_srs = pd.Series(std, index=frame.index, name="std").iloc[[1, 3, 0, 2]]
+    for y_std in (std_srs, {"std": std_srs}):
+        aligned = plot(frame["true"], frame["pred"].iloc[[2, 0, 3, 1]], y_std)
+        assert aligned.series == expected
 
 
-@pytest.mark.parametrize("plot", [qq_gaussian, error_decay_with_uncert])
-@pytest.mark.parametrize("std_kind", ["series", "mapping"])
-def test_uncertainty_aligns_series_by_index(plot: Callable, std_kind: str) -> None:
-    """Shuffled y_true/y_pred/y_std Series pair by index label, not position."""
-    idx = list("abcd")
-    true_vals, pred_vals, std = [0, 1, 2, 3], [1, 3, 2, 7], [1, 2, 3, 4]
-    order = [2, 0, 3, 1]
-    std_srs = pd.Series(std, index=idx, name="std").iloc[order[::-1]]
-    y_std = std_srs if std_kind == "series" else {"std": std_srs}
-    frame = pd.DataFrame({"true": true_vals, "pred": pred_vals}, index=idx)
-    actual = plot(frame["true"], frame["pred"].iloc[order], y_std)
-    assert actual.series == plot(true_vals, pred_vals, std).series
-    # regression: df= with column names paired a y_std Series by position, silently
-    # misaligned; DataFrame columns now come as Series, so column names raise
-    with pytest.raises(ValueError, match="could not convert string to float"):
-        plot("true", "pred", y_std, df=frame)
-
-
-@pytest.mark.parametrize("plot", [qq_gaussian, error_decay_with_uncert])
+@pytest.mark.parametrize("plot", PLOTS)
 @pytest.mark.parametrize(
     ("true_vals", "pred_vals", "std", "match"),
     [
-        ([[0], [0]], [1, 2], [1, 1], "must be 1D"),
-        ([0, 0], [1], [1, 1], "must be 1D"),
-        ([0, 0], [1, 2], [1], "must be 1D"),
-        ([0, 0], [1, 2], [[1], [1]], "must be 1D"),
-        ([0, np.nan], [1, 2], [1, 1], "finite values"),
-        ([0, 0], [1, 2], [1, np.inf], "finite values"),
-        ([], [], [], "need non-empty data"),
+        ([[0], [0]], [1, 2], [1, 1], r"y_true must be 1D.* got shape \(2, 1\)"),
+        ([[0], [0]], [[1], [2]], [[1], [1]], r"y_true must be 1D.* got shape \(2, 1\)"),
+        ([0, 0], [1], [1, 1], r"y_true must be 1D.* as long as y_pred \(1,\)"),
+        ([0, 0], [1, 2], {"a": [1]}, r"a must be 1D.* got shape \(1,\)"),
+        ([0, 0], [1, 2], [[1], [1]], r"std must be 1D.* got shape \(2, 1\)"),
+        ([0, np.nan], [1, 2], [1, 1], "y_true has 1 non-finite"),
+        ([0, 0], [1, -np.inf], [1, 1], "y_pred has 1 non-finite"),
+        ([0, 0], [1, 2], [1, np.inf], "y_std 'std' has 1 non-finite"),
+        ([], [], [], "y_true must be 1D, non-empty"),
     ],
 )
 def test_uncertainty_invalid_arrays(
-    plot: Callable,
-    true_vals: list,
-    pred_vals: list,
-    std: list,
-    match: str,
+    plot: Callable, true_vals: list, pred_vals: list, std: Any, match: str
 ) -> None:
-    """Reject broadcasting and nonfinite data before plotting calibration metrics."""
+    """Broadcastable shapes, non-finite and empty data raise before plotting."""
     with pytest.raises(ValueError, match=match):
         plot(true_vals, pred_vals, std)
 
 
-@pytest.mark.parametrize("std", [[], [0], [-1]])
-def test_qq_gaussian_invalid_uncertainties(std: list[float]) -> None:
-    """Calibration requires observations with positive standard deviations."""
-    with pytest.raises(ValueError, match=r"non-empty|must be positive"):
-        qq_gaussian(np.zeros(len(std)), np.ones(len(std)), std)
+@pytest.mark.parametrize("std", [[0], [-1]])
+def test_qq_gaussian_nonpositive_uncertainties(std: list[float]) -> None:
+    """Calibration needs positive standard deviations."""
+    with pytest.raises(ValueError, match="Uncertainties for 'std' must be positive"):
+        qq_gaussian([0], [1], std)

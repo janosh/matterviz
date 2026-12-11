@@ -8,8 +8,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from matterviz.compositions import count_elements
-from matterviz.utils import series_name, str_labels
+from matterviz.utils import require_finite, series_name, str_labels
 from matterviz.widgets._normalize import with_defaults
 from matterviz.widgets.bar_plot import BarPlotWidget, bar_axis_defaults
 from matterviz.widgets.histogram import (
@@ -24,80 +23,80 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import Any, Literal
 
+    import pandas as pd
     from numpy.typing import ArrayLike
-
-    from matterviz.typing import ElemCountMode, ElemValues
 
 
 def elements_hist(
-    values: ElemValues,
+    counts: Mapping[str, float] | pd.Series,
     *,
-    count_mode: ElemCountMode = "composition",
-    log_y: bool = False,
     max_elements: int | None = None,
     show_values: Literal["percent", "count"] | None = "percent",
-    bar_width: float = 0.7,
     **kwargs: Any,
 ) -> BarPlotWidget:
-    """Bar chart of element occurrence counts, sorted from most to least common.
+    """Bar chart of element counts, sorted from most to least common.
 
     Args:
-        values (ElemValues): compositional strings, e.g. ["Fe2O3", "Bi2Te3"], or a
-            map/Series from element symbols to precomputed counts.
-        count_mode ("composition" | "fractional_composition" | "reduced_composition"):
-            Reduce or normalize compositions before counting. See `count_elements` for
-            details. Only used when values is a list of composition strings/objects.
-        log_y (bool, optional): Whether y-axis is log or linear. Default = False.
+        counts (dict[str, float] | pd.Series): Count by element symbol, e.g.
+            ``mv.count_elements(["Fe2O3", "Bi2Te3"])``. Zero counts are left out.
         max_elements (int | None): Display only the top n >= 1 elements by
             prevalence.
         show_values ("percent"|"count"|None): "percent" (default) labels bars with
             their share of the total count (incl. elements dropped by max_elements),
             "count" with the count, None hides labels.
-        bar_width (float): Width of bars as fraction of available space. Default = 0.7.
-        **kwargs: BarPlotWidget traits, e.g. ``x_axis``, ``y_axis``, ``bar`` (merged
-            over the defaults: opacity 0.8, black stroke of width 1),
-            ``orientation``, ``style``.
+        **kwargs: BarPlotWidget traits, e.g. ``x_axis``, ``y_axis`` (merged over the
+            default axis labels, ``y_axis={"scale_type": "log"}`` for log counts),
+            ``bar``, ``orientation``, ``style``.
 
     Returns:
         BarPlotWidget: one bar per element.
 
     Raises:
-        ValueError: For max_elements < 1, negative or no positive element counts
-            or an invalid show_values.
-    """
-    if max_elements is not None and max_elements < 1:  # head(-n) drops the last n
-        raise ValueError(f"{max_elements=} must be a positive integer or None")
-    elem_counts = count_elements(values, count_mode)
-    if len(negative := elem_counts[elem_counts < 0]):
-        raise ValueError(f"element counts must be >= 0, got {negative.to_dict()}")
-    non_zero = elem_counts[elem_counts > 0].sort_values(ascending=False)
-    if non_zero.empty:  # would draw an empty plot
-        raise ValueError(f"elements_hist: no element with a positive count in {values}")
-    total_count = non_zero.sum()  # percent labels are shares of all elements
-    if max_elements is not None:
-        non_zero = non_zero.head(max_elements)
+        ValueError: For max_elements < 1, an invalid show_values, non-finite or
+            negative counts, no positive count or elements sharing a string form.
+        TypeError: For counts that aren't a mapping or Series, e.g. formulas.
 
-    counts = non_zero.to_numpy(dtype=float)
+    Examples:
+        >>> import matterviz as mv
+        >>> widget = mv.elements_hist(mv.count_elements(["Fe2O3", "LiFePO4"]))
+        >>> widget.series[0]["x"], widget.series[0]["labels"]
+        (['O', 'Fe', 'Li', 'P'], ['58%', '25%', '8%', '8%'])
+    """
+    if max_elements is not None and max_elements < 1:  # [:-n] drops the last n
+        raise ValueError(f"{max_elements=} must be a positive integer or None")
+    if show_values not in ("percent", "count", None):
+        raise ValueError(f"Invalid {show_values=}, must be 'percent', 'count' or None")
+    if not hasattr(counts, "items"):  # e.g. formulas, which count_elements counts
+        raise TypeError(
+            "elements_hist takes counts by element, e.g. mv.count_elements(formulas), "
+            f"got {type(counts).__name__}"
+        )
+    elem_counts = str_labels(counts)
+    amounts = require_finite(list(elem_counts.values()), "elements_hist counts")
+    if (amounts < 0).any():
+        negative = {elem: amt for elem, amt in elem_counts.items() if amt < 0}
+        raise ValueError(f"element counts must be >= 0, got {negative}")
+    if not (amounts > 0).any():  # would draw an empty plot
+        raise ValueError(f"elements_hist: no element with a positive count in {counts}")
+    # most common first, ties in input order
+    order = np.argsort(-amounts, kind="stable")[: np.count_nonzero(amounts)]
+    shown = amounts[order[:max_elements]]
+    elements = list(elem_counts)
     series: dict[str, Any] = {
-        "x": [str(elem) for elem in non_zero.index],
-        "y": counts,
+        "x": [elements[idx] for idx in order[:max_elements]],
+        "y": shown,
         "label": "Element Count",
-        "bar_width": bar_width,
     }
-    if show_values == "percent":
-        series["labels"] = [f"{val / total_count:.0%}" for val in counts]
+    if show_values == "percent":  # shares of all elements, not just the shown ones
+        series["labels"] = [f"{val / amounts.sum():.0%}" for val in shown]
     elif show_values == "count":
         series["labels"] = [
-            f"{val:,.0f}" if val.is_integer() else f"{val:.3g}" for val in counts
+            f"{val:,.0f}" if val.is_integer() else f"{val:.3g}" for val in shown
         ]
-    elif show_values is not None:
-        raise ValueError(f"Invalid {show_values=}, must be 'percent', 'count' or None")
-
-    count_axis = {"label": "Element Count", "scale_type": "log" if log_y else "linear"}
-    axes = bar_axis_defaults(kwargs, category={"label": "Element"}, value=count_axis)
-    bar_style = {"opacity": 0.8, "stroke_width": 1, "stroke_color": "black"}
-    defaults = axes | {"bar": bar_style, "show_legend": False}
-    return BarPlotWidget([series], **with_defaults(defaults, kwargs))
+    axes = bar_axis_defaults(
+        kwargs, category={"label": "Element"}, value={"label": "Element Count"}
+    )
+    return BarPlotWidget([series], **with_defaults(axes, kwargs))
 
 
 # Above this many values in all distributions, histograms bin in Python and send fine
@@ -186,7 +185,8 @@ def _distributions(
     x_axis_title = series_name(values, "Value")
     data = values if isinstance(values, Mapping) else {x_axis_title: values}
     data_arrays = {
-        label: np.asarray(vals, dtype=float) for label, vals in str_labels(data).items()
+        label: require_finite(vals, f"histogram values for {label!r}")
+        for label, vals in str_labels(data).items()
     }
     if not data_arrays:
         raise ValueError("histogram values must not be empty.")
@@ -195,13 +195,6 @@ def _distributions(
             raise ValueError(
                 f"histogram values for {label!r} must be a non-empty 1D array."
             )
-        if not np.isfinite(vals).all():
-            n_bad = int((~np.isfinite(vals)).sum())
-            raise ValueError(
-                f"histogram values for {label!r} contain {n_bad} non-finite "
-                "(NaN/inf) entries. Drop or replace them before plotting."
-            )
-
     return x_axis_title, data_arrays
 
 
@@ -210,8 +203,6 @@ def histogram(
     *,
     bins: int | Sequence[float] | str = "auto",
     x_range: tuple[float | None, float | None] | None = None,
-    density: bool = False,
-    log_y: bool = False,
     **kwargs: Any,
 ) -> HistogramWidget:
     """Histogram of one or more distributions, all on one set of bin edges.
@@ -225,20 +216,18 @@ def histogram(
         values: Values to bin: a sequence, NumPy array or pandas Series (whose name
             titles the x axis), or a dict of named ones (keys label the legend,
             e.g. ``dict(list(df.groupby(color)[x]))`` splits column x by column
-            color). NaN/inf values raise a ValueError rather than being silently
-            dropped.
+            color). NaN/inf values raise.
         bins (int | sequence | str, optional): Number of bins (1 to ``MAX_BINS``), a
             NumPy binning rule like "fd" resolved to its bin count, or ascending bin
             edges (positive on a log x axis). Defaults to
             "auto" (NumPy's rule, suited to the sample size), which MatterViz applies
             itself so the bin count stays automatic in the browser.
-        x_range (tuple, optional): The range of values to include in the histogram.
-            A None bound is taken from the data. Defaults to None (whole data range).
-        density (bool, optional): Whether to normalize each histogram to unit area
-            (``normalize="density"``). Defaults to False.
-        log_y (bool, optional): Whether to log scale the count axis. Defaults to False.
-        **kwargs: Widget traits, e.g. ``x_axis``, ``y_axis``, ``bar`` (merged over the
-            defaults set here), ``mode``, ``normalize`` or ``style``.
+        x_range (tuple, optional): The range of values to bin, values outside it
+            count toward no bin. A None bound is taken from the data. Defaults to
+            None (whole data range).
+        **kwargs: HistogramWidget traits, e.g. ``normalize="density"`` (unit area),
+            ``y_axis={"scale_type": "log"}``, ``x_axis`` (merged over the default
+            label), ``mode``, ``bar`` or ``style``.
 
     Returns:
         HistogramWidget: The histogram, one series per distribution.
@@ -283,22 +272,20 @@ def histogram(
             "need lo <= hi"
         )
 
-    # like np.histogram, values outside x_range count toward no bin
-    in_range = {
-        label: vals[(vals >= lo) & (vals <= hi)] for label, vals in data_arrays.items()
-    }
     n_bins: int | list[float] | None = None  # None: MatterViz's "auto" or as pre-binned
     if len(all_values) > MAX_BROWSER_HISTOGRAM_VALUES:  # send counts, not every value
         if isinstance(bins, int | str):
             edges, n_bins = _fine_edges(all_values, bins, lo, hi, log_x=log_x)
         else:  # explicit edges show as given
             edges = np.asarray(bins, float)
-        series = [
+        series = [  # like the browser, np.histogram counts values in the edges only
             {"edges": edges, "counts": np.histogram(vals, edges)[0], "label": label}
-            for label, vals in in_range.items()
+            for label, vals in data_arrays.items()
         ]
     else:
-        series = [{"values": vals, "label": label} for label, vals in in_range.items()]
+        series = [
+            {"values": vals, "label": label} for label, vals in data_arrays.items()
+        ]
         if isinstance(bins, int):
             n_bins = bins
         elif isinstance(bins, str):  # MatterViz runs NumPy's "auto" rule itself; others
@@ -307,16 +294,7 @@ def histogram(
                 n_bins = _rule_bin_count(all_values, bins, lo, hi, log_x=log_x)
         elif user_edges is not None:
             n_bins = user_edges.tolist()
-    defaults: dict[str, Any] = {
-        "x_axis": {"label": x_axis_title},
-        "y_axis": {
-            "label": "Density" if density else "Count",
-            "scale_type": "log" if log_y else "linear",
-        },
-        "normalize": "density" if density else "count",
-        "mode": "overlay" if len(series) > 1 else "single",
-        "show_legend": len(series) > 1,
-    }
+    defaults: dict[str, Any] = {"x_axis": {"label": x_axis_title}}
     if x_range is not None:
         defaults["x_range"] = [lo, hi]
     return HistogramWidget(series, bins=n_bins, **with_defaults(defaults, kwargs))

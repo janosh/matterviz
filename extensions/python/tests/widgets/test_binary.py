@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import json
-import subprocess
 from typing import Any
 
 import numpy as np
@@ -74,7 +73,8 @@ def test_binary_array_copies_only_when_needed(
 
 @pytest.mark.parametrize(
     ("key", "value"),
-    [("force", np.nan), ("force", np.inf), ("force", 1e39), ("positions", 1e39)],
+    # positions and forces sync as float32, which 1e39 overflows
+    [(key, val) for key in ("force", "positions") for val in (np.nan, np.inf, 1e39)],
 )
 def test_invalid_frame_arrays(key: str, value: float) -> None:
     """Non-finite data and float32 overflow fail before a frame syncs."""
@@ -151,7 +151,6 @@ def test_large_scatter_plot_3d_series_sync_as_binary() -> None:
     arrays = decode_envelope(envelope)
     assert set(arrays) == {"x", "y", "z"}
     np.testing.assert_array_equal(arrays["z"], 2 * xs)
-    assert widget.describe()["z_range"] == [0, 2 * (_N_BIG - 1)]
     widget.series = [envelope]  # ready envelopes pass through
     assert widget.series[0] is envelope
     with pytest.raises(tl.TraitError, match=r"series\[0\]\.z has non-finite"):
@@ -253,6 +252,10 @@ def _fallback_cases() -> list[Any]:
         [h2_bulk, h2_slab],  # pbc
         [h2_mol, h2_bulk],  # cell in only some frames
         [{"structure": _FE2, "force": np.zeros((2, 3))}, _FE2],  # vector keys differ
+        [_with_sites(_FE2, species=[["X"]] * 2, label=["X"] * 2)],  # X is no element
+        # site vectors named force and forces, or like a frame scalar
+        [_with_sites(_FE2, properties=[{"force": [0] * 3, "forces": [0] * 3}] * 2)],
+        [{"structure": _with_sites(_FE2, properties=[{"vel": [0] * 3}] * 2), "vel": 1}],
         # names clashing with reserved arrays or force stats
         [{"structure": _FE2, "steps": 1.0}],
         [{"structure": _FE2, "lattice": 1.0}],
@@ -320,14 +323,8 @@ def test_binary_given_force_stats_pass_through() -> None:
     np.testing.assert_array_equal(arrays["force"], [forces, 2 * forces])
 
 
-def test_binary_trajectory_describe_and_numpy_metadata() -> None:
-    """describe() reads binary envelopes; numpy metadata/time_step become JSON-safe."""
-    facts = TrajectoryWidget(trajectory=[_FE2] * 3).describe()
-    assert {key: facts[key] for key in ("n_frames", "n_sites", "formula")} == {
-        "n_frames": 3,
-        "n_sites": 2,
-        "formula": "Fe2",
-    }
+def test_binary_trajectory_numpy_metadata() -> None:
+    """Trajectory numpy metadata becomes JSON-safe; boxed molecules keep their box."""
     metadata = {"T": np.float64(300), "arr": np.arange(2)}
     traj = TrajectoryWidget(
         trajectory={"frames": [_FE2, _FE2], "metadata": metadata}
@@ -348,9 +345,6 @@ def test_binary_trajectory_describe_and_numpy_metadata() -> None:
     has_cell = ["lattice" in frame["structure"] for frame in mixed["frames"]]
     assert has_cell == [True, False]
     assert json.dumps(traj["metadata"]) == '{"T": 300.0, "arr": [0, 1]}'
-    no_positions = {"format": BINARY_FORMAT, "kind": "trajectory", "arrays": {}}
-    with pytest.raises(ValueError, match=r"lacks arrays \['numbers', 'positions'\]"):
-        TrajectoryWidget(trajectory=no_positions).describe()
 
 
 def test_volume_envelope_round_trip() -> None:
@@ -372,14 +366,6 @@ def test_volume_envelope_round_trip() -> None:
     np.testing.assert_array_equal(mask, grid > 5)
     with pytest.raises(ValueError, match="must be a numeric array, got <U"):
         volume_envelope(grid.astype(str), id="text")
-
-
-def _run_node(script: str) -> str:
-    """Run a script in node via stdin (a large series' base64 overflows argv)."""
-    cmd = ["node", "-"]
-    return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
-        cmd, input=script, capture_output=True, text=True, check=True
-    ).stdout
 
 
 def test_headless_json_embeds_buffers_as_base64() -> None:

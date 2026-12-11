@@ -1,0 +1,131 @@
+"""Generate ``_schema_traits.py``, a widget class per MatterViz component, from the
+bundle's ``widget-model-schema.json``: after ``pnpm build:anywidget`` run
+``uv run --no-project matterviz/widgets/_generate.py``. Imports nothing of matterviz,
+so it runs by path while the generated module is stale or missing.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import textwrap
+from collections import Counter, defaultdict
+from typing import Any
+
+
+WIDGETS_DIR = os.path.dirname(os.path.abspath(__file__))
+SCHEMA_TRAITS_PATH = f"{WIDGETS_DIR}/_schema_traits.py"
+# traitlets type of each JSON kind, in the order Union members are tried
+_KIND_TRAITS = {"boolean": "tl.Bool", "number": "tl.Float", "string": "tl.Unicode"}
+_KIND_TRAITS |= {"integer": "tl.Int", "object": "tl.Dict", "array": "tl.List"}
+_UNION_MEMBERS = {"tl.Bool": "JsonBool", "tl.Float": "JsonFloat", "tl.Int": "JsonInt"}
+
+
+def load_schema() -> dict[str, dict[str, Any]]:
+    """``{widget_type: {doc?, data_keys, keys: {model key: {type, enum?, ...}}}}`` of
+    the bundle in ``MATTERVIZ_ANYWIDGET_DIR`` (default: this checkout's build).
+    """
+    build_dir = f"{WIDGETS_DIR}/../../../anywidget/build"
+    bundle_dir = os.environ.get("MATTERVIZ_ANYWIDGET_DIR", build_dir)
+    with open(f"{bundle_dir}/widget-model-schema.json", encoding="utf-8") as file:
+        return json.load(file)
+
+
+def _enum_names(schema: dict[str, dict[str, Any]]) -> dict[tuple[str, ...], str]:
+    """Constant names of the long string enums several keys take (the d3
+    interpolators), each after the key taking it most often.
+    """
+    keys_of: defaultdict[tuple[str, ...], list[str]] = defaultdict(list)
+    for widget in schema.values():
+        for key, spec in widget["keys"].items():
+            if len(enum := tuple(spec.get("enum", ()))) >= 10:
+                keys_of[enum].append(key)
+    return {
+        enum: f"_{Counter(keys).most_common(1)[0][0].upper()}"
+        for enum, keys in keys_of.items()
+        if len(keys) > 1
+    }
+
+
+def trait_source(spec: dict[str, Any], enum_names: dict[tuple[str, ...], str]) -> str:
+    """Source of a synced trait taking a model key's JSON kinds: None by default
+    unless the schema gives one, strings of an ``enum`` only, also under the
+    ``enum_keys`` of its dict form.
+    """
+    values = spec.get("enum")
+    enum = enum_names.get(tuple(values or ()), repr(values))
+    members: list[tuple[str, str]] = []
+    for kind, trait in _KIND_TRAITS.items():
+        if kind not in spec["type"]:
+            continue
+        if kind == "string" and values:
+            members.append(("tl.CaselessStrEnum", f"values={enum}"))
+        elif kind == "integer":
+            members.append((trait, f"min={spec['minimum']}"))
+        elif kind == "object" and "enum_keys" in spec:
+            per_key = [
+                f"{key!r}: tl.CaselessStrEnum({enum})" for key in spec["enum_keys"]
+            ]
+            members.append((trait, f"per_key_traits={{{', '.join(per_key)}}}"))
+        else:
+            members.append((trait, ""))
+    if len(members) > 1:
+        # optional_trait swaps in the numpy-taking, bool-rejecting scalar traits only
+        # at the top level
+        inner = ", ".join(
+            f"{_UNION_MEMBERS.get(trait, trait)}({args})" for trait, args in members
+        )
+        members = [("tl.Union", f"trait_types=[{inner}]")]
+    default = f"default_value={spec['default']!r}" if "default" in spec else ""
+    return f"optional_trait({', '.join(filter(None, [*members[0], default]))})"
+
+
+def schema_traits_source(schema: dict[str, dict[str, Any]]) -> str:
+    """Source of ``_schema_traits.py``: a widget class per widget type with its
+    positional data keys, a trait per model key and the schema's docstring, if any.
+    """
+    enum_names = _enum_names(schema)
+    lines = [
+        '"""A widget class per MatterViz component with the synced traits of its model',
+        "keys, generated from the bundle's widget-model-schema.json by",
+        "`uv run --no-project matterviz/widgets/_generate.py`. Don't edit (excluded",
+        "from ruff): components that need input conversion, defaults or validation",
+        "have a hand-written subclass in their own module.",
+        '"""',
+        "",
+        "import traitlets as tl",
+        "",
+        "from matterviz.widgets._traits import (",
+        "    JsonBool,",
+        "    JsonFloat,",
+        "    JsonInt,",
+        "    optional_trait,",
+        ")",
+        "from matterviz.widgets.base import MatterVizWidget",
+        "",
+        *(f"{name} = {list(enum)}" for enum, name in enum_names.items()),
+    ]
+    for widget_type, widget in schema.items():
+        cls_name = "".join(map(str.capitalize, widget_type.split("_"))) + "Widget"
+        doc = widget.get("doc", f"Synced traits of the {widget_type} widget.")
+        doc = textwrap.indent(
+            textwrap.fill(f'"""{doc}', 84, break_on_hyphens=False), " " * 4
+        )
+        type_trait = f'tl.Unicode("{widget_type}", read_only=True)'
+        lines += ["", "", f"class {cls_name}(MatterVizWidget):"]
+        lines += [doc + ('\n    """' if "\n" in doc else '"""'), ""]
+        lines += [f"    widget_type = {type_trait}.tag(sync=True)"]
+        lines += [f"    _positional_traits = {tuple(widget['data_keys'])}"]
+        lines += [
+            f"    {key} = {trait_source(spec, enum_names)}"
+            for key, spec in widget["keys"].items()
+        ]
+    return "\n".join(lines) + "\n"
+
+
+if __name__ == "__main__":
+    # build the source first: a missing bundle must not leave an empty module
+    source = schema_traits_source(load_schema())
+    with open(SCHEMA_TRAITS_PATH, "w", encoding="utf-8") as out_file:
+        out_file.write(source)
+    print(f"wrote {SCHEMA_TRAITS_PATH}")  # ruff: ignore[print]

@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import functools
 
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import normalize_plot_json, structure_to_dict
-from matterviz.widgets._schema_traits import BrillouinZoneTraits
 from matterviz.widgets._traits import JsonBool, normalized_trait
-from matterviz.widgets.base import MatterVizWidget
 
 
-class BrillouinZoneWidget(BrillouinZoneTraits, MatterVizWidget):
+class BrillouinZoneWidget(schema.BrillouinZoneWidget):
     """MatterViz widget for visualizing Brillouin zones.
 
     Accepts a pymatgen Structure, ASE Atoms, PhonopyAtoms or structure dict (the BZ is
@@ -33,5 +32,3 @@ class BrillouinZoneWidget(BrillouinZoneTraits, MatterVizWidget):
     )
     # Shown by default on purpose (the component defaults to false)
     default_k_path = JsonBool(default_value=True).tag(sync=True)
-
-    _positional_traits = ("structure", "bz_data")

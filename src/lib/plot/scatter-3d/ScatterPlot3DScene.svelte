@@ -3,7 +3,7 @@
   generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
 >
   import { format_num } from 'svelte-widgets/format'
-  import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
+  import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import { in_range, type Vec2, type Vec3 } from '#lib/math.ts'
@@ -941,6 +941,7 @@
           {#if data.color_value != null}
             <div>value: {format_num(data.color_value, `.3~g`)}</div>
           {/if}
+          <TooltipMetadata metadata={data.metadata} />
         {/if}
       </CanvasTooltip>
     {/if}

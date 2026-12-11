@@ -502,8 +502,7 @@
 <div
   class={['viewport-cell', { active, multi: in_grid }]}
   style:--canvas-cursor={cursor}
-  bind:clientWidth={width}
-  bind:clientHeight={height}
+  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   onpointerenter={on_activate}
   ondblclick={handle_dblclick}
 >

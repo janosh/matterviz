@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 from typing import Any
-from unittest.mock import Mock
 
+import ase
 import numpy as np
 import pytest
 import traitlets as tl
+from ase.calculators.singlepoint import SinglePointCalculator
+from pymatgen.core import Lattice, Molecule, Structure
+from pymatgen.core.trajectory import Trajectory
 
 from matterviz.notebook import create_widget
 from matterviz.widgets import TrajectoryWidget
@@ -42,46 +45,6 @@ def multi_frame_trajectory(fe3co4_disordered: dict[str, Any]) -> dict[str, Any]:
     return {"frames": frames}
 
 
-@pytest.mark.parametrize("binary", [True, False])
-def test_current_step_idx_in_range_of_frames(
-    multi_frame_trajectory: dict[str, Any], binary: bool
-) -> None:
-    """Python steps beyond the frames raise; frontend ones clamp."""
-    traj = _fe2_frames(5) if binary else multi_frame_trajectory  # envelope or JSON
-    widget = TrajectoryWidget(trajectory=traj, current_step_idx=4)
-    assert widget.current_step_idx == 4
-    with pytest.raises(tl.TraitError, match=r"current_step_idx=5 .*0 to 4"):
-        widget.current_step_idx = 5
-    with pytest.raises(tl.TraitError, match="should not be less than 0"):
-        widget.current_step_idx = -1
-    with pytest.raises(tl.TraitError, match="current_step_idx=5"):
-        TrajectoryWidget(trajectory=traj, current_step_idx=5)
-
-    widget.comm = Mock(kernel=Mock())  # frontend updates race data updates
-    widget.set_state({"current_step_idx": 9})
-    assert widget.current_step_idx == 4
-    echoed = widget.comm.send.call_args.kwargs["data"]
-    assert echoed["state"] == {"current_step_idx": 4}
-    widget.comm = None
-
-    def assign_batch() -> None:
-        """A shorter trajectory and a step beyond it, in one batch."""
-        with widget.hold_trait_notifications():
-            widget.trajectory = _fe2_frames(2)
-            widget.current_step_idx = 3
-
-    with pytest.raises(tl.TraitError, match="current_step_idx=3"):
-        assign_batch()
-    assert widget.current_step_idx == 4
-    assert widget.trajectory == TrajectoryWidget(trajectory=traj).trajectory
-
-    widget.trajectory = _fe2_frames(2)
-    assert widget.current_step_idx == 1
-    widget.trajectory = None  # frames unknown (e.g. loaded from data_url)
-    widget.current_step_idx = 7
-    assert widget.current_step_idx == 7
-
-
 @pytest.mark.parametrize(
     "input_format", ["dict", "dict_tuple", "list", "tuple", "structure"]
 )
@@ -98,8 +61,10 @@ def test_widget_trajectory_updates(
     widget.trajectory = multi_frame_trajectory
     assert widget.trajectory == json.loads(json.dumps(multi_frame_trajectory))
 
-    widget.current_step_idx = 2
-    # a shorter trajectory clamps the step to its last frame
+    # steps sync as set: the viewer clamps them to its frames and reports the one shown
+    widget.current_step_idx = 2**53 - 1
+    with pytest.raises(tl.TraitError, match="should not be less than 0"):
+        widget.current_step_idx = -1
     updated_structure = fe3co4_disordered | {"properties": {"energy": -1.5}}
     new_trajectory = {
         "frames": [updated_structure, updated_structure],
@@ -128,11 +93,9 @@ def test_widget_trajectory_updates(
     json.dumps(widget.get_state()["trajectory"])
     assert new_trajectory["frames"][0] is updated_structure
     assert isinstance(new_trajectory["metadata"]["temperature"], np.int64)
-    last_step = 0 if input_format == "structure" else 1
-    assert widget.current_step_idx == last_step
-    widget.trajectory = None  # frame count unknown: the step stays
+    widget.trajectory = None
     assert widget.trajectory is None
-    assert widget.current_step_idx == last_step
+    assert widget.current_step_idx == 2**53 - 1
     with pytest.raises(tl.TraitError, match="Unsupported trajectory type"):
         widget.trajectory = "invalid trajectory"
     assert widget.trajectory is None
@@ -276,9 +239,6 @@ def test_trajectory_widget_frame_properties_and_ase_results() -> None:
     np.testing.assert_array_equal(arrays["velocity"], [velocities] * 2)
     assert structures[0]["properties"]["temperature"] == 300
 
-    ase = pytest.importorskip("ase")
-    from ase.calculators.singlepoint import SinglePointCalculator
-
     atoms_frames = []
     for idx, struct in enumerate(structures):
         atoms = ase.Atoms(
@@ -385,8 +345,6 @@ def test_trajectory_widget_with_structure_metadata(
     """Structure properties become frame metadata, forces a vector channel."""
     structure: Any = _fe2_frames(1)[0] | {"properties": properties}
     if as_pymatgen:
-        from pymatgen.core import Structure
-
         structure = Structure.from_dict(structure)
         assert structure.properties == properties
 
@@ -418,10 +376,6 @@ def test_trajectory_widget_forces_pass_through(
 @pytest.mark.parametrize("displacement", [False, True])
 def test_pymatgen_trajectory(displacement: bool) -> None:
     """Pymatgen Trajectories sync as binary, or as_dict() when binary can't."""
-    pytest.importorskip("pymatgen")
-    from pymatgen.core import Lattice, Molecule, Structure
-    from pymatgen.core.trajectory import Trajectory
-
     frac = np.array([[[0.1, 0.2, 0.95]], [[0.15, 0.2, 1.02]], [[0.2, 0.25, 1.1]]])
     lattices = np.array([np.eye(3) * (4 + 0.1 * idx) for idx in range(3)])
     forces = np.array([[[0, 0, 300]], [[0, 4, 0]], [[0, 0, 0]]], dtype=np.float16)
@@ -459,8 +413,6 @@ def test_pymatgen_trajectory(displacement: bool) -> None:
     widget = TrajectoryWidget(trajectory=traj.as_dict(), current_step_idx=2)
     assert widget.trajectory["@class"] == "Trajectory"
     np.testing.assert_array_equal(widget.trajectory["coords"], traj.coords)
-    with pytest.raises(tl.TraitError, match=r"current_step_idx=3 .*0 to 2"):
-        widget.current_step_idx = 3
     ions = Structure(Lattice.cubic(4), ["Fe2+", "O2-"], [[0, 0, 0], [0.5] * 3])
     ion_traj = Trajectory.from_structures([ions, ions])
     synced = TrajectoryWidget(trajectory=ion_traj).trajectory
@@ -474,7 +426,7 @@ def test_pymatgen_trajectory(displacement: bool) -> None:
     payload = TrajectoryWidget(trajectory=Trajectory.from_molecules(water)).trajectory
     assert "pbc" not in payload
     arrays = decode_envelope(payload)
-    assert "lattice" not in arrays
+    assert set(arrays) == {"positions", "numbers"}  # no lattice
     assert arrays["numbers"].tolist() == [8, 1, 1]
     expected = np.array([mol.cart_coords for mol in water], dtype=np.float32)
     np.testing.assert_array_equal(arrays["positions"], expected)

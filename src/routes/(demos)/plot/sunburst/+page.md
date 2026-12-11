@@ -327,7 +327,7 @@ Pass `color_values` to color arcs by a numeric metric on a continuous d3 colorma
 
 ## Spacegroup sunburst
 
-`spacegroup_sunburst_data` builds the crystal-system &rarr; spacegroup hierarchy from spacegroup numbers or Hermann-Mauguin symbols (one entry per structure), with the same colors and ids as pymatviz's `spacegroup_sunburst` (as seen in [matbench-discovery's symmetry statistics](https://matbench-discovery.materialsproject.org/data#symmetry-statistics)). Real distributions have long tails, so try the grouping controls below. The `SpacegroupSunburst` component wraps it: pass `data` (numbers, symbols or `{ space_group: count }`) and/or `structures`, whose space groups moyo finds off-thread, and it names unparsable entries in a notice and keeps crystal systems out of the `Other` bucket.
+`spacegroup_sunburst_data` builds the crystal-system &rarr; spacegroup hierarchy from spacegroup numbers or Hermann-Mauguin symbols (one entry per structure), the plot behind the Python package's `mv.spacegroup_sunburst` (as seen in [matbench-discovery's symmetry statistics](https://matbench-discovery.materialsproject.org/data#symmetry-statistics)). Real distributions have long tails, so try the grouping controls below. The `SpacegroupSunburst` component wraps it: pass `data` (numbers, symbols or `{ space_group: count }`) and/or `structures`, whose space groups moyo finds off-thread, and it names unparsable entries in a notice and keeps crystal systems out of the `Other` bucket.
 
 <details>
 <summary>How grouping into "Other" works</summary>
@@ -415,7 +415,7 @@ Ids follow the `"system/number"` pattern. Hovering a grouped slice reports how m
 
 ## Chemical system sunburst
 
-`chem_sys_sunburst_data` builds the arity &rarr; chemical-system hierarchy from a list of formulas and/or chemical systems (one entry per occurrence), the counterpart to pymatviz's `chem_sys_sunburst`. Entries are normalized to alphabetical element order, so `Li2O`, `LiO` and `O-Li` all count toward `Li-O`.
+`chem_sys_sunburst_data` builds the arity &rarr; chemical-system hierarchy from a list of formulas and/or chemical systems (one entry per occurrence), which the Python package's `mv.chem_sys_hierarchy` draws with. Entries are normalized to alphabetical element order, so `Li2O`, `LiO` and `O-Li` all count toward `Li-O`.
 
 ```svelte example
 <script lang="ts">

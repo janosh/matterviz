@@ -27,6 +27,55 @@ describe(`chem_sys_sunburst_data`, () => {
     expect(data[0].children?.map((node) => [node.label, node.value])).toEqual([[`Fe-O`, 6]])
   })
 
+  test(`counted systems add up with string entries and grow formula leaves`, () => {
+    const data = chem_sys_sunburst_data([
+      { chem_sys: `O-Fe`, formula: `Fe2O3`, count: 3 },
+      { chem_sys: `Fe-O`, formula: `FeO`, count: 2 },
+      { chem_sys: `Fe-O`, formula: `Fe2O3`, count: 1 },
+      `FeO`, // no formula: a leaf under the system's own name
+      { chem_sys: `Li-O`, count: 7 },
+      `Li2O`,
+      { chem_sys: `Cu`, formula: `Cu`, count: 1 },
+    ])
+    expect(data).toEqual([
+      {
+        id: `unary`,
+        label: `unary`,
+        children: [
+          {
+            id: `unary/Cu`,
+            label: `Cu`,
+            metadata: { chem_sys: `Cu`, arity: 1 },
+            children: [{ id: `unary/Cu/Cu`, label: `Cu`, value: 1 }],
+          },
+        ],
+      },
+      {
+        id: `binary`,
+        label: `binary`,
+        children: [
+          // sorted by total count; a system without formulas keeps its count as value
+          {
+            id: `binary/Li-O`,
+            label: `Li-O`,
+            metadata: { chem_sys: `Li-O`, arity: 2 },
+            value: 8,
+          },
+          {
+            id: `binary/Fe-O`,
+            label: `Fe-O`,
+            metadata: { chem_sys: `Fe-O`, arity: 2 },
+            children: [
+              { id: `binary/Fe-O/Fe2O3`, label: `Fe2O3`, value: 4 },
+              { id: `binary/Fe-O/FeO`, label: `FeO`, value: 2 },
+              { id: `binary/Fe-O/Fe-O`, label: `Fe-O`, value: 1 },
+            ],
+          },
+        ],
+      },
+    ])
+  })
+
   test(`skips invalid entries with a single warning, returns [] for no entries`, () => {
     const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
     const data = chem_sys_sunburst_data([`Fe-O`, `Xx-Yy`, `not a formula!`, ``, `Fe0`])

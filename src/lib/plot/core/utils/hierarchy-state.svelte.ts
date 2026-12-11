@@ -32,6 +32,7 @@ import {
 import { csv_source } from '#lib/plot/core/utils/chart-export.ts'
 import { resolve_legend_visibility } from '#lib/plot/core/utils/series-visibility.ts'
 import type {
+  MaxChildren,
   OtherBucketInfo,
   PositionedArc,
   SunburstLabelText,
@@ -41,7 +42,10 @@ import type {
   SunburstSort,
   SunburstValueMode,
 } from '#lib/plot/core/utils/hierarchy-layout.ts'
-import { compute_sunburst_layout } from '#lib/plot/core/utils/hierarchy-layout.ts'
+import {
+  caps_children,
+  compute_sunburst_layout,
+} from '#lib/plot/core/utils/hierarchy-layout.ts'
 import { type ComponentProps, type Snippet, tick, untrack } from 'svelte'
 import { SvelteSet } from 'svelte/reactivity'
 
@@ -61,9 +65,10 @@ export interface HierarchyChartProps<Metadata extends Record<string, unknown>> {
   // Aggregate sibling nodes below this fraction of the total into one 'Other'
   // node per parent (only when >= 2 qualify); 0 disables
   min_fraction?: number
-  // Children kept per parent, largest first; 0 (default) is unlimited. Not a hard cap: a
-  // parent one child over the limit keeps it rather than bucket a single sibling
-  max_children?: number
+  // Children kept per parent, largest first; 0 (default) is unlimited. An array caps each
+  // depth on its own: `[0, 5]` keeps every top-level node and five children under each. Not
+  // a hard cap: a parent one child over the limit keeps it rather than bucket a single sibling
+  max_children?: MaxChildren
   // Label of the bucket created by `min_fraction` and `max_children` (default `Other`); a function receives the bucket's count and value
   other_label?: string | ((bucket: OtherBucketInfo) => string)
   max_depth?: number // levels shown below the current zoom root (0 = all)
@@ -119,7 +124,7 @@ interface HierarchyChartOptions<Metadata extends Record<string, unknown>> {
   readonly layout_options: () => Omit<
     SunburstLayoutOptions,
     `zoom_root_id` | `expanded_parents`
-  > & { min_fraction: number; max_children: number }
+  > & { min_fraction: number; max_children: MaxChildren }
   readonly label_text: () => SunburstLabelText | null
   readonly value_format: () => string
   readonly padding: () => Sides
@@ -221,7 +226,7 @@ export class HierarchyChartState<
     const opts = this.#opts.layout_options()
     // zoom_root_id is read only while bucketing measures against the view root; else a
     // zoom would rebuild the layout (re-measuring every label) for an identical result
-    const bucketing = opts.min_fraction > 0 || opts.max_children > 0
+    const bucketing = opts.min_fraction > 0 || caps_children(opts.max_children)
     return compute_sunburst_layout(this.#opts.data(), {
       ...opts,
       expanded_parents: this.expanded_parents,

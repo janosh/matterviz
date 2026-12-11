@@ -74,9 +74,47 @@ const schema_of = (
     throw new Error(`${where} (${type_names}) takes no JSON`)
   }
   const kind_list = kind_order.filter((kind) => kinds.has(kind))
-  return open_string || !literals.size
-    ? { type: kind_list }
-    : { type: kind_list, enum: [...literals].toSorted() }
+  if (open_string || !literals.size) return { type: kind_list }
+  const enum_keys = same_enum_keys(checker, types, literals)
+  return {
+    type: kind_list,
+    enum: [...literals].toSorted(),
+    ...(enum_keys.length > 0 && { enum_keys }),
+  }
+}
+
+// Properties of the object members of `types` that take exactly the strings `literals` wherever
+// they occur, e.g. `scheme` of ColorScale = D3InterpolateName | { scheme?: D3InterpolateName }
+const same_enum_keys = (
+  checker: ts.TypeChecker,
+  types: readonly ts.Type[],
+  literals: ReadonlySet<string>,
+): string[] => {
+  const same = new Map<string, boolean>()
+  const members = types
+    .flatMap((type) => (type.isUnion() ? type.types : [type]))
+    .filter(
+      (member) =>
+        member.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection) &&
+        object_kind(checker, member) === `object`,
+    )
+  for (const member of members) {
+    for (const symbol of checker.getPropertiesOfType(member)) {
+      const acc: Kinds = { kinds: new Set(), literals: new Set(), open_string: false }
+      try {
+        type_kinds(checker, checker.getTypeOfSymbol(symbol), acc)
+      } catch {
+        acc.open_string = true // a symbol-typed or similar property: no enum
+      }
+      const is_same =
+        !acc.open_string &&
+        [...acc.kinds].every((kind) => kind === `string`) &&
+        acc.literals.size === literals.size &&
+        [...acc.literals].every((value) => literals.has(value))
+      same.set(symbol.name, is_same && (same.get(symbol.name) ?? true))
+    }
+  }
+  return [...same].flatMap(([name, is_same]) => (is_same ? [name] : [])).toSorted()
 }
 
 // What a value must be to suit every target: kinds and enum intersected
@@ -92,7 +130,14 @@ const intersect = (schemas: ModelKeySchema[], where: string): ModelKeySchema => 
   if (!type.length || values?.length === 0) {
     throw new Error(`${where} has no JSON kind all its targets accept`)
   }
-  return values && type.includes(`string`) ? { type, enum: values } : { type }
+  if (!values || !type.includes(`string`)) return { type }
+  // the keys every target's object form checks against its enum
+  const enum_keys = type.includes(`object`)
+    ? schemas
+        .map((schema) => schema.enum_keys ?? [])
+        .reduce((keys, other) => keys.filter((key) => other.includes(key)))
+    : []
+  return { type, enum: values, ...(enum_keys.length > 0 && { enum_keys }) }
 }
 
 // Model keys holding an index or a count, with their least valid value (max_* = 0 shows all).
@@ -129,16 +174,34 @@ const with_integer = (key: string, schema: ModelKeySchema, where: string): Model
   return { ...schema, type, minimum }
 }
 
-// widget_type -> model key -> schema. components maps widget_type to its path under dist_dir
-// (src/elements/components.ts), targets is the bundle's WIDGET_MODEL_TARGETS and model_keys
-// its WIDGET_MODEL_KEYS. Throws listing every key without a target, stale prop path or
-// type with no JSON kind
+// A widget in build/widget-model-schema.json: its docstring if it has one, its data keys in
+// positional order, and each model key's schema
+export type WidgetModelSchema = {
+  doc?: string
+  data_keys: readonly string[]
+  keys: Record<string, ModelKeySchema>
+}
+
+// widget_type -> WidgetModelSchema. components maps widget_type to its path under dist_dir
+// (src/elements/components.ts), targets is the bundle's WIDGET_MODEL_TARGETS, model_keys its
+// WIDGET_MODEL_KEYS and meta its WIDGET_MODEL_META. Throws listing every key without a target,
+// stale prop path, type with no JSON kind and data key or default that names no model key
 export function widget_model_schema(
   dist_dir: string,
   components: Readonly<Record<string, string>>,
   targets: Readonly<Record<string, Readonly<Record<string, readonly ModelKeyTarget[]>>>>,
   model_keys: Readonly<Record<string, readonly string[]>>,
-): Record<string, Record<string, ModelKeySchema>> {
+  meta: Readonly<
+    Record<
+      string,
+      {
+        doc?: string
+        data_keys: readonly string[]
+        defaults: Readonly<Record<string, unknown>>
+      }
+    >
+  >,
+): Record<string, WidgetModelSchema> {
   const virtual_file = `${dist_dir}/__widget_model_schema.ts`
   const props_aliases = Object.entries(components).map(
     ([widget_type, path]) =>
@@ -208,9 +271,12 @@ export type ${widget_type} = ComponentProps<typeof C_${widget_type}>`,
   // every problem at once, so one build lists all stale specs
   const errors: string[] = []
   const schema = Object.fromEntries(
-    Object.entries(model_keys).map(([widget_type, keys]) => [
-      widget_type,
-      Object.fromEntries(
+    Object.entries(model_keys).map(([widget_type, keys]) => {
+      const { doc, data_keys, defaults } = meta[widget_type]
+      for (const key of [...data_keys, ...Object.keys(defaults)]) {
+        if (!keys.includes(key)) errors.push(`${widget_type}.${key} is not a model key`)
+      }
+      const key_schemas = Object.fromEntries(
         keys.flatMap((key) => {
           const where = `${widget_type}.${key}`
           try {
@@ -227,14 +293,19 @@ export type ${widget_type} = ComponentProps<typeof C_${widget_type}>`,
                     `${widget_type}.${target.join(`.`)}`,
                   ),
             )
-            return [[key, with_integer(key, intersect(schemas, where), where)]]
+            const key_schema = with_integer(key, intersect(schemas, where), where)
+            const has_default = Object.hasOwn(defaults, key)
+            return [
+              [key, has_default ? { ...key_schema, default: defaults[key] } : key_schema],
+            ]
           } catch (error) {
             errors.push(error instanceof Error ? error.message : String(error))
             return []
           }
         }),
-      ),
-    ]),
+      )
+      return [widget_type, { ...(doc ? { doc } : {}), data_keys, keys: key_schemas }]
+    }),
   )
   if (errors.length) throw new Error(`widget-model-schema:\n  ${errors.join(`\n  `)}`)
   return schema

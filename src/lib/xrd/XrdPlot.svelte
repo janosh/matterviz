@@ -186,7 +186,7 @@
     }))
   })
 
-  // Global max intensity for normalization (as in pymatviz xrd_pattern); 1 when every
+  // Global max intensity for normalization; 1 when every
   // pattern is empty or flat so the division below stays finite
   const global_max_intensity = $derived(
     Math.max(0, ...pattern_entries.map((entry) => array_max(entry.pattern.y))) || 1,

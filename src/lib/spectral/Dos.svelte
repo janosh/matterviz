@@ -61,7 +61,8 @@
     ...rest
   }: Omit<ScatterPlotOptions, `controls_extra`> & {
     // Keyed by legend label (`""` for an unlabelled series); parse raw input once with
-    // normalize_dos, projections with extract_pdos(raw, 'atom' | 'orbital', filter)
+    // normalize_dos, projections with extract_pdos(raw, 'atom' | 'orbital', filter) or, for
+    // phonons, extract_phonon_pdos(raw, 'element' | 'site')
     doses: Record<string, DosData>
     // Eliashberg functions α²F(ω), dimensionless: dashed on their own density axis (top beside
     // bands, else right) over the DOS frequencies, never rescaled with units, normalized or

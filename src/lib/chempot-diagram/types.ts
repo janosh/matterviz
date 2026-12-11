@@ -128,10 +128,6 @@ export type ChemPotDiagramProps = ExportProps & {
   entries: PhaseData[]
   // Display and computation options: elements shown, projection_mode, color_mode, limits, temperature interpolation and more.
   config?: ChemPotDiagramConfig
-  // Diagram width in px.
-  width?: number
-  // Diagram height in px.
-  height?: number
   // Bound; views auto-correct it to a valid available temperature when needed
   temperature?: number
   // Domain under the pointer (formula, view, axis ranges), null when none.

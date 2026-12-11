@@ -542,7 +542,7 @@ test.each([
   expect(is_fermi_surface_data(data)).toBe(expected)
 })
 
-// Prop-boundary normalisers: pymatviz traits (and any caller) may hand the viewer the JSON
+// Prop-boundary normalisers: Python widget traits (and any caller) may hand the viewer the JSON
 // shapes instead of the typed arrays parse_fermi_file returns
 describe(`normalize_fermi_surface / normalize_band_grid`, () => {
   const mesh = { ...triangle_mesh, band_index: 1, spin: null }

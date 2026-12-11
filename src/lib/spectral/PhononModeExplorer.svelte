@@ -805,8 +805,9 @@ under its open panes -->
         class:side_by_side
         class:spectrum_stacked={both_plots && !side_by_side}
         aria-label="Phonon mode plot"
-        bind:clientWidth={plot_width}
-        bind:clientHeight={plot_height}
+        bind:contentRect={
+          null, (box: DOMRectReadOnly) => ({ width: plot_width, height: plot_height } = box)
+        }
       >
         {#if band_structure}
           <Bands

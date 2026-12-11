@@ -25,45 +25,11 @@ if TYPE_CHECKING:
 _WIDGETS = {"sunburst": SunburstWidget, "treemap": TreemapWidget}
 
 
-def _check_options(overflow: str, kind: str = "sunburst") -> None:
-    """Reject invalid overflow modes and widget kinds before preparing plot data."""
-    if overflow not in ("other", "drop"):
-        raise ValueError(f"Invalid {overflow=}, must be 'other' or 'drop'")
+def _widget(kind: str, **traits: Any) -> SunburstWidget | TreemapWidget:
+    """The sunburst or treemap widget of ``kind`` with the given traits."""
     if kind not in _WIDGETS:
         raise ValueError(f"Invalid {kind=}, must be 'sunburst' or 'treemap'")
-
-
-def _limit_nodes(
-    nodes: list[dict[str, Any]],
-    limit: int | None,
-    overflow: Literal["other", "drop"],
-    *,
-    parent_id: str = "",
-) -> list[dict[str, Any]]:
-    """Keep the largest siblings and optionally sum omitted values into Other. Stays
-    in Python since each level takes its own limit, while MatterViz's
-    ``max_children`` caps every level alike.
-
-    Raises:
-        ValueError: If limit is below 1 (None means no limit).
-    """
-    if limit is not None and limit < 1:
-        raise ValueError(f"Slice limits must be at least 1 or None, got {limit=}")
-    if limit is None or len(nodes) <= limit:
-        return nodes
-    ranked = sorted(nodes, key=lambda node: node["value"], reverse=True)
-    kept = ranked[:limit]
-    if overflow == "other":
-        omitted = ranked[limit:]
-        kept.append(
-            {
-                # Native max_children and min_fraction reserve the sibling ID "Other".
-                "id": f"{parent_id}/__omitted__" if parent_id else "__omitted__",
-                "label": f"Other ({len(omitted)} more not shown)",
-                "value": sum(node["value"] for node in omitted),
-            }
-        )
-    return kept
+    return _WIDGETS[kind](**traits)
 
 
 def chem_sys_hierarchy(
@@ -71,50 +37,25 @@ def chem_sys_hierarchy(
     *,
     kind: Literal["sunburst", "treemap"] = "sunburst",
     group_by: FormulaGroupBy = "chem_sys",
-    max_systems: int | None = None,
-    overflow: Literal["other", "drop"] = "other",
     **kwargs: Any,
 ) -> SunburstWidget | TreemapWidget:
     """Show chemical systems within each arity as an interactive sunburst or treemap.
 
     Input can contain formulas, chemical systems such as ``"Fe-O"``, compositions,
     and structures. Set ``group_by="formula"`` or ``"reduced_formula"`` to add formula
-    leaves. A positive ``max_systems`` keeps the most frequent systems per arity
-    (alphabetical ties) and all their formulas. ``overflow="other"`` combines the rest
-    in one leaf per arity; ``"drop"`` excludes their counts. Additional options,
-    such as ``label_text`` and ``max_depth``, go to the widget.
+    leaves. Only the counts (``chem_sys_counts``) are sent: MatterViz builds the tree,
+    most frequent systems first. Additional options go to the widget, e.g.
+    ``max_children=[0, 20]`` to keep every arity and its 20 most frequent systems,
+    the rest folded into an "Other" that opens on click.
+
+    Examples:
+        >>> import matterviz as mv
+        >>> widget = mv.chem_sys_hierarchy(["Fe2O3", "FeO", "Li2O"], kind="treemap")
+        >>> widget.chem_sys_counts
+        [{'chem_sys': 'Fe-O', 'count': 2}, {'chem_sys': 'Li-O', 'count': 1}]
     """
-    _check_options(overflow, kind)
-    counts = count_formulas(data, group_by=group_by)
-    roots = []
-    for arity, group in counts.groupby("arity_name", sort=False):
-        # count_formulas orders systems alphabetically, providing a stable tiebreaker.
-        totals = group.groupby("chem_sys", sort=False)["count"].sum()
-        systems = [
-            {"id": f"{arity}/{system}", "label": system, "value": count}
-            for system, count in totals.items()
-        ]
-        children = _limit_nodes(systems, max_systems, overflow, parent_id=str(arity))
-        if group_by != "chem_sys":
-            by_system = {node["label"]: node for node in children}
-            for system, formula, count in zip(
-                group["chem_sys"], group["formula"], group["count"], strict=True
-            ):
-                if (node := by_system.get(system)) is not None:
-                    node.setdefault("children", []).append(
-                        {
-                            "id": f"{node['id']}/{formula}",
-                            "label": formula,
-                            "value": count,
-                        }
-                    )
-            # All native value modes sum leaves. An explicit branch value would
-            # double count its formulas when the widget uses remainder mode.
-            for node in children:
-                if "children" in node:
-                    del node["value"]
-        roots.append({"id": arity, "label": arity, "children": children})
-    return _WIDGETS[kind](roots, **kwargs)
+    counts = count_formulas(data, group_by=group_by).to_dict("records")
+    return _widget(kind, chem_sys_counts=counts, **kwargs)
 
 
 _LIGHT_STRUCTURE_ENVIRONMENTS = (
@@ -184,9 +125,6 @@ def chem_env_hierarchy(
     *,
     kind: Literal["sunburst", "treemap"] = "sunburst",
     normalize: bool = False,
-    max_coordination_numbers: int | None = None,
-    max_environments: int | None = None,
-    overflow: Literal["other", "drop"] = "other",
     **kwargs: Any,
 ) -> SunburstWidget | TreemapWidget:
     """Show coordination numbers and their chemical environments as a sunburst or
@@ -197,49 +135,34 @@ def chem_env_hierarchy(
     ``(coordination number, symbol)`` pairs, or a pymatgen
     LightStructureEnvironments (e.g. from LocalGeometryFinder with
     SimplestChemenvStrategy). With normalize=True, each non-empty structure
-    contributes one total count before pruning. Limit the most frequent
-    coordination numbers and environments per coordination number with
-    max_coordination_numbers and max_environments (coordination numbers ranked by
-    their full counts, ties by coordination number and environment symbol). Mode
-    "other" combines omitted counts into one leaf per group; "drop" omits them.
-    Additional options go to the widget.
+    contributes one total count. Additional options go to the widget, e.g.
+    ``max_children=[4, 3]`` to keep the 4 most frequent coordination numbers and
+    the 3 most frequent environments of each, the rest folded into an "Other" that
+    opens on click.
 
     Raises:
-        ValueError: If no structure has a site environment, or for invalid limits,
-            overflow or kind.
+        ValueError: If no structure has a site environment, or for an invalid kind.
         TypeError: For site environments other than symbols or (CN, symbol) pairs.
     """
-    _check_options(overflow, kind)
     is_single = has_class(environments, _LIGHT_STRUCTURE_ENVIRONMENTS) or (
         len(environments) > 0 and _is_site_env(environments[0])
     )
-    counts: defaultdict[tuple[int, str], list[float]] = defaultdict(list)
+    weights: defaultdict[tuple[int, str], list[float]] = defaultdict(list)
     for struct_envs in [environments] if is_single else environments:
         site_envs = site_environments(struct_envs)
         for env in site_envs:
-            counts[env].append(1 / len(site_envs) if normalize else 1)
-    if not counts:
+            weights[env].append(1 / len(site_envs) if normalize else 1)
+    if not weights:
         raise ValueError("No site environments to plot")
 
-    by_coord_num: defaultdict[int, list[dict[str, Any]]] = defaultdict(list)
-    for (coord_num, symbol), weights in sorted(counts.items()):
-        by_coord_num[coord_num].append(
-            dict(id=f"CN {coord_num}/{symbol}", label=symbol, value=fsum(weights))
+    by_coord_num: defaultdict[str, list[dict[str, Any]]] = defaultdict(list)
+    for (coord_num, symbol), env_weights in sorted(weights.items()):
+        label = f"CN {coord_num}"
+        by_coord_num[label].append(
+            dict(id=f"{label}/{symbol}", label=symbol, value=fsum(env_weights))
         )
-    nodes = [
-        dict(
-            id=f"CN {coord_num}",
-            label=f"CN {coord_num}",
-            children=children,
-            value=fsum(child["value"] for child in children),
-        )
-        for coord_num, children in by_coord_num.items()
+    roots = [
+        dict(id=label, label=label, children=children)
+        for label, children in by_coord_num.items()
     ]
-    roots = _limit_nodes(nodes, max_coordination_numbers, overflow)
-    for root in roots:
-        if children := root.get("children"):
-            root["children"] = _limit_nodes(
-                children, max_environments, overflow, parent_id=root["id"]
-            )
-            del root["value"]  # The renderer derives branch totals from visible leaves.
-    return _WIDGETS[kind](roots, **kwargs)
+    return _widget(kind, data=roots, **kwargs)

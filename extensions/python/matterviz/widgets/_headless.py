@@ -2,8 +2,9 @@
 
 Renders MatterViz widgets in headless Chromium with the ESM bundle (which carries
 its CSS) the notebook frontend uses, and captures them as PNG, JPEG, SVG or PDF. The
-bundle's standalone module (``extensions/anywidget/standalone.ts``) mounts, probes and
-exports the widget; this module drives it with Playwright.
+bundle's standalone module (``extensions/anywidget/standalone.ts``) mounts, themes,
+probes and exports the widget and inspects its screenshots' pixels; this module
+drives it with Playwright.
 
 All Playwright calls run on one daemon thread with its own event loop, so sync
 callers (scripts, and Jupyter kernels whose loop is already running) just block on a
@@ -19,18 +20,12 @@ import atexit
 import base64
 import contextlib
 import dataclasses
-import functools
 import html as html_mod
 import json
 import math
 import os
-import re
-import struct
 import threading
-import zlib
 from typing import TYPE_CHECKING, Any
-
-import numpy as np
 
 
 if TYPE_CHECKING:
@@ -39,34 +34,13 @@ if TYPE_CHECKING:
     from playwright.async_api import Browser, Page, PdfMargins, Playwright
 
 try:
-    from playwright.async_api import Error as PlaywrightError
     from playwright.async_api import TimeoutError as PlaywrightTimeout
 
     _TIMEOUT_ERRORS: tuple[type[Exception], ...] = (TimeoutError, PlaywrightTimeout)
-    # what a render can fail with (asset download, browser, page): render_report
-    # reports these, while bad arguments and a missing playwright raise
-    RENDER_ERRORS: tuple[type[Exception], ...] = (
-        RuntimeError,
-        OSError,
-        PlaywrightError,
-    )
 except ImportError:  # optional: without playwright, _get_browser raises first
     _TIMEOUT_ERRORS = (TimeoutError,)
-    RENDER_ERRORS = (RuntimeError, OSError)
 
 _CAPTURE_FORMATS = ("png", "jpeg", "svg", "pdf")
-# Transparent exports read on any background: no backdrops, and a mid gray for the
-# theme's text (3.9:1 contrast on white, 4.8:1 on GitHub's dark #0d1117)
-_TRANSPARENT_GRAY = "#808080"
-_TRANSPARENT_STYLE = (
-    f"background: transparent; color: {_TRANSPARENT_GRAY}; "
-    f"--text-color: {_TRANSPARENT_GRAY}; --text-color-muted: {_TRANSPARENT_GRAY}; "
-    f"--plot-legend-item-color: {_TRANSPARENT_GRAY}; "
-    f"--text-muted: {_TRANSPARENT_GRAY}; "
-    "--page-bg: transparent; --surface-bg: transparent; --scene-bg: transparent; "
-    "--plot-legend-bg-color: transparent"
-)
-_TRIM_PAD_PX = 4  # CSS px of margin kept around trimmed content
 _MAX_WARM_PAGES = 4  # idle warm pages kept open at once
 # Seconds a mount may run past the render timeout (resize nudge, settle delays), and
 # an unmount or shutdown step may take before the page or browser counts as stuck
@@ -139,18 +113,12 @@ def _call_budget(timeout: float) -> float:
 def _run_in_browser_thread[T](coro: Coroutine[Any, Any, T], budget: float) -> T:
     """Run ``coro`` on the browser thread and block until it finishes.
 
-    Safe from any thread but the browser thread, including one whose event loop is
-    running (Jupyter): that loop is merely blocked, never re-entered. Waits at most
+    Safe from any caller's thread, including one whose event loop is running
+    (Jupyter): that loop is merely blocked, never re-entered. Waits at most
     ``budget`` seconds; on timeout or interrupt the coroutine is cancelled, which
     unmounts and retires its page.
     """
     state = _get_browser_thread()
-    if threading.current_thread() is state.thread:
-        coro.close()
-        raise RuntimeError(
-            "Headless export called from the browser thread would deadlock it; "
-            "await the coroutine instead"
-        )
     future = asyncio.run_coroutine_threadsafe(coro, state.loop)
     try:
         return future.result(timeout=budget)
@@ -219,16 +187,16 @@ def _shutdown_browser() -> None:
 
 
 def render_options(
-    fmt: str,
-    dpi: float,
-    timeout: float,
-    width: int | None,
-    height: int | None,
-    quality: int,
-    transparent: bool,  # ruff: ignore[boolean-type-hint-positional-argument]
+    fmt: str = "png",
+    dpi: float = 150,
+    timeout: float = 30.0,
+    width: int | None = None,
+    height: int | None = None,
+    quality: int = 90,
+    *,
+    transparent: bool = False,
 ) -> dict[str, Any]:
-    """Headless render options as ``_RenderInputs`` keyword arguments, validated
-    before any asset loading.
+    """Validated headless render options, as ``_RenderInputs`` keyword arguments.
 
     Raises:
         ValueError: For an unsupported format, a non-positive size, dpi or timeout,
@@ -252,47 +220,30 @@ def render_options(
 
 @dataclasses.dataclass(frozen=True)
 class _RenderInputs:
-    """One headless render job, with the widget's controls hidden.
+    """One headless render job: a widget and its ``render_options``.
 
     Attributes:
         widget_data: Traitlet values (from ``widget._frontend_state()``).
         esm_content: ESM bundle text (``matterviz.js``, its CSS included).
         fmt: ``"png"``, ``"jpeg"``, ``"svg"`` or ``"pdf"``.
-        dpi: Browser ``device_scale_factor`` (72 DPI = 1x, 144 = 2x). Applies to
-            PNG/JPEG and canvas pixels in SVG/PDF, not to vector content.
+        dpi: 72 times the browser's ``device_scale_factor`` (72 DPI = 1x, 36 = 0.5x).
+            Applies to PNG/JPEG and canvas pixels in SVG/PDF, not to vector content.
         timeout: Max seconds to wait for the widget to render.
         width/height: Override container size in pixels.
         quality: JPEG quality (1-100), ignored for other formats.
         transparent: Transparent background, gray theme text, trimmed to the
             painted content (PNG and SVG only).
-
-    Raises:
-        ValueError: For options ``render_options`` rejects.
     """
 
     widget_data: dict[str, Any]
     esm_content: str
-    fmt: str = "png"
-    dpi: int = 150
-    timeout: float = 30.0
-    width: int | None = None
-    height: int | None = None
-    quality: int = 90
-    transparent: bool = False
-
-    def __post_init__(self) -> None:
-        """Validate the options and hide the widget's controls."""
-        names = [field.name for field in dataclasses.fields(self)[2:]]
-        render_options(**{name: getattr(self, name) for name in names})
-        hidden_controls = {**self.widget_data, "show_controls": False}
-        object.__setattr__(self, "widget_data", hidden_controls)
-
-    @property
-    def scale_factor(self) -> float:
-        """Device scale factor for the DPI (72 DPI = 1x, 36 = 0.5x). Applies to all
-        formats since SVG and PDF can embed raster canvas layers.
-        """
-        return self.dpi / 72
+    fmt: str
+    dpi: float
+    timeout: float
+    width: int | None
+    height: int | None
+    quality: int
+    transparent: bool
 
 
 async def _capture_page(page: Page, inputs: _RenderInputs) -> bytes:
@@ -303,12 +254,9 @@ async def _capture_page(page: Page, inputs: _RenderInputs) -> bytes:
     rendered DOM since some widgets render SVG or canvas depending on their data.
     Transparent PNGs and SVGs are trimmed to their painted content.
     """
-    fmt, scale_factor = inputs.fmt, inputs.scale_factor
+    fmt = inputs.fmt
     if fmt == "svg":
-        result = await page.evaluate(
-            _SVG_EXPORT_JS,
-            [scale_factor * 72, _TRIM_PAD_PX if inputs.transparent else 0],
-        )
+        result = await page.evaluate(_SVG_EXPORT_JS, [inputs.dpi, inputs.transparent])
         if "error" in result:
             raise RuntimeError(f"SVG export failed: {result['error']}")
         return result["svg"].encode("utf-8")
@@ -319,13 +267,17 @@ async def _capture_page(page: Page, inputs: _RenderInputs) -> bytes:
         png = await root.screenshot(type="png", omit_background=inputs.transparent)
         if not inputs.transparent:
             return png
-        rgba = await _png_pixels(page, png)
-        return _encode_png(_trim(rgba, round(_TRIM_PAD_PX * scale_factor)))
+        # the page finds the painted region, which a second screenshot captures
+        if (clip := await page.evaluate(_PAINTED_CLIP_JS, _b64(png))) is None:
+            raise RuntimeError("Transparent export captured no painted pixels")
+        return await page.screenshot(
+            type="png", omit_background=True, clip=clip, full_page=True
+        )
     if (bbox := await root.bounding_box()) is None:
         raise RuntimeError("Widget root has no bounding box for PDF export")
     width, height = f"{bbox['width']}px", f"{bbox['height']}px"
     margin: PdfMargins = {"top": "0", "bottom": "0", "left": "0", "right": "0"}
-    if not (await page.evaluate(_PROBE_JS))["webgl"]:
+    if not await page.evaluate(_DRAWS_WEBGL_JS):
         await page.emulate_media(media="screen")
         return await page.pdf(
             width=width, height=height, margin=margin, print_background=True
@@ -363,14 +315,6 @@ async def _open_warm_page(esm_content: str, scale_factor: float, wait_s: float) 
     return page
 
 
-async def _retire(warm: _WarmPage) -> None:
-    """Drop a warm page from the cache and close it."""
-    if warm in _warm_pages:
-        _warm_pages.remove(warm)
-    with contextlib.suppress(Exception):
-        await warm.page.close()
-
-
 @contextlib.asynccontextmanager
 async def _mounted_widget(
     inputs: _RenderInputs,
@@ -382,7 +326,7 @@ async def _mounted_widget(
     recently used first. A page whose mount errored, timed out or failed to unmount
     is retired; errors raised by the caller's capture leave it in service.
     """
-    key = (inputs.esm_content, inputs.scale_factor)
+    key = (inputs.esm_content, inputs.dpi / 72)  # the bundle and device scale factor
     pages_lock = _get_browser_thread().pages_lock
     async with pages_lock:
         warm = next(
@@ -402,10 +346,16 @@ async def _mounted_widget(
         warm.users += 1  # no await until the try below releases it in any case
     healthy = False
     try:
-        render_error = await asyncio.wait_for(
-            warm.page.evaluate(_MOUNT_JS, _mount_args(inputs)),
-            inputs.timeout + _STEP_GRACE,
+        options = {
+            "max_wait": int(inputs.timeout * 1000),
+            "width": inputs.width,
+            "height": inputs.height,
+            "transparent": inputs.transparent,
+        }
+        mount = warm.page.evaluate(
+            _MOUNT_JS, [_widget_data_json(inputs.widget_data), options]
         )
+        render_error = await asyncio.wait_for(mount, inputs.timeout + _STEP_GRACE)
         try:
             yield warm.page, render_error
         finally:
@@ -422,7 +372,8 @@ async def _mounted_widget(
         evicted = idle[: max(0, len(_warm_pages) - _MAX_WARM_PAGES)]
         _warm_pages[:] = [old for old in _warm_pages if old not in evicted]
         for old in evicted if healthy else [warm, *evicted]:
-            await _retire(old)
+            with contextlib.suppress(Exception):
+                await old.page.close()
 
 
 async def _render_widget(inputs: _RenderInputs) -> bytes:
@@ -452,20 +403,10 @@ def _widget_data_json(widget_data: Mapping[str, Any]) -> str:
     return json.dumps(widget_data, default=json_default).replace("<", r"\u003c")
 
 
-@functools.lru_cache(maxsize=_MAX_WARM_PAGES)  # base64 of a multi-MB bundle is slow
-def _esm_blob_loader_js(esm_content: str) -> str:
-    """JS defining ``esm_url``, a ``blob:`` URL of the base64-inlined bundle."""
-    esm_b64 = base64.b64encode(esm_content.encode("utf-8")).decode("ascii")
-    return (
-        f'const esm_bytes = Uint8Array.from(atob("{esm_b64}"), c => c.charCodeAt(0));\n'
-        'const esm_blob = new Blob([esm_bytes], { type: "application/javascript" });\n'
-        "const esm_url = URL.createObjectURL(esm_blob);"
-    )
-
-
 # Calls into the bundle's standalone module (extensions/anywidget/standalone.ts), which
 # the warm page loads as window.matterviz. Loading, mounting and SVG export return their
-# errors as data, so Playwright needn't translate them.
+# errors as data, so Playwright needn't translate them. Screenshots go to the page as
+# base64 PNGs for the pixel inspection.
 _LOAD_JS = """async (source) => {
   const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
   try { window.matterviz = await (await import(url)).standalone(); }
@@ -473,78 +414,14 @@ _LOAD_JS = """async (source) => {
 }"""
 _MOUNT_JS = "([traits, options]) => matterviz.capture(JSON.parse(traits), options)"
 _UNMOUNT_JS = "() => matterviz.unmount()"
-_PROBE_JS = "() => matterviz.probe()"
-_SVG_EXPORT_JS = "([dpi, pad]) => matterviz.capture_svg(dpi, pad)"
-_PNG_RGBA_JS = "(png) => matterviz.png_rgba(png)"
+_DRAWS_WEBGL_JS = "() => matterviz.draws_webgl()"
+_SVG_EXPORT_JS = "([dpi, trim]) => matterviz.capture_svg(dpi, trim)"
+_PAINTED_CLIP_JS = "(png) => matterviz.painted_clip(png)"
 
 
 def _b64(data: bytes) -> str:
     """ASCII base64 of ``data``, e.g. to pass a PNG into the page."""
     return base64.b64encode(data).decode()
-
-
-async def _png_pixels(page: Page, png: bytes) -> np.ndarray:
-    """(height, width, 4) uint8 RGBA array of a PNG, decoded in ``page``."""
-    rgba, width, height = await page.evaluate(_PNG_RGBA_JS, _b64(png))
-    return np.frombuffer(base64.b64decode(rgba), np.uint8).reshape(height, width, 4)
-
-
-def _trim(rgba: np.ndarray, pad: int) -> np.ndarray:
-    """Crop an RGBA array to its pixels with alpha > 0 plus ``pad`` pixels."""
-    rows, cols = np.nonzero(rgba[..., 3])
-    if rows.size == 0:
-        raise RuntimeError("Transparent export captured no painted pixels")
-    top, left = max(0, rows.min() - pad), max(0, cols.min() - pad)
-    return rgba[top : rows.max() + 1 + pad, left : cols.max() + 1 + pad]
-
-
-def _encode_png(rgba: np.ndarray) -> bytes:
-    """8-bit RGBA PNG of a (height, width, 4) uint8 array. Rows use the Sub filter
-    (each byte minus the one a pixel left, wrapping), which deflates screenshots
-    about as small as Pillow's optimized PNGs.
-    """
-    height, width, _ = rgba.shape
-    rows = rgba.reshape(height, -1)
-    filtered = rows.copy()
-    filtered[:, 4:] -= rows[:, :-4]
-    idat = zlib.compress(np.insert(filtered, 0, 1, axis=1).tobytes(), 9)
-
-    def chunk(tag: bytes, body: bytes) -> bytes:
-        crc = zlib.crc32(tag + body)
-        return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", crc)
-
-    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + b"".join(
-        (chunk(b"IHDR", header), chunk(b"IDAT", idat), chunk(b"IEND", b""))
-    )
-
-
-def _blank_fraction(rgba: np.ndarray) -> float:
-    """Fraction of pixels in the most common color (1.0 == blank)."""
-    _, counts = np.unique(rgba.view(np.uint32), return_counts=True)
-    return float(counts.max() / counts.sum())
-
-
-def _mount_args(inputs: _RenderInputs) -> tuple[str, dict[str, Any]]:
-    """Arguments of the bundle's ``capture``: the widget data JSON and options.
-
-    The root's inline ``style`` (later declarations win) is the transparent theme if
-    requested, the widget's style, explicit sizes, then 800x600 defaults for missing
-    dimensions. The widget's own ``style`` (which MatterViz applies to its wrapper)
-    fills that root: a wrapper without a size shrinks charts to their 300 px minimum.
-    """
-    data, width, height = inputs.widget_data, inputs.width, inputs.height
-    user_style = data.get("style") or ""
-    parts = [_TRANSPARENT_STYLE] if inputs.transparent else []
-    parts += [user_style] if user_style else []
-    for name, value, default in (("width", width, 800), ("height", height, 600)):
-        if value is not None:
-            parts.append(f"{name}: {value}px")
-        elif not re.search(rf"(?:^|;)\s*{name}\s*:", user_style, re.IGNORECASE):
-            parts.append(f"{name}: {default}px")
-    filling = {**data, "style": f"{user_style}; width: 100%; height: 100%"}
-    options = {"style": "; ".join(parts), "max_wait": int(inputs.timeout * 1000)}
-    return _widget_data_json(filling), options
 
 
 def _html_page(head: str, style: str = "", script: str = "") -> str:
@@ -572,30 +449,30 @@ _WARM_PAGE_HTML = _html_page(
 def build_interactive_html(
     widget_data: dict[str, Any],
     *,
-    esm_url: str | None = None,
-    esm_content: str | None = None,
-    title: str = "MatterViz widget",
-    description: str = "",
+    esm_url: str | None,
+    esm_content: str | None,
+    title: str,
 ) -> str:
     """Build a standalone, interactive HTML page rendering one widget with controls.
 
-    Exactly one ESM source must be given: ``esm_url`` (imported by URL, so the host
-    must serve it with CORS and a JS MIME type) or ``esm_content`` (inlined as a
-    base64 ``blob:`` URL: self-contained, opens offline). The bundle styles itself.
-    Client-side interactions work; controls that round-trip through a Python kernel
-    don't (the bundle's standalone mount gives the widget a static model).
+    The bundle is ``esm_content`` inlined as a base64 ``blob:`` URL (self-contained,
+    opens offline) or, without it, imported from ``esm_url`` (whose host must serve
+    it with CORS and a JS MIME type). The bundle styles itself. Client-side
+    interactions work; controls that round-trip through a Python kernel don't (the
+    bundle's standalone mount gives the widget a static model).
     """
-    if (esm_url is None) == (esm_content is None):
-        raise ValueError("provide exactly one of esm_url or esm_content")
-    esm_loader = (
-        f"const esm_url = {json.dumps(esm_url)};"
-        if esm_content is None
-        else _esm_blob_loader_js(esm_content)
-    )
+    if esm_content is None:
+        esm_loader = f"const esm_url = {json.dumps(esm_url)};"
+    else:
+        esm_loader = (
+            "const esm_bytes = Uint8Array.from("
+            f'atob("{_b64(esm_content.encode())}"), c => c.charCodeAt(0));\n'
+            'const esm_blob = new Blob([esm_bytes], {type: "text/javascript"});\n'
+            "const esm_url = URL.createObjectURL(esm_blob);"
+        )
     head = (
         '\n<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"\n<title>{html_mod.escape(title)}</title>"
-        f'\n<meta name="description" content="{html_mod.escape(description)}">'
     )
     script = (
         f"{esm_loader}\n"
@@ -603,8 +480,10 @@ def build_interactive_html(
         'const el = document.getElementById("widget-root");\n'
         f"mount(el, {_widget_data_json(widget_data)});"
     )
-    style = html_mod.escape(widget_data.get("style") or "width: 100%; height: 600px;")
-    return _html_page(head, style, script)
+    # a widget's style is the widget's alone, as in a notebook (on the root too, its
+    # padding applied twice and a relative width compounded); without one it fills this
+    root_style = "" if widget_data.get("style") else "width: 100%; height: 600px;"
+    return _html_page(head, root_style, script)
 
 
 def render_widgets_headless(jobs: Sequence[Mapping[str, Any]]) -> list[bytes]:
@@ -647,65 +526,3 @@ def render_widgets_headless(jobs: Sequence[Mapping[str, Any]]) -> list[bytes]:
     waves = max(1, math.ceil(len(inputs) / _MAX_WARM_PAGES))
     timeout = max((one.timeout for one in inputs), default=30.0)
     return _run_in_browser_thread(render_all(), _call_budget(timeout) * waves)
-
-
-# === Render diagnostics (render_report) ===
-
-
-@dataclasses.dataclass(frozen=True)
-class RenderReport:
-    """Result of a headless render health check (see ``render_report``).
-
-    Attributes:
-        ok: True if the widget rendered without error or timeout.
-        summary: ``describe_widget`` facts about the widget's data.
-        content_type: ``"canvas"``, ``"svg"``, ``"html"``, ``"empty"`` or None.
-        width/height: Rendered widget-root size in CSS pixels.
-        blank_fraction: Most-common-color pixel fraction (1.0 == uniform), None
-            when the render failed.
-        is_blank: True if ``blank_fraction`` exceeds 0.99.
-        clipped: Heuristic: content overflows the widget root (may false-positive
-            on intentional scroll areas).
-        warnings: Cheap input warnings (empty/degenerate data).
-        error: Render error or timeout message, or None.
-    """
-
-    ok: bool
-    summary: dict[str, Any] = dataclasses.field(default_factory=dict)
-    content_type: str | None = None
-    width: int | None = None
-    height: int | None = None
-    blank_fraction: float | None = None
-    is_blank: bool = False
-    clipped: bool = False
-    warnings: tuple[str, ...] = ()
-    error: str | None = None
-
-
-async def _diagnose(inputs: _RenderInputs) -> RenderReport:
-    """Render once and return visual + DOM diagnostics."""
-    async with _mounted_widget(inputs) as (page, render_error):
-        probe = await page.evaluate(_PROBE_JS)
-        png = await page.locator("#widget-root").screenshot(type="png")
-        blank_fraction = _blank_fraction(await _png_pixels(page, png))
-    return RenderReport(
-        ok=render_error is None,
-        error=render_error,
-        content_type=probe["content_type"],
-        width=probe["root_w"],
-        height=probe["root_h"],
-        blank_fraction=blank_fraction,
-        is_blank=blank_fraction > 0.99,
-        clipped=probe["clipped"],
-    )
-
-
-def render_diagnostics(job: Mapping[str, Any]) -> RenderReport:
-    """Render a widget headlessly once and return visual + DOM diagnostics.
-
-    ``job`` holds ``_RenderInputs`` fields. A widget's render error returns
-    ``ok=False`` with ``error`` set (``summary``/``warnings`` are left for the
-    caller); browser failures and timeouts raise.
-    """
-    inputs = _RenderInputs(**job)
-    return _run_in_browser_thread(_diagnose(inputs), _call_budget(inputs.timeout))

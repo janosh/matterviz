@@ -3,10 +3,18 @@ import { add_alpha, plot_color } from '#lib/colors/index.ts'
 import { type CohpData, parse_cohpcar, parse_doscar } from '#lib/spectral/lobster.ts'
 import type { ElectronicDos } from '#lib/spectral/types.ts'
 import { lobster_samples } from '#site/electronic/lobster/index.ts'
-import { type ComponentProps, flushSync } from 'svelte'
+import type { ComponentProps } from 'svelte'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import { bind_props, fire, mount_sized, mouse, plot_svg, translate_of } from '../setup.ts'
+import {
+  bind_props,
+  fire,
+  flush_layout,
+  mount_sized,
+  mouse,
+  plot_svg,
+  translate_of,
+} from '../setup.ts'
 
 // A COHPCAR with 3 Fe pairs over 5 energies from -2 to 2 eV, values cycling so curves differ
 const cohpcar = (n_spins: 1 | 2, efermi = 6.5): string => {
@@ -158,7 +166,7 @@ describe(`Cohp`, () => {
     expect(y_ticks()).toEqual([[`-8`, `-6`, `-4`, `-2`, `0`, `2`, `4`, `6`]]) // COBI: -7.9..5 eV
     props.cohp = parse_cohpcar(cohpcar(1), `COHP`)
     props.doses = { Total: kf_dos }
-    flushSync()
+    flush_layout() // the DOS pane is measured once mounted
     const ticks = y_ticks()
     expect(ticks).toHaveLength(2)
     expect(ticks[0]).toEqual(ticks[1])

@@ -1,15 +1,11 @@
-"""Parity and density plots."""
+"""Parity plot of two arrays or pandas Series."""
 
 from __future__ import annotations
 
-from numbers import Integral
 from typing import TYPE_CHECKING
 
-import numpy as np
-
-from matterviz.utils import align_series, series_name
+from matterviz.utils import align_series, require_finite, series_name
 from matterviz.widgets._normalize import with_defaults
-from matterviz.widgets.binned_scatter_plot import BinnedScatterPlotWidget
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
 
 
@@ -19,114 +15,50 @@ if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
 
-def _parity_data(
-    x: ArrayLike, y: ArrayLike, xlabel: str | None, ylabel: str | None
-) -> tuple[np.ndarray, np.ndarray, str, str]:
-    """Finite 1D x/y float arrays (Series paired by index label, non-finite pairs
-    dropped) and axis labels (given ones, else Series names or Actual/Predicted).
-    """
-    xs, ys = (np.asarray(arr, dtype=float) for arr in align_series(x, y))
-    if xs.ndim != 1 or ys.shape != xs.shape:
-        raise ValueError(
-            f"Expected 1D x and y of equal length, got {xs.shape=}, {ys.shape=}"
-        )
-    finite = np.isfinite(xs) & np.isfinite(ys)
-    if not finite.any():
-        raise ValueError("Parity plots need at least one finite (x, y) point")
-    xlabel = xlabel or series_name(x, "Actual")
-    ylabel = ylabel or series_name(y, "Predicted")
-    return xs[finite], ys[finite], xlabel, ylabel
-
-
-def density_scatter(
-    x: ArrayLike,
-    y: ArrayLike,
-    *,
-    xlabel: str | None = None,
-    ylabel: str | None = None,
-    **kwargs: Any,
-) -> ScatterPlotWidget:
+def density_scatter(x: ArrayLike, y: ArrayLike, **kwargs: Any) -> ScatterPlotWidget:
     """Parity scatter plot with points colored by their relative Gaussian kernel
-    density, computed in the browser (densest drawn last). For millions of points,
-    density_hexbin bins instead.
+    density (densest drawn last), a y = x line, a least-squares fit line when
+    R² > 0.3 and a MAE/R² badge, all computed in the browser.
+
+    This pairs two columns and names the axes. Everything else is
+    ``mv.scatter_plot``: for millions of points, pass the same series to
+    ``mv.binned_scatter_plot`` (with ``parity={}``), which bins them by screen pixel.
 
     Args:
         x (array): x-values. A pandas Series pairs with y by index label and its
-            name labels the x-axis.
-        y (array): y-values, likewise.
-        xlabel (str, optional): x-axis label. Defaults to x's Series name or "Actual".
-        ylabel (str, optional): y-axis label. Defaults to y's name or "Predicted".
-        **kwargs: Passed to ScatterPlotWidget, e.g. point_density (``{"bandwidth":
-            0.05}`` sets the kernel std as a fraction of each axis' span, default
-            Scott's rule), parity (y = x line, fit line when R² > 0.3 and MAE/R²
-            badge by default, e.g. ``{"metrics": []}`` hides the badge, None all
-            three), color_scale (e.g. ``{"type": "log"}``) or color_bar.
+            name labels the x-axis (else "Actual").
+        y (array): y-values, likewise (else "Predicted").
+        **kwargs: ScatterPlotWidget traits over these defaults, e.g. x_axis
+            (``{"label": "E (eV)"}``), point_density (``{"bandwidth": 0.05}`` sets
+            the kernel std as a fraction of each axis' span, default Scott's rule,
+            None colors no points), parity (``{"metrics": ["RMSE"]}`` picks the
+            badge metrics, None draws no lines or badge), color_scale
+            (``{"type": "log"}``) or marginals ("histogram").
 
     Returns:
         ScatterPlotWidget: The density scatter widget.
+
+    Raises:
+        ValueError: If x or y hold NaN or infinite values.
+
+    Examples:
+        >>> import matterviz as mv
+        >>> import pandas as pd
+        >>> df = pd.DataFrame({"DFT": [1.0, 2.0, 3.0], "ML": [1.1, 1.9, 3.2]})
+        >>> widget = mv.density_scatter(df["DFT"], df["ML"], parity={"metrics": []})
+        >>> widget.x_axis, widget.y_axis, widget.parity
+        ({'label': 'DFT'}, {'label': 'ML'}, {'metrics': []})
     """
-    xs, ys, xlabel, ylabel = _parity_data(x, y, xlabel, ylabel)
+    x_vals, y_vals = align_series(x, y)
+    series = {
+        "x": require_finite(x_vals, "x"),
+        "y": require_finite(y_vals, "y"),
+        "markers": "points",
+    }
     defaults = {
-        "x_axis": {"label": xlabel},
-        "y_axis": {"label": ylabel},
+        "x_axis": {"label": series_name(x, "Actual")},
+        "y_axis": {"label": series_name(y, "Predicted")},
         "point_density": {},
         "parity": {},
     }
-    return ScatterPlotWidget(
-        series=[{"x": xs, "y": ys, "markers": "points"}],
-        **with_defaults(defaults, kwargs),
-    )
-
-
-def density_hexbin(
-    x: ArrayLike,
-    y: ArrayLike,
-    *,
-    bin_px: float | None = None,
-    marginal_bins: int | None = None,
-    xlabel: str | None = None,
-    ylabel: str | None = None,
-    **kwargs: Any,
-) -> BinnedScatterPlotWidget:
-    """Parity plot of points binned into a screen-space density map. Bins are
-    recomputed on zoom and switch to individual points when few remain in view.
-
-    Args:
-        x (array): x-values. A pandas Series pairs with y by index label and its
-            name labels the x-axis.
-        y (array): y-values, likewise.
-        bin_px (float, optional): Bin size in screen pixels. Defaults to
-            matterviz' default (2.8 px). Small bins (e.g. 1.5) look like a
-            density-colored scatter plot that stays fast for millions of points.
-        marginal_bins (int, optional): Add top x and right y marginal histograms
-            with this many bins. Defaults to None (no marginals).
-        xlabel (str, optional): x-axis label. Defaults to x's Series name or "Actual".
-        ylabel (str, optional): y-axis label. Defaults to y's name or "Predicted".
-        **kwargs: Passed to BinnedScatterPlotWidget, e.g. parity (as in
-            density_scatter), marginals (merged over
-            the marginal_bins histograms per side), color_bar or density (merged
-            with bin_px).
-
-    Returns:
-        BinnedScatterPlotWidget: The binned density widget.
-
-    Raises:
-        ValueError: If marginal_bins is not a positive int.
-    """
-    xs, ys, xlabel, ylabel = _parity_data(x, y, xlabel, ylabel)
-    defaults: dict[str, Any] = {
-        "x_axis": {"label": xlabel},
-        "y_axis": {"label": ylabel},
-        "color_bar": {"title": "Count"},
-        "density": {"bin_px": bin_px} if bin_px is not None else {},
-        "parity": {},
-    }
-    if marginal_bins is not None:
-        is_bool = isinstance(marginal_bins, bool)
-        if is_bool or not isinstance(marginal_bins, Integral) or marginal_bins < 1:
-            raise ValueError(f"{marginal_bins=} must be a positive int")
-        marginal = {"type": "histogram", "bins": int(marginal_bins)}
-        defaults["marginals"] = {"top": marginal, "right": marginal}
-    return BinnedScatterPlotWidget(
-        series=[{"x": xs, "y": ys}], **with_defaults(defaults, kwargs)
-    )
+    return ScatterPlotWidget([series], **with_defaults(defaults, kwargs))

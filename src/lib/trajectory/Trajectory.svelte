@@ -1546,8 +1546,7 @@
     active_pane !== null ||
     pinned_panes.size + structure_pinned.size > 0}
   bind:this={() => root, (node) => (wrapper = root = node)}
-  bind:clientWidth={width}
-  bind:clientHeight={height}
+  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   data-export-backdrop
   style:--traj-pane-max-height={content_size.height > 0
     ? `${content_size.height}px`
@@ -1950,8 +1949,11 @@
     <div class="viewer-row" class:docked-sidebar-row={inspector_shown}>
       <div
         class="content-area"
-        bind:clientWidth={content_size.width}
-        bind:clientHeight={content_size.height}
+        bind:contentRect={
+          null,
+          (box: DOMRectReadOnly) =>
+            ({ width: content_size.width, height: content_size.height } = box)
+        }
         class:hide-plot={!show_plot}
         class:hide-structure={!show_structure}
         class:show-both={show_structure && show_plot}

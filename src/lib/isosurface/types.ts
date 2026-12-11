@@ -77,7 +77,7 @@ export function make_volume(
   return { values, dims, order: `z_fastest`, data_range: grid_data_range(values), ...fields }
 }
 
-// Coerce a JSON/IPC payload (pymatviz widget traits, dropped .json) into a VolumetricData:
+// Coerce a JSON/IPC payload (Python widget traits, dropped .json) into a VolumetricData:
 // flat `values` (typed array or number[]) with `dims`, or a nested [x][y][z] `grid`
 export function volume_from_json(raw: unknown): VolumetricData {
   if (typeof raw !== `object` || raw === null) {

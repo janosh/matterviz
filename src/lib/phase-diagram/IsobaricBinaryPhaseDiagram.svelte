@@ -1314,8 +1314,7 @@
   class={[`binary-phase-diagram`, rest.class, { fullscreen }]}
   bind:this={() => root, (node) => (wrapper = root = node)}
   {@attach keys}
-  bind:clientWidth={width}
-  bind:clientHeight={height}
+  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   role="img"
   aria-label={!source_data
     ? `Missing phase diagram data. Provide diagram data through the data prop.`

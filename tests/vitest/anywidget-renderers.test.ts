@@ -55,8 +55,13 @@ vi.mock(`matterviz`, async () => {
     // like the real ones: a lone document normalizes, a {label: document} map returns null
     normalize_band_structure: spectral_doc,
     normalize_dos: spectral_doc,
+    // one curve per `pdos` entry, null for a document without projections
+    extract_phonon_pdos: (doc: { pdos?: string[] }, project: string) =>
+      doc.pdos ? Object.fromEntries(doc.pdos.map((key) => [key, { project }])) : null,
     // foreign documents: the real importers are covered in the pourbaix, wulff and lobster tests
     import_pymatgen_pourbaix,
+    chem_sys_sunburst_data: (await import(`../../src/lib/composition/chem-sys.ts`))
+      .chem_sys_sunburst_data,
     // the real component defaults the writeback fallbacks come from
     POURBAIX_DEFAULTS: (await import(`../../src/lib/pourbaix/compute.ts`)).POURBAIX_DEFAULTS,
     WULFF_DEFAULTS: (await import(`../../src/lib/wulff/types.ts`)).WULFF_DEFAULTS,
@@ -95,7 +100,8 @@ vi.mock(`matterviz/theme/embedded`, () => ({
 }))
 
 const anywidget_module = await import(`../../extensions/anywidget/anywidget.ts`)
-const { WIDGETS, WIDGET_MODEL_KEYS, WIDGET_MODEL_TARGETS, mount_spec } = anywidget_module
+const { WIDGETS, WIDGET_MODEL_KEYS, WIDGET_MODEL_META, WIDGET_MODEL_TARGETS, mount_spec } =
+  anywidget_module
 const standalone = await import(`../../extensions/anywidget/standalone.ts`)
 // not `import()`: its types resolve through dist/, which a lint-only CI job never builds
 const matterviz = await vi.importMock<Record<string, unknown>>(`matterviz`)
@@ -156,7 +162,7 @@ const seeded_model = (widget_type: string, spec: (typeof WIDGETS)[string]): Mock
   return new MockModel(state)
 }
 
-// pymatviz's PlotControlsTraits: every plot widget forwards these flat (never as `controls`)
+// the Python package's PlotControlsTraits: every plot widget forwards these flat (never as `controls`)
 const controls_traits = {
   show_controls: false,
   controls_open: true,
@@ -370,6 +376,34 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
       )
   })
 
+  // what a wrapper generator needs beyond the key types: positional data keys in order, the
+  // docstring of a class it writes whole, and defaults where null doesn't mean unset
+  test(`WIDGET_MODEL_META lists data keys, docs and defaults`, () => {
+    expect(Object.keys(WIDGET_MODEL_META)).toEqual(Object.keys(WIDGET_MODEL_KEYS))
+    for (const [widget_type, { data_keys, defaults, doc }] of Object.entries(
+      WIDGET_MODEL_META,
+    )) {
+      const keys = WIDGET_MODEL_KEYS[widget_type]
+      expect(data_keys.length, widget_type).toBeGreaterThan(0)
+      expect(
+        [...data_keys, ...Object.keys(defaults)].filter((key) => !keys.includes(key)),
+      ).toEqual([])
+      expect(doc ?? ``, widget_type).not.toMatch(/\s{2}|^\s|\s$/)
+    }
+    expect(WIDGET_MODEL_META.bands_and_dos.data_keys).toEqual([
+      `band_structs`,
+      `doses`,
+      `structure`,
+    ])
+    expect(WIDGET_MODEL_META.heatmap_matrix).toEqual({
+      data_keys: [`x_items`, `y_items`, `values`],
+      defaults: { color_bar: {} },
+    })
+    expect(WIDGET_MODEL_META.scatter_plot.defaults).toEqual({ color_bar: {}, size_legend: {} })
+    expect(WIDGET_MODEL_META.structure).toEqual({ data_keys: [`structure`], defaults: {} })
+    expect(WIDGET_MODEL_META.eos_plot.doc).toMatch(/^Fit and plot an equation of state/)
+  })
+
   test(`includes drive deps and interaction keys`, () => {
     // one spec per component of the registry shared with the custom elements
     expect(new Set(Object.keys(WIDGET_MODEL_KEYS))).toEqual(new Set(Object.keys(COMPONENTS)))
@@ -449,6 +483,34 @@ describe(`widget config wiring`, () => {
     flushSync()
     expect(stub.read().source).toBe(`/a.cif`)
   })
+
+  // chem_sys_hierarchy sends counted systems: the bundle builds and names the tree
+  test.each([`treemap`, `sunburst`])(
+    `%s builds its nodes from chem_sys_counts`,
+    (widget_type) => {
+      const chem_sys_counts = [{ chem_sys: `Fe-O`, formula: `FeO`, count: 2 }]
+      const model = new MockModel({ widget_type, chem_sys_counts })
+      const stub = run_widget(widget_type, model)
+      const metadata = { chem_sys: `Fe-O`, arity: 2 }
+      const formulas = [{ id: `binary/Fe-O/FeO`, label: `FeO`, value: 2 }]
+      const systems = [{ id: `binary/Fe-O`, label: `Fe-O`, metadata, children: formulas }]
+      expect(stub.read().data).toEqual([{ id: `binary`, label: `binary`, children: systems }])
+      model.push_from_python(`chem_sys_counts`, [{ chem_sys: `Li`, count: 3 }])
+      flushSync()
+      const lithium = {
+        id: `unary/Li`,
+        label: `Li`,
+        metadata: { chem_sys: `Li`, arity: 1 },
+        value: 3,
+      }
+      expect(stub.read().data).toEqual([{ id: `unary`, label: `unary`, children: [lithium] }])
+      const nodes = [{ label: `leaf`, value: 1 }]
+      model.push_from_python(`data`, nodes)
+      model.push_from_python(`chem_sys_counts`, null)
+      flushSync()
+      expect(stub.read().data).toEqual(nodes)
+    },
+  )
 
   // a slider streaming structures keeps one camera and selection until the atoms change
   test(`structure updates with the same species in order share a series key`, () => {
@@ -573,8 +635,7 @@ describe(`widget config wiring`, () => {
     [`scatter_plot`, `color_bar`, null],
     [`scatter_plot`, `size_legend`, null],
     [`scatter_plot`, `density_contours`, { levels: 3, filled: true }],
-    [`chem_pot_diagram`, `width`, 480],
-    [`chem_pot_diagram`, `height`, 360],
+    [`chem_pot_diagram`, `style`, `height: 360px`],
     [`bands_and_dos`, `bz_props`, { show_ibz: true }],
   ] as const)(`%s forwards %s directly`, (widget_type, prop, value) => {
     const stub = run_widget(widget_type, new MockModel({ widget_type, [prop]: value }))
@@ -674,6 +735,30 @@ describe(`widget config wiring`, () => {
     for (const key of keys)
       expect(labeled[key]).toEqual({ DFT: { normalized: doc }, MACE: { normalized: doc } })
     expect(() => read_with({ DFT: 1 })).toThrow(`"DFT"`)
+  })
+
+  // `project` splits each DOS into its projected curves beside the Total, left out when stacked
+  test.each([`dos`, `bands_and_dos`] as const)(`%s projects phonon DOS`, (widget_type) => {
+    const doc = { kind: `doc`, pdos: [`Na`, `Cl`] }
+    const read_doses = (traits: Record<string, unknown>) =>
+      run_widget(
+        widget_type,
+        new MockModel({ widget_type, project: `site`, ...traits }),
+      ).read().doses
+    const [curve, total] = [{ project: `site` }, { normalized: doc }]
+    expect(read_doses({ doses: doc })).toEqual({ Na: curve, Cl: curve, Total: total })
+    expect(read_doses({ doses: doc, stack: true })).toEqual({ Na: curve, Cl: curve })
+    expect(read_doses({ doses: doc, project: null })).toEqual({ '': total })
+    const labeled = read_doses({ doses: { DFT: doc, ML: doc } }) as Record<string, unknown>
+    expect(Object.keys(labeled)).toEqual(
+      [`DFT`, `ML`].flatMap((label) =>
+        [`Na`, `Cl`, `Total`].map((key) => `${label} - ${key}`),
+      ),
+    )
+    expect(labeled[`ML - Total`]).toEqual(total)
+    expect(() => read_doses({ doses: { DFT: { kind: `doc` } } })).toThrow(
+      `DOS "DFT" has no site projections to project`,
+    )
   })
 
   // matterviz-shaped data passes through, foreign documents are imported with the traits they
@@ -967,6 +1052,13 @@ describe(`render() lifecycle`, () => {
     // the partial DOM gives way to the error: anywidget itself only logs it, leaving a blank cell
     expect(element.querySelector(`span`)).toBeNull()
     expect(element.textContent).toMatch(/^MatterViz throwing: bad trait/) // + Svelte's dev stack
+    // and Python hears of it (widget.render_error), until a later render succeeds
+    expect(model.get(`_render_error`)).toMatch(/^bad trait/)
+    const fixed = { widget_type: `scatter_plot`, series: [], _synced_keys: [] }
+    const rendered = new MockModel({ ...fixed, _render_error: `stale` })
+    const dispose = await render(rendered, element)
+    expect(rendered.get(`_render_error`)).toBeNull()
+    dispose()
     await expect(render(new MockModel({ widget_type: `toString` }), element)).rejects.toThrow(
       `Unknown or missing`,
     )
@@ -978,27 +1070,34 @@ describe(`render() lifecycle`, () => {
   // a wrapper/bundle version mismatch names the traits the bundle would silently drop and
   // both fixes, since either side can be the stale one
   test.each([
-    [[`series`, `widget_type`, `style`, `show_controls`, `x_axis`], null],
+    [`scatter_plot`, [`series`, `widget_type`, `style`, `show_controls`, `x_axis`], null],
     [
+      `scatter_plot`,
       [`series`, `ghost_trait`, `other_ghost`],
       `scatter_plot trait(s) ghost_trait, other_ghost.`,
     ],
-    [`series`, `_synced_keys must be a list of trait names, got string.`],
-    [undefined, `_synced_keys must be a list of trait names, got undefined.`],
-  ])(`render() checks _synced_keys %j against the spec`, async (synced_keys, error) => {
-    const model = new MockModel({ widget_type: `scatter_plot`, _synced_keys: synced_keys })
-    const element = document.createElement(`div`)
-    if (error === null) return (await render(model, element))()
-    await expect(render(model, element)).rejects.toThrow(error)
-    expect(element.textContent).toMatch(/^MatterViz scatter_plot: /)
-    expect(element.textContent).toContain(
-      `${error} Python wrapper and bundle versions differ: `,
-    )
-    expect(element.textContent).toMatch(
-      /or load the bundle version matching the Python package\.$/,
-    )
-    expect(listener_count(model)).toBe(0) // thrown before mount added any
-  })
+    // show_controls is a key like any other: unread, it is named too
+    [`chem_pot_diagram`, [`entries`, `style`], null],
+    [`composition`, [`style`, `show_controls`], `composition trait(s) show_controls.`],
+    [`scatter_plot`, `series`, `_synced_keys must be a list of trait names, got string.`],
+    [`scatter_plot`, undefined, `_synced_keys must be a list of trait names, got undefined.`],
+  ])(
+    `render() checks %s _synced_keys %j against the spec`,
+    async (widget_type, synced_keys, error) => {
+      const model = new MockModel({ widget_type, _synced_keys: synced_keys })
+      const element = document.createElement(`div`)
+      if (error === null) return (await render(model, element))()
+      await expect(render(model, element)).rejects.toThrow(error)
+      expect(element.textContent).toMatch(new RegExp(`^MatterViz ${widget_type}: `))
+      expect(element.textContent).toContain(
+        `${error} Python wrapper and bundle versions differ: `,
+      )
+      expect(element.textContent).toMatch(
+        /or load the bundle version matching the Python package\.$/,
+      )
+      expect(listener_count(model)).toBe(0) // thrown before mount added any
+    },
+  )
 
   // the view no longer reflects Python's state, so it gives way to the error instead of
   // the change handler's exception reaching only the console
@@ -1120,7 +1219,9 @@ describe(`export_svg`, () => {
     cell.setAttribute(`style`, `background-color: rgb(1, 2, 3)`)
     const matrix = sized(`div`, [300, 200], cell)
     matrix.classList.add(`grid`)
-    const heatmap = sized(`div`, [320, 220], pane, matrix)
+    const area = sized(`div`, [300, 200], matrix)
+    area.classList.add(`matrix-area`)
+    const heatmap = sized(`div`, [320, 220], pane, area)
     heatmap.classList.add(`heatmap`)
     const { html_figure } = WIDGETS.heatmap_matrix
     const { exported } = await render_with({ html_figure }, [heatmap])
@@ -1144,6 +1245,7 @@ describe(`export_svg`, () => {
     expect(listener_count(model)).toBeGreaterThan(0)
     await expect(entry.export_svg(element, 300)).resolves.toMatch(/^<\?xml[\s\S]*<svg/)
     expect(await entry.widget_model_keys()).toBe(WIDGET_MODEL_KEYS)
+    expect(await entry.widget_model_meta()).toBe(WIDGET_MODEL_META)
     expect(await entry.widget_model_targets()).toBe(WIDGET_MODEL_TARGETS)
     expect(await entry.standalone()).toBe(standalone)
     dispose()
@@ -1219,7 +1321,7 @@ describe(`standalone mount and headless capture`, () => {
   const svg = () => document.createElementNS(`http://www.w3.org/2000/svg`, `svg`)
   // a probe widget whose component runs `paint` on the root it mounts into
   const register = (spec_extra: object, paint: (root: HTMLElement) => void) => {
-    WIDGETS.capture_probe = { drive: [], ...spec_extra }
+    WIDGETS.capture_probe = { data_keys: ``, drive: [], ...spec_extra }
     load_component.capture_probe = async () => ({
       default: () => {
         const root = document.querySelector(`#widget-root`)
@@ -1227,10 +1329,10 @@ describe(`standalone mount and headless capture`, () => {
       },
     })
   }
-  const capture = (max_wait: number) =>
+  const capture = (max_wait: number, traits: object = {}, options: object = {}) =>
     standalone.capture(
-      { widget_type: `capture_probe`, _synced_keys: [] },
-      { style: `width: 80px`, max_wait },
+      { widget_type: `capture_probe`, _synced_keys: [], ...traits },
+      { max_wait, width: null, height: null, transparent: false, ...options },
     )
 
   test(`mount revives base64 binary envelopes wherever they sit and returns the disposer`, async () => {
@@ -1325,11 +1427,50 @@ describe(`standalone mount and headless capture`, () => {
     // first line: Svelte's dev build appends the component stack to errors thrown in mount
     expect(error?.split(`\n`)[0] ?? null).toBe(expected)
     expect(Date.now() - start).toBeGreaterThanOrEqual(min_ms)
-    const root = document.querySelector(`#widget-root`)
-    expect(root instanceof HTMLElement && root.style.width).toBe(`80px`)
   })
 
-  test(`probe sees WebGL canvases and unmount frees their contexts, creating none`, async () => {
+  // the root's width and height (explicit, else the widget style's, else 800x600) and theme
+  // tokens (--text-color, --scene-bg). The widget's style is the widget's alone, where it
+  // overrides them: also on the root, its padding and border applied twice
+  const [gray, clear] = [`#808080`, `transparent`]
+  test.each([
+    [undefined, null, null, false, [`800px`, `600px`, ``, ``]],
+    [`width: 500px; height: 300px;`, null, null, true, [`500px`, `300px`, gray, clear]],
+    [`height: 400px`, null, null, false, [`800px`, `400px`, ``, ``]],
+    [`  width: 400px;height:300px`, null, null, false, [`400px`, `300px`, ``, ``]],
+    [`min-width: 4px; max-height: 1px`, null, null, true, [`800px`, `600px`, gray, clear]],
+    [`width: 500px`, 1200, null, false, [`1200px`, `600px`, ``, ``]],
+    [`width: 500px`, null, 900, true, [`500px`, `900px`, gray, clear]],
+    [`width: 5px; height: 5px`, 1200, 900, false, [`1200px`, `900px`, ``, ``]],
+    [`--scene-bg: white; padding: 9px`, null, null, true, [`800px`, `600px`, gray, clear]],
+  ])(
+    `capture styles the root: style %j, width %j, height %j, transparent %j`,
+    async (style, width, height, transparent, expected) => {
+      const seen: unknown[] = []
+      const interactions = (model: { get: (key: string) => unknown }) => {
+        seen.push(model.get(`style`), model.get(`show_controls`))
+        return {}
+      }
+      // a throwing mount ends the capture at once, the root styled and the model read
+      register({ interactions }, () => {
+        throw new Error(`stop`)
+      })
+      const traits = { style, show_controls: true }
+      expect(await capture(400, traits, { width, height, transparent })).toMatch(
+        /^Error: stop/,
+      )
+      const root_style = document.querySelector<HTMLElement>(`#widget-root`)?.style
+      const props = [`width`, `height`, `--text-color`, `--scene-bg`]
+      expect(props.map((prop) => root_style?.getPropertyValue(prop))).toEqual(expected)
+      // the widget fills the root with its controls hidden; the caller's traits stay
+      const fill = `width: 100%; height: 100%; box-sizing: border-box; margin: 0`
+      expect(seen).toEqual([`${style ?? ``}; ${fill}`, false])
+      expect(root_style?.padding).toBe(``)
+      expect(traits).toEqual({ style, show_controls: true })
+    },
+  )
+
+  test(`draws_webgl sees WebGL canvases and unmount frees their contexts, creating none`, async () => {
     const [gl_canvas, bare] = [0, 1].map(() =>
       laid_out(document.createElement(`canvas`), [200, 100]),
     )
@@ -1340,13 +1481,13 @@ describe(`standalone mount and headless capture`, () => {
     get_context_calls.length = 0
     lost.length = 0
     expect(await capture(3000)).toBeNull()
-    expect(standalone.probe()).toMatchObject({ content_type: `canvas`, webgl: true })
-    expect(await standalone.capture_svg(72, 4)).toEqual({
+    expect(standalone.draws_webgl()).toBe(true)
+    expect(await standalone.capture_svg(72, true)).toEqual({
       error: expect.stringContaining(`canvas content, which has no vector form`),
     })
     standalone.unmount()
     expect(lost).toHaveLength(1)
     expect(get_context_calls).toEqual([gl_canvas]) // none on the bare canvas
-    expect(standalone.probe().webgl).toBe(false)
+    expect(standalone.draws_webgl()).toBe(false)
   })
 })

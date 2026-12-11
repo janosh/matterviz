@@ -18,13 +18,14 @@
     pointer_pos,
   } from '#lib/plot/core/interactions.ts'
   import { filter_padding, type Sides } from '#lib/plot/core/layout.ts'
-  import { toggle_muted } from '#lib/plot/core/utils/hierarchy-chart.ts'
+  import { node_label_str, toggle_muted } from '#lib/plot/core/utils/hierarchy-chart.ts'
   import { resolve_legend_visibility } from '#lib/plot/core/utils/series-visibility.ts'
   import { bucket_sankey_data, compute_sankey_layout } from '#lib/plot/sankey/sankey.ts'
   import type { PositionedLink, PositionedNode } from '#lib/plot/sankey/sankey.ts'
   import type {
     SankeyData,
     SankeyHandlerProps,
+    SankeyLabelText,
     SankeyLinkColorMode,
     SankeyLinkHandlerProps,
     SankeyNodeAlign,
@@ -52,6 +53,7 @@
     link_opacity = $bindable(DEFAULTS.sankey.link_opacity),
     link_color_mode = `source`,
     show_node_labels = $bindable(DEFAULTS.sankey.show_node_labels),
+    label_text = `label`,
     node_label,
     value_format = `,`,
     padding = DEFAULT_PADDING,
@@ -98,9 +100,12 @@
       link_color_mode?: SankeyLinkColorMode
       // Draws each node's label beside it
       show_node_labels?: boolean
-      // Custom label text per node; unset uses the node's label or id
+      // What node labels display: the node's name (its label or id), its value, its percent
+      // of the flow entering the diagram, or the name with either
+      label_text?: SankeyLabelText
+      // Custom label text per node, replacing label_text
       node_label?: (node: PositionedNode) => string
-      // d3-format specifier for node and link values in tooltips (default `,`)
+      // d3-format specifier for node and link values in labels and tooltips (default `,`)
       value_format?: string
       padding?: Sides
       // Legend placement and styling; null hides it
@@ -346,6 +351,9 @@
   const node_name = (node: { id: string | number; label?: string }): string =>
     node.label ?? `${node.id}`
   const node_text = (node: PositionedNode): string => node_label?.(node) ?? node_name(node)
+  // The label drawn beside a node. Exports name nodes by node_text: values have their own column
+  const drawn_label = (node: PositionedNode): string =>
+    node_label?.(node) ?? node_label_str(node, label_text, value_format)
   // Tooltips and aria-labels read flows alike: summed values carry float noise (0.1 + 0.2)
   const fmt_value = (value: number): string => format_value(value, value_format)
 
@@ -629,7 +637,7 @@
                   x={lbl.x}
                   y={lbl.y}
                   text-anchor={lbl.anchor}
-                  dominant-baseline={lbl.baseline}>{node_text(node)}</text
+                  dominant-baseline={lbl.baseline}>{drawn_label(node)}</text
                 >
               {/if}
             </g>

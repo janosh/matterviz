@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+import ase
 import pandas as pd
 import pytest
 
 from matterviz import link_selection
 from matterviz.widgets import (
     BarPlotWidget,
+    HistogramWidget,
     PeriodicTableWidget,
     ScatterPlotWidget,
     StructureWidget,
@@ -17,6 +19,10 @@ from matterviz.widgets import (
 )
 from matterviz.widgets.link import WidgetLink
 from tests.conftest import cubic_structure
+
+
+if TYPE_CHECKING:
+    from matterviz.widgets.base import MatterVizWidget
 
 
 def _frames(n_frames: int = 4) -> list[dict[str, Any]]:
@@ -49,29 +55,26 @@ def _scatter(n_points: int = 4, **series: Any) -> ScatterPlotWidget:
             {"series_idx": 0, "point_idx": 0, "x": 0.0, "y": 0.0},
             None,
         ),
+        (ScatterPlotWidget, "highlighted_ids", [0, 2], None),
         (StructureWidget, "selected_sites", [1, 2], []),
         (StructureWidget, "highlighted_sites", [0], []),
         (StructureWidget, "hovered_site_idx", 3, None),
-        (ScatterPlotWidget, "highlighted_ids", [0, 2], None),
+        (TrajectoryWidget, "current_step_idx", 7, 0),
+        (HistogramWidget, "selected_series_idx", 5, 0),
         (PeriodicTableWidget, "active_elements", ["Fe", "O"], None),
     ],
 )
 def test_interaction_traits_sync(
-    widget_cls: type[ScatterPlotWidget | StructureWidget | PeriodicTableWidget],
-    trait_name: str,
-    value: object,
-    default: object,
+    widget_cls: type[MatterVizWidget], trait_name: str, value: object, default: object
 ) -> None:
-    """Interaction traits default correctly, seed via init, round-trip and sync."""
-    # selected_point must address a point of the series
-    data = {"series": [{"x": [0, 1, 2, 3], "y": [0, 1, 2, 3]}]}
-    init_kwargs: dict[str, Any] = data if widget_cls is ScatterPlotWidget else {}
-    widget = widget_cls(**init_kwargs)
+    """Interaction traits sync as set, also on widgets without data to index: the
+    viewer ranges indices (it holds data_url data, image atoms, ...), not Python.
+    """
+    widget = widget_cls()
     assert getattr(widget, trait_name) == default
     setattr(widget, trait_name, value)
-    assert getattr(widget, trait_name) == value
-    assert widget.class_traits()[trait_name].metadata.get("sync") is True
-    seeded = widget_cls(**init_kwargs, **{trait_name: value})
+    assert widget.get_state(trait_name) == {trait_name: value}
+    seeded = widget_cls(**{trait_name: value})
     assert getattr(seeded, trait_name) == value
 
 
@@ -106,18 +109,15 @@ def test_link_scatter_click_updates_structure() -> None:
     structure = StructureWidget(structure=frames[0])
 
     link = link_selection(scatter, structure, scatter, structures=frames)
-    assert isinstance(link, WidgetLink)
-    assert link.widgets == [scatter, structure]
+    assert (type(link), link.widgets) == (WidgetLink, [scatter, structure])
     # initial sync shows frame 0
     assert structure.structure == frames[0]
 
-    seen: list[dict[str, int] | None] = []
-    scatter.observe(lambda change: seen.append(change["new"]), names="active_point")
-    # simulate a frontend click writing back active_point
-    scatter.active_point = {"series_idx": 0, "point_idx": 2, "event_id": 1}
+    # simulate a frontend click writing back active_point, which keeps the click
+    click = {"series_idx": 0, "point_idx": 2, "event_id": 1}
+    scatter.active_point = click
     assert structure.structure == frames[2]
-    assert seen == [{"series_idx": 0, "point_idx": 2, "event_id": 1}]
-    assert scatter.active_point is not None  # trait keeps the click value
+    assert scatter.active_point == click
 
     scatter.active_point = None  # hover-off
     assert structure.structure == frames[2]
@@ -146,29 +146,22 @@ def test_link_trajectory_step_drives_scatter_highlight(
     assert scatter.selected_point == {"series_idx": series_idx, "point_idx": 3}
 
 
-def test_link_skips_out_of_range_indices() -> None:
-    """Out-of-range clicks and steps warn or clear highlights, never raise."""
-    traj, scatter = TrajectoryWidget(trajectory=_frames(2)), _scatter(6)
-    link_selection(traj, scatter)
-    traj.current_step_idx = 1
-    with pytest.warns(UserWarning, match="index=5 out of range for 2 trajectory"):
-        scatter.active_point = {"series_idx": 0, "point_idx": 5}
-    assert traj.current_step_idx == 1
-    assert scatter.selected_point == {"series_idx": 0, "point_idx": 5}
-
-    traj, scatter = TrajectoryWidget(trajectory=_frames(4)), _scatter(2)
-    link_selection(traj, scatter)
-    traj.current_step_idx = 3
-    assert scatter.selected_point is None
-    traj.current_step_idx = 1
-    assert scatter.selected_point == {"series_idx": 0, "point_idx": 1}
-
-    frames, scatter = _frames(3), _scatter(5)
+def test_link_unmatched_indices() -> None:
+    """Indices beyond a widget's data reach the trajectory and scatter viewers (which
+    clamp or ignore them) and leave structure viewers as they are.
+    """
+    frames = _frames(3)
+    traj, scatter = TrajectoryWidget(trajectory=frames[:2]), _scatter(6)
     structure = StructureWidget(structure=frames[0])
-    link_selection(scatter, structure, structures=frames)
-    with pytest.warns(UserWarning, match=r"index=4 out of range for 3 structures"):
-        scatter.active_point = {"series_idx": 0, "point_idx": 4}
+    link_selection(traj, scatter, structure, structures=frames)
+    scatter.active_point = {"series_idx": 0, "point_idx": 5}
+    assert traj.current_step_idx == 5
+    assert scatter.selected_point == {"series_idx": 0, "point_idx": 5}
     assert structure.structure == frames[0]
+    # the trajectory viewer reports the frame it clamped to, which syncs the rest
+    traj.set_state({"current_step_idx": 1})
+    assert scatter.selected_point == {"series_idx": 0, "point_idx": 1}
+    assert structure.structure == frames[1]
 
 
 def test_link_no_infinite_loop_between_two_trajectories() -> None:
@@ -195,7 +188,6 @@ def test_link_repeated_scatter_click_resyncs() -> None:
     assert structure.structure == frames[3]
     scatter.active_point = {"series_idx": 0, "point_idx": 1, "event_id": 1}
     assert traj.current_step_idx == 1
-    assert scatter.active_point is not None  # not reset; retains the click
 
     traj.current_step_idx = 2  # move the shared selection elsewhere
     assert structure.structure == frames[2]
@@ -219,7 +211,6 @@ def test_link_periodic_table_highlights_and_filters_scatter() -> None:
     ptable = PeriodicTableWidget()
 
     # structure dicts and structure objects (here ASE Atoms) mix
-    ase = pytest.importorskip("ase")
     li2 = ase.Atoms("Li2", [[0] * 3, [1.5] * 3], cell=[3] * 3, pbc=True)
     # a DataFrame column works too (its truth value is ambiguous)
     link_selection(scatter, ptable, structures=pd.Series([*frames[:2], li2]))

@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from matterviz.widgets._schema_traits import SankeyTraits
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._traits import validator
-from matterviz.widgets.base import MatterVizWidget
 
 
-class SankeyWidget(SankeyTraits, MatterVizWidget):
+class SankeyWidget(schema.SankeyWidget):
     """MatterViz widget for Sankey flow diagrams.
 
     ``data`` is ``{"nodes": [{"id", "label", "color"}, ...], "links": [{"source",
@@ -38,5 +37,3 @@ class SankeyWidget(SankeyTraits, MatterVizWidget):
                 f"Sankey data needs 'nodes' and 'links' lists, got keys={sorted(data)}"
             )
         return data
-
-    _positional_traits = ("data",)

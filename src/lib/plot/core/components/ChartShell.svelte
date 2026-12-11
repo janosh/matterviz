@@ -59,7 +59,8 @@
       // Per-chart fallbacks for chart_css_defaults entries whose default differs
       css_var_fallbacks?: Record<string, string>
       wrapper?: HTMLDivElement
-      // Measured container size, 0 until the first layout pass
+      // The shell's content box (what a padding in the caller's style leaves), 0 until the
+      // first layout pass
       width?: number
       height?: number
       fullscreen?: boolean
@@ -99,8 +100,7 @@
 
 <div
   bind:this={() => root, (node) => (wrapper = root = node)}
-  bind:clientWidth={width}
-  bind:clientHeight={height}
+  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   {...rest}
   class={[chart_class, `chart-shell`, rest.class, { fullscreen }]}
   style={`${css_vars} ${rest.style ?? ``}`}
@@ -147,6 +147,13 @@
     background: var(--chart-shell-bg);
     border-radius: var(--chart-shell-border-radius);
   }
+  /* Every child shares that cell, which makes it the containing block of the overlays (tooltip,
+     chrome): placed from the content box like the chart, they stay on it when the shell has
+     padding. Unplaced, or with an auto end line, they are placed from the
+     padding box */
+  .chart-shell > :global(*) {
+    grid-area: 1 / 1 / 2 / 2;
+  }
   .chart-shell.fullscreen {
     position: fixed;
     top: 0;
@@ -158,9 +165,7 @@
     border-radius: 0;
     max-height: none !important;
     overflow: hidden;
-    /* border-top (not padding-top): bind:clientHeight includes padding but excludes
-    borders - padding made the chart overflow + clip its bottom 2em */
-    border-top: var(--plot-fullscreen-padding-top, 2em) solid transparent;
+    padding-top: var(--plot-fullscreen-padding-top, 2em);
     box-sizing: border-box;
   }
 </style>

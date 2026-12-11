@@ -2,37 +2,20 @@
 
 from __future__ import annotations
 
-from typing import Any
+import re
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 import pytest
 import traitlets as tl
 
+import matterviz as mv
 from matterviz.widgets.sunburst import SunburstWidget
 from matterviz.widgets.treemap import TreemapWidget
 
 
-_ROOT_WITH_KIDS = {"label": "root", "children": [{"label": "leaf", "value": 3}]}
-
-
-@pytest.mark.parametrize("widget_cls", [SunburstWidget, TreemapWidget])
-@pytest.mark.parametrize(
-    ("data", "expected"),
-    [
-        ({"label": "Fe-O", "value": 4}, [{"label": "Fe-O", "value": 4}]),
-        ({"label": "Fe-O", "children": []}, [{"label": "Fe-O", "children": []}]),
-        (_ROOT_WITH_KIDS, _ROOT_WITH_KIDS),
-        ([{"label": "Fe-O", "value": 4}], [{"label": "Fe-O", "value": 4}]),
-    ],
-)
-def test_hierarchy_standalone_leaf_wrapped(
-    widget_cls: type, data: Any, expected: Any
-) -> None:
-    """A standalone leaf node is wrapped in a list so it gets a visible cell."""
-    widget = widget_cls(data=data)
-    assert widget.data == expected
-    widget.data = data  # assignment after construction normalizes too
-    assert widget.data == expected
+if TYPE_CHECKING:
+    from matterviz.widgets.base import MatterVizWidget
 
 
 @pytest.mark.parametrize("widget_cls", [TreemapWidget, SunburstWidget])
@@ -105,8 +88,14 @@ def test_hierarchy_widget_traits(
     for bad_key in ("value_mode", "label_text", enum_key):
         with pytest.raises(tl.TraitError, match=f"'{bad_key}' trait.*'not-an-option'"):
             widget_cls(data=data, **{bad_key: "not-an-option"})
-    with pytest.raises(tl.TraitError, match=r"'max_children' trait.*less than 0"):
-        widget_cls(data=data, max_children=-1)
+    # one cap for every level, or one per depth
+    for max_children in (0, 5, [0, 5], []):
+        assert widget_cls(data=data, max_children=max_children).max_children == (
+            max_children
+        )
+    for bad_cap in (-1, 1.5, "3", {"depth": 3}):
+        with pytest.raises(tl.TraitError, match="'max_children' trait"):
+            widget_cls(data=data, max_children=bad_cap)
     # the export pane has figure images, CSV and JSON, none of the other export formats
     for bad_format in ("jpg", "pdf", "tsv", "md", "tex"):
         with pytest.raises(tl.TraitError, match=f"'export_formats'.*'{bad_format}'"):
@@ -117,4 +106,39 @@ def test_hierarchy_widget_traits(
 
     widget.data = [{"label": "x", "value": np.int64(1)}, {"label": "y", "value": 2}]
     assert type(widget.to_dict()["data"][0]["value"]) is int
-    assert widget.describe()["n_leaves"] == 2
+    # a lone leaf syncs as given: MatterViz draws it as the chart's one cell
+    widget.data = {"label": "Fe-O", "value": np.int64(4)}
+    assert widget.data == {"label": "Fe-O", "value": 4}
+    for bad_data, match in (
+        ("Fe-O", "'data' trait.*expected a dict or a list"),
+        ({1: "a", "1": "b"}, r"\.data has keys that collide as strings"),
+        ([{"value": np.nan}], r"\.data\.value contains non-finite float value: nan"),
+    ):
+        with pytest.raises(tl.TraitError, match=match):
+            widget.data = bad_data
+
+
+@pytest.mark.parametrize("kind", ["treemap", "sunburst"])
+def test_hierarchy_charts_render(kind: Literal["treemap", "sunburst"]) -> None:
+    """MatterViz names arities, caps each depth on its own and draws a lone leaf."""
+
+    def labels(widget: MatterVizWidget) -> set[str]:
+        widget.set_trait("label_text", "label+value")
+        widget.set_trait("style", "width: 700px; height: 480px;")
+        svg = widget.to_img(fmt="svg").decode()
+        # a sunburst writes the total in its center
+        texts = re.findall(r">([^<>]+)</(?:text|tspan)>", svg)
+        return {text for text in texts if " " in text}
+
+    samples = ["Li2O"] * 3 + ["Fe2O3", "Fe4O6", "FeO", "Na2O", "MgO"]
+    samples += ["Fe", "O", "O", "Cu"]
+    widget = mv.chem_sys_hierarchy(samples, kind=kind, group_by="formula")
+    systems = {"unary 4", "O 2", "Fe 1", "Cu 1", "binary 8", "Fe-O 3"}
+    formulas = {"Fe2O3 1", "Fe4O6 1", "FeO 1", "Li2O 3", "MgO 1", "Na2O 1"}
+    binaries = {"Li-O 3", "Mg-O 1", "Na-O 1"}
+    assert labels(widget) == systems | formulas | binaries
+    # one system per arity (ties keep the alphabetically first): the others fold into
+    # an "Other" holding their formulas, and the formula level stays uncapped
+    widget.max_children = [0, 1]
+    assert labels(widget) == systems | formulas | {"Other 2", "Other 5"}
+    assert labels(getattr(mv, kind)({"label": "Fe-O", "value": 4})) == {"Fe-O 4"}

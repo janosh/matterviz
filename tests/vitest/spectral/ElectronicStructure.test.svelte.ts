@@ -35,6 +35,7 @@ import {
   option_texts,
   plot_svg,
   trigger_intersection,
+  flush_layout,
 } from '../setup.ts'
 import {
   IDENTITY_MATRIX3,
@@ -210,7 +211,7 @@ const mount_host = (props: ComponentProps<typeof ElectronicStructure>) => {
   const target = document.createElement(`div`)
   document.body.append(target)
   mounted.push(mount(ElectronicStructure, { target, props }))
-  flushSync()
+  flush_layout()
   const root = target.querySelector(`.electronic-structure`)
   if (!root) throw new Error(`no root`)
   return root

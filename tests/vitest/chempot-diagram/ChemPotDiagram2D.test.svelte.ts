@@ -25,6 +25,7 @@ import {
   mouse,
   plot_svg,
   resize_element,
+  trigger_resize_observer,
   expect_axis_titles_placed,
 } from '../setup.ts'
 import { load_json } from '../test-fixtures.ts'
@@ -184,6 +185,21 @@ test.each([
     expect(tooltip_el?.querySelector(`.ranges`) != null).toBe(ranges)
   },
 )
+
+// The plot fills the diagram, which CSS sizes (the caller's style on the root), whatever the
+// container's width: a height computed from pixel props ignored the box a host gave it
+test.each([300, 1000])(`the plot fills a %ipx wide diagram`, async (container_width) => {
+  await mount_2d({ entries: binary_temp_entries, style: `height: 420px` })
+  await resolve_latest()
+  const root = document.querySelector<HTMLElement>(`.chempot-diagram-2d`)
+  if (!root) throw new Error(`diagram not mounted`)
+  await resize_element(root, container_width, 420)
+  trigger_resize_observer(root)
+  flushSync()
+  expect(root.parentElement?.style.height).toBe(`420px`)
+  const plot = document.querySelector<HTMLElement>(`.scatter`)
+  expect(plot?.style.getPropertyValue(`--scatter-height`)).toBe(`100%`)
+})
 
 test(`an error state keeps the controls, so the setting that caused it can be undone`, async () => {
   // a floor above every formation energy leaves no domains; an empty elements list means all
