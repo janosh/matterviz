@@ -128,10 +128,7 @@
     --volume-slice-height: 100%;
     --volume-slice-canvas-height: 100%;
     --volume-slice-object-fit: fill;
-    /* one cell the slice fills, shared by every child: that makes it the containing block of
-       the position slider, which then counts from the content box like the slice and stays
-       on it when the caller's style pads the root. Unplaced, it would count from the padding
-       box */
+    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     > :global(*) {

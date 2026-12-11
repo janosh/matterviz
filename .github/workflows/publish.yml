@@ -255,7 +255,7 @@ jobs:
           test "$js_bytes" -gt 1000000 || {
             echo "bundle too small ($js_bytes B)"; exit 1; }
           # Fresh builds are ~5.42 MB (inline workers included); Moyo's base64 WASM adds ~0.98 MB
-          # and all of three (a whole-namespace import defeating tree-shaking) ~0.23 MB.
+          # and three's unused exports (a whole-namespace import defeating tree-shaking) ~0.23 MB.
           test "$js_bytes" -lt 5600000 || {
             echo "bundle too large ($js_bytes B) -- unexpected dependency bundled?"; exit 1; }
           mkdir -p release

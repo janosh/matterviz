@@ -2028,10 +2028,7 @@
     contain-intrinsic-size: 480px 400px;
     background: var(--pd-bg, transparent);
     container-type: size;
-    /* one cell the svg fills, shared by every child: that makes it the containing block of
-       the overlays (notices, controls, legend, cursor tag, a caller's children), which then
-       count from the content box like the svg and stay on it when the caller's style pads
-       the root. Unplaced, they would count from the padding box */
+    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     > :global(*) {

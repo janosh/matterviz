@@ -746,9 +746,7 @@
     > :global(.empty-state) {
       grid-area: 3 / 1;
     }
-    /* overlays span the three rows: placed, they count from the content box like the rows and
-       stay on them when the caller's style pads the root. Unplaced, they would count from the
-       padding box */
+    /* overlays span the three rows, so they count from the content box (see Structure.svelte) */
     > :global(:is(.sr-only, .control-buttons, .wheel-zoom-hint)) {
       grid-area: 1 / 1 / -1 / -1;
     }

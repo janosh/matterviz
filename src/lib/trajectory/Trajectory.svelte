@@ -2526,9 +2526,7 @@
     > :global(.hdf5-group-picker) {
       grid-row: 2;
     }
-    /* overlays span both rows: placed, they count from the content box like the rows and stay
-       on them when the caller's style pads the root. Unplaced, they would count from the
-       padding box */
+    /* overlays span both rows, so they count from the content box (see Structure.svelte) */
     > .hdf5-group-picker-back,
     > :global(.viewer-notices),
     > :global(.sequence-control-bar.hover-visible) {

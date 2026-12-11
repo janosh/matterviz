@@ -67,10 +67,7 @@ export const ELEMENT_COLOR_SCHEME_NAMES = [
 ] as const
 export type ColorSchemeName = (typeof ELEMENT_COLOR_SCHEME_NAMES)[number]
 
-// === defaults shared by the settings schema and compute code ===
-
-// Isosurface material when none is set: the settings schema's default (settings.ts) and the
-// one isosurface/types.ts fills in, which web workers import and so must not reach the schema
+// isosurface material when none is set, here so workers needn't import the settings schema
 export const DEFAULT_SURFACE_FINISH = `satin`
 
 // === file type detection ===

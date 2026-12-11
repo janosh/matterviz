@@ -403,10 +403,7 @@
     border-radius: var(--scene-border-radius);
     background: var(--scene-bg);
     color: var(--wulff-text-color, var(--text-color));
-    /* one cell the canvas fills, shared by every child: that makes it the containing block of
-       the overlays (controls, legend, zoom hint), which then count from the content box like
-       the canvas and stay on it when the caller's style pads the root. Unplaced, they would
-       count from the padding box */
+    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     > :global(*) {

@@ -470,9 +470,7 @@
       grid-row: 4;
       margin-top: 8pt;
     }
-    /* overlays span every row: placed, they count from the content box like the rows and stay
-       on them when the caller's style pads the root. Unplaced, they would count from the
-       padding box */
+    /* overlays span every row, so they count from the content box (see Structure.svelte) */
     > :global(:is(.viewer-notices, .viewer-error, .sequence-control-bar.hover-visible)) {
       grid-area: 1 / 1 / -1 / -1;
     }
