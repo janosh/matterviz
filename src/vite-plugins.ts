@@ -1,6 +1,6 @@
 // Build helpers shared by root and extension Vite configs, outside the published src/lib.
 
-import { readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import type { Plugin } from 'vite'
@@ -143,6 +143,38 @@ export const widget_components = (lib_dir: string): Plugin => ({
       return `${JSON.stringify(widget_type)}: () => import(${file})`
     })
     return `export default {\n${loaders.join(`,\n`)}\n}`
+  },
+})
+
+// @threlte/core's `<T.Mesh>` looks classes up in a catalogue it builds from `import * as THREE`,
+// which keeps every export of three in the bundle (1.2 MB minified) whatever a scene draws.
+// This hands T.js only the classes named as `<T.Name` in the .svelte files under `scan_dirs`,
+// so the rest of three tree-shakes. `<T is={object}>` needs no entry; a name three doesn't
+// export fails the build.
+const THREE_CATALOGUE_ID = `\0three-catalogue`
+export const threlte_catalogue = (scan_dirs: string[]): Plugin => ({
+  name: `matterviz-threlte-catalogue`,
+  enforce: `pre`,
+  // the bare `three` import arrives as written, or already aliased to the compat shim
+  resolveId: (source, importer) =>
+    importer &&
+    /@threlte[\\/]core[\\/]dist[\\/]components[\\/]T[\\/]T\.js$/.test(importer) &&
+    /(?:^three$|three-compat\.ts$)/.test(source)
+      ? THREE_CATALOGUE_ID
+      : null,
+  load(id) {
+    if (id !== THREE_CATALOGUE_ID) return null
+    const names = new Set<string>()
+    for (const dir of scan_dirs) {
+      for (const file of globSync(`**/*.svelte`, { cwd: dir })) {
+        const markup = readFileSync(`${dir}/${file}`, `utf8`)
+        for (const match of markup.matchAll(/<T\.(?<name>[A-Z]\w*)/g)) {
+          if (match.groups) names.add(match.groups.name)
+        }
+      }
+    }
+    if (names.size === 0) throw new Error(`threlte-catalogue: no <T.Name> in ${scan_dirs}`)
+    return `export { ${[...names].toSorted().join(`, `)} } from 'three'`
   },
 })
 

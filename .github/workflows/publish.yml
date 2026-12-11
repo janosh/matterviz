@@ -254,8 +254,9 @@ jobs:
           js_bytes=$(wc -c < build/matterviz.js)
           test "$js_bytes" -gt 1000000 || {
             echo "bundle too small ($js_bytes B)"; exit 1; }
-          # Fresh builds are ~6.36 MB (inline workers included); Moyo's base64 WASM adds ~0.98 MB.
-          test "$js_bytes" -lt 6700000 || {
+          # Fresh builds are ~5.42 MB (inline workers included); Moyo's base64 WASM adds ~0.98 MB
+          # and all of three (a whole-namespace import defeating tree-shaking) ~0.23 MB.
+          test "$js_bytes" -lt 5600000 || {
             echo "bundle too large ($js_bytes B) -- unexpected dependency bundled?"; exit 1; }
           mkdir -p release
           npm pack --ignore-scripts --pack-destination release

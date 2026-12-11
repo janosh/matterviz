@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { defineConfig, type Plugin, type PluginOption, type Rolldown } from 'vite-plus'
 import {
   three_compat_alias,
+  threlte_catalogue,
   vite_plugin_json_gz,
   vite_plugin_moyo_wasm_source,
   widget_components,
@@ -17,6 +18,12 @@ import { widget_model_schema } from './model-schema.ts'
 
 // dist/, where the `matterviz` imports resolve
 const dist_dir = resolve(import.meta.dirname, `../../dist`)
+
+// <T.Name> classes come from the library's components and the threlte extras they use
+const threlte_extras_dir = resolve(
+  import.meta.dirname,
+  `../../node_modules/@threlte/extras/dist`,
+)
 
 // The single-file bundle can't ship moyo's (spglib) symmetry WASM as a sibling asset, so the
 // page and its workers load the installed version from jsDelivr, only once an analysis runs
@@ -131,6 +138,7 @@ const plugins = [
   vite_plugin_json_gz() as unknown,
   svelte() as unknown,
   widget_components(dist_dir) as unknown,
+  threlte_catalogue([dist_dir, threlte_extras_dir]) as unknown,
 ] as PluginOption[]
 
 // match the root matterviz printWidth: both checks cover these files, so a narrower

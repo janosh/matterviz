@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { globSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   nowrap_delimiters_preprocess,
   three_compat_alias,
+  threlte_catalogue,
   vite_plugin_json_gz,
   vite_plugin_moyo_wasm_source,
 } from '../../src/vite-plugins.ts'
@@ -121,6 +122,51 @@ describe(`three_compat_alias`, () => {
   test(`resolves to an existing shim regardless of importing config depth`, () => {
     expect(three_compat_alias.replacement).toMatch(/src\/lib\/scene\/three-compat\.ts$/)
     expect(readFileSync(three_compat_alias.replacement, `utf-8`)).toContain(`three`)
+  })
+})
+
+// Three tree-shakes only while nothing asks for its whole namespace: threlte's <T.Name>
+// catalogue is cut to the names in use, and no module imports three dynamically (a dynamic
+// import's value is the whole namespace too). Either one kept all of three in the bundle.
+describe(`threlte_catalogue`, () => {
+  const lib_dir = `${import.meta.dirname}/../../src/lib`
+  const plugin = threlte_catalogue([lib_dir])
+  const resolve_id = plugin.resolveId as (source: string, importer?: string) => string | null
+  const t_module = `/repo/node_modules/@threlte/core/dist/components/T/T.js`
+
+  test.each([
+    [`three`, t_module, true],
+    [three_compat_alias.replacement, t_module, true],
+    [`three`, `/repo/node_modules/@threlte/core/dist/context/fragments/scene.js`, false],
+    [`three/webgpu`, t_module, false],
+    [`three`, undefined, false],
+  ])(`%s imported by %s is the catalogue: %s`, (source, importer, expected) => {
+    expect(resolve_id(source, importer) !== null).toBe(expected)
+  })
+
+  test(`exports the classes named as <T.Name> in the scanned components, all of them three's`, async () => {
+    const load = plugin.load as (id: string) => string | null
+    expect(load(`/some/other/module.js`)).toBeNull()
+    const code = load(resolve_id(`three`, t_module) ?? ``) ?? ``
+    const names = /^export \{ (?<names>.+) \} from 'three'$/
+      .exec(code)
+      ?.groups?.names.split(`, `)
+    expect(names).toEqual(expect.arrayContaining([`Mesh`, `Group`, `PerspectiveCamera`]))
+    expect(names).toEqual(names?.toSorted())
+    const three = await import(`three/webgpu`)
+    expect(names?.filter((name) => !(name in three))).toEqual([])
+    // a scan that finds no component would hand threlte an empty catalogue
+    const empty = threlte_catalogue([`${lib_dir}/element`]).load as typeof load
+    expect(() => empty(resolve_id(`three`, t_module) ?? ``)).toThrow(`no <T.Name>`)
+  })
+
+  test(`no library module imports three dynamically`, () => {
+    const dynamic = globSync(`**/*.{ts,svelte}`, { cwd: lib_dir }).filter((file) =>
+      /import\(\s*[`'"]three(?:\/webgpu|\/tsl)?[`'"]\s*\)/.test(
+        readFileSync(`${lib_dir}/${file}`, `utf8`),
+      ),
+    )
+    expect(dynamic).toEqual([])
   })
 })
 
