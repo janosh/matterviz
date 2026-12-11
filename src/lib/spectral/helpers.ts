@@ -252,22 +252,22 @@ export function display_smoother(
   return { x: in_grid_order ? [...grid] : point_x, smooth }
 }
 
-// A curve read off `grid` (ascending) by linear interpolation between its own samples, 0
+// A curve read off `grid` (ascending) by linear interpolation between its own samples, null
 // outside their range. A grid value that is one of the curve's samples takes that sample's
 // y as is. The curve's x may come in any order; its samples at non-finite x are left out.
 function resample_curve(
   { x, y }: { x: readonly number[]; y: readonly number[] },
   grid: readonly number[],
-): number[] {
+): (number | null)[] {
   const finite = x.flatMap((value, idx) => (Number.isFinite(value) ? [idx] : []))
   // nearly every grid is ascending already
   const ascending = finite.every((idx, pos) => pos === 0 || x[idx] >= x[finite[pos - 1]])
   const order = ascending ? finite : finite.toSorted((lhs, rhs) => x[lhs] - x[rhs])
   const last = order.length - 1
-  if (last < 0) return grid.map(() => 0)
+  if (last < 0) return grid.map(() => null)
   let pos = 0 // the last sample at or below the grid value, which only moves forward
   return grid.map((value) => {
-    if (value < x[order[0]] || value > x[order[last]]) return 0
+    if (value < x[order[0]] || value > x[order[last]]) return null
     while (pos < last && x[order[pos + 1]] <= value) pos++
     const lower = order[pos]
     if (x[lower] === value) return y[lower]
@@ -305,35 +305,26 @@ export function stack_curves(
       (value, idx, sorted) => idx === 0 || value !== sorted[idx - 1],
     )
     const sampled = curves.map((curve) => resample_curve(curve, grid))
-    // first and last union grid index within each curve's own range
-    const spans = curves.map(({ x }) => {
-      let [lowest, highest] = [Infinity, -Infinity] // no spread: grids run to 1e5+ samples
-      for (const value of x) {
-        if (!Number.isFinite(value)) continue
-        lowest = Math.min(lowest, value)
-        highest = Math.max(highest, value)
-      }
-      return [grid.indexOf(lowest), grid.indexOf(highest)]
-    })
+    // per curve and grid index: [starts, ends] inside the grid, a nonzero density with the
+    // curve absent on one side only (beyond the grid counts as absent: a single-point curve
+    // keeps its value)
     const last = grid.length - 1
-    const starts = (curve_idx: number, idx: number): boolean =>
-      spans[curve_idx][0] === idx && spans[curve_idx][1] !== idx
-    const ends = (curve_idx: number, idx: number): boolean =>
-      spans[curve_idx][1] === idx && spans[curve_idx][0] !== idx
-    const steps = grid.map((_value, idx) =>
-      sampled.some(
-        (densities, curve_idx) =>
-          densities[idx] !== 0 &&
-          ((idx > 0 && starts(curve_idx, idx)) || (idx < last && ends(curve_idx, idx))),
-      ),
+    const edges = sampled.map((densities) =>
+      densities.map((density, idx) => {
+        const [before, after] = [densities[idx - 1] == null, densities[idx + 1] == null]
+        if (density === 0 || density === null) return []
+        return [before && !after && idx > 0, after && !before && idx < last]
+      }),
     )
+    const steps = grid.map((_value, idx) => edges.some((curve) => curve[idx].includes(true)))
     grid = grid.flatMap((value, idx) => (steps[idx] ? [value, value] : [value]))
     on_grid = sampled.map((densities, curve_idx) =>
-      densities.flatMap((density, idx) =>
-        steps[idx]
-          ? [starts(curve_idx, idx) ? 0 : density, ends(curve_idx, idx) ? 0 : density]
-          : [density],
-      ),
+      densities.flatMap((density, idx) => {
+        const [starts, ends] = edges[curve_idx][idx]
+        return steps[idx]
+          ? [starts ? 0 : (density ?? 0), ends ? 0 : (density ?? 0)]
+          : [density ?? 0]
+      }),
     )
   }
   const cumulative: number[][] = []
