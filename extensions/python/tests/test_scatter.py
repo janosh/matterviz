@@ -87,7 +87,7 @@ def test_density_scatter_aligns_series_by_index() -> None:
         ([np.nan, 1, 2], [1, 2, 3], ValueError, r"x has 1 non-finite \(NaN/inf\) of 3"),
         ([1, 2, 3], [np.inf, 2, np.nan], ValueError, "y has 2 non-finite"),
         (pd.Series([1, None]), pd.Series([1, 2]), ValueError, "x has 1 non-finite"),
-        ([1, 2], [1], tl.TraitError, "x/y lengths must match"),
+        ([1, 2], [1], tl.TraitError, "columns must share one length"),
         ([[1, 2]], [[1, 2]], tl.TraitError, "values must be numeric"),
     ],
 )

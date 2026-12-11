@@ -316,12 +316,12 @@ def normalize_plot_series(
     import pandas as pd
 
     # lazy: _binary imports this module
-    from matterviz.widgets._binary import is_binary_envelope, plot_series_envelope
+    from matterviz.widgets._binary import is_binary_envelope, numeric_series_wire
 
     normalized_series: list[dict[str, Any]] = []
     for series_index, series_entry in enumerate(series_data):
-        # with binary=True, large numeric series (and already encoded ones) skip the
-        # per-value JSON conversion
+        # with binary=True, already encoded series pass through and numeric ones take
+        # one check at any size (large ones leave it as binary envelopes)
         if binary and is_binary_envelope(series_entry, "plot-series"):
             normalized_series.append(series_entry)
             continue
@@ -329,7 +329,7 @@ def normalize_plot_series(
         if (
             binary
             and isinstance(series_entry, dict)
-            and (envelope := plot_series_envelope(series_entry, name, keys)) is not None
+            and (envelope := numeric_series_wire(series_entry, name, keys)) is not None
         ):
             normalized_series.append(envelope)
             continue
