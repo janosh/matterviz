@@ -4,9 +4,9 @@ A prebuilt [anywidget](https://anywidget.dev) bundle that renders MatterViz
 components in notebook environments (Jupyter, marimo, VS Code) and anywhere an
 ESM module can be loaded.
 
-`anywidget.ts` dispatches on a `widget_type` string to the matching MatterViz Svelte component, mounts it into the host element, and forwards the widget's traitlet values as props. The build entry `index.ts` loads it lazily and exports `render`, an async `export_svg(element, png_dpi?)`, `widget_model_keys()`, `widget_model_targets()` and `standalone()`, which loads `standalone.ts`: `mount(element, traits)` renders a widget from its trait values without a kernel (Python's `to_html` pages), and `capture`, `probe`, `capture_svg` and `png_rgba` drive Python's headless exports (`to_img`, `render_report`). It builds twice: a single self-contained ESM file (`build/matterviz.js`) with all dependencies (matterviz components, Svelte runtime, three.js, ...) and its CSS inlined, and a code-split `build/split/`. Each widget adopts one shared stylesheet holding that CSS into the root it renders in (the document, or marimo's per-widget shadow root), so the bundle never relies on how a host applies anywidget's `_css`.
+`anywidget.ts` dispatches on a `widget_type` string to the matching MatterViz Svelte component, mounts it into the host element, and forwards the widget's traitlet values as props. The build entry `index.ts` loads it lazily and exports `render`, an async `export_svg(element, png_dpi?)`, `widget_model_keys()`, `widget_model_targets()` and `standalone()`, which loads `standalone.ts`: `mount(element, traits)` renders a widget from its trait values without a kernel (Python's `to_html` pages), and `capture`, `draws_webgl`, `capture_svg` and `painted_clip` drive Python's headless exports (`to_img`). It builds twice: a single self-contained ESM file (`build/matterviz.js`) with all dependencies (matterviz components, Svelte runtime, three.js, ...) and its CSS inlined, and a code-split `build/split/`. Each widget adopts one shared stylesheet holding that CSS into the root it renders in (the document, or marimo's per-widget shadow root), so the bundle never relies on how a host applies anywidget's `_css`.
 
-`build/split/` has a tiny entry `matterviz.js` (anywidget fails a widget whose `_esm` module takes over 2 s to import) that loads the widget code, each widget's component and its dependencies as chunks on first render, so a 2D plot fetches ~1.2 MB (~0.45 MB gzip) instead of all 5.8 MB, skipping three.js. Its chunks load relative to the entry's URL, so it only works imported by URL (jsDelivr, the docs site); hosts that load the bundle as text (a local build synced to the notebook, marimo virtual files, headless or inline HTML export) use the single file. The docs site's copy (pymatviz's `main`) replaces its chunks on each deploy, so a notebook page loaded before a deploy may need a reload; pinned npm versions are immutable.
+`build/split/` has a tiny entry `matterviz.js` (anywidget fails a widget whose `_esm` module takes over 2 s to import) that loads the widget code, each widget's component and its dependencies as chunks on first render, so a 2D plot fetches ~1.2 MB (~0.45 MB gzip) instead of all 5.8 MB, skipping three.js. Its chunks load relative to the entry's URL, so it only works imported by URL (jsDelivr, the docs site); hosts that load the bundle as text (a local build synced to the notebook, marimo virtual files, headless or inline HTML export) use the single file. The docs site's copy (what the `matterviz` Python package loads from `main`) replaces its chunks on each deploy, so a notebook page loaded before a deploy may need a reload; pinned npm versions are immutable.
 
 This is a peer of `extensions/vscode`: a framework adapter
 that wraps the MatterViz component library for a specific host runtime.
@@ -35,7 +35,7 @@ The `trajectory` trait and each entry of `volumetric_data` accept, besides neste
 - **`kind: 'volume'`** arrays: exactly one, `values` `[nx, ny, nz]` float in C order (z fastest). JSON fields as for the JSON volume: `id`, `lattice` (3x3), `origin` (Vec3), `periodic`, and optional `label`, `units`, `signed`, `source`; dims come from the `values` shape. Every grid sample, binary or JSON, must be finite: a `NaN` or infinite sample makes the volume malformed, so a mount shows the error and a trait update carrying one tears the widget down like any other malformed update (it then no longer reflects the Python state; re-display the widget after sending a finite grid, e.g. `np.nan_to_num(values)`).
 - **`kind: 'plot-series'`**: any entry of a plot widget's `series` trait (scatter, binned scatter, bar, histogram, box) may be such an envelope instead of a JSON series. Arrays: 1D numeric columns of one length (`x`, `y`, `color_values`, `size_values`, ...), decoded to typed arrays (`series_from_binary`); arrays named `metadata.<key>` are zipped into per-point `metadata` objects (non-finite values as `null`); every other field (`label`, `markers`, styles, ...) is plain JSON spread back onto the series. Meant for large series: a 10⁶-point scatter is 16 MB of float64 instead of ~41 MB of JSON.
 
-Python side (pymatviz), with numpy:
+Python side (the `matterviz` package in `extensions/python`), with numpy:
 
 ```python
 import numpy as np
@@ -96,7 +96,7 @@ Two large WASM dependencies are kept out of the inlined bundle (10.4 MB -> 3.4 M
 configured in `vite.config.ts`:
 
 - **h5wasm** (~5 MB HDF5 reader for client-side `.h5` trajectory parsing) is aliased
-  to a stub (`h5wasm-stub.ts`). Hosts that drive this widget (e.g. pymatviz) parse
+  to a stub (`h5wasm-stub.ts`). Hosts that drive this widget (e.g. the `matterviz` Python package) parse
   trajectories on the Python side and pass structured data, so the in-browser HDF5
   path is never hit; it throws a clear error if it ever is.
 - **moyo** (~1.9 MB spglib symmetry WASM, inlined twice) is loaded from jsDelivr on demand by a small build plugin, only when spacegroup/symmetry analysis runs. Without network access, symmetry analysis fails; rendering never needs it.
@@ -109,13 +109,12 @@ The bundle has no URL of its own to load worker files from (anywidget imports it
 
 ## Consumers
 
-- [pymatviz](https://github.com/janosh/pymatviz) loads this bundle to render its
-  Python widget classes and to power headless image/HTML export.
+- The [`matterviz`](https://pypi.org/project/matterviz) Python package (`extensions/python`) loads this bundle to render its widget classes and to power headless image/HTML export.
 - Any Python (or JS) wrapper can mount the bundle: call its default export's
   `render({ model, el })` with an anywidget-compatible model exposing
   `get(key)` for the widget's `widget_type` and props.
-- `build/widget-model-keys.json` (the exported `WIDGET_MODEL_KEYS`) lists, per `widget_type`, every model key the bundle reads or writes, so wrappers can test their traits against it without a browser. A model must carry `_synced_keys`, the list of its synced trait names (the anywidget model can't enumerate them): `render()` throws when it's missing, and names any key the widget doesn't read besides `widget_type`, `style` and `show_controls`, i.e. when wrapper and bundle versions differ.
-- `build/widget-model-schema.json` gives each of those keys the JSON kinds the bundle accepts, `{"type": [...], "enum": [...]}` (`type` from `string number boolean object array null`, `enum` the allowed strings when all are literals, e.g. `cell_type`), so wrappers can test their trait types too. The build reads them with the TypeScript compiler from `dist/`'s component prop types, following each `DrivenProp`'s `targets`: the prop path a key reaches unchanged (`x_range` -> `x_axis.range`), or the kinds a transforming prop (`series`, `trajectory`, ...) or interaction callback declares. A key without a target fails the build, so every key is described. `null` appears only where the prop takes it: a `None` trait reaches every other prop as unset.
+- `build/widget-model-keys.json` (the exported `WIDGET_MODEL_KEYS`) lists, per `widget_type`, every model key the bundle reads or writes, so wrappers can test their traits against it without a browser. A model must carry `_synced_keys`, the list of its synced trait names (the anywidget model can't enumerate them): `render()` throws when it's missing, and names any key the widget doesn't read besides `widget_type`, i.e. when wrapper and bundle versions differ.
+- `build/widget-model-schema.json` describes each widget as `{"doc"?, "data_keys", "keys"}`: `data_keys` are the keys holding its primary data in positional order, and `keys` gives each model key the JSON kinds the bundle accepts, `{"type": [...], "enum"?, "enum_keys"?, "minimum"?, "default"?}` (`type` from `string number integer boolean object array null`, `enum` the allowed strings when all are literals, e.g. `cell_type`), so wrappers can generate or test their traits from it. The `matterviz` Python package generates its widget classes from this file. The build reads them with the TypeScript compiler from `dist/`'s component prop types, following each `DrivenProp`'s `targets`: the prop path a key reaches unchanged (`x_range` -> `x_axis.range`), or the kinds a transforming prop (`series`, `trajectory`, ...) or interaction callback declares. A key without a target fails the build, so every key is described. `null` appears only where the prop takes it: a `None` trait reaches every other prop as unset.
 
 ## Build
 
@@ -145,9 +144,7 @@ pnpm build:anywidget
 # bundle: extensions/anywidget/build/matterviz.js
 ```
 
-pymatviz reads that directory when `MATTERVIZ_ANYWIDGET_DIR` points at it
-(`export MATTERVIZ_ANYWIDGET_DIR="$PWD/extensions/anywidget/build"`), bypassing its
-pinned CDN version.
+The `matterviz` Python package reads that directory when `MATTERVIZ_ANYWIDGET_DIR` points at it (`export MATTERVIZ_ANYWIDGET_DIR="$PWD/extensions/anywidget/build"`), bypassing its pinned CDN version.
 
 JS consumers can depend on the component library straight from git: the root `prepare` hook
 (`src/scripts/prepare.mjs`) builds `dist/` inside the clone, so `npm install github:janosh/matterviz#main`

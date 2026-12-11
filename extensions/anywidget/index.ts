@@ -17,6 +17,9 @@ export const widget_model_keys = async (): Promise<Record<string, readonly strin
 // Where each model key goes, typed into build/widget-model-schema.json at build time
 export const widget_model_targets = async () => (await load()).WIDGET_MODEL_TARGETS
 
+// Each widget_type's data keys, trait defaults and docstring, for the same file
+export const widget_model_meta = async () => (await load()).WIDGET_MODEL_META
+
 // Widgets outside a notebook: standalone HTML pages mount one, headless exports capture them
 export const standalone = () => import(`./standalone.ts`)
 

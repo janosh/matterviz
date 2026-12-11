@@ -110,6 +110,8 @@ export const throttle = <Args extends unknown[]>(
 //                Deps without one (read by another prop that has one) are left out of the schema
 //   - to_model:  makes a writeback prop an output: its trait gets to_model(value), e.g. a compact
 //                summary of a computed result, whenever that changes
+//   - model_default: the default a wrapper gives the prop's trait where None would not mean
+//                unset (see nullable_prop), the schema's `default`
 export type DrivenProp = {
   prop: string
   deps: readonly string[]
@@ -118,14 +120,17 @@ export type DrivenProp = {
   fallback?: unknown
   targets?: Readonly<Record<string, ModelKeyTarget>>
   to_model?: (value: unknown) => unknown
+  model_default?: unknown
   // Stored on every trait event even when equal, so the component sees an update it can tell
   // from its own write (highlights it would clear for a new structure sent without them)
   refresh?: boolean
 }
 
 // JSON kinds of a model value. enum lists the allowed strings when every string the prop
-// accepts is a literal (e.g. camera_projection: perspective | orthographic). integer (with its
-// minimum) replaces number for index and count keys, see integer_keys in model-schema.ts
+// accepts is a literal (e.g. camera_projection: perspective | orthographic), enum_keys the
+// properties of its object form taking those same strings (color_scale's `scheme`: the bare
+// name is short for it). integer (with its minimum) replaces number for index and count keys,
+// see integer_keys in model-schema.ts. default is a DrivenProp's model_default
 export type ModelKind =
   | `string`
   | `number`
@@ -137,7 +142,9 @@ export type ModelKind =
 export type ModelKeySchema = {
   type: readonly ModelKind[]
   enum?: readonly string[]
+  enum_keys?: readonly string[]
   minimum?: number
+  default?: unknown
 }
 export type ModelKeyTarget = readonly string[] | ModelKeySchema
 
@@ -154,12 +161,14 @@ export const words = (list: string): string[] => list.trim().split(/\s+/)
 export const drive_props = (keys: string): DrivenProp[] => words(keys).map(drive_prop)
 
 // Like drive_prop, but a trait set to None reaches the component as null instead of its
-// default, for props where null means off (e.g. color_bar=None hides the bar)
+// default, for object props where null means off (e.g. color_bar=None hides the bar). {} keeps
+// the component's defaults, so that is the trait's default
 export const nullable_prop = (key: string): DrivenProp => ({
   prop: key,
   deps: [key],
   compute: (model) => model.get(key),
   targets: { [key]: [key] },
+  model_default: {},
 })
 
 // Prop composed from several traits; recomputed whenever any dep changes.

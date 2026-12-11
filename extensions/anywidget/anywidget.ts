@@ -7,6 +7,8 @@ import { check_blob_workers } from 'svelte-widgets/worker-client'
 import type { AnyModel, Render } from 'anywidget/types'
 import type { LobsterKind, PourbaixHoverInfo, WulffShapeData } from 'matterviz'
 import {
+  chem_sys_sunburst_data,
+  extract_phonon_pdos,
   import_pymatgen_pourbaix,
   normalize_band_structure,
   normalize_dos,
@@ -169,11 +171,22 @@ const cartesian_plot_drive = (keys: string): DrivenProp[] => [
 // color_values stay local. zoom_root_id is two-way: click-zoom in the UI notifies Python;
 // Python can re-root the view
 const hierarchy_drive = (keys: string): DrivenProp[] => [
-  ...with_plot_controls(`data value_mode sort level_lighten min_fraction max_children other_label
+  ...with_plot_controls(`value_mode sort level_lighten min_fraction max_children other_label
     max_depth show_labels label_text zoom_on_click show_breadcrumbs legend show_legend
     value_format padding export_formats export_filename ${keys}`),
   writeback_prop(`zoom_root_id`),
 ]
+// Treemap/Sunburst nodes: `data` as given, or the arity -> chemical system (-> formula) tree
+// of chem_sys_counts ({chem_sys, formula?, count} rows, as chem_sys_hierarchy sends them)
+const hierarchy_nodes_prop = derived_prop(
+  `data`,
+  [`data`, `chem_sys_counts`],
+  (model) => {
+    const counts = get_prop(model, `chem_sys_counts`)
+    return Array.isArray(counts) ? chem_sys_sunburst_data(counts) : get_prop(model, `data`)
+  },
+  { data: [`data`], chem_sys_counts: { type: [`array`] } },
+)
 
 // Scene traits forwarded verbatim into scene_props via pick_props. Label settings and unit-cell
 // rendering live here too: Structure forwards them to StructureScene via {...scene_props}, not
@@ -240,11 +253,33 @@ const band_structs_prop = derived_prop(
     ),
   { band_structs: { type: [`object`] } },
 )
+// `project` splits site-projected phonon DOS into element or site curves, drawn with their
+// Total unless stacked (stacked curves already sum to it)
 const doses_prop = derived_prop(
   `doses`,
-  [`doses`],
-  (model) => spectral_record(get_prop(model, `doses`), normalize_dos, `DOS`),
-  { doses: { type: [`object`] } },
+  [`doses`, `project`, `stack`],
+  (model) => {
+    const raw = get_prop(model, `doses`)
+    const totals = spectral_record(raw, normalize_dos, `DOS`)
+    const project = get_prop(model, `project`)
+    if (!totals || (project !== `element` && project !== `site`)) return totals
+    // an unlabeled DOS is the trait itself, see spectral_record
+    const docs = normalize_dos(raw) ? { '': raw } : (raw as Record<string, unknown>)
+    const stack = get_prop(model, `stack`)
+    return Object.fromEntries(
+      Object.entries(totals).flatMap(([label, total]) => {
+        const projected = extract_phonon_pdos(docs[label], project)
+        if (!projected) throw new Error(`DOS "${label}" has no site projections to project`)
+        const curves = { ...projected, ...(!stack && { Total: total }) }
+        const prefix = label && `${label} - `
+        return Object.entries(curves).map(([key, dos]) => [prefix + key, dos])
+      }),
+    )
+  },
+  {
+    doses: { type: [`object`] },
+    project: { type: [`string`, `null`], enum: [`element`, `site`] },
+  },
 )
 
 // Parse of a widget's latest trait value, so the props reading it parse each value once
@@ -364,9 +399,12 @@ const scatter_interactions = (model: AnyModel) => {
 // optional interaction callbacks + teardown. Its component is COMPONENTS' entry for the same
 // widget_type, loaded on first render (vite.config.ts's widget_components)
 type WidgetSpec = {
+  // The model keys holding the widget's data, in the order a wrapper's constructor takes them
+  // positionally
+  data_keys: string
+  // Docstring of the wrapper class generated for a component that needs no hand-written one
+  doc?: string
   drive: readonly DrivenProp[]
-  // style is the notebook wrapper, driven unless the component has nowhere to put it
-  no_style?: true
   // Fixed props the component declares; anything else would fall through ...rest onto its
   // wrapper element as an unknown HTML attribute
   static_props?: Record<string, unknown>
@@ -382,9 +420,11 @@ type WidgetSpec = {
   html_figure?: string
 }
 
-// Every prop a spec drives
-const driven_props = ({ no_style, drive }: WidgetSpec): readonly DrivenProp[] =>
-  no_style ? drive : [drive_prop(`style`), ...drive]
+// Every prop a spec drives: its own, and the style every component takes on its root
+const driven_props = ({ drive }: WidgetSpec): readonly DrivenProp[] => [
+  drive_prop(`style`),
+  ...drive,
+]
 // Viewers with a drop zone: file drops are off in notebooks
 const no_file_drop = { allow_file_drop: false }
 
@@ -441,6 +481,7 @@ const species_sequence = (model: AnyModel): string | undefined => {
 // Exported so tests can exercise each widget's drive/writeback/derived wiring.
 export const WIDGETS: Record<string, WidgetSpec> = {
   structure: {
+    data_keys: `structure`,
     static_props: no_file_drop,
     drive: [
       // show_site_labels/show_site_indices are delivered via scene_props (see scene_pick_keys),
@@ -498,6 +539,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   trajectory: {
+    data_keys: `trajectory`,
     static_props: no_file_drop,
     drive: [
       ...drive_props(`show_controls layout auto_play step_labels property_labels`),
@@ -553,6 +595,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   scatter_plot: {
+    data_keys: `series`,
     // selected_point drives the highlight from Python; active_point/hovered_point are
     // written back via the interaction callbacks.
     drive: [
@@ -571,6 +614,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     },
   },
   scatter_plot_3d: {
+    data_keys: `series`,
     drive: [
       series_prop,
       ...with_plot_controls(`surfaces ref_lines ref_planes x_axis y_axis z_axis display styles
@@ -578,6 +622,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   binned_scatter_plot: {
+    data_keys: `series`,
     drive: [
       series_prop,
       ...drive_props(`size_scale density overlays padding range_padding title point_labels
@@ -591,6 +636,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   },
   // settings the controls pane changes write back, so Python and exports see them
   bar_plot: {
+    data_keys: `series`,
     drive: [
       ...cartesian_plot_drive(`show_legend bar line color_scale size_scale`),
       writeback_prop(`orientation`, `vertical`),
@@ -598,6 +644,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   histogram: {
+    data_keys: `series`,
     drive: [
       ...cartesian_plot_drive(`show_legend bar marginals`),
       writeback_prop(`bins`),
@@ -607,27 +654,32 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   composition: {
+    data_keys: `composition`,
     drive: drive_props(`composition mode show_percentages color_scheme patterns`),
   },
   convex_hull: {
+    data_keys: `entries`,
     static_props: no_file_drop,
     drive: drive_props(`show_controls entries show_stable show_unstable show_hull_faces
       hull_face_opacity show_stable_labels show_unstable_labels max_hull_dist_show_labels
       max_hull_dist_show_phases temperature`),
   },
   band_structure: {
+    data_keys: `band_structs`,
     drive: [
       band_structs_prop,
       ...with_plot_controls(`show_legend fermi_level reference_frequency`),
     ],
   },
   dos: {
+    data_keys: `doses`,
     drive: [
       doses_prop,
       ...with_plot_controls(`stack sigma normalize orientation show_legend spin_mode`),
     ],
   },
   bands_and_dos: {
+    data_keys: `band_structs doses structure`,
     // BandsAndDos forwards config to its child Bands/Dos via bands_props/dos_props.
     // The parent owns the shared Fermi reference; hover frequency and DOS orientation
     // are controlled internally.
@@ -645,6 +697,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   fermi_surface: {
+    data_keys: `fermi_data band_data`,
     static_props: no_file_drop,
     drive: [
       ...drive_props(`show_controls fermi_data band_data mu color_property color_scale
@@ -654,6 +707,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   brillouin_zone: {
+    data_keys: `structure bz_data`,
     static_props: no_file_drop,
     drive:
       drive_props(`show_controls structure bz_data surface_color surface_opacity edge_color
@@ -661,14 +715,20 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       default_k_path`),
   },
   phase_diagram: {
+    doc: `Isobaric binary phase diagram: temperature-composition regions, boundaries and special
+      points (eutectic, peritectic, ...). data is a MatterViz binary-phase-diagram/2 dict. Not for
+      pymatgen's PhaseDiagram, which is a convex hull (convex_hull).`,
+    data_keys: `data`,
     static_props: no_file_drop,
     drive: drive_props(`show_controls data`),
   },
   xrd: {
+    data_keys: `patterns`,
     static_props: no_file_drop,
     drive: with_plot_controls(`patterns structures wavelength radiation`),
   },
   periodic_table: {
+    data_keys: `heatmap_values`,
     html_figure: `.periodic-table`,
     drive: [
       ...drive_props(`heatmap_values color_scale color_overrides labels gap missing tile_plots
@@ -691,12 +751,14 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   rdf_plot: {
+    data_keys: `structures`,
     static_props: no_file_drop,
     drive:
       with_plot_controls(`patterns structures mode show_reference_line cutoff n_bins x_axis
       y_axis`),
   },
   coordination_bar_plot: {
+    data_keys: `structures`,
     // Computes its CN series from the structures, so the shared `series` trait has no place here
     static_props: no_file_drop,
     drive: [
@@ -706,13 +768,15 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   coordination_cutoff_plot: {
+    data_keys: `structures`,
     static_props: no_file_drop,
     drive: with_plot_controls(`structures cutoff_range n_points element_colors pbc show_legend
       legend x_axis y_axis`),
   },
   heatmap_matrix: {
+    data_keys: `x_items y_items values`,
     // not the controls pane's SettingsSection (class `settings-section grid`)
-    html_figure: `.heatmap > .grid`,
+    html_figure: `.matrix-area > .grid`,
     drive: [
       ...drive_props(`show_controls x_items y_items values color_scale missing x_axis y_axis
         tile_size gap show_values label_style`),
@@ -720,39 +784,52 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   spacegroup_bar: {
+    data_keys: `data`,
     // No show_controls: the component renders its BarPlot without controls
     drive: drive_props(`data structures show_counts show_legend orientation x_axis y_axis`),
   },
   chem_pot_diagram: {
-    // ChemPotDiagram sizes itself through width/height and spreads no rest props, so the
-    // notebook wrapper `style` has nowhere to go: size it with the width/height traits
-    no_style: true,
-    drive: drive_props(`entries config temperature width height`),
+    data_keys: `entries`,
+    drive: drive_props(`entries config temperature`),
   },
   treemap: {
-    drive:
-      hierarchy_drive(`padding_inner padding_top padding_outer label_fit label_align label_min_font_size
-      label_max_font_size parent_label_font_size`),
+    data_keys: `data`,
+    drive: [
+      hierarchy_nodes_prop,
+      ...hierarchy_drive(`padding_inner padding_top padding_outer label_fit label_align
+        label_min_font_size label_max_font_size parent_label_font_size`),
+    ],
   },
   sunburst: {
-    drive: hierarchy_drive(`shape inner_radius pad_angle label_rotation`),
+    data_keys: `data`,
+    drive: [
+      hierarchy_nodes_prop,
+      ...hierarchy_drive(`shape inner_radius pad_angle label_rotation`),
+    ],
   },
   spacegroup_sunburst: {
+    data_keys: `data`,
     // `data` holds space groups, not nodes: the component builds the crystal-system rings
-    drive: hierarchy_drive(`structures shape inner_radius pad_angle label_rotation`),
+    drive: hierarchy_drive(`data structures shape inner_radius pad_angle label_rotation`),
   },
   sankey: {
+    data_keys: `data`,
     drive: with_plot_controls(`data orientation node_width node_padding node_align min_fraction
-      max_links iterations link_opacity link_color_mode show_node_labels value_format padding
-      legend show_legend`),
+      max_links iterations link_opacity link_color_mode show_node_labels label_text value_format
+      padding legend show_legend`),
   },
   box_plot: {
+    data_keys: `series`,
     drive: cartesian_plot_drive(`show_legend orientation title box whisker median_style
       sample_style whisker_mode whisker_range whisker_percentiles show_outliers show_mean points
       show_value_labels value_label_stat value_label_format kind side bandwidth violin_width
       violin_style kde_clip point_side`),
   },
   ternary_plot: {
+    doc: `Plot points on a ternary triangle. Each series dict has points, a list of [a, b, c]
+      amounts normalized to fractions, plus optional label, color, markers and color_values.
+      labels names the three corners.`,
+    data_keys: `series`,
     drive: [
       series_prop,
       ...with_plot_controls(`labels grid_step show_grid show_ticks tick_format color_scale
@@ -761,6 +838,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   ternary_phase_diagram: {
+    data_keys: `entries`,
     static_props: no_file_drop,
     drive: [
       ...drive_props(`show_controls entries options temperature display free_energy_mode t_range
@@ -771,6 +849,13 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   neb_plot: {
+    doc: `Plot NEB reaction paths: image energies with the interpolated barrier. paths is a list
+      of images (dicts with energy, structure and optional forces), a path dict {"images": [...],
+      "label": ...} or a dict of labeled paths. The x axis is the arc length through the image
+      structures in Å or, with coord_mode="image_index", the image number. Hovering or clicking an
+      image syncs active_path_key and active_image_idx, e.g. to link a structure widget showing
+      that image.`,
+    data_keys: `paths`,
     drive: [
       ...with_plot_controls(`paths coord_options coord_mode energy_reference show_spline
         annotate_barrier x_axis y_axis`),
@@ -780,6 +865,10 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   eos_plot: {
+    doc: `Fit and plot an equation of state through an energy-volume scan. volumes (Å³) and
+      energies (eV) are the scan, fitted in the browser with each of kinds (default
+      Birch-Murnaghan). fits syncs back the fitted E0, V0, B0, B0' and RMSE per kind.`,
+    data_keys: `volumes energies`,
     drive: [
       ...with_plot_controls(`volumes energies kinds show_fit_params data_label x_axis y_axis`),
       // Output only: the fitted E0, V0, B0, B0' and RMSE per successful kind
@@ -787,6 +876,11 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   phonon_mode_explorer: {
+    doc: `Explore phonon modes: pick a mode on the dispersion or spectrum and watch
+      its atoms move in the structure. phonons is a dict {"modes": {...}, "spectrum"?: {...}} with
+      the atoms, lattice, q-points (frequencies and eigenvectors) and path segments of MatterViz's
+      PhononModeData. selection ({"qpoint_idx", "mode_idx"}) syncs both ways.`,
+    data_keys: `phonons`,
     // No show_controls prop: the explorer's panes carry their own chrome
     drive: [
       ...drive_props(`phonons spectrum_kind amplitude supercell n_frames fps show_vectors
@@ -797,6 +891,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   pourbaix_diagram: {
+    data_keys: `entries`,
     // entries: PourbaixEntry list, or pymatgen PourbaixEntry/IonEntry/ComputedEntry dicts or a
     // PourbaixDiagram dict (with comp_dict and conc_dict)
     drive: [
@@ -819,6 +914,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   structure_diff: {
+    data_keys: `reference target`,
     drive: [
       ...drive_props(`reference target`),
       ...writeback_props({
@@ -842,6 +938,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   cohp: {
+    data_keys: `lobster_files`,
     drive: [
       // kind picks COHP, COOP or COBI (default: the first of these the files hold)
       derived_prop(
@@ -851,7 +948,8 @@ export const WIDGETS: Record<string, WidgetSpec> = {
           const files = lobster_files(model)
           const kind = get_prop(model, `kind`) as LobsterKind | undefined
           const curves = kind ? files?.by_kind.get(kind) : files?.by_kind.values().next().value
-          if (files && !curves) throw new Error(`lobster_files hold no ${kind}CAR.lobster`)
+          if (files && !curves)
+            throw new Error(`lobster_files hold no ${kind ?? `COHP/COOP/COBI`}CAR.lobster`)
           return curves?.cohp
         },
         {
@@ -875,6 +973,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   wulff_shape: {
+    data_keys: `facets`,
     // facets: WulffFacetInput list, or a Materials Project surface document or pymatgen
     // WulffShape fields ({ lattice, miller_list, e_surf_list }, whose lattice it brings)
     drive: [
@@ -888,7 +987,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
 
 // Machine-readable trait contract: for each widget_type, every model trait the JS
 // side reads (drive/derived/writeback deps + style) or writes (outputs, interaction
-// callbacks). Consumed by pymatviz's prop-parity test to flag Python widget traits
+// callbacks). Consumed by the Python package's prop-parity test to flag Python widget traits
 // the frontend would silently ignore (and frontend props Python cannot set).
 export const WIDGET_MODEL_KEYS: Record<string, readonly string[]> = Object.fromEntries(
   Object.entries(WIDGETS).map(([widget_type, spec]) => {
@@ -927,20 +1026,37 @@ export const WIDGET_MODEL_TARGETS: Record<
   }),
 )
 
+// What a wrapper generates each widget's class from besides its keys' schema: the data keys its
+// constructor takes positionally, the defaults of traits whose None is a value of its own, and
+// the docstring of a class nobody wrote by hand
+export const WIDGET_MODEL_META: Record<
+  string,
+  { doc?: string; data_keys: string[]; defaults: Record<string, unknown> }
+> = Object.fromEntries(
+  Object.entries(WIDGETS).map(([widget_type, spec]) => [
+    widget_type,
+    {
+      ...(spec.doc ? { doc: words(spec.doc).join(` `) } : {}),
+      data_keys: words(spec.data_keys),
+      defaults: Object.fromEntries(
+        driven_props(spec)
+          .filter(({ model_default }) => model_default !== undefined)
+          .map(({ prop, model_default }) => [prop, model_default]),
+      ),
+    },
+  ]),
+)
+
 // Hosts list their widget's synced traits in _synced_keys (the anywidget model can't enumerate
 // its keys). A trait no spec reads would be silently dropped, so name it rather than render a
 // partial widget. Either side can be stale: a Python package newer than the bundle, or a saved
-// notebook's state older than the URL-synced bundle it now loads. widget_type, style and
-// show_controls are base traits no spec has to read.
+// notebook's state older than the URL-synced bundle it now loads.
 const check_synced_keys = (model: AnyModel, widget_type: string): void => {
   const synced_keys = get_prop(model, `_synced_keys`)
   let problem = `_synced_keys must be a list of trait names, got ${typeof synced_keys}`
   if (Array.isArray(synced_keys)) {
-    const read_keys = new Set(WIDGET_MODEL_KEYS[widget_type])
-    const base_keys = [`widget_type`, `style`, `show_controls`]
-    const unknown = synced_keys.filter(
-      (key) => !read_keys.has(key) && !base_keys.includes(key),
-    )
+    const read_keys = new Set(WIDGET_MODEL_KEYS[widget_type]).add(`widget_type`)
+    const unknown = synced_keys.filter((key) => !read_keys.has(key))
     if (!unknown.length) return
     problem = `this matterviz-anywidget bundle doesn't read ${widget_type} trait(s) ${unknown.join(`, `)}`
   }
@@ -960,7 +1076,17 @@ export const render_widget = async (
   // anywidget only logs a throwing render or change handler, which leaves a blank or silently
   // stale cell, so a bad widget_type or malformed trait shows its error in place of the widget
   const show_error = (error: unknown): void => {
-    element.textContent = `MatterViz ${widget_type}: ${to_error(error).message}`
+    const { message } = to_error(error)
+    element.textContent = `MatterViz ${widget_type}: ${message}`
+    report_error(message)
+  }
+  // Python reads it as widget.render_error: some inputs only the browser can check (a DOS
+  // projection needs site projections, neutron XRD a wavelength), and a script cannot see
+  // the cell. null once the widget renders
+  const report_error = (message: string | null): void => {
+    if ((model.get(`_render_error`) ?? null) === message) return
+    model.set(`_render_error`, message)
+    model.save_changes()
   }
   // guard with Object.hasOwn so prototype keys (toString, constructor, ...) don't
   // resolve as specs and silently bypass the unknown-widget_type error
@@ -1003,6 +1129,7 @@ export const render_widget = async (
       console.error(`MatterViz ${widget_type}: trait update failed`, error)
     })
     rendered_types.set(element, widget_type)
+    report_error(null)
   } catch (error) {
     if (!cancelled) {
       cleanup_element(element)

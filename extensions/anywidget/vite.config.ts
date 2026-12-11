@@ -54,9 +54,10 @@ export const inline_workers: Plugin = {
 export const widget_scope = `.matterviz-widget`
 
 // Writes build/widget-model-keys.json (WIDGET_MODEL_KEYS) and build/widget-model-schema.json (each
-// key's JSON kinds, typed from the props it drives, see model-schema.ts) so Python wrappers can test
-// their traits without a browser. Imports the built single file itself (what ships is what's
-// described), with happy-dom's DOM globals installed since module-level code reads them
+// widget's data keys and each key's JSON kinds, typed from the props it drives, see
+// model-schema.ts) so Python wrappers can generate and test their traits without a browser.
+// Imports the built single file itself (what ships is what's described), with happy-dom's DOM
+// globals installed since module-level code reads them
 const emit_widget_model_keys: Rolldown.Plugin = {
   name: `emit-widget-model-keys`,
   async writeBundle({ dir }) {
@@ -70,13 +71,14 @@ const emit_widget_model_keys: Rolldown.Plugin = {
     try {
       // import() caches by URL, so a watch rebuild needs a fresh one to read the new bundle
       const bundle_url = `${pathToFileURL(`${dir}/matterviz.js`).href}?build=${Date.now()}`
-      const { widget_model_keys, widget_model_targets } = await import(bundle_url)
-      const model_keys = await widget_model_keys()
+      const bundle = await import(bundle_url)
+      const model_keys = await bundle.widget_model_keys()
       const schema = widget_model_schema(
         dist_dir,
         COMPONENTS,
-        await widget_model_targets(),
+        await bundle.widget_model_targets(),
         model_keys,
+        await bundle.widget_model_meta(),
       )
       const write_json = (name: string, data: unknown): void =>
         writeFileSync(`${dir}/${name}`, `${JSON.stringify(data, null, 2)}\n`)
@@ -145,7 +147,7 @@ export default defineConfig({
     // Array form so `three` matches exactly — a string alias prefix-matches and would
     // rewrite three/webgpu, three/tsl and three/examples/* too.
     alias: [
-      // The widget never parses HDF5 client-side (pymatviz parses on the Python
+      // The widget never parses HDF5 client-side (the Python package parses on the Python
       // side), so stub out h5wasm to drop ~5 MB of HDF5 WASM from the bundle.
       { find: `h5wasm`, replacement: resolve(import.meta.dirname, `h5wasm-stub.ts`) },
       three_compat_alias,

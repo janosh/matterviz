@@ -1,7 +1,7 @@
 import { BINARY_FORMAT, series_from_binary } from '#lib/io/binary-arrays.ts'
 import { describe, expect, test } from 'vite-plus/test'
 
-// One array entry as pymatviz sends it: the raw bytes arrive as a DataView
+// One array entry as the Python package sends it: the raw bytes arrive as a DataView
 const arr = (values: Float64Array | Float32Array, shape = [values.length]) => ({
   dtype: values instanceof Float64Array ? `float64` : `float32`,
   shape,

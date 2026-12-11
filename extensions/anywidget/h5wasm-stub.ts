@@ -1,6 +1,6 @@
 // h5wasm stub for the MatterViz anywidget bundle.
 //
-// The widget never parses HDF5 (.h5) files in the browser -- pymatviz parses
+// The widget never parses HDF5 (.h5) files in the browser -- the Python package parses
 // trajectories on the Python side and passes structured data. Aliasing `h5wasm`
 // to this stub (see vite.config.ts) keeps ~5 MB of HDF5 WASM out of the
 // published bundle. The HDF5 parse path throws a clear error if ever reached.

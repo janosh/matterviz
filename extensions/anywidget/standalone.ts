@@ -1,5 +1,5 @@
 // MatterViz widgets outside a notebook, through a static model (no kernel): standalone HTML pages
-// (Python's to_html) mount one; headless exports (to_img, render_report) capture, probe and export
+// (Python's to_html) mount one; headless exports (to_img) capture, inspect and export
 // one widget at a time in a warm Playwright page. Loaded by the build entry's standalone().
 
 import type { AnyModel } from 'anywidget/types'
@@ -53,10 +53,11 @@ export async function mount(
 
 // === Headless capture ===
 // Python's _headless.py calls these: capture() mounts a widget into a fresh #widget-root (which
-// Playwright screenshots), probe() and capture_svg() read it, unmount() frees it
+// Playwright screenshots), draws_webgl() and capture_svg() read it, painted_clip() inspects its
+// screenshot, unmount() frees it
 
 let dispose_widget: (() => void) | undefined
-// WebGL contexts the widget created, to probe and to free on unmount: calling getContext() on its
+// WebGL contexts the widget created, to report and to free on unmount: calling getContext() on its
 // canvases instead would create contexts on bare ones
 const gl_contexts = new Set<WebGLRenderingContext | WebGL2RenderingContext>()
 // Uncaught errors and rejections of the mounted widget (e.g. a crashing $effect) fail the capture
@@ -103,18 +104,43 @@ const capture_root = (): HTMLElement => {
 // compute): a transient "Computing..." state is never captured
 const busy_selector = `.spinner[role="status"], [aria-busy="true"]`
 
-// Mount a widget into a fresh #widget-root styled `style` and wait up to max_wait ms for it to
-// paint capturable content. Resolves to an error message, or null on success (returned, not
-// thrown, so Playwright needn't translate them)
+// Transparent exports read on any background: no backdrops, and a mid gray for the theme's text
+// (3.9:1 contrast on white, 4.8:1 on GitHub's dark #0d1117)
+const transparent_theme =
+  `color: #808080; --text-color: #808080; --text-color-muted: #808080; --text-muted: #808080; ` +
+  `--plot-legend-item-color: #808080; background: transparent; --page-bg: transparent; ` +
+  `--surface-bg: transparent; --scene-bg: transparent; --plot-legend-bg-color: transparent`
+const trim_pad = 4 // CSS px of margin kept around the painted content of transparent exports
+
+// Mount a widget, its controls hidden, into a fresh #widget-root and wait up to max_wait ms for it
+// to paint capturable content. The root takes the transparent theme if asked for, the widget's
+// style (which may override the theme), then width and height, 800x600 where neither sets one
+// (a self-sized figure keeps its own height: a large tile grid is taller than 600 px).
+// Resolves to an error message, or null on success (returned, not thrown, so Playwright needn't
+// translate them)
 export async function capture(
   traits: Record<string, unknown>,
-  { style, max_wait }: { style: string; max_wait: number },
+  options: {
+    max_wait: number
+    width: number | null
+    height: number | null
+    transparent: boolean
+  },
 ): Promise<string | null> {
+  const { max_wait, width, height, transparent } = options
   install_hooks()
   unmount()
   uncaught = []
   const element = Object.assign(document.createElement(`div`), { id: `widget-root` })
-  element.style.cssText = style
+  // The root is only the box the widget fills: its size (given, else the widget style's, else
+  // 800x600) and the transparent theme. The rest of the style is the widget's alone, as in a
+  // notebook: on both, a padding or border applied twice and a relative width compounded
+  const user_style = typeof traits.style === `string` ? traits.style : ``
+  const styled = document.createElement(`div`)
+  styled.style.cssText = user_style
+  element.style.cssText = transparent ? transparent_theme : ``
+  element.style.width = width ? `${width}px` : styled.style.width || `800px`
+  element.style.height = height ? `${height}px` : styled.style.height || `600px`
   const old_root = document.querySelector(`#widget-root`)
   if (old_root) old_root.replaceWith(element)
   else document.body.append(element)
@@ -124,9 +150,13 @@ export async function capture(
       requestAnimationFrame(() => requestAnimationFrame(done))
     })
   try {
-    dispose_widget = await mount(element, traits)
-    // HTML-built figures (tile grids) may draw neither canvas nor SVG: their laid-out figure counts
+    // the widget fills the root, borders and padding included: without a size, charts
+    // shrink to their 300 px minimum
+    const style = `${user_style}; width: 100%; height: 100%; box-sizing: border-box; margin: 0`
+    dispose_widget = await mount(element, { ...traits, style, show_controls: false })
+    // an unknown widget_type has no spec: mount threw naming it
     const { html_figure } = WIDGETS[String(traits.widget_type)]
+    // HTML-built figures (tile grids) may draw neither canvas nor SVG: their laid-out figure counts
     for (const deadline = Date.now() + max_wait; Date.now() < deadline; await sleep(100)) {
       await two_frames()
       if (uncaught.length) return uncaught_error()
@@ -145,36 +175,22 @@ export async function capture(
   }
 }
 
-// Content kind, WebGL use, size and overflow of the captured widget. Canvases under 50 px and SVGs
-// under 20 px are decorations, as in export_svg
-export function probe() {
-  const root = capture_root()
-  const min_size = (node: Element, px: number): boolean => {
-    const { width, height } = node.getBoundingClientRect()
-    return width >= px && height >= px
-  }
-  const canvases = [...root.querySelectorAll(`canvas`)].filter((node) => min_size(node, 50))
-  const has_svg = [...root.querySelectorAll(`svg`)].some((svg) => min_size(svg, 20))
-  const has_text = Boolean(root.textContent.trim())
-  const rect = root.getBoundingClientRect()
-  const [root_w, root_h] = [Math.round(rect.width), Math.round(rect.height)]
-  return {
-    content_type: canvases.length ? `canvas` : has_svg ? `svg` : has_text ? `html` : `empty`,
-    webgl: [...gl_contexts].some((ctx) => canvases.some((node) => node === ctx.canvas)),
-    root_w,
-    root_h,
-    clipped:
-      (root_w > 0 && root.scrollWidth > root_w + 4) ||
-      (root_h > 0 && root.scrollHeight > root_h + 4),
-  }
-}
+// Whether the captured widget draws with WebGL, whose canvas printing to PDF leaves blank: on a
+// canvas of at least 50 px (smaller ones are decorations, as in export_svg)
+export const draws_webgl = (): boolean =>
+  [...gl_contexts].some(({ canvas }) => {
+    if (!(canvas instanceof HTMLCanvasElement) || !capture_root().contains(canvas))
+      return false
+    const { width, height } = canvas.getBoundingClientRect()
+    return width >= 50 && height >= 50
+  })
 
-// The captured widget as a standalone SVG file (export_svg), canvas layers embedded at dpi. With a
-// pad, the viewBox shrinks to the painted pixels plus that pad (see trim_svg). Resolves to { svg },
-// or { error } with the reason there is none (e.g. a figure without vector form)
+// The captured widget as a standalone SVG file (export_svg), canvas layers embedded at dpi, with
+// trim its viewBox shrunk to the painted pixels (see trim_svg). Resolves to { svg }, or { error }
+// with the reason there is none (e.g. a figure without vector form)
 export async function capture_svg(
   dpi: number,
-  pad: number,
+  trim: boolean,
 ): Promise<{ svg: string } | { error: string }> {
   let svg: string
   try {
@@ -183,16 +199,47 @@ export async function capture_svg(
     return { error: to_error(error).message }
   }
   try {
-    return { svg: pad ? await trim_svg(svg, pad) : svg }
+    return { svg: trim ? await trim_svg(svg) : svg }
   } catch (error) {
     return { error: `trim failed: ${to_error(error).message}` }
   }
 }
 
+// RGBA pixels of an image drawn at width x height. 2D canvases store premultiplied alpha, which
+// rounds the colors of semi-transparent pixels but keeps every alpha, and opaque pixels exactly
+function image_pixels(image: CanvasImageSource, width: number, height: number): ImageData {
+  const ctx = new OffscreenCanvas(width, height).getContext(`2d`, { willReadFrequently: true })
+  if (!ctx) throw new Error(`no 2D canvas context`)
+  ctx.drawImage(image, 0, 0, width, height)
+  return ctx.getImageData(0, 0, width, height)
+}
+
+// Pixels of a base64 PNG (a Playwright screenshot)
+async function png_pixels(png: string): Promise<ImageData> {
+  const blob = new Blob([base64_bytes(png)], { type: `image/png` })
+  const bitmap = await createImageBitmap(blob, { colorSpaceConversion: `none` })
+  return image_pixels(bitmap, bitmap.width, bitmap.height)
+}
+
+// [left, top, right, bottom) bounds of the pixels with alpha > 0, or null if there are none
+type Box = [left: number, top: number, right: number, bottom: number]
+function painted_box({ data, width, height }: ImageData): Box | null {
+  let [left, top, right, bottom] = [width, height, 0, 0]
+  for (let idx = 0; idx < width * height; idx++) {
+    if (!data[idx * 4 + 3]) continue
+    const [px, py] = [idx % width, Math.floor(idx / width)]
+    left = Math.min(left, px)
+    right = Math.max(right, px + 1)
+    top = Math.min(top, py)
+    bottom = Math.max(bottom, py + 1)
+  }
+  return right ? [left, top, right, bottom] : null
+}
+
 // Shrink the viewBox to the painted pixels of the SVG drawn on a canvas at 1 px per unit
-// (getBBox() would count clipped-away geometry), plus `pad` units. The root's numeric width and
+// (getBBox() would count clipped-away geometry), plus trim_pad units. The root's numeric width and
 // height (export_svg's figure size) scale along; its sizing rule stays. Exported for tests
-export async function trim_svg(svg: string, pad: number): Promise<string> {
+export async function trim_svg(svg: string): Promise<string> {
   const round = (num: number) => Number(num.toFixed(2))
   const node = new DOMParser().parseFromString(svg, `image/svg+xml`).documentElement
   const view_box = node.getAttribute(`viewBox`)
@@ -215,27 +262,15 @@ export async function trim_svg(svg: string, pad: number): Promise<string> {
   } finally {
     URL.revokeObjectURL(url)
   }
-  const canvas = Object.assign(document.createElement(`canvas`), { width, height })
-  const ctx = canvas.getContext(`2d`, { willReadFrequently: true })
-  if (!ctx) throw new Error(`no 2D canvas context`)
-  ctx.drawImage(img, 0, 0, width, height)
-  const alpha = ctx.getImageData(0, 0, width, height).data
-  let [x0, y0, x1, y1] = [width, height, -1, -1]
-  for (let idx = 0; idx < width * height; idx++) {
-    if (!alpha[idx * 4 + 3]) continue
-    const [px, py] = [idx % width, Math.floor(idx / width)]
-    x0 = Math.min(x0, px)
-    x1 = Math.max(x1, px)
-    y0 = Math.min(y0, py)
-    y1 = Math.max(y1, py)
-  }
-  if (x1 < 0) throw new Error(`transparent export painted no pixels`)
+  const painted = painted_box(image_pixels(img, width, height))
+  if (!painted) throw new Error(`transparent export painted no pixels`)
+  const [left, top, right, bottom] = painted
   const [scale_x, scale_y] = [vb_w / width, vb_h / height]
   const box = [
-    vb_x + x0 * scale_x - pad,
-    vb_y + y0 * scale_y - pad,
-    (x1 + 1 - x0) * scale_x + 2 * pad,
-    (y1 + 1 - y0) * scale_y + 2 * pad,
+    vb_x + left * scale_x - trim_pad,
+    vb_y + top * scale_y - trim_pad,
+    (right - left) * scale_x + 2 * trim_pad,
+    (bottom - top) * scale_y + 2 * trim_pad,
   ].map(round)
   node.setAttribute(`viewBox`, box.join(` `))
   node.setAttribute(`width`, `${round((width_attr * box[2]) / vb_w)}`)
@@ -243,29 +278,25 @@ export async function trim_svg(svg: string, pad: number): Promise<string> {
   return new XMLSerializer().serializeToString(node)
 }
 
-// RGBA bytes (base64) of a base64 PNG, with its width and height, decoded by the browser. Read
-// back from a WebGL texture uploaded without premultiplying: 2D canvases store premultiplied
-// alpha, which rounds the colors of semi-transparent pixels
-export async function png_rgba(png: string): Promise<[string, number, number]> {
-  const bitmap = await createImageBitmap(new Blob([base64_bytes(png)]), {
-    premultiplyAlpha: `none`,
-    colorSpaceConversion: `none`,
-  })
-  const { width, height } = bitmap
-  const gl = new OffscreenCanvas(width, height).getContext(`webgl2`)
-  if (!gl) throw new Error(`no WebGL2 context to decode the PNG`)
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
-  const texture = gl.createTexture()
-  gl.bindTexture(gl.TEXTURE_2D, texture)
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
-  gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer())
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
-  const pixels = new Uint8Array(width * height * 4)
-  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
-  gl.getExtension(`WEBGL_lose_context`)?.loseContext()
-  let binary = ``
-  for (let idx = 0; idx < pixels.length; idx += 0x8000)
-    binary += String.fromCodePoint(...pixels.subarray(idx, idx + 0x8000))
-  return [btoa(binary), width, height]
+// Where the captured widget painted, from a transparent screenshot of its root (base64 PNG): the
+// page region in CSS px (Playwright's screenshot clip) of the pixels with alpha > 0 plus trim_pad,
+// on whole device pixels within the root. Null if nothing is painted
+export async function painted_clip(
+  png: string,
+): Promise<{ x: number; y: number; width: number; height: number } | null> {
+  const image = await png_pixels(png)
+  const painted = painted_box(image)
+  if (!painted) return null
+  const scale = window.devicePixelRatio
+  const pad = Math.round(trim_pad * scale)
+  const [left, top] = [Math.max(0, painted[0] - pad), Math.max(0, painted[1] - pad)]
+  const right = Math.min(image.width, painted[2] + pad)
+  const bottom = Math.min(image.height, painted[3] + pad)
+  const root = capture_root().getBoundingClientRect()
+  return {
+    x: root.left + window.scrollX + left / scale,
+    y: root.top + window.scrollY + top / scale,
+    width: (right - left) / scale,
+    height: (bottom - top) / scale,
+  }
 }

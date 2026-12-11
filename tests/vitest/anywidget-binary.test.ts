@@ -8,7 +8,7 @@ import { materialize_frame, type NumericFrame } from '#lib/trajectory/frame.ts'
 import { describe, expect, test } from 'vite-plus/test'
 
 type Typed = Float32Array | Float64Array | Int32Array | Uint8Array
-// One array entry as pymatviz sends it: the raw bytes arrive as a DataView
+// One array entry as the Python package sends it: the raw bytes arrive as a DataView
 const arr = (values: Typed, shape: number[], dtype?: string) => ({
   dtype: dtype ?? values.constructor.name.replace(`Array`, ``).toLowerCase(),
   shape,
@@ -100,7 +100,7 @@ describe(`trajectory_from_binary`, () => {
     expect([run.frame_count, run.atom_count]).toEqual([n_frames, n_atoms])
     expect(run.metadata).toEqual({ source: `md` })
     expect(run.provenance.format).toBe(`binary`)
-    // the same frames as pymatviz's JSON trait would carry them
+    // the same frames as the Python package's JSON trait would carry them
     const json_frames = Array.from({ length: n_frames }, (_, frame_idx) => {
       const flat_cell = Array.from(cells.subarray(frame_idx * 9, frame_idx * 9 + 9))
       const cell = [0, 3, 6].map((start) => flat_cell.slice(start, start + 3)) as Matrix3x3
