@@ -887,6 +887,21 @@
 
 <svelte:window onmouseup={handle_mouseup} />
 
+{#snippet color_bar_el()}
+  {#if color_bar}
+    <ColorBar
+      title="Value"
+      tick_labels={5}
+      tick_format=".3~f"
+      color_scale={ramp.color_scale}
+      orientation={color_bar_side === `right` ? `vertical` : `horizontal`}
+      wrapper_style={color_bar_side === `bottom` ? `--cbar-width: 180px;` : undefined}
+      {...color_bar}
+      class={[`color-bar`, `color-bar-${color_bar_side}`, color_bar.class]}
+    />
+  {/if}
+{/snippet}
+
 <div
   {...rest}
   class={[`heatmap`, color_bar && `color-bar-${color_bar_side}`, rest.class]}
@@ -1071,23 +1086,14 @@
 
       {@render children?.()}
     </div>
+    <!-- beside the tiles, in their row of the area: as tall as they are -->
+    {#if color_bar_side === `right`}{@render color_bar_el()}{/if}
   </div>
 
   <!-- axis titles take sub/superscript markup like every other plot's (E<sub>F</sub>) -->
   {#if x_axis.label}<div class="x-title">{@html sanitize_html(x_axis.label)}</div>{/if}
   {#if y_axis.label}<div class="y-title">{@html sanitize_html(y_axis.label)}</div>{/if}
-  {#if color_bar}
-    <ColorBar
-      title="Value"
-      tick_labels={5}
-      tick_format=".3~f"
-      color_scale={ramp.color_scale}
-      orientation={color_bar_side === `right` ? `vertical` : `horizontal`}
-      wrapper_style={color_bar_side === `bottom` ? `--cbar-width: 180px;` : undefined}
-      {...color_bar}
-      class={[`color-bar`, `color-bar-${color_bar_side}`, color_bar.class]}
-    />
-  {/if}
+  {#if color_bar_side === `bottom`}{@render color_bar_el()}{/if}
 </div>
 
 <style>
@@ -1123,24 +1129,10 @@
     /* the toolbar in the corner, above the column labels' right end and the color bar */
     --viewer-buttons-top: 2px;
     --fullscreen-btn-right: 2px;
-    > :not(:global(.color-bar-right)) {
-      grid-column: 1;
-    }
-    /* a column of its own beside the matrix, as tall as the tiles below the column labels
-       (or the corner toolbar, which its top tick label must clear). The width above reserves
-       it, since the inline-size container has no content width */
+    /* the width a color bar beside the tiles takes (see .matrix-area). The root's width above
+       reserves it, since the inline-size container has no content width */
     &.color-bar-right {
       --color-bar-space: var(--heatmap-color-bar-space, 5em);
-      /* at least the reserved space (with the gap), so the tile estimate below holds */
-      grid-template-columns: minmax(0, 1fr) minmax(calc(var(--color-bar-space) - 0.5em), auto);
-      column-gap: 0.5em;
-      > :global(.color-bar) {
-        grid-area: 1 / 2;
-        margin-top: var(--heatmap-color-bar-top, max(2em, 30px));
-        /* room for the tick labels, which the bar positions absolutely beside itself */
-        --cbar-tick-gutter: calc(var(--cbar-tick-label-width) + 4px);
-        --cbar-height: auto; /* stretched to the row, which ColorBar's 100% would overshoot */
-      }
       /* the bar's lowest tick label is centered on its end, half a line below the tiles:
          without an x title under them that is outside the root, where a host clips it */
       &:not(:has(> .x-title)) {
@@ -1161,7 +1153,7 @@
        of that cell into the padding reserved for it instead of onto the row labels */
     .y-title {
       position: absolute;
-      grid-row: 1 / 2;
+      grid-area: 1 / 1 / 2 / 2;
       right: 100%;
       top: 50%;
       writing-mode: vertical-lr;
@@ -1174,7 +1166,10 @@
     grid-row: 1;
     min-height: 0;
     display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    /* one row as tall as the matrix, in the middle of the area: the area is as tall as an
+       estimate of the label tracks makes it, or as a host makes the root */
+    grid-template: fit-content(100%) / minmax(0, 1fr);
+    align-content: center;
     /* a size container, so the tiles can fit its height as well as its width. That takes its
        height from outside: the root's when a host sets one, else the height below, which the
        tiles need at the size the root's width gives them (cqi here is the root's) */
@@ -1191,12 +1186,29 @@
     &.virtual {
       max-height: var(--heatmap-virtual-max-height, 70vh);
     }
+    /* a column of its own beside the matrix, in its row: the bar ends with the tiles and
+       starts below the column labels (or the corner toolbar, which its top tick label must
+       clear) */
+    .color-bar-right > & {
+      /* at least the reserved space (with the gap), so the tile estimates hold */
+      grid-template-columns: minmax(0, 1fr) minmax(calc(var(--color-bar-space) - 0.5em), auto);
+      column-gap: 0.5em;
+      > :global(.color-bar) {
+        grid-area: 1 / 2;
+        margin-top: var(--heatmap-color-bar-top, max(2em, 30px));
+        /* room for the tick labels, which the bar positions absolutely beside itself */
+        --cbar-tick-gutter: calc(var(--cbar-tick-label-width) + 4px);
+        --cbar-height: auto; /* stretched to the row, which ColorBar's 100% would overshoot */
+      }
+    }
   }
   .grid {
     display: grid;
     /* square tiles as large as both directions of the area allow (cq units here are the
        area's). Also sizes the text */
-    --tile-fill: calc((100cqi - var(--label-width)) / var(--n-cols));
+    --tile-fill: calc(
+      (100cqi - var(--color-bar-space, 0px) - var(--label-width)) / var(--n-cols)
+    );
     --tile-px: max(
       var(--tile-size, 6px),
       min(var(--tile-fill), (100cqb - var(--label-height)) / var(--n-rows))
@@ -1209,8 +1221,9 @@
       max-content repeat(var(--n-rows), minmax(var(--tile-size, 6px), var(--tile-px)))
       var(--bottom-x-track, 0);
     position: relative;
-    /* shrink-wraps its tracks in the middle of the area, and scrolls once they hit tile_size */
-    place-self: center;
+    /* shrink-wraps its tracks in the middle of its column, and scrolls once they hit
+       tile_size */
+    justify-self: center;
     max-width: 100%;
     max-height: 100%;
     overflow: auto;

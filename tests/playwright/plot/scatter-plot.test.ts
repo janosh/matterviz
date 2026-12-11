@@ -640,8 +640,10 @@ test.describe(`ScatterPlot Component Tests`, () => {
       }
       if (active) {
         // fullscreen chrome sits in the band the frame reserves above the chart (its top
-        // border), clear of the top grid line, and isn't clipped by the frame's overflow
-        const band = await scatter_plot.evaluate((node) => node.clientTop)
+        // padding), clear of the top grid line, and isn't clipped by the frame's overflow
+        const band = await scatter_plot.evaluate((node) =>
+          Number(getComputedStyle(node).paddingTop.replace(`px`, ``)),
+        )
         const chrome = await require_bbox(scatter_plot.locator(`:scope > .header-controls`))
         expect(band).toBeGreaterThan(chrome.height)
         expect(chrome.y).toBeGreaterThanOrEqual(0)

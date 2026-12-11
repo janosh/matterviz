@@ -218,7 +218,7 @@ test(`labels follow the rendered tile size and the color bar sits beside the gri
         cell_width: node.querySelector(`.cell`)?.getBoundingClientRect().width ?? NaN,
         value_chars: Number(
           node
-            .querySelector<HTMLElement>(`:scope > .grid`)
+            .querySelector<HTMLElement>(`:scope > .matrix-area > .grid`)
             ?.style.getPropertyValue(`--value-chars`),
         ),
         font_px: [...new Set(cells.map((el) => getComputedStyle(el).fontSize))],
