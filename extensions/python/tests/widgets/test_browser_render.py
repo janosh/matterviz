@@ -497,8 +497,7 @@ def test_widget_renders_and_exports(
     # the data itself, where the frame alone would pass
     marks = _drawn_marks(svg)
     assert {tag: marks[tag] for tag in drawn.marks} == drawn.marks
-    texts = {"".join(node.itertext()) for node in svg.iter(f"{SVG_NS}text")}
-    assert drawn.texts <= texts, sorted(drawn.texts - texts)
+    assert drawn.texts <= set(drawn_text), sorted(drawn.texts - set(drawn_text))
     # every panel of multi-panel figures (bands + DOS: root plus both plots)
     min_svgs = 3 if widget_cls.__name__ == "BandsAndDosWidget" else 1
     assert markup.count("<svg") >= min_svgs
@@ -514,19 +513,9 @@ def test_widget_renders_and_exports(
 @pytest.mark.parametrize(
     "widget_cls",
     [
-        BandStructureWidget,
-        BarPlotWidget,
-        CohpWidget,
-        CoordinationBarPlotWidget,
-        CoordinationCutoffPlotWidget,
-        DosWidget,
-        EosPlotWidget,
-        HistogramWidget,
-        NebPlotWidget,
-        PourbaixDiagramWidget,
-        RdfPlotWidget,
-        SpacegroupBarPlotWidget,
-        XrdWidget,
+        cls
+        for cls, (_, vector) in WIDGET_CASES.items()
+        if vector and "title" in cls.class_trait_names()
     ],
     ids=lambda cls: cls.__name__,
 )

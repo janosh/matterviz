@@ -281,13 +281,7 @@ def test_headless_render_content(
     assert report.blank_fraction < max_blank
     measured = dataclasses.replace(report, blank_fraction=0, texts=[])
     assert measured == RenderReport(
-        content_type,
-        *size,
-        blank_fraction=0,
-        clipped=False,
-        overflow=0,
-        texts=[],
-        error=None,
+        content_type, *size, 0, clipped=False, overflow=0, texts=[], error=None
     )
 
 
