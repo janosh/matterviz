@@ -9,6 +9,7 @@ import {
   sankeyRight,
 } from 'd3-sankey'
 import type { SankeyLink as D3Link, SankeyNode as D3Node } from 'd3-sankey'
+import { sum as d3_sum } from 'd3-array'
 import { type Vec2, is_valid_index } from '#lib/math.ts'
 import type { Orientation } from '#lib/plot/core/types.ts'
 import { find_cycle } from '#lib/plot/core/utils/hierarchy-layout.ts'
@@ -38,8 +39,8 @@ export type PositionedNode = D3Node<NodeExtra, LinkExtra> & {
   y1: number
   value: number
   depth: number
-  // Share of the flow entering the diagram: value over the summed value of the nodes
-  // without incoming links
+  // Share of the flow entering the diagram: value over the flow all nodes inject, a
+  // node's injection being its outflow beyond its inflow. At most 1, to rounding.
   fraction: number
 }
 
@@ -392,9 +393,16 @@ export function compute_sankey_layout<Metadata = Record<string, unknown>>(
     links: PositionedLink[]
   }
 
-  let inflow = 0
-  for (const node of graph.nodes) if (!node.targetLinks?.length) inflow += node.value
-  for (const node of graph.nodes) node.fraction = node.value / inflow
+  // Flow enters wherever a node emits more than it receives: all of a root's outflow, and
+  // the surplus of a node further along. Dividing by the roots alone would put every node
+  // downstream of such a surplus above 100%.
+  const link_total = (links: readonly { value: number }[] = []): number =>
+    d3_sum(links, (link) => link.value)
+  let injected = 0
+  for (const node of graph.nodes) {
+    injected += Math.max(0, link_total(node.sourceLinks) - link_total(node.targetLinks))
+  }
+  for (const node of graph.nodes) node.fraction = node.value / injected
 
   // Build link ribbon paths from raw d3 fields BEFORE transposing node boxes.
   for (const link of graph.links) Object.assign(link, link_geometry(link, is_vertical))

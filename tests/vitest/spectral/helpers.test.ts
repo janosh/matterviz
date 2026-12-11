@@ -39,6 +39,7 @@ import {
   resolve_spin_mode,
   shift_bands_to_fermi,
   shift_to_fermi,
+  stack_curves,
 } from '#lib/spectral/helpers.ts'
 import type { BaseBandStructure, QPoint } from '#lib/spectral/types.ts'
 import { parse_phonon_modes } from '#lib/spectral/parse-phonon-modes.ts'
@@ -264,6 +265,117 @@ describe(`display_smoother`, () => {
       0,
     )
     expect(smoothed[mid_gap]).toBeLessThan(0.05)
+  })
+})
+
+describe(`stack_curves`, () => {
+  // Curves on one grid add sample by sample, whatever the grid's order or content and whether
+  // or not their x arrays are one object: toEqual compares numbers with Object.is, so this
+  // holds the running sums to the plain sums bit for bit
+  it.each([
+    [`ascending`, [0, 0.1, 0.2, 0.3]],
+    [`descending`, [3, 2, 1, 0]],
+    [`unordered with a NaN`, [2, NaN, 0, 1]],
+  ])(`a shared %s grid gives the plain running sums`, (_desc, grid) => {
+    const densities = [
+      [0.1, 0.2, 0.3, 0.4],
+      [0.7, 0.1, 1e-17, 3],
+      [1 / 3, 2 / 3, 0.3, -1],
+    ]
+    const { x, cumulative } = stack_curves(densities.map((y) => ({ x: [...grid], y })))
+    expect(x).toEqual(grid)
+    const first_two = densities[0].map((density, idx) => density + densities[1][idx])
+    const all_three = densities[2].map((density, idx) => density + first_two[idx])
+    expect(cumulative).toEqual([densities[0], first_two, all_three])
+    expect(cumulative[0]).not.toBe(densities[0]) // a copy, not the caller's array
+  })
+
+  // Curves on different grids are read off the sorted union of them (linearly between their
+  // own samples, 0 beyond them) and summed there. Binary fractions keep every value exact.
+  it.each<[string, { x: number[]; y: number[] }[], number[], number[][]]>([
+    [
+      `equal lengths, shifted by half a step`,
+      [
+        { x: [0, 1, 2], y: [0, 10, 20] },
+        { x: [0.5, 1.5, 2.5], y: [1, 2, 3] },
+      ],
+      [0, 0.5, 1, 1.5, 2, 2.5],
+      [
+        [0, 5, 10, 15, 20, 0],
+        [0, 6, 11.5, 17, 22.5, 3],
+      ],
+    ],
+    [
+      `different lengths over one range`,
+      [
+        { x: [0, 2], y: [0, 4] },
+        { x: [0, 1, 2], y: [1, 1, 1] },
+      ],
+      [0, 1, 2],
+      [
+        [0, 2, 4],
+        [1, 3, 5],
+      ],
+    ],
+    [
+      `partly overlapping ranges`,
+      [
+        { x: [0, 1, 2], y: [1, 2, 3] },
+        { x: [1, 2, 3], y: [10, 20, 30] },
+      ],
+      [0, 1, 2, 3],
+      [
+        [1, 2, 3, 0],
+        [1, 12, 23, 30],
+      ],
+    ],
+    [
+      `equal lengths over disjoint ranges`,
+      [
+        { x: [0, 1], y: [1, 1] },
+        { x: [4, 5], y: [2, 2] },
+      ],
+      [0, 1, 4, 5],
+      [
+        [1, 1, 0, 0],
+        [1, 1, 2, 2],
+      ],
+    ],
+    // the repeated x = 2 is a step: 3 ends the segment before it, 5 is the value at it
+    [
+      `a descending grid beside one with a non-finite and a repeated x`,
+      [
+        { x: [2, 1, 0], y: [20, 10, 0] },
+        { x: [0, NaN, 2, 2], y: [1, 99, 3, 5] },
+      ],
+      [0, 1, 2],
+      [
+        [0, 10, 20],
+        [1, 12, 25],
+      ],
+    ],
+    [
+      `three curves, one of them empty`,
+      [
+        { x: [0, 4], y: [0, 8] },
+        { x: [], y: [] },
+        { x: [1, 3], y: [1, 1] },
+      ],
+      [0, 1, 3, 4],
+      [
+        [0, 2, 6, 8],
+        [0, 2, 6, 8],
+        [0, 3, 7, 8],
+      ],
+    ],
+  ])(`%s add up on the union grid`, (_desc, curves, grid, expected) => {
+    const before = structuredClone(curves)
+    expect(stack_curves(curves)).toEqual({ x: grid, cumulative: expected })
+    expect(curves).toEqual(before) // input not mutated
+  })
+
+  it(`returns no grid and no sums for no curves`, () => {
+    expect(stack_curves([])).toEqual({ x: [], cumulative: [] })
   })
 })
 

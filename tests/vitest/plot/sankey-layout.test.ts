@@ -35,6 +35,11 @@ describe(`compute_sankey_layout`, () => {
     }
     const fractions = compute_sankey_layout(chain, dims).nodes.map((node) => node.fraction)
     expect(fractions).toEqual([1 / 3, 2 / 3, 1, 0.5])
+    // B emits 20 more than it receives: that surplus enters the diagram too, so the base is
+    // 10 + 20 and no share passes 1 (over A's 10 alone, B and C would read 3)
+    const mid_source = sankey_from_links([0, 1], [1, 2], [10, 30])
+    const shares = compute_sankey_layout(mid_source, dims).nodes.map((node) => node.fraction)
+    expect(shares).toEqual([1 / 3, 1, 1])
   })
 
   test(`node boxes and link ribbons match a raw d3-sankey layout to 1e-9`, () => {

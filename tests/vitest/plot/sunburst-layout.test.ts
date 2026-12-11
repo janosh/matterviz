@@ -626,6 +626,52 @@ describe(`min_fraction 'Other' bucketing`, () => {
     expect(ring_labels(data, opts)).toEqual(expected)
   })
 
+  // A real category may be called like the bucket. The bucket then takes a numbered id
+  // segment so each id names one node, whether that category is drawn or folded (which the
+  // zoom changes, and an id must not move with it). 5% of the 100 total folds the 2s and 3s.
+  const big = { label: `x`, value: 92 }
+  const slivers = [
+    { label: `t`, value: 2 },
+    { label: `s`, value: 3 },
+  ]
+  const count_more = ({ count }: OtherBucketInfo) => `${count} more`
+  // oxfmt-ignore
+  test.each<[string, SunburstNode[], SunburstLayoutOptions[`other_label`], (string | number)[]]>([
+    [`no child shares the bucket's segment`, [{ label: `y`, value: 3 }, big, ...slivers], `Other`, [`A/x`, `A/Other`]],
+    [`a drawn child is called Other`, [{ label: `Other`, value: 6 }, { ...big, value: 89 }, ...slivers], `Other`, [`A/Other`, `A/x`, `A/Other~2`]],
+    [`a folded child is called Other`, [{ label: `Other`, value: 3 }, big, ...slivers], `Other`, [`A/x`, `A/Other~2`]],
+    [`Other and Other~2 are both taken`, [{ label: `Other`, value: 3 }, { label: `Other~2`, value: 3 }, { ...big, value: 89 }, ...slivers], `Other`, [`A/x`, `A/Other~3`]],
+    [`a child called Other has an id of its own`, [{ id: `mine`, label: `Other`, value: 6 }, { ...big, value: 89 }, ...slivers], `Other`, [`mine`, `A/x`, `A/Other`]],
+    [`a callable other_label keeps the Other segment`, [{ label: `Other`, value: 6 }, { ...big, value: 89 }, ...slivers], count_more, [`A/Other`, `A/x`, `A/Other~2`]],
+    [`a custom label matches a child`, [{ label: `rest`, value: 6 }, { ...big, value: 89 }, ...slivers], `rest`, [`A/rest`, `A/x`, `A/rest~2`]],
+    [`a label matches an unlabeled child's index`, [{ value: 6 }, { ...big, value: 89 }, ...slivers], `0`, [`A/0`, `A/x`, `A/0~2`]],
+  ])(`the bucket's id is unique when %s`, (_name, children, other_label, expected) => {
+    const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
+    const data = [{ label: `A`, children }]
+    const { arcs } = compute_sunburst_layout(data, { min_fraction: 0.05, other_label })
+    const ring = arcs.filter((arc) => arc.depth === 2)
+    expect(ring.map((arc) => arc.id)).toEqual(expected)
+    // only the id moves: the label is as asked for
+    const label = typeof other_label === `function` ? `${ring.length - 1} more` : other_label
+    expect(ring.at(-1)).toMatchObject({ is_other: true, label })
+    expect(warn).not.toHaveBeenCalled() // no "duplicate node id"
+    warn.mockRestore()
+  })
+
+  // Looked up by id, a real Other beside the bucket is itself: zoomed to, its children are
+  // measured against its 6 (not the bucket's 48) and unfold
+  test(`zoom_root_id reaches a node called Other, not the bucket beside it`, () => {
+    const jobs = [`p`, `q`, `r`].map((label) => ({ label, value: 2 }))
+    const tail = Array.from({ length: 12 }, (_item, idx) => ({ label: `s${idx}`, value: 4 }))
+    const children = [{ label: `Other`, children: jobs }, { label: `x`, value: 60 }, ...tail]
+    const under_other = (zoom_root_id: string | null) =>
+      compute_sunburst_layout([{ label: `A`, children }], { min_fraction: 0.05, zoom_root_id })
+        .arcs.filter((arc) => arc.depth === 3)
+        .map((arc) => arc.id)
+    expect(under_other(null)).toEqual([`A/Other/Other`])
+    expect(under_other(`A/Other`)).toEqual([`A/Other/p`, `A/Other/q`, `A/Other/r`])
+  })
+
   // A cluster with more users than max_children plus one small idle-capacity branch
   test(`a keep child survives a crowded parent and merging into a bucket`, () => {
     const users = Array.from({ length: 14 }, (_item, idx) => ({
