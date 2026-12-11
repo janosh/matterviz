@@ -1147,7 +1147,10 @@ test(`the e shortcut exports an image with the pane's DPI and background`, async
   await tick()
   doc_query(`.grid`).dispatchEvent(new KeyboardEvent(`keydown`, { key: `e`, bubbles: true }))
   await vi.waitFor(() => expect(on_export).toHaveBeenCalledOnce())
-  expect(figure_export.export_figure).toHaveBeenLastCalledWith(doc_query(`.grid`), {
+  // the root, whose backdrop mark makes the figure span the tiles, axis titles and color bar
+  const figure = doc_query(`.heatmap`)
+  expect(figure.hasAttribute(`data-export-backdrop`)).toBe(true)
+  expect(figure_export.export_figure).toHaveBeenLastCalledWith(figure, {
     format: `png`,
     dpi: 300,
     background: expect.any(String), // the page's, where the pane's default is none
@@ -1164,7 +1167,7 @@ test(`the e shortcut exports an image with the pane's DPI and background`, async
 })
 
 // The export pane sits in the header chrome: CSV/JSON hold the visible matrix as tidy rows,
-// SVG redraws the HTML grid (cells as rects, labels as text)
+// SVG redraws the HTML figure (cells as rects, labels and titles as text)
 const svg_texts = (data: string) =>
   [...new DOMParser().parseFromString(data, `image/svg+xml`).querySelectorAll(`text`)].map(
     (text) => text.textContent,
@@ -1176,6 +1179,13 @@ test.each([
   [`json`, (data: string) => JSON.parse(data)[2], { y_key: `Z`, A: 7, B: 8, C: 9 }, {}],
   // every cell and label lands in the drawing (all mocked to one 40x20 box here)
   [`svg`, svg_texts, expect.arrayContaining([`A`, `X`, `1`, `9`]), {}],
+  // with the axis titles, which sit outside the tile grid
+  [
+    `svg`,
+    svg_texts,
+    expect.arrayContaining([`A`, `9`, `Predicted`, `Actual`]),
+    { x_axis: { label: `Predicted` }, y_axis: { label: `Actual` } },
+  ],
 ] as const)(
   `%s export hands the serialized matrix to on_export`,
   async (format, pick, expected, axes) => {

@@ -394,7 +394,10 @@
 {#snippet chrome_content(context: ReturnType<typeof create_canvas_interactions> | null)}
   {@const { phase_stats, stable_entries, unstable_entries } = hull_data}
   {@const title = merged_controls.title || phase_stats?.chemical_system || ``}
-  <h3 class="hull-title" bind:clientHeight={title_height}>{@html sanitize_html(title)}</h3>
+  <!-- HTML over the 2D hull's SVG: marked so its figure export keeps the title -->
+  <h3 class="hull-title" data-export-overlay bind:clientHeight={title_height}>
+    {@html sanitize_html(title)}
+  </h3>
 
   <!-- Control buttons (top-right corner) -->
   <ViewerChrome
