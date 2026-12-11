@@ -22,12 +22,18 @@ from pymatgen.phonon.dos import PhononDos
 import matterviz as mv
 from matterviz.data import load_nacl_phonons
 from matterviz.interop import make_structure, structure_dict
-from matterviz.widgets import EosPlotWidget, PhaseDiagramWidget, _traits, base
+from matterviz.widgets import (
+    EosPlotWidget,
+    NebPlotWidget,
+    PhaseDiagramWidget,
+    _traits,
+    base,
+)
 from matterviz.widgets._normalize import normalize_plot_json, structure_to_dict
 from matterviz.widgets.band_structure import BandStructureWidget
 from matterviz.widgets.bands_and_dos import BandsAndDosWidget
 from matterviz.widgets.bar_plot import BarPlotWidget
-from matterviz.widgets.base import MatterVizWidget, from_json
+from matterviz.widgets.base import MatterVizWidget, from_json, widget_classes
 from matterviz.widgets.box_plot import BoxPlotWidget
 from matterviz.widgets.brillouin_zone import BrillouinZoneWidget
 from matterviz.widgets.chem_pot_diagram import ChemPotDiagramWidget
@@ -372,6 +378,16 @@ def test_pymatgen_pourbaix_and_wulff_objects_sync_as_json() -> None:
     json.dumps([synced, diagram])
 
 
+# every trait only the frontend writes
+OUTPUT_TRAITS: dict[type[MatterVizWidget], tuple[str, ...]] = {
+    CohpWidget: ("hovered_bond",),
+    EosPlotWidget: ("fits",),
+    PourbaixDiagramWidget: ("hover_info",),
+    ScatterPlotWidget: ("hovered_point",),
+    WulffShapeWidget: ("wulff_data",),
+}
+
+
 @pytest.mark.parametrize(
     ("widget_cls", "trait", "value"),
     [
@@ -383,22 +399,50 @@ def test_pymatgen_pourbaix_and_wulff_objects_sync_as_json() -> None:
         (PourbaixDiagramWidget, "hover_info", {"label": "ZnO", "species": []}),
         (CohpWidget, "spin_mode", "sum"),
         (CohpWidget, "show_average", True),
+        (CohpWidget, "hovered_bond", "1"),
         (WulffShapeWidget, "surface_opacity", 0.5),
         (WulffShapeWidget, "camera_projection", "orthographic"),
         (WulffShapeWidget, "wulff_data", {"families": [], "shape_factor": 5.3}),
+        (EosPlotWidget, "fits", [{"kind": "vinet", "rmse": 0.01}]),
+        (ScatterPlotWidget, "hovered_point", {"series_idx": 0, "point_idx": 1}),
+        (DosWidget, "sigma", 0.2),
+        (XrdWidget, "radiation", "neutron"),
+        (NebPlotWidget, "show_spline", False),
+        (HeatmapMatrixWidget, "show_values", "auto"),
+        (CompositionWidget, "mode", "bar"),
+        (ConvexHullWidget, "show_hull_faces", False),
+        (StructureWidget, "supercell_scaling", "2x2x2"),
+        (TrajectoryWidget, "fps", 24.0),
     ],
 )
 def test_frontend_settings_round_trip(
     widget_cls: type[MatterVizWidget], trait: str, value: Any
 ) -> None:
-    """Frontend-written settings land on their trait; wulff_data is read-only."""
+    """Frontend-written values land on their trait; Python can't set an output."""
     widget = widget_cls()
     widget.set_state({trait: value})
     assert getattr(widget, trait) == value
     assert widget.get_state(trait)[trait] == value
-    if trait == "wulff_data":
+    if trait in OUTPUT_TRAITS.get(widget_cls, ()):
         with pytest.raises(tl.TraitError, match="read-only"):
             setattr(widget, trait, None)
+        with pytest.raises(tl.TraitError, match="read-only"):
+            widget_cls(**{trait: value})
+    else:
+        assert getattr(widget_cls(**{trait: value}), trait) == value
+
+
+def test_output_traits_are_read_only() -> None:
+    """Exactly the output traits (besides widget_type) are read-only."""
+    read_only = {
+        cls: tuple(
+            name
+            for name in cls.public_trait_names()
+            if cls.class_traits()[name].read_only and name != "widget_type"
+        )
+        for cls in widget_classes().values()
+    }
+    assert {cls: names for cls, names in read_only.items() if names} == OUTPUT_TRAITS
 
 
 _TREE = [{"label": "a", "value": 1}, {"label": "b", "value": 2}]

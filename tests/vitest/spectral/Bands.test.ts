@@ -201,7 +201,8 @@ describe(`Bands component`, () => {
           units: `cm^-1` as const,
           show_legend: true,
           legend: {},
-          display: { x_grid: false, y_grid: false },
+          // one flag set: the x grid stays off, as without a display
+          display: { y_grid: false },
           tooltip: false as const,
           on_point_click: vi.fn(),
           on_point_hover,

@@ -390,18 +390,22 @@
   })
 
   const [angle_label, intensity_label] = [`2θ (degrees)`, `Intensity (a.u.)`]
-  // In the horizontal layout the 2θ and intensity axes trade places
+  // In the horizontal layout the 2θ and intensity axes trade places. The caller's axis settings
+  // (x_axis the 2θ axis', y_axis the intensity axis') go over the plot's own label, and a range
+  // they set over the one fitted to the patterns
   const is_horizontal = $derived(orientation === `horizontal`)
-  const plot_x_axis = $derived({
-    label: is_horizontal ? intensity_label : angle_label,
-    ...(is_horizontal ? y_axis : x_axis),
-    range: is_horizontal ? intensity_range : angle_range,
+  const angle_axis = $derived({
+    label: angle_label,
+    ...x_axis,
+    range: x_axis.range ?? angle_range,
   })
-  const plot_y_axis = $derived({
-    label: is_horizontal ? angle_label : intensity_label,
-    ...(is_horizontal ? x_axis : y_axis),
-    range: is_horizontal ? angle_range : intensity_range,
+  const intensity_axis = $derived({
+    label: intensity_label,
+    ...y_axis,
+    range: y_axis.range ?? intensity_range,
   })
+  const plot_x_axis = $derived(is_horizontal ? intensity_axis : angle_axis)
+  const plot_y_axis = $derived(is_horizontal ? angle_axis : intensity_axis)
 
   // [key, label, tooltip, step, min?, max?]
   type BroadeningInput = [keyof BroadeningParams, string, string, number, number?, number?]

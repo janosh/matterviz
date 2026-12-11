@@ -131,6 +131,9 @@ def _schema_mismatches(
     # a key with a schema default acts on None (color_bar=None hides the bar)
     if "default" in schema and trait.default() != schema["default"]:
         problems += [f"{name}: default {trait.default()!r}, JS takes {schema}"]
+    # only the frontend writes an output key, so Python must not take a value for it
+    if trait.read_only != schema.get("output", False):
+        problems += [f"{name}: read_only={trait.read_only}, JS takes {schema}"]
     if js_enum is not None and "string" in py_kinds and type(trait) is not tl.Any:
         if py_enum is None:
             problems += [f"{name}: open string, JS takes only {js_enum}"]
@@ -269,6 +272,9 @@ def test_public_trait_names_exclude_framework_traits() -> None:
         (tl.Any(), {"type": ["object", "array", "null"]}, 0),
         (tl.Union([tl.Bool(), tl.Dict()]), {"type": ["boolean", "object"]}, 0),
         (tl.Union([tl.Bool(), tl.List()]), {"type": ["boolean", "object"]}, 1),
+        (tl.List(read_only=True), {"type": ["array"], "output": True}, 0),
+        (tl.List(), {"type": ["array"], "output": True}, 1),  # Python could set it
+        (tl.List(read_only=True), {"type": ["array"]}, 1),  # Python can't set it
     ],
 )
 def test_schema_mismatches(

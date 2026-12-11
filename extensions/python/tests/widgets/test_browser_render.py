@@ -9,7 +9,9 @@ built from this checkout (conftest's MATTERVIZ_ANYWIDGET_DIR).
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
+import dataclasses
 import functools
 import io
 import os
@@ -195,6 +197,8 @@ _PHONON_MODES = {
     ],
 }
 
+MAGENTA = "#ff00ff"  # of the 3D scatter's markers: no axis, grid or label paints it
+
 # widget class -> (factory, whether the figure has a vector form). Factories take the
 # test request for conftest fixtures. WebGL viewers and 3D plots have no vector form,
 # so their SVG export must fail with MatterViz's reason.
@@ -263,8 +267,9 @@ WIDGET_CASES: dict[
         lambda _: HistogramWidget(series=[{"values": XS}, {"values": YS}]),
         True,
     ),
+    # fractions, which no tile shows as its atomic number
     PeriodicTableWidget: (
-        lambda _: mv.periodic_table({"Fe": 3, "O": 7, "Na": 1, "Cl": 2}),
+        lambda _: mv.periodic_table({"Fe": 3.5, "O": 7.5, "Na": 1.5, "Cl": 2.5}),
         True,
     ),
     PhaseDiagramWidget: (
@@ -287,7 +292,9 @@ WIDGET_CASES: dict[
     ),
     ScatterPlotWidget: (lambda _: mv.density_scatter(XS, YS), True),
     ScatterPlot3DWidget: (
-        lambda _: ScatterPlot3DWidget(series=[{"x": XS, "y": YS, "z": XS * YS}]),
+        lambda _: ScatterPlot3DWidget(
+            series=[{"x": XS, "y": YS, "z": XS * YS, "point_style": {"fill": MAGENTA}}]
+        ),
         False,
     ),
     # structures' space groups come from moyo in the browser, so their bars only
@@ -354,6 +361,51 @@ WIDGET_CASES: dict[
 }
 
 
+@dataclasses.dataclass(frozen=True)
+class Drawn:
+    """What a figure shows only once its data is drawn.
+
+    Attributes:
+        marks: Number of elements by tag in the exported SVG, not counting those in
+            ``<defs>`` and clip paths.
+        texts: Texts in the exported SVG.
+        magenta_px: Fewest ``MAGENTA`` pixels of a PNG export, for canvas figures.
+    """
+
+    marks: dict[str, int] = dataclasses.field(default_factory=dict)
+    texts: frozenset[str] = frozenset()
+    magenta_px: int = 0
+
+
+# Without data these seven still draw a frame (axes, element tiles, a 3D box) that
+# passes every other check of test_widget_renders_and_exports, so their cases name
+# what only drawn data adds. The other classes can't be built without data, or
+# their empty state fails those checks: a render error, no figure or a blank frame
+DRAWN: dict[type[MatterVizWidget], Drawn] = {
+    BarPlotWidget: Drawn({"path": 3}, frozenset({"64%", "27%", "9%"})),  # 3 bars
+    BoxPlotWidget: Drawn({"rect": 2}),  # a box per series
+    PeriodicTableWidget: Drawn(texts=frozenset({"3.5", "7.5", "1.5", "2.5"})),
+    ScatterPlotWidget: Drawn({"path": len(XS)}),  # a marker per point
+    ScatterPlot3DWidget: Drawn(magenta_px=1000),  # 300 markers cover ~14,000 px
+    # bars of the three given groups, NaCl's from moyo counted with Fm-3m
+    SpacegroupBarPlotWidget: Drawn({"path": 3}, frozenset({"1 (25%)", "2 (50%)"})),
+    TernaryPlotWidget: Drawn({"path": 2}),  # a marker per point
+}
+
+
+def _drawn_marks(svg: ET.Element) -> collections.Counter[str]:
+    """Number of elements by tag that an SVG draws: none in defs or clip paths."""
+    unpainted = {
+        node
+        for parent in svg.iter()
+        if parent.tag in (f"{SVG_NS}defs", f"{SVG_NS}clipPath")
+        for node in parent.iter()
+    }
+    return collections.Counter(
+        node.tag.removeprefix(SVG_NS) for node in svg.iter() if node not in unpainted
+    )
+
+
 def test_cases_cover_every_widget_class() -> None:
     """Every exported MatterVizWidget subclass has a render case."""
     import inspect
@@ -377,8 +429,11 @@ def test_cases_cover_every_widget_class() -> None:
 def test_widget_renders_and_exports(
     widget_cls: type[MatterVizWidget], request: pytest.FixtureRequest
 ) -> None:
-    """The widget mounts without error, paints, and exports SVG iff it is vector."""
+    """The widget mounts without error, paints its data (not only an empty frame),
+    and exports SVG iff it is vector.
+    """
     factory, vector = WIDGET_CASES[widget_cls]
+    drawn = DRAWN.get(widget_cls, Drawn())
     widget = factory(request)
     # by name: other tests reload widget modules, which swaps the class objects
     assert type(widget).__name__ == widget_cls.__name__
@@ -398,7 +453,15 @@ def test_widget_renders_and_exports(
     assert report.content_type != "empty"
     assert (report.content_type == "canvas") >= (not vector), report
 
+    if drawn.magenta_px:
+        png = widget.to_img(fmt="png", dpi=72, timeout=TIMEOUT)
+        red, green, blue = np.asarray(Image.open(io.BytesIO(png)).convert("RGB")).T
+        # shaded by the scene's lights, so not exactly MAGENTA
+        n_magenta = ((red > 150) & (green < 100) & (blue > 150)).sum()
+        assert n_magenta >= drawn.magenta_px, f"{n_magenta} magenta pixels"
     if not vector:
+        assert not drawn.marks, "marks and texts are checked in the SVG export"
+        assert not drawn.texts
         with pytest.raises(RuntimeError, match="no vector form"):
             widget.to_img(fmt="svg", timeout=TIMEOUT)
         return
@@ -415,7 +478,27 @@ def test_widget_renders_and_exports(
     # real content, not just a background: labels and marks
     tags = {node.tag.removeprefix(SVG_NS) for node in svg.iter()}
     assert "text" in tags, f"{widget_cls.__name__} exported no text: {tags}"
+    # every text the live widget shows, HTML laid over the plot included (legend, color
+    # bar, metrics badge, titles): matched whole, or word by word where a line was split
+    drawn_text = [
+        " ".join("".join(node.itertext()).split()) for node in svg.iter(f"{SVG_NS}text")
+    ]
+    joined, words = (
+        "".join(drawn_text).replace(" ", ""),
+        set(" ".join(drawn_text).split()),
+    )
+    dropped = [
+        text
+        for text in report.texts
+        if text.replace(" ", "") not in joined and not set(text.split()) <= words
+    ]
+    assert dropped == [], f"{widget_cls.__name__} SVG lacks text the widget shows"
     assert tags & {"path", "rect", "circle", "line", "polygon", "polyline"}, tags
+    # the data itself, where the frame alone would pass
+    marks = _drawn_marks(svg)
+    assert {tag: marks[tag] for tag in drawn.marks} == drawn.marks
+    texts = {"".join(node.itertext()) for node in svg.iter(f"{SVG_NS}text")}
+    assert drawn.texts <= texts, sorted(drawn.texts - texts)
     # every panel of multi-panel figures (bands + DOS: root plus both plots)
     min_svgs = 3 if widget_cls.__name__ == "BandsAndDosWidget" else 1
     assert markup.count("<svg") >= min_svgs
@@ -426,6 +509,41 @@ def test_widget_renders_and_exports(
     # static files drop keyboard/pointer wiring and keep 0.01 px coordinates
     assert not re.search(r' (tabindex|role|data-[\w-]+)="', markup)
     assert not re.search(r' (d|x|y|cx|cy|points)="[^"]*\d\.\d{3}', markup)
+
+
+@pytest.mark.parametrize(
+    "widget_cls",
+    [
+        BandStructureWidget,
+        BarPlotWidget,
+        CohpWidget,
+        CoordinationBarPlotWidget,
+        CoordinationCutoffPlotWidget,
+        DosWidget,
+        EosPlotWidget,
+        HistogramWidget,
+        NebPlotWidget,
+        PourbaixDiagramWidget,
+        RdfPlotWidget,
+        SpacegroupBarPlotWidget,
+        XrdWidget,
+    ],
+    ids=lambda cls: cls.__name__,
+)
+def test_title_and_axis_label_show_in_figure(
+    widget_cls: type[MatterVizWidget], request: pytest.FixtureRequest
+) -> None:
+    """A title and x-axis label set from Python show in the plot a widget wraps."""
+    widget = WIDGET_CASES[widget_cls][0](request)
+    widget.set_trait("title", "Some title")
+    expected = {"Some title"}
+    if widget.has_trait("x_axis"):
+        widget.set_trait("x_axis", {"label": "Some axis"})
+        expected.add("Some axis")
+    markup = widget.to_img(fmt="svg", timeout=TIMEOUT).decode()
+    svg = ET.fromstring(markup)  # ruff: ignore[suspicious-xml-element-tree-usage] (our own export)
+    texts = {"".join(node.itertext()).strip() for node in svg.iter(f"{SVG_NS}text")}
+    assert expected <= texts, sorted(expected - texts)
 
 
 def test_spacegroups_of_structures_count_in_browser() -> None:

@@ -233,7 +233,9 @@ def test_matterviz_widget_to_dict(set_after_init: bool) -> None:
     for key, value in values.items() if set_after_init else ():
         setattr(widget, key, value)
     unset = ("controls_open", "controls_pane_props", "controls_toggle_props")
-    unset += ("patterns", "radiation", "structures", "wavelength")
+    unset += ("patterns", "radiation", "structures", "wavelength", "annotate_peaks")
+    unset += ("hkl_format", "show_angles", "peak_width", "show_legend", "title")
+    unset += ("x_axis", "y_axis", "display", "legend", "padding")
     assert widget.to_dict() == dict.fromkeys(unset) | values | {"widget_type": "xrd"}
 
 

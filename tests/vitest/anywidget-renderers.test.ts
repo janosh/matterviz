@@ -377,19 +377,32 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
   })
 
   // what a wrapper generator needs beyond the key types: positional data keys in order, the
-  // docstring of a class it writes whole, and defaults where null doesn't mean unset
-  test(`WIDGET_MODEL_META lists data keys, docs and defaults`, () => {
+  // docstring of a class it writes whole, defaults where null doesn't mean unset, and the
+  // outputs it makes read-only
+  test(`WIDGET_MODEL_META lists data keys, docs, defaults and outputs`, () => {
     expect(Object.keys(WIDGET_MODEL_META)).toEqual(Object.keys(WIDGET_MODEL_KEYS))
-    for (const [widget_type, { data_keys, defaults, doc }] of Object.entries(
-      WIDGET_MODEL_META,
-    )) {
+    const outputs: Record<string, string[]> = {}
+    for (const [widget_type, meta] of Object.entries(WIDGET_MODEL_META)) {
+      const { data_keys, defaults, doc } = meta
       const keys = WIDGET_MODEL_KEYS[widget_type]
       expect(data_keys.length, widget_type).toBeGreaterThan(0)
       expect(
-        [...data_keys, ...Object.keys(defaults)].filter((key) => !keys.includes(key)),
+        [...data_keys, ...Object.keys(defaults), ...meta.outputs].filter(
+          (key) => !keys.includes(key),
+        ),
       ).toEqual([])
       expect(doc ?? ``, widget_type).not.toMatch(/\s{2}|^\s|\s$/)
+      if (meta.outputs.length > 0) outputs[widget_type] = meta.outputs
     }
+    // what the component computes or the pointer is over. Not active_point (scripts set it to
+    // drive link_selection) nor a selection or setting Python also sets
+    expect(outputs).toEqual({
+      scatter_plot: [`hovered_point`],
+      eos_plot: [`fits`],
+      pourbaix_diagram: [`hover_info`],
+      cohp: [`hovered_bond`],
+      wulff_shape: [`wulff_data`],
+    })
     expect(WIDGET_MODEL_META.bands_and_dos.data_keys).toEqual([
       `band_structs`,
       `doses`,
@@ -398,9 +411,14 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     expect(WIDGET_MODEL_META.heatmap_matrix).toEqual({
       data_keys: [`x_items`, `y_items`, `values`],
       defaults: { color_bar: {} },
+      outputs: [],
     })
     expect(WIDGET_MODEL_META.scatter_plot.defaults).toEqual({ color_bar: {}, size_legend: {} })
-    expect(WIDGET_MODEL_META.structure).toEqual({ data_keys: [`structure`], defaults: {} })
+    expect(WIDGET_MODEL_META.structure).toEqual({
+      data_keys: [`structure`],
+      defaults: {},
+      outputs: [],
+    })
     expect(WIDGET_MODEL_META.eos_plot.doc).toMatch(/^Fit and plot an equation of state/)
   })
 
@@ -466,6 +484,24 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     )
     for (const key of [`color_scale`, `color_bar`])
       expect(WIDGET_MODEL_KEYS.treemap).not.toContain(key)
+    // every cartesian plot takes a title, and its display, legend and padding where the
+    // component hands them to the plot it wraps
+    const titled = `scatter_plot bar_plot histogram box_plot binned_scatter_plot band_structure
+      dos xrd rdf_plot neb_plot eos_plot pourbaix_diagram coordination_bar_plot
+      coordination_cutoff_plot spacegroup_bar`
+    for (const widget_type of titled.split(/\s+/)) {
+      expect(WIDGET_MODEL_KEYS[widget_type], widget_type).toContain(`title`)
+      // once per widget: the shared helper's, not a second one of the widget's own
+      const title_props = WIDGETS[widget_type].drive.filter(({ prop }) => prop === `title`)
+      expect(title_props, widget_type).toHaveLength(1)
+    }
+    const presented = `band_structure dos xrd cohp rdf_plot neb_plot eos_plot
+      coordination_bar_plot coordination_cutoff_plot`
+    for (const widget_type of presented.split(/\s+/)) {
+      expect(WIDGET_MODEL_KEYS[widget_type], widget_type).toEqual(
+        expect.arrayContaining([`x_axis`, `y_axis`, `display`, `legend`, `padding`]),
+      )
+    }
   })
 })
 
@@ -511,6 +547,21 @@ describe(`widget config wiring`, () => {
       expect(stub.read().data).toEqual(nodes)
     },
   )
+
+  // the component takes a Set of element symbols, JSON a list
+  test(`structure hidden_elements reaches the component as a Set, unset when cleared`, () => {
+    const model = new MockModel({ widget_type: `structure`, hidden_elements: [`Na`, `Cl`] })
+    const stub = run_widget(`structure`, model)
+    expect(stub.read().hidden_elements).toEqual(new Set([`Na`, `Cl`]))
+    model.push_from_python(`hidden_elements`, [`O`])
+    flushSync()
+    expect(stub.read().hidden_elements).toEqual(new Set([`O`]))
+    model.push_from_python(`hidden_elements`, null)
+    flushSync()
+    expect(`hidden_elements` in stub.read()).toBe(false)
+    const unset = run_widget(`structure`, new MockModel({ widget_type: `structure` }))
+    expect(`hidden_elements` in unset.read()).toBe(false)
+  })
 
   // a slider streaming structures keeps one camera and selection until the atoms change
   test(`structure updates with the same species in order share a series key`, () => {
@@ -832,6 +883,19 @@ describe(`writeback wiring`, () => {
     [`structure`, `display_mode`, `structure`, `slice`, `slice`],
     [`structure`, `slice_settings`, {}, { position: 0.25 }, { position: 0.75 }],
     [`structure`, `active_pane`, null, `flight`, `export`],
+    [`structure`, `supercell_scaling`, `1x1x1`, `2x2x2`, `3x1x1`],
+    [
+      `structure`,
+      `atom_color_config`,
+      {
+        mode: `element`,
+        color_scale: DEFAULTS.structure.atom_color_scale,
+        scale_type: DEFAULTS.structure.atom_color_scale_type,
+      },
+      { mode: `coordination` },
+      { mode: `wyckoff` },
+    ],
+    [`trajectory`, `fps`, DEFAULTS.trajectory.fps, 30, 2.5],
     [`trajectory`, `current_step_idx`, 0, 7, 3],
     [`trajectory`, `display_mode`, `auto`, `plot`, `structure`],
     [`trajectory`, `plot_type`, `time-series`, `distribution`, `distribution`],
@@ -851,7 +915,30 @@ describe(`writeback wiring`, () => {
     [`ternary_phase_diagram`, `pinned_composition`, null, [0.2, 0.3], [0.5, 0.1]],
     [`neb_plot`, `active_path_key`, ``, `path_a`, `path_b`],
     [`neb_plot`, `active_image_idx`, 0, 3, 1],
-    [`eos_plot`, `fits`, [], [{ kind: `vinet`, rmse: 0.01 }], [{ kind: `murnaghan` }]],
+    [`neb_plot`, `coord_mode`, `arc_length`, `image_index`, `image_index`],
+    [`neb_plot`, `energy_reference`, `initial`, `absolute`, `absolute`],
+    [`neb_plot`, `show_spline`, true, false, false],
+    [`band_structure`, `units`, `THz`, `meV`, `cm^-1`],
+    [`dos`, `sigma`, 0, 0.2, 0.5],
+    [`dos`, `spin_mode`, `mirror`, `overlay`, `up_only`],
+    [`xrd`, `radiation`, `xray`, `neutron`, `electron`],
+    [
+      `heatmap_matrix`,
+      `color_scale`,
+      `interpolateViridis`,
+      `interpolateCool`,
+      `interpolateWarm`,
+    ],
+    [`heatmap_matrix`, `show_values`, false, true, `auto`],
+    [`heatmap_matrix`, `symmetric`, false, `lower`, `upper`],
+    [`heatmap_matrix`, `controls_open`, false, true, true],
+    [`composition`, `mode`, `pie`, `bar`, `bubble`],
+    [`composition`, `color_scheme`, `Vesta`, `Jmol`, `Alloy`],
+    [`convex_hull`, `show_stable`, true, false, false],
+    [`convex_hull`, `show_unstable`, true, false, false],
+    [`convex_hull`, `show_hull_faces`, true, false, false],
+    [`convex_hull`, `color_mode`, `energy`, `stability`, `stability`],
+    [`convex_hull`, `color_scale`, `interpolateViridis`, `interpolateCool`, `interpolateWarm`],
     [`phonon_mode_explorer`, `selection`, null, { mode_idx: 2 }, { mode_idx: 5 }],
     [`pourbaix_diagram`, `log_conc`, -6, -4, -2], // imported: trait, else pymatgen's, else default
   ] as const)(
@@ -894,7 +981,7 @@ describe(`imported and output writebacks`, () => {
     [
       `cohp`,
       { spin_mode: `overlay`, show_integrated: false, shift_to_fermi: true },
-      { show_average: false, controls_open: false, hovered_bond: null },
+      { show_average: false, controls_open: false },
     ],
     [
       `wulff_shape`,
@@ -959,6 +1046,14 @@ describe(`imported and output writebacks`, () => {
       (z: number) => ({ ...geometry, vertices: [[0, 0, z]], families, ...numbers }),
       { families, absent_families: [[1, 0, 0]], ...numbers },
     ],
+    // sent as they are
+    [
+      `eos_plot`,
+      `fits`,
+      () => [{ kind: `vinet`, rmse: 0.01 }],
+      [{ kind: `vinet`, rmse: 0.01 }],
+    ],
+    [`cohp`, `hovered_bond`, () => `Fe1-O2`, `Fe1-O2`],
   ] as const)(`%s sends %s to Python as a summary`, (widget_type, key, value_at, summary) => {
     const model = new MockModel({ widget_type })
     const stub = run_widget(widget_type, model)
@@ -975,6 +1070,10 @@ describe(`imported and output writebacks`, () => {
     expect(model.save_count).toBe(save_count)
     write(null)
     expect(model.state[key]).toBeNull()
+    // an output is never driven: a value Python holds doesn't reach the component
+    model.push_from_python(key, summary)
+    flushSync()
+    expect(stub.read()[key]).toBeNull()
   })
 })
 
@@ -1211,9 +1310,11 @@ describe(`export_svg`, () => {
     expect(markup.match(/<svg/g)).toHaveLength(2)
   })
 
-  test(`heatmap_matrix exports the matrix grid, not the open controls pane's grid section`, async () => {
+  test(`heatmap_matrix exports what its root holds, not the root's box or the controls pane`, async () => {
     const pane = sized(`div`, [150, 80], sized(`div`, [140, 70]))
+    pane.setAttribute(`data-export-exclude`, ``)
     pane.firstElementChild?.classList.add(`settings-section`, `grid`)
+    pane.firstElementChild?.append(`Color scale`)
     // one colored cell: a figure that draws nothing is refused
     const cell = sized(`div`, [300, 200])
     cell.setAttribute(`style`, `background-color: rgb(1, 2, 3)`)
@@ -1221,11 +1322,16 @@ describe(`export_svg`, () => {
     matrix.classList.add(`grid`)
     const area = sized(`div`, [300, 200], matrix)
     area.classList.add(`matrix-area`)
+    // as HeatmapMatrix marks its root: the figure spans what it holds (the tiles, and the
+    // titles and color bar happy-dom can't lay out), not the root's box
     const heatmap = sized(`div`, [320, 220], pane, area)
     heatmap.classList.add(`heatmap`)
+    heatmap.setAttribute(`data-export-backdrop`, ``)
     const { html_figure } = WIDGETS.heatmap_matrix
     const { exported } = await render_with({ html_figure }, [heatmap])
-    expect(await exported()).toContain(`viewBox="0 0 300 200"`)
+    const markup = await exported()
+    expect(markup).toContain(`viewBox="0 0 300 200"`)
+    expect(markup).not.toContain(`Color scale`)
   })
 
   // the build entry (index.ts) lazy-loads anywidget.ts so anywidget's 2 s _esm import timeout

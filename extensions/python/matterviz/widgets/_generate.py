@@ -50,7 +50,8 @@ def _enum_names(schema: dict[str, dict[str, Any]]) -> dict[tuple[str, ...], str]
 def trait_source(spec: dict[str, Any], enum_names: dict[tuple[str, ...], str]) -> str:
     """Source of a synced trait taking a model key's JSON kinds: None by default
     unless the schema gives one, strings of an ``enum`` only, also under the
-    ``enum_keys`` of its dict form.
+    ``enum_keys`` of its dict form. An ``output`` key, which only the frontend
+    writes, is read-only.
     """
     values = spec.get("enum")
     enum = enum_names.get(tuple(values or ()), repr(values))
@@ -77,7 +78,9 @@ def trait_source(spec: dict[str, Any], enum_names: dict[tuple[str, ...], str]) -
         )
         members = [("tl.Union", f"trait_types=[{inner}]")]
     default = f"default_value={spec['default']!r}" if "default" in spec else ""
-    return f"optional_trait({', '.join(filter(None, [*members[0], default]))})"
+    read_only = "read_only=True" if spec.get("output") else ""
+    args = filter(None, [*members[0], default, read_only])
+    return f"optional_trait({', '.join(args)})"
 
 
 def schema_traits_source(schema: dict[str, dict[str, Any]]) -> str:

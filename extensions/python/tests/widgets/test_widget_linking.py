@@ -49,12 +49,6 @@ def _scatter(n_points: int = 4, **series: Any) -> ScatterPlotWidget:
             {"series_idx": 1, "point_idx": 2, "x": 1.0, "y": 2.0},
             None,
         ),
-        (
-            ScatterPlotWidget,
-            "hovered_point",
-            {"series_idx": 0, "point_idx": 0, "x": 0.0, "y": 0.0},
-            None,
-        ),
         (ScatterPlotWidget, "highlighted_ids", [0, 2], None),
         (StructureWidget, "selected_sites", [1, 2], []),
         (StructureWidget, "highlighted_sites", [0], []),

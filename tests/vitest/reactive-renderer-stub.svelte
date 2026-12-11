@@ -35,6 +35,25 @@
     orientation = $bindable(),
     bins = $bindable(),
     normalize = $bindable(),
+    supercell_scaling = $bindable(),
+    atom_color_config = $bindable(),
+    fps = $bindable(),
+    coord_mode = $bindable(),
+    energy_reference = $bindable(),
+    show_spline = $bindable(),
+    units = $bindable(),
+    sigma = $bindable(),
+    spin_mode = $bindable(),
+    radiation = $bindable(),
+    color_scale = $bindable(),
+    show_values = $bindable(),
+    symmetric = $bindable(),
+    color_scheme = $bindable(),
+    show_stable = $bindable(),
+    show_unstable = $bindable(),
+    show_hull_faces = $bindable(),
+    color_mode = $bindable(),
+    hovered_bond = $bindable(),
     ...rest
   }: Record<string, unknown> = $props()
 
@@ -66,6 +85,25 @@
     else if (key === `orientation`) orientation = value
     else if (key === `bins`) bins = value
     else if (key === `normalize`) normalize = value
+    else if (key === `supercell_scaling`) supercell_scaling = value
+    else if (key === `atom_color_config`) atom_color_config = value
+    else if (key === `fps`) fps = value
+    else if (key === `coord_mode`) coord_mode = value
+    else if (key === `energy_reference`) energy_reference = value
+    else if (key === `show_spline`) show_spline = value
+    else if (key === `units`) units = value
+    else if (key === `sigma`) sigma = value
+    else if (key === `spin_mode`) spin_mode = value
+    else if (key === `radiation`) radiation = value
+    else if (key === `color_scale`) color_scale = value
+    else if (key === `show_values`) show_values = value
+    else if (key === `symmetric`) symmetric = value
+    else if (key === `color_scheme`) color_scheme = value
+    else if (key === `show_stable`) show_stable = value
+    else if (key === `show_unstable`) show_unstable = value
+    else if (key === `show_hull_faces`) show_hull_faces = value
+    else if (key === `color_mode`) color_mode = value
+    else if (key === `hovered_bond`) hovered_bond = value
     else throw new Error(`reactive-renderer-stub has no $bindable for '${key}'`)
   }
   const read = (): Record<string, unknown> => ({
@@ -97,6 +135,25 @@
     orientation,
     bins,
     normalize,
+    supercell_scaling,
+    atom_color_config,
+    fps,
+    coord_mode,
+    energy_reference,
+    show_spline,
+    units,
+    sigma,
+    spin_mode,
+    radiation,
+    color_scale,
+    show_values,
+    symmetric,
+    color_scheme,
+    show_stable,
+    show_unstable,
+    show_hull_faces,
+    color_mode,
+    hovered_bond,
   })
   register_stub({ read, write })
 </script>

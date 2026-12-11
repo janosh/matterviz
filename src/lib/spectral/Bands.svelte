@@ -107,7 +107,7 @@
     experimental_mode = $bindable(`absolute`),
     experimental_deviations = $bindable(),
     experimental_extent = $bindable(),
-    display = $bindable({ x_grid: false, y_grid: true, y_zero_line: true }),
+    display: display_prop = $bindable({}),
     controls_open = $bindable(false),
     point_hit_padding = 3,
     // the padding the plot settled on; BandsAndDos aligns both panels to it
@@ -186,6 +186,15 @@
     // output), e.g. for a shared axis to span (BandsAndDos)
     experimental_extent?: Vec2
   } = $props()
+
+  // The caller's display settings over the bands' own (no vertical grid lines between the
+  // symmetry-point ticks), so setting one flag keeps the others
+  const display = $derived({
+    x_grid: false,
+    y_grid: true,
+    y_zero_line: true,
+    ...display_prop,
+  })
 
   // A band line's style: the caller's over the structure colour, emphasised or muted while a
   // band is highlighted. A spin-down line is dashed and a hair thinner than its spin-up twin.
@@ -1188,7 +1197,7 @@
     x_axis={internal_x_axis}
     y_axis={internal_y_axis}
     bind:view
-    bind:display
+    bind:display={() => display, (next) => (display_prop = next)}
     legend={rest.legend === undefined
       ? num_structures > 1 || experimental
         ? {}

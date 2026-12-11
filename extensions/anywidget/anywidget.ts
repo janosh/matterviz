@@ -30,7 +30,12 @@ import { watch_theme } from 'matterviz/theme/embedded'
 import { type Component, mount, unmount } from 'svelte'
 import load_component from 'virtual:matterviz-widget-components'
 import type { COMPONENTS } from '../../src/elements/components.ts'
-import type { DrivenProp, ModelKeySchema, ModelKeyTarget } from './reactive.svelte.ts'
+import type {
+  DrivenProp,
+  ModelKeySchema,
+  ModelKeyTarget,
+  ModelKind,
+} from './reactive.svelte.ts'
 import {
   derived_prop,
   drive_prop,
@@ -146,9 +151,12 @@ const series_prop = derived_prop(
   { series: { type: [`array`] } },
 )
 
+// The text above a plot and its display, legend and padding objects: every cartesian plot takes
+// them itself or hands them on to the ScatterPlot/BarPlot it wraps
+const plot_presentation_keys = `title display legend padding`
 const plot_common_drive: readonly DrivenProp[] = [
   series_prop,
-  ...drive_props(`display legend ref_lines padding range_padding`),
+  ...drive_props(`${plot_presentation_keys} ref_lines range_padding`),
   ...words(`x x2 y y2`).map((axis) => merged_prop(`${axis}_axis`, `range`, `${axis}_range`)),
 ]
 // Every plot component (the generic plots and the Bands/Dos/XrdPlot/RdfPlot wrappers alike)
@@ -324,13 +332,18 @@ const imported_props = (
 // Settings a component's controls change, synced both ways, unset ones at the given defaults
 const writeback_props = (defaults: Record<string, unknown>): DrivenProp[] =>
   Object.entries(defaults).map(([key, fallback]) => writeback_prop(key, fallback))
-// What the component computes, sent to Python as to_model(value) (an object or null), never driven
-const output_prop = (prop: string, to_model: (value: unknown) => unknown): DrivenProp => ({
+// What the component computes, sent to Python as to_model(value) of the JSON kinds `kinds` and
+// never driven: a trait only the frontend writes, read-only in a wrapper (see output_keys)
+const output_prop = (
+  prop: string,
+  kinds: readonly ModelKind[],
+  to_model: (value: unknown) => unknown = (value) => value,
+): DrivenProp => ({
   prop,
   deps: [],
   compute: () => undefined,
   writeback: true,
-  targets: { [prop]: { type: [`object`, `null`] } },
+  targets: { [prop]: { type: kinds } },
   to_model,
 })
 // The Pourbaix domain under the pointer without its pH and potential, so Python hears of domain
@@ -415,6 +428,10 @@ type WidgetSpec = {
   // Model traits written by interaction callbacks (not derivable from drive specs) and the JSON
   // kinds written; listed so WIDGET_MODEL_KEYS reflects the full Python<->JS trait contract.
   interaction_model_keys?: Readonly<Record<string, ModelKeySchema>>
+  // Those of interaction_model_keys only the frontend writes. A key Python also assigns is not
+  // one: link_selection follows scatter clicks through active_point, which a script sets to
+  // select a point itself
+  interaction_outputs?: readonly string[]
   // Selector of an HTML-built figure (CSS grids, side-by-side panels) export_svg redraws as SVG:
   // the element the component's own Export pane exports, so both give the same file
   html_figure?: string
@@ -523,9 +540,30 @@ export const WIDGETS: Record<string, WidgetSpec> = {
         { volumetric_data: { type: [`object`, `array`] } },
       ),
       derived_prop(`structure_series_key`, [`structure`], species_sequence),
+      // Element symbols as the Set the component takes. Sets compare equal as JSON, so every
+      // trait event is stored. Drive-only: legend toggles replace the set in the browser
+      {
+        ...derived_prop(
+          `hidden_elements`,
+          [`hidden_elements`],
+          (model) => {
+            const hidden = get_prop(model, `hidden_elements`)
+            return Array.isArray(hidden) ? new Set(hidden) : hidden
+          },
+          { hidden_elements: { type: [`array`] } },
+        ),
+        refresh: true,
+      },
       writeback_prop(`active_volume_id`),
       writeback_prop(`display_mode`, `structure`),
       writeback_prop(`slice_settings`, {}),
+      // the supercell and atom coloring the controls and legend change
+      writeback_prop(`supercell_scaling`, `1x1x1`),
+      writeback_prop(`atom_color_config`, {
+        mode: `element`,
+        color_scale: DEFAULTS.structure.atom_color_scale,
+        scale_type: DEFAULTS.structure.atom_color_scale_type,
+      }),
       writeback_prop(`selected_sites`, []),
       writeback_prop(`hovered_site_idx`),
       // Open floating pane (StructurePane), e.g. 'flight' for the camera-flight planner
@@ -578,6 +616,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       writeback_prop(`current_step_idx`, 0),
       writeback_prop(`display_mode`, DEFAULTS.trajectory.display_mode),
       writeback_prop(`plot_type`, DEFAULTS.trajectory.plot_type),
+      writeback_prop(`fps`, DEFAULTS.trajectory.fps),
       writeback_prop(`distribution_property`),
       // Open floating pane (TrajectoryPane), e.g. 'hotspots' or 'flight'
       writeback_prop(`active_pane`),
@@ -612,6 +651,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       active_point: { type: [`object`, `null`] },
       hovered_point: { type: [`object`, `null`] },
     },
+    interaction_outputs: [`hovered_point`],
   },
   scatter_plot_3d: {
     data_keys: `series`,
@@ -655,27 +695,52 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   },
   composition: {
     data_keys: `composition`,
-    drive: drive_props(`composition mode show_percentages color_scheme patterns`),
+    drive: [
+      ...drive_props(`composition show_percentages patterns`),
+      // both change from the chart's context menu
+      ...writeback_props({ mode: `pie`, color_scheme: `Vesta` }),
+    ],
   },
   convex_hull: {
     data_keys: `entries`,
     static_props: no_file_drop,
-    drive: drive_props(`show_controls entries show_stable show_unstable show_hull_faces
-      hull_face_opacity show_stable_labels show_unstable_labels max_hull_dist_show_labels
-      max_hull_dist_show_phases temperature`),
+    drive: [
+      // x_axis/y_axis reach the 2D plot of a binary hull. show_stable_labels,
+      // show_unstable_labels and temperature stay drive-only: unset, the component picks them
+      // from the data (labels off past label_threshold entries, the first temperature the
+      // entries carry), which it can only tell from a prop left undefined, and a writeback
+      // prop is always seeded
+      ...drive_props(`show_controls entries hull_face_opacity show_stable_labels
+        show_unstable_labels max_hull_dist_show_labels max_hull_dist_show_phases temperature
+        x_axis y_axis`),
+      ...writeback_props({
+        show_stable: true,
+        show_unstable: true,
+        show_hull_faces: true,
+        color_mode: `energy`,
+        color_scale: `interpolateViridis`,
+      }),
+    ],
   },
   band_structure: {
     data_keys: `band_structs`,
     drive: [
       band_structs_prop,
-      ...with_plot_controls(`show_legend fermi_level reference_frequency`),
+      ...with_plot_controls(`show_legend fermi_level reference_frequency x_axis y_axis
+        ${plot_presentation_keys}`),
+      // phonon frequency unit, also picked in the controls pane
+      writeback_prop(`units`, `THz`),
     ],
   },
   dos: {
     data_keys: `doses`,
     drive: [
       doses_prop,
-      ...with_plot_controls(`stack sigma normalize orientation show_legend spin_mode`),
+      // normalize and units have selects only behind show_normalize_control and
+      // show_units_control, which no trait sets, so nothing in the widget changes them
+      ...with_plot_controls(`stack normalize units orientation show_legend fermi_level
+        reference_frequency x_axis y_axis ${plot_presentation_keys}`),
+      ...writeback_props({ sigma: 0, spin_mode: `mirror` }),
     ],
   },
   bands_and_dos: {
@@ -725,7 +790,12 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   xrd: {
     data_keys: `patterns`,
     static_props: no_file_drop,
-    drive: with_plot_controls(`patterns structures wavelength radiation`),
+    drive: [
+      ...with_plot_controls(`patterns structures wavelength annotate_peaks hkl_format
+        show_angles peak_width show_legend x_axis y_axis ${plot_presentation_keys}`),
+      // the probe computed patterns use, also picked in the controls pane
+      writeback_prop(`radiation`, `xray`),
+    ],
   },
   periodic_table: {
     data_keys: `heatmap_values`,
@@ -755,7 +825,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     static_props: no_file_drop,
     drive:
       with_plot_controls(`patterns structures mode show_reference_line cutoff n_bins x_axis
-      y_axis`),
+      y_axis show_legend ${plot_presentation_keys}`),
   },
   coordination_bar_plot: {
     data_keys: `structures`,
@@ -763,7 +833,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     static_props: no_file_drop,
     drive: [
       ...with_plot_controls(`structures strategy coordination_nums split_mode element_colors
-        annotate_bars orientation show_legend display legend padding x_axis y_axis`),
+        annotate_bars orientation show_legend x_axis y_axis ${plot_presentation_keys}`),
       writeback_prop(`mode`, `grouped`),
     ],
   },
@@ -771,22 +841,29 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     data_keys: `structures`,
     static_props: no_file_drop,
     drive: with_plot_controls(`structures cutoff_range n_points element_colors pbc show_legend
-      legend x_axis y_axis`),
+      x_axis y_axis ${plot_presentation_keys}`),
   },
   heatmap_matrix: {
     data_keys: `x_items y_items values`,
-    // not the controls pane's SettingsSection (class `settings-section grid`)
-    html_figure: `.matrix-area > .grid`,
+    html_figure: `.heatmap`,
     drive: [
-      ...drive_props(`show_controls x_items y_items values color_scale missing x_axis y_axis
-        tile_size gap show_values label_style`),
+      ...drive_props(`show_controls x_items y_items values missing x_axis y_axis tile_size gap
+        label_style x_order y_order hide_empty`),
+      // settings the controls pane changes
+      ...writeback_props({
+        color_scale: `interpolateViridis`,
+        show_values: false,
+        symmetric: false,
+        controls_open: false,
+      }),
       nullable_prop(`color_bar`),
     ],
   },
   spacegroup_bar: {
     data_keys: `data`,
     // No show_controls: the component renders its BarPlot without controls
-    drive: drive_props(`data structures show_counts show_legend orientation x_axis y_axis`),
+    drive: drive_props(`data structures show_counts show_legend orientation x_axis y_axis
+      title`),
   },
   chem_pot_diagram: {
     data_keys: `entries`,
@@ -820,7 +897,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   },
   box_plot: {
     data_keys: `series`,
-    drive: cartesian_plot_drive(`show_legend orientation title box whisker median_style
+    drive: cartesian_plot_drive(`show_legend orientation box whisker median_style
       sample_style whisker_mode whisker_range whisker_percentiles show_outliers show_mean points
       show_value_labels value_label_stat value_label_format kind side bandwidth violin_width
       violin_style kde_clip point_side`),
@@ -857,8 +934,14 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       that image.`,
     data_keys: `paths`,
     drive: [
-      ...with_plot_controls(`paths coord_options coord_mode energy_reference show_spline
-        annotate_barrier x_axis y_axis`),
+      ...with_plot_controls(`paths coord_options annotate_barrier x_axis y_axis show_legend
+        ${plot_presentation_keys}`),
+      // the Profile settings of the controls pane
+      ...writeback_props({
+        coord_mode: `arc_length`,
+        energy_reference: `initial`,
+        show_spline: true,
+      }),
       // The hovered or clicked image, to link e.g. a structure widget showing it
       writeback_prop(`active_path_key`, ``),
       writeback_prop(`active_image_idx`, 0),
@@ -867,12 +950,13 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   eos_plot: {
     doc: `Fit and plot an equation of state through an energy-volume scan. volumes (Å³) and
       energies (eV) are the scan, fitted in the browser with each of kinds (default
-      Birch-Murnaghan). fits syncs back the fitted E0, V0, B0, B0' and RMSE per kind.`,
+      Birch-Murnaghan). The read-only fits holds the fitted E0, V0, B0, B0' and RMSE per kind.`,
     data_keys: `volumes energies`,
     drive: [
-      ...with_plot_controls(`volumes energies kinds show_fit_params data_label x_axis y_axis`),
-      // Output only: the fitted E0, V0, B0, B0' and RMSE per successful kind
-      writeback_prop(`fits`, []),
+      ...with_plot_controls(`volumes energies kinds show_fit_params data_label x_axis y_axis
+        show_legend ${plot_presentation_keys}`),
+      // the fitted E0, V0, B0, B0' and RMSE per successful kind
+      output_prop(`fits`, [`array`, `null`]),
     ],
   },
   phonon_mode_explorer: {
@@ -903,14 +987,14 @@ export const WIDGETS: Record<string, WidgetSpec> = {
         `water_energy composition log_conc element_log_conc`,
         { log_conc: POURBAIX_DEFAULTS.log_conc, composition: null },
       ),
-      ...with_plot_controls(`ph_range potential_range`),
+      ...with_plot_controls(`ph_range potential_range title`),
       ...writeback_props({
         temperature: POURBAIX_DEFAULTS.temperature,
         show_water_lines: true,
         show_labels: true,
         heatmap_formula: null,
       }),
-      output_prop(`hover_info`, pourbaix_domain),
+      output_prop(`hover_info`, [`object`, `null`], pourbaix_domain),
     ],
   },
   structure_diff: {
@@ -961,7 +1045,8 @@ export const WIDGETS: Record<string, WidgetSpec> = {
         const dos = lobster_files(model)?.dos
         return dos ? { Total: dos.total } : undefined
       }),
-      ...with_plot_controls(`bonds highlighted_bonds dos_props`),
+      ...with_plot_controls(`bonds highlighted_bonds dos_props title x_axis y_axis display
+        legend padding`),
       ...writeback_props({
         spin_mode: `overlay`,
         show_integrated: false,
@@ -969,7 +1054,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
         show_average: false,
       }),
       // pair (CohpBond.label), orbital pair or `average` under the pointer
-      writeback_prop(`hovered_bond`),
+      output_prop(`hovered_bond`, [`string`, `null`]),
     ],
   },
   wulff_shape: {
@@ -980,7 +1065,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       ...imported_props(`facets`, Array.isArray, parse_surface_energies, `lattice`),
       ...drive_props(`show_controls structure delta_mu`),
       ...writeback_props(WULFF_DEFAULTS),
-      output_prop(`wulff_data`, wulff_summary),
+      output_prop(`wulff_data`, [`object`, `null`], wulff_summary),
     ],
   },
 } satisfies Record<keyof typeof COMPONENTS, WidgetSpec>
@@ -1026,12 +1111,19 @@ export const WIDGET_MODEL_TARGETS: Record<
   }),
 )
 
+// Traits only the frontend writes, read-only in a wrapper: what the component computes (output
+// props) and the interaction keys the spec lists as outputs
+const output_keys = (spec: WidgetSpec): string[] => [
+  ...spec.drive.filter(({ to_model }) => to_model).map(({ prop }) => prop),
+  ...(spec.interaction_outputs ?? []),
+]
+
 // What a wrapper generates each widget's class from besides its keys' schema: the data keys its
-// constructor takes positionally, the defaults of traits whose None is a value of its own, and
-// the docstring of a class nobody wrote by hand
+// constructor takes positionally, the defaults of traits whose None is a value of its own, the
+// output traits it only reads, and the docstring of a class nobody wrote by hand
 export const WIDGET_MODEL_META: Record<
   string,
-  { doc?: string; data_keys: string[]; defaults: Record<string, unknown> }
+  { doc?: string; data_keys: string[]; defaults: Record<string, unknown>; outputs: string[] }
 > = Object.fromEntries(
   Object.entries(WIDGETS).map(([widget_type, spec]) => [
     widget_type,
@@ -1043,6 +1135,7 @@ export const WIDGET_MODEL_META: Record<
           .filter(({ model_default }) => model_default !== undefined)
           .map(({ prop, model_default }) => [prop, model_default]),
       ),
+      outputs: output_keys(spec),
     },
   ]),
 )
