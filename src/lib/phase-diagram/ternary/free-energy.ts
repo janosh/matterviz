@@ -24,7 +24,7 @@ import {
 } from '#lib/convex-hull/thermodynamics.ts'
 import type { GasSpecies, GasThermodynamicsConfig, PhaseData } from '#lib/convex-hull/types.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
-import { element_by_symbol } from '#lib/element/data.ts'
+import { atomic_masses } from '#lib/element/masses.ts'
 import { array_extent, array_max, array_min, type Vec2 } from '#lib/math.ts'
 import { G_ELEMENT_TEMPERATURES, G_ELEMENTS } from './g-els-data.ts'
 import type { FreeEnergyOptions, FreeEnergySource, PhaseFreeEnergy } from './types.ts'
@@ -74,9 +74,7 @@ function atomic_fractions(entry: PhaseData): Fractions {
 // Reduced mass (amu) per Eq. 6: sum over element pairs of (a_i + a_j) m_i m_j / (m_i + m_j),
 // divided by (n_elements - 1) sum(a). Undefined for single elements.
 export function sisso_reduced_mass(fractions: Fractions): number | null {
-  const masses = fractions.map(
-    ([element]) => element_by_symbol.get(element)?.atomic_mass ?? NaN,
-  )
+  const masses = fractions.map(([element]) => atomic_masses.get(element) ?? NaN)
   if (fractions.length < 2 || !masses.every((mass) => mass > 0)) return null
   let mass_sum = 0
   for (const [idx_a, [, frac_a]] of fractions.entries()) {

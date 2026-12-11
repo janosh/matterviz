@@ -1,6 +1,7 @@
 // Element data structure plus physicality checks that properties follow periodic trends
 import { type ElementSymbol, element_data } from '#lib/element/index.ts'
-import { element_by_symbol, element_for_mass } from '#lib/element/data.ts'
+import { element_by_symbol } from '#lib/element/data.ts'
+import { atomic_masses, element_for_mass } from '#lib/element/masses.ts'
 import { get_electro_neg_formula } from '#lib/composition/format.ts'
 import { element_from_lammps_type } from '#lib/element/helpers.ts'
 import { expect, test } from 'vite-plus/test'
@@ -249,6 +250,13 @@ test.each([
   [Infinity, null],
 ])(`element_for_mass(%d) -> %s`, (mass, expected) => {
   expect(element_for_mass(mass)).toBe(expected)
+})
+
+// compute code reads masses from this small table instead of bundling the full one
+test(`atomic_masses holds every element's weight from the full table, in its order`, () => {
+  expect([...atomic_masses]).toEqual(
+    element_data.map(({ symbol, atomic_mass }) => [symbol, atomic_mass]),
+  )
 })
 
 test(`element_for_mass matches the nearest weight of a full scan on a dense mass grid`, () => {

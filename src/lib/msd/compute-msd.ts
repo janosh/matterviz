@@ -10,7 +10,7 @@
 // autocorrelation taken with the same Wiener–Khinchin kernel as the VACF. Each coordinate is
 // centred on its time average first, so the difference cancels on the scale of the motion
 // rather than of the absolute position.
-import { element_by_symbol } from '#lib/element/data.ts'
+import { atomic_masses } from '#lib/element/masses.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
 import { mean as mean_of, same_values } from '#lib/math.ts'
 import { thz_per_inverse_time } from '#lib/spectral/frequency-units.ts'
@@ -115,7 +115,7 @@ function without_com_drift(coords: Float64Array, elements: ElementSymbol[]): Flo
   const cached = drift_free_cache.get(coords)
   if (cached && same_values(elements, cached.elements)) return cached.drift_free
   const masses = elements.map((element, atom_idx) => {
-    const mass = element_by_symbol.get(element)?.atomic_mass
+    const mass = atomic_masses.get(element)
     if (mass) return mass
     throw new Error(`compute_msd: remove_com_drift: no mass for atom ${atom_idx} (${element})`)
   })

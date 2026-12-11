@@ -3,7 +3,7 @@
 import type { ElementSymbol } from '#lib/element/index.ts'
 // `#lib/element/data`, not the index: the index re-exports Svelte components, which the
 // parse worker bundle (no svelte plugin) cannot compile
-import { element_for_mass } from '#lib/element/data.ts'
+import { element_for_mass } from '#lib/element/masses.ts'
 import { coerce_elem_symbol, element_from_lammps_type } from '#lib/element/helpers.ts'
 import type { Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
