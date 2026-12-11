@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-from matterviz.widgets._schema_traits import SpacegroupSunburstTraits
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._traits import HierarchyPlotTraits, normalized_trait
-from matterviz.widgets.base import MatterVizWidget
 from matterviz.widgets.spacegroup_bar import spacegroup_counts, symmetry_cells
 
 
-class SpacegroupSunburstWidget(
-    HierarchyPlotTraits, SpacegroupSunburstTraits, MatterVizWidget
-):
+class SpacegroupSunburstWidget(HierarchyPlotTraits, schema.SpacegroupSunburstWidget):
     """Space group counts with crystal systems as the inner ring.
 
     ``data`` and ``structures`` take what ``SpacegroupBarPlotWidget`` takes: space
@@ -27,5 +24,3 @@ class SpacegroupSunburstWidget(
 
     data = normalized_trait(spacegroup_counts)  # into {"<spelling>": count}
     structures = normalized_trait(symmetry_cells)
-
-    _positional_traits = ("data",)

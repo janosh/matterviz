@@ -9,8 +9,8 @@ import numpy as np
 import traitlets as tl
 
 from matterviz.interop import has_class, is_structure_like, structure_dict
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._binary import (
-    BINARY_FORMAT,
     frame_input,
     is_binary_envelope,
     site_vectors,
@@ -18,16 +18,7 @@ from matterviz.widgets._binary import (
     trajectory_to_envelope,
 )
 from matterviz.widgets._normalize import normalize_plot_json
-from matterviz.widgets._schema_traits import TrajectoryTraits
-from matterviz.widgets._traits import (
-    JsonInt,
-    checked_position,
-    clamped_position,
-    normalized_trait,
-    optional_trait,
-    validator,
-)
-from matterviz.widgets.base import MatterVizWidget
+from matterviz.widgets._traits import JsonInt, normalized_trait, optional_trait
 
 
 def _is_number(value: Any) -> bool:
@@ -39,23 +30,6 @@ def _is_number(value: Any) -> bool:
         and np.ndim(value) == 0
         and np.asarray(value).dtype.kind in "iuf"
     )
-
-
-def n_frames(trajectory: Any) -> int | None:
-    """Frame count of a ``trajectory`` trait value: a binary envelope, a ``{"frames":
-    [...]}`` or pymatgen Trajectory dict or (mid-batch, before its validator ran) a
-    sequence of frames. None when Python can't tell without converting it (None for
-    a ``data_url`` trajectory, raw pymatgen Trajectories, iterators, which counting
-    would consume).
-    """
-    if isinstance(trajectory, Mapping):
-        if trajectory.get("format") == BINARY_FORMAT:
-            positions = (trajectory.get("arrays") or {}).get("positions") or {}
-            return (positions.get("shape") or [None])[0]  # the renderer reports gaps
-        is_pymatgen = trajectory.get("@class") == "Trajectory"
-        frames = trajectory.get("coords" if is_pymatgen else "frames")
-        return len(frames) if isinstance(frames, list | tuple) else None
-    return len(trajectory) if isinstance(trajectory, list | tuple) else None
 
 
 def _complete_frames(trajectory_data: dict[str, Any]) -> dict[str, Any]:
@@ -202,7 +176,7 @@ def _trajectory_payload(trajectory: Any) -> dict[str, Any]:
     return normalize_plot_json(result, "trajectory")
 
 
-class TrajectoryWidget(TrajectoryTraits, MatterVizWidget):
+class TrajectoryWidget(schema.TrajectoryWidget):
     """MatterViz widget for visualizing molecular dynamics and geometry optimization
     trajectories in Python notebooks.
 
@@ -262,25 +236,8 @@ class TrajectoryWidget(TrajectoryTraits, MatterVizWidget):
     """
 
     trajectory = normalized_trait(_trajectory_payload)  # on every assignment
-    # Two-way synced displayed frame, in range of the frames (replacing the trajectory
-    # with a shorter one clamps it to the last frame)
+    # Two-way synced displayed frame. The viewer clamps it to the frames it has (so a
+    # huge index shows the last one) and writes the frame shown back
     current_step_idx = JsonInt(0, min=0).tag(sync=True)
 
     step_labels = optional_trait(tl.Union, trait_types=[tl.Int(), tl.List()])
-
-    _positional_traits = ("trajectory",)
-
-    @validator("current_step_idx")
-    def _check_step_idx(self, proposal: dict[str, Any]) -> int:
-        """Reject steps beyond the frames (clamping frontend ones)."""
-        n_steps = n_frames(self.trajectory)
-        return checked_position(
-            self, "current_step_idx", proposal["value"], n_steps, "frames"
-        )
-
-    @tl.observe("trajectory")
-    def _clamp_step_idx(self, change: dict[str, Any]) -> None:
-        """Move the step to the last frame of a shorter new trajectory."""
-        self.current_step_idx = clamped_position(
-            self.current_step_idx, n_frames(change["new"])
-        )

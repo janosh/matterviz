@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Any, get_args
+from typing import Any
 
 import numpy as np
-import pandas as pd
 import pytest
 import traitlets as tl
+from pymatgen.analysis.local_env import CrystalNN, CutOffDictNN, VoronoiNN
 
-from matterviz.coordination import CnSplitMode, coordination_bar_plot
+import matterviz as mv
 from matterviz.widgets._normalize import structure_to_dict
 from matterviz.widgets.coordination_bar_plot import CoordinationBarPlotWidget
 from matterviz.widgets.coordination_cutoff_plot import CoordinationCutoffPlotWidget
@@ -19,97 +19,105 @@ from tests.conftest import SI_STRUCTS, rocksalt
 NACL = rocksalt()  # every site octahedral (CN 6 within 3 Å)
 
 
-@pytest.mark.parametrize("split_mode", get_args(CnSplitMode))
-@pytest.mark.parametrize("strategy", ["electroneg_ratio", "explicit_only", 3.0])
+@pytest.mark.parametrize(
+    ("kwargs", "strategy"),
+    [
+        ({}, None),  # MatterViz's default: electroneg_ratio
+        ({"strategy": "EXPLICIT_ONLY"}, "explicit_only"),
+        ({"strategy": 3}, 3.0),
+        ({"strategy": np.float32(2.5), "split_mode": "by_structure"}, 2.5),
+    ],
+)
 def test_coordination_bar_plot_in_browser(
-    split_mode: CnSplitMode, strategy: str | float
+    kwargs: dict[str, Any], strategy: str | float | None
 ) -> None:
-    """Strategy names and cutoffs bond in the browser; options pass through."""
-    widget = coordination_bar_plot(
-        {"NaCl": NACL, "Si": SI_STRUCTS[0]},
-        strategy=strategy,
-        split_mode=split_mode,
-        element_colors={"Na": "red"},
-        mode="stacked",
-    )
+    """Strategy names and cutoffs bond in the browser: the function is the widget."""
+    structures = {"NaCl": NACL, "Si": SI_STRUCTS[0]}
+    traits = {"element_colors": {"Na": "red"}, "mode": "stacked", "annotate_bars": True}
+    widget = mv.coordination_bar_plot(structures, **kwargs, **traits)
     assert isinstance(widget, CoordinationBarPlotWidget)
-    assert (widget.strategy, widget.split_mode) == (strategy, split_mode)
-    assert list(widget.structures) == ["NaCl", "Si"]
-    assert widget.structures["NaCl"] == NACL
-    assert (widget.element_colors, widget.mode) == ({"Na": "red"}, "stacked")
-    assert widget.coordination_nums is None
-    lone = coordination_bar_plot(NACL, annotate_bars=True)
-    assert list(lone.structures) == ["Na4 Cl4"]
-    assert (lone.strategy, lone.split_mode, lone.annotate_bars) == (
-        "electroneg_ratio",
-        "by_element",
-        True,
-    )
+    assert widget.structures == structures
+    assert (widget.strategy, widget.coordination_nums) == (strategy, None)
+    assert widget.split_mode == kwargs.get("split_mode")
+    for trait, value in traits.items():
+        assert getattr(widget, trait) == value, trait
+    assert mv.coordination_bar_plot(NACL).structures == NACL  # a lone structure
 
 
-@pytest.mark.parametrize("nn_name", ["CrystalNN", "VoronoiNN", "CutOffDictNN"])
+@pytest.mark.parametrize(
+    "near_neighbors",
+    [CrystalNN(), VoronoiNN(), CutOffDictNN({("Si", "Si"): 2.5})],
+    ids=lambda near_neighbors: type(near_neighbors).__name__,
+)
 def test_coordination_bar_plot_near_neighbors(
-    nn_name: str, pmg_structures: tuple[Any, Any]
+    near_neighbors: Any, pmg_structures: tuple[Any, Any]
 ) -> None:
     """NearNeighbors strategies send pymatgen's CNs as coordination_nums."""
-    local_env = pytest.importorskip("pymatgen.analysis.local_env")
-    near_neighbors = (
-        local_env.CutOffDictNN({("Si", "Si"): 2.5})
-        if nn_name == "CutOffDictNN"
-        else getattr(local_env, nn_name)()
+    expected = {
+        f"Structure {idx}": [
+            near_neighbors.get_cn(struct, site_idx) for site_idx in range(len(struct))
+        ]
+        for idx, struct in enumerate(pmg_structures, start=1)
+    }
+    widget = mv.coordination_bar_plot(
+        list(pmg_structures), strategy=near_neighbors, split_mode="by_structure"
     )
-    widget = coordination_bar_plot(
-        dict(zip("ab", pmg_structures, strict=True)), strategy=near_neighbors
-    )
-    assert widget.strategy is None
-    assert list(widget.coordination_nums) == ["a", "b"]
-    for label, struct in zip("ab", pmg_structures, strict=True):
-        expected = [near_neighbors.get_cn(struct, idx) for idx in range(len(struct))]
-        assert widget.coordination_nums[label] == expected
-    rock_salt = coordination_bar_plot(NACL, strategy=local_env.CrystalNN())
-    assert rock_salt.coordination_nums == {"Na4 Cl4": [6] * 8}
+    assert (widget.strategy, widget.split_mode) == (None, "by_structure")
+    assert widget.coordination_nums == expected
+    assert {key: len(cns) for key, cns in expected.items()} == {
+        "Structure 1": 2,
+        "Structure 2": 6,
+    }
+    assert widget.structures == CoordinationBarPlotWidget(pmg_structures).structures
+    # a lone structure stays bare, its CNs a list
+    lone = mv.coordination_bar_plot(pmg_structures[0], strategy=near_neighbors)
+    assert lone.structures == structure_to_dict(pmg_structures[0])
+    assert lone.coordination_nums == expected["Structure 1"]
     molecule = {"sites": NACL["sites"][:2], "properties": {}}
     with pytest.raises(TypeError, match="periodic along a, b and c"):
-        coordination_bar_plot(molecule, strategy=near_neighbors)
+        mv.coordination_bar_plot(molecule, strategy=near_neighbors)
+
+
+def test_coordination_bar_plot_crystal_nn_values() -> None:
+    """CrystalNN finds rocksalt's octahedral sites, also from structure dicts."""
+    widget = mv.coordination_bar_plot({"NaCl": NACL, 2: NACL}, strategy=CrystalNN())
+    assert widget.coordination_nums == {"NaCl": [6] * 8, "2": [6] * 8}
+    empty = mv.coordination_bar_plot([], strategy=CrystalNN())
+    assert (empty.structures, empty.coordination_nums) == ({}, {})
+
+
+# labels equal as strings (1 and "1") raise instead of merging two structures
+SAME_LABELS = {1: NACL, "1": NACL}
 
 
 @pytest.mark.parametrize(
     ("structs", "kwargs", "err_cls", "match"),
     [
-        ([], {}, ValueError, "Cannot plot empty set of structures"),
-        ("invalid input", {}, TypeError, "Input must be a pymatgen Structure"),
-        (NACL, {"strategy": "nope"}, ValueError, "strategy must be one of"),
-        # bools would sync as a 1 Å cutoff, objects aren't NearNeighbors
-        *[
-            (NACL, {"strategy": val}, TypeError, "strategy must be one of")
-            for val in (True, object(), None)
-        ],
-        *[
-            (NACL, {"strategy": val}, ValueError, "finite distance >= 0 Å")
-            for val in (-1, float("inf"), np.nan)
-        ],
-        (NACL, {"split_mode": "by_structure_and_element"}, tl.TraitError, "split_mode"),
+        ("invalid input", {}, tl.TraitError, "Input must be a pymatgen Structure"),
+        (NACL, {"strategy": "nope"}, tl.TraitError, "'strategy' trait"),
         (
             NACL,
-            {"split_mode": "by_structure", "annotate_bars": True},
-            ValueError,
-            "annotate_bars needs split_mode='by_element', got 'by_structure'",
+            {"strategy": object()},
+            tl.TraitError,
+            "Unsupported value in .*strategy",
         ),
-        # labels equal as strings (1 and "1") raise instead of merging two structures
-        (
-            pd.Series([NACL, NACL], index=[1, "1"]),
-            {"split_mode": "by_structure"},
-            ValueError,
-            "labels must be unique as strings",
-        ),
+        *[
+            (NACL, {"strategy": val}, tl.TraitError, "strategy contains non-finite")
+            for val in (float("inf"), np.nan)
+        ],
+        (NACL, {"split_mode": "by_site"}, tl.TraitError, "'split_mode' trait"),
+        (SAME_LABELS, {}, tl.TraitError, "labels must be unique as strings"),
+        # NearNeighbors strategies convert the structures before the widget does
+        (SAME_LABELS, {"strategy": CrystalNN()}, ValueError, "labels must be unique"),
+        ("invalid", {"strategy": CrystalNN()}, TypeError, "Input must be a pymatgen"),
     ],
 )
 def test_coordination_bar_plot_invalid_inputs(
     structs: Any, kwargs: dict[str, Any], err_cls: type[Exception], match: str
 ) -> None:
-    """Reject invalid structures, options and colliding labels."""
+    """Invalid structures, strategies, traits and colliding labels raise."""
     with pytest.raises(err_cls, match=match):
-        coordination_bar_plot(structs, **kwargs)
+        mv.coordination_bar_plot(structs, **kwargs)
 
 
 @pytest.mark.parametrize(

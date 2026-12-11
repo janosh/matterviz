@@ -12,6 +12,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pytest
+from pymatgen.analysis.diffraction.core import DiffractionPattern
+from pymatgen.core import Lattice, Molecule, Structure
 
 from matterviz.interop import make_structure
 from matterviz.widgets._normalize import (
@@ -127,52 +129,31 @@ def test_normalize_convex_hull_entry_dicts(container: type) -> None:
         {"composition": "OH0", "energy": -4.9},  # zero H is no hull element
     ]
     result = normalize_convex_hull_entries(container(entries))
-    assert result is not None
     assert result == [
         {"composition": {"Li": 2.0, "O": 1.0}, "energy": -14.3},
         {"composition": {"Fe": 1}, "energy": -8.3},
         {"composition": {"O": 1.0}, "energy": -4.9},
     ]
-    assert result[1] is entries[1]
+    assert result[1] is entries[1]  # ty: ignore[not-subscriptable]
 
 
-_HULL_ENTRIES = (("Li", -1.9), ("O", -4.2), ("Li2O", -14.3), ("Li2O2", -16.0))
-_HULL_ENTRIES += (("Li3O", -16.3),)
-
-
-@pytest.mark.parametrize("source", ["pymatgen", "objects", "generator"])
-def test_normalize_convex_hull_entries_from_phase_diagram(source: str) -> None:
-    """PhaseDiagrams and entries give compositions, energies and IDs in order."""
+@pytest.mark.parametrize("as_iterator", [False, True])
+def test_normalize_convex_hull_entry_objects(as_iterator: bool) -> None:
+    """Entry objects (iterators of them too) give composition, energy and str ID."""
     entries = [
-        SimpleNamespace(composition=formula, energy=energy, entry_id=f"id-{formula}")
-        for formula, energy in _HULL_ENTRIES
+        SimpleNamespace(composition="Li", energy=np.float64(-1.9), entry_id=7),
+        SimpleNamespace(composition={"Li": 2, "O": 1}, energy=-14.3, entry_id="mp-1"),
+        SimpleNamespace(composition="Li2O2", energy=-16, entry_id=None),
     ]
-    if source == "pymatgen":
-        pytest.importorskip("pymatgen")
-        from pymatgen.analysis.phase_diagram import PDEntry, PhaseDiagram
-
-        obj: Any = PhaseDiagram(
-            [PDEntry(f, energy, name=f"id-{f}") for f, energy in _HULL_ENTRIES]
-        )
-    else:
-        obj = entries if source == "objects" else (entry for entry in entries)
-    result = normalize_convex_hull_entries(obj)
-    assert result is not None
-    comps = [{"Li": 1.0}, {"O": 1.0}, {"Li": 2.0, "O": 1.0}, {"Li": 2.0, "O": 2.0}]
-    comps += [{"Li": 3.0, "O": 1.0}]
-    expected = [
-        {"composition": comp, "energy": energy, "entry_id": f"id-{formula}"}
-        for comp, (formula, energy) in zip(comps, _HULL_ENTRIES, strict=True)
+    result = normalize_convex_hull_entries(iter(entries) if as_iterator else entries)
+    assert result == [
+        {"composition": {"Li": 1}, "energy": -1.9, "entry_id": "7"},
+        {"composition": {"Li": 2, "O": 1}, "energy": -14.3, "entry_id": "mp-1"},
+        {"composition": {"Li": 2, "O": 2}, "energy": -16.0},
     ]
-    if source == "pymatgen":  # all_entries in pymatgen's order, without ids
-        key = functools.partial(json.dumps, sort_keys=True)
-        expected = [
-            {"composition": comp, "energy": energy}
-            for comp, (_, energy) in zip(comps, _HULL_ENTRIES, strict=True)
-        ]
-        assert sorted(map(key, result)) == sorted(map(key, expected))
-    else:
-        assert result == expected
+    assert {type(entry["energy"]) for entry in result} == {float}
+    with pytest.raises(TypeError, match="composition and a total energy, got Simple"):
+        normalize_convex_hull_entries([SimpleNamespace(composition="Li")])
 
 
 # === normalize_xrd_pattern ===
@@ -196,9 +177,8 @@ def test_normalize_xrd_pattern_kind(
 ) -> None:
     """Measured (hkl-less) patterns get kind='profile'; computed ones stay sticks."""
     input_copy = copy.deepcopy(pattern)
-    result = normalize_xrd_pattern(pattern)
-    assert result is not None
-    assert result.get("kind") == expected_kind
+    tagged = {"kind": expected_kind} if expected_kind else {}
+    assert normalize_xrd_pattern(pattern) == input_copy | tagged
     assert pattern == input_copy  # caller's dict not mutated
 
 
@@ -229,34 +209,25 @@ def test_normalize_xrd_pattern_dict_validation_errors(
 
 
 def test_normalize_xrd_pattern_from_diffraction_pattern() -> None:
-    """DiffractionPatterns give plain numbers, sticks with hkls."""
-    pytest.importorskip("pymatgen")
-    from pymatgen.analysis.diffraction.core import DiffractionPattern
-
-    two_theta, intensities = np.array([10.0, 20.0, 30.0]), np.array([100.0, 50, 25])
-    hkls = [
-        [{"hkl": (1, 0, 0), "multiplicity": 6}],
-        [{"hkl": (1, 1, 0), "multiplicity": 12}],
-        [{"hkl": (1, 1, 1), "multiplicity": 8}],
-    ]
-    d_hkls = np.array([2.5, 2.0, 1.5])
-    result = normalize_xrd_pattern(
-        DiffractionPattern(two_theta, intensities, hkls, d_hkls)
-    )
-    assert result is not None
-    assert "kind" not in result
-    measured = normalize_xrd_pattern(DiffractionPattern(two_theta, intensities, [], []))
-    assert measured == {
-        "x": [10.0, 20, 30],
-        "y": [100.0, 50, 25],
-        "kind": "profile",
+    """DiffractionPatterns give sticks with plain-number hkls, or profiles without."""
+    two_theta, intensities = np.array([10.0, 20, 30]), np.array([100.0, 50, 25])
+    hkl_mults = (((1, 0, 0), 6), ((1, 1, 0), 12), ((1, 1, 1), 8))
+    hkls = [[{"hkl": hkl, "multiplicity": mult}] for hkl, mult in hkl_mults]
+    points = {"x": [10.0, 20.0, 30.0], "y": [100.0, 50.0, 25.0]}
+    for no_hkls in (None, []):  # measured scans
+        measured = DiffractionPattern(two_theta, intensities, no_hkls, no_hkls)
+        assert normalize_xrd_pattern(measured) == points | {"kind": "profile"}
+    sticks = points | {
+        "hkls": [[{"hkl": list(hkl), "multiplicity": mult}] for hkl, mult in hkl_mults]
     }
-    assert result["x"] == [10.0, 20.0, 30.0]
-    assert result["d_hkls"] == [2.5, 2.0, 1.5]
-    assert type(result["x"][0]) is float
-    assert type(result["d_hkls"][0]) is float
-    assert result["hkls"][0] == [{"hkl": [1, 0, 0], "multiplicity": 6}]
-    assert type(result["hkls"][0][0]["hkl"][0]) is int
+    computed = DiffractionPattern(two_theta, intensities, hkls, None)
+    assert normalize_xrd_pattern(computed) == sticks
+    d_hkls = np.array([2.5, 2.0, 1.5])
+    with_spacings = DiffractionPattern(two_theta, intensities, hkls, d_hkls)
+    result = normalize_xrd_pattern(with_spacings)
+    assert result == sticks | {"d_hkls": [2.5, 2.0, 1.5]}
+    assert json.loads(json.dumps(result)) == result  # no numpy scalars or tuples
+    assert {type(val) for val in result["x"] + result["d_hkls"]} == {float}
 
 
 # === structure_to_dict ===
@@ -265,9 +236,6 @@ def test_normalize_xrd_pattern_from_diffraction_pattern() -> None:
 @pytest.mark.parametrize("periodic", [True, False])
 def test_structure_to_dict_objects(periodic: bool) -> None:
     """Crystals convert with lattice and sites, molecules without lattice."""
-    pytest.importorskip("pymatgen")
-    from pymatgen.core import Lattice, Molecule, Structure
-
     obj = (
         Structure(Lattice.cubic(3), ["Si"], [[0, 0, 0]])
         if periodic

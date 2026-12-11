@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from typing import Any
 
 import pytest
 import traitlets as tl
+from pymatgen.core import Composition, Lattice, Species, Structure
 
 from matterviz.widgets.composition import CompositionWidget
+from tests.conftest import render_report
 
 
 MANY_ELEMENTS = {"Li": 0.1, "Na": 0.05, "K": 0.05, "Mg": 0.1, "Ca": 0.05, "Ba": 0.05}
@@ -73,9 +74,6 @@ def test_widget_keeps_oxidation_states(
 
 def test_widget_keeps_pymatgen_species() -> None:
     """Pymatgen species inputs keep their species, summing equal keys."""
-    pytest.importorskip("pymatgen.core")
-    from pymatgen.core import Composition, Lattice, Species, Structure
-
     fe_o_structure = Structure(
         Lattice.cubic(4), ["Fe2+", "O2-"], [[0, 0, 0], [0.5, 0.5, 0.5]]
     )
@@ -87,6 +85,8 @@ def test_widget_keeps_pymatgen_species() -> None:
     same_species = {"Fe2+": 1, Species("Fe", 2): 2, Species("Fe", 2.5): 1}
     expected = {"Fe2+": 3.0, "Fe2.5+": 1.0}
     assert CompositionWidget(same_species).composition == expected
+    many_elements = Composition(MANY_ELEMENTS)
+    assert CompositionWidget(many_elements).composition == many_elements.as_dict()
 
 
 @pytest.mark.parametrize(
@@ -112,11 +112,8 @@ def test_widget_rejects_invalid_compositions(composition: Any, match: str) -> No
         CompositionWidget(composition)
 
 
-@pytest.mark.skipif(
-    importlib.util.find_spec("playwright") is None, reason="needs playwright"
-)
 def test_widget_species_composition_renders() -> None:
     """A species composition renders headlessly."""
-    report = CompositionWidget({"Fe2+": 1, "O2-": 1}).render_report(timeout=60)
-    assert report.ok, report.error
-    assert not report.is_blank
+    report = render_report(CompositionWidget({"Fe2+": 1, "O2-": 1}), timeout=60)
+    assert report.error is None
+    assert report.blank_fraction < 0.99

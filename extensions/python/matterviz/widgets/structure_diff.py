@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import structure_to_dict
-from matterviz.widgets._schema_traits import StructureDiffTraits
 from matterviz.widgets._traits import normalized_trait
-from matterviz.widgets.base import MatterVizWidget
 
 
-class StructureDiffWidget(StructureDiffTraits, MatterVizWidget):
+class StructureDiffWidget(schema.StructureDiffWidget):
     """MatterViz widget comparing two geometries of the same structure, e.g.
     before and after relaxation: per-site displacement arrows from ``reference``
     to ``target``, RMSD, the largest displacement and lattice changes.
@@ -31,9 +30,5 @@ class StructureDiffWidget(StructureDiffTraits, MatterVizWidget):
         >>> widget = mv.structure_diff(ideal, rattled, arrow_scale=5)
     """
 
-    _unread_base_traits = frozenset({"show_controls"})
-
     reference = normalized_trait(structure_to_dict)
     target = normalized_trait(structure_to_dict)
-
-    _positional_traits = ("reference", "target")

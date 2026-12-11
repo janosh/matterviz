@@ -22,7 +22,6 @@ if TYPE_CHECKING:
 
 
 FE_P_O_COMPS = [{"Fe": 2, "O": 3}] * 5 + [{"Fe": 4, "P": 4, "O": 16}] * 3
-ELEMENTS_INDEX = pd.Index(ELEMENTS)
 
 
 @pytest.mark.parametrize(
@@ -33,10 +32,10 @@ ELEMENTS_INDEX = pd.Index(ELEMENTS)
 @pytest.mark.parametrize(
     ("count_mode", "counts"),
     [
-        ("composition", {"Fe": 22, "O": 63, "P": 12}),
-        ("fractional_composition", {"Fe": 2.5, "O": 5, "P": 0.5}),
-        ("reduced_composition", {"Fe": 13, "O": 27, "P": 3}),
-        ("occurrence", {"Fe": 8, "O": 8, "P": 3}),
+        ("composition", {"O": 63, "P": 12, "Fe": 22}),
+        ("fractional_composition", {"O": 5, "P": 0.5, "Fe": 2.5}),
+        ("reduced_composition", {"O": 27, "P": 3, "Fe": 13}),
+        ("occurrence", {"O": 8, "P": 3, "Fe": 8}),
     ],
 )
 def test_count_elements(
@@ -44,10 +43,10 @@ def test_count_elements(
     count_mode: ElemCountMode,
     counts: dict[str, float],
 ) -> None:
-    """Each count mode counts strings and dicts alike."""
-    expected = pd.Series(counts, index=ELEMENTS_INDEX, name="count")
+    """Each mode counts strings and dicts alike: only their elements, by number."""
     series = count_elements(inputs, count_mode=count_mode)
-    pd.testing.assert_series_equal(series, expected, check_dtype=False)
+    expected = pd.Series(counts, name="count", dtype=float)
+    pd.testing.assert_series_equal(series, expected)  # exact, in atomic number order
 
 
 @pytest.mark.parametrize(
@@ -56,7 +55,8 @@ def test_count_elements(
 )
 def test_count_elements_exact_sums(count_mode: ElemCountMode) -> None:
     """Element sums over many formulas are exactly rounded (math.fsum)."""
-    formulas = ["LiFePO4", "Ba0.5Sr0.5TiO3", "Fe2O3", "NaCl"] * 251
+    # Fe0.1O0.7 makes a running += or np.sum round differently than fsum in both modes
+    formulas = ["LiFePO4", "Ba0.5Sr0.5TiO3", "Fe2O3", "NaCl", "Fe0.1O0.7"] * 251
     amounts: dict[str, list[float]] = {}
     for formula in formulas:
         comp = parse_formula(formula)
@@ -66,91 +66,54 @@ def test_count_elements_exact_sums(count_mode: ElemCountMode) -> None:
             amounts.setdefault(elem, []).append(amt)
     expected = {elem: math.fsum(vals) for elem, vals in amounts.items()}
     counts = count_elements(formulas, count_mode=count_mode)
-    assert counts.dropna().to_dict() == expected
+    assert counts.to_dict() == expected
     assert counts.dtype == float
-    assert counts.index.equals(ELEMENTS_INDEX)
-
-
-@pytest.mark.parametrize("index_type", [int, float, str])
-def test_count_elements_by_atomic_nums(index_type: type) -> None:
-    """Accept integer atomic numbers without changing counts."""
-    series_in = pd.Series(1, index=list(map(index_type, range(1, 119))))
-    expected = pd.Series(1, index=ELEMENTS_INDEX, name="count")
-    pd.testing.assert_series_equal(expected, count_elements(series_in))
+    assert list(counts.index) == [elem for elem in ELEMENTS if elem in expected]
 
 
 @pytest.mark.parametrize(
-    ("values", "kwargs", "match"),
-    [
-        ({"Fe": 1, "Zz": 2}, {}, r"Unexpected element symbol\(s\): Zz"),
-        ({1.5: 4}, {}, "Atomic numbers must be integers"),
-        ({1.5: 4, "2": 3}, {}, "Atomic numbers must be integers"),
-        (
-            pd.Series([1, 2], index=["Fe", "Fe"]),
-            {},
-            r"element keys must be unique, got duplicates \['Fe'\]",
-        ),
-        *[
-            (values, {}, f"values range from {start} to {stop - 1}, expected range")
-            for start, stop in [(-1, 10), (0, 5), (100, 200)]
-            for values in (
-                dict.fromkeys(range(start, stop), 0),
-                {str(idx): 0 for idx in range(start, stop)},
-            )
-        ],
-        (
-            ["Fe2O3"],
-            {"count_mode": "elements"},
-            re.escape("must be one of ['composition', 'fractional_composition', "),
-        ),
-        (
-            ["Fe2O3", "Fe4P4O16"],
-            {"exclude_elements": ["Fe", "P", "Zz"]},
-            re.escape("Unexpected symbol(s) Zz in excluded_elements=['Fe', 'P', 'Zz']"),
-        ),
-    ],
-)
-def test_count_elements_raises(values: Any, kwargs: dict[str, Any], match: str) -> None:
-    """Unknown or repeated symbols and bad atomic numbers raise."""
-    with pytest.raises(ValueError, match=match):
-        count_elements(values, **kwargs)
-
-
-@pytest.mark.parametrize(
-    ("values", "kwargs", "counts", "dropped"),
+    ("values", "counts"),
     [
         (
             ["Fe2O3", {"Fe": 4, "P": 4, "O": 16}, "LiCoO2", {11: 1, 17: 1}],
-            {},
-            {"Fe": 6, "O": 21, "P": 4, "Li": 1, "Co": 1, "Na": 1, "Cl": 1},
-            [],
+            {"Li": 1, "O": 21, "Na": 1, "P": 4, "Cl": 1, "Fe": 6, "Co": 1},
         ),
-        (FE_P_O_COMPS, {"exclude_elements": ["Fe", "P"]}, {"O": 63}, ["Fe", "P"]),
-        (FE_P_O_COMPS, {"exclude_elements": "Fe"}, {"O": 63, "P": 12}, ["Fe"]),
-        ([{"Fe": 2, "O": 3}, {"Fe": 1}], {}, {"Fe": 3, "O": 3}, []),
         (
             [cubic_structure(3, ["Na", "Cl"], [[0] * 3, [0.5] * 3])] * 2 + ["NaCl"],
-            {},
             {"Na": 3, "Cl": 3},
-            [],
         ),
+        (pd.Series(["Fe2O3", "FeO"], name="formula"), {"O": 4, "Fe": 3}),
+        ((formula for formula in ("H2O", "H2")), {"H": 4, "O": 1}),  # any iterable
+        ([], {}),
     ],
-    ids=["mixed-input", "exclude-list", "exclude-str", "dicts", "structures"],
+    ids=["mixed-input", "structures", "series", "generator", "empty"],
 )
-@pytest.mark.parametrize("fill_value", [None, 0])
-def test_count_elements_options(
-    values: list[Any],
-    kwargs: dict[str, Any],
-    counts: dict[str, int],
-    dropped: list[str],
-    fill_value: float | None,
+def test_count_elements_inputs(values: Any, counts: dict[str, float]) -> None:
+    """Formulas, dicts (also keyed by atomic number) and structures count together."""
+    expected = pd.Series(counts, name="count", dtype=float)
+    pd.testing.assert_series_equal(count_elements(values), expected)
+
+
+@pytest.mark.parametrize(
+    ("values", "count_mode", "err_type", "match"),
+    [
+        (["Fe2O3"], "elements", ValueError, "must be one of ['composition', "),
+        # a lone composition would count its characters or keys, not its elements
+        *[
+            (single, "composition", TypeError, f"got a single {type_name}. Wrap it")
+            for single, type_name in [("Fe2O3", "str"), ({"Fe": 2, "O": 3}, "dict")]
+        ],
+        # element -> value maps (plot function input) are not compositions to count
+        (pd.Series({"Fe": 2, "O": 3}), "composition", TypeError, "got int"),
+        (["Fe2O3", "Zz2O"], "composition", ValueError, "Zz"),
+    ],
+)
+def test_count_elements_raises(
+    values: Any, count_mode: Any, err_type: type[Exception], match: str
 ) -> None:
-    """Count mixed inputs, drop excluded elements and fill missing ones."""
-    series = count_elements(values, fill_value=fill_value, **kwargs)
-    expected = pd.Series(counts, index=ELEMENTS_INDEX.drop(dropped), name="count")
-    if fill_value is not None:
-        expected = expected.fillna(fill_value)
-    pd.testing.assert_series_equal(series, expected, check_dtype=False)
+    """Unknown modes, lone compositions, numbers and unknown elements raise."""
+    with pytest.raises(err_type, match=re.escape(match)):
+        count_elements(values, count_mode)
 
 
 @pytest.mark.parametrize(
@@ -158,31 +121,25 @@ def test_count_elements_options(
     [
         (
             ["Fe2O3", "Fe4O6", "FeO", "Li2O", "LiFeO2"],
-            [("binary", "Fe-O", 3), ("binary", "Li-O", 1), ("ternary", "Fe-Li-O", 1)],
+            [("Fe-O", 3), ("Li-O", 1), ("Fe-Li-O", 1)],
         ),
         (  # sorted by arity before name
             ["Li2O", "Fe2O3", "NaCl", "C", "Li-Fe-O"],
-            [
-                ("unary", "C", 1),
-                ("binary", "Cl-Na", 1),
-                ("binary", "Fe-O", 1),
-                ("binary", "Li-O", 1),
-                ("ternary", "Fe-Li-O", 1),
-            ],
+            [("C", 1), ("Cl-Na", 1), ("Fe-O", 1), ("Li-O", 1), ("Fe-Li-O", 1)],
         ),
         (  # zero amounts don't count toward the chemical system
             ["Fe2O3", {"Fe": 4, "O": 6, "Li": 0}, "Fe-O", {"Fe": 1, "O": 1}, "H0FeO"],
-            [("binary", "Fe-O", 5)],
+            [("Fe-O", 5)],
         ),
     ],
     ids=["formulas", "arity-order", "mixed-input"],
 )
 def test_count_formulas_chem_sys(
-    data: list[str | dict[str, int]], expected: list[tuple[str, str, int]]
+    data: list[str | dict[str, int]], expected: list[tuple[str, int]]
 ) -> None:
     """Group formulas, chemical systems and compositions by sorted chemical system."""
     df_out = count_formulas(data)
-    assert list(df_out.columns) == ["arity_name", "chem_sys", "count"]
+    assert list(df_out.columns) == ["chem_sys", "count"]
     assert list(df_out.itertuples(index=False, name=None)) == expected
 
 
@@ -222,6 +179,7 @@ def test_count_formulas_grouping_modes(
         group_by=group_by,
     )
     label_col = "chem_sys" if group_by == "chem_sys" else "formula"
+    assert list(df_out.columns) == list(dict.fromkeys(["chem_sys", label_col, "count"]))
     if as_comps and group_by == "formula":  # dict formulas: amounts, canonical order
         expected = {"Fe2 O3": 2, "Fe4 O6": 1, "Fe1 O1": 1}
     assert dict(zip(df_out[label_col], df_out["count"], strict=True)) == expected

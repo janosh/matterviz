@@ -5,11 +5,15 @@ zone, Fermi surface, XRD, RDF and LOBSTER COHP.
 from __future__ import annotations
 
 import gzip
+import json
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+import pandas as pd
 import pytest
 import traitlets as tl
+from pymatgen.analysis.diffraction.core import DiffractionPattern
+from pymatgen.io.vasp import Vasprun
 
 import matterviz as mv
 from matterviz.widgets._normalize import structure_to_dict
@@ -22,7 +26,7 @@ from matterviz.widgets.rdf_plot import RdfPlotWidget
 from matterviz.widgets.structure_diff import StructureDiffWidget
 from matterviz.widgets.wulff_shape import WulffShapeWidget
 from matterviz.widgets.xrd import XrdWidget
-from tests.conftest import cubic_structure
+from tests.conftest import TEST_FILES, cubic_structure
 from tests.widgets.conftest import SI_STRUCT
 
 
@@ -58,12 +62,19 @@ def test_dos_sigma_in_data_unit(
         (StructureDiffWidget, "reference"),
         (StructureDiffWidget, "target"),
         (WulffShapeWidget, "structure"),
+        (XrdWidget, "structures"),
     ],
 )
-def test_widgets_accept_structure(widget_cls: type, trait: str) -> None:
-    """Structure traits sync a structure dict as is."""
+def test_widgets_accept_structure(
+    widget_cls: type, trait: str, pmg_structures: tuple[Any, Any]
+) -> None:
+    """Structure traits sync a structure dict as is, pymatgen's as its as_dict()."""
     synced = getattr(widget_cls(**{trait: SI_STRUCT}), trait)
     assert synced == SI_STRUCT
+    pmg_struct = pmg_structures[1]
+    synced = getattr(widget_cls(**{trait: pmg_struct}), trait)
+    # as JSON: pymatgen's as_dict() has pbc as a tuple
+    assert synced == json.loads(json.dumps(pmg_struct.as_dict()))
 
 
 H2_MOLECULE = {
@@ -76,6 +87,7 @@ H2_MOLECULE = {
 
 
 EMPTY_STRUCT = {**SI_STRUCT, "sites": []}
+XRD_SCAN = {"x": [5], "y": [1]}  # a measured scan: no hkls
 
 
 @pytest.mark.parametrize("kind", ["dict", "pymatgen", "ase"])
@@ -144,6 +156,58 @@ def test_rdf_plot_structures(
             {"patterns": "abc"},
             r"'patterns' trait of a RdfPlotWidget .* a list, not the str 'abc'",
         ),
+        # molecules have no reciprocal lattice
+        (
+            XrdWidget,
+            {"structures": {"H2": H2_MOLECULE}},
+            r"XRD needs structures periodic along a, b and c, got \['H2'\]",
+        ),
+        (XrdWidget, {"radiation": "gamma"}, "'radiation' trait"),
+        # MatterViz can't diffract with them
+        (XrdWidget, {"wavelength": -1.0}, "positive number of Å, got -1.0"),
+        (XrdWidget, {"wavelength": 0}, "positive number of Å, got 0"),
+        (XrdWidget, {"wavelength": float("inf")}, "non-finite float value: inf"),
+        (XrdWidget, {"patterns": "invalid"}, "Unsupported type for XRD pattern"),
+        (XrdWidget, {"patterns": {}}, "patterns mapping must not be empty"),
+        (
+            XrdWidget,
+            {"patterns": pd.Series([], dtype=object)},
+            "patterns mapping must not be empty",
+        ),
+        # labels colliding as strings raise instead of dropping a pattern
+        (
+            XrdWidget,
+            {"patterns": {1: XRD_SCAN, "1": XRD_SCAN}},
+            r"labels must be unique as strings, got \[1, '1'\]",
+        ),
+        (
+            XrdWidget,
+            {"patterns": pd.Series([XRD_SCAN] * 2, index=["a", "a"])},
+            r"labels must be unique as strings, got \['a', 'a'\]",
+        ),
+        # MatterViz scales patterns to their shared maximum intensity
+        *[
+            (XrdWidget, {"patterns": patterns}, "At least one XRD intensity must be")
+            for patterns in (
+                {"x": [], "y": []},
+                {"x": [10], "y": [0]},
+                {"a": {"x": [10], "y": [0]}, "b": {"x": [], "y": []}},
+            )
+        ],
+        *[
+            (XrdWidget, {"patterns": {"x": [10], "y": [val]}}, match)
+            for val, match in [
+                (-1, "XRD intensities must be numbers >= 0$"),
+                (None, "XRD intensities must be numbers >= 0$"),
+                (np.nan, "non-finite"),
+                (np.inf, "non-finite"),
+            ]
+        ],
+        (
+            XrdWidget,
+            {"patterns": {"ok": XRD_SCAN, "bad": {"x": [10], "y": [-1]}}},
+            r"XRD intensities must be numbers >= 0 \(patterns \['bad'\]\)",
+        ),
     ],
 )
 def test_widgets_reject_invalid_data_sources(
@@ -154,29 +218,45 @@ def test_widgets_reject_invalid_data_sources(
         widget_cls(**kwargs)
 
 
-def test_xrd_widget_labeled_patterns() -> None:
-    """A {label: pattern} mapping normalizes each pattern, keeping label order."""
+def test_xrd_widget_patterns() -> None:
+    """One pattern syncs unlabeled, mappings and pd.Series of them by label."""
     hkls = [[{"hkl": (1, 0, 0), "multiplicity": 6}]] * 2
     computed = {"x": [10, 20], "y": [100, 50], "d_hkls": [2, 1], "hkls": hkls}
-    widget = XrdWidget(patterns={"computed": computed, "scan": {"x": [5], "y": [1]}})
+    arrays = [np.array(computed[key]) for key in ("x", "y", "d_hkls")]
+    pmg_pattern = DiffractionPattern(arrays[0], arrays[1], hkls, arrays[2])
+    widget = XrdWidget({"computed": computed, "scan": XRD_SCAN}, wavelength="MoKa1")
+    assert (widget.wavelength, widget.radiation, widget.structures) == (
+        "MoKa1",
+        None,
+        None,
+    )
     assert list(widget.patterns) == ["computed", "scan"]
     first_hkls = widget.patterns["computed"]["hkls"][0]
     assert first_hkls == [{"hkl": [1, 0, 0], "multiplicity": 6}]
     assert widget.patterns["scan"] == {"x": [5], "y": [1], "kind": "profile"}
-    with pytest.raises(tl.TraitError, match="patterns mapping must not be empty"):
-        XrdWidget(patterns={})
-    # labels sync as strings (JSON object keys)
-    assert list(XrdWidget(patterns={1: {"x": [5], "y": [1]}}).patterns) == ["1"]
+    # pymatgen DiffractionPatterns sync like their dicts, alone or labeled
+    assert XrdWidget(pmg_pattern).patterns == widget.patterns["computed"]
+    assert XrdWidget({"computed": pmg_pattern, "scan": XRD_SCAN}).patterns == (
+        widget.patterns
+    )
+    # one pattern of pandas Series
+    single = XrdWidget({key: pd.Series(computed[key]) for key in "xy"})
+    assert single.patterns == {"x": [10, 20], "y": [100, 50], "kind": "profile"}
+    # labels sync as strings (JSON object keys); an all-zero pattern may sit beside
+    # a positive one
+    zero = {"x": [10], "y": [0]}
+    series = XrdWidget(pd.Series([XRD_SCAN, zero], index=[3, "zero"]))
+    assert series.patterns == {
+        "3": {**XRD_SCAN, "kind": "profile"},
+        "zero": {**zero, "kind": "profile"},
+    }
+    # labels named x and y hold patterns
+    assert list(XrdWidget({"x": computed, "y": XRD_SCAN}).patterns) == ["x", "y"]
 
 
 @pytest.mark.parametrize("labeled", [False, True])
 def test_pymatgen_vasprun_objects(labeled: bool) -> None:
     """Vasprun band structures and DOS sync as as_dict() without projections."""
-    pytest.importorskip("pymatgen")
-    from pymatgen.io.vasp import Vasprun
-
-    from matterviz.data import TEST_FILES
-
     path = f"{TEST_FILES}/vasprun/MgO.vasprun.xml.xz"
     vasprun = Vasprun(path, parse_projected_eigen=False)
     band_struct, complete_dos = vasprun.get_band_structure(), vasprun.complete_dos

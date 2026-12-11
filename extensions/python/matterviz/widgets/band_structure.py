@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import _to_dict
-from matterviz.widgets._schema_traits import BandStructureTraits
 from matterviz.widgets._traits import normalized_trait
-from matterviz.widgets.base import MatterVizWidget
 
 
-class BandStructureWidget(BandStructureTraits, MatterVizWidget):
+class BandStructureWidget(schema.BandStructureWidget):
     """MatterViz widget for visualizing electronic and phonon band structures.
 
     Accepts pymatgen BandStructure, BandStructureSymmLine and
@@ -28,5 +27,3 @@ class BandStructureWidget(BandStructureTraits, MatterVizWidget):
     """
 
     band_structs = normalized_trait(lambda value: _to_dict(value, "band structure"))
-
-    _positional_traits = ("band_structs",)

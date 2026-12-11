@@ -11,10 +11,9 @@ import numpy as np
 import pandas as pd
 
 from matterviz.interop import is_structure_like
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import materialize_iterator
-from matterviz.widgets._schema_traits import SpacegroupBarTraits
 from matterviz.widgets._traits import normalized_trait
-from matterviz.widgets.base import MatterVizWidget
 from matterviz.widgets.coordination_bar_plot import by_label, periodic_structures
 
 
@@ -159,7 +158,7 @@ def symmetry_cells(structures: Any) -> dict[str, Any] | None:
     return cells if struct_dicts is labeled else cells["structure"]
 
 
-class SpacegroupBarPlotWidget(SpacegroupBarTraits, MatterVizWidget):
+class SpacegroupBarPlotWidget(schema.SpacegroupBarWidget):
     """MatterViz widget for space group frequency bar plots.
 
     ``data`` takes space group numbers or Hermann-Mauguin symbols, or
@@ -176,9 +175,5 @@ class SpacegroupBarPlotWidget(SpacegroupBarTraits, MatterVizWidget):
         {'225': 2, '166': 1, '62': 3}
     """
 
-    _unread_base_traits = frozenset({"show_controls"})
-
     data = normalized_trait(spacegroup_counts)  # into {"<spelling>": count}
     structures = normalized_trait(symmetry_cells)
-
-    _positional_traits = ("data",)

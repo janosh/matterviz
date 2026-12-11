@@ -151,18 +151,6 @@ def plot_series_envelope(
     return {"format": BINARY_FORMAT, "kind": "plot-series", "arrays": arrays, **fields}
 
 
-def series_column(series_item: Mapping[str, Any], key: str) -> Any:
-    """A plot series' ``key`` column: a read-only float array decoded from a binary
-    plot-series envelope, else the JSON value (None if absent).
-    """
-    arrays = series_item.get("arrays") or {}
-    if is_binary_envelope(series_item, "plot-series") and key in arrays:
-        arr = arrays[key]
-        dtype = np.dtype(arr["dtype"]).newbyteorder("<")
-        return np.frombuffer(arr["data"], dtype=dtype)
-    return series_item.get(key)
-
-
 def volume_envelope(values: Any, **fields: Any) -> dict[str, Any]:
     """Volume envelope for a finite [nx, ny, nz] grid (C order, z fastest).
 

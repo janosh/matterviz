@@ -13,20 +13,21 @@ import numpy as np
 import pandas as pd
 import pytest
 import traitlets as tl
+from pymatgen.analysis.diffraction.core import DiffractionPattern
+from pymatgen.analysis.phase_diagram import PDEntry, PhaseDiagram
+from pymatgen.core import IStructure
+from pymatgen.phonon.bandstructure import PhononBandStructureSymmLine
+from pymatgen.phonon.dos import PhononDos
 
 import matterviz as mv
 from matterviz.data import load_nacl_phonons
 from matterviz.interop import make_structure, structure_dict
-from matterviz.widgets import _traits, base
+from matterviz.widgets import EosPlotWidget, PhaseDiagramWidget, _traits, base
 from matterviz.widgets._normalize import normalize_plot_json, structure_to_dict
 from matterviz.widgets.band_structure import BandStructureWidget
 from matterviz.widgets.bands_and_dos import BandsAndDosWidget
 from matterviz.widgets.bar_plot import BarPlotWidget
-from matterviz.widgets.base import (
-    MATTERVIZ_ANYWIDGET_VERSION,
-    MatterVizWidget,
-    from_json,
-)
+from matterviz.widgets.base import MatterVizWidget, from_json
 from matterviz.widgets.box_plot import BoxPlotWidget
 from matterviz.widgets.brillouin_zone import BrillouinZoneWidget
 from matterviz.widgets.chem_pot_diagram import ChemPotDiagramWidget
@@ -39,7 +40,6 @@ from matterviz.widgets.fermi_surface import FermiSurfaceWidget
 from matterviz.widgets.heatmap_matrix import HeatmapMatrixWidget
 from matterviz.widgets.histogram import HistogramWidget
 from matterviz.widgets.periodic_table import PeriodicTableWidget
-from matterviz.widgets.phase_diagram import PhaseDiagramWidget
 from matterviz.widgets.pourbaix_diagram import PourbaixDiagramWidget
 from matterviz.widgets.rdf_plot import RdfPlotWidget
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
@@ -57,11 +57,6 @@ from tests.widgets.test_browser_render import WIDGET_CASES
 
 
 FE = make_structure(np.eye(3) * 3, ["Fe"], [[0, 0, 0]])
-
-
-def _pmg(module: str) -> Any:
-    """``pymatgen.<module>``, skipping the test without pymatgen."""
-    return pytest.importorskip(f"pymatgen.{module}")
 
 
 @pytest.mark.parametrize(
@@ -183,7 +178,7 @@ def test_widget_notebook_integration() -> None:
     assert tuple(getattr(widget, name) for name in names) == model_view
     # the frontend loads remote bundles by URL, local builds as text
     esm = widget._resolve_esm()
-    pinned_esm = base._esm_source(MATTERVIZ_ANYWIDGET_VERSION)
+    pinned_esm = f"{base._bundle_dir()}/split/matterviz.js"
     assert widget._esm in (esm, pinned_esm)
     assert len(esm) > 1000
     assert "export default" in esm or " as default" in esm
@@ -198,6 +193,7 @@ def test_widget_notebook_integration() -> None:
         (PeriodicTableWidget, "color_scale", None),  # component default (viridis)
         (PeriodicTableWidget, "color_bar", {}),  # shown by default
         (HeatmapMatrixWidget, "color_bar", {}),  # shown by default
+        (ScatterPlotWidget, "size_legend", {}),  # shown when marker sizes vary
         (HeatmapMatrixWidget, "values", None),  # None, not an empty list
         (HeatmapMatrixWidget, "x_items", []),
         (HeatmapMatrixWidget, "tile_size", None),  # sized to fill the width
@@ -508,7 +504,6 @@ _BONDING_STRATEGY_CASES = [  # accepted names are pinned by test_js_prop_parity
         (StructureWidget, "show_controls", "ALWAYS", "always"),
         (StructureWidget, "show_controls", "sometimes", tl.TraitError),
         (StructureWidget, "show_controls", {"mode": "sometimes"}, tl.TraitError),
-        (StructureWidget, "show_controls", {"hidden": "export"}, tl.TraitError),
         # color_scale takes a d3 interpolator name, which the renderer resolves
         *[
             (cls, "color_scale", *case)
@@ -522,7 +517,6 @@ _BONDING_STRATEGY_CASES = [  # accepted names are pinned by test_js_prop_parity
         (ScatterPlotWidget, "size_legend", None, None),  # hides the legend
         (ScatterPlotWidget, "density_contours", True, True),
         (TrajectoryWidget, "data_inspector_open", np.True_, True),
-        (ChemPotDiagramWidget, "width", 0, tl.TraitError),
     ],
 )
 def test_matterviz_name_enums(
@@ -587,18 +581,16 @@ def _widget_subclasses(cls: type = MatterVizWidget) -> list[type]:
             for cls in sorted(set(_widget_subclasses()), key=lambda cls: cls.__name__)
         ),
         pytest.param(
-            lambda **kw: mv.ptable_hists({"Fe": [1.0]}, **kw), id="ptable_hists"
-        ),
-        pytest.param(
             lambda **kw: mv.density_scatter([1.0, 2.0], [1.0, 2.0], **kw),
             id="density_scatter",
         ),
     ],
 )
-@pytest.mark.parametrize("option", ["bogus", "log"])
+@pytest.mark.parametrize("option", ["bogus", "log", "tooltip", "_model_name"])
 def test_unknown_kwargs_raise(make_widget: Any, option: str) -> None:
-    """Typos, unsupported options and ipywidgets internals (log) raise instead of
-    being dropped or misread.
+    """Typos, unsupported options and inherited ipywidgets traits (log, an ignored
+    tooltip, a _model_name that breaks rendering) raise instead of being dropped or
+    misread.
     """
     with pytest.raises(TypeError, match=rf"Unknown \w+ options: \['{option}'\]"):
         make_widget(**{option: 1})
@@ -607,6 +599,8 @@ def test_unknown_kwargs_raise(make_widget: Any, option: str) -> None:
 def test_positional_traits() -> None:
     """Constructors take their _positional_traits in order, each once."""
     assert BrillouinZoneWidget(None, {"vertices": []}).bz_data == {"vertices": []}
+    # a class generated whole from the bundle schema, data keys in its order
+    assert EosPlotWidget([36, 40], [-8.1, -8.4]).energies == [-8.1, -8.4]
     with pytest.raises(
         TypeError, match=r"Xrd\w+ takes positional \('patterns',\), got 2"
     ):
@@ -614,8 +608,7 @@ def test_positional_traits() -> None:
     with pytest.raises(TypeError, match=r"got \['doses'\] positionally and as keyword"):
         DosWidget(None, doses=None)
     assert str(inspect.signature(BandsAndDosWidget)) == (
-        "(band_structs=None, doses=None, structure=None, *, version_override=None, "
-        "**kwargs)"
+        "(band_structs=None, doses=None, structure=None, **kwargs)"
     )
     with pytest.raises(TypeError, match=r"_positional_traits \('nope',\) must be"):
         type("Bad", (MatterVizWidget,), {"_positional_traits": ("nope",)})
@@ -645,16 +638,12 @@ def test_from_json_rejects_unknown_widget_type() -> None:
 @pytest.mark.parametrize(
     ("widget_cls", "trait", "make_value"),
     [
-        (StructureWidget, "structure", lambda: _pmg("core").IStructure.from_dict(FE)),
-        (
-            DosWidget,
-            "doses",
-            lambda: _pmg("phonon.dos").PhononDos([0, 1, 2], [0, 1, 0]),
-        ),
+        (StructureWidget, "structure", lambda: IStructure.from_dict(FE)),
+        (DosWidget, "doses", lambda: PhononDos([0, 1, 2], [0, 1, 0])),
         (
             BandStructureWidget,
             "band_structs",
-            lambda: _pmg("phonon.bandstructure").PhononBandStructureSymmLine.from_dict(
+            lambda: PhononBandStructureSymmLine.from_dict(
                 # pymatgen's from_dict needs the eigendisplacements key
                 load_nacl_phonons()["bands"]
                 | {"eigendisplacements": {"real": [], "imag": []}}
@@ -664,17 +653,15 @@ def test_from_json_rejects_unknown_widget_type() -> None:
             XrdWidget,
             "patterns",
             lambda: {
-                "a": _pmg("analysis.diffraction.core").DiffractionPattern(
-                    [10], [100], [[{"hkl": (1, 0, 0)}]], [2.0]
-                )
+                "a": DiffractionPattern([10], [100], [[{"hkl": (1, 0, 0)}]], [2.0])
             },
         ),
         (
             ConvexHullWidget,
             "entries",
-            lambda: _pmg("analysis.phase_diagram").PhaseDiagram(
+            lambda: PhaseDiagram(
                 [
-                    _pmg("analysis.phase_diagram").PDEntry(formula, energy)
+                    PDEntry(formula, energy)
                     for formula, energy in (("Li", -1.9), ("O", -4.2), ("Li2O", -14.3))
                 ]
             ),
@@ -685,7 +672,6 @@ def test_widgets_normalize_assigned_objects(
     widget_cls: type[MatterVizWidget], trait: str, make_value: Any
 ) -> None:
     """Pymatgen objects assigned after construction convert like constructor input."""
-    pytest.importorskip("pymatgen")
     widget = widget_cls()
     setattr(widget, trait, make_value())
 
@@ -798,11 +784,7 @@ def test_config_traits_normalize_on_assignment(
     for name in widget.public_trait_names():
         trait = widget.traits()[name]
         sub_traits = getattr(trait, "trait_types", [trait])
-        if (
-            name in widget._raw_json_traits
-            or name in widget._unread_base_traits
-            or trait.read_only
-        ):
+        if name in widget._raw_json_traits or trait.read_only:
             continue  # validators convert them (e.g. series to binary) or reject
         if name in valid_values and any(isinstance(sub, tl.Dict) for sub in sub_traits):
             value, expected = valid_values[name]
@@ -945,43 +927,6 @@ def test_scalar_traits_take_numpy_reject_non_finite(
         # None skipped the validator outside batches, then broke isosurface checks
         (StructureWidget, "volumetric_data", None, "list of volumes or a {prefix"),
         (TreemapWidget, "zoom_root_id", True, "string or number, got True"),
-        # index traits must address an item of the data
-        (
-            lambda: TrajectoryWidget([SI_STRUCT] * 2),
-            "current_step_idx",
-            2,
-            r"current_step_idx=2 is out of range for 2 frames \(valid: 0 to 1\)",
-        ),
-        (
-            lambda: HistogramWidget([{"values": [1]}]),
-            "selected_series_idx",
-            1,
-            r"selected_series_idx=1 is out of range for 1 series \(valid: 0 to 0\)",
-        ),
-        (
-            lambda: StructureWidget(SI_STRUCT),
-            "selected_sites",
-            [0, 1],
-            r"selected_sites\[1\]=1 is out of range for 1 sites",
-        ),
-        (
-            lambda: ScatterPlotWidget([{"x": [1, 2], "y": [3, 4]}]),
-            "selected_point",
-            {"series_idx": 0, "point_idx": 2},
-            r"selected_point.point_idx=2 is out of range for 2 points",
-        ),
-        (
-            lambda: ScatterPlotWidget([{"x": [1, 2], "y": [3, 4]}]),
-            "selected_point",
-            {"series_idx": 1, "point_idx": 0},
-            r"selected_point.series_idx=1 is out of range for 1 series",
-        ),
-        (
-            ScatterPlotWidget,
-            "selected_point",
-            {"point_idx": 0},
-            "selected_point needs int series_idx and point_idx",
-        ),
     ],
 )
 def test_invalid_batched_assignment_rolls_back(

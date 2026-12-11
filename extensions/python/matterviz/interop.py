@@ -73,15 +73,18 @@ def _sites_dict(
     cart_coords: np.ndarray,
     lattice: np.ndarray | None,
     site_props: Mapping[str, np.ndarray],
+    species: list[list[dict[str, Any]]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Fully occupied site dicts, with fractional coordinates given a lattice."""
+    """Site dicts, with fractional coordinates given a lattice: fully occupied by
+    their symbol unless ``species`` lists each site's elements and occupancies.
+    """
     frac_coords = (
         np.linalg.solve(lattice.T, cart_coords.T).T if lattice is not None else None
     )
     sites = []
     for idx, symbol in enumerate(symbols):
         site: dict[str, Any] = {
-            "species": [{"element": symbol, "occu": 1}],
+            "species": species[idx] if species else [{"element": symbol, "occu": 1}],
             "xyz": cart_coords[idx].tolist(),
             "label": symbol,
             "properties": {key: val[idx].tolist() for key, val in site_props.items()},
@@ -131,19 +134,34 @@ def _ase_dict(atoms: Any) -> dict[str, Any]:
 
         site_props["velocity"] = site_props["velocity"] * fs
     positions = np.asarray(atoms.positions, dtype=float)
+    # ASE's CIF reader keeps partial occupancies beside the atoms, which hold only each
+    # site's main element: {kind: {element: occupancy}} and each atom's kind
+    info = dict(atoms.info)
+    kinds = atoms.arrays.get("spacegroup_kinds")
+    species = None
+    if kinds is not None and "occupancy" in info:
+        occupancies = info.pop("occupancy")
+        species = [
+            [
+                {"element": elem, "occu": occu}
+                for elem, occu in occupancies[str(kind)].items()
+            ]
+            for kind in kinds
+        ]
     out: dict[str, Any] = {
         "sites": _sites_dict(
             list(atoms.get_chemical_symbols()),
             positions,
             cell if has_cell else None,
             site_props,
+            species,
         ),
         # ASE's CIF reader and spacegroup.crystal store a Spacegroup object
         "properties": {
             key: val.no
             if has_class(val, "ase.spacegroup.spacegroup.Spacegroup")
             else val
-            for key, val in atoms.info.items()
+            for key, val in info.items()
         },
     }
     if has_cell:

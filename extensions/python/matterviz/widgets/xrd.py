@@ -6,11 +6,14 @@ import functools
 from collections.abc import Mapping
 from typing import Any
 
+import numpy as np
+import pandas as pd
+
 from matterviz.interop import has_class
+from matterviz.utils import str_labels
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import normalize_xrd_pattern
-from matterviz.widgets._schema_traits import XrdTraits
 from matterviz.widgets._traits import normalized_trait, validator
-from matterviz.widgets.base import MatterVizWidget
 from matterviz.widgets.coordination_bar_plot import periodic_structures
 
 
@@ -18,27 +21,43 @@ _DIFFRACTION_PATTERN = "pymatgen.analysis.diffraction.core.DiffractionPattern"
 
 
 def _normalize_patterns(patterns: Any) -> dict[str, Any] | None:
-    """Pattern dict of one pattern, or ``{label: pattern dict}`` of a mapping of
-    pattern dicts or pymatgen DiffractionPatterns (a dict of arrays is one pattern).
+    """Pattern dict of one pattern, or ``{label: pattern dict}`` of a mapping or
+    pd.Series of pattern dicts or pymatgen DiffractionPatterns (a dict of arrays is
+    one pattern).
 
     Raises:
-        ValueError: If a labeled mapping is empty.
+        ValueError: If a labeled mapping is empty, labels collide as strings, an
+            intensity is negative or no number, or no intensity is positive (MatterViz
+            scales patterns to their shared maximum).
     """
-    is_labeled = isinstance(patterns, Mapping) and all(
-        isinstance(val, Mapping) or has_class(val, _DIFFRACTION_PATTERN)
-        for val in patterns.values()
-    )
-    if is_labeled and not patterns:
+    if patterns is None:
+        return None
+    by_label = None
+    if isinstance(patterns, Mapping | pd.Series):
+        by_label = str_labels(patterns)
+    if by_label == {}:
         raise ValueError("XrdWidget patterns mapping must not be empty")
-    if is_labeled:
-        return {
-            str(label): normalize_xrd_pattern(pattern)
-            for label, pattern in patterns.items()
-        }
-    return normalize_xrd_pattern(patterns)
+    is_labeled = by_label is not None and all(
+        isinstance(val, Mapping) or has_class(val, _DIFFRACTION_PATTERN)
+        for val in by_label.values()
+    )
+    if not is_labeled:
+        by_label = {"": patterns}
+    normalized = {label: normalize_xrd_pattern(pat) for label, pat in by_label.items()}
+    intensities = {
+        label: np.asarray(pattern["y"], dtype=float)
+        for label, pattern in normalized.items()
+        if pattern is not None
+    }
+    if bad := [label for label, vals in intensities.items() if not (vals >= 0).all()]:
+        where = f" (patterns {bad})" if is_labeled else ""
+        raise ValueError(f"XRD intensities must be numbers >= 0{where}")
+    if not any((vals > 0).any() for vals in intensities.values()):
+        raise ValueError("At least one XRD intensity must be positive")
+    return normalized if is_labeled else normalized[""]
 
 
-class XrdWidget(XrdTraits, MatterVizWidget):
+class XrdWidget(schema.XrdWidget):
     """MatterViz widget for visualizing X-ray diffraction patterns.
 
     ``patterns`` takes a pymatgen DiffractionPattern or a dict with keys x
@@ -75,8 +94,6 @@ class XrdWidget(XrdTraits, MatterVizWidget):
     structures = normalized_trait(
         functools.partial(periodic_structures, need="XRD needs")
     )
-
-    _positional_traits = ("patterns",)
 
     @validator("wavelength")
     def _check_wavelength(self, proposal: dict[str, Any]) -> Any:

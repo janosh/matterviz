@@ -9,9 +9,8 @@ import os
 import re
 from typing import Any
 
-from matterviz.widgets._schema_traits import CohpTraits
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._traits import normalized_trait
-from matterviz.widgets.base import MatterVizWidget
 
 
 # LOBSTER output the frontend reads: COHPCAR/COOPCAR/COBICAR.lobster, their I*LIST,
@@ -47,7 +46,7 @@ def _lobster_files(value: Any) -> dict[str, str] | None:
     return files
 
 
-class CohpWidget(CohpTraits, MatterVizWidget):
+class CohpWidget(schema.CohpWidget):
     """MatterViz widget for LOBSTER bonding analysis: COHP, COOP or COBI curves per
     atom pair (and orbital pair), with DOSCAR.lobster's total DOS beside them.
 
@@ -75,5 +74,3 @@ class CohpWidget(CohpTraits, MatterVizWidget):
     """
 
     lobster_files = normalized_trait(_lobster_files)
-
-    _positional_traits = ("lobster_files",)

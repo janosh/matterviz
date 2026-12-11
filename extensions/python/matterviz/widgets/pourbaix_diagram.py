@@ -6,13 +6,12 @@ import functools
 
 import traitlets as tl
 
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import normalize_plot_json
-from matterviz.widgets._schema_traits import PourbaixDiagramTraits
 from matterviz.widgets._traits import normalized_trait
-from matterviz.widgets.base import MatterVizWidget
 
 
-class PourbaixDiagramWidget(PourbaixDiagramTraits, MatterVizWidget):
+class PourbaixDiagramWidget(schema.PourbaixDiagramWidget):
     """MatterViz widget for Pourbaix (potential-pH) diagrams of one or two metals.
 
     ``entries`` takes MatterViz entries (``{"formula": "Zn^2+", "energy": -1.52}``,
@@ -49,5 +48,3 @@ class PourbaixDiagramWidget(PourbaixDiagramTraits, MatterVizWidget):
         functools.partial(normalize_plot_json, label="PourbaixDiagram.entries"),
         tl.Union([tl.Dict(), tl.List()]),
     )
-
-    _positional_traits = ("entries",)

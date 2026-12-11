@@ -1,364 +1,243 @@
-"""Tests for widget asset loading functionality."""
+"""Tests for MatterVizWidget bundle loading, display and batch export."""
 
 from __future__ import annotations
 
 import base64
 import io
+import json
 import os
-import urllib.request
+import re
 from typing import TYPE_CHECKING, Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from urllib.error import URLError
 
+import ipywidgets
 import pytest
 
 import matterviz as mv
 from matterviz.widgets import base as widget_base
-from matterviz.widgets.base import MatterVizWidget, _read_asset_source, configure_assets
+from matterviz.widgets.base import MatterVizWidget, fetch_widget_asset
 
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
     from pathlib import Path
 
-DOTTED_PATH = "matterviz.widgets.base"
+ENV_VAR = "MATTERVIZ_ANYWIDGET_DIR"
+MAIN_URL = "https://matterviz.janosh.dev/anywidget"
+NPM_URL = "https://cdn.jsdelivr.net/npm/matterviz-anywidget"
+MIRROR_URL = "https://mirror.example/build"
 
 
-def _fake_urlopen(url: str, *args: Any, **kwargs: Any) -> io.BytesIO:  # ruff: ignore[unused-function-argument]
-    """Return a readable context-manager response simulating ``urlopen``."""
-    return io.BytesIO(b"downloaded content")
+@pytest.fixture(autouse=True)
+def urlopen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Mock:
+    """Isolate bundle loading: no bundle dir override or checkout build, empty
+    in-process cache, disk cache in tmp_path/cache, and downloads answered by this
+    mock with the URL.
+    """
+    monkeypatch.delenv(ENV_VAR, raising=False)
+    monkeypatch.setattr(widget_base, "_CHECKOUT_BUILD", f"{tmp_path}/no-checkout")
+    monkeypatch.setattr(widget_base, "_asset_texts", {})
+    monkeypatch.setattr(widget_base, "_CACHE_ROOT", f"{tmp_path}/cache")
+    mock = Mock(side_effect=lambda url, **_: io.BytesIO(f"// {url}".encode()))
+    monkeypatch.setattr(widget_base.urllib.request, "urlopen", mock)
+    return mock
 
 
-@pytest.fixture
-def _clean_asset_cache(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
-    """Save and restore class-level asset state around a test."""
-    monkeypatch.delenv("MATTERVIZ_ANYWIDGET_DIR", raising=False)
-    saved_cache = MatterVizWidget._asset_cache.copy()
-    saved_configured = MatterVizWidget._configured
-    MatterVizWidget._asset_cache.clear()
-    yield
-    MatterVizWidget._asset_cache = saved_cache
-    MatterVizWidget._configured = saved_configured
+def _cache_files(tmp_path: Path) -> list[str]:
+    """Files in the fixture's disk cache, relative to its root."""
+    root = tmp_path / "cache"
+    return sorted(
+        str(path.relative_to(root)) for path in root.rglob("*") if path.is_file()
+    )
 
 
-# === clear_widget_cache ===
+# === bundle selection ===
 
 
-def test_clear_widget_cache(tmp_path: Path) -> None:
-    """Clearing removes one version's or the whole cache; a missing one is a no-op."""
-    base_dir = tmp_path / "matterviz-anywidget"
-    for ver in ("1.2.3", "2.0.0"):
-        (base_dir / ver).mkdir(parents=True)
-        (base_dir / ver / "test.txt").write_text("test")
-
-    with patch(f"{DOTTED_PATH}.os.path.expanduser", return_value=str(tmp_path)):
-        widget_base.clear_widget_cache("1.2.3")
-        assert [path.name for path in base_dir.iterdir()] == ["2.0.0"]
-        for _ in range(2):  # the second call finds no cache
-            widget_base.clear_widget_cache()
-            assert not tmp_path.exists()
-
-
-# === pinned version ===
+def test_version_stamp_line() -> None:
+    """The source has the one line publish.yml's sed stamps the release version on."""
+    with open(widget_base.__file__, encoding="utf-8") as file:
+        assert file.read().count('\nMATTERVIZ_ANYWIDGET_VERSION = "main"\n') == 1
 
 
 @pytest.mark.parametrize(
-    ("version", "expected_url"),
+    ("version", "env_dir", "checkout_build", "expected"),
     [
-        ("main", "https://matterviz.janosh.dev/anywidget/matterviz.js"),
-        (
-            "0.8.0",
-            "https://cdn.jsdelivr.net/npm/matterviz-anywidget@0.8.0/build/matterviz.js",
-        ),
+        ("main", None, False, MAIN_URL),
+        ("main", "", False, MAIN_URL),
+        # unreleased source in a checkout runs the bundle built from that checkout
+        ("main", None, True, "{checkout}"),
+        ("0.11.1", None, True, f"{NPM_URL}@0.11.1/build"),
+        ("1.2.3-rc.1", None, False, f"{NPM_URL}@1.2.3-rc.1/build"),
+        ("0.11.1", "/some/build/", True, "/some/build"),
+        ("main", "~/build", True, os.path.expanduser("~/build")),
+        ("main", f"{MIRROR_URL}/", True, MIRROR_URL),
     ],
 )
-def test_cdn_url(version: str, expected_url: str) -> None:
-    """Version "main" maps to the matterviz docs site, npm versions to jsDelivr."""
-    assert widget_base._cdn_url(version) == expected_url
-
-
-@pytest.mark.parametrize("version", ["main", "0.11.0", "1.2.3-rc.1"])
-def test_esm_source_split_remote_js(
-    version: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_bundle_dir(
+    version: str,
+    env_dir: str | None,
+    checkout_build: bool,
+    expected: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
 ) -> None:
-    """Remote JS is the split entry, a local build the single file."""
-    monkeypatch.delenv("MATTERVIZ_ANYWIDGET_DIR", raising=False)
-    split_url = widget_base._cdn_url(version, "split/matterviz.js")
-    assert widget_base._esm_source(version) == split_url
-    (tmp_path / "matterviz.js").write_text("/* js */")
-    monkeypatch.setenv("MATTERVIZ_ANYWIDGET_DIR", str(tmp_path))
-    assert widget_base._esm_source(version) == f"{tmp_path}/matterviz.js"
-    # a dev dir without the bundle (typo, unbuilt) fails instead of using the CDN
-    monkeypatch.setenv("MATTERVIZ_ANYWIDGET_DIR", str(tmp_path / "missing"))
-    with pytest.raises(FileNotFoundError, match="MATTERVIZ_ANYWIDGET_DIR has no"):
-        widget_base._esm_source(version)
-
-
-@pytest.mark.parametrize(
-    ("version", "match"),
-    [(ver, "too old") for ver in ("0.10.0", "0.9.0", "0.3.9-rc.1")]
-    + [(ver, "Invalid") for ver in ("v1.2.3", "not-a-version", "1.2", "1.2.x")],
-)
-@pytest.mark.usefixtures("cache_at_tmp")  # so fetch_widget_asset reaches the check
-def test_rejects_unsupported_versions(version: str, match: str) -> None:
-    """Pins older than the first bundle with every synced prop, or malformed ones,
-    raise everywhere.
+    """MATTERVIZ_ANYWIDGET_DIR (a dir or URL) beats a release's CDN dir and, for
+    unreleased source, the checkout's build, which beats main's deployed bundle.
     """
-    for call in (
-        widget_base._esm_source,
-        lambda ver: configure_assets(version=ver),
-        lambda ver: widget_base.MatterVizWidget(version_override=ver),
-        lambda ver: widget_base.fetch_widget_asset("matterviz.js", ver),
-    ):
-        with pytest.raises(ValueError, match=match):
-            call(version)
-
-
-def test_pinned_anywidget_version_resolves() -> None:
-    """The pinned bundle URL is fetchable (skips when offline or unpublished)."""
-    url = widget_base._cdn_url(widget_base.MATTERVIZ_ANYWIDGET_VERSION)
-    try:
-        with urllib.request.urlopen(url, timeout=10) as response:  # ruff: ignore[suspicious-url-open-usage]
-            status = response.status
-    except Exception as exc:  # ruff: ignore[blind-except]
-        pytest.skip(f"matterviz-anywidget bundle not reachable at {url}: {exc}")
-    assert status == 200
-
-
-# === fetch_widget_asset ===
-
-
-@pytest.fixture
-def cache_at_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Isolate fetch_widget_asset: no dev-dir override, cache rooted at tmp_path."""
-    monkeypatch.delenv("MATTERVIZ_ANYWIDGET_DIR", raising=False)
-    monkeypatch.setattr(widget_base.os.path, "expanduser", lambda _path: str(tmp_path))
-    return tmp_path
-
-
-def test_fetch_widget_asset_downloads_and_caches(cache_at_tmp: Path) -> None:
-    """Releases download once and cache; main always re-downloads, uncached."""
-    expected_url = (
-        "https://cdn.jsdelivr.net/npm/matterviz-anywidget@0.11.1/build/matterviz.js"
-    )
-    main_dir = cache_at_tmp / "matterviz-anywidget" / "main"
-    main_dir.mkdir(parents=True)
-    (main_dir / "matterviz.js").write_text("cached content")
-    with patch(
-        f"{DOTTED_PATH}.urllib.request.urlopen", side_effect=_fake_urlopen
-    ) as mock_dl:
-        for version in ("0.11.1", "0.11.1", "main"):
-            result = widget_base.fetch_widget_asset("matterviz.js", version)
-            assert result == "downloaded content"
-    assert [call.args[0] for call in mock_dl.call_args_list] == [
-        expected_url,
-        widget_base._cdn_url("main"),
-    ]
-    cached = cache_at_tmp / "matterviz-anywidget" / "0.11.1" / "matterviz.js"
-    assert cached.read_text() == "downloaded content"
-    # stale main file neither served nor overwritten
-    assert [path.name for path in main_dir.iterdir()] == ["matterviz.js"]
-    assert (main_dir / "matterviz.js").read_text() == "cached content"
-
-
-def test_fetch_widget_asset_download_error(cache_at_tmp: Path) -> None:  # ruff: ignore[unused-function-argument]
-    """Network failures raise FileNotFoundError naming the package and version."""
-    with (
-        patch(
-            f"{DOTTED_PATH}.urllib.request.urlopen",
-            side_effect=Exception("Network error"),
-        ),
-        pytest.raises(FileNotFoundError, match="for matterviz-anywidget@"),
-    ):
-        widget_base.fetch_widget_asset("matterviz.js")
-
-
-# === _read_asset_source ===
+    monkeypatch.setattr(widget_base, "MATTERVIZ_ANYWIDGET_VERSION", version)
+    monkeypatch.setattr(widget_base, "_CHECKOUT_BUILD", str(tmp_path))
+    if checkout_build:
+        (tmp_path / "matterviz.js").write_text("")
+    if env_dir is not None:
+        monkeypatch.setenv(ENV_VAR, env_dir)
+    assert widget_base._bundle_dir() == expected.format(checkout=tmp_path)
 
 
 @pytest.mark.parametrize(
-    ("prefix", "content"),
-    [("", "export default {}"), ("file://", ".widget { color: red; }")],
-    ids=["local_path", "file_uri"],
+    ("version", "env_dir", "bundle_dir"),
+    [
+        ("main", None, MAIN_URL),
+        ("0.11.1", None, f"{NPM_URL}@0.11.1/build"),
+        ("0.11.1", MIRROR_URL, MIRROR_URL),
+    ],
 )
-def test_read_asset_source_file(prefix: str, content: str, tmp_path: Path) -> None:
-    """Reads content from local file paths and file:// URIs."""
-    asset_file = tmp_path / "test.js"
-    asset_file.write_text(content)
-    assert _read_asset_source(f"{prefix}{asset_file}") == content
-
-
-def test_read_asset_source_missing_file() -> None:
-    """Raises FileNotFoundError for non-existent paths."""
-    with pytest.raises(FileNotFoundError, match="Asset file not found"):
-        _read_asset_source("/nonexistent/matterviz.js")
-
-
-def test_read_asset_source_http_url() -> None:
-    """Fetches content from an HTTP(S) URL with a timeout."""
-    url = "https://cdn.example.com/matterviz.js"
-    with patch(
-        f"{DOTTED_PATH}.urllib.request.urlopen", side_effect=_fake_urlopen
-    ) as dl:
-        assert _read_asset_source(url) == "downloaded content"
-    dl.assert_called_once_with(url, timeout=30)
-
-
-# === configure_assets ===
-
-
-@pytest.mark.usefixtures("_clean_asset_cache")
-def test_configure_assets_with_version() -> None:
-    """configure_assets(version=...) syncs that version's URLs, fetching nothing."""
-    with patch(f"{DOTTED_PATH}.fetch_widget_asset") as mock_fetch:
-        mock_fetch.side_effect = lambda name, ver: f"{name}@{ver}"
-        configure_assets(version="0.19.0")
-        widget = widget_base.MatterVizWidget()
-        html = widget.to_html(inline=False)
-        mock_fetch.assert_not_called()
-        esm_text = widget._resolve_esm()
-
-    cdn = f"{widget_base._ANYWIDGET_CDN}@0.19.0/build"
-    # the frontend imports the CDN bundle, headless renders get its text
-    assert widget._esm == f"{cdn}/split/matterviz.js"
-    assert esm_text == "matterviz.js@0.19.0"
-    assert f"{cdn}/split/matterviz.js" in html
-    assert f"@{widget_base.MATTERVIZ_ANYWIDGET_VERSION}/" not in html
-
-
-@pytest.mark.usefixtures("_clean_asset_cache")
-def test_configure_assets_from_source(tmp_path: Path) -> None:
-    """configure_assets(esm_src=...) applies to new widgets, which sync no CSS."""
-    esm_file = tmp_path / "custom.js"
-    esm_file.write_text("configured esm")
-    configure_assets(esm_src=str(esm_file))
-
-    widget = widget_base.MatterVizWidget(widget_type="test")
-    # a local file syncs as text: the browser can't load a local path
-    assert widget._esm == widget._resolve_esm() == "configured esm"
-    assert "_css" not in widget.get_state()
-
-
-@pytest.mark.usefixtures("_clean_asset_cache")
-def test_local_bundle_rebuild_loads_afresh(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_remote_bundle_syncs_as_url(
+    version: str,
+    env_dir: str | None,
+    bundle_dir: str,
+    urlopen: Mock,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """New widgets load a rebuilt local bundle, existing ones keep the text they
-    synced (the cache was keyed by version alone and served the old build).
+    """Remote bundles sync as the split entry's URL, fetching nothing until a
+    headless or inline export downloads the single file, once per process.
+    """
+    monkeypatch.setattr(widget_base, "MATTERVIZ_ANYWIDGET_VERSION", version)
+    if env_dir:
+        monkeypatch.setenv(ENV_VAR, env_dir)
+    widgets = [mv.chem_sys_hierarchy(["Fe-O"], kind="treemap") for _ in range(3)]
+    state = ipywidgets.Widget.get_manager_state(widgets=widgets)["state"]
+    split_url = f"{bundle_dir}/split/matterviz.js"
+    for widget in widgets:
+        model_state = state[widget.model_id]["state"]
+        assert model_state["_esm"] == split_url
+        assert "_css" not in model_state  # the bundle styles itself
+    html = widgets[0].to_html()
+    assert f"const esm_url = {json.dumps(split_url)};" in html
+    assert "<title>Treemap</title>" in html
+    urlopen.assert_not_called()
+
+    # widgets keep the bundle they synced whatever the env var is by then
+    monkeypatch.setenv(ENV_VAR, "https://other.example")
+    for widget in widgets:
+        assert "const esm_url = URL.createObjectURL" in widget.to_html(inline=True)
+        assert widget._resolve_esm() == f"// {bundle_dir}/matterviz.js"
+        assert widget._esm == split_url
+    urlopen.assert_called_once_with(f"{bundle_dir}/matterviz.js", timeout=30)
+
+
+def test_local_bundle_syncs_as_text(
+    tmp_path: Path, urlopen: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A local build syncs as text read once per modification: new widgets load a
+    rebuild, existing ones keep theirs, and a dir without the bundle raises.
     """
     bundle = tmp_path / "matterviz.js"
     bundle.write_text("/* build 1 */")
-    monkeypatch.setenv("MATTERVIZ_ANYWIDGET_DIR", str(tmp_path))
-    old_widget = widget_base.MatterVizWidget()
+    monkeypatch.setenv(ENV_VAR, f"{tmp_path}/")
+    old_widget = MatterVizWidget()
+    build_1 = fetch_widget_asset("matterviz.js")
+    assert old_widget._esm == build_1 == "/* build 1 */"
+    assert fetch_widget_asset("matterviz.js") is build_1  # not read again
+
     bundle.write_text("/* build 2 */")
     os.utime(bundle, ns=(0, bundle.stat().st_mtime_ns + 1))
-    assert widget_base.MatterVizWidget()._esm == "/* build 2 */"
-    assert old_widget._esm == old_widget._resolve_esm() == "/* build 1 */"
+    assert MatterVizWidget()._esm == "/* build 2 */"
+    # the rebuild replaced the cached text instead of piling up beside it
+    assert list(widget_base._asset_texts) == [f"{tmp_path}/matterviz.js"]
+
+    # an unbuilt or mistyped dir fails instead of loading the remote bundle
+    monkeypatch.setenv(ENV_VAR, f"{tmp_path}/missing")
+    missing = f"{ENV_VAR} has no matterviz.js: {tmp_path}/missing/matterviz.js"
+    with pytest.raises(FileNotFoundError, match=f"^{re.escape(missing)}$"):
+        MatterVizWidget()
+
+    monkeypatch.delenv(ENV_VAR)
+    assert old_widget.get_state("_esm") == {"_esm": "/* build 1 */"}
+    assert old_widget._resolve_esm() == "/* build 1 */"
+    # a local build has no URL a page could reference, so it is inlined
+    assert "const esm_url = URL.createObjectURL" in old_widget.to_html()
+    urlopen.assert_not_called()
 
 
-@pytest.mark.usefixtures("_clean_asset_cache")
-def test_local_bundle_survives_reconfiguration(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+# === fetch_widget_asset downloads ===
+
+
+def test_fetch_widget_asset_caches_downloads(
+    tmp_path: Path, urlopen: Mock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Existing widgets export and sync with the local bundle they loaded."""
-    from matterviz.widgets import TrajectoryWidget
+    """Every URL downloads once per process; only the stamped release (immutable
+    on npm) is also kept on disk, for later processes.
+    """
+    monkeypatch.setattr(widget_base, "MATTERVIZ_ANYWIDGET_VERSION", "0.11.1")
+    release_url = f"{NPM_URL}@0.11.1/build"
+    bundle_dirs = (release_url, MAIN_URL, f"{NPM_URL}@0.11.0/build", MIRROR_URL)
+    for bundle_dir in (None, *bundle_dirs):  # None is the stamped release
+        text = fetch_widget_asset("matterviz.js", bundle_dir)
+        assert text == f"// {bundle_dir or release_url}/matterviz.js"
+    urls = [call.args[0] for call in urlopen.call_args_list]
+    assert urls == [f"{bundle_dir}/matterviz.js" for bundle_dir in bundle_dirs]
+    cache_file = "matterviz-anywidget@0.11.1/build/matterviz.js"
+    assert _cache_files(tmp_path) == [cache_file]
 
-    (tmp_path / "matterviz.js").write_text("/* local js */")
-    monkeypatch.setenv("MATTERVIZ_ANYWIDGET_DIR", str(tmp_path))
-    widget = TrajectoryWidget()
-    configure_assets()
-    monkeypatch.delenv("MATTERVIZ_ANYWIDGET_DIR")
-    widget.current_step_idx = 1
-    html = widget.to_html()
-    assert "const esm_url = URL.createObjectURL" in html
-    assert widget.get_state("_esm") == {"_esm": "/* local js */"}
-
-
-@pytest.mark.usefixtures("_clean_asset_cache")
-def test_default_assets_sync_as_urls() -> None:
-    """Remote bundles sync as URLs and load their text on first render."""
-    import ipywidgets
-
-    import matterviz as mv
-
-    offline = FileNotFoundError("offline")
-    with patch(f"{DOTTED_PATH}.fetch_widget_asset", side_effect=offline) as fetch:
-        widgets = [mv.chem_sys_hierarchy(["Fe-O"], kind="treemap") for _ in range(3)]
-        state = ipywidgets.Widget.get_manager_state(widgets=widgets)["state"]
-    fetch.assert_not_called()
-    assert widgets[0].data[0]["children"][0]["label"] == "Fe-O"
-    esm_src = widget_base._esm_source(widget_base.MATTERVIZ_ANYWIDGET_VERSION)
-    for widget in widgets:
-        model_state = state[widget.model_id]["state"]
-        assert model_state["_esm"] == esm_src
-        assert "_css" not in model_state  # the bundle styles itself
-
-    stub_esm = "export default { render() {} }"
-    with patch(f"{DOTTED_PATH}.fetch_widget_asset", return_value=stub_esm) as fetch:
-        html = widgets[0].to_html(inline=True)
-    version = widget_base.MATTERVIZ_ANYWIDGET_VERSION
-    fetch.assert_called_once_with("matterviz.js", version)
-    assert "const esm_url = URL.createObjectURL" in html
-    assert widgets[0]._resolve_esm() == stub_esm
-    assert widgets[0]._esm == esm_src  # synced URL unchanged
+    # a new process reads the release from disk and downloads the others again
+    widget_base._asset_texts.clear()
+    (tmp_path / "cache" / cache_file).write_text("from disk")
+    assert fetch_widget_asset("matterviz.js") == "from disk"
+    assert fetch_widget_asset("matterviz.js", MAIN_URL) == f"// {urls[1]}"
+    assert [call.args[0] for call in urlopen.call_args_list] == [*urls, urls[1]]
+    assert _cache_files(tmp_path) == [cache_file]
 
 
-@pytest.mark.usefixtures("_clean_asset_cache")
-def test_configure_assets_reset() -> None:
-    """configure_assets() with no args resets to the default bundle."""
-    with patch(f"{DOTTED_PATH}.fetch_widget_asset", return_value="preset"):
-        configure_assets(version="1.0.0")
-        assert widget_base.MatterVizWidget()._resolve_esm() == "preset"
+def test_fetch_widget_asset_errors(
+    tmp_path: Path, urlopen: Mock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed download names the URL and its cause; a failed cache write raises
+    and leaves no partial file a later run would load.
+    """
+    monkeypatch.setattr(widget_base, "MATTERVIZ_ANYWIDGET_VERSION", "0.11.1")
+    url = f"{NPM_URL}@0.11.1/build/matterviz.js"
+    with (
+        patch.object(widget_base.os, "replace", side_effect=OSError("disk full")),
+        pytest.raises(OSError, match=r"^disk full$"),
+    ):
+        fetch_widget_asset("matterviz.js")
+    urlopen.assert_called_once_with(url, timeout=30)
 
-    configure_assets()
-
-    assert (MatterVizWidget._asset_cache, MatterVizWidget._configured) == ({}, None)
-    pinned_esm = widget_base._esm_source(widget_base.MATTERVIZ_ANYWIDGET_VERSION)
-    assert MatterVizWidget()._esm == pinned_esm
-
-
-def test_configure_assets_rejects_version_and_source() -> None:
-    """configure_assets takes a version or an ESM source, not both."""
-    with pytest.raises(ValueError, match="not both"):
-        configure_assets(version="1.0.0", esm_src="/f.js")
+    urlopen.side_effect = offline = URLError("offline")
+    message = re.escape(f"Could not load {url}. ")
+    with pytest.raises(FileNotFoundError, match=message) as exc_info:
+        fetch_widget_asset("matterviz.js")
+    assert exc_info.value.__cause__ is offline
+    assert (_cache_files(tmp_path), widget_base._asset_texts) == ([], {})
 
 
-# === MatterVizWidget.__init__ ===
-
-
-@pytest.mark.usefixtures("_clean_asset_cache")
-def test_lazy_matterviz_widget_version_override() -> None:
-    """Version overrides sync URLs and load text once per process."""
-    with patch(f"{DOTTED_PATH}.fetch_widget_asset", return_value="v2 content") as mock:
-        widget = widget_base.MatterVizWidget(version_override="2.0.0")
-        mock.assert_not_called()
-        for _ in range(2):
-            assert widget._resolve_esm() == "v2 content"
-            widget = widget_base.MatterVizWidget(version_override="2.0.0")
-
-    mock.assert_called_once_with("matterviz.js", "2.0.0")
-    assert widget._esm == widget_base._esm_source("2.0.0")
+# === MatterVizWidget methods ===
 
 
 @pytest.mark.parametrize("set_after_init", [False, True])
-@pytest.mark.usefixtures("_clean_asset_cache")
 def test_matterviz_widget_to_dict(set_after_init: bool) -> None:
     """to_dict exports exactly the public synced traits, set at or after init."""
-    values: dict[str, Any] = {
-        "widget_type": "xrd",
-        "style": "height: 300px",
-        "show_controls": False,
-    }
-    widget = widget_base.MatterVizWidget(**({} if set_after_init else values))
+    values: dict[str, Any] = {"style": "height: 300px", "show_controls": False}
+    widget = mv.widgets.XrdWidget(**({} if set_after_init else values))
     for key, value in values.items() if set_after_init else ():
         setattr(widget, key, value)
-    assert widget.to_dict() == values
-
-
-# === MatterVizWidget.show ===
+    unset = ("controls_open", "controls_pane_props", "controls_toggle_props")
+    unset += ("patterns", "radiation", "structures", "wavelength")
+    assert widget.to_dict() == dict.fromkeys(unset) | values | {"widget_type": "xrd"}
 
 
 @pytest.mark.parametrize("static_val", ["", None])
-@pytest.mark.usefixtures("_clean_asset_cache")
 def test_show_interactive(
     static_val: str | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -366,7 +245,7 @@ def test_show_interactive(
     monkeypatch.delenv("MATTERVIZ_STATIC", raising=False)
     if static_val is not None:
         monkeypatch.setenv("MATTERVIZ_STATIC", static_val)
-    widget = widget_base.MatterVizWidget()
+    widget = MatterVizWidget()
     with patch("IPython.display.display") as mock_display:
         widget.show()
 
@@ -374,14 +253,13 @@ def test_show_interactive(
 
 
 @pytest.mark.parametrize("static_val", ["1", "0"], ids=["val_1", "val_0"])
-@pytest.mark.usefixtures("_clean_asset_cache")
-def test_static_png_repr(static_val: str) -> None:
+def test_static_png_repr(static_val: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """Any non-empty MATTERVIZ_STATIC displays widgets as PNGs."""
     fake_png = b"\x89PNG fake image bytes"
-    with patch.dict(os.environ, {"MATTERVIZ_STATIC": static_val}, clear=False):
-        widget = widget_base.MatterVizWidget()
-        with patch.object(widget, "to_img", return_value=fake_png) as mock_to_img:
-            bundle = widget._repr_mimebundle_()
+    monkeypatch.setenv("MATTERVIZ_STATIC", static_val)
+    widget = MatterVizWidget()
+    with patch.object(widget, "to_img", return_value=fake_png) as mock_to_img:
+        bundle = widget._repr_mimebundle_()
 
     mock_to_img.assert_called_once_with(fmt="png")
     assert bundle == (
@@ -426,12 +304,17 @@ def test_export_widgets(fmt: str, ext: str, tmp_path: Any) -> None:
             )
         # macOS also folds full case mappings (ß as SS) and Unicode normalization
         # forms (precomposed é as e + combining acute), which used to pass the check
-        for name_pair in (("straße", "STRASSE"), ("café", "café")):
+        for name_pair in (("straße", "STRASSE"), ("café", "cafe\u0301")):
             with pytest.raises(ValueError, match="must differ in more than case"):
                 mv.export_widgets(dict.fromkeys(name_pair, widgets["a"]), out_dir)
     assert render.call_count == 1
     assert not os.path.isfile(f"{tmp_path}/escaped.png")
     assert paths == {name: f"{out_dir}/{name}.{ext}" for name in widgets}
+    with patch(
+        "matterviz.widgets._headless.render_widgets_headless",
+        side_effect=_widget_type_bytes,
+    ):  # a trailing slash on out_dir doubled the separator in the returned paths
+        assert mv.export_widgets(widgets, f"{out_dir}/", fmt=fmt) == paths  # ty: ignore[invalid-argument-type]
     for path, widget_type in zip(
         paths.values(), ("bar_plot", "structure"), strict=True
     ):

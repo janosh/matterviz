@@ -1,5 +1,5 @@
-"""matterviz imports and builds every widget with pymatgen, ASE, phonopy and monty
-blocked from import, so none of them creeps back in as a hard dependency.
+"""matterviz imports and builds every widget with its optional and test-only
+dependencies blocked from import, so none of them creeps in as a hard dependency.
 """
 
 from __future__ import annotations
@@ -7,10 +7,13 @@ from __future__ import annotations
 import subprocess
 import sys
 
-from matterviz.data import TEST_FILES
+from tests.conftest import TEST_FILES
 
 
-OPTIONAL_DEPS = ("pymatgen", "ase", "phonopy", "monty")
+# input libraries (recognized by class name, never imported), the export extra and
+# the test-only reference oracles
+INPUT_LIBS = ("pymatgen", "ase", "phonopy", "monty")
+OPTIONAL_DEPS = (*INPUT_LIBS, "playwright", "sklearn", "scipy")
 
 SCRIPT = f"""
 import sys
@@ -24,7 +27,6 @@ import lzma
 import numpy as np
 
 import matterviz as mv
-from matterviz.phonons import PhononDBDoc
 from matterviz.data import fe3co4_disordered, load_nacl_phonons
 from matterviz.interop import make_structure
 
@@ -60,22 +62,17 @@ widgets = [
     mv.chem_sys_hierarchy(["Fe2O3", {{"Na": 1, "Cl": 1}}, nacl]),
     mv.spacegroup_sunburst(["Fm-3m", 14], structures=structures),
     mv.spacegroup_bar_plot([225, "P2_1/c", 14], structures=nacl),
-    mv.xrd_plot(structures),
-    mv.phonon_dos(nacl_dos, project="element"),
+    mv.xrd(structures=structures),
+    mv.dos(nacl_dos, project="element"),
     mv.band_structure(band_structs=nacl_bands),
     mv.bands_and_dos(band_structs=nacl_bands, doses=nacl_dos),
     mv.convex_hull(entries=hull),
     mv.composition(composition="Fe2O3"),
-    mv.ptable_heatmap(mv.count_elements(["Fe2O3", {{"Na": 1, "Cl": 1}}])),
-    mv.cluster_compositions(
-        ["Fe2O3", "NaCl", "LiCoO2"],
-        embedding_method="one-hot",
-        projection="pca",
-    ),
+    mv.periodic_table(mv.count_elements(["Fe2O3", {{"Na": 1, "Cl": 1}}])),
 ]
 with lzma.open("{TEST_FILES}/phonons/mp-2758-Sr4Se4-pbe.json.xz", "rt") as file:
-    doc = PhononDBDoc.from_dict(json.load(file))
-bands, dos = doc.phonon_bandstructure, doc.phonon_dos
+    doc = json.load(file)
+bands, dos = doc["phonon_bandstructure"], doc["phonon_dos"]
 widgets.append(mv.bands_and_dos(band_structs=bands, doses=dos))
 for widget in widgets:
     widget._repr_mimebundle_()  # syncs every trait as the frontend would get it
@@ -84,14 +81,18 @@ loaded = [
     if name.split(".")[0] in {OPTIONAL_DEPS!r} and sys.modules[name] is not None
 ]
 assert not loaded, loaded
-print(len(widgets))
+try:  # image export is the one feature that needs an extra (playwright)
+    widgets[0].to_img()
+except ImportError as exc:
+    print(len(widgets), str(exc).splitlines()[0])
 """
 
 
 def test_widgets_without_optional_deps() -> None:
-    """Widgets build and serialize with all optional deps unimportable."""
+    """Widgets build and serialize without optional deps; only export needs one."""
     result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
         [sys.executable, "-c", SCRIPT], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stderr
-    assert int(result.stdout.split()[-1]) == 22
+    expected = "21 playwright is required for headless widget export.\n"
+    assert result.stdout == expected

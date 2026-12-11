@@ -1,7 +1,9 @@
-"""Package paths, element lookups and label/Series alignment helpers."""
+"""Package path, element lookups, input checks and label/Series alignment helpers."""
 
 from __future__ import annotations
 
+import gzip
+import json
 import os
 from collections.abc import Mapping
 from typing import Any
@@ -9,13 +11,29 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from matterviz.formula import ELEMENTS
-
 
 PKG_DIR: str = os.path.dirname(__file__)
-ROOT: str = os.path.dirname(PKG_DIR)
 
-element_symbols: dict[int, str] = dict(enumerate(ELEMENTS, start=1))
+# MatterViz's element table, one row per element in Z order with the symbol as index.
+# The file is a symlink to src/lib/element/data.json.gz, which wheel and sdist ship as
+# a regular file
+with gzip.open(f"{PKG_DIR}/element_data.json.gz", "rt", encoding="utf-8") as file:
+    element_data: pd.DataFrame = pd.DataFrame(json.load(file)).set_index("symbol")
+
+
+def require_finite(values: Any, name: str) -> np.ndarray:
+    """Values as a float array, raising ValueError naming how many are NaN or
+    infinite. Plot functions call this on numeric input instead of dropping such
+    values silently.
+    """
+    array = np.asarray(values, dtype=float)
+    n_bad = int((~np.isfinite(array)).sum())
+    if n_bad:
+        raise ValueError(
+            f"{name} has {n_bad} non-finite (NaN/inf) of {array.size} values. Drop "
+            "or replace them before plotting."
+        )
+    return array
 
 
 def check_unique_labels(labels: Any, name: str) -> None:
@@ -35,29 +53,29 @@ def series_name(values: Any, default: str) -> str:
 
 
 def str_labels[T](labeled: Mapping[Any, T] | pd.Series) -> dict[str, T]:
-    """Mapping (or pd.Series) with its keys as strings.
+    """Mapping (or pd.Series, or the columns of a pd.DataFrame) with its keys as
+    strings.
 
     Raises:
         ValueError: If keys share a string form (e.g. 1 and "1", or a repeated
             Series index label).
     """
     as_str = {str(key): val for key, val in labeled.items()}
-    if len(as_str) < len(labeled):
-        keys = list(labeled.keys())
+    if len(as_str) < len(keys := list(labeled.keys())):
         raise ValueError(f"labels must be unique as strings, got {keys}")
     return as_str
 
 
 def align_series(*values: Any) -> list[Any]:
-    """Align the pandas Series among values (top-level or values of a Mapping, like
-    a dict of named predictions) on their shared index labels (inner join, in the
-    first Series' order), so paired data match by label rather than position. Other
-    values pass through unchanged. A no-op if fewer than 2 Series or all their
-    indexes are equal.
+    """Order the pandas Series among values (top-level or values of a Mapping, like
+    a dict of named predictions) like the first, so paired data match by index label
+    rather than position. Other values pass through unchanged. A no-op if fewer than
+    2 Series or all their indexes are equal.
 
     Raises:
-        ValueError: If a Series index has duplicates, the indexes share no label, or
-            they differ while plain arrays (which can't be aligned) are present.
+        ValueError: If the indexes differ and one has duplicates, they don't hold
+            the same labels (pairing would silently drop the others' rows), or plain
+            arrays (which can't be aligned) are present.
     """
     flat = [
         val
@@ -67,11 +85,11 @@ def align_series(*values: Any) -> list[Any]:
     all_series = [val for val in flat if isinstance(val, pd.Series)]
     if len(all_series) < 2:
         return list(values)
-    for srs in all_series:
-        check_unique_labels(srs, f"index of Series {srs.name!r} (to align on)")
     first_index = all_series[0].index
     if all(srs.index.equals(first_index) for srs in all_series[1:]):
         return list(values)
+    for srs in all_series:
+        check_unique_labels(srs, f"index of Series {srs.name!r} (to align on)")
     if plain := [
         type(val).__name__
         for val in flat
@@ -83,16 +101,19 @@ def align_series(*values: Any) -> list[Any]:
             f"can't align pandas Series with differing indexes against unlabeled "
             f"{plain}: pass all as Series or all as arrays"
         )
-    common = first_index
     for srs in all_series[1:]:
-        common = common.intersection(srs.index, sort=False)
-    if common.empty:
-        names = [srs.name for srs in all_series]
-        raise ValueError(f"pandas Series {names} share no index labels to align on")
+        n_shared = len(first_index.intersection(srs.index))
+        if n_shared < max(len(first_index), len(srs.index)):
+            raise ValueError(
+                f"pandas Series {all_series[0].name!r} and {srs.name!r} share "
+                f"{n_shared} of their {len(first_index)} and {len(srs.index)} index "
+                "labels. Reduce them to the rows to plot first, e.g. with "
+                "pd.concat([...], axis=1, join='inner')."
+            )
 
     def aligned(val: Any) -> Any:
-        """Val reindexed to the common labels if a Series, else val."""
-        return val.loc[common] if isinstance(val, pd.Series) else val
+        """Val in the first Series' order if a Series, else val."""
+        return val.loc[first_index] if isinstance(val, pd.Series) else val
 
     return [
         {key: aligned(val) for key, val in value.items()}

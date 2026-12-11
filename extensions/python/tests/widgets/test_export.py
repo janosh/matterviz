@@ -5,7 +5,7 @@ reports, using the matterviz bundle in headless Chromium.
 from __future__ import annotations
 
 import base64
-import importlib.util
+import dataclasses
 import io
 import re
 from typing import TYPE_CHECKING, Any, Literal
@@ -18,12 +18,10 @@ import matterviz as mv
 from matterviz.widgets.bar_plot import BarPlotWidget
 from matterviz.widgets.chem_pot_diagram import ChemPotDiagramWidget
 from matterviz.widgets.convex_hull import ConvexHullWidget
-from matterviz.widgets.heatmap_matrix import HeatmapMatrixWidget
-from matterviz.widgets.periodic_table import PeriodicTableWidget
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
 from matterviz.widgets.structure import StructureWidget
 from matterviz.widgets.trajectory import TrajectoryWidget
-from tests.conftest import cubic_structure
+from tests.conftest import RenderReport, cubic_structure, render_report
 from tests.widgets.conftest import SI_STRUCT
 
 
@@ -31,10 +29,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from matterviz.widgets.base import MatterVizWidget
-
-pytestmark = pytest.mark.skipif(
-    importlib.util.find_spec("playwright") is None, reason="needs playwright"
-)
 
 BCC_COORDS = [[0, 0, 0], [0.5, 0.5, 0.5]]
 FE_STRUCT = cubic_structure(2.87, ["Fe", "Fe"], BCC_COORDS)
@@ -55,13 +49,7 @@ def _blank_fraction(png: bytes) -> float:
     return np.unique(pixels, axis=0, return_counts=True)[1].max() / len(pixels)
 
 
-@pytest.mark.parametrize(
-    "chart",
-    [
-        "treemap",
-        "sunburst",
-    ],
-)
+@pytest.mark.parametrize("chart", ["treemap", "sunburst"])
 def test_hierarchy_vector_and_html_exports(
     chart: Literal["treemap", "sunburst"], tmp_path: Any
 ) -> None:
@@ -87,7 +75,7 @@ def test_hierarchy_vector_and_html_exports(
         page.goto(html_path.as_uri())
         chart_nodes = page.locator(f"[data-{chart}-node-idx][aria-label]")
         chart_nodes.first.wait_for()
-        assert chart_nodes.count() == widget.describe()["n_nodes"]
+        assert chart_nodes.count() == 5  # 2 arity groups + 3 chemical systems
         shapes = page.locator(
             'svg[role="application"] :is(path, rect, circle, text, tspan)'
         )
@@ -116,8 +104,7 @@ def test_headless_bar_plot_svg(bar_plot_widget: BarPlotWidget) -> None:
     """BarPlotWidget.to_img(fmt='svg') returns a standalone-sized chart SVG."""
     svg_text = bar_plot_widget.to_img(fmt="svg", width=600, height=450).decode()
     assert svg_text.startswith("<?xml")
-    assert len(svg_text) > 2000, f"SVG too small ({len(svg_text)} chars)"
-    assert "<g" in svg_text, "No <g> groups -- likely an icon"
+    assert svg_text.count("<path") == 2  # the two bars
     # CSS-sized charts get their rendered px size, else <img> shows them at 300x150
     root = re.search(r"<svg[^>]*>", svg_text)
     assert root is not None
@@ -128,7 +115,7 @@ def test_headless_bar_plot_svg(bar_plot_widget: BarPlotWidget) -> None:
     assert 600 <= float(size["width"]) <= 602
     assert 450 <= float(size["height"]) <= 452
     assert size["viewBox"].split()[2:] == [size["width"], size["height"]]
-    assert "<title>" in svg_text  # the chart's aria-label as the file's name
+    assert "<title>Bar chart</title>" in svg_text  # the chart's aria-label
 
 
 @pytest.mark.parametrize("marker_renderer", ["svg", "canvas"])
@@ -157,16 +144,31 @@ def test_headless_scatter_vector_export(marker_renderer: str) -> None:
     assert red_pixels.sum() > 50, "embedded canvas is missing the red markers"
 
 
-def test_headless_bar_plot_writes_jpeg(
-    bar_plot_widget: BarPlotWidget, tmp_path: Any
+@pytest.mark.parametrize(
+    ("img_kwargs", "img_format", "size"),
+    [
+        ({"fmt": "png", "dpi": 72}, "PNG", (800, 400)),
+        ({"fmt": "png", "dpi": 150}, "PNG", (1667, 833)),  # fractional device scale
+        ({"dpi": 216, "width": 600, "height": 450}, "PNG", (1800, 1350)),
+        ({"filename": "bar.jpg", "dpi": 72}, "JPEG", (800, 400)),  # by extension
+    ],
+)
+def test_raster_export_size_and_format(
+    bar_plot_widget: BarPlotWidget,
+    tmp_path: Any,
+    img_kwargs: dict[str, Any],
+    img_format: str,
+    size: tuple[int, int],
 ) -> None:
-    """to_img writes a valid, non-trivial JPEG to disk, inferred from .jpg."""
-    out_path = f"{tmp_path}/bar.jpg"
-    result = bar_plot_widget.to_img(filename=out_path, dpi=72)
-    assert result.startswith(b"\xff\xd8")  # JPEG SOI marker
-    assert len(result) > 1000
-    with open(out_path, "rb") as fh:
-        assert fh.read() == result
+    """PNG and JPEG exports have the root's size times dpi / 72, on disk too."""
+    if filename := img_kwargs.get("filename"):
+        img_kwargs = img_kwargs | {"filename": f"{tmp_path}/{filename}"}
+    img_bytes = bar_plot_widget.to_img(**img_kwargs)
+    img = Image.open(io.BytesIO(img_bytes))
+    assert (img.format, img.size) == (img_format, size)
+    if filename:
+        with open(img_kwargs["filename"], "rb") as file:
+            assert file.read() == img_bytes
 
 
 def _si_trajectory() -> TrajectoryWidget:
@@ -187,48 +189,43 @@ def _si_trajectory() -> TrajectoryWidget:
 
 
 @pytest.mark.parametrize(
-    "make_widget",
+    ("make_widget", "height"),
     [
-        lambda: StructureWidget(
-            structure=cubic_structure(3, ["Si", "Si"], BCC_COORDS),
-            style="height: 400px;",
-        ),
-        _si_trajectory,  # WebGL beside an SVG plot
-        lambda: ConvexHullWidget(  # ternary hulls render WebGL
-            entries=[
-                {"composition": {"Li": 1}, "energy": -1.9},
-                {"composition": {"Fe": 1}, "energy": -4.2},
-                {"composition": {"O": 1}, "energy": -3.0},
-                {"composition": {"Li": 2, "O": 1}, "energy": -15.8},
-            ],
-            style="height: 500px;",
+        (_si_trajectory, 400),  # WebGL beside an SVG plot
+        (
+            lambda: ConvexHullWidget(  # ternary hulls render WebGL
+                entries=[
+                    {"composition": {"Li": 1}, "energy": -1.9},
+                    {"composition": {"Fe": 1}, "energy": -4.2},
+                    {"composition": {"O": 1}, "energy": -3.0},
+                    {"composition": {"Li": 2, "O": 1}, "energy": -15.8},
+                ],
+                style="height: 500px;",
+            ),
+            500,
         ),
     ],
-    ids=["structure", "trajectory_with_plot", "ternary_convex_hull"],
+    ids=["trajectory_with_plot", "ternary_convex_hull"],
 )
-def test_headless_webgl_exports(make_widget: Callable[[], MatterVizWidget]) -> None:
-    """WebGL widgets export PNG, rasterize PDFs and raise for SVG."""
+def test_headless_webgl_exports(
+    make_widget: Callable[[], MatterVizWidget], height: int
+) -> None:
+    """Widgets with WebGL parts export PNG, one-image raster PDFs and no SVG."""
     widget = make_widget()
-    png_bytes = widget.to_img(fmt="png", dpi=72)
-    assert png_bytes[:4] == b"\x89PNG"
-    assert len(png_bytes) > 5000
+    png = Image.open(io.BytesIO(widget.to_img(fmt="png", dpi=72)))
+    assert (png.format, png.size) == ("PNG", (800, height))
     pdf_bytes = widget.to_img(fmt="pdf", dpi=72)
     assert pdf_bytes[:5] == b"%PDF-"
     assert b"/Font" not in pdf_bytes, "expected raster PDF"
+    assert (pdf_bytes.count(b"/Subtype /Image"), b"/Width 800" in pdf_bytes) == (
+        1,
+        True,
+    )
     with pytest.raises(RuntimeError, match="no vector form"):
         widget.to_img(fmt="svg")
 
 
-def test_headless_bar_plot_png_scales_with_dpi(bar_plot_widget: BarPlotWidget) -> None:
-    """to_img(fmt='png') gives a full-size PNG whose pixel size grows with DPI."""
-    png_lo, png_hi = (bar_plot_widget.to_img(fmt="png", dpi=dpi) for dpi in (72, 216))
-    assert png_lo[:4] == png_hi[:4] == b"\x89PNG"
-    img_lo, img_hi = (Image.open(io.BytesIO(png)) for png in (png_lo, png_hi))
-    assert (img_lo.width, img_lo.height) >= (400, 200)
-    assert img_hi.width > img_lo.width * 2
-    assert img_hi.height > img_lo.height * 2
-
-
+_SCATTER_SERIES = [{"x": [0, 1, 2], "y": [0, 1, 4], "label": "s"}]
 _CHEM_POT_ENTRIES = [
     {"name": "Li", "energy": -1.9, "composition": {"Li": 1}},
     {"name": "Fe", "energy": -8.3, "composition": {"Fe": 1}},
@@ -239,66 +236,50 @@ _CHEM_POT_ENTRIES = [
 
 
 @pytest.mark.parametrize(
-    ("widget_cls", "kwargs", "max_blank"),
+    ("make_widget", "content_type", "size", "max_blank"),
     [
-        # HTML-grid widgets (no canvas/svg) -- captured via the HTML fallback
-        (PeriodicTableWidget, {"heatmap_values": {"Fe": 42, "O": 100, "Li": 15}}, 0.95),
+        # style sizes the root, property names in any case
         (
-            HeatmapMatrixWidget,
-            {
-                "x_items": ["A", "B"],
-                "y_items": ["A", "B"],
-                "values": [[1.0, 0.5], [0.5, 1.0]],
-            },
-            0.95,
-        ),
-        # ChemPotDiagram computes in a Worker; its sync fallback must finish so we
-        # capture the plot, not a stuck "Computing..." spinner (~0.99 blank).
-        (ChemPotDiagramWidget, {"entries": _CHEM_POT_ENTRIES}, 0.9),
-    ],
-    ids=["periodic_table", "heatmap_matrix", "chem_pot_diagram"],
-)
-def test_headless_widget_renders_nonblank_png(
-    widget_cls: type, kwargs: dict[str, Any], max_blank: float
-) -> None:
-    """Widgets without a simple SVG chart still export a non-blank PNG."""
-    widget = widget_cls(style="height: 400px;", **kwargs)
-    png_bytes = widget.to_img(fmt="png", dpi=72)
-    assert png_bytes[:4] == b"\x89PNG"
-    assert _blank_fraction(png_bytes) < max_blank
-
-
-@pytest.mark.parametrize(
-    ("widget", "expect_warning", "expect_type"),
-    [
-        (
-            ScatterPlotWidget(
-                series=[{"x": [0, 1, 2], "y": [0, 1, 4], "label": "s"}],
-                style="height: 300px;",
+            lambda: ScatterPlotWidget(
+                series=_SCATTER_SERIES, style="  width: 400px; HEIGHT:300px"
             ),
-            False,
             "svg",
+            (400, 300),
+            0.97,
         ),
-        (ScatterPlotWidget(), True, "svg"),  # empty: renders axes but warns on data
+        (ScatterPlotWidget, "svg", (800, 600), 0.98),  # empty: renders axes
         (
-            StructureWidget(
-                structure=SI_STRUCT,
-                style="height: 300px;",
-            ),
-            False,
+            lambda: StructureWidget(structure=SI_STRUCT, style="height: 300px;"),
             "canvas",
+            (800, 300),
+            0.9,
+        ),
+        # computes in a Worker, whose sync fallback must finish: the diagram, not a
+        # stuck "Computing..." spinner (~0.99 blank). Sized by style like the others:
+        # at its own 600 px height it was cut off in a smaller box
+        (
+            lambda: ChemPotDiagramWidget(
+                entries=_CHEM_POT_ENTRIES, style="width: 500px; height: 350px"
+            ),
+            "canvas",
+            (500, 350),
+            0.9,
         ),
     ],
-    ids=["scatter", "empty_scatter", "structure"],
+    ids=["scatter", "empty_scatter", "structure", "chem_pot_diagram"],
 )
-def test_render_report(widget: Any, expect_warning: bool, expect_type: str) -> None:
-    """render_report classifies content, flags empty data, and never raises."""
-    report = widget.render_report(timeout=25, dpi=72)
-    assert report.ok is True
-    assert report.is_blank is False
-    assert report.content_type == expect_type
-    assert bool(report.warnings) is expect_warning
-    assert report.summary["widget_type"] == widget.widget_type
+def test_headless_render_content(
+    make_widget: Callable[[], MatterVizWidget],
+    content_type: str,
+    size: tuple[int, int],
+    max_blank: float,
+) -> None:
+    """A headless render has the expected content kind, root size and paint."""
+    report = render_report(make_widget(), timeout=25)
+    assert report.blank_fraction < max_blank
+    assert dataclasses.replace(report, blank_fraction=0) == RenderReport(
+        content_type, *size, blank_fraction=0, clipped=False, overflow=0, error=None
+    )
 
 
 @pytest.mark.parametrize(
@@ -306,8 +287,7 @@ def test_render_report(widget: Any, expect_warning: bool, expect_type: str) -> N
     [
         (
             lambda: ScatterPlotWidget(
-                series=[{"x": [0, 1, 2], "y": [0, 1, 4], "label": "s"}],
-                style="width: 500px; height: 350px;",
+                series=_SCATTER_SERIES, style="width: 500px; height: 350px;"
             ),
             "svg",
         ),

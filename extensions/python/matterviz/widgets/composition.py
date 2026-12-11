@@ -5,9 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from matterviz.widgets._schema_traits import CompositionTraits
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._traits import normalized_trait
-from matterviz.widgets.base import MatterVizWidget
 
 
 if TYPE_CHECKING:
@@ -29,7 +28,7 @@ def _composition_dict(composition: FormulaLike) -> dict[str, float]:
     return composition_dict(composition, keep_species=True)
 
 
-class CompositionWidget(CompositionTraits, MatterVizWidget):
+class CompositionWidget(schema.CompositionWidget):
     """MatterViz widget for visualizing compositions in Python notebooks.
 
     ``composition`` is a formula, ``{element: amount}`` dict, pymatgen
@@ -43,8 +42,4 @@ class CompositionWidget(CompositionTraits, MatterVizWidget):
         >>> widget = mv.composition("Fe2O3", mode="bar", show_percentages=True)
     """
 
-    _unread_base_traits = frozenset({"show_controls"})
-
     composition = normalized_trait(_composition_dict)  # on every assignment
-
-    _positional_traits = ("composition",)

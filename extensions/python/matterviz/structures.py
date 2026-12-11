@@ -12,27 +12,12 @@ import numpy as np
 import pandas as pd
 
 from matterviz.formula import formula
-from matterviz.interop import (
-    is_structure_like,
-    site_occupancies,
-    structure_composition,
-    structure_dict,
-)
+from matterviz.interop import is_structure_like, structure_composition, structure_dict
 from matterviz.utils import check_unique_labels
 
 
 if TYPE_CHECKING:
     from matterviz.typing import AnyStructure
-
-
-def site_symbols(struct: Mapping[str, Any]) -> list[str]:
-    """Element symbol of each site of a structure dict, the highest-occupancy one
-    for disordered sites, "X" for vacant sites.
-    """
-    return [
-        max(occu, key=occu.__getitem__) if occu else "X"
-        for occu in site_occupancies(struct)
-    ]
 
 
 def structure_formula(struct: Mapping[str, Any]) -> str:

@@ -9,18 +9,10 @@ from typing import Any
 import numpy as np
 import traitlets as tl
 
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._binary import is_binary_envelope, volume_envelope
 from matterviz.widgets._normalize import normalize_plot_json, structure_to_dict
-from matterviz.widgets._schema_traits import StructureTraits
-from matterviz.widgets._traits import (
-    JsonDict,
-    JsonList,
-    from_frontend,
-    index_error,
-    normalized_trait,
-    validator,
-)
-from matterviz.widgets.base import MatterVizWidget
+from matterviz.widgets._traits import JsonDict, JsonList, normalized_trait, validator
 
 
 # volume dict fields synced beside the grid (dims/values/grid become its array)
@@ -125,7 +117,7 @@ def check_layer_volume_ids(
                 )
 
 
-class StructureWidget(StructureTraits, MatterVizWidget):
+class StructureWidget(schema.StructureWidget):
     """MatterViz widget for visualizing structures in Python notebooks.
 
     Structure data can be provided as:
@@ -200,49 +192,13 @@ class StructureWidget(StructureTraits, MatterVizWidget):
     # selected_sites (clicked atoms) and hovered_site_idx (hovered atom) are
     # populated on user interaction (observe them to drive other widgets) and can
     # also be set from Python. highlighted_sites is a Python-driven highlight
-    # input (e.g. from a linked plot). Frontend values index the rendered sites,
-    # which append image atoms after the structure's own and follow cell_type, so
-    # only Python assignments are checked against the structure's sites (with
-    # cell_type="original"). A new structure drops indices beyond its sites, but
-    # keeps highlighted_sites: set both in one hold_trait_notifications() block
-    # when the highlight should change with the structure.
+    # input (e.g. from a linked plot). Indices address the rendered sites, which
+    # append image atoms after the structure's own and follow cell_type, so only
+    # the viewer knows their range: it ignores indices without a site. A new
+    # structure keeps highlighted_sites: set both in one hold_trait_notifications()
+    # block when the highlight should change with the structure.
     selected_sites = JsonList(tl.Int(), default_value=[]).tag(sync=True)
     highlighted_sites = JsonList(tl.Int(), default_value=[]).tag(sync=True)
-    _frontend_state_traits = ("selected_sites", "highlighted_sites")
-
-    def _n_own_sites(self, structure: Any) -> int | None:
-        """Site count site indices set from Python address: the structure dict's,
-        None while unknown (structure_string, data_url, a standardized cell_type, a
-        structure object mid-batch before its validator ran).
-        """
-        if self.cell_type not in (None, "original") or not isinstance(structure, dict):
-            return None
-        return len(structure["sites"])
-
-    @validator("selected_sites", "highlighted_sites")
-    def _check_site_indices(self, proposal: dict[str, Any]) -> list[int]:
-        """Reject Python-set indices that are negative or beyond the sites."""
-        name, indices = proposal["trait"].name, proposal["value"]
-        if from_frontend(self, name):
-            return indices
-        n_sites = self._n_own_sites(self.structure)
-        for pos, idx in enumerate(indices):
-            if idx < 0 or (n_sites is not None and idx >= n_sites):
-                raise index_error(self, f"{name}[{pos}]", idx, n_sites, "sites")
-        return indices
-
-    @tl.observe("structure", "cell_type")
-    def _drop_stale_site_indices(self, _change: dict[str, Any]) -> None:
-        """Drop selected/highlighted indices beyond a new structure's (or a
-        standardized cell's, back to ``cell_type="original"``) sites.
-        """
-        if (n_sites := self._n_own_sites(self.structure)) is None:
-            return
-        with self.hold_trait_notifications():
-            for name in ("selected_sites", "highlighted_sites"):
-                indices = getattr(self, name)
-                if any(idx >= n_sites for idx in indices):
-                    setattr(self, name, [idx for idx in indices if idx < n_sites])
 
     @tl.default("volumetric_data")
     def _default_volumetric_data(self) -> list[dict[str, Any]]:
@@ -309,5 +265,3 @@ class StructureWidget(StructureTraits, MatterVizWidget):
         if all(is_binary_envelope(volume, "volume") for volume in volumes):
             check_layer_volume_ids(proposal["value"], volumes)
         return proposal["value"]
-
-    _positional_traits = ("structure",)

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from matterviz.widgets._schema_traits import BoxPlotTraits
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._traits import df_series, validator
-from matterviz.widgets.base import MatterVizWidget, SeriesPlotMixin
+from matterviz.widgets.base import SeriesPlotMixin
 
 
-class BoxPlotWidget(SeriesPlotMixin, BoxPlotTraits, MatterVizWidget):
+class BoxPlotWidget(SeriesPlotMixin, schema.BoxPlotWidget):
     """MatterViz widget for box, violin and raincloud plots of raw distributions.
 
     Each series holds the raw samples in ``y``; quartiles, whiskers and the KDE are

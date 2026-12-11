@@ -4,16 +4,15 @@ from __future__ import annotations
 
 import traitlets as tl
 
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import (
     normalize_convex_hull_entries,
     normalize_plot_json,
 )
-from matterviz.widgets._schema_traits import TernaryPhaseDiagramTraits
 from matterviz.widgets._traits import normalized_trait
-from matterviz.widgets.base import MatterVizWidget
 
 
-class TernaryPhaseDiagramWidget(TernaryPhaseDiagramTraits, MatterVizWidget):
+class TernaryPhaseDiagramWidget(schema.TernaryPhaseDiagramWidget):
     """Compute and show a ternary phase diagram across temperatures from convex
     hull entries, with optional gas species at set partial pressures.
 

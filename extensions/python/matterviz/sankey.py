@@ -11,115 +11,69 @@ from matterviz.widgets.sankey import SankeyWidget
 
 
 if TYPE_CHECKING:
-    from typing import Any, Literal
+    from typing import Any
 
     from numpy.typing import ArrayLike
 
 
-def sankey(
-    source: ArrayLike,
-    target: ArrayLike,
-    *,
-    labels_with_counts: bool | Literal["percent"] = True,
-    **kwargs: Any,
-) -> SankeyWidget:
+def sankey(source: ArrayLike, target: ArrayLike, **kwargs: Any) -> SankeyWidget:
     """Plot the co-occurrence of values in two columns as a Sankey diagram.
 
     Each distinct source value becomes a node on the left, each target value a node
-    on the right. Links carry the number of rows holding each (source, target)
-    pair. A value present in both columns gets one node per side. Node metadata
-    records the column each node comes from.
+    on the right, in order of their largest flow. Links carry the number of rows
+    holding each (source, target) pair. A value present in both columns gets one
+    node per side, so no link is a self-loop. Node metadata records the column each
+    node comes from: the Series name, else "source" or "target".
 
     Args:
         source (ArrayLike): Values whose distinct ones become the left-side nodes,
             e.g. ``df["col"]``. pandas Series pair with target by index label.
         target (ArrayLike): Values whose distinct ones become the right-side nodes.
-        labels_with_counts (bool | "percent", optional): Whether to append value
-            counts (or percentages of rows with values in both columns) to node
-            labels. Rows missing either value are left out. Defaults to True.
-        **kwargs: SankeyWidget traits, e.g. ``orientation``, ``node_align``,
-            ``link_color_mode``, ``value_format``, ``style``.
+        **kwargs: SankeyWidget traits, e.g. ``label_text`` ("label+value" or
+            "label+percent" append each node's row count or share of all rows to
+            its label), ``orientation``, ``node_align``, ``link_color_mode``,
+            ``value_format``, ``style``.
 
     Returns:
         SankeyWidget: The Sankey diagram.
 
     Raises:
-        ValueError: If no row has values in both columns.
+        ValueError: If source and target differ in length or hold missing values.
+
+    Examples:
+        >>> import matterviz as mv
+        >>> widget = mv.sankey(["a", "a", "b"], ["x", "y", "x"], label_text="percent")
+        >>> [node["label"] for node in widget.data["nodes"]]
+        ['a', 'b', 'x', 'y']
+        >>> [tuple(link.values()) for link in widget.data["links"]]
+        [(0, 2, 1), (0, 3, 1), (1, 2, 1)]
     """
-    flow_data = sankey_flow_data(source, target, labels_with_counts=labels_with_counts)
-    if not flow_data["links"]:
-        raise ValueError("No rows with values in both source and target to link")
-    return SankeyWidget(flow_data, **kwargs)
-
-
-def sankey_flow_data(
-    source: ArrayLike,
-    target: ArrayLike,
-    *,
-    labels_with_counts: bool | Literal["percent"] = True,
-) -> dict[str, list[dict[str, Any]]]:
-    """Count (source, target) value pairs as Sankey data.
-
-    Only rows with values in both columns form links. Node counts (and percentage
-    denominators) come from those same rows, so each node's label matches the total
-    flow through it.
-
-    Args:
-        source (ArrayLike): Source (left side) values, as in sankey.
-        target (ArrayLike): Target (right side) values of equal length.
-        labels_with_counts (bool | "percent"): Whether to append counts to labels.
-            If "percent", shows percentages of linked rows instead. Defaults to True.
-
-    Returns:
-        dict[str, list[dict]]: SankeyWidget data with keys
-            - "nodes": ``{"id", "label", "metadata": {"column"}}`` per distinct value,
-              source nodes first, column being the Series name (else "source" or
-              "target"). A value in both columns gets one node per side, so no link
-              is a self-loop.
-            - "links": ``{"source", "target", "value"}`` with node ids and row counts.
-
-    Raises:
-        ValueError: If source and target differ in length or labels_with_counts is
-            invalid.
-    """
-    if labels_with_counts not in (True, False, "percent"):
-        raise ValueError(f"{labels_with_counts=} must be True, False or 'percent'")
     source, target = align_series(source, target)
     columns = (series_name(source, "source"), series_name(target, "target"))
     # .array pairs values by position and keeps each column's dtype (e.g.
     # categories, which observed=True keeps from forming zero-count links), so
-    # index levels keep it too (to_numpy would not); rows with NaN drop out
+    # index levels keep it too (to_numpy would not)
     pairs = pd.DataFrame(
         {"source": pd.Series(source).array, "target": pd.Series(target).array}
     )
-    grouped = pairs.dropna().groupby(["source", "target"], observed=True, sort=False)
+    if n_missing := int(pairs.isna().any(axis=1).sum()):
+        raise ValueError(
+            f"source and target have {n_missing} rows with missing values of "
+            f"{len(pairs)}. Drop or replace them before plotting."
+        )
+    grouped = pairs.groupby(["source", "target"], observed=True, sort=False)
     flows = pd.Series(grouped.size()).sort_values(ascending=False, kind="stable")
-    n_linked_rows = flows.sum()
     # one node per value per side (a value in both columns gets two), in order of
     # first appearance in the flows
-    side_counts = [
-        flows.groupby(level=lvl, observed=True, sort=False).sum() for lvl in (0, 1)
-    ]
     node_ids: list[dict[Any, int]] = [{}, {}]
     nodes: list[dict[str, Any]] = []
-    for col, counts, ids in zip(columns, side_counts, node_ids, strict=True):
-        for val, count in counts.items():
-            suffix = ""
-            if labels_with_counts == "percent":
-                suffix = f": {count / n_linked_rows:.1%}"
-            elif labels_with_counts:
-                suffix = f": {count:d}"
-            ids[val] = len(nodes)
-            nodes.append(
-                {
-                    "id": len(nodes),
-                    "label": f"{val}{suffix}",
-                    "metadata": {"column": col},
-                }
-            )
-
+    for side, column in enumerate(columns):
+        for val in flows.index.unique(level=side):
+            node_ids[side][val] = len(nodes)
+            node = {"id": len(nodes), "label": str(val), "metadata": {"column": column}}
+            nodes.append(node)
     links = [
         {"source": node_ids[0][src_val], "target": node_ids[1][tgt_val], "value": count}
         for (src_val, tgt_val), count in zip(flows.index, flows, strict=True)
     ]
-    return {"nodes": nodes, "links": links}
+    return SankeyWidget({"nodes": nodes, "links": links}, **kwargs)

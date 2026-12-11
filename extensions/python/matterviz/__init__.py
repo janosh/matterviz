@@ -7,12 +7,10 @@ components have a function of the same name in snake_case (``ScatterPlot`` ->
 """
 
 import builtins
-import sys
 from importlib.metadata import PackageNotFoundError, version
 
 from matterviz import (
     classify,
-    cluster,
     compositions,
     coordination,
     data,
@@ -21,42 +19,24 @@ from matterviz import (
     interop,
     notebook,
     phonons,
-    ptable,
     scatter,
     structures,
     typing,
     uncertainty,
     utils,
     widgets,
-    xrd,
 )
 from matterviz.classify import confusion_matrix, precision_recall_curve, roc_curve
-from matterviz.cluster import cluster_compositions
 from matterviz.compositions import count_elements
 from matterviz.coordination import coordination_bar_plot
-from matterviz.formula import formula_html
 from matterviz.hierarchy import chem_env_hierarchy, chem_sys_hierarchy
 from matterviz.histogram import elements_hist, histogram
 from matterviz.notebook import notebook_mode
-from matterviz.phonons import phonon_dos
-from matterviz.ptable import (
-    ptable_heatmap,
-    ptable_heatmap_splits,
-    ptable_hists,
-    ptable_scatter,
-)
 from matterviz.rainclouds import rainclouds
 from matterviz.sankey import sankey
-from matterviz.scatter import density_hexbin, density_scatter
+from matterviz.scatter import density_scatter
 from matterviz.uncertainty import error_decay_with_uncert, qq_gaussian
-from matterviz.widgets import (
-    configure_assets,
-    export_widgets,
-    from_json,
-    link_selection,
-    widget_grid,
-)
-from matterviz.xrd import xrd_plot
+from matterviz.widgets import export_widgets, from_json, link_selection, widget_grid
 
 
 # components drawn from data as given: their widget classes, under component names
@@ -68,14 +48,17 @@ box_plot = widgets.BoxPlotWidget
 brillouin_zone = widgets.BrillouinZoneWidget
 chem_pot_diagram = widgets.ChemPotDiagramWidget
 cohp = widgets.CohpWidget
-coordination_cutoff_plot = widgets.CoordinationCutoffPlotWidget
 composition = widgets.CompositionWidget
 convex_hull = widgets.ConvexHullWidget
+coordination_cutoff_plot = widgets.CoordinationCutoffPlotWidget
 dos = widgets.DosWidget
+eos_plot = widgets.EosPlotWidget
 fermi_surface = widgets.FermiSurfaceWidget
 heatmap_matrix = widgets.HeatmapMatrixWidget
+neb_plot = widgets.NebPlotWidget
 periodic_table = widgets.PeriodicTableWidget
 phase_diagram = widgets.PhaseDiagramWidget
+phonon_mode_explorer = widgets.PhononModeExplorerWidget
 pourbaix_diagram = widgets.PourbaixDiagramWidget
 rdf_plot = widgets.RdfPlotWidget
 scatter_plot = widgets.ScatterPlotWidget
@@ -85,14 +68,12 @@ spacegroup_sunburst = widgets.SpacegroupSunburstWidget
 structure = widgets.StructureWidget
 structure_diff = widgets.StructureDiffWidget
 sunburst = widgets.SunburstWidget
-trajectory = widgets.TrajectoryWidget
-treemap = widgets.TreemapWidget
-eos_plot = widgets.EosPlotWidget
-neb_plot = widgets.NebPlotWidget
-phonon_mode_explorer = widgets.PhononModeExplorerWidget
 ternary_phase_diagram = widgets.TernaryPhaseDiagramWidget
 ternary_plot = widgets.TernaryPlotWidget
+trajectory = widgets.TrajectoryWidget
+treemap = widgets.TreemapWidget
 wulff_shape = widgets.WulffShapeWidget
+xrd = widgets.XrdWidget
 
 
 try:
@@ -110,4 +91,4 @@ if notebook.in_marimo_notebook() or hasattr(builtins, "__IPYTHON__"):
     del get_ipython
 
 # keep the top-level namespace to the public API
-del builtins, sys, PackageNotFoundError, version
+del builtins, PackageNotFoundError, version

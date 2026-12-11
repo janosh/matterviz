@@ -2,77 +2,43 @@
 
 from __future__ import annotations
 
-import math
-from numbers import Real
-from typing import TYPE_CHECKING, Any, Literal, get_args
+from typing import Any
 
-from matterviz.interop import check_periodic, has_class
-from matterviz.structures import normalize_structures
-from matterviz.utils import str_labels
-from matterviz.widgets.coordination_bar_plot import CoordinationBarPlotWidget
-
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
-
-    import pandas as pd
-
-    from matterviz.typing import AnyStructure
+from matterviz.interop import has_class, is_structure_dict
+from matterviz.widgets.coordination_bar_plot import (
+    CoordinationBarPlotWidget,
+    periodic_structures,
+)
 
 
-# MatterViz bonding strategy names or a cutoff radius in Å (computed in the
-# browser), or a pymatgen NearNeighbors instance (computed in Python)
-type CnStrategyName = Literal["electroneg_ratio", "explicit_only", "pair_cutoffs"]
-type CnStrategy = CnStrategyName | float
-_STRATEGY_NAMES = get_args(CnStrategyName.__value__)
 # NearNeighbors moved from pymatgen.analysis to pymatgen.core in pymatgen 2025
 _NEAR_NEIGHBORS = (
     "pymatgen.core.local_env.NearNeighbors",
     "pymatgen.analysis.local_env.NearNeighbors",
 )
 
-type _Structures = (
-    AnyStructure | Mapping[str, AnyStructure] | Sequence[AnyStructure] | pd.Series
-)
-
-
-# how to split coordination number histograms into bar series, as MatterViz's
-# CoordinationBarPlot split_mode
-CnSplitMode = Literal["none", "by_element", "by_structure"]
-
 
 def coordination_bar_plot(
-    structures: _Structures,
-    *,
-    strategy: CnStrategy | Any = "electroneg_ratio",
-    split_mode: CnSplitMode = "by_element",
-    element_colors: Mapping[str, str] | None = None,
-    annotate_bars: bool = False,
-    **kwargs: Any,
+    structures: Any, *, strategy: Any = None, **kwargs: Any
 ) -> CoordinationBarPlotWidget:
     """Bar chart of how many sites have each coordination number (CN).
 
-    A MatterViz bonding strategy name or cutoff radius bonds the structures in the
-    browser, where the controls pane switches strategy and split mode live. A
-    pymatgen ``NearNeighbors`` instance (e.g. ``CrystalNN()``) computes the CNs in
-    Python instead and sends them as ``coordination_nums``.
+    This is CoordinationBarPlotWidget, which bonds the structures in the browser
+    (the controls pane switches strategy and split mode live), with one addition: a
+    pymatgen ``NearNeighbors`` strategy (e.g. ``CrystalNN()``) computes the CNs in
+    Python and sends them as ``coordination_nums``.
 
     Args:
-        structures (AnyStructure | dict[str, AnyStructure] | Sequence[AnyStructure]):
-            A single structure or a dict, sequence or pd.Series of structures.
-        strategy (str | float | NearNeighbors): ``"electroneg_ratio"`` (default),
-            ``"explicit_only"``, ``"pair_cutoffs"``, a cutoff radius in Å counting
-            every neighbor within it, or a pymatgen NearNeighbors instance.
-        split_mode ("by_element" | "by_structure" | "none"): Which bar series to
-            draw:
-            "by_element": one series per element, summed over all structures.
-            "by_structure": one series per structure.
-            "none": one series holding all sites of all structures.
-        element_colors (dict[str, str]): ``{element: CSS color}`` overrides of the
-            element colors of "by_element" bars.
-        annotate_bars (bool): Label each non-empty bar with its element symbol.
-            Only valid with split_mode="by_element".
-        **kwargs: CoordinationBarPlotWidget traits, e.g. ``mode`` (``"grouped"``
+        structures: A single structure or a dict, sequence or pd.Series of
+            pymatgen, ASE or phonopy structures or structure dicts.
+        strategy (str | float | NearNeighbors): ``"electroneg_ratio"`` (MatterViz's
+            default), ``"explicit_only"``, ``"pair_cutoffs"``, a cutoff radius in Å
+            counting every neighbor within it, or a pymatgen NearNeighbors instance.
+        **kwargs: CoordinationBarPlotWidget traits, e.g. ``split_mode``
+            (``"by_element"`` default: one series per element summed over all
+            structures, ``"by_structure"`` or ``"none"``: one series of all sites),
+            ``element_colors`` (``{element: CSS color}``), ``annotate_bars`` (label
+            by_element bars with their element symbol), ``mode`` (``"grouped"``
             default, ``"stacked"`` or ``"overlay"``), ``orientation``, ``x_axis``,
             ``y_axis``, ``legend``, ``style``.
 
@@ -80,44 +46,31 @@ def coordination_bar_plot(
         CoordinationBarPlotWidget: The coordination histogram.
 
     Raises:
-        ValueError: For annotate_bars without split_mode="by_element", an unknown
-            strategy name or a negative or non-finite cutoff.
-        TypeError: For strategies of other types, or non-periodic structures with a
-            NearNeighbors strategy.
+        TypeError: For non-periodic structures with a NearNeighbors strategy.
+
+    Examples:
+        >>> import numpy as np
+        >>> from pymatgen.analysis.local_env import CrystalNN
+        >>> import matterviz as mv
+        >>> from matterviz.interop import make_structure
+        >>> cscl = make_structure(np.eye(3) * 4.1, ["Cs", "Cl"], [[0] * 3, [0.5] * 3])
+        >>> mv.coordination_bar_plot(cscl, strategy=CrystalNN()).coordination_nums
+        [8, 8]
     """
-    if annotate_bars and split_mode != "by_element":
-        raise ValueError(
-            f"annotate_bars needs split_mode='by_element', got {split_mode!r}"
-        )
-    is_near_neighbors = has_class(strategy, *_NEAR_NEIGHBORS)
-    is_cutoff = isinstance(strategy, Real) and not isinstance(strategy, bool)
-    if not (is_near_neighbors or is_cutoff or strategy in _STRATEGY_NAMES):
-        raise (ValueError if isinstance(strategy, str) else TypeError)(
-            f"strategy must be one of {_STRATEGY_NAMES}, a cutoff radius in Å or a "
-            f"pymatgen NearNeighbors instance, got {strategy!r}"
-        )
-    if is_cutoff and not 0 <= strategy < math.inf:
-        raise ValueError(f"Cutoff must be a finite distance >= 0 Å, got {strategy}")
-    # labeled even for one structure: coordination_nums records are keyed by label
-    labeled = str_labels(normalize_structures(structures))
-    if is_near_neighbors:  # CNs of each site, computed by pymatgen
-        from pymatgen.core import Structure
+    if not has_class(strategy, *_NEAR_NEIGHBORS):
+        return CoordinationBarPlotWidget(structures, strategy=strategy, **kwargs)
+    from pymatgen.core import Structure
 
-        check_periodic(labeled, "NearNeighbors strategies need")
+    def site_cns(struct_dict: dict[str, Any]) -> list[int]:
+        """Each site's CN by the NearNeighbors strategy."""
+        struct = Structure.from_dict(struct_dict)
+        return [strategy.get_cn(struct, idx) for idx in range(len(struct))]
 
-        near_neighbors: Any = strategy
-        pmg_structs = {key: Structure.from_dict(val) for key, val in labeled.items()}
-        cns = {
-            key: [near_neighbors.get_cn(struct, idx) for idx in range(len(struct))]
-            for key, struct in pmg_structs.items()
-        }
-        kwargs = {"coordination_nums": cns} | kwargs
-    else:
-        kwargs = {"strategy": strategy} | kwargs
-    return CoordinationBarPlotWidget(
-        labeled,
-        split_mode=split_mode,
-        element_colors=element_colors,
-        annotate_bars=annotate_bars,
-        **kwargs,
+    # a bare structure dict or {label: structure dict}, coordination_nums likewise
+    labeled = periodic_structures(structures, "NearNeighbors strategies need") or {}
+    cns = (
+        site_cns(labeled)
+        if is_structure_dict(labeled)
+        else {label: site_cns(struct) for label, struct in labeled.items()}
     )
+    return CoordinationBarPlotWidget(labeled, coordination_nums=cns, **kwargs)

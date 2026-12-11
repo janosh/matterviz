@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import traitlets as tl
 
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import normalize_convex_hull_entries
-from matterviz.widgets._schema_traits import ConvexHullTraits
 from matterviz.widgets._traits import normalized_trait
-from matterviz.widgets.base import MatterVizWidget
 
 
-class ConvexHullWidget(ConvexHullTraits, MatterVizWidget):
+class ConvexHullWidget(schema.ConvexHullWidget):
     """MatterViz widget for visualizing convex hull phase stability diagrams.
 
     Supports binary, ternary, and quaternary convex hulls. Accepts a pymatgen
@@ -35,5 +34,3 @@ class ConvexHullWidget(ConvexHullTraits, MatterVizWidget):
     """
 
     entries = normalized_trait(normalize_convex_hull_entries, tl.List())
-
-    _positional_traits = ("entries",)

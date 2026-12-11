@@ -9,25 +9,31 @@ from typing import Any
 
 import numpy as np
 import pytest
+from pymatgen.analysis.diffraction.core import DiffractionPattern
+from pymatgen.analysis.phase_diagram import PDEntry, PhaseDiagram
+from pymatgen.core import Composition, Structure
+from pymatgen.electronic_structure.core import Spin
+from pymatgen.electronic_structure.dos import Dos
+from pymatgen.phonon.dos import PhononDos
 
 import matterviz as mv
 from matterviz import notebook
 from matterviz.notebook import create_widget
+from matterviz.widgets import (
+    CompositionWidget,
+    ConvexHullWidget,
+    DosWidget,
+    StructureWidget,
+    TrajectoryWidget,
+    XrdWidget,
+)
 from tests.conftest import cubic_structure
 
 
-pmg_core = pytest.importorskip("pymatgen.core")
-pmg_dos = pytest.importorskip("pymatgen.phonon.dos")
-pmg_xrd = pytest.importorskip("pymatgen.analysis.diffraction.core")
-pmg_pd = pytest.importorskip("pymatgen.analysis.phase_diagram")
-pmg_edos = pytest.importorskip("pymatgen.electronic_structure.dos")
-pmg_spin = pytest.importorskip("pymatgen.electronic_structure.core")
-
-
-def xrd_pattern() -> Any:
+def xrd_pattern() -> DiffractionPattern:
     """Two-peak pymatgen DiffractionPattern."""
     hkls = [[{"hkl": hkl, "multiplicity": 1}] for hkl in ((1, 0, 0), (1, 1, 0))]
-    return pmg_xrd.DiffractionPattern([10, 20], [100, 50], hkls, [2.5, 2.0])
+    return DiffractionPattern([10, 20], [100, 50], hkls, [2.5, 2.0])
 
 
 WIDGET_MIME = "application/vnd.jupyter.widget-view+json"
@@ -54,7 +60,7 @@ def test_notebook_mode_formats_objects(
     elif obj_name == "ase_atoms":
         obj = request.getfixturevalue("ase_atoms")[0]
     elif obj_name == "composition":
-        obj = pmg_core.Composition("Fe2O3")
+        obj = Composition("Fe2O3")
     elif obj_name == "xrd_pattern":
         obj = xrd_pattern()
     else:
@@ -93,10 +99,10 @@ def test_notebook_mode_preserves_third_party_printers(
     def replacement(_obj: object) -> dict[str, str]:
         return {"text/plain": "replacement"}
 
-    formatter.for_type(pmg_core.Structure, replacement)
+    formatter.for_type(Structure, replacement)
     mv.notebook_mode(on=False)
     assert formatter.lookup(structures[0]) is replacement
-    formatter.pop(pmg_core.Structure)
+    formatter.pop(Structure)
 
 
 def test_notebook_mode_imports_nothing() -> None:
@@ -127,70 +133,50 @@ class UnknownType:
     """Type without a registered MatterViz widget."""
 
 
-class SubclassDos(pmg_dos.PhononDos):
+class SubclassDos(PhononDos):
     """PhononDos subclass, which displays like its registered base class."""
 
 
-class SubclassStructure(pmg_core.Structure):
+class SubclassStructure(Structure):
     """Structure subclass, which displays like its registered base class."""
 
 
 def test_widget_mime_bundle(pmg_structures: tuple[Any, Any]) -> None:
     """Registered types get widget MIME; others raise instead of a silent repr."""
-    bundle = notebook._widget_mime_bundle(pmg_structures[0])
-    assert isinstance(bundle, tuple)
-    assert WIDGET_MIME in bundle[0]
+    data, _metadata = notebook._widget_mime_bundle(pmg_structures[0])  # ty: ignore[not-iterable]
+    assert WIDGET_MIME in data
     with pytest.raises(ValueError, match="No widget"):
         notebook._widget_mime_bundle(UnknownType())
 
 
+FE_STRUCT = cubic_structure(3, ["Fe"], [0, 0, 0])
+
+
 @pytest.mark.parametrize(
-    ("obj_factory", "expected_widget", "expected_type"),
+    ("obj_factory", "widget_cls"),
     [
-        (lambda: pmg_core.Composition("Fe2O3"), "CompositionWidget", "composition"),
-        (xrd_pattern, "XrdWidget", "xrd"),
+        (lambda: Composition("Fe2O3"), CompositionWidget),
+        (xrd_pattern, XrdWidget),
         (
-            lambda: pmg_pd.PhaseDiagram(
+            lambda: PhaseDiagram(
                 [
-                    pmg_pd.PDEntry(pmg_core.Composition(formula), energy)
+                    PDEntry(Composition(formula), energy)
                     for formula, energy in (("Li", -1.9), ("O", -4.2), ("Li2O", -14.3))
                 ]
             ),
-            "ConvexHullWidget",
-            "convex_hull",
+            ConvexHullWidget,
         ),
-        (lambda: pmg_dos.PhononDos([0, 1, 2], [0, 1, 0]), "DosWidget", "dos"),
-        (lambda: SubclassDos([0, 1, 2], [0, 1, 0]), "DosWidget", "dos"),
+        (lambda: PhononDos([0, 1, 2], [0, 1, 0]), DosWidget),
+        (lambda: SubclassDos([0, 1, 2], [0, 1, 0]), DosWidget),
         (
-            lambda: pmg_edos.Dos(
-                0.0, np.array([-1, 0, 1]), {pmg_spin.Spin.up: np.array([0, 1, 0])}
-            ),
-            "DosWidget",
-            "dos",
+            lambda: Dos(0.0, np.array([-1, 0, 1]), {Spin.up: np.array([0, 1, 0])}),
+            DosWidget,
         ),
-        (  # trajectory fallback for a list of frame dicts or structures
-            lambda: (
-                [{"structure": cubic_structure(3, ["Fe"], [0, 0, 0]), "energy": -1.0}]
-                * 2
-            ),
-            "TrajectoryWidget",
-            "trajectory",
-        ),
-        (
-            lambda: [cubic_structure(3, ["Fe"], [0, 0, 0])] * 2,
-            "TrajectoryWidget",
-            "trajectory",
-        ),
-        (
-            lambda: [pmg_core.Structure(np.eye(3) * 3, ["Fe"], [[0, 0, 0]])] * 2,
-            "TrajectoryWidget",
-            "trajectory",
-        ),
-        (
-            lambda: SubclassStructure(np.eye(3) * 3, ["Fe"], [[0, 0, 0]]),
-            "StructureWidget",
-            "structure",
-        ),
+        # trajectory fallback for a list of frame dicts or structures
+        (lambda: [{"structure": FE_STRUCT, "energy": -1.0}] * 2, TrajectoryWidget),
+        (lambda: [FE_STRUCT] * 2, TrajectoryWidget),
+        (lambda: [Structure.from_dict(FE_STRUCT)] * 2, TrajectoryWidget),
+        (lambda: SubclassStructure.from_dict(FE_STRUCT), StructureWidget),
     ],
     ids=[
         *("composition", "xrd", "phase_diagram", "phonon_dos", "phonon_dos_subclass"),
@@ -198,13 +184,9 @@ def test_widget_mime_bundle(pmg_structures: tuple[Any, Any]) -> None:
         *("trajectory_pymatgen", "structure_subclass"),
     ],
 )
-def test_create_widget(
-    obj_factory: Any, expected_widget: str, expected_type: str
-) -> None:
+def test_create_widget(obj_factory: Any, widget_cls: type) -> None:
     """create_widget picks the widget registered for a type or its base class."""
-    widget = create_widget(obj_factory())
-    assert type(widget).__name__ == expected_widget
-    assert widget.widget_type == expected_type
+    assert isinstance(create_widget(obj_factory()), widget_cls)
 
 
 @pytest.mark.parametrize(
@@ -231,13 +213,13 @@ def test_notebook_mode_in_marimo(
     if not running:
         with pytest.raises(RuntimeError, match="needs a running IPython session"):
             mv.notebook_mode(on=True)
-        assert not hasattr(pmg_core.Composition, "_display_")
+        assert not hasattr(Composition, "_display_")
         return
     mv.notebook_mode(on=True)
     try:
-        composition = pmg_core.Composition("Fe2O3")
-        widget = composition._display_()  # ty: ignore[missing-attribute]
-        assert widget.widget_type == "composition"
+        widget = Composition("Fe2O3")._display_()  # ty: ignore[missing-attribute]
+        assert isinstance(widget, CompositionWidget)
+        assert widget.composition == {"Fe": 2, "O": 3}
     finally:
         mv.notebook_mode(on=False)
-    assert not hasattr(pmg_core.Composition, "_display_")
+    assert not hasattr(Composition, "_display_")

@@ -7,10 +7,9 @@ from typing import Any
 
 import traitlets as tl
 
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import _to_dict, check_stack_grids
-from matterviz.widgets._schema_traits import DosTraits
 from matterviz.widgets._traits import normalized_trait, optional_trait, validator
-from matterviz.widgets.base import MatterVizWidget
 
 
 class DosInputs(tl.HasTraits):
@@ -35,7 +34,7 @@ class DosInputs(tl.HasTraits):
         return proposal["value"]
 
 
-class DosWidget(DosInputs, DosTraits, MatterVizWidget):
+class DosWidget(DosInputs, schema.DosWidget):
     """MatterViz widget for visualizing electronic and phonon density of states.
 
     Accepts pymatgen Dos, CompleteDos (e.g. ``Vasprun(...).complete_dos``),
@@ -43,6 +42,11 @@ class DosWidget(DosInputs, DosTraits, MatterVizWidget):
     pymatgen-layout dicts. Pass a ``{label: dos}`` dict to overlay several DOS
     curves. Phonopy objects need ``run_total_dos()`` first. ``stack=True`` raises
     TraitError for DOS on different grids.
+
+    ``project="element"`` or ``"site"`` splits site-projected phonon DOS (pymatgen
+    CompletePhononDos, phonopy after ``run_total_dos()`` and ``run_projected_dos()``
+    on one mesh) into a curve per element or site (``Na1``: symbol and 1-based site
+    index), drawn beside the total unless stacked.
 
     Examples:
         From a phonon DOS dict (NaCl demo data):
@@ -53,6 +57,7 @@ class DosWidget(DosInputs, DosTraits, MatterVizWidget):
 
         Several DOS curves overlaid, smeared:
         >>> widget = mv.dos({"DFT": dos, "ML": dos}, sigma=0.05)
-    """
 
-    _positional_traits = ("doses",)
+        Stacked element projections:
+        >>> widget = mv.dos(dos, project="element", stack=True)
+    """

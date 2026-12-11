@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from matterviz.widgets._schema_traits import BarPlotTraits
-from matterviz.widgets._traits import color_scale_trait, df_series
-from matterviz.widgets.base import MatterVizWidget, SeriesPlotMixin
+from matterviz.widgets import _schema_traits as schema
+from matterviz.widgets._traits import df_series
+from matterviz.widgets.base import SeriesPlotMixin
 
 
 def bar_axis_defaults(
@@ -21,10 +21,8 @@ def bar_axis_defaults(
     return {cat_key: category, val_key: value}
 
 
-class BarPlotWidget(SeriesPlotMixin, BarPlotTraits, MatterVizWidget):
+class BarPlotWidget(SeriesPlotMixin, schema.BarPlotWidget):
     """MatterViz widget wrapper for grouped/stacked/overlay bar plots."""
-
-    color_scale = color_scale_trait()
 
     _binary_series = False
 

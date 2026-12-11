@@ -3,40 +3,31 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
-import io
 import json
 import os
+import re
 import threading
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
 import numpy as np
 import pytest
-from PIL import Image
 
 import matterviz.widgets._headless as headless_mod
 from matterviz.widgets._headless import (
+    _DRAWS_WEBGL_JS,
     _MOUNT_JS,
-    _PNG_RGBA_JS,
-    _PROBE_JS,
+    _PAINTED_CLIP_JS,
     _SVG_EXPORT_JS,
-    _TRANSPARENT_STYLE,
     _UNMOUNT_JS,
     _b64,
-    _blank_fraction,
-    _encode_png,
-    _trim,
-    build_interactive_html,
-    render_diagnostics,
+    _widget_data_json,
+    render_options,
     render_widgets_headless,
 )
-from matterviz.widgets.base import (
-    MATTERVIZ_ANYWIDGET_VERSION,
-    MatterVizWidget,
-    _esm_source,
-    export_widgets,
-)
+from matterviz.widgets.base import MatterVizWidget, _bundle_dir, export_widgets
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
 
 
@@ -46,16 +37,19 @@ if TYPE_CHECKING:
 HEADLESS_PATH = "matterviz.widgets._headless"
 
 DUMMY_WIDGET_DATA: dict[str, Any] = {"widget_type": "scatter_plot", "style": ""}
-# pixels of mock screenshots: transparent but one opaque red pixel at row 10, col 11
-SHOT_RGBA = np.zeros((20, 20, 4), np.uint8)
-SHOT_RGBA[10, 11] = (255, 0, 0, 255)
 DUMMY_ESM = "export default { render() {} }"
-DUMMY_JOB: dict[str, Any] = dict(widget_data=DUMMY_WIDGET_DATA, esm_content=DUMMY_ESM)
+CLIP = {"x": 1.5, "y": 2, "width": 8.5, "height": 9}  # mock pages' painted region
 
 
-def _render(**options: Any) -> bytes:
-    """Render one job: the dummy widget with ``options`` overriding its fields."""
-    (img_bytes,) = render_widgets_headless([DUMMY_JOB | options])
+def _job(esm_content: str = DUMMY_ESM, **options: Any) -> dict[str, Any]:
+    """Render job of the dummy widget with ``render_options(**options)``."""
+    job = dict(widget_data=DUMMY_WIDGET_DATA, esm_content=esm_content)
+    return job | render_options(**options)
+
+
+def _render(**job_kwargs: Any) -> bytes:
+    """Render one ``_job``."""
+    (img_bytes,) = render_widgets_headless([_job(**job_kwargs)])
     return img_bytes
 
 
@@ -84,14 +78,8 @@ def _mock_page(
             return render_error
         responses = {
             _SVG_EXPORT_JS: svg_result,
-            _PNG_RGBA_JS: [_b64(SHOT_RGBA.tobytes()), 20, 20],
-            _PROBE_JS: {
-                "content_type": "canvas" if webgl else "svg",
-                "webgl": webgl,
-                "root_w": 100,
-                "root_h": 80,
-                "clipped": False,
-            },
+            _PAINTED_CLIP_JS: CLIP,
+            _DRAWS_WEBGL_JS: webgl,
         }
         return responses.get(js)
 
@@ -105,6 +93,7 @@ def _mock_page(
 
     page.close = AsyncMock(side_effect=close)
     page.pdf = AsyncMock(return_value=b"%PDF-vector")
+    page.screenshot = AsyncMock(return_value=b"PNG clipped")
     page.set_content = AsyncMock()
     root = page.locator.return_value
     root.screenshot = AsyncMock(return_value=b"PNGDATA")
@@ -121,91 +110,77 @@ def _serve_pages(*pages: MagicMock) -> Generator[MagicMock]:
         yield browser
 
 
+def _evaluations(page: MagicMock, js: str) -> list[Any]:
+    """Arguments of a mock page's evaluate(js, arg) calls."""
+    calls = page.evaluate.await_args_list
+    return [call.args[1:] for call in calls if call.args[0] == js]
+
+
 def _mount_count(page: MagicMock) -> int:
     """Number of widgets mounted on a mock page."""
-    return sum(call.args[0] == _MOUNT_JS for call in page.evaluate.await_args_list)
-
-
-def test_sync_export_inside_running_loop() -> None:
-    """A sync export inside a running loop blocks on the browser thread."""
-
-    async def export_in_loop() -> tuple[bytes, threading.Thread]:
-        """Export synchronously while this loop runs, as a notebook cell does."""
-        return _render(), threading.current_thread()
-
-    with _serve_pages(_mock_page()):
-        png, caller_thread = asyncio.run(export_in_loop())
-    assert png == b"PNGDATA"
-    assert caller_thread is threading.main_thread()
-    assert headless_mod._get_browser_thread().thread is not caller_thread
+    return len(_evaluations(page, _MOUNT_JS))
 
 
 @pytest.mark.parametrize(
-    ("fmt", "dpi", "webgl", "expected_scale", "expected_bytes", "transparent"),
+    ("options", "webgl", "expected"),
     [
-        ("png", 72, False, 1.0, b"\x89PNG dpi", False),
-        ("png", 144, False, 2.0, b"\x89PNG dpi", False),
-        (
-            "png",
-            36,
-            False,
-            0.5,
-            b"\x89PNG dpi",
-            False,
-        ),  # sub-72 DPI (was clamped to 1x)
-        ("jpeg", 216, False, 3.0, b"\xff\xd8 dpi", False),
-        ("svg", 144, False, 2.0, b"<svg>dpi</svg>", False),  # canvas layers at DPI
-        ("pdf", 72, False, 1.0, b"%PDF-vector", False),  # SVG/HTML/2D canvas: vector
-        ("pdf", 216, True, 3.0, b"%PDF-raster", False),  # print can't see WebGL
-        # the painted pixel plus 4 CSS px of margin at the 2x export scale
-        ("png", 144, False, 2.0, _encode_png(SHOT_RGBA[2:19, 3:20]), True),
-        ("svg", 72, False, 1.0, b"<svg>trimmed</svg>", True),
+        ({"fmt": "png", "dpi": 72}, False, b"root shot"),
+        # sub-72 DPI scales down (was clamped to 1x), sizes go to the page's mount
+        ({"fmt": "png", "dpi": 36, "width": 300, "height": 200}, False, b"root shot"),
+        ({"fmt": "jpeg", "dpi": 216, "quality": 75}, False, b"root shot"),
+        ({"fmt": "svg", "dpi": 144}, False, b"<svg>dpi</svg>"),  # canvas layers at DPI
+        ({"fmt": "pdf", "dpi": 72}, False, b"%PDF-vector"),  # SVG/HTML/2D canvas
+        ({"fmt": "pdf", "dpi": 216}, True, b"%PDF-raster"),  # print can't see WebGL
+        # a second screenshot of the region the page found painted in the first
+        ({"fmt": "png", "dpi": 144, "transparent": True}, False, b"PNG clipped"),
+        ({"fmt": "svg", "dpi": 72, "transparent": True}, False, b"<svg>trimmed</svg>"),
     ],
 )
 def test_render_widget_headless_formats_and_dpi(
-    fmt: str,
-    dpi: int,
-    webgl: bool,
-    expected_scale: float,
-    expected_bytes: bytes,
-    transparent: bool,
+    options: dict[str, Any], webgl: bool, expected: bytes
 ) -> None:
     """DPI scales every format; PDFs rasterize WebGL; transparent exports trim."""
-    svg_result = {"svg": expected_bytes.decode()} if fmt == "svg" else None
+    fmt, dpi = options["fmt"], options["dpi"]
+    transparent = options.get("transparent", False)
+    svg_result = {"svg": expected.decode()} if fmt == "svg" else None
     page = _mock_page(svg_result=svg_result, webgl=webgl)
-    is_shot = fmt in ("png", "jpeg") and not transparent  # returned as captured
-    shot = expected_bytes if is_shot else b"\x89PNG shot"
-    page.locator.return_value.screenshot.return_value = shot
+    root = page.locator.return_value
+    root.screenshot.return_value = b"root shot"
     raster = _mock_page()  # page printing the screenshot of WebGL widgets
     raster.pdf.return_value = b"%PDF-raster"
 
     with _serve_pages(page, raster) as browser:
-        result = _render(fmt=fmt, dpi=dpi, transparent=transparent)
+        assert _render(**options) == expected
 
-    assert result == expected_bytes
-    mount_style = next(
-        call.args[1][1]["style"]
-        for call in page.evaluate.await_args_list
-        if call.args[0] == _MOUNT_JS
-    )
-    # the transparent theme goes before the widget's own style, which may override it
-    theme = f"{_TRANSPARENT_STYLE}; " if transparent else ""
-    assert mount_style.startswith(f"{theme}width: 800px")
-    if fmt == "png":
-        page.locator.return_value.screenshot.assert_awaited_once_with(
-            type="png", omit_background=transparent
-        )
-        if transparent:  # decoded in the page
-            page.evaluate.assert_any_await(_PNG_RGBA_JS, _b64(shot))
+    mount_options = {
+        "max_wait": 30_000,
+        "width": options.get("width"),
+        "height": options.get("height"),
+        "transparent": transparent,
+    }
+    data_json = _widget_data_json(DUMMY_WIDGET_DATA)
+    assert _evaluations(page, _MOUNT_JS) == [([data_json, mount_options],)]
     warm_page = call(
-        viewport={"width": 1024, "height": 768}, device_scale_factor=expected_scale
+        viewport={"width": 1024, "height": 768}, device_scale_factor=dpi / 72
     )
     assert browser.new_page.await_args_list == [warm_page, *[call()] * webgl]
-    if fmt == "svg":  # MatterViz embeds canvas layers at the export DPI
-        page.evaluate.assert_any_await(_SVG_EXPORT_JS, [dpi, 4 if transparent else 0])
+    root_shots = {
+        "png": [call(type="png", omit_background=transparent)],
+        "jpeg": [call(type="jpeg", quality=75)],
+        "svg": [],
+        "pdf": [call(type="png")] * webgl,
+    }[fmt]
+    assert root.screenshot.await_args_list == root_shots
+    is_clipped = fmt == "png" and transparent
+    clip_shot = call(type="png", omit_background=True, clip=CLIP, full_page=True)
+    assert page.screenshot.await_args_list == [clip_shot] * is_clipped
+    assert _evaluations(page, _PAINTED_CLIP_JS) == [(_b64(b"root shot"),)] * is_clipped
+    # MatterViz embeds canvas layers at the export DPI and trims transparent SVGs
+    svg_exports = [([dpi, transparent],)] * (fmt == "svg")
+    assert _evaluations(page, _SVG_EXPORT_JS) == svg_exports
     if webgl:  # a page prints the screenshot at the widget's CSS size
         html = raster.set_content.await_args.args[0]
-        assert f'src="data:image/png;base64,{_b64(shot)}"' in html
+        assert f'src="data:image/png;base64,{_b64(b"root shot")}"' in html
         assert "width: 100px" in html
         margin = dict.fromkeys(("top", "bottom", "left", "right"), "0")
         raster.pdf.assert_awaited_once_with(width="100px", height="80px", margin=margin)
@@ -213,30 +188,35 @@ def test_render_widget_headless_formats_and_dpi(
     assert page.pdf.await_count == (fmt == "pdf" and not webgl)
 
 
+def test_transparent_png_without_painted_pixels_raises() -> None:
+    """A transparent PNG export of a widget that painted nothing raises."""
+    page = _mock_page()
+    page.evaluate = AsyncMock(return_value=None)  # mounts fine, no painted region
+    with (
+        _serve_pages(page),
+        pytest.raises(RuntimeError, match="captured no painted pixels"),
+    ):
+        _render(transparent=True)
+    page.screenshot.assert_not_awaited()
+
+
 # === Warm page reuse ===
 
 
 def test_warm_page_reused_per_bundle_and_dpi() -> None:
-    """Exports sharing bundle, CSS and DPI reuse one page; others get their own."""
+    """Exports sharing bundle and DPI reuse one page; others get their own."""
     pages = [_mock_page(svg_result={"error": "no vector form"}) for _ in range(3)]
     with _serve_pages(*pages) as browser:
         for _ in range(3):
             _render(dpi=72)
         with pytest.raises(RuntimeError, match="SVG export failed: no vector form"):
             _render(fmt="svg", dpi=72)
-        report = render_diagnostics(DUMMY_JOB | {"dpi": 72})
-        assert report.blank_fraction == 399 / 400  # all but SHOT_RGBA's red pixel
         _render(dpi=144)
         _render(esm_content=f"{DUMMY_ESM};", dpi=72)
 
     assert browser.new_page.await_count == 3
-    assert [_mount_count(page) for page in pages] == [5, 1, 1]
-    unmounts = [
-        call
-        for call in pages[0].evaluate.await_args_list
-        if call.args[0] == _UNMOUNT_JS
-    ]
-    assert len(unmounts) == 5
+    assert [_mount_count(page) for page in pages] == [4, 1, 1]
+    assert len(_evaluations(pages[0], _UNMOUNT_JS)) == 4
     for page in pages:
         page.close.assert_not_awaited()
 
@@ -279,7 +259,7 @@ def test_failed_render_retires_its_page() -> None:
 
 def test_release_does_not_wait_on_pages_lock() -> None:
     """Releasing a page takes no lock, so cancellation can't strand it."""
-    inputs = headless_mod._RenderInputs(**DUMMY_JOB)
+    inputs = headless_mod._RenderInputs(**_job())
 
     async def export_holding_lock() -> None:
         """Hold pages_lock, like a concurrent checkout, while the page is released."""
@@ -294,7 +274,7 @@ def test_release_does_not_wait_on_pages_lock() -> None:
 
 
 def test_run_in_browser_thread_bounds_wait() -> None:
-    """Stuck exports time out; calls from the browser thread error, not deadlock."""
+    """A stuck export times out and is cancelled."""
     cancelled = threading.Event()
 
     async def stuck() -> None:
@@ -308,13 +288,6 @@ def test_run_in_browser_thread_bounds_wait() -> None:
     with pytest.raises(TimeoutError, match=r"did not finish within 0\.1s"):
         headless_mod._run_in_browser_thread(stuck(), 0.1)
     assert cancelled.wait(5)
-
-    async def nested() -> None:
-        """Export synchronously from a coroutine on the browser thread."""
-        headless_mod._run_in_browser_thread(asyncio.sleep(0), 1)
-
-    with pytest.raises(RuntimeError, match="from the browser thread would deadlock"):
-        headless_mod._run_in_browser_thread(nested(), 5)
 
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="needs os.fork")
@@ -350,161 +323,8 @@ def test_idle_warm_pages_evicted_lru() -> None:
     with _serve_pages(*pages):
         for dpi in range(72, 72 * (n_pages + 1), 72):
             _render(dpi=dpi)
-        assert len(headless_mod._warm_pages) == headless_mod._MAX_WARM_PAGES
-    pages[0].close.assert_awaited_once()
-    for page in pages[1:]:
-        page.close.assert_not_awaited()
-
-
-def test_batch_exports_render_concurrently_on_capped_pages() -> None:
-    """Batch exports render concurrently on at most _MAX_WARM_PAGES pages."""
-    active, peak = 0, 0
-
-    async def on_mount() -> None:
-        """Record how many mounts overlap."""
-        nonlocal active, peak
-        active += 1
-        peak = max(peak, active)
-        await asyncio.sleep(0.05)
-        active -= 1
-
-    n_slots = headless_mod._MAX_WARM_PAGES
-    pages = [_mock_page(on_mount=on_mount) for _ in range(n_slots)]
-    jobs = [DUMMY_JOB] * (n_slots + 2)
-    with _serve_pages(*pages) as browser:
-        results = headless_mod.render_widgets_headless(jobs)
-    assert results == [b"PNGDATA"] * len(jobs)
-    assert (peak, browser.new_page.await_count) == (n_slots, n_slots)
-    assert sum(map(_mount_count, pages)) == len(jobs)
-
-
-def test_bundle_load_error_surfaces() -> None:
-    """A bundle that fails to import reports its error and leaves no page behind."""
-    page = _mock_page()
-    page.evaluate = AsyncMock(return_value="TypeError: standalone is not a function")
-    with (
-        _serve_pages(page),
-        pytest.raises(
-            RuntimeError, match="bundle failed to load: TypeError: standalone"
-        ),
-    ):
-        _render()
-    page.close.assert_awaited_once()
-    assert headless_mod._warm_pages == []
-
-
-# === to_html / build_interactive_html (browser-free) ===
-
-
-def _scatter() -> ScatterPlotWidget:
-    """Minimal scatter widget for HTML export tests."""
-    return ScatterPlotWidget(
-        series=[{"x": [0, 1], "y": [1, 2], "label": "s"}], style="height: 300px;"
-    )
-
-
-@pytest.mark.parametrize("kwargs", [{}, {"esm_url": "x", "esm_content": "y"}])
-def test_build_interactive_html_requires_one_esm_source(kwargs: dict[str, str]) -> None:
-    """build_interactive_html demands exactly one ESM source."""
-    with pytest.raises(ValueError, match="exactly one of esm_url or esm_content"):
-        build_interactive_html({"widget_type": "scatter_plot"}, **kwargs)
-
-
-def test_widget_data_json_numpy_scalars_and_unknown_types() -> None:
-    """Widget data JSON encodes numpy, escapes <, and rejects other objects."""
-    from matterviz.widgets._headless import _widget_data_json
-
-    data: dict[str, Any] = {"idx": np.int64(141), "val": np.float32(0.5)}
-    data |= {"flag": np.bool_(1)}
-    data |= {"arr": np.arange(2), "buf": memoryview(b"ab"), "tag": "</script>"}
-    data |= {"label": "<!--<script>"}
-    assert json.loads(_widget_data_json(data)) == {
-        "idx": 141, "val": 0.5, "flag": True, "arr": [0, 1], "buf": "YWI=",
-        "tag": "</script>", "label": "<!--<script>",
-    }  # fmt: skip
-    assert "<" not in _widget_data_json(data)
-    with pytest.raises(TypeError, match="object is not JSON serializable"):
-        _widget_data_json({"bad": object()})
-
-
-def test_to_html_default_uses_cdn_url(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
-) -> None:
-    """to_html references the default bundle URL (or esm_url) and writes the file."""
-    monkeypatch.delenv("MATTERVIZ_ANYWIDGET_DIR", raising=False)
-    out_path = f"{tmp_path}/sub/widget.html"
-    html = _scatter().to_html(out_path)
-    with open(out_path, encoding="utf-8") as file:
-        assert file.read() == html
-    assert _esm_source(MATTERVIZ_ANYWIDGET_VERSION) in html  # split entry
-    assert "stylesheet" not in html  # the bundle styles itself
-    assert len(html) < 20_000
-    assert '"scatter_plot"' in html
-    assert "const esm_blob" not in html  # external, not inlined
-    assert "https://example.com/mv.js" in _scatter().to_html(
-        esm_url="https://example.com/mv.js"
-    )
-
-
-def test_to_html_inline() -> None:
-    """inline=True embeds the bundle, mounts through its standalone module, rejects
-    esm_url.
-    """
-    html = _scatter().to_html(inline=True)
-    assert "const esm_blob" in html
-    assert _esm_source(MATTERVIZ_ANYWIDGET_VERSION) not in html
-    assert "await import(esm_url)).standalone();" in html
-    assert "mount(el, {" in html
-    with pytest.raises(ValueError, match="not both"):
-        _scatter().to_html(inline=True, esm_url="https://x/y.js")
-
-
-@pytest.mark.parametrize("fmt", ["jpeg", "pdf"])
-def test_transparent_rejects_opaque_formats(fmt: str) -> None:
-    """Transparent export raises for formats without alpha (JPEG) or trimming (PDF)."""
-    with pytest.raises(ValueError, match=f"supports png and svg, got fmt='{fmt}'"):
-        _render(fmt=fmt, transparent=True)
-
-
-@pytest.mark.parametrize(
-    ("painted_box", "pad", "expected_box"),
-    [
-        ((10, 20, 30, 25), 0, (10, 20, 30, 25)),
-        ((10, 20, 30, 25), 4, (6, 16, 34, 29)),
-        ((0, 0, 40, 40), 4, (0, 0, 40, 40)),  # pad clamps to the image edges
-        (None, 4, None),  # nothing painted
-    ],
-)
-def test_trim(
-    painted_box: tuple[int, int, int, int] | None,
-    pad: int,
-    expected_box: tuple[int, int, int, int] | None,
-) -> None:
-    """_trim crops to pixels with alpha > 0 plus a pad, and raises on blank captures."""
-    rgba = np.zeros((40, 40, 4), np.uint8)
-    if painted_box is None:
-        with pytest.raises(RuntimeError, match="no painted pixels"):
-            _trim(rgba, pad)
-        return
-    left, top, right, bottom = painted_box
-    rgba[top:bottom, left:right] = (200, 0, 0, 1)  # any alpha > 0 counts as painted
-    left, top, right, bottom = expected_box or painted_box
-    np.testing.assert_array_equal(_trim(rgba, pad), rgba[top:bottom, left:right])
-
-
-@pytest.mark.parametrize("shape", [(1, 1), (7, 13), (40, 3)])
-def test_encode_png_round_trips(shape: tuple[int, int]) -> None:
-    """_encode_png writes PNGs that decode (by Pillow) to the exact input pixels."""
-    rgba = np.random.default_rng(0).integers(0, 256, (*shape, 4), dtype=np.uint8)
-    decoded = Image.open(io.BytesIO(_encode_png(rgba[:, ::-1])))  # non-contiguous
-    np.testing.assert_array_equal(np.asarray(decoded), rgba[:, ::-1])
-
-
-def test_blank_fraction() -> None:
-    """_blank_fraction is the most common RGBA color's share of pixels."""
-    rgba = np.full((8, 8, 4), 255, np.uint8)
-    rgba[:2, :3] = (1, 2, 3, 255)  # 6 of 64 pixels
-    assert _blank_fraction(rgba) == 58 / 64
+        assert [warm.page for warm in headless_mod._warm_pages] == pages[1:]
+    assert [page.close.await_count for page in pages] == [1, *[0] * (n_pages - 1)]
 
 
 def test_overlapping_exports_trim_idle_pages_on_release() -> None:
@@ -529,6 +349,28 @@ def test_overlapping_exports_trim_idle_pages_on_release() -> None:
     assert sum(page.close.await_count for page in pages) == 2
 
 
+def test_batch_exports_render_concurrently_on_capped_pages() -> None:
+    """Batch exports render concurrently on at most _MAX_WARM_PAGES pages."""
+    active, peak = 0, 0
+
+    async def on_mount() -> None:
+        """Record how many mounts overlap."""
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        await asyncio.sleep(0.05)
+        active -= 1
+
+    n_slots = headless_mod._MAX_WARM_PAGES
+    pages = [_mock_page(on_mount=on_mount) for _ in range(n_slots)]
+    jobs = [_job()] * (n_slots + 2)
+    with _serve_pages(*pages) as browser:
+        results = render_widgets_headless(jobs)
+    assert results == [b"PNGDATA"] * len(jobs)
+    assert (peak, browser.new_page.await_count) == (n_slots, n_slots)
+    assert sum(map(_mount_count, pages)) == len(jobs)
+
+
 def test_batch_failure_cancels_sibling_renders() -> None:
     """A failing job cancels the batch's other renders before the error surfaces."""
     cancelled: list[bool] = []
@@ -548,7 +390,7 @@ def test_batch_failure_cancels_sibling_renders() -> None:
         _serve_pages(*pages),
         pytest.raises(RuntimeError, match="Widget render failed: boom"),
     ):
-        headless_mod.render_widgets_headless([DUMMY_JOB] * (n_slow + 1))
+        render_widgets_headless([_job()] * (n_slow + 1))
     assert cancelled == [True] * n_slow
 
 
@@ -556,151 +398,25 @@ def test_batch_budget_covers_full_waves() -> None:
     """A batch may take one full single-export budget per wave of renders."""
     n_jobs = 5 * headless_mod._MAX_WARM_PAGES
     with patch(f"{HEADLESS_PATH}._run_in_browser_thread") as run:
-        headless_mod.render_widgets_headless([DUMMY_JOB | {"timeout": 1}] * n_jobs)
+        render_widgets_headless([_job(timeout=1)] * n_jobs)
     (coro, budget), _ = run.call_args
     coro.close()
     assert budget == 5 * headless_mod._call_budget(1)
 
 
-# === to_img and mount options ===
-
-
-_FAKE_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 50
-
-
-def _make_widget() -> MatterVizWidget:
-    """Create a bare scatter-plot MatterVizWidget for to_img tests."""
-    return MatterVizWidget(widget_type="scatter_plot")
-
-
-@pytest.fixture
-def mock_render() -> Iterator[Mock]:
-    """Patch the headless renderer to return fake PNG bytes."""
-    with patch(
-        f"{HEADLESS_PATH}.render_widgets_headless", return_value=[_FAKE_PNG]
-    ) as mock:
-        yield mock
-
-
-@pytest.mark.parametrize(
-    ("img_kwargs", "expected"),
-    [
-        ({}, {"fmt": "png"}),
-        ({"filename": "plot.png"}, {"fmt": "png"}),
-        ({"filename": "sub/dir/plot.svg"}, {"fmt": "svg"}),  # parent dirs created
-        ({"filename": "plot.pdf"}, {"fmt": "pdf"}),
-        ({"filename": "plot.jpg"}, {"fmt": "jpeg"}),
-        ({"filename": "plot.jpeg"}, {"fmt": "jpeg"}),
-        ({"fmt": "svg"}, {"fmt": "svg"}),
-        ({"fmt": "pdf", "dpi": 200}, {"fmt": "pdf", "dpi": 200}),
-        ({"fmt": "jpeg", "quality": 75}, {"fmt": "jpeg", "quality": 75}),
-        ({"width": 1200}, {"width": 1200, "height": None}),
-        ({"height": 900}, {"width": None, "height": 900}),
-        ({"width": 1200, "height": 900}, {"width": 1200, "height": 900}),
-    ],
-)
-def test_to_img_infers_format_and_forwards_options(
-    img_kwargs: dict[str, Any],
-    expected: dict[str, Any],
-    tmp_path: Any,
-    mock_render: Mock,
-) -> None:
-    """to_img infers the format, forwards options, returns and writes bytes."""
-    if filename := img_kwargs.get("filename"):
-        img_kwargs = img_kwargs | {"filename": f"{tmp_path}/{filename}"}
-    assert _make_widget().to_img(**img_kwargs) == _FAKE_PNG
-    ((job,),) = mock_render.call_args.args
-    assert {key: job[key] for key in expected} == expected
-    if filename:
-        with open(img_kwargs["filename"], "rb") as file:
-            assert file.read() == _FAKE_PNG
-
-
-@pytest.mark.parametrize(
-    ("img_kwargs", "match"),
-    [
-        ({"filename": "plot.tiff"}, "Unsupported fmt='tiff'"),
-        ({"fmt": "tiff"}, "Unsupported fmt='tiff'"),
-        ({"filename": "plot"}, "Cannot infer format"),
-        ({"dpi": 0}, "dpi must be positive"),
-        ({"width": -1}, "width must be positive"),
-        ({"quality": 101}, "quality must be between 1 and 100"),
-        ({"fmt": "jpeg", "transparent": True}, "transparent export supports"),
-    ],
-)
-def test_to_img_rejects_invalid_args(
-    tmp_path: Any, img_kwargs: dict[str, Any], match: str
-) -> None:
-    """to_img and export_widgets reject bad formats and settings up front."""
-    widget = _make_widget()
-    with patch.object(
-        MatterVizWidget, "_resolve_esm", side_effect=RuntimeError("assets")
+def test_bundle_load_error_surfaces() -> None:
+    """A bundle that fails to import reports its error and leaves no page behind."""
+    page = _mock_page()
+    page.evaluate = AsyncMock(return_value="TypeError: standalone is not a function")
+    with (
+        _serve_pages(page),
+        pytest.raises(
+            RuntimeError, match="bundle failed to load: TypeError: standalone"
+        ),
     ):
-        if filename := img_kwargs.get("filename"):
-            img_kwargs = {**img_kwargs, "filename": f"{tmp_path}/{filename}"}
-        else:
-            with pytest.raises(ValueError, match=match):
-                export_widgets({"plot": widget}, str(tmp_path), **img_kwargs)
-        with pytest.raises(ValueError, match=match):
-            widget.to_img(**img_kwargs)
-
-
-def test_to_img_falls_back_from_marimo_url(mock_render: Mock) -> None:
-    """to_img uses class assets when instance _esm is a marimo virtual-file URL."""
-    widget = _make_widget()
-    widget._esm = "./@file/virtual-esm-url.js"
-    widget.to_img(fmt="png")
-    ((job,),) = mock_render.call_args.args
-    assert job["esm_content"] == widget._resolve_esm()
-
-
-# === headless mount option unit tests ===
-
-
-_W8 = "width: 800px"
-_H6 = "height: 600px"
-
-
-@pytest.mark.parametrize("transparent", [False, True])
-@pytest.mark.parametrize(
-    ("style", "width", "height", "expected"),
-    [
-        (None, None, None, f"{_W8}; {_H6}"),
-        ("", None, None, f"{_W8}; {_H6}"),
-        ("width: 500px; height: 300px;", None, None, "width: 500px; height: 300px;"),
-        ("height: 400px;", None, None, f"height: 400px;; {_W8}"),
-        ("width: 400px;", None, None, f"width: 400px;; {_H6}"),
-        # whitespace before a declaration and uppercase property names still count
-        ("  width: 400px; HEIGHT:300px", None, None, "  width: 400px; HEIGHT:300px"),
-        ("min-width: 400px", None, None, f"min-width: 400px; {_W8}; {_H6}"),
-        ("max-height: 1px", None, None, f"max-height: 1px; {_W8}; {_H6}"),
-        # explicit width/height follow the user style (later declarations win)
-        ("width: 500px;", 1200, None, f"width: 500px;; width: 1200px; {_H6}"),
-        ("width: 500px;", None, 900, "width: 500px;; height: 900px"),
-        ("width: 5px;", 1200, 900, "width: 5px;; width: 1200px; height: 900px"),
-    ],
-)
-def test_container_style_dimensions(
-    style: str | None,
-    width: int | None,
-    height: int | None,
-    expected: str,
-    transparent: bool,
-) -> None:
-    """Mount style: transparent theme, user style, then sizes with defaults; the
-    widget's controls are hidden.
-    """
-    data: dict[str, Any] = {"widget_type": "bar_plot", "show_controls": True}
-    if style is not None:
-        data["style"] = style
-    inputs = headless_mod._RenderInputs(
-        data, "", timeout=2.5, width=width, height=height, transparent=transparent
-    )
-    data_json, options = headless_mod._mount_args(inputs)
-    theme = f"{_TRANSPARENT_STYLE}; " if transparent else ""
-    assert options == {"style": theme + expected, "max_wait": 2500}
-    assert json.loads(data_json)["show_controls"] is False
-    assert data["show_controls"] is True
+        _render()
+    page.close.assert_awaited_once()
+    assert headless_mod._warm_pages == []
 
 
 def test_shutdown_browser_closes_once() -> None:
@@ -731,21 +447,181 @@ def test_get_browser_import_error() -> None:
         headless_mod._run_in_browser_thread(headless_mod._get_browser(), 10)
 
 
+# === to_html (browser-free) ===
+
+
+def test_widget_data_json_numpy_scalars_and_unknown_types() -> None:
+    """Widget data JSON encodes numpy, escapes <, and rejects other objects."""
+    data: dict[str, Any] = {"idx": np.int64(141), "val": np.float32(0.5)}
+    data |= {"flag": np.bool_(1)}
+    data |= {"arr": np.arange(2), "buf": memoryview(b"ab"), "tag": "</script>"}
+    data |= {"label": "<!--<script>"}
+    assert json.loads(_widget_data_json(data)) == {
+        "idx": 141, "val": 0.5, "flag": True, "arr": [0, 1], "buf": "YWI=",
+        "tag": "</script>", "label": "<!--<script>",
+    }  # fmt: skip
+    assert "<" not in _widget_data_json(data)
+    with pytest.raises(TypeError, match="object is not JSON serializable"):
+        _widget_data_json({"bad": object()})
+
+
 @pytest.mark.parametrize(
-    ("target", "error"),
+    ("local_build", "html_kwargs", "esm_url"),
     [
-        ("matterviz.widgets.base.MatterVizWidget._resolve_esm", OSError("offline")),
-        (f"{HEADLESS_PATH}._get_browser", RuntimeError("missing Chromium")),
+        # the widget's own bundle URL (the code-split entry), unless it is a local
+        # build, which has no URL and is inlined like inline=True
+        (False, {}, "{bundle_dir}/split/matterviz.js"),
+        (False, {"esm_url": "https://example.com/mv.js"}, "https://example.com/mv.js"),
+        (False, {"inline": True}, None),
+        (True, {}, None),
     ],
 )
-def test_render_report_reports_render_failures(target: str, error: Exception) -> None:
-    """render_report reports asset or browser failures, while bad arguments raise
-    (it swallowed every exception).
+def test_to_html(
+    local_build: bool,
+    html_kwargs: dict[str, Any],
+    esm_url: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+) -> None:
+    """to_html pages import the bundle by URL or inline it, mount the widget's data
+    through the standalone module, and are written to the given file.
     """
+    bundle_path = f"{os.environ['MATTERVIZ_ANYWIDGET_DIR']}/matterviz.js"
+    if not local_build:  # as installed from git: no env var, no checkout around it
+        monkeypatch.delenv("MATTERVIZ_ANYWIDGET_DIR")
+        monkeypatch.setattr("matterviz.widgets.base._CHECKOUT_BUILD", str(tmp_path))
+    style = 'height: 300px; font-family: "x"'
+    widget = ScatterPlotWidget(series=[{"x": [0, 1], "y": [1, 2]}], style=style)
+    if not local_build:  # the remote bundle's text, were it downloaded
+        with open(bundle_path, encoding="utf-8") as file:
+            widget._esm_text = file.read()
+    out_path = f"{tmp_path}/sub/widget.html"
+    html = widget.to_html(out_path, **html_kwargs)
+    with open(out_path, encoding="utf-8") as file:
+        assert file.read() == html
+
+    assert "<title>ScatterPlot</title>" in html
+    # the style goes to the widget alone (in the mounted traits): a root with it too
+    # applied padding and borders twice
+    assert '<div id="widget-root" style=""></div>' in html
+    assert "stylesheet" not in html  # the bundle styles itself
+    loader, mount = html.split("const { mount } = await (await import(esm_url))")
+    mounted = re.fullmatch(
+        r'\.standalone\(\);\nconst el = document\.getElementById\("widget-root"\);\n'
+        r"mount\(el, (.+)\);\n</script>\n</body></html>",
+        mount,
+    )
+    assert mounted is not None
+    assert mounted.group(1) == _widget_data_json(widget._frontend_state())
+    if esm_url is None:  # inlined as a blob: URL of the bundle's base64 text
+        bundle_b64 = base64.b64encode(widget._resolve_esm().encode()).decode()
+        assert f'atob("{bundle_b64}")' in loader
+        assert loader.endswith("const esm_url = URL.createObjectURL(esm_blob);\n")
+    else:  # the module script's only loader line
+        esm_url = esm_url.format(bundle_dir=_bundle_dir())
+        assert loader.endswith(
+            f'<script type="module">\nconst esm_url = "{esm_url}";\n'
+        )
+
+
+def test_to_html_defaults_and_rejects_inline_with_url() -> None:
+    """A widget without style gets a 600px high root; inline and esm_url conflict."""
+    widget = ScatterPlotWidget()
+    root = '<div id="widget-root" style="width: 100%; height: 600px;"></div>'
+    assert root in widget.to_html(esm_url="https://x/y.js")
+    with pytest.raises(ValueError, match="not both"):
+        widget.to_html(inline=True, esm_url="https://x/y.js")
+
+
+# === to_img options ===
+
+
+_FAKE_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 50
+
+
+@pytest.fixture
+def mock_render() -> Iterator[Mock]:
+    """Patch the headless renderer to return fake PNG bytes."""
+    with patch(
+        f"{HEADLESS_PATH}.render_widgets_headless", return_value=[_FAKE_PNG]
+    ) as mock:
+        yield mock
+
+
+@pytest.mark.parametrize(
+    ("img_kwargs", "expected"),
+    [
+        ({}, {}),
+        ({"filename": "sub/dir/plot.svg"}, {"fmt": "svg"}),  # parent dirs created
+        ({"filename": "plot.jpg"}, {"fmt": "jpeg"}),
+        ({"filename": "plot.JPEG"}, {"fmt": "jpeg"}),
+        ({"filename": "plot.png", "fmt": "pdf"}, {"fmt": "pdf"}),  # fmt wins
+        ({"fmt": "svg", "transparent": True}, {"fmt": "svg", "transparent": True}),
+        (
+            {"fmt": "jpeg", "quality": 75, "dpi": 200, "timeout": 5, "width": 1200},
+            {"fmt": "jpeg", "quality": 75, "dpi": 200, "timeout": 5, "width": 1200},
+        ),
+        ({"height": 900}, {"height": 900}),
+    ],
+)
+def test_to_img_infers_format_and_forwards_options(
+    img_kwargs: dict[str, Any],
+    expected: dict[str, Any],
+    tmp_path: Any,
+    mock_render: Mock,
+) -> None:
+    """to_img renders its widget and bundle with the given options over the
+    defaults, inferring the format from the file name, and writes the bytes.
+    """
+    if filename := img_kwargs.get("filename"):
+        img_kwargs = img_kwargs | {"filename": f"{tmp_path}/{filename}"}
     widget = ScatterPlotWidget(series=[{"x": [0, 1], "y": [1, 2]}])
-    with patch(target, side_effect=error):
-        report = widget.render_report(timeout=5, dpi=72)
-    with pytest.raises(ValueError, match="dpi must be positive"):
-        widget.render_report(dpi=0)
-    assert (report.ok, report.error) == (False, f"render failed: {error}")
-    assert report.summary["widget_type"] == "scatter_plot"
+    widget._esm = "./@file/virtual-esm-url.js"  # as marimo rewrites it
+    assert widget.to_img(**img_kwargs) == _FAKE_PNG
+    bundle_path = f"{os.environ['MATTERVIZ_ANYWIDGET_DIR']}/matterviz.js"
+    with open(bundle_path, encoding="utf-8") as file:
+        bundle = file.read()
+    defaults = dict(
+        fmt="png", dpi=150, timeout=30.0, width=None, height=None, quality=90,
+        transparent=False,
+    )  # fmt: skip
+    job = dict(widget_data=widget._frontend_state(), esm_content=bundle)
+    mock_render.assert_called_once_with([job | defaults | expected])
+    if filename:
+        with open(img_kwargs["filename"], "rb") as file:
+            assert file.read() == _FAKE_PNG
+
+
+@pytest.mark.parametrize(
+    ("img_kwargs", "match"),
+    [
+        ({"filename": "plot.tiff"}, "Unsupported fmt='tiff'"),
+        ({"fmt": "tiff"}, "Unsupported fmt='tiff'"),
+        ({"filename": "plot"}, "Cannot infer format"),
+        ({"dpi": 0}, "dpi must be positive, got 0"),
+        ({"timeout": -1}, "timeout must be positive, got -1"),
+        ({"width": -1}, "width must be positive, got -1"),
+        ({"height": 0}, "height must be positive, got 0"),
+        ({"quality": 0}, "quality must be between 1 and 100, got 0"),
+        ({"quality": 101}, "quality must be between 1 and 100, got 101"),
+        ({"fmt": "jpeg", "transparent": True}, "supports png and svg, got fmt='jpeg'"),
+        ({"fmt": "pdf", "transparent": True}, "supports png and svg, got fmt='pdf'"),
+    ],
+)
+def test_to_img_rejects_invalid_args(
+    tmp_path: Any, img_kwargs: dict[str, Any], match: str
+) -> None:
+    """to_img and export_widgets reject bad formats and settings before the bundle
+    loads.
+    """
+    widget = MatterVizWidget(widget_type="scatter_plot")
+    with patch.object(
+        MatterVizWidget, "_resolve_esm", side_effect=RuntimeError("assets")
+    ):
+        if filename := img_kwargs.get("filename"):
+            img_kwargs = {**img_kwargs, "filename": f"{tmp_path}/{filename}"}
+        else:
+            with pytest.raises(ValueError, match=match):
+                export_widgets({"plot": widget}, str(tmp_path), **img_kwargs)
+        with pytest.raises(ValueError, match=match):
+            widget.to_img(**img_kwargs)

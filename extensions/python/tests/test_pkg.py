@@ -18,8 +18,12 @@ def test_all_modules_reexported() -> None:
     try:
         import matterviz
 
-        for file in glob(f"{mv.utils.PKG_DIR}/[!_]*.py"):
-            module_name = os.path.basename(file).removesuffix(".py")
+        module_names = {
+            os.path.basename(file).removesuffix(".py")
+            for file in glob(f"{mv.utils.PKG_DIR}/[!_]*.py")
+        }
+        assert {"interop", "formula", "utils"} <= module_names  # PKG_DIR is the package
+        for module_name in module_names:
             attr = getattr(matterviz, module_name, None)
             # a module's name may only be taken by that module's own plot function
             # (mv.histogram), never by another object hiding it (e.g. a widget class)

@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from matterviz.widgets._schema_traits import ScatterPlot3dTraits
-from matterviz.widgets._traits import color_scale_trait
-from matterviz.widgets.base import MatterVizWidget, SeriesPlotMixin
+from matterviz.widgets import _schema_traits as schema
+from matterviz.widgets.base import SeriesPlotMixin
 
 
-class ScatterPlot3DWidget(SeriesPlotMixin, ScatterPlot3dTraits, MatterVizWidget):
+class ScatterPlot3DWidget(SeriesPlotMixin, schema.ScatterPlot3dWidget):
     """MatterViz widget for 3D scatter/surface plots with camera controls.
 
     ``series`` entries hold ``x``, ``y``, ``z`` arrays and optional ``label``,
@@ -20,7 +19,4 @@ class ScatterPlot3DWidget(SeriesPlotMixin, ScatterPlot3dTraits, MatterVizWidget)
         ... )
     """
 
-    color_scale = color_scale_trait()
-
     _series_keys = ("x", "y", "z")
-    _positional_traits = ("series",)

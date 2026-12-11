@@ -1,16 +1,13 @@
 """MatterVizWidget base class with image/HTML/JSON export, and loading of the
-MatterViz bundle from npm, the disk cache or a local build.
+MatterViz bundle from its CDN, the disk cache or ``MATTERVIZ_ANYWIDGET_DIR``.
 """
 
 from __future__ import annotations
 
 import base64
-import dataclasses
 import inspect
 import json
 import os
-import re
-import shutil
 import unicodedata
 import urllib.request
 from collections import defaultdict
@@ -20,98 +17,26 @@ import traitlets as tl
 from anywidget import AnyWidget
 
 from matterviz.widgets._normalize import normalize_plot_series
-from matterviz.widgets._traits import CONTROLS_MODES, optional_trait, validator
+from matterviz.widgets._traits import optional_trait, validator
 
 
 if TYPE_CHECKING:
-    from collections.abc import Hashable, Mapping
+    from collections.abc import Mapping
     from typing import Literal
 
-    from matterviz.widgets._headless import RenderReport
 
-
-# Bundle matching the Python traits (test_js_prop_parity.py). In the repo "main",
-# the bundle deployed from matterviz main; publish.yml stamps the release version
-# into wheels, which then fetch that npm release from jsDelivr.
+# Bundle matching the Python traits (test_js_prop_parity.py). publish.yml stamps the
+# release version into wheels, which then load that npm release from jsDelivr. In the
+# repo it is "main": the source of a checkout (see _bundle_dir).
 MATTERVIZ_ANYWIDGET_VERSION = "main"
-_ANYWIDGET_CDN = "https://cdn.jsdelivr.net/npm/matterviz-anywidget"
+# where `pnpm build:anywidget` puts the bundle of the checkout this file is in
+_CHECKOUT_BUILD = os.path.normpath(f"{__file__}/../../../../anywidget/build")
+_NPM_CDN = "https://cdn.jsdelivr.net/npm"
 # matterviz's gh-pages workflow deploys main's bundle here on every push to main
 _ANYWIDGET_MAIN_URL = "https://matterviz.janosh.dev/anywidget"
-# expanded at call time (not import time) so tests can patch os.path.expanduser
 _CACHE_ROOT = "~/.cache/matterviz"
-# first release whose bundle reads every prop this package's widgets sync (space-group
-# structures, spacegroup_sunburst, parity, point_density, bond color modes, treemap
-# label_align), so older pins can't serve them
-_MIN_ANYWIDGET_VERSION = (0, 11, 0)
-# a matterviz-anywidget version, or a custom (esm_src,) from configure_assets
-type _Bundle = str | tuple[str]
-
-
-def _check_version(version: str) -> None:
-    """Raise ValueError for a malformed or unsupported ``matterviz-anywidget`` version
-    (``"main"`` or semver >= ``_MIN_ANYWIDGET_VERSION``, optional pre/build suffix).
-    """
-    if version == "main":
-        return
-    if not (match := re.match(r"^(\d+)\.(\d+)\.(\d+)([-+].+)?$", version)):
-        raise ValueError(f"Invalid matterviz-anywidget version: {version=}")
-    if tuple(map(int, match.groups()[:3])) < _MIN_ANYWIDGET_VERSION:
-        min_version = ".".join(map(str, _MIN_ANYWIDGET_VERSION))
-        raise ValueError(
-            f"matterviz-anywidget@{version} is too old for this matterviz, which "
-            f"needs >= {min_version} or 'main'"
-        )
-
-
-def _cdn_url(version: str, filename: str = "matterviz.js") -> str:
-    """Return the URL for a ``matterviz-anywidget`` bundle file.
-
-    ``version="main"`` maps to the bundle built from matterviz main and served by
-    its docs site; any other version to the jsDelivr URL of that npm release.
-    Both hosts serve with CORS and a JavaScript MIME type (required for
-    cross-origin ``import()``), so these URLs work in ``to_html``.
-    """
-    if version == "main":
-        return f"{_ANYWIDGET_MAIN_URL}/{filename}"
-    return f"{_ANYWIDGET_CDN}@{version}/build/{filename}"
-
-
-def _bundle_source(version: str, filename: str = "matterviz.js") -> str:
-    """Select the actual bundle source for both loading and standalone export.
-
-    Raises:
-        FileNotFoundError: If ``MATTERVIZ_ANYWIDGET_DIR`` is set but lacks the file
-            (a typo would otherwise silently test the remote bundle).
-    """
-    if not (dev_dir := os.environ.get("MATTERVIZ_ANYWIDGET_DIR")):
-        return _cdn_url(version, filename)
-    if not os.path.isfile(path := f"{dev_dir}/{filename}"):
-        raise FileNotFoundError(f"MATTERVIZ_ANYWIDGET_DIR has no {filename}: {path}")
-    return path
-
-
-def _esm_source(bundle: _Bundle) -> str:
-    """ESM source the frontend loads (the bundle carries its own CSS): a custom one
-    as is, else a version's ``_bundle_source``, with remote JS swapped for the
-    code-split entry (``build/split/``), whose chunks load per component (~1.2 MB for
-    a 2D plot vs ~5.8 MB). Text reads (``_resolve_esm``) use the single file.
-
-    Raises:
-        ValueError: For a version ``_check_version`` rejects.
-    """
-    if isinstance(bundle, tuple):
-        return bundle[0]
-    _check_version(bundle)
-    esm_src = _bundle_source(bundle)
-    return _cdn_url(bundle, "split/matterviz.js") if _is_url(esm_src) else esm_src
-
-
-def _text_key(bundle: _Bundle) -> Hashable:
-    """Cache key of a bundle's single-file text: a local file's path and mtime, so a
-    rebuild or another ``MATTERVIZ_ANYWIDGET_DIR`` loads afresh, else the bundle.
-    """
-    source = bundle[0] if isinstance(bundle, tuple) else _bundle_source(bundle)
-    return bundle if _is_url(source) else (source, os.stat(source).st_mtime_ns)
+# (mtime of a local file else None, text) of the bundle files read, by source
+_asset_texts: dict[str, tuple[int | None, str]] = {}
 
 
 def _is_url(src: str) -> bool:
@@ -119,113 +44,89 @@ def _is_url(src: str) -> bool:
     return src.startswith(("http://", "https://"))
 
 
-def _cache_dir(version: str) -> str:
-    """On-disk cache dir for one downloaded ``matterviz-anywidget`` version."""
-    return f"{os.path.expanduser(_CACHE_ROOT)}/matterviz-anywidget/{version}"
+def _bundle_dir() -> str:
+    """Local dir or URL of the ``matterviz-anywidget`` ``build/`` new widgets load.
 
-
-def _read_asset_source(src: str) -> str:
-    """Read asset content from an HTTP(S) URL, ``file://`` URI, or local path."""
-    if _is_url(src):
-        # timeout so a stalled connection fails fast instead of hanging
-        with urllib.request.urlopen(src, timeout=30) as response:  # ruff: ignore[suspicious-url-open-usage]
-            return response.read().decode("utf-8")
-    src = src.removeprefix("file://")
-    if not os.path.isfile(src):
-        raise FileNotFoundError(f"Asset file not found: {src}")
-    with open(src, encoding="utf-8") as file:
-        return file.read()
-
-
-def configure_assets(*, version: str | None = None, esm_src: str | None = None) -> None:
-    """Configure matterviz widget assets globally for all subsequent widgets.
-
-    Call with no arguments to reset to default (``MATTERVIZ_ANYWIDGET_VERSION``).
-
-    Args:
-        version: ``matterviz-anywidget`` npm version to fetch (e.g. ``"0.11.0"``),
-            or ``"main"`` for the bundle built from matterviz main.
-            Mutually exclusive with ``esm_src``.
-        esm_src: URL or local file path for the ESM bundle (it carries its CSS).
+    The ``MATTERVIZ_ANYWIDGET_DIR`` env var if set: a local build, or a URL serving
+    a copy of ``build/`` (a self-hosted mirror, another release on a CDN). Else a
+    release loads its own npm release from jsDelivr. Unreleased source
+    (``MATTERVIZ_ANYWIDGET_VERSION`` ``"main"``) loads the bundle built from it: the
+    build of the checkout it runs from if there is one, else (installed from git)
+    the bundle matterviz main deploys on its docs site. Both hosts serve with CORS
+    and a JavaScript MIME type, which cross-origin ``import()`` (notebooks,
+    ``to_html`` pages) needs of a custom URL too. A bundle that doesn't read a
+    widget's traits says so in place of the widget.
     """
-    if version and esm_src:
-        raise ValueError(
-            "configure_assets() accepts either 'version' or 'esm_src', not both."
-        )
-
-    if version:
-        _check_version(version)
-    # nothing is fetched here: widgets sync remote sources as URLs and load the
-    # bundle text on first use (headless render, inline export)
-    cls = MatterVizWidget
-    cls._asset_cache.clear()
-    cls._configured = version or ((esm_src,) if esm_src else None)
+    env_dir = os.path.expanduser(os.environ.get("MATTERVIZ_ANYWIDGET_DIR", ""))
+    if bundle_dir := env_dir.rstrip("/"):
+        return bundle_dir
+    if MATTERVIZ_ANYWIDGET_VERSION != "main":
+        return f"{_NPM_CDN}/matterviz-anywidget@{MATTERVIZ_ANYWIDGET_VERSION}/build"
+    if os.path.isfile(f"{_CHECKOUT_BUILD}/matterviz.js"):
+        return _CHECKOUT_BUILD
+    return _ANYWIDGET_MAIN_URL
 
 
-def fetch_widget_asset(filename: str, version_override: str | None = None) -> str:
-    """Text of a ``matterviz-anywidget`` ``build/`` file, e.g. ``matterviz.js``.
-
-    Fetches ``version_override`` (default ``MATTERVIZ_ANYWIDGET_VERSION``) from the
-    first of:
-
-    1. ``MATTERVIZ_ANYWIDGET_DIR``, a local ``build/`` dir (unpublished bundles).
-    2. on-disk cache (``~/.cache/matterviz/matterviz-anywidget/<version>/``).
-    3. download from ``_cdn_url(version)`` (jsDelivr for npm versions), cached.
-
-    ``"main"`` skips the disk cache: its bundle changes with every matterviz deploy,
-    so it is re-downloaded once per process (``MatterVizWidget`` caches assets in
-    memory).
+def _download_asset(url: str) -> str:
+    """Text at a bundle file URL. The stamped npm release never changes, so its
+    files are kept in ``~/.cache/matterviz/matterviz-anywidget@<version>/``; main's
+    bundle changes with every matterviz deploy (as may a custom URL's) and is never
+    written to disk.
     """
-    version = version_override or MATTERVIZ_ANYWIDGET_VERSION
-    _check_version(version)
-    source = _bundle_source(version, filename)
-    if not _is_url(source):
-        return _read_asset_source(source)
-
-    is_main = version == "main"
-    cache_dir = _cache_dir(version)
-    cache_path = f"{cache_dir}/{filename}"
-    if not is_main and os.path.isfile(cache_path):
-        return _read_asset_source(cache_path)
-
+    cache_path = None
+    if url.startswith(f"{_NPM_CDN}/matterviz-anywidget@{MATTERVIZ_ANYWIDGET_VERSION}/"):
+        cache_path = os.path.expanduser(_CACHE_ROOT + url.removeprefix(_NPM_CDN))
+        if os.path.isfile(cache_path):
+            with open(cache_path, encoding="utf-8") as file:
+                return file.read()
     try:
-        content = _read_asset_source(source)
+        # timeout so a stalled connection fails fast instead of hanging
+        with urllib.request.urlopen(url, timeout=30) as response:  # ruff: ignore[suspicious-url-open-usage]
+            content = response.read().decode("utf-8")
     except Exception as exc:
         raise FileNotFoundError(
-            f"Could not load {filename} for matterviz-anywidget@{version} from "
-            f"{source}. Ensure that version is published to npm, set "
-            "MATTERVIZ_ANYWIDGET_DIR to a local build dir, or check connectivity."
+            f"Could not load {url}. Check connectivity and that this "
+            "matterviz-anywidget version is on npm, or point MATTERVIZ_ANYWIDGET_DIR "
+            "at a local build dir or a URL serving one."
         ) from exc
-    if is_main:  # never persist main: it changes with every matterviz deploy
-        return content
-
-    # Write to a temp file and atomically rename so an interrupted write never
-    # leaves a partial file that later cache-hits and serves a broken bundle.
-    os.makedirs(cache_dir, exist_ok=True)
-    tmp_path = f"{cache_path}.{os.getpid()}.tmp"
-    try:
-        with open(tmp_path, "w", encoding="utf-8") as tmp_file:
-            tmp_file.write(content)
-        os.replace(tmp_path, cache_path)
-    except Exception:
-        if os.path.isfile(tmp_path):
-            os.unlink(tmp_path)
-        raise
+    if cache_path:
+        # Write to a temp file and atomically rename so an interrupted write never
+        # leaves a partial file that later cache-hits and serves a broken bundle.
+        tmp_path = f"{cache_path}.{os.getpid()}.tmp"
+        try:
+            _write_file(tmp_path, content)
+            os.replace(tmp_path, cache_path)
+        except Exception:
+            if os.path.isfile(tmp_path):
+                os.unlink(tmp_path)
+            raise
     return content
 
 
-def clear_widget_cache(version_override: str | None = None) -> None:
-    """Clear the downloaded widget-asset cache.
+def fetch_widget_asset(filename: str, bundle_dir: str | None = None) -> str:
+    """Text of a ``matterviz-anywidget`` ``build/`` file, e.g. ``matterviz.js``, in
+    ``bundle_dir`` (default: ``_bundle_dir()``). Read once per process, a local
+    file once per modification, so a rebuild loads afresh.
 
-    Args:
-        version_override: Only clear this ``matterviz-anywidget`` version's cache.
+    Raises:
+        FileNotFoundError: If a local dir lacks the file (e.g. a mistyped or unbuilt
+            ``MATTERVIZ_ANYWIDGET_DIR``) or the download fails.
     """
-    if version_override:
-        version_cache_dir = _cache_dir(version_override)
-        if os.path.isdir(version_cache_dir):
-            shutil.rmtree(version_cache_dir)
-    elif os.path.isdir(cache_root := os.path.expanduser(_CACHE_ROOT)):
-        shutil.rmtree(cache_root)
+    source = f"{bundle_dir or _bundle_dir()}/{filename}"
+    if is_url := _is_url(source):
+        mtime = None
+    elif os.path.isfile(source):
+        mtime = os.stat(source).st_mtime_ns
+    else:
+        raise FileNotFoundError(f"MATTERVIZ_ANYWIDGET_DIR has no {filename}: {source}")
+    if (cached := _asset_texts.get(source)) is None or cached[0] != mtime:
+        if is_url:
+            text = _download_asset(source)
+        else:
+            with open(source, encoding="utf-8") as file:
+                text = file.read()
+        cached = _asset_texts[source] = (mtime, text)
+    return cached[1]
 
 
 def _write_file(path: str, content: str | bytes) -> None:
@@ -247,38 +148,21 @@ class MatterVizWidget(AnyWidget):
     """Base widget class that lazily loads and caches MatterViz widget assets."""
 
     _esm: str
-    _bundle: _Bundle
-    # what the frontend loads, see _esm_source
-    _esm_src: str
-    # bundle text for headless rendering and inline HTML export, loaded on first use
-    # and kept, so a widget outlives configure_assets() with the bundle it synced
+    # the _bundle_dir() at construction and its bundle text for headless rendering
+    # and inline HTML export, loaded on first use: both kept, so a widget exports the
+    # bundle it synced whatever MATTERVIZ_ANYWIDGET_DIR is by then
+    _bundle_dir: str
     _esm_text: str | None
-    # bundle text by _text_key
-    _asset_cache: ClassVar[dict[Hashable, str]] = {}
-    _configured: ClassVar[_Bundle | None] = None  # set by configure_assets
+    # every other synced trait is generated per widget from the bundle's schema
+    # (_schema_traits.py), so a widget has exactly the traits its component reads:
+    # e.g. no show_controls without a controls pane
     widget_type = optional_trait(tl.Unicode)
-    style = tl.Unicode(allow_none=True).tag(sync=True)
-    # None keeps each component's default (hover-revealed, pinned for trajectories);
-    # True/False pin controls on/off, a mode picks "always"/"hover"/"never", and a
-    # {"mode", "hidden", "style"} dict also hides named controls
-    show_controls = optional_trait(
-        tl.Union,
-        trait_types=[
-            tl.Bool(),
-            tl.CaselessStrEnum(CONTROLS_MODES),
-            tl.Dict(
-                per_key_traits={
-                    "mode": tl.CaselessStrEnum(CONTROLS_MODES),
-                    "hidden": tl.List(tl.Unicode()),
-                    "style": tl.Unicode(),
-                }
-            ),
-        ],
-    )
     # This widget's public synced traits, which the anywidget model can't enumerate.
     # The bundle's render() checks them against what its widget spec reads, so a
     # bundle older than this package names the traits it would silently drop.
     _synced_keys = tl.List(tl.Unicode(), read_only=True).tag(sync=True)
+    # written by the bundle, read through render_error
+    _render_error = tl.Unicode(None, allow_none=True).tag(sync=True)
     # Dict/List/Union traits whose @validator converts numpy values itself (e.g.
     # series to binary buffers) instead of the JSON normalization others get first,
     # unioned along the MRO
@@ -286,21 +170,6 @@ class MatterVizWidget(AnyWidget):
     # Traits the constructor takes positionally, in order, e.g. ScatterPlotWidget's
     # series. Those not passed are set to None, which runs their validators.
     _positional_traits: ClassVar[tuple[str, ...]] = ()
-    # Traits the frontend writes with its own meaning (StructureWidget site indices
-    # count image atoms), which from_json restores as a frontend update would
-    _frontend_state_traits: ClassVar[tuple[str, ...]] = ()
-    # Base traits this widget's component never reads (no controls pane), which
-    # raise when set instead of syncing to nothing
-    _unread_base_traits: ClassVar[frozenset[str]] = frozenset()
-
-    @validator("style", "show_controls")
-    def _check_base_trait_read(self, proposal: dict[str, Any]) -> Any:
-        """Reject a base trait the component ignores (see _unread_base_traits)."""
-        if (name := proposal["trait"].name) in self._unread_base_traits and (
-            proposal["value"] is not None
-        ):
-            raise ValueError(f"{type(self).__name__}'s component ignores {name}")
-        return proposal["value"]
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         """Check that ``_positional_traits`` are traits and, for classes using this
@@ -319,10 +188,18 @@ class MatterVizWidget(AnyWidget):
             cls.__signature__ = inspect.Signature(
                 [
                     *(param(name, kind, default=None) for name in names),
-                    param("version_override", param.KEYWORD_ONLY, default=None),
                     param("kwargs", param.VAR_KEYWORD),
                 ]
             )
+
+    @property
+    def render_error(self) -> str | None:
+        """The error a notebook shows in place of this widget, else None (also
+        before any frontend displayed it). Some inputs only the browser can check,
+        e.g. a DOS ``project`` needs site projections and neutron XRD a wavelength.
+        ``to_img`` raises the same error.
+        """
+        return self._render_error
 
     @tl.default("_synced_keys")
     def _default_synced_keys(self) -> list[str]:
@@ -347,16 +224,11 @@ class MatterVizWidget(AnyWidget):
             )
         )
 
-    def __init__(
-        self, *args: Any, version_override: str | None = None, **kwargs: Any
-    ) -> None:
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         """Initialize with lazy-loaded widget assets.
 
         Args:
             *args: Values of the class's ``_positional_traits``, in order.
-            version_override: Fetch assets for this ``matterviz-anywidget``
-                version (or ``"main"``) instead of ``MATTERVIZ_ANYWIDGET_VERSION``.
-                Prefer ``configure_assets()`` for global overrides.
             **kwargs: Widget traits, passed through to AnyWidget.
 
         Raises:
@@ -370,21 +242,23 @@ class MatterVizWidget(AnyWidget):
         if twice := sorted(kwargs.keys() & set(names[: len(args)])):
             raise TypeError(f"{cls_name} got {twice} positionally and as keywords")
         kwargs = dict.fromkeys(names) | dict(zip(names, args, strict=False)) | kwargs
-        # log, keys and comm are ipywidgets internals, not options
-        options = set(self.trait_names()) - {"log", "keys", "comm"}
-        if unknown := kwargs.keys() - options - {"model_id"}:
+        # this widget's own traits plus ipywidgets' layout and model_id. Its other
+        # inherited traits are no options: tooltip is ignored, _model_name breaks
+        options = {*type(self).public_trait_names(), "layout", "model_id"}
+        if unknown := kwargs.keys() - options:
             raise TypeError(f"Unknown {cls_name} options: {sorted(unknown)}")
-        cls = MatterVizWidget
-        self._bundle = (
-            version_override or cls._configured or MATTERVIZ_ANYWIDGET_VERSION
-        )
-        self._esm_src = _esm_source(self._bundle)
+        self._bundle_dir = _bundle_dir()
         self._esm_text = None
-        # A remote bundle syncs as its URL, which anywidget imports: construction
-        # fetches nothing (works offline) and saved notebooks carry a short URL per
-        # widget, not a ~6 MB bundle copy. A local file (e.g. a MATTERVIZ_ANYWIDGET_DIR
-        # build) syncs as text, the browser can't load a path.
-        self._esm = self._esm_src if _is_url(self._esm_src) else self._resolve_esm()
+        # A remote bundle syncs as the URL of its code-split entry, whose chunks load
+        # per component (~1.2 MB for a 2D plot vs ~5.8 MB), and which anywidget
+        # imports: construction fetches nothing (works offline) and saved notebooks
+        # carry a short URL per widget, not a ~6 MB bundle copy. A local build syncs
+        # as the single file's text, the browser can't load a path.
+        self._esm = (
+            f"{self._bundle_dir}/split/matterviz.js"
+            if _is_url(self._bundle_dir)
+            else self._resolve_esm()
+        )
 
         super().__init__(**kwargs)
 
@@ -480,7 +354,7 @@ class MatterVizWidget(AnyWidget):
             RuntimeError: If the widget fails to render or has no SVG form.
             ImportError: If ``playwright`` is not installed.
         """
-        from matterviz.widgets._headless import render_options, render_widgets_headless
+        from matterviz.widgets._headless import render_widgets_headless
 
         if fmt is None and filename:
             ext = os.path.splitext(filename)[1].lower().lstrip(".")
@@ -490,52 +364,34 @@ class MatterVizWidget(AnyWidget):
                     "(no extension). Pass fmt= explicitly."
                 )
             fmt = {"jpg": "jpeg"}.get(ext, ext)  # ty: ignore[invalid-assignment]
-        options = render_options(
-            fmt or "png", dpi, timeout, width, height, quality, transparent
-        )
-        (img_bytes,) = render_widgets_headless([self._render_job(**options)])
+        job = self._render_job(
+            fmt=fmt or "png", dpi=dpi, timeout=timeout, width=width, height=height,
+            quality=quality, transparent=transparent,
+        )  # fmt: skip
+        (img_bytes,) = render_widgets_headless([job])
         if filename:
             _write_file(filename, img_bytes)
         return img_bytes
 
     def _render_job(self, **options: Any) -> dict[str, Any]:
-        """Headless render job (``_RenderInputs`` fields) exporting this widget."""
-        return dict(
-            widget_data=self._frontend_state(),
-            esm_content=self._resolve_esm(),
-            **options,
-        )
+        """Headless render job (``_RenderInputs`` fields) exporting this widget with
+        ``render_options``, which are validated before the bundle loads.
+        """
+        from matterviz.widgets._headless import render_options
+
+        return {
+            **render_options(**options),
+            "widget_data": self._frontend_state(),
+            "esm_content": self._resolve_esm(),
+        }
 
     def _resolve_esm(self) -> str:
-        """Text of the bundle selected at construction (the single file), loaded on
-        first use and cached by ``_text_key`` until ``configure_assets``.
+        """Text of the bundle selected at construction (the single file), loaded
+        on first use.
         """
         if self._esm_text is None:
-            cache, bundle = MatterVizWidget._asset_cache, self._bundle
-            if (key := _text_key(bundle)) not in cache:
-                cache[key] = (
-                    _read_asset_source(bundle[0])
-                    if isinstance(bundle, tuple)
-                    else fetch_widget_asset("matterviz.js", bundle)
-                )
-            self._esm_text = cache[key]
+            self._esm_text = fetch_widget_asset("matterviz.js", self._bundle_dir)
         return self._esm_text
-
-    def describe(self) -> dict[str, Any]:
-        """Return structured, machine-parseable facts about this widget's data.
-
-        Pure Python (no browser): derives counts, ranges, formula, chemical
-        system, etc. from the synced traitlets. Always includes ``widget_type``.
-        Useful for agents to reason about output and as image alt-text.
-
-        Examples:
-            >>> import matterviz as mv
-            >>> mv.periodic_table(heatmap_values={"Fe": 42}).describe()["n_elements"]
-            1
-        """
-        from matterviz.widgets._describe import describe_widget
-
-        return describe_widget(self.to_dict())
 
     def to_html(
         self,
@@ -550,66 +406,35 @@ class MatterVizWidget(AnyWidget):
         Args:
             filename: Optional path to write the HTML to (parent dirs created).
             inline: Embed the ~6 MB ESM bundle, so the file opens offline via
-                ``file://``. By default the page references the bundle URL of the
-                widget's active assets (small file, needs internet; local custom
-                assets are inlined instead).
+                ``file://``. By default the page references the bundle URL the
+                widget loads (small file, needs internet; a local
+                ``MATTERVIZ_ANYWIDGET_DIR`` build is inlined instead).
             esm_url: Explicit URL to load the bundle from (a host serving it with
                 CORS and a JavaScript MIME type). Mutually exclusive with ``inline``.
 
         Raises:
             ValueError: If both ``inline=True`` and ``esm_url`` are given.
         """
-        from matterviz.widgets._describe import short_summary
         from matterviz.widgets._headless import build_interactive_html
 
         if inline and esm_url is not None:
             raise ValueError("pass either inline=True or esm_url=..., not both")
 
-        # reference the widget's own bundle; a local source has no public URL, so it
-        # is inlined instead
-        if not inline and esm_url is None and _is_url(self._esm_src):
-            esm_url = self._esm_src
+        # reference the widget's own bundle (_esm is its URL); a local build has no
+        # public URL (_esm is its text), so it is inlined instead
+        if not inline and esm_url is None and _is_url(self._esm):
+            esm_url = self._esm
         esm_content = self._resolve_esm() if esm_url is None else None
 
-        report = self.describe()
         html = build_interactive_html(
             self._frontend_state(),
             esm_url=esm_url,
             esm_content=esm_content,
-            title=short_summary(report),
-            description=json.dumps(report),
+            title=type(self).__name__.removesuffix("Widget"),
         )
         if filename:
             _write_file(filename, html)
         return html
-
-    def render_report(self, *, timeout: float = 30.0, dpi: int = 72) -> RenderReport:
-        """``RenderReport`` of this widget's visual health, for agents to self-verify
-        a render without "looking" at it: cheap input checks (empty/degenerate
-        data) plus one headless render (``timeout`` seconds, capture ``dpi``)
-        measuring whether the output is blank, clipped, and canvas/SVG/HTML. Render
-        failures (asset download, browser launch, the render itself) set ``error``
-        with ``ok=False``. Requires ``playwright``.
-
-        Raises:
-            ValueError: For an invalid ``timeout`` or ``dpi``.
-            ImportError: Without ``playwright``.
-        """
-        from matterviz.widgets._describe import check_inputs, describe_widget
-        from matterviz.widgets._headless import (
-            RENDER_ERRORS,
-            RenderReport,
-            render_diagnostics,
-        )
-
-        data = self.to_dict()
-        try:
-            report = render_diagnostics(self._render_job(timeout=timeout, dpi=dpi))
-        except RENDER_ERRORS as exc:
-            report = RenderReport(ok=False, error=f"render failed: {exc}")
-        return dataclasses.replace(
-            report, summary=describe_widget(data), warnings=tuple(check_inputs(data))
-        )
 
 
 def _revive_buffers(value: Any) -> Any:
@@ -629,6 +454,19 @@ def _revive_buffers(value: Any) -> Any:
     return {key: _revive_buffers(val) for key, val in value.items()}
 
 
+def widget_classes() -> dict[str, type[MatterVizWidget]]:
+    """The class ``matterviz.widgets`` exports for each ``widget_type``: the
+    hand-written subclass of a generated class where there is one.
+    """
+    import matterviz.widgets
+
+    return {
+        cls.class_traits()["widget_type"].default_value: cls
+        for cls in vars(matterviz.widgets).values()
+        if isinstance(cls, type) and issubclass(cls, MatterVizWidget)
+    }
+
+
 def from_json(source: str) -> MatterVizWidget:
     """Widget saved with ``MatterVizWidget.to_json``.
 
@@ -641,34 +479,18 @@ def from_json(source: str) -> MatterVizWidget:
     Raises:
         ValueError: If the JSON names no known widget_type.
     """
-    import matterviz.widgets
-
     if os.path.isfile(source):
         with open(source, encoding="utf-8") as file:
             source = file.read()
     traits = _revive_buffers(json.loads(source))
     widget_type = traits.pop("widget_type", None)
-    classes = {
-        cls.class_traits()["widget_type"].default_value: cls
-        for cls in vars(matterviz.widgets).values()
-        if isinstance(cls, type) and issubclass(cls, MatterVizWidget)
-    }
-    if (widget_cls := classes.get(widget_type)) is None:
+    if (widget_cls := (classes := widget_classes()).get(widget_type)) is None:
         raise ValueError(f"Unknown {widget_type=}, expected one of {sorted(classes)}")
     # read-only outputs (WulffShapeWidget.wulff_data) are recomputed once rendered
     outputs = {
         name for name, trait in widget_cls.class_traits().items() if trait.read_only
     }
-    frontend_state = {
-        key: traits.pop(key)
-        for key in widget_cls._frontend_state_traits
-        if key in traits
-    }
-    widget = widget_cls(
-        **{key: val for key, val in traits.items() if key not in outputs}
-    )
-    widget.set_state(frontend_state)
-    return widget
+    return widget_cls(**{key: val for key, val in traits.items() if key not in outputs})
 
 
 class SeriesPlotMixin(tl.HasTraits):
@@ -726,7 +548,9 @@ def export_widgets(
     """
     from matterviz.widgets._headless import render_options, render_widgets_headless
 
-    options = render_options(fmt, dpi, timeout, width, height, quality, transparent)
+    options = render_options(
+        fmt, dpi, timeout, width, height, quality, transparent=transparent
+    )
     if bad_names := [
         name
         for name in widgets
@@ -745,6 +569,7 @@ def export_widgets(
         raise ValueError(
             f"export_widgets names must differ in more than case, got {clashes}"
         )
+    out_dir = os.path.normpath(out_dir)  # no "figures//name.png" from "figures/"
     os.makedirs(out_dir, exist_ok=True)  # fail before rendering if unwritable
     jobs = [widget._render_job(**options) for widget in widgets.values()]
     paths = {}

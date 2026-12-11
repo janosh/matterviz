@@ -7,10 +7,9 @@ from typing import Any
 
 import traitlets as tl
 
+from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import normalize_plot_json, structure_to_dict
-from matterviz.widgets._schema_traits import WulffShapeTraits
 from matterviz.widgets._traits import normalized_trait
-from matterviz.widgets.base import MatterVizWidget
 
 
 def _wulff_facets(value: Any) -> Any:
@@ -27,7 +26,7 @@ def _wulff_facets(value: Any) -> Any:
     return normalize_plot_json(value, "WulffShape.facets")
 
 
-class WulffShapeWidget(WulffShapeTraits, MatterVizWidget):
+class WulffShapeWidget(schema.WulffShapeWidget):
     """MatterViz widget for Wulff shapes: the equilibrium crystal shape of surface
     energies, with each facet family's area fraction.
 
@@ -65,5 +64,3 @@ class WulffShapeWidget(WulffShapeTraits, MatterVizWidget):
     structure = normalized_trait(functools.partial(structure_to_dict, periodic=True))
     # output, written by the frontend (None until a shape is computed)
     wulff_data = tl.Dict(allow_none=True, read_only=True).tag(sync=True)
-
-    _positional_traits = ("facets",)

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import lzma
+import os
 from glob import glob
 from typing import TYPE_CHECKING, Any, TypedDict
 
@@ -11,13 +13,136 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from matterviz.data import TEST_FILES
 from matterviz.interop import make_structure
-from matterviz.phonons import PhononDBDoc
+from matterviz.widgets import _headless
 
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from matterviz.widgets.base import MatterVizWidget
+
+
+ROOT: str = os.path.dirname(os.path.dirname(__file__))  # extensions/python
+TEST_FILES: str = f"{ROOT}/tests/files"
+# Widgets load the bundle built from this checkout (pnpm build:anywidget), never a
+# published one: a missing build raises FileNotFoundError instead of testing main's
+os.environ.setdefault(
+    "MATTERVIZ_ANYWIDGET_DIR", f"{os.path.dirname(ROOT)}/anywidget/build"
+)
+
+# Share of a screenshot's (base64 PNG) pixels that have its most common color
+_BLANK_FRACTION_JS = """async (png) => {
+  const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0))
+  const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }))
+  const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")
+  ctx.drawImage(bitmap, 0, 0)
+  const { data } = ctx.getImageData(0, 0, bitmap.width, bitmap.height)
+  const counts = new Map()
+  let most = 0
+  for (const pixel of new Uint32Array(data.buffer)) {
+    const count = (counts.get(pixel) ?? 0) + 1
+    counts.set(pixel, count)
+    most = Math.max(most, count)
+  }
+  return most / (data.length / 4)
+}"""
+
+# Content kind, size and overflow of the mounted widget's root. Canvases under 50 px
+# and SVGs under 20 px are decorations, as in the bundle's export_svg
+_MEASURE_JS = """() => {
+  const root = document.querySelector("#widget-root")
+  const sized = (selector, px) =>
+    [...root.querySelectorAll(selector)].some((node) => {
+      const { width, height } = node.getBoundingClientRect()
+      return width >= px && height >= px
+    })
+  const rect = root.getBoundingClientRect()
+  const [width, height] = [Math.round(rect.width), Math.round(rect.height)]
+  const content_type = sized("canvas", 50)
+    ? "canvas"
+    : sized("svg", 20)
+      ? "svg"
+      : root.textContent.trim()
+        ? "html"
+        : "empty"
+  const clipped =
+    (width > 0 && root.scrollWidth > width + 4) ||
+    (height > 0 && root.scrollHeight > height + 4)
+  // how far the figure (canvases and what svgs draw, unless clipped) reaches past the
+  // content box of the element the widget's style sits on
+  const padded = [...root.querySelectorAll("*")].find((node) => node.style.padding)
+  const styled = padded ?? root
+  const [box, css] = [styled.getBoundingClientRect(), getComputedStyle(styled)]
+  const inset = (side) =>
+    parseFloat(css[`padding${side}`]) + parseFloat(css[`border${side}Width`])
+  const inner = {
+    left: box.left + inset("Left"),
+    right: box.right - inset("Right"),
+    top: box.top + inset("Top"),
+    bottom: box.bottom - inset("Bottom"),
+  }
+  let overflow = 0
+  for (const node of styled.querySelectorAll("canvas, svg, svg *")) {
+    const rect = node.getBoundingClientRect()
+    const drawn = rect.width >= 2 && rect.height >= 2
+    if (!drawn || node.closest("[clip-path], defs")) continue
+    const shown = getComputedStyle(node).visibility === "visible"
+    if (!shown || !node.checkVisibility({ opacityProperty: true })) continue
+    overflow = Math.max(
+      overflow,
+      inner.left - rect.left,
+      rect.right - inner.right,
+      inner.top - rect.top,
+      rect.bottom - inner.bottom,
+    )
+  }
+  return { content_type, width, height, clipped, overflow: Math.round(overflow) }
+}"""
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderReport:
+    """What one headless render of a widget showed (see ``render_report``).
+
+    Attributes:
+        content_type: ``"canvas"``, ``"svg"``, ``"html"`` or ``"empty"``.
+        width/height: Size of the widget root in CSS pixels.
+        blank_fraction: Share of the screenshot's pixels with its most common
+            color: about 0.99 for a lone spinner, 1.0 for a blank frame.
+        clipped: Content overflows the widget root.
+        overflow: How many px the figure reaches past the content box of the
+            element the widget's style sits on (into or past its padding).
+        error: The widget's render error, or None.
+    """
+
+    content_type: str
+    width: int
+    height: int
+    blank_fraction: float
+    clipped: bool
+    overflow: int
+    error: str | None
+
+
+def render_report(widget: MatterVizWidget, timeout: float = 30.0) -> RenderReport:
+    """Render widget once in headless Chromium and measure the result, so tests
+    can tell a painted figure from a blank, failed or cut-off one. Asset, browser
+    and timeout failures raise.
+    """
+    inputs = _headless._RenderInputs(**widget._render_job(timeout=timeout, dpi=72))
+
+    async def measure() -> RenderReport:
+        async with _headless._mounted_widget(inputs) as (page, error):
+            measured = await page.evaluate(_MEASURE_JS)
+            png = await page.locator("#widget-root").screenshot(type="png")
+            blank = await page.evaluate(_BLANK_FRACTION_JS, _headless._b64(png))
+        return RenderReport(**measured, blank_fraction=blank, error=error)
+
+    return _headless._run_in_browser_thread(
+        measure(),
+        _headless._call_budget(timeout),
+    )
 
 
 # random regression data
@@ -84,10 +209,10 @@ def structures() -> tuple[dict[str, Any], dict[str, Any]]:
 @pytest.fixture
 def ase_atoms() -> tuple[Any, Any]:
     """SI_STRUCTS as ASE Atoms, for tests of ASE inputs."""
-    ase = pytest.importorskip("ase")
+    from ase import Atoms
 
-    return tuple(
-        ase.Atoms(
+    si2, pr2_ru2_si2 = (
+        Atoms(
             [site["species"][0]["element"] for site in struct["sites"]],
             scaled_positions=[site["abc"] for site in struct["sites"]],
             cell=struct["lattice"]["matrix"],
@@ -95,14 +220,16 @@ def ase_atoms() -> tuple[Any, Any]:
         )
         for struct in SI_STRUCTS
     )
+    return si2, pr2_ru2_si2
 
 
 @pytest.fixture
 def pmg_structures() -> tuple[Any, Any]:
     """SI_STRUCTS as pymatgen Structures, for tests of pymatgen inputs."""
-    pmg_core = pytest.importorskip("pymatgen.core")
+    from pymatgen.core import Structure
 
-    return tuple(pmg_core.Structure.from_dict(struct) for struct in SI_STRUCTS)
+    si2, pr2_ru2_si2 = map(Structure.from_dict, SI_STRUCTS)
+    return si2, pr2_ru2_si2
 
 
 @pytest.fixture
@@ -115,7 +242,7 @@ def df_float() -> pd.DataFrame:
 @pytest.fixture(scope="session")
 def phonopy_nacl() -> Any:
     """Phonopy NaCl 2x2x2 with unsymmetrized fc2, only for phonopy input tests."""
-    phonopy = pytest.importorskip("phonopy")
+    import phonopy
 
     return phonopy.load(
         f"{TEST_FILES}/phonons/NaCl/phonopy_disp.yaml.xz",
@@ -140,10 +267,12 @@ class BandsDoses(TypedDict):
     doses: dict[str, dict[str, Any]]
 
 
-def load_phonon_doc(path: str) -> PhononDBDoc:
-    """Phonon DB doc (xz-compressed pymatgen/monty JSON) with pymatgen-layout dicts."""
+def load_phonon_doc(path: str) -> dict[str, Any]:
+    """Phonon DB doc (xz-compressed JSON) holding pymatgen-layout dicts under
+    ``phonon_bandstructure`` and ``phonon_dos``.
+    """
     with lzma.open(path, mode="rt") as file:
-        return PhononDBDoc.from_dict(json.load(file))
+        return json.load(file)
 
 
 @pytest.fixture
@@ -154,8 +283,8 @@ def phonon_bands_doses_mp_2758() -> BandsDoses:
         for label, model in (("DFT", "pbe"), ("MACE", "mace-y7uhwpje"))
     }
     return {
-        "bands": {label: doc.phonon_bandstructure for label, doc in docs.items()},
-        "doses": {label: doc.phonon_dos for label, doc in docs.items()},
+        "bands": {label: doc["phonon_bandstructure"] for label, doc in docs.items()},
+        "doses": {label: doc["phonon_dos"] for label, doc in docs.items()},
     }
 
 
@@ -165,7 +294,7 @@ def phonon_doses() -> dict[str, dict[str, Any]]:
     paths = glob(f"{TEST_FILES}/phonons/mp-*-pbe.json.xz")
     assert len(paths) >= 2
     return {
-        path.split("/")[-1].split("-pbe")[0]: load_phonon_doc(path).phonon_dos
+        path.split("/")[-1].split("-pbe")[0]: load_phonon_doc(path)["phonon_dos"]
         for path in paths
     }
 

@@ -8,14 +8,13 @@ from typing import Any
 
 import numpy as np
 import pytest
+from pymatgen.core import Composition, Structure
 
-from matterviz.data import TEST_FILES
 from matterviz.formula import (
     ELEMENTS,
     chemical_system,
     composition_dict,
     formula,
-    formula_html,
     fractional_composition,
     is_composition_like,
     parse_formula,
@@ -25,34 +24,13 @@ from matterviz.formula import (
     species_key,
 )
 from matterviz.interop import make_structure
-from tests.conftest import SI2_STRUCT
+from tests.conftest import SI2_STRUCT, TEST_FILES
 
 
 with open(f"{TEST_FILES}/formula_vectors.json", encoding="utf-8") as file:
     # formulas parsed by matterviz's TS parse_formula (null where it throws), shared
     # with tests/vitest/composition/parse.test.ts
     FORMULA_VECTORS: dict[str, dict[str, float] | None] = json.load(file)
-with open(f"{TEST_FILES}/formula_html_vectors.json", encoding="utf-8") as file:
-    # formulas as matterviz's TS format_formula_html renders them, shared with
-    # tests/vitest/composition/formula-markup.test.ts
-    FORMULA_HTML_VECTORS: dict[str, str] = json.load(file)
-
-
-@pytest.mark.parametrize(
-    ("formula_str", "expected"),
-    [
-        *FORMULA_HTML_VECTORS.items(),
-        # each phase of a multi-phase label, which TS's format_formula_html leaves plain
-        ("La2NiO4 + NiO", "La<sub>2</sub>NiO<sub>4</sub> + NiO"),
-        ("Fe3C  +  Fe^3+", "Fe<sub>3</sub>C  +  Fe<sup>3+</sup>"),
-        # text is escaped, so any label embeds safely
-        ("Fe<b>2 & O", "Fe&lt;b><sub>2</sub> &amp; O"),
-        ("", ""),
-    ],
-)
-def test_formula_html(formula_str: str, expected: str) -> None:
-    """formula_html matches TS's format_formula_html and escapes text."""
-    assert formula_html(formula_str) == expected
 
 
 @pytest.mark.parametrize(("formula_str", "expected"), FORMULA_VECTORS.items())
@@ -175,12 +153,10 @@ def test_species_key(oxidation_state: float | None, key: str) -> None:
 
 def test_composition_dict_pymatgen() -> None:
     """Pymatgen Compositions and Structures convert like their formulas."""
-    pmg_core = pytest.importorskip("pymatgen.core")
-    comp = pmg_core.Composition({"Fe2+": 2, "O2-": 3})
+    comp = Composition({"Fe2+": 2, "O2-": 3})
     assert is_composition_like(comp)
     assert composition_dict(comp) == {"Fe": 2, "O": 3}
-    struct = pmg_core.Structure.from_dict(SI2_STRUCT)
-    assert composition_dict(struct) == {"Si": 2}
+    assert composition_dict(Structure.from_dict(SI2_STRUCT)) == {"Si": 2}
 
 
 @pytest.mark.parametrize(

@@ -26,29 +26,35 @@ def python_bins(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize(
-    ("kwargs", "bins", "normalize"),
+    ("bins", "expected_bins"),
     [
-        ({}, 4, "count"),
-        ({"density": True}, 4, "density"),
-        ({"bins": "sturges"}, 4, "count"),  # sturges: ceil(log2(5)) + 1 = 4 bins
-        ({"bins": np.array([0, 3, 6])}, [0, 3, 6], "count"),  # edges
+        (np.int64(4), 4),  # NumPy ints as bins
+        ("sturges", 4),  # ceil(log2(5)) + 1 = 4 bins
+        ("auto", None),  # MatterViz runs NumPy's "auto" rule itself
+        (np.array([0, 3, 6]), [0, 3, 6]),  # edges
     ],
 )
 def test_histogram_sends_raw_values(
-    kwargs: dict[str, Any], bins: int | list[float], normalize: str
+    bins: Any, expected_bins: int | list[float] | None
 ) -> None:
-    """Raw values reach the browser, which bins and normalizes them."""
-    opts: dict[str, Any] = {"bins": np.int64(4)} | kwargs  # NumPy ints as bins
-    widget = histogram({"a": [0.0, 1.0, 2.0], "b": [5.0, 6.0]}, **opts)
-    assert (widget.bins, widget.normalize) == (bins, normalize)
-    assert (widget.mode, widget.show_legend) == ("overlay", True)
-    assert [srs["values"] for srs in widget.series] == [[0, 1, 2], [5, 6]]
-    label = "Density" if normalize == "density" else "Count"
-    assert widget.y_axis == {"label": label, "scale_type": "linear"}
-    with pytest.raises(
-        TypeError, match=r"Unknown HistogramWidget options: \['bin_width'\]"
-    ):
-        histogram([1, 2], bin_width=0.5)
+    """Raw values and widget traits reach the browser, which bins and labels them."""
+    values = {"a": [0.0, 1.0, 2.0], "b": [5.0, 6.0]}
+    widget = histogram(values, bins=bins, normalize="density", y_axis={"format": "~s"})
+    assert widget.bins == expected_bins
+    assert widget.series == [
+        {"values": [0, 1, 2], "label": "a"},
+        {"values": [5, 6], "label": "b"},
+    ]
+    assert (widget.normalize, widget.y_axis) == ("density", {"format": "~s"})
+    assert widget.x_axis == {"label": "Value"}
+    # left to the component: count axis label, overlay mode, legend for > 1 series
+    assert (widget.mode, widget.show_legend, widget.x_range) == (None, None, None)
+    for option in ("density", "log_y", "bin_width"):  # no aliases of widget traits
+        unknown: dict[str, Any] = {option: True}
+        with pytest.raises(
+            TypeError, match=rf"Unknown HistogramWidget options: \['{option}'\]"
+        ):
+            histogram([1, 2], **unknown)
 
 
 def test_histogram_sends_large_series_as_binary() -> None:
@@ -64,14 +70,14 @@ def test_histogram_sends_large_series_as_binary() -> None:
 
 def test_histogram_browser_x_range_and_series() -> None:
     """A Series' name titles the x axis, grouped columns split into one distribution
-    per group, values outside x_range are dropped.
+    per group, x_range pins the range the browser bins (leaving out other values).
     """
     df_vals = pd.DataFrame({"v": [-1.0, 0.5, 2.0, 3.0], "g": list("ppqq")})
     widget = histogram(dict(list(df_vals.groupby("g")["v"])), x_range=(0, 2.5))
     assert [series_dict["label"] for series_dict in widget.series] == ["p", "q"]
     assert [list(series_dict["values"]) for series_dict in widget.series] == [
-        [0.5],
-        [2.0],
+        [-1.0, 0.5],
+        [2.0, 3.0],
     ]
     assert (widget.x_range, widget.x_axis) == ([0, 2.5], {"label": "Value"})
     x_range = np.array([0, 2.5])  # arrays work too, not just tuples
@@ -81,84 +87,86 @@ def test_histogram_browser_x_range_and_series() -> None:
         histogram(df_vals[["v"]])  # a DataFrame is no 1D array
 
 
+# as count_elements(["Fe2O3", "LiFePO4"]) gives them, plus a zero count
+ELEM_COUNTS = {"Li": 1, "O": 7, "P": 1, "Fe": 3, "Zr": 0}
+
+
 @pytest.mark.parametrize(
-    ("kwargs", "expected_x", "expected_y", "expected_labels", "scale_type"),
+    ("kwargs", "expected_x", "expected_y", "expected_labels"),
     [
-        (
-            {},
-            ["O", "Fe", "Li", "P"],
-            [7, 3, 1, 1],
-            ["58%", "25%", "8%", "8%"],
-            "linear",
-        ),
-        (
-            {"log_y": True},
-            ["O", "Fe", "Li", "P"],
-            [7, 3, 1, 1],
-            ["58%", "25%", "8%", "8%"],
-            "log",
-        ),
+        ({}, ["O", "Fe", "Li", "P"], [7, 3, 1, 1], ["58%", "25%", "8%", "8%"]),
         # percent labels stay shares of all elements, not just the kept ones
-        ({"max_elements": 2}, ["O", "Fe"], [7, 3], ["58%", "25%"], "linear"),
+        ({"max_elements": 2}, ["O", "Fe"], [7, 3], ["58%", "25%"]),
         (
             {"show_values": "count"},
             ["O", "Fe", "Li", "P"],
             [7, 3, 1, 1],
             ["7", "3", "1", "1"],
-            "linear",
         ),
-        ({"show_values": None}, ["O", "Fe", "Li", "P"], [7, 3, 1, 1], None, "linear"),
+        ({"show_values": None}, ["O", "Fe", "Li", "P"], [7, 3, 1, 1], None),
+        (  # a Series of fractional counts
+            {"counts": pd.Series({"Fe": 2.5, "O": 1234}), "show_values": "count"},
+            ["O", "Fe"],
+            [1234, 2.5],
+            ["1,234", "2.5"],
+        ),
     ],
 )
 def test_elements_hist(
     kwargs: dict[str, Any],
     expected_x: list[str],
-    expected_y: list[int],
+    expected_y: list[float],
     expected_labels: list[str] | None,
-    scale_type: str,
 ) -> None:
-    """Element counts, bar labels, log axis and style options reach the widget."""
+    """Positive counts sort descending (ties in input order), traits pass through."""
+    call_kwargs: dict[str, Any] = {"counts": ELEM_COUNTS} | kwargs
     widget = elements_hist(
-        ["Fe2O3", "LiFePO4"],
-        bar_width=0.5,
-        y_axis={"format": "d"},
-        bar={"stroke_width": 3, "opacity": 0.9},
-        **kwargs,
+        **call_kwargs, y_axis={"scale_type": "log"}, bar={"opacity": 0.9}
     )
     assert isinstance(widget, BarPlotWidget)
     (series,) = widget.series
-    assert series["x"] == expected_x
-    assert series["y"] == expected_y
-    assert series.get("labels") == expected_labels
-    assert series["bar_width"] == 0.5
-    assert widget.y_axis["scale_type"] == scale_type
-    assert widget.y_axis["format"] == "d"  # user axis config merged over defaults
-    assert widget.bar == {"opacity": 0.9, "stroke_width": 3, "stroke_color": "black"}
-    assert widget.show_legend is False
+    assert series == {
+        "x": expected_x,
+        "y": expected_y,
+        "label": "Element Count",
+    } | ({} if expected_labels is None else {"labels": expected_labels})
+    assert widget.x_axis == {"label": "Element"}
+    assert widget.y_axis == {"label": "Element Count", "scale_type": "log"}
+    assert (widget.bar, widget.show_legend) == ({"opacity": 0.9}, None)
 
 
 @pytest.mark.parametrize(
-    ("kwargs", "match"),
+    ("kwargs", "err_type", "match"),
     [
-        ({"show_values": "fraction"}, "Invalid show_values"),
-        # head(-1) would silently drop the least common element
-        ({"max_elements": -1}, "max_elements=-1 must be a positive integer"),
-        ({"max_elements": 0}, "max_elements=0 must be a positive integer"),
-        # negative precomputed counts were silently dropped with the zeros
+        ({"show_values": "fraction"}, ValueError, "Invalid show_values"),
+        # [:-1] would silently drop the least common element
+        ({"max_elements": -1}, ValueError, "max_elements=-1 must be a positive int"),
+        ({"max_elements": 0}, ValueError, "max_elements=0 must be a positive int"),
         (
-            {"values": {"Fe": 3, "O": -2}},
-            re.escape("element counts must be >= 0, got {'O': -2.0}"),
+            {"counts": {"Fe": 3, "O": -2}},
+            ValueError,
+            "element counts must be >= 0, got {'O': -2}",
+        ),
+        (
+            {"counts": {"Fe": 3, "O": np.nan, "Li": np.inf}},
+            ValueError,
+            "elements_hist counts has 2 non-finite (NaN/inf) of 3 values",
         ),
         *[
-            ({"values": vals}, "no element with a positive count")
-            for vals in ([], {"Fe": 0})
+            ({"counts": vals}, ValueError, "no element with a positive count")
+            for vals in ({}, {"Fe": 0})
         ],
+        # formulas are counted explicitly: elements_hist(count_elements(formulas))
+        ({"counts": ["Fe2O3", "NaCl"]}, TypeError, "takes counts by element"),
+        ({"log_y": True}, TypeError, "Unknown BarPlotWidget options: ['log_y']"),
     ],
 )
-def test_elements_hist_invalid_args(kwargs: dict[str, Any], match: str) -> None:
-    """Unknown show_values, non-positive max_elements, negative or no counts raise."""
-    call_kwargs: dict[str, Any] = {"values": ["Fe2O3", "NaCl"]} | kwargs
-    with pytest.raises(ValueError, match=match):
+def test_elements_hist_invalid_args(
+    kwargs: dict[str, Any], err_type: type[Exception], match: str
+) -> None:
+    """Bad options, negative, non-finite or no counts and uncounted formulas raise."""
+    call_kwargs: dict[str, Any] = {"counts": ELEM_COUNTS} | kwargs
+    with pytest.raises(err_type, match=re.escape(match)):
         elements_hist(**call_kwargs)
 
 
@@ -176,7 +184,7 @@ edge_values = np.round(np.random.default_rng(0).uniform(0, 10, 20_000), 1)
 def test_python_histogram(values: Any, log_x: bool, bins: int, n_fine: int) -> None:
     """Fine counts merge into exactly np.histogram's (by decade on a log x axis)."""
     x_axis = {"scale_type": "log"} if log_x else {}
-    widget = histogram(values, log_y=log_x, bins=bins, x_axis=x_axis)
+    widget = histogram(values, bins=bins, x_axis=x_axis)
     (series,) = widget.series
     assert widget.bins == bins
     assert len(series["edges"]) == n_fine + 1
@@ -195,12 +203,9 @@ def test_python_histogram(values: Any, log_x: bool, bins: int, n_fine: int) -> N
     np.testing.assert_array_equal(merged, np.histogram(vals, coarse)[0])
     if not log_x:
         np.testing.assert_array_equal(merged, np.histogram(vals, bins)[0])
-    scale_type = "log" if log_x else "linear"
-    assert widget.y_axis == {"label": "Count", "scale_type": scale_type}
     assert widget.x_axis == {"label": getattr(values, "name", None) or "Value"} | (
         x_axis
     )
-    assert (widget.mode, widget.show_legend) == ("single", False)
 
 
 @pytest.mark.usefixtures("python_bins")
@@ -216,7 +221,6 @@ def test_python_histogram_dict_shares_bin_edges() -> None:
     # uncolored so MatterViz cycles its palette across series
     assert all("color" not in srs for srs in widget.series)
     assert [srs["counts"] for srs in widget.series] == [[2, 0], [0, 2]]
-    assert widget.show_legend is True
     # values outside x_range count toward no bin
     in_out: dict[str, list[float]] = {"inside": [0.25], "outside": [10.0]}
     counts = histogram(in_out, bins=2, x_range=(0, 1))
@@ -334,8 +338,11 @@ def test_prebinned_widget_rejects_bin_edges() -> None:
         ({}, "must not be empty"),
         ([], "non-empty 1D"),
         ([[1, 2], [3, 4]], "non-empty 1D"),
-        ([1, np.nan, 3], r"'Value' contain 1 non-finite"),
-        ({"ok": [1, 2], "bad": [np.inf, -np.inf]}, r"'bad' contain 2 non-finite"),
+        ([1, np.nan, 3], r"for 'Value' has 1 non-finite \(NaN/inf\) of 3 values"),
+        (
+            {"ok": [1, 2], "bad": [np.inf, -np.inf]},
+            r"for 'bad' has 2 non-finite \(NaN/inf\) of 2 values",
+        ),
         # 1 and "1" would show as two legend entries both labeled "1"
         ({1: [1, 2], "1": [3, 4]}, "labels must be unique as strings"),
     ],
