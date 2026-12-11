@@ -7,8 +7,8 @@
 // To regenerate data.json with latest pymatgen data:
 //   uv run src/scripts/refresh_pymatgen_data.py
 
-// Source of truth is data.json.gz. During npm packaging, src/scripts/package-dist-assets.mjs
-// rewrites dist/element/data.js to inline decompressed JSON for sync consumers.
+// Source of truth is data.json.gz, which src/scripts/package-dist-assets.mjs inlines into
+// dist/element/data.js (and its `?keys=` pick into core.js).
 import element_data from './data.json.gz'
 import type { ChemicalElement, ElementSymbol } from './types.ts'
 

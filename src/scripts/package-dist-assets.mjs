@@ -2,43 +2,38 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
+import { json_rows_expression } from '../vite-plugins.ts'
 
-// svelte-package compiles src/lib/element/data.ts to dist/element/data.js but keeps its
-// `./data.json.gz` imports, which consumers can't load. Inline the decompressed JSON in their
-// place, so every export of data.ts ships without a hand-maintained copy of the module.
+// svelte-package keeps the `data.json.gz` imports of src/lib/element/{data,core}.ts, which
+// consumers can't load. Inline the table in their place as vite_plugin_json_gz serves it
+// (every key, or a `?keys=` pick), so the shipped modules derive from the one table.
 const gz_path = resolve(import.meta.dirname, `../lib/element/data.json.gz`)
 const dist_dir = resolve(import.meta.dirname, `../../dist`)
-const data_js = `${dist_dir}/element/data.js`
-
-// As one row of values per element under one shared list of keys, not an array of objects:
-// 48 key names repeated for 118 elements were 40% of the table (192 kB of JSON, 114 kB so).
-// A key an element lacks is a hole in its row, which the rebuilt object then lacks too.
 const elements = JSON.parse(gunzipSync(readFileSync(gz_path)).toString(`utf8`))
-const keys = [...new Set(elements.flatMap((element) => Object.keys(element)))]
-const rows = elements.map(
-  (element) =>
-    `[${keys.map((key) => (key in element ? JSON.stringify(element[key]) : ``)).join(`,`)}]`,
-)
-const element_table = `const element_keys = ${JSON.stringify(keys)};
-const element_rows = [${rows.join(`,`)}];
-const element_data = element_rows.map((row) => {
-  const element = {};
-  element_keys.forEach((key, idx) => {
-    if (idx in row) element[key] = row[idx];
-  });
-  return element;
-});`
-let source = readFileSync(data_js, `utf8`)
-for (const [from, to] of [
-  [`import element_data from './data.json.gz';`, element_table],
-  [`export { default } from './data.json.gz';`, `export default element_data;`],
+for (const [file, from, to] of [
+  [
+    `data.js`,
+    /import element_data from '\.\/data\.json\.gz';/,
+    `const element_data = ${json_rows_expression(elements)};`,
+  ],
+  [
+    `data.js`,
+    /export \{ default \} from '\.\/data\.json\.gz';/,
+    `export default element_data;`,
+  ],
+  [
+    `core.js`,
+    /import core_data from '#lib\/element\/data\.json\.gz\?keys=(?<keys>[\w,]+)';/,
+    (...match) =>
+      `const core_data = ${json_rows_expression(elements, match.at(-1).keys.split(`,`))};`,
+  ],
 ]) {
-  if (!source.includes(from)) {
-    throw new Error(`${data_js}: expected svelte-package output to contain: ${from}`)
-  }
-  source = source.replace(from, to)
+  const path = `${dist_dir}/element/${file}`
+  const source = readFileSync(path, `utf8`)
+  if (!from.test(source))
+    throw new Error(`${path}: expected svelte-package output to match ${from}`)
+  writeFileSync(path, source.replace(from, to))
 }
-writeFileSync(data_js, source)
 
 // svelte-package copies source specifiers (`./types.ts`, `#lib/math.ts` -> `../math.ts`)
 // verbatim into dist/, and declaration emit adds extensionless `import("../math")` types. Point

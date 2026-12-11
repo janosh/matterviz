@@ -882,7 +882,8 @@ export function expect_worker_safe_import_graph(
   const repo_root = resolve(import.meta.dirname, `../..`)
   const entry_files = entry_paths.map((entry_path) => resolve(repo_root, entry_path))
   // Imports name their files (`#lib/scene/geometry.svelte.ts`), so resolution is a path join
-  const resolve_specifier = (specifier: string, from_file: string): string | null => {
+  const resolve_specifier = (with_query: string, from_file: string): string | null => {
+    const specifier = with_query.replace(/\?.*$/, ``) // `?keys=` picks of a .json.gz
     if (specifier === `#lib`) return resolve(repo_root, `src/lib/index.ts`)
     if (specifier.startsWith(`#lib/`)) return resolve(repo_root, `src/lib`, specifier.slice(5))
     return specifier.startsWith(`.`) ? resolve(dirname(from_file), specifier) : null

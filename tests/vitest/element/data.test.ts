@@ -1,12 +1,7 @@
 // Element data structure plus physicality checks that properties follow periodic trends
 import { type ElementSymbol, element_data } from '#lib/element/index.ts'
 import { element_by_symbol } from '#lib/element/data.ts'
-import {
-  atomic_masses,
-  element_core,
-  type ElementCore,
-  element_for_mass,
-} from '#lib/element/core.ts'
+import { atomic_masses, element_core, element_for_mass } from '#lib/element/core.ts'
 import { get_electro_neg_formula } from '#lib/composition/format.ts'
 import { element_from_lammps_type } from '#lib/element/helpers.ts'
 import { expect, test } from 'vite-plus/test'
@@ -258,25 +253,21 @@ test.each([
 })
 
 // compute code reads these small tables instead of bundling the full one
-test(`atomic_masses and element_core hold the full table's values, in its order`, () => {
-  expect([...atomic_masses]).toEqual(
-    element_data.map(({ symbol, atomic_mass }) => [symbol, atomic_mass]),
-  )
-  const core_keys = Object.keys(element_core.get(`H`) ?? {}) as (keyof ElementCore)[]
-  expect(core_keys.toSorted()).toEqual(
-    `atomic_mass atomic_radius category covalent_radius electronegativity
-    electronegativity_pauling metal metallic_radius metalloid name nonmetal number
-    oxidation_states symbol`.split(/\s+/),
-  )
-  // key by key, so an absent optional key (metallic_radius, oxidation_states) equals undefined
-  expect([...element_core.values()]).toEqual(
-    element_data.map((element) =>
-      Object.fromEntries(core_keys.map((key) => [key, element[key]])),
+// element_core is the build's `?keys=` pick of data.json.gz: keys an element lacks stay absent
+test(`element_core and atomic_masses pick the full table's values, in its order`, () => {
+  const keys = new Set(
+    `symbol number name category atomic_mass atomic_radius covalent_radius metallic_radius
+    electronegativity electronegativity_pauling oxidation_states metal metalloid nonmetal`.split(
+      /\s+/,
     ),
   )
-  // a fresh array per element: a caller sorting one in place can't change the next lookup
-  expect(element_core.get(`Fe`)?.oxidation_states).not.toBe(
-    element_core.get(`Fe`)?.oxidation_states?.slice(),
+  expect([...element_core.values()]).toStrictEqual(
+    element_data.map((element) =>
+      Object.fromEntries(Object.entries(element).filter(([key]) => keys.has(key))),
+    ),
+  )
+  expect([...atomic_masses]).toEqual(
+    element_data.map(({ symbol, atomic_mass }) => [symbol, atomic_mass]),
   )
 })
 

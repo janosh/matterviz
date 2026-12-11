@@ -42,17 +42,37 @@ export const resolve_specifier = (clean: string, importer?: string): string | nu
       ? resolve(dirname(split_query(importer)[0]), clean)
       : clean
 
-// Transparently import .json.gz files as ES modules.
-// Query-aware mode leaves ?raw and ?url to peer plugins and resolves relative importer paths.
+// JS expression for an array of objects stored as one row of values per object under one list
+// of keys (default: every key), rebuilt at load: key names repeated in every object were 40% of
+// the element table. A key an object lacks is a hole in its row, so the rebuilt one lacks it too.
+export const json_rows_expression = (
+  items: Record<string, unknown>[],
+  keys = [...new Set(items.flatMap((item) => Object.keys(item)))],
+): string => {
+  const absent = keys.filter((key) => !items.some((item) => key in item))
+  if (absent.length) throw new Error(`json_rows_expression: no object has key(s) ${absent}`)
+  const rows = items.map(
+    (item) => `[${keys.map((key) => (key in item ? JSON.stringify(item[key]) : ``))}]`,
+  )
+  return `[${rows}].map((row) => Object.fromEntries(${JSON.stringify(keys)}.flatMap((key, idx) => (idx in row ? [[key, row[idx]]] : []))))`
+}
+
+// Transparently import .json.gz files as ES modules, or with `?keys=a,b` only those keys of each
+// object in an array (element/core.ts). Query-aware mode leaves ?raw and ?url to peer plugins
+// and resolves relative importer paths.
 export function vite_plugin_json_gz({
   resolve_queries = false,
 }: { resolve_queries?: boolean } = {}): Plugin {
   let is_build = false
-  // Path to read, or null when the id belongs to another plugin.
-  const claim = (path: string): string | null => {
-    const [clean, query] = resolve_queries ? split_query(path) : [path, ``]
-    const delegated = query.includes(`raw`) || query.includes(`url`)
-    return !delegated && clean.endsWith(`.json.gz`) ? clean : null
+  // Path to read and keys to pick, or null when the id belongs to another plugin.
+  const claim = (path: string): { clean: string; keys?: string[] } | null => {
+    const [clean, query] = split_query(path)
+    if (!clean.endsWith(`.json.gz`)) return null
+    const params = new URLSearchParams(query.slice(1))
+    const keys = params.get(`keys`)?.split(`,`)
+    if (keys) return { clean, keys }
+    const delegated = params.has(`raw`) || params.has(`url`)
+    return query && (!resolve_queries || delegated) ? null : { clean }
   }
   return {
     name: `vite-plugin-json-gz`,
@@ -65,18 +85,23 @@ export function vite_plugin_json_gz({
           // Vite URLs (/src/..., /@fs/...) must go through Vite's resolver, including when
           // Vitest restores an importing module from its filesystem cache.
           if (!is_build && (!source.startsWith(`.`) || !importer)) return null
-          const clean = claim(source)
-          return clean ? resolve_specifier(clean, importer) : null
+          const claimed = claim(source)
+          const path = claimed && resolve_specifier(claimed.clean, importer)
+          return path && claimed.keys ? `${path}?keys=${claimed.keys}` : path
         }
       : undefined,
     load(identifier) {
-      const clean = claim(identifier)
-      if (!clean) return null
+      const claimed = claim(identifier)
+      if (!claimed) return null
       try {
+        const data = JSON.parse(gunzipSync(readFileSync(claimed.clean)).toString(`utf-8`))
+        if (claimed.keys) {
+          const code = `export default ${json_rows_expression(data, claimed.keys)}`
+          return { code, map: { mappings: `` } }
+        }
         // Re-serialized compact: the fixtures are pretty-printed, and passing that through
         // shipped 15x the bytes (a 1 MB .json.gz hull dataset arrived as 77 MB of JS).
-        const pretty = gunzipSync(readFileSync(clean)).toString(`utf-8`)
-        const json_str = JSON.stringify(JSON.parse(pretty))
+        const json_str = JSON.stringify(data)
         // Rolldown (production) needs moduleType:'json' for import.meta.glob
         // with import:'default' to properly unwrap the default export.
         // Dev/test server doesn't support moduleType, needs JS module format: a JSON.parse
@@ -147,7 +172,7 @@ export const widget_components = (lib_dir: string): Plugin => ({
 })
 
 // @threlte/core's `<T.Mesh>` looks classes up in a catalogue it builds from `import * as THREE`,
-// which keeps every export of three in the bundle (1.2 MB minified) whatever a scene draws.
+// which keeps every export of three in the bundle (0.23 MB more than the scenes use).
 // This hands T.js only the classes named as `<T.Name` in the .svelte files under `scan_dirs`,
 // so the rest of three tree-shakes. `<T is={object}>` needs no entry; a name three doesn't
 // export fails the build.

@@ -1,6 +1,7 @@
 import { globSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { runInThisContext } from 'node:vm'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -52,6 +53,27 @@ describe(`vite_plugin_json_gz`, () => {
     )
     expect(resolve_id(`#root/data.json.gz`, importer)).toBe(join(repo_root, `data.json.gz`))
     expect(resolve_id(`#unknown/data.json.gz`, importer)).toBeNull()
+    // a `?keys=` pick keeps its query, in either mode
+    expect(resolve_id(`#lib/element/data.json.gz?keys=symbol,name`, importer)).toBe(
+      `${join(repo_root, `src/lib/element/data.json.gz`)}?keys=symbol,name`,
+    )
+  })
+
+  // the rows rebuild the picked keys of each object: null stays null, an absent key stays absent
+  test.each([`serve`, `build`] as const)(`?keys= picks keys as rows in %s mode`, (command) => {
+    const path = join(tmpdir(), `pick-${command}-${Date.now()}.json.gz`)
+    const items = [
+      { a: 1, b: null, c: 0 },
+      { a: [2], c: 3 },
+    ]
+    writeFileSync(path, gzipSync(JSON.stringify(items)))
+    const load = make_plugin(command)
+    const { code } = load.call({ error: () => {} }, `${path}?keys=b,a`) as { code: string }
+    const picked = runInThisContext(code.replace(/^export default /, ``))
+    expect(picked).toStrictEqual([{ b: null, a: 1 }, { a: [2] }])
+    const errors: string[] = []
+    load.call({ error: (msg: string) => errors.push(msg) }, `${path}?keys=a,missing`)
+    expect(errors).toEqual([expect.stringContaining(`no object has key(s) missing`)])
   })
 
   test.each([`foo.json`, `bar.ts`, `data.gz`, `${fixture_path}?url`, `${fixture_path}?raw`])(

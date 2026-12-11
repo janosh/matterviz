@@ -46,7 +46,8 @@ function runtime_imports(file: string, text = readFileSync(file, `utf8`)): strin
 
 // local file for `#lib/…` and relative specifiers, null for packages; throws on a local
 // specifier that doesn't resolve, so the walk can't silently skip part of the graph
-function resolve_local(spec: string, from_file: string): string | null {
+function resolve_local(with_query: string, from_file: string): string | null {
+  const spec = with_query.replace(/\?.*$/u, ``) // `?keys=` picks of a .json.gz
   if (!spec.startsWith(`#`) && !spec.startsWith(`.`)) return null
   if (spec.startsWith(`#`) && !spec.startsWith(`#lib/`))
     throw new Error(`${from_file}: unhandled import alias ${spec}`)
