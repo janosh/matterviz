@@ -292,6 +292,8 @@ describe(`stack_curves`, () => {
 
   // Curves on different grids are read off the sorted union of them (linearly between their
   // own samples, 0 beyond them) and summed there. Binary fractions keep every value exact.
+  // A curve that starts or ends on a nonzero density inside the union steps to 0 at that x
+  // (the x comes twice): sloping to the next grid point would put density where it has none
   it.each<[string, { x: number[]; y: number[] }[], number[], number[][]]>([
     [
       `equal lengths, shifted by half a step`,
@@ -299,10 +301,10 @@ describe(`stack_curves`, () => {
         { x: [0, 1, 2], y: [0, 10, 20] },
         { x: [0.5, 1.5, 2.5], y: [1, 2, 3] },
       ],
-      [0, 0.5, 1, 1.5, 2, 2.5],
+      [0, 0.5, 0.5, 1, 1.5, 2, 2, 2.5],
       [
-        [0, 5, 10, 15, 20, 0],
-        [0, 6, 11.5, 17, 22.5, 3],
+        [0, 5, 5, 10, 15, 20, 0, 0],
+        [0, 5, 6, 11.5, 17, 22.5, 2.5, 3],
       ],
     ],
     [
@@ -323,10 +325,10 @@ describe(`stack_curves`, () => {
         { x: [0, 1, 2], y: [1, 2, 3] },
         { x: [1, 2, 3], y: [10, 20, 30] },
       ],
-      [0, 1, 2, 3],
+      [0, 1, 1, 2, 2, 3],
       [
-        [1, 2, 3, 0],
-        [1, 12, 23, 30],
+        [1, 2, 2, 3, 0, 0],
+        [1, 2, 12, 23, 20, 30],
       ],
     ],
     [
@@ -335,10 +337,10 @@ describe(`stack_curves`, () => {
         { x: [0, 1], y: [1, 1] },
         { x: [4, 5], y: [2, 2] },
       ],
-      [0, 1, 4, 5],
+      [0, 1, 1, 4, 4, 5],
       [
-        [1, 1, 0, 0],
-        [1, 1, 2, 2],
+        [1, 1, 0, 0, 0, 0],
+        [1, 1, 0, 0, 2, 2],
       ],
     ],
     // the repeated x = 2 is a step: 3 ends the segment before it, 5 is the value at it
@@ -361,11 +363,11 @@ describe(`stack_curves`, () => {
         { x: [], y: [] },
         { x: [1, 3], y: [1, 1] },
       ],
-      [0, 1, 3, 4],
+      [0, 1, 1, 3, 3, 4],
       [
-        [0, 2, 6, 8],
-        [0, 2, 6, 8],
-        [0, 3, 7, 8],
+        [0, 2, 2, 6, 6, 8],
+        [0, 2, 2, 6, 6, 8],
+        [0, 2, 3, 7, 6, 8],
       ],
     ],
   ])(`%s add up on the union grid`, (_desc, curves, grid, expected) => {

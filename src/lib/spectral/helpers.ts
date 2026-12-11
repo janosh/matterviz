@@ -280,7 +280,10 @@ function resample_curve(
 // one grid `x`. Curves that share a grid (the same x values in the same order) add sample by
 // sample on it. Curves on different grids, of equal length or not, are first read off the
 // sorted union of their grids (see resample_curve), so that densities add at one x and each
-// curve passes through all its own samples. Beyond its own range a curve adds nothing.
+// curve passes through all its own samples. Beyond its own range a curve adds nothing: where
+// it starts or ends on a nonzero density inside the union, that x comes twice, the curve at 0
+// on the copy facing outward, so lines drawn through the sums step there instead of sloping
+// across the gap to the next grid point.
 export function stack_curves(
   curves: readonly { x: readonly number[]; y: readonly number[] }[],
 ): { x: number[]; cumulative: number[][] } {
@@ -301,7 +304,37 @@ export function stack_curves(
     grid = Array.from(Float64Array.from(finite).toSorted()).filter(
       (value, idx, sorted) => idx === 0 || value !== sorted[idx - 1],
     )
-    on_grid = curves.map((curve) => resample_curve(curve, grid))
+    const sampled = curves.map((curve) => resample_curve(curve, grid))
+    // first and last union grid index within each curve's own range
+    const spans = curves.map(({ x }) => {
+      let [lowest, highest] = [Infinity, -Infinity] // no spread: grids run to 1e5+ samples
+      for (const value of x) {
+        if (!Number.isFinite(value)) continue
+        lowest = Math.min(lowest, value)
+        highest = Math.max(highest, value)
+      }
+      return [grid.indexOf(lowest), grid.indexOf(highest)]
+    })
+    const last = grid.length - 1
+    const starts = (curve_idx: number, idx: number): boolean =>
+      spans[curve_idx][0] === idx && spans[curve_idx][1] !== idx
+    const ends = (curve_idx: number, idx: number): boolean =>
+      spans[curve_idx][1] === idx && spans[curve_idx][0] !== idx
+    const steps = grid.map((_value, idx) =>
+      sampled.some(
+        (densities, curve_idx) =>
+          densities[idx] !== 0 &&
+          ((idx > 0 && starts(curve_idx, idx)) || (idx < last && ends(curve_idx, idx))),
+      ),
+    )
+    grid = grid.flatMap((value, idx) => (steps[idx] ? [value, value] : [value]))
+    on_grid = sampled.map((densities, curve_idx) =>
+      densities.flatMap((density, idx) =>
+        steps[idx]
+          ? [starts(curve_idx, idx) ? 0 : density, ends(curve_idx, idx) ? 0 : density]
+          : [density],
+      ),
+    )
   }
   const cumulative: number[][] = []
   for (const [curve_idx, densities] of on_grid.entries()) {
