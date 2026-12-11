@@ -42,7 +42,7 @@ jobs:
         run: pnpm run build:site
 
       # Serves main's widget bundle at /anywidget/matterviz.js and its split build at
-      # /anywidget/split/: pymatviz's main branch loads it (MATTERVIZ_ANYWIDGET_VERSION = "main")
+      # /anywidget/split/: extensions/python loads it on main (MATTERVIZ_ANYWIDGET_VERSION = "main")
       # until an npm release pins a version
       - name: Build anywidget bundle into the site
         run: |

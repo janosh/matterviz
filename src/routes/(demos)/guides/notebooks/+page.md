@@ -49,6 +49,6 @@ No code needed: with `pip install matterviz-jupyterlab`, double-click a `.cif`, 
 
 ## More
 
-- Example notebooks: [Jupyter](https://github.com/janosh/matterviz/blob/main/extensions/python/examples/widgets/jupyter_demo.ipynb), [marimo](https://github.com/janosh/matterviz/blob/main/extensions/python/examples/widgets/marimo_demo.py), [VS Code interactive](https://github.com/janosh/matterviz/blob/main/extensions/python/examples/widgets/vscode_interactive_demo.py)
+- Examples: [tour of the package](https://github.com/janosh/matterviz/blob/main/extensions/python/examples/demo.py) (`# %%` cells for VS Code and Jupyter), [marimo](https://github.com/janosh/matterviz/blob/main/extensions/python/examples/marimo_demo.py)
 - [MatterViz for Python docs](https://github.com/janosh/matterviz/blob/main/extensions/python/readme.md)
 - [JupyterLab extension: formats and limits](https://github.com/janosh/matterviz/blob/main/extensions/jupyterlab/readme.md)

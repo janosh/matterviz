@@ -105,8 +105,7 @@ jobs:
           npm install --prefix "$deps" --no-save --no-package-lock --ignore-scripts react@19 @types/react@19 vue@3
           ln -s "$PWD" "$deps/node_modules/matterviz"
           MATTERVIZ_SNIPPET_DEPS="$deps" pnpm exec vitest run tests/vitest/doc-snippets.test.ts
-      # otherwise only gh-pages.yml (main) and publish.yml build it, so a broken build would
-      # surface as a failed docs deploy after merge
+      # the next step's tests read build/; the python job builds it again for the Python package
       - name: Build anywidget bundle
         run: |
           pnpm -C extensions/anywidget run build
@@ -179,7 +178,7 @@ jobs:
       - name: Install package with test extras and Chromium
         run: uv pip install -e '.[test]' && playwright install --with-deps chromium
       - name: Check generated widget traits match the bundle
-        run: uv run tests/widgets/test_js_prop_parity.py && git diff --exit-code matterviz/widgets/_schema_traits.py
+        run: uv run matterviz/widgets/_generate.py && git diff --exit-code matterviz/widgets/_schema_traits.py
       - run: uv run pytest --durations 20
 
   # Include performance in the required PR check. Releases reuse main's unit-test result

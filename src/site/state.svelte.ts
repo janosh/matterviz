@@ -156,7 +156,7 @@ export const NAV_GROUPS: NavGroup[] = [
     Color: under(`/plot`, [`color-bar`, `color-scales`]),
     Recipes: under(`/plot`, [`linked-brushing`, `data-cleaning`, `eos`, `spacegroup-bar-plot`]),
   } },
-  { label: `Guides`, href: `/guides`, prefixes: [`/guides`, `/acknowledgements`] },
+  { label: `Guides`, href: `/guides`, prefixes: [`/guides`, `/papers`, `/acknowledgements`] },
 ]
 
 // Routes that exist but stay out of the dropdowns: the layout adds `/` as Home itself, the

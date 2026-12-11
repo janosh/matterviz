@@ -7,9 +7,8 @@ body:
     attributes:
       label: Feature Request
       description: |
-        **📓 Python/Jupyter Notebook Users:** Please submit your request at [pymatviz](https://github.com/janosh/pymatviz) instead.
-
-        **Everyone else:** Please describe:
+        Please describe:
+        - Which package it is for: the component library, the `matterviz` Python package (notebook widgets), or the VS Code or JupyterLab extension
         - The feature you'd like to see
         - Why you need it
         - How it would work

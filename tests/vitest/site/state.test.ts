@@ -167,6 +167,7 @@ describe(`group_nav_routes`, () => {
         { href: `/guides/notebooks`, label: `Notebooks` },
         { href: `/guides/external-apis`, label: `External APIs` },
         { href: `/guides/vscode`, label: `VS Code` },
+        { href: `/papers`, label: `Papers` },
         { href: `/acknowledgements`, label: `Acknowledgements` },
       ]),
     })
