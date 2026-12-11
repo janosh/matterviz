@@ -3,10 +3,8 @@ import * as math from '#lib/math.ts'
 import type { TrajectoryFrame } from '#lib/trajectory/index.ts'
 import { full_data_extractor } from '#lib/trajectory/extract.ts'
 import { open_trajectory } from '#lib/trajectory/open.ts'
-import {
-  VaspoutElectronicOnlyError,
-  parse_vaspout_h5_file,
-} from '#lib/trajectory/parse/vaspout-h5.ts'
+import { VaspoutElectronicOnlyError } from '#lib/trajectory/parse/hdf5-errors.ts'
+import { parse_vaspout_h5_file } from '#lib/trajectory/parse/vaspout-h5.ts'
 import { expand_ion_types } from '#lib/trajectory/helpers.ts'
 import { with_h5_file } from '#lib/trajectory/parse/h5-utils.ts'
 import { electronic_band_gap } from '#lib/spectral/helpers.ts'

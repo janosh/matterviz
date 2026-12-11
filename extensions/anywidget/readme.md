@@ -95,10 +95,7 @@ Benchmarks (Node 26, Apple arm64, decode = `JSON.parse` of the trait text + the 
 Two large WASM dependencies are kept out of the inlined bundle (10.4 MB -> 3.4 MB),
 configured in `vite.config.ts`:
 
-- **h5wasm** (~5 MB HDF5 reader for client-side `.h5` trajectory parsing) is aliased
-  to a stub (`h5wasm-stub.ts`). Hosts that drive this widget (e.g. the `matterviz` Python package) parse
-  trajectories on the Python side and pass structured data, so the in-browser HDF5
-  path is never hit; it throws a clear error if it ever is.
+- **h5wasm** (~5 MB HDF5 reader for client-side `.h5` trajectory parsing) is aliased to a stub (`hdf5-stub.ts`), as are the HDF5 trajectory parsers. Hosts that drive this widget (e.g. the `matterviz` Python package) parse trajectories on the Python side and pass structured data, so the in-browser HDF5 path is never hit; it throws a clear error if it ever is.
 - **moyo** (~1.9 MB spglib symmetry WASM, inlined twice) is loaded from jsDelivr on demand by a small build plugin, only when spacegroup/symmetry analysis runs. Without network access, symmetry analysis fails; rendering never needs it.
 
 The publish workflow's size gate fails if either WASM creeps back in.

@@ -26,8 +26,8 @@ import type {
   TrajectoryPositionStream,
   TrajectorySignal,
 } from '#lib/trajectory/index.ts'
+import { Hdf5GroupSelectionRequiredError } from './hdf5-errors.ts'
 import {
-  Hdf5GroupSelectionRequiredError,
   attribute_value,
   dataset_at,
   dataset_shape as shape_of_dataset,

@@ -19,6 +19,7 @@ import { widget_model_schema } from './model-schema.ts'
 // dist/, where the `matterviz` imports resolve
 const dist_dir = resolve(import.meta.dirname, `../../dist`)
 
+const hdf5_stub = resolve(import.meta.dirname, `hdf5-stub.ts`)
 // <T.Name> classes come from the library's components and the threlte extras they use
 const threlte_extras_dir = resolve(
   import.meta.dirname,
@@ -156,8 +157,12 @@ export default defineConfig({
     // rewrite three/webgpu, three/tsl and three/examples/* too.
     alias: [
       // The widget never parses HDF5 client-side (the Python package parses on the Python
-      // side), so stub out h5wasm to drop ~5 MB of HDF5 WASM from the bundle.
-      { find: `h5wasm`, replacement: resolve(import.meta.dirname, `h5wasm-stub.ts`) },
+      // side), so stub out h5wasm (~5 MB of WASM) and the HDF5 trajectory parser and run that
+      // dist/trajectory/open.js imports on demand (~80 kB)
+      ...[`h5wasm`, /^\.\/(?:parse|runs)\/hdf5\.js$/].map((find) => ({
+        find,
+        replacement: hdf5_stub,
+      })),
       three_compat_alias,
     ],
     // `matterviz` is a link: dependency, so its dist resolves `three/webgpu` from the repo

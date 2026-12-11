@@ -23,18 +23,6 @@ export const is_hdf5_dataset = (entity: Entity | null): entity is Dataset =>
 export const is_hdf5_group = (entity: Entity | null): entity is Group =>
   entity !== null && `keys` in entity
 
-// The file holds several trajectories and the caller gave no `hdf5_group_path`; the file
-// viewer maps this to its group picker.
-export class Hdf5GroupSelectionRequiredError extends Error {
-  constructor(
-    readonly groups: string[],
-    message = `Ambiguous HDF5 trajectory: positions and atomic numbers occur together in ${groups.join(`, `)}`,
-  ) {
-    super(message)
-    this.name = 'Hdf5GroupSelectionRequiredError'
-  }
-}
-
 export const attribute_value = (entity: Dataset | Group, names: string[]): unknown => {
   const attrs = entity.attrs // a getter that re-lists every attribute over WASM per access
   for (const name of names) {

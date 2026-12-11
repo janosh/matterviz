@@ -113,6 +113,15 @@ describe(`static import graph`, () => {
     expect(files).not.toContain(resolve(lib_dir, `element/data.ts`))
   })
 
+  // HDF5 files are rare: open_trajectory loads the parsers on demand, and callers telling its
+  // errors apart import them from hdf5-errors.ts
+  it(`trajectory/open.ts loads the HDF5 trajectory parsers only on demand`, () => {
+    const { files } = static_closure(`trajectory/open.ts`)
+    expect(files).toContain(resolve(lib_dir, `trajectory/parse/hdf5-errors.ts`))
+    for (const lazy of [`parse/hdf5.ts`, `runs/hdf5.ts`, `parse/vaspout-h5.ts`])
+      expect(files).not.toContain(resolve(lib_dir, `trajectory/${lazy}`))
+  })
+
   it(`sees heavy imports where they exist and skips type-only and dynamic ones`, () => {
     expect(static_closure(`element/index.ts`).files).toContain(
       resolve(lib_dir, `element/data.ts`),
