@@ -1258,6 +1258,32 @@ describe(`ScatterPlot`, () => {
     expect(error_spy.mock.calls.flat().join(` `)).not.toContain(`effect_update_depth_exceeded`)
   })
 
+  // Side-by-side hosts (COHP beside its DOS) share one top/bottom padding, raised to what each
+  // panel reports: a title counted on top of that shared padding grew it by its height per round
+  test(`a title's room is part of the padding a host shares back, not added to it again`, async () => {
+    const state = $state<{ resolved_padding?: Required<Sides> }>({
+      resolved_padding: undefined,
+    })
+    const error_spy = vi.spyOn(console, `error`).mockImplementation(() => {})
+    const alone = await mount_sized_scatter_plot({ series: [basic], title: `Bonding` })
+    const { y: own_top } = clip_rect(alone)
+    const untitled = await mount_sized_scatter_plot({ series: [basic] })
+    expect(own_top).toBeGreaterThan(clip_rect(untitled).y + 10) // the title takes room
+    const props = {
+      series: [basic],
+      title: `Bonding`,
+      get padding() {
+        const { t, b } = state.resolved_padding ?? {}
+        return { t, b }
+      },
+    }
+    const shared = await mount_sized_scatter_plot(bind_props(props, state))
+    await flush_render()
+    expect(error_spy.mock.calls.flat().join(` `)).not.toContain(`effect_update_depth_exceeded`)
+    expect(state.resolved_padding?.t).toBe(own_top)
+    expect(clip_rect(shared).y).toBe(own_top)
+  })
+
   test.each([
     [`closed by default`, {}, true, false],
     [`hidden`, { show_controls: false }, false, false],
