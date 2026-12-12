@@ -108,12 +108,14 @@ describe(`generate_plot_series`, () => {
     expect(rows).toEqual(source)
   })
 
-  it.each([NaN, Infinity, -Infinity])(`uses the first finite energy after %s`, (missing) => {
-    const series = generate_plot_series(
-      create_rows([missing, -10, -8].map((energy) => ({ energy }))),
-      { relative_energy: true },
+  it.each([NaN, Infinity, -Infinity])(`plots %s gaps but fits finite pairs`, (gap) => {
+    const values = [gap, -10, -8, gap, -4]
+    const rows = create_rows(values.map((energy) => ({ energy, pressure: energy })))
+    const series = generate_plot_series(rows, { relative_energy: true })
+    expect(series.map(({ y }) => y)).toEqual([[gap, 0, 2, gap, 6], values])
+    expect(summarize_properties(rows, (row) => row.step)).toMatchObject(
+      [`energy`, `pressure`].map((key) => ({ key, n_samples: 3, mean: -22 / 3, drift: 6 })),
     )
-    expect(series[0].y).toEqual([missing, 0, 2])
   })
 
   it(`omits frame, step, and time coordinates from eager trajectory series`, () => {
@@ -870,7 +872,7 @@ describe(`x axis quantity`, () => {
       }
       // a value between two frames snaps to the closer one
       const midpoint = (x_map.to_x(1) + x_map.to_x(2)) / 2
-      expect([1, 2]).toContain(x_map.to_frame(midpoint))
+      expect(x_map.to_frame(midpoint)).toBe(2)
       // out-of-range values clamp instead of indexing past the ends
       expect(x_map.to_frame(x_map.to_x(0) - 1e6)).toBe(0)
       expect(x_map.to_frame(x_map.to_x(3) + 1e6)).toBe(3)
@@ -880,6 +882,9 @@ describe(`x axis quantity`, () => {
   // An indexed trajectory only records steps at sampled frames, so intermediate frames
   // have to be interpolated rather than dropped
   it(`interpolates steps between sampled frames of an indexed trajectory`, () => {
+    // A midpoint on a sparse frame grid must round up just as on a dense one.
+    const frames = build_x_map({ frame_numbers: [0, 11], steps: [0, 1100] }, `frame`)
+    expect(frames.to_frame(8.5)).toBe(8)
     const rows = [0, 10, 20].map((frame_number) => ({
       frame_number,
       step: frame_number * 100,
@@ -895,6 +900,7 @@ describe(`x axis quantity`, () => {
   it.each([
     { frame_numbers: [0, 1, 2], steps: [0, 500, 1000], time_step: 2, expected: 1000 },
     { frame_numbers: [0, 1, 2], steps: [0, 500, 1000], time_step: undefined, expected: null },
+    { frame_numbers: [0, 1], steps: [0, 500], time_step: Number.MAX_VALUE, expected: null },
     // Indexed: a step recorded only every 10th frame spans 10 frames, so the per-frame dt
     // is a tenth of the per-sample one. Reading steps alone reports 1000 here.
     { frame_numbers: [0, 10, 20], steps: [0, 500, 1000], time_step: 2, expected: 100 },

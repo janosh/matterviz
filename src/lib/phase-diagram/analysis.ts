@@ -1,9 +1,20 @@
 // Derived views of a binary-phase-diagram/2: phase fractions along an isopleth, where two
 // diagrams disagree on the phase set, and the Gibbs-energy curves with their convex hull
 
-import { monotone_chain, sorted_numbers, type Vec2, type Vec3 } from '#lib/math.ts'
+import {
+  assert_non_negative,
+  monotone_chain,
+  partition_point,
+  sorted_numbers,
+} from '#lib/math.ts'
+import type { Vec2, Vec3 } from '#lib/math.ts'
 import type { BinaryPhaseDiagram, DiagramRegion, GibbsEnergyGrid } from './types.ts'
-import { compute_lever_rule, find_isotherm_intersections, find_region_at } from './utils.ts'
+import {
+  compute_lever_rule,
+  find_isotherm_intersections,
+  find_region_at,
+  same_phases,
+} from './utils.ts'
 
 // === Isopleth ===
 
@@ -55,8 +66,10 @@ export function compute_isopleth(
   n_steps = 240,
   t_tol = 0.05,
 ): Isopleth {
+  if (!Number.isSafeInteger(n_steps) || n_steps < 1)
+    throw new RangeError(`n_steps must be a positive integer`)
+  assert_non_negative(t_tol, `t_tol`)
   const region_at = (temperature: number) => find_region_at(regions, composition, temperature)
-  const phase_set = (region: DiagramRegion | null) => region?.phases.toSorted().join(`+`) ?? ``
   const bin = (t_max - t_min) / n_steps
   const steps: IsoplethStep[] = []
   const transitions: IsoplethTransition[] = []
@@ -64,18 +77,19 @@ export function compute_isopleth(
     const temperature = t_max - (idx + 0.5) * bin
     const region = region_at(temperature)
     const prev = steps.at(-1)
-    if (prev && phase_set(prev.region) !== phase_set(region)) {
+    if (prev) {
       // walk the chain of fields between the two centres, each edge bisected in turn
       let [hot, above] = [prev.temperature, prev.region]
-      while (phase_set(above) !== phase_set(region)) {
+      while (!same_phases(above?.phases, region?.phases)) {
         let cold = temperature
         while (hot - cold > t_tol) {
-          const mid = (hot + cold) / 2
-          if (phase_set(region_at(mid)) === phase_set(above)) hot = mid
+          const mid = cold + (hot - cold) / 2
+          if (mid === hot || mid === cold) break // no representable temperature between them
+          if (same_phases(region_at(mid)?.phases, above?.phases)) hot = mid
           else cold = mid
         }
         const below = cold === temperature ? region : region_at(cold)
-        transitions.push({ temperature: (hot + cold) / 2, above, below })
+        transitions.push({ temperature: cold + (hot - cold) / 2, above, below })
         ;[hot, above] = [cold, below]
       }
     }
@@ -101,29 +115,20 @@ function region_spans(regions: readonly DiagramRegion[], temperature: number) {
   return spans
 }
 
-// Index of the region at x among the spans, -1 for none: the last listed region wins, like
-// find_region_at
-function span_region(spans: readonly Vec3[], x_val: number): number {
-  let found = -1
-  for (const [x_start, x_end, region_idx] of spans) {
-    if (x_start <= x_val && x_val <= x_end && region_idx > found) found = region_idx
-  }
-  return found
-}
+// Spans follow region order, so the last match wins as in find_region_at.
+const span_region = (spans: readonly Vec3[], x_val: number) =>
+  spans.findLast(([start, end]) => start <= x_val && x_val <= end)?.[2] ?? -1
 
-// Sorted model phases of each region: composition sets of one model phase match each other
+// Model phases of each region: composition sets of one model phase match each other
 // (FCC_A1#1 is FCC_A1#2's FCC_A1), but how many coexist counts (a gap's FCC_A1+FCC_A1 is not
 // the single-phase FCC_A1). `name_of` overrides a phase id's model phase.
 function region_keys(
   { phases, regions }: BinaryPhaseDiagram,
   name_of?: (id: string) => string | undefined,
-): string[] {
+): string[][] {
   const model_phase = new Map(phases.map(({ id, model_phase: name }) => [id, name]))
   return regions.map((region) =>
-    region.phases
-      .map((id) => name_of?.(id) ?? model_phase.get(id) ?? id)
-      .toSorted()
-      .join(`+`),
+    region.phases.map((id) => name_of?.(id) ?? model_phase.get(id) ?? id),
   )
 }
 
@@ -153,7 +158,7 @@ export function phase_disagreement(
       const [region_a, region_b] = [span_region(spans_a, mid), span_region(spans_b, mid)]
       if (region_a < 0 || region_b < 0) continue
       covered += x_end - x_start
-      if (keys_a[region_a] === keys_b[region_b]) continue
+      if (same_phases(keys_a[region_a], keys_b[region_b])) continue
       differing += x_end - x_start
       const last = segments.at(-1)
       if (last?.[0] === temperature && last[2] === x_start) last[2] = x_end
@@ -183,7 +188,7 @@ export function gibbs_curves(grid: GibbsEnergyGrid, temperature: number): GibbsC
   }
   const hi = Math.max(
     1,
-    temperatures.findIndex((t_val) => t_val >= temperature),
+    partition_point(temperatures, (t_val) => t_val < temperature),
   )
   const lo = hi - 1
   const weight = (temperature - temperatures[lo]) / (temperatures[hi] - temperatures[lo])
@@ -216,12 +221,16 @@ export interface HullVertex {
 // Lower convex hull of the curves' points (monotone chain). Collinear points are dropped, so
 // at an invariant T the middle phase's vertex can leave the hull.
 export function lower_hull(curves: readonly GibbsCurve[]): HullVertex[] {
-  const sorted = curves
-    .flatMap(({ id, points }) => points.map((point, idx) => ({ point, id, idx })))
-    .toSorted(({ point: [x_a, g_a] }, { point: [x_b, g_b] }) => x_a - x_b || g_a - g_b)
-  // only the first point at each x (lowest G, then first listed) can be a lower-hull vertex
-  const lowest = sorted.filter(({ point }, idx) => point[0] !== sorted[idx - 1]?.point[0])
-  return monotone_chain(lowest, ({ point }) => point)
+  // Phases share a composition grid. Sort only the lowest G at each x, keeping the first tie.
+  const lowest = new Map<number, HullVertex>()
+  for (const { id, points } of curves) {
+    points.forEach((point, idx) => {
+      const prev = lowest.get(point[0])
+      if (!prev || point[1] < prev.point[1]) lowest.set(point[0], { point, id, idx })
+    })
+  }
+  const sorted = [...lowest.values()].toSorted((left, right) => left.point[0] - right.point[0])
+  return monotone_chain(sorted, ({ point }) => point)
 }
 
 // Hull edges that are common tangents (tie lines) at that T: ones joining two phases, or

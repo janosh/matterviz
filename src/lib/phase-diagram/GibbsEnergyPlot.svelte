@@ -6,7 +6,7 @@
   import { format_num } from 'svelte-widgets/format'
   import { clamp } from 'svelte-widgets/utils'
   import { hsl } from 'd3-color'
-  import type { Vec2 } from '#lib/math.ts'
+  import { partition_point, type Vec2 } from '#lib/math.ts'
   import { sanitize_formula } from '#lib/sanitize.ts'
   import { scaleLinear } from 'd3-scale'
   import ChartHeaderControls, {
@@ -88,14 +88,12 @@
   )
   const in_grid = (t_val: number) =>
     t_range !== undefined && t_val >= t_range[0] && t_val <= t_range[1]
-  // The last cursor T inside the grid outlives the cursor, so leaving the diagram doesn't
-  // blank this plot. Written as a side effect of this derived, which every render reads.
-  let last_cursor_t: number | null = null
-  const t_value = $derived.by(() => {
-    if (cursor && in_grid(cursor.temperature)) last_cursor_t = cursor.temperature
-    if (!t_range) return null
-    return cursor?.temperature ?? last_cursor_t ?? temperature ?? (t_range[0] + t_range[1]) / 2
+  // Remember the last in-grid cursor only for the current grid and requested temperature.
+  let held_t = $derived(t_range ? (temperature ?? (t_range[0] + t_range[1]) / 2) : null)
+  $effect(() => {
+    if (cursor && in_grid(cursor.temperature)) held_t = cursor.temperature
   })
+  const t_value = $derived(t_range ? (cursor?.temperature ?? held_t) : null)
 
   // Why nothing is drawn, null when the view below is
   const empty_message = $derived.by(() => {
@@ -108,9 +106,9 @@
 
   // Linear interpolation along a polyline sorted by x, null outside its x span
   const value_at = (points: readonly Vec2[], x_val: number): number | null => {
-    const end_idx = points.findIndex(([x_pt]) => x_pt >= x_val)
-    if (end_idx === -1) return null
-    if (end_idx === 0) return points[0][0] === x_val ? points[0][1] : null
+    const end_idx = partition_point(points, ([x_pt]) => x_pt < x_val)
+    if (points[end_idx]?.[0] === x_val) return points[end_idx][1]
+    if (!end_idx || end_idx === points.length) return null
     const [[x_0, g_0], [x_1, g_1]] = [points[end_idx - 1], points[end_idx]]
     return g_0 + ((g_1 - g_0) * (x_val - x_0)) / (x_1 - x_0)
   }
@@ -131,8 +129,12 @@
       (g_val - g_0 - slope * (x_val - x_0)) / 1000,
     ]
     const mixed = curves.map(({ id, points }) => ({ id, points: points.map(mix) }))
-    const hull_min = Math.min(...hull.map(({ point }) => mix(point)[1]))
-    const g_max = Math.max(...mixed.flatMap(({ points }) => points.map(([, g_val]) => g_val)))
+    const mixed_hull = hull.map(({ point }) => mix(point))
+    const hull_min = mixed_hull.reduce((min, point) => Math.min(min, point[1]), Infinity)
+    let g_max = -Infinity
+    for (const { points } of mixed) {
+      for (const point of points) g_max = Math.max(g_max, point[1])
+    }
     // the window tops out a few hull depths (at least 2 kJ/mol) above the hull's minimum, so
     // the wells and tangents stay readable when a curve shoots up far from its stable range;
     // at least 1 kJ/mol tall when every curve sits on the hull
@@ -142,7 +144,7 @@
     return {
       t_value,
       curves: mixed,
-      hull: hull.map(({ point }) => mix(point)),
+      hull: mixed_hull,
       tangents: common_tangents(hull).map(
         ({ start, end }) => [mix(start.point), mix(end.point)] as const,
       ),
@@ -156,9 +158,10 @@
   const readout = $derived.by(() => {
     if (!view || !cursor) return null
     const { composition } = cursor
-    const seg_idx = Math.max(
+    const seg_idx = clamp(
+      partition_point(view.hull, ([x_val]) => x_val < composition),
       1,
-      view.hull.findIndex(([x_val]) => x_val >= composition),
+      view.hull.length - 1,
     )
     const [[x_0, g_0], [x_1, g_1]] = [view.hull[seg_idx - 1], view.hull[seg_idx]]
     const slope = (g_1 - g_0) / (x_1 - x_0)

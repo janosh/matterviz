@@ -91,20 +91,14 @@ type BinTransforms = { x?: BinTransform; y?: BinTransform }
 
 const identity = axis_transform()
 
-// Data range of one bin: edges are uniform in transformed space, mapped back via inverse
-const bin_range = (
-  txf: BinTransform | undefined,
-  range: Vec2,
-  bin: number,
-  n_bins: number,
-) => {
+// Compute the scale once per axis, even when exporting every occupied bin.
+const bin_edge = (txf: BinTransform | undefined, range: Vec2, n_bins: number) => {
   const transform = txf ?? identity
   const [t_min, t_max] = range_bounds(range).map(transform.forward)
   const step = (t_max - t_min || 1) / n_bins
   // An edge meant to sit on 0 lands a few ulps off (-4.9 + 7 * 0.7 = -8.9e-16), which the
   // tooltip would print as a bin starting at -8.88e-16, so snap it within a step's millionth
-  const edge = (idx: number) => transform.inverse(zero_if_negligible(t_min + idx * step, step))
-  return [edge(bin), edge(bin + 1)] as Vec2
+  return (idx: number) => transform.inverse(zero_if_negligible(t_min + idx * step, step))
 }
 
 const get_metadata_at = <Metadata>(
@@ -187,10 +181,8 @@ export function series_extents(
   }
 }
 
-// Both bin counts are plot_px / density.bin_px, so a sub-pixel bin_px squares up: 0.1 on a
-// 1200x800 plot is 12000 x 8000 = 9.6e7 cells, 1152 MB. 2e7 still admits an 8K plot at 2.8 px.
-const MAX_DENSITY_CELLS = 2e7
-const BYTES_PER_CELL = 12 // Uint32Array counts + two Int32Array first-hit indices
+// Budget the pooled grid (three 32-bit columns) and any extra colored grids (two each).
+const MAX_DENSITY_BYTES = 240e6
 
 export function bin_points(
   series: readonly DensePointSeries[],
@@ -204,15 +196,17 @@ export function bin_points(
 ): DensityBinResult {
   series.forEach(assert_series_lengths)
   const cells = x_bins * y_bins
-  if (!Number.isFinite(cells) || cells > MAX_DENSITY_CELLS) {
-    const megabytes = Math.round((cells * BYTES_PER_CELL) / 1e6)
+  const share_grid = separate_series && series.length === 1
+  const split = separate_series && !share_grid
+  const bytes = cells * (12 + (split ? 8 * series.length : 0))
+  if (!Number.isFinite(bytes) || bytes > MAX_DENSITY_BYTES) {
     throw new Error(
-      `bin_points: a ${x_bins} x ${y_bins} grid is ${cells} cells (${megabytes} MB), past the ${MAX_DENSITY_CELLS} cap. Raise density.bin_px or shrink the plot.`,
+      `bin_points: ${x_bins} x ${y_bins} bins need ${Math.ceil(bytes / 1e6)} MB, past the ${MAX_DENSITY_BYTES / 1e6} MB cap. Raise density.bin_px or shrink the plot.`,
     )
   }
   const counts = new Uint32Array(cells)
   // Collect colored strips in the same pass; their series index is implicit.
-  const series_bins = separate_series
+  const series_bins = split
     ? series.map(() => ({
         counts: new Uint32Array(cells),
         first_point_idxs: new Int32Array(cells),
@@ -266,7 +260,7 @@ export function bin_points(
 
   return {
     counts,
-    series_bins,
+    series_bins: share_grid ? [{ counts, first_point_idxs, max_count }] : series_bins,
     first_point_idxs,
     first_series_idxs,
     max_count,
@@ -318,12 +312,14 @@ export function density_bin_at_point(
   const count = density.counts[y_bin * density.x_bins + x_bin]
   if (!count) return null
 
+  const x_edge = bin_edge(transforms?.x, x_range, density.x_bins)
+  const y_edge = bin_edge(transforms?.y, y_range, density.y_bins)
   return {
     x_bin,
     y_bin,
     count,
-    x_range: bin_range(transforms?.x, x_range, x_bin, density.x_bins),
-    y_range: bin_range(transforms?.y, y_range, y_bin, density.y_bins),
+    x_range: [x_edge(x_bin), x_edge(x_bin + 1)],
+    y_range: [y_edge(y_bin), y_edge(y_bin + 1)],
   }
 }
 
@@ -412,15 +408,20 @@ export function density_bin_rows(
     (grid, idx) => [series_labels[idx], grid] as const,
   ) ?? [[`all`, density] as const]
   const rows: (string | number)[][] = []
+  const x_edge = bin_edge(transforms?.x, x_range, density.x_bins)
+  const y_edge = bin_edge(transforms?.y, y_range, density.y_bins)
   for (const [label, { counts }] of grids) {
-    for (const [bin_idx, count] of counts.entries()) {
+    for (let bin_idx = 0; bin_idx < counts.length; bin_idx++) {
+      const count = counts[bin_idx]
       if (!count) continue
       const x_bin = bin_idx % density.x_bins
       const y_bin = Math.floor(bin_idx / density.x_bins)
       rows.push([
         label,
-        ...bin_range(transforms?.x, x_range, x_bin, density.x_bins),
-        ...bin_range(transforms?.y, y_range, y_bin, density.y_bins),
+        x_edge(x_bin),
+        x_edge(x_bin + 1),
+        y_edge(y_bin),
+        y_edge(y_bin + 1),
         count,
       ])
     }

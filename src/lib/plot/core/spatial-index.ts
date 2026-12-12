@@ -34,24 +34,26 @@ export function build_spatial_index<T extends Positioned>(
   radius_px: number,
 ): SpatialIndex<T> {
   const listed: readonly T[] = Array.isArray(items) ? items : [...items]
-  const cx = Float64Array.from(listed, (item) => item.cx)
-  const cy = Float64Array.from(listed, (item) => item.cy)
+  const cx = new Float64Array(listed.length)
+  const cy = new Float64Array(listed.length)
+  for (let idx = 0; idx < listed.length; idx++) {
+    const item = listed[idx]
+    cx[idx] = item.cx
+    cy[idx] = item.cy
+  }
   return build_spatial_index_at(listed, cx, cy, radius_px)
 }
 
-// build_spatial_index for items whose pixel positions are given apart, by item index (a host
-// projecting its own points needn't wrap each in a positioned object)
+// Consume the caller's pixel buffers, compacting valid coordinates in place.
 export function build_spatial_index_at<T>(
   items: readonly T[],
-  cx: ArrayLike<number>,
-  cy: ArrayLike<number>,
+  cx: Float64Array,
+  cy: Float64Array,
   radius_px: number,
 ): SpatialIndex<T> {
   assert_non_negative(radius_px, `radius_px`)
   const cell_size = Math.max(1, radius_px)
   const kept: T[] = []
-  const xs = new Float64Array(items.length)
-  const ys = new Float64Array(items.length)
   const keys = new Uint32Array(items.length)
   for (let idx = 0; idx < items.length; idx++) {
     const center_x = cx[idx]
@@ -60,8 +62,8 @@ export function build_spatial_index_at<T>(
     const col = Math.floor(center_x / cell_size)
     const row = Math.floor(center_y / cell_size)
     if (!in_grid(col) || !in_grid(row)) continue
-    xs[kept.length] = center_x
-    ys[kept.length] = center_y
+    cx[kept.length] = center_x
+    cy[kept.length] = center_y
     keys[kept.length] = pack_cell_key(col, row)
     kept.push(items[idx])
   }
@@ -99,8 +101,8 @@ export function build_spatial_index_at<T>(
   cell_starts[n_cells] = count
   return {
     items: kept,
-    cx: xs.subarray(0, count),
-    cy: ys.subarray(0, count),
+    cx: cx.subarray(0, count),
+    cy: cy.subarray(0, count),
     cell_keys: cell_keys.slice(0, n_cells),
     cell_starts: cell_starts.slice(0, n_cells + 1),
     order,

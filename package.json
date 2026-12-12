@@ -315,7 +315,7 @@
     "snapshot": "node src/scripts/snapshot.mjs",
     "build:site": "vp build && pagefind --site build",
     "test": "vp test run && playwright test",
-    "typecheck": "node -e \"process.exit(+!require('fs').existsSync('extensions/anywidget/node_modules/anywidget'))\" || pnpm install:anywidget && svelte-check --tsconfig ./tsconfig.json --config ./vite.config.ts --threshold warning --tsgo",
+    "typecheck": "node -e \"process.exit(+!require('fs').existsSync('extensions/anywidget/node_modules/anywidget'))\" || pnpm install:anywidget && svelte-check --tsconfig ./tsconfig.json --config ./vite.config.ts --threshold warning",
     "knip": "knip --include files,dependencies,exports,types,nsExports",
     "package:dist": "svelte-package && node src/scripts/package-dist-assets.mjs && vp build --config src/elements/vite.config.ts",
     "package:watch": "svelte-package --watch",
@@ -364,7 +364,6 @@
     "@types/d3-time-format": "^4.0.3",
     "@types/node": "^26.6.11",
     "@types/three": "^0.187.0",
-    "@typescript/native": "npm:typescript@7.1.0-beta",
     "@vitest/coverage-v8": "5.1.2",
     "@wooorm/starry-night": "^3.11.0",
     "happy-dom": "^21.0.4",
@@ -400,9 +399,6 @@
         ],
         "ignore": [
           "extensions/anywidget/**"
-        ],
-        "ignoreDependencies": [
-          "@typescript/native"
         ]
       },
       "extensions/vscode": {},

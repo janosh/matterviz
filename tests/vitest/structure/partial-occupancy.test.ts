@@ -8,6 +8,7 @@ import { PartialAtoms, type PartialAtom } from '#lib/structure/partial-atoms.ts'
 import {
   compute_slice_geometry,
   merge_split_partial_sites,
+  split_site_partners,
 } from '#lib/structure/partial-occupancy.ts'
 import type { BufferGeometry, Material } from 'three/webgpu'
 import {
@@ -34,48 +35,35 @@ const species = (...entries: [ElementSymbol, number][]): Site[`species`] =>
   entries.map(([element, occu]) => ({ element, occu }))
 
 describe(`partial occupancy render-site logic`, () => {
-  const shared_xyz: Vec3 = [1.234567, 2.345678, 3.456789]
-  // oxfmt-ignore
+  const site = (element: ElementSymbol, occu: number, pos = 0) =>
+    make_site(species([element, occu]), [pos, 0, 0], element)
+  const oxygen = site(`O`, 0.5)
   test.each([
-    { name: `merges split partial sites at identical coordinates`, sites: [
-        make_site(species([`O`, 0.5]), shared_xyz, `O`), make_site(species([`F`, 0.5]), shared_xyz, `F`),
-        make_site(species([`Mg`, 1]), [9, 9, 9], `Mg`),
-      ], expected_count: 2, expected_merged_elements: [`F`, `O`] },
-    { name: `does not merge full-occupancy single-species sites at same coordinates`, sites: [
-        make_site(species([`Na`, 1]), [0, 0, 0], `Na1`), make_site(species([`Na`, 1]), [0, 0, 0], `Na2`),
-      ], expected_count: 2, expected_merged_elements: null },
-    { name: `does not merge nearby split partial sites that differ by tiny coordinate offset`, sites: [
-        make_site(species([`O`, 0.5]), [0, 0, 0], `O`), make_site(species([`F`, 0.5]), [0, 0, 0.000004], `F`),
-      ], expected_count: 2, expected_merged_elements: null },
-  ])(`$name`, ({ sites, expected_count, expected_merged_elements }) => {
-    const render_sites = merge_split_partial_sites(sites)
-    expect(render_sites).toHaveLength(expected_count)
-    if (!expected_merged_elements) return
-    const merged_site = render_sites.find(({ site }) => site.species.length === 2)
-    expect(merged_site?.site.species.map(({ element }) => element).toSorted()).toEqual(
-      expected_merged_elements,
-    )
+    [`coincident partials`, [oxygen, site(`F`, 0.5), site(`Mg`, 1, 9)], [[2], [0, 1]]],
+    [`coincident full sites`, [site(`Na`, 1), site(`Na`, 1)], [[0], [1]]],
+    [`separated partials`, [oxygen, site(`F`, 0.5, 4e-6)], [[0], [1]]],
+  ])(`groups %s`, (_name, sites, expected) => {
+    const groups = merge_split_partial_sites(sites)
+    expect(groups.map(({ source_site_indices }) => source_site_indices)).toEqual(expected)
+    for (const [idx, members] of expected.entries())
+      expect(groups[idx].site.species).toEqual(
+        members.flatMap((member) => sites[member].species),
+      )
   })
 
-  // Grouping is a bucket lookup rather than a scan over every group, because this runs per
-  // trajectory frame and the scan was quadratic (218 ms a frame at 8k sites, which hiding one
-  // species of an alloy reaches at any count - that leaves one visible species summing under 1).
-  // A bucket index can only match what shares a bucket, so the case to pin is a pair closer
-  // than the merge tolerance that still rounds to opposite sides of a bucket face.
-  test(`merges a coincident pair that straddles a lookup bucket boundary`, () => {
-    const bucket = 1e-5 // MERGE_BUCKET_SIZE
-    for (const n_buckets of [1, 2, 7, 1234]) {
-      const face = n_buckets * bucket + bucket / 2 // exactly on a bucket face
+  test.each([0, 1, 2, 7, 1234])(
+    `merges across bucket face %i in rendering and analysis`,
+    (idx) => {
+      const face = idx * 1e-5 + 5e-6
+      // At the first face the search radius reaches the next bucket exactly.
       const sites = [
-        make_site(species([`O`, 0.5]), [face - 1e-9, 0, 0], `O`),
-        make_site(species([`F`, 0.5]), [face + 1e-9, 0, 0], `F`),
+        site(`O`, 0.5, face - (idx ? 1e-9 : 1e-8)),
+        site(`F`, 0.5, idx ? face + 1e-9 : face),
       ]
-      const [merged, ...rest] = merge_split_partial_sites(sites)
-      expect(rest).toEqual([]) // 2 Å apart in bucket terms, 2e-9 Å apart in real terms
-      const elements = merged.site.species.map(({ element }) => element)
-      expect(elements.toSorted()).toEqual([`F`, `O`])
-    }
-  })
+      expect(merge_split_partial_sites(sites)).toMatchObject([{ source_site_indices: [0, 1] }])
+      expect(split_site_partners(sites).groups).toEqual(new Map([[0, [0, 1]]]))
+    },
+  )
 
   // Still O(n): the scan was quadratic. Counting coordinate reads instead of timing runs keeps
   // this deterministic under CI load (the wall-clock ratio flaked in parallel suites): a bucket
@@ -136,11 +124,12 @@ describe(`partial occupancy slice flags`, () => {
     // 0.7 + 0.2 + 0.1 sums to 0.9999999999999999 but is one full sphere with occupancy 1, as is
     // 0.9995 within the tolerance export uses to call a site ordered
     expect(compute_slice_geometry([fe(0.7, 2), fe(0.2, 3), fe(0.1, 4)])).toEqual(sphere)
-    expect(compute_slice_geometry(species([`Fe`, 0.9995]))).toEqual(sphere)
+    for (const occu of [0.999, 0.9995, 1.001])
+      expect(compute_slice_geometry(species([`Fe`, occu]))).toEqual(sphere)
     // a hand-built species without occu counts as fully occupied (was NaN angles)
     const { occu: _occu, ...bare_fe } = fe(0.5, 2)
-    const omitted = [bare_fe, fe(0, 3)] as Site[`species`]
-    expect(compute_slice_geometry(omitted)).toEqual(sphere)
+    expect(compute_slice_geometry([bare_fe] as Site[`species`])).toEqual(sphere)
+    expect(compute_slice_geometry([bare_fe, fe(0, 3)] as Site[`species`])).toEqual(sphere)
     expect(compute_slice_geometry([fe(0.3, 2), ...species([`O`, 0.2]), fe(0.3, 3)])).toEqual(
       compute_slice_geometry(species([`Fe`, 0.6], [`O`, 0.2])),
     )
@@ -153,10 +142,8 @@ describe(`partial occupancy slice flags`, () => {
     expect(merged.site.species.map(({ element }) => element)).toEqual([`Fe`, `Fe`, `O`])
   })
 
-  test(`normalizes overfull occupancies to avoid wedge overflow`, () => {
-    const slices = compute_slice_geometry(species([`O`, 0.8], [`F`, 0.8]))
-    // 0.8 + 0.8 is rescaled to a full turn split evenly, with no vacancy caps and only the
-    // half-gap (1e-3 / 2) trimmed off each wedge end
+  test.each([0.4995, 0.5005, 0.8])(`rescales two %f wedges to one full turn`, (occu) => {
+    const slices = compute_slice_geometry(species([`O`, occu], [`F`, occu]))
     expect(slices.map((slice) => slice.occupancy)).toEqual([0.5, 0.5])
     expect(slices.map((slice) => slice.render_start_cap)).toEqual([false, false])
     expect(slices.map((slice) => slice.render_end_cap)).toEqual([false, false])

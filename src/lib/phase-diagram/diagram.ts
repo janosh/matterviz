@@ -4,7 +4,7 @@
 import { format_num } from 'svelte-widgets/format'
 import { hsl } from 'd3-color'
 import { humanize } from '#lib/labels.ts'
-import { is_finite_number } from '#lib/utils.ts'
+import { first_duplicate, is_finite_number } from '#lib/utils.ts'
 import { hash_string } from 'svelte-widgets/utils'
 import type { Vec2 } from '#lib/math.ts'
 import {
@@ -165,7 +165,7 @@ export function diagram_errors(value: unknown): string[] {
     }
   })
   const ids = phases.map(({ id }) => id)
-  const repeat = ids.find((id, idx) => ids.indexOf(id) !== idx)
+  const repeat = first_duplicate(ids)
   if (repeat !== undefined) errors.push(`duplicate phase id "${repeat}"`)
   const known = new Set<unknown>(ids)
   const check_ids = (where: string, refs: unknown) => {
@@ -299,7 +299,7 @@ function gibbs_errors(grid: unknown, model_phases: Set<unknown>): string[] {
   const names = phases.map(
     (phase: unknown) => (phase as { model_phase?: unknown })?.model_phase,
   )
-  const repeat = names.find((name, idx) => names.indexOf(name) !== idx)
+  const repeat = first_duplicate(names)
   if (repeat !== undefined) {
     return [`${where} has duplicate model_phase ${JSON.stringify(repeat)}`]
   }

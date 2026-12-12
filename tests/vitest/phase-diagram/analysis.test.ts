@@ -45,11 +45,18 @@ describe(`compute_isopleth`, () => {
     ])
   })
 
-  test(`finds the liquidus of a sloped field to the requested tolerance`, () => {
+  test.each([0.05, 0])(`finds the liquidus even at tolerance %s K`, (tol) => {
     // liquidus at x = 0.5 is 800 K
-    const { transitions } = compute_isopleth(two_phase, 0.5, [0, 1000], 240, 0.05)
+    const { transitions } = compute_isopleth(two_phase, 0.5, [0, 1000], 240, tol)
     expect(transitions).toHaveLength(1)
-    expect(Math.abs(transitions[0].temperature - 800)).toBeLessThan(0.05)
+    expect(Math.abs(transitions[0].temperature - 800)).toBeLessThanOrEqual(tol)
+  })
+
+  test.each([
+    [0, 0.05, `n_steps`],
+    [10, -1, `t_tol`],
+  ] as const)(`rejects invalid sampling (%s steps, tolerance %s)`, (steps, tol, field) => {
+    expect(() => compute_isopleth(eutectic, 0.5, [0, 1000], steps, tol)).toThrow(field)
   })
 
   // a field thinner than one bin, crossed by the bisection: both its edges are reported
@@ -147,6 +154,7 @@ describe(`phase_disagreement`, () => {
     }
     const gap = { ...single, regions: [{ phases: [`F#1`, `F#2`], vertices: square }] }
     expect(phase_disagreement(single, gap, [100, 900]).fraction).toBe(1)
+    expect(phase_disagreement(single, gap, [100], () => `FCC_A1+FCC_A1`).fraction).toBe(1)
     const other_set = { ...single, regions: [{ phases: [`F#2`], vertices: square }] }
     expect(phase_disagreement(single, other_set, [100, 900]).fraction).toBe(0)
   })

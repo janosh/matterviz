@@ -1,4 +1,5 @@
 import { display_idx } from '#lib/labels.ts'
+import { first_duplicate } from '#lib/utils.ts'
 import {
   coerce_elem_symbol,
   element_from_atomic_number,
@@ -646,8 +647,8 @@ export function parse_extxyz_columns(comment: string): {
   // Every third field is a name. A repeat silently overwrote the first entry and moved its
   // offset, so `species:S:1:pos:R:3:pos:R:3` read the coordinates from columns 4-6. Repeats
   // are found case-insensitively (the structure exporter refuses `magmom` beside `MAGMOM`).
-  const names = fields.filter((_field, idx) => idx % 3 === 0).map((name) => name.toLowerCase())
-  const duplicate = names.find((name, idx) => names.indexOf(name) !== idx)
+  const names = fields.filter((_field, idx) => idx % 3 === 0)
+  const duplicate = first_duplicate(names, (name) => name.toLowerCase())?.toLowerCase()
   let layout: Record<string, ExtxyzColumn> | null = fields.length % 3 === 0 ? {} : null
   for (let idx = 0, offset = 0; layout && idx + 3 <= fields.length; idx += 3) {
     // Not truncated first: `Number.isInteger` then passes anything finite, so `forces:R:3.7`

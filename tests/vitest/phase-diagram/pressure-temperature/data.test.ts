@@ -68,6 +68,7 @@ describe(`parse_pt_data`, () => {
     [`empty phases`, { ...base, phases: [] }, [`phases must be non-empty`]],
     [`duplicate phase id`, { ...base, phases: [...base.phases, { id: `solid` }] }, [`duplicate phase id 'solid'`]],
     [`duplicate boundary id`, { ...base, boundaries: [melting, melting] }, [`duplicate boundary id 'melting'`]],
+    [`critical point with incomplete boundary`, { ...with_boundary({ phases: null }), special_points: [critical] }, [`boundary 'melting' needs two distinct phases, got undefined`, `special point 'cp' phases must be the two phases of exactly one boundary`]],
     [`unknown boundary phase`, with_boundary({ phases: [`solid`, `gas`] }), [`boundary 'melting' references unknown phase 'gas'`]],
     [`same-phase pair`, with_boundary({ phases: [`solid`, `solid`] }), [`boundary 'melting' needs two distinct phases, got ["solid","solid"]`]],
     [`single point`, with_boundary({ points: [[0, 1000]] }), [`boundary 'melting' needs at least 2 points`]],

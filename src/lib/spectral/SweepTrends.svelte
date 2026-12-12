@@ -8,6 +8,7 @@
   // hollow and failed ones red-edged crosses, a failed frame without a value a faint red
   // vertical line at its axis value.
   import { plot_color } from '#lib/colors/index.ts'
+  import { array_extent } from '#lib/math.ts'
   import { chain_callbacks } from '#lib/plot/core/interactions.ts'
   import { ScatterPlot } from '#lib/plot/index.ts'
   import { html_to_text } from 'svelte-widgets/utils'
@@ -117,8 +118,10 @@
   const has_values = $derived(points.some((line) => line.points.length > 0))
   // the axis spans every frame, loaded or not, so it holds still while values arrive
   const x_range = $derived.by((): [number, number] => {
-    const values = sweep.series.flatMap(({ frames }) => frames.map(({ value }) => value))
-    const [min, max] = [Math.min(...values), Math.max(...values)]
+    // Sweep frames are strictly ascending within each series.
+    const [min, max] = array_extent(
+      sweep.series.flatMap(({ frames }) => [frames[0].value, frames[frames.length - 1].value]),
+    )
     const pad = (max - min) * 0.05 || 1
     return [min - pad, max + pad]
   })

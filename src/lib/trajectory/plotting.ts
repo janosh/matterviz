@@ -24,7 +24,7 @@ import {
 } from '#lib/plot/core/axis-assignment.ts'
 import { smooth_moving_average } from '#lib/plot/core/data-cleaning.ts'
 import { assert_series_lengths, type DataSeries } from '#lib/plot/core/types.ts'
-import { html_to_text } from 'svelte-widgets/utils'
+import { clamp, html_to_text } from 'svelte-widgets/utils'
 import type { TrajectoryMetadata } from './index.ts'
 
 const ENERGY_UNITS = [`eV`, `eV/atom`, `hartree`, `kcal/mol`, `kJ/mol`]
@@ -98,8 +98,17 @@ export interface FrameStepSamples {
   steps: readonly number[]
 }
 
+// Strict ordering rules out any interior infinities and NaNs.
 const strictly_increasing = (values: readonly number[]): boolean =>
-  values.every(Number.isFinite) && first_non_increasing_index(values) === null
+  Number.isFinite(values[0]) &&
+  Number.isFinite(values.at(-1)) &&
+  first_non_increasing_index(values) === null
+
+const usable_grid = ({ frame_numbers, steps }: FrameStepSamples): boolean =>
+  steps.length === frame_numbers.length &&
+  steps.length > 1 &&
+  strictly_increasing(frame_numbers) &&
+  strictly_increasing(steps)
 
 // Which x quantities the data actually supports. Step and time interpolation both need a
 // monotonic frame/step grid. Steps only earn their own option when they differ from frame
@@ -110,12 +119,7 @@ export function available_x_quantities(
   time_unit?: string,
 ): TrajectoryXQuantity[] {
   const { frame_numbers, steps } = samples
-  const usable_grid =
-    steps.length === frame_numbers.length &&
-    steps.length > 1 &&
-    strictly_increasing(frame_numbers) &&
-    strictly_increasing(steps)
-  if (!usable_grid) return [`frame`]
+  if (!usable_grid(samples)) return [`frame`]
 
   const quantities: TrajectoryXQuantity[] = [`frame`]
   if (steps.some((step, idx) => step !== frame_numbers[idx])) quantities.push(`step`)
@@ -127,21 +131,16 @@ export function available_x_quantities(
 
 export const X_QUANTITY_LABELS = { frame: `Frame`, step: `Step`, time: `Time` }
 
-// Read `ys` at `value` on the strictly increasing `xs` grid, interpolating between grid
-// points and clamping past either end. Running it with the two arrays swapped inverts the
-// map, which is how to_frame undoes to_x.
+// Both grids are strictly increasing. Swapping them inverts the map.
 function interpolate(
   x_values: readonly number[],
   y_values: readonly number[],
   value: number,
 ): number {
-  if (x_values.length === 0) return value
   if (value <= x_values[0]) return y_values[0]
   const last_idx = x_values.length - 1
   if (value >= x_values[last_idx]) return y_values[last_idx]
-  // An eagerly parsed trajectory grids on contiguous frame indices (or their 1-based numbers),
-  // so the search collapses to a lookup. Valid whenever it hits: on a strictly increasing grid,
-  // xs[idx] === value means value IS that grid point.
+  // Contiguous frame indices need just one lookup.
   const grid_idx = value - x_values[0]
   if (Number.isInteger(grid_idx) && x_values[grid_idx] === value) return y_values[grid_idx]
 
@@ -153,7 +152,6 @@ function interpolate(
     else high = mid
   }
   const span = x_values[high] - x_values[low]
-  if (span === 0) return y_values[low]
   return y_values[low] + ((value - x_values[low]) / span) * (y_values[high] - y_values[low])
 }
 
@@ -166,9 +164,7 @@ const FRAME_X_MAP: TrajectoryXMap = {
   to_frame: (x_value) => from_display_idx(Math.round(x_value)),
 }
 
-// Build the frame <-> x mapping for one quantity. Falls back to frame numbering when the
-// requested quantity is unsupported by the data rather than fabricating an axis. Frame
-// numbering reads the grid against its own 1-based numbers, so it clamps like the others.
+// Unsupported quantities use frame numbering. Only the endpoints matter on that axis.
 export function build_x_map(
   samples: FrameStepSamples,
   quantity: TrajectoryXQuantity,
@@ -178,25 +174,24 @@ export function build_x_map(
   const { frame_numbers, steps } = samples
   if (frame_numbers.length === 0) return FRAME_X_MAP
 
-  const usable = available_x_quantities(samples, time_step, time_unit).includes(quantity)
-    ? quantity
-    : `frame`
-  const values = usable === `frame` ? frame_numbers.map(display_idx) : steps
-  // available_x_quantities only returns `time` for a positive time_step
-  const scale = usable === `time` ? (time_step ?? 1) : 1
+  if (
+    quantity === `frame` ||
+    !available_x_quantities(samples, time_step, time_unit).includes(quantity)
+  ) {
+    const last = frame_numbers[frame_numbers.length - 1]
+    return {
+      ...FRAME_X_MAP,
+      to_frame: (value) => clamp(FRAME_X_MAP.to_frame(value), frame_numbers[0], last),
+    }
+  }
+  const scale = quantity === `time` ? (time_step ?? 1) : 1
 
   return {
-    quantity: usable,
-    label: X_QUANTITY_LABELS[usable],
-    unit: usable === `time` ? time_unit : ``,
-    // Frame numbering is its own x axis, taken directly rather than read off the grid:
-    // interpolating between frame indices and numbers round-trips through a divide and comes
-    // back a few eps off the integer that went in.
-    to_x:
-      usable === `frame`
-        ? FRAME_X_MAP.to_x
-        : (frame_idx) => interpolate(frame_numbers, values, frame_idx) * scale,
-    to_frame: (x_value) => Math.round(interpolate(values, frame_numbers, x_value / scale)),
+    quantity,
+    label: X_QUANTITY_LABELS[quantity],
+    unit: quantity === `time` ? time_unit : ``,
+    to_x: (frame_idx) => interpolate(frame_numbers, steps, frame_idx) * scale,
+    to_frame: (x_value) => Math.round(interpolate(steps, frame_numbers, x_value / scale)),
   }
 }
 
@@ -208,9 +203,7 @@ export function get_frame_time_step(
   time_step?: number,
 ): number | null {
   const { frame_numbers, steps } = samples
-  if (!time_step || time_step <= 0 || steps.length < 2) return null
-  if (frame_numbers.length !== steps.length) return null
-  if (!strictly_increasing(steps) || !strictly_increasing(frame_numbers)) return null
+  if (!time_step || time_step <= 0 || !usable_grid(samples)) return null
 
   // Steps per SOURCE frame, not per sample. A sampled (HDF5) run only records a step at
   // every Nth frame, so the step delta between two samples spans N frames; dividing by the
@@ -225,7 +218,8 @@ export function get_frame_time_step(
       (step - steps[idx - 1]) * frame_delta ===
         (frame_numbers[idx] - frame_numbers[idx - 1]) * step_delta,
   )
-  return uniform ? (step_delta / frame_delta) * time_step : null
+  const dt = (step_delta / frame_delta) * time_step
+  return uniform && dt > 0 && Number.isFinite(dt) ? dt : null
 }
 
 // Frame/step pairs of a run's property rows (sorted by frame_number; every frame for an
@@ -241,10 +235,12 @@ export function get_frame_step_samples(rows: readonly TrajectoryMetadata[]): Fra
   return samples
 }
 
-// frame_indices runs parallel to values: a property absent from some frames yields fewer
-// values than there are frames, and pairing them by array position would slide every
-// later point one frame to the left.
-type PropertyStats = Map<string, { values: number[]; frame_indices: number[] }>
+// Dense columns share the original rows. Sparse columns retain just their samples, so
+// neither frame labels nor drift calculations need to look up rows by frame number.
+type PropertyStats = Map<
+  string,
+  { values: number[]; samples?: TrajectoryMetadata[]; gaps?: boolean }
+>
 
 // Normalize property keys for robust matching (handles case, underscores, and common aliases)
 function normalize_property_key(key: string): string {
@@ -263,17 +259,14 @@ const stats_cache = new WeakMap<
   readonly TrajectoryMetadata[],
   Record<`all` | `time_series`, PropertyStats>
 >()
-const frame_number_grids = new WeakMap<readonly number[], number[]>() // see generate_plot_series
+const frame_number_grids = new WeakMap<readonly TrajectoryMetadata[], number[]>()
 function cached_properties(rows: readonly TrajectoryMetadata[]) {
   const cached = stats_cache.get(rows)
   if (cached) return cached
   const stats: PropertyStats = new Map()
   const coordinates = new Set<string>()
-  // Most properties cover every frame. Share their grid instead of allocating and growing
-  // an identical N-frame index array for each of a log's dozens of scalar columns.
-  const frame_numbers = rows.map((row) => row.frame_number)
   for (let row_idx = 0; row_idx < rows.length; row_idx++) {
-    const { frame_number, properties } = rows[row_idx]
+    const { properties } = rows[row_idx]
     for (const key of Object.keys(properties)) {
       const value = properties[key]
       if (typeof value !== `number` || coordinates.has(key)) continue
@@ -284,29 +277,33 @@ function cached_properties(rows: readonly TrajectoryMetadata[]) {
           coordinates.add(key)
           continue
         }
-        stats.set(key, (stat = { values: [], frame_indices: frame_numbers }))
+        stats.set(key, (stat = { values: [] }))
       }
-      if (stat.frame_indices === frame_numbers && stat.values.length !== row_idx) {
-        stat.frame_indices = frame_numbers.slice(0, stat.values.length)
-      }
+      if (!stat.samples && stat.values.length !== row_idx)
+        stat.samples = rows.slice(0, stat.values.length)
+      stat.samples?.push(rows[row_idx])
       stat.values.push(value)
-      if (stat.frame_indices !== frame_numbers) stat.frame_indices.push(frame_number)
+      if (!Number.isFinite(value)) stat.gaps = true
     }
   }
   const time_series: PropertyStats = new Map()
   for (const [key, stat] of stats) {
-    const { values, frame_indices } = stat
     // A property missing only at the tail never encountered a later row to detect its gap.
-    if (frame_indices === frame_numbers && values.length < rows.length) {
-      stat.frame_indices = frame_numbers.slice(0, values.length)
-    }
-    // Filter once per row batch; labels and energy references do not change eligibility.
-    // Flat energy still matters for converged runs; distributions keep every property.
+    if (!stat.samples && stat.values.length < rows.length)
+      stat.samples = rows.slice(0, stat.values.length)
+    // Keep gaps on the plot, but compute variation and drift on finite pairs only.
+    const { values, samples = rows } = stat
+    const valid = stat.gaps
+      ? {
+          values: values.filter(Number.isFinite),
+          samples: samples.filter((_row, idx) => Number.isFinite(values[idx])),
+        }
+      : stat
     if (
-      values.length > 1 &&
-      (is_energy_property(key) || get_coefficient_of_variation(values) >= 1e-6)
+      valid.values.length > 1 &&
+      (is_energy_property(key) || get_coefficient_of_variation(valid.values) >= 1e-6)
     )
-      time_series.set(key, stat)
+      time_series.set(key, valid)
   }
   const result = { all: stats, time_series }
   stats_cache.set(rows, result)
@@ -332,20 +329,17 @@ export interface PropertySummary {
 // time axis gives the same drift with the slope in per-time units).
 export function summarize_properties(
   rows: readonly TrajectoryMetadata[],
-  x_of?: (row: TrajectoryMetadata) => number,
+  x_of: (row: TrajectoryMetadata) => number = (row) => row.frame_number,
 ): PropertySummary[] {
-  const by_frame =
-    x_of === undefined ? null : new Map(rows.map((row) => [row.frame_number, x_of(row)]))
-  // Dense properties share their frame grid. Map and center each grid once per summary,
-  // rather than repeating millions of Map lookups for the same x samples in every column.
-  const axes = new Map<readonly number[], { deltas: number[]; sxx: number; span: number }>()
-  return [...cached_properties(rows).time_series].map(([key, { values, frame_indices }]) => {
+  const axes = new Map<
+    readonly TrajectoryMetadata[],
+    { deltas: number[]; sxx: number; span: number }
+  >()
+  return [...cached_properties(rows).time_series].map(([key, { values, samples = rows }]) => {
     const n_samples = values.length
-    let axis = axes.get(frame_indices)
+    let axis = axes.get(samples)
     if (!axis) {
-      const deltas = by_frame
-        ? frame_indices.map((frame_number) => by_frame.get(frame_number) ?? frame_number)
-        : [...frame_indices]
+      const deltas = samples.map(x_of)
       const mean_x = mean(deltas)
       const span = deltas[deltas.length - 1] - deltas[0]
       let sxx = 0
@@ -354,7 +348,7 @@ export function summarize_properties(
         sxx += deltas[idx] * deltas[idx]
       }
       axis = { deltas, sxx, span }
-      axes.set(frame_indices, axis)
+      axes.set(samples, axis)
     }
     const mean_y = mean(values)
     let [sxy, variance_sum] = [0, 0]
@@ -457,13 +451,13 @@ export function plateau_estimate(
   }
   const found = find_property(rows, key)
   if (!found) return null
-  const { values, frame_indices } = found[1]
+  const { values, samples = rows } = found[1]
   let [first, last] = [Infinity, -Infinity]
-  for (const frame of frame_indices)
+  for (const { frame_number: frame } of samples)
     [first, last] = [Math.min(first, frame), Math.max(last, frame)]
   const start = last - tail_fraction * (last - first)
   const tail = values.filter(
-    (value, idx) => frame_indices[idx] >= start && Number.isFinite(value),
+    (value, idx) => samples[idx].frame_number >= start && Number.isFinite(value),
   )
   if (tail.length < 2) return null
   const { sem, block_size } = blocked_sem(tail)
@@ -532,19 +526,20 @@ export function generate_plot_series(
   const x_grids =
     x_map.to_x === FRAME_X_MAP.to_x
       ? frame_number_grids
-      : new WeakMap<readonly number[], number[]>()
+      : new WeakMap<readonly TrajectoryMetadata[], number[]>()
   const { all, time_series } = cached_properties(rows)
-  for (const [key, { values, frame_indices }] of include_all_properties ? all : time_series) {
+  for (const [key, { values, samples = rows }] of all) {
+    if (!include_all_properties && !time_series.has(key)) continue
     const { clean_label, unit, axis_group } = extract_label_and_unit(key, property_config)
     const reference =
       relative_energy && is_energy_property(key) ? values.find(Number.isFinite) : undefined
     const label = reference === undefined ? clean_label : `Δ ${clean_label}`
     const color = PLOT_COLORS[series.length % PLOT_COLORS.length]
     // Dense properties share one frame grid; map it to x coordinates once.
-    let x_values = x_grids.get(frame_indices)
+    let x_values = x_grids.get(samples)
     if (!x_values) {
-      x_values = frame_indices.map(x_map.to_x)
-      x_grids.set(frame_indices, x_values)
+      x_values = samples.map((row) => x_map.to_x(row.frame_number))
+      x_grids.set(samples, x_values)
     }
     series.push({
       id: key,

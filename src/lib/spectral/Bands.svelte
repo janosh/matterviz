@@ -808,11 +808,14 @@
     const { l: pad_left = 0, r: pad_right = 0 } = resolved_padding ?? {}
     const px_per_x = Math.max(0, plot_width - pad_left - pad_right) / (x_max - x_min || 1)
     // the closest two measured points apart on the path (one point's modes share an x)
+    if (!px_per_x) return { models, step: 0 }
     const x_sorted = points.map(({ x }) => x).toSorted((lhs, rhs) => lhs - rhs)
-    const gaps = x_sorted
-      .map((x, idx) => x - (x_sorted[idx - 1] ?? x))
-      .filter((gap) => gap > 1e-9 * (x_max - x_min))
-    const group_px = 0.8 * Math.min(...gaps) * px_per_x // Infinity for one measured x
+    let min_gap = Infinity
+    for (let idx = 1; idx < x_sorted.length; idx++) {
+      const gap = x_sorted[idx] - x_sorted[idx - 1]
+      if (gap > 1e-9 * (x_max - x_min)) min_gap = Math.min(min_gap, gap)
+    }
+    const group_px = 0.8 * min_gap * px_per_x // Infinity for one measured x
     return { models, step: Math.min(DODGE_MAX_PX, group_px / models.length) }
   })
   // the measured points (absolute mode) with 1σ error bars, or per band structure its
