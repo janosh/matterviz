@@ -272,26 +272,36 @@ test.describe(`scene background`, () => {
   }
 
   // fullscreen looks like the page: the page color moves onto ::backdrop and the viewer keeps
-  // its own translucent well over it, instead of trading the well for an opaque fill
-  test(`a fullscreen scene keeps its well over the page-colored backdrop`, async ({
-    page,
-  }) => {
-    await page.goto(`/spectral/brillouin-zone`, { waitUntil: `networkidle` })
-    const zone = page.locator(`.brillouin-zone`).first()
-    const inline_bg = await zone.evaluate((node) => getComputedStyle(node).backgroundColor)
-    await zone.hover()
-    await zone.getByRole(`button`, { name: /^Enter fullscreen$/ }).click()
-    await expect
-      .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
-      .toBe(true)
-    const { well, backdrop, page_bg } = await zone.evaluate((node) => ({
-      well: getComputedStyle(node).backgroundColor,
-      backdrop: getComputedStyle(node, `::backdrop`).backgroundColor,
-      page_bg: getComputedStyle(document.body).backgroundColor,
-    }))
-    expect(well).toBe(inline_bg)
-    expect(backdrop).toBe(page_bg)
-  })
+  // its own translucent well over it, instead of trading the well for an opaque fill. The
+  // backdrop rule ships with FullscreenButton, not app.css, so hosts without app.css get it too
+  for (const color_scheme of [`light`, `dark`] as const) {
+    test(`a fullscreen scene keeps its well over the page-colored backdrop (${color_scheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: color_scheme })
+      await page.goto(`/spectral/brillouin-zone`, { waitUntil: `networkidle` })
+      // the two cases must paint different pages, else a scheme-blind backdrop passes both
+      await expect
+        .poll(() =>
+          page.evaluate(() => getComputedStyle(document.documentElement).colorScheme),
+        )
+        .toBe(color_scheme)
+      const zone = page.locator(`.brillouin-zone`).first()
+      const inline_bg = await zone.evaluate((node) => getComputedStyle(node).backgroundColor)
+      await zone.hover()
+      await zone.getByRole(`button`, { name: /^Enter fullscreen$/ }).click()
+      await expect
+        .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
+        .toBe(true)
+      const { well, backdrop, page_bg } = await zone.evaluate((node) => ({
+        well: getComputedStyle(node).backgroundColor,
+        backdrop: getComputedStyle(node, `::backdrop`).backgroundColor,
+        page_bg: getComputedStyle(document.body).backgroundColor,
+      }))
+      expect(well).toBe(inline_bg)
+      expect(backdrop).toBe(page_bg)
+    })
+  }
 
   // the docked site table shares its viewer's well instead of an opaque panel beside it, and
   // its icon toggle shows the styled tooltip (one delegated from the page), not a native title

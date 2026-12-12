@@ -613,15 +613,6 @@
    can override if needed, but these target elements that typically
    only appear inside MatterViz component trees. */
 @layer matterviz-components {
-  /* a fullscreen viewer keeps its own background (a scene's translucent well), so the page
-     color goes behind it as on the page: the fullscreen helper sets --fullscreen-bg inline to
-     the page's painted color and ::backdrop inherits it */
-  :fullscreen::backdrop {
-    background: var(--fullscreen-bg, Canvas);
-  }
-  :fullscreen {
-    --scene-border-radius: 0;
-  }
   button {
     color: var(--text-color);
     cursor: pointer;
