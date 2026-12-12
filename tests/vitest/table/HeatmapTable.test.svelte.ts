@@ -690,6 +690,9 @@ describe(`HeatmapTable`, () => {
       expect(color_labels()).toEqual(score_labels)
 
       cell_reads = 0
+      await settle_search(state, `a`) // first search indexes all cells, keeping every row
+      expect(cell_reads).toBe(data.length * columns.length)
+      cell_reads = 0
       await settle_search(state, `beta`) // filters away every numeric Score
       expect(cell_reads).toBe(0)
       expect(col_values(`Model`)).toEqual([`beta`])

@@ -61,12 +61,6 @@ describe(`FullscreenButton`, () => {
     await tick()
     expect(state.fullscreen).toBe(false)
     expect(on_change.mock.calls).toEqual([[true], [false]])
-    // the button ships the page-colored backdrop itself: hosts that skip app.css (tests
-    // load none) would otherwise fullscreen every viewer onto the browser's black
-    const styles = [...document.head.querySelectorAll(`style`)].map((tag) => tag.textContent)
-    expect(styles.join(`\n`)).toMatch(
-      /:where\(:fullscreen\[style\*=['"]--fullscreen-bg['"]\]\)::backdrop\s*\{\s*background:\s*var\(--fullscreen-bg\)/,
-    )
   })
 
   test(`with a wrapper only real browser transitions are reported`, async () => {
@@ -91,6 +85,12 @@ describe(`FullscreenButton`, () => {
     button.click()
     await vi.waitFor(() => expect(on_change).toHaveBeenLastCalledWith(true))
     expect(document.fullscreenElement).toBe(wrapper)
+    // The widget supplies the backdrop even when the host loads no MatterViz CSS.
+    expect(wrapper.style.getPropertyValue(`--fullscreen-bg`)).not.toBe(``)
+    const rules = document.adoptedStyleSheets.flatMap((sheet) => [...sheet.cssRules])
+    expect(
+      rules.filter((rule) => /::backdrop.*var\(--fullscreen-bg\)/su.test(rule.cssText)),
+    ).toHaveLength(1)
 
     // A hidden active controller still observes exit, but has neither a button nor shortcut.
     state.hidden = true
@@ -104,6 +104,7 @@ describe(`FullscreenButton`, () => {
     Object.defineProperty(document, `fullscreenElement`, { configurable: true, value: null })
     await fire(document, new Event(`fullscreenchange`))
     expect(state.fullscreen).toBe(false)
+    expect(wrapper.style.getPropertyValue(`--fullscreen-bg`)).toBe(``)
     expect(on_change.mock.calls).toEqual([[true], [false]])
   })
 

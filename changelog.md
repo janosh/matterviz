@@ -1,5 +1,28 @@
 # Changelog
 
+## [v0.11.0](https://github.com/janosh/matterviz/compare/v0.10.0...v0.11.0)
+
+> 12 December 2026
+
+### Migration to 0.11
+
+- Use `scene_controls` in place of `scene_props` and `show_controls` in place of `fullscreen_toggle` and `enable_info_pane`. Plot selections use `selection: SelectedMark[]` and `on_select({ items, rect })`. [janosh/matterviz#526](https://github.com/janosh/matterviz/pull/526)
+- Handle `on_kpath_hover` with a single `KPathHover | null` argument. Use `on_pointer_inside` on plot legends, `on_sites_hover` on Wyckoff tables, `on_phase_hover` on phase maps and prisms, and `on_section_hover` on ternary sections. [janosh/matterviz#528](https://github.com/janosh/matterviz/pull/528)
+- Import worker helpers from `svelte-widgets/worker-client` and `svelte-widgets/worker-serve`. The `matterviz/workers` and `matterviz/url-params` entry points are gone. Import `symbol_map` from `matterviz/plot` and replace `export_trajectory_video` with `record_video` from `matterviz/scene`. [janosh/matterviz#524](https://github.com/janosh/matterviz/pull/524) · [janosh/matterviz#535](https://github.com/janosh/matterviz/pull/535) · [janosh/matterviz#539](https://github.com/janosh/matterviz/pull/539)
+- Use `--scene-bg` for 3D scenes and `--fullscreen-bg` for fullscreen backgrounds. Rename `--bz-bands-dos-*` variables to `--bands-dos-*`. [janosh/matterviz#536](https://github.com/janosh/matterviz/pull/536)
+
+### New features
+
+- [Python package](extensions/python/changelog.md) for Jupyter, marimo and VS Code. Install with `pip install matterviz`, then `import matterviz as mv` to plot structures, trajectories and spectra or export interactive HTML. [janosh/matterviz#536](https://github.com/janosh/matterviz/pull/536) · [janosh/matterviz#538](https://github.com/janosh/matterviz/pull/538)
+- Explore Pourbaix diagrams, compare crystal structures, plot COHP curves and edit Wulff shapes with `PourbaixDiagram`, `StructureDiff`, `Cohp` and `WulffShape`. [janosh/matterviz#522](https://github.com/janosh/matterviz/pull/522)
+- Order disordered sites in a supercell, calculate space groups in the browser and color bonds by length or order. [janosh/matterviz#532](https://github.com/janosh/matterviz/pull/532) · [janosh/matterviz#536](https://github.com/janosh/matterviz/pull/536)
+- Export images and data from a shared pane, save labeled trajectory frames and record camera flights through structures. [janosh/matterviz#533](https://github.com/janosh/matterviz/pull/533) · [janosh/matterviz#535](https://github.com/janosh/matterviz/pull/535)
+
+### Performance and fixes
+
+- Stream remote trajectories, reuse frame reads between MSD and velocity autocorrelation plots, and keep vector arrows on one scale across frames. [janosh/matterviz#524](https://github.com/janosh/matterviz/pull/524) · [janosh/matterviz#526](https://github.com/janosh/matterviz/pull/526) · [janosh/matterviz#537](https://github.com/janosh/matterviz/pull/537)
+- Charts respect container padding, tooltips stay inside clipped viewers and embedded fullscreen viewers use the page background even without MatterViz's app stylesheet. The widget bundle also drops unused Three.js exports. [janosh/matterviz#538](https://github.com/janosh/matterviz/pull/538) · [janosh/matterviz#539](https://github.com/janosh/matterviz/pull/539)
+
 ## [v0.10.0](https://github.com/janosh/matterviz/compare/v0.9.0...v0.10.0)
 
 > 21 November 2026
