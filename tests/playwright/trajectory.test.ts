@@ -59,6 +59,13 @@ test(`a load error fills the viewer below its controls`, async ({ page }) => {
   await drop_file(page, viewer, `not a trajectory`, `broken.xyz`)
   const error = viewer.locator(`.trajectory-error`)
   await expect(error).toContainText(`Failed to parse trajectory`)
+  await error.evaluate((el) => {
+    el.style.cssText += `; --error-btn-bg: initial; color-scheme: light`
+  })
+  await expect(error.getByRole(`button`, { name: `Dismiss` })).toHaveCSS(
+    `background-color`,
+    `rgb(220, 38, 38)`,
+  )
   const [viewer_box, error_box] = await Promise.all([
     viewer.boundingBox(),
     error.boundingBox(),

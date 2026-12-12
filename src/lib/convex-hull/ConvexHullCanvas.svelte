@@ -414,12 +414,10 @@
   .gizmo-wrapper[data-placement$='left'] {
     left: 1ex;
   }
-  .gizmo-wrapper.hover-visible {
-    opacity: 0;
-    pointer-events: none;
-  }
-  .convex-hull-canvas:is(:hover, :focus-within) .gizmo-wrapper.hover-visible {
-    opacity: 1;
-    pointer-events: auto;
+  @media (hover: hover) {
+    .convex-hull-canvas:not(:hover, :focus-within) > .gizmo-wrapper.hover-visible {
+      opacity: 0;
+      pointer-events: none;
+    }
   }
 </style>

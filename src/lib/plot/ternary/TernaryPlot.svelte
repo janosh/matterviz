@@ -745,16 +745,19 @@
     width: var(--ternary-svg-width, 100%);
     height: var(--ternary-svg-height, 100%);
     overflow: var(--ternary-svg-overflow, visible);
-    fill: var(--text-color);
+    fill: var(--text-color, currentColor);
     font-size: var(--ternary-font-size, 11px);
   }
   /* focusable in canvas mode: no ring on click, keyboard focus keeps it */
   svg:not(:focus-visible) {
     outline: none;
   }
+  .frame,
+  .ticks line {
+    stroke: var(--ternary-frame-color, var(--text-color, currentColor));
+  }
   .frame {
     fill: var(--ternary-fill, none);
-    stroke: var(--ternary-frame-color, var(--text-color));
     stroke-width: var(--ternary-frame-width, 1);
   }
   .grid line {
@@ -762,13 +765,9 @@
     stroke-width: var(--ternary-grid-width, 0.6);
     stroke-dasharray: var(--ternary-grid-dash, none);
   }
-  .ticks line {
-    stroke: var(--ternary-frame-color, var(--text-color));
-    stroke-width: 1;
-  }
   .ticks text {
     font-size: var(--ternary-tick-font-size, 10px);
-    fill: var(--ternary-tick-color, var(--text-color));
+    fill: var(--ternary-tick-color, inherit);
   }
   .corner-labels text {
     font-size: var(--ternary-label-font-size, 13px);

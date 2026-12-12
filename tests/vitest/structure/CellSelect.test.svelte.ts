@@ -194,7 +194,7 @@ describe(`CellSelect`, () => {
         set_input(input, input_val)
         await tick()
         if (method === `click`) doc_query<HTMLButtonElement>(`.apply-btn`).click()
-        else input.dispatchEvent(keydown(`Enter`))
+        else expect(input.dispatchEvent(keydown(`Enter`, { cancelable: true }))).toBe(false)
         await tick()
         expect(state.supercell_scaling).toBe(expected_scaling)
         expect(document.querySelector(`.dropdown`) !== null).toBe(menu_stays_open)

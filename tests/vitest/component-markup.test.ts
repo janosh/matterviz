@@ -1,15 +1,6 @@
-// Scoped CSS rules whose class only ever reaches a *child component* (as a `class` prop) match
-// nothing: Svelte scopes the rule to this component's elements, the child renders the element
-// unscoped, and the compiler stays silent because the prop "might" match. #439 turned
-// Trajectory's analysis-pane toggle anchors into four visible toolbar icons exactly this way.
-// Such rules must be written with :global(...) around the component-owned class.
 import { globSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { parse } from 'svelte/compiler'
-import { expect, test } from 'vite-plus/test'
-
-const repo_root = resolve(import.meta.dirname, `../..`)
-const svelte_files = globSync(`${repo_root}/src/**/*.svelte`)
+import { beforeAll, expect, test } from 'vite-plus/test'
 
 type Node = Record<string, unknown>
 const walk = (node: unknown, visit: (node: Node) => void): void => {
@@ -41,24 +32,39 @@ const class_tokens = (attr: Node): string[] => {
   return tokens
 }
 
-// `file: .class` for every scoped class selector whose class only reaches child components
-function component_only_class_selectors(file: string): string[] {
+// Share the parse and template walk across checks.
+const untyped_buttons = new Set<string>()
+const html_users = new Set<string>()
+const scoped_classes = new Set<string>()
+const files = globSync(`src/**/*.svelte`)
+function check_component(file: string) {
   const ast = parse(readFileSync(file, `utf8`), { modern: true })
-  if (!ast.css) return []
+  const library = file.startsWith(`src/lib/`)
   const on_elements = new Set<string>()
   const on_components = new Set<string>()
   walk(ast.fragment, (node) => {
     const type = String(node.type)
     if (![`RegularElement`, `SvelteElement`, `Component`, `SvelteComponent`].includes(type))
       return
+    const attrs = node.attributes as Node[]
+    if (
+      library &&
+      type === `RegularElement` &&
+      node.name === `button` &&
+      !attrs.some((attr) => attr.name === `type`)
+    )
+      untyped_buttons.add(file)
+    if (library && type === `Component` && /^(?:extras\.)?HTML$/.test(String(node.name)))
+      html_users.add(file)
+    if (!ast.css) return
     const target = type.endsWith(`Component`) ? on_components : on_elements
-    for (const attr of node.attributes as Node[]) {
+    for (const attr of attrs) {
       if (attr.type === `Attribute` && attr.name === `class`)
         for (const cls of class_tokens(attr)) target.add(cls)
       if (attr.type === `ClassDirective`) target.add(String(attr.name))
     }
   })
-  const offending = new Set<string>()
+  if (!ast.css) return
   // Only the selectors Svelte scopes count: class selectors outside any :global(...) argument,
   // including those nested in :is()/:not()/:has()/:where()
   const visit_selector_list = (list: Node[]): void => {
@@ -73,7 +79,7 @@ function component_only_class_selectors(file: string): string[] {
             !on_elements.has(name) &&
             on_components.has(name)
           ) {
-            offending.add(`${file.replace(`${repo_root}/`, ``)}: .${name}`)
+            scoped_classes.add(`${file}: .${name}`)
           }
         }
       }
@@ -85,11 +91,24 @@ function component_only_class_selectors(file: string): string[] {
     for (const child of (block?.children as Node[] | undefined) ?? []) visit_rule(child)
   }
   for (const rule of ast.css.children) visit_rule(rule as unknown as Node)
-  return [...offending]
 }
 
-// parses every component in src (~1 s)
+beforeAll(() => {
+  for (const file of files) check_component(file.replaceAll(`\\`, `/`))
+})
+
+// Svelte scopes the rule to this component's elements. Child classes need :global(...).
 test(`no scoped CSS rule targets a class that only reaches a child component as a prop`, () => {
-  expect(svelte_files.length).toBeGreaterThan(100)
-  expect(svelte_files.flatMap(component_only_class_selectors)).toEqual([])
+  expect(files.length).toBeGreaterThan(100)
+  expect([...scoped_classes]).toEqual([])
+})
+
+test(`library buttons declare a type to avoid submitting a host form`, () => {
+  expect([...untyped_buttons]).toEqual([])
+})
+
+// Threlte's HTML wrapper intercepts pointer events over a 3D object. SceneLabel only
+// intercepts them for interactive labels.
+test(`threlte <HTML> is only used through SceneLabel`, () => {
+  expect([...html_users]).toEqual([`src/lib/scene/SceneLabel.svelte`])
 })

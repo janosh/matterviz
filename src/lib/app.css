@@ -188,34 +188,11 @@
   /* own compositing layer, or WKWebView paints the canvas over this */
   will-change: transform;
 }
-.hover-visible:has(.draggable-pane.pane-open) {
-  opacity: 1;
-  pointer-events: auto;
-}
-/* Touch devices have no hover, so viewer controls that only fade in while the pointer is over
-   the viewer would never appear. Keep them shown there; !important beats the hashed
-   component selectors that hide them. */
-@media (hover: none) {
-  .hover-visible {
-    opacity: 1 !important;
-    pointer-events: auto !important;
-  }
-}
 /* Range tracks render ~7px tall; on touch the thumb needs a finger-sized strip to land on
    (amplitude, opacity, slice-depth sliders in viewer panes and toolbars) */
 @media (pointer: coarse) {
   input[type='range'] {
     min-height: 24px;
-  }
-  /* plot chrome (pane toggles, fullscreen button) is ~20px on pointer screens, too small to
-     hit reliably; the icons keep their size, the hit area grows */
-  .header-controls {
-    --pane-toggle-padding: 5pt;
-    --fullscreen-btn-padding: 7pt;
-    > button {
-      min-width: 32px;
-      min-height: 32px;
-    }
   }
 }
 /* matterviz's own pane controls; generic ones (h4, hr, button, ...) come from DraggablePane */

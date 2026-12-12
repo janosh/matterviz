@@ -73,6 +73,7 @@ describe(`PlotAxis`, () => {
         expect(tick_line.getAttribute(attr)).toBe(value)
       }
       const text = query(ticks[0], `text`)
+      expect(text.hasAttribute(`fill`)).toBe(false) // inherit the chart's foreground
       const text_keys = [`x`, `y`, `text-anchor`, `dominant-baseline`]
       expect(text_keys.map((attr) => text.getAttribute(attr))).toEqual(text_attrs)
     },

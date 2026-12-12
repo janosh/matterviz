@@ -1010,6 +1010,7 @@
           {#each PANES as { pane, icon, label } (pane)}
             {#if pane !== `trends` || sweep?.descriptors?.length}
               <button
+                type="button"
                 class={[`view-mode-option`, { selected: shown.has(pane) }]}
                 aria-pressed={shown.has(pane)}
                 disabled={shown.size === 1 && shown.has(pane)}

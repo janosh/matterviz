@@ -1191,7 +1191,6 @@
 
 <style>
   .bar-label {
-    fill: var(--text-color);
     font-size: 11px;
   }
   path.error-bars {

@@ -1607,6 +1607,7 @@
             <div class="hdf5-path-leaves">
               {#each paths as group_path (group_path)}
                 <button
+                  type="button"
                   class="hdf5-group-option"
                   data-hdf5-group={group_path}
                   title={group_path}
@@ -1620,6 +1621,7 @@
         {/each}
       </div>
       <button
+        type="button"
         style="margin-top: 0.5rem"
         onclick={() => {
           hdf5_picker_open = false
@@ -1702,6 +1704,7 @@
         {#if trajectory.provenance.filename && controls_config.visible(`filename`)}
           {@const filename = trajectory.provenance.filename}
           <button
+            type="button"
             class="filename"
             title="Click to copy filename {filename}"
             {@attach tooltip()}
@@ -1922,6 +1925,7 @@
               {/snippet}
               {#each DISPLAY_MODES as option (option.mode)}
                 <button
+                  type="button"
                   class={['view-mode-option', { selected: display_mode === option.mode }]}
                   aria-pressed={display_mode === option.mode}
                   onclick={() => select_display_mode(option.mode)}

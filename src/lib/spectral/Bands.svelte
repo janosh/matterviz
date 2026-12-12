@@ -1361,7 +1361,7 @@
               return `M${left},${top}h${2 * half_width}V${bottom}h${-2 * half_width}Z`
             })
             .join(``)}
-          fill="var(--bands-difference-sigma-color, var(--text-color))"
+          fill="var(--bands-difference-sigma-color, inherit)"
           opacity="var(--bands-difference-sigma-opacity, 0.15)"
           pointer-events="none"
         />
@@ -1370,7 +1370,7 @@
         <line
           class="difference-zero-line"
           {...plot_area_line(y_scale_fn(0), true, ctx)}
-          stroke="var(--bands-difference-zero-color, var(--text-color))"
+          stroke="var(--bands-difference-zero-color, var(--text-color, currentColor))"
           stroke-width="var(--bands-difference-zero-width, 1)"
           opacity="var(--bands-difference-zero-opacity, 0.7)"
         />
@@ -1460,7 +1460,7 @@
             y1={vbm_y}
             x2={cbm_x}
             y2={cbm_y}
-            stroke="var(--bands-gap-transition-color, var(--text-color))"
+            stroke="var(--bands-gap-transition-color, var(--text-color, currentColor))"
             stroke-width="var(--bands-gap-transition-width, 1)"
             opacity="0.6"
             pointer-events="none"
@@ -1506,7 +1506,6 @@
           dy="0.35em"
           font-size="10"
           text-anchor={gap_label_fits_right ? `start` : `end`}
-          fill="var(--text-color)"
         >
           E<tspan dy="2" font-size="8">g:</tspan>
           <tspan dy="-2">{gap_value} eV</tspan>

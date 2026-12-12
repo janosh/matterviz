@@ -132,7 +132,12 @@
   <div class="plot-panel">
     <div class="toolbar">
       {#if on_close}
-        <button class="close-btn" onclick={on_close} title="Back to overview (Esc)">
+        <button
+          type="button"
+          class="close-btn"
+          onclick={on_close}
+          title="Back to overview (Esc)"
+        >
           &times;
         </button>
       {/if}
@@ -189,7 +194,7 @@
               if (pct >= 25 && pct <= 500) zoom_level = pct / 100
             }}
           />%
-          <button class="zoom-reset-btn" onclick={reset_zoom} title="Reset zoom">
+          <button type="button" class="zoom-reset-btn" onclick={reset_zoom} title="Reset zoom">
             <Icon icon={Reset} style="width: 12px; height: 12px" />
           </button>
         </span>

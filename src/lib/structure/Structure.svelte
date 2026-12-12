@@ -91,7 +91,7 @@
   import { type TooltipProp, join_hover_link } from '#lib/tooltip/index.ts'
   import { tooltip as attach_tooltip, viewer_keydown } from 'svelte-widgets/attachments'
   import { create_shortcut_flash } from 'svelte-widgets/browser'
-  import { SvelteSet } from 'svelte/reactivity'
+  import { MediaQuery, SvelteSet } from 'svelte/reactivity'
   import type { Camera, Scene } from 'three/webgpu'
   import type { AtomColorConfig } from './atom-properties.ts'
   import type { AtomColorField } from './atom-color-field.ts'
@@ -1057,7 +1057,7 @@
         : undefined,
   )
   let focused = $state(false)
-  let viewer_active = $derived(hovered || focused)
+  const no_hover = new MediaQuery(`(hover: none)`)
   let view_layout_menu_open = $state(false)
   // The flight planner opens pinned: planning orbits the camera in the viewer beside it
   const { is_pane_open, set_pane_open, pane_setter, pin_of } =
@@ -1565,14 +1565,16 @@
           >
             {tool_output_notice}
             {#if active_overlay && !session.shows_input_frame}
-              <button onclick={() => (cell_type = `original`)}>Use original cell</button>
+              <button type="button" onclick={() => (cell_type = `original`)}
+                >Use original cell</button
+              >
             {/if}
             {#if active_overlay && session.has_supercell && (volumetric_data ?? []).some((volume) => owned_volume_set.has(volume.id) && !volume.periodic)}
-              <button onclick={() => (supercell_scaling = `1x1x1`)}
+              <button type="button" onclick={() => (supercell_scaling = `1x1x1`)}
                 >Reset supercell to 1×1×1</button
               >
             {/if}
-            <button onclick={tool_controller.clear}>Clear prediction</button>
+            <button type="button" onclick={tool_controller.clear}>Clear prediction</button>
           </p>{/if}
         {#if has_scene_content || ordering_report}
           <ViewerChrome
@@ -1764,7 +1766,7 @@
               bind:site_radius_overrides={session.site_radius_overrides}
               selected_sites={measure_mode === `edit-atoms` ? session.selected_sites : []}
               structure={session.render_structure}
-              show_mode_toggle={viewer_active}
+              show_mode_toggle={hovered || focused || no_hover.current}
               {sym_data}
             >
               {#snippet children()}
@@ -2095,19 +2097,14 @@
       pointer-events: none;
     }
   }
-  /* CellSelect sits left of the legend and, like the legend's mode toggle, only shows while the
-    viewer is hovered or focused. Focus matters: the control is tabbable while hidden. ViewerChrome's generic hover-visible rule only covers its own button
-    row, so this stays here. */
   .structure :global(.cell-select) {
     order: -1;
-    opacity: 0;
-    pointer-events: none;
     transition: opacity 0.3s ease;
   }
-  /* an open menu stays visible too: it no longer closes when the pointer leaves */
-  .structure:is(:hover, :focus-within) :global(.cell-select),
-  .structure :global(.cell-select:has(.dropdown)) {
-    opacity: 1;
-    pointer-events: auto;
+  @media (hover: hover) {
+    .structure:not(:hover, :focus-within) :global(.cell-select:not(:has(.dropdown))) {
+      opacity: 0;
+      pointer-events: none;
+    }
   }
 </style>

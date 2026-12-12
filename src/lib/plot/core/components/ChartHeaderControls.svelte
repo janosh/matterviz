@@ -109,13 +109,12 @@
   .header-controls.corner > :global(button) {
     color: var(--chart-chrome-color, inherit);
   }
-  /* a fullscreen chart's overlays start below its padding-top band, so the chrome sat on the
-     top grid line and crowded corner annotations: centered in the band instead. Fixed, as the
-     chart itself is at the viewport top */
+  /* Center in the fullscreen padding band with flex. A transform would anchor fixed panes
+     to the row instead of the viewport. */
   :global(:is(.plot-frame, .chart-shell).fullscreen) > .header-controls {
     position: fixed;
-    top: calc(0.5 * var(--plot-fullscreen-padding-top, 2em));
-    translate: 0 -50%;
+    top: 0;
+    height: var(--plot-fullscreen-padding-top, 2em);
   }
   /* lifted while its pane is open, else a chart further down paints over a dragged pane */
   .header-controls:has(:global(.draggable-pane.pane-open)) {
@@ -128,10 +127,19 @@
   .header-controls:has(:global([aria-expanded='true'])) {
     opacity: 1;
   }
-  /* touch screens have no hover to reveal it */
   @media (hover: none) {
     .header-controls.hover-visible {
       opacity: 1;
+    }
+  }
+  @media (pointer: coarse) {
+    .header-controls {
+      --pane-toggle-padding: 5pt;
+      --fullscreen-btn-padding: 7pt;
+      > :global(button) {
+        min-width: 32px;
+        min-height: 32px;
+      }
     }
   }
 </style>

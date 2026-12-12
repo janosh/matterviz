@@ -494,7 +494,10 @@
     void live_text_color.current // re-resolve tokens on theme changes
     return resolve_color_token(frame.svg_element ?? document.body, color)
   }
-  let sample_stroke = $derived(canvas_paint(box_state.stroke_color))
+  // An unpainted outline needn't resolve a CSS token or disqualify the canvas path.
+  const sample_stroke = $derived(
+    sample_state.stroke_width > 0 ? canvas_paint(box_state.stroke_color) : `none`,
+  )
   // Past CANVAS_MARKER_THRESHOLD drawn samples paint on one canvas like ScatterPlot's markers
   // (a raincloud of 100k samples was 100k SVG circles, ~4x slower to repaint), with each
   // series' legend dimming. Null keeps SVG circles: few samples or an unpaintable color.

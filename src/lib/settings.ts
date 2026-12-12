@@ -93,6 +93,10 @@ const bounded_setting = (
 ): SettingType<number> => ({ value, description, minimum, maximum })
 const opacity_setting = (value: number, description: string): SettingType<number> =>
   bounded_setting(value, description, 0, 1)
+const foreground_setting = (description: string): SettingType<string> => ({
+  value: `var(--text-color, currentColor)`,
+  description,
+})
 
 export type SurfaceFinish = 'satin' | 'translucent_shell' | 'chalk' | 'unlit'
 
@@ -971,18 +975,12 @@ export const SETTINGS_CONFIG = define_settings({
       color: { value: `#4A9EFF`, description: `Box fill color` },
       opacity: opacity_setting(0.6, `Box fill opacity`),
       stroke_width: bounded_setting(0.5, `Box outline width`, 0, 5),
-      stroke_color: {
-        value: `var(--text-color, black)`, // theme-responsive like axis/grid colors
-        description: `Box outline color`,
-      },
+      stroke_color: foreground_setting(`Box outline color`),
       border_radius: bounded_setting(0, `Corner radius for boxes (px)`, 0, 10),
     },
     whisker: {
       width: bounded_setting(1, `Whisker line width`, 0.5, 5),
-      color: {
-        value: `var(--text-color, black)`, // theme-responsive like axis/grid colors
-        description: `Whisker line color`,
-      },
+      color: foreground_setting(`Whisker line color`),
       cap_fraction: {
         value: 0.3,
         description: `Whisker cap width as a fraction of the box width`,
@@ -992,10 +990,7 @@ export const SETTINGS_CONFIG = define_settings({
     },
     median: {
       width: bounded_setting(1.5, `Median line width`, 0.5, 6),
-      color: {
-        value: `var(--text-color, black)`, // theme-responsive like axis/grid colors
-        description: `Median line color`,
-      },
+      color: foreground_setting(`Median line color`),
     },
     // Sample dots: the outliers, or every sample when strip/swarm points are on
     sample: {

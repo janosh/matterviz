@@ -893,6 +893,16 @@ test.describe(`Show Buttons Tests`, () => {
       if (opacity) {
         await expect(control_buttons).toHaveCSS(`opacity`, opacity[1])
         await expect(info_toggle).toBeVisible()
+        if (mode === `hover`) {
+          await info_toggle.click()
+          await info_toggle.blur()
+          await page.mouse.move(0, 0)
+          await expect(control_buttons.locator(`.structure-info-pane`)).toHaveClass(
+            /pane-open/,
+          )
+          await expect(control_buttons).toHaveCSS(`pointer-events`, `auto`)
+          await expect(control_buttons).toHaveCSS(`opacity`, `1`)
+        }
       } else await expect(info_toggle).toBeHidden()
     })
   }
@@ -1223,6 +1233,11 @@ test.describe(`Element Visibility Toggle`, () => {
         await page.mouse.move(3, 3) // move off the viewer
         await expect(toggle).toHaveCSS(`opacity`, `0`)
       }
+      await legend_item(page).locator(`input[type=color]`).focus()
+      await page.keyboard.press(`Tab`)
+      const hide = legend_item(page).locator(`button.toggle-visibility`)
+      await expect(hide).toBeFocused()
+      await expect(hide).toHaveCSS(`opacity`, `1`)
     })
 
     await test.step(`element badge tooltip sits above its badge in light theme colors`, async () => {

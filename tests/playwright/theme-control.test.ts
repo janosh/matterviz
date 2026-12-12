@@ -1,6 +1,124 @@
 import { THEME_OPTIONS, type ThemeMode } from '#lib/theme/index.ts'
 import { expect, type Locator, type Page, test } from '@playwright/test'
 
+// Exercise the components with the demo stylesheet removed, as on a host importing
+// just the Svelte viewers. The dev server gives that stylesheet its own style tag.
+test.describe(`embedded viewers @source`, () => {
+  test.use({ hasTouch: true })
+  const without_app_css = async (page: Page, route: string) => {
+    await page.goto(route, { waitUntil: `networkidle` })
+    await page
+      .locator(`style[data-vite-dev-id$="/src/lib/app.css"]`)
+      .evaluate((style) => style.remove())
+    await expect(page.locator(`html`)).toHaveCSS(`--menu-bg`, ``)
+  }
+  const expect_interactive = async (control: Locator) => {
+    await expect(control).toHaveCSS(`opacity`, `1`)
+    await expect(control).toHaveCSS(`pointer-events`, `auto`)
+  }
+
+  test(`trajectory playback, plot and structure menus work without hovering`, async ({
+    page,
+  }) => {
+    await without_app_css(page, `/test/trajectory`)
+    const viewer = page.locator(`#vertical-layout`)
+    const tick = viewer.locator(`svg .tick text`).first()
+    await viewer.locator(`.plot-frame`).evaluate((el) => (el.style.color = `#def`))
+    await expect(tick).toHaveCSS(`fill`, `rgb(221, 238, 255)`)
+    for (const selector of [
+      `.sequence-control-bar`,
+      `.cell-select`,
+      `.toggle-visibility`,
+      `.mode-toggle`,
+    ])
+      await expect_interactive(viewer.locator(selector).first())
+    const fullscreen = viewer.locator(`.header-controls > .fullscreen-btn`)
+    await expect(fullscreen).toHaveCSS(`min-width`, `32px`)
+    await expect(fullscreen).toHaveCSS(`min-height`, `32px`)
+    const mode = viewer.getByRole(`button`, { name: `Change atom coloring mode` })
+    await expect(mode).toHaveJSProperty(`tabIndex`, 0)
+    await mode.tap()
+    await expect(mode).toHaveAttribute(`aria-expanded`, `true`)
+    const menu = viewer.locator(`.mode-dropdown`)
+    for (const [scheme, bg, ink] of [
+      [`light`, `rgb(255, 255, 255)`, `rgb(26, 26, 26)`],
+      [`dark`, `rgb(47, 49, 55)`, `rgb(238, 238, 238)`],
+    ]) {
+      await viewer.evaluate((el, value) => (el.style.colorScheme = value), scheme)
+      await expect(menu).toHaveCSS(`background-color`, bg)
+      await expect(menu.locator(`.mode-option:not(.selected)`).first()).toHaveCSS(`color`, ink)
+    }
+  })
+
+  test(`fixed notebook panes stay in the viewport, including in fullscreen`, async ({
+    page,
+  }) => {
+    // Notebook hosts set this before the first viewer mounts.
+    await page.route(`**/src/lib/host.ts*`, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({
+        response,
+        body: `${await response.text()}\nhost.pane_position = 'fixed'\n`,
+      })
+    })
+    await without_app_css(page, `/test/trajectory`)
+    const viewer = page.locator(`#vertical-layout`)
+    const check_pane = async (row: Locator, toggle: string) => {
+      await row.locator(toggle).tap()
+      const pane = row.locator(`.draggable-pane.pane-open`)
+      await expect(pane).toHaveCSS(`position`, `fixed`)
+      await expect(pane).toHaveJSProperty(`offsetParent`, null)
+      await expect(pane).toBeInViewport({ ratio: 1 })
+      await row.locator(toggle).tap()
+    }
+    await check_pane(viewer.locator(`.sequence-control-bar`), `.trajectory-export-toggle`)
+    await viewer.locator(`.header-controls > .fullscreen-btn`).tap()
+    await check_pane(viewer.locator(`.fullscreen > .header-controls`), `.plot-controls-toggle`)
+  })
+
+  test(`tapping a phonon plot keeps playback controls available`, async ({ page }) => {
+    await without_app_css(page, `/spectral/phonon-mode-explorer`)
+    const explorer = page.locator(`#phonon-mode-explorer`)
+    await explorer.locator(`.plot-pane`).tap()
+    await expect_interactive(explorer.locator(`.trajectory-controls`))
+  })
+
+  for (const [route, label] of [
+    [`/plot/ternary`, `.ternary .ticks text`],
+    [`/plot/spacegroup-bar-plot`, `.crystal-system-overlays text`],
+    [`/test/sunburst`, `.center-label`],
+    [`/test/sankey`, `.node-label`],
+  ]) {
+    test(`${route} labels survive a dark host's SVG reset`, async ({ page }) => {
+      await without_app_css(page, route)
+      await page.addStyleTag({
+        content: `body { color-scheme: dark; color: white; background: Canvas } svg { fill: none }`,
+      })
+      const text = page.locator(label).first()
+      await expect(text).toHaveCSS(`fill`, `rgb(255, 255, 255)`)
+      if (route === `/plot/ternary`) {
+        await expect(page.locator(`.ternary .frame`).first()).toHaveCSS(
+          `stroke`,
+          `rgb(255, 255, 255)`,
+        )
+      }
+      if (route === `/test/sankey`) {
+        const bg = await page
+          .locator(`body`)
+          .evaluate((el) => getComputedStyle(el).backgroundColor)
+        await expect(text).toHaveCSS(`stroke`, bg)
+        await text.evaluate((el) => el.style.setProperty(`--sankey-label-halo`, `red`))
+        await expect(text).toHaveCSS(`stroke`, `rgb(255, 0, 0)`)
+      }
+    })
+  }
+
+  test(`the convex hull orientation gizmo accepts touch`, async ({ page }) => {
+    await without_app_css(page, `/test/convex-hull-performance?dim=3d&count=10`)
+    await expect_interactive(page.locator(`.gizmo-wrapper`).first())
+  })
+})
+
 test.describe(`ThemeControl`, () => {
   const themes = THEME_OPTIONS.map((option) => option.value)
   const theme_icons = THEME_OPTIONS.map((option) => option.icon)

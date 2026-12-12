@@ -64,10 +64,10 @@
     gap: 2pt;
     padding: 3pt 5pt;
     border-radius: var(--border-radius, 3pt);
-    /* Pair with light-dark so a dark host's --text-color can't bleach a light menu. */
-    background: var(--surface-bg, var(--menu-bg));
-    color: var(--struct-context-menu-color, var(--menu-color));
-    border: 1px solid var(--struct-context-menu-border, var(--menu-border));
+    background: var(--surface-bg, var(--menu-bg, light-dark(#fff, #2f3137)));
+    color: var(--struct-context-menu-color, var(--menu-color, light-dark(#1a1a1a, #eee)));
+    border: 1px solid
+      var(--struct-context-menu-border, var(--menu-border, light-dark(#d0d0d4, #44474f)));
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
     strong {
       font-size: 0.85em;
@@ -83,11 +83,11 @@
       padding: 2pt 5pt;
       text-align: left;
     }
-    button:hover {
+    button:is(:hover, :focus-visible) {
       background: color-mix(in srgb, currentColor 10%, transparent);
     }
     button.remove {
-      color: var(--error-color, #f44336);
+      color: var(--error-color, light-dark(#b91c1c, #fca5a5));
     }
   }
 </style>

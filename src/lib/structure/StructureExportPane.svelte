@@ -237,10 +237,12 @@
   {#if prediction && (on_reset_prediction_surfaces || on_clear_prediction)}
     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
       {#if on_reset_prediction_surfaces}
-        <button onclick={on_reset_prediction_surfaces}>Reset prediction surfaces</button>
+        <button type="button" onclick={on_reset_prediction_surfaces}
+          >Reset prediction surfaces</button
+        >
       {/if}
       {#if on_clear_prediction}
-        <button onclick={on_clear_prediction}>Clear prediction</button>
+        <button type="button" onclick={on_clear_prediction}>Clear prediction</button>
       {/if}
     </div>
   {/if}

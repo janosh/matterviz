@@ -431,12 +431,15 @@
     <div class="table-pane">{@render table_panel()}</div>
   {:else}
     <div class="view-toggle">
-      <button class:active={view_mode === `stats`} onclick={() => (view_mode = `stats`)}>
-        Stats
-      </button>
-      <button class:active={view_mode === `table`} onclick={() => (view_mode = `table`)}>
-        Table
-      </button>
+      {#each [`stats`, `table`] as const as mode (mode)}
+        <button
+          type="button"
+          aria-pressed={view_mode === mode}
+          onclick={() => (view_mode = mode)}
+        >
+          {mode === `stats` ? `Stats` : `Table`}
+        </button>
+      {/each}
     </div>
     {@render view_panel(`stats`, stats_panel)}
     {@render view_panel(`table`, table_panel)}
@@ -504,7 +507,7 @@
     border-radius: 0 4pt 4pt 0;
     border-left: none;
   }
-  .view-toggle button.active {
+  .view-toggle button[aria-pressed='true'] {
     background: var(
       --hull-stats-toggle-active-bg,
       light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.15))
