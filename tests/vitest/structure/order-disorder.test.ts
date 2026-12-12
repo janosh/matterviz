@@ -231,7 +231,7 @@ describe(`order_disordered_structure`, () => {
   test(`ordered structures pass through as their plain supercell`, () => {
     const input = crystal([
       [[[`Na`, 1]], origin],
-      [[[`Cl`, 0.9999]], center], // full within OCCUPANCY_TOL
+      [[[`Cl`, 0.999]], center], // full at the inclusive OCCUPANCY_TOL boundary
     ])
     expect(has_disordered_sites(input)).toBe(false)
     const { structure, report } = order_disordered_structure(input, `2x1x1`, 0)

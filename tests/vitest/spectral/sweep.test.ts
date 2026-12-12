@@ -267,6 +267,7 @@ test(`format_axis_value prefers the frame's label`, () => {
 test.each([
   [-30, 0, 30],
   [25, 0, 25],
+  [50, 1, 0],
   [80, 1, 30],
   [85, 1, 35],
   [90, 2, 30],
@@ -279,6 +280,7 @@ test.each([
 // the median of the series' consecutive gaps, 0 without any
 test.each([
   [[0, 50, 120], 60],
+  [[-1e308, 0, 1e308], 1e308],
   [[0, 10, 30, 60], 20],
   [[100, 110], 10],
   [[7], 0],

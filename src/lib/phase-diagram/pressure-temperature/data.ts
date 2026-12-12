@@ -5,7 +5,7 @@ import { plot_color } from '#lib/colors/index.ts'
 import { array_extent, type Vec2 } from '#lib/math.ts'
 import { JSON_KINDS } from '#lib/utils.ts'
 import type { TempUnit } from '../types.ts'
-import { named_phase_color } from '../utils.ts'
+import { named_phase_color, same_phases } from '../utils.ts'
 import type {
   PressureUnit,
   PtBoundary,
@@ -57,13 +57,6 @@ export const is_sigma = (value: number) => Number.isFinite(value) && value >= 0
 // [min, max] of finite numbers with min < max
 export const is_range = (value: unknown): value is Vec2 =>
   is_vec2(value) && value[0] < value[1]
-// One error per repeated id
-const duplicate_ids = (kind: string, items: readonly { id: string }[]): string[] =>
-  items.flatMap((item, idx) =>
-    items.findIndex((other) => other.id === item.id) < idx
-      ? [`duplicate ${kind} id '${item.id}'`]
-      : [],
-  )
 
 const SPECIAL_POINT_TYPES: readonly PtSpecialPointType[] = [`triple`, `critical`, `custom`]
 
@@ -164,12 +157,18 @@ export function parse_pt_data(input: unknown): {
 function detail_errors(data: PtPhaseDiagramData): string[] {
   const { phases, boundaries, regions = [], special_points = [] } = data
   if (phases.length === 0) return [`phases must be non-empty`]
-  const errors = [
-    ...duplicate_ids(`phase`, phases),
-    ...duplicate_ids(`boundary`, boundaries),
-    ...duplicate_ids(`special point`, special_points),
-  ]
-  const phase_ids = new Set(phases.map((phase) => phase.id))
+  const errors: string[] = []
+  const check_ids = (kind: string, items: readonly { id: string }[]) => {
+    const seen = new Set<string>()
+    for (const { id } of items) {
+      if (seen.has(id)) errors.push(`duplicate ${kind} id '${id}'`)
+      seen.add(id)
+    }
+    return seen
+  }
+  const phase_ids = check_ids(`phase`, phases)
+  check_ids(`boundary`, boundaries)
+  check_ids(`special point`, special_points)
   const check_phase = (id: string, owner: string) => {
     if (!phase_ids.has(id)) errors.push(`${owner} references unknown phase '${id}'`)
   }
@@ -253,8 +252,8 @@ export const critical_boundaries = (
   { phases: ids }: PtSpecialPoint,
   boundaries: readonly PtBoundary[],
 ): PtBoundary[] =>
-  ids?.length === 2
-    ? boundaries.filter(({ phases }) => phases.every((id) => ids.includes(id)))
+  ids?.length === 2 && ids[0] !== ids[1]
+    ? boundaries.filter(({ phases }) => same_phases(ids, phases))
     : []
 
 // Every [P, T] the diagram draws: boundary points, special points and region vertices

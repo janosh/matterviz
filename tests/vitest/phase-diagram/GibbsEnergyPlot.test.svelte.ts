@@ -97,6 +97,20 @@ describe(`GibbsEnergyPlot`, () => {
     ])
   })
 
+  test(`draws a grid larger than the JS argument limit`, async () => {
+    const compositions = Array.from({ length: 65_537 }, (_, idx) => idx / 65_536)
+    const phases = grid.phases.map(({ model_phase }) => ({
+      model_phase,
+      values: [compositions, compositions],
+    }))
+    const data = { ...model, gibbs_energy: { temperatures: [500, 700], compositions, phases } }
+    const plot = await mount_plot({ data })
+    expect(plot.querySelectorAll(`path.curve`)).toHaveLength(2)
+    expect(plot.querySelector(`path.hull`)?.getAttribute(`d`)).toMatch(
+      /^M[\d.]+,[\d.]+L[\d.]+,[\d.]+$/,
+    )
+  })
+
   test(`follows a bound cursor's temperature and marks its composition`, async () => {
     const cursor = { composition: 0.3, temperature: 1100, source: `diagram` }
     const wrapper = await mount_plot({ data: model, temperature: 900, cursor })
@@ -231,6 +245,13 @@ describe(`GibbsEnergyPlot`, () => {
     await tick()
     expect(title()).toContain(`1100 K`)
     expect(wrapper.querySelector(`line.cursor`)).toBeNull()
+    // A replacement grid starts at its own midpoint, without the previous cursor.
+    props.data = {
+      ...model,
+      gibbs_energy: { ...grid, temperatures: temps.map((temp) => temp + 500) },
+    }
+    await tick()
+    expect(title()).toContain(`${middle + 500} K`)
   })
 
   test.each([

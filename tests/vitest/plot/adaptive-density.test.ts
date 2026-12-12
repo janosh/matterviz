@@ -38,12 +38,14 @@ describe(`adaptive density utilities`, () => {
 
   // Both factors are plot_px / density.bin_px: bin_px 0.1 on a 1200x800 plot is 9.6e7 cells
   it.each([
-    [12_000, 8000, true],
-    [Infinity, 8, true],
-    [2743, 1543, false], // an 8K plot at the default 2.8 px bin still fits
-  ])(`caps a %i x %i density grid: %s`, (x_bins, y_bins, should_throw) => {
-    const run = () => bin_points(series, [0, 2], [0, 2], x_bins, y_bins)
-    if (should_throw) expect(run).toThrow(`past the 20000000 cap`)
+    [12_000, 8000, false, true],
+    [Infinity, 8, false, true],
+    [2743, 1543, false, false], // an 8K plot at the default 2.8 px bin still fits
+    [2500, 2500, true, true], // 75 MB pooled + four 50 MB colored grids
+  ] as const)(`caps a %i x %i grid (colored=%s)`, (x_bins, y_bins, colored, should_throw) => {
+    const data = Array<DensePointSeries>(4).fill(series[0])
+    const run = () => bin_points(data, [0, 2], [0, 2], x_bins, y_bins, undefined, [], colored)
+    if (should_throw) expect(run).toThrow(`past the 240 MB cap`)
     else expect(run().counts).toHaveLength(x_bins * y_bins)
   })
 
@@ -55,14 +57,14 @@ describe(`adaptive density utilities`, () => {
       expect(result.visible_count).toBe(4)
       expect(result.max_count).toBe(3)
       expect([...result.counts]).toEqual([3, 0, 0, 1])
-      expect(result.first_point_idxs[0]).toBe(0)
-      expect(result.first_point_idxs[3]).toBe(3)
-      expect(result.first_series_idxs[0]).toBe(0)
-      expect(result.first_series_idxs[3]).toBe(0)
-      const { counts, first_point_idxs } = result
-      expect(result.series_bins).toEqual(
-        colored ? [{ counts, first_point_idxs, max_count: 3 }] : undefined,
-      )
+      expect([...result.first_point_idxs]).toEqual([0, 0, 0, 3])
+      expect([...result.first_series_idxs]).toEqual([0, 0, 0, 0])
+      if (colored) {
+        expect(result.series_bins).toHaveLength(1)
+        expect(result.series_bins?.[0].counts).toBe(result.counts)
+        expect(result.series_bins?.[0].first_point_idxs).toBe(result.first_point_idxs)
+        expect(result.series_bins?.[0].max_count).toBe(3)
+      } else expect(result.series_bins).toBeUndefined()
     },
   )
 

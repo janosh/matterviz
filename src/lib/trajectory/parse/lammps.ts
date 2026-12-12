@@ -1,4 +1,5 @@
 import { display_idx } from '#lib/labels.ts'
+import { first_duplicate } from '#lib/utils.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import * as math from '#lib/math.ts'
 import { LineScanner } from '#lib/structure/parsers/shared.ts'
@@ -351,7 +352,7 @@ function create_lammps_reader(
     }
     // A repeated name silently let the LAST index win, so `id type x y z x` read the trailing
     // column as the x coordinate. Every other malformed header here throws rather than guess.
-    const duplicate = cols.find((name, col_idx) => cols.indexOf(name) !== col_idx)
+    const duplicate = first_duplicate(cols)
     if (duplicate) {
       throw new Error(
         `LAMMPS frame at timestep ${timestep} declares column "${duplicate}" more than once in "ITEM: ATOMS ${cols.join(

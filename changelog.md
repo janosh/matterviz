@@ -20,6 +20,8 @@
 
 ### Performance and fixes
 
+- Large scatter plots build their hover index faster and count all colored grids toward the 240 MB bin limit. Trajectory plots keep gaps in the data while summaries use only finite samples. [janosh/matterviz#540](https://github.com/janosh/matterviz/pull/540)
+- Gibbs plots handle large grids and reset the cursor temperature when the grid changes. Cooling paths terminate even at zero tolerance, and coordination analysis groups coincident split sites across spatial bucket boundaries. [janosh/matterviz#540](https://github.com/janosh/matterviz/pull/540)
 - Stream remote trajectories, reuse frame reads between MSD and velocity autocorrelation plots, and keep vector arrows on one scale across frames. [janosh/matterviz#524](https://github.com/janosh/matterviz/pull/524) · [janosh/matterviz#526](https://github.com/janosh/matterviz/pull/526) · [janosh/matterviz#537](https://github.com/janosh/matterviz/pull/537)
 - Charts respect container padding, tooltips stay inside clipped viewers and embedded fullscreen viewers use the page background even without MatterViz's app stylesheet. The widget bundle also drops unused Three.js exports. [janosh/matterviz#538](https://github.com/janosh/matterviz/pull/538) · [janosh/matterviz#539](https://github.com/janosh/matterviz/pull/539)
 
