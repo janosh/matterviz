@@ -33,9 +33,12 @@ describe(`chem_sys_sunburst_data`, () => {
       { chem_sys: `Fe-O`, formula: `FeO`, count: 2 },
       { chem_sys: `Fe-O`, formula: `Fe2O3`, count: 1 },
       `FeO`, // no formula: a leaf under the system's own name
-      { chem_sys: `Li-O`, count: 7 },
+      { chem_sys: `Li-O`, count: 9 },
       `Li2O`,
       { chem_sys: `Cu`, formula: `Cu`, count: 1 },
+      // with and without a formula spelled like the system: one leaf, not two with one id
+      { chem_sys: `Cu`, count: 3 },
+      { chem_sys: `O-Fe`, formula: `Fe-O`, count: 2 },
     ])
     expect(data).toEqual([
       {
@@ -46,7 +49,7 @@ describe(`chem_sys_sunburst_data`, () => {
             id: `unary/Cu`,
             label: `Cu`,
             metadata: { chem_sys: `Cu`, arity: 1 },
-            children: [{ id: `unary/Cu/Cu`, label: `Cu`, value: 1 }],
+            children: [{ id: `unary/Cu/Cu`, label: `Cu`, value: 4 }],
           },
         ],
       },
@@ -59,7 +62,7 @@ describe(`chem_sys_sunburst_data`, () => {
             id: `binary/Li-O`,
             label: `Li-O`,
             metadata: { chem_sys: `Li-O`, arity: 2 },
-            value: 8,
+            value: 10,
           },
           {
             id: `binary/Fe-O`,
@@ -68,7 +71,7 @@ describe(`chem_sys_sunburst_data`, () => {
             children: [
               { id: `binary/Fe-O/Fe2O3`, label: `Fe2O3`, value: 4 },
               { id: `binary/Fe-O/FeO`, label: `FeO`, value: 2 },
-              { id: `binary/Fe-O/Fe-O`, label: `Fe-O`, value: 1 },
+              { id: `binary/Fe-O/Fe-O`, label: `Fe-O`, value: 3 },
             ],
           },
         ],
@@ -82,10 +85,46 @@ describe(`chem_sys_sunburst_data`, () => {
     expect(data).toHaveLength(1)
     expect(data[0].children?.[0].value).toBe(1)
     expect(warn).toHaveBeenCalledExactlyOnceWith(
-      expect.stringMatching(/skipped 4 invalid entries/),
+      expect.stringMatching(/skipped 4 invalid entries, the first being "Xx-Yy"/),
     )
     warn.mockRestore()
     expect(chem_sys_sunburst_data([])).toEqual([])
+  })
+
+  // each would otherwise reach the chart: as a zero or negative value, or a leaf labelled null
+  test.each([
+    [`a missing count`, { chem_sys: `Fe-O` }, `{"chem_sys":"Fe-O"}`],
+    [`a NaN count`, { chem_sys: `Fe-O`, count: NaN }, `{"chem_sys":"Fe-O","count":null}`],
+    [
+      `an infinite count`,
+      { chem_sys: `Fe-O`, count: Infinity },
+      `{"chem_sys":"Fe-O","count":null}`,
+    ],
+    [`a negative count`, { chem_sys: `Fe-O`, count: -2 }, `{"chem_sys":"Fe-O","count":-2}`],
+    [`a string count`, { chem_sys: `Fe-O`, count: `2` }, `{"chem_sys":"Fe-O","count":"2"}`],
+    [
+      `a null formula`,
+      { chem_sys: `Fe-O`, formula: null, count: 2 },
+      `{"chem_sys":"Fe-O","formula":null,"count":2}`,
+    ],
+  ])(`skips a counted entry with %s, naming it in the warning`, (_desc, entry, named) => {
+    const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
+    // @ts-expect-error invalid on purpose: a JSON or JS host is not type checked
+    const data = chem_sys_sunburst_data([entry, { chem_sys: `Li`, count: 0 }])
+    // the valid entry beside it stays, a zero count included
+    expect(data).toEqual([
+      {
+        id: `unary`,
+        label: `unary`,
+        children: [
+          { id: `unary/Li`, label: `Li`, metadata: { chem_sys: `Li`, arity: 1 }, value: 0 },
+        ],
+      },
+    ])
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining(`skipped 1 invalid entry, the first being ${named} (`),
+    )
+    warn.mockRestore()
   })
 })
 

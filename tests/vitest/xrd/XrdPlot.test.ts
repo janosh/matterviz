@@ -310,16 +310,25 @@ describe(`XrdPlot`, () => {
     expect(axis_text(target, `y`)).toContain(angle_label)
   })
 
-  // [desc, 2θ values, x-axis tick text that must appear, tick text that must not]
+  // [desc, 2θ values, x-axis tick text that must appear, tick text that must not, x_axis]
   test.each([
     // starts at 0, ends at 40-49
     [`at 0 for data from below 10°`, [5, 20, 42.7], [`0`, /4[0-9]/], []],
     // starts at floor(44)=44, ends at ceil(48)=48, and shows no lower values
     [`at the data min above 10°`, [44, 45, 48], [`44`, `48`], [`0`, `10`, `20`, `30`]],
-  ] as [string, number[], (string | RegExp)[], string[]][])(
+    // a range the caller sets wins over the one fitted to the data, an unset one doesn't
+    [`at the caller's x_axis.range`, [44, 45, 48], [`20`, `60`], [`44`], { range: [20, 60] }],
+    [
+      `at 0 without an x_axis.range`,
+      [5, 20, 42.7],
+      [/^0/],
+      [],
+      { label: ``, range: undefined },
+    ],
+  ] as [string, number[], (string | RegExp)[], string[], XrdProps[`x_axis`]?][])(
     `angle axis starts %s`,
-    async (_desc, angles, expects, not_expects) => {
-      const target = await mount_xrd({ patterns: { x: angles, y: [100, 200, 150] } })
+    async (_desc, angles, expects, not_expects, x_axis) => {
+      const target = await mount_xrd({ patterns: { x: angles, y: [100, 200, 150] }, x_axis })
       const text = target.querySelector(`.x-axis`)?.textContent ?? ``
       for (const expected of expects) expect(text).toMatch(expected)
       for (const not_val of not_expects) expect(text).not.toContain(not_val)

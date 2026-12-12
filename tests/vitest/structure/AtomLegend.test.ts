@@ -8,7 +8,7 @@ import { element_radius } from '#lib/structure/index.ts'
 import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
 import { afterEach, describe, expect, onTestFinished, test } from 'vite-plus/test'
-import { bind_props, dismiss_popover, doc_query, query, set_input } from '../setup.ts'
+import { bind_props, dismiss_popover, doc_query, keydown, query, set_input } from '../setup.ts'
 import { simple_structure } from '../test-fixtures.ts'
 
 let mounted_components: ReturnType<typeof mount>[] = []
@@ -205,6 +205,7 @@ describe(`AtomLegend Component`, () => {
       expect(document.querySelector(`.mode-dropdown`)).toBeNull()
 
       const options = await open_mode_menu()
+      expect(mode_toggle.getAttribute(`aria-label`)).toBe(`Change atom coloring mode`)
       expect(mode_toggle.getAttribute(`aria-expanded`)).toBe(`true`)
       const option_for = (text: string) =>
         options.find((opt) => opt.textContent?.includes(text))
@@ -517,10 +518,11 @@ describe(`AtomLegend Component`, () => {
       expect(document.querySelector(`.remap-dropdown`)).toBeNull()
 
       const search_input = await open_remap_menu()
+      const enter = () => search_input.dispatchEvent(keydown(`Enter`, { cancelable: true }))
       // unfiltered: one option per element, no reset row while Fe is still displayed as Fe
       expect(document.querySelectorAll(`.remap-option`)).toHaveLength(ELEM_SYMBOLS.length)
       // Enter on an empty query must not pick the first listed element (H)
-      search_input.dispatchEvent(new KeyboardEvent(`keydown`, { key: `Enter`, bubbles: true }))
+      expect(enter()).toBe(false) // prevent implicit submission of a host form
       await tick()
       expect(state.element_mapping).toBeUndefined()
       expect(document.querySelector(`.remap-dropdown`)).not.toBeNull()
@@ -533,15 +535,13 @@ describe(`AtomLegend Component`, () => {
         `11 Na Sodium`,
       )
       // Enter on a non-empty query picks its first match and closes the menu
-      search_input.dispatchEvent(new KeyboardEvent(`keydown`, { key: `Enter`, bubbles: true }))
+      expect(enter()).toBe(false)
       await tick()
       expect(state.element_mapping).toEqual({ Fe: `Na` })
       expect(document.querySelector(`.remap-dropdown`)).toBeNull()
 
       const reopened_input = await open_remap_menu()
-      reopened_input.dispatchEvent(
-        new KeyboardEvent(`keydown`, { key: `Escape`, bubbles: true }),
-      )
+      reopened_input.dispatchEvent(keydown(`Escape`))
       await tick()
       expect(document.querySelector(`.remap-dropdown`)).toBeNull()
     })

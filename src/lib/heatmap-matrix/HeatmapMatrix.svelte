@@ -380,6 +380,7 @@
   })
 
   let matrix_el: HTMLDivElement | undefined = $state()
+  let root_el: HTMLDivElement | undefined = $state()
   // Cell fills may be translucent (overrides, missing fills), so contrast needs the backdrop
   const page_backdrop = resolve_backdrop(() => matrix_el, { override: () => backdrop })
   // Contrast color per cell, resolved on demand
@@ -748,7 +749,8 @@
   // the export pane's image options, which the `e` shortcut exports with too
   let png_dpi = $state(DEFAULT_PNG_DPI)
   let opaque = $state(false)
-  // Visible matrix (rendered order) as tidy rows for CSV/JSON; the grid as SVG for figures
+  // Visible matrix (rendered order) as tidy rows for CSV/JSON; the tiles with their axis
+  // titles and color bar as the figure
   const visible_rows = () =>
     matrix_to_rows(
       vis_x.map((x_idx) => x_items[x_idx]),
@@ -756,7 +758,7 @@
       vis_y.map((y_idx) => vis_x.map((x_idx) => get_value(x_idx, y_idx))),
     )
   const export_sources: ExportSources = {
-    ...figure_sources(() => matrix_el),
+    ...figure_sources(() => root_el),
     // explicit header: object key order would put integer-like labels ("1", "10") first
     csv: () =>
       rows_to_csv(visible_rows(), [
@@ -902,8 +904,12 @@
   {/if}
 {/snippet}
 
+<!-- data-export-backdrop: the figure spans the tiles, titles and color bar, not the root's
+     own box, background and border -->
 <div
   {...rest}
+  bind:this={root_el}
+  data-export-backdrop
   class={[`heatmap`, color_bar && `color-bar-${color_bar_side}`, rest.class]}
   style:padding-left={y_axis.label ? `1.8em` : undefined}
   style:--n-cols={col_count + (show_row_summaries ? 1 : 0)}

@@ -18,8 +18,10 @@
   } = $props()
 </script>
 
+<!-- HTML over the plot's SVG, so marked for figure exports to redraw it (like the legend) -->
 <div
   bind:this={decoration.element}
+  data-export-overlay
   class="plot-annotation"
   {...decoration.data_attrs}
   style={decoration.style}

@@ -40,3 +40,15 @@
     hotkey={SHORTCUTS.fullscreen.keys}
     {...rest}
   />{/if}
+
+<style>
+  /* Hosts need not import app.css, so the page-colored backdrop ships here, matching only
+     wrappers sync_fullscreen manages (it sets --fullscreen-bg inline). Unlayered so it
+     can't reorder app.css's layers; :where() keeps it at zero specificity. */
+  :global(:where(:fullscreen[style*='--fullscreen-bg'])::backdrop) {
+    background: var(--fullscreen-bg);
+  }
+  :global(:where(:fullscreen[style*='--fullscreen-bg'])) {
+    --scene-border-radius: 0;
+  }
+</style>

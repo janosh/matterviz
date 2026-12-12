@@ -1,7 +1,8 @@
 // Canvas markers avoid one SVG node per point and batch adjacent shared styles into one
 // path, keeping dense scatter plots efficient.
 
-import { type D3SymbolName, symbol_map } from '#lib/labels.ts'
+import type { D3SymbolName } from '#lib/labels.ts'
+import { symbol_map } from './symbols.ts'
 import { attach_canvas, prepare_canvas } from '#lib/plot/core/utils.ts'
 import { set_export_painter } from 'svelte-widgets/figure-export'
 import { clamp01 } from '#lib/utils.ts'

@@ -14,8 +14,8 @@ import type { TrajectoryFrame, TrajectoryRun } from '#lib/trajectory/index.ts'
 import { is_loaded_signal, is_signal_descriptor } from '#lib/trajectory/run.ts'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { open_trajectory, trajectory_from_json } from '#lib/trajectory/open.ts'
+import { Hdf5GroupSelectionRequiredError } from '#lib/trajectory/parse/hdf5-errors.ts'
 import {
-  Hdf5GroupSelectionRequiredError,
   HDF5_MAX_LOGICAL_SLICE_BYTES,
   HDF5_MAX_WHOLE_DATASET_BYTES,
   hdf5_frames_per_slice,

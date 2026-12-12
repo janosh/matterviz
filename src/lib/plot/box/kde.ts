@@ -3,7 +3,13 @@
 
 import { clamp } from 'svelte-widgets/utils'
 import type { Vec2 } from '#lib/math.ts'
-import { array_extent, partition_point, quantile_unordered, sample_std } from '#lib/math.ts'
+import {
+  array_extent,
+  finite_samples,
+  iqr_unordered,
+  partition_point,
+  sample_std,
+} from '#lib/math.ts'
 
 export interface KdeResult {
   grid: number[] // evaluation points along the value axis
@@ -58,8 +64,7 @@ const shrink_factor = (n_vals: number): number => {
 export function silverman_bandwidth(samples: readonly number[]): number {
   const shrink = shrink_factor(samples.length)
   // `samples` need not be sorted; quartile selection reorders a scratch copy, not the input
-  const scratch = [...samples]
-  const iqr = quantile_unordered(scratch, 0.75) - quantile_unordered(scratch, 0.25)
+  const iqr = iqr_unordered([...samples])
   const std = sample_std(samples) // 0 below 2 samples
   const spread = iqr > 0 ? Math.min(std, iqr / 1.34) : std
   return 0.9 * (spread || constant_spread(samples)) * shrink
@@ -186,12 +191,9 @@ export function gaussian_kde(samples: Iterable<number>, opts: KdeOptions = {}): 
     throw new RangeError(`KDE cut must be finite and non-negative, got ${cut}`)
   }
 
-  const finite: number[] = []
-  for (const val of samples) if (Number.isFinite(val)) finite.push(val)
+  const { values: finite, min: data_min, max: data_max } = finite_samples(samples)
   const n_vals = finite.length
   if (n_vals === 0) return { grid: [], density: [], bandwidth: 0 }
-
-  const [data_min, data_max] = array_extent(finite)
 
   // Deterministic stride subsample for the density sum on large inputs.
   let eval_samples: readonly number[] = finite

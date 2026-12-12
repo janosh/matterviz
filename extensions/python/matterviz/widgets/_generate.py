@@ -50,7 +50,8 @@ def _enum_names(schema: dict[str, dict[str, Any]]) -> dict[tuple[str, ...], str]
 def trait_source(spec: dict[str, Any], enum_names: dict[tuple[str, ...], str]) -> str:
     """Source of a synced trait taking a model key's JSON kinds: None by default
     unless the schema gives one, strings of an ``enum`` only, also under the
-    ``enum_keys`` of its dict form.
+    ``enum_keys`` of its dict form. An ``output`` key, which only the frontend
+    writes, is read-only.
     """
     values = spec.get("enum")
     enum = enum_names.get(tuple(values or ()), repr(values))
@@ -77,7 +78,9 @@ def trait_source(spec: dict[str, Any], enum_names: dict[tuple[str, ...], str]) -
         )
         members = [("tl.Union", f"trait_types=[{inner}]")]
     default = f"default_value={spec['default']!r}" if "default" in spec else ""
-    return f"optional_trait({', '.join(filter(None, [*members[0], default]))})"
+    read_only = "read_only=True" if spec.get("output") else ""
+    args = filter(None, [*members[0], default, read_only])
+    return f"optional_trait({', '.join(args)})"
 
 
 def schema_traits_source(schema: dict[str, dict[str, Any]]) -> str:
@@ -105,6 +108,38 @@ def schema_traits_source(schema: dict[str, dict[str, Any]]) -> str:
         "",
         *(f"{name} = {list(enum)}" for enum, name in enum_names.items()),
     ]
+    fields = {
+        name: {
+            f"    {key} = {trait_source(spec, enum_names)}"
+            for key, spec in widget["keys"].items()
+        }
+        for name, widget in schema.items()
+    }
+    # One mixin per widget, most specific family first. Share only identical
+    # declarations (including defaults and validation), keeping overrides local.
+    bases: dict[str, str] = {}
+    for mixin, keys in (
+        ("_DualAxisPlot", {"x2_axis"}),
+        ("_CartesianPlot", {"display", "padding"}),
+        ("_PlotWithLegend", {"show_legend", "padding"}),
+        ("_ControlPane", {"controls_pane_props"}),
+        ("_Controls", {"show_controls"}),
+    ):
+        family = {
+            name
+            for name in schema.keys() - bases.keys()
+            if keys <= schema[name]["keys"].keys()
+        }
+        if len(family) < 2:
+            continue
+        shared = set.intersection(*(fields[name] for name in family))
+        if not shared:
+            continue
+        lines += ["", "", f"class {mixin}(tl.HasTraits):", *sorted(shared)]
+        for name in family:
+            fields[name] -= shared
+            bases[name] = f"{mixin}, MatterVizWidget"
+
     for widget_type, widget in schema.items():
         cls_name = "".join(map(str.capitalize, widget_type.split("_"))) + "Widget"
         doc = widget.get("doc", f"Synced traits of the {widget_type} widget.")
@@ -112,14 +147,12 @@ def schema_traits_source(schema: dict[str, dict[str, Any]]) -> str:
             textwrap.fill(f'"""{doc}', 84, break_on_hyphens=False), " " * 4
         )
         type_trait = f'tl.Unicode("{widget_type}", read_only=True)'
-        lines += ["", "", f"class {cls_name}(MatterVizWidget):"]
+        base = bases.get(widget_type, "MatterVizWidget")
+        lines += ["", "", f"class {cls_name}({base}):"]
         lines += [doc + ('\n    """' if "\n" in doc else '"""'), ""]
         lines += [f"    widget_type = {type_trait}.tag(sync=True)"]
         lines += [f"    _positional_traits = {tuple(widget['data_keys'])}"]
-        lines += [
-            f"    {key} = {trait_source(spec, enum_names)}"
-            for key, spec in widget["keys"].items()
-        ]
+        lines += sorted(fields[widget_type])
     return "\n".join(lines) + "\n"
 
 

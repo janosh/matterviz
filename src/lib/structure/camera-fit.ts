@@ -3,7 +3,7 @@
 // to the viewport. Lattice midpoint alone mis-frames asymmetric image atoms.
 
 import type { ElementSymbol } from '#lib/element/index.ts'
-import { element_by_symbol } from '#lib/element/data.ts'
+import { element_core } from '#lib/element/core.ts'
 import type { Vec2, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import type { AnyStructure, Site } from '#lib/structure/index.ts'
@@ -75,7 +75,7 @@ export const element_radius = (
   overrides?: Partial<Record<ElementSymbol, number>>,
 ): number =>
   overrides?.[element] ??
-  (element === `H` ? HYDROGEN_RADIUS : (element_by_symbol.get(element)?.atomic_radius ?? 1))
+  (element === `H` ? HYDROGEN_RADIUS : (element_core.get(element)?.atomic_radius ?? 1))
 
 // The camera pose carried from one structure's center to another's: target and position shift
 // by the same offset, so the view direction, distance and any pan stay as the user left them.

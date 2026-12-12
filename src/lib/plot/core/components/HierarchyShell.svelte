@@ -154,3 +154,9 @@
     {@attach observe_size((size) => (chart_state.colorbar_size = size))}
   />
 {/if}
+
+<style>
+  svg {
+    fill: var(--text-color, currentColor);
+  }
+</style>

@@ -62,5 +62,3 @@ class WulffShapeWidget(schema.WulffShapeWidget):
 
     facets = normalized_trait(_wulff_facets, tl.Union([tl.Dict(), tl.List()]))
     structure = normalized_trait(functools.partial(structure_to_dict, periodic=True))
-    # output, written by the frontend (None until a shape is computed)
-    wulff_data = tl.Dict(allow_none=True, read_only=True).tag(sync=True)

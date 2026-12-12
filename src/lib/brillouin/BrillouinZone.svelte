@@ -615,6 +615,12 @@
     border-radius: var(--scene-border-radius);
     background: var(--scene-bg);
     color: var(--bz-text-color, var(--text-color));
+    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
   }
   .brillouin-zone.active {
     z-index: var(--bz-active-z-index, 2);

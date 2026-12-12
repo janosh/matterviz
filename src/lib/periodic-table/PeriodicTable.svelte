@@ -15,6 +15,7 @@
     ElementPhoto,
     ElementTile,
     is_elem_symbol,
+    MAX_SEGMENTS,
     resolve_badge,
     SPLIT_LAYOUTS,
   } from '#lib/element/index.ts'
@@ -23,7 +24,11 @@
   import { ticks as d3_ticks } from 'd3-array'
   import { ColorBar } from '#lib/plot/index.ts'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
-  import { beside_rect, clip_bounds } from '#lib/plot/core/decorations/tooltip.ts'
+  import {
+    beside_rect,
+    clip_bounds,
+    OVERLAY_LAYER_STYLE,
+  } from '#lib/plot/core/decorations/tooltip.ts'
   import type { Rect } from '#lib/plot/core/layout.ts'
   import { resolve_color_scale, to_color_scale_config } from '#lib/plot/core/scales.ts'
   import { type ColorScale, get_scale_type_name } from '#lib/plot/core/types.ts'
@@ -349,15 +354,13 @@
   // On hover and on keyboard focus alike, so arrow-key navigation shows each tile's tooltip
   function handle_tooltip_enter(element: ChemicalElement, target: EventTarget | null): void {
     if (tooltip === false || disabled) return
-    if (!(target instanceof HTMLElement) || !table_node) return
+    if (!(target instanceof HTMLElement) || !tooltip_layer) return
     const { left, top, width, height } = target.getBoundingClientRect()
-    const origin = table_node.getBoundingClientRect()
-    // the tooltip scrolls with the table's content when it pans (phones), so both boxes are
-    // in content coordinates: viewport ones shifted by the scroll offset
-    const { scrollLeft: dx, scrollTop: dy } = table_node
-    const tile = { x: left - origin.left + dx, y: top - origin.top + dy, width, height }
-    const clip = clip_bounds(table_node)
-    const bounds = { ...clip, x: clip.x + dx, y: clip.y + dy }
+    // both boxes in the coordinates of the tooltip's layer, which starts inside the table's
+    // border and scrolls with its content when it pans (phones)
+    const origin = tooltip_layer.getBoundingClientRect()
+    const tile = { x: left - origin.left, y: top - origin.top, width, height }
+    const bounds = clip_bounds(tooltip_layer)
     const labeled = [...target.querySelectorAll(`.value`)].filter(
       (label) => getComputedStyle(label).display !== `none`,
     ).length
@@ -461,7 +464,6 @@
   // One split_layout goes to every tile: check it fits each split tile's segment count here,
   // naming every misfit, instead of failing in the first tile that can't draw it. Counts past
   // the largest split clamp to it like ElementTile (which keeps its own check for direct use).
-  const max_segments = Math.max(...Object.keys(SPLIT_LAYOUTS).map(Number))
   let tile_split_layout = $derived.by(() => {
     if (split_layout === undefined) return undefined
     const misfits = new Map<number, ElementSymbol[]>() // segment count -> symbols
@@ -469,7 +471,7 @@
       const value = heat_values[number - 1]
       if (!Array.isArray(value) || (!color_overrides[symbol] && value_is_missing(value)))
         continue
-      const count = Math.min(value.length, max_segments)
+      const count = Math.min(value.length, MAX_SEGMENTS)
       if (SPLIT_LAYOUTS[count]?.includes(split_layout) === false)
         misfits.set(count, [...(misfits.get(count) ?? []), symbol])
     }
@@ -606,6 +608,7 @@
   let show_split_legend = $derived(Boolean(legend_labels) && !inset)
   // Resolve the shared surface once rather than installing a theme observer per tile.
   let table_node = $state<HTMLDivElement>()
+  let tooltip_layer = $state<HTMLDivElement>()
   const page_backdrop = resolve_backdrop(() => table_node)
 </script>
 
@@ -794,65 +797,67 @@
     <ElementPhoto element={active_element} style="grid-area: 9/1/span 2/span 2" />
   {/if}
 
-  {#if shown_tooltip && tooltip !== false}
-    {@const { element, tile, bounds, labeled } = shown_tooltip}
-    {@const tooltip_value = heat_values[element.number - 1]}
-    {@const values = Array.isArray(tooltip_value)
-      ? tooltip_value
-      : tooltip_value == null
-        ? []
-        : [tooltip_value]}
-    <!-- inline, so it beats PlotTooltip's start default while still reading the variable -->
-    <PlotTooltip
-      {...beside_rect(tile, `bottom`, 8)}
-      arrow
-      constrain_to={bounds}
-      pinned={pin.value !== null}
-      style="text-align: var(--plot-tooltip-text-align, center)"
-    >
-      {#if typeof tooltip === `function`}
-        {@render tooltip({
-          element,
-          value: tooltip_value ?? null,
-          active: is_active(element),
-          bg_color: color_overrides[element.symbol] ?? bg_color(tooltip_value, element),
-          scale_context: { min: heat_range[0], max: heat_range[1], color_scale },
-        })}
-      {:else}
-        {@const badge_note = resolve_badge(tile_badges[element.symbol])?.title}
-        {element.name}<br />
-        <small>{element.symbol} • {element.number}</small>
-        {#if badge_note}
-          <br /><small>{badge_note}</small>
+  <div bind:this={tooltip_layer} class="overlay-layer" style={OVERLAY_LAYER_STYLE}>
+    {#if shown_tooltip && tooltip !== false}
+      {@const { element, tile, bounds, labeled } = shown_tooltip}
+      {@const tooltip_value = heat_values[element.number - 1]}
+      {@const values = Array.isArray(tooltip_value)
+        ? tooltip_value
+        : tooltip_value == null
+          ? []
+          : [tooltip_value]}
+      <!-- inline, so it beats PlotTooltip's start default while still reading the variable -->
+      <PlotTooltip
+        {...beside_rect(tile, `bottom`, 8)}
+        arrow
+        constrain_to={bounds}
+        pinned={pin.value !== null}
+        style="text-align: var(--plot-tooltip-text-align, center)"
+      >
+        {#if typeof tooltip === `function`}
+          {@render tooltip({
+            element,
+            value: tooltip_value ?? null,
+            active: is_active(element),
+            bg_color: color_overrides[element.symbol] ?? bg_color(tooltip_value, element),
+            scale_context: { min: heat_range[0], max: heat_range[1], color_scale },
+          })}
+        {:else}
+          {@const badge_note = resolve_badge(tile_badges[element.symbol])?.title}
+          {element.name}<br />
+          <small>{element.symbol} • {element.number}</small>
+          {#if badge_note}
+            <br /><small>{badge_note}</small>
+          {/if}
+          <!-- dumbbell tiles: the anchor and each lane's value, named like the legend -->
+          {@const lane_lines = dumbbell_lines(tile_plots[element.symbol], {
+            labels: legend_labels ?? undefined,
+            colors: tile_plot_config.lane_colors,
+            float_fmt: tile_props?.float_fmt,
+          })}
+          {#each lane_lines as { name, text, color }, idx (idx)}
+            <br /><small><ColorKey {color}>{name}</ColorKey>: {text}</small>
+          {/each}
+          {#if values.length > labeled}
+            <!-- split values take their split_labels names -->
+            {@const names = legend_labels?.length === values.length ? legend_labels : null}
+            <br />
+            <!-- numbers formatted like the tile labels, colors verbatim -->
+            <small
+              >{names ? `` : values.length > 1 ? `Values: ` : `Value: `}{values
+                .map(
+                  (val, idx) =>
+                    `${names ? `${names[idx]}: ` : ``}${
+                      typeof val === `number` ? format_num(val, tile_props?.float_fmt) : val
+                    }`,
+                )
+                .join(`, `)}</small
+            >
+          {/if}
         {/if}
-        <!-- dumbbell tiles: the anchor and each lane's value, named like the legend -->
-        {@const lane_lines = dumbbell_lines(tile_plots[element.symbol], {
-          labels: legend_labels ?? undefined,
-          colors: tile_plot_config.lane_colors,
-          float_fmt: tile_props?.float_fmt,
-        })}
-        {#each lane_lines as { name, text, color }, idx (idx)}
-          <br /><small><ColorKey {color}>{name}</ColorKey>: {text}</small>
-        {/each}
-        {#if values.length > labeled}
-          <!-- split values take their split_labels names -->
-          {@const names = legend_labels?.length === values.length ? legend_labels : null}
-          <br />
-          <!-- numbers formatted like the tile labels, colors verbatim -->
-          <small
-            >{names ? `` : values.length > 1 ? `Values: ` : `Value: `}{values
-              .map(
-                (val, idx) =>
-                  `${names ? `${names[idx]}: ` : ``}${
-                    typeof val === `number` ? format_num(val, tile_props?.float_fmt) : val
-                  }`,
-              )
-              .join(`, `)}</small
-          >
-        {/if}
-      {/if}
-    </PlotTooltip>
-  {/if}
+      </PlotTooltip>
+    {/if}
+  </div>
   <!-- in the empty first row left of He, clear of every tile -->
   <ChartHeaderControls
     show_controls={{ ...EXPORT_ONLY, style: `right: calc(100% / 18 + 4px)` }}

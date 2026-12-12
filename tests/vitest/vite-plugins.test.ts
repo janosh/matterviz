@@ -1,37 +1,59 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { globSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { runInThisContext } from 'node:vm'
 import { gunzipSync, gzipSync } from 'node:zlib'
-import { describe, expect, test } from 'vite-plus/test'
+import { assert, describe, expect, onTestFinished, test } from 'vite-plus/test'
 import {
   nowrap_delimiters_preprocess,
   three_compat_alias,
+  threlte_catalogue,
   vite_plugin_json_gz,
   vite_plugin_moyo_wasm_source,
 } from '../../src/vite-plugins.ts'
 
 const fixture_path = `${import.meta.dirname}/fixtures/file-viewer/all-viz-types.json.gz`
-const expected_data = JSON.parse(gunzipSync(readFileSync(fixture_path)).toString(`utf-8`))
+function compact_json(path: string) {
+  const json = gunzipSync(readFileSync(path)).toString(`utf8`)
+  return JSON.stringify(JSON.parse(json))
+}
 
-function make_plugin(command: `build` | `serve` = `serve`) {
+function gzip_fixture(content: string) {
+  const path = join(tmpdir(), `${randomUUID()}.json.gz`)
+  writeFileSync(path, gzipSync(content), { flag: `wx` })
+  onTestFinished(() => unlinkSync(path))
+  return path
+}
+
+function make_loader(command: `build` | `serve` = `serve`) {
   const plugin = vite_plugin_json_gz()
   const config_resolved = plugin.configResolved as (cfg: { command: string }) => void
-  config_resolved.call({}, { command })
-  return plugin.load as (this: { error: (msg: string) => void }, identifier: string) => unknown
+  config_resolved({ command })
+  const load = plugin.load as (
+    this: { error: (msg: string) => never },
+    id: string,
+  ) => { code: string } | null
+  return load.bind({ error: assert.fail })
+}
+
+function evaluate_rows(result: { code: string } | null): Record<string, unknown>[] {
+  assert(result)
+  expect(result.code).toMatch(/^export default /)
+  return runInThisContext(result.code.replace(/^export default /, ``))
 }
 
 describe(`vite_plugin_json_gz`, () => {
+  const json = compact_json(fixture_path)
   test(`query-aware mode resolves relative and subpath imports and delegates Vite URLs`, () => {
     const plugin = vite_plugin_json_gz({ resolve_queries: true })
-    const resolve_id = plugin.resolveId as unknown as (
-      source: string,
-      importer?: string,
-    ) => string | null
+    const resolve_id = plugin.resolveId as (source: string, importer?: string) => string | null
     const importer = join(tmpdir(), `vite.config.ts`)
     expect(resolve_id(`./data.json.gz`, importer)).toBe(join(tmpdir(), `data.json.gz`))
-    expect(resolve_id(`./data.json.gz?raw`, importer)).toBeNull()
-    expect(resolve_id(`./data.json.gz?url`, importer)).toBeNull()
     for (const source of [
+      `./data.json.gz?raw`,
+      `./data.json.gz?url`,
+      `./data.json.gz?keys=symbol&url`,
       `/src/data.json.gz`,
       `/@fs/tmp/data.json.gz`,
       `pkg/data.json.gz`,
@@ -51,57 +73,56 @@ describe(`vite_plugin_json_gz`, () => {
     )
     expect(resolve_id(`#root/data.json.gz`, importer)).toBe(join(repo_root, `data.json.gz`))
     expect(resolve_id(`#unknown/data.json.gz`, importer)).toBeNull()
+    // a `?keys=` pick keeps its query, in either mode
+    expect(resolve_id(`#lib/element/data.json.gz?keys=symbol,name`, importer)).toBe(
+      `${join(repo_root, `src/lib/element/data.json.gz`)}?keys=symbol,name`,
+    )
   })
 
-  test.each([`foo.json`, `bar.ts`, `data.gz`, `${fixture_path}?url`, `${fixture_path}?raw`])(
-    `returns null for non-matching id: %s`,
-    (identifier) => {
-      const load = make_plugin()
-      expect(load.call({ error: () => {} }, identifier)).toBeNull()
-    },
-  )
-
-  test(`dev/serve mode returns JS module matching decompressed content`, () => {
-    const load = make_plugin(`serve`)
-    const { code: result, map } = load.call({ error: () => {} }, fixture_path) as {
-      code: string
-      map: { mappings: string }
-    }
-    expect(map).toEqual({ mappings: `` }) // no inline sourcemap repeating the dataset
-    // a JSON.parse of one compact string literal, which V8 parses faster than an object literal
-    const literal = /^export default JSON\.parse\((?<str>.*)\)$/s.exec(result)?.groups?.str
-    expect(literal).toBeDefined()
-    const json_str: string = JSON.parse(literal ?? ``)
-    expect(json_str).toBe(JSON.stringify(expected_data))
+  // the rows rebuild the picked keys of each object: null stays null, an absent key stays absent
+  test.each([`serve`, `build`] as const)(`?keys= picks keys as rows in %s mode`, (command) => {
+    const path = gzip_fixture(`[{"a":1,"b":null,"c":0},{"a":[2],"c":3},{"b":4,"c":5}]`)
+    const load = make_loader(command)
+    const picked = evaluate_rows(load(`${path}?keys=b,a`))
+    expect(picked).toStrictEqual([{ b: null, a: 1 }, { a: [2] }, { b: 4 }])
+    expect(Object.keys(picked[0])).toEqual([`b`, `a`])
+    expect(() => load(`${path}?keys=a,missing,toString`)).toThrow(
+      `no object has key(s) missing,toString`,
+    )
   })
 
-  test(`build mode returns raw JSON with moduleType:'json'`, () => {
-    const load = make_plugin(`build`)
-    const result = load.call({ error: () => {} }, fixture_path) as {
-      code: string
-      moduleType: string
-    }
-    expect(result.moduleType).toBe(`json`)
-    // compact, whatever the fixture's indentation
-    expect(result.code).toBe(JSON.stringify(expected_data))
+  test(`compacts the full element table while preserving key order`, () => {
+    const path = join(import.meta.dirname, `../../src/lib/element/data.json.gz`)
+    const result = make_loader(`build`)(path)
+    expect(result?.code.match(/"atomic_mass"/g)).toHaveLength(1)
+    expect(JSON.stringify(evaluate_rows(result))).toBe(compact_json(path))
   })
 
   test.each([
-    [`missing file`, `/nonexistent/file.json.gz`],
+    `foo.json`,
+    `bar.ts`,
+    `data.gz`,
+    `x.json.gz?url`,
+    `x.json.gz?raw`,
+    `x.json.gz?raw&keys=a`,
+  ])(`returns null for non-matching id: %s`, (identifier) => {
+    expect(make_loader()(identifier)).toBeNull()
+  })
+
+  // Serve uses a compact string literal without an inline map repeating the dataset.
+  test.each([
     [
-      `invalid JSON`,
-      (() => {
-        const path = join(tmpdir(), `bad-json-${Date.now()}.json.gz`)
-        writeFileSync(path, gzipSync(`{not valid json!!!`))
-        return path
-      })(),
+      `serve`,
+      { code: `export default JSON.parse(${JSON.stringify(json)})`, map: { mappings: `` } },
     ],
-  ])(`calls this.error for %s`, (_label, path) => {
-    const load = make_plugin()
-    const errors: string[] = []
-    load.call({ error: (msg: string) => errors.push(msg) }, path)
-    expect(errors).toHaveLength(1)
-    expect(errors[0]).toContain(`Failed to decompress`)
+    [`build`, { code: json, moduleType: `json` }],
+  ] as const)(`returns compact data in %s mode`, (command, expected) => {
+    expect(make_loader(command)(fixture_path)).toStrictEqual(expected)
+  })
+
+  test.each([`missing file`, `invalid JSON`])(`calls this.error for %s`, (reason) => {
+    const path = reason === `missing file` ? `/nonexistent/file.json.gz` : gzip_fixture(`{bad`)
+    expect(() => make_loader()(path)).toThrow(`Failed to decompress ${path}`)
   })
 })
 
@@ -120,7 +141,57 @@ describe(`three_compat_alias`, () => {
 
   test(`resolves to an existing shim regardless of importing config depth`, () => {
     expect(three_compat_alias.replacement).toMatch(/src\/lib\/scene\/three-compat\.ts$/)
-    expect(readFileSync(three_compat_alias.replacement, `utf-8`)).toContain(`three`)
+    expect(readFileSync(three_compat_alias.replacement, `utf8`)).toMatch(
+      /^export \* from ['"]three\/webgpu['"]/m,
+    )
+  })
+})
+
+// Three tree-shakes only while nothing asks for its whole namespace: threlte's <T.Name>
+// catalogue is cut to the names in use, and no module imports three dynamically (a dynamic
+// import's value is the whole namespace too). Either one kept all of three in the bundle.
+describe(`threlte_catalogue`, () => {
+  const lib_dir = `${import.meta.dirname}/../../src/lib`
+  const plugin = threlte_catalogue()
+  const resolve_id = plugin.resolveId as (source: string, importer?: string) => string | null
+  const t_module = `/repo/node_modules/@threlte/core/dist/components/T/T.js`
+  const catalogue_id = resolve_id(`three`, t_module)
+
+  test.each([
+    [three_compat_alias.replacement, t_module, catalogue_id],
+    [`three`, `/repo/node_modules/@threlte/core/dist/context/fragments/scene.js`, null],
+    [`three/webgpu`, t_module, null],
+    [`three`, undefined, null],
+  ] as const)(`resolves %s imported by %s`, (source, importer, expected) => {
+    expect(resolve_id(source, importer)).toBe(expected)
+  })
+
+  test(`exports unique Three.js classes from the library and Threlte extras`, async () => {
+    assert(catalogue_id)
+    const load = plugin.load as (id: string) => string | null
+    expect(load(`/some/other/module.js`)).toBeNull()
+    const code = load(catalogue_id)
+    assert(code)
+    const match = /^export \{ (?<names>.+) \} from 'three'$/.exec(code)
+    assert(match?.groups)
+    const names = match.groups.names.split(`, `)
+    // SphereGeometry is used by MatterViz, EdgesGeometry by @threlte/extras.
+    expect(names).toEqual(expect.arrayContaining([`SphereGeometry`, `EdgesGeometry`, `Mesh`]))
+    expect(names).toEqual([...new Set(names)].toSorted())
+    const three = await import(`three/webgpu`)
+    expect(names.filter((name) => !Object.hasOwn(three, name))).toEqual([])
+    // a scan that finds no component would hand threlte an empty catalogue
+    const empty = threlte_catalogue(`${lib_dir}/element`).load as typeof load
+    expect(() => empty(catalogue_id)).toThrow(`no <T.Name>`)
+  })
+
+  test(`no library module imports three dynamically`, () => {
+    const dynamic = globSync(`**/*.{ts,svelte}`, { cwd: lib_dir }).filter((file) =>
+      /import\(\s*[`'"]three(?:\/webgpu|\/tsl)?[`'"]\s*\)/.test(
+        readFileSync(`${lib_dir}/${file}`, `utf8`),
+      ),
+    )
+    expect(dynamic).toEqual([])
   })
 })
 
@@ -130,12 +201,8 @@ describe(`vite_plugin_moyo_wasm_source`, () => {
   const glue_id = `/node_modules/@spglib/moyo-wasm/moyo_wasm.js`
   const glue_literal = `new URL('moyo_wasm_bg.wasm', import.meta.url)`
   const glue_code = `const wasm_url = ${glue_literal};\nexport default wasm_url`
-  const transform = (code: string, identifier: string) => {
-    const plugin = vite_plugin_moyo_wasm_source(`test-moyo`, `WASM_SOURCE`)
-    return (plugin.transform as (code: string, identifier: string) => unknown)(
-      code,
-      identifier,
-    )
+  const { transform } = vite_plugin_moyo_wasm_source(`test-moyo`, `WASM_SOURCE`) as {
+    transform: (code: string, identifier: string) => unknown
   }
 
   test(`replaces the glue literal with the source expression`, () => {
@@ -164,6 +231,26 @@ describe(`vite_plugin_moyo_wasm_source`, () => {
   })
 })
 
+const build_config = async (config_path: string) => {
+  const { default: config_export } = await import(/* @vite-ignore */ `../../${config_path}`)
+  return typeof config_export === `function`
+    ? config_export({ command: `build`, mode: `production` })
+    : config_export
+}
+
+test.each([
+  `vite.config.ts`,
+  `src/elements/vite.config.ts`,
+  `extensions/anywidget/vite.config.ts`,
+  `extensions/jupyterlab/vite.config.ts`,
+  `extensions/vscode/vite.config.ts`,
+])(`%s limits the production Three.js catalogue`, async (config_path) => {
+  const config = await build_config(config_path)
+  expect(config.plugins).toContainEqual(
+    expect.objectContaining({ name: threlte_catalogue().name, apply: `build` }),
+  )
+})
+
 // Site and VS Code workers are ES modules: the site so lazily imported chunks (h5wasm, ~4.8 MB)
 // stay out of the parse worker every file open loads (iife inlines them), VS Code because its
 // webview workers must be single files and h5wasm is inlined there on purpose
@@ -171,11 +258,7 @@ test.each([
   [`vite.config.ts`, true],
   [`extensions/vscode/vite.config.ts`, false],
 ])(`%s builds ES workers (code splitting: %s)`, async (config_path, splits) => {
-  const { default: config_export } = await import(`../../${config_path}`)
-  const config =
-    typeof config_export === `function`
-      ? await config_export({ command: `build`, mode: `production` })
-      : config_export
+  const config = await build_config(config_path)
   expect(config.worker?.format).toBe(`es`)
   expect(config.worker?.rolldownOptions?.output?.codeSplitting ?? true).toBe(splits)
 })

@@ -1,10 +1,24 @@
+import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
+import { createRawSnippet } from 'svelte'
 import {
   deferred_fetch_responses,
   get_resize_observer_count,
   mock_fullscreen,
+  mount_sized,
   trigger_resize_observer,
 } from './setup.ts'
 import { expect, test, vi } from 'vite-plus/test'
+
+test(`mount_sized tears down the component after the test`, async ({ onTestFinished }) => {
+  const cleanup = vi.fn()
+  const children = createRawSnippet(() => ({
+    render: () => `<span></span>`,
+    setup: () => cleanup,
+  }))
+  onTestFinished(() => expect(cleanup).toHaveBeenCalledOnce())
+  await mount_sized(ViewerNotices, { children }, { selector: `.viewer-notices` })
+  expect(cleanup).not.toHaveBeenCalled()
+})
 
 test.each([
   [0, 0],

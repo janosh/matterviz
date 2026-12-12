@@ -46,7 +46,8 @@ function runtime_imports(file: string, text = readFileSync(file, `utf8`)): strin
 
 // local file for `#lib/…` and relative specifiers, null for packages; throws on a local
 // specifier that doesn't resolve, so the walk can't silently skip part of the graph
-function resolve_local(spec: string, from_file: string): string | null {
+function resolve_local(with_query: string, from_file: string): string | null {
+  const spec = with_query.replace(/\?.*$/u, ``) // `?keys=` picks of a .json.gz
   if (!spec.startsWith(`#`) && !spec.startsWith(`.`)) return null
   if (spec.startsWith(`#`) && !spec.startsWith(`#lib/`))
     throw new Error(`${from_file}: unhandled import alias ${spec}`)
@@ -96,8 +97,33 @@ describe(`static import graph`, () => {
     },
   )
 
+  // modules that workers bundle read element/core.ts: the full table is 115 kB per worker
+  it.each([
+    `composition/format.ts`,
+    `composition/parse.ts`,
+    `structure/bonding.ts`,
+    `structure/polyhedra.ts`,
+    `structure/density.ts`,
+    `convex-hull/helpers.ts`,
+    `synthesis-planning/phases.ts`,
+    `file-viewer/parse-worker.ts`,
+  ])(`%s does not reach the full element dataset`, (entry) => {
+    const { files } = static_closure(entry)
+    expect(files).toContain(resolve(lib_dir, `element/core.ts`))
+    expect(files).not.toContain(resolve(lib_dir, `element/data.ts`))
+  })
+
+  // HDF5 files are rare: open_trajectory loads the parsers on demand, and callers telling its
+  // errors apart import them from hdf5-errors.ts
+  it(`trajectory/open.ts loads the HDF5 trajectory parsers only on demand`, () => {
+    const { files } = static_closure(`trajectory/open.ts`)
+    expect(files).toContain(resolve(lib_dir, `trajectory/parse/hdf5-errors.ts`))
+    for (const lazy of [`parse/hdf5.ts`, `runs/hdf5.ts`, `parse/vaspout-h5.ts`])
+      expect(files).not.toContain(resolve(lib_dir, `trajectory/${lazy}`))
+  })
+
   it(`sees heavy imports where they exist and skips type-only and dynamic ones`, () => {
-    expect(static_closure(`composition/format.ts`).files).toContain(
+    expect(static_closure(`element/index.ts`).files).toContain(
       resolve(lib_dir, `element/data.ts`),
     )
     expect(static_closure(`scene/pan.ts`).packages).toContain(`three/webgpu`)

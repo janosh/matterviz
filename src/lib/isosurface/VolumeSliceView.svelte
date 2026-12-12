@@ -119,7 +119,6 @@
 
 <style>
   .volume-slice-view {
-    display: grid;
     position: relative;
     width: 100%;
     height: 100%;
@@ -129,6 +128,12 @@
     --volume-slice-height: 100%;
     --volume-slice-canvas-height: 100%;
     --volume-slice-object-fit: fill;
+    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
   }
   .slice-position-control {
     position: absolute;

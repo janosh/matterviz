@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import type { Buffer } from 'node:buffer'
+import { parse_color } from 'svelte-widgets/attachments'
 import { gzipSync } from 'node:zlib'
 import {
   canvas_box,
@@ -48,19 +49,14 @@ const events_named = async (page: Page, event_name: string): Promise<EventCall[]
       () => (Reflect.get(globalThis, `event_calls`) as EventCall[] | undefined) ?? [],
     )
   ).filter(({ event }) => event === event_name)
-const set_viewer_size = async (
-  structure_div: Locator,
-  width: number,
-  height: number,
-): Promise<void> => {
-  await structure_div.evaluate(
-    (element, size) => {
-      element.style.setProperty(`--struct-width`, `${size.width}px`)
-      element.style.setProperty(`--struct-height`, `${size.height}px`)
+const set_viewer_size = (viewer: Locator, width: number, height: number) =>
+  viewer.evaluate(
+    (el, size) => {
+      el.style.setProperty(`--struct-width`, `${size.width}px`)
+      el.style.setProperty(`--struct-height`, `${size.height}px`)
     },
     { width, height },
   )
-}
 // three reports uncaptured WebGPU errors through console.error. An out-of-bounds scissor
 // drops the whole frame and nothing else on the page shows it.
 const collect_webgpu_errors = (page: Page): string[] => {
@@ -313,50 +309,28 @@ test.describe(`Structure Component Tests`, () => {
     })
 
     await test.step(`toggle has an opaque theme-aware surface`, async () => {
-      // color-mix() may serialize as oklab()/color(srgb …); rgb() omits alpha when opaque.
-      const is_opaque_css_color = (value: string): boolean => {
-        if (value === `transparent`) return false
-        if (
-          value.startsWith(`oklab(`) ||
-          value.startsWith(`oklch(`) ||
-          value.startsWith(`color(`)
-        ) {
-          const alpha_part = value.split(`/`)[1]
-          if (!alpha_part) return true
-          return Number(alpha_part.replace(`)`, ``).trim()) === 1
-        }
-        const match = /rgba?\((?<channels>[^)]+)\)/u.exec(value)
-        if (!match) return false
-        const parts = match[1].split(`,`).map((part) => Number(part.trim()))
-        return parts.length === 3 || parts[3] === 1
-      }
-      // Resolve --cell-select-hover-surface without needing a real :hover (pointer-events
-      // on .cell-select is none until the structure is hovered).
-      const hover_surface_of = (): Promise<string> =>
-        toggle.evaluate((element) => {
-          const cell = element.closest(`.cell-select`)
-          if (!(cell instanceof HTMLElement)) throw new TypeError(`missing .cell-select`)
+      // Resolve the hover token even while pointer events are disabled off-viewer.
+      let previous: string | undefined
+      for (const scheme of [`light`, `dark`]) {
+        await page.evaluate(
+          (value) => (document.documentElement.style.colorScheme = value),
+          scheme,
+        )
+        const background = () => toggle.evaluate((el) => getComputedStyle(el).backgroundColor)
+        await expect.poll(background).not.toBe(previous)
+        const resting = await background()
+        const hovered = await cell_select.evaluate((cell) => {
           const probe = document.createElement(`div`)
-          cell.append(probe)
           probe.style.backgroundColor = `var(--cell-select-hover-surface)`
-          const background = getComputedStyle(probe).backgroundColor
+          cell.append(probe)
+          const color = getComputedStyle(probe).backgroundColor
           probe.remove()
-          return background
+          return color
         })
-      const background_of = () =>
-        toggle.evaluate((element) => getComputedStyle(element).backgroundColor)
-      const backgrounds: string[] = []
-      for (const color_scheme of [`light`, `dark`] as const) {
-        await page.evaluate((scheme) => {
-          document.documentElement.style.colorScheme = scheme
-        }, color_scheme)
-        await expect.poll(background_of).not.toBe(backgrounds.at(-1))
-        const background = await background_of()
-        expect(is_opaque_css_color(background), `${color_scheme} background`).toBe(true)
-        const hover_bg = await hover_surface_of()
-        expect(is_opaque_css_color(hover_bg), `${color_scheme} hover surface`).toBe(true)
-        expect(hover_bg).not.toBe(background)
-        backgrounds.push(background)
+        for (const color of [resting, hovered])
+          expect(parse_color(color)?.[3], `${scheme} surface ${color}`).toBe(1)
+        expect(hovered).not.toBe(resting)
+        previous = resting
       }
     })
 
@@ -373,15 +347,15 @@ test.describe(`Structure Component Tests`, () => {
       await toggle.click() // the menu opens only on click
       await expect(cell_select.locator(`.dropdown`)).toBeVisible()
 
-      const get_font_size = (selector: string): Promise<number> =>
-        structure
-          .locator(selector)
+      const font_size = (locator: Locator) =>
+        locator
           .first()
-          .evaluate((element) => Number(getComputedStyle(element).fontSize.replace(`px`, ``)))
-      const legend_label_size = await get_font_size(`.atom-legend .legend-item label`)
-      const toggle_size = await get_font_size(`.cell-select .toggle-btn`)
-      const preset_size = await get_font_size(`.cell-select .preset-btn`)
-
+          .evaluate((el) => Number(getComputedStyle(el).fontSize.replace(`px`, ``)))
+      const legend_label_size = await font_size(
+        structure.locator(`.atom-legend .legend-item label`),
+      )
+      const toggle_size = await font_size(toggle)
+      const preset_size = await font_size(cell_select.locator(`.preset-btn`))
       expect(toggle_size).toBeCloseTo(legend_label_size, 1)
       expect(preset_size).toBeGreaterThanOrEqual(legend_label_size)
     })
@@ -585,76 +559,39 @@ test.describe(`Structure Component Tests`, () => {
     const controls_open_status = page.locator(`[data-testid="controls-open-status"]`)
 
     await test.step(`stays open when interacting with control inputs`, async () => {
-      const { pane_div: control_pane } = await open_structure_control_pane(page)
-      const atom_radius_label = control_pane.locator(`label`).filter({ hasText: /Radius/ })
-      const interactions: {
-        name: string
-        input: Locator
-        act: (input: Locator) => Promise<unknown>
-      }[] = [
-        {
-          // exact match to avoid matching "Image atoms"
-          name: `show atoms checkbox`,
-          input: control_pane.getByRole(`checkbox`, { name: `Atoms`, exact: true }),
-          act: (input) => input.click(),
-        },
-        {
-          // Bonds visibility is a native select in the Visibility section. Matched on the
-          // label's own span: a label's text also carries every <option>, so "has text Bonds"
-          // alone would not distinguish it.
-          name: `bonds select`,
-          input: control_pane.locator(`label:has(span:text-is("Bonds")) select`),
-          act: (input) => input.selectOption(`always`),
-        },
-        {
-          name: `lattice vectors checkbox`,
-          input: control_pane
-            .locator(`label`)
-            .filter({ hasText: `Lattice Vectors` })
-            .locator(`input[type="checkbox"]`),
-          act: (input) => input.click(),
-        },
-        {
-          name: `atom radius number`,
-          input: atom_radius_label.locator(`input[type="number"]`),
-          act: (input) => input.fill(`0.8`),
-        },
-        {
-          name: `atom radius range`,
-          input: atom_radius_label.locator(`input[type="range"]`),
-          act: (input) => input.fill(`0.6`),
-        },
-        {
-          name: `background color`,
-          input: section_body(control_pane, `Background`).locator(`input[type="color"]`),
-          act: (input) => input.fill(`#00ff00`),
-        },
-      ]
-
-      // Download buttons are left out: they may close the pane through the download itself
-      for (const { name, input, act } of interactions) {
-        await expect(input, name).toBeVisible()
+      const { pane_div: pane } = await open_structure_control_pane(page)
+      const radius = pane.locator(`label`).filter({ hasText: /Radius/ })
+      const interact = async (input: Locator, act: (input: Locator) => Promise<unknown>) => {
+        await expect(input).toBeVisible()
         await act(input)
-        await expect(controls_open_status, name).toContainText(`true`)
-        await expect(control_pane, name).toHaveClass(/pane-open/)
+        await expect(controls_open_status, input.toString()).toContainText(`true`)
+        await expect(pane, input.toString()).toHaveClass(/pane-open/)
       }
+      const click = (input: Locator) => input.click()
+      await interact(pane.getByRole(`checkbox`, { name: `Atoms`, exact: true }), click)
+      // Match the label span, since the text of the label also includes every option.
+      await interact(pane.locator(`label:has(span:text-is("Bonds")) select`), (input) =>
+        input.selectOption(`always`),
+      )
+      await interact(
+        pane.locator(`label:has-text("Lattice Vectors") input[type=checkbox]`),
+        click,
+      )
+      await interact(radius.locator(`input[type="number"]`), (input) => input.fill(`0.8`))
+      await interact(radius.locator(`input[type="range"]`), (input) => input.fill(`0.6`))
+      const color = section_body(pane, `Background`).locator(`input[type="color"]`)
+      await interact(color, (input) => input.fill(`#00ff00`))
     })
 
     await test.step(`closes on escape and outside clicks`, async () => {
       const controls_toggle_button = structure_div.locator(`button.structure-controls-toggle`)
       const canvas = structure_div.locator(`canvas`)
-      const close_actions: { name: string; close: () => Promise<unknown> }[] = [
-        // clicking the canvas counts as an outside click, so it closes the pane too
-        { name: `canvas click`, close: () => canvas.click({ position: { x: 100, y: 100 } }) },
-        { name: `toggle button`, close: () => controls_toggle_button.click() },
-        { name: `escape key`, close: () => page.keyboard.press(`Escape`) },
-        {
-          name: `outside click`,
-          close: () => page.locator(`body`).click({ position: { x: 10, y: 10 } }),
-        },
-      ]
-
-      for (const { name, close } of close_actions) {
+      for (const [name, close] of [
+        [`canvas click`, () => canvas.click({ position: { x: 100, y: 100 } })],
+        [`toggle button`, () => controls_toggle_button.click()],
+        [`escape key`, () => page.keyboard.press(`Escape`)],
+        [`outside click`, () => page.locator(`body`).click({ position: { x: 10, y: 10 } })],
+      ] as const) {
         const { pane_div } = await open_structure_control_pane(page)
         await close()
         await expect(controls_open_status, name).toContainText(`false`)
@@ -872,28 +809,32 @@ test.describe(`Export and edit controls`, () => {
 })
 
 test.describe(`Show Buttons Tests`, () => {
-  // control-buttons opacity before and after hovering the viewer (`never` renders no toggles)
-  const show_controls_cases = [
-    { mode: `never`, css_class: null, opacity: null },
-    { mode: `hover`, css_class: `hover-visible`, opacity: [`0`, `1`] },
-    { mode: `always`, css_class: `always-visible`, opacity: [`1`, `1`] },
-  ]
-  for (const { mode, css_class, opacity } of show_controls_cases) {
+  for (const mode of [`never`, `hover`, `always`]) {
     test(`show_controls=${mode} reveals buttons ${mode}`, async ({ page }) => {
       await goto_structure_test(page, `/test/structure?show_controls=${mode}`)
+      const viewer = page.locator(`#test-structure`)
+      const row = viewer.locator(`section.control-buttons`)
+      const toggle = page.locator(`.structure-info-toggle`)
       await page.mouse.move(0, 0)
-      const control_buttons = page.locator(`#test-structure section.control-buttons`)
-      const info_toggle = page.locator(`.structure-info-toggle`)
-      // positive in every mode, so a missing row fails rather than passing the `never` case
-      await expect(control_buttons).toHaveClass(
-        css_class ? new RegExp(css_class) : /^(?!.*(?:always|hover)-visible)/,
-      )
-      if (opacity) await expect(control_buttons).toHaveCSS(`opacity`, opacity[0])
-      await page.locator(`#test-structure`).hover()
-      if (opacity) {
-        await expect(control_buttons).toHaveCSS(`opacity`, opacity[1])
-        await expect(info_toggle).toBeVisible()
-      } else await expect(info_toggle).toBeHidden()
+      if (mode === `never`) {
+        await expect(row).toHaveClass(/^(?!.*(?:always|hover)-visible)/)
+        await viewer.hover()
+        await expect(toggle).toBeHidden()
+        return
+      }
+      await expect(row).toHaveClass(new RegExp(`${mode}-visible`))
+      await expect(row).toHaveCSS(`opacity`, mode === `hover` ? `0` : `1`)
+      await viewer.hover()
+      await expect(row).toHaveCSS(`opacity`, `1`)
+      await expect(toggle).toBeVisible()
+      if (mode === `hover`) {
+        await toggle.click()
+        await toggle.blur()
+        await page.mouse.move(0, 0)
+        await expect(row.locator(`.structure-info-pane`)).toHaveClass(/pane-open/)
+        await expect(row).toHaveCSS(`pointer-events`, `auto`)
+        await expect(row).toHaveCSS(`opacity`, `1`)
+      }
     })
   }
 })
@@ -1223,6 +1164,11 @@ test.describe(`Element Visibility Toggle`, () => {
         await page.mouse.move(3, 3) // move off the viewer
         await expect(toggle).toHaveCSS(`opacity`, `0`)
       }
+      await legend_item(page).locator(`input[type=color]`).focus()
+      await page.keyboard.press(`Tab`)
+      const hide = legend_item(page).locator(`button.toggle-visibility`)
+      await expect(hide).toBeFocused()
+      await expect(hide).toHaveCSS(`opacity`, `1`)
     })
 
     await test.step(`element badge tooltip sits above its badge in light theme colors`, async () => {
@@ -1235,16 +1181,8 @@ test.describe(`Element Visibility Toggle`, () => {
       // beside the badge it would cover the neighboring legend items
       await expect(tooltip).toHaveAttribute(`data-placement`, `top`)
 
-      const { background_color, text_color } = await tooltip.evaluate((element) => {
-        const style = getComputedStyle(element)
-        return {
-          background_color: style.backgroundColor,
-          text_color: style.color,
-        }
-      })
-
-      expect(background_color).not.toMatch(/rgba?\(0,\s*0,\s*0/)
-      expect(text_color).not.toMatch(/rgb\(255,\s*255,\s*255\)/)
+      await expect(tooltip).not.toHaveCSS(`background-color`, /rgba?\(0,\s*0,\s*0/)
+      await expect(tooltip).not.toHaveCSS(`color`, /rgb\(255,\s*255,\s*255\)/)
     })
   })
 

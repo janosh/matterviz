@@ -18,7 +18,7 @@ from matterviz.widgets import _headless
 
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
     from matterviz.widgets.base import MatterVizWidget
 
@@ -97,8 +97,35 @@ _MEASURE_JS = """() => {
       rect.bottom - inner.bottom,
     )
   }
-  return { content_type, width, height, clipped, overflow: Math.round(overflow) }
+  // the text a reader sees: not controls, hidden or faded-out chrome, or SVG metadata
+  const unseen =
+    "[data-export-exclude], button, input, select, textarea, option, .sr-only, " +
+    "title, desc, style, script, defs"
+  const texts = []
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const node = walker.currentNode
+    const text = node.textContent.replace(/\\s+/g, " ").trim()
+    const parent = node.parentElement
+    if (!text || !parent || parent.closest(unseen)) continue
+    const shown = { opacityProperty: true, visibilityProperty: true }
+    if (!parent.checkVisibility(shown)) continue
+    let faded = false
+    for (let el = parent; el && el !== root; el = el.parentElement)
+      faded ||= Number(getComputedStyle(el).opacity) === 0
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const box = range.getBoundingClientRect()
+    if (!faded && box.width >= 1 && box.height >= 1) texts.push(text)
+  }
+  return { content_type, width, height, clipped, overflow: Math.round(overflow), texts }
 }"""
+
+
+# Blank fraction from which a render counts as a blank frame (1.0 when nothing is
+# painted). The sparsest figure of the examples, a one-row composition bar in an
+# 800x600 box, is 0.987 blank
+BLANK_FRAME = 0.99
 
 
 @dataclasses.dataclass(frozen=True)
@@ -113,6 +140,8 @@ class RenderReport:
         clipped: Content overflows the widget root.
         overflow: How many px the figure reaches past the content box of the
             element the widget's style sits on (into or past its padding).
+        texts: The text a reader sees in the widget (labels, titles, legends), not
+            that of controls or hidden chrome.
         error: The widget's render error, or None.
     """
 
@@ -122,6 +151,7 @@ class RenderReport:
     blank_fraction: float
     clipped: bool
     overflow: int
+    texts: list[str]
     error: str | None
 
 
@@ -143,6 +173,47 @@ def render_report(widget: MatterVizWidget, timeout: float = 30.0) -> RenderRepor
         measure(),
         _headless._call_budget(timeout),
     )
+
+
+def undrawn(
+    widgets: Sequence[MatterVizWidget], timeout: float = 60.0
+) -> dict[str, RenderReport]:
+    """Reports of the widgets that drew no figure in headless Chromium (a render
+    error, nothing mounted or a blank frame), by position and class. Empty when all
+    drew.
+    """
+    reports = {
+        f"{idx}: {type(widget).__name__}": render_report(widget, timeout=timeout)
+        for idx, widget in enumerate(widgets)
+    }
+    return {
+        key: report
+        for key, report in reports.items()
+        if report.error is not None
+        or report.content_type == "empty"
+        or report.blank_fraction >= BLANK_FRAME
+    }
+
+
+@pytest.fixture
+def created_widgets() -> Iterator[list[MatterVizWidget]]:
+    """Every MatterViz widget constructed during the test, in creation order, for
+    tests of code that builds widgets without returning them (examples, readme).
+    """
+    import ipywidgets as ipw
+
+    from matterviz.widgets.base import MatterVizWidget
+
+    widgets: list[MatterVizWidget] = []
+
+    def record(widget: ipw.Widget) -> None:
+        """Keep MatterViz widgets, not the boxes and labels of widget grids."""
+        if isinstance(widget, MatterVizWidget):
+            widgets.append(widget)
+
+    ipw.Widget.on_widget_constructed(record)
+    yield widgets
+    ipw.Widget.on_widget_constructed(None)
 
 
 # random regression data

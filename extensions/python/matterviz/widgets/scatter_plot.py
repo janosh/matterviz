@@ -27,8 +27,10 @@ class ScatterPlotWidget(SeriesPlotMixin, schema.ScatterPlotWidget):
         """Initialize a scatter plot widget.
 
         Args:
-            series: Plot series dicts with ``x`` and ``y`` arrays, or a DataFrame whose
-                columns ``x``, ``y`` and ``color`` name.
+            series: Plot series dicts with finite ``x`` and ``y`` arrays, or a DataFrame
+                whose columns ``x``, ``y`` and ``color`` name. Per-point
+                ``color_values`` and ``size_values`` have the same length and may
+                hold NaN for points without one.
             x: DataFrame column of the x values.
             y: DataFrame column of the y values.
             color: DataFrame column to split into one series per value.

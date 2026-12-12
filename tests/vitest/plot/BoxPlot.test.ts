@@ -157,7 +157,7 @@ describe(`BoxPlot`, () => {
   // Strokes default to a theme CSS variable so they track light/dark themes; an explicit color
   // recolors only its own glyph. Rows give the per-color tally of the 5 lines (2 whiskers,
   // 2 caps, 1 median) and the IQR rect stroke
-  const theme_stroke = `var(--text-color, black)`
+  const theme_stroke = `var(--text-color, currentColor)`
   // oxfmt-ignore
   test.each([
     [`default`, {}, { [theme_stroke]: 5 }, theme_stroke],
@@ -348,7 +348,13 @@ describe(`BoxPlot`, () => {
     // Canvas samples: no SVG circle is ever created (not even before the svg binds), every
     // marker paints with a resolved stroke (never a var() token) and legend hover dims the
     // other series' samples like their boxes; outliers stay hoverable through the box target
-    test(`canvas samples paint resolved, dimmed and without SVG churn`, async () => {
+    test(`canvas samples paint resolved, dimmed and without SVG churn`, async ({
+      onTestFinished,
+    }) => {
+      document.body.style.setProperty(`--text-color`, `teal`)
+      onTestFinished(() => {
+        document.body.style.removeProperty(`--text-color`)
+      })
       const fills: [string, number][] = []
       const strokes: string[] = []
       const ctx = mock_canvas_context({
@@ -373,13 +379,18 @@ describe(`BoxPlot`, () => {
         { y: [...dist(600, 10, 1), 100], label: `A`, color: `#ff0000` },
         { y: dist(500, 20, 1), label: `B`, color: `#0000ff` },
       ]
-      const plot = await mount_sized_box_plot({ series, points: `strip`, show_legend: true })
+      const plot = await mount_sized_box_plot({
+        series,
+        points: `strip`,
+        show_legend: true,
+        sample_style: { stroke_width: 1 },
+      })
       observer.disconnect()
       expect(added_circles).toBe(0)
       const n_markers = 1101
       expect(vi.mocked(ctx.arc).mock.calls.length % n_markers).toBe(0)
       expect(ctx.arc).toHaveBeenCalled()
-      expect(strokes.some((stroke) => stroke.includes(`var(`))).toBe(false)
+      expect(new Set(strokes)).toEqual(new Set([`teal`]))
       // box A's hover target reaches up to its far outlier (100 tops the value axis), not
       // just its whisker box around 10
       const clip = svg_rect(query(plot, `clipPath rect`))

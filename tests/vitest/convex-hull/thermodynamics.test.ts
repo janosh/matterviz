@@ -27,6 +27,7 @@ import * as math from '#lib/math.ts'
 import { inverse_3x3, mul_3x3_vec3, solve_linear_system } from '#lib/math.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { make_rng, max_abs_error } from '../numeric-helpers.ts'
+import { limit_math_spread } from '../setup.ts'
 import { load_json, make_phase } from '../test-fixtures.ts'
 
 const make_elem = (element: string, energy = -1.0) =>
@@ -184,7 +185,7 @@ describe(`find_lowest_energy_unary_refs`, () => {
         make_phase({ Fe: 1 }, invalid_energy),
         make_phase({ Li: 1 }, invalid_energy),
         make_phase({ Fe: 1 }, -3.5),
-        make_phase({ Fe: 1 }, -4.0),
+        make_phase({ O: 0, Fe: 1 }, -4.0),
         make_phase({ O: 1 }, -2.0),
         make_phase({ O: 1 }, -2.5),
         make_phase({ Fe: 1, O: 1 }, -6.0),
@@ -477,6 +478,12 @@ describe(`compute_e_above_hull`, () => {
     expect(compute_e_above_hull(query, refs)).toBeCloseTo(expected, 10)
   })
 
+  test(`the lowest unary can occur beyond the function argument limit`, () => {
+    limit_math_spread(16)
+    const refs = Array<PhaseData>(16).fill(fe_polymorphs[1])
+    expect(compute_e_above_hull(fe_polymorphs, [...refs, fe_polymorphs[0]])).toEqual([0, 0.1])
+  })
+
   test(`binary: interpolates hull tie-line, on-hull entries ≈ 0`, () => {
     // Hull: Fe (x=0, e_form 0) — FeO (x=0.5, e_form -4.5) — O (x=1, e_form 0)
     const results = compute_e_above_hull(
@@ -562,20 +569,10 @@ describe(`compute_e_above_hull`, () => {
   test(`empty input → [] and unplaceable entries → NaN`, () => {
     expect(compute_e_above_hull([], fe_o_refs)).toEqual([])
     expect(compute_e_above_hull([], [])).toEqual([]) // nothing to place, so no hull needed
-    const no_atoms = make_phase({}, 0, { entry_id: `empty` })
-    expect(compute_e_above_hull([no_atoms], fe_o_refs)).toEqual([NaN])
-    // an explicit e_form_per_atom must not turn the zero-atom case into a throw
-    const no_atoms_with_e_form = make_phase({ Fe: 0 }, 0, {
-      entry_id: `zero`,
-      e_form_per_atom: -0.1,
-    })
-    expect(compute_e_above_hull([no_atoms_with_e_form], fe_o_refs)).toEqual([NaN])
-    expect(
-      compute_e_above_hull(
-        [no_atoms_with_e_form],
-        [...fe_o_refs, make_phase({ Li: 1 }, -2.0, { entry_id: `Li` })],
-      ),
-    ).toEqual([NaN])
+    // Neither an explicit formation energy nor a reference system with no atoms may throw.
+    const empty = [make_phase({}), make_phase({ Fe: 0 }, 0, { e_form_per_atom: -0.1 })]
+    for (const refs of [empty, fe_o_refs, [...fe_o_refs, make_elem(`Li`, -2)]])
+      expect(compute_e_above_hull(empty, refs)).toEqual([NaN, NaN])
   })
 })
 
@@ -904,8 +901,9 @@ describe(`get_convex_hull_stats`, () => {
       // a non-finite distance is unknown stability, kept out of the distance stats
       make_phase({ Li: 1, Fe: 1, P: 1, O: 1, Mn: 1 }, -8.0, { e_above_hull: Infinity }),
     ]
-    const stats = get_convex_hull_stats(entries, [`O`, `Fe`, `Li`], 3)
-    expect(stats).toMatchObject({
+    const synthetic = { ...entries[0], is_synthetic: true, e_form_per_atom: -100 }
+    const stats = get_convex_hull_stats([...entries, synthetic], [`O`, `Fe`, `Li`], 3)
+    expect(stats).toEqual({
       total: 6,
       unary: 2,
       binary: 2,
@@ -919,14 +917,16 @@ describe(`get_convex_hull_stats`, () => {
       elements: 3,
       chemical_system: `Li-Fe-O`,
       max_arity: 3,
+      // The quinary has no formation energy. Its absolute energy must not enter this range.
+      e_form_range: { min: -2, max: -0.5, avg: -1.2 },
+      hull_distance: { max: 0.3, avg: expect.closeTo(0.12, 12) },
     })
-    // the quinary has no e_form_per_atom; its raw -8.0 eV/atom must not leak into this range
-    expect(stats?.e_form_range).toEqual({ min: -2.0, max: -0.5, avg: -1.2 })
-    expect(stats?.hull_distance.max).toBe(0.3)
-    expect(stats?.hull_distance.avg).toBeCloseTo(0.6 / 5, 12)
     expect(get_convex_hull_stats([], [`Fe`], 3)).toBeNull()
-    // null e_form_range when no entry has a formation energy
-    expect(get_convex_hull_stats([entries[5]], [`Fe`], 1)?.e_form_range).toBeNull()
+    expect(get_convex_hull_stats([synthetic], [`Fe`], 1)).toBeNull()
+    expect(get_convex_hull_stats([entries[5]], [`Fe`], 1)).toMatchObject({
+      e_form_range: null,
+      hull_distance: { max: 0, avg: 0 },
+    })
   })
 
   test.each([
@@ -956,21 +956,15 @@ describe(`process_hull_for_stats`, () => {
       make_phase({ Fe: 1, O: 1 }, -2.5, { entry_id: `FeO` }), // tie-line -3.0 → 0.5 above
       make_phase({ Fe: 1, O: 3 }, -3.5, { entry_id: `FeO3`, e_form_per_atom: 1 }), // would be -1 if recomputed
     ]
-    const result = process_hull_for_stats(entries)
-    if (!result) throw new Error(`expected result`)
-    const by_id = Object.fromEntries(result.entries.map((entry) => [entry.entry_id, entry]))
-    expect(by_id.FeO.e_form_per_atom).toBeCloseTo(0.5, 10)
-    expect(by_id.FeO.e_above_hull).toBeCloseTo(0.5, 10)
-    expect(by_id.FeO3.e_form_per_atom).toBe(1)
-    expect(by_id.FeO3.e_above_hull).toBeCloseTo(1, 10)
-    expect(by_id.Fe.is_element).toBe(true)
-    expect(
-      result.entries
-        .filter((entry) => entry.is_stable)
-        .map((entry) => entry.entry_id)
-        .toSorted((id_a, id_b) => String(id_a).localeCompare(String(id_b))),
-    ).toEqual([`Fe`, `O`])
-    expect(result.phase_stats).toMatchObject({ total: 4, unary: 2, binary: 2, stable: 2 })
+    expect(process_hull_for_stats(entries)).toMatchObject({
+      entries: [
+        { entry_id: `Fe`, is_element: true, is_stable: true, e_above_hull: 0 },
+        { entry_id: `O`, is_element: true, is_stable: true, e_above_hull: 0 },
+        { entry_id: `FeO`, is_stable: false, e_form_per_atom: 0.5, e_above_hull: 0.5 },
+        { entry_id: `FeO3`, is_stable: false, e_form_per_atom: 1, e_above_hull: 1 },
+      ],
+      phase_stats: { total: 4, unary: 2, binary: 2, stable: 2 },
+    })
   })
 
   test(`exclude_from_hull entries don't shape the hull but are still scored`, () => {
@@ -980,19 +974,15 @@ describe(`process_hull_for_stats`, () => {
       make_phase({ Li: 1, Fe: 1 }, -0.5, { entry_id: `LiFe`, exclude_from_hull: true }),
       make_phase({ Li: 1, Fe: 2 }, -0.1, { entry_id: `LiFe2` }),
     ]
-    const all = process_hull_for_stats(entries)?.entries ?? []
-    const by_id = (entry_id: string) => all.find((entry) => entry.entry_id === entry_id)
     // LiFe2 (-0.1) sits on the Li-Fe tie-line (else ~0.233 above the Li-LiFe-Fe hull);
     // LiFe is scored (below hull → 0) but never counted stable
-    expect(by_id(`LiFe2`)?.e_above_hull).toBeCloseTo(0, 10)
-    expect(by_id(`LiFe`)).toMatchObject({
-      e_above_hull: expect.closeTo(0, 10),
-      is_stable: false,
-    })
+    expect(process_hull_for_stats(entries)?.entries.slice(-2)).toMatchObject([
+      { entry_id: `LiFe`, e_above_hull: 0, is_stable: false },
+      { entry_id: `LiFe2`, e_above_hull: 0, is_stable: true },
+    ])
   })
 
-  // Hull distances are keyed by entry_id, else composition + energy: same-composition
-  // polymorphs without ids must not collide in either function
+  // Anonymous polymorphs at the same composition must keep their own distances in order.
   test.each([
     {
       system: `binary`,
@@ -1016,12 +1006,10 @@ describe(`process_hull_for_stats`, () => {
   ])(
     `scores same-composition polymorphs without entry_id distinctly ($system)`,
     ({ entries }) => {
-      const result = process_hull_for_stats(entries)
-      const all = result?.entries ?? []
-      const compounds = all
-        .filter((entry) => !entry.is_element)
-        .toSorted((left, right) => (left.energy ?? 0) - (right.energy ?? 0))
-      expect(compounds.map((entry) => entry.e_above_hull)).toEqual([0, 0.5])
+      const compounds = process_hull_for_stats(entries)?.entries.filter(
+        (entry) => !entry.is_element,
+      )
+      expect(compounds?.map((entry) => entry.e_above_hull)).toEqual([0, 0.5])
       expect(compute_e_above_hull(entries, entries).slice(-2)).toEqual([0, 0.5])
     },
   )

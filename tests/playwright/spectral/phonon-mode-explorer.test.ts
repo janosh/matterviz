@@ -494,6 +494,8 @@ test.describe(`PhononModeExplorer`, () => {
     const explorer = page.locator(`#phonon-mode-explorer`)
     await explorer.locator(`.trajectory-pane .structure`).hover()
     await explorer.locator(`.trajectory-export-toggle`).click()
+    await explorer.locator(`.plot-pane`).hover({ position: { x: 10, y: 15 } })
+    await expect(explorer.locator(`.trajectory-controls`)).toHaveCSS(`pointer-events`, `auto`)
     await expect(explorer.getByLabel(`File name`).first()).toHaveValue(
       `NaCl-Gamma-X-band-mode-4-q1`,
     )

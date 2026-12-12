@@ -61,6 +61,12 @@ describe(`FullscreenButton`, () => {
     await tick()
     expect(state.fullscreen).toBe(false)
     expect(on_change.mock.calls).toEqual([[true], [false]])
+    // the button ships the page-colored backdrop itself: hosts that skip app.css (tests
+    // load none) would otherwise fullscreen every viewer onto the browser's black
+    const styles = [...document.head.querySelectorAll(`style`)].map((tag) => tag.textContent)
+    expect(styles.join(`\n`)).toMatch(
+      /:where\(:fullscreen\[style\*=['"]--fullscreen-bg['"]\]\)::backdrop\s*\{\s*background:\s*var\(--fullscreen-bg\)/,
+    )
   })
 
   test(`with a wrapper only real browser transitions are reported`, async () => {

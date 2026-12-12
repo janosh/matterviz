@@ -13,13 +13,14 @@ import {
   zero_if_negligible,
   superscript_digits,
   subscript_runs,
-  symbol_map,
   symbol_names,
   trajectory_property_config,
 } from '#lib/labels.ts'
+import { symbol_map } from '#lib/plot/core/symbols.ts'
 import { tickStep, ticks } from 'd3-array'
 import * as d3_symbols from 'd3-shape'
 import { describe, expect, test } from 'vite-plus/test'
+import { limit_math_spread } from './setup.ts'
 
 test.each([
   [`Energy (eV)`, { name: `Energy`, unit: `eV` }],
@@ -77,14 +78,13 @@ test.each([
   [[1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4], undefined,
     [`1e-6`, `2e-6`, `5e-6`, `1e-5`, `2e-5`, `5e-5`, `1e-4`]],
   [[1, 10, 100, 1000, 10_000], undefined, [`1`, `10`, `100`, `1k`, `10k`]],
+  [[1e-4, 1e-4, 1], undefined, [`1e-4`, `1e-4`, `1`]],
+  // Near-coincident log ticks need more digits than the compact scientific format.
+  [[1e-6, 1.0001e-6, 1e-3], undefined, [`0.000001`, `0.0000010001`, `0.001`]],
   // evenly spaced ticks over a wide range stay linear-formatted
   [[0, 2000, 4000, 6000], undefined, [`0`, `2k`, `4k`, `6k`]],
 ])(`format_tick_values(%j, %s) = %j`, (values, formatter, expected) => {
   expect(format_tick_values(values, formatter)).toEqual(expected)
-})
-
-test(`near-coincident log ticks keep distinct labels`, () => {
-  expect(new Set(format_tick_values([1e-6, 1.0001e-6, 1e-3])).size).toBe(3)
 })
 
 // sweep d3 tick sets straddling 1000: each label must read back within half a tick step
@@ -107,12 +107,17 @@ test.each([0.5, 1, 2, 5, 10, 25])(`tick labels near 1000 resolve a span of %s`, 
   }
 })
 
-test(`adaptive formatting handles large arrays of colliding labels`, () => {
-  const values = Array.from({ length: 150_000 }, (_, idx) => -1539 + (idx % 2))
-  const labels = format_tick_values(values)
-  expect(labels).toHaveLength(values.length)
-  expect(new Set(labels)).toEqual(new Set([`−1539`, `−1538`]))
-})
+test.each([
+  [-1539, [`−1539`, `−1538`]],
+  [1538, [`1538`, `1539`]],
+] as const)(
+  `adaptive formatting handles colliding labels beyond the argument limit near %s`,
+  (start, expected) => {
+    limit_math_spread(16)
+    const values = Array.from({ length: 18 }, (_, idx) => start + (idx % 2))
+    expect(format_tick_values(values)).toEqual(values.map((_, idx) => expected[idx % 2]))
+  },
+)
 
 test(`symbol_names lists d3's fill-then-stroke symbols once each, symbol_map resolves them`, () => {
   // `symbolX` aliases `symbolTimes`; the first export naming the object wins

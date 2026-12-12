@@ -7,7 +7,12 @@
     TileBadge,
     TileSegment,
   } from '#lib/element/index.ts'
-  import { resolve_badge, SPLIT_LAYOUTS, SPLIT_SHAPES } from '#lib/element/helpers.ts'
+  import {
+    MAX_SEGMENTS,
+    resolve_badge,
+    SPLIT_LAYOUTS,
+    SPLIT_SHAPES,
+  } from '#lib/element/helpers.ts'
   import type { Vec2 } from '#lib/math.ts'
   import { colors } from '#lib/state.svelte.ts'
   import type { Snippet } from 'svelte'
@@ -109,7 +114,6 @@
       crowded: [0, 3.5],
     },
   }
-  const MAX_SEGMENTS = Math.max(...Object.keys(SPLIT_LAYOUTS).map(Number))
 
   const category_color = $derived(colors.category[element.category] ?? `#cccccc`)
   const rendered_segments = $derived.by(() => {

@@ -3,14 +3,22 @@ import { is_plain_object } from 'svelte-widgets/utils'
 import { host } from '#lib/host.ts'
 import { DEFAULTS } from '../../src/lib/settings.ts'
 import { DATA_PROPS } from '../../extensions/anywidget/reactive.svelte.ts'
-import { flushSync } from 'svelte'
-import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
+import { type Component, flushSync } from 'svelte'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vite-plus/test'
 import { inline_workers, widget_scope } from '../../extensions/anywidget/vite.config.ts'
 import { widget_components } from '../../src/vite-plugins.ts'
 import { COMPONENTS } from '../../src/elements/components.ts'
 import { scoped_app_css } from '../../src/elements/scoped-css.ts'
 import { MockModel } from './anywidget-mock-model.ts'
-import { renderer_stub, reset_stub } from './reactive-renderer-registry.ts'
 import { library_prop_docs, PROP_DOCS_TIMEOUT } from './setup.ts'
 
 const component_name = (path: string): string => path.slice(path.lastIndexOf(`/`) + 1)
@@ -30,62 +38,49 @@ const import_pymatgen_pourbaix = vi.hoisted(() =>
     log_conc: -5,
   })),
 )
-// Swap matterviz components for a recording stub to exercise the real widget wiring
-// without mounting WebGL/SVG components or pulling the built dist bundle
-vi.mock(`matterviz`, async () => {
-  const stub_module = await import(`./reactive-renderer-stub.svelte`)
-  // the registry's components only (a widget importing any other fails the import), each its
-  // own function so a spec mounting the wrong one is caught
-  const stubs = Object.values(COMPONENTS).map((path) => [
-    component_name(path),
-    stub_module.default.bind(null),
-  ])
-  return {
-    ...Object.fromEntries(stubs),
-    volume_from_json: (raw: unknown) => raw,
-    // binary envelopes dispatch to their own decoders (real ones: anywidget-binary.test.ts)
-    volume_from_binary: (raw: unknown) => ({ binary_volume: raw }),
-    trajectory_from_binary: (value: unknown) => ({ binary_run_of: value }),
-    is_plain_object,
-    // the real one builds a run and throws on malformed payloads (covered in open.test.ts)
-    trajectory_from_json: (value: unknown) => {
-      if (value === `malformed`) throw new Error(`malformed trajectory`)
-      return { run_of: value }
+// Stub the data converters without pulling in the built dist bundle.
+vi.mock(`matterviz`, async () => ({
+  volume_from_json: (raw: unknown) => raw,
+  // binary envelopes dispatch to their own decoders (real ones: anywidget-binary.test.ts)
+  volume_from_binary: (raw: unknown) => ({ binary_volume: raw }),
+  trajectory_from_binary: (value: unknown) => ({ binary_run_of: value }),
+  is_plain_object,
+  // the real one builds a run and throws on malformed payloads (covered in open.test.ts)
+  trajectory_from_json: (value: unknown) => {
+    if (value === `malformed`) throw new Error(`malformed trajectory`)
+    return { run_of: value }
+  },
+  // like the real ones: a lone document normalizes, a {label: document} map returns null
+  normalize_band_structure: spectral_doc,
+  normalize_dos: spectral_doc,
+  // one curve per `pdos` entry, null for a document without projections
+  extract_phonon_pdos: (doc: { pdos?: string[] }, project: string) =>
+    doc.pdos ? Object.fromEntries(doc.pdos.map((key) => [key, { project }])) : null,
+  // foreign documents: the real importers are covered in the pourbaix, wulff and lobster tests
+  import_pymatgen_pourbaix,
+  chem_sys_sunburst_data: (await import(`../../src/lib/composition/chem-sys.ts`))
+    .chem_sys_sunburst_data,
+  // the real component defaults the writeback fallbacks come from
+  POURBAIX_DEFAULTS: (await import(`../../src/lib/pourbaix/compute.ts`)).POURBAIX_DEFAULTS,
+  WULFF_DEFAULTS: (await import(`../../src/lib/wulff/types.ts`)).WULFF_DEFAULTS,
+  parse_surface_energies: (json: unknown) => ({ facets: [{ of: json }], lattice: `cubic` }),
+  // every kind but COBI present, so the wiring test's seeded kind finds curves
+  parse_lobster_files: (files: unknown) => ({
+    by_kind: {
+      get: (kind: string) => (kind === `COBI` ? undefined : { cohp: { files, kind } }),
+      values: () => [{ cohp: { files } }].values(),
     },
-    // like the real ones: a lone document normalizes, a {label: document} map returns null
-    normalize_band_structure: spectral_doc,
-    normalize_dos: spectral_doc,
-    // one curve per `pdos` entry, null for a document without projections
-    extract_phonon_pdos: (doc: { pdos?: string[] }, project: string) =>
-      doc.pdos ? Object.fromEntries(doc.pdos.map((key) => [key, { project }])) : null,
-    // foreign documents: the real importers are covered in the pourbaix, wulff and lobster tests
-    import_pymatgen_pourbaix,
-    chem_sys_sunburst_data: (await import(`../../src/lib/composition/chem-sys.ts`))
-      .chem_sys_sunburst_data,
-    // the real component defaults the writeback fallbacks come from
-    POURBAIX_DEFAULTS: (await import(`../../src/lib/pourbaix/compute.ts`)).POURBAIX_DEFAULTS,
-    WULFF_DEFAULTS: (await import(`../../src/lib/wulff/types.ts`)).WULFF_DEFAULTS,
-    parse_surface_energies: (json: unknown) => ({ facets: [{ of: json }], lattice: `cubic` }),
-    // every kind but COBI present, so the wiring test's seeded kind finds curves
-    parse_lobster_files: (files: unknown) => ({
-      by_kind: {
-        get: (kind: string) => (kind === `COBI` ? undefined : { cohp: { files, kind } }),
-        values: () => [{ cohp: { files } }].values(),
-      },
-      dos: { total: { dos_of: files } },
-    }),
-  }
-})
-// The build's per-widget loaders (widget_components), resolving each widget_type's stubbed
-// registry component. Tests add loaders for their probe widget types
+    dos: { total: { dos_of: files } },
+  }),
+}))
+// Track which component actually mounted, including when renders race.
+const mounted = vi.hoisted(() => vi.fn())
 const load_component = vi.hoisted(
   (): Record<string, () => Promise<{ default: unknown }>> => ({}),
 )
-vi.mock(`virtual:matterviz-widget-components`, async () => {
-  const stubs = await vi.importMock<Record<string, unknown>>(`matterviz`)
-  for (const [widget_type, path] of Object.entries(COMPONENTS)) {
-    load_component[widget_type] = async () => ({ default: stubs[component_name(path)] })
-  }
+vi.mock(`virtual:matterviz-widget-components`, () => {
+  for (const widget_type of Object.keys(COMPONENTS))
+    load_component[widget_type] = async () => ({ default: () => mounted(widget_type) })
   return { default: load_component }
 })
 vi.mock(`svelte-widgets/worker-client`, () => ({ check_blob_workers }))
@@ -103,8 +98,6 @@ const anywidget_module = await import(`../../extensions/anywidget/anywidget.ts`)
 const { WIDGETS, WIDGET_MODEL_KEYS, WIDGET_MODEL_META, WIDGET_MODEL_TARGETS, mount_spec } =
   anywidget_module
 const standalone = await import(`../../extensions/anywidget/standalone.ts`)
-// not `import()`: its types resolve through dist/, which a lint-only CI job never builds
-const matterviz = await vi.importMock<Record<string, unknown>>(`matterviz`)
 // read now: mock call records don't survive into the tests
 const check_blob_workers_calls = [...check_blob_workers.mock.calls]
 
@@ -142,24 +135,24 @@ const as_model = (mock: MockModel) => mock as unknown as Parameters<typeof mount
 const listener_count = (model: MockModel) =>
   Object.values(model.listeners).reduce((sum, set) => sum + set.size, 0)
 
-// Mount one widget's spec into a fresh DOM target and return the stub it mounted
-const run_widget = (widget_type: string, model: MockModel) => {
-  reset_stub() // clear any prior stub so a failed mount throws instead of returning stale
-  const element = document.createElement(`div`)
-  document.body.append(element)
-  const component =
-    matterviz[component_name(COMPONENTS[widget_type as keyof typeof COMPONENTS])]
-  mount_spec(as_model(model), element, WIDGETS[widget_type], component as never)
-  flushSync() // settle the initial writeback effects (all no-ops)
-  return renderer_stub()
-}
-
-// Seed a unique sentinel for every drive dep so each prop computes to a distinct value
-const seeded_model = (widget_type: string, spec: (typeof WIDGETS)[string]): MockModel => {
-  const state: Record<string, unknown> = { widget_type }
-  for (const dep of new Set(spec.drive.flatMap((driven_prop) => driven_prop.deps)))
-    state[dep] = `seed:${dep}`
-  return new MockModel(state)
+// Observe the actual live props at Svelte's mount boundary. The schema check below verifies
+// each real component's $bindables, and anywidget-reactive exercises compiled bindings.
+const run_widget = (widget_type: string, traits: Record<string, unknown> = {}) => {
+  const model = new MockModel({ widget_type, ...traits })
+  const component = vi.fn<Component<Record<string, unknown>>>(() => ({}))
+  const target = document.createElement(`div`)
+  onTestFinished(mount_spec(as_model(model), target, WIDGETS[widget_type], component))
+  flushSync()
+  const props = component.mock.calls[0][1]
+  const push = (key: string, value: unknown) =>
+    flushSync(() => model.push_from_python(key, value))
+  const write = (key: string, value: unknown) => {
+    expect(Object.getOwnPropertyDescriptor(props, key)?.set, key).toBeTypeOf(`function`)
+    flushSync(() => {
+      props[key] = value
+    })
+  }
+  return { model, props, push, write }
 }
 
 // the Python package's PlotControlsTraits: every plot widget forwards these flat (never as `controls`)
@@ -178,15 +171,21 @@ const pick = (props: Record<string, unknown>, expected: object) =>
 // default: the widgets' real components must declare none
 // the custom elements define an accessor per prop, which shadows an HTMLElement member of that name
 test(
-  `no widget prop binds defaulted data or shadows the DOM`,
+  `widget writebacks bind real props without defaulting data or shadowing the DOM`,
   { timeout: PROP_DOCS_TIMEOUT },
   async () => {
     const library_docs = await library_prop_docs()
     // the registry shared with the custom elements: src/lib paths by widget_type
-    const docs = Object.values(COMPONENTS).map((path) => {
-      const doc = library_docs[component_name(path)]
+    const docs = Object.entries(COMPONENTS).map(([widget_type, path]) => {
+      const component = component_name(path)
+      const doc = library_docs[component]
       if (!doc) throw new Error(`No prop docs for widget component src/lib/${path}.svelte`)
-      return [component_name(path), doc] as const
+      const bindings = new Set(
+        doc.props.filter((prop) => prop.bindable).map((prop) => prop.name),
+      )
+      for (const { prop, writeback } of WIDGETS[widget_type].drive)
+        if (writeback) expect.soft(bindings, component).toContain(prop)
+      return [component, doc] as const
     })
     const defaulted = docs.flatMap(([component, { props }]) =>
       props
@@ -241,24 +240,22 @@ test(`scoped_app_css leaves only zero-specificity theme tokens outside the widge
 test.each(Object.entries(WIDGETS))(
   `%s seeds, re-drives on every dep change and gets allow_file_drop iff it has a drop zone`,
   (widget_type, spec) => {
-    const model = seeded_model(widget_type, spec)
-    const stub = run_widget(widget_type, model)
-    expect(stub.read().allow_file_drop).toBe(
-      drop_zone_widgets.has(widget_type) ? false : undefined,
-    )
+    const deps = spec.drive.flatMap((driver) => driver.deps)
+    const seeds = Object.fromEntries(deps.map((dep) => [dep, `seed:${dep}`]))
+    const { model, props, push } = run_widget(widget_type, seeds)
+    expect(props.allow_file_drop).toBe(drop_zone_widgets.has(widget_type) ? false : undefined)
     const driven_props = spec.drive.filter((driven_prop) => !driven_prop.writeback)
     // callbacks are fresh closures per compute, so only their presence can match
     const comparable = (value: unknown) => (typeof value === `function` ? Function : value)
     const expect_driven = ({ prop, compute }: (typeof driven_props)[number]) => {
       const expected = comparable(compute(as_model(model)))
-      expect(comparable(stub.read()[prop])).toEqual(expected)
+      expect(comparable(props[prop])).toEqual(expected)
     }
     for (const driven_prop of driven_props) expect_driven(driven_prop)
     // bump every dep, so a missing listener on a multi-dep derived prop is caught
     for (const driven_prop of driven_props) {
       for (const dep of driven_prop.deps) {
-        model.push_from_python(dep, `bumped:${dep}`)
-        flushSync()
+        push(dep, `bumped:${dep}`)
         expect_driven(driven_prop)
       }
     }
@@ -267,28 +264,23 @@ test.each(Object.entries(WIDGETS))(
 
 // unset, a click keeps pinning the tile (tooltip and inset plot): no on_activate reaches it
 test(`periodic_table tile clicks toggle active_elements only once Python sets a list`, () => {
-  const model = new MockModel({ widget_type: `periodic_table`, active_elements: null })
-  const stub = run_widget(`periodic_table`, model)
-  expect(stub.read().on_activate).toBeUndefined()
-  model.push_from_python(`active_elements`, [`Fe`])
-  flushSync()
+  const { props, model, push } = run_widget(`periodic_table`, { active_elements: null })
+  expect(props.on_activate).toBeUndefined()
+  push(`active_elements`, [`Fe`])
   const click = (symbol: string) => {
-    ;(stub.read().on_activate as (elem: { symbol: string }) => void)({ symbol })
+    ;(props.on_activate as (elem: { symbol: string }) => void)({ symbol })
     flushSync()
   }
   click(`O`)
   expect(model.state.active_elements).toEqual([`Fe`, `O`])
   click(`Fe`)
   expect(model.state.active_elements).toEqual([`O`])
-  expect(stub.read().active_elements).toEqual([`O`])
+  expect(props.active_elements).toEqual([`O`])
 })
 
 test(`scatter_plot point callbacks write active_point (monotonic event_id) and hovered_point`, () => {
-  const model = new MockModel({ widget_type: `scatter_plot`, series: [] })
-  const { on_point_click, on_point_hover } = run_widget(
-    `scatter_plot`,
-    model,
-  ).read() as Record<string, (data: unknown) => void>
+  const { model, props } = run_widget(`scatter_plot`, { series: [] })
+  const { on_point_click, on_point_hover } = props as Record<string, (data: unknown) => void>
   const point = { series_idx: 0, point_idx: 2, x: 1.5, y: 3.5 }
   on_point_click({ point })
   expect(model.state.active_point).toEqual({ ...point, event_id: 1 })
@@ -311,30 +303,27 @@ describe(`structure wiring`, () => {
       [{ binary_volume: { format: `matterviz-binary-v1`, kind: `volume` } }, `density`],
     ],
   ] as const)(`normalizes %s volumetric_data`, (_shape, raw, expected) => {
-    const model = new MockModel({ widget_type: `structure`, volumetric_data: raw })
-    expect(run_widget(`structure`, model).read().volumetric_data).toEqual(expected)
+    expect(run_widget(`structure`, { volumetric_data: raw }).props.volumetric_data).toEqual(
+      expected,
+    )
   })
 
   // site labels ride in scene_props (Structure has no top-level prop) and unset
   // auto_rotate/gizmo use the settings defaults so a notebook doesn't spin unlike the page
   test(`scene_props carries defaults, site labels and clears subkeys reactively`, () => {
-    const model = new MockModel({
-      widget_type: `structure`,
+    const { props, push } = run_widget(`structure`, {
       atom_radius: 0.5,
       show_site_labels: true,
     })
-    const stub = run_widget(`structure`, model)
     const { auto_rotate, gizmo } = DEFAULTS.structure
     const scene_props = { atom_radius: 0.5, show_site_labels: true, auto_rotate, gizmo }
-    expect(stub.read().scene_props).toMatchObject(scene_props)
-    expect(`show_site_labels` in stub.read()).toBe(false)
-    model.push_from_python(`atom_radius`, 1.2)
-    flushSync()
-    expect(stub.read().scene_props).toMatchObject({ atom_radius: 1.2 })
+    expect(props.scene_props).toMatchObject(scene_props)
+    expect(`show_site_labels` in props).toBe(false)
+    push(`atom_radius`, 1.2)
+    expect(props.scene_props).toMatchObject({ atom_radius: 1.2 })
     // cleared -> undefined, re-defaulted downstream by the component
-    model.push_from_python(`atom_radius`, null)
-    flushSync()
-    expect((stub.read().scene_props as { atom_radius?: number }).atom_radius).toBeUndefined()
+    push(`atom_radius`, null)
+    expect((props.scene_props as { atom_radius?: number }).atom_radius).toBeUndefined()
   })
 })
 
@@ -345,17 +334,10 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     for (const [widget_type, keys] of Object.entries(WIDGET_MODEL_KEYS)) {
       const targets = WIDGET_MODEL_TARGETS[widget_type]
       for (const key of keys) expect(targets[key], `${widget_type}.${key}`).not.toHaveLength(0)
-      expect(
-        Object.keys(targets).filter((key) => !keys.includes(key)),
-        widget_type,
-      ).toEqual([])
+      expect(new Set(Object.keys(targets)), widget_type).toEqual(new Set(keys))
     }
-    expect(WIDGET_MODEL_TARGETS.structure.atom_radius).toEqual([
-      [`scene_props`, `atom_radius`],
-    ])
-    expect(WIDGET_MODEL_TARGETS.structure.vector_scale_mode).toEqual([
-      [`scene_props`, `vector_scale_mode`],
-    ])
+    for (const key of [`atom_radius`, `vector_scale_mode`])
+      expect(WIDGET_MODEL_TARGETS.structure[key]).toEqual([[`scene_props`, key]])
     expect(WIDGET_MODEL_TARGETS.trajectory.atom_radius).toEqual([
       [`structure_props`, `scene_props`, `atom_radius`],
     ])
@@ -377,19 +359,32 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
   })
 
   // what a wrapper generator needs beyond the key types: positional data keys in order, the
-  // docstring of a class it writes whole, and defaults where null doesn't mean unset
-  test(`WIDGET_MODEL_META lists data keys, docs and defaults`, () => {
+  // docstring of a class it writes whole, defaults where null doesn't mean unset, and the
+  // outputs it makes read-only
+  test(`WIDGET_MODEL_META lists data keys, docs, defaults and outputs`, () => {
     expect(Object.keys(WIDGET_MODEL_META)).toEqual(Object.keys(WIDGET_MODEL_KEYS))
-    for (const [widget_type, { data_keys, defaults, doc }] of Object.entries(
-      WIDGET_MODEL_META,
-    )) {
+    const outputs: Record<string, string[]> = {}
+    for (const [widget_type, meta] of Object.entries(WIDGET_MODEL_META)) {
+      const { data_keys, defaults, doc } = meta
       const keys = WIDGET_MODEL_KEYS[widget_type]
       expect(data_keys.length, widget_type).toBeGreaterThan(0)
       expect(
-        [...data_keys, ...Object.keys(defaults)].filter((key) => !keys.includes(key)),
+        [...data_keys, ...Object.keys(defaults), ...meta.outputs].filter(
+          (key) => !keys.includes(key),
+        ),
       ).toEqual([])
       expect(doc ?? ``, widget_type).not.toMatch(/\s{2}|^\s|\s$/)
+      if (meta.outputs.length > 0) outputs[widget_type] = meta.outputs
     }
+    // what the component computes or the pointer is over. Not active_point (scripts set it to
+    // drive link_selection) nor a selection or setting Python also sets
+    expect(outputs).toEqual({
+      scatter_plot: [`hovered_point`],
+      eos_plot: [`fits`],
+      pourbaix_diagram: [`hover_info`],
+      cohp: [`hovered_bond`],
+      wulff_shape: [`wulff_data`],
+    })
     expect(WIDGET_MODEL_META.bands_and_dos.data_keys).toEqual([
       `band_structs`,
       `doses`,
@@ -398,52 +393,43 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     expect(WIDGET_MODEL_META.heatmap_matrix).toEqual({
       data_keys: [`x_items`, `y_items`, `values`],
       defaults: { color_bar: {} },
+      outputs: [],
     })
     expect(WIDGET_MODEL_META.scatter_plot.defaults).toEqual({ color_bar: {}, size_legend: {} })
-    expect(WIDGET_MODEL_META.structure).toEqual({ data_keys: [`structure`], defaults: {} })
+    expect(WIDGET_MODEL_META.structure).toEqual({
+      data_keys: [`structure`],
+      defaults: {},
+      outputs: [],
+    })
     expect(WIDGET_MODEL_META.eos_plot.doc).toMatch(/^Fit and plot an equation of state/)
   })
 
   test(`includes drive deps and interaction keys`, () => {
     // one spec per component of the registry shared with the custom elements
     expect(new Set(Object.keys(WIDGET_MODEL_KEYS))).toEqual(new Set(Object.keys(COMPONENTS)))
-    expect(WIDGET_MODEL_KEYS.structure).toEqual(
-      expect.arrayContaining([`atom_radius`, `selected_sites`, `show_controls`]),
-    )
+    const includes = (widget: string, keys: string) =>
+      expect(WIDGET_MODEL_KEYS[widget], widget).toEqual(
+        expect.arrayContaining(keys.split(/\s+/)),
+      )
+    includes(`structure`, `atom_radius selected_sites show_controls`)
     for (const widget of [
       `brillouin_zone`,
       `fermi_surface`,
       `wulff_shape`,
       `binned_scatter_plot`,
     ])
-      expect(WIDGET_MODEL_KEYS[widget], widget).toContain(`show_controls`)
-    expect(WIDGET_MODEL_KEYS.scatter_plot).toEqual(
-      expect.arrayContaining([
-        `active_point`,
-        `hovered_point`,
-        `selected_point`,
-        `highlighted_ids`,
-        `show_legend`,
-        `marker_renderer`,
-      ]),
+      includes(widget, `show_controls`)
+    includes(
+      `scatter_plot`,
+      `active_point hovered_point selected_point highlighted_ids show_legend marker_renderer`,
     )
-    expect(WIDGET_MODEL_KEYS.scatter_plot_3d).toContain(`show_legend`)
-    expect(WIDGET_MODEL_KEYS.binned_scatter_plot).toEqual(
-      expect.arrayContaining([`series`, `annotation`, `render_mode`, `color_bar`, `x_range`]),
+    includes(`scatter_plot_3d`, `show_legend`)
+    includes(`binned_scatter_plot`, `series annotation render_mode color_bar x_range`)
+    includes(
+      `periodic_table`,
+      `tile_plots tile_plot_config split_layout tile_props active_elements`,
     )
-    expect(WIDGET_MODEL_KEYS.periodic_table).toEqual(
-      expect.arrayContaining([
-        `tile_plots`,
-        `tile_plot_config`,
-        `split_layout`,
-        `tile_props`,
-        `active_elements`,
-      ]),
-    )
-    // computes its own series from the structures
-    expect(WIDGET_MODEL_KEYS.coordination_bar_plot).toEqual(
-      expect.arrayContaining([`structures`, `split_mode`, `mode`]),
-    )
+    includes(`coordination_bar_plot`, `structures split_mode mode`)
     expect(WIDGET_MODEL_KEYS.coordination_bar_plot).not.toContain(`series`)
     const plot_widgets = `scatter_plot scatter_plot_3d bar_plot histogram treemap band_structure
       dos rdf_plot xrd bands_and_dos sunburst spacegroup_sunburst sankey box_plot ternary_plot
@@ -455,33 +441,40 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
       )
       expect(WIDGET_MODEL_KEYS[widget_type]).not.toContain(`controls`)
     }
-    expect(WIDGET_MODEL_KEYS.treemap).toEqual(
-      expect.arrayContaining([
-        `label_fit`,
-        `label_max_font_size`,
-        `label_min_font_size`,
-        `parent_label_font_size`,
-        `zoom_root_id`,
-      ]),
+    includes(
+      `treemap`,
+      `label_fit label_max_font_size label_min_font_size parent_label_font_size zoom_root_id`,
     )
     for (const key of [`color_scale`, `color_bar`])
       expect(WIDGET_MODEL_KEYS.treemap).not.toContain(key)
+    // every cartesian plot takes a title, and its display, legend and padding where the
+    // component hands them to the plot it wraps
+    const titled = `scatter_plot bar_plot histogram box_plot binned_scatter_plot band_structure
+      dos xrd rdf_plot neb_plot eos_plot pourbaix_diagram coordination_bar_plot
+      coordination_cutoff_plot spacegroup_bar`
+    for (const widget_type of titled.split(/\s+/)) {
+      expect(WIDGET_MODEL_KEYS[widget_type], widget_type).toContain(`title`)
+      // once per widget: the shared helper's, not a second one of the widget's own
+      const title_props = WIDGETS[widget_type].drive.filter(({ prop }) => prop === `title`)
+      expect(title_props, widget_type).toHaveLength(1)
+    }
+    const presented = `band_structure dos xrd cohp rdf_plot neb_plot eos_plot
+      coordination_bar_plot coordination_cutoff_plot`
+    for (const widget_type of presented.split(/\s+/))
+      includes(widget_type, `x_axis y_axis display legend padding`)
   })
 })
 
 describe(`widget config wiring`, () => {
   test(`structure takes precedence over structure_string and data_url as source`, () => {
     const structure = { sites: [] }
-    const model = new MockModel({ widget_type: `structure`, structure_string: `POSCAR` })
-    const stub = run_widget(`structure`, model)
-    expect(stub.read().source).toEqual({ data: `POSCAR`, filename: `string` })
-    model.push_from_python(`structure`, structure)
-    flushSync()
-    expect(stub.read().source).toBeUndefined()
-    model.push_from_python(`structure`, null)
-    model.push_from_python(`data_url`, `/a.cif`)
-    flushSync()
-    expect(stub.read().source).toBe(`/a.cif`)
+    const { props, push } = run_widget(`structure`, { structure_string: `POSCAR` })
+    expect(props.source).toEqual({ data: `POSCAR`, filename: `string` })
+    push(`structure`, structure)
+    expect(props.source).toBeUndefined()
+    push(`structure`, null)
+    push(`data_url`, `/a.cif`)
+    expect(props.source).toBe(`/a.cif`)
   })
 
   // chem_sys_hierarchy sends counted systems: the bundle builds and names the tree
@@ -489,28 +482,37 @@ describe(`widget config wiring`, () => {
     `%s builds its nodes from chem_sys_counts`,
     (widget_type) => {
       const chem_sys_counts = [{ chem_sys: `Fe-O`, formula: `FeO`, count: 2 }]
-      const model = new MockModel({ widget_type, chem_sys_counts })
-      const stub = run_widget(widget_type, model)
+      const { props, push } = run_widget(widget_type, { chem_sys_counts })
       const metadata = { chem_sys: `Fe-O`, arity: 2 }
       const formulas = [{ id: `binary/Fe-O/FeO`, label: `FeO`, value: 2 }]
       const systems = [{ id: `binary/Fe-O`, label: `Fe-O`, metadata, children: formulas }]
-      expect(stub.read().data).toEqual([{ id: `binary`, label: `binary`, children: systems }])
-      model.push_from_python(`chem_sys_counts`, [{ chem_sys: `Li`, count: 3 }])
-      flushSync()
+      expect(props.data).toEqual([{ id: `binary`, label: `binary`, children: systems }])
+      push(`chem_sys_counts`, [{ chem_sys: `Li`, count: 3 }])
       const lithium = {
         id: `unary/Li`,
         label: `Li`,
         metadata: { chem_sys: `Li`, arity: 1 },
         value: 3,
       }
-      expect(stub.read().data).toEqual([{ id: `unary`, label: `unary`, children: [lithium] }])
+      expect(props.data).toEqual([{ id: `unary`, label: `unary`, children: [lithium] }])
       const nodes = [{ label: `leaf`, value: 1 }]
-      model.push_from_python(`data`, nodes)
-      model.push_from_python(`chem_sys_counts`, null)
-      flushSync()
-      expect(stub.read().data).toEqual(nodes)
+      push(`data`, nodes)
+      push(`chem_sys_counts`, null)
+      expect(props.data).toEqual(nodes)
     },
   )
+
+  // the component takes a Set of element symbols, JSON a list
+  test(`structure hidden_elements reaches the component as a Set, unset when cleared`, () => {
+    const { props, push } = run_widget(`structure`, { hidden_elements: [`Na`, `Cl`] })
+    expect(props.hidden_elements).toEqual(new Set([`Na`, `Cl`]))
+    push(`hidden_elements`, [`O`])
+    expect(props.hidden_elements).toEqual(new Set([`O`]))
+    push(`hidden_elements`, null)
+    expect(`hidden_elements` in props).toBe(false)
+    const unset = run_widget(`structure`).props
+    expect(`hidden_elements` in unset).toBe(false)
+  })
 
   // a slider streaming structures keeps one camera and selection until the atoms change
   test(`structure updates with the same species in order share a series key`, () => {
@@ -519,87 +521,73 @@ describe(`widget config wiring`, () => {
       abc: xyz,
       xyz,
     })
-    const model = new MockModel({
-      widget_type: `structure`,
+    const { props, push } = run_widget(`structure`, {
       structure: { sites: [site(`Ga`, [0, 0, 0]), site(`As`, [1, 1, 1])] },
     })
-    const stub = run_widget(`structure`, model)
-    const key = stub.read().structure_series_key
+    const key = props.structure_series_key
     expect(key).toEqual(expect.any(String))
-    model.push_from_python(`structure`, {
+    push(`structure`, {
       sites: [site(`Ga`, [0, 0, 0.5]), site(`As`, [1, 1, 1.5])],
     })
-    flushSync()
-    expect(stub.read().structure_series_key).toBe(key)
+    expect(props.structure_series_key).toBe(key)
     for (const sites of [
       [site(`As`, [0, 0, 0]), site(`Ga`, [1, 1, 1])],
       [site(`Ga`, [0, 0, 0]), site(`As`, [1, 1, 1]), site(`Si`, [2, 2, 2])],
     ]) {
-      model.push_from_python(`structure`, { sites })
-      flushSync()
-      expect(stub.read().structure_series_key).not.toBe(key)
+      push(`structure`, { sites })
+      expect(props.structure_series_key).not.toBe(key)
     }
   })
 
   // a new structure clears highlights it isn't sent with, and traitlets send no event for an
   // unchanged list, so each structure re-sends Python's highlights as a fresh array
   test(`each structure update re-sends the highlighted sites`, () => {
-    const model = new MockModel({
-      widget_type: `structure`,
+    const { props, push } = run_widget(`structure`, {
       structure: { sites: [] },
       highlighted_sites: [1],
     })
-    const stub = run_widget(`structure`, model)
-    const first = stub.read().highlighted_sites
+    const first = props.highlighted_sites
     expect(first).toEqual([1])
-    model.push_from_python(`structure`, { sites: [] })
-    flushSync()
-    const second = stub.read().highlighted_sites
+    push(`structure`, { sites: [] })
+    const second = props.highlighted_sites
     expect(second).toEqual([1])
     expect(second).not.toBe(first)
   })
 
   test(`trajectory builds a run from the JSON trait and feeds data_url to the file viewer as source`, () => {
     const payload = { frames: [{ step: 0, structure: { sites: [] } }] }
-    const model = new MockModel({
-      widget_type: `trajectory`,
+    const { props, push } = run_widget(`trajectory`, {
       trajectory: payload,
       data_url: `/a.xyz`,
     })
-    const stub = run_widget(`trajectory`, model)
-    expect(stub.read().trajectory).toEqual({ run_of: payload })
+    expect(props.trajectory).toEqual({ run_of: payload })
     const envelope = { format: `matterviz-binary-v1`, kind: `trajectory`, arrays: {} }
-    model.push_from_python(`trajectory`, envelope)
-    flushSync()
-    expect(stub.read().trajectory).toEqual({ binary_run_of: envelope })
-    expect(stub.read().source).toBe(`/a.xyz`)
-    expect(`data_url` in stub.read()).toBe(false)
-    model.push_from_python(`trajectory`, null)
-    flushSync()
-    expect(stub.read().trajectory).toBeUndefined()
+    push(`trajectory`, envelope)
+    expect(props.trajectory).toEqual({ binary_run_of: envelope })
+    expect(props.source).toBe(`/a.xyz`)
+    expect(`data_url` in props).toBe(false)
+    push(`trajectory`, null)
+    expect(props.trajectory).toBeUndefined()
     // a malformed trait fails the mount instead of rendering an empty viewer
-    const malformed = new MockModel({ widget_type: `trajectory`, trajectory: `malformed` })
-    expect(() => run_widget(`trajectory`, malformed)).toThrow(`malformed trajectory`)
+    expect(() => run_widget(`trajectory`, { trajectory: `malformed` })).toThrow(
+      `malformed trajectory`,
+    )
   })
 
   // LAMMPS atom-type names travel inside loading_options, never as a top-level prop
   test(`trajectory folds atom_type_mapping into loading_options`, () => {
     const mapping = { 1: `Si`, 2: `O` }
-    const model = new MockModel({ widget_type: `trajectory`, data_url: `/dump.lammpstrj` })
-    const stub = run_widget(`trajectory`, model)
-    expect(`loading_options` in stub.read()).toBe(false)
-    expect(`atom_type_mapping` in stub.read()).toBe(false)
-    model.push_from_python(`atom_type_mapping`, mapping)
-    flushSync()
-    expect(stub.read().loading_options).toEqual({ atom_type_mapping: mapping })
-    expect(`atom_type_mapping` in stub.read()).toBe(false)
+    const { props, push } = run_widget(`trajectory`, { data_url: `/dump.lammpstrj` })
+    expect(`loading_options` in props).toBe(false)
+    expect(`atom_type_mapping` in props).toBe(false)
+    push(`atom_type_mapping`, mapping)
+    expect(props.loading_options).toEqual({ atom_type_mapping: mapping })
+    expect(`atom_type_mapping` in props).toBe(false)
     // None or {} drops loading_options entirely, no `{ atom_type_mapping: null }` shell
     for (const cleared of [null, {}]) {
-      model.push_from_python(`atom_type_mapping`, mapping)
-      flushSync()
-      model.push_from_python(`atom_type_mapping`, cleared)
-      flushSync()
-      expect(`loading_options` in stub.read()).toBe(false)
+      push(`atom_type_mapping`, mapping)
+      push(`atom_type_mapping`, cleared)
+      expect(`loading_options` in props).toBe(false)
     }
     expect(WIDGET_MODEL_KEYS.trajectory).toContain(`atom_type_mapping`)
   })
@@ -638,17 +626,14 @@ describe(`widget config wiring`, () => {
     [`chem_pot_diagram`, `style`, `height: 360px`],
     [`bands_and_dos`, `bz_props`, { show_ibz: true }],
   ] as const)(`%s forwards %s directly`, (widget_type, prop, value) => {
-    const stub = run_widget(widget_type, new MockModel({ widget_type, [prop]: value }))
-    expect(stub.read()[prop]).toEqual(value)
+    const { props } = run_widget(widget_type, { [prop]: value })
+    expect(props[prop]).toEqual(value)
   })
 
   // Trajectory has no top-level cutaway: it reaches the embedded Structure via structure_props
   test(`trajectory forwards cutaway inside structure_props`, () => {
     const cutaway = { mode: `plane`, axis: 0, position: 0.3, thickness: 0.25 }
-    const props = run_widget(
-      `trajectory`,
-      new MockModel({ widget_type: `trajectory`, cutaway }),
-    ).read()
+    const props = run_widget(`trajectory`, { cutaway }).props
     expect(props.structure_props).toMatchObject({ cutaway })
     expect(`cutaway` in props).toBe(false)
   })
@@ -672,10 +657,7 @@ describe(`widget config wiring`, () => {
       label: `big`,
     }
     const json = { x: [0], y: [1], label: `small` }
-    const props = run_widget(
-      widget_type,
-      new MockModel({ widget_type, series: [binary, json] }),
-    ).read()
+    const props = run_widget(widget_type, { series: [binary, json] }).props
     expect(props.series).toEqual([{ label: `big`, x }, json])
   })
 
@@ -690,14 +672,12 @@ describe(`widget config wiring`, () => {
     [`histogram`, `y`, controls_traits],
     [`binned_scatter_plot`, `x`, { annotation: `MAE = 0.1` }],
   ] as const)(`%s maps the %s range trait into axis config`, (widget_type, axis, extra) => {
-    const model = new MockModel({
-      widget_type,
+    const { props } = run_widget(widget_type, {
       series: [],
       [`${axis}_axis`]: { label: `Count` },
       [`${axis}_range`]: [1, 5],
       ...extra,
     })
-    const props = run_widget(widget_type, model).read()
     expect(props[`${axis}_axis`]).toEqual({ label: `Count`, range: [1, 5] })
     expect(pick(props, extra)).toEqual(extra)
     expect(`${axis}_range` in props).toBe(false)
@@ -708,10 +688,7 @@ describe(`widget config wiring`, () => {
   test.each([`scatter_plot_3d`, `band_structure`, `dos`, `rdf_plot`, `xrd`] as const)(
     `%s forwards flat controls including the pane attribute props`,
     (widget_type) => {
-      const props = run_widget(
-        widget_type,
-        new MockModel({ widget_type, ...controls_traits }),
-      ).read()
+      const props = run_widget(widget_type, controls_traits).props
       expect(pick(props, controls_traits)).toEqual(controls_traits)
       expect(`controls` in props).toBe(false)
     },
@@ -727,7 +704,7 @@ describe(`widget config wiring`, () => {
     // mount with every spectral trait of the widget set to value
     const read_with = (value: unknown) => {
       const traits = Object.fromEntries(keys.map((key) => [key, value]))
-      return run_widget(widget_type, new MockModel({ widget_type, ...traits })).read()
+      return run_widget(widget_type, traits).props
     }
     const lone = read_with(doc)
     for (const key of keys) expect(lone[key]).toEqual({ '': { normalized: doc } })
@@ -741,10 +718,7 @@ describe(`widget config wiring`, () => {
   test.each([`dos`, `bands_and_dos`] as const)(`%s projects phonon DOS`, (widget_type) => {
     const doc = { kind: `doc`, pdos: [`Na`, `Cl`] }
     const read_doses = (traits: Record<string, unknown>) =>
-      run_widget(
-        widget_type,
-        new MockModel({ widget_type, project: `site`, ...traits }),
-      ).read().doses
+      run_widget(widget_type, { project: `site`, ...traits }).props.doses
     const [curve, total] = [{ project: `site` }, { normalized: doc }]
     expect(read_doses({ doses: doc })).toEqual({ Na: curve, Cl: curve, Total: total })
     expect(read_doses({ doses: doc, stack: true })).toEqual({ Na: curve, Cl: curve })
@@ -776,7 +750,7 @@ describe(`widget config wiring`, () => {
     `%s takes native or imported %s`,
     (widget_type, key, native, extra, imported) => {
       const read_with = (traits: Record<string, unknown>) =>
-        run_widget(widget_type, new MockModel({ widget_type, ...traits })).read()
+        run_widget(widget_type, traits).props
       const native_props = read_with({ [key]: native })
       expect(native_props[key]).toEqual(native)
       expect(extra in native_props).toBe(false)
@@ -790,32 +764,23 @@ describe(`widget config wiring`, () => {
 
   test(`cohp parses lobster_files, picks kind and shows DOSCAR's total DOS`, () => {
     const files = { 'COHPCAR.lobster': `...`, 'DOSCAR.lobster': `...` }
-    const model = new MockModel({ widget_type: `cohp`, lobster_files: files })
-    const stub = run_widget(`cohp`, model)
-    expect(stub.read().cohp).toEqual({ files })
-    expect(stub.read().doses).toEqual({ Total: { dos_of: files } })
-    model.push_from_python(`kind`, `COOP`)
-    flushSync()
-    expect(stub.read().cohp).toEqual({ files, kind: `COOP` })
-    expect(() => model.push_from_python(`kind`, `COBI`)).toThrow(`hold no COBICAR.lobster`)
+    const { props, push } = run_widget(`cohp`, { lobster_files: files })
+    expect(props.cohp).toEqual({ files })
+    expect(props.doses).toEqual({ Total: { dos_of: files } })
+    push(`kind`, `COOP`)
+    expect(props.cohp).toEqual({ files, kind: `COOP` })
+    expect(() => push(`kind`, `COBI`)).toThrow(`hold no COBICAR.lobster`)
   })
 
   test(`structure_diff turns the inner viewer's file drops off`, () => {
-    const model = new MockModel({
-      widget_type: `structure_diff`,
+    const { props } = run_widget(`structure_diff`, {
       structure_props: { style: `height: 300px` },
     })
-    const props = run_widget(`structure_diff`, model).read()
     expect(props.structure_props).toEqual({ allow_file_drop: false, style: `height: 300px` })
   })
 
   test(`bands_and_dos forwards controls into both child prop bags`, () => {
-    const model = new MockModel({
-      widget_type: `bands_and_dos`,
-      show_legend: false,
-      ...controls_traits,
-    })
-    const props = run_widget(`bands_and_dos`, model).read()
+    const { props } = run_widget(`bands_and_dos`, { show_legend: false, ...controls_traits })
     expect(props.bands_props).toEqual({ show_legend: false, ...controls_traits })
     expect(props.dos_props).toMatchObject(controls_traits)
     expect(`show_controls` in props).toBe(false)
@@ -832,6 +797,19 @@ describe(`writeback wiring`, () => {
     [`structure`, `display_mode`, `structure`, `slice`, `slice`],
     [`structure`, `slice_settings`, {}, { position: 0.25 }, { position: 0.75 }],
     [`structure`, `active_pane`, null, `flight`, `export`],
+    [`structure`, `supercell_scaling`, `1x1x1`, `2x2x2`, `3x1x1`],
+    [
+      `structure`,
+      `atom_color_config`,
+      {
+        mode: `element`,
+        color_scale: DEFAULTS.structure.atom_color_scale,
+        scale_type: DEFAULTS.structure.atom_color_scale_type,
+      },
+      { mode: `coordination` },
+      { mode: `wyckoff` },
+    ],
+    [`trajectory`, `fps`, DEFAULTS.trajectory.fps, 30, 2.5],
     [`trajectory`, `current_step_idx`, 0, 7, 3],
     [`trajectory`, `display_mode`, `auto`, `plot`, `structure`],
     [`trajectory`, `plot_type`, `time-series`, `distribution`, `distribution`],
@@ -839,6 +817,9 @@ describe(`writeback wiring`, () => {
     [`trajectory`, `active_pane`, null, `hotspots`, `flight`],
     [`trajectory`, `data_inspector_open`, false, true, true],
     [`scatter_plot`, `controls_open`, false, true, true],
+    [`eos_plot`, `controls_open`, false, true, true],
+    [`spacegroup_sunburst`, `controls_open`, false, true, true],
+    [`spacegroup_sunburst`, `zoom_root_id`, null, `cubic`, `hexagonal`],
     [`histogram`, `selected_series_idx`, 0, 2, 1],
     [`histogram`, `bins`, null, 30, [0, 1, 3]],
     [`histogram`, `normalize`, DEFAULTS.histogram.normalize, `density`, `probability`],
@@ -851,29 +832,48 @@ describe(`writeback wiring`, () => {
     [`ternary_phase_diagram`, `pinned_composition`, null, [0.2, 0.3], [0.5, 0.1]],
     [`neb_plot`, `active_path_key`, ``, `path_a`, `path_b`],
     [`neb_plot`, `active_image_idx`, 0, 3, 1],
-    [`eos_plot`, `fits`, [], [{ kind: `vinet`, rmse: 0.01 }], [{ kind: `murnaghan` }]],
+    [`neb_plot`, `coord_mode`, `arc_length`, `image_index`, `image_index`],
+    [`neb_plot`, `energy_reference`, `initial`, `absolute`, `absolute`],
+    [`neb_plot`, `show_spline`, true, false, false],
+    [`band_structure`, `units`, `THz`, `meV`, `cm^-1`],
+    [`dos`, `sigma`, 0, 0.2, 0.5],
+    [`dos`, `spin_mode`, `mirror`, `overlay`, `up_only`],
+    [`xrd`, `radiation`, `xray`, `neutron`, `electron`],
+    [
+      `heatmap_matrix`,
+      `color_scale`,
+      `interpolateViridis`,
+      `interpolateCool`,
+      `interpolateWarm`,
+    ],
+    [`heatmap_matrix`, `show_values`, false, true, `auto`],
+    [`heatmap_matrix`, `symmetric`, false, `lower`, `upper`],
+    [`heatmap_matrix`, `controls_open`, false, true, true],
+    [`composition`, `mode`, `pie`, `bar`, `bubble`],
+    [`composition`, `color_scheme`, `Vesta`, `Jmol`, `Alloy`],
+    [`convex_hull`, `show_stable`, true, false, false],
+    [`convex_hull`, `show_unstable`, true, false, false],
+    [`convex_hull`, `show_hull_faces`, true, false, false],
+    [`convex_hull`, `color_mode`, `energy`, `stability`, `stability`],
+    [`convex_hull`, `color_scale`, `interpolateViridis`, `interpolateCool`, `interpolateWarm`],
     [`phonon_mode_explorer`, `selection`, null, { mode_idx: 2 }, { mode_idx: 5 }],
     [`pourbaix_diagram`, `log_conc`, -6, -4, -2], // imported: trait, else pymatgen's, else default
   ] as const)(
     `%s %s round-trips and falls back when cleared`,
     (widget_type, key, default_value, local_value, python_value) => {
-      const model = new MockModel({ widget_type })
-      const stub = run_widget(widget_type, model)
-      expect(stub.read()[key]).toEqual(default_value)
+      const { props, model, push, write } = run_widget(widget_type)
+      expect(props[key]).toEqual(default_value)
       expect(model.save_count).toBe(0) // initial writeback effects are no-ops
       expect([local_value, python_value]).not.toContainEqual(default_value)
-      stub.write(key, local_value)
-      flushSync()
+      write(key, local_value)
       expect(model.state[key]).toEqual(local_value)
+      expect(model.save_count).toBe(1)
       // cleared from Python -> revert to default, without a writeback echo
-      const save_count = model.save_count
-      model.push_from_python(key, null)
-      flushSync()
-      expect(stub.read()[key]).toEqual(default_value)
-      model.push_from_python(key, python_value) // Python -> component, still no echo
-      flushSync()
-      expect(stub.read()[key]).toEqual(python_value)
-      expect(model.save_count).toBe(save_count)
+      push(key, null)
+      expect(props[key]).toEqual(default_value)
+      push(key, python_value) // Python -> component, still no echo
+      expect(props[key]).toEqual(python_value)
+      expect(model.save_count).toBe(1)
     },
   )
 })
@@ -894,7 +894,7 @@ describe(`imported and output writebacks`, () => {
     [
       `cohp`,
       { spin_mode: `overlay`, show_integrated: false, shift_to_fermi: true },
-      { show_average: false, controls_open: false, hovered_bond: null },
+      { show_average: false, controls_open: false },
     ],
     [
       `wulff_shape`,
@@ -907,22 +907,18 @@ describe(`imported and output writebacks`, () => {
       (spec) => spec.writeback && !spec.to_model,
     )
     expect(new Set(synced.map(({ prop }) => prop))).toEqual(new Set(Object.keys(expected)))
-    const props = run_widget(widget_type, new MockModel({ widget_type })).read()
+    const props = run_widget(widget_type).props
     expect(pick(props, expected)).toStrictEqual(expected)
   })
 
   test(`pourbaix_diagram imports entries once and writes a moved log_conc over the imported`, () => {
-    const model = new MockModel({
-      widget_type: `pourbaix_diagram`,
+    const { model, props, write } = run_widget(`pourbaix_diagram`, {
       entries: { foreign: true },
     })
-    import_pymatgen_pourbaix.mockClear()
-    const stub = run_widget(`pourbaix_diagram`, model)
     expect(import_pymatgen_pourbaix).toHaveBeenCalledOnce() // for all 5 props reading it
-    expect(stub.read().log_conc).toBe(-5)
+    expect(props.log_conc).toBe(-5)
     expect(model.save_count).toBe(0)
-    stub.write(`log_conc`, -2)
-    flushSync()
+    write(`log_conc`, -2)
     expect(model.state.log_conc).toBe(-2)
   })
 
@@ -959,22 +955,29 @@ describe(`imported and output writebacks`, () => {
       (z: number) => ({ ...geometry, vertices: [[0, 0, z]], families, ...numbers }),
       { families, absent_families: [[1, 0, 0]], ...numbers },
     ],
+    // sent as they are
+    [
+      `eos_plot`,
+      `fits`,
+      () => [{ kind: `vinet`, rmse: 0.01 }],
+      [{ kind: `vinet`, rmse: 0.01 }],
+    ],
+    [`cohp`, `hovered_bond`, () => `Fe1-O2`, `Fe1-O2`],
   ] as const)(`%s sends %s to Python as a summary`, (widget_type, key, value_at, summary) => {
-    const model = new MockModel({ widget_type })
-    const stub = run_widget(widget_type, model)
-    expect(stub.read()[key]).toBeNull()
+    const { props, model, push, write } = run_widget(widget_type)
+    expect(props[key]).toBeNull()
     expect(model.save_count).toBe(0)
-    const write = (value: unknown) => {
-      stub.write(key, value)
-      flushSync()
-    }
-    write(value_at(1))
+    write(key, value_at(1))
     expect(model.state[key]).toStrictEqual(summary)
-    const save_count = model.save_count
-    write(value_at(2))
-    expect(model.save_count).toBe(save_count)
-    write(null)
+    expect(model.save_count).toBe(1)
+    write(key, value_at(2))
+    expect(model.save_count).toBe(1)
+    write(key, null)
     expect(model.state[key]).toBeNull()
+    expect(model.save_count).toBe(2)
+    // an output is never driven: a value Python holds doesn't reach the component
+    push(key, summary)
+    expect(props[key]).toBeNull()
   })
 })
 
@@ -1044,7 +1047,6 @@ describe(`render() lifecycle`, () => {
       mount_spec(as_model(model), element, WIDGETS.throwing, component as never),
     ).toThrow(`bad trait`)
     expect(listener_count(model)).toBe(0)
-    stop_theme.mockClear()
     await expect(render(model, element)).rejects.toThrow(`bad trait`)
     delete WIDGETS.throwing
     delete load_component.throwing
@@ -1103,9 +1105,9 @@ describe(`render() lifecycle`, () => {
   // the change handler's exception reaching only the console
   test(`a malformed trait update tears the widget down and shows the error`, async () => {
     const console_error = vi.spyOn(console, `error`).mockImplementation(() => {})
+    onTestFinished(() => console_error.mockRestore())
     const model = new MockModel({ widget_type: `trajectory` })
     const element = document.createElement(`div`)
-    stop_theme.mockClear()
     await render(model, element)
     model.push_from_python(`trajectory`, `malformed`)
     expect(element.textContent).toBe(`MatterViz trajectory: malformed trajectory`)
@@ -1113,40 +1115,30 @@ describe(`render() lifecycle`, () => {
     expect(console_error).toHaveBeenCalledOnce()
   })
 
-  // the component loads asynchronously (its own chunks in the split build), so an element
-  // rendered again meanwhile must mount only the later widget
-  test(`rendering an element again while its component loads cancels the first render`, async () => {
-    const element = document.createElement(`div`)
-    const [first, second] = [`structure`, `scatter_plot`].map(
-      (widget_type) => new MockModel({ widget_type }),
-    )
-    stop_theme.mockClear()
-    const [first_cleanup, second_cleanup] = await Promise.all(
-      [first, second].map((model) => render(model, element)),
-    )
-    expect([listener_count(first), listener_count(second) > 0]).toEqual([0, true])
-    expect(stop_theme).toHaveBeenCalledOnce() // the cancelled render's theme watcher
-    first_cleanup() // a no-op: the later widget stays mounted
-    expect(listener_count(second)).toBeGreaterThan(0)
-    second_cleanup()
-    expect([listener_count(second), stop_theme.mock.calls.length]).toEqual([0, 2])
-  })
-
-  // regression: the first render's disposer, called after a second render mounted into the
-  // same element, tore down the second widget
-  test(`a stale disposer leaves a later render of the element mounted`, async () => {
-    const element = document.createElement(`div`)
-    const [first, second] = [`structure`, `scatter_plot`].map(
-      (widget_type) => new MockModel({ widget_type }),
-    )
-    const first_cleanup = await render(first, element)
-    const second_cleanup = await render(second, element)
-    expect(listener_count(first)).toBe(0) // torn down by the second render
-    first_cleanup()
-    expect(listener_count(second)).toBeGreaterThan(0)
-    second_cleanup()
-    expect(listener_count(second)).toBe(0)
-  })
+  test.each([`pending`, `mounted`])(
+    `replacing a %s widget makes its disposer inert`,
+    async (state) => {
+      const element = document.createElement(`div`)
+      const first = new MockModel({ widget_type: `structure` })
+      const second = new MockModel({ widget_type: `scatter_plot` })
+      const initial = render(first, element)
+      if (state === `mounted`) await initial
+      const [dispose_first, dispose_second] = await Promise.all([
+        initial,
+        render(second, element),
+      ])
+      expect(mounted.mock.calls).toEqual(
+        state === `mounted` ? [[`structure`], [`scatter_plot`]] : [[`scatter_plot`]],
+      )
+      expect(listener_count(first)).toBe(0)
+      expect(listener_count(second)).toBeGreaterThan(0)
+      expect(stop_theme).toHaveBeenCalledOnce()
+      dispose_first()
+      expect(listener_count(second)).toBeGreaterThan(0)
+      dispose_second()
+      expect([listener_count(second), stop_theme.mock.calls.length]).toEqual([0, 2])
+    },
+  )
 })
 
 describe(`export_svg`, () => {
@@ -1211,9 +1203,11 @@ describe(`export_svg`, () => {
     expect(markup.match(/<svg/g)).toHaveLength(2)
   })
 
-  test(`heatmap_matrix exports the matrix grid, not the open controls pane's grid section`, async () => {
+  test(`heatmap_matrix exports what its root holds, not the root's box or the controls pane`, async () => {
     const pane = sized(`div`, [150, 80], sized(`div`, [140, 70]))
+    pane.setAttribute(`data-export-exclude`, ``)
     pane.firstElementChild?.classList.add(`settings-section`, `grid`)
+    pane.firstElementChild?.append(`Color scale`)
     // one colored cell: a figure that draws nothing is refused
     const cell = sized(`div`, [300, 200])
     cell.setAttribute(`style`, `background-color: rgb(1, 2, 3)`)
@@ -1221,11 +1215,16 @@ describe(`export_svg`, () => {
     matrix.classList.add(`grid`)
     const area = sized(`div`, [300, 200], matrix)
     area.classList.add(`matrix-area`)
+    // as HeatmapMatrix marks its root: the figure spans what it holds (the tiles, and the
+    // titles and color bar happy-dom can't lay out), not the root's box
     const heatmap = sized(`div`, [320, 220], pane, area)
     heatmap.classList.add(`heatmap`)
+    heatmap.setAttribute(`data-export-backdrop`, ``)
     const { html_figure } = WIDGETS.heatmap_matrix
     const { exported } = await render_with({ html_figure }, [heatmap])
-    expect(await exported()).toContain(`viewBox="0 0 300 200"`)
+    const markup = await exported()
+    expect(markup).toContain(`viewBox="0 0 300 200"`)
+    expect(markup).not.toContain(`Color scale`)
   })
 
   // the build entry (index.ts) lazy-loads anywidget.ts so anywidget's 2 s _esm import timeout

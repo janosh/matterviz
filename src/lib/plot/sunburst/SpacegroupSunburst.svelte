@@ -14,6 +14,8 @@
     data = [],
     structures,
     label_text = `label+value`,
+    controls_open = $bindable(false),
+    zoom_root_id = $bindable(null),
     ...rest
   }: Omit<ComponentProps<typeof Sunburst>, `data`> & {
     // Space groups to count, as numbers (1-230), Hermann-Mauguin symbols or numeric strings,
@@ -36,7 +38,7 @@
 
 <!-- one positioned root: the notice floats over the chart instead of pushing it down -->
 <div style="position: relative; height: 100%" aria-busy={spacegroups.computing}>
-  <Sunburst {...rest} data={nodes} {label_text} />
+  <Sunburst {...rest} data={nodes} {label_text} bind:controls_open bind:zoom_root_id />
   <ViewerNotices>
     <StatusMessage bind:message={error_msg} type="error" dismissible />
   </ViewerNotices>

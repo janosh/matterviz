@@ -1,9 +1,9 @@
 // Bonding algorithms for structure visualization
 import { value_key } from 'svelte-widgets/utils'
 import { display_idx } from '#lib/labels.ts'
-import { element_by_symbol } from '../element/data.ts'
+import { type ElementCore, element_core } from '../element/core.ts'
 import { element_from_atomic_number, is_elem_symbol } from '../element/helpers.ts'
-import type { ChemicalElement, ElementSymbol } from '#lib/element/index.ts'
+import type { ElementSymbol } from '#lib/element/types.ts'
 import type { Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import type {
@@ -45,12 +45,12 @@ import {
 // metallic radius (Sn, Pb, Bi, Ac, ...) keep the covalent one. Every other pair uses
 // covalent radii.
 const expected_bond_length = (
-  elem_a: ChemicalElement | undefined,
-  elem_b: ChemicalElement | undefined,
+  elem_a: ElementCore | undefined,
+  elem_b: ElementCore | undefined,
 ): number | null => {
   if (!elem_a || !elem_b) return null
   const metallic = elem_a.metal === true && elem_b.metal === true
-  const radius_of = (elem: ChemicalElement) =>
+  const radius_of = (elem: ElementCore) =>
     (metallic ? elem.metallic_radius : undefined) ?? elem.covalent_radius
   const [r_a, r_b] = [radius_of(elem_a), radius_of(elem_b)]
   return r_a === null || r_b === null ? null : r_a + r_b
@@ -75,10 +75,10 @@ export function intern_site_elements(
 ): {
   symbols: string[]
   site_elem_ids: Int32Array
-  elem_data: (ChemicalElement | undefined)[]
+  elem_data: (ElementCore | undefined)[]
 } {
   const symbols: string[] = []
-  const elem_data: (ChemicalElement | undefined)[] = []
+  const elem_data: (ElementCore | undefined)[] = []
   const elem_id_of = new Map<string, number>()
   const site_elem_ids = new Int32Array(sites.length)
   for (let idx = 0; idx < sites.length; idx++) {
@@ -96,7 +96,7 @@ export function intern_site_elements(
       elem_id = symbols.length
       elem_id_of.set(symbol, elem_id)
       symbols.push(symbol)
-      elem_data.push(element_by_symbol.get(symbol as ElementSymbol))
+      elem_data.push(element_core.get(symbol as ElementSymbol))
     }
     site_elem_ids[idx] = elem_id
   }
@@ -113,7 +113,7 @@ export function intern_site_elements(
 const HEAVY_ALKALINE_EARTHS = new Set([`Ca`, `Sr`, `Ba`, `Ra`])
 
 export const is_spectator_center = (element: string): boolean =>
-  element_by_symbol.get(element as ElementSymbol)?.category === `alkali metal` ||
+  element_core.get(element as ElementSymbol)?.category === `alkali metal` ||
   HEAVY_ALKALINE_EARTHS.has(element)
 
 // True if the composition contains a framework cation: a non-spectator element
@@ -127,12 +127,12 @@ export function has_framework_potential(elements: Iterable<string>): boolean {
   const els = [...new Set(elements)] // dedupe so callers can pass per-site element lists
   let max_en = -Infinity
   for (const element of els) {
-    const energy = element_by_symbol.get(element as ElementSymbol)?.electronegativity
+    const energy = element_core.get(element as ElementSymbol)?.electronegativity
     if (energy != null && energy > max_en) max_en = energy
   }
   return els.some((element) => {
     if (is_spectator_center(element)) return false
-    const energy = element_by_symbol.get(element as ElementSymbol)?.electronegativity
+    const energy = element_core.get(element as ElementSymbol)?.electronegativity
     return energy != null && energy < max_en
   })
 }

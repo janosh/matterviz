@@ -1,7 +1,7 @@
 import { format_num } from 'svelte-widgets/format'
 import type { ElementSymbol } from '#lib/element/index.ts'
 import type { CompositionType } from '#lib/composition/index.ts'
-import { element_by_symbol } from '#lib/element/data.ts'
+import { element_core } from '#lib/element/core.ts'
 import { is_elem_symbol } from '#lib/element/helpers.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import { get_element_counts } from '#lib/structure/density.ts'
@@ -103,7 +103,7 @@ export const get_alphabetical_formula = (
 // Infinity for the ones with no value anywhere puts them last, as pymatgen does, rather than
 // leading every formula they appear in.
 const electronegativity = (symbol: ElementSymbol): number => {
-  const element = element_by_symbol.get(symbol)
+  const element = element_core.get(symbol)
   return element?.electronegativity ?? element?.electronegativity_pauling ?? Infinity
 }
 

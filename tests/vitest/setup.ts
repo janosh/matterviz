@@ -786,6 +786,20 @@ export async function with_measured_text<T>(
   }
 }
 
+// Tests managing their own lifetime (e.g. benchmark iterations) take the instance via on_mount.
+export const mount_in_test = <Props extends object>(
+  component: Component<Props>,
+  props: Props,
+  on_mount?: (instance: ReturnType<typeof mount>) => void,
+): HTMLElement => {
+  const target = document.createElement(`div`)
+  document.body.append(target)
+  const instance = mount(component, { target, props })
+  if (on_mount) on_mount(instance)
+  else onTestFinished(() => unmount(instance).finally(() => target.remove()))
+  return target
+}
+
 // Mount a component into a fresh container, find its root via `selector`, and
 // resize it so width/height-dependent rendering (SVG plots, canvases) kicks in.
 // oxlint-disable-next-line typescript-eslint/no-explicit-any
@@ -800,17 +814,10 @@ export async function mount_sized<Comp extends Component<any>>(
   },
 ): Promise<HTMLElement> {
   const { selector, width = 400, height = 300 } = options
-  const target = document.createElement(`div`)
-  document.body.append(target)
   const style = (props as { style?: string }).style ?? ``
   // Object.assign (not spread) keeps bind_props accessors intact
-  const mounted = mount(component, {
-    target,
-    props: Object.assign(props, {
-      style: `width: ${width}px; height: ${height}px; ${style}`,
-    }),
-  })
-  options.on_mount?.(mounted)
+  Object.assign(props, { style: `width: ${width}px; height: ${height}px; ${style}` })
+  const target = mount_in_test(component, props, options.on_mount)
   const root = query(target, selector)
   await resize_element(root, width, height)
   return root
@@ -822,19 +829,6 @@ const unit_grid_steps = Array.from({ length: 21 }, (_, idx) => idx / 20)
 export const dense_unit_grid = unit_grid_steps.flatMap((x_pos) =>
   unit_grid_steps.map((y_pos) => ({ x: x_pos, y: y_pos })),
 )
-
-// Mount a component into a fresh container for one test, unmounted and removed once the test
-// finishes. Returns the container to query.
-export const mount_in_test = <Props extends object>(
-  component: Component<Props>,
-  props: Props,
-): HTMLElement => {
-  const target = document.createElement(`div`)
-  document.body.append(target)
-  const instance = mount(component, { target, props })
-  onTestFinished(() => unmount(instance).finally(() => target.remove()))
-  return target
-}
 
 // Drop event carrying files, for the file-drop handlers of Structure, Trajectory,
 // FermiSurface, XrdPlot and the phase diagrams. `dataTransfer` must go on via
@@ -882,7 +876,8 @@ export function expect_worker_safe_import_graph(
   const repo_root = resolve(import.meta.dirname, `../..`)
   const entry_files = entry_paths.map((entry_path) => resolve(repo_root, entry_path))
   // Imports name their files (`#lib/scene/geometry.svelte.ts`), so resolution is a path join
-  const resolve_specifier = (specifier: string, from_file: string): string | null => {
+  const resolve_specifier = (with_query: string, from_file: string): string | null => {
+    const specifier = with_query.replace(/\?.*$/, ``) // `?keys=` picks of a .json.gz
     if (specifier === `#lib`) return resolve(repo_root, `src/lib/index.ts`)
     if (specifier.startsWith(`#lib/`)) return resolve(repo_root, `src/lib`, specifier.slice(5))
     return specifier.startsWith(`.`) ? resolve(dirname(from_file), specifier) : null

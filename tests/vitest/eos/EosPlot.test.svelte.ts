@@ -1,8 +1,8 @@
 import EosPlot from '#lib/eos/EosPlot.svelte'
 import type { EosFit } from '#lib/eos/index.ts'
-import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
-import { afterEach, describe, expect, test } from 'vite-plus/test'
-import { bind_props, mount_sized } from '../setup.ts'
+import { flushSync, tick } from 'svelte'
+import { describe, expect, test } from 'vite-plus/test'
+import { bind_props, fire, mount_in_test, mount_sized, query } from '../setup.ts'
 
 // Cu-like 9-point scan, see fit.test.ts
 const volumes = [10.384, 10.738, 11.092, 11.446, 11.8, 12.154, 12.508, 12.862, 13.216]
@@ -12,29 +12,30 @@ const energies = [
 ]
 
 describe(`EosPlot`, () => {
-  let component: ReturnType<typeof mount> | undefined
-  afterEach(async () => {
-    if (component) await unmount(component)
-    document.body.replaceChildren()
-  })
-
   const render = async (props: Record<string, unknown>) => {
     const bound: { fits: EosFit[] } = { fits: [] }
-    component = mount(EosPlot, {
-      target: document.body,
-      props: bind_props({ volumes, energies, ...props }, bound),
-    })
+    const target = mount_in_test(EosPlot, bind_props({ volumes, energies, ...props }, bound))
     flushSync()
     await tick()
     const text = (selector: string) =>
-      document.querySelector(selector)?.textContent?.replaceAll(/\s+/g, ` `).trim()
+      target.querySelector(selector)?.textContent?.replaceAll(/\s+/g, ` `).trim()
     return {
+      target,
       fits: bound.fits,
       legend: text(`.legend`),
       error: text(`.status-message`),
-      n_markers: document.querySelectorAll(`path.marker`).length,
+      n_markers: target.querySelectorAll(`path.marker`).length,
     }
   }
+
+  test(`reports controls opened in the nested plot`, async () => {
+    const state = { controls_open: false }
+    const plot = await mount_sized(EosPlot, bind_props({ volumes, energies }, state), {
+      selector: `.scatter`,
+    })
+    await fire(query(plot, `.control-pane-toggle`))
+    expect(state.controls_open).toBe(true)
+  })
 
   // kinds is deduped and fitted in order; a lone data series needs no legend
   test.each([
@@ -75,14 +76,8 @@ describe(`EosPlot`, () => {
     [`data point`, 0, {}, [`E(V) data`, `V: 10.4 Å³`], [`B0`, `RMSE`]],
   ])(`tooltip on %s`, async (_desc, series_idx, props, includes, excludes) => {
     const tooltip_point = { x: 0, y: 0, series_idx, point_idx: 0 }
-    const root = await mount_sized(
-      EosPlot,
-      // hovered/tooltip_point pass through to ScatterPlot but aren't EosPlot's public props
-      { volumes, energies, hovered: true, tooltip_point, ...props } as ComponentProps<
-        typeof EosPlot
-      >,
-      { selector: `.scatter`, on_mount: (mounted) => (component = mounted) },
-    )
+    const inputs = { volumes, energies, hovered: true, tooltip_point, ...props }
+    const root = await mount_sized(EosPlot, inputs, { selector: `.scatter` })
     const text = root.querySelector(`.plot-tooltip`)?.textContent?.replaceAll(/\s+/g, ` `)
     for (const expected of includes) expect(text).toContain(expected)
     for (const unexpected of excludes) expect(text).not.toContain(unexpected)
@@ -99,12 +94,10 @@ describe(`EosPlot`, () => {
     expect(result.error).toMatch(message)
     expect(result.n_markers).toBe(n_markers)
     // one root (a sibling error took its own cell in grid parents) with the error floating on top
-    expect(document.body.childElementCount).toBe(1)
-    expect(document.querySelector(`.viewer-notices .status-message`)).not.toBeNull()
+    expect(result.target.childElementCount).toBe(1)
+    expect(result.target.querySelector(`.viewer-notices .status-message`)).not.toBeNull()
     // error_msg is a writable $derived: dismissing overrides it until the inputs change
-    document.querySelector<HTMLButtonElement>(`.status-message button`)?.click()
-    flushSync()
-    await tick()
-    expect(document.querySelector(`.status-message`)).toBeNull()
+    await fire(query(result.target, `.status-message button`))
+    expect(result.target.querySelector(`.status-message`)).toBeNull()
   })
 })

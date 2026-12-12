@@ -95,10 +95,7 @@ Benchmarks (Node 26, Apple arm64, decode = `JSON.parse` of the trait text + the 
 Two large WASM dependencies are kept out of the inlined bundle (10.4 MB -> 3.4 MB),
 configured in `vite.config.ts`:
 
-- **h5wasm** (~5 MB HDF5 reader for client-side `.h5` trajectory parsing) is aliased
-  to a stub (`h5wasm-stub.ts`). Hosts that drive this widget (e.g. the `matterviz` Python package) parse
-  trajectories on the Python side and pass structured data, so the in-browser HDF5
-  path is never hit; it throws a clear error if it ever is.
+- **h5wasm** (~5 MB HDF5 reader for client-side `.h5` trajectory parsing) is aliased to a stub (`hdf5-stub.ts`), as are the HDF5 trajectory parsers. Hosts that drive this widget (e.g. the `matterviz` Python package) parse trajectories on the Python side and pass structured data, so the in-browser HDF5 path is never hit; it throws a clear error if it ever is.
 - **moyo** (~1.9 MB spglib symmetry WASM, inlined twice) is loaded from jsDelivr on demand by a small build plugin, only when spacegroup/symmetry analysis runs. Without network access, symmetry analysis fails; rendering never needs it.
 
 The publish workflow's size gate fails if either WASM creeps back in.
@@ -114,7 +111,7 @@ The bundle has no URL of its own to load worker files from (anywidget imports it
   `render({ model, el })` with an anywidget-compatible model exposing
   `get(key)` for the widget's `widget_type` and props.
 - `build/widget-model-keys.json` (the exported `WIDGET_MODEL_KEYS`) lists, per `widget_type`, every model key the bundle reads or writes, so wrappers can test their traits against it without a browser. A model must carry `_synced_keys`, the list of its synced trait names (the anywidget model can't enumerate them): `render()` throws when it's missing, and names any key the widget doesn't read besides `widget_type`, i.e. when wrapper and bundle versions differ.
-- `build/widget-model-schema.json` describes each widget as `{"doc"?, "data_keys", "keys"}`: `data_keys` are the keys holding its primary data in positional order, and `keys` gives each model key the JSON kinds the bundle accepts, `{"type": [...], "enum"?, "enum_keys"?, "minimum"?, "default"?}` (`type` from `string number integer boolean object array null`, `enum` the allowed strings when all are literals, e.g. `cell_type`), so wrappers can generate or test their traits from it. The `matterviz` Python package generates its widget classes from this file. The build reads them with the TypeScript compiler from `dist/`'s component prop types, following each `DrivenProp`'s `targets`: the prop path a key reaches unchanged (`x_range` -> `x_axis.range`), or the kinds a transforming prop (`series`, `trajectory`, ...) or interaction callback declares. A key without a target fails the build, so every key is described. `null` appears only where the prop takes it: a `None` trait reaches every other prop as unset.
+- `build/widget-model-schema.json` describes each widget as `{"doc"?, "data_keys", "keys"}`: `data_keys` are the keys holding its primary data in positional order, and `keys` gives each model key the JSON kinds the bundle accepts, `{"type": [...], "enum"?, "enum_keys"?, "minimum"?, "default"?, "output"?}` (`type` from `string number integer boolean object array null`, `enum` the allowed strings when all are literals, e.g. `cell_type`, `output: true` for a key only the bundle writes, e.g. `wulff_data` or a scatter plot's `hovered_point`, which a wrapper should make read-only), so wrappers can generate or test their traits from it. The `matterviz` Python package generates its widget classes from this file. The build reads them with the TypeScript compiler from `dist/`'s component prop types, following each `DrivenProp`'s `targets`: the prop path a key reaches unchanged (`x_range` -> `x_axis.range`), or the kinds a transforming prop (`series`, `trajectory`, ...) or interaction callback declares. A key without a target fails the build, so every key is described. `null` appears only where the prop takes it: a `None` trait reaches every other prop as unset.
 
 ## Build
 

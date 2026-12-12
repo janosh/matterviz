@@ -15,13 +15,15 @@ import pytest
 from PIL import Image
 
 import matterviz as mv
+from matterviz.widgets import base
 from matterviz.widgets.bar_plot import BarPlotWidget
 from matterviz.widgets.chem_pot_diagram import ChemPotDiagramWidget
 from matterviz.widgets.convex_hull import ConvexHullWidget
+from matterviz.widgets.sankey import SankeyWidget
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
 from matterviz.widgets.structure import StructureWidget
 from matterviz.widgets.trajectory import TrajectoryWidget
-from tests.conftest import RenderReport, cubic_structure, render_report
+from tests.conftest import RenderReport, cubic_structure, render_report, undrawn
 from tests.widgets.conftest import SI_STRUCT
 
 
@@ -277,9 +279,22 @@ def test_headless_render_content(
     """A headless render has the expected content kind, root size and paint."""
     report = render_report(make_widget(), timeout=25)
     assert report.blank_fraction < max_blank
-    assert dataclasses.replace(report, blank_fraction=0) == RenderReport(
-        content_type, *size, blank_fraction=0, clipped=False, overflow=0, error=None
+    measured = dataclasses.replace(report, blank_fraction=0, texts=[])
+    assert measured == RenderReport(
+        content_type, *size, 0, clipped=False, overflow=0, texts=[], error=None
     )
+
+
+def test_undrawn_reports_errors_and_blank_frames() -> None:
+    """A painted figure passes undrawn, a render error and a blank frame don't."""
+    # the base class has no widget_type to mount, a Sankey without data draws nothing
+    scatter = ScatterPlotWidget(series=_SCATTER_SERIES)
+    failed = undrawn([scatter, base.MatterVizWidget(), SankeyWidget()], timeout=25)
+    assert list(failed) == ["1: MatterVizWidget", "2: SankeyWidget"]
+    assert "missing widget_type" in (failed["1: MatterVizWidget"].error or "")
+    blank = failed["2: SankeyWidget"]
+    assert (blank.error, blank.content_type) == (None, "svg")
+    assert blank.blank_fraction > 0.99
 
 
 @pytest.mark.parametrize(

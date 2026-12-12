@@ -123,6 +123,8 @@ export interface SunburstLayoutOptions {
   expanded_parents?: ReadonlySet<string | number>
   // Label for bucketed arcs, default 'Other'. A function is called per bucket (e.g. '312
   // smaller jobs') for display only: id and `label_short` stay 'Other' so ids stay stable.
+  // Beside a child whose id already ends in the bucket's segment, the bucket's is numbered
+  // ('Other~2').
   other_label?: string | ((bucket: OtherBucketInfo) => string)
 }
 
@@ -297,7 +299,8 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
   // 'Other' bucketing (after sorting, before partition): the folded children become one
   // trailing bucket node holding their merged descendants and shared pattern. Decided once
   // here and read back in flatten, since `max_children` ranks siblings against each other.
-  const buckets = new Map<Node, number>() // synthetic bucket node -> siblings folded
+  // synthetic bucket node -> siblings folded and the bucket's id segment
+  const buckets = new Map<Node, { count: number; segment: string }>()
   if (min_fraction > 0 || has_cap) {
     // Rewriting `node.children` inside `each` is safe: d3's generator reads children only
     // after yielding a node, so the queue picks up the new array (incl. the bucket's merged
@@ -343,19 +346,26 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
         if (in_zoom_subtree.has(node)) in_zoom_subtree.add(member)
       })
       if (sort !== `none`) bucket.sort(by_value)
+      // Ids are lookup keys that must hold still while data moves: only literal labels enter.
+      // A child of this parent may carry the same segment (a real category called "Other"),
+      // and the bucket then takes a numbered one so each id means one node. Folded children
+      // count too: which of them a threshold keeps changes with the zoom, and the bucket's
+      // id must not.
+      const base_segment = typeof other_label === `function` ? OTHER_ID_SEGMENT : other_label
+      const taken = new Set(
+        kids.flatMap((kid, idx) =>
+          kid.data.id == null ? [kid.data.label ?? `${input_idx.get(kid) ?? idx}`] : [],
+        ),
+      )
+      let segment = base_segment
+      for (let suffix = 2; taken.has(segment); suffix++) segment = `${base_segment}~${suffix}`
       // Resolve synthetic node ids (a caller may zoom to/expand `Other/gpu`) after the sort
       // fixes index segments and before `each` reaches them, so they behave like real nodes
       const parent_id = node_ids.get(node)
-      if (parent_id !== undefined) {
-        resolve_ids(
-          bucket,
-          parent_id,
-          typeof other_label === `function` ? OTHER_ID_SEGMENT : other_label,
-        )
-      }
+      if (parent_id !== undefined) resolve_ids(bucket, parent_id, segment)
       // Kept children stay in caller order; only the folded run moves to the end
       node.children = [...kids.filter((kid) => !is_small(kid)), bucket]
-      buckets.set(bucket, smalls.length)
+      buckets.set(bucket, { count: smalls.length, segment })
     })
   }
 
@@ -431,16 +441,16 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
     const explicit = node.data.color
     const { base, color } = resolve_color(depth, explicit, parent_base)
 
-    const other_count = buckets.get(node)
+    const bucket = buckets.get(node)
+    const other_count = bucket?.count
     let { label, label_short } = node.data
     let segment = label ?? `${child_idx}`
-    if (other_count) {
+    if (bucket) {
       const callable = typeof other_label === `function`
       label = callable
-        ? other_label({ count: other_count, value, depth, parent_label: parent?.label })
+        ? other_label({ count: bucket.count, value, depth, parent_label: parent?.label })
         : other_label
-      // Ids are lookup keys that must hold still while data moves: only literal labels enter
-      segment = callable ? OTHER_ID_SEGMENT : label
+      segment = bucket.segment
       // Generated names rarely fit thin rings, hence the compact form
       label_short = callable ? OTHER_ID_SEGMENT : undefined
     }

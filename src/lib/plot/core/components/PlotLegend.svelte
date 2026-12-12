@@ -1,7 +1,7 @@
 <script lang="ts">
   import { add_alpha } from '#lib/colors/index.ts'
   import { color_interpolator } from '#lib/plot/core/scales.ts'
-  import { symbol_map } from '#lib/labels.ts'
+  import { symbol_map } from '#lib/plot/core/symbols.ts'
   import type { LegendItem, Orientation } from '#lib/plot/core/types.ts'
   import { fill_gradient_def } from '#lib/plot/core/components/FillArea.svelte'
   import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'

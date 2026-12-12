@@ -411,6 +411,12 @@
     width: 100%;
     height: 220px;
     font-size: 11px;
+    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
     &:has(> .no-data) {
       height: auto;
     }

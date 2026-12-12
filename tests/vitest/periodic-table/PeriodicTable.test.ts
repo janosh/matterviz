@@ -402,7 +402,7 @@ describe(`PeriodicTable`, () => {
     expect(helium.style.backgroundColor).toBe(`#ccc`)
     helium.dispatchEvent(mouseenter)
     await tick()
-    expect(doc_query(`.periodic-table > .plot-tooltip`).textContent).toContain(`N/A`)
+    expect(doc_query(`.periodic-table .plot-tooltip`).textContent).toContain(`N/A`)
     doc_query(`form .multiselect ul.selected button.remove`).click()
     await tick()
     expect(doc_query(`form .multiselect ul.selected`).textContent?.trim()).toBe(``)
@@ -907,25 +907,35 @@ describe(`PeriodicTable`, () => {
 
   // happy-dom has no layout: stub a 30px-tall tooltip, a 400x300 table and a tile near its
   // bottom. The tooltip hangs below the tile, unless the table clips its overflow (phones pan
-  // it), where that would cut it off: then it flips above. It scrolls with a panned table's
-  // content, so a scrolled table shifts it by the scroll offset to stay at its tile.
+  // it), where that would cut it off: then it flips above. Its position counts from the
+  // corner of its layer in the table: inside the table's border, and moving with the content
+  // of a panned table (here scrolled by 150px), so it stays at its tile in both. A clipping
+  // table cuts it off at the inside of its border: the last row's tooltip would fit the
+  // table's border box (down to 300px) but not its padding box (down to 295px), so it flips.
   test.each([
-    [``, 0, `20px`, `288px`],
-    [`overflow: auto`, 0, `20px`, `222px`],
-    [`overflow: auto`, 150, `170px`, `222px`],
+    [``, 0, [0, 0], 260, `20px`, `288px`],
+    [`overflow: auto`, 0, [0, 0], 260, `20px`, `222px`],
+    [`overflow: auto`, 0, [-150, 0], 260, `170px`, `222px`],
+    [`border: 5px solid`, 5, [5, 5], 260, `15px`, `283px`],
+    [`overflow: auto; border: 5px solid`, 5, [5, 5], 240, `15px`, `197px`],
   ])(
-    `tooltip with table style %j scrolled by %ipx sits at %s, %s`,
-    async (style, scroll_left, left, top) => {
+    `tooltip with table style %j (%ipx border), its layer at %j and its tile at y=%i sits at %s, %s`,
+    async (style, border, layer_at, tile_top, left, top) => {
       vi.spyOn(HTMLElement.prototype, `offsetHeight`, `get`).mockReturnValue(30)
       mount_table({ style })
       const table = doc_query(`.periodic-table`)
       table.getBoundingClientRect = () => new DOMRect(0, 0, 400, 300)
-      table.scrollLeft = scroll_left
+      const padding_box = [border, border, 400 - 2 * border, 300 - 2 * border]
+      for (const [idx, key] of [`Left`, `Top`, `Width`, `Height`].entries()) {
+        Object.defineProperty(table, `client${key}`, { value: padding_box[idx] })
+      }
+      doc_query(`.periodic-table > .overlay-layer`).getBoundingClientRect = () =>
+        new DOMRect(layer_at[0], layer_at[1], 400, 300)
       const tile = doc_query(`.element-tile`)
-      tile.getBoundingClientRect = () => new DOMRect(10, 260, 20, 20)
+      tile.getBoundingClientRect = () => new DOMRect(10, tile_top, 20, 20)
       tile.dispatchEvent(mouseenter)
       await tick()
-      const tooltip = doc_query(`.periodic-table > .plot-tooltip`)
+      const tooltip = doc_query(`.periodic-table > .overlay-layer > .plot-tooltip`)
       expect([tooltip.style.left, tooltip.style.top]).toEqual([left, top])
     },
   )

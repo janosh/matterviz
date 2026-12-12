@@ -68,7 +68,8 @@
     // bands, else right) over the DOS frequencies, never rescaled with units, normalized or
     // stacked
     a2f?: Record<string, PhononDos>
-    // Stack the curves cumulatively as filled areas instead of overlaying them.
+    // Stack the curves cumulatively as filled areas instead of overlaying them. Curves on
+    // different grids add up on the union of their grids, each counting as 0 beyond its own.
     stack?: boolean
     // sigma, sigma_range and both frequencies are in the data unit (THz or eV) whatever
     // `units` displays, so they pass unchanged between Bands, Dos and PhononModeExplorer.
@@ -144,8 +145,17 @@
     (): { series_data: DataSeries[]; stacked_areas: StackedAreaData[] } => {
       const all_series: DataSeries[] = []
       const areas: StackedAreaData[] = []
-      // Separate cumulative trackers so spin-down never stacks on top of spin-up
-      const cumulative: Record<`up` | `down`, number[] | null> = { up: null, down: null }
+      // The drawn curves in legend order. Stacking moves each onto the grid its spin's curves
+      // share and adds those before it, hence two passes: collect, then stack and emit.
+      const curves: {
+        spin: `up` | `down`
+        x: number[] // frequencies or energies
+        y: number[] // densities
+        lower?: number[] // the stack below, when stacked
+        stroke: string
+        series: Pick<DataSeries, `id` | `label`>
+        dash?: string
+      }[] = []
 
       for (const [dos_idx, [label, dos]] of Object.entries(doses).entries()) {
         const color = plot_color(dos_idx)
@@ -172,31 +182,16 @@
         // mirror negates spin-down before stacking, so it also stacks and fills downward
         const draw = (curve: number[], spin: `up` | `down`, stroke: string, dash?: string) => {
           const sign = spin === `down` && effective_spin_mode === `mirror` ? -1 : 1
-          let densities = curve.map((density) => (sign * density) / divisor)
-          if (stack) {
-            const below = cumulative[spin]
-            if (below?.length === densities.length) {
-              densities = densities.map((density, idx) => density + below[idx])
-            } else if (below) {
-              const warn_label = spin === `down` ? ` (spin-down)` : ``
-              console.warn(`DOS stacking${warn_label}: length mismatch for "${label}"`)
-            }
-            areas.push({
-              x_values: [...x_values],
-              upper_densities: [...densities],
-              lower_densities: below ? [...below] : x_values.map(() => 0),
-              color: stroke,
-            })
-            cumulative[spin] = densities
-          }
-          all_series.push({
-            id: JSON.stringify([label, spin]),
-            x: is_horizontal ? densities : x_values,
-            y: is_horizontal ? x_values : densities,
-            markers: `line`,
-            label: `${series_label}${spin === `down` ? ` (↓)` : raw_down && effective_spin_mode ? ` (↑)` : ``}`,
-            line_style: { color: stroke, width: 1.5, dash },
-            point_style: { fill: stack ? stroke : undefined },
+          curves.push({
+            spin,
+            x: x_values,
+            y: curve.map((density) => (sign * density) / divisor),
+            stroke,
+            dash,
+            series: {
+              id: JSON.stringify([label, spin]),
+              label: `${series_label}${spin === `down` ? ` (↓)` : raw_down && effective_spin_mode ? ` (↑)` : ``}`,
+            },
           })
         }
 
@@ -206,6 +201,37 @@
           // the next DOS's colour); mirror negates the densities instead
           draw(down, `down`, color, effective_spin_mode === `overlay` ? `4,2` : undefined)
         }
+      }
+      if (stack) {
+        // One stack per spin, so spin-down never stacks on top of spin-up. DOS on different
+        // grids (two calculations, or projections of each) are summed on the union of them.
+        for (const spin of [`up`, `down`] as const) {
+          const members = curves.filter((curve) => curve.spin === spin)
+          const { x, cumulative } = helpers.stack_curves(members)
+          for (const [idx, curve] of members.entries()) {
+            curve.x = x
+            curve.y = cumulative[idx]
+            curve.lower = cumulative[idx - 1] ?? x.map(() => 0)
+          }
+        }
+      }
+      for (const { x, y, lower, stroke, dash, series } of curves) {
+        if (lower) {
+          areas.push({
+            x_values: x,
+            upper_densities: y,
+            lower_densities: lower,
+            color: stroke,
+          })
+        }
+        all_series.push({
+          ...series,
+          x: is_horizontal ? y : x,
+          y: is_horizontal ? x : y,
+          markers: `line`,
+          line_style: { color: stroke, width: 1.5, dash },
+          point_style: { fill: stack ? stroke : undefined },
+        })
       }
       for (const [a2f_idx, [label, curve]] of Object.entries(a2f).entries()) {
         const { x: x_values, smooth } = helpers.display_smoother(

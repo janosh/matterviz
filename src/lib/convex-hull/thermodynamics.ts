@@ -10,6 +10,8 @@ import {
   get_arity,
   is_on_hull,
   is_unary_entry,
+  present_elements,
+  unary_element,
 } from './entry-stability.ts'
 import type { ConvexHullEntry, PhaseData, PhaseStats, ProcessedPhaseData } from './types.ts'
 
@@ -65,24 +67,21 @@ export function normalize_hull_composition_keys(
   return normalized
 }
 
-// Sorted element symbols present in a set of (normalized) entries
-const collect_hull_elements = (entries: PhaseData[]): ElementSymbol[] =>
-  [
-    ...new Set(entries.flatMap((entry) => Object.keys(entry.composition))),
-  ].toSorted() as ElementSymbol[]
+const normalize_entries = (entries: readonly PhaseData[], components?: readonly string[]) =>
+  entries.map((entry) => ({
+    ...entry,
+    composition: normalize_hull_composition_keys(entry.composition, components),
+  }))
 
 // Normalize composition keys and drop entries whose composition normalizes to {}.
 export function process_hull_entries(
   entries: readonly PhaseData[],
   components?: readonly string[],
 ): ProcessedPhaseData {
-  const normalized = entries
-    .map((entry) => ({
-      ...entry,
-      composition: normalize_hull_composition_keys(entry.composition, components),
-    }))
-    .filter((entry) => Object.keys(entry.composition).length > 0)
-  return { entries: normalized, elements: collect_hull_elements(normalized) }
+  const normalized = normalize_entries(entries, components).filter(
+    (entry) => Object.keys(entry.composition).length > 0,
+  )
+  return { entries: normalized, elements: [...present_elements(normalized)].toSorted() }
 }
 
 // Energy per atom with the (total-energy, eV) MP correction applied, else raw energy. NaN for
@@ -174,14 +173,12 @@ export function find_lowest_energy_unary_refs(
   type Ref = { entry: PhaseData; score: number; absolute: boolean }
   const refs: Record<string, Ref> = {}
   for (const [idx, entry] of entries.entries()) {
-    if (!is_unary_entry(entry) || entry.exclude_from_hull) continue
+    if (entry.exclude_from_hull) continue
+    const element = unary_element(entry)
+    if (!element) continue
     const absolute = has_absolute_energy(entry)
     const score = unary_ref_score(entry) + (score_shifts?.[idx] ?? 0)
     if (!Number.isFinite(score)) continue
-    const element = Object.keys(entry.composition).find(
-      (key) => (entry.composition[key as ElementSymbol] ?? 0) > 0,
-    )
-    if (!element) continue
     const current = refs[element]
     if (!current || (absolute === current.absolute ? score < current.score : absolute))
       refs[element] = { entry, score, absolute }
@@ -204,33 +201,37 @@ export function e_above_hull_distances(
     throw new Error(`Reference entries cannot be empty`)
   }
   // Normalized copies so "Fe3+" keys match the references; zero-atom entries stay (NaN below)
-  const normalize = (entry: PhaseData): PhaseData => ({
-    ...entry,
-    composition: normalize_hull_composition_keys(entry.composition, components),
-  })
-  const entries_of_interest = entries.map(normalize)
   // Hull distances of a set against itself are the common call: normalize and place once
-  const same_entries = entries === reference_entries
-  reference_entries = same_entries ? entries_of_interest : reference_entries.map(normalize)
+  const queries = normalize_entries(entries, components)
+  const references =
+    entries === reference_entries ? queries : normalize_entries(reference_entries, components)
 
-  const elements = collect_hull_elements(reference_entries)
-  const element_set = new Set<string>(elements)
-  for (const entry of entries_of_interest) {
-    for (const element of Object.keys(entry.composition)) {
-      if (!element_set.has(element)) {
+  const element_set = present_elements(references)
+  const elements = [...element_set].toSorted()
+  if (queries !== references) {
+    for (const element of present_elements(queries)) {
+      if (!element_set.has(element))
         throw new Error(
           `Entry contains element ${element} not present in reference system: ${elements.join(`-`)}`,
         )
-      }
     }
   }
+  return normalized_distances(queries, references, elements)
+}
 
-  const refs = find_lowest_energy_unary_refs(reference_entries)
+// High-dimensional statistics already normalized the entries and chose unary references.
+function normalized_distances(
+  entries: PhaseData[],
+  reference_entries: PhaseData[],
+  elements: ElementSymbol[],
+  refs = find_lowest_energy_unary_refs(reference_entries),
+): number[] {
+  const arity = elements.length
+  if (!arity) return entries.map(() => NaN)
   const e_form_of = (entry: PhaseData): number | null =>
     typeof entry.e_form_per_atom === `number`
       ? entry.e_form_per_atom
       : compute_e_form_per_atom(entry, refs)
-  const arity = elements.length
   // Hull points: barycentric coords minus the first (they sum to 1) + E_form (NaN unplaceable)
   const to_point = (entry: PhaseData): number[] => {
     const e_form = e_form_of(entry)
@@ -242,38 +243,52 @@ export function e_above_hull_distances(
     return [...composition_to_barycentric_nd(entry.composition, elements).slice(1), e_form]
   }
 
-  const query_points = entries_of_interest.map(to_point)
-  const ref_points = (same_entries ? query_points : reference_entries.map(to_point)).filter(
+  const query_points = entries.map(to_point)
+  const ref_points = (
+    entries === reference_entries ? query_points : reference_entries.map(to_point)
+  ).filter(
     // exclude_from_hull entries are shown but not part of the hull
     (point, idx) => !reference_entries[idx].exclude_from_hull && point.every(Number.isFinite),
   )
   // Lowest E_form at each pure-element corner, else 0 (then added as a hull point). Element 0
   // is the origin, element k > 0 has (k-1)th coordinate 1.
-  const corner_energies = elements.map((_, el_idx) => {
+  const corner_energies = Array<number>(arity).fill(Infinity)
+  for (const point of ref_points) {
+    const corner = simplex_corner(point)
+    if (corner >= 0)
+      corner_energies[corner] = Math.min(corner_energies[corner], point[arity - 1])
+  }
+  for (let el_idx = 0; el_idx < arity; el_idx++) {
+    if (corner_energies[el_idx] !== Infinity) continue
+    corner_energies[el_idx] = 0
     const corner: number[] = Array(arity).fill(0)
     if (el_idx > 0) corner[el_idx - 1] = 1
-    const energies = ref_points
-      .filter((point) =>
-        point.slice(0, -1).every((val, dim) => Math.abs(val - corner[dim]) <= HULL_EPS),
-      )
-      .map((point) => point[arity - 1])
-    if (energies.length > 0) return Math.min(...energies)
     ref_points.push(corner)
-    return 0
-  })
+  }
 
   const facets = arity > 1 ? compute_lower_hull_nd(ref_points) : []
   if (facets.length > 0) return compute_e_above_hull_nd(query_points, facets, ref_points)
   // No facets (unary, or all points on one hyperplane): E_hull = Σ x_k E_corner_k
   return query_points.map((point) => {
-    const coords = point.slice(0, -1)
-    const first = 1 - coords.reduce((sum, val) => sum + val, 0)
-    const corner_sum = [first, ...coords].reduce(
-      (sum, frac, el_idx) => sum + frac * corner_energies[el_idx],
-      0,
-    )
+    let sum = 0
+    for (let dim = 0; dim < arity - 1; dim++) sum += point[dim]
+    let corner_sum = (1 - sum) * corner_energies[0]
+    for (let dim = 0; dim < arity - 1; dim++)
+      corner_sum += point[dim] * corner_energies[dim + 1]
     return point[arity - 1] - corner_sum
   })
+}
+
+// The final coordinate is energy. The others must be zero within HULL_EPS except
+// for at most one unit coordinate. An all-zero vector is the first corner.
+function simplex_corner(point: number[]): number {
+  let corner = 0
+  for (let dim = 0; dim < point.length - 1; dim++) {
+    if (Math.abs(point[dim]) <= HULL_EPS) continue
+    if (corner || Math.abs(point[dim] - 1) > HULL_EPS) return -1
+    corner = dim + 1
+  }
+  return corner
 }
 
 // Energy above hull (clamped to >= 0) of one entry, or of many in input order
@@ -299,33 +314,35 @@ export function get_convex_hull_stats(
   elements: ElementSymbol[],
   max_arity: number,
 ): PhaseStats | null {
-  const processed_entries = entries.filter((entry) => !entry.is_synthetic) // not data phases
-  if (processed_entries.length === 0) return null
-
   const arity_counts = [0, 0, 0, 0, 0, 0] // index = arity (5 = quinary+)
-  for (const entry of processed_entries) arity_counts[Math.min(5, get_arity(entry))]++
+  let [total, stable, unknown_stability] = [0, 0, 0]
+  let [n_forms, form_sum, form_min, form_max] = [0, 0, Infinity, -Infinity]
+  let [n_distances, distance_sum, distance_max] = [0, 0, -Infinity]
+  for (const entry of entries) {
+    if (entry.is_synthetic) continue
+    const { e_form_per_atom: form, e_above_hull: distance, is_stable } = entry
+    total++
+    arity_counts[Math.min(5, get_arity(entry))]++
+    if (is_on_hull(entry)) stable++
+    else if (typeof is_stable !== `boolean` && !Number.isFinite(distance)) unknown_stability++
+    // Absolute energies and formation energies cannot share a range.
+    if (is_finite_number(form)) {
+      n_forms++
+      form_sum += form
+      if (form < form_min) form_min = form
+      if (form > form_max) form_max = form
+    }
+    if (is_finite_number(distance) && distance >= 0) {
+      n_distances++
+      distance_sum += distance
+      if (distance > distance_max) distance_max = distance
+    }
+  }
+  if (!total) return null
   const [, unary, binary, ternary, quaternary, quinary_plus] = arity_counts
-  const stable = processed_entries.filter((entry) => is_on_hull(entry)).length
-  // Off the hull with neither a stability flag nor a finite hull distance: we can't call
-  // these unstable, so they get their own count
-  const unknown_stability = processed_entries.filter(
-    (entry) =>
-      !is_on_hull(entry) &&
-      typeof entry.is_stable !== `boolean` &&
-      !Number.isFinite(entry.e_above_hull),
-  ).length
-
-  // E_form only: absolute computed energies would put ~-8 and ~-1 eV/atom in one stat
-  const e_forms = processed_entries
-    .map((entry) => entry.e_form_per_atom)
-    .filter((val): val is number => is_finite_number(val))
-  const [min_e_form, max_e_form] = math.array_extent(e_forms)
-  const hull_distances = processed_entries
-    .map((entry) => entry.e_above_hull)
-    .filter((val): val is number => val !== undefined && val >= 0 && val < Infinity)
 
   return {
-    total: processed_entries.length,
+    total,
     unary,
     // Zero out counts beyond the system's dimensionality
     binary: max_arity >= 2 ? binary : 0,
@@ -333,18 +350,14 @@ export function get_convex_hull_stats(
     quaternary: max_arity >= 4 ? quaternary : 0,
     quinary_plus,
     stable,
-    unstable: processed_entries.length - stable - unknown_stability,
+    unstable: total - stable - unknown_stability,
     unknown_stability,
-    e_form_range:
-      e_forms.length > 0
-        ? { min: min_e_form, max: max_e_form, avg: math.mean(e_forms) }
-        : null,
-    hull_distance:
-      hull_distances.length > 0
-        ? { max: math.array_max(hull_distances), avg: math.mean(hull_distances) }
-        : { max: 0, avg: 0 },
+    e_form_range: n_forms ? { min: form_min, max: form_max, avg: form_sum / n_forms } : null,
+    hull_distance: n_distances
+      ? { max: distance_max, avg: distance_sum / n_distances }
+      : { max: 0, avg: 0 },
     elements: elements.length,
-    chemical_system: sort_by_electronegativity([...elements]).join(`-`),
+    chemical_system: sort_by_electronegativity(elements).join(`-`),
     max_arity,
   }
 }
@@ -356,17 +369,16 @@ export interface HighDimHullResult {
 
 // Formation energies, hull distances and stability for 5+ element systems (not renderable)
 export function process_hull_for_stats(entries: PhaseData[]): HighDimHullResult | null {
-  const processed = process_hull_entries(entries)
-  if (processed.entries.length === 0) return null
-  const hull_elements = processed.elements
+  const { entries: normalized, elements } = process_hull_entries(entries)
+  if (!normalized.length) return null
 
-  const el_refs = find_lowest_energy_unary_refs(processed.entries)
-  const with_e_form = processed.entries.map((entry) => ({
+  const el_refs = find_lowest_energy_unary_refs(normalized)
+  const with_e_form = normalized.map((entry) => ({
     ...entry,
     e_form_per_atom:
       entry.e_form_per_atom ?? compute_e_form_per_atom(entry, el_refs) ?? undefined,
   }))
-  const hull_distances = e_above_hull_distances(with_e_form, with_e_form)
+  const hull_distances = normalized_distances(with_e_form, with_e_form, elements, el_refs)
   // x/y/z are 0 since high-dim systems aren't plotted. Clamped, unlike the 2-4D model
   const hull_entries = with_e_form.map((entry, idx): ConvexHullEntry => ({
     ...entry,
@@ -378,7 +390,7 @@ export function process_hull_for_stats(entries: PhaseData[]): HighDimHullResult 
   }))
   return {
     entries: hull_entries,
-    phase_stats: get_convex_hull_stats(hull_entries, hull_elements, hull_elements.length),
+    phase_stats: get_convex_hull_stats(hull_entries, elements, elements.length),
   }
 }
 

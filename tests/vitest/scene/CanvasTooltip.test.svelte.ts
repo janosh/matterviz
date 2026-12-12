@@ -14,15 +14,18 @@ vi.mock(`#lib/plot/core/decorations/tooltip.ts`, async (import_original) => {
 const px = (length: string) => Number(length.replace(/px$/, ``))
 
 // A PlotTooltip offset from the projected anchor by its on-screen radius, hidden behind the
-// camera, its clip box measured once per showing, not per anchor move
-test.each<[string, Vec3, number]>([
-  [`point anchor`, [0, 0, 0], 0],
-  [`sphere anchor`, [0, 0, 0], 1],
-  [`off-center anchor`, [2, 1, 0], 0.5],
-])(`%s at %j with radius %s`, async (_desc, position, anchor_radius) => {
+// camera, its clip box measured once per showing, not per anchor move. The anchor is projected
+// in the canvas, the tooltip placed in its layer of the host: where the host's border or
+// padding sets the canvas in from that layer's corner, the tooltip moves along
+test.each<[string, Vec3, number, [number, number]]>([
+  [`point anchor`, [0, 0, 0], 0, [0, 0]],
+  [`sphere anchor`, [0, 0, 0], 1, [0, 0]],
+  [`off-center anchor`, [2, 1, 0], 0.5, [0, 0]],
+  [`anchor in an inset canvas`, [2, 1, 0], 0.5, [24, 16]],
+])(`%s at %j with radius %s, canvas at %j`, async (_desc, position, anchor_radius, inset) => {
   const props = $state({ position, anchor_radius })
   const children = createRawSnippet(() => ({ render: () => `<b>Fe</b>` }))
-  const { camera, render_frame, unmount_scene } = mount_scene((anchor) =>
+  const { camera, dom, render_frame, unmount_scene } = mount_scene((anchor) =>
     CanvasTooltip(anchor, {
       get position() {
         return props.position
@@ -35,6 +38,8 @@ test.each<[string, Vec3, number]>([
     }),
   )
   onTestFinished(unmount_scene)
+  // happy-dom has no layout: the tooltip's layer sits at the origin, the canvas inset from it
+  dom.getBoundingClientRect = () => new DOMRect(inset[0], inset[1], 800, 600)
   const cam = camera.current
   if (!(cam instanceof PerspectiveCamera))
     throw new TypeError(`expected threlte's default camera`)
@@ -52,8 +57,8 @@ test.each<[string, Vec3, number]>([
   const half_height = 10 * Math.tan((25 * Math.PI) / 180) // world units at the anchor's depth
   const px_per_unit = 300 / half_height
   const [screen_x, screen_y] = [
-    400 + position[0] * px_per_unit,
-    300 - position[1] * px_per_unit,
+    inset[0] + 400 + position[0] * px_per_unit,
+    inset[1] + 300 - position[1] * px_per_unit,
   ]
   const radius_px = anchor_radius * px_per_unit
   // f64 matrix math; style:left/top serialize 6 decimals, so 1e-5 px

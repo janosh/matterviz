@@ -83,21 +83,17 @@ describe(`FloatingPopup`, () => {
     else expect(on_close).not.toHaveBeenCalled()
   })
 
-  test.each([
-    { place: `right`, side_class: `right`, manual: false },
-    { place: `left`, side_class: `left`, manual: false },
-    { place: `manual`, side_class: `manual`, manual: true },
-  ] as const)(`place=$place sets the placement class`, ({ place, side_class, manual }) => {
+  test.each([`right`, `left`, `manual`] as const)(`places popup at %s`, (place) => {
     mount_popup({ place, class: `custom-popup-class`, style: `left: 12px; top: 34px` })
 
     const popup = doc_query(`.floating-popup`)
-    expect(popup.classList.contains(side_class)).toBe(true)
+    expect(popup.classList.contains(place)).toBe(true)
     expect(popup.classList.contains(`custom-popup-class`)).toBe(true)
     expect(popup.getAttribute(`role`)).toBe(`dialog`)
     // manual placement leaves positioning to the caller's inline style; the side placements
     // center vertically beside the positioned ancestor
     const { top, transform } = getComputedStyle(popup)
-    if (manual) expect(top).toBe(`34px`)
+    if (place === `manual`) expect(top).toBe(`34px`)
     else expect(transform).toBe(`translateY(-50%)`)
   })
 
@@ -107,11 +103,15 @@ describe(`FloatingPopup`, () => {
     const children = createRawSnippet<[{ close_button: unknown }]>(() => ({
       render: () => `<div class="popup-body">body</div>`,
     }))
-    mount_popup({ children })
+    mount_popup({ children, style: `--menu-bg: red; --popup-bg: blue; --popup-color: white` })
 
     expect(doc_query(`.floating-popup-content .popup-body`).textContent).toBe(`body`)
     expect(getComputedStyle(doc_query(`.floating-popup`)).overflow).toBe(`visible`)
-    expect(getComputedStyle(doc_query(`.floating-popup-content`)).overflow).toBe(`hidden`)
+    const content = getComputedStyle(doc_query(`.floating-popup-content`))
+    expect(content.overflow).toBe(`hidden`)
+    expect(content.backgroundColor).toBe(`blue`)
+    expect(content.color).toBe(`white`)
+    expect(getComputedStyle(doc_query(`.control-tab`)).backgroundColor).toBe(`blue`)
   })
 
   test(`reuses draggable pane handle for dragging`, () => {
@@ -145,9 +145,7 @@ describe(`FloatingPopup`, () => {
   test(`can hide the drag handle`, () => {
     mount_popup({ show_drag_handle: false })
 
-    const popups = [...document.querySelectorAll(`.floating-popup`)]
-    const popup_children = [...(popups.at(-1)?.children ?? [])]
-    expect(popup_children.some((child) => child.classList.contains(`control-tab`))).toBe(false)
+    expect(doc_query(`.floating-popup`).querySelector(`.control-tab`)).toBeNull()
   })
 
   test(`arrow_x draws a bottom pointer at that x, none by default`, () => {

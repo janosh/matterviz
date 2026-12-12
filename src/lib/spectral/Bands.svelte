@@ -107,7 +107,7 @@
     experimental_mode = $bindable(`absolute`),
     experimental_deviations = $bindable(),
     experimental_extent = $bindable(),
-    display = $bindable({ x_grid: false, y_grid: true, y_zero_line: true }),
+    display: display_prop = $bindable({}),
     controls_open = $bindable(false),
     point_hit_padding = 3,
     // the padding the plot settled on; BandsAndDos aligns both panels to it
@@ -186,6 +186,15 @@
     // output), e.g. for a shared axis to span (BandsAndDos)
     experimental_extent?: Vec2
   } = $props()
+
+  // The caller's display settings over the bands' own (no vertical grid lines between the
+  // symmetry-point ticks), so setting one flag keeps the others
+  const display = $derived({
+    x_grid: false,
+    y_grid: true,
+    y_zero_line: true,
+    ...display_prop,
+  })
 
   // A band line's style: the caller's over the structure colour, emphasised or muted while a
   // band is highlighted. A spin-down line is dashed and a hair thinner than its spin-up twin.
@@ -1188,7 +1197,7 @@
     x_axis={internal_x_axis}
     y_axis={internal_y_axis}
     bind:view
-    bind:display
+    bind:display={() => display, (next) => (display_prop = next)}
     legend={rest.legend === undefined
       ? num_structures > 1 || experimental
         ? {}
@@ -1352,7 +1361,7 @@
               return `M${left},${top}h${2 * half_width}V${bottom}h${-2 * half_width}Z`
             })
             .join(``)}
-          fill="var(--bands-difference-sigma-color, var(--text-color))"
+          fill="var(--bands-difference-sigma-color, inherit)"
           opacity="var(--bands-difference-sigma-opacity, 0.15)"
           pointer-events="none"
         />
@@ -1361,7 +1370,7 @@
         <line
           class="difference-zero-line"
           {...plot_area_line(y_scale_fn(0), true, ctx)}
-          stroke="var(--bands-difference-zero-color, var(--text-color))"
+          stroke="var(--bands-difference-zero-color, var(--text-color, currentColor))"
           stroke-width="var(--bands-difference-zero-width, 1)"
           opacity="var(--bands-difference-zero-opacity, 0.7)"
         />
@@ -1451,7 +1460,7 @@
             y1={vbm_y}
             x2={cbm_x}
             y2={cbm_y}
-            stroke="var(--bands-gap-transition-color, var(--text-color))"
+            stroke="var(--bands-gap-transition-color, var(--text-color, currentColor))"
             stroke-width="var(--bands-gap-transition-width, 1)"
             opacity="0.6"
             pointer-events="none"
@@ -1497,7 +1506,6 @@
           dy="0.35em"
           font-size="10"
           text-anchor={gap_label_fits_right ? `start` : `end`}
-          fill="var(--text-color)"
         >
           E<tspan dy="2" font-size="8">g:</tspan>
           <tspan dy="-2">{gap_value} eV</tspan>

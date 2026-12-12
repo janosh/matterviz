@@ -15,8 +15,8 @@ import { convert_atomic_numbers, values_per_sample } from '#lib/trajectory/helpe
 import type { PositionStreamOptions, TrajectoryPositionStream } from '#lib/trajectory/index.ts'
 import type { Dataset, Group } from 'h5wasm'
 import type * as h5wasm from 'h5wasm'
+import { Hdf5GroupSelectionRequiredError } from './hdf5-errors.ts'
 import {
-  Hdf5GroupSelectionRequiredError,
   attribute_value,
   dataset_at,
   dataset_shape,

@@ -252,6 +252,91 @@ export function display_smoother(
   return { x: in_grid_order ? [...grid] : point_x, smooth }
 }
 
+// A curve read off `grid` (ascending) by linear interpolation between its own samples, null
+// outside their range. A grid value that is one of the curve's samples takes that sample's
+// y as is. The curve's x may come in any order; its samples at non-finite x are left out.
+function resample_curve(
+  { x, y }: { x: readonly number[]; y: readonly number[] },
+  grid: readonly number[],
+): (number | null)[] {
+  const finite = x.flatMap((value, idx) => (Number.isFinite(value) ? [idx] : []))
+  // nearly every grid is ascending already
+  const ascending = finite.every((idx, pos) => pos === 0 || x[idx] >= x[finite[pos - 1]])
+  const order = ascending ? finite : finite.toSorted((lhs, rhs) => x[lhs] - x[rhs])
+  const last = order.length - 1
+  if (last < 0) return grid.map(() => null)
+  let pos = 0 // the last sample at or below the grid value, which only moves forward
+  return grid.map((value) => {
+    if (value < x[order[0]] || value > x[order[last]]) return null
+    while (pos < last && x[order[pos + 1]] <= value) pos++
+    const lower = order[pos]
+    if (x[lower] === value) return y[lower]
+    const upper = order[pos + 1] // exists: the last sample is an exact hit or out of range
+    return y[lower] + ((value - x[lower]) / (x[upper] - x[lower])) * (y[upper] - y[lower])
+  })
+}
+
+// Running sums of curves drawn stacked: `cumulative[idx]` is curves 0 to idx summed, on the
+// one grid `x`. Curves that share a grid (the same x values in the same order) add sample by
+// sample on it. Curves on different grids, of equal length or not, are first read off the
+// sorted union of their grids (see resample_curve), so that densities add at one x and each
+// curve passes through all its own samples. Beyond its own range a curve adds nothing: where
+// it starts or ends on a nonzero density inside the union, that x comes twice, the curve at 0
+// on the copy facing outward, so lines drawn through the sums step there instead of sloping
+// across the gap to the next grid point.
+export function stack_curves(
+  curves: readonly { x: readonly number[]; y: readonly number[] }[],
+): { x: number[]; cumulative: number[][] } {
+  if (curves.length === 0) return { x: [], cumulative: [] }
+  const [{ x: first_x }] = curves
+  // Object.is so a grid with a NaN still equals itself
+  const shares_grid = curves.every(
+    ({ x }) =>
+      x === first_x ||
+      (x.length === first_x.length &&
+        x.every((value, idx) => value === first_x[idx] || Object.is(value, first_x[idx]))),
+  )
+  let grid = [...first_x]
+  let on_grid: (readonly number[])[] = curves.map(({ y }) => y)
+  if (!shares_grid) {
+    const finite = curves.flatMap(({ x }) => x.filter(Number.isFinite))
+    // a typed array sorts numerically; the filter then drops repeated values
+    grid = Array.from(Float64Array.from(finite).toSorted()).filter(
+      (value, idx, sorted) => idx === 0 || value !== sorted[idx - 1],
+    )
+    const sampled = curves.map((curve) => resample_curve(curve, grid))
+    // per curve and grid index: [starts, ends] inside the grid, a nonzero density with the
+    // curve absent on one side only (beyond the grid counts as absent: a single-point curve
+    // keeps its value)
+    const last = grid.length - 1
+    const edges = sampled.map((densities) =>
+      densities.map((density, idx) => {
+        const [before, after] = [densities[idx - 1] == null, densities[idx + 1] == null]
+        if (density === 0 || density === null) return []
+        return [before && !after && idx > 0, after && !before && idx < last]
+      }),
+    )
+    const steps = grid.map((_value, idx) => edges.some((curve) => curve[idx].includes(true)))
+    grid = grid.flatMap((value, idx) => (steps[idx] ? [value, value] : [value]))
+    on_grid = sampled.map((densities, curve_idx) =>
+      densities.flatMap((density, idx) => {
+        const [starts, ends] = edges[curve_idx][idx]
+        return steps[idx]
+          ? [starts ? 0 : (density ?? 0), ends ? 0 : (density ?? 0)]
+          : [density ?? 0]
+      }),
+    )
+  }
+  const cumulative: number[][] = []
+  for (const [curve_idx, densities] of on_grid.entries()) {
+    const below = cumulative[curve_idx - 1]
+    cumulative.push(
+      below ? densities.map((density, idx) => density + below[idx]) : [...densities],
+    )
+  }
+  return { x: grid, cumulative }
+}
+
 // Nadaraya-Watson Gaussian smoother Σ w·y / Σ w for a scattered (x, y) series: it estimates a
 // FUNCTION, not a density, so it is exact on constants with no end droop.
 export const gaussian_kernel_smooth = (

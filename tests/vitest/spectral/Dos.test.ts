@@ -310,11 +310,30 @@ describe(`Dos component`, () => {
     densities: [0, 2, 0],
     spin_down_densities: [0, 1, 0],
   }
+  // density 1 at each of `n_points` energies one eV apart from `start`
+  const flat_at = (start: number, n_points = 3): ElectronicDos => ({
+    type: `electronic`,
+    energy_unit: `eV`,
+    energies: Array.from({ length: n_points }, (_item, idx) => start + idx),
+    densities: Array(n_points).fill(1),
+  })
   const phonon_in = (frequency_unit: string, frequencies: number[]) =>
     normalize_dos({ frequencies, densities: [0, 1, 0.5], frequency_unit }) as PhononDos
   it.each([
     [`max`, { doses: { '': split }, normalize: `max` }, [-0.5, 1]],
     [`mirror stack`, { doses: { A: split, B: split }, stack: true }, [-2, 4]],
+    // stacked DOS add at one energy: on grids of equal length that share none, nothing adds
+    [
+      `stack on disjoint grids`,
+      { doses: { A: flat_at(0), B: flat_at(10) }, stack: true },
+      [0, 1],
+    ],
+    // B covers [1, 3] of A's [0, 4]: the stack is 2 high there and reaches as far as A does
+    [
+      `stack on grids of unequal length`,
+      { doses: { A: flat_at(0, 5), B: flat_at(1) }, stack: true },
+      [0, 2],
+    ],
     // stored per THz: loaded and shown in cm⁻¹, the peak round-trips to 1
     [`cm^-1`, { doses: { '': phonon_in(`cm^-1`, [0, 100, 200]) }, units: `cm^-1` }, [0, 1]],
   ] as const)(`density axis spans the drawn densities: %s`, async (_desc, props, expected) => {

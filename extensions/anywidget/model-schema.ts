@@ -174,18 +174,23 @@ const with_integer = (key: string, schema: ModelKeySchema, where: string): Model
   return { ...schema, type, minimum }
 }
 
+// A model key in build/widget-model-schema.json. output marks a trait only the frontend writes
+// (a computed result, the hovered point): read-only in a wrapper
+export type WidgetKeySchema = ModelKeySchema & { output?: true }
+
 // A widget in build/widget-model-schema.json: its docstring if it has one, its data keys in
 // positional order, and each model key's schema
 export type WidgetModelSchema = {
   doc?: string
   data_keys: readonly string[]
-  keys: Record<string, ModelKeySchema>
+  keys: Record<string, WidgetKeySchema>
 }
 
 // widget_type -> WidgetModelSchema. components maps widget_type to its path under dist_dir
 // (src/elements/components.ts), targets is the bundle's WIDGET_MODEL_TARGETS, model_keys its
 // WIDGET_MODEL_KEYS and meta its WIDGET_MODEL_META. Throws listing every key without a target,
-// stale prop path, type with no JSON kind and data key or default that names no model key
+// stale prop path, type with no JSON kind and data key, default or output that names no model
+// key
 export function widget_model_schema(
   dist_dir: string,
   components: Readonly<Record<string, string>>,
@@ -198,6 +203,7 @@ export function widget_model_schema(
         doc?: string
         data_keys: readonly string[]
         defaults: Readonly<Record<string, unknown>>
+        outputs: readonly string[]
       }
     >
   >,
@@ -272,8 +278,8 @@ export type ${widget_type} = ComponentProps<typeof C_${widget_type}>`,
   const errors: string[] = []
   const schema = Object.fromEntries(
     Object.entries(model_keys).map(([widget_type, keys]) => {
-      const { doc, data_keys, defaults } = meta[widget_type]
-      for (const key of [...data_keys, ...Object.keys(defaults)]) {
+      const { doc, data_keys, defaults, outputs } = meta[widget_type]
+      for (const key of [...data_keys, ...Object.keys(defaults), ...outputs]) {
         if (!keys.includes(key)) errors.push(`${widget_type}.${key} is not a model key`)
       }
       const key_schemas = Object.fromEntries(
@@ -294,10 +300,12 @@ export type ${widget_type} = ComponentProps<typeof C_${widget_type}>`,
                   ),
             )
             const key_schema = with_integer(key, intersect(schemas, where), where)
-            const has_default = Object.hasOwn(defaults, key)
-            return [
-              [key, has_default ? { ...key_schema, default: defaults[key] } : key_schema],
-            ]
+            const widget_key_schema: WidgetKeySchema = {
+              ...key_schema,
+              ...(Object.hasOwn(defaults, key) && { default: defaults[key] }),
+              ...(outputs.includes(key) && { output: true }),
+            }
+            return [[key, widget_key_schema]]
           } catch (error) {
             errors.push(error instanceof Error ? error.message : String(error))
             return []

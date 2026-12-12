@@ -8,7 +8,8 @@
   import { file_drop_zone } from '#lib/io/file-drop.ts'
   import type { FileLoadCallback, FileLoadData } from '#lib/io/types.ts'
   import type { D3SymbolName } from '#lib/labels.ts'
-  import { format_tick_values, humanize, subscript_runs, symbol_map } from '#lib/labels.ts'
+  import { format_tick_values, humanize, subscript_runs } from '#lib/labels.ts'
+  import { symbol_map } from '#lib/plot/core/symbols.ts'
   import { symbol } from 'd3-shape'
   import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.ts'
   import { ViewerChrome } from '#lib/layout/index.ts'
@@ -2027,6 +2028,12 @@
     contain-intrinsic-size: 480px 400px;
     background: var(--pd-bg, transparent);
     container-type: size;
+    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
   }
   .phase-regions path {
     transition: opacity 0.15s ease;

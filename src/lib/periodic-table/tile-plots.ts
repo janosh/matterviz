@@ -1,7 +1,7 @@
 import { format_num } from 'svelte-widgets/format'
 import { is_elem_symbol } from '#lib/element/helpers.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
-import type { Vec2 } from '#lib/math.ts'
+import { array_max, type Vec2 } from '#lib/math.ts'
 import { resolve_color_scale } from '#lib/plot/core/scales.ts'
 import type { ColorScale } from '#lib/plot/core/types.ts'
 
@@ -130,8 +130,12 @@ const finite_extent = (arrays: Iterable<number>[]): Vec2 | null => {
 
 // A user range with its null ends filled from the data ([0, 1] when there is none to draw)
 const resolve_range = (name: string, range: Range | undefined, data: Numbers[]): Vec2 => {
-  const auto = finite_extent(data) ?? [0, 1]
-  const [lo, hi] = [range?.[0] ?? auto[0], range?.[1] ?? auto[1]]
+  let [lo, hi] = range ?? [null, null]
+  if (lo == null || hi == null) {
+    const auto = finite_extent(data) ?? [0, 1]
+    lo ??= auto[0]
+    hi ??= auto[1]
+  }
   if (!(Number.isFinite(lo) && Number.isFinite(hi) && lo < hi))
     throw new Error(
       `tile_plot_config.${name} must be finite numbers lo < hi, got [${lo}, ${hi}]`,
@@ -550,7 +554,8 @@ export function tile_plot_marks(
     const tiles = [...Map.groupBy(hists, ([sym]) => sym)]
       .map(([symbol, entries]) => {
         const counts = entries.map(series_counts)
-        return { symbol, entries, counts, max_count: Math.max(...counts.flat()) }
+        const max_count = counts.reduce((max, row) => Math.max(max, array_max(row)), 0)
+        return { symbol, entries, counts, max_count }
       })
       .filter(({ max_count }) => max_count > 0)
     // no bars, no scale: a color bar would explain nothing
@@ -576,9 +581,9 @@ export function tile_plot_marks(
     xys.map(([, srs]) => srs.y),
   )
   // wrapped, since flatMap would not flatten typed arrays
-  const color_range = finite_extent(
-    xys.flatMap(([, srs]) => (srs.color_values ? [srs.color_values] : [])),
-  )
+  const color_range =
+    color_scale &&
+    finite_extent(xys.flatMap(([, srs]) => (srs.color_values ? [srs.color_values] : [])))
   const ramp =
     color_scale && color_range ? resolve_color_scale(color_scale, color_range) : null
   const colors = quantized_colors(ramp)

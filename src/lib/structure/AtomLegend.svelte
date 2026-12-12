@@ -264,10 +264,11 @@
 {#snippet mode_selector_snippet()}
   <div class="mode-selector">
     <button
+      type="button"
       bind:this={mode_toggle_el}
       class={['mode-toggle', { visible: mode_toggle_visible }]}
       onclick={() => (mode_menu_open = !mode_menu_open)}
-      title="Change atom coloring mode"
+      aria-label="Change atom coloring mode"
       aria-expanded={mode_menu_open}
       aria-hidden={mode_toggle_visible ? undefined : true}
       tabindex={mode_toggle_visible ? undefined : -1}
@@ -286,11 +287,12 @@
         })}
       >
         {#each color_mode_options as [value, label, unavailable] (value)}
-          {@const disabled = Boolean(unavailable)}
           {@const hint_id = unavailable ? `${legend_id}-${value}-hint` : undefined}
           <button
-            class={['mode-option', { selected: atom_color_config.mode === value, disabled }]}
-            {disabled}
+            type="button"
+            class="mode-option"
+            class:selected={atom_color_config.mode === value}
+            disabled={Boolean(unavailable)}
             title={unavailable ?? undefined}
             aria-describedby={hint_id}
             onclick={() => {
@@ -341,6 +343,7 @@
         </label>
         {#if site_radius_overrides.has(site_idx)}
           <button
+            type="button"
             class="reset-btn"
             onclick={() => site_radius_overrides.delete(site_idx)}
             title="Reset to element default"
@@ -440,6 +443,7 @@
               </label>
               {#if element_radius_overrides[displayed_elem] !== undefined}
                 <button
+                  type="button"
                   class="reset-btn"
                   onclick={() => clear_element_radius(displayed_elem)}
                   title="Reset to default radius"
@@ -456,19 +460,17 @@
               bind:value={remap_search}
               onkeydown={(event) => {
                 if (event.key === `Escape`) close_remap_menu()
-                // an empty query lists every element: Enter must not pick H
-                else if (
-                  event.key === `Enter` &&
-                  remap_search.trim() &&
-                  filtered_elements.length > 0
-                ) {
+                if (event.key !== `Enter`) return
+                event.preventDefault()
+                // An empty query lists every element. Enter must not pick H.
+                if (remap_search.trim() && filtered_elements.length)
                   remap_element(symbol, filtered_elements[0])
-                }
               }}
             />
             <div class="remap-options">
               {#if displayed_elem !== elem}
                 <button
+                  type="button"
                   class="remap-option reset"
                   onclick={() => remap_element(symbol, symbol)}
                 >
@@ -478,6 +480,7 @@
               {#each filtered_elements as target_elem (target_elem)}
                 {@const elem_info = element_by_symbol.get(target_elem)}
                 <button
+                  type="button"
                   class={['remap-option', { selected: displayed_elem === target_elem }]}
                   onclick={() => remap_element(symbol, target_elem)}
                   style:background-color={palette.colors[target_elem]}
@@ -671,9 +674,19 @@
     width: calc(var(--cross) * 24 / 14);
     height: calc(var(--cross) * 24 / 14);
   }
-  .atom-legend button.toggle-visibility.element-hidden,
+  .atom-legend button.toggle-visibility:is(.element-hidden, :focus-visible),
   .atom-legend .legend-item:hover button.toggle-visibility {
     opacity: 1;
+  }
+  @media (hover: none) {
+    .atom-legend button.toggle-visibility {
+      opacity: 1;
+    }
+    .mode-toggle {
+      min-width: 32px;
+      min-height: 32px;
+      justify-content: center;
+    }
   }
   .atom-legend button.toggle-visibility:hover {
     background: light-dark(rgba(0, 0, 0, 0.8), rgba(255, 255, 255, 0.8));
@@ -693,9 +706,14 @@
   }
   .remap-dropdown,
   .mode-dropdown {
-    background: var(--legend-menu-bg, var(--menu-bg));
-    color: var(--legend-menu-color, var(--menu-color));
-    border: 1px solid var(--legend-menu-border, var(--menu-border));
+    --legend-accent: var(
+      --accent-color,
+      var(--menu-option-selected-color, light-dark(#2563eb, #6ea8ff))
+    );
+    background: var(--legend-menu-bg, var(--menu-bg, light-dark(#fff, #2f3137)));
+    color: var(--legend-menu-color, var(--menu-color, light-dark(#1a1a1a, #eee)));
+    border: 1px solid
+      var(--legend-menu-border, var(--menu-border, light-dark(#d0d0d4, #44474f)));
     border-radius: var(--legend-menu-border-radius, 4px);
   }
   .remap-dropdown {
@@ -712,7 +730,7 @@
     border: none;
     box-sizing: border-box;
     color: inherit;
-    outline: none;
+    background: transparent;
   }
   .remap-options {
     max-height: 250px;
@@ -723,13 +741,14 @@
     gap: 3pt;
     place-items: center;
     width: 100%;
+    border: none;
     border-radius: 0;
   }
   .remap-option:hover {
     filter: brightness(1.1);
   }
   .remap-option.selected {
-    outline: 2px solid var(--accent-color);
+    outline: 2px solid var(--legend-accent);
     outline-offset: -2px;
   }
   .remap-option.reset {
@@ -768,6 +787,7 @@
     }
     & .reset-btn {
       background: transparent;
+      color: inherit;
       border: none;
       padding: 2pt 4pt;
       cursor: pointer;
@@ -797,6 +817,7 @@
   }
   .mode-toggle {
     background: transparent;
+    color: inherit;
     border: none;
     padding: 0;
     cursor: pointer;
@@ -856,14 +877,14 @@
     border-bottom-left-radius: var(--legend-menu-border-radius, 4px);
     border-bottom-right-radius: var(--legend-menu-border-radius, 4px);
   }
-  .mode-option:hover:not(.disabled) {
+  .mode-option:is(:hover, :focus-visible):enabled {
     background: var(--btn-bg-hover, rgba(128, 128, 128, 0.1));
   }
   .mode-option.selected {
-    color: var(--accent-color);
+    color: var(--legend-accent);
     font-weight: 500;
   }
-  .mode-option.disabled {
+  .mode-option:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }

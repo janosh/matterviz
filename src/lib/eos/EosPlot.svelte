@@ -21,6 +21,7 @@
     energies,
     kinds = [`birch_murnaghan`],
     fits = $bindable([]),
+    controls_open = $bindable(false),
     show_fit_params = true,
     data_label = `E(V) data`,
     ...rest
@@ -127,6 +128,7 @@
 <div style="position: relative; height: 100%">
   <ScatterPlot
     {...rest}
+    bind:controls_open
     {series}
     x_axis={{ label: `V (Å³)`, ...rest.x_axis }}
     y_axis={{ label: `E (eV)`, ...rest.y_axis }}
