@@ -2,7 +2,6 @@ import type { DataSeries } from '#lib/plot/index.ts'
 import { assert_series_lengths } from '#lib/plot/core/types.ts'
 import {
   type CleaningConfig,
-  type CleaningQuality,
   type InvalidValueMode,
   clean_multi_series,
   clean_series,
@@ -13,6 +12,7 @@ import {
 import { mount, unmount } from 'svelte'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import DataCleaningDemo from '../../../src/routes/(demos)/plot/data-cleaning/+page.svelte'
+import { max_abs_error } from '../numeric-helpers.ts'
 import { fire, form_controls } from '../setup.ts'
 
 it(`updates the accessible highlighted example when cleaning options change`, async () => {
@@ -46,10 +46,6 @@ const unstable = (stable_length: number, unstable_length: number, growth_rate = 
   return { x: coord_x, y: coord_y }
 }
 
-// Population variance about a known mean: asserts smoothing reduces spread
-const variance = (values: readonly number[], mean: number): number =>
-  values.reduce((sum, val) => sum + (val - mean) ** 2, 0) / values.length
-
 const alternating = (length: number, high = 10) =>
   Array.from({ length }, (_, idx) => (idx % 2 ? high : 0))
 
@@ -60,43 +56,47 @@ const kept_indices = (coord_y: number[], config: Parameters<typeof clean_series>
   clean_series(indexed(coord_y), { ...config, in_place: false }).series.x
 
 describe(`detect_instability`, () => {
-  // A perfectly linear ramp has zero derivative variance everywhere, so the variance method has
-  // no baseline scale: it must opt out rather than divide by an empty-baseline median
-  it(`reports no onset for stable linear data, even with NaN holes`, () => {
-    const { x: coord_x, y: coord_y } = linear(100, 0.5)
-    expect(detect_instability(coord_x, coord_y)).toMatchObject({
-      detected: false,
-      onset_index: -1,
-      method_scores: { derivative_variance: 0 },
-    })
-    coord_y[25] = NaN
-    coord_y[26] = NaN
-    const with_holes = detect_instability(coord_x, coord_y)
-    expect(with_holes.detected).toBe(false)
-    expect(with_holes.combined_score).toBeGreaterThanOrEqual(0)
-  })
-
-  it.each([
-    { y: [], window_size: 5 },
-    { y: [42], window_size: 5 },
-    { y: [1, 2, NaN, 4, 5, 6, 7, 8, 9], window_size: 5 }, // fewer finite points than 2 windows
-  ])(`returns the empty result for $y.length points`, ({ y: coord_y, window_size }) => {
-    const coord_x = coord_y.map((_, idx) => idx)
-    expect(detect_instability(coord_x, coord_y, { window_size })).toEqual({
+  it.each([0.5, 0.1, 1e-100, -1.1])(`doesn't truncate a linear ramp of slope %s`, (slope) => {
+    const { x: xs, y: ys } = linear(100, slope)
+    expect(detect_instability(xs, ys)).toMatchObject({
       detected: false,
       onset_index: -1,
       onset_x: NaN,
-      combined_score: 0,
-      method_scores: { derivative_variance: 0, amplitude_growth: 0, sign_changes: 0 },
+      method_scores: { derivative_variance: 0 },
+    })
+    ys.fill(NaN, 25, 27)
+    expect(detect_instability(xs, ys)).toMatchObject({
+      detected: false,
+      onset_index: -1,
+      onset_x: NaN,
+      method_scores: { sign_changes: 0 },
     })
   })
+
+  it.each([indexed([]), indexed([42]), indexed([1, 2, NaN, 4, 5, 6, 7, 8, 9])])(
+    `returns the empty result below two windows ($y.length points)`,
+    ({ x: xs, y: ys }) => {
+      expect(detect_instability(xs, ys, { window_size: 5 })).toEqual({
+        detected: false,
+        onset_index: -1,
+        onset_x: NaN,
+        combined_score: 0,
+        method_scores: { derivative_variance: 0, amplitude_growth: 0, sign_changes: 0 },
+      })
+    },
+  )
 
   it.each([0, -1, 1.5, Infinity, NaN])(`rejects detection window %s`, (window_size) => {
     expect(() => detect_instability([], [], { window_size })).toThrow(/window_size/)
   })
 
-  it.each([1, 1e-200])(`counts opposite slopes of magnitude %s across a gap`, (scale) => {
-    const values = [0, 0, NaN, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1].map((val) => val * scale)
+  const gapped = [0, 0, NaN, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
+  it.each([
+    { values: gapped, onset: 6, score: 4 / 3 },
+    { values: gapped.map((val) => val * 1e-200), onset: 6, score: 4 / 3 }, // products underflow
+    // An old sign change leaves as a new one enters.
+    { values: [0, 1, 0, 1, 0, -1, 0, 1, 2, 3, 4], onset: -1, score: 1 },
+  ])(`counts sign changes in $values`, ({ values, onset, score }) => {
     const result = detect_instability(
       values.map((_, idx) => idx * 2),
       values,
@@ -105,60 +105,57 @@ describe(`detect_instability`, () => {
       },
     )
     expect(result).toMatchObject({
+      detected: onset >= 0,
+      onset_index: onset,
+      onset_x: onset < 0 ? NaN : onset * 2,
+      combined_score: score,
+      method_scores: { sign_changes: score },
+    })
+  })
+
+  it(`locates the first oscillation window after the ramp`, () => {
+    const { x: xs, y: ys } = unstable(50, 50, 0.2)
+    expect(detect_instability(xs, ys, { oscillation_threshold: 2 })).toMatchObject({
       detected: true,
-      onset_index: 6,
-      onset_x: 12,
-      method_scores: { sign_changes: 4 / 3 },
+      onset_index: 52,
+      onset_x: 52,
     })
   })
 
-  it(`drops old sign changes when a new one enters the window`, () => {
-    const values = [0, 1, 0, 1, 0, -1, 0, 1, 2, 3, 4]
-    const result = detect_instability(values, values, {
-      oscillation_weights: { derivative_variance: 0, amplitude_growth: 0 },
-    })
-    expect(result).toMatchObject({ detected: false, method_scores: { sign_changes: 1 } })
-  })
-
-  it(`locates the onset of growing oscillations`, () => {
-    const { x: coord_x, y: coord_y } = unstable(50, 50, 0.2)
-    const result = detect_instability(coord_x, coord_y, { oscillation_threshold: 2 })
-    expect(result.detected).toBe(true)
-    expect(result.onset_index).toBeGreaterThanOrEqual(20)
-    expect(result.onset_index).toBeLessThan(80)
-    expect(result.onset_x).toBe(coord_x[result.onset_index])
-  })
-
-  it.each([0, -0.5])(`weights method scores, excluding weight %s`, (disabled_weight) => {
-    const { x: coord_x, y: coord_y } = unstable(30, 30, 0.3)
+  it.each([0, -0.5])(`excludes methods with weight %s`, (disabled) => {
+    const { x: xs, y: ys } = unstable(30, 30, 0.3)
+    const off = { derivative_variance: disabled, amplitude_growth: disabled }
     expect(
-      detect_instability(coord_x, coord_y, {
-        oscillation_weights: {
-          derivative_variance: disabled_weight,
-          amplitude_growth: disabled_weight,
-          sign_changes: disabled_weight,
-        },
-      }),
+      detect_instability(xs, ys, { oscillation_weights: { ...off, sign_changes: disabled } }),
     ).toMatchObject({ detected: false, onset_index: -1, combined_score: 0 })
-    const only = (method: `derivative_variance` | `amplitude_growth`) =>
-      detect_instability(coord_x, coord_y, {
-        oscillation_weights: {
-          derivative_variance: disabled_weight,
-          amplitude_growth: disabled_weight,
-          [method]: 1,
-        },
-      })
-    const deriv_only = only(`derivative_variance`)
-    const amp_only = only(`amplitude_growth`)
-    expect(deriv_only.method_scores.derivative_variance).toBeGreaterThan(0)
-    expect(amp_only.method_scores.amplitude_growth).toBeGreaterThan(0)
-    // sign_changes keeps its default weight of 1 in both calls
-    expect(deriv_only.combined_score).toBeCloseTo(
-      (deriv_only.method_scores.derivative_variance + deriv_only.method_scores.sign_changes) /
-        2,
-      12,
+    const amplitude = detect_instability(xs, ys, {
+      oscillation_weights: { ...off, amplitude_growth: 1 },
+    })
+    expect(amplitude.onset_index).toBe(32)
+    expect(amplitude.combined_score).toBe(
+      (amplitude.method_scores.amplitude_growth + amplitude.method_scores.sign_changes) / 2,
     )
   })
+
+  it.each([1, 1e-100])(
+    `detects a tenfold increase in alternating slopes at scale %s`,
+    (scale) => {
+      const { x: xs, y: ys } = indexed([
+        ...alternating(50, scale),
+        ...alternating(50, scale * 10),
+      ])
+      const result = detect_instability(xs, ys, {
+        oscillation_weights: { sign_changes: 0, amplitude_growth: 0 },
+      })
+      // First window crossing the step: [1, -1, 1, -1, 10] has 17.5x the baseline variance.
+      expect(result).toMatchObject({
+        onset_index: 49,
+        onset_x: 49,
+        combined_score: 17.5,
+        method_scores: { derivative_variance: 17.5 },
+      })
+    },
+  )
 
   it(`compares the combined score against oscillation_threshold`, () => {
     // a clean ramp scores 0 on derivative variance (flat baseline) and sign changes, and
@@ -181,25 +178,15 @@ describe(`detect_instability`, () => {
 })
 
 describe(`smooth_moving_average`, () => {
+  const min = Number.MIN_VALUE
+  const max = Number.MAX_VALUE
   it.each([
     { values: [], window: 3, expected: [] },
     { values: [1, 2, 3, 4, 5], window: 1, expected: [1, 2, 3, 4, 5] },
-    {
-      values: [Number.MIN_VALUE, Number.MIN_VALUE],
-      window: 3,
-      expected: [Number.MIN_VALUE, Number.MIN_VALUE],
-    },
+    { values: [min, min], window: 3, expected: [min, min] },
     { values: [1e-300, 1e-300], window: Number.MAX_SAFE_INTEGER, expected: [1e-300, 1e-300] },
-    {
-      values: Array(3).fill(Number.MAX_VALUE / 3),
-      window: 5,
-      expected: Array(3).fill(Number.MAX_VALUE / 3),
-    },
-    {
-      values: Array(3).fill(Number.MAX_VALUE),
-      window: 5,
-      expected: Array(3).fill(Number.MAX_VALUE),
-    },
+    { values: Array(3).fill(max / 3), window: 5, expected: Array(3).fill(max / 3) },
+    { values: [max, max, max], window: 5, expected: [max, max, max] },
     { values: [1, 10, 1, 10, 1], window: 3, expected: [5.5, 4, 7, 4, 5.5] },
     { values: [1, 2, NaN, 4, 5], window: 3, expected: [1.5, 1.5, 3, 4.5, 4.5] },
     { values: [1, NaN, Infinity, NaN, 5], window: 3, expected: [1, 1, Infinity, 5, 5] },
@@ -221,8 +208,6 @@ describe(`smooth_moving_average`, () => {
       smooth_moving_average([1e16, -1e16, 1e16, -1e16, 1, 2, 3, 4, 5], 5).slice(6),
     ).toEqual([3, 3.5, 4])
     expect(smooth_moving_average([1e100, 1e50, 1, -1e100, -1e50], 5)[2]).toBe(0.2)
-    const min = Number.MIN_VALUE
-    const max = Number.MAX_VALUE
     expect(smooth_moving_average([max, max, min, min, min], 3).slice(-2)).toEqual([min, min])
     expect(smooth_moving_average([max, 8 * min, -max], 5)).toEqual(Array(3).fill(3 * min))
     const cutoff = 2 ** -1022 * 8
@@ -266,82 +251,69 @@ describe(`clean_series`, () => {
   })
 
   it.each([
-    { x: [], y: [], kept_x: [] },
-    { x: [0], y: [10], kept_x: [0] },
-    { x: [0, 1, 2], y: [NaN, NaN, NaN], kept_x: [] },
-    { x: [0, 1, 2], y: [Infinity, -Infinity, Infinity], kept_x: [] },
-    { x: [0, 1, 2, 3, 4], y: [NaN, 1, 2, 3, NaN], kept_x: [1, 2, 3] },
-  ])(`removes invalid points of y=$y`, ({ x: coord_x, y: coord_y, kept_x }) => {
-    const { series, quality } = clean_series({ x: coord_x, y: coord_y }, { in_place: false })
-    expect(series.x).toEqual(kept_x)
-    expect(quality).toMatchObject({
-      points_removed: coord_x.length - kept_x.length,
-      invalid_values_found: coord_x.length - kept_x.length,
+    { values: [], kept: [] },
+    { values: [10], kept: [0] },
+    { values: [NaN, NaN, NaN], kept: [] },
+    { values: [Infinity, -Infinity, Infinity], kept: [] },
+    { values: [NaN, 1, 2, 3, NaN], kept: [1, 2, 3] },
+  ])(`removes invalid points of $values`, ({ values, kept }) => {
+    const removed = values.length - kept.length
+    expect(clean_series(indexed(values))).toMatchObject({
+      series: { x: kept, y: kept.map((idx) => values[idx]) },
+      quality: { points_removed: removed, invalid_values_found: removed },
     })
   })
 
   it.each([false, true])(`keeps every aligned array in sync (in_place=%s)`, (in_place) => {
-    const series: DataSeries = {
-      x: [0, 1, 2, 3, 4],
-      y: [0, NaN, 4, 6, 8],
-      raw_y: [0, 2, 8, 12, 16],
-      metadata: [{ id: `a` }, { id: `b` }, { id: `c` }, { id: `d` }, { id: `e` }],
-      color_values: [1, 2, 3, 4, 5],
-      size_values: [10, 20, 30, 40, 50],
-      x_error: [1, 2, 3, 4, 5],
-      y_error: { lower: 1, upper: [10, 20, 30, 40, 50] },
-      point_style: [0, 1, 2, 3, 4].map((radius) => ({ radius })),
-      point_hover: [0, 1, 2, 3, 4].map((scale) => ({ scale })),
-      point_label: [0, 1, 2, 3, 4].map((idx) => ({ text: `${idx}` })),
-      point_offset: [0, 1, 2, 3, 4].map((coord) => ({ x: coord, y: coord })),
-      point_ids: [`a`, `b`, `c`, `d`, `e`],
-      // the break on the dropped point moves to the next survivor, merging with the one there
-      line_breaks: [1, 2, 4],
+    const sample = (rows: number[], line_breaks: number[]): DataSeries => {
+      const point_ids = rows.map((idx) => `abcde`[idx])
+      return {
+        x: rows,
+        y: rows.map((idx) => [0, NaN, 4, 6, 8][idx]),
+        raw_y: rows.map((idx) => [0, 2, 8, 12, 16][idx]),
+        metadata: point_ids.map((id) => ({ id })),
+        color_values: rows.map((idx) => idx + 1),
+        size_values: rows.map((idx) => 10 * (idx + 1)),
+        x_error: rows.map((idx) => idx + 1),
+        y_error: { lower: 1, upper: rows.map((idx) => 10 * (idx + 1)) },
+        point_style: rows.map((radius) => ({ radius })),
+        point_hover: rows.map((scale) => ({ scale })),
+        point_label: rows.map((idx) => ({ text: `${idx}` })),
+        point_offset: rows.map((coord) => ({ x: coord, y: coord })),
+        point_ids,
+        line_breaks,
+      }
     }
-    const { series: cleaned, quality } = clean_series(series, { in_place })
-    expect(cleaned === series).toBe(in_place)
-    if (!in_place) expect(series.y[1]).toBeNaN() // source untouched
-    expect(() => assert_series_lengths(cleaned)).not.toThrow()
+    const original = sample([0, 1, 2, 3, 4], [1, 2, 4])
+    const input = structuredClone(original)
+    const { series, quality } = clean_series(input, { in_place })
+    expect(series === input).toBe(in_place)
+    if (!in_place) expect(input).toEqual(original)
+    expect(() => assert_series_lengths(series)).not.toThrow()
     expect(quality.invalid_values_found).toBe(1)
-    expect(cleaned).toMatchObject({
-      x: [0, 2, 3, 4],
-      y: [0, 4, 6, 8],
-      raw_y: [0, 8, 12, 16],
-      metadata: [{ id: `a` }, { id: `c` }, { id: `d` }, { id: `e` }],
-      color_values: [1, 3, 4, 5],
-      size_values: [10, 30, 40, 50],
-      x_error: [1, 3, 4, 5],
-      y_error: { lower: 1, upper: [10, 30, 40, 50] },
-      point_style: [0, 2, 3, 4].map((radius) => ({ radius })),
-      point_hover: [0, 2, 3, 4].map((scale) => ({ scale })),
-      point_label: [0, 2, 3, 4].map((idx) => ({ text: `${idx}` })),
-      point_offset: [0, 2, 3, 4].map((coord) => ({ x: coord, y: coord })),
-      point_ids: [`a`, `c`, `d`, `e`],
-      line_breaks: [1, 3],
-    })
-    // breaks with no surviving point before or after them start no stretch
-    const edge_breaks = { x: [0, 1, 2, 3], y: [NaN, 5, 6, NaN], line_breaks: [1, 3] }
+    // The break at the dropped point merges with the next break.
+    expect(series).toEqual(sample([0, 2, 3, 4], [1, 3]))
+  })
+
+  it(`drops empty stretches and preserves scalar metadata`, () => {
+    const edge_breaks = { ...indexed([NaN, 5, 6, NaN]), line_breaks: [1, 3] }
     expect(clean_series(edge_breaks).series.line_breaks).toEqual([])
-    const null_colors = clean_series({
-      x: [0, 1],
-      y: [0, NaN],
+    const metadata = { key: `value` }
+    const { series } = clean_series({
+      ...indexed([0, NaN]),
+      metadata,
       color_values: null,
-      y_error: { lower: [1, 2], upper: 3 },
-    })
-    expect(null_colors.series.color_values).toBeNull()
-    expect(null_colors.series.y_error).toEqual({ lower: [1], upper: 3 })
-    // scalar (non-array) metadata describes the whole series and passes through by reference
-    const scalar = { key: `value` }
-    const with_scalar = clean_series({
-      x: [0, 1],
-      y: [0, NaN],
-      metadata: scalar,
       x_error: 2,
+      y_error: { lower: [1, 2], upper: 3 },
       point_label: { text: `all` },
     })
-    expect(with_scalar.series.metadata).toBe(scalar)
-    expect(with_scalar.series.x_error).toBe(2)
-    expect(with_scalar.series.point_label).toEqual({ text: `all` })
+    expect(series.metadata).toBe(metadata)
+    expect(series).toMatchObject({
+      color_values: null,
+      x_error: 2,
+      point_label: { text: `all` },
+      y_error: { lower: [1], upper: 3 },
+    })
   })
 
   it(`mutates in place by default, including interpolated values`, () => {
@@ -413,29 +385,30 @@ describe(`clean_series`, () => {
     expect(quality).toMatchObject({ bounds_violations: 2, points_removed: removed })
   })
 
-  it(`resolves x-dependent bounds per point`, () => {
-    const coord_x = [0, 1, 2, 3, 4]
-    const clamp_max = clean_series(
-      { x: coord_x, y: [0, 2, 4, 6, 8] },
-      { bounds: { max: (x_val) => x_val * 1.5 }, in_place: false },
-    )
-    expect(clamp_max.series.y).toEqual([0, 1.5, 3, 4.5, 6])
-    expect(clamp_max.quality.bounds_violations).toBe(4)
-    const clamp_min = clean_series(
-      { x: coord_x, y: [0, 0, 0, 0, 0] },
-      { bounds: { min: (x_val) => x_val * 0.5 }, in_place: false },
-    )
-    expect(clamp_min.series.y).toEqual([0, 0.5, 1, 1.5, 2])
+  it.each([
+    { side: `max`, values: [0, 2, 4, 6, 8], slope: 1.5, expected: [0, 1.5, 3, 4.5, 6] },
+    { side: `min`, values: [0, 0, 0, 0, 0], slope: 0.5, expected: [0, 0.5, 1, 1.5, 2] },
+  ])(`resolves x-dependent $side`, ({ side, values, slope, expected }) => {
+    const bounds = { [side]: (value: number) => value * slope }
+    expect(clean_series(indexed(values), { bounds })).toMatchObject({
+      series: { y: expected },
+      quality: { bounds_violations: 4 },
+    })
   })
 
+  // Only the two neighbours at distance one contribute to the center.
+  const adjacent = 2 * Math.exp(-0.5)
   it.each([
-    { type: `moving_avg`, window: 3 },
-    { type: `savgol`, window: 5 },
-    { type: `gaussian`, sigma: 1 },
-  ] as const)(`applies $type smoothing`, (smooth) => {
-    const coord_y = alternating(20)
-    const { series } = clean_series(indexed(coord_y), { smooth, in_place: false })
-    expect(variance(series.y, 5)).toBeLessThan(variance(coord_y, 5))
+    { smooth: { type: `moving_avg`, window: 3 }, center: 20 / 3 },
+    { smooth: { type: `savgol`, window: 5 }, center: 240 / 35 },
+    {
+      smooth: { type: `gaussian`, sigma: 1 },
+      center: (10 * adjacent) / (1 + adjacent + 2 * Math.exp(-2)),
+    },
+  ] as const)(`applies $smooth.type smoothing`, ({ smooth, center }) => {
+    const { series } = clean_series(indexed(alternating(5)), { smooth })
+    expect(series.y[2]).toBeCloseTo(center, 13)
+    expect(series.y.every((value) => value > 0 && value < 10)).toBe(true)
   })
 
   it(`gaussian smoothing is exact on a constant over a clustered x grid`, () => {
@@ -467,32 +440,40 @@ describe(`clean_series`, () => {
       ({ values }) => expect(savgol(values, 5)).toEqual(values),
     )
 
-    // The odd/min/max window clamps must still leave a symmetric kernel that reproduces
-    // polynomials up to `order`, at the edges too (fitted to the outermost full window: a
-    // truncated renormalized kernel read 4.31 for this quadratic's 5 at idx 0, window 5)
     it.each([
-      { length: 21, window: 3, order: 2, half: 1 }, // max(window, order + 2) -> even 4 -> 3
-      { length: 21, window: 1, order: 2, half: 1 },
-      { length: 6, window: 9, order: 2, half: 2 }, // min(window, even length) -> 6 -> 5
-      { length: 21, window: 5, order: 2, half: 2 },
-      { length: 21, window: 7, order: 3, half: 3 },
-    ])(
-      `reproduces a quadratic with window=$window order=$order`,
-      ({ length, window, order, half }) => {
-        const quad = Array.from({ length }, (_, idx) => 2 * idx * idx - 3 * idx + 5)
-        const out = savgol(quad, window, order)
-        expect(out).toHaveLength(length)
-        expect(half).toBeLessThan(length / 2)
-        for (let idx = 0; idx < length; idx++) expect(out[idx]).toBeCloseTo(quad[idx], 6)
-      },
-    )
+      [0, 2, /window must/],
+      [3.5, 2, /window must/],
+      [5, -1, /polynomial_order/],
+      [5, 1.5, /polynomial_order/],
+      [5, 4, /below window size 3/], // only three samples remain after removing the gap
+    ] as const)(`rejects window=%s order=%s`, (window, order, error) => {
+      expect(() => savgol([1, 2, NaN, 4], window, order)).toThrow(error)
+    })
 
-    // damping itself is pinned by `applies savgol smoothing`
+    // Include both edges: a truncated kernel bent the first value from 5 to 4.31.
+    it.each([
+      [21, 3, 2],
+      [21, 1, 2],
+      [6, 9, 2],
+      [21, 5, 2],
+      [21, 7, 3],
+      [155, 101, 3],
+    ])(`reproduces a quadratic of length %i, window=%i order=%i`, (length, window, order) => {
+      const quad = Array.from({ length }, (_, idx) => 2 * idx * idx - 3 * idx + 5)
+      const out = savgol(quad, window, order)
+      expect(out).toHaveLength(length)
+      // Largest measured error across the fitted windows was 2.1 eps at the data scale.
+      expect(max_abs_error(out, quad)).toBeLessThan(4 * Number.EPSILON * Math.max(...quad))
+    })
+
     it(`renormalizes over finite neighbours`, () => {
-      // invalid_values: propagate keeps the NaN in place so the kernel has to skip it
+      // Window weights [-3, 12, 17, 12, -3] divided by the sum of the surviving weights.
       const smoothed = savgol([1, 2, NaN, 4, 5, 6, 7], 5, 2, `propagate`)
-      expect(smoothed).toHaveLength(7)
-      expect(smoothed.slice(0, 2).concat(smoothed.slice(3)).every(Number.isFinite)).toBe(true)
+      expect(smoothed).toEqual(
+        [41 / 29, 17 / 13, 3, 104 / 23, 92 / 19, 117 / 19, 88 / 13].map((value) =>
+          expect.closeTo(value, 13),
+        ),
+      )
       // A fully determined fit (window = order + 1) has no neighbours to smooth a NaN center with
       expect(savgol([1, 2, NaN, 4, 5], 3, 2, `propagate`)[2]).toBeNaN()
       // an edge window holding a gap keeps the renormalized estimate, the clean edge is fitted
@@ -530,9 +511,8 @@ describe(`clean_series`, () => {
     ])(`removes exactly the spiked indices $spikes`, ({ spikes, length, slope }) => {
       const coord_y = Array.from({ length }, (_, idx) => idx * slope)
       for (const [idx, val] of Object.entries(spikes)) coord_y[Number(idx)] = val
-      const kept = new Set(kept_indices(coord_y, { local_outliers: outliers }))
-      const removed = coord_y.map((_, idx) => idx).filter((idx) => !kept.has(idx))
-      expect(removed).toEqual(Object.keys(spikes).map(Number))
+      const expected = coord_y.map((_, idx) => idx).filter((idx) => !(idx in spikes))
+      expect(kept_indices(coord_y, { local_outliers: outliers })).toEqual(expected)
     })
 
     it.each([
@@ -569,25 +549,29 @@ describe(`clean_series`, () => {
   })
 
   it.each([
-    { truncation_mode: `mark_unstable`, length: 80 },
-    { truncation_mode: `hard_cut`, length: undefined },
-  ] as const)(`$truncation_mode on unstable data`, ({ truncation_mode, length }) => {
-    const { x: coord_x, y: coord_y } = unstable(40, 40, 0.3)
-    const { series, quality } = clean_series(
-      { x: coord_x, y: coord_y },
-      { oscillation_threshold: 2, truncation_mode, in_place: false },
-    )
-    expect(quality.oscillation_detected).toBe(true)
-    if (truncation_mode === `hard_cut`) {
-      expect(series.x).toHaveLength(80 - quality.points_removed)
-      expect(series.x.length).toBeLessThan(80)
-      expect(quality.truncated_at_x).toBe(coord_x[series.x.length])
-    } else {
-      expect(series.x).toHaveLength(length)
-      expect(quality.stable_range?.[0]).toBe(0)
-      expect(quality.stable_range?.[1]).toBeGreaterThan(0)
-    }
-  })
+    { truncation_mode: `mark_unstable`, length: 80, expected: { stable_range: [0, 42] } },
+    { truncation_mode: `hard_cut`, length: 42, expected: { truncated_at_x: 42 } },
+  ] as const)(
+    `$truncation_mode at the detected onset`,
+    ({ truncation_mode, length, expected }) => {
+      const { x: xs, y: ys } = unstable(40, 40, 0.3)
+      const raw_y = xs.map((value) => value * 2)
+      const { series, quality } = clean_series(
+        { x: xs, y: ys, raw_y },
+        { oscillation_threshold: 2, truncation_mode, in_place: false },
+      )
+      expect(series).toEqual({
+        x: xs.slice(0, length),
+        y: ys.slice(0, length),
+        raw_y: raw_y.slice(0, length),
+      })
+      expect(quality).toMatchObject({
+        ...expected,
+        points_removed: 80 - length,
+        oscillation_detected: true,
+      })
+    },
+  )
 
   it(`removes local outliers after invalid values, keeping aux arrays aligned`, () => {
     const { x: coord_x, y: coord_y } = linear(100, 0.5)
@@ -603,12 +587,13 @@ describe(`clean_series`, () => {
       { local_outliers: { window_half: 5, mad_threshold: 3 }, in_place: false },
     )
     expect(quality).toMatchObject({ invalid_values_found: 1, outliers_removed: 1 })
-    expect(series.x).toHaveLength(98)
-    expect(series.x).not.toContain(50)
-    expect(series.raw_y).not.toContain(200)
-    expect(
-      (series.metadata as { id: number }[]).map(({ id: identifier }) => identifier),
-    ).not.toContain(50)
+    const kept = coord_x.filter((idx) => idx !== 20 && idx !== 50)
+    expect(series).toEqual({
+      x: kept,
+      y: kept.map((idx) => idx / 2),
+      raw_y: kept.map((idx) => idx * 4),
+      metadata: kept.map((id) => ({ id })),
+    })
   })
 
   it(`composes removal, clamping and smoothing`, () => {
@@ -623,8 +608,7 @@ describe(`clean_series`, () => {
     expect(series.x).toEqual([0, 2, 3, 4, 5, 6, 7, 8, 9])
     expect(quality).toMatchObject({ invalid_values_found: 1, bounds_violations: 2 })
     // clamped to [0, 5, 10, 15, 20, 8, 6, 4, 2] before the 3-point average
-    expect(series.y[0]).toBe(2.5)
-    expect(series.y[4]).toBeCloseTo((15 + 20 + 8) / 3, 12)
+    expect(series.y).toEqual([2.5, 5, 10, 15, 43 / 3, 34 / 3, 6, 4, 3])
   })
 
   it(`handles 50k points without recursion limits`, () => {
@@ -639,123 +623,76 @@ describe(`clean_series`, () => {
       },
     )
     expect(series.x).toHaveLength(50_000)
-    expect(quality.bounds_violations).toBeGreaterThan(0)
+    expect(series.y).toHaveLength(50_000)
+    const violations = coord_y.filter((value) => Math.abs(value) > 5).length
+    expect(quality.bounds_violations).toBe(violations)
   })
 })
 
 describe(`clean_multi_series`, () => {
-  const x_5 = [0, 1, 2, 3, 4]
+  const full = [0, 1, 2, 3, 4]
+  const short = [0, 1, 2]
   const gapped = [
     [0, NaN, 4, 6, 8],
     [10, 12, NaN, 16, 18],
   ]
-  type CleanCase = {
+
+  // Quality counts are per column. Removed rows are shared across columns.
+  // oxfmt-ignore
+  it.each<{
     desc: string
-    x_values: number[]
-    y_arrays: number[][]
-    config: CleaningConfig
-    x_expected: number[]
+    xs: number[]
+    ys: number[][]
+    config?: CleaningConfig
+    kept: number[]
     cleaned_y: number[][]
-    quality: Partial<Record<keyof CleaningQuality, number[]>> // per-series counts
-  }
-  it.each<CleanCase>([
+    counts: [invalid: number, violations: number][]
+  }>([
     {
-      desc: `empty y`,
-      x_values: [0, 1, 2],
-      y_arrays: [],
-      config: {},
-      x_expected: [0, 1, 2],
-      cleaned_y: [],
-      quality: {},
+      desc: `empty y`, xs: short, ys: [],
+      kept: short, cleaned_y: [], counts: [],
     },
     {
-      desc: `shared valid indices`,
-      x_values: x_5,
-      y_arrays: gapped,
-      config: {},
-      x_expected: [0, 3, 4],
-      cleaned_y: [
-        [0, 6, 8],
-        [10, 16, 18],
-      ],
-      quality: { points_removed: [2, 2] },
+      desc: `shared valid indices`, xs: full, ys: gapped,
+      kept: [0, 3, 4], cleaned_y: [[0, 6, 8], [10, 16, 18]], counts: [[1, 0], [1, 0]],
     },
     {
-      desc: `per-series interpolation`,
-      x_values: x_5,
-      y_arrays: gapped,
-      config: { invalid_values: `interpolate` },
-      x_expected: x_5,
-      cleaned_y: [
-        [0, 2, 4, 6, 8],
-        [10, 12, 14, 16, 18],
-      ],
-      quality: { invalid_values_found: [1, 1] },
+      desc: `overlapping removals`, xs: full, ys: [[NaN, 1, 2, -3, -4], [Infinity, -1, 3, 4, -5]],
+      config: { bounds: { min: 0, mode: `filter` } },
+      kept: [2], cleaned_y: [[2], [3]], counts: [[1, 2], [1, 2]],
     },
     {
-      desc: `clamped bounds`,
-      x_values: [0, 1, 2],
-      y_arrays: [
-        [-5, 5, 15],
-        [0, 10, 20],
-      ],
+      desc: `interpolation`, xs: full, ys: gapped, config: { invalid_values: `interpolate` },
+      kept: full, cleaned_y: [[0, 2, 4, 6, 8], [10, 12, 14, 16, 18]], counts: [[1, 0], [1, 0]],
+    },
+    {
+      desc: `clamping`, xs: short, ys: [[-5, 5, 15], [0, 10, 20]],
       config: { bounds: { min: 0, max: 10 } },
-      x_expected: [0, 1, 2],
-      cleaned_y: [
-        [0, 5, 10],
-        [0, 10, 10],
-      ],
-      quality: { bounds_violations: [2, 1] },
+      kept: short, cleaned_y: [[0, 5, 10], [0, 10, 10]], counts: [[0, 2], [0, 1]],
     },
     {
-      desc: `filtered bounds`,
-      x_values: x_5,
-      y_arrays: [
-        [-10, 5, 10, 15, 100],
-        [0, 5, 10, 15, 20],
-      ],
+      desc: `filtering`, xs: full, ys: [[-10, 5, 10, 15, 100], [0, 5, 10, 15, 20]],
       config: { bounds: { min: 0, max: 20, mode: `filter` } },
-      x_expected: [1, 2, 3],
-      cleaned_y: [
-        [5, 10, 15],
-        [5, 10, 15],
-      ],
-      quality: { bounds_violations: [2, 0] },
+      kept: [1, 2, 3], cleaned_y: [[5, 10, 15], [5, 10, 15]], counts: [[0, 2], [0, 0]],
     },
-    // interpolates before filtering, as clean_series does: filled values can violate bounds
     {
-      desc: `interpolation then filtering`,
-      x_values: [0, 1, 2],
-      y_arrays: [
-        [-5, NaN, 5],
-        [0, 5, 10],
-      ],
+      desc: `interpolation before filtering`, xs: short, ys: [[-5, NaN, 5], [0, 5, 10]],
       config: { invalid_values: `interpolate`, bounds: { min: 1, max: 10, mode: `filter` } },
-      x_expected: [2],
-      cleaned_y: [[5], [10]],
-      quality: { bounds_violations: [2, 1] },
+      kept: [2], cleaned_y: [[5], [10]], counts: [[1, 2], [0, 1]],
     },
-  ])(`cleans $desc`, ({ x_values, y_arrays, config, x_expected, cleaned_y, quality }) => {
-    const result = clean_multi_series(x_values, y_arrays, config)
-    expect(result).toMatchObject({ x: x_expected, cleaned_y })
-    expect(result.quality).toHaveLength(y_arrays.length)
-    for (const [key, counts] of Object.entries(quality))
-      expect(result.quality.map((entry) => entry[key as keyof CleaningQuality])).toEqual(
-        counts,
-      )
+  ])(`cleans $desc`, ({ xs, ys, config, kept, cleaned_y, counts }) => {
+    const original = structuredClone([xs, ...ys])
+    const quality = counts.map(([invalid_values_found, bounds_violations]) => ({
+      invalid_values_found, bounds_violations, points_removed: xs.length - kept.length,
+      oscillation_detected: false,
+    }))
+    expect(clean_multi_series(xs, ys, config)).toEqual({ x: kept, cleaned_y, quality })
+    expect([xs, ...ys]).toEqual(original)
   })
 
   // silently truncating to the shortest array hid upstream length bugs
   it(`rejects y arrays misaligned with x`, () => {
-    expect(() =>
-      clean_multi_series(
-        [0, 1, 2],
-        [
-          [0, NaN, 4, NaN, NaN],
-          [10, 12, 14],
-        ],
-      ),
-    ).toThrow(
+    expect(() => clean_multi_series(short, [gapped[0], short])).toThrow(
       `clean_multi_series: aligned arrays must have equal lengths, got x=3, y[0]=5, y[1]=3`,
     )
   })
@@ -785,22 +722,25 @@ describe(`clean_xyz`, () => {
       z: [0, 2, 4, 6, 8],
     })
     expect(interpolated.quality.invalid_values_found).toBe(3)
-    expect(clean_xyz([], [], []).x).toEqual([])
+    expect(clean_xyz([], [], [])).toMatchObject({
+      x: [],
+      y: [],
+      z: [],
+      quality: { points_removed: 0, invalid_values_found: 0 },
+    })
     expect(() => clean_xyz([0, 1, 2, 3, 4], [0, 1, 2], [0, 1, 2, 3])).toThrow(
       `clean_xyz: aligned arrays must have equal lengths, got x=5, y=3, z=4`,
     )
   })
 
   it(`smooths only the dependent y/z axes`, () => {
-    const coord_x = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-    const coord_y = alternating(10)
-    const coord_z = alternating(10).toReversed()
-    const result = clean_xyz(coord_x, coord_y, coord_z, {
+    const coord_x = [0, 1, 2, 3]
+    const coord_y = alternating(4)
+    const result = clean_xyz(coord_x, coord_y, coord_y.toReversed(), {
       smooth: { type: `moving_avg`, window: 3 },
     })
-    expect(result.x).toEqual(coord_x)
-    expect(variance(result.y, 5)).toBeLessThan(variance(coord_y, 5))
-    expect(variance(result.z, 5)).toBeLessThan(variance(coord_z, 5))
+    const means = [5, 10 / 3, 20 / 3, 5]
+    expect(result).toMatchObject({ x: coord_x, y: means, z: means.toReversed() })
   })
 
   // x-dependent bounds resolve against x even when filtering on another axis

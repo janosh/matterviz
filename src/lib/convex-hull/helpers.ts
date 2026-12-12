@@ -32,7 +32,7 @@ import type {
   PhaseData,
 } from './types.ts'
 import { DEFAULT_HULL_COLORS } from './types.ts'
-import { entry_is_stable, is_unary_entry } from './entry-stability.ts'
+import { entry_is_stable, unary_element } from './entry-stability.ts'
 
 export {
   compute_hull_stability,
@@ -217,17 +217,22 @@ export function same_entry<Entry extends { entry_id?: string }>(
   return entry_a.entry_id != null && entry_a.entry_id === entry_b.entry_id
 }
 
-// Normalized composition (fractions summing to 1), dropping non-positive amounts
-function get_fractional_composition(
-  composition: Record<string, number>,
-): Record<string, number> {
-  const total = count_atoms_in_composition(composition)
-  if (total <= 0) return {}
-  const fractional: Record<string, number> = {}
-  for (const [elem, amt] of Object.entries(composition)) {
-    if (amt > 0) fractional[elem] = amt / total
+// Hulls can use pseudo-components as well as element symbols. Only positive amounts
+// contribute to either the numerator or the denominator.
+function fractional_amounts(composition: Record<string, number>): [string, number][] {
+  const amounts = Object.entries(composition).filter(([, amount]) => amount > 0)
+  const total = amounts.reduce((sum, [, amount]) => sum + amount, 0)
+  for (const pair of amounts) pair[1] /= total
+  return amounts
+}
+
+export function tooltip_composition(entry: PhaseData) {
+  const symbol = unary_element(entry)
+  return {
+    symbol,
+    name: symbol && element_core.get(symbol)?.name,
+    fractions: symbol ? [] : fractional_amounts(entry.composition),
   }
-  return fractional
 }
 
 // Plain-text summary of an entry (copied to the clipboard on double click)
@@ -235,19 +240,14 @@ export function build_entry_tooltip_text(
   entry: PhaseData,
   category: EntryCategoryConfig | null,
 ): string {
-  const is_element = is_unary_entry(entry)
-  const elem_symbol = is_element ? Object.keys(entry.composition)[0] : ``
-  const elem_name = element_core.get(elem_symbol as ElementSymbol)?.name ?? ``
-
-  let text = is_element
-    ? `${elem_symbol}${elem_name ? ` (${elem_name})` : ``}\n`
+  const { symbol, name, fractions } = tooltip_composition(entry)
+  let text = symbol
+    ? `${symbol}${name ? ` (${name})` : ``}\n`
     : `${entry.name ?? entry.reduced_formula ?? ``}\n`
 
-  if (!is_element) {
-    const fractions = Object.entries(get_fractional_composition(entry.composition)).map(
-      ([elem, frac]) => `${elem}: ${format_fractional(frac)}`,
-    )
-    if (fractions.length > 1) text += `Composition: ${fractions.join(`, `)}\n`
+  if (fractions.length > 1) {
+    const labels = fractions.map(([elem, frac]) => `${elem}: ${format_fractional(frac)}`)
+    text += `Composition: ${labels.join(`, `)}\n`
   }
 
   // Plain text for the clipboard: no markup, and no absolute energy passed off as E_form
@@ -331,8 +331,8 @@ const METRIC_ENERGY: Record<
   e_above_hull: (entry) => (is_finite_number(entry.e_above_hull) ? entry.e_above_hull : null),
 }
 
-const get_fractional_composition_key = (composition: Record<string, number>): string =>
-  Object.entries(get_fractional_composition(composition))
+const fractional_composition_key = ({ composition }: PhaseData): string =>
+  fractional_amounts(composition)
     .toSorted(([elem_a], [elem_b]) => elem_a.localeCompare(elem_b))
     .map(([elem, frac]) => `${elem}:${frac.toFixed(6)}`)
     .join(`|`)
@@ -346,9 +346,7 @@ const select_group_energy_metric = (polymorphs: PhaseData[]): EnergyMetric =>
 // One label target per normalized composition (polymorphs and supercell formulas share a
 // spot): the lowest by the group's common energy metric, else the first entry
 export function get_composition_label_entries<T extends PhaseData>(entries: Iterable<T>): T[] {
-  const groups = Map.groupBy(entries, (entry) =>
-    get_fractional_composition_key(entry.composition),
-  )
+  const groups = Map.groupBy(entries, fractional_composition_key)
   groups.delete(``) // empty compositions have no position to label
   return Array.from(groups.values(), (group) => {
     const metric = select_group_energy_metric(group)
@@ -365,9 +363,7 @@ export function compute_all_polymorph_stats(
 ): Map<string, PolymorphStats> {
   const stats_map = new Map<string, PolymorphStats>()
   const zero_stats = { total: 0, higher: 0, lower: 0, equal: 0 }
-  const composition_groups = Map.groupBy(all_entries, (entry) =>
-    get_fractional_composition_key(entry.composition),
-  )
+  const composition_groups = Map.groupBy(all_entries, fractional_composition_key)
   for (const polymorphs of composition_groups.values()) {
     const group_metric = select_group_energy_metric(polymorphs)
     if (group_metric === null) {

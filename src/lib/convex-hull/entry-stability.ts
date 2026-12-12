@@ -1,4 +1,5 @@
 // Worker-safe entry stability predicates shared by hull thermodynamics and UI helpers.
+import type { ElementSymbol } from '#lib/element/types.ts'
 import type { PhaseData } from './types.ts'
 
 export const HULL_STABILITY_TOL = 1e-6
@@ -25,7 +26,27 @@ export const entry_is_stable = (entry: StabilityEntry): boolean =>
 export const is_on_hull = (entry: PhaseData): boolean =>
   !entry.exclude_from_hull && entry_is_stable(entry)
 
-export const get_arity = (entry: PhaseData): number =>
-  Object.values(entry.composition).filter((count) => count > 0).length
+// Explicit zero amounts occur in dense composition tables. Compact the keys in place
+// so checking arity and identifying an element use the same definition of presence.
+export function active_elements({ composition }: PhaseData): ElementSymbol[] {
+  const keys = Object.keys(composition) as ElementSymbol[]
+  let count = 0
+  for (const key of keys) if ((composition[key] ?? 0) > 0) keys[count++] = key
+  if (count < keys.length) keys.length = count
+  return keys
+}
 
-export const is_unary_entry = (entry: PhaseData): boolean => get_arity(entry) === 1
+export function present_elements(entries: readonly PhaseData[]): Set<ElementSymbol> {
+  const elements = new Set<ElementSymbol>()
+  for (const entry of entries)
+    for (const element of active_elements(entry)) elements.add(element)
+  return elements
+}
+
+export function unary_element(entry: PhaseData): ElementSymbol | null {
+  const elements = active_elements(entry)
+  return elements.length === 1 ? elements[0] : null
+}
+
+export const get_arity = (entry: PhaseData): number => active_elements(entry).length
+export const is_unary_entry = (entry: PhaseData): boolean => unary_element(entry) !== null

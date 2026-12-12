@@ -845,17 +845,19 @@ test.each([
   { values: [1, 2, 3, 4], mean: 2.5, std: Math.sqrt(5 / 3), median: 2.5 },
   { values: [7], mean: 7, std: 0, median: 7 },
   { values: [3, 1, 2], mean: 2, std: 1, median: 2 },
+  { values: [9, 1, 1, 1], mean: 3, std: 4, median: 1 },
   { values: [-2, 2], mean: 0, std: Math.SQRT2 * 2, median: 0 },
   { values: [], mean: NaN, std: 0, median: NaN },
 ])(`descriptive stats of $values`, ({ values, mean, std, median }) => {
   expect(math.mean(values)).toBe(mean)
   expect(math.sample_std(values)).toBeCloseTo(std, 12)
-  expect(math.median(values)).toBe(median)
-  if (values.length > 0) expect(math.median(values)).toBe(d3_quantile(values, 0.5))
-  // median must leave its input untouched
-  const copy = [...values]
-  math.median(copy)
-  expect(copy).toEqual(values)
+  const quantile = (prob: number) => d3_quantile(values, prob) ?? NaN
+  expect(math.median(Object.freeze(values))).toBe(quantile(0.5))
+  const deviations = values.map((value) => Math.abs(value - median))
+  const mad = d3_quantile(deviations, 0.5) ?? NaN
+  expect(math.median_and_mad([...values])).toEqual([median, mad])
+  if (values.length)
+    expect(math.iqr_unordered([...values])).toBe(quantile(0.75) - quantile(0.25))
 })
 
 describe(`det_nxn`, () => {

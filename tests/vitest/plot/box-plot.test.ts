@@ -9,9 +9,6 @@ import { dodge } from '#lib/plot/core/dodge.ts'
 import { quantile as d3_quantile } from 'd3-array'
 import { describe, expect, test } from 'vite-plus/test'
 
-// d3 quantile uses type-7 (linear) interpolation, matching numpy/pandas defaults.
-// Reference values below are hand-computed for 1..10 (n=10):
-//   q1 = 3.25, median = 5.5, q3 = 7.75, IQR = 4.5
 const one_to_ten = Array.from({ length: 10 }, (_, idx) => idx + 1)
 
 describe(`compute_box_stats`, () => {
@@ -25,21 +22,6 @@ describe(`compute_box_stats`, () => {
       )
     }
   })
-  test(`quartiles match d3 type-7 interpolation`, () => {
-    // tukey bounds: [-3.5, 14.5] => no outliers, whiskers at data extremes
-    expect(compute_box_stats(one_to_ten, { whisker_mode: `tukey` })).toMatchObject({
-      n: 10,
-      min: 1,
-      max: 10,
-      q1: expect.closeTo(3.25, 12),
-      median: expect.closeTo(5.5, 12),
-      q3: expect.closeTo(7.75, 12),
-      mean: expect.closeTo(5.5, 12),
-      whisker_low: 1,
-      whisker_high: 10,
-      outliers: [],
-    })
-  })
 
   // Reference values hand-computed with the type-7 rule q(p) = x[(n-1)p] (linear interpolation
   // between order statistics), which is numpy.percentile's and R quantile()'s default. The
@@ -47,6 +29,7 @@ describe(`compute_box_stats`, () => {
   // median) — this implementation deliberately does not use hinges.
   // oxfmt-ignore
   test.each([
+    { desc: `1 to 10, interpolated`, data: one_to_ten, q1: 3.25, median: 5.5, q3: 7.75, whiskers: [1, 10], outliers: [] },
     { desc: `9 points, exact order statistics`, data: [2, 3, 5, 7, 11, 13, 17, 19, 23], q1: 5, median: 11, q3: 17, whiskers: [2, 23], outliers: [] },
     // IQR = 36.5 -> upper fence 94.75: 128 is an outlier
     { desc: `8 points, interpolated`, data: [1, 2, 4, 8, 16, 32, 64, 128], q1: 3.5, median: 12, q3: 40, whiskers: [1, 64], outliers: [128] },
@@ -59,9 +42,12 @@ describe(`compute_box_stats`, () => {
     { desc: `whisker_range 0`, data: [0, 10], whisker_range: 0, q1: 2.5, median: 5, q3: 7.5, whiskers: [2.5, 7.5], outliers: [0, 10] },
   ])(`type-7 quartiles and tukey whiskers: $desc`, ({ data, whisker_range, q1: quartile_1, median, q3: quartile_3, whiskers, outliers }) => {
     const stats = compute_box_stats(data, { whisker_range })
-    expect([stats.q1, stats.median, stats.q3]).toEqual([quartile_1, median, quartile_3])
-    expect([stats.whisker_low, stats.whisker_high]).toEqual(whiskers)
-    expect(stats.outliers).toEqual(outliers)
+    expect(stats).toEqual({
+      n: data.length, min: Math.min(...data), max: Math.max(...data),
+      mean: data.reduce((sum, value) => sum + value, 0) / data.length,
+      q1: quartile_1, median, q3: quartile_3,
+      whisker_low: whiskers[0], whisker_high: whiskers[1], outliers,
+    })
     expect([stats.q1, stats.median, stats.q3]).toEqual(
       [0.25, 0.5, 0.75].map((prob) => d3_quantile(data, prob)),
     )
@@ -88,15 +74,10 @@ describe(`compute_box_stats`, () => {
       expect(stats.whisker_low).toBe(1)
       expect(stats.whisker_high).toBeCloseTo(whisker_high, 10)
       expect(stats.outliers).toEqual(outliers)
-      // collect_outliers: false skips materializing the outlier array but changes nothing else
-      const { outliers: full_outliers, ...full } = stats
-      const { outliers: skipped_outliers, ...skipped } = compute_box_stats(skewed, {
-        ...opts,
-        collect_outliers: false,
+      expect(compute_box_stats(skewed, { ...opts, collect_outliers: false })).toEqual({
+        ...stats,
+        outliers: [],
       })
-      expect(full_outliers).toEqual(outliers)
-      expect(skipped_outliers).toEqual([])
-      expect(skipped).toEqual(full)
     },
   )
 
@@ -123,36 +104,35 @@ describe(`compute_box_stats`, () => {
     expect(stats).toMatchObject({ whisker_low: 1, whisker_high: 10, outliers: [] })
   })
 
-  test.each<[string, number[], number]>([
-    [`empty`, [], 0],
-    [`single`, [42], 1],
-    [`all equal`, [3, 3, 3, 3], 4],
-  ])(`edge case: %s`, (_label, values, expected_n) => {
-    const stats = compute_box_stats(values)
-    expect(stats.n).toBe(expected_n)
-    expect(stats.outliers).toEqual([])
-    if (expected_n === 0) {
-      expect(Number.isNaN(stats.median)).toBe(true)
-    } else {
-      // degenerate distributions yield a flat box: all stats collapse to the single value
-      const { q1: quartile_1, median, q3: quartile_3, mean, whisker_low, whisker_high } = stats
-      for (const stat of [quartile_1, median, quartile_3, mean, whisker_low, whisker_high]) {
-        expect(stat).toBe(values[0])
-      }
-    }
-  })
+  test.each([{ values: [] }, { values: [42] }, { values: [3, 3, 3, 3] }])(
+    `flat or empty box for $values`,
+    ({ values }) => {
+      const level = values[0] ?? NaN
+      expect(compute_box_stats(values)).toEqual({
+        n: values.length,
+        min: level,
+        max: level,
+        q1: level,
+        median: level,
+        q3: level,
+        mean: level,
+        whisker_low: level,
+        whisker_high: level,
+        outliers: [],
+      })
+    },
+  )
 
-  test(`filters non-finite values and does not mutate input`, () => {
-    const input = [3, NaN, 1, Infinity, 2, -Infinity]
-    const snapshot = [...input]
-    // only 1, 2, 3 are finite
-    expect(compute_box_stats(input)).toMatchObject({
-      n: 3,
-      min: 1,
-      max: 3,
-      median: expect.closeTo(2, 12),
-    })
-    expect(input).toEqual(snapshot) // input untouched
+  test(`filters non-finite samples and non-positive log values without mutating inputs`, () => {
+    const values = Object.freeze([3, NaN, 1, Infinity, 2, -Infinity])
+    const typed = new Float64Array([NaN, 0, 3, -1, 1, Infinity, 2])
+    const snapshot = typed.slice()
+    const expected = { n: 3, min: 1, max: 3, q1: 1.5, median: 2, q3: 2.5, mean: 2 }
+    expect(compute_box_stats(values)).toMatchObject(expected)
+    const summary = summarize_box_samples(typed, true)
+    expect(summary).toMatchObject(expected)
+    expect(summary.values.toSorted((left, right) => left - right)).toEqual([1, 2, 3])
+    expect(typed).toEqual(snapshot)
   })
 
   test(`per-mode whisker ordering stays consistent`, () => {
@@ -183,7 +163,7 @@ describe(`compute_box_stats`, () => {
             ? (rand() - 0.5) * 1000 // floats incl. negatives
             : Math.floor((rand() - 0.5) * 20),
       )
-      const sorted = [...arr].toSorted((left, right) => left - right)
+      const sorted = arr.toSorted((left, right) => left - right)
       const quartile_1 = d3_quantile(sorted, 0.25) as number
       const quartile_3 = d3_quantile(sorted, 0.75) as number
       const stats = compute_box_stats(arr, { whisker_mode: `tukey` })
@@ -219,9 +199,9 @@ describe(`box_point_offsets`, () => {
     expect(Math.max(...offsets.map(Math.abs))).toBeLessThanOrEqual(17)
     expect(box_point_offsets(value_px, mode, opts)).toEqual(offsets)
     // A slot narrower than one point puts every point on the center line
-    expect(new Set(box_point_offsets(value_px, mode, { ...opts, half_width: 2 }))).toEqual(
-      new Set([0]),
-    )
+    const narrow = box_point_offsets(value_px, mode, { ...opts, half_width: 2 })
+    expect(narrow).toHaveLength(value_px.length)
+    expect(narrow.every((offset) => offset === 0)).toBe(true)
   })
 
   test(`an uncrowded swarm is the plain dodge, a crowded one piles at the edges`, () => {

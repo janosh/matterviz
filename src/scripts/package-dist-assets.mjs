@@ -2,14 +2,13 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { json_rows_expression } from '../vite-plugins.ts'
+import { element_table_path, json_rows_expression } from '../vite-plugins.ts'
 
 // svelte-package keeps the `data.json.gz` imports of src/lib/element/{data,core}.ts, which
 // consumers can't load. Inline the table in their place as vite_plugin_json_gz serves it
 // (every key, or a `?keys=` pick), so the shipped modules derive from the one table.
-const gz_path = resolve(import.meta.dirname, `../lib/element/data.json.gz`)
 const dist_dir = resolve(import.meta.dirname, `../../dist`)
-const elements = JSON.parse(gunzipSync(readFileSync(gz_path)).toString(`utf8`))
+const elements = JSON.parse(gunzipSync(readFileSync(element_table_path)).toString(`utf8`))
 for (const [file, from, to] of [
   [
     `data.js`,

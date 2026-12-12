@@ -5,6 +5,7 @@ import {
   VIOLIN_KDE_OPTS,
 } from '#lib/plot/box/kde.ts'
 import { describe, expect, test } from 'vite-plus/test'
+import { max_abs_error } from '../numeric-helpers.ts'
 
 // Independent O(n*m) Gaussian-sum reference (no subsampling), used to verify gaussian_kde
 const ref_density = (samples: number[], grid: number[], bandwidth: number): number[] => {
@@ -56,32 +57,32 @@ describe(`gaussian_kde`, () => {
     { samples: normal_samples(120, 7), n_points: 64, cut: 2 },
     { samples: [5, 5, 5, 5], n_points: 11, cut: 0 },
     { samples: [3, 1, 2, NaN, 5], n_points: 100, cut: 2 },
-  ])(`matches an exact Gaussian-sum reference`, ({ samples, n_points, cut }) => {
-    const { grid, density, bandwidth } = gaussian_kde(Object.freeze(samples), {
-      n_points,
-      cut,
-    })
+  ])(`exact Gaussian sum on $n_points points`, ({ samples, ...opts }) => {
+    const { grid, density, bandwidth } = gaussian_kde(Object.freeze(samples), opts)
+    const { n_points, cut } = opts
     expect(grid).toHaveLength(n_points)
     expect(bandwidth).toBeGreaterThan(0)
+    const finite = samples.filter(Number.isFinite)
+    expect(grid[0]).toBe(Math.min(...finite) - cut * bandwidth)
+    expect(grid.at(-1)).toBe(Math.max(...finite) + cut * bandwidth)
     if (cut === 0) expect(grid).toEqual(Array(n_points).fill(5))
-    const reference = ref_density(samples.filter(Number.isFinite), grid, bandwidth)
-    expect_density_close(density, reference)
+    expect_density_close(density, ref_density(finite, grid, bandwidth))
   })
 
   test(`density integrates to ~1 over a wide grid`, () => {
     const { grid, density } = gaussian_kde(normal_samples(500, 3), { n_points: 400, cut: 4 })
-    expect(trapz(grid, density)).toBeCloseTo(1, 1) // ~1 within trapezoid + tail-truncation error
+    // At least four standard deviations on both sides of every kernel leave < 0.000064 outside.
+    expect(Math.abs(trapz(grid, density) - 1)).toBeLessThan(1e-4)
   })
 
+  // Sample variance 2.5, IQR 2. Silverman uses IQR/1.34 since it's smaller than the std.
   test.each([
-    // silverman: 0.9 * min(std(ddof=1)=1.58114, IQR/1.34=1.49254) * 5^-0.2 = 0.973585
-    [`silverman`, silverman_bandwidth, 0.973585, 5],
-    // scott: std(ddof=1)=1.58114 * 5^-0.2 = 1.14594
-    [`scott`, scott_bandwidth, 1.14594, 4],
+    [`silverman`, silverman_bandwidth, 0.9 * (2 / 1.34) * 5 ** -0.2],
+    [`scott`, scott_bandwidth, Math.sqrt(2.5) * 5 ** -0.2],
   ] as const)(
     `%s bandwidth matches its closed form for [1,2,3,4,5]`,
-    (_rule, bandwidth_fn, expected, digits) => {
-      expect(bandwidth_fn([1, 2, 3, 4, 5])).toBeCloseTo(expected, digits)
+    (_rule, bandwidth_fn, expected) => {
+      expect(bandwidth_fn([1, 2, 3, 4, 5])).toBe(expected)
       // no samples has no bandwidth (n^(-1/5) would return Infinity)
       expect(() => bandwidth_fn([])).toThrow(`KDE bandwidth needs at least one sample`)
     },
@@ -129,11 +130,10 @@ describe(`gaussian_kde`, () => {
   })
 
   test(`respects clip bounds (RMSD >= 0)`, () => {
-    // unclipped the grid would start at data_min - cut * bandwidth < 0; the lower clip
-    // pins it at exactly 0 while the open upper bound still extends past the data max
-    const { grid } = gaussian_kde([0.1, 0.5, 1, 2], { clip: [0, null], n_points: 50 })
+    const clipped = gaussian_kde([0.1, 0.5, 1, 2], { clip: [0, null], n_points: 50 })
+    const { grid, bandwidth } = clipped
     expect(grid[0]).toBe(0)
-    expect(grid.at(-1)).toBeGreaterThan(2)
+    expect(grid.at(-1)).toBe(2 + 2 * bandwidth)
   })
 
   test.each<{ label: string; clip: [number | null, number | null] }>([
@@ -157,14 +157,10 @@ describe(`gaussian_kde`, () => {
       const exact = gaussian_kde(samples, { n_points, cut: 2 })
       const approx = gaussian_kde(samples, { n_points, cut: 2, max_samples })
       // bandwidth comes from the full sample, grid range from full extremes -> identical
-      expect(approx.bandwidth).toBeCloseTo(exact.bandwidth, 12)
-      expect(approx.grid[0]).toBeCloseTo(exact.grid[0], 12)
-      expect(approx.grid.at(-1)).toBeCloseTo(exact.grid.at(-1) as number, 12)
+      expect(approx.bandwidth).toBe(exact.bandwidth)
+      expect(approx.grid).toEqual(exact.grid)
       expect(approx.density).toHaveLength(n_points)
-      const max_abs = Math.max(
-        ...approx.density.map((val, idx) => Math.abs(val - exact.density[idx])),
-      )
-      expect(max_abs).toBeLessThan(tol)
+      expect(max_abs_error(approx.density, exact.density)).toBeLessThan(tol)
     },
   )
 
@@ -186,9 +182,12 @@ describe(`gaussian_kde`, () => {
     }
   })
 
-  test(`empty input yields an empty result`, () => {
-    expect(gaussian_kde([])).toEqual({ grid: [], density: [], bandwidth: 0 })
-  })
+  test.each([{ samples: [] }, { samples: [NaN, Infinity, -Infinity] }])(
+    `no finite samples in $samples`,
+    ({ samples }) => {
+      expect(gaussian_kde(samples)).toEqual({ grid: [], density: [], bandwidth: 0 })
+    },
+  )
 
   test.each([1, 1e-4, 1e-15])(
     `resolves a narrow peak beside a distant outlier (bandwidth=%s)`,

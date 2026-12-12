@@ -17,6 +17,7 @@
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import { get_arity, is_on_hull, visible_entries as filter_visible } from './helpers.ts'
+  import { active_elements } from './entry-stability.ts'
   import type { HullModel } from './model.ts'
   import type { EntryCategoryConfig, PhaseArityField } from './types.ts'
   import { MAGNETIC_ORDERING_CATEGORY } from './types.ts'
@@ -160,20 +161,20 @@
     const elements = phase_stats.chemical_system.split(`-`)
     if (elements.length < 3 || elements.length > 10) return null
     const pair_counts = new Map<string, number>()
+    const pair_key = (el_a: string, el_b: string) =>
+      el_a < el_b ? `${el_a}-${el_b}` : `${el_b}-${el_a}`
     for (const entry of all_entries) {
-      const active = Object.keys(entry.composition).filter(
-        (element) => (entry.composition[element as keyof typeof entry.composition] ?? 0) > 0,
-      )
-      for (const [idx_a, el_a] of active.entries()) {
-        for (const el_b of active.slice(idx_a + 1)) {
-          const key = [el_a, el_b].toSorted().join(`-`)
+      const active = active_elements(entry)
+      for (let idx_a = 0; idx_a < active.length; idx_a++) {
+        for (let idx_b = idx_a + 1; idx_b < active.length; idx_b++) {
+          const key = pair_key(active[idx_a], active[idx_b])
           pair_counts.set(key, (pair_counts.get(key) ?? 0) + 1)
         }
       }
     }
     return elements.flatMap((el_a, idx_a) =>
       elements.slice(idx_a + 1).map((el_b) => {
-        const pair = [el_a, el_b].toSorted().join(`-`)
+        const pair = pair_key(el_a, el_b)
         return { pair, count: pair_counts.get(pair) ?? 0 }
       }),
     )

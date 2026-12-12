@@ -339,7 +339,7 @@
   let box_summaries = $derived(
     series_in.map((srs) => {
       const log = log_axes.split(` `).includes(val_axis_key(srs))
-      return summarize_box_samples(log ? Array.from(srs.y).filter((val) => val > 0) : srs.y)
+      return summarize_box_samples(srs.y, log)
     }),
   )
   let box_stats = $derived(

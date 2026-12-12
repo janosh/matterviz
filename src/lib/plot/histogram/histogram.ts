@@ -3,7 +3,7 @@
 // into typed arrays, so a million samples bin in a few milliseconds.
 
 import { zero_if_negligible } from '#lib/labels.ts'
-import { quantile_unordered, type Vec2 } from '#lib/math.ts'
+import { iqr_unordered, type Vec2 } from '#lib/math.ts'
 import type { FillPattern } from '#lib/plot/core/patterns.ts'
 import {
   accumulate_extent,
@@ -229,8 +229,7 @@ export function auto_bin_count(
   const span = max - min
   if (!(span > 0)) return 1
   const n_samples = pooled.length
-  const iqr = quantile_unordered(pooled, 0.75) - quantile_unordered(pooled, 0.25)
-  const freedman_diaconis = (2 * iqr) / Math.cbrt(n_samples)
+  const freedman_diaconis = (2 * iqr_unordered(pooled)) / Math.cbrt(n_samples)
   const sqrt_rule = span / Math.sqrt(n_samples)
   const sturges = span / (Math.log2(n_samples) + 1)
   const width = Math.min(Math.max(freedman_diaconis, sqrt_rule / 2), sturges)

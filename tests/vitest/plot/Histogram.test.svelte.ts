@@ -771,6 +771,8 @@ describe(`Histogram`, () => {
     [`squares`, [squares], {}, 7],
     [`sin`, [Array.from({ length: 1000 }, (_, idx) => 7 * Math.sin(idx * 0.37))], {}, 11],
     [`five samples (Sturges wins)`, [[1, 2, 3, 4, 5]], {}, 4],
+    // IQR 1.5 gives width 1.5, between the sqrt floor (~1.24) and Sturges (1.75).
+    [`Freedman-Diaconis wins`, [[0, 0, 1, 1, 2, 2, 3, 7]], {}, 5],
     [`zero IQR (sqrt floor)`, [[1, 1, 1, 1, 1, 1, 1, 1, 1, 10]], {}, 7],
     [`constant`, [[3, 3, 3]], {}, 1],
     [`empty`, [[]], {}, 1],
@@ -791,14 +793,18 @@ describe(`Histogram`, () => {
     const state = $state<{ x_axis: { label: string; scale_type?: `log` } }>({
       x_axis: { label: `a` },
     })
-    await mount_histogram(bind_props({ series: [series_of([1, 2, 3, 30, 300])] }, state))
+    const values = [1, 2, 3, 30, 300]
+    await mount_histogram(bind_props({ series: [series_of(values)] }, state))
     vi.mocked(auto_bin_count).mockClear()
     state.x_axis = { label: `b` }
     flushSync()
     expect(auto_bin_count).not.toHaveBeenCalled()
     state.x_axis = { label: `b`, scale_type: `log` }
     flushSync()
-    expect(auto_bin_count).toHaveBeenCalled()
+    expect(auto_bin_count).toHaveBeenCalledWith(
+      [values],
+      expect.objectContaining({ scale_type: `log` }),
+    )
   })
 
   test(`bin_values with explicit edges matches np.histogram`, () => {

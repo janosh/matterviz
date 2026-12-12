@@ -15,6 +15,7 @@ export const split_query = (path: string): [clean: string, query: string] => {
 // through this.resolve(): awaiting a nested resolve inside resolveId hung the client build
 // on CI runners with no error and no CPU use.
 const repo_root = resolve(import.meta.dirname, `..`)
+export const element_table_path = resolve(repo_root, `src/lib/element/data.json.gz`)
 const subpath_imports: Record<string, string> = JSON.parse(
   readFileSync(`${repo_root}/package.json`, `utf8`),
 ).imports
@@ -42,19 +43,27 @@ export const resolve_specifier = (clean: string, importer?: string): string | nu
       ? resolve(dirname(split_query(importer)[0]), clean)
       : clean
 
+// Start with the widest row so optional columns retain their positions even when
+// the first element lacks them (e.g. ionic_radii comes before shannon_radii).
+const table_keys = (items: Record<string, unknown>[]) => {
+  const rows = items.map(Object.keys).toSorted((left, right) => right.length - left.length)
+  return [...new Set(rows.flat())]
+}
+
 // JS expression for an array of objects stored as one row of values per object under one list
 // of keys (default: every key), rebuilt at load: key names repeated in every object were 40% of
 // the element table. A key an object lacks is a hole in its row, so the rebuilt one lacks it too.
 export const json_rows_expression = (
   items: Record<string, unknown>[],
-  keys = [...new Set(items.flatMap((item) => Object.keys(item)))],
+  keys = table_keys(items),
 ): string => {
-  const absent = keys.filter((key) => !items.some((item) => key in item))
+  const absent = keys.filter((key) => !items.some((item) => Object.hasOwn(item, key)))
   if (absent.length) throw new Error(`json_rows_expression: no object has key(s) ${absent}`)
   const rows = items.map(
-    (item) => `[${keys.map((key) => (key in item ? JSON.stringify(item[key]) : ``))}]`,
+    (item) =>
+      `[${keys.map((key) => (Object.hasOwn(item, key) ? JSON.stringify(item[key]) : ``))}]`,
   )
-  return `[${rows}].map((row) => Object.fromEntries(${JSON.stringify(keys)}.flatMap((key, idx) => (idx in row ? [[key, row[idx]]] : []))))`
+  return `((keys) => [${rows}].map((row) => Object.fromEntries(Object.keys(row).map((idx) => [keys[idx], row[idx]]))))(${JSON.stringify(keys)})`
 }
 
 // Transparently import .json.gz files as ES modules, or with `?keys=a,b` only those keys of each
@@ -68,11 +77,11 @@ export function vite_plugin_json_gz({
   const claim = (path: string): { clean: string; keys?: string[] } | null => {
     const [clean, query] = split_query(path)
     if (!clean.endsWith(`.json.gz`)) return null
-    const params = new URLSearchParams(query.slice(1))
+    if (!query) return { clean }
+    const params = new URLSearchParams(query)
+    if (params.has(`raw`) || params.has(`url`)) return null
     const keys = params.get(`keys`)?.split(`,`)
-    if (keys) return { clean, keys }
-    const delegated = params.has(`raw`) || params.has(`url`)
-    return query && (!resolve_queries || delegated) ? null : { clean }
+    return keys || resolve_queries ? { clean, keys } : null
   }
   return {
     name: `vite-plugin-json-gz`,
@@ -95,7 +104,9 @@ export function vite_plugin_json_gz({
       if (!claimed) return null
       try {
         const data = JSON.parse(gunzipSync(readFileSync(claimed.clean)).toString(`utf-8`))
-        if (claimed.keys) {
+        // Use the package's compact rows in direct builds too. Other JSON modules
+        // still need Rolldown's JSON loader for import.meta.glob.
+        if (claimed.keys || (is_build && resolve(claimed.clean) === element_table_path)) {
           const code = `export default ${json_rows_expression(data, claimed.keys)}`
           return { code, map: { mappings: `` } }
         }

@@ -617,8 +617,9 @@ describe(`ConvexHullStats`, () => {
   describe(`subsystem_coverage`, () => {
     // oxfmt-ignore
     test.each([
-      { desc: `binary entries count once per pair`, system: `Li-Fe-O`,
-        compositions: [{ Li: 1, Fe: 1 }, { Fe: 1, O: 1 }], chips: [`Fe-Li 1`, `Fe-O 1`, `Li-O 0`] },
+      { desc: `pairs ignore zero amounts and count both key orders`, system: `Li-Fe-O`,
+        compositions: [{ Li: 1, Fe: 1 }, { Fe: 1, O: 1 }, { O: 0, Fe: 1, Li: 1 }],
+        chips: [`Fe-Li 2`, `Fe-O 1`, `Li-O 0`] },
       { desc: `a ternary entry increments all 3 pairs`, system: `Li-Fe-O`,
         compositions: [{ Li: 1, Fe: 1, O: 2 }], chips: [`Fe-Li 1`, `Fe-O 1`, `Li-O 1`] },
       { desc: `quaternary system has 6 pairs`, system: `Li-Fe-P-O`,

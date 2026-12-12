@@ -23,7 +23,7 @@ import {
   is_finite_vec3_like,
   is_pbc,
   mul_3x3_vec3,
-  median,
+  median_and_mad,
   partition_point,
   same_values,
   transpose_3x3,
@@ -894,8 +894,7 @@ const curve_scorer = (curve: TrajectorySpectrumCurve | null) => {
   const unknown: PeakScore = { score: null, activity: `unknown`, prominence: 0 }
   if (!curve) return () => unknown
   const { frequencies, normalized_power, rayleigh_resolution, nyquist } = curve
-  const background_median = median(normalized_power)
-  const mad = median(normalized_power.map((value) => Math.abs(value - background_median)))
+  const [background_median, mad] = median_and_mad([...normalized_power])
   const threshold = Math.max(
     ACTIVITY_RELATIVE_THRESHOLD,
     background_median + ACTIVITY_SNR * mad,
@@ -905,7 +904,9 @@ const curve_scorer = (curve: TrajectorySpectrumCurve | null) => {
     if (frequency < (frequencies[0] ?? 0) || frequency > nyquist) return unknown
     const start_idx = partition_point(frequencies, (value) => value < frequency - radius)
     const end_idx = partition_point(frequencies, (value) => value <= frequency + radius)
-    const score = Math.max(0, ...normalized_power.slice(start_idx, end_idx))
+    let score = 0
+    for (let idx = start_idx; idx < end_idx; idx++)
+      score = Math.max(score, normalized_power[idx])
     return {
       score,
       activity: score > threshold ? `active` : `inactive`,

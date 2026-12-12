@@ -2,14 +2,10 @@
   // Unified tooltip component for convex hull diagrams
   import { format_num } from 'svelte-widgets/format'
   import { tooltip_paint } from '#lib/colors/index.ts'
-  import {
-    count_atoms_in_composition,
-    get_electro_neg_formula,
-  } from '#lib/composition/index.ts'
-  import { element_by_symbol, type ElementSymbol } from '#lib/element/index.ts'
+  import { get_electro_neg_formula } from '#lib/composition/index.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import { TooltipContent } from '#lib/tooltip/index.ts'
-  import { type PolymorphStats, get_entry_category, is_unary_entry } from './helpers.ts'
+  import { type PolymorphStats, get_entry_category, tooltip_composition } from './helpers.ts'
   import type { ConvexHullTooltipProp, TooltipSnippetProps } from './index.ts'
   import type { EntryCategoryConfig, HighlightStyle, PhaseData } from './types.ts'
   import { MAGNETIC_ORDERING_CATEGORY } from './types.ts'
@@ -28,13 +24,7 @@
     tooltip?: ConvexHullTooltipProp<EntryT>
   } = $props()
 
-  const is_element = $derived(is_unary_entry(entry))
-  const elem_symbol = $derived(
-    is_element
-      ? (Object.entries(entry.composition).find(([, count]) => count > 0)?.[0] ?? ``)
-      : ``,
-  ) as ElementSymbol | ``
-  const elem_name = $derived(elem_symbol && element_by_symbol.get(elem_symbol)?.name)
+  const { symbol, name: elem_name, fractions } = $derived(tooltip_composition(entry))
   const polymorph_stats = $derived(
     entry.entry_id && polymorph_stats_map ? polymorph_stats_map.get(entry.entry_id) : null,
   )
@@ -60,10 +50,10 @@
     <div style="margin-bottom: 2px">
       {#if entry.entry_id}
         <strong style="display: block">
-          {entry.entry_id}{is_element && elem_name ? ` (${elem_name})` : ``}
+          {entry.entry_id}{elem_name ? ` (${elem_name})` : ``}
         </strong>
       {/if}
-      {#if !is_element || !entry.entry_id}
+      {#if !symbol || !entry.entry_id}
         <strong style="display: block">
           {@html sanitize_html(get_electro_neg_formula(entry.composition))}
         </strong>
@@ -86,16 +76,13 @@
       </div>
     {/if}
 
-    {#if !is_element}
-      {@const total = count_atoms_in_composition(entry.composition)}
-      {#if total > 0}
-        {@const fractions = Object.entries(entry.composition)
-          .filter(([, amt]) => amt > 0)
-          .map(([element, amt]) => `${element}<sub>${format_num(amt / total, `.2~`)}</sub>`)}
-        {#if fractions.length > 1}
-          <div>Fractional: {@html sanitize_html(fractions.join(` `))}</div>
-        {/if}
-      {/if}
+    {#if fractions.length > 1}
+      <div>
+        Fractional:
+        {#each fractions as [element, fraction]}
+          {element}<sub>{format_num(fraction, `.2~`)}</sub>{` `}
+        {/each}
+      </div>
     {/if}
 
     {#if polymorph_stats}

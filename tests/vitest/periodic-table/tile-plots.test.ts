@@ -1,5 +1,6 @@
 import { dumbbell_lines, tile_plot_marks } from '#lib/periodic-table/tile-plots.ts'
 import { describe, expect, test } from 'vite-plus/test'
+import { limit_math_spread } from '../setup.ts'
 
 type Args = Parameters<typeof tile_plot_marks>
 type Ramp = NonNullable<ReturnType<typeof tile_plot_marks>[`ramp`]>
@@ -126,18 +127,17 @@ describe(`tile_plot_marks`, () => {
   })
 
   test(`the tallest bin can be beyond the argument limit across overlays`, () => {
-    const overlays = Array.from({ length: 150 }, () => ({ values: [0] }))
-    overlays.push({ values: [1, 1] })
-    const { marks, axes } = tile_plot_marks({ Fe: overlays }, { bins: 1000 })
-    expect(axes.Fe?.y).toEqual([0, 2])
-    expect(marks.Fe?.[0]?.d).toBe(bar(0, 500, 1))
-    expect(marks.Fe?.at(-1)?.d).toBe(bar(999, 0, 1000))
+    limit_math_spread(16)
+    const overlays = [{ values: [0] }, { values: [1, 1] }]
+    const { marks, axes } = tile_plot_marks({ Fe: overlays }, { bins: 10 })
+    expect(axes.Fe).toEqual({ x: [0, 1], y: [0, 2], log_y: false })
+    expect(marks.Fe?.map((mark) => mark.d)).toEqual([bar(0, 500, 100), bar(900, 0, 1000)])
   })
 
   test(`histogram bars take the scale color of their bin center, none without a scale`, () => {
     const plain = tile_plot_marks({ H: { values: [1, 5] } })
     expect(plain.ramp).toBeNull()
-    expect(plain.marks.H).toEqual([{ kind: `bars`, d: expect.any(String) }])
+    expect(plain.marks.H).toEqual([{ kind: `bars`, d: bar(0, 0, 50) + bar(950, 0, 1000) }])
     const { marks, ramp } = tile_plot_marks(
       { H: { values: [1, 5] } },
       { color_scale: `interpolateViridis` },
