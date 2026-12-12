@@ -30,12 +30,8 @@ import { watch_theme } from 'matterviz/theme/embedded'
 import { type Component, mount, unmount } from 'svelte'
 import load_component from 'virtual:matterviz-widget-components'
 import type { COMPONENTS } from '../../src/elements/components.ts'
-import type {
-  DrivenProp,
-  ModelKeySchema,
-  ModelKeyTarget,
-  ModelKind,
-} from './reactive.svelte.ts'
+import type { WidgetKeySchema } from './model-schema.ts'
+import type { DrivenProp, ModelKeyTarget, ModelKind } from './reactive.svelte.ts'
 import {
   derived_prop,
   drive_prop,
@@ -427,11 +423,10 @@ type WidgetSpec = {
   }
   // Model traits written by interaction callbacks (not derivable from drive specs) and the JSON
   // kinds written; listed so WIDGET_MODEL_KEYS reflects the full Python<->JS trait contract.
-  interaction_model_keys?: Readonly<Record<string, ModelKeySchema>>
-  // Those of interaction_model_keys only the frontend writes. A key Python also assigns is not
-  // one: link_selection follows scatter clicks through active_point, which a script sets to
-  // select a point itself
-  interaction_outputs?: readonly string[]
+  // `output` marks those only the frontend writes. A key Python also assigns is not one:
+  // link_selection follows scatter clicks through active_point, which a script sets to select
+  // a point itself
+  interaction_model_keys?: Readonly<Record<string, WidgetKeySchema>>
   // Selector of an HTML-built figure (CSS grids, side-by-side panels) export_svg redraws as SVG:
   // the element the component's own Export pane exports, so both give the same file
   html_figure?: string
@@ -649,9 +644,8 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     // { series_idx, point_idx, x, y } (active_point adds event_id), or null when cleared
     interaction_model_keys: {
       active_point: { type: [`object`, `null`] },
-      hovered_point: { type: [`object`, `null`] },
+      hovered_point: { type: [`object`, `null`], output: true },
     },
-    interaction_outputs: [`hovered_point`],
   },
   scatter_plot_3d: {
     data_keys: `series`,
@@ -1104,7 +1098,9 @@ export const WIDGET_MODEL_TARGETS: Record<
     for (const { targets: prop_targets = {} } of driven_props(spec)) {
       for (const [key, target] of Object.entries(prop_targets)) add(key, target)
     }
-    for (const [key, schema] of Object.entries(spec.interaction_model_keys ?? {})) {
+    for (const [key, { output: _output, ...schema }] of Object.entries(
+      spec.interaction_model_keys ?? {},
+    )) {
       add(key, schema)
     }
     return [widget_type, targets]
@@ -1115,7 +1111,9 @@ export const WIDGET_MODEL_TARGETS: Record<
 // props) and the interaction keys the spec lists as outputs
 const output_keys = (spec: WidgetSpec): string[] => [
   ...spec.drive.filter(({ to_model }) => to_model).map(({ prop }) => prop),
-  ...(spec.interaction_outputs ?? []),
+  ...Object.entries(spec.interaction_model_keys ?? {}).flatMap(([key, { output }]) =>
+    output ? [key] : [],
+  ),
 ]
 
 // What a wrapper generates each widget's class from besides its keys' schema: the data keys its
