@@ -645,14 +645,19 @@ test.describe(`ScatterPlot Component Tests`, () => {
           Number(getComputedStyle(node).paddingTop.replace(`px`, ``)),
         )
         const chrome = await require_bbox(scatter_plot.locator(`:scope > .header-controls`))
-        expect(band).toBeGreaterThan(chrome.height)
-        expect(chrome.y).toBeGreaterThanOrEqual(0)
-        expect(chrome.y + chrome.height).toBeLessThanOrEqual(band)
+        expect(chrome.y).toBeGreaterThan(0)
+        expect(chrome.y + chrome.height).toBeLessThan(band)
         const on_top = await fullscreen_button.evaluate((button) => {
           const { x, y, width, height } = button.getBoundingClientRect()
           return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
         })
         expect(on_top).toBe(true)
+        // A host can impose a button height larger than the band. Keep its top edge visible.
+        await fullscreen_button.evaluate(
+          (el, height) => (el.style.minHeight = `${height}px`),
+          band + 10,
+        )
+        expect((await require_bbox(fullscreen_button)).y).toBe(0)
       }
       await fullscreen_button.click()
     }

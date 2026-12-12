@@ -109,12 +109,12 @@
   .header-controls.corner > :global(button) {
     color: var(--chart-chrome-color, inherit);
   }
-  /* Center in the fullscreen padding band with flex. A transform would anchor fixed panes
-     to the row instead of the viewport. */
+  /* Center in the fullscreen band unless the row is taller. A transform would anchor fixed
+     panes to the row instead of the viewport. */
   :global(:is(.plot-frame, .chart-shell).fullscreen) > .header-controls {
     position: fixed;
-    top: 0;
-    height: var(--plot-fullscreen-padding-top, 2em);
+    inset-block: 0 calc(100% - var(--plot-fullscreen-padding-top, 2em));
+    align-self: safe center;
   }
   /* lifted while its pane is open, else a chart further down paints over a dragged pane */
   .header-controls:has(:global(.draggable-pane.pane-open)) {
