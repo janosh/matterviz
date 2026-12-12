@@ -1324,6 +1324,9 @@
       ([name, handler]) => name !== `onclick` && Boolean(handler),
     )
     if (!canvas_requested || !show_points || needs_svg_events) return null
+    // unmeasured, the frame renders no SVG, yet use_canvas_markers is read outside it: skip a
+    // batch the measured size replaces (a fifth of mounting 100k points)
+    if (!width || !height) return no_markers
     const selected = selected_point
     const keys = selected_keys
     const [over_x, over_y] = overscan

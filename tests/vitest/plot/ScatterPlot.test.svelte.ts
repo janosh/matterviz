@@ -1334,12 +1334,18 @@ describe(`ScatterPlot`, () => {
       [`auto`, 1001, true],
     ] as const)(`%s, %i points: canvas %s`, async (renderer, n_points, canvas) => {
       const coords = Array.from({ length: n_points }, (_, idx) => idx)
+      const build = vi.mocked(create_marker_batch)
+      build.mockClear()
       const plot = await mount_sized_scatter_plot({
         series: [{ x: coords, y: coords }],
         marker_renderer: renderer,
       })
       expect(Boolean(plot.querySelector(`canvas.marker-canvas`))).toBe(canvas)
       expect(plot.querySelectorAll(`path.marker`)).toHaveLength(canvas ? 0 : n_points)
+      // one batch per mount: none for the unmeasured plot of the first render
+      expect(build.mock.calls.filter(([capacity]) => capacity > 0)).toHaveLength(
+        Number(canvas),
+      )
     })
 
     // Hosts (the Python widget) send selected_point unchecked: one addressing no point of the
