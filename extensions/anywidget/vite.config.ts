@@ -192,7 +192,16 @@ export default defineConfig({
       // importing it by URL (a 2D plot skips three.js)
       output: [
         { ...minified, codeSplitting: false, plugins: [embed_css, emit_widget_model_keys] },
-        { ...minified, dir: `build/split`, plugins: [embed_css] },
+        {
+          ...minified,
+          dir: `build/split`,
+          plugins: [embed_css],
+          // a shared chunk is named after one of its modules: the Svelte runtime's took d3-color's
+          chunkFileNames: ({ moduleIds }) =>
+            moduleIds.some((id) => id.endsWith(`/svelte/src/internal/client/runtime.js`))
+              ? `svelte-[hash].js`
+              : `[name]-[hash].js`,
+        },
       ],
     },
   },
