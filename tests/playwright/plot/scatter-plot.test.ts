@@ -73,8 +73,9 @@ const legend_item = (plot: Locator, label: string) =>
 
 test(`interactive axis labels hide export text and switch properties`, async ({ page }) => {
   await page.goto(`/plot/scatter-plot`, { waitUntil: `networkidle` })
+  // The preceding lazy-loading demo deliberately fails 5% of axis changes.
   const example = page
-    .locator(`#interactive-axis-labels-with-lazy-data-loading ~ .code-example`)
+    .locator(`#interactive-color-dimension-with-dynamic-colorbar ~ .code-example`)
     .first()
   await example.scrollIntoViewIfNeeded()
   for (const axis of [`x`, `y`]) {
@@ -89,6 +90,7 @@ test(`interactive axis labels hide export text and switch properties`, async ({ 
     if (!selected_text) throw new Error(`Missing axis property label`)
     await option.click()
     await expect(trigger).toContainText(selected_text)
+    await expect(export_label).toContainText(selected_text)
     await expect(export_label).toHaveCSS(`display`, `none`)
   }
 })
