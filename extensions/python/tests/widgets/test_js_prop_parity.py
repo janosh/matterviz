@@ -43,6 +43,7 @@ def js_schema() -> dict[str, dict[str, Any]]:
 
 def test_generated_widget_classes_are_current(js_schema: dict[str, Any]) -> None:
     """The committed _schema_traits.py is what the generator writes for the bundle."""
+    assert widget_classes().keys() == js_schema.keys()
     with open(SCHEMA_TRAITS_PATH, encoding="utf-8") as file:
         committed = file.read()
     stale = (
@@ -84,7 +85,7 @@ def _trait_kinds(trait: tl.TraitType) -> tuple[set[str], list[str] | None]:
     ):
         if isinstance(trait, trait_cls):
             return {kind}, None
-    if isinstance(trait, tl.Any) and type(trait) is tl.Any:
+    if type(trait) is tl.Any:
         return set(JSON_KINDS), None
     raise TypeError(f"no JSON kind for trait {trait!r}")
 
@@ -116,12 +117,11 @@ def _schema_mismatches(
     elif extra := py_kinds - js_kinds:
         problems += [f"{name}: Python allows {sorted(extra)}, JS takes {schema}"]
     # the trait's numbers (its own, or a Union member's) start at the minimum
-    numbers = [
-        member
+    mins = {
+        member.min
         for member in getattr(trait, "trait_types", [trait])
         if isinstance(member, tl.Int | tl.Float)
-    ]
-    mins = {getattr(member, "min", None) for member in numbers} or {None}
+    } or {None}
     if "minimum" in schema and mins != {schema["minimum"]}:
         problems += [f"{name}: min {sorted(mins, key=str)}, JS takes {schema}"]
     # None reaches JS props as unset (the component default), so allow_none always
@@ -142,22 +142,23 @@ def _schema_mismatches(
     return problems
 
 
-def test_trait_types_match_js_schema(js_schema: dict[str, Any]) -> None:
-    """Each synced trait's type fits its key's JSON kinds in the bundle schema."""
-    mismatches: list[str] = []
-    for cls in WIDGET_CLASSES:
-        widget = cls(**_MINIMAL_KWARGS.get(cls.__name__, {}))
-        key_schemas = js_schema[widget.widget_type]["keys"]
-        traits = widget.traits()
-        for key in widget._synced_keys:
-            if key in key_schemas:
-                name = f"{cls.__name__}.{key}"
-                mismatches += _schema_mismatches(name, traits[key], key_schemas[key])
-    hint = (
-        "Python trait types don't fit the JS widget model schema (fix the trait in "
-        "matterviz/widgets or the prop type in matterviz):\n"
-    )
-    assert not mismatches, hint + "\n".join(mismatches)
+@pytest.mark.parametrize("cls", WIDGET_CLASSES)
+def test_python_traits_match_js_contract(
+    cls: type[MatterVizWidget], js_schema: dict[str, Any]
+) -> None:
+    """Check all public keys, positional order, types and defaults against JS."""
+    widget = cls(**_MINIMAL_KWARGS.get(cls.__name__, {}))
+    schema = js_schema[widget.widget_type]
+    keys = schema["keys"]
+    assert set(widget._synced_keys) - {"widget_type"} == keys.keys()
+    assert cls._positional_traits == tuple(schema["data_keys"])
+    traits = widget.traits()
+    mismatches = [
+        problem
+        for key, spec in keys.items()
+        for problem in _schema_mismatches(key, traits[key], spec)
+    ]
+    assert not mismatches, "\n".join(mismatches)
 
 
 def test_widget_type_is_read_only() -> None:
@@ -167,34 +168,6 @@ def test_widget_type_is_read_only() -> None:
     for cls in WIDGET_CLASSES:
         with pytest.raises(tl.TraitError, match="read-only"):
             cls(**_MINIMAL_KWARGS.get(cls.__name__, {}), widget_type="other")
-
-
-def test_python_traits_match_js_contract(js_schema: dict[str, Any]) -> None:
-    """Each JS widget type has a Python widget whose public synced traits are
-    exactly the bridge's model keys, positional ones in the schema's order.
-    """
-    assert widget_classes().keys() == js_schema.keys()
-    drift: list[str] = []
-    for cls in WIDGET_CLASSES:
-        widget = cls(**_MINIMAL_KWARGS.get(cls.__name__, {}))
-        py_keys = set(widget._synced_keys) - {"widget_type"}
-        js_keys = set(js_schema[widget.widget_type]["keys"])
-        if dead := py_keys - js_keys:
-            drift.append(
-                f"{cls.__name__}: dead traits (JS never reads): {sorted(dead)}"
-            )
-        if missing := js_keys - py_keys:
-            drift.append(
-                f"{cls.__name__}: JS reads keys Python can't set: {sorted(missing)}"
-            )
-        if cls._positional_traits != tuple(js_schema[widget.widget_type]["data_keys"]):
-            drift.append(f"{cls.__name__}: positional {cls._positional_traits}")
-    hint = (
-        "Python<->JS widget trait contract drift (regenerate matterviz/widgets/"
-        "_schema_traits.py with `uv run --no-project matterviz/widgets/_generate.py`, "
-        "or fix matterviz/extensions/anywidget/anywidget.ts or the widget class):\n"
-    )
-    assert not drift, hint + "\n".join(drift)
 
 
 def test_unread_traits_are_unknown_options(js_schema: dict[str, Any]) -> None:
@@ -237,6 +210,9 @@ def test_public_trait_names_exclude_framework_traits() -> None:
     widget.set_state({"_render_error": "DOS 1 has no site projections"})
     assert widget.render_error == "DOS 1 has no site projections"
     assert "_render_error" not in widget.to_json()
+    widget.add_traits(extra=tl.Bool().tag(sync=True))
+    assert set(widget.public_trait_names()) == names | {"extra"}
+    assert set(StructureWidget.public_trait_names()) == names
 
 
 @pytest.mark.parametrize(

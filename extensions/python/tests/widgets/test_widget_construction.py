@@ -22,42 +22,9 @@ from pymatgen.phonon.dos import PhononDos
 import matterviz as mv
 from matterviz.data import load_nacl_phonons
 from matterviz.interop import make_structure, structure_dict
-from matterviz.widgets import (
-    EosPlotWidget,
-    NebPlotWidget,
-    PhaseDiagramWidget,
-    _traits,
-    base,
-)
+from matterviz.widgets import CoordinationBarPlotWidget, HistogramWidget, _traits, base
 from matterviz.widgets._normalize import normalize_plot_json, structure_to_dict
-from matterviz.widgets.band_structure import BandStructureWidget
-from matterviz.widgets.bands_and_dos import BandsAndDosWidget
-from matterviz.widgets.bar_plot import BarPlotWidget
 from matterviz.widgets.base import MatterVizWidget, from_json, widget_classes
-from matterviz.widgets.box_plot import BoxPlotWidget
-from matterviz.widgets.brillouin_zone import BrillouinZoneWidget
-from matterviz.widgets.chem_pot_diagram import ChemPotDiagramWidget
-from matterviz.widgets.cohp import CohpWidget
-from matterviz.widgets.composition import CompositionWidget
-from matterviz.widgets.convex_hull import ConvexHullWidget
-from matterviz.widgets.coordination_bar_plot import CoordinationBarPlotWidget
-from matterviz.widgets.dos import DosWidget
-from matterviz.widgets.fermi_surface import FermiSurfaceWidget
-from matterviz.widgets.heatmap_matrix import HeatmapMatrixWidget
-from matterviz.widgets.histogram import HistogramWidget
-from matterviz.widgets.periodic_table import PeriodicTableWidget
-from matterviz.widgets.pourbaix_diagram import PourbaixDiagramWidget
-from matterviz.widgets.rdf_plot import RdfPlotWidget
-from matterviz.widgets.scatter_plot import ScatterPlotWidget
-from matterviz.widgets.scatter_plot_3d import ScatterPlot3DWidget
-from matterviz.widgets.spacegroup_bar import SpacegroupBarPlotWidget
-from matterviz.widgets.structure import StructureWidget
-from matterviz.widgets.structure_diff import StructureDiffWidget
-from matterviz.widgets.sunburst import SunburstWidget
-from matterviz.widgets.trajectory import TrajectoryWidget
-from matterviz.widgets.treemap import TreemapWidget
-from matterviz.widgets.wulff_shape import WulffShapeWidget
-from matterviz.widgets.xrd import XrdWidget
 from tests.widgets.conftest import SI_STRUCT
 from tests.widgets.test_browser_render import WIDGET_CASES
 
@@ -66,110 +33,75 @@ FE = make_structure(np.eye(3) * 3, ["Fe"], [[0, 0, 0]])
 
 
 @pytest.mark.parametrize(
-    ("widget_cls", "expected_type", "kwargs"),
+    ("expected_type", "kwargs"),
     [
+        ("convex_hull", {"entries": [{"composition": {"Li": 1}, "energy": -1.5}]}),
+        ("band_structure", {"band_structs": {"bands": []}}),
+        ("dos", {"doses": {"energies": [0]}}),
+        ("bands_and_dos", {"band_structs": {"bands": []}, "doses": {"energies": []}}),
+        ("fermi_surface", {"fermi_data": {"isosurfaces": []}}),
+        ("fermi_surface", {"band_data": {"energies": []}}),
+        ("brillouin_zone", {"structure": {"lattice": {}, "sites": []}}),
+        ("phase_diagram", {"data": {"components": ["A", "B"]}}),
+        ("xrd", {"patterns": {"x": [10], "y": [100], "kind": "profile"}}),
+        ("scatter_plot", {"series": [{"x": [0, 1], "y": [1, 2], "label": "curve"}]}),
+        ("bar_plot", {"series": [{"x": [0, 1], "y": [2, 3], "label": "bars"}]}),
+        ("histogram", {"series": [{"values": [2, 2.5], "label": "hist"}]}),
+        ("periodic_table", {"heatmap_values": {"Fe": 42, "O": 100}}),
+        ("periodic_table", {"heatmap_values": [1.0, 4.0, 6.9]}),
+        ("periodic_table", {"color_bar": None}),  # hides it
+        ("rdf_plot", {"structures": SI_STRUCT}),
         (
-            ConvexHullWidget,
-            "convex_hull",
-            {"entries": [{"composition": {"Li": 1}, "energy": -1.5}]},
-        ),
-        (BandStructureWidget, "band_structure", {"band_structs": {"bands": []}}),
-        (DosWidget, "dos", {"doses": {"energies": [0]}}),
-        (
-            BandsAndDosWidget,
-            "bands_and_dos",
-            {"band_structs": {"bands": []}, "doses": {"energies": []}},
-        ),
-        (FermiSurfaceWidget, "fermi_surface", {"fermi_data": {"isosurfaces": []}}),
-        (FermiSurfaceWidget, "fermi_surface", {"band_data": {"energies": []}}),
-        (
-            BrillouinZoneWidget,
-            "brillouin_zone",
-            {"structure": {"lattice": {}, "sites": []}},
-        ),
-        (PhaseDiagramWidget, "phase_diagram", {"data": {"components": ["A", "B"]}}),
-        (XrdWidget, "xrd", {"patterns": {"x": [10], "y": [100], "kind": "profile"}}),
-        (
-            ScatterPlotWidget,
-            "scatter_plot",
-            {"series": [{"x": [0, 1], "y": [1, 2], "label": "curve"}]},
-        ),
-        (
-            BarPlotWidget,
-            "bar_plot",
-            {"series": [{"x": [0, 1], "y": [2, 3], "label": "bars"}]},
-        ),
-        (
-            HistogramWidget,
-            "histogram",
-            {"series": [{"values": [2, 2.5], "label": "hist"}]},
-        ),
-        (
-            PeriodicTableWidget,
-            "periodic_table",
-            {"heatmap_values": {"Fe": 42, "O": 100}},
-        ),
-        (PeriodicTableWidget, "periodic_table", {"heatmap_values": [1.0, 4.0, 6.9]}),
-        (PeriodicTableWidget, "periodic_table", {"color_bar": None}),  # hides it
-        (RdfPlotWidget, "rdf_plot", {"structures": SI_STRUCT}),
-        (
-            ScatterPlot3DWidget,
             "scatter_plot_3d",
             {"series": [{"x": [1], "y": [2], "z": [3], "label": "pt"}]},
         ),
         (
-            HeatmapMatrixWidget,
             "heatmap_matrix",
             {"x_items": ["A", "B"], "y_items": ["C", "D"], "values": [[1, 2], [3, 4]]},
         ),
         (
-            HeatmapMatrixWidget,
             "heatmap_matrix",
             {"values": {"Fe": {"Fe": 1.0, "O": 0.5}, "O": {"Fe": 0.5, "O": 1.0}}},
         ),
         (
-            HeatmapMatrixWidget,
             "heatmap_matrix",
             {"color_bar": {"title": "count", "orientation": "vertical"}},
         ),
+        ("chem_pot_diagram", {"entries": [{"name": "Li2O", "energy": -14.3}]}),
+        ("sunburst", {"data": [{"label": "leaf", "value": 3}]}),
         (
-            ChemPotDiagramWidget,
-            "chem_pot_diagram",
-            {"entries": [{"name": "Li2O", "energy": -14.3}]},
-        ),
-        (SunburstWidget, "sunburst", {"data": [{"label": "leaf", "value": 3}]}),
-        (
-            PourbaixDiagramWidget,
             "pourbaix_diagram",
             {"entries": [{"formula": "Zn", "energy": 0}], "log_conc": -4},
         ),
-        (StructureDiffWidget, "structure_diff", {"matching": "nearest"}),
-        (CohpWidget, "cohp", {"lobster_files": {"COHPCAR.lobster": "..."}}),
+        ("structure_diff", {"matching": "nearest"}),
+        ("cohp", {"lobster_files": {"COHPCAR.lobster": "..."}}),
         (
-            WulffShapeWidget,
             "wulff_shape",
             {"facets": [{"miller": [1, 0, 0], "energy": 1.2}], "delta_mu": 0.5},
         ),
         (
-            TreemapWidget,
             "treemap",
             {"data": {"label": "root", "children": [{"label": "leaf", "value": 3}]}},
         ),
     ],
 )
 def test_widget_construction_and_type(
-    widget_cls: type, expected_type: str, kwargs: dict[str, Any]
+    expected_type: str, kwargs: dict[str, Any]
 ) -> None:
     """Constructors set widget_type and keep the last kwarg's state unchanged."""
+    # mv.histogram is a data-processing function, not the widget constructor.
+    widget_cls = (
+        HistogramWidget if expected_type == "histogram" else getattr(mv, expected_type)
+    )
     widget = widget_cls(**kwargs)
     assert widget.widget_type == expected_type
-    state_key = list(kwargs)[-1]
+    state_key = next(reversed(kwargs))
     assert getattr(widget, state_key) == kwargs[state_key]
 
 
 def test_widget_notebook_integration() -> None:
     """Widgets expose a Jupyter widget-view MIME bundle backed by the real ESM/CSS."""
-    widget = StructureWidget()
+    widget = mv.structure()
     # ty mis-resolves _repr_mimebundle_ as unbound; it is bound at runtime
     mime = widget._repr_mimebundle_()  # ty: ignore[missing-argument]
     assert mime is not None
@@ -194,17 +126,17 @@ def test_widget_notebook_integration() -> None:
 @pytest.mark.parametrize(
     ("widget_cls", "attr", "expected"),
     [
-        (BarPlotWidget, "series", None),
+        (mv.bar_plot, "series", None),
         (HistogramWidget, "mode", None),  # None: MatterViz's own default
-        (PeriodicTableWidget, "color_scale", None),  # component default (viridis)
-        (PeriodicTableWidget, "color_bar", {}),  # shown by default
-        (HeatmapMatrixWidget, "color_bar", {}),  # shown by default
-        (ScatterPlotWidget, "size_legend", {}),  # shown when marker sizes vary
-        (HeatmapMatrixWidget, "values", None),  # None, not an empty list
-        (HeatmapMatrixWidget, "x_items", []),
-        (HeatmapMatrixWidget, "tile_size", None),  # sized to fill the width
-        (SpacegroupBarPlotWidget, "data", None),
-        (RdfPlotWidget, "cutoff", None),  # MatterViz derives it from the lattices
+        (mv.periodic_table, "color_scale", None),  # component default (viridis)
+        (mv.periodic_table, "color_bar", {}),  # shown by default
+        (mv.heatmap_matrix, "color_bar", {}),  # shown by default
+        (mv.scatter_plot, "size_legend", {}),  # shown when marker sizes vary
+        (mv.heatmap_matrix, "values", None),  # None, not an empty list
+        (mv.heatmap_matrix, "x_items", []),
+        (mv.heatmap_matrix, "tile_size", None),  # sized to fill the width
+        (mv.spacegroup_bar_plot, "data", None),
+        (mv.rdf_plot, "cutoff", None),  # MatterViz derives it from the lattices
     ],
 )
 def test_widget_traitlet_defaults(widget_cls: type, attr: str, expected: Any) -> None:
@@ -213,36 +145,32 @@ def test_widget_traitlet_defaults(widget_cls: type, attr: str, expected: Any) ->
 
 
 @pytest.mark.parametrize(
-    ("widget_cls", "kwargs", "attr", "expected"),
+    ("widget_cls", "kwargs", "expected"),
     [
         (
-            HeatmapMatrixWidget,
+            mv.heatmap_matrix,
             {
                 "x_items": ["A", "B"],
                 "y_items": ["A", "B"],
                 "values": np.array([[1.0, 0.5], [0.5, 1.0]]),
             },
-            "values",
             [[1.0, 0.5], [0.5, 1.0]],
         ),
         # scalar string axis items are one label
         (
-            HeatmapMatrixWidget,
+            mv.heatmap_matrix,
             {"x_items": "Fe"},
-            "x_items",
             [{"key": "Fe", "label": "Fe"}],
         ),
         (
-            HeatmapMatrixWidget,
+            mv.heatmap_matrix,
             {"y_items": "O"},
-            "y_items",
             [{"key": "O", "label": "O"}],
         ),
         # dict items fill a missing key or label from the other (as a string)
         (
-            HeatmapMatrixWidget,
+            mv.heatmap_matrix,
             {"x_items": [{"label": "a"}, {"key": 5}, {"key": "k", "label": "L"}]},
-            "x_items",
             [
                 {"key": "a", "label": "a"},
                 {"key": 5, "label": "5"},
@@ -250,85 +178,72 @@ def test_widget_traitlet_defaults(widget_cls: type, attr: str, expected: Any) ->
             ],
         ),
         (
-            PeriodicTableWidget,
+            mv.periodic_table,
             {"heatmap_values": np.array([1.0, 4.0, 6.9])},
-            "heatmap_values",
             [1.0, 4.0, 6.9],
         ),
         (  # an element-indexed Series keeps its labels (tolist() would map by Z)
-            PeriodicTableWidget,
+            mv.periodic_table,
             {"heatmap_values": pd.Series({"Fe": 1.5, "O": np.int64(2)})},
-            "heatmap_values",
             {"Fe": 1.5, "O": 2},
         ),
         # NaN, ±inf and NA heat values become None (missing tiles), like tile_plots
         (
-            PeriodicTableWidget,
+            mv.periodic_table,
             {"heatmap_values": pd.Series({"Fe": 1.5, "O": np.nan, "Na": -np.inf})},
-            "heatmap_values",
             {"Fe": 1.5, "O": None, "Na": None},
         ),
         (
-            PeriodicTableWidget,
+            mv.periodic_table,
             {"heatmap_values": np.array([1.0, np.nan, 3.0])},
-            "heatmap_values",
             [1.0, None, 3.0],
         ),
         (  # split tiles keep their other segments
-            PeriodicTableWidget,
+            mv.periodic_table,
             {"heatmap_values": {"Fe": [1.0, np.float32("nan")], "O": pd.NA}},
-            "heatmap_values",
             {"Fe": [1.0, None], "O": None},
         ),
         (
-            RdfPlotWidget,
+            mv.rdf_plot,
             {"patterns": [{"r": np.array([1.0, 2.0]), "g_r": np.ones(2)}]},
-            "patterns",
             [{"r": [1.0, 2.0], "g_r": [1.0, 1.0]}],
         ),
         (
-            ChemPotDiagramWidget,
+            mv.chem_pot_diagram,
             {"entries": [{"composition": "Li2O", "energy": np.float64(-14.3)}]},
-            "entries",
             [{"composition": {"Li": 2.0, "O": 1.0}, "energy": -14.3}],
         ),
         *[  # numpy DOS dicts sync as JSON lists (to_img's encoder rejects arrays)
             (
                 widget_cls,
                 {"doses": {"energies": np.array([0.0, 1.0]), "densities": np.ones(2)}},
-                "doses",
                 {"energies": [0.0, 1.0], "densities": [1.0, 1.0]},
             )
-            for widget_cls in (DosWidget, BandsAndDosWidget)
+            for widget_cls in (mv.dos, mv.bands_and_dos)
         ],
         (  # numpy and pandas pattern dicts sync as JSON lists
-            XrdWidget,
+            mv.xrd,
             {"patterns": {"x": pd.Series([10.0, 20.0]), "y": np.array([1, 2])}},
-            "patterns",
             {"x": [10.0, 20.0], "y": [1, 2], "kind": "profile"},
         ),
         (
-            SpacegroupBarPlotWidget,
+            mv.spacegroup_bar_plot,
             {"data": np.array([225, 166, 62])},
-            "data",
             {"62": 1, "166": 1, "225": 1},
         ),
         (
-            BrillouinZoneWidget,
+            mv.brillouin_zone,
             {"bz_data": {"vertices": np.eye(3)}},
-            "bz_data",
             {"vertices": np.eye(3).tolist()},
         ),
         (
-            FermiSurfaceWidget,
+            mv.fermi_surface,
             {"fermi_data": {"vertices": np.eye(3)}},
-            "fermi_data",
             {"vertices": np.eye(3).tolist()},
         ),
         (
-            FermiSurfaceWidget,
+            mv.fermi_surface,
             {"band_data": {"energies": np.zeros((1, 1, 2, 2, 2))}},
-            "band_data",
             {"energies": np.zeros((1, 1, 2, 2, 2)).tolist()},
         ),
     ],
@@ -336,16 +251,17 @@ def test_widget_traitlet_defaults(widget_cls: type, attr: str, expected: Any) ->
 def test_widget_normalizes_inputs(
     widget_cls: type,
     kwargs: dict[str, Any],
-    attr: str,
     expected: list[Any] | dict[str, Any],
 ) -> None:
-    """Widgets normalize numpy arrays to plain lists, on init and assignment."""
+    """The last argument normalizes to plain JSON on init and reassignment."""
     widget = widget_cls(**kwargs)
+    attr = next(reversed(kwargs))
     result = getattr(widget, attr)
     assert result == expected
     assert type(result) is type(expected)
     setattr(widget, attr, kwargs[attr])
     assert getattr(widget, attr) == expected
+    assert type(getattr(widget, attr)) is type(expected)
 
 
 def test_pymatgen_pourbaix_and_wulff_objects_sync_as_json() -> None:
@@ -378,41 +294,38 @@ def test_pymatgen_pourbaix_and_wulff_objects_sync_as_json() -> None:
     json.dumps([synced, diagram])
 
 
-# every trait only the frontend writes
-OUTPUT_TRAITS: dict[type[MatterVizWidget], tuple[str, ...]] = {
-    CohpWidget: ("hovered_bond",),
-    EosPlotWidget: ("fits",),
-    PourbaixDiagramWidget: ("hover_info",),
-    ScatterPlotWidget: ("hovered_point",),
-    WulffShapeWidget: ("wulff_data",),
-}
+# Traits only the frontend writes, with a value to round trip.
+_OUTPUT_CASES = [
+    (mv.pourbaix_diagram, "hover_info", {"label": "ZnO", "species": []}),
+    (mv.cohp, "hovered_bond", "1"),
+    (mv.wulff_shape, "wulff_data", {"families": [], "shape_factor": 5.3}),
+    (mv.eos_plot, "fits", [{"kind": "vinet", "rmse": 0.01}]),
+    (mv.scatter_plot, "hovered_point", {"series_idx": 0, "point_idx": 1}),
+]
+_OUTPUT_TRAITS = {(cls, name) for cls, name, _ in _OUTPUT_CASES}
 
 
 @pytest.mark.parametrize(
     ("widget_cls", "trait", "value"),
     [
-        (StructureDiffWidget, "matching", "nearest"),
-        (StructureDiffWidget, "arrow_scale", 5.0),
-        (PourbaixDiagramWidget, "log_conc", -4.0),
-        (PourbaixDiagramWidget, "composition", {"Ag": 0.3, "Te": 0.7}),
-        (PourbaixDiagramWidget, "show_labels", False),
-        (PourbaixDiagramWidget, "hover_info", {"label": "ZnO", "species": []}),
-        (CohpWidget, "spin_mode", "sum"),
-        (CohpWidget, "show_average", True),
-        (CohpWidget, "hovered_bond", "1"),
-        (WulffShapeWidget, "surface_opacity", 0.5),
-        (WulffShapeWidget, "camera_projection", "orthographic"),
-        (WulffShapeWidget, "wulff_data", {"families": [], "shape_factor": 5.3}),
-        (EosPlotWidget, "fits", [{"kind": "vinet", "rmse": 0.01}]),
-        (ScatterPlotWidget, "hovered_point", {"series_idx": 0, "point_idx": 1}),
-        (DosWidget, "sigma", 0.2),
-        (XrdWidget, "radiation", "neutron"),
-        (NebPlotWidget, "show_spline", False),
-        (HeatmapMatrixWidget, "show_values", "auto"),
-        (CompositionWidget, "mode", "bar"),
-        (ConvexHullWidget, "show_hull_faces", False),
-        (StructureWidget, "supercell_scaling", "2x2x2"),
-        (TrajectoryWidget, "fps", 24.0),
+        *_OUTPUT_CASES,
+        (mv.structure_diff, "matching", "nearest"),
+        (mv.structure_diff, "arrow_scale", 5.0),
+        (mv.pourbaix_diagram, "log_conc", -4.0),
+        (mv.pourbaix_diagram, "composition", {"Ag": 0.3, "Te": 0.7}),
+        (mv.pourbaix_diagram, "show_labels", False),
+        (mv.cohp, "spin_mode", "sum"),
+        (mv.cohp, "show_average", True),
+        (mv.wulff_shape, "surface_opacity", 0.5),
+        (mv.wulff_shape, "camera_projection", "orthographic"),
+        (mv.dos, "sigma", 0.2),
+        (mv.xrd, "radiation", "neutron"),
+        (mv.neb_plot, "show_spline", False),
+        (mv.heatmap_matrix, "show_values", "auto"),
+        (mv.composition, "mode", "bar"),
+        (mv.convex_hull, "show_hull_faces", False),
+        (mv.structure, "supercell_scaling", "2x2x2"),
+        (mv.trajectory, "fps", 24.0),
     ],
 )
 def test_frontend_settings_round_trip(
@@ -423,7 +336,7 @@ def test_frontend_settings_round_trip(
     widget.set_state({trait: value})
     assert getattr(widget, trait) == value
     assert widget.get_state(trait)[trait] == value
-    if trait in OUTPUT_TRAITS.get(widget_cls, ()):
+    if (widget_cls, trait) in _OUTPUT_TRAITS:
         with pytest.raises(tl.TraitError, match="read-only"):
             setattr(widget, trait, None)
         with pytest.raises(tl.TraitError, match="read-only"):
@@ -434,15 +347,12 @@ def test_frontend_settings_round_trip(
 
 def test_output_traits_are_read_only() -> None:
     """Exactly the output traits (besides widget_type) are read-only."""
-    read_only = {
-        cls: tuple(
-            name
-            for name in cls.public_trait_names()
-            if cls.class_traits()[name].read_only and name != "widget_type"
-        )
+    assert {
+        (cls, name)
         for cls in widget_classes().values()
-    }
-    assert {cls: names for cls, names in read_only.items() if names} == OUTPUT_TRAITS
+        for name in cls.public_trait_names()
+        if name != "widget_type" and cls.class_traits()[name].read_only
+    } == _OUTPUT_TRAITS
 
 
 _TREE = [{"label": "a", "value": 1}, {"label": "b", "value": 2}]
@@ -454,28 +364,28 @@ def _seq(items: list[Any]) -> Any:
 
 
 _ITERATOR_CASES = [
-    (TrajectoryWidget, "trajectory", _seq([SI_STRUCT, SI_STRUCT])),
+    (mv.trajectory, "trajectory", _seq([SI_STRUCT, SI_STRUCT])),
     (CoordinationBarPlotWidget, "structures", _seq([SI_STRUCT, SI_STRUCT])),
-    (RdfPlotWidget, "structures", _seq([SI_STRUCT])),
-    (TreemapWidget, "data", _seq(_TREE)),
-    (SunburstWidget, "data", _seq(_TREE)),
-    (SpacegroupBarPlotWidget, "data", _seq([225, 225, 62])),
-    (ScatterPlotWidget, "series", _seq([{"x": [1, 2], "y": [3, 4]}])),
+    (mv.rdf_plot, "structures", _seq([SI_STRUCT])),
+    (mv.treemap, "data", _seq(_TREE)),
+    (mv.sunburst, "data", _seq(_TREE)),
+    (mv.spacegroup_bar_plot, "data", _seq([225, 225, 62])),
+    (mv.scatter_plot, "series", _seq([{"x": [1, 2], "y": [3, 4]}])),
     (HistogramWidget, "series", _seq([{"values": [1, 2]}, {"values": [3]}])),
-    (BarPlotWidget, "series", _seq([{"x": [1, 2], "y": [3, 4]}])),
-    (ConvexHullWidget, "entries", _seq([{"composition": {"Li": 1}, "energy": -1}])),
-    (StructureWidget, "selected_sites", _seq([0, 1])),
-    (PeriodicTableWidget, "active_elements", _seq(["Fe", "O"])),
-    (PeriodicTableWidget, "heatmap_values", _seq([1.0, np.nan, 3.0])),
+    (mv.bar_plot, "series", _seq([{"x": [1, 2], "y": [3, 4]}])),
+    (mv.convex_hull, "entries", _seq([{"composition": {"Li": 1}, "energy": -1}])),
+    (mv.structure, "selected_sites", _seq([0, 1])),
+    (mv.periodic_table, "active_elements", _seq(["Fe", "O"])),
+    (mv.periodic_table, "heatmap_values", _seq([1.0, np.nan, 3.0])),
     # nested iterators: x/y of an XRD dict, a tree node's children, a tile's series
     (
-        XrdWidget,
+        mv.xrd,
         "patterns",
         lambda lazy: {"x": _seq([10.0, 20.0])(lazy), "y": _seq([1.0, 2.0])(lazy)},
     ),
-    (TreemapWidget, "data", lambda lazy: {"label": "r", "children": _seq(_TREE)(lazy)}),
+    (mv.treemap, "data", lambda lazy: {"label": "r", "children": _seq(_TREE)(lazy)}),
     (
-        PeriodicTableWidget,
+        mv.periodic_table,
         "tile_plots",
         lambda lazy: {"Fe": _seq([{"values": _seq([1.0, 2.0])(lazy)}])(lazy)},
     ),
@@ -521,46 +431,46 @@ _BONDING_STRATEGY_CASES = [  # accepted names are pinned by test_js_prop_parity
     [
         *[
             (cls, "color_scheme", *case)
-            for cls in (StructureWidget, TrajectoryWidget, CompositionWidget)
+            for cls in (mv.structure, mv.trajectory, mv.composition)
             for case in _COLOR_SCHEME_CASES
         ],
         *[
             (cls, "bonding_strategy", *case)
-            for cls in (StructureWidget, TrajectoryWidget)
+            for cls in (mv.structure, mv.trajectory)
             for case in _BONDING_STRATEGY_CASES
         ],
-        (StructureWidget, "active_pane", "Flight", "flight"),
-        (StructureWidget, "active_pane", None, None),
-        (StructureWidget, "active_pane", "hotspots", tl.TraitError),  # trajectory-only
-        (TrajectoryWidget, "active_pane", "hotspots", "hotspots"),
-        (TrajectoryWidget, "active_pane", "nope", tl.TraitError),
+        (mv.structure, "active_pane", "Flight", "flight"),
+        (mv.structure, "active_pane", None, None),
+        (mv.structure, "active_pane", "hotspots", tl.TraitError),  # trajectory-only
+        (mv.trajectory, "active_pane", "hotspots", "hotspots"),
+        (mv.trajectory, "active_pane", "nope", tl.TraitError),
         # the data inspector is a sidebar now (data_inspector_open), not a pane
-        (TrajectoryWidget, "active_pane", "data-inspector", tl.TraitError),
+        (mv.trajectory, "active_pane", "data-inspector", tl.TraitError),
         # show_controls takes matterviz's boolean, mode or {mode, hidden, style} forms
-        (StructureWidget, "show_controls", "hover", "hover"),
-        (TrajectoryWidget, "show_controls", False, False),
+        (mv.structure, "show_controls", "hover", "hover"),
+        (mv.trajectory, "show_controls", False, False),
         (
-            TrajectoryWidget,
+            mv.trajectory,
             "show_controls",
             {"mode": "always", "hidden": ["export"]},
             {"mode": "always", "hidden": ["export"]},
         ),
-        (StructureWidget, "show_controls", "ALWAYS", "always"),
-        (StructureWidget, "show_controls", "sometimes", tl.TraitError),
-        (StructureWidget, "show_controls", {"mode": "sometimes"}, tl.TraitError),
+        (mv.structure, "show_controls", "ALWAYS", "always"),
+        (mv.structure, "show_controls", "sometimes", tl.TraitError),
+        (mv.structure, "show_controls", {"mode": "sometimes"}, tl.TraitError),
         # color_scale takes a d3 interpolator name, which the renderer resolves
         *[
             (cls, "color_scale", *case)
-            for cls in (ScatterPlotWidget, BarPlotWidget, ScatterPlot3DWidget)
+            for cls in (mv.scatter_plot, mv.bar_plot, mv.scatter_plot_3d)
             for case in [
                 ("interpolatePlasma", "interpolatePlasma"),
                 ("viridis", tl.TraitError),
                 ({"scheme": "Blues"}, tl.TraitError),
             ]
         ],
-        (ScatterPlotWidget, "size_legend", None, None),  # hides the legend
-        (ScatterPlotWidget, "density_contours", True, True),
-        (TrajectoryWidget, "data_inspector_open", np.True_, True),
+        (mv.scatter_plot, "size_legend", None, None),  # hides the legend
+        (mv.scatter_plot, "density_contours", True, True),
+        (mv.trajectory, "data_inspector_open", np.True_, True),
     ],
 )
 def test_matterviz_name_enums(
@@ -582,11 +492,11 @@ def test_matterviz_name_enums(
 @pytest.mark.parametrize(
     "widget_cls",
     [
-        PeriodicTableWidget,
-        HeatmapMatrixWidget,
-        ScatterPlotWidget,
-        BarPlotWidget,
-        ScatterPlot3DWidget,
+        mv.periodic_table,
+        mv.heatmap_matrix,
+        mv.scatter_plot,
+        mv.bar_plot,
+        mv.scatter_plot_3d,
     ],
 )
 def test_color_scale_config_normalized_and_validated(widget_cls: type) -> None:
@@ -642,16 +552,16 @@ def test_unknown_kwargs_raise(make_widget: Any, option: str) -> None:
 
 def test_positional_traits() -> None:
     """Constructors take their _positional_traits in order, each once."""
-    assert BrillouinZoneWidget(None, {"vertices": []}).bz_data == {"vertices": []}
+    assert mv.brillouin_zone(None, {"vertices": []}).bz_data == {"vertices": []}
     # a class generated whole from the bundle schema, data keys in its order
-    assert EosPlotWidget([36, 40], [-8.1, -8.4]).energies == [-8.1, -8.4]
+    assert mv.eos_plot([36, 40], [-8.1, -8.4]).energies == [-8.1, -8.4]
     with pytest.raises(
         TypeError, match=r"Xrd\w+ takes positional \('patterns',\), got 2"
     ):
-        XrdWidget(None, None)
+        mv.xrd(None, None)
     with pytest.raises(TypeError, match=r"got \['doses'\] positionally and as keyword"):
-        DosWidget(None, doses=None)
-    assert str(inspect.signature(BandsAndDosWidget)) == (
+        mv.dos(None, doses=None)
+    assert str(inspect.signature(mv.bands_and_dos)) == (
         "(band_structs=None, doses=None, structure=None, **kwargs)"
     )
     with pytest.raises(TypeError, match=r"_positional_traits \('nope',\) must be"):
@@ -682,10 +592,10 @@ def test_from_json_rejects_unknown_widget_type() -> None:
 @pytest.mark.parametrize(
     ("widget_cls", "trait", "make_value"),
     [
-        (StructureWidget, "structure", lambda: IStructure.from_dict(FE)),
-        (DosWidget, "doses", lambda: PhononDos([0, 1, 2], [0, 1, 0])),
+        (mv.structure, "structure", lambda: IStructure.from_dict(FE)),
+        (mv.dos, "doses", lambda: PhononDos([0, 1, 2], [0, 1, 0])),
         (
-            BandStructureWidget,
+            mv.band_structure,
             "band_structs",
             lambda: PhononBandStructureSymmLine.from_dict(
                 # pymatgen's from_dict needs the eigendisplacements key
@@ -694,14 +604,14 @@ def test_from_json_rejects_unknown_widget_type() -> None:
             ),
         ),
         (
-            XrdWidget,
+            mv.xrd,
             "patterns",
             lambda: {
                 "a": DiffractionPattern([10], [100], [[{"hkl": (1, 0, 0)}]], [2.0])
             },
         ),
         (
-            ConvexHullWidget,
+            mv.convex_hull,
             "entries",
             lambda: PhaseDiagram(
                 [
@@ -730,7 +640,7 @@ def test_constructor_converts_once_to_plain_json(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Constructor kwargs convert once, structure dicts to plain JSON."""
-    struct_trait = StructureWidget.class_traits()["structure"]
+    struct_trait = mv.structure.class_traits()["structure"]
     struct_calls: list[Any] = []
     monkeypatch.setattr(
         struct_trait,
@@ -747,7 +657,7 @@ def test_constructor_converts_once_to_plain_json(
     monkeypatch.setattr(_traits, "normalize_plot_json", counting_normalize)
     struct = structure_dict(SI_STRUCT)
     struct["sites"][0]["properties"] = {"magmom": np.float32(1.5)}
-    widget = StructureWidget(struct, slice_settings={"thickness": np.float32(0.5)})
+    widget = mv.structure(struct, slice_settings={"thickness": np.float32(0.5)})
     assert len(struct_calls) == 1
     assert json_labels.count("StructureWidget.slice_settings") == 1
     assert _is_plain_json(widget.get_state(["structure", "slice_settings"]))
@@ -877,7 +787,7 @@ def test_scalar_traits_take_numpy_reject_non_finite(
         setattr(widget, name, np.int64(1))
         assert type(getattr(widget, name)) is int
         assert getattr(widget, name) == 1
-    for name in bools:  # False passes validators like DosWidget's stack check
+    for name in bools:  # False passes validators like mv.dos's stack check
         setattr(widget, name, np.bool_(0))
         assert getattr(widget, name) is False
 
@@ -885,20 +795,20 @@ def test_scalar_traits_take_numpy_reject_non_finite(
 @pytest.mark.parametrize(
     ("make_widget", "trait", "bad_value", "match"),
     [
-        (TrajectoryWidget, "trajectory", "bad", "Unsupported trajectory type"),
-        (TreemapWidget, "data", {"label": "a", "value": np.nan}, "non-finite"),
-        (HeatmapMatrixWidget, "values", [[np.inf]], "non-finite"),
+        (mv.trajectory, "trajectory", "bad", "Unsupported trajectory type"),
+        (mv.treemap, "data", {"label": "a", "value": np.nan}, "non-finite"),
+        (mv.heatmap_matrix, "values", [[np.inf]], "non-finite"),
         (
-            lambda: CompositionWidget("Fe2O3"),
+            lambda: mv.composition("Fe2O3"),
             "composition",
             "Xx9",
             "Invalid element symbol",
         ),
-        (ScatterPlotWidget, "y_axis", {"label": np.nan}, "non-finite"),
-        (lambda: XrdWidget({"x": [1], "y": [1]}), "patterns", {"x": [1], "y": []}, "x"),
-        (StructureWidget, "structure", 5, "Expected a pymatgen Structure"),
-        (BandStructureWidget, "fermi_level", np.nan, "must be finite"),
-        (lambda: SpacegroupBarPlotWidget([225]), "data", [0], r"in \[1, 230\]"),
+        (mv.scatter_plot, "y_axis", {"label": np.nan}, "non-finite"),
+        (lambda: mv.xrd({"x": [1], "y": [1]}), "patterns", {"x": [1], "y": []}, "x"),
+        (mv.structure, "structure", 5, "Expected a pymatgen Structure"),
+        (mv.band_structure, "fermi_level", np.nan, "must be finite"),
+        (lambda: mv.spacegroup_bar_plot([225]), "data", [0], r"in \[1, 230\]"),
         # counts and cutoffs need positive values (0 bins or radii used to sync)
         (
             HistogramWidget,
@@ -906,49 +816,49 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             0,
             "'bins' trait .* expected an int or a list, not the int 0",
         ),
-        (RdfPlotWidget, "n_bins", -5, "'n_bins' trait .* not be less than 1"),
-        (RdfPlotWidget, "cutoff", 0, "cutoff must be > 0, got 0"),
-        (RdfPlotWidget, "cutoff", np.float32(-1), "cutoff must be > 0, got -1"),
+        (mv.rdf_plot, "n_bins", -5, "'n_bins' trait .* not be less than 1"),
+        (mv.rdf_plot, "cutoff", 0, "cutoff must be > 0, got 0"),
+        (mv.rdf_plot, "cutoff", np.float32(-1), "cutoff must be > 0, got -1"),
         # values MatterViz fails to render: keyed rows, KDE widths, paired arrays
-        (HeatmapMatrixWidget, "x_items", ["Fe", "Fe"], r"duplicates \['Fe'\]"),
-        (BoxPlotWidget, "bandwidth", 0.0, "bandwidth must be > 0, got 0.0"),
+        (mv.heatmap_matrix, "x_items", ["Fe", "Fe"], r"duplicates \['Fe'\]"),
+        (mv.box_plot, "bandwidth", 0.0, "bandwidth must be > 0, got 0.0"),
         (
-            RdfPlotWidget,
+            mv.rdf_plot,
             "patterns",
             [{"label": "a", "pattern": {"r": [1, 2], "g_r": [1]}}],
             "'a' needs r and g_r of one length",
         ),
         # a second data source made the state (and its saved JSON) unloadable
         (
-            lambda: RdfPlotWidget(patterns=[{"r": [1], "g_r": [1]}]),
+            lambda: mv.rdf_plot(patterns=[{"r": [1], "g_r": [1]}]),
             "structures",
             SI_STRUCT,
             "not both",
         ),
         (
-            lambda: FermiSurfaceWidget(fermi_data={"isosurfaces": []}),
+            lambda: mv.fermi_surface(fermi_data={"isosurfaces": []}),
             "band_data",
             {"energies": []},
             "exactly one of fermi_data or band_data",
         ),
         (
-            lambda: FermiSurfaceWidget(fermi_data={"isosurfaces": []}),
+            lambda: mv.fermi_surface(fermi_data={"isosurfaces": []}),
             "fermi_data",
             None,
             "exactly one of fermi_data or band_data",
         ),
         # converter errors left the raw value synced
-        (TrajectoryWidget, "trajectory", {"foo": 1}, "need a 'frames' list"),
+        (mv.trajectory, "trajectory", {"foo": 1}, "need a 'frames' list"),
         (
-            TrajectoryWidget,
+            mv.trajectory,
             "trajectory",
             [FE, "missing.xyz"],  # file paths are not read
             "TypeError: Expected a pymatgen Structure.*got str",
         ),
-        (DosWidget, "doses", "missing/vasprun.xml", "Unsupported type for DOS"),
+        (mv.dos, "doses", "missing/vasprun.xml", "Unsupported type for DOS"),
         # band and DOS labels were checked in the constructor only
         (
-            lambda: BandsAndDosWidget(
+            lambda: mv.bands_and_dos(
                 doses={"a": {"frequencies": [0], "densities": [1]}}
             ),
             "band_structs",
@@ -956,7 +866,7 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             r"band_keys=\{'b'\} and dos_keys=\{'a'\} must be identical",
         ),
         (
-            lambda: BandsAndDosWidget(
+            lambda: mv.bands_and_dos(
                 band_structs={"a": {"qpoints": [], "frequencies": []}}
             ),
             "doses",
@@ -966,11 +876,11 @@ def test_scalar_traits_take_numpy_reject_non_finite(
         # labels equal as strings merged two structures into one
         *(
             (widget_cls, "structures", {1: SI_STRUCT, "1": SI_STRUCT}, "unique as str")
-            for widget_cls in (CoordinationBarPlotWidget, RdfPlotWidget)
+            for widget_cls in (CoordinationBarPlotWidget, mv.rdf_plot)
         ),
         # None skipped the validator outside batches, then broke isosurface checks
-        (StructureWidget, "volumetric_data", None, "list of volumes or a {prefix"),
-        (TreemapWidget, "zoom_root_id", True, "string or number, got True"),
+        (mv.structure, "volumetric_data", None, "list of volumes or a {prefix"),
+        (mv.treemap, "zoom_root_id", True, "string or number, got True"),
     ],
 )
 def test_invalid_batched_assignment_rolls_back(
@@ -1001,13 +911,13 @@ def test_invalid_batched_assignment_rolls_back(
     ("make_widget", "old_source", "new_source", "new_value"),
     [
         (
-            lambda: RdfPlotWidget(patterns=[{"r": [1], "g_r": [1]}]),
+            lambda: mv.rdf_plot(patterns=[{"r": [1], "g_r": [1]}]),
             "patterns",
             "structures",
             SI_STRUCT,
         ),
         (
-            lambda: FermiSurfaceWidget(fermi_data={"isosurfaces": []}),
+            lambda: mv.fermi_surface(fermi_data={"isosurfaces": []}),
             "fermi_data",
             "band_data",
             {"energies": []},

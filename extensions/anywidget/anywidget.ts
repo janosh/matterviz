@@ -1064,79 +1064,47 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   },
 } satisfies Record<keyof typeof COMPONENTS, WidgetSpec>
 
-// Machine-readable trait contract: for each widget_type, every model trait the JS
-// side reads (drive/derived/writeback deps + style) or writes (outputs, interaction
-// callbacks). Consumed by the Python package's prop-parity test to flag Python widget traits
-// the frontend would silently ignore (and frontend props Python cannot set).
-export const WIDGET_MODEL_KEYS: Record<string, readonly string[]> = Object.fromEntries(
-  Object.entries(WIDGETS).map(([widget_type, spec]) => {
-    const model_keys = driven_props(spec).flatMap(({ deps, targets = {} }) => [
-      ...deps,
-      ...Object.keys(targets),
-    ])
-    return [
-      widget_type,
-      [
-        ...new Set([...model_keys, ...Object.keys(spec.interaction_model_keys ?? {})]),
-      ].toSorted(),
-    ]
-  }),
-)
-
-// Where each model key goes, from which the build types build/widget-model-schema.json against
-// the components' props: per widget_type and key, every prop path its value reaches unchanged
-// and every JSON-kinds schema a transforming prop or interaction callback declares for it
-export const WIDGET_MODEL_TARGETS: Record<
-  string,
-  Record<string, ModelKeyTarget[]>
-> = Object.fromEntries(
-  Object.entries(WIDGETS).map(([widget_type, spec]) => {
-    const targets: Record<string, ModelKeyTarget[]> = {}
-    const add = (key: string, target: ModelKeyTarget): void => {
-      targets[key] = [...(targets[key] ?? []), target]
-    }
-    for (const { targets: prop_targets = {} } of driven_props(spec)) {
-      for (const [key, target] of Object.entries(prop_targets)) add(key, target)
-    }
-    for (const [key, { output: _output, ...schema }] of Object.entries(
-      spec.interaction_model_keys ?? {},
-    )) {
-      add(key, schema)
-    }
-    return [widget_type, targets]
-  }),
-)
-
-// Traits only the frontend writes, read-only in a wrapper: what the component computes (output
-// props) and the interaction keys the spec lists as outputs
-const output_keys = (spec: WidgetSpec): string[] => [
-  ...spec.drive.filter(({ to_model }) => to_model).map(({ prop }) => prop),
-  ...Object.entries(spec.interaction_model_keys ?? {}).flatMap(([key, { output }]) =>
-    output ? [key] : [],
-  ),
-]
-
-// What a wrapper generates each widget's class from besides its keys' schema: the data keys its
-// constructor takes positionally, the defaults of traits whose None is a value of its own, the
-// output traits it only reads, and the docstring of a class nobody wrote by hand
+// The bundle checks synced keys at runtime. Python generates its classes from their
+// targets and metadata at build time. Include traits written only by callbacks.
+export const WIDGET_MODEL_KEYS: Record<string, readonly string[]> = {}
+export const WIDGET_MODEL_TARGETS: Record<string, Record<string, ModelKeyTarget[]>> = {}
 export const WIDGET_MODEL_META: Record<
   string,
   { doc?: string; data_keys: string[]; defaults: Record<string, unknown>; outputs: string[] }
-> = Object.fromEntries(
-  Object.entries(WIDGETS).map(([widget_type, spec]) => [
-    widget_type,
-    {
-      ...(spec.doc ? { doc: words(spec.doc).join(` `) } : {}),
-      data_keys: words(spec.data_keys),
-      defaults: Object.fromEntries(
-        driven_props(spec)
-          .filter(({ model_default }) => model_default !== undefined)
-          .map(({ prop, model_default }) => [prop, model_default]),
-      ),
-      outputs: output_keys(spec),
-    },
-  ]),
-)
+> = {}
+
+for (const [widget_type, spec] of Object.entries(WIDGETS)) {
+  const keys = new Set<string>()
+  const targets: Record<string, ModelKeyTarget[]> = {}
+  const defaults: Record<string, unknown> = {}
+  const outputs: string[] = []
+  const add_target = (key: string, target: ModelKeyTarget) => {
+    keys.add(key)
+    targets[key] ??= []
+    targets[key].push(target)
+  }
+  for (const { prop, deps, targets: paths, model_default, to_model } of driven_props(spec)) {
+    // A dependency without its own target must still pass the build's schema check.
+    for (const key of deps) keys.add(key)
+    for (const [key, path] of Object.entries(paths ?? {})) add_target(key, path)
+    if (model_default !== undefined) defaults[prop] = model_default
+    if (to_model) outputs.push(prop)
+  }
+  for (const [key, { output, ...schema }] of Object.entries(
+    spec.interaction_model_keys ?? {},
+  )) {
+    add_target(key, schema)
+    if (output) outputs.push(key)
+  }
+  WIDGET_MODEL_KEYS[widget_type] = [...keys].sort()
+  WIDGET_MODEL_TARGETS[widget_type] = targets
+  WIDGET_MODEL_META[widget_type] = {
+    ...(spec.doc ? { doc: words(spec.doc).join(` `) } : {}),
+    data_keys: words(spec.data_keys),
+    defaults,
+    outputs,
+  }
+}
 
 // Hosts list their widget's synced traits in _synced_keys (the anywidget model can't enumerate
 // its keys). A trait no spec reads would be silently dropped, so name it rather than render a

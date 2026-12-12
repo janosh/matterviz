@@ -216,12 +216,8 @@ class MatterVizWidget(AnyWidget):
         matterviz_classes = cls.__mro__[: cls.__mro__.index(MatterVizWidget) + 1]
         return sorted(
             name
-            for name in cls.class_traits(sync=True)
-            if not name.startswith("_")
-            and any(
-                isinstance(vars(klass).get(name), tl.TraitType)
-                for klass in matterviz_classes
-            )
+            for name, trait in cls.class_traits(sync=True).items()
+            if not name.startswith("_") and trait.this_class in matterviz_classes
         )
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:

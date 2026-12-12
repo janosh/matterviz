@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
 import pytest
@@ -28,10 +28,6 @@ from matterviz.widgets._binary import (
 from matterviz.widgets._headless import _widget_data_json
 from tests.conftest import cubic_structure
 from tests.widgets.conftest import decode_envelope
-
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 
 _FE2 = cubic_structure(3, ["Fe"] * 2, [[0, 0, 0], [0.5] * 3])
@@ -140,97 +136,78 @@ def _spoiled(n_points: int, bad: float) -> np.ndarray:
     return values
 
 
-# bad columns of an n-point series and the error they raise ({name}: the plot's name,
-# {n_points}: the series' length, {short}: one less)
-_LENGTHS = "ValueError: {name}.series[0] columns must share one length, got "
-_NOT_NUMERIC = "TypeError: Plot series values must be numeric. Got "
-_NAN_FIELD = (
-    "ValueError: {name}.series[0].point_style.radius contains non-finite float "
-    "value: nan."
-)
-_BAD_SERIES: dict[str, tuple[Callable[[int], dict[str, Any]], str]] = {
-    "x NaN": (
-        lambda n_points: {"x": _spoiled(n_points, np.nan)},
-        "ValueError: {name}.series[0].x has non-finite value at flat index 5",
-    ),
-    "y inf": (
-        lambda n_points: {"y": _spoiled(n_points, -np.inf)},
-        "ValueError: {name}.series[0].y has non-finite value at flat index 5",
-    ),
-    "y NaN in a list": (
-        lambda n_points: {"y": [*[0.5] * (n_points - 1), float("nan")]},
-        "ValueError: {name}.series[0].y has non-finite value at flat index {short}",
-    ),
-    "y short": (
-        lambda n_points: {"y": np.zeros(n_points - 1)},
-        _LENGTHS + "{{'x': {n_points}, 'y': {short}}}",
-    ),
-    "x short": (
-        lambda n_points: {"x": np.zeros(n_points - 1)},
-        _LENGTHS + "{{'x': {short}, 'y': {n_points}}}",
-    ),
-    "one color": (
-        lambda _: {"color_values": [1.0]},
-        _LENGTHS + "{{'x': {n_points}, 'y': {n_points}, 'color_values': 1}}",
-    ),
-    "colors with a None gap short": (
-        lambda n_points: {"color_values": [None] * (n_points - 1)},
-        _LENGTHS + "{{'x': {n_points}, 'y': {n_points}, 'color_values': {short}}}",
-    ),
-    "two sizes": (
-        lambda _: {"size_values": [1.0, 2.0]},
-        _LENGTHS + "{{'x': {n_points}, 'y': {n_points}, 'size_values': 2}}",
-    ),
-    "y bool array": (
-        lambda n_points: {"y": np.ones(n_points, dtype=bool)},
-        _NOT_NUMERIC + "y[0]=True in series index 0.",
-    ),
-    "y with one bool": (
-        lambda n_points: {"y": [*[0.5] * (n_points - 1), True]},
-        _NOT_NUMERIC + "y[{short}]=True in series index 0.",
-    ),
-    "x with one numpy bool": (
-        lambda n_points: {"x": [*range(n_points - 1), np.False_]},
-        _NOT_NUMERIC + "x[{short}]=False in series index 0.",
-    ),
-    "y strings": (
-        lambda n_points: {"y": ["1.0"] * n_points},
-        _NOT_NUMERIC + "y[0]='1.0' in series index 0.",
-    ),
-    "y with one None": (
-        lambda n_points: {"y": [*[0.5] * (n_points - 1), None]},
-        _NOT_NUMERIC + "y[{short}]=None in series index 0.",
-    ),
-    "y 2D": (
-        lambda n_points: {"y": np.ones((n_points, 2))},
-        _NOT_NUMERIC + "y[0]=[1.0, 1.0] in series index 0.",
-    ),
-    "NaN in a JSON field": (
-        lambda _: {"point_style": {"radius": float("nan")}},
-        _NAN_FIELD,
-    ),
-}
+def _bad_series_cases(n_points: int) -> list[Any]:
+    """Invalid series with exact diagnostics on both sides of the binary threshold."""
+    short = n_points - 1
+    xs = np.arange(n_points, dtype=float)
+    cases = []
+
+    def add(label: str, message: str, **columns: Any) -> None:
+        series = {"x": xs, "y": xs} | columns
+        cases.append(pytest.param(series, message, id=f"{n_points}-{label}"))
+
+    invalid = "ValueError: {name}.series[0]"
+    for label, columns in (
+        ("y short", {"y": np.zeros(short)}),
+        ("x short", {"x": np.zeros(short)}),
+        ("y long", {"x": np.arange(n_points), "y": np.arange(n_points + 1)}),
+        ("one color", {"color_values": [1.0]}),
+        ("colors with a None gap short", {"color_values": [None] * short}),
+        ("two sizes", {"size_values": [1.0, 2.0]}),
+    ):
+        lengths = {"x": n_points, "y": n_points}
+        lengths.update({key: len(vals) for key, vals in columns.items()})
+        add(label, f"{invalid} columns must share one length, got {lengths}", **columns)
+
+    nonfinite = "has non-finite value at flat index"
+    add("x NaN", f"{invalid}.x {nonfinite} 5", x=_spoiled(n_points, np.nan))
+    add("y inf", f"{invalid}.y {nonfinite} 5", y=_spoiled(n_points, -np.inf))
+    add(
+        "y NaN first",
+        f"{invalid}.y {nonfinite} 0",
+        x=np.arange(n_points),
+        y=np.r_[np.nan, np.ones(short)],
+    )
+    add(
+        "y NaN in a list",
+        f"{invalid}.y {nonfinite} {short}",
+        y=[*[0.5] * short, np.nan],
+    )
+    add(
+        "NaN in a JSON field",
+        f"{invalid}.point_style.radius contains non-finite float value: nan.",
+        point_style={"radius": np.nan},
+    )
+
+    not_numeric = "TypeError: Plot series values must be numeric. Got"
+    for label, bad, columns in (
+        ("y bool array", "y[0]=True", {"y": np.ones(n_points, dtype=bool)}),
+        ("y with one bool", f"y[{short}]=True", {"y": [*[0.5] * short, True]}),
+        (
+            "x with one numpy bool",
+            f"x[{short}]=False",
+            {"x": [*range(short), np.False_]},
+        ),
+        ("y strings", "y[0]='1.0'", {"y": ["1.0"] * n_points}),
+        ("y with one None", f"y[{short}]=None", {"y": [*[0.5] * short, None]}),
+        ("y 2D", "y[0]=[1.0, 1.0]", {"y": np.ones((n_points, 2))}),
+    ):
+        add(label, f"{not_numeric} {bad} in series index 0.", **columns)
+    return cases
 
 
 @pytest.mark.parametrize("widget_cls", [ScatterPlotWidget, BinnedScatterPlotWidget])
-@pytest.mark.parametrize("n_points", [_N_BIG - 1, _N_BIG])
 @pytest.mark.parametrize(
-    ("bad_columns", "error"), _BAD_SERIES.values(), ids=list(_BAD_SERIES)
+    ("series", "error"), _bad_series_cases(_N_BIG - 1) + _bad_series_cases(_N_BIG)
 )
 def test_bad_plot_series_raise_alike_at_any_size(
-    widget_cls: type,
-    n_points: int,
-    bad_columns: Callable[[int], dict[str, Any]],
-    error: str,
+    widget_cls: type, series: dict[str, Any], error: str
 ) -> None:
     """A bad series raises one error whether it would sync as JSON or binary."""
-    xs = np.arange(n_points, dtype=float)
     with pytest.raises(tl.TraitError) as exc_info:
-        widget_cls(series=[{"x": xs, "y": xs} | bad_columns(n_points)])
+        widget_cls(series=[series])
     name = widget_cls.__name__.removesuffix("Widget")
-    assert str(exc_info.value) == error.format(
-        name=name, n_points=n_points, short=n_points - 1
-    )
+    assert str(exc_info.value) == error.replace("{name}", name)
 
 
 def test_large_box_samples_sync_as_binary() -> None:
@@ -308,25 +285,6 @@ def test_plot_series_metadata_frame() -> None:
     ]:
         with pytest.raises(tl.TraitError, match=match):
             ScatterPlotWidget(series=[points | {"metadata": frame}])
-
-
-@pytest.mark.parametrize(
-    ("series", "match"),
-    [
-        (
-            {"x": np.arange(_N_BIG), "y": np.arange(_N_BIG + 1)},
-            r"share one length, got \{'x': 10000, 'y': 10001\}",
-        ),
-        (
-            {"x": np.arange(_N_BIG), "y": np.r_[np.nan, np.ones(_N_BIG - 1)]},
-            r"series\[0\]\.y has non-finite value",
-        ),
-    ],
-)
-def test_invalid_large_plot_series(series: dict[str, Any], match: str) -> None:
-    """Large series with ragged columns or non-finite x/y raise on assignment."""
-    with pytest.raises(tl.TraitError, match=match):
-        ScatterPlotWidget(series=[series])
 
 
 def _fallback_cases() -> list[Any]:

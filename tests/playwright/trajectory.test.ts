@@ -7,6 +7,7 @@ import type { TrajectoryFrame } from '#lib/trajectory/index.ts'
 import type * as ParseWorkerModule from '#lib/file-viewer/parse-in-worker.ts'
 import { readFile } from 'node:fs/promises'
 import {
+  canvas_center,
   collect_console_errors,
   load_all_demos,
   drag_canvas,
@@ -46,10 +47,6 @@ test(`homepage keeps the compressed trajectory source URL after loading`, async 
   expect(trajectory_requests).toEqual([compressed_path])
 })
 
-// A tall inspector table grew the row past the viewer's clipped bottom (Ag run: +149px); the
-// sticky column showed the page's background instead of the sidebar's; the undragged inspector
-// is capped at a quarter of the row
-// the error card takes the content row below the controls, not an auto-height row of its own
 test(`a load error fills the viewer below its controls`, async ({ page }) => {
   await page.goto(`/test/trajectory`, { waitUntil: `domcontentloaded` })
   await expect(page.locator(`h1`)).toHaveAttribute(`data-hydrated`, `true`, {
@@ -62,15 +59,12 @@ test(`a load error fills the viewer below its controls`, async ({ page }) => {
   await error.evaluate((el) => {
     el.style.cssText += `; --error-btn-bg: initial; color-scheme: light`
   })
-  await expect(error.getByRole(`button`, { name: `Dismiss` })).toHaveCSS(
-    `background-color`,
-    `rgb(220, 38, 38)`,
-  )
+  const dismiss = error.getByRole(`button`, { name: `Dismiss` })
+  await expect(dismiss).toHaveCSS(`background-color`, `rgb(220, 38, 38)`)
   const [viewer_box, error_box] = await Promise.all([
-    viewer.boundingBox(),
-    error.boundingBox(),
+    require_bbox(viewer),
+    require_bbox(error),
   ])
-  if (!viewer_box || !error_box) throw new Error(`Missing viewer or error card geometry`)
   expect(error_box.y + error_box.height).toBeCloseTo(viewer_box.y + viewer_box.height, 0)
   expect(error_box.height).toBeGreaterThan(viewer_box.height * 0.8)
 })
@@ -121,13 +115,12 @@ test(`demo viewers keep a data inspector within its box, a quarter wide (260px a
     // the sidebar is see-through (the viewer's well continues under it); its sticky cells
     // paint the opaque color that well shows, the same in striped and plain rows
     expect(sidebar_bg).toBe(`rgba(0, 0, 0, 0)`)
-    const [[striped_bg], [plain_bg]] = sticky_bgs
+    const [[striped_bg]] = sticky_bgs
     expect(striped_bg).toMatch(/^rgb\(/)
     expect(sticky_bgs).toEqual([
       [striped_bg, `linear-gradient`],
       [striped_bg, `none`],
     ])
-    expect(plain_bg).toBe(striped_bg)
   }
   const viewer = viewers.first()
   const inspector = viewer.getByRole(`complementary`, { name: `data inspector` })
@@ -1429,50 +1422,42 @@ test.describe(`Trajectory Component`, () => {
       await expect(content_area).toHaveClass(/show-structure-only/)
     })
 
+    const pane_dimensions = (viewer: Locator) =>
+      viewer.locator(`.content-area`).evaluate((element) => {
+        const structure = element.querySelector(`.structure`)
+        const plot = element.querySelector(`.scatter`)
+        if (!(structure instanceof HTMLElement) || !(plot instanceof HTMLElement))
+          throw new TypeError(`trajectory panes not found`)
+        return {
+          structure: structure.getBoundingClientRect(),
+          plot: plot.getBoundingClientRect(),
+        }
+      })
+
     test(`narrow container stacks the panes and widening it unstacks them`, async ({
       page,
     }) => {
-      // Three resize cycles, each waiting on a ResizeObserver, does not fit the
-      // default 30s budget when the whole suite shares one software GPU.
-      test.slow()
+      test.slow() // Three ResizeObserver cycles on a shared software GPU
       const trajectory = page.locator(`#auto-layout`)
-
       await trajectory.scrollIntoViewIfNeeded()
-      // Wait for the plot, not the controls: controls render as soon as the
-      // trajectory loads, but the scatter only appears once plot metadata is
-      // sampled, and both panes have to exist before either can be measured.
+      // The scatter appears only after trajectory metadata sampling.
       await expect(trajectory.locator(`.scatter`)).toBeVisible({ timeout: 30_000 })
 
-      // 500px tall is what a chat sidebar card really measures, and minHeight has
-      // to go for any height below that to stick: .trajectory's own 500px floor
-      // outranks an inline height, exactly as it does in a desktop host's card.
+      // Clear the viewer's own 500px minimum to exercise shorter host cards.
       const set_size = (width: number, height = 500) =>
-        trajectory.evaluate(
-          (element: HTMLElement, size) => Object.assign(element.style, size),
-          {
-            width: `${width}px`,
-            height: `${height}px`,
-            minHeight: `0`,
-          },
-        )
-
-      // The class comes from a ResizeObserver, which a page full of software-WebGPU
-      // canvases can leave waiting well past the default 5s expect timeout.
+        trajectory.evaluate((el, size) => Object.assign(el.style, size), {
+          width: `${width}px`,
+          height: `${height}px`,
+          minHeight: `0`,
+        })
       const resize_timeout = { timeout: 20_000 }
 
       await set_size(480)
       await expect(trajectory).toHaveClass(/vertical/, resize_timeout)
       await expect(trajectory).not.toHaveClass(/horizontal/)
 
-      // Stacked means structure on top, plot below, splitting the box evenly.
-      // The layout class alone would still pass if the grid ordered them the
-      // other way round, or handed the plot its 350px floor and the structure
-      // whatever was left.
-      const panes = await trajectory.evaluate((element) => {
-        const rect = (sel: string) => element.querySelector(sel)?.getBoundingClientRect()
-        return { structure: rect(`.structure`), plot: rect(`.scatter`) }
-      })
-      if (!panes.structure || !panes.plot) throw new Error(`panes not found`)
+      // Stacked panes must also split the available height evenly.
+      const panes = await pane_dimensions(trajectory)
       expect(panes.plot.top).toBeGreaterThan(panes.structure.top)
       expect(panes.structure.height).toBeCloseTo(panes.plot.height, 0)
 
@@ -1491,72 +1476,40 @@ test.describe(`Trajectory Component`, () => {
     test(`plot and structure start equal and resize live in both layouts`, async ({
       page,
     }) => {
-      const check_viewer = async (
-        selector: string,
-        orientation: `horizontal` | `vertical`,
-      ) => {
+      for (const [selector, orientation] of [
+        [`#auto-layout`, `horizontal`],
+        [`#vertical-layout`, `vertical`],
+      ]) {
         const viewer = page.locator(selector)
         await expect(viewer).toBeVisible()
         await expect(viewer).toHaveClass(new RegExp(orientation))
         for (const pane of [`.structure`, `.scatter`])
           await expect(viewer.locator(pane)).toBeVisible({ timeout: LOAD_TIMEOUT })
-        const pane_dimensions = () =>
-          viewer.locator(`.content-area`).evaluate((element) => {
-            const structure = element.querySelector(`.structure`)
-            const plot = element.querySelector(`.scatter`)
-            if (!(structure instanceof HTMLElement) || !(plot instanceof HTMLElement)) {
-              throw new TypeError(`trajectory panes not found`)
-            }
-            return {
-              structure: structure.getBoundingClientRect(),
-              plot: plot.getBoundingClientRect(),
-            }
-          })
-        const dimensions = await pane_dimensions()
-        for (const dimension of [`width`, `height`] as const) {
-          expect(dimensions.structure[dimension] / dimensions.plot[dimension]).toBeCloseTo(
-            1,
-            1,
-          )
-        }
+        const { structure, plot } = await pane_dimensions(viewer)
+        for (const dim of [`width`, `height`] as const)
+          expect(structure[dim] / plot[dim]).toBeCloseTo(1, 1)
 
         const divider = viewer.getByRole(`separator`, {
           name: `Resize structure and plot panes`,
         })
-        const drag_divider = async (delta_x: number, delta_y: number) => {
-          await divider.scrollIntoViewIfNeeded()
-          const bounds = await require_bbox(divider, `pane divider`)
-          const start = {
-            x: bounds.x + bounds.width / 2,
-            y: bounds.y + bounds.height / 2,
-          }
+        const horizontal = orientation === `horizontal`
+        const dim = horizontal ? `width` : `height`
+        for (const rtl of horizontal ? [false, true] : [false]) {
+          if (rtl) await viewer.evaluate((el) => el.setAttribute(`dir`, `rtl`))
+          const start = await canvas_center(divider)
+          const before = await pane_dimensions(viewer)
+          if (rtl) expect(start.x).toBeCloseTo(before.structure.x, 0)
           await page.mouse.move(start.x, start.y)
           await page.mouse.down()
-          await page.mouse.move(start.x + delta_x, start.y + delta_y)
-          const resized = await pane_dimensions()
+          const delta_x = rtl ? -40 : 40
+          if (horizontal) await page.mouse.move(start.x + delta_x, start.y)
+          else await page.mouse.move(start.x, start.y + 40)
+          const after = await pane_dimensions(viewer)
           await page.mouse.up()
-          return { bounds, resized }
-        }
-        const { resized } = await drag_divider(
-          orientation === `horizontal` ? 40 : 0,
-          orientation === `vertical` ? 40 : 0,
-        )
-        const dimension = orientation === `horizontal` ? `width` : `height`
-        expect(resized.structure[dimension]).toBeGreaterThan(dimensions.structure[dimension])
-        expect(resized.plot[dimension]).toBeLessThan(dimensions.plot[dimension])
-
-        if (orientation === `horizontal`) {
-          await viewer.evaluate((element) => element.setAttribute(`dir`, `rtl`))
-          const rtl_dimensions = await pane_dimensions()
-          const { bounds, resized: rtl_resized } = await drag_divider(-40, 0)
-          expect(bounds.x + bounds.width / 2).toBeCloseTo(rtl_dimensions.structure.x, 0)
-          expect(rtl_resized.structure.width).toBeGreaterThan(rtl_dimensions.structure.width)
-          expect(rtl_resized.plot.width).toBeLessThan(rtl_dimensions.plot.width)
+          expect(after.structure[dim]).toBeGreaterThan(before.structure[dim])
+          expect(after.plot[dim]).toBeLessThan(before.plot[dim])
         }
       }
-
-      await check_viewer(`#auto-layout`, `horizontal`)
-      await check_viewer(`#vertical-layout`, `vertical`)
     })
   })
 })

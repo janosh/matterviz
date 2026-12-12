@@ -51,7 +51,7 @@ const bbox_area = async (locator: Locator): Promise<number> => {
 const hover_to_show_tooltip = async (
   page: Page,
   plot: Locator,
-  marker: Locator,
+  marker = plot.locator(`path.marker`).first(),
 ): Promise<Locator> => {
   const svg = get_chart_svg(plot)
   const tooltip = plot.locator(`.plot-tooltip`)
@@ -517,30 +517,15 @@ test.describe(`ScatterPlot Component Tests`, () => {
     }
   })
 
-  // tooltip background follows point fill > stroke > line color, text contrasts with it
-  const tooltip_precedence_cases = [
-    {
-      plot_id: `fill-plot`,
-      expected_bg: `rgb(128, 0, 128)`,
-      expected_text: `rgb(255, 255, 255)`,
-    },
-    { plot_id: `stroke-plot`, expected_bg: `rgb(255, 165, 0)`, expected_text: `rgb(0, 0, 0)` },
-    {
-      plot_id: `line-plot`,
-      expected_bg: `rgb(0, 128, 0)`,
-      expected_text: `rgb(255, 255, 255)`,
-    },
-  ]
   test(`tooltip color follows point fill, then stroke, then line color`, async ({ page }) => {
-    for (const { plot_id, expected_bg, expected_text } of tooltip_precedence_cases) {
+    for (const [plot_id, expected_bg, expected_text] of [
+      [`fill-plot`, `rgb(128, 0, 128)`, `rgb(255, 255, 255)`],
+      [`stroke-plot`, `rgb(255, 165, 0)`, `rgb(0, 0, 0)`],
+      [`line-plot`, `rgb(0, 128, 0)`, `rgb(255, 255, 255)`],
+    ]) {
       const plot = page.locator(`#tooltip-precedence-test #${plot_id}.scatter`)
       await plot.scrollIntoViewIfNeeded()
-      const tooltip = await hover_to_show_tooltip(
-        page,
-        plot,
-        plot.locator(`path.marker`).first(),
-      )
-      // toHaveCSS retries, avoiding flakes from reactive colors applied a tick after hover
+      const tooltip = await hover_to_show_tooltip(page, plot)
       await expect(tooltip, plot_id).toHaveCSS(`background-color`, expected_bg)
       await expect(tooltip, plot_id).toHaveCSS(`color`, expected_text)
     }
@@ -555,7 +540,7 @@ test.describe(`ScatterPlot Component Tests`, () => {
     await expect(markers).toHaveCount(10)
     await expect(tooltip).toBeHidden()
 
-    await hover_to_show_tooltip(page, plot, markers.first())
+    await hover_to_show_tooltip(page, plot)
     const first_tooltip_text = await tooltip.textContent()
     expect(first_tooltip_text).toBeTruthy()
     await hover_to_show_tooltip(page, plot, markers.nth(1))
@@ -564,32 +549,30 @@ test.describe(`ScatterPlot Component Tests`, () => {
 
     // markers nearest the right and bottom edges must not push the tooltip out of the plot
     const plot_box = await require_bbox(plot, `plot`)
-    const header_box = await plot.locator(`.header-controls`).boundingBox()
-    const marker_boxes = await Promise.all(
-      (await markers.all()).map(async (marker) => ({
-        marker,
-        bbox: await marker.boundingBox(),
-      })),
-    )
-    // header controls sit on the top-right; skip markers under that overlay
-    const hoverable = marker_boxes.filter(({ bbox }) => {
-      if (!bbox) return false
-      if (!header_box) return true
-      const center_x = bbox.x + bbox.width / 2
-      const center_y = bbox.y + bbox.height / 2
-      return !(
-        center_x >= header_box.x &&
-        center_x <= header_box.x + header_box.width &&
-        center_y >= header_box.y &&
-        center_y <= header_box.y + header_box.height
+    const edge_indices = await plot.evaluate((root) => {
+      const header = root.querySelector(`.header-controls`)?.getBoundingClientRect()
+      const hoverable = [...root.querySelectorAll(`path.marker`)]
+        .map((marker, idx) => ({ idx, box: marker.getBoundingClientRect() }))
+        .filter(({ box }) => {
+          if (!box.width || !box.height) return false
+          if (!header) return true
+          // Exclude markers obscured by the top-right controls.
+          const center_x = box.x + box.width / 2
+          const center_y = box.y + box.height / 2
+          return (
+            center_x < header.left ||
+            center_x > header.right ||
+            center_y < header.top ||
+            center_y > header.bottom
+          )
+        })
+      if (!hoverable.length) throw new Error(`No unobscured markers`)
+      return ([`x`, `y`] as const).map(
+        (axis) => hoverable.toSorted((left, right) => right.box[axis] - left.box[axis])[0].idx,
       )
     })
-    const last_along = (key: `x` | `y`) =>
-      hoverable.toSorted(
-        (left, right) => (right.bbox?.[key] ?? 0) - (left.bbox?.[key] ?? 0),
-      )[0]
-    for (const { marker } of [last_along(`x`), last_along(`y`)]) {
-      await hover_to_show_tooltip(page, plot, marker)
+    for (const idx of edge_indices) {
+      await hover_to_show_tooltip(page, plot, markers.nth(idx))
       const tooltip_box = await require_bbox(tooltip, `tooltip`)
       expect(tooltip_box.x + tooltip_box.width).toBeLessThanOrEqual(
         plot_box.x + plot_box.width + 50,
@@ -814,49 +797,39 @@ test.describe(`ScatterPlot Component Tests`, () => {
     const checkbox = section.getByRole(`checkbox`, { name: `Enable Auto Placement` })
     await checkbox.check()
 
+    const labels = plot.locator(`g[data-series-id] text`)
     const expected_dense_label_count = 8
     // Wait until every dense label has a distinct final placement.
-    await page.waitForFunction(
-      (expected_count) => {
-        const labels = [
-          ...document.querySelectorAll(`#label-auto-placement-test g[data-series-id] text`),
-        ].filter((label) => label.textContent?.startsWith(`Dense-`))
-        const positions = labels.map((label) => {
-          const { x: coord_x, y: coord_y } = label.getBoundingClientRect()
+    const dense_counts = () =>
+      labels.filter({ hasText: /^Dense-/ }).evaluateAll((nodes) => {
+        const positions = nodes.map((node) => {
+          const { x: coord_x, y: coord_y } = node.getBoundingClientRect()
           return `${Math.round(coord_x)},${Math.round(coord_y)}`
         })
-        return (
-          labels.length === expected_count &&
-          positions.every(
-            (position, position_idx) => positions.indexOf(position) === position_idx,
-          )
-        )
-      },
-      expected_dense_label_count,
-      { timeout: 2000 },
-    )
+        return [nodes.length, new Set(positions).size]
+      })
+    await expect
+      .poll(dense_counts, { timeout: 2000 })
+      .toEqual([expected_dense_label_count, expected_dense_label_count])
 
-    type LabelBox = {
-      text: string
-      bbox: { x: number; y: number; width: number; height: number }
-    }
-    const label_data: LabelBox[] = []
-    for (const label_el of await plot.locator(`g[data-series-id] text`).all()) {
-      const text = (await label_el.textContent()) ?? ``
-      const bbox = await label_el.boundingBox()
-      if (!bbox) throw new Error(`${text} has no measurable bounding box`)
-      expect(bbox.width).toBeGreaterThan(0)
-      expect(bbox.height).toBeGreaterThan(0)
-      label_data.push({ text, bbox })
+    const label_data = await labels.evaluateAll((nodes) =>
+      nodes.map((node) => ({
+        text: node.textContent ?? ``,
+        bbox: node.getBoundingClientRect(),
+      })),
+    )
+    for (const { text, bbox } of label_data) {
+      expect(bbox.width, text).toBeGreaterThan(0)
+      expect(bbox.height, text).toBeGreaterThan(0)
     }
     const sparse_labels = label_data.filter(({ text }) => text.startsWith(`Sparse-`))
     const dense_labels = label_data.filter(({ text }) => text.startsWith(`Dense-`))
     expect(sparse_labels).toHaveLength(4)
     expect(dense_labels).toHaveLength(expected_dense_label_count)
 
-    for (const labels of [sparse_labels, dense_labels]) {
-      for (const [label_idx, label] of labels.entries()) {
-        for (const other of labels.slice(label_idx + 1)) {
+    for (const group of [sparse_labels, dense_labels]) {
+      for (const [label_idx, label] of group.entries()) {
+        for (const other of group.slice(label_idx + 1)) {
           expect(
             rects_overlap(label.bbox, other.bbox),
             `${label.text} overlaps ${other.text}`,
@@ -871,18 +844,14 @@ test.describe(`ScatterPlot Component Tests`, () => {
       if (!bbox) throw new Error(`${text} has no measurable bounding box`)
       return bbox
     }
-    const [top_left, top_right, bottom_left, bottom_right] = [
-      `Sparse-TL`,
-      `Sparse-TR`,
-      `Sparse-BL`,
-      `Sparse-BR`,
-    ].map(sparse_box)
-    expect(
-      Math.max(top_left.x + top_left.width, bottom_left.x + bottom_left.width),
-    ).toBeLessThan(Math.min(top_right.x, bottom_right.x))
-    expect(
-      Math.max(bottom_left.y + bottom_left.height, bottom_right.y + bottom_right.height),
-    ).toBeLessThan(Math.min(top_left.y, top_right.y))
+    const [top_left, top_right] = [`Sparse-TL`, `Sparse-TR`].map(sparse_box)
+    const [bottom_left, bottom_right] = [`Sparse-BL`, `Sparse-BR`].map(sparse_box)
+    expect(Math.max(top_left.right, bottom_left.right)).toBeLessThan(
+      Math.min(top_right.x, bottom_right.x),
+    )
+    expect(Math.max(bottom_left.bottom, bottom_right.bottom)).toBeLessThan(
+      Math.min(top_left.y, top_right.y),
+    )
   })
 
   // Ordered so each step sees the state its checks need: the wheel step needs an unfocused

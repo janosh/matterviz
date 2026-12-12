@@ -1,10 +1,10 @@
 import Histogram from '#lib/plot/histogram/Histogram.svelte'
 import type { Vec2 } from '#lib/math.ts'
 import { plot_color } from '#lib/colors/index.ts'
+import * as histogram_math from '#lib/plot/histogram/histogram.ts'
 import * as marginal_utils from '#lib/plot/core/marginals.ts'
 import type { SampledHistogramSeries } from '#lib/plot/histogram/histogram.ts'
 import {
-  auto_bin_count,
   bin_values,
   coarsen_edges,
   compute_count_range,
@@ -26,6 +26,7 @@ import {
   drag,
   fire,
   form_controls,
+  index_read_counter,
   keydown,
   mount_sized,
   mouse,
@@ -40,14 +41,8 @@ import {
   svg_mark_driver,
 } from '../setup.ts'
 
-// Pass-through spy counting how often the auto bin rule pools the data
-vi.mock(`#lib/plot/histogram/histogram.ts`, async (import_original) => {
-  const original = await import_original<{ auto_bin_count: typeof auto_bin_count }>()
-  return { ...original, auto_bin_count: vi.fn(original.auto_bin_count) }
-})
-
-// Controls and legend are off unless a test asks for them. Props are mutated in place (not
-// spread) so bind_props accessors survive.
+const open_controls = { show_controls: true, controls_open: true }
+// Keep bind_props accessors intact when setting test defaults.
 const mount_histogram = (
   props: Record<string, unknown>,
   size: { width?: number; height?: number } = {},
@@ -59,10 +54,7 @@ const mount_histogram = (
   return mount_sized(Histogram, props, { selector: `.histogram`, ...size })
 }
 
-// Bar geometry read back out of the rendered path. radius defaults to 0, so bars render as
-// `M<x>,<y>h<width>v<height>h-<width>Z`, and bar_path is fed min/abs coords so width and
-// height are always positive. Rounded because the two scale directions differ by float dust
-// in the last ULP.
+// Square corners use M x,y h width v height. Round the two scale directions to 6 decimals.
 const bar_boxes = () =>
   [...document.querySelectorAll<SVGPathElement>(`g.histogram-series path`)].map((bar) => {
     const path = bar.getAttribute(`d`) ?? ``
@@ -82,8 +74,8 @@ const bar_boxes = () =>
     }
   })
 
-// an attribute of every bar, or of every element `selector` matches
-const attrs_of = (attr: string, selector = `g.histogram-series path[role="button"]`) =>
+const bar_selector = `g.histogram-series path[role="button"]`
+const attrs_of = (attr: string, selector = bar_selector) =>
   [...document.querySelectorAll(selector)].map((element) => element.getAttribute(attr))
 
 const get_tick_numbers = (axis: `x` | `y`): number[] =>
@@ -128,7 +120,6 @@ const counts_of = (...args: Parameters<typeof bin_values>) =>
 
 describe(`Histogram`, () => {
   afterEach(() => vi.restoreAllMocks())
-  // exactly one mark holds the group's tab stop so Tab skips past the chart in one press
   test(`marks are reachable by Tab exactly once`, async () => {
     const values = [1, 2, 2, 3, 3, 3, 4, 5, 6, 7]
     const plot = await mount_histogram({ series: [{ values, label: `H` }] })
@@ -158,9 +149,7 @@ describe(`Histogram`, () => {
     expect(Math.max(...ticks)).toBeLessThanOrEqual(upper)
   })
 
-  // integer samples and raw counts tick by whole units; a `.1f` count format turns off the
-  // integer-format rounding, so only the integer data keep those count ticks whole. Densities
-  // and fractional samples keep fractional steps.
+  // A .1f format exposes the underlying tick intervals without integer rounding.
   // oxfmt-ignore
   test.each([
     [`integer samples`, { series: [{ values: [0, 1, 1, 2, 3] }] }, `x`, true],
@@ -184,9 +173,7 @@ describe(`Histogram`, () => {
       series_of(squares.slice(25), { visible: false }),
     ]
     const state = $state<{ bins?: number | null }>({ bins: null })
-    await mount_histogram(
-      bind_props({ series, show_controls: true, controls_open: true }, state),
-    )
+    await mount_histogram(bind_props({ series, ...open_controls }, state))
     const { control, set_value } = form_controls()
     expect(control(`Bins`).value).toBe(`7`)
     // spread over the shown series' x domain, one bar each
@@ -283,16 +270,14 @@ describe(`Histogram`, () => {
     expect(swatches).not.toContain(`rebeccapurple`)
   })
 
-  // A series' own color wins over bar.color, and the fill picker only shows when bar.color
-  // is what the bars actually use (a lone series without its own color)
+  // The fill picker appears only when bar.color controls the visible color.
   // oxfmt-ignore
   test.each([
     [`lone series color wins`, [{ values: [1, 2], color: `#00ff00` }], `#00ff00`, false],
     [`lone series uses bar.color`, [{ values: [1, 2] }], `#123456`, true],
     [`several series use the palette`, [{ values: [1, 2] }, { values: [2, 3], visible: false }], plot_color(0), false],
   ])(`bar fill: %s`, async (_desc, series, expected_fill, picker_shown) => {
-    const open = { show_controls: true, controls_open: true }
-    await mount_histogram({ series, bins: 2, bar: { color: `#123456` }, ...open })
+    await mount_histogram({ series, bins: 2, bar: { color: `#123456` }, ...open_controls })
     expect(new Set(attrs_of(`fill`))).toEqual(new Set([expected_fill]))
     const picker = document.querySelector(`input[aria-label="Fill color hex"]`)
     expect(Boolean(picker)).toBe(picker_shown)
@@ -306,7 +291,7 @@ describe(`Histogram`, () => {
     const svg = plot_svg()
     const { left, top } = svg.getBoundingClientRect()
     await drag(svg, {}, [left + 130, top + 40], [left + 250, top + 240])
-    const bars = document.querySelectorAll(`g.histogram-series path[role="button"]`)
+    const bars = document.querySelectorAll(bar_selector)
     bars[Math.floor(bars.length / 2)].dispatchEvent(mouse(`mousemove`))
     const { count, y } = on_bar_hover.mock.lastCall?.[0] ?? {}
     // the zoom re-binned into fewer samples per bin, each still a share of all 1000
@@ -336,8 +321,7 @@ describe(`Histogram`, () => {
       bins: 5,
       x2_axis: { label: `Mass (lbs)` },
       mode: `overlay`,
-      show_controls: true,
-      controls_open: true,
+      ...open_controls,
     })
     expect(document.querySelector(`g.x2-axis`)).toBeInstanceOf(SVGGElement)
     const scale_type_sections = document.querySelectorAll(`[data-testid="scale-type-section"]`)
@@ -350,8 +334,6 @@ describe(`Histogram`, () => {
     expect(Math.max(...get_tick_numbers(`y`))).toBeGreaterThanOrEqual(4)
   })
 
-  // bin_values drops a sample whose weight is non-finite, so it must not widen the value axis,
-  // and a series with no countable sample doesn't open the secondary axes
   test(`samples with non-finite weights widen no axis`, async () => {
     await mount_histogram({
       series: [
@@ -360,7 +342,9 @@ describe(`Histogram`, () => {
       ],
       mode: `overlay`,
     })
-    expect(Math.max(...get_tick_numbers(`x`))).toBeLessThan(10)
+    const ticks = get_tick_numbers(`x`)
+    expect(ticks.length).toBeGreaterThan(0)
+    expect(Math.max(...ticks)).toBeLessThan(10)
     expect(document.querySelector(`g.x2-axis`)).toBeNull()
     expect(document.querySelector(`g.y2-axis`)).toBeNull()
   })
@@ -447,7 +431,7 @@ describe(`Histogram`, () => {
       series_of([1], { label: `Hidden`, visible: false }),
       ...labels.map((label) => series_of([1], { label })),
     ]
-    const panes = { show_controls: true, controls_open: true, show_legend: true }
+    const panes = { ...open_controls, show_legend: true }
     await mount_histogram(bind_props({ series, mode: `single`, ...panes }, state))
 
     const { control, set_value } = form_controls()
@@ -491,19 +475,14 @@ describe(`Histogram`, () => {
   test.each([`y`, `y2`] as const)(
     `binds style and normalize controls on %s`,
     async (y_axis) => {
-      let sample_reads = 0
-      const values = [1]
-      Object.defineProperty(values, 0, {
-        get: () => {
-          sample_reads++
-          return 1
-        },
-      })
+      const counter = index_read_counter()
+      const values = counter.wrap([1])
       const state = { bar: { color: `#112233` }, normalize: `count` as const }
       const series = [series_of(values, { label: `Only`, y_axis })]
-      const props = { series, show_controls: true, controls_open: true }
+      const props = { series, ...open_controls }
       await mount_histogram(bind_props(props, state))
-      const initial_reads = sample_reads
+      expect(counter.reads).toBeGreaterThan(0)
+      counter.reads = 0
       const fill_input = doc_query<HTMLInputElement>(`input[aria-label="Fill color hex"]`)
       set_input(fill_input, `#wrong`)
       await tick()
@@ -520,18 +499,17 @@ describe(`Histogram`, () => {
       set_input(stroke_opacity, `0.25`)
       const bar = { color: `#abcdef`, stroke_color: `#fedcba`, stroke_opacity: 0.25 }
       expect(state.bar).toEqual(bar)
-      // the controls pane's normalize select writes back into a bound normalize prop
       const { control, set_value } = form_controls()
       expect(control(`Normalize`).value).toBe(`count`)
       await set_value(`Normalize`, `density`)
       expect(state.normalize).toBe(`density`)
-      expect(sample_reads).toBe(initial_reads)
+      expect(counter.reads).toBe(0)
     },
   )
 
   test(`a bar click or Enter pins its tooltip; it again, empty space or Escape unpin`, async () => {
     await mount_histogram({ series: [series_of([0, 1, 1, 9])], bins: 5 })
-    const bars = [...document.querySelectorAll(`g.histogram-series path[role="button"]`)]
+    const bars = [...document.querySelectorAll(bar_selector)]
     const text = await pin_cycle(svg_mark_driver(bars, plot_svg()), {
       keyboard: true,
       lit: (idx) => bars[idx].getAttribute(`opacity`) === `1`, // else the 0.7 default
@@ -550,10 +528,10 @@ describe(`Histogram`, () => {
 
   test(`tooltip takes the color of the hovered bar's own series`, async () => {
     await mount_histogram({ series: [series_of([0, 1]), series_of([5, 6])], mode: `overlay` })
-    const bars = [...document.querySelectorAll(`g.histogram-series path[role="button"]`)]
+    const bars = [...document.querySelectorAll(bar_selector)]
     const [first, last] = [bars[0], bars.at(-1)].map((bar) => bar?.getAttribute(`fill`))
     expect(first).not.toBe(last)
-    await fire(bars.at(-1), new MouseEvent(`mousemove`, { bubbles: true }))
+    await fire(bars.at(-1), mouse(`mousemove`))
     expect_tooltip_paint(doc_query(`.plot-tooltip`), last ?? ``)
   })
 
@@ -575,8 +553,8 @@ describe(`Histogram`, () => {
       on_bar_hover,
       on_bar_click,
     })
-    const [first_bar] = document.querySelectorAll(`g.histogram-series path[role="button"]`)
-    await fire(first_bar, new MouseEvent(`mousemove`, { bubbles: true }))
+    const [first_bar] = document.querySelectorAll(bar_selector)
+    await fire(first_bar, mouse(`mousemove`))
     // Same payload as the tooltip snippet (HistogramHandlerProps) plus the DOM event, matching BarPlot
     const event = expect.any(MouseEvent)
     const hit = { x: 1, count: 2.5, label: `A`, series_idx: 0, bin_idx: 0, event }
@@ -585,14 +563,19 @@ describe(`Histogram`, () => {
     const tooltip_text = document.querySelector(`.plot-tooltip`)?.textContent ?? ``
     for (const text of [`Count: 2.5`, `Probability: 0.5`, `A`])
       expect(tooltip_text).toContain(text)
-    // Enter/Space activate the bar like a click, other keys are ignored
-    for (const key of [`Enter`, ` `, `a`])
-      first_bar.dispatchEvent(new KeyboardEvent(`keydown`, { key, bubbles: true }))
-    first_bar.dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
+    for (const [key, count] of [
+      [`Enter`, 1],
+      [` `, 2],
+      [`a`, 2],
+    ] as const) {
+      first_bar.dispatchEvent(keydown(key))
+      expect(on_bar_click).toHaveBeenCalledTimes(count)
+    }
+    first_bar.dispatchEvent(mouse(`click`))
     expect(on_bar_click).toHaveBeenCalledTimes(3)
     expect(on_bar_click).toHaveBeenLastCalledWith(expect.objectContaining(hit))
     expect(document.querySelector(`.plot-tooltip.pinned`)).toBeNull() // a claimed click
-    await fire(first_bar, new MouseEvent(`mouseleave`, { bubbles: true }))
+    await fire(first_bar, mouse(`mouseleave`))
     expect(on_bar_hover).toHaveBeenLastCalledWith(null)
     expect(document.querySelector(`.plot-tooltip`)).toBeNull()
     await fire(first_bar, mouse(`mousemove`))
@@ -622,11 +605,8 @@ describe(`Histogram`, () => {
       x_axis: { range: [-4.9, 4.9], label: `E` },
       on_bar_hover,
     })
-    const bars = document.querySelectorAll(`g.histogram-series path[role="button"]`)
-    const middle_bar = [...bars].find((bar) =>
-      bar.getAttribute(`aria-label`)?.includes(`bin 8:`),
-    )
-    await fire(middle_bar, new MouseEvent(`mousemove`, { bubbles: true }))
+    const middle_bar = doc_query(`${bar_selector}[aria-label*="bin 8:"]`)
+    await fire(middle_bar, mouse(`mousemove`))
     expect(on_bar_hover).toHaveBeenLastCalledWith(expect.objectContaining({ x: 0 }))
     expect(document.querySelector(`.plot-tooltip`)?.textContent).toMatch(/E: 0\s*Count: 1/)
   })
@@ -650,9 +630,7 @@ describe(`Histogram`, () => {
     expect(tip_side === `top` ? arc_px < start_px : arc_px > start_px, path).toBe(true)
   })
 
-  // aria-labels are read aloud, so bin edges carry the tooltip's formatting, not float noise,
-  // and an HTML series label its text. With 0 off the count range, an empty bin drew a bar
-  // down from the floor that took focus ("count 0") but, like a gone one, showed no tooltip.
+  // Screen readers need formatted edges, plain labels and no focusable zero-count bars.
   // oxfmt-ignore
   test.each([
     // the third bin's lower edge is 0.1 + 0.2 = 0.30000000000000004
@@ -683,7 +661,7 @@ describe(`Histogram`, () => {
     const x_axis = { scale_type: `log`, range: [1, 1000] }
     const series = [series_of([2, 5, 20, 200])]
     await mount_histogram({ series, bins: 3, x_axis, on_bar_hover })
-    await fire(doc_query(`g.histogram-series path[role="button"]`), mouse(`mousemove`))
+    await fire(doc_query(bar_selector), mouse(`mousemove`))
     expect(on_bar_hover.mock.lastCall?.[0].x).toBeCloseTo(Math.sqrt(10), 12)
   })
 
@@ -693,8 +671,7 @@ describe(`Histogram`, () => {
         { values: [1, 2, 3], label: `A` },
         { values: [2, 3, 4], label: `B` },
       ],
-      show_controls: true,
-      controls_open: true,
+      ...open_controls,
       show_legend: undefined,
       bins: 10,
     })
@@ -785,7 +762,7 @@ describe(`Histogram`, () => {
     [`range far wider than data is capped`, [Array.from({ length: 1000 }, (_, idx) => idx / 999)], { range: [0, 1e5] as Vec2 }, 10_000],
     [`pooled columns`, [squares.slice(0, 25), squares.slice(25)], {}, 7],
   ])(`auto_bin_count matches NumPy's 'auto' rule: %s`, (_name, columns, axis, expected) => {
-    expect(auto_bin_count(columns, axis)).toBe(expected)
+    expect(histogram_math.auto_bin_count(columns, axis)).toBe(expected)
   })
 
   // pooling every value costs ~30 ms per 1M: only the x scale or range re-runs the rule
@@ -795,7 +772,7 @@ describe(`Histogram`, () => {
     })
     const values = [1, 2, 3, 30, 300]
     await mount_histogram(bind_props({ series: [series_of(values)] }, state))
-    vi.mocked(auto_bin_count).mockClear()
+    const auto_bin_count = vi.spyOn(histogram_math, `auto_bin_count`)
     state.x_axis = { label: `b` }
     flushSync()
     expect(auto_bin_count).not.toHaveBeenCalled()
@@ -826,9 +803,7 @@ describe(`Histogram`, () => {
     )
   })
 
-  // a log x axis has no place for an edge at or below 0, so those bins drop like the samples
-  // there do (a scale toggle in the controls must not crash the plot); with no positive bin
-  // left, the edges' count bins the samples (2 here, where the auto count gives 3 full bins)
+  // Drop non-positive edges on a log axis, using their count if no positive bin remains.
   test.each([
     [`explicit edges`, { series: [series_of([0.5, 1, 2])], bins: [0, 1, 2] }, 1],
     [`pre-binned edges`, { series: [{ edges: [-1, 1, 2, 4], counts: [5, 1, 1] }] }, 2],
@@ -849,8 +824,6 @@ describe(`Histogram`, () => {
     expect([Math.min(...ticks), Math.max(...ticks)]).toEqual([0, 3])
   })
 
-  // Pre-binned counts reach the bars as weighted centers: binned on any coarsening of their
-  // edges (log-spaced here, which needs no scale knowledge) they sum whole fine bins exactly
   test(`pre-binned counts coarsen exactly to every divisor of their bin count`, () => {
     const fine = Array.from({ length: 13 }, (_, idx) => 10 ** (idx / 4))
     const counts = [5, 0, 3, 8, 1, 1, 0, 2, 9, 4, 7, 6]
@@ -903,8 +876,7 @@ describe(`Histogram`, () => {
     expect(() => sample_prebinned(series)).toThrow(message)
   })
 
-  // a move whose nearest count is the current one lands on the next allowed one in its
-  // direction, so keysteps (x1.1 on a log slider, +-1 spinner clicks) walk the divisors
+  // Short keysteps must reach the next divisor even when the nearest one is unchanged.
   // oxfmt-ignore
   test.each([
     [5, 4, 6], [4.4, 4, 6], [3, 4, 3], [3.6, 4, 3], [4, 4, 4], [5, 6, 4], [13, 12, 12], [0, 1, 1],

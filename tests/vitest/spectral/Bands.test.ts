@@ -2,15 +2,13 @@ import { plot_color } from '#lib/colors/index.ts'
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import type { AxisRanges } from '#lib/plot/core/types.ts'
 import Bands from '#lib/spectral/Bands.svelte'
-import type * as helpers from '#lib/spectral/helpers.ts'
-import { build_point_metadata } from '#lib/spectral/helpers.ts'
+import * as helpers from '#lib/spectral/helpers.ts'
 import type { ModelDeviation } from '#lib/spectral/experimental.ts'
-import type * as symmetry from '#lib/symmetry/analyze.ts'
-import { analyze_structure_symmetry } from '#lib/symmetry/analyze.ts'
+import * as crystal_analysis from '#lib/symmetry/analyze.ts'
 import type { BandsSpinMode, BaseBandStructure, FrequencyUnit } from '#lib/spectral/types.ts'
 import { type ComponentProps, flushSync, tick } from 'svelte'
 import { fromStore, writable } from 'svelte/store'
-import { beforeAll, describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test'
 import {
   bind_props,
   fire,
@@ -24,23 +22,16 @@ import {
   mouse,
   plot_svg,
   reset_section,
+  settle,
   svg_rect,
   translate_of,
   expect_axis_titles_placed,
 } from '../setup.ts'
 import { cubic_matrix, init_moyo_for_tests, make_crystal } from '../test-fixtures.ts'
 
-// spied on to count the per-point work that builds a band series, which a restyle skips
-vi.mock(`#lib/spectral/helpers.ts`, async (import_original) => {
-  const actual = await import_original<typeof helpers>()
-  return { ...actual, build_point_metadata: vi.fn(actual.build_point_metadata) }
-})
-// spied on to hold a superseded structure's symmetry analysis back past its successor's
-vi.mock(`#lib/symmetry/analyze.ts`, async (import_original) => {
-  const actual = await import_original<typeof symmetry>()
-  return { ...actual, analyze_structure_symmetry: vi.fn(actual.analyze_structure_symmetry) }
-})
+afterEach(() => vi.restoreAllMocks())
 
+type BandsProps = ComponentProps<typeof Bands>
 const base_band_structure: BaseBandStructure = {
   type: `phonon`,
   qpoints: [
@@ -111,85 +102,67 @@ const line_count = (): number =>
 const y_ticks = () =>
   [...document.querySelectorAll(`.y-axis .tick text`)].map(({ textContent }) => textContent)
 // the plot's root, or the EmptyState shown instead
-const mount_plot = (props: Partial<ComponentProps<typeof Bands>>, width?: number) =>
+const mount_plot = (props: Partial<BandsProps>, width?: number) =>
   mount_sized(Bands, props, { selector: `.scatter, .empty-state`, width })
 
 describe(`Bands component`, () => {
-  // the BZ popup lazily imports its 3D zone (three.js) on the first tick click; load it once
-  // up front so the popup tests don't race that import against their timeouts under load
-  // (and moyo for the measured points' symmetry analysis)
+  // Preload the lazy BZ popup and symmetry WASM outside individual test timeouts.
   beforeAll(() =>
     Promise.all([import(`#lib/brillouin/BrillouinZonePopup.svelte`), init_moyo_for_tests()]),
   )
 
-  it.each<{ name: string; props: ComponentProps<typeof Bands>; expected_line_count: number }>([
-    {
-      name: `single structure`,
-      props: { band_structs: { '': base_band_structure } },
-      expected_line_count: 4,
-    },
-    ...([`overlay`, `up_only`, `down_only`] as const).map((band_spin_mode) => ({
-      name: `electronic spin ${band_spin_mode}`,
-      props: { band_structs: { '': spin_polarized_electronic }, band_spin_mode },
-      expected_line_count: band_spin_mode === `overlay` ? 8 : 4,
+  const two_point: BaseBandStructure = {
+    ...base_band_structure,
+    qpoints: [base_band_structure.qpoints[0], base_band_structure.qpoints[3]],
+    branches: [{ start_index: 0, end_index: 1, name: `GAMMA-X` }],
+    distance: [0, 3],
+    bands: base_band_structure.bands.map((band) => [band[0], band[3]]),
+  }
+  const repeated: BaseBandStructure = {
+    ...base_band_structure,
+    qpoints: base_band_structure.qpoints.map((qpoint, idx) => ({
+      ...qpoint,
+      label: idx % 2 ? `X` : `GAMMA`,
     })),
-    {
-      name: `explicit physical two-point branch`,
-      props: {
-        band_structs: {
-          '': {
-            ...base_band_structure,
-            qpoints: [base_band_structure.qpoints[0], base_band_structure.qpoints[3]],
-            branches: [{ start_index: 0, end_index: 1, name: `GAMMA-X` }],
-            distance: [0, 3],
-            bands: base_band_structure.bands.map((band) => [band[0], band[3]]),
-          },
-        },
-      },
-      expected_line_count: 4,
-    },
-    {
-      name: `multiple unlabeled branches`,
-      props: { band_structs: { '': make_unlabeled_band_structure() } },
-      expected_line_count: 8,
-    },
-    {
-      // unlabeled segments match by occurrence, not producer-specific branch names
-      name: `two structures with differently named unlabeled branches (strict)`,
-      props: {
-        band_structs: {
-          qpoints: make_unlabeled_band_structure([`first-a`, `first-b`]),
-          renamed: make_unlabeled_band_structure([`renamed-a`, `renamed-b`]),
-        },
-        path_mode: `strict` as const,
-      },
-      expected_line_count: 16,
-    },
-    {
-      // repeated labeled segments are distinct path occurrences
-      name: `repeated GAMMA-X segments`,
-      props: {
-        band_structs: {
-          '': {
-            ...base_band_structure,
-            qpoints: base_band_structure.qpoints.map((qpoint, idx) => ({
-              ...qpoint,
-              label: idx % 2 ? `X` : `GAMMA`,
-            })),
-            branches: [
-              { start_index: 0, end_index: 1, name: `GAMMA-X` },
-              { start_index: 2, end_index: 3, name: `GAMMA-X` },
-            ],
-          },
-        },
-      },
-      expected_line_count: 8,
-    },
-  ])(`renders expected line count for $name`, async ({ props, expected_line_count }) => {
+    branches: [0, 2].map((start_index) => ({
+      start_index,
+      end_index: start_index + 1,
+      name: `GAMMA-X`,
+    })),
+  }
+  const renamed_paths = {
+    qpoints: make_unlabeled_band_structure([`first-a`, `first-b`]),
+    renamed: make_unlabeled_band_structure([`renamed-a`, `renamed-b`]),
+  }
+  type LineCase = [string, BandsProps, number]
+  const spin_cases = ([`overlay`, `up_only`, `down_only`] as const).map(
+    (band_spin_mode): LineCase => [
+      `electronic spin ${band_spin_mode}`,
+      { band_structs: { '': spin_polarized_electronic }, band_spin_mode },
+      band_spin_mode === `overlay` ? 8 : 4,
+    ],
+  )
+  it.each<LineCase>([
+    [`single structure`, { band_structs: { '': base_band_structure } }, 4],
+    ...spin_cases,
+    [`explicit two-point branch`, { band_structs: { '': two_point } }, 4],
+    [`unlabeled branches`, { band_structs: { '': make_unlabeled_band_structure() } }, 8],
+    [`renamed unlabeled paths`, { band_structs: renamed_paths, path_mode: `strict` }, 16],
+    [`repeated GAMMA-X segments`, { band_structs: { '': repeated } }, 8],
+  ])(`renders expected line count for %s`, async (_desc, props, expected_line_count) => {
     await mount_plot(props)
     expect(line_count()).toBe(expected_line_count)
     expect_axis_titles_placed(document.body) // the y title sat 15 px below center
   })
+
+  const hover_second_qpoint = async (plot: HTMLElement, width: number) => {
+    const svg = plot_svg(plot)
+    svg.getBoundingClientRect = () => DOMRect.fromRect({ width, height: 300 })
+    const { x, y } = marker_position(plot, 1)
+    svg.dispatchEvent(mouse(`mousemove`, { clientX: x, clientY: y }))
+    await new Promise(requestAnimationFrame)
+    return svg
+  }
 
   it(`honors legend, display, and hover options, reports the hover in THz`, async () => {
     const on_point_hover = vi.fn()
@@ -212,14 +185,12 @@ describe(`Bands component`, () => {
       ),
     )
     expect(plot.querySelector(`.legend`)).not.toBeNull()
-    for (const axis_tick of plot.querySelectorAll(`.tick`)) {
+    const ticks = plot.querySelectorAll(`.tick`)
+    expect(ticks.length).toBeGreaterThan(0)
+    for (const axis_tick of ticks) {
       expect(axis_tick.querySelectorAll(`line`)).toHaveLength(1)
     }
-    const svg = plot_svg(plot)
-    svg.getBoundingClientRect = () => DOMRect.fromRect({ width: 500, height: 300 })
-    const point = marker_position(plot, 1) // band 1 at the second q-point: 0.5 THz
-    svg.dispatchEvent(mouse(`mousemove`, { clientX: point.x, clientY: point.y }))
-    await new Promise((resolve) => requestAnimationFrame(resolve))
+    const svg = await hover_second_qpoint(plot, 500)
     expect(on_point_hover).toHaveBeenCalledOnce()
     expect(plot.querySelector(`.plot-tooltip`)).toBeNull()
     // one cm⁻¹ round trip (x · k / k): a few ulp at most
@@ -228,8 +199,6 @@ describe(`Bands component`, () => {
     expect(state.hovered_frequency).toBeNull()
   })
 
-  // With several structures the tooltip titles the hovered one with its legend's HTML, names
-  // the particle without a y title, and judges dispersion against that structure's own bands
   it(`tooltip of one of several structures: HTML title, particle, own dispersion`, async () => {
     const steep = {
       ...base_band_structure,
@@ -241,11 +210,7 @@ describe(`Bands component`, () => {
       on_point_click: vi.fn(),
       point_tween: { duration: 0 },
     })
-    const svg = plot_svg(plot)
-    svg.getBoundingClientRect = () => DOMRect.fromRect({ width: 400, height: 300 })
-    const point = marker_position(plot, 1) // A's band 1 at its second q-point
-    svg.dispatchEvent(mouse(`mousemove`, { clientX: point.x, clientY: point.y }))
-    await new Promise((resolve) => requestAnimationFrame(resolve))
+    await hover_second_qpoint(plot, 400)
     const tooltip = plot.querySelector(`.plot-tooltip`)
     expect(tooltip?.querySelector(`strong sub`)?.textContent).toBe(`1`)
     expect(tooltip?.textContent).toContain(`Phonon frequency: 0.5 THz`)
@@ -316,9 +281,10 @@ describe(`Bands component`, () => {
     expect(on_hidden_series_change).toHaveBeenLastCalledWith([])
   })
 
+  const mismatched = { canonical: base_band_structure, alt: path_mismatch_structure }
   it(`renders strict-mode mismatch as EmptyState with message`, async () => {
     await mount_plot({
-      band_structs: { canonical: base_band_structure, alt: path_mismatch_structure },
+      band_structs: mismatched,
       path_mode: `strict`,
       'data-testid': `strict-mismatch-plot`,
       role: `status`,
@@ -331,9 +297,7 @@ describe(`Bands component`, () => {
     expect(line_count()).toBe(0)
   })
 
-  // Mismatched paths: union appends the second structure's segment after the canonical path,
-  // intersection has nothing in common and falls through to the EmptyState. A path_length
-  // stretches the laid-out path to that length, keeping the segments' proportions.
+  // Union concatenates the paths and scales their lengths proportionally.
   it.each([
     [`union`, undefined, 8, { GAMMA_X: [0, 3], GAMMA_K: [3, 5] }, `Wave Vector`],
     [`union`, 1, 8, { GAMMA_X: [0, 0.6], GAMMA_K: [0.6, 1] }, `Wave Vector`],
@@ -342,16 +306,7 @@ describe(`Bands component`, () => {
     `path_mode=%s, path_length %s lays out mismatched paths`,
     async (path_mode, path_length, expected_lines, expected_positions, expected_text) => {
       const state: { x_positions?: Record<string, Vec2> } = { x_positions: undefined }
-      await mount_plot(
-        bind_props(
-          {
-            band_structs: { canonical: base_band_structure, alt: path_mismatch_structure },
-            path_mode,
-            path_length,
-          },
-          state,
-        ),
-      )
+      await mount_plot(bind_props({ band_structs: mismatched, path_mode, path_length }, state))
       expect(line_count()).toBe(expected_lines)
       expect(state.x_positions).toEqual(expected_positions)
       expect(document.body.textContent).toContain(expected_text)
@@ -378,8 +333,6 @@ describe(`Bands component`, () => {
     expect(Boolean(plot.querySelector(`.legend`))).toBe(expected)
   })
 
-  // `cm-1`/`cm⁻¹` are the spellings found in the wild; they must map to cm^-1 at the prop
-  // boundary instead of throwing inside convert_frequencies
   it.each([`cm^-1`, `cm-1`, `cm⁻¹`])(
     `renders the phonon y-axis in %s as cm⁻¹ and rescales on unit change`,
     async (units) => {
@@ -397,13 +350,10 @@ describe(`Bands component`, () => {
       expect(max_y_tick()).toBeGreaterThan(100) // 0..130 cm⁻¹
       const select = doc_query<HTMLSelectElement>(`#bands-units`)
       expect(select.value).toBe(`cm^-1`)
-      // picking an option writes the canonical unit back to `units` (the handler is delegated, so
-      // the synthetic change event must bubble like a real one)
       select.value = `meV`
       await fire(select, new Event(`change`, { bubbles: true }))
       expect(document.body.textContent).toContain(`Phonon frequency (meV)`)
-      // 0..16 meV: the default range must follow the data instead of the stale copy the zoom
-      // sync mirrored into the y_axis prop
+      // The old zoom range must not survive the unit switch.
       expect(max_y_tick()).toBeGreaterThan(10)
       expect(max_y_tick()).toBeLessThan(20)
       await reset_section(`path`)
@@ -411,9 +361,7 @@ describe(`Bands component`, () => {
     },
   )
 
-  // the Spin control and its reset only exist with a spin-down channel to pick: a hidden
-  // `down_only` marked the section changed with nothing visible to reset. Without a spin-down
-  // channel `down_only` also drew nothing, unmounting plot and controls
+  // A stale down_only setting must not hide an unpolarized plot or expose a stray reset.
   it.each([
     [`unpolarized`, false, { ...base_band_structure, type: `electronic` as const }],
     [`spin-polarized`, true, spin_polarized_electronic],
@@ -432,38 +380,24 @@ describe(`Bands component`, () => {
   })
 
   it(`forwards flat control props and controls_open binding`, async () => {
-    expect.hasAssertions()
     const controls_state = { controls_open: true }
-    await mount_plot(
-      bind_props(
-        {
-          band_structs: { '': base_band_structure },
-          controls_toggle_props: { 'data-testid': `bands-toggle` },
-          controls_pane_props: { 'data-testid': `bands-pane`, style: `min-width: 20rem` },
-        },
-        controls_state,
-      ),
+    const props = {
+      band_structs: { '': base_band_structure },
+      controls_toggle_props: { 'data-testid': `bands-toggle` },
+      controls_pane_props: { 'data-testid': `bands-pane`, style: `min-width: 20rem` },
+    }
+    await mount_plot(bind_props(props, controls_state))
+    expect(doc_query(`[data-testid="bands-pane"]`).getAttribute(`style`)).toContain(
+      `min-width: 20rem`,
     )
-    // the pane attribute dict reaches PlotControls (it used to travel via ...rest only)
-    expect(
-      document.querySelector(`[data-testid="bands-pane"]`)?.getAttribute(`style`),
-    ).toContain(`min-width: 20rem`)
-    // The controls pane lives in CartesianFrame's measured-only branch, which renders once the
-    // frame's size observer has reported; poll for it rather than trusting a single tick.
-    const path_select = await vi.waitFor(() => {
-      const select = document.querySelector(`#bands-path-mode`)
-      expect(select).not.toBeNull()
-      return select
-    })
-    const path_section = path_select?.closest(`section`)
-    const units_section = document.querySelector(`#bands-units`)?.closest(`section`)
+    const path_select = await vi.waitFor(() => doc_query(`#bands-path-mode`))
+    const path_section = path_select.closest(`section`)
     expect(path_section).not.toBeNull()
-    expect(units_section).toBe(path_section)
+    expect(doc_query(`#bands-units`).closest(`section`)).toBe(path_section)
     await expect_plot_controls(document, controls_state, `bands`)
   })
 
-  // One width scale per structure: tiny weights stay thin and no segment is blown up to
-  // max_width by its local max; non-finite/negative widths draw nothing (Infinity isn't the max)
+  // Invalid weights must neither draw nor set the structure-wide maximum.
   it(`scales fat-band ribbons by one max width across bands and segments`, async () => {
     const band_widths = [
       [0.1, 0.2, 1, 0.5],
@@ -485,8 +419,6 @@ describe(`Bands component`, () => {
     expect(half_widths.map(String)).toEqual([`10,20`, `1,0`, `100,50`])
   })
 
-  // A channel selection applies per structure: down_only dropped an unpolarized material whole
-  // (legend entry included) and drew the polarized one's ribbons around its hidden up line
   it.each([
     [`down_only`, [`magnetic (↓)`, `nonmagnetic`], 0],
     [`up_only`, [`magnetic (↑)`, `nonmagnetic`], 4],
@@ -541,14 +473,13 @@ describe(`Bands component`, () => {
     expect(on_point_click).toHaveBeenCalledOnce()
   })
 
-  // a per-band, per-spin style (ElectronicStructure's sheet colours) replaces the structure colour
-  // and an emphasised band keeps its own; moving the highlight (a band hover) only restyles the
-  // series, never rebuilds their points
+  // A hover may restyle lines but must not rebuild any band points.
   it.each([null, 2])(
     `line_kwargs callback strokes, highlight moved from band 1 to %s`,
     async (highlighted) => {
       const own_stroke = (band: number, spin: string) =>
         `#${spin === `up` ? `a` : `b`}0${band}`
+      const metadata = vi.spyOn(helpers, `build_point_metadata`)
       const highlight = fromStore(writable<number | null>(1))
       await mount_plot({
         band_structs: { '': spin_polarized_electronic },
@@ -559,10 +490,11 @@ describe(`Bands component`, () => {
           return highlight.current
         },
       })
-      const metadata_calls = vi.mocked(build_point_metadata).mock.calls.length
+      expect(metadata).toHaveBeenCalled()
+      metadata.mockClear()
       highlight.current = highlighted
       flushSync()
-      expect(vi.mocked(build_point_metadata).mock.calls).toHaveLength(metadata_calls)
+      expect(metadata).not.toHaveBeenCalled()
       const series = [...document.querySelectorAll(`g[data-series-id]`)].map((group) => {
         const [, band, spin] = JSON.parse(group.getAttribute(`data-series-id`) ?? `[]`)
         return { band, spin, stroke: group.querySelector(`path`)?.getAttribute(`stroke`) }
@@ -578,7 +510,6 @@ describe(`Bands component`, () => {
     },
   )
 
-  // the callback also names the structure, so multi-structure plots can style each one
   it(`line_kwargs callback receives each band's structure label`, async () => {
     const strokes: Record<string, string> = { PBE: `#a00000`, HSE: `#00b000` }
     await mount_plot({
@@ -595,8 +526,6 @@ describe(`Bands component`, () => {
     expect(series).toEqual(series.map(([label]) => [label, strokes[label ?? ``]]))
   })
 
-  // the shaded rect spans exactly the ticks of the highlighted branch, and a range off the
-  // plotted path draws nothing
   it.each([
     [[0, 3], true],
     [[2, 9], false],
@@ -716,7 +645,7 @@ describe(`Bands component`, () => {
   }
   const with_lattice = { ...base_band_structure, recip_lattice: cubic_matrix(1) }
   // oxfmt-ignore
-  it.each<[string, Partial<ComponentProps<typeof Bands>>, number, string | null]>([
+  it.each<[string, Partial<BandsProps>, number, string | null]>([
     [`on-path q-points as markers`, { band_structs: { '': with_lattice }, mode_values }, 11, null],
     [`from the structure's lattice`, { band_structs: { '': base_band_structure }, structure: make_crystal(1, [[`Cu`, [0, 0, 0]]]), mode_values }, 11, null],
     [`none without a lattice`, { band_structs: { '': base_band_structure }, mode_values }, 0, `λqν needs a reciprocal lattice`],
@@ -939,7 +868,7 @@ describe(`Bands component`, () => {
   )
 
   // oxfmt-ignore
-  it.each<[string, Partial<ComponentProps<typeof Bands>>, string]>([
+  it.each<[string, Partial<BandsProps>, string]>([
     [`no lattice`, { band_structs: { '': base_band_structure } }, `INS: needs a reciprocal lattice`],
     [`a conventional cell without a structure`, { experimental: { ...experimental, cell: `conventional` } }, `INS: cell 'conventional' needs a structure to analyze`],
     [`ragged frequencies`, { experimental: { ...experimental, frequencies: [1] } }, `INS: frequencies must be 4 finite numbers`],
@@ -954,9 +883,7 @@ describe(`Bands component`, () => {
     expect(line_count()).toBeGreaterThan(0) // the bands stay
   })
 
-  // with_lattice's reciprocal lattice is the identity, that of a cubic cell of edge 2π. While
-  // a swapped-in structure is analyzed, its predecessor's outcome is not reused, and a
-  // superseded analysis landing late is dropped.
+  // The identity reciprocal lattice requires a cubic cell of edge 2π.
   it(`experimental: structures swapped while their symmetry is analyzed`, async () => {
     const current = fromStore(writable(make_crystal(3, [[`Cu`, [0, 0, 0]]])))
     const plot = await mount_plot({
@@ -967,24 +894,24 @@ describe(`Bands component`, () => {
     })
     const markers = () => plot.querySelectorAll(`path.marker`)
     await vi.waitFor(() => expect(notice_text(`experimental-error`)).toContain(`not integer`))
-    // hold the next analysis back
-    const analyze = vi.mocked(analyze_structure_symmetry)
-    const actual = analyze.getMockImplementation()
-    if (!actual) throw new Error(`analyze_structure_symmetry is not spied on`)
-    let release_held = () => {}
+    const { analyze_structure_symmetry } = crystal_analysis
+    const analyze = vi.spyOn(crystal_analysis, `analyze_structure_symmetry`)
+    const held = Promise.withResolvers<undefined>()
     analyze.mockImplementationOnce(async (...args) => {
-      await new Promise<void>((resolve) => (release_held = resolve))
-      return actual(...args)
+      await held.promise
+      return analyze_structure_symmetry(...args)
     })
     current.current = make_crystal(2 * Math.PI, [[`Cu`, [0, 0, 0]]])
     flushSync()
+    await vi.waitFor(() => expect(analyze).toHaveBeenCalledOnce(), { interval: 1 })
     expect(markers()).toHaveLength(0)
     expect(notice_text(`experimental-error`)).toBeNull()
     current.current = make_crystal(2 * Math.PI, [[`Cu`, [0, 0, 0]]])
     flushSync()
     await vi.waitFor(() => expect(markers()).toHaveLength(4))
-    release_held()
-    await new Promise((resolve) => setTimeout(resolve, 50)) // the held analysis has settled
+    held.resolve(undefined)
+    await Promise.allSettled([analyze.mock.results[0].value])
+    await settle()
     expect(markers()).toHaveLength(4)
     expect(notice_text(`experimental-error`)).toBeNull()
   })
@@ -1019,8 +946,7 @@ describe(`Bands component`, () => {
     [`crystal without a structure`, `crystal`, false, 2, `2 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0, 0.25, 0], [0.3, 0.3, 0.3] (matched without point-group symmetry`, false],
     [`none with a structure`, `none`, true, 1, `3 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0, 0.25, 0], [−0.125, 0, 0], [0.3, 0.3, 0.3]`, false],
   ])(`experimental: symmetry %s`, async (_desc, symmetry, with_structure, n_markers, notice, analyzed) => {
-    const analyze = vi.mocked(analyze_structure_symmetry)
-    const n_calls = analyze.mock.calls.length
+    const analyze = vi.spyOn(crystal_analysis, `analyze_structure_symmetry`)
     const qpoints: Vec3[] = [[0, 0.25, 0], [-0.125, 0, 0], [0.5, 0, 0], [0.3, 0.3, 0.3]]
     const plot = await mount_plot({
       ...experimental_props,
@@ -1032,7 +958,7 @@ describe(`Bands component`, () => {
     })
     await vi.waitFor(() => expect(notice_text(`experimental-notice`)).toContain(notice))
     expect(plot.querySelectorAll(`path.marker`)).toHaveLength(n_markers)
-    expect(analyze.mock.calls.length > n_calls).toBe(analyzed)
+    expect(analyze.mock.calls.length > 0).toBe(analyzed)
   })
 
   // A q mesh's markers redraw on every frame of a sweep: one canvas instead of a component each
@@ -1125,15 +1051,8 @@ describe(`Bands component`, () => {
     },
   )
 
-  // the popup's 3D zone loads on the first click (a dynamic import of three.js), so it lands
-  // later; its first import compiles the zone modules, which takes > 1 s on a loaded CI runner
   const lazy_import = { timeout: 8000 }
-  const bz_popup = () =>
-    vi.waitFor(() => {
-      const popup = document.querySelector<HTMLElement>(`.bz-popup`)
-      if (!popup) throw new Error(`no .bz-popup yet`)
-      return popup
-    }, lazy_import)
+  const bz_popup = () => vi.waitFor(() => doc_query(`.bz-popup`), lazy_import)
 
   it(`opens a Brillouin zone popup marking the clicked symmetry point`, async () => {
     // the band data's own reciprocal lattice is enough, no structure needed. The path is

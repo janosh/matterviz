@@ -48,11 +48,11 @@ import cao_json from '#site/electronic/bands/cao-2605-bands.json.gz?raw'
 import vbr2_json from '#site/electronic/bands/vbr2-971787-bands.json.gz?raw'
 import mgb2_band_yaml from '#site/phonons/ir-raman/MgB2-band.yaml.gz?raw'
 import * as math from '#lib/math.ts'
+import { index_read_counter } from '../setup.ts'
 import { IDENTITY_MATRIX3 } from '../test-fixtures.ts'
 import { describe, expect, it, vi } from 'vite-plus/test'
 
-// pymatgen input needs a reciprocal lattice to measure its k-path; the identity keeps the
-// hand-computed fractional distances valid
+// The identity keeps fractional and Cartesian k-path distances equal.
 const identity_rec = { lattice_rec: { matrix: IDENTITY_MATRIX3 } }
 
 const make_branch = (start_index: number, end_index: number, name: string) => ({
@@ -202,9 +202,6 @@ it.each([
   expect(trapezoid_weights(shuffled)).toEqual(order.map((idx) => weights[idx]))
 })
 
-// display_smoother draws a spectral density at a width's resolution: a dense comb of mode
-// peaks melts into a curve keeping its area, a constant stays exact to the grid's ends, a width
-// under the sampling leaves the curve as given, and a dense grid is binned so it stays O(n)
 describe(`display_smoother`, () => {
   const grid = Array.from({ length: 1001 }, (_, idx) => idx * 0.05) // 0 to 50
   const comb = grid.map((_, idx) => (idx % 10 === 5 && idx > 100 && idx < 900 ? 1 : 0))
@@ -221,11 +218,12 @@ describe(`display_smoother`, () => {
     expect(area(x, smoothed)).toBeCloseTo(area(grid, comb), 3)
   })
   it.each([
-    [`a constant stays exact up to the grid's ends`, 1, grid.map(() => 2), grid.map(() => 2)],
-    [`a width under the sampling leaves the curve as given`, 0.005, comb, comb],
-  ])(`%s`, (_desc, width, values, expected) => {
-    const smoothed = display_smoother(grid, width).smooth(values)
-    smoothed.forEach((value, idx) => expect(value).toBeCloseTo(expected[idx], 9))
+    [`a constant in every 0.25-wide bin`, 1, grid.map(() => 2), Array<number>(200).fill(2)],
+    [`a comb sampled above the smoothing width`, 0.005, comb, comb],
+  ])(`preserves %s`, (_desc, width, values, expected) => {
+    const { x, smooth } = display_smoother(grid, width)
+    expect(x).toHaveLength(expected.length)
+    expect(smooth(values)).toEqual(expected.map((value) => expect.closeTo(value, 9)))
   })
   it(`skips a NaN sample without spreading it`, () => {
     const holed = comb.map((value, idx) => (idx === 500 ? NaN : value))
@@ -240,7 +238,7 @@ describe(`display_smoother`, () => {
     const descending = display_smoother(grid.toReversed(), 0.2)
     expect(descending.x).toEqual(grid.toReversed())
     const reversed = descending.smooth(comb.toReversed()).toReversed()
-    reversed.forEach((value, idx) => expect(value).toBeCloseTo(ascending[idx], 12))
+    expect(reversed).toEqual(ascending.map((value) => expect.closeTo(value, 12)))
   })
   it(`bins a dense grid, smoothing per bin and keeping the area`, () => {
     const dense = Array.from({ length: 100_001 }, (_, idx) => idx * 0.0005) // 0 to 50
@@ -269,9 +267,7 @@ describe(`display_smoother`, () => {
 })
 
 describe(`stack_curves`, () => {
-  // Curves on one grid add sample by sample, whatever the grid's order or content and whether
-  // or not their x arrays are one object: toEqual compares numbers with Object.is, so this
-  // holds the running sums to the plain sums bit for bit
+  // Distinct arrays on identical grids must produce the exact sample-wise sums.
   it.each([
     [`ascending`, [0, 0.1, 0.2, 0.3]],
     [`descending`, [3, 2, 1, 0]],
@@ -290,87 +286,55 @@ describe(`stack_curves`, () => {
     expect(cumulative[0]).not.toBe(densities[0]) // a copy, not the caller's array
   })
 
-  // Curves on different grids are read off the sorted union of them (linearly between their
-  // own samples, 0 beyond them) and summed there. Binary fractions keep every value exact.
-  // A curve that starts or ends on a nonzero density inside the union steps to 0 at that x
-  // (the x comes twice): sloping to the next grid point would put density where it has none
-  it.each<[string, { x: number[]; y: number[] }[], number[], number[][]]>([
+  // Repeated coordinates mark vertical steps to zero at a curve's endpoints.
+  const curve = (x: number[], y: number[]) => ({ x, y })
+  type StackCase = [string, ReturnType<typeof curve>[], number[], ...number[][]]
+  it.each<StackCase>([
     [
       `equal lengths, shifted by half a step`,
-      [
-        { x: [0, 1, 2], y: [0, 10, 20] },
-        { x: [0.5, 1.5, 2.5], y: [1, 2, 3] },
-      ],
+      [curve([0, 1, 2], [0, 10, 20]), curve([0.5, 1.5, 2.5], [1, 2, 3])],
       [0, 0.5, 0.5, 1, 1.5, 2, 2, 2.5],
-      [
-        [0, 5, 5, 10, 15, 20, 0, 0],
-        [0, 5, 6, 11.5, 17, 22.5, 2.5, 3],
-      ],
+      [0, 5, 5, 10, 15, 20, 0, 0],
+      [0, 5, 6, 11.5, 17, 22.5, 2.5, 3],
     ],
     [
       `different lengths over one range`,
-      [
-        { x: [0, 2], y: [0, 4] },
-        { x: [0, 1, 2], y: [1, 1, 1] },
-      ],
+      [curve([0, 2], [0, 4]), curve([0, 1, 2], [1, 1, 1])],
       [0, 1, 2],
-      [
-        [0, 2, 4],
-        [1, 3, 5],
-      ],
+      [0, 2, 4],
+      [1, 3, 5],
     ],
     [
       `partly overlapping ranges`,
-      [
-        { x: [0, 1, 2], y: [1, 2, 3] },
-        { x: [1, 2, 3], y: [10, 20, 30] },
-      ],
+      [curve([0, 1, 2], [1, 2, 3]), curve([1, 2, 3], [10, 20, 30])],
       [0, 1, 1, 2, 2, 3],
-      [
-        [1, 2, 2, 3, 0, 0],
-        [1, 2, 12, 23, 20, 30],
-      ],
+      [1, 2, 2, 3, 0, 0],
+      [1, 2, 12, 23, 20, 30],
     ],
     [
       `equal lengths over disjoint ranges`,
-      [
-        { x: [0, 1], y: [1, 1] },
-        { x: [4, 5], y: [2, 2] },
-      ],
+      [curve([0, 1], [1, 1]), curve([4, 5], [2, 2])],
       [0, 1, 1, 4, 4, 5],
-      [
-        [1, 1, 0, 0, 0, 0],
-        [1, 1, 0, 0, 2, 2],
-      ],
+      [1, 1, 0, 0, 0, 0],
+      [1, 1, 0, 0, 2, 2],
     ],
     // the repeated x = 2 is a step: 3 ends the segment before it, 5 is the value at it
     [
       `a descending grid beside one with a non-finite and a repeated x`,
-      [
-        { x: [2, 1, 0], y: [20, 10, 0] },
-        { x: [0, NaN, 2, 2], y: [1, 99, 3, 5] },
-      ],
+      [curve([2, 1, 0], [20, 10, 0]), curve([0, NaN, 2, 2], [1, 99, 3, 5])],
       [0, 1, 2],
-      [
-        [0, 10, 20],
-        [1, 12, 25],
-      ],
+      [0, 10, 20],
+      [1, 12, 25],
     ],
     [
       `three curves, one of them empty`,
-      [
-        { x: [0, 4], y: [0, 8] },
-        { x: [], y: [] },
-        { x: [1, 3], y: [1, 1] },
-      ],
+      [curve([0, 4], [0, 8]), curve([], []), curve([1, 3], [1, 1])],
       [0, 1, 1, 3, 3, 4],
-      [
-        [0, 2, 2, 6, 6, 8],
-        [0, 2, 2, 6, 6, 8],
-        [0, 2, 3, 7, 6, 8],
-      ],
+      [0, 2, 2, 6, 6, 8],
+      [0, 2, 2, 6, 6, 8],
+      [0, 2, 3, 7, 6, 8],
     ],
-  ])(`%s add up on the union grid`, (_desc, curves, grid, expected) => {
+  ])(`%s add up on the union grid`, (_desc, curves, grid, ...expected) => {
     const before = structuredClone(curves)
     expect(stack_curves(curves)).toEqual({ x: grid, cumulative: expected })
     expect(curves).toEqual(before) // input not mutated
@@ -500,12 +464,12 @@ describe(`qpoint_x_position / find_qpoint_at_rescaled_x`, () => {
   })
 })
 
-// Branches minus the U|K / K|U jump make_bs draws between consecutive labels: a jump is no
-// branch, while a real segment sampled at just 2 points (X→W below) is one
-const without_jump = (labels: (string | null)[]): BaseBandStructure =>
-  make_bs(labels, {
-    branches: make_bs(labels).branches.filter(({ name }) => ![`U-K`, `K-U`].includes(name)),
-  })
+// Remove jumps between adjacent labels while keeping physical two-point segments.
+const without_jump = (labels: (string | null)[]) => {
+  const structure = make_bs(labels)
+  structure.branches = structure.branches.filter(({ name }) => ![`U-K`, `K-U`].includes(name))
+  return structure
+}
 
 describe(`branch_qpoint_range`, () => {
   // Γ(0)→X(3)→K(5) sharing X, a K|U jump, then a 2-point segment U(6)→W(7)
@@ -523,21 +487,12 @@ describe(`branch_qpoint_range`, () => {
   })
 })
 
-// a hovered energy (FermiBandsLink calls this per band hover) scans only the bands whose
-// cached [min, max] spans it, not every q-point of every band
 it(`band_crossings skips the bands whose range excludes the energy`, () => {
-  const reads = new Map<number, number>() // q-point reads per band
-  // 20 bands 1 apart, each rising 0.5 over 11 q-points: only band 7 spans 0.33
-  const bands = Array.from({ length: 20 }, (_, band) => {
-    const energies = Array.from({ length: 11 }, (_unused, idx) => band - 7 + 0.05 * idx)
-    return new Proxy(energies, {
-      get: (target, key, receiver) => {
-        if (typeof key === `string` && /^\d+$/.test(key))
-          reads.set(band, (reads.get(band) ?? 0) + 1)
-        return Reflect.get(target, key, receiver)
-      },
-    })
-  })
+  // The range cache leaves only band 7 spanning 0.33.
+  const counters = Array.from({ length: 20 }, index_read_counter)
+  const bands = counters.map((counter, band) =>
+    counter.wrap(Array.from({ length: 11 }, (_, idx) => band - 7 + 0.05 * idx)),
+  )
   const band_structure = make_bs([`GAMMA`, ...Array(9).fill(null), `X`], { bands })
   const { points } = band_k_path(band_structure, IDENTITY_MATRIX3)
   const x_positions = { [branch_segment_keys(band_structure)[0]]: [0, 10] as Vec2 }
@@ -547,9 +502,9 @@ it(`band_crossings skips the bands whose range excludes the energy`, () => {
       Math.round(x * 1e9) / 1e9,
     ])
   expect(crossings_at(0.33)).toEqual([[7, 6.6]]) // the first call caches every band's range
-  reads.clear()
+  for (const counter of counters) counter.reads = 0
   expect(crossings_at(0.33)).toEqual([[7, 6.6]])
-  expect([...reads.keys()]).toEqual([7])
+  expect(counters.flatMap(({ reads }, idx) => (reads ? [idx] : []))).toEqual([7])
   // a range's ends are inclusive: a band touching the energy at its max still crosses
   expect(crossings_at(-6.5)).toEqual([[0, 10]])
 })
@@ -702,11 +657,7 @@ describe(`extract_k_path_points`, () => {
     },
   )
 
-  // A branch continuing at a shared end point keeps the previous branch's shift while that
-  // still folds its own midpoint to a nearest image (a face tie), else takes its own. Paths
-  // stored one lattice vector out, Γ'→X' then along the face X'→M' stays on the +x face; with
-  // its own shift it would jump to the -x face. X'→2.3·x does not tie, so it takes its own
-  // shift (back inside) rather than inheriting one that leaves it at 0.5..1.3, outside.
+  // Inherit the previous shift on a face tie only. Otherwise X′→2.3 would leave the zone.
   // oxfmt-ignore
   it.each([
     [`keeps a face-tie shift`, [[1.5, 0.25, 0], [1.5, 0.5, 0]], [[0.5, 0, 0], [0.5, 0.25, 0], [0.5, 0.5, 0]]],
@@ -719,6 +670,7 @@ describe(`extract_k_path_points`, () => {
     })
     const { points } = band_k_path(band_structure, IDENTITY_MATRIX3)
     const expected = [[0.1, 0, 0], [0.2, 0, 0], [0.3, 0, 0], [0.4, 0, 0], ...expected_tail]
+    expect(points).toHaveLength(expected.length)
     const max_err = Math.max(
       ...points.flatMap((point, idx) => point.map((coord, axis) => Math.abs(coord - expected[idx][axis]))),
     )
@@ -781,8 +733,6 @@ describe(`normalize_band_structure`, () => {
     expect(() => normalize_band_structure(input)).toThrow(message)
   })
 
-  // Bands are stored in THz; the factor is the module's own unit table, so the test pins the
-  // direction of the conversion and the unit aliases rather than re-deriving constants
   it.each([
     [undefined, 5, 5],
     [null, 5, 5], // undeclared, like normalize_dos treats `unit: null`
@@ -798,8 +748,7 @@ describe(`normalize_band_structure`, () => {
     expect(result?.bands[0][1]).toBeCloseTo(expected_thz, 9)
   })
 
-  // electronic energies were scaled to THz too: a declared eV turned 1 eV into 241.8. Energy
-  // units convert to eV, frequency units are a malformed electronic input
+  // A phonon conversion once turned 1 eV into 241.8 in electronic bands.
   it.each([
     [undefined, 1, 1],
     [`eV`, 1, 1],
@@ -818,8 +767,6 @@ describe(`normalize_band_structure`, () => {
     )
   })
 
-  // the matterviz shape read a declared unit as THz; converted once, `unit` is dropped so a
-  // second normalization leaves the THz values alone
   it(`converts matterviz input declared in cm^-1 to THz once`, () => {
     const input = one_qpt({ bands: [[2 * THZ_TO_INVERSE_CM]], unit: `cm-1` })
     const once = normalize_band_structure(input)
@@ -870,13 +817,11 @@ describe(`normalize_band_structure`, () => {
     )
     const step = Math.hypot(0.05, 0.05, 0.05)
     const expected = [0, 0.05, 0.1, 0.1, 0.1 + step, 0.1 + 2 * step]
-    result?.distance.forEach((val, idx) => expect(val).toBeCloseTo(expected[idx], 12))
+    expect(result?.distance).toEqual(expected.map((value) => expect.closeTo(value, 12)))
     expect(result?.branches).toEqual([make_branch(0, 2, `GAMMA-X`), make_branch(3, 5, `W-L`)])
   })
 
-  // phonopy paths `Γ X | X' Γ`: labels_dict keeps one X, so X' and the closing Γ took their
-  // labels only from branch names, and the X|X' jump counted toward the distance (unlabelled
-  // breaks too)
+  // Branch names supply labels for the second X and the closing Γ if labels_dict omits them.
   it.each([
     [`labelled`, [`GAMMA-X`, `X-GAMMA`], [`GAMMA`, null, `X`, `X`, null, `GAMMA`]],
     [`unlabelled`, [`?-?`, `?-?`], [null, null, null, null, null, null]],
@@ -894,12 +839,10 @@ describe(`normalize_band_structure`, () => {
     expect(result?.qpoints.map(({ label }) => label)).toEqual(labels)
     const diag = Math.hypot(0.25, 0.25)
     const expected = [0, 0.25, 0.5, 0.5, 0.5 + diag, 0.5 + 2 * diag]
-    result?.distance.forEach((val, idx) => expect(val).toBeCloseTo(expected[idx], 12))
+    expect(result?.distance).toEqual(expected.map((value) => expect.closeTo(value, 12)))
   })
 
-  // pymatgen and phonopy put a fixed point count in each segment, so in an anisotropic cell
-  // every step of a long segment is many times the median. A 5x-median jump heuristic used to
-  // flag all of them, giving Γ-Z zero width (audit repro: total path 1.07 vs pymatgen's 4.84).
+  // A 5× median step threshold once collapsed the entire long segment to zero width.
   it(`keeps long segments of an anisotropic cell (only labelled-to-labelled steps jump)`, () => {
     const gamma_x = Array.from({ length: 6 }, (_, idx) => [idx / 10, 0, 0])
     const x_r = Array.from({ length: 6 }, (_, idx) => [0.5, 0, idx / 10])
@@ -916,13 +859,10 @@ describe(`normalize_band_structure`, () => {
     expect(result?.branches.map(({ name }) => name)).toEqual([`GAMMA-X`, `X-R`])
   })
 
-  // Reciprocal lattice of a hexagonal cell: a* = b* = 1 at 60°, c* = 0.4. The fractional
-  // metric would give |M-K| = sqrt(1/36 + 1/9) and |K-GAMMA| = sqrt(2/9); the Cartesian one
-  // gives sqrt(3)/6 and 1/sqrt(3).
+  // Hexagonal cell with |a*| = |b*| = 1 at 60°, |c*| = 0.4.
   // oxfmt-ignore
   const hex_matrix: Matrix3x3 = [[1, 0, 0], [0.5, Math.sqrt(3) / 2, 0], [0, 0, 0.4]]
-  // Midpoints between the high-symmetry points make each leg a segment: a step from one
-  // labelled point straight to another is a path jump (pymatgen's rule)
+  // Add midpoints so the labeled corners are not mistaken for jumps.
   // oxfmt-ignore
   const hex_corners = [[0, 0, 0], [0.5, 0, 0], [1 / 3, 1 / 3, 0], [0, 0, 0], [0, 0, 0.5]]
   const hex_path = {
@@ -971,8 +911,6 @@ describe(`normalize_band_structure`, () => {
   ])(`throws naming lattice_rec.matrix for pymatgen input with %s`, (_label, lattice) => {
     // built without pmg(), which would add the identity lattice_rec
     const input = { '@class': `PhononBandStructureSymmLine`, qpoints: line(2), bands: [[0, 1]] }
-    // a throw, not null: the shape is recognisably pymatgen, so the missing key is a
-    // fixable defect reported by the file adapter (unrecognised shapes stay null)
     expect(() => normalize_band_structure({ ...input, ...lattice })).toThrow(
       /'lattice_rec\.matrix' \(or 'recip_lattice\.matrix'\).*got keys \[@class, qpoints, bands/,
     )
@@ -1016,19 +954,20 @@ describe(`normalize_band_structure`, () => {
       },
     )
 
-    it(`keeps valid explicit branches and drops invalid ones before falling back`, () => {
+    const valid = [make_branch(0, 1, `a`), make_branch(1, 2, `b`)]
+    const invalid = [make_branch(-1, 0, `x`), make_branch(0, 99, `y`)]
+    it.each([
+      [`valid`, 3, valid, valid],
+      [`invalid`, 2, invalid, [make_branch(0, 1, `?-?`)]],
+    ])(`handles %s explicit branches silently`, (_desc, count, branches, expected) => {
       const spy = warn()
-      const branches = [make_branch(0, 1, `a`), make_branch(1, 2, `b`)]
-      const explicit = normalize_band_structure(
-        pmg({ qpoints: line(3), bands: [[0, 1, 2]], branches }),
-      )
-      expect(explicit?.branches.map((branch) => branch.name)).toEqual([`a`, `b`])
-      expect(spy).not.toHaveBeenCalled()
-      const bad_branches = [make_branch(-1, 0, `x`), make_branch(0, 99, `y`)]
-      const invalid = normalize_band_structure(
-        pmg({ qpoints: line(2), bands: [[0, 1]], branches: bad_branches }),
-      )
-      expect(invalid?.branches).toEqual([make_branch(0, 1, `?-?`)])
+      const qpoints = line(count)
+      const input = pmg({
+        qpoints,
+        bands: [qpoints.map((_, idx) => idx)],
+        branches: structuredClone(branches),
+      })
+      expect(normalize_band_structure(input)?.branches).toEqual(expected)
       expect(spy).not.toHaveBeenCalled()
       spy.mockRestore()
     })
@@ -1219,9 +1158,7 @@ describe(`normalize_dos`, () => {
     })
   })
 
-  // An ElectronicDos carries its unit: normalizing it again is a no-op in eV, converts Ry to eV,
-  // and keeps an unknown unit unknown (a band-grid DOS from a BXSF or FRMSF) instead of
-  // reading it as eV
+  // Repeated normalization must preserve an unknown energy unit.
   it.each([
     [`eV`, `eV`, 1],
     [`Ry`, `eV`, HARTREE_TO_EV / 2],
@@ -1390,10 +1327,11 @@ describe(`shift_to_fermi`, () => {
     [-2.5, [-10, 0, 5], [-7.5, 2.5, 7.5]],
   ])(`shifts efermi %f to 0 without mutating the input`, (efermi, energies, expected) => {
     const input = dos(efermi, energies)
+    const before = structuredClone(input)
     const shifted = shift_to_fermi(input)
     expect(shifted.efermi).toBe(0)
     expect(shifted.energies).toEqual(expected)
-    expect(input.energies).toEqual(energies)
+    expect(input).toEqual(before)
     expect(shifted.densities).toBe(input.densities)
   })
 

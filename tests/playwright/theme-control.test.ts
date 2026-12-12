@@ -1,5 +1,16 @@
 import { THEME_OPTIONS, type ThemeMode } from '#lib/theme/index.ts'
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { EXPECT_TIMEOUT } from './helpers.ts'
+
+const expect_page_backdrop = async (viewer: Locator) => {
+  const page = viewer.page()
+  const fullscreen = viewer.and(page.locator(`:fullscreen`))
+  await expect(fullscreen).toHaveCount(1)
+  const backdrop = await fullscreen.evaluate(
+    (node) => getComputedStyle(node, `::backdrop`).backgroundColor,
+  )
+  await expect(page.locator(`body`)).toHaveCSS(`background-color`, backdrop)
+}
 
 // Exercise the components with the demo stylesheet removed, as on a host importing
 // just the Svelte viewers. The dev server gives that stylesheet its own style tag.
@@ -72,8 +83,11 @@ test.describe(`embedded viewers @source`, () => {
       await row.locator(toggle).tap()
     }
     await check_pane(viewer.locator(`.sequence-control-bar`), `.trajectory-export-toggle`)
-    await viewer.locator(`.header-controls > .fullscreen-btn`).tap()
-    await check_pane(viewer.locator(`.fullscreen > .header-controls`), `.plot-controls-toggle`)
+    await page.locator(`body`).evaluate((body) => (body.style.backgroundColor = `#123456`))
+    const plot = viewer.locator(`.plot-frame`)
+    await plot.locator(`.header-controls > .fullscreen-btn`).tap()
+    await expect_page_backdrop(plot)
+    await check_pane(plot.locator(`.header-controls`), `.plot-controls-toggle`)
   })
 
   test(`tapping a phonon plot keeps playback controls available`, async ({ page }) => {
@@ -120,12 +134,9 @@ test.describe(`embedded viewers @source`, () => {
 })
 
 test.describe(`ThemeControl`, () => {
-  const themes = THEME_OPTIONS.map((option) => option.value)
-  const theme_icons = THEME_OPTIONS.map((option) => option.icon)
-
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => localStorage.removeItem(`matterviz-theme`))
-  })
+  const timeout = { timeout: 15_000 }
+  const saved_theme = (page: Page) =>
+    page.evaluate(() => localStorage.getItem(`matterviz-theme`))
 
   // ThemeControl lives in the root layout, so the light markdown page hydrates it fastest
   // under CI contention (the homepage carries periodic tables and 3D scenes)
@@ -134,137 +145,87 @@ test.describe(`ThemeControl`, () => {
   async function get_theme_control(page: Page) {
     await page.goto(light_route)
     const control = page.locator(`.theme-control`)
-    await expect(control).toBeVisible({ timeout: 15_000 })
+    await expect(control).toBeVisible(timeout)
     return control
   }
 
   // The effect applying a theme only attaches after hydration, and app.html's inline FOUC
   // script sets data-theme before that, so retry the selection until data-theme flips to it
-  async function select_theme(page: Page, control: Locator, mode: ThemeMode) {
+  async function select_theme(control: Locator, mode: ThemeMode) {
+    const root = control.page().locator(`html`)
     await expect(async () => {
       await control.selectOption(mode)
-      await expect(page.locator(`html`)).toHaveAttribute(`data-theme`, mode, {
-        timeout: 1500,
-      })
-    }).toPass({ timeout: 15_000 })
+      await expect(root).toHaveAttribute(`data-theme`, mode, { timeout: 1500 })
+    }).toPass(timeout)
   }
 
   test(`lists every theme option and applies each one's color scheme`, async ({ page }) => {
-    const theme_control = await get_theme_control(page)
-    const options = theme_control.locator(`option`)
+    const control = await get_theme_control(page)
+    const options = control.locator(`option`)
     await expect(options).toHaveCount(5)
-    for (let idx = 0; idx < themes.length; idx++) {
-      await expect(options.nth(idx)).toHaveText(
-        new RegExp(`${theme_icons[idx]}.*${themes[idx]}`, `i`),
-      )
-    }
-
-    for (const theme of themes.filter((theme_name) => theme_name !== `auto`)) {
-      await select_theme(page, theme_control, theme)
-      const expected_scheme = theme === `white` || theme === `light` ? `light` : `dark`
-      await expect
-        .poll(
-          () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme),
-          { timeout: 15_000 },
-        )
-        .toBe(expected_scheme)
+    await expect(options).toHaveText(
+      THEME_OPTIONS.map(({ icon, value }) => new RegExp(`${icon}.*${value}`, `i`)),
+    )
+    for (const { value } of THEME_OPTIONS) {
+      if (value === `auto`) continue
+      await select_theme(control, value)
+      const scheme = value === `white` || value === `light` ? `light` : `dark`
+      await expect(page.locator(`html`)).toHaveCSS(`color-scheme`, scheme, timeout)
     }
   })
 
   test(`changes color theme from the command menu`, async ({ page }) => {
     const theme_control = await get_theme_control(page)
-    await select_theme(page, theme_control, `white`)
+    await select_theme(theme_control, `white`)
     const menu_label = `Search the MatterViz site`
     const dialog = page.getByRole(`dialog`, { name: menu_label })
-    await page.getByRole(`button`, { name: `Open search` }).click()
-    await expect(dialog).toBeVisible()
-    await dialog.getByRole(`combobox`, { name: menu_label }).fill(`dark colour appearance`)
-    await dialog.getByRole(`option`, { name: /dark color theme/i }).click()
-    // picking a command closes the menu; Ctrl+K during its fade-out would be lost
-    await expect(dialog).toBeHidden()
-    await expect(page.locator(`html`)).toHaveAttribute(`data-theme`, `dark`)
-    await expect(theme_control).toHaveValue(`dark`)
-    await expect
-      .poll(() => page.evaluate(() => localStorage.getItem(`matterviz-theme`)))
-      .toBe(`dark`)
-
-    await page.keyboard.press(`Control+K`)
-    await expect(dialog).toBeVisible()
-    await dialog.getByRole(`combobox`, { name: menu_label }).fill(`white colour appearance`)
-    await dialog.getByRole(`option`, { name: /white color theme/i }).click()
-    await expect(page.locator(`html`)).toHaveAttribute(`data-theme`, `white`)
-    await expect(theme_control).toHaveValue(`white`)
-    await expect
-      .poll(() => page.evaluate(() => localStorage.getItem(`matterviz-theme`)))
-      .toBe(`white`)
+    const search = dialog.getByRole(`combobox`, { name: menu_label })
+    for (const theme of [`dark`, `white`]) {
+      if (theme === `dark`) await page.getByRole(`button`, { name: `Open search` }).click()
+      else await page.keyboard.press(`Control+K`)
+      await expect(dialog).toBeVisible()
+      await search.fill(`${theme} colour appearance`)
+      await dialog
+        .getByRole(`option`, { name: new RegExp(`${theme} color theme`, `i`) })
+        .click()
+      await expect(dialog).toBeHidden() // Ctrl+K during fade-out would be lost
+      await expect(page.locator(`html`)).toHaveAttribute(`data-theme`, theme)
+      await expect(theme_control).toHaveValue(theme)
+      await expect.poll(() => saved_theme(page)).toBe(theme)
+    }
   })
 
   test(`syntax highlighting colors follow app theme not OS preference`, async ({ page }) => {
-    // Regression: starry-night gates its dark palette behind a prefers-color-scheme
-    // media query; starry_night_theme_plugin (vite.config.ts) re-targets it to
-    // data-theme so a manually chosen dark theme uses the dark palette even when
-    // the OS prefers light. Variable name + colors below verified against
-    // @wooorm/starry-night@3.9.0: storage-modifier-import is near-black (#1f2328) in
-    // the light palette and must become the readable dark value (#f0f6fc).
+    // The starry-night plugin must follow a manually selected dark theme on a light OS.
     await page.emulateMedia({ colorScheme: `light` })
-    const theme_control = await get_theme_control(page)
-    await select_theme(page, theme_control, `dark`)
-
-    await expect
-      .poll(
-        () =>
-          page.evaluate(() =>
-            getComputedStyle(document.documentElement)
-              .getPropertyValue(`--color-prettylights-syntax-storage-modifier-import`)
-              .trim(),
-          ),
-        { timeout: 15_000 },
-      )
-      .toBe(`#f0f6fc`)
+    await select_theme(await get_theme_control(page), `dark`)
+    await expect(page.locator(`html`)).toHaveCSS(
+      `--color-prettylights-syntax-storage-modifier-import`,
+      `#f0f6fc`,
+      timeout,
+    )
   })
 
   test(`auto theme responds to system preference`, async ({ page }) => {
-    const theme_control = await get_theme_control(page)
-    const html_element = page.locator(`html`)
-
-    await theme_control.selectOption(`auto`)
-
-    // Test dark preference
-    await page.emulateMedia({ colorScheme: `dark` })
-    await expect(html_element).toHaveAttribute(`data-theme`, `dark`, { timeout: 15_000 })
-
-    // Test light preference
-    await page.emulateMedia({ colorScheme: `light` })
-    await expect(html_element).toHaveAttribute(`data-theme`, `light`, { timeout: 15_000 })
+    const control = await get_theme_control(page)
+    await control.selectOption(`auto`)
+    for (const scheme of [`dark`, `light`] as const) {
+      await page.emulateMedia({ colorScheme: scheme })
+      await expect(page.locator(`html`)).toHaveAttribute(`data-theme`, scheme, timeout)
+    }
   })
 
-  test(`persists preferences and handles page navigation`, async ({ browser }) => {
-    // a fresh context without the beforeEach init script, which would wipe the stored theme
-    const context = await browser.newContext()
-    const page = await context.newPage()
-    await page.goto(light_route)
-    await page.evaluate(() => localStorage.removeItem(`matterviz-theme`))
-    await page.reload()
-    const theme_control = page.locator(`.theme-control`)
-    await expect(theme_control).toBeVisible({ timeout: 15_000 })
-    await select_theme(page, theme_control, `dark`)
-    await expect
-      .poll(() => page.evaluate(() => localStorage.getItem(`matterviz-theme`)), {
-        timeout: 15_000,
-      })
-      .toBe(`dark`)
-
-    // survives a reload and a navigation (a light route: the heavy /bohr-atoms page timed
-    // out under CI's software renderer)
+  test(`persists preferences and handles page navigation`, async ({ page }) => {
+    // Each test starts in a fresh Playwright context, including empty local storage.
+    const control = await get_theme_control(page)
+    await select_theme(control, `dark`)
+    await expect.poll(() => saved_theme(page), timeout).toBe(`dark`)
     for (const reload of [true, false]) {
       if (reload) await page.reload()
-      else await page.goto(`/acknowledgements`)
-      await expect(theme_control).toHaveValue(`dark`, { timeout: 15_000 })
-      await expect(page.locator(`html`)).toHaveAttribute(`data-theme`, `dark`, {
-        timeout: 15_000,
-      })
+      else await page.goto(`/papers`)
+      await expect(control).toHaveValue(`dark`, timeout)
+      await expect(page.locator(`html`)).toHaveAttribute(`data-theme`, `dark`, timeout)
     }
-    await context.close()
   })
 })
 
@@ -320,10 +281,7 @@ test.describe(`scene background`, () => {
     })
   }
 
-  // A caller's padding insets the drawing and, with it, the overlays that count from the well:
-  // each keeps its distance from the content box instead of staying in the padding band. Listed
-  // per well: one overlay and the edges it is anchored to (top right unless given). A
-  // trajectory's buttons sit in its hover-revealed control bar.
+  // Anchored edges should keep their inset from the content box when padding changes.
   const slice_route = `/structure/isosurface?file=Si-CHGCAR.gz&view=slice`
   type Edge = `top` | `right` | `bottom` | `left`
   const top_right: Edge[] = [`top`, `right`]
@@ -333,11 +291,7 @@ test.describe(`scene background`, () => {
     [`/spectral/fermi-surface`, `.fermi-surface`, `.control-buttons`],
     [`/structure/wulff`, `.wulff-shape`, `.control-buttons`],
     [`/convex-hull`, `.convex-hull-3d`, `.control-buttons`],
-    [
-      `/test/trajectory`,
-      `.trajectory:has(> .sequence-control-bar.hover-visible)`,
-      `.sequence-control-bar`,
-    ],
+    [`/test/trajectory`, `#vertical-layout`, `.sequence-control-bar.hover-visible`],
     [`/phase-diagram`, `div.binary-phase-diagram`, `.control-buttons`],
     [`/phase-diagram/ternary`, `.ternary-phase-diagram`, `.control-buttons`],
     [`/phase-diagram/ternary`, `.ternary-section`, `.pulse-overlay`],
@@ -376,48 +330,28 @@ test.describe(`scene background`, () => {
       await well.evaluate((node) => {
         node.style.cssText += `; padding: 30px; border: 5px solid; box-sizing: border-box`
       })
-      // as far from the content box as from the unpadded well's edges (polled: a well that
-      // draws at its measured size lays out again once it has shrunk)
-      await expect
-        .poll(async () => {
-          const padded = await insets()
-          return edges.map((edge) => Math.round(padded[edge] - plain[edge]))
-        })
-        .toEqual(edges.map(() => 0))
-      for (const inset of Object.values(await insets()))
-        expect(inset).toBeGreaterThanOrEqual(-0.5)
+      // Wait for canvases that redraw at their new measured size.
+      await expect(async () => {
+        const padded = await insets()
+        for (const edge of edges) expect(padded[edge], edge).toBeCloseTo(plain[edge], 0)
+        expect(Math.min(...Object.values(padded))).toBeGreaterThanOrEqual(-0.5)
+      }).toPass({ timeout: EXPECT_TIMEOUT })
     })
   }
 
-  // fullscreen looks like the page: the page color moves onto ::backdrop and the viewer keeps
-  // its own translucent well over it, instead of trading the well for an opaque fill. The
-  // backdrop rule ships with FullscreenButton, not app.css, so hosts without app.css get it too
   for (const color_scheme of [`light`, `dark`] as const) {
     test(`a fullscreen scene keeps its well over the page-colored backdrop (${color_scheme})`, async ({
       page,
     }) => {
       await page.emulateMedia({ colorScheme: color_scheme })
       await page.goto(`/spectral/brillouin-zone`, { waitUntil: `networkidle` })
-      // the two cases must paint different pages, else a scheme-blind backdrop passes both
-      await expect
-        .poll(() =>
-          page.evaluate(() => getComputedStyle(document.documentElement).colorScheme),
-        )
-        .toBe(color_scheme)
+      await expect(page.locator(`html`)).toHaveCSS(`color-scheme`, color_scheme)
       const zone = page.locator(`.brillouin-zone`).first()
-      const inline_bg = await zone.evaluate((node) => getComputedStyle(node).backgroundColor)
+      const background = await zone.evaluate((node) => getComputedStyle(node).backgroundColor)
       await zone.hover()
       await zone.getByRole(`button`, { name: /^Enter fullscreen$/ }).click()
-      await expect
-        .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
-        .toBe(true)
-      const { well, backdrop, page_bg } = await zone.evaluate((node) => ({
-        well: getComputedStyle(node).backgroundColor,
-        backdrop: getComputedStyle(node, `::backdrop`).backgroundColor,
-        page_bg: getComputedStyle(document.body).backgroundColor,
-      }))
-      expect(well).toBe(inline_bg)
-      expect(backdrop).toBe(page_bg)
+      await expect_page_backdrop(zone)
+      await expect(zone).toHaveCSS(`background-color`, background)
     })
   }
 

@@ -1,7 +1,7 @@
 import { format_num } from 'svelte-widgets/format'
 import type { ChemicalElement } from '#lib/element/types.ts'
 import { ELEM_HEATMAP_KEYS } from '#lib/labels.ts'
-import { expect, type Locator, type Page, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { require_bbox, scroll_until_visible } from './helpers.ts'
@@ -268,45 +268,32 @@ test.describe(`Periodic Table`, () => {
     // Configure retries for tooltip tests which can be timing-sensitive
     test.describe.configure({ retries: 2 })
 
-    const get_element_tile = (page: Page, symbol: string) =>
-      page.locator(`.periodic-table [data-element-symbol="${symbol}"]`).first()
-
-    const get_tooltip = (page: Page) => page.locator(`.periodic-table .plot-tooltip`)
-
-    // Hover an element tile until its tooltip appears, returning the tooltip
-    // locator. Retries the whole hover (move away first to re-arm mouseenter)
-    // because a single hover landing before the page is interactive (common
-    // under CI contention) leaves the mouse stationary, so retrying only the
-    // assertion can't make the tooltip appear. Short inner timeout lets toPass
-    // re-hover instead of blocking on one attempt.
-    const hover_until_tooltip = async (page: Page, tile: Locator) => {
-      const tooltip = get_tooltip(page)
-      await expect(async () => {
-        await page.mouse.move(0, 0)
-        await tile.hover({ force: true })
-        await expect(tooltip).toBeVisible({ timeout: 2000 })
-      }).toPass({ timeout: 15_000 })
-      return tooltip
-    }
-
     // The default tooltip runs first: selecting a heatmap changes tile and tooltip content
     test(`default tooltip follows the hovered element; heatmap selection shows values and custom tooltip`, async ({
       page,
     }) => {
       await page.goto(`/periodic-table`)
 
-      await test.step(`default tooltip content follows the hovered element`, async () => {
-        const hydrogen_tile = get_element_tile(page, `H`)
-        // right-edge tile, where the tooltip used to wrap "Ne • 10" onto a third line
-        const neon_tile = get_element_tile(page, `Ne`)
+      const table = page.locator(`.periodic-table`).first()
+      const tile = (symbol: string) => table.locator(`[data-element-symbol="${symbol}"]`)
+      const tooltip = table.locator(`.plot-tooltip`)
+      // A hover before hydration needs another mouseenter. Re-arm it between attempts.
+      const hover = async (symbol: string, name = ` ${symbol} `) => {
+        await expect(async () => {
+          await page.mouse.move(0, 0)
+          await tile(symbol).hover({ force: true })
+          await expect(tooltip).toBeVisible({ timeout: 2000 })
+          await expect(tooltip).toContainText(name, { timeout: 2000 })
+        }).toPass({ timeout: 15_000 })
+      }
 
-        const tooltip = await hover_until_tooltip(page, hydrogen_tile)
-        await expect(tooltip).toContainText(`Hydrogen`, { timeout: 15_000 })
+      await test.step(`default tooltip content follows the hovered element`, async () => {
+        await hover(`H`, `Hydrogen`)
         await expect(tooltip).toContainText(`H • 1`)
         const initial_box = await require_bbox(tooltip)
 
-        await hover_until_tooltip(page, neon_tile)
-        await expect(tooltip).toContainText(`Neon`)
+        // At the right edge, "Ne • 10" used to wrap onto a third line.
+        await hover(`Ne`, `Neon`)
         await expect(tooltip).toContainText(`Ne • 10`)
         const new_box = await require_bbox(tooltip)
 
@@ -315,18 +302,15 @@ test.describe(`Periodic Table`, () => {
       })
 
       await test.step(`tooltip is clamped to a clipping table's padding box`, async () => {
-        const table = page.locator(`.periodic-table`).first()
-        // how far the tooltip of `symbol`'s tile reaches past each side of the box the
-        // table clips to (inside its border), and how far below the tile it starts
+        // Distances past the padding box and below the hovered tile.
         const tooltip_overshoot = async (symbol: string) => {
-          await hover_until_tooltip(page, get_element_tile(page, symbol))
-          await expect(get_tooltip(page)).toContainText(` ${symbol} `)
+          await hover(symbol)
           return table.evaluate((root: HTMLElement, sym) => {
             const tip = root.querySelector(`.plot-tooltip`)?.getBoundingClientRect()
-            const tile = root
+            const tile_box = root
               .querySelector(`[data-element-symbol="${sym}"]`)
               ?.getBoundingClientRect()
-            if (!tip || !tile) throw new Error(`no tooltip or tile for ${sym}`)
+            if (!tip || !tile_box) throw new Error(`no tooltip or tile for ${sym}`)
             const box = root.getBoundingClientRect()
             const [left, top] = [box.left + root.clientLeft, box.top + root.clientTop]
             return {
@@ -334,19 +318,17 @@ test.describe(`Periodic Table`, () => {
               top: top - tip.top,
               right: tip.right - (left + root.clientWidth),
               bottom: tip.bottom - (top + root.clientHeight),
-              below_tile: tip.top - tile.bottom,
+              below_tile: tip.top - tile_box.bottom,
             }
           }, symbol)
         }
         // bottom row, right and left column: below or beside these the table ends
         const edge_tiles = [`Lr`, `Og`, `Fr`] as const
         // unclipped, the tooltip hangs below the last row and past the side columns
-        const free = { Lr: 0, Og: 0, Fr: 0 }
         for (const symbol of edge_tiles) {
           const { left, right, bottom } = await tooltip_overshoot(symbol)
-          free[symbol] = Math.max(left, right, bottom)
+          expect(Math.max(left, right, bottom), symbol).toBeGreaterThan(5)
         }
-        expect(Math.min(free.Lr, free.Og, free.Fr)).toBeGreaterThan(5)
 
         // a border moves the clip box in from the border box the clamp once measured
         await table.evaluate((root: HTMLElement) => {
@@ -380,15 +362,12 @@ test.describe(`Periodic Table`, () => {
         const heatmap_value = hydrogen[first_heatmap_key]
         if (typeof heatmap_value !== `number`)
           throw new TypeError(`Hydrogen atomic mass is not numeric`)
-        await expect(get_element_tile(page, hydrogen.symbol)).toContainText(
-          format_num(heatmap_value),
-        )
+        await expect(tile(hydrogen.symbol)).toContainText(format_num(heatmap_value))
 
         await page.mouse.click(10, 10)
         await expect(option_list).not.toBeVisible()
 
-        const tooltip = await hover_until_tooltip(page, get_element_tile(page, `C`))
-        await expect(tooltip).toContainText(`Carbon`, { timeout: 15_000 })
+        await hover(`C`, `Carbon`)
         await expect(tooltip).toContainText(`C • 6`)
         await expect(tooltip).toContainText(/Position:|Column|Row/)
         await expect(tooltip).toContainText(/Range:|Min|Max/)
