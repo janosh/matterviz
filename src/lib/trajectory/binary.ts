@@ -2,7 +2,7 @@
 // extensions/anywidget/readme.md). Arrays stay the decoded typed arrays, each frame encoded on
 // read into a numeric MD frame, so no per-site JS objects exist beyond frame 0's preview.
 // The run borrows the payload's buffers (zero-copy), so they must stay unmodified for its life.
-import { atomic_masses } from '#lib/element/core.ts'
+import { element_core } from '#lib/element/core.ts'
 import { element_from_atomic_number } from '#lib/element/helpers.ts'
 import { checked_array, decode_binary_envelope } from '#lib/io/binary-arrays.ts'
 import type { BinaryArray } from '#lib/io/binary-arrays.ts'
@@ -198,7 +198,7 @@ export function trajectory_from_binary(
   let total_mass = 0
   for (const number of numbers) {
     const element = element_from_atomic_number(number)
-    total_mass += (element && atomic_masses.get(element)) ?? 0
+    total_mass += (element && element_core.get(element)?.atomic_mass) ?? 0
   }
   let lattice_params: LatticeType | undefined
   const properties: TrajectoryMetadata[] = Array.from({ length: n_frames }, (_, frame_idx) => {

@@ -1,6 +1,6 @@
 import type { CompositionType } from '#lib/composition/index.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
-import { atomic_masses, element_core } from '#lib/element/core.ts'
+import { element_core } from '#lib/element/core.ts'
 import { is_elem_symbol } from '#lib/element/helpers.ts'
 import { ELEM_SYMBOLS } from '#lib/element/types.ts'
 import type { Species } from '#lib/structure/index.ts'
@@ -365,7 +365,7 @@ export const fractional_composition = (
   for (const [element, amount] of Object.entries(composition)) {
     if (!(amount > 0)) continue
     // Validate the symbol in both modes.
-    const mass = is_elem_symbol(element) ? atomic_masses.get(element) : undefined
+    const mass = is_elem_symbol(element) ? element_core.get(element)?.atomic_mass : undefined
     if (mass === undefined) throw new Error(`Unknown element: ${element}`)
     weighted.push([element, by_weight ? amount * mass : amount])
   }

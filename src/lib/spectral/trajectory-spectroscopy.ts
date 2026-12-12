@@ -1,5 +1,5 @@
 import { display_idx } from '#lib/labels.ts'
-import { atomic_masses } from '#lib/element/core.ts'
+import { element_core } from '#lib/element/core.ts'
 import { is_elem_symbol } from '#lib/element/helpers.ts'
 import type { WindowType } from '#lib/fft.ts'
 import {
@@ -1089,7 +1089,7 @@ const detect_peaks = (
 
 export function standard_masses_for_elements(elements: string[]): Float64Array {
   return Float64Array.from(elements, (element, atom_idx) => {
-    const mass = is_elem_symbol(element) ? atomic_masses.get(element) : undefined
+    const mass = is_elem_symbol(element) ? element_core.get(element)?.atomic_mass : undefined
     if (mass && mass > 0) return mass
     return fail(`no standard atomic mass for atom ${display_idx(atom_idx)} (${element})`)
   })

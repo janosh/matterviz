@@ -1,4 +1,4 @@
-import { atomic_masses } from '#lib/element/core.ts'
+import { element_core } from '#lib/element/core.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
 import { compute_msd, fit_einstein_diffusion, fit_msd_curves } from '#lib/msd/compute-msd.ts'
 import { compute_msd_async } from '#lib/msd/async-compute.svelte.ts'
@@ -322,7 +322,7 @@ describe(`centre-of-mass drift removal`, () => {
   const elements = [`Li`, `O`, `O`, `Si`] as ElementSymbol[]
   const rng = make_rng(7)
   const sites = elements.map(() => [rng(), rng(), rng()].map((value) => 4 * value))
-  const mass_of = (symbol: ElementSymbol) => atomic_masses.get(symbol) ?? NaN
+  const mass_of = (symbol: ElementSymbol) => element_core.get(symbol)?.atomic_mass ?? NaN
   // Li and Si recoil along x in inverse proportion to their masses, so the centre of mass rests
   // while the geometric centre drifts (an unweighted centre would change Li's MSD by 27%). On
   // top, the whole system accelerates, ending 37 A from where it started
@@ -359,7 +359,7 @@ describe(`centre-of-mass drift removal`, () => {
     expect(Math.max(...errors)).toBeLessThan(1e-11)
     // an options edit reuses the stream's drift-free coordinates, where an equal new stream
     // looks every atom's mass up again
-    const mass_lookups = vi.spyOn(atomic_masses, `get`)
+    const mass_lookups = vi.spyOn(element_core, `get`)
     compute_msd(drifting, { remove_com_drift: true, max_lags: 2 })
     const n_cached = mass_lookups.mock.calls.length
     compute_msd(build_positions(frames, { elements, lattice }), { remove_com_drift: true })

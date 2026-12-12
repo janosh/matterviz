@@ -28,10 +28,6 @@ export const element_core: ReadonlyMap<ElementSymbol, ElementCore> = new Map(
   core_data.map((element) => [element.symbol, element]),
 )
 
-export const atomic_masses: ReadonlyMap<ElementSymbol, number> = new Map(
-  core_data.map(({ symbol, atomic_mass }) => [symbol, atomic_mass]),
-)
-
 // Elements by ascending atomic weight (ties by atomic number), for a binary-search lookup:
 // a LAMMPS dump with a per-atom mass column resolves every atom of every frame, where a
 // linear scan of all 118 elements cost 650 ns per atom

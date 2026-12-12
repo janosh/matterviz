@@ -1,6 +1,6 @@
 // Bounded numeric atom reads for spatial analysis.
 import { display_idx } from '#lib/labels.ts'
-import { atomic_masses } from '#lib/element/core.ts'
+import { element_core } from '#lib/element/core.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import { finite_vec3_from_values, partition_point } from '#lib/math.ts'
@@ -21,7 +21,7 @@ const ATOMIC_NUMBERS = Uint8Array.from(symbols_by_number, (symbol, number) =>
 )
 const MASSES = Float64Array.from(
   symbols_by_number,
-  (symbol) => (symbol && atomic_masses.get(symbol)) ?? Number.NaN,
+  (symbol) => (symbol && element_core.get(symbol)?.atomic_mass) ?? Number.NaN,
 )
 export interface AtomReadOptions {
   frame_idx: number
@@ -83,7 +83,7 @@ export const atom_batch_masses = (
     const atom_idx = start + idx
     const mass =
       mass_source === `standard`
-        ? atomic_masses.get(symbols[atom_idx])
+        ? element_core.get(symbols[atom_idx])?.atomic_mass
         : recorded_masses?.[atom_idx]
     if (mass === undefined || !Number.isFinite(mass) || mass <= 0)
       throw new Error(

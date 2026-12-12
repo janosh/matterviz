@@ -2,7 +2,7 @@
 // trajectory parsing can extract density without loading Svelte components in a Web Worker.
 import { AMU_PER_A3_TO_G_PER_CM3 } from '#lib/constants.ts'
 import { display_idx } from '#lib/labels.ts'
-import { atomic_masses } from '#lib/element/core.ts'
+import { element_core } from '#lib/element/core.ts'
 import * as math from '#lib/math.ts'
 import type { Vec3 } from '#lib/math.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
@@ -49,7 +49,7 @@ export const get_element_counts = (structure: AnyStructure) => ({
 export const get_density = (structure: Crystal): number => {
   let mass = 0
   for (const [element, count] of Object.entries(count_elements(structure))) {
-    const weight = atomic_masses.get(element as ElementSymbol)
+    const weight = element_core.get(element as ElementSymbol)?.atomic_mass
     if (weight !== undefined) mass += count * weight
   }
   return (AMU_PER_A3_TO_G_PER_CM3 * mass) / structure.lattice.volume

@@ -193,7 +193,7 @@ export {
   perceive_bond_orders,
 } from '#lib/structure/bond-order-perception.ts'
 
-const atomic_masses = new Map(
+const masses_by_number = new Map(
   Array.from(element_core.values(), ({ number, atomic_mass }) => [number, atomic_mass]),
 )
 
@@ -203,7 +203,7 @@ export function get_center_of_mass(structure: AnyStructure): Vec3 | null {
   if (columns) {
     const { numbers, coordinates, stride } = columns
     for (let idx = 0; idx < numbers.length; idx++) {
-      const weight = atomic_masses.get(numbers[idx])
+      const weight = masses_by_number.get(numbers[idx])
       if (weight === undefined)
         throw new Error(`Invalid atomic number ${numbers[idx]} at site ${display_idx(idx)}`)
       const offset = idx * stride

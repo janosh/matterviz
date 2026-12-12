@@ -1,5 +1,5 @@
 import { display_idx } from '#lib/labels.ts'
-import { atomic_masses } from '#lib/element/core.ts'
+import { element_core } from '#lib/element/core.ts'
 import { element_from_atomic_number } from '#lib/element/helpers.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import { FS_IN_ASE_TIME } from '#lib/constants.ts'
@@ -126,7 +126,7 @@ export function ase_momentum_mass(
   recorded: number | undefined,
   label: string,
 ): number {
-  const mass = recorded ?? (element && atomic_masses.get(element))
+  const mass = recorded ?? (element && element_core.get(element)?.atomic_mass)
   if (mass === undefined || !(mass > 0 && Number.isFinite(mass)))
     throw new Error(`${label} has invalid mass ${mass} (element ${element})`)
   return mass
