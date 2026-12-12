@@ -77,6 +77,7 @@ test.each([
   [[1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4], undefined,
     [`1e-6`, `2e-6`, `5e-6`, `1e-5`, `2e-5`, `5e-5`, `1e-4`]],
   [[1, 10, 100, 1000, 10_000], undefined, [`1`, `10`, `100`, `1k`, `10k`]],
+  [[1e-4, 1e-4, 1], undefined, [`1e-4`, `1e-4`, `1`]],
   // evenly spaced ticks over a wide range stay linear-formatted
   [[0, 2000, 4000, 6000], undefined, [`0`, `2k`, `4k`, `6k`]],
 ])(`format_tick_values(%j, %s) = %j`, (values, formatter, expected) => {
@@ -107,12 +108,18 @@ test.each([0.5, 1, 2, 5, 10, 25])(`tick labels near 1000 resolve a span of %s`, 
   }
 })
 
-test(`adaptive formatting handles large arrays of colliding labels`, () => {
-  const values = Array.from({ length: 150_000 }, (_, idx) => -1539 + (idx % 2))
-  const labels = format_tick_values(values)
-  expect(labels).toHaveLength(values.length)
-  expect(new Set(labels)).toEqual(new Set([`−1539`, `−1538`]))
-})
+test.each([
+  [-1539, [`−1539`, `−1538`]],
+  [1538, [`1538`, `1539`]],
+] as const)(
+  `adaptive formatting handles large arrays of colliding labels near %s`,
+  (start, expected) => {
+    const values = Array.from({ length: 150_000 }, (_, idx) => start + (idx % 2))
+    const labels = format_tick_values(values)
+    expect(labels).toHaveLength(values.length)
+    expect(new Set(labels)).toEqual(new Set(expected))
+  },
+)
 
 test(`symbol_names lists d3's fill-then-stroke symbols once each, symbol_map resolves them`, () => {
   // `symbolX` aliases `symbolTimes`; the first export naming the object wins

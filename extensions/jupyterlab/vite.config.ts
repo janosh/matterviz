@@ -2,7 +2,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { resolve } from 'node:path'
 import type { Plugin, PluginOption } from 'vite'
 import { defineConfig } from 'vite'
-import { lib_aliases, vite_plugin_json_gz } from '../../src/vite-plugins.ts'
+import { lib_aliases, threlte_catalogue, vite_plugin_json_gz } from '../../src/vite-plugins.ts'
 
 // Root and extension Vite instances have recursively incompatible Plugin types.
 const json_gz_plugin = () => vite_plugin_json_gz() as unknown as PluginOption
@@ -43,6 +43,7 @@ export default defineConfig({
   base: `./`,
   plugins: [
     json_gz_plugin(),
+    threlte_catalogue() as unknown as PluginOption,
     stub_vite_preload(),
     assets_from_public_path(),
     svelte({ compilerOptions: { runes: true } }),

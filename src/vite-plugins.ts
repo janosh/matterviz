@@ -173,13 +173,26 @@ export const widget_components = (lib_dir: string): Plugin => ({
 
 // @threlte/core's `<T.Mesh>` looks classes up in a catalogue it builds from `import * as THREE`,
 // which keeps every export of three in the bundle (0.23 MB more than the scenes use).
-// This hands T.js only the classes named as `<T.Name` in the .svelte files under `scan_dirs`,
-// so the rest of three tree-shakes. `<T is={object}>` needs no entry; a name three doesn't
-// export fails the build.
+// Scan the bundled components and Threlte extras for `<T.Name>` classes. A name three
+// doesn't export fails the build. `<T is={object}>` needs no entry.
 const THREE_CATALOGUE_ID = `\0three-catalogue`
-export const threlte_catalogue = (scan_dirs: string[]): Plugin => ({
+const threlte_extras_dir = resolve(repo_root, `node_modules/@threlte/extras/dist`)
+const threlte_names = (dir: string): Set<string> => {
+  const names = new Set<string>()
+  for (const file of globSync(`**/*.{svelte,md}`, { cwd: dir })) {
+    const markup = readFileSync(`${dir}/${file}`, `utf8`)
+    for (const match of markup.matchAll(/<T\.(?<name>[A-Z]\w*)/g)) {
+      if (match.groups) names.add(match.groups.name)
+    }
+  }
+  if (!names.size) throw new Error(`threlte-catalogue: no <T.Name> in ${dir}`)
+  return names
+}
+
+export const threlte_catalogue = (source_dir = matterviz_alias.replacement): Plugin => ({
   name: `matterviz-threlte-catalogue`,
   enforce: `pre`,
+  apply: `build`, // keep the full catalogue during development as edits add classes
   // the bare `three` import arrives as written, or already aliased to the compat shim
   resolveId: (source, importer) =>
     importer &&
@@ -189,16 +202,7 @@ export const threlte_catalogue = (scan_dirs: string[]): Plugin => ({
       : null,
   load(id) {
     if (id !== THREE_CATALOGUE_ID) return null
-    const names = new Set<string>()
-    for (const dir of scan_dirs) {
-      for (const file of globSync(`**/*.svelte`, { cwd: dir })) {
-        const markup = readFileSync(`${dir}/${file}`, `utf8`)
-        for (const match of markup.matchAll(/<T\.(?<name>[A-Z]\w*)/g)) {
-          if (match.groups) names.add(match.groups.name)
-        }
-      }
-    }
-    if (names.size === 0) throw new Error(`threlte-catalogue: no <T.Name> in ${scan_dirs}`)
+    const names = threlte_names(source_dir).union(threlte_names(threlte_extras_dir))
     return `export { ${[...names].toSorted().join(`, `)} } from 'three'`
   },
 })

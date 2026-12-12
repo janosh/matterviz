@@ -91,6 +91,35 @@ describe(`detect_instability`, () => {
     })
   })
 
+  it.each([0, -1, 1.5, Infinity, NaN])(`rejects detection window %s`, (window_size) => {
+    expect(() => detect_instability([], [], { window_size })).toThrow(/window_size/)
+  })
+
+  it.each([1, 1e-200])(`counts opposite slopes of magnitude %s across a gap`, (scale) => {
+    const values = [0, 0, NaN, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1].map((val) => val * scale)
+    const result = detect_instability(
+      values.map((_, idx) => idx * 2),
+      values,
+      {
+        oscillation_weights: { derivative_variance: 0, amplitude_growth: 0 },
+      },
+    )
+    expect(result).toMatchObject({
+      detected: true,
+      onset_index: 6,
+      onset_x: 12,
+      method_scores: { sign_changes: 4 / 3 },
+    })
+  })
+
+  it(`drops old sign changes when a new one enters the window`, () => {
+    const values = [0, 1, 0, 1, 0, -1, 0, 1, 2, 3, 4]
+    const result = detect_instability(values, values, {
+      oscillation_weights: { derivative_variance: 0, amplitude_growth: 0 },
+    })
+    expect(result).toMatchObject({ detected: false, method_scores: { sign_changes: 1 } })
+  })
+
   it(`locates the onset of growing oscillations`, () => {
     const { x: coord_x, y: coord_y } = unstable(50, 50, 0.2)
     const result = detect_instability(coord_x, coord_y, { oscillation_threshold: 2 })

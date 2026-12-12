@@ -15,6 +15,7 @@
     ElementPhoto,
     ElementTile,
     is_elem_symbol,
+    MAX_SEGMENTS,
     resolve_badge,
     SPLIT_LAYOUTS,
   } from '#lib/element/index.ts'
@@ -463,7 +464,6 @@
   // One split_layout goes to every tile: check it fits each split tile's segment count here,
   // naming every misfit, instead of failing in the first tile that can't draw it. Counts past
   // the largest split clamp to it like ElementTile (which keeps its own check for direct use).
-  const max_segments = Math.max(...Object.keys(SPLIT_LAYOUTS).map(Number))
   let tile_split_layout = $derived.by(() => {
     if (split_layout === undefined) return undefined
     const misfits = new Map<number, ElementSymbol[]>() // segment count -> symbols
@@ -471,7 +471,7 @@
       const value = heat_values[number - 1]
       if (!Array.isArray(value) || (!color_overrides[symbol] && value_is_missing(value)))
         continue
-      const count = Math.min(value.length, max_segments)
+      const count = Math.min(value.length, MAX_SEGMENTS)
       if (SPLIT_LAYOUTS[count]?.includes(split_layout) === false)
         misfits.set(count, [...(misfits.get(count) ?? []), symbol])
     }

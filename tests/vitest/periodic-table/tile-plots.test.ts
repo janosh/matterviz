@@ -125,6 +125,15 @@ describe(`tile_plot_marks`, () => {
     expect(xy.axes).toEqual({ Na: { x: [0, 2], y: [0, 3], log_y: false } })
   })
 
+  test(`the tallest bin can be beyond the argument limit across overlays`, () => {
+    const overlays = Array.from({ length: 150 }, () => ({ values: [0] }))
+    overlays.push({ values: [1, 1] })
+    const { marks, axes } = tile_plot_marks({ Fe: overlays }, { bins: 1000 })
+    expect(axes.Fe?.y).toEqual([0, 2])
+    expect(marks.Fe?.[0]?.d).toBe(bar(0, 500, 1))
+    expect(marks.Fe?.at(-1)?.d).toBe(bar(999, 0, 1000))
+  })
+
   test(`histogram bars take the scale color of their bin center, none without a scale`, () => {
     const plain = tile_plot_marks({ H: { values: [1, 5] } })
     expect(plain.ramp).toBeNull()

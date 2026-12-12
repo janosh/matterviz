@@ -2,7 +2,7 @@
 // removal, smoothing (moving average / Savitzky-Golay / Gaussian) and oscillation/instability
 // detection, plus the single-series, multi-series and xyz orchestrators built on them.
 
-import { median, partition_point, type Vec2 } from '#lib/math.ts'
+import { partition_point, quantile_unordered, type Vec2 } from '#lib/math.ts'
 import type { DataSeries, NumericColumn } from '#lib/plot/core/types.ts'
 import {
   assert_aligned_lengths,
@@ -106,109 +106,107 @@ const create_cleaning_quality = (
 
 // === Instability detection ===
 
-// Sample variance of each point's surrounding window (non-finite values are skipped)
-function compute_local_variance(values: number[], window_size: number): number[] {
-  const len = values.length
+type MethodResult = { onset_index: number; score: number }
+const NO_ONSET: MethodResult = { onset_index: -1, score: 0 }
+
+// Both growth tests stop at the first threshold crossing. Compute only the baseline and
+// the windows up to that point. All indices here refer to the finite input values.
+function detect_growth(
+  measure: (idx: number) => number,
+  start: number,
+  end: number,
+  baseline: number[],
+  threshold: number,
+): MethodResult {
+  if (!baseline.length) return NO_ONSET
+  const scale = quantile_unordered(baseline, 0.5)
+  if (scale === 0) return NO_ONSET
+  let max_score = 0
+  for (let idx = start; idx < end; idx++) {
+    const ratio = measure(idx) / scale
+    if (ratio > threshold) return { onset_index: idx, score: ratio }
+    if (ratio > max_score) max_score = ratio
+  }
+  return { onset_index: -1, score: max_score }
+}
+
+// Method 1: rolling sample variance of first derivatives, relative to a non-flat baseline
+function detect_derivative_variance(
+  derivs: Float64Array,
+  window_size: number,
+  threshold: number,
+): MethodResult {
   const half_window = Math.floor(window_size / 2)
-  const result: number[] = Array(len)
-  for (let idx = 0; idx < len; idx++) {
-    const end = Math.min(len, idx + half_window + 1)
+  const variance_at = (value_idx: number): number => {
+    const center = value_idx - 1 // derivative idx spans values idx and idx + 1
+    const end = Math.min(derivs.length, center + half_window + 1)
     let [mean, moment_2, count] = [0, 0, 0]
-    for (let jdx = Math.max(0, idx - half_window); jdx < end; jdx++) {
-      const val = values[jdx]
+    for (let idx = Math.max(0, center - half_window); idx < end; idx++) {
+      const val = derivs[idx]
       if (!Number.isFinite(val)) continue
       count++
       const delta = val - mean
       mean += delta / count
       moment_2 += delta * (val - mean)
     }
-    result[idx] = count > 1 ? moment_2 / (count - 1) : 0
+    return count > 1 ? moment_2 / (count - 1) : 0
   }
-  return result
-}
-
-const compute_derivatives = (values: number[]): number[] =>
-  Array.from(
-    { length: Math.max(0, values.length - 1) },
-    (_, idx) => values[idx + 1] - values[idx],
-  )
-
-type MethodResult = { onset_index: number; score: number }
-const NO_ONSET: MethodResult = { onset_index: -1, score: 0 }
-
-// Method 1: first point where the rolling derivative variance exceeds threshold x baseline median
-function detect_derivative_variance(
-  values: number[],
-  window_size: number,
-  threshold_multiplier: number,
-): MethodResult {
-  const derivs = compute_derivatives(values)
-  if (derivs.length < window_size) return NO_ONSET
-  const local_var = compute_local_variance(derivs, window_size)
   const baseline_end = Math.min(Math.floor(derivs.length / 4), 50)
-  const baseline_vars = local_var
-    .slice(0, Math.max(baseline_end, window_size))
-    .filter((val) => val > 0)
-  // A flat baseline (every window variance 0) gives no scale to compare against
-  if (baseline_vars.length === 0) return NO_ONSET
-  const baseline_median = median(baseline_vars)
-  let max_score = 0
-  for (let idx = baseline_end; idx < local_var.length; idx++) {
-    const ratio = local_var[idx] / baseline_median
-    if (ratio > max_score) max_score = ratio
-    // +1 converts from derivative index to value index
-    if (ratio > threshold_multiplier) return { onset_index: idx + 1, score: ratio }
+  const baseline: number[] = []
+  for (let idx = 1; idx <= Math.max(baseline_end, window_size); idx++) {
+    const variance = variance_at(idx)
+    if (variance > 0) baseline.push(variance)
   }
-  return { onset_index: -1, score: max_score }
+  return detect_growth(variance_at, baseline_end + 1, derivs.length + 1, baseline, threshold)
 }
 
 // Method 2: local amplitude (max deviation from local mean) growing past 10x its baseline
 function detect_amplitude_growth(values: number[], window_size: number): MethodResult {
-  if (values.length < window_size * 3) return NO_ONSET
   const half_window = Math.floor(window_size / 2)
-  const amplitudes: number[] = []
-  for (let idx = half_window; idx < values.length - half_window; idx++) {
-    const start = idx - half_window
-    const end = idx + half_window + 1
+  const n_windows = values.length - 2 * half_window
+  if (values.length < window_size * 3 || n_windows < 10) return NO_ONSET
+  const amplitude_at = (center: number): number => {
+    const start = center - half_window
+    const end = center + half_window + 1
     let sum = 0
-    for (let jdx = start; jdx < end; jdx++) sum += values[jdx]
+    for (let idx = start; idx < end; idx++) sum += values[idx]
     const local_mean = sum / (end - start)
     let max_deviation = 0
-    for (let jdx = start; jdx < end; jdx++) {
-      max_deviation = Math.max(max_deviation, Math.abs(values[jdx] - local_mean))
+    for (let idx = start; idx < end; idx++) {
+      max_deviation = Math.max(max_deviation, Math.abs(values[idx] - local_mean))
     }
-    amplitudes.push(max_deviation)
+    return max_deviation
   }
-  if (amplitudes.length < 10) return NO_ONSET
-  const baseline_end = Math.floor(amplitudes.length / 4) // >= 2, so the slice is never empty
-  const baseline_amp = median(amplitudes.slice(0, baseline_end))
-  if (baseline_amp === 0) return NO_ONSET
-  let max_score = 0
-  for (let idx = baseline_end; idx < amplitudes.length; idx++) {
-    const ratio = amplitudes[idx] / baseline_amp
-    if (ratio > max_score) max_score = ratio
-    if (ratio > 10) return { onset_index: idx + half_window, score: ratio / 10 }
-  }
-  return { onset_index: -1, score: max_score / 10 }
+  const start = half_window + Math.floor(n_windows / 4)
+  const baseline: number[] = []
+  for (let idx = half_window; idx < start; idx++) baseline.push(amplitude_at(idx))
+  const end = values.length - half_window
+  const { onset_index, score } = detect_growth(amplitude_at, start, end, baseline, 10)
+  return { onset_index, score: score / 10 }
 }
 
-// Method 3: more than max_changes derivative sign changes inside one window
-function detect_sign_change_frequency(values: number[], window_size: number): MethodResult {
+// Method 3: update the sign-change count as each pair enters and leaves the window.
+function detect_sign_change_frequency(
+  derivs: Float64Array,
+  window_size: number,
+): MethodResult {
+  if (derivs.length < window_size * 2 || window_size === 1) return NO_ONSET
   const max_changes = 3
-  const derivs = compute_derivatives(values)
-  if (derivs.length < window_size * 2) return NO_ONSET
   const half_window = Math.floor(window_size / 2)
-  let max_score = 0
-  for (let idx = half_window; idx < derivs.length - half_window; idx++) {
-    let sign_changes = 0
-    for (let jdx = idx - half_window + 1; jdx < idx + half_window + 1; jdx++) {
-      if (derivs[jdx] * derivs[jdx - 1] < 0) sign_changes++
-    }
-    const score = sign_changes / max_changes
-    if (score > max_score) max_score = score
-    if (sign_changes > max_changes) return { onset_index: idx + 1, score }
+  const n_pairs = 2 * half_window
+  // Multiplying the derivatives themselves can underflow to -0 for opposite signs.
+  const changes_at = (idx: number) => Math.sign(derivs[idx]) * Math.sign(derivs[idx - 1]) < 0
+  let changes = 0
+  let peak = 0
+  for (let right = 1; right < derivs.length; right++) {
+    if (changes_at(right)) changes++
+    if (right < n_pairs) continue
+    if (right > n_pairs && changes_at(right - n_pairs)) changes--
+    if (changes > max_changes)
+      return { onset_index: right - half_window + 1, score: changes / max_changes }
+    peak = Math.max(peak, changes)
   }
-  return { onset_index: -1, score: max_score }
+  return { onset_index: -1, score: peak / max_changes }
 }
 
 // Combined weighted detection; onset is the earliest onset an enabled method reported
@@ -221,6 +219,8 @@ export function detect_instability(
   > = {},
 ): InstabilityResult {
   const window_size = config.window_size ?? DEFAULT_WINDOW_SIZE
+  if (!Number.isSafeInteger(window_size) || window_size < 1)
+    throw new RangeError(`window_size must be a positive integer, got ${window_size}`)
   const threshold = config.oscillation_threshold ?? DEFAULT_OSCILLATION_THRESHOLD
   const weights = {
     derivative_variance: config.oscillation_weights?.derivative_variance ?? 1,
@@ -238,10 +238,12 @@ export function detect_instability(
     const method_scores = { derivative_variance: 0, amplitude_growth: 0, sign_changes: 0 }
     return { detected: false, onset_index: -1, onset_x: NaN, combined_score: 0, method_scores }
   }
+  const derivs = new Float64Array(valid_y.length - 1)
+  for (let idx = 0; idx < derivs.length; idx++) derivs[idx] = valid_y[idx + 1] - valid_y[idx]
   const results = {
-    derivative_variance: detect_derivative_variance(valid_y, window_size, threshold),
+    derivative_variance: detect_derivative_variance(derivs, window_size, threshold),
     amplitude_growth: detect_amplitude_growth(valid_y, window_size),
-    sign_changes: detect_sign_change_frequency(valid_y, window_size),
+    sign_changes: detect_sign_change_frequency(derivs, window_size),
   }
   const methods = (
     [`derivative_variance`, `amplitude_growth`, `sign_changes`] as const
@@ -500,23 +502,6 @@ function apply_smoothing(
 
 // === Local outlier removal ===
 
-// Median and MAD of the finite neighbours of center_idx (the center itself excluded)
-function local_median_and_mad(
-  values: readonly number[],
-  center_idx: number,
-  window_half: number,
-): { local_median: number; local_mad: number } {
-  const neighbours: number[] = []
-  const end = Math.min(values.length - 1, center_idx + window_half)
-  for (let idx = Math.max(0, center_idx - window_half); idx <= end; idx++) {
-    if (idx !== center_idx && Number.isFinite(values[idx])) neighbours.push(values[idx])
-  }
-  if (neighbours.length === 0) return { local_median: values[center_idx], local_mad: 0 }
-  const local_median = median(neighbours)
-  const local_mad = median(neighbours.map((val) => Math.abs(val - local_median)))
-  return { local_median, local_mad }
-}
-
 // Sliding-window MAD outlier detection; returns the indices to drop. Statistics use the original
 // values so one removal cannot cascade into false positives. Points within window_half of either
 // end are never flagged: their one-sided window would flag the endpoints of any monotonic trend.
@@ -536,9 +521,21 @@ function remove_local_outliers(
   // Need enough neighbours for meaningful local statistics
   if (len < window_half * 2 + 1) return []
   const removed: number[] = []
+  // Only complete windows are visited. Reuse the finite neighbours as scratch for both
+  // the in-place median and the median absolute deviation, leaving the series untouched.
+  const neighbours: number[] = []
   for (let idx = window_half; idx < len - window_half; idx++) {
     if (!Number.isFinite(y_values[idx])) continue
-    const { local_median, local_mad } = local_median_and_mad(y_values, idx, window_half)
+    let count = 0
+    for (let jdx = idx - window_half; jdx <= idx + window_half; jdx++) {
+      if (jdx !== idx && Number.isFinite(y_values[jdx])) neighbours[count++] = y_values[jdx]
+    }
+    if (!count) continue
+    neighbours.length = count
+    const local_median = quantile_unordered(neighbours, 0.5)
+    for (let pos = 0; pos < neighbours.length; pos++)
+      neighbours[pos] = Math.abs(neighbours[pos] - local_median)
+    const local_mad = quantile_unordered(neighbours, 0.5)
     // A flat neighbourhood has zero tolerance: retain its baseline, remove isolated spikes.
     if (Math.abs(y_values[idx] - local_median) > local_mad * mad_threshold) removed.push(idx)
   }

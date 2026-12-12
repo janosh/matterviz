@@ -152,7 +152,7 @@ describe(`three_compat_alias`, () => {
 // import's value is the whole namespace too). Either one kept all of three in the bundle.
 describe(`threlte_catalogue`, () => {
   const lib_dir = `${import.meta.dirname}/../../src/lib`
-  const plugin = threlte_catalogue([lib_dir])
+  const plugin = threlte_catalogue()
   const resolve_id = plugin.resolveId as (source: string, importer?: string) => string | null
   const t_module = `/repo/node_modules/@threlte/core/dist/components/T/T.js`
 
@@ -173,12 +173,13 @@ describe(`threlte_catalogue`, () => {
     const names = /^export \{ (?<names>.+) \} from 'three'$/
       .exec(code)
       ?.groups?.names.split(`, `)
-    expect(names).toEqual(expect.arrayContaining([`Mesh`, `Group`, `PerspectiveCamera`]))
+    // SphereGeometry is used by MatterViz, EdgesGeometry by @threlte/extras.
+    expect(names).toEqual(expect.arrayContaining([`SphereGeometry`, `EdgesGeometry`, `Mesh`]))
     expect(names).toEqual(names?.toSorted())
     const three = await import(`three/webgpu`)
     expect(names?.filter((name) => !(name in three))).toEqual([])
     // a scan that finds no component would hand threlte an empty catalogue
-    const empty = threlte_catalogue([`${lib_dir}/element`]).load as typeof load
+    const empty = threlte_catalogue(`${lib_dir}/element`).load as typeof load
     expect(() => empty(resolve_id(`three`, t_module) ?? ``)).toThrow(`no <T.Name>`)
   })
 
@@ -232,6 +233,26 @@ describe(`vite_plugin_moyo_wasm_source`, () => {
   })
 })
 
+const build_config = async (config_path: string) => {
+  const { default: config_export } = await import(/* @vite-ignore */ `../../${config_path}`)
+  return typeof config_export === `function`
+    ? config_export({ command: `build`, mode: `production` })
+    : config_export
+}
+
+test.each([
+  `vite.config.ts`,
+  `src/elements/vite.config.ts`,
+  `extensions/anywidget/vite.config.ts`,
+  `extensions/jupyterlab/vite.config.ts`,
+  `extensions/vscode/vite.config.ts`,
+])(`%s limits the production Three.js catalogue`, async (config_path) => {
+  const config = await build_config(config_path)
+  expect(config.plugins).toContainEqual(
+    expect.objectContaining({ name: threlte_catalogue().name, apply: `build` }),
+  )
+})
+
 // Site and VS Code workers are ES modules: the site so lazily imported chunks (h5wasm, ~4.8 MB)
 // stay out of the parse worker every file open loads (iife inlines them), VS Code because its
 // webview workers must be single files and h5wasm is inlined there on purpose
@@ -239,11 +260,7 @@ test.each([
   [`vite.config.ts`, true],
   [`extensions/vscode/vite.config.ts`, false],
 ])(`%s builds ES workers (code splitting: %s)`, async (config_path, splits) => {
-  const { default: config_export } = await import(`../../${config_path}`)
-  const config =
-    typeof config_export === `function`
-      ? await config_export({ command: `build`, mode: `production` })
-      : config_export
+  const config = await build_config(config_path)
   expect(config.worker?.format).toBe(`es`)
   expect(config.worker?.rolldownOptions?.output?.codeSplitting ?? true).toBe(splits)
 })
