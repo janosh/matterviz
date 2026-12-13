@@ -67,7 +67,7 @@ Enable **Show raw** under **Smearing** or pass `show_raw` to compare sharp peaks
   import { phonon_dos } from '#site/phonons/index.ts'
 </script>
 
-<Dos doses={{ 'Sr₄Se₄': phonon_dos['mp-2758-Sr4Se4-pbe'] }} sigma={0.2} show_raw />
+<Dos doses={{ 'Sr₄Se₄': phonon_dos['mp-2758-Sr4Se4-pbe'] }} sigma={0.03} show_raw />
 ```
 
 ## Stacking and Smearing
@@ -87,7 +87,7 @@ Use `stack` for filled areas, `sigma` for Gaussian smearing and `normalize` (`ma
   }
 </script>
 
-<Dos {doses} normalize="max" sigma={0.1} stack />
+<Dos {doses} normalize="max" sigma={0.03} stack />
 ```
 
 ## Thermal Properties

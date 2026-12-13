@@ -394,6 +394,7 @@
           "src/elements/vite.config.ts",
           "src/scripts/capture-screenshots.mjs",
           "src/scripts/fetch-elem-images.mjs",
+          "src/scripts/generate-cif-settings.mjs",
           "src/lib/scene/three-compat.ts",
           "src/routes/(demos)/structure/host-tool/prediction-worker.ts"
         ],

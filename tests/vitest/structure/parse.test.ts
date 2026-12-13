@@ -14,6 +14,7 @@ import {
   parse_cif,
   parse_phonopy_yaml,
   parse_poscar,
+  preview_cif,
   parse_structure_file,
   parse_xyz,
 } from '#lib/structure/parse.ts'
@@ -600,19 +601,22 @@ const element_counts = (result: { sites: { species: { element: string }[] }[] })
   count_elements(result.sites.map(({ species }) => species[0].element))
 
 describe(`CIF Parser`, () => {
-  // Without symmetry operations, keep the supplied coordinates and flag possible missing sites.
   // oxfmt-ignore
   it.each([
-    { name: `quartz (hexagonal)`, cif: quartz_cif, expected_lattice: { a: 4.916, b: 4.916, c: 5.405, alpha: 90, beta: 90, gamma: 120 },
-      expected_sites: [[`Si`, [0.47, 0, 0]], [`O`, [0.41, 0.27, 0.12]], [`O`, [0.41, 0.14, 0.88]]],
-      warning: `Showing only the listed sites. The unit cell may be incomplete because the CIF omits symmetry operations for space group P3121.` },
-    { name: `monoclinic (β ≠ 90°)`, expected_lattice: { beta: 95 }, warning: undefined,
+    { name: `quartz (hexagonal)`, cif: quartz_cif, expected_lattice: { a: 4.9137, b: 4.9137, c: 5.4047, alpha: 90, beta: 90, gamma: 120 },
+      expected_sites: [
+        [`Si`, [0.5303, 0, 1/3]], [`Si`, [0, 0.5303, 2/3]], [`Si`, [0.4697, 0.4697, 0]],
+        [`O`, [0.5867, 0.7328, 0.2145333333333333]], [`O`, [0.2672, 0.8539, 0.5478666666666667]],
+        [`O`, [0.7328, 0.5867, 0.7854666666666666]], [`O`, [0.1461, 0.4133, 0.8812]],
+        [`O`, [0.4133, 0.1461, 0.1188]], [`O`, [0.8539, 0.2672, 0.4521333333333333]],
+      ] },
+    { name: `monoclinic (β ≠ 90°)`, expected_lattice: { beta: 95 },
       cif: `data_monoclinic_test\n${cif_cell(10, 5, 8, [90, 95, 90])}\n${site_loop}\n_atom_site_occupancy\nRu1  Ru  0.000  0.000  0.000  1.000\nP1   P   0.250  0.250  0.250  1.000\nS1   S   0.500  0.500  0.500  1.000`,
       expected_sites: [[`Ru`, [0, 0, 0]], [`P`, [0.25, 0.25, 0.25]], [`S`, [0.5, 0.5, 0.5]]] },
-  ])(`should parse CIF format correctly: $name`, ({ cif, expected_lattice, expected_sites, warning }) => {
+  ])(`should parse CIF format correctly: $name`, ({ cif, expected_lattice, expected_sites }) => {
     const warn_spy = spy_warnings()
     const result = parse_cif(cif)
-    expect(warn_spy.mock.calls).toEqual(warning ? [[warning]] : [])
+    expect(warn_spy).not.toHaveBeenCalled()
     for (const [param, expected_val] of Object.entries(expected_lattice)) {
       expect(result.lattice[param as `a`], param).toBeCloseTo(expected_val, 6)
     }
@@ -621,6 +625,89 @@ describe(`CIF Parser`, () => {
       expected_sites.map(([element, abc]) => [[{ element, occu: 1 }], to_12dp(abc as number[])]),
     )
     expect_sites_reconstruct(result)
+  })
+
+  const no_ops = quartz_cif.replace(/loop_\n_space_group_symop_operation_xyz[^]*?\n\n/, ``)
+  const formula_only = no_ops.replace(/loop_\n_atom_type_symbol[^]*?\n\n/, ``)
+  const no_counts = formula_only.replace(/_cell_formula_units_Z.*\n/, ``)
+  test.each([
+    [`atom counts`, no_ops.replace(/_chemical_formula_sum.*\n/, ``)],
+    [
+      `formula and Z`,
+      formula_only.replaceAll(/_space_group_(?:IT_number|name_Hall).*\n/g, ``),
+    ],
+    [`Hall symbol`, no_ops.replaceAll(/_space_group_(?:IT_number|name_H-M_alt).*\n/g, ``)],
+  ])(`infers the verified quartz cell from %s`, (_desc, cif) => {
+    const inferred = parse_cif(cif)
+    expect(inferred.properties?.cif_symmetry).toMatchObject({
+      mode: `inferred`,
+      settings: [{ hall_number: 441 }],
+    })
+    expect(inferred.sites).toEqual(parse_cif(quartz_cif).sites)
+  })
+
+  // oxfmt-ignore
+  test.each([
+    [`missing or inconsistent cell counts`, no_counts],
+    [`missing or inconsistent cell counts`, no_ops.replace(`O  6`, `O  5`)],
+    [`missing or inconsistent cell counts`, no_ops.replace(`O  6`, `O  6(bad)`)],
+    [`missing or inconsistent cell counts`, `${no_ops}\n_cell_formula_units_Z 2`],
+    [`missing or inconsistent cell counts`, `${no_ops}\nloop_\n_atom_type_symbol\n_atom_type_number_in_cell\nO 5`],
+    [`magnetic symmetry required`, `${no_ops}\n_space_group_magn.name_BNS 'P 31 2 1'`],
+    [`unverified atom sites`, no_ops.replace(/1\s*$/, `?`)],
+    [`unverified atom sites`, no_ops.replace(`_atom_site_occupancy`, `_atom_site_symmetry_multiplicity`)],
+    [`unverified atom sites`, formula_only.replace(`O2 Si`, `O Si`).replace(/_cell_formula_units_Z.*/, `_cell_formula_units_Z 1`).replace(/1\s*$/, `0.5`)],
+    [`incompatible lattice`, no_ops.replace(`120\n`, `90\n`)],
+    [`unknown or conflicting setting`, no_ops.replace(`152\n`, `154\n`)],
+    [`unverified atom sites`, formula_only.replace(`O2 Si`, `O Si2`)],
+  ])(`keeps the two listed quartz sites for %s`, (reason, cif) => {
+    const warn = spy_warnings()
+    const result = parse_cif(cif)
+    expect(element_counts(result)).toEqual({ Si: 1, O: 1 })
+    expect(result.properties?.cif_symmetry?.mode).toBe(`listed`)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(reason))
+  })
+
+  test.each([
+    [`_space_group_symop_operation_xyz 'x,y,z'`, 0],
+    [`loop_\n_symmetry_equiv_pos_as_xyz\n'x,y,z'`, 0],
+    [`loop_\n_space_group_symop_operation_xyz\n'x,y,z'\n?`, 1],
+  ])(`explicit operations take precedence over inference (%s)`, (ops, warnings) => {
+    const warn = spy_warnings()
+    const result = parse_cif(`${no_ops}\n${ops}`)
+    expect(result.sites).toHaveLength(2)
+    expect(result.properties?.cif_symmetry).toBeUndefined()
+    expect(warn).toHaveBeenCalledTimes(warnings)
+  })
+
+  test(`monoclinic short names must agree with the Hall centering`, () => {
+    const warn = spy_warnings()
+    const cif = `data_cell\n${cell5}\n_space_group_name_H-M_alt 'C 2'\n_space_group_name_Hall 'A 2y'\n_chemical_formula_sum Fe4\n_cell_formula_units_Z 1\n${site_loop}\nFe1 Fe 0.1 0.2 0.3`
+    expect(parse_cif(cif).sites).toHaveLength(1)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining(`conflicting setting`),
+    )
+    expect(parse_cif(cif.replace(`C 2`, `A 2`)).sites).toHaveLength(4)
+  })
+
+  test(`only previews declared settings when origin choice is ambiguous`, () => {
+    const warn = spy_warnings()
+    const cif = `data_cell\n${cell5}\n_space_group_IT_number 48\n_chemical_formula_sum Fe8\n_cell_formula_units_Z 1\n${site_loop}\nFe1 Fe 0.1 0.2 0.3`
+    const listed = parse_cif(cif)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`ambiguous setting`))
+    expect(
+      listed.properties?.cif_symmetry?.settings.map(({ hall_number }) => hall_number),
+    ).toEqual([228, 229])
+    for (const [hall, height] of [
+      [228, 0.3],
+      [229, 0.7],
+    ]) {
+      const { sites } = preview_cif(cif, hall)
+      expect(sites).toHaveLength(8)
+      expect(sites[1].abc).toEqual([0.9, 0.8, height])
+    }
+    expect(() => preview_cif(cif, 441)).toThrow(`No matching CIF setting`)
+    expect(listed.sites).toHaveLength(1)
   })
 
   // the missing-symops warning is only for a cell left incomplete: a trailing comment is not
@@ -678,6 +765,15 @@ describe(`CIF Parser`, () => {
         ...atom_sites,
       ].join(`\n`)
     }
+
+    test(`never supplements a rejected operation with centering`, () => {
+      const warn = spy_warnings()
+      const cif = make_cif(`F m -3 m`, { atom_types: [`Fe 4`] }).replace(`'x, y, z'`, `?`)
+      expect(parse_cif(cif).sites).toHaveLength(1)
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining(`invalid symmetry operation`),
+      )
+    })
 
     // round + sort coords so float error (e.g. R's 1/3) and order don't matter
     const sorted_coords = (sites: { abc: number[] }[]): number[][] =>

@@ -6,6 +6,7 @@ import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import type { IsosurfaceSettings } from '#lib/isosurface/types.ts'
 import type { CameraProjection } from '#lib/settings.ts'
 import type { StructureSettings } from './settings.ts'
+import type { CifSymmetry } from './parsers/cif-symmetry.ts'
 import type { Pbc } from './pbc.ts'
 import { numeric_sites } from './site.ts'
 import { SHORTCUTS } from '#lib/shortcuts.ts'
@@ -174,7 +175,10 @@ export type StructureBond = {
   cell_shift?: Vec3
 }
 
-type StructureProperties = Record<string, unknown> & { bonds?: StructureBond[] }
+type StructureProperties = Record<string, unknown> & {
+  bonds?: StructureBond[]
+  cif_symmetry?: CifSymmetry
+}
 
 // Chemistry/topology bond data shared by rendering, analysis, and editing consumers.
 export type BondPair = {

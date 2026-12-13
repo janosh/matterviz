@@ -16,6 +16,13 @@ import {
 } from '#lib/structure/format-detect.ts'
 import { is_aims_content, is_qe_content, parse_aims, parse_qe } from './parsers/dft-inputs.ts'
 import { parse_lammps_data, parse_lammps_dump } from '#lib/structure/parsers/lammps.ts'
+import {
+  cell_count,
+  cif_space_group,
+  operation_count,
+  setting_ops,
+  type CifSymmetry,
+} from './parsers/cif-symmetry.ts'
 import { is_mmcif_content, parse_mmcif } from '#lib/structure/parsers/mmcif.ts'
 import { parse_mol } from '#lib/structure/parsers/mol.ts'
 import { mol2_has_lattice, parse_mol2 } from '#lib/structure/parsers/mol2.ts'
@@ -26,13 +33,12 @@ import {
   cart_to_frac_with_fallback,
   cell_params_to_matrix,
   cif_lines,
+  cif_scalar,
   complete_lattice_matrix,
   count_elements,
   element_from_candidates,
-  is_cif_blank_or_comment,
   is_cif_data_header,
   is_cif_loop_header,
-  is_cif_unset,
   iter_cif_loops,
   leading_letters,
   make_lattice,
@@ -181,38 +187,6 @@ const CENTERING_VECTORS: Record<string, Vec3[]> = {
   P: [], I: [[0.5, 0.5, 0.5]], A: [[0, 0.5, 0.5]], B: [[0.5, 0, 0.5]], C: [[0.5, 0.5, 0]],
   F: [[0, 0.5, 0.5], [0.5, 0, 0.5], [0.5, 0.5, 0]],
   R: [[2 / 3, 1 / 3, 1 / 3], [1 / 3, 2 / 3, 2 / 3]],
-}
-// The space group a CIF block declares: its H-M symbol (quotes and spaces dropped, so
-// `'P 31 2 1'` is `P3121`) and IT number, each null when absent or unset
-const cif_space_group = (
-  lines: readonly string[],
-): { symbol: string | null; number: number | null } => {
-  let symbol: string | null = null
-  let number: number | null = null
-  for (const [line_idx, line] of lines.entries()) {
-    const { tag, value: inline_value } =
-      /^_(?<tag>symmetry_space_group_name_h-m|space_group_name_h-m(?:_alt)?|symmetry_int_tables_number|space_group_it_number)(?:\s+(?<value>.+)|\s*$)/i.exec(
-        line.trim(),
-      )?.groups ?? {}
-    // a bare tag takes its value from the next non-comment line, unless that line opens
-    // another data name, loop or block (then the value is missing)
-    let value = inline_value ?? ``
-    if (tag && inline_value === undefined) {
-      const next = lines
-        .slice(line_idx + 1)
-        .map((candidate) => candidate.trim())
-        .find((candidate) => !is_cif_blank_or_comment(candidate))
-      const opens_item =
-        !next || next.startsWith(`_`) || is_cif_loop_header(next) || is_cif_data_header(next)
-      value = opens_item ? `` : next
-    }
-    // a trailing `# comment` is not part of the value (`'P 1' # triclinic` is P1)
-    const text = value.replace(/(?:^|\s)#.*$/, ``).replaceAll(/['"\s]/g, ``)
-    if (!tag || is_cif_unset(text) || !text) continue
-    if (/number/i.test(tag)) number ??= parse_cif_uncertain_number(text)
-    else symbol ??= text
-  }
-  return { symbol, number }
 }
 
 interface PhonopyCell {
@@ -431,7 +405,12 @@ const parse_symmetry_ops = (operations: string[]): ParsedSymOp[] =>
     // magnetic ops end in a time-reversal flag (`x,y,z,-1`) that only flips moments
     const time_reversal =
       parts.length === 4 && /^[+-]?1$/.test(parts[3]) ? Number(parts.pop()) : 1
-    if (parts.length !== 3) return []
+    if (parts.length !== 3 || parts.some((part) => !part)) {
+      parse_warn(
+        `CIF: invalid symmetry operation '${operation}'. The unit cell may be incomplete.`,
+      )
+      return []
+    }
     const [x_expr, y_expr, z_expr] = parts.map((expr) => parse_symmetry_expression(expr))
     if (!x_expr || !y_expr || !z_expr) return []
     return [
@@ -482,6 +461,7 @@ const CIF_ATOM_SITE_FIELDS = [
   [`_atom_site_label`, `label`], [`_atom_site_type_symbol`, `symbol`],
   [`_atom_site_fract_x`, `x`], [`_atom_site_fract_y`, `y`], [`_atom_site_fract_z`, `z`],
   [`_atom_site_cartn_x`, `cart_x`], [`_atom_site_cartn_y`, `cart_y`], [`_atom_site_cartn_z`, `cart_z`],
+  [`_atom_site_symmetry_multiplicity`, `multiplicity`], [`_atom_site_site_symmetry_multiplicity`, `multiplicity`],
   [`_atom_site_occupancy`, `occupancy`], [`_atom_site_disorder_group`, `disorder`],
   [`_atom_site_disorder_assembly`, `assembly`], [`_atom_site_u_iso_or_equiv`, `u_iso`],
   [`_atom_site_b_iso_or_equiv`, `b_iso`],
@@ -519,7 +499,8 @@ type CifAtom = {
   element: ElementSymbol
   ambiguity?: string // how an ambiguous all-caps label was read (see cif_row_element)
   coords: Vec3
-  occupancy: number
+  occupancy: number | null
+  multiplicity?: number | null
   type_symbol?: string // the raw _atom_site_type_symbol, keys the _atom_type oxidation loop
   oxidation_state?: number // from a charged type symbol (`Fe2+`) or the _atom_type loop
   moment?: Vec3 // lattice-basis magnetic moment
@@ -667,8 +648,8 @@ const parse_cif_atom_data = (
     `CIF atom coordinates`,
   )
 
-  // Explicit 0 is kept; missing / `.` / `?` (null) default to fully occupied.
-  const occupancy = number_at(indices.occupancy) ?? 1
+  // Display unknown occupancy as full, but only certify a missing column or an explicit 1.
+  const occupancy = indices.occupancy === undefined ? 1 : number_at(indices.occupancy)
   const u_iso =
     number_at(indices.u_iso) ?? (number_at(indices.b_iso) ?? NaN) / (8 * Math.PI ** 2)
 
@@ -684,7 +665,19 @@ const parse_cif_atom_data = (
   )
   const id = raw_label === `` ? undefined : raw_label
   const oxidation_state = cif_type_symbol_oxidation(type_symbol)
-  return { id, element, ambiguity, coords, occupancy, type_symbol, oxidation_state, u_iso }
+  const multiplicity =
+    indices.multiplicity === undefined ? undefined : number_at(indices.multiplicity)
+  return {
+    id,
+    element,
+    ambiguity,
+    coords,
+    occupancy,
+    multiplicity,
+    type_symbol,
+    oxidation_state,
+    u_iso,
+  }
 }
 
 // A centering translation applied on top of every symmetry op; time_reversal -1 marks an
@@ -694,7 +687,7 @@ type CifCentering = { shift: Vec3; time_reversal: number }
 // The symop column tag (old `_symmetry_` and current `_space_group_` spellings; parse_cif
 // rewrites dotted CIF2 names first) plus the magnetic-CIF op and (anti-)translation centering
 const CIF_SYMOP_TAG_RE =
-  /_symmetry_equiv_pos_as_xyz|_space_group_symop_(?:(?:magn_)?operation|magn_centering)_xyz/i
+  /^\s*_(?:symmetry_equiv_pos_as_xyz|space_group_symop_(?:(?:magn_)?operation|magn_centering)_xyz)(?:\s|$)/i
 
 // The symmetry ops in one row of a symop loop. An unquoted op may be split across tokens
 // (`1 x, y, z`), so tokens beyond the column count are joined back into the op column, unless
@@ -909,14 +902,13 @@ export const cif_blocks = (content: string): CifBlock[] =>
 
 export type CifSelection = { blocks: CifBlock[]; index: number }
 
-function first_cif_structure<Structure>(
+function first_cif_structure<Structure extends AnyStructure>(
   content: string,
   parse: (block: string) => Structure,
   on_blocks?: (selection: CifSelection) => void,
 ): Structure {
   const all = split_cif_blocks(content)
-  if (all.length === 1) return parse(all[0].content)
-  const blocks = all.filter(has_atom_loop)
+  const blocks = all.length === 1 ? all : all.filter(has_atom_loop)
   for (const [index, block] of blocks.entries()) {
     let structure: Structure
     try {
@@ -926,7 +918,9 @@ function first_cif_structure<Structure>(
       parse_warn(`CIF: skipped data_${block.name}: ${to_error(error).message}`)
       continue
     }
-    if (blocks.length > 1) on_blocks?.({ blocks, index })
+    const symmetry = structure.properties?.cif_symmetry
+    if (blocks.length > 1 || (symmetry?.mode === `listed` && symmetry.settings.length))
+      on_blocks?.({ blocks, index })
     return structure
   }
   throw new Error(`No valid atom site loop found in CIF file`)
@@ -935,7 +929,11 @@ function first_cif_structure<Structure>(
 export const parse_cif = (content: string): Crystal =>
   first_cif_structure(content, parse_cif_block)
 
-const parse_cif_block = (content: string): Crystal => {
+// An opt-in trial is a separate structure, never a change to the original file or bound value.
+export const preview_cif = (block: string, hall_number: number): Crystal =>
+  parse_cif_block(block, hall_number)
+
+const parse_cif_block = (content: string, preview?: number): Crystal => {
   if (!content.trim()) throw new Error(`CIF file is empty`)
 
   const lines = cif_lines(content)
@@ -975,13 +973,14 @@ const parse_cif_block = (content: string): Crystal => {
           `CIF: skipped ${plural(skipped.length, `atom-site row`)}: ${skipped[0]}${more}`,
         )
       }
-      if (atoms.length > 0) return { coord_cols, atoms }
+      if (atoms.length > 0)
+        return { coord_cols, atoms, complete: atoms.length === atom_rows.length }
       failure = `No valid atoms found in CIF file`
     }
     throw new Error(failure)
   }
 
-  const { coord_cols, atoms } = find_atom_loop()
+  const { coord_cols, atoms, complete } = find_atom_loop()
 
   // CIF imposes no ordering on data items: a symop loop may follow the atom-site loop
   const loops = index_cif_loops(lines)
@@ -991,8 +990,16 @@ const parse_cif_block = (content: string): Crystal => {
     const symop_col = headers.findIndex((header) => CIF_SYMOP_TAG_RE.test(header))
     if (symop_col === -1) continue
     const ops = /centering/i.test(headers[symop_col]) ? centering_ops : symmetry_ops
-    for (const line of read()) {
-      ops.push(...cif_symops_of(line, headers.length, symop_col))
+    const rows = read()
+    if (!rows.length) ops.push(`?`)
+    for (const line of rows) ops.push(...cif_symops_of(line, headers.length, symop_col))
+  }
+  // CIF also permits a single operation as a scalar. A loop tag has no scalar value.
+  if (!symmetry_ops.length || !centering_ops.length) {
+    for (const [idx, line] of lines.entries()) {
+      if (!CIF_SYMOP_TAG_RE.test(line)) continue
+      const ops = /magn_centering/i.test(line) ? centering_ops : symmetry_ops
+      if (!ops.length) ops.push(...cif_symops_of(cif_scalar(lines, idx), 1, 0))
     }
   }
 
@@ -1020,49 +1027,88 @@ const parse_cif_block = (content: string): Crystal => {
   const atom_type_counts: Record<string, number> = {}
   const atom_type_oxidation = new Map<string, number>()
   let counts_read = false
+  let invalid_counts = false
   for (const { lower: hdrs, read } of loops) {
     const sym_idx = hdrs.findIndex((hdr) => hdr.endsWith(`_atom_type_symbol`))
     if (sym_idx === -1) continue
     const ox_idx = hdrs.findIndex((hdr) => hdr.endsWith(`_atom_type_oxidation_number`))
-    const num_idx: number = counts_read
-      ? -1
-      : hdrs.findIndex((hdr) => hdr.endsWith(`_atom_type_number_in_cell`))
+    const num_idx = hdrs.indexOf(`_atom_type_number_in_cell`)
+    const repeated = counts_read && num_idx !== -1
     counts_read ||= num_idx !== -1
+    invalid_counts ||= repeated
     for (const line of read()) {
       const toks = split_cif_tokens(line)
       const ox =
         ox_idx === -1 || !toks[ox_idx] ? null : parse_cif_uncertain_number(toks[ox_idx])
       if (toks[sym_idx] && ox !== null) atom_type_oxidation.set(toks[sym_idx], ox)
-      if (num_idx === -1 || toks.length <= Math.max(sym_idx, num_idx)) continue
+      if (num_idx === -1 || repeated) continue
+      if (toks.length !== hdrs.length) invalid_counts = true
+      if (toks.length <= Math.max(sym_idx, num_idx)) continue
       // Rows that normalize to the same element (Fe2+ and Fe3+) sum; the count drops a
       // standard uncertainty (`8(0)`) like any CIF number and a non-element row is skipped
       const sym = cif_type_symbol_element(toks[sym_idx])
       const num = parse_cif_uncertain_number(toks[num_idx])
+      if (!sym || !num || cell_count(toks[num_idx]) !== num || !Number.isSafeInteger(num))
+        invalid_counts = true
       if (sym && num !== null) {
         atom_type_counts[sym] = (atom_type_counts[sym] ?? 0) + Math.trunc(num)
       }
     }
   }
-  const expected = Object.entries(atom_type_counts)
-  const observed: Record<string, number> = expected.length
-    ? count_elements(atoms.map(({ element }) => element))
-    : {}
+  const explicit = symmetry_ops.length > 0 || centering_ops.length > 0
+  const { symbol, group, settings, counts, magnetic, bad_formula } = cif_space_group(
+    lines,
+    !explicit,
+  )
+  const expected = Object.entries(counts_read ? atom_type_counts : (counts ?? {}))
+  const expected_total = expected.reduce((sum, [, count]) => sum + count, 0)
+  const matches = (actual: Record<string, number>) =>
+    Object.keys(actual).length === expected.length &&
+    expected.every(([element, count]) => actual[element] === count)
+  const observed = expected.length ? count_elements(atoms.map(({ element }) => element)) : {}
+  const verified_counts =
+    expected.length > 0 && !invalid_counts && !bad_formula && (!counts || matches(counts))
+  const reliable =
+    verified_counts &&
+    complete &&
+    !ambiguous_labels.size &&
+    atoms.every(({ occupancy }) => occupancy === 1)
   const already_enumerated =
+    explicit &&
     expected.length > 0 &&
     expected.every(([element, count]) => (observed[element] ?? 0) >= count)
 
+  // Ordinary Hall operations cannot supply magnetic time reversal. Bound trial work even
+  // when a large, already-expanded structure declares a high-symmetry space group.
+  const choices = magnetic
+    ? []
+    : settings.filter(
+        ({ hall_number }) => atoms.length * operation_count(hall_number) <= 1_000_000,
+      )
+  const infer =
+    settings.length === 1 && choices.length && reliable && expected_total > atoms.length
+  if (preview !== undefined && !choices.some(({ hall_number }) => hall_number === preview)) {
+    throw new Error(`No matching CIF setting for Hall ${preview}`)
+  }
+  const trial = preview ?? (infer ? choices[0].hall_number : undefined)
+  const operations = trial ? setting_ops(trial) : symmetry_ops
+
   // apply_symmetry_ops always emits the untransformed position, so an identity op (`x,y,z`)
   // only re-emits same-row duplicates: dropping it halves the index lookups of a P1 file
-  const ops_to_use = parse_symmetry_ops(already_enumerated ? [] : symmetry_ops).filter(
-    ({ coefficients, translations }) =>
-      translations.some((shift) => shift !== 0) ||
-      coefficients.some((row, dim) => row.some((coef, col) => coef !== (dim === col ? 1 : 0))),
-  )
+  const parsed_ops = parse_symmetry_ops(operations)
+  const ops_to_use = already_enumerated
+    ? []
+    : parsed_ops.filter(
+        ({ coefficients, translations }) =>
+          translations.some((shift) => shift !== 0) ||
+          coefficients.some((row, dim) =>
+            row.some((coef, col) => coef !== (dim === col ? 1 : 0)),
+          ),
+      )
 
-  const { symbol: sg_symbol, number: sg_number } = cif_space_group(lines)
   // Candidate centering translations of the space-group symbol (R only in the hexagonal
   // setting), applied below only if they reconcile _atom_type_number_in_cell
-  const centering_letter = sg_symbol?.[0]?.toUpperCase()
+  const centering_letter = symbol?.[0]?.toUpperCase()
   const is_hexagonal_setting =
     Math.abs(alpha - 90) <= 1 && Math.abs(beta - 90) <= 1 && Math.abs(gamma - 120) <= 1
   const centering =
@@ -1150,12 +1196,10 @@ const parse_cif_block = (content: string): Crystal => {
   // (disorder: Bi 0.5 / Zr 0.5, Fe2+ / Fe3+), same species summing up to full occupancy. Sites
   // keep the row's _atom_site_label, else are named `${element}${site_idx + 1}`.
   // n_overlaps counts same-element merges capped at full occupancy (warned once, below)
-  const build_sites = (
-    extra_centering: CifCentering[],
-  ): { sites: Site[]; n_overlaps: number } => {
+  const build_sites = (extra_centering: CifCentering[], ops = ops_to_use) => {
     const shifts = extra_centering.map(({ shift }) => shift)
     const sites: Site[] = []
-    const n_images = (ops_to_use.length + 1) * (extra_centering.length + 1)
+    const n_images = (ops.length + 1) * (extra_centering.length + 1)
     const site_index = create_frac_site_index(
       lattice_matrix,
       CIF_SITE_TOLERANCE,
@@ -1165,8 +1209,10 @@ const parse_cif_block = (content: string): Crystal => {
     // holds the current row exactly when this equals its index (no Set per site needed)
     const last_row_at_site: number[] = []
     let n_overlaps = 0
+    let wrong_multiplicity = false
     for (const [row_idx, atom] of atoms.entries()) {
-      const { element, occupancy, oxidation_state, id } = atom
+      const { element, oxidation_state, id } = atom
+      const occupancy = atom.occupancy ?? 1
       const coords = wrap_to_unit_cell(
         coord_cols.coords_type === `fract` ? atom.coords : cart_to_frac(atom.coords),
       )
@@ -1177,7 +1223,7 @@ const parse_cif_block = (content: string): Crystal => {
           : { element, occu: occupancy, oxidation_state }
       // the row's first site keeps its label, later images get a unique `_k` suffix
       let n_row_sites = 0
-      const images = apply_symmetry_ops(coords, ops_to_use, shifts)
+      const images = apply_symmetry_ops(coords, ops, shifts)
       for (const [image_idx, abc] of images.entries()) {
         const site_idx = site_index.find(abc)
         if (site_idx === undefined) {
@@ -1212,17 +1258,70 @@ const parse_cif_block = (content: string): Crystal => {
           n_overlaps++
         }
       }
+      if (atom.multiplicity !== undefined && atom.multiplicity !== n_row_sites)
+        wrong_multiplicity = true
     }
-    return { sites, n_overlaps }
+    return { sites, n_overlaps, wrong_multiplicity }
   }
 
-  // Expand with the listed ops first. If the space group is centered and that falls short of
-  // _atom_type_number_in_cell, retry with centering and adopt it only if it reconciles
-  // exactly, so atom lists already embedding centering (COD 7008984) are not doubled.
-  let { sites, n_overlaps } = build_sites(magn_centering)
-  const expected_total = expected.reduce((sum, [, count]) => sum + count, 0)
-  let centering_fills_cell = false
-  if (centering.length > 0 && expected_total > sites.length) {
+  // An inferred trial never changes the input rows. A failed trial rebuilds just the listed sites.
+  let result = build_sites(magn_centering)
+  let cif_symmetry: CifSymmetry | undefined
+  const listed_full =
+    reliable &&
+    matches(observed) &&
+    result.sites.length === atoms.length &&
+    !result.wrong_multiplicity
+  if (group && (trial || !listed_full)) {
+    // All fractional rotations must preserve the cell metric G = AᵀA. Allow 0.01% of
+    // each pair's length product for rounded cell constants (about 0.006° at 90°).
+    const metric = math.dot(lattice_matrix, lattice_columns)
+    const fits_cell =
+      trial &&
+      image_ops.every(({ to_cart }) =>
+        math
+          .dot(math.transpose_3x3(to_cart), to_cart)
+          .every((row, axis) =>
+            row.every(
+              (value, col) =>
+                Math.abs(value - metric[axis][col]) <=
+                1e-4 * axis_lengths[axis] * axis_lengths[col],
+            ),
+          ),
+      )
+    const valid =
+      fits_cell &&
+      !result.n_overlaps &&
+      !result.wrong_multiplicity &&
+      result.sites.every(({ species }) => species.length === 1) &&
+      matches(count_elements(result.sites.map(({ species }) => species[0].element)))
+    if (preview !== undefined || valid) {
+      cif_symmetry = {
+        mode: preview !== undefined ? `preview` : `inferred`,
+        settings: choices.filter(({ hall_number }) => hall_number === trial),
+      }
+    } else {
+      if (trial) result = build_sites([], [])
+      cif_symmetry = { mode: `listed`, settings: choices }
+      let reason = `unverified atom sites`
+      if (magnetic) reason = `magnetic symmetry required`
+      else if (!settings.length) reason = `unknown or conflicting setting`
+      else if (!choices.length) reason = `too many symmetry images`
+      else if (settings.length > 1) reason = `ambiguous setting`
+      else if (!verified_counts) reason = `missing or inconsistent cell counts`
+      else if (trial && !fits_cell) reason = `incompatible lattice`
+      parse_warn(
+        `Showing only the listed sites. The CIF omits symmetry operations for ${group} (${reason}). The unit cell may be incomplete.`,
+      )
+    }
+  } else if (
+    explicit &&
+    parsed_ops.length === operations.length &&
+    centering.length &&
+    expected_total > result.sites.length
+  ) {
+    // Only supplement intact explicit operations when the centered counts reconcile exactly,
+    // so atom lists already embedding centering (COD 7008984) are never doubled.
     // The letter's translations add to explicit mcif centerings (with all their sums)
     const centered = build_sites([
       ...magn_centering,
@@ -1236,28 +1335,20 @@ const parse_cif_block = (content: string): Crystal => {
     const elements = centered.sites.flatMap((site) => [
       ...new Set(site.species.map((spec) => spec.element)),
     ])
-    const counts = count_elements(elements)
-    const reconciles =
-      elements.length === expected_total &&
-      expected.every(([element, count]) => counts[element] === count)
-    if (reconciles) ({ sites, n_overlaps } = centered)
-    centering_fills_cell = reconciles
+    if (matches(count_elements(elements))) result = centered
   }
-  // A symbol alone doesn't establish the origin. Without operations or verified cell
-  // counts the listed sites may already be complete, so flag the uncertainty.
-  const lists_cell = symmetry_ops.length > 0 || already_enumerated || centering_fills_cell
-  if (!lists_cell && (!/^P1$/i.test(sg_symbol ?? `P1`) || (sg_number ?? 1) > 1)) {
-    parse_warn(
-      `Showing only the listed sites. The unit cell may be incomplete because the CIF omits symmetry operations for space group ${sg_symbol ?? sg_number}.`,
-    )
-  }
+  const { sites, n_overlaps } = result
   if (n_overlaps > 0) {
     parse_warn(
       `CIF: ${n_overlaps} same-element rows overlap past full occupancy after symmetry expansion; kept the first row's species (a repeated species at its larger occupancy) and dropped the rest instead of summing`,
     )
   }
 
-  return { sites, lattice: make_lattice(lattice_matrix) }
+  return {
+    sites,
+    lattice: make_lattice(lattice_matrix),
+    ...(cif_symmetry && { properties: { cif_symmetry } }),
+  }
 }
 
 // The first available cell wins, most detailed first

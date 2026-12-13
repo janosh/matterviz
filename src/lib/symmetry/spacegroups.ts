@@ -83,7 +83,7 @@ const digit_joints = (symbol: string): string[] =>
     const joint = groups?.joint ?? ``
     return joint.includes(`_`) ? `_` : joint && ` `
   })
-const joints_agree = (input: string, symbol: string): boolean => {
+export const hm_joints_agree = (input: string, symbol: string): boolean => {
   const table_joints = digit_joints(symbol)
   return digit_joints(input).every(
     (joint, idx) => !joint || (joint === `_`) === (table_joints[idx] === `_`),
@@ -101,7 +101,7 @@ export function normalize_spacegroup(spacegroup: number | string): number | null
   // a Map, not a plain object: `constructor`, `toString`, `__proto__` and friends would be
   // inherited from Object.prototype and come back as a function where a number is promised
   const symbol = COMPACT_TO_SYMBOL.get(compact_symbol(spacegroup))
-  if (symbol !== undefined && joints_agree(spacegroup, symbol)) {
+  if (symbol !== undefined && hm_joints_agree(spacegroup, symbol)) {
     return SPACEGROUP_SYMBOL_TO_NUM[symbol]
   }
   // numeric strings like `225`, `62.0` (a float column's) or `146:R`, but not `62.5`

@@ -888,13 +888,31 @@
       get_scale_type_name(axes[key].scale_type) === `log`
     return new Set(([`y`, `y2`] as const).filter(is_log))
   })
-  const line_series = $derived(
-    filtered_series.filter(
-      (srs) =>
-        has_marker(srs, `line`) &&
-        line_reaches_view(srs, { ...frame.ranges.current, x2: x2_shown }, log_y_axes),
-    ),
-  )
+  const line_series = $derived.by(() => {
+    const ranges = { ...frame.ranges.current, x2: x2_shown }
+    return filtered_series.filter(
+      (srs) => has_marker(srs, `line`) && line_reaches_view(srs, ranges, log_y_axes),
+    )
+  })
+  // Share one native SVG clip per stroke radius so peaks at axis limits survive export.
+  // Keep stroke styles off the pan loop so moving the view never rescans a line's colors.
+  const line_strokes = $derived.by(() => {
+    const radii = new Set<number>()
+    const lines = []
+    for (const srs of materialized_series) {
+      if (!has_marker(srs, `line`)) continue
+      const series_idx = srs.orig_series_idx
+      const override = series_idx === active_series_idx ? styles.line : undefined
+      const line_width = override?.width ?? srs.line_style?.width ?? 2
+      let widest = line_width
+      for (const layer of srs.line_underlays ?? [])
+        widest = Math.max(widest, layer.line_style?.width ?? 1)
+      const radius = Math.ceil(widest / 2)
+      radii.add(radius)
+      lines[series_idx] = { override, line_width, radius }
+    }
+    return { lines, radii }
+  })
   const marker_series = $derived(
     filtered_series.flatMap((series_data, series_pos) =>
       has_marker(series_data, `points`) ? [{ series_data, series_pos }] : [],
@@ -2086,6 +2104,17 @@
   {/each}
 {/snippet}
 
+{#snippet padded_clip(suffix: string, reach: number)}
+  <clipPath id="{clip_path_id}-{suffix}">
+    <rect
+      x={pad.l - reach}
+      y={pad.t - reach}
+      width={frame.chart_width + 2 * reach}
+      height={frame.chart_height + 2 * reach}
+    />
+  </clipPath>
+{/snippet}
+
 <CartesianFrame
   empty={!series_in.some((srs) => srs?.x.length) &&
     !fill_regions.length &&
@@ -2208,16 +2237,20 @@
       {/each}
     {/if}
 
-    {#if show_lines}
+    {#if show_lines && line_series.length}
+      {#each line_strokes.radii as radius (radius)}
+        {@render padded_clip(`line-${radius}`, radius)}
+      {/each}
       {#each line_series as series_data (series_data._id)}
         {@const series_idx = series_data.orig_series_idx}
+        {@const authored = assigned_series[series_idx]}
+        {@const { override, line_width, radius } = line_strokes.lines[series_idx]}
         {@const transform = line_transform(series_data)}
         {@const series_default_color = plot_color(series_idx)}
-        {@const authored = assigned_series[series_idx]}
-        {@const override = series_idx === active_series_idx ? styles.line : undefined}
         <g
           data-series-id={series_data._id}
-          clip-path="url(#{clip_path_id})"
+          clip-path="url(#{clip_path_id}-line-{radius})"
+          stroke-linejoin="round"
           opacity={is_legend_dimmed(series_idx) ? 0.25 : 1}
         >
           <!-- the guard spares a series without underlays an each block to reconcile -->
@@ -2244,7 +2277,7 @@
             line_color={override?.color ??
               authored.line_style?.color ??
               line_fallback_color(authored, series_idx, color_scale_fn)}
-            line_width={override?.width ?? authored.line_style?.width ?? 2}
+            {line_width}
             line_dash={override?.dash ?? authored.line_style?.dash}
             stroke-opacity={override?.opacity}
             curve={series_data.line_style?.curve}
@@ -2274,14 +2307,7 @@
       {@const [over_x, over_y] = canvas_layer.overscan}
       <!-- at rest, an overscanned canvas shows the plot area and its edge markers' reach -->
       {#if over_x || over_y}
-        <clipPath id="{clip_path_id}-overscan">
-          <rect
-            x={pad.l - edge_px}
-            y={pad.t - edge_px}
-            width={width - pad.l - pad.r + 2 * edge_px}
-            height={height - pad.t - pad.b + 2 * edge_px}
-          />
-        </clipPath>
+        {@render padded_clip(`overscan`, edge_px)}
       {/if}
       <g
         clip-path={marker_shift

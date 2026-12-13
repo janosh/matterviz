@@ -53,6 +53,7 @@ import {
   roving_tabindexes,
   set_input,
   svg_query,
+  svg_rect,
   translate_of,
   trigger_resize_observer,
   type PinStep,
@@ -2153,12 +2154,13 @@ describe(`ScatterPlot`, () => {
                 {
                   x: [0, 1, 2],
                   y: [100, 100, 100],
-                  line_style: { color: `blue`, width: 1 },
+                  line_style: { color: `blue`, width: 2.5 },
                 },
               ],
             },
           ],
           x_axis: { range: [0, 2] },
+          padding: { t: 17, r: 29, b: 47, l: 83 },
           hover_config: { mode: `x`, threshold_px: 5 },
           tooltip: false,
           point_tween: { duration: 0 },
@@ -2169,7 +2171,9 @@ describe(`ScatterPlot`, () => {
         state,
       ),
     )
-    const lines = plot.querySelectorAll(`g[data-series-id="trend"] path[fill="none"]`)
+    const group = query(plot, `g[data-series-id="trend"]`)
+    expect(group.getAttribute(`stroke-linejoin`)).toBe(`round`)
+    const lines = group.querySelectorAll(`path[fill="none"]`)
     expect(lines).toHaveLength(2)
     expect(plot.querySelector(`.y-axis`)?.textContent).toContain(`100`)
     expect(plot.querySelectorAll(`.legend .legend-item`)).toHaveLength(1)
@@ -2185,24 +2189,33 @@ describe(`ScatterPlot`, () => {
     expect(line_width_input.value).toBe(`3`)
     expect(state.styles).toEqual({})
     // An explicit override equal to the shipped default must still offer Reset.
-    for (const width of [`5`, `2`]) {
+    // Both strokes must fit at the exact plot limits, even when the underlay is wider.
+    for (const [width, clip] of [
+      [`5`, { x: 80, y: 14, width: 294, height: 242 }],
+      [`2`, { x: 81, y: 15, width: 292, height: 240 }],
+    ] as const) {
       set_input(line_width_input, width)
       await tick()
-      expect([...lines].map((line) => line.getAttribute(`stroke-width`))).toEqual([`1`, width])
+      expect([...lines].map((line) => line.getAttribute(`stroke-width`))).toEqual([
+        `2.5`,
+        width,
+      ])
+      const ref = group.getAttribute(`clip-path`)?.slice(4, -1)
+      expect(svg_rect(query(plot, `${ref} rect`))).toEqual(clip)
       expect(state.styles).toEqual({ line: { width: Number(width) } })
       expect(plot.querySelector(`[aria-label="Clear line style overrides"]`)).not.toBeNull()
     }
     // Clearing the override restores the authored width in the plot and controls.
     doc_query(`[aria-label="Clear line style overrides"]`, HTMLButtonElement).click()
     await tick()
-    expect([...lines].map((line) => line.getAttribute(`stroke-width`))).toEqual([`1`, `3`])
+    expect([...lines].map((line) => line.getAttribute(`stroke-width`))).toEqual([`2.5`, `3`])
     expect(line_width_input.value).toBe(`3`)
     expect(state.styles).toEqual({})
     expect(plot.querySelector(`[aria-label="Clear line style overrides"]`)).toBeNull()
     state.show_controls = false
     state.styles = { line: { width: 4, color: `green`, dash: `4 2`, opacity: 0.5 } }
     await tick()
-    expect([...lines].map((line) => line.getAttribute(`stroke-width`))).toEqual([`1`, `4`])
+    expect([...lines].map((line) => line.getAttribute(`stroke-width`))).toEqual([`2.5`, `4`])
     for (const line of [lines[1], doc_query(`.legend-item line`, SVGElement)]) {
       expect(line.getAttribute(`stroke`)).toBe(`green`)
       expect(line.getAttribute(`stroke-dasharray`)).toBe(`4 2`)

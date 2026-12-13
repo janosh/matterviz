@@ -221,6 +221,7 @@ export default defineConfig({
       `src/site/structures/*.json`,
       `src/site/molecules/*.json`,
       `src/site/phase-diagrams/binary/data/*.json`,
+      `src/lib/structure/parsers/cif-settings.json`,
       `src/lib/xrd/atomic_scattering_params.json`,
       `tests/vitest/fixtures/xrd/*.json`,
     ],

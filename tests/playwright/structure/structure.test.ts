@@ -730,6 +730,10 @@ test(`CIF warnings clear the filename and toolbar after a block switch`, async (
   const blocks = [`TiO2`, `quartz-alpha`].map((name) =>
     readFileSync(`src/site/structures/${name}.cif`, `utf8`),
   )
+  // Omit the operations and contradict the formula to exercise the unverified preview.
+  blocks[1] = blocks[1]
+    .replace(/loop_\n_space_group_symop_operation_xyz[^]*?\n\n/, ``)
+    .replace(`O  6`, `O  5`)
   await drop_file(page, viewer, blocks.join(`\n`), `demo-phases.cif`)
   await viewer.getByRole(`combobox`, { name: `CIF block` }).selectOption(`1`)
   const warning = viewer.locator(`.parse-warnings`)
@@ -748,7 +752,17 @@ test(`CIF warnings clear the filename and toolbar after a block switch`, async (
       Math.max(controls.y + controls.height, label.y + label.height),
     )
   }
+  const preview = viewer.getByRole(`button`, { name: `Preview expansion` })
+  await preview.click()
+  const dialog = page.getByRole(`dialog`, { name: `Unverified expansion` })
+  await expect(dialog).toContainText(`2 listed sites → 9 preview sites`)
+  await expect(dialog.locator(`canvas`).first()).toBeVisible()
+  const close = dialog.getByRole(`button`, { name: `Close` })
+  await expect(dispatch_cancelable_keydown(close, { key: `i` })).resolves.toBe(true)
+  await close.click()
+  await expect(dialog).toBeHidden()
   await warning.getByRole(`button`, { name: `Dismiss message` }).click()
+  await expect(preview).toBeHidden()
   await expect(warning).toHaveCount(0)
 })
 

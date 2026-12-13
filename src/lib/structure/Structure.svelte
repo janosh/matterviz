@@ -959,6 +959,14 @@
   let parse_warning_msg = $derived(
     warned_structure === structure ? parse_warnings_notice(parse_warnings) : undefined,
   )
+  const cif_symmetry = $derived(structure?.properties?.cif_symmetry)
+  let inference_msg = $derived(
+    warned_structure === structure &&
+      cif_symmetry?.mode === `inferred` &&
+      cif_symmetry.settings?.[0]
+      ? `Inferred symmetry from ${cif_symmetry.settings[0].label}. Expanded sites match the declared cell counts.`
+      : undefined,
+  )
   let last_symmetry_structure: AnyStructure | null = null
   // Sticky once set (by a press or focus, or the effect below latching any other need), so the
   // analysis outlives the pane or cell switch that asked for it. Not on hover: content scrolling
@@ -1556,6 +1564,25 @@
           dismissible
           class="parse-warnings"
         />
+        {#if parse_warning_msg && picker && picker.structure === structure && cif_symmetry?.mode === `listed` && cif_symmetry.settings.length}
+          {#key picker}
+            {#await import('./CifPreview.svelte') then { default: CifPreview }}
+              <CifPreview
+                block={picker.blocks[picker.index].content}
+                settings={cif_symmetry.settings}
+                listed={site_count(structure)}
+              />
+            {/await}
+          {/key}
+        {/if}
+        {#if inference_msg}
+          <StatusMessage
+            bind:message={inference_msg}
+            type="info"
+            dismissible
+            style="background: var(--page-bg, Canvas); color: var(--text-color, CanvasText)"
+          />
+        {/if}
         {#if scene_shown && symmetry_wanted && symmetry_error}
           <StatusMessage
             bind:message={symmetry_error}
@@ -1621,7 +1648,7 @@
               on_fullscreen_change?.({ structure, fullscreen: value })}
             style="--viewer-buttons-gap: var(--struct-buttons-gap, 4pt); --viewer-buttons-btn-padding: var(--struct-buttons-btn-padding, 1px 2px); --viewer-buttons-align: var(--struct-buttons-align, stretch); --viewer-buttons-hover-bg: transparent; --viewer-buttons-hover-color: light-dark(#000, #fff)"
           >
-            {#if picker && picker.structure === structure && controls_config.visible(`cif-block`)}
+            {#if picker && picker.blocks.length > 1 && picker.structure === structure && controls_config.visible(`cif-block`)}
               <select
                 aria-label="CIF block"
                 title="CIF block"
