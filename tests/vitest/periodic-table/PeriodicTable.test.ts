@@ -715,7 +715,11 @@ describe(`PeriodicTable`, () => {
     [`no f-block data`, { heatmap_values: { Fe: 1 } }, [`#ccc`, `#ccc`], `0.8`],
     [
       `custom missing color and style`,
-      { heatmap_values: { Fe: 1 }, missing: { color: `#123456`, style: `opacity: 0.4` } },
+      {
+        heatmap_values: { Fe: 1 },
+        tile_props: { style: `cursor: help` },
+        missing: { color: `#123456`, style: `opacity: 0.4` },
+      },
       [`#123456`, `#123456`],
       `0.4`,
     ],
@@ -752,7 +756,11 @@ describe(`PeriodicTable`, () => {
     `missing decorations apply only to missing tiles: %s`,
     (_desc, heatmap, [t0_missing, t1_missing]) => {
       const missing = { label: `N/A`, style: `opacity: 0.3; outline: 1px solid red;` }
-      mount_table({ heatmap_values: heatmap as never, missing })
+      mount_table({
+        heatmap_values: heatmap as never,
+        tile_props: { style: `cursor: help` },
+        missing,
+      })
       const tiles = all_tiles()
       ;[t0_missing, t1_missing].forEach((is_missing, idx) => {
         expect(tiles[idx].textContent?.includes(`N/A`)).toBe(is_missing)
@@ -1330,6 +1338,16 @@ describe(`PeriodicTable`, () => {
       expect(colorbar.style.width).toBe(`70%`)
       expect(colorbar.querySelector(`.label`)?.textContent).toBe(`Test Property`)
       expect(colorbar.querySelectorAll(`.tick-label.tick-secondary`)).toHaveLength(3)
+    })
+
+    test(`extending the color bar also scales the tiles to the rounded bounds`, () => {
+      mount_table({
+        heatmap_values: [1, 15000, 27946],
+        color_scale: { scheme: red_scale },
+        color_bar: { extend_range: true },
+      })
+      expect(tile_bg_reds(3)).toEqual([0, 128, 238])
+      expect(doc_query(`.colorbar .tick-label:last-child`).textContent?.trim()).toBe(`30k`)
     })
 
     test(`log tile colors use true log mapping matching the powers-of-10 ColorBar`, () => {

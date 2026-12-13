@@ -20,6 +20,7 @@
 
 ### Performance and fixes
 
+- Periodic-table tiles use the same rounded linear range as the color bar when `color_bar.extend_range` is enabled on an automatic scale. Set `--elem-small-value-display: block` to keep values visible on tiles up to 36 px wide. Missing-value styles now apply even when `tile_props.style` omits its final semicolon.
 - Large scatter plots build their hover index faster and count all colored grids toward the 240 MB bin limit. Trajectory plots keep gaps in the data while summaries use only finite samples. [janosh/matterviz#540](https://github.com/janosh/matterviz/pull/540)
 - Gibbs plots handle large grids and reset the cursor temperature when the grid changes. Cooling paths terminate even at zero tolerance, and coordination analysis groups coincident split sites across spatial bucket boundaries. [janosh/matterviz#540](https://github.com/janosh/matterviz/pull/540)
 - Stream remote trajectories, reuse frame reads between MSD and velocity autocorrelation plots, and keep vector arrows on one scale across frames. [janosh/matterviz#524](https://github.com/janosh/matterviz/pull/524) · [janosh/matterviz#526](https://github.com/janosh/matterviz/pull/526) · [janosh/matterviz#537](https://github.com/janosh/matterviz/pull/537)
