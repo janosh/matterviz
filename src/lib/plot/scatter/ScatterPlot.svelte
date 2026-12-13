@@ -2,7 +2,6 @@
   lang="ts"
   generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
 >
-  import { value_key } from 'svelte-widgets/utils'
   import { is_finite_number } from '#lib/utils.ts'
   import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
@@ -1774,8 +1773,6 @@
     ...LABEL_PLACEMENT_DEFAULTS,
     ...label_placement_config,
   })
-  // Fresh identity per update, so the warm start below compares by value
-  const label_config_key = $derived(value_key(actual_label_config))
 
   // Skip the label solver without auto-placed labels (scans assigned_series, off the frame loop)
   const is_auto_placed = (label: LabelStyle | null | undefined) =>
@@ -1789,8 +1786,15 @@
 
   // Solver-placed labels carry their offset from the marker; an auto-placed label the solver
   // dropped (max_neighbors budget) renders nothing
-  const resolve_point_label = (point: InternalPoint<Metadata>, cx: number, cy: number) => {
-    const placed = label_positions[`${point.series_idx}-${point.point_idx}`]
+  // Positions key on series ids: by index, a reorder (e.g. raising a selection to paint last)
+  // handed each point another's label until the next solve, tweening labels away and back
+  const resolve_point_label = (
+    point: InternalPoint<Metadata>,
+    series_id: string | number,
+    cx: number,
+    cy: number,
+  ) => {
+    const placed = label_positions[`${series_id}-${point.point_idx}`]
     const label = point.point_label ?? {}
     const style =
       label.auto_placement && actual_label_config.max_neighbors && !placed ? {} : label
@@ -1804,18 +1808,13 @@
     return resolve_font_spec(frame.svg_element).font_size
   })
 
-  // Last solve's label offsets, warm-starting each pan/zoom frame (plain: tracking would loop)
+  // Last solve's label offsets warm-start the frames of a pan/zoom gesture (plain: tracking
+  // would loop). All other solves, including the one as a gesture ends, start cold, so labels
+  // at rest never depend on how the plot got there (mount settling, resizes, restyles)
   const label_offsets: LabelWarmStart = new Map()
-  let previous_label_series: typeof assigned_series | undefined
-  let previous_label_config: string | undefined
 
   $effect(() => {
-    const label_series = assigned_series
-    if (label_series !== previous_label_series || label_config_key !== previous_label_config) {
-      label_offsets.clear()
-      previous_label_series = label_series
-      previous_label_config = label_config_key
-    }
+    if (!pan_zoom.is_panning) label_offsets.clear()
     if (!width || !height || !has_auto_placed_labels) {
       label_positions = no_label_positions
       label_offsets.clear()
@@ -2370,7 +2369,7 @@
                 cursor: points_interactive ? `pointer` : undefined,
               }}
               hover={point.point_hover ?? {}}
-              label={resolve_point_label(point, center_x, center_y)}
+              label={resolve_point_label(point, series_data._id, center_x, center_y)}
               {offset}
               point_tween={effective_point_tween}
               hit_padding={points_interactive ? point_hit_padding : 0}

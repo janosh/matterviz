@@ -2937,6 +2937,38 @@ describe(`ScatterPlot`, () => {
     expect(label_xy(plot)).not.toEqual(initial_offset)
   })
 
+  // warm-starting a resize from the old size's layout made labels path-dependent, so a host
+  // re-deriving its series (e.g. restyling a clicked point) moved them all
+  test(`labels after a resize match a fresh solve`, async () => {
+    const coords = [0.3, 0.32, 0.34, 0.36, 0.5, 0.52]
+    const props = $state({
+      series: [
+        {
+          x: coords,
+          y: coords,
+          point_label: coords.map((_coord, idx) => ({
+            text: `Label ${idx}`,
+            auto_placement: true,
+          })),
+        },
+      ],
+      ...unit_plot,
+    })
+    const plot = await mount_sized_scatter_plot(props)
+    const layout = () =>
+      [...plot.querySelectorAll(`text.label-text`)].map(
+        (text) => `${text.getAttribute(`x`)},${text.getAttribute(`y`)}`,
+      )
+    const initial = layout()
+    await resize_element(plot, 250, 200)
+    trigger_resize_observer(plot)
+    await vi.waitFor(() => expect(layout()).not.toEqual(initial))
+    const resized = layout()
+    props.series = [...props.series]
+    await tick()
+    expect(layout()).toEqual(resized)
+  })
+
   // with no gap, an auto label box's nearest point to its marker's centre lies on its edge
   const label_gap = (plot: HTMLElement, text: string, font_size: string) => {
     const [offset_x, offset_y] = label_xy(plot)
