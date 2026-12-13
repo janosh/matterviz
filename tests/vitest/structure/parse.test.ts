@@ -46,6 +46,7 @@ import mof_issue_127 from '#site/structures/mof-issue-127.cif?raw'
 import na_cl_cubic from '#site/structures/NaCl-cubic.poscar?raw'
 import ru_p_complex_cif from '#site/structures/P24Ru4H252C296S24N16.cif?raw'
 import pf_sd_1601634_cif from '#site/structures/PF-sd-1601634.cif?raw'
+import quartz_cif from '#site/structures/quartz-alpha.cif?raw'
 import extended_xyz_quartz from '#site/structures/quartz.extxyz?raw'
 import scientific_notation_poscar from '#site/structures/scientific-notation.poscar?raw'
 import selective_dynamics from '#site/structures/selective-dynamics.poscar?raw'
@@ -599,35 +600,12 @@ const element_counts = (result: { sites: { species: { element: string }[] }[] })
   count_elements(result.sites.map(({ species }) => species[0].element))
 
 describe(`CIF Parser`, () => {
-  const QUARTZ_CIF = `data_quartz_alpha
-_chemical_name_mineral                 'Quartz'
-_chemical_formula_sum                  'Si O2'
-_cell_length_a                         4.916
-_cell_length_b                         4.916
-_cell_length_c                         5.405
-_cell_angle_alpha                      90
-_cell_angle_beta                       90
-_cell_angle_gamma                      120
-_space_group_name_H-M_alt              'P 31 2 1'
-_space_group_IT_number                 152
-
-loop_
-_atom_site_label
-_atom_site_type_symbol
-_atom_site_fract_x
-_atom_site_fract_y
-_atom_site_fract_z
-_atom_site_occupancy
-Si1  Si  0.470  0.000  0.000  1.000
-O1   O   0.410  0.270  0.120  1.000
-O2   O   0.410  0.140  0.880  1.000`
-
-  // quartz has no symop loop, so only the asymmetric unit is drawn, which must not pass silently
+  // Without symmetry operations, keep the supplied coordinates and flag possible missing sites.
   // oxfmt-ignore
   it.each([
-    { name: `quartz (hexagonal)`, cif: QUARTZ_CIF, expected_lattice: { a: 4.916, b: 4.916, c: 5.405, alpha: 90, beta: 90, gamma: 120 },
+    { name: `quartz (hexagonal)`, cif: quartz_cif, expected_lattice: { a: 4.916, b: 4.916, c: 5.405, alpha: 90, beta: 90, gamma: 120 },
       expected_sites: [[`Si`, [0.47, 0, 0]], [`O`, [0.41, 0.27, 0.12]], [`O`, [0.41, 0.14, 0.88]]],
-      warning: `CIF declares space group P3121 but lists no symmetry operations; showing only the listed sites, not the full cell` },
+      warning: `Showing only the listed sites. The unit cell may be incomplete because the CIF omits symmetry operations for space group P3121.` },
     { name: `monoclinic (β ≠ 90°)`, expected_lattice: { beta: 95 }, warning: undefined,
       cif: `data_monoclinic_test\n${cif_cell(10, 5, 8, [90, 95, 90])}\n${site_loop}\n_atom_site_occupancy\nRu1  Ru  0.000  0.000  0.000  1.000\nP1   P   0.250  0.250  0.250  1.000\nS1   S   0.500  0.500  0.500  1.000`,
       expected_sites: [[`Ru`, [0, 0, 0]], [`P`, [0.25, 0.25, 0.25]], [`S`, [0.5, 0.5, 0.5]]] },

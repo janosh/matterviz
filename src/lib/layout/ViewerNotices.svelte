@@ -2,8 +2,7 @@
   import type { Snippet } from 'svelte'
 
   // Top-center column for a viewer's warnings and non-fatal errors (StatusMessage children):
-  // floats over a still-usable view, above plot legends and below the corner controls its side
-  // inset clears, stacks instead of overlapping, and passes clicks through between cards.
+  // stacks over a still-usable view and passes clicks through between cards.
   // Needs a positioned ancestor. Errors that replace the view use ViewerError instead.
   let { children }: { children: Snippet } = $props()
 </script>
@@ -29,6 +28,9 @@
     /* descendant, not child: each card sits in StatusMessage's display: contents live region */
     :global(.status-message) {
       pointer-events: auto;
+      &:global(.warning) {
+        color: var(--text-color, CanvasText);
+      }
       /* StatusMessage's 10% tint over transparent lets dense content (sunburst arcs, atoms)
       show through the text; floating cards mix the tint into an opaque page background */
       &:is(:global(.error, .success, .warning)) {

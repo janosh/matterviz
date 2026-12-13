@@ -1243,12 +1243,12 @@ const parse_cif_block = (content: string): Crystal => {
     if (reconciles) ({ sites, n_overlaps } = centered)
     centering_fills_cell = reconciles
   }
-  // Ops are not generated from the space-group symbol (pymatgen does): warn when a non-P1
-  // group lists no symops and neither its rows nor centering fill the cell
+  // A symbol alone doesn't establish the origin. Without operations or verified cell
+  // counts the listed sites may already be complete, so flag the uncertainty.
   const lists_cell = symmetry_ops.length > 0 || already_enumerated || centering_fills_cell
   if (!lists_cell && (!/^P1$/i.test(sg_symbol ?? `P1`) || (sg_number ?? 1) > 1)) {
     parse_warn(
-      `CIF declares space group ${sg_symbol ?? sg_number} but lists no symmetry operations; showing only the listed sites, not the full cell`,
+      `Showing only the listed sites. The unit cell may be incomplete because the CIF omits symmetry operations for space group ${sg_symbol ?? sg_number}.`,
     )
   }
   if (n_overlaps > 0) {

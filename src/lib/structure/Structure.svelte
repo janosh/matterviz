@@ -2057,16 +2057,27 @@
     border-radius: var(--scene-border-radius);
     background: var(--scene-bg);
     color: var(--text-color);
-    /* one cell the viewport stage fills, shared by every child (a host tool's too, whose
-       wrapper has no box): that makes it the containing block of the overlays (controls,
-       legend, notices, toasts, zoom hint, a caller's children), which then count from the
-       content box like the stage and stay on it when the caller's style pads the root.
-       Unplaced, they would count from the padding box */
+    /* The stage and overlays span the content box, even with padding. The toolbar sizes
+       the top row so notices clear it without shrinking the scene or jumping on hover. */
     display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: auto minmax(0, 1fr) / 1fr auto;
     > :global(*),
     > .host-tool > :global(*) {
-      grid-area: 1 / 1 / 2 / 2;
+      grid-area: 1 / 1 / -1 / -1;
+    }
+    > :global(section.control-buttons) {
+      grid-area: 1 / 2;
+      position: relative;
+      place-self: start end;
+      inset: auto;
+      margin: var(--viewer-buttons-top, var(--ctrl-btn-top, 1ex))
+        var(--viewer-buttons-right, var(--ctrl-btn-right, 1ex)) 0 0;
+      flex-wrap: wrap;
+      justify-content: end;
+    }
+    > :global(.viewer-notices) {
+      grid-row: 2;
+      max-width: min(calc(100% - 1em), 36em);
     }
     &.dragover {
       outline: var(--struct-dragover-border, var(--dragover-border));

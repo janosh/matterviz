@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import type { Buffer } from 'node:buffer'
+import { readFileSync } from 'node:fs'
 import { parse_color } from 'svelte-widgets/attachments'
 import { gzipSync } from 'node:zlib'
 import {
@@ -720,6 +721,35 @@ test.describe(`Structure Component Tests`, () => {
       expect(screenshots.perspective.equals(screenshots.orthographic)).toBe(false)
     },
   )
+})
+
+test(`CIF warnings clear the filename and toolbar after a block switch`, async ({ page }) => {
+  await page.goto(`/structure`, { waitUntil: `domcontentloaded` })
+  const viewer = page.locator(`.structure`).first()
+  await viewer.locator(`canvas`).first().waitFor({ state: `attached` })
+  const blocks = [`TiO2`, `quartz-alpha`].map((name) =>
+    readFileSync(`src/site/structures/${name}.cif`, `utf8`),
+  )
+  await drop_file(page, viewer, blocks.join(`\n`), `demo-phases.cif`)
+  await viewer.getByRole(`combobox`, { name: `CIF block` }).selectOption(`1`)
+  const warning = viewer.locator(`.parse-warnings`)
+  await expect(warning).toContainText(`P3121`)
+  for (const width of [800, 330]) {
+    await viewer.evaluate((node, size) => (node.style.width = `${size}px`), width)
+    // Hover waits for the toolbar to settle as the view layout button disappears.
+    const toolbar = viewer.locator(`:scope > .control-buttons`)
+    await viewer.hover()
+    await toolbar.hover()
+    const [label, controls, notice] = await Promise.all(
+      [viewer.locator(`.demo-overlay-label`), toolbar, warning].map((el) => require_bbox(el)),
+    )
+    expect(label.x + label.width).toBeLessThanOrEqual(controls.x)
+    expect(notice.y).toBeGreaterThanOrEqual(
+      Math.max(controls.y + controls.height, label.y + label.height),
+    )
+  }
+  await warning.getByRole(`button`, { name: `Dismiss message` }).click()
+  await expect(warning).toHaveCount(0)
 })
 
 test.describe(`File Drop Functionality Tests`, { tag: `@webgl` }, () => {
