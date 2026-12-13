@@ -61,9 +61,14 @@ const grid: BandGridData = {
   n_spins: 1,
   periodic: true,
 }
+const axis = { key: `pressure`, label: `Pressure`, unit: `GPa` }
+const series_of = (values: number[], id = `fcc`) => ({
+  id,
+  frames: values.map((value) => ({ value })),
+})
 const sweep_of = (values: number[], extra: Partial<Sweep> = {}): Sweep => ({
-  axis: { key: `pressure`, label: `Pressure`, unit: `GPa` },
-  series: [{ id: `fcc`, frames: values.map((value) => ({ value })) }],
+  axis,
+  series: [series_of(values)],
   ...extra,
 })
 
@@ -73,29 +78,17 @@ describe(`validate_sweep`, () => {
   })
   const with_descriptors = (...descriptors: DescriptorSpec[]): Sweep =>
     sweep_of([0], { descriptors })
-  const duplicate_ids: Sweep = {
-    ...sweep_of([0]),
-    series: [
-      { id: `a`, frames: [{ value: 0 }] },
-      { id: `a`, frames: [{ value: 1 }] },
-    ],
-  }
-  const shared_frame = { value: 0 }
-  const shared_frames: Sweep = {
-    ...sweep_of([0]),
-    series: [
-      { id: `a`, frames: [shared_frame] },
-      { id: `b`, frames: [shared_frame] },
-    ],
-  }
+  const with_series = (...series: Sweep[`series`]): Sweep => ({ axis, series })
+  const first = series_of([0], `a`)
+  const shared_frames = with_series(first, { id: `b`, frames: [...first.frames] })
   // oxfmt-ignore
   test.each<[string, Sweep, string]>([
-    [`no series`, { ...sweep_of([0]), series: [] }, `at least one series`],
-    [`an empty series`, { ...sweep_of([0]), series: [{ id: `a`, frames: [] }] }, `has no frames`],
+    [`no series`, with_series(), `at least one series`],
+    [`an empty series`, with_series(series_of([], `a`)), `has no frames`],
     [`descending values`, sweep_of([50, 0]), `strictly ascending: frame 1 has 0 after 50`],
     [`repeated values`, sweep_of([50, 50]), `strictly ascending`],
     [`a non-finite value`, sweep_of([0, Number.NaN]), `frame 1 has a non-finite value NaN`],
-    [`duplicate series ids`, duplicate_ids, `series id "a" is not unique`],
+    [`duplicate series ids`, with_series(first, series_of([1], `a`)), `series id "a" is not unique`],
     [`a frame shared by two series`, shared_frames, `series "b" frame 0 reuses the frame object of series "a" frame 0`],
     [`duplicate descriptor keys`, with_descriptors({ key: `tc`, label: `Tc` }, { key: `tc`, label: `T_c` }), `descriptor key "tc" is not unique`],
     [`an element share without element`, with_descriptors({ key: `h`, label: `H`, compute: `fermi_dos_share` }), `element goes with (and only with) fermi_dos_share`],
@@ -195,11 +188,8 @@ describe(`computed descriptors`, () => {
       normals: new Float32Array(),
     }
     const fermi_data = {
-      isosurfaces: [
-        { ...sheet, band_index: 4, spin: null },
-        { ...sheet, band_index: 4, spin: null }, // a second piece of the same sheet
-        { ...sheet, band_index: 5, spin: null },
-      ],
+      // Band 4 contributes two pieces of the same sheet.
+      isosurfaces: [4, 4, 5].map((band_index) => ({ ...sheet, band_index, spin: null })),
       k_lattice: IDENTITY_MATRIX3,
       fermi_energy: 0,
       energy_unit: `eV` as const,
@@ -256,7 +246,6 @@ describe(`computed descriptors`, () => {
 })
 
 test(`format_axis_value prefers the frame's label`, () => {
-  const axis = { key: `pressure`, label: `Pressure`, unit: `GPa` }
   expect(format_axis_value(axis, { value: 150 })).toBe(`150 GPa`)
   expect(format_axis_value({ ...axis, unit: undefined }, { value: 3 })).toBe(`3`)
   const label = `150 GPa (151.3 relaxed)`
@@ -273,8 +262,7 @@ test.each([
   [90, 2, 30],
   [500, 2, 380],
 ])(`nearest_frame at %d is frame %d, %d off`, (value, idx, distance) => {
-  const series = { id: `fcc`, frames: [0, 50, 120].map((at) => ({ value: at })) }
-  expect(nearest_frame(series, value)).toEqual({ idx, distance })
+  expect(nearest_frame(series_of([0, 50, 120]), value)).toEqual({ idx, distance })
 })
 
 // the median of the series' consecutive gaps, 0 without any
@@ -285,8 +273,7 @@ test.each([
   [[100, 110], 10],
   [[7], 0],
 ])(`series_spacing of frames at %j is %d`, (values, spacing) => {
-  const frames = values.map((value) => ({ value }))
-  expect(series_spacing({ id: `fcc`, frames })).toBe(spacing)
+  expect(series_spacing(series_of(values))).toBe(spacing)
 })
 
 // a descriptor's lines: itself, then its overlays in their order; the first without a key
@@ -325,7 +312,7 @@ describe(`normalize_sweep`, () => {
   })
   test(`parses JSON frames like single files and keeps scalars, status and descriptors`, () => {
     const sweep = normalize_sweep({
-      axis: { key: `pressure`, label: `Pressure`, unit: `GPa` },
+      axis,
       series: [
         {
           id: `fcc`,

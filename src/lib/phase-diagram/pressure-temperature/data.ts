@@ -2,9 +2,9 @@
 
 import { is_plain_object } from 'svelte-widgets/utils'
 import { plot_color } from '#lib/colors/index.ts'
-import { array_extent, type Vec2 } from '#lib/math.ts'
+import { array_extent, is_finite_vec2, type Vec2 } from '#lib/math.ts'
 import { JSON_KINDS } from '#lib/utils.ts'
-import type { TempUnit } from '../types.ts'
+import { TEMP_UNITS } from '../types.ts'
 import { named_phase_color, same_phases } from '../utils.ts'
 import type {
   PressureUnit,
@@ -25,7 +25,6 @@ export const PRESSURE_UNITS: Readonly<Record<PressureUnit, number>> = Object.fre
   kbar: 1e8,
   atm: 101_325,
 })
-export const TEMP_UNITS: readonly TempUnit[] = [`K`, `°C`, `°F`]
 
 export const convert_pressure = (
   value: number,
@@ -51,19 +50,17 @@ export function pt_phase_colors(phases: readonly PtPhase[]): Map<string, string>
   )
 }
 
-const is_vec2 = (value: unknown): value is Vec2 =>
-  Array.isArray(value) && value.length === 2 && value.every(Number.isFinite)
 export const is_sigma = (value: number) => Number.isFinite(value) && value >= 0
 // [min, max] of finite numbers with min < max
 export const is_range = (value: unknown): value is Vec2 =>
-  is_vec2(value) && value[0] < value[1]
+  is_finite_vec2(value) && value[0] < value[1]
 
 const SPECIAL_POINT_TYPES: readonly PtSpecialPointType[] = [`triple`, `critical`, `custom`]
 
 // Python's None arrives as null: drop null-valued object keys (recursively, not array
 // entries) so null means "not set" everywhere, like an omitted key
 const drop_nulls = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(drop_nulls)
+  if (Array.isArray(value)) return Array.from(value, drop_nulls) // visit sparse slots too
   if (!is_plain_object(value)) return value
   return Object.fromEntries(
     Object.entries(value).flatMap(([key, entry]) =>
@@ -182,7 +179,7 @@ function detail_errors(data: PtPhaseDiagramData): string[] {
       errors.push(`${owner} needs at least 2 points`)
       continue
     }
-    const bad_idx = points.findIndex((point) => !is_vec2(point))
+    const bad_idx = points.findIndex((point) => !is_finite_vec2(point))
     if (bad_idx !== -1) {
       errors.push(`${owner} point ${bad_idx} is not a finite [P, T] pair`)
     }
@@ -204,10 +201,10 @@ function detail_errors(data: PtPhaseDiagramData): string[] {
     check_phase(region.phase, owner)
     if (!Array.isArray(region.vertices) || region.vertices.length < 3) {
       errors.push(`${owner} needs at least 3 vertices`)
-    } else if (!region.vertices.every(is_vec2)) {
+    } else if (!region.vertices.every(is_finite_vec2)) {
       errors.push(`${owner} has a non-finite vertex`)
     }
-    if (region.label_position !== undefined && !is_vec2(region.label_position)) {
+    if (region.label_position !== undefined && !is_finite_vec2(region.label_position)) {
       errors.push(`${owner} label_position is not a finite [P, T] pair`)
     }
   })
@@ -219,7 +216,8 @@ function detail_errors(data: PtPhaseDiagramData): string[] {
         `${owner} has unknown type '${point.type}' (${SPECIAL_POINT_TYPES.join(`, `)})`,
       )
     }
-    if (!is_vec2(point.position)) errors.push(`${owner} position is not a finite [P, T] pair`)
+    if (!is_finite_vec2(point.position))
+      errors.push(`${owner} position is not a finite [P, T] pair`)
     if (point.type === `critical` && critical_boundaries(point, boundaries).length !== 1) {
       errors.push(`${owner} phases must be the two phases of exactly one boundary`)
     }

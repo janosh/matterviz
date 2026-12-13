@@ -1,6 +1,7 @@
 import { clamp } from 'svelte-widgets/utils'
 import { zero_if_negligible } from '#lib/labels.ts'
-import { partition_point, type Point2D, type Vec2 } from '#lib/math.ts'
+import type { Point2D, Vec2 } from '#lib/math.ts'
+import { column_direction, x_window } from '#lib/plot/scatter/x-order.ts'
 import {
   axis_transform,
   range_bounds,
@@ -39,30 +40,7 @@ export interface DenseInternalPoint<Metadata = Record<string, unknown>> {
 
 // Cache once per dataset. Unordered/non-finite x values use the ordinary range scan.
 export const series_x_order = (series: readonly DensePointSeries<unknown>[]): (-1 | 0 | 1)[] =>
-  series.map(({ x: coord_x }) => {
-    if (!coord_x.length) return 0
-    let previous = coord_x[0]
-    if (!Number.isFinite(previous)) return 0
-    let ascending = true
-    let descending = true
-    for (let idx = 1; idx < coord_x.length; idx++) {
-      const value = coord_x[idx]
-      if (!Number.isFinite(value)) return 0
-      ascending &&= value >= previous
-      descending &&= value <= previous
-      previous = value
-      if (!ascending && !descending) return 0
-    }
-    return ascending ? 1 : -1
-  })
-
-const x_window = (values: NumericArray, min: number, max: number, order: -1 | 0 | 1): Vec2 =>
-  order === 0 || Number.isNaN(min) || Number.isNaN(max)
-    ? [0, values.length]
-    : [
-        partition_point(values, (value) => (order > 0 ? value < min : value > max)),
-        partition_point(values, (value) => (order > 0 ? value <= max : value >= min)),
-      ]
+  series.map(({ x: values }) => column_direction(values, false))
 
 interface DensityBinResult {
   counts: Uint32Array

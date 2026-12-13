@@ -3,9 +3,9 @@ import type { ShowControlsProp } from '#lib/controls.ts'
 import type { ColumnPrefs, Column } from '#lib/table/index.ts'
 import HeatmapTable from '#lib/table/HeatmapTable.svelte'
 import type { Component, ComponentProps } from 'svelte'
-import { createRawSnippet, flushSync, mount, tick } from 'svelte'
+import { createRawSnippet, flushSync, tick } from 'svelte'
 import { assert, describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vite-plus/test'
-import { bind_props, doc_query, fire } from '../setup.ts'
+import { bind_props, doc_query, fire, mount_in_test } from '../setup.ts'
 
 // vp lint sees .svelte imports as nongeneric; specialize only row-dependent props for mount.
 type TableProps<Row extends object = RowData> = Omit<
@@ -19,8 +19,8 @@ type TableProps<Row extends object = RowData> = Omit<
   on_row_click?: (event: MouseEvent | KeyboardEvent, row: Row) => void
   on_row_double_click?: (event: MouseEvent, row: Row) => void
 }
-const mount_table = (props: TableProps): ReturnType<typeof mount> =>
-  mount(HeatmapTable as Component<TableProps>, { target: document.body, props })
+const mount_table = (props: TableProps) =>
+  mount_in_test(HeatmapTable as Component<TableProps>, props)
 
 const plain_columns = (...labels: string[]): Column[] =>
   labels.map((label) => ({ id: label, label }))
@@ -32,14 +32,18 @@ const texts = (selector: string): (string | undefined)[] =>
   [...document.querySelectorAll(selector)].map((elem) =>
     elem.textContent?.replaceAll(/\s+/g, ` `).trim(),
   )
-// Trimmed text of every cell in the given column.
-const col_values = (col_name: string): (string | undefined)[] =>
-  [...document.querySelectorAll(`td[data-col="${col_name}"]`)].map((cell) =>
-    cell.textContent?.trim(),
-  )
+const column_cells = (label: string) => document.querySelectorAll(`td[data-col="${label}"]`)
+const col_values = (label: string) =>
+  Array.from(column_cells(label), (cell) => cell.textContent?.trim())
+const column_styles = (label: string) =>
+  Array.from(column_cells(label), (cell) => cell.getAttribute(`style`) ?? ``)
+const has_fill = (style: string) => style.includes(`--cell-bg:`)
 
 const cell_at = (row_idx: number, col_idx: number): HTMLTableCellElement =>
   doc_query(`td[data-row-idx="${row_idx}"][data-col-idx="${col_idx}"]`, HTMLTableCellElement)
+
+const fill = (row_idx: number, col_idx: number) =>
+  cell_at(row_idx, col_idx).style.getPropertyValue(`--cell-bg`)
 
 // Call before mounting, so the debounce wait below costs no wall clock
 const fake_search_timers = () => {
@@ -75,9 +79,10 @@ describe(`HeatmapTable`, () => {
       { id: `value`, key: `score`, label: `Score`, cell },
     ]
     const data: Measurement[] = [{ id: 1, score: 42 }]
-    mount(HeatmapTable as Component<TableProps<Measurement>>, {
-      target: document.body,
-      props: { data, columns, row_key: `id` },
+    mount_in_test(HeatmapTable as Component<TableProps<Measurement>>, {
+      data,
+      columns,
+      row_key: `id`,
     })
     await tick()
     expect(col_values(`Score`)).toEqual([`42`])
@@ -109,6 +114,7 @@ describe(`HeatmapTable`, () => {
     element.click()
     await tick()
   }
+  const open_controls = () => click(doc_query(`.control-pane-toggle`, HTMLButtonElement))
   const open_export_menu = () => click(doc_query(`button.export-toggle`))
 
   it.each([false, true])(
@@ -237,18 +243,11 @@ describe(`HeatmapTable`, () => {
       const input = [`1.5 ± 0.2`, `0.8`, `2.3(5)`, `-1.0 +- 0.1`, `5.0e-4 ± 1e-4`]
       mount_table({
         data: value_rows(input),
-        columns: [
-          { id: `Name`, label: `Name` },
-          { ...heatmap_col, better: `lower` },
-        ],
+        columns: [...plain_columns(`Name`), { ...heatmap_col, better: `lower` }],
       })
-      const style_attrs = () =>
-        [...document.querySelectorAll(`td[data-col="Value"]`)].map(
-          (cell) => cell.getAttribute(`style`) ?? ``,
-        )
-      // every cell is numeric, so every cell gets a (distinct) heatmap background
-      expect(style_attrs().every((style) => style.includes(`--cell-bg:`))).toBe(true)
-      expect(new Set(style_attrs()).size).toBe(input.length)
+      const styles = column_styles(`Value`)
+      expect(styles.every(has_fill)).toBe(true)
+      expect(new Set(styles).size).toBe(input.length)
       await click(document.querySelectorAll(`th`)[1])
       const sorted = [`-1.0 +- 0.1`, `5.0e-4 ± 1e-4`, `0.8`, `1.5 ± 0.2`, `2.3(5)`]
       expect(col_values(`Value`)).toEqual(sorted)
@@ -256,41 +255,24 @@ describe(`HeatmapTable`, () => {
 
     // Per-cell guard: only numeric cells get --cell-bg, strings never do. Negatives must still
     // enter the linear scale domain rather than be filtered as invalid.
-    it.each<{
-      desc: string
-      values: RowData[string][]
-      colored: boolean[]
-      props?: Partial<TableProps>
-    }>([
-      { desc: `non-numeric strings`, values: [`hello`, `world`], colored: [false, false] },
-      {
-        desc: `mixed values`,
-        values: [10, `not a number`, 100],
-        colored: [true, false, true],
-      },
-      { desc: `negative values`, values: [-100, 0, 100], colored: [true, true, true] },
-      {
-        desc: `show_heatmap=false`,
-        values: [0, 50, 100],
-        colored: [false, false, false],
-        props: { show_heatmap: false },
-      },
-      {
-        desc: `column preferences disabling the color scale`,
-        values: [0, 50, 100],
-        colored: [false, false, false],
-        props: { column_prefs: { Value: { color_scale: null } } },
-      },
-    ])(`colors only numeric heatmap cells with $desc`, ({ values, colored, props }) => {
+    it.each<[string, RowData[string][], boolean[], Partial<TableProps>?]>([
+      [`non-numeric strings`, [`hello`, `world`], [false, false]],
+      [`mixed values`, [10, `not a number`, 100], [true, false, true]],
+      [`negative values`, [-100, 0, 100], [true, true, true]],
+      [`show_heatmap=false`, [0, 50, 100], [false, false, false], { show_heatmap: false }],
+      [
+        `column preferences disabling the color scale`,
+        [0, 50, 100],
+        [false, false, false],
+        { column_prefs: { Value: { color_scale: null } } },
+      ],
+    ])(`colors only numeric heatmap cells with %s`, (_desc, values, colored, props) => {
       mount_table({
         data: value_rows(values),
-        columns: [{ id: `Name`, label: `Name` }, heatmap_col],
+        columns: [...plain_columns(`Name`), heatmap_col],
         ...props,
       })
-      const has_bg = [...document.querySelectorAll(`td[data-col="Value"]`)].map((cell) =>
-        (cell.getAttribute(`style`) ?? ``).includes(`--cell-bg:`),
-      )
-      expect(has_bg).toEqual(colored)
+      expect(column_styles(`Value`).map(has_fill)).toEqual(colored)
     })
   })
 
@@ -315,23 +297,20 @@ describe(`HeatmapTable`, () => {
     [`white`, `black`],
     [`black`, `white`],
   ])(`maps scale types and contrasts opacity over a %s page`, async (page_bg, text_color) => {
+    const log_column = (
+      label: string,
+      scheme: `interpolateViridis` | `interpolatePlasma`,
+    ): Column => ({
+      id: label,
+      label,
+      better: `higher`,
+      color_scale: { scheme, type: `log` },
+    })
     const columns: Column[] = [
       { ...heatmap_col, id: `Linear`, label: `Linear`, better: `higher` },
-      {
-        ...heatmap_col,
-        id: `Log`,
-        label: `Log`,
-        better: `higher`,
-        color_scale: { scheme: `interpolateViridis`, type: `log` },
-      },
-      // a scheme picked in the controls keeps the column's log type
-      {
-        ...heatmap_col,
-        id: `Picked`,
-        label: `Picked`,
-        better: `higher`,
-        color_scale: { scheme: `interpolatePlasma`, type: `log` },
-      },
+      log_column(`Log`, `interpolateViridis`),
+      // A scheme picked in the controls keeps the column's log type.
+      log_column(`Picked`, `interpolatePlasma`),
     ]
     const data = [0, 10, 100, 1000].map((val) => ({ Linear: val, Log: val, Picked: val }))
 
@@ -347,17 +326,12 @@ describe(`HeatmapTable`, () => {
     await tick()
 
     const [linear_styles, log_styles, picked_styles] = columns.map(({ label }) =>
-      Array.from(
-        document.querySelectorAll(`td[data-col="${label}"]`),
-        (cell) => cell.getAttribute(`style`) ?? ``,
-      ),
+      column_styles(label),
     )
     expect(picked_styles).toEqual(log_styles)
 
     // Both scale types color every cell, including zero, but map positive values differently
-    expect(
-      [...linear_styles, ...log_styles].every((style) => style.includes(`--cell-bg:`)),
-    ).toBe(true)
+    expect([...linear_styles, ...log_styles].every(has_fill)).toBe(true)
     expect(linear_styles).not.toEqual(log_styles)
     expect(cell_at(0, 0).style.color).toBe(text_color)
   })
@@ -401,12 +375,7 @@ describe(`HeatmapTable`, () => {
   // DataTable applies root, density, column and row styles; HeatmapTable merges the host's
   // style with its fill-opacity and selection-badge variables
   it(`merges the host style with the heatmap's table variables`, () => {
-    mount_table({
-      data: sample_data,
-      columns: sample_columns,
-      style: `color: red`,
-      heatmap_opacity: 0.4,
-    })
+    mount_sample({ style: `color: red`, heatmap_opacity: 0.4 })
     const root_style = doc_query(`.table-container`).getAttribute(`style`) ?? ``
     expect(root_style).toContain(`color: red`)
     expect(root_style).toContain(`--table-fill-opacity: 40%`)
@@ -466,8 +435,6 @@ describe(`HeatmapTable`, () => {
         summary: [] as SummaryStat[],
       })
       mount_table(props)
-      const fill = (row_idx: number, col_idx: number) =>
-        cell_at(row_idx, col_idx).style.getPropertyValue(`--cell-bg`)
       expect(fill(19, 1)).toBe(fill(20, 1)) // 95 and the outlier saturate above q95
       expect(fill(19, 2)).not.toBe(fill(20, 2)) // minmax keeps the full domain
       props.columns[1].normalize = `minmax`
@@ -571,12 +538,7 @@ describe(`HeatmapTable`, () => {
       const controls = createRawSnippet(() => ({
         render: () => `<button class="host-ctrl"></button>`,
       }))
-      mount_table({
-        data: sample_data,
-        columns: sample_columns,
-        export_formats: [`csv`],
-        controls,
-      })
+      mount_sample({ export_formats: [`csv`], controls })
       const host_buttons = document.querySelectorAll(`.control-buttons .host-ctrl`)
       expect(host_buttons).toHaveLength(1)
       expect(document.querySelector(`.control-buttons button.export-toggle`)).not.toBeNull()
@@ -625,7 +587,7 @@ describe(`HeatmapTable`, () => {
           show_row_numbers: false,
         })
         mount_table(bind_props({}, props))
-        await click(document.querySelector<HTMLButtonElement>(`.control-pane-toggle`))
+        await open_controls()
         props.column_prefs = { Value: { ...color_pref, width: 120 } }
         props.show_heatmap = false
         props.heatmap_opacity = 0.5
@@ -642,7 +604,7 @@ describe(`HeatmapTable`, () => {
         expect(props.heatmap_opacity).toBe(1)
         expect(document.querySelector(`.row-num-col`)).toBeNull()
         expect(props.column_prefs).toEqual({ Value: { width: 120 } })
-        expect(cell_at(0, 0).style.getPropertyValue(`--cell-bg`)).not.toBe(``)
+        expect(fill(0, 0)).not.toBe(``)
       },
     )
 
@@ -673,7 +635,7 @@ describe(`HeatmapTable`, () => {
       )
       const columns = plain_columns(`Model`, `Score`)
       mount_table(bind_props({ data, columns, show_controls: true, search: true }, state))
-      await click(document.querySelector<HTMLButtonElement>(`.control-pane-toggle`))
+      await open_controls()
       // each column's selects are named after it (they were unlabeled)
       const color_labels = () =>
         [...document.querySelectorAll(`.col-color-row select`)].map((sel) =>
@@ -681,7 +643,7 @@ describe(`HeatmapTable`, () => {
         )
       const score_labels = [`Score color scheme`, `Score better direction`]
       expect(color_labels()).toEqual(score_labels)
-      expect(cell_at(0, 1).style.getPropertyValue(`--cell-bg`)).not.toBe(``) // it paints
+      expect(fill(0, 1)).not.toBe(``) // it paints
       // a resize writes column_prefs: the control list must not rescan the text column
       model_reads = 0
       state.column_prefs = { Model: { width: 120 } }
@@ -708,9 +670,9 @@ describe(`HeatmapTable`, () => {
         { Model: `b`, Score: 2 },
       ]
       mount_table(bind_props({ data, show_controls: true }, state))
-      await click(document.querySelector<HTMLButtonElement>(`.control-pane-toggle`))
+      await open_controls()
       const scheme = doc_query(`select[aria-label="Score color scheme"]`, HTMLSelectElement)
-      const bg = () => cell_at(0, 1).style.getPropertyValue(`--cell-bg`)
+      const bg = () => fill(0, 1)
       const viridis_bg = bg()
       expect(viridis_bg).not.toBe(``)
       for (const [picked, prefs] of [

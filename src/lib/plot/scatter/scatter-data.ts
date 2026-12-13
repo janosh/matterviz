@@ -13,6 +13,7 @@ import {
 } from '#lib/plot/core/data-transform.ts'
 import { is_fill_gradient } from '#lib/plot/core/fill-utils.ts'
 import { range_bounds } from '#lib/plot/core/interactions.ts'
+import { column_direction, x_window } from '#lib/plot/scatter/x-order.ts'
 import type {
   AxisKey,
   AxisRanges,
@@ -208,21 +209,14 @@ export function filter_series_to_ranges<Metadata = Record<string, unknown>>(
     const filtered_data: InternalPoint<Metadata>[] = all_visible ? points : []
     // Sorted curves/time series often show a tiny window of a long recording. Locate
     // that window once rather than scanning off-screen history on every pan frame.
-    let start = 0
-    let end = all_visible ? 0 : points.length
-    if (!all_visible && x_direction !== 0) {
-      start = partition_point(points, (point) =>
-        x_direction > 0 ? point.x < x_lo : point.x > x_hi,
-      )
-      end = partition_point(points, (point) =>
-        x_direction > 0 ? point.x <= x_hi : point.x >= x_lo,
-      )
-    }
-    for (let point_idx = start; point_idx < end; point_idx++) {
-      const point = points[point_idx]
-      // NaN bounds fail both comparisons, so they reject every point
-      if (point.x >= x_lo && point.x <= x_hi && point.y >= y_lo && point.y <= y_hi) {
-        filtered_data.push(point)
+    if (!all_visible) {
+      const [start, end] = x_window(points, x_lo, x_hi, x_direction)
+      for (let point_idx = start; point_idx < end; point_idx++) {
+        const point = points[point_idx]
+        // NaN bounds fail both comparisons, so they reject every point
+        if (point.x >= x_lo && point.x <= x_hi && point.y >= y_lo && point.y <= y_hi) {
+          filtered_data.push(point)
+        }
       }
     }
     if (filtered_data.length > 0 || has_marker(data_series, `line`)) {
@@ -471,18 +465,7 @@ export function pick_tooltip_bg<Metadata = Record<string, unknown>>(
 
 // Strict ordering enables bounded spline context. Duplicate/non-finite x values keep
 // their original full path because d3 can coalesce those vertices internally.
-export const strict_x_direction = (values: ArrayLike<number>): -1 | 0 | 1 => {
-  let previous = values[0]
-  if (values.length < 2 || !Number.isFinite(previous)) return 0
-  const direction = values[1] > previous ? 1 : -1
-  for (let idx = 1; idx < values.length; idx++) {
-    const value = values[idx]
-    if (!Number.isFinite(value) || (direction > 0 ? value <= previous : value >= previous))
-      return 0
-    previous = value
-  }
-  return direction
-}
+export const strict_x_direction = (values: ArrayLike<number>) => column_direction(values, true)
 
 // Decimate a pixel polyline per `column_px`-wide column: a run of more than 6 vertices keeps
 // its first two, lowest, highest and last two, in order (M4 plus the neighbours monotone
@@ -530,16 +513,9 @@ export function project_line_points(
     Number.isFinite(x_scale(coord_x[idx])) && Number.isFinite(y_scale(coord_y[idx]))
   if (direction && local_curve && Number.isFinite(lower) && Number.isFinite(upper)) {
     const context = curve === `linear` ? 1 : 2
-    const first = partition_point(coord_x, (value) =>
-      direction > 0 ? value < lower : value > upper,
-    )
-    const last = partition_point(coord_x, (value) =>
-      direction > 0 ? value <= upper : value >= lower,
-    )
+    ;[start, end] = x_window(coord_x, lower, upper, direction)
     // Count finite context vertices, since invalid projected points do not reach d3.
-    start = first
     for (let count = 0; start > 0 && count < context;) if (finite_at(--start)) count++
-    end = last
     for (let count = 0; end < coord_x.length && count < context; end++)
       if (finite_at(end)) count++
   }

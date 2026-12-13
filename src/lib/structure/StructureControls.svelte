@@ -837,12 +837,11 @@
     const named = new Set(
       Object.keys(pair_cutoffs).map((key) => sorted_pair(cutoff_elements(key))),
     )
-    const free = structure_elements
-      .flatMap((elem_a, idx) =>
-        structure_elements.slice(idx).map((elem_b) => [elem_a, elem_b]),
-      )
-      .filter((pair) => !named.has(pair.join(`-`)))
-    return free.find(([elem_a, elem_b]) => elem_a !== elem_b) ?? free[0]
+    for (const elem_a of structure_elements)
+      for (const elem_b of structure_elements)
+        if (elem_a < elem_b && !named.has(`${elem_a}-${elem_b}`)) return [elem_a, elem_b]
+    const same = structure_elements.find((elem) => !named.has(`${elem}-${elem}`))
+    return same && [same, same]
   })
   // New rows start at [0, 1.15x the covalent radii sum] (1 Å per unknown radius)
   function add_cutoff_pair(pair: ElementSymbol[]) {

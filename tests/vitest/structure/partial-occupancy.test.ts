@@ -22,6 +22,7 @@ import {
   Vector3,
 } from 'three/webgpu'
 import { assert, describe, expect, test, vi } from 'vite-plus/test'
+import { index_read_counter } from '../setup.ts'
 
 const make_site = (species: Site[`species`], xyz: Vec3, label: string): Site => ({
   species,
@@ -70,24 +71,17 @@ describe(`partial occupancy render-site logic`, () => {
   // lookup reads a fixed number of components per site, a scan over every group reads ~3n.
   test(`groups split-partial sites in linear time`, () => {
     const reads_per_site = (n_pairs: number): number => {
-      let n_reads = 0
-      const count_reads = (xyz: Vec3): Vec3 =>
-        new Proxy(xyz, {
-          get: (target, key) => {
-            if (typeof key === `string` && /^\d$/.test(key)) n_reads++
-            return Reflect.get(target, key)
-          },
-        })
+      const counter = index_read_counter()
       // pairs of half-occupied sites, 3 Å apart, so half the lookups find a group to merge
       const sites = Array.from({ length: 2 * n_pairs }, (_unused, idx) =>
         make_site(
           species([idx % 2 ? `Cl` : `Na`, 0.5]),
-          count_reads([Math.floor(idx / 2) * 3, 0, 0]),
+          counter.wrap([Math.floor(idx / 2) * 3, 0, 0]),
           `X`,
         ),
       )
       expect(merge_split_partial_sites(sites)).toHaveLength(n_pairs)
-      return n_reads / sites.length
+      return counter.reads / sites.length
     }
     expect(reads_per_site(4000)).toBe(reads_per_site(250))
   })
@@ -102,12 +96,11 @@ describe(`partial occupancy slice flags`, () => {
     const slices = compute_slice_geometry(site_species)
     expect(slices[0].render_start_cap).toBe(caps)
     expect(slices.at(-1)?.render_end_cap).toBe(caps)
-    for (const slice of slices) expect(slice.phi_length).toBeGreaterThan(0)
-    for (let slice_idx = 1; slice_idx < slices.length; slice_idx += 1) {
-      expect(slices[slice_idx].start_phi).toBeGreaterThanOrEqual(
-        slices[slice_idx - 1].start_phi,
-      )
-      expect(slices[slice_idx].end_phi).toBeGreaterThanOrEqual(slices[slice_idx - 1].end_phi)
+    for (const [idx, slice] of slices.entries()) {
+      expect(slice.phi_length).toBeGreaterThan(0)
+      if (!idx) continue
+      expect(slice.start_phi).toBeGreaterThanOrEqual(slices[idx - 1].start_phi)
+      expect(slice.end_phi).toBeGreaterThanOrEqual(slices[idx - 1].end_phi)
     }
   })
 
@@ -144,9 +137,8 @@ describe(`partial occupancy slice flags`, () => {
 
   test.each([0.4995, 0.5005, 0.8])(`rescales two %f wedges to one full turn`, (occu) => {
     const slices = compute_slice_geometry(species([`O`, occu], [`F`, occu]))
-    expect(slices.map((slice) => slice.occupancy)).toEqual([0.5, 0.5])
-    expect(slices.map((slice) => slice.render_start_cap)).toEqual([false, false])
-    expect(slices.map((slice) => slice.render_end_cap)).toEqual([false, false])
+    const wedge = { occupancy: 0.5, render_start_cap: false, render_end_cap: false }
+    expect(slices).toMatchObject([wedge, wedge])
     expect(slices[0].start_phi).toBeCloseTo(5e-4, 12)
     expect(slices[0].end_phi).toBeCloseTo(Math.PI - 5e-4, 12)
     expect(slices[1].start_phi).toBeCloseTo(Math.PI + 5e-4, 12)
@@ -360,9 +352,9 @@ describe(`PartialAtoms`, () => {
       raycaster.set(new Vector3(...origin), new Vector3(...direction).normalize())
       return raycaster.intersectObject(group, true)
     }
-    const site_2 = atoms[3].position
-    const site_2_hits = pick([site_2[0], site_2[1], 10], [0, 0, -1])
-    expect(site_2_hits.map(({ instanceId }) => instanceId)).toEqual([3])
+    const pick_ids = ([pos_x, pos_y]: Vec3) =>
+      pick([pos_x, pos_y, 10], [0, 0, -1]).map(({ instanceId }) => instanceId)
+    expect(pick_ids(atoms[3].position)).toEqual([3])
     // A ray down the wedges' common pole axis, which lune triangles can miss
     const [center_x, center_y, center_z] = atoms[0].position
     const [pole_hit] = pick([center_x, 10, center_z], [0, -1, 0])
@@ -380,16 +372,13 @@ describe(`PartialAtoms`, () => {
         position: [atom.position[0] + 10, ...atom.position.slice(1)] as Vec3,
       }))
     partial.update([...atoms.slice(0, 3), ...copy, ...atoms.slice(3)], false, 12)
-    const [copy_x, copy_y] = copy[0].position
-    expect(pick([copy_x, copy_y, 10], [0, 0, -1]).map(({ instanceId }) => instanceId)).toEqual(
-      [3],
-    )
+    expect(pick_ids(copy[0].position)).toEqual([3])
     partial.update(atoms, false, 12)
     // Ghosted edit-mode images are not interactive
     const images = atoms.map((atom) => ({ ...atom, is_image_atom: atom.site_idx === 0 }))
     for (const ghost_images of [false, true]) {
       partial.update(images, ghost_images, 12)
-      expect(pick([center_x, center_y, 10], [0, 0, -1])).toHaveLength(ghost_images ? 0 : 1)
+      expect(pick_ids(atoms[0].position)).toHaveLength(ghost_images ? 0 : 1)
     }
     partial.update(atoms, false, 12)
     // A cutaway through a vacancy plane leaves the cap behind the clipped front pickable, but

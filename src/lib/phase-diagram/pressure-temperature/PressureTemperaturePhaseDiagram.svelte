@@ -54,7 +54,7 @@
   import { type Snippet, untrack } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
-  import type { TempUnit } from '../types.ts'
+  import { TEMP_UNITS, type TempUnit } from '../types.ts'
   import {
     convert_temp,
     generate_boundary_path,
@@ -65,7 +65,6 @@
     convert_pressure,
     parse_pt_data,
     PRESSURE_UNITS,
-    TEMP_UNITS,
     phase_label,
     pressure_log_floor,
     pt_data_extent,

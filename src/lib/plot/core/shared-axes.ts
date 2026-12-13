@@ -1,4 +1,4 @@
-import type { Vec2 } from '#lib/math.ts'
+import { is_finite_vec2, type Vec2 } from '#lib/math.ts'
 import type { Sides } from '#lib/plot/core/layout.ts'
 import type { AxisConfig } from '#lib/plot/core/types.ts'
 
@@ -8,11 +8,7 @@ const PADDING_SIDES: readonly PaddingSide[] = [`t`, `b`, `l`, `r`]
 
 // A usable axis range is exactly two finite endpoints. Reversed and degenerate
 // ranges remain valid because callers may intentionally invert or collapse an axis.
-export const is_valid_range = (range: unknown): range is Vec2 =>
-  Array.isArray(range) &&
-  range.length === 2 &&
-  Number.isFinite(range[0]) &&
-  Number.isFinite(range[1])
+export const is_valid_range = is_finite_vec2
 
 // Smallest ascending range containing every valid input range. Invalid/missing
 // ranges contribute nothing, which lets optional facet panels participate directly.

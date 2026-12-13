@@ -72,6 +72,8 @@ describe(`parse_pt_data`, () => {
     [`unknown boundary phase`, with_boundary({ phases: [`solid`, `gas`] }), [`boundary 'melting' references unknown phase 'gas'`]],
     [`same-phase pair`, with_boundary({ phases: [`solid`, `solid`] }), [`boundary 'melting' needs two distinct phases, got ["solid","solid"]`]],
     [`single point`, with_boundary({ points: [[0, 1000]] }), [`boundary 'melting' needs at least 2 points`]],
+    [`missing coordinate`, with_boundary({ points: [[0, 1000], Array<number>(2)] }), [`boundary 'melting' point 1 is not a finite [P, T] pair`]],
+    [`missing phase`, { ...base, phases: Array<unknown>(1) }, [`phases[0] must be an object`]],
     [`non-finite point`, with_boundary({ points: [[0, 1000], [Number.NaN, 1200]] }), [`boundary 'melting' point 1 is not a finite [P, T] pair`]],
     [`sigma length mismatch`, with_boundary({ sigma_t: [5] }), [`boundary 'melting' sigma_t has 1 entries for 2 points`]],
     [`negative sigma`, with_boundary({ sigma_p: [0.1, -0.1] }), [`boundary 'melting' sigma_p must be finite and non-negative`]],

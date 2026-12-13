@@ -1,22 +1,25 @@
-import { fire, bind_props, mock_fullscreen, mount_in_test, mount_sized } from '../setup.ts'
+import {
+  bind_props,
+  fire,
+  keydown,
+  mock_fullscreen,
+  mount_in_test,
+  mount_sized,
+  query,
+} from '../setup.ts'
 import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.ts'
 import FullscreenButton from '#lib/layout/FullscreenButton.svelte'
 import PanelsFullscreenButton from '#lib/layout/PanelsFullscreenButton.svelte'
 import ViewerChrome from '#lib/layout/ViewerChrome.svelte'
 import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
 import Sankey from '#lib/plot/sankey/Sankey.svelte'
-import { createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
-import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vite-plus/test'
+import { createRawSnippet, flushSync, tick } from 'svelte'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 
-// Buttons keep a window keydown listener for the `f` shortcut, so one left mounted would
-// answer a later test's keypress and fullscreen its own stale wrapper
-const mounted: ReturnType<typeof mount>[] = []
-beforeEach(() => mock_fullscreen())
-afterEach(async () => {
-  for (const component of mounted.splice(0)) await unmount(component)
-  document.body.replaceChildren()
-  vi.restoreAllMocks()
+beforeEach(() => {
+  mock_fullscreen()
 })
+afterEach(() => void vi.restoreAllMocks())
 
 const create_wrapper = (parent = document.body) => {
   const wrapper = document.createElement(`div`)
@@ -28,15 +31,9 @@ const create_wrapper = (parent = document.body) => {
 const mount_button = (wrapper?: HTMLElement) => {
   const state = $state({ fullscreen: false, hidden: false })
   const on_change = vi.fn<(fullscreen: boolean) => void>()
-  mounted.push(
-    mount(FullscreenButton, {
-      target: document.body,
-      props: bind_props({ wrapper, on_change }, state),
-    }),
-  )
+  const target = mount_in_test(FullscreenButton, bind_props({ wrapper, on_change }, state))
   flushSync()
-  const button = document.querySelector(`button.fullscreen-btn`)
-  if (!(button instanceof HTMLButtonElement)) throw new TypeError(`fullscreen button missing`)
+  const button = query(target, `button.fullscreen-btn`, HTMLButtonElement)
   return { state, on_change, button }
 }
 
@@ -97,7 +94,7 @@ describe(`FullscreenButton`, () => {
     flushSync()
     expect(button.hidden).toBe(true)
     wrapper.dispatchEvent(new PointerEvent(`pointerenter`))
-    await fire(globalThis, new KeyboardEvent(`keydown`, { key: `f` }))
+    await fire(globalThis, keydown(`f`))
     expect(state.fullscreen).toBe(true)
 
     // Esc/F11: the browser leaves fullscreen, the flag follows and the host is told once
@@ -118,7 +115,6 @@ describe(`FullscreenButton`, () => {
         fullscreen: false,
         show_controls: true,
       })
-      const on_mount = (component: ReturnType<typeof mount>) => void mounted.push(component)
       const sankey_data = {
         nodes: [{ label: `A` }, { label: `B` }],
         links: [{ source: 0, target: 1, value: 1 }],
@@ -128,11 +124,9 @@ describe(`FullscreenButton`, () => {
         kind === `cartesian`
           ? await mount_sized(ScatterPlot, bind_props({ series }, state), {
               selector: `.scatter`,
-              on_mount,
             })
           : await mount_sized(Sankey, bind_props({ data: sankey_data }, state), {
               selector: `.sankey`,
-              on_mount,
             })
       const button = () => plot.querySelector<HTMLButtonElement>(`.fullscreen-btn`)
       for (const hidden of [false, { hidden: [`fullscreen` as const] }]) {
@@ -182,7 +176,7 @@ describe(`FullscreenButton`, () => {
     const wrapper = create_wrapper()
     const { state, button } = mount_button(wrapper)
     wrapper.dispatchEvent(new PointerEvent(`pointerenter`))
-    await fire(globalThis, new KeyboardEvent(`keydown`, { key: `f` }))
+    await fire(globalThis, keydown(`f`))
     expect(state.fullscreen).toBe(true)
     expect(button.style.boxShadow).toContain(`1px`)
     expect([button.title, button.getAttribute(`aria-keyshortcuts`)]).toEqual([
@@ -192,36 +186,7 @@ describe(`FullscreenButton`, () => {
   })
 })
 
-// The two wrappers every viewer and multi-panel component use around FullscreenButton. Each
-// mounts with a bound `fullscreen` and returns its on-change spy, if it takes one.
-type MountChrome = (
-  show_controls: ShowControlsProp,
-  state: { fullscreen: boolean },
-) => Mock<(fullscreen: boolean) => void> | null
-describe.each([
-  [
-    `ViewerChrome`,
-    (show_controls, state) => {
-      const on_fullscreen_change = vi.fn<(fullscreen: boolean) => void>()
-      const controls_config = normalize_show_controls(show_controls)
-      const props = {
-        controls_config,
-        on_fullscreen_change,
-        wrapper: create_wrapper(),
-      }
-      mount_in_test(ViewerChrome, bind_props(props, state))
-      return on_fullscreen_change
-    },
-  ],
-  [
-    `PanelsFullscreenButton`,
-    (controls, state) => {
-      const props = { controls, wrapper: create_wrapper() }
-      mount_in_test(PanelsFullscreenButton, bind_props(props, state))
-      return null
-    },
-  ],
-] satisfies [string, MountChrome][])(`%s fullscreen toggle`, (_name, mount_chrome) => {
+describe.each([`ViewerChrome`, `PanelsFullscreenButton`])(`%s fullscreen toggle`, (name) => {
   test.each([
     [`hover`, false, `shown`],
     [{ hidden: [`fullscreen`] }, false, `absent`],
@@ -232,14 +197,27 @@ describe.each([
     `show_controls=%j fullscreen=%s: button %s`,
     async (show_controls, fullscreen, expected) => {
       const state = $state({ fullscreen })
-      const on_change = mount_chrome(show_controls, state)
+      const wrapper = create_wrapper()
+      const on_fullscreen_change = vi.fn<(fullscreen: boolean) => void>()
+      if (name === `ViewerChrome`) {
+        const controls_config = normalize_show_controls(show_controls)
+        mount_in_test(
+          ViewerChrome,
+          bind_props({ wrapper, controls_config, on_fullscreen_change }, state),
+        )
+      } else {
+        mount_in_test(
+          PanelsFullscreenButton,
+          bind_props({ wrapper, controls: show_controls }, state),
+        )
+      }
       flushSync()
       const button = document.querySelector<HTMLButtonElement>(`button.fullscreen-btn`)
       expect(!button ? `absent` : button.hidden ? `hidden` : `shown`).toBe(expected)
       if (expected !== `shown`) return
       await fire(button)
       expect(state.fullscreen).toBe(true)
-      if (on_change) expect(on_change.mock.calls).toEqual([[true]])
+      if (name === `ViewerChrome`) expect(on_fullscreen_change.mock.calls).toEqual([[true]])
     },
   )
 })

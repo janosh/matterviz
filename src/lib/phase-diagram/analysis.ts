@@ -229,7 +229,8 @@ export function lower_hull(curves: readonly GibbsCurve[]): HullVertex[] {
       if (!prev || point[1] < prev.point[1]) lowest.set(point[0], { point, id, idx })
     })
   }
-  const sorted = [...lowest.values()].toSorted((left, right) => left.point[0] - right.point[0])
+  const sorted = [...lowest.values()]
+  sorted.sort((left, right) => left.point[0] - right.point[0])
   return monotone_chain(sorted, ({ point }) => point)
 }
 

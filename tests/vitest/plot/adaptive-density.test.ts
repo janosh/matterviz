@@ -26,6 +26,7 @@ describe(`adaptive density utilities`, () => {
   ] satisfies DensePointSeries<{ id: string }>[]
   const misaligned_series = [{ label: `dense`, x: [0, 1], y: [2] }]
   const pixel_scale = (value: number) => value * 100
+  const rect = { x: 0, y: 0, width: 100, height: 100 }
   const projected_points = () =>
     visible_points(series, [0, 2], [0, 2], pixel_scale, pixel_scale)
 
@@ -82,8 +83,7 @@ describe(`adaptive density utilities`, () => {
     `maps screen coordinates back to density bins for %s`,
     (_name, x_range, y_range, pointer, cell) => {
       const density = bin_points(series, x_range, y_range, 2, 2)
-      const plot_rect = { x: 0, y: 0, width: 100, height: 100 }
-      const bin = density_bin_at_point(density, pointer, plot_rect, x_range, y_range)
+      const bin = density_bin_at_point(density, pointer, rect, x_range, y_range)
       expect(bin).toEqual({ x_bin: 0, y_bin: 0, count: 3, x_range: [0, 1], y_range: [0, 1] })
 
       // the heatmap paints this mapping directly (canvas, so not assertable from the DOM)
@@ -100,8 +100,7 @@ describe(`adaptive density utilities`, () => {
   ] as const)(`snaps a bin edge meant to sit on 0 (pointer %o)`, (pointer, x_bin, edges) => {
     const x_range: Vec2 = [-4.9, 2.1]
     const density = bin_points([{ x: [-0.35, 0.35], y: [0, 0] }], x_range, [-1, 1], 10, 1)
-    const plot_rect = { x: 0, y: 0, width: 100, height: 100 }
-    const bin = density_bin_at_point(density, pointer, plot_rect, x_range, [-1, 1])
+    const bin = density_bin_at_point(density, pointer, rect, x_range, [-1, 1])
     expect(bin?.x_bin).toBe(x_bin)
     expect(bin?.x_range[0]).toBeCloseTo(edges[0], 12)
     expect(bin?.x_range[1]).toBeCloseTo(edges[1], 12)
@@ -125,20 +124,14 @@ describe(`adaptive density utilities`, () => {
   })
 
   it(`uses exact density-bin assignment for boundary points`, () => {
-    const boundary_series: DensePointSeries<{ id: string }>[] = [
+    const boundary: DensePointSeries<{ id: string }>[] = [
       { x: [0.5], y: [0.25], point_ids: [`boundary`], metadata: [{ id: `boundary` }] },
     ]
-    const density = bin_points(boundary_series, [0, 1], [0, 1], 2, 2)
+    const density = bin_points(boundary, [0, 1], [0, 1], 2, 2)
 
     expect([...density.counts]).toEqual([0, 1, 0, 0])
     const point_in = (x_bin: number) =>
-      first_point_in_bin(
-        boundary_series,
-        density,
-        { x_bin, y_bin: 0 },
-        pixel_scale,
-        pixel_scale,
-      )
+      first_point_in_bin(boundary, density, { x_bin, y_bin: 0 }, pixel_scale, pixel_scale)
     expect(point_in(0)).toBeNull()
     expect(point_in(1)?.point_id).toBe(`boundary`)
   })
@@ -147,12 +140,11 @@ describe(`adaptive density utilities`, () => {
     { range_padding: undefined, x: [-0.105, 2.205], y: [-0.11, 2.31] }, // default 5%
     { range_padding: 0, x: [0, 2.1], y: [0, 2.2] },
     { range_padding: 0.1, x: [-0.21, 2.31], y: [-0.22, 2.42] },
-  ])(`honours range_padding=$range_padding`, ({ range_padding, x: coord_x, y: coord_y }) => {
-    const extents = series_extents(series, undefined, undefined, range_padding)
-    expect(extents.x[0]).toBeCloseTo(coord_x[0], 12)
-    expect(extents.x[1]).toBeCloseTo(coord_x[1], 12)
-    expect(extents.y[0]).toBeCloseTo(coord_y[0], 12)
-    expect(extents.y[1]).toBeCloseTo(coord_y[1], 12)
+  ])(`honours range_padding=$range_padding`, (expected) => {
+    const extents = series_extents(series, undefined, undefined, expected.range_padding)
+    for (const axis of [`x`, `y`] as const) {
+      expected[axis].forEach((value, idx) => expect(extents[axis][idx]).toBeCloseTo(value, 12))
+    }
   })
 
   it(`expands constant extents when range_padding is zero`, () => {
@@ -273,7 +265,6 @@ describe(`adaptive density utilities`, () => {
     it(`maps density bins back through the inverse transform`, () => {
       // x=y=20 is strictly inside the upper log-space half of [1, 100] (geometric mid: 10)
       const density = bin_points([{ x: [20], y: [20] }], range, range, 2, 2, log_xy)
-      const rect = { x: 0, y: 0, width: 100, height: 100 }
       // pointer in upper-right screen quadrant = data bin ([10, 100], [10, 100])
       const bin = density_bin_at_point(density, { x: 75, y: 25 }, rect, range, range, log_xy)
       expect(bin?.count).toBe(1)

@@ -6,10 +6,15 @@
   import { track_settings } from '#lib/controls.ts'
   import { ControlPane } from '#lib/overlays/index.ts'
   import { css_color_to_hex } from '#lib/colors/index.ts'
-  import type { AxisConfig } from '#lib/plot/index.ts'
   import type { ComponentProps, Snippet } from 'svelte'
   import { tooltip } from 'svelte-widgets/attachments'
-  import type { BinaryPhaseDiagram, CompUnit, PhaseDiagramConfig, TempUnit } from './types.ts'
+  import {
+    TEMP_UNITS,
+    type BinaryPhaseDiagram,
+    type CompUnit,
+    type PhaseDiagramConfig,
+    type PhaseDiagramDisplay,
+  } from './types.ts'
   import { merge_phase_diagram_config, PHASE_DIAGRAM_DEFAULTS } from './utils.ts'
 
   let {
@@ -36,57 +41,30 @@
     data,
     children,
     ...rest
-  }: Omit<ComponentProps<typeof ControlPane>, `children`> & {
-    show_boundaries?: boolean
-    show_labels?: boolean
-    show_special_points?: boolean
-    show_grid?: boolean
-    show_component_labels?: boolean
-    // Indices of the diagram's overlays not drawn (see IsobaricBinaryPhaseDiagram)
-    hidden_overlays?: ReadonlySet<number>
-    show_observations?: boolean
-    show_uncertainty?: boolean
-    show_disagreement?: boolean
-    lens?: boolean
-    temp_unit?: TempUnit
-    comp_unit?: CompUnit
-    // Indices of the diagram's valid overlays, toggled together by the Overlays checkbox
-    overlay_idxs?: readonly number[]
-    // Whether the diagram has observations / marked points to toggle
-    has_observations?: boolean
-    has_special_points?: boolean
-    has_uncertainty?: boolean
-    config?: Partial<PhaseDiagramConfig>
-    x_axis?: AxisConfig
-    y_axis?: AxisConfig
-    // Data for context (components)
-    data?: BinaryPhaseDiagram
-    // Custom content rendered above the built-in sections
-    children?: Snippet<[{ controls_open: boolean }]>
-  } = $props()
+  }: Omit<ComponentProps<typeof ControlPane>, `children`> &
+    PhaseDiagramDisplay & {
+      // Indices of the diagram's valid overlays, toggled together by the Overlays checkbox
+      overlay_idxs?: readonly number[]
+      // Whether the diagram has observations / marked points to toggle
+      has_observations?: boolean
+      has_special_points?: boolean
+      has_uncertainty?: boolean
+      // Data for context (components)
+      data?: BinaryPhaseDiagram
+      // Custom content rendered above the built-in sections
+      children?: Snippet<[{ controls_open: boolean }]>
+    } = $props()
 
   const merged_config = $derived(merge_phase_diagram_config(config))
 
-  // Config and axis objects are reassigned, not mutated, so the $bindable props notify
-  function update_config<K extends keyof PhaseDiagramConfig>(
-    key: K,
-    value: PhaseDiagramConfig[K],
-  ) {
-    config = { ...config, [key]: value }
-  }
-
-  function update_nested<K extends keyof Pick<PhaseDiagramConfig, `colors` | `tie_line`>>(
-    key: K,
-    prop: string,
-    value: string | number,
-  ) {
-    config = { ...config, [key]: { ...config[key], [prop]: value } }
+  // Replace config so the binding reports each edit or reset once.
+  function update_config(patch: PhaseDiagramConfig) {
+    config = { ...config, ...patch }
   }
 
   const title = $derived(
     data ? `${data.components.join(`-`)} phase diagram` : `Phase diagram controls`,
   )
-  const temp_units: TempUnit[] = [`K`, `°C`, `°F`]
   const comp_units: [CompUnit, string][] = [
     [`at%`, `at.%`],
     [`fraction`, `mole fraction`],
@@ -137,7 +115,7 @@
     () => merged_config.colors,
     PHASE_DIAGRAM_DEFAULTS.colors,
   )
-  const tie_line_display_settings = track_settings(
+  const tie_line_settings = track_settings(
     () => merged_config.tie_line,
     PHASE_DIAGRAM_DEFAULTS.tie_line,
   )
@@ -257,7 +235,7 @@
       <label {@attach tooltip({ content: `Temperature display unit (data is in K)` })}>
         <span>Temperature</span>
         <select bind:value={temp_unit} data-testid="temp-unit">
-          {#each temp_units as unit (unit)}<option value={unit}>{unit}</option>{/each}
+          {#each TEMP_UNITS as unit (unit)}<option value={unit}>{unit}</option>{/each}
         </select>
       </label>
       <label {@attach tooltip({ content: `Composition display (data is mole fraction)` })}>
@@ -272,10 +250,7 @@
     <SettingsSection
       title="Appearance"
       changed_keys={appearance_settings.changed_keys}
-      on_reset={() => {
-        update_config(`font_size`, PHASE_DIAGRAM_DEFAULTS.font_size)
-        update_config(`special_point_radius`, PHASE_DIAGRAM_DEFAULTS.special_point_radius)
-      }}
+      on_reset={() => update_config(appearance_settings.snapshot())}
       layout="grid"
     >
       <NumberRangeInput
@@ -283,7 +258,7 @@
         max={20}
         step={1}
         title="Font size for axis labels and tick marks"
-        bind:value={() => merged_config.font_size, (val) => update_config(`font_size`, val)}
+        bind:value={() => merged_config.font_size, (font_size) => update_config({ font_size })}
         >Font size</NumberRangeInput
       >
       {#if has_special_points}
@@ -294,7 +269,7 @@
           title="Radius of special point markers (eutectic, peritectic, etc.)"
           bind:value={
             () => merged_config.special_point_radius,
-            (val) => update_config(`special_point_radius`, val)
+            (special_point_radius) => update_config({ special_point_radius })
           }>Special pt radius</NumberRangeInput
         >
       {/if}
@@ -311,7 +286,7 @@
     <SettingsSection
       title="Colors"
       changed_keys={colors_settings.changed_keys}
-      on_reset={() => (config = { ...config, colors: { ...PHASE_DIAGRAM_DEFAULTS.colors } })}
+      on_reset={() => update_config({ colors: colors_settings.snapshot() })}
       layout="grid"
       class="color-grid"
     >
@@ -321,7 +296,7 @@
           title={tip}
           value={css_color_to_hex(merged_config.colors[key], fallback)}
           labels={{ picker: label, hex: `${label} hex` }}
-          on_commit={(color) => update_nested(`colors`, key, color)}
+          on_commit={(color) => update_config({ colors: { ...config.colors, [key]: color } })}
         />
       {/each}
     </SettingsSection>
@@ -330,10 +305,8 @@
   <SettingsGroup title="Interaction" open>
     <SettingsSection
       title="Tie-line display"
-      changed_keys={tie_line_display_settings.changed_keys}
-      on_reset={() => {
-        config = { ...config, tie_line: { ...PHASE_DIAGRAM_DEFAULTS.tie_line } }
-      }}
+      changed_keys={tie_line_settings.changed_keys}
+      on_reset={() => update_config({ tie_line: tie_line_settings.snapshot() })}
       layout="grid"
     >
       {#each tie_line_rows as [key, label, title, min, max, step] (key)}
@@ -343,7 +316,8 @@
           {step}
           {title}
           bind:value={
-            () => merged_config.tie_line[key], (val) => update_nested(`tie_line`, key, val)
+            () => merged_config.tie_line[key],
+            (val) => update_config({ tie_line: { ...config.tie_line, [key]: val } })
           }>{label}</NumberRangeInput
         >
       {/each}

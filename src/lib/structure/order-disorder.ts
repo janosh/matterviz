@@ -245,15 +245,16 @@ export function order_disordered_structure(
     }
     for (const { source_site_indices, slots, counts: site_counts, picks } of pool) {
       for (const [idx, { species, sources, occu }] of slots.entries()) {
-        if (!site_counts[idx] && !sources) continue
         const count = site_counts[idx]
-        const shares =
+        if (!count && !sources) continue
+        const by_source =
           sources && sources.size > 1
-            ? [...sources.values()].map((share) => share / occu)
-            : null
-        const by_source = shares
-          ? largest_remainder_counts(shares, count, source_rand)
-          : [count]
+            ? largest_remainder_counts(
+                Array.from(sources.values(), (share) => share / occu),
+                count,
+                source_rand,
+              )
+            : [count]
         let rank = 0
         for (const source_idx of sources?.keys() ?? source_site_indices) {
           const pick = { source_idx, species }
@@ -266,19 +267,18 @@ export function order_disordered_structure(
   }
 
   const report_sites = groups.map(({ source_site_indices, slots, fractions, counts }) => {
-    const share = (idx: number) => ({
-      requested: fractions[idx],
-      realised: counts[idx] / n_images,
-    })
+    let max_deviation = 0
+    const share = (idx: number) => {
+      const requested = fractions[idx]
+      const realised = counts[idx] / n_images
+      max_deviation = Math.max(max_deviation, Math.abs(realised - requested))
+      return { requested, realised }
+    }
     const species = slots.map(({ species: { occu: _occu, ...identity } }, idx) => ({
       ...identity,
       ...share(idx),
     }))
     const vacancy = share(slots.length)
-    const max_deviation = fractions.reduce(
-      (max, fraction, idx) => Math.max(max, Math.abs(counts[idx] / n_images - fraction)),
-      0,
-    )
     const [site_idx] = source_site_indices
     return { site_idx, source_site_indices, n_images, species, vacancy, max_deviation }
   })

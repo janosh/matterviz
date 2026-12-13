@@ -175,22 +175,19 @@ export const split_site_partners = (
   for (const [site_idx, members] of groups)
     for (const member of members) representative[member] = site_idx
   const seen = new Set<string>()
-  const partner_of = (
-    center: number,
-    partner: number,
-    negate: boolean,
-    cell_shift: Vec3 = [0, 0, 0],
-  ): number => {
-    const group = representative[partner]
-    if (group === -1) return partner
-    // join writes -0 as 0, so a negated zero shift keys like an unshifted one
-    const shift = negate ? cell_shift.map((val) => -val) : cell_shift
-    const key = `${center}:${group}@${shift.join(`,`)}`
-    if (seen.has(key)) return -1
-    seen.add(key)
-    return group
+  return {
+    groups,
+    partner_of(center, partner, negate, cell_shift = [0, 0, 0]) {
+      const group = representative[partner]
+      if (group === -1) return partner
+      // join writes -0 as 0, so a negated zero shift keys like an unshifted one
+      const shift = negate ? cell_shift.map((val) => -val) : cell_shift
+      const key = `${center}:${group}@${shift.join(`,`)}`
+      if (seen.has(key)) return -1
+      seen.add(key)
+      return group
+    },
   }
-  return { groups, partner_of }
 }
 
 export const compute_slice_geometry = (site_species: Site[`species`]): SliceGeometry[] => {
@@ -224,13 +221,12 @@ export const compute_slice_geometry = (site_species: Site[`species`]): SliceGeom
     const start_phi_raw = 2 * Math.PI * start_angle
     const end_phi_raw = 2 * Math.PI * (start_angle += occupancy)
     // Keep neighboring wedges from sharing the exact same plane (z-fighting).
-    const phi_span_raw = Math.max(0, end_phi_raw - start_phi_raw)
-    const max_safe_gap = Math.max(0, phi_span_raw - MIN_PHI_LENGTH)
-    const desired_gap =
-      visible_species.length > 1
-        ? Math.min(PARTIAL_OCCUPANCY_SLICE_GAP_RAD, phi_span_raw * 0.25)
-        : 0
-    const phi_gap = Math.min(desired_gap, max_safe_gap)
+    const span = Math.max(0, end_phi_raw - start_phi_raw)
+    const phi_gap = Math.min(
+      visible_species.length > 1 ? PARTIAL_OCCUPANCY_SLICE_GAP_RAD : 0,
+      span * 0.25,
+      Math.max(0, span - MIN_PHI_LENGTH),
+    )
     const start_phi = start_phi_raw + phi_gap / 2
     const end_phi = end_phi_raw - phi_gap / 2
     return {

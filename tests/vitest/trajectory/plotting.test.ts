@@ -20,7 +20,6 @@ import {
   should_hide_plot,
   summarize_properties,
 } from '#lib/trajectory/plotting.ts'
-import type { PlotSeriesOptions } from '#lib/trajectory/plotting.ts'
 import { describe, expect, it } from 'vite-plus/test'
 
 const DEFAULT_PROPERTY_CONFIG = {
@@ -29,14 +28,6 @@ const DEFAULT_PROPERTY_CONFIG = {
   volume: { label: `Volume`, unit: `Å³` },
 } as const
 
-const COMMON_TRAJECTORIES = {
-  multi_property: [
-    { energy: -10.0, force_max: 0.1, volume: 100.0 },
-    { energy: -10.5, force_max: 0.2, volume: 101.0 },
-    { energy: -11.0, force_max: 0.3, volume: 102.0 },
-  ],
-}
-
 const create_rows = (property_frames: Record<string, number>[]): TrajectoryMetadata[] =>
   property_frames.map((properties, frame_number) => ({
     frame_number,
@@ -44,30 +35,24 @@ const create_rows = (property_frames: Record<string, number>[]): TrajectoryMetad
     properties,
   }))
 
-type SeriesOptions = Partial<
-  Pick<DataSeries, `visible` | `label` | `unit` | `y_axis` | `axis_group`>
->
+type SeriesOptions = Pick<DataSeries, `visible` | `label` | `unit` | `y_axis` | `axis_group`>
 
-const create_series = (
-  y_values: number[],
-  { visible = true, label = `Test`, unit = ``, y_axis = `y`, axis_group }: SeriesOptions = {},
-): DataSeries => ({
-  x: y_values.map((_, idx) => idx),
-  y: y_values,
-  label,
-  unit,
-  ...(axis_group && { axis_group }),
-  visible,
-  y_axis,
-  markers: `line` as const,
+const create_series = (y: number[], options: SeriesOptions = {}): DataSeries => ({
+  x: y.map((_, idx) => idx),
+  y,
+  label: `Test`,
+  unit: ``,
+  visible: true,
+  y_axis: `y`,
+  markers: `line`,
   metadata: [],
   line_style: { color: `blue`, width: 2 },
   point_style: { fill: `blue`, radius: 4, stroke: `blue`, stroke_width: 1 },
+  ...options,
 })
 
 const find_series_by_label = (series: DataSeries[], search_term: string) =>
   series.find((srs) => srs.label?.toLowerCase().includes(search_term.toLowerCase()))
-const plot_options = (options: PlotSeriesOptions): PlotSeriesOptions => options
 
 describe(`generate_plot_series`, () => {
   it.each([
@@ -133,38 +118,30 @@ describe(`generate_plot_series`, () => {
   })
 
   it(`groups energy and force series by unit`, () => {
-    const rows = create_rows(
-      COMMON_TRAJECTORIES.multi_property.map(({ energy, ...properties }) => ({
-        ...properties,
-        energy,
-      })),
-    )
+    const rows = create_rows([
+      { force_max: 0.1, volume: 100, energy: -10 },
+      { force_max: 0.2, volume: 101, energy: -10.5 },
+      { force_max: 0.3, volume: 102, energy: -11 },
+    ])
     const series = generate_plot_series(rows, {
       property_config: DEFAULT_PROPERTY_CONFIG,
       default_visible_properties: new Set([`energy`, `force_max`]),
     })
-    expect(series).toHaveLength(3)
     expect(
       generate_plot_series(rows, { include_all_properties: true }).map((srs) => srs.id),
     ).toEqual([`energy`, `force_max`, `volume`])
-    // Dense properties share one source-frame grid rather than copying it per column.
-    for (const srs of series) expect(srs.x).toBe(series[0].x)
-    // Units belong on the axis label, not duplicated in the legend series text
-    for (const srs of series) expect(srs.label).not.toMatch(/\([^)]+\)/)
-
-    const energy = find_series_by_label(series, `energy`)
-    expect(energy).toMatchObject({
-      unit: `eV`,
-      y_axis: `y`,
-      visible: true,
-      metadata: expect.objectContaining({ property_key: `energy` }),
-    })
-    expect(find_series_by_label(series, `f`)).toMatchObject({
-      unit: `eV/Å`,
-      y_axis: `y2`,
-      visible: true,
-      metadata: expect.objectContaining({ property_key: `force_max` }),
-    })
+    // Legend labels omit units. Volume was not requested even before the two-axis cap.
+    expect(
+      series.map(({ id, label, unit, visible, y_axis }) => [id, label, unit, visible, y_axis]),
+    ).toEqual([
+      [`force_max`, `F<sub>max</sub>`, `eV/Å`, true, `y2`],
+      [`energy`, `Energy`, `eV`, true, `y`],
+      [`volume`, `Volume`, `Å³`, false, `y`],
+    ])
+    for (const srs of series) {
+      expect(srs.x).toBe(series[0].x) // Dense properties share the source-frame grid.
+      expect(srs.metadata).toMatchObject({ property_key: srs.id })
+    }
     const selected = with_visible_properties(series, [`volume`])
     expect(selected.map((srs) => srs.id)).toEqual(series.map((srs) => srs.id))
     for (const [idx, srs] of selected.entries()) {
@@ -172,23 +149,16 @@ describe(`generate_plot_series`, () => {
       expect(srs.y).toBe(series[idx].y)
       expect(srs.visible).toBe(srs.id === `volume`)
     }
-    // volume omitted from default_visible_properties, not the 2-group cap
-    expect(find_series_by_label(series, `volume`)).toMatchObject({
-      visible: false,
-      metadata: expect.objectContaining({ property_key: `volume` }),
-    })
     // Enabling another force series must join Force's axis without displacing Energy.
-    const force = series.find((srs) => srs.id === `force_max`)
-    if (!force) throw new Error(`Expected force_max series`)
+    const [force] = series
     for (const visible of [[`energy`, `force_max`], [`force_max`]]) {
       const grouped = with_visible_properties(
         [...series, { ...force, id: `force_other` }],
         visible,
       )
-      expect(grouped.at(-1)).toMatchObject({
-        visible: false,
-        y_axis: grouped.find((srs) => srs.id === `force_max`)?.y_axis,
-      })
+      const y_axis = visible.includes(`energy`) ? `y2` : `y`
+      expect(grouped[0]).toMatchObject({ id: `force_max`, visible: true, y_axis })
+      expect(grouped.at(-1)).toMatchObject({ id: `force_other`, visible: false, y_axis })
     }
   })
 
@@ -199,19 +169,12 @@ describe(`generate_plot_series`, () => {
         { selected: 1, same_group: 10, hidden_group: 100 },
         { selected: 2, same_group: 20, hidden_group: 200 },
       ],
-      options: plot_options({
-        property_config: {
-          selected: { label: `Selected`, unit: `shared` },
-          same_group: { label: `Same group`, unit: `shared` },
-          hidden_group: { label: `Hidden group`, unit: `other` },
-        },
-        default_visible_properties: new Set([`selected`]),
-      }),
-      expected: {
-        Selected: { visible: true, y_axis: `y` },
-        [`Same group`]: { visible: true, y_axis: `y` },
-        [`Hidden group`]: { visible: false, y_axis: `y` },
-      },
+      selected: [`selected`],
+      expected: [
+        [`Selected`, true, `y`],
+        [`Same group`, true, `y`],
+        [`Hidden group`, false, `y`],
+      ],
     },
     {
       name: `uses priority rather than property order when visible groups overflow`,
@@ -219,19 +182,12 @@ describe(`generate_plot_series`, () => {
         { temperature: 300, force: 1, energy: -10 },
         { temperature: 310, force: 0.5, energy: -11 },
       ],
-      options: plot_options({
-        property_config: {
-          temperature: { label: `Temperature`, unit: `K` },
-          force: { label: `Force`, unit: `eV/Å` },
-          energy: { label: `Energy`, unit: `eV` },
-        },
-        default_visible_properties: new Set([`temperature`, `force`, `energy`]),
-      }),
-      expected: {
-        Energy: { visible: true, y_axis: `y` },
-        Force: { visible: true, y_axis: `y2` },
-        Temperature: { visible: false, y_axis: `y` },
-      },
+      selected: [`temperature`, `force`, `energy`],
+      expected: [
+        [`Force`, true, `y2`],
+        [`Energy`, true, `y`],
+        [`Temperature`, false, `y`],
+      ],
     },
     {
       name: `falls back to the highest-priority group when no property is selected`,
@@ -239,29 +195,27 @@ describe(`generate_plot_series`, () => {
         { temperature: 300, energy: -10 },
         { temperature: 310, energy: -11 },
       ],
-      options: plot_options({
-        property_config: {
-          temperature: { label: `Temperature`, unit: `K` },
-          energy: { label: `Energy`, unit: `eV` },
-        },
-        default_visible_properties: new Set(),
-      }),
-      expected: {
-        Energy: { visible: true, y_axis: `y` },
-        Temperature: { visible: false, y_axis: `y` },
-      },
+      selected: [],
+      expected: [
+        [`Energy`, true, `y`],
+        [`Temperature`, false, `y`],
+      ],
     },
-  ])(`$name`, ({ frames, options, expected }) => {
-    const series = generate_plot_series(create_rows(frames), options)
-    expect(
-      Object.fromEntries(
-        series.map(({ label, visible, y_axis }) => [label, { visible, y_axis }]),
-      ),
-    ).toEqual(expected)
-    // visible series lead the legend regardless of property order
-    const visibility = series.map(({ visible }) => visible)
-    expect(visibility).toEqual(
-      visibility.toSorted((left, right) => Number(right) - Number(left)),
+  ])(`$name`, ({ frames, selected, expected }) => {
+    const series = generate_plot_series(create_rows(frames), {
+      property_config: {
+        selected: { label: `Selected`, unit: `shared` },
+        same_group: { label: `Same group`, unit: `shared` },
+        hidden_group: { label: `Hidden group`, unit: `other` },
+        temperature: { label: `Temperature`, unit: `K` },
+        force: { label: `Force`, unit: `eV/Å` },
+        energy: DEFAULT_PROPERTY_CONFIG.energy,
+      },
+      default_visible_properties: new Set(selected),
+    })
+    // Visible series lead the legend regardless of property order.
+    expect(series.map(({ label, visible, y_axis }) => [label, visible, y_axis])).toEqual(
+      expected,
     )
   })
 
@@ -639,15 +593,13 @@ describe(`plateau_estimate`, () => {
 })
 
 describe(`should_hide_plot`, () => {
-  const multi = COMMON_TRAJECTORIES.multi_property
-
   // oxfmt-ignore
   it.each([
     { name: `no series`, series: [], expected: true },
     { name: `constant series`, series: [create_series([1.0, 1.0, 1.0])], expected: true },
     { name: `varying series`, series: [create_series([1.0, 2.0, 3.0])], expected: false },
     { name: `hidden varying series`, series: [create_series([1.0, 2.0, 3.0], { visible: false })], expected: false },
-    { name: `single-frame trajectory`, frames: [{ energy: -10 }], series: [create_series([1.0, 2.0, 3.0])], expected: true },
+    { name: `single-frame trajectory`, frame_count: 1, series: [create_series([1.0, 2.0, 3.0])], expected: true },
     { name: `NaN values`, series: [create_series([1.0, NaN, 1.0])], expected: true },
     { name: `Infinity values`, series: [create_series([1.0, Infinity, 1.0])], expected: true },
     { name: `all NaN values`, series: [create_series([NaN, NaN, NaN])], expected: true },
@@ -662,8 +614,8 @@ describe(`should_hide_plot`, () => {
     { name: `invalid x values cannot show variation`, series: [{ ...create_series([1, 2, 3]), x: [NaN, 1, Infinity] }], expected: true },
     { name: `flat second axis`, series: [create_series([1, 1]), create_series([2, 2], { y_axis: `y2` })], expected: true },
     { name: `logarithmic variation`, series: [create_series([1e-8, 1e-6, 1e-4], { axis_group: `eV (SCF)` }), create_series([1, 1, 1], { axis_group: `eV (SCF)` })], expected: false },
-  ])(`$name → hide=$expected`, ({ frames = multi, series, expected }) => {
-    expect(should_hide_plot(frames.length, series)).toBe(expected)
+  ])(`$name → hide=$expected`, ({ frame_count = 3, series, expected }) => {
+    expect(should_hide_plot(frame_count, series)).toBe(expected)
   })
 
   it.each([0, 0.004, 0.005, 0.006])(

@@ -1,8 +1,15 @@
 import type { BinaryPhaseDiagram } from '#lib/phase-diagram/index.ts'
 import PhaseDiagramControls from '#lib/phase-diagram/PhaseDiagramControls.svelte'
-import { type ComponentProps, mount, tick } from 'svelte'
+import { type ComponentProps, tick } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
-import { bind_props, query, reset_section, set_input, set_select } from '../setup.ts'
+import {
+  bind_props,
+  mount_in_test,
+  query,
+  reset_section,
+  set_input,
+  set_select,
+} from '../setup.ts'
 import { PHASE_DIAGRAM_DEFAULTS } from '#lib/phase-diagram/utils.ts'
 import { eutectic } from './fixtures/test-data.ts'
 
@@ -12,14 +19,7 @@ const sample_data: BinaryPhaseDiagram = { ...eutectic, components: [`Cu`, `Ni`] 
 const mount_controls = (
   props: ComponentProps<typeof PhaseDiagramControls> = {},
   state: Record<string, unknown> = {},
-) => {
-  const target = document.createElement(`div`)
-  mount(PhaseDiagramControls, {
-    target,
-    props: bind_props({ controls_open: true, ...props }, state),
-  })
-  return target
-}
+) => mount_in_test(PhaseDiagramControls, bind_props({ controls_open: true, ...props }, state))
 
 describe(`PhaseDiagramControls`, () => {
   test(`axis tick drafts commit only within 2-15, without rewriting the field mid-typing`, () => {
@@ -50,17 +50,18 @@ describe(`PhaseDiagramControls`, () => {
   })
 
   test(`renders and resets custom config values`, async () => {
+    const config = {
+      font_size: 16,
+      special_point_radius: 8,
+      colors: { overlay: `#ff00ff` },
+      tie_line: { stroke_width: 4 },
+    }
     const target = mount_controls({
       data: sample_data,
-      has_special_points: true, // the radius input renders
+      has_special_points: true,
       show_labels: false,
       x_axis: { ticks: 9 },
-      config: {
-        font_size: 16,
-        special_point_radius: 8,
-        colors: { overlay: `#ff00ff` },
-        tie_line: { stroke_width: 4 },
-      },
+      config,
     })
     const number_value = (min: number, max: number) =>
       target.querySelector<HTMLInputElement>(
@@ -76,19 +77,28 @@ describe(`PhaseDiagramControls`, () => {
     expect(query<HTMLInputElement>(target, `input[aria-label="Overlay"]`).value).toBe(
       `#aabbcc`,
     )
-    query<HTMLButtonElement>(
-      target,
-      `button[aria-label="Reset appearance to defaults"]`,
-    ).click()
-    await tick()
+    await reset_section(`appearance`, target)
     expect(number_value(8, 20)).toBe(String(PHASE_DIAGRAM_DEFAULTS.font_size))
     expect(number_value(2, 12)).toBe(String(PHASE_DIAGRAM_DEFAULTS.special_point_radius))
-    expect(
-      target.querySelector(`button[aria-label="Reset appearance to defaults"]`),
-    ).toBeNull()
     for (const section of [`visibility`, `colors`, `tie-line display`, `axes`])
       await reset_section(section, target)
     expect(overlay_hex.value).toBe(PHASE_DIAGRAM_DEFAULTS.colors.overlay)
+
+    // The host sees one update with both defaults and the other sections intact.
+    const writes: unknown[] = []
+    const state = {
+      get config() {
+        return config
+      },
+      set config(value) {
+        writes.push(value)
+      },
+    }
+    query<HTMLButtonElement>(
+      mount_controls({}, state),
+      `button[aria-label="Reset appearance to defaults"]`,
+    ).click()
+    expect(writes).toEqual([{ ...config, font_size: 12, special_point_radius: 5 }])
   })
 
   // unit selects write the bound display units; the units reset restores K and at.%

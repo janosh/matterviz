@@ -58,7 +58,6 @@ export function build_spatial_index_at<T>(
   for (let idx = 0; idx < items.length; idx++) {
     const center_x = cx[idx]
     const center_y = cy[idx]
-    if (!Number.isFinite(center_x) || !Number.isFinite(center_y)) continue
     const col = Math.floor(center_x / cell_size)
     const row = Math.floor(center_y / cell_size)
     if (!in_grid(col) || !in_grid(row)) continue
@@ -115,6 +114,7 @@ export function build_spatial_index_at<T>(
 function find_cell(index: SpatialIndex<unknown>, col: number, row: number): number {
   const { cell_keys } = index
   const key = pack_cell_key(col, row)
+  // Keep this search specialized: a partition_point callback slowed pointer picking.
   let [lo, hi] = [0, cell_keys.length]
   while (lo < hi) {
     const mid = (lo + hi) >>> 1
@@ -123,6 +123,9 @@ function find_cell(index: SpatialIndex<unknown>, col: number, row: number): numb
   }
   return cell_keys[lo] === key ? lo : -1
 }
+
+const cell_distance = (pos: number, cell: number, size: number) =>
+  Math.max(cell * size - pos, 0, pos - (cell + 1) * size)
 
 // Id of the nearest indexed item within `radius_px` of `pointer` (inclusive) that `accept`
 // allows, or -1. Exact distance ties always resolve to the earlier-indexed item, including
@@ -145,15 +148,11 @@ export function query_nearest_id<T>(
   for (const col_offset of offsets) {
     const col = center_col + col_offset
     if (!in_grid(col)) continue
-    const dx_min = Math.max(col * cell_size - pointer.x, 0, pointer.x - (col + 1) * cell_size)
+    const dx_min = cell_distance(pointer.x, col, cell_size)
     for (const row_offset of offsets) {
       const row = center_row + row_offset
       if (!in_grid(row)) continue
-      const dy_min = Math.max(
-        row * cell_size - pointer.y,
-        0,
-        pointer.y - (row + 1) * cell_size,
-      )
+      const dy_min = cell_distance(pointer.y, row, cell_size)
       if (dx_min * dx_min + dy_min * dy_min > best_dist_sq) continue
       const cell = find_cell(index, col, row)
       if (cell < 0) continue

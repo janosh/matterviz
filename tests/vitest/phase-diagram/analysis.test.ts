@@ -9,7 +9,7 @@ import type { BinaryPhaseDiagram, GibbsEnergyGrid } from '#lib/phase-diagram/typ
 import { describe, expect, test } from 'vite-plus/test'
 import { find_region_at } from '#lib/phase-diagram/utils.ts'
 import { binary_diagrams } from '#site/phase-diagrams.ts'
-import { eutectic, pts, shifted_eutectic } from './fixtures/test-data.ts'
+import { eutectic, pts, rect, shifted_eutectic } from './fixtures/test-data.ts'
 
 // Lens-shaped α + L field over a liquid: the liquidus runs (0, 1000) → (1, 600), the solidus
 // (0, 1000) → (1, 800) is replaced by a straight edge to keep the lever rule analytic
@@ -64,9 +64,9 @@ describe(`compute_isopleth`, () => {
     const thin: BinaryPhaseDiagram = {
       ...eutectic,
       regions: [
-        { phases: [`LIQUID`], vertices: pts(0, 500.3, 1, 500.3, 1, 1000, 0, 1000) },
-        { phases: [`A`, `LIQUID`], vertices: pts(0, 500.1, 1, 500.1, 1, 500.3, 0, 500.3) },
-        { phases: [`A`, `B`], vertices: pts(0, 0, 1, 0, 1, 500.1, 0, 500.1) },
+        { phases: [`LIQUID`], vertices: rect(0, 500.3, 1, 1000) },
+        { phases: [`A`, `LIQUID`], vertices: rect(0, 500.1, 1, 500.3) },
+        { phases: [`A`, `B`], vertices: rect(0, 0, 1, 500.1) },
       ],
     }
     const { transitions } = compute_isopleth(thin, 0.5, [0, 1000], 100, 0.01)
@@ -86,8 +86,8 @@ describe(`compute_isopleth`, () => {
     const split: BinaryPhaseDiagram = {
       ...eutectic,
       regions: [
-        { phases: [`LIQUID`], vertices: pts(0, 700, 1, 700, 1, 1000, 0, 1000) },
-        { phases: [`LIQUID`], vertices: pts(0, 500, 1, 500, 1, 700, 0, 700) },
+        { phases: [`LIQUID`], vertices: rect(0, 700, 1, 1000) },
+        { phases: [`LIQUID`], vertices: rect(0, 500, 1, 700) },
         eutectic.regions[1],
       ],
     }
@@ -146,7 +146,7 @@ describe(`phase_disagreement`, () => {
       { id: `F#1`, model_phase: `FCC_A1`, label: `α₁`, kind: `solid` as const },
       { id: `F#2`, model_phase: `FCC_A1`, label: `α₂`, kind: `solid` as const },
     ]
-    const square = pts(0, 0, 1, 0, 1, 1000, 0, 1000)
+    const square = rect(0, 0, 1, 1000)
     const single = {
       ...eutectic,
       phases: fcc_phases,
@@ -188,7 +188,7 @@ describe(`phase_disagreement`, () => {
     const half: BinaryPhaseDiagram = {
       ...eutectic,
       phases: [...eutectic.phases, { id: `C`, model_phase: `C`, label: `γ`, kind: `solid` }],
-      regions: [{ phases: [`C`], vertices: pts(0, 0, 0.5, 0, 0.5, 1000, 0, 1000) }],
+      regions: [{ phases: [`C`], vertices: rect(0, 0, 0.5, 1000) }],
     }
     const { segments, fraction } = phase_disagreement(eutectic, half, [100, 900])
     expect(segments).toEqual([
@@ -223,30 +223,9 @@ const grid: GibbsEnergyGrid = {
 
 describe(`gibbs_curves`, () => {
   test.each([
-    [
-      500,
-      [
-        [0, 0],
-        [0.5, -1000],
-        [1, 0],
-      ],
-    ],
-    [
-      600,
-      [
-        [0, -100],
-        [0.5, -1200],
-        [1, -100],
-      ],
-    ],
-    [
-      700,
-      [
-        [0, -200],
-        [0.5, -1400],
-        [1, -200],
-      ],
-    ],
+    [500, pts(0, 0, 0.5, -1000, 1, 0)],
+    [600, pts(0, -100, 0.5, -1200, 1, -100)],
+    [700, pts(0, -200, 0.5, -1400, 1, -200)],
   ])(`interpolates between grid rows at T = %s K`, (temperature, liquid) => {
     const [liq, fcc] = gibbs_curves(grid, temperature)
     expect(liq).toEqual({ id: `LIQUID`, points: liquid })
@@ -276,19 +255,9 @@ test(`on a grid row only that row's values count`, () => {
       },
     ],
   }
-  expect(gibbs_curves(partial, 600)[0].points).toEqual([
-    [0, 0],
-    [0.5, -5],
-    [1, 0],
-  ])
-  expect(gibbs_curves(partial, 500)[0].points).toEqual([
-    [0, 0],
-    [1, 0],
-  ])
-  expect(gibbs_curves(partial, 550)[0].points).toEqual([
-    [0, 0],
-    [1, 0],
-  ])
+  expect(gibbs_curves(partial, 600)[0].points).toEqual(pts(0, 0, 0.5, -5, 1, 0))
+  for (const temp of [500, 550])
+    expect(gibbs_curves(partial, temp)[0].points).toEqual(pts(0, 0, 1, 0))
 })
 
 describe(`lower_hull and common_tangents`, () => {
@@ -318,24 +287,12 @@ describe(`lower_hull and common_tangents`, () => {
 
   test(`hull edges switching phase are tangents, ones along one curve are not`, () => {
     const curves = [
-      {
-        id: `A`,
-        points: [
-          [0, -10],
-          [0.1, -12],
-          [0.2, -5],
-        ] as [number, number][],
-      },
-      {
-        id: `B`,
-        points: [
-          [0.8, -5],
-          [0.9, -12],
-          [1, -10],
-        ] as [number, number][],
-      },
+      { id: `A`, points: pts(0, -10, 0.1, -12, 0.2, -5) },
+      { id: `B`, points: pts(0.8, -5, 0.9, -12, 1, -10) },
     ]
     const hull = lower_hull(curves)
+    for (const { id, idx, point } of hull)
+      expect(point).toBe(curves.find((curve) => curve.id === id)?.points[idx])
     expect(hull.map(({ point }) => point)).toEqual([
       [0, -10],
       [0.1, -12],
@@ -372,20 +329,8 @@ describe(`lower_hull and common_tangents`, () => {
   // an exact duplicate (C's point) keeps the first-listed curve's vertex
   test(`at a repeated x only the lowest point enters the hull`, () => {
     const hull = lower_hull([
-      {
-        id: `A`,
-        points: [
-          [0, 5],
-          [1, 5],
-        ],
-      },
-      {
-        id: `B`,
-        points: [
-          [0, 1],
-          [1, 9],
-        ],
-      },
+      { id: `A`, points: pts(0, 5, 1, 5) },
+      { id: `B`, points: pts(0, 1, 1, 9) },
       { id: `C`, points: [[0, 1]] },
     ])
     expect(hull.map(({ point, id, idx }) => [...point, id, idx])).toEqual([

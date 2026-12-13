@@ -123,18 +123,17 @@
     if (hull.length < 2) return null
     const [[x_0, g_0], [x_1, g_1]] = [hull[0].point, hull[hull.length - 1].point]
     if (x_0 !== 0 || x_1 !== 1) return null
+    // gibbs_curves owns fresh points. Hull vertices and tangent ends share them, so
+    // converting once in place also keeps their energies on the same scale.
     const slope = (g_1 - g_0) / (x_1 - x_0)
-    const mix = ([x_val, g_val]: Vec2): Vec2 => [
-      x_val,
-      (g_val - g_0 - slope * (x_val - x_0)) / 1000,
-    ]
-    const mixed = curves.map(({ id, points }) => ({ id, points: points.map(mix) }))
-    const mixed_hull = hull.map(({ point }) => mix(point))
-    const hull_min = mixed_hull.reduce((min, point) => Math.min(min, point[1]), Infinity)
     let g_max = -Infinity
-    for (const { points } of mixed) {
-      for (const point of points) g_max = Math.max(g_max, point[1])
+    for (const { points } of curves) {
+      for (const point of points) {
+        point[1] = (point[1] - g_0 - slope * (point[0] - x_0)) / 1000
+        g_max = Math.max(g_max, point[1])
+      }
     }
+    const hull_min = hull.reduce((min, { point }) => Math.min(min, point[1]), Infinity)
     // the window tops out a few hull depths (at least 2 kJ/mol) above the hull's minimum, so
     // the wells and tangents stay readable when a curve shoots up far from its stable range;
     // at least 1 kJ/mol tall when every curve sits on the hull
@@ -143,10 +142,10 @@
     const margin = 0.08 * (g_top - hull_min)
     return {
       t_value,
-      curves: mixed,
-      hull: mixed_hull,
+      curves,
+      hull: hull.map(({ point }) => point),
       tangents: common_tangents(hull).map(
-        ({ start, end }) => [mix(start.point), mix(end.point)] as const,
+        ({ start, end }) => [start.point, end.point] as const,
       ),
       domain: [hull_min - margin, g_top + margin] as Vec2,
     }
