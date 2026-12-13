@@ -308,7 +308,11 @@ test.describe(`scene background`, () => {
     test(`${route} ${selector} keeps ${overlay} inside a padded well`, async ({ page }) => {
       await page.goto(route, { waitUntil: `domcontentloaded` })
       const well = page.locator(selector).first()
-      await expect(well.locator(`:scope > ${overlay}`)).toBeAttached({ timeout: 30_000 })
+      // The virtualized canvas has zero height until its first content-box measurement.
+      await well.locator(`:scope > ${overlay}`).waitFor({
+        state: overlay === `canvas` ? `visible` : `attached`,
+        timeout: 30_000,
+      })
       // px from each edge of the well's content box to the same edge of the overlay
       const insets = () =>
         well.evaluate((node, overlay_selector) => {
