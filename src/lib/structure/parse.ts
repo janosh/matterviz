@@ -25,7 +25,6 @@ import {
   capitalize_symbol,
   cart_to_frac_with_fallback,
   cell_params_to_matrix,
-  cif_block_ids,
   cif_lines,
   complete_lattice_matrix,
   count_elements,
@@ -868,11 +867,78 @@ const cif_adps = (loops: CifLoops, reciprocal: math.Matrix3x3) => {
   return adps
 }
 
-export const parse_cif = (content: string): Crystal => {
+export interface CifBlock {
+  name: string
+  content: string
+}
+
+// Keep raw slices: each phase owns its cell, symmetry and CIF dialect. A data_ line
+// inside a semicolon-delimited text field is prose, even when it starts in column 1.
+function split_cif_blocks(raw: string): CifBlock[] {
+  const content = raw.replace(/^\uFEFF/, ``)
+  const starts: { name: string; offset: number }[] = []
+  let in_text = false
+  for (const match of content.matchAll(/^;|^[ \t]*data_(?<name>\S*)/gim)) {
+    if (match[0] === `;`) in_text = !in_text
+    else if (!in_text) starts.push({ name: match[1], offset: match.index })
+  }
+  if (!starts.length) return [{ name: ``, content }]
+  return starts.map(({ name, offset }, idx) => ({
+    name,
+    content: content.slice(offset, starts[idx + 1]?.offset),
+  }))
+}
+
+// Read only loop headers when indexing other phases, without splitting millions of atom rows.
+function has_atom_loop({ content }: CifBlock): boolean {
+  const headers = /^;|^[ \t]*loop_[ \t]*\r?\n(?:[ \t]*(?:[_#][^\r\n]*)?\r?\n)*/gim
+  let in_text = false
+  for (const [header] of content.matchAll(headers)) {
+    if (header === `;`) in_text = !in_text
+    else if (!in_text) {
+      for (const loop of iter_cif_loops(cif_lines(header)))
+        if (cif_coord_columns(build_cif_atom_site_header_indices(loop.headers))) return true
+    }
+  }
+  return false
+}
+
+// Coordinate-bearing blocks in file order. Parsing a chosen slice validates its rows.
+export const cif_blocks = (content: string): CifBlock[] =>
+  split_cif_blocks(content).filter(has_atom_loop)
+
+export type CifSelection = { blocks: CifBlock[]; index: number }
+
+function first_cif_structure<Structure>(
+  content: string,
+  parse: (block: string) => Structure,
+  on_blocks?: (selection: CifSelection) => void,
+): Structure {
+  const all = split_cif_blocks(content)
+  if (all.length === 1) return parse(all[0].content)
+  const blocks = all.filter(has_atom_loop)
+  for (const [index, block] of blocks.entries()) {
+    let structure: Structure
+    try {
+      structure = parse(block.content)
+    } catch (error) {
+      if (index === blocks.length - 1) throw error
+      parse_warn(`CIF: skipped data_${block.name}: ${to_error(error).message}`)
+      continue
+    }
+    if (blocks.length > 1) on_blocks?.({ blocks, index })
+    return structure
+  }
+  throw new Error(`No valid atom site loop found in CIF file`)
+}
+
+export const parse_cif = (content: string): Crystal =>
+  first_cif_structure(content, parse_cif_block)
+
+const parse_cif_block = (content: string): Crystal => {
   if (!content.trim()) throw new Error(`CIF file is empty`)
 
   const lines = cif_lines(content)
-  const block_ids = cif_block_ids(lines)
 
   // The first atom-site loop with coordinates, an element column and a readable row (a
   // placeholder-only block is skipped, as in pymatgen); else throws the last rejection reason
@@ -909,19 +975,16 @@ export const parse_cif = (content: string): Crystal => {
           `CIF: skipped ${plural(skipped.length, `atom-site row`)}: ${skipped[0]}${more}`,
         )
       }
-      if (atoms.length > 0) return { coord_cols, atoms, block_id: block_ids[data_start] }
+      if (atoms.length > 0) return { coord_cols, atoms }
       failure = `No valid atoms found in CIF file`
     }
     throw new Error(failure)
   }
 
-  const { coord_cols, atoms, block_id } = find_atom_loop()
-  // Cell, space group, symops and atom-type counts come from the atom loop's own data block:
-  // a multi-block file (global block plus one per phase) declares different ones in each
-  const block_lines = lines.filter((_line, idx) => block_ids[idx] === block_id)
+  const { coord_cols, atoms } = find_atom_loop()
 
   // CIF imposes no ordering on data items: a symop loop may follow the atom-site loop
-  const loops = index_cif_loops(block_lines)
+  const loops = index_cif_loops(lines)
   const symmetry_ops: string[] = []
   const centering_ops: string[] = []
   for (const { headers, read } of loops) {
@@ -941,7 +1004,7 @@ export const parse_cif = (content: string): Crystal => {
     )
   }
 
-  const cell_params = read_cell_params(block_lines, `CIF`)
+  const cell_params = read_cell_params(lines, `CIF`)
   if (!cell_params) throw new Error(`Insufficient cell parameters in CIF file`)
   assert_cell_lengths(cell_params, `CIF cell`)
   const [lattice_a, lattice_b, lattice_c, alpha, beta, gamma] = cell_params
@@ -996,7 +1059,7 @@ export const parse_cif = (content: string): Crystal => {
       coefficients.some((row, dim) => row.some((coef, col) => coef !== (dim === col ? 1 : 0))),
   )
 
-  const { symbol: sg_symbol, number: sg_number } = cif_space_group(block_lines)
+  const { symbol: sg_symbol, number: sg_number } = cif_space_group(lines)
   // Candidate centering translations of the space-group symbol (R only in the hexagonal
   // setting), applied below only if they reconcile _atom_type_number_in_cell
   const centering_letter = sg_symbol?.[0]?.toUpperCase()
@@ -1415,7 +1478,7 @@ type FormatParser = (content: string) => AnyStructure
 // The whole CIF family is routed by content, which catches mmCIF saved under a .cif name
 // and keeps magnetic .mcif and dotted small-molecule CIF2 files on the plain CIF path.
 const parse_cif_family: FormatParser = (content) =>
-  is_mmcif_content(content) ? parse_mmcif(content) : parse_cif(content)
+  is_mmcif_content(content) ? parse_mmcif(content) : parse_cif_block(content)
 
 // Extension -> parser. The extensions needing an extra condition (`.data`, POSCAR's many
 // names) stay in the caller below.
@@ -1472,7 +1535,7 @@ function parser_for_content(content: string): FormatParser | null {
   if (is_qe_content(content)) return parse_qe
   if (is_aims_content(content)) return parse_aims
   // mmCIF before PDB: column-aligned PDBx rows (`ATOM   1  N N   GLY`) match the PDB test
-  if (is_mmcif_content(content)) return parse_mmcif
+  if (is_mmcif_content(content)) return parse_cif_family
   if (/^(?:ATOM {2}|HETATM|CRYST1)/m.test(content)) return parse_pdb
   if (/^@<TRIPOS>MOLECULE/im.test(content)) return parse_mol2
   // MDL counts line: `<atoms> <bonds> ... V2000`
@@ -1494,7 +1557,7 @@ function parser_for_content(content: string): FormatParser | null {
   if (lines.length >= 8 && !isNaN(parse_leading_num(lines[1]))) return parse_poscar
 
   const has_keyword = (pattern: RegExp) => lines.some((line) => pattern.test(line))
-  if (has_keyword(/^data_|_cell_length_|_atom_site_|^\s*loop_\s*$/i)) return parse_cif
+  if (has_keyword(/^data_|_cell_length_|_atom_site_|^\s*loop_\s*$/i)) return parse_cif_family
   if (PHONOPY_CELL_REGEX.test(content)) return parse_phonopy_yaml
   return null
 }
@@ -1502,13 +1565,18 @@ function parser_for_content(content: string): FormatParser | null {
 // Parse a structure from file content in any supported format. A known extension is
 // authoritative, else the content is sniffed. Errors name the file and keep their cause;
 // recoverable issues (skipped rows, guessed elements) go to parse_warn.
-export function parse_structure_file(raw_content: string, filename?: string): AnyStructure {
+export function parse_structure_file(
+  raw_content: string,
+  filename?: string,
+  on_cif_blocks?: (selection: CifSelection) => void,
+): AnyStructure {
   // A UTF-8 byte order mark is no content: JSON.parse rejects it and `^data_` misses it
   const content = raw_content.replace(/^\uFEFF/, ``)
   try {
     const parser =
       (filename ? parser_for_filename(filename, content) : null) ?? parser_for_content(content)
     if (!parser) throw new Error(`Unable to determine file format`)
+    if (parser === parse_cif_family) return first_cif_structure(content, parser, on_cif_blocks)
     return parser(content)
   } catch (error) {
     throw new Error(

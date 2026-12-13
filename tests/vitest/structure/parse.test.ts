@@ -6,6 +6,7 @@ import { explicit_only } from '#lib/structure/bonding.ts'
 import { structure_to_cif_str } from '#lib/structure/export.ts'
 import { order_disordered_structure } from '#lib/structure/order-disorder.ts'
 import {
+  cif_blocks,
   detect_structure_type,
   normalize_fractional_coords,
   optimade_structure_from_raw,
@@ -974,6 +975,25 @@ O2   O   0.410  0.140  0.880  1.000`
     const cif = `data_t\n${cell5}\n${site_loop}\nC1' C 0.1 0.2 0.3\n"O2'" O 0.4 0.5 0.6\nH3 H 0.7 0.8 0.9`
     const result = parse_cif(cif)
     expect(result.sites.map((site) => site.label)).toEqual([`C1'`, `O2'`, `H3`])
+  })
+
+  test(`multi-phase CIFs scope dialect detection and preserve raw blocks in file order`, () => {
+    const first = `DATA_low # note\n${cell5}\n${site_loop}\nNa1 Na 0.5 0 0\n`
+    const second = mmcif_cell(8, `Cartn`, [`Fe 0 4 0`]).replace(
+      `loop_`,
+      `loop_\n_atom_site_anisotrop.id\n_atom_site_anisotrop.type_symbol\n1 Fe\nloop_`,
+    )
+    const content = `data_meta\n_audit_note\n;text\ndata_ignored\n;\n${first}${second}`
+    const blocks = cif_blocks(content)
+    expect(cif_blocks(`data_meta\n_audit_note 3`)).toEqual([])
+    expect(cif_blocks(`\uFEFF${first}${second}`)).toEqual(blocks)
+    expect(parse_cif(`global_\n${cif_cell(11)}\n${first}`).lattice.a).toBe(5)
+    expect(blocks).toEqual([
+      { name: `low`, content: first },
+      { name: `x`, content: second },
+    ])
+    expect(parse_structure_file(content).sites[0].xyz).toEqual([2.5, 0, 0])
+    expect(parse_structure_file(blocks[1].content).sites[0].abc).toEqual([0, 0.5, 0])
   })
 
   // Cell and symops come from the atom loop's own `data_` block (mmCIF too): file-wide

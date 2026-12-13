@@ -552,19 +552,6 @@ export const parse_cif_uncertain_number = (token: string): number | null => {
 export const is_cif_data_header = (line: string): boolean => /^\s*data_/i.test(line)
 export const is_cif_loop_header = (line: string): boolean => /^\s*loop_\s*$/i.test(line)
 
-// The `data_` block each line belongs to (0 before the first header, then one id per block).
-// CIF scopes data items to their block, so a multi-block file (global block plus one per
-// phase) is read block by block. A `data_` line inside a `;` text field is content.
-export const cif_block_ids = (lines: readonly string[]): number[] => {
-  const block_ids: number[] = []
-  let block_id = 0
-  for (const line of lines) {
-    if (is_cif_data_header(line)) block_id++
-    block_ids.push(block_id)
-  }
-  return block_ids
-}
-
 // Walk CIF loop_ blocks: yields each loop's header tags plus the index of its first data line.
 // Blank and comment lines among the tags are skipped. Tag lines are tokenized like data
 // lines, so a trailing `# comment` is no tag and several tags may share a line.

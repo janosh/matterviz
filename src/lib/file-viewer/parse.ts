@@ -18,7 +18,11 @@ import { parse_volumetric_file } from '#lib/isosurface/parse.ts'
 import { parse_vaspwave_charge } from '#lib/isosurface/parse-vaspwave.ts'
 import type { StructureToolPrediction } from '#lib/structure/prediction.ts'
 import { prediction_from_json } from '#lib/structure/prediction.ts'
-import { parse_structure_file, structure_from_json_value } from '#lib/structure/parse.ts'
+import {
+  type CifSelection,
+  parse_structure_file,
+  structure_from_json_value,
+} from '#lib/structure/parse.ts'
 import {
   is_indexable_trajectory_filename,
   is_single_frame_trajectory,
@@ -71,9 +75,14 @@ type Result<Type extends ViewType, Data> = {
   warnings?: string[]
 }
 
+export type CifFile = CifSelection & { filename: string }
+
 export type ParseResult =
   | Result<`trajectory`, TrajectoryRun>
-  | (Result<`structure`, AnyStructure> & { prediction?: StructureToolPrediction })
+  | (Result<`structure`, AnyStructure> & {
+      prediction?: StructureToolPrediction
+      cif?: CifFile
+    })
   | Result<`fermi_surface`, BandGridData | FermiSurfaceData>
   | Result<`isosurface`, VolumetricFileData>
   | Result<`convex_hull`, PhaseData[]>
@@ -300,7 +309,15 @@ export const parse_file_content = async (
 
   // CIF, POSCAR, XYZ, ...: parse_structure_file throws descriptive reasons on failure but can
   // still return zero atoms (a CIF with cell params but no _atom_site records)
-  const result = structure_result(() => parse_structure_file(content, filename), filename)
+  let cif: CifFile | undefined
+  const result = structure_result(
+    () =>
+      parse_structure_file(content, filename, (selection) => {
+        cif = { ...selection, filename }
+      }),
+    filename,
+  )
+  if (cif) result.cif = cif
   if (!result.data.sites?.length) throw new Error(`No atoms found in ${filename}`)
   return result
 }

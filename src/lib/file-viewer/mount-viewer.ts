@@ -26,6 +26,7 @@ import Structure from '#lib/structure/Structure.svelte'
 import type { XrdPattern } from '#lib/xrd/index.ts'
 import XrdPlot from '#lib/xrd/XrdPlot.svelte'
 import { mount } from 'svelte'
+import type { CifFile } from './parse.ts'
 import type { RenderableType } from './detect.ts'
 import PlotPanel from './PlotPanel.svelte'
 
@@ -34,6 +35,7 @@ export type ViewerMountType = Exclude<RenderableType, `volumetric`> | `isosurfac
 
 export interface MountViewerOptions {
   prediction?: StructureToolPrediction
+  cif?: CifFile
   // A parsed structure/volumetric file's recoverable warnings, shown by Structure as a notice
   parse_warnings?: string[]
   defaults: DefaultSettings
@@ -65,7 +67,7 @@ export function mount_viewer(
   target: HTMLElement,
   type: ViewerMountType,
   data: unknown,
-  { defaults, on_close, prediction, parse_warnings }: MountViewerOptions,
+  { defaults, on_close, prediction, cif, parse_warnings }: MountViewerOptions,
 ): ReturnType<typeof mount> {
   target.innerHTML = ``
   void target.offsetHeight // force layout so Three.js measures real dimensions
@@ -84,6 +86,7 @@ export function mount_viewer(
       props: {
         structure: data as AnyStructure,
         prediction,
+        cif,
         parse_warnings,
         ...structure_props,
       },

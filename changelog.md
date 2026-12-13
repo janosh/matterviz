@@ -13,6 +13,7 @@
 
 ### New features
 
+- Switch between structures in a multi-block CIF with the **CIF block** picker. Enable **Show raw** in DOS smearing controls or set `show_raw` to compare original samples with the smoothed curve. [janosh/matterviz#540](https://github.com/janosh/matterviz/pull/540)
 - [Python package](extensions/python/changelog.md) for Jupyter, marimo and VS Code. Install with `pip install matterviz`, then `import matterviz as mv` to plot structures, trajectories and spectra or export interactive HTML. [janosh/matterviz#536](https://github.com/janosh/matterviz/pull/536) · [janosh/matterviz#538](https://github.com/janosh/matterviz/pull/538)
 - Explore Pourbaix diagrams, compare crystal structures, plot COHP curves and edit Wulff shapes with `PourbaixDiagram`, `StructureDiff`, `Cohp` and `WulffShape`. [janosh/matterviz#522](https://github.com/janosh/matterviz/pull/522)
 - Order disordered sites in a supercell, calculate space groups in the browser and color bonds by length or order. [janosh/matterviz#532](https://github.com/janosh/matterviz/pull/532) · [janosh/matterviz#536](https://github.com/janosh/matterviz/pull/536)

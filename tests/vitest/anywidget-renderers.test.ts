@@ -780,9 +780,13 @@ describe(`widget config wiring`, () => {
   })
 
   test(`bands_and_dos forwards controls into both child prop bags`, () => {
-    const { props } = run_widget(`bands_and_dos`, { show_legend: false, ...controls_traits })
+    const { props } = run_widget(`bands_and_dos`, {
+      show_legend: false,
+      show_raw: true,
+      ...controls_traits,
+    })
     expect(props.bands_props).toEqual({ show_legend: false, ...controls_traits })
-    expect(props.dos_props).toMatchObject(controls_traits)
+    expect(props.dos_props).toMatchObject({ show_raw: true, ...controls_traits })
     expect(`show_controls` in props).toBe(false)
   })
 })
@@ -837,6 +841,7 @@ describe(`writeback wiring`, () => {
     [`neb_plot`, `show_spline`, true, false, false],
     [`band_structure`, `units`, `THz`, `meV`, `cm^-1`],
     [`dos`, `sigma`, 0, 0.2, 0.5],
+    [`dos`, `show_raw`, false, true, true],
     [`dos`, `spin_mode`, `mirror`, `overlay`, `up_only`],
     [`xrd`, `radiation`, `xray`, `neutron`, `electron`],
     [

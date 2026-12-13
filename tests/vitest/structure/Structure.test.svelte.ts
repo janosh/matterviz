@@ -81,10 +81,12 @@ import {
   press_window_key,
   resize_element,
   set_input,
+  set_select,
   trigger_resize_observer,
 } from '../setup.ts'
 import {
   BAD_ROW_CIF,
+  cif_with_rows,
   fcc_primitive_matrix,
   IDENTITY_MATRIX3,
   image_options,
@@ -433,6 +435,60 @@ test(`a directly mounted StructureViewport keeps frame inputs from scene_props`,
   expect([scene_stub.props?.sphere_segments, scene_stub.props?.atom_opacity]).toEqual([
     12, 0.4,
   ])
+})
+
+test(`CIF picker switches phases, keeps the source and rejects bad blocks without replacing the scene`, async () => {
+  const state = $state({
+    structure: undefined as AnyStructure | undefined,
+    error_msg: undefined as string | undefined,
+    parse_warnings: [] as string[],
+    loading: false,
+  })
+  const on_file_load = vi.fn()
+  await mount_settled(bind_props({ on_file_load }, state))
+  const phases = [
+    `data_global\n_audit_note\n;example\ndata_fake\n;`,
+    BAD_ROW_CIF,
+    cif_with_rows(`Fe1 Fe 0 0 0`, `Fe2 Fe 0.5 0.5 0.5`).replace(`data_t`, `DATA_iron`),
+    cif_with_rows(`? ? ? ? ?`),
+  ].join(`\n`)
+  drop_file(phases, `phases.cif`)
+  const selector = `select[aria-label="CIF block"]`
+  const select = await vi.waitFor(() => doc_query<HTMLSelectElement>(selector))
+  expect([...select.options].map((option) => option.textContent)).toEqual([
+    `1 · data_t`,
+    `2 · data_iron`,
+    `3 · data_t`,
+  ])
+  expect(state.parse_warnings).toHaveLength(1)
+  expect(state.structure?.sites[0].species[0].element).toBe(`Si`)
+  set_select(select, `1`)
+  await vi.waitFor(() => expect(select.value).toBe(`1`))
+  expect(state.structure?.sites.map((site) => site.species[0].element)).toEqual([`Fe`, `Fe`])
+  expect(state.parse_warnings).toEqual([])
+  expect(on_file_load).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      filename: `phases.cif`,
+      total_atoms: 2,
+      file: expect.any(File),
+    }),
+  )
+  const iron = state.structure
+  set_select(select, `2`)
+  await vi.waitFor(() => expect(state.error_msg).toContain(`No valid atoms`))
+  expect(select.value).toBe(`1`)
+  expect(state.structure).toBe(iron)
+  expect(on_file_load).toHaveBeenCalledTimes(2)
+  set_select(select, `0`)
+  await vi.waitFor(() => expect(state.parse_warnings).toHaveLength(1))
+  expect(state.error_msg).toBeUndefined()
+  // The host can replace the document before a selected block finishes parsing.
+  set_select(select, `2`)
+  expect(state.loading).toBe(true)
+  state.structure = structure
+  await vi.waitFor(() => expect(state.loading).toBe(false))
+  expect(state.error_msg).toBeUndefined()
+  expect(document.querySelector(selector)).toBeNull()
 })
 
 // Parser warnings (host-supplied or from a dropped file) show as one dismissible notice tied

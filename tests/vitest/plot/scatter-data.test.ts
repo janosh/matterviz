@@ -579,6 +579,11 @@ describe(`viewport line projection`, () => {
           const project = (px: number, line_curve: LineCurve = curve) =>
             project_line_points(data, same, same, all_x, direction, line_curve, px).points
           const [full, kept] = [project(0), project(column_px)]
+          if (curve === `linear` && direction) {
+            const rotated = { ...data, x: data.y, y: data.x }
+            const result = project_line_points(rotated, same, same, all_x, 0, curve, column_px)
+            expect(result.points).toEqual(kept.map(([px, py]) => [py, px]))
+          }
           // non-local curves never decimate, monotone ones only in strict x order
           expect(project(column_px, `natural`)).toEqual(full)
           if (curve === `monotone` && direction === 0) {

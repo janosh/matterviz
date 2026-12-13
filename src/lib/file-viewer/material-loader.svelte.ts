@@ -4,7 +4,6 @@ import type { FileLoadCallback } from '#lib/io/index.ts'
 import { raw_file_drop_zone } from '#lib/io/file-drop.ts'
 import { to_error } from 'svelte-widgets/utils'
 import { untrack } from 'svelte'
-import type { Attachment } from 'svelte/attachments'
 import type { MaterialSource, OpenedMaterial } from './open.ts'
 import {
   deliver_raw_file,
@@ -26,7 +25,12 @@ export interface MaterialLoaderInputs<Value> {
 }
 
 // `url` marks a URL load, so its completion claims ownership of the URL
-type LoadOptions = { url?: string; drop?: boolean }
+type LoadOptions = {
+  url?: string
+  drop?: boolean
+  commit?: (opened: OpenedMaterial) => void
+  is_current?: () => boolean
+}
 
 class MaterialCommitError extends Error {
   constructor(
@@ -39,9 +43,7 @@ class MaterialCommitError extends Error {
   }
 }
 
-export function create_material_loader<Value>(
-  inputs: MaterialLoaderInputs<Value>,
-): Attachment<HTMLElement> {
+export function create_material_loader<Value>(inputs: MaterialLoaderInputs<Value>) {
   let active_controller: AbortController | undefined
   // A drop batch and a source load each hold the spinner; it goes off once neither runs, so
   // a superseded drop's batch ending cannot hide a newer URL load still in flight
@@ -63,23 +65,25 @@ export function create_material_loader<Value>(
 
   // The drop zone owns loading indicators and error reporting across its whole batch.
   const load = async (source: MaterialSource, opts: LoadOptions = {}): Promise<void> => {
-    const { url, drop = false } = opts
+    const { url, drop = false, is_current } = opts
     active_controller?.abort()
     const controller = new AbortController()
     active_controller = controller
+    const stale = () => controller !== active_controller || (is_current && !is_current())
     source_loading = !drop
     sync_loading()
     inputs.set_error(undefined)
     try {
-      const on_file_drop = inputs.on_file_drop?.()
+      const on_file_drop = !opts.commit && inputs.on_file_drop?.()
       if (on_file_drop) {
         await deliver_raw_file(source, on_file_drop, controller.signal)
         if (controller !== active_controller) return
       } else {
         const opened = await open_material(source, { signal: controller.signal })
-        if (controller !== active_controller) return opened.dispose()
+        if (stale()) return opened.dispose()
         try {
-          inputs.commit(opened)
+          const commit = opts.commit ?? inputs.commit
+          commit(opened)
         } catch (error) {
           // The value is stored before the host is notified, so a throwing on_file_load is the
           // host's failure: keep the value and let the URL go on owning it
@@ -97,7 +101,8 @@ export function create_material_loader<Value>(
       }
       if (url) loaded_url = url
     } catch (error) {
-      if (controller !== active_controller || controller.signal.aborted) return
+      if (controller.signal.aborted || (!(error instanceof MaterialCommitError) && stale()))
+        return
       // Before a payload is parsed it has no logical filename, so fall back to what the source
       // says about itself: on_error must always name the payload that failed
       const metadata =
@@ -149,7 +154,7 @@ export function create_material_loader<Value>(
 
   $effect(() => cancel_load)
 
-  return raw_file_drop_zone({
+  const drop_zone = raw_file_drop_zone({
     allow: inputs.allow_file_drop,
     on_drop: (source) => load(source, { drop: true }),
     on_error: (message) => inputs.report_error(message),
@@ -159,4 +164,6 @@ export function create_material_loader<Value>(
       sync_loading()
     },
   })
+  // Subdocuments share cancellation, loading state and error handling with file opens.
+  return Object.assign(drop_zone, { load })
 }

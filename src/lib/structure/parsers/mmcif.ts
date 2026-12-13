@@ -7,7 +7,6 @@ import { make_site } from '#lib/structure/site.ts'
 import { parse_warn } from '#lib/trajectory/parse/shared.ts'
 import {
   cell_frame,
-  cif_block_ids,
   cif_lines,
   drop_placeholder_cell,
   element_from_candidates,
@@ -89,16 +88,12 @@ const mmcif_element = (
 export const parse_mmcif = (content: string): AnyStructure => {
   const lines = cif_lines(content)
 
-  const block_ids = cif_block_ids(lines)
   let headers: string[] = []
   let data_rows: string[][] = []
-  let atom_block_id = 0
   for (const loop of iter_cif_loops(lines)) {
-    const is_atom_site = (header: string) =>
-      header.trim().toLowerCase().startsWith(`_atom_site_`)
-    if (!loop.headers.some(is_atom_site)) continue
+    // _atom_site_anisotrop.* can precede the coordinates.
+    if (!loop.headers.some((tag) => /^_atom_site_cartn_[xyz]$/i.test(tag))) continue
     headers = loop.headers
-    atom_block_id = block_ids[loop.data_start]
     for (let row_idx = loop.data_start; row_idx < lines.length; row_idx++) {
       const line = lines[row_idx].trim()
       // CIF whitespace is free-form: a blank line inside the loop is not its end
@@ -193,11 +188,7 @@ export const parse_mmcif = (content: string): AnyStructure => {
         `short, from a later model, or an alternate conformer`,
     )
 
-  // Same scoping as parse_cif: a multi-block file declares a cell and space group per block,
-  // so read only the atoms' block, not whichever block (e.g. `data_global`) came first
-  const block_lines = lines.filter((_line, idx) => block_ids[idx] === atom_block_id)
-
-  if (block_lines.some((line) => /^\s*_(?:space_group_symop|symmetry_equiv)\./i.test(line)))
+  if (lines.some((line) => /^\s*_(?:space_group_symop|symmetry_equiv)\./i.test(line)))
     parse_warn(
       `mmCIF: symmetry operations and assembly generation are not applied; showing the deposited coordinates only`,
     )
@@ -205,7 +196,7 @@ export const parse_mmcif = (content: string): AnyStructure => {
   // The `_cell` block, or null for a molecule: absent cell tags, or the 1 1 1 90 90 90
   // placeholder MD and docking tools write for aperiodic systems
   const { lattice_matrix, to_frac } = cell_frame(
-    drop_placeholder_cell(read_cell_params(block_lines, `mmCIF`), `mmCIF`, `_cell`),
+    drop_placeholder_cell(read_cell_params(lines, `mmCIF`), `mmCIF`, `_cell`),
     `mmCIF _cell`,
   )
   // Cartesian mmCIF coordinates are left unwrapped so macromolecules stay intact

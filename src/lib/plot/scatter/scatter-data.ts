@@ -472,14 +472,20 @@ export const strict_x_direction = (values: ArrayLike<number>) => column_directio
 // tangents read). Segments crossing a column edge keep their ends and those ends' neighbours,
 // so they draw as before, and segments within a column stay inside its kept y-span: no
 // column's drawn y-extent changes. A NaN vertex (a line break) forms its own run.
-function decimate_columns(points: Vec2[], column_px: number): Vec2[] {
+function decimate_columns(points: Vec2[], column_px: number, along_y: boolean): Vec2[] {
+  const axis = along_y ? 1 : 0
+  const other = 1 - axis
   const kept: Vec2[] = []
   for (let start = 0; start < points.length;) {
-    const column = Math.floor(points[start][0] / column_px)
+    const column = Math.floor(points[start][axis] / column_px)
     let [end, low, high] = [start + 1, start, start]
-    for (; end < points.length && Math.floor(points[end][0] / column_px) === column; end++) {
-      if (points[end][1] < points[low][1]) low = end
-      else if (points[end][1] > points[high][1]) high = end
+    for (
+      ;
+      end < points.length && Math.floor(points[end][axis] / column_px) === column;
+      end++
+    ) {
+      if (points[end][other] < points[low][other]) low = end
+      else if (points[end][other] > points[high][other]) high = end
     }
     if (end - start <= 6) for (let idx = start; idx < end; idx++) kept.push(points[idx])
     else {
@@ -535,8 +541,11 @@ export function project_line_points(
   const decimate =
     column_px > 0 &&
     (curve === `linear` || curve === `step` || (curve === `monotone` && direction !== 0))
+  // A horizontal spectrum runs along y. Preserve each pixel row's x extrema there.
+  const along_y =
+    decimate && curve === `linear` && !direction && strict_x_direction(coord_y) !== 0
   return {
-    points: decimate ? decimate_columns(points, column_px) : points,
+    points: decimate ? decimate_columns(points, column_px, along_y) : points,
     cropped: start > 0 || end < coord_x.length,
   }
 }
