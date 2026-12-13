@@ -14,13 +14,7 @@
   import { clamp, html_to_text, to_error } from 'svelte-widgets/utils'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
-  import {
-    array_extent,
-    array_max,
-    IDENTITY_3X3,
-    in_range,
-    reciprocal_lattice,
-  } from '#lib/math.ts'
+  import { array_extent, IDENTITY_3X3, in_range, reciprocal_lattice } from '#lib/math.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
@@ -331,9 +325,10 @@
       const spin_mode = structure_spin_mode(band_structure)
       // one px-per-width scale per structure so ribbons compare across bands and segments. They
       // widen the spin-up line, so they go when it does
-      const width_max = array_max(
-        (band_structure.band_widths ?? []).flat().filter(Number.isFinite),
-      )
+      let width_max = 0
+      for (const widths of band_structure.band_widths ?? [])
+        for (const width of widths)
+          if (width > width_max && Number.isFinite(width)) width_max = width
       const show_ribbons = width_max > 0 && spin_mode !== `down_only`
       const px_per_width = show_ribbons ? (max_width * scale) / width_max : 0
 
@@ -903,16 +898,10 @@
   })
 
   // Range in the data unit: a units change (a positive scale factor, which commutes with extent,
-  // noise clamp and padding) converts the two endpoints instead of re-flattening every band
-  let raw_y_range = $derived.by((): Vec2 | undefined => {
-    const values = structures.flatMap(({ bs }) => [bs.bands, bs.spin_down_bands ?? []].flat(2))
-    return helpers.padded_frequency_range(
-      [...values, ...measured_values],
-      band_type === `phonon`,
-      0.02,
-      values,
-    )
-  })
+  // noise clamp and padding) converts the two endpoints instead of scanning every band
+  let raw_y_range = $derived(
+    helpers.compute_frequency_range(band_structs, {}, 0.02, measured_values),
+  )
   let y_range = $derived(raw_y_range && (convert_band_values(raw_y_range) as Vec2))
 
   const internal_y_axis = $derived<AxisConfig>({

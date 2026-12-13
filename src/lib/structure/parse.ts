@@ -523,6 +523,8 @@ type CifAtom = {
   occupancy: number
   type_symbol?: string // the raw _atom_site_type_symbol, keys the _atom_type oxidation loop
   oxidation_state?: number // from a charged type symbol (`Fe2+`) or the _atom_type loop
+  moment?: Vec3 // lattice-basis magnetic moment
+  adp?: math.Matrix3x3 // fractional-basis U*
   u_iso?: number // isotropic ADP (Å²): _atom_site_U_iso_or_equiv, else B_iso / 8π²
 }
 
@@ -787,37 +789,40 @@ const keep_one_disorder_group = (
   })
 }
 
-// Rows of the first loop declaring every (lowercase, CIF1-spelled) tag in `tags`, reduced to
-// those tags' values in order; null when no loop declares them all
-const cif_loop_columns = (
-  lines: string[],
+// Index headers once per block. Only read data rows for the loops we use.
+const index_cif_loops = (lines: string[]) =>
+  Array.from(iter_cif_loops(lines), ({ headers, data_start }) => ({
+    headers,
+    lower: headers.map((header) => header.toLowerCase()),
+    read: () => cif_loop_lines(lines, data_start),
+  }))
+type CifLoops = ReturnType<typeof index_cif_loops>
+
+// First loop declaring all tags, keyed by its label column. Skip unset labels and
+// unreadable values (`?` for riding hydrogens), with one warning per loop.
+const cif_values_by_label = (
+  loops: CifLoops,
   tags: readonly string[],
-): (string | undefined)[][] | null => {
-  for (const { headers, data_start } of iter_cif_loops(lines)) {
-    const lower = headers.map((header) => header.toLowerCase())
-    const columns = tags.map((tag) => lower.indexOf(tag))
-    if (columns.includes(-1)) continue
-    const rows = cif_loop_rows(cif_loop_lines(lines, data_start), headers)
-    return rows.map((row) => columns.map((col) => row[col]))
+  context: string,
+): Map<string, number[]> | null => {
+  for (const { headers, lower, read } of loops) {
+    const [label_col, ...columns] = tags.map((tag) => lower.indexOf(tag))
+    if (label_col < 0 || columns.includes(-1)) continue
+    const by_label = new Map<string, number[]>()
+    let n_skipped = 0
+    for (const row of cif_loop_rows(read(), headers)) {
+      const label = row[label_col]
+      const values = columns.map((col) =>
+        row[col] ? parse_cif_uncertain_number(row[col]) : null,
+      )
+      if (label !== undefined && values.every((value) => value !== null))
+        by_label.set(label, values)
+      else n_skipped++
+    }
+    if (n_skipped) parse_warn(`CIF: skipped ${plural(n_skipped, `${context} row`)}`)
+    return by_label
   }
   return null
-}
-
-// Numeric loop values by label: rows whose label is unset or any value unreadable (`?`
-// placeholders for riding hydrogens) are skipped, with one warning per loop
-const cif_values_by_label = (
-  rows: (string | undefined)[][],
-  context: string,
-): Map<string, number[]> => {
-  const by_label = new Map<string, number[]>()
-  let n_skipped = 0
-  for (const [label, ...tokens] of rows) {
-    const values = tokens.map((token) => (token ? parse_cif_uncertain_number(token) : null))
-    if (label === undefined || values.some((value) => value === null)) n_skipped++
-    else by_label.set(label, values as number[])
-  }
-  if (n_skipped > 0) parse_warn(`CIF: skipped ${plural(n_skipped, `${context} row`)}`)
-  return by_label
 }
 
 // mCIF magnetic moments by atom-site label, in μB along a/|a|, b/|b|, c/|c| (CIF2 dotted
@@ -825,15 +830,12 @@ const cif_values_by_label = (
 const CIF_MOMENT_TAGS = [`label`, `crystalaxis_x`, `crystalaxis_y`, `crystalaxis_z`].map(
   (suffix) => `_atom_site_moment_${suffix}`,
 )
-const cif_moments = (lines: string[]): Map<string, Vec3> => {
-  const rows = cif_loop_columns(lines, CIF_MOMENT_TAGS) ?? []
-  const by_label = [...cif_values_by_label(rows, `magnetic moment`)]
-  return new Map(
-    by_label.map(([label, values]) => [
-      label,
-      vec3_from_values(values, `CIF magnetic moment of ${label}`),
-    ]),
-  )
+const cif_moments = (loops: CifLoops): Map<string, Vec3> => {
+  const values = cif_values_by_label(loops, CIF_MOMENT_TAGS, `magnetic moment`)
+  const moments = new Map<string, Vec3>()
+  for (const [label, row] of values ?? [])
+    moments.set(label, vec3_from_values(row, `CIF magnetic moment of ${label}`))
+  return moments
 }
 
 // Anisotropic displacement parameters by atom-site label, as the fractional-basis tensor
@@ -842,29 +844,28 @@ const cif_moments = (lines: string[]): Map<string, Vec3> => {
 // the first of the _atom_site_aniso_U_ij, _B_ij (B = 8π² U) or _beta_ij (β = 2π² U*) loops.
 // oxfmt-ignore
 const ADP_TENSOR_IDX = [[0, 3, 4], [3, 1, 5], [4, 5, 2]] // ADP_COMPONENTS index of each U_ij
-const ADP_KINDS = [
-  { kind: `u`, to_frac_basis: 1, reciprocal: true },
-  { kind: `b`, to_frac_basis: 1 / (8 * Math.PI ** 2), reciprocal: true },
-  { kind: `beta`, to_frac_basis: 1 / (2 * Math.PI ** 2), reciprocal: false },
-] as const
-const cif_adps = (lines: string[], reciprocal_lengths: Vec3): Map<string, math.Matrix3x3> => {
-  for (const { kind, to_frac_basis, reciprocal } of ADP_KINDS) {
+const ADP_KINDS = { u: 1, b: 1 / (8 * Math.PI ** 2), beta: 1 / (2 * Math.PI ** 2) }
+const cif_adps = (loops: CifLoops, reciprocal: math.Matrix3x3) => {
+  const adps = new Map<string, math.Matrix3x3>()
+  for (const [kind, factor] of Object.entries(ADP_KINDS)) {
     const tags = ADP_COMPONENTS.map((ij) => `_atom_site_aniso_${kind}_${ij}`)
-    const rows = cif_loop_columns(lines, [`_atom_site_aniso_label`, ...tags])
-    if (!rows) continue
-    const scale = (row: number, col: number): number =>
-      to_frac_basis * (reciprocal ? reciprocal_lengths[row] * reciprocal_lengths[col] : 1)
-    const by_label = [...cif_values_by_label(rows, `anisotropic ADP`)]
-    return new Map(
-      by_label.map(([label, values]) => {
-        const tensor = ADP_TENSOR_IDX.map((row, row_idx) =>
-          row.map((comp_idx, col_idx) => values[comp_idx] * scale(row_idx, col_idx)),
-        )
-        return [label, tensor as math.Matrix3x3]
-      }),
+    const rows = cif_values_by_label(
+      loops,
+      [`_atom_site_aniso_label`, ...tags],
+      `anisotropic ADP`,
     )
+    if (!rows) continue
+    const lengths = reciprocal.map((row) => (kind === `beta` ? 1 : Math.hypot(...row)))
+    const scales = lengths.map((left) => lengths.map((right) => factor * (left * right)))
+    for (const [label, values] of rows) {
+      const tensor = ADP_TENSOR_IDX.map((row, row_idx) =>
+        row.map((comp_idx, col_idx) => values[comp_idx] * scales[row_idx][col_idx]),
+      )
+      adps.set(label, tensor as math.Matrix3x3)
+    }
+    break
   }
-  return new Map()
+  return adps
 }
 
 export const parse_cif = (content: string): Crystal => {
@@ -920,18 +921,20 @@ export const parse_cif = (content: string): Crystal => {
   const block_lines = lines.filter((_line, idx) => block_ids[idx] === block_id)
 
   // CIF imposes no ordering on data items: a symop loop may follow the atom-site loop
+  const loops = index_cif_loops(block_lines)
   const symmetry_ops: string[] = []
   const centering_ops: string[] = []
-  for (const { headers, data_start } of iter_cif_loops(block_lines)) {
+  for (const { headers, read } of loops) {
     const symop_col = headers.findIndex((header) => CIF_SYMOP_TAG_RE.test(header))
     if (symop_col === -1) continue
     const ops = /centering/i.test(headers[symop_col]) ? centering_ops : symmetry_ops
-    for (const line of cif_loop_lines(block_lines, data_start)) {
+    for (const line of read()) {
       ops.push(...cif_symops_of(line, headers.length, symop_col))
     }
   }
 
-  const ambiguous_labels = new Set(atoms.flatMap((atom) => atom.ambiguity ?? []))
+  const ambiguous_labels = new Set<string>()
+  for (const { ambiguity } of atoms) if (ambiguity) ambiguous_labels.add(ambiguity)
   if (ambiguous_labels.size > 0) {
     parse_warn(
       `CIF has ambiguous all-caps atom-site labels (no usable _atom_site_type_symbol): ${[...ambiguous_labels].join(`, `)}`,
@@ -954,8 +957,7 @@ export const parse_cif = (content: string): Crystal => {
   const atom_type_counts: Record<string, number> = {}
   const atom_type_oxidation = new Map<string, number>()
   let counts_read = false
-  for (const { headers, data_start } of iter_cif_loops(block_lines)) {
-    const hdrs = headers.map((hdr) => hdr.toLowerCase())
+  for (const { lower: hdrs, read } of loops) {
     const sym_idx = hdrs.findIndex((hdr) => hdr.endsWith(`_atom_type_symbol`))
     if (sym_idx === -1) continue
     const ox_idx = hdrs.findIndex((hdr) => hdr.endsWith(`_atom_type_oxidation_number`))
@@ -963,7 +965,7 @@ export const parse_cif = (content: string): Crystal => {
       ? -1
       : hdrs.findIndex((hdr) => hdr.endsWith(`_atom_type_number_in_cell`))
     counts_read ||= num_idx !== -1
-    for (const line of cif_loop_lines(block_lines, data_start)) {
+    for (const line of read()) {
       const toks = split_cif_tokens(line)
       const ox =
         ox_idx === -1 || !toks[ox_idx] ? null : parse_cif_uncertain_number(toks[ox_idx])
@@ -978,20 +980,13 @@ export const parse_cif = (content: string): Crystal => {
       }
     }
   }
-  // Keyed by the row's exact type symbol (else element) as in pymatgen, minus its stripping of
-  // loop keys' charges (a bare `Fe` row never picks up `Fe3+`). The loop's number wins over the
-  // symbol's charge: it is unrounded (`Fe2.67+` vs 2.6666666666666665).
-  for (const atom of atoms) {
-    const loop_ox = atom_type_oxidation.get(atom.type_symbol ?? atom.element)
-    if (loop_ox !== undefined) atom.oxidation_state = loop_ox
-  }
-
-  const observed_counts = count_elements(atoms.map((atom) => atom.element))
+  const expected = Object.entries(atom_type_counts)
+  const observed: Record<string, number> = expected.length
+    ? count_elements(atoms.map(({ element }) => element))
+    : {}
   const already_enumerated =
-    Object.keys(atom_type_counts).length > 0 &&
-    Object.entries(atom_type_counts).every(
-      ([element, exp]) => (observed_counts[element] ?? 0) >= exp,
-    )
+    expected.length > 0 &&
+    expected.every(([element, count]) => (observed[element] ?? 0) >= count)
 
   // apply_symmetry_ops always emits the untransformed position, so an identity op (`x,y,z`)
   // only re-emits same-row duplicates: dropping it halves the index lookups of a P1 file
@@ -1028,11 +1023,9 @@ export const parse_cif = (content: string): Crystal => {
   // axial, so they also pick up det(W) and the op's (and centering's) time reversal. A
   // Uiso-only row gets the isotropic U_cart = Uiso·I, i.e. U* = Uiso·G⁻¹ (G = A^T A, the
   // metric tensor), which every image keeps.
-  const moments = cif_moments(block_lines)
-  const reciprocal_lengths = math
-    .reciprocal_lattice(lattice_matrix)
-    .map((row) => Math.hypot(...row)) as Vec3
-  const adps = cif_adps(block_lines, reciprocal_lengths)
+  const moments = cif_moments(loops)
+  const reciprocal = math.reciprocal_lattice(lattice_matrix)
+  const adps = cif_adps(loops, reciprocal)
   const lattice_columns = math.transpose_3x3(lattice_matrix)
   const image_ops = [{ coefficients: math.IDENTITY_3X3, time_reversal: 1 }, ...ops_to_use].map(
     ({ coefficients, time_reversal }) => ({
@@ -1043,36 +1036,35 @@ export const parse_cif = (content: string): Crystal => {
   const axis_lengths: Vec3 = [lattice_a, lattice_b, lattice_c]
   // a row's moment as lattice-basis components (μB along a/|a| is 1/|a| of a), its U* as is
   // G⁻¹ = L⁻ᵀ L⁻¹ from the lattice inverse (inverting G squares the condition number)
-  const inv_metric = () => {
-    const inverse = math.inverse_3x3(lattice_matrix)
-    return math.dot(math.transpose_3x3(inverse), inverse)
+  const inv_metric = math.dot(reciprocal, math.transpose_3x3(reciprocal))
+  const unmatched = new Set([...moments.keys(), ...adps.keys()])
+  let has_moments = false
+  for (const atom of atoms) {
+    const { id = ``, u_iso = NaN } = atom
+    if (id) unmatched.delete(id)
+    // An exact type-symbol match overrides a rounded charge (Fe2.67+ vs 2.666666...).
+    const loop_ox = atom_type_oxidation.get(atom.type_symbol ?? atom.element)
+    if (loop_ox !== undefined) atom.oxidation_state = loop_ox
+    const moment = moments.get(id)
+    if (moment) {
+      atom.moment = moment.map((comp, axis) => comp / axis_lengths[axis]) as Vec3
+      has_moments = true
+    }
+    const adp = adps.get(id)
+    if (adp) atom.adp = adp
+    else if (u_iso > 0)
+      atom.adp = inv_metric.map((row) => math.scale(row, u_iso)) as math.Matrix3x3
   }
-  const row_data = atoms.map(({ id = ``, u_iso = NaN }) => ({
-    moment: moments.get(id)?.map((comp, axis) => comp / axis_lengths[axis]) as
-      | Vec3
-      | undefined,
-    adp:
-      adps.get(id) ??
-      (u_iso > 0
-        ? (inv_metric().map((row) => math.scale(row, u_iso)) as math.Matrix3x3)
-        : undefined),
-  }))
-  const atom_ids = new Set(atoms.map(({ id }) => id))
-  const unmatched = new Set(
-    [...moments.keys(), ...adps.keys()].filter((label) => !atom_ids.has(label)),
-  )
   if (unmatched.size > 0) {
     parse_warn(`CIF: moment/ADP labels match no atom-site label: ${[...unmatched].join(`, `)}`)
   }
-  const has_moments = row_data.some(({ moment }) => moment)
-  // Properties of image `image_idx` of row `row_idx`: magmom (Cartesian μB, zero on atoms
+  // Properties of image `image_idx`: magmom (Cartesian μB, zero on atoms
   // the moment loop leaves out, as in pymatgen) and the Cartesian U tensor (Å²)
   const image_properties = (
-    row_idx: number,
+    { moment, adp }: CifAtom,
     image_idx: number,
     shifts: readonly CifCentering[],
   ): Record<string, unknown> => {
-    const { moment, adp } = row_data[row_idx]
     if (!moment && !adp && !has_moments) return {}
     const n_shifts = shifts.length + 1
     const { to_cart, moment_sign } = image_ops[Math.floor(image_idx / n_shifts)]
@@ -1132,7 +1124,7 @@ export const parse_cif = (content: string): Crystal => {
             ? `${id}${n_row_sites > 0 ? `_${n_row_sites}` : ``}`
             : `${element}${sites.length + 1}`
           n_row_sites++
-          const properties = image_properties(row_idx, image_idx, extra_centering)
+          const properties = image_properties(atom, image_idx, extra_centering)
           const site = make_site(element, abc, frac_to_cart(abc), label, properties)
           sites.push({ ...site, species: [{ ...row_species }] })
           continue
@@ -1165,7 +1157,7 @@ export const parse_cif = (content: string): Crystal => {
   // _atom_type_number_in_cell, retry with centering and adopt it only if it reconciles
   // exactly, so atom lists already embedding centering (COD 7008984) are not doubled.
   let { sites, n_overlaps } = build_sites(magn_centering)
-  const expected_total = Object.values(atom_type_counts).reduce((sum, num) => sum + num, 0)
+  const expected_total = expected.reduce((sum, [, count]) => sum + count, 0)
   let centering_fills_cell = false
   if (centering.length > 0 && expected_total > sites.length) {
     // The letter's translations add to explicit mcif centerings (with all their sums)
@@ -1184,7 +1176,7 @@ export const parse_cif = (content: string): Crystal => {
     const counts = count_elements(elements)
     const reconciles =
       elements.length === expected_total &&
-      Object.entries(atom_type_counts).every(([element, exp]) => counts[element] === exp)
+      expected.every(([element, count]) => counts[element] === count)
     if (reconciles) ({ sites, n_overlaps } = centered)
     centering_fills_cell = reconciles
   }

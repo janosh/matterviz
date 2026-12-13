@@ -53,6 +53,12 @@ import vasp4_format from '#site/structures/vasp4-format.poscar?raw'
 import { assert, describe, expect, it, onTestFinished, test, vi } from 'vite-plus/test'
 import { cubic_matrix, get_dummy_structure, read_maybe_gz } from '../test-fixtures.ts'
 
+const spy_warnings = () => {
+  const spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
+  onTestFinished(() => spy.mockRestore())
+  return spy
+}
+
 const TOL = 8
 const expect_vec3_close = (
   actual: readonly number[] | undefined,
@@ -490,8 +496,7 @@ describe(`Auto-detection & Error Handling`, () => {
   it(`should not misread a blank POSCAR element line as VASP 4 zero counts`, () => {
     // A blank line 6 must not become atom_counts=[0] via Number(``) === 0; it names no
     // species, so they are VASP 4 placeholders rather than one invalid empty symbol
-    const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
-    onTestFinished(() => warn.mockRestore())
+    const warn = spy_warnings()
     const result = parse_poscar(`Test\n1.0\n5 0 0\n0 5 0\n0 0 5\n\n1\nDirect\n0 0 0`)
     expect(result.sites).toHaveLength(1)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(`no element symbols`))
@@ -626,8 +631,7 @@ O2   O   0.410  0.140  0.880  1.000`
       cif: `data_monoclinic_test\n${cif_cell(10, 5, 8, [90, 95, 90])}\n${site_loop}\n_atom_site_occupancy\nRu1  Ru  0.000  0.000  0.000  1.000\nP1   P   0.250  0.250  0.250  1.000\nS1   S   0.500  0.500  0.500  1.000`,
       expected_sites: [[`Ru`, [0, 0, 0]], [`P`, [0.25, 0.25, 0.25]], [`S`, [0.5, 0.5, 0.5]]] },
   ])(`should parse CIF format correctly: $name`, ({ cif, expected_lattice, expected_sites, warning }) => {
-    const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
-    onTestFinished(() => warn_spy.mockRestore())
+    const warn_spy = spy_warnings()
     const result = parse_cif(cif)
     expect(warn_spy.mock.calls).toEqual(warning ? [[warning]] : [])
     for (const [param, expected_val] of Object.entries(expected_lattice)) {
@@ -647,8 +651,7 @@ O2   O   0.410  0.140  0.880  1.000`
     [`P1 with a trailing comment`, `_symmetry_space_group_name_H-M 'P 1' # triclinic`, 1],
     [`centering fills the cell`, `_symmetry_space_group_name_H-M 'F m -3 m'\nloop_\n_atom_type_symbol\n_atom_type_number_in_cell\nFe 4`, 4],
   ])(`no missing-symops warning: %s`, (_desc, header, n_sites) => {
-    const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
-    onTestFinished(() => warn_spy.mockRestore())
+    const warn_spy = spy_warnings()
     const cif = `data_test\n${cif_cell(5, 5, 5, [90, 90, 90])}\n${header}\n${site_loop}\nFe1 Fe 0 0 0`
     expect(parse_cif(cif).sites).toHaveLength(n_sites)
     expect(warn_spy.mock.calls).toEqual([])
@@ -823,7 +826,7 @@ O2   O   0.410  0.140  0.880  1.000`
     [`D1 .`, `H`, false], [`D2 D`, `H`, false], [`Dy1 .`, `Dy`, false], [`CO1 .`, `Co`, true],
     [`CO3 Co`, `Co`, false], [`Ow1 Ow`, `O`, false], [`Wat1 Wat`, `O`, false],
   ])(`reads the element of CIF rows '%s' as %s`, (label_and_symbol, expected, ambiguous) => {
-    const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
+    const warn_spy = spy_warnings()
     // the same label twice: an ambiguous reading must still warn only once per file
     const rows = `${label_and_symbol} 0 0 0\n${label_and_symbol} 0.5 0.5 0.5`
     const result = parse_cif(`data_test\n${cell5}\n${site_loop}\n${rows}`)
@@ -838,7 +841,6 @@ O2   O   0.410  0.140  0.880  1.000`
       const label = label_and_symbol.split(` `)[0]
       expect(ambiguity_warnings[0][0]).toContain(`'${label}' read as ${expected} (not `)
     }
-    warn_spy.mockRestore()
   })
 
   // A residue / record-type column marks labels as PDB atom names (`CD` carbon, `HG11`
@@ -850,7 +852,7 @@ O2   O   0.410  0.140  0.880  1.000`
     [`OG`, `O`, `Og`], [`HG11`, `H`, `Hg`], [`CA`, `C`, `Ca`], [`HO1`, `H`, `Ho`],
     [`ZN`, `Zn`, `Zn`], [`MG`, `Mg`, `Mg`], [`N`, `N`, `N`], [`O1`, `O`, `O`], [`OH`, `O`, `O`],
   ])(`reads PDB-style CIF label '%s' as %s with a residue column and %s without`, (label, with_residue, without_residue) => {
-    const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
+    const warn_spy = spy_warnings()
     const parse_with_loop = (loop: string, row: string) => {
       const result = parse_cif(`data_test\n${cell5}\n${loop}\n${row}`)
       return result.sites.map((site) => site.species[0].element)
@@ -869,7 +871,6 @@ O2   O   0.410  0.140  0.880  1.000`
     expect(ambiguity_warnings()).toEqual([])
     expect(parse_with_loop(label_loop, `${label} 0 0 0 1`)).toEqual([without_residue])
     expect(ambiguity_warnings()).toHaveLength(with_residue === without_residue ? 0 : 1)
-    warn_spy.mockRestore()
   })
 
   // pymatgen maps the water/hydroxyl labels `OH`/`OH2` to '' and drops the row; here each is
@@ -1247,8 +1248,7 @@ O2   O   0.410  0.140  0.880  1.000`
 
     // riding hydrogens often carry `?` aniso values: that row is skipped, the rest still read
     test(`skips ADP rows with unset values`, () => {
-      const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
-      onTestFinished(() => warn.mockRestore())
+      const warn = spy_warnings()
       const loop = `${aniso_loop(`U`, `Fe1 0.01 0.01 0.01 0 0 0`)}\nO1 ? ? ? ? ? ?`
       const { sites } = parse_cif(adp_cif(cif_cell(4), loop))
       expect(sites.map((site) => `adp_U_cart` in site.properties)).toEqual([true, false])
@@ -1483,7 +1483,7 @@ ${atom_site_loop(`label`, `occupancy`, ...fract_xyz, `type_symbol`)}
   ])(
     `keeps one full occupancy when same-element rows overlap past it %#`,
     (loops, expected) => {
-      const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
+      const warn_spy = spy_warnings()
       const result = parse_cif(`data_t\n${cell5}\n${loops}`)
       expect(result.sites.map((site) => [site.abc, site.species])).toEqual(expected)
       const overlap_warnings = warn_spy.mock.calls.filter(([msg]) =>
@@ -1491,7 +1491,6 @@ ${atom_site_loop(`label`, `occupancy`, ...fract_xyz, `type_symbol`)}
       )
       expect(overlap_warnings).toHaveLength(1)
       expect(overlap_warnings[0][0]).toContain(`kept the first row's species`)
-      warn_spy.mockRestore()
     },
   )
 
@@ -2064,8 +2063,7 @@ describe(`optimade_to_structure`, () => {
     { name: `a zero-probability group skipped`, at_sites: [`Fe`, `O`], assemblies: [{ sites_in_groups: [[0], [1]], group_probabilities: [1, 0] }],
       expected: [[[`Fe`, 1]]], warning: [marginal, skipped] },
   ])(`resolves species_at_sites: $name`, ({ species, at_sites, expected, assemblies, warning }) => {
-    const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
-    onTestFinished(() => warn_spy.mockRestore())
+    const warn_spy = spy_warnings()
     const result = optimade_to_structure(
       optimade(`test-species`, { ...site_attributes(...at_sites), species, assemblies }),
     )
@@ -3007,8 +3005,7 @@ describe(`multi-model / multi-record structure files`, () => {
     [`SDF keeps the first record of a terminated file`, `multi.sdf`, `${sdf_record(`C`, 1)}\n$$$$\n${sdf_record(`N`, 2)}\n$$$$`, [[`C`, [0, 0, 0]]], sdf_warning],
     [`SDF keeps the first record of an unterminated file`, `multi.sdf`, `${sdf_record(`C`, 1)}\n$$$$\n${sdf_record(`N`, 2)}`, [[`C`, [0, 0, 0]]], sdf_warning],
   ])(`%s`, (_name, filename, content, expected, warning = ``) => {
-    const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
-    onTestFinished(() => warn_spy.mockRestore())
+    const warn_spy = spy_warnings()
     const result = parse_structure_file(content, filename)
     expect(result.sites.map((site) => [site.species[0].element, site.xyz])).toEqual(expected)
     expect(warn_spy.mock.calls.flat().join(` `)).not.toMatch(/truncated/)
@@ -3021,8 +3018,7 @@ describe(`multi-model / multi-record structure files`, () => {
     [`a lone trailing END`, false],
     [`concatenated END-terminated entries`, true],
   ])(`PDB parses only the first entry with %s`, (_name, has_second_entry) => {
-    const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
-    onTestFinished(() => warn_spy.mockRestore())
+    const warn_spy = spy_warnings()
     const entry = (len: number, symbol: string) => [
       `CRYST1${len.toFixed(3).padStart(9).repeat(3)}  90.00  90.00  90.00 P 1           1`,
       pdb_atom_line(1, ` ${symbol}  `, [1, 1, 1], symbol),
@@ -3042,8 +3038,7 @@ describe(`multi-model / multi-record structure files`, () => {
 // SYBYL dummy (`Du`, not deuterium) and lone-pair (`LP`) rows are no atoms; bonds keep their
 // atoms by id, and a lone pair's bond goes with it
 test(`MOL2 skips dummy and lone-pair rows`, () => {
-  const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
-  onTestFinished(() => warn_spy.mockRestore())
+  const warn_spy = spy_warnings()
   // oxfmt-ignore
   const content = [
     `@<TRIPOS>MOLECULE`, `x`, ` 5 2 1 0 0`, `SMALL`, `NO_CHARGES`, `@<TRIPOS>ATOM`,

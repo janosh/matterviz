@@ -151,27 +151,6 @@ export function compute_bar_auto_ranges<Metadata = Record<string, unknown>>(
 ): { x: Vec2; x2: Vec2; y: Vec2; y2: Vec2 } {
   const { visible_series, mode, orientation, range_padding, category_count, axes } = opts
   const vertical = orientation === `vertical`
-  // One axis's values of the points finite on both axes
-  const finite_values = ({ x: xs, y: ys }: NumericBarSeries<Metadata>, axis: `x` | `y`) => {
-    const values: number[] = []
-    for (let idx = 0; idx < xs.length; idx++)
-      if (Number.isFinite(xs[idx]) && Number.isFinite(ys[idx]))
-        values.push(axis === `x` ? xs[idx] : ys[idx])
-    return values
-  }
-  const nice_range = (
-    values: number[],
-    { range: limit = [null, null], scale_type = `linear`, nice }: RangeAxis,
-    is_time = false,
-  ): Vec2 =>
-    nice_range_from_extent(
-      accumulate_extent(empty_extent(), values),
-      limit,
-      scale_type,
-      range_padding,
-      { is_time, nice },
-    )
-
   const get_bar_edge_range = (
     series_list: readonly NumericBarSeries<Metadata>[],
     scale_type: ScaleType,
@@ -202,59 +181,47 @@ export function compute_bar_auto_ranges<Metadata = Record<string, unknown>>(
   ): Vec2 => {
     const { range: limit = [null, null], scale_type = `linear` } = axis
     const type_name = get_scale_type_name(scale_type)
-    let values = series_list.flatMap((srs) => finite_values(srs, `y`))
-
-    // In stacked mode, calculate stacked totals for accurate range (only for bars on the same axis)
-    if (mode === `stacked`) {
-      const stacked_totals = new Map<number, { pos: number; neg: number }>()
-      // A log axis floors at its smallest value, not at 0, so it must reach every segment's
-      // tip: sized by the totals alone, a stack's lower segments fell below the floor
-      const segment_tips: number[] = []
-      series_list
-        .filter((srs) => srs.render_mode !== `line`)
-        .forEach((srs) => {
-          for (let idx = 0; idx < srs.x.length; idx++) {
-            const [x_val, y_val] = [srs.x[idx], srs.y[idx]]
-            if (!Number.isFinite(x_val) || !Number.isFinite(y_val)) continue
-            const totals = stacked_totals.get(x_val) ?? { pos: 0, neg: 0 }
-            if (y_val >= 0) totals.pos += y_val
-            else totals.neg += y_val
-            stacked_totals.set(x_val, totals)
-            if (type_name === `log`) segment_tips.push(totals.pos)
+    const is_log = type_name === `log`
+    const extent = empty_extent()
+    const totals = new Map<number, { pos: number; neg: number }>()
+    for (const { x: xs, y: ys, render_mode, y_error } of series_list) {
+      const stacked = mode === `stacked` && render_mode !== `line`
+      // Non-stacking series contribute their finite pairs directly.
+      if (!stacked) {
+        accumulate_extent(extent, ys, xs)
+        if (y_error == null) continue
+      }
+      // Only error bars and log stacks need individual segment tips.
+      const tips = y_error != null || is_log ? new Float64Array(ys.length).fill(NaN) : null
+      for (let idx = 0; idx < xs.length; idx++) {
+        const x_val = xs[idx]
+        const y_val = ys[idx]
+        if (!Number.isFinite(x_val) || !Number.isFinite(y_val)) continue
+        let tip = y_val
+        if (stacked) {
+          let stack = totals.get(x_val)
+          if (!stack) {
+            stack = { pos: 0, neg: 0 }
+            totals.set(x_val, stack)
           }
-        })
-
-      // Replace values with stacked totals + line series (which don't stack)
-      values = [
-        ...segment_tips,
-        ...Array.from(stacked_totals.values()).flatMap(({ pos, neg }) => [
-          ...(pos > 0 ? [pos] : []),
-          ...(neg < 0 ? [neg] : []),
-        ]),
-        ...series_list
-          .filter((srs) => srs.render_mode === `line`)
-          .flatMap((srs) => finite_values(srs, `y`)),
-      ]
+          if (y_val >= 0) stack.pos += y_val
+          else stack.neg += y_val
+          tip = y_val >= 0 ? stack.pos : stack.neg
+        }
+        if (tips && (!is_log || tip > 0)) tips[idx] = tip
+      }
+      if (!tips) continue
+      // A log axis needs every positive segment tip to find its floor.
+      if (stacked && is_log) accumulate_extent(extent, tips)
+      accumulate_error_extent(extent, tips, y_error)
     }
-
-    // Zero and negative bars have no log image; they'd otherwise drag the range to LOG_EPS
-    if (type_name === `log`) values = values.filter((val) => val > 0)
-    const extent = accumulate_extent(empty_extent(), values)
-    // Error bars reach past their tips, which sit on the stack's cumulative value when stacked
-    const offsets = compute_stacked_offsets(series_list, mode, orientation)
-    series_list.forEach((srs, series_pos) => {
-      if (srs.y_error == null) return
-      const stacks = mode === `stacked` && srs.render_mode !== `line`
-      const tips = Float64Array.from(srs.y, (y_val, idx) => {
-        const tip = (stacks ? offsets[series_pos][idx] : 0) + y_val
-        // a log axis draws no bar at or below 0, so it has no error bar to reach either
-        const drawn = Number.isFinite(srs.x[idx]) && (type_name !== `log` || tip > 0)
-        return drawn ? tip : NaN
-      })
-      accumulate_error_extent(extent, tips, srs.y_error)
-    })
+    // Other scales use the final totals only, excluding zero-height stacks.
+    if (!is_log) {
+      for (const { pos, neg } of totals.values())
+        accumulate_extent(extent, [pos || null, neg || null])
+    }
     // On a log axis error ends <= 0 only count through min_positive (nice_range_from_extent)
-    if (extent.n_finite === 0 || (type_name === `log` && extent.min_positive === undefined))
+    if (extent.n_finite === 0 || (is_log && extent.min_positive === undefined))
       return empty_axis_range(limit, scale_type)
 
     let computed_range = nice_range_from_extent(extent, limit, scale_type, range_padding, {
@@ -282,9 +249,13 @@ export function compute_bar_auto_ranges<Metadata = Record<string, unknown>>(
   ): Vec2 => {
     const { range: limit = [null, null], scale_type = `linear` } = axis
     const is_time = is_time_scale(scale_type)
-    const values = series_list.flatMap((srs) => finite_values(srs, `x`))
-    if (values.length === 0) return empty_axis_range(limit, scale_type, is_time)
-    const range = nice_range(values, axis, is_time)
+    const extent = empty_extent()
+    for (const { x: xs, y: ys } of series_list) accumulate_extent(extent, xs, ys)
+    if (!extent.n_finite) return empty_axis_range(limit, scale_type, is_time)
+    const range = nice_range_from_extent(extent, limit, scale_type, range_padding, {
+      is_time,
+      nice: axis.nice,
+    })
     // Numeric category ranges are based on bar centers, so include each bar's
     // outer edges to keep the first and last bars inside the chart clip.
     const bar_edges = get_bar_edge_range(series_list, scale_type)
@@ -301,7 +272,8 @@ export function compute_bar_auto_ranges<Metadata = Record<string, unknown>>(
     : visible_series
   const cat_axis = vertical ? axes.x : axes.y
   // Categorical axes reserve one unit per slot (shared by x and x2), expanding for wider bars
-  const categorical_edges = get_bar_edge_range(visible_series, `linear`)
+  const categorical_edges =
+    category_count > 0 ? get_bar_edge_range(visible_series, `linear`) : null
   const cat_range: Vec2 =
     category_count > 0
       ? [

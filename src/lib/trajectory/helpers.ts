@@ -21,8 +21,8 @@ import {
   numeric_sites,
   NumericSites,
   snapshot_topologies,
-  vector_offset,
 } from '#lib/structure/site.ts'
+import { vector_reader } from '#lib/structure/vectors.ts'
 import type { TrajectoryFrame, TrajectoryPositionStream } from './index.ts'
 import type { WarnFn } from './parse/shared.ts'
 
@@ -261,41 +261,29 @@ export const position_stream_transferables = (
   return [...buffers]
 }
 
-export function compute_force_stats(
-  forces: readonly ArrayLike<number>[],
-): { force_max: number; force_norm: number } | null {
-  if (forces.length === 0) return null
-  let force_max = -Infinity
-  let sum_sq = 0
-  for (const force of forces) {
-    // three explicit args: a spread call is several times slower in this per-atom loop
-    const magnitude = Math.hypot(force[0], force[1], force[2])
-    if (magnitude > force_max) force_max = magnitude
-    sum_sq += magnitude ** 2
+// Accumulate while reading a frame so column and XYZ readers need no per-atom arrays.
+export class ForceStats {
+  count = 0
+  private max = -Infinity
+  private sum_sq = 0
+
+  add(force_x: number, force_y: number, force_z: number) {
+    const magnitude = Math.hypot(force_x, force_y, force_z)
+    if (magnitude > this.max) this.max = magnitude
+    this.sum_sq += magnitude ** 2
+    this.count++
   }
-  return { force_max, force_norm: Math.sqrt(sum_sq / forces.length) }
+
+  get result() {
+    return { force_max: this.max, force_norm: Math.sqrt(this.sum_sq / this.count) }
+  }
 }
 
-// compute_force_stats per frame of packed [n_frames, n_atoms, 3] forces
-export function packed_force_stats(
-  forces: ArrayLike<number>,
-  n_atoms: number,
-): { force_max: Float64Array<ArrayBuffer>; force_norm: Float64Array<ArrayBuffer> } {
-  const n_frames = forces.length / (n_atoms * 3)
-  const force_max = new Float64Array(n_frames)
-  const force_norm = new Float64Array(n_frames)
-  for (let frame_idx = 0; frame_idx < n_frames; frame_idx++) {
-    let [max, sum_sq] = [-Infinity, 0]
-    const end = (frame_idx + 1) * n_atoms * 3
-    for (let offset = frame_idx * n_atoms * 3; offset < end; offset += 3) {
-      const magnitude = Math.hypot(forces[offset], forces[offset + 1], forces[offset + 2])
-      if (magnitude > max) max = magnitude
-      sum_sq += magnitude ** 2
-    }
-    force_max[frame_idx] = max
-    force_norm[frame_idx] = Math.sqrt(sum_sq / n_atoms)
-  }
-  return { force_max, force_norm }
+export function compute_force_stats(forces: readonly ArrayLike<number>[]) {
+  if (!forces.length) return null
+  const stats = new ForceStats()
+  for (const force of forces) stats.add(force[0], force[1], force[2])
+  return stats.result
 }
 
 // Per-atom forces of a JSON frame as the file parsers keep them: a `force`/`forces` metadata
@@ -319,37 +307,38 @@ export function attach_frame_forces(
     `${context} ${key}`,
     warn,
   )
-  if (site_forces)
-    for (const [idx, site] of sites.entries())
-      site.properties = { ...site.properties, force: site_forces[idx] }
-  return { ...site_force_stats(structure), ...(site_forces ? rest : metadata) }
+  if (!site_forces) return { ...site_force_stats(structure), ...metadata }
+  for (const [idx, site] of sites.entries())
+    site.properties = { ...site.properties, force: site_forces[idx] }
+  return { ...compute_force_stats(site_forces), ...rest }
 }
 
-// compute_force_stats of each site's `force` (else `forces`) property, null unless every
-// site has a finite 3-vector. Column frames read their packed vectors in place rather than
-// materializing a Site record per atom.
-export function site_force_stats(
-  structure: AnyStructure,
-): ReturnType<typeof compute_force_stats> {
+// Every site must carry a finite 3-vector. Column readers reuse one scratch vector.
+export function site_force_stats(structure: AnyStructure) {
   const columns = numeric_sites.get(structure)
-  if (!columns) {
-    const vectors = structure.sites
-      .map(({ properties }) => properties?.force ?? properties?.forces)
-      .filter(is_finite_vec3_like)
-    return vectors.length === structure.sites.length ? compute_force_stats(vectors) : null
+  const stats = new ForceStats()
+  if (columns) {
+    // A scalar of the same name overrides the vector, but cannot supply a force triplet.
+    const { vector_keys, scalar_columns = {} } = columns
+    const key = [`force`, `forces`].find(
+      (name) => vector_keys.includes(name) || Object.hasOwn(scalar_columns, name),
+    )
+    if (!key || Object.hasOwn(scalar_columns, key)) return null
+    const read = vector_reader(structure, key)
+    if (!read) return null
+    for (let idx = 0; idx < columns.length; idx++) {
+      const force = read(idx)
+      if (!force) return null
+      stats.add(force[0], force[1], force[2])
+    }
+  } else {
+    for (const { properties } of structure.sites) {
+      const force = properties?.force ?? properties?.forces
+      if (!is_finite_vec3_like(force)) return null
+      stats.add(force[0], force[1], force[2])
+    }
   }
-  // A scalar column overrides a vector of the same name, so `force` read as a scalar fails
-  // like its Site record would rather than falling back to `forces`
-  const { coordinates, length, stride, vector_keys, scalar_columns = {} } = columns
-  const key = [`force`, `forces`].find(
-    (name) => vector_keys.includes(name) || Object.hasOwn(scalar_columns, name),
-  )
-  if (key === undefined || Object.hasOwn(scalar_columns, key)) return null
-  const start = vector_offset(vector_keys.indexOf(key))
-  const vectors = Array.from({ length }, (_unused, idx) =>
-    coordinates.subarray(idx * stride + start, idx * stride + start + 3),
-  )
-  return vectors.every(is_finite_vec3_like) ? compute_force_stats(vectors) : null
+  return stats.count ? stats.result : null
 }
 
 // A frame's forces if they are one finite 3-vector per atom, else null, warning when present

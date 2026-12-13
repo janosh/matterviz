@@ -8,15 +8,15 @@ import { checked_array, decode_binary_envelope } from '#lib/io/binary-arrays.ts'
 import type { BinaryArray } from '#lib/io/binary-arrays.ts'
 import { AMU_PER_A3_TO_G_PER_CM3 } from '#lib/constants.ts'
 import { display_idx } from '#lib/labels.ts'
-import type { Matrix3x3 } from '#lib/math.ts'
+import { is_pbc, type Matrix3x3 } from '#lib/math.ts'
 import { TIME_UNIT_TO_THZ } from '#lib/spectral/frequency-units.ts'
 import { make_lattice } from '#lib/structure/parsers/shared.ts'
 import { is_vector_key } from '#lib/structure/vectors.ts'
-import type { LatticeType, Pbc } from '#lib/structure/index.ts'
+import type { LatticeType } from '#lib/structure/index.ts'
 import { is_plain_object } from 'svelte-widgets/utils'
 import { BOOKKEEPING_METADATA_KEYS } from './extract.ts'
 import { create_numeric_md_frame, max_squared_norm, write_frame_vector } from './frame.ts'
-import { packed_force_stats } from './helpers.ts'
+import { ForceStats } from './helpers.ts'
 import type { TrajectoryMetadata } from './index.ts'
 import type { TrajectoryProvenance, TrajectoryRun } from './run.ts'
 import { numeric_run } from './runs/memory.ts'
@@ -28,7 +28,8 @@ const TIME_UNITS = Object.keys(TIME_UNIT_TO_THZ)
 
 // Values of an array that must hold only finite numbers (indexed loop: millions of values)
 function finite_values({ values }: BinaryArray, name: string): BinaryArray[`values`] {
-  for (let idx = 0; idx < values.length; idx++) {
+  const { length } = values
+  for (let idx = 0; idx < length; idx++) {
     if (!Number.isFinite(values[idx]))
       throw new RangeError(`Binary array '${name}' has non-finite value at flat index ${idx}`)
   }
@@ -65,17 +66,20 @@ export function trajectory_from_binary(
   }
   const positions = finite_values(positions_array, `positions`)
 
+  const { lattice } = arrays
   const raw_numbers = checked_array(arrays.numbers, `numbers`, [n_atoms], `integer`).values
   const numbers = Uint8Array.from(raw_numbers)
+  let total_mass = 0
   for (let idx = 0; idx < n_atoms; idx++) {
-    if (numbers[idx] !== raw_numbers[idx] || !element_from_atomic_number(numbers[idx]))
+    const element = element_from_atomic_number(numbers[idx])
+    if (numbers[idx] !== raw_numbers[idx] || !element)
       throw new RangeError(
         `Binary array 'numbers' has invalid atomic number ${raw_numbers[idx]} at atom ${display_idx(idx)}`,
       )
+    if (lattice) total_mass += element_core.get(element)?.atomic_mass ?? 0
   }
 
   // One shared [3, 3] cell or one per frame [n_frames, 3, 3]
-  const { lattice } = arrays
   const shared_cell = lattice?.shape.length === 2
   const cells =
     lattice &&
@@ -85,12 +89,9 @@ export function trajectory_from_binary(
     )
   const cell_of = (frame_idx: number): Matrix3x3 | undefined =>
     cells && matrix_at(cells, shared_cell ? 0 : frame_idx * 9)
-  const pbc = fields.pbc as Pbc | undefined
+  const { pbc, metadata: run_metadata, time_step } = fields
   if (pbc !== undefined && !cells) throw new TypeError(`Binary trajectory pbc needs a lattice`)
-  if (
-    pbc !== undefined &&
-    !(Array.isArray(pbc) && pbc.length === 3 && pbc.every((flag) => typeof flag === `boolean`))
-  )
+  if (pbc !== undefined && !is_pbc(pbc))
     throw new TypeError(`Binary trajectory pbc must be 3 booleans, got ${JSON.stringify(pbc)}`)
 
   const step_values =
@@ -120,11 +121,11 @@ export function trajectory_from_binary(
   // Every other array is a per-atom vec3 channel [n_frames, n_atoms, 3] (force, velocity)
   // or a per-frame scalar [n_frames] (energy, temperature)
   const vectors: [string, BinaryArray[`values`]][] = []
-  const scalars: [string, BinaryArray[`values`]][] = []
+  const scalars = new Map<string, BinaryArray[`values`]>()
   for (const [name, array] of Object.entries(arrays)) {
     if (RESERVED.has(name)) continue
     if (array.shape.length === 1)
-      scalars.push([name, checked_array(array, name, [n_frames]).values])
+      scalars.set(name, checked_array(array, name, [n_frames]).values)
     else {
       const checked = checked_array(array, name, [n_frames, n_atoms, 3], `float`)
       vectors.push([name, finite_values(checked, name)])
@@ -142,22 +143,34 @@ export function trajectory_from_binary(
   )
   // force_max/force_norm per frame from per-atom forces, as the file parsers record them; a
   // given finite value wins
+  const frame_size = n_atoms * 3
   const force = vectors.find(([name]) => name === `force`)?.[1]
   if (force) {
-    for (const [name, computed] of Object.entries(packed_force_stats(force, n_atoms))) {
-      const idx = scalars.findIndex(([key]) => key === name)
-      const given = scalars[idx]?.[1] ?? computed
-      const values = computed.map((value, frame_idx) =>
-        Number.isFinite(given[frame_idx]) ? given[frame_idx] : value,
-      )
-      if (idx === -1) scalars.push([name, values])
-      else scalars[idx] = [name, values]
+    // Fill gaps in private copies, never the caller's buffers.
+    const force_column = (name: string) => {
+      const given = scalars.get(name)
+      const values = given ? new Float64Array(given) : new Float64Array(n_frames).fill(NaN)
+      scalars.set(name, values)
+      return values
+    }
+    const maxima = force_column(`force_max`)
+    const norms = force_column(`force_norm`)
+    for (let idx = 0; idx < n_frames; idx++) {
+      const need_max = !Number.isFinite(maxima[idx])
+      const need_norm = !Number.isFinite(norms[idx])
+      if (!need_max && !need_norm) continue
+      const stats = new ForceStats()
+      const end = (idx + 1) * frame_size
+      for (let pos = idx * frame_size; pos < end; pos += 3)
+        stats.add(force[pos], force[pos + 1], force[pos + 2])
+      const { force_max, force_norm } = stats.result
+      if (need_max) maxima[idx] = force_max
+      if (need_norm) norms[idx] = force_norm
     }
   }
 
-  if (fields.metadata !== undefined && !is_plain_object(fields.metadata))
+  if (run_metadata !== undefined && !is_plain_object(run_metadata))
     throw new TypeError(`Binary trajectory metadata must be an object`)
-  const { time_step } = fields
   if (
     time_step !== undefined &&
     !(
@@ -172,11 +185,10 @@ export function trajectory_from_binary(
       `Binary trajectory time_step must be { value: finite > 0, unit: ${TIME_UNITS.join(` | `)} }, got ${JSON.stringify(time_step)}`,
     )
 
-  const frame_size = n_atoms * 3
   const read = (frame_idx: number) => {
     const offset = frame_idx * frame_size
     const metadata: Record<string, unknown> = Object.fromEntries(
-      scalars.map(([name, values]) => [name, values[frame_idx]]),
+      Array.from(scalars, ([name, values]) => [name, values[frame_idx]]),
     )
     if (stress_at) metadata.stress = stress_at(frame_idx)
     const frame = create_numeric_md_frame(
@@ -195,11 +207,6 @@ export function trajectory_from_binary(
 
   // Plot rows by full_data_extractor's precedence, without materialising sites: the real
   // step wins over a scalar named Step, a supplied finite density over the computed one
-  let total_mass = 0
-  for (const number of numbers) {
-    const element = element_from_atomic_number(number)
-    total_mass += (element && element_core.get(element)?.atomic_mass) ?? 0
-  }
   let lattice_params: LatticeType | undefined
   const properties: TrajectoryMetadata[] = Array.from({ length: n_frames }, (_, frame_idx) => {
     const step = step_of(frame_idx)
@@ -230,7 +237,7 @@ export function trajectory_from_binary(
       ...provenance,
     },
     // copy: unlike the numeric buffers, the host may reuse this JSON object
-    metadata: { ...fields.metadata },
+    metadata: { ...run_metadata },
     time_step: time_step as TrajectoryRun[`time_step`],
     properties,
     vector_max_magnitudes,

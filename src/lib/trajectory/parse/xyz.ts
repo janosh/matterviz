@@ -26,6 +26,7 @@ import { OCCUPANCY_TOL } from '#lib/structure/partial-occupancy.ts'
 import type { ExtxyzColumn, XyzFrameSpec } from '#lib/trajectory/helpers.ts'
 import {
   compute_force_stats,
+  ForceStats,
   create_plot_row_frame,
   create_trajectory_frame,
   elem_symbol_from_token,
@@ -690,8 +691,7 @@ export function read_xyz_frame(
   const numbers = new Uint8Array(num_atoms)
   const positions = new Float64Array(num_atoms * 3)
   const forces = new Float64Array(forces_col >= 0 ? num_atoms * 3 : 0)
-  // compute_force_stats' arithmetic, in order, over the packed vectors
-  let [n_forces, force_max, sum_sq] = [0, -Infinity, 0]
+  const stats = new ForceStats()
   const scanner = new LineScanner()
   for (let idx = 0; idx < num_atoms; idx++) {
     const n_cols = lines.scan(scanner, start + 2 + idx)
@@ -726,23 +726,17 @@ export function read_xyz_frame(
     forces[idx * 3] = force_x
     forces[idx * 3 + 1] = force_y
     forces[idx * 3 + 2] = force_z
-    const magnitude = Math.hypot(force_x, force_y, force_z)
-    if (magnitude > force_max) force_max = magnitude
-    sum_sq += magnitude ** 2
-    n_forces++
+    stats.add(force_x, force_y, force_z)
   }
   // Forces count only when every atom has them, as on the decoded sites
-  const has_forces = n_forces === num_atoms
-  const force_stats = has_forces
-    ? { force_max, force_norm: Math.sqrt(sum_sq / num_atoms) }
-    : null
+  const has_forces = stats.count === num_atoms
   const numeric = create_numeric_md_frame(
     positions,
     numbers,
     header.lattice_matrix,
     header.pbc,
     header.step ?? opts.default_step,
-    xyz_frame_metadata(header, force_stats),
+    xyz_frame_metadata(header, has_forces ? stats.result : null),
     has_forces ? [`force`] : [],
     { fixed_order: false, warn: collector.warn },
   )
