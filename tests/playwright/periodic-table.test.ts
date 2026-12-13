@@ -371,6 +371,14 @@ test.describe(`Periodic Table`, () => {
         await expect(tooltip).toContainText(`C • 6`)
         await expect(tooltip).toContainText(/Position:|Column|Row/)
         await expect(tooltip).toContainText(/Range:|Min|Max/)
+
+        const hydrogen_tile = tile(hydrogen.symbol)
+        await hydrogen_tile.evaluate((node) => (node.style.width = `30px`))
+        await expect(hydrogen_tile.locator(`.value`)).toBeHidden()
+        await hydrogen_tile.evaluate((node) =>
+          node.style.setProperty(`--elem-small-value-display`, `block`),
+        )
+        await expect(hydrogen_tile.locator(`.value`)).toBeVisible()
       })
     })
   })

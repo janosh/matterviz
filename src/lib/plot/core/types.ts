@@ -106,7 +106,7 @@ export interface DataSeries<Metadata = Record<string, unknown>> {
   // When present, raw_y must have the same one-to-one alignment as x and y.
   raw_y?: NumericColumn
   // Extra paths rendered behind the main line without becoming independent semantic series.
-  line_underlays?: Pick<DataSeries<Metadata>, `x` | `y` | `line_style`>[]
+  line_underlays?: Pick<DataSeries<Metadata>, `x` | `y` | `line_style` | `line_breaks`>[]
   // Optional marker display type override for this specific series
   markers?: Markers
   // Specify which x-axis to use: 'x' (bottom, default) or 'x2' (top)

@@ -306,7 +306,7 @@ export const expect_synced_y_ticks = (
 // call it inside a toPass while the plots settle.
 export const expect_same_clip_rows = async (first: Locator, second: Locator) => {
   const [first_clip, second_clip] = [first, second].map((plot) =>
-    plot.locator(`clipPath rect`),
+    plot.locator(`defs > clipPath > rect`),
   )
   for (const attribute of [`y`, `height`]) {
     expect(await first_clip.getAttribute(attribute)).toBe(
@@ -505,7 +505,7 @@ export const get_chart_svg = (plot: Locator): Locator =>
 type PlotArea = { clip: Box; svg_box: Box }
 
 export async function measure_plot_area(plot: Locator): Promise<PlotArea> {
-  const clip = await svg_rect(plot.locator(`clipPath rect`))
+  const clip = await svg_rect(plot.locator(`defs > clipPath > rect`))
   const svg_box = await get_chart_svg(plot).boundingBox()
   if (
     !svg_box ||

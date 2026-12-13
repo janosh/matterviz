@@ -338,9 +338,11 @@
      wider than this and keep every label. */
   @container (max-width: 36px) {
     .number,
-    span.name,
-    span.value {
+    span.name {
       display: none;
+    }
+    span.value {
+      display: var(--elem-small-value-display, none);
     }
   }
   .badge {

@@ -21,7 +21,7 @@
   } from '#lib/element/index.ts'
   import { ELEM_SYMBOLS } from '#lib/labels.ts'
   import { array_extent } from '#lib/math.ts'
-  import { ticks as d3_ticks } from 'd3-array'
+  import { nice, ticks as d3_ticks } from 'd3-array'
   import { ColorBar } from '#lib/plot/index.ts'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import {
@@ -405,9 +405,26 @@
   // tile colors and the auto ColorBar over one span: explicit value_range ends win, the data
   // extent fills the rest (non-positive log ends lift to the smallest positive value)
   let ramp = $derived(
-    resolve_color_scale(color_scale, () =>
-      heat_nums.length > 0 ? array_extent(heat_nums) : [0, 1],
-    ),
+    resolve_color_scale(color_scale, () => {
+      if (!heat_nums.length) return [0, 1]
+      const extent = array_extent(heat_nums)
+      // Widen the data-to-color mapping with the bar so its ends don't go flat.
+      const { type, value_range, symmetric, midpoint } = to_color_scale_config(color_scale)
+      const ticks = color_bar?.tick_labels ?? 3
+      if (
+        !inset &&
+        color_bar?.extend_range &&
+        color_bar.snap_ticks !== false &&
+        typeof ticks === `number` &&
+        ticks > 1 &&
+        get_scale_type_name(type) === `linear` &&
+        !value_range?.some((end) => end != null) &&
+        !symmetric &&
+        midpoint === undefined
+      )
+        return nice(extent[0], extent[1], ticks)
+      return extent
+    }),
   )
   let heat_range = $derived(ramp.color_scale.value_range)
 
@@ -726,7 +743,7 @@
     {@const clickable = interactive || tooltip !== false || Boolean(tile_props?.onclick)}
     {@const label = labels[symbol] ?? (tile_missing ? missing.label : undefined)}
     {@const style = `grid-column: ${column}; grid-row: ${row};${
-      tile_props?.style ? ` ${tile_props.style}` : ``
+      tile_props?.style ? ` ${tile_props.style};` : ``
     }${tile_missing && missing.style ? ` ${missing.style}` : ``}`}
     <ElementTile
       {...tile_props}
@@ -776,7 +793,7 @@
   <!-- show tile for lanthanides and actinides with text La-Lu and Ac-Lr respectively -->
   {#each lanth_act_tiles as lanth_act_element, idx (lanth_act_element.symbol)}
     {@const { category } = lanth_act_element}
-    {@const style = `opacity: 0.8; grid-column: 3; grid-row: ${6 + idx}; ${tile_props?.style ?? ``}${
+    {@const style = `opacity: 0.8; grid-column: 3; grid-row: ${6 + idx}; ${tile_props?.style ?? ``};${
       placeholder_missing(category) && missing.style ? ` ${missing.style}` : ``
     }`}
     <ElementTile

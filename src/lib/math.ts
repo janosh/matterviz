@@ -41,7 +41,13 @@ export const is_finite_vec3_like = (values: unknown): values is ArrayLike<number
   )
 }
 
-// Plain-Array form for JSON-like input that is kept as-is (typed arrays rejected)
+// Plain arrays for JSON-like input kept as-is. Index explicitly as .every skips holes.
+export const is_finite_vec2 = (values: unknown): values is Vec2 =>
+  Array.isArray(values) &&
+  values.length === 2 &&
+  Number.isFinite(values[0]) &&
+  Number.isFinite(values[1])
+
 export const is_finite_vec3 = (values: unknown): values is Vec3 =>
   Array.isArray(values) && is_finite_vec3_like(values)
 

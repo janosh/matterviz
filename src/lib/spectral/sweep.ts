@@ -8,7 +8,13 @@ import { count_atoms_in_composition } from '#lib/composition/reduce.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import { normalize_band_grid, normalize_fermi_surface } from '#lib/fermi-surface/parse.ts'
 import type { BandGridData, FermiSurfaceData } from '#lib/fermi-surface/types.ts'
-import { create_lattice_converters, det_3x3, pbc_dist } from '#lib/math.ts'
+import {
+  create_lattice_converters,
+  det_3x3,
+  partition_point,
+  pbc_dist,
+  quantile_unordered,
+} from '#lib/math.ts'
 import type { LatticeConverters } from '#lib/math.ts'
 import type { Crystal, Pbc, Site } from '#lib/structure/index.ts'
 import { get_element_counts } from '#lib/structure/density.ts'
@@ -162,27 +168,24 @@ export const format_axis_value = (axis: SweepAxis, frame: SweepFrame): string =>
 
 // The series' frame nearest `value` (the lower one on a tie) and how far off its value is
 export function nearest_frame(
-  series: SweepSeries,
+  { frames }: SweepSeries,
   value: number,
 ): { idx: number; distance: number } {
-  let nearest = { idx: 0, distance: Infinity }
-  for (const [idx, frame] of series.frames.entries()) {
-    const distance = Math.abs(frame.value - value)
-    if (distance < nearest.distance) nearest = { idx, distance }
-  }
-  return nearest
+  const upper = Math.min(
+    partition_point(frames, (frame) => frame.value < value),
+    frames.length - 1,
+  )
+  const lower = Math.max(0, upper - 1)
+  const distance = (idx: number) => Math.abs(frames[idx].value - value)
+  const idx = distance(lower) <= distance(upper) ? lower : upper
+  return { idx, distance: distance(idx) }
 }
 
 // The series' typical step along the axis: the median gap between its consecutive frames (0 for
 // a single frame). Its frame further off than this from a value does not lie at that value.
 export function series_spacing({ frames }: SweepSeries): number {
-  const gaps = frames
-    .slice(1)
-    .map((frame, idx) => frame.value - frames[idx].value)
-    .toSorted((lhs, rhs) => lhs - rhs)
-  if (gaps.length === 0) return 0
-  const mid = Math.floor(gaps.length / 2)
-  return gaps.length % 2 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2
+  const gaps = frames.slice(1).map((frame, idx) => frame.value - frames[idx].value)
+  return gaps.length ? quantile_unordered(gaps, 0.5) : 0
 }
 
 // === computed descriptors ===
@@ -271,10 +274,13 @@ export function dos_at_energy(dos: DosData, energy: number): number | undefined 
   const [first, last] = [energies[0], energies[energies.length - 1]]
   const ascending = last >= first
   if (!(energy >= Math.min(first, last) && energy <= Math.max(first, last))) return undefined
-  const upper = energies.findIndex((value) => (ascending ? value >= energy : value <= energy))
+  const upper = partition_point(energies, (value) =>
+    ascending ? value < energy : value > energy,
+  )
   if (energies[upper] === energy || upper === 0) return total(upper)
   const frac = (energy - energies[upper - 1]) / (energies[upper] - energies[upper - 1])
-  return total(upper - 1) + frac * (total(upper) - total(upper - 1))
+  const lower_density = total(upper - 1)
+  return lower_density + frac * (total(upper) - lower_density)
 }
 
 // The frame's E_F in eV: the band grid's, else its DOS's or band structure's. Sources in

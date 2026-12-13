@@ -48,7 +48,7 @@ Phonon band structure with acoustic/optical mode styling:
   doses={{ '': phonon_dos['mp-2758-Sr4Se4-pbe'] }}
   structure={phonon_data['mp-2758-Sr4Se4-pbe']?.primitive}
   {bands_props}
-  dos_props={{ normalize: 'max', sigma: 0.15 }}
+  dos_props={{ normalize: 'max' }}
   style="margin-block: 1em 2em"
   class="full-bleed"
 />
@@ -79,7 +79,7 @@ Phonon band structure with acoustic/optical mode styling:
     CHGNet: phonon_dos['mp-2667-Cs1Au1-chgnet-v0.3.0'],
   }}
   structure={phonon_data['mp-2667-Cs1Au1-pbe']?.primitive}
-  dos_props={{ normalize: 'max', sigma: 0.15 }}
+  dos_props={{ normalize: 'max' }}
   class="full-bleed"
   style="margin-block: 1em 2em"
 />
@@ -107,7 +107,7 @@ Customize the Brillouin zone appearance (colors, opacity, edges) via `bz_props`.
     CHGNet: phonon_dos['mp-2758-Sr4Se4-chgnet-v0.3.0'],
   }}
   structure={phonon_data['mp-2758-Sr4Se4-pbe']?.primitive}
-  dos_props={{ normalize: 'max', sigma: 0.15 }}
+  dos_props={{ normalize: 'max' }}
   bz_props={{ surface_color: '#9b59b6', surface_opacity: 0.5, edge_color: '#2c3e50' }}
   class="full-bleed"
   style="margin-block: 1em 2em"

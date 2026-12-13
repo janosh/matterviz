@@ -734,7 +734,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       // show_units_control, which no trait sets, so nothing in the widget changes them
       ...with_plot_controls(`stack normalize units orientation show_legend fermi_level
         reference_frequency x_axis y_axis ${plot_presentation_keys}`),
-      ...writeback_props({ sigma: 0, spin_mode: `mirror` }),
+      ...writeback_props({ sigma: 0, show_raw: false, spin_mode: `mirror` }),
     ],
   },
   bands_and_dos: {
@@ -751,7 +751,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       picked_prop(`bands_props`, `show_legend ${plot_control_keys}`),
       picked_prop(
         `dos_props`,
-        `stack sigma normalize show_legend spin_mode ${plot_control_keys}`,
+        `stack sigma show_raw normalize show_legend spin_mode ${plot_control_keys}`,
       ),
     ],
   },

@@ -64,7 +64,6 @@
   import {
     BINARY_DIAGRAM_FORMAT,
     type BinaryPhaseDiagram,
-    type CompUnit,
     type DiagramCursor,
     type DiagramHighlight,
     type DiagramPoint,
@@ -72,13 +71,12 @@
     type DiagramXFrame,
     type ObservationMarker,
     type ObservationPrediction,
-    type PhaseDiagramConfig,
+    type PhaseDiagramDisplay,
     type PhaseDiagramTooltipProp,
     type PhaseHoverInfo,
     type PhaseLegendEntry,
     type PhaseObservation,
     type TemperatureBand,
-    type TempUnit,
   } from './types.ts'
   import {
     format_formula_svg,
@@ -149,6 +147,7 @@
     children,
     ...rest
   }: Omit<HTMLAttributes<HTMLDivElement>, `children`> &
+    PhaseDiagramDisplay &
     ExportProps & {
       // The binary T-x diagram to draw (binary-phase-diagram/2 format); an empty state shows when unset.
       data?: BinaryPhaseDiagram
@@ -178,19 +177,11 @@
       // Composition of a vertical section: its phase-fraction strip sits right of the plot
       // and its phase changes are marked on the line. Shift+click sets or clears it.
       isopleth?: number | null
-      // Magnifier following the pointer (key `m`), for narrow fields at the edges
-      lens?: boolean
       // Hovered (x, T) in data units; bind one $state to several diagrams to sync their hover
       cursor?: DiagramCursor | null
       // Read-only: the composition axis's pixel span (from this diagram's left edge) and window,
       // to align a plot stacked under it with the same left edge and width (GibbsEnergyPlot)
       x_frame?: DiagramXFrame | null
-      // Display units only: data stays in K and mole fraction
-      temp_unit?: TempUnit
-      // Display unit of the composition axis, `fraction` or `at%`. Data stays in mole fraction.
-      comp_unit?: CompUnit
-      // Layout and styling overrides (margin, font_size, special_point_radius, tie_line, colors) merged over the defaults.
-      config?: Partial<PhaseDiagramConfig>
       // Called with the hovered region, point or boundary details, or null when the pointer leaves.
       on_phase_hover?: (info: PhaseHoverInfo | null) => void
       // Whether the diagram fills the screen.
@@ -199,25 +190,6 @@
       wrapper?: HTMLDivElement
       // Phase region under the pointer, null when none.
       hovered_region?: DiagramRegion | null
-      // Draw the phase boundary lines.
-      show_boundaries?: boolean
-      // Draw phase names inside the regions.
-      show_labels?: boolean
-      // Mark invariant, congruent, critical and transition points.
-      show_special_points?: boolean
-      // Draw grid lines at the axis ticks.
-      show_grid?: boolean
-      // Label the two end-member components at the left and right edges.
-      show_component_labels?: boolean
-      // Indices into `overlays` of the ones not drawn (no boundaries, tooltip rows or
-      // disagreement hatching). The legend and the controls' Overlays checkbox write a new set.
-      hidden_overlays?: ReadonlySet<number>
-      // Draw the experimental observations.
-      show_observations?: boolean
-      // Bands of boundary and marked-point sigma_T
-      show_uncertainty?: boolean
-      // Hatching where the first shown overlay has a different phase set (off by default)
-      show_disagreement?: boolean
       // Legend props (placement, styling, filtering, ...) over the defaults; null hides it
       legend?: LegendConfig | null
       // Maps the default legend rows to the drawn ones: relabel, restyle, reorder or drop
@@ -238,10 +210,6 @@
       on_file_drop?: FileLoadCallback
       // Called with each dropped file's parsed diagram (invalid ones show the error banner)
       on_file_load?: (data: FileLoadData & { diagram: BinaryPhaseDiagram }) => void
-      // range in data units: mole fraction (x) and K (y)
-      x_axis?: AxisConfig
-      // Temperature axis config; range in K (data units).
-      y_axis?: AxisConfig
       // false hides the tooltip, a snippet replaces it, a config object adds prefix/suffix
       tooltip?: PhaseDiagramTooltipProp
       // Extra content rendered over the diagram, given its pixel size and fullscreen state.

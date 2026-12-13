@@ -140,12 +140,14 @@ function gaussian_pass(
   grid: readonly number[],
   values: readonly number[],
   sigma: number,
+  measure?: readonly number[], // display smoothing uses an ascending grid and quadrature weights
 ): number[] {
   const n_pts = grid.length
   const out = Array(values.length).fill(0)
   const cutoff = 4 * sigma
   const inv_two_sigma_sq = 1 / (2 * sigma ** 2)
-  const ascending = grid.every((value, idx) => idx === 0 || value >= grid[idx - 1])
+  const ascending =
+    measure !== undefined || grid.every((value, idx) => idx === 0 || value >= grid[idx - 1])
   const descending =
     !ascending && grid.every((value, idx) => idx === 0 || value <= grid[idx - 1])
 
@@ -166,15 +168,31 @@ function gaussian_pass(
     for (let jdx = window_start; jdx < window_end; jdx++) {
       const delta = center - grid[jdx]
       // Exact bounds on ordered grids; the fallback range is the whole array
-      if (Math.abs(delta) > cutoff) continue
-      const kernel = Math.exp(-(delta ** 2) * inv_two_sigma_sq)
+      if (Math.abs(delta) > cutoff || (measure && !Number.isFinite(values[jdx]))) continue
+      const kernel = (measure ? measure[jdx] : 1) * Math.exp(-(delta ** 2) * inv_two_sigma_sq)
       sum += values[jdx] * kernel
       kernel_sum += kernel
     }
-    // jdx = idx is always inside its own window, so kernel_sum ≥ 1
+    // A window with no finite samples or no measure yields 0/0 (NaN).
     out[idx] = sum / kernel_sum
   }
   return out
+}
+
+// Original indices of usable grid points; avoid a temporary array per sample.
+function finite_grid(grid: readonly number[]) {
+  const indices: number[] = []
+  let [min, max] = [Infinity, -Infinity]
+  let ascending = true
+  for (let idx = 0; idx < grid.length; idx++) {
+    const value = grid[idx]
+    if (!Number.isFinite(value)) continue
+    indices.push(idx)
+    if (value < min) min = value
+    if (value < max) ascending = false
+    else max = value
+  }
+  return { indices, min, max, ascending }
 }
 
 // Display width of a spectral density's smoothing as a share of the frequency span drawn: about
@@ -193,63 +211,50 @@ export function display_smoother(
   grid: readonly number[],
   width: number,
 ): { x: number[]; smooth: (values: readonly number[]) => number[] } {
-  const finite = grid.flatMap((value, idx) => (Number.isFinite(value) ? [idx] : []))
-  const [min, max] = array_extent(finite.map((idx) => grid[idx]))
+  const { indices: finite, min, max, ascending } = finite_grid(grid)
   if (!(width > 0) || finite.length < 3 || !(max > min)) {
     return { x: [...grid], smooth: (values) => [...values] }
   }
   const bin_width = width / 4
-  // average onto bins where the grid samples them densely, else keep it as the points
-  let points: { x: number; members: number[] }[]
+  // Average dense samples onto bins before applying the kernel.
   if ((max - min) / (finite.length - 1) < bin_width / 2) {
     const n_bins = Math.max(1, Math.ceil((max - min) / bin_width))
-    points = Array.from({ length: n_bins }, (_, bin) => ({
-      x: min + (bin + 0.5) * bin_width,
-      members: [],
-    }))
+    const x = Array.from({ length: n_bins }, (_, bin) => min + (bin + 0.5) * bin_width)
+    const measure = trapezoid_weights(x)
+    const bins = Array.from({ length: n_bins }, (): number[] => [])
     for (const idx of finite) {
       const bin = Math.min(n_bins - 1, Math.floor((grid[idx] - min) / bin_width))
-      points[bin].members.push(idx)
+      bins[bin].push(idx)
     }
-  } else {
-    points = finite
-      .toSorted((lhs, rhs) => grid[lhs] - grid[rhs])
-      .map((idx) => ({ x: grid[idx], members: [idx] }))
+    const smooth = (values: readonly number[]) => {
+      const means = bins.map((members) => {
+        let [sum, count] = [0, 0]
+        for (const idx of members) {
+          const value = values[idx]
+          if (!Number.isFinite(value)) continue
+          sum += value
+          count++
+        }
+        return sum / count
+      })
+      return gaussian_pass(x, means, width, measure)
+    }
+    return { x, smooth }
   }
-  const point_x = points.map(({ x }) => x)
-  const measure = trapezoid_weights(point_x)
-  const cutoff = 4 * width
-  const inv_two_sigma_sq = 1 / (2 * width ** 2)
-  // as many points as samples: curves come back in the grid's own order
-  const in_grid_order = points.length === grid.length && finite.length === grid.length
-  const smooth = (values: readonly number[]): number[] => {
-    // each point's mean value over its members (NaN for none), then the local average
-    const means = points.map(({ members }) => {
-      const kept = members.filter((idx) => Number.isFinite(values[idx]))
-      return kept.length ? kept.reduce((sum, idx) => sum + values[idx], 0) / kept.length : NaN
-    })
-    const out = Array(points.length).fill(NaN)
-    let [start, end] = [0, 0]
-    for (let idx = 0; idx < points.length; idx++) {
-      const center = point_x[idx]
-      while (center - point_x[start] > cutoff) start++
-      while (end < points.length && point_x[end] - center <= cutoff) end++
-      let [sum, weight_sum] = [0, 0]
-      for (let jdx = start; jdx < end; jdx++) {
-        if (!Number.isFinite(means[jdx])) continue
-        const weight =
-          measure[jdx] * Math.exp(-((center - point_x[jdx]) ** 2) * inv_two_sigma_sq)
-        sum += means[jdx] * weight
-        weight_sum += weight
-      }
-      if (weight_sum > 0) out[idx] = sum / weight_sum
-    }
-    if (!in_grid_order) return out
-    const ordered = Array(grid.length)
-    points.forEach(({ members: [idx] }, pos) => (ordered[idx] = out[pos]))
+  // With no missing grid points, restore the input order after smoothing.
+  if (!ascending) finite.sort((lhs, rhs) => grid[lhs] - grid[rhs])
+  const x = finite.map((idx) => grid[idx])
+  const measure = trapezoid_weights(x)
+  const complete = finite.length === grid.length
+  const smooth = (values: readonly number[]) => {
+    const sorted = finite.map((idx) => values[idx])
+    const out = gaussian_pass(x, sorted, width, measure)
+    if (ascending || !complete) return out
+    const ordered = Array<number>(grid.length)
+    finite.forEach((idx, pos) => (ordered[idx] = out[pos]))
     return ordered
   }
-  return { x: in_grid_order ? [...grid] : point_x, smooth }
+  return { x: complete ? [...grid] : x, smooth }
 }
 
 // A curve read off `grid` (ascending) by linear interpolation between its own samples, null
@@ -259,10 +264,8 @@ function resample_curve(
   { x, y }: { x: readonly number[]; y: readonly number[] },
   grid: readonly number[],
 ): (number | null)[] {
-  const finite = x.flatMap((value, idx) => (Number.isFinite(value) ? [idx] : []))
-  // nearly every grid is ascending already
-  const ascending = finite.every((idx, pos) => pos === 0 || x[idx] >= x[finite[pos - 1]])
-  const order = ascending ? finite : finite.toSorted((lhs, rhs) => x[lhs] - x[rhs])
+  const { indices: order, ascending } = finite_grid(x)
+  if (!ascending) order.sort((lhs, rhs) => x[lhs] - x[rhs])
   const last = order.length - 1
   if (last < 0) return grid.map(() => null)
   let pos = 0 // the last sample at or below the grid value, which only moves forward
@@ -296,34 +299,36 @@ export function stack_curves(
       (x.length === first_x.length &&
         x.every((value, idx) => value === first_x[idx] || Object.is(value, first_x[idx]))),
   )
-  let grid = [...first_x]
-  let on_grid: (readonly number[])[] = curves.map(({ y }) => y)
-  if (!shares_grid) {
+  let grid: number[]
+  let on_grid: (readonly number[])[]
+  if (shares_grid) {
+    grid = [...first_x]
+    on_grid = curves.map(({ y }) => y)
+  } else {
     const finite = curves.flatMap(({ x }) => x.filter(Number.isFinite))
-    // a typed array sorts numerically; the filter then drops repeated values
-    grid = Array.from(Float64Array.from(finite).toSorted()).filter(
-      (value, idx, sorted) => idx === 0 || value !== sorted[idx - 1],
-    )
+    // A typed array sorts numerically.
+    const sorted = Float64Array.from(finite)
+    sorted.sort()
+    grid = []
+    for (const value of sorted) if (value !== grid.at(-1)) grid.push(value)
     const sampled = curves.map((curve) => resample_curve(curve, grid))
-    // per curve and grid index: [starts, ends] inside the grid, a nonzero density with the
-    // curve absent on one side only (beyond the grid counts as absent: a single-point curve
-    // keeps its value)
-    const last = grid.length - 1
-    const edges = sampled.map((densities) =>
-      densities.map((density, idx) => {
-        const [before, after] = [densities[idx - 1] == null, densities[idx + 1] == null]
-        if (density === 0 || density === null) return []
-        return [before && !after && idx > 0, after && !before && idx < last]
-      }),
+    // A nonzero sample with exactly one absent neighbour marks a step inside the grid.
+    // A lone sample has two absent neighbours and keeps its value on both sides.
+    const edge = (row: (number | null)[], idx: number) =>
+      Number(row[idx + 1] == null) - Number(row[idx - 1] == null)
+    const steps = grid.map(
+      (_, idx) =>
+        idx > 0 &&
+        idx + 1 < grid.length &&
+        sampled.some((row) => row[idx] != null && row[idx] !== 0 && edge(row, idx)),
     )
-    const steps = grid.map((_value, idx) => edges.some((curve) => curve[idx].includes(true)))
     grid = grid.flatMap((value, idx) => (steps[idx] ? [value, value] : [value]))
-    on_grid = sampled.map((densities, curve_idx) =>
-      densities.flatMap((density, idx) => {
-        const [starts, ends] = edges[curve_idx][idx]
-        return steps[idx]
-          ? [starts ? 0 : (density ?? 0), ends ? 0 : (density ?? 0)]
-          : [density ?? 0]
+    on_grid = sampled.map((row) =>
+      row.flatMap((density, idx) => {
+        const value = density ?? 0
+        if (!steps[idx]) return [value]
+        const side = value === 0 ? 0 : edge(row, idx)
+        return [side < 0 ? 0 : value, side > 0 ? 0 : value]
       }),
     )
   }
@@ -1335,17 +1340,24 @@ export function extract_efermi(
   return first && `efermi` in first ? first.efermi : undefined
 }
 
-// Calculate fraction of |values| that are negative. Used to detect imaginary phonon modes.
-export function negative_fraction(values: readonly number[]): number {
-  let [neg, total] = [0, 0]
-  for (const val of values) {
-    if (!Number.isFinite(val)) continue
-    const abs_val = Math.abs(val)
-    total += abs_val
-    if (val < 0) neg += abs_val
+// Fold over the original rows in order. Flattening first copies millions of samples.
+function frequency_stats(rows: readonly (readonly number[])[]) {
+  let [min, max, neg, total] = [Infinity, -Infinity, 0, 0]
+  for (const row of rows) {
+    for (const value of row) {
+      if (!Number.isFinite(value)) continue
+      if (value < min) min = value
+      if (value > max) max = value
+      total += Math.abs(value)
+      if (value < 0) neg -= value
+    }
   }
-  return total > 0 ? neg / total : 0
+  return { min, max, negative: total > 0 ? neg / total : 0 }
 }
+
+// Fraction of |values| that are negative, used to detect imaginary phonon modes.
+export const negative_fraction = (values: readonly number[]): number =>
+  frequency_stats([values]).negative
 
 // Frequencies (THz) below -ACOUSTIC_FREQ_THRESHOLD where a phonon DOS carries density, from
 // each DOS whose density there is at least IMAGINARY_MODE_NOISE_THRESHOLD of its total |density|.
@@ -1356,20 +1368,18 @@ export function dos_imaginary_frequencies(doses: Iterable<types.DosData>): numbe
   for (const dos of doses) {
     if (dos.type !== `phonon`) continue
     let [weight_below, weight_total] = [0, 0]
-    const freqs_below: number[] = []
+    const start = imaginary.length
     for (const [idx, freq] of dos.frequencies.entries()) {
       const weight = Math.abs(dos.densities[idx])
       if (!Number.isFinite(weight) || !Number.isFinite(freq)) continue
       weight_total += weight
       if (freq < -ACOUSTIC_FREQ_THRESHOLD && weight > 0) {
         weight_below += weight
-        freqs_below.push(freq)
+        imaginary.push(freq)
       }
     }
-    if (weight_total > 0 && weight_below / weight_total >= IMAGINARY_MODE_NOISE_THRESHOLD) {
-      // not push(...freqs_below): a dense grid's spread overflows the call stack
-      for (const freq of freqs_below) imaginary.push(freq)
-    }
+    if (!(weight_total > 0 && weight_below / weight_total >= IMAGINARY_MODE_NOISE_THRESHOLD))
+      imaginary.length = start
   }
   return imaginary
 }
@@ -1404,17 +1414,26 @@ export function padded_frequency_range(
   padding_factor = 0.02,
   mode_values: readonly number[] = values,
 ): Vec2 | undefined {
-  const finite = values.filter(Number.isFinite)
-  if (finite.length === 0) return undefined
-  let [min_val, max_val] = array_extent(finite)
-  const noise_negatives =
-    is_phonon &&
-    min_val < 0 &&
-    negative_fraction(finite) < IMAGINARY_MODE_NOISE_THRESHOLD &&
-    !mode_values.some((val) => val < -ACOUSTIC_FREQ_THRESHOLD)
-  if (noise_negatives) min_val = 0
-  const padding = (max_val - min_val) * padding_factor
-  return [min_val === 0 ? 0 : min_val - padding, max_val + padding]
+  return range_from_rows([values], is_phonon, padding_factor, () =>
+    mode_values.some(is_imaginary),
+  )
+}
+
+const is_imaginary = (freq: number) => freq < -ACOUSTIC_FREQ_THRESHOLD
+
+function range_from_rows(
+  rows: readonly (readonly number[])[],
+  is_phonon: boolean,
+  padding_factor: number,
+  has_imaginary: () => boolean,
+): Vec2 | undefined {
+  const { min, max, negative } = frequency_stats(rows)
+  if (min === Infinity) return undefined
+  const clamp_noise =
+    is_phonon && min < 0 && negative < IMAGINARY_MODE_NOISE_THRESHOLD && !has_imaginary()
+  const lower = clamp_noise ? 0 : min
+  const padding = (max - lower) * padding_factor
+  return [lower === 0 ? 0 : lower - padding, max + padding]
 }
 
 // The one energy unit of electronic DOS shown on one axis (undefined: none is electronic);
@@ -1443,18 +1462,21 @@ export function compute_frequency_range(
   measured: readonly number[] = [],
 ): Vec2 | undefined {
   const type = spectral_type(band_structs, doses)
-  electronic_energy_unit(Object.values(doses), Object.keys(band_structs).length > 0)
-  const band_values = Object.values(band_structs).flatMap((band_structure) =>
-    [...band_structure.bands, ...(band_structure.spin_down_bands ?? [])].flat(),
+  const dos = Object.values(doses)
+  electronic_energy_unit(dos, Object.keys(band_structs).length > 0)
+  const rows = Object.values(band_structs).flatMap(({ bands, spin_down_bands }) =>
+    spin_down_bands ? [...bands, ...spin_down_bands] : bands,
   )
-  const dos_values = Object.values(doses).flatMap((entry) =>
+  const grids = dos.map((entry) =>
     entry.type === `phonon` ? entry.frequencies : entry.energies,
   )
-  return padded_frequency_range(
-    [...band_values, ...dos_values, ...measured],
+  return range_from_rows(
+    [...rows, ...grids, measured],
     type === `phonon`,
     padding_factor,
-    [...band_values, ...dos_imaginary_frequencies(Object.values(doses))],
+    () =>
+      rows.some((band) => band.some(is_imaginary)) ||
+      dos_imaginary_frequencies(dos).length > 0,
   )
 }
 

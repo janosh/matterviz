@@ -331,8 +331,16 @@
   // A zero line across the bar positions marks an origin only where positions run both sides
   // of it (signed x like energies); at the edge of 0, 1, 2 it only strikes the first bar
   let positions_straddle_zero = $derived.by(() => {
-    const positions = visible_series.flatMap((srs) => [...srs.x])
-    return positions.some((pos) => pos < 0) && positions.some((pos) => pos > 0)
+    let negative = false
+    let positive = false
+    for (const { x: positions } of visible_series) {
+      for (const pos of positions) {
+        negative ||= pos < 0
+        positive ||= pos > 0
+        if (negative && positive) return true
+      }
+    }
+    return false
   })
   // Keeps category- and position-axis zeros off (and settings checkboxes in sync) across
   // orientation flips
@@ -357,10 +365,11 @@
   // A series' own color, else the line or bar style's
   const series_color = (srs: Pick<BarSeries, `color` | `render_mode`>): string =>
     srs.color ?? (srs.render_mode === `line` ? line_state.color : bar_state.color)
-  const has_finite_point = ({ x: coord_x, y: coord_y }: BarSeries<Metadata>) =>
-    Array.from(coord_x).some(
-      (x_val, idx) => Number.isFinite(x_val) && Number.isFinite(coord_y[idx]),
-    )
+  const has_finite_point = ({ x: xs, y: ys }: BarSeries<Metadata>) => {
+    for (let idx = 0; idx < xs.length; idx++)
+      if (Number.isFinite(xs[idx]) && Number.isFinite(ys[idx])) return true
+    return false
+  }
   // Only show secondary axes for series with at least one drawable bar. Horizontal bars put
   // their secondary values on x2, so y2 is never shown in that orientation.
   let show_x2 = $derived(

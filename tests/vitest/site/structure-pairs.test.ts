@@ -42,6 +42,7 @@ test(`bundled pairs are the expected polymorphs and re-encodings, and all diff c
     `LiFePO4.cif+mp-19017.json.gz`,
     `NaCl-cubic.poscar+NaCl-rocksalt.pdb`,
     `mp-1183085-Ac4Mg2-orthorhombic.json+mp-1183089-Ac4Mg2-monoclinic.json`,
+    `mp-7000-optimade.json+quartz-alpha.cif`,
   ])
   for (const [first, second] of pairs) {
     expect(() => compute_structure_diff(first.structure, second.structure)).not.toThrow()

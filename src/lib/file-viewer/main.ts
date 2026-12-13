@@ -513,7 +513,7 @@ export const create_display = (
     app = mount_viewer(container, result.type, result.data, {
       defaults,
       parse_warnings: result.warnings,
-      ...(result.type === `structure` && { prediction: result.prediction }),
+      ...(result.type === `structure` && { prediction: result.prediction, cif: result.cif }),
     })
     const detail =
       result.type === `convex_hull`

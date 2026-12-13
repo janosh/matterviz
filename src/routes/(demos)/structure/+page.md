@@ -64,6 +64,10 @@
 <FilePicker files={all_files} show_category_filters style="margin-block: 2em" />
 ```
 
+Drop a multi-phase CIF here and use **CIF block** in the toolbar to switch structures. The viewer opens the first readable phase, skips metadata-only blocks and parses other phases on demand. To select a block in code, import `cif_blocks` and `parse_structure_file` from `matterviz/structure/parse` and pass the chosen block's `content` to `parse_structure_file`.
+
+The viewer uses the CIF’s symmetry operations when present. If they’re missing, it expands the listed sites only when the crystal setting is unambiguous, the lattice agrees and the resulting counts match each element in the cell. Otherwise the listed sites stay loaded. Use **Preview expansion** to inspect a possible setting without changing the structure.
+
 ## Anatomy
 
 `Structure` takes parsed data via `structure` or a URL or `{ data, filename }` via `source`, and delegates loading to `open_material()` and display to a headless `StructureSession`.

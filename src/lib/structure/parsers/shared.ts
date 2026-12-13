@@ -229,8 +229,21 @@ export const cif_lines = (content: string): string[] => {
 }
 
 // A blank or `#` comment line, which CIF allows anywhere whitespace is
-export const is_cif_blank_or_comment = (trimmed: string): boolean =>
+const is_cif_blank_or_comment = (trimmed: string): boolean =>
   trimmed === `` || trimmed.startsWith(`#`)
+
+// A bare CIF tag takes its value from the next non-comment line, unless it starts another item.
+export function cif_scalar(lines: readonly string[], line_idx: number): string {
+  const inline = lines[line_idx].trim().replace(/^\S+\s*/, ``)
+  if (!is_cif_blank_or_comment(inline)) return inline
+  for (let idx = line_idx + 1; idx < lines.length; idx++) {
+    const next = lines[idx].trim()
+    if (is_cif_blank_or_comment(next)) continue
+    if (next.startsWith(`_`) || is_cif_loop_header(next) || is_cif_data_header(next)) break
+    return next
+  }
+  return ``
+}
 
 // Key-value cell parameters (`_cell_length_a 5.43(2)`, from cif_lines; never
 // looped). Tags match a line's whole first token case-insensitively, so an uncertainty tag
@@ -248,29 +261,14 @@ export const read_cell_params = (
   for (const [line_idx, line] of lines.entries()) {
     const trimmed = line.trim()
     if (!/^_cell_/i.test(trimmed)) continue
-    const [tag, inline_token] = trimmed.split(/\s+/)
-    const key = tag.toLowerCase()
+    const key = trimmed.split(/\s/, 1)[0].toLowerCase()
     if (!tags.includes(key) || token_by_tag.has(key)) continue
-    let token = inline_token?.startsWith(`#`) ? undefined : inline_token
-    let value_line = trimmed
-    if (token === undefined) {
-      let next = ``
-      for (let idx = line_idx + 1; idx < lines.length && !next; idx++) {
-        const candidate = lines[idx].trim()
-        if (!is_cif_blank_or_comment(candidate)) next = candidate
-      }
-      // a following data name, loop_ or data_ block means the value is missing, not `next`
-      if (
-        next &&
-        !next.startsWith(`_`) &&
-        !is_cif_loop_header(next) &&
-        !is_cif_data_header(next)
-      ) {
-        token = next.split(/\s+/)[0]
-        value_line = `${trimmed} ${next}`
-      }
-    }
-    token_by_tag.set(key, { token, line: value_line })
+    const value = cif_scalar(lines, line_idx)
+    const token = value.split(/\s/, 1)[0] || undefined
+    token_by_tag.set(key, {
+      token,
+      line: trimmed.endsWith(value) ? trimmed : `${trimmed} ${value}`,
+    })
   }
   const values = tags.map((tag) => {
     const found = token_by_tag.get(tag)
@@ -551,19 +549,6 @@ export const parse_cif_uncertain_number = (token: string): number | null => {
 // CIF reserved words are case-insensitive: `DATA_phase_2` opens a block, `LOOP_` a loop
 export const is_cif_data_header = (line: string): boolean => /^\s*data_/i.test(line)
 export const is_cif_loop_header = (line: string): boolean => /^\s*loop_\s*$/i.test(line)
-
-// The `data_` block each line belongs to (0 before the first header, then one id per block).
-// CIF scopes data items to their block, so a multi-block file (global block plus one per
-// phase) is read block by block. A `data_` line inside a `;` text field is content.
-export const cif_block_ids = (lines: readonly string[]): number[] => {
-  const block_ids: number[] = []
-  let block_id = 0
-  for (const line of lines) {
-    if (is_cif_data_header(line)) block_id++
-    block_ids.push(block_id)
-  }
-  return block_ids
-}
 
 // Walk CIF loop_ blocks: yields each loop's header tags plus the index of its first data line.
 // Blank and comment lines among the tags are skipped. Tag lines are tokenized like data

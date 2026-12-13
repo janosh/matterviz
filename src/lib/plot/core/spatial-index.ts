@@ -34,34 +34,35 @@ export function build_spatial_index<T extends Positioned>(
   radius_px: number,
 ): SpatialIndex<T> {
   const listed: readonly T[] = Array.isArray(items) ? items : [...items]
-  const cx = Float64Array.from(listed, (item) => item.cx)
-  const cy = Float64Array.from(listed, (item) => item.cy)
+  const cx = new Float64Array(listed.length)
+  const cy = new Float64Array(listed.length)
+  for (let idx = 0; idx < listed.length; idx++) {
+    const item = listed[idx]
+    cx[idx] = item.cx
+    cy[idx] = item.cy
+  }
   return build_spatial_index_at(listed, cx, cy, radius_px)
 }
 
-// build_spatial_index for items whose pixel positions are given apart, by item index (a host
-// projecting its own points needn't wrap each in a positioned object)
+// Consume the caller's pixel buffers, compacting valid coordinates in place.
 export function build_spatial_index_at<T>(
   items: readonly T[],
-  cx: ArrayLike<number>,
-  cy: ArrayLike<number>,
+  cx: Float64Array,
+  cy: Float64Array,
   radius_px: number,
 ): SpatialIndex<T> {
   assert_non_negative(radius_px, `radius_px`)
   const cell_size = Math.max(1, radius_px)
   const kept: T[] = []
-  const xs = new Float64Array(items.length)
-  const ys = new Float64Array(items.length)
   const keys = new Uint32Array(items.length)
   for (let idx = 0; idx < items.length; idx++) {
     const center_x = cx[idx]
     const center_y = cy[idx]
-    if (!Number.isFinite(center_x) || !Number.isFinite(center_y)) continue
     const col = Math.floor(center_x / cell_size)
     const row = Math.floor(center_y / cell_size)
     if (!in_grid(col) || !in_grid(row)) continue
-    xs[kept.length] = center_x
-    ys[kept.length] = center_y
+    cx[kept.length] = center_x
+    cy[kept.length] = center_y
     keys[kept.length] = pack_cell_key(col, row)
     kept.push(items[idx])
   }
@@ -99,8 +100,8 @@ export function build_spatial_index_at<T>(
   cell_starts[n_cells] = count
   return {
     items: kept,
-    cx: xs.subarray(0, count),
-    cy: ys.subarray(0, count),
+    cx: cx.subarray(0, count),
+    cy: cy.subarray(0, count),
     cell_keys: cell_keys.slice(0, n_cells),
     cell_starts: cell_starts.slice(0, n_cells + 1),
     order,
@@ -113,6 +114,7 @@ export function build_spatial_index_at<T>(
 function find_cell(index: SpatialIndex<unknown>, col: number, row: number): number {
   const { cell_keys } = index
   const key = pack_cell_key(col, row)
+  // Keep this search specialized: a partition_point callback slowed pointer picking.
   let [lo, hi] = [0, cell_keys.length]
   while (lo < hi) {
     const mid = (lo + hi) >>> 1
@@ -121,6 +123,9 @@ function find_cell(index: SpatialIndex<unknown>, col: number, row: number): numb
   }
   return cell_keys[lo] === key ? lo : -1
 }
+
+const cell_distance = (pos: number, cell: number, size: number) =>
+  Math.max(cell * size - pos, 0, pos - (cell + 1) * size)
 
 // Id of the nearest indexed item within `radius_px` of `pointer` (inclusive) that `accept`
 // allows, or -1. Exact distance ties always resolve to the earlier-indexed item, including
@@ -143,15 +148,11 @@ export function query_nearest_id<T>(
   for (const col_offset of offsets) {
     const col = center_col + col_offset
     if (!in_grid(col)) continue
-    const dx_min = Math.max(col * cell_size - pointer.x, 0, pointer.x - (col + 1) * cell_size)
+    const dx_min = cell_distance(pointer.x, col, cell_size)
     for (const row_offset of offsets) {
       const row = center_row + row_offset
       if (!in_grid(row)) continue
-      const dy_min = Math.max(
-        row * cell_size - pointer.y,
-        0,
-        pointer.y - (row + 1) * cell_size,
-      )
+      const dy_min = cell_distance(pointer.y, row, cell_size)
       if (dx_min * dx_min + dy_min * dy_min > best_dist_sq) continue
       const cell = find_cell(index, col, row)
       if (cell < 0) continue

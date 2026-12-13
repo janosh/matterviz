@@ -211,20 +211,14 @@ describe(`compute_bar_auto_ranges`, () => {
   })
 
   test(`log value axis skips zero-clamping and ignores zero bars`, () => {
-    const log = auto_ranges([bar({ y: [4, 5] })], { axes: { y: { scale_type: `log` } } })
-    expect(log.y[0]).toBeGreaterThan(0)
-    // zero-height bars have no log image: the range comes from the positive bars alone
-    const with_zeros = auto_ranges([bar({ x: [0, 1, 2], y: [0, 10, 1000] })], {
-      axes: { y: { scale_type: `log` } },
-    })
-    expect(with_zeros.y).toEqual(
-      auto_ranges([bar({ x: [1, 2], y: [10, 1000] })], { axes: { y: { scale_type: `log` } } })
-        .y,
-    )
-    expect(with_zeros.y[0]).toBeGreaterThan(0)
-    // a stack's lower segments end below the smallest total: the floor must still reach them
-    const stacked = [bar({ y: [1, 1] }), bar({ y: [1000, 50] })]
     const log_y = { axes: { y: { scale_type: `log` } } } as const
+    expect(auto_ranges([bar({ y: [4, 5] })], log_y).y[0]).toBeGreaterThan(0)
+    // Zero-height bars have no log image. Only the positive bars set the range.
+    const with_zeros = auto_ranges([bar({ x: [0, 1, 2], y: [0, 10, 1000] })], log_y)
+    expect(with_zeros.y).toEqual(auto_ranges([bar({ x: [1, 2], y: [10, 1000] })], log_y).y)
+    expect(with_zeros.y[0]).toBeGreaterThan(0)
+    // A stack's lower segments end below the smallest total. The floor must reach them.
+    const stacked = [bar({ y: [1, 1] }), bar({ y: [1000, 50] })]
     const stacked_floor = auto_ranges(stacked, { ...log_y, mode: `stacked` }).y[0]
     expect(stacked_floor).toBeLessThanOrEqual(1)
     expect(stacked_floor).toBe(auto_ranges(stacked, { ...log_y, mode: `grouped` }).y[0])
@@ -293,7 +287,8 @@ describe(`compute_bar_auto_ranges`, () => {
     [`error crossing the baseline`, [bar({ y: [1, 2], y_error: 3 })], {}, `y`, [-2, 5]],
     [`horizontal bars range x`, [bar({ y: [3, 4], y_error: 2 })], { orientation: `horizontal` }, `x`, [0, 6]],
     [`non-finite errors count as 0`, [bar({ y: [3, 4], y_error: [NaN, Infinity] })], {}, `y`, [0, 4]],
-    // 10 - 50 has no log image, so the data's own minimum stays; 100 + 900 reaches 1000
+    [`stacked log errors ignore hidden tips`, [bar({ y: [10, -5] }), bar({ y: [90, -1], y_error: [900, 2000] })], { mode: `stacked`, axes: { y: { scale_type: `log` } } }, `y`, [10, 1000]],
+    // 10 - 50 has no log image, so the data's own minimum stays and 100 + 900 reaches 1000
     [`log axis ignores error ends <= 0`, [bar({ y: [10, 100], y_error: [50, 900] })], { axes: { y: { scale_type: `log` } } }, `y`, [10, 1000]],
   ] as const)(`y_error widens the value range: %s`, (_desc, series, overrides, axis, expected) => {
     expect(auto_ranges(series, overrides)[axis]).toEqual(expected)
@@ -315,47 +310,19 @@ describe(`compute_stacked_offsets`, () => {
     expect(compute_stacked_offsets([bar(), bar()], mode, `vertical`)).toEqual([])
   })
 
-  // expected is the offsets matrix, one row per original series index
+  // Each row belongs to its original series, including zero rows for hidden bars and lines.
+  const first = bar({ y: [1, 2] })
+  const second = bar({ y: [3, 4] })
   // oxfmt-ignore
   test.each([
-    {
-      desc: `accumulate per x value across visible bar series`,
-      series: [bar({ y: [1, 2] }), bar({ y: [3, 4] }), bar({ y: [5, 6] })],
-      expected: [[0, 0], [1, 2], [4, 6]],
-    },
-    {
-      // hidden rows are all zeros at their original index so visible rows don't shift
-      desc: `skip hidden series but keep original-index rows`,
-      series: [bar({ y: [1, 2] }), bar({ y: [10, 10], visible: false }), bar({ y: [3, 4] })],
-      expected: [[0, 0], [0, 0], [1, 2]],
-    },
-    {
-      desc: `exclude line series from stacking`,
-      series: [bar({ y: [1, 2] }), bar({ y: [10, 10], render_mode: `line` }), bar({ y: [3, 4] })],
-      expected: [[0, 0], [0, 0], [1, 2]],
-    },
-    {
-      desc: `stack positive and negative values on separate baselines`,
-      series: [bar({ y: [5, -5] }), bar({ y: [3, -2] }), bar({ y: [-1, -3] })],
-      expected: [[0, 0], [5, -5], [0, -7]],
-    },
-    {
-      desc: `accumulate y1 and y2 series independently`,
-      series: [bar({ y: [1, 1] }), bar({ y: [2, 2], y_axis: `y2` }), bar({ y: [3, 3] })],
-      expected: [[0, 0], [0, 0], [1, 1]],
-    },
-    {
-      // second series: x=1 stacks on first series' 2, x=2 starts fresh
-      desc: `stack misaligned x grids per x value`,
-      series: [bar({ x: [0, 1], y: [1, 2] }), bar({ x: [1, 2], y: [3, 4] })],
-      expected: [[0, 0], [2, 0]],
-    },
-    {
-      desc: `skip non-finite values instead of poisoning later offsets`,
-      series: [bar({ x: [0], y: [Infinity] }), bar({ x: [0], y: [2] })],
-      expected: [[0], [0]],
-    },
-  ])(`offsets $desc`, ({ series, expected }) => {
+    [`visible bars`, [first, second, bar({ y: [5, 6] })], [[0, 0], [1, 2], [4, 6]]],
+    [`hidden bar`, [first, bar({ y: [10, 10], visible: false }), second], [[0, 0], [0, 0], [1, 2]]],
+    [`line series`, [first, bar({ y: [10, 10], render_mode: `line` }), second], [[0, 0], [0, 0], [1, 2]]],
+    [`separate sign baselines`, [bar({ y: [5, -5] }), bar({ y: [3, -2] }), bar({ y: [-1, -3] })], [[0, 0], [5, -5], [0, -7]]],
+    [`independent axes`, [bar({ y: [1, 1] }), bar({ y: [2, 2], y_axis: `y2` }), bar({ y: [3, 3] })], [[0, 0], [0, 0], [1, 1]]],
+    [`misaligned x grids`, [first, bar({ x: [1, 2], y: [3, 4] })], [[0, 0], [2, 0]]],
+    [`skip non-finite values`, [bar({ x: [0], y: [Infinity] }), bar({ x: [0], y: [2] })], [[0], [0]]],
+  ] as const)(`offsets: %s`, (_name, series, expected) => {
     expect(compute_stacked_offsets(series, `stacked`, `vertical`)).toEqual(expected)
   })
 

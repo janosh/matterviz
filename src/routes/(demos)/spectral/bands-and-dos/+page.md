@@ -42,7 +42,7 @@ This example uses bands and DOS from different materials.
       optical: { color: '#3498db', width: 1.5 },
     },
   }}
-  dos_props={{ normalize: 'max', sigma: 0.15 }}
+  dos_props={{ normalize: 'max' }}
   shared_y_axis
   class="full-bleed"
   style="aspect-ratio: 3"
@@ -68,7 +68,7 @@ This example uses bands and DOS from different materials.
     M3GNet: phonon_dos['mp-2758-Sr4Se4-m3gnet'],
     CHGNet: phonon_dos['mp-2758-Sr4Se4-chgnet-v0.3.0'],
   }}
-  dos_props={{ normalize: 'max', sigma: 0.15 }}
+  dos_props={{ normalize: 'max' }}
   shared_y_axis
   class="full-bleed"
   style="aspect-ratio: 3"
@@ -99,7 +99,7 @@ This example uses bands and DOS from different materials.
     path_mode: 'intersection',
     show_controls: true,
   }}
-  dos_props={{ spin_mode: 'mirror', sigma: 0.1 }}
+  dos_props={{ spin_mode: 'mirror' }}
   shared_y_axis
   class="full-bleed"
   style="aspect-ratio: 3"

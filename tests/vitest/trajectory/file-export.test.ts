@@ -335,17 +335,18 @@ test.each([`extXYZ`, `POSCAR`, `properties`] as const)(
       if (idx === 1) controller.abort(cancelled)
       return frames[idx]
     })
+    const progress = vi.fn()
     const write = {
-      extXYZ: () => serialize_extxyz_frame_range(0, 2, resolve_frame, undefined, signal),
+      extXYZ: () => serialize_extxyz_frame_range(0, 2, resolve_frame, progress, signal),
       POSCAR: () =>
-        create_poscar_frame_range_zip(0, 2, resolve_frame, `run`, 3, undefined, signal),
+        create_poscar_frame_range_zip(0, 2, resolve_frame, `run`, 3, progress, signal),
       properties: () =>
         collect_frame_property_rows(
           0,
           2,
           resolve_frame,
           run_without_properties,
-          undefined,
+          progress,
           signal,
         ),
     }[format]
@@ -354,6 +355,7 @@ test.each([`extXYZ`, `POSCAR`, `properties`] as const)(
     resolve_frame.mockClear()
     await expect(write()).rejects.toBe(cancelled)
     expect(resolve_frame).not.toHaveBeenCalled()
+    expect(progress).toHaveBeenCalledExactlyOnceWith(1, 3)
   },
 )
 

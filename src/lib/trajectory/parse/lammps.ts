@@ -1,4 +1,5 @@
 import { display_idx } from '#lib/labels.ts'
+import { first_duplicate } from '#lib/utils.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import * as math from '#lib/math.ts'
 import { LineScanner } from '#lib/structure/parsers/shared.ts'
@@ -120,14 +121,13 @@ type LammpsColumns = {
   dense: boolean
 }
 // One frame as read from the dump, atoms in file order. `positions` and `site_properties`
-// are filled only for `records`, `columns` only for `columns`; `ids` is empty without an id
-// column.
+// are filled only for `records`, `columns` only for `columns`.
 type LammpsFrameRead = {
   header: LammpsFrameHeader
   elements: ElementSymbol[]
   // the raw `element` token of each atom read off a label (`O1` -> O), else undefined
   labels: (string | undefined)[]
-  ids: number[]
+  unsorted_ids: number[] | null
   positions: math.Vec3[]
   site_properties: Record<string, unknown>[]
   columns?: LammpsColumns
@@ -135,18 +135,12 @@ type LammpsFrameRead = {
   merge_guesses: () => void
 }
 
-// Frame order: by atom id when the dump has ids, so every frame lists atoms in one order.
-// Null when the file order already is that order (no ids, or ids written ascending, as
-// `dump_modify sort id` and serial runs do), sparing a sort and a permuted copy per column.
-const atom_order = ({ ids }: LammpsFrameRead): number[] | null => {
-  if (is_ascending(ids)) return null
+// Only records and dense numeric frames need the permutation into atom ID order.
+const atom_order = ({ unsorted_ids: ids }: LammpsFrameRead): number[] | null => {
+  if (!ids) return null
   const order = Array.from({ length: ids.length }, (_unused, atom_idx) => atom_idx)
   order.sort((left_idx, right_idx) => ids[left_idx] - ids[right_idx])
   return order
-}
-const is_ascending = (ids: readonly number[]): boolean => {
-  for (let idx = 1; idx < ids.length; idx++) if (!(ids[idx] > ids[idx - 1])) return false
-  return true
 }
 
 // Frames sorted by atom id (when the dump has ids) so every frame lists atoms in one order
@@ -351,7 +345,7 @@ function create_lammps_reader(
     }
     // A repeated name silently let the LAST index win, so `id type x y z x` read the trailing
     // column as the x coordinate. Every other malformed header here throws rather than guess.
-    const duplicate = cols.find((name, col_idx) => cols.indexOf(name) !== col_idx)
+    const duplicate = first_duplicate(cols)
     if (duplicate) {
       throw new Error(
         `LAMMPS frame at timestep ${timestep} declares column "${duplicate}" more than once in "ITEM: ATOMS ${cols.join(
@@ -579,8 +573,9 @@ function create_lammps_reader(
         `LAMMPS frame at timestep ${timestep} ${frame_uses_ids ? `gained` : `lost`} the atom ID column; atom identity must be tracked the same way in every frame`,
       )
     }
-    // ascending ids cannot repeat, so only an unsorted frame needs the set
-    if (!is_ascending(ids) && new Set(ids).size !== ids.length) {
+    // With no IDs or already ascending IDs, skip both the duplicate check and the sort.
+    const unsorted_ids = math.first_non_increasing_index(ids) === null ? null : ids
+    if (unsorted_ids && new Set(ids).size !== ids.length) {
       throw new Error(`LAMMPS frame at timestep ${timestep} has duplicate atom IDs`)
     }
     identity_uses_ids ??= frame_uses_ids
@@ -599,7 +594,7 @@ function create_lammps_reader(
       header,
       elements,
       labels,
-      ids,
+      unsorted_ids,
       positions,
       site_properties,
       columns,

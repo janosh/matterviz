@@ -145,6 +145,11 @@ describe(`convert_frequencies`, () => {
   })
 })
 
+const area = (xs: readonly number[], ys: readonly number[]) =>
+  ys
+    .slice(1)
+    .reduce((sum, y_val, idx) => sum + ((y_val + ys[idx]) * (xs[idx + 1] - xs[idx])) / 2, 0)
+
 describe(`density_divisor`, () => {
   const densities = [1, 2, 3, 2, 1]
   const energies = [0, 1, 2, 3, 4]
@@ -166,14 +171,7 @@ describe(`density_divisor`, () => {
     const grid = [0, 0.1, 0.2, 3, 10]
     const divisor = density_divisor([densities], grid, `integral`)
     const normalized = densities.map((val) => val / divisor)
-    const integral = grid
-      .slice(1)
-      .reduce(
-        (acc, x_val, idx) =>
-          acc + ((normalized[idx] + normalized[idx + 1]) / 2) * (x_val - grid[idx]),
-        0,
-      )
-    expect(integral).toBeCloseTo(1, 12)
+    expect(area(grid, normalized)).toBeCloseTo(1, 12)
     expect(density_divisor([[0, 0]], [0, 1], `max`)).toBe(1)
     expect(density_divisor([[1]], [0], `integral`)).toBe(1)
     // all-negative channels must not flip the curve's sign
@@ -205,11 +203,6 @@ it.each([
 describe(`display_smoother`, () => {
   const grid = Array.from({ length: 1001 }, (_, idx) => idx * 0.05) // 0 to 50
   const comb = grid.map((_, idx) => (idx % 10 === 5 && idx > 100 && idx < 900 ? 1 : 0))
-  const area = (xs: readonly number[], ys: readonly number[]) =>
-    ys
-      .slice(1)
-      .reduce((sum, y_val, idx) => sum + ((y_val + ys[idx]) * (xs[idx + 1] - xs[idx])) / 2, 0)
-
   it(`melts a dense comb of peaks into a curve keeping its area`, () => {
     const { x, smooth } = display_smoother(grid, 50 / 300)
     const smoothed = smooth(comb)
@@ -245,12 +238,10 @@ describe(`display_smoother`, () => {
     const spiky = dense.map((_, idx) => (idx % 97 === 0 ? 5 : 0.1))
     const { x, smooth } = display_smoother(dense, 50 / 300)
     expect(x).toHaveLength(Math.ceil(50 / (50 / 300 / 4)))
-    const exp = vi.spyOn(Math, `exp`) // one kernel per pair averaged
+    using exp = vi.spyOn(Math, `exp`) // one kernel per pair averaged
     const smoothed = smooth(spiky)
-    const n_kernels = exp.mock.calls.length
-    exp.mockRestore()
     // pairs of bins within 4 widths (16 bins) either side, not pairs of the 100k samples
-    expect(n_kernels).toBeLessThanOrEqual(x.length * 33)
+    expect(exp.mock.calls.length).toBeLessThanOrEqual(x.length * 33)
     expect(area(x, smoothed)).toBeCloseTo(area(dense, spiky), 1)
   })
   it(`keeps a 1 eV gap open on a 52 eV span`, () => {
@@ -290,6 +281,7 @@ describe(`stack_curves`, () => {
   const curve = (x: number[], y: number[]) => ({ x, y })
   type StackCase = [string, ReturnType<typeof curve>[], number[], ...number[][]]
   it.each<StackCase>([
+    [`no curves`, [], []],
     [
       `equal lengths, shifted by half a step`,
       [curve([0, 1, 2], [0, 10, 20]), curve([0.5, 1.5, 2.5], [1, 2, 3])],
@@ -339,10 +331,6 @@ describe(`stack_curves`, () => {
     expect(stack_curves(curves)).toEqual({ x: grid, cumulative: expected })
     expect(curves).toEqual(before) // input not mutated
   })
-
-  it(`returns no grid and no sums for no curves`, () => {
-    expect(stack_curves([])).toEqual({ x: [], cumulative: [] })
-  })
 })
 
 describe(`gaussian_kernel_smooth`, () => {
@@ -352,13 +340,10 @@ describe(`gaussian_kernel_smooth`, () => {
       ...Array.from({ length: 60 }, (_, idx) => idx * 0.005),
       ...Array.from({ length: 40 }, (_, idx) => 0.3 + idx * 0.1),
     ]
-    for (const val of gaussian_kernel_smooth(
-      clustered,
-      clustered.map(() => 1),
-      0.3,
-    )) {
-      expect(val).toBeCloseTo(1, 12)
-    }
+    const ones = clustered.map(() => 1)
+    expect(gaussian_kernel_smooth(clustered, ones, 0.3)).toEqual(
+      ones.map(() => expect.closeTo(1, 12)),
+    )
     const alternating = clustered.map((_unused, idx) => (idx % 2 === 0 ? 1 : -1))
     const smoothed = gaussian_kernel_smooth(clustered, alternating, 0.3)
     for (const val of smoothed.slice(45, 55)) expect(Math.abs(val)).toBeLessThan(0.5)
@@ -1460,9 +1445,11 @@ describe(`compute_frequency_range`, () => {
     expect(() => compute_frequency_range(bands, doses)).toThrow(message)
   })
 
-  it(`returns undefined for empty collections and honours padding`, () => {
+  it(`handles empty collections, custom padding and measurement noise`, () => {
     expect(compute_frequency_range({}, {})).toBeUndefined()
     expect(compute_frequency_range({}, dos_of([0, 10]), 0.1)).toEqual([0, 11])
+    // A negative measurement contributes to the range but cannot confirm an imaginary mode.
+    expect(compute_frequency_range(bands_of([[0, 1000]]), {}, 0, [-1])).toEqual([0, 1000])
   })
 
   // oxfmt-ignore
