@@ -1256,6 +1256,13 @@ test.describe(`Trajectory Component`, () => {
         const initial_step = await viewer_step.inputValue()
         await plot_points.nth(1).hover()
         await expect(viewer_step, `${selector} hover`).toHaveValue(initial_step)
+        // every plotted property is read at the hovered step: a guide, a ring per property
+        await expect(scatter_plot.locator(`.shared-hover line`), selector).toHaveCount(1)
+        const n_rows = await scatter_plot.locator(`.plot-tooltip .color-key`).count()
+        expect(n_rows, selector).toBeGreaterThan(0)
+        await expect(scatter_plot.locator(`.shared-hover circle`), selector).toHaveCount(
+          n_rows,
+        )
         await plot_points.nth(1).click()
         const click_step = expect(viewer_step, `${selector} click`)
         if (navigation_enabled) await click_step.not.toHaveValue(initial_step)

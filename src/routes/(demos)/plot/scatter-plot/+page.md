@@ -325,20 +325,24 @@ The connecting line between points chooses its interpolation via `line_style.cur
 <script lang="ts">
   import { ScatterPlot } from 'matterviz'
 
-  // a short MD-like run: two energies on y, the temperature on y2
+  // a short MD-like run: two energies on y, the temperature on y2. The thermostat logs every
+  // 25 fs, so the temperature is read off its line between samples
   const times = Array.from({ length: 41 }, (_, idx) => idx * 5)
   const curves = {
     Potential: (time) => -3.2 + 0.4 * Math.exp(-time / 60) * Math.cos(time / 12),
     Kinetic: (time) => -3.6 + 0.3 * (1 - Math.exp(-time / 40)),
     Temperature: (time) => 300 + 80 * Math.sin(time / 25) * Math.exp(-time / 150),
   }
-  const series = Object.entries(curves).map(([label, curve]) => ({
-    label,
-    x: times,
-    y: times.map(curve),
-    y_axis: label === 'Temperature' ? 'y2' : 'y',
-    markers: 'line',
-  }))
+  const series = Object.entries(curves).map(([label, curve]) => {
+    const logged = times.filter((time) => label !== 'Temperature' || time % 25 === 0)
+    return {
+      label,
+      x: logged,
+      y: logged.map(curve),
+      y_axis: label === 'Temperature' ? 'y2' : 'y',
+      markers: 'line',
+    }
+  })
 
   let mode = $state('x')
   let shared = $state(true)

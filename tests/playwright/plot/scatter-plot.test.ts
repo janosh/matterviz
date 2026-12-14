@@ -95,6 +95,61 @@ test(`interactive axis labels hide export text and switch properties`, async ({ 
   }
 })
 
+// The docs demo: every curve is read at the hovered time, each ring on the guide and on its
+// series' drawn line (the temperature, logged every 25 fs, between two of its samples)
+test(`shared hover demo reads every series on its drawn line`, async ({ page }) => {
+  await page.goto(`/plot/scatter-plot`)
+  const example = page.locator(`#shared-hover-across-series ~ .code-example`).first()
+  await example.scrollIntoViewIfNeeded()
+  const plot = example.locator(`.scatter`)
+  const rings = plot.locator(`.shared-hover circle`)
+  const hover_at = async (fraction: number) => {
+    const box = await require_bbox(get_chart_svg(plot), `svg`)
+    await page.mouse.move(box.x + 10, box.y + 10)
+    await page.mouse.move(box.x + fraction * box.width, box.y + box.height / 2)
+  }
+  await expect(async () => {
+    await hover_at(0.42)
+    await expect(rings).toHaveCount(3)
+  }).toPass({ timeout: 5000 })
+  const tooltip_text = (await plot.locator(`.plot-tooltip`).textContent()) ?? ``
+  expect(tooltip_text).toMatch(/Time.*fs.*Potential.*eV.*Kinetic.*eV.*Temperature.*K/s)
+  // off the temperature's 25 fs grid
+  const time = /Time: (?<time>\d+)/.exec(tooltip_text)?.groups?.time
+  expect(Number(time) % 25).toBeGreaterThan(0)
+  // how far each ring is from the guide, and from the nearest line where it crosses the guide
+  const offsets = await plot.evaluate((plot_el) => {
+    const guide_x = Number(plot_el.querySelector(`.shared-hover line`)?.getAttribute(`x1`))
+    const line_ys = [...plot_el.querySelectorAll<SVGPathElement>(`path[fill="none"]`)]
+      .filter((path) => path.getTotalLength() > 100)
+      .map((path) => {
+        let [lo, hi] = [0, path.getTotalLength()]
+        while (hi - lo > 1e-3) {
+          const mid = (lo + hi) / 2
+          if (path.getPointAtLength(mid).x < guide_x) lo = mid
+          else hi = mid
+        }
+        return path.getPointAtLength(lo).y
+      })
+    return [...plot_el.querySelectorAll(`.shared-hover circle`)].map((ring) => {
+      const [ring_x, ring_y] = [`cx`, `cy`].map((attr) => Number(ring.getAttribute(attr)))
+      return [
+        Math.abs(ring_x - guide_x),
+        Math.min(...line_ys.map((line_y) => Math.abs(line_y - ring_y))),
+      ]
+    })
+  })
+  expect(offsets).toHaveLength(3)
+  for (const [off_guide, off_line] of offsets) {
+    expect(off_guide).toBeLessThan(0.01)
+    expect(off_line).toBeLessThan(0.1)
+  }
+  await example.getByLabel(`shared`).uncheck()
+  await hover_at(0.6)
+  await expect(plot.locator(`.plot-tooltip`)).toBeVisible()
+  await expect(rings).toHaveCount(0)
+})
+
 test.describe(`ScatterPlot Component Tests`, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`/test/scatter-plot`, { waitUntil: `networkidle` })
