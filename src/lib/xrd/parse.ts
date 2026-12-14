@@ -2,7 +2,8 @@
 // throws an Error naming the format and what was missing — no parser guesses a start angle
 // or step size, because a wrong x axis looks exactly like a real scan.
 import { ext_of } from '#lib/io/is-binary.ts'
-import { strip_compression_extensions } from '#lib/io/decompress.ts'
+import { inflation_limiter, strip_compression_extensions } from '#lib/io/decompress.ts'
+import { read_zip, type ZipEntry } from '#lib/io/zip.ts'
 import { array_max } from '#lib/math.ts'
 import { to_error } from 'svelte-widgets/utils'
 import type { XrdPattern } from './index.ts'
@@ -379,24 +380,24 @@ const parse_xml = (content: string, format: string): Document => {
 // whose columns <DataViews> declares (see brml_layout) or as an <Intensities>/<Counts> list on
 // the <Start>/<Step> (or <Start>/<Stop>) grid.
 export async function parse_brml_file(data: ArrayBuffer): Promise<XrdPattern> {
-  const { unzipSync } = await import(`fflate`) // lazy, keeps fflate out of SSR bundles
-  let files: Record<string, Uint8Array>
+  let entries: ZipEntry[]
   try {
-    files = unzipSync(new Uint8Array(data))
+    entries = await read_zip(new Blob([data]))
   } catch (exc) {
     throw new Error(`BRML: not a ZIP archive (${to_error(exc).message})`, { cause: exc })
   }
-  const xml_names = Object.keys(files).filter((name) => name.toLowerCase().endsWith(`.xml`))
-  const raw_name =
-    xml_names.find((name) => name.toLowerCase().includes(`rawdata`)) ??
-    xml_names.find((name) => {
-      const text = new TextDecoder().decode(files[name])
-      return [`<Datum>`, `<Intensities>`, `<Counts>`].some((tag) => text.includes(tag))
-    })
-  if (!raw_name) {
-    throw new Error(`BRML: no RawData XML among ${Object.keys(files).length} archive entries`)
+  // bounded like any other ZIP payload: a directory's declared size can lie
+  const text = async (entry: ZipEntry) =>
+    new Response((await entry.stream()).pipeThrough(inflation_limiter(`zip`))).text()
+  const xml_entries = entries.filter(({ name }) => name.toLowerCase().endsWith(`.xml`))
+  const raw_entry = xml_entries.find(({ name }) => name.toLowerCase().includes(`rawdata`))
+  if (raw_entry) return parse_brml_xml(await text(raw_entry))
+  for (const entry of xml_entries) {
+    const xml = await text(entry)
+    if ([`<Datum>`, `<Intensities>`, `<Counts>`].some((tag) => xml.includes(tag)))
+      return parse_brml_xml(xml)
   }
-  return parse_brml_xml(new TextDecoder().decode(files[raw_name]))
+  throw new Error(`BRML: no RawData XML among ${entries.length} archive entries`)
 }
 
 // Datum column layout. Bruker's DataViews give each view a Start column and a Length:

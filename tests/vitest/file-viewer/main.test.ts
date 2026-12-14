@@ -7,6 +7,7 @@ import { DEFAULTS } from '#lib/settings.ts'
 import { host } from '#lib/host.ts'
 import { parse_file_content, type ParseResult } from '#lib/file-viewer/parse.ts'
 import { base64_to_array_buffer } from '#lib/utils.ts'
+import { create_zip } from '#lib/io/zip.ts'
 import { is_fermi_surface_data } from '#lib/fermi-surface/types.ts'
 import type { DownloadData } from 'svelte-widgets/browser'
 import { MAX_STRING_CHARS } from '#lib/io/decompress.ts'
@@ -19,7 +20,6 @@ import { summarize_run } from '#lib/trajectory/run.ts'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { deflateSync as deflate_sync, gzipSync as gzip_sync } from 'node:zlib'
-import { zipSync } from 'fflate'
 import { mount } from 'svelte'
 import type * as svelte_module from 'svelte'
 import { afterEach, assert, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
@@ -320,7 +320,7 @@ test.each([`plain`, `zip`, `gzip/gzip`, `zip/gzip`] as const)(
     let filename = `settings.json`
     for (const layer of compression.split(`/`).toReversed()) {
       if (layer === `zip`) {
-        bytes = zipSync({ [filename]: bytes })
+        bytes = new Uint8Array(await (await create_zip({ [filename]: bytes })).arrayBuffer())
         filename = `bundle.zip`
       } else if (layer === `gzip`) {
         bytes = new Uint8Array(gzip_sync(bytes))
@@ -482,14 +482,24 @@ describe(`vaspout.h5 electronic routing`, () => {
   test.each([
     [`.gz`, gzip_sync],
     [`.deflate`, deflate_sync],
-    [`.zip`, (data: Uint8Array) => zipSync({ [`relax.traj`]: data })],
-    [`.traj.zip`, (data: Uint8Array) => zipSync({ [`relax.traj.gz`]: gzip_sync(data) })],
+    [
+      `.zip`,
+      async (data: Uint8Array) =>
+        new Uint8Array(await (await create_zip({ [`relax.traj`]: data })).arrayBuffer()),
+    ],
+    [
+      `.traj.zip`,
+      async (data: Uint8Array) =>
+        new Uint8Array(
+          await (await create_zip({ [`relax.traj.gz`]: gzip_sync(data) })).arrayBuffer(),
+        ),
+    ],
   ] as const)(
     `%s-compressed .traj routes byte-identical data to the trajectory parser`,
     async (extension, compress) => {
       const raw_bytes = new Uint8Array(read_binary_test_file(`ase-LiMnO2-chgnet-relax.traj`))
       const result = await parse_file_content(
-        uint8_as_base64(compress(raw_bytes)),
+        uint8_as_base64(await compress(raw_bytes)),
         `relax.traj${extension}`,
         true,
       )

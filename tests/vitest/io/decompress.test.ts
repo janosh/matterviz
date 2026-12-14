@@ -10,7 +10,7 @@ import {
   MAX_STRING_CHARS,
   MAX_WRAPPER_LAYERS,
 } from '#lib/io/decompress.ts'
-import { zipSync } from 'fflate'
+import { create_zip } from '#lib/io/zip.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
 const compress = async (
@@ -62,28 +62,23 @@ describe(`classify_payload decompression`, () => {
     globalThis.DecompressionStream = orig_decompression_stream
   })
 
-  test.each([`valid`, `unsupported compression`, `oversized metadata`] as const)(
+  test.each([`valid`, `unsupported compression`] as const)(
     `unzips only the payload, skipping %s in ignored entries`,
     async (metadata) => {
-      const zip = zipSync({
-        // Stored, and large enough that a deflate entry of its size could inflate past the limit:
-        // fflate >= 0.8.4 rejects archives declaring more than 1032x an entry's compressed size
-        '.DS_Store': [new Uint8Array(3 * 1024 * 1024), { level: 0 }],
-        'dir/': new Uint8Array(),
-        '__MACOSX/._a.cif': new Uint8Array([1]),
-        'a.cif': encode(`data_a`),
-      })
-      const view = new DataView(zip.buffer)
-      for (let offset = 0; offset < zip.length - 4; offset++) {
-        if (view.getUint32(offset, true) !== 0x02014b50) continue
-        // First central-directory entry is .DS_Store, never extracted, so its header can't matter
-        if (metadata === `unsupported compression`) view.setUint16(offset + 10, 99, true)
-        if (metadata === `oversized metadata`) {
-          view.setUint16(offset + 10, 8, true) // deflate
-          view.setUint32(offset + 24, MAX_INFLATED_BYTES + 1, true)
-        }
-        break
-      }
+      const zip = new Uint8Array(
+        await (
+          await create_zip({
+            '.DS_Store': new Uint8Array([0]),
+            'dir/': new Uint8Array(),
+            '__MACOSX/._a.cif': new Uint8Array([1]),
+            'a.cif': encode(`data_a`),
+          })
+        ).arrayBuffer(),
+      )
+      // the first central directory entry is .DS_Store, never extracted
+      const entry = new DataView(zip.buffer).getUint32(zip.length - 6, true)
+      if (metadata === `unsupported compression`)
+        new DataView(zip.buffer).setUint16(entry + 10, 99, true)
       expect(await inflate(zip, `a.zip`)).toBe(`data_a`)
     },
   )
@@ -95,7 +90,41 @@ describe(`classify_payload decompression`, () => {
       `ZIP archive must contain exactly one file, found 2: a.cif, b.cif`,
     ],
   ])(`rejects ambiguous ZIP archives %o`, async (entries, message) => {
-    await expect(inflate(zipSync(entries), `a.zip`)).rejects.toThrow(message)
+    await expect(inflate(await create_zip(entries), `a.zip`)).rejects.toThrow(message)
+  })
+
+  // One-file archives Python's zipfile wrote, patched at their central directory entry (offset
+  // in the end record's last field but the comment length): `stored` holds `data_stored`
+  // uncompressed, `streamed` 42 bytes deflated behind a local extra field, its CRC-32 and sizes
+  // in a data descriptor after the data (zero in the local header)
+  const zips = {
+    stored: `UEsDBBQAAAAAAAAAIQASyL02CwAAAAsAAAAFAAAAYS5jaWZkYXRhX3N0b3JlZFBLAQIUAxQAAAAAAAAAIQASyL02CwAAAAsAAAAFAAAAAAAAAAAAAACAAQAAAABhLmNpZlBLBQYAAAAAAQABADMAAAAuAAAAAAA=`,
+    streamed: `UEsDBBQACAAIAAU5plgAAAAAAAAAAAAAAAAFAAkAYS5jaWZVVAUAAdqBOGZLSSxJjE9JTctJLElNUUjBzeMCAFBLBwiWqefXFAAAACoAAABQSwECFAMUAAgACAAFOaZYlqnn1xQAAAAqAAAABQAJAAAAAAAAAAAAgAEAAAAAYS5jaWZVVAUAAdqBOGZQSwUGAAAAAAEAAQA8AAAAUAAAAAAA`,
+  }
+  const end_record = (view: DataView) => view.byteLength - 22
+  // oxfmt-ignore
+  test.each<[string, keyof typeof zips, (view: DataView, entry: number) => void, string]>([
+    [`stored`, `stored`, () => {}, `data_stored`],
+    [`streamed`, `streamed`, () => {}, `data_deflated data_deflated data_deflated\n`],
+    [`not a ZIP`, `stored`, (view) => view.setUint32(end_record(view), 0), `no ZIP end of central`],
+    [`method 99`, `stored`, (view, entry) => view.setUint16(entry + 10, 99, true), `method 99 is not supp`],
+    [`encrypted`, `stored`, (view, entry) => view.setUint16(entry + 8, 1, true), `encrypted ZIP entries`],
+    [`ZIP64`, `stored`, (view, entry) => view.setUint32(entry + 24, 2 ** 32 - 1, true), `ZIP64 entries`],
+    [`multi-disk`, `stored`, (view) => view.setUint16(end_record(view) + 4, 1, true), `multi-disk ZIP archives`],
+    [`directory past the end record`, `stored`, (view) => view.setUint32(end_record(view) + 16, 1e6, true), `corrupt ZIP central directory`],
+    [`local header past the data`, `stored`, (view, entry) => view.setUint32(entry + 42, 1e6, true), `corrupt ZIP local header`],
+    [`entry past the data`, `stored`, (view, entry) => view.setUint32(entry + 20, 1e6, true), `truncated ZIP entry`],
+    [`stored size mismatch`, `stored`, (view, entry) => view.setUint32(entry + 24, 12, true), `stored ZIP entry of 11 bytes declares 12`],
+    // the platform's gzip inflate checks the directory's CRC-32 and size
+    [`bad CRC-32`, `streamed`, (view, entry) => view.setUint32(entry + 16, 0, true), `Failed to decompress zip file`],
+    [`bad size`, `streamed`, (view, entry) => view.setUint32(entry + 24, 41, true), `Failed to decompress zip file`],
+  ])(`unzips a payload or names why not: %s`, async (_label, fixture, patch, expected) => {
+    const zip = Buffer.from(zips[fixture], `base64`)
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength)
+    patch(view, view.getUint32(zip.length - 6, true))
+    const result = inflate(zip, `a.zip`)
+    if (expected.startsWith(`data_`)) expect(await result).toBe(expected)
+    else await expect(result).rejects.toThrow(expected)
   })
 })
 
@@ -204,7 +233,7 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
       let filename = `nested.cif`
       for (const layer of layers.split(`/`).toReversed()) {
         if (layer === `zip`) {
-          bytes = zipSync({ [filename]: bytes })
+          bytes = new Uint8Array(await (await create_zip({ [filename]: bytes })).arrayBuffer())
           filename = `bundle.zip`
         } else {
           bytes = new Uint8Array(await compress(bytes, layer as `gzip` | `deflate`))
@@ -244,7 +273,8 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
       )
       // a ZIP entry named like a ZIP keeps unwrapping by name alone
       let zip = encode(`data_zip`)
-      for (let layer = 0; layer <= MAX_WRAPPER_LAYERS; layer++) zip = zipSync({ 'r.zip': zip })
+      for (let layer = 0; layer <= MAX_WRAPPER_LAYERS; layer++)
+        zip = new Uint8Array(await (await create_zip({ 'r.zip': zip })).arrayBuffer())
       await expect(decompress_file(new File([zip], `r.zip`))).rejects.toThrow(
         `nests more than ${MAX_WRAPPER_LAYERS} compression layers`,
       )
@@ -253,7 +283,7 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
 
   // Stripping `.zip` named the CIF `bundle`; a sibling `.h5` URL basename forced it to bytes
   test(`names a ZIP payload after its entry, not the archive or a sibling name, and keeps a binary payload's own name authoritative`, async () => {
-    const zip = zipSync({ 'nested/a.cif': encode(`data_zipped`) })
+    const zip = await create_zip({ 'nested/a.cif': encode(`data_zipped`) })
     const entry = { content: `data_zipped`, filename: `a.cif`, byte_size: 11 }
     expect(await decompress_file(new File([zip], `bundle.zip`))).toEqual(entry)
     expect(await classify_payload(new Blob([zip]), [`bundle.zip`, `download.h5`])).toEqual(

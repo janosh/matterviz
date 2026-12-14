@@ -340,9 +340,7 @@
     "d3-shape": "^3.2.1",
     "d3-time-format": "^4.1.1",
     "dompurify": "3.5.0",
-    "fflate": "^0.8.3",
     "h5wasm": "^0.10.3",
-    "js-yaml": "^5.5.0",
     "svelte-widgets": "https://github.com/janosh/svelte-widgets/releases/download/main-build/svelte-widgets.tgz",
     "three": "^0.187.0"
   },

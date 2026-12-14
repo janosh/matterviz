@@ -11,9 +11,9 @@ import {
   parse_xrdml_file,
   parse_xy_file,
 } from '#lib/xrd/parse.ts'
+import { create_zip } from '#lib/io/zip.ts'
 import { array_max } from '#lib/math.ts'
 import { decimate_pattern } from '#lib/xrd/index.ts'
-import { zipSync } from 'fflate'
 import file_system from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
@@ -378,13 +378,24 @@ describe(`parse_xrdml_file`, () => {
   )
 })
 
+// smallest BRML: an <Intensities> list on a <Start>/<Step> grid
+const brml_grid = await (
+  await create_zip({
+    'RawData0.xml': new TextEncoder().encode(
+      `<RawData><Start>10</Start><Step>10</Step><Intensities>100 200</Intensities></RawData>`,
+    ),
+  })
+).arrayBuffer()
+
 describe(`parse_brml_file`, () => {
-  const zip = (files: Record<string, string>) =>
-    zipSync(
-      Object.fromEntries(
-        Object.entries(files).map(([name, text]) => [name, new TextEncoder().encode(text)]),
-      ),
-    ).buffer
+  const zip = async (files: Record<string, string>) =>
+    (
+      await create_zip(
+        Object.fromEntries(
+          Object.entries(files).map(([name, text]) => [name, new TextEncoder().encode(text)]),
+        ),
+      )
+    ).arrayBuffer()
 
   // <DataViews> as Bruker writes it: `views` are [xsi:type, Start, Length, inner XML]
   const data_views = (views: [string, number, number, string][]) =>
@@ -486,7 +497,7 @@ describe(`parse_brml_file`, () => {
       y: [50, 100],
     },
   ])(`reads $desc`, async ({ xml, x: coord_x, y: coord_y }) => {
-    const result = await parse_brml_file(zip({ 'Experiment0/RawData0.xml': xml }))
+    const result = await parse_brml_file(await zip({ 'Experiment0/RawData0.xml': xml }))
     expect(result.x).toHaveLength(coord_x.length)
     result.x.forEach((val, idx) => expect(val).toBeCloseTo(coord_x[idx], 9))
     result.y.forEach((val, idx) => expect(val).toBeCloseTo(coord_y[idx], 9))
@@ -494,7 +505,7 @@ describe(`parse_brml_file`, () => {
 
   test(`falls back to any XML entry carrying Datum rows when no RawData file exists`, async () => {
     const xml = `<X><Datum>1,1,30,15,100</Datum><Datum>1,1,30.01,15,200</Datum></X>`
-    const result = await parse_brml_file(zip({ 'Experiment0/DataFile.xml': xml }))
+    const result = await parse_brml_file(await zip({ 'Experiment0/DataFile.xml': xml }))
     expect(result.x).toEqual([30, 30.01])
   })
 
@@ -509,7 +520,7 @@ describe(`parse_brml_file`, () => {
     }), /does not describe the 3 rows/],
     [`a list without a grid`, () => zip({ 'RawData0.xml': `<RawData><Counts>1 2</Counts></RawData>` }), /without a usable <Start>/],
   ])(`throws on %s`, async (_name, make_buffer, pattern) => {
-    await expect(parse_brml_file(make_buffer())).rejects.toThrow(pattern)
+    await expect(parse_brml_file(await make_buffer())).rejects.toThrow(pattern)
   })
 })
 
@@ -531,7 +542,7 @@ describe(`parse_xrd_file routing`, () => {
     [`scan.uxd`, `_START=10\n_STEPSIZE=10\n_COUNTS\n100 200`],
     [`scan.gsas`, `BANK 1 2 1 CONST 1000 1000 0 0\n100 200`],
     [`scan.xrdml`, `<xrdMeasurements><scan><dataPoints><positions axis="2Theta"><startPosition>10</startPosition><endPosition>20</endPosition></positions><intensities>100 200</intensities></dataPoints></scan></xrdMeasurements>`],
-    [`scan.brml`, zipSync({ 'RawData0.xml': new TextEncoder().encode(`<RawData><Start>10</Start><Step>10</Step><Intensities>100 200</Intensities></RawData>`) }).buffer],
+    [`scan.brml`, brml_grid],
   ])(`routes %s to the right parser`, async (filename, content) => {
     const expected = { x: [10, 20], y: [50, 100], kind: `profile` }
     expect(await parse_xrd_file(content, filename)).toEqual(expected)

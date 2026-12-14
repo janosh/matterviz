@@ -3,13 +3,13 @@
 // a handful of frames in memory and would otherwise export a truncated file.
 import { EV_PER_A3_TO_GPA } from '#lib/constants.ts'
 import { strip_compression_extensions } from '#lib/io/decompress.ts'
+import { create_zip } from '#lib/io/zip.ts'
 import { display_idx, trajectory_property_config } from '#lib/labels.ts'
 import { structure_to_poscar_str, structure_to_xyz_str } from '#lib/structure/export.ts'
 import { is_finite_matrix3x3, partition_point, transpose_3x3 } from '#lib/math.ts'
 import { is_finite_number } from '#lib/utils.ts'
 import { to_error, yield_turn } from 'svelte-widgets/utils'
 import { rows_to_csv } from 'svelte-widgets/format'
-import { zipSync } from 'fflate'
 import { frame_property_row } from './extract.ts'
 import type { TrajectoryFrame, TrajectoryMetadata } from './index.ts'
 import { extract_label_and_unit } from './plotting.ts'
@@ -211,7 +211,7 @@ export async function create_poscar_frame_range_zip(
     files[name] = encoder.encode(`${structure_to_poscar_str(frame.structure)}\n`)
   }
   await export_frames(start_frame, end_frame, resolve_frame, append, on_progress, signal)
-  return new Blob([zipSync(files)], { type: `application/zip` })
+  return create_zip(files)
 }
 
 // === Per-frame property tables (CSV/JSON) ===
