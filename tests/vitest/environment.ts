@@ -1,6 +1,7 @@
 // Automatic browser-environment setup. Domain fixtures belong in test-fixtures.ts and are only
 // loaded by tests that explicitly import them.
 import { clear_text_metrics_cache } from '#lib/plot/core/text-metrics.ts'
+import { color as d3_color } from 'd3-color'
 import { beforeEach, vi } from 'vite-plus/test'
 
 // happy-dom implements `nodeName` per subclass and its base Node.prototype getter returns ''.
@@ -28,6 +29,38 @@ if (node_proto && base_node_name) {
       }
       return base_node_name.call(this)
     },
+  })
+}
+
+// happy-dom paints nothing, so the 1x1 canvas svelte-widgets reads colors off (named colors,
+// color bar gradient stops) gets a fake painter: d3-color stands in for the browser on hex,
+// named, rgb() and hsl() colors, and like a real canvas it ignores a color it doesn't know.
+// Any other canvas stays without a context. Assigned, not spied: restoring mocks would drop
+// a spy.
+const painted = (css_color: string): number[] | undefined => {
+  const parsed = d3_color(css_color)?.rgb()
+  return parsed && [parsed.r, parsed.g, parsed.b, Math.round(255 * parsed.opacity)]
+}
+if (globalThis.OffscreenCanvas) {
+  function get_painter(this: OffscreenCanvas) {
+    if (this.width !== 1 || this.height !== 1) return null
+    let [fill_style, pixel] = [`#000`, [0, 0, 0, 0]]
+    return {
+      get fillStyle() {
+        return fill_style
+      },
+      set fillStyle(css_color: string) {
+        if (painted(css_color)) fill_style = css_color
+      },
+      clearRect: () => (pixel = [0, 0, 0, 0]),
+      fillRect: () => (pixel = painted(fill_style) ?? pixel),
+      getImageData: () => ({ data: pixel }),
+    }
+  }
+  Object.defineProperty(OffscreenCanvas.prototype, `getContext`, {
+    value: get_painter,
+    configurable: true,
+    writable: true,
   })
 }
 

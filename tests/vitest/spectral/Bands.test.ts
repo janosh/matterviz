@@ -679,7 +679,7 @@ describe(`Bands component`, () => {
   }
   const with_lattice = { ...base_band_structure, recip_lattice: cubic_matrix(1) }
 
-  // B on 6 q-points along the same branch, its bands 0.1 THz above A's line at each
+  // B on 6 q-points along the same branch, its bands 0.1 THz above A's line throughout
   const dense: BaseBandStructure = {
     ...base_band_structure,
     qpoints: [0, 0.15, 0.3, 0.45, 0.6, 0.75].map((frac, idx) => ({
@@ -708,10 +708,10 @@ describe(`Bands component`, () => {
       `Path: Γ → XAt: Γk: [0.000, 0.000, 0.000] Band 1 ↑: -1.2 eV Band 1 ↓: -1 eV Band 2 ↑: -0.6 eV Band 2 ↓: -0.4 eV Band 3 ↑: 0.2 eV Band 3 ↓: 0.4 eV Band 4 ↑: 1.1 eV Band 4 ↓: 1.3 eV`,
     ],
     [
-      `a structure sampled at other wave vectors, saying which`,
+      `a structure sampled at other wave vectors off its lines`,
       { band_structs: { A: base_band_structure, B: dense }, hover_config: { shared: true } },
       1,
-      `Path: Γ → Xq: [0.250, 0.000, 0.000] A band 1: 0.5 THz A band 2: 1.3 THz A band 3: 2.1 THz A band 4: 2.9 THz B band 1: 0.7 THz at [0.300, 0.000, 0.000]B band 2: 1.5 THz at [0.300, 0.000, 0.000]B band 3: 2.3 THz at [0.300, 0.000, 0.000]B band 4: 3.1 THz at [0.300, 0.000, 0.000]`,
+      `Path: Γ → Xq: [0.250, 0.000, 0.000] A band 1: 0.5 THz A band 2: 1.3 THz A band 3: 2.1 THz A band 4: 2.9 THz B band 1: 0.6 THz B band 2: 1.4 THz B band 3: 2.2 THz B band 4: 3 THz`,
     ],
     [
       `mode-value markers by their own label and value`,
@@ -784,38 +784,55 @@ describe(`Bands component`, () => {
     point_tween: { duration: 0 },
   } as const
   // a measured point's wave vector is as measured, so its tooltip says in which cell unless
-  // the primitive one. Series 4 follows the four bands
-  it.each<[string, Partial<BandsProps>, string]>([
+  // the primitive one. Series 4 follows the four bands, which a shared hover reads off their
+  // lines at the measured wave vector; beside a hovered band the measured point says where
+  // it is from
+  it.each<[string, Partial<BandsProps>, number, string]>([
     [
       `alone`,
       {},
+      4,
       `Phonon frequency: 0.25 THz Path: Γ → X q: [0.125, 0.000, 0.000] σ: 0.05 THz Δ = +0 THz (path stretch RMS 0.0707 THz)`,
     ],
     [
       `alone, in its own cell`,
       { experimental: { ...experimental, cell: cubic_matrix(1) } },
+      4,
       `Phonon frequency: 0.25 THz Path: Γ → X q: [0.125, 0.000, 0.000] (own cell) σ: 0.05 THz Δ = +0 THz (path stretch RMS 0.0707 THz)`,
     ],
     [
-      `under a shared hover, in its own cell`,
+      `under a shared hover with the bands read there`,
       {
         experimental: { ...experimental, cell: cubic_matrix(1) },
         hover_config: { shared: true },
       },
-      `Path: Γ → Xq: [0.125, 0.000, 0.000] (own cell) INS: 0.25 THz`,
+      4,
+      `Path: Γ → Xq: [0.125, 0.000, 0.000] (own cell) Band 1: 0.25 THz Band 2: 1.05 THz Band 3: 1.85 THz Band 4: 2.65 THz INS: 0.25 THz`,
     ],
-  ])(`experimental: tooltip of a measured point %s`, async (_desc, props, text) => {
-    const tooltip_point = { x: 0, y: 0, series_idx: 4, point_idx: 0 }
-    const plot = await mount_plot({
-      ...experimental_props,
-      ...props,
-      tooltip_point,
-      hovered: true,
-    } as BandsProps)
-    expect(
-      plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
-    ).toBe(text)
-  })
+    [
+      `beside a hovered band`,
+      {
+        experimental: { ...experimental, cell: cubic_matrix(1) },
+        hover_config: { shared: true, threshold_px: 200 },
+      },
+      0,
+      `Path: Γ → XAt: Γq: [0.000, 0.000, 0.000] Band 1: 0 THz Band 2: 0.8 THz Band 3: 1.6 THz Band 4: 2.4 THz INS: 0.25 THz at [0.125, 0.000, 0.000] (own cell)`,
+    ],
+  ])(
+    `experimental: tooltip of a measured point %s`,
+    async (_desc, props, series_idx, text) => {
+      const tooltip_point = { x: 0, y: 0, series_idx, point_idx: 0 }
+      const plot = await mount_plot({
+        ...experimental_props,
+        ...props,
+        tooltip_point,
+        hovered: true,
+      } as BandsProps)
+      expect(
+        plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
+      ).toBe(text)
+    },
+  )
   const notice_text = (cls: string) =>
     document.querySelector(`.${cls}`)?.textContent?.trim() ?? null
   const legend_items = (plot: Element) =>

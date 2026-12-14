@@ -10,7 +10,7 @@
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import type { Vec2 } from '#lib/math.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
-  import SharedHoverTooltip from '#lib/plot/scatter/SharedHoverTooltip.svelte'
+  import SharedHoverTooltip from '#lib/plot/core/components/SharedHoverTooltip.svelte'
   import { accumulate_extent, empty_extent } from '#lib/plot/core/scales.ts'
   import { plot_area_line } from '#lib/plot/core/layout.ts'
   import type { AxisConfig, DataSeries } from '#lib/plot/core/types.ts'
@@ -433,7 +433,8 @@
 {#if series_data.length > 0}
   {#snippet dos_tooltip(props: ScatterHandlerProps)}
     {@const tooltip_data = tooltip_lines(props)}
-    {#if props.shared}
+    <!-- several curves at the hovered energy; a lone one reads as when hovered alone -->
+    {#if props.shared && props.shared.points.length > 1}
       <!-- the energy (frequency) line: named even where a linked panel blanks its axis label -->
       {@const frequency = tooltip_data.lines[is_horizontal ? 0 : 1]}
       <SharedHoverTooltip
@@ -471,8 +472,12 @@
     hover_config={{
       threshold_px: 50,
       ...rest.hover_config,
-      // a shared hover reads every DOS at the hovered energy, whichever axis that is on
-      shared: rest.hover_config?.shared && (is_horizontal ? `y` : `x`),
+      // a shared hover reads every curve at the hovered energy, whichever axis that is on:
+      // the default with several curves under the tooltip above
+      shared:
+        (rest.hover_config?.shared ??
+          (series_data.length > 1 && rest.tooltip === undefined)) &&
+        (is_horizontal ? `y` : `x`),
     }}
     on_point_hover={(event) => {
       const hovered = is_horizontal ? event?.point?.y : event?.point?.x

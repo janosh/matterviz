@@ -1175,8 +1175,13 @@ describe(`plot`, () => {
   // is frame 238 (5 fs each), where energy is -3 + 238 and force_max 0.3 - 23.8, both linear
   // and so left as they are by the moving average
   test.each([
-    [`a lone property`, false, 3, `Time: 5 fs Energy: −2 eV`],
-    [`every plotted property`, true, 3, `Time: 5 fs Energy: −2 eV Fmax: 0.2 eV/Å`],
+    [`a lone property when turned off`, false, 3, `Time: 5 fs Energy: −2 eV`],
+    [
+      `every plotted property by default`,
+      undefined,
+      3,
+      `Time: 5 fs Energy: −2 eV Fmax: 0.2 eV/Å`,
+    ],
     [
       `them along x whatever axis is asked for`,
       `y`,
@@ -1189,6 +1194,9 @@ describe(`plot`, () => {
       1500,
       `Time: 1190 fs Energy: 235 eV (raw: 235 eV) Fmax: −23.5 eV/Å (raw: −23.5 eV/Å)`,
     ],
+    // a tooltip snippet replacing the plot's keeps its single hover unless asked to share
+    [`one property under a custom tooltip`, undefined, 3, `custom: alone`],
+    [`every property under a custom tooltip asked to`, true, 3, `custom: 2`],
   ])(
     `time-series tooltip reads %s at the hovered frame`,
     async (_name, shared, n_frames, text) => {
@@ -1199,15 +1207,20 @@ describe(`plot`, () => {
       const target = await mount_ticked(props)
       // `hovered` and `tooltip_point` reach the plot through scatter_props, once it has series
       // (a point it cannot find is dropped)
+      const custom = createRawSnippet<[{ shared?: { points: unknown[] } }]>((info) => ({
+        render: () => `<span>custom: ${info().shared?.points.length ?? `alone`}</span>`,
+      }))
+      const guided = shared !== false && text !== `custom: alone`
       props.scatter_props = {
         hover_config: { shared },
+        ...(text.startsWith(`custom`) && { tooltip: custom }),
         hovered: true,
         tooltip_point: { x: 5, y: -2, series_idx: 0, point_idx: n_frames > 3 ? 64 : 1 },
       } as Props[`scatter_props`]
       await tick()
       const tooltip = target.querySelector(`.scatter .plot-tooltip`)
       expect(tooltip?.textContent.replaceAll(/\s+/g, ` `).trim()).toBe(text)
-      expect(target.querySelectorAll(`.shared-hover circle`)).toHaveLength(shared ? 2 : 0)
+      expect(target.querySelectorAll(`.shared-hover circle`)).toHaveLength(guided ? 2 : 0)
       const guide = target.querySelector(`.shared-hover line`)
       expect(guide?.getAttribute(`x1`)).toBe(guide?.getAttribute(`x2`))
     },

@@ -403,6 +403,7 @@ describe(`XrdPlot`, () => {
         patterns: { First: { pattern }, Second: { pattern: merged } },
         annotate_peaks: 1,
         show_angles: false,
+        hover_config: { shared: `y` },
         on_bar_hover,
         on_bar_click,
       },
@@ -433,8 +434,11 @@ describe(`XrdPlot`, () => {
     const { hovered_peak } = harness.get_peaks()
     fire(1, `mousemove`)
     expect(harness.get_peaks().hovered_peak).toBe(hovered_peak)
-    // host handlers still fire alongside the bindings
+    // host handlers still fire alongside the bindings, with both patterns' sticks at the
+    // hovered angle under any shared hover
     expect(on_bar_hover).toHaveBeenLastCalledWith(expect.objectContaining({ bar_idx: 1 }))
+    const { shared } = on_bar_hover.mock.lastCall?.[0] ?? {}
+    expect(shared.points.map((hit: { series_idx: number }) => hit.series_idx)).toEqual([0, 1])
     fire(1, `mouseleave`)
     expect(harness.get_peaks().hovered_peak).toBeNull()
 
@@ -537,22 +541,31 @@ describe(`XrdPlot`, () => {
     expect(tooltip_el.innerHTML).toMatch(/^(?:<!---->|\s)*2θ: /)
   })
 
-  // the (1 1 1) peak's 2θ: both patterns are the same, so they read the same there. A lone
-  // pattern reads as when hovered alone (its series has no label to list it by)
+  // the (1 1 1) peak's 2θ: both patterns are the same, so they read the same there. Shared
+  // (undefined: the default) with several patterns; a lone one reads as when hovered alone
+  // (its series has no label to list it by), marked by the guide only when asked for
   test.each([
-    [`vertical`, true, { A: pattern, B: pattern }, `2θ: 30 ° A: 50.7 B: 50.7`],
-    [`horizontal`, true, { A: pattern, B: pattern }, `2θ: 30 ° A: 50.7 B: 50.7`],
-    [`vertical`, false, { A: pattern, B: pattern }, `A 2θ: 30 ° Intensity: 50.7`],
-    [`vertical`, true, pattern, `2θ: 30 ° Intensity: 50.7`],
+    [`vertical`, undefined, { A: pattern, B: pattern }, true, `2θ: 30 ° A: 50.7 B: 50.7`],
+    [`horizontal`, undefined, { A: pattern, B: pattern }, true, `2θ: 30 ° A: 50.7 B: 50.7`],
+    [`vertical`, false, { A: pattern, B: pattern }, false, `A 2θ: 30 ° Intensity: 50.7`],
+    [`vertical`, undefined, pattern, false, `2θ: 30 ° Intensity: 50.7`],
+    [`vertical`, true, pattern, true, `2θ: 30 ° Intensity: 50.7`],
+    // a tooltip snippet replacing the profile's keeps its single hover unless asked to share
+    [`vertical`, undefined, { A: pattern, B: pattern }, false, `custom: alone`],
+    [`vertical`, `y`, { A: pattern, B: pattern }, true, `custom: 2`],
   ] as const)(
     `broadened %s profile tooltip with shared hover %s`,
-    async (orientation, shared, patterns, text) => {
+    async (orientation, shared, patterns, guided, text) => {
+      const tooltip = createRawSnippet<[{ shared?: { points: unknown[] } }]>((info) => ({
+        render: () => `<span>custom: ${info().shared?.points.length ?? `alone`}</span>`,
+      }))
       const [x, y] = orientation === `horizontal` ? [50, 30] : [30, 50]
       const target = await mount_xrd({
         patterns,
         broadening_enabled: true,
         orientation,
         hover_config: { shared },
+        ...(text.startsWith(`custom`) && { tooltip }),
         // hovered/tooltip_point pass through to ScatterPlot but aren't XrdPlot's public props
         hovered: true,
         tooltip_point: { x, y, series_idx: 0, point_idx: 1500 },
@@ -561,7 +574,7 @@ describe(`XrdPlot`, () => {
         text,
       )
       const guide = target.querySelector(`.shared-hover line`)
-      expect(guide === null).toBe(!shared)
+      expect(guide !== null).toBe(guided)
       const along = orientation === `horizontal` ? `y` : `x`
       expect(guide?.getAttribute(`${along}1`)).toBe(guide?.getAttribute(`${along}2`))
     },

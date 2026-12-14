@@ -1387,7 +1387,10 @@
   let trajectory_hover_config = $derived({
     ...scatter_props.hover_config,
     mode: `x` as const,
-    shared: scatter_props.hover_config?.shared && (`x` as const),
+    // every plotted property at the hovered frame under the tooltip below, unless turned off
+    shared:
+      (scatter_props.hover_config?.shared ?? scatter_props.tooltip === undefined) &&
+      (`x` as const),
   })
   // Hold the plot's active-frame tick still during a pointer burst; snap it when settled
   let last_settled_step = untrack(() => current_step_idx)

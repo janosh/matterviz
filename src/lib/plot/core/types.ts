@@ -267,16 +267,28 @@ export interface ScatterHandlerProps<
     color_scale?: ColorScale
     tick_format?: string | null
   }
-  // hover_config.shared: one point per visible series at this point's x (`axis: 'x'`) or y,
-  // this point included, in series order
+  // hover_config.shared: each visible series where the guide through this point's x
+  // (`axis: 'x'`) or y reads it, this point included, in series order
   shared?: { axis: `x` | `y`; points: ScatterSharedPoint<Metadata>[] }
 }
+// What a shared hover's tooltip (SharedHoverTooltip) reads of a point: its series, its values
+// as its axes format them and where it is drawn
+export type SharedHoverPoint = Pick<
+  HandlerProps,
+  `series_idx` | `label` | `x_axis` | `y_axis`
+> & {
+  x_formatted: string
+  y_formatted: string
+  cx: number
+  cy: number
+}
 // A series' point under a shared hover: the props it would have hovered alone, plus the point
-// and the color it is drawn in
+// and the color it is drawn in. `interpolated`: read off the series' line where the guide
+// meets it between two samples, with `point` and `metadata` those of the nearer one
 export type ScatterSharedPoint<Metadata = Record<string, unknown>> = Omit<
   ScatterHandlerProps<Metadata>,
   `shared`
-> & { point: InternalPoint<Metadata>; color: string }
+> & { point: InternalPoint<Metadata>; color: string; interpolated: boolean }
 export type ScatterHandlerEvent<Metadata = Record<string, unknown>> =
   ScatterHandlerProps<Metadata> & { event: MouseEvent; point: InternalPoint<Metadata> }
 
@@ -290,6 +302,16 @@ export interface BarHandlerProps<
   active_x_axis: `x` | `x2`
   color: string
   category_label?: string // original string category (undefined when numeric x)
+  // orient_x and orient_y as the tooltip shows them: the category by its label, the value in
+  // its axis' format with its y_error
+  x_formatted: string
+  y_formatted: string
+  // where the mark is drawn: a bar's tip, a line series' point
+  cx: number
+  cy: number
+  // hover_config.shared: every visible series' mark at this one's category, this one
+  // included, in series order (`axis`: the screen axis the categories are on)
+  shared?: { axis: `x` | `y`; points: Omit<BarHandlerProps<Metadata>, `shared`>[] }
 }
 
 // `x` is the bin center, `y` the (normalized) bar height
@@ -443,10 +465,12 @@ export type HoverConfig = {
   // (e.g. a spectrum with a vertical frequency axis).
   mode?: `nearest` | `x` | `y`
   // Hover every visible series at once: a dashed guide marks the hovered point's x (or y), each
-  // series gets a ring at its point nearest that guide (within threshold_px) and one tooltip
-  // lists them all. `true` shares the mode's axis (x unless the mode is `y`); `x` or `y` names
-  // it. Handlers and custom tooltips get the points as `shared`: a custom tooltip lists them
-  // with SharedHoverTooltip.
+  // series gets a ring and one tooltip lists them all. A series is read at its sample on the
+  // guide, else off its line where the guide meets it between two samples (as drawn, for
+  // linear, step and monotone curves), else at its nearest sample within threshold_px. `true`
+  // shares the mode's axis (x unless the mode is `y`); `x` or `y` names it. Handlers and
+  // custom tooltips get the points as `shared`: a custom tooltip lists them with
+  // SharedHoverTooltip. (BarPlot has a `hover_config.shared` of its own.)
   shared?: boolean | `x` | `y`
 }
 

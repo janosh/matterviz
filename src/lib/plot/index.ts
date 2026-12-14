@@ -30,6 +30,7 @@ export {
   PlotLegend,
   PlotTooltip,
   PopoverSelect,
+  SharedHoverTooltip,
 } from './core/components/index.ts'
 // Types every chart takes as props: series, axes, ticks, scales, styles, handlers,
 // reference lines, fills and 3D variants.

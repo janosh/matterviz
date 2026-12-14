@@ -1,19 +1,18 @@
 <script
   lang="ts"
-  generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
+  generics="Point extends SharedHoverPoint, Hit extends Point & { color: string; interpolated?: boolean }"
 >
   // Tooltip content of a shared hover (hover_config.shared): the hovered value along the shared
-  // axis, then a color-keyed row per series. ScatterPlot's default; a custom tooltip renders it
-  // with its own `header`, row `label`, row `value` or `at` text to keep the layout.
+  // axis, then a color-keyed row per series. ScatterPlot's and BarPlot's default; a custom
+  // tooltip renders it with its own `header`, row `label`, row `value` or `at` text to keep
+  // the layout.
   import { parse_axis_label } from '#lib/labels.ts'
   import { series_text } from '#lib/plot/core/data-transform.ts'
-  import type { ScatterHandlerProps, ScatterSharedPoint } from '#lib/plot/core/types.ts'
+  import type { SharedHoverPoint } from '#lib/plot/core/types.ts'
   import { ColorKey, TooltipValue } from '#lib/tooltip/index.ts'
   import type { Snippet } from 'svelte'
   import { sanitize_html } from 'svelte-widgets/sanitize'
 
-  type Hit = ScatterSharedPoint<Metadata>
-  type Point = Omit<ScatterHandlerProps<Metadata>, `shared`>
   let {
     props,
     header,
@@ -21,7 +20,8 @@
     value,
     at,
   }: {
-    props: ScatterHandlerProps<Metadata> // of a shared hover: renders nothing without `shared`
+    // a shared hover's handler props: renders nothing without `shared`
+    props: Point & { shared?: { axis: `x` | `y`; points: Hit[] } }
     header?: Snippet // replaces the hovered value along the shared axis
     label?: Snippet<[Hit]> // replaces a row's series label
     value?: Snippet<[Hit]> // replaces a row's value across the axis
@@ -79,8 +79,9 @@
         value={hit[`${across}_formatted`]}
         unit={unit || parse_axis_label(axis_label ?? ``).unit}
       />{/if}
-    <!-- a series sampled elsewhere, or on the other x (y) axis, says where its value is from -->
-    {#if hit[`${along}_axis`] !== along_axis || where(hit) !== where(props)}
+    <!-- a sample elsewhere than the header says (off the guide, or in the values of its other
+    x or y axis) says where it is; a line read where the guide meets it is from there -->
+    {#if !hit.interpolated && where(hit) !== where(props)}
       <small>at {@html sanitize_html(where(hit))}</small>
     {/if}
   {/each}

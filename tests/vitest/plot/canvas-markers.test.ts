@@ -271,7 +271,8 @@ describe(`canvas markers`, () => {
 })
 
 describe(`canvas marker sprites (dense plots)`, () => {
-  // jsdom has no OffscreenCanvas: the stub records each sprite and the calls painting it
+  // the test environment's OffscreenCanvas paints nothing: the stub records each sprite and
+  // the calls painting it
   const stub_offscreen = (context = true) => {
     const sprites: { width: number; height: number; ctx: ReturnType<typeof fake_ctx> }[] = []
     class StubOffscreenCanvas {

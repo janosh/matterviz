@@ -12,7 +12,7 @@
   import { add_alpha, plot_color } from '#lib/colors/index.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
-  import SharedHoverTooltip from '#lib/plot/scatter/SharedHoverTooltip.svelte'
+  import SharedHoverTooltip from '#lib/plot/core/components/SharedHoverTooltip.svelte'
   import { DEFAULT_PLOT_PADDING, plot_area_line } from '#lib/plot/core/layout.ts'
   import type { AxisConfig, DataSeries } from '#lib/plot/core/types.ts'
   import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.ts'

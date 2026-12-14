@@ -565,8 +565,12 @@
         tooltip={tooltip ?? profile_tooltip}
         hover_config={{
           ...rest.hover_config,
-          // a shared hover reads every pattern at the hovered 2θ, whichever axis that is on
-          shared: rest.hover_config?.shared && (is_horizontal ? `y` : `x`),
+          // a shared hover reads every pattern at the hovered 2θ, whichever axis that is on:
+          // the default with several patterns under the tooltip above
+          shared:
+            (rest.hover_config?.shared ??
+              (scatter_series.length > 1 && tooltip === undefined)) &&
+            (is_horizontal ? `y` : `x`),
         }}
         {@attach drop_zone}
         style={`overflow: visible; ${rest.style ?? ``}`}
@@ -591,6 +595,7 @@
         x_axis={plot_x_axis}
         y_axis={{ ...plot_y_axis, label_shift: { x: 2, ...plot_y_axis.label_shift } }}
         tooltip={tooltip ?? peak_tooltip}
+        hover_config={{ shared: Boolean(rest.hover_config?.shared) }}
         on_bar_hover={(data) => {
           // fires per pointer move: a fresh object for the same stick re-runs every reader
           if (

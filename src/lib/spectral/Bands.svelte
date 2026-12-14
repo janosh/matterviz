@@ -18,7 +18,7 @@
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
-  import SharedHoverTooltip from '#lib/plot/scatter/SharedHoverTooltip.svelte'
+  import SharedHoverTooltip from '#lib/plot/core/components/SharedHoverTooltip.svelte'
   import { parse_axis_label } from '#lib/labels.ts'
   import type {
     AxisConfig,
