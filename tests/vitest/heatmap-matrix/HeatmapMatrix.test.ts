@@ -263,8 +263,9 @@ describe(`values and colors`, () => {
   })
 
   // a non-positive log floor is lifted to the smallest positive value so the data still spans
-  // the ramp; a degenerate domain paints every mappable cell the midpoint color (also when
-  // the lifted log floor lands on the max); non-positive log value_range ends fit the data.
+  // the ramp; a degenerate domain paints every mappable cell the midpoint color, except a
+  // value on a pinned end, which takes that end's color; non-positive log value_range ends
+  // fit the data.
   // Log midpoints land on 127.5 +- 1 ulp, so they may round to byte 127 or 128.
   test.each<[string, ColorScaleConfig, number[], (number | string)[]]>([
     [`custom color scale`, { scheme: () => `rgb(255, 0, 0)` }, [0.5], [`rgb(255, 0, 0)`]],
@@ -285,12 +286,7 @@ describe(`values and colors`, () => {
     [`zero-width range`, { value_range: [2, 2] }, [1, 2, 3], [128, 128, 128]],
     // a null end keeps the data bound
     [`one fixed end`, { value_range: [null, 4] }, [0, 2, 4, 8], [0, 128, 255, 255]],
-    [
-      `log floor lifted onto the max`,
-      { type: `log`, value_range: [-1, 5] },
-      [5, 0],
-      [expect.toBeOneOf([127, 128]), 0],
-    ],
+    [`log floor lifted onto the max`, { type: `log`, value_range: [-1, 5] }, [5, 0], [255, 0]],
     [`log range entirely <= 0`, { type: `log`, value_range: [-5, 0] }, [1, 100], [0, 255]],
     // palette_range clips the scheme: the data spans its upper half
     [`palette_range`, { palette_range: [0.5, 1] }, [0, 1], [128, 255]],

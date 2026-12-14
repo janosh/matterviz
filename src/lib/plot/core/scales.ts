@@ -798,7 +798,7 @@ const thin_log_ticks = (ticks: number[], count: number): number[] => {
 // least two); 1-2-5 mantissas under three decades when > 5 ticks are asked; d3's mantissa
 // ticks (thinned toward the count) where fewer than two powers fit.
 export function generate_log_ticks(min: number, max: number, count?: number): number[] {
-  ;[min, max] = positive_log_domain(Math.min(min, max), Math.max(min, max))
+  ;[min, max] = positive_log_domain(Math.min(min, max), Math.max(min, max), 1)
   const min_power = Math.floor(Math.log10(min))
   const max_power = Math.ceil(Math.log10(max))
   const in_range = (tick: number): boolean => tick >= min && tick <= max
@@ -869,10 +869,13 @@ export const to_color_scale_config = (
 }
 
 // A color or size scale's set value_range ends win; unset ends fall back to the lazily
-// computed auto_range, widened by a color scale's `symmetric` to its midpoint (default 0) ±
-// the farther end's distance, keeping the range's direction. Log scales treat a non-positive
-// end as unset (LOG_EPS would squash colors into the ramp's top, radii onto the smallest
-// marker). Validates a color scale's midpoint and symmetric.
+// computed auto_range, except one landing on or past the set end extends away from it as on
+// one-sided axis ranges (resolve_axis_range), so the ramp never flips against the auto
+// range's direction and data past the set end take its color or radius. A color scale's
+// `symmetric` widens the range to its midpoint (default 0) ± the farther end's distance,
+// keeping the range's direction. Log scales treat a non-positive end as unset (LOG_EPS would
+// squash colors into the ramp's top, radii onto the smallest marker). Validates a color
+// scale's midpoint and symmetric.
 export const resolve_value_range = (
   scale:
     | D3InterpolateName
@@ -893,14 +896,61 @@ export const resolve_value_range = (
     is_log && end != null && end <= 0 ? null : end,
   )
   if (lower != null && upper != null) return [lower, upper]
-  const [auto_lower, auto_upper] = typeof auto_range === `function` ? auto_range() : auto_range
-  const [start, end] = [lower ?? auto_lower, upper ?? auto_upper]
+  let auto = typeof auto_range === `function` ? auto_range() : auto_range
+  const descending = auto[0] > auto[1]
+  // A log range extended past its set end spans the auto range's ratio, which a non-positive
+  // auto end would blow up to max / LOG_EPS: span 1.1x instead
+  const [naive_start, naive_end] = [lower ?? auto[0], upper ?? auto[1]]
+  const extends_past = descending ? naive_start <= naive_end : naive_start >= naive_end
+  const auto_max = Math.max(...auto)
+  if (is_log && extends_past && Math.min(...auto) <= 0 && auto_max > 0) {
+    auto = descending ? [auto_max, auto_max / 1.1] : [auto_max / 1.1, auto_max]
+  }
+  // resolve_axis_range expects an ascending auto range: resolve a descending one mirrored
+  const [start, end] = descending
+    ? resolve_axis_range(
+        { range: [upper, lower], scale_type: type },
+        auto.toReversed(),
+      ).toReversed()
+    : resolve_axis_range({ range: [lower, upper], scale_type: type }, auto)
   if (!symmetric) return [start, end]
   const center = midpoint ?? 0
   const radius = Math.max(Math.abs(start - center), Math.abs(end - center))
   const sign = start <= end ? 1 : -1
   return [lower ?? center - sign * radius, upper ?? center + sign * radius]
 }
+
+// value_range with one end pinned to `value` (null returns it to auto), the other end kept
+// set or auto (never a resolved value, which a one-sided range may extend past the data).
+// Undefined once both ends are auto. Backs the min/max inputs of color range controls.
+export const set_range_end = (
+  value_range: ColorScaleConfig[`value_range`],
+  end_idx: 0 | 1,
+  value: number | null,
+): ColorScaleConfig[`value_range`] => {
+  const ends: [number | null, number | null] = [...(value_range ?? [null, null])]
+  ends[end_idx] = value
+  return ends.some((end) => end != null) ? ends : undefined
+}
+
+// The end a color range's min/max <input type="number"> sets via set_range_end: null when
+// emptied (back to auto), undefined to keep the range on a partial entry (`-`, `1e` read as
+// `` but are flagged by badInput) or a non-finite value
+export const range_input_end = ({
+  value,
+  validity,
+  valueAsNumber,
+}: Pick<HTMLInputElement, `value` | `validity` | `valueAsNumber`>):
+  | number
+  | null
+  | undefined =>
+  validity.badInput
+    ? undefined
+    : value.trim() === ``
+      ? null
+      : Number.isFinite(valueAsNumber)
+        ? valueAsNumber
+        : undefined
 
 // ColorScaleSelect binding: the shown scheme name (null for a function, as MultiSelect's
 // empty single value) and the color scale with a picked scheme swapped in, a bare name

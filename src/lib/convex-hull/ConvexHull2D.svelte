@@ -17,6 +17,7 @@
     hull_style_css,
     highlight_matcher,
     merge_highlight_style,
+    overlay_coords,
     same_entry,
   } from './helpers.ts'
   import type { create_hull_data_pipeline } from './hull-state.svelte.ts'
@@ -105,15 +106,23 @@
     return vertices.toSorted((left, right) => left.x - right.x)
   })
 
+  // Spans the overlay too, so annotations (e.g. a lower predicted hull) aren't clipped. The
+  // entry extent is its own derived so a hover overlay doesn't rescan the entries, and
+  // primitive bounds keep overlays inside the entries' span from re-ranging the axis.
+  const [entry_min_y, entry_max_y] = $derived(array_extent(plot_entries.map(({ y }) => y)))
+  const [min_y, max_y] = $derived(
+    array_extent([entry_min_y, entry_max_y, ...overlay_coords(overlay, `y`)]),
+  )
   const y_domain = $derived.by((): Vec2 => {
     if (plot_entries.length === 0) return [-1, 0]
-    const [min_y, max_y] = array_extent(plot_entries.map((entry) => entry.y))
     const pad = 0.05 * Math.max(1e-9, max_y - min_y)
     return [min_y - pad, max_y + pad]
   })
 
   const scatter_points_series = $derived.by(() => {
     const is_energy_mode = color_mode === `energy`
+    // NaN draws a point in its own fill: highlight and entry colors beat the energy scale
+    const color_values: number[] = []
     const point_style = visible_entries.map((entry): PointStyle => {
       const is_stable = entry_is_stable(entry)
       const base_radius = point_radius(entry)
@@ -121,8 +130,11 @@
       const colored = highlight?.effect === `color` || highlight?.effect === `both`
       const sized = highlight?.effect === `size` || highlight?.effect === `both`
       const stability_color = is_stable ? stable_color : unstable_color
+      color_values.push(colored || entry.color ? NaN : (entry.e_above_hull ?? 0))
       return {
-        fill: colored ? highlight?.color : is_energy_mode ? undefined : stability_color,
+        fill: colored
+          ? highlight?.color
+          : (entry.color ?? (is_energy_mode ? undefined : stability_color)),
         stroke: is_stable ? `#ffffff` : `#000000`,
         radius: sized ? base_radius * (highlight?.size_multiplier ?? 1) : base_radius,
         symbol_type: entry.marker && marker_d3_name(entry.marker),
@@ -143,9 +155,7 @@
       metadata: visible_entries as (ConvexHullEntry & Record<string, unknown>)[],
       markers: `points` as const,
       point_style,
-      ...(is_energy_mode
-        ? { color_values: visible_entries.map((entry) => entry.e_above_hull ?? 0) }
-        : {}),
+      ...(is_energy_mode && { color_values }),
     }
   })
 

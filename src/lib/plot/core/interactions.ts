@@ -274,11 +274,9 @@ export function resolve_axis_range(
   const type_name = get_scale_type_name(scale_type)
   if (type_name === `log`) {
     if ((lower_fixed ? lower : upper) <= 0) return [lower, upper]
+    // span the auto range's ratio, or 1.1x when it reaches 0 (max / LOG_EPS spanned decades)
     const auto_min = Math.min(auto[0], auto[1])
-    const factor = Math.max(
-      Math.max(auto[0], auto[1]) / (auto_min > 0 ? auto_min : LOG_EPS),
-      1.1,
-    )
+    const factor = auto_min > 0 ? Math.max(Math.max(auto[0], auto[1]) / auto_min, 1.1) : 1.1
     return validate_log_range(lower_fixed ? [lower, lower * factor] : [upper / factor, upper])
   }
   const { forward, inverse } = axis_transform(scale_type)

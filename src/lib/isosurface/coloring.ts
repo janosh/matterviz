@@ -166,20 +166,10 @@ export function set_vertex_colors(
   else geometry.setAttribute(`color`, new BufferAttribute(colors, 3))
 }
 
-// Suggest a colormap and value range for coloring by a volume with the given
-// data range: signed fields (e.g. ESP, magnetization) get a diverging RdBu map
-// with a symmetric range about zero; non-negative fields get Viridis over [min, max].
-export function auto_color_config(data_range: DataRange): {
-  scheme: IsoColormap
-  value_range: Vec2
-} {
-  const { min, max, abs_max } = data_range
-  if (is_signed_range(data_range)) {
-    // RdBu with symmetric range: negative → red, positive → blue (ESP convention)
-    return { scheme: `interpolateRdBu`, value_range: [-abs_max, abs_max] }
-  }
-  return { scheme: `interpolateViridis`, value_range: [min, max] }
-}
+// Colormap suggested for coloring by a volume with the given data range: signed fields (e.g.
+// ESP, magnetization) get diverging RdBu (negative red, positive blue), others Viridis
+export const auto_color_scheme = (data_range: DataRange): IsoColormap =>
+  is_signed_range(data_range) ? `interpolateRdBu` : `interpolateViridis`
 
 // Fit a color range to the scalar values actually present on the surface(s),
 // ignoring non-finite (out-of-bounds) markers. This is the default when a layer

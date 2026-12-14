@@ -124,6 +124,7 @@
     toggle: () => void
     marker?: `stable` | `unstable`
     path?: string
+    color?: string // category swatch fill (default: currentColor)
   }
   const SWATCH_RADIUS = 4.4 // marker swatch radius, sized to fit the 12x12 viewBox
   const count_suffix = (count: string | number) =>
@@ -175,6 +176,7 @@
               : [...hidden_categories, value]
           },
           path: marker_path_data(SWATCH_RADIUS, category.markers[value]) ?? ``,
+          color: category.colors?.[value],
         }
       })
   })
@@ -242,7 +244,7 @@
   <div class="setting">
     <span class="control-label">{label}</span>
     <div class={[`legend-items-container`, container_class]}>
-      {#each items as { key, active, text, tip, toggle, marker, path } (key)}
+      {#each items as { key, active, text, tip, toggle, marker, path, color } (key)}
         <div
           class={[`legend-item`, active ? `active` : `inactive`]}
           onclick={toggle}
@@ -263,7 +265,13 @@
               style:background="var(--hull-{marker}-color, {DEFAULT_HULL_COLORS[marker]})"
             ></div>
           {:else}
-            <svg viewBox="-6 -6 12 12" width="12" height="12" aria-hidden="true">
+            <svg
+              viewBox="-6 -6 12 12"
+              width="12"
+              height="12"
+              aria-hidden="true"
+              style:fill={color}
+            >
               <path d={path} />
             </svg>
           {/if}

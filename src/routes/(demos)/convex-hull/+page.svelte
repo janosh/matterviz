@@ -11,11 +11,18 @@
     type GasThermodynamicsConfig,
     type MagneticOrdering,
     type PhaseData,
+    compare_stability,
+    compute_hull_model,
     ConvexHull,
     ConvexHullStats,
     GAS_SPECIES,
+    hull_tie_lines,
     process_hull_for_stats,
+    STABILITY_CLASS_CATEGORY,
+    stability_comparison_card,
   } from '#lib/convex-hull/index.ts'
+  import { count_atoms_in_composition } from '#lib/composition/index.ts'
+  import { mulberry32 } from '#lib/math.ts'
   import {
     create_temp_ternary_entries_li_fe_o,
     demo_temperatures,
@@ -159,6 +166,54 @@
     })),
   )
   const crystallinity_marker_legend = [`● crystalline`, `✚ amorphous`, `★ glass`]
+
+  // === Stability comparison demo (DFT vs synthetic ML) ===
+  // Synthetic "ML" energies: DFT plus seeded Gaussian noise of σ eV/atom. Both hulls take
+  // the on-the-fly energy route so only the energies differ (see compare_stability).
+  let ml_sigma = $state(0.05)
+  let stability_threshold = $state(0)
+  const on_the_fly = { energy_source_mode: `on-the-fly` } as const
+  const ml_entries = $derived.by(() => {
+    const rng = mulberry32(7)
+    const gauss = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng())
+    return na_fe_o_entries.map((entry) => ({
+      ...entry,
+      e_form_per_atom: undefined,
+      e_above_hull: undefined,
+      is_stable: undefined,
+      energy:
+        (entry.energy ?? NaN) +
+        gauss() * ml_sigma * count_atoms_in_composition(entry.composition),
+    }))
+  })
+  const ref_model = $derived(
+    na_fe_o_entries.length ? compute_hull_model(na_fe_o_entries, on_the_fly) : null,
+  )
+  const ml_model = $derived(
+    ml_entries.length ? compute_hull_model(ml_entries, on_the_fly) : null,
+  )
+  const comparison = $derived(
+    ref_model &&
+      ml_model &&
+      compare_stability(ref_model.entries, ml_model.entries, { stability_threshold }),
+  )
+  const stamped_entries = $derived(
+    na_fe_o_entries.map((entry) => {
+      const cls = entry.entry_id && comparison?.classes.get(entry.entry_id)
+      return cls ? { ...entry, stability_class: cls } : entry
+    }),
+  )
+  // FPs sit above the reference hull: show every entry so all of them are drawn
+  const max_ref_hull_dist = $derived(
+    Math.max(0, ...(ref_model?.entries ?? []).map((entry) => entry.e_above_hull ?? 0)),
+  )
+  const comparison_features = [
+    `<b>Headless</b>: <code>compare_stability(reference, predicted)</code> scores any two hull sources (here DFT vs a noisy ML stand-in) by pairing entries on <code>entry_id</code>, returning TP/FP/FN/TN classes plus precision, recall, F1 and accuracy`,
+    `<b>Picture</b>: stamp <code>stability_class</code> on entries, pass <code>entry_category={STABILITY_CLASS_CATEGORY}</code> (★ TP, ✚ FP, ▲ FN, ● TN; override its markers, colors and labels as needed) and draw the predicted hull with <code>annotations={{ lines: hull_tie_lines(predicted_model, { color }) }}</code> (dashed by default)`,
+    `<b>Metrics</b>: <code>ConvexHullStats cards={[stability_comparison_card(comparison, { labels: { title: 'A vs B' } })]}</code>: title, row labels and the number <code>format</code> are all overridable; σ = 0 gives F1 = 1`,
+    `<b>Threshold</b>: entries count as stable at <code>e_above_hull &lt;= stability_threshold</code>. Hull members sit at 0, so negative thresholds only select excluded entries below the hull (none here)`,
+    `<b>Same energy route</b>: build both hulls with <code>energy_source_mode: 'on-the-fly'</code> (or strip precomputed formation energies from both), else different unary references shift one hull and give spurious FP/FN`,
+  ]
 
   const ternary_examples = $derived([
     { title: `Na-Fe-O`, entries: na_fe_o_entries },
@@ -522,6 +577,48 @@
           />
         </div>
       </div>
+    </LazyMount>
+  </section>
+
+  <section class="demo-section">
+    <h2 id="stability-comparison">Stability Comparison: DFT vs ML</h2>
+    {@render feature_list(comparison_features)}
+    <div class="demo-controls">
+      <label>
+        ML noise σ
+        <input type="range" min="0" max="0.2" step="0.005" bind:value={ml_sigma} />
+        {ml_sigma} eV/atom
+      </label>
+      <label>
+        Stability threshold
+        <input type="range" min="0" max="0.1" step="0.005" bind:value={stability_threshold} />
+        {stability_threshold} eV/atom
+      </label>
+    </div>
+    <LazyMount label="Stability comparison">
+      {#if ref_model && ml_model && comparison}
+        <div class="hull-grid" style="--cols: 2fr 1fr; align-items: start">
+          <ConvexHull
+            entries={stamped_entries}
+            entry_category={STABILITY_CLASS_CATEGORY}
+            annotations={{ lines: hull_tie_lines(ml_model, { color: `#7c3aed` }) }}
+            color_mode="stability"
+            max_hull_dist_show_phases={max_ref_hull_dist}
+            energy_source_mode="on-the-fly"
+            controls={{ title: `Na-Fe-O: DFT hull vs ML hull (dashed)` }}
+            style="height: 100%"
+          />
+          <ConvexHullStats
+            model={ref_model}
+            cards={[
+              stability_comparison_card(comparison, {
+                labels: { title: `DFT vs ML (σ = ${ml_sigma} eV/atom)` },
+              }),
+            ]}
+            style="--hull-stats-max-height: var(--hull-height, 500px)"
+          />
+        </div>
+      {/if}
     </LazyMount>
   </section>
 

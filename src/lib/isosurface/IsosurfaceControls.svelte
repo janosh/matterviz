@@ -9,12 +9,17 @@
   import { Reset } from 'svelte-widgets/icons'
   import type { Vec2 } from '#lib/math.ts'
   import { ColorScaleSelect } from '#lib/plot/index.ts'
-  import { scheme_name, to_color_scale_config } from '#lib/plot/core/scales.ts'
+  import {
+    range_input_end,
+    scheme_name,
+    set_range_end,
+    to_color_scale_config,
+  } from '#lib/plot/core/scales.ts'
   import type { ColorScaleConfig } from '#lib/plot/core/types.ts'
   import { html_to_text } from 'svelte-widgets/utils'
   import { clamp01 } from '#lib/utils.ts'
   import { tooltip } from 'svelte-widgets/attachments'
-  import { auto_color_config, ISO_COLORMAP_SELECT_PROPS } from './coloring.ts'
+  import { auto_color_scheme, ISO_COLORMAP_SELECT_PROPS } from './coloring.ts'
   import { type DisplayRange, compare_volume_grids, UNIT_CELL_RANGE } from './sampling.ts'
   import { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
   import { SETTINGS_CONFIG, type SurfaceFinish } from '#lib/settings.ts'
@@ -179,7 +184,7 @@
     if (color_id !== null && !color_vol) return
     update_layer(layer_idx, {
       color_volume_id: color_id ?? undefined,
-      color_scale: color_vol ? auto_color_config(color_vol.data_range).scheme : undefined,
+      color_scale: color_vol ? auto_color_scheme(color_vol.data_range) : undefined,
     })
   }
 
@@ -192,26 +197,14 @@
     }
   }
 
-  // Update one bound of a layer's color range. An empty input resets the whole
-  // range to auto-fit (renderer fits it to the values sampled on the surface).
-  // Typing into an auto range seeds the other bound from the color volume's
-  // full data range as a starting point.
-  function update_value_range(layer_idx: number, bound: 0 | 1, raw_value: string) {
+  // A value pins one end of a layer's color range and an empty input returns it to auto (the
+  // renderer fits it to the values sampled on the surface), see set_range_end
+  function update_value_range(layer_idx: number, bound: 0 | 1, input: HTMLInputElement) {
     const layer = settings.layers[layer_idx]
-    const value = Number(raw_value)
-    if (!layer || Number.isNaN(value)) return
-    const color_vol = color_vol_of(layer)
-    const [current_min, current_max] =
-      layer_color_scale(layer).value_range ??
-      (color_vol ? auto_color_config(color_vol.data_range).value_range : [0, 1])
-    update_color_scale(layer_idx, {
-      value_range:
-        raw_value.trim() === ``
-          ? undefined
-          : bound === 0
-            ? [value, current_max]
-            : [current_min, value],
-    })
+    const end = range_input_end(input)
+    if (!layer || end === undefined) return
+    const { value_range } = layer_color_scale(layer)
+    update_color_scale(layer_idx, { value_range: set_range_end(value_range, bound, end) })
   }
 
   // Grid-compatibility note for a surface/color volume pair. Strictly matching
@@ -341,7 +334,7 @@
     step="any"
     placeholder="auto"
     value={explicit_range?.[bound] == null ? `` : Number(explicit_range[bound].toPrecision(4))}
-    onchange={(event) => update_value_range(layer_idx, bound, event.currentTarget.value)}
+    onchange={(event) => update_value_range(layer_idx, bound, event.currentTarget)}
     aria-label={bound === 0 ? `Color range minimum` : `Color range maximum`}
     {@attach tooltip({
       content: `Value mapped to the colormap ${
@@ -553,7 +546,7 @@
           {#if color_vol}
             {@const color_scale = layer_color_scale(layer)}
             {@const explicit_range = color_scale.value_range}
-            {@const auto_scheme = auto_color_config(color_vol.data_range).scheme}
+            {@const auto_scheme = auto_color_scheme(color_vol.data_range)}
             <ColorScaleSelect
               {...ISO_COLORMAP_SELECT_PROPS}
               value={color_scale}

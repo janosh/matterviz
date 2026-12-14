@@ -13,7 +13,7 @@ import {
   type LowestEnergyMixture,
   system_fractions,
 } from './thermodynamics.ts'
-import { hull_plot_position } from './model.ts'
+import { hull_plot_position, type HullModel } from './model.ts'
 import { element_core } from '#lib/element/core.ts'
 import { format_fractional } from '#lib/labels.ts'
 import { array_extent, array_max, type Point3D } from '#lib/math.ts'
@@ -30,11 +30,14 @@ import type {
   HullOverlay,
   MarkerSymbol,
   PhaseData,
+  StabilityComparison,
 } from './types.ts'
-import { DEFAULT_HULL_COLORS } from './types.ts'
+import { DEFAULT_HULL_COLORS, STABILITY_COMPARISON_LABELS } from './types.ts'
+import type { InfoPaneCard } from '#lib/overlays/index.ts'
 import { entry_is_stable, unary_element } from './entry-stability.ts'
 
 export {
+  compare_stability,
   compute_hull_stability,
   entry_is_stable,
   get_arity,
@@ -98,19 +101,23 @@ export function get_entry_category(
   return null
 }
 
-// Default marker shapes by category (explicit entry.marker wins). Returns the input array
-// unchanged when no marker was assigned.
-export function apply_category_markers<Entry extends PhaseData & { marker?: MarkerSymbol }>(
+type CategoryStyle = { marker?: MarkerSymbol; color?: string }
+// Default marker shapes and colors by category (an explicit entry.marker or entry.color wins
+// for its own field). Returns the input array unchanged when nothing was assigned.
+export function apply_category_style<Entry extends PhaseData & CategoryStyle>(
   entries: Entry[],
   config: EntryCategoryConfig | null,
-): (Entry & { marker?: MarkerSymbol })[] {
+): (Entry & CategoryStyle)[] {
   if (!config) return entries
   let any_assigned = false
   const result = entries.map((entry) => {
-    const value = entry.marker ? null : get_entry_category(entry, config)
+    const value = get_entry_category(entry, config)
     if (!value) return entry
+    const marker = entry.marker ?? config.markers[value]
+    const color = entry.color ?? config.colors?.[value]
+    if (marker === entry.marker && color === entry.color) return entry
     any_assigned = true
-    return { ...entry, marker: config.markers[value] }
+    return { ...entry, marker, ...(color && { color }) }
   })
   return any_assigned ? result : entries
 }
@@ -140,13 +147,14 @@ export function get_energy_color_scale(
   return resolve_color_scale(color_scale, hull_distance_range(plot_entries)).color_fn
 }
 
-// Point color resolver (shared)
+// Point color resolver (shared): an entry's own color wins in every mode
 export function get_point_color_for_entry(
-  entry: { is_stable?: boolean; e_above_hull?: number },
+  entry: { is_stable?: boolean; e_above_hull?: number; color?: string },
   color_mode: `stability` | `energy`,
   colors: ConvexHullConfig[`colors`] | undefined,
   energy_scale: ((value: number) => string) | null,
 ): string {
+  if (entry.color) return entry.color
   if (color_mode === `stability`) {
     const key = entry_is_stable(entry) ? `stable` : `unstable`
     return colors?.[key] ?? DEFAULT_HULL_COLORS[key]
@@ -587,9 +595,10 @@ export function build_hull_overlay(
     }
     return hull_plot_position(mark.composition, mark.e_form, elements, dim)
   }
-  for (const { from, to, color = ANNOTATION_COLOR } of annotations?.lines ?? []) {
+  for (const { from, to, color = ANNOTATION_COLOR, dashed = false } of annotations?.lines ??
+    []) {
     const [start, end] = [position(from), position(to)]
-    if (start && end) overlay.segments.push({ from: start, to: end, color, dashed: false })
+    if (start && end) overlay.segments.push({ from: start, to: end, color, dashed })
   }
   for (const mark of annotations?.marks ?? []) {
     const at = position(mark)
@@ -597,4 +606,68 @@ export function build_hull_overlay(
       overlay.rings.push({ at, color: mark.color ?? ANNOTATION_COLOR, label: mark.label })
   }
   return overlay
+}
+
+// An overlay's segment ends and rings along one axis, so plot extents keep annotations (e.g.
+// a lower predicted hull) in view
+export const overlay_coords = (
+  { segments, rings }: HullOverlay,
+  axis: `y` | `z`,
+): number[] => [
+  ...segments.flatMap(({ from, to }) => [from[axis], to[axis]]),
+  ...rings.map(({ at }) => at[axis]),
+]
+
+// Info pane card of a compare_stability result, e.g. for <ConvexHullStats cards={[card]} />:
+// TP/FP/FN/TN counts, precision, recall, F1 and accuracy through `format` (default 3
+// decimals, – for NaN), then n_unscored when nonzero. `labels` override
+// STABILITY_COMPARISON_LABELS per key.
+export function stability_comparison_card(
+  { counts: { TP, FP, FN, TN }, n_unscored, ...metrics }: StabilityComparison,
+  {
+    labels: custom_labels,
+    format = (value) => (Number.isNaN(value) ? `–` : format_num(value, `.3f`)),
+  }: {
+    labels?: Partial<typeof STABILITY_COMPARISON_LABELS>
+    format?: (value: number) => string
+  } = {},
+): InfoPaneCard {
+  const labels = { ...STABILITY_COMPARISON_LABELS, ...custom_labels }
+  // keyed by label key, not text: custom labels may repeat
+  const row = (key: keyof typeof labels, value: string) => ({ label: labels[key], value, key })
+  const metric_keys = [`precision`, `recall`, `f1`, `accuracy`] as const
+  return {
+    title: labels.title,
+    rows: [
+      row(`counts`, [TP, FP, FN, TN].map((count) => format_num(count)).join(` / `)),
+      ...metric_keys.map((key) => row(key, format(metrics[key]))),
+      ...(n_unscored > 0 ? [row(`unscored`, format_num(n_unscored))] : []),
+    ],
+  }
+}
+
+// A hull's facet edges as annotation lines, e.g. a predicted hull drawn over a reference one
+// (they line up only when both hulls use the same open_elements). Edges to a vertex without a
+// finite e_form_per_atom are skipped. Empty without facets.
+export function hull_tie_lines(
+  { entries, facets }: Pick<HullModel, `entries` | `facets`>,
+  { color, dashed = true }: { color?: string; dashed?: boolean } = {},
+): NonNullable<HullAnnotations[`lines`]> {
+  const n_entries = entries.length
+  const pair_keys = new Set<number>()
+  for (const { vertex_indices } of facets) {
+    for (const [pos, idx_a] of vertex_indices.entries()) {
+      for (const idx_b of vertex_indices.slice(pos + 1)) {
+        pair_keys.add(Math.min(idx_a, idx_b) * n_entries + Math.max(idx_a, idx_b))
+      }
+    }
+  }
+  const mark = (idx: number): HullMark | null => {
+    const { composition, e_form_per_atom: e_form } = entries[idx]
+    return is_finite_number(e_form) ? { composition, e_form } : null
+  }
+  return [...pair_keys].flatMap((key) => {
+    const [from, to] = [mark(Math.floor(key / n_entries)), mark(key % n_entries)]
+    return from && to ? [{ from, to, color, dashed }] : []
+  })
 }

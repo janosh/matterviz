@@ -1,5 +1,6 @@
 import ConvexHullStats from '#lib/convex-hull/ConvexHullStats.svelte'
 import ConvexHullInfoPane from '#lib/convex-hull/ConvexHullInfoPane.svelte'
+import { stability_comparison_card } from '#lib/convex-hull/helpers.ts'
 import type { ConvexHullEntry, PhaseStats } from '#lib/convex-hull/types.ts'
 import { flushSync, mount, type ComponentProps } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
@@ -150,6 +151,35 @@ describe(`ConvexHullStats`, () => {
       expect.stringContaining(`Eform distribution`),
       expect.stringContaining(`Eabove hull distribution`),
     ])
+  })
+
+  // oxfmt-ignore
+  test.each([
+    {
+      comparison: { counts: { TP: 3, FP: 1, FN: 2, TN: 4 }, n_unscored: 0, precision: 0.75, recall: 0.6, f1: 2 / 3, accuracy: 0.7 },
+      options: undefined,
+      shown: [`Stability vs reference`, `TP / FP / FN / TN 3 / 1 / 2 / 4`, `Precision 0.750`, `Recall 0.600`, `F1 0.667`, `Accuracy 0.700`],
+      hidden: [`Unscored`],
+    },
+    {
+      comparison: { counts: { TP: 0, FP: 0, FN: 0, TN: 5 }, n_unscored: 7, precision: NaN, recall: NaN, f1: NaN, accuracy: 1 },
+      options: { labels: { title: `PBE vs r2SCAN`, counts: `Hits`, precision: `Prec`, recall: `Rec`, f1: `F-score`, accuracy: `Acc`, unscored: `Missing` } },
+      shown: [`PBE vs r2SCAN`, `Hits 0 / 0 / 0 / 5`, `Prec –`, `Rec –`, `F-score –`, `Acc 1.000`, `Missing 7`],
+      hidden: [`Stability vs`, `Precision`, `Unscored`],
+    },
+    {
+      comparison: { counts: { TP: 1, FP: 1, FN: 0, TN: 0 }, n_unscored: 0, precision: 0.5, recall: 1, f1: 2 / 3, accuracy: 0.5 },
+      // partial labels keep the other defaults; format replaces every metric's number format
+      options: { labels: { title: `Model A vs Model B` }, format: (val: number) => `${Math.round(val * 100)}%` },
+      shown: [`Model A vs Model B`, `TP / FP / FN / TN 1 / 1 / 0 / 0`, `Precision 50%`, `Recall 100%`, `F1 67%`, `Accuracy 50%`],
+      hidden: [`Stability vs`, `Precision 0.500`],
+    },
+  ])(`stability_comparison_card in cards shows $shown`, ({ comparison, options, shown, hidden }) => {
+    const card = stability_comparison_card({ classes: new Map(), ...comparison }, options)
+    mount_stats({ cards: [card] })
+    const text = normalize_text(document.body.textContent ?? ``)
+    for (const snippet of shown) expect(text).toContain(snippet)
+    for (const snippet of hidden) expect(text).not.toContain(snippet)
   })
 
   // One histogram per energy distribution with finite data: E_form and E_above_hull;

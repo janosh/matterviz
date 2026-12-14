@@ -2,6 +2,7 @@ import { DEFAULTS, enum_labels, SETTINGS_CONFIG } from '#lib/settings.ts'
 import IsosurfaceControls from '#lib/isosurface/IsosurfaceControls.svelte'
 import VolumeSliceControls from '#lib/isosurface/VolumeSliceControls.svelte'
 import { create_volume_slice_settings } from '#lib/isosurface/slice-settings.ts'
+import { to_color_scale_config } from '#lib/plot/core/scales.ts'
 import {
   auto_isosurface_settings,
   DEFAULT_ISOSURFACE_SETTINGS,
@@ -232,6 +233,37 @@ describe(`IsosurfaceControls`, () => {
     expect(props.settings).toEqual(create_volume_slice_settings())
   })
 
+  test(`cross-section bound edits pin one end, keep the other and skip partial entries`, () => {
+    const props = $state({
+      volumes: two_volumes(),
+      settings: create_volume_slice_settings({ color_scale: { value_range: [-1, 1] } }),
+    })
+    mount(VolumeSliceControls, { target: document.body, props: bind_props({}, props) })
+    flushSync()
+    const [min_input, max_input] = [`minimum`, `maximum`].map((bound) =>
+      doc_query<HTMLInputElement>(`input[aria-label="Slice color ${bound}"]`),
+    )
+    const value_range = () =>
+      to_color_scale_config(props.settings.color_scale ?? `interpolateRdBu`).value_range
+    set_input(max_input, `5`)
+    expect(value_range()).toEqual([-1, 5])
+    // a partial entry (`-` on the way to `-3`) reads as `` with badInput: the range stays
+    Object.defineProperty(min_input, `validity`, {
+      value: { badInput: true },
+      configurable: true,
+    })
+    set_input(min_input, ``)
+    expect(value_range()).toEqual([-1, 5])
+    Reflect.deleteProperty(min_input, `validity`)
+    // an emptied end returns to auto alone (not re-seeded from the data range); both drop it
+    set_input(min_input, ``)
+    expect(value_range()).toEqual([null, 5])
+    set_input(max_input, ``)
+    expect(value_range()).toBeUndefined()
+    set_input(min_input, `2`)
+    expect(value_range()).toEqual([2, null])
+  })
+
   test(`cross-section range edits keep the RdBu default of a scheme-less color_scale`, () => {
     const props = $state({
       volumes: two_volumes(),
@@ -443,7 +475,7 @@ describe(`IsosurfaceControls multi-volume`, () => {
     expect(document.querySelectorAll(`.layer-row`)).toHaveLength(1)
   })
 
-  test(`color-source UI shows colormap + range; clearing a bound resets to auto`, () => {
+  test(`color-source UI shows colormap + range; clearing bounds resets them to auto`, () => {
     const props = mount_colored({
       color_scale: { scheme: `interpolateRdBu`, value_range: [-1, 1] },
     })
@@ -462,7 +494,24 @@ describe(`IsosurfaceControls multi-volume`, () => {
     expect(Number(range_inputs[0].value)).toBe(-1)
     expect(Number(range_inputs[1].value)).toBe(1)
 
+    // a partial entry (`-` on the way to `-3`) reads as `` with badInput: the range stays
+    Object.defineProperty(range_inputs[0], `validity`, {
+      value: { badInput: true },
+      configurable: true,
+    })
     change_value(range_inputs[0], ``)
+    expect(props.settings.layers[0].color_scale).toEqual({
+      scheme: `interpolateRdBu`,
+      value_range: [-1, 1],
+    })
+    Reflect.deleteProperty(range_inputs[0], `validity`)
+    // an emptied bound returns to auto alone; both auto drop the range
+    change_value(range_inputs[0], ``)
+    expect(props.settings.layers[0].color_scale).toEqual({
+      scheme: `interpolateRdBu`,
+      value_range: [null, 1],
+    })
+    change_value(doc_query<HTMLInputElement>(`input[aria-label="Color range maximum"]`), ``)
     expect(props.settings.layers[0].color_scale).toEqual({ scheme: `interpolateRdBu` })
     expect(
       [
@@ -577,11 +626,11 @@ describe(`IsosurfaceControls multi-volume`, () => {
       reset_visible: false,
     },
     {
-      desc: `editing one bound of an auto range seeds the other from the color volume's data range`,
+      desc: `editing one bound of an auto range leaves the other auto`,
       layer: { color_volume_id: `1`, color_scale: `interpolateViridis` },
       act: edit_min_bound,
-      // color volume data_range is [1, 8] → the untouched max bound comes from there
-      expected: { color_scale: { scheme: `interpolateViridis`, value_range: [2.5, 8] } },
+      // the untouched max keeps fitting the surface, not the volume's data_range [1, 8]
+      expected: { color_scale: { scheme: `interpolateViridis`, value_range: [2.5, null] } },
       reset_visible: true,
     },
     // a config without scheme means the iso default (Viridis): no reset offered while
@@ -597,7 +646,7 @@ describe(`IsosurfaceControls multi-volume`, () => {
       desc: `editing a bound of a scheme-less color_scale keeps the default colormap`,
       layer: { color_volume_id: `1`, color_scale: { type: `log` } },
       act: edit_min_bound,
-      expected: { color_scale: { type: `log`, value_range: [2.5, 8] } },
+      expected: { color_scale: { type: `log`, value_range: [2.5, null] } },
       reset_visible: true,
     },
     {

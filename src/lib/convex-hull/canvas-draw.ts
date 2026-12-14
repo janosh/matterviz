@@ -758,15 +758,9 @@ export type HullCamera = { zoom: number; center_x: number; center_y: number }
 type TernaryCamera = HullCamera & { elevation: number; azimuth: number } // degrees
 type QuaternaryCamera = HullCamera & { rotation_x: number; rotation_y: number } // radians
 
-// E_form span of plotted entries: ternary depth axis scales it by `z_scale` about `center`,
+// Depth range of an E_form extent: ternary depth axis scales it by `z_scale` about `center`,
 // uniform-mode faces fade towards `min`
 export type EnergyRange = { min: number; max: number; center: number; z_scale: number }
-
-export function energy_range_of(entries: readonly ConvexHullEntry[]): EnergyRange {
-  // 0 included: the elemental references the funnel descends from
-  const [min, max] = array_extent([0, ...entries.map((entry) => entry.e_form_per_atom ?? 0)])
-  return { min, max, center: (min + max) / 2, z_scale: 0.75 / Math.max(max - min, 0.001) }
-}
 
 // Per-frame view the strategies draw against
 type HullView = {

@@ -3,7 +3,13 @@ import ConvexHull from '#lib/convex-hull/ConvexHull.svelte'
 import * as thermo from '#lib/convex-hull/thermodynamics.ts'
 import * as canvas_draw from '#lib/convex-hull/canvas-draw.ts'
 import { TRIANGLE_VERTICES } from '#lib/convex-hull/barycentric-coords.ts'
-import type { PhaseData } from '#lib/convex-hull/types.ts'
+import * as helpers from '#lib/convex-hull/helpers.ts'
+import { compute_hull_model } from '#lib/convex-hull/model.ts'
+import {
+  type HullAnnotations,
+  type PhaseData,
+  STABILITY_CLASS_CATEGORY,
+} from '#lib/convex-hull/types.ts'
 import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import { interpolateReds } from 'd3-scale-chromatic'
 import { SvelteMap } from 'svelte/reactivity'
@@ -933,6 +939,92 @@ describe(`convex hull replacement state`, () => {
     },
   )
 
+  // The ternary depth scale spans overlay energies, so a lower annotated hull stays inside the
+  // funnel: an overlay within the entries' E_form span leaves every projected point in place,
+  // one below it rescales the depth axis. A NaN E_form is skipped instead of turning the
+  // whole depth scale NaN.
+  test(`ternary depth scale follows overlay energy bounds`, async () => {
+    const draw_edges = vi.spyOn(canvas_draw, `draw_dashed_edges`)
+    // projection of a fixed point below the hull, from the latest frame's outline pass
+    const projected = () => {
+      const project = draw_edges.mock.lastCall?.[2]
+      const { x, y } = project?.(0.3, 0.3, -1) ?? { x: NaN, y: NaN }
+      return [x, y]
+    }
+    const state = new SvelteMap<string, HullAnnotations>()
+    const entries = [
+      ...[`Li`, `O`, `Na`].map((element) => make_phase({ [element]: 1 })),
+      make_phase({ Li: 1, O: 1, Na: 1 }, -1),
+      make_phase({ Li: 2, O: 1 }, 0, { e_form_per_atom: NaN }),
+    ]
+    await mount_hull({
+      entries,
+      get annotations() {
+        return state.get(`annotations`)
+      },
+    })
+    await vi.waitFor(() => expect(draw_edges).toHaveBeenCalled())
+    const initial = projected()
+    expect(initial.every(Number.isFinite)).toBe(true)
+    const li = { composition: { Li: 1 }, e_form: 0 }
+    const line_to = (composition: Record<string, number>, e_form: number) => ({
+      lines: [{ from: li, to: { composition, e_form } }],
+    })
+    for (const element of [`O`, `Na`]) {
+      state.set(`annotations`, line_to({ [element]: 1 }, 0))
+      flushSync()
+      await new Promise(requestAnimationFrame)
+      expect(projected()).toEqual(initial)
+    }
+    state.set(`annotations`, line_to({ Li: 1, O: 1 }, -2))
+    flushSync()
+    await vi.waitFor(() => expect(projected()).not.toEqual(initial))
+    expect(projected().every(Number.isFinite)).toBe(true)
+  })
+
+  // Annotations (e.g. a whole predicted hull) resolve once, not again on every hover, and the
+  // hover's tie lines draw beneath them
+  test(`hovering an above-hull entry keeps the resolved annotations`, async () => {
+    const build = vi.spyOn(helpers, `build_hull_overlay`)
+    vi.spyOn(canvas_draw, `find_hull_entry_at_mouse`).mockImplementation(
+      (_canvas, _event, index) =>
+        index.items.find(({ entry }) => (entry.e_above_hull ?? 0) > 0.01)?.entry ?? null,
+    )
+    const entries = [
+      ...[`Li`, `O`, `Na`].map((element) => make_phase({ [element]: 1 })),
+      make_phase({ Li: 1, O: 1 }, -1),
+      make_phase({ Li: 1, O: 1, Na: 1 }, -0.1), // above the Li-O hull + Na
+    ]
+    const li = { composition: { Li: 1 }, e_form: 0 }
+    const annotations = { lines: [{ from: li, to: { composition: { Na: 1 }, e_form: 0 } }] }
+    const target = await mount_hull({ entries, annotations })
+    target
+      .querySelector(`canvas`)
+      ?.dispatchEvent(
+        new MouseEvent(`mousemove`, { bubbles: true, clientX: 100, clientY: 100 }),
+      )
+    flushSync()
+    const calls = build.mock.calls
+    expect(calls.filter(([, , lines]) => lines !== undefined)).toHaveLength(1)
+    const hover_call = calls.findIndex(([, focus]) => focus !== null)
+    expect(hover_call).toBeGreaterThan(-1)
+    const hover_segments = build.mock.results[hover_call].value.segments
+    expect(hover_segments.length).toBeGreaterThan(0)
+  })
+
+  // the energy color bar keys points no longer drawn in energy colors once all carry their own
+  test.each([
+    [`uncolored`, undefined, true],
+    [`all colored`, `#123456`, false],
+  ])(`ternary energy color bar with %s entries`, async (_desc, color, shown) => {
+    const entries = [`Li`, `O`, `Na`].map((element) => ({
+      ...make_phase({ [element]: 1 }),
+      color,
+    }))
+    const target = await mount_hull({ entries })
+    expect(target.textContent?.includes(`Energy above hull`)).toBe(shown)
+  })
+
   // render_frame runs inside a requestAnimationFrame callback, so its reads don't register as
   // dependencies and every one has to be declared in `repaint_deps`. `config` reaches the draw
   // code only through merged_config, so the individual label toggles don't cover it: leaving it
@@ -989,9 +1081,9 @@ describe(`convex hull replacement state`, () => {
   })
 })
 
-// End-to-end: magnetic_ordering -> pipeline marker assignment -> 2D SVG symbol rendering,
+// End-to-end: entry categories -> pipeline marker/color assignment -> 2D SVG symbol rendering,
 // and hidden_categories -> pipeline visible_entries -> fewer rendered points
-describe(`magnetic ordering rendering (ConvexHull)`, () => {
+describe(`category rendering (ConvexHull)`, () => {
   const compound = (
     composition: Record<string, number>,
     entry_id: string,
@@ -1046,6 +1138,63 @@ describe(`magnetic ordering rendering (ConvexHull)`, () => {
       expect(colors).toEqual(expect.arrayContaining([interpolateReds(0), interpolateReds(1)]))
     },
   )
+
+  // Reference Li-O hull with stamped classes; the predicted hull dips to -1 eV/atom at LiO2,
+  // below every reference entry (lowest -0.6), so the y-domain must stretch to show it
+  const li_o = (
+    entry_id: string,
+    composition: Record<string, number>,
+    e_form_per_atom: number,
+    stability_class?: string,
+  ) => ({ ...make_phase(composition, 0, { entry_id, e_form_per_atom }), stability_class })
+  const reference: PhaseData[] = [
+    li_o(`Li`, { Li: 1 }, 0),
+    li_o(`O`, { O: 1 }, 0),
+    li_o(`LiO`, { Li: 1, O: 1 }, -0.6, `TP`),
+    li_o(`LiO2`, { Li: 1, O: 2 }, -0.3, `FP`),
+    li_o(`Li2O`, { Li: 2, O: 1 }, -0.2, `TN`),
+  ]
+  // predicted hull Li - LiO2 - O: LiO2 at -1 eV/atom lifts LiO off it
+  const predicted_lines = helpers.hull_tie_lines(
+    compute_hull_model([...reference.slice(0, 3), li_o(`LiO2`, { Li: 1, O: 2 }, -1)]),
+  )
+  test.each([
+    [
+      `a TP entry in its category color`,
+      { entry_category: STABILITY_CLASS_CATEGORY },
+      `#009E73`,
+    ],
+    [
+      `a color-highlighted entry in the highlight color, despite energy mode`,
+      {
+        entry_category: null,
+        highlighted_entries: [`LiO`],
+        highlight_style: { effect: `color` as const, color: `#ff00ff` },
+      },
+      `#ff00ff`,
+    ],
+  ])(`binary hull draws %s and the predicted hull overlay`, async (_desc, props, color) => {
+    const plot = await mount_sized(
+      ConvexHull,
+      { entries: reference, annotations: { lines: predicted_lines }, ...props },
+      { selector: `.scatter`, on_mount: track_component },
+    )
+    expect([...plot.querySelectorAll(`path.marker`)].map(marker_fill)).toContain(color)
+    const overlay_lines = [...plot.querySelectorAll(`.hull-overlay line`)]
+    expect(predicted_lines).toHaveLength(2)
+    expect(overlay_lines).toHaveLength(predicted_lines.length)
+    for (const line of overlay_lines) expect(line.getAttribute(`stroke-dasharray`)).toBe(`6 4`)
+    // every overlay endpoint lies within the plot's y span (the x = 0 guide runs across it)
+    const guide = plot.querySelector(`line[stroke-dasharray]`)
+    const span = [`y1`, `y2`].map((attr) => Number(guide?.getAttribute(attr)))
+    for (const line of overlay_lines) {
+      for (const attr of [`y1`, `y2`]) {
+        const y_px = Number(line.getAttribute(attr))
+        expect(y_px).toBeGreaterThanOrEqual(Math.min(...span))
+        expect(y_px).toBeLessThanOrEqual(Math.max(...span))
+      }
+    }
+  })
 
   test(`hull facets are straight segments, never splined`, async () => {
     const entries: PhaseData[] = [
