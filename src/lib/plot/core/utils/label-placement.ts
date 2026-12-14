@@ -618,6 +618,8 @@ function cull_dense_labels(
 
 // === Main export ===
 interface PlacementSeries {
+  // Keys the returned positions, so they survive series reordering (else the series index)
+  id?: string | number
   x_axis?: string
   y_axis?: string
   filtered_data?: readonly InternalPoint[]
@@ -693,7 +695,7 @@ export function compute_label_positions<Series extends PlacementSeries>(
         continue
 
       label_infos.push({
-        id: `${point.series_idx}-${point.point_idx}`,
+        id: `${series.id ?? point.series_idx}-${point.point_idx}`,
         point,
         anchor: { x: anchor_x, y: anchor_y, radius },
         width: label_width,
@@ -709,6 +711,17 @@ export function compute_label_positions<Series extends PlacementSeries>(
       })
     }
   }
+
+  // Solve in a canonical order (by anchor, then text): the greedy pass and the anneal depend on
+  // it, and hosts reorder series to set paint order without meaning to move labels
+  label_infos.sort(
+    (info_a, info_b) =>
+      info_a.anchor.x - info_b.anchor.x ||
+      info_a.anchor.y - info_b.anchor.y ||
+      String(info_a.point.point_label?.text).localeCompare(
+        String(info_b.point.point_label?.text),
+      ),
+  )
 
   if (config.max_neighbors) {
     label_infos = cull_dense_labels(

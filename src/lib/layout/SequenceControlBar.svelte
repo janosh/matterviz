@@ -51,18 +51,11 @@
     );
     color: var(--sequence-controls-color, light-dark(#1a1a1a, #e8e8e8));
     font-size: var(--sequence-controls-font-size, 0.85rem);
-    backdrop-filter: blur(4px);
-    opacity: 0;
-    pointer-events: none;
     transition: opacity 0.2s ease;
     --icon-size: var(--sequence-controls-icon-size, var(--ctrl-btn-icon-size, 1rem));
     &.hover-visible {
       position: absolute;
       inset: 0 0 auto;
-    }
-    &.always-visible {
-      opacity: 1;
-      pointer-events: auto;
     }
     &:focus-within {
       z-index: var(--sequence-controls-focus-z-index, var(--z-index-viewer-dropdown, 100));
@@ -76,9 +69,13 @@
       --fullscreen-btn-bg: transparent;
     }
   }
-  :global(:is(:hover, :focus-within)) > .sequence-control-bar.hover-visible {
-    opacity: 1;
-    pointer-events: auto;
+  /* Touch users cannot hover to reveal the bar. A dragged pane must remain usable off-viewer. */
+  @media (hover: hover) {
+    :global(:not(:hover, :focus-within))
+      > .sequence-control-bar.hover-visible:not(:has(:global(.pane-open))) {
+      opacity: 0;
+      pointer-events: none;
+    }
   }
   /* Finger-sized hit areas for every control in the bar. Icons and text keep their size;
      the bar grows from ~20px to 32px rows only on coarse pointers. */

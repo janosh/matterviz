@@ -57,10 +57,11 @@
   }
 </script>
 
-<!-- "Δμ_S = -3 eV, ..." caption of the active slices, overlaid on a diagram -->
+<!-- "Δμ_S = -3 eV, ..." caption of the active slices, overlaid on a diagram (and marked for
+     the export of one drawn as SVG) -->
 {#snippet slice_label(slices: Record<string, number>, formal_chempots: boolean)}
   {#if Object.keys(slices).length > 0}
-    <p class="slice-label">
+    <p class="slice-label" data-export-overlay>
       {#each Object.entries(slices) as [element, value], idx (element)}
         {idx > 0 ? `, ` : ``}{formal_chempots ? `Δ` : ``}μ<sub>{element}</sub> = {format_num(
           value,

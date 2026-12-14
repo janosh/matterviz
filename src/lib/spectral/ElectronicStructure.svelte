@@ -372,7 +372,7 @@
   // the compared frame lies off the shown value by more than its series' typical step (the
   // shown series' for a one-frame compared series; none when neither has a step)
   const spacing = $derived(
-    compared && series ? series_spacing(compared.series) || series_spacing(series) : 0,
+    compare_target && series ? series_spacing(compare_target) || series_spacing(series) : 0,
   )
   const compare_far = $derived(
     compared !== undefined && spacing > 0 && compared.shown.distance > spacing,
@@ -1010,6 +1010,7 @@
           {#each PANES as { pane, icon, label } (pane)}
             {#if pane !== `trends` || sweep?.descriptors?.length}
               <button
+                type="button"
                 class={[`view-mode-option`, { selected: shown.has(pane) }]}
                 aria-pressed={shown.has(pane)}
                 disabled={shown.size === 1 && shown.has(pane)}

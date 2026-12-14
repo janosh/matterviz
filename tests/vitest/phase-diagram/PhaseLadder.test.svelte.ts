@@ -398,6 +398,12 @@ describe(`PhaseLadder`, () => {
     expect(info?.delta?.delta).toBeCloseTo(106.92, 9)
     expect(info?.delta?.from_differs).toBe(true)
     expect(info?.missing.map(({ to }) => to)).toEqual([`beta`])
+    // the pointer position counts from the svg's corner: the tooltip is placed in the box
+    // holding the svg, not in the root, whose padding would shift it off the pointer
+    const frame = wrapper.querySelector(`.plot-tooltip`)?.parentElement
+    expect(frame).toBe(wrapper.querySelector(`svg`)?.parentElement)
+    expect(frame).not.toBe(wrapper)
+    expect(frame?.style.position).toBe(`relative`)
     const text = tooltip_text(wrapper) ?? ``
     for (const part of [
       `Model A (synthetic)`,

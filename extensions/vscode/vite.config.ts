@@ -2,7 +2,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { resolve } from 'node:path'
 import { make_config } from 'svelte-widgets/vite-config'
 import { defineConfig, type PluginOption } from 'vite'
-import { lib_aliases, vite_plugin_json_gz } from '../../src/vite-plugins.ts'
+import { lib_aliases, threlte_catalogue, vite_plugin_json_gz } from '../../src/vite-plugins.ts'
 
 // Fail the build instead of shipping a worker that only breaks inside a VS Code webview
 const self_contained_worker: PluginOption = {
@@ -35,6 +35,7 @@ export default defineConfig(({ mode }) => ({
   // to vite's own PluginOption[] to keep defineConfig's overload check shallow.
   plugins: [
     vite_plugin_json_gz(),
+    threlte_catalogue(),
     mode === `test`
       ? {
           // just ignore svelte files in test mode

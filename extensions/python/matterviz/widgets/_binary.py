@@ -30,15 +30,15 @@ def is_binary_envelope(value: Any, kind: str) -> bool:
     return True
 
 
-def binary_array(
+def checked_array(
     values: Any,
     dtype: str,
     *,
     name: str = "array",
     shape: tuple[int | None, ...] | None = None,
     finite: bool = True,
-) -> dict[str, Any]:
-    """Borrow or cast a numeric array into a contiguous little-endian wire buffer.
+) -> np.ndarray:
+    """Borrow or cast a numeric array into a contiguous little-endian wire array.
 
     Raises:
         ValueError: For invalid shape, dtype, or a non-finite wire value.
@@ -64,6 +64,25 @@ def binary_array(
         if np.isfinite(arr.flat[idx]):
             raise ValueError(f"{name} beyond {dtype} range at flat index {idx}")
         raise ValueError(f"{name} has non-finite value at flat index {idx}")
+    return wire
+
+
+def binary_array(
+    values: Any,
+    dtype: str,
+    *,
+    name: str = "array",
+    shape: tuple[int | None, ...] | None = None,
+    finite: bool = True,
+) -> dict[str, Any]:
+    """Wire buffer of a numeric array ``checked_array`` accepts."""
+    return _wire_buffer(
+        checked_array(values, dtype, name=name, shape=shape, finite=finite), dtype
+    )
+
+
+def _wire_buffer(wire: np.ndarray, dtype: str) -> dict[str, Any]:
+    """Dtype, shape and bytes of a contiguous little-endian wire array."""
     return {
         "dtype": dtype,
         "shape": list(wire.shape),
@@ -86,7 +105,8 @@ def json_default(obj: Any) -> Any:
 # Series with at least this many points sync as binary plot-series envelopes: as JSON
 # a 1e6-point scatter is ~41 MB and ~0.3 s of Python-side list building; binary 16 MB
 BINARY_SERIES_MIN_POINTS = 10_000
-# numeric columns sent as arrays (x and y must be finite, color/size may hold NaN gaps)
+# per-point columns and whether they must be finite: a widget's required keys always
+# are, color/size/weights may hold NaN/inf gaps, which the frontend skips
 _SERIES_COLUMNS = {
     "x": True,
     "y": True,
@@ -96,17 +116,41 @@ _SERIES_COLUMNS = {
 }
 
 
-def plot_series_envelope(
+def _is_numeric(values: Any, arr: np.ndarray) -> bool:
+    """Whether ``values`` (``arr`` as an array) hold only int/float numbers. A list
+    mixing in booleans doesn't: ``np.asarray`` would count them as 0 and 1.
+    """
+    if arr.dtype.kind not in "iuf":
+        return False
+    return hasattr(values, "dtype") or {bool, np.bool_}.isdisjoint(map(type, values))
+
+
+def _json_column(wire: np.ndarray) -> list[float | None]:
+    """JSON list of a float64 column, its non-finite values (gaps) as None."""
+    if (valid := np.isfinite(wire)).all():
+        return wire.tolist()
+    values = wire.astype(object)  # Python floats
+    values[~valid] = None
+    return values.tolist()
+
+
+def numeric_series_wire(
     entry: Mapping[str, Any], name: str, keys: tuple[str, ...] = ("x", "y")
 ) -> dict[str, Any] | None:
-    """Binary plot-series envelope for a large numeric series, else None (stays JSON).
+    """Wire form of a series whose required ``keys`` are numeric, else None.
 
     The required ``keys`` (``x``/``y``, ``x``/``y``/``z`` for 3D scatter, or the raw
-    ``y`` samples of box plots, all finite), numeric 1D columns in ``_SERIES_COLUMNS``
-    and the columns of a numeric per-point ``metadata`` DataFrame (as
-    ``metadata.<column>``) become float64 arrays, every other field stays JSON. A
-    series whose ``keys`` aren't all numeric, or with fewer than
-    ``BINARY_SERIES_MIN_POINTS`` points, returns None.
+    samples of histograms and box plots) and the other 1D columns in
+    ``_SERIES_COLUMNS`` are checked the same way whatever the series' size: all of
+    one length, the numeric ones cast to float64, required keys finite.
+
+    With at least ``BINARY_SERIES_MIN_POINTS`` points the result is a binary
+    plot-series envelope holding the numeric columns and the columns of a numeric
+    per-point ``metadata`` DataFrame (as ``metadata.<column>``) as float64 arrays,
+    every other field as JSON. Smaller series are JSON entries, gaps as None. A
+    series whose ``keys`` aren't all 1D and numeric returns None:
+    ``normalize_plot_series`` validates it as JSON (categorical ``x``) or rejects
+    it, again whatever its size.
 
     Raises:
         ValueError: If column lengths differ or required columns hold non-finite
@@ -117,34 +161,47 @@ def plot_series_envelope(
     from matterviz.widgets._normalize import check_metadata_frame, metadata_records
 
     finite = _SERIES_COLUMNS | dict.fromkeys(keys, True)
-    columns = {
+    present = {
         key: arr
         for key in finite
-        if key in entry
-        and (arr := np.asarray(entry[key])).dtype.kind in "iuf"
-        and arr.ndim == 1
+        if key in entry and (arr := np.asarray(entry[key])).ndim == 1
     }
-    if not set(keys) <= columns.keys():
+    numeric = {key for key, arr in present.items() if _is_numeric(entry[key], arr)}
+    if not set(keys) <= numeric:
         return None
-    if (n_points := len(columns[keys[0]])) < BINARY_SERIES_MIN_POINTS:
-        return None
-    # a numeric per-point metadata DataFrame travels as metadata.<column> arrays
+    lengths = {key: len(arr) for key, arr in present.items()}
+    if len(set(lengths.values())) > 1:
+        raise ValueError(f"{name} columns must share one length, got {lengths}")
+    columns = {
+        key: checked_array(
+            present[key], "float64", name=f"{name}.{key}", finite=finite[key]
+        )
+        for key in present
+        if key in numeric
+    }
+    n_points = lengths[keys[0]]
+    binary = n_points >= BINARY_SERIES_MIN_POINTS
     if isinstance(meta := entry.get("metadata"), pd.DataFrame):
-        check_metadata_frame(meta, n_points, name)
-        if all(dtype.kind in "iuf" for dtype in meta.dtypes):
-            columns |= {f"metadata.{col}": meta[col].to_numpy() for col in meta}
-            finite |= dict.fromkeys(columns.keys() - finite.keys(), False)
+        # a numeric per-point metadata DataFrame travels as metadata.<column> arrays
+        if binary and all(dtype.kind in "iuf" for dtype in meta.dtypes):
+            check_metadata_frame(meta, n_points, name)
+            columns |= {
+                f"metadata.{col}": checked_array(
+                    meta[col].to_numpy(),
+                    "float64",
+                    name=f"{name}.metadata.{col}",
+                    finite=False,
+                )
+                for col in meta
+            }
             entry = {key: val for key, val in entry.items() if key != "metadata"}
         else:
             records = metadata_records(meta, n_points, name)
             entry = {**entry, "metadata": records}
-    lengths = {key: len(arr) for key, arr in columns.items()}
-    if len(set(lengths.values())) > 1:
-        raise ValueError(f"{name} columns must share one length, got {lengths}")
-    arrays = {
-        key: binary_array(arr, "float64", name=f"{name}.{key}", finite=finite[key])
-        for key, arr in columns.items()
-    }
+    if not binary:
+        json_columns = {key: _json_column(wire) for key, wire in columns.items()}
+        return normalize_plot_json({**entry, **json_columns}, name)
+    arrays = {key: _wire_buffer(wire, "float64") for key, wire in columns.items()}
     fields = normalize_plot_json(
         {key: val for key, val in entry.items() if key not in arrays}, name
     )

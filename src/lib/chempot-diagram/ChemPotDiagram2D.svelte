@@ -313,14 +313,16 @@
       on_point_click={handle_click}
       tooltip={false}
       style="--scatter-width: 100%; --scatter-height: 100%"
-    />
-    <ChemPotLegend
-      {color_mode}
-      {color_bar}
-      formulas={Object.keys(draw_domains)}
-      style="bottom: 60px; left: 50px"
-    />
-    {@render slice_label(chempot.slices, formal_chempots)}
+    >
+      <!-- inside the plot, beside its SVG, where its figure export looks for HTML overlays -->
+      <ChemPotLegend
+        {color_mode}
+        {color_bar}
+        formulas={Object.keys(draw_domains)}
+        style="bottom: 60px; left: 50px"
+      />
+      {@render slice_label(chempot.slices, formal_chempots)}
+    </ScatterPlot>
     {#if tooltip !== false && hover_info?.view === `2d`}
       <ChemPotTooltip
         {hover_info}

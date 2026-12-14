@@ -5,5 +5,5 @@
     "types": ["node"],
     "allowJs": true
   },
-  "include": ["src/**/*", "tests/**/*", "scripts/**/*"]
+  "include": ["../../src/json-gz-picks.d.ts", "src/**/*", "tests/**/*", "scripts/**/*"]
 }

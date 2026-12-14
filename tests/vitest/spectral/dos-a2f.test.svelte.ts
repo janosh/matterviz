@@ -1,6 +1,7 @@
 // Dos' α²F curves: their own density axis over the DOS frequencies, never rescaled or stacked
 import type { DataSeries } from '#lib/plot/index.ts'
 import type ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
+import { frequency_unit_per_thz } from '#lib/spectral/frequency-units.ts'
 import Dos from '#lib/spectral/Dos.svelte'
 import type { ElectronicDos, PhononDos } from '#lib/spectral/types.ts'
 import { type ComponentProps, flushSync, mount, unmount } from 'svelte'
@@ -84,6 +85,40 @@ test.each<[`horizontal` | `vertical`, Partial<ComponentProps<typeof Dos>>, numbe
 ])(`a %s DOS reads its width off %o`, (orientation, axes, peak) => {
   mount_dos({ doses: comb_doses, orientation, ...axes })
   expect(drawn(`total`, orientation === `horizontal`).peak).toBeCloseTo(peak, 2)
+})
+
+test(`raw DOS and α²F keep the input grid behind binned curves on their own axes`, () => {
+  mount_dos({
+    doses: { first: comb, second: comb },
+    a2f: { coupling: comb },
+    orientation: `horizontal`,
+    stack: true,
+    units: `meV`,
+    sigma: 1,
+    show_raw: true,
+  })
+  const factor = frequency_unit_per_thz(`meV`)
+  const series = plot.props?.series ?? []
+  expect(series).toHaveLength(3)
+  for (const [idx, curve] of series.entries()) {
+    expect(curve.y.length).toBeLessThan(comb_freqs.length)
+    const [raw] = curve.line_underlays ?? []
+    expect(raw.y).toEqual(comb_freqs.map((freq) => freq * factor))
+    expect(raw.x).toEqual(
+      comb.densities.map((value) => (idx === 2 ? value : (value * (idx + 1)) / factor)),
+    )
+  }
+  expect(plot.props?.x_axis?.range).toEqual([0, 2 / factor])
+  expect(plot.props?.x2_axis?.range).toEqual([0, 1])
+})
+
+test(`raw DOS gaps break the line and unpaired densities cannot expand either axis`, () => {
+  const data = { ...phonon_dos, frequencies: [0, 1, NaN, 3, 4], densities: [0, 1, 1e9, 1, 0] }
+  mount_dos({ doses: { data }, a2f: { data }, sigma: 1, stack: true, show_raw: true })
+  expect(plot.props?.y_axis?.range).toEqual([0, 1])
+  expect(plot.props?.y2_axis?.range).toEqual([0, 1])
+  const series: readonly DataSeries[] = plot.props?.series ?? []
+  expect(series.map((curve) => curve.line_underlays?.[0].line_breaks)).toEqual([[3], [3]])
 })
 
 test(`a coarse α²F is drawn as given`, () => {

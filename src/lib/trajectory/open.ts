@@ -26,7 +26,6 @@ import type {
   TrajectoryMetadata,
   TrajectorySource,
 } from './index.ts'
-import { open_hdf5_trajectory } from './parse/hdf5.ts'
 import { parse_lammps_trajectory } from './parse/lammps.ts'
 import { parse_vasp_outcar } from './parse/outcar.ts'
 import { parse_pymatgen_trajectory } from './parse/pymatgen.ts'
@@ -36,12 +35,13 @@ import { read_xdatcar_snapshots } from './parse/vasp.ts'
 import { parse_vasprun_xml } from './parse/vasprun.ts'
 import { parse_xyz_trajectory, read_xyz_snapshots } from './parse/xyz.ts'
 import type { TrajectoryProvenance, TrajectoryRun } from './run.ts'
-import { hdf5_run } from './runs/hdf5.ts'
 import { indexed_text_run } from './runs/indexed-text.ts'
 import { trajectory_from_frames, trajectory_from_snapshots } from './runs/memory.ts'
 
-export { Hdf5GroupSelectionRequiredError } from './parse/h5-utils.ts'
-export { VaspoutElectronicOnlyError } from './parse/vaspout-h5.ts'
+export {
+  Hdf5GroupSelectionRequiredError,
+  VaspoutElectronicOnlyError,
+} from './parse/hdf5-errors.ts'
 export { trajectory_from_frames } from './runs/memory.ts'
 
 export interface OpenTrajectoryOptions {
@@ -272,6 +272,11 @@ export async function open_trajectory(
 
   const open_hdf5 = async (data: ArrayBuffer | Blob): Promise<TrajectoryRun> => {
     report(10, `Reading HDF5…`)
+    // on demand: the HDF5 parsers are only needed for HDF5 files
+    const [{ open_hdf5_trajectory }, { hdf5_run }] = await Promise.all([
+      import('./parse/hdf5.ts'),
+      import('./runs/hdf5.ts'),
+    ])
     const result = await open_hdf5_trajectory(data, collector, filename, hdf5_group_path)
     const hdf5_provenance = {
       ...provenance,

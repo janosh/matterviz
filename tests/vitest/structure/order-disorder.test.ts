@@ -1,5 +1,5 @@
 import type { ElementSymbol } from '#lib/element/index.ts'
-import type { Vec3 } from '#lib/math.ts'
+import { sorted_numbers, type Vec3 } from '#lib/math.ts'
 import type { Crystal } from '#lib/structure/index.ts'
 import {
   has_disordered_sites,
@@ -90,9 +90,7 @@ describe(`order_disordered_structure`, () => {
     const winners = new Set<string>()
     for (const seed of [0, 1, 2, 3, 4, 5]) {
       const counts = species_counts(order_disordered_structure(input, `2x2x2`, seed).structure)
-      expect(Object.values(counts).toSorted((left, right) => left - right)).toEqual([
-        6, 6, 6, 7, 7,
-      ])
+      expect(sorted_numbers(Object.values(counts))).toEqual([6, 6, 6, 7, 7])
       winners.add(metals.filter((element) => counts[element] === 7).join(` `))
     }
     expect(winners.size).toBeGreaterThan(1)
@@ -132,13 +130,12 @@ describe(`order_disordered_structure`, () => {
       const start = input.sites[bond.site_idx_1].label
       const end = input.sites[bond.site_idx_2].label
       expect(bonds).toHaveLength(expected_labels.filter((label) => label === start).length)
-      for (const pair of bonds) {
-        expect([labels[pair.site_idx_1], labels[pair.site_idx_2], pair.order]).toEqual([
+      for (const { site_idx_1, site_idx_2, order: actual_order } of bonds)
+        expect([labels[site_idx_1], labels[site_idx_2], actual_order]).toEqual([
           start,
           end,
           order,
         ])
-      }
       const [group] = report.sites
       expect(report.sites).toHaveLength(1)
       expect(group.source_site_indices).toEqual([...partials.keys()])
@@ -193,9 +190,8 @@ describe(`order_disordered_structure`, () => {
     expect(report.n_images).toBe(8)
     // species sorted by key; which of the three equal remainders loses is the seed's draw
     expect(site.species.map(({ element }) => element)).toEqual([`Co`, `Fe`, `Ni`])
-    expect(
-      site.species.map(({ realised }) => realised).toSorted((val_a, val_b) => val_a - val_b),
-    ).toEqual([2 / 8, 3 / 8, 3 / 8])
+    const realised = site.species.map((entry) => entry.realised)
+    expect(sorted_numbers(realised)).toEqual([2 / 8, 3 / 8, 3 / 8])
     expect(site.vacancy).toEqual({ requested: 0, realised: 0 })
     // the largest gap is Ni's 2/8 vs 1/3; 1e-15 is a few f64 eps on 1/12
     expect(Math.abs(report.max_deviation - 1 / 12)).toBeLessThan(1e-15)
@@ -231,7 +227,7 @@ describe(`order_disordered_structure`, () => {
   test(`ordered structures pass through as their plain supercell`, () => {
     const input = crystal([
       [[[`Na`, 1]], origin],
-      [[[`Cl`, 0.9999]], center], // full within OCCUPANCY_TOL
+      [[[`Cl`, 0.999]], center], // full at the inclusive OCCUPANCY_TOL boundary
     ])
     expect(has_disordered_sites(input)).toBe(false)
     const { structure, report } = order_disordered_structure(input, `2x1x1`, 0)

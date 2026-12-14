@@ -429,12 +429,15 @@ describe(`helpers: thresholds and tooltips`, () => {
     },
   )
 
-  test(`build_entry_tooltip_text lists name, composition, energies and id`, () => {
-    expect(
-      helpers.build_entry_tooltip_text({ composition: { Li: 1 }, energy: -1 }, null),
-    ).toBe(`Li (Lithium)\n`)
+  test.each([{ Li: 1 }, { O: 0, Li: 1 }])(`copies the active element in %o`, (composition) => {
+    expect(helpers.build_entry_tooltip_text({ composition, energy: -1 }, null)).toBe(
+      `Li (Lithium)\n`,
+    )
+  })
+
+  test(`build_entry_tooltip_text lists composition, energies and id`, () => {
     const compound = {
-      composition: { Li: 1, O: 1 },
+      composition: { Li: 1, O: 1, Fe: -1 },
       energy: -6,
       e_form_per_atom: -3,
       e_above_hull: 0,
@@ -445,7 +448,9 @@ describe(`helpers: thresholds and tooltips`, () => {
     )
     // an absolute energy_per_atom is not a formation energy, so it is not labelled as one
     const absolute_only = { composition: { Li: 1, O: 1 }, energy: -12, energy_per_atom: -6 }
-    expect(helpers.build_entry_tooltip_text(absolute_only, null)).not.toContain(`E_form`)
+    expect(helpers.build_entry_tooltip_text(absolute_only, null)).toBe(
+      `\nComposition: Li: 1/2, O: 1/2\n`,
+    )
   })
 })
 

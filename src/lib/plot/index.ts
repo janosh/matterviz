@@ -34,6 +34,7 @@ export {
 // Types every chart takes as props: series, axes, ticks, scales, styles, handlers,
 // reference lines, fills and 3D variants.
 export * from './core/types.ts'
+export { symbol_map } from './core/symbols.ts'
 export {
   clean_multi_series,
   clean_series,

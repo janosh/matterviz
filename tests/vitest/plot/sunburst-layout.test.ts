@@ -1,6 +1,7 @@
 import { PLOT_COLORS } from '#lib/colors/index.ts'
 import type { OtherBucketInfo, SunburstLayoutOptions, SunburstNode } from '#lib/plot/index.ts'
 import {
+  type SunburstLayoutResult,
   compute_sunburst_layout,
   sunburst_from_labels_parents,
   sunburst_from_paths,
@@ -9,19 +10,25 @@ import { hsl } from 'd3-color'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
 const close = (val: number) => expect.closeTo(val, 9)
-// labels of one ring in angular order
-const ring_labels = (
-  data: SunburstNode | SunburstNode[],
-  opts: SunburstLayoutOptions = {},
-  depth = 1,
-) =>
+const named_leaves = (values: Record<string, number>) =>
+  Object.entries(values).map(([label, value]) => ({ label, value }))
+
+const ring_labels = (data: SunburstNode[], opts: SunburstLayoutOptions, depth = 1) =>
   compute_sunburst_layout(data, opts)
     .arcs.filter((arc) => arc.depth === depth)
     .toSorted((arc_a, arc_b) => arc_a.x0 - arc_b.x0)
     .map((arc) => arc.label)
 
-// Two-branch tree: A -> {A1: 4, A2: 6}, B: 10. Root total = 20. A and A1 carry a fill
-// pattern to check it passes through per-node without inheriting (A2/B stay plain).
+// Every branch's children, including merged buckets, fill its full angle and value.
+const expect_complete_rings = ({ arcs, max_depth }: SunburstLayoutResult) => {
+  for (const branch of arcs.filter((arc) => arc.depth < max_depth)) {
+    expect(branch.is_leaf).toBe(false)
+    const kids = arcs.filter((arc) => arc.parent_idx === branch.node_idx)
+    expect(kids.reduce((sum, kid) => sum + kid.value, 0)).toBe(branch.value)
+    expect(kids.at(-1)?.x1).toEqual(close(branch.x1))
+  }
+}
+
 const tree: SunburstNode[] = [
   {
     label: `A`,
@@ -40,10 +47,7 @@ describe(`compute_sunburst_layout`, () => {
     expect(root).toBe(arcs[0])
     expect(max_depth).toBe(2)
     const [value_c_0, value_c_1] = PLOT_COLORS
-    // [id, node_idx, subtree_end, parent_idx, depth, value, is_leaf, color, pattern] per
-    // arc: pre-order indexing gives contiguous subtree ranges, auto-ids slash-join
-    // labels, descendants inherit their depth-1 ancestor's palette color, and pattern
-    // passes through per-node without inheriting
+    // Pre-order subtrees are contiguous. Only colors are inherited.
     const fields = (arc: (typeof arcs)[0]) => [
       arc.id,
       arc.node_idx,
@@ -62,8 +66,7 @@ describe(`compute_sunburst_layout`, () => {
       [`A/A2`, 3, 3, 1, 2, 6, true, value_c_0, null],
       [`B`, 4, 4, 0, 1, 10, true, value_c_1, null],
     ])
-    // sort 'none' preserves input order (A first half, B second, closing the circle);
-    // children subdivide the parent span proportionally (4:6); y0 === depth
+    // A comes first and splits its half-circle 4:6 between its two children.
     expect(arcs.map((arc) => [arc.x0, arc.x1])).toEqual(
       [
         [0, 1],
@@ -83,9 +86,7 @@ describe(`compute_sunburst_layout`, () => {
     })
   })
 
-  // An unlabeled node's id falls back to its sibling index, so it must be the index the
-  // caller wrote — not the position left by `sort` or by bucketing's reordering. Reading
-  // the live array re-pointed a persisted `zoom_root_id` at a different node.
+  // Persisted zoom ids must keep pointing to the same unlabeled sibling.
   test(`auto ids follow input order, not the order sort/bucketing leave behind`, () => {
     const data: SunburstNode[] = [
       { label: `p`, children: [{ value: 1 }, { value: 1 }, { value: 100 }] },
@@ -102,18 +103,9 @@ describe(`compute_sunburst_layout`, () => {
   })
 
   describe(`zoom-aware bucketing`, () => {
-    // One fat branch plus a thin one whose children are all tiny next to the root but
-    // comparable to each other - the shape a root-relative threshold flattens away
-    const data: SunburstNode[] = [
+    const data = [
       { label: `fat`, value: 900 },
-      {
-        label: `thin`,
-        children: [
-          { label: `a`, value: 40 },
-          { label: `b`, value: 30 },
-          { label: `c`, value: 30 },
-        ],
-      },
+      { label: `thin`, children: named_leaves({ a: 40, b: 30, c: 30 }) },
     ]
     const ids_under_thin = (zoom_root_id: string | null) =>
       compute_sunburst_layout(data, { min_fraction: 0.1, zoom_root_id })
@@ -130,25 +122,10 @@ describe(`compute_sunburst_layout`, () => {
       expect(ids_under_thin(zoom_root_id)).toEqual(expected)
     })
 
-    // Rings outside the zoomed subtree must not move, or an unrelated branch unfolding
-    // would deepen the tree and add empty rings to the view
     test(`bucketing outside the zoomed subtree is unchanged`, () => {
-      const nested: SunburstNode[] = [
-        {
-          label: `zoomed`,
-          children: [
-            { label: `x`, value: 50 },
-            { label: `y`, value: 50 },
-          ],
-        },
-        {
-          label: `other`,
-          children: [
-            { label: `p`, value: 1 },
-            { label: `q`, value: 1 },
-            { label: `r`, value: 1 },
-          ],
-        },
+      const nested = [
+        { label: `zoomed`, children: named_leaves({ x: 50, y: 50 }) },
+        { label: `other`, children: named_leaves({ p: 1, q: 1, r: 1 }) },
       ]
       const under_other = (zoom_root_id: string | null) =>
         compute_sunburst_layout(nested, { min_fraction: 0.1, zoom_root_id })
@@ -158,19 +135,11 @@ describe(`compute_sunburst_layout`, () => {
       expect(under_other(`zoomed`)).toEqual([`other/Other`])
     })
 
-    // Merged nodes under a bucket are synthetic: they exist only once bucketing has run,
-    // so a persisted zoom root or expansion naming one must still be honoured
     test(`zoom_root_id and expanded_parents resolve synthetic merged nodes`, () => {
-      const user = (name: string, vasp: number, quantum_espresso: number): SunburstNode => ({
-        label: name,
+      const user = (label: string, vasp: number, qe: number) => ({
+        label,
         children: [
-          {
-            label: `gpu`,
-            children: [
-              { label: `vasp`, value: vasp },
-              { label: `qe`, value: quantum_espresso },
-            ],
-          },
+          { label: `gpu`, children: named_leaves({ vasp, qe }) },
           { label: `cpu`, value: 15 },
         ],
       })
@@ -229,10 +198,7 @@ describe(`compute_sunburst_layout`, () => {
 
     test(`total warns when children exceed their parent's value`, () => {
       const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
-      const children = [
-        { label: `c1`, value: 8 },
-        { label: `c2`, value: 4 },
-      ]
+      const children = named_leaves({ c1: 8, c2: 4 })
       const { arcs } = compute_sunburst_layout(
         { label: `P`, value: 10, children },
         { value_mode: `total` },
@@ -248,11 +214,7 @@ describe(`compute_sunburst_layout`, () => {
     })
   })
 
-  const unordered: SunburstNode[] = [
-    { label: `small`, value: 1 },
-    { label: `big`, value: 9 },
-    { label: `mid`, value: 5 },
-  ]
+  const unordered = named_leaves({ small: 1, big: 9, mid: 5 })
   test.each([
     [`none`, [`small`, `big`, `mid`]],
     [`descending`, [`big`, `mid`, `small`]],
@@ -314,10 +276,8 @@ describe(`compute_sunburst_layout`, () => {
       ])
     }
 
-    const zeros = compute_sunburst_layout([
-      { label: `A`, value: 0 },
-      { label: `B`, value: 0 },
-    ])
+    const zeros = compute_sunburst_layout(named_leaves({ A: 0, B: 0 }))
+    expect(zeros.arcs).toHaveLength(3)
     for (const arc of zeros.arcs) {
       // zero-value subtrees collapse to zero width without NaN
       expect([arc.x0, arc.x1, arc.fraction].some(Number.isNaN)).toBe(false)
@@ -429,13 +389,7 @@ describe(`sunburst_from_labels_parents`, () => {
 })
 
 describe(`min_fraction 'Other' bucketing`, () => {
-  // one big slice + s3 above threshold + 2 slivers (3% each) that get bucketed
-  const long_tail: SunburstNode[] = [
-    { label: `big`, value: 82 },
-    { label: `s1`, value: 3 },
-    { label: `s2`, value: 3 },
-    { label: `s3`, value: 12 },
-  ]
+  const long_tail = named_leaves({ big: 82, s1: 3, s2: 3, s3: 12 })
   const leaves = (values: number[]) =>
     values.map((value, idx) => ({ label: `abcde`[idx], value }))
 
@@ -472,9 +426,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
   })
 
   test(`keeps descendants of bucketed small branches under the bucket`, () => {
-    // s1 (3) and s2 (4) fall below 0.05 * 97 = 4.85 -> bucketed; s1's child moves
-    // under the bucket (a leaf member like s2 has nothing to contribute, so the
-    // bucket's children sum to less than the bucket and the rest stays empty)
+    // s1 and s2 fold together, but only s1 contributes a child.
     const { arcs } = compute_sunburst_layout(
       [
         { label: `big`, value: 90 },
@@ -497,10 +449,6 @@ describe(`min_fraction 'Other' bucketing`, () => {
     })
   })
 
-  // A cluster-usage hierarchy: cluster -> user -> partition -> job, where folding small
-  // users must not empty the partition and job rings under them. Bucketing recurses
-  // into the merged subtree with the same threshold, so a merged partition that is
-  // itself too thin folds again (`Other/Other`) rather than leaking through.
   test(`merges the folded siblings' descendants by label`, () => {
     const user = (name: string, gpu: number, cpu: number): SunburstNode => ({
       label: name,
@@ -518,11 +466,10 @@ describe(`min_fraction 'Other' bucketing`, () => {
       ],
     })
     const users = [user(`alice`, 800, 100), user(`bob`, 30, 15), user(`carol`, 25, 15)]
-    const { arcs } = compute_sunburst_layout(users, { min_fraction: 0.05 })
+    const layout = compute_sunburst_layout(users, { min_fraction: 0.05 })
+    const { arcs } = layout
     const by_id = new Map(arcs.map((arc) => [arc.id, arc]))
-    // bob (45) and carol (40) fall under 0.05 * 985 and fold into one bucket of 85
-    // whose children are their partitions merged: gpu 55 clears the threshold, cpu
-    // 30 stays as the lone small sibling (a bucket of one is never made)
+    // Bob and Carol merge. The small CPU sibling cannot form a bucket alone.
     expect(by_id.get(`Other`)).toMatchObject({ other_count: 2, value: 85, is_leaf: false })
     expect(
       arcs
@@ -536,15 +483,10 @@ describe(`min_fraction 'Other' bucketing`, () => {
     expect(by_id.get(`Other/gpu/vasp`)).toMatchObject({ value: 55, is_leaf: true })
     expect(by_id.get(`Other/gpu/vasp`)?.metadata).toBeUndefined()
     expect(by_id.get(`Other/cpu/shared`)).toMatchObject({ value: 30, is_leaf: true })
-    // Every ring is complete: the bucket's children fill it exactly, as do theirs
+    expect(layout.max_depth).toBe(3)
     expect(arcs.filter((arc) => arc.depth === 3)).toHaveLength(4)
-    for (const branch of arcs.filter((arc) => !arc.is_leaf)) {
-      const kids = arcs.filter((arc) => arc.parent_idx === branch.node_idx)
-      expect(kids.reduce((sum, kid) => sum + kid.value, 0)).toBe(branch.value)
-      expect(kids.at(-1)?.x1).toEqual(close(branch.x1))
-    }
-    // Merged nodes below the threshold fold again, ring by ring: both partitions
-    // into one bucket, then both leaves under it
+    expect_complete_rings(layout)
+    // At 6% both partitions and both jobs fold again.
     const thin = compute_sunburst_layout(users, { min_fraction: 0.06 }).arcs // thr 59.1
     expect(thin.slice(6).map((arc) => [arc.id, arc.other_count, arc.is_leaf])).toEqual([
       [`Other`, 2, false],
@@ -570,19 +512,11 @@ describe(`min_fraction 'Other' bucketing`, () => {
     expect(bucket(jobs())?.pattern).toBeUndefined()
   })
 
-  // What a threshold cannot promise: that anything survives it. Children that split
-  // their parent evenly all fail one together, whatever the threshold is measured
-  // against — so no choice of basis rescues the ring; only ranking siblings does.
   test(`only max_children can guarantee a populated ring`, () => {
-    const even: SunburstNode[] = [
+    const children = Array.from({ length: 100 }, (_, idx) => ({ label: `c${idx}`, value: 10 }))
+    const even = [
       { label: `big`, value: 9000 },
-      {
-        label: `branch`,
-        children: Array.from({ length: 100 }, (_item, idx) => ({
-          label: `c${idx}`,
-          value: 10,
-        })),
-      },
+      { label: `branch`, children },
     ]
     expect(ring_labels(even, { min_fraction: 0.05 }, 2)).toEqual([`Other`]) // nothing left to read
     expect(ring_labels(even, { max_children: 3 }, 2)).toEqual([`c0`, `c1`, `c2`, `Other`])
@@ -624,6 +558,47 @@ describe(`min_fraction 'Other' bucketing`, () => {
     [`keep children never fold even if all are tiny`, pin(leaves([90, 1, 1, 1]), `b`, `c`, `d`), { min_fraction: 0.05, max_children: 1 }, [`a`, `b`, `c`, `d`]],
   ])(`%s`, (_name, data, opts, expected) => {
     expect(ring_labels(data, opts)).toEqual(expected)
+  })
+
+  // Ids must stay unique even when the colliding category is folded.
+  const big = { label: `x`, value: 92 }
+  const slivers = named_leaves({ t: 2, s: 3 })
+  const count_more = ({ count }: OtherBucketInfo) => `${count} more`
+  // oxfmt-ignore
+  test.each<[string, SunburstNode[], SunburstLayoutOptions[`other_label`], (string | number)[]]>([
+    [`no child shares the bucket's segment`, [{ label: `y`, value: 3 }, big, ...slivers], `Other`, [`A/x`, `A/Other`]],
+    [`a drawn child is called Other`, [{ label: `Other`, value: 6 }, { ...big, value: 89 }, ...slivers], `Other`, [`A/Other`, `A/x`, `A/Other~2`]],
+    [`a folded child is called Other`, [{ label: `Other`, value: 3 }, big, ...slivers], `Other`, [`A/x`, `A/Other~2`]],
+    [`Other and Other~2 are both taken`, [{ label: `Other`, value: 3 }, { label: `Other~2`, value: 3 }, { ...big, value: 89 }, ...slivers], `Other`, [`A/x`, `A/Other~3`]],
+    [`a child called Other has an id of its own`, [{ id: `mine`, label: `Other`, value: 6 }, { ...big, value: 89 }, ...slivers], `Other`, [`mine`, `A/x`, `A/Other`]],
+    [`a callable other_label keeps the Other segment`, [{ label: `Other`, value: 6 }, { ...big, value: 89 }, ...slivers], count_more, [`A/Other`, `A/x`, `A/Other~2`]],
+    [`a custom label matches a child`, [{ label: `rest`, value: 6 }, { ...big, value: 89 }, ...slivers], `rest`, [`A/rest`, `A/x`, `A/rest~2`]],
+    [`a label matches an unlabeled child's index`, [{ value: 6 }, { ...big, value: 89 }, ...slivers], `0`, [`A/0`, `A/x`, `A/0~2`]],
+  ])(`the bucket's id is unique when %s`, (_name, children, other_label, expected) => {
+    const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
+    const data = [{ label: `A`, children }]
+    const { arcs } = compute_sunburst_layout(data, { min_fraction: 0.05, other_label })
+    const ring = arcs.filter((arc) => arc.depth === 2)
+    expect(ring.map((arc) => arc.id)).toEqual(expected)
+    // only the id moves: the label is as asked for
+    const label = typeof other_label === `function` ? `${ring.length - 1} more` : other_label
+    expect(ring.at(-1)).toMatchObject({ is_other: true, label })
+    expect(warn).not.toHaveBeenCalled() // no "duplicate node id"
+    warn.mockRestore()
+  })
+
+  // Looked up by id, a real Other beside the bucket is itself: zoomed to, its children are
+  // measured against its 6 (not the bucket's 48) and unfold
+  test(`zoom_root_id reaches a node called Other, not the bucket beside it`, () => {
+    const jobs = [`p`, `q`, `r`].map((label) => ({ label, value: 2 }))
+    const tail = Array.from({ length: 12 }, (_item, idx) => ({ label: `s${idx}`, value: 4 }))
+    const children = [{ label: `Other`, children: jobs }, { label: `x`, value: 60 }, ...tail]
+    const under_other = (zoom_root_id: string | null) =>
+      compute_sunburst_layout([{ label: `A`, children }], { min_fraction: 0.05, zoom_root_id })
+        .arcs.filter((arc) => arc.depth === 3)
+        .map((arc) => arc.id)
+    expect(under_other(null)).toEqual([`A/Other/Other`])
+    expect(under_other(`A/Other`)).toEqual([`A/Other/p`, `A/Other/q`, `A/Other/r`])
   })
 
   // A cluster with more users than max_children plus one small idle-capacity branch
@@ -711,10 +686,9 @@ describe(`min_fraction 'Other' bucketing`, () => {
         })),
       })),
     }))
-    const { arcs } = compute_sunburst_layout(deep_tree, { max_children: 1 })
-    // One kept child plus one bucket under every branch, the buckets' merged
-    // subtrees included: t3's bucket folds t3m1/t3m2 and keeps their largest leaf,
-    // the root bucket folds t1/t2, keeps t2m3 and buckets the other five mids.
+    const layout = compute_sunburst_layout(deep_tree, { max_children: 1 })
+    expect(layout.max_depth).toBe(3)
+    const { arcs } = layout
     const buckets = arcs.filter((arc) => arc.is_other)
     expect(buckets.map((arc) => [arc.depth, arc.other_count, arc.id])).toEqual([
       [3, 2, `t3/t3m3/Other`],
@@ -725,30 +699,17 @@ describe(`min_fraction 'Other' bucketing`, () => {
       [2, 5, `Other/Other`],
       [3, 14, `Other/Other/Other`],
     ])
-    expect(arcs.filter((arc) => arc.depth === 3).map((arc) => arc.label)).toEqual([
-      `t3m3l3`,
-      `Other`,
-      `t3m2l3`,
-      `Other`,
-      `t2m3l3`,
-      `Other`,
-      `t2m2l3`,
-      `Other`,
-    ])
-    // Rings stay complete to the last level and no value escapes: every branch's
-    // children (kept plus bucket) cover it exactly.
-    for (const branch of arcs.filter((arc) => arc.depth < 3)) {
-      expect(branch.is_leaf).toBe(false)
-      const kids = arcs.filter((arc) => arc.parent_idx === branch.node_idx)
-      expect(kids.at(-1)?.x1).toEqual(close(branch.x1))
-      expect(kids.reduce((sum, kid) => sum + kid.value, 0)).toBe(branch.value)
-    }
+    const kept_labels = [`t3m3l3`, `t3m2l3`, `t2m3l3`, `t2m2l3`]
+    expect(arcs.filter((arc) => arc.depth === 3).map((arc) => arc.label)).toEqual(
+      kept_labels.flatMap((label) => [label, `Other`]),
+    )
+    expect_complete_rings(layout)
     expect(arcs[0].value).toBe(5994)
   })
 
   test(`a parent whose children all fall below the threshold keeps one full bucket`, () => {
     const { arcs } = compute_sunburst_layout(
-      [{ label: `p`, children: [`s1`, `s2`, `s3`].map((label) => ({ label, value: 1 })) }],
+      [{ label: `p`, children: named_leaves({ s1: 1, s2: 1, s3: 1 }) }],
       { min_fraction: 0.9 },
     )
     expect(arcs.map((arc) => arc.label)).toEqual([undefined, `p`, `Other`])
@@ -763,8 +724,6 @@ describe(`min_fraction 'Other' bucketing`, () => {
     })
   })
 
-  // 'total' values are authoritative, so a parent's shortfall shows as a trailing
-  // gap — the bucket has to sit before it, not absorb it.
   test(`bucketing under value_mode 'total' leaves the parent's shortfall as a gap`, () => {
     const { arcs } = compute_sunburst_layout(
       [{ label: `p`, value: 100, children: leaves([50, 2, 2]) }],
@@ -781,42 +740,30 @@ describe(`min_fraction 'Other' bucketing`, () => {
   })
 
   test(`a callable other_label names what was folded away`, () => {
-    const shared = (n_small: number): SunburstNode[] => [
-      {
-        label: `a100-80-shared`,
-        children: [
-          { label: `keep`, value: 60 },
-          ...Array.from({ length: n_small }, (_item, idx) => ({ label: `t${idx}`, value: 1 })),
-        ],
-      },
-    ]
+    const parent_label = `a100-80-shared`
     const other_label = vi.fn(
       (bucket: OtherBucketInfo) => `${bucket.count} smaller in ${bucket.parent_label}`,
     )
-    const { arcs } = compute_sunburst_layout(shared(3), { min_fraction: 0.05, other_label })
-    // Called once per bucket, with the ring it lands on (not its parent's).
-    expect(other_label).toHaveBeenCalledExactlyOnceWith({
-      count: 3,
-      value: 3,
-      depth: 2,
-      parent_label: `a100-80-shared`,
-    })
-    // The generated name is display text only. The id is a lookup key (zoom root,
-    // legend muting) and a compact form is what a thin ring can actually show, so
-    // neither may carry a count that moves with the data.
-    expect(arcs.find((arc) => arc.is_other)).toMatchObject({
-      label: `3 smaller in a100-80-shared`,
-      label_short: `Other`,
-      id: `a100-80-shared/Other`,
-      other_count: 3,
-      value: 3,
-    })
-    // Fold one more sibling in: the label follows, the id does not move.
-    const relabelled = compute_sunburst_layout(shared(4), { min_fraction: 0.05, other_label })
-    expect(relabelled.arcs.find((arc) => arc.is_other)).toMatchObject({
-      label: `4 smaller in a100-80-shared`,
-      id: `a100-80-shared/Other`,
-    })
+    // A count change may move the display text but never the id or compact label.
+    for (const count of [3, 4]) {
+      const tail = Array.from({ length: count }, (_, idx) => ({ label: `t${idx}`, value: 1 }))
+      const data = [{ label: parent_label, children: [{ label: `keep`, value: 60 }, ...tail] }]
+      other_label.mockClear()
+      const { arcs } = compute_sunburst_layout(data, { min_fraction: 0.05, other_label })
+      expect(other_label).toHaveBeenCalledExactlyOnceWith({
+        count,
+        value: count,
+        depth: 2,
+        parent_label,
+      })
+      expect(arcs.find((arc) => arc.is_other)).toMatchObject({
+        label: `${count} smaller in ${parent_label}`,
+        label_short: `Other`,
+        id: `${parent_label}/Other`,
+        other_count: count,
+        value: count,
+      })
+    }
 
     // A literal label still names the id, as it always has.
     expect(

@@ -31,7 +31,8 @@
     />
   </div>
 {:else if color_mode === `arity`}
-  <div {...rest} class={[`chempot-legend`, `arity-legend`, rest.class]}>
+  <!-- marked for SVG exports like the ColorBar above, which marks itself -->
+  <div {...rest} data-export-overlay class={[`chempot-legend`, `arity-legend`, rest.class]}>
     {#each arity_legend_labels(formulas) as label, idx (label)}
       <span><span style:background={ARITY_COLORS[idx]}></span>{label}</span>
     {/each}

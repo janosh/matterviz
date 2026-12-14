@@ -7,7 +7,7 @@ import type {
   TrajectoryRun,
   TrajHandlerData,
 } from '#lib/trajectory/index.ts'
-import { Hdf5GroupSelectionRequiredError } from '#lib/trajectory/parse/h5-utils.ts'
+import { Hdf5GroupSelectionRequiredError } from '#lib/trajectory/parse/hdf5-errors.ts'
 import Trajectory from '#lib/trajectory/Trajectory.svelte'
 import { summarize_run } from '#lib/trajectory/run.ts'
 import { host_run } from '#lib/trajectory/runs/host.ts'

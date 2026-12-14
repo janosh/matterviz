@@ -7,24 +7,19 @@ import {
   multipolygon_path,
   point_densities,
 } from '#lib/plot/core/density-contours.ts'
-import { quantile_unordered } from '#lib/math.ts'
+import { mulberry32 } from '#lib/math.ts'
+import { quantile } from 'd3-array'
 import { contourDensity, contours } from 'd3-contour'
 import { describe, expect, test } from 'vite-plus/test'
+import { max_abs_error } from '../numeric-helpers.ts'
 
-// mulberry32: 2D samples need a generator without the lattice structure of a short LCG
-const rng = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) >>> 0
-  let mixed = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-  mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)
-  return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296
-}
 const gaussian_cloud = (
   count: number,
   center: [number, number],
   sigma: number,
   seed: number,
 ) => {
-  const rand = rng(seed)
+  const rand = mulberry32(seed)
   const normal = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand())
   const xs = Array.from({ length: count }, () => center[0] + sigma * normal())
   const ys = Array.from({ length: count }, () => center[1] + sigma * normal())
@@ -63,16 +58,16 @@ describe(`density_grid`, () => {
         .cellSize(cell_size)
         .thresholds(thresholds)(xs.map((_, idx) => idx))
       const gen = contours().size([grid.n_cols, grid.n_rows])
+      const values = Array.from(grid.values)
       for (const [level_idx, threshold] of thresholds.entries()) {
         const ours = gen
-          .contour(Array.from(grid.values), threshold * cell_area)
+          .contour(values, threshold * cell_area)
           .coordinates.flat(3)
           .map((val) => val * grid.cell_size - grid.offset)
         const ref = reference[level_idx].coordinates.flat(3)
         expect(ours).toHaveLength(ref.length)
         expect(ours.length).toBeGreaterThan(0)
-        const max_abs = Math.max(...ours.map((val, idx) => Math.abs(val - ref[idx])))
-        expect(max_abs).toBeLessThan(2e-4)
+        expect(max_abs_error(ours, ref)).toBeLessThan(2e-4)
       }
     },
   )
@@ -105,10 +100,25 @@ describe(`density_grid`, () => {
     expect(noisy.values).toEqual(clean.values)
   })
 
-  test.each([-1, Number.NaN])(`rejects bandwidth %f`, (bandwidth) => {
-    expect(() => density_grid([1], [1], { width: 10, height: 10, bandwidth })).toThrow(
-      `invalid bandwidth`,
-    )
+  test.each([
+    ...[-1, NaN, Infinity].map((bandwidth) => ({ bandwidth })),
+    ...[0, -1, 0.5, NaN, Infinity].map((cell_size) => ({ cell_size })),
+  ])(`rejects %o before sizing either grid`, (invalid) => {
+    const opts = { width: 10, height: 10, ...invalid }
+    const error = `invalid ${Object.keys(invalid)[0]}`
+    expect(() => density_grid([1], [1], opts)).toThrow(error)
+    expect(() => level_densities([1], [1], [0.5], opts)).toThrow(error)
+  })
+
+  test(`the level grid budgets three-pixel cells as the two pixels used for drawing`, () => {
+    const values = [0, 5, 1200, 1200]
+    const levels = (cell_size: number) =>
+      level_densities(values, values, [0.5], { bandwidth: 3, cell_size })
+    // Both need four-pixel cells to fit this extent into 250k cells.
+    const expected = levels(4)
+    expect(expected?.[0]).toBeGreaterThan(0)
+    expect(levels(2)).toEqual(expected)
+    expect(levels(3)).toEqual(expected)
   })
 })
 
@@ -120,12 +130,10 @@ describe(`density_level_fractions`, () => {
     [[0.9, 0.5], [0.5, 0.9]],
     [[0.5, 0.25, 0.5], [0.25, 0.5]],
   ])(`levels %o -> %o`, (levels, expected) => {
-    const fractions = density_level_fractions(levels)
-    expect(fractions).toHaveLength(expected.length)
-    for (const [idx, frac] of fractions.entries()) expect(frac).toBeCloseTo(expected[idx], 15)
+    expect(density_level_fractions(levels)).toEqual(expected)
   })
 
-  test.each([0, -2, 2.5, [0], [1], [0.5, 1.2], [Number.NaN]])(
+  test.each([0, -2, 2.5, [0], [1], [0.5, 1.2], [NaN], Array<number>(1)])(
     `rejects levels %o`,
     (levels) => {
       expect(() => density_level_fractions(levels)).toThrow(RangeError)
@@ -228,12 +236,13 @@ describe(`density_contours`, () => {
     expect(both_in_view).toBeGreaterThan(5)
     // B at x = -170, beyond the grid's blur pad. Same samples, translated: equal up to the
     // 0.01 px path rounding
-    expect(Math.abs(ring_radius(-250) - both_in_view)).toBeLessThan(0.02)
+    const panned = ring_radius(-250)
+    expect(Math.abs(panned - both_in_view)).toBeLessThan(0.02)
     // so levels computed before a pan (as ScatterPlot reuses them) draw the same ring after it
     const unshifted = level_densities([...cluster_a.xs, ...cluster_b.xs], ys, [0.5], {
       bandwidth: 6,
     })
-    expect(ring_radius(-250, unshifted)).toBe(ring_radius(-250))
+    expect(ring_radius(-250, unshifted)).toBe(panned)
   })
 
   test(`level grid ignores far outliers`, () => {
@@ -318,11 +327,23 @@ test(`multipolygon_path closes every ring and rounds coordinates`, () => {
 })
 
 describe(`point_densities`, () => {
+  test.each([2 ** -1020, Number.MAX_VALUE])(
+    `keeps relative positions at scale %s`,
+    (scale) => {
+      const coords = [-1, 0, 0, 0, 1]
+      const scaled = coords.map((value) => value * scale)
+      const densities = point_densities(scaled, scaled)
+      expect(densities).toEqual(point_densities(coords, coords))
+      expect(densities.subarray(1, 4)).toEqual(Float64Array.of(1, 1, 1))
+      expect(Math.max(densities[0], densities[4])).toBeLessThan(0.5)
+    },
+  )
+
   // Exact isotropic Gaussian KDE in the same frame: each axis' 0.5-99.5th percentiles over
   // 255 px, points beyond it where they are
   const exact_relative_kde = (xs: number[], ys: number[], bandwidth: number) => {
     const norm = (vals: number[]) => {
-      const [lo, hi] = [0.005, 0.995].map((frac) => quantile_unordered([...vals], frac))
+      const [lo, hi] = [0.005, 0.995].map((frac) => quantile(vals, frac) ?? NaN)
       return vals.map((val) => ((val - lo) / (hi - lo)) * 255)
     }
     const [px_xs, px_ys] = [norm(xs), norm(ys)]
@@ -353,7 +374,8 @@ describe(`point_densities`, () => {
     ]
     const grid = point_densities(xs, ys, bandwidth)
     const exact = exact_relative_kde(xs, ys, bandwidth)
-    expect(Math.max(...exact.map((val, idx) => Math.abs(val - grid[idx])))).toBeLessThan(0.04)
+    expect(grid).toHaveLength(exact.length)
+    expect(max_abs_error(grid, exact)).toBeLessThan(0.04)
     expect(Math.max(...grid)).toBe(1)
   })
 
@@ -362,8 +384,8 @@ describe(`point_densities`, () => {
     const clean = point_densities(xs, ys)
     const with_outlier = point_densities([...xs, 1000], [...ys, 1000])
     // measured 0.012 (spanning the outlier squeezed the bulk into a few cells: up to 0.98)
-    const max_diff = Math.max(...clean.map((val, idx) => Math.abs(val - with_outlier[idx])))
-    expect(max_diff).toBeLessThan(0.03)
+    expect(with_outlier).toHaveLength(clean.length + 1)
+    expect(max_abs_error(clean, with_outlier.subarray(0, -1))).toBeLessThan(0.03)
   })
 
   // Clamping points past the core onto its edge piled the tails into a dense rim: measured

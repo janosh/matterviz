@@ -49,6 +49,9 @@ const zeros = [
 ]
 
 describe(`diagram_errors`, () => {
+  // A hole must be rejected even though Array.every skips it.
+  const missing_temp: [number, number] = [1, 500]
+  Reflect.deleteProperty(missing_temp, 1)
   // every phase reference is checked, so label/color lookups by id never miss
   test.each<[string, Partial<BinaryPhaseDiagram>, string]>([
     [`format`, { format: `x` as `binary-phase-diagram/2` }, `format is "x"`],
@@ -140,6 +143,11 @@ describe(`diagram_errors`, () => {
       `gibbs_energy has duplicate model_phase "LIQUID"`,
     ],
     [
+      `missing Gibbs value`,
+      gibbs([{ model_phase: `LIQUID`, values: [[0, 0], Array<number>(2)] }]),
+      `gibbs_energy.phases[0] values must be 2 x 2 numbers or nulls`,
+    ],
+    [
       `gibbs values shape`,
       gibbs([{ model_phase: `LIQUID`, values: [[0, 0]] }]),
       `gibbs_energy.phases[0] values must be 2 x 2 numbers or nulls`,
@@ -226,6 +234,13 @@ describe(`diagram_errors`, () => {
       `phases[3] needs string id, label and model_phase; phases[3] kind must be`,
     ],
     [
+      `missing coordinate`,
+      {
+        boundaries: [{ ...eutectic.boundaries[0], points: [[0, 500], missing_temp] }],
+      },
+      `boundaries[0] points must be [x, T] number pairs`,
+    ],
+    [
       `null points`,
       { boundaries: [{ kind: `solvus`, phases: [`A`, `B`], points: [null, null] as never }] },
       `boundaries[0] points must be [x, T] number pairs`,
@@ -259,6 +274,7 @@ describe(`diagram_errors`, () => {
       { invariants: [{ ...eutectic.invariants[0], temperature: null as unknown as number }] },
       `invariants[0] needs a finite temperature and compositions`,
     ],
+    [`missing region`, { regions: Array(1) }, `regions must hold objects`],
     [`non-object region`, { regions: [null] as never }, `regions must hold objects`],
     [
       `non-finite vertex`,

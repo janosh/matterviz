@@ -10,11 +10,16 @@ import {
   type TileBadge,
 } from '#lib/element/types.ts'
 
-// Set-backed O(1) element-symbol guard shared by all parsers
-const ELEM_SYMBOL_SET: ReadonlySet<string> = new Set(ELEM_SYMBOLS)
+// One lookup for symbol validation and atomic numbers (H = 1).
+const ATOMIC_NUMBER_BY_SYMBOL: ReadonlyMap<string, number> = new Map(
+  ELEM_SYMBOLS.map((symbol, idx) => [symbol, idx + 1]),
+)
+
+export const symbol_to_atomic_number = (symbol: string): number | undefined =>
+  ATOMIC_NUMBER_BY_SYMBOL.get(symbol)
 
 export const is_elem_symbol = (symbol: string): symbol is ElementSymbol =>
-  ELEM_SYMBOL_SET.has(symbol)
+  ATOMIC_NUMBER_BY_SYMBOL.has(symbol)
 
 export const coerce_elem_symbol = (symbol: string): ElementSymbol | undefined =>
   is_elem_symbol(symbol) ? symbol : undefined
@@ -26,13 +31,6 @@ export const species_symbol = (species: unknown): ElementSymbol | undefined => {
   const symbol = is_plain_object(species) ? species.element : species
   return typeof symbol === `string` && is_elem_symbol(symbol) ? symbol : undefined
 }
-
-// Symbol -> atomic number (H = 1); undefined for unknown symbols
-const ATOMIC_NUMBER_BY_SYMBOL: ReadonlyMap<string, number> = new Map(
-  ELEM_SYMBOLS.map((symbol, idx) => [symbol, idx + 1]),
-)
-export const symbol_to_atomic_number = (symbol: string): number | undefined =>
-  ATOMIC_NUMBER_BY_SYMBOL.get(symbol)
 
 // Atomic number -> symbol (1 = H); undefined for a non-integer or out-of-table number
 export const element_from_atomic_number = (atomic_number: number): ElementSymbol | undefined =>
@@ -51,6 +49,7 @@ export const SPLIT_LAYOUTS: Readonly<Record<number, readonly SplitLayout[]>> = {
   3: [`horizontal`, `vertical`],
   4: [`quadrant`, `triangular`],
 }
+export const MAX_SEGMENTS = Math.max(...Object.keys(SPLIT_LAYOUTS).map(Number))
 
 const rect = (x0: number, y0: number, x1: number, y1: number): Vec2[] => [
   [x0, y0],

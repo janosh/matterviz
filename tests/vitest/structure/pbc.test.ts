@@ -507,13 +507,13 @@ test(`get_pbc_image_sites preserves explicit periodic bond metadata`, () => {
 })
 
 // Default (polyhedra) completion: face copies plus the corners of polyhedra crossing a face.
-// Metals (Cs, Pd) and the quartz files get face copies only, NaCl its 30 octahedron corners.
+// CIF quartz gets 3 face copies and 12 tetrahedron corners, NaCl its 30 octahedron corners.
 // oxfmt-ignore
 test.each([
   { content: mp_1_struct, filename: `mp-1.json`, n_images: 7, description: `Two Cs atoms, one at (0,0,0), one at (0.5,0.5,0.5)` },
   { content: mp_2_struct, filename: `mp-2.json`, n_images: 10, description: `Four Pd atoms in FCC structure` },
   { content: nacl_poscar, filename: `NaCl-cubic.poscar`, n_images: 49, description: `8 atoms (4 Na + 4 Cl) in cubic structure` },
-  { content: quartz_cif, filename: `quartz-alpha.cif`, n_images: 3, description: `Si and O atoms with some near cell edges` },
+  { content: quartz_cif, filename: `quartz-alpha.cif`, n_images: 15, description: `SiO4 tetrahedra across cell edges` },
   { content: extended_xyz_quartz, filename: `quartz.extxyz`, n_images: 5, min_dist: 1e-4, tol: 1e-4, description: `Quartz structure from extended XYZ format` },
   // had 8 unbonded completion images (Ac/O copies within reach of an anchor but not bonded);
   // now only its one face atom is copied

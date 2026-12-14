@@ -135,7 +135,6 @@
   const shift_x = $derived(axis.tick_label?.shift?.x ?? 0)
   const shift_y = $derived(axis.tick_label?.shift?.y ?? 0)
   const stroke = $derived(axis.color || `var(--border-color, gray)`)
-  const text_fill = $derived(axis.color || `var(--text-color)`)
   const axis_y = $derived(side === `x` ? height - pad.b : pad.t) // baseline y for x/x2
   const axis_x = $derived(side === `y` ? pad.l : width - pad.r) // baseline x for y/y2
 
@@ -256,7 +255,7 @@
             y={label_y_offset}
             text-anchor={label.anchor}
             dominant-baseline={text_baseline}
-            fill={tick_color?.(tick) ?? text_fill}
+            fill={tick_color?.(tick) ?? axis.color}
             transform={label_transform}
             aria-label={tick_unit ? `${label.full_text} ${tick_unit}` : label.full_text}
             class={{ clickable: on_tick_click, active: tick === axis.active_tick }}

@@ -98,7 +98,7 @@ const mount_table_with_single_entry = (
 }
 
 describe(`ConvexHullStats`, () => {
-  test(`renders the Stats/Table toggle, chemical system, stability and energy stats`, () => {
+  test(`renders the chemical system, stability and energy stats`, () => {
     mount_stats({
       phase_stats: mock_stats({
         total: 150,
@@ -109,9 +109,6 @@ describe(`ConvexHullStats`, () => {
         hull_distance: { max: 0.456, avg: 0.089 },
       }),
     })
-    const buttons = document.querySelectorAll(`.view-toggle button`)
-    expect(Array.from(buttons, (btn) => btn.textContent?.trim())).toEqual([`Stats`, `Table`])
-    expect(buttons[0].classList.contains(`active`)).toBe(true)
     const text = normalize_text(document.body.textContent ?? ``)
     for (const snippet of [
       `Total entries in Li-Fe-P-O 150`,
@@ -230,29 +227,25 @@ describe(`ConvexHullStats`, () => {
       mount_stats({ stable_entries: stable, unstable_entries: unstable })
       expect(document.querySelector(`.info-row`)).toBeInstanceOf(HTMLElement)
       expect(document.querySelector(`.table-container`)).toBeInstanceOf(HTMLElement)
-      const [stats_btn, table_btn] = Array.from(
-        document.querySelectorAll<HTMLButtonElement>(`.view-toggle button`),
-      )
-      const panels = Array.from(document.querySelectorAll<HTMLElement>(`.view-panel`))
-      const panel_states = () =>
-        panels.map((panel) => [
-          panel.getAttribute(`aria-hidden`),
-          panel.hasAttribute(`inert`),
-          getComputedStyle(panel).visibility === `hidden`,
-        ])
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>(`.view-toggle button`)]
+      const panels = document.querySelectorAll(`.view-panel`)
+      expect(buttons.map((btn) => btn.textContent?.trim())).toEqual([`Stats`, `Table`])
+      expect(panels).toHaveLength(2)
       const expect_visible_panel = (active_idx: number) =>
-        expect(panel_states()).toEqual(
-          panels.map((_, panel_idx) =>
-            panel_idx === active_idx ? [`false`, false, false] : [`true`, true, true],
-          ),
-        )
+        panels.forEach((panel, idx) => {
+          const hidden = idx !== active_idx
+          expect(panel.isConnected).toBe(true)
+          expect(buttons[idx].getAttribute(`aria-pressed`)).toBe(String(!hidden))
+          expect(panel.getAttribute(`aria-hidden`)).toBe(String(hidden))
+          expect(panel.hasAttribute(`inert`)).toBe(hidden)
+          expect(getComputedStyle(panel).visibility === `hidden`).toBe(hidden)
+        })
       expect_visible_panel(0)
-      table_btn.click()
-      flushSync()
-      expect_visible_panel(1)
-      stats_btn.click()
-      flushSync()
-      expect_visible_panel(0)
+      for (const idx of [1, 0]) {
+        buttons[idx].click()
+        flushSync()
+        expect_visible_panel(idx)
+      }
     })
 
     test(`table lists every visible entry: numbered rows, subscripted formulas, bold stable ones`, () => {
@@ -617,8 +610,9 @@ describe(`ConvexHullStats`, () => {
   describe(`subsystem_coverage`, () => {
     // oxfmt-ignore
     test.each([
-      { desc: `binary entries count once per pair`, system: `Li-Fe-O`,
-        compositions: [{ Li: 1, Fe: 1 }, { Fe: 1, O: 1 }], chips: [`Fe-Li 1`, `Fe-O 1`, `Li-O 0`] },
+      { desc: `pairs ignore zero amounts and count both key orders`, system: `Li-Fe-O`,
+        compositions: [{ Li: 1, Fe: 1 }, { Fe: 1, O: 1 }, { O: 0, Fe: 1, Li: 1 }],
+        chips: [`Fe-Li 2`, `Fe-O 1`, `Li-O 0`] },
       { desc: `a ternary entry increments all 3 pairs`, system: `Li-Fe-O`,
         compositions: [{ Li: 1, Fe: 1, O: 2 }], chips: [`Fe-Li 1`, `Fe-O 1`, `Li-O 1`] },
       { desc: `quaternary system has 6 pairs`, system: `Li-Fe-P-O`,

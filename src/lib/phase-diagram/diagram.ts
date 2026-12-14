@@ -4,9 +4,9 @@
 import { format_num } from 'svelte-widgets/format'
 import { hsl } from 'd3-color'
 import { humanize } from '#lib/labels.ts'
-import { is_finite_number } from '#lib/utils.ts'
+import { first_duplicate, is_finite_number } from '#lib/utils.ts'
 import { hash_string } from 'svelte-widgets/utils'
-import type { Vec2 } from '#lib/math.ts'
+import { is_finite_vec2, type Vec2 } from '#lib/math.ts'
 import {
   BINARY_DIAGRAM_FORMAT,
   type BinaryPhaseDiagram,
@@ -84,15 +84,22 @@ const INVARIANT_LABELS: Readonly<Record<InvariantKind, string>> = {
 
 const PHASE_KINDS: readonly string[] = [`liquid`, `solid`, `gas`]
 const PROVENANCE_KINDS: readonly string[] = [`assessment`, `model`, `sketch`]
-const is_point = (point: unknown): boolean =>
-  Array.isArray(point) && point.length === 2 && point.every(is_finite_number)
+// Array.every skips holes. A missing coordinate or grid value is malformed input.
+function every_entry<Item>(
+  list: readonly Item[],
+  valid: (item: Item, idx: number) => boolean,
+) {
+  for (let idx = 0; idx < list.length; idx++) if (!valid(list[idx], idx)) return false
+  return true
+}
+
 const length = (list: unknown): number => (Array.isArray(list) ? list.length : 0)
 const in_unit = (val: unknown): boolean => is_finite_number(val) && val >= 0 && val <= 1
 const non_negative = (val: unknown): boolean => is_finite_number(val) && val >= 0
-const increasing = (list: unknown): boolean =>
+const increasing = (list: unknown): list is number[] =>
   Array.isArray(list) &&
   list.length >= 2 &&
-  list.every((val, idx) => is_finite_number(val) && (!idx || list[idx - 1] < val))
+  every_entry(list, (val, idx) => is_finite_number(val) && (!idx || list[idx - 1] < val))
 // region and boundary x may stray past [0, 1] by float noise, not by more
 const X_TOL = 1e-9
 const in_x_range = ([x_val]: Vec2): boolean => x_val >= -X_TOL && x_val <= 1 + X_TOL
@@ -116,18 +123,18 @@ export function diagram_errors(value: unknown): string[] {
   if (
     !Array.isArray(components) ||
     components.length !== 2 ||
-    !components.every((comp) => typeof comp === `string`) ||
+    !every_entry(components, (comp) => typeof comp === `string`) ||
     components[0] === components[1]
   ) {
     errors.push(`components must be two distinct strings, got ${JSON.stringify(components)}`)
   }
-  if (typeof pressure_gpa !== `number` || !Number.isFinite(pressure_gpa)) {
+  if (!is_finite_number(pressure_gpa)) {
     errors.push(
       `pressure_gpa must be a finite number (GPa), got ${JSON.stringify(pressure_gpa)}`,
     )
   }
   if (
-    !is_point(temperature_range) ||
+    !is_finite_vec2(temperature_range) ||
     !(0 <= temperature_range[0] && temperature_range[0] < temperature_range[1])
   ) {
     errors.push(
@@ -150,7 +157,7 @@ export function diagram_errors(value: unknown): string[] {
   for (const key of lists) {
     const list: unknown = data[key]
     if (!Array.isArray(list)) errors.push(`${key} must be an array`)
-    else if (list.some((item) => typeof item !== `object` || item === null)) {
+    else if (!every_entry(list, (item) => typeof item === `object` && item !== null)) {
       errors.push(`${key} must hold objects`)
     }
   }
@@ -165,27 +172,28 @@ export function diagram_errors(value: unknown): string[] {
     }
   })
   const ids = phases.map(({ id }) => id)
-  const repeat = ids.find((id, idx) => ids.indexOf(id) !== idx)
+  const repeat = first_duplicate(ids)
   if (repeat !== undefined) errors.push(`duplicate phase id "${repeat}"`)
   const known = new Set<unknown>(ids)
   const check_ids = (where: string, refs: unknown) => {
     if (!Array.isArray(refs)) errors.push(`${where} phases must be an array of ids`)
-    else if (refs.some((ref) => !known.has(ref))) {
-      const unknown = refs.filter((ref) => !known.has(ref))
+    else if (!every_entry(refs, (ref) => known.has(ref))) {
+      const unknown = [...refs].filter((ref) => !known.has(ref))
       errors.push(`${where} references unknown phase ${unknown.join(`, `)}`)
     }
   }
   const check_points = (where: string, points: unknown, min: number, noun: string) => {
-    if (length(points) < min) errors.push(`${where} has ${length(points)} ${noun}`)
-    else if (!(points as unknown[]).every(is_point)) {
+    if (!Array.isArray(points) || points.length < min) {
+      errors.push(`${where} has ${length(points)} ${noun}`)
+    } else if (!every_entry(points, is_finite_vec2)) {
       errors.push(`${where} ${noun} must be [x, T] number pairs`)
-    } else if (!(points as Vec2[]).every(in_x_range)) {
+    } else if (!points.every(in_x_range)) {
       errors.push(`${where} ${noun} need x in [0, 1]`)
     }
   }
   // marked points sit at a finite T and a mole fraction in [0, 1]
   const check_position = (where: string, temperature: unknown, compositions: unknown[]) => {
-    if (!is_finite_number(temperature) || !compositions.every(in_unit)) {
+    if (!is_finite_number(temperature) || !every_entry(compositions, in_unit)) {
       errors.push(`${where} needs a finite temperature and compositions in [0, 1]`)
     }
   }
@@ -213,7 +221,7 @@ export function diagram_errors(value: unknown): string[] {
     }
     check_points(where, points, 2, `points`)
     const sigma_shaped = Array.isArray(sigma_T) && length(sigma_T) === length(points)
-    if (sigma_T !== undefined && !(sigma_shaped && sigma_T.every(non_negative))) {
+    if (sigma_T !== undefined && !(sigma_shaped && every_entry(sigma_T, non_negative))) {
       errors.push(`${where} sigma_T needs one non-negative number per point`)
     }
   })
@@ -235,11 +243,12 @@ export function diagram_errors(value: unknown): string[] {
       if (!Object.hasOwn(INVARIANT_LABELS, kind))
         errors.push(`${where} has unknown kind "${kind}"`)
       const sides = typeof reaction === `string` ? reaction_sides(reaction) : []
-      if (sides.length !== 2 || sides.flat().some((token) => !token)) {
+      const tokens = sides.flat()
+      if (sides.length !== 2 || tokens.some((token) => !token)) {
         errors.push(
           `${where} reaction must read "A [+ B] -> C [+ D]", got ${JSON.stringify(reaction)}`,
         )
-      } else check_ids(`${where} reaction`, sides.flat())
+      } else check_ids(`${where} reaction`, tokens)
       check_ids(where, refs)
       if (length(refs) !== 3 || length(compositions) !== 3) {
         errors.push(
@@ -286,12 +295,11 @@ export function diagram_errors(value: unknown): string[] {
 function gibbs_errors(grid: unknown, model_phases: Set<unknown>): string[] {
   const where = `gibbs_energy`
   if (typeof grid !== `object` || grid === null) return [`${where} must be an object`]
-  const { temperatures, compositions, phases } = grid as Record<string, unknown>
-  if (!increasing(temperatures) || !increasing(compositions)) {
+  const { temperatures, compositions: comps, phases } = grid as Record<string, unknown>
+  if (!increasing(temperatures) || !increasing(comps)) {
     return [`${where} temperatures and compositions must be increasing number arrays`]
   }
   // ΔG_mix subtracts the line joining the hull's ends, so the grid spans both pure components
-  const comps = compositions as number[]
   if (comps[0] !== 0 || comps.at(-1) !== 1) {
     return [`${where} compositions must run from 0 to 1, got ${comps[0]} to ${comps.at(-1)}`]
   }
@@ -299,22 +307,25 @@ function gibbs_errors(grid: unknown, model_phases: Set<unknown>): string[] {
   const names = phases.map(
     (phase: unknown) => (phase as { model_phase?: unknown })?.model_phase,
   )
-  const repeat = names.find((name, idx) => names.indexOf(name) !== idx)
+  const repeat = first_duplicate(names)
   if (repeat !== undefined) {
     return [`${where} has duplicate model_phase ${JSON.stringify(repeat)}`]
   }
-  const [n_temps, n_comps] = [length(temperatures), length(compositions)]
-  return phases.flatMap((phase: unknown, idx) => {
+  const [n_temps, n_comps] = [temperatures.length, comps.length]
+  return [...phases].flatMap((phase: unknown, idx) => {
     const { model_phase, values } = (phase ?? {}) as Record<string, unknown>
     if (!model_phases.has(model_phase)) {
       return [`${where}.phases[${idx}] references unknown model phase ${model_phase}`]
     }
     const shaped =
-      length(values) === n_temps &&
-      (values as unknown[]).every(
+      Array.isArray(values) &&
+      values.length === n_temps &&
+      every_entry(
+        values,
         (row) =>
-          length(row) === n_comps &&
-          (row as unknown[]).every((val) => val === null || is_finite_number(val)),
+          Array.isArray(row) &&
+          row.length === n_comps &&
+          every_entry(row, (val) => val === null || is_finite_number(val)),
       )
     return shaped
       ? []

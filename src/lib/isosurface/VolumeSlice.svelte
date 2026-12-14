@@ -211,6 +211,12 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
   }
   canvas {
     display: block;
@@ -224,6 +230,8 @@
   }
   .volume-slice :global(.slice-colorbar) {
     position: absolute;
+    /* placed itself: the wrapper carrying its custom properties has no box */
+    grid-area: 1 / 1 / 2 / 2;
     z-index: 1;
     pointer-events: none;
     color: var(--volume-slice-colorbar-color, currentColor);

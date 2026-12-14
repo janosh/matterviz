@@ -427,6 +427,12 @@
     width: 100%;
     height: 100%;
     min-height: 200px;
+    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
   }
   canvas {
     display: block;

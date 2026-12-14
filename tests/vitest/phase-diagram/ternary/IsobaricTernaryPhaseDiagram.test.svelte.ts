@@ -31,6 +31,7 @@ import {
   expect_shortcuts_in_pane,
   expect_tooltip_paint,
   fire,
+  flush_layout,
   mock_canvas_context,
   set_input,
 } from '../../setup.ts'
@@ -651,6 +652,8 @@ describe(`PhaseStabilityMap`, () => {
       canvas.getAttribute(`aria-valuenow`),
       canvas.getAttribute(`aria-valuemin`),
     ]).toEqual([`500`, `300`])
+    expect(canvas.height).toBe(0) // before the first measurement, allocate no row pixels
+    flush_layout()
     expect(canvas.style.height).toBe(`${4 + n_rows * 10 + 22}px`) // top pad + rows + axis
   })
 

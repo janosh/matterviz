@@ -84,7 +84,7 @@ test.each([
   // a repeat overwrote the first entry and moved its offset: this read columns 4-6 as the
   // coordinates, and no count anywhere in the spec is wrong enough to notice
   [`pos declared twice`, `species:S:1:pos:R:3:pos:R:3`],
-  [`another field declared twice`, `species:S:1:pos:R:3:forces:R:3:forces:R:3`],
+  [`forces declared twice across cases`, `species:S:1:pos:R:3:forces:R:3:Forces:R:3`],
 ])(`rejects %s instead of guessing`, (name, properties) => {
   // long enough for every layout under test, so a case fails on its spec rather than on a
   // short line: the duplicate-`pos` layout alone reads out to column 6

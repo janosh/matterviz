@@ -449,25 +449,36 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       y_axis: measure(`y`),
       y2_axis: measure(`y2`),
     }
+    const axes_pad = (padding: Sides, default_padding: Required<Sides>): Required<Sides> =>
+      width && height
+        ? compute_auto_padding({
+            padding,
+            default_padding,
+            width,
+            height,
+            controls_row: opts.controls_row(),
+            ...measured_axes,
+          })
+        : filter_padding(padding, default_padding)
+    // The title stacks on the axes' own top need, and an explicit top padding is a floor under
+    // both (as it is under an outside legend). Added to the explicit padding instead, a host
+    // that shares its panels' padding (resolved_padding fed back as padding) counted the title
+    // again each round, and a titled panel's plot sat lower than the untitled one beside it
     const auto_pad = (
       padding: Sides,
       default_padding: Required<Sides> = DEFAULT_PLOT_PADDING,
-    ): Required<Sides> =>
-      pad_for_plot_title(
-        width && height
-          ? compute_auto_padding({
-              padding,
-              default_padding,
-              width,
-              height,
-              controls_row: opts.controls_row(),
-              ...measured_axes,
-            })
-          : filter_padding(padding, default_padding),
+    ): Required<Sides> => {
+      const pad = axes_pad(padding, default_padding)
+      if (!title_config) return pad
+      const own_top = { ...default_padding, t: DEFAULT_PLOT_PADDING.t }
+      const titled = pad_for_plot_title(
+        axes_pad({ ...padding, t: undefined }, own_top),
         title_config,
         width,
         height,
       )
+      return { ...pad, t: Math.max(pad.t, titled.t) }
+    }
     const explicit_pad = opts.padding()
     const new_pad = auto_pad(explicit_pad)
     if (!sides_equal(base_pad, new_pad)) base_pad = new_pad

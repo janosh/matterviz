@@ -177,7 +177,7 @@ export async function render_video_frames(
     { set_pan_offset },
     { render_scene },
   ] = await Promise.all([
-    import('three/webgpu'),
+    import('./three-classes.ts'),
     import('./camera-flight.ts'),
     import('./pan.ts'),
     import('./lighting.ts'),

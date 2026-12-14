@@ -6,6 +6,7 @@
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import Tabs from 'svelte-widgets/Tabs.svelte'
   import { untrack } from 'svelte'
+  import { partition_point } from '#lib/math.ts'
   import { display_idx } from '#lib/labels.ts'
   import { get_electro_neg_formula } from '#lib/composition/index.ts'
   import FormulaText from '#lib/composition/FormulaText.svelte'
@@ -70,7 +71,7 @@
       entries.length === total_frames &&
       entries.every(({ frame_number }, frame_idx) => frame_number === frame_idx)
     return {
-      kind: covers_all ? (`full` as const) : (`sampled` as const),
+      covers_all,
       entries,
       complete: properties_complete ?? run?.properties.complete ?? true,
     }
@@ -130,7 +131,7 @@
 
   // Never present a sample as the full run: say how many rows stand for how many frames.
   let frame_notice = $derived.by(() => {
-    if (frame_source.kind === `full`) return null
+    if (frame_source.covers_all) return null
     const shown = format_num(frame_source.entries.length, `,d`)
     const total = format_num(total_frames, `,d`)
     return frame_source.complete
@@ -176,40 +177,48 @@
     return { source_indices, total_atoms }
   })
 
+  // Run snapshots are sorted. Standalone rows may arrive in display order.
+  const sampled_rows = $derived.by(() => {
+    const { entries } = frame_source
+    return entries === run?.properties.rows
+      ? entries
+      : entries.toSorted((left, right) => left.frame_number - right.frame_number)
+  })
+
   // The displayed frame's scalars as attribute/value rows, updating while the trajectory plays:
   // what the file recorded for this frame, then what its structure implies. A recorded value
   // wins over a derived one of the same name.
   let global_rows = $derived.by(() => {
-    const { kind, entries } = frame_source
-    const entry =
-      kind === `full`
-        ? entries[shown_step_idx]
-        : entries.find(({ frame_number }) => frame_number === shown_step_idx)
-    const recorded =
-      entry?.properties ??
-      Object.fromEntries(
-        Object.entries(active_frame?.metadata ?? {}).filter(
-          (pair): pair is [string, number] =>
-            typeof pair[1] === `number` && !BOOKKEEPING_METADATA_KEYS.has(pair[0]),
-        ),
-      )
-    const rows: RowData[] = []
+    const candidate = frame_source.covers_all
+      ? frame_source.entries[shown_step_idx]
+      : sampled_rows[partition_point(sampled_rows, (row) => row.frame_number < shown_step_idx)]
+    const entry = candidate?.frame_number === shown_step_idx ? candidate : undefined
+    const recorded = entry?.properties ?? active_frame?.metadata ?? {}
+    const rows = new Map<string, RowData>()
     // Label and unit from the config that labels the plot axes, else the given ones
     const add = (key: string, value: CellVal | undefined, label = key, unit = ``) => {
-      if (value === undefined || rows.some((row) => row.key === key)) return
+      if (value === undefined || rows.has(key)) return
       const config = property_config(key)
-      rows.push({ key, attribute: config?.label ?? label, value, unit: config?.unit ?? unit })
+      rows.set(key, {
+        key,
+        attribute: config?.label ?? label,
+        value,
+        unit: config?.unit ?? unit,
+      })
     }
     add(`frame`, display_idx(shown_step_idx), `Frame`)
     add(`step`, active_frame?.step ?? entry?.step, `Step`)
-    for (const [key, value] of Object.entries(recorded)) if (key !== `Step`) add(key, value)
+    for (const [key, value] of Object.entries(recorded)) {
+      if (key === `Step` || typeof value !== `number`) continue
+      if (entry || !BOOKKEEPING_METADATA_KEYS.has(key)) add(key, value)
+    }
     const structure = active_frame?.structure
-    if (!structure) return rows
+    if (!structure) return [...rows.values()]
     // Counts and per-atom values describe the whole frame. Formula, density and a derived
     // Fmax would describe only a render sample's atoms, so a sample leaves them out.
     const n_atoms = sample?.total_atoms ?? n_sites
     add(`n_atoms`, n_atoms, `Atoms`)
-    if (!sample)
+    if (!sample && !rows.has(`formula`))
       add(
         `formula`,
         get_electro_neg_formula(get_element_counts(structure), { plain_text: true }),
@@ -224,14 +233,15 @@
         `Volume per atom`,
         `Å³/atom`,
       )
-      if (!sample) add(`density`, get_density(structure))
+      if (!sample && !rows.has(`density`)) add(`density`, get_density(structure))
       for (const [key, value] of Object.entries({ a, b, c, alpha, beta, gamma }))
         add(key, value)
     }
     if (typeof recorded.energy === `number` && n_atoms)
       add(`energy_per_atom`, recorded.energy / n_atoms)
-    if (!sample) add(`force_max`, site_force_stats(structure)?.force_max)
-    return rows
+    if (!sample && !rows.has(`force_max`))
+      add(`force_max`, site_force_stats(structure)?.force_max)
+    return [...rows.values()]
   })
   const global_columns: Column[] = [
     { id: `attribute`, label: `Attribute`, color_scale: null, pin: `left` },

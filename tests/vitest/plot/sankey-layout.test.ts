@@ -8,15 +8,11 @@ import {
 import { sankey as d3_sankey, sankeyJustify } from 'd3-sankey'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
-// Simple two-column graph: A->C (1), B->C (2). C value = 1 + 2 = 3.
-const tri: SankeyData = {
-  nodes: [{ label: `A` }, { label: `B` }, { label: `C` }],
-  links: [
-    { source: 0, target: 2, value: 1 },
-    { source: 1, target: 2, value: 2 },
-  ],
-}
-
+const graph = (labels: string[], ...links: Vec3[]): SankeyData => ({
+  nodes: labels.map((label) => ({ label })),
+  links: links.map(([source, target, value]) => ({ source, target, value })),
+})
+const tri = graph([`A`, `B`, `C`], [0, 2, 1], [1, 2, 2])
 const dims = { width: 400, height: 300, node_width: 20, node_padding: 10 }
 
 describe(`compute_sankey_layout`, () => {
@@ -28,18 +24,17 @@ describe(`compute_sankey_layout`, () => {
       [0, 2, 2 / 3],
       [1, 3, 1], // node.value = max(sum incoming, sum outgoing)
     ])
-    // a third column adds no entering flow: fractions stay relative to A + B
-    const chain = {
-      nodes: [...tri.nodes, { label: `D` }],
-      links: [...tri.links, { source: 2, target: 3, value: 1.5 }],
-    }
+    // A third column adds no entering flow.
+    const chain = graph([`A`, `B`, `C`, `D`], [0, 2, 1], [1, 2, 2], [2, 3, 1.5])
     const fractions = compute_sankey_layout(chain, dims).nodes.map((node) => node.fraction)
     expect(fractions).toEqual([1 / 3, 2 / 3, 1, 0.5])
+    // B's surplus of 20 adds to A's 10.
+    const mid_source = sankey_from_links([0, 1], [1, 2], [10, 30])
+    const shares = compute_sankey_layout(mid_source, dims).nodes.map((node) => node.fraction)
+    expect(shares).toEqual([1 / 3, 1, 1])
   })
 
   test(`node boxes and link ribbons match a raw d3-sankey layout to 1e-9`, () => {
-    // A and B stack in column 0 (400px wide, 20px nodes), C fills column 1. With
-    // padding 10 the busiest column (A + B) spans the full 300px height.
     const { nodes, links } = compute_sankey_layout(tri, dims)
     const reference = d3_sankey<{ idx: number }, object>()
       .nodeId((node) => node.idx)
@@ -66,32 +61,26 @@ describe(`compute_sankey_layout`, () => {
       expect(link.y0).toBeCloseTo(ref.y0 ?? Number.NaN, 9)
       expect(link.y1).toBeCloseTo(ref.y1 ?? Number.NaN, 9)
     })
-    // hand-checked geometry: columns at x = 0 and 380; A (1/3 of the 290px left after
-    // one padding gap) sits on top of B, which ends at the bottom edge
+    // One 10px gap leaves A and B 290px in a 1:2 split.
     const [value_a, pad_bottom, value_c] = nodes
     expect([value_a.x0, value_a.x1, value_c.x0, value_c.x1]).toEqual([0, 20, 380, 400])
     expect([value_a.y0, value_a.y1, pad_bottom.y0, pad_bottom.y1]).toEqual(
       [0, 290 / 3, 290 / 3 + 10, 300].map((val) => expect.closeTo(val, 9)),
     )
-    // ribbons run from the source's right edge to the target's left edge with the
-    // bezier control points halfway between the columns
     expect(links[0].mid.x).toBe(200)
     expect(links[0].path).toMatch(
       /^M20,(?<y0>[\d.]+)C200,\k<y0> 200,(?<y1>[\d.]+) 380,\k<y1>$/,
     )
   })
 
-  test(`horizontal places source left of target; vertical places it above`, () => {
-    const horiz = compute_sankey_layout(tri, { ...dims, orientation: `horizontal` })
-    expect(horiz.nodes[0].x0).toBeLessThan(horiz.nodes[2].x0)
-    // same depth (col 0) -> same x band
-    expect(horiz.nodes[0].x0).toBeCloseTo(horiz.nodes[1].x0, 6)
-
-    const vert = compute_sankey_layout(tri, { ...dims, orientation: `vertical` })
-    expect(vert.nodes[0].y0).toBeLessThan(vert.nodes[2].y0)
-    expect(vert.nodes[0].y0).toBeCloseTo(vert.nodes[1].y0, 6)
-    // vertical nodes still contained within screen-space extent
-    for (const node of vert.nodes) {
+  test.each([
+    [`horizontal`, `x0`],
+    [`vertical`, `y0`],
+  ] as const)(`%s keeps sources aligned before the target`, (orientation, axis) => {
+    const { nodes } = compute_sankey_layout(tri, { ...dims, orientation })
+    expect(nodes[0][axis]).toBeLessThan(nodes[2][axis])
+    expect(nodes[0][axis]).toBeCloseTo(nodes[1][axis], 6)
+    for (const node of nodes) {
       expect(node.x1).toBeLessThanOrEqual(dims.width + 1e-6)
       expect(node.y1).toBeLessThanOrEqual(dims.height + 1e-6)
     }
@@ -113,47 +102,33 @@ describe(`compute_sankey_layout`, () => {
     expect(layout.nodes[1].value).toBe(5)
   })
 
-  // oxfmt-ignore
   test.each([
-    [{ nodes: [], links: [] }, { width: 0, height: 0 }],
-    [tri, { width: 0, height: 0 }], // valid data but zero size -> empty
-    // all-zero link values would divide by zero in d3-sankey (NaN ribbon paths)
     [
-      {
-        nodes: [{ label: `A` }, { label: `B` }],
-        links: [{ source: 0, target: 1, value: 0 }],
-      },
-      dims,
+      { nodes: [], links: [] },
+      { width: 0, height: 0 },
     ],
+    [tri, { width: 0, height: 0 }],
+    [graph([`A`, `B`], [0, 1, 0]), dims],
   ])(`returns empty layout for degenerate input %#`, (data, size) => {
     expect(compute_sankey_layout(data, size).nodes).toEqual([])
   })
 
-  // zero stays legal: it is the documented all-zero-collapses-to-empty case, not bad input
   test.each<[string, Vec3, Vec3]>([
     [`separate source`, [0, 2, 1], [1, 2, 0]],
     [`shared source`, [0, 1, 10], [0, 2, 0]],
   ])(
     `a zero-value link (%s) among positive links keeps the layout finite`,
     (_desc, ...rows) => {
-      const data: SankeyData = {
-        nodes: [{ label: `A` }, { label: `B` }, { label: `C` }],
-        links: rows.map(([source, target, value]) => ({ source, target, value })),
-      }
+      const data = graph([`A`, `B`, `C`], ...rows)
       const { nodes, links } = compute_sankey_layout(data, dims)
       expect(nodes).toHaveLength(3)
-      expect(nodes.every((node) => Number.isFinite(node.y0) && Number.isFinite(node.y1))).toBe(
-        true,
-      )
+      expect(links).toHaveLength(2)
+      for (const node of nodes) expect([node.y0, node.y1].every(Number.isFinite)).toBe(true)
       for (const link of links) expect(link.path).not.toContain(`NaN`)
     },
   )
 
-  // The all-zero guard above covers the whole graph being empty, but one bad row in an
-  // otherwise valid graph reached d3 unchecked: a non-finite value poisoned every coordinate
-  // in the layout (`d="M24,NaN..."`), and a negative one produced an invalid negative
-  // stroke-width and silently subtracted from its source node's total, so that node's box
-  // understated its own outflow. Every sibling chart already screens its inputs.
+  // A single bad row can poison every coordinate or subtract from its source total.
   test.each([
     [`NaN`, NaN],
     [`undefined`, undefined],
@@ -178,16 +153,8 @@ describe(`compute_sankey_layout`, () => {
   })
 
   test(`drops link-less nodes so extra labels don't pile up below the plot`, () => {
-    // orphan nodes (extra labels with no links) used to get value 0 / zero height yet
-    // still stack with node_padding each, overflowing past the plot bottom edge
-    const data: SankeyData = {
-      nodes: [
-        { label: `A` },
-        { label: `B` },
-        ...Array.from({ length: 20 }, (_, idx) => ({ label: `orphan-${idx}` })),
-      ],
-      links: [{ source: 0, target: 1, value: 5 }],
-    }
+    const orphans = Array.from({ length: 20 }, (_, idx) => `orphan-${idx}`)
+    const data = graph([`A`, `B`, ...orphans], [0, 1, 5])
     const { nodes } = compute_sankey_layout(data, dims)
     expect(nodes.map((node) => node.label)).toEqual([`A`, `B`])
     for (const node of nodes) {
@@ -197,12 +164,7 @@ describe(`compute_sankey_layout`, () => {
   })
 
   test(`keeps node_idx stable when a link-less node sits between linked nodes`, () => {
-    // dropping the middle orphan must not shift indices: colors/metadata in the
-    // component are keyed by the original node_idx, and links resolve by it too
-    const data: SankeyData = {
-      nodes: [{ label: `A` }, { label: `gap` }, { label: `B` }],
-      links: [{ source: 0, target: 2, value: 3 }], // skips node 1
-    }
+    const data = graph([`A`, `gap`, `B`], [0, 2, 3])
     const { nodes, links } = compute_sankey_layout(data, dims)
     expect(nodes.map((node) => node.node_idx)).toEqual([0, 2])
     expect(links[0].source.node_idx).toBe(0)
@@ -223,10 +185,7 @@ describe(`compute_sankey_layout`, () => {
   })
 
   test(`throws on unknown node reference`, () => {
-    const data: SankeyData = {
-      nodes: [{ label: `A` }],
-      links: [{ source: 0, target: 9, value: 1 }],
-    }
+    const data = graph([`A`], [0, 9, 1])
     expect(() => compute_sankey_layout(data, dims)).toThrow(/unknown node/)
   })
 
@@ -247,44 +206,37 @@ describe(`compute_sankey_layout`, () => {
   })
 
   test(`does not mutate the input data`, () => {
-    const data: SankeyData = {
-      nodes: [{ label: `A` }, { label: `B` }],
-      links: [{ source: 0, target: 1, value: 3 }],
-    }
+    const data = graph([`A`, `B`], [0, 1, 3])
+    const original = structuredClone(data)
     compute_sankey_layout(data, dims)
-    // link.source stays the original index, not replaced by a node object
-    expect(data.links[0].source).toBe(0)
+    expect(data).toEqual(original)
     expect(data.nodes[0]).not.toHaveProperty(`x0`)
   })
 })
 
 describe(`sankey_from_links`, () => {
-  test(`builds nodes + links from flat arrays, inferring node count without labels`, () => {
-    const data = sankey_from_links([0, 1], [2, 2], [10, 20], [`A`, `B`, `C`])
-    expect(data.nodes.map((node) => node.label)).toEqual([`A`, `B`, `C`])
+  test.each([
+    [[`A`, `B`, `C`], `C`],
+    [[`A`, `B`], `2`],
+  ] as const)(`builds all indexed nodes given labels %j`, (labels, last) => {
+    const data = sankey_from_links([0, 1], [2, 2], [10, 20], [...labels])
+    expect(data.nodes.map((node) => node.label)).toEqual([`A`, `B`, last])
     expect(data.links).toEqual([
       { source: 0, target: 2, value: 10 },
       { source: 1, target: 2, value: 20 },
     ])
-    expect(sankey_from_links([0, 1, 2], [3, 3, 3], [1, 1, 1]).nodes).toHaveLength(4)
-    // surplus labels pad the nodes (the layout drops these link-less ones)
-    expect(
-      sankey_from_links([0], [1], [5], [`A`, `B`, `extra1`, `extra2`]).nodes,
-    ).toHaveLength(4)
-  })
-
-  test(`covers all indexed nodes when labels are too short`, () => {
-    // labels only cover indices 0..1 but links reference index 2
-    const data = sankey_from_links([0, 1], [2, 2], [10, 20], [`A`, `B`])
-    expect(data.nodes).toHaveLength(3)
-    expect(data.nodes.map((node) => node.label)).toEqual([`A`, `B`, `2`])
-    // the layout resolves the highest-indexed link: node 2 collects both inflows
     const { nodes } = compute_sankey_layout(data, dims)
     expect(nodes.map((node) => [node.label, node.value])).toEqual([
       [`A`, 10],
       [`B`, 20],
-      [`2`, 30],
+      [last, 30],
     ])
+  })
+
+  test(`infers missing labels and keeps surplus labels`, () => {
+    expect(sankey_from_links([0, 1, 2], [3, 3, 3], [1, 1, 1]).nodes).toHaveLength(4)
+    const extra = sankey_from_links([0], [1], [5], [`A`, `B`, `extra1`, `extra2`])
+    expect(extra.nodes.map((node) => node.label)).toEqual([`A`, `B`, `extra1`, `extra2`])
   })
 
   test.each([

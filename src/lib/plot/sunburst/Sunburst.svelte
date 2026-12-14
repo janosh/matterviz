@@ -538,7 +538,6 @@
     width: var(--sunburst-svg-width, 100%);
     height: var(--sunburst-svg-height, 100%);
     overflow: var(--sunburst-svg-overflow, visible);
-    fill: var(--text-color);
     font-size: var(--sunburst-font-size, 11px);
   }
   .arcs path,
@@ -597,7 +596,6 @@
     user-select: none;
   }
   .center-label {
-    fill: var(--text-color);
     text-anchor: middle;
     font-weight: bold;
     -webkit-user-select: text;

@@ -11,7 +11,7 @@
 <div {...rest}>
   <h3>Error</h3>
   <p>{error_msg}</p>
-  <button onclick={on_dismiss}>Dismiss</button>
+  <button type="button" onclick={on_dismiss}>Dismiss</button>
 </div>
 
 <style>
@@ -21,9 +21,9 @@
     place-content: center;
     place-items: center;
     text-align: center;
-    color: var(--error-color);
+    color: var(--error-color, light-dark(#b91c1c, #f87171));
     border-radius: var(--border-radius, 3pt);
-    border: var(--error-border);
+    border: var(--error-border, 1px solid currentColor);
     box-sizing: border-box;
   }
   div p {
@@ -35,7 +35,7 @@
   }
   div button {
     margin-top: 1rem;
-    background: var(--error-btn-bg);
+    background: var(--error-btn-bg, light-dark(#dc2626, #7f1d1d));
     color: white;
     border: none;
     border-radius: 4px;
@@ -44,6 +44,6 @@
     transition: background-color 0.2s;
   }
   div button:hover {
-    background: var(--error-btn-bg-hover);
+    background: var(--error-btn-bg-hover, light-dark(#b91c1c, #991b1b));
   }
 </style>

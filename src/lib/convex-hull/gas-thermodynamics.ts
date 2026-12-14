@@ -3,6 +3,7 @@
 import { is_finite_number } from '#lib/utils.ts'
 import { format_num } from 'svelte-widgets/format'
 import { count_atoms_in_composition } from '#lib/composition/reduce.ts'
+import { present_elements, unary_element } from './entry-stability.ts'
 import {
   entry_has_temp_data,
   find_lowest_energy_unary_refs,
@@ -169,16 +170,6 @@ export const relevant_gases = (
   )
 }
 
-// Elements with a positive amount in any entry
-const present_elements = (entries: readonly PhaseData[]): Set<string> =>
-  new Set(
-    entries.flatMap(({ composition }) =>
-      Object.entries(composition).flatMap(([element, amount]) =>
-        amount > 0 ? [element] : [],
-      ),
-    ),
-  )
-
 // Enabled gases that act on these entries: all their elements are present
 export const analyze_gas_data = (
   entries: readonly PhaseData[],
@@ -289,12 +280,7 @@ export function apply_gas_corrections(
   const provider = config.provider ?? get_default_gas_provider()
 
   // Per-atom energy shift of each entry: only unaries of elemental-gas elements move
-  const unary_elements = entries.map((entry) => {
-    const present = Object.keys(entry.composition).filter(
-      (element) => (entry.composition[element as ElementSymbol] ?? 0) > 0,
-    ) as ElementSymbol[]
-    return present.length === 1 ? present[0] : null
-  })
+  const unary_elements = entries.map(unary_element)
   const shifts = entries.map((entry, idx) => {
     const element = unary_elements[idx]
     const gas = element && gas_elements.has(element) ? ELEMENTAL_GASES[element] : undefined

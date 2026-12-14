@@ -6,7 +6,7 @@ import { basename, resolve } from 'node:path'
 import { type Plugin, defineConfig, type PluginOption } from 'vite-plus'
 import type { PropDoc } from 'svelte-widgets'
 import { extract_prop_docs } from 'svelte-widgets/prop-docs/vite-plugin'
-import { lib_aliases, vite_plugin_json_gz } from '../vite-plugins.ts'
+import { lib_aliases, threlte_catalogue, vite_plugin_json_gz } from '../vite-plugins.ts'
 import { COMPONENTS, tag_name } from './components.ts'
 import { scoped_app_css } from './scoped-css.ts'
 
@@ -103,9 +103,10 @@ const drop_orphan_assets: Plugin = {
       dropped = false
       const files = Object.values(bundle)
       for (const file of files) {
+        if (file.type !== `asset`) continue
         const name = basename(file.fileName)
         const named = files.some((other) => other !== file && text(other).includes(name))
-        if (file.type === `asset` && !named) {
+        if (!named) {
           Reflect.deleteProperty(bundle, file.fileName)
           dropped = true
         }
@@ -122,6 +123,7 @@ export default defineConfig({
   // instantiation depth, so widen to PluginOption[]
   plugins: [
     vite_plugin_json_gz(),
+    threlte_catalogue(),
     elements_plugin,
     cross_origin_workers,
     drop_orphan_assets,

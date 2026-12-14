@@ -36,7 +36,7 @@
   import ViewerError from '#lib/layout/ViewerError.svelte'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
   import { ToastStore } from 'svelte-widgets/toast-queue'
-  import { parse_warnings_notice, plural } from '#lib/labels.ts'
+  import { display_idx, parse_warnings_notice, plural } from '#lib/labels.ts'
   import { filename_slug } from 'svelte-widgets/export'
   import { chain_handlers, clamp, to_error } from 'svelte-widgets/utils'
   import { is_editable_event_target, shortcut_attrs } from 'svelte-widgets/shortcuts'
@@ -91,7 +91,7 @@
   import { type TooltipProp, join_hover_link } from '#lib/tooltip/index.ts'
   import { tooltip as attach_tooltip, viewer_keydown } from 'svelte-widgets/attachments'
   import { create_shortcut_flash } from 'svelte-widgets/browser'
-  import { SvelteSet } from 'svelte/reactivity'
+  import { MediaQuery, SvelteSet } from 'svelte/reactivity'
   import type { Camera, Scene } from 'three/webgpu'
   import type { AtomColorConfig } from './atom-properties.ts'
   import type { AtomColorField } from './atom-color-field.ts'
@@ -128,7 +128,8 @@
   import { replace_tool_volumes, tool_surface } from './host-tool-volumes.ts'
   import type { FileLoadCallback } from '#lib/io/index.ts'
   import type { ExportProps } from 'svelte-widgets/export'
-  import type { MaterialSource } from '#lib/file-viewer/open.ts'
+  import type { CifFile } from '#lib/file-viewer/parse.ts'
+  import type { MaterialSource, OpenedMaterial } from '#lib/file-viewer/open.ts'
   import { create_material_loader } from '#lib/file-viewer/material-loader.svelte.ts'
   import { apply_structure_material } from './material.ts'
 
@@ -196,6 +197,7 @@
     cutaway,
 
     source,
+    cif,
     allow_file_drop = true,
     on_file_drop,
     on_file_load,
@@ -314,6 +316,8 @@
     // data or prediction JSON, compressed or not (trajectories and other results throw). Pass
     // parsed data via `structure` instead.
     source?: MaterialSource
+    // Block picker for a pre-parsed multi-phase CIF. Source and file drops supply it automatically.
+    cif?: CifFile
     // False when a parent owns loading
     allow_file_drop?: boolean
     // Takes over loading: receives the raw content of every drop and `source` load instead of
@@ -428,6 +432,42 @@
   const has_scene_content = $derived(
     site_count(structure) > 0 || (volumetric_data?.length ?? 0) > 0,
   )
+  let picker = $derived<
+    | (CifFile & { structure?: AnyStructure; provenance?: OpenedMaterial[`provenance`] })
+    | undefined
+  >(cif && { ...cif, structure: untrack(() => structure) })
+  $effect(() => {
+    if (picker && picker.structure !== structure) picker = undefined
+  })
+
+  function commit_material(opened: OpenedMaterial) {
+    toast_store.clear() // a previous load's notice doesn't describe this one
+    parse_warnings = opened.warnings ?? []
+    let loaded_structure: AnyStructure | undefined
+    if (opened.type === `structure` && opened.prediction) {
+      prediction = opened.prediction
+      loaded_structure = prediction.input
+    } else {
+      const { document, notice } = apply_structure_material(
+        { structure, volumetric_data, isosurface_settings: iso_settings, active_volume_id },
+        opened,
+      )
+      loaded_structure = document.structure
+      ;({ volumetric_data, isosurface_settings, active_volume_id } = document)
+      if (notice) show_toast(notice)
+    }
+    // Avoid wrapping an unchanged plain input in a proxy during a same-geometry volume import.
+    if (loaded_structure !== structure) session.adopt_structure(loaded_structure)
+    picker =
+      opened.type === `structure` && opened.cif
+        ? { ...opened.cif, provenance: opened.provenance, structure }
+        : undefined
+    on_file_load?.({
+      structure: loaded_structure,
+      ...opened.provenance,
+      total_atoms: site_count(loaded_structure),
+    })
+  }
   const drop_zone = create_material_loader<AnyStructure>({
     source: () => source,
     current_value: () => structure,
@@ -436,35 +476,31 @@
     set_loading: (value) => (loading = value),
     set_error: (message) => (error_msg = message),
     set_dragover: (over) => (dragover = over),
-    commit: (opened) => {
-      toast_store.clear() // a previous load's notice doesn't describe this one
-      parse_warnings = opened.warnings ?? []
-      let loaded_structure: AnyStructure | undefined
-      if (opened.type === `structure` && opened.prediction) {
-        prediction = opened.prediction
-        loaded_structure = prediction.input
-      } else {
-        const { document, notice } = apply_structure_material(
-          { structure, volumetric_data, isosurface_settings: iso_settings, active_volume_id },
-          opened,
-        )
-        loaded_structure = document.structure
-        ;({ volumetric_data, isosurface_settings, active_volume_id } = document)
-        if (notice) show_toast(notice)
-      }
-      // Avoid wrapping an unchanged plain input in a proxy during a same-geometry volume import.
-      if (loaded_structure !== structure) session.adopt_structure(loaded_structure)
-      on_file_load?.({
-        structure: loaded_structure,
-        ...opened.provenance,
-        total_atoms: site_count(loaded_structure),
-      })
-    },
+    commit: commit_material,
     report_error: (message, metadata) => {
       error_msg = message
       on_error?.({ error_msg: message, ...metadata })
     },
   })
+
+  function select_block(select: HTMLSelectElement) {
+    const current = picker
+    if (!current || current.index === select.selectedIndex) return
+    const index = select.selectedIndex
+    // Keep the label on the displayed structure until parsing succeeds.
+    select.selectedIndex = current.index
+    const { blocks, filename } = current
+    void drop_zone.load(
+      { ...current.provenance, data: blocks[index].content, filename },
+      {
+        is_current: () => picker === current && current.structure === structure,
+        commit: (opened) => {
+          if (opened.type !== `structure`) throw new Error(`Invalid CIF block`)
+          commit_material({ ...opened, cif: { blocks, index, filename } })
+        },
+      },
+    )
+  }
 
   // Callers may supply plain settings, which become this viewer's own reactive copy (the
   // caller's object is never written). StructureControls edits that proxy in place, so a parent
@@ -923,6 +959,14 @@
   let parse_warning_msg = $derived(
     warned_structure === structure ? parse_warnings_notice(parse_warnings) : undefined,
   )
+  const cif_symmetry = $derived(structure?.properties?.cif_symmetry)
+  let inference_msg = $derived(
+    warned_structure === structure &&
+      cif_symmetry?.mode === `inferred` &&
+      cif_symmetry.settings?.[0]
+      ? `Inferred symmetry from ${cif_symmetry.settings[0].label}. Expanded sites match the declared cell counts.`
+      : undefined,
+  )
   let last_symmetry_structure: AnyStructure | null = null
   // Sticky once set (by a press or focus, or the effect below latching any other need), so the
   // analysis outlives the pane or cell switch that asked for it. Not on hover: content scrolling
@@ -1057,7 +1101,7 @@
         : undefined,
   )
   let focused = $state(false)
-  let viewer_active = $derived(hovered || focused)
+  const no_hover = new MediaQuery(`(hover: none)`)
   let view_layout_menu_open = $state(false)
   // The flight planner opens pinned: planning orbits the camera in the viewer beside it
   const { is_pane_open, set_pane_open, pane_setter, pin_of } =
@@ -1520,6 +1564,25 @@
           dismissible
           class="parse-warnings"
         />
+        {#if parse_warning_msg && picker && picker.structure === structure && cif_symmetry?.mode === `listed` && cif_symmetry.settings.length}
+          {#key picker}
+            {#await import('./CifPreview.svelte') then { default: CifPreview }}
+              <CifPreview
+                block={picker.blocks[picker.index].content}
+                settings={cif_symmetry.settings}
+                listed={site_count(structure)}
+              />
+            {/await}
+          {/key}
+        {/if}
+        {#if inference_msg}
+          <StatusMessage
+            bind:message={inference_msg}
+            type="info"
+            dismissible
+            style="background: var(--page-bg, Canvas); color: var(--text-color, CanvasText)"
+          />
+        {/if}
         {#if scene_shown && symmetry_wanted && symmetry_error}
           <StatusMessage
             bind:message={symmetry_error}
@@ -1538,7 +1601,7 @@
         {/if}
       </ViewerNotices>
       {#if show_host_tool && structure_host_tool.component && session.tool_input?.sites.length}
-        <div style:display={active_tool_view?.content ? `none` : `contents`}>
+        <div class="host-tool" style:display={active_tool_view?.content ? `none` : `contents`}>
           <structure_host_tool.component
             structure={session.tool_input}
             prediction={saved_prediction}
@@ -1565,14 +1628,16 @@
           >
             {tool_output_notice}
             {#if active_overlay && !session.shows_input_frame}
-              <button onclick={() => (cell_type = `original`)}>Use original cell</button>
+              <button type="button" onclick={() => (cell_type = `original`)}
+                >Use original cell</button
+              >
             {/if}
             {#if active_overlay && session.has_supercell && (volumetric_data ?? []).some((volume) => owned_volume_set.has(volume.id) && !volume.periodic)}
-              <button onclick={() => (supercell_scaling = `1x1x1`)}
+              <button type="button" onclick={() => (supercell_scaling = `1x1x1`)}
                 >Reset supercell to 1×1×1</button
               >
             {/if}
-            <button onclick={tool_controller.clear}>Clear prediction</button>
+            <button type="button" onclick={tool_controller.clear}>Clear prediction</button>
           </p>{/if}
         {#if has_scene_content || ordering_report}
           <ViewerChrome
@@ -1583,6 +1648,20 @@
               on_fullscreen_change?.({ structure, fullscreen: value })}
             style="--viewer-buttons-gap: var(--struct-buttons-gap, 4pt); --viewer-buttons-btn-padding: var(--struct-buttons-btn-padding, 1px 2px); --viewer-buttons-align: var(--struct-buttons-align, stretch); --viewer-buttons-hover-bg: transparent; --viewer-buttons-hover-color: light-dark(#000, #fff)"
           >
+            {#if picker && picker.blocks.length > 1 && picker.structure === structure && controls_config.visible(`cif-block`)}
+              <select
+                aria-label="CIF block"
+                title="CIF block"
+                style:max-width="min(15em, 35cqw)"
+                value={picker.index}
+                disabled={loading}
+                onchange={(event) => select_block(event.currentTarget)}
+              >
+                {#each picker.blocks as block, idx (idx)}
+                  <option value={idx}>{display_idx(idx)} · data_{block.name}</option>
+                {/each}
+              </select>
+            {/if}
             {#if layout_control_visible}
               <ToolbarMenu
                 bind:open={view_layout_menu_open}
@@ -1764,7 +1843,7 @@
               bind:site_radius_overrides={session.site_radius_overrides}
               selected_sites={measure_mode === `edit-atoms` ? session.selected_sites : []}
               structure={session.render_structure}
-              show_mode_toggle={viewer_active}
+              show_mode_toggle={hovered || focused || no_hover.current}
               {sym_data}
             >
               {#snippet children()}
@@ -2005,7 +2084,28 @@
     border-radius: var(--scene-border-radius);
     background: var(--scene-bg);
     color: var(--text-color);
-    display: flex;
+    /* The stage and overlays span the content box, even with padding. The toolbar sizes
+       the top row so notices clear it without shrinking the scene or jumping on hover. */
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / 1fr auto;
+    > :global(*),
+    > .host-tool > :global(*) {
+      grid-area: 1 / 1 / -1 / -1;
+    }
+    > :global(section.control-buttons) {
+      grid-area: 1 / 2;
+      position: relative;
+      place-self: start end;
+      inset: auto;
+      margin: var(--viewer-buttons-top, var(--ctrl-btn-top, 1ex))
+        var(--viewer-buttons-right, var(--ctrl-btn-right, 1ex)) 0 0;
+      flex-wrap: wrap;
+      justify-content: end;
+    }
+    > :global(.viewer-notices) {
+      grid-row: 2;
+      max-width: min(calc(100% - 1em), 36em);
+    }
     &.dragover {
       outline: var(--struct-dragover-border, var(--dragover-border));
       outline-offset: -1px;
@@ -2085,19 +2185,14 @@
       pointer-events: none;
     }
   }
-  /* CellSelect sits left of the legend and, like the legend's mode toggle, only shows while the
-    viewer is hovered or focused. Focus matters: the control is tabbable while hidden. ViewerChrome's generic hover-visible rule only covers its own button
-    row, so this stays here. */
   .structure :global(.cell-select) {
     order: -1;
-    opacity: 0;
-    pointer-events: none;
     transition: opacity 0.3s ease;
   }
-  /* an open menu stays visible too: it no longer closes when the pointer leaves */
-  .structure:is(:hover, :focus-within) :global(.cell-select),
-  .structure :global(.cell-select:has(.dropdown)) {
-    opacity: 1;
-    pointer-events: auto;
+  @media (hover: hover) {
+    .structure:not(:hover, :focus-within) :global(.cell-select:not(:has(.dropdown))) {
+      opacity: 0;
+      pointer-events: none;
+    }
   }
 </style>

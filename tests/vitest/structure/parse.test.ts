@@ -6,6 +6,7 @@ import { explicit_only } from '#lib/structure/bonding.ts'
 import { structure_to_cif_str } from '#lib/structure/export.ts'
 import { order_disordered_structure } from '#lib/structure/order-disorder.ts'
 import {
+  cif_blocks,
   detect_structure_type,
   normalize_fractional_coords,
   optimade_structure_from_raw,
@@ -13,6 +14,7 @@ import {
   parse_cif,
   parse_phonopy_yaml,
   parse_poscar,
+  preview_cif,
   parse_structure_file,
   parse_xyz,
 } from '#lib/structure/parse.ts'
@@ -45,6 +47,7 @@ import mof_issue_127 from '#site/structures/mof-issue-127.cif?raw'
 import na_cl_cubic from '#site/structures/NaCl-cubic.poscar?raw'
 import ru_p_complex_cif from '#site/structures/P24Ru4H252C296S24N16.cif?raw'
 import pf_sd_1601634_cif from '#site/structures/PF-sd-1601634.cif?raw'
+import quartz_cif from '#site/structures/quartz-alpha.cif?raw'
 import extended_xyz_quartz from '#site/structures/quartz.extxyz?raw'
 import scientific_notation_poscar from '#site/structures/scientific-notation.poscar?raw'
 import selective_dynamics from '#site/structures/selective-dynamics.poscar?raw'
@@ -52,6 +55,12 @@ import tio2_cif from '#site/structures/TiO2.cif?raw'
 import vasp4_format from '#site/structures/vasp4-format.poscar?raw'
 import { assert, describe, expect, it, onTestFinished, test, vi } from 'vite-plus/test'
 import { cubic_matrix, get_dummy_structure, read_maybe_gz } from '../test-fixtures.ts'
+
+const spy_warnings = () => {
+  const spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
+  onTestFinished(() => spy.mockRestore())
+  return spy
+}
 
 const TOL = 8
 const expect_vec3_close = (
@@ -490,8 +499,7 @@ describe(`Auto-detection & Error Handling`, () => {
   it(`should not misread a blank POSCAR element line as VASP 4 zero counts`, () => {
     // A blank line 6 must not become atom_counts=[0] via Number(``) === 0; it names no
     // species, so they are VASP 4 placeholders rather than one invalid empty symbol
-    const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
-    onTestFinished(() => warn.mockRestore())
+    const warn = spy_warnings()
     const result = parse_poscar(`Test\n1.0\n5 0 0\n0 5 0\n0 0 5\n\n1\nDirect\n0 0 0`)
     expect(result.sites).toHaveLength(1)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(`no element symbols`))
@@ -593,43 +601,22 @@ const element_counts = (result: { sites: { species: { element: string }[] }[] })
   count_elements(result.sites.map(({ species }) => species[0].element))
 
 describe(`CIF Parser`, () => {
-  const QUARTZ_CIF = `data_quartz_alpha
-_chemical_name_mineral                 'Quartz'
-_chemical_formula_sum                  'Si O2'
-_cell_length_a                         4.916
-_cell_length_b                         4.916
-_cell_length_c                         5.405
-_cell_angle_alpha                      90
-_cell_angle_beta                       90
-_cell_angle_gamma                      120
-_space_group_name_H-M_alt              'P 31 2 1'
-_space_group_IT_number                 152
-
-loop_
-_atom_site_label
-_atom_site_type_symbol
-_atom_site_fract_x
-_atom_site_fract_y
-_atom_site_fract_z
-_atom_site_occupancy
-Si1  Si  0.470  0.000  0.000  1.000
-O1   O   0.410  0.270  0.120  1.000
-O2   O   0.410  0.140  0.880  1.000`
-
-  // quartz has no symop loop, so only the asymmetric unit is drawn, which must not pass silently
   // oxfmt-ignore
   it.each([
-    { name: `quartz (hexagonal)`, cif: QUARTZ_CIF, expected_lattice: { a: 4.916, b: 4.916, c: 5.405, alpha: 90, beta: 90, gamma: 120 },
-      expected_sites: [[`Si`, [0.47, 0, 0]], [`O`, [0.41, 0.27, 0.12]], [`O`, [0.41, 0.14, 0.88]]],
-      warning: `CIF declares space group P3121 but lists no symmetry operations; showing only the listed sites, not the full cell` },
-    { name: `monoclinic (β ≠ 90°)`, expected_lattice: { beta: 95 }, warning: undefined,
+    { name: `quartz (hexagonal)`, cif: quartz_cif, expected_lattice: { a: 4.9137, b: 4.9137, c: 5.4047, alpha: 90, beta: 90, gamma: 120 },
+      expected_sites: [
+        [`Si`, [0.5303, 0, 1/3]], [`Si`, [0, 0.5303, 2/3]], [`Si`, [0.4697, 0.4697, 0]],
+        [`O`, [0.5867, 0.7328, 0.2145333333333333]], [`O`, [0.2672, 0.8539, 0.5478666666666667]],
+        [`O`, [0.7328, 0.5867, 0.7854666666666666]], [`O`, [0.1461, 0.4133, 0.8812]],
+        [`O`, [0.4133, 0.1461, 0.1188]], [`O`, [0.8539, 0.2672, 0.4521333333333333]],
+      ] },
+    { name: `monoclinic (β ≠ 90°)`, expected_lattice: { beta: 95 },
       cif: `data_monoclinic_test\n${cif_cell(10, 5, 8, [90, 95, 90])}\n${site_loop}\n_atom_site_occupancy\nRu1  Ru  0.000  0.000  0.000  1.000\nP1   P   0.250  0.250  0.250  1.000\nS1   S   0.500  0.500  0.500  1.000`,
       expected_sites: [[`Ru`, [0, 0, 0]], [`P`, [0.25, 0.25, 0.25]], [`S`, [0.5, 0.5, 0.5]]] },
-  ])(`should parse CIF format correctly: $name`, ({ cif, expected_lattice, expected_sites, warning }) => {
-    const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
-    onTestFinished(() => warn_spy.mockRestore())
+  ])(`should parse CIF format correctly: $name`, ({ cif, expected_lattice, expected_sites }) => {
+    const warn_spy = spy_warnings()
     const result = parse_cif(cif)
-    expect(warn_spy.mock.calls).toEqual(warning ? [[warning]] : [])
+    expect(warn_spy).not.toHaveBeenCalled()
     for (const [param, expected_val] of Object.entries(expected_lattice)) {
       expect(result.lattice[param as `a`], param).toBeCloseTo(expected_val, 6)
     }
@@ -640,6 +627,89 @@ O2   O   0.410  0.140  0.880  1.000`
     expect_sites_reconstruct(result)
   })
 
+  const no_ops = quartz_cif.replace(/loop_\n_space_group_symop_operation_xyz[^]*?\n\n/, ``)
+  const formula_only = no_ops.replace(/loop_\n_atom_type_symbol[^]*?\n\n/, ``)
+  const no_counts = formula_only.replace(/_cell_formula_units_Z.*\n/, ``)
+  test.each([
+    [`atom counts`, no_ops.replace(/_chemical_formula_sum.*\n/, ``)],
+    [
+      `formula and Z`,
+      formula_only.replaceAll(/_space_group_(?:IT_number|name_Hall).*\n/g, ``),
+    ],
+    [`Hall symbol`, no_ops.replaceAll(/_space_group_(?:IT_number|name_H-M_alt).*\n/g, ``)],
+  ])(`infers the verified quartz cell from %s`, (_desc, cif) => {
+    const inferred = parse_cif(cif)
+    expect(inferred.properties?.cif_symmetry).toMatchObject({
+      mode: `inferred`,
+      settings: [{ hall_number: 441 }],
+    })
+    expect(inferred.sites).toEqual(parse_cif(quartz_cif).sites)
+  })
+
+  // oxfmt-ignore
+  test.each([
+    [`missing or inconsistent cell counts`, no_counts],
+    [`missing or inconsistent cell counts`, no_ops.replace(`O  6`, `O  5`)],
+    [`missing or inconsistent cell counts`, no_ops.replace(`O  6`, `O  6(bad)`)],
+    [`missing or inconsistent cell counts`, `${no_ops}\n_cell_formula_units_Z 2`],
+    [`missing or inconsistent cell counts`, `${no_ops}\nloop_\n_atom_type_symbol\n_atom_type_number_in_cell\nO 5`],
+    [`magnetic symmetry required`, `${no_ops}\n_space_group_magn.name_BNS 'P 31 2 1'`],
+    [`unverified atom sites`, no_ops.replace(/1\s*$/, `?`)],
+    [`unverified atom sites`, no_ops.replace(`_atom_site_occupancy`, `_atom_site_symmetry_multiplicity`)],
+    [`unverified atom sites`, formula_only.replace(`O2 Si`, `O Si`).replace(/_cell_formula_units_Z.*/, `_cell_formula_units_Z 1`).replace(/1\s*$/, `0.5`)],
+    [`incompatible lattice`, no_ops.replace(`120\n`, `90\n`)],
+    [`unknown or conflicting setting`, no_ops.replace(`152\n`, `154\n`)],
+    [`unverified atom sites`, formula_only.replace(`O2 Si`, `O Si2`)],
+  ])(`keeps the two listed quartz sites for %s`, (reason, cif) => {
+    const warn = spy_warnings()
+    const result = parse_cif(cif)
+    expect(element_counts(result)).toEqual({ Si: 1, O: 1 })
+    expect(result.properties?.cif_symmetry?.mode).toBe(`listed`)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(reason))
+  })
+
+  test.each([
+    [`_space_group_symop_operation_xyz 'x,y,z'`, 0],
+    [`loop_\n_symmetry_equiv_pos_as_xyz\n'x,y,z'`, 0],
+    [`loop_\n_space_group_symop_operation_xyz\n'x,y,z'\n?`, 1],
+  ])(`explicit operations take precedence over inference (%s)`, (ops, warnings) => {
+    const warn = spy_warnings()
+    const result = parse_cif(`${no_ops}\n${ops}`)
+    expect(result.sites).toHaveLength(2)
+    expect(result.properties?.cif_symmetry).toBeUndefined()
+    expect(warn).toHaveBeenCalledTimes(warnings)
+  })
+
+  test(`monoclinic short names must agree with the Hall centering`, () => {
+    const warn = spy_warnings()
+    const cif = `data_cell\n${cell5}\n_space_group_name_H-M_alt 'C 2'\n_space_group_name_Hall 'A 2y'\n_chemical_formula_sum Fe4\n_cell_formula_units_Z 1\n${site_loop}\nFe1 Fe 0.1 0.2 0.3`
+    expect(parse_cif(cif).sites).toHaveLength(1)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining(`conflicting setting`),
+    )
+    expect(parse_cif(cif.replace(`C 2`, `A 2`)).sites).toHaveLength(4)
+  })
+
+  test(`only previews declared settings when origin choice is ambiguous`, () => {
+    const warn = spy_warnings()
+    const cif = `data_cell\n${cell5}\n_space_group_IT_number 48\n_chemical_formula_sum Fe8\n_cell_formula_units_Z 1\n${site_loop}\nFe1 Fe 0.1 0.2 0.3`
+    const listed = parse_cif(cif)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`ambiguous setting`))
+    expect(
+      listed.properties?.cif_symmetry?.settings.map(({ hall_number }) => hall_number),
+    ).toEqual([228, 229])
+    for (const [hall, height] of [
+      [228, 0.3],
+      [229, 0.7],
+    ]) {
+      const { sites } = preview_cif(cif, hall)
+      expect(sites).toHaveLength(8)
+      expect(sites[1].abc).toEqual([0.9, 0.8, height])
+    }
+    expect(() => preview_cif(cif, 441)).toThrow(`No matching CIF setting`)
+    expect(listed.sites).toHaveLength(1)
+  })
+
   // the missing-symops warning is only for a cell left incomplete: a trailing comment is not
   // part of the symbol, and centering that reconciles the atom-type counts fills the cell
   // oxfmt-ignore
@@ -647,8 +717,7 @@ O2   O   0.410  0.140  0.880  1.000`
     [`P1 with a trailing comment`, `_symmetry_space_group_name_H-M 'P 1' # triclinic`, 1],
     [`centering fills the cell`, `_symmetry_space_group_name_H-M 'F m -3 m'\nloop_\n_atom_type_symbol\n_atom_type_number_in_cell\nFe 4`, 4],
   ])(`no missing-symops warning: %s`, (_desc, header, n_sites) => {
-    const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
-    onTestFinished(() => warn_spy.mockRestore())
+    const warn_spy = spy_warnings()
     const cif = `data_test\n${cif_cell(5, 5, 5, [90, 90, 90])}\n${header}\n${site_loop}\nFe1 Fe 0 0 0`
     expect(parse_cif(cif).sites).toHaveLength(n_sites)
     expect(warn_spy.mock.calls).toEqual([])
@@ -696,6 +765,15 @@ O2   O   0.410  0.140  0.880  1.000`
         ...atom_sites,
       ].join(`\n`)
     }
+
+    test(`never supplements a rejected operation with centering`, () => {
+      const warn = spy_warnings()
+      const cif = make_cif(`F m -3 m`, { atom_types: [`Fe 4`] }).replace(`'x, y, z'`, `?`)
+      expect(parse_cif(cif).sites).toHaveLength(1)
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining(`invalid symmetry operation`),
+      )
+    })
 
     // round + sort coords so float error (e.g. R's 1/3) and order don't matter
     const sorted_coords = (sites: { abc: number[] }[]): number[][] =>
@@ -823,7 +901,7 @@ O2   O   0.410  0.140  0.880  1.000`
     [`D1 .`, `H`, false], [`D2 D`, `H`, false], [`Dy1 .`, `Dy`, false], [`CO1 .`, `Co`, true],
     [`CO3 Co`, `Co`, false], [`Ow1 Ow`, `O`, false], [`Wat1 Wat`, `O`, false],
   ])(`reads the element of CIF rows '%s' as %s`, (label_and_symbol, expected, ambiguous) => {
-    const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
+    const warn_spy = spy_warnings()
     // the same label twice: an ambiguous reading must still warn only once per file
     const rows = `${label_and_symbol} 0 0 0\n${label_and_symbol} 0.5 0.5 0.5`
     const result = parse_cif(`data_test\n${cell5}\n${site_loop}\n${rows}`)
@@ -838,7 +916,6 @@ O2   O   0.410  0.140  0.880  1.000`
       const label = label_and_symbol.split(` `)[0]
       expect(ambiguity_warnings[0][0]).toContain(`'${label}' read as ${expected} (not `)
     }
-    warn_spy.mockRestore()
   })
 
   // A residue / record-type column marks labels as PDB atom names (`CD` carbon, `HG11`
@@ -850,7 +927,7 @@ O2   O   0.410  0.140  0.880  1.000`
     [`OG`, `O`, `Og`], [`HG11`, `H`, `Hg`], [`CA`, `C`, `Ca`], [`HO1`, `H`, `Ho`],
     [`ZN`, `Zn`, `Zn`], [`MG`, `Mg`, `Mg`], [`N`, `N`, `N`], [`O1`, `O`, `O`], [`OH`, `O`, `O`],
   ])(`reads PDB-style CIF label '%s' as %s with a residue column and %s without`, (label, with_residue, without_residue) => {
-    const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
+    const warn_spy = spy_warnings()
     const parse_with_loop = (loop: string, row: string) => {
       const result = parse_cif(`data_test\n${cell5}\n${loop}\n${row}`)
       return result.sites.map((site) => site.species[0].element)
@@ -869,7 +946,6 @@ O2   O   0.410  0.140  0.880  1.000`
     expect(ambiguity_warnings()).toEqual([])
     expect(parse_with_loop(label_loop, `${label} 0 0 0 1`)).toEqual([without_residue])
     expect(ambiguity_warnings()).toHaveLength(with_residue === without_residue ? 0 : 1)
-    warn_spy.mockRestore()
   })
 
   // pymatgen maps the water/hydroxyl labels `OH`/`OH2` to '' and drops the row; here each is
@@ -973,6 +1049,25 @@ O2   O   0.410  0.140  0.880  1.000`
     const cif = `data_t\n${cell5}\n${site_loop}\nC1' C 0.1 0.2 0.3\n"O2'" O 0.4 0.5 0.6\nH3 H 0.7 0.8 0.9`
     const result = parse_cif(cif)
     expect(result.sites.map((site) => site.label)).toEqual([`C1'`, `O2'`, `H3`])
+  })
+
+  test(`multi-phase CIFs scope dialect detection and preserve raw blocks in file order`, () => {
+    const first = `DATA_low # note\n${cell5}\n${site_loop}\nNa1 Na 0.5 0 0\n`
+    const second = mmcif_cell(8, `Cartn`, [`Fe 0 4 0`]).replace(
+      `loop_`,
+      `loop_\n_atom_site_anisotrop.id\n_atom_site_anisotrop.type_symbol\n1 Fe\nloop_`,
+    )
+    const content = `data_meta\n_audit_note\n;text\ndata_ignored\n;\n${first}${second}`
+    const blocks = cif_blocks(content)
+    expect(cif_blocks(`data_meta\n_audit_note 3`)).toEqual([])
+    expect(cif_blocks(`\uFEFF${first}${second}`)).toEqual(blocks)
+    expect(parse_cif(`global_\n${cif_cell(11)}\n${first}`).lattice.a).toBe(5)
+    expect(blocks).toEqual([
+      { name: `low`, content: first },
+      { name: `x`, content: second },
+    ])
+    expect(parse_structure_file(content).sites[0].xyz).toEqual([2.5, 0, 0])
+    expect(parse_structure_file(blocks[1].content).sites[0].abc).toEqual([0, 0.5, 0])
   })
 
   // Cell and symops come from the atom loop's own `data_` block (mmCIF too): file-wide
@@ -1247,8 +1342,7 @@ O2   O   0.410  0.140  0.880  1.000`
 
     // riding hydrogens often carry `?` aniso values: that row is skipped, the rest still read
     test(`skips ADP rows with unset values`, () => {
-      const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
-      onTestFinished(() => warn.mockRestore())
+      const warn = spy_warnings()
       const loop = `${aniso_loop(`U`, `Fe1 0.01 0.01 0.01 0 0 0`)}\nO1 ? ? ? ? ? ?`
       const { sites } = parse_cif(adp_cif(cif_cell(4), loop))
       expect(sites.map((site) => `adp_U_cart` in site.properties)).toEqual([true, false])
@@ -1483,7 +1577,7 @@ ${atom_site_loop(`label`, `occupancy`, ...fract_xyz, `type_symbol`)}
   ])(
     `keeps one full occupancy when same-element rows overlap past it %#`,
     (loops, expected) => {
-      const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
+      const warn_spy = spy_warnings()
       const result = parse_cif(`data_t\n${cell5}\n${loops}`)
       expect(result.sites.map((site) => [site.abc, site.species])).toEqual(expected)
       const overlap_warnings = warn_spy.mock.calls.filter(([msg]) =>
@@ -1491,7 +1585,6 @@ ${atom_site_loop(`label`, `occupancy`, ...fract_xyz, `type_symbol`)}
       )
       expect(overlap_warnings).toHaveLength(1)
       expect(overlap_warnings[0][0]).toContain(`kept the first row's species`)
-      warn_spy.mockRestore()
     },
   )
 
@@ -2064,8 +2157,7 @@ describe(`optimade_to_structure`, () => {
     { name: `a zero-probability group skipped`, at_sites: [`Fe`, `O`], assemblies: [{ sites_in_groups: [[0], [1]], group_probabilities: [1, 0] }],
       expected: [[[`Fe`, 1]]], warning: [marginal, skipped] },
   ])(`resolves species_at_sites: $name`, ({ species, at_sites, expected, assemblies, warning }) => {
-    const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
-    onTestFinished(() => warn_spy.mockRestore())
+    const warn_spy = spy_warnings()
     const result = optimade_to_structure(
       optimade(`test-species`, { ...site_attributes(...at_sites), species, assemblies }),
     )
@@ -3007,8 +3099,7 @@ describe(`multi-model / multi-record structure files`, () => {
     [`SDF keeps the first record of a terminated file`, `multi.sdf`, `${sdf_record(`C`, 1)}\n$$$$\n${sdf_record(`N`, 2)}\n$$$$`, [[`C`, [0, 0, 0]]], sdf_warning],
     [`SDF keeps the first record of an unterminated file`, `multi.sdf`, `${sdf_record(`C`, 1)}\n$$$$\n${sdf_record(`N`, 2)}`, [[`C`, [0, 0, 0]]], sdf_warning],
   ])(`%s`, (_name, filename, content, expected, warning = ``) => {
-    const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
-    onTestFinished(() => warn_spy.mockRestore())
+    const warn_spy = spy_warnings()
     const result = parse_structure_file(content, filename)
     expect(result.sites.map((site) => [site.species[0].element, site.xyz])).toEqual(expected)
     expect(warn_spy.mock.calls.flat().join(` `)).not.toMatch(/truncated/)
@@ -3021,8 +3112,7 @@ describe(`multi-model / multi-record structure files`, () => {
     [`a lone trailing END`, false],
     [`concatenated END-terminated entries`, true],
   ])(`PDB parses only the first entry with %s`, (_name, has_second_entry) => {
-    const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
-    onTestFinished(() => warn_spy.mockRestore())
+    const warn_spy = spy_warnings()
     const entry = (len: number, symbol: string) => [
       `CRYST1${len.toFixed(3).padStart(9).repeat(3)}  90.00  90.00  90.00 P 1           1`,
       pdb_atom_line(1, ` ${symbol}  `, [1, 1, 1], symbol),
@@ -3042,8 +3132,7 @@ describe(`multi-model / multi-record structure files`, () => {
 // SYBYL dummy (`Du`, not deuterium) and lone-pair (`LP`) rows are no atoms; bonds keep their
 // atoms by id, and a lone pair's bond goes with it
 test(`MOL2 skips dummy and lone-pair rows`, () => {
-  const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
-  onTestFinished(() => warn_spy.mockRestore())
+  const warn_spy = spy_warnings()
   // oxfmt-ignore
   const content = [
     `@<TRIPOS>MOLECULE`, `x`, ` 5 2 1 0 0`, `SMALL`, `NO_CHARGES`, `@<TRIPOS>ATOM`,

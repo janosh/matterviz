@@ -44,7 +44,9 @@
   const [AXIS_HEIGHT, TOP_PAD] = [22, 4]
   // When the rows overflow the scroll container the bottom axis scrolls out of view, so a
   // second temperature axis is drawn above the rows
-  let visible_height = $state(Infinity)
+  // The spacer supplies the intrinsic height until the first content-box measurement.
+  // Allocating a full-height canvas even for one frame defeats row virtualization.
+  let visible_height = $state(0)
   let scroll_top = $state(0)
   const [FONT, SUB_FONT] = [`11px sans-serif`, `9px sans-serif`]
 
@@ -86,7 +88,7 @@
       )
   })
   const overflowing = $derived(
-    TOP_PAD + rows.length * row_height + AXIS_HEIGHT > visible_height,
+    visible_height > 0 && TOP_PAD + rows.length * row_height + AXIS_HEIGHT > visible_height,
   )
   const top_pad = $derived(overflowing ? AXIS_HEIGHT : TOP_PAD)
   const canvas_height = $derived(top_pad + rows.length * row_height + AXIS_HEIGHT)
@@ -315,9 +317,11 @@
   }
 </script>
 
+<!-- sized by its content box, in whole px like the scroll offset: a padding from the caller's
+     style is not room for the canvas -->
 <div
   {...rest}
-  bind:clientHeight={visible_height}
+  bind:contentRect={null, (box: DOMRectReadOnly) => (visible_height = Math.round(box.height))}
   onscroll={(event) => {
     // whole px: a fractional offset (HiDPI, zoom) would blur the translated bars and text
     scroll_top = Math.round(event.currentTarget.scrollTop)

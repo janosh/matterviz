@@ -11,7 +11,7 @@
 <script lang="ts">
   import { format_label_html, format_label_svg } from '#lib/composition/formula-markup.ts'
   import { track_settings } from '#lib/controls.ts'
-  import { symbol_map } from '#lib/labels.ts'
+  import { symbol_map } from '#lib/plot/core/symbols.ts'
   import { PlotControls } from '#lib/plot/index.ts'
   import { sanitize_html, sanitize_svg } from 'svelte-widgets/sanitize'
   import { ColorKey, TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
@@ -54,7 +54,7 @@
   import { type Snippet, untrack } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
-  import type { TempUnit } from '../types.ts'
+  import { TEMP_UNITS, type TempUnit } from '../types.ts'
   import {
     convert_temp,
     generate_boundary_path,
@@ -65,7 +65,6 @@
     convert_pressure,
     parse_pt_data,
     PRESSURE_UNITS,
-    TEMP_UNITS,
     phase_label,
     pressure_log_floor,
     pt_data_extent,

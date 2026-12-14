@@ -5,7 +5,11 @@ import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import TrajectoryDataInspector from '#lib/trajectory/TrajectoryDataInspector.svelte'
 import { mount, tick, unmount } from 'svelte'
 import { derived, fromStore, writable } from 'svelte/store'
-import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
+import {
+  create_numeric_md_frame,
+  FrameView,
+  write_frame_vector,
+} from '#lib/trajectory/frame.ts'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import {
   doc_query,
@@ -98,6 +102,10 @@ const attributes = () =>
 // implies, as attribute/value/unit rows that follow the displayed frame.
 test(`global tab lists the displayed frame's recorded and derived attributes`, async () => {
   const run = make_run(4)
+  const read_force = vi.fn(() => [0, 3, 4])
+  Object.defineProperty(run.preview.structure.sites[0].properties, `force`, {
+    get: read_force,
+  })
   await mount_inspector({ run, current_frame: run.preview })
   // The default tab
   expect(
@@ -108,7 +116,7 @@ test(`global tab lists the displayed frame's recorded and derived attributes`, a
   expect(rows.Frame).toEqual([`1`, ``])
   expect(rows.Energy).toEqual([`-100`, `eV`])
   expect(rows[`Energy per atom`]).toEqual([`-33.3333`, `eV/atom`])
-  // Recorded, so it wins over the structure's own (absent) forces
+  expect(read_force).not.toHaveBeenCalled()
   expect(rows.Fmax).toEqual([`0.5`, `eV/Å`])
   expect(rows.Atoms).toEqual([`3`, ``])
   expect(rows.Volume).toEqual([`27`, `Å³`])
@@ -182,13 +190,17 @@ test(`global tab derives Fmax from sites past the spread argument limit`, async 
 // read in place from a column frame's packed vectors, and absent when any site lacks one
 const sites_frame = (props: Record<string, unknown>[]) =>
   make_sites_frame(props.map((properties, site_idx) => make_site(site_idx, properties)))
-const columns_frame = (forces: number[][]) => {
-  const numbers = new Uint8Array(forces.length).fill(26)
-  const positions = new Float64Array(forces.length * 3)
-  const frame = create_numeric_md_frame(positions, numbers, undefined, undefined, 0, {}, [
-    `force`,
-  ])
-  for (const [idx, force] of forces.entries()) frame.coordinates.set(force, idx * 9 + 6)
+const columns_frame = (force_x: number) => {
+  const frame = create_numeric_md_frame(
+    new Float64Array(6),
+    Uint8Array.of(26, 26),
+    undefined,
+    undefined,
+    0,
+    {},
+    [`force`],
+  )
+  write_frame_vector(frame, 0, [0, 0, 2, force_x, 0, 8])
   return new FrameView().update(frame)
 }
 test.each([
@@ -199,24 +211,8 @@ test.each([
   ],
   [undefined, `a site without force`, () => sites_frame([{ forces: [0, 3, 4] }, {}])],
   [undefined, `a scalar force`, () => sites_frame([{ force: 7 }])],
-  [
-    `10`,
-    `force columns`,
-    () =>
-      columns_frame([
-        [0, 0, 2],
-        [6, 0, 8],
-      ]),
-  ],
-  [
-    undefined,
-    `a NaN force column entry`,
-    () =>
-      columns_frame([
-        [0, 0, 2],
-        [Number.NaN, 0, 8],
-      ]),
-  ],
+  [`10`, `force columns`, () => columns_frame(6)],
+  [undefined, `a NaN force column entry`, () => columns_frame(NaN)],
 ])(`global tab derives Fmax %s from %s`, async (expected, _label, make_frame) => {
   const run = trajectory_from_frames([sites_frame([{}])])
   await mount_inspector({ run, current_frame: make_frame() })
@@ -377,6 +373,14 @@ test(`sampled property rows keep their real frame numbers and disclose sampling`
       return snapshot.current.length === rows.length
     },
   })
+  expect(attributes().Energy).toBeUndefined()
+  stream.set([rows[2], rows[0]])
+  await tick()
+  expect(attributes().Energy).toBeUndefined() // don't take the next sample across a gap
+  stream.set([rows[2], rows[1], rows[0]])
+  await tick()
+  expect(attributes().Energy).toEqual([`-101`, `eV`])
+  stream.set(rows.slice(0, 1))
   await open_tab(`frames`)
   expect(document.body.textContent).toContain(`Loading frame properties: 1 of 100,000`)
   stream.set(rows)

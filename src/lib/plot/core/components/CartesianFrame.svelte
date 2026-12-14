@@ -369,7 +369,7 @@
     height: var(--plot-frame-svg-height);
     max-height: var(--plot-frame-svg-max-height);
     overflow: var(--plot-frame-svg-overflow);
-    fill: var(--text-color);
+    fill: var(--text-color, currentColor);
     font-weight: var(--plot-frame-font-weight);
     font-size: var(--plot-frame-font-size);
   }

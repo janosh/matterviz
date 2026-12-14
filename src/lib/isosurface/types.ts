@@ -1,11 +1,12 @@
 // Type definitions and utilities for isosurface visualization (charge density, molecular orbitals, etc.)
 import { format_num } from 'svelte-widgets/format'
+import { DEFAULT_SURFACE_FINISH } from '#lib/constants.ts'
 import type { ColorScale } from '#lib/plot/core/types.ts'
 import { strip_compression_extensions } from '#lib/io/decompress.ts'
 import { zero_if_negligible } from '#lib/labels.ts'
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import { is_finite_matrix3x3, is_finite_vec3 } from '#lib/math.ts'
-import { DEFAULTS, type SurfaceFinish } from '#lib/settings.ts'
+import type { SurfaceFinish } from '#lib/settings.ts'
 import type { Crystal } from '#lib/structure/index.ts'
 import { flatten_grid, type ScalarGrid3D } from './grid.ts'
 
@@ -235,7 +236,7 @@ export const MAX_CUBIC_GRID_POINTS = 1_000_000
 export const DEFAULT_ISOSURFACE_SETTINGS: IsosurfaceSettings = {
   layers: [],
   wireframe: false,
-  surface_finish: DEFAULTS.isosurface.surface_finish,
+  surface_finish: DEFAULT_SURFACE_FINISH,
   halo: 0,
 }
 

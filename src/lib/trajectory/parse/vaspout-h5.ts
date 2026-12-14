@@ -38,21 +38,8 @@ import {
   to_string_array,
 } from './h5-utils.ts'
 import type { ParsedTrajectory, WarnFn } from './shared.ts'
-import type { VaspoutElectronicData } from './vaspout-electronic.ts'
+import { VaspoutElectronicOnlyError } from './hdf5-errors.ts'
 import { read_vaspout_dos, read_vaspout_electronic } from './vaspout-electronic.ts'
-
-// A vaspout.h5 with renderable electronic results but no (complete) structure: not a
-// trajectory at all, so open_trajectory throws this and the file viewer routes the
-// results to the DOS/bands components.
-export class VaspoutElectronicOnlyError extends Error {
-  constructor(
-    readonly electronic: VaspoutElectronicData,
-    readonly missing: string,
-  ) {
-    super(`vaspout.h5 has no structure data (missing ${missing}); electronic results only`)
-    this.name = 'VaspoutElectronicOnlyError'
-  }
-}
 
 const FORMAT = `vaspout.h5`
 const FINAL_ION_TYPES = `results/positions/ion_types`

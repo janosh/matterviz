@@ -78,14 +78,17 @@
 
   function handle_key_down(event: KeyboardEvent, submit_on_enter = false) {
     if (event.key === `Escape`) close_menu()
-    if (submit_on_enter && event.key === `Enter`) handle_input_submit()
+    if (submit_on_enter && event.key === `Enter`) {
+      event.preventDefault() // a host form must not submit, even for an invalid draft
+      handle_input_submit()
+    }
   }
 </script>
 
 <svelte:window onblur={() => menu_open && close_menu()} />
 
 <div
-  class="cell-select hover-visible"
+  class="cell-select"
   role="group"
   {@attach click_outside({ callback: close_menu })}
   onfocusout={handle_focus_out}
@@ -112,6 +115,7 @@
             ? `${cell_tooltip} - ${analyzing ? `analyzing symmetry…` : `requires symmetry data`}`
             : cell_tooltip}
           <button
+            type="button"
             class={['cell-type-btn', { selected: cell_type === type, disabled }]}
             {disabled}
             onclick={() => (cell_type = type)}
@@ -127,6 +131,7 @@
       <div class="supercell-grid">
         {#each supercell_presets as preset (preset)}
           <button
+            type="button"
             class={['preset-btn', { selected: supercell_scaling === preset }]}
             onclick={() => apply_preset(preset)}
           >
@@ -145,6 +150,7 @@
           onkeydown={(event) => handle_key_down(event, true)}
         />
         <button
+          type="button"
           class="apply-btn"
           disabled={!input_valid || input_value === supercell_scaling}
           onclick={handle_input_submit}
@@ -237,7 +243,7 @@
   .cell-type-btn,
   .preset-btn {
     background: var(--btn-bg, light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.1)));
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--cell-select-border);
     border-radius: var(--border-radius, 3pt);
   }
   @media (hover: hover) {

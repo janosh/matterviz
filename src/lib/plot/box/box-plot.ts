@@ -4,7 +4,7 @@
 import { ascending } from 'd3-array'
 import type { Vec2 } from '#lib/math.ts'
 import {
-  array_extent,
+  finite_samples,
   mean as mean_of,
   mulberry32,
   quantile_unordered,
@@ -136,11 +136,12 @@ export function compute_box_stats(
 }
 
 // Data-dependent work is shared across whisker/outlier control changes.
-export function summarize_box_samples(values: Iterable<number>): BoxSummary {
-  const vals: number[] = []
-  for (const val of values) if (Number.isFinite(val)) vals.push(val)
+export function summarize_box_samples(
+  values: Iterable<number>,
+  positive_only = false,
+): BoxSummary {
+  const { values: vals, min, max } = finite_samples(values, positive_only)
   if (vals.length === 0) return { ...EMPTY_STATS, values: vals }
-  const [min, max] = array_extent(vals)
   return {
     values: vals,
     min,

@@ -1,7 +1,7 @@
 import { is_finite_number } from '#lib/utils.ts'
 import { is_plain_object } from 'svelte-widgets/utils'
 import { display_idx } from '#lib/labels.ts'
-import { element_by_symbol } from '#lib/element/data.ts'
+import { element_core } from '#lib/element/core.ts'
 import { ase_velocity } from '#lib/trajectory/parse/ase.ts'
 import { get_electro_neg_formula } from '#lib/composition/format.ts'
 import { format_species_key } from '#lib/composition/parse.ts'
@@ -320,7 +320,7 @@ const velocity_is_momentum_derived = (
   const { velocity, momentum, mass } = properties ?? {}
   if (!Array.isArray(velocity) || !Array.isArray(momentum)) return velocity === undefined
   const recorded = mass_written && typeof mass === `number` ? mass : undefined
-  const atomic_mass = recorded ?? element_by_symbol.get(species[0]?.element)?.atomic_mass
+  const atomic_mass = recorded ?? element_core.get(species[0]?.element)?.atomic_mass
   if (!atomic_mass) return false
   return velocity.every(
     (component, idx) => component === ase_velocity(momentum[idx], atomic_mass),

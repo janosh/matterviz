@@ -366,6 +366,12 @@
     height: var(--hull-height, 500px);
     background: var(--scene-bg);
     border-radius: var(--scene-border-radius);
+    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
   }
   .convex-hull-canvas:fullscreen {
     border-radius: 0;
@@ -408,12 +414,10 @@
   .gizmo-wrapper[data-placement$='left'] {
     left: 1ex;
   }
-  .gizmo-wrapper.hover-visible {
-    opacity: 0;
-    pointer-events: none;
-  }
-  .convex-hull-canvas:is(:hover, :focus-within) .gizmo-wrapper.hover-visible {
-    opacity: 1;
-    pointer-events: auto;
+  @media (hover: hover) {
+    .convex-hull-canvas:not(:hover, :focus-within) > .gizmo-wrapper.hover-visible {
+      opacity: 0;
+      pointer-events: none;
+    }
   }
 </style>

@@ -702,7 +702,7 @@
     width: var(--sankey-svg-width, 100%);
     height: var(--sankey-svg-height, 100%);
     overflow: var(--sankey-svg-overflow, visible);
-    fill: var(--text-color);
+    fill: var(--text-color, currentColor);
     font-size: var(--sankey-font-size, 11px);
   }
   /* .sankey is a size container; node labels sit beside nodes and collide fast when a
@@ -736,7 +736,7 @@
   .node-label {
     pointer-events: none;
     paint-order: stroke;
-    stroke: var(--sankey-label-halo, var(--page-bg, white));
+    stroke: var(--sankey-label-halo, var(--page-bg, Canvas));
     stroke-width: var(--sankey-label-halo-width, 3px);
     stroke-linejoin: round;
   }

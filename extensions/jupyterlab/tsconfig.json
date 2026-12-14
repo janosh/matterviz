@@ -5,5 +5,5 @@
     "verbatimModuleSyntax": true,
     "types": ["node", "svelte", "vite/client"]
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts", "vite.config.ts"]
+  "include": ["../../src/json-gz-picks.d.ts", "src/**/*.ts", "tests/**/*.ts", "vite.config.ts"]
 }

@@ -168,21 +168,28 @@ export function beside_rect(rect: Rect, side: TooltipSide = `bottom`, gap = 4) {
   }
 }
 
-// The box that would cut off an overlay positioned in `host`, in the host's coordinates: the
-// nearest ancestor (or the host itself) that clips its overflow, else the viewport. Pass it
-// as PlotTooltip's constrain_to so a tooltip may leave its plot but not a scroll container.
-export function clip_bounds(host: HTMLElement): Rect {
-  const origin = host.getBoundingClientRect()
+// Style of a layer for the overlays of a positioned host: an element filling the box their
+// left/top count from, to measure positions against. That box is not the host's border box:
+// it starts inside the border, and inside the padding too where the host places its children
+// in a grid cell (the chart shells), and it moves with the content of a host that scrolls.
+export const OVERLAY_LAYER_STYLE = `position: absolute; inset: 0; pointer-events: none`
+
+// The box that would cut off an overlay positioned in `layer` (see OVERLAY_LAYER_STYLE), in
+// the layer's coordinates: the padding box (inside the border and scrollbars) of the nearest
+// ancestor that clips its overflow, else the viewport. Pass it as PlotTooltip's constrain_to
+// so a tooltip may leave its plot but not a scroll container.
+export function clip_bounds(layer: HTMLElement): Rect {
+  const origin = layer.getBoundingClientRect()
   // the shorthand lists both axes when they differ, so any clipping value counts
   const clips = (node: HTMLElement) =>
     /hidden|clip|scroll|auto/.test(getComputedStyle(node).overflow)
-  let clip: HTMLElement | null = host
+  let clip: HTMLElement | null = layer
   while (clip && !clips(clip)) clip = clip.parentElement
-  const { left, top, width, height } = clip?.getBoundingClientRect() ?? {
-    left: 0,
-    top: 0,
-    width: globalThis.innerWidth,
-    height: globalThis.innerHeight,
+  if (!clip) {
+    const { innerWidth: width, innerHeight: height } = globalThis
+    return { x: -origin.left, y: -origin.top, width, height }
   }
-  return { x: left - origin.left, y: top - origin.top, width, height }
+  const { left, top } = clip.getBoundingClientRect()
+  const { clientLeft, clientTop, clientWidth: width, clientHeight: height } = clip
+  return { x: left + clientLeft - origin.left, y: top + clientTop - origin.top, width, height }
 }

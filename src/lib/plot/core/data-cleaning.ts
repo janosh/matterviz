@@ -2,7 +2,7 @@
 // removal, smoothing (moving average / Savitzky-Golay / Gaussian) and oscillation/instability
 // detection, plus the single-series, multi-series and xyz orchestrators built on them.
 
-import { median, partition_point, type Vec2 } from '#lib/math.ts'
+import { median_and_mad, partition_point, quantile_unordered, type Vec2 } from '#lib/math.ts'
 import type { DataSeries, NumericColumn } from '#lib/plot/core/types.ts'
 import {
   assert_aligned_lengths,
@@ -90,7 +90,11 @@ const DEFAULT_POLYNOMIAL_ORDER = 2
 const DEFAULT_LOCAL_WINDOW_HALF = 7
 const DEFAULT_LOCAL_MAD_THRESHOLD = 2.0
 
-const index_range = (length: number): number[] => Array.from({ length }, (_, idx) => idx)
+function index_range(length: number): number[] {
+  const indices = Array<number>(length)
+  for (let idx = 0; idx < length; idx++) indices[idx] = idx
+  return indices
+}
 const pick = <T>(arr: ArrayLike<T>, indices: readonly number[]): T[] =>
   indices.map((idx) => arr[idx])
 
@@ -106,109 +110,125 @@ const create_cleaning_quality = (
 
 // === Instability detection ===
 
-// Sample variance of each point's surrounding window (non-finite values are skipped)
-function compute_local_variance(values: number[], window_size: number): number[] {
-  const len = values.length
+type MethodResult = { onset_index: number; score: number }
+const NO_ONSET: MethodResult = { onset_index: -1, score: 0 }
+
+// Both growth tests stop at the first threshold crossing. Compute only the baseline and
+// the windows up to that point. All indices here refer to the finite input values.
+function detect_growth(
+  measure: (idx: number) => number,
+  start: number,
+  end: number,
+  baseline: number[],
+  threshold: number,
+  min_scale = 0,
+): MethodResult {
+  if (!baseline.length) return NO_ONSET
+  const scale = quantile_unordered(baseline, 0.5)
+  if (scale <= min_scale) return NO_ONSET
+  let max_score = 0
+  for (let idx = start; idx < end; idx++) {
+    const ratio = measure(idx) / scale
+    if (ratio > threshold) return { onset_index: idx, score: ratio }
+    if (ratio > max_score) max_score = ratio
+  }
+  return { onset_index: -1, score: max_score }
+}
+
+// Method 1: rolling sample variance of first derivatives, relative to a non-flat baseline
+function detect_derivative_variance(
+  values: readonly number[],
+  derivs: Float64Array,
+  window_size: number,
+  threshold: number,
+): MethodResult {
   const half_window = Math.floor(window_size / 2)
-  const result: number[] = Array(len)
-  for (let idx = 0; idx < len; idx++) {
-    const end = Math.min(len, idx + half_window + 1)
+  const variance_at = (value_idx: number): number => {
+    const center = value_idx - 1 // derivative idx spans values idx and idx + 1
+    const start = Math.max(0, center - half_window)
+    const end = Math.min(derivs.length, center + half_window + 1)
     let [mean, moment_2, count] = [0, 0, 0]
-    for (let jdx = Math.max(0, idx - half_window); jdx < end; jdx++) {
-      const val = values[jdx]
+    for (let idx = start; idx < end; idx++) {
+      const val = derivs[idx]
       if (!Number.isFinite(val)) continue
       count++
       const delta = val - mean
       mean += delta / count
       moment_2 += delta * (val - mean)
     }
-    result[idx] = count > 1 ? moment_2 / (count - 1) : 0
+    return count > 1 ? moment_2 / (count - 1) : 0
   }
-  return result
-}
-
-const compute_derivatives = (values: number[]): number[] =>
-  Array.from(
-    { length: Math.max(0, values.length - 1) },
-    (_, idx) => values[idx + 1] - values[idx],
-  )
-
-type MethodResult = { onset_index: number; score: number }
-const NO_ONSET: MethodResult = { onset_index: -1, score: 0 }
-
-// Method 1: first point where the rolling derivative variance exceeds threshold x baseline median
-function detect_derivative_variance(
-  values: number[],
-  window_size: number,
-  threshold_multiplier: number,
-): MethodResult {
-  const derivs = compute_derivatives(values)
-  if (derivs.length < window_size) return NO_ONSET
-  const local_var = compute_local_variance(derivs, window_size)
   const baseline_end = Math.min(Math.floor(derivs.length / 4), 50)
-  const baseline_vars = local_var
-    .slice(0, Math.max(baseline_end, window_size))
-    .filter((val) => val > 0)
-  // A flat baseline (every window variance 0) gives no scale to compare against
-  if (baseline_vars.length === 0) return NO_ONSET
-  const baseline_median = median(baseline_vars)
-  let max_score = 0
-  for (let idx = baseline_end; idx < local_var.length; idx++) {
-    const ratio = local_var[idx] / baseline_median
-    if (ratio > max_score) max_score = ratio
-    // +1 converts from derivative index to value index
-    if (ratio > threshold_multiplier) return { onset_index: idx + 1, score: ratio }
+  const baseline_size = Math.max(baseline_end, window_size)
+  const baseline: number[] = []
+  for (let idx = 1; idx <= baseline_size; idx++) {
+    const variance = variance_at(idx)
+    if (variance > 0) baseline.push(variance)
   }
-  return { onset_index: -1, score: max_score }
+  // Differences of two rounded samples on a linear ramp (e.g. 0.1 * idx) can vary
+  // by two epsilons at the input scale. Test the median without biasing it by
+  // discarding individual low-variance windows from a genuinely varying baseline.
+  let magnitude = 0
+  for (let idx = 0; idx <= baseline_size + half_window; idx++)
+    magnitude = Math.max(magnitude, Math.abs(values[idx]))
+  const resolution = (2 * Number.EPSILON * magnitude) ** 2
+  return detect_growth(
+    variance_at,
+    baseline_end + 1,
+    values.length,
+    baseline,
+    threshold,
+    resolution,
+  )
 }
 
 // Method 2: local amplitude (max deviation from local mean) growing past 10x its baseline
 function detect_amplitude_growth(values: number[], window_size: number): MethodResult {
-  if (values.length < window_size * 3) return NO_ONSET
   const half_window = Math.floor(window_size / 2)
-  const amplitudes: number[] = []
-  for (let idx = half_window; idx < values.length - half_window; idx++) {
-    const start = idx - half_window
-    const end = idx + half_window + 1
+  const n_windows = values.length - 2 * half_window
+  if (values.length < window_size * 3 || n_windows < 10) return NO_ONSET
+  const amplitude_at = (center: number): number => {
+    const start = center - half_window
+    const end = center + half_window + 1
     let sum = 0
-    for (let jdx = start; jdx < end; jdx++) sum += values[jdx]
+    for (let idx = start; idx < end; idx++) sum += values[idx]
     const local_mean = sum / (end - start)
     let max_deviation = 0
-    for (let jdx = start; jdx < end; jdx++) {
-      max_deviation = Math.max(max_deviation, Math.abs(values[jdx] - local_mean))
+    for (let idx = start; idx < end; idx++) {
+      max_deviation = Math.max(max_deviation, Math.abs(values[idx] - local_mean))
     }
-    amplitudes.push(max_deviation)
+    return max_deviation
   }
-  if (amplitudes.length < 10) return NO_ONSET
-  const baseline_end = Math.floor(amplitudes.length / 4) // >= 2, so the slice is never empty
-  const baseline_amp = median(amplitudes.slice(0, baseline_end))
-  if (baseline_amp === 0) return NO_ONSET
-  let max_score = 0
-  for (let idx = baseline_end; idx < amplitudes.length; idx++) {
-    const ratio = amplitudes[idx] / baseline_amp
-    if (ratio > max_score) max_score = ratio
-    if (ratio > 10) return { onset_index: idx + half_window, score: ratio / 10 }
-  }
-  return { onset_index: -1, score: max_score / 10 }
+  const start = half_window + Math.floor(n_windows / 4)
+  const baseline: number[] = []
+  for (let idx = half_window; idx < start; idx++) baseline.push(amplitude_at(idx))
+  const end = values.length - half_window
+  const { onset_index, score } = detect_growth(amplitude_at, start, end, baseline, 10)
+  return { onset_index, score: score / 10 }
 }
 
-// Method 3: more than max_changes derivative sign changes inside one window
-function detect_sign_change_frequency(values: number[], window_size: number): MethodResult {
+// Method 3: update the sign-change count as each pair enters and leaves the window.
+function detect_sign_change_frequency(
+  derivs: Float64Array,
+  window_size: number,
+): MethodResult {
+  if (derivs.length < window_size * 2 || window_size === 1) return NO_ONSET
   const max_changes = 3
-  const derivs = compute_derivatives(values)
-  if (derivs.length < window_size * 2) return NO_ONSET
   const half_window = Math.floor(window_size / 2)
-  let max_score = 0
-  for (let idx = half_window; idx < derivs.length - half_window; idx++) {
-    let sign_changes = 0
-    for (let jdx = idx - half_window + 1; jdx < idx + half_window + 1; jdx++) {
-      if (derivs[jdx] * derivs[jdx - 1] < 0) sign_changes++
-    }
-    const score = sign_changes / max_changes
-    if (score > max_score) max_score = score
-    if (sign_changes > max_changes) return { onset_index: idx + 1, score }
+  const n_pairs = 2 * half_window
+  // Multiplying the derivatives themselves can underflow to -0 for opposite signs.
+  const changes_at = (idx: number) => Math.sign(derivs[idx]) * Math.sign(derivs[idx - 1]) < 0
+  let changes = 0
+  let peak = 0
+  for (let right = 1; right < derivs.length; right++) {
+    if (changes_at(right)) changes++
+    if (right < n_pairs) continue
+    if (right > n_pairs && changes_at(right - n_pairs)) changes--
+    if (changes > max_changes)
+      return { onset_index: right - half_window + 1, score: changes / max_changes }
+    peak = Math.max(peak, changes)
   }
-  return { onset_index: -1, score: max_score }
+  return { onset_index: -1, score: peak / max_changes }
 }
 
 // Combined weighted detection; onset is the earliest onset an enabled method reported
@@ -221,41 +241,49 @@ export function detect_instability(
   > = {},
 ): InstabilityResult {
   const window_size = config.window_size ?? DEFAULT_WINDOW_SIZE
+  if (!Number.isSafeInteger(window_size) || window_size < 1)
+    throw new RangeError(`window_size must be a positive integer, got ${window_size}`)
   const threshold = config.oscillation_threshold ?? DEFAULT_OSCILLATION_THRESHOLD
-  const weights = {
-    derivative_variance: config.oscillation_weights?.derivative_variance ?? 1,
-    amplitude_growth: config.oscillation_weights?.amplitude_growth ?? 1,
-    sign_changes: config.oscillation_weights?.sign_changes ?? 1,
+  const n_values = y_values.length
+  const valid_y = Array<number>(n_values)
+  let count = 0
+  for (let idx = 0; idx < n_values; idx++) {
+    const value = y_values[idx]
+    if (Number.isFinite(value)) valid_y[count++] = value
   }
-  const valid_indices: number[] = []
-  const valid_y: number[] = []
-  for (let idx = 0; idx < y_values.length; idx++) {
-    if (!Number.isFinite(y_values[idx])) continue
-    valid_indices.push(idx)
-    valid_y.push(y_values[idx])
-  }
+  valid_y.length = count
   if (valid_y.length < window_size * 2) {
     const method_scores = { derivative_variance: 0, amplitude_growth: 0, sign_changes: 0 }
     return { detected: false, onset_index: -1, onset_x: NaN, combined_score: 0, method_scores }
   }
+  const derivs = new Float64Array(valid_y.length - 1)
+  for (let idx = 0; idx < derivs.length; idx++) derivs[idx] = valid_y[idx + 1] - valid_y[idx]
   const results = {
-    derivative_variance: detect_derivative_variance(valid_y, window_size, threshold),
+    derivative_variance: detect_derivative_variance(valid_y, derivs, window_size, threshold),
     amplitude_growth: detect_amplitude_growth(valid_y, window_size),
-    sign_changes: detect_sign_change_frequency(valid_y, window_size),
+    sign_changes: detect_sign_change_frequency(derivs, window_size),
   }
-  const methods = (
-    [`derivative_variance`, `amplitude_growth`, `sign_changes`] as const
-  ).filter((method) => weights[method] > 0)
-  const total_weight = methods.reduce((sum, method) => sum + weights[method], 0)
-  const combined_score =
-    total_weight > 0
-      ? methods.reduce((sum, method) => sum + weights[method] * results[method].score, 0) /
-        total_weight
-      : 0
-  const onsets = methods.map((method) => results[method].onset_index).filter((idx) => idx >= 0)
-  const valid_onset = onsets.length > 0 ? Math.min(...onsets) : -1
-  // Every method's onset indexes valid_y, so it maps back through valid_indices
-  const onset_index = valid_onset >= 0 ? valid_indices[valid_onset] : -1
+  let [weighted_score, total_weight, onset_index] = [0, 0, -1]
+  for (const method of [`derivative_variance`, `amplitude_growth`, `sign_changes`] as const) {
+    const weight = config.oscillation_weights?.[method] ?? 1
+    if (!(weight > 0)) continue
+    const { score, onset_index: onset } = results[method]
+    weighted_score += weight * score
+    total_weight += weight
+    if (onset >= 0 && (onset_index < 0 || onset < onset_index)) onset_index = onset
+  }
+  const combined_score = total_weight ? weighted_score / total_weight : 0
+  // Only one index needs mapping back to the original rows. Skip gaps up to that
+  // point instead of keeping a second full column of indices for every series.
+  if (count < n_values && onset_index >= 0) {
+    let remaining = onset_index
+    for (let idx = 0; idx < n_values; idx++) {
+      if (Number.isFinite(y_values[idx]) && remaining-- === 0) {
+        onset_index = idx
+        break
+      }
+    }
+  }
   return {
     detected: combined_score >= threshold || onset_index >= 0,
     onset_index,
@@ -390,9 +418,8 @@ export function smooth_moving_average(
   return result
 }
 
-// Solve the square system A x = b in place by Gaussian elimination with partial pivoting.
-// Returns null when A is singular.
-function solve_linear(matrix: number[][], rhs: number[]): number[] | null {
+// Eliminate on an augmented copy so each kernel can reuse the same Gram matrix.
+function solve_linear(matrix: number[][], rhs: number[]): number[] {
   const size = rhs.length
   const aug = matrix.map((row, idx) => [...row, rhs[idx]])
   for (let col = 0; col < size; col++) {
@@ -400,7 +427,8 @@ function solve_linear(matrix: number[][], rhs: number[]): number[] | null {
     for (let row = col + 1; row < size; row++) {
       if (Math.abs(aug[row][col]) > Math.abs(aug[pivot_row][col])) pivot_row = row
     }
-    if (Math.abs(aug[pivot_row][col]) < 1e-10) return null
+    if (!Number.isFinite(aug[pivot_row][col]) || Math.abs(aug[pivot_row][col]) < 1e-10)
+      throw new RangeError(`Cannot solve Savitzky-Golay fit of order ${size - 1}`)
     ;[aug[col], aug[pivot_row]] = [aug[pivot_row], aug[col]]
     const pivot = aug[col][col]
     for (let jdx = col; jdx <= size; jdx++) aug[col][jdx] /= pivot
@@ -418,22 +446,23 @@ function solve_linear(matrix: number[][], rhs: number[]): number[] | null {
 // its center (0: the smoothing kernel): row p(at) (V^T V)^-1 V^T for the Vandermonde matrix V
 // of window offsets and p the powers of `at`. With A = V^T V symmetric, one linear solve for
 // w = A^-1 p gives coefficient_j = sum_k w_k * offset_j^k.
-function compute_savgol_coefficients(window: number, order: number, at = 0): number[] {
+function savgol_kernel(window: number, order: number) {
   const half = Math.floor(window / 2)
-  const offsets = Array.from({ length: 2 * half + 1 }, (_, idx) => idx - half)
-  const gram = Array.from({ length: order + 1 }, (_row, row) =>
-    Array.from({ length: order + 1 }, (_col, col) =>
-      offsets.reduce((sum, offset) => sum + offset ** (row + col), 0),
-    ),
+  // All positions share V and the Gram matrix. Each anti-diagonal of V^T V is
+  // the same sum of powers, so compute it once in the original sample order.
+  const powers = index_range(order + 1)
+  const offsets = index_range(window).map((idx) => idx - half)
+  const basis = offsets.map((offset) => powers.map((power) => offset ** power))
+  const moments = index_range(2 * order + 1).map((power) =>
+    offsets.reduce((sum, offset) => sum + offset ** power, 0),
   )
-  const weights = solve_linear(
-    gram,
-    Array.from({ length: order + 1 }, (_, pow) => at ** pow),
-  )
-  if (!weights) return offsets.map(() => 1 / offsets.length)
-  return offsets.map((offset) =>
-    weights.reduce((sum, weight, power) => sum + weight * offset ** power, 0),
-  )
+  const gram = powers.map((row) => powers.map((col) => moments[row + col]))
+  return (at: number) => {
+    const weights = solve_linear(gram, basis[at + half])
+    return basis.map((row) =>
+      weights.reduce((sum, weight, power) => sum + weight * row[power], 0),
+    )
+  }
 }
 
 // Savitzky-Golay filter (derivative-preserving) - O(n * window)
@@ -442,14 +471,23 @@ function smooth_savitzky_golay(
   window: number,
   polynomial_order: number = DEFAULT_POLYNOMIAL_ORDER,
 ): number[] {
+  if (!Number.isSafeInteger(window) || window < 1)
+    throw new RangeError(`Savitzky-Golay window must be a positive integer, got ${window}`)
+  if (!Number.isSafeInteger(polynomial_order) || polynomial_order < 0)
+    throw new RangeError(`Invalid Savitzky-Golay polynomial_order ${polynomial_order}`)
   if (values.length === 0) return []
-  // Window must be odd, at least polynomial_order + 2 wide and no wider than the data
+  // Use an odd window no wider than the data. A degree-d fit needs at least d+1 samples.
   let actual_window = window % 2 === 0 ? window + 1 : window
   actual_window = Math.min(Math.max(actual_window, polynomial_order + 2), values.length)
   if (actual_window % 2 === 0) actual_window -= 1
   if (actual_window < 3) return [...values]
+  if (actual_window <= polynomial_order)
+    throw new RangeError(
+      `Savitzky-Golay polynomial_order ${polynomial_order} must be below window size ${actual_window}`,
+    )
 
-  const coeffs = compute_savgol_coefficients(actual_window, polynomial_order)
+  const kernel_at = savgol_kernel(actual_window, polynomial_order)
+  const coeffs = kernel_at(0)
   const half = Math.floor(actual_window / 2)
   const coeffs_sum = coeffs.reduce((sum, coeff) => sum + coeff, 0)
   const len = values.length
@@ -473,7 +511,7 @@ function smooth_savitzky_golay(
     const edge = values.slice(window_start, window_start + actual_window)
     if (!edge.every(Number.isFinite)) return
     for (let offset = sign; Math.abs(offset) <= half; offset += sign) {
-      const kernel = compute_savgol_coefficients(actual_window, polynomial_order, offset)
+      const kernel = kernel_at(offset)
       let fitted = 0
       for (let jdx = 0; jdx < actual_window; jdx++) fitted += kernel[jdx] * edge[jdx]
       result[window_start + half + offset] = fitted
@@ -500,30 +538,13 @@ function apply_smoothing(
 
 // === Local outlier removal ===
 
-// Median and MAD of the finite neighbours of center_idx (the center itself excluded)
-function local_median_and_mad(
-  values: readonly number[],
-  center_idx: number,
-  window_half: number,
-): { local_median: number; local_mad: number } {
-  const neighbours: number[] = []
-  const end = Math.min(values.length - 1, center_idx + window_half)
-  for (let idx = Math.max(0, center_idx - window_half); idx <= end; idx++) {
-    if (idx !== center_idx && Number.isFinite(values[idx])) neighbours.push(values[idx])
-  }
-  if (neighbours.length === 0) return { local_median: values[center_idx], local_mad: 0 }
-  const local_median = median(neighbours)
-  const local_mad = median(neighbours.map((val) => Math.abs(val - local_median)))
-  return { local_median, local_mad }
-}
-
-// Sliding-window MAD outlier detection; returns the indices to drop. Statistics use the original
+// Sliding-window MAD outlier detection marks rows to drop. Statistics use the original
 // values so one removal cannot cascade into false positives. Points within window_half of either
 // end are never flagged: their one-sided window would flag the endpoints of any monotonic trend.
 function remove_local_outliers(
   y_values: readonly number[],
   config: LocalOutlierConfig,
-): number[] {
+): Uint8Array {
   const window_half = config.window_half ?? DEFAULT_LOCAL_WINDOW_HALF
   const mad_threshold = config.mad_threshold ?? DEFAULT_LOCAL_MAD_THRESHOLD
   if (!Number.isInteger(window_half) || window_half < 1) {
@@ -533,14 +554,21 @@ function remove_local_outliers(
     throw new RangeError(`mad_threshold must be finite and positive, got ${mad_threshold}`)
   }
   const len = y_values.length
-  // Need enough neighbours for meaningful local statistics
-  if (len < window_half * 2 + 1) return []
-  const removed: number[] = []
+  const removed = new Uint8Array(len)
+  // Only complete windows are visited. Reuse the finite neighbours as scratch for both
+  // the in-place median and the median absolute deviation, leaving the series untouched.
+  const neighbours: number[] = []
   for (let idx = window_half; idx < len - window_half; idx++) {
     if (!Number.isFinite(y_values[idx])) continue
-    const { local_median, local_mad } = local_median_and_mad(y_values, idx, window_half)
+    let count = 0
+    for (let jdx = idx - window_half; jdx <= idx + window_half; jdx++) {
+      if (jdx !== idx && Number.isFinite(y_values[jdx])) neighbours[count++] = y_values[jdx]
+    }
+    if (!count) continue
+    neighbours.length = count
+    const [local_median, local_mad] = median_and_mad(neighbours)
     // A flat neighbourhood has zero tolerance: retain its baseline, remove isolated spikes.
-    if (Math.abs(y_values[idx] - local_median) > local_mad * mad_threshold) removed.push(idx)
+    if (Math.abs(y_values[idx] - local_median) > local_mad * mad_threshold) removed[idx] = 1
   }
   return removed
 }
@@ -577,39 +605,83 @@ function interpolate_invalid_values(cleaned: number[]): number {
   return invalid_count
 }
 
-// Resolve static or x-dependent bounds at one x. NaN values compare false on both checks and
-// therefore count as in-bounds.
-const bounds_violation = (
-  y_val: number,
-  x_val: number,
-  bounds: PhysicalBounds,
-): { below: number | null; above: number | null } => {
-  const min = typeof bounds.min === `function` ? bounds.min(x_val) : bounds.min
-  const max = typeof bounds.max === `function` ? bounds.max(x_val) : bounds.max
-  return {
-    below: min !== undefined && y_val < min ? min : null,
-    above: max !== undefined && y_val > max ? max : null,
+// Compact the working columns together. A row can fail in several series but
+// counts only once. Skip the prefix that doesn't move.
+function drop_rows(columns: number[][], removed: Uint8Array): number {
+  let write = removed.indexOf(1)
+  if (write < 0) return 0
+  for (let idx = write + 1; idx < removed.length; idx++) {
+    if (removed[idx]) continue
+    for (const column of columns) column[write] = column[idx]
+    write++
   }
+  for (const column of columns) column.length = write
+  return removed.length - write
 }
 
+// Extra columns (shared x or original indices) follow removals without participating
+// in the invalid-value checks.
+function clean_invalid_rows(
+  values: number[][],
+  mode: InvalidValueMode = `remove`,
+  columns = values,
+): CleaningQuality[] {
+  const removed = mode === `remove` ? new Uint8Array(columns[0].length) : null
+  const quality = values.map((column) => {
+    if (mode === `interpolate`)
+      return create_cleaning_quality(0, interpolate_invalid_values(column))
+    let invalid_count = 0
+    for (let idx = 0; idx < column.length; idx++) {
+      if (Number.isFinite(column[idx])) continue
+      invalid_count++
+      if (removed) removed[idx] = 1
+    }
+    return create_cleaning_quality(0, invalid_count)
+  })
+  const dropped = removed ? drop_rows(columns, removed) : 0
+  for (const entry of quality) entry.points_removed = dropped
+  return quality
+}
+
+// Resolve bounds against x before filtering, so every series sees the same rows.
 function apply_bounds(
-  x_values: readonly number[],
-  y_values: number[],
-  bounds: PhysicalBounds,
-): { y: number[]; violations: number; filtered_indices: number[] } {
-  const mode = bounds.mode ?? `clamp`
-  const result = [...y_values]
-  const filtered_indices: number[] = []
+  xs: number[],
+  ys: number[],
+  { min, max, mode = `clamp` }: PhysicalBounds,
+  removed: Uint8Array,
+): number {
   let violations = 0
-  for (let idx = 0; idx < result.length; idx++) {
-    const { below, above } = bounds_violation(result[idx], x_values[idx], bounds)
-    if (below === null && above === null) continue
+  for (let idx = 0; idx < ys.length; idx++) {
+    const lower = typeof min === `function` ? min(xs[idx]) : min
+    const upper = typeof max === `function` ? max(xs[idx]) : max
+    let limit: number
+    if (upper !== undefined && ys[idx] > upper) limit = upper
+    else if (lower !== undefined && ys[idx] < lower) limit = lower
+    else continue
     violations++
-    if (mode === `clamp`) result[idx] = above ?? below ?? result[idx]
-    else if (mode === `filter`) filtered_indices.push(idx)
-    else result[idx] = NaN
+    if (mode === `filter`) removed[idx] = 1
+    else ys[idx] = mode === `clamp` ? limit : NaN
   }
-  return { y: result, violations, filtered_indices }
+  return violations
+}
+
+function clean_y_columns(
+  xs: number[],
+  ys: number[][],
+  { invalid_values, bounds }: CleaningConfig,
+  kept?: number[],
+) {
+  const columns = [xs, ...ys]
+  if (kept) columns.push(kept)
+  const quality = clean_invalid_rows(ys, invalid_values, columns)
+  if (bounds) {
+    const removed = new Uint8Array(bounds.mode === `filter` ? xs.length : 0)
+    for (const [idx, column] of ys.entries())
+      quality[idx].bounds_violations = apply_bounds(xs, column, bounds, removed)
+    const dropped = drop_rows(columns, removed)
+    for (const entry of quality) entry.points_removed += dropped
+  }
+  return quality
 }
 
 // === Series orchestration ===
@@ -619,52 +691,16 @@ export function clean_series<T extends DataSeries>(
   config: CleaningConfig = {},
 ): CleaningResult<T> {
   assert_series_lengths(series)
-  const invalid_mode = config.invalid_values ?? `remove`
-  const quality = create_cleaning_quality()
-
-  // `kept` indexes the original arrays; y_arr stays aligned with it so every filter pass
-  // touches only those two and the auxiliary arrays are materialized once at the end.
-  let kept = index_range(series.y.length)
+  // Track original rows so all per-point metadata can be picked just once.
+  const kept = index_range(series.y.length)
+  const x_arr = Array.from(series.x)
   let y_arr = Array.from(series.y)
-  const drop = (removed: readonly number[]) => {
-    if (removed.length === 0) return
-    const removed_set = new Set(removed)
-    const survivors = index_range(kept.length).filter((idx) => !removed_set.has(idx))
-    kept = pick(kept, survivors)
-    y_arr = pick(y_arr, survivors)
-    quality.points_removed += removed.length
-  }
-
-  if (invalid_mode === `interpolate`) {
-    quality.invalid_values_found = interpolate_invalid_values(y_arr)
-  } else {
-    const removed: number[] = []
-    for (const idx of kept) {
-      if (Number.isFinite(y_arr[idx])) continue
-      quality.invalid_values_found++
-      if (invalid_mode === `remove`) removed.push(idx)
-    }
-    drop(removed)
-  }
-
-  if (config.bounds) {
-    const {
-      y: coord_y,
-      violations,
-      filtered_indices,
-    } = apply_bounds(pick(series.x, kept), y_arr, config.bounds)
-    y_arr = coord_y
-    quality.bounds_violations = violations
-    drop(filtered_indices)
-  }
-
+  const [quality] = clean_y_columns(x_arr, [y_arr], config, kept)
   if (config.local_outliers) {
-    const removed_indices = remove_local_outliers(y_arr, config.local_outliers)
-    quality.outliers_removed = removed_indices.length
-    drop(removed_indices)
+    const removed = remove_local_outliers(y_arr, config.local_outliers)
+    quality.outliers_removed = drop_rows([x_arr, y_arr, kept], removed)
+    quality.points_removed += quality.outliers_removed
   }
-
-  let x_arr = pick(series.x, kept)
   if (config.smooth) y_arr = apply_smoothing(x_arr, y_arr, config.smooth)
 
   const instability = detect_instability(x_arr, y_arr, config)
@@ -673,8 +709,8 @@ export function clean_series<T extends DataSeries>(
   if (instability.detected && instability.onset_index >= 0) {
     if ((config.truncation_mode ?? `mark_unstable`) === `hard_cut`) {
       quality.truncated_at_x = instability.onset_x
-      drop(index_range(x_arr.length).slice(instability.onset_index))
-      x_arr = pick(series.x, kept)
+      quality.points_removed += kept.length - instability.onset_index
+      for (const column of [kept, x_arr, y_arr]) column.length = instability.onset_index
     } else quality.stable_range = [x_arr[0], instability.onset_x]
   }
 
@@ -716,41 +752,14 @@ export function clean_multi_series(
   y_arrays: number[][],
   config: CleaningConfig = {},
 ): { x: number[]; cleaned_y: number[][]; quality: CleaningQuality[] } {
-  const invalid_mode = config.invalid_values ?? `remove`
-  const { bounds, smooth } = config
+  const { smooth } = config
   assert_aligned_lengths(
     `clean_multi_series`,
     Object.fromEntries([[`x`, x_values], ...y_arrays.map((arr, idx) => [`y[${idx}]`, arr])]),
   )
-  const { length } = x_values
-  const kept_indices = index_range(length).filter(
-    (idx) =>
-      invalid_mode !== `remove` || y_arrays.every((array) => Number.isFinite(array[idx])),
-  )
-  let coord_x = pick(x_values, kept_indices)
-  const quality = y_arrays.map((array) => {
-    let invalid_count = 0
-    for (let idx = 0; idx < length; idx++) if (!Number.isFinite(array[idx])) invalid_count++
-    return create_cleaning_quality(length - kept_indices.length, invalid_count)
-  })
-  const removed = new Set<number>()
-  let cleaned_y = y_arrays.map((array, array_idx) => {
-    let cleaned = pick(array, kept_indices)
-    if (invalid_mode === `interpolate`) interpolate_invalid_values(cleaned)
-    if (bounds) {
-      const result = apply_bounds(coord_x, cleaned, bounds)
-      cleaned = result.y
-      quality[array_idx].bounds_violations = result.violations
-      for (const idx of result.filtered_indices) removed.add(idx)
-    }
-    return cleaned
-  })
-  if (removed.size) {
-    const kept = index_range(coord_x.length).filter((idx) => !removed.has(idx))
-    coord_x = pick(coord_x, kept)
-    cleaned_y = cleaned_y.map((array) => pick(array, kept))
-    for (const entry of quality) entry.points_removed += removed.size
-  }
+  const coord_x = Array.from(x_values)
+  let cleaned_y = y_arrays.map((array) => Array.from(array))
+  const quality = clean_y_columns(coord_x, cleaned_y, config)
   if (smooth) cleaned_y = cleaned_y.map((array) => apply_smoothing(coord_x, array, smooth))
   return { x: coord_x, cleaned_y, quality }
 }
@@ -763,42 +772,28 @@ export function clean_xyz(
   z_values: ArrayLike<number>,
   config: CleaningConfig & { primary_axis?: `x` | `y` | `z` } = {},
 ): { x: number[]; y: number[]; z: number[]; quality: CleaningQuality } {
-  const invalid_mode = config.invalid_values ?? `remove`
-  const { bounds, smooth, primary_axis = `x` } = config
+  const { invalid_values, bounds, smooth, primary_axis = `x` } = config
   assert_aligned_lengths(`clean_xyz`, { x: x_values, y: y_values, z: z_values })
-  const { length } = x_values
-  const columns = { x: x_values, y: y_values, z: z_values }
-  const axes = [`x`, `y`, `z`] as const
-  const pick_rows = (cols: typeof columns, indices: number[]) => ({
-    x: pick(cols.x, indices),
-    y: pick(cols.y, indices),
-    z: pick(cols.z, indices),
-  })
-
-  let invalid_count = 0
-  const kept_indices: number[] = []
-  for (let idx = 0; idx < length; idx++) {
-    const invalid_here = axes.filter((axis) => !Number.isFinite(columns[axis][idx])).length
-    invalid_count += invalid_here
-    if (invalid_here === 0 || invalid_mode !== `remove`) kept_indices.push(idx)
+  const filtered = {
+    x: Array.from(x_values),
+    y: Array.from(y_values),
+    z: Array.from(z_values),
   }
-  const quality = create_cleaning_quality(length - kept_indices.length, invalid_count)
-  let filtered = pick_rows(columns, kept_indices)
-  if (invalid_mode === `interpolate`) {
-    for (const axis of axes) interpolate_invalid_values(filtered[axis])
-  }
+  const columns = Object.values(filtered)
+  const counts = clean_invalid_rows(columns, invalid_values)
+  const quality = create_cleaning_quality(
+    x_values.length - filtered.x.length,
+    counts.reduce((total, entry) => total + entry.invalid_values_found, 0),
+  )
   if (bounds) {
-    const result = apply_bounds(filtered.x, filtered[primary_axis], bounds)
-    filtered[primary_axis] = result.y
-    quality.bounds_violations = result.violations
-    quality.points_removed += result.filtered_indices.length
-    if (result.filtered_indices.length) {
-      const removed = new Set(result.filtered_indices)
-      filtered = pick_rows(
-        filtered,
-        index_range(filtered.x.length).filter((idx) => !removed.has(idx)),
-      )
-    }
+    const removed = new Uint8Array(bounds.mode === `filter` ? filtered.x.length : 0)
+    quality.bounds_violations = apply_bounds(
+      filtered.x,
+      filtered[primary_axis],
+      bounds,
+      removed,
+    )
+    quality.points_removed += drop_rows(columns, removed)
   }
   // x is the independent variable (time, index, ...) and is never smoothed
   if (smooth) {

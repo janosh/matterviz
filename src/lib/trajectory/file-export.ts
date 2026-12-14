@@ -133,18 +133,20 @@ function frame_range_length(start_frame: number, end_frame: number): number {
   return end_frame - start_frame + 1
 }
 
-async function* iter_export_frames(
+type FrameProgress = (completed: number, total: number) => void
+
+async function export_frames(
   start_frame: number,
   end_frame: number,
   resolve_frame: TrajectoryFrameResolver,
-  on_progress?: (completed: number, total: number) => void,
+  serialize: (frame: TrajectoryFrame, frame_idx: number) => void,
+  on_progress?: FrameProgress,
   signal?: AbortSignal,
-): AsyncGenerator<[frame_idx: number, frame: TrajectoryFrame]> {
+): Promise<void> {
   const total = frame_range_length(start_frame, end_frame)
   for (let frame_idx = start_frame; frame_idx <= end_frame; frame_idx++) {
     signal?.throwIfAborted()
-    // Same reason as serialize_frame below: a lazy resolver reading frame 3127 off disk fails
-    // with an I/O or parse message that names no frame.
+    // Name the failing frame even when its loader or serializer only reports a file error.
     let frame: TrajectoryFrame | null | undefined
     try {
       frame = await resolve_frame(frame_idx, signal)
@@ -160,24 +162,18 @@ async function* iter_export_frames(
     if (!frame?.structure?.sites) {
       throw new Error(`Trajectory frame ${display_idx(frame_idx)} is not available for export`)
     }
-    yield [frame_idx, frame]
+    try {
+      serialize(frame, frame_idx)
+    } catch (error) {
+      throw new Error(
+        `Failed to serialize trajectory frame ${display_idx(frame_idx)}: ${to_error(error).message}`,
+        { cause: error },
+      )
+    }
     const completed = frame_idx - start_frame + 1
     on_progress?.(completed, total)
     signal?.throwIfAborted()
     if (completed < total && completed % YIELD_EVERY_FRAMES === 0) await yield_turn()
-  }
-}
-
-// Name the frame a serializer choked on. Its own errors ("No lattice information for POSCAR
-// export") say nothing about where in a 5000-frame range the bad frame is.
-const serialize_frame = <T>(frame_idx: number, serialize: () => T): T => {
-  try {
-    return serialize()
-  } catch (error) {
-    throw new Error(
-      `Failed to serialize trajectory frame ${display_idx(frame_idx)}: ${to_error(error).message}`,
-      { cause: error },
-    )
   }
 }
 
@@ -188,18 +184,13 @@ export async function serialize_extxyz_frame_range(
   start_frame: number,
   end_frame: number,
   resolve_frame: TrajectoryFrameResolver,
-  on_progress?: (completed: number, total: number) => void,
+  on_progress?: FrameProgress,
   signal?: AbortSignal,
 ): Promise<Blob> {
   const chunks: string[] = []
-  for await (const [frame_idx, frame] of iter_export_frames(
-    start_frame,
-    end_frame,
-    resolve_frame,
-    on_progress,
-    signal,
-  ))
-    chunks.push(`${serialize_frame(frame_idx, () => trajectory_frame_to_extxyz_str(frame))}\n`)
+  const append = (frame: TrajectoryFrame) =>
+    chunks.push(`${trajectory_frame_to_extxyz_str(frame)}\n`)
+  await export_frames(start_frame, end_frame, resolve_frame, append, on_progress, signal)
   return new Blob(chunks)
 }
 
@@ -210,22 +201,16 @@ export async function create_poscar_frame_range_zip(
   resolve_frame: TrajectoryFrameResolver,
   filename: string,
   total_frames: number,
-  on_progress?: (completed: number, total: number) => void,
+  on_progress?: FrameProgress,
   signal?: AbortSignal,
 ): Promise<Blob> {
   const encoder = new TextEncoder()
   const files: Record<string, Uint8Array> = {}
-  for await (const [frame_idx, frame] of iter_export_frames(
-    start_frame,
-    end_frame,
-    resolve_frame,
-    on_progress,
-    signal,
-  )) {
-    files[poscar_frame_filename(filename, frame_idx, total_frames)] = encoder.encode(
-      serialize_frame(frame_idx, () => `${structure_to_poscar_str(frame.structure)}\n`),
-    )
+  const append = (frame: TrajectoryFrame, frame_idx: number) => {
+    const name = poscar_frame_filename(filename, frame_idx, total_frames)
+    files[name] = encoder.encode(`${structure_to_poscar_str(frame.structure)}\n`)
   }
+  await export_frames(start_frame, end_frame, resolve_frame, append, on_progress, signal)
   return new Blob([zipSync(files)], { type: `application/zip` })
 }
 
@@ -290,7 +275,7 @@ export async function collect_frame_property_rows(
   end_frame: number,
   resolve_frame: TrajectoryFrameResolver,
   run: TrajectoryRun,
-  on_progress?: (completed: number, total: number) => void,
+  on_progress?: FrameProgress,
   signal?: AbortSignal,
 ): Promise<TrajectoryPropertyTable> {
   signal?.throwIfAborted()
@@ -304,17 +289,9 @@ export async function collect_frame_property_rows(
   }
 
   const rows: TrajectoryPropertyRow[] = []
-  for await (const [frame_idx, frame] of iter_export_frames(
-    start_frame,
-    end_frame,
-    resolve_frame,
-    on_progress,
-    signal,
-  )) {
-    rows.push(
-      serialize_frame(frame_idx, () => export_row(frame_property_row(frame, frame_idx))),
-    )
-  }
+  const append = (frame: TrajectoryFrame, frame_idx: number) =>
+    rows.push(export_row(frame_property_row(frame, frame_idx)))
+  await export_frames(start_frame, end_frame, resolve_frame, append, on_progress, signal)
   return { start_frame, end_frame, source: `frames`, rows }
 }
 

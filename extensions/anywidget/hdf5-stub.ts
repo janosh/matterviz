@@ -1,9 +1,9 @@
-// h5wasm stub for the MatterViz anywidget bundle.
+// HDF5 stub for the MatterViz anywidget bundle.
 //
 // The widget never parses HDF5 (.h5) files in the browser -- the Python package parses
-// trajectories on the Python side and passes structured data. Aliasing `h5wasm`
-// to this stub (see vite.config.ts) keeps ~5 MB of HDF5 WASM out of the
-// published bundle. The HDF5 parse path throws a clear error if ever reached.
+// trajectories on the Python side and passes structured data. Aliasing `h5wasm` and the
+// HDF5 trajectory parser and run to this stub (see vite.config.ts) keeps ~5 MB of HDF5 WASM
+// and ~80 kB of parsers out of the published bundle. Each throws a clear error if reached.
 
 const unsupported = (): never => {
   throw new Error(
@@ -28,3 +28,7 @@ export const ready = Promise.reject(
   new Error(`HDF5 parsing is unavailable in the MatterViz widget bundle`),
 )
 void ready.catch(() => {})
+
+// trajectory/open.ts imports these two from trajectory/parse/hdf5.ts and trajectory/runs/hdf5.ts
+export const open_hdf5_trajectory = unsupported
+export const hdf5_run = unsupported

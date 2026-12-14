@@ -1,6 +1,7 @@
 import type { ShowControlsProp } from '#lib/controls.ts'
 import Sankey from '#lib/plot/sankey/Sankey.svelte'
 import { plot_color } from '#lib/colors/index.ts'
+import { format_num } from 'svelte-widgets/format'
 import { color as d3_color } from 'd3-color'
 import type {
   SankeyData,
@@ -38,6 +39,15 @@ const data: SankeyData = {
     { source: 0, target: 2, value: 8 },
     { source: 1, target: 2, value: 4 },
     { source: 2, target: 3, value: 12 },
+  ],
+}
+
+// not flow-conserving: B passes on three times what it receives
+const mid_source: SankeyData = {
+  nodes: [{ label: `A` }, { label: `B` }, { label: `C` }],
+  links: [
+    { source: 0, target: 1, value: 10 },
+    { source: 1, target: 2, value: 30 },
   ],
 }
 
@@ -128,10 +138,13 @@ describe(`Sankey`, () => {
     [
       {
         label_text: `value`,
-        node_label: (node: PositionedNode) => `${node.id}: ${node.fraction.toFixed(2)}`,
+        node_label: (node: PositionedNode) =>
+          `${node.id}: ${format_num(node.fraction, `.2f`)}`,
       },
       [`0: 0.67`, `1: 0.33`, `2: 1.00`, `3: 1.00`],
     ],
+    // B emits 30 on 10 received, so 30 enters the diagram in all (A's 10 + B's surplus 20)
+    [{ data: mid_source, label_text: `label+percent` }, [`A 33.3%`, `B 100%`, `C 100%`]],
   ] satisfies [Partial<ComponentProps<typeof Sankey>>, string[]][])(
     `node labels %#: %j`,
     async (props, expected) => {

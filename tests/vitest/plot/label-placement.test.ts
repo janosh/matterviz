@@ -38,6 +38,7 @@ type LabelSeries = {
   y?: readonly number[]
   x_axis?: string
   y_axis?: string
+  id?: string | number
   filtered_data?: InternalPoint[]
 }
 
@@ -658,7 +659,9 @@ describe(`compute_label_positions`, () => {
   // The anneal is seeded, so a crowded scene lands on exactly one layout. Pinning it catches
   // changes the energy tests can't see, like an accepted move the neighbour index never
   // re-buckets: scoring later moves against stale buckets walks the anneal elsewhere.
-  test(`places a seeded crowded scene exactly as before`, () => {
+  // Labels solve in a canonical order, so listing the scene in reverse (as a host reordering
+  // series for paint order does) lands every label in the same place.
+  test(`places a seeded crowded scene exactly as before, in any order`, () => {
     const points = Array.from({ length: 12 }, (_, idx) => ({
       x: 40 + (idx % 4) * 6,
       y: 50 + Math.floor(idx / 4) * 5,
@@ -672,19 +675,23 @@ describe(`compute_label_positions`, () => {
       ]),
     )
     expect(rounded).toEqual({
-      '0-0': [40, 36],
-      '0-1': [157.885, 36.703],
-      '0-2': [40.597, 109.005],
-      '0-3': [116.694, 22.548],
-      '0-4': [98.435, 58.9],
-      '0-5': [102.75, 70.999],
-      '0-6': [53.202, 22.849],
-      '0-7': [92, 45],
-      '0-8': [40.637, 127.448],
-      '0-9': [45.124, 70.198],
-      '0-10': [46.835, 93.893],
-      '0-11': [97.891, 106.403],
+      '0-0': [101.31, 39.762],
+      '0-1': [56.967, 16.348],
+      '0-2': [38.836, 28.619],
+      '0-3': [117.189, 26.697],
+      '0-4': [102.054, 81.575],
+      '0-5': [38.034, 75.035],
+      '0-6': [106.467, 53.979],
+      '0-7': [96.597, 67.753],
+      '0-8': [37.775, 40.459],
+      '0-9': [43.01, 87.268],
+      '0-10': [158.409, 81.022],
+      '0-11': [89.885, 104.842],
     })
+    const reversed = place(points.toReversed(), { ...default_config, sa_iterations: 200 })
+    expect(points.map((_, idx) => reversed[`0-${points.length - 1 - idx}`])).toEqual(
+      points.map((_, idx) => positions[`0-${idx}`]),
+    )
   })
 
   // Same for a scene crowded with unlabeled bubbles, cold and after a warm pan: every obstacle
@@ -705,21 +712,28 @@ describe(`compute_label_positions`, () => {
     const as_pairs = (positions: typeof cold) =>
       Object.fromEntries(Object.entries(positions).map(([key, { x, y }]) => [key, [x, y]]))
     expect(as_pairs(cold)).toEqual({
-      '0-0': [60.686517703200934, 58.46197271494287],
-      '0-7': [296.8527126318789, 110.90356388844248],
-      '0-14': [174.71971261925984, 227.6329464819436],
-      '0-21': [40, 91],
-      '0-28': [337.9137348093272, 187.72515870579525],
-      '0-35': [214.302861901991, 35.56590592923615],
+      '0-0': [69.64219803993691, 57.13683319172675],
+      '0-7': [281.11256453870453, 111.92414134648821],
+      '0-14': [170.77747586567534, 227.786496060347],
+      '0-21': [85.98407287785507, 77.52723053385377],
+      '0-28': [319.94867722359425, 187.794420725966],
+      '0-35': [232.37715318679207, 35.01560113572775],
     })
     expect(as_pairs(warm)).toEqual({
-      '0-0': [60.13721851543316, 56.51831058684891],
-      '0-7': [303.246082987784, 111.84244095752399],
-      '0-14': [180.72837068044623, 227.07491848974604],
-      '0-21': [50.31569279686813, 83.84997683426674],
-      '0-28': [344.9137348093272, 187.72515870579525],
-      '0-35': [225.11884287733415, 32.940320762643964],
+      '0-0': [70.01305504720295, 58.42746610778771],
+      '0-7': [288.11256453870453, 111.92414134648821],
+      '0-14': [180.06109693751915, 227.3605796229823],
+      '0-21': [92.98407287785507, 77.52723053385377],
+      '0-28': [326.87683076674085, 192.16583183440528],
+      '0-35': [238.51852773477523, 35.5689260833616],
     })
+  })
+
+  // ScatterPlot passes series ids: keyed by index, a host reordering series (to set paint order)
+  // handed each point another's label for a frame, tweening labels away and back
+  test(`keys positions by series id when given`, () => {
+    const [series] = make_labeled_series([labeled(100, 100, `A`)])
+    expect(Object.keys(place_series([{ ...series, id: `alpha` }]))).toEqual([`alpha-0`])
   })
 
   test(`returns empty for empty series or disabled auto_placement`, () => {

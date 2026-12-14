@@ -57,6 +57,19 @@ Extract atom-resolved or orbital-resolved projections from `CompleteDos` using `
 {#if projected}<Dos doses={projected} stack spin_mode="up_only" />{/if}
 ```
 
+## Raw and smoothed DOS
+
+Enable **Show raw** under **Smearing** or pass `show_raw` to compare sharp peaks with the smoothed curve. The faint line shows the original samples, even at `sigma={0}` when the viewer still smooths detail finer than 1/300 of the displayed span. Both lines share a legend entry and the smoothed curve’s normalization factor. Hover values follow the smoothed line.
+
+```svelte example
+<script lang="ts">
+  import { Dos } from 'matterviz'
+  import { phonon_dos } from '#site/phonons/index.ts'
+</script>
+
+<Dos doses={{ 'Sr₄Se₄': phonon_dos['mp-2758-Sr4Se4-pbe'] }} sigma={0.03} show_raw />
+```
+
 ## Stacking and Smearing
 
 Use `stack` for filled areas, `sigma` for Gaussian smearing and `normalize` (`max`, `sum`, `integral`). Phonon DOS also accepts `units` (`THz`, `eV`, `meV`, `Ha`, `cm^-1`).
@@ -74,7 +87,7 @@ Use `stack` for filled areas, `sigma` for Gaussian smearing and `normalize` (`ma
   }
 </script>
 
-<Dos {doses} normalize="max" sigma={0.1} stack />
+<Dos {doses} normalize="max" sigma={0.03} stack />
 ```
 
 ## Thermal Properties

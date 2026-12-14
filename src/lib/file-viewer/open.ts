@@ -1,7 +1,7 @@
 import { classify_payload, content_byte_size, is_empty_content } from '#lib/io/decompress.ts'
 import type { FileLoadCallback, FileLoadMeta } from '#lib/io/index.ts'
 import type { ParseProgress, TrajectorySource } from '#lib/trajectory/index.ts'
-import { Hdf5GroupSelectionRequiredError } from '#lib/trajectory/parse/h5-utils.ts'
+import { Hdf5GroupSelectionRequiredError } from '#lib/trajectory/parse/hdf5-errors.ts'
 import { basename_from_url, fetch_payload } from '#lib/io/url-drop.ts'
 import { parse_in_worker, ParseWorkerError } from './parse-in-worker.ts'
 import { HostFileError } from './host-protocol.ts'

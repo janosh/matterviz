@@ -20,6 +20,7 @@ type KeySchema = {
   enum_keys?: string[]
   minimum?: number
   default?: unknown
+  output?: true
 }
 type WidgetSchema = { doc?: string; data_keys: string[]; keys: Record<string, KeySchema> }
 const read_json = (name: string): unknown =>
@@ -97,6 +98,13 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     [`chem_pot_diagram`, `width`, undefined],
     // a key the component doesn't read is absent, so a wrapper has no trait for it
     [`composition`, `show_controls`, undefined],
+    // only the bundle writes an output; Python sets active_point to select a point
+    [`wulff_shape`, `wulff_data`, { type: [`object`, `null`], output: true }],
+    [`eos_plot`, `fits`, { type: [`array`, `null`], output: true }],
+    [`scatter_plot`, `hovered_point`, { type: [`object`, `null`], output: true }],
+    [`scatter_plot`, `active_point`, { type: [`object`, `null`] }],
+    // a list in JSON, the Set the component takes in the bundle
+    [`structure`, `hidden_elements`, { type: [`array`] }],
   ])(`%s.%s is %j`, (widget_type, key, expected) => {
     expect(schema[widget_type].keys[key]).toEqual(expected)
   })
@@ -120,9 +128,18 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     const kinds = [`string`, `number`, `integer`, `boolean`, `object`, `array`, `null`]
     for (const [widget_type, { keys }] of Object.entries(schema)) {
       for (const [key, spec] of Object.entries(keys)) {
-        const { type, enum: values, enum_keys, minimum, default: _default, ...rest } = spec
+        const {
+          type,
+          enum: values,
+          enum_keys,
+          minimum,
+          default: _default,
+          output,
+          ...rest
+        } = spec
         const where = `${widget_type}.${key}`
         expect(rest, where).toEqual({})
+        expect([undefined, true], where).toContain(output)
         // keys of the object form take the string enum
         if (enum_keys)
           expect([type.includes(`object`), Boolean(values)], where).toEqual([true, true])

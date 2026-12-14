@@ -391,13 +391,14 @@
   </details>
   <div class="hotspot-actions">
     <button
+      type="button"
       onclick={calculate}
       disabled={busy || Boolean(disabled_reason)}
       aria-describedby={disabled_reason ? requirements_id : undefined}
       >{busy ? `Calculating hotspots…` : `Calculate hotspots`}</button
     >
     {#if busy}
-      <button onclick={cancel}>Cancel</button>
+      <button type="button" onclick={cancel}>Cancel</button>
       <div class="hotspot-progress">
         <progress value={progress} max="1" aria-label="Hotspot analysis progress"></progress>
         <span>{format_num(progress * 100, `.1f`)}% · ETA {eta}</span>

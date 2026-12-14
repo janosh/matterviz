@@ -500,6 +500,7 @@ under its open panes -->
         <div class="tabs" role="group" aria-label="Spectrum type">
           {#each [`ir`, `raman`] as const as kind (kind)}
             <button
+              type="button"
               aria-pressed={shown_kind === kind}
               class:active={shown_kind === kind}
               onclick={() => (spectrum_kind = kind)}>{spectrum_kind_label(kind)}</button
@@ -510,6 +511,7 @@ under its open panes -->
       <div class="mode-list">
         {#each selected_qpoint?.modes ?? [] as mode, mode_idx (mode_idx)}
           <button
+            type="button"
             class:selected={selection?.mode_idx === mode_idx}
             disabled={!mode.eigenvector}
             onclick={() => selection && set_selection({ ...selection, mode_idx })}
@@ -1031,11 +1033,13 @@ under its open panes -->
       }
     }
   }
-  /* the bar stays open while its step input has focus; hovering the plot pane hides it anyway
-     so the spectra are never covered */
-  .panes:has(.plot-pane:hover) :global(.trajectory-controls.hover-visible) {
-    opacity: 0;
-    pointer-events: none;
+  /* A focused step input can cover the spectra. Keep open panes and touch controls usable. */
+  @media (hover: hover) {
+    .panes:has(.plot-pane:hover)
+      :global(.trajectory-controls.hover-visible:not(:has(.pane-open))) {
+      opacity: 0;
+      pointer-events: none;
+    }
   }
   .plot-pane > :global(*),
   .trajectory-pane > :global(.trajectory) {

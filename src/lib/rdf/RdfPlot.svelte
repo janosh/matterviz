@@ -236,7 +236,7 @@
   {#if allow_file_drop && drag_dropped.length > 0}
     <div class="dropped-info">
       {plural(drag_dropped.length, `structure`)} loaded
-      <button onclick={() => (drag_dropped = [])}>Clear</button>
+      <button type="button" onclick={() => (drag_dropped = [])}>Clear</button>
     </div>
   {/if}
 

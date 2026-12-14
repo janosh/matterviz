@@ -9,7 +9,9 @@ built from this checkout (conftest's MATTERVIZ_ANYWIDGET_DIR).
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
+import dataclasses
 import functools
 import io
 import os
@@ -25,45 +27,7 @@ from PIL import Image
 
 import matterviz as mv
 import matterviz.widgets._headless as headless
-from matterviz.widgets import (
-    BandsAndDosWidget,
-    BandStructureWidget,
-    BarPlotWidget,
-    BinnedScatterPlotWidget,
-    BoxPlotWidget,
-    BrillouinZoneWidget,
-    ChemPotDiagramWidget,
-    CohpWidget,
-    CompositionWidget,
-    ConvexHullWidget,
-    CoordinationBarPlotWidget,
-    CoordinationCutoffPlotWidget,
-    DosWidget,
-    EosPlotWidget,
-    FermiSurfaceWidget,
-    HeatmapMatrixWidget,
-    HistogramWidget,
-    NebPlotWidget,
-    PeriodicTableWidget,
-    PhaseDiagramWidget,
-    PhononModeExplorerWidget,
-    PourbaixDiagramWidget,
-    RdfPlotWidget,
-    SankeyWidget,
-    ScatterPlot3DWidget,
-    ScatterPlotWidget,
-    SpacegroupBarPlotWidget,
-    SpacegroupSunburstWidget,
-    StructureDiffWidget,
-    StructureWidget,
-    SunburstWidget,
-    TernaryPhaseDiagramWidget,
-    TernaryPlotWidget,
-    TrajectoryWidget,
-    TreemapWidget,
-    WulffShapeWidget,
-    XrdWidget,
-)
+from matterviz.widgets import CoordinationBarPlotWidget, HistogramWidget, SankeyWidget
 from tests.conftest import (
     _BLANK_FRACTION_JS,
     FCC_SITES,
@@ -195,6 +159,8 @@ _PHONON_MODES = {
     ],
 }
 
+MAGENTA = "#ff00ff"  # of the 3D scatter's markers: no axis, grid or label paints it
+
 # widget class -> (factory, whether the figure has a vector form). Factories take the
 # test request for conftest fixtures. WebGL viewers and 3D plots have no vector form,
 # so their SVG export must fail with MatterViz's reason.
@@ -202,28 +168,28 @@ WIDGET_CASES: dict[
     type[MatterVizWidget],
     tuple[Callable[[pytest.FixtureRequest], MatterVizWidget], bool],
 ] = {
-    BandStructureWidget: (
-        lambda req: BandStructureWidget(band_structs=_phonons(req, "bands")),
+    mv.band_structure: (
+        lambda req: mv.band_structure(band_structs=_phonons(req, "bands")),
         True,
     ),
-    BandsAndDosWidget: (
-        lambda req: BandsAndDosWidget(
+    mv.bands_and_dos: (
+        lambda req: mv.bands_and_dos(
             band_structs=_phonons(req, "bands"), doses=_phonons(req, "doses")
         ),
         True,
     ),
-    BarPlotWidget: (lambda _: mv.elements_hist({"O": 7, "Fe": 3, "Na": 1}), True),
-    BinnedScatterPlotWidget: (
-        lambda _: BinnedScatterPlotWidget(series=[{"x": XS, "y": YS}]),
+    mv.bar_plot: (lambda _: mv.elements_hist({"O": 7, "Fe": 3, "Na": 1}), True),
+    mv.binned_scatter_plot: (
+        lambda _: mv.binned_scatter_plot(series=[{"x": XS, "y": YS}]),
         True,
     ),
-    BoxPlotWidget: (
-        lambda _: BoxPlotWidget(series=[{"y": XS, "label": "a"}, {"y": YS + 1}]),
+    mv.box_plot: (
+        lambda _: mv.box_plot(series=[{"y": XS, "label": "a"}, {"y": YS + 1}]),
         True,
     ),
-    BrillouinZoneWidget: (lambda _: BrillouinZoneWidget(structure=NACL), False),
-    ChemPotDiagramWidget: (
-        lambda _: ChemPotDiagramWidget(
+    mv.brillouin_zone: (lambda _: mv.brillouin_zone(structure=NACL), False),
+    mv.chem_pot_diagram: (
+        lambda _: mv.chem_pot_diagram(
             entries=[
                 {"name": name, "energy": energy, "composition": comp}
                 for name, energy, comp in (
@@ -235,24 +201,24 @@ WIDGET_CASES: dict[
         ),
         True,
     ),
-    CohpWidget: (lambda _: CohpWidget(_cohpcar()), True),
-    CompositionWidget: (lambda _: CompositionWidget(composition="LiFePO4"), True),
-    ConvexHullWidget: (lambda _: ConvexHullWidget(entries=HULL_ENTRIES), True),
+    mv.cohp: (lambda _: mv.cohp(_cohpcar()), True),
+    mv.composition: (lambda _: mv.composition(composition="LiFePO4"), True),
+    mv.convex_hull: (lambda _: mv.convex_hull(entries=HULL_ENTRIES), True),
     CoordinationBarPlotWidget: (
         lambda _: CoordinationBarPlotWidget({"NaCl": NACL, "FeO": FE_O}),
         True,
     ),
-    CoordinationCutoffPlotWidget: (
-        lambda _: CoordinationCutoffPlotWidget({"NaCl": NACL, "FeO": FE_O}),
+    mv.coordination_cutoff_plot: (
+        lambda _: mv.coordination_cutoff_plot({"NaCl": NACL, "FeO": FE_O}),
         True,
     ),
-    DosWidget: (lambda req: DosWidget(doses=_phonons(req, "doses")), True),
-    FermiSurfaceWidget: (
-        lambda _: FermiSurfaceWidget(band_data=_free_electron_bands()),
+    mv.dos: (lambda req: mv.dos(doses=_phonons(req, "doses")), True),
+    mv.fermi_surface: (
+        lambda _: mv.fermi_surface(band_data=_free_electron_bands()),
         False,
     ),
-    HeatmapMatrixWidget: (
-        lambda _: HeatmapMatrixWidget(
+    mv.heatmap_matrix: (
+        lambda _: mv.heatmap_matrix(
             x_items=["Fe", "O", "Na"],
             y_items=["Fe", "O"],
             values=[[1, 0.5, 0.1], [0.5, 1, 0.3]],
@@ -263,16 +229,17 @@ WIDGET_CASES: dict[
         lambda _: HistogramWidget(series=[{"values": XS}, {"values": YS}]),
         True,
     ),
-    PeriodicTableWidget: (
-        lambda _: mv.periodic_table({"Fe": 3, "O": 7, "Na": 1, "Cl": 2}),
+    # fractions, which no tile shows as its atomic number
+    mv.periodic_table: (
+        lambda _: mv.periodic_table({"Fe": 3.5, "O": 7.5, "Na": 1.5, "Cl": 2.5}),
         True,
     ),
-    PhaseDiagramWidget: (
-        lambda _: PhaseDiagramWidget(data=_binary_phase_diagram()),
+    mv.phase_diagram: (
+        lambda _: mv.phase_diagram(data=_binary_phase_diagram()),
         True,
     ),
-    PourbaixDiagramWidget: (lambda _: PourbaixDiagramWidget(ZN_POURBAIX), True),
-    RdfPlotWidget: (lambda _: RdfPlotWidget(structures=NACL), True),
+    mv.pourbaix_diagram: (lambda _: mv.pourbaix_diagram(ZN_POURBAIX), True),
+    mv.rdf_plot: (lambda _: mv.rdf_plot(structures=NACL), True),
     SankeyWidget: (
         lambda _: SankeyWidget(
             {
@@ -285,40 +252,42 @@ WIDGET_CASES: dict[
         ),
         True,
     ),
-    ScatterPlotWidget: (lambda _: mv.density_scatter(XS, YS), True),
-    ScatterPlot3DWidget: (
-        lambda _: ScatterPlot3DWidget(series=[{"x": XS, "y": YS, "z": XS * YS}]),
+    mv.scatter_plot: (lambda _: mv.density_scatter(XS, YS), True),
+    mv.scatter_plot_3d: (
+        lambda _: mv.scatter_plot_3d(
+            series=[{"x": XS, "y": YS, "z": XS * YS, "point_style": {"fill": MAGENTA}}]
+        ),
         False,
     ),
     # structures' space groups come from moyo in the browser, so their bars only
     # show once aria-busy clears
-    SpacegroupBarPlotWidget: (
+    mv.spacegroup_bar_plot: (
         lambda _: mv.spacegroup_bar_plot([225, 194, 62], structures={"NaCl": NACL}),
         True,
     ),
-    SpacegroupSunburstWidget: (
+    mv.spacegroup_sunburst: (
         lambda _: mv.spacegroup_sunburst([225, "P6_3/mmc"], structures=[NACL]),
         True,
     ),
-    StructureDiffWidget: (lambda _: StructureDiffWidget(NACL, RATTLED_NACL), False),
-    StructureWidget: (lambda _: StructureWidget(structure=NACL), False),
-    SunburstWidget: (
+    mv.structure_diff: (lambda _: mv.structure_diff(NACL, RATTLED_NACL), False),
+    mv.structure: (lambda _: mv.structure(structure=NACL), False),
+    mv.sunburst: (
         lambda _: mv.chem_sys_hierarchy(["Fe2O3", "NaCl", "Fe"], kind="sunburst"),
         True,
     ),
-    TrajectoryWidget: (lambda _: TrajectoryWidget(trajectory=[NACL, FE_O]), False),
-    TreemapWidget: (
+    mv.trajectory: (lambda _: mv.trajectory(trajectory=[NACL, FE_O]), False),
+    mv.treemap: (
         lambda _: mv.chem_sys_hierarchy(["Fe2O3", "NaCl", "Fe"], kind="treemap"),
         True,
     ),
-    EosPlotWidget: (
-        lambda _: EosPlotWidget(
+    mv.eos_plot: (
+        lambda _: mv.eos_plot(
             volumes=[36, 38, 40, 42, 44], energies=[-8.1, -8.35, -8.42, -8.38, -8.25]
         ),
         True,
     ),
-    NebPlotWidget: (
-        lambda _: NebPlotWidget(
+    mv.neb_plot: (
+        lambda _: mv.neb_plot(
             paths=[
                 {"energy": energy, "structure": cubic_structure(3, ["H"], [[x, 0, 0]])}
                 for x, energy in ((0, 0), (0.25, 0.55), (0.5, -0.1))
@@ -326,32 +295,77 @@ WIDGET_CASES: dict[
         ),
         True,
     ),
-    PhononModeExplorerWidget: (
-        lambda _: PhononModeExplorerWidget(phonons={"modes": _PHONON_MODES}),
+    mv.phonon_mode_explorer: (
+        lambda _: mv.phonon_mode_explorer(phonons={"modes": _PHONON_MODES}),
         False,
     ),
-    TernaryPhaseDiagramWidget: (
-        lambda _: TernaryPhaseDiagramWidget(
+    mv.ternary_phase_diagram: (
+        lambda _: mv.ternary_phase_diagram(
             entries=[*HULL_ENTRIES, {"composition": {"Fe": 1}, "energy": -8.3}],
             temperature=300,
         ),
         False,  # the composition section draws on a canvas
     ),
-    TernaryPlotWidget: (
-        lambda _: TernaryPlotWidget(
+    mv.ternary_plot: (
+        lambda _: mv.ternary_plot(
             series=[{"points": [[1, 0, 0], [0.2, 0.5, 0.3]]}], labels=["Li", "Fe", "O"]
         ),
         True,
     ),
-    WulffShapeWidget: (
-        lambda _: WulffShapeWidget(
+    mv.wulff_shape: (
+        lambda _: mv.wulff_shape(
             {"lattice": np.eye(3) * 3.84, "miller_list": [[1, 0, 0], [1, 1, 1]]}
             | {"e_surf_list": [2.2, 1.9]}
         ),
         False,
     ),
-    XrdWidget: (lambda _: XrdWidget(structures=NACL), True),
+    mv.xrd: (lambda _: mv.xrd(structures=NACL), True),
 }
+
+
+@dataclasses.dataclass(frozen=True)
+class Drawn:
+    """What a figure shows only once its data is drawn.
+
+    Attributes:
+        marks: Number of elements by tag in the exported SVG, not counting those in
+            ``<defs>`` and clip paths.
+        texts: Texts in the exported SVG.
+        magenta_px: Fewest ``MAGENTA`` pixels of a PNG export, for canvas figures.
+    """
+
+    marks: dict[str, int] = dataclasses.field(default_factory=dict)
+    texts: frozenset[str] = frozenset()
+    magenta_px: int = 0
+
+
+# Without data these seven still draw a frame (axes, element tiles, a 3D box) that
+# passes every other check of test_widget_renders_and_exports, so their cases name
+# what only drawn data adds. The other classes can't be built without data, or
+# their empty state fails those checks: a render error, no figure or a blank frame
+DRAWN: dict[type[MatterVizWidget], Drawn] = {
+    mv.bar_plot: Drawn({"path": 3}, frozenset({"64%", "27%", "9%"})),  # 3 bars
+    mv.box_plot: Drawn({"rect": 2}),  # a box per series
+    mv.periodic_table: Drawn(texts=frozenset({"3.5", "7.5", "1.5", "2.5"})),
+    mv.scatter_plot: Drawn({"path": len(XS)}),  # a marker per point
+    mv.scatter_plot_3d: Drawn(magenta_px=1000),  # 300 markers cover ~14,000 px
+    # bars of the three given groups, NaCl's from moyo counted with Fm-3m
+    mv.spacegroup_bar_plot: Drawn({"path": 3}, frozenset({"1 (25%)", "2 (50%)"})),
+    mv.ternary_plot: Drawn({"path": 2}),  # a marker per point
+}
+
+
+def _drawn_marks(svg: ET.Element) -> collections.Counter[str]:
+    """Number of elements by tag that an SVG draws: none in defs or clip paths."""
+    unpainted = {
+        node
+        for parent in svg.iter()
+        if parent.tag in (f"{SVG_NS}defs", f"{SVG_NS}clipPath")
+        for node in parent.iter()
+    }
+    return collections.Counter(
+        node.tag.removeprefix(SVG_NS) for node in svg.iter() if node not in unpainted
+    )
 
 
 def test_cases_cover_every_widget_class() -> None:
@@ -377,8 +391,11 @@ def test_cases_cover_every_widget_class() -> None:
 def test_widget_renders_and_exports(
     widget_cls: type[MatterVizWidget], request: pytest.FixtureRequest
 ) -> None:
-    """The widget mounts without error, paints, and exports SVG iff it is vector."""
+    """The widget mounts without error, paints its data (not only an empty frame),
+    and exports SVG iff it is vector.
+    """
     factory, vector = WIDGET_CASES[widget_cls]
+    drawn = DRAWN.get(widget_cls, Drawn())
     widget = factory(request)
     # by name: other tests reload widget modules, which swaps the class objects
     assert type(widget).__name__ == widget_cls.__name__
@@ -398,7 +415,15 @@ def test_widget_renders_and_exports(
     assert report.content_type != "empty"
     assert (report.content_type == "canvas") >= (not vector), report
 
+    if drawn.magenta_px:
+        png = widget.to_img(fmt="png", dpi=72, timeout=TIMEOUT)
+        red, green, blue = np.asarray(Image.open(io.BytesIO(png)).convert("RGB")).T
+        # shaded by the scene's lights, so not exactly MAGENTA
+        n_magenta = ((red > 150) & (green < 100) & (blue > 150)).sum()
+        assert n_magenta >= drawn.magenta_px, f"{n_magenta} magenta pixels"
     if not vector:
+        assert not drawn.marks, "marks and texts are checked in the SVG export"
+        assert not drawn.texts
         with pytest.raises(RuntimeError, match="no vector form"):
             widget.to_img(fmt="svg", timeout=TIMEOUT)
         return
@@ -415,7 +440,26 @@ def test_widget_renders_and_exports(
     # real content, not just a background: labels and marks
     tags = {node.tag.removeprefix(SVG_NS) for node in svg.iter()}
     assert "text" in tags, f"{widget_cls.__name__} exported no text: {tags}"
+    # every text the live widget shows, HTML laid over the plot included (legend, color
+    # bar, metrics badge, titles): matched whole, or word by word where a line was split
+    drawn_text = [
+        " ".join("".join(node.itertext()).split()) for node in svg.iter(f"{SVG_NS}text")
+    ]
+    joined, words = (
+        "".join(drawn_text).replace(" ", ""),
+        set(" ".join(drawn_text).split()),
+    )
+    dropped = [
+        text
+        for text in report.texts
+        if text.replace(" ", "") not in joined and not set(text.split()) <= words
+    ]
+    assert dropped == [], f"{widget_cls.__name__} SVG lacks text the widget shows"
     assert tags & {"path", "rect", "circle", "line", "polygon", "polyline"}, tags
+    # the data itself, where the frame alone would pass
+    marks = _drawn_marks(svg)
+    assert {tag: marks[tag] for tag in drawn.marks} == drawn.marks
+    assert drawn.texts <= set(drawn_text), sorted(drawn.texts - set(drawn_text))
     # every panel of multi-panel figures (bands + DOS: root plus both plots)
     min_svgs = 3 if widget_cls.__name__ == "BandsAndDosWidget" else 1
     assert markup.count("<svg") >= min_svgs
@@ -426,6 +470,31 @@ def test_widget_renders_and_exports(
     # static files drop keyboard/pointer wiring and keep 0.01 px coordinates
     assert not re.search(r' (tabindex|role|data-[\w-]+)="', markup)
     assert not re.search(r' (d|x|y|cx|cy|points)="[^"]*\d\.\d{3}', markup)
+
+
+@pytest.mark.parametrize(
+    "widget_cls",
+    [
+        cls
+        for cls, (_, vector) in WIDGET_CASES.items()
+        if vector and "title" in cls.class_trait_names()
+    ],
+    ids=lambda cls: cls.__name__,
+)
+def test_title_and_axis_label_show_in_figure(
+    widget_cls: type[MatterVizWidget], request: pytest.FixtureRequest
+) -> None:
+    """A title and x-axis label set from Python show in the plot a widget wraps."""
+    widget = WIDGET_CASES[widget_cls][0](request)
+    widget.set_trait("title", "Some title")
+    expected = {"Some title"}
+    if widget.has_trait("x_axis"):
+        widget.set_trait("x_axis", {"label": "Some axis"})
+        expected.add("Some axis")
+    markup = widget.to_img(fmt="svg", timeout=TIMEOUT).decode()
+    svg = ET.fromstring(markup)  # ruff: ignore[suspicious-xml-element-tree-usage] (our own export)
+    texts = {"".join(node.itertext()).strip() for node in svg.iter(f"{SVG_NS}text")}
+    assert expected <= texts, sorted(expected - texts)
 
 
 def test_spacegroups_of_structures_count_in_browser() -> None:
@@ -465,7 +534,7 @@ def test_webgl_pdf_rasterized_past_page_width() -> None:
     """WebGL widgets print as one lossless screenshot at the export scale, keeping a
     requested width past the 1024px page.
     """
-    widget = StructureWidget(structure=NACL)
+    widget = mv.structure(structure=NACL)
     pdf = widget.to_img(fmt="pdf", dpi=144, width=1300, timeout=TIMEOUT)
     assert pdf.startswith(b"%PDF")
     assert pdf.count(b"/Subtype /Image") == 1
@@ -477,7 +546,7 @@ def test_webgl_pdf_rasterized_past_page_width() -> None:
 def bundle_eval() -> Iterator[Callable[[str, Any], Any]]:
     """``evaluate(js, arg)`` on a warm 1x page with the bundle, as exports get."""
     run = functools.partial(headless._run_in_browser_thread, budget=3 * TIMEOUT)
-    esm = ScatterPlotWidget()._resolve_esm()
+    esm = mv.scatter_plot()._resolve_esm()
     page = run(headless._open_warm_page(esm, 1.0, TIMEOUT))
     yield lambda js, arg: run(page.evaluate(js, arg))
     run(page.close())
@@ -567,7 +636,7 @@ def test_transparent_export_trims_to_painted_pixels(
     text on no backdrop; the SVG trims to the same box.
     """
     root_width, root_height = root_size
-    widget = ScatterPlotWidget(series=[{"x": [0, 1, 2], "y": [0, 1, 4]}])
+    widget = mv.scatter_plot(series=[{"x": [0, 1, 2], "y": [0, 1, 4]}])
     export = functools.partial(
         widget.to_img,
         width=root_width,
@@ -612,7 +681,7 @@ class _ChunkServer(ThreadingHTTPServer):
 
 @pytest.mark.parametrize(
     ("widget_cls", "loads_three"),
-    [(ScatterPlotWidget, False), (ScatterPlot3DWidget, True)],
+    [(mv.scatter_plot, False), (mv.scatter_plot_3d, True)],
 )
 def test_split_bundle_loads_only_its_widget_chunks(
     widget_cls: type[MatterVizWidget],

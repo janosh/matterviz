@@ -26,8 +26,8 @@ import type {
   TrajectoryPositionStream,
   TrajectorySignal,
 } from '#lib/trajectory/index.ts'
+import { Hdf5GroupSelectionRequiredError } from './hdf5-errors.ts'
 import {
-  Hdf5GroupSelectionRequiredError,
   attribute_value,
   dataset_at,
   dataset_shape as shape_of_dataset,
@@ -299,12 +299,10 @@ const discover_torch_sim_signals = (
 
 const read_torch_sim_signal = (
   signal: TorchSimSignalManifest,
-  start_step = -Infinity,
-  end_step = Infinity,
+  sample_start = 0,
+  sample_end = signal.steps.length,
 ): TrajectorySignal => {
   const { dataset, path, steps, sample_shape } = signal
-  const sample_start = partition_point(steps, (step) => step < start_step)
-  const sample_end = partition_point(steps, (step) => step < end_step)
   const values = read_numeric_samples(
     dataset,
     path,
@@ -887,6 +885,17 @@ const parse_torch_sim_datasets = (
     shares_geometry_steps,
   )
   const collect_positions = (options: PositionStreamOptions): TrajectoryPositionStream => {
+    const start_frame = options.start_frame ?? 0
+    const end_frame = options.end_frame ?? valid_frame_count
+    // Native signal steps can differ from geometry. Budget and read the same half-open range.
+    const signal_range = ({ steps: samples }: TorchSimSignalManifest) => {
+      const start = partition_point(samples, (step) => step < steps[start_frame])
+      const end =
+        end_frame < valid_frame_count
+          ? partition_point(samples, (step) => step < steps[end_frame])
+          : samples.length
+      return [start, end] as const
+    }
     const { frame_stride, vector_keys, signal_keys, frame_indices } = resolve_stream_channels(
       FORMAT,
       options,
@@ -906,21 +915,13 @@ const parse_torch_sim_datasets = (
           position_values_per_frame * (1 + n_vectors) +
           1 +
           (static_lattice || dynamic_cells ? 9 : 0),
-        signal_values: (key, start_frame, end_frame) =>
-          signal_manifest[key].steps.reduce(
-            (count, step) =>
-              count +
-              Number(
-                step >= steps[start_frame] &&
-                  step < (end_frame < valid_frame_count ? steps[end_frame] : Infinity),
-              ),
-            0,
-          ) *
-          (values_per_sample(signal_manifest[key].sample_shape) + 1),
+        signal_values: (key) => {
+          const signal = signal_manifest[key]
+          const [start, end] = signal_range(signal)
+          return (end - start) * (values_per_sample(signal.sample_shape) + 1)
+        },
       },
     )
-    const start_frame = options.start_frame ?? 0
-    const end_frame = options.end_frame ?? valid_frame_count
     const streamed_pbc = pbc_for_frame(start_frame)
     for (let idx = static_pbc ? end_frame * 3 : start_frame * 3; idx < end_frame * 3; idx++) {
       if (Boolean(pbc_values?.[idx]) !== streamed_pbc[idx % 3]) {
@@ -929,16 +930,28 @@ const parse_torch_sim_datasets = (
         )
       }
     }
-    const positions = read_numeric_samples(
+    const read_frames = (
+      dataset: Dataset,
+      path: string,
+      size: number,
+      has_frame_axis = true,
+    ) =>
+      read_numeric_samples(
+        dataset,
+        path,
+        valid_frame_count,
+        size,
+        frame_stride,
+        // A frameless [n_atoms, 3] dataset is its one frame. Read it whole, not its atom axis.
+        has_frame_axis ? undefined : () => [],
+        start_frame,
+        end_frame,
+      )
+    const positions = read_frames(
       positions_dataset,
       position_path,
-      valid_frame_count,
       position_values_per_frame,
-      frame_stride,
-      // a frameless [n_atoms, 3] dataset is its one frame: read it whole, not its atom axis
-      positions_have_frame_axis ? undefined : () => [],
-      start_frame,
-      end_frame,
+      positions_have_frame_axis,
     )
     const vectors = Object.fromEntries(
       vector_keys.map((key) => {
@@ -946,43 +959,18 @@ const parse_torch_sim_datasets = (
         if (!shares_geometry_steps(signal)) {
           throw new Error(`TorchSim HDF5 vector ${key} does not share geometry steps`)
         }
-        return [
-          key,
-          read_numeric_samples(
-            signal.dataset,
-            signal.path,
-            valid_frame_count,
-            position_values_per_frame,
-            frame_stride,
-            undefined,
-            start_frame,
-            end_frame,
-          ),
-        ]
+        return [key, read_frames(signal.dataset, signal.path, position_values_per_frame)]
       }),
     )
     const signals = Object.fromEntries(
-      signal_keys.map((key) => [
-        key,
-        read_torch_sim_signal(
-          signal_manifest[key],
-          steps[start_frame],
-          end_frame < valid_frame_count ? steps[end_frame] : Infinity,
-        ),
-      ]),
+      signal_keys.map((key) => {
+        const signal = signal_manifest[key]
+        return [key, read_torch_sim_signal(signal, ...signal_range(signal))]
+      }),
     )
     const sampled_cells =
       cells_dataset && cell_path && dynamic_cells
-        ? read_numeric_samples(
-            cells_dataset,
-            cell_path,
-            valid_frame_count,
-            9,
-            frame_stride,
-            undefined,
-            start_frame,
-            end_frame,
-          )
+        ? read_frames(cells_dataset, cell_path, 9)
         : null
     return {
       positions,

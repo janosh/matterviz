@@ -1,6 +1,6 @@
 // Bounded numeric atom reads for spatial analysis.
 import { display_idx } from '#lib/labels.ts'
-import { element_by_symbol } from '#lib/element/data.ts'
+import { element_core } from '#lib/element/core.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import { finite_vec3_from_values, partition_point } from '#lib/math.ts'
@@ -11,14 +11,18 @@ import type { NumericFrame } from './frame.ts'
 import { element_from_atomic_number, symbol_to_atomic_number } from '#lib/element/helpers.ts'
 
 export const ATOM_BATCH_SIZE = 65_536
-// Indexed by atomic number (packed sites' bytes): typed tables, since reading the element
-// objects themselves in the atom loop is ~5x slower. Unknown numbers map to 0 and a NaN mass.
-const elements = Array.from({ length: 256 }, (_unused, number) => {
-  const symbol = element_from_atomic_number(number)
-  return symbol && element_by_symbol.get(symbol)
-})
-const ATOMIC_NUMBERS = Uint8Array.from(elements, (element) => element?.number ?? 0)
-const MASSES = Float64Array.from(elements, (element) => element?.atomic_mass ?? Number.NaN)
+// Indexed by atomic number (packed sites' bytes): typed tables, since a map lookup per atom
+// in the atom loop is ~5x slower. Unknown numbers map to 0 and a NaN mass.
+const symbols_by_number = Array.from({ length: 256 }, (_unused, number) =>
+  element_from_atomic_number(number),
+)
+const ATOMIC_NUMBERS = Uint8Array.from(symbols_by_number, (symbol, number) =>
+  symbol ? number : 0,
+)
+const MASSES = Float64Array.from(
+  symbols_by_number,
+  (symbol) => (symbol && element_core.get(symbol)?.atomic_mass) ?? Number.NaN,
+)
 export interface AtomReadOptions {
   frame_idx: number
   start?: number
@@ -79,7 +83,7 @@ export const atom_batch_masses = (
     const atom_idx = start + idx
     const mass =
       mass_source === `standard`
-        ? element_by_symbol.get(symbols[atom_idx])?.atomic_mass
+        ? element_core.get(symbols[atom_idx])?.atomic_mass
         : recorded_masses?.[atom_idx]
     if (mass === undefined || !Number.isFinite(mass) || mass <= 0)
       throw new Error(

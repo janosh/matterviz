@@ -75,7 +75,7 @@ export async function canvas_to_png_blob(
   const export_dpi = scale * 72
 
   const [{ Vector2 }, { depth_cues, render_scene }] = await Promise.all([
-    import('three/webgpu'),
+    import('#lib/scene/three-classes.ts'),
     import('#lib/scene/lighting.ts'),
     wait_for_renderer(renderer),
   ])

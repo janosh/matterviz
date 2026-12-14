@@ -222,6 +222,12 @@
     min-height: 300px;
     background: light-dark(#fbfbfd, #101015);
     border-radius: 6px;
+    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
   }
   svg {
     display: block;

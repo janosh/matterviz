@@ -14,8 +14,8 @@ import type { TrajectoryFrame, TrajectoryRun } from '#lib/trajectory/index.ts'
 import { is_loaded_signal, is_signal_descriptor } from '#lib/trajectory/run.ts'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { open_trajectory, trajectory_from_json } from '#lib/trajectory/open.ts'
+import { Hdf5GroupSelectionRequiredError } from '#lib/trajectory/parse/hdf5-errors.ts'
 import {
-  Hdf5GroupSelectionRequiredError,
   HDF5_MAX_LOGICAL_SLICE_BYTES,
   HDF5_MAX_WHOLE_DATASET_BYTES,
   hdf5_frames_per_slice,
@@ -3158,12 +3158,18 @@ describe(`HDF5`, () => {
       polarizability: { sample_shape: [3, 3], sample_count: 3, frame_aligned: false },
     })
     expect(Object.values(run.signals ?? {}).every(is_signal_descriptor)).toBe(true)
-    const window = await collect(run, {
+    const selection = {
       start_frame: 1,
       end_frame: 3,
       signal_keys: [`velocity`, `dipole`],
       vector_keys: [`velocity`],
-    })
+    }
+    // Two frames (positions, velocity vector, step), two velocity samples and one dipole.
+    const max_bytes = (2 * 13 + 2 * 7 + 4) * Float64Array.BYTES_PER_ELEMENT
+    const window = await collect(run, { ...selection, max_bytes })
+    await expect(collect(run, { ...selection, max_bytes: max_bytes - 1 })).rejects.toThrow(
+      `needs ${max_bytes} bytes`,
+    )
     expect(window.steps).toEqual([1, 2])
     expect(window.signals?.velocity.steps).toEqual([1, 2])
     expect(window.signals?.dipole.steps).toEqual([2])

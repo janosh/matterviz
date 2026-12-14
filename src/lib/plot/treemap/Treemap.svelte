@@ -560,7 +560,6 @@
     width: var(--treemap-svg-width, 100%);
     height: var(--treemap-svg-height, 100%);
     overflow: var(--treemap-svg-overflow, visible);
-    fill: var(--text-color);
     font-size: var(--treemap-font-size, 11px);
   }
   .cells rect {

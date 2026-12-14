@@ -69,21 +69,12 @@
     &:has(:global(.draggable-pane.pane-open)) {
       will-change: auto;
     }
-    opacity: 0;
-    pointer-events: none;
     transition: opacity 0.2s ease;
     align-items: var(--viewer-buttons-align, center);
-    /* always: visible; hover: visible while the parent viewer is hovered/focused; never: hidden */
-    &.always-visible,
-    :global(:is(:hover, :focus-within)) > &.hover-visible {
-      opacity: 1;
-      pointer-events: auto;
-    }
-    /* no hover on touch screens: the row would otherwise be unreachable */
-    @media (hover: none) {
-      &.hover-visible {
-        opacity: 1;
-        pointer-events: auto;
+    @media (hover: hover) {
+      :global(:not(:hover, :focus-within)) > &.hover-visible:not(:has(:global(.pane-open))) {
+        opacity: 0;
+        pointer-events: none;
       }
     }
     /* Fingers need ~32px targets; the icons keep their size, only the hit area grows.

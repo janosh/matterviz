@@ -17,6 +17,8 @@ describe(`BohrAtom`, () => {
         shells,
         adapt_size: true,
         shell_width: 15,
+        shell_props: { stroke: `purple`, 'stroke-width': 3 },
+        highlight_shell: 2,
         nucleus_props: { r: nucleus_r, fill: `red` },
         electron_props: { r: 4, fill: `green` },
         style: `width: 300px;`,
@@ -35,9 +37,16 @@ describe(`BohrAtom`, () => {
 
     const electron = document.querySelectorAll(`.electron`)
     expect(electron).toHaveLength(shells.reduce((sum, count) => sum + count, 0))
-    const shell_radii = [...document.querySelectorAll(`g.shell > circle:not(.electron)`)]
-    expect(shell_radii.map((circle) => circle.getAttribute(`r`))).toEqual(
-      shells.map((_count, idx) => String(25 + (idx + 1) * 15)),
+    const orbits = [...document.querySelectorAll(`g.shell > circle:not(.electron)`)]
+    expect(
+      orbits.map((orbit) =>
+        [`r`, `stroke`, `stroke-width`].map((attr) => orbit.getAttribute(attr)),
+      ),
+    ).toEqual(
+      [
+        [`40`, `purple`, `3`],
+        [`55`, `yellow`, `2`],
+      ].slice(0, shells.length),
     )
     expect(svg.getAttribute(`aria-label`)).toBe(name)
   })

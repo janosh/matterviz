@@ -8,7 +8,7 @@
     adapt_size = true,
     shell_width = 20,
     size = adapt_size ? (shells.length + 1) * 2 * shell_width + 30 : 270,
-    base_fill = `var(--text-color)`,
+    base_fill = `var(--text-color, currentColor)`,
     orbital_period = 3,
     nucleus_props = {},
     shell_props = {},
@@ -60,6 +60,7 @@
     fill: `none`,
     ...shell_props,
   })
+  const highlighted = $derived({ ...shell_svg_props, stroke: `yellow`, 'stroke-width': 2 })
   let electron_svg_props = $derived({
     r: 3,
     stroke: base_fill,
@@ -92,12 +93,10 @@
   {#each shells as electrons, shell_idx (`${shell_idx}-${electrons}`)}
     {@const shell_number = shell_idx + 1}
     {@const shell_radius = Number(nucleus_svg_props.r) + shell_number * shell_width}
-    {@const active = shell_number === highlight_shell}
     <g class="shell" style:animation-duration="{orbital_period * shell_number ** 1.5}s">
       <circle
         r={shell_radius}
-        {...shell_svg_props}
-        style="stroke-width: {active ? 2 : 1}; stroke: {active ? `yellow` : base_fill}"
+        {...shell_number === highlight_shell ? highlighted : shell_svg_props}
       />
 
       <!-- electrons -->

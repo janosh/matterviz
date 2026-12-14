@@ -40,3 +40,10 @@
     hotkey={SHORTCUTS.fullscreen.keys}
     {...rest}
   />{/if}
+
+<style>
+  /* The widget paints the backdrop. Only the scene corners are viewer-specific. */
+  :global(:where(:fullscreen[style*='--fullscreen-bg'])) {
+    --scene-border-radius: 0;
+  }
+</style>

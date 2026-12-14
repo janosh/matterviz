@@ -287,7 +287,9 @@
         ? `${format_num(analysis_time_step ?? 0, `.5~g`)} ${analysis_time_unit}`
         : `not recorded`} · raw spectra remain unsmoothed and independently normalized only for display
     </p>
-    <button onclick={calculate} disabled={calculation_busy}>{calculation_label}</button>
+    <button type="button" onclick={calculate} disabled={calculation_busy}
+      >{calculation_label}</button
+    >
     {#if progress}<span class="progress">{progress.stage}</span>{/if}
     {#if error_msg}<StatusMessage type="error" message={error_msg} />{/if}
     {#if frame_stride > 1}

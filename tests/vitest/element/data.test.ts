@@ -1,6 +1,7 @@
 // Element data structure plus physicality checks that properties follow periodic trends
 import { type ElementSymbol, element_data } from '#lib/element/index.ts'
-import { element_by_symbol, element_for_mass } from '#lib/element/data.ts'
+import { element_by_symbol } from '#lib/element/data.ts'
+import { element_core, element_for_mass } from '#lib/element/core.ts'
 import { get_electro_neg_formula } from '#lib/composition/format.ts'
 import { element_from_lammps_type } from '#lib/element/helpers.ts'
 import { expect, test } from 'vite-plus/test'
@@ -249,6 +250,22 @@ test.each([
   [Infinity, null],
 ])(`element_for_mass(%d) -> %s`, (mass, expected) => {
   expect(element_for_mass(mass)).toBe(expected)
+})
+
+// compute code reads these small tables instead of bundling the full one
+// element_core is the build's `?keys=` pick of data.json.gz: keys an element lacks stay absent
+test(`element_core picks the full table's values, in its order`, () => {
+  const keys = new Set(
+    `symbol number name category atomic_mass atomic_radius covalent_radius metallic_radius
+    electronegativity electronegativity_pauling oxidation_states metal metalloid nonmetal`.split(
+      /\s+/,
+    ),
+  )
+  expect([...element_core.values()]).toStrictEqual(
+    element_data.map((element) =>
+      Object.fromEntries(Object.entries(element).filter(([key]) => keys.has(key))),
+    ),
+  )
 })
 
 test(`element_for_mass matches the nearest weight of a full scan on a dense mass grid`, () => {

@@ -265,7 +265,6 @@
             y={pad.t + 15}
             text-anchor="start"
             font-size={SYSTEM_LABEL_FONT_PX}
-            fill="var(--text-color, black)"
             opacity="0.6"
             transform="rotate(90, {band_center}, {pad.t + 15})"
           >
@@ -279,7 +278,6 @@
             y={pad.t - 5 - COUNT_LABEL_ROW_PX * (count_label_rows.get(region.system) ?? 0)}
             text-anchor="middle"
             font-size="12"
-            fill="var(--text-color, black)"
           >
             {region.label}
           </text>
@@ -293,7 +291,6 @@
             text-anchor="end"
             dominant-baseline="central"
             font-size={SYSTEM_LABEL_FONT_PX}
-            fill="var(--text-color, black)"
             opacity="0.6"
           >
             {region.system}
@@ -307,7 +304,6 @@
             text-anchor="start"
             dominant-baseline="central"
             font-size="12"
-            fill="var(--text-color, black)"
           >
             {region.label}
           </text>

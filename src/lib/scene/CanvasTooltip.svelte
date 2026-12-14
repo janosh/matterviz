@@ -3,7 +3,7 @@
   // the box that would clip it, clear of the hovered object's disk (`anchor_radius`)
   import type { Vec3 } from '#lib/math.ts'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
-  import { clip_bounds } from '#lib/plot/core/decorations/tooltip.ts'
+  import { clip_bounds, OVERLAY_LAYER_STYLE } from '#lib/plot/core/decorations/tooltip.ts'
   import type { Rect } from '#lib/plot/core/layout.ts'
   import { T, useTask, useThrelte } from '@threlte/core'
   import { type ComponentProps, type Snippet, untrack } from 'svelte'
@@ -18,8 +18,9 @@
   }: Omit<ComponentProps<typeof PlotTooltip>, `x` | `y` | `children`> & {
     position: Vec3
     anchor_radius?: number // scene-space radius of the hovered object, kept clear on screen
-    // Overlay host sharing the canvas's origin, by default the Canvas host's parent (threlte's
-    // Canvas clips its overflow), so the tooltip stays inside the box clipping that parent
+    // Positioned element the tooltip is placed in, by default the Canvas host's parent
+    // (threlte's Canvas clips its overflow), so the tooltip stays inside the box clipping
+    // that parent
     portal?: HTMLElement
     children: Snippet
   } = $props()
@@ -27,8 +28,12 @@
   const { camera, size, dom, renderStage } = useThrelte()
   const host = $derived(portal ?? dom.parentElement)
 
-  type Screen = { x: number; y: number; radius: number }
+  type Screen = { x: number; y: number; radius: number } // in the canvas's coordinates
   let screen = $state<Screen | null>(null)
+  // The tooltip sits in a layer of the host, whose corner need not be the canvas's (a host
+  // with a border or padding): the canvas's corner and the clip box in the layer's coordinates
+  let layer: HTMLElement | undefined
+  let canvas_origin = $state({ x: 0, y: 0 })
   let bounds = $state<Rect | undefined>()
 
   const anchor = new Group()
@@ -77,7 +82,10 @@
   // :has([role='tooltip']) rule only applies then, and this effect may run first.
   const tooltip_shown = $derived(screen !== null)
   const measure = () => {
-    if (host) bounds = clip_bounds(host)
+    if (!layer) return
+    bounds = clip_bounds(layer)
+    const [canvas, frame] = [dom.getBoundingClientRect(), layer.getBoundingClientRect()]
+    canvas_origin = { x: canvas.left - frame.left, y: canvas.top - frame.top }
   }
   $effect(() => {
     void $size
@@ -94,18 +102,23 @@
 
   const portal_to_host = (node: HTMLElement) => {
     host?.append(node)
+    layer = node
     measure()
-    return () => node.remove()
+    return () => {
+      layer = undefined
+      node.remove()
+    }
   }
 </script>
 
 <T is={anchor} />
 
 {#if screen}
-  {@const { x, y, radius } = screen}
+  {@const { radius } = screen}
+  {@const [x, y] = [screen.x + canvas_origin.x, screen.y + canvas_origin.y]}
   <!-- PlotTooltip renders in place, which inside threlte's Canvas is the <canvas> element, so
-  a wrapper carries it to the host -->
-  <div {@attach portal_to_host} style="display: contents">
+  a layer carries it to the host -->
+  <div {@attach portal_to_host} class="overlay-layer" style={OVERLAY_LAYER_STYLE}>
     <PlotTooltip
       {x}
       {y}

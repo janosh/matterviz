@@ -466,6 +466,7 @@
         </p>
       {/if}
       <button
+        type="button"
         onclick={run_collect}
         disabled={collecting ||
           busy ||

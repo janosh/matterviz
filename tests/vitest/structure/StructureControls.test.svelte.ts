@@ -733,26 +733,25 @@ const property_structure = with_site_props({
   velocity: 2,
   [CNA_TYPE_PROPERTY]: 1,
 })
+const persisted_controls = (atom_color_config: AtomColorConfig) => ({
+  scene_props: {
+    atom_radius: 1.35,
+    ambient_light: 2.5,
+    cell_edge_opacity: 0.75,
+    show_trajectory_lines: true,
+  },
+  atom_color_config,
+  color_scheme: `Jmol` as const,
+  background_color: `#123456`,
+  background_opacity: 0.4,
+  show_image_atoms: false,
+  supercell_scaling: `2x2x1`,
+  multi_view: true,
+})
 const mount_persisted_controls = async (
   atom_color_config: AtomColorConfig = DEFAULT_ATOM_COLOR_CONFIG,
 ) => {
-  save_structure_view_state(
-    create_structure_view_state({
-      scene_props: {
-        atom_radius: 1.35,
-        ambient_light: 2.5,
-        cell_edge_opacity: 0.75,
-        show_trajectory_lines: true,
-      },
-      atom_color_config,
-      color_scheme: `Jmol`,
-      background_color: `#123456`,
-      background_opacity: 0.4,
-      show_image_atoms: false,
-      supercell_scaling: `2x2x1`,
-      multi_view: true,
-    }),
-  )
+  save_structure_view_state(create_structure_view_state(persisted_controls(atom_color_config)))
   const toggles = $state({
     atom_color_config: DEFAULT_ATOM_COLOR_CONFIG,
     color_scheme: DEFAULTS.color_scheme,
@@ -784,21 +783,7 @@ describe(`StructureControls reactive props`, () => {
         await mount_persisted_controls(atom_color_config)
       expect(state.scene_props).not.toBe(initial_scene)
       expect(initial_scene).toStrictEqual(DEFAULTS.structure)
-      expect(state).toMatchObject({
-        scene_props: {
-          atom_radius: 1.35,
-          ambient_light: 2.5,
-          cell_edge_opacity: 0.75,
-          show_trajectory_lines: true,
-        },
-        atom_color_config,
-        color_scheme: `Jmol`,
-        background_color: `#123456`,
-        background_opacity: 0.4,
-        show_image_atoms: false,
-        supercell_scaling: `2x2x1`,
-        multi_view: true,
-      })
+      expect(state).toMatchObject(persisted_controls(atom_color_config))
       // Persisted values define this session's reset snapshot, so they do not immediately
       // masquerade as unsaved changes.
       expect(

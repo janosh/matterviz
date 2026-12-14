@@ -6,7 +6,7 @@
 
 import { blur2 } from 'd3-array'
 import { contours, type ContourMultiPolygon } from 'd3-contour'
-import { quantile_unordered, sorted_numbers } from '#lib/math.ts'
+import { quantile_unordered, sorted_numbers, type Vec2 } from '#lib/math.ts'
 
 // Cells the series-wide level grid may hold per frame; past this its cells double, up to the
 // kernel's own scale
@@ -28,6 +28,19 @@ export type DensityContour = {
   path: string // SVG path data, in the same px frame as the input points
 }
 
+// Size the level grid with the same power-of-two cells the blur actually uses. A zero
+// cell size would otherwise never grow in the loop that keeps the grid within budget.
+const grid_options = ({
+  bandwidth = 20,
+  cell_size = 4,
+}: Pick<DensityContourOptions, `bandwidth` | `cell_size`>) => {
+  if (!Number.isFinite(bandwidth) || bandwidth < 0)
+    throw new RangeError(`density_grid: invalid bandwidth ${bandwidth}`)
+  if (!Number.isFinite(cell_size) || cell_size < 1)
+    throw new RangeError(`density_grid: invalid cell_size ${cell_size}`)
+  return { bandwidth, cell_size: 2 ** Math.floor(Math.log2(cell_size)) }
+}
+
 // Point mass splatted bilinearly onto a padded grid and blurred like d3's contourDensity
 // (three box blurs approximating a Gaussian of std `bandwidth`). Points with a non-finite
 // coordinate or outside the padded grid are skipped. Unlike d3, the +1 neighbour of a point
@@ -37,18 +50,16 @@ export function density_grid(
   ys: ArrayLike<number>,
   opts: Pick<DensityContourOptions, `width` | `height` | `bandwidth` | `cell_size` | `origin`>,
 ) {
-  const { width, height, bandwidth = 20, cell_size = 4, origin = [0, 0] } = opts
-  // The one user-facing option here; sizes and arrays come from density_contours' caller
-  if (!(bandwidth >= 0)) throw new RangeError(`density_grid: invalid bandwidth ${bandwidth}`)
-  const log2_cell = Math.floor(Math.log2(cell_size))
+  const { width, height, origin = [0, 0] } = opts
+  const { bandwidth, cell_size } = grid_options(opts)
   // d3's box-blur radius whose three passes give variance r(r + 1) = bandwidth^2
   const blur_radius = (Math.sqrt(4 * bandwidth * bandwidth + 1) - 1) / 2
   const offset = blur_radius * 3 // px of padding so the blur isn't cut off
-  const n_cols = (width + offset * 2) >> log2_cell
-  const n_rows = (height + offset * 2) >> log2_cell
+  const n_cols = Math.floor((width + offset * 2) / cell_size)
+  const n_rows = Math.floor((height + offset * 2) / cell_size)
   // Row-major point mass per cell; typed, so a write past the last row drops like in d3
   const values = new Float64Array(n_cols * n_rows)
-  const inv_cell = 2 ** -log2_cell
+  const inv_cell = 1 / cell_size
   for (let idx = 0; idx < xs.length; idx++) {
     const grid_x = (xs[idx] - origin[0] + offset) * inv_cell
     const grid_y = (ys[idx] - origin[1] + offset) * inv_cell
@@ -67,7 +78,7 @@ export function density_grid(
     }
   }
   blur2({ data: values, width: n_cols, height: n_rows }, blur_radius * inv_cell)
-  return { values, n_cols, n_rows, cell_size: 2 ** log2_cell, offset }
+  return { values, n_cols, n_rows, cell_size, offset }
 }
 
 // Enclosed-mass fractions from the `levels` option, validated, deduplicated and ascending
@@ -80,9 +91,9 @@ export function density_level_fractions(
     }
     return Array.from({ length: levels }, (_, idx) => (idx + 1) / (levels + 1))
   }
-  const bad = levels.find((fraction) => !(fraction > 0 && fraction < 1))
-  if (bad !== undefined) {
-    throw new RangeError(`density level fractions must lie in (0, 1), got ${bad}`)
+  for (const fraction of levels) {
+    if (!(fraction > 0 && fraction < 1))
+      throw new RangeError(`density level fractions must lie in (0, 1), got ${fraction}`)
   }
   return sorted_numbers(new Set(levels))
 }
@@ -102,6 +113,23 @@ export function mass_thresholds(values: Float64Array, fractions: readonly number
   })
 }
 
+// Both density layers use the same paired finite samples and 0.5–99.5% core. Reuse
+// one scratch array for both axes since quantile selection permutes its input.
+function density_core(xs: ArrayLike<number>, ys: ArrayLike<number>) {
+  const indices = new Uint32Array(xs.length)
+  let count = 0
+  for (let idx = 0; idx < xs.length; idx++) {
+    if (Number.isFinite(xs[idx]) && Number.isFinite(ys[idx])) indices[count++] = idx
+  }
+  if (!count) return null
+  const picked: number[] = Array(count)
+  const extent = (values: ArrayLike<number>): Vec2 => {
+    for (let rank = 0; rank < count; rank++) picked[rank] = values[indices[rank]]
+    return [quantile_unordered(picked, 0.005), quantile_unordered(picked, 0.995)]
+  }
+  return { finite: indices.subarray(0, count), x: extent(xs), y: extent(ys) }
+}
+
 // Densities (points per px^2) whose superlevel sets hold each fraction of the whole series'
 // mass. Gridded over the series' own core extent (0.5-99.5th percentiles, so one far outlier
 // can't inflate the grid) rather than the view, so panning moves contours without reshaping
@@ -114,20 +142,16 @@ export function level_densities(
   fractions: readonly number[],
   opts: Pick<DensityContourOptions, `bandwidth` | `cell_size`> = {},
 ): number[] | null {
-  const { bandwidth = 20 } = opts
-  const finite = Array.from({ length: xs.length }, (_, idx) => idx).filter(
-    (idx) => Number.isFinite(xs[idx]) && Number.isFinite(ys[idx]),
-  )
-  if (finite.length === 0) return fractions.map(() => NaN)
-  const core = (vals: ArrayLike<number>): [number, number] => {
-    const picked = finite.map((idx) => vals[idx])
-    return [quantile_unordered(picked, 0.005), quantile_unordered(picked, 0.995)]
-  }
-  const [[x_lo, x_hi], [y_lo, y_hi]] = [core(xs), core(ys)]
+  let { bandwidth, cell_size } = grid_options(opts)
+  const core = density_core(xs, ys)
+  if (!core) return fractions.map(() => NaN)
+  const {
+    x: [x_lo, x_hi],
+    y: [y_lo, y_hi],
+  } = core
   const [width, height] = [x_hi - x_lo, y_hi - y_lo]
   const pad = 6 * bandwidth // blur padding on both sides, as density_grid adds it
   const n_cells = (cell: number) => ((width + pad) / cell) * ((height + pad) / cell)
-  let cell_size = opts.cell_size ?? 4
   while (n_cells(cell_size) > MAX_LEVEL_CELLS && cell_size * 2 <= Math.max(4, bandwidth)) {
     cell_size *= 2
   }
@@ -165,35 +189,43 @@ export function point_densities(
   // indexed loops throughout: callback array builders took ~half the time at 1M points
   const n_points = xs.length
   const out = new Float64Array(n_points).fill(NaN)
-  const finite_buf = new Uint32Array(n_points)
-  let n_finite = 0
-  for (let idx = 0; idx < n_points; idx++) {
-    if (Number.isFinite(xs[idx]) && Number.isFinite(ys[idx])) finite_buf[n_finite++] = idx
-  }
-  if (n_finite === 0) return out
-  const finite = finite_buf.subarray(0, n_finite) // indices of the points finite on both axes
+  const core = density_core(xs, ys)
+  if (!core) return out
+  const { finite } = core
+  const n_finite = finite.length
   const max_px = POINT_DENSITY_PX - 1
   // One axis in grid px, its core mapped onto [0, max_px], plus its std over the core only,
   // so a few far outliers can't widen the kernel for the bulk
-  const to_px = (vals: ArrayLike<number>): { px: Float64Array; std: number } => {
-    const picked = Array.from<number>({ length: n_finite })
-    for (let rank = 0; rank < n_finite; rank++) picked[rank] = vals[finite[rank]]
-    const [lo, hi] = [quantile_unordered(picked, 0.005), quantile_unordered(picked, 0.995)]
-    const scale = max_px / (hi - lo || 1)
+  const to_px = (vals: ArrayLike<number>, [lo, hi]: Vec2) => {
+    const span = hi - lo || 1
+    const scale = max_px / span
     const px = new Float64Array(n_points)
-    for (let idx = 0; idx < n_points; idx++) px[idx] = (vals[idx] - lo) * scale
-    const core = (rank: number) => Math.min(Math.max(px[finite[rank]], 0), max_px)
-    let [mean, variance] = [0, 0]
-    for (let rank = 0; rank < n_finite; rank++) mean += core(rank)
-    mean /= n_finite
-    for (let rank = 0; rank < n_finite; rank++) variance += (core(rank) - mean) ** 2
-    return { px, std: Math.sqrt(variance / n_finite) }
+    if (!Number.isFinite(span)) {
+      // Opposite extremes can overflow the subtraction. Halve before subtracting.
+      const half_scale = max_px / (hi / 2 - lo / 2)
+      for (let idx = 0; idx < n_points; idx++) px[idx] = (vals[idx] / 2 - lo / 2) * half_scale
+    } else if (!Number.isFinite(scale)) {
+      // Tiny spans can overflow the reciprocal scale. Divide the offset first.
+      for (let idx = 0; idx < n_points; idx++) px[idx] = ((vals[idx] - lo) / span) * max_px
+    } else {
+      for (let idx = 0; idx < n_points; idx++) px[idx] = (vals[idx] - lo) * scale
+    }
+    return px
   }
-  const [{ px: px_xs, std: std_x }, { px: px_ys, std: std_y }] = [to_px(xs), to_px(ys)]
+  const px_xs = to_px(xs, core.x)
+  const px_ys = to_px(ys, core.y)
+  const core_std = (px: Float64Array) => {
+    const clipped = (rank: number) => Math.min(Math.max(px[finite[rank]], 0), max_px)
+    let [mean, variance] = [0, 0]
+    for (let rank = 0; rank < n_finite; rank++) mean += clipped(rank)
+    mean /= n_finite
+    for (let rank = 0; rank < n_finite; rank++) variance += (clipped(rank) - mean) ** 2
+    return Math.sqrt(variance / n_finite)
+  }
   const bandwidth_px = Math.max(
     1,
     bandwidth === undefined
-      ? ((std_x + std_y) / 2) * n_finite ** (-1 / 6)
+      ? ((core_std(px_xs) + core_std(px_ys)) / 2) * n_finite ** (-1 / 6)
       : bandwidth * max_px,
   )
   // density_grid's own padding replicates edge values in its blur, so it reads too high there
@@ -266,13 +298,11 @@ export function density_contours(
   const values = Array.from(grid.values)
   // d3 returns rings in grid units; map them back to the caller's px frame
   const to_px = (val: number) => val * grid.cell_size - grid.offset
-  return fractions
-    .map((fraction, idx) => ({ fraction, threshold: thresholds[idx] }))
-    .filter(({ threshold }) => threshold > 0)
-    .map(({ fraction, threshold }) => ({
-      fraction,
-      path: multipolygon_path(contour_of.contour(values, threshold), to_px),
-    }))
-    .filter(({ path }) => path)
-    .toReversed()
+  const rings: DensityContour[] = []
+  for (let idx = fractions.length - 1; idx >= 0; idx--) {
+    if (!(thresholds[idx] > 0)) continue
+    const path = multipolygon_path(contour_of.contour(values, thresholds[idx]), to_px)
+    if (path) rings.push({ fraction: fractions[idx], path })
+  }
+  return rings
 }

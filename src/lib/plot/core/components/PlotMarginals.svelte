@@ -638,7 +638,6 @@
     stroke: var(--border-color, gray);
   }
   .marginal-axis text {
-    fill: var(--text-color);
     font-size: var(--marginal-axis-font-size, 0.65em);
   }
 </style>

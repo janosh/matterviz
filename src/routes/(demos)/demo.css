@@ -67,14 +67,22 @@
   padding: 2px 8px;
   border-radius: 4px;
   font-size: 0.9em;
-  /* one line that stops short of the viewer toolbar, which widens to finger-sized buttons on phones */
-  max-width: calc(100% - 2em - 240px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* The first column ends where the structure toolbar starts. */
+  div.structure > & {
+    grid-area: 1 / 1;
+    position: relative;
+    place-self: start;
+    box-sizing: border-box;
+    min-width: 3em;
+    max-width: calc(100% - 2em);
+    margin-bottom: 0;
+  }
   /* below the first pane's view label */
   .multi-view > & {
-    top: 1.5em;
+    margin-top: calc(1.5em + 1ex);
   }
 }
 /* Plot beside structure viewer, stacked once there is no room for two columns */

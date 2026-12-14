@@ -69,6 +69,7 @@ export type DosOptions = SpectralPlotOptions &
     ComponentProps<typeof Dos>,
     | 'stack'
     | 'sigma'
+    | 'show_raw'
     | 'normalize'
     | 'spin_mode'
     | 'show_normalize_control'

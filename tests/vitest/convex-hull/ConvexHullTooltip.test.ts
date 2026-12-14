@@ -1,8 +1,7 @@
 import ConvexHullTooltip from '#lib/convex-hull/ConvexHullTooltip.svelte'
 import type { PolymorphStats } from '#lib/convex-hull/helpers.ts'
-import type { ConvexHullTooltipProp } from '#lib/convex-hull/index.ts'
 import type { PhaseData } from '#lib/convex-hull/types.ts'
-import { mount } from 'svelte'
+import { type ComponentProps, mount } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
 import { doc_query, expect_tooltip_paint } from '../setup.ts'
 
@@ -14,14 +13,7 @@ const mock_entry = (overrides: Partial<PhaseData> = {}): PhaseData => ({
   ...overrides,
 })
 
-type TooltipProps = {
-  entry: PhaseData
-  polymorph_stats_map?: Map<string, PolymorphStats>
-  highlight_style?: { color?: string }
-  tooltip?: ConvexHullTooltipProp
-}
-
-const mount_tooltip = (props: Partial<TooltipProps> = {}) =>
+const mount_tooltip = (props: Partial<ComponentProps<typeof ConvexHullTooltip>> = {}) =>
   mount(ConvexHullTooltip, {
     target: document.body,
     props: { entry: mock_entry(), ...props },
@@ -29,62 +21,37 @@ const mount_tooltip = (props: Partial<TooltipProps> = {}) =>
 
 describe(`ConvexHullTooltip`, () => {
   test.each([
-    { e_above_hull: 0.123, e_form_per_atom: -0.567, expected: [`0.123`, `−0.567`] },
-    { e_above_hull: 0, e_form_per_atom: 0, expected: [`0 eV/atom`] },
-  ])(
-    `displays energy values when defined: $expected`,
-    ({ e_above_hull, e_form_per_atom, expected }) => {
-      mount_tooltip({ entry: mock_entry({ e_above_hull, e_form_per_atom }) })
-      const text = document.body.textContent ?? ``
-      for (const val of expected) expect(text).toContain(val)
-      expect(
-        Array.from(
-          document.querySelectorAll(`.tooltip-content small`),
-          (node) => node.textContent,
-        ),
-      ).toEqual([`eV/atom`, `eV/atom`])
+    [0.123, -0.567, [`Eabove hull: 0.123`, `Eform: −0.567`]],
+    [0, 0, [`Eabove hull: 0`, `Eform: 0`]],
+    [undefined, -0.5, [`Eform: −0.5`]],
+    [0.1, undefined, [`Eabove hull: 0.1`]],
+    [null, null, []],
+  ] as const)(
+    `shows only defined energies (E_hull=%s, E_form=%s)`,
+    (e_above_hull, e_form_per_atom, expected) => {
+      // JSON can supply explicit nulls for missing energies.
+      const entry = mock_entry({ composition: { Fe: 1 } })
+      Object.assign(entry, { e_above_hull, e_form_per_atom })
+      mount_tooltip({ entry })
+      const rows = document.querySelectorAll(`.tooltip-content > div + div`)
+      expect(Array.from(rows, (row) => row.textContent?.trim())).toEqual(
+        expected.map((label) => `${label} eV/atom`),
+      )
+      for (const row of rows) expect(row.querySelector(`small`)?.textContent).toBe(`eV/atom`)
     },
   )
 
   test.each([
-    [undefined, -0.5, `above hull`, `Eform`],
-    [0.1, undefined, `Eform`, `above hull`],
-    [null, null, `eV/atom`, null],
-  ] as [number | undefined, number | undefined, string, string | null][])(
-    `omits energy lines when null/undefined (E_hull=%s, E_form=%s)`,
-    (e_above_hull, e_form_per_atom, omitted, shown) => {
-      mount_tooltip({ entry: mock_entry({ e_above_hull, e_form_per_atom }) })
-      const text = document.body.textContent ?? ``
-      expect(text).not.toContain(omitted)
-      if (shown) expect(text).toContain(shown)
-    },
-  )
-
-  describe(`entry identification`, () => {
-    test.each([
-      { entry_id: `mp-12345`, composition: { Fe: 1, O: 2 }, formula: /Fe.*O/ },
-      { entry_id: undefined, composition: { Li: 2, O: 1 }, formula: /Li.*O/ },
-    ])(
-      `shows formula and entry_id=$entry_id for $composition`,
-      ({ entry_id, composition, formula }) => {
-        mount_tooltip({ entry: mock_entry({ entry_id, composition }) })
-        if (entry_id) expect(document.body.textContent).toContain(entry_id)
-        expect(document.body.innerHTML).toMatch(formula)
-      },
-    )
-
-    test.each([
-      // Element name only shown in parentheses after entry_id for unary entries
-      { composition: { Fe: 1 }, entry_id: undefined, expect_name: false },
-      { composition: { Fe: 1 }, entry_id: `mp-13`, expect_name: true },
-      { composition: { Fe: 1, O: 2 }, entry_id: `mp-14`, expect_name: false },
-    ])(
-      `element name for $composition with entry_id=$entry_id`,
-      ({ composition, entry_id, expect_name }) => {
-        mount_tooltip({ entry: mock_entry({ composition, entry_id }) })
-        expect(document.body.textContent?.includes(`Iron`)).toBe(expect_name)
-      },
-    )
+    [`mp-12345`, { Fe: 1, O: 2 }, [`mp-12345`, `Fe O2`]],
+    [undefined, { Li: 2, O: 1 }, [`Li2 O`]],
+    [undefined, { Fe: 1 }, [`Fe`]],
+    [`mp-13`, { Fe: 1 }, [`mp-13 (Iron)`]],
+    [`mp-13`, { O: 0, Fe: 1 }, [`mp-13 (Iron)`]],
+    [`mp-14`, { O: 2, Fe: 1 }, [`mp-14`, `Fe O2`]],
+  ] as const)(`identifies %s with composition %o`, (entry_id, composition, expected) => {
+    mount_tooltip({ entry: mock_entry({ entry_id, composition }) })
+    const headings = document.querySelectorAll(`.tooltip-content strong`)
+    expect(Array.from(headings, (node) => node.textContent?.trim())).toEqual(expected)
   })
 
   describe(`magnetic properties`, () => {
@@ -118,22 +85,22 @@ describe(`ConvexHullTooltip`, () => {
     expect_tooltip_paint(doc_query(`.highlight-badge`), `#00ff00`)
   })
 
-  describe(`fractional composition`, () => {
-    // subscripted plain decimals (never unicode fractions) for binary+ entries, none for
-    // unary ones; zero-amount elements are dropped
-    test.each([
-      { composition: { Fe: 1, O: 2 }, matches: [/Fe<sub>0\.33<\/sub>/, /O<sub>0\.67<\/sub>/] },
-      { composition: { Li: 1, Fe: 1 }, matches: [/Li<sub>0\.5<\/sub>/, /Fe<sub>0\.5<\/sub>/] },
-      { composition: { Fe: 1, O: 2, Li: 0 }, matches: [/Fe<sub>0\.33<\/sub>/] },
-      { composition: { Fe: 1 }, matches: [] },
-    ])(`displays $composition with subscripts`, ({ composition, matches }) => {
+  const fe_o_fractions = `Fractional: Fe<sub>0.33</sub> O<sub>0.67</sub>`
+  test.each([
+    [{ Fe: 1, O: 2 }, fe_o_fractions],
+    [{ Li: 1, Fe: 1 }, `Fractional: Li<sub>0.5</sub> Fe<sub>0.5</sub>`],
+    [{ Fe: 1, O: 2, Li: 0 }, fe_o_fractions],
+    [{ Fe: 1, O: 2, Li: -1 }, fe_o_fractions],
+    [{ Fe: 1 }, undefined],
+  ] as const)(
+    `shows fractional subscripts for positive amounts in %o`,
+    (composition, expected) => {
       mount_tooltip({ entry: mock_entry({ composition }) })
-      const html = document.body.innerHTML
-      expect(html.includes(`Fractional:`)).toBe(matches.length > 0)
-      for (const pattern of matches) expect(html).toMatch(pattern)
-      expect(html).not.toMatch(/[½⅓⅔]|Li<sub>0<\/sub>/)
-    })
-  })
+      const rows = document.querySelectorAll(`.tooltip-content > div`)
+      const row = [...rows].find((node) => node.textContent?.includes(`Fractional:`))
+      expect(row?.innerHTML.replaceAll(/<!--.*?-->/g, ``).trim()).toBe(expected)
+    },
+  )
 
   describe(`polymorph stats`, () => {
     const make_stats = (entry_id: string, stats: PolymorphStats) =>
@@ -189,9 +156,7 @@ describe(`ConvexHullTooltip`, () => {
 
     test(`prefix appears before content, suffix after`, () => {
       mount_tooltip({ tooltip: { prefix: `PREFIX`, suffix: `SUFFIX` } })
-      const text = document.body.textContent ?? ``
-      expect(text.indexOf(`PREFIX`)).toBeLessThan(text.indexOf(`above hull`))
-      expect(text.indexOf(`SUFFIX`)).toBeGreaterThan(text.indexOf(`above hull`))
+      expect(document.body.textContent).toMatch(/PREFIX.*above hull.*SUFFIX/s)
     })
   })
 })

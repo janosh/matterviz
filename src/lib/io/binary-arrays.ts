@@ -31,18 +31,17 @@ export const is_binary_envelope = (value: unknown): boolean =>
 
 export function decode_binary_array(spec: unknown, name: string): BinaryArray {
   if (!is_plain_object(spec)) throw new TypeError(`Binary array '${name}' must be an object`)
-  const { dtype, shape, data } = spec
+  const { dtype, data } = spec
   if (typeof dtype !== `string` || !Object.hasOwn(DTYPES, dtype)) {
     throw new TypeError(
       `Binary array '${name}' has unknown dtype ${JSON.stringify(dtype)}, expected one of ${Object.keys(DTYPES).join(`, `)}`,
     )
   }
-  if (
-    !Array.isArray(shape) ||
-    !shape.every((size) => Number.isSafeInteger(size) && size >= 0)
-  ) {
+  // Copy before validation so holes can't slip past both every() and reduce().
+  const shape = Array.isArray(spec.shape) ? [...spec.shape] : null
+  if (!shape || !shape.every((size) => Number.isSafeInteger(size) && size >= 0)) {
     throw new TypeError(
-      `Binary array '${name}' shape must be a list of non-negative integers, got ${JSON.stringify(shape)}`,
+      `Binary array '${name}' shape must be a list of non-negative integers, got ${JSON.stringify(spec.shape)}`,
     )
   }
   let bytes: Uint8Array
@@ -66,7 +65,7 @@ export function decode_binary_array(spec: unknown, name: string): BinaryArray {
   const source = bytes.byteOffset % Type.BYTES_PER_ELEMENT === 0 ? bytes : bytes.slice()
   // SharedArrayBuffer-backed views work the same; the constructors' types only name ArrayBuffer
   const values = new Type(source.buffer as ArrayBuffer, source.byteOffset, length)
-  return { values, dtype: dtype as BinaryDtype, shape: [...shape] }
+  return { values, dtype: dtype as BinaryDtype, shape }
 }
 
 // Validate the envelope and decode every array of it. `fields` are the remaining JSON fields

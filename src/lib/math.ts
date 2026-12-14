@@ -41,7 +41,13 @@ export const is_finite_vec3_like = (values: unknown): values is ArrayLike<number
   )
 }
 
-// Plain-Array form for JSON-like input that is kept as-is (typed arrays rejected)
+// Plain arrays for JSON-like input kept as-is. Index explicitly as .every skips holes.
+export const is_finite_vec2 = (values: unknown): values is Vec2 =>
+  Array.isArray(values) &&
+  values.length === 2 &&
+  Number.isFinite(values[0]) &&
+  Number.isFinite(values[1])
+
 export const is_finite_vec3 = (values: unknown): values is Vec3 =>
   Array.isArray(values) && is_finite_vec3_like(values)
 
@@ -915,6 +921,20 @@ export const miller_plane_normal = (lattice: Matrix3x3, hkl: Vec3): Vec3 =>
 // === Descriptive statistics ===
 // Plain loops, not reduce: these run over per-frame trajectory series and box-plot samples.
 
+// Keep input order for density estimates and collect the extent during filtering.
+export function finite_samples(samples: Iterable<number>, positive_only = false) {
+  const values: number[] = []
+  let min = Infinity
+  let max = -Infinity
+  for (const value of samples) {
+    if (!Number.isFinite(value) || (positive_only && value <= 0)) continue
+    values.push(value)
+    if (value < min) min = value
+    if (value > max) max = value
+  }
+  return { values, min, max }
+}
+
 // Per-axis mean of points (their centroid), in the points' dimension
 export function mean_point(points: readonly Vec3[]): Vec3
 export function mean_point(points: readonly (readonly number[])[]): number[]
@@ -949,6 +969,19 @@ export function median(values: readonly number[]): number {
   if (values.length === 0) return NaN
   return quantile_unordered([...values], 0.5)
 }
+
+// Both statistics reuse the caller's scratch array. The second median leaves it
+// holding the absolute deviations in partition order.
+export function median_and_mad(scratch: number[]): [median: number, mad: number] {
+  if (!scratch.length) return [NaN, NaN]
+  const center = quantile_unordered(scratch, 0.5)
+  for (let idx = 0; idx < scratch.length; idx++) scratch[idx] = Math.abs(scratch[idx] - center)
+  return [center, quantile_unordered(scratch, 0.5)]
+}
+
+// Interquartile range of a nonempty sample, permuted in place.
+export const iqr_unordered = (scratch: number[]): number =>
+  quantile_unordered(scratch, 0.75) - quantile_unordered(scratch, 0.25)
 
 // Population std / |mean|, scale-free (Infinity for a varying zero-mean series): a bare-std
 // fallback under |mean| 1e-10 scored [1e-11, 2e-11, 3e-11] 8e-12, hiding it as constant

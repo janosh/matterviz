@@ -106,9 +106,10 @@ export function mount_scene(render: Component) {
     return render(anchor, {})
   }
   const component = mount(Harness, { target: document.body })
-  const { scene, camera, disposableObjects: disposable_objects } = contexts[0]
+  const { scene, camera, dom, disposableObjects: disposable_objects } = contexts[0]
   return {
     keys, // the scene's keyboard walk (key_walk_host)
+    dom, // the element the canvas fills, measuring 800x600
     canvas,
     scene,
     camera,

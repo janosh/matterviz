@@ -2,7 +2,7 @@
 // the projection of their q-points onto the band path and the markers Bands draws there
 import { clamp, is_plain_object } from 'svelte-widgets/utils'
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
-import { is_finite_vec3, inverse_3x3 } from '#lib/math.ts'
+import { is_finite_vec3, inverse_3x3, quickselect } from '#lib/math.ts'
 import { branch_x, plotted_branches } from './helpers.ts'
 import type { BaseBandStructure, ModeValues } from './types.ts'
 
@@ -90,8 +90,8 @@ interface PathSegment {
 
 // The upper middle of the positive `steps` (0 without any): a path's typical step
 export const median_step = (steps: readonly number[]): number => {
-  const positive = steps.filter((step) => step > 0).toSorted((lhs, rhs) => lhs - rhs)
-  return positive[Math.floor(positive.length / 2)] ?? 0
+  const positive = steps.filter((step) => step > 0)
+  return positive.length ? quickselect(positive, Math.floor(positive.length / 2)) : 0
 }
 
 // The plotted path as segments in x order

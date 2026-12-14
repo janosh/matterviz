@@ -6,7 +6,7 @@ import { Camera, Color, PerspectiveCamera, Scene, Vector2 } from 'three/webgpu'
 import { plan_movie, movie_frame } from '#lib/trajectory/movie.ts'
 import { create_depth_cue, depth_cues } from '#lib/scene/lighting.ts'
 import { crc32 } from 'node:zlib'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { png_blob } from '../test-fixtures.ts'
 
 vi.mock(`svelte-widgets/browser`, async (import_original) => ({
@@ -15,6 +15,9 @@ vi.mock(`svelte-widgets/browser`, async (import_original) => ({
 }))
 
 // happy-dom has no createImageBitmap; supersampled exports decode their render through it
+// loaded up front: the capture paths import it dynamically, which fake timers would stall
+beforeAll(() => import(`#lib/scene/three-classes.ts`))
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal(

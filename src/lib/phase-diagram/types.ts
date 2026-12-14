@@ -1,9 +1,10 @@
 import type { Point2D, Vec2 } from '#lib/math.ts'
 import type { Sides } from '#lib/plot/core/layout.ts'
-import type { LegendItem } from '#lib/plot/core/types.ts'
+import type { AxisConfig, LegendItem } from '#lib/plot/core/types.ts'
 import type { TooltipConfig, TooltipProp } from '#lib/tooltip/index.ts'
 
-export type TempUnit = `K` | `°C` | `°F`
+export const TEMP_UNITS = [`K`, `°C`, `°F`] as const
+export type TempUnit = (typeof TEMP_UNITS)[number]
 // Display unit of compositions: mole fraction or at.% (data is always mole fraction)
 export type CompUnit = `fraction` | `at%`
 
@@ -313,6 +314,41 @@ export interface PhaseDiagramConfig {
     special_point?: string
     overlay?: string
   }
+}
+
+// Display settings bound between IsobaricBinaryPhaseDiagram and PhaseDiagramControls.
+export interface PhaseDiagramDisplay {
+  // Magnifier following the pointer (key `m`), for narrow fields at the edges
+  lens?: boolean
+  // Display units only: data stays in K and mole fraction
+  temp_unit?: TempUnit
+  // Display unit of the composition axis, `fraction` or `at%`. Data stays in mole fraction.
+  comp_unit?: CompUnit
+  // Layout and styling overrides (margin, font_size, special_point_radius, tie_line, colors) merged over the defaults.
+  config?: Partial<PhaseDiagramConfig>
+  // Draw the phase boundary lines.
+  show_boundaries?: boolean
+  // Draw phase names inside the regions.
+  show_labels?: boolean
+  // Mark invariant, congruent, critical and transition points.
+  show_special_points?: boolean
+  // Draw grid lines at the axis ticks.
+  show_grid?: boolean
+  // Label the two end-member components at the left and right edges.
+  show_component_labels?: boolean
+  // Indices into `overlays` of the ones not drawn (no boundaries, tooltip rows or
+  // disagreement hatching). The legend and the controls' Overlays checkbox write a new set.
+  hidden_overlays?: ReadonlySet<number>
+  // Draw the experimental observations.
+  show_observations?: boolean
+  // Bands of boundary and marked-point sigma_T
+  show_uncertainty?: boolean
+  // Hatching where the first shown overlay has a different phase set (off by default)
+  show_disagreement?: boolean
+  // range in data units: mole fraction (x) and K (y)
+  x_axis?: AxisConfig
+  // Temperature axis config; range in K (data units).
+  y_axis?: AxisConfig
 }
 
 export type PhaseDiagramTooltipProp = TooltipProp<

@@ -22,7 +22,9 @@ classifiers = [
   "Programming Language :: Python :: 3.14",
 ]
 requires-python = ">=3.12"
-dependencies = ["anywidget>=0.11", "numpy>=2.5.5", "pandas>=2.3.3"]
+# floors the test suite passes at (numpy 2.0.0, pandas 2.2.2, anywidget 0.9.13 together):
+# np.trapezoid needs numpy 2, which pandas runs on from 2.2.2
+dependencies = ["anywidget>=0.9.13", "numpy>=2", "pandas>=2.2.2"]
 
 [project.urls]
 Homepage = "https://matterviz.janosh.dev"

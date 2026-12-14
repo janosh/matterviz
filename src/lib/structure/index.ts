@@ -1,10 +1,12 @@
 import { display_idx } from '#lib/labels.ts'
-import { type ElementSymbol, element_by_symbol, element_data } from '#lib/element/index.ts'
+import { element_core } from '#lib/element/core.ts'
+import type { ElementSymbol } from '#lib/element/types.ts'
 import type { FileLoadData } from '#lib/io/types.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import type { IsosurfaceSettings } from '#lib/isosurface/types.ts'
 import type { CameraProjection } from '#lib/settings.ts'
 import type { StructureSettings } from './settings.ts'
+import type { CifSymmetry } from './parsers/cif-symmetry.ts'
 import type { Pbc } from './pbc.ts'
 import { numeric_sites } from './site.ts'
 import { SHORTCUTS } from '#lib/shortcuts.ts'
@@ -173,7 +175,10 @@ export type StructureBond = {
   cell_shift?: Vec3
 }
 
-type StructureProperties = Record<string, unknown> & { bonds?: StructureBond[] }
+type StructureProperties = Record<string, unknown> & {
+  bonds?: StructureBond[]
+  cif_symmetry?: CifSymmetry
+}
 
 // Chemistry/topology bond data shared by rendering, analysis, and editing consumers.
 export type BondPair = {
@@ -192,8 +197,8 @@ export {
   perceive_bond_orders,
 } from '#lib/structure/bond-order-perception.ts'
 
-const atomic_masses = new Map(
-  element_data.map(({ number, atomic_mass }) => [number, atomic_mass]),
+const masses_by_number = new Map(
+  Array.from(element_core.values(), ({ number, atomic_mass }) => [number, atomic_mass]),
 )
 
 export function get_center_of_mass(structure: AnyStructure): Vec3 | null {
@@ -202,7 +207,7 @@ export function get_center_of_mass(structure: AnyStructure): Vec3 | null {
   if (columns) {
     const { numbers, coordinates, stride } = columns
     for (let idx = 0; idx < numbers.length; idx++) {
-      const weight = atomic_masses.get(numbers[idx])
+      const weight = masses_by_number.get(numbers[idx])
       if (weight === undefined)
         throw new Error(`Invalid atomic number ${numbers[idx]} at site ${display_idx(idx)}`)
       const offset = idx * stride
@@ -215,7 +220,7 @@ export function get_center_of_mass(structure: AnyStructure): Vec3 | null {
     for (const { species, xyz } of structure.sites) {
       // a disordered site contributes every species, weighted by its occupancy
       for (const { element, occu } of species) {
-        const weight = (element_by_symbol.get(element)?.atomic_mass ?? 1) * occu
+        const weight = (element_core.get(element)?.atomic_mass ?? 1) * occu
         sum_x += weight * xyz[0]
         sum_y += weight * xyz[1]
         sum_z += weight * xyz[2]

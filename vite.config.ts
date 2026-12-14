@@ -158,6 +158,8 @@ const plugins = [
     ? [native_svelte_compiler, shared.widget_components(`${import.meta.dirname}/src/lib`)]
     : []),
   shared.vite_plugin_json_gz(json_gz_options),
+  // The site also uses Threlte directly in its routes and embedded examples.
+  shared.threlte_catalogue(resolve(import.meta.dirname, `src`)),
   raw_text_plugin,
   starry_night_theme_plugin,
   source_links(),
@@ -219,6 +221,7 @@ export default defineConfig({
       `src/site/structures/*.json`,
       `src/site/molecules/*.json`,
       `src/site/phase-diagrams/binary/data/*.json`,
+      `src/lib/structure/parsers/cif-settings.json`,
       `src/lib/xrd/atomic_scattering_params.json`,
       `tests/vitest/fixtures/xrd/*.json`,
     ],

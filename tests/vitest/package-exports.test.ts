@@ -19,6 +19,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
   utimesSync,
 } from 'node:fs'
@@ -273,6 +274,9 @@ describe(`package.json exports`, () => {
       )
       const dist_module = await import(join(dist_dir, `element/data.js`))
       expect(new Set(Object.keys(dist_module))).toEqual(new Set([...src_exports, `default`]))
+      // rebuilt from rows of values: every element as in the source table, absent keys absent
+      expect(dist_module.default).toStrictEqual(lib.element_data)
+      expect(statSync(join(dist_dir, `element/data.js`)).size).toBeLessThan(130_000)
     },
   )
 

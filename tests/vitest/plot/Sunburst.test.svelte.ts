@@ -8,6 +8,7 @@ import { describe, expect, test, vi } from 'vite-plus/test'
 import { expect_a1_hover, tree } from './hierarchy-fixtures.ts'
 import { init_moyo_for_tests, make_rocksalt } from '../test-fixtures.ts'
 import {
+  bind_props,
   count_attribute_updates,
   export_via_pane,
   fire,
@@ -881,16 +882,20 @@ describe(`icicle shape`, () => {
 // Crystal systems ring the space groups of `data` and of `structures` (moyo in the browser);
 // they are exempt from max_children, which picks space groups within each system
 describe(`SpacegroupSunburst`, () => {
-  test(`counts data and structures, folding only space groups into Other`, async () => {
+  test(`combines counts, folds only space groups and reports the active system`, async () => {
     await init_moyo_for_tests()
+    const state = { controls_open: false, zoom_root_id: null }
     const plot = await mount_sized(
       SpacegroupSunburst,
-      {
-        data: { 221: 2, 229: 1, 1: 1, 'P 1': 1, nope: 3 },
-        structures: { NaCl: make_rocksalt(), KCl: make_rocksalt(6.3, `K`) },
-        max_children: 1,
-        tween: { duration: 0 },
-      },
+      bind_props(
+        {
+          data: { 221: 2, 229: 1, 1: 1, 'P 1': 1, nope: 3 },
+          structures: { NaCl: make_rocksalt(), KCl: make_rocksalt(6.3, `K`) },
+          max_children: 1,
+          tween: { duration: 0 },
+        },
+        state,
+      ),
       size,
     )
     const root = plot.parentElement
@@ -910,5 +915,9 @@ describe(`SpacegroupSunburst`, () => {
     expect(query(document.body, `.status-message.error`).textContent?.trim()).toBe(
       `Unrecognized space groups: "nope"`,
     )
+    await fire(query(plot, `.arcs path[aria-label="cubic: 5"]`))
+    expect(state.zoom_root_id).toBe(`cubic`)
+    await fire(query(plot, `.control-pane-toggle`))
+    expect(state.controls_open).toBe(true)
   })
 })

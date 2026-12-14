@@ -8,7 +8,7 @@
   import { plot_color } from '#lib/colors/index.ts'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { array_extent, type Vec2 } from '#lib/math.ts'
+  import type { Vec2 } from '#lib/math.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
   import { accumulate_extent, empty_extent } from '#lib/plot/core/scales.ts'
   import { plot_area_line } from '#lib/plot/core/layout.ts'
@@ -37,6 +37,7 @@
     a2f = {},
     stack = false,
     sigma = $bindable(0),
+    show_raw = $bindable(false),
     units = $bindable(`THz`),
     normalize = $bindable(null),
     orientation = `vertical`,
@@ -68,13 +69,16 @@
     // bands, else right) over the DOS frequencies, never rescaled with units, normalized or
     // stacked
     a2f?: Record<string, PhononDos>
-    // Stack the curves cumulatively as filled areas instead of overlaying them.
+    // Stack the curves cumulatively as filled areas instead of overlaying them. Curves on
+    // different grids add up on the union of their grids, each counting as 0 beyond its own.
     stack?: boolean
     // sigma, sigma_range and both frequencies are in the data unit (THz or eV) whatever
     // `units` displays, so they pass unchanged between Bands, Dos and PhononModeExplorer.
     // Every curve (α²F too) is smoothed by sigma or, if wider, the display width that only
     // removes detail finer than the plot draws (see display_smoother), so 0 draws that.
     sigma?: number
+    // Draw the original samples behind each smoothed line, on the same density scale.
+    show_raw?: boolean
     // Frequency unit displayed for phonon DOS (data stays in THz); electronic energies are never converted.
     units?: FrequencyUnit
     // Density scaling: `max` (peak = 1), `sum`, `integral` (area = 1) or null for raw values.
@@ -115,18 +119,27 @@
   // a curve's frequencies or energies as drawn
   const display_x = (dos: DosData): number[] =>
     dos.type === `phonon` ? convert_frequencies(dos.frequencies, unit) : dos.energies
+  // A slider drag needs two endpoints, not a flattened or unit-converted copy of every grid.
+  const dos_extent = $derived.by(() => {
+    const extent = empty_extent()
+    for (const dos of Object.values(doses))
+      accumulate_extent(extent, dos.type === `phonon` ? dos.frequencies : dos.energies)
+    return extent
+  })
   // The smoothing width (display unit): sigma, or if wider DISPLAY_BROADENING of the frequency
   // span drawn, a caller's axis range (BandsAndDos's shared energy axis) where it sets one,
   // else all curves' extent, so curves in one plot share one width
-  const smooth_width = $derived.by(() => {
-    const curves = [...Object.values(doses), ...Object.values(a2f)]
-    let [lo, hi] = array_extent(curves.flatMap((dos) => array_extent(display_x(dos))))
+  const display_span = $derived.by(() => {
+    const extent = { ...dos_extent }
+    for (const curve of Object.values(a2f)) accumulate_extent(extent, curve.frequencies)
     const [range_lo, range_hi] = (is_horizontal ? y_axis : x_axis).range ?? []
-    if (is_finite_number(range_lo)) lo = range_lo
-    if (is_finite_number(range_hi)) hi = range_hi
-    const span = Number.isFinite(hi - lo) ? Math.abs(hi - lo) : 0
-    return Math.max(display_sigma, helpers.DISPLAY_BROADENING * span)
+    const lo = is_finite_number(range_lo) ? range_lo : (extent.min ?? NaN) * display_factor
+    const hi = is_finite_number(range_hi) ? range_hi : (extent.max ?? NaN) * display_factor
+    return Number.isFinite(hi - lo) ? Math.abs(hi - lo) : 0
   })
+  const smooth_width = $derived(
+    Math.max(display_sigma, helpers.DISPLAY_BROADENING * display_span),
+  )
   const effective_fermi_level = $derived(fermi_level ?? helpers.extract_efermi(doses))
   const fermi_color = `var(--dos-fermi-line-color, light-dark(#e74c3c, #ff6b6b))`
 
@@ -140,106 +153,152 @@
     spin_mode ?? (has_spin_polarized ? `mirror` : null),
   )
 
+  type Curve = { x: number[]; y: number[] }
+  const orient = ({ x, y }: Curve) => (is_horizontal ? { x: y, y: x } : { x, y })
+
   let { series_data, stacked_areas } = $derived.by(
     (): { series_data: DataSeries[]; stacked_areas: StackedAreaData[] } => {
-      const all_series: DataSeries[] = []
       const areas: StackedAreaData[] = []
-      // Separate cumulative trackers so spin-down never stacks on top of spin-up
-      const cumulative: Record<`up` | `down`, number[] | null> = { up: null, down: null }
+      // The drawn curves in legend order. Stacking moves each onto the grid its spin's curves
+      // share and adds those before it, hence two passes: collect, then stack and emit.
+      const curves: (Curve & {
+        channel: `up` | `down` | `a2f`
+        raw?: Curve
+        lower?: number[] // the stack below, when stacked
+        color: string
+        label: string
+        id: string
+        dash?: string
+      })[] = []
 
-      for (const [dos_idx, [label, dos]] of Object.entries(doses).entries()) {
+      const dos_entries = Object.entries(doses)
+      for (const [dos_idx, [label, dos]] of dos_entries.entries()) {
         const color = plot_color(dos_idx)
-        const smoother = helpers.display_smoother(display_x(dos), smooth_width)
-        const x_values = smoother.x
+        const grid = display_x(dos)
+        const { x, smooth } = helpers.display_smoother(grid, smooth_width)
         const series_label = label || `DOS ${dos_idx + 1}`
         const raw_down =
           dos.type === `electronic` && dos.spin_down_densities?.length === dos.densities.length
             ? dos.spin_down_densities
             : null
 
-        // per display unit (a phonon DOS is stored per THz), then smoothed
-        const smear = (raw: number[]): number[] =>
-          smoother.smooth(raw.map((density) => density / display_factor))
-        const up = effective_spin_mode === `down_only` ? null : smear(dos.densities)
-        const down =
-          raw_down && effective_spin_mode && effective_spin_mode !== `up_only`
-            ? smear(raw_down)
-            : null
-        // one divisor over only the drawn spins keeps their relative scale
-        const drawn = [up, down].filter((curve) => curve !== null)
-        const divisor = helpers.density_divisor(drawn, x_values, normalize)
+        // Per display unit (a phonon DOS is stored per THz), then smoothed.
+        const channels: { spin: `up` | `down`; raw: number[]; smoothed: number[] }[] = []
+        const add = (spin: `up` | `down`, densities: number[]) => {
+          const raw =
+            display_factor === 1 ? densities : densities.map((value) => value / display_factor)
+          channels.push({ spin, raw, smoothed: smooth(raw) })
+        }
+        if (effective_spin_mode !== `down_only`) add(`up`, dos.densities)
+        if (raw_down && effective_spin_mode && effective_spin_mode !== `up_only`)
+          add(`down`, raw_down)
 
-        // mirror negates spin-down before stacking, so it also stacks and fills downward
-        const draw = (curve: number[], spin: `up` | `down`, stroke: string, dash?: string) => {
-          const sign = spin === `down` && effective_spin_mode === `mirror` ? -1 : 1
-          let densities = curve.map((density) => (sign * density) / divisor)
-          if (stack) {
-            const below = cumulative[spin]
-            if (below?.length === densities.length) {
-              densities = densities.map((density, idx) => density + below[idx])
-            } else if (below) {
-              const warn_label = spin === `down` ? ` (spin-down)` : ``
-              console.warn(`DOS stacking${warn_label}: length mismatch for "${label}"`)
-            }
-            areas.push({
-              x_values: [...x_values],
-              upper_densities: [...densities],
-              lower_densities: below ? [...below] : x_values.map(() => 0),
-              color: stroke,
-            })
-            cumulative[spin] = densities
-          }
-          all_series.push({
+        // One scale for both spins and their raw overlays preserves peak height ratios.
+        const divisor = helpers.density_divisor(
+          channels.map(({ smoothed }) => smoothed),
+          x,
+          normalize,
+        )
+        for (const { spin, raw, smoothed } of channels) {
+          const down = spin === `down`
+          const sign = down && effective_spin_mode === `mirror` ? -1 : 1
+          const scale = (values: number[]) =>
+            sign === 1 && divisor === 1
+              ? values
+              : values.map((value) => (sign * value) / divisor)
+          curves.push({
+            channel: spin,
+            x,
+            y: scale(smoothed),
+            raw: show_raw ? { x: grid, y: scale(raw) } : undefined,
+            color,
+            dash: down && effective_spin_mode === `overlay` ? `4,2` : undefined,
             id: JSON.stringify([label, spin]),
-            x: is_horizontal ? densities : x_values,
-            y: is_horizontal ? x_values : densities,
-            markers: `line`,
-            label: `${series_label}${spin === `down` ? ` (↓)` : raw_down && effective_spin_mode ? ` (↑)` : ``}`,
-            line_style: { color: stroke, width: 1.5, dash },
-            point_style: { fill: stack ? stroke : undefined },
+            label: `${series_label}${down ? ` (↓)` : raw_down && effective_spin_mode ? ` (↑)` : ``}`,
           })
         }
-
-        if (up) draw(up, `up`, color)
-        if (down) {
-          // Overlay keeps the DOS's colour and dashes spin-down (a shade of its own would be
-          // the next DOS's colour); mirror negates the densities instead
-          draw(down, `down`, color, effective_spin_mode === `overlay` ? `4,2` : undefined)
+      }
+      if (stack) {
+        // One stack per spin, so spin-down never stacks on top of spin-up. DOS on different
+        // grids (two calculations, or projections of each) are summed on the union of them.
+        for (const spin of [`up`, `down`] as const) {
+          const members = curves.filter((curve) => curve.channel === spin)
+          const { x, cumulative } = helpers.stack_curves(members)
+          // Display smoothing can bin the data onto a coarser grid.
+          const raw =
+            show_raw &&
+            members.length > 1 &&
+            helpers.stack_curves(members.flatMap((curve) => curve.raw ?? []))
+          for (const [idx, curve] of members.entries()) {
+            curve.x = x
+            curve.y = cumulative[idx]
+            if (raw) curve.raw = { x: raw.x, y: raw.cumulative[idx] }
+            curve.lower = cumulative[idx - 1] ?? x.map(() => 0)
+          }
         }
       }
-      for (const [a2f_idx, [label, curve]] of Object.entries(a2f).entries()) {
-        const { x: x_values, smooth } = helpers.display_smoother(
-          display_x(curve),
-          smooth_width,
-        )
-        const densities = smooth(curve.densities)
-        const stroke = plot_color(Object.keys(doses).length + a2f_idx)
-        all_series.push({
+      for (const [idx, [label, dos]] of Object.entries(a2f).entries()) {
+        const grid = display_x(dos)
+        const { x, smooth } = helpers.display_smoother(grid, smooth_width)
+        curves.push({
+          channel: `a2f`,
+          x,
+          y: smooth(dos.densities),
+          raw: show_raw ? { x: grid, y: dos.densities } : undefined,
+          color: plot_color(dos_entries.length + idx),
+          dash: `5,3`,
           id: JSON.stringify([label, `a2f`]),
-          x: is_horizontal ? densities : x_values,
-          y: is_horizontal ? x_values : densities,
-          ...(is_horizontal ? { x_axis: `x2` } : { y_axis: `y2` }),
-          markers: `line`,
-          label: label || `α²F ${a2f_idx + 1}`,
-          line_style: { color: stroke, width: 1.5, dash: `5,3` },
+          label: label || `α²F ${idx + 1}`,
         })
       }
+      const all_series = curves.map((curve) => {
+        const { id, label, channel, lower, raw, color, dash } = curve
+        if (lower)
+          areas.push({
+            x_values: curve.x,
+            upper_densities: curve.y,
+            lower_densities: lower,
+            color,
+          })
+        // A shared legend entry hides both lines. Only smoothed samples need hover targets.
+        const series: DataSeries = {
+          id,
+          label,
+          ...orient(curve),
+          ...(channel === `a2f` && (is_horizontal ? { x_axis: `x2` } : { y_axis: `y2` })),
+          markers: `line`,
+          line_style: { color, width: 1.5, dash },
+        }
+        if (channel !== `a2f`) series.point_style = { fill: lower ? color : undefined }
+        if (raw) {
+          const tint = `color-mix(in srgb, ${color} 45%, transparent)`
+          const line_breaks: number[] = []
+          let gap = false
+          for (let idx = 0; idx < raw.x.length; idx++) {
+            const valid = Number.isFinite(raw.x[idx]) && Number.isFinite(raw.y[idx])
+            if (valid && gap) line_breaks.push(idx)
+            gap = !valid
+          }
+          series.line_underlays = [
+            {
+              ...orient(raw),
+              line_breaks,
+              line_style: { color: tint, width: 1, dash, curve: `linear` },
+            },
+          ]
+        }
+        return series
+      })
       return { series_data: all_series, stacked_areas: areas }
     },
   )
 
-  // for clamping phonon noise
-  let all_freqs = $derived(
-    Object.values(doses).flatMap((dos) =>
-      dos.type === `phonon` ? dos.frequencies : dos.energies,
-    ),
-  )
   // Density decides, not the grid: phonopy grids start a few tenths of a THz below 0 at zero
   // density, while density below -ACOUSTIC_FREQ_THRESHOLD is a real imaginary mode that is
   // never clamped away as noise
   let clamp_to_zero = $derived(
     is_phonon &&
-      all_freqs.some((freq) => freq < 0) &&
+      (dos_extent.min ?? 0) < 0 &&
       helpers.dos_imaginary_frequencies(Object.values(doses)).length === 0,
   )
 
@@ -253,11 +312,13 @@
     is_density_axis: boolean,
     secondary = false,
   ): Vec2 | undefined => {
-    let acc = empty_extent()
+    const acc = empty_extent()
     for (const srs of series_data) {
       const on_secondary = srs.x_axis === `x2` || srs.y_axis === `y2`
-      if (!is_density_axis || on_secondary === secondary)
-        acc = accumulate_extent(acc, srs[axis])
+      if (is_density_axis && on_secondary !== secondary) continue
+      // Only a drawable pair can expand either axis.
+      for (const layer of [srs, ...(srs.line_underlays ?? [])])
+        accumulate_extent(acc, layer[axis], layer[axis === `x` ? `y` : `x`])
     }
     if (acc.min === undefined || acc.max === undefined) return undefined
     const from_zero = is_density_axis ? !has_mirrored_spin : clamp_to_zero
@@ -314,9 +375,9 @@
   // sigma slider range unless given: 0 to 5% of the frequency/energy span
   let effective_sigma_range = $derived.by((): Vec2 => {
     if (sigma_range) return sigma_range
-    if (all_freqs.length === 0) return [0, 1]
-    const [min_freq, max_freq] = array_extent(all_freqs)
-    return [0, Math.max(0.1, (max_freq - min_freq) * 0.05)]
+    const { min, max } = dos_extent
+    if (min === undefined || max === undefined) return [0, 1]
+    return [0, Math.max(0.1, (max - min) * 0.05)]
   })
 
   let safe_sigma_range = $derived(helpers.validate_sigma_range(effective_sigma_range))
@@ -339,7 +400,10 @@
   }
 
   const spin_display_settings = track_settings(() => ({ spin_mode }), { spin_mode: `mirror` })
-  const smearing_settings = track_settings(() => ({ sigma }), { sigma: 0 })
+  const smearing_settings = track_settings(() => ({ sigma, show_raw }), {
+    sigma: 0,
+    show_raw: false,
+  })
   const dos_settings = track_settings(
     () => ({
       ...(show_normalize_control ? { normalize } : {}),
@@ -416,7 +480,7 @@
       <SettingsSection
         title="Smearing"
         changed_keys={smearing_settings.changed_keys}
-        on_reset={() => (sigma = 0)}
+        on_reset={() => ({ sigma, show_raw } = smearing_settings.snapshot())}
         layout="flow"
       >
         <label>
@@ -430,6 +494,10 @@
             step={(safe_sigma_range[1] - safe_sigma_range[0]) / 100}
             bind:value={sigma}
           />
+        </label>
+        <label title="Draw the original samples as a faint line behind each smoothed curve">
+          <input type="checkbox" name="show_raw" bind:checked={show_raw} />
+          Show raw
         </label>
       </SettingsSection>
 

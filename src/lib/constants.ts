@@ -67,6 +67,9 @@ export const ELEMENT_COLOR_SCHEME_NAMES = [
 ] as const
 export type ColorSchemeName = (typeof ELEMENT_COLOR_SCHEME_NAMES)[number]
 
+// isosurface material when none is set, here so workers needn't import the settings schema
+export const DEFAULT_SURFACE_FINISH = `satin`
+
 // === file type detection ===
 
 // compression formats and their file extensions

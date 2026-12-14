@@ -616,6 +616,12 @@
     border-radius: var(--scene-border-radius);
     background: var(--scene-bg);
     color: var(--fermi-text-color, var(--text-color));
+    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
     :global(.control-buttons) {
       left: 1ex;
       justify-content: flex-end;
@@ -649,6 +655,8 @@
   /* bottom-right corner, placed like the structure viewer's atom legend */
   .fermi-surface :global(.property-colorbar) {
     position: absolute;
+    /* placed itself: the wrapper carrying its custom properties has no box */
+    grid-area: 1 / 1 / 2 / 2;
     bottom: var(--fermi-colorbar-bottom, clamp(4pt, 3cqmin, 8pt));
     right: var(--fermi-colorbar-right, clamp(4pt, 3cqmin, 8pt));
     --cbar-width: var(--fermi-colorbar-width, 140px);

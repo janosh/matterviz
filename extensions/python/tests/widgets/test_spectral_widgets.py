@@ -50,7 +50,8 @@ def test_dos_sigma_in_data_unit(
         with pytest.raises(expected, match=r"sigma.*not be less than 0\.0"):
             widget_cls(sigma=sigma)
     else:
-        assert widget_cls(sigma=sigma).to_dict()["sigma"] == expected
+        props = widget_cls(sigma=sigma, show_raw=True).to_dict()
+        assert (props["sigma"], props["show_raw"]) == (expected, True)
 
 
 @pytest.mark.parametrize(

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { HIGHLIGHT } from '#lib/colors/index.ts'
   import { create_on_screen } from 'svelte-widgets/effects'
-  import { type D3SymbolName, symbol_map } from '#lib/labels.ts'
+  import type { D3SymbolName } from '#lib/labels.ts'
+  import { symbol_map } from '#lib/plot/core/symbols.ts'
   import { lerp, type Point2D } from '#lib/math.ts'
   import type { HoverStyle, LabelStyle, PointStyle } from '#lib/plot/core/types.ts'
   import { create_settling_tween } from '#lib/plot/core/settling-tween.svelte.ts'

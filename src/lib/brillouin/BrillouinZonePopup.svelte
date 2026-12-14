@@ -73,7 +73,7 @@
     gap: 0 8px;
     padding: 6px 10px;
     font-size: 0.85em;
-    border-top: 1px solid var(--popup-border, var(--menu-border));
+    border-top: 1px solid var(--_popup-border);
     strong {
       color: var(--pin-color);
     }

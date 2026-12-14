@@ -10,6 +10,15 @@ import type {
   TempUnit,
 } from './types.ts'
 
+// Unordered singletons or pairs. A literal "A+B" is distinct from ["A", "B"].
+export function same_phases(left?: readonly string[], right?: readonly string[]): boolean {
+  if (left === right) return true
+  if (!left || !right || left.length !== right.length) return false
+  return left[0] === right[0]
+    ? left[1] === right[1]
+    : left[0] === right[1] && left[1] === right[0]
+}
+
 // Convert temperature between units (K, °C, °F)
 export function convert_temp(value: number, from: TempUnit, target: TempUnit): number {
   if (from === target) return value

@@ -372,220 +372,224 @@
         : ``}"
     />
   {:else if width > 0}
-    <!-- keys from the focused tick bubble up here -->
-    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <svg
-      bind:this={svg_el}
-      {width}
-      height={rows_bottom}
-      role="group"
-      aria-label="Phase stability ranges by temperature for {rows.length} datasets"
-      aria-roledescription="phase ladder"
-      onmousemove={on_mousemove}
-      onmouseleave={() => set_hover(null, null)}
-      onkeydown={on_keydown}
-    >
-      <defs>
-        <pattern
-          id="ladder-hatch-{uid}"
-          patternUnits="userSpaceOnUse"
-          width="6"
-          height="6"
-          patternTransform="rotate(45)"
-        >
-          <line x1="0" y1="0" x2="0" y2="6" class="hatch" />
-        </pattern>
-      </defs>
+    <!-- the box the tooltip counts its position from and is kept in: the rows and axis,
+         inside any padding the caller's style gives the root -->
+    <div style="position: relative">
+      <!-- keys from the focused tick bubble up here -->
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <svg
+        bind:this={svg_el}
+        {width}
+        height={rows_bottom}
+        role="group"
+        aria-label="Phase stability ranges by temperature for {rows.length} datasets"
+        aria-roledescription="phase ladder"
+        onmousemove={on_mousemove}
+        onmouseleave={() => set_hover(null, null)}
+        onkeydown={on_keydown}
+      >
+        <defs>
+          <pattern
+            id="ladder-hatch-{uid}"
+            patternUnits="userSpaceOnUse"
+            width="6"
+            height="6"
+            patternTransform="rotate(45)"
+          >
+            <line x1="0" y1="0" x2="0" y2="6" class="hatch" />
+          </pattern>
+        </defs>
 
-      <g class="grid">
-        {#each x_ticks as tick (tick)}
-          <line x1={x_scale(tick)} x2={x_scale(tick)} y1={TOP} y2={rows_bottom} />
-        {/each}
-      </g>
+        <g class="grid">
+          {#each x_ticks as tick (tick)}
+            <line x1={x_scale(tick)} x2={x_scale(tick)} y1={TOP} y2={rows_bottom} />
+          {/each}
+        </g>
 
-      {#each row_shapes as { row, text, flag_text, top, bands, ticks, summary }, row_idx (row.label)}
-        <g
-          class="ladder-row"
-          class:reference={row_idx === reference_row}
-          data-row={row.label}
-          aria-label="{row.label}: {summary}{row.flag ? ` (${row.flag})` : ``}"
-          role="group"
-        >
-          {#if narrow}
-            <text class="row-label" x={plot_left} y={top - 6}
-              >{text}{#if flag_text}<tspan class="flag">{flag_text}</tspan>{/if}<title
-                >{row.label}{row.flag ? ` · ⚠ ${row.flag}` : ``}</title
-              ></text
-            >
-          {:else}
-            <text
-              class="row-label"
-              x={gutter - 10}
-              y={top + BAND_H / 2 - (row.flag ? 5 : 0)}
-              text-anchor="end"
-              dominant-baseline="middle">{text}<title>{row.label}</title></text
-            >
-            {#if flag_text}
-              <text
-                class="flag"
-                x={gutter - 10}
-                y={top + BAND_H / 2 + 9}
-                text-anchor="end"
-                dominant-baseline="middle">{flag_text}<title>{row.flag}</title></text
+        {#each row_shapes as { row, text, flag_text, top, bands, ticks, summary }, row_idx (row.label)}
+          <g
+            class="ladder-row"
+            class:reference={row_idx === reference_row}
+            data-row={row.label}
+            aria-label="{row.label}: {summary}{row.flag ? ` (${row.flag})` : ``}"
+            role="group"
+          >
+            {#if narrow}
+              <text class="row-label" x={plot_left} y={top - 6}
+                >{text}{#if flag_text}<tspan class="flag">{flag_text}</tspan>{/if}<title
+                  >{row.label}{row.flag ? ` · ⚠ ${row.flag}` : ``}</title
+                ></text
               >
+            {:else}
+              <text
+                class="row-label"
+                x={gutter - 10}
+                y={top + BAND_H / 2 - (row.flag ? 5 : 0)}
+                text-anchor="end"
+                dominant-baseline="middle">{text}<title>{row.label}</title></text
+              >
+              {#if flag_text}
+                <text
+                  class="flag"
+                  x={gutter - 10}
+                  y={top + BAND_H / 2 + 9}
+                  text-anchor="end"
+                  dominant-baseline="middle">{flag_text}<title>{row.flag}</title></text
+                >
+              {/if}
             {/if}
-          {/if}
 
-          {#each bands as { band, left, right, label } (band.start)}
-            {@const lit = hover?.row_idx === row_idx && hover.band?.start === band.start}
-            <rect
-              class="band"
-              class:unknown={band.unknown}
-              class:lit
-              x={left}
-              y={top}
-              width={right - left}
-              height={BAND_H}
-              fill={band.phase === null ? `none` : colors.get(band.phase)}
-              data-phase={band.phase ?? `unknown`}
-            />
-            {#if band.unknown}
+            {#each bands as { band, left, right, label } (band.start)}
+              {@const lit = hover?.row_idx === row_idx && hover.band?.start === band.start}
               <rect
-                class="hatched"
+                class="band"
+                class:unknown={band.unknown}
+                class:lit
                 x={left}
                 y={top}
                 width={right - left}
                 height={BAND_H}
-                fill="url(#ladder-hatch-{uid})"
+                fill={band.phase === null ? `none` : colors.get(band.phase)}
+                data-phase={band.phase ?? `unknown`}
               />
-            {/if}
-            {#if label}
-              <text class="phase-label" x={(left + right) / 2} y={top + BAND_H / 2}>
-                {@html sanitize_svg(format_label_svg(label, true))}
-              </text>
-            {/if}
-          {/each}
-
-          {#each ticks as { transition, idx, at, bar } (transition.temperature)}
-            {@const lit = hover?.transition === transition}
-            {@const is_stop = tab_stop?.[0] === row_idx && tab_stop[1] === idx}
-            <!-- focus shows the tooltip, so keyboard users get Δ and σ too -->
-            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-            <g
-              class="transition"
-              class:lit
-              data-to={transition.to}
-              data-tick="{row_idx}-{idx}"
-              role="img"
-              tabindex={is_stop ? 0 : -1}
-              aria-label={tick_label(row_idx, idx)}
-              onfocus={() => {
-                tab_stop = [row_idx, idx]
-                set_hover(describe(row_idx, null, idx), [at, top])
-              }}
-              onblur={() => set_hover(null, null)}
-            >
-              {#if bar}<path class="error-bar" d={bar} />{/if}
-              <line x1={at} x2={at} y1={top - 4} y2={top + BAND_H + 4} />
-              {#if transition.lower_bound}
-                <text class="bound-marker" x={at + 3} y={top + BAND_H / 2}>≥</text>
+              {#if band.unknown}
+                <rect
+                  class="hatched"
+                  x={left}
+                  y={top}
+                  width={right - left}
+                  height={BAND_H}
+                  fill="url(#ladder-hatch-{uid})"
+                />
               {/if}
-            </g>
+              {#if label}
+                <text class="phase-label" x={(left + right) / 2} y={top + BAND_H / 2}>
+                  {@html sanitize_svg(format_label_svg(label, true))}
+                </text>
+              {/if}
+            {/each}
+
+            {#each ticks as { transition, idx, at, bar } (transition.temperature)}
+              {@const lit = hover?.transition === transition}
+              {@const is_stop = tab_stop?.[0] === row_idx && tab_stop[1] === idx}
+              <!-- focus shows the tooltip, so keyboard users get Δ and σ too -->
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+              <g
+                class="transition"
+                class:lit
+                data-to={transition.to}
+                data-tick="{row_idx}-{idx}"
+                role="img"
+                tabindex={is_stop ? 0 : -1}
+                aria-label={tick_label(row_idx, idx)}
+                onfocus={() => {
+                  tab_stop = [row_idx, idx]
+                  set_hover(describe(row_idx, null, idx), [at, top])
+                }}
+                onblur={() => set_hover(null, null)}
+              >
+                {#if bar}<path class="error-bar" d={bar} />{/if}
+                <line x1={at} x2={at} y1={top - 4} y2={top + BAND_H + 4} />
+                {#if transition.lower_bound}
+                  <text class="bound-marker" x={at + 3} y={top + BAND_H / 2}>≥</text>
+                {/if}
+              </g>
+            {/each}
+          </g>
+        {/each}
+
+        <g class="reference-lines">
+          {#each reference_lines as { temperature, to } (temperature)}
+            <line
+              x1={x_scale(temperature)}
+              x2={x_scale(temperature)}
+              y1={TOP}
+              y2={rows_bottom}
+              data-to={to}
+            />
           {/each}
         </g>
-      {/each}
-
-      <g class="reference-lines">
-        {#each reference_lines as { temperature, to } (temperature)}
-          <line
-            x1={x_scale(temperature)}
-            x2={x_scale(temperature)}
-            y1={TOP}
-            y2={rows_bottom}
-            data-to={to}
-          />
+      </svg>
+      <!-- its own svg, so it can stick to the viewport's bottom edge while the rows scroll -->
+      <svg class="axis" {width} height={AXIS_H} aria-hidden="true">
+        <line x1={plot_left} x2={plot_right} y1={0.5} y2={0.5} />
+        {#each x_ticks as tick (tick)}
+          <line x1={x_scale(tick)} x2={x_scale(tick)} y1={0.5} y2={4.5} />
+          <text x={x_scale(tick)} y={15} text-anchor="middle">{fmt(tick)}</text>
         {/each}
-      </g>
-    </svg>
-    <!-- its own svg, so it can stick to the viewport's bottom edge while the rows scroll -->
-    <svg class="axis" {width} height={AXIS_H} aria-hidden="true">
-      <line x1={plot_left} x2={plot_right} y1={0.5} y2={0.5} />
-      {#each x_ticks as tick (tick)}
-        <line x1={x_scale(tick)} x2={x_scale(tick)} y1={0.5} y2={4.5} />
-        <text x={x_scale(tick)} y={15} text-anchor="middle">{fmt(tick)}</text>
-      {/each}
-      <text class="axis-title" x={(plot_left + plot_right) / 2} y={33} text-anchor="middle"
-        >Temperature ({temperature_unit})</text
-      >
-    </svg>
+        <text class="axis-title" x={(plot_left + plot_right) / 2} y={33} text-anchor="middle"
+          >Temperature ({temperature_unit})</text
+        >
+      </svg>
 
-    {#if hover && hover_px}
-      {@const { row, row_idx, band, transition, delta, missing } = hover}
-      {@const ref = compared_to(row_idx)}
-      <PlotTooltip
-        x={hover_px[0]}
-        y={hover_px[1]}
-        offset={{ x: 12, y: 12 }}
-        bg_color={band?.phase && !band.unknown ? colors.get(band.phase) : undefined}
-        constrain_to={{ width, height: rows_bottom + AXIS_H }}
-        fallback_size={{ width: 200, height: 90 }}
-      >
-        <div class="ladder-tooltip">
-          <strong>{row.label}</strong>
-          {#if row.flag}<p class="flag">⚠ {row.flag}</p>{/if}
-          {#if transition}
-            {@const { uncertainty } = transition}
-            <p>{@render phase_key(transition.from)} → {@render phase_key(transition.to)}</p>
-            <dl>
-              <dt>T</dt>
-              <dd>
-                {temp_text(transition)}
-                {#if uncertainty && n_sigma}<small>± {fmt_sigma(uncertainty)}</small>{/if}
-              </dd>
-              {#if delta && ref}
-                <dt>Δ vs {ref.label}</dt>
+      {#if hover && hover_px}
+        {@const { row, row_idx, band, transition, delta, missing } = hover}
+        {@const ref = compared_to(row_idx)}
+        <PlotTooltip
+          x={hover_px[0]}
+          y={hover_px[1]}
+          offset={{ x: 12, y: 12 }}
+          bg_color={band?.phase && !band.unknown ? colors.get(band.phase) : undefined}
+          constrain_to={{ width, height: rows_bottom + AXIS_H }}
+          fallback_size={{ width: 200, height: 90 }}
+        >
+          <div class="ladder-tooltip">
+            <strong>{row.label}</strong>
+            {#if row.flag}<p class="flag">⚠ {row.flag}</p>{/if}
+            {#if transition}
+              {@const { uncertainty } = transition}
+              <p>{@render phase_key(transition.from)} → {@render phase_key(transition.to)}</p>
+              <dl>
+                <dt>T</dt>
                 <dd>
-                  {delta_text(delta)}
-                  {#if delta.sigma && n_sigma && delta.delta !== null}<small
-                      >± {fmt_sigma(delta.sigma)}</small
-                    >{/if}
+                  {temp_text(transition)}
+                  {#if uncertainty && n_sigma}<small>± {fmt_sigma(uncertainty)}</small>{/if}
                 </dd>
+                {#if delta && ref}
+                  <dt>Δ vs {ref.label}</dt>
+                  <dd>
+                    {delta_text(delta)}
+                    {#if delta.sigma && n_sigma && delta.delta !== null}<small
+                        >± {fmt_sigma(delta.sigma)}</small
+                      >{/if}
+                  </dd>
+                {/if}
+              </dl>
+              {#if delta?.from_differs && ref}
+                <p class="note">
+                  {ref.label} enters {@render phase_key(transition.to)} from {@render phase_key(
+                    delta.reference.from,
+                  )}
+                </p>
+              {:else if !delta && ref}
+                <p class="note">
+                  No matching transition into {@render phase_key(transition.to)} in {ref.label}
+                </p>
               {/if}
-            </dl>
-            {#if delta?.from_differs && ref}
+              {#if n_sigma && (uncertainty || delta?.sigma)}<small
+                  >± {n_sigma}σ standard error</small
+                >{/if}
+            {:else if band}
+              {@const description =
+                band.phase && !band.unknown ? phase_by_id.get(band.phase)?.description : null}
+              <p>{band_name(band)}</p>
+              {#if description}<p class="note">{description}</p>{/if}
+              <dl>
+                <dt>Range</dt>
+                <dd>{range_text(band)}</dd>
+              </dl>
+            {/if}
+            {#if missing.length && ref}
               <p class="note">
-                {ref.label} enters {@render phase_key(transition.to)} from {@render phase_key(
-                  delta.reference.from,
-                )}
-              </p>
-            {:else if !delta && ref}
-              <p class="note">
-                No matching transition into {@render phase_key(transition.to)} in {ref.label}
+                Missing vs {ref.label}: {missing
+                  .map((miss) => `${transition_name(miss)} (${temp_text(miss)})`)
+                  .join(`, `)}
               </p>
             {/if}
-            {#if n_sigma && (uncertainty || delta?.sigma)}<small
-                >± {n_sigma}σ standard error</small
-              >{/if}
-          {:else if band}
-            {@const description =
-              band.phase && !band.unknown ? phase_by_id.get(band.phase)?.description : null}
-            <p>{band_name(band)}</p>
-            {#if description}<p class="note">{description}</p>{/if}
-            <dl>
-              <dt>Range</dt>
-              <dd>{range_text(band)}</dd>
-            </dl>
-          {/if}
-          {#if missing.length && ref}
-            <p class="note">
-              Missing vs {ref.label}: {missing
-                .map((miss) => `${transition_name(miss)} (${temp_text(miss)})`)
-                .join(`, `)}
-            </p>
-          {/if}
-        </div>
-      </PlotTooltip>
-    {/if}
+          </div>
+        </PlotTooltip>
+      {/if}
+    </div>
   {/if}
   {#if valid}
     <ChartHeaderControls

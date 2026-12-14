@@ -10,6 +10,7 @@ import {
   bind_props,
   fire,
   flush_layout,
+  mock_legend_box,
   mount_sized,
   mouse,
   plot_svg,
@@ -117,23 +118,31 @@ describe(`Cohp`, () => {
   // E_F sits where it is in the data, relative or absolute; a DOS beside the curves (real KF
   // DOSCAR.lobster, energies relative to its E_F like the COHPCAR's) shares their energy axis:
   // same ticks at the same heights, E_F on one line
+  // A title sits over the COHP pane alone, whose top padding the DOS beside it shares: its room
+  // counts once (added per round of that sharing, it grew until Svelte stopped the effects)
   it.each([
-    [true, 800, true],
-    [false, 800, true],
-    [true, 400, true],
-    [true, 800, false],
-    [false, 800, false],
+    [true, 800, true, undefined],
+    [false, 800, true, undefined],
+    [true, 400, true, undefined],
+    [true, 800, false, undefined],
+    [false, 800, false, undefined],
+    [true, 800, true, `Fe-Fe bonding`],
+    [true, 400, true, `Fe-Fe bonding`],
   ])(
-    `shift_to_fermi=%s, %ipx, DOS %s: E_F on the energy axis, panes aligned`,
-    async (shift_to_fermi, width, with_dos) => {
+    `shift_to_fermi=%s, %ipx, DOS %s, title %s: E_F on the energy axis, panes aligned`,
+    async (shift_to_fermi, width, with_dos, title) => {
+      mock_legend_box({ width: 60, height: 40 }) // laid out: the panes report their padding
+      const error_spy = vi.spyOn(console, `error`).mockImplementation(() => {})
       // energies -2..2 relative to E_F = -1.5 eV, -3.5..0.5 absolute
       const cohp = parse_cohpcar(cohpcar(1, -1.5), `COHP`)
       const root = await mount_sized(
         Cohp,
-        { cohp, shift_to_fermi, ...(with_dos && { doses: { Total: kf_dos } }) },
+        { cohp, shift_to_fermi, title, ...(with_dos && { doses: { Total: kf_dos } }) },
         { selector: `.cohp-and-dos`, width, height: 400 },
       )
+      expect(error_spy.mock.calls.flat().join(` `)).not.toContain(`effect_update_depth`)
       const [cohp_plot, dos_plot] = root.querySelectorAll(`.scatter`)
+      expect(cohp_plot.querySelector(`.plot-title`)?.textContent.trim()).toBe(title)
       const fermi_y = (plot: Element) =>
         Number(plot.querySelector(`.fermi-level-line`)?.getAttribute(`y1`))
       const y_ticks = (plot: Element) =>
@@ -150,8 +159,10 @@ describe(`Cohp`, () => {
       expect(root.classList.contains(`side`)).toBe(with_dos && width >= 520)
       expect(Boolean(dos_plot)).toBe(with_dos)
       if (!dos_plot || width < 520) return // stacked: the DOS plots energy along x
-      expect(y_ticks(dos_plot)).toEqual(y_ticks(cohp_plot))
+      // the DOS takes the titled pane's top padding once that pane has reported it
+      await vi.waitFor(() => expect(y_ticks(dos_plot)).toEqual(y_ticks(cohp_plot)))
       expect(fermi_y(dos_plot)).toBeCloseTo(fermi_y(cohp_plot), 6)
+      expect(error_spy.mock.calls.flat().join(` `)).not.toContain(`effect_update_depth`)
     },
   )
 

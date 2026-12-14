@@ -81,7 +81,7 @@
       structure={shown.structure}
       band_structs={shown.band_structs}
       doses={shown.doses}
-      dos_props={{ normalize: `max`, sigma: 0.15 }}
+      dos_props={{ normalize: `max` }}
       {...rest}
     />
   {/if}

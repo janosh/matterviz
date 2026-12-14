@@ -34,7 +34,7 @@
 </script>
 
 {#snippet close_button()}
-  <button class="close-btn" onclick={() => on_close?.()} title="Close (Esc)">
+  <button type="button" class="close-btn" onclick={() => on_close?.()} title="Close (Esc)">
     <Icon icon={Close} />
   </button>
 {/snippet}
@@ -79,6 +79,8 @@ a pan behind it must not make it vanish under the cursor -->
 
 <style>
   .floating-popup {
+    --_popup-border: var(--popup-border, var(--menu-border, light-dark(#d0d0d4, #44474f)));
+    color: var(--popup-color, var(--menu-color, light-dark(#1a1a1a, #eee)));
     position: absolute;
     box-sizing: border-box;
     width: max-content;
@@ -96,20 +98,21 @@ a pan behind it must not make it vanish under the cursor -->
   .floating-popup.left {
     right: calc(100% + var(--popup-gap, 1em));
   }
+  .floating-popup-content,
+  .popup-arrow,
+  .floating-popup > :global(.control-tab) {
+    background: var(--popup-bg, var(--menu-bg, light-dark(#fff, #2f3137)));
+  }
   .floating-popup-content {
     display: flex;
     gap: 8px;
-    background: var(--popup-bg, var(--menu-bg));
-    color: var(--popup-color, var(--menu-color));
-    border: 1px solid var(--popup-border, var(--menu-border));
+    border: 1px solid var(--_popup-border);
     border-radius: 8px;
     box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15);
     overflow: hidden;
   }
-  /* the drag tab is the popup's surface, not a pane's (--pane-bg is darker than --menu-bg) */
   .floating-popup > :global(.control-tab) {
-    background: var(--popup-bg, var(--menu-bg));
-    border-color: var(--popup-border, var(--menu-border));
+    border-color: var(--_popup-border);
   }
   /* rotated square: its lower-right corner is the tip, only those two sides carry the border */
   .popup-arrow {
@@ -118,14 +121,14 @@ a pan behind it must not make it vanish under the cursor -->
     width: 12px;
     height: 12px;
     transform: translateX(-50%) rotate(45deg);
-    background: var(--popup-bg, var(--menu-bg));
-    border-right: 1px solid var(--popup-border, var(--menu-border));
-    border-bottom: 1px solid var(--popup-border, var(--menu-border));
+    border: solid var(--_popup-border);
+    border-width: 0 1px 1px 0;
     box-sizing: border-box;
     pointer-events: none;
   }
   .close-btn {
     background: transparent;
+    color: inherit;
     border: none;
     cursor: pointer;
     display: flex;

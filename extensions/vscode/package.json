@@ -1229,7 +1229,7 @@
         },
         "matterviz.box.box.stroke_color": {
           "type": "string",
-          "default": "var(--text-color, black)",
+          "default": "var(--text-color, currentColor)",
           "description": "Box outline color"
         },
         "matterviz.box.box.border_radius": {
@@ -1248,7 +1248,7 @@
         },
         "matterviz.box.whisker.color": {
           "type": "string",
-          "default": "var(--text-color, black)",
+          "default": "var(--text-color, currentColor)",
           "description": "Whisker line color"
         },
         "matterviz.box.whisker.cap_fraction": {
@@ -1267,7 +1267,7 @@
         },
         "matterviz.box.median.color": {
           "type": "string",
-          "default": "var(--text-color, black)",
+          "default": "var(--text-color, currentColor)",
           "description": "Median line color"
         },
         "matterviz.box.sample.radius": {

@@ -41,8 +41,10 @@ export interface ChemSysCount {
 // ("Li-Fe-O") and/or formulas ("LiFePO4"), one string per occurrence, or from counted
 // systems. Systems are normalized to alphabetical element order, so "O-Li" and "Li2O" both
 // count toward "Li-O", and sorted by count within each arity. A system gets formula leaves
-// (in input order) once any of its counts names a formula. Ids follow the
-// "<arity>/<system>/<formula>" scheme.
+// (in input order) once any of its counts names a formula; its counts without one then
+// share the leaf named like the system. Ids follow the "<arity>/<system>/<formula>" scheme.
+// Entries that name no chemical system, or carry a count that is not a finite number >= 0
+// or a formula that is not a string, are skipped with one warning.
 export function chem_sys_sunburst_data(
   entries: readonly (string | ChemSysCount)[],
 ): SunburstNode<ChemSysSunburstMetadata>[] {
@@ -63,9 +65,11 @@ export function chem_sys_sunburst_data(
     return [...new Set(elements)].toSorted().join(`-`)
   }
 
-  // system -> leaf label (undefined: the system itself) -> count
-  const counts = new Map<string, Map<string | undefined, number>>()
-  let n_invalid = 0
+  // system -> leaf label -> count. A count without a formula goes under the system's own
+  // name, the same leaf a formula spelled like the system gets, so leaf ids stay unique.
+  const counts = new Map<string, Map<string, number>>()
+  const with_formulas = new Set<string>() // systems any of whose counts names a formula
+  const invalid: (string | ChemSysCount)[] = []
   for (const entry of entries) {
     const {
       chem_sys: raw,
@@ -77,18 +81,27 @@ export function chem_sys_sunburst_data(
       chem_sys = normalize(raw)
       normalized.set(raw, chem_sys)
     }
-    if (chem_sys === null) {
-      n_invalid += 1
+    // a missing, non-finite or negative count would vanish from or subtract from its
+    // system's total, and a non-string formula would label a leaf "null"
+    if (
+      chem_sys === null ||
+      !Number.isFinite(count) ||
+      count < 0 ||
+      (formula !== undefined && typeof formula !== `string`)
+    ) {
+      invalid.push(entry)
       continue
     }
-    const leaves = counts.get(chem_sys) ?? new Map<string | undefined, number>()
-    counts.set(chem_sys, leaves.set(formula, (leaves.get(formula) ?? 0) + count))
+    if (formula !== undefined) with_formulas.add(chem_sys)
+    const leaves = counts.get(chem_sys) ?? new Map<string, number>()
+    const leaf = formula ?? chem_sys
+    counts.set(chem_sys, leaves.set(leaf, (leaves.get(leaf) ?? 0) + count))
   }
-  if (n_invalid > 0) {
+  if (invalid.length > 0) {
     console.warn(
-      `chem_sys_sunburst_data: skipped ${n_invalid} invalid entr${
-        n_invalid === 1 ? `y` : `ies`
-      } (expected chemical systems like "Li-Fe-O" or formulas like "LiFePO4")`,
+      `chem_sys_sunburst_data: skipped ${invalid.length} invalid entr${
+        invalid.length === 1 ? `y` : `ies`
+      }, the first being ${JSON.stringify(invalid[0])} (expected chemical systems like "Li-Fe-O" or formulas like "LiFePO4"; a counted entry needs a finite count >= 0 and, if it names a formula, a string)`,
     )
   }
 
@@ -114,14 +127,13 @@ export function chem_sys_sunburst_data(
     const node = { id, label: chem_sys, metadata: { chem_sys, arity } }
     // Formula leaves carry the counts: a branch value on top would count them twice under
     // value_mode 'remainder'. Counts without a formula sit beside them under the system's name
-    const has_formulas = leaves.size > 1 || !leaves.has(undefined)
     branch.children?.push(
-      has_formulas
+      with_formulas.has(chem_sys)
         ? {
             ...node,
-            children: [...leaves].map(([formula = chem_sys, value]) => ({
-              id: `${id}/${formula}`,
-              label: formula,
+            children: [...leaves].map(([leaf, value]) => ({
+              id: `${id}/${leaf}`,
+              label: leaf,
               value,
             })),
           }
