@@ -94,33 +94,31 @@ const emit_widget_model_keys: Rolldown.Plugin = {
   },
 }
 
-// Moves the component CSS into the chunk with anywidget.ts (its COMPONENT_CSS), so the bundle is
-// the one file hosts load: no separate stylesheet, no reliance on how a host applies anywidget's _css
-const component_css_marker = `__MATTERVIZ_COMPONENT_CSS__`
-const embed_css: Rolldown.Plugin = {
-  name: `embed-component-css`,
-  generateBundle(_options, bundle) {
-    const css_files = Object.keys(bundle).filter((file) => file.endsWith(`.css`))
-    const css = css_files.map((file) => String(Reflect.get(bundle[file], `source`))).join(`\n`)
-    for (const file of css_files) delete bundle[file]
-    const chunks = Object.values(bundle).filter(
-      (out) => out.type === `chunk` && out.code.includes(component_css_marker),
-    )
-    const [chunk] = chunks
-    if (
-      chunks.length !== 1 ||
-      chunk.type !== `chunk` ||
-      chunk.code.split(component_css_marker).length !== 2
-    ) {
-      throw new Error(
-        `embed-component-css: the CSS marker must occur exactly once in the bundle`,
-      )
-    }
-    // the minifier folds the marker into whichever string literal it starts: escape for any quote
-    const escaped = JSON.stringify(css)
-      .slice(1, -1)
-      .replaceAll(/['`$]/g, String.raw`\$&`)
-    chunk.code = chunk.code.replace(component_css_marker, () => escaped)
+// Each Svelte component's CSS import becomes a module that registers the CSS with
+// widget-css.ts (`import css from '<id>?inline'; widget_css.register(css)`), so the CSS lives in
+// the JS of both outputs: no stylesheet for hosts to load, no reliance on how a host applies
+// anywidget's _css, each split chunk carrying its own components' CSS, and one cascade (component
+// sheets in import order, the app sheet last). The wrapper's id is hex: vite:css and
+// vite-plugin-svelte would claim one containing .css or .svelte
+const css_module_prefix = `\0matterviz-css:`
+const widget_css_module = resolve(import.meta.dirname, `widget-css.ts`)
+export const register_css: Plugin = {
+  name: `register-css`,
+  enforce: `pre`,
+  resolveId(source) {
+    if (!source.endsWith(`.css`) || /[?&]inline\b/.test(source)) return null
+    // other CSS would need a resolve and a different wrapper: fail rather than ship it unstyled
+    if (!/^\/.+\.svelte\?svelte&type=style&lang\.css$/.test(source))
+      throw new Error(`register-css: ${source} is no Svelte component style`)
+    const id = `${css_module_prefix}${Buffer.from(source).toString(`hex`)}`
+    return { id, moduleSideEffects: true }
+  },
+  load(id) {
+    if (!id.startsWith(css_module_prefix)) return null
+    const css_id = Buffer.from(id.slice(css_module_prefix.length), `hex`).toString()
+    return `import css from ${JSON.stringify(css_id.replace(`?`, `?inline&`))}
+import { widget_css } from ${JSON.stringify(widget_css_module)}
+widget_css.register(css)`
   },
 }
 
@@ -129,6 +127,7 @@ const minified = { minify: true, comments: false } as const
 // svelte() ships its own copy of Vite's Plugin type; inferring the array element
 // type deep-compares them and exceeds TypeScript's instantiation depth.
 const plugins = [
+  register_css as unknown, // before svelte(), which resolves its CSS ids itself
   inline_workers as unknown,
   moyo_wasm_from_cdn() as unknown,
   vite_plugin_json_gz() as unknown,
@@ -145,7 +144,6 @@ export default defineConfig({
   ...config, // shared lint/fmt/build
   define: {
     SCOPED_APP_CSS: JSON.stringify(scoped_app_css(widget_scope)),
-    COMPONENT_CSS: JSON.stringify(component_css_marker),
   },
   resolve: {
     // Array form so `three` matches exactly — a string alias prefix-matches and would
@@ -186,11 +184,15 @@ export default defineConfig({
       // hosts loading the bundle as text, build/split/ an entry + per-widget chunks for hosts
       // importing it by URL (a 2D plot skips three.js)
       output: [
-        { ...minified, codeSplitting: false, plugins: [embed_css, emit_widget_model_keys] },
+        { ...minified, codeSplitting: false, plugins: [emit_widget_model_keys] },
         {
           ...minified,
-          dir: `build/split`,
-          plugins: [embed_css],
+          dir: resolve(import.meta.dirname, `build/split`),
+          // widget-css.ts as a chunk without imports, so no chunk registering CSS is part of an
+          // import cycle that would evaluate it before the registry
+          codeSplitting: {
+            groups: [{ name: `widget-css`, test: (id: string) => id === widget_css_module }],
+          },
           // a shared chunk is named after one of its modules: the Svelte runtime's took d3-color's
           chunkFileNames: ({ moduleIds }) =>
             moduleIds.some((id) => id.endsWith(`/svelte/src/internal/client/runtime.js`))

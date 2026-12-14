@@ -6,21 +6,7 @@ import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import { check_blob_workers } from 'svelte-widgets/worker-client'
 import type { AnyModel, Render } from 'anywidget/types'
 import type { LobsterKind, PourbaixHoverInfo, WulffShapeData } from 'matterviz'
-import {
-  chem_sys_sunburst_data,
-  extract_phonon_pdos,
-  import_pymatgen_pourbaix,
-  normalize_band_structure,
-  normalize_dos,
-  parse_lobster_files,
-  parse_surface_energies,
-  POURBAIX_DEFAULTS,
-  trajectory_from_binary,
-  trajectory_from_json,
-  volume_from_binary,
-  volume_from_json,
-  WULFF_DEFAULTS,
-} from 'matterviz'
+import { chem_sys_sunburst_data, POURBAIX_DEFAULTS, WULFF_DEFAULTS } from 'matterviz'
 import { is_binary_envelope, series_from_binary } from 'matterviz/io'
 import { export_figure } from 'svelte-widgets/figure-export'
 import { tooltip } from 'svelte-widgets/attachments'
@@ -32,6 +18,7 @@ import load_component from 'virtual:matterviz-widget-components'
 import type { COMPONENTS } from '../../src/elements/components.ts'
 import type { WidgetKeySchema } from './model-schema.ts'
 import type { DrivenProp, ModelKeyTarget, ModelKind } from './reactive.svelte.ts'
+import { widget_css } from './widget-css.ts'
 import {
   derived_prop,
   drive_prop,
@@ -51,30 +38,26 @@ await check_blob_workers(`MatterViz`)
 // Notebook cells clip their output: fixed panes overflow the cell instead of being cut off
 host.pane_position = `fixed`
 
-// The bundled app styles, which reach only into elements of this class (every widget's root),
-// plus VS Code's opaque notebook output background cleared behind them. Theme-independent:
-// every token in app.css is light-dark(), resolved against the widget element's own
-// color-scheme (set in render).
-const WIDGET_CLASS = `matterviz-widget`
-// the bundle's component CSS and app.css scoped to WIDGET_CLASS, inlined by vite.config.ts
-declare const COMPONENT_CSS: string
-declare const SCOPED_APP_CSS: string
-let widget_sheet: CSSStyleSheet | undefined
-
-// Adopt the one widget sheet into the root a widget renders in: the document (Jupyter, VS Code,
-// exported HTML) or its own shadow root (marimo), once per root, all sharing one parsed sheet
-function adopt_widget_css(target_element: HTMLElement): void {
-  const root_node = target_element.getRootNode()
-  const root = root_node instanceof ShadowRoot ? root_node : document
-  if (!widget_sheet) {
-    widget_sheet = new CSSStyleSheet()
-    widget_sheet.replaceSync(`${COMPONENT_CSS}
-.cell-output-ipywidget-background:has(.${WIDGET_CLASS}) { background: transparent !important; }
-${SCOPED_APP_CSS}`)
+// === Data preprocessors ===
+// Trait parsers and importers, each imported on the first render of a widget with a prop calling
+// them (its DrivenProp.load), so e.g. a histogram doesn't load the structure parsers a trajectory
+// needs. A prop's compute is synchronous: it reads the module render_widget loaded alongside the
+// component
+type Preprocessor<T> = (() => T) & { load: () => Promise<unknown> }
+const preprocessor = <T>(load: () => Promise<T>): Preprocessor<T> => {
+  let loaded: T | undefined
+  const get = (): T => {
+    if (!loaded) throw new Error(`MatterViz preprocessor read before its widget loaded it`)
+    return loaded
   }
-  if (root.adoptedStyleSheets.includes(widget_sheet)) return
-  root.adoptedStyleSheets = [...root.adoptedStyleSheets, widget_sheet]
+  return Object.assign(get, { load: async () => (loaded ??= await load()) })
 }
+const trajectory_io = preprocessor(() => import(`./preprocessors/trajectory.ts`))
+const volume_io = preprocessor(() => import(`./preprocessors/volume.ts`))
+const spectral_io = preprocessor(() => import(`./preprocessors/spectral.ts`))
+const lobster_io = preprocessor(() => import(`./preprocessors/lobster.ts`))
+const pourbaix_io = preprocessor(() => import(`./preprocessors/pourbaix.ts`))
+const wulff_io = preprocessor(() => import(`./preprocessors/wulff.ts`))
 
 // Per-element teardown of the mounted widget: theme observer, model listeners + writeback
 // effects, interaction throttles and the Svelte instance itself
@@ -246,45 +229,52 @@ const spectral_record = <T>(
     }),
   )
 }
-const band_structs_prop = derived_prop(
-  `band_structs`,
-  [`band_structs`],
-  (model) =>
-    spectral_record(
-      get_prop(model, `band_structs`),
-      normalize_band_structure,
-      `band structure`,
-    ),
-  { band_structs: { type: [`object`] } },
-)
+const band_structs_prop: DrivenProp = {
+  ...derived_prop(
+    `band_structs`,
+    [`band_structs`],
+    (model) =>
+      spectral_record(
+        get_prop(model, `band_structs`),
+        spectral_io().normalize_band_structure,
+        `band structure`,
+      ),
+    { band_structs: { type: [`object`] } },
+  ),
+  load: spectral_io.load,
+}
 // `project` splits site-projected phonon DOS into element or site curves, drawn with their
 // Total unless stacked (stacked curves already sum to it)
-const doses_prop = derived_prop(
-  `doses`,
-  [`doses`, `project`, `stack`],
-  (model) => {
-    const raw = get_prop(model, `doses`)
-    const totals = spectral_record(raw, normalize_dos, `DOS`)
-    const project = get_prop(model, `project`)
-    if (!totals || (project !== `element` && project !== `site`)) return totals
-    // an unlabeled DOS is the trait itself, see spectral_record
-    const docs = normalize_dos(raw) ? { '': raw } : (raw as Record<string, unknown>)
-    const stack = get_prop(model, `stack`)
-    return Object.fromEntries(
-      Object.entries(totals).flatMap(([label, total]) => {
-        const projected = extract_phonon_pdos(docs[label], project)
-        if (!projected) throw new Error(`DOS "${label}" has no site projections to project`)
-        const curves = { ...projected, ...(!stack && { Total: total }) }
-        const prefix = label && `${label} - `
-        return Object.entries(curves).map(([key, dos]) => [prefix + key, dos])
-      }),
-    )
-  },
-  {
-    doses: { type: [`object`] },
-    project: { type: [`string`, `null`], enum: [`element`, `site`] },
-  },
-)
+const doses_prop: DrivenProp = {
+  ...derived_prop(
+    `doses`,
+    [`doses`, `project`, `stack`],
+    (model) => {
+      const raw = get_prop(model, `doses`)
+      const { extract_phonon_pdos, normalize_dos } = spectral_io()
+      const totals = spectral_record(raw, normalize_dos, `DOS`)
+      const project = get_prop(model, `project`)
+      if (!totals || (project !== `element` && project !== `site`)) return totals
+      // an unlabeled DOS is the trait itself, see spectral_record
+      const docs = normalize_dos(raw) ? { '': raw } : (raw as Record<string, unknown>)
+      const stack = get_prop(model, `stack`)
+      return Object.fromEntries(
+        Object.entries(totals).flatMap(([label, total]) => {
+          const projected = extract_phonon_pdos(docs[label], project)
+          if (!projected) throw new Error(`DOS "${label}" has no site projections to project`)
+          const curves = { ...projected, ...(!stack && { Total: total }) }
+          const prefix = label && `${label} - `
+          return Object.entries(curves).map(([key, dos]) => [prefix + key, dos])
+        }),
+      )
+    },
+    {
+      doses: { type: [`object`] },
+      project: { type: [`string`, `null`], enum: [`element`, `site`] },
+    },
+  ),
+  load: spectral_io.load,
+}
 
 // Parse of a widget's latest trait value, so the props reading it parse each value once
 const last_parse = <T>(key: string, parse: (raw: unknown) => T) => {
@@ -361,7 +351,7 @@ const wulff_summary = (data: unknown) => {
 // LOBSTER output as { file name: text } (COHPCAR/COOPCAR/COBICAR.lobster, their ICOHPLIST etc.,
 // DOSCAR.lobster, POSCAR), parsed once for the curves and the DOS beside them
 const lobster_files = last_parse(`lobster_files`, (files) =>
-  files == null ? null : parse_lobster_files(files as Record<string, string>),
+  files == null ? null : lobster_io().parse_lobster_files(files as Record<string, string>),
 )
 
 // Shape pushed back to Python for scatter point click/hover interactions.
@@ -522,18 +512,23 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       ),
       // Nested JSON grids or binary envelopes (readme), one or a list; the renderer stores
       // flat typed arrays
-      derived_prop(
-        `volumetric_data`,
-        [`volumetric_data`],
-        (model) => {
-          const raw = get_prop(model, `volumetric_data`)
-          if (raw == null) return undefined
-          return (Array.isArray(raw) ? raw : [raw]).map((volume) =>
-            is_binary_envelope(volume) ? volume_from_binary(volume) : volume_from_json(volume),
-          )
-        },
-        { volumetric_data: { type: [`object`, `array`] } },
-      ),
+      {
+        ...derived_prop(
+          `volumetric_data`,
+          [`volumetric_data`],
+          (model) => {
+            const raw = get_prop(model, `volumetric_data`)
+            if (raw == null) return undefined
+            return (Array.isArray(raw) ? raw : [raw]).map((volume) =>
+              is_binary_envelope(volume)
+                ? volume_io().volume_from_binary(volume)
+                : volume_io().volume_from_json(volume),
+            )
+          },
+          { volumetric_data: { type: [`object`, `array`] } },
+        ),
+        load: volume_io.load,
+      },
       derived_prop(`structure_series_key`, [`structure`], species_sequence),
       // Element symbols as the Set the component takes. Sets compare equal as JSON, so every
       // trait event is stored. Drive-only: legend toggles replace the set in the browser
@@ -579,17 +574,21 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       // The JSON trait (pymatgen Trajectory, { frames }, array of structures) or a binary
       // envelope (readme) becomes an in-memory run; data_url is fetched and parsed by the file
       // viewer. A malformed trait throws like a malformed spectral one, failing the mount
-      derived_prop(
-        `trajectory`,
-        [`trajectory`],
-        (model) => {
-          const value = get_prop(model, `trajectory`)
-          if (value == null) return undefined
-          if (is_binary_envelope(value)) return trajectory_from_binary(value)
-          return trajectory_from_json(value, { format: `json` })
-        },
-        { trajectory: { type: [`object`, `array`] } },
-      ),
+      {
+        ...derived_prop(
+          `trajectory`,
+          [`trajectory`],
+          (model) => {
+            const value = get_prop(model, `trajectory`)
+            if (value == null) return undefined
+            const { trajectory_from_binary, trajectory_from_json } = trajectory_io()
+            if (is_binary_envelope(value)) return trajectory_from_binary(value)
+            return trajectory_from_json(value, { format: `json` })
+          },
+          { trajectory: { type: [`object`, `array`] } },
+        ),
+        load: trajectory_io.load,
+      },
       derived_prop(`source`, [`data_url`], (model) => get_prop(model, `data_url`), {
         data_url: [`source`],
       }),
@@ -977,10 +976,10 @@ export const WIDGETS: Record<string, WidgetSpec> = {
         `entries`,
         (raw) =>
           Array.isArray(raw) && raw.every((entry) => typeof entry?.formula === `string`),
-        import_pymatgen_pourbaix,
+        (raw) => pourbaix_io().import_pymatgen_pourbaix(raw),
         `water_energy composition log_conc element_log_conc`,
         { log_conc: POURBAIX_DEFAULTS.log_conc, composition: null },
-      ),
+      ).map((prop) => ({ ...prop, load: pourbaix_io.load })),
       ...with_plot_controls(`ph_range potential_range title`),
       ...writeback_props({
         temperature: POURBAIX_DEFAULTS.temperature,
@@ -1018,27 +1017,31 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   cohp: {
     data_keys: `lobster_files`,
     drive: [
-      // kind picks COHP, COOP or COBI (default: the first of these the files hold)
-      derived_prop(
-        `cohp`,
-        [`lobster_files`, `kind`],
-        (model) => {
-          const files = lobster_files(model)
-          const kind = get_prop(model, `kind`) as LobsterKind | undefined
-          const curves = kind ? files?.by_kind.get(kind) : files?.by_kind.values().next().value
-          if (files && !curves)
-            throw new Error(`lobster_files hold no ${kind ?? `COHP/COOP/COBI`}CAR.lobster`)
-          return curves?.cohp
-        },
-        {
-          lobster_files: { type: [`object`] },
-          kind: { type: [`string`], enum: [`COBI`, `COHP`, `COOP`] },
-        },
-      ),
-      derived_prop(`doses`, [`lobster_files`], (model) => {
-        const dos = lobster_files(model)?.dos
-        return dos ? { Total: dos.total } : undefined
-      }),
+      ...[
+        // kind picks COHP, COOP or COBI (default: the first of these the files hold)
+        derived_prop(
+          `cohp`,
+          [`lobster_files`, `kind`],
+          (model) => {
+            const files = lobster_files(model)
+            const kind = get_prop(model, `kind`) as LobsterKind | undefined
+            const curves = kind
+              ? files?.by_kind.get(kind)
+              : files?.by_kind.values().next().value
+            if (files && !curves)
+              throw new Error(`lobster_files hold no ${kind ?? `COHP/COOP/COBI`}CAR.lobster`)
+            return curves?.cohp
+          },
+          {
+            lobster_files: { type: [`object`] },
+            kind: { type: [`string`], enum: [`COBI`, `COHP`, `COOP`] },
+          },
+        ),
+        derived_prop(`doses`, [`lobster_files`], (model) => {
+          const dos = lobster_files(model)?.dos
+          return dos ? { Total: dos.total } : undefined
+        }),
+      ].map((prop) => ({ ...prop, load: lobster_io.load })),
       ...with_plot_controls(`bonds highlighted_bonds dos_props title x_axis y_axis display
         legend padding`),
       ...writeback_props({
@@ -1056,7 +1059,12 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     // facets: WulffFacetInput list, or a Materials Project surface document or pymatgen
     // WulffShape fields ({ lattice, miller_list, e_surf_list }, whose lattice it brings)
     drive: [
-      ...imported_props(`facets`, Array.isArray, parse_surface_energies, `lattice`),
+      ...imported_props(
+        `facets`,
+        Array.isArray,
+        (raw) => wulff_io().parse_surface_energies(raw),
+        `lattice`,
+      ).map((prop) => ({ ...prop, load: wulff_io.load })),
       ...drive_props(`show_controls structure delta_mu`),
       ...writeback_props(WULFF_DEFAULTS),
       output_prop(`wulff_data`, [`object`, `null`], wulff_summary),
@@ -1153,8 +1161,7 @@ export const render_widget = async (
     widget_type && Object.hasOwn(WIDGETS, widget_type) ? WIDGETS[widget_type] : undefined
 
   cleanup_element(element)
-  element.classList.add(WIDGET_CLASS)
-  adopt_widget_css(element)
+  widget_css.style(element)
   // The widget's theme is its own color-scheme, now and as the host's changes: light-dark()
   // tokens, native form controls and svelte-widgets all resolve against it, and setting it on
   // the element (not the host page's root) leaves the notebook's own scheme alone. Started
@@ -1179,7 +1186,10 @@ export const render_widget = async (
       throw new Error(`Unknown or missing widget_type: '${widget_type}'`)
     check_synced_keys(model, widget_type)
     // its own chunks in the split build, already inlined in the single-file one
-    const { default: component } = await load_component[widget_type]()
+    const [{ default: component }] = await Promise.all([
+      load_component[widget_type](),
+      ...spec.drive.map((prop) => prop.load?.()),
+    ])
     if (cancelled) return () => {}
     // A malformed update tears the widget down: it no longer reflects the Python state
     unmount_widget = mount_spec(model, element, spec, component, (error) => {

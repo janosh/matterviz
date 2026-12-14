@@ -258,6 +258,13 @@ jobs:
           # and three's unused exports (a whole-namespace import defeating tree-shaking) ~0.23 MB.
           test "$js_bytes" -lt 5600000 || {
             echo "bundle too large ($js_bytes B) -- unexpected dependency bundled?"; exit 1; }
+          # The split entry only imports the widget code (~0.4 KB): anywidget fails a widget whose
+          # _esm takes over 2 s to import. All CSS lives in the JS (vite.config.ts' register_css)
+          entry_bytes=$(wc -c < build/split/matterviz.js)
+          test "$entry_bytes" -lt 2000 || {
+            echo "split entry too large ($entry_bytes B)"; exit 1; }
+          test -z "$(find build -name '*.css')" || {
+            echo "build emitted CSS files: $(find build -name '*.css')"; exit 1; }
           mkdir -p release
           npm pack --ignore-scripts --pack-destination release
           test -s "release/matterviz-anywidget-$RELEASE_VERSION.tgz"

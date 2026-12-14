@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { resolve } from 'node:path'
 import { is_plain_object } from 'svelte-widgets/utils'
 import { host } from '#lib/host.ts'
 import { DEFAULTS } from '../../src/lib/settings.ts'
@@ -14,7 +15,12 @@ import {
   test,
   vi,
 } from 'vite-plus/test'
-import { inline_workers, widget_scope } from '../../extensions/anywidget/vite.config.ts'
+import {
+  inline_workers,
+  register_css,
+  widget_scope,
+} from '../../extensions/anywidget/vite.config.ts'
+import { widget_css } from '../../extensions/anywidget/widget-css.ts'
 import { widget_components } from '../../src/vite-plugins.ts'
 import { COMPONENTS } from '../../src/elements/components.ts'
 import { scoped_app_css } from '../../src/elements/scoped-css.ts'
@@ -84,9 +90,32 @@ vi.mock(`virtual:matterviz-widget-components`, () => {
   return { default: load_component }
 })
 vi.mock(`svelte-widgets/worker-client`, () => ({ check_blob_workers }))
-// vite.config.ts defines these as the scoped app.css and the bundle's component CSS
-vi.stubGlobal(`SCOPED_APP_CSS`, ``)
-vi.stubGlobal(`COMPONENT_CSS`, `.probe { color: red; }`)
+// vite.config.ts defines it as the scoped app.css
+vi.stubGlobal(`SCOPED_APP_CSS`, `.probe { color: red; }`)
+// Each preprocessor module's functions record its name when called, so run_widget can check a
+// widget reads only those its props load (DrivenProp.load), whichever widget loaded them first
+const { preprocessor_reads, track_reads } = vi.hoisted(() => {
+  const reads = new Set<string>()
+  const track = (name: string) => async (import_original: () => Promise<object>) => ({
+    preprocessor_name: name,
+    ...Object.fromEntries(
+      Object.entries(await import_original()).map(([key, value]) => [
+        key,
+        (...args: unknown[]) => {
+          reads.add(name)
+          return value(...args)
+        },
+      ]),
+    ),
+  })
+  return { preprocessor_reads: reads, track_reads: track }
+})
+vi.mock(`../../extensions/anywidget/preprocessors/lobster.ts`, track_reads(`lobster`))
+vi.mock(`../../extensions/anywidget/preprocessors/pourbaix.ts`, track_reads(`pourbaix`))
+vi.mock(`../../extensions/anywidget/preprocessors/spectral.ts`, track_reads(`spectral`))
+vi.mock(`../../extensions/anywidget/preprocessors/trajectory.ts`, track_reads(`trajectory`))
+vi.mock(`../../extensions/anywidget/preprocessors/volume.ts`, track_reads(`volume`))
+vi.mock(`../../extensions/anywidget/preprocessors/wulff.ts`, track_reads(`wulff`))
 vi.mock(`matterviz/theme`, () => ({ COLOR_THEMES: {} }))
 const { stop_theme } = vi.hoisted(() => ({ stop_theme: vi.fn() }))
 vi.mock(`matterviz/theme/embedded`, () => ({
@@ -100,6 +129,12 @@ const { WIDGETS, WIDGET_MODEL_KEYS, WIDGET_MODEL_META, WIDGET_MODEL_TARGETS, mou
 const standalone = await import(`../../extensions/anywidget/standalone.ts`)
 // read now: mock call records don't survive into the tests
 const check_blob_workers_calls = [...check_blob_workers.mock.calls]
+// the preprocessor each prop loads, by name (mount_spec reads them loaded, as render() leaves them)
+const loaded_names = new Map<unknown, string>()
+for (const { load } of Object.values(WIDGETS).flatMap(({ drive }) => drive)) {
+  if (load)
+    loaded_names.set(load, ((await load()) as { preprocessor_name: string }).preprocessor_name)
+}
 
 test(`importing the widget bundle probes blob: workers once and floats panes fixed`, () => {
   expect(check_blob_workers_calls).toEqual([[`MatterViz`]])
@@ -122,6 +157,33 @@ test(`anywidget inline_workers rewrites new Worker(new URL(...), options) to an 
   ).toThrow(/unmatched new Worker/)
 })
 
+// register_css' hooks as Vite calls them (they read nothing from the plugin context): a Svelte
+// style import becomes a side-effect module registering that style's ?inline CSS
+test(`register_css has each Svelte component's CSS register itself with widget-css.ts`, () => {
+  const resolve_id = register_css.resolveId as (source: string) => {
+    id: string
+    moduleSideEffects: boolean
+  } | null
+  const load = register_css.load as (id: string) => string | null
+  const style_id = `/lib/Plot.svelte?svelte&type=style&lang.css`
+  const resolved = resolve_id(style_id)
+  // vite:css and vite-plugin-svelte claim ids containing either
+  expect(resolved?.id).not.toMatch(/\.css|\.svelte/)
+  expect(resolved?.moduleSideEffects).toBe(true)
+  const registry = resolve(import.meta.dirname, `../../extensions/anywidget/widget-css.ts`)
+  expect(load(resolved?.id ?? ``)).toBe(
+    `import css from "/lib/Plot.svelte?inline&svelte&type=style&lang.css"
+import { widget_css } from ${JSON.stringify(registry)}
+widget_css.register(css)`,
+  )
+  // the ?inline import goes on to vite:css, other modules to their plugins
+  for (const source of [style_id.replace(`?`, `?inline&`), `/lib/a.ts`])
+    expect(resolve_id(source)).toBeNull()
+  expect(load(`/lib/a.ts`)).toBeNull()
+  // other CSS would be emitted as a stylesheet no host loads
+  expect(() => resolve_id(`./theme.css`)).toThrow(/no Svelte component style/)
+})
+
 // each widget loads its own registry component (its own chunk in the split build)
 test(`widget_components loads each widget_type's registry component from lib_dir`, () => {
   const load = widget_components(`/lib`).load as (id: string) => string | null
@@ -141,11 +203,23 @@ const run_widget = (widget_type: string, traits: Record<string, unknown> = {}) =
   const model = new MockModel({ widget_type, ...traits })
   const component = vi.fn<Component<Record<string, unknown>>>(() => ({}))
   const target = document.createElement(`div`)
-  onTestFinished(mount_spec(as_model(model), target, WIDGETS[widget_type], component))
+  const spec = WIDGETS[widget_type]
+  const loaded = new Set(spec.drive.map(({ load }) => loaded_names.get(load)))
+  // fails a read of a preprocessor no prop of the widget loads
+  const check_reads = () => {
+    const unloaded = [...preprocessor_reads].filter((name) => !loaded.has(name))
+    preprocessor_reads.clear()
+    expect(unloaded, `${widget_type} reads preprocessors its props don't load`).toEqual([])
+  }
+  preprocessor_reads.clear()
+  onTestFinished(mount_spec(as_model(model), target, spec, component))
   flushSync()
+  check_reads()
   const props = component.mock.calls[0][1]
-  const push = (key: string, value: unknown) =>
+  const push = (key: string, value: unknown) => {
     flushSync(() => model.push_from_python(key, value))
+    check_reads()
+  }
   const write = (key: string, value: unknown) => {
     expect(Object.getOwnPropertyDescriptor(props, key)?.set, key).toBeTypeOf(`function`)
     flushSync(() => {
@@ -1010,9 +1084,10 @@ describe(`render() lifecycle`, () => {
     expect(listener_count(model)).toBe(0)
   })
 
-  // one parsed sheet for every widget: adopted once into each root a widget renders in, the
-  // document (Jupyter) and each shadow root (marimo), never as host-applied _css
-  test(`widgets share one adopted sheet with the component and app CSS, once per root`, async () => {
+  // constructed sheets shared by every widget, never <style>/<link> or host-applied _css: each
+  // root a widget renders in, the document (Jupyter) and each shadow root (marimo), adopts every
+  // sheet the split build's chunks registered once, in registration order, the app sheet last
+  test(`each root adopts every registered sheet once with the app sheet last`, async () => {
     const div = () => document.createElement(`div`)
     const [in_document, ...hosts] = [div(), div(), div()]
     document.body.append(in_document, ...hosts)
@@ -1020,21 +1095,74 @@ describe(`render() lifecycle`, () => {
     const elements = [div(), div(), div()]
     shadows[0].append(elements[0], elements[1])
     shadows[1].append(elements[2])
+    // a sheet the page adopted itself stays ahead of the widget's
+    const page_sheet = new CSSStyleSheet()
+    document.adoptedStyleSheets = [page_sheet]
+    // the component's chunk registers its CSS as it loads, between styling and mount
+    const { structure } = load_component
+    let chunk_loaded = false
+    load_component.structure = async () => {
+      if (!chunk_loaded) widget_css.register(`.structure-chunk { color: blue; }`)
+      chunk_loaded = true
+      return structure()
+    }
     const disposers = await Promise.all(
       [...elements, in_document].map((element) =>
         render(new MockModel({ widget_type: `structure` }), element),
       ),
-    )
-    const [sheet] = shadows[0].adoptedStyleSheets
-    for (const root of [...shadows, document]) {
-      expect(root.adoptedStyleSheets.filter((adopted) => adopted === sheet)).toHaveLength(1)
+    ).finally(() => (load_component.structure = structure))
+    const css_of = (sheet: CSSStyleSheet) =>
+      [...sheet.cssRules].map((css_rule) => css_rule.cssText).join(`\n`)
+    // the same sheet objects in every root, each holding its expected CSS
+    const expect_sheets = (css: string[]) => {
+      const ours = shadows[0].adoptedStyleSheets
+      expect(ours.map((sheet, idx) => css_of(sheet).includes(css[idx]))).toEqual(
+        css.map(() => true),
+      )
+      for (const root of [...shadows, document]) {
+        const expected = [...(root === document ? [page_sheet] : []), ...ours]
+        expect(root.adoptedStyleSheets.map((sheet) => expected.indexOf(sheet))).toEqual(
+          expected.map((_sheet, idx) => idx),
+        )
+      }
     }
-    const css_text = [...sheet.cssRules].map((css_rule) => css_rule.cssText).join(`\n`)
-    expect(css_text).toContain(`.probe`)
-    expect(css_text).toContain(`.cell-output-ipywidget-background:has(${widget_scope})`)
-    expect(document.querySelector(`link[rel=stylesheet], style`)).toBeNull()
+    const app_css = `.cell-output-ipywidget-background:has(${widget_scope})`
+    expect_sheets([`.structure-chunk`, app_css])
+    expect(css_of(shadows[0].adoptedStyleSheets[1])).toContain(`.probe`)
+    // a chunk loaded after mount (a lazily imported pane) restyles every root, app sheet still last
+    widget_css.register(`.later-chunk { color: green; }`)
+    expect_sheets([`.structure-chunk`, `.later-chunk`, app_css])
+    for (const root of [document, ...shadows])
+      expect(root.querySelector(`link[rel=stylesheet], style`)).toBeNull()
     for (const dispose of disposers) dispose()
     for (const host_el of [...hosts, in_document]) host_el.remove()
+    document.adoptedStyleSheets = []
+  })
+
+  // what its props read (a preprocessor, its own chunk in the split build), before they compute
+  test(`render() loads each prop's preprocessor with the component, before mounting`, async () => {
+    const events: string[] = []
+    const { drive } = WIDGETS.histogram
+    const loaded_prop = {
+      prop: `preprocessed`,
+      deps: [],
+      compute: () => events.push(`computed`),
+      load: async () => events.push(`loaded`),
+    }
+    WIDGETS.preprocessed = { ...WIDGETS.histogram, drive: [...drive, loaded_prop] }
+    load_component.preprocessed = async () => ({
+      default: () => {
+        events.push(`mounted`)
+        return {}
+      },
+    })
+    const model = new MockModel({ widget_type: `preprocessed`, _synced_keys: [] })
+    const dispose = await render(model).finally(() => {
+      delete WIDGETS.preprocessed
+      delete load_component.preprocessed
+    })
+    expect(events).toEqual([`loaded`, `computed`, `mounted`])
+    dispose()
   })
 
   // regression: a mount throwing on a malformed trait leaked every model listener, and
