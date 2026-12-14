@@ -15,8 +15,8 @@ The MatterViz extension opens structures, trajectories, Fermi surfaces, volumetr
 
 ## What it opens
 
-- **Structures:** CIF and mmCIF, POSCAR/CONTCAR, XYZ/extXYZ, PDB, SDF/MOL, Quantum ESPRESSO input, LAMMPS data, pymatgen and OPTIMADE JSON, YAML.
-- **Trajectories:** ASE `.traj`, extXYZ, XDATCAR, OUTCAR, `vasprun.xml`, LAMMPS dumps, HDF5 and pymatgen JSON, with playback and energy, force and stress plots. XTC, TRR and DCD files open to a hint to convert them first (e.g. with MDAnalysis), since MatterViz has no reader for them.
+- **Structures:** CIF and mmCIF, POSCAR/CONTCAR, XYZ/extXYZ, PDB, SDF/MOL, Quantum ESPRESSO input, LAMMPS data, pymatgen, OPTIMADE and ASE JSON, YAML.
+- **Trajectories:** ASE `.traj`, extXYZ, XDATCAR, OUTCAR, `vasprun.xml`, LAMMPS dumps, HDF5, pymatgen and ASE JSON (`ase.io.write('x.json', frames)`), with playback and energy, force and stress plots. XTC, TRR and DCD files open to a hint to convert them first (e.g. with MDAnalysis), since MatterViz has no reader for them.
 - **Fermi surfaces:** BXSF and FermiSurfer `.frmsf`.
 - **Volumetric data:** Gaussian cube and VASP CHGCAR, ELFCAR, LOCPOT, AECCAR and PARCHG, as isosurfaces or 2D slices.
 - **JSON with several datasets** (structures, band structures, DOS, convex hulls, phase diagrams, XRD patterns, tables): a tree browser whose nodes render on click. Drag a node to a canvas edge to show several side by side.

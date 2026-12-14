@@ -36,6 +36,7 @@
     link_hover,
     min_n_elements = $bindable(1),
     entry_href,
+    cards = [],
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     model: Pick<HullModel, `entries` | `phase_stats`>
@@ -53,6 +54,8 @@
     link_hover?: string
     min_n_elements?: number // table filter: minimum number of elements (bindable for URL sync)
     entry_href?: (entry: ModelEntry) => string | null // makes the ID column a link
+    // extra cards appended to the stats, e.g. stability_comparison_card(compare_stability(...))
+    cards?: InfoPaneCard[]
   } = $props()
 
   let view_mode = $state<`stats` | `table`>(`stats`)
@@ -371,6 +374,10 @@
         bar={{ color: `coral`, opacity: 0.7 }}
       />
     {/if}
+  {/if}
+  {#if cards.length > 0}
+    <hr />
+    <InfoPaneCards {cards} {...cards_props} />
   {/if}
 {/snippet}
 

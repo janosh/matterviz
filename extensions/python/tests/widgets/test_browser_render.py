@@ -688,7 +688,7 @@ def test_split_bundle_loads_only_its_widget_chunks(
     loads_three: bool,
     request: pytest.FixtureRequest,
 ) -> None:
-    """The split build loads only each widget's chunks: three.js only for 3D."""
+    """Split builds load only a widget's chunks (CSS included): three.js only for 3D."""
     from playwright.sync_api import sync_playwright
 
     widget = WIDGET_CASES[widget_cls][0](request)
@@ -715,8 +715,16 @@ def test_split_bundle_loads_only_its_widget_chunks(
                 timeout=TIMEOUT * 1000,
             )
             page.wait_for_load_state("networkidle")
+            # its CSS arrives in its chunks, as component sheets plus the app sheet
+            n_sheets = page.evaluate("document.adoptedStyleSheets.length")
+            injected = page.evaluate(
+                "document.querySelector('style, link[rel=stylesheet]')"
+            )
             browser.close()
     assert errors == []
+    assert n_sheets > 1
+    assert injected is None
+    assert not [url for url in fetched if url.endswith(".css")], fetched
     chunks = [url.removeprefix(f"{origin}/") for url in fetched if url.endswith(".js")]
     assert chunks[0] == "split/matterviz.js"
     assert all(chunk.startswith("split/") for chunk in chunks), chunks

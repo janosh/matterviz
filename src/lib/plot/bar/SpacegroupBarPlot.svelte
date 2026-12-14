@@ -123,23 +123,14 @@
 
   // Build BarSeries - one series per crystal system for proper coloring
   const bar_series = $derived.by<BarSeries[]>(() => {
-    const series_by_system = new Map<CrystalSystem, { x: number[]; y: number[] }>()
-
-    for (const space_group of sorted_spacegroups) {
-      const system = spg.spacegroup_to_crystal_sys(space_group)
-      if (!system) continue
-      let series = series_by_system.get(system)
-      if (!series) series_by_system.set(system, (series = { x: [], y: [] }))
-      series.x.push(space_group)
-      series.y.push(spacegroups.counts.get(space_group) ?? 0)
-    }
-
+    const by_system = Map.groupBy(sorted_spacegroups, spg.spacegroup_to_crystal_sys)
     return symmetry.CRYSTAL_SYSTEMS.flatMap((system) => {
-      const system_data = series_by_system.get(system)
-      if (!system_data) return []
+      const x = by_system.get(system)
+      if (!x) return []
       const color = symmetry.CRYSTAL_SYSTEM_COLORS[system]
       return {
-        ...system_data,
+        x,
+        y: x.map((space_group) => spacegroups.counts.get(space_group) ?? 0),
         id: system,
         color,
         label: system,
@@ -148,11 +139,7 @@
     })
   })
 
-  const total_count = $derived.by(() => {
-    let total = 0
-    for (const count of spacegroups.counts.values()) total += count
-    return total
-  })
+  const total_count = $derived(spacegroups.counts.values().reduce((sum, n) => sum + n, 0))
   // Crystal system bands over their full theoretical ranges, with count labels
   const crystal_system_regions = $derived(
     symmetry.CRYSTAL_SYSTEMS.map((system) => {

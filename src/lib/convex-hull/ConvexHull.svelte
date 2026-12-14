@@ -295,11 +295,23 @@
       composition && decompose_hull_composition(composition, model_entries, elements)
     return mixture && { composition, ...mixture }
   })
-  const overlay = $derived(
-    decomposition_focus || annotations || probe
-      ? build_hull_overlay(hull_data.model, decomposition_focus, annotations, probe)
-      : undefined,
+  // Annotations resolve per change, not per hover (a predicted hull can be many lines), and
+  // draw over the hover/probe tie lines
+  const annotation_overlay = $derived(
+    annotations && build_hull_overlay(hull_data.model, null, annotations),
   )
+  const overlay = $derived.by(() => {
+    const transient =
+      decomposition_focus || probe
+        ? build_hull_overlay(hull_data.model, decomposition_focus, undefined, probe)
+        : undefined
+    if (!transient || !annotation_overlay) return transient ?? annotation_overlay
+    const { segments, rings } = annotation_overlay
+    return {
+      segments: [...transient.segments, ...segments],
+      rings: [...transient.rings, ...rings],
+    }
+  })
   // Hovered entries link by entry_id; one hovered in another view highlights here
   const entry_link = join_hover_link(() => link_hover, `string`)
   $effect(() => entry_link.publish(selection.hover_data?.entry.entry_id ?? null))

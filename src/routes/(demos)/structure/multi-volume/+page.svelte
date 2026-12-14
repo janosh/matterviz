@@ -5,7 +5,7 @@
   import { open_material } from '#lib/file-viewer/open.ts'
   import { apply_structure_material } from '#lib/structure/material.ts'
   import FilePicker from '#lib/FilePicker.svelte'
-  import { auto_color_config } from '#lib/isosurface/coloring.ts'
+  import { auto_color_scheme } from '#lib/isosurface/coloring.ts'
   import {
     type IsosurfaceLayer,
     type IsosurfaceSettings,
@@ -104,7 +104,7 @@
     surface_layer(volume, {
       isovalue: volume.data_range.abs_max * iso_frac,
       color_volume_id: color_volume.id,
-      color_scale: auto_color_config(color_volume.data_range).scheme,
+      color_scale: auto_color_scheme(color_volume.data_range),
       ...overrides,
     })
 

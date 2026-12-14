@@ -143,7 +143,7 @@ describe(`FermiSurfaceControls`, () => {
     const [min_input, max_input] = document.querySelectorAll<HTMLInputElement>(
       `input[aria-label^="Colour range"]`,
     )
-    expect([min_input.value, max_input.placeholder]).toEqual([`0`, `0.9`])
+    expect([min_input.value, max_input.value]).toEqual([`0`, `2`])
     set_input(max_input, `5`)
     // edits keep the scheme
     expect(state.color_scale).toEqual({ scheme: `interpolateMagma`, value_range: [0, 5] })
@@ -155,8 +155,22 @@ describe(`FermiSurfaceControls`, () => {
     set_input(min_input, ``)
     expect(fixed_range()).toEqual([0, 5])
     Reflect.deleteProperty(min_input, `validity`)
-    set_input(max_input, ``) // emptied → back to fitting the data
+    // an emptied end fits the data again, the other end staying pinned; both auto drop it
+    set_input(max_input, ``)
+    expect(fixed_range()).toEqual([0, null])
+    await tick()
+    expect([max_input.value, max_input.placeholder]).toEqual([``, `0.9`])
+    set_input(min_input, ``)
     expect(fixed_range()).toBeUndefined()
+    // one typed end pins only itself: the other stays auto rather than storing its resolved
+    // value, which past the pin extends away by the data span (max 0.05 below the fit [0.1,
+    // 0.9] resolves the min to 0.05 - 0.8 = -0.75, shown as its placeholder)
+    set_input(max_input, `0.05`)
+    expect(fixed_range()).toEqual([null, 0.05])
+    await tick()
+    expect([min_input.value, min_input.placeholder]).toEqual([``, `−0.75`]) // U+2212 minus
+    set_input(min_input, `-1`)
+    expect(fixed_range()).toEqual([-1, 0.05])
     state.color_scale = { value_range: [0, 2] }
     set_select(select, `Δ`)
     await tick()

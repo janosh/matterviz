@@ -128,29 +128,21 @@ export function group_axis_series<Series extends AxisAssignableSeries>(
   options: AxisGroupingOptions<Series> = {},
 ): AxisGroup<Series>[] {
   const { is_visible = default_is_visible, priority = () => 0 } = options
-  const groups = new Map<string, { series: Series[]; series_indices: number[] }>()
-
-  series.forEach((series_data, series_idx) => {
-    if (!is_visible(series_data, series_idx)) return
-    const key = axis_group_key(series_data)
-    let group = groups.get(key)
-    if (!group) {
-      group = { series: [], series_indices: [] }
-      groups.set(key, group)
-    }
-    group.series.push(series_data)
-    group.series_indices.push(series_idx)
-  })
+  const groups = Map.groupBy(
+    series.keys().filter((idx) => is_visible(series[idx], idx)),
+    (idx) => axis_group_key(series[idx]),
+  )
 
   return [...groups]
-    .map(([key, group]) => {
-      const group_priority = priority(key, group.series)
+    .map(([key, series_indices]) => {
+      const members = series_indices.map((idx) => series[idx])
+      const group_priority = priority(key, members)
       if (!Number.isFinite(group_priority)) {
         throw new TypeError(
           `Axis priority must be finite for group "${key}", got ${group_priority}`,
         )
       }
-      return { key, ...group, priority: group_priority }
+      return { key, series: members, series_indices, priority: group_priority }
     })
     .toSorted((group_a, group_b) => group_a.priority - group_b.priority)
 }

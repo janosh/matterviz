@@ -5,7 +5,7 @@
   import { anchored_popover, close_before_removal } from 'svelte-widgets/attachments'
   import type { AxisOption as Option } from '#lib/plot/core/types.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { is_modifier_chord } from 'svelte-widgets/shortcuts'
+  import { is_modifier_chord, step_focus } from 'svelte-widgets/shortcuts'
   import type { HTMLButtonAttributes } from 'svelte/elements'
 
   let {
@@ -40,23 +40,15 @@
 
   // Handle both the trigger and the list before a host widget stops key propagation. The
   // popover closes on Escape and outside presses (anchored_popover).
+  // Arrows, Home and End move focus (bare keys only: Cmd/Ctrl+Arrow scrolls the page)
   function handle_keydown(evt: KeyboardEvent) {
-    // Cmd/Ctrl+Arrow scrolls the page; the list only answers bare keys
-    if (!dropdown_el || is_modifier_chord(evt)) return
+    if (!dropdown_el) return
     const buttons = [...dropdown_el.querySelectorAll(`button`)]
+    if (step_focus(evt, buttons) || evt.key !== `Enter` || is_modifier_chord(evt)) return
     const { target } = evt // the focused button: the listener shares its tree
-    const idx = target instanceof HTMLButtonElement ? buttons.indexOf(target) : -1
-    const len = buttons.length
-
-    if (evt.key === `ArrowDown`) {
+    if (target instanceof HTMLButtonElement && buttons.includes(target)) {
       evt.preventDefault()
-      buttons[(idx + 1) % len]?.focus()
-    } else if (evt.key === `ArrowUp`) {
-      evt.preventDefault()
-      buttons[idx === -1 ? len - 1 : (idx - 1 + len) % len]?.focus()
-    } else if (evt.key === `Enter` && idx !== -1) {
-      evt.preventDefault()
-      buttons[idx].click()
+      target.click()
     }
   }
 

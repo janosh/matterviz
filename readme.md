@@ -90,7 +90,7 @@ npm add matterviz
 <!-- structures: CIF, POSCAR, (ext)XYZ, pymatgen/ASE/OPTIMADE JSON, PDB, ... (also .gz) -->
 <Structure source="/structures/TiO2.cif" style="height: 500px" />
 
-<!-- trajectories: extXYZ, ASE .traj, HDF5, LAMMPS, XDATCAR, vasprun.xml, ... -->
+<!-- trajectories: extXYZ, ASE .traj and JSON, HDF5, LAMMPS, XDATCAR, vasprun.xml, ... -->
 <Trajectory source="/traj/md-run.xyz.gz" auto_play />
 
 <!-- heatmap of any elemental property -->

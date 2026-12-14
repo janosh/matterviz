@@ -77,6 +77,7 @@ export interface EntryCategoryConfig {
   // match case-insensitively; unrecognized values are ignored (default marker, never
   // filtered). Explicit entry.marker values take precedence over this mapping.
   markers: Record<string, MarkerSymbol>
+  colors?: Record<string, string> // category value -> point color (explicit entry.color wins)
   labels?: Record<string, string> // optional long names for toggle/tooltip hints
   aliases?: Record<string, string> // lowercase alias -> canonical value, e.g. { ferromagnetic: 'FM' }
 }
@@ -95,6 +96,43 @@ export const MAGNETIC_ORDERING_CATEGORY: EntryCategoryConfig = {
   labels: { FM: `Ferromagnetic`, FiM: `Ferrimagnetic`, AFM: `Antiferromagnetic`, NM: `Non-magnetic` },
   // oxfmt-ignore
   aliases: { ferromagnetic: `FM`, ferrimagnetic: `FiM`, antiferromagnetic: `AFM`, 'non-magnetic': `NM`, nonmagnetic: `NM`, diamagnetic: `NM` },
+}
+
+// Stability classes of entries scored against a reference hull (compare_stability): true/false
+// positive/negative, positive meaning stable
+export type StabilityClass = `TP` | `FP` | `FN` | `TN`
+
+// Predicted vs reference stability of entries paired by entry_id. Metrics are NaN when their
+// denominator is 0.
+export interface StabilityComparison {
+  classes: Map<string, StabilityClass> // by entry_id
+  counts: Record<StabilityClass, number>
+  n_unscored: number // non-synthetic reference entries with an entry_id but no class
+  precision: number
+  recall: number
+  f1: number
+  accuracy: number
+}
+
+// Default text of stability_comparison_card, overridable per key via its `labels` option
+export const STABILITY_COMPARISON_LABELS = {
+  title: `Stability vs reference`,
+  counts: `TP / FP / FN / TN`,
+  precision: `Precision`,
+  recall: `Recall`,
+  f1: `F1`,
+  accuracy: `Accuracy`,
+  unscored: `Unscored`,
+}
+
+// Preset for entries stamped with a `stability_class` (see compare_stability)
+export const STABILITY_CLASS_CATEGORY: EntryCategoryConfig = {
+  label: `Stability`,
+  property: `stability_class`,
+  markers: { TP: `star`, FP: `cross`, FN: `triangle`, TN: `circle` },
+  colors: { TP: `#009E73`, FP: `#D55E00`, FN: `#CC79A7`, TN: `#999999` }, // Okabe-Ito
+  // oxfmt-ignore
+  labels: { TP: `True positive`, FP: `False positive`, FN: `False negative`, TN: `True negative` },
 }
 
 // Entries with normalized composition keys plus the sorted elements they span
@@ -121,6 +159,7 @@ export interface ConvexHullEntry extends PhaseData, Point3D {
   // E_form = 0 corner closing the hull where no unary anchors it, left out of phase counts
   is_synthetic?: boolean
   marker?: MarkerSymbol // Optional marker symbol override (default: circle)
+  color?: string // point color override in every color mode
 }
 
 // Configuration for convex hull display
@@ -151,7 +190,7 @@ export interface HullMark {
 
 // Annotations a linked view draws over a hull, e.g. a precursor tie-line or a hovered point
 export interface HullAnnotations {
-  lines?: { from: HullMark; to: HullMark; color?: string }[]
+  lines?: { from: HullMark; to: HullMark; color?: string; dashed?: boolean }[]
   marks?: HullMark[]
 }
 

@@ -74,6 +74,7 @@ test.each<[string, Vec3, number, [number, number]]>([
   expect(clip_bounds).not.toHaveBeenCalled()
   // a scroll moves the clip box relative to the host: a shown tooltip re-measures
   document.dispatchEvent(new Event(`scroll`))
+  await new Promise(requestAnimationFrame)
   expect(clip_bounds).toHaveBeenCalledOnce()
 
   props.position = [0, 0, 20] // behind the camera

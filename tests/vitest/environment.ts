@@ -32,38 +32,6 @@ if (node_proto && base_node_name) {
   })
 }
 
-// happy-dom paints nothing, so the 1x1 canvas svelte-widgets reads colors off (named colors,
-// color bar gradient stops) gets a fake painter: d3-color stands in for the browser on hex,
-// named, rgb() and hsl() colors, and like a real canvas it ignores a color it doesn't know.
-// Any other canvas stays without a context. Assigned, not spied: restoring mocks would drop
-// a spy.
-const painted = (css_color: string): number[] | undefined => {
-  const parsed = d3_color(css_color)?.rgb()
-  return parsed && [parsed.r, parsed.g, parsed.b, Math.round(255 * parsed.opacity)]
-}
-if (globalThis.OffscreenCanvas) {
-  function get_painter(this: OffscreenCanvas) {
-    if (this.width !== 1 || this.height !== 1) return null
-    let [fill_style, pixel] = [`#000`, [0, 0, 0, 0]]
-    return {
-      get fillStyle() {
-        return fill_style
-      },
-      set fillStyle(css_color: string) {
-        if (painted(css_color)) fill_style = css_color
-      },
-      clearRect: () => (pixel = [0, 0, 0, 0]),
-      fillRect: () => (pixel = painted(fill_style) ?? pixel),
-      getImageData: () => ({ data: pixel }),
-    }
-  }
-  Object.defineProperty(OffscreenCanvas.prototype, `getContext`, {
-    value: get_painter,
-    configurable: true,
-    writable: true,
-  })
-}
-
 // Node 22+ has a built-in localStorage Proxy that lacks the standard Storage
 // API (getItem/setItem/etc). Vitest's populateGlobal skips overriding globals
 // already present unless explicitly allowlisted — localStorage isn't.
@@ -86,6 +54,34 @@ for (const method of [`showPopover`, `hidePopover`] as const) {
     })
   }
 }
+
+// happy-dom paints nothing and computes CSS color names as written, so svelte-widgets'
+// parse_color hands them to its probe, a 1x1 OffscreenCanvas (paint_color). That canvas gets
+// a fake painting whatever d3-color reads (hex, rgb(), hsl(), names) and, like a real one,
+// ignoring the rest. Other sizes keep happy-dom's null context: canvas markers then skip sprites.
+const native_get_context = OffscreenCanvas.prototype.getContext
+const paint = (color: string): number[] | undefined => {
+  const parsed = d3_color(color)?.rgb()
+  return parsed && [parsed.r, parsed.g, parsed.b, Math.round(parsed.opacity * 255)]
+}
+OffscreenCanvas.prototype.getContext = function get_context(
+  this: OffscreenCanvas,
+  ...args: Parameters<OffscreenCanvas[`getContext`]>
+) {
+  if (this.width !== 1 || this.height !== 1) return native_get_context.apply(this, args)
+  let [fill_style, pixel] = [`#000`, [0, 0, 0, 0]]
+  return {
+    get fillStyle() {
+      return fill_style
+    },
+    set fillStyle(color: string) {
+      if (paint(color)) fill_style = color
+    },
+    clearRect: () => (pixel = [0, 0, 0, 0]),
+    fillRect: () => (pixel = paint(fill_style) ?? pixel),
+    getImageData: () => ({ data: pixel }),
+  }
+} as OffscreenCanvas[`getContext`]
 
 // vi.waitFor's 1 s default (no config for it) is too short for a loaded full run; 4 s stays
 // below the 10 s test timeout so a failing wait reports its last assertion. Real-timer polls

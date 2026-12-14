@@ -7,6 +7,7 @@ import { DEFAULTS } from '#lib/settings.ts'
 import { host } from '#lib/host.ts'
 import { parse_file_content, type ParseResult } from '#lib/file-viewer/parse.ts'
 import { base64_to_array_buffer } from '#lib/utils.ts'
+import { zip_bytes } from '../setup.ts'
 import { is_fermi_surface_data } from '#lib/fermi-surface/types.ts'
 import type { DownloadData } from 'svelte-widgets/browser'
 import { MAX_STRING_CHARS } from '#lib/io/decompress.ts'
@@ -19,7 +20,6 @@ import { summarize_run } from '#lib/trajectory/run.ts'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { deflateSync as deflate_sync, gzipSync as gzip_sync } from 'node:zlib'
-import { zipSync } from 'fflate'
 import { mount } from 'svelte'
 import type * as svelte_module from 'svelte'
 import { afterEach, assert, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
@@ -227,6 +227,18 @@ test(`a payload under a non-JSON name that merely starts with [ is not read as J
   await expect(ini).rejects.toThrow(`Failed to parse structure from 'run.txt'`)
 })
 
+// ase.io.write('x.json', ...) output: one row opens as a structure, more as a trajectory
+test.each([
+  [1, `structure`],
+  [2, `trajectory`],
+])(`an ASE JSON database with %i row(s) opens as a %s`, async (n_rows, expected) => {
+  const ids = Array.from({ length: n_rows }, (_row, row_idx) => row_idx + 1)
+  // oxfmt-ignore
+  const row = { cell: [[4, 0, 0], [0, 4, 0], [0, 0, 4]], numbers: [29], pbc: [true, true, true], positions: [[0, 0, 0]] }
+  const db = { ...Object.fromEntries(ids.map((id) => [id, row])), ids, nextid: n_rows + 1 }
+  expect((await parse_file_content(JSON.stringify(db), `cu.json`)).type).toBe(expected)
+})
+
 test(`multi-frame XYZ text opens as a trajectory run`, async () => {
   const hydrogen_frame = (step: number, delta_z: number): string =>
     `2\nstep=${step}\nH 0 0 0\nH 0 0 ${delta_z}`
@@ -308,7 +320,7 @@ test.each([`plain`, `zip`, `gzip/gzip`, `zip/gzip`] as const)(
     let filename = `settings.json`
     for (const layer of compression.split(`/`).toReversed()) {
       if (layer === `zip`) {
-        bytes = zipSync({ [filename]: bytes })
+        bytes = await zip_bytes({ [filename]: bytes })
         filename = `bundle.zip`
       } else if (layer === `gzip`) {
         bytes = new Uint8Array(gzip_sync(bytes))
@@ -470,14 +482,14 @@ describe(`vaspout.h5 electronic routing`, () => {
   test.each([
     [`.gz`, gzip_sync],
     [`.deflate`, deflate_sync],
-    [`.zip`, (data: Uint8Array) => zipSync({ [`relax.traj`]: data })],
-    [`.traj.zip`, (data: Uint8Array) => zipSync({ [`relax.traj.gz`]: gzip_sync(data) })],
+    [`.zip`, (data: Uint8Array) => zip_bytes({ [`relax.traj`]: data })],
+    [`.traj.zip`, (data: Uint8Array) => zip_bytes({ [`relax.traj.gz`]: gzip_sync(data) })],
   ] as const)(
     `%s-compressed .traj routes byte-identical data to the trajectory parser`,
     async (extension, compress) => {
       const raw_bytes = new Uint8Array(read_binary_test_file(`ase-LiMnO2-chgnet-relax.traj`))
       const result = await parse_file_content(
-        uint8_as_base64(compress(raw_bytes)),
+        uint8_as_base64(await compress(raw_bytes)),
         `relax.traj${extension}`,
         true,
       )

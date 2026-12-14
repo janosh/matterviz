@@ -110,6 +110,16 @@ test.each([
     `volumetric grid with id ${JSON.stringify(id_field)}`, null, { ...flat_volume, ...id_field },
   ]),
   [`row table with inconsistent keys`, null, [{ a: 1, b: 2 }, { x: 3, y: 4 }, { z: 5, w: 6 }]],
+  // an ASE JSON database: one row is a structure, more open as a trajectory
+  ...[1, 2].map((n_rows) => {
+    const ids = Array.from({ length: n_rows }, (_row, row_idx) => row_idx + 1)
+    const row = { numbers: [29], positions: [[0, 0, 0]], pbc: [false, false, false] }
+    return [`ASE JSON with ${n_rows} row(s)`, n_rows === 1 ? `structure` : null, { ...Object.fromEntries(ids.map((id) => [id, row])), ids, nextid: n_rows + 1 }]
+  }),
+  // an ASE database with no rows is no structure, and not mistaken for one
+  [`ASE JSON with no rows`, null, { ids: [], nextid: 1 }],
+  // ids + nextid without rows keyed by id (a paginated API response) is no ASE database
+  [`ids and nextid without ASE rows`, `table`, { ids: [7], nextid: 2, results: [{ id: 7 }] }],
 ] as [string, string | null, unknown][])(`detect_view_type: %s -> %s`, (_label, expected, val) => {
   expect(detect_view_type(val)).toBe(expected)
 })

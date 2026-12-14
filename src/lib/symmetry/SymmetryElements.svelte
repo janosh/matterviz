@@ -337,18 +337,14 @@ color/opacity instead of one mesh per element) and disposed on change/unmount. -
 
   // Opaque plane OUTLINES (line segments per color): crisp borders keep overlapping
   // translucent planes individually legible instead of blending into a single wash.
-  const plane_edge_groups: MaterialGroup[] = $derived.by(() => {
-    const segments_by_color = new Map<string, number[]>()
-    for (const { polygon, color } of visible_planes) {
-      const positions = segments_by_color.get(color) ?? []
-      positions.push(...polygon_edge_vertices(polygon).flat())
-      segments_by_color.set(color, positions)
-    }
-    return [...segments_by_color.entries()].map(([color, positions]) => ({
-      geometry: positions_geometry(positions),
+  const plane_edge_groups: MaterialGroup[] = $derived(
+    [...Map.groupBy(visible_planes, ({ color }) => color)].map(([color, planes]) => ({
+      geometry: positions_geometry(
+        planes.flatMap(({ polygon }) => polygon_edge_vertices(polygon).flat()),
+      ),
       color,
-    }))
-  })
+    })),
+  )
 
   // Inversion centers: faceted octahedra (centrosymmetric, unlike the smooth spheres
   // used for atoms) merged into a single geometry

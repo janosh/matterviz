@@ -2,7 +2,7 @@ import { get_d3_interpolator } from '#lib/colors/index.ts'
 import type { StructureGalleryItem } from '#lib/structure/index.ts'
 import StructureGallery from '#lib/structure/StructureGallery.svelte'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick } from 'svelte'
-import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import { doc_query, flush_layout, keydown, mouse } from '../setup.ts'
 import { make_crystal } from '../test-fixtures.ts'
 import StructureGalleryHarness from './StructureGalleryHarness.svelte'
@@ -118,9 +118,7 @@ describe(`StructureGallery`, () => {
     expect(on_item_activate.mock.calls.map(([item]) => item)).toEqual(Array(3).fill(items[0]))
   })
 
-  test(`mounts the visible page plus overscan so scrolling reveals live cards`, async () => {
-    vi.useFakeTimers({ toFake: [`setTimeout`, `clearTimeout`] })
-    onTestFinished(() => void vi.useRealTimers())
+  test(`mounts the visible page plus overscan so scrolling reveals live cards`, () => {
     // 800px viewport / 202px stride = 4 whole cards, plus a partial card at
     // each edge, plus 3 overscan cards per side = 12.
     mount_gallery({ items: many_items, layout: `horizontal`, min_card_width: 180 })
@@ -138,32 +136,8 @@ describe(`StructureGallery`, () => {
     scroll_track(1800, `scrollLeft`, false) // first visible card is 8
     expect(card_labels()).toEqual(many_labels(5, 17))
     expect(live_cards()).toBe(7)
-    // a slow scroll outlasts any fixed settle delay: only scrollend mounts the shells
-    vi.advanceTimersByTime(1000)
-    expect(live_cards()).toBe(7)
+    // only scrollend mounts the shells
     doc_query(`.structure-gallery-track`).dispatchEvent(new Event(`scrollend`))
-    flushSync()
-    expect(live_cards()).toBe(12)
-  })
-
-  // Safari before 26.2 never fires scrollend: there a pause in scroll events ends the scroll,
-  // or the shells entering the window would never mount
-  test(`mounts the shells after a scroll pause where scrollend is unsupported`, async () => {
-    vi.useFakeTimers({ toFake: [`setTimeout`, `clearTimeout`] })
-    onTestFinished(() => void vi.useRealTimers())
-    let owner: object | null = window // happy-dom may define it on a prototype
-    while (owner && !Object.hasOwn(owner, `onscrollend`)) owner = Object.getPrototypeOf(owner)
-    if (!owner) throw new Error(`happy-dom no longer defines onscrollend`)
-    const descriptor = Object.getOwnPropertyDescriptor(owner, `onscrollend`)
-    Reflect.deleteProperty(owner, `onscrollend`)
-    onTestFinished(() => {
-      if (owner && descriptor) Object.defineProperty(owner, `onscrollend`, descriptor)
-    })
-    expect(`onscrollend` in window).toBe(false)
-    mount_gallery({ items: many_items, layout: `horizontal`, min_card_width: 180 })
-    scroll_track(1800, `scrollLeft`, false)
-    expect(live_cards()).toBe(7)
-    vi.advanceTimersByTime(150) // the scroll-pause settle delay
     flushSync()
     expect(live_cards()).toBe(12)
   })

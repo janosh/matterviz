@@ -10,23 +10,14 @@ import { BINARY_VIEWER_EXTENSIONS } from '#lib/constants.ts'
 // Non-text: C0 controls except 9-13 (tab..CR), DEL, C1 controls and U+FFFD (undecodable
 // bytes). Letters past ASCII (Å, é, α) are text.
 const BINARY_SNIFF_CHARS = 8192
+// oxlint-disable-next-line no-control-regex -- matching control characters is the point
+const NON_TEXT_CHARS = /[\u0000-\u0008\u000E-\u001F\u007F-\u009F\uFFFD]/g
 export const is_binary = (content: string): boolean => {
   if (!content) return false
   const sample = content.slice(0, BINARY_SNIFF_CHARS)
   if (sample.includes(`\0`)) return true
 
-  let binary_char_count = 0
-  for (let char_idx = 0; char_idx < sample.length; char_idx += 1) {
-    const char_code = sample.charCodeAt(char_idx)
-    if (
-      char_code <= 8 ||
-      (char_code >= 14 && char_code <= 31) ||
-      (char_code >= 127 && char_code <= 159) ||
-      char_code === 0xfffd
-    ) {
-      binary_char_count += 1
-    }
-  }
+  const binary_char_count = sample.match(NON_TEXT_CHARS)?.length ?? 0
   return binary_char_count / sample.length > 0.1
 }
 

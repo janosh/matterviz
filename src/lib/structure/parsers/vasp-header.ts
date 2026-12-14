@@ -222,21 +222,9 @@ export function parse_vasp_header(
       cursor.advance()
     }
 
-    let elements: ElementSymbol[]
-    if (raw_symbols.length === 0) {
-      if (strict_species) return fail(`${format}: element symbols are missing (VASP 4 header)`)
-      const named = comment_line_species(comment, counts.length)
-      elements =
-        named ??
-        counts.map(
-          (_count, idx) => VASP4_PLACEHOLDER_ELEMENTS[idx % VASP4_PLACEHOLDER_ELEMENTS.length],
-        )
-      parse_warn(
-        `${format}: no element symbols (VASP 4 header), ${
-          named ? `read` : `falling back to`
-        } ${elements.join(`, `)}${named ? ` from the comment line` : ``}`,
-      )
-    } else {
+    // VASP 5 symbols here; a VASP 4 header's species resolve on the first coordinate lines
+    let elements: ElementSymbol[] | undefined
+    if (raw_symbols.length > 0) {
       // POTCAR suffixes (`Si_GW`, `Fe/abc123` in VASP 6 headers) are dropped; a symbol naming no
       // element fails rather than being drawn as H, He, …, and the error keeps the raw value
       const cleaned = raw_symbols.map(strip_potcar_suffix)
@@ -244,6 +232,8 @@ export function parse_vasp_header(
       if (invalid_idx !== -1)
         return fail(`Invalid element symbol in ${format}: ${raw_symbols[invalid_idx]}`)
       elements = cleaned as ElementSymbol[]
+    } else if (strict_species) {
+      return fail(`${format}: element symbols are missing (VASP 4 header)`)
     }
 
     const count_requirement = `finite ${strict_species ? `positive` : `non-negative`} integers`
@@ -255,7 +245,7 @@ export function parse_vasp_header(
       return fail(
         `${format} has invalid atom counts (need ${count_requirement}): [${counts.join(`, `)}]`,
       )
-    if (elements.length !== counts.length)
+    if (elements && elements.length !== counts.length)
       return fail(
         `${format}: ${elements.length} element symbol(s) but ${counts.length} atom count(s)`,
       )
@@ -276,6 +266,46 @@ export function parse_vasp_header(
       if (coord_mode === `strict` && mode !== `` && !/^[CDK]/.test(mode))
         return fail(`Unknown coordinate mode in ${format}: ${mode}`)
       cursor.advance()
+    }
+
+    if (!elements) {
+      // VASP 4 inputs often label coordinate lines after the coordinates (`0 0 0 Fe`, or past
+      // the selective-dynamics flags), which pymatgen reads as species: each block's species is
+      // its first line's label minus a POTCAR suffix (`Fe_pv`). Not parse_species_key, which
+      // reads `26` as Fe. All-T/F trailing tokens are selective-dynamics flags, not fluorine.
+      const label_idx = has_selective_dynamics ? 6 : 3
+      const line_label = (offset: number) => {
+        const tokens = split_tokens(cursor.peek(offset) ?? ``)
+        if (tokens.slice(3).every((token) => /^[TF]$/.test(token))) return undefined
+        const symbol = tokens[label_idx] && strip_potcar_suffix(tokens[label_idx])
+        return symbol && is_elem_symbol(symbol) ? symbol : undefined
+      }
+      // one species per block: a zero count, an unlabelled first line or a last line naming
+      // another species falls back (comment line, else placeholders) with a warning
+      const labels: ElementSymbol[] = []
+      let start = 0
+      for (const count of counts) {
+        if (!count) break
+        const [first, last] = [line_label(start), line_label(start + count - 1)]
+        if (!first || (last && last !== first)) break
+        labels.push(first)
+        start += count
+      }
+      if (labels.length === counts.length) elements = labels
+      else {
+        const named = comment_line_species(comment, counts.length)
+        elements =
+          named ??
+          counts.map(
+            (_count, idx) =>
+              VASP4_PLACEHOLDER_ELEMENTS[idx % VASP4_PLACEHOLDER_ELEMENTS.length],
+          )
+        parse_warn(
+          `${format}: no element symbols (VASP 4 header), ${
+            named ? `read` : `falling back to`
+          } ${elements.join(`, `)}${named ? ` from the comment line` : ``}`,
+        )
+      }
     }
 
     return {

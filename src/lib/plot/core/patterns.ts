@@ -5,6 +5,7 @@
 // so adjacent marks share one continuous texture, like plotly's pattern fills.
 
 import { opaque_contrast_color } from '#lib/colors/index.ts'
+import { hash_string } from 'svelte-widgets/utils'
 
 // Stroked line families (`diagonal` … `hexagons`) and filled marker families
 // (`dots` … `checkerboard`)
@@ -254,16 +255,6 @@ const dash_array = (dash: PatternDash, size: number): string | undefined => {
   return `0 ${num(size / 2)}`
 }
 
-// djb2 over the resolved fields -> short stable id suffix, so identical patterns within one
-// chart share a single <defs> entry
-const hash_str = (str: string): string => {
-  let hash = 5381
-  for (let idx = 0; idx < str.length; idx++) {
-    hash = (Math.imul(hash, 33) + str.charCodeAt(idx)) >>> 0
-  }
-  return hash.toString(36)
-}
-
 // Resolve a mark's pattern against its fill color. `prefix` scopes the id to one chart
 // instance (two charts on a page must not share ids: removing one would break the other's
 // paint). `scale` shrinks the tile for thumbnails like legend swatches.
@@ -319,7 +310,8 @@ export function resolve_pattern(
     // Shifting by a quarter period puts both dots fully inside the tile.
     dashoffset: geometry.stroked && dash === `dotted` ? num(size / 4) : undefined,
   }
-  const identifier = `${prefix}-pat-${hash_str(JSON.stringify(resolved))}`
+  // a hash of the resolved fields: identical patterns within one chart share one <defs> entry
+  const identifier = `${prefix}-pat-${hash_string(JSON.stringify(resolved)).toString(36)}`
   return { id: identifier, url: `url(#${identifier})`, ...resolved }
 }
 

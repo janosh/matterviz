@@ -8,7 +8,7 @@ import * as math from '#lib/math.ts'
 import { EPS, type Vec2, type Vec3 } from '#lib/math.ts'
 import { grid_dimensions, scalar_grid_strides } from '#lib/isosurface/grid.ts'
 import { marching_cubes } from '#lib/marching-cubes.ts'
-import { clamp } from 'svelte-widgets/utils'
+import { clamp, evict_oldest } from 'svelte-widgets/utils'
 import type {
   BandEnergyGrid,
   BandGridData,
@@ -270,9 +270,8 @@ function prepared_band_grid(
   const factor = resolved_factor(band_data, interpolation_factor)
   const upsampled = upsample_grid(raw_energies, factor, periodic)
   const centered = center_grid_on_gamma(upsampled, periodic, index0_frac)
+  evict_oldest(cache, PREPARED_FACTORS_PER_BAND)
   cache.set(key, centered)
-  const [oldest] = cache.keys() // Maps iterate in insertion order
-  if (cache.size > PREPARED_FACTORS_PER_BAND) cache.delete(oldest)
   return centered
 }
 

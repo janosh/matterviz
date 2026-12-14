@@ -7,6 +7,7 @@
   import type { Rect } from '#lib/plot/core/layout.ts'
   import { T, useTask, useThrelte } from '@threlte/core'
   import { type ComponentProps, type Snippet, untrack } from 'svelte'
+  import { auto_update_position } from 'svelte-widgets/attachments'
   import { Group, Vector3 } from 'three/webgpu'
 
   let {
@@ -77,7 +78,7 @@
   })
 
   // Measured once shown (hosts may lift their clip only then), not per anchor move since it
-  // forces layout; a scroll or window resize moves the clip box, so it re-measures then.
+  // forces layout; a scroll or resize moves the clip box, so it re-measures (once per frame).
   // portal_to_host measures again once the tooltip is in the host: a clip lifted by a CSS
   // :has([role='tooltip']) rule only applies then, and this effect may run first.
   const tooltip_shown = $derived(screen !== null)
@@ -91,13 +92,7 @@
     void $size
     if (!tooltip_shown || !host) return
     measure()
-    const options = { capture: true, passive: true }
-    globalThis.addEventListener(`scroll`, measure, options)
-    globalThis.addEventListener(`resize`, measure, options)
-    return () => {
-      globalThis.removeEventListener(`scroll`, measure, options)
-      globalThis.removeEventListener(`resize`, measure, options)
-    }
+    return auto_update_position(null, dom, measure)
   })
 
   const portal_to_host = (node: HTMLElement) => {

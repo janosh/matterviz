@@ -58,7 +58,8 @@ describe(`compute_hull_stability`, () => {
     [`on hull but excluded`, 0, true, 0, false],
     [`within tol, clamped to 0`, 1e-7, false, 0, true],
     [`negative noise clamped to 0`, -1e-7, false, 0, true],
-    [`negative noise, excluded → raw preserved`, -1e-7, true, -1e-7, false],
+    [`negative noise, excluded → snapped to 0`, -1e-7, true, 0, false],
+    [`below hull, excluded → raw preserved`, -0.05, true, -0.05, false],
     [`large negative clamped to 0`, -0.05, false, 0, true],
     // exactly at tol: not clamped (< is strict) but still stable (<= is inclusive)
     [`exactly at tol boundary`, HULL_STABILITY_TOL, false, HULL_STABILITY_TOL, true],

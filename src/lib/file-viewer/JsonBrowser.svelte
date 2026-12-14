@@ -7,13 +7,7 @@
   import JsonTree from 'svelte-widgets/JsonTree.svelte'
   import PaneDivider from 'svelte-widgets/SplitPane.svelte'
   import { merge, type DefaultSettings } from '#lib/settings.ts'
-  import type { AnyStructure } from '#lib/structure/index.ts'
-  import {
-    is_structure_like,
-    optimade_structure_from_raw,
-    optimade_to_structure,
-    structure_from_json,
-  } from '#lib/structure/parse.ts'
+  import { structure_from_json_value } from '#lib/structure/parse.ts'
   import { collect_parse_warnings } from '#lib/trajectory/parse/shared.ts'
   import { is_editable_event_target } from 'svelte-widgets/shortcuts'
   import { clamp, to_error } from 'svelte-widgets/utils'
@@ -310,18 +304,6 @@
 
   // === Component mounting ===
 
-  // Throws rather than casting: attach_viewer turns this into a panel message naming the problem
-  function prepare_structure(val: unknown): AnyStructure {
-    const optimade = optimade_structure_from_raw(val)
-    if (optimade) return optimade_to_structure(optimade)
-    if (!is_structure_like(val)) {
-      throw new TypeError(
-        `JSON value is neither an OPTIMADE response nor a pymatgen-style structure`,
-      )
-    }
-    return structure_from_json(val)
-  }
-
   // Raw JSON values need promoting to the typed inputs the viewers expect (structures get
   // lattices/coordinates normalised, volumetric grids become typed arrays); the shared
   // mount_viewer table then does the same dispatch as the webview entry point. A structure's
@@ -332,7 +314,9 @@
     val: unknown,
   ): { type: ViewerMountType; data: unknown; parse_warnings?: string[] } {
     if (detected_type === `structure`) {
-      const { value: data, warnings } = collect_parse_warnings(() => prepare_structure(val))
+      const { value: data, warnings } = collect_parse_warnings(() =>
+        structure_from_json_value(val),
+      )
       return { type: `structure`, data, parse_warnings: warnings }
     }
     if (detected_type === `volumetric`)
@@ -342,7 +326,7 @@
       return {
         type: detected_type,
         data: record.structure
-          ? { ...record, structure: prepare_structure(record.structure) }
+          ? { ...record, structure: structure_from_json_value(record.structure) }
           : val,
       }
     }

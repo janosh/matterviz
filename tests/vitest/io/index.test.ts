@@ -6,7 +6,8 @@ import {
   load_trajectory_from_url,
 } from '#lib/io/index.ts'
 import { fetch_payload } from '#lib/io/url-drop.ts'
-import { gzipSync, zipSync, zlibSync } from 'fflate'
+import { create_zip } from '#lib/io/zip.ts'
+import { deflateSync, gzipSync } from 'node:zlib'
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 
 globalThis.fetch = vi.fn()
@@ -14,8 +15,9 @@ globalThis.fetch = vi.fn()
 // Real gzip/zip payloads: the loader must inflate by magic bytes, so mocks would hide the
 // very classification bugs these tests exist to catch
 const gzip = (bytes: Uint8Array | string): ArrayBuffer =>
-  gzipSync(typeof bytes === `string` ? new TextEncoder().encode(bytes) : bytes).buffer
+  Uint8Array.from(gzipSync(bytes)).buffer
 const hdf5_bytes = new Uint8Array([0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2])
+const zipped_hdf5 = await create_zip({ 'run.h5': hdf5_bytes })
 const as_bytes = async (content: unknown): Promise<Uint8Array> =>
   new Uint8Array(
     content instanceof Blob ? await content.arrayBuffer() : (content as ArrayBuffer),
@@ -47,7 +49,7 @@ describe(`load_trajectory_from_url`, () => {
     [`download`, gzip(hdf5_bytes), {}, `download.h5`, `download`],
     [`download`, gzip(hdf5_bytes), content_disposition(`run.h5.gz`), `run.h5`, `run.h5.gz`],
     [`run.h5.gz`, gzip(hdf5_bytes), content_disposition(`download`), `run.h5`, `download`],
-    [`run.h5.zip`, zipSync({ 'run.h5': hdf5_bytes }), {}, `run.h5`, `run.h5.zip`],
+    [`run.h5.zip`, zipped_hdf5, {}, `run.h5`, `run.h5.zip`],
   ])(
     `loads %s (%j, %j) as Blob %s with source %s`,
     async (basename, body, headers, filename, source) => {
@@ -231,10 +233,10 @@ describe(`load_from_url`, () => {
   )
 
   test(`unzips a single-file ZIP URL and strips the extension`, async () => {
-    const zip = zipSync({ 'structure.cif': new TextEncoder().encode(`data_zip`) })
+    const zip = await create_zip({ 'structure.cif': new TextEncoder().encode(`data_zip`) })
     const { received_content, received_filename } = await load_test_url(
       `https://example.com/structure.cif.zip`,
-      zip.buffer,
+      await zip.arrayBuffer(),
     )
     expect(received_content).toBe(`data_zip`)
     expect(received_filename).toBe(`structure.cif`)
@@ -282,7 +284,7 @@ describe(`load_from_url`, () => {
       const { received_content, received_filename, received_metadata } = await load_test_url(
         `https://example.com/${name}`,
         name.endsWith(`.deflate`)
-          ? zlibSync(new TextEncoder().encode(`inner bytes`)).buffer
+          ? Uint8Array.from(deflateSync(`inner bytes`)).buffer
           : gzip(`inner bytes`),
         { 'content-type': `application/octet-stream`, ...headers },
       )

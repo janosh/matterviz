@@ -112,6 +112,7 @@ export const throttle = <Args extends unknown[]>(
 //                summary of a computed result, whenever that changes
 //   - model_default: the default a wrapper gives the prop's trait where None would not mean
 //                unset (see nullable_prop), the schema's `default`
+//   - load:      imports what compute reads (a data preprocessor), awaited before mount
 export type DrivenProp = {
   prop: string
   deps: readonly string[]
@@ -121,6 +122,7 @@ export type DrivenProp = {
   targets?: Readonly<Record<string, ModelKeyTarget>>
   to_model?: (value: unknown) => unknown
   model_default?: unknown
+  load?: () => Promise<unknown>
   // Stored on every trait event even when equal, so the component sees an update it can tell
   // from its own write (highlights it would clear for a new structure sent without them)
   refresh?: boolean
@@ -177,7 +179,8 @@ export const derived_prop = (
   deps: readonly string[],
   compute: (model: AnyModel) => unknown,
   targets?: Readonly<Record<string, ModelKeyTarget>>,
-): DrivenProp => ({ prop, deps, compute, targets })
+  load?: DrivenProp['load'],
+): DrivenProp => ({ prop, deps, compute, targets, load })
 
 // Two-way prop: driven from Python AND written back on component mutation. fallback
 // seeds/reverts the value when the trait is absent/None.

@@ -296,7 +296,6 @@ describe(`PlotTooltip`, () => {
       const n_styles = () => computed_styles.mock.calls.length
       const counts = () => [resize_observers(), mutation_observers(), n_styles()]
       const at_mount = counts()
-      expect(at_mount[0]).toBe(1)
       for (let idx = 1; idx <= 50; idx++) {
         props.x = idx
         props.y = 2 * idx

@@ -1,4 +1,4 @@
-import { load } from 'js-yaml'
+import { parse_yaml } from 'svelte-widgets/yaml'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,11 +13,11 @@ type Step = {
   env: { RESULT: string; MATTERVIZ_PERF?: string }
 }
 type Gate = { if: string; needs: string[] | string; steps: Step[] }
-const { jobs, concurrency } = load(readFileSync(`.github/workflows/ci.yml`, `utf8`)) as {
+const { jobs, concurrency } = parse_yaml(readFileSync(`.github/workflows/ci.yml`, `utf8`)) as {
   jobs: Record<string, Gate>
   concurrency: { group: string; 'cancel-in-progress': string }
 }
-const setup_action = load(readFileSync(`.github/actions/setup/action.yml`, `utf8`)) as {
+const setup_action = parse_yaml(readFileSync(`.github/actions/setup/action.yml`, `utf8`)) as {
   runs: { steps: Step[] }
 }
 
@@ -307,7 +307,9 @@ test.each([
   },
 )
 
-const { jobs: release_jobs } = load(readFileSync(`.github/workflows/publish.yml`, `utf8`)) as {
+const { jobs: release_jobs } = parse_yaml(
+  readFileSync(`.github/workflows/publish.yml`, `utf8`),
+) as {
   jobs: Record<
     string,
     {
