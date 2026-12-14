@@ -1,6 +1,7 @@
 // Automatic browser-environment setup. Domain fixtures belong in test-fixtures.ts and are only
 // loaded by tests that explicitly import them.
 import { clear_text_metrics_cache } from '#lib/plot/core/text-metrics.ts'
+import { color as d3_color } from 'd3-color'
 import { beforeEach, vi } from 'vite-plus/test'
 
 // happy-dom implements `nodeName` per subclass and its base Node.prototype getter returns ''.
@@ -53,6 +54,34 @@ for (const method of [`showPopover`, `hidePopover`] as const) {
     })
   }
 }
+
+// happy-dom paints nothing and computes CSS color names as written, so svelte-widgets'
+// parse_color hands them to its probe, a 1x1 OffscreenCanvas (paint_color). That canvas gets
+// a fake painting whatever d3-color reads (hex, rgb(), hsl(), names) and, like a real one,
+// ignoring the rest. Other sizes keep happy-dom's null context: canvas markers then skip sprites.
+const native_get_context = OffscreenCanvas.prototype.getContext
+const paint = (color: string): number[] | undefined => {
+  const parsed = d3_color(color)?.rgb()
+  return parsed && [parsed.r, parsed.g, parsed.b, Math.round(parsed.opacity * 255)]
+}
+OffscreenCanvas.prototype.getContext = function get_context(
+  this: OffscreenCanvas,
+  ...args: Parameters<OffscreenCanvas[`getContext`]>
+) {
+  if (this.width !== 1 || this.height !== 1) return native_get_context.apply(this, args)
+  let [fill_style, pixel] = [`#000`, [0, 0, 0, 0]]
+  return {
+    get fillStyle() {
+      return fill_style
+    },
+    set fillStyle(color: string) {
+      if (paint(color)) fill_style = color
+    },
+    clearRect: () => (pixel = [0, 0, 0, 0]),
+    fillRect: () => (pixel = paint(fill_style) ?? pixel),
+    getImageData: () => ({ data: pixel }),
+  }
+} as OffscreenCanvas[`getContext`]
 
 // vi.waitFor's 1 s default (no config for it) is too short for a loaded full run; 4 s stays
 // below the 10 s test timeout so a failing wait reports its last assertion. Real-timer polls
