@@ -18,6 +18,8 @@
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
+  import SharedHoverTooltip from '#lib/plot/scatter/SharedHoverTooltip.svelte'
+  import { parse_axis_label } from '#lib/labels.ts'
   import type {
     AxisConfig,
     DataSeries,
@@ -754,6 +756,17 @@
     experimental_extent =
       measured_values.length > 0 ? array_extent(measured_values) : undefined
   })
+  const format_coords = (coords: readonly number[]): string =>
+    `[${coords.map((coord) => format_num(coord, `.3f`)).join(`, `)}]`
+  // The wave vector a shared hover names a point by: a band's or mode marker's own, a measured
+  // point's as measured (in the measurement's cell)
+  const wave_vector = (metadata: Record<string, unknown> | null | undefined) => {
+    const { frac_coords, experimental_point } = metadata ?? {}
+    if (Array.isArray(frac_coords)) return format_coords(frac_coords)
+    const { parsed, points } = experimental_overlay
+    if (typeof experimental_point !== `number` || !parsed) return null
+    return format_coords(parsed.qpoints[points[experimental_point].q_idx])
+  }
   // A deviation in the axis unit, e.g. `0.12 THz`
   const format_deviation = (value: number, signed = false): string => {
     const text = format_num(convert_band_values([value])[0], signed ? `+.3~g` : `.3~g`)
@@ -1068,14 +1081,8 @@
 </script>
 
 {#if show_plot}
-  {#snippet bands_tooltip({
-    x: coord_x,
-    y: coord_y,
-    y_formatted,
-    label,
-    metadata,
-    series_idx,
-  }: ScatterHandlerProps)}
+  {#snippet bands_tooltip(props: ScatterHandlerProps)}
+    {@const { x: coord_x, y: coord_y, y_formatted, label, metadata, series_idx } = props}
     {@const segment_key = Object.entries(internal_x_positions).find(
       ([, [start, end]]) => coord_x >= start && coord_x <= end,
     )?.[0]}
@@ -1101,74 +1108,115 @@
         model_idx: number
       }
     >}
-    {#if num_structures > 1 && label}<strong>{@html sanitize_html(label)}</strong><br />{/if}
-    <TooltipValue
-      label={internal_y_axis.label || spectral_value_label(band_type === `phonon`, axis_unit)}
-      value={y_formatted}
-      unit={internal_y_axis.unit}
-    /><br />
-    {#if path}Path: {path}<br />{/if}
-    {#if typeof band_idx === `number`}
-      Band: {band_idx + 1}{#if typeof nb_bands === `number`}&thinsp;/&thinsp;{nb_bands}{/if}
-      {#if typeof is_acoustic === `boolean`}
-        ({is_acoustic ? `acoustic` : `optical`})
-      {:else if band_type === `electronic` && effective_fermi_level !== undefined}
-        ({coord_y <= effective_fermi_level ? `valence` : `conduction`})
-      {/if}
-      {#if has_spin_down && (spin === `up` || spin === `down`)}
-        {spin === `up` ? `↑` : `↓`}
-      {/if}
-    {/if}
-    {#if typeof qpoint_label === `string` && qpoint_label}
-      <br />At: {helpers.pretty_sym_point(qpoint_label)}
-    {/if}
-    {#if Array.isArray(frac_coords)}
-      <br />{band_type === `electronic` ? `k` : `q`}: [{frac_coords
-        .map((coord: number) => format_num(coord, `.3f`))
-        .join(`, `)}]
-    {/if}
-    {#if typeof mode_value === `number` && mode_values}
-      <br /><TooltipValue label={mode_values.label} value={format_num(mode_value, `.3~g`)} />
-    {/if}
-    {#if typeof experimental_point === `number` && experimental_overlay.parsed}
-      <!-- follows the Path line (no band, q-point label or q of its own above) -->
-      {@const { parsed, points, deviations } = experimental_overlay}
-      {@const { q_idx, segment_key } = points[experimental_point]}
-      {@const sigma = parsed.uncertainties?.[q_idx]}
-      q: [{parsed.qpoints[q_idx].map((coord) => format_num(coord, `.3f`)).join(`, `)}]
-      {#if parsed.cell !== `primitive`}({parsed.cell === `conventional`
-          ? `conventional`
-          : `own`}
-        cell){/if}
-      {#if typeof model_idx === `number`}
-        <!-- a difference point: its y is the model's Δ, so the measurement and stretch RMS -->
-        {@const segment_rms = deviations[model_idx].segments[segment_key]}
-        <br />{@html sanitize_html(parsed.label)}: {format_deviation(
-          parsed.frequencies[q_idx],
-        )}
-        {#if sigma !== undefined}± {format_deviation(sigma)}{/if}
-        {#if segment_rms}<br />Path stretch RMS: {format_deviation(segment_rms.rms)}{/if}
-      {:else}
-        {#if sigma !== undefined}<br />σ: {format_deviation(sigma)}{/if}
-        {#each deviations as deviation, dev_idx (deviation.label)}
-          {@const delta = deviation.deltas[experimental_point]}
-          {@const segment_rms = deviation.segments[segment_key]}
-          {#if delta !== null}
-            <!-- each model keyed to its band colour: the chip wears the measured points' -->
-            <br />{#if num_structures > 1}<ColorKey color={plot_color(dev_idx)}
-                >{deviation.label}</ColorKey
-              >{`: `}{/if}Δ = {format_deviation(delta, true)}
-            {#if segment_rms}(path stretch RMS {format_deviation(segment_rms.rms)}){/if}
+    {@const at_text =
+      typeof qpoint_label === `string` && qpoint_label
+        ? `At: ${helpers.pretty_sym_point(qpoint_label)}`
+        : null}
+    {@const vector_name = band_type === `electronic` ? `k` : `q`}
+    {@const value_label =
+      internal_y_axis.label || spectral_value_label(band_type === `phonon`, axis_unit)}
+    {#if props.shared}
+      <!-- every band at the hovered wave vector, which heads the tooltip in place of its x -->
+      {@const coords = wave_vector(metadata)}
+      <!-- structures sampled at other wave vectors say which, not their path distance -->
+      <SharedHoverTooltip {props} at={(point) => wave_vector(point.metadata) ?? ``}>
+        {#snippet header()}
+          {#each [path && `Path: ${path}`, at_text, coords && `${vector_name}: ${coords}`].filter(Boolean) as line, line_idx (line)}
+            {#if line_idx > 0}<br />{/if}{line}
+          {/each}
+        {/snippet}
+        <!-- a mode-value marker sits on a band, so it goes by its series and reads its value -->
+        {#snippet label(hit)}
+          {@const {
+            band_idx: row_band,
+            spin: row_spin,
+            mode_value: row_mode,
+          } = hit.metadata ?? {}}
+          {#if typeof row_band !== `number` || typeof row_mode === `number`}
+            {@html sanitize_html(hit.label ?? ``)}
+          {:else if num_structures > 1}
+            {@html sanitize_html(hit.label ?? ``)} band {row_band + 1}
+          {:else}
+            Band {row_band + 1}{#if has_spin_down && row_spin}{row_spin === `up`
+                ? ` ↑`
+                : ` ↓`}{/if}
           {/if}
-        {/each}
+        {/snippet}
+        {#snippet value(hit)}
+          {@const row_mode = hit.metadata?.mode_value}
+          {#if typeof row_mode === `number`}
+            {format_num(row_mode, `.3~g`)}
+          {:else}
+            <TooltipValue
+              value={hit.y_formatted}
+              unit={internal_y_axis.unit || parse_axis_label(value_label).unit}
+            />
+          {/if}
+        {/snippet}
+      </SharedHoverTooltip>
+    {:else}
+      {#if num_structures > 1 && label}<strong>{@html sanitize_html(label)}</strong><br />{/if}
+      <TooltipValue label={value_label} value={y_formatted} unit={internal_y_axis.unit} /><br
+      />
+      {#if path}Path: {path}<br />{/if}
+      {#if typeof band_idx === `number`}
+        Band: {band_idx + 1}{#if typeof nb_bands === `number`}&thinsp;/&thinsp;{nb_bands}{/if}
+        {#if typeof is_acoustic === `boolean`}
+          ({is_acoustic ? `acoustic` : `optical`})
+        {:else if band_type === `electronic` && effective_fermi_level !== undefined}
+          ({coord_y <= effective_fermi_level ? `valence` : `conduction`})
+        {/if}
+        {#if has_spin_down && (spin === `up` || spin === `down`)}
+          {spin === `up` ? `↑` : `↓`}
+        {/if}
       {/if}
-    {/if}
-    {#if typeof band_width === `number` && band_width > 0}
-      <br />Projection: {format_num(band_width, `.3~g`)}
-    {/if}
-    {#if is_finite_number(slope)}
-      {@const rel = Math.abs(slope) / (slope_scales[series_idx] ?? 1)}
-      <br />Dispersion: {rel < 0.15 ? `flat` : rel < 0.5 ? `moderate` : `steep`}
+      {#if at_text}<br />{at_text}{/if}
+      {#if Array.isArray(frac_coords)}
+        <br />{vector_name}: {format_coords(frac_coords)}
+      {/if}
+      {#if typeof mode_value === `number` && mode_values}
+        <br /><TooltipValue label={mode_values.label} value={format_num(mode_value, `.3~g`)} />
+      {/if}
+      {#if typeof experimental_point === `number` && experimental_overlay.parsed}
+        <!-- follows the Path line (no band, q-point label or q of its own above) -->
+        {@const { parsed, points, deviations } = experimental_overlay}
+        {@const { q_idx, segment_key } = points[experimental_point]}
+        {@const sigma = parsed.uncertainties?.[q_idx]}
+        q: {format_coords(parsed.qpoints[q_idx])}
+        {#if parsed.cell !== `primitive`}({parsed.cell === `conventional`
+            ? `conventional`
+            : `own`}
+          cell){/if}
+        {#if typeof model_idx === `number`}
+          <!-- a difference point: its y is the model's Δ, so the measurement and stretch RMS -->
+          {@const segment_rms = deviations[model_idx].segments[segment_key]}
+          <br />{@html sanitize_html(parsed.label)}: {format_deviation(
+            parsed.frequencies[q_idx],
+          )}
+          {#if sigma !== undefined}± {format_deviation(sigma)}{/if}
+          {#if segment_rms}<br />Path stretch RMS: {format_deviation(segment_rms.rms)}{/if}
+        {:else}
+          {#if sigma !== undefined}<br />σ: {format_deviation(sigma)}{/if}
+          {#each deviations as deviation, dev_idx (deviation.label)}
+            {@const delta = deviation.deltas[experimental_point]}
+            {@const segment_rms = deviation.segments[segment_key]}
+            {#if delta !== null}
+              <!-- each model keyed to its band colour: the chip wears the measured points' -->
+              <br />{#if num_structures > 1}<ColorKey color={plot_color(dev_idx)}
+                  >{deviation.label}</ColorKey
+                >{`: `}{/if}Δ = {format_deviation(delta, true)}
+              {#if segment_rms}(path stretch RMS {format_deviation(segment_rms.rms)}){/if}
+            {/if}
+          {/each}
+        {/if}
+      {/if}
+      {#if typeof band_width === `number` && band_width > 0}
+        <br />Projection: {format_num(band_width, `.3~g`)}
+      {/if}
+      {#if is_finite_number(slope)}
+        {@const rel = Math.abs(slope) / (slope_scales[series_idx] ?? 1)}
+        <br />Dispersion: {rel < 0.15 ? `flat` : rel < 0.5 ? `moderate` : `steep`}
+      {/if}
     {/if}
   {/snippet}
 
@@ -1195,7 +1243,13 @@
         ? {}
         : null
       : rest.legend}
-    hover_config={{ threshold_px: 50, click_threshold_px: 10, ...rest.hover_config }}
+    hover_config={{
+      threshold_px: 50,
+      click_threshold_px: 10,
+      ...rest.hover_config,
+      // a shared hover reads every band at the hovered wave vector, which is on x
+      shared: rest.hover_config?.shared && `x`,
+    }}
     {selected_point}
     style={`--tick-active-fill: var(--bands-active-tick-color, ${HIGHLIGHT.pin}); ${rest.style ?? ``}`}
     bind:controls_open

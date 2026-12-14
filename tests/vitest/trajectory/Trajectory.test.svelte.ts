@@ -1171,6 +1171,48 @@ describe(`plot`, () => {
     expect(prepared_rows()).toHaveLength(2)
   })
 
+  // 1500 frames are downsampled and smoothed, so each value comes with its raw one: sample 64
+  // is frame 238 (5 fs each), where energy is -3 + 238 and force_max 0.3 - 23.8, both linear
+  // and so left as they are by the moving average
+  test.each([
+    [`a lone property`, false, 3, `Time: 5 fs Energy: −2 eV`],
+    [`every plotted property`, true, 3, `Time: 5 fs Energy: −2 eV Fmax: 0.2 eV/Å`],
+    [
+      `them along x whatever axis is asked for`,
+      `y`,
+      3,
+      `Time: 5 fs Energy: −2 eV Fmax: 0.2 eV/Å`,
+    ],
+    [
+      `smoothed properties with their raw values`,
+      true,
+      1500,
+      `Time: 1190 fs Energy: 235 eV (raw: 235 eV) Fmax: −23.5 eV/Å (raw: −23.5 eV/Å)`,
+    ],
+  ])(
+    `time-series tooltip reads %s at the hovered frame`,
+    async (_name, shared, n_frames, text) => {
+      const steps = Array.from({ length: n_frames }, (_, idx) => 10 * idx)
+      const props = $state(
+        default_props({ display_mode: `plot`, trajectory: make_run({ steps }) }),
+      )
+      const target = await mount_ticked(props)
+      // `hovered` and `tooltip_point` reach the plot through scatter_props, once it has series
+      // (a point it cannot find is dropped)
+      props.scatter_props = {
+        hover_config: { shared },
+        hovered: true,
+        tooltip_point: { x: 5, y: -2, series_idx: 0, point_idx: n_frames > 3 ? 64 : 1 },
+      } as Props[`scatter_props`]
+      await tick()
+      const tooltip = target.querySelector(`.scatter .plot-tooltip`)
+      expect(tooltip?.textContent.replaceAll(/\s+/g, ` `).trim()).toBe(text)
+      expect(target.querySelectorAll(`.shared-hover circle`)).toHaveLength(shared ? 2 : 0)
+      const guide = target.querySelector(`.shared-hover line`)
+      expect(guide?.getAttribute(`x1`)).toBe(guide?.getAttribute(`x2`))
+    },
+  )
+
   test(`re-derives default series visibility for a swapped-in run`, async () => {
     const props = $state(
       default_props({ visible_properties: undefined, display_mode: `plot` }),

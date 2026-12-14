@@ -442,10 +442,12 @@ export type HoverConfig = {
   // a full 2D spatial index for tens of thousands of samples. `y` ignores horizontal distance
   // (e.g. a spectrum with a vertical frequency axis).
   mode?: `nearest` | `x` | `y`
-  // Hover every visible series at once: a dashed guide marks the hovered point's x (its y in
-  // mode `y`), each series gets a ring at its point nearest that guide (within threshold_px)
-  // and one tooltip lists them all. Handlers and custom tooltips get them as `shared`.
-  shared?: boolean
+  // Hover every visible series at once: a dashed guide marks the hovered point's x (or y), each
+  // series gets a ring at its point nearest that guide (within threshold_px) and one tooltip
+  // lists them all. `true` shares the mode's axis (x unless the mode is `y`); `x` or `y` names
+  // it. Handlers and custom tooltips get the points as `shared`: a custom tooltip lists them
+  // with SharedHoverTooltip.
+  shared?: boolean | `x` | `y`
 }
 
 // Kernel density contours drawn under each visible series (ScatterPlot `density_contours`).

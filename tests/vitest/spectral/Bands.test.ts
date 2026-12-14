@@ -219,6 +219,40 @@ describe(`Bands component`, () => {
     expect(tooltip?.textContent).toContain(`Dispersion: steep`)
   })
 
+  // every band at the hovered wave vector, named by structure only where several are plotted
+  it.each([
+    [`one structure`, { A: base_band_structure }, (band: number) => `Band ${band}`],
+    [
+      `two structures`,
+      { A: base_band_structure, B: base_band_structure },
+      (band: number, name: string) => `${name} band ${band}`,
+    ],
+  ] as const)(
+    `shared hover of %s lists every band at the wave vector`,
+    async (_name, band_structs, label) => {
+      const plot = await mount_plot({
+        band_structs,
+        hover_config: { shared: true },
+        on_point_click: vi.fn(),
+        point_tween: { duration: 0 },
+      })
+      await hover_second_qpoint(plot, 400)
+      const rows = Object.keys(band_structs).flatMap((name) =>
+        [0.5, 1.3, 2.1, 2.9].map((freq, idx) => `${label(idx + 1, name)}: ${freq} THz`),
+      )
+      expect(
+        plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
+      ).toBe(
+        // the header's lines break without whitespace
+        `Path: Γ → Xq: [0.250, 0.000, 0.000] ${rows.join(` `)}`,
+      )
+      // a vertical guide through a ring per band
+      expect(plot.querySelectorAll(`.shared-hover circle`)).toHaveLength(rows.length)
+      const guide = plot.querySelector(`.shared-hover line`)
+      expect(guide?.getAttribute(`x1`)).toBe(guide?.getAttribute(`x2`))
+    },
+  )
+
   it(`keeps material/spin visibility through reorder, band/branch changes and spin modes`, async () => {
     const state = fromStore(
       writable({
@@ -644,6 +678,54 @@ describe(`Bands component`, () => {
     ],
   }
   const with_lattice = { ...base_band_structure, recip_lattice: cubic_matrix(1) }
+
+  // B on 6 q-points along the same branch, its bands 0.1 THz above A's line at each
+  const dense: BaseBandStructure = {
+    ...base_band_structure,
+    qpoints: [0, 0.15, 0.3, 0.45, 0.6, 0.75].map((frac, idx) => ({
+      label: [`GAMMA`, null, null, null, null, `X`][idx],
+      frac_coords: [frac, 0, 0] as Vec3,
+    })),
+    branches: [{ start_index: 0, end_index: 5, name: `GAMMA-X` }],
+    distance: [0, 0.6, 1.2, 1.8, 2.4, 3],
+    bands: [0, 0.8, 1.6, 2.4].map((offset) =>
+      [0, 0.6, 1.2, 1.8, 2.4, 3].map((dist) => offset + 0.5 * dist + 0.1),
+    ),
+  }
+  // the tooltip of series 0's point `point_idx`, named through ScatterPlot's own props (header
+  // lines break without whitespace)
+  it.each<[string, Partial<BandsProps>, number, string]>([
+    [
+      `a lone band point`,
+      { band_structs: { '': base_band_structure } },
+      0,
+      `Phonon frequency: 0 THz Path: Γ → X Band: 1 / 4 (acoustic) At: Γ q: [0.000, 0.000, 0.000] Dispersion: steep`,
+    ],
+    [
+      `both spins of every band`,
+      { band_structs: { '': spin_polarized_electronic }, hover_config: { shared: true } },
+      0,
+      `Path: Γ → XAt: Γk: [0.000, 0.000, 0.000] Band 1 ↑: -1.2 eV Band 1 ↓: -1 eV Band 2 ↑: -0.6 eV Band 2 ↓: -0.4 eV Band 3 ↑: 0.2 eV Band 3 ↓: 0.4 eV Band 4 ↑: 1.1 eV Band 4 ↓: 1.3 eV`,
+    ],
+    [
+      `a structure sampled at other wave vectors, saying which`,
+      { band_structs: { A: base_band_structure, B: dense }, hover_config: { shared: true } },
+      1,
+      `Path: Γ → Xq: [0.250, 0.000, 0.000] A band 1: 0.5 THz A band 2: 1.3 THz A band 3: 2.1 THz A band 4: 2.9 THz B band 1: 0.7 THz at [0.300, 0.000, 0.000]B band 2: 1.5 THz at [0.300, 0.000, 0.000]B band 3: 2.3 THz at [0.300, 0.000, 0.000]B band 4: 3.1 THz at [0.300, 0.000, 0.000]`,
+    ],
+    [
+      `mode-value markers by their own label and value`,
+      { band_structs: { '': with_lattice }, mode_values, hover_config: { shared: true } },
+      0,
+      `Path: Γ → XAt: Γq: [0.000, 0.000, 0.000] Band 1: 0 THz Band 2: 0.8 THz Band 3: 1.6 THz Band 4: 2.4 THz λqν: 0.1`,
+    ],
+  ])(`tooltip reads %s`, async (_name, props, point_idx, text) => {
+    const tooltip_point = { x: 0, y: 0, series_idx: 0, point_idx }
+    const plot = await mount_plot({ ...props, tooltip_point, hovered: true } as BandsProps)
+    expect(
+      plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
+    ).toBe(text)
+  })
   // oxfmt-ignore
   it.each<[string, Partial<BandsProps>, number, string | null]>([
     [`on-path q-points as markers`, { band_structs: { '': with_lattice }, mode_values }, 11, null],

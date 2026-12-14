@@ -20,7 +20,7 @@
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import { to_error } from 'svelte-widgets/utils'
   import { array_extent, array_max, type Vec2 } from '#lib/math.ts'
-  import { BarPlot, ScatterPlot } from '#lib/plot/index.ts'
+  import { BarPlot, ScatterPlot, SharedHoverTooltip } from '#lib/plot/index.ts'
   import {
     structure_drop_zone,
     to_structure_entries,
@@ -426,10 +426,14 @@
   )
 </script>
 
+{#snippet angle_value(angle: number)}
+  {format_value(angle, `.2f`)} <small>°</small>
+{/snippet}
+
 {#snippet readout(label: string, angle: number, intensity: number)}
   <!-- a lone pattern's series has no label, which must not leave a blank first line -->
   {#if label}{@html sanitize_html(label)}<br />{/if}
-  2θ: {format_value(angle, `.2f`)} <small>°</small><br />
+  2θ: {@render angle_value(angle)}<br />
   Intensity: {format_value(intensity, `.1f`)}
 {/snippet}
 
@@ -536,11 +540,21 @@
     </ViewerNotices>
     {#if broadening_enabled}
       {#snippet profile_tooltip(info: ScatterHandlerProps)}
-        {@render readout(
-          info.label ?? ``,
-          is_horizontal ? info.y : info.x,
-          is_horizontal ? info.x : info.y,
-        )}
+        {@const [angle, intensity] = is_horizontal ? [info.y, info.x] : [info.x, info.y]}
+        <!-- several patterns at the hovered 2θ; a lone one reads as when hovered alone -->
+        {#if info.shared && info.shared.points.length > 1}
+          <SharedHoverTooltip
+            props={info}
+            at={(point) => `${format_value(is_horizontal ? point.y : point.x, `.2f`)} °`}
+          >
+            {#snippet header()}2θ: {@render angle_value(angle)}{/snippet}
+            {#snippet value(hit)}
+              {format_value(is_horizontal ? hit.x : hit.y, `.1f`)}
+            {/snippet}
+          </SharedHoverTooltip>
+        {:else}
+          {@render readout(info.label ?? ``, angle, intensity)}
+        {/if}
       {/snippet}
 
       <ScatterPlot
@@ -549,6 +563,11 @@
         x_axis={plot_x_axis}
         y_axis={plot_y_axis}
         tooltip={tooltip ?? profile_tooltip}
+        hover_config={{
+          ...rest.hover_config,
+          // a shared hover reads every pattern at the hovered 2θ, whichever axis that is on
+          shared: rest.hover_config?.shared && (is_horizontal ? `y` : `x`),
+        }}
         {@attach drop_zone}
         style={`overflow: visible; ${rest.style ?? ``}`}
         controls_extra={broadening_controls_snippet}

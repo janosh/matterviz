@@ -3160,11 +3160,18 @@ describe(`ScatterPlot`, () => {
   const tooltip_text = (plot: HTMLElement) =>
     plot.querySelector(`.plot-tooltip`)?.textContent?.replaceAll(/\s+/g, ` `).trim()
 
-  // a rising/falling pair along x (also the axis `nearest` shares), transposed in mode `y`
-  test.each([`x`, `nearest`, `y`] as const)(
-    `shared %s hover rings each series at the hovered point and lists them in one tooltip`,
-    async (mode) => {
-      const transposed = mode === `y`
+  // a rising/falling pair along the shared axis: the mode's (x unless the mode is `y`) for
+  // `true`, else the named one whatever the mode picks along
+  test.each([
+    [`x`, true, `x`],
+    [`nearest`, true, `x`],
+    [`y`, true, `y`],
+    [`nearest`, `y`, `y`],
+    [`y`, `x`, `x`],
+  ] as const)(
+    `mode %s with shared %s rings each series at the hovered %s and lists them in one tooltip`,
+    async (mode, shared, axis) => {
+      const transposed = axis === `y`
       const series_of = (label: string, along: number[], across: number[]) => ({
         label,
         markers: `points` as const,
@@ -3185,7 +3192,7 @@ describe(`ScatterPlot`, () => {
         ],
         x_axis,
         y_axis,
-        hover_config: { mode, shared: true, threshold_px: 5 },
+        hover_config: { mode, shared, threshold_px: 5 },
       })
       await move_to_marker(plot, 4) // the second series' middle point
       // in series order; a series without a point near the hovered value gets no ring or row
@@ -3264,6 +3271,38 @@ describe(`ScatterPlot`, () => {
     expect(tooltip_text(custom)).toBe(`ties=0.2 offset=50`)
     expect(shared_rings(custom)).toHaveLength(2)
   })
+
+  // 14 series at x = 1 and 12 rows: the hovered series and its nearest in y, in series order
+  test.each([
+    [
+      `nearest the hovered point`,
+      (idx: number) => idx,
+      10,
+      [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+    ],
+    [`with the hovered one among ties`, () => 0, 13, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13]],
+  ])(
+    `shared hover with more series than rows lists those %s`,
+    async (_name, y_of, hovered, listed) => {
+      const plot = await mount_sized_scatter_plot({
+        ...bare,
+        series: Array.from({ length: 14 }, (_, idx) => ({
+          x: [1],
+          y: [y_of(idx)],
+          markers: `points` as const,
+        })),
+        x_axis: { range: [0, 2] },
+        y_axis: { range: [0, 13] },
+        hover_config: { shared: true },
+        tooltip_point: { x: 1, y: y_of(hovered), series_idx: hovered, point_idx: 0 },
+        hovered: true,
+      })
+      // every series keeps its ring
+      expect(shared_rings(plot)).toHaveLength(14)
+      const rows = listed.map((idx) => `Series ${idx + 1}: ${y_of(idx)}`)
+      expect(tooltip_text(plot)).toBe(`x: 1 ${rows.join(` `)} +2 more`)
+    },
+  )
 
   test(`cancels queued pointer hover when destroyed`, async () => {
     vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(400)

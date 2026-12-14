@@ -3,18 +3,13 @@
   generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
 >
   import { is_finite_number } from '#lib/utils.ts'
-  import {
-    ColorKey,
-    TooltipMetadata,
-    type TooltipProp,
-    TooltipValue,
-  } from '#lib/tooltip/index.ts'
+  import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import type { ExportSources } from 'svelte-widgets/export'
   import { accumulate_error_extent, error_bar_path } from '#lib/plot/core/error-bars.ts'
   import { series_to_csv_rows, table_sources } from '#lib/plot/core/utils/chart-export.ts'
   import { plot_color, resolve_computed_color } from '#lib/colors/index.ts'
-  import { format_value, format_value_or_num, parse_axis_label } from '#lib/labels.ts'
+  import { format_value, format_value_or_num } from '#lib/labels.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import { partition_point, type Point2D, type Vec2 } from '#lib/math.ts'
   import {
@@ -53,6 +48,7 @@
   import { FillArea, Line, PlotTooltip, ZeroLines } from '#lib/plot/core/components/index.ts'
   import ScatterPlotControls from './ScatterPlotControls.svelte'
   import ScatterPoint from './ScatterPoint.svelte'
+  import SharedHoverTooltip from './SharedHoverTooltip.svelte'
   import type { RunningExtent } from '#lib/plot/core/scales.ts'
   import {
     accumulate_extent,
@@ -1891,9 +1887,10 @@
     point: InternalPoint<Metadata>,
   ): ScatterHandlerProps<Metadata> | null {
     const props = point_props(point)
-    if (!props || !hover_config.shared) return props
-    // series are matched on the point's x unless the mode is `y`
-    const axis = hover_config.mode === `y` ? `y` : `x`
+    const { shared, mode } = hover_config
+    if (!props || !shared) return props
+    // `true` matches series along the hover mode's axis: x unless the mode is `y`
+    const axis = shared === true ? (mode === `y` ? `y` : `x`) : shared
     const [axis_rel, cross_rel] = axis === `x` ? [props.cx, props.cy] : [props.cy, props.cx]
     // the point itself stands for its series, whichever of its points tie along the axis
     const hits = filtered_series.flatMap((series_data) =>
@@ -2145,15 +2142,6 @@
       />
     {/each}
   {/each}
-{/snippet}
-
-<!-- A shared hover row's value in its axis' unit, without the axis name -->
-{#snippet axis_value(props: Omit<ScatterHandlerProps<Metadata>, `shared`>, axis: `x` | `y`)}
-  {@const { unit, label } = props[`${axis}_axis`]}
-  <TooltipValue
-    value={props[`${axis}_formatted`]}
-    unit={unit || parse_axis_label(label ?? ``).unit}
-  />
 {/snippet}
 
 {#snippet padded_clip(suffix: string, reach: number)}
@@ -2520,24 +2508,7 @@
         {#if tooltip}
           {@render tooltip(handler_props)}
         {:else if handler_props.shared}
-          {@const along = handler_props.shared.axis}
-          {@const across = along === `x` ? `y` : `x`}
-          {@const along_axis = handler_props[`${along}_axis`]}
-          {@const along_value = handler_props[`${along}_formatted`]}
-          <TooltipValue
-            label={along_axis.label || along}
-            value={along_value}
-            unit={along_axis.unit}
-          />
-          {#each handler_props.shared.points as hit (hit.series_idx)}
-            <br /><ColorKey color={hit.color}
-              >{@html sanitize_html(hit.label || series_text(null, hit.series_idx))}</ColorKey
-            >{`: `}{@render axis_value(hit, across)}
-            <!-- a series sampled elsewhere, or on the other x (y) axis, says where its value is from -->
-            {#if hit[`${along}_axis`] !== along_axis || hit[`${along}_formatted`] !== along_value}
-              <small>at {@render axis_value(hit, along)}</small>
-            {/if}
-          {/each}
+          <SharedHoverTooltip props={handler_props} />
         {:else}
           {#if has_multiple_series && handler_props.label}<strong
               >{@html sanitize_html(handler_props.label)}</strong

@@ -115,6 +115,39 @@ describe(`Dos component`, () => {
     expect(plot.querySelector(`.plot-tooltip strong sub`)?.textContent).toBe(`1`)
   })
 
+  // the frequency is on y in a side-by-side panel, whose axis label the bands panel blanks
+  it.each([
+    [`vertical`, { x: 1, y: 0.1 }, {}],
+    [`horizontal`, { x: 0.1, y: 1 }, { y_axis: { label: `` } }],
+  ] as const)(
+    `shared %s hover lists every DOS at the hovered frequency`,
+    async (orientation, coords, axes) => {
+      // B on a grid shifted by 0.25 THz says where its value is from, in the header's unit
+      const double = {
+        ...phonon_dos,
+        frequencies: phonon_dos.frequencies.map((freq) => freq + 0.25),
+        densities: phonon_dos.densities.map((dens) => 2 * dens),
+      }
+      // `hovered` and `tooltip_point` reach the plot through Dos' rest props
+      const props = {
+        doses: { 'A<sub>1</sub>': phonon_dos, B: double },
+        orientation,
+        ...axes,
+        hover_config: { shared: true },
+        tooltip_point: { ...coords, series_idx: 0, point_idx: 1 },
+        hovered: true,
+      }
+      const plot = await mount_plot(props)
+      expect(
+        plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
+      ).toBe(`Phonon frequency: 1 THz A1: 0.1 B: 0.2 at 1.25 THz`)
+      const guide = plot.querySelector(`.shared-hover line`)
+      const [across, along] = orientation === `horizontal` ? [`x`, `y`] : [`y`, `x`]
+      expect(guide?.getAttribute(`${along}1`)).toBe(guide?.getAttribute(`${along}2`))
+      expect(guide?.getAttribute(`${across}1`)).not.toBe(guide?.getAttribute(`${across}2`))
+    },
+  )
+
   // A pinned top/bottom padding (BandsAndDos' shared one) stays as given, but resolved_padding
   // raises it to what the axes along it need, for the host to share: tick row 16 + gap 20 +
   // the title's lines past their first's centre (+10 per line of 20) + edge air 4, i.e. 50 for

@@ -65,7 +65,7 @@
   import { highlight_site_union } from '#lib/plot/core/structure-input.ts'
   import { to_color_scale_config } from '#lib/plot/core/scales.ts'
   import type { ColorScaleConfig, ScatterHandlerProps } from '#lib/plot/core/types.ts'
-  import { Histogram, ScatterPlot } from '#lib/plot/index.ts'
+  import { Histogram, ScatterPlot, SharedHoverTooltip } from '#lib/plot/index.ts'
   import type { Dims as PlotHeaderDims } from '#lib/plot/core/components/ChartHeaderControls.svelte'
   import { DEFAULTS } from '#lib/settings.ts'
   import type {
@@ -1384,7 +1384,11 @@
   // recreating these objects would invalidate ScatterPlot's scales and hover index per frame.
   // Padding is the caller's or ScatterPlot's auto padding, which fits the axes shown (a y2
   // axis's ticks and title when a y2 series is visible) rather than fixed margins.
-  let trajectory_hover_config = $derived({ ...scatter_props.hover_config, mode: `x` as const })
+  let trajectory_hover_config = $derived({
+    ...scatter_props.hover_config,
+    mode: `x` as const,
+    shared: scatter_props.hover_config?.shared && (`x` as const),
+  })
   // Hold the plot's active-frame tick still during a pointer burst; snap it when settled
   let last_settled_step = untrack(() => current_step_idx)
   let settled_plot_step_idx = $derived.by(() => {
@@ -2331,24 +2335,40 @@
               style="display: flex; justify-content: center; min-height: 0; margin: 0; color: var(--text-color-muted, currentColor); background: var(--surface-bg); --spinner-size: 1.4em"
             />
           {:else if plot_type === `time-series`}
-            {#snippet series_tooltip({
-              x: coord_x,
-              y: coord_y,
-              raw_y,
-              metadata,
-              label,
-            }: ScatterHandlerProps)}
-              <TooltipValue label={x_axis.label} value={format_num(coord_x, `~g`)} /><br />
+            <!-- a series' value in its own unit, with the raw one where the line is smoothed -->
+            {#snippet series_value(
+              { y: coord_y, raw_y, metadata, label }: Omit<ScatterHandlerProps, `shared`>,
+              named: boolean,
+            )}
               {@const value_label = String(metadata?.series_label || label || `Value`)}
-              <TooltipValue label={value_label} value={format_num(coord_y)} />
+              {@const { unit } = parse_axis_label(value_label)}
+              <TooltipValue
+                label={named ? value_label : ``}
+                value={format_num(coord_y)}
+                {unit}
+              />
               {#if typeof raw_y === `number`}
                 <span style="opacity: 0.65"
-                  >&nbsp;(<TooltipValue
-                    label="raw"
-                    value={format_num(raw_y)}
-                    unit={parse_axis_label(value_label).unit}
-                  />)</span
+                  >&nbsp;(<TooltipValue label="raw" value={format_num(raw_y)} {unit} />)</span
                 >
+              {/if}
+            {/snippet}
+            {#snippet series_tooltip(props: ScatterHandlerProps)}
+              {#snippet header()}
+                <TooltipValue label={x_axis.label} value={format_num(props.x, `~g`)} />
+              {/snippet}
+              {#if props.shared}
+                <SharedHoverTooltip
+                  {props}
+                  {header}
+                  at={({ x }) =>
+                    `${format_num(x, `~g`)} ${parse_axis_label(x_axis.label ?? ``).unit ?? ``}`}
+                >
+                  {#snippet value(hit)}{@render series_value(hit, false)}{/snippet}
+                </SharedHoverTooltip>
+              {:else}
+                {@render header()}<br />
+                {@render series_value(props, true)}
               {/if}
             {/snippet}
 

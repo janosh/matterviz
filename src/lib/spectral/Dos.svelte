@@ -10,6 +10,7 @@
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import type { Vec2 } from '#lib/math.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
+  import SharedHoverTooltip from '#lib/plot/scatter/SharedHoverTooltip.svelte'
   import { accumulate_extent, empty_extent } from '#lib/plot/core/scales.ts'
   import { plot_area_line } from '#lib/plot/core/layout.ts'
   import type { AxisConfig, DataSeries } from '#lib/plot/core/types.ts'
@@ -414,7 +415,8 @@
 </script>
 
 {#if series_data.length > 0}
-  {#snippet dos_tooltip({ x_formatted, y_formatted, label }: ScatterHandlerProps)}
+  {#snippet dos_tooltip(props: ScatterHandlerProps)}
+    {@const { x_formatted, y_formatted, label } = props}
     {@const tooltip_data = helpers.format_dos_tooltip({
       x_formatted,
       y_formatted,
@@ -427,11 +429,23 @@
       y_axis_label: internal_y_axis.label ?? ``,
       num_series: Object.keys(doses).length,
     })}
-    {#if tooltip_data.title}<strong>{@html sanitize_html(tooltip_data.title)}</strong><br
-      />{/if}
-    {#each tooltip_data.lines as line, line_idx (line_idx)}
-      <TooltipValue {...line} />{#if line_idx < tooltip_data.lines.length - 1}<br />{/if}
-    {/each}
+    {#if props.shared}
+      <!-- the energy (frequency) line: named even where a linked panel blanks its axis label -->
+      {@const frequency = tooltip_data.lines[is_horizontal ? 0 : 1]}
+      <SharedHoverTooltip
+        {props}
+        at={(point) =>
+          `${is_horizontal ? point.y_formatted : point.x_formatted} ${frequency.unit ?? ``}`}
+      >
+        {#snippet header()}<TooltipValue {...frequency} />{/snippet}
+      </SharedHoverTooltip>
+    {:else}
+      {#if tooltip_data.title}<strong>{@html sanitize_html(tooltip_data.title)}</strong><br
+        />{/if}
+      {#each tooltip_data.lines as line, line_idx (line_idx)}
+        <TooltipValue {...line} />{#if line_idx < tooltip_data.lines.length - 1}<br />{/if}
+      {/each}
+    {/if}
   {/snippet}
 
   <ScatterPlot
@@ -445,7 +459,12 @@
     bind:view
     bind:display
     bind:resolved_padding
-    hover_config={{ threshold_px: 50, ...rest.hover_config }}
+    hover_config={{
+      threshold_px: 50,
+      ...rest.hover_config,
+      // a shared hover reads every DOS at the hovered energy, whichever axis that is on
+      shared: rest.hover_config?.shared && (is_horizontal ? `y` : `x`),
+    }}
     on_point_hover={(event) => {
       const hovered = is_horizontal ? event?.point?.y : event?.point?.x
       hovered_frequency = hovered == null ? null : hovered / display_factor

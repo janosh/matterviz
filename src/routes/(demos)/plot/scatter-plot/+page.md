@@ -319,7 +319,7 @@ The connecting line between points chooses its interpolation via `line_style.cur
 
 ## Shared Hover Across Series
 
-`hover_config.shared` reads every series at once: a guide marks the hovered point's x, each series gets a ring at its point nearest that guide (within `threshold_px`) and one tooltip lists them all, each in the unit of its own axis. It combines with every `mode`: `x` and `y` scrub along an axis (`y` shares the hovered y instead), `nearest` picks a point in 2D first. Handlers and custom `tooltip` snippets receive the same points as `shared`.
+`hover_config.shared` reads every series at once: a guide marks the hovered point's x, each series gets a ring at its point nearest that guide (within `threshold_px`) and one tooltip lists them all, each in the unit of its own axis. It combines with every `mode`: `x` and `y` scrub along an axis (`y` shares the hovered y instead), `nearest` picks a point in 2D first. `shared: 'x'` or `'y'` names the shared axis whatever the mode. With more than 12 series the tooltip lists the hovered one and those nearest it. Handlers and custom `tooltip` snippets receive the same points as `shared`; a custom tooltip keeps the layout by rendering `SharedHoverTooltip` with its own `header`, row `label`, row `value` or `at` text. `Trajectory`, `Bands`, `Dos`, `Cohp` and `XrdPlot` (broadened profiles) do so, and with `IrRamanSpectrum` take any `shared` to mean the axis their time, wave vector, energy, frequency or 2θ is on.
 
 ```svelte example
 <script lang="ts">

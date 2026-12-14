@@ -537,6 +537,36 @@ describe(`XrdPlot`, () => {
     expect(tooltip_el.innerHTML).toMatch(/^(?:<!---->|\s)*2θ: /)
   })
 
+  // the (1 1 1) peak's 2θ: both patterns are the same, so they read the same there. A lone
+  // pattern reads as when hovered alone (its series has no label to list it by)
+  test.each([
+    [`vertical`, true, { A: pattern, B: pattern }, `2θ: 30 ° A: 50.7 B: 50.7`],
+    [`horizontal`, true, { A: pattern, B: pattern }, `2θ: 30 ° A: 50.7 B: 50.7`],
+    [`vertical`, false, { A: pattern, B: pattern }, `A 2θ: 30 ° Intensity: 50.7`],
+    [`vertical`, true, pattern, `2θ: 30 ° Intensity: 50.7`],
+  ] as const)(
+    `broadened %s profile tooltip with shared hover %s`,
+    async (orientation, shared, patterns, text) => {
+      const [x, y] = orientation === `horizontal` ? [50, 30] : [30, 50]
+      const target = await mount_xrd({
+        patterns,
+        broadening_enabled: true,
+        orientation,
+        hover_config: { shared },
+        // hovered/tooltip_point pass through to ScatterPlot but aren't XrdPlot's public props
+        hovered: true,
+        tooltip_point: { x, y, series_idx: 0, point_idx: 1500 },
+      } as XrdProps)
+      expect(query(target, `.plot-tooltip`).textContent.replaceAll(/\s+/g, ` `).trim()).toBe(
+        text,
+      )
+      const guide = target.querySelector(`.shared-hover line`)
+      expect(guide === null).toBe(!shared)
+      const along = orientation === `horizontal` ? `y` : `x`
+      expect(guide?.getAttribute(`${along}1`)).toBe(guide?.getAttribute(`${along}2`))
+    },
+  )
+
   // A profile (measured scan) is never broadened again and gets its own 100 scale, apart
   // from the area-normalized sticks, in either orientation
   test.each([`vertical`, `horizontal`] as const)(
