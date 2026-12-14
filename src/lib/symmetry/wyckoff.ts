@@ -100,12 +100,7 @@ export function wyckoff_positions_from_moyo(
 
   // Group input-cell sites by orbit representative; distinct orbits sharing a Wyckoff letter
   // and element stay separate rows
-  const orbit_members = new Map<number, number[]>()
-  orbits.forEach((rep, idx) => {
-    const members = orbit_members.get(rep) ?? []
-    members.push(idx)
-    orbit_members.set(rep, members)
-  })
+  const orbit_members = Map.groupBy(orbits.keys(), (idx) => orbits[idx])
 
   const n_std = std_cell?.positions.length ?? n_input
   const rows = [...orbit_members.entries()].map(([rep, members]) => {

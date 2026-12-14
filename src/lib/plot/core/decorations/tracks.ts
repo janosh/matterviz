@@ -56,15 +56,12 @@ export function get_legend_grid_cells({
   show_filter?: boolean
 }): LegendGridCell[] {
   const normalized_filter = show_filter ? filter_query.trim().toLowerCase() : ``
-  const grouped_items = new Map<string | null, number[]>()
-  for (const [item_idx, item] of items.entries()) {
-    const searchable_text = `${item.legend_group ?? ``} ${item.label}`.toLowerCase()
-    if (normalized_filter && !searchable_text.includes(normalized_filter)) continue
-    const group = item.legend_group ?? null
-    const item_indices = grouped_items.get(group)
-    if (item_indices) item_indices.push(item_idx)
-    else grouped_items.set(group, [item_idx])
-  }
+  const matches = ({ legend_group, label }: LegendGridItem) =>
+    `${legend_group ?? ``} ${label}`.toLowerCase().includes(normalized_filter)
+  const grouped_items = Map.groupBy(
+    items.keys().filter((idx) => !normalized_filter || matches(items[idx])),
+    (idx) => items[idx].legend_group ?? null,
+  )
   const cells: LegendGridCell[] = show_filter ? [{ kind: `filter` }] : []
   if (show_filter && normalized_filter && grouped_items.size === 0) {
     return [...cells, { kind: `empty` }]

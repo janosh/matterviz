@@ -9,9 +9,15 @@
   import CameraSection from '#lib/scene/CameraSection.svelte'
   import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
   import { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
-  import { resolve_value_range, to_color_scale_config } from '#lib/plot/core/scales.ts'
+  import {
+    range_input_end,
+    resolve_value_range,
+    set_range_end,
+    to_color_scale_config,
+  } from '#lib/plot/core/scales.ts'
   import { html_to_text, make_change_detector } from 'svelte-widgets/utils'
   import { parse_num_token } from '#lib/utils.ts'
+  import type { ColorScaleConfig } from '#lib/plot/core/types.ts'
   import type { ShortcutScope } from '#lib/shortcuts.ts'
   import { untrack, type Snippet } from 'svelte'
   import { sorted_numbers, type Vec2 } from '#lib/math.ts'
@@ -57,7 +63,7 @@
     fermi_data?: FermiSurfaceData
     band_data?: BandGridData
     property_name?: string // coloured by in `property` mode (default: the first present)
-    fitted_value_range?: Vec2 // placeholder for the color_scale.value_range ends left unset
+    fitted_value_range?: Vec2 // auto range of unset color_scale.value_range ends (placeholders)
     custom_property_label?: string // label of the unnamed property, e.g. "Fermi velocity"
     selected_bands?: number[]
     isolated_band?: number | null // a host's band shown alone until a band edit here ends it
@@ -67,7 +73,7 @@
 
   // color_scale's scheme and value_range, edited in place by the select and range inputs
   const color_scale_config = $derived(to_color_scale_config(color_scale))
-  const set_value_range = (value_range: Vec2 | undefined): void => {
+  const set_value_range = (value_range: ColorScaleConfig[`value_range`]): void => {
     if (value_range || color_scale_config.value_range) {
       color_scale = { ...color_scale_config, value_range }
     }
@@ -120,21 +126,17 @@
   untrack(sync_bindable_defaults)
   $effect(() => sync_bindable_defaults(available_bands_changed(available_bands.join(`,`))))
 
-  // An emptied field returns to auto; one typed bound keeps the fitted value for the other. A
-  // partial entry (`-`, `1e`) also reads as `` but is flagged by badInput: keep the range.
-  function set_color_bound(
-    bound_idx: 0 | 1,
-    event: Event & { currentTarget: HTMLInputElement },
-  ) {
-    const { value, validity } = event.currentTarget
-    if (validity.badInput) return
-    const parsed = parse_num_token(value)
-    if (Number.isFinite(parsed)) {
-      const range = resolve_value_range(color_scale, fitted_value_range ?? [0, 1])
-      range[bound_idx] = parsed
-      set_value_range(range)
-    } else if (value.trim() === ``) set_value_range(undefined)
+  // A typed bound pins that end and an emptied one returns it to auto (set_range_end)
+  const set_color_bound = (bound_idx: 0 | 1, input: HTMLInputElement): void => {
+    const end = range_input_end(input)
+    if (end !== undefined) {
+      set_value_range(set_range_end(color_scale_config.value_range, bound_idx, end))
+    }
   }
+  // an unset end's placeholder: the end the surface is colored with
+  const resolved_value_range = $derived(
+    fitted_value_range && resolve_value_range(color_scale, fitted_value_range),
+  )
 
   // the bands shown: an isolated one alone, which an edit starts from and ends
   const shown_bands = $derived(isolated_band === null ? selected_bands : [isolated_band])
@@ -319,10 +321,10 @@
                 step="any"
                 style="width: 4.5em"
                 value={color_scale_config.value_range?.[bound_idx] ?? ``}
-                placeholder={fitted_value_range
-                  ? format_num(fitted_value_range[bound_idx], `.3~g`)
+                placeholder={resolved_value_range
+                  ? format_num(resolved_value_range[bound_idx], `.3~g`)
                   : ``}
-                oninput={(event) => set_color_bound(bound_idx, event)}
+                oninput={(event) => set_color_bound(bound_idx, event.currentTarget)}
                 aria-label={`Colour range ${bound_idx ? `max` : `min`}`}
               />
             {/each}

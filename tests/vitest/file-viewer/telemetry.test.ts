@@ -45,8 +45,8 @@ test(`summarizes received and displayed frames per window, then starts a new win
     shown_fps: 10,
     wire_bytes_per_frame: 1000,
     wire_mbit_s: 0.04, // 11 kB * 8 / 2 s
-    rtt_ms: { p50: 55, p95: 60 },
-    prepare_ms: { p50: 35, p95: 40, mean: 35 },
+    rtt_ms: { p50: 55, p95: 59.5 }, // linear interpolation at index 9.5 of 50..60
+    prepare_ms: { p50: 35, p95: 39.5, mean: 35 },
     prepare_wait_ms: { p50: 2, mean: 2 },
     decode_ms: { p50: 2, mean: 2 },
     animation_frame_ms: { p50: 100, mean: 100 },
@@ -57,6 +57,12 @@ test(`summarizes received and displayed frames per window, then starts a new win
   // nothing new: no empty record
   telemetry.flush()
   expect(records).toHaveLength(2)
+  // a window without decodes drops decode_ms rather than reporting a mean of 0
+  telemetry.frame(sample(11, 70))
+  clock = 4000
+  vi.advanceTimersByTime(2000)
+  expect(records[2]).toMatchObject({ frames_received: 1, rtt_ms: { p50: 70 } })
+  expect(records[2].decode_ms).toBeUndefined()
 })
 
 test(`a disabled collector posts nothing and tracks nothing`, () => {

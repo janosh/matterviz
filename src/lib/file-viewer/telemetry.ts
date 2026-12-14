@@ -5,6 +5,7 @@
 // remote machine, so these numbers separate host reads, the network and webview rendering.
 // Free of DOM and Svelte imports, like host-bridge.ts which records into it.
 
+import { mean, quantile_unordered } from '#lib/math.ts'
 import type { PrepareTiming } from '#lib/trajectory/prepare-pool.ts'
 
 interface FrameSample {
@@ -23,21 +24,17 @@ export type TelemetryRecord = Record<string, unknown> & { kind: string }
 
 const FLUSH_INTERVAL_MS = 2000
 
-const quantile = (sorted: number[], fraction: number): number | undefined =>
-  sorted.length
-    ? sorted[Math.min(sorted.length - 1, Math.floor(fraction * sorted.length))]
+const round = (value: number, digits = 2): number | undefined =>
+  Number.isFinite(value) ? Number(value.toFixed(digits)) : undefined
+// Permutes `values` (quickselect): every caller passes an array read only here
+const stats = (values: number[]) =>
+  values.length
+    ? {
+        p50: round(quantile_unordered(values, 0.5)),
+        p95: round(quantile_unordered(values, 0.95)),
+        mean: round(mean(values)),
+      }
     : undefined
-const round = (value: number | undefined, digits = 2): number | undefined =>
-  value === undefined || !Number.isFinite(value) ? undefined : Number(value.toFixed(digits))
-const stats = (values: number[]): Record<string, number | undefined> => {
-  const sorted = values.toSorted((val_a, val_b) => val_a - val_b)
-  const mean = sorted.reduce((sum, value) => sum + value, 0) / (sorted.length || 1)
-  return {
-    p50: round(quantile(sorted, 0.5)),
-    p95: round(quantile(sorted, 0.95)),
-    mean: round(mean),
-  }
-}
 
 export interface PlaybackTelemetry {
   readonly enabled: boolean

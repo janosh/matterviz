@@ -7,7 +7,7 @@
 import { is_finite_number } from '#lib/utils.ts'
 import { is_plain_object } from 'svelte-widgets/utils'
 import { display_idx } from '#lib/labels.ts'
-import { load as yaml_load } from 'js-yaml'
+import { parse_yaml } from 'svelte-widgets/yaml'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import type {
   BornChargeData,
@@ -172,7 +172,7 @@ function parse_atoms(data: Record<string, unknown>): PhononModeAtom[] {
 // atom masses that undo the mass weighting).
 // Frequencies are returned in the file's own unit, which phonopy writes as THz.
 export function parse_phonon_modes(content: string): PhononModeData {
-  const parsed: unknown = yaml_load(content)
+  const parsed: unknown = parse_yaml(content)
   if (!is_plain_object(parsed)) throw new Error(`phonopy YAML did not parse to a mapping`)
 
   const atoms = parse_atoms(parsed)

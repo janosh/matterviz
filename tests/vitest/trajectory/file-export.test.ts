@@ -20,7 +20,6 @@ import {
 } from '#lib/trajectory/file-export.ts'
 import { parse_xyz_trajectory } from '#lib/trajectory/parse/xyz.ts'
 import { create_warning_collector } from '#lib/trajectory/parse/shared.ts'
-import { unzipSync } from 'fflate'
 import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { fromStore, writable } from 'svelte/store'
 import { set_download_handler } from 'svelte-widgets/browser'
@@ -28,6 +27,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/tes
 import { doc_query, reset_section, set_input } from '../setup.ts'
 import { max_abs_error } from '../numeric-helpers.ts'
 import { make_crystal, with_property_rows } from '../test-fixtures.ts'
+import { read_zip } from '#lib/io/zip.ts'
 
 // Saves reach `download`'s global hook (the one VS Code webviews install), also from inside
 // svelte-widgets' FileExportState, which a module mock of svelte-widgets/browser can't reach
@@ -273,18 +273,28 @@ describe(`serialize_extxyz_frame_range`, () => {
 })
 
 describe(`create_poscar_frame_range_zip`, () => {
-  const read_zip = async (blob: Blob) => unzipSync(new Uint8Array(await blob.arrayBuffer()))
+  // written with the platform's deflate, read back the same way (Python's zipfile and unzip -t
+  // accept these archives too)
+  const read_files = async (blob: Blob) =>
+    Object.fromEntries(
+      await Promise.all(
+        (await read_zip(blob)).map(async ({ name, stream }) => [
+          name,
+          await new Response(await stream()).text(),
+        ]),
+      ),
+    )
 
   test(`writes one numbered POSCAR per frame, each holding that frame's geometry`, async () => {
     const blob = await create_poscar_frame_range_zip(0, 2, resolver, `run.extxyz`, 3)
     expect(blob.type).toBe(`application/zip`)
-    const files = await read_zip(blob)
+    const files = await read_files(blob)
     expect(Object.keys(files).toSorted()).toEqual([
       `run_frame_0001.vasp`,
       `run_frame_0002.vasp`,
       `run_frame_0003.vasp`,
     ])
-    const first = new TextDecoder().decode(files[`run_frame_0001.vasp`])
+    const first = files[`run_frame_0001.vasp`]
     expect(first.split(`\n`)[1]).toBe(`1.0`) // POSCAR scale line
     expect(first).toContain(`Si O`)
     expect(first.endsWith(`\n`)).toBe(true)
@@ -294,13 +304,13 @@ describe(`create_poscar_frame_range_zip`, () => {
       [1, 0.1],
       [2, 0.2],
     ] as const) {
-      const text = new TextDecoder().decode(files[`run_frame_000${frame_idx + 1}.vasp`])
+      const text = files[`run_frame_000${frame_idx + 1}.vasp`]
       const parsed = parse_poscar(text)
       expect(parsed?.sites[0].xyz[0]).toBeCloseTo(expected_x, 6)
     }
     // names by absolute frame number, not position in the exported range
     const sub = await create_poscar_frame_range_zip(1, 2, resolver, `run.extxyz`, 3)
-    expect(Object.keys(await read_zip(sub)).toSorted()).toEqual([
+    expect(Object.keys(await read_files(sub)).toSorted()).toEqual([
       `run_frame_0002.vasp`,
       `run_frame_0003.vasp`,
     ])

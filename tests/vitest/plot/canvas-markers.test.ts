@@ -84,11 +84,13 @@ const batch = (n_markers: number, overrides: Partial<FlatMarker> = {}) =>
 const stamps = (overrides: Partial<FlatMarker>) => filled_path(draw([marker(overrides)])).added
 
 // d3-color rejected modern syntax, which sent every marker with a page-canvas halo to SVG
+// (oklch() and friends resolve in the browser, which happy-dom's CSS parser rejects)
 test.each([
   [`none`, true],
   [`#4e79a7`, true],
   [`rgb(255 255 255)`, true],
-  [`oklch(0.7 0.1 250)`, true],
+  [`hsl(210 50% 40% / 0.5)`, true],
+  [`steelblue`, true],
   [`var(--marker)`, false],
   [`currentColor`, false],
   [`not-a-color`, false],
@@ -271,7 +273,8 @@ describe(`canvas markers`, () => {
 })
 
 describe(`canvas marker sprites (dense plots)`, () => {
-  // jsdom has no OffscreenCanvas: the stub records each sprite and the calls painting it
+  // happy-dom paints no sprites: the stub records each sprite and the calls painting it. It
+  // also replaces svelte-widgets' color probe canvas, so fills are hex, read without painting
   const stub_offscreen = (context = true) => {
     const sprites: { width: number; height: number; ctx: ReturnType<typeof fake_ctx> }[] = []
     class StubOffscreenCanvas {
@@ -291,8 +294,8 @@ describe(`canvas marker sprites (dense plots)`, () => {
   test(`stamps cached sprites snapped to device pixels, sized for strokes and miters`, () => {
     const sprites = stub_offscreen()
     const markers = [
-      ...batch(SPRITE_MIN_MARKERS, { fill: `red` }),
-      ...batch(5, { fill: `blue` }),
+      ...batch(SPRITE_MIN_MARKERS, { fill: `#f00` }),
+      ...batch(5, { fill: `#00f` }),
       marker({ cx: NaN }), // invalid: skipped
     ]
     const ctx = draw(markers, { width: 100, height: 100, pixel_ratio: 2 })
@@ -307,7 +310,7 @@ describe(`canvas marker sprites (dense plots)`, () => {
     // the path renderer paints each sprite, its circle centred
     expect(ops(sprites[0].ctx, `arc`)[0].args.slice(0, 3)).toEqual([4.5, 4.5, 3])
     // symbols add 10 miter half-widths of the 1 px stroke to their sqrt(π·3²) bounding radius
-    draw(batch(SPRITE_MIN_MARKERS, { fill: `navy`, symbol_type: `Triangle` }))
+    draw(batch(SPRITE_MIN_MARKERS, { fill: `#000080`, symbol_type: `Triangle` }))
     expect(sprites[2].width).toBe(Math.ceil(2 * (Math.sqrt(Math.PI * 9) + 5 + 1)))
     const invisible = draw(batch(SPRITE_MIN_MARKERS, { fill: `none`, stroke: `none` }))
     expect(ops(invisible, `drawImage`)).toHaveLength(0)
@@ -322,8 +325,8 @@ describe(`canvas marker sprites (dense plots)`, () => {
       ),
     ],
     [`sprites exceed the size cap`, batch(SPRITE_MIN_MARKERS, { radius: MAX_SPRITE_SIDE })],
-    [`there is no offscreen 2D context`, batch(SPRITE_MIN_MARKERS, { fill: `teal` }), false],
-    [`below the sprite threshold`, batch(SPRITE_MIN_MARKERS - 1, { fill: `green` })],
+    [`there is no offscreen 2D context`, batch(SPRITE_MIN_MARKERS, { fill: `#088` }), false],
+    [`below the sprite threshold`, batch(SPRITE_MIN_MARKERS - 1, { fill: `#008000` })],
   ])(`falls back to paths when %s`, (_label, markers, context = true) => {
     stub_offscreen(context)
     const ctx = draw(markers)

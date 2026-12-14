@@ -246,7 +246,7 @@ class MatterVizWidget(AnyWidget):
         self._bundle_dir = _bundle_dir()
         self._esm_text = None
         # A remote bundle syncs as the URL of its code-split entry, whose chunks load
-        # per component (~1.2 MB for a 2D plot vs ~5.8 MB), and which anywidget
+        # per component (~0.8 MB for a 2D plot vs ~5.4 MB), and which anywidget
         # imports: construction fetches nothing (works offline) and saved notebooks
         # carry a short URL per widget, not a ~6 MB bundle copy. A local build syncs
         # as the single file's text, the browser can't load a path.

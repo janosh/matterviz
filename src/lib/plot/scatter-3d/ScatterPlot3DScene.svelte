@@ -6,7 +6,7 @@
   import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { in_range, type Vec2, type Vec3 } from '#lib/math.ts'
+  import { in_range, partition_point, type Vec2, type Vec3 } from '#lib/math.ts'
   import type {
     AxisConfig3D,
     CameraProjection3D,
@@ -332,14 +332,8 @@
   // Instance index of the marker with `key`, -1 when it isn't drawn
   const marker_idx = (key: number): number => {
     const { keys } = markers
-    let [lo, hi] = [0, keys.length - 1]
-    while (lo <= hi) {
-      const mid = (lo + hi) >>> 1
-      if (keys[mid] === key) return mid
-      if (keys[mid] < key) lo = mid + 1
-      else hi = mid - 1
-    }
-    return -1
+    const idx = partition_point(keys, (val) => val < key)
+    return keys[idx] === key ? idx : -1
   }
 
   // The data point behind a marker key, built on demand

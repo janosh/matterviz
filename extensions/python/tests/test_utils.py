@@ -32,7 +32,7 @@ def test_element_data() -> None:
     assert element_data.number.tolist() == list(range(1, 119))
     assert element_data.shape[1] == 47
     iron = element_data.loc["Fe", ["name", "atomic_mass", "electronegativity"]]
-    assert iron.tolist() == ["Iron", 55.8452, 1.83]
+    assert iron.tolist() == ["Iron", 55.845, 1.83]
     assert np.isnan(element_data.electronegativity["He"])  # JSON null
 
 

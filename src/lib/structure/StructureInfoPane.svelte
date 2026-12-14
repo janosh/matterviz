@@ -181,11 +181,12 @@
       },
       info_row(`Charge`, `${format_num(structure.charge || 0)}e`, `structure-charge`),
     ]
-    // Only display scalar values (skip arrays and objects)
+    // Only display scalar values (skip arrays and objects), numbers to 6 significant digits
     for (const [key, value] of Object.entries(structure.properties ?? {})) {
       if (value == null || typeof value === `object`) continue
       const label = key.replaceAll(`_`, ` `).replaceAll(/\b\w/g, (char) => char.toUpperCase())
-      structure_rows.push(info_row(label, String(value), `structure-prop-${key}`))
+      const text = typeof value === `number` ? format_num(value, `.6~g`) : String(value)
+      structure_rows.push(info_row(label, text, `structure-prop-${key}`))
     }
     const cards: InfoPaneCard[] = [{ title: `Structure`, rows: structure_rows }]
     if (!(`lattice` in structure)) return cards

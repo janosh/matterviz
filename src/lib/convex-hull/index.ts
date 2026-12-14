@@ -36,8 +36,9 @@ export * from './gas-thermodynamics.ts'
 export { default as GasPressureControls } from './GasPressureControls.svelte'
 export {
   analyze_temperature_data,
-  apply_category_markers,
+  apply_category_style,
   build_entry_tooltip_text,
+  compare_stability,
   compute_all_polymorph_stats,
   compute_hull_stability,
   entry_is_stable,
@@ -50,10 +51,12 @@ export {
   get_point_color_for_entry,
   highlight_matcher,
   HULL_STABILITY_TOL,
+  hull_tie_lines,
   interpolate_energy_at_temperature,
   is_on_hull,
   is_unary_entry,
   merge_highlight_style,
+  stability_comparison_card,
   visible_entries,
 } from './helpers.ts'
 export type {

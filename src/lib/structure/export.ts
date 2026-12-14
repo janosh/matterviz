@@ -680,7 +680,7 @@ export function structure_to_cif_str(
     `data_${get_cif_block_name(structure)}`,
     ``,
     ...([`a`, `b`, `c`, `alpha`, `beta`, `gamma`] as const).map(
-      (key, idx) => `_cell_${idx < 3 ? `length` : `angle`}_${key} ${params[key].toFixed(6)}`,
+      (key, idx) => `_cell_${idx < 3 ? `length` : `angle`}_${key} ${params[key].toFixed(8)}`,
     ),
   ]
 

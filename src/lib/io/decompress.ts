@@ -4,6 +4,7 @@ import {
   HDF5_EXT_REGEX,
 } from '#lib/constants.ts'
 import { has_gzip_magic, has_hdf5_magic, is_binary_payload } from './is-binary.ts'
+import { read_zip } from './zip.ts'
 
 // A file's own name (directories dropped: an `elfcar_runs/` or `build/` folder says nothing
 // about the files in it) without its trailing compression extensions, stripped repeatedly so
@@ -25,7 +26,7 @@ type CompressionFormat = keyof typeof COMPRESSION_FORMATS
 // Formats the platform DecompressionStream inflates natively
 export type StreamCompressionFormat = Exclude<CompressionFormat, `zip` | `xz` | `bz2` | `lzw`>
 // Formats this module can inflate in the browser: stream formats plus single-file ZIP
-// archives (via fflate). xz, bz2 and lzw have no decoder.
+// archives (see zip.ts). xz, bz2 and lzw have no decoder.
 type BrowserCompressionFormat = StreamCompressionFormat | `zip`
 
 export const is_stream_compression_format = (
@@ -65,10 +66,6 @@ export function compression_wrapper_of(
 // repetitive input) and 2 GiB is past anything downstream can consume (h5wasm heap ~2 GB)
 export const MAX_INFLATED_BYTES = 2 * 1024 * 1024 * 1024
 
-const bomb_msg = (format: CompressionFormat, inflated: number, max_bytes: number) =>
-  `${format.toUpperCase()} payload inflates to at least ${inflated} bytes, past the ` +
-  `${max_bytes}-byte limit; extract it and open the parts you need`
-
 // Aborts the inflate when the running output passes `max_bytes`, not after buffering it all
 export const inflation_limiter = (
   format: CompressionFormat,
@@ -78,28 +75,28 @@ export const inflation_limiter = (
   return new TransformStream({
     transform(chunk, controller) {
       inflated += chunk.byteLength
-      if (inflated > max_bytes) throw new Error(bomb_msg(format, inflated, max_bytes))
+      if (inflated > max_bytes) {
+        throw new Error(
+          `${format.toUpperCase()} payload inflates to at least ${inflated} bytes, past the ` +
+            `${max_bytes}-byte limit; extract it and open the parts you need`,
+        )
+      }
       controller.enqueue(chunk)
     },
   })
 }
 
-// The one payload file of a ZIP archive. Directory entries, macOS resource forks and
-// dotfiles are ignored; anything else ambiguous is an error rather than a silent pick.
-const unzip_single_entry = async (
-  bytes: Uint8Array,
-): Promise<{ name: string; bytes: Uint8Array }> => {
-  const { unzipSync } = await import(`fflate`)
-  // Inspect the directory before allocating or inflating any entry. Ignored metadata may
-  // dwarf the payload, and ambiguous archives must fail before decompressing their contents.
-  const entries: { name: string; inflated: number }[] = []
-  unzipSync(bytes, {
-    filter: ({ name, originalSize, size }) => {
-      if (!name.endsWith(`/`) && !name.startsWith(`__MACOSX/`) && !/(?:^|\/)\./.test(name))
-        entries.push({ name, inflated: Math.max(originalSize, size) })
-      return false
-    },
-  })
+// The one payload file of a ZIP archive, streamed out of `blob` (only its central directory
+// is read up front). Directory entries, macOS resource forks and dotfiles are ignored (never
+// inflated); anything else ambiguous is an error rather than a silent pick.
+const zip_payload_stream = async (
+  blob: Blob,
+  on_entry_name?: (name: string) => void,
+): Promise<ReadableStream<Uint8Array>> => {
+  const entries = (await read_zip(blob)).filter(
+    ({ name }) =>
+      !name.endsWith(`/`) && !name.startsWith(`__MACOSX/`) && !/(?:^|\/)\./.test(name),
+  )
   if (entries.length !== 1) {
     const names = entries.map(({ name }) => name).join(`, `)
     throw new Error(
@@ -108,16 +105,13 @@ const unzip_single_entry = async (
         : `ZIP archive must contain exactly one file, found ${entries.length}: ${names}`,
     )
   }
-  const { name, inflated } = entries[0]
-  // fflate allocates from the declared size and bounds its writes to that buffer.
-  if (inflated > MAX_INFLATED_BYTES)
-    throw new Error(bomb_msg(`zip`, inflated, MAX_INFLATED_BYTES))
-  const entry_bytes = unzipSync(bytes, { filter: (entry) => entry.name === name })[name]
-  return { name: name.split(`/`).pop() ?? name, bytes: entry_bytes }
+  const [{ name, stream }] = entries
+  on_entry_name?.(name.split(`/`).pop() ?? name)
+  return stream()
 }
 
-// Inflate one browser-decompressible layer of `blob` (its bytes streamed, never buffered,
-// except a ZIP archive's), reporting a ZIP's entry name
+// Inflate one browser-decompressible layer of `blob` (its bytes streamed, never buffered),
+// reporting a ZIP's entry name
 const decompress_blob = async (
   blob: Blob,
   format: BrowserCompressionFormat,
@@ -125,20 +119,12 @@ const decompress_blob = async (
   on_entry_name?: (name: string) => void,
 ): Promise<Blob> => {
   try {
-    const stream = blob.stream()
-    if (format === `zip`) {
-      // fflate needs the whole archive: the identity transform lets an abort stop the buffering
-      const zip_stream = stream.pipeThrough(new TransformStream(), { signal })
-      const bytes = new Uint8Array(await new Response(zip_stream).arrayBuffer())
-      signal?.throwIfAborted()
-      const entry = await unzip_single_entry(bytes)
-      on_entry_name?.(entry.name)
-      // The archive is ArrayBuffer-backed; Blob snapshots the entry bytes.
-      return new Blob([entry.bytes as Uint8Array<ArrayBuffer>])
-    }
-    const decompressed = stream
-      .pipeThrough(new DecompressionStream(format), { signal })
-      .pipeThrough(inflation_limiter(format))
+    const stream: ReadableStream<Uint8Array> =
+      format === `zip`
+        ? await zip_payload_stream(blob, on_entry_name)
+        : blob.stream().pipeThrough(new DecompressionStream(format))
+    // the limiter, not the declared size, bounds the output: a ZIP directory can lie
+    const decompressed = stream.pipeThrough(inflation_limiter(format), { signal })
     return await new Response(decompressed).blob()
   } catch (error) {
     // An abort is the caller's cancellation, not a corrupt archive

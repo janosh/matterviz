@@ -612,6 +612,8 @@ describe(`resolve_axis_ranges`, () => {
     [`log`, [1, 10], [100, null], [100, 1000]],
     [`log`, [1, 10], [null, 0.01], [0.001, 0.01]],
     [`log`, [1, 10], [10, 1], [10, 1]],
+    // auto reaching 0 spans 1.1x, not max / LOG_EPS (5 to 1.5e10)
+    [`log`, [0, 3], [5, null], [5, 5.5]],
     [`time`, [epoch, epoch + 1000], [epoch + day, null], [epoch + day, epoch + day + 1000]],
     [`time`, [epoch, epoch + 1000], [null, epoch - day], [epoch - day - 1000, epoch - day]],
     [`time`, [epoch, epoch], [epoch, null], [epoch, epoch + day]],

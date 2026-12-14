@@ -2,6 +2,7 @@ import ConvexHullControls from '#lib/convex-hull/ConvexHullControls.svelte'
 import { hull_style_css } from '#lib/convex-hull/helpers.ts'
 import { default_controls } from '#lib/convex-hull/index.ts'
 import type { ConvexHullEntry } from '#lib/convex-hull/types.ts'
+import { STABILITY_CLASS_CATEGORY } from '#lib/convex-hull/types.ts'
 import { flushSync, mount, type ComponentProps } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
 import { bind_props, doc_query, set_input } from '../setup.ts'
@@ -45,6 +46,29 @@ const press = (toggle: HTMLElement, key: string): KeyboardEvent => {
   return event
 }
 
+test(`category colors fill the legend swatches (stability classes)`, () => {
+  const entry = (stability_class: string) => ({ ...mag(), stability_class })
+  mount_controls({
+    entry_category: STABILITY_CLASS_CATEGORY,
+    stable_entries: [entry(`TP`), entry(`FN`)],
+    unstable_entries: [entry(`FP`), entry(`TN`), entry(`TN`)],
+  })
+  expect(
+    document.querySelector(`.category-filters`)?.previousElementSibling?.textContent,
+  ).toBe(`Stability`)
+  expect(
+    magnetic_toggles().map((toggle) => [
+      toggle.textContent?.trim(),
+      toggle.querySelector(`svg`)?.style.fill,
+    ]),
+  ).toEqual([
+    [`TP (1)`, `#009E73`],
+    [`FP (1)`, `#D55E00`],
+    [`FN (1)`, `#CC79A7`],
+    [`TN (2)`, `#999999`],
+  ])
+})
+
 describe(`ConvexHullControls category filters (magnetic default)`, () => {
   test(`shows one toggle per ordering in data with counts, swatches, initial hidden state`, () => {
     mount_controls({
@@ -60,6 +84,7 @@ describe(`ConvexHullControls category filters (magnetic default)`, () => {
     // assert via toBeTruthy() -- oxlint rewrites it to toBe(true), failing on string|null
     for (const toggle of toggles) {
       expect(toggle.querySelector(`svg path`)?.getAttribute(`d`)).toMatch(/^M/)
+      expect(toggle.querySelector(`svg`)?.style.fill).toBe(``) // no category colors: currentColor
     }
     // FiM/NM absent from data -> no toggles
     expect(document.body.textContent).not.toContain(`FiM`)

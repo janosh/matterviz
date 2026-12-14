@@ -169,7 +169,12 @@ export type HistogramOptions = PlotElementOptions &
   >
 
 export { create_axis_loader } from './core/axis-utils.ts'
-export { pareto_staircase, running_best_line } from './core/frontier.ts'
+export {
+  pareto_indices,
+  pareto_staircase,
+  running_best_indices,
+  running_best_line,
+} from './core/frontier.ts'
 export {
   create_collapsible_legend,
   type CollapsibleLegend,

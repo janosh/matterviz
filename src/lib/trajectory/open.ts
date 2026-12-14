@@ -26,6 +26,7 @@ import type {
   TrajectoryMetadata,
   TrajectorySource,
 } from './index.ts'
+import { ase_json_frame, is_ase_json } from './parse/ase-json.ts'
 import { parse_lammps_trajectory } from './parse/lammps.ts'
 import { parse_vasp_outcar } from './parse/outcar.ts'
 import { parse_pymatgen_trajectory } from './parse/pymatgen.ts'
@@ -130,6 +131,13 @@ const parse_json_frames = (value: unknown, collector: WarningCollector): ParsedT
   if (Array.isArray(value))
     return { format: `json`, frames: json_frames(value, collector.warn), metadata: {} }
   if (!is_plain_object(value)) throw new Error(`Invalid data format`)
+  // an ASE JSON database: each row a frame, its index the step
+  if (is_ase_json(value)) {
+    const rows = value.ids.map((_id, row_idx) =>
+      ase_json_frame(value, row_idx, collector.warn),
+    )
+    return { format: `ase-json`, frames: json_frames(rows, collector.warn), metadata: {} }
+  }
   // `lattice` is null (not absent) for a pymatgen molecule trajectory
   if (
     value[`@class`] === `Trajectory` &&
@@ -152,8 +160,9 @@ const parse_json_frames = (value: unknown, collector: WarningCollector): ParsedT
   throw new Error(`Unrecognized trajectory format`)
 }
 
-// Run from an already-parsed JSON value: a pymatgen Trajectory, `{ frames: [...] }`, an array
-// of structures/frames, or a single structure. Synchronous; used by anywidget and JupyterLab.
+// Run from an already-parsed JSON value: a pymatgen Trajectory, an ASE JSON database,
+// `{ frames: [...] }`, an array of structures/frames, or a single structure. Synchronous; used
+// by anywidget and JupyterLab.
 export const trajectory_from_json = (
   value: unknown,
   provenance: TrajectoryProvenance = {},

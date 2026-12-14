@@ -1,5 +1,6 @@
 import { tooltip_paint } from '#lib/colors/index.ts'
 import { host } from '#lib/host.ts'
+import { create_zip } from '#lib/io/zip.ts'
 import {
   AXIS_TITLE_OFFSET,
   type Rect,
@@ -1103,3 +1104,7 @@ export const library_prop_docs = async (): Promise<Record<string, ComponentDoc>>
   )
   return Object.fromEntries(docs)
 }
+
+// archive bytes as a fetched or dropped .zip would carry them
+export const zip_bytes = async (files: Record<string, Uint8Array>) =>
+  new Uint8Array(await (await create_zip(files)).arrayBuffer())

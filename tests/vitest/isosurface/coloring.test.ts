@@ -1,6 +1,6 @@
 // Tests for colormap LUTs and scalar-to-vertex-color mapping
 import {
-  auto_color_config,
+  auto_color_scheme,
   compute_scalar_range,
   fit_value_range,
   is_signed_range,
@@ -151,11 +151,8 @@ test.each([
 })
 
 test.each([
-  [`signed data gets diverging RdBu with a symmetric`, -3, `interpolateRdBu`, [-5, 5]],
-  [`non-negative data gets Viridis over the [min, max]`, 1, `interpolateViridis`, [1, 5]],
-])(`auto_color_config: %s range`, (_label, min, scheme, value_range) => {
-  expect(auto_color_config({ min, max: 5, abs_max: 5, mean: 1 })).toEqual({
-    scheme,
-    value_range,
-  })
+  [`signed data gets diverging RdBu`, -3, `interpolateRdBu`],
+  [`non-negative data gets Viridis`, 1, `interpolateViridis`],
+])(`auto_color_scheme: %s`, (_label, min, scheme) => {
+  expect(auto_color_scheme({ min, max: 5, abs_max: 5, mean: 1 })).toBe(scheme)
 })

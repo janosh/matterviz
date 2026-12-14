@@ -1,6 +1,7 @@
 // Frontier overlays for scatter plots: the running best along x (e.g. state of the art
-// over time) and the Pareto staircase of two competing objectives. Both take finite
-// points only (filter missing values first) and return null when there is no line.
+// over time) and the Pareto staircase of two competing objectives, plus the indices of the
+// points on each. All take finite points only (filter missing values first); the line
+// builders return null when there is no line.
 
 type Point = { x: number; y: number }
 type Better = `higher` | `lower`
@@ -15,9 +16,8 @@ const assert_finite = (points: readonly Point[]): void => {
   }
 }
 
-// Indices of points that set a new strict record for y in x order. Same-x ties go
-// best-first, so only the best point at a given x can define the frontier.
-export const running_best_indices = (points: readonly Point[], better: Better): number[] => {
+// Unchecked sweep: indices of the distinct strict y records in x order
+const record_indices = (points: readonly Point[], better: Better): number[] => {
   const sign = better === `higher` ? 1 : -1
   const order = points
     .map((_, idx) => idx)
@@ -36,6 +36,43 @@ export const running_best_indices = (points: readonly Point[], better: Better): 
   return records
 }
 
+// Every point equal to one of the given ones, in input order: equal points tie, so a
+// copy of a frontier point is on the frontier too
+const with_ties = (points: readonly Point[], indices: number[]): number[] => {
+  const keys = new Set(indices.map((idx) => `${points[idx].x},${points[idx].y}`))
+  return points.flatMap(({ x, y }, idx) => (keys.has(`${x},${y}`) ? [idx] : []))
+}
+
+// Indices of points that set a new record for y in x order, e.g. the releases that moved
+// the state of the art, in input order. Same-x ties go best-first, so only the best
+// value at a given x can define the frontier; every copy of a record point is included.
+export const running_best_indices = (points: readonly Point[], better: Better): number[] => {
+  assert_finite(points)
+  return with_ties(points, record_indices(points, better))
+}
+
+// sign-flip both axes to minimize: then the best-y records in best-x order are exactly
+// the distinct non-dominated points (an O(n log n) sweep, not all-pairs comparisons)
+const pareto_sweep = (points: readonly Point[], x_better: Better, y_better: Better) => {
+  const [x_sign, y_sign] = [x_better === `higher` ? -1 : 1, y_better === `higher` ? -1 : 1]
+  return record_indices(
+    points.map(({ x, y }) => ({ x: x_sign * x, y: y_sign * y })),
+    `lower`,
+  )
+}
+
+// Indices of the non-dominated points (no other point is at least as good on both axes
+// and strictly better on one), in input order. Equal points don't dominate each other,
+// so every copy of a frontier point is included.
+export const pareto_indices = (
+  points: readonly Point[],
+  x_better: Better,
+  y_better: Better,
+): number[] => {
+  assert_finite(points)
+  return with_ties(points, pareto_sweep(points, x_better, y_better))
+}
+
 // Step line tracing the running best: flat at each record's y, stepping up (or down) at
 // the next record's x, extended to end_x (e.g. today on a time axis) so the current best
 // reads as still standing. Null without a segment to draw (no points, or one record that
@@ -46,8 +83,8 @@ export const running_best_line = (
   end_x: number,
 ): Line | null => {
   assert_finite(points)
+  const records = record_indices(points, better).map((idx) => points[idx])
   if (!Number.isFinite(end_x)) throw new RangeError(`end_x must be finite: ${end_x}`)
-  const records = running_best_indices(points, better).map((idx) => points[idx])
   if (records.length === 0) return null
   const line: Line = { x: [], y: [] }
   for (const [idx, record] of records.entries()) {
@@ -77,13 +114,8 @@ export const pareto_staircase = (
   y_better: Better,
 ): Line | null => {
   assert_finite(points)
-  // sign-flip so both axes minimize: then the best-y records in best-x order are
-  // exactly the non-dominated points (an O(n log n) sweep, not all-pairs comparisons)
+  const frontier = pareto_sweep(points, x_better, y_better).map((idx) => points[idx])
   const [x_sign, y_sign] = [x_better === `higher` ? -1 : 1, y_better === `higher` ? -1 : 1]
-  const frontier = running_best_indices(
-    points.map(({ x, y }) => ({ x: x_sign * x, y: y_sign * y })),
-    `lower`,
-  ).map((idx) => points[idx])
   if (frontier.length === 0) return null
   // worst extents by loop: spreading large arrays into Math.max overflows the arg limit
   let [worst_x, worst_y] = [points[0].x, points[0].y]

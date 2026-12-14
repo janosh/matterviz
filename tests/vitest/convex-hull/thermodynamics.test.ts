@@ -290,17 +290,21 @@ const corners = (spatial_dim: number): number[][] =>
   })
 
 describe(`N-dimensional quickhull`, () => {
-  test.each([2, 3, 4])(
+  test.each([2, 3, 4, 5])(
     `dim=%i: lower hull + e_above_hull agree with brute force to 1e-10 on random point sets`,
     (dim) => {
       const spatial_dim = dim - 1
       let max_diff = 0
-      // Brute force evaluates ~10k simplexes per query in 4D, so it gets fewer trials.
-      const n_trials = dim === 4 ? 3 : 8
+      // Brute force evaluates C(n_points, dim) simplexes per query (~10k in 4D, ~12k in 5D
+      // with fewer points), so fewer trials
+      const n_trials = { 4: 3, 5: 1 }[dim] ?? 8
+      const n_random = dim === 5 ? 12 : 18
       for (let trial = 0; trial < n_trials; trial++) {
         const points = [
           ...corners(spatial_dim),
-          ...Array.from({ length: 18 }, () => random_point(spatial_dim, 0.2 - 2 * rand())),
+          ...Array.from({ length: n_random }, () =>
+            random_point(spatial_dim, 0.2 - 2 * rand()),
+          ),
         ]
         // Duplicate point and a same-composition polymorph 0.3 eV higher
         points.push(
@@ -313,9 +317,11 @@ describe(`N-dimensional quickhull`, () => {
           expect(facet.vertex_indices).toHaveLength(dim)
           expect(facet.normal.at(-1)).toBeLessThan(0)
         }
+        // above the hull (E = 0 >= every hull energy) and below it (negative raw distances)
         const queries = [
           ...points,
           ...Array.from({ length: 10 }, () => random_point(spatial_dim, 0)),
+          ...Array.from({ length: 5 }, () => random_point(spatial_dim, -3)),
         ]
         const distances = compute_e_above_hull_nd(queries, facets, points)
         const reference_hull = prepare_brute_force_e_hull(points, spatial_dim)
@@ -323,6 +329,7 @@ describe(`N-dimensional quickhull`, () => {
           const reference = query[spatial_dim] - reference_hull(query)
           max_diff = Math.max(max_diff, Math.abs(distances[idx] - reference))
         }
+        expect(distances.slice(-5).every((dist) => dist < 0)).toBe(true)
       }
       expect(max_diff).toBeLessThan(1e-10)
     },
@@ -413,12 +420,16 @@ describe(`N-dimensional quickhull`, () => {
     expect(facets).toHaveLength(2)
     const dist = compute_e_above_hull_nd(points, facets, points)
     expect(dist.map((val) => Math.round(val * 1e9) / 1e9)).toEqual([0, 0, 0, 0, 0.5])
-    // the hull energy is computed once per composition: the 3 x = 0.5 points cost one scan
+    // the hull energy is computed once per composition: the 3 x = 0.5 points cost one scan,
+    // and -0 shares the x = 0 scan
     const solver = vi.spyOn(math, `solve_linear_system`)
     compute_e_above_hull_nd(points.slice(0, 3), facets, points)
     const n_unique_solves = solver.mock.calls.length
     solver.mockClear()
-    expect(compute_e_above_hull_nd(points, facets, points)).toEqual(dist)
+    const repeats = compute_e_above_hull_nd([...points, [0, 0.3], [-0, 0.3]], facets, points)
+    expect(repeats.slice(0, points.length)).toEqual(dist)
+    expect(repeats.at(-1)).toBe(repeats.at(-2))
+    expect(repeats.at(-1)).toBeCloseTo(0.3, 12)
     expect(solver).toHaveBeenCalledTimes(n_unique_solves)
     solver.mockRestore()
   })

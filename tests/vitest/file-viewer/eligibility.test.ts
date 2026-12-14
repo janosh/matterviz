@@ -24,7 +24,7 @@ test.each([
   [`vaspwave.h5`, true],
   [`md_run.hdf5`, true],
   [`data.h5`, false],
-  [`structure.cif.zip`, true], // fflate inflates single-file ZIPs in the webview
+  [`structure.cif.zip`, true], // single-file ZIPs inflate in the webview
   [`movie.xyz.xz`, false],
   [`movie.xyz.gz.gz`, true],
   [`movie.xyz.xz.gz`, false],

@@ -1,6 +1,6 @@
 // Fermi surface extraction off the main thread: 5-30 ms per mu on a typical grid is too slow
 // for a band-plot hover or mu drag extracting every frame
-import { is_plain_object } from 'svelte-widgets/utils'
+import { evict_oldest, plain_copy } from 'svelte-widgets/utils'
 import { can_create_worker, create_worker_client } from 'svelte-widgets/worker-client'
 import {
   extract_fermi_surface,
@@ -9,20 +9,11 @@ import {
 } from './compute.ts'
 import type { BandGridData, FermiSurfaceData, FermiSurfaceOptions } from './types.ts'
 
-// Svelte $state proxies are not structured-cloneable, but their typed arrays read back raw, so
-// only the plain arrays and objects around the megabyte buffers are rebuilt
-const unproxied = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(unproxied)
-  if (!is_plain_object(value)) return value
-  return Object.fromEntries(Object.entries(value).map(([key, val]) => [key, unproxied(val)]))
-}
-
-// Sets key as the newest entry, evicting the oldest (first iterated) past max_size
-const lru_set = <K, V>(map: Map<K, V>, key: K, value: V, max_size: number): V => {
+// Sets key as the newest entry, evicting the oldest (first iterated) past RESULT_CACHE_SIZE
+const lru_set = <K, V>(map: Map<K, V>, key: K, value: V): V => {
   map.delete(key)
+  evict_oldest(map, RESULT_CACHE_SIZE)
   map.set(key, value)
-  const [oldest] = map.keys()
-  if (map.size > max_size) map.delete(oldest)
   return value
 }
 
@@ -40,9 +31,10 @@ const run_extraction = create_worker_client<
   compute_sync: extract_fermi_surface,
   // a grid crossing to the worker (first use, evicted since, or a replacement worker) has no
   // upsampled copies there yet
+  // Svelte $state proxies are not structured-cloneable, but their typed arrays read back raw
   build_payload: (grid) => {
     upsampled_factors.delete(grid)
-    return unproxied(grid)
+    return plain_copy(grid)
   },
   retained_inputs: 4,
 })
@@ -78,7 +70,7 @@ export async function extract_fermi_surface_async(
   result_cache.set(grid, cache)
   const key = options_key(grid, options)
   const cached = cache.get(key)
-  if (cached) return lru_set(cache, key, cached, RESULT_CACHE_SIZE)
+  if (cached) return lru_set(cache, key, cached)
   const result = await run_extraction(grid, options)
   const factors = upsampled_factors.get(grid) ?? new Set<number>()
   upsampled_factors.set(grid, factors)
@@ -87,7 +79,7 @@ export async function extract_fermi_surface_async(
   // A structured clone gives each μ its own lattice, so every zone drawn from it would rebuild:
   // results of one grid share the first one's
   result.k_lattice = cache.values().next().value?.k_lattice ?? result.k_lattice
-  return lru_set(cache, key, result, RESULT_CACHE_SIZE)
+  return lru_set(cache, key, result)
 }
 
 // Mounted viewers share the worker and its upsampled grids (megabytes each): the last one to

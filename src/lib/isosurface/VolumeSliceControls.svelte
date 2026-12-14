@@ -8,7 +8,11 @@
   import { html_to_text } from 'svelte-widgets/utils'
   import MillerIndexInput from '#lib/MillerIndexInput.svelte'
   import type { Vec3 } from '#lib/math.ts'
-  import { to_color_scale_config } from '#lib/plot/core/scales.ts'
+  import {
+    range_input_end,
+    set_range_end,
+    to_color_scale_config,
+  } from '#lib/plot/core/scales.ts'
   import type { ColorScaleConfig } from '#lib/plot/core/types.ts'
   import { resolve_slice_cartesian_point } from './slice.ts'
   import { create_volume_slice_settings } from './slice-settings.ts'
@@ -73,15 +77,13 @@
   const update_color_scale = (updates: ColorScaleConfig): void =>
     update_settings({ color_scale: { ...color_scale_config, ...updates } })
 
-  function update_color_bound(bound_idx: 0 | 1, raw_value: string): void {
-    const value = raw_value.trim() === `` ? undefined : Number(raw_value)
-    if (value === undefined) return update_color_scale({ value_range: undefined })
-    if (!Number.isFinite(value)) return
-    const [minimum, maximum] = color_scale_config.value_range ?? [
-      active_volume?.data_range.min ?? 0,
-      active_volume?.data_range.max ?? 1,
-    ]
-    update_color_scale({ value_range: bound_idx === 0 ? [value, maximum] : [minimum, value] })
+  // A typed bound pins that end, an emptied one returns it to auto (fit to the slice)
+  function update_color_bound(bound_idx: 0 | 1, input: HTMLInputElement): void {
+    const end = range_input_end(input)
+    if (end === undefined) return
+    update_color_scale({
+      value_range: set_range_end(color_scale_config.value_range, bound_idx, end),
+    })
   }
 
   const cross_section_settings = $derived(
@@ -99,7 +101,7 @@
     step="any"
     placeholder="auto"
     value={color_scale_config.value_range?.[bound_idx] ?? ``}
-    oninput={(event) => update_color_bound(bound_idx, event.currentTarget.value)}
+    oninput={(event) => update_color_bound(bound_idx, event.currentTarget)}
   />
 {/snippet}
 

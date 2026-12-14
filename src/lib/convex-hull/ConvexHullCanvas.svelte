@@ -17,7 +17,7 @@
   import * as extras from '@threlte/extras'
   import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
   import { PerspectiveCamera } from 'three/webgpu'
-  import type { Projected, ProjectPoint } from './canvas-draw.ts'
+  import type { EnergyRange, Projected, ProjectPoint } from './canvas-draw.ts'
   import {
     build_hull_faces,
     draw_corner_labels,
@@ -25,14 +25,13 @@
     draw_hull_faces,
     draw_overlay_rings,
     draw_overlay_segments,
-    energy_range_of,
     face_color_scale,
     HULL_CANVAS_STRATEGIES,
     hull_face_sets,
   } from './canvas-draw.ts'
-  import { mean_point } from '#lib/math.ts'
+  import { array_extent, mean_point } from '#lib/math.ts'
   import { create_canvas_interactions } from './canvas-interactions.svelte.ts'
-  import { hull_distance_range, hull_style_css } from './helpers.ts'
+  import { hull_distance_range, hull_style_css, overlay_coords } from './helpers.ts'
   import type { create_hull_data_pipeline } from './hull-state.svelte.ts'
   import type { BaseConvexHullProps, ConvexHullGizmoOptions, Hull3DProps } from './index.ts'
   import { merge_hull_config } from './index.ts'
@@ -115,8 +114,26 @@
   // Their faces, deduped once per hull rather than per frame
   const hull_faces = $derived(hull_face_sets(hull_facets))
   // Formation energy range drives the 3D depth scaling (funnel depth), the energy axis and
-  // the uniform-mode face opacity
-  const energy_range = $derived(energy_range_of(hull_data.model.entries))
+  // the uniform-mode face opacity. 0 included: the elemental references the funnel descends from
+  const [entry_e_min, entry_e_max] = $derived(
+    array_extent([0, ...hull_data.model.entries.map((entry) => entry.e_form_per_atom ?? 0)]),
+  )
+  // Ternary overlay z is E_form too, so a lower annotated hull stays inside the funnel
+  // (quaternary z is a tetrahedron coordinate). Primitive bounds: an overlay inside the span
+  // (e.g. hover tie lines) leaves energy_range and every projected point untouched.
+  const [e_min, e_max] = $derived(
+    array_extent([
+      entry_e_min,
+      entry_e_max,
+      ...(dim === 3 ? overlay_coords(overlay, `z`) : []),
+    ]),
+  )
+  const energy_range = $derived<EnergyRange>({
+    min: e_min,
+    max: e_max,
+    center: (e_min + e_max) / 2,
+    z_scale: 0.75 / Math.max(e_max - e_min, 0.001), // flat spans floored at 1 meV/atom
+  })
 
   let canvas = $state<HTMLCanvasElement>()
   let overlay_canvas = $state<HTMLCanvasElement>()
@@ -305,7 +322,7 @@
       title_style="margin-bottom: 4px;"
     />
   {/snippet}
-  {#if color_mode === `energy` && plot_entries.length > 0}
+  {#if color_mode === `energy` && plot_entries.some((entry) => !entry.color)}
     {@const { color_scale: hull_dist_scale } = resolve_color_scale(
       color_scale,
       hull_distance_range(plot_entries),

@@ -641,13 +641,22 @@ export function compute_e_above_hull_nd(
     return -sum / facet.normal[spatial_dim]
   }
   // Barycentric coordinates of the query's projection in the facet's projected simplex:
-  // [v1-v0 … vn-v0] · λ = x - v0, λ0 = 1 - Σλ
-  const contains = (facet: HullFacet, query: number[]): boolean => {
-    const verts = facet.vertex_indices.map((idx) => hull_points[idx])
+  // [v1-v0 … vn-v0] · λ = x - v0, λ0 = 1 - Σλ. Each facet's v0 and edge matrix are built
+  // once, on the first query that reaches it; solve_linear_system copies or only reads its
+  // inputs, so one rhs buffer serves every solve.
+  const systems: { origin: number[]; matrix: number[][] }[] = Array(facets.length)
+  const facet_system = (facet_idx: number) => {
+    const [origin, ...rest] = facets[facet_idx].vertex_indices.map((idx) => hull_points[idx])
     const matrix = Array.from({ length: spatial_dim }, (_, row) =>
-      verts.slice(1).map((vert) => vert[row] - verts[0][row]),
+      rest.map((vert) => vert[row] - origin[row]),
     )
-    const rhs = Array.from({ length: spatial_dim }, (_, row) => query[row] - verts[0][row])
+    return { origin, matrix }
+  }
+  const rhs = Array<number>(spatial_dim)
+  const contains = (facet_idx: number, query: number[]): boolean => {
+    systems[facet_idx] ??= facet_system(facet_idx)
+    const { origin, matrix } = systems[facet_idx]
+    for (let row = 0; row < spatial_dim; row++) rhs[row] = query[row] - origin[row]
     const lambda = math.solve_linear_system(matrix, rhs)
     return Boolean(
       lambda?.every((val) => val >= -HULL_EPS) &&
@@ -664,8 +673,7 @@ export function compute_e_above_hull_nd(
       energies[idx] = energy
       if (energy > e_max) e_max = energy
     }
-    const covers = (idx: number) =>
-      Number.isFinite(energies[idx]) && contains(facets[idx], query)
+    const covers = (idx: number) => Number.isFinite(energies[idx]) && contains(idx, query)
     for (let idx = 0; idx < facets.length; idx++) {
       if (energies[idx] >= e_max - HULL_EPS && covers(idx)) return energies[idx]
     }
@@ -675,13 +683,21 @@ export function compute_e_above_hull_nd(
     return covering === undefined ? NaN : energies[covering]
   }
   // The hull energy depends only on the composition coordinates: polymorphs and repeated
-  // compositions share one facet scan
-  const hull_energies = new Map<string, number>()
+  // compositions share one facet scan. Memo nested by coordinate (Map keys compare -0 and 0
+  // equal), the last level holding the energy.
+  type Memo = Map<number, Memo | number>
+  const memo: Memo = new Map()
+  const last = spatial_dim - 1
   return query_points.map((query) => {
     if (!query.every(Number.isFinite)) return NaN
-    const key = query.slice(0, spatial_dim).join(`,`)
-    const energy = hull_energies.get(key) ?? hull_energy(query)
-    hull_energies.set(key, energy)
+    let node = memo
+    for (let dim = 0; dim < last; dim++) {
+      let next = node.get(query[dim])
+      if (typeof next !== `object`) node.set(query[dim], (next = new Map()))
+      node = next
+    }
+    let energy = node.get(query[last])
+    if (typeof energy !== `number`) node.set(query[last], (energy = hull_energy(query)))
     return query[spatial_dim] - energy
   })
 }

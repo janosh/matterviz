@@ -120,10 +120,11 @@ const symbol_path = (
 // Canvas paint state of a marker style: SVG semantics (fill, then stroke, each with its own alpha; `none` and
 // fully transparent colours paint nothing). Shared by the batched path and the sprite renderer.
 const marker_paint = (opacity: number, style: MarkerStyle) => {
-  const fill_color_opacity = color_opacity(style.fill)
-  const stroke_color_opacity = color_opacity(style.stroke)
-  const has_fill = style.fill !== `none` && fill_color_opacity > 0
-  const has_stroke = style.stroke !== `none` && stroke_color_opacity > 0
+  // `none` paints nothing and is no CSS color, so it skips the parse
+  const fill_color_opacity = style.fill === `none` ? 0 : color_opacity(style.fill)
+  const stroke_color_opacity = style.stroke === `none` ? 0 : color_opacity(style.stroke)
+  const has_fill = fill_color_opacity > 0
+  const has_stroke = stroke_color_opacity > 0
   const line_width = Number.isFinite(style.stroke_width) ? Math.max(0, style.stroke_width) : 0
   const fill_alpha = normalize_alpha(has_fill ? opacity * style.fill_opacity : 0)
   const stroke_alpha = normalize_alpha(

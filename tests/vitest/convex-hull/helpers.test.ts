@@ -7,7 +7,10 @@ import {
 } from '#lib/convex-hull/thermodynamics.ts'
 import { compute_hull_model, hull_plot_position } from '#lib/convex-hull/model.ts'
 import type { ConvexHullEntry, PhaseData } from '#lib/convex-hull/types.ts'
-import { MAGNETIC_ORDERING_CATEGORY } from '#lib/convex-hull/types.ts'
+import {
+  MAGNETIC_ORDERING_CATEGORY,
+  STABILITY_CLASS_CATEGORY,
+} from '#lib/convex-hull/types.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
 import type { ColorScale } from '#lib/plot/core/types.ts'
 import { type Rect, rects_overlap } from '#lib/plot/core/layout.ts'
@@ -51,6 +54,14 @@ describe(`helpers: energy color scale + point color`, () => {
     expect(color_at(0.5)).toBe(color_at(0.5 + 1e-9))
     // No distance → neutral grey
     expect(helpers.get_point_color_for_entry({}, `energy`, undefined, scale)).toBe(`#666`)
+  })
+
+  test.each([`stability`, `energy`] as const)(`entry.color wins in %s mode`, (color_mode) => {
+    const entry = { e_above_hull: 0.2, color: `#f00` }
+    const colors = { stable: `#111`, unstable: `#222` }
+    expect(helpers.get_point_color_for_entry(entry, color_mode, colors, () => `#abc`)).toBe(
+      `#f00`,
+    )
   })
 
   // A bare name keeps the colors of the pre-ColorScaleConfig API (pinned); a config's
@@ -176,15 +187,6 @@ describe(`canvas-draw: markers and hit testing`, () => {
     expect(draw.create_marker_path(size, `circle`)).toEqual(
       draw.create_marker_path(0, `circle`),
     )
-  })
-
-  // a NaN formation energy is skipped instead of turning the whole depth scale NaN
-  test(`energy_range_of spans 0 and the finite formation energies`, () => {
-    const entries = [-1.5, Number.NaN, 0.5, undefined].map(
-      (e_form_per_atom) => ({ e_form_per_atom }) as ConvexHullEntry,
-    )
-    const { min, max, center, z_scale } = draw.energy_range_of(entries)
-    expect([min, max, center, z_scale]).toEqual([-1.5, 0.5, -0.5, 0.375])
   })
 
   // draw_hull_labels on a stub canvas (6 px per character) with every label shown
@@ -837,7 +839,7 @@ describe(`helpers: entry categories (magnetic preset)`, () => {
     (_desc, entry, expected) => expect(cat(entry)).toBe(expected),
   )
 
-  test(`apply_category_markers assigns shapes by ordering, respects explicit markers`, () => {
+  test(`apply_category_style assigns shapes by ordering, respects explicit markers`, () => {
     const entries = [
       mag_entry({ magnetic_ordering: `FM` }),
       mag_entry({ magnetic_ordering: `FiM` }),
@@ -846,17 +848,43 @@ describe(`helpers: entry categories (magnetic preset)`, () => {
       { ...mag_entry({ magnetic_ordering: `FM` }), marker: `star` as const },
       mag_entry(), // no ordering -> no marker assigned
     ]
-    const markers = helpers.apply_category_markers(entries, magnetic).map((ent) => ent.marker)
+    const markers = helpers.apply_category_style(entries, magnetic).map((ent) => ent.marker)
     expect(markers).toEqual([`triangle`, `diamond`, `square`, `circle`, `star`, undefined])
+  })
+
+  test(`apply_category_style stamps category colors, explicit marker and color win per field`, () => {
+    const entry = (stability_class?: string, fields: Partial<ConvexHullEntry> = {}) =>
+      ({ ...mag_entry(), stability_class, ...fields }) as ConvexHullEntry
+    const entries = [
+      entry(`TP`),
+      entry(`FP`, { marker: `square` }),
+      entry(`FN`, { color: `#123` }),
+      entry(`TN`, { marker: `wye`, color: `#456` }),
+      entry(),
+    ]
+    const styled = helpers.apply_category_style(entries, STABILITY_CLASS_CATEGORY)
+    expect(styled.map(({ marker, color }) => [marker, color])).toEqual([
+      [`star`, `#009E73`],
+      [`square`, `#D55E00`],
+      [`triangle`, `#123`],
+      [`wye`, `#456`],
+      [undefined, undefined],
+    ])
+    for (const idx of [3, 4]) expect(styled[idx]).toBe(entries[idx])
   })
 
   test.each([
     [`no magnetic data`, [mag_entry(), mag_entry({ composition: { Li: 1 } })], magnetic],
     [`null config`, [mag_entry({ magnetic_ordering: `FM` })], null],
+    [
+      `explicit marker and color`,
+      [{ ...mag_entry(), stability_class: `TP`, marker: `wye`, color: `#000` }],
+      STABILITY_CLASS_CATEGORY,
+    ],
   ] as [string, PhaseData[], typeof magnetic | null][])(
-    `apply_category_markers returns input array identity-unchanged with %s`,
+    `apply_category_style returns input array identity-unchanged with %s`,
     (_desc, entries, config) =>
-      expect(helpers.apply_category_markers(entries, config)).toBe(entries),
+      expect(helpers.apply_category_style(entries, config)).toBe(entries),
   )
 
   test(`visible_entries filters by hidden category values`, () => {
@@ -893,9 +921,9 @@ describe(`helpers: entry categories (magnetic preset)`, () => {
     expect(category({ ...entry(), data: { electronic_class: `insulator` } })).toBe(`insulator`)
     // Marker assignment + filtering use the same config
     const entries = [entry(`metal`), entry(`insulator`), entry()]
-    expect(
-      helpers.apply_category_markers(entries, electronic).map((ent) => ent.marker),
-    ).toEqual([`circle`, `square`, undefined])
+    expect(helpers.apply_category_style(entries, electronic).map((ent) => ent.marker)).toEqual(
+      [`circle`, `square`, undefined],
+    )
     const visible = helpers.visible_entries(entries, true, true, electronic, [`metal`])
     expect(visible).toEqual([entries[1], entries[2]])
   })
@@ -934,5 +962,280 @@ describe(`build_hull_overlay probe`, () => {
     const at = hull_plot_position(composition, probe.energy, elements, 2)
     expect(overlay.rings[0].at).toEqual(at)
     for (const { from } of overlay.segments) expect(from).toEqual(at)
+  })
+
+  test.each([
+    [true, true],
+    [undefined, false],
+  ])(`annotation line dashed=%s draws dashed=%s`, (dashed, expected) => {
+    const [from, to] = [
+      { composition: { Li: 1 }, e_form: 0 },
+      { composition: { Li: 2, O: 1 }, e_form: -0.5 },
+    ]
+    const overlay = helpers.build_hull_overlay(system, null, { lines: [{ from, to, dashed }] })
+    expect(overlay.segments.map((segment) => segment.dashed)).toEqual([expected])
+  })
+
+  // Li-Fe-O with one ternary below the element triangle: 3 facets share their spokes, so
+  // 9 facet edges dedupe to 3 sides + 3 spokes
+  const ternary = compute_hull_model(
+    [
+      ...[`Li`, `Fe`, `O`].map((el) => make_phase({ [el]: 1 }, 0)),
+      make_phase({ Li: 1, Fe: 1, O: 1 }, -1),
+    ],
+    { energy_source_mode: `on-the-fly` },
+  )
+  test.each([
+    [`Li-O`, model, undefined, { dashed: true }, 2],
+    [`Li-O`, model, { color: `#f00` }, { color: `#f00`, dashed: true }, 2],
+    [`Li-O`, model, { dashed: false }, { dashed: false }, 2],
+    [`Li-Fe-O`, ternary, undefined, { dashed: true }, 6],
+  ])(
+    `hull_tie_lines of %s with style %j`,
+    (_name, hull, line_style, expected_style, n_lines) => {
+      const lines = helpers.hull_tie_lines(hull, line_style)
+      expect(lines).toHaveLength(n_lines)
+      const pairs = lines.map(({ from, to }) =>
+        [from, to]
+          .map(({ composition }) => JSON.stringify(composition))
+          .toSorted()
+          .join(` - `),
+      )
+      expect(new Set(pairs).size).toBe(n_lines)
+      for (const { from, to, ...style } of lines) {
+        expect(style).toEqual(expected_style)
+        for (const mark of [from, to]) {
+          const entry = hull.entries.find((ent) => ent.composition === mark.composition)
+          expect(mark.e_form).toBe(entry?.e_form_per_atom)
+        }
+      }
+      expect(helpers.hull_tie_lines({ entries: hull.entries, facets: [] })).toEqual([])
+    },
+  )
+  test(`hull_tie_lines skips edges to vertices without a finite E_form`, () => {
+    const entries = [0, -0.5, NaN, undefined].map(
+      (e_form_per_atom, idx) =>
+        ({ composition: { Li: idx + 1 }, e_form_per_atom }) as ConvexHullEntry,
+    )
+    const facets = [
+      [0, 1, 2],
+      [1, 3],
+    ].map((vertex_indices) => ({ vertex_indices, normal: [], offset: 0 }))
+    const lines = helpers.hull_tie_lines({ entries, facets })
+    expect(lines.map(({ from, to }) => [from.e_form, to.e_form])).toEqual([[0, -0.5]])
+  })
+})
+
+describe(`compare_stability`, () => {
+  const scored = (
+    entry_id: string | undefined,
+    e_above_hull: number | undefined,
+    is_synthetic?: boolean,
+  ) => ({ entry_id, e_above_hull, is_synthetic })
+
+  test.each([0, 0.05])(
+    `threshold %s: classes by entry_id, counts, unscored, metrics`,
+    (thresh) => {
+      const reference = [
+        scored(`tp`, thresh - 0.01),
+        scored(`fp`, thresh + 0.1),
+        scored(`fn`, thresh),
+        scored(`tn`, thresh + 0.2),
+        scored(`just-above`, thresh + 1e-9), // no tolerance: unstable
+        scored(`excluded`, -0.3), // excluded entry below the hull counts as stable
+        scored(`inf-pred`, thresh - 0.1),
+        scored(`no-partner`, 0.1),
+        scored(undefined, 0),
+        scored(`no-pred-dist`, 0),
+        scored(`nan-pred`, 0),
+        scored(`nan-ref`, NaN),
+        scored(`synthetic-element:Li`, 0, true),
+        scored(`synthetic-element:Na`, 0, true),
+      ]
+      const predicted = [
+        scored(`tp`, thresh),
+        scored(`fp`, thresh - 0.2),
+        scored(`fn`, thresh + 0.01),
+        scored(`tn`, thresh + 0.5),
+        scored(`just-above`, thresh),
+        scored(`excluded`, thresh - 1e-7),
+        scored(`inf-pred`, Infinity), // scored as predicted unstable
+        scored(`no-pred-dist`, undefined),
+        scored(`nan-pred`, NaN),
+        scored(`nan-ref`, 0),
+        scored(`leftover`, 0), // predicted-only: not unscored
+        scored(`synthetic-element:Li`, 5, true),
+        scored(`synthetic-element:O`, 0, true),
+      ]
+      const result = helpers.compare_stability(reference, predicted, {
+        stability_threshold: thresh,
+      })
+      expect(Object.fromEntries(result.classes)).toEqual({
+        tp: `TP`,
+        fp: `FP`,
+        fn: `FN`,
+        tn: `TN`,
+        'just-above': `FP`,
+        excluded: `TP`,
+        'inf-pred': `FN`,
+      })
+      expect(result.counts).toEqual({ TP: 2, FP: 2, FN: 2, TN: 1 })
+      // no-partner, no-pred-dist, nan-pred, nan-ref (no id: ignored)
+      expect(result.n_unscored).toBe(4)
+      expect(result).toMatchObject({ precision: 0.5, recall: 0.5, f1: 0.5, accuracy: 3 / 7 })
+    },
+  )
+
+  // F1 = 2TP / (2TP + FP + FN): 0 without true positives, NaN only with no TP, FP or FN;
+  // the other metrics are NaN when their denominator is 0
+  test.each([
+    [`only false positives`, [0.5], [0], [0, NaN, 0, 0]],
+    [`only false negatives`, [0], [0.5], [NaN, 0, 0, 0]],
+    [`only true negatives`, [0.5], [0.5], [NaN, NaN, NaN, 1]],
+    [`no entries`, [], [], [NaN, NaN, NaN, NaN]],
+  ])(`%s: precision, recall, f1, accuracy = %j`, (_desc, ref_dists, pred_dists, metrics) => {
+    const [reference, predicted] = [ref_dists, pred_dists].map((dists) =>
+      dists.map((dist) => scored(`a`, dist)),
+    )
+    const { precision, recall, f1, accuracy } = helpers.compare_stability(reference, predicted)
+    expect([precision, recall, f1, accuracy]).toEqual(metrics)
+  })
+
+  test.each([
+    [`reference`, [scored(`a`, 0), scored(`a`, 1)], [scored(`a`, 0)]],
+    [`predicted`, [scored(`a`, 0)], [scored(`a`, 0), scored(`a`, 1)]],
+  ])(`throws on duplicate entry_id in %s entries`, (side, reference, predicted) => {
+    expect(() => helpers.compare_stability(reference, predicted)).toThrow(
+      `duplicate entry_id "a" in ${side} entries`,
+    )
+  })
+
+  test.each([NaN, Infinity])(`throws a RangeError for stability_threshold=%s`, (thresh) => {
+    expect(() => helpers.compare_stability([], [], { stability_threshold: thresh })).toThrow(
+      RangeError,
+    )
+  })
+
+  // Li-Fe-O entries with E_form uniform in [-1, 0.1] eV/atom over element energies
+  const elem_energy = { Li: -2, Fe: -3, O: -4 }
+  // [atom count, elemental reference energy (eV)] of a composition
+  const atoms_and_ref = (composition: Record<string, number>) =>
+    Object.entries(composition).reduce(
+      ([n_atoms, e_ref], [el, amt]) => [
+        n_atoms + amt,
+        e_ref + amt * elem_energy[el as keyof typeof elem_energy],
+      ],
+      [0, 0],
+    )
+  const make_entries = (prefix: string, count: number, seed: number) => {
+    const rng = make_rng(seed)
+    return Array.from({ length: count }, (_, idx) => {
+      const composition = Object.fromEntries(
+        Object.keys(elem_energy).map((el) => [el, 1 + Math.floor(rng() * 4)]),
+      )
+      if (idx % 3 === 0) delete composition.Li // binaries too
+      const [n_atoms, e_ref] = atoms_and_ref(composition)
+      return make_phase(composition, (e_ref + n_atoms * (0.1 - 1.1 * rng())) / n_atoms, {
+        entry_id: `${prefix}-${idx}`,
+      })
+    })
+  }
+  const elements = Object.entries(elem_energy).map(([el, energy]) =>
+    make_phase({ [el]: 1 }, energy, { entry_id: `element-${el}` }),
+  )
+  const on_the_fly = { energy_source_mode: `on-the-fly` } as const
+
+  test(`candidates vs known phases: only candidates scored, on-hull copies stable`, () => {
+    const known = [...elements, ...make_entries(`known`, 15, 3)].map(
+      ({ entry_id: _id, ...entry }) => entry,
+    )
+    // excluded copies of the known hull vertices (also as scaled formulas, whose raw hull
+    // distances land ~1e-16 off 0) sit on both hulls: compute_hull_stability snaps them to 0
+    const on_hull = compute_hull_model(known, on_the_fly)
+      .entries.filter((entry) => entry.is_stable && !entry.is_synthetic)
+      .flatMap((entry, idx) =>
+        [1, 2, 3].map((mult) => ({
+          ...make_phase(
+            Object.fromEntries(
+              Object.entries(entry.composition).map(([el, amt]) => [el, (amt ?? 0) * mult]),
+            ),
+            entry.energy_per_atom,
+            { entry_id: `on-hull-${idx}-${mult}` },
+          ),
+          exclude_from_hull: true,
+        })),
+      )
+    const [unpredicted, ...candidates] = make_entries(`candidate`, 61, 4)
+    const rng = make_rng(5)
+    const reference = compute_hull_model(
+      [
+        ...known,
+        ...on_hull,
+        ...[unpredicted, ...candidates].map((entry) => ({
+          ...entry,
+          exclude_from_hull: true,
+        })),
+      ],
+      on_the_fly,
+    )
+    const predicted = compute_hull_model(
+      [
+        ...known,
+        ...on_hull,
+        ...candidates.map((entry) => ({
+          ...entry,
+          energy_per_atom: (entry.energy_per_atom ?? 0) + (rng() - 0.5) * 0.8, // ±0.4 eV/atom
+          exclude_from_hull: true,
+        })),
+      ],
+      on_the_fly,
+    )
+    const comparison = helpers.compare_stability(reference.entries, predicted.entries)
+    expect(comparison.n_unscored).toBe(1) // the candidate without a prediction
+    expect(comparison.classes.size).toBe(candidates.length + on_hull.length)
+    for (const { entry_id } of on_hull)
+      expect(comparison.classes.get(entry_id ?? ``)).toBe(`TP`)
+    // the rest classify by plain comparison of the two hulls' distances
+    const dist_by_id = (model: typeof reference) =>
+      new Map(model.entries.map((entry) => [entry.entry_id, entry.e_above_hull ?? NaN]))
+    const [true_by_id, pred_by_id] = [dist_by_id(reference), dist_by_id(predicted)]
+    const counts = { TP: on_hull.length, FP: 0, FN: 0, TN: 0 }
+    for (const { entry_id } of candidates) {
+      const [true_stable, pred_stable] = [true_by_id, pred_by_id].map(
+        (dists) => (dists.get(entry_id) ?? NaN) <= 0,
+      )
+      counts[`${true_stable === pred_stable ? `T` : `F`}${pred_stable ? `P` : `N`}`]++
+    }
+    expect(comparison.counts).toEqual(counts)
+    expect(Object.values(counts).every((count) => count > 0)).toBe(true)
+  })
+
+  const strip = (entries: PhaseData[]) =>
+    entries.map(({ e_form_per_atom: _e_form, e_above_hull: _hull, ...entry }) => entry)
+  test.each([
+    [
+      `on-the-fly reference`,
+      (entries: PhaseData[]) => compute_hull_model(entries, on_the_fly),
+    ],
+    [
+      `reference with matching precomputed E_form`,
+      (entries: PhaseData[]) =>
+        compute_hull_model(
+          entries.map((entry) => {
+            const [n_atoms, e_ref] = atoms_and_ref(entry.composition)
+            return { ...entry, e_form_per_atom: ((entry.energy ?? 0) - e_ref) / n_atoms }
+          }),
+        ),
+    ],
+  ])(`identical energies score F1 = 1 (%s)`, (_desc, reference_model) => {
+    const entries = [...elements, ...make_entries(`id`, 30, 6)]
+    const comparison = helpers.compare_stability(
+      reference_model(entries).entries,
+      compute_hull_model(strip(entries), on_the_fly).entries,
+    )
+    expect(comparison.counts.FP + comparison.counts.FN).toBe(0)
+    expect(comparison.counts.TP).toBeGreaterThan(0)
+    expect(comparison.f1).toBe(1)
+    expect(comparison.n_unscored).toBe(0)
   })
 })

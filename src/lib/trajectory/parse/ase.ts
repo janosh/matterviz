@@ -16,7 +16,7 @@ import {
   values_per_sample,
 } from '#lib/trajectory/helpers.ts'
 import type { TrajectoryFrame } from '#lib/trajectory/index.ts'
-import { to_error } from 'svelte-widgets/utils'
+import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import { ase_stress_metadata, type ParsedTrajectory, type WarnFn } from './shared.ts'
 import { atom_range, type AtomBatch, type ReadAtoms } from '../atom-batches.ts'
 import { create_numeric_md_frame, materialize_frame, write_frame_vector } from '../frame.ts'
@@ -207,47 +207,48 @@ export const ase_calculator_data = (
   return results
 }
 
-// ase.io.jsonio writes an ndarray inside `info` as `{ __ndarray__: [shape, dtype, flat values] }`,
-// which no plot row or signal could read. Real arrays decode to nested arrays of their shape;
-// anything else (complex data interleaves its parts) stays as is.
+// ase.io.jsonio writes an ndarray as `{ __ndarray__: [shape, dtype, flat values] }`, which no
+// plot row or signal could read. A valid one decodes to a nested array of its shape (0-d: its
+// value); anything else (a plain list, complex data interleaving its parts) stays as is.
+// Entries are checked by whoever reads the field.
 const NDARRAY_KEY = `__ndarray__`
-const decode_ase_info = (info: unknown): Record<string, unknown> => {
-  if (!info || typeof info !== `object`) return {}
-  return Object.fromEntries(
-    Object.entries(info).map(([key, value]: [string, unknown]) => {
-      const is_ndarray = value && typeof value === `object` && NDARRAY_KEY in value
-      const encoded: unknown = is_ndarray ? value[NDARRAY_KEY] : undefined
-      if (!Array.isArray(encoded)) return [key, value]
-      const [shape, , flat]: unknown[] = encoded
-      if (
-        !Array.isArray(shape) ||
-        !shape.every((size) => Number.isInteger(size) && size >= 0) ||
-        !Array.isArray(flat) ||
-        flat.length !== values_per_sample(shape) ||
-        !flat.every((entry) => typeof entry === `number`)
-      )
-        return [key, value]
-      // rows of the trailing axis first, then each outer axis in turn
-      let nested: unknown[] = flat
-      for (const size of shape.slice(1).toReversed()) {
-        const rows: unknown[] = []
-        for (let start = 0; start < nested.length; start += size)
-          rows.push(nested.slice(start, start + size))
-        nested = rows
-      }
-      return [key, shape.length === 0 ? flat[0] : nested]
-    }),
+export const decode_ndarray = (value: unknown): unknown => {
+  const encoded = is_plain_object(value) ? value[NDARRAY_KEY] : undefined
+  if (!Array.isArray(encoded)) return value
+  const [shape, , flat]: unknown[] = encoded
+  if (
+    !Array.isArray(shape) ||
+    !shape.every((size) => Number.isInteger(size) && size >= 0) ||
+    !Array.isArray(flat) ||
+    flat.length !== values_per_sample(shape)
   )
+    return value
+  // rows of the trailing axis first, then each outer axis in turn
+  let nested: unknown[] = flat
+  for (const size of shape.slice(1).toReversed()) {
+    const rows: unknown[] = []
+    for (let start = 0; start < nested.length; start += size)
+      rows.push(nested.slice(start, start + size))
+    nested = rows
+  }
+  return shape.length === 0 ? flat[0] : nested
 }
 
+const decode_ase_info = (info: unknown): Record<string, unknown> =>
+  is_plain_object(info)
+    ? Object.fromEntries(
+        Object.entries(info).map(([key, value]) => [key, decode_ndarray(value)]),
+      )
+    : {}
+
 // A frame's cell, or undefined for none: ASE stores a molecule's missing cell as all zeros
-const ase_cell = (frame_data: Record<string, unknown>): math.Matrix3x3 | undefined => {
-  if (!frame_data.cell) return undefined
-  const cell = mat3x3_from_rows(frame_data.cell, `ASE cell`)
+export const ase_cell = (raw_cell: unknown): math.Matrix3x3 | undefined => {
+  if (!raw_cell) return undefined
+  const cell = mat3x3_from_rows(raw_cell, `ASE cell`)
   return cell.every((row) => row.every((value) => value === 0)) ? undefined : cell
 }
 
-const ase_pbc = (value: unknown): Pbc => {
+export const ase_pbc = (value: unknown): Pbc => {
   if (!math.is_pbc(value))
     throw new Error(`ASE PBC must contain three booleans, got ${JSON.stringify(value)}`)
   return [...value]
@@ -311,7 +312,7 @@ function read_ase_frame_header(
     ...(forces && compute_force_stats(forces)),
     ...decode_ase_info(frame_data.info),
   }
-  const cell = ase_cell(frame_data)
+  const cell = ase_cell(frame_data.cell)
   return {
     frame_data,
     read_ndarray: read_frame_ndarray,
@@ -639,7 +640,7 @@ export function open_ase_frames(data: ArrayBuffer | ByteSource, warn: WarnFn): A
         total_atoms,
         start,
         step: frame_idx,
-        cell: ase_cell(header),
+        cell: ase_cell(header.cell),
         origin: [0, 0, 0],
         pbc: frame_pbc,
         ...(time !== undefined && { time }),

@@ -55,19 +55,9 @@
     children: Snippet
   } = $props()
 
-  // Measured on mount and whenever content changes size, so flips never use a stale box
+  // Bound on mount and whenever content changes size, so flips never use a stale box
   let measured_width = $state(0)
   let measured_height = $state(0)
-  const measure = (node: HTMLElement) => {
-    const update = () => {
-      measured_width = node.offsetWidth
-      measured_height = node.offsetHeight
-    }
-    update()
-    const observer = new ResizeObserver(update)
-    observer.observe(node)
-    return () => observer.disconnect()
-  }
 
   const pos = $derived.by(() => {
     const bounds: typeof constrain_to =
@@ -167,7 +157,8 @@
   style:top="{pos.y}px"
   style="pointer-events: {pinned ? `auto` : `none`}; {rest.style ?? ``}"
   bind:this={wrapper}
-  {@attach measure}
+  bind:offsetWidth={measured_width}
+  bind:offsetHeight={measured_height}
 >
   <!-- a tab on the chip's top-right edge: inside, a float squeezed full-width first rows and
   an overlay covered them, while a line of its own made the chip taller -->

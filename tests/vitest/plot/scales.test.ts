@@ -11,7 +11,9 @@ import {
   color_interpolator,
   resolve_color_scale,
   resolve_value_range,
+  range_input_end,
   scheme_name,
+  set_range_end,
   to_color_scale_config,
   with_scheme,
   create_axis_scales,
@@ -498,6 +500,9 @@ describe(`scales`, () => {
     // one-sided ranges fill the unset end from the data range [1, 100]
     [`linear`, [null, 51], [2, 10], [0, 26, 51, 100], [2, 6, 10, 10]],
     [`linear`, [51, null], [2, 10], [0, 51, 75.5, 100], [2, 2, 6, 10]],
+    // an unset end landing past the set one extends away from it: data past it clamp there
+    [`linear`, [null, 0.5], [2, 10], [1, 50, 100], [10, 10, 10]],
+    [`log`, [200, null], [2, 10], [1, 100], [2, 2]],
     [`log`, [0, 100], [2, 10], [1, 10, 100], [2, 6, 10]], // non-positive log end: unset
     [`log`, [100, 1], [2, 10], [1, 10, 100], [10, 6, 2]],
     [`linear`, [1, 100], [10, 2], ends, [10, 2, 2]],
@@ -647,12 +652,11 @@ describe(`scales`, () => {
       expect(counts).toEqual(counts.toSorted((count_a, count_b) => count_a - count_b))
     })
 
-    test.each([100, 1, 0.001])(
-      `degenerate domain [%s, %s] widens to include the value`,
+    test.each([100, 7, 1, 0.001])(
+      `collapsed domain at %s ticks only that value, like its collapsed axis scale`,
       (value) => {
-        const result = generate_log_ticks(value, value, 5)
-        expect(result[0]).toBe(value)
-        expect(result.every((tick) => tick >= value && tick <= value * 1.1)).toBe(true)
+        for (const count of [undefined, 5, 10])
+          expect(generate_log_ticks(value, value, count)).toEqual([value])
       },
     )
   })
@@ -1260,6 +1264,17 @@ test.each<[ColorScaleConfig, Vec2, number, number]>([
   [{ symmetric: true }, [-50, 200], -50, 0.375], // range [-200, 200]
   [{ symmetric: true, midpoint: 10 }, [-50, 200], 10, 0.5],
   [{ type: `arcsinh`, symmetric: true }, [-50, 200], 0, 0.5],
+  [{ symmetric: true }, [9, 1], 9, 0], // keeps a descending range's direction
+  // data past a single set end take its color: the unset end extends away, never flipping
+  [{ value_range: [null, 1] }, [2, 10], 2, 1],
+  [{ value_range: [0, null] }, [-5, -1], -1, 0],
+  [{ type: `log`, value_range: [10, null] }, [0.001, 5], 5, 0],
+  // descending data keep their direction: [10, 5], then [20, 12] extended past the set end
+  [{ value_range: [null, 5] }, [10, 2], 10, 0],
+  [{ value_range: [null, 12] }, [10, 2], 15, 0.625],
+  // a symmetric range ending below its midpoint (0) covers only part of the lower palette
+  // half: [-10, -2]
+  [{ symmetric: true, value_range: [null, -2] }, [1, 9], -2, 0.4],
   // ratio data: 1 sits a third up the log range [0.1, 100], 10 halfway up the upper half
   [{ type: `log`, midpoint: 1 }, [0.1, 100], 1, 0.5],
   [{ type: `log`, midpoint: 1 }, [0.1, 100], 10, 0.75],
@@ -1318,7 +1333,11 @@ test.each<[ColorScale, Vec2]>([
   [{ type: `arcsinh`, symmetric: true }, [-9, 9]],
   [{ symmetric: true, midpoint: 10 }, [1, 19]],
   [{ symmetric: true, value_range: [-2, null] }, [-2, 9]],
-  [{ symmetric: true, value_range: [null, -2] }, [2, -2]],
+  // an unset end past the set one extends away from it (resolve_axis_range), never flipping
+  [{ symmetric: true, value_range: [null, 0.5] }, [-7.5, 0.5]],
+  [{ value_range: [null, 0] }, [-8, 0]],
+  [{ value_range: [10, null] }, [10, 18]],
+  [{ type: `log`, value_range: [20, null] }, [20, 180]],
   [{ symmetric: true, value_range: [-50, 200] }, [-50, 200]],
 ])(`resolve_value_range(%j) fills unset ends from the data`, (color_scale, expected) => {
   expect(resolve_value_range(color_scale, [1, 9])).toEqual(expected)
@@ -1338,6 +1357,45 @@ test.each<[ColorScale, Vec2]>([
     interpolate(0),
     interpolate(1),
   ])
+})
+
+// a log range extended past its set end over an auto range reaching 0 spans 1.1x, not
+// max / LOG_EPS; one not extended keeps its auto end
+test.each<[ColorScaleConfig, Vec2, Vec2]>([
+  [{ type: `log`, value_range: [5, null] }, [0, 3], [5, 5.5]],
+  [{ type: `log`, value_range: [null, 5] }, [3, -1], [5.5, 5]], // descending auto
+  [{ type: `log`, value_range: [null, 5] }, [0, 3], [0, 5]],
+])(`resolve_value_range(%j) over auto %j = %j`, (color_scale, auto, expected) => {
+  expect(resolve_value_range(color_scale, auto)).toEqual(expected)
+})
+
+// one end set or cleared, the other kept as stored (set or auto); both auto drop the range
+test.each<
+  [ColorScaleConfig[`value_range`], 0 | 1, number | null, ColorScaleConfig[`value_range`]]
+>([
+  [undefined, 1, 5, [null, 5]],
+  [[0, null], 1, 5, [0, 5]],
+  [[0, 5], 0, null, [null, 5]],
+  [[null, 5], 1, null, undefined],
+  [undefined, 0, null, undefined],
+  [[2, 3], 0, -1, [-1, 3]],
+])(`set_range_end(%j, %i, %s) = %j`, (value_range, end_idx, value, expected) => {
+  const before = value_range && [...value_range]
+  expect(set_range_end(value_range, end_idx, value)).toEqual(expected)
+  expect(value_range).toEqual(before) // never mutates the stored range
+})
+
+// null = back to auto, undefined = keep the range (partial entry or non-finite value)
+test.each<[string, boolean, number | null | undefined]>([
+  [`2.5`, false, 2.5],
+  [`-1e3`, false, -1000],
+  [`  `, false, null],
+  [``, true, undefined], // `-` or `1e` mid-typing reads as `` with badInput
+  [`1e999`, false, undefined],
+])(`range_input_end(value=%j, badInput=%s) = %s`, (value, badInput, expected) => {
+  const input = Object.assign(document.createElement(`input`), { type: `number`, value })
+  Object.defineProperty(input, `validity`, { value: { badInput } })
+  expect(range_input_end(input)).toBe(expected)
 })
 
 const red_ramp = (fraction: number) => `rgb(${Math.round(fraction * 255)}, 0, 0)`

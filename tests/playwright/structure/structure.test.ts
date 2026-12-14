@@ -1,7 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import type { Buffer } from 'node:buffer'
 import { readFileSync } from 'node:fs'
-import { parse_color } from 'svelte-widgets/attachments'
 import { gzipSync } from 'node:zlib'
 import {
   canvas_box,
@@ -328,8 +327,11 @@ test.describe(`Structure Component Tests`, () => {
           probe.remove()
           return color
         })
+        // computed colors carry alpha only when translucent: rgba(...) or a `/ alpha` part
         for (const color of [resting, hovered])
-          expect(parse_color(color)?.[3], `${scheme} surface ${color}`).toBe(1)
+          expect(color, `${scheme} surface`).toMatch(
+            /^(?:rgb|color|oklch|oklab|lab|lch)\([^/]+\)$/,
+          )
         expect(hovered).not.toBe(resting)
         previous = resting
       }
