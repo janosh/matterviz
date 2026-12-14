@@ -29,6 +29,19 @@ const EQUAL_MASS_PAIRS = [
   [`Ts`, `Og`],
 ] as const
 
+// IUPAC standard atomic weights without the uncertainty digit, which was fused onto them
+// (207.2(1) stored as 207.21), skewing ASE velocities and densities
+test.each([
+  [`Pb`, 207.2],
+  [`Fe`, 55.845],
+  [`Na`, 22.98976928],
+  [`Cu`, 63.546],
+  [`Zn`, 65.38],
+] as const)(`%s atomic mass is %d`, (symbol, mass) => {
+  expect(element_core.get(symbol)?.atomic_mass).toBe(mass)
+  expect(get_element(symbol).atomic_mass).toBe(mass)
+})
+
 test(`element data basics`, () => {
   expect(element_data).toHaveLength(118)
   expect(element_data[0].name).toBe(`Hydrogen`)

@@ -402,7 +402,7 @@ describe(`fractional_composition`, () => {
   })
 
   // hand-computed from the standard atomic weights in element data
-  // (H 1.008, O 15.999, Fe 55.8452, C 12.011)
+  // (H 1.008, O 15.999, Fe 55.845, C 12.011)
   test.each([
     [
       { H: 2, O: 1 },
@@ -410,7 +410,7 @@ describe(`fractional_composition`, () => {
     ],
     [
       { Fe: 2, O: 3 },
-      { Fe: 111.6904 / 159.6874, O: 47.997 / 159.6874 },
+      { Fe: 111.69 / 159.687, O: 47.997 / 159.687 },
     ],
     [{ C: 1 }, { C: 1 }],
     [
