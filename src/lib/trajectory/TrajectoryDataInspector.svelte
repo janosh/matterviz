@@ -1,7 +1,7 @@
 <script lang="ts">
   import { see_through_sidebar } from '#lib/colors/backdrop.svelte.ts'
   import type { CellSnippetArgs, CellVal, RowData } from 'svelte-widgets/table'
-  import { is_invalid } from 'svelte-widgets/table'
+  import { is_missing } from 'svelte-widgets/table'
   import { format_num } from 'svelte-widgets/format'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import Tabs from 'svelte-widgets/Tabs.svelte'
@@ -333,7 +333,7 @@
 <!-- as HeatmapTable's default cells, with the unit as a small suffix -->
 {#snippet value_cell({ row, col, val }: CellSnippetArgs)}
   {#if row.key === `formula` && typeof val === `string`}<FormulaText text={val} />{:else}
-    {is_invalid(val) ? `n/a` : typeof val === `number` ? format_num(val, col.format) : val}
+    {is_missing(val) ? `n/a` : typeof val === `number` ? format_num(val, col.format) : val}
   {/if}
   {#if row.unit}<small class="unit">{row.unit}</small>{/if}
 {/snippet}
