@@ -267,7 +267,16 @@ export interface ScatterHandlerProps<
     color_scale?: ColorScale
     tick_format?: string | null
   }
+  // hover_config.shared: one point per visible series at this point's x (`axis: 'x'`) or y,
+  // this point included, in series order
+  shared?: { axis: `x` | `y`; points: ScatterSharedPoint<Metadata>[] }
 }
+// A series' point under a shared hover: the props it would have hovered alone, plus the point
+// and the color it is drawn in
+export type ScatterSharedPoint<Metadata = Record<string, unknown>> = Omit<
+  ScatterHandlerProps<Metadata>,
+  `shared`
+> & { point: InternalPoint<Metadata>; color: string }
 export type ScatterHandlerEvent<Metadata = Record<string, unknown>> =
   ScatterHandlerProps<Metadata> & { event: MouseEvent; point: InternalPoint<Metadata> }
 
@@ -433,8 +442,9 @@ export type HoverConfig = {
   // a full 2D spatial index for tens of thousands of samples. `y` ignores horizontal distance
   // (e.g. a spectrum with a vertical frequency axis).
   mode?: `nearest` | `x` | `y`
-  // With mode `x` (or `y`): hovering picks an x (or y), not a point. A dashed guide marks it,
-  // every series gets a ring at its nearest point there, and the tooltip lists them all.
+  // Hover every visible series at once: a dashed guide marks the hovered point's x (its y in
+  // mode `y`), each series gets a ring at its point nearest that guide (within threshold_px)
+  // and one tooltip lists them all. Handlers and custom tooltips get them as `shared`.
   shared?: boolean
 }
 

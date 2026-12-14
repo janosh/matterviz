@@ -1,12 +1,15 @@
 import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
 import { export_figure } from 'svelte-widgets/figure-export'
 import type { Vec2 } from '#lib/math.ts'
+import { plot_color } from '#lib/colors/index.ts'
 import type {
   AxisConfig,
   AxisRanges,
   DataSeries,
   DisplayConfig,
   FillRegion,
+  ScatterHandlerProps,
+  ScatterSharedPoint,
   SelectedMark,
   StyleOverrides,
   UserContentProps,
@@ -3149,59 +3152,118 @@ describe(`ScatterPlot`, () => {
     },
   )
 
-  // the same rising/falling pair along x, then transposed along y
-  const along = [0, 1, 2]
-  test.each([
-    {
-      mode: `x`,
-      series: [
-        { x: along, y: [0, 0.5, 1], label: `rising` },
-        { x: along, y: [1, 0.25, 0], label: `falling` },
-        { x: [2], y: [0.75], label: `elsewhere` },
-      ],
-      x_axis: { range: [0, 2], label: `Temperature` },
-      y_axis: { range: [0, 1], label: `Fraction` },
-    },
-    {
-      mode: `y`,
-      series: [
-        { x: [0, 0.5, 1], y: along, label: `rising` },
-        { x: [1, 0.25, 0], y: along, label: `falling` },
-        { x: [0.75], y: [2], label: `elsewhere` },
-      ],
-      x_axis: { range: [0, 1], label: `Fraction` },
-      y_axis: { range: [0, 2], label: `Temperature` },
-    },
-  ] as const)(
-    `shared $mode hover rings each series at the hovered $mode and lists them in one tooltip`,
-    async ({ mode, series, x_axis, y_axis }) => {
-      const plot = await mount_sized_scatter_plot({
-        series: series.map((srs) => ({
-          ...srs,
-          x: [...srs.x],
-          y: [...srs.y],
-          markers: `points`,
-        })),
-        x_axis: { ...x_axis, range: [...x_axis.range] },
-        y_axis: { ...y_axis, range: [...y_axis.range] },
-        hover_config: { mode, shared: true, threshold_px: 5 },
-        point_tween: { duration: 0 },
-        legend: null,
+  const shared_rings = (plot: HTMLElement) =>
+    [...plot.querySelectorAll(`.shared-hover circle`)].map((ring) => ({
+      x: Number(ring.getAttribute(`cx`)),
+      y: Number(ring.getAttribute(`cy`)),
+    }))
+  const tooltip_text = (plot: HTMLElement) =>
+    plot.querySelector(`.plot-tooltip`)?.textContent?.replaceAll(/\s+/g, ` `).trim()
+
+  // a rising/falling pair along x (also the axis `nearest` shares), transposed in mode `y`
+  test.each([`x`, `nearest`, `y`] as const)(
+    `shared %s hover rings each series at the hovered point and lists them in one tooltip`,
+    async (mode) => {
+      const transposed = mode === `y`
+      const series_of = (label: string, along: number[], across: number[]) => ({
+        label,
+        markers: `points` as const,
+        x: transposed ? across : along,
+        y: transposed ? along : across,
       })
-      await move_to_marker(plot, 1)
-      // a series without a point near the hovered value gets no ring and no tooltip row
-      expect(plot.querySelectorAll(`.shared-hover-ring`)).toHaveLength(2)
-      const guide = plot.querySelector(`.shared-hover-guide`)
-      const vertical = guide?.getAttribute(`x1`) === guide?.getAttribute(`x2`)
-      expect(vertical).toBe(mode === `x`)
-      const text = plot.querySelector(`.plot-tooltip`)?.textContent ?? ``
-      expect(text).toContain(`Temperature: 1`)
-      expect(text).toContain(`Fraction`)
-      expect(text).toContain(`rising: 0.5`)
-      expect(text).toContain(`falling: 0.25`)
-      expect(text).not.toContain(`elsewhere`)
+      const axes = [
+        { range: [0, 2] as Vec2, label: `Temperature (K)` },
+        { range: [0, 1] as Vec2, label: `Fraction` },
+      ]
+      const [x_axis, y_axis] = transposed ? axes.toReversed() : axes
+      const plot = await mount_sized_scatter_plot({
+        ...bare,
+        series: [
+          series_of(`rising`, [0, 1, 2], [0, 0.5, 1]),
+          series_of(`falling`, [0, 1, 2], [1, 0.25, 0]),
+          series_of(`elsewhere`, [2], [0.75]),
+        ],
+        x_axis,
+        y_axis,
+        hover_config: { mode, shared: true, threshold_px: 5 },
+      })
+      await move_to_marker(plot, 4) // the second series' middle point
+      // in series order; a series without a point near the hovered value gets no ring or row
+      expect(shared_rings(plot)).toEqual([marker_position(plot, 1), marker_position(plot, 4)])
+      const guide = query(plot, `.shared-hover line`)
+      const [x1, x2, y1, y2] = [`x1`, `x2`, `y1`, `y2`].map((attr) => guide.getAttribute(attr))
+      expect([x1 === x2, y1 === y2]).toEqual([!transposed, transposed])
+      expect(tooltip_text(plot)).toBe(`Temperature: 1 K rising: 0.5 falling: 0.25`)
     },
   )
+
+  test(`shared hover keeps the hovered point for its series, breaks other series' ties toward it, reads each on its own axis and hands every point to handlers and custom tooltips`, async () => {
+    const on_point_hover = vi.fn()
+    const red = `rgb(255, 0, 0)`
+    const props: Partial<ScatterProps> = {
+      ...bare,
+      series: [
+        { x: [1, 1, 2], y: [0.8, 0.2, 0.5], label: `ties`, markers: `points` },
+        {
+          x: [1.1, 1.1, 2],
+          y: [250, 50, 250],
+          label: `offset`,
+          y_axis: `y2`,
+          markers: `line`,
+          line_style: { color: red },
+        },
+      ],
+      x_axis: { range: [0, 3], label: `Time (fs)` },
+      y_axis: { range: [0, 1], label: `Energy (eV)` },
+      y2_axis: { range: [0, 300], label: `Force (eV/Å)` },
+      hover_config: { mode: `x`, shared: true, threshold_px: 40 },
+      on_point_hover,
+    }
+    const plot = await mount_sized_scatter_plot(props)
+    await move_to_marker(plot, 1) // the lower, second of the two points tied at x = 1
+    const rings = [...plot.querySelectorAll(`.shared-hover circle`)]
+    expect(shared_rings(plot)[0]).toEqual(marker_position(plot, 1))
+    expect(rings.map((ring) => ring.getAttribute(`stroke`))).toEqual([plot_color(0), red])
+    // each row in its own axis' unit, a series sampled at another x saying where
+    expect(tooltip_text(plot)).toBe(`Time: 1 fs ties: 0.2 eV offset: 50 eV/Å at 1.1 fs`)
+    const { shared } = on_point_hover.mock.lastCall?.[0] ?? {}
+    expect(shared.axis).toBe(`x`)
+    expect(
+      shared.points.map(({ point, y_formatted, cy, color }: ScatterSharedPoint) => ({
+        series_idx: point.series_idx,
+        point_idx: point.point_idx,
+        y_formatted,
+        cy,
+        color,
+      })),
+    ).toEqual([
+      {
+        series_idx: 0,
+        point_idx: 1,
+        y_formatted: `0.2`,
+        cy: shared_rings(plot)[0].y,
+        color: plot_color(0),
+      },
+      {
+        series_idx: 1,
+        point_idx: 1,
+        y_formatted: `50`,
+        cy: shared_rings(plot)[1].y,
+        color: red,
+      },
+    ])
+
+    const tooltip = createRawSnippet<[ScatterHandlerProps]>((get_props) => ({
+      render: () =>
+        `<span>${get_props()
+          .shared?.points.map(({ label, y }) => `${label}=${y}`)
+          .join(` `)}</span>`,
+    }))
+    const custom = await mount_sized_scatter_plot({ ...props, tooltip })
+    await move_to_marker(custom, 1)
+    expect(tooltip_text(custom)).toBe(`ties=0.2 offset=50`)
+    expect(shared_rings(custom)).toHaveLength(2)
+  })
 
   test(`cancels queued pointer hover when destroyed`, async () => {
     vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(400)

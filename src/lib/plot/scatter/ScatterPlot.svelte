@@ -3,13 +3,18 @@
   generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
 >
   import { is_finite_number } from '#lib/utils.ts'
-  import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
+  import {
+    ColorKey,
+    TooltipMetadata,
+    type TooltipProp,
+    TooltipValue,
+  } from '#lib/tooltip/index.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import type { ExportSources } from 'svelte-widgets/export'
   import { accumulate_error_extent, error_bar_path } from '#lib/plot/core/error-bars.ts'
   import { series_to_csv_rows, table_sources } from '#lib/plot/core/utils/chart-export.ts'
   import { plot_color, resolve_computed_color } from '#lib/colors/index.ts'
-  import { format_value, format_value_or_num } from '#lib/labels.ts'
+  import { format_value, format_value_or_num, parse_axis_label } from '#lib/labels.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import { partition_point, type Point2D, type Vec2 } from '#lib/math.ts'
   import {
@@ -1604,63 +1609,72 @@
     new Set(marker_series.map(({ series_data }) => series_data.orig_series_idx)),
   )
 
-  // Index range of the points that can be nearest pixel x_rel: the neighbours of x_rel (with
-  // their x ties) in an x-monotonic series, every point otherwise
-  const x_candidate_range = (
-    points: readonly InternalPoint<Metadata>[],
-    direction: number,
-    project: ReturnType<typeof series_projector>,
-    x_rel: number,
-  ): [number, number] => {
-    if (direction === 0) return [0, points.length]
-    const target_x = Number(project.x_scale.invert(x_rel))
-    const lower_idx = partition_point(points, (point) =>
-      direction > 0 ? point.x < target_x : point.x > target_x,
-    )
-    let [start, end] = [Math.max(0, lower_idx - 1), Math.min(points.length, lower_idx + 1)]
-    while (start > 0 && points[start - 1].x === points[start].x) start--
-    while (end < points.length && points[end].x === points[end - 1].x) end++
-    return [start, end]
+  type AxisHit = {
+    point: InternalPoint<Metadata>
+    axis_distance: number
+    cross_distance: number
+  }
+  // A series' point within the hover radius of a pixel along one screen axis if it beats `best`
+  // (nearer on that axis, on a tie nearer on the other), else `best`. Only x-monotonic series
+  // are binary-searched (to the target's neighbours and their x ties); `y` scans every point.
+  const nearer_on_axis = (
+    best: AxisHit | null,
+    series_data: (typeof filtered_series)[number],
+    axis: `x` | `y`,
+    axis_rel: number,
+    cross_rel: number,
+  ): AxisHit | null => {
+    const { filtered_data: points, x_direction: direction } = series_data
+    if (points.length === 0) return best
+    const project = series_projector(series_data)
+    let start = 0
+    let end = points.length
+    if (axis === `x` && direction !== 0) {
+      const target_x = Number(project.x_scale.invert(axis_rel))
+      const lower_idx = partition_point(points, (point) =>
+        direction > 0 ? point.x < target_x : point.x > target_x,
+      )
+      start = Math.max(0, lower_idx - 1)
+      end = Math.min(points.length, lower_idx + 1)
+      while (start > 0 && points[start - 1].x === points[start].x) start--
+      while (end < points.length && points[end].x === points[end - 1].x) end++
+    }
+    // Hot in `y` mode: no pair per point, cross coordinate only for points tying the best
+    const [axis_px, cross_px] =
+      axis === `x` ? [project.x_px, project.y_px] : [project.y_px, project.x_px]
+    let nearer: InternalPoint<Metadata> | null = null
+    let axis_distance = best?.axis_distance ?? Number.POSITIVE_INFINITY
+    let cross_distance = best?.cross_distance ?? Number.POSITIVE_INFINITY
+    for (let point_idx = start; point_idx < end; point_idx++) {
+      const point = points[point_idx]
+      const point_axis = Math.abs(axis_px(point) - axis_rel)
+      if (!(point_axis <= axis_distance)) continue
+      const point_cross = Math.abs(cross_px(point) - cross_rel)
+      if (point_axis < axis_distance || point_cross < cross_distance) {
+        nearer = point
+        axis_distance = point_axis
+        cross_distance = point_cross
+      }
+    }
+    return nearer && axis_distance <= hover_radius
+      ? { point: nearer, axis_distance, cross_distance }
+      : best
   }
 
-  // Nearest point along one screen axis (`x` or `y` hover mode), ties broken by the other.
-  // Only x-monotonic series are binary-searched; `y` mode scans every point.
+  // Nearest point of any series along one screen axis (`x` or `y` hover mode)
   const axis_hover_candidate = (
     axis: `x` | `y`,
     x_rel: number,
     y_rel: number,
     markers_only: boolean,
   ) => {
-    let best_point: InternalPoint<Metadata> | null = null
-    let best_axis_distance = Number.POSITIVE_INFINITY
-    let best_cross_distance = Number.POSITIVE_INFINITY
     const [axis_rel, cross_rel] = axis === `x` ? [x_rel, y_rel] : [y_rel, x_rel]
+    let best: AxisHit | null = null
     for (const series_data of filtered_series) {
-      const { filtered_data: points, x_direction: direction } = series_data
-      if (points.length === 0 || (markers_only && !has_marker(series_data, `points`))) continue
-      const project = series_projector(series_data)
-      const [candidate_start, candidate_end] =
-        axis === `x`
-          ? x_candidate_range(points, direction, project, x_rel)
-          : [0, points.length]
-      // Hot in `y` mode: no pair per point, cross coordinate only for points tying the best
-      const [axis_px, cross_px] =
-        axis === `x` ? [project.x_px, project.y_px] : [project.y_px, project.x_px]
-      for (let point_idx = candidate_start; point_idx < candidate_end; point_idx++) {
-        const point = points[point_idx]
-        const axis_distance = Math.abs(axis_px(point) - axis_rel)
-        if (!(axis_distance <= best_axis_distance)) continue
-        const cross_distance = Math.abs(cross_px(point) - cross_rel)
-        if (axis_distance < best_axis_distance || cross_distance < best_cross_distance) {
-          best_point = point
-          best_axis_distance = axis_distance
-          best_cross_distance = cross_distance
-        }
-      }
+      if (markers_only && !has_marker(series_data, `points`)) continue
+      best = nearer_on_axis(best, series_data, axis, axis_rel, cross_rel)
     }
-    return best_point && best_axis_distance <= hover_radius
-      ? { point: best_point, distance: best_axis_distance }
-      : null
+    return best && { point: best.point, distance: best.axis_distance }
   }
 
   // Nearest point within the hover radius and its screen distance (along one axis in x/y modes).
@@ -1703,12 +1717,12 @@
       return
     }
     // Construct handler props synchronously to avoid stale derived reads
-    const props = construct_handler_props(closest_point)
+    const props = on_point_hover && construct_handler_props(closest_point)
     // a written bindable prop is proxied anew, so skip rewriting the same point
     const next = tooltip === false ? null : closest_point
     if (!next || !same_logical_point(next, tooltip_point)) tooltip_point = next
     hover_event = evt && props ? evt : null
-    if (evt && props) on_point_hover?.({ ...props, event: evt, point: closest_point })
+    if (evt && props) on_point_hover({ ...props, event: evt, point: closest_point })
   }
 
   let hover_animation_frame: number | undefined
@@ -1836,9 +1850,10 @@
     )
   })
 
-  function construct_handler_props(
+  // A point's props on its own, without the other series of a shared hover
+  const point_props = (
     point: InternalPoint<Metadata>,
-  ): ScatterHandlerProps<Metadata> | null {
+  ): ScatterHandlerProps<Metadata> | null => {
     const hovered_series = assigned_series[point.series_idx]
     if (!hovered_series) return null
     const { x, y, color_value, metadata, series_idx } = point
@@ -1870,6 +1885,33 @@
         tick_format: color_bar?.tick_format ?? null,
       },
     }
+  }
+
+  function construct_handler_props(
+    point: InternalPoint<Metadata>,
+  ): ScatterHandlerProps<Metadata> | null {
+    const props = point_props(point)
+    if (!props || !hover_config.shared) return props
+    // series are matched on the point's x unless the mode is `y`
+    const axis = hover_config.mode === `y` ? `y` : `x`
+    const [axis_rel, cross_rel] = axis === `x` ? [props.cx, props.cy] : [props.cy, props.cx]
+    // the point itself stands for its series, whichever of its points tie along the axis
+    const hits = filtered_series.flatMap((series_data) =>
+      series_data.orig_series_idx === point.series_idx
+        ? []
+        : (nearer_on_axis(null, series_data, axis, axis_rel, cross_rel)?.point ?? []),
+    )
+    const points = [point, ...hits]
+      .toSorted((hit_a, hit_b) => hit_a.series_idx - hit_b.series_idx)
+      .flatMap((hit) => {
+        const hit_props = hit === point ? props : point_props(hit)
+        if (!hit_props) return []
+        const color =
+          pick_tooltip_bg(hit, assigned_series[hit.series_idx], color_scale_fn) ??
+          plot_color(hit.series_idx)
+        return [{ ...hit_props, point: hit, color }]
+      })
+    return { ...props, shared: { axis, points } }
   }
 
   function point_accessible_label(point: InternalPoint<Metadata>): string {
@@ -1913,58 +1955,6 @@
     return shown && (plotted_point(shown) ?? shown)
   })
   let handler_props = $derived(tip_point ? construct_handler_props(tip_point) : null)
-
-  // hover_config.shared in `x` or `y` mode: the axis the pointer scrubs along
-  const shared_axis = $derived(
-    hover_config.shared && (hover_config.mode === `x` || hover_config.mode === `y`)
-      ? hover_config.mode
-      : null,
-  )
-  // Each visible series' point nearest the hovered x (or y), with its value on the other axis
-  const shared_points = $derived.by(() => {
-    if (!shared_axis || !handler_props) return []
-    const anchor = shared_axis === `x` ? handler_props.cx : handler_props.cy
-    return filtered_series.flatMap((series_data) => {
-      const { filtered_data: points, x_direction, orig_series_idx } = series_data
-      const project = series_projector(series_data)
-      const [start, end] =
-        shared_axis === `x`
-          ? x_candidate_range(points, x_direction, project, anchor)
-          : [0, points.length]
-      const axis_px = shared_axis === `x` ? project.x_px : project.y_px
-      let [nearest, nearest_distance] = [null as InternalPoint<Metadata> | null, hover_radius]
-      for (let point_idx = start; point_idx < end; point_idx++) {
-        const distance = Math.abs(axis_px(points[point_idx]) - anchor)
-        if (distance < nearest_distance || (!nearest && distance === nearest_distance)) {
-          ;[nearest, nearest_distance] = [points[point_idx], distance]
-        }
-      }
-      if (!nearest) return []
-      const authored = assigned_series[orig_series_idx]
-      const value =
-        shared_axis === `x`
-          ? format_value_or_num(
-              nearest.y,
-              (authored?.y_axis === `y2` ? final_y2_axis : final_y_axis).format,
-            )
-          : format_value_or_num(
-              nearest.x,
-              (authored?.x_axis === `x2` ? final_x2_axis : final_x_axis).format,
-            )
-      const [cx, cy] = project.point(nearest)
-      return [
-        {
-          key: orig_series_idx,
-          cx,
-          cy,
-          label: series_text(authored?.label, orig_series_idx),
-          color:
-            pick_tooltip_bg(nearest, authored, color_scale_fn) ?? plot_color(orig_series_idx),
-          value,
-        },
-      ]
-    })
-  })
   const canvas_points_clickable = $derived(use_canvas_markers && points_interactive)
 
   const selected_keys = $derived(mark_keys(selection))
@@ -2155,6 +2145,15 @@
       />
     {/each}
   {/each}
+{/snippet}
+
+<!-- A shared hover row's value in its axis' unit, without the axis name -->
+{#snippet axis_value(props: Omit<ScatterHandlerProps<Metadata>, `shared`>, axis: `x` | `y`)}
+  {@const { unit, label } = props[`${axis}_axis`]}
+  <TooltipValue
+    value={props[`${axis}_formatted`]}
+    unit={unit || parse_axis_label(label ?? ``).unit}
+  />
 {/snippet}
 
 {#snippet padded_clip(suffix: string, reach: number)}
@@ -2455,27 +2454,20 @@
       {/each}
     {/if}
 
-    {#if handler_props && shared_points.length}
-      <g class="shared-hover" pointer-events="none">
-        {#if shared_axis === `x`}
-          <line
-            class="shared-hover-guide"
-            x1={handler_props.cx}
-            x2={handler_props.cx}
-            y1={pad.t}
-            y2={height - pad.b}
-          />
-        {:else}
-          <line
-            class="shared-hover-guide"
-            x1={pad.l}
-            x2={width - pad.r}
-            y1={handler_props.cy}
-            y2={handler_props.cy}
-          />
-        {/if}
-        {#each shared_points as { key, cx, cy, color } (key)}
-          <circle class="shared-hover-ring" {cx} {cy} r="4.5" stroke={color} />
+    {#if handler_props?.shared}
+      {@const { cx, cy, shared } = handler_props}
+      {@const [x1, x2, y1, y2] =
+        shared.axis === `x` ? [cx, cx, pad.t, height - pad.b] : [pad.l, width - pad.r, cy, cy]}
+      <!-- a pinned point panned out of view keeps its tooltip, not a ring in the margin -->
+      {@render padded_clip(`shared-hover`, 6)}
+      <g
+        class="shared-hover"
+        pointer-events="none"
+        clip-path="url(#{clip_path_id}-shared-hover)"
+      >
+        <line {x1} {x2} {y1} {y2} />
+        {#each shared.points as { series_idx, cx, cy, color } (series_idx)}
+          <circle {cx} {cy} r="4.5" stroke={color} />
         {/each}
       </g>
     {/if}
@@ -2510,7 +2502,7 @@
     <!-- Tooltip overlay above all plot overlays (legend, colorbar) -->
     {#if handler_props && tip_point && tooltip !== false}
       {@const { point_label, series_idx } = tip_point}
-      {@const tooltip_bg_color = shared_points.length
+      {@const tooltip_bg_color = handler_props.shared
         ? undefined
         : pick_tooltip_bg(tip_point, assigned_series[series_idx], color_scale_fn)}
       <!-- avoid_cursor off: the anchor is the projected point, not the pointer -->
@@ -2527,20 +2519,24 @@
       >
         {#if tooltip}
           {@render tooltip(handler_props)}
-        {:else if shared_points.length}
-          {@const [along, across, along_value] =
-            shared_axis === `x`
-              ? [handler_props.x_axis, handler_props.y_axis, handler_props.x_formatted]
-              : [handler_props.y_axis, handler_props.x_axis, handler_props.y_formatted]}
+        {:else if handler_props.shared}
+          {@const along = handler_props.shared.axis}
+          {@const across = along === `x` ? `y` : `x`}
+          {@const along_axis = handler_props[`${along}_axis`]}
+          {@const along_value = handler_props[`${along}_formatted`]}
           <TooltipValue
-            label={along.label || shared_axis || ``}
+            label={along_axis.label || along}
             value={along_value}
-            unit={along.unit}
+            unit={along_axis.unit}
           />
-          {#if across.label}<br />{@html sanitize_html(across.label)}{/if}
-          {#each shared_points as { key, label, color, value } (key)}
-            <br /><span class="shared-hover-swatch" style:background={color}
-            ></span>{@html sanitize_html(label)}: {value}
+          {#each handler_props.shared.points as hit (hit.series_idx)}
+            <br /><ColorKey color={hit.color}
+              >{@html sanitize_html(hit.label || series_text(null, hit.series_idx))}</ColorKey
+            >{`: `}{@render axis_value(hit, across)}
+            <!-- a series sampled elsewhere, or on the other x (y) axis, says where its value is from -->
+            {#if hit[`${along}_axis`] !== along_axis || hit[`${along}_formatted`] !== along_value}
+              <small>at {@render axis_value(hit, along)}</small>
+            {/if}
           {/each}
         {:else}
           {#if has_multiple_series && handler_props.label}<strong
@@ -2685,19 +2681,14 @@
   .current-frame-indicator:hover {
     opacity: 0.8;
   }
-  .shared-hover-guide {
-    stroke: var(--scatter-hover-guide-color, light-dark(#999, #777));
-    stroke-width: 1;
-    stroke-dasharray: 4 3;
-  }
-  .shared-hover-ring {
-    fill: var(--scatter-hover-ring-fill, light-dark(white, #222));
-    stroke-width: 2;
-  }
-  .shared-hover-swatch {
-    display: inline-block;
-    width: 0.7em;
-    height: 0.7em;
-    margin-right: 0.4em;
+  .shared-hover {
+    line {
+      stroke: var(--scatter-hover-guide-color, light-dark(#999, #777));
+      stroke-dasharray: 4 3;
+    }
+    circle {
+      fill: var(--scatter-hover-ring-fill, var(--page-bg, light-dark(white, #222)));
+      stroke-width: 2;
+    }
   }
 </style>
