@@ -337,7 +337,7 @@ Automatic wrapping uses at most three lines by default; set `tick_label.max_line
 
 ## Mode Comparison: Band Gap Measurements
 
-Compare overlay, stacked, and grouped (side-by-side) modes using band gap data from different measurement techniques. Click legend items to toggle series visibility:
+Compare overlay, stacked, and grouped (side-by-side) modes using band gap data from different measurement techniques. Click legend items to toggle series visibility. `hover_config={{ shared: true }}` makes one tooltip list every technique's value for the hovered material:
 
 ```svelte example
 <script lang="ts">
@@ -380,6 +380,7 @@ Compare overlay, stacked, and grouped (side-by-side) modes using band gap data f
   {mode}
   x_axis={{ label: `Material` }}
   y_axis={{ label: `Band Gap (eV)` }}
+  hover_config={{ shared: true }}
   style="height: 400px"
 />
 ```

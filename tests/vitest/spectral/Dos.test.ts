@@ -14,7 +14,7 @@ import type {
   NormalizationMode,
   PhononDos,
 } from '#lib/spectral/types.ts'
-import { type ComponentProps, mount, tick } from 'svelte'
+import { type ComponentProps, createRawSnippet, mount, tick } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import {
   bind_props,
@@ -108,12 +108,149 @@ describe(`Dos component`, () => {
     // `hovered` is no Dos option but reaches the plot through its rest props
     const props = {
       doses: { 'A<sub>1</sub>': phonon_dos, B: phonon_dos },
+      hover_config: { shared: false },
       tooltip_point,
       hovered: true,
     }
     const plot = await mount_plot(props)
     expect(plot.querySelector(`.plot-tooltip strong sub`)?.textContent).toBe(`1`)
   })
+
+  // lines are named by the axes a point is plotted on, or their defaults where a label is blanked
+  it.each<[string, Partial<ComponentProps<typeof Dos>>, number, string]>([
+    [
+      `an α²F curve by its own axis`,
+      {
+        doses: { A: phonon_dos },
+        a2f: { 'α²F': phonon_dos },
+        hover_config: { shared: false },
+      },
+      1,
+      `α²F(ω): 0.1Phonon frequency: 1 THz`,
+    ],
+    [
+      `an α²F curve beside the bands by its own axis too`,
+      {
+        doses: { A: phonon_dos },
+        a2f: { 'α²F': phonon_dos },
+        orientation: `horizontal`,
+        hover_config: { shared: false },
+      },
+      1,
+      `Phonon frequency: 1 THzα²F(ω): 0.1`,
+    ],
+    [
+      `shared densities in their unit under a blanked axis label`,
+      {
+        doses: { A: electronic_dos, B: electronic_dos },
+        y_axis: { label: `` },
+        hover_config: { shared: true },
+      },
+      0,
+      `Electron energy: -4 eV A: 0.2 states/eV B: 0.2 states/eV`,
+    ],
+    [
+      `them so beside the bands too`,
+      {
+        doses: { A: electronic_dos, B: electronic_dos },
+        orientation: `horizontal`,
+        x_axis: { label: `` },
+        hover_config: { shared: true },
+      },
+      0,
+      `Electron energy: -4 eV A: 0.2 states/eV B: 0.2 states/eV`,
+    ],
+  ])(`tooltip reads %s`, async (_name, props, series_idx, text) => {
+    const tooltip_point = { x: 0, y: 0, series_idx, point_idx: 1 }
+    // `hovered` and `tooltip_point` reach the plot through Dos' rest props
+    const plot = await mount_plot({ ...props, tooltip_point, hovered: true } as ComponentProps<
+      typeof Dos
+    >)
+    expect(
+      plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
+    ).toBe(text)
+  })
+
+  // the frequency is on y in a side-by-side panel, whose axis label the bands panel blanks
+  // A lone DOS has nothing to share its hover with and reads as hovered alone, its frequency
+  // marked when asked to. Two share by default, unless a tooltip snippet replaces theirs.
+  it.each([
+    [`a lone DOS`, undefined, { A: phonon_dos }, false, false],
+    [`a lone DOS asked to share`, true, { A: phonon_dos }, false, true],
+    [`two DOS`, undefined, { A: phonon_dos, B: phonon_dos }, false, true],
+    [
+      `two DOS under a custom tooltip`,
+      undefined,
+      { A: phonon_dos, B: phonon_dos },
+      true,
+      false,
+    ],
+    [`two DOS under one asked to share`, `x`, { A: phonon_dos, B: phonon_dos }, true, true],
+  ] as const)(
+    `%s (shared: %s) draws its guide`,
+    async (_name, shared, doses, custom, guided) => {
+      const tooltip_point = { x: 0, y: 0, series_idx: 0, point_idx: 1 }
+      const tooltip = createRawSnippet<[{ shared?: { points: unknown[] } }]>((info) => ({
+        render: () => `<span>${info().shared?.points.length ?? `alone`}</span>`,
+      }))
+      // `hovered` and `tooltip_point` reach the plot through Dos' rest props
+      const props = { doses, hover_config: { shared }, tooltip_point, hovered: true }
+      const plot = await mount_plot({
+        ...props,
+        ...(custom && { tooltip }),
+      } as ComponentProps<typeof Dos>)
+      const text = plot
+        .querySelector(`.plot-tooltip`)
+        ?.textContent.replaceAll(/\s+/g, ` `)
+        .trim()
+      if (custom) expect(text).toBe(guided ? `2` : `alone`)
+      else if (Object.keys(doses).length === 1)
+        expect(text).toBe(`Phonon DOS: 0.1Phonon frequency: 1 THz`)
+      else expect(text).toBe(`Phonon frequency: 1 THz A: 0.1 B: 0.1`)
+      expect(plot.querySelector(`.shared-hover line`) !== null).toBe(guided)
+    },
+  )
+
+  // Shared by default with several curves. B on a grid shifted by 0.25 THz is read off its
+  // curve at the hovered frequency (drawn
+  // along x in either layout, so the two curves differ between its samples). Below its first
+  // sample that one stands for it, saying where it is from in the header's unit.
+  it.each([
+    [`vertical`, 1, {}, `Phonon frequency: 1 THz A1: 0.1 B: ≈ 0.13`],
+    [`horizontal`, 1, { y_axis: { label: `` } }, `Phonon frequency: 1 THz A1: 0.1 B: ≈ 0.14`],
+    [`vertical`, 0, {}, `Phonon frequency: 0 THz A1: 0 B: 0 at 0.25 THz`],
+    [
+      `horizontal`,
+      0,
+      { y_axis: { label: `` } },
+      `Phonon frequency: 0 THz A1: 0 B: 0 at 0.25 THz`,
+    ],
+  ] as const)(
+    `shared %s hover of point %i lists every DOS at the hovered frequency`,
+    async (orientation, point_idx, axes, text) => {
+      const double = {
+        ...phonon_dos,
+        frequencies: phonon_dos.frequencies.map((freq) => freq + 0.25),
+        densities: phonon_dos.densities.map((dens) => 2 * dens),
+      }
+      // `hovered` and `tooltip_point` reach the plot through Dos' rest props
+      const props = {
+        doses: { 'A<sub>1</sub>': phonon_dos, B: double },
+        orientation,
+        ...axes,
+        tooltip_point: { x: 0, y: 0, series_idx: 0, point_idx },
+        hovered: true,
+      }
+      const plot = await mount_plot(props)
+      expect(
+        plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
+      ).toBe(text)
+      const guide = plot.querySelector(`.shared-hover line`)
+      const [across, along] = orientation === `horizontal` ? [`x`, `y`] : [`y`, `x`]
+      expect(guide?.getAttribute(`${along}1`)).toBe(guide?.getAttribute(`${along}2`))
+      expect(guide?.getAttribute(`${across}1`)).not.toBe(guide?.getAttribute(`${across}2`))
+    },
+  )
 
   // A pinned top/bottom padding (BandsAndDos' shared one) stays as given, but resolved_padding
   // raises it to what the axes along it need, for the host to share: tick row 16 + gap 20 +

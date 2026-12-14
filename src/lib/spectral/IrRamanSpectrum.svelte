@@ -233,7 +233,13 @@
     bind:view
     bind:resolved_padding
     legend={rest.legend === undefined ? null : rest.legend}
-    hover_config={{ threshold_px: 30, ...rest.hover_config }}
+    hover_config={{
+      threshold_px: 30,
+      ...rest.hover_config,
+      // a shared hover's guide marks the hovered frequency, whichever axis that is on (the one
+      // spectrum is read by the tooltip as it is)
+      shared: rest.hover_config?.shared && (is_horizontal ? `y` : `x`),
+    }}
     on_point_hover={(event) => {
       const position = is_horizontal ? event?.point?.y : event?.point?.x
       hovered_frequency =

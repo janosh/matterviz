@@ -317,6 +317,58 @@ The connecting line between points chooses its interpolation via `line_style.cur
 <ScatterPlot {series} x_axis={{ label: 'x' }} y_axis={{ label: 'y' }} style="height: 300px" />
 ```
 
+## Shared Hover Across Series
+
+`hover_config.shared` reads every series at once: a guide marks the hovered point's x, each series gets a ring and one tooltip lists them all, each in the unit of its own axis. A series is read at its sample on the guide, else off its line where the guide meets it between two samples (as drawn, for `linear`, `step` and `monotone` curves; such a point is flagged `interpolated` and its tooltip value marked `≈`), else at its nearest sample within `threshold_px`. It combines with every `mode`: `x` and `y` scrub along an axis (`y` shares the hovered y instead), `nearest` picks a point in 2D first. `shared: 'x'` or `'y'` names the shared axis whatever the mode. With more than 12 series the tooltip lists the hovered one and those nearest it. Handlers and custom `tooltip` snippets receive the same points as `shared`; a custom tooltip keeps the layout by rendering `SharedHoverTooltip` with its own `header`, row `label`, row `value` or `at` text. `Trajectory`, `Bands`, `Dos`, `Cohp` and `XrdPlot` (broadened profiles) do so, and with `IrRamanSpectrum` take any `shared` to mean the axis their time, wave vector, energy, frequency or 2θ is on. It is on by default in `Trajectory`, in a `Dos` of several curves and in an `XrdPlot` of several broadened patterns (`shared: false` turns it off). `BarPlot` takes `hover_config.shared` too and lists every series' bar or line point at the hovered category.
+
+```svelte example
+<script lang="ts">
+  import { ScatterPlot } from 'matterviz'
+
+  // a short MD-like run: two energies on y, the temperature on y2. The thermostat logs every
+  // 25 fs, so the temperature is read off its line between samples
+  const times = Array.from({ length: 41 }, (_, idx) => idx * 5)
+  const curves = {
+    Potential: (time) => -3.2 + 0.4 * Math.exp(-time / 60) * Math.cos(time / 12),
+    Total: (time) => -2.75 - 0.3 * (1 - Math.exp(-time / 40)),
+    Temperature: (time) => 300 + 80 * Math.sin(time / 25) * Math.exp(-time / 150),
+  }
+  const series = Object.entries(curves).map(([label, curve]) => {
+    const logged = times.filter((time) => label !== 'Temperature' || time % 25 === 0)
+    return {
+      label,
+      x: logged,
+      y: logged.map(curve),
+      y_axis: label === 'Temperature' ? 'y2' : 'y',
+      markers: 'line',
+    }
+  })
+
+  let mode = $state('x')
+  let shared = $state(true)
+</script>
+
+<div class="demo-controls">
+  <label><input type="checkbox" bind:checked={shared} /> shared</label>
+  <label>
+    mode:
+    <select bind:value={mode}>
+      {#each ['x', 'y', 'nearest'] as option (option)}
+        <option value={option}>{option}</option>
+      {/each}
+    </select>
+  </label>
+</div>
+<ScatterPlot
+  {series}
+  x_axis={{ label: 'Time (fs)' }}
+  y_axis={{ label: 'Energy (eV)', format: '.3f' }}
+  y2_axis={{ label: 'Temperature (K)', format: '.0f' }}
+  hover_config={{ mode, shared, threshold_px: 30 }}
+  style="height: 300px"
+/>
+```
+
 ## Custom Point Styling and Tooltips
 
 Point styles, custom tooltips, and hover effects:

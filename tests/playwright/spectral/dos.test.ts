@@ -63,11 +63,10 @@ test.describe(`DOS Component Tests`, () => {
     const legend = plot.locator(`.legend`)
     await expect(legend.locator(`.legend-item`)).toHaveText([/DOS1/, /DOS2/])
 
-    // the series label heads the tooltip, above density and frequency/energy
+    // several DOS share the hover: the hovered frequency/energy, then every series by label
     const text = await hover_until_tooltip(page, plot)
-    const label_idx = text.search(/DOS[12]/)
-    expect(label_idx, text).toBeGreaterThan(-1)
-    expect(label_idx, text).toBeLessThan(first_idx(text, [...DENSITY_LABELS, ...VALUE_LABELS]))
+    expect(text).toMatch(new RegExp(`^\\s*(?:${VALUE_LABELS.join(`|`)}): .+DOS1: .+DOS2: `))
+    await expect(plot.locator(`.shared-hover circle`)).toHaveCount(2)
 
     const svg_curves = curves(plot.locator(`svg`))
     await expect(svg_curves).toHaveCount(2)

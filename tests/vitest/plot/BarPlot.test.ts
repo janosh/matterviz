@@ -20,6 +20,7 @@ import {
   mount_sized,
   mouse,
   click_export,
+  drag,
   one_tab_stop,
   pattern_id_of,
   plot_svg,
@@ -829,11 +830,16 @@ describe(`BarPlot`, () => {
       // S1's second bar
       const bars = plot.querySelectorAll(`[data-series-idx="1"] path[role="button"]`)
       await fire(bars[1], mouse(`mousemove`))
-      // the default tooltip ends with the bar's own metadata
-      const metadata = [{ site: `Fe1` }, { site: `O2`, n_atoms: 4 }]
+      // the default tooltip ends with the bar's own metadata, read once per update
+      let reads = 0
+      const metadata = [{ site: `Fe1` }, {}]
+      Object.defineProperty(metadata, 1, {
+        get: () => (reads++, { site: `O2`, n_atoms: 4 }),
+      })
       expect(tooltip_after([s0, { ...s1, y: [6, 37], metadata }])).toMatch(
         /y: 37\s*site: O2\s*n_atoms: 4/,
       )
+      expect(reads).toBe(1)
       expect(on_bar_hover).toHaveBeenCalledOnce()
       expect(tooltip_after(gone)).toBeNull()
       expect(on_bar_hover).toHaveBeenCalledTimes(2)
@@ -941,6 +947,102 @@ describe(`BarPlot`, () => {
         expect(px).toBeLessThanOrEqual(hi + 1e-9)
       }
     }
+  })
+
+  // hover_config.shared: one tooltip lists every series' mark at the hovered category in
+  // series order, bars and line points alike, each keyed by its own color and anchored where
+  // drawn. Not a series without a mark there (none, a zero bar, hidden) or with numeric
+  // positions on the other axis. Handlers get them as `shared`; a selection's items don't.
+  test.each([
+    [
+      `vertical`,
+      `x`,
+      `x: 1 Bars A: 10 ± 0.5 Line: 5 Off by an ulp: 6 Line at 0: 0`,
+      [0, 1, 6, 7],
+    ],
+    // horizontal bars share y whatever their value axis
+    [
+      `horizontal`,
+      `y`,
+      `y: 1 Bars A: 10 ± 0.5 Line: 5 Other axis: 4 Off by an ulp: 6 Line at 0: 0`,
+      [0, 1, 5, 6, 7],
+    ],
+  ] as const)(
+    `shared hover of %s bars lists every series at the hovered category`,
+    async (orientation, axis, text, listed) => {
+      const [on_bar_hover, on_select] = [vi.fn(), vi.fn()]
+      const plot = await mount_sized_bar_plot({
+        series: [
+          { x: [1, 2], y: [10, 20], label: `Bars <i>A</i>`, y_error: 0.5, color: `red` },
+          {
+            x: [1, 2],
+            y: [5, 15],
+            label: `Line`,
+            render_mode: `line`,
+            color: `green`,
+            point_style: { fill: `purple` },
+          },
+          { x: [2], y: [7], label: `Elsewhere` },
+          { x: [1], y: [0], label: `Empty` },
+          { x: [1], y: [3], label: `Hidden`, visible: false },
+          { x: [1], y: [4], label: `Other axis`, x_axis: `x2`, color: `blue` },
+          { x: [2, 0.9 + 0.1 - 1e-16], y: [9, 6], label: `Off by an ulp`, color: `gray` },
+          { x: [1], y: [0], label: `Line at 0`, render_mode: `line` },
+        ],
+        orientation,
+        mode: `grouped`,
+        hover_config: { shared: true },
+        on_bar_hover,
+        on_select,
+      })
+      const bar = query(plot, `path[role="button"]`, SVGPathElement)
+      await fire(bar, mouse(`mousemove`))
+      expect(
+        plot.querySelector(`.plot-tooltip`)?.textContent?.replaceAll(/\s+/g, ` `).trim(),
+      ).toBe(text)
+      expect(plot.querySelector(`.plot-tooltip i`)?.textContent).toBe(`A`)
+      const hovered: BarHandlerProps = on_bar_hover.mock.lastCall?.[0]
+      const points = hovered.shared?.points ?? []
+      expect(hovered.shared?.axis).toBe(axis)
+      expect(points.map((hit) => hit.series_idx)).toEqual(listed)
+      expect(points.map((hit) => hit.color).slice(0, 2)).toEqual([`red`, `purple`])
+      expect(points.some((hit) => `shared` in hit)).toBe(false)
+      // grouped bars sit side by side in their category's slot, the line point at its middle,
+      // each with its value's end along the value axis
+      const [cat, val] = axis === `x` ? ([`cx`, `cy`] as const) : ([`cy`, `cx`] as const)
+      const [bars, line_point, last] = [points[0], points[1], points.at(-2)]
+      const last_cat = last?.[cat] ?? NaN
+      expect((bars[cat] - line_point[cat]) * (last_cat - line_point[cat])).toBeLessThan(0)
+      // 10 is twice as far from 0 as 5 along the value axis
+      const zero = 2 * line_point[val] - bars[val]
+      expect(Math.abs(bars[val] - zero)).toBeGreaterThan(10)
+      expect(Math.abs((last?.[val] ?? NaN) - zero) / Math.abs(bars[val] - zero)).toBeCloseTo(
+        0.6,
+        9,
+      )
+      expect(hovered[cat]).toBe(bars[cat])
+      // Alt+drag over the whole plot selects bars, each on its own
+      await drag(plot_svg(plot), { button: 0, altKey: true }, [60, 40], [380, 260])
+      const { items } = on_select.mock.lastCall?.[0] ?? {}
+      expect(items.length).toBeGreaterThan(3)
+      expect(items.some((item: BarHandlerProps) => `shared` in item)).toBe(false)
+    },
+  )
+
+  // named categories share their slots across x and x2, so a shared hover reads both
+  test(`shared hover of named categories lists series on either x axis`, async () => {
+    const plot = await mount_sized_bar_plot({
+      series: [
+        { x: [`a`, `b`], y: [1, 2], label: `Lower` },
+        { x: [`a`, `b`], y: [3, 4], label: `Upper`, x_axis: `x2` },
+      ],
+      hover_config: { shared: true },
+    })
+    await fire(query(plot, `path[role="button"]`, SVGPathElement), mouse(`mousemove`))
+    const tooltip = query(plot, `.plot-tooltip`)
+    expect(tooltip.textContent?.replaceAll(/\s+/g, ` `).trim()).toBe(`x: a Lower: 1 Upper: 3`)
+    // neutral, not in the hovered bar's color
+    expect(tooltip.style.backgroundColor).toBe(``)
   })
 
   test(`default tooltip names the hovered series; a tooltip snippet replaces it`, async () => {

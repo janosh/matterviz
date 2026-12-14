@@ -30,7 +30,8 @@ export function create_mark_hover<Mark extends Named, Info, Named = Mark>(opts: 
     opts.on_clear(mark)
     mark = null
   }
-  clear_stale_hover(() => mark && !opts.info(mark), clear)
+  // the shown mark's info is at hand: only a mark hovered beside a pinned one is read anew
+  clear_stale_hover(() => mark && !(pin.same(shown, mark) ? info : opts.info(mark)), clear)
   clear_stale_hover(() => pin.value && !info, pin.unpin)
   return {
     pin,

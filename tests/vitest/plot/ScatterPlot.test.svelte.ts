@@ -1,12 +1,15 @@
 import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
 import { export_figure } from 'svelte-widgets/figure-export'
 import type { Vec2 } from '#lib/math.ts'
+import { plot_color } from '#lib/colors/index.ts'
 import type {
   AxisConfig,
   AxisRanges,
   DataSeries,
   DisplayConfig,
   FillRegion,
+  ScatterHandlerProps,
+  ScatterSharedPoint,
   SelectedMark,
   StyleOverrides,
   UserContentProps,
@@ -3146,6 +3149,340 @@ describe(`ScatterPlot`, () => {
         y: y_values[target_idx],
       })
       expect(plot.querySelector(`.plot-tooltip`)).toBeNull()
+    },
+  )
+
+  const shared_rings = (plot: HTMLElement) =>
+    [...plot.querySelectorAll(`.shared-hover circle`)].map((ring) => ({
+      x: Number(ring.getAttribute(`cx`)),
+      y: Number(ring.getAttribute(`cy`)),
+    }))
+  const tooltip_text = (plot: HTMLElement) =>
+    plot.querySelector(`.plot-tooltip`)?.textContent?.replaceAll(/\s+/g, ` `).trim()
+
+  // a rising/falling pair along the shared axis: the mode's (x unless the mode is `y`) for
+  // `true`, else the named one whatever the mode picks along
+  test.each([
+    [`x`, true, `x`],
+    [`nearest`, true, `x`],
+    [`y`, true, `y`],
+    [`nearest`, `y`, `y`],
+    [`y`, `x`, `x`],
+  ] as const)(
+    `mode %s with shared %s rings each series at the hovered %s and lists them in one tooltip`,
+    async (mode, shared, axis) => {
+      const transposed = axis === `y`
+      const series_of = (label: string, along: number[], across: number[]) => ({
+        label,
+        markers: `points` as const,
+        x: transposed ? across : along,
+        y: transposed ? along : across,
+      })
+      const axes = [
+        { range: [0, 2] as Vec2, label: `Temperature (K)` },
+        { range: [0, 1] as Vec2, label: `Fraction` },
+      ]
+      const [x_axis, y_axis] = transposed ? axes.toReversed() : axes
+      const plot = await mount_sized_scatter_plot({
+        ...bare,
+        series: [
+          series_of(`rising`, [0, 1, 2], [0, 0.5, 1]),
+          series_of(`falling`, [0, 1, 2], [1, 0.25, 0]),
+          series_of(`elsewhere`, [2], [0.75]),
+        ],
+        x_axis,
+        y_axis,
+        hover_config: { mode, shared, threshold_px: 5 },
+      })
+      await move_to_marker(plot, 4) // the second series' middle point
+      // in series order; a series without a point near the hovered value gets no ring or row
+      expect(shared_rings(plot)).toEqual([marker_position(plot, 1), marker_position(plot, 4)])
+      const guide = query(plot, `.shared-hover line`)
+      const [x1, x2, y1, y2] = [`x1`, `x2`, `y1`, `y2`].map((attr) => guide.getAttribute(attr))
+      expect([x1 === x2, y1 === y2]).toEqual([!transposed, transposed])
+      expect(tooltip_text(plot)).toBe(`Temperature: 1 K rising: 0.5 falling: 0.25`)
+    },
+  )
+
+  test(`shared hover keeps the hovered point for its series, breaks other series' ties toward it, reads each on its own axis and hands every point to handlers and custom tooltips`, async () => {
+    const on_point_hover = vi.fn()
+    const red = `rgb(255, 0, 0)`
+    const props: Partial<ScatterProps> = {
+      ...bare,
+      series: [
+        { x: [1, 1, 2], y: [0.8, 0.2, 0.5], label: `ties`, markers: `points` },
+        {
+          x: [1.1, 1.1, 2],
+          y: [250, 50, 250],
+          label: `offset`,
+          y_axis: `y2`,
+          markers: `line`,
+          line_style: { color: red },
+        },
+      ],
+      x_axis: { range: [0, 3], label: `Time (fs)` },
+      y_axis: { range: [0, 1], label: `Energy (eV)` },
+      y2_axis: { range: [0, 300], label: `Force (eV/Å)` },
+      hover_config: { mode: `x`, shared: true, threshold_px: 40 },
+      on_point_hover,
+    }
+    const plot = await mount_sized_scatter_plot(props)
+    await move_to_marker(plot, 1) // the lower, second of the two points tied at x = 1
+    const rings = [...plot.querySelectorAll(`.shared-hover circle`)]
+    expect(shared_rings(plot)[0]).toEqual(marker_position(plot, 1))
+    expect(rings.map((ring) => ring.getAttribute(`stroke`))).toEqual([plot_color(0), red])
+    // each row in its own axis' unit, a series sampled at another x saying where
+    expect(tooltip_text(plot)).toBe(`Time: 1 fs ties: 0.2 eV offset: 50 eV/Å at 1.1 fs`)
+    const { shared } = on_point_hover.mock.lastCall?.[0] ?? {}
+    expect(shared.axis).toBe(`x`)
+    expect(
+      shared.points.map(({ point, y_formatted, cy, color }: ScatterSharedPoint) => ({
+        series_idx: point.series_idx,
+        point_idx: point.point_idx,
+        y_formatted,
+        cy,
+        color,
+      })),
+    ).toEqual([
+      {
+        series_idx: 0,
+        point_idx: 1,
+        y_formatted: `0.2`,
+        cy: shared_rings(plot)[0].y,
+        color: plot_color(0),
+      },
+      {
+        series_idx: 1,
+        point_idx: 1,
+        y_formatted: `50`,
+        cy: shared_rings(plot)[1].y,
+        color: red,
+      },
+    ])
+
+    const tooltip = createRawSnippet<[ScatterHandlerProps]>((get_props) => ({
+      render: () =>
+        `<span>${get_props()
+          .shared?.points.map(({ label, y }) => `${label}=${y}`)
+          .join(` `)}</span>`,
+    }))
+    const custom = await mount_sized_scatter_plot({ ...props, tooltip })
+    await move_to_marker(custom, 1)
+    expect(tooltip_text(custom)).toBe(`ties=0.2 offset=50`)
+    expect(shared_rings(custom)).toHaveLength(2)
+  })
+
+  // A line is read where the guide meets it between two samples, as drawn: straight, in
+  // steps, along d3's monotone curve (the default, 5.5 where the chord has 4) or straight in
+  // the pixels of a log axis. Not across a pen lift, out of view, with lines hidden nor on a
+  // curve that takes the whole line to place, where its samples (out of the hover radius
+  // here) stand for it as they do for markers. Last column: the nearer sample's index.
+  test.each<[string, Partial<DataSeries>, Partial<ScatterProps>, string | null, number?]>([
+    [`a straight line`, { x: [0, 4], y: [0, 8], line_style: { curve: `linear` } }, {}, `2`],
+    [`a step line`, { x: [0, 4], y: [0, 8], line_style: { curve: `step` } }, {}, `0`],
+    [`a monotone curve`, { x: [0, 2, 4], y: [0, 8, 8] }, {}, `5.5`],
+    [
+      `a line on a log axis`,
+      { x: [0, 4], y: [1, 10_000], y_axis: `y2`, line_style: { curve: `linear` } },
+      { y2_axis: { scale_type: `log`, range: [1, 10_000], format: `.3~g` } },
+      `10`,
+    ],
+    // d3 drops a vertex repeating the one before it: read as [0, 2, 4] / [0, 2, 8]
+    [`a curve through a repeated vertex`, { x: [0, 2, 2, 4], y: [0, 2, 2, 8] }, {}, `0.625`],
+    [`a curve in falling x`, { x: [4, 2, 0], y: [8, 2, 0] }, {}, `0.625`, 1],
+    // flat at its minimum (0, 0) for the vertex before it, out of view
+    [`a curve by its vertex out of view`, { x: [-2, 0, 4], y: [8, 0, 8] }, {}, `0.688`, 1],
+    // the pen lifts before (0, 0): a new stroke of two vertices, straight
+    [
+      `a line starting anew at a pen lift`,
+      { x: [-2, 0, 4], y: [8, 0, 8], line_breaks: [1] },
+      {},
+      `2`,
+      1,
+    ],
+    // a line under a log axis' floor is drawn at it: midway from 10,000 to the floor of 1
+    [
+      `a line held at a log axis' floor`,
+      { x: [0, 2], y: [10_000, 0], y_axis: `y2`, line_style: { curve: `linear` } },
+      { y2_axis: { scale_type: `log`, range: [1, 10_000], format: `.3~g` } },
+      `100`,
+    ],
+    [`no line across a pen lift`, { x: [0, 4], y: [0, 8], line_breaks: [1] }, {}, null],
+    [`no hidden line`, { x: [0, 4], y: [0, 8] }, { styles: { show_lines: false } }, null],
+    [
+      `no line out of view`,
+      { x: [0, 4], y: [0, 100], line_style: { curve: `linear` } },
+      {},
+      null,
+    ],
+    [`no natural curve`, { x: [0, 4], y: [0, 8], line_style: { curve: `natural` } }, {}, null],
+    [`no line of markers alone`, { x: [0, 4], y: [0, 8], markers: `points` }, {}, null],
+  ])(
+    `shared hover reads %s where the guide meets it`,
+    async (_name, line, props, row, nearer = 0) => {
+      const on_point_hover = vi.fn()
+      const plot = await mount_sized_scatter_plot({
+        ...bare,
+        series: [
+          { label: `hovered`, markers: `points`, x: [0, 1, 2], y: [1, 1, 1] },
+          { label: `line`, markers: `line`, x: [], y: [], ...line },
+        ],
+        x_axis: { range: [0, 4] },
+        y_axis: { range: [0, 8] },
+        hover_config: { shared: true, threshold_px: 5 },
+        on_point_hover,
+        ...props,
+      })
+      await move_to_marker(plot, 1)
+      expect(tooltip_text(plot)).toBe(`x: 1 hovered: 1${row ? ` line: ≈ ${row}` : ``}`)
+      const hits: ScatterSharedPoint[] = on_point_hover.mock.lastCall?.[0].shared.points
+      expect(hits.map((hit) => hit.interpolated)).toEqual(row ? [false, true] : [false])
+      if (!row) return
+      // at the hovered x itself, on the guide, carrying its nearer sample's index
+      const [hovered, read] = hits
+      expect([read.x, read.cx, read.point.point_idx]).toEqual([1, hovered.cx, nearer])
+      expect(shared_rings(plot)[1]).toEqual({ x: read.cx, y: read.cy })
+    },
+  )
+
+  // Along y a line is read where it has the hovered y: of several such places the one nearest
+  // the hovered point
+  test(`shared hover along y reads a line where it crosses the guide nearest the point`, async () => {
+    const plot = await mount_sized_scatter_plot({
+      ...bare,
+      series: [
+        { label: `hovered`, markers: `points`, x: [3], y: [1] },
+        // crosses y = 1 at x = 0.5, 1.5 and 2.5
+        {
+          label: `zigzag`,
+          markers: `line`,
+          x: [0, 1, 2, 3],
+          y: [0, 2, 0, 2],
+          line_style: { curve: `linear` },
+        },
+      ],
+      x_axis: { range: [0, 4] },
+      y_axis: { range: [0, 2] },
+      hover_config: { shared: `y`, threshold_px: 5 },
+    })
+    await move_to_marker(plot, 0)
+    expect(tooltip_text(plot)).toBe(`y: 1 hovered: 3 zigzag: ≈ 2.5`)
+  })
+
+  // A vertex without a pixel (x = 0 on a log axis) is not drawn: the line runs straight from
+  // (1, 0) to (4, 8) past it, x = 2 being midway on the log axis
+  test(`shared hover reads a line past a vertex it is not drawn through`, async () => {
+    const plot = await mount_sized_scatter_plot({
+      ...bare,
+      series: [
+        { label: `hovered`, markers: `points`, x: [2], y: [1] },
+        {
+          label: `line`,
+          markers: `line`,
+          x: [1, 0, 4],
+          y: [0, 5, 8],
+          line_style: { curve: `linear` },
+        },
+      ],
+      x_axis: { scale_type: `log`, range: [1, 4] },
+      y_axis: { range: [0, 8] },
+      hover_config: { shared: true, threshold_px: 5 },
+    })
+    await move_to_marker(plot, 0)
+    expect(tooltip_text(plot)).toBe(`x: 2 hovered: 1 line: ≈ 4`)
+  })
+
+  // The guide passes through the hovered marker where it is drawn, 30 px right of x = 1. A
+  // line is read there, through its samples and not their markers' offsets, without the raw
+  // value of either sample.
+  test(`shared hover reads a line at the guide of a point drawn off its x`, async () => {
+    const on_point_hover = vi.fn()
+    const plot = await mount_sized_scatter_plot({
+      ...bare,
+      series: [
+        { label: `hovered`, markers: `points`, x: [1], y: [1], point_offset: { x: 30, y: 0 } },
+        {
+          label: `line`,
+          markers: `line`,
+          x: [0, 4],
+          y: [0, 8],
+          raw_y: [0.5, 8.5],
+          line_style: { curve: `linear` },
+          point_offset: { x: 20, y: 20 },
+        },
+      ],
+      x_axis: { range: [0, 4] },
+      y_axis: { range: [0, 8] },
+      hover_config: { shared: true, threshold_px: 5 },
+      on_point_hover,
+    })
+    await move_to_marker(plot, 0)
+    const hits: ScatterSharedPoint[] = on_point_hover.mock.lastCall?.[0].shared.points
+    const [hovered, read] = hits
+    expect(read.cx).toBe(hovered.cx)
+    expect(shared_rings(plot)[1]).toEqual({ x: read.cx, y: read.cy })
+    expect(read.x).toBeGreaterThan(1.1)
+    expect(read.y).toBeCloseTo(2 * read.x, 9)
+    expect([read.interpolated, read.raw_y]).toEqual([true, undefined])
+  })
+
+  // A sample a fraction of a pixel off the guide stands for itself, raw value and all
+  test(`shared hover takes a sample within half a pixel of the guide over the line`, async () => {
+    const on_point_hover = vi.fn()
+    const plot = await mount_sized_scatter_plot({
+      ...bare,
+      series: [
+        { label: `hovered`, markers: `points`, x: [1], y: [1] },
+        { label: `line`, markers: `line`, x: [0, 1.001, 4], y: [7, 3, 7], raw_y: [7, 3.5, 7] },
+      ],
+      x_axis: { range: [0, 4] },
+      y_axis: { range: [0, 8] },
+      hover_config: { shared: true, threshold_px: 5 },
+      on_point_hover,
+    })
+    await move_to_marker(plot, 0)
+    const hits: ScatterSharedPoint[] = on_point_hover.mock.lastCall?.[0].shared.points
+    const [hovered, sample] = hits
+    expect([sample.interpolated, sample.x, sample.y, sample.raw_y]).toEqual([
+      false,
+      1.001,
+      3,
+      3.5,
+    ])
+    const off_guide = Math.abs(sample.cx - hovered.cx)
+    expect(off_guide).toBeGreaterThan(0)
+    expect(off_guide).toBeLessThan(0.5)
+  })
+
+  // 14 series at x = 1 and 12 rows: the hovered series and its nearest in y, in series order
+  test.each([
+    [
+      `nearest the hovered point`,
+      (idx: number) => idx,
+      10,
+      [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+    ],
+    [`with the hovered one among ties`, () => 0, 13, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13]],
+  ])(
+    `shared hover with more series than rows lists those %s`,
+    async (_name, y_of, hovered, listed) => {
+      const plot = await mount_sized_scatter_plot({
+        ...bare,
+        series: Array.from({ length: 14 }, (_, idx) => ({
+          x: [1],
+          y: [y_of(idx)],
+          markers: `points` as const,
+        })),
+        x_axis: { range: [0, 2] },
+        y_axis: { range: [0, 13] },
+        hover_config: { shared: true },
+        tooltip_point: { x: 1, y: y_of(hovered), series_idx: hovered, point_idx: 0 },
+        hovered: true,
+      })
+      // every series keeps its ring
+      expect(shared_rings(plot)).toHaveLength(14)
+      const rows = listed.map((idx) => `Series ${idx + 1}: ${y_of(idx)}`)
+      expect(tooltip_text(plot)).toBe(`x: 1 ${rows.join(` `)} +2 more`)
     },
   )
 

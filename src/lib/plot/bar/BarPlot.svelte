@@ -29,6 +29,7 @@
   import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'
   import PlotAxes from '#lib/plot/core/components/PlotAxes.svelte'
   import PlotLegendLayer from '#lib/plot/core/components/PlotLegendLayer.svelte'
+  import SharedHoverTooltip from '#lib/plot/core/components/SharedHoverTooltip.svelte'
   import ReferenceLinesLayer from '#lib/plot/core/components/ReferenceLinesLayer.svelte'
   import {
     type MarginalSeriesInput,
@@ -67,6 +68,7 @@
   import { get_scale_type_name, has_marker, SCALE_DEFAULTS } from '#lib/plot/core/types.ts'
   import {
     build_legend_items,
+    process_prop,
     shown_point_style,
     series_text,
   } from '#lib/plot/core/data-transform.ts'
@@ -128,6 +130,7 @@
     bar = {},
     line = {},
     tooltip,
+    hover_config = {},
     user_content,
     hovered = $bindable(false),
     on_bar_click,
@@ -173,6 +176,9 @@
       line?: LineStyle
       // Snippet that replaces the hover tooltip content, or false to hide it
       tooltip?: TooltipProp<BarHandlerProps<Metadata>>
+      // `shared`: one tooltip lists every series' mark at the hovered category, which hover
+      // and click handlers and custom tooltips get as `shared`
+      hover_config?: { shared?: boolean }
       // Snippet rendered at the end of the settings pane, given the orientation, mode and axis configs
       controls_extra?: Snippet<
         [{ orientation: Orientation; mode: BarMode } & Required<PlotConfig>]
@@ -276,7 +282,7 @@
           const drawn = (vertical ? rect_h : rect_w) > 0
           return drawn &&
             overlaps_rect(rect, [rect_x, rect_x + rect_w], [rect_y, rect_y + rect_h])
-            ? [get_bar_data(series_idx, bar_idx, series_color(srs))]
+            ? [mark_data(series_idx, bar_idx, series_color(srs))]
             : []
         }).flat()
       })
@@ -653,35 +659,70 @@
     const [coord_x, coord_y] = [srs?.x[bar_idx], srs?.y[bar_idx]]
     const drawn =
       Number.isFinite(coord_x) && Number.isFinite(coord_y) && (is_line || coord_y !== 0)
-    return srs?.visible !== false && drawn ? get_bar_data(series_idx, bar_idx, color) : null
+    return srs?.visible !== false && drawn ? mark_data(series_idx, bar_idx, color) : null
   }
   const hover = create_mark_hover<MarkKey, BarHandlerProps<Metadata>, Omit<MarkKey, `color`>>({
     key: (mark) => `${mark.series_idx}:${mark.bar_idx}:${mark.line}`,
     enabled: (mark) => tooltip !== false && !(mark.line ? on_point_click : on_bar_click),
-    info: mark_info,
+    info: (mark) => {
+      const info = mark_info(mark)
+      return info && with_shared(info)
+    },
     on_clear: (mark) => (mark?.line ? on_point_hover : on_bar_hover)?.(null),
   })
   const hover_info = $derived(hover.info)
 
-  function get_bar_data(
+  // A mark's props on its own, without the other series of a shared hover
+  function mark_data(
     series_idx: number,
     bar_idx: number,
     color: string,
-  ): BarHandlerProps<Metadata> {
+  ): Omit<BarHandlerProps<Metadata>, `shared`> {
     const srs = internal_series[series_idx]
     const [coord_x, coord_y] = [srs.x[bar_idx], srs.y[bar_idx]]
     const [orient_x, orient_y] =
       orientation === `horizontal` ? [coord_y, coord_x] : [coord_x, coord_y]
     const active_y_axis = srs.y_axis ?? `y`
     const active_x_axis = srs.x_axis ?? `x`
+    const axes = {
+      x: active_x_axis === `x2` ? x2_axis : x_axis,
+      y: active_y_axis === `y2` ? y2_axis : y_axis,
+    }
+    // the category by its label; the value with its y_error: ± σ, or +upper / −lower when
+    // asymmetric (an error on a time axis is a span, not a date: a plain number)
+    const formatted = (key: `x` | `y`, value: number): string => {
+      const { format } = axes[key]
+      const text = format_value_or_num(value, format)
+      if (cat_axis === key) return category_list[coord_x] ?? text
+      const [low, up] = error_getter(srs.y_error)?.(bar_idx) ?? [0, 0]
+      const error = (num: number) =>
+        format_value_or_num(num, format?.startsWith(`%`) ? undefined : format)
+      if (low === up) return up ? `${text} ± ${error(up)}` : text
+      return `${text} +${error(up)} / −${error(low)}`
+    }
+    // Line points are anchored where drawn, bars at their drawn tip (group slot, stack base,
+    // log floor)
+    let [cx, cy] = [NaN, NaN]
+    if (srs.render_mode === `line`) {
+      const x_key = srs.x_axis === `x2` ? `x2` : `x`
+      const y_key = vertical && srs.y_axis === `y2` ? `y2` : `y`
+      ;[cx, cy] = [frame.scales[x_key](orient_x), frame.scales[y_key](orient_y)]
+    } else {
+      const { c0, c1, v1 } = bar_geometry(srs, series_idx)(bar_idx)
+      ;[cx, cy] = vertical ? [(c0 + c1) / 2, v1] : [v1, (c0 + c1) / 2]
+    }
     return {
       x: coord_x,
       y: coord_y,
       orient_x,
       orient_y,
-      x_axis: active_x_axis === `x2` ? x2_axis : x_axis,
+      x_formatted: formatted(`x`, orient_x),
+      y_formatted: formatted(`y`, orient_y),
+      cx,
+      cy,
+      x_axis: axes.x,
       x2_axis,
-      y_axis: active_y_axis === `y2` ? y2_axis : y_axis,
+      y_axis: axes.y,
       y2_axis,
       metadata: Array.isArray(srs.metadata) ? srs.metadata[bar_idx] : srs.metadata,
       color,
@@ -694,19 +735,42 @@
     }
   }
 
-  // Line points anchor where drawn, bars at their drawn tip (group slot, stack base, log floor)
-  const tooltip_anchor = $derived.by((): Vec2 | null => {
-    if (!hover_info || !(hovered || hover.pin.value)) return null
-    const { series_idx, bar_idx, orient_x, orient_y } = hover_info
-    const srs = internal_series[series_idx]
-    if (srs.render_mode === `line`) {
-      const x_key = srs.x_axis === `x2` ? `x2` : `x`
-      const y_key = vertical && srs.y_axis === `y2` ? `y2` : `y`
-      return [frame.scales[x_key](orient_x), frame.scales[y_key](orient_y)]
-    }
-    const { c0, c1, v1 } = bar_geometry(srs, series_idx)(bar_idx)
-    return vertical ? [(c0 + c1) / 2, v1] : [v1, (c0 + c1) / 2]
-  })
+  // hover_config.shared: with every visible series' mark at the same category, in series
+  // order. Named categories share their slots across x and x2; numeric positions match on
+  // the same axis, within half a pixel (0.1 + 0.2 is at 0.3).
+  const with_shared = (
+    mark: Omit<BarHandlerProps<Metadata>, `shared`>,
+  ): BarHandlerProps<Metadata> => {
+    if (!hover_config.shared) return mark
+    const cat_key = position_axis_key(internal_series[mark.series_idx])
+    const cat_scale = frame.scales[cat_key]
+    const mark_px = cat_scale(mark.x)
+    const points = internal_series.flatMap((srs, series_idx) => {
+      if (series_idx === mark.series_idx) return mark
+      if (category_list.length === 0 && position_axis_key(srs) !== cat_key) return []
+      let [bar_idx, gap] = [-1, 0.5]
+      for (let idx = 0; idx < srs.x.length; idx++) {
+        const idx_gap = Math.abs(cat_scale(srs.x[idx]) - mark_px)
+        if (idx_gap < gap) [bar_idx, gap] = [idx, idx_gap]
+      }
+      if (bar_idx < 0) return []
+      // a line point in its own fill, as when hovered itself
+      const is_line = srs.render_mode === `line`
+      const color = is_line
+        ? line_point_fill(
+            {
+              color_value: srs.color_values?.[bar_idx],
+              point_style: process_prop(srs.point_style, bar_idx),
+            },
+            series_color(srs),
+          )
+        : series_color(srs)
+      return mark_info({ series_idx, bar_idx, color, line: is_line }) ?? []
+    })
+    return { ...mark, shared: { axis: cat_axis, points } }
+  }
+  const get_bar_data = (series_idx: number, bar_idx: number, color: string) =>
+    with_shared(mark_data(series_idx, bar_idx, color))
 
   // Resolve a cursor event over a polyline overlay to its nearest vertex.
   function find_closest_point(
@@ -718,8 +782,11 @@
     return pointer && nearest_line_point(points, pointer)
   }
 
-  const line_point_fill = (point: LineSeriesPoint, line_color: string): string =>
-    point.color_value != null
+  const line_point_fill = (
+    point: Pick<LineSeriesPoint, `color_value` | `point_style`>,
+    line_color: string,
+  ): string =>
+    is_finite_number(point.color_value)
       ? color_scale_fn(point.color_value)
       : (point.point_style?.fill ?? line_color)
 
@@ -1146,48 +1213,42 @@
       on_double_click={legend_vis.on_double_click}
     />
 
-    {#if hover_info && tooltip_anchor && tooltip !== false}
+    {#if hover_info && (hovered || hover.pin.value) && tooltip !== false}
       <!-- avoid_cursor off: the anchor is the bar's drawn end, not the pointer -->
       <PlotTooltip
-        x={tooltip_anchor[0]}
-        y={tooltip_anchor[1]}
+        x={hover_info.cx}
+        y={hover_info.cy}
         avoid_cursor={false}
         offset={{ x: 10, y: 5 }}
         constrain_to={{ width: frame.width, height: frame.height }}
         exclusion_rects={frame.exclusion_rects}
         fallback_size={{ width: 140, height: 50 }}
-        bg_color={hover_info.color}
+        bg_color={hover_info.shared ? undefined : hover_info.color}
         pinned={hover.pin.value !== null}
       >
         {#if tooltip}
           {@render tooltip({ ...hover_info, fullscreen })}
+        {:else if hover_info.shared}
+          <!-- a bar's own label is its text, so rows go by their series' -->
+          <SharedHoverTooltip props={hover_info}>
+            {#snippet label(hit)}
+              {@html sanitize_html(
+                series[hit.series_idx]?.label || series_text(null, hit.series_idx),
+              )}
+            {/snippet}
+          </SharedHoverTooltip>
         {:else}
           {@const series_label = series[hover_info.series_idx]?.label}
           {#if series.length > 1 && series_label}
             <div><strong>{@html sanitize_html(series_label)}</strong></div>
           {/if}
-          {@const { x_axis: x_ax, y_axis: y_ax, orient_x, orient_y } = hover_info}
-          {#each [[`x`, x_ax, orient_x], [`y`, y_ax, orient_y]] as const as [key, axis, value] (key)}
-            {@const fmt = (num: number) => format_value_or_num(num, axis.format)}
-            <!-- an error on a time axis is a span, not a date: plain number in the axis unit -->
-            {@const fmt_err = (num: number) =>
-              format_value_or_num(num, axis.format?.startsWith(`%`) ? undefined : axis.format)}
-            <!-- the value axis carries y_error: ± σ, or +upper / −lower when asymmetric -->
-            {@const [low, up] = error_getter(
-              internal_series[hover_info.series_idx]?.y_error,
-            )?.(hover_info.bar_idx) ?? [0, 0]}
+          {#each [`x`, `y`] as const as key (key)}
+            {@const axis = hover_info[`${key}_axis`]}
             <div>
               <TooltipValue
                 label={axis.label || key}
                 unit={axis.unit}
-                value={cat_axis === key
-                  ? (hover_info.category_label ?? fmt(value))
-                  : fmt(value) +
-                    (low === up
-                      ? up
-                        ? ` ± ${fmt_err(up)}`
-                        : ``
-                      : ` +${fmt_err(up)} / −${fmt_err(low)}`)}
+                value={hover_info[`${key}_formatted`]}
               />
             </div>
           {/each}

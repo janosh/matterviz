@@ -10,6 +10,7 @@
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import type { Vec2 } from '#lib/math.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
+  import SharedHoverTooltip from '#lib/plot/core/components/SharedHoverTooltip.svelte'
   import { accumulate_extent, empty_extent } from '#lib/plot/core/scales.ts'
   import { plot_area_line } from '#lib/plot/core/layout.ts'
   import type { AxisConfig, DataSeries } from '#lib/plot/core/types.ts'
@@ -372,6 +373,22 @@
     ...rest.y2_axis,
   })
 
+  // A point's tooltip lines, the y-axis quantity first, named by the axes it is plotted on (an
+  // α²F curve by its own) or by their defaults where a label is blanked
+  const tooltip_lines = (point: Omit<ScatterHandlerProps, `shared`>) =>
+    helpers.format_dos_tooltip({
+      x_formatted: point.x_formatted,
+      y_formatted: point.y_formatted,
+      label: point.label ?? null,
+      is_horizontal,
+      is_phonon,
+      units: axis_unit,
+      normalize,
+      x_axis_label: point.x_axis.label ?? ``,
+      y_axis_label: point.y_axis.label ?? ``,
+      num_series: Object.keys(doses).length,
+    })
+
   // sigma slider range unless given: 0 to 5% of the frequency/energy span
   let effective_sigma_range = $derived.by((): Vec2 => {
     if (sigma_range) return sigma_range
@@ -414,24 +431,31 @@
 </script>
 
 {#if series_data.length > 0}
-  {#snippet dos_tooltip({ x_formatted, y_formatted, label }: ScatterHandlerProps)}
-    {@const tooltip_data = helpers.format_dos_tooltip({
-      x_formatted,
-      y_formatted,
-      label: label ?? null,
-      is_horizontal,
-      is_phonon,
-      units: axis_unit,
-      normalize,
-      x_axis_label: internal_x_axis.label ?? ``,
-      y_axis_label: internal_y_axis.label ?? ``,
-      num_series: Object.keys(doses).length,
-    })}
-    {#if tooltip_data.title}<strong>{@html sanitize_html(tooltip_data.title)}</strong><br
-      />{/if}
-    {#each tooltip_data.lines as line, line_idx (line_idx)}
-      <TooltipValue {...line} />{#if line_idx < tooltip_data.lines.length - 1}<br />{/if}
-    {/each}
+  {#snippet dos_tooltip(props: ScatterHandlerProps)}
+    {@const tooltip_data = tooltip_lines(props)}
+    <!-- several curves at the hovered energy; a lone one reads as when hovered alone -->
+    {#if props.shared && props.shared.points.length > 1}
+      <!-- the energy (frequency) line: named even where a linked panel blanks its axis label -->
+      {@const frequency = tooltip_data.lines[is_horizontal ? 0 : 1]}
+      <SharedHoverTooltip
+        {props}
+        at={(point) =>
+          `${is_horizontal ? point.y_formatted : point.x_formatted} ${frequency.unit ?? ``}`}
+      >
+        {#snippet header()}<TooltipValue {...frequency} />{/snippet}
+        <!-- in the density's unit, also where its axis label is blanked -->
+        {#snippet value(hit)}
+          {@const { value: density, unit } = tooltip_lines(hit).lines[is_horizontal ? 1 : 0]}
+          <TooltipValue value={density} {unit} />
+        {/snippet}
+      </SharedHoverTooltip>
+    {:else}
+      {#if tooltip_data.title}<strong>{@html sanitize_html(tooltip_data.title)}</strong><br
+        />{/if}
+      {#each tooltip_data.lines as line, line_idx (line_idx)}
+        <TooltipValue {...line} />{#if line_idx < tooltip_data.lines.length - 1}<br />{/if}
+      {/each}
+    {/if}
   {/snippet}
 
   <ScatterPlot
@@ -445,7 +469,16 @@
     bind:view
     bind:display
     bind:resolved_padding
-    hover_config={{ threshold_px: 50, ...rest.hover_config }}
+    hover_config={{
+      threshold_px: 50,
+      ...rest.hover_config,
+      // a shared hover reads every curve at the hovered energy, whichever axis that is on:
+      // the default with several curves under the tooltip above
+      shared:
+        (rest.hover_config?.shared ??
+          (series_data.length > 1 && rest.tooltip === undefined)) &&
+        (is_horizontal ? `y` : `x`),
+    }}
     on_point_hover={(event) => {
       const hovered = is_horizontal ? event?.point?.y : event?.point?.x
       hovered_frequency = hovered == null ? null : hovered / display_factor

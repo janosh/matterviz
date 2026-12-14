@@ -185,6 +185,50 @@ describe(`Cohp`, () => {
     expect(ticks[0]).toContain(`2`)
   })
 
+  // the tooltip of series 0's third energy, named through ScatterPlot's own props. A pair's
+  // curves share its label, so a shared row says which integral and (in overlay mode, where the
+  // label has no arrow) which spin it reads
+  it.each<[string, Partial<ComponentProps<typeof Cohp>>, string]>([
+    [
+      `a lone curve`,
+      { cohp: spin, bonds: [`1`] },
+      `Fe1–Fe2 #1 (2.451 Å) E − EF: 0 eV −COHP: −0.2 eV Spin: up`,
+    ],
+    [
+      `every curve of a pair`,
+      { cohp: spin, bonds: [`1`], show_integrated: true, hover_config: { shared: true } },
+      `E − EF: 0 eV Fe1–Fe2 #1 (2.451 Å): −0.2 eV up Fe1–Fe2 #1 (2.451 Å): 0.2 eV down Fe1–Fe2 #1 (2.451 Å): 0.1 eV integrated, up Fe1–Fe2 #1 (2.451 Å): 0 eV integrated, down`,
+    ],
+    [
+      `one spin without repeating it`,
+      { cohp: spin, bonds: [`1`, `2`], spin_mode: `up_only`, hover_config: { shared: true } },
+      `E − EF: 0 eV Fe1–Fe2 #1 (2.451 Å) ↑: −0.2 eV Fe1–Fe1 #2 (2.83 Å) ↑: −0.1 eV`,
+    ],
+    [
+      `unit-less COBI at four decimals`,
+      {
+        cohp: cobi,
+        bonds: [`1`, `1:2p_y-6s`],
+        show_integrated: true,
+        hover_config: { shared: true },
+      },
+      `E − EF: −7.704 eV O5–Ta2 #1 (1.995 Å): 0.1049 O5–Ta2 #1 (1.995 Å): 0.1674 integrated O5[2p_y]–Ta2[6s] #1: 0.0131 O5[2p_y]–Ta2[6s] #1: 0.0042 integrated`,
+    ],
+  ])(`tooltip reads %s`, async (_name, props, text) => {
+    const tooltip_point = { x: 0, y: 0, series_idx: 0, point_idx: 2 }
+    // `hovered` and `tooltip_point` reach the plot through Cohp's rest props
+    const plot = await mount_plot({ ...props, tooltip_point, hovered: true } as ComponentProps<
+      typeof Cohp
+    >)
+    expect(
+      plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
+    ).toBe(text)
+    // the energy is on y, so a shared hover's guide runs across the plot
+    const guide = plot.querySelector(`.shared-hover line`)
+    expect(guide === null).toBe(!props.hover_config?.shared)
+    expect(guide?.getAttribute(`y1`)).toBe(guide?.getAttribute(`y2`))
+  })
+
   // the Average curve reports its hover but belongs to no pair, so clicks on it pass nothing
   // oxfmt-ignore
   it.each([

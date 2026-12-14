@@ -33,6 +33,17 @@ runs:
         # 4-vCPU runners (all workers idle on futexes); a larger pool builds in seconds. Rolldown
         # reads it at startup, so it must be in the environment, not vite.config.ts.
         echo "ROLLDOWN_WORKER_THREADS=16" >> "$GITHUB_ENV"
+    - name: Identify the svelte-widgets build
+      id: widgets
+      shell: bash
+      run: |
+        # package.json names a release tarball that every svelte-widgets main build replaces.
+        # pnpm serves a cached download of that URL without asking for it again, so the build
+        # keys the cache: a new one starts from an empty store instead of the old tarball.
+        url=$(jq -er '.dependencies["svelte-widgets"]' package.json)
+        etag=$(curl -fsSIL "$url" | tr -d '\r"' | awk 'tolower($1) == "etag:" { etag = $2 } END { print etag }')
+        [ -n "$etag" ] || { echo "::error::no ETag for $url"; exit 1; }
+        echo "etag=$etag" >> "$GITHUB_OUTPUT"
     - name: Cache dependency downloads
       uses: actions/cache@v6
       with:
@@ -40,8 +51,8 @@ runs:
           ~/.local/share/pnpm/store
           ~/.npm
           ~/.cache/node-compile
-        key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'extensions/*/package.json') }}-${{ github.sha }}
-        restore-keys: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'extensions/*/package.json') }}-
+        key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'extensions/*/package.json') }}-${{ steps.widgets.outputs.etag }}-${{ github.sha }}
+        restore-keys: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'extensions/*/package.json') }}-${{ steps.widgets.outputs.etag }}-
     - shell: bash
       env:
         EXTENSIONS: ${{ inputs.extensions }}

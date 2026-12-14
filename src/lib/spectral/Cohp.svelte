@@ -12,6 +12,7 @@
   import { add_alpha, plot_color } from '#lib/colors/index.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
+  import SharedHoverTooltip from '#lib/plot/core/components/SharedHoverTooltip.svelte'
   import { DEFAULT_PLOT_PADDING, plot_area_line } from '#lib/plot/core/layout.ts'
   import type { AxisConfig, DataSeries } from '#lib/plot/core/types.ts'
   import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.ts'
@@ -227,16 +228,39 @@
   }
 >
   {#if series_data.length > 0}
-    {#snippet cohp_tooltip({ x, y, label, series_idx }: ScatterHandlerProps)}
-      {@const meta = meta_of({ series_idx })}
-      {#if label}<strong>{@html sanitize_html(label)}</strong><br />{/if}
-      <TooltipValue label={energy_label} value={format_num(y, `.3~f`)} /><br />
-      <TooltipValue
-        label={lobster_quantity_label(cohp.kind, meta?.integrated ?? false)}
-        value={format_num(x, `.4~f`)}
-      />
-      {#if meta && cohp.spin_polarized}<br />
-        <TooltipValue label="Spin" value={meta.spin} />{/if}
+    {#snippet cohp_tooltip(props: ScatterHandlerProps)}
+      {@const { x, y, label } = props}
+      {@const meta = meta_of(props)}
+      {#snippet energy()}
+        <TooltipValue label={energy_label} value={format_num(y, `.3~f`)} />
+      {/snippet}
+      {#if props.shared}
+        <!-- curves of one pair share its label, so a row names the integral and the spin -->
+        <SharedHoverTooltip {props} header={energy}>
+          {#snippet value(hit)}
+            {@const { integrated, spin } = meta_of(hit) ?? {}}
+            <!-- single-spin modes already name their spin in the label -->
+            {@const notes = [
+              integrated && `integrated`,
+              cohp.spin_polarized && spin_mode === `overlay` && spin,
+            ].filter(Boolean)}
+            <TooltipValue
+              value={format_num(hit.x, `.4~f`)}
+              unit={cohp.kind === `COHP` ? `eV` : undefined}
+            />
+            {#if notes.length > 0}<small>{notes.join(`, `)}</small>{/if}
+          {/snippet}
+        </SharedHoverTooltip>
+      {:else}
+        {#if label}<strong>{@html sanitize_html(label)}</strong><br />{/if}
+        {@render energy()}<br />
+        <TooltipValue
+          label={lobster_quantity_label(cohp.kind, meta?.integrated ?? false)}
+          value={format_num(x, `.4~f`)}
+        />
+        {#if meta && cohp.spin_polarized}<br />
+          <TooltipValue label="Spin" value={meta.spin} />{/if}
+      {/if}
     {/snippet}
 
     <ScatterPlot
@@ -250,7 +274,12 @@
       bind:resolved_padding={() => undefined, sync.raise_padding}
       bind:x2_axis
       bind:display
-      hover_config={{ threshold_px: 30, ...rest.hover_config }}
+      hover_config={{
+        threshold_px: 30,
+        ...rest.hover_config,
+        // a shared hover reads every curve at the hovered energy, which is on y
+        shared: rest.hover_config?.shared && `y`,
+      }}
       on_point_hover={(event) => {
         hovered_bond = meta_of(event)?.bond ?? null
         rest.on_point_hover?.(event)

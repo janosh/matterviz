@@ -850,6 +850,31 @@ describe(`IrRamanSpectrum component`, () => {
     expect(on_mode_select).toHaveBeenCalledTimes(2)
   })
 
+  it.each([`vertical`, `horizontal`] as const)(
+    `shared hover of a %s spectrum marks the hovered frequency under its own tooltip`,
+    async (orientation) => {
+      const [x, y] = orientation === `horizontal` ? [0.5, 20] : [20, 0.5]
+      // `hovered` and `tooltip_point` reach the plot through the component's rest props
+      const props = {
+        fwhm: 25,
+        orientation,
+        units: `THz` as const,
+        hover_config: { shared: true },
+        tooltip_point: { x, y, series_idx: 0, point_idx: 300 },
+        hovered: true,
+      }
+      render(props)
+      await tick()
+      expect(doc_query(`.plot-tooltip`).textContent.replaceAll(/\s+/g, ` `).trim()).toMatch(
+        /^Frequency: [1-9][\d.]* THz IR absorbance: [\d.]*[1-9]$/,
+      )
+      expect(document.querySelectorAll(`.shared-hover circle`)).toHaveLength(1)
+      const guide = doc_query(`.shared-hover line`)
+      const along = orientation === `horizontal` ? `y` : `x`
+      expect(guide.getAttribute(`${along}1`)).toBe(guide.getAttribute(`${along}2`))
+    },
+  )
+
   // rotated beside a band plot: frequency runs up the y axis and sticks grow along x
   it.each([`vertical`, `horizontal`] as const)(
     `draws a %s spectrum with its reference line and highlighted sticks`,

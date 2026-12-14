@@ -84,7 +84,8 @@ const batch = (n_markers: number, overrides: Partial<FlatMarker> = {}) =>
 const stamps = (overrides: Partial<FlatMarker>) => filled_path(draw([marker(overrides)])).added
 
 // d3-color rejected modern syntax, which sent every marker with a page-canvas halo to SVG
-// (oklch() and friends resolve in the browser, which happy-dom's CSS parser rejects)
+// (oklch() and friends resolve in the browser, which happy-dom's CSS parser rejects: a
+// Playwright test in scatter-plot.test.ts holds those)
 test.each([
   [`none`, true],
   [`#4e79a7`, true],

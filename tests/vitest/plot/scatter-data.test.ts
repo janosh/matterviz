@@ -11,6 +11,7 @@ import {
   densest_last,
   drawn_xy,
   filter_series_to_ranges,
+  line_crossing,
   line_reaches_view,
   lookalike_legend_label,
   materialize_series_points,
@@ -664,3 +665,66 @@ test(`densest_last orders by quantized color_value, keeping data order within a 
   // null and NaN count as least dense; 0.5 and 0.5001 share a 1/256 level
   expect(densest_last(points).map(({ point_idx }) => point_idx)).toEqual([2, 3, 5, 6, 0, 4, 1])
 })
+
+// d3 draws the line, so its path is the reference: M, L and C commands, each cubic's control
+// points a third of the way along x (x linear in the curve parameter)
+const path_y_at = (path: string, x: number): number => {
+  let [from_x, from_y] = [NaN, NaN]
+  for (const { groups } of path.matchAll(/(?<command>[MLC])(?<args>[^MLC]+)/g)) {
+    const { command, args = `` } = groups ?? {}
+    const nums = args.split(`,`).map(Number)
+    const [to_x, to_y] = nums.slice(-2)
+    if (command !== `M` && from_x !== to_x && (x - from_x) * (x - to_x) <= 0) {
+      const frac = (x - from_x) / (to_x - from_x)
+      if (command === `L`) return from_y + frac * (to_y - from_y)
+      const [control_x, control_0, , control_1] = nums
+      expect(Math.abs(control_x - (from_x + (to_x - from_x) / 3))).toBeLessThan(1e-9)
+      const rest = 1 - frac
+      return (
+        rest ** 3 * from_y +
+        3 * rest ** 2 * frac * control_0 +
+        3 * rest * frac ** 2 * control_1 +
+        frac ** 3 * to_y
+      )
+    }
+    ;[from_x, from_y] = [to_x, to_y]
+  }
+  throw new Error(`path has no segment at x = ${x}`)
+}
+// strokes of 2 to 7 vertices in rising and falling x, read at 3 places per segment from the
+// window of vertices ScatterPlot hands over (the two around x and one more on each side)
+test.each([`linear`, `step`, `monotone`] as const)(
+  `line_crossing reads a %s line where d3 draws it`,
+  (curve) => {
+    const rng = make_rng(7)
+    let max_error = 0
+    for (const n_vertices of [2, 3, 4, 7]) {
+      for (const direction of [1, -1]) {
+        let x = 0
+        const stroke = Array.from({ length: n_vertices }, (): Vec2 => {
+          x += direction * (5 + 100 * rng())
+          return [x, 400 * rng()]
+        })
+        // d3 rounds path coordinates to 3 digits unless told otherwise
+        const path = line().digits(15).curve(line_curve_factory(curve))(stroke) ?? ``
+        for (let idx = 1; idx < n_vertices; idx++) {
+          // off the middle, where a step line jumps
+          for (const frac of [0.1, 0.45, 0.9]) {
+            const at = stroke[idx - 1][0] + frac * (stroke[idx][0] - stroke[idx - 1][0])
+            const start = Math.max(0, idx - 2)
+            const window = [stroke.slice(start, idx + 2), idx - start] as const
+            const read = line_crossing(...window, `x`, at, curve)
+            max_error = Math.max(max_error, Math.abs(read - path_y_at(path, at)))
+            // along y the line is where it has that y (a step line: on its riser)
+            const crossing = line_crossing(...window, `y`, read, curve)
+            if (curve === `step`)
+              expect(crossing).toBe((stroke[idx - 1][0] + stroke[idx][0]) / 2)
+            else max_error = Math.max(max_error, Math.abs(path_y_at(path, crossing) - read))
+          }
+        }
+      }
+    }
+    // pixels of order 100 in f64: round-off of a few 1e-13 at most
+    expect(max_error).toBeLessThan(1e-9)
+  },
+)
