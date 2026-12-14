@@ -227,6 +227,18 @@ test(`a payload under a non-JSON name that merely starts with [ is not read as J
   await expect(ini).rejects.toThrow(`Failed to parse structure from 'run.txt'`)
 })
 
+// ase.io.write('x.json', ...) output: one row opens as a structure, more as a trajectory
+test.each([
+  [1, `structure`],
+  [2, `trajectory`],
+])(`an ASE JSON database with %i row(s) opens as a %s`, async (n_rows, expected) => {
+  const ids = Array.from({ length: n_rows }, (_row, row_idx) => row_idx + 1)
+  // oxfmt-ignore
+  const row = { cell: [[4, 0, 0], [0, 4, 0], [0, 0, 4]], numbers: [29], pbc: [true, true, true], positions: [[0, 0, 0]] }
+  const db = { ...Object.fromEntries(ids.map((id) => [id, row])), ids, nextid: n_rows + 1 }
+  expect((await parse_file_content(JSON.stringify(db), `cu.json`)).type).toBe(expected)
+})
+
 test(`multi-frame XYZ text opens as a trajectory run`, async () => {
   const hydrogen_frame = (step: number, delta_z: number): string =>
     `2\nstep=${step}\nH 0 0 0\nH 0 0 ${delta_z}`

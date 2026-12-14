@@ -63,6 +63,7 @@ import { make_site } from '#lib/structure/site.ts'
 import { ADP_COMPONENTS, ADP_KEY } from '#lib/structure/thermal-ellipsoids.ts'
 import { is_xyz_atom_line, TextLines, xyz_geometry_comment } from '#lib/trajectory/helpers.ts'
 import { create_warning_collector, parse_warn } from '#lib/trajectory/parse/shared.ts'
+import { ase_json_cell, ase_json_frame, is_ase_json } from '#lib/trajectory/parse/ase-json.ts'
 // One extXYZ implementation for both the single-structure and trajectory readers
 import { build_xyz_frame, index_xyz_frames } from '#lib/trajectory/parse/xyz.ts'
 import { parse_leading_num, is_finite_number } from '#lib/utils.ts'
@@ -1408,7 +1409,7 @@ function* json_structure_records(obj: unknown): Generator<Record<string, unknown
 
 // A serialized structure as pymatgen writes it: sites carry species plus abc and/or xyz, a
 // lattice only its matrix is authoritative (pymatgen writes matrix + pbc by default)
-type StructureLike = Omit<AnyStructure, `sites` | `lattice`> & {
+export type StructureLike = Omit<AnyStructure, `sites` | `lattice`> & {
   sites: (Omit<Site, `abc` | `xyz` | `label` | `properties`> & {
     abc?: Vec3
     xyz?: Vec3
@@ -1551,6 +1552,12 @@ export function normalize_fractional_coords<T extends AnyStructure>(structure: T
 
 // Parsed JSON holding an OPTIMADE response or a pymatgen-style structure (possibly nested)
 export function structure_from_json_value(parsed: unknown): AnyStructure {
+  // an ASE JSON database's last row, as ase.io.read reads it
+  if (is_ase_json(parsed)) {
+    return structure_from_json(
+      ase_json_frame(parsed, parsed.ids.length - 1, parse_warn).structure,
+    )
+  }
   // A root OPTIMADE envelope is authoritative, including its missing-atom diagnostics.
   const root_optimade = optimade_structure_from_raw(parsed)
   if (root_optimade) return optimade_to_structure(root_optimade)
@@ -1935,6 +1942,9 @@ export const detect_structure_type = (
     try {
       const parsed: unknown = JSON.parse(content)
       if (!parsed || typeof parsed !== `object`) return `unknown`
+      // classified by the cell the parse reads, without decoding the sites
+      if (is_ase_json(parsed))
+        return ase_json_cell(parsed, parsed.ids.length - 1) ? `crystal` : `molecule`
       const root_optimade = optimade_with_sites(optimade_structure_from_raw(parsed), true)
       if (root_optimade)
         return optimade_lattice(root_optimade.attributes) ? `crystal` : `molecule`

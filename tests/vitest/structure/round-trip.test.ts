@@ -98,7 +98,7 @@ const CAPABILITIES: Record<RoundTripFormat, Capability> = {
   cif: {
     ordered_only: false,
     lattice: `params`,
-    lattice_tol: printed(6),
+    lattice_tol: printed(8),
     coords: `abc`,
     coords_tol: printed(8),
     occu_tol: printed(8),

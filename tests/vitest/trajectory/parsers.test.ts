@@ -37,7 +37,7 @@ import {
 import { get_unsupported_format_message } from '#lib/trajectory/parse/index.ts'
 import { open_lammps_frames } from '#lib/trajectory/parse/lammps.ts'
 import { parse_vasp_xdatcar } from '#lib/trajectory/parse/vasp.ts'
-import { parse_xyz_trajectory } from '#lib/trajectory/parse/xyz.ts'
+import { parse_xyz_comment_metadata, parse_xyz_trajectory } from '#lib/trajectory/parse/xyz.ts'
 import { snapshot_topologies } from '#lib/structure/site.ts'
 import {
   ase_calculator_data,
@@ -1657,21 +1657,31 @@ describe(`XYZ`, () => {
 
   // ASE writes the cell double-quoted, but single-quoted extXYZ exists and the sibling `pbc`
   // reader already takes both. Matching only `"` dropped the cell silently, so the frame came
-  // back with no lattice at all and every fractional coordinate sat on the origin.
-  // Comma-separated cells (ASE accepts them) were rejected as not 9 finite numbers.
-  it.each([
-    [`double`, `"`, `4 0 0 0 4 0 0 0 4`],
-    [`single`, `'`, `4 0 0 0 4 0 0 0 4`],
-    [`comma-separated double`, `"`, `4, 0, 0, 0, 4, 0, 0, 0, 4`],
-  ])(`reads a %s-quoted extXYZ Lattice and Properties`, async (_case, quote, cell) => {
-    const comment = `Lattice=${quote}${cell}${quote} Properties=${quote}species:S:1:pos:R:3:charge:R:1${quote} pbc="T T T"`
+  // back with no lattice at all and every fractional coordinate sat on the origin, as did ASE's
+  // braced and bracketed arrays. Comma-separated cells (ASE accepts them) were rejected.
+  it.each<[string, string, string?]>([
+    [`double-quoted`, `Lattice="4 0 0 0 4 0 0 0 4"`],
+    [`single-quoted`, `Lattice='4 0 0 0 4 0 0 0 4'`, `'`],
+    [`comma-separated`, `Lattice="4, 0, 0, 0, 4, 0, 0, 0, 4"`],
+    [`braced`, `Lattice={4 0 0 1 5 0 0 0 6}`],
+    [`comma-bracketed`, `Lattice=[4, 0, 0, 1, 5, 0, 0, 0, 6]`],
+  ])(`reads a %s extXYZ Lattice and Properties`, async (_case, lattice_field, quote = `"`) => {
+    const comment = `${lattice_field} Properties=${quote}species:S:1:pos:R:3:charge:R:1${quote} pbc="T T T"`
     const run = await open(xyz_frame([`Si 0 0 0 0.5`, `Si 1 1 1 -0.5`], comment), `cell.xyz`)
     const [frame] = await frames_of(run)
     const charges = frame.structure.sites.map(({ properties }) => properties?.charge)
     expect(charges).toEqual([0.5, -0.5])
-    const lattice = lattice_of(frame)
-    expect([lattice.a, lattice.b, lattice.c]).toEqual([4, 4, 4])
-    expect(frame.structure.sites[1].abc).toEqual([0.25, 0.25, 0.25])
+    const flat = (lattice_field.match(/\d+/gu) ?? []).map(Number)
+    const matrix = [flat.slice(0, 3), flat.slice(3, 6), flat.slice(6, 9)]
+    expect(lattice_of(frame).matrix).toEqual(matrix)
+    // fractional coordinates map back onto [1, 1, 1], not the origin
+    const { abc } = frame.structure.sites[1]
+    for (const col of [0, 1, 2]) {
+      expect(abc.reduce((sum, frac, row) => sum + frac * matrix[row][col], 0)).toBeCloseTo(
+        1,
+        12,
+      )
+    }
   })
 
   // i-PI writes its cell into the comment and its lengths in Bohr unless tagged otherwise:
@@ -1740,9 +1750,12 @@ describe(`XYZ`, () => {
       xyz_frame([`H 0 0 0`], `${cell} stress="0.01 0 0 0 0.02 0 0 0 0.03" pressure=7`),
       // Voigt order xx yy zz yz xz xy, as ASE writes a 6-component stress: it was ignored
       xyz_frame([`H 0 0 0`], `${cell} stress="0.01 0.02 -0.03 0 0 0"`),
+      // ASE's braced array, read like the quoted form: it was dropped
+      xyz_frame([`H 0 0 0`], `${cell} stress={0.01 0 0 0 0.02 0 0 0 -0.03}`),
     ].join(`\n`)
-    const [derived, stated, voigt] = await frames_of(await open(content, `stress.xyz`))
+    const [derived, stated, voigt, braced] = await frames_of(await open(content, `stress.xyz`))
     expect(voigt.metadata?.stress).toEqual(derived.metadata?.stress)
+    expect(braced.metadata).toEqual(derived.metadata)
     const gpa = EV_PER_A3_TO_GPA
     // oxfmt-ignore
     expect(derived.metadata?.stress).toEqual([[-0.01 * gpa, -0, -0], [-0, -0.02 * gpa, -0], [-0, -0, 0.03 * gpa]])
@@ -1805,6 +1818,14 @@ describe(`XYZ`, () => {
     [` pbc=1`, [true, true, true]],
     [` pbc="1 0 1"`, [true, false, true]],
     [` pbc="F F F extra"`, [false, false, false]],
+    // ASE's bracketed and braced arrays: read as junk, they wrapped atoms along an open axis
+    [` pbc=[T, T, F]`, [true, true, false]],
+    [` pbc=[T,T,F]`, [true, true, false]],
+    [` pbc=[T, T, F,]`, [true, true, false]],
+    [` pbc={T T F}`, [true, true, false]],
+    [` pbc=[ T, T, F ]`, [true, true, false]],
+    [` pbc={ T T F }`, [true, true, false]],
+    [` pbc=[True, False, True]`, [true, false, true]],
     // junk tokens must not resolve via Object.prototype (e.g. `constructor`)
     [` pbc="constructor constructor constructor"`, [true, true, true], true],
     [` pbc="T F"`, [true, true, true], true],
@@ -2005,6 +2026,30 @@ describe(`XYZ`, () => {
     expect(metadata?.alpha).toEqual([[1, 4, 0], [0, 2, 0], [0, 0, 3]])
   })
 
+  // ASE's braced and bracketed arrays are values like quoted ones (only `[Si]_bulk`, an array
+  // glued to more text, stays a bare label); nested arrays, which ASE rejects, are dropped
+  // oxfmt-ignore
+  it.each<[string, Partial<ReturnType<typeof parse_xyz_comment_metadata>>]>([
+    [`config_type=[Si]_bulk`, { labels: { config_type: `[Si]_bulk` } }],
+    [`label={foo}`, { labels: { label: `foo` } }],
+    [`elements=[Fe,O]`, { labels: { elements: `Fe,O` } }],
+    [`dipole=[0.1,0.2,0.3]`, { signals: { dipole: [0.1, 0.2, 0.3] } }],
+    [`virial={1 4 0 0 2 0 0 0 3}`, { signals: { virial: [[1, 0, 0], [4, 2, 0], [0, 0, 3]] } }],
+    [`virial=[[1,0,0],[0,1,0],[0,0,1]]`, {}],
+  ])(`reads extXYZ comment array %s`, (comment, expected) => {
+    const empty = { properties: {}, flags: {}, signals: {}, labels: {} }
+    expect(parse_xyz_comment_metadata(comment)).toEqual({ ...empty, ...expected })
+  })
+
+  // the pair regex is shared: a call that throws mid-scan must not leave the next one offset
+  it(`reads comment metadata after a call that threw`, () => {
+    expect(() => parse_xyz_comment_metadata(`a=1 b="_JSON [1,"`)).toThrow(/JSON/)
+    expect(parse_xyz_comment_metadata(`energy=-3.5 x=2`).properties).toEqual({
+      energy: -3.5,
+      x: 2,
+    })
+  })
+
   it(`round-trips exported forces to the same site key through both readers`, async () => {
     const force = [-0.1, 0.2, 0.3]
     const exported = structure_to_xyz_str(
@@ -2167,6 +2212,8 @@ describe(`XYZ`, () => {
   // oxfmt-ignore
   it.each([
     [`a corrupt Lattice`, xyz_frame(four_atoms(), `Lattice="1 0 0 0 1 0"`), `Invalid EXTXYZ Lattice: expected 9 finite numbers, got "1 0 0 0 1 0"`],
+    // nested arrays, which ASE rejects too, were dropped without a word
+    [`a nested Lattice`, xyz_frame(four_atoms(), `Lattice=[[4,0,0],[1,5,0],[0,0,6]]`), `Invalid EXTXYZ Lattice: expected 9 finite numbers, got "[4,0,0"`],
     [`no recognised element`, xyz_frame([`Xx 0 0 0`, `Xx 1 0 0`]), `XYZ frame 2 (line 7) has no atom with a recognised element symbol in its 2 atom lines (first species column: "Xx")`],
     [`a short atom line before the last`, xyz_frame([...four_atoms(`H 1 0`), `H 1 1 1`]), `XYZ frame 2 (line 7) line 12 has 3 columns, expected at least 4: "H 1 0"`],
     [`non-finite coordinates mid-run`, xyz_frame(four_atoms(`H nan 0 0`)), `Non-finite XYZ coordinates in frame 2 (line 7) line 12 "H nan 0 0"`, true],
@@ -2210,6 +2257,7 @@ describe(`ASE`, () => {
           dipole: { __ndarray__: [[3], `float64`, [0.1, 0.2, frame_idx]] },
           virial: { __ndarray__: [[3, 3], `float64`, [1, 2, 3, 4, 5, 6, 7, 8, 9]] },
           charge: { __ndarray__: [[], `float64`, [-1]] },
+          mask: { __ndarray__: [[2], `bool`, [true, false]] },
         },
         ...(forces && {
           [`calculator.`]: {
@@ -2271,7 +2319,7 @@ describe(`ASE`, () => {
       // info ndarrays arrive decoded: left as `{ __ndarray__ }` no signal or row could read them
       // oxfmt-ignore
       expect(metadata).toMatchObject({ energy: -1 - frame_idx, force_max: 0.4, dipole: [0.1, 0.2, frame_idx],
-        virial: [[1, 2, 3], [4, 5, 6], [7, 8, 9]], charge: -1 })
+        virial: [[1, 2, 3], [4, 5, 6], [7, 8, 9]], charge: -1, mask: [true, false] })
       expect(metadata?.force_norm).toBeCloseTo(Math.sqrt((0.09 + 0.16) / 2), 14)
       expect(metadata?.pressure).toBeCloseTo(-0.01 * 160.2176634, 12)
       // calculator bookkeeping is not a frame property, and the vectors stay off metadata
@@ -2744,6 +2792,45 @@ describe(`JSON`, () => {
       expect(structure.sites[1].xyz).toEqual([2, 2, 2])
     },
   )
+
+  // an ASE JSON database opens one frame per row, its index the step (a `step` key-value pair,
+  // numeric or not, stays metadata), with forces on the sites and the force stats derived
+  it(`reads an ASE JSON database as one frame per row`, async () => {
+    const row = (energy: number, step?: number | string) => ({
+      cell: cubic(4),
+      numbers: [29],
+      pbc: [true, true, true],
+      positions: [[0, 0, 0]],
+      energy,
+      forces: [[0.3, 0, 0.4]],
+      ...(step !== undefined && { key_value_pairs: { step, temperature: 300 } }),
+    })
+    const db = { 1: row(-1, 10), 2: row(-2, `final`), ids: [1, 2], nextid: 3 }
+    for (const run of [await open(JSON.stringify(db), `cu.json`), trajectory_from_json(db)]) {
+      expect(run.provenance.format).toBe(`ase-json`)
+      const frames = await frames_of(run)
+      expect(frames.map(({ step, metadata }) => [step, metadata?.energy])).toEqual([
+        [0, -1],
+        [1, -2],
+      ])
+      expect(frames.map(({ metadata }) => metadata?.step)).toEqual([10, `final`])
+      expect(frames[0].metadata).toMatchObject({ temperature: 300 })
+      expect(frames[1].structure.sites[0].properties.force).toEqual([0.3, 0, 0.4])
+      expect(frames[1].metadata?.force_max).toBeCloseTo(0.5, 12)
+      expect(lattice_of(frames[1]).volume).toBeCloseTo(64, 12)
+    }
+    // a one-row database is a one-frame run
+    const single = { 1: row(-3), ids: [1], nextid: 2 }
+    for (const run of [
+      await open(JSON.stringify(single), `cu.json`),
+      trajectory_from_json(single),
+    ]) {
+      expect(run.provenance.format).toBe(`ase-json`)
+      expect(
+        (await frames_of(run)).map(({ step, metadata }) => [step, metadata?.energy]),
+      ).toEqual([[0, -3]])
+    }
+  })
 
   // oxfmt-ignore
   it.each([

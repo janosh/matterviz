@@ -222,21 +222,9 @@ export function parse_vasp_header(
       cursor.advance()
     }
 
-    let elements: ElementSymbol[]
-    if (raw_symbols.length === 0) {
-      if (strict_species) return fail(`${format}: element symbols are missing (VASP 4 header)`)
-      const named = comment_line_species(comment, counts.length)
-      elements =
-        named ??
-        counts.map(
-          (_count, idx) => VASP4_PLACEHOLDER_ELEMENTS[idx % VASP4_PLACEHOLDER_ELEMENTS.length],
-        )
-      parse_warn(
-        `${format}: no element symbols (VASP 4 header), ${
-          named ? `read` : `falling back to`
-        } ${elements.join(`, `)}${named ? ` from the comment line` : ``}`,
-      )
-    } else {
+    // VASP 5 symbols here; a VASP 4 header's species resolve on the first coordinate lines
+    let elements: ElementSymbol[] | undefined
+    if (raw_symbols.length > 0) {
       // POTCAR suffixes (`Si_GW`, `Fe/abc123` in VASP 6 headers) are dropped; a symbol naming no
       // element fails rather than being drawn as H, He, …, and the error keeps the raw value
       const cleaned = raw_symbols.map(strip_potcar_suffix)
@@ -244,6 +232,8 @@ export function parse_vasp_header(
       if (invalid_idx !== -1)
         return fail(`Invalid element symbol in ${format}: ${raw_symbols[invalid_idx]}`)
       elements = cleaned as ElementSymbol[]
+    } else if (strict_species) {
+      return fail(`${format}: element symbols are missing (VASP 4 header)`)
     }
 
     const count_requirement = `finite ${strict_species ? `positive` : `non-negative`} integers`
@@ -255,7 +245,7 @@ export function parse_vasp_header(
       return fail(
         `${format} has invalid atom counts (need ${count_requirement}): [${counts.join(`, `)}]`,
       )
-    if (elements.length !== counts.length)
+    if (elements && elements.length !== counts.length)
       return fail(
         `${format}: ${elements.length} element symbol(s) but ${counts.length} atom count(s)`,
       )
@@ -276,6 +266,50 @@ export function parse_vasp_header(
       if (coord_mode === `strict` && mode !== `` && !/^[CDK]/.test(mode))
         return fail(`Unknown coordinate mode in ${format}: ${mode}`)
       cursor.advance()
+    }
+
+    if (!elements) {
+      // VASP 4 inputs often label coordinate lines after the coordinates (`0 0 0 Fe`, or past
+      // the selective-dynamics flags), which pymatgen reads as species. Each block's species is
+      // its first line's label, minus a POTCAR suffix (`Fe_pv`). This header models one species
+      // per block, so a block whose last line names another species falls back (comment line,
+      // else placeholders) with a warning. Not composition's parse_species_key: it maps integers
+      // to elements (`26` -> Fe), and a 4th coordinate token of 26 is no species. Trailing
+      // tokens that are all T/F are selective-dynamics flags (even without their header line),
+      // not fluorine.
+      const label_idx = has_selective_dynamics ? 6 : 3
+      const line_label = (offset: number) => {
+        const tokens = split_tokens(cursor.peek(offset) ?? ``)
+        if (tokens.slice(3).every((token) => /^[TF]$/.test(token))) return undefined
+        const symbol = tokens[label_idx] && strip_potcar_suffix(tokens[label_idx])
+        return symbol && is_elem_symbol(symbol) ? symbol : undefined
+      }
+      // every block labelled on its first line, and its last line naming no other species
+      const labels: ElementSymbol[] = []
+      if (!counts.includes(0)) {
+        let start = 0
+        for (const count of counts) {
+          const [first, last] = [line_label(start), line_label(start + count - 1)]
+          if (!first || (last && last !== first)) break
+          labels.push(first)
+          start += count
+        }
+      }
+      if (labels.length === counts.length) elements = labels
+      else {
+        const named = comment_line_species(comment, counts.length)
+        elements =
+          named ??
+          counts.map(
+            (_count, idx) =>
+              VASP4_PLACEHOLDER_ELEMENTS[idx % VASP4_PLACEHOLDER_ELEMENTS.length],
+          )
+        parse_warn(
+          `${format}: no element symbols (VASP 4 header), ${
+            named ? `read` : `falling back to`
+          } ${elements.join(`, `)}${named ? ` from the comment line` : ``}`,
+        )
+      }
     }
 
     return {

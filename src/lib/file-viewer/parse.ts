@@ -46,8 +46,10 @@ import type { VaspoutElectronicData } from '#lib/trajectory/parse/vaspout-electr
 import {
   is_trajectory_file,
   open_trajectory,
+  trajectory_from_json,
   VaspoutElectronicOnlyError,
 } from '#lib/trajectory/parse/index.ts'
+import { is_ase_json } from '#lib/trajectory/parse/ase-json.ts'
 import { collect_parse_warnings } from '#lib/trajectory/parse/shared.ts'
 import { type LargeFileMarker, parse_large_file_marker } from './host-transfer.ts'
 import { type ViewType, FERMI_FILE_RE, VOLUMETRIC_EXT_RE } from './types.ts'
@@ -278,25 +280,33 @@ export const parse_file_content = async (
     }
   }
 
-  // A pymatgen Trajectory or a {frames: [...]} document is a trajectory whatever it is named
-  // (run1.json); a misshapen one still falls back to the JSON browser below
+  // A pymatgen Trajectory, an ASE JSON database or a {frames: [...]} document is a trajectory
+  // whatever it is named (run1.json)
   const trajectory_json =
     is_plain_object(parsed_json) &&
-    (parsed_json[`@class`] === `Trajectory` || Array.isArray(parsed_json.frames))
-  if (
-    trajectory_json ||
+    (parsed_json[`@class`] === `Trajectory` ||
+      Array.isArray(parsed_json.frames) ||
+      is_ase_json(parsed_json))
+  const trajectory_named =
     is_trajectory_file(filename, content) ||
     (load_options.single_frame_trajectories && is_single_frame_trajectory(filename, content))
-  ) {
-    try {
-      return await trajectory_result(content, filename, load_options, on_progress)
-    } catch (error) {
-      // Trajectory-looking filename but not trajectory-shaped JSON (e.g. nve-config.json):
-      // fall through to the JSON browser instead of failing the render
-      if (!is_json) throw error
+  if (is_json) {
+    // Read from the parsed value, not the text again (JSON.parse dominates opening a large
+    // trajectory JSON). A misshapen one, or a trajectory-looking name over other JSON
+    // (nve-config.json), gets the JSON browser instead of failing the render.
+    if (trajectory_json || trajectory_named) {
+      try {
+        const provenance = { filename, source_bytes: content.length }
+        return {
+          type: `trajectory`,
+          filename,
+          data: trajectory_from_json(parsed_json, provenance),
+        }
+      } catch {}
     }
+    return { type: `json_browser`, data: parsed_json, filename }
   }
-  if (is_json) return { type: `json_browser`, data: parsed_json, filename }
+  if (trajectory_named) return trajectory_result(content, filename, load_options, on_progress)
 
   // Volumetric data under a structure-like name (Si.vasp, vaspkit's SPIN_UP.vasp) is still
   // volumetric; the structure parser would read its header and drop the grid. Only a sniff:

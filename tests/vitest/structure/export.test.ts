@@ -355,7 +355,7 @@ describe(`Export functionality`, () => {
       // a zero-length c gets 90° (not 0°) for both angles it spans
       if (format === `CIF`)
         expect(content).toContain(
-          `_cell_length_c 0.000000\n_cell_angle_alpha 90.000000\n_cell_angle_beta 90.000000`,
+          `_cell_length_c 0.00000000\n_cell_angle_alpha 90.00000000\n_cell_angle_beta 90.00000000`,
         )
     })
 

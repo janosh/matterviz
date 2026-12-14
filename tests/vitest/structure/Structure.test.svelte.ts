@@ -1958,11 +1958,14 @@ test(`switches a volumetric structure between shared 3D and slice views`, async 
   expect(props.slice_settings).toEqual(
     expect.objectContaining({ plane_mode: `hkl`, resolution: 3 }),
   )
-  for (const [value, value_range] of [
-    [`1`, [1, 7]],
-    [``, undefined],
+  // one bound pins only itself, the other staying auto (not the volume's data range)
+  for (const [label, value, value_range] of [
+    [`minimum`, `1`, [1, null]],
+    [`maximum`, `5`, [1, 5]],
+    [`minimum`, ``, [null, 5]],
+    [`maximum`, ``, undefined],
   ] as const) {
-    set_aria_input(`Slice color minimum`, value)
+    set_aria_input(`Slice color ${label}`, value)
     await tick()
     expect(props.slice_settings?.color_scale).toEqual({
       scheme: `interpolateRdBu`,

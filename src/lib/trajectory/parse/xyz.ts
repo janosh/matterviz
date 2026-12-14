@@ -49,12 +49,25 @@ import { ase_momentum_mass, ase_velocity, type ByteSource } from './ase.ts'
 import { ase_stress_metadata } from './shared.ts'
 import type { ParsedTrajectory, WarnFn, WarningCollector } from './shared.ts'
 
+// An extXYZ value spanning whitespace, delimiters kept: escape-aware quotes (ASE writes double,
+// single occur), or ASE's `{...}` / `[...]` arrays, which end at whitespace, a comma or the end
+// so `[Si]_bulk` stays one bare label. No nesting: ASE rejects nested values for every key.
+const DELIMITED = String.raw`(?<delimited>"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:\{[^}]*\}|\[[^\]]*\])(?=[\s,]|$))`
+const LATTICE_RE = new RegExp(String.raw`\bLattice\s*=\s*${DELIMITED}`, `iu`)
+const PBC_RE = new RegExp(
+  String.raw`\bpbc\s*=\s*(?:${DELIMITED}|(?<bare>\S+(?:\s+\S+){0,2}))`,
+  `iu`,
+)
+// Quoted and escaped values span whitespace. A final comma separates bare CP2K pairs.
+const PAIRS_RE = new RegExp(
+  String.raw`(?:^|\s)(?<key>[A-Za-z_][\w-]*)\s*(?<sep>[=:])\s*(?:${DELIMITED}|(?<bare>(?:[^\s\\]|\\.)+?),?(?=\s|$))`,
+  `gu`,
+)
+
 function parse_extxyz_lattice(comment: string): Matrix3x3 | undefined {
-  // Both quote styles, as parse_extxyz_pbc below already accepts: ASE writes double quotes but
-  // single-quoted cells occur, and matching only `"` dropped the cell without a word, turning
-  // a crystal into a molecule with every fractional coordinate at the origin.
-  const match = /\bLattice\s*=\s*(?:"(?<double>[^"]*)"|'(?<single>[^']*)')/i.exec(comment)
-  const raw = match?.groups?.double ?? match?.groups?.single
+  // Quoted, braced or bracketed: dropping any form turned a crystal into a molecule with every
+  // fractional coordinate at the origin, without a word
+  const raw = LATTICE_RE.exec(comment)?.groups?.delimited?.slice(1, -1)
   if (raw === undefined) return undefined
   // commas too, as ASE's reader and the vector signals below accept: `Lattice="1.98, -0.37, …"`
   const vals = raw.split(/[\s,]/).filter(Boolean).map(parse_float_token)
@@ -206,13 +219,10 @@ function read_extxyz_column(scanner: LineScanner, column: ExtxyzColumn): unknown
 }
 
 function parse_extxyz_pbc(comment: string): Pbc | undefined {
-  const match =
-    /\bpbc\s*=\s*(?:"(?<double>[^"]*)"|'(?<single>[^']*)'|(?<bare>\S+(?:\s+\S+){0,2}))/iu.exec(
-      comment,
-    )
-  const raw = (match?.groups?.double ?? match?.groups?.single ?? match?.groups?.bare)?.trim()
+  const groups = PBC_RE.exec(comment)?.groups
+  const raw = (groups?.delimited?.slice(1, -1) ?? groups?.bare)?.trim()
   if (!raw) return undefined
-  const split = raw.split(/\s+/u)
+  const split = raw.split(/[\s,]+/u).filter(Boolean)
   const cut = split.findIndex((word) => word.includes(`=`))
   const words = cut === -1 ? split : split.slice(0, cut)
   if (words.length === 0) return undefined
@@ -295,15 +305,15 @@ export function parse_xyz_comment_metadata(
   const flags: Record<string, boolean> = {}
   const signals: Record<string, number[] | number[][]> = {}
   const labels: Record<string, string> = Object.create(null)
-  // Quoted and escaped values span whitespace. A final comma separates bare CP2K pairs.
-  const pairs =
-    /(?:^|\s)(?<key>[A-Za-z_][\w-]*)\s*(?<sep>[=:])\s*(?:"(?<double>(?:[^"\\]|\\.)*)"|'(?<single>(?:[^'\\]|\\.)*)'|(?<bare>(?:[^\s\\]|\\.)+?),?(?=\s|$))/gu
-  for (let match = pairs.exec(comment); match; match = pairs.exec(comment)) {
+  // Reset first: a call that threw mid-scan leaves the shared /g regex's lastIndex behind.
+  // exec over matchAll, whose per-call clone cost V8 14% on a typical ASE comment.
+  PAIRS_RE.lastIndex = 0
+  for (let match = PAIRS_RE.exec(comment); match; match = PAIRS_RE.exec(comment)) {
     const { groups } = match
     if (!groups?.key) continue
     const lower = groups.key.toLowerCase()
     if (RESERVED_COMMENT_KEY_RE.test(lower)) continue
-    const quoted = groups.double ?? groups.single
+    const quoted = groups.delimited?.slice(1, -1)
     const escaped = quoted ?? groups.bare ?? ``
     const raw = escaped.includes(`\\`)
       ? escaped.replaceAll(/\\(?<char>.)/gu, `$<char>`)

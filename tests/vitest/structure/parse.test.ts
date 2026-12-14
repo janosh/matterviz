@@ -19,6 +19,9 @@ import {
   parse_xyz,
 } from '#lib/structure/parse.ts'
 import { is_structure_file } from '#lib/structure/format-detect.ts'
+import { parse_vasp_header, text_cursor } from '#lib/structure/parsers/vasp-header.ts'
+import { ase_json_frame } from '#lib/trajectory/parse/ase-json.ts'
+import { EV_PER_A3_TO_GPA } from '#lib/constants.ts'
 import {
   complete_lattice_matrix,
   count_elements,
@@ -136,6 +139,10 @@ describe(`POSCAR Parser`, () => {
     name: string
     content: string
     expected: { volume?: number; abc?: number[]; elements?: string[] }
+    // false: no warning; a RegExp: a warning matching it; absent: unchecked
+    warns?: RegExp | false
+    // also read the header through CHGCAR's text cursor in lenient mode
+    via_chgcar?: true
   }
   // oxfmt-ignore
   it.each<EdgeCase>([
@@ -153,12 +160,27 @@ describe(`POSCAR Parser`, () => {
     // apart from a blanket "unknown element becomes hydrogen")
     { name: `VASP 4 indexed element fallback`, content: vasp4_format, expected: { elements: [`H`, `H`, `He`] } },
     // ...unless the comment line names one species per count, as VASP's own inputs do
-    { name: `VASP 4 species from a formula comment`, content: `SiC\n4.35\n0.5 0.5 0\n0 0.5 0.5\n0.5 0 0.5\n1 1\ndirect\n0 0 0\n0.25 0.25 0.25`, expected: { elements: [`Si`, `C`] } },
-    { name: `VASP 4 species among comment words`, content: `fcc Si\n${cube3}\n1\nDirect\n0 0 0`, expected: { elements: [`Si`] } },
+    { name: `VASP 4 species from a formula comment`, content: `SiC\n4.35\n0.5 0.5 0\n0 0.5 0.5\n0.5 0 0.5\n1 1\ndirect\n0 0 0\n0.25 0.25 0.25`, expected: { elements: [`Si`, `C`] }, warns: /from the comment line/ },
+    { name: `VASP 4 species among comment words`, content: `fcc Si\n${cube3}\n1\nDirect\n0 0 0`, expected: { elements: [`Si`] }, warns: /from the comment line/ },
     // a formula word plus other words, or a space-group token beside it
-    { name: `VASP 4 species from a formula among words`, content: `Fe2O3 relaxed\n${cube3}\n2 3\nDirect\n0 0 0\n0.5 0 0\n0 0.5 0\n0 0 0.5\n0.5 0.5 0`, expected: { elements: [`Fe`, `Fe`, `O`, `O`, `O`] } },
-    { name: `VASP 4 species beside a space group`, content: `HfO2 P21/c\n${cube3}\n1 2\nDirect\n0 0 0\n0.5 0 0\n0 0.5 0`, expected: { elements: [`Hf`, `O`, `O`] } },
-    { name: `VASP 4 species beside a count`, content: `Si bulk 8 atoms\n${cube3}\n1\nDirect\n0 0 0`, expected: { elements: [`Si`] } },
+    { name: `VASP 4 species from a formula among words`, content: `Fe2O3 relaxed\n${cube3}\n2 3\nDirect\n0 0 0\n0.5 0 0\n0 0.5 0\n0 0 0.5\n0.5 0.5 0`, expected: { elements: [`Fe`, `Fe`, `O`, `O`, `O`] }, warns: /from the comment line/ },
+    { name: `VASP 4 species beside a space group`, content: `HfO2 P21/c\n${cube3}\n1 2\nDirect\n0 0 0\n0.5 0 0\n0 0.5 0`, expected: { elements: [`Hf`, `O`, `O`] }, warns: /from the comment line/ },
+    { name: `VASP 4 species beside a count`, content: `Si bulk 8 atoms\n${cube3}\n1\nDirect\n0 0 0`, expected: { elements: [`Si`] }, warns: /from the comment line/ },
+    // labels after the coordinates (or the selective-dynamics flags), as pymatgen reads them,
+    // were ignored for placeholders; they win over the comment line, minus a POTCAR suffix,
+    // and a label naming no element (`Fe1`, `Fe2+`) keeps the fallback
+    { name: `VASP 4 labels after coordinates`, content: `comment\n${cube3}\n1 2\nDirect\n0 0 0 Fe\n0.5 0.5 0.5 O\n0.25 0.25 0.25 O`, expected: { elements: [`Fe`, `O`, `O`] }, warns: false, via_chgcar: true },
+    { name: `VASP 4 label after selective dynamics`, content: `comment\n${cube3}\n1\nSelective dynamics\nDirect\n0 0 0 T T T Fe`, expected: { elements: [`Fe`] }, warns: false, via_chgcar: true },
+    { name: `VASP 4 labels over a comment formula`, content: `SiC\n${cube3}\n1 1\nDirect\n0 0 0 Fe\n0.5 0.5 0.5 O`, expected: { elements: [`Fe`, `O`] }, warns: false },
+    { name: `VASP 4 POTCAR labels`, content: `comment\n${cube3}\n1 1\nDirect\n0 0 0 Fe_pv\n0.5 0.5 0.5 O`, expected: { elements: [`Fe`, `O`] }, warns: false },
+    // T/F flags past the coordinates without a `Selective dynamics` line are no fluorine label
+    { name: `VASP 4 flags without a selective dynamics line`, content: `comment\n${cube3}\n1 1\nDirect\n0 0 0 F F T\n0.5 0.5 0.5 F F F`, expected: { elements: [`H`, `He`] }, warns: /falling back to/, via_chgcar: true },
+    { name: `VASP 4 numbered label`, content: `comment\n${cube3}\n1\nDirect\n0 0 0 Fe1`, expected: { elements: [`H`] }, warns: /falling back to/ },
+    // labels only when every block resolves to one species: an unlabelled block, a zero count
+    // (no first line to read) or a block whose last line names another species falls back
+    { name: `VASP 4 partially labelled blocks`, content: `comment\n${cube3}\n1 1\nDirect\n0 0 0 Fe\n0.5 0.5 0.5`, expected: { elements: [`H`, `He`] }, warns: /falling back to/, via_chgcar: true },
+    { name: `VASP 4 labels with a zero count`, content: `comment\n${cube3}\n1 0 1\nDirect\n0 0 0 Fe\n0.5 0.5 0.5 Fe`, expected: { elements: [`H`, `Li`] }, warns: /falling back to/ },
+    { name: `VASP 4 block with mixed labels`, content: `comment\n${cube3}\n2\nDirect\n0 0 0 Fe\n0.5 0.5 0.5 O`, expected: { elements: [`H`, `H`] }, warns: /falling back to/, via_chgcar: true },
     // a lone symbol that is also an English word is a title, not a species: placeholders stay
     ...[`No title`, `I made this`, `As relaxed`, `Be careful`, `In this file`, `He said so`].map((comment) => (
       { name: `VASP 4 comment "${comment}"`, content: `${comment}\n${cube3}\n1\nDirect\n0 0 0`, expected: { elements: [`H`] } }
@@ -170,12 +192,20 @@ describe(`POSCAR Parser`, () => {
     { name: `comment after VASP 5 symbols and counts`, content: `Test\n${cube3}\nSi O # species\n1 2 # counts\nDirect\n0 0 0\n0.5 0 0\n0 0.5 0`, expected: { elements: [`Si`, `O`, `O`] } },
     // VASP reads only the first 3 numbers of a lattice line, so a trailing comment is ignored
     { name: `lattice lines with trailing comments`, content: `Test\n1.0\n3.0 0.0 0.0 ! a\n0.0 3.0 0.0 ! b\n0.0 0.0 3.0 ! c\nH\n1\nDirect\n0.0 0.0 0.0`, expected: { volume: 27 } },
-  ])(`should handle $name`, ({ content, expected }) => {
+  ])(`should handle $name`, ({ content, expected, warns, via_chgcar }) => {
+    const warn = spy_warnings()
     const result = parse_poscar(content)
     if (expected.volume) expect(result.lattice.volume).toBeCloseTo(expected.volume, 1)
     if (expected.abc) expect(result.sites[0].abc).toEqual(expected.abc)
     if (expected.elements) {
       expect(result.sites.map((site) => site.species[0].element)).toEqual(expected.elements)
+    }
+    if (warns === false) expect(warn).not.toHaveBeenCalled()
+    else if (warns) expect(warn).toHaveBeenCalledWith(expect.stringMatching(warns))
+    if (via_chgcar) {
+      const parsed = parse_vasp_header(text_cursor(content), { format: `CHGCAR`, coord_mode: `lenient` })
+      assert(parsed.ok, `CHGCAR header failed`)
+      expect(parsed.header.elements).toEqual([...new Set(expected.elements)])
     }
   })
 
@@ -332,11 +362,14 @@ describe(`XYZ Parser`, () => {
   // quoting styles), which must not be folded into the cell; no pbc at all is fully periodic
   const no_pbc = [false, false, false]
   // oxfmt-ignore
-  it.each([
+  it.each<[string, boolean[], string?]>([
     [`pbc="F F F"`, no_pbc], [`pbc="FFF"`, no_pbc], [`pbc=F`, no_pbc],
     [`pbc="T T F"`, [true, true, false]], [``, [true, true, true]],
-  ])(`honors '%s' from the comment line`, (pbc_field, expected) => {
-    const content = `1\nLattice="5 0 0 0 5 0 0 0 5" ${pbc_field}\nH 6.0 6.0 6.0\n`
+    // ASE's bracketed pbc and braced Lattice: the one wrapped z, the other lost the cell
+    [`pbc=[T, T, F]`, [true, true, false]],
+    [`pbc="T T T"`, [true, true, true], `Lattice={5 0 0 0 5 0 0 0 5}`],
+  ])(`honors '%s' from the comment line`, (pbc_field, expected, lattice = `Lattice="5 0 0 0 5 0 0 0 5"`) => {
+    const content = `1\n${lattice} ${pbc_field}\nH 6.0 6.0 6.0\n`
     const result = parse_xyz(content)
     assert(`lattice` in result, `Failed to parse pbc-annotated XYZ`)
     expect(result.lattice.pbc).toEqual(expected)
@@ -2415,6 +2448,104 @@ describe(`shared numeric coercion`, () => {
   })
 })
 
+// === ASE JSON database (ase.io.write('x.json', atoms), ASE 3.30 minus user/unique_id/ctime/mtime) ===
+
+const nd = (shape: number[], dtype: string, flat: unknown[]) => ({
+  __ndarray__: [shape, dtype, flat],
+})
+const ase_db = (...rows: Record<string, unknown>[]) => ({
+  ...Object.fromEntries(rows.map((row, idx) => [idx + 1, row])),
+  ids: rows.map((_row, row_idx) => row_idx + 1),
+  nextid: rows.length + 1,
+})
+const fcc_cell = (half: number) => ({
+  array: nd([3, 3], `float64`, [0, half, half, half, 0, half, half, half, 0]),
+  __ase_objtype__: `cell`,
+})
+const pbc_ttt = nd([3], `bool`, [true, true, true])
+const complex_dipole = nd([3], `complex128`, [0.1, 0, 0.2, 0, 0.3, 0])
+const nacl_row = {
+  cell: fcc_cell(2.82),
+  numbers: nd([2], `int64`, [11, 17]),
+  pbc: pbc_ttt,
+  positions: nd([2, 3], `float64`, [0, 0, 0, 2.82, 0, 0]),
+}
+// oxfmt-ignore
+const ase_nacl = ase_db({ calculator: `unknown`, calculator_parameters: {}, ...nacl_row, energy: -6.5, forces: nd([2, 3], `float64`, [0.1, 0, -0.1, -0.1, 0, 0.1]) })
+// oxfmt-ignore
+const ase_h2o = ase_db({ cell: nd([3, 3], `float64`, Array(9).fill(0)), numbers: nd([3], `int64`, [8, 1, 1]), pbc: nd([3], `bool`, [false, false, false]), positions: nd([3, 3], `float64`, [0, 0, 0.119262, 0, 0.763239, -0.477047, 0, -0.763239, -0.477047]) })
+const ase_bad_forces = ase_db({ ...nacl_row, forces: nd([1, 3], `float64`, [0.1, 0, -0.1]) })
+// oxfmt-ignore
+const ase_cu_rows = ase_db(...[0, 1, 2].map((idx) => ({ calculator: `unknown`, calculator_parameters: {}, cell: fcc_cell(1.8 + 0.005 * idx), energy: -3 - idx, numbers: nd([1], `int64`, [29]), pbc: pbc_ttt, positions: nd([1, 3], `float64`, [0, 0, 0]), stress: nd([6], `float64`, [0.01 * (idx + 1), 0.02, 0.03, 0, 0, 0]), ...(idx === 2 && { key_value_pairs: { step: 99 }, dipole: complex_dipole }) })))
+
+describe(`ASE JSON database`, () => {
+  type AseCase = [
+    string,
+    object,
+    {
+      elements: string[]
+      molecule?: true
+      pbc?: boolean[]
+      matrix_row?: number[]
+      site_props?: Record<string, unknown>
+    },
+  ]
+  // oxfmt-ignore
+  it.each<AseCase>([
+    [`NaCl with forces`, ase_nacl, { elements: [`Na`, `Cl`], pbc: [true, true, true], site_props: { force: [0.1, 0, -0.1] } }],
+    [`H2O with a zero cell`, ase_h2o, { elements: [`O`, `H`, `H`], molecule: true }],
+    [`a Cu slab`, ase_db({ cell: fcc_cell(1.8), numbers: nd([2], `int64`, [29, 29]), pbc: nd([3], `bool`, [true, true, false]), positions: nd([2, 3], `float64`, [0, 0, 5, 0, 0, 7]), tags: nd([2], `int64`, [2, 1]) }), { elements: [`Cu`, `Cu`], pbc: [true, true, false] }],
+    [`3 rows (the last is read)`, ase_cu_rows, { elements: [`Cu`], matrix_row: [0, 1.81, 1.81] }],
+    [`plain lists`, ase_db({ cell: [[0, 2.82, 2.82], [2.82, 0, 2.82], [2.82, 2.82, 0]], numbers: [11, 17], pbc: [true, false, true], positions: [[0, 0, 0], [2.82, 0, 0]] }),
+      { elements: [`Na`, `Cl`], pbc: [true, false, true], matrix_row: [0, 2.82, 2.82] }],
+  ])(`reads %s`, (_label, db, { elements, molecule, pbc, matrix_row, site_props }) => {
+    const content = JSON.stringify(db)
+    const warn = spy_warnings()
+    const structure = parse_structure_file(content, `ase.json`)
+    expect(warn).not.toHaveBeenCalled()
+    expect(structure.sites.map(({ species }) => species[0].element)).toEqual(elements)
+    expect(`lattice` in structure).toBe(!molecule)
+    expect(detect_structure_type(`ase.json`, content)).toBe(molecule ? `molecule` : `crystal`)
+    if (`lattice` in structure) {
+      if (pbc) expect(structure.lattice.pbc).toEqual(pbc)
+      if (matrix_row) expect(structure.lattice.matrix[0]).toEqual(matrix_row)
+    }
+    if (site_props) expect(structure.sites[0].properties).toEqual(site_props)
+  })
+
+  // a wrong-length forces array is dropped with one warning, from the parse, not detection
+  it(`drops forces of the wrong length with a warning`, () => {
+    const content = JSON.stringify(ase_bad_forces)
+    const warn = spy_warnings()
+    expect(detect_structure_type(`ase.json`, content)).toBe(`crystal`)
+    expect(warn).not.toHaveBeenCalled()
+    const structure = parse_structure_file(content, `ase.json`)
+    expect(structure.sites[0].properties).not.toHaveProperty(`force`)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/Ignoring ASE JSON row 1 forces/),
+    )
+  })
+
+  // oxfmt-ignore
+  it.each([
+    [`Z = 0`, ase_db({ ...nacl_row, numbers: nd([2], `int64`, [0, 17]) }), /Unknown atomic number in trajectory data: 0/],
+    [`no numbers`, ase_db({ ...nacl_row, numbers: undefined }), /ASE JSON row 1 has no valid numbers/],
+    [`a positions length mismatch`, ase_db({ ...nacl_row, positions: nd([1, 3], `float64`, [0, 0, 0]) }), /ASE JSON row 1 has 1 positions for 2 atoms/],
+    [`a mixed number/boolean pbc`, ase_db({ ...nacl_row, pbc: nd([3], `bool`, [true, 1, true]) }), /ASE PBC must contain three booleans/],
+  ])(`rejects %s`, (_label, db, error) => {
+    expect(() => parse_structure_file(JSON.stringify(db), `ase.json`)).toThrow(error)
+  })
+
+  // a `step` key-value pair stays metadata like any other key; stress gives the pressure
+  // (GPa); an ndarray whose flat data does not fill its shape (complex: real and imaginary
+  // parts interleaved) stays encoded rather than reshaped wrong
+  it(`keeps key-value pairs and derives the pressure`, () => {
+    const { metadata } = ase_json_frame(ase_cu_rows, 2, () => {})
+    expect(metadata).toMatchObject({ step: 99, energy: -5, dipole: complex_dipole })
+    expect(metadata.pressure).toBeCloseTo((-(0.03 + 0.02 + 0.03) / 3) * EV_PER_A3_TO_GPA, 12)
+  })
+})
+
 describe(`detect_structure_type`, () => {
   // oxfmt-ignore
   test.each([
@@ -2443,6 +2574,8 @@ describe(`detect_structure_type`, () => {
     [`optimade.json`, `{"data":{"type":"structures","id":"partial","attributes":{"dimension_types":[0,0,0]}}}`, `molecule`],
     [`optimade.json`, `{"data":{"type":"structures","id":"partial","attributes":{"nperiodic_dimensions":3}}}`, `crystal`],
     [`molecule.json`, `{"data": {"attributes": {"species": []}}}`, `molecule`],
+    // ASE JSON rows carry `cell`, not `lattice`: every database detected as a molecule
+    [`nacl-ase.json`, JSON.stringify(ase_nacl), `crystal`], [`h2o-ase.json`, JSON.stringify(ase_h2o), `molecule`],
     // Formats added alongside their parsers; without these every new fixture would
     // show the unknown-file icon in the demo picker
     [`ethanol.mol`, ethanol_mol, `molecule`], [`benzene.sdf`, benzene_sdf, `molecule`],

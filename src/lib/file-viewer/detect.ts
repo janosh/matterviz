@@ -7,6 +7,7 @@ import { BINARY_DIAGRAM_FORMAT } from '#lib/phase-diagram/types.ts'
 import { build_path } from 'svelte-widgets/json-tree/path'
 import { is_structure_like, optimade_structure_from_raw } from '#lib/structure/parse.ts'
 import { make_lattice } from '#lib/structure/parsers/shared.ts'
+import { is_ase_json } from '#lib/trajectory/parse/ase-json.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
 
 // Visualization types supported by the file viewer and their badge labels.
@@ -265,6 +266,8 @@ export const is_plottable_data = (obj: unknown): boolean =>
 export function detect_view_type(value: unknown): RenderableType | null {
   if (value == null) return null
   if (as_record(value) && optimade_structure_from_raw(value)) return `structure`
+  // a one-row ASE JSON database is a structure; more rows are a trajectory, no node view
+  if (is_ase_json(value)) return value.ids.length === 1 ? `structure` : null
   if (is_fermi_surface(value)) return `fermi_surface`
   if (is_band_grid(value)) return `band_grid`
   if (is_phase_diagram(value)) return `phase_diagram`
