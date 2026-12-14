@@ -113,7 +113,10 @@ test(`shared hover demo reads every series on its drawn line`, async ({ page }) 
     await expect(rings).toHaveCount(3)
   }).toPass({ timeout: 5000 })
   const tooltip_text = (await plot.locator(`.plot-tooltip`).textContent()) ?? ``
-  expect(tooltip_text).toMatch(/Time.*fs.*Potential.*eV.*Kinetic.*eV.*Temperature.*K/s)
+  // only the temperature is read between samples
+  expect(tooltip_text).toMatch(
+    /Time: \d+ fs Potential: [^≈]+ eV Total: [^≈]+ eV Temperature: ≈ \d+ K/,
+  )
   // off the temperature's 25 fs grid
   const time = /Time: (?<time>\d+)/.exec(tooltip_text)?.groups?.time
   expect(Number(time) % 25).toBeGreaterThan(0)
@@ -148,6 +151,19 @@ test(`shared hover demo reads every series on its drawn line`, async ({ page }) 
   await hover_at(0.6)
   await expect(plot.locator(`.plot-tooltip`)).toBeVisible()
   await expect(rings).toHaveCount(0)
+})
+
+// happy-dom's CSS parser rejects the color functions only a browser reads, so vitest can't
+test(`markers in colors only a browser reads draw on the canvas @source`, async ({ page }) => {
+  await page.goto(`/plot/scatter-plot`)
+  const safe = await page.evaluate(async () => {
+    const module_path = `/src/lib/plot/core/canvas-markers.svelte.ts`
+    const { canvas_safe_color } = await import(/* @vite-ignore */ module_path)
+    return [`oklch(0.7 0.1 250)`, `color-mix(in srgb, red, blue)`, `var(--marker)`].map(
+      canvas_safe_color,
+    )
+  })
+  expect(safe).toEqual([true, true, false])
 })
 
 test.describe(`ScatterPlot Component Tests`, () => {

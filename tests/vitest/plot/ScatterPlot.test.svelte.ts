@@ -3334,7 +3334,7 @@ describe(`ScatterPlot`, () => {
         ...props,
       })
       await move_to_marker(plot, 1)
-      expect(tooltip_text(plot)).toBe(`x: 1 hovered: 1${row ? ` line: ${row}` : ``}`)
+      expect(tooltip_text(plot)).toBe(`x: 1 hovered: 1${row ? ` line: ≈ ${row}` : ``}`)
       const hits: ScatterSharedPoint[] = on_point_hover.mock.lastCall?.[0].shared.points
       expect(hits.map((hit) => hit.interpolated)).toEqual(row ? [false, true] : [false])
       if (!row) return
@@ -3366,7 +3366,7 @@ describe(`ScatterPlot`, () => {
       hover_config: { shared: `y`, threshold_px: 5 },
     })
     await move_to_marker(plot, 0)
-    expect(tooltip_text(plot)).toBe(`y: 1 hovered: 3 zigzag: 2.5`)
+    expect(tooltip_text(plot)).toBe(`y: 1 hovered: 3 zigzag: ≈ 2.5`)
   })
 
   // A vertex without a pixel (x = 0 on a log axis) is not drawn: the line runs straight from
@@ -3389,7 +3389,7 @@ describe(`ScatterPlot`, () => {
       hover_config: { shared: true, threshold_px: 5 },
     })
     await move_to_marker(plot, 0)
-    expect(tooltip_text(plot)).toBe(`x: 2 hovered: 1 line: 4`)
+    expect(tooltip_text(plot)).toBe(`x: 2 hovered: 1 line: ≈ 4`)
   })
 
   // The guide passes through the hovered marker where it is drawn, 30 px right of x = 1. A

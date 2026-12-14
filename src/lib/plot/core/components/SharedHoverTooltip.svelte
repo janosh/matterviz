@@ -75,12 +75,13 @@
       >{#if label}{@render label(hit)}{:else}{@html sanitize_html(
           hit.label || series_text(null, hit.series_idx),
         )}{/if}</ColorKey
-    >{`: `}{#if value}{@render value(hit)}{:else}<TooltipValue
+    >{hit.interpolated ? `: ≈ ` : `: `}{#if value}{@render value(hit)}{:else}<TooltipValue
         value={hit[`${across}_formatted`]}
         unit={unit || parse_axis_label(axis_label ?? ``).unit}
       />{/if}
     <!-- a sample elsewhere than the header says (off the guide, or in the values of its other
-    x or y axis) says where it is; a line read where the guide meets it is from there -->
+    x or y axis) says where it is; a line read where the guide meets it is from there, its
+    value marked ≈ as one between samples -->
     {#if !hit.interpolated && where(hit) !== where(props)}
       <small>at {@html sanitize_html(where(hit))}</small>
     {/if}

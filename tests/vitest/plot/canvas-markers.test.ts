@@ -83,12 +83,13 @@ const batch = (n_markers: number, overrides: Partial<FlatMarker> = {}) =>
 // Symbol markers accumulate into one Path2D; these are the stamped entries.
 const stamps = (overrides: Partial<FlatMarker>) => filled_path(draw([marker(overrides)])).added
 
-// d3-color rejected modern syntax, which sent every marker with a page-canvas halo to SVG
+// d3-color rejected modern syntax, which sent every marker with a page-canvas halo to SVG.
+// The browser reads oklch() and color-mix(), which happy-dom's CSS parser rejects: a
+// Playwright test (scatter-plot.test.ts) holds those.
 test.each([
   [`none`, true],
   [`#4e79a7`, true],
   [`rgb(255 255 255)`, true],
-  [`oklch(0.7 0.1 250)`, true],
   [`var(--marker)`, false],
   [`currentColor`, false],
   [`not-a-color`, false],

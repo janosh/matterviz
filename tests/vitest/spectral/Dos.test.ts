@@ -216,8 +216,8 @@ describe(`Dos component`, () => {
   // along x in either layout, so the two curves differ between its samples). Below its first
   // sample that one stands for it, saying where it is from in the header's unit.
   it.each([
-    [`vertical`, 1, {}, `Phonon frequency: 1 THz A1: 0.1 B: 0.13`],
-    [`horizontal`, 1, { y_axis: { label: `` } }, `Phonon frequency: 1 THz A1: 0.1 B: 0.14`],
+    [`vertical`, 1, {}, `Phonon frequency: 1 THz A1: 0.1 B: ≈ 0.13`],
+    [`horizontal`, 1, { y_axis: { label: `` } }, `Phonon frequency: 1 THz A1: 0.1 B: ≈ 0.14`],
     [`vertical`, 0, {}, `Phonon frequency: 0 THz A1: 0 B: 0 at 0.25 THz`],
     [
       `horizontal`,

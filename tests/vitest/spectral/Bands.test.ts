@@ -711,7 +711,7 @@ describe(`Bands component`, () => {
       `a structure sampled at other wave vectors off its lines`,
       { band_structs: { A: base_band_structure, B: dense }, hover_config: { shared: true } },
       1,
-      `Path: Γ → Xq: [0.250, 0.000, 0.000] A band 1: 0.5 THz A band 2: 1.3 THz A band 3: 2.1 THz A band 4: 2.9 THz B band 1: 0.6 THz B band 2: 1.4 THz B band 3: 2.2 THz B band 4: 3 THz`,
+      `Path: Γ → Xq: [0.250, 0.000, 0.000] A band 1: 0.5 THz A band 2: 1.3 THz A band 3: 2.1 THz A band 4: 2.9 THz B band 1: ≈ 0.6 THz B band 2: ≈ 1.4 THz B band 3: ≈ 2.2 THz B band 4: ≈ 3 THz`,
     ],
     [
       `mode-value markers by their own label and value`,
@@ -807,7 +807,7 @@ describe(`Bands component`, () => {
         hover_config: { shared: true },
       },
       4,
-      `Path: Γ → Xq: [0.125, 0.000, 0.000] (own cell) Band 1: 0.25 THz Band 2: 1.05 THz Band 3: 1.85 THz Band 4: 2.65 THz INS: 0.25 THz`,
+      `Path: Γ → Xq: [0.125, 0.000, 0.000] (own cell) Band 1: ≈ 0.25 THz Band 2: ≈ 1.05 THz Band 3: ≈ 1.85 THz Band 4: ≈ 2.65 THz INS: 0.25 THz`,
     ],
     [
       `beside a hovered band`,

@@ -199,7 +199,7 @@ describe(`format_value`, () => {
     // currency keeps its zeros
     [1234.5, `$,.2f`, `$1,234.50`], [1234.0, `$,.2f`, `$1,234.00`], [-50.25, `$,.2f`, `-$50.25`],
     [0.99, `$,.2f`, `$0.99`],
-    [NaN, `.2f`, `NaN`], [Infinity, `.2f`, `Infinity`], [-Infinity, `.2f`, `-Infinity`],
+    [NaN, `.2f`, `NaN`], [Infinity, `.2f`, `∞`], [-Infinity, `.2f`, `-∞`],
     [-0, `.2f`, `0`], [-0, `.0f`, `0`], [-0, `.0%`, `0%`], [-0, `$,.2f`, `$0.00`],
     [-0.001, `.2f`, `0`],
     // scientific zeros collapse to plain 0 (same path plot ticks use via format_value_or_num)
