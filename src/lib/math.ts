@@ -1306,13 +1306,7 @@ export function merge_coplanar_triangles(
   }
 
   // === Step 4: Collect groups ===
-  const groups = new Map<number, number[]>()
-  for (let idx = 0; idx < n_triangles; idx++) {
-    const root = find(idx)
-    const group = groups.get(root)
-    if (group) group.push(idx)
-    else groups.set(root, [idx])
-  }
+  const groups = Map.groupBy(Array(n_triangles).keys(), find)
 
   // === Step 5: Merge each group and re-triangulate ===
   const output: number[] = []

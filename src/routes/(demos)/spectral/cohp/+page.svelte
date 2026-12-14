@@ -6,16 +6,24 @@
     bonding_strength,
     icohp_bond_colors,
     type LobsterKind,
+    lobster_file,
     lobster_quantity_label,
     orbital_key,
     parse_lobster_files,
   } from '#lib/spectral/lobster.ts'
   import { plot_color } from '#lib/colors/index.ts'
-  import { as_text, decompress_file } from '#lib/io/decompress.ts'
+  import {
+    as_text,
+    decompress_file,
+    strip_compression_extensions,
+  } from '#lib/io/decompress.ts'
+  import { is_structure_file } from '#lib/structure/format-detect.ts'
   import { Structure } from '#lib/structure/index.ts'
   import FilePicker from '#lib/FilePicker.svelte'
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import { format_num } from 'svelte-widgets/format'
+  import { file_drop } from 'svelte-widgets/attachments'
+  import { to_error } from 'svelte-widgets/utils'
   import { hover_links, join_hover_link } from '#lib/tooltip/hover-link.svelte.ts'
   import { type LobsterSample, lobster_samples } from '#site/electronic/lobster/index.ts'
   import { url_selection } from '#site/state.svelte.ts'
@@ -141,9 +149,14 @@
     drop_error = null
   }
 
+  // only files parse_lobster_files reads: a dropped run folder also holds WAVECAR, CHGCAR, ...
+  const lobster_input = ({ name }: File) =>
+    Boolean(lobster_file(name)) ||
+    strip_compression_extensions(name) === `doscar.lobster` ||
+    is_structure_file(name)
   async function load_files(files: FileList | File[]) {
     try {
-      const loaded = await Promise.all([...files].map(decompress_file))
+      const loaded = await Promise.all([...files].filter(lobster_input).map(decompress_file))
       const texts = loaded.map(({ filename, content }) => [filename, as_text(content)])
       dropped = {
         ...parse_lobster_files(Object.fromEntries(texts)),
@@ -153,9 +166,11 @@
       show_dropped = true
       reset_picks()
     } catch (error) {
-      drop_error = error instanceof Error ? error.message : String(error)
+      drop_error = to_error(error).message
     }
   }
+  // the whole page takes drops, folders expanded to their files
+  $effect(() => file_drop({ multiple: true, on_files: load_files })(document.documentElement))
 </script>
 
 <h1 id="cohp">COHP / COOP / COBI Bonding Analysis</h1>
@@ -171,14 +186,6 @@
   <code>DOSCAR.lobster</code> (or a whole LOBSTER output folder) anywhere on the page: the DOS then
   shows beside the curves on their energy axis, with the highlighted pairs' atoms.
 </p>
-
-<svelte:window
-  ondragover={(event) => event.preventDefault()}
-  ondrop={(event) => {
-    event.preventDefault()
-    if (event.dataTransfer?.files.length) void load_files(event.dataTransfer.files)
-  }}
-/>
 
 <div class="demo-controls">
   <FilePicker
@@ -238,6 +245,7 @@
     {#if structure}
       <Structure
         {structure}
+        allow_file_drop={false}
         link_hover="cohp-atoms"
         highlighted_sites={highlighted_atoms.map(({ site_idx }) => site_idx)}
         {scene_props}

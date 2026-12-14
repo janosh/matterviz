@@ -8,7 +8,7 @@ import {
 } from '#lib/plot/core/text-metrics.ts'
 import type { FontSpec, TextLineMetrics } from '#lib/plot/core/text-metrics.ts'
 import type { AxisConfig } from '#lib/plot/core/types.ts'
-import { html_to_text } from 'svelte-widgets/utils'
+import { html_to_text, lower_bound } from 'svelte-widgets/utils'
 
 export type Sides = { t?: number; b?: number; l?: number; r?: number }
 
@@ -707,15 +707,8 @@ export function compute_element_placement(
     return sum_at(r_hi, c_hi) - sum_at(r_lo, c_hi) - sum_at(r_hi, c_lo) + sum_at(r_lo, c_lo)
   }
   // Free margin (cells) around a free spot: the most it can grow and still cover nothing
-  const room = (left: number, top: number): number => {
-    let [lo, hi] = [0, Math.max(cols, rows)]
-    while (lo < hi) {
-      const mid = Math.ceil((lo + hi) / 2)
-      if (covered(left, top, mid) === 0) lo = mid
-      else hi = mid - 1
-    }
-    return lo
-  }
+  const room = (left: number, top: number): number =>
+    lower_bound(Math.max(cols, rows), (margin) => covered(left, top, margin + 1) > 0)
   const at = ({ left, top }: { left: number; top: number }, overlaps: number) => ({
     x: left - offset_x,
     y: top - offset_y,

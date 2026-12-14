@@ -2,6 +2,7 @@
   import { open_material, type MaterialSource } from '#lib/file-viewer/open.ts'
   import { DEFAULT_ISOSURFACE_SETTINGS } from '#lib/isosurface/types.ts'
   import { DEFAULT_PNG_DPI, export_figure } from 'svelte-widgets/figure-export'
+  import { blob_to_data_url } from 'svelte-widgets/browser'
   import { apply_structure_material, Structure } from '#lib/structure/index.ts'
   import type { AnyStructure, StructureDocument } from '#lib/structure/index.ts'
   import {
@@ -142,13 +143,7 @@
       ? getComputedStyle(wrapper).backgroundColor
       : undefined
     const blob = await export_figure(canvas, { format, dpi: png_dpi, background, quality })
-    const data_url = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader()
-      reader.addEventListener(`load`, () => resolve(String(reader.result)))
-      reader.addEventListener(`error`, () => reject(reader.error))
-      reader.readAsDataURL(blob)
-    })
-    return { data_url, sites: structure.sites.length }
+    return { data_url: await blob_to_data_url(blob), sites: structure.sites.length }
   }
 
   $effect(() => {

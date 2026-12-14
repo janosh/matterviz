@@ -11,8 +11,6 @@ const sleep = (ms: number) =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, ms)
   })
-const base64_bytes = (text: string) =>
-  Uint8Array.from(atob(text), (char) => char.codePointAt(0) ?? 0)
 
 // Binary envelopes arrive with base64 buffers (JSON carries no bytes): decode each in place to the
 // DataView a live comm hands over, wherever it sits in the traits
@@ -23,7 +21,7 @@ const revive_buffers = (value: unknown): void => {
   else if (is_plain_object(value) && is_plain_object(value.arrays)) {
     for (const spec of Object.values(value.arrays)) {
       if (is_plain_object(spec) && typeof spec.data === `string`)
-        spec.data = new DataView(base64_bytes(spec.data).buffer)
+        spec.data = new DataView(Uint8Array.fromBase64(spec.data).buffer)
     }
   }
 }
@@ -216,7 +214,7 @@ function image_pixels(image: CanvasImageSource, width: number, height: number): 
 
 // Pixels of a base64 PNG (a Playwright screenshot)
 async function png_pixels(png: string): Promise<ImageData> {
-  const blob = new Blob([base64_bytes(png)], { type: `image/png` })
+  const blob = new Blob([Uint8Array.fromBase64(png)], { type: `image/png` })
   const bitmap = await createImageBitmap(blob, { colorSpaceConversion: `none` })
   return image_pixels(bitmap, bitmap.width, bitmap.height)
 }

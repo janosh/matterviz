@@ -76,7 +76,7 @@ describe(`PopoverSelect`, () => {
   // a closed shadow root (notebook widgets) hides the focused option from document-level
   // focus lookups, so stepping must start from the key's own target
   test.each([`open`, `closed`] as const)(
-    `arrow keys step through options in a %s shadow root`,
+    `arrow, Home and End keys step through options in a %s shadow root`,
     async (mode) => {
       const host = document.createElement(`div`)
       document.body.append(host)
@@ -97,6 +97,10 @@ describe(`PopoverSelect`, () => {
       expect(focused_label()).toContain(`Volume`)
       await press(`ArrowUp`)
       await press(`ArrowUp`) // wraps to the last option
+      expect(focused_label()).toContain(`Pressure`)
+      await press(`Home`)
+      expect(focused_label()).toContain(`Energy`)
+      await press(`End`)
       expect(focused_label()).toContain(`Pressure`)
     },
   )

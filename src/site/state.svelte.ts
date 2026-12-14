@@ -5,6 +5,7 @@ import { onMount } from 'svelte'
 import type { ChemicalElement } from '#lib/element/types.ts'
 import type { FileInfo, FileLoadMeta } from '#lib/io/types.ts'
 import type { NavGroup as WidgetNavGroup } from 'svelte-widgets'
+import { slug_to_title } from 'svelte-widgets/utils'
 
 // Remove adapter-static HTML filenames before SvelteKit client navigation.
 export const normalize_static_url = (url: string): string =>
@@ -203,12 +204,7 @@ export function group_nav_routes(
             section: Object.entries(group.sections ?? {}).find(([, prefixes]) =>
               prefixes.some((prefix) => has_prefix(href, prefix)),
             )?.[0],
-            label:
-              ROUTE_LABELS[href] ??
-              href
-                .replace(/^.*\//, ``) // last segment
-                .replaceAll(`-`, ` `)
-                .replaceAll(/\b\w/g, (char) => char.toUpperCase()),
+            label: ROUTE_LABELS[href] ?? slug_to_title(href.replace(/^.*\//, ``)),
           })),
       },
     ]

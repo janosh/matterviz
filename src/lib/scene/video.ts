@@ -9,7 +9,7 @@ import {
 } from './capture.ts'
 import { download } from 'svelte-widgets/browser'
 import { export_timeout_ms } from 'svelte-widgets/figure-export'
-import { abortable, clamp, to_error } from 'svelte-widgets/utils'
+import { abortable, clamp, to_error, with_timeout } from 'svelte-widgets/utils'
 
 // Bitrate target (bits/s) for AV1 exports without an explicit `bitrate`, clamped to
 // [1, 200] Mbps. A pixel-rate heuristic: actual sizes vary by scene.
@@ -67,14 +67,9 @@ async function run_recorder_action(
 ): Promise<void> {
   signal?.throwIfAborted()
   const listeners = new AbortController()
-  let timeout: ReturnType<typeof setTimeout> | undefined
-  try {
-    await new Promise<void>((resolve, reject) => {
-      timeout = setTimeout(
-        () => reject(new Error(`Recording timeout - recorder did not ${action}`)),
-        timeout_ms,
-      )
-      const options = { signal: listeners.signal }
+  const options = { signal: listeners.signal }
+  const settled = () =>
+    new Promise<void>((resolve, reject) => {
       recorder.addEventListener(action, () => resolve(), options)
       signal?.addEventListener(`abort`, () => reject(to_error(signal.reason)), options)
       recorder.addEventListener(
@@ -91,10 +86,9 @@ async function run_recorder_action(
       recorder[action]()
       after_action?.()
     })
-  } catch (error) {
-    throw to_error(error)
+  try {
+    await with_timeout(settled, timeout_ms, `MediaRecorder ${action}`)
   } finally {
-    clearTimeout(timeout)
     listeners.abort()
   }
 }
