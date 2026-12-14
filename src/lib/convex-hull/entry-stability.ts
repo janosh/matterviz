@@ -22,24 +22,22 @@ export function compute_hull_stability(
 
 type ScoredEntry = { entry_id?: string; e_above_hull?: number; is_synthetic?: boolean }
 
-// Classify entries' stability on one hull (predicted) against another (reference), e.g. ML vs
-// DFT or two functionals. Entries pair by entry_id (entries without one and synthetic corners
-// are skipped). Stable means e_above_hull <= stability_threshold (compute_hull_stability
-// already snapped round-off to 0), so excluded entries below the reference hull count as
-// stable, and a negative threshold selects only such excluded entries.
-// Missing predictions: a reference entry whose partner is absent or has a NaN/undefined
-// e_above_hull counts in n_unscored, not in any class; map a prediction to +Infinity to
-// score it as predicted unstable instead. Reference entries need a finite e_above_hull to
-// score. F1 = 2TP / (2TP + FP + FN) is 0 without true positives and NaN only when TP + FP +
-// FN = 0, like sklearn (matbench-discovery instead gives NaN whenever precision or recall is
-// undefined). Throws on duplicate entry_ids and a non-finite threshold.
+// Classify entries' stability on a predicted hull against a reference hull (e.g. ML vs DFT or
+// two functionals), pairing entries by entry_id (synthetic corners and entries without one are
+// skipped). Stable means e_above_hull <= stability_threshold (compute_hull_stability already
+// snapped round-off to 0), so excluded entries below the reference hull count as stable and a
+// negative threshold selects only those. A reference entry needs a finite e_above_hull and a
+// partner with a non-NaN one, else it counts in n_unscored (map a missing prediction to
+// +Infinity to score it as predicted unstable). F1 = 2TP / (2TP + FP + FN): 0 without TP, NaN
+// only when TP + FP + FN = 0, like sklearn. Throws on duplicate entry_ids and a non-finite
+// threshold.
 // Build both hulls on one energy route (energy_source_mode: 'on-the-fly', or strip
-// e_form_per_atom/e_above_hull from both): precomputed formation energies relative to other
-// unary references shift one hull and give spurious FP/FN. To score only some entries (e.g.
-// candidates against shared known phases), drop entry_id from the shared ones on both sides
-// and give the candidates exclude_from_hull: true. To draw: stamp `stability_class:
-// classes.get(entry.entry_id)` on entries and pass entry_category={STABILITY_CLASS_CATEGORY};
-// FPs sit above the reference hull, so raise max_hull_dist_show_phases to show them all.
+// e_form_per_atom/e_above_hull from both), else formation energies relative to other unary
+// references shift one hull and give spurious FP/FN. To score only candidates against shared
+// known phases, drop entry_id from the shared ones and give candidates exclude_from_hull: true.
+// To draw: stamp `stability_class: classes.get(entry.entry_id)` on entries and pass
+// entry_category={STABILITY_CLASS_CATEGORY}; FPs sit above the reference hull, so raise
+// max_hull_dist_show_phases to show them all.
 export function compare_stability(
   reference: readonly ScoredEntry[],
   predicted: readonly ScoredEntry[],
@@ -49,12 +47,12 @@ export function compare_stability(
     throw new RangeError(`stability_threshold must be finite, got ${stability_threshold}`)
   }
   const index = (entries: readonly ScoredEntry[], side: string) => {
-    const dists = new Map<string, number | undefined>()
+    const dists = new Map<string, number>() // undefined e_above_hull as NaN
     for (const { entry_id, e_above_hull, is_synthetic } of entries) {
       if (is_synthetic || entry_id === undefined) continue
       if (dists.has(entry_id))
         throw new Error(`duplicate entry_id "${entry_id}" in ${side} entries`)
-      dists.set(entry_id, e_above_hull)
+      dists.set(entry_id, e_above_hull ?? NaN)
     }
     return dists
   }
@@ -63,13 +61,8 @@ export function compare_stability(
   const classes = new Map<string, StabilityClass>()
   const counts: Record<StabilityClass, number> = { TP: 0, FP: 0, FN: 0, TN: 0 }
   for (const [entry_id, true_dist] of ref_dists) {
-    const pred_dist = pred_dists.get(entry_id)
-    const unscored =
-      typeof true_dist !== `number` ||
-      !Number.isFinite(true_dist) ||
-      pred_dist === undefined ||
-      Number.isNaN(pred_dist)
-    if (unscored) continue
+    const pred_dist = pred_dists.get(entry_id) ?? NaN
+    if (!Number.isFinite(true_dist) || Number.isNaN(pred_dist)) continue
     const pred_stable = pred_dist <= stability_threshold
     const true_stable = true_dist <= stability_threshold
     const cls = `${pred_stable === true_stable ? `T` : `F`}${pred_stable ? `P` : `N`}` as const

@@ -1366,9 +1366,7 @@ test.each<[ColorScaleConfig, Vec2, Vec2]>([
   [{ type: `log`, value_range: [null, 5] }, [3, -1], [5.5, 5]], // descending auto
   [{ type: `log`, value_range: [null, 5] }, [0, 3], [0, 5]],
 ])(`resolve_value_range(%j) over auto %j = %j`, (color_scale, auto, expected) => {
-  const [start, end] = resolve_value_range(color_scale, auto)
-  expect(start).toBeCloseTo(expected[0], 12)
-  expect(end).toBeCloseTo(expected[1], 12)
+  expect(resolve_value_range(color_scale, auto)).toEqual(expected)
 })
 
 // one end set or cleared, the other kept as stored (set or auto); both auto drop the range

@@ -296,12 +296,11 @@ export const parse_file_content = async (
     // (nve-config.json), gets the JSON browser instead of failing the render.
     if (trajectory_json || trajectory_named) {
       try {
-        const provenance = { filename, source_bytes: content.length }
-        return {
-          type: `trajectory`,
+        const data = trajectory_from_json(parsed_json, {
           filename,
-          data: trajectory_from_json(parsed_json, provenance),
-        }
+          source_bytes: content.length,
+        })
+        return { type: `trajectory`, filename, data }
       } catch {}
     }
     return { type: `json_browser`, data: parsed_json, filename }

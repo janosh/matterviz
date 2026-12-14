@@ -325,11 +325,7 @@ describe(`canvas marker sprites (dense plots)`, () => {
       ),
     ],
     [`sprites exceed the size cap`, batch(SPRITE_MIN_MARKERS, { radius: MAX_SPRITE_SIDE })],
-    [
-      `there is no offscreen 2D context`,
-      batch(SPRITE_MIN_MARKERS, { fill: `#008080` }),
-      false,
-    ],
+    [`there is no offscreen 2D context`, batch(SPRITE_MIN_MARKERS, { fill: `#088` }), false],
     [`below the sprite threshold`, batch(SPRITE_MIN_MARKERS - 1, { fill: `#008000` })],
   ])(`falls back to paths when %s`, (_label, markers, context = true) => {
     stub_offscreen(context)

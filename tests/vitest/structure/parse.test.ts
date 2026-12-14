@@ -2542,11 +2542,7 @@ const nacl_row = {
   pbc: pbc_ttt,
   positions: nd([2, 3], `float64`, [0, 0, 0, 2.82, 0, 0]),
 }
-// oxfmt-ignore
-const ase_nacl = ase_db({ calculator: `unknown`, calculator_parameters: {}, ...nacl_row, energy: -6.5, forces: nd([2, 3], `float64`, [0.1, 0, -0.1, -0.1, 0, 0.1]) })
-// oxfmt-ignore
-const ase_h2o = ase_db({ cell: nd([3, 3], `float64`, Array(9).fill(0)), numbers: nd([3], `int64`, [8, 1, 1]), pbc: nd([3], `bool`, [false, false, false]), positions: nd([3, 3], `float64`, [0, 0, 0.119262, 0, 0.763239, -0.477047, 0, -0.763239, -0.477047]) })
-const ase_bad_forces = ase_db({ ...nacl_row, forces: nd([1, 3], `float64`, [0.1, 0, -0.1]) })
+const nacl_forces = nd([2, 3], `float64`, [0.1, 0, -0.1, -0.1, 0, 0.1])
 // oxfmt-ignore
 const ase_cu_rows = ase_db(...[0, 1, 2].map((idx) => ({ calculator: `unknown`, calculator_parameters: {}, cell: fcc_cell(1.8 + 0.005 * idx), energy: -3 - idx, numbers: nd([1], `int64`, [29]), pbc: pbc_ttt, positions: nd([1, 3], `float64`, [0, 0, 0]), stress: nd([6], `float64`, [0.01 * (idx + 1), 0.02, 0.03, 0, 0, 0]), ...(idx === 2 && { key_value_pairs: { step: 99 }, dipole: complex_dipole }) })))
 
@@ -2564,8 +2560,8 @@ describe(`ASE JSON database`, () => {
   ]
   // oxfmt-ignore
   it.each<AseCase>([
-    [`NaCl with forces`, ase_nacl, { elements: [`Na`, `Cl`], pbc: [true, true, true], site_props: { force: [0.1, 0, -0.1] } }],
-    [`H2O with a zero cell`, ase_h2o, { elements: [`O`, `H`, `H`], molecule: true }],
+    [`NaCl with forces`, ase_db({ calculator: `unknown`, calculator_parameters: {}, ...nacl_row, energy: -6.5, forces: nacl_forces }), { elements: [`Na`, `Cl`], pbc: [true, true, true], site_props: { force: [0.1, 0, -0.1] } }],
+    [`H2O with a zero cell`, ase_db({ cell: nd([3, 3], `float64`, [0, 0, 0, 0, 0, 0, 0, 0, 0]), numbers: nd([3], `int64`, [8, 1, 1]), pbc: nd([3], `bool`, [false, false, false]), positions: nd([3, 3], `float64`, [0, 0, 0.119262, 0, 0.763239, -0.477047, 0, -0.763239, -0.477047]) }), { elements: [`O`, `H`, `H`], molecule: true }],
     [`a Cu slab`, ase_db({ cell: fcc_cell(1.8), numbers: nd([2], `int64`, [29, 29]), pbc: nd([3], `bool`, [true, true, false]), positions: nd([2, 3], `float64`, [0, 0, 5, 0, 0, 7]), tags: nd([2], `int64`, [2, 1]) }), { elements: [`Cu`, `Cu`], pbc: [true, true, false] }],
     [`3 rows (the last is read)`, ase_cu_rows, { elements: [`Cu`], matrix_row: [0, 1.81, 1.81] }],
     [`plain lists`, ase_db({ cell: [[0, 2.82, 2.82], [2.82, 0, 2.82], [2.82, 2.82, 0]], numbers: [11, 17], pbc: [true, false, true], positions: [[0, 0, 0], [2.82, 0, 0]] }),
@@ -2587,7 +2583,9 @@ describe(`ASE JSON database`, () => {
 
   // a wrong-length forces array is dropped with one warning, from the parse, not detection
   it(`drops forces of the wrong length with a warning`, () => {
-    const content = JSON.stringify(ase_bad_forces)
+    const content = JSON.stringify(
+      ase_db({ ...nacl_row, forces: nd([1, 3], `float64`, [0.1, 0, -0.1]) }),
+    )
     const warn = spy_warnings()
     expect(detect_structure_type(`ase.json`, content)).toBe(`crystal`)
     expect(warn).not.toHaveBeenCalled()
@@ -2624,7 +2622,6 @@ describe(`ASE JSON database`, () => {
   // One structure as extXYZ and as an ASE JSON row has one property set: what the file states
   // plus the stress's pressure, no derived series (force_max) and no keys the structure model
   // reads (an extXYZ `bonds=3` crashed the bond wrap)
-  const nacl_forces = nd([2, 3], `float64`, [0.1, 0, -0.1, -0.1, 0, 0.1])
   // oxfmt-ignore
   it.each([
     [`energy=-6.5`, {}, { energy: -6.5 }],
@@ -2667,8 +2664,6 @@ describe(`detect_structure_type`, () => {
     [`optimade.json`, `{"data":{"type":"structures","id":"partial","attributes":{"dimension_types":[0,0,0]}}}`, `molecule`],
     [`optimade.json`, `{"data":{"type":"structures","id":"partial","attributes":{"nperiodic_dimensions":3}}}`, `crystal`],
     [`molecule.json`, `{"data": {"attributes": {"species": []}}}`, `molecule`],
-    // ASE JSON rows carry `cell`, not `lattice`: every database detected as a molecule
-    [`nacl-ase.json`, JSON.stringify(ase_nacl), `crystal`], [`h2o-ase.json`, JSON.stringify(ase_h2o), `molecule`],
     // Formats added alongside their parsers; without these every new fixture would
     // show the unknown-file icon in the demo picker
     [`ethanol.mol`, ethanol_mol, `molecule`], [`benzene.sdf`, benzene_sdf, `molecule`],

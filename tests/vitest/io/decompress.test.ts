@@ -11,6 +11,7 @@ import {
   MAX_WRAPPER_LAYERS,
 } from '#lib/io/decompress.ts'
 import { create_zip } from '#lib/io/zip.ts'
+import { zip_bytes } from '../setup.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
 const compress = async (
@@ -65,20 +66,16 @@ describe(`classify_payload decompression`, () => {
   test.each([`valid`, `unsupported compression`] as const)(
     `unzips only the payload, skipping %s in ignored entries`,
     async (metadata) => {
-      const zip = new Uint8Array(
-        await (
-          await create_zip({
-            '.DS_Store': new Uint8Array([0]),
-            'dir/': new Uint8Array(),
-            '__MACOSX/._a.cif': new Uint8Array([1]),
-            'a.cif': encode(`data_a`),
-          })
-        ).arrayBuffer(),
-      )
+      const zip = await zip_bytes({
+        '.DS_Store': new Uint8Array([0]),
+        'dir/': new Uint8Array(),
+        '__MACOSX/._a.cif': new Uint8Array([1]),
+        'a.cif': encode(`data_a`),
+      })
       // the first central directory entry is .DS_Store, never extracted
-      const entry = new DataView(zip.buffer).getUint32(zip.length - 6, true)
+      const view = new DataView(zip.buffer)
       if (metadata === `unsupported compression`)
-        new DataView(zip.buffer).setUint16(entry + 10, 99, true)
+        view.setUint16(view.getUint32(zip.length - 6, true) + 10, 99, true)
       expect(await inflate(zip, `a.zip`)).toBe(`data_a`)
     },
   )
@@ -233,7 +230,7 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
       let filename = `nested.cif`
       for (const layer of layers.split(`/`).toReversed()) {
         if (layer === `zip`) {
-          bytes = new Uint8Array(await (await create_zip({ [filename]: bytes })).arrayBuffer())
+          bytes = await zip_bytes({ [filename]: bytes })
           filename = `bundle.zip`
         } else {
           bytes = new Uint8Array(await compress(bytes, layer as `gzip` | `deflate`))
@@ -274,7 +271,7 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
       // a ZIP entry named like a ZIP keeps unwrapping by name alone
       let zip = encode(`data_zip`)
       for (let layer = 0; layer <= MAX_WRAPPER_LAYERS; layer++)
-        zip = new Uint8Array(await (await create_zip({ 'r.zip': zip })).arrayBuffer())
+        zip = await zip_bytes({ 'r.zip': zip })
       await expect(decompress_file(new File([zip], `r.zip`))).rejects.toThrow(
         `nests more than ${MAX_WRAPPER_LAYERS} compression layers`,
       )

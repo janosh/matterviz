@@ -16,13 +16,7 @@ describe(`running_best_indices`, () => {
     [`regressions are skipped`, [1, 2, 3], [0.5, 0.4, 0.6], `higher`, [0, 2]],
     [`equal values are no new record`, [1, 2], [0.5, 0.5], `higher`, [0]],
     [`lower-better flips the comparison`, [1, 2, 3], [1.2, 1.5, 0.8], `lower`, [0, 2]],
-    [
-      `unsorted input keeps input order`,
-      [3, 1, 2, 2.5],
-      [0.9, 0.5, 0.7, 0.6],
-      `higher`,
-      [0, 1, 2],
-    ],
+    [`unsorted, input order kept`, [3, 1, 2, 2.5], [0.9, 0.5, 0.7, 0.6], `higher`, [0, 1, 2]],
     // equal points tie: every copy of a record point counts
     [`twins on a record both count`, [1, 2, 2], [0.5, 0.9, 0.9], `higher`, [0, 1, 2]],
     // same-x ties go best-first, whatever the input order
@@ -62,40 +56,13 @@ describe(`running_best_line`, () => {
 
 describe(`pareto_indices`, () => {
   it.each<[string, number[], number[], Better, Better, number[]]>([
-    // (3, 0.7) is dominated by (2, 0.8); input order is kept
-    [
-      `drops dominated points`,
-      [1, 2, 3, 4],
-      [0.5, 0.8, 0.7, 0.9],
-      `lower`,
-      `higher`,
-      [0, 1, 3],
-    ],
-    [
-      `unsorted input keeps input order`,
-      [4, 3, 1, 2],
-      [0.9, 0.7, 0.5, 0.8],
-      `lower`,
-      `higher`,
-      [0, 2, 3],
-    ],
-    [
-      `axis directions flip domination`,
-      [1, 2, 3, 4],
-      [0.5, 0.8, 0.7, 0.9],
-      `higher`,
-      `lower`,
-      [0, 2, 3],
-    ],
-    // equal points don't dominate each other, a same-x worse one is dominated
-    [
-      `duplicates of a frontier point all count`,
-      [1, 2, 2, 2],
-      [0.5, 0.8, 0.8, 0.6],
-      `lower`,
-      `higher`,
-      [0, 1, 2],
-    ],
+    // (3, 0.7) is dominated by (2, 0.8); input order is kept, flipped axes flip domination
+    [`drops dominated`, [1, 2, 3, 4], [0.5, 0.8, 0.7, 0.9], `lower`, `higher`, [0, 1, 3]],
+    [`unsorted input`, [4, 3, 1, 2], [0.9, 0.7, 0.5, 0.8], `lower`, `higher`, [0, 2, 3]],
+    [`flipped axes`, [1, 2, 3, 4], [0.5, 0.8, 0.7, 0.9], `higher`, `lower`, [0, 2, 3]],
+    // equal points don't dominate each other (all copies of a frontier point count), a
+    // same-x worse one is dominated
+    [`frontier twins`, [1, 2, 2, 2], [0.5, 0.8, 0.8, 0.6], `lower`, `higher`, [0, 1, 2]],
     [`one point dominates all`, [1, 2, 3], [0.9, 0.5, 0.1], `lower`, `higher`, [0]],
     [`empty input`, [], [], `lower`, `higher`, []],
   ])(`%s`, (_desc, xs, ys, x_better, y_better, expected) => {

@@ -1,4 +1,4 @@
-import { create_zip } from '#lib/io/zip.ts'
+import { zip_bytes } from '../setup.ts'
 import { crc32, inflateRawSync } from 'node:zlib'
 import { expect, test, vi } from 'vite-plus/test'
 
@@ -12,13 +12,11 @@ test(`create_zip writes matching local and central headers with CRC-32, sizes, U
   }
   vi.useFakeTimers({ toFake: [`Date`] })
   vi.setSystemTime(new Date(2026, 11, 14, 13, 45, 58))
-  const zip = new Uint8Array(await (await create_zip(files)).arrayBuffer())
+  const zip = await zip_bytes(files)
   vi.useRealTimers()
   const view = new DataView(zip.buffer)
-  const [u16, u32] = [
-    (at: number) => view.getUint16(at, true),
-    (at: number) => view.getUint32(at, true),
-  ]
+  const u16 = (at: number) => view.getUint16(at, true)
+  const u32 = (at: number) => view.getUint32(at, true)
   const end = zip.length - 22
   expect([u32(end), u16(end + 8), u16(end + 10)]).toEqual([0x06054b50, 3, 3])
   let central = u32(end + 16)
@@ -31,15 +29,8 @@ test(`create_zip writes matching local and central headers with CRC-32, sizes, U
     )
     const [flags, method, time, date] = [6, 8, 10, 12].map((field) => u16(local + field))
     expect([flags, method]).toEqual([0x800, 8])
-    const dos_time = [
-      date >> 9,
-      (date >> 5) & 15,
-      date & 31,
-      time >> 11,
-      (time >> 5) & 63,
-      time & 31,
-    ]
-    expect(dos_time).toEqual([2026 - 1980, 12, 14, 13, 45, 58 / 2])
+    expect([date >> 9, (date >> 5) & 15, date & 31]).toEqual([2026 - 1980, 12, 14])
+    expect([time >> 11, (time >> 5) & 63, time & 31]).toEqual([13, 45, 58 / 2])
     expect([u32(local + 14), u32(local + 22)]).toEqual([crc32(data), data.length])
     const name_end = local + 30 + u16(local + 26)
     expect(new TextDecoder().decode(zip.subarray(local + 30, name_end))).toBe(name)

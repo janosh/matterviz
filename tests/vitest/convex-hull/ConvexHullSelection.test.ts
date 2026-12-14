@@ -1008,8 +1008,7 @@ describe(`convex hull replacement state`, () => {
     expect(calls.filter(([, , lines]) => lines !== undefined)).toHaveLength(1)
     const hover_call = calls.findIndex(([, focus]) => focus !== null)
     expect(hover_call).toBeGreaterThan(-1)
-    const hover_segments = build.mock.results[hover_call].value.segments
-    expect(hover_segments.length).toBeGreaterThan(0)
+    expect(build.mock.results[hover_call].value.segments.length).toBeGreaterThan(0)
   })
 
   // the energy color bar keys points no longer drawn in energy colors once all carry their own
@@ -1181,8 +1180,7 @@ describe(`category rendering (ConvexHull)`, () => {
     )
     expect([...plot.querySelectorAll(`path.marker`)].map(marker_fill)).toContain(color)
     const overlay_lines = [...plot.querySelectorAll(`.hull-overlay line`)]
-    expect(predicted_lines).toHaveLength(2)
-    expect(overlay_lines).toHaveLength(predicted_lines.length)
+    expect([predicted_lines.length, overlay_lines.length]).toEqual([2, 2])
     for (const line of overlay_lines) expect(line.getAttribute(`stroke-dasharray`)).toBe(`6 4`)
     // every overlay endpoint lies within the plot's y span (the x = 0 guide runs across it)
     const guide = plot.querySelector(`line[stroke-dasharray]`)

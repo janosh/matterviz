@@ -362,17 +362,8 @@ describe(`StructureInfoPane`, () => {
 
   // a parsed frame's derived pressure showed its float noise (-4.806530916000001)
   test(`shows scalar structure properties with numbers rounded, skipping arrays`, () => {
-    const stress = [
-      [1, 0, 0],
-      [0, 1, 0],
-      [0, 0, 1],
-    ]
-    const properties = {
-      energy: -6.5,
-      pressure: -4.806530916000001,
-      config_type: `bulk`,
-      stress,
-    }
+    // oxfmt-ignore
+    const properties = { energy: -6.5, pressure: -4.806530916000001, config_type: `bulk`, stress: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }
     mount_info_pane({
       structure: { ...get_dummy_structure(`H`, 1, true), properties },
       pane_open: true,

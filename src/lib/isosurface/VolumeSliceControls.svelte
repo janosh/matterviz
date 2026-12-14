@@ -77,8 +77,7 @@
   const update_color_scale = (updates: ColorScaleConfig): void =>
     update_settings({ color_scale: { ...color_scale_config, ...updates } })
 
-  // A typed bound pins that end and an emptied one returns it to auto (fit to the slice), see
-  // set_range_end
+  // A typed bound pins that end, an emptied one returns it to auto (fit to the slice)
   function update_color_bound(bound_idx: 0 | 1, input: HTMLInputElement): void {
     const end = range_input_end(input)
     if (end === undefined) return

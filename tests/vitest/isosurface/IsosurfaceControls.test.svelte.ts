@@ -65,6 +65,16 @@ const change_value = (
   flushSync()
 }
 
+// a partial entry (`-` on the way to `-3`) reads as `` but is flagged by badInput
+const enter_partial = (
+  input: HTMLInputElement,
+  enter: (input: HTMLInputElement, value: string) => void,
+) => {
+  Object.defineProperty(input, `validity`, { value: { badInput: true }, configurable: true })
+  enter(input, ``)
+  Reflect.deleteProperty(input, `validity`)
+}
+
 const mount_controls = (
   props?: Partial<{
     settings: IsosurfaceSettings
@@ -233,38 +243,7 @@ describe(`IsosurfaceControls`, () => {
     expect(props.settings).toEqual(create_volume_slice_settings())
   })
 
-  test(`cross-section bound edits pin one end, keep the other and skip partial entries`, () => {
-    const props = $state({
-      volumes: two_volumes(),
-      settings: create_volume_slice_settings({ color_scale: { value_range: [-1, 1] } }),
-    })
-    mount(VolumeSliceControls, { target: document.body, props: bind_props({}, props) })
-    flushSync()
-    const [min_input, max_input] = [`minimum`, `maximum`].map((bound) =>
-      doc_query<HTMLInputElement>(`input[aria-label="Slice color ${bound}"]`),
-    )
-    const value_range = () =>
-      to_color_scale_config(props.settings.color_scale ?? `interpolateRdBu`).value_range
-    set_input(max_input, `5`)
-    expect(value_range()).toEqual([-1, 5])
-    // a partial entry (`-` on the way to `-3`) reads as `` with badInput: the range stays
-    Object.defineProperty(min_input, `validity`, {
-      value: { badInput: true },
-      configurable: true,
-    })
-    set_input(min_input, ``)
-    expect(value_range()).toEqual([-1, 5])
-    Reflect.deleteProperty(min_input, `validity`)
-    // an emptied end returns to auto alone (not re-seeded from the data range); both drop it
-    set_input(min_input, ``)
-    expect(value_range()).toEqual([null, 5])
-    set_input(max_input, ``)
-    expect(value_range()).toBeUndefined()
-    set_input(min_input, `2`)
-    expect(value_range()).toEqual([2, null])
-  })
-
-  test(`cross-section range edits keep the RdBu default of a scheme-less color_scale`, () => {
+  test(`cross-section Auto keeps the RdBu default; bound edits pin one end, skip partial entries`, () => {
     const props = $state({
       volumes: two_volumes(),
       settings: create_volume_slice_settings({ color_scale: { value_range: [-1, 1] } }),
@@ -273,13 +252,32 @@ describe(`IsosurfaceControls`, () => {
     flushSync()
     const colormap = doc_query<HTMLSelectElement>(`select[aria-label="Slice colormap"]`)
     expect(colormap.value).toBe(`interpolateRdBu`)
-    const auto_button = Array.from(document.querySelectorAll(`button`)).find(
-      (button) => button.textContent?.trim() === `Auto`,
+    const [min_input, max_input] = [`minimum`, `maximum`].map((bound) =>
+      doc_query<HTMLInputElement>(`input[aria-label="Slice color ${bound}"]`),
     )
-    auto_button?.click()
+    // Auto on a scheme-less color_scale keeps the RdBu default
+    Array.from(document.querySelectorAll(`button`))
+      .find((button) => button.textContent?.trim() === `Auto`)
+      ?.click()
     flushSync()
-    const { color_scale } = props.settings
-    expect(color_scale).toEqual({ scheme: `interpolateRdBu`, value_range: undefined })
+    expect(props.settings.color_scale).toEqual({
+      scheme: `interpolateRdBu`,
+      value_range: undefined,
+    })
+    const value_range = () =>
+      to_color_scale_config(props.settings.color_scale ?? `interpolateRdBu`).value_range
+    set_input(min_input, `-1`)
+    set_input(max_input, `5`)
+    expect(value_range()).toEqual([-1, 5])
+    enter_partial(min_input, set_input)
+    expect(value_range()).toEqual([-1, 5])
+    // an emptied end returns to auto alone (not re-seeded from the data range); both drop it
+    set_input(min_input, ``)
+    expect(value_range()).toEqual([null, 5])
+    set_input(max_input, ``)
+    expect(value_range()).toBeUndefined()
+    set_input(min_input, `2`)
+    expect(value_range()).toEqual([2, null])
   })
 })
 
@@ -494,25 +492,14 @@ describe(`IsosurfaceControls multi-volume`, () => {
     expect(Number(range_inputs[0].value)).toBe(-1)
     expect(Number(range_inputs[1].value)).toBe(1)
 
-    // a partial entry (`-` on the way to `-3`) reads as `` with badInput: the range stays
-    Object.defineProperty(range_inputs[0], `validity`, {
-      value: { badInput: true },
-      configurable: true,
-    })
-    change_value(range_inputs[0], ``)
-    expect(props.settings.layers[0].color_scale).toEqual({
-      scheme: `interpolateRdBu`,
-      value_range: [-1, 1],
-    })
-    Reflect.deleteProperty(range_inputs[0], `validity`)
+    const layer_scale = () => props.settings.layers[0].color_scale
+    enter_partial(range_inputs[0], change_value)
+    expect(layer_scale()).toEqual({ scheme: `interpolateRdBu`, value_range: [-1, 1] })
     // an emptied bound returns to auto alone; both auto drop the range
     change_value(range_inputs[0], ``)
-    expect(props.settings.layers[0].color_scale).toEqual({
-      scheme: `interpolateRdBu`,
-      value_range: [null, 1],
-    })
+    expect(layer_scale()).toEqual({ scheme: `interpolateRdBu`, value_range: [null, 1] })
     change_value(doc_query<HTMLInputElement>(`input[aria-label="Color range maximum"]`), ``)
-    expect(props.settings.layers[0].color_scale).toEqual({ scheme: `interpolateRdBu` })
+    expect(layer_scale()).toEqual({ scheme: `interpolateRdBu` })
     expect(
       [
         ...document.querySelectorAll<HTMLInputElement>(`input[aria-label^="Color range "]`),

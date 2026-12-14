@@ -39,12 +39,10 @@ await check_blob_workers(`MatterViz`)
 host.pane_position = `fixed`
 
 // === Data preprocessors ===
-// Trait parsers and importers, each imported on the first render of a widget with a prop calling
-// them (its DrivenProp.load), so e.g. a histogram doesn't load the structure parsers a trajectory
-// needs. A prop's compute is synchronous: it reads the module render_widget loaded alongside the
-// component
-type Preprocessor<T> = (() => T) & { load: () => Promise<unknown> }
-const preprocessor = <T>(load: () => Promise<T>): Preprocessor<T> => {
+// Trait parsers and importers, imported on the first render of a widget with a prop calling them
+// (its DrivenProp.load), so e.g. a histogram skips the trajectory parsers. A prop's compute stays
+// synchronous: it reads the module render_widget loaded alongside the component
+const preprocessor = <T>(load: () => Promise<T>) => {
   let loaded: T | undefined
   const get = (): T => {
     if (!loaded) throw new Error(`MatterViz preprocessor read before its widget loaded it`)
@@ -229,52 +227,48 @@ const spectral_record = <T>(
     }),
   )
 }
-const band_structs_prop: DrivenProp = {
-  ...derived_prop(
-    `band_structs`,
-    [`band_structs`],
-    (model) =>
-      spectral_record(
-        get_prop(model, `band_structs`),
-        spectral_io().normalize_band_structure,
-        `band structure`,
-      ),
-    { band_structs: { type: [`object`] } },
-  ),
-  load: spectral_io.load,
-}
+const band_structs_prop = derived_prop(
+  `band_structs`,
+  [`band_structs`],
+  (model) =>
+    spectral_record(
+      get_prop(model, `band_structs`),
+      spectral_io().normalize_band_structure,
+      `band structure`,
+    ),
+  { band_structs: { type: [`object`] } },
+  spectral_io.load,
+)
 // `project` splits site-projected phonon DOS into element or site curves, drawn with their
 // Total unless stacked (stacked curves already sum to it)
-const doses_prop: DrivenProp = {
-  ...derived_prop(
-    `doses`,
-    [`doses`, `project`, `stack`],
-    (model) => {
-      const raw = get_prop(model, `doses`)
-      const { extract_phonon_pdos, normalize_dos } = spectral_io()
-      const totals = spectral_record(raw, normalize_dos, `DOS`)
-      const project = get_prop(model, `project`)
-      if (!totals || (project !== `element` && project !== `site`)) return totals
-      // an unlabeled DOS is the trait itself, see spectral_record
-      const docs = normalize_dos(raw) ? { '': raw } : (raw as Record<string, unknown>)
-      const stack = get_prop(model, `stack`)
-      return Object.fromEntries(
-        Object.entries(totals).flatMap(([label, total]) => {
-          const projected = extract_phonon_pdos(docs[label], project)
-          if (!projected) throw new Error(`DOS "${label}" has no site projections to project`)
-          const curves = { ...projected, ...(!stack && { Total: total }) }
-          const prefix = label && `${label} - `
-          return Object.entries(curves).map(([key, dos]) => [prefix + key, dos])
-        }),
-      )
-    },
-    {
-      doses: { type: [`object`] },
-      project: { type: [`string`, `null`], enum: [`element`, `site`] },
-    },
-  ),
-  load: spectral_io.load,
-}
+const doses_prop = derived_prop(
+  `doses`,
+  [`doses`, `project`, `stack`],
+  (model) => {
+    const raw = get_prop(model, `doses`)
+    const { extract_phonon_pdos, normalize_dos } = spectral_io()
+    const totals = spectral_record(raw, normalize_dos, `DOS`)
+    const project = get_prop(model, `project`)
+    if (!totals || (project !== `element` && project !== `site`)) return totals
+    // an unlabeled DOS is the trait itself, see spectral_record
+    const docs = normalize_dos(raw) ? { '': raw } : (raw as Record<string, unknown>)
+    const stack = get_prop(model, `stack`)
+    return Object.fromEntries(
+      Object.entries(totals).flatMap(([label, total]) => {
+        const projected = extract_phonon_pdos(docs[label], project)
+        if (!projected) throw new Error(`DOS "${label}" has no site projections to project`)
+        const curves = { ...projected, ...(!stack && { Total: total }) }
+        const prefix = label && `${label} - `
+        return Object.entries(curves).map(([key, dos]) => [prefix + key, dos])
+      }),
+    )
+  },
+  {
+    doses: { type: [`object`] },
+    project: { type: [`string`, `null`], enum: [`element`, `site`] },
+  },
+  spectral_io.load,
+)
 
 // Parse of a widget's latest trait value, so the props reading it parse each value once
 const last_parse = <T>(key: string, parse: (raw: unknown) => T) => {
@@ -512,23 +506,20 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       ),
       // Nested JSON grids or binary envelopes (readme), one or a list; the renderer stores
       // flat typed arrays
-      {
-        ...derived_prop(
-          `volumetric_data`,
-          [`volumetric_data`],
-          (model) => {
-            const raw = get_prop(model, `volumetric_data`)
-            if (raw == null) return undefined
-            return (Array.isArray(raw) ? raw : [raw]).map((volume) =>
-              is_binary_envelope(volume)
-                ? volume_io().volume_from_binary(volume)
-                : volume_io().volume_from_json(volume),
-            )
-          },
-          { volumetric_data: { type: [`object`, `array`] } },
-        ),
-        load: volume_io.load,
-      },
+      derived_prop(
+        `volumetric_data`,
+        [`volumetric_data`],
+        (model) => {
+          const raw = get_prop(model, `volumetric_data`)
+          if (raw == null) return undefined
+          const { volume_from_binary, volume_from_json } = volume_io()
+          return (Array.isArray(raw) ? raw : [raw]).map((volume) =>
+            is_binary_envelope(volume) ? volume_from_binary(volume) : volume_from_json(volume),
+          )
+        },
+        { volumetric_data: { type: [`object`, `array`] } },
+        volume_io.load,
+      ),
       derived_prop(`structure_series_key`, [`structure`], species_sequence),
       // Element symbols as the Set the component takes. Sets compare equal as JSON, so every
       // trait event is stored. Drive-only: legend toggles replace the set in the browser
@@ -574,21 +565,19 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       // The JSON trait (pymatgen Trajectory, { frames }, array of structures) or a binary
       // envelope (readme) becomes an in-memory run; data_url is fetched and parsed by the file
       // viewer. A malformed trait throws like a malformed spectral one, failing the mount
-      {
-        ...derived_prop(
-          `trajectory`,
-          [`trajectory`],
-          (model) => {
-            const value = get_prop(model, `trajectory`)
-            if (value == null) return undefined
-            const { trajectory_from_binary, trajectory_from_json } = trajectory_io()
-            if (is_binary_envelope(value)) return trajectory_from_binary(value)
-            return trajectory_from_json(value, { format: `json` })
-          },
-          { trajectory: { type: [`object`, `array`] } },
-        ),
-        load: trajectory_io.load,
-      },
+      derived_prop(
+        `trajectory`,
+        [`trajectory`],
+        (model) => {
+          const value = get_prop(model, `trajectory`)
+          if (value == null) return undefined
+          const { trajectory_from_binary, trajectory_from_json } = trajectory_io()
+          if (is_binary_envelope(value)) return trajectory_from_binary(value)
+          return trajectory_from_json(value, { format: `json` })
+        },
+        { trajectory: { type: [`object`, `array`] } },
+        trajectory_io.load,
+      ),
       derived_prop(`source`, [`data_url`], (model) => get_prop(model, `data_url`), {
         data_url: [`source`],
       }),

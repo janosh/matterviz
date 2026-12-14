@@ -1,10 +1,8 @@
 // The widget styles: constructed sheets adopted into the root each widget renders in, the
 // document (Jupyter, VS Code, exported HTML) or its own shadow root (marimo). One parse however
-// many widgets and roots, styles in place before mount and the same cascade in every host, which
-// <style>/<link> injection and anywidget's _css don't give (readme).
-// Each component's CSS registers here as its module evaluates (vite.config.ts' register_css), so
-// before the widget it styles mounts: all of it as the single file loads, in the split build each
-// chunk's as that loads
+// many widgets and roots, styles in place before mount and the same cascade in every host (readme).
+// Each component's CSS registers here as its module (in the split build, its chunk) evaluates,
+// before the widget it styles mounts (vite.config.ts' register_css)
 
 // app.css scoped to WIDGET_CLASS, inlined by vite.config.ts
 declare const SCOPED_APP_CSS: string

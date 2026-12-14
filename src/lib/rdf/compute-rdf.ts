@@ -105,9 +105,7 @@ function normalize_histogram(
 
 // g(r) of one structure: the full RDF, or the partial g_ab(r) with center_species a and
 // neighbor_species b (either may be omitted to leave that end unfiltered). With both ends
-// alike (full g(r), or a-a) one weight array serves both, so the sweep bins contacts itself
-// (PairHistogram, bit-identical and 1.2-1.8x faster on 1k-14k-site rocksalt); other filters
-// take the per-contact visitor.
+// alike (full g(r), or a-a) the sweep bins contacts itself (PairHistogram, 1.2-1.8x faster).
 export function compute_rdf(structure: AnyStructure, options: RdfOptions = {}): RdfPattern {
   const { center_species, neighbor_species } = options
   const prepared = prepare_rdf(structure, options)

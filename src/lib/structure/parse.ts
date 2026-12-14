@@ -360,17 +360,14 @@ export const parse_xyz = (content: string): AnyStructure => {
   return normalize_fractional_coords({ ...structure, properties: frame_properties(metadata) })
 }
 
-// Keys of trajectory frame metadata a single structure leaves out: those the structure model
-// reads (an extXYZ `bonds=3` is no bond list) and the series the trajectory readers derive
-// from the cell and atoms
+// Frame metadata (extXYZ comment keys, ASE JSON results and key_value_pairs) as structure
+// properties, so both formats give one set for the same atoms: minus keys the structure model
+// reads (an extXYZ `bonds=3` is no bond list) and series the trajectory readers derive
 // oxfmt-ignore
 const FRAME_ONLY_KEYS = new Set([
   `bonds`, `cif_symmetry`, `optimade_correlated_assemblies`,
   `volume`, `force_max`, `force_norm`, `stress_max`, `stress_frobenius`,
 ])
-// A frame's metadata (extXYZ comment keys, an ASE JSON row's results and key_value_pairs) as
-// structure properties, so both formats give one set for the same atoms: what the file
-// states plus the stress's pressure (GPa, compressive positive) unless it states one
 const frame_properties = (metadata: Record<string, unknown> = {}): Record<string, unknown> =>
   Object.fromEntries(Object.entries(metadata).filter(([key]) => !FRAME_ONLY_KEYS.has(key)))
 

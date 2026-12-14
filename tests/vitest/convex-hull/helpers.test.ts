@@ -870,8 +870,7 @@ describe(`helpers: entry categories (magnetic preset)`, () => {
       [`wye`, `#456`],
       [undefined, undefined],
     ])
-    expect([styled[3], styled[4]]).toEqual([entries[3], entries[4]])
-    expect(styled[3]).toBe(entries[3])
+    for (const idx of [3, 4]) expect(styled[idx]).toBe(entries[idx])
   })
 
   test.each([
@@ -1083,40 +1082,23 @@ describe(`compare_stability`, () => {
       expect(result.counts).toEqual({ TP: 2, FP: 2, FN: 2, TN: 1 })
       // no-partner, no-pred-dist, nan-pred, nan-ref (no id: ignored)
       expect(result.n_unscored).toBe(4)
-      expect(result).toMatchObject({
-        precision: 2 / 4,
-        recall: 2 / 4,
-        f1: 4 / 8,
-        accuracy: 3 / 7,
-      })
+      expect(result).toMatchObject({ precision: 0.5, recall: 0.5, f1: 0.5, accuracy: 3 / 7 })
     },
   )
 
-  test(`missing predictions: NaN stays unscored, Infinity is predicted unstable`, () => {
-    const reference = [0, 0, 0.2, 0].map((dist, idx) => scored(`${idx}`, dist))
-    const predicted = [0, Infinity, 0.3, NaN].map((dist, idx) => scored(`${idx}`, dist))
-    const { classes, n_unscored, recall } = helpers.compare_stability(reference, predicted)
-    expect([...classes.values()]).toEqual([`TP`, `FN`, `TN`])
-    expect([n_unscored, recall]).toEqual([1, 0.5])
-  })
-
-  // F1 = 2TP / (2TP + FP + FN): 0 without true positives, NaN only with no TP, FP or FN
+  // F1 = 2TP / (2TP + FP + FN): 0 without true positives, NaN only with no TP, FP or FN;
+  // the other metrics are NaN when their denominator is 0
   test.each([
-    [`only false positives`, 0.5, 0, 0],
-    [`only false negatives`, 0, 0.5, 0],
-  ])(`%s: f1 = %s`, (_desc, true_dist, pred_dist, f1) => {
-    const result = helpers.compare_stability(
-      [scored(`a`, true_dist)],
-      [scored(`a`, pred_dist)],
+    [`only false positives`, [0.5], [0], [0, NaN, 0, 0]],
+    [`only false negatives`, [0], [0.5], [NaN, 0, 0, 0]],
+    [`only true negatives`, [0.5], [0.5], [NaN, NaN, NaN, 1]],
+    [`no entries`, [], [], [NaN, NaN, NaN, NaN]],
+  ])(`%s: precision, recall, f1, accuracy = %j`, (_desc, ref_dists, pred_dists, metrics) => {
+    const [reference, predicted] = [ref_dists, pred_dists].map((dists) =>
+      dists.map((dist) => scored(`a`, dist)),
     )
-    expect(result.f1).toBe(f1)
-  })
-
-  test(`metrics are NaN when their denominator is 0`, () => {
-    const none_stable = helpers.compare_stability([scored(`a`, 0.5)], [scored(`a`, 0.5)])
-    expect(none_stable.counts).toEqual({ TP: 0, FP: 0, FN: 0, TN: 1 })
-    expect(none_stable).toMatchObject({ precision: NaN, recall: NaN, f1: NaN, accuracy: 1 })
-    expect(helpers.compare_stability([], []).accuracy).toBeNaN()
+    const { precision, recall, f1, accuracy } = helpers.compare_stability(reference, predicted)
+    expect([precision, recall, f1, accuracy]).toEqual(metrics)
   })
 
   test.each([

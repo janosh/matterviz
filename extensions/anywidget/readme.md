@@ -15,7 +15,7 @@ The widgets are the components listed in `src/elements/components.ts`, the regis
 
 ## Styles
 
-The bundle adopts MatterViz's base styles (`app.css`) into the notebook page, or into the shadow root a host renders the widget in, as one stylesheet after the component CSS: one sheet per component, which registers as its module evaluates (in `build/split/`, as its chunk loads) and which every root a widget renders in adopts once, in load order. They are scoped (`@scope`) to the widget elements by the same build step as the custom elements' (`src/elements/scoped-css.ts`), so the page's own inputs, buttons and tables keep their styles. Outside that scope the sheet only defines the theme tokens (`--text-color`, `--surface-bg`, ...) on `:root` at zero specificity, where any page rule setting them wins.
+The bundle adopts MatterViz's base styles (`app.css`) into the notebook page, or into the shadow root a host renders the widget in, as one stylesheet after the components' sheets (one per component, adopted once per root in load order as its module or split chunk evaluates). They are scoped (`@scope`) to the widget elements by the same build step as the custom elements' (`src/elements/scoped-css.ts`), so the page's own inputs, buttons and tables keep their styles. Outside that scope the sheet only defines the theme tokens (`--text-color`, `--surface-bg`, ...) on `:root` at zero specificity, where any page rule setting them wins.
 
 ## Binary array transfer
 

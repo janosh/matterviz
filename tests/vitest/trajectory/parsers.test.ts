@@ -6,6 +6,7 @@ import { trajectory_frame_to_extxyz_str } from '#lib/trajectory/file-export.ts'
 // One fixture table pins every checked-in sample file; the rest are synthetic edge cases.
 // open.test.ts covers the loading policy (materialise vs index) and run lifecycle.
 import type { ElementSymbol } from '#lib'
+import { create_frac_to_cart } from '#lib/math.ts'
 import { structure_to_json_str, structure_to_xyz_str } from '#lib/structure/export.ts'
 import { get_element_counts } from '#lib/structure/density.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
@@ -1672,16 +1673,11 @@ describe(`XYZ`, () => {
     const charges = frame.structure.sites.map(({ properties }) => properties?.charge)
     expect(charges).toEqual([0.5, -0.5])
     const flat = (lattice_field.match(/\d+/gu) ?? []).map(Number)
-    const matrix = [flat.slice(0, 3), flat.slice(3, 6), flat.slice(6, 9)]
-    expect(lattice_of(frame).matrix).toEqual(matrix)
+    const { matrix } = lattice_of(frame)
+    expect(matrix).toEqual([flat.slice(0, 3), flat.slice(3, 6), flat.slice(6, 9)])
     // fractional coordinates map back onto [1, 1, 1], not the origin
-    const { abc } = frame.structure.sites[1]
-    for (const col of [0, 1, 2]) {
-      expect(abc.reduce((sum, frac, row) => sum + frac * matrix[row][col], 0)).toBeCloseTo(
-        1,
-        12,
-      )
-    }
+    const xyz = create_frac_to_cart(matrix)(frame.structure.sites[1].abc)
+    for (const coord of xyz) expect(coord).toBeCloseTo(1, 12)
   })
 
   // i-PI writes its cell into the comment and its lengths in Bohr unless tagged otherwise:
@@ -2809,7 +2805,11 @@ describe(`JSON`, () => {
       ...(step !== undefined && { key_value_pairs: { step, temperature: 300 } }),
     })
     const db = { 1: row(-1, 10), 2: row(-2, `final`), ids: [1, 2], nextid: 3 }
-    for (const run of [await open(JSON.stringify(db), `cu.json`), trajectory_from_json(db)]) {
+    const runs_of = async (value: object) => [
+      await open(JSON.stringify(value), `cu.json`),
+      trajectory_from_json(value),
+    ]
+    for (const run of await runs_of(db)) {
       expect(run.provenance.format).toBe(`ase-json`)
       const frames = await frames_of(run)
       expect(frames.map(({ step, metadata }) => [step, metadata?.energy])).toEqual([
@@ -2823,15 +2823,10 @@ describe(`JSON`, () => {
       expect(lattice_of(frames[1]).volume).toBeCloseTo(64, 12)
     }
     // a one-row database is a one-frame run
-    const single = { 1: row(-3), ids: [1], nextid: 2 }
-    for (const run of [
-      await open(JSON.stringify(single), `cu.json`),
-      trajectory_from_json(single),
-    ]) {
+    for (const run of await runs_of({ 1: row(-3), ids: [1], nextid: 2 })) {
       expect(run.provenance.format).toBe(`ase-json`)
-      expect(
-        (await frames_of(run)).map(({ step, metadata }) => [step, metadata?.energy]),
-      ).toEqual([[0, -3]])
+      const frames = await frames_of(run)
+      expect(frames.map(({ step, metadata }) => [step, metadata?.energy])).toEqual([[0, -3]])
     }
   })
 

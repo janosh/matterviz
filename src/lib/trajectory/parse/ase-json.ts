@@ -10,6 +10,7 @@ import { ase_cell, ase_pbc, decode_ndarray } from './ase.ts'
 import { ase_stress_metadata, type WarnFn } from './shared.ts'
 
 type AseJsonDb = Record<string, unknown> & { ids: unknown[]; nextid: number }
+const RESULT_KEYS = [`energy`, `free_energy`, `magmom`, `dipole`]
 
 // At least one row, and every id must key a row object, so an unrelated `{ ids, nextid }`
 // payload (a paginated API response) is not taken for one.
@@ -67,25 +68,14 @@ export function ase_json_frame(
     xyz: positions[site_idx],
     properties: forces ? { force: forces[site_idx] } : {},
   }))
-  const lattice = matrix && { matrix, pbc }
-  const structure: StructureLike = { sites, ...(lattice && { lattice }) }
-  const [energy, free_energy, magmom, dipole, stress] = [
-    row.energy,
-    row.free_energy,
-    row.magmom,
-    row.dipole,
-    row.stress,
-  ].map(decode_ndarray)
-  const key_value_pairs = is_plain_object(row.key_value_pairs) ? row.key_value_pairs : {}
+  const structure: StructureLike = { sites, ...(matrix && { lattice: { matrix, pbc } }) }
+  const stated = {
+    ...Object.fromEntries(RESULT_KEYS.map((key) => [key, decode_ndarray(row[key])])),
+    ...ase_stress_metadata(decode_ndarray(row.stress)),
+    ...(is_plain_object(row.key_value_pairs) && row.key_value_pairs),
+  }
   const metadata = Object.fromEntries(
-    Object.entries({
-      energy,
-      free_energy,
-      magmom,
-      dipole,
-      ...ase_stress_metadata(stress),
-      ...key_value_pairs,
-    }).filter(([, value]) => value !== undefined),
+    Object.entries(stated).filter(([, value]) => value !== undefined),
   )
   return { structure, metadata }
 }

@@ -378,25 +378,16 @@ describe(`parse_xrdml_file`, () => {
   )
 })
 
+const zip = async (files: Record<string, string>) => {
+  const encoded = Object.entries(files).map(([name, text]) => [name, Buffer.from(text)])
+  return (await create_zip(Object.fromEntries(encoded))).arrayBuffer()
+}
 // smallest BRML: an <Intensities> list on a <Start>/<Step> grid
-const brml_grid = await (
-  await create_zip({
-    'RawData0.xml': new TextEncoder().encode(
-      `<RawData><Start>10</Start><Step>10</Step><Intensities>100 200</Intensities></RawData>`,
-    ),
-  })
-).arrayBuffer()
+const brml_grid = await zip({
+  'RawData0.xml': `<RawData><Start>10</Start><Step>10</Step><Intensities>100 200</Intensities></RawData>`,
+})
 
 describe(`parse_brml_file`, () => {
-  const zip = async (files: Record<string, string>) =>
-    (
-      await create_zip(
-        Object.fromEntries(
-          Object.entries(files).map(([name, text]) => [name, new TextEncoder().encode(text)]),
-        ),
-      )
-    ).arrayBuffer()
-
   // <DataViews> as Bruker writes it: `views` are [xsi:type, Start, Length, inner XML]
   const data_views = (views: [string, number, number, string][]) =>
     `<DataViews>${views

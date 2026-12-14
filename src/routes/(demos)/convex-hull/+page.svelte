@@ -169,7 +169,7 @@
 
   // === Stability comparison demo (DFT vs synthetic ML) ===
   // Synthetic "ML" energies: DFT plus seeded Gaussian noise of σ eV/atom. Both hulls take
-  // the on-the-fly energy route so only the energies differ (see compare_stability).
+  // the on-the-fly energy route, recomputing E_form and hull distances from the energies.
   let ml_sigma = $state(0.05)
   let stability_threshold = $state(0)
   const on_the_fly = { energy_source_mode: `on-the-fly` } as const
@@ -178,9 +178,6 @@
     const gauss = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng())
     return na_fe_o_entries.map((entry) => ({
       ...entry,
-      e_form_per_atom: undefined,
-      e_above_hull: undefined,
-      is_stable: undefined,
       energy:
         (entry.energy ?? NaN) +
         gauss() * ml_sigma * count_atoms_in_composition(entry.composition),

@@ -94,12 +94,10 @@ const emit_widget_model_keys: Rolldown.Plugin = {
   },
 }
 
-// Each Svelte component's CSS import becomes a module that registers the CSS with
-// widget-css.ts (`import css from '<id>?inline'; widget_css.register(css)`), so the CSS lives in
-// the JS of both outputs: no stylesheet for hosts to load, no reliance on how a host applies
-// anywidget's _css, each split chunk carrying its own components' CSS, and one cascade (component
-// sheets in import order, the app sheet last). The wrapper's id is hex: vite:css and
-// vite-plugin-svelte would claim one containing .css or .svelte
+// Each Svelte component's CSS import becomes a module registering that CSS with widget-css.ts
+// (`import css from '<id>?inline'; widget_css.register(css)`): both outputs carry their CSS in the
+// JS (no stylesheet for hosts to load), each split chunk its own components'. The wrapper's id is
+// hex: vite:css and vite-plugin-svelte claim ids containing .css or .svelte
 const css_module_prefix = `\0matterviz-css:`
 const widget_css_module = resolve(import.meta.dirname, `widget-css.ts`)
 export const register_css: Plugin = {

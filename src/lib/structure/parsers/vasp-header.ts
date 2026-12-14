@@ -270,13 +270,9 @@ export function parse_vasp_header(
 
     if (!elements) {
       // VASP 4 inputs often label coordinate lines after the coordinates (`0 0 0 Fe`, or past
-      // the selective-dynamics flags), which pymatgen reads as species. Each block's species is
-      // its first line's label, minus a POTCAR suffix (`Fe_pv`). This header models one species
-      // per block, so a block whose last line names another species falls back (comment line,
-      // else placeholders) with a warning. Not composition's parse_species_key: it maps integers
-      // to elements (`26` -> Fe), and a 4th coordinate token of 26 is no species. Trailing
-      // tokens that are all T/F are selective-dynamics flags (even without their header line),
-      // not fluorine.
+      // the selective-dynamics flags), which pymatgen reads as species: each block's species is
+      // its first line's label minus a POTCAR suffix (`Fe_pv`). Not parse_species_key, which
+      // reads `26` as Fe. All-T/F trailing tokens are selective-dynamics flags, not fluorine.
       const label_idx = has_selective_dynamics ? 6 : 3
       const line_label = (offset: number) => {
         const tokens = split_tokens(cursor.peek(offset) ?? ``)
@@ -284,16 +280,16 @@ export function parse_vasp_header(
         const symbol = tokens[label_idx] && strip_potcar_suffix(tokens[label_idx])
         return symbol && is_elem_symbol(symbol) ? symbol : undefined
       }
-      // every block labelled on its first line, and its last line naming no other species
+      // one species per block: a zero count, an unlabelled first line or a last line naming
+      // another species falls back (comment line, else placeholders) with a warning
       const labels: ElementSymbol[] = []
-      if (!counts.includes(0)) {
-        let start = 0
-        for (const count of counts) {
-          const [first, last] = [line_label(start), line_label(start + count - 1)]
-          if (!first || (last && last !== first)) break
-          labels.push(first)
-          start += count
-        }
+      let start = 0
+      for (const count of counts) {
+        if (!count) break
+        const [first, last] = [line_label(start), line_label(start + count - 1)]
+        if (!first || (last && last !== first)) break
+        labels.push(first)
+        start += count
       }
       if (labels.length === counts.length) elements = labels
       else {

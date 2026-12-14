@@ -896,23 +896,15 @@ export const resolve_value_range = (
     is_log && end != null && end <= 0 ? null : end,
   )
   if (lower != null && upper != null) return [lower, upper]
-  let auto = typeof auto_range === `function` ? auto_range() : auto_range
-  const descending = auto[0] > auto[1]
-  // A log range extended past its set end spans the auto range's ratio, which a non-positive
-  // auto end would blow up to max / LOG_EPS: span 1.1x instead
-  const [naive_start, naive_end] = [lower ?? auto[0], upper ?? auto[1]]
-  const extends_past = descending ? naive_start <= naive_end : naive_start >= naive_end
-  const auto_max = Math.max(...auto)
-  if (is_log && extends_past && Math.min(...auto) <= 0 && auto_max > 0) {
-    auto = descending ? [auto_max, auto_max / 1.1] : [auto_max / 1.1, auto_max]
-  }
+  const auto = typeof auto_range === `function` ? auto_range() : auto_range
   // resolve_axis_range expects an ascending auto range: resolve a descending one mirrored
-  const [start, end] = descending
-    ? resolve_axis_range(
-        { range: [upper, lower], scale_type: type },
-        auto.toReversed(),
-      ).toReversed()
-    : resolve_axis_range({ range: [lower, upper], scale_type: type }, auto)
+  const [start, end] =
+    auto[0] > auto[1]
+      ? resolve_axis_range(
+          { range: [upper, lower], scale_type: type },
+          auto.toReversed(),
+        ).toReversed()
+      : resolve_axis_range({ range: [lower, upper], scale_type: type }, auto)
   if (!symmetric) return [start, end]
   const center = midpoint ?? 0
   const radius = Math.max(Math.abs(start - center), Math.abs(end - center))
@@ -943,14 +935,11 @@ export const range_input_end = ({
 }: Pick<HTMLInputElement, `value` | `validity` | `valueAsNumber`>):
   | number
   | null
-  | undefined =>
-  validity.badInput
-    ? undefined
-    : value.trim() === ``
-      ? null
-      : Number.isFinite(valueAsNumber)
-        ? valueAsNumber
-        : undefined
+  | undefined => {
+  if (validity.badInput) return undefined
+  if (value.trim() === ``) return null
+  return Number.isFinite(valueAsNumber) ? valueAsNumber : undefined
+}
 
 // ColorScaleSelect binding: the shown scheme name (null for a function, as MultiSelect's
 // empty single value) and the color scale with a picked scheme swapped in, a bare name

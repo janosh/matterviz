@@ -7,7 +7,7 @@ import { DEFAULTS } from '#lib/settings.ts'
 import { host } from '#lib/host.ts'
 import { parse_file_content, type ParseResult } from '#lib/file-viewer/parse.ts'
 import { base64_to_array_buffer } from '#lib/utils.ts'
-import { create_zip } from '#lib/io/zip.ts'
+import { zip_bytes } from '../setup.ts'
 import { is_fermi_surface_data } from '#lib/fermi-surface/types.ts'
 import type { DownloadData } from 'svelte-widgets/browser'
 import { MAX_STRING_CHARS } from '#lib/io/decompress.ts'
@@ -320,7 +320,7 @@ test.each([`plain`, `zip`, `gzip/gzip`, `zip/gzip`] as const)(
     let filename = `settings.json`
     for (const layer of compression.split(`/`).toReversed()) {
       if (layer === `zip`) {
-        bytes = new Uint8Array(await (await create_zip({ [filename]: bytes })).arrayBuffer())
+        bytes = await zip_bytes({ [filename]: bytes })
         filename = `bundle.zip`
       } else if (layer === `gzip`) {
         bytes = new Uint8Array(gzip_sync(bytes))
@@ -482,18 +482,8 @@ describe(`vaspout.h5 electronic routing`, () => {
   test.each([
     [`.gz`, gzip_sync],
     [`.deflate`, deflate_sync],
-    [
-      `.zip`,
-      async (data: Uint8Array) =>
-        new Uint8Array(await (await create_zip({ [`relax.traj`]: data })).arrayBuffer()),
-    ],
-    [
-      `.traj.zip`,
-      async (data: Uint8Array) =>
-        new Uint8Array(
-          await (await create_zip({ [`relax.traj.gz`]: gzip_sync(data) })).arrayBuffer(),
-        ),
-    ],
+    [`.zip`, (data: Uint8Array) => zip_bytes({ [`relax.traj`]: data })],
+    [`.traj.zip`, (data: Uint8Array) => zip_bytes({ [`relax.traj.gz`]: gzip_sync(data) })],
   ] as const)(
     `%s-compressed .traj routes byte-identical data to the trajectory parser`,
     async (extension, compress) => {

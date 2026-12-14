@@ -179,7 +179,8 @@ export const derived_prop = (
   deps: readonly string[],
   compute: (model: AnyModel) => unknown,
   targets?: Readonly<Record<string, ModelKeyTarget>>,
-): DrivenProp => ({ prop, deps, compute, targets })
+  load?: DrivenProp['load'],
+): DrivenProp => ({ prop, deps, compute, targets, load })
 
 // Two-way prop: driven from Python AND written back on component mutation. fallback
 // seeds/reverts the value when the trait is absent/None.

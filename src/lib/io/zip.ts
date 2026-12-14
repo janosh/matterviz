@@ -49,13 +49,8 @@ export async function read_zip(blob: Blob): Promise<ZipEntry[]> {
     offset += 46 + u16(28) + u16(30) + u16(32)
     if (offset > dir.byteLength) throw new Error(`corrupt ZIP central directory`)
     const name = decoder.decode(new Uint8Array(dir.buffer, entry + 46, u16(28)))
-    const [flags, method, packed_size, size, header] = [
-      u16(8),
-      u16(10),
-      u32(20),
-      u32(24),
-      u32(42),
-    ]
+    const [flags, method] = [8, 10].map(u16)
+    const [packed_size, size, header] = [20, 24, 42].map(u32)
     const stream = async () => {
       if (flags & 1) throw new Error(`${name}: encrypted ZIP entries are not supported`)
       if (size === ZIP32_MAX || packed_size === ZIP32_MAX)
@@ -70,10 +65,7 @@ export async function read_zip(blob: Blob): Promise<ZipEntry[]> {
       const packed = blob.slice(start, start + packed_size)
       if (method === 8) {
         // the directory's CRC-32 (bytes 16-20) and size (24-28) as the gzip trailer
-        const trailer = [
-          dir_blob.slice(entry + 16, entry + 20),
-          dir_blob.slice(entry + 24, entry + 28),
-        ]
+        const trailer = [16, 24].map((at) => dir_blob.slice(entry + at, entry + at + 4))
         return new Blob([GZIP_HEADER, packed, ...trailer])
           .stream()
           .pipeThrough(new DecompressionStream(`gzip`))
@@ -140,10 +132,8 @@ export async function create_zip(files: Record<string, Uint8Array>): Promise<Blo
     entries.some(({ size }) => size >= ZIP32_MAX)
   )
     throw new Error(`ZIP of ${count} files and ${offset} bytes needs ZIP64 (not supported)`)
-  const [num, zero]: [number, 2][] = [
-    [count, 2],
-    [0, 2],
-  ]
+  const num: [number, 2] = [count, 2]
+  const zero: [number, 2] = [0, 2]
   const end = fields([END_SIG, 4], zero, zero, num, num, [central_size, 4], [offset, 4], zero)
   return new Blob([...local, ...central, end], { type: `application/zip` })
 }
