@@ -360,6 +360,33 @@ describe(`StructureInfoPane`, () => {
     )
   })
 
+  // a parsed frame's derived pressure showed its float noise (-4.806530916000001)
+  test(`shows scalar structure properties with numbers rounded, skipping arrays`, () => {
+    const stress = [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ]
+    const properties = {
+      energy: -6.5,
+      pressure: -4.806530916000001,
+      config_type: `bulk`,
+      stress,
+    }
+    mount_info_pane({
+      structure: { ...get_dummy_structure(`H`, 1, true), properties },
+      pane_open: true,
+    })
+    const row = (key: string) =>
+      document.querySelector(`[data-testid="structure-prop-${key}"]`)
+    expect([`energy`, `pressure`, `config_type`].map((key) => row(key)?.textContent)).toEqual([
+      `Energy −6.5`,
+      `Pressure −4.80653`,
+      `Config Type bulk`,
+    ])
+    expect(row(`stress`)).toBeNull()
+  })
+
   test(`renders symmetry between Cell and Selected sites when sym_data is present`, () => {
     const periodic_structure = get_dummy_structure(`H`, 4, true)
     // Structure headings precede the selected-site inspector.

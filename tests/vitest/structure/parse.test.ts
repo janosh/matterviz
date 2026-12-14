@@ -347,6 +347,19 @@ describe(`XYZ Parser`, () => {
     expect_xyz_matches_abc(result.sites[0], result.lattice.matrix)
   })
 
+  // the last frame's stated comment keys land in properties (see the ASE JSON parity test)
+  it(`keeps the last frame's energy, stress and info keys as properties`, () => {
+    const header = `Lattice="2 0 0 0 2 0 0 0 2" Properties=species:S:1:pos:R:3:forces:R:3`
+    const content = `1\n${header} energy=-1\nH 0 0 0 0 0 0\n1\n${header} energy=-1.5 config_type=bulk stress="0.01 0 0 0 0.02 0 0 0 0.03"\nH 0.5 0 0 0.3 0.4 0\n`
+    expect(parse_xyz(content).properties).toEqual({
+      energy: -1.5,
+      config_type: `bulk`,
+      stress: expect.any(Array),
+      pressure: expect.closeTo((-0.06 / 3) * EV_PER_A3_TO_GPA, 12),
+    })
+    expect(parse_xyz(`1\nplain\nH 0 0 0\n`).properties).toEqual({})
+  })
+
   // As in the trajectory reader: symbols are case-normalised, unknown ones (ASE's `X`) are
   // skipped with a warning, and a frame with no recognised atom is an error
   it(`case-normalises symbols and skips atoms with unknown ones`, () => {
@@ -721,6 +734,25 @@ describe(`CIF Parser`, () => {
       expect.stringContaining(`conflicting setting`),
     )
     expect(parse_cif(cif.replace(`C 2`, `A 2`)).sites).toHaveLength(4)
+  })
+
+  // Bi2Se3 without symmetry operations: `R -3 m` alone fits both R-centred settings (the cell
+  // metric picks one), an ICSD-style trailing H or R names it outright
+  const bi2se3_hex = `${cif_cell(4.14, 4.14, 28.6, [90, 90, 120])}\n_cell_formula_units_Z 3\n${site_loop}\nBi1 Bi 0 0 0.4\nSe1 Se 0 0 0\nSe2 Se 0 0 0.21`
+  const bi2se3_rhomb = `${cif_cell(9.8284, 9.8284, 9.8284, [24.35, 24.35, 24.35])}\n_cell_formula_units_Z 1\n${site_loop}\nBi1 Bi 0.4 0.4 0.4\nSe1 Se 0 0 0\nSe2 Se 0.21 0.21 0.21`
+  // oxfmt-ignore
+  test.each([
+    [`R -3 m`, `hexagonal`, bi2se3_hex, 458, { Bi: 6, Se: 9 }],
+    [`R -3 m H`, `hexagonal`, bi2se3_hex, 458, { Bi: 6, Se: 9 }],
+    [`R -3 2/m:H`, `hexagonal`, bi2se3_hex, 458, { Bi: 6, Se: 9 }],
+    [`R -3 m`, `rhombohedral`, bi2se3_rhomb, 459, { Bi: 2, Se: 3 }],
+    [`R -3 m R`, `rhombohedral`, bi2se3_rhomb, 459, { Bi: 2, Se: 3 }],
+  ])(`infers %s Bi2Se3 sites in a %s cell`, (hm, _axes, cell, hall_number, counts) => {
+    const warn = spy_warnings()
+    const structure = parse_cif(`data_Bi2Se3\n_symmetry_space_group_name_H-M '${hm}'\n_chemical_formula_sum 'Bi2 Se3'\n${cell}`)
+    expect(warn).not.toHaveBeenCalled()
+    expect(structure.properties?.cif_symmetry).toMatchObject({ mode: `inferred`, settings: [{ hall_number }] })
+    expect(element_counts(structure)).toEqual(counts)
   })
 
   test(`only previews declared settings when origin choice is ambiguous`, () => {
@@ -1840,6 +1872,46 @@ ${agi_cell(`unit_cell`, `\n    reduced_to: 1`, `\n    reduced_to: 3`)}`
     expect(structure.sites.map((site) => site.label)).toEqual([`Ag1`, `I2`])
   })
 
+  // Si as phonopy 3.5.1 writes it (a_cubic = 10.26): lengths in physical_unit.length, else in
+  // the calculator's unit (QE: Bohr; VASP, also when none is named: Å), as phonopy.load reads it
+  const si_yaml = (calculator: string, unit_line: string) => `
+phonopy:
+  version: "3.5.1"
+${calculator && `  calculator: ${calculator}`}
+${unit_line}
+primitive_cell:
+  lattice:
+  - [ 0.0, 5.13, 5.13 ] # a
+  - [ 5.13, 0.0, 5.13 ] # b
+  - [ 5.13, 5.13, 0.0 ] # c
+  points:
+  - symbol: Si # 1
+    coordinates: [ 0.0, 0.0, 0.0 ]
+    mass: 28.085500
+  - symbol: Si # 2
+    coordinates: [ 0.25, 0.25, 0.25 ]
+    mass: 28.085500
+`
+  // oxfmt-ignore
+  it.each([
+    [`qe`, `physical_unit:\n  atomic_mass: "AMU"\n  length: "au"`, 3.83914, 40.0116, 2.35098],
+    [`qe`, ``, 3.83914, 40.0116, 2.35098],
+    [`vasp`, `physical_unit:\n  length: "angstrom"`, 7.25492, 270.0114, 4.44271],
+    [`vasp`, ``, 7.25492, 270.0114, 4.44271],
+    [``, ``, 7.25492, 270.0114, 4.44271],
+  ])(`reads phonopy calculator %o, unit %o lengths as Angstrom`, (calculator, unit_line, a, volume, bond) => {
+    const { lattice, sites } = parse_phonopy_yaml(si_yaml(calculator, unit_line))
+    expect(lattice.a).toBeCloseTo(a, 4)
+    expect(lattice.volume).toBeCloseTo(volume, 3)
+    expect(Math.hypot(...math.subtract(sites[1].xyz, sites[0].xyz))).toBeCloseTo(bond, 4)
+  })
+
+  it(`rejects an unknown phonopy physical_unit.length`, () => {
+    expect(() =>
+      parse_phonopy_yaml(si_yaml(`vasp`, `physical_unit:\n  length: "nm"`)),
+    ).toThrow(`phonopy YAML physical_unit.length "nm" is not au or angstrom`)
+  })
+
   // oxfmt-ignore
   it.each([
     [`AgI phonopy file`, `AgI-fq978185p-phono3py.yaml.gz`, 72],
@@ -2538,11 +2610,32 @@ describe(`ASE JSON database`, () => {
 
   // a `step` key-value pair stays metadata like any other key; stress gives the pressure
   // (GPa); an ndarray whose flat data does not fill its shape (complex: real and imaginary
-  // parts interleaved) stays encoded rather than reshaped wrong
+  // parts interleaved) stays encoded rather than reshaped wrong. A single structure keeps it
+  // all but the stress magnitudes.
   it(`keeps key-value pairs and derives the pressure`, () => {
     const { metadata } = ase_json_frame(ase_cu_rows, 2, () => {})
     expect(metadata).toMatchObject({ step: 99, energy: -5, dipole: complex_dipole })
     expect(metadata.pressure).toBeCloseTo((-(0.03 + 0.02 + 0.03) / 3) * EV_PER_A3_TO_GPA, 12)
+    const { stress_max: _max, stress_frobenius: _frobenius, ...stated } = metadata
+    const { properties } = parse_structure_file(JSON.stringify(ase_cu_rows), `ase.json`)
+    expect(properties).toEqual(stated)
+  })
+
+  // One structure as extXYZ and as an ASE JSON row has one property set: what the file states
+  // plus the stress's pressure, no derived series (force_max) and no keys the structure model
+  // reads (an extXYZ `bonds=3` crashed the bond wrap)
+  const nacl_forces = nd([2, 3], `float64`, [0.1, 0, -0.1, -0.1, 0, 0.1])
+  // oxfmt-ignore
+  it.each([
+    [`energy=-6.5`, {}, { energy: -6.5 }],
+    [`energy=-6.5 bonds=3 volume=1 cif_symmetry=2 config_type=bulk`, { key_value_pairs: { bonds: 3, volume: 1, cif_symmetry: 2, config_type: `bulk` } }, { energy: -6.5, config_type: `bulk` }],
+    [`energy=-6.5 stress="0.03 0 0 0 0.03 0 0 0 0.03"`, { stress: nd([6], `float64`, [0.03, 0.03, 0.03, 0, 0, 0]) }, { energy: -6.5, stress: expect.any(Array), pressure: expect.closeTo(-0.03 * EV_PER_A3_TO_GPA, 12) }],
+  ])(`extXYZ %s and its ASE JSON row give one property set`, (info, row, expected) => {
+    const xyz = parse_xyz(`2\nLattice="0 2.82 2.82 2.82 0 2.82 2.82 2.82 0" Properties=species:S:1:pos:R:3:forces:R:3 ${info}\nNa 0 0 0 0.1 0 -0.1\nCl 2.82 0 0 -0.1 0 0.1\n`)
+    const db = ase_db({ ...nacl_row, energy: -6.5, forces: nacl_forces, ...row })
+    const json = parse_structure_file(JSON.stringify(db), `ase.json`)
+    expect(xyz.properties).toEqual(expected)
+    expect(json.properties).toEqual(xyz.properties)
   })
 })
 

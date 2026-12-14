@@ -35,7 +35,13 @@ const compact = (value: string) => value.replaceAll(/[\s_]/g, ``)
 
 // Keep all declarations. Conflicting numbers, axes, origin choices or Hall symbols must
 // never silently select the first conventional setting. A double quote in Hall is significant.
-export function cif_space_group(lines: readonly string[], lookup: boolean) {
+// `cell_axes` is the setting the cell metric fits: it settles an R-centred group declared
+// without one (`R -3 m` matches both its hexagonal H and rhombohedral R setting).
+export function cif_space_group(
+  lines: readonly string[],
+  lookup: boolean,
+  cell_axes?: `H` | `R`,
+) {
   const names: string[] = []
   const numbers: number[] = []
   const halls: string[] = []
@@ -64,9 +70,11 @@ export function cif_space_group(lines: readonly string[], lookup: boolean) {
     else if (tag.endsWith(`_number`)) numbers.push(cell_count(text))
     else if (tag.endsWith(`_code`)) codes.push(text)
     else {
+      // ICSD and others name an R-centred group's setting as a trailing token: `R -3 m H`
       const [name, code] = text.split(`:`)
-      names.push(name)
-      if (code) codes.push(code)
+      const { hm, axes } = /^(?<hm>R.*?)\s+(?<axes>[HR])$/i.exec(name.trim())?.groups ?? {}
+      names.push(hm ?? name)
+      if (code || axes) codes.push(code || axes)
     }
   }
   const symbol = names.length ? compact(names[0]) : undefined
@@ -98,6 +106,8 @@ export function cif_space_group(lines: readonly string[], lookup: boolean) {
         )
       )
         continue
+      // only R-centred groups have H and R settings, both matching a bare `R -3 m`
+      if (cell_axes && [`H`, `R`].includes(setting) && setting !== cell_axes) continue
       const label = full.replaceAll(/_\d/g, (sub) => subscript_digits(sub.slice(1)))
       settings.push({
         hall_number: idx + 1,

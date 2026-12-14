@@ -37,6 +37,8 @@ test.each([
   [`Na`, 22.98976928],
   [`Cu`, 63.546],
   [`Zn`, 65.38],
+  // 173.045(10), not ASE's pre-2015 173.054
+  [`Yb`, 173.045],
 ] as const)(`%s atomic mass is %d`, (symbol, mass) => {
   expect(element_core.get(symbol)?.atomic_mass).toBe(mass)
   expect(get_element(symbol).atomic_mass).toBe(mass)

@@ -1,7 +1,12 @@
 import { display_idx, plural } from '#lib/labels.ts'
 import { numeric_sites } from './site.ts'
 import type { OptimadeStructure } from '#lib/api/optimade.ts'
-import { AIMS_GEOMETRY_REGEX, VASP_FILES_REGEX, XYZ_EXTXYZ_REGEX } from '#lib/constants.ts'
+import {
+  AIMS_GEOMETRY_REGEX,
+  BOHR_TO_ANGSTROM,
+  VASP_FILES_REGEX,
+  XYZ_EXTXYZ_REGEX,
+} from '#lib/constants.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
 import { ELEM_SYMBOLS } from '#lib/element/types.ts'
 import { coerce_elem_symbol, is_elem_symbol, species_symbol } from '#lib/element/helpers.ts'
@@ -68,7 +73,7 @@ import { ase_json_cell, ase_json_frame, is_ase_json } from '#lib/trajectory/pars
 import { build_xyz_frame, index_xyz_frames } from '#lib/trajectory/parse/xyz.ts'
 import { parse_leading_num, is_finite_number } from '#lib/utils.ts'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
-import { load as yaml_load } from 'js-yaml'
+import { parse_yaml } from 'svelte-widgets/yaml'
 
 export { is_structure_file } from '#lib/structure/format-detect.ts'
 
@@ -342,7 +347,7 @@ export const parse_xyz = (content: string): AnyStructure => {
     throw new Error(`XYZ file has no complete frame${detail}`)
   }
   const frame_idx = frames.length - 1
-  const { structure } = build_xyz_frame(
+  const { structure, metadata } = build_xyz_frame(
     lines,
     last,
     {
@@ -352,8 +357,22 @@ export const parse_xyz = (content: string): AnyStructure => {
     collector,
   )
   // wrap periodic axes into the primary cell, leaving aperiodic ones (pbc="F F F") alone
-  return normalize_fractional_coords(structure)
+  return normalize_fractional_coords({ ...structure, properties: frame_properties(metadata) })
 }
+
+// Keys of trajectory frame metadata a single structure leaves out: those the structure model
+// reads (an extXYZ `bonds=3` is no bond list) and the series the trajectory readers derive
+// from the cell and atoms
+// oxfmt-ignore
+const FRAME_ONLY_KEYS = new Set([
+  `bonds`, `cif_symmetry`, `optimade_correlated_assemblies`,
+  `volume`, `force_max`, `force_norm`, `stress_max`, `stress_frobenius`,
+])
+// A frame's metadata (extXYZ comment keys, an ASE JSON row's results and key_value_pairs) as
+// structure properties, so both formats give one set for the same atoms: what the file
+// states plus the stress's pressure (GPa, compressive positive) unless it states one
+const frame_properties = (metadata: Record<string, unknown> = {}): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(metadata).filter(([key]) => !FRAME_ONLY_KEYS.has(key)))
 
 // One dimension of a symmetry op ("x-y+1/3") as x/y/z coefficients plus translation. Null
 // when a term cannot be resolved: degrading it to 0 would put an atom on the origin.
@@ -1057,9 +1076,16 @@ const parse_cif_block = (content: string, preview?: number): Crystal => {
     }
   }
   const explicit = symmetry_ops.length > 0 || centering_ops.length > 0
+  // Cell metric of an R-centred group's hexagonal (H) or rhombohedral (R) axes
+  const is_hexagonal_setting =
+    Math.abs(alpha - 90) <= 1 && Math.abs(beta - 90) <= 1 && Math.abs(gamma - 120) <= 1
+  const is_rhombohedral_setting =
+    Math.max(lattice_a, lattice_b, lattice_c) - Math.min(lattice_a, lattice_b, lattice_c) <=
+      1e-3 * lattice_a && Math.max(alpha, beta, gamma) - Math.min(alpha, beta, gamma) <= 1
   const { symbol, group, settings, counts, magnetic, bad_formula } = cif_space_group(
     lines,
     !explicit,
+    is_hexagonal_setting ? `H` : is_rhombohedral_setting ? `R` : undefined,
   )
   const expected = Object.entries(counts_read ? atom_type_counts : (counts ?? {}))
   const expected_total = expected.reduce((sum, [, count]) => sum + count, 0)
@@ -1110,8 +1136,6 @@ const parse_cif_block = (content: string, preview?: number): Crystal => {
   // Candidate centering translations of the space-group symbol (R only in the hexagonal
   // setting), applied below only if they reconcile _atom_type_number_in_cell
   const centering_letter = symbol?.[0]?.toUpperCase()
-  const is_hexagonal_setting =
-    Math.abs(alpha - 90) <= 1 && Math.abs(beta - 90) <= 1 && Math.abs(gamma - 120) <= 1
   const centering =
     centering_letter &&
     centering_letter in CENTERING_VECTORS &&
@@ -1361,10 +1385,18 @@ const PHONOPY_CELL_TYPES = [
 // Detection shares parse_phonopy_yaml's top-level cell keys: a `phonopy:` header has no structure
 const PHONOPY_CELL_REGEX = new RegExp(`^(?:${PHONOPY_CELL_TYPES.join(`|`)}):`, `m`)
 
+// phonopy writes physical_unit.length `au` (Bohr) or `angstrom`. Files without one (older
+// phonopy) are in the length unit of the calculator that wrote them, as phonopy reads them:
+// Bohr for these, Å for the rest and with no phonopy.calculator (VASP, its default)
+// oxfmt-ignore
+const PHONOPY_BOHR_CALCULATORS = new Set([
+  `abacus`, `abinit`, `dftbp`, `elk`, `fleur`, `qe`, `qlm`, `siesta`, `turbomole`, `wien2k`,
+])
+
 // Phonopy YAML: the most detailed cell present (supercell before unit cell before primitive).
 export const parse_phonopy_yaml = (content: string): Crystal => {
   // Drop the phonon_displacements block (huge, and never read) before handing the
-  // YAML to js-yaml: it runs from its key to the next top-level key
+  // YAML parser: it runs from its key to the next top-level key
   const filtered_lines: string[] = []
   let skip_displacements = false
   for (const line of content.split(`\n`)) {
@@ -1374,15 +1406,28 @@ export const parse_phonopy_yaml = (content: string): Crystal => {
       filtered_lines.push(line)
     }
   }
-  const data = yaml_load(filtered_lines.join(`\n`))
-  if (!data) throw new Error(`Failed to parse phonopy YAML`)
+  const data = parse_yaml(filtered_lines.join(`\n`))
+  if (!is_plain_object(data)) throw new Error(`Failed to parse phonopy YAML`)
+  const { phonopy, physical_unit } = data
+  const calculator = is_plain_object(phonopy) ? phonopy.calculator : undefined
+  const length_unit =
+    (is_plain_object(physical_unit) ? physical_unit.length : undefined) ??
+    (PHONOPY_BOHR_CALCULATORS.has(String(calculator)) ? `au` : `angstrom`)
+  const length_scale =
+    length_unit === `au` ? BOHR_TO_ANGSTROM : length_unit === `angstrom` ? 1 : undefined
+  if (length_scale === undefined)
+    throw new Error(
+      `phonopy YAML physical_unit.length ${JSON.stringify(length_unit)} is not au or angstrom`,
+    )
   for (const kind of PHONOPY_CELL_TYPES) {
-    const cell: unknown = typeof data === `object` ? Reflect.get(data, kind) : undefined
+    const cell: unknown = data[kind]
     if (!cell || typeof cell !== `object`) continue
     const { lattice, points } = cell as PhonopyCell
     if (!Array.isArray(lattice) || !Array.isArray(points)) continue
     // Phonopy stores lattice vectors as rows, use them directly.
-    const lattice_matrix = mat3x3_from_rows(lattice, `phonopy lattice`)
+    const lattice_matrix = mat3x3_from_rows(lattice, `phonopy lattice`).map((row) =>
+      math.scale(row, length_scale),
+    ) as math.Matrix3x3
     const frac_to_cart = math.create_frac_to_cart(lattice_matrix)
     const sites = points.map((point, point_idx) => {
       const element = element_from_candidates([point.symbol], point_idx)
@@ -1554,9 +1599,8 @@ export function normalize_fractional_coords<T extends AnyStructure>(structure: T
 export function structure_from_json_value(parsed: unknown): AnyStructure {
   // an ASE JSON database's last row, as ase.io.read reads it
   if (is_ase_json(parsed)) {
-    return structure_from_json(
-      ase_json_frame(parsed, parsed.ids.length - 1, parse_warn).structure,
-    )
+    const { structure, metadata } = ase_json_frame(parsed, parsed.ids.length - 1, parse_warn)
+    return structure_from_json({ ...structure, properties: frame_properties(metadata) })
   }
   // A root OPTIMADE envelope is authoritative, including its missing-atom diagnostics.
   const root_optimade = optimade_structure_from_raw(parsed)

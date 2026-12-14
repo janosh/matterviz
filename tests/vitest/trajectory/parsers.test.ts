@@ -1697,9 +1697,12 @@ describe(`XYZ`, () => {
     // h holds the lattice vectors as columns
     [`H in Å`, `CELL(H): 10 2 0 0 10 0 0 0 10 Step: 1 Bead: 0 x_centroid{angstrom} cell{angstrom}`,
       [[10, 0, 0], [2, 10, 0], [0, 0, 10]], 1, 1],
-    // GENH is the general (unrotated) cell, in the positions' frame
+    // GENH is the general (unrotated) cell in the positions' frame, its lattice vectors as
+    // rows: i-PI's read_xyz gives |a|, |b|, |c| = 4, 4.0853, 5.2811 for the second case
     [`GENH in nm`, `CELL(GENH): 1 0.2 0 0 1 0 0 0 1 Step: 3 positions{nanometer} cell{nanometer}`,
-      [[10, 0, 0], [2, 10, 0], [0, 0, 10]], 10, 3],
+      [[10, 2, 0], [0, 10, 0], [0, 0, 10]], 10, 3],
+    [`GENH in Å`, `CELL(GENH): 4 0 0 1.5 3.8 0 0.7 -0.6 5.2 Step: 6 positions{angstrom} cell{angstrom}`,
+      [[4, 0, 0], [1.5, 3.8, 0], [0.7, -0.6, 5.2]], 1, 6],
     // a unit tag counts without a cell too
     [`no cell`, `Step: 5 positions{atomic_unit}`, undefined, bohr, 5],
     // only positions are lengths

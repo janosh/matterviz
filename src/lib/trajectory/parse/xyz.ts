@@ -79,8 +79,8 @@ function parse_extxyz_lattice(comment: string): Matrix3x3 | undefined {
 
 // i-PI heads each frame `# CELL(abcABC): a b c alpha beta gamma Step: 4 Bead: 0
 // positions{atomic_unit} cell{atomic_unit}`, or `CELL(H):` / `CELL(GENH):` with the cell
-// matrix (lattice vectors as columns, written row-major; GENH is the general cell in the
-// positions' own frame, which i-PI rotates into its upper-triangular H). Lengths are in their
+// matrix written row-major (H: lattice vectors as columns; GENH: as rows, the general cell in
+// the positions' own frame, which i-PI rotates into its upper-triangular H). Lengths are in their
 // tagged unit, Bohr untagged as in i-PI's reader: read as Å, they came out 1.89x too large.
 const IPI_LENGTH_UNITS: Record<string, number> = {
   atomic_unit: BOHR_TO_ANGSTROM,
@@ -134,12 +134,10 @@ function parse_ipi_header(comment: string): { lattice?: Matrix3x3; pos_scale: nu
           beta,
           gamma,
         )
-      : transpose_3x3(
-          [0, 3, 6].map((start) =>
-            vals.slice(start, start + 3).map((val) => val * cell_scale),
-          ) as Matrix3x3,
-        )
-  return { lattice, pos_scale }
+      : ([0, 3, 6].map((start) =>
+          vals.slice(start, start + 3).map((val) => val * cell_scale),
+        ) as Matrix3x3)
+  return { lattice: kind === `H` ? transpose_3x3(lattice) : lattice, pos_scale }
 }
 
 const EXTXYZ_BOOL = new Map([
