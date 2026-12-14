@@ -758,14 +758,16 @@
   })
   const format_coords = (coords: readonly number[]): string =>
     `[${coords.map((coord) => format_num(coord, `.3f`)).join(`, `)}]`
-  // The wave vector a shared hover names a point by: a band's or mode marker's own, a measured
-  // point's as measured (in the measurement's cell)
+  // The wave vector a tooltip names a point by: a band's or mode marker's own, a measured
+  // point's as measured, saying in which cell unless the primitive one
   const wave_vector = (metadata: Record<string, unknown> | null | undefined) => {
     const { frac_coords, experimental_point } = metadata ?? {}
     if (Array.isArray(frac_coords)) return format_coords(frac_coords)
     const { parsed, points } = experimental_overlay
     if (typeof experimental_point !== `number` || !parsed) return null
-    return format_coords(parsed.qpoints[points[experimental_point].q_idx])
+    const coords = format_coords(parsed.qpoints[points[experimental_point].q_idx])
+    if (parsed.cell === `primitive`) return coords
+    return `${coords} (${parsed.cell === `conventional` ? `conventional` : `own`} cell)`
   }
   // A deviation in the axis unit, e.g. `0.12 THz`
   const format_deviation = (value: number, signed = false): string => {
@@ -1182,11 +1184,7 @@
         {@const { parsed, points, deviations } = experimental_overlay}
         {@const { q_idx, segment_key } = points[experimental_point]}
         {@const sigma = parsed.uncertainties?.[q_idx]}
-        q: {format_coords(parsed.qpoints[q_idx])}
-        {#if parsed.cell !== `primitive`}({parsed.cell === `conventional`
-            ? `conventional`
-            : `own`}
-          cell){/if}
+        q: {wave_vector(props.metadata)}
         {#if typeof model_idx === `number`}
           <!-- a difference point: its y is the model's Δ, so the measurement and stretch RMS -->
           {@const segment_rms = deviations[model_idx].segments[segment_key]}

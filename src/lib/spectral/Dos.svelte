@@ -373,6 +373,22 @@
     ...rest.y2_axis,
   })
 
+  // A point's tooltip lines, the y-axis quantity first, named by the axes it is plotted on (an
+  // α²F curve by its own) or by their defaults where a label is blanked
+  const tooltip_lines = (point: Omit<ScatterHandlerProps, `shared`>) =>
+    helpers.format_dos_tooltip({
+      x_formatted: point.x_formatted,
+      y_formatted: point.y_formatted,
+      label: point.label ?? null,
+      is_horizontal,
+      is_phonon,
+      units: axis_unit,
+      normalize,
+      x_axis_label: point.x_axis.label ?? ``,
+      y_axis_label: point.y_axis.label ?? ``,
+      num_series: Object.keys(doses).length,
+    })
+
   // sigma slider range unless given: 0 to 5% of the frequency/energy span
   let effective_sigma_range = $derived.by((): Vec2 => {
     if (sigma_range) return sigma_range
@@ -416,19 +432,7 @@
 
 {#if series_data.length > 0}
   {#snippet dos_tooltip(props: ScatterHandlerProps)}
-    {@const { x_formatted, y_formatted, label } = props}
-    {@const tooltip_data = helpers.format_dos_tooltip({
-      x_formatted,
-      y_formatted,
-      label: label ?? null,
-      is_horizontal,
-      is_phonon,
-      units: axis_unit,
-      normalize,
-      x_axis_label: internal_x_axis.label ?? ``,
-      y_axis_label: internal_y_axis.label ?? ``,
-      num_series: Object.keys(doses).length,
-    })}
+    {@const tooltip_data = tooltip_lines(props)}
     {#if props.shared}
       <!-- the energy (frequency) line: named even where a linked panel blanks its axis label -->
       {@const frequency = tooltip_data.lines[is_horizontal ? 0 : 1]}
@@ -438,6 +442,11 @@
           `${is_horizontal ? point.y_formatted : point.x_formatted} ${frequency.unit ?? ``}`}
       >
         {#snippet header()}<TooltipValue {...frequency} />{/snippet}
+        <!-- in the density's unit, also where its axis label is blanked -->
+        {#snippet value(hit)}
+          {@const { value: density, unit } = tooltip_lines(hit).lines[is_horizontal ? 1 : 0]}
+          <TooltipValue value={density} {unit} />
+        {/snippet}
       </SharedHoverTooltip>
     {:else}
       {#if tooltip_data.title}<strong>{@html sanitize_html(tooltip_data.title)}</strong><br

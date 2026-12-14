@@ -115,6 +115,52 @@ describe(`Dos component`, () => {
     expect(plot.querySelector(`.plot-tooltip strong sub`)?.textContent).toBe(`1`)
   })
 
+  // lines are named by the axes a point is plotted on, or their defaults where a label is blanked
+  it.each<[string, Partial<ComponentProps<typeof Dos>>, number, string]>([
+    [
+      `an α²F curve by its own axis`,
+      { doses: { A: phonon_dos }, a2f: { 'α²F': phonon_dos } },
+      1,
+      `α²F(ω): 0.1Phonon frequency: 1 THz`,
+    ],
+    [
+      `an α²F curve beside the bands by its own axis too`,
+      { doses: { A: phonon_dos }, a2f: { 'α²F': phonon_dos }, orientation: `horizontal` },
+      1,
+      `Phonon frequency: 1 THzα²F(ω): 0.1`,
+    ],
+    [
+      `shared densities in their unit under a blanked axis label`,
+      {
+        doses: { A: electronic_dos, B: electronic_dos },
+        y_axis: { label: `` },
+        hover_config: { shared: true },
+      },
+      0,
+      `Electron energy: -4 eV A: 0.2 states/eV B: 0.2 states/eV`,
+    ],
+    [
+      `them so beside the bands too`,
+      {
+        doses: { A: electronic_dos, B: electronic_dos },
+        orientation: `horizontal`,
+        x_axis: { label: `` },
+        hover_config: { shared: true },
+      },
+      0,
+      `Electron energy: -4 eV A: 0.2 states/eV B: 0.2 states/eV`,
+    ],
+  ])(`tooltip reads %s`, async (_name, props, series_idx, text) => {
+    const tooltip_point = { x: 0, y: 0, series_idx, point_idx: 1 }
+    // `hovered` and `tooltip_point` reach the plot through Dos' rest props
+    const plot = await mount_plot({ ...props, tooltip_point, hovered: true } as ComponentProps<
+      typeof Dos
+    >)
+    expect(
+      plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
+    ).toBe(text)
+  })
+
   // the frequency is on y in a side-by-side panel, whose axis label the bands panel blanks
   it.each([
     [`vertical`, { x: 1, y: 0.1 }, {}],

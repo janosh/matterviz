@@ -783,6 +783,39 @@ describe(`Bands component`, () => {
     marker_renderer: `svg`,
     point_tween: { duration: 0 },
   } as const
+  // a measured point's wave vector is as measured, so its tooltip says in which cell unless
+  // the primitive one. Series 4 follows the four bands
+  it.each<[string, Partial<BandsProps>, string]>([
+    [
+      `alone`,
+      {},
+      `Phonon frequency: 0.25 THz Path: Γ → X q: [0.125, 0.000, 0.000] σ: 0.05 THz Δ = +0 THz (path stretch RMS 0.0707 THz)`,
+    ],
+    [
+      `alone, in its own cell`,
+      { experimental: { ...experimental, cell: cubic_matrix(1) } },
+      `Phonon frequency: 0.25 THz Path: Γ → X q: [0.125, 0.000, 0.000] (own cell) σ: 0.05 THz Δ = +0 THz (path stretch RMS 0.0707 THz)`,
+    ],
+    [
+      `under a shared hover, in its own cell`,
+      {
+        experimental: { ...experimental, cell: cubic_matrix(1) },
+        hover_config: { shared: true },
+      },
+      `Path: Γ → Xq: [0.125, 0.000, 0.000] (own cell) INS: 0.25 THz`,
+    ],
+  ])(`experimental: tooltip of a measured point %s`, async (_desc, props, text) => {
+    const tooltip_point = { x: 0, y: 0, series_idx: 4, point_idx: 0 }
+    const plot = await mount_plot({
+      ...experimental_props,
+      ...props,
+      tooltip_point,
+      hovered: true,
+    } as BandsProps)
+    expect(
+      plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
+    ).toBe(text)
+  })
   const notice_text = (cls: string) =>
     document.querySelector(`.${cls}`)?.textContent?.trim() ?? null
   const legend_items = (plot: Element) =>
