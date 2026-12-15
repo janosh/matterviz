@@ -105,7 +105,9 @@ test(`search palette lists element pages after opening`, async ({ page }) => {
 // A real drag, not dispatched events: Chrome drops a relative text/uri-list from a native drag,
 // which left every viewer refusing every FilePicker chip while synthetic drops still passed.
 // Grabbing the chip by its name also covers the press that used to start a text selection.
-test(`a FilePicker chip dragged by its name loads into a structure viewer`, async ({ page }) => {
+test(`a FilePicker chip dragged by its name loads into a structure viewer`, async ({
+  page,
+}) => {
   test.slow()
   // tall enough to hold the viewers and the chips below them on screen together
   await page.setViewportSize({ width: 1280, height: 1600 })
