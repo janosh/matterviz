@@ -101,3 +101,36 @@ test(`search palette lists element pages after opening`, async ({ page }) => {
   await option.click()
   await expect(page).toHaveURL(/\/hydrogen$/, { timeout: 15_000 }) // first dev compile
 })
+
+// A real drag, not dispatched events: Chrome drops a relative text/uri-list from a native drag,
+// which left every viewer refusing every FilePicker chip while synthetic drops still passed.
+// Grabbing the chip by its name also covers the press that used to start a text selection.
+test(`a FilePicker chip dragged by its name loads into a structure viewer`, async ({ page }) => {
+  test.slow()
+  // tall enough to hold the viewers and the chips below them on screen together
+  await page.setViewportSize({ width: 1280, height: 1600 })
+  await page.goto(`/`, { waitUntil: `commit` })
+  const viewer = page.locator(`.structure`).first()
+  const heading = page.locator(`.structure-pair h3`).first()
+  await expect(viewer.locator(`canvas`)).toBeVisible()
+  const chip = page.locator(`.file-item`, { hasText: `Cu-FCC.json` }).locator(`.file-name`)
+  await chip.scrollIntoViewIfNeeded()
+  await viewer.evaluate((el) => el.scrollIntoView({ block: `start` }))
+  await expect(chip).toBeInViewport()
+  await expect(viewer).toBeInViewport()
+
+  const [from, to] = await Promise.all([chip.boundingBox(), viewer.boundingBox()])
+  if (!from || !to) throw new Error(`chip or viewer has no box`)
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 })
+  // every drop target says so while the chip is in flight, and only then
+  const html = page.locator(`html`)
+  await expect(html).toHaveAttribute(`data-file-dragging`)
+  expect(await viewer.evaluate((el) => getComputedStyle(el, `::after`).content)).toBe(
+    `"Drop here"`,
+  )
+  await page.mouse.up()
+  await expect(heading).toHaveText(`Cu-FCC.json`)
+  await expect(html).not.toHaveAttribute(`data-file-dragging`)
+})

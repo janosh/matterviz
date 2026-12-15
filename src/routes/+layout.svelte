@@ -181,6 +181,33 @@
 <Footer />
 
 <style>
+  /* while a FilePicker chip drags, every viewer that accepts it says so */
+  :global(html[data-file-dragging] [data-file-drop-zone]) {
+    outline: 2px dashed var(--accent-color);
+    outline-offset: 3px;
+  }
+  :global(html[data-file-dragging] [data-file-drop-zone]::after) {
+    content: 'Drop here';
+    position: absolute;
+    top: 1em;
+    left: 50%;
+    translate: -50%;
+    z-index: 10;
+    pointer-events: none;
+    padding: 3pt 10pt;
+    border-radius: 99px;
+    background: var(--accent-color);
+    color: white;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  /* one label per viewer, not one per nested zone */
+  :global(html[data-file-dragging] [data-file-drop-zone] [data-file-drop-zone]) {
+    outline: none;
+  }
+  :global(html[data-file-dragging] [data-file-drop-zone] [data-file-drop-zone]::after) {
+    content: none;
+  }
   /* the docs site rounds every scene well more than the library's 4px (render pages reset it) */
   :global(:root) {
     --scene-border-radius: 8pt;

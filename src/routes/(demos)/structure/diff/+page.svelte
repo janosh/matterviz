@@ -54,7 +54,8 @@
       `same formula`,
     ]),
     [`illustrative`, `Ag13Bi14I56 seeded perturbation`, `illustrative`],
-  ].map(([name, label, type]) => ({ name, label, url: name, type }))
+    // selection keys, not fetchable files: url-less chips are click-only
+  ].map(([name, label, type]) => ({ name, label, url: ``, type }))
   const example = url_selection(
     `example`,
     examples.map(({ name }) => name),

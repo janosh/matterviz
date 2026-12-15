@@ -138,8 +138,10 @@ const drop_zone =
     opts: ZoneOptions & { on_error?: (msg: string) => void },
     run: (sources: DropSource[]) => Promise<void>,
   ): Attachment<HTMLElement> =>
-  (node) =>
-    file_drop({
+  (node) => {
+    // marks the zone so a page can point at every drop target while a FilePicker chip drags
+    node.setAttribute(`data-file-drop-zone`, ``)
+    const teardown = file_drop({
       multiple: true, // max_files reports oversized drops instead of truncating them
       // a batch starting while the previous one still runs would interleave handler state
       // mutations (e.g. torn volume lists), and a newer drop must not discard an older one
@@ -156,6 +158,11 @@ const drop_zone =
       // folder expansion rejects on a symlink cycle or an oversized tree
       on_error: (error) => opts.on_error?.(`Failed to load file: ${to_error(error).message}`),
     })(node)
+    return () => {
+      teardown?.()
+      node.removeAttribute(`data-file-drop-zone`)
+    }
+  }
 
 // Drop zone that reads each file before handing it on, for viewers with their own parsers:
 //   <div {@attach file_drop_zone({ allow: () => allow_file_drop, on_drop, on_error })}>

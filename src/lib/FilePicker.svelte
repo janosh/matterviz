@@ -91,13 +91,15 @@
     return offered.includes(active_filter.value) ? active_filter : null
   })
 
-  // Pressing on a chip's name selects text instead of starting a file drag: a draggable element
-  // can't be text-selected, so every chip pauses dragging until the pointer lifts (a selection
-  // may run across chips). The badge and padding still drag the file.
-  const allow_text_select = ({ target }: PointerEvent) => {
-    if (!(target instanceof Element && target.closest(`.file-name`))) return
+  // A chip drags its file from anywhere on it. Holding Alt (Option) while pressing on a name
+  // selects its text instead: a draggable element can't be text-selected, so every chip pauses
+  // dragging until the pointer lifts (a selection may run across chips).
+  const allow_text_select = ({ target, altKey }: PointerEvent) => {
+    if (!altKey || !(target instanceof Element && target.closest(`.file-name`))) return
     const picker = target.closest(`.file-picker`)
-    const chips = [...(picker?.querySelectorAll<HTMLElement>(`.file-item`) ?? [])]
+    const chips = [
+      ...(picker?.querySelectorAll<HTMLElement>(`.file-item[draggable=true]`) ?? []),
+    ]
     for (const chip of chips) chip.draggable = false
     // a touch scroll cancels the press instead of lifting it
     const restore = () => chips.forEach((chip) => (chip.draggable = true))
@@ -110,6 +112,10 @@
     return Boolean(selection && !selection.isCollapsed && node.contains(selection.anchorNode))
   }
 
+  // An entry without a url is in-memory data a drop zone can't fetch, so it only drags when the
+  // host's on_drag_start supplies the payload; otherwise its name would be dropped as a bogus URL
+  const can_drag = (file: FileInfo): boolean => Boolean(file.url || on_drag_start)
+
   const handle_drag_start = (file: FileInfo) => (event: DragEvent) => {
     const url = file.url || file.name
     const payload = {
@@ -120,8 +126,14 @@
     }
     event.dataTransfer?.setData(`application/json`, JSON.stringify(payload))
     event.dataTransfer?.setData(`text/plain`, url)
-    // what drop zones (svelte-widgets' file_drop on_urls) read as a link drop
-    event.dataTransfer?.setData(`text/uri-list`, url)
+    // what drop zones (svelte-widgets' file_drop on_urls) read as a link drop. Absolute: Chrome
+    // silently drops a relative text/uri-list from a real drag, so no zone would accept it.
+    event.dataTransfer?.setData(`text/uri-list`, new URL(url, location.href).href)
+    // lets the page highlight its drop zones ([data-file-drop-zone]) until the drag ends
+    const html = document.documentElement
+    html.toggleAttribute(`data-file-dragging`, true)
+    const end = () => html.removeAttribute(`data-file-dragging`)
+    for (const type of [`dragend`, `drop`]) addEventListener(type, end, { once: true })
     on_drag_start?.(file, event)
   }
 </script>
@@ -177,12 +189,13 @@
     {@const base_type = get_base_file_type(file)}
     {@const paint = paint_for(base_type)}
     {@const is_active = active_files.includes(file.name)}
+    {@const draggable = can_drag(file)}
     <div
-      class={[`file-item`, { active: is_active }]}
+      class={[`file-item`, { active: is_active, draggable }]}
       style:background-color={paint.item}
       style:--file-type-color={paint.badge}
-      draggable="true"
-      ondragstart={handle_drag_start(file)}
+      draggable={draggable ? `true` : `false`}
+      ondragstart={draggable ? handle_drag_start(file) : undefined}
       onpointerdown={allow_text_select}
       onclick={(event) => {
         if (!selecting_text_in(event.currentTarget)) on_click?.(file, event)
@@ -195,9 +208,11 @@
       role="button"
       tabindex="0"
       aria-current={is_active || undefined}
-      title={on_click
-        ? `Click to load or drag this ${base_type.toUpperCase()} file`
-        : `Drag this ${base_type.toUpperCase()} file`}
+      title={!draggable
+        ? `Click to load ${file.label ?? file.name}`
+        : on_click
+          ? `Click to load or drag this ${base_type.toUpperCase()} file`
+          : `Drag this ${base_type.toUpperCase()} file`}
     >
       <!-- the same type badge on every chip is noise, so it shows only beside other types -->
       {#if file.label && format_filters.length > 0}
@@ -293,7 +308,10 @@
     /* the type color: a faint wash alone can't tell 8 types apart (OKLab distance < 5) */
     border: 1px solid var(--file-type-color);
     border-radius: 9px;
-    cursor: grab;
+    cursor: pointer;
+    &.draggable {
+      cursor: grab;
+    }
     transition: all 0.2s ease;
     gap: 4pt;
     &:has(.file-type-badge) {
@@ -303,7 +321,7 @@
     &.active {
       background-image: linear-gradient(color-mix(in srgb, currentColor 14%, transparent) 0 0);
     }
-    &:active {
+    &.draggable:active {
       cursor: grabbing;
     }
     /* no `background` shorthand: it would reset the active item's shade (background-image) */
@@ -322,8 +340,7 @@
     line-height: 1.4;
   }
   .file-name {
-    cursor: text;
-    /* browsers make draggable elements' text unselectable */
+    /* browsers make draggable elements' text unselectable (Alt-press re-enables it) */
     -webkit-user-select: text;
     user-select: text;
     font-size: 0.85em;

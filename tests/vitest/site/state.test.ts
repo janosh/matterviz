@@ -77,8 +77,9 @@ test(`url_selection writes a pick back, its picker lists the options`, async () 
   const label = (name: string) => name.slice(0, 3)
   const { files, active_files, on_click } = selection.picker(`cif`, label)
   expect(files).toEqual([
-    { name: `new`, url: `new.cif`, type: `cif` },
-    { name: `old`, url: `old.cif`, type: `cif` },
+    // url-less: the options are selection keys, so the chips are click-only, never dragged
+    { name: `new`, url: ``, type: `cif` },
+    { name: `old`, url: ``, type: `cif` },
   ])
   expect(active_files).toEqual([`old`])
   on_click(files[0])

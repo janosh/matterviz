@@ -93,7 +93,7 @@ describe(`FilePicker`, () => {
         ...DEFAULT_FILE_TYPE_PAINTS,
         incar: file_type_paint(`rgb(1, 2, 3)`),
       }
-      mount_picker({ files: [{ name, url: ``, type }], file_type_paints })
+      mount_picker({ files: [{ name, url: `/files/${name}`, type }], file_type_paints })
       expect(doc_query(`.file-item`).title).toBe(`Drag this ${expected_type} file`)
       const item = doc_query(`.file-item`)
       expect(item.style.backgroundColor).toBe(expected_row_bg)
@@ -299,14 +299,21 @@ describe(`FilePicker`, () => {
     expect(markup).toBe(html)
   })
 
-  // A draggable chip can't be text-selected, so pressing on its name pauses the drag until the
-  // pointer lifts, and a click ending a selection in the chip doesn't load the file
-  it(`lets chip names be selected without loading the file`, () => {
+  // A plain press on a chip's name keeps it draggable; an Alt-press pauses the drag until the
+  // pointer lifts so the name can be selected, and a click ending that selection doesn't load
+  it(`lets chip names be Alt-selected without loading the file`, () => {
     const on_click = vi.fn()
     mount_picker({ files: [mock_file(`structure1.cif`), mock_file(`molecule.xyz`)], on_click })
     const [chip, other_chip] = file_items()
     const name = doc_query(`.file-name`)
     name.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true }))
+    // untouched, so the drag still starts from the name
+    expect([chip, other_chip].map((el) => el.getAttribute(`draggable`))).toEqual([
+      `true`,
+      `true`,
+    ])
+    window.dispatchEvent(new PointerEvent(`pointerup`))
+    name.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true, altKey: true }))
     // every chip, so a selection can run on into the next one
     expect([chip.draggable, other_chip.draggable]).toEqual([false, false])
     getSelection()?.selectAllChildren(name)
@@ -318,9 +325,23 @@ describe(`FilePicker`, () => {
     chip.click()
     expect(on_click).toHaveBeenCalledOnce()
     // a touch scroll cancels the press rather than lifting it
-    name.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true }))
+    name.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true, altKey: true }))
     window.dispatchEvent(new PointerEvent(`pointercancel`))
     expect([chip.draggable, other_chip.draggable]).toEqual([true, true])
+  })
+
+  // an entry without a url can't be fetched by a drop zone, so dragging it would drop its name
+  // as a bogus URL: it stays click-only unless the host supplies the drag payload
+  it.each([
+    [`no url, no on_drag_start`, {}, `false`],
+    [`no url, host on_drag_start`, { on_drag_start: vi.fn() }, `true`],
+  ])(`url-less entries are draggable only with a host payload: %s`, (_, props, expected) => {
+    const on_click = vi.fn()
+    mount_picker({ files: [{ name: `Cd4Se4 (mp-2691)`, url: `` }], on_click, ...props })
+    const chip = doc_query(`.file-item`)
+    expect(chip.getAttribute(`draggable`)).toBe(expected)
+    chip.click()
+    expect(on_click).toHaveBeenCalledOnce()
   })
 
   const formats = [`CIF`, `XYZ`, `JSON`, `TRAJ`, `DAT`, `POSCAR_FILE`]
@@ -414,6 +435,10 @@ describe(`FilePicker`, () => {
     first.dispatchEvent(drag_event)
     expect(on_drag_start).toHaveBeenCalledWith(mock_files[0], drag_event)
     expect(data.get(`text/plain`)).toBe(`/files/structure1.cif`)
+    // absolute, since Chrome drops a relative uri-list from a real drag and no zone accepts it
+    expect(data.get(`text/uri-list`)).toBe(
+      new URL(`/files/structure1.cif`, location.href).href,
+    )
     expect(JSON.parse(data.get(`application/json`) ?? ``)).toEqual({
       name: `structure1.cif`,
       url: `/files/structure1.cif`,
