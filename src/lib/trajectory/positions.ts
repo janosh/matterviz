@@ -49,27 +49,23 @@ export const curve_slots = (labels: string[]): { label: string; slot: number }[]
   return slots
 }
 
-// Turn per-frame Cartesian positions into a continuous unwrapped trajectory by accumulating
-// minimum-image steps straight into a second flat buffer. Stays flat because
+// Turn per-frame WRAPPED Cartesian positions into a continuous unwrapped trajectory by
+// accumulating minimum-image steps straight into a second flat buffer. Stays flat because
 // a Vec3[][] round trip costs ~660 MB of nested arrays for a 96 MB buffer (2000 frames x
 // 2000 atoms, measured), putting the 512 MB DEFAULT_POSITION_STREAM_MAX_BYTES budget out of
 // reach. The kernel is still math's verified minimum-image search, over one reused scratch
 // triple so the inner loop allocates nothing per atom-frame.
 //
-// An atom stored n cells from the origin, x + n h, also moves by n (h' - h) whenever the cell
-// changes from h to h' (NPT), which is no displacement (von Bulow et al., JCP 153, 021101
-// (2020)), so steps leave it out. Wrapped atoms have n = 0.
-//
-// Pass `coords_unwrapped` for coordinates that are ALREADY unwrapped (e.g. a LAMMPS dump with
-// xu/yu/zu columns, which the parser flags): the minimum image convention would silently
-// truncate every real displacement longer than half a cell, so only n (h' - h) is removed.
+// CALLER BEWARE: the input must be wrapped coordinates. Feeding coordinates that are
+// ALREADY unwrapped (e.g. a LAMMPS dump with xu/yu/zu columns, which the parser flags as
+// `coords_unwrapped: true`) re-applies the minimum image convention and silently truncates
+// every real displacement longer than half a cell — check that flag before calling this.
 export function unwrap_flat_positions(
   positions: Float64Array,
   n_frames: number,
   n_atoms: number,
   lattice_matrices: (Matrix3x3 | null)[] | null,
   pbc: Pbc,
-  coords_unwrapped = false,
 ): Float64Array {
   const unwrapped = new Float64Array(positions.length)
   // Frame 0 is the reference and is copied verbatim
@@ -77,10 +73,7 @@ export function unwrap_flat_positions(
   const from: Vec3 = [0, 0, 0]
   const target: Vec3 = [0, 0, 0]
   const step: Vec3 = [0, 0, 0]
-  const fold_axes: Pbc = coords_unwrapped ? [false, false, false] : pbc
-  const [wrap_a, wrap_b, wrap_c] = fold_axes
-  // The previous frame with every atom's image n moved from that frame's cell to this one's
-  const carried = new Float64Array(n_atoms * 3)
+  const [wrap_a, wrap_b, wrap_c] = pbc
   // A fixed cell hands back the same matrix every frame; only NPT rebuilds the inverse.
   // Seeded from frame 0 because the loop starts at 1: without it, a null lattice at frame 1
   // has no cell to fall back on and takes the plain difference the fallback below exists to
@@ -92,28 +85,7 @@ export function unwrap_flat_positions(
 
   for (let frame_idx = 1; frame_idx < n_frames; frame_idx++) {
     const frame_lattice = lattice_matrices?.[frame_idx] ?? null
-    const base = frame_idx * n_atoms * 3
-    let previous = positions.subarray(base - n_atoms * 3, base)
     if (frame_lattice && frame_lattice !== cached_lattice) {
-      if (cached_lattice && converters) {
-        carried.set(previous)
-        for (const [axis, [rec_x, rec_y, rec_z]] of converters.reciprocal.entries()) {
-          if (!pbc[axis]) continue
-          const [old_x, old_y, old_z] = cached_lattice[axis]
-          const [new_x, new_y, new_z] = frame_lattice[axis]
-          const [diff_x, diff_y, diff_z] = [new_x - old_x, new_y - old_y, new_z - old_z]
-          for (let off = 0; off < carried.length; off += 3) {
-            const image = Math.floor(
-              rec_x * previous[off] + rec_y * previous[off + 1] + rec_z * previous[off + 2],
-            )
-            if (image === 0) continue
-            carried[off] += image * diff_x
-            carried[off + 1] += image * diff_y
-            carried[off + 2] += image * diff_z
-          }
-        }
-        previous = carried
-      }
       cached_lattice = frame_lattice
       converters = create_lattice_converters(frame_lattice)
     }
@@ -123,6 +95,8 @@ export function unwrap_flat_positions(
     // of up to one box length, and because the unwrap accumulates it corrupts every later
     // frame too. One null cell in a 21-frame run reported MSD 445 A^2 against a true 900.
     const lattice = frame_lattice ?? cached_lattice
+    const prev_base = (frame_idx - 1) * n_atoms * 3
+    const base = frame_idx * n_atoms * 3
     if (converters && (wrap_a || wrap_b || wrap_c) && is_diagonal(converters.lattice)) {
       // min_image_displacement_into's diagonal branch with the cell hoisted out of the atom loop
       // for the common orthogonal MD box: bit-identical and ~2x faster (2000 frames x 2000
@@ -130,16 +104,15 @@ export function unwrap_flat_positions(
       const { lattice: cell, reciprocal } = converters
       const [len_a, len_b, len_c] = [cell[0][0], cell[1][1], cell[2][2]]
       const [inv_a, inv_b, inv_c] = [reciprocal[0][0], reciprocal[1][1], reciprocal[2][2]]
-      for (let from_off = 0; from_off < n_atoms * 3; from_off += 3) {
-        const off = base + from_off
+      for (let off = base; off < base + n_atoms * 3; off += 3) {
         const prev = off - n_atoms * 3
-        const frac_a = inv_a * (positions[off] - previous[from_off])
-        const frac_b = inv_b * (positions[off + 1] - previous[from_off + 1])
-        const frac_c = inv_c * (positions[off + 2] - previous[from_off + 2])
+        const frac_a = inv_a * (positions[off] - positions[prev])
+        const frac_b = inv_b * (positions[off + 1] - positions[prev + 1])
+        const frac_c = inv_c * (positions[off + 2] - positions[prev + 2])
         // Each on its own: a sum of two finite 1e308 steps overflows to Infinity
         if (!Number.isFinite(frac_a) || !Number.isFinite(frac_b) || !Number.isFinite(frac_c))
           throw new TypeError(
-            `Minimum-image displacement is non-finite: from=[${previous.subarray(from_off, from_off + 3)}], ` +
+            `Minimum-image displacement is non-finite: from=[${positions.subarray(prev, prev + 3)}], ` +
               `target=[${positions.subarray(off, off + 3)}], fractional=[${frac_a}, ${frac_b}, ${frac_c}]`,
           )
         // `+ 0` matches the positive zero min_image_displacement_into returns
@@ -153,15 +126,15 @@ export function unwrap_flat_positions(
       continue
     }
     for (let atom_idx = 0; atom_idx < n_atoms; atom_idx++) {
+      const prev_off = prev_base + atom_idx * 3
       const off = base + atom_idx * 3
-      const prev_off = off - n_atoms * 3
       for (let axis = 0; axis < 3; axis++) {
-        from[axis] = previous[atom_idx * 3 + axis]
+        from[axis] = positions[prev_off + axis]
         target[axis] = positions[off + axis]
       }
       // Plain difference only before any cell has been seen - nothing was wrapped yet
       if (lattice && converters) {
-        min_image_displacement_into(from, target, lattice, converters, fold_axes, step)
+        min_image_displacement_into(from, target, lattice, converters, pbc, step)
       } else {
         for (let axis = 0; axis < 3; axis++) step[axis] = target[axis] - from[axis]
       }
@@ -183,32 +156,17 @@ const unwrap_cache = new WeakMap<
   (next: TrajectoryPositionStream, axes: Pbc) => Float64Array | undefined
 >()
 
-const is_fixed_cell = (cells: (Matrix3x3 | null)[]): boolean => {
-  const first = cells.find(Boolean)?.flat()
-  return cells.every((cell) => !cell || (first && same_values(cell.flat(), first)))
-}
-
-// `unwrapped` is false for coordinates that were stored unwrapped. Those still lose the
-// artificial motion of a changing cell.
 export const unwrapped_positions_of = (
   stream: TrajectoryPositionStream,
 ): { coords: Float64Array; unwrapped: boolean } => {
   const { positions, n_frames, n_atoms, lattice_matrices, coords_unwrapped, pbc } = stream
   const axes: Pbc = pbc ?? [true, true, true]
-  if (!lattice_matrices || !axes.some(Boolean)) return { coords: positions, unwrapped: false }
-  if (coords_unwrapped && is_fixed_cell(lattice_matrices))
+  if (coords_unwrapped || !lattice_matrices || !axes.some(Boolean))
     return { coords: positions, unwrapped: false }
   let coords = unwrap_cache.get(positions)?.(stream, axes)
   if (!coords) {
     if (!lattice_matrices.some(Boolean)) return { coords: positions, unwrapped: false }
-    coords = unwrap_flat_positions(
-      positions,
-      n_frames,
-      n_atoms,
-      lattice_matrices,
-      axes,
-      coords_unwrapped,
-    )
+    coords = unwrap_flat_positions(positions, n_frames, n_atoms, lattice_matrices, axes)
     const order = lattice_matrices.slice()
     const saved_axes = [...axes]
     const snapshots = new Map<Matrix3x3, number[]>()
@@ -218,7 +176,6 @@ export const unwrapped_positions_of = (
       if (
         next.n_atoms !== n_atoms ||
         next.n_frames !== n_frames ||
-        next.coords_unwrapped !== coords_unwrapped ||
         !same_values(saved_axes, next_axes) ||
         !next.lattice_matrices ||
         !same_values(order, next.lattice_matrices)
@@ -231,7 +188,7 @@ export const unwrapped_positions_of = (
       return coords
     })
   }
-  return { coords, unwrapped: !coords_unwrapped }
+  return { coords, unwrapped: true }
 }
 
 // Layout checks every lag analysis runs before touching the buffer, prefixed with the

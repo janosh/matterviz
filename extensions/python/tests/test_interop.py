@@ -228,6 +228,7 @@ def test_structure_dict_ase(ase_atoms: tuple[Atoms, Atoms]) -> None:
     atoms.set_array("force_mlip", np.array([[0.0, 0.5, 0], [0, -0.5, 0]]))
     # string columns are object arrays when ase.io reads them from extended XYZ
     atoms.set_array("side", np.array(["film", "substrate"], dtype=object))
+    atoms.set_array("energy_std", np.array([0.1, np.nan]))  # NaN: a site without it
     struct = structure_dict(atoms)
     assert struct["lattice"]["pbc"] == [True, True, False]
     assert struct["properties"] == {"energy": -3.5, "spacegroup": 225}
@@ -246,7 +247,8 @@ def test_structure_dict_ase(ase_atoms: tuple[Atoms, Atoms]) -> None:
     # ASE's time unit is 10.1805 fs, so 1 A per ASE time is 0.0982269 A/fs
     np.testing.assert_allclose(velocities, [[0.0982269, 0, 0], [0, 0, 0]], rtol=1e-6)
     assert [site["properties"] for site in struct["sites"]] == [
-        {"magmom": 1.0, "charge": 0.5, "force_mlip": [0, 0.5, 0], "side": "film"},
+        {"magmom": 1.0, "charge": 0.5, "force_mlip": [0, 0.5, 0], "side": "film"}
+        | {"energy_std": 0.1},
         {"magmom": -1, "charge": 0, "force_mlip": [0, -0.5, 0], "side": "substrate"},
     ]
 

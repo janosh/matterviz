@@ -243,6 +243,11 @@ def frame_input(item: Any) -> tuple[dict[str, Any], dict[str, Any]]:
         props = {key: val for key, val in item.items() if key != "structure"}
         item = item["structure"]
     struct = structure_dict(item)
+    # per-atom numbers and strings of ASE would rule out the binary format
+    arrays = getattr(item, "arrays", {})
+    for key in [key for key, val in arrays.items() if val.shape[1:] != (3,)]:
+        for site in struct["sites"]:
+            site["properties"].pop(key, None)
     results = getattr(getattr(item, "calc", None), "results", None) or {}
     return struct, {**(struct.get("properties") or {}), **results, **props}
 

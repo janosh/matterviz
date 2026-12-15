@@ -9,7 +9,6 @@ import gzip
 import inspect
 import json
 import os
-import sys
 import unicodedata
 import urllib.request
 from collections import defaultdict
@@ -18,7 +17,6 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 import traitlets as tl
 from anywidget import AnyWidget
-from ipywidgets import Widget, widget_serialization
 
 from matterviz.widgets._normalize import normalize_plot_series
 from matterviz.widgets._traits import optional_trait, validator
@@ -148,67 +146,15 @@ def static_png_bundle(widget: MatterVizWidget, **img_kwargs: Any) -> dict[str, s
     return {"image/png": png, "text/plain": f"<{type(widget).__name__}>"}
 
 
-def in_marimo_notebook() -> bool:
-    """Whether code runs in a marimo notebook (marimo's public check). Merely having
-    imported marimo (a script, a test) doesn't count.
-    """
-    marimo = sys.modules.get("marimo")
-    return marimo is not None and marimo.running_in_notebook()
-
-
-class _SharedBundle(Widget):
-    """Text of a local bundle build, which a browser can't load from its path: one
-    model per kernel that all its widgets import, so notebooks hold one ~6 MB copy and
-    pages run one module (and one set of stylesheets) instead of one per widget.
-    """
-
-    text = tl.Unicode(read_only=True).tag(sync=True)
-
-    def __init__(self, text: str) -> None:
-        """Open the model with its text, so frontends never see it empty."""
-        self.set_trait("text", text)
-        super().__init__()
-
-
-# the shared bundle new widgets load, by source (a rebuild replaces it)
-_shared_bundles: dict[str, _SharedBundle] = {}
-
-# _esm of widgets with a _SharedBundle: imports its text once per page, keeping the
-# module on its model under a symbol (ipywidgets' models have their own `module`)
-_SHARED_BUNDLE_ESM = """\
-const imported = Symbol.for("matterviz.bundle")
-const load_bundle = async (model) => {
-  const bundle_id = model.get("_bundle").replace("IPY_MODEL_", "")
-  const bundle = await model.widget_manager.get_model(bundle_id)
-  bundle[imported] ??= (async () => {
-    const url = URL.createObjectURL(
-      new Blob([bundle.get("text")], { type: "text/javascript" }),
-    )
-    try {
-      return await import(url)
-    } finally {
-      URL.revokeObjectURL(url)
-    }
-  })()
-  return (await bundle[imported]).default
-}
-export default {
-  render: async (context) => (await load_bundle(context.model)).render(context),
-}
-"""
-
-
-# _esm of widgets with a local build in marimo: the bundle gzipped, imported from a
-# blob. `marimo export html` pages import _esm from a data: URL, where the plain ~6 MB
-# bundle takes Chromium about 10 GB (a crash), while this loader takes 0.2 GB. As plain
-# text instead of gzipped, the bundle would crash the loader too.
-_PACKED_BUNDLE_ESM = """\
-const packed = await fetch("data:application/gzip;base64,%s")
-const script = new Response(
-  packed.body.pipeThrough(new DecompressionStream("gzip")),
-  { headers: { "content-type": "text/javascript" } },
-)
-const url = URL.createObjectURL(await script.blob())
+# _esm of widgets with a local build, whose path a browser can't load: the gzipped
+# bundle (1.8 of 5.5 MB), imported from a blob. `marimo export html` pages import _esm
+# from a data: URL, where the plain bundle takes Chromium about 10 GB (a crash).
+_LOCAL_BUNDLE_ESM = """\
+const packed = Uint8Array.from(atob("%s"), (char) => char.charCodeAt(0))
+const gunzip = new DecompressionStream("gzip")
+const unpacked = new Blob([packed]).stream().pipeThrough(gunzip)
+const headers = { "content-type": "text/javascript" }
+const url = URL.createObjectURL(await new Response(unpacked, { headers }).blob())
 const bundle = await import(url)
 URL.revokeObjectURL(url)
 export default bundle.default
@@ -216,22 +162,10 @@ export default bundle.default
 
 
 @lru_cache(maxsize=1)
-def _packed_bundle_esm(text: str) -> str:
+def _local_bundle_esm(text: str) -> str:
     """The same text for the same bundle, which marimo then serves as one file."""
-    return _PACKED_BUNDLE_ESM % base64.b64encode(
-        gzip.compress(text.encode(), mtime=0)
-    ).decode("ascii")
-
-
-def _shared_bundle(bundle_dir: str) -> _SharedBundle:
-    """The kernel's model of a local build's text, new after a rebuild or once closed
-    (``Widget.close_all()``).
-    """
-    text = fetch_widget_asset("matterviz.js", bundle_dir)
-    bundle = _shared_bundles.get(bundle_dir)
-    if bundle is None or bundle.comm is None or bundle.text != text:
-        bundle = _shared_bundles[bundle_dir] = _SharedBundle(text)
-    return bundle
+    packed = gzip.compress(text.encode(), mtime=0)
+    return _LOCAL_BUNDLE_ESM % base64.b64encode(packed).decode("ascii")
 
 
 class MatterVizWidget(AnyWidget):
@@ -243,10 +177,6 @@ class MatterVizWidget(AnyWidget):
     # bundle it synced whatever MATTERVIZ_ANYWIDGET_DIR is by then
     _bundle_dir: str
     _esm_text: str | None
-    # the local build _esm imports, None where _esm loads the bundle itself
-    _bundle = tl.Instance(_SharedBundle, allow_none=True).tag(
-        sync=True, **widget_serialization
-    )
     # every other synced trait is generated per widget from the bundle's schema
     # (_schema_traits.py), so a widget has exactly the traits its component reads:
     # e.g. no show_controls without a controls pane
@@ -341,18 +271,12 @@ class MatterVizWidget(AnyWidget):
         # A remote bundle syncs as the URL of its code-split entry, whose chunks load
         # per component (~0.8 MB for a 2D plot vs ~5.4 MB), and which anywidget
         # imports: construction fetches nothing (works offline) and saved notebooks
-        # carry a short URL per widget, not a ~6 MB bundle copy. The browser can't load
-        # a local build's path, so its widgets share one model with the single file's
-        # text. marimo closes a model when the cell that made it reruns, which would
-        # break the other cells' widgets, but serves equal _esm texts as one file
-        if _is_url(self._bundle_dir):
-            self._esm = f"{self._bundle_dir}/split/matterviz.js"
-        elif in_marimo_notebook():
-            self._esm = _packed_bundle_esm(self._resolve_esm())
-        else:
-            self._esm = _SHARED_BUNDLE_ESM
-            self._bundle = bundle = _shared_bundle(self._bundle_dir)
-            self._esm_text = bundle.text
+        # carry a short URL per widget, not a bundle copy
+        self._esm = (
+            f"{self._bundle_dir}/split/matterviz.js"
+            if _is_url(self._bundle_dir)
+            else _local_bundle_esm(self._resolve_esm())
+        )
 
         super().__init__(**kwargs)
 

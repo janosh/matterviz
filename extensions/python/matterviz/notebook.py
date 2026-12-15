@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import importlib
+import sys
 from typing import TYPE_CHECKING, Any
 
 from matterviz.interop import is_structure_like
 from matterviz.widgets.band_structure import BandStructureWidget
-from matterviz.widgets.base import in_marimo_notebook
 from matterviz.widgets.composition import CompositionWidget
 from matterviz.widgets.convex_hull import ConvexHullWidget
 from matterviz.widgets.dos import DosWidget
@@ -81,6 +81,14 @@ def _widget_mime_bundle(obj: Any) -> dict[str, Any] | tuple[dict, dict] | None:
     IPython shows the traceback and falls back to the object's own repr.
     """
     return create_widget(obj)._repr_mimebundle_()
+
+
+def in_marimo_notebook() -> bool:
+    """Whether code runs in a marimo notebook (marimo's public check). Merely having
+    imported marimo (a script, a test) doesn't count.
+    """
+    marimo = sys.modules.get("marimo")
+    return marimo is not None and marimo.running_in_notebook()
 
 
 def _set_marimo_display(module_path: str, class_name: str, *, on: bool) -> None:

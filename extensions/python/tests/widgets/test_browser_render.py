@@ -742,65 +742,12 @@ def test_figure_fills_its_grid_cell(
     assert heights == [default_height, 900 if fills else default_height]
 
 
-def test_local_bundle_widgets_share_one_module() -> None:
-    """Widgets of a local build import their shared bundle once (one set of
-    stylesheets, however many widgets), and the ring around a selected point pulses
-    without layout work.
+def test_local_esm_loads_from_data_url() -> None:
+    """A local build's _esm imports from a base64 data: URL, as in `marimo export html`
+    pages. The plain bundle runs Chromium out of memory there.
     """
     from playwright.sync_api import sync_playwright
 
-    point = {"series_idx": 0, "point_idx": 1}
-    widget = mv.scatter_plot([{"x": [1, 2, 3], "y": [1, 4, 2]}], selected_point=point)
-    assert widget._bundle is not None
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
-        page = browser.new_page()
-        page.set_content("<div id=first></div><div id=second></div>")
-        # like ipywidgets' models, the bundle's has a `module` that isn't ours
-        n_sheets = page.evaluate(
-            """async ([esm, text, state]) => {
-              const shared = { module: '@jupyter-widgets/base', get: () => text }
-              const no_op = () => {}
-              const model = {
-                get: (key) => (key === '_bundle' ? 'IPY_MODEL_shared' : state[key]),
-                set: no_op, save_changes: no_op, on: no_op, off: no_op,
-                widget_manager: {
-                  get_model: async (id) => (id === 'shared' ? shared : undefined),
-                },
-              }
-              const counts = []
-              for (const id of ['first', 'second']) {
-                // anywidget imports each widget's _esm on its own
-                const blob = new Blob([esm], { type: 'text/javascript' })
-                const { default: widget } = await import(URL.createObjectURL(blob))
-                await widget.render({ model, el: document.getElementById(id) })
-                counts.push(document.adoptedStyleSheets.length)
-              }
-              return counts
-            }""",
-            [widget._esm, widget._bundle.text, widget._frontend_state()],
-        )
-        page.wait_for_selector("#second .effect-ring", timeout=TIMEOUT * 1000)
-        assert page.locator(".matterviz-widget .effect-ring").count() == 2
-        animated = page.evaluate(
-            """() => document.querySelector('.effect-ring').getAnimations()
-              .flatMap(({ effect }) => effect.getKeyframes())
-              .flatMap(({ offset, computedOffset, easing, composite, ...props }) =>
-                Object.keys(props))"""
-        )
-        browser.close()
-    assert n_sheets[0] == n_sheets[1] > 1
-    # a size or transform would lay out a JupyterLab page every frame
-    assert set(animated) == {"opacity"}
-
-
-def test_marimo_esm_loads_from_data_url(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A local build's _esm in marimo imports from a base64 data: URL, as in `marimo
-    export html` pages. The plain bundle runs Chromium out of memory there.
-    """
-    from playwright.sync_api import sync_playwright
-
-    monkeypatch.setattr("matterviz.widgets.base.in_marimo_notebook", lambda: True)
     widget = mv.histogram({"x": [1, 2, 2, 3]})
     esm = base64.b64encode(widget._esm.encode()).decode()
     with sync_playwright() as playwright:

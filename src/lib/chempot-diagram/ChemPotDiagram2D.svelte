@@ -350,8 +350,7 @@
     container-type: size;
     width: var(--chempot-width, 100%);
     height: var(--chempot-height, auto);
-    /* the height when neither caller nor parent sets one (see Trajectory.svelte) */
-    contain-intrinsic-height: var(--chempot-intrinsic-height, 600px);
+    contain-intrinsic-height: 600px;
     min-height: 0;
     /* one cell for every child: overlays count from the content box (see Structure.svelte) */
     display: grid;

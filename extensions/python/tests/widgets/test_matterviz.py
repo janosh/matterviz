@@ -13,7 +13,6 @@ from unittest.mock import Mock, patch
 from urllib.error import URLError
 
 import ipywidgets
-import ipywidgets.embed
 import pytest
 
 import matterviz as mv
@@ -138,52 +137,28 @@ def test_remote_bundle_syncs_as_url(
     urlopen.assert_called_once_with(f"{bundle_dir}/matterviz.js", timeout=30)
 
 
-def test_local_bundle_syncs_as_one_shared_text(
+def test_local_bundle_syncs_gzipped(
     tmp_path: Path, urlopen: Mock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Widgets of a local build share one model with its text, read once per
-    modification: new widgets load a rebuild, existing ones keep theirs, and a dir
-    without the bundle raises.
+    """A local build syncs gzipped, read once per modification: new widgets load a
+    rebuild, existing ones keep theirs, and a dir without the bundle raises.
     """
 
-    def shared_bundle(widget: MatterVizWidget) -> widget_base._SharedBundle:
-        assert widget._bundle is not None
-        return widget._bundle
+    def packed_text(widget: MatterVizWidget) -> str:
+        (packed,) = re.findall(r'atob\("([^"]+)"\)', widget._esm)
+        return gzip.decompress(base64.b64decode(packed)).decode()
 
     bundle = tmp_path / "matterviz.js"
     bundle.write_text("/* build 1 */")
     monkeypatch.setenv(ENV_VAR, f"{tmp_path}/")
     old_widget = MatterVizWidget()
     build_1 = fetch_widget_asset("matterviz.js")
-    assert shared_bundle(old_widget).text == build_1 == "/* build 1 */"
+    assert packed_text(old_widget) == build_1 == "/* build 1 */"
     assert fetch_widget_asset("matterviz.js") is build_1  # not read again
-    second = MatterVizWidget()
-    assert second._bundle is old_widget._bundle
-    # a saved or exported widget brings the model along that its _esm imports
-    state = ipywidgets.embed.dependency_state([second, old_widget])
-    bundle_id = shared_bundle(old_widget).model_id
-    assert state[second.model_id]["state"]["_bundle"] == f"IPY_MODEL_{bundle_id}"
-    assert state[bundle_id]["state"]["text"] == build_1
-    assert json.dumps(state).count("/* build 1 */") == 1
-    # one closed by Widget.close_all() is no use to a new widget
-    shared_bundle(old_widget).close()
-    assert shared_bundle(MatterVizWidget()).comm is not None
-
-    # marimo closes shared models with their cell, but serves equal _esm texts as one
-    # file. Exports still inline the plain bundle
-    with patch.object(widget_base, "in_marimo_notebook", return_value=True):
-        first, second = MatterVizWidget(), MatterVizWidget()
-    assert first._bundle is None
-    assert first._esm == second._esm
-    packed = re.findall(r"base64,([^\"]+)", first._esm)
-    assert [gzip.decompress(base64.b64decode(data)) for data in packed] == [
-        build_1.encode()
-    ]
-    assert first._resolve_esm() == build_1
 
     bundle.write_text("/* build 2 */")
     os.utime(bundle, ns=(0, bundle.stat().st_mtime_ns + 1))
-    assert shared_bundle(MatterVizWidget()).text == "/* build 2 */"
+    assert packed_text(MatterVizWidget()) == "/* build 2 */"
     # the rebuild replaced the cached text instead of piling up beside it
     assert list(widget_base._asset_texts) == [f"{tmp_path}/matterviz.js"]
 
@@ -194,7 +169,7 @@ def test_local_bundle_syncs_as_one_shared_text(
         MatterVizWidget()
 
     monkeypatch.delenv(ENV_VAR)
-    assert shared_bundle(old_widget).text == "/* build 1 */"
+    assert packed_text(old_widget) == "/* build 1 */"
     assert old_widget._resolve_esm() == "/* build 1 */"
     # a local build has no URL a page could reference, so it is inlined
     assert "const esm_url = URL.createObjectURL" in old_widget.to_html()

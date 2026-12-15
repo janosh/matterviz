@@ -274,9 +274,8 @@ this pane exports them all as one figure, and their data as given. -->
     --scene-bg: transparent;
     width: var(--bands-dos-width, 100%);
     height: var(--bands-dos-height, auto);
-    /* the height when neither caller nor parent sets one (see Trajectory.svelte) */
     contain: size;
-    contain-intrinsic-height: var(--bands-dos-intrinsic-height, 500px);
+    contain-intrinsic-height: 500px;
     min-height: 0;
     gap: var(--bands-dos-gap, 1em);
     > :global(*) {

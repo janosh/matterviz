@@ -70,12 +70,9 @@ def test_widget_grid_static_repr(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_widget_grid_in_marimo(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A grid displays in marimo, which shows no ipywidgets boxes, as HTML that embeds
-    each cell's widget, or its PNG when static.
-    """
+    """Marimo shows no ipywidgets boxes, so a grid embeds its widgets in HTML there."""
     # a stand-in: the real one hooks into every widget made after its first display
     marimo = SimpleNamespace(
-        running_in_notebook=lambda: True,
         Html=lambda text: SimpleNamespace(text=text),
         as_html=lambda widget: SimpleNamespace(text=f"<live-{widget.css}>"),
     )
@@ -84,11 +81,3 @@ def test_widget_grid_in_marimo(monkeypatch: pytest.MonkeyPatch) -> None:
     live_html = grid._display_().text
     assert "grid-template-columns:repeat(2, minmax(0, 1fr))" in live_html
     assert "<div><b>a</b><live-a></div><div><b>b</b><live-b></div>" in live_html
-    monkeypatch.setenv("MATTERVIZ_STATIC", "1")
-    monkeypatch.setattr(
-        "matterviz.widgets.base.static_png_bundle",
-        lambda widget, **_img_kwargs: {"image/png": widget.css * 3},
-    )
-    static_html = grid._display_().text
-    assert "base64,aaa'" in static_html
-    assert "<live-" not in static_html

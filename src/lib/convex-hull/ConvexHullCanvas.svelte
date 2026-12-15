@@ -381,8 +381,7 @@
     container-type: size; /* enable cqh/cqw for responsive sizing */
     width: 100%;
     height: var(--hull-height, auto);
-    /* the height when neither caller nor parent sets one (see Trajectory.svelte) */
-    contain-intrinsic-height: var(--hull-intrinsic-height, 500px);
+    contain-intrinsic-height: 500px;
     min-height: 0;
     background: var(--scene-bg);
     border-radius: var(--scene-border-radius);

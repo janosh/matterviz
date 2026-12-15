@@ -1,7 +1,7 @@
 import type { DataSeries } from '#lib/plot/index.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import StructureExplorer from '#lib/structure/StructureExplorer.svelte'
-import { createRawSnippet, flushSync } from 'svelte'
+import { flushSync } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { mount_in_test, query } from '../setup.ts'
 import { make_crystal } from '../test-fixtures.ts'
@@ -115,24 +115,5 @@ describe(`StructureExplorer`, () => {
     query(target, `.elements button`).click()
     flushSync()
     expect(plot().highlighted_ids ?? null).toBeNull()
-  })
-
-  test(`a plot snippet selects structures from any other figure`, () => {
-    const figure = createRawSnippet<[(structure_idx: number) => void, number[] | null]>(
-      (select, matching) => ({
-        render: () => `<button>${matching()}</button>`,
-        setup: (node) => node.addEventListener(`click`, () => select()(2)),
-      }),
-    )
-    const target = mount_in_test(StructureExplorer, {
-      structures,
-      plot: figure,
-      active_elements: [`Na`],
-    })
-    const button = query(target, `button`)
-    expect(button.textContent).toBe(`0,1`)
-    button.click()
-    flushSync()
-    expect(viewer().structure).toBe(structures[2])
   })
 })

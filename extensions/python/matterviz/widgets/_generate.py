@@ -119,7 +119,7 @@ def schema_traits_source(schema: dict[str, dict[str, Any]]) -> str:
     # declarations (including defaults and validation), keeping overrides local.
     bases: dict[str, str] = {}
     for mixin, keys in (
-        ("_DualAxisPlot", {"x2_axis"}),
+        ("_DualAxisPlot", {"x2_axis", "show_controls"}),
         ("_CartesianPlot", {"display", "padding"}),
         ("_PlotWithLegend", {"show_legend", "padding"}),
         ("_ControlPane", {"controls_pane_props"}),

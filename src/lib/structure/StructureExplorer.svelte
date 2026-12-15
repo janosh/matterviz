@@ -5,7 +5,7 @@
   import type { DataSeries } from '#lib/plot/index.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
   import { toggle_item } from '#lib/utils.ts'
-  import type { ComponentProps, Snippet } from 'svelte'
+  import type { ComponentProps } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import { get_element_counts } from './density.ts'
   import type { AnyStructure } from './index.ts'
@@ -19,7 +19,6 @@
     active_elements = $bindable([]),
     plot_props = {},
     structure_props = {},
-    plot,
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     // The structures the plot's points stand for
@@ -43,10 +42,6 @@
     >
     // Passed on to the structure viewer
     structure_props?: Omit<ComponentProps<typeof Structure>, `structure` | `allow_file_drop`>
-    // Any other figure in place of the scatter plot, given a function to call with the index
-    // of the structure to show, and the indices of the structures that hold active_elements
-    // (null without any)
-    plot?: Snippet<[select: (structure_idx: number) => void, matching: number[] | null]>
   } = $props()
 
   const select = (structure_idx: unknown): void => {
@@ -74,14 +69,10 @@
     return null
   })
 
-  const needs_elements = $derived(show_elements || active_elements.length > 0)
   const element_sets = $derived(
-    needs_elements
-      ? structures.map(
-          (structure) =>
-            new Set(Object.keys(get_element_counts(structure)) as ElementSymbol[]),
-        )
-      : [],
+    structures.map(
+      (structure) => new Set(Object.keys(get_element_counts(structure)) as ElementSymbol[]),
+    ),
   )
   const structures_per_element = $derived.by(() => {
     const counts: Partial<Record<ElementSymbol, number>> = {}
@@ -105,18 +96,14 @@
 <div {...rest} class={[`structure-explorer`, rest.class]}>
   <div class="panes" class:with-elements={show_elements}>
     <div class="pane" style="grid-area: plot">
-      {#if plot}
-        {@render plot(select, matching)}
-      {:else}
-        <ScatterPlot
-          {...plot_props}
-          series={linked_series}
-          {selected_point}
-          highlighted_ids={matching ?? plot_props.highlighted_ids}
-          on_point_click={({ point }: ScatterHandlerEvent) =>
-            select(linked_series[point.series_idx]?.point_ids[point.point_idx])}
-        />
-      {/if}
+      <ScatterPlot
+        {...plot_props}
+        series={linked_series}
+        {selected_point}
+        highlighted_ids={matching ?? plot_props.highlighted_ids}
+        on_point_click={({ point }: ScatterHandlerEvent) =>
+          select(linked_series[point.series_idx]?.point_ids[point.point_idx])}
+      />
     </div>
     <div class="pane" style="grid-area: structure">
       <Structure

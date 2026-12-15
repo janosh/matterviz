@@ -32,28 +32,3 @@ A plot of many structures beside a viewer of one: click a point to see its struc
 />
 <p>Selected: {structures[selected_idx].id}</p>
 ```
-
-## Any other figure
-
-The `plot` snippet replaces the scatter plot. From the figure's click handler, call the function it gets with a structure's index. Its second argument lists the structures that hold the clicked elements.
-
-```svelte example
-<script lang="ts">
-  import { BarPlot, StructureExplorer } from 'matterviz'
-  import { structures } from '#site/structures.ts'
-
-  const shown = structures.slice(0, 12)
-  const series = [{ x: shown.map((_, idx) => idx), y: shown.map(({ sites }) => sites.length) }]
-</script>
-
-<StructureExplorer structures={shown}>
-  {#snippet plot(select)}
-    <BarPlot
-      {series}
-      x_axis={{ label: `Structure` }}
-      y_axis={{ label: `Sites` }}
-      on_bar_click={({ bar_idx }) => select(bar_idx)}
-    />
-  {/snippet}
-</StructureExplorer>
-```

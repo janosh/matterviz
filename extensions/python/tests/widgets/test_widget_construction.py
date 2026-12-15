@@ -115,10 +115,7 @@ def test_widget_notebook_integration() -> None:
     model_view = ("AnyModel", "AnyView", "anywidget", "anywidget")
     names = ("_model_name", "_view_name", "_model_module", "_view_module")
     assert tuple(getattr(widget, name) for name in names) == model_view
-    # the frontend loads a local build from the model its widgets share
     esm = widget._resolve_esm()
-    assert widget._bundle is not None
-    assert widget._bundle.text == esm
     assert len(esm) > 1000
     assert "export default" in esm or " as default" in esm
     assert "render" in esm

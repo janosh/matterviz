@@ -295,18 +295,20 @@ export function compute_bar_auto_ranges<Metadata = Record<string, unknown>>(
   return { x: cat_range, x2: cat2_range, y: val_range, y2: val2_range }
 }
 
-// Stack offsets indexed by [original series idx][bar idx] (only bar series in
-// stacked mode contribute; hidden and line series get all-zero rows).
-export function compute_stacked_offsets<Metadata = Record<string, unknown>>(
+// Stack offsets, and whether another bar sits on each bar's tip, indexed by [original series
+// idx][bar idx] (only bar series in stacked mode contribute; hidden and line series get zeros).
+export function compute_stacks<Metadata = Record<string, unknown>>(
   internal_series: readonly NumericBarSeries<Metadata>[],
   mode: BarMode,
   orientation: Orientation,
-): number[][] {
-  if (mode !== `stacked`) return []
+): { offsets: number[][]; covered: boolean[][] } {
+  if (mode !== `stacked`) return { offsets: [], covered: [] }
   const offsets = internal_series.map((srs) => Array.from(srs.x, () => 0))
+  const covered = internal_series.map((srs) => Array.from(srs.x, () => false))
   // Cumulative totals by value axis, sign and category so misaligned x grids stack on the right
   // baseline. One number-keyed map per axis and sign: string keys cost 5x at 200k bars.
   const totals = Array.from({ length: 4 }, () => new Map<number, number>())
+  const tips = Array.from({ length: 4 }, () => new Map<number, [number, number]>())
   internal_series.forEach((srs, series_idx) => {
     if (!(srs.visible ?? true) || srs.render_mode === `line`) return
     const axis_slot = on_secondary_value_axis(srs, orientation) ? 2 : 0
@@ -314,38 +316,17 @@ export function compute_stacked_offsets<Metadata = Record<string, unknown>>(
       const x_val = srs.x[bar_idx]
       const y_val = srs.y[bar_idx]
       if (!Number.isFinite(x_val) || !Number.isFinite(y_val)) continue
-      const acc = totals[axis_slot + (y_val >= 0 ? 0 : 1)]
-      const base = acc.get(x_val) ?? 0
+      const slot = axis_slot + (y_val >= 0 ? 0 : 1)
+      const base = totals[slot].get(x_val) ?? 0
       offsets[series_idx][bar_idx] = base
-      acc.set(x_val, base + y_val)
+      totals[slot].set(x_val, base + y_val)
+      if (y_val === 0) continue // a bar without extent covers nothing
+      const below = tips[slot].get(x_val)
+      if (below) covered[below[0]][below[1]] = true
+      tips[slot].set(x_val, [series_idx, bar_idx])
     }
   })
-  return offsets
-}
-
-// Whether another bar of its stack sits on each bar's tip, indexed like the offsets above:
-// only a stack's outermost bar rounds its corners.
-export const compute_covered_bars = <Metadata = Record<string, unknown>>(
-  internal_series: readonly NumericBarSeries<Metadata>[],
-  mode: BarMode,
-  orientation: Orientation,
-): boolean[][] => {
-  if (mode !== `stacked`) return []
-  // categories with a bar further out, by value axis and sign
-  const taken = Array.from({ length: 4 }, () => new Set<number>())
-  const covered = internal_series.map((srs) => Array.from(srs.x, () => false))
-  for (const [series_idx, srs] of [...internal_series.entries()].toReversed()) {
-    if (!(srs.visible ?? true) || srs.render_mode === `line`) continue
-    const axis_slot = on_secondary_value_axis(srs, orientation) ? 2 : 0
-    for (let bar_idx = srs.x.length - 1; bar_idx >= 0; bar_idx--) {
-      const [x_val, y_val] = [srs.x[bar_idx], srs.y[bar_idx]]
-      if (!Number.isFinite(x_val) || !Number.isFinite(y_val)) continue
-      const further_out = taken[axis_slot + (y_val >= 0 ? 0 : 1)]
-      covered[series_idx][bar_idx] = further_out.has(x_val)
-      if (y_val !== 0) further_out.add(x_val) // a bar without extent covers nothing
-    }
-  }
-  return covered
+  return { offsets, covered }
 }
 
 export interface GroupInfo {

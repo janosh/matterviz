@@ -1,4 +1,10 @@
-import { pad_rect, point_in_rect, rects_overlap, type Rect } from '#lib/plot/core/layout.ts'
+import {
+  pad_rect,
+  point_in_rect,
+  rect_within_rect,
+  rects_overlap,
+  type Rect,
+} from '#lib/plot/core/layout.ts'
 import type {
   Obstacle,
   ReferenceAnnotationCandidate,
@@ -12,16 +18,9 @@ type ReferenceAnnotationPlacementConfig = {
   item: ReferenceAnnotationDecorationItem
   obstacles?: readonly Obstacle[]
   exclusion_rects?: readonly Rect[]
-  // The drawable canvas (whole SVG): a label reaching past it gets clipped
+  // The whole SVG, which clips a label reaching past it
   bounds?: Rect
 }
-
-// Pixels of `rect` outside `bounds`, summed over the four sides
-const overflow_px = (rect: Rect, bounds: Rect): number =>
-  Math.max(0, bounds.x - rect.x) +
-  Math.max(0, bounds.y - rect.y) +
-  Math.max(0, rect.x + rect.width - (bounds.x + bounds.width)) +
-  Math.max(0, rect.y + rect.height - (bounds.y + bounds.height))
 
 type ReferenceAnnotationPlacementResult = {
   candidate: ReferenceAnnotationCandidate
@@ -52,9 +51,9 @@ const validate_candidate = (
   }
 }
 
-// Higher is better. Leaving the canvas (clipped text) weighs like a rectangle collision, both
-// dominate point collisions, then less overflow wins, and candidate order is the final
-// deterministic tie-breaker so an obstacle-free annotation keeps its first candidate.
+// Higher is better. Rectangle collisions and clipped text dominate point collisions, and
+// candidate order is the final deterministic tie-breaker so an obstacle-free annotation keeps
+// its first candidate.
 const score_reference_annotation_candidate = ({
   candidate,
   candidate_idx,
@@ -81,11 +80,10 @@ const score_reference_annotation_candidate = ({
       : point_in_rect({ x, y }, collision_rect),
   ).length
   // the text itself, not its clearance, must fit
-  const overflow = bounds ? overflow_px(candidate.rect, bounds) : 0
+  const clipped = bounds && !rect_within_rect(candidate.rect, bounds) ? 1 : 0
   return (
-    -(exclusion_count + (overflow > 0 ? 1 : 0)) * ((obstacles.length + 1) * OBSTACLE_PENALTY) -
+    -(exclusion_count + clipped) * ((obstacles.length + 1) * OBSTACLE_PENALTY) -
     obstacle_count * OBSTACLE_PENALTY -
-    overflow -
     candidate_idx * PREFERENCE_PENALTY
   )
 }

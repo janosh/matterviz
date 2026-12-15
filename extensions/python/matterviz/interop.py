@@ -81,16 +81,24 @@ def _sites_dict(
     frac_coords = (
         np.linalg.solve(lattice.T, cart_coords.T).T if lattice is not None else None
     )
-    # whole arrays at once: elements of object arrays (strings read by ase.io) are
-    # plain Python objects without a tolist
-    prop_rows = {key: val.tolist() for key, val in site_props.items()}
+    prop_rows = {}
+    for key, values in site_props.items():
+        prop_rows[key] = values.tolist()
+        if values.dtype.kind == "f":  # sites with NaN lack the property
+            finite = np.isfinite(values).all(axis=tuple(range(1, values.ndim)))
+            for idx in np.flatnonzero(~finite):
+                prop_rows[key][idx] = None
     sites = []
     for idx, symbol in enumerate(symbols):
         site: dict[str, Any] = {
             "species": species[idx] if species else [{"element": symbol, "occu": 1}],
             "xyz": cart_coords[idx].tolist(),
             "label": symbol,
-            "properties": {key: rows[idx] for key, rows in prop_rows.items()},
+            "properties": {
+                key: rows[idx]
+                for key, rows in prop_rows.items()
+                if rows[idx] is not None
+            },
         }
         if frac_coords is not None:
             site["abc"] = frac_coords[idx].tolist()
@@ -99,8 +107,8 @@ def _sites_dict(
 
 
 # per-atom arrays ASE keeps itself: read through getters or not site properties
-_ASE_ARRAYS = frozenset({"numbers", "positions", "initial_magmoms", "initial_charges"})
-_ASE_ARRAYS |= {"momenta", "masses", "tags", "spacegroup_kinds"}
+_ASE_ARRAYS = {"numbers", "positions", "initial_magmoms", "initial_charges", "momenta"}
+_ASE_ARRAYS |= {"masses", "tags", "spacegroup_kinds"}
 
 
 def _ase_dict(atoms: Any) -> dict[str, Any]:

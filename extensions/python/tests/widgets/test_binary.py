@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 import pytest
 import traitlets as tl
+from ase import Atoms
 
 from matterviz.interop import make_structure
 from matterviz.widgets import (
@@ -371,6 +372,12 @@ def test_binary_trajectory_wire_dtypes_and_info_channels() -> None:
     str_species = _with_sites(_FE2, species=[["Fe"]] * 2)
     traj = TrajectoryWidget(trajectory=[str_species]).trajectory
     assert decode_envelope(traj)["numbers"].tolist() == [26, 26]
+    # per-atom numbers and strings of ASE are left out, as they would force JSON
+    atoms = Atoms("Fe2", positions=np.eye(3)[:2])
+    atoms.set_array("local_energy", np.ones(2))
+    atoms.set_array("force_mlip", np.ones((2, 3)))
+    traj = TrajectoryWidget(trajectory=[atoms, atoms]).trajectory
+    assert traj["arrays"].keys() == {"positions", "numbers", "force_mlip"}
 
 
 def test_structures_sync_as_one_envelope() -> None:

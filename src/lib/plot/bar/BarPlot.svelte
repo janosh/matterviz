@@ -89,8 +89,7 @@
     bar_width_at,
     compute_bar_auto_ranges,
     compute_group_info,
-    compute_covered_bars,
-    compute_stacked_offsets,
+    compute_stacks,
     normalize_categorical,
   } from './data.ts'
   import {
@@ -448,7 +447,7 @@
     scales: typeof frame.scales = frame.scales,
   ) => {
     const layout = { series_idx, mode, orientation, group_info, ...series_scales(srs, scales) }
-    const bases = mode === `stacked` ? stacked_offsets[series_idx] : undefined
+    const bases = mode === `stacked` ? stacks.offsets[series_idx] : undefined
     return (bar_idx: number) =>
       compute_bar_rect({
         ...layout,
@@ -490,7 +489,7 @@
   ): string => {
     const { cat_scale, val_scale } = series_scales(srs, scales)
     const is_line = srs.render_mode === `line`
-    const bases = mode === `stacked` && !is_line ? stacked_offsets[series_idx] : undefined
+    const bases = mode === `stacked` && !is_line ? stacks.offsets[series_idx] : undefined
     const rect_at = is_line ? null : bar_geometry(srs, series_idx, scales)
     return bar_error_path({
       series: srs,
@@ -803,8 +802,7 @@
       on_bar_hover?.({ ...get_bar_data(series_idx, bar_idx, color), event })
     }
 
-  let stacked_offsets = $derived(compute_stacked_offsets(internal_series, mode, orientation))
-  let covered_bars = $derived(compute_covered_bars(internal_series, mode, orientation))
+  let stacks = $derived(compute_stacks(internal_series, mode, orientation))
   let group_info = $derived(compute_group_info(internal_series, mode))
 
   // === Export ===
@@ -1086,7 +1084,7 @@
                       )
                     : undefined}
                 >
-                  {#each drawn_bars(rendered_bars[series_idx], rect_at, covered_bars[series_idx]) as { bar_idx, path, rect } (bar_idx)}
+                  {#each drawn_bars(rendered_bars[series_idx], rect_at, stacks.covered[series_idx]) as { bar_idx, path, rect } (bar_idx)}
                     {@const click_bar = (event: MouseEvent | KeyboardEvent) =>
                       on_bar_click?.({ ...get_bar_data(series_idx, bar_idx, color), event })}
                     <path

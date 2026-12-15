@@ -24,22 +24,17 @@ Widget functions are named after their component in snake_case (`BrillouinZone` 
 ## Gallery
 
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22em), 1fr)); gap: 1em; margin-block: 1em">
-  <figure style="margin: 0">
-    <img src="https://github.com/janosh/matterviz/releases/download/v0.11.0/python-structure-forces.webp" alt="mv.structure drawing DFT and ML forces on wurtzite GaN as red and blue arrows" loading="lazy" style="width: 100%; border-radius: 6pt" />
-    <figcaption><code>mv.structure</code> with per-site vectors such as DFT vs ML forces</figcaption>
-  </figure>
-  <figure style="margin: 0">
-    <img src="https://github.com/janosh/matterviz/releases/download/v0.11.0/python-trajectory.webp" alt="mv.trajectory showing a rattled silicon supercell next to its energy per frame" loading="lazy" style="width: 100%; border-radius: 6pt" />
-    <figcaption><code>mv.trajectory</code> with linked structure and property plots</figcaption>
-  </figure>
-  <figure style="margin: 0">
-    <img src="https://github.com/janosh/matterviz/releases/download/v0.11.0/python-phonon-bands-dos.webp" alt="mv.bands_and_dos plotting NaCl phonon bands next to their density of states" loading="lazy" style="width: 100%; border-radius: 6pt" />
-    <figcaption><code>mv.bands_and_dos</code> from pymatgen or phonopy objects</figcaption>
-  </figure>
-  <figure style="margin: 0">
-    <img src="https://github.com/janosh/matterviz/releases/download/v0.11.0/python-periodic-table.webp" alt="mv.periodic_table heatmap of Pauling electronegativity" loading="lazy" style="width: 100%; border-radius: 6pt" />
-    <figcaption><code>mv.periodic_table</code> heatmap of an element property</figcaption>
-  </figure>
+  {#each [
+    [`structure-forces`, `structure`, `with per-site vectors such as DFT vs ML forces`],
+    [`trajectory`, `trajectory`, `with linked structure and property plots`],
+    [`phonon-bands-dos`, `bands_and_dos`, `from pymatgen or phonopy objects`],
+    [`periodic-table`, `periodic_table`, `heatmap of an element property`],
+  ] as [image, widget, caption] (image)}
+    <figure style="margin: 0">
+      <img src="https://github.com/janosh/matterviz/releases/download/v0.11.0/python-{image}.webp" alt="mv.{widget} {caption}" loading="lazy" style="width: 100%; border-radius: 6pt" />
+      <figcaption><code>mv.{widget}</code> {caption}</figcaption>
+    </figure>
+  {/each}
 </div>
 
 ## Link widgets
