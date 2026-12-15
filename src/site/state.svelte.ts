@@ -63,19 +63,15 @@ export const url_selection = <T extends string>(
     set value(next: T) {
       pick(next)
     },
-    // chips carry no url: the options are selection keys, not fetchable files, so a drag would
-    // hand a viewer a bogus URL. FilePicker keeps url-less chips click-only.
-    picker: (type: string, label = (option: T): string => option) => {
-      const by_label = new Map(options.map((option) => [label(option), option]))
-      return {
-        files: options.map((option) => ({ name: label(option), url: ``, type })),
-        active_files: [label(value)],
-        on_click: ({ name }: FileInfo) => {
-          const option = by_label.get(name)
-          if (option !== undefined) pick(option)
-        },
-      }
-    },
+    // no url: options are selection keys, not files a drop zone could fetch
+    picker: (type: string, label = (option: T): string => option) => ({
+      files: options.map((option) => ({ name: label(option), url: ``, type })),
+      active_files: [label(value)],
+      on_click: ({ name }: FileInfo) => {
+        const picked = options.find((option) => label(option) === name)
+        if (picked !== undefined) pick(picked)
+      },
+    }),
   }
 }
 

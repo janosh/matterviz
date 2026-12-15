@@ -4,7 +4,7 @@ import { DEFAULT_FILE_TYPE_PAINTS, file_type_paint } from '#lib/io/file-type-pai
 import { color as d3_color, rgb as d3_rgb } from 'd3-color'
 import { type ComponentProps, flushSync, mount, unmount } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
-import { describe, expect, it, vi } from 'vite-plus/test'
+import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { doc_query } from './setup.ts'
 
 describe(`FilePicker`, () => {
@@ -307,11 +307,9 @@ describe(`FilePicker`, () => {
     const [chip, other_chip] = file_items()
     const name = doc_query(`.file-name`)
     name.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true }))
-    // untouched, so the drag still starts from the name
-    expect([chip, other_chip].map((el) => el.getAttribute(`draggable`))).toEqual([
-      `true`,
-      `true`,
-    ])
+    // untouched, so the drag still starts from the name. The property, not the attribute:
+    // happy-dom doesn't reflect it, so the attribute reads `true` even while dragging is paused
+    expect([chip.draggable, other_chip.draggable]).not.toContain(false)
     window.dispatchEvent(new PointerEvent(`pointerup`))
     name.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true, altKey: true }))
     // every chip, so a selection can run on into the next one
@@ -330,16 +328,18 @@ describe(`FilePicker`, () => {
     expect([chip.draggable, other_chip.draggable]).toEqual([true, true])
   })
 
-  // an entry without a url can't be fetched by a drop zone, so dragging it would drop its name
-  // as a bogus URL: it stays click-only unless the host supplies the drag payload
-  it.each([
-    [`no url, no on_drag_start`, {}, `false`],
-    [`no url, host on_drag_start`, { on_drag_start: vi.fn() }, `true`],
-  ])(`url-less entries are draggable only with a host payload: %s`, (_, props, expected) => {
+  it(`an entry without a url is click-only, as a drop zone couldn't fetch it`, () => {
     const on_click = vi.fn()
-    mount_picker({ files: [{ name: `Cd4Se4 (mp-2691)`, url: `` }], on_click, ...props })
+    mount_picker({ files: [{ name: `Cd4Se4 (mp-2691)`, url: `` }], on_click })
     const chip = doc_query(`.file-item`)
-    expect(chip.getAttribute(`draggable`)).toBe(expected)
+    expect(chip.getAttribute(`draggable`)).toBe(`false`)
+    expect(chip.title).toBe(`Click to load Cd4Se4 (mp-2691)`)
+    // dragging its selected name fires a dragstart that bubbles through the chip
+    const set_data = vi.fn()
+    const drag_event = new Event(`dragstart`, { bubbles: true })
+    Object.defineProperty(drag_event, `dataTransfer`, { value: { setData: set_data } })
+    doc_query(`.file-name`).dispatchEvent(drag_event)
+    expect(set_data).not.toHaveBeenCalled()
     chip.click()
     expect(on_click).toHaveBeenCalledOnce()
   })
@@ -409,8 +409,7 @@ describe(`FilePicker`, () => {
 
   it(`file rows are draggable keyboard buttons that fire on_click on click, Enter and Space`, () => {
     const on_click = vi.fn()
-    const on_drag_start = vi.fn()
-    mount_picker({ files: mock_files.slice(0, 2), on_click, on_drag_start })
+    mount_picker({ files: mock_files.slice(0, 2), on_click })
     const [first, second] = file_items()
     expect(first.getAttribute(`role`)).toBe(`button`)
     expect(first.tabIndex).toBe(0)
@@ -427,18 +426,20 @@ describe(`FilePicker`, () => {
       `structure1.cif`,
     ])
 
+    // links resolve against the base, as in fetch: a srcdoc iframe's location can't resolve any
+    const base = document.createElement(`base`)
+    base.href = `https://cdn.test/app/`
+    document.head.append(base)
+    onTestFinished(() => base.remove())
     const data = new Map<string, string>()
     const drag_event = new Event(`dragstart`, { bubbles: true }) as DragEvent
     Object.defineProperty(drag_event, `dataTransfer`, {
       value: { setData: (kind: string, payload: string) => data.set(kind, payload) },
     })
     first.dispatchEvent(drag_event)
-    expect(on_drag_start).toHaveBeenCalledWith(mock_files[0], drag_event)
     expect(data.get(`text/plain`)).toBe(`/files/structure1.cif`)
     // absolute, since Chrome drops a relative uri-list from a real drag and no zone accepts it
-    expect(data.get(`text/uri-list`)).toBe(
-      new URL(`/files/structure1.cif`, location.href).href,
-    )
+    expect(data.get(`text/uri-list`)).toBe(`https://cdn.test/files/structure1.cif`)
     expect(JSON.parse(data.get(`application/json`) ?? ``)).toEqual({
       name: `structure1.cif`,
       url: `/files/structure1.cif`,

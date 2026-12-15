@@ -1,6 +1,6 @@
 <script lang="ts">
   import FilePicker from '#lib/FilePicker.svelte'
-  import { as_text, dropped_file_url, file_drop_zone, load_from_url } from '#lib/io/index.ts'
+  import { as_text, file_drop_zone, load_from_url } from '#lib/io/index.ts'
   import {
     type BinaryPhaseDiagram,
     type CompUnit,
@@ -104,41 +104,20 @@
     if (sync_url) set_url_param(`file`, filename)
   }
 
-  // Load a picker entry: built-in diagrams come precomputed from #site/phase-diagrams, the
-  // rest (TDB, SVG, JSON, gzipped or not) are fetched and decompressed by #lib/io
   async function load_file(url: string, filename: string, sync_url = true): Promise<void> {
     const is_current = loads.start()
     loading = true
     error_message = null
     tdb = null
     try {
-      if (url.startsWith(`builtin:`)) {
-        const system = url.slice(`builtin:`.length)
-        const diagram = find_precomputed_diagram(system)
-        if (!diagram) throw new Error(`Unknown built-in phase diagram: ${system}`)
-        current_data = diagram
-        current_file = filename
-        if (sync_url) set_url_param(`file`, filename)
-      } else {
-        await load_from_url(url, (content) => {
-          if (is_current()) apply_content(content, filename, sync_url)
-        })
-      }
+      await load_from_url(url, (content) => {
+        if (is_current()) apply_content(content, filename, sync_url)
+      })
     } catch (exc) {
       if (is_current()) error_message = `Failed to load: ${to_error(exc).message}`
     } finally {
       if (is_current()) loading = false
     }
-  }
-
-  // FilePicker drags carry the entry's URL; built-in diagrams have no fetchable URL, so claim
-  // those (preventDefault in the capture phase) before file_drop_zone fetches the URL
-  function handle_builtin_drop(event: DragEvent): void {
-    const url = dropped_file_url(event)
-    if (!url?.startsWith(`builtin:`)) return
-    event.preventDefault()
-    const entry = all_phase_diagram_files.find((file) => file.url === url)
-    void load_file(url, entry?.name ?? url)
   }
 
   // ?file= deep link, else the example A-B eutectic diagram. A link to a diagram that no longer
@@ -184,7 +163,6 @@
 
 <div
   class={['diagram-container bleed-1400', { loading }]}
-  ondropcapture={handle_builtin_drop}
   {@attach file_drop_zone({
     allow: () => true,
     max_files: 1,

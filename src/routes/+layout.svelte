@@ -114,6 +114,11 @@
   onstorage={(event) => {
     if (event.key === THEME_STORAGE_KEY) theme_state.mode = get_theme_preference()
   }}
+  ondragstart={({ target }) => {
+    const is_chip = target instanceof Element && target.matches(`.file-picker .file-item`)
+    document.documentElement.toggleAttribute(`data-file-dragging`, is_chip)
+  }}
+  ondragend={() => document.documentElement.removeAttribute(`data-file-dragging`)}
 />
 
 <!-- z-index: above nav dropdown and Structure control toggles -->
@@ -181,32 +186,29 @@
 <Footer />
 
 <style>
-  /* while a FilePicker chip drags, every viewer that accepts it says so */
-  :global(html[data-file-dragging] [data-file-drop-zone]) {
+  /* while a FilePicker chip drags, every outermost drop zone says it takes one. :where() adds no
+     specificity, so a zone's own position wins over the one that anchors its label */
+  :global(:where(html[data-file-dragging] [data-file-drop-zone])) {
+    position: relative;
+  }
+  :global(html[data-file-dragging] [data-file-drop-zone]:not([data-file-drop-zone] *)) {
     outline: 2px dashed var(--accent-color);
     outline-offset: 3px;
-  }
-  :global(html[data-file-dragging] [data-file-drop-zone]::after) {
-    content: 'Drop here';
-    position: absolute;
-    top: 1em;
-    left: 50%;
-    translate: -50%;
-    z-index: 10;
-    pointer-events: none;
-    padding: 3pt 10pt;
-    border-radius: 99px;
-    background: var(--accent-color);
-    color: white;
-    font-size: 0.85rem;
-    font-weight: 600;
-  }
-  /* one label per viewer, not one per nested zone */
-  :global(html[data-file-dragging] [data-file-drop-zone] [data-file-drop-zone]) {
-    outline: none;
-  }
-  :global(html[data-file-dragging] [data-file-drop-zone] [data-file-drop-zone]::after) {
-    content: none;
+    &::after {
+      content: 'Drop here';
+      position: absolute;
+      top: 1em;
+      left: 50%;
+      translate: -50%;
+      z-index: 10;
+      pointer-events: none;
+      padding: 3pt 10pt;
+      border-radius: 99px;
+      background: var(--accent-color);
+      color: var(--page-bg);
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
   }
   /* the docs site rounds every scene well more than the library's 4px (render pages reset it) */
   :global(:root) {

@@ -16,16 +16,6 @@
     save_theme_preference(theme_mode)
     apply_theme_to_dom(theme_mode)
   })
-
-  // text-style glyphs (VS15 keeps ☀ from turning into a color emoji) that take the text color,
-  // unlike the color emoji in THEME_OPTIONS which clash with every palette
-  const glyphs: Record<string, string> = {
-    light: `☀\uFE0E`,
-    dark: `☾`,
-    white: `○`,
-    black: `●`,
-    auto: `◐`,
-  }
 </script>
 
 <select
@@ -35,7 +25,7 @@
   class={[`theme-control`, rest.class]}
 >
   {#each THEME_OPTIONS as { label, icon, value } (value)}
-    <option {value}>{glyphs[value] ?? icon}&ensp;{label}</option>
+    <option {value}>{icon}&ensp;{label}</option>
   {/each}
 </select>
 
@@ -71,19 +61,13 @@
       opacity 0.2s,
       border-color 0.2s;
   }
-  .theme-control:hover,
-  .theme-control:focus-visible {
+  .theme-control:is(:hover, :focus-visible) {
     opacity: 1;
     border-color: var(--accent-color);
   }
   .theme-control:focus-visible {
     outline: 2px solid var(--accent-color);
     outline-offset: 2px;
-  }
-  /* the open list uses the page palette rather than the OS default white */
-  .theme-control option {
-    background: var(--page-bg, Canvas);
-    color: var(--text-color);
   }
   /* a finger-sized target on touch screens, where the fixed corner otherwise lands on viewer
      toolbars */

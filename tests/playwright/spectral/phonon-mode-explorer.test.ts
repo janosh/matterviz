@@ -396,23 +396,6 @@ test.describe(`PhononModeExplorer`, () => {
     await expect(restored_summary).not.toContainText(`local-CO2.yaml`)
   })
 
-  // Bundled fixtures have no URL, so a dragged chip carries only its name, which the file-drop
-  // handler used to fetch as a relative path and report as a failed load
-  test(`a fixture chip dropped on the explorer loads that fixture`, async ({ page }) => {
-    await open_explorer(page)
-    await page.locator(`#phonon-mode-explorer`).evaluate((root) => {
-      const name = `SiO2-gamma.yaml.gz`
-      const transfer = new DataTransfer()
-      transfer.setData(`application/json`, JSON.stringify({ name, url: name }))
-      transfer.setData(`text/plain`, name)
-      root.dispatchEvent(new DragEvent(`drop`, { bubbles: true, dataTransfer: transfer }))
-    })
-    await expect.poll(() => url_params(page).file).toBe(`SiO2-gamma.yaml.gz`)
-    await expect(page.getByTestId(`phonon-fixture-detail`)).toContainText(
-      `Γ-only file with Born charges and Raman tensors`,
-    )
-  })
-
   test(`persists the fixture and non-default explorer state in the URL`, async ({ page }) => {
     await open_explorer(page)
     await expect.poll(() => url_params(page)).toEqual({ file: `NaCl-Gamma-X-band.yaml` })

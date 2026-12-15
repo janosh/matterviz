@@ -7,10 +7,17 @@ import type {
   TrajectoryFileLoadCallback,
 } from './types.ts'
 
-// Strip query/hash; last path segment (same basename load_from_url uses).
+// Strip query/hash; last path segment (same basename load_from_url uses), percent-decoded since
+// a dropped link is always encoded: `my%20file.cif` is the file `my file.cif`.
 // Trailing-slash URLs yield an empty segment — fall back to the original URL.
 export const basename_from_url = (url: string): string => {
-  const basename = url.split(/[?#]/)[0].split(`/`).pop()
+  let path = url.split(/[?#]/)[0]
+  try {
+    path = decodeURIComponent(path) // before splitting: object stores encode slashes too
+  } catch {
+    // a bare `%` in an unencoded name
+  }
+  const basename = path.split(`/`).pop()
   return basename?.length ? basename : url
 }
 

@@ -132,9 +132,6 @@
   files={examples.map(({ label, url }) => ({ name: label, url: url ?? ``, type: `example` }))}
   active_files={[dataset.label]}
   on_click={({ name }) => pick(name)}
-  on_drag_start={({ url }, event) => {
-    if (!url) event.preventDefault() // an illustrative example has no file to drop
-  }}
 />
 
 <p>

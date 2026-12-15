@@ -35,12 +35,13 @@ interface ThemeOption {
 }
 
 // Theme options for UI components
+// Glyphs that take the text color, as color emoji clash with the palettes (\uFE0E keeps ☀ text)
 export const THEME_OPTIONS: ThemeOption[] = [
-  { value: COLOR_THEMES.light, label: `Light`, icon: `☀️` },
-  { value: COLOR_THEMES.dark, label: `Dark`, icon: `🌙` },
-  { value: COLOR_THEMES.white, label: `White`, icon: `⚪` },
-  { value: COLOR_THEMES.black, label: `Black`, icon: `⚫` },
-  { value: AUTO_THEME, label: `Auto`, icon: `🔄` },
+  { value: COLOR_THEMES.light, label: `Light`, icon: `☀\uFE0E` },
+  { value: COLOR_THEMES.dark, label: `Dark`, icon: `☾` },
+  { value: COLOR_THEMES.white, label: `White`, icon: `○` },
+  { value: COLOR_THEMES.black, label: `Black`, icon: `●` },
+  { value: AUTO_THEME, label: `Auto`, icon: `◐` },
 ]
 
 // Type guards and utilities

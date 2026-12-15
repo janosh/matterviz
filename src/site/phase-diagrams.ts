@@ -4,12 +4,11 @@ import { normalize_system_name } from '#site/phase-diagrams/tdb-parse.ts'
 import { glob_basename, site_file_info } from '#site/imports.ts'
 import observations from './phase-diagrams/binary/observations.json'
 
+// The static symlink serves both kinds of fixture at /phase-diagrams/<path>
 const diagram_modules = import.meta.glob<BinaryPhaseDiagram>(
-  `./phase-diagrams/binary/data/*.json`,
+  `#site/phase-diagrams/binary/data/*.json`,
   { eager: true, import: 'default' },
 )
-
-// The static symlink serves these fixtures at /phase-diagrams/tdb/<name>.
 const tdb_modules = import.meta.glob(`#site/phase-diagrams/tdb/*.tdb`, {
   query: '?url',
 })
@@ -21,12 +20,9 @@ export const binary_diagrams: Record<string, BinaryPhaseDiagram> = Object.fromEn
   ]),
 )
 
-const binary_phase_diagram_files: FileInfo[] = Object.keys(binary_diagrams).map((name) => ({
-  name: `${name}.json`,
-  url: `builtin:${name}`, // Special marker for built-in diagrams
-  type: `json`,
-  category: `Binary`,
-}))
+const binary_phase_diagram_files: FileInfo[] = Object.keys(diagram_modules).map((path) =>
+  site_file_info(path, { type: `json`, category: `Binary` }),
+)
 
 const tdb_files: FileInfo[] = Object.keys(tdb_modules).map((path) =>
   site_file_info(path, { type: `tdb`, category: `TDB` }),
