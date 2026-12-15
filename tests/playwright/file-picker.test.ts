@@ -1,4 +1,6 @@
+import { COLOR_THEMES } from '#lib/theme/index.ts'
 import { expect } from '@playwright/test'
+import { rgb } from 'd3-color'
 import { test_without_errors as test } from './helpers.ts'
 
 // Chips dragged with the mouse, never with dispatched DragEvents: those keep whatever data they
@@ -63,3 +65,33 @@ for (const { reads, path, name, zone, loaded, text = name } of [
     await expect(page.locator(`html`)).not.toHaveAttribute(`data-file-dragging`)
   })
 }
+
+// the label paints the page color on the accent, which white text fell short on in dark themes
+test(`the drop label is readable in every theme`, async ({ page }) => {
+  await page.goto(`/structure/wulff`, { waitUntil: `commit` })
+  const zone = page.locator(`section[data-file-drop-zone]`)
+  await expect(zone).toBeVisible()
+  await page
+    .locator(`html`)
+    .evaluate((html) => html.toggleAttribute(`data-file-dragging`, true))
+  const luminance = (color: string) => {
+    const { r: red, g: green, b: blue } = rgb(color)
+    const [lin_r, lin_g, lin_b] = [red, green, blue].map((channel) => {
+      const fraction = channel / 255
+      return fraction <= 0.04045 ? fraction / 12.92 : ((fraction + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * lin_r + 0.7152 * lin_g + 0.0722 * lin_b
+  }
+  for (const theme of Object.keys(COLOR_THEMES)) {
+    await page.locator(`.theme-control`).selectOption(theme)
+    await expect(page.locator(`html`)).toHaveAttribute(`data-theme`, theme)
+    const [text, fill] = await zone.evaluate((node) => {
+      const { color, backgroundColor } = getComputedStyle(node, `::after`)
+      return [color, backgroundColor]
+    })
+    const [dark, light] = [luminance(text), luminance(fill)].toSorted(
+      (lum_a, lum_b) => lum_a - lum_b,
+    )
+    expect((light + 0.05) / (dark + 0.05), `${theme}: ${text} on ${fill}`).toBeGreaterThan(4.5)
+  }
+})
