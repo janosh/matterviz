@@ -30,7 +30,7 @@ import {
 } from '#lib/math.ts'
 import type { TrajectoryPositionStream, TrajectorySignal } from '#lib/trajectory/index.ts'
 import {
-  unwrap_flat_positions,
+  unwrapped_positions_of,
   validate_position_stream_layout,
 } from '#lib/trajectory/positions.ts'
 import type { VelocitySource } from '#lib/vacf/index.ts'
@@ -519,16 +519,7 @@ const prepare_positions = (
   if (periodic && !stream.coords_unwrapped && !stream.lattice_matrices?.[0]) {
     fail(`wrapped periodic positions require a lattice matrix for the first frame`)
   }
-  const unwrapped =
-    periodic && !stream.coords_unwrapped
-      ? unwrap_flat_positions(
-          stream.positions,
-          stream.n_frames,
-          stream.n_atoms,
-          stream.lattice_matrices,
-          pbc,
-        )
-      : stream.positions
+  const unwrapped = unwrapped_positions_of({ ...stream, pbc }).coords
   const motion = (positions: Float64Array, rotations: Matrix3x3[]): PreparedMotion => ({
     positions,
     lab_positions: unwrapped,

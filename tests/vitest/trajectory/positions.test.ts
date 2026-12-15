@@ -82,8 +82,9 @@ describe(`unwrap_flat_positions`, () => {
   })
   // NPT as a barostat makes it: the atom drifts across 3+ faces, then rests at a fixed
   // fractional coordinate while the cell breathes +-5 %. Per-step minimum image in each
-  // frame's own cell (von Bulow et al., JCP 153, 021101 (2020)) recovers that path; image-flag
-  // unwrapping x + L_f n_f moves the atom by n_f dL each breath (artificial diffusion).
+  // frame's own cell (von Bulow et al., JCP 153, 021101 (2020)) recovers that path. Stored as
+  // x + L_f n_f (never wrapped, or by image flags), the atom also moves by n_f dL each breath
+  // (artificial diffusion), which has to go whether or not the parser flags it as unwrapped.
   it.each([
     [`orthogonal`, IDENTITY_MATRIX3],
     [
@@ -112,13 +113,17 @@ describe(`unwrap_flat_positions`, () => {
       ) as Vec3
     const truth: Vec3[] = []
     const wrapped = new Float64Array((n_drift + n_breathe) * 3)
+    const stored = wrapped.slice()
+    let images: Vec3 = [0, 0, 0]
     let rest_frac: Vec3 = [0, 0, 0]
     for (const [idx, cell] of cells.entries()) {
       let frac: Vec3
       if (idx < n_drift) {
         const cart: Vec3 = [1 + speed * idx, 2 + 0.4 * speed * idx, 3 - 0.3 * speed * idx]
         truth.push(cart)
-        frac = frac_of(cart, cell).map((val) => val - Math.floor(val)) as Vec3
+        const stored_frac = frac_of(cart, cell)
+        images = stored_frac.map(Math.floor) as Vec3
+        frac = stored_frac.map((val, ax) => val - images[ax]) as Vec3
         rest_frac = frac
       } else {
         frac = rest_frac
@@ -126,29 +131,45 @@ describe(`unwrap_flat_positions`, () => {
         truth.push(truth[n_drift - 1].map((val, ax) => val + now[ax] - first_rest[ax]) as Vec3)
       }
       wrapped.set(cart_of(frac, cell), idx * 3)
+      stored.set(cart_of(frac.map((val, ax) => val + images[ax]) as Vec3, cell), idx * 3)
     }
-    const pbc: Pbc = [true, true, true]
-    const unwrapped = unwrap_flat_positions(wrapped, cells.length, 1, cells, pbc)
-    // displacements from frame 0, which the unwrap keeps as its wrapped reference
-    const max_err = Math.max(
-      ...truth.flatMap((point, idx) =>
-        point.map((val, ax) =>
-          Math.abs(unwrapped[idx * 3 + ax] - wrapped[ax] - val + truth[0][ax]),
+    // largest distance from the true displacements since frame 0
+    const max_err = (coords: Float64Array): number =>
+      Math.max(
+        ...truth.map((point, idx) =>
+          Math.hypot(
+            ...point.map((val, ax) => coords[idx * 3 + ax] - coords[ax] - val + truth[0][ax]),
+          ),
         ),
-      ),
-    )
-    expect(max_err).toBeLessThan(1e-12)
-    // image-flag reference: n_f is constant while breathing, so x + L_f n_f strays by n dL
-    const last = cells.length - 1
-    const flags = frac_of(truth[n_drift - 1], cells[n_drift - 1]).map(Math.floor) as Vec3
-    const last_wrapped = Array.from(wrapped.subarray(last * 3)) as Vec3
-    const last_frac = frac_of(last_wrapped, cells[last])
-    const image_flag = cart_of(
-      last_frac.map((val, ax) => val + flags[ax]) as Vec3,
-      cells[last],
-    )
-    const image_flag_err = Math.hypot(...image_flag.map((val, ax) => val - truth[last][ax]))
-    expect(image_flag_err).toBeGreaterThan(0.5) // Angstrom: 3+ crossings x ~0.3 A breath
+      )
+    expect(max_err(stored)).toBeGreaterThan(0.5) // Angstrom: 3+ crossings x ~0.5 A breath
+    for (const [input, coords_unwrapped] of [
+      [wrapped, false],
+      [stored, false],
+      [stored, true],
+    ] as const) {
+      const stream = make_position_stream([], [`Li`], {
+        positions: input,
+        n_frames: cells.length,
+        n_atoms: 1,
+        lattice_matrices: cells,
+        coords_unwrapped,
+      })
+      const { coords, unwrapped } = unwrapped_positions_of(stream)
+      expect(max_err(coords)).toBeLessThan(1e-12)
+      expect(unwrapped).toBe(!coords_unwrapped)
+    }
+  })
+  it(`keeps steps beyond half a changing cell for coordinates flagged as unwrapped`, () => {
+    const cells = [cubic_matrix(10), cubic_matrix(11)]
+    const stream = make_position_stream([[[12, 1, 1]], [[20, 1, 1]]], [`Li`], {
+      lattice_matrices: cells,
+      coords_unwrapped: true,
+    })
+    // 8 A less the 1 A that the atom's image one cell over moved with the cell
+    expect(Array.from(unwrapped_positions_of(stream).coords)).toEqual([12, 1, 1, 19, 1, 1])
+    const fixed = { ...stream, lattice_matrices: [cubic_matrix(10), cubic_matrix(10)] }
+    expect(unwrapped_positions_of(fixed).coords).toBe(stream.positions)
   })
   // Fractional steps are checked one by one: 1e308 + 1e308 overflows, each alone is finite
   it(`accepts huge but finite steps like the generic path`, () => {
