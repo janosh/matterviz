@@ -21,6 +21,27 @@ mv.scatter_plot(df, x="volume", y="energy", color="crystal_system")
 
 Widget functions are named after their component in snake_case (`BrillouinZone` → `mv.brillouin_zone`, `ConvexHull` → `mv.convex_hull`), and their keyword arguments are the component's props. The widget classes live in `mv.widgets`, e.g. `mv.widgets.HistogramWidget`. Just importing `matterviz` makes pymatgen, ASE and phonopy objects render as widgets when they're the last value in a cell, so `struct` on its own shows the 3D viewer.
 
+## Gallery
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22em), 1fr)); gap: 1em; margin-block: 1em">
+  <figure style="margin: 0">
+    <img src="https://github.com/janosh/matterviz/releases/download/v0.11.0/python-structure-forces.webp" alt="mv.structure drawing DFT and ML forces on wurtzite GaN as red and blue arrows" loading="lazy" style="width: 100%; border-radius: 6pt" />
+    <figcaption><code>mv.structure</code> with per-site vectors such as DFT vs ML forces</figcaption>
+  </figure>
+  <figure style="margin: 0">
+    <img src="https://github.com/janosh/matterviz/releases/download/v0.11.0/python-trajectory.webp" alt="mv.trajectory showing a rattled silicon supercell next to its energy per frame" loading="lazy" style="width: 100%; border-radius: 6pt" />
+    <figcaption><code>mv.trajectory</code> with linked structure and property plots</figcaption>
+  </figure>
+  <figure style="margin: 0">
+    <img src="https://github.com/janosh/matterviz/releases/download/v0.11.0/python-phonon-bands-dos.webp" alt="mv.bands_and_dos plotting NaCl phonon bands next to their density of states" loading="lazy" style="width: 100%; border-radius: 6pt" />
+    <figcaption><code>mv.bands_and_dos</code> from pymatgen or phonopy objects</figcaption>
+  </figure>
+  <figure style="margin: 0">
+    <img src="https://github.com/janosh/matterviz/releases/download/v0.11.0/python-periodic-table.webp" alt="mv.periodic_table heatmap of Pauling electronegativity" loading="lazy" style="width: 100%; border-radius: 6pt" />
+    <figcaption><code>mv.periodic_table</code> heatmap of an element property</figcaption>
+  </figure>
+</div>
+
 ## Link widgets
 
 Click a point in a scatter plot to show the matching structure:
