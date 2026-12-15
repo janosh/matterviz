@@ -1,6 +1,7 @@
 import type { BarAutoRangeOpts, NumericBarSeries } from '#lib/plot/bar/data.ts'
 import {
   compute_bar_auto_ranges,
+  compute_covered_bars,
   compute_group_info,
   compute_stacked_offsets,
   normalize_categorical,
@@ -324,6 +325,19 @@ describe(`compute_stacked_offsets`, () => {
     [`skip non-finite values`, [bar({ x: [0], y: [Infinity] }), bar({ x: [0], y: [2] })], [[0], [0]]],
   ] as const)(`offsets: %s`, (_name, series, expected) => {
     expect(compute_stacked_offsets(series, `stacked`, `vertical`)).toEqual(expected)
+  })
+
+  // Only the outermost bar of a stack keeps its tip free, so only it rounds its corners.
+  // oxfmt-ignore
+  test.each([
+    [`outermost series`, [first, second, bar({ y: [5, 6] })], [[true, true], [true, true], [false, false]]],
+    [`hidden and line series cover nothing`, [first, bar({ y: [9, 9], visible: false }), bar({ y: [9, 9], render_mode: `line` })], [[false, false], [false, false], [false, false]]],
+    [`a tip per sign`, [bar({ y: [5, -5] }), bar({ y: [3, -2] }), bar({ y: [-1, -3] })], [[true, true], [false, true], [false, false]]],
+    [`a tip per value axis`, [bar({ y: [1, 1] }), bar({ y: [2, 2], y_axis: `y2` }), bar({ y: [3, 3] })], [[true, true], [false, false], [false, false]]],
+    [`misaligned x grids`, [first, bar({ x: [1, 2], y: [3, 4] })], [[false, true], [false, false]]],
+    [`zero and non-finite bars cover nothing`, [first, bar({ y: [0, NaN] })], [[false, false], [false, false]]],
+  ] as const)(`covered: %s`, (_name, series, expected) => {
+    expect(compute_covered_bars(series, `stacked`, `vertical`)).toEqual(expected)
   })
 
   test(`horizontal bars stack per x2/x1 value axis`, () => {

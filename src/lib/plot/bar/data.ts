@@ -323,6 +323,31 @@ export function compute_stacked_offsets<Metadata = Record<string, unknown>>(
   return offsets
 }
 
+// Whether another bar of its stack sits on each bar's tip, indexed like the offsets above:
+// only a stack's outermost bar rounds its corners.
+export const compute_covered_bars = <Metadata = Record<string, unknown>>(
+  internal_series: readonly NumericBarSeries<Metadata>[],
+  mode: BarMode,
+  orientation: Orientation,
+): boolean[][] => {
+  if (mode !== `stacked`) return []
+  // categories with a bar further out, by value axis and sign
+  const taken = Array.from({ length: 4 }, () => new Set<number>())
+  const covered = internal_series.map((srs) => Array.from(srs.x, () => false))
+  for (const [series_idx, srs] of [...internal_series.entries()].toReversed()) {
+    if (!(srs.visible ?? true) || srs.render_mode === `line`) continue
+    const axis_slot = on_secondary_value_axis(srs, orientation) ? 2 : 0
+    for (let bar_idx = srs.x.length - 1; bar_idx >= 0; bar_idx--) {
+      const [x_val, y_val] = [srs.x[bar_idx], srs.y[bar_idx]]
+      if (!Number.isFinite(x_val) || !Number.isFinite(y_val)) continue
+      const further_out = taken[axis_slot + (y_val >= 0 ? 0 : 1)]
+      covered[series_idx][bar_idx] = further_out.has(x_val)
+      if (y_val !== 0) further_out.add(x_val) // a bar without extent covers nothing
+    }
+  }
+  return covered
+}
+
 export interface GroupInfo {
   bar_series_indices: number[] // original indices into internal_series of visible bar series
 }
