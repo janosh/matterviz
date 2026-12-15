@@ -308,7 +308,7 @@ def test_forked_child_starts_own_browser_thread() -> None:
 
         try:
             ok = child_ok()
-        except BaseException:  # ruff: ignore[blind-except]
+        except BaseException:  # ruff: ignore[catch-exception-or-base-exception]
             ok = False
         os._exit(0 if ok else 1)
     _, status = os.waitpid(pid, 0)

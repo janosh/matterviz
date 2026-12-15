@@ -676,7 +676,7 @@ def test_transparent_export_trims_to_painted_pixels(
 class _QuietHandler(SimpleHTTPRequestHandler):
     """Static file server for the split bundle, without request logs."""
 
-    def log_message(self, format: str, *args: object) -> None:  # ruff: ignore[builtin-argument-shadowing]
+    def log_message(self, format: str, *args: object) -> None:  # ruff: ignore[builtin-parameter-shadowing]
         """Drop request logs."""
 
 

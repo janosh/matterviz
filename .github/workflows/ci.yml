@@ -45,7 +45,7 @@ jobs:
           pnpm typecheck
       # ty type-checks the Python package and the scripts and fixtures outside it in a uvx env
       # of their deps (see its hook)
-      - uses: astral-sh/setup-uv@v10.4.1
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: extensions/python/pyproject.toml
@@ -170,7 +170,7 @@ jobs:
       - name: Build anywidget bundle
         working-directory: extensions/anywidget
         run: pnpm run build
-      - uses: astral-sh/setup-uv@v10.4.1
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: '3.12' # oldest supported
           activate-environment: true

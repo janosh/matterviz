@@ -6,8 +6,8 @@ Open with `marimo edit marimo_demo.py`, or run all cells with `uv run marimo_dem
 
 # marimo generates cells as `def _(...):` with injected args and `_`-prefixed cell-local
 # names, which these rules can't tell apart from real code:
-# ruff: file-ignore[missing-type-function-argument, missing-return-type-private-function]
-# ruff: file-ignore[invalid-argument-name, used-dummy-variable]
+# ruff: file-ignore[unannotated-parameter, missing-return-annotation-for-private-function]
+# ruff: file-ignore[non-lowercase-parameter-name, used-dummy-variable]
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["marimo", "matterviz>=0.11", "pymatgen"]

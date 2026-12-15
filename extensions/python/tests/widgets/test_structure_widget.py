@@ -69,7 +69,7 @@ def test_widget_structure_inputs(
 
     for structure in structures:
         if site_data:
-            structure = with_site_props(structure, site_data)  # ruff: ignore[redefined-loop-name]
+            structure = with_site_props(structure, site_data)  # ruff: ignore[redefined-for-or-with-target]
         widget = StructureWidget(structure=structure)
         assert widget.widget_type == "structure"
         structure_dict = structure_to_dict(structure)

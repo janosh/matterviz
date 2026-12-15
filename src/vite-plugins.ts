@@ -154,10 +154,10 @@ export const lib_aliases: { find: string | RegExp; replacement: string }[] = [
 // asset, so this rewrites that lookup to `source` (a JS expression). Glue without the literal
 // fails the build (else 404s). Hosts serving the WASM elsewhere call set_moyo_wasm_source.
 const moyo_glue_url = `new URL('moyo_wasm_bg.wasm', import.meta.url)`
-export const vite_plugin_moyo_wasm_source = (name: string, source: string): Plugin => ({
+export const vite_plugin_moyo_wasm_source = (name: string, source: string) => ({
   name,
-  enforce: `pre`,
-  transform(code, identifier) {
+  enforce: `pre` as const,
+  transform(code: string, identifier: string) {
     if (!identifier.includes(`@spglib/moyo-wasm/moyo_wasm.js`)) return null
     if (!code.includes(moyo_glue_url))
       throw new Error(`${name}: ${moyo_glue_url} not found in ${identifier}`)

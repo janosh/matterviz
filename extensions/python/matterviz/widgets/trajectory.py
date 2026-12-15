@@ -51,7 +51,7 @@ def _complete_frames(trajectory_data: dict[str, Any]) -> dict[str, Any]:
     frames = []
     for frame_idx, frame in enumerate(input_frames):
         if is_structure_like(frame):  # bare structures among frame dicts
-            frame = {"structure": frame}  # ruff: ignore[redefined-loop-name]
+            frame = {"structure": frame}  # ruff: ignore[redefined-for-or-with-target]
         if not isinstance(frame, dict) or "structure" not in frame:
             keys = list(frame) if isinstance(frame, dict) else type(frame).__name__
             raise ValueError(

@@ -67,7 +67,7 @@ def test_readme_code_block_runs_and_draws(
     namespace: dict[str, Any] = {}
     for earlier_lang, earlier_code in CODE_BLOCKS[:block_idx]:
         if earlier_lang in PYTHON:
-            exec(earlier_code, namespace)  # ruff: ignore[exec-builtin]
+            exec(earlier_code, namespace)  # ruff: ignore[exec]
     created_widgets.clear()  # the blocks above draw in their own test
-    exec(code, namespace)  # ruff: ignore[exec-builtin]
+    exec(code, namespace)  # ruff: ignore[exec]
     assert undrawn(created_widgets) == {}
