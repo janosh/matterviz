@@ -46,13 +46,13 @@
       linear-gradient(45deg, transparent 50%, currentColor 50%),
       linear-gradient(135deg, currentColor 50%, transparent 50%);
     background-position:
-      right 11px center,
-      right 7px center;
+      right 10px center,
+      right 6px center;
     background-size: 4px 4px;
     background-repeat: no-repeat;
     border: var(--pane-border);
     border-radius: var(--theme-control-border-radius, 99px);
-    padding: var(--theme-control-padding, 3pt 22px 3pt 9pt);
+    padding: var(--theme-control-padding, 3pt 18px 3pt 6pt);
     backdrop-filter: blur(10px);
     box-shadow: 0 1px 6px rgb(0 0 0 / 0.08);
     cursor: pointer;
