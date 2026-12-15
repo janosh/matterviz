@@ -24,9 +24,9 @@ describe(`ThemeControl`, () => {
 
     const options = [...select.querySelectorAll(`option`)]
     expect(options.map((opt) => [opt.value, opt.textContent?.replace(/\s+/u, ` `)])).toEqual([
-      [`light`, `☀️ Light`],
-      [`dark`, `🌙 Dark`],
-      [`auto`, `🔄 Auto`],
+      [`light`, `☀\uFE0E Light`],
+      [`dark`, `☾ Dark`],
+      [`auto`, `◐ Auto`],
     ])
   })
 
