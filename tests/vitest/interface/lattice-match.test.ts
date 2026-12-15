@@ -203,9 +203,11 @@ function expect_consistent(
     }
     const angle = ([vec_u, vec_v]: Matrix2x2) =>
       Math.acos(math.dot(vec_u, vec_v) / Math.hypot(...vec_u) / Math.hypot(...vec_v))
-    expect(Math.abs(angle(film_basis) / angle(sub_basis) - 1)).toBeLessThanOrEqual(
-      angle_tol + 1e-12,
-    )
+    // relative to the substrate's obtuse angle
+    const sub_angle = angle(sub_basis)
+    expect(
+      Math.abs(angle(film_basis) - sub_angle) / Math.max(sub_angle, Math.PI - sub_angle),
+    ).toBeLessThanOrEqual(angle_tol + 1e-12)
     // sorted by cell size, then strain; no film-lattice symmetry image or supercell of an
     // earlier match
     const prev = matches[idx - 1]
@@ -302,6 +304,10 @@ describe(`match_lattices`, () => {
     [`angle inside angle_tol`, SQUARE, tilted(inside), { angle_tol: tol }, 1],
     [`angle outside angle_tol`, SQUARE, tilted(outside), { angle_tol: tol }, 0],
     [`angle smaller, inside`, SQUARE, tilted(-inside), { angle_tol: tol }, 1],
+    // 75° and 105° describe the same rhombic mesh, so both allow tol · 105°
+    [`acute angle inside`, hex(1, 75), hex(1, 75 - 105 * inside), { angle_tol: tol }, 1],
+    [`acute angle outside`, hex(1, 75), hex(1, 75 - 105 * outside), { angle_tol: tol }, 0],
+    [`its obtuse form inside`, hex(1, 105), hex(1, 105 + 105 * inside), { angle_tol: tol }, 1],
     [`smallest-area corner`, SQUARE, hex(1 - inside, 90 * (1 + inside)), both_tols, 1],
     [`largest-area corner`, hex(1), hex(1 + inside, 120 * (1 - inside)), both_tols, 1],
     // regression: an area prefilter tighter than length_tol dropped this 8% match
@@ -441,6 +447,16 @@ describe(`match_lattices`, () => {
     expect_square_match(best_below(230), [4, 3], [4, 4])
     // and below 250 Å²: √29 R21.8° Ag on √37 R9.5° Cu, -0.066 %
     expect_square_match(best_below(250), [5, 2], [6, 1])
+  })
+
+  // Regression: angle_tol relative to 70.5° instead of 109.5° is too tight for this match, so
+  // whether the search found it hung on which of the two cells described the substrate
+  test.each([70.5288, 109.4712])(`W(110) as a %s° cell, diamond(100) film`, (gamma) => {
+    const w_110 = hex((3.165 * SQRT3) / 2, gamma)
+    const diamond_100 = square(3.567 / Math.SQRT2)
+    const matches = match_lattices(w_110, diamond_100, { max_area: 130 })
+    expect_consistent(matches, w_110, diamond_100, { max_area: 130 })
+    expect([matches[0].n_film_cells, matches[0].n_substrate_cells]).toEqual([9, 8])
   })
 
   test(`max_matches truncates the sorted list`, () => {

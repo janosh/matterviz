@@ -208,7 +208,9 @@ const length_fits = (film_sq: number, sub_sq: number, [lo_sq, hi_sq]: Vec2): boo
   film_sq >= lo_sq * sub_sq && film_sq <= hi_sq * sub_sq
 
 // v lengths agree within length_tol (bounds pre-squared by the caller) and angles within
-// angle_tol, both relative to the substrate. The search window already fits the u lengths.
+// angle_tol, both relative to the substrate. The angle is the obtuse one of γ and 180° − γ:
+// a lattice tied at |u| = |v| reduces to either, and which one must not decide what matches.
+// The search window already fits the u lengths.
 const v_and_angle_fit = (
   film: SuperLattice,
   substrate: SuperLattice,
@@ -216,7 +218,8 @@ const v_and_angle_fit = (
   angle_tol: number,
 ): boolean =>
   length_fits(film.vv, substrate.vv, bounds) &&
-  Math.abs(film.angle - substrate.angle) <= angle_tol * substrate.angle
+  Math.abs(film.angle - substrate.angle) <=
+    angle_tol * Math.max(substrate.angle, Math.PI - substrate.angle)
 
 const squared_bounds = (length_tol: number): Vec2 => [
   (1 - length_tol) ** 2,
