@@ -152,6 +152,7 @@ const place_decorations = (
         item,
         obstacles,
         exclusion_rects: decoration_rects,
+        bounds: { x: 0, y: 0, width: scene.width, height: scene.height },
       })
       const { width, height } = candidate.rect
       placements.push({

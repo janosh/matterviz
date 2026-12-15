@@ -475,6 +475,75 @@ describe(`reference annotation candidates`, () => {
   })
 
   test.each([
+    [`keeps the preferred clipped spot without bounds`, false, 0],
+    [`moves inside the canvas`, true, 0],
+    [`stays inside even over a data point`, true, 1],
+  ] as const)(
+    `annotation of a vertical line at the right canvas edge %s`,
+    (_name, with_bounds, n_points_inside) => {
+      // vertical line 5px from the right edge of a 200x200 canvas: the preferred centered
+      // label above its top end pokes past the edge
+      const candidates = create_reference_annotation_candidates([195, 190, 195, 10], {
+        text: `mean + std = 0.30`,
+      })
+      const bounds = { x: 0, y: 0, width: 200, height: 200 }
+      const inside = (rect: (typeof candidates)[number][`rect`]) =>
+        rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= 200 && rect.y + rect.height <= 200
+      expect(inside(candidates[0].rect)).toBe(false)
+      const first_inside = candidates.find(({ rect }) => inside(rect))
+      if (!first_inside) throw new Error(`no candidate fits the canvas`)
+      const { candidate } = place_reference_annotation({
+        item: {
+          id: `edge`,
+          kind: `reference-annotation`,
+          footprint: { width: 10, height: 10 },
+          candidates,
+        },
+        // points on every in-canvas candidate, so fitting must beat dodging data
+        obstacles: candidates
+          .filter(({ rect }) => inside(rect))
+          .flatMap(({ rect }) =>
+            Array.from({ length: n_points_inside }, () => ({
+              x: rect.x + rect.width / 2,
+              y: rect.y + rect.height / 2,
+            })),
+          ),
+        bounds: with_bounds ? bounds : undefined,
+      })
+      if (!with_bounds) expect(candidate).toBe(candidates[0])
+      else if (n_points_inside) expect(inside(candidate.rect)).toBe(true)
+      else expect(candidate).toBe(first_inside)
+    },
+  )
+
+  test(`prefers the least overflow when no candidate fits`, () => {
+    // reversed, so preference order alone would pick a worse spot than the least-overflow one
+    const candidates = create_reference_annotation_candidates([195, 190, 195, 10], {
+      text: `a label far wider than its tiny canvas`,
+    }).toReversed()
+    const bounds = { x: 0, y: 0, width: 20, height: 20 }
+    const overflow = ({ rect }: (typeof candidates)[number]) =>
+      Math.max(0, -rect.x) +
+      Math.max(0, -rect.y) +
+      Math.max(0, rect.x + rect.width - 20) +
+      Math.max(0, rect.y + rect.height - 20)
+    const least = candidates.reduce((best, cand) =>
+      overflow(cand) < overflow(best) ? cand : best,
+    )
+    const { candidate } = place_reference_annotation({
+      item: {
+        id: `tiny`,
+        kind: `reference-annotation`,
+        footprint: { width: 1, height: 1 },
+        candidates,
+      },
+      bounds,
+    })
+    expect(overflow(candidate)).toBe(overflow(least))
+    expect(overflow(candidate)).toBeGreaterThan(0)
+  })
+
+  test.each([
     [`position`, { position: `start` }],
     [`side`, { side: `left` }],
   ] as const)(
