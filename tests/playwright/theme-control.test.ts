@@ -163,7 +163,9 @@ test.describe(`ThemeControl`, () => {
     const control = await get_theme_control(page)
     const options = control.locator(`option`)
     await expect(options).toHaveCount(5)
-    await expect(options).toHaveText(THEME_OPTIONS.map(({ label }) => new RegExp(`${label}$`)))
+    await expect(options).toHaveText(
+      THEME_OPTIONS.map(({ icon, value }) => new RegExp(`${icon}.*${value}`, `i`)),
+    )
     for (const { value } of THEME_OPTIONS) {
       if (value === `auto`) continue
       await select_theme(control, value)
