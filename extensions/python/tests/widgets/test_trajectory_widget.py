@@ -110,7 +110,7 @@ def test_widget_complete_lifecycle(
     # None keeps the component default (e.g. controls pinned for trajectories)
     defaults = dict(
         current_step_idx=0,
-        layout=None,
+        pane_layout=None,
         display_mode=None,
         plot_type=None,
         distribution_property=None,
@@ -121,9 +121,9 @@ def test_widget_complete_lifecycle(
     assert {key: getattr(widget, key) for key in defaults} == defaults
 
     options: dict[str, Any] = dict(
-        style="width: 800px; height: 600px",
+        css="width: 800px; height: 600px",
         show_controls=False,
-        layout="horizontal",
+        pane_layout="horizontal",
         display_mode="structure",
         plot_type="distribution",
         distribution_property="energy",
@@ -367,7 +367,7 @@ def test_trajectory_widget_forces_pass_through(
     """Frame forces sync as JSON metadata (MatterViz moves them to the sites)."""
     forces = np.array([[1.0, 0.0, 0.0], [0.0, 2.0, 0.0]])
     frames = [{"structure": fe3co4_disordered, "forces": forces, "energy": -1.5}]
-    widget = TrajectoryWidget(trajectory=frames, layout="horizontal")
+    widget = TrajectoryWidget(trajectory=frames, pane_layout="horizontal")
     exported = json.loads(json.dumps(widget.to_dict()))["trajectory"]
     (frame,) = exported["frames"]
     assert frame["metadata"] == {"forces": forces.tolist(), "energy": -1.5}

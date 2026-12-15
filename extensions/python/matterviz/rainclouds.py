@@ -35,7 +35,7 @@ def rainclouds(data: Mapping[str, ArrayLike], **kwargs: Any) -> BoxPlotWidget:
             ``sample_style`` (radius 2 px, opacity 0.5), the style dicts merging
             over the defaults. Others include ``bandwidth`` ("silverman", "scott"
             or a kernel std in data units), ``whisker_mode``, ``show_mean``,
-            ``x_axis`` and ``style``.
+            ``x_axis`` and ``css``.
 
     Returns:
         BoxPlotWidget: one series per dataset.

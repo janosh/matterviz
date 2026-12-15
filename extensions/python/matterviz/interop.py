@@ -81,13 +81,16 @@ def _sites_dict(
     frac_coords = (
         np.linalg.solve(lattice.T, cart_coords.T).T if lattice is not None else None
     )
+    # whole arrays at once: elements of object arrays (strings read by ase.io) are
+    # plain Python objects without a tolist
+    prop_rows = {key: val.tolist() for key, val in site_props.items()}
     sites = []
     for idx, symbol in enumerate(symbols):
         site: dict[str, Any] = {
             "species": species[idx] if species else [{"element": symbol, "occu": 1}],
             "xyz": cart_coords[idx].tolist(),
             "label": symbol,
-            "properties": {key: val[idx].tolist() for key, val in site_props.items()},
+            "properties": {key: rows[idx] for key, rows in prop_rows.items()},
         }
         if frac_coords is not None:
             site["abc"] = frac_coords[idx].tolist()
@@ -95,11 +98,17 @@ def _sites_dict(
     return sites
 
 
+# per-atom arrays ASE keeps itself: read through getters or not site properties
+_ASE_ARRAYS = frozenset({"numbers", "positions", "initial_magmoms", "initial_charges"})
+_ASE_ARRAYS |= {"momenta", "masses", "tags", "spacegroup_kinds"}
+
+
 def _ase_dict(atoms: Any) -> dict[str, Any]:
     """Structure dict of ASE Atoms: a crystal if any axis is periodic or the cell is
     set, else a molecule. Per-atom magnetic moments, charges and velocities (in
-    Å/fs) become site properties (when nonzero), ``atoms.info`` the structure's
-    properties.
+    Å/fs) become site properties (when nonzero), as do the per-atom arrays that are
+    not ASE's own (``atoms.set_array``, columns of an extended XYZ file), and
+    ``atoms.info`` the structure's properties.
 
     Raises:
         ValueError: For a periodic cell without volume, e.g. slabs, 2D sheets and
@@ -133,6 +142,9 @@ def _ase_dict(atoms: Any) -> dict[str, Any]:
         from ase.units import fs
 
         site_props["velocity"] = site_props["velocity"] * fs
+    site_props |= {
+        key: values for key, values in atoms.arrays.items() if key not in _ASE_ARRAYS
+    }
     positions = np.asarray(atoms.positions, dtype=float)
     # ASE's CIF reader keeps partial occupancies beside the atoms, which hold only each
     # site's main element: {kind: {element: occupancy}} and each atom's kind

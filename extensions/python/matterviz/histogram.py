@@ -46,7 +46,7 @@ def elements_hist(
             "count" with the count, None hides labels.
         **kwargs: BarPlotWidget traits, e.g. ``x_axis``, ``y_axis`` (merged over the
             default axis labels, ``y_axis={"scale_type": "log"}`` for log counts),
-            ``bar``, ``orientation``, ``style``.
+            ``bar``, ``orientation``, ``css``.
 
     Returns:
         BarPlotWidget: one bar per element.
@@ -227,7 +227,7 @@ def histogram(
             None (whole data range).
         **kwargs: HistogramWidget traits, e.g. ``normalize="density"`` (unit area),
             ``y_axis={"scale_type": "log"}``, ``x_axis`` (merged over the default
-            label), ``mode``, ``bar`` or ``style``.
+            label), ``mode``, ``bar`` or ``css``.
 
     Returns:
         HistogramWidget: The histogram, one series per distribution.

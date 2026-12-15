@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 import ase
 import pandas as pd
 import pytest
+from traitlets import TraitError
 
 from matterviz import link_selection
 from matterviz.widgets import (
@@ -14,6 +15,7 @@ from matterviz.widgets import (
     HistogramWidget,
     PeriodicTableWidget,
     ScatterPlotWidget,
+    StructureExplorerWidget,
     StructureWidget,
     TrajectoryWidget,
 )
@@ -70,6 +72,24 @@ def test_interaction_traits_sync(
     assert widget.get_state(trait_name) == {trait_name: value}
     seeded = widget_cls(**{trait_name: value})
     assert getattr(seeded, trait_name) == value
+
+
+def test_structure_explorer_point_ids() -> None:
+    """DataFrame rows stay tied to their structures when color splits them into
+    series; lone structures raise.
+    """
+    frame = pd.DataFrame({"size": [1, 2, 3, 4], "gap": [4, 3, 2, 1], "kind": [*"abab"]})
+    explorer = StructureExplorerWidget(
+        _frames(), frame, x="size", y="gap", color="kind"
+    )
+    assert explorer.series == [
+        {"x": [1, 3], "y": [4, 2], "point_ids": [0, 2], "label": "a"},
+        {"x": [2, 4], "y": [3, 1], "point_ids": [1, 3], "label": "b"},
+    ]
+    assert explorer.x_axis == {"label": "size"}
+    assert explorer.y_axis == {"label": "gap"}
+    with pytest.raises(TraitError, match="must be a sequence of structures, got dict"):
+        explorer.structures = _frames()[0]
 
 
 _NO_STRUCTS = "requires non-empty `structures`"

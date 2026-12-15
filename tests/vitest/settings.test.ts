@@ -534,8 +534,8 @@ describe(`Settings`, () => {
       ],
       [
         `ternary`,
-        `layout = wide ? DEFAULTS.trajectory.layout : DEFAULTS.trajectory.display_mode`,
-        `layout = wide ? DEFAULTS.trajectory.layout : DEFAULTS.trajectory.display_mode (schema: "auto")`,
+        `pane_layout = wide ? DEFAULTS.trajectory.pane_layout : DEFAULTS.trajectory.display_mode`,
+        `pane_layout = wide ? DEFAULTS.trajectory.pane_layout : DEFAULTS.trajectory.display_mode (schema: "auto")`,
       ],
       [`const destructure with literal`, `fps = 3`, `fps = 3 (schema: 10)`],
       [

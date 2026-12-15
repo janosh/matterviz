@@ -2,6 +2,7 @@ import { decode_binary_array, BINARY_FORMAT } from '#lib/io/binary-arrays.ts'
 import { volume_from_binary } from '#lib/isosurface/binary.ts'
 import { volume_from_json } from '#lib/isosurface/types.ts'
 import type { Matrix3x3 } from '#lib/math.ts'
+import { structures_from_binary } from '#lib/structure/binary.ts'
 import { trajectory_from_binary } from '#lib/trajectory/binary.ts'
 import { trajectory_from_json } from '#lib/trajectory/open.ts'
 import { materialize_frame, type NumericFrame } from '#lib/trajectory/frame.ts'
@@ -420,5 +421,75 @@ describe(`volume_from_binary`, () => {
     expect(() =>
       volume_from_binary(envelope(`volume`, arrays, { ...geometry, ...fields })),
     ).toThrow(message)
+  })
+})
+
+describe(`structures_from_binary`, () => {
+  // FeO in a slab cell and an O atom without one. Gaps: no moment on O, no side on the last site
+  const structure_arrays = (overrides: Record<string, unknown> = {}) => ({
+    n_sites: arr(Int32Array.of(2, 1), [2]),
+    numbers: arr(Uint8Array.of(26, 8, 8), [3]),
+    positions: arr(Float32Array.of(0, 0, 0, 2, 2, 2, 1, 0, 0.5), [3, 3]),
+    lattice: arr(
+      Float64Array.of(4, 0, 0, 0, 4, 0, 0, 0, 8, ...Array.from({ length: 9 }, () => NaN)),
+      [2, 3, 3],
+    ),
+    pbc: arr(Uint8Array.of(1, 1, 0, 0, 0, 0), [2, 3]),
+    'sites.magmom': arr(Float64Array.of(2.5, NaN, NaN), [3]),
+    'sites.force': arr(Float32Array.of(0, 0, 1, 0, 0, -1, NaN, NaN, NaN), [3, 3]),
+    ...overrides,
+  })
+  const structure_fields = {
+    structures: [{ properties: { energy: -3 } }, { properties: {}, charge: -1 }],
+    site_lists: { side: [`substrate`, `film`, null] },
+  }
+  const decode = (overrides = {}, fields = {}) =>
+    structures_from_binary(
+      envelope(`structures`, structure_arrays(overrides), { ...structure_fields, ...fields }),
+    )
+
+  test(`splits packed columns into crystals and molecules, leaving gaps out`, () => {
+    const [slab, atom] = decode()
+    expect(slab).toMatchObject({
+      properties: { energy: -3 },
+      lattice: { a: 4, c: 8, gamma: 90, volume: 128, pbc: [true, true, false] },
+    })
+    const site = (element: string, xyz: number[], abc: number[], properties: object) => ({
+      species: [{ element, occu: 1 }],
+      xyz,
+      abc,
+      label: element,
+      properties,
+    })
+    expect(slab.sites).toEqual([
+      site(`Fe`, [0, 0, 0], [0, 0, 0], {
+        magmom: 2.5,
+        force: [0, 0, 1],
+        side: `substrate`,
+      }),
+      site(`O`, [2, 2, 2], [0.5, 0.5, 0.25], { force: [0, 0, -1], side: `film` }),
+    ])
+    expect(atom).toEqual({
+      properties: {},
+      charge: -1,
+      sites: [site(`O`, [1, 0, 0.5], [0, 0, 0], {})],
+    })
+  })
+
+  test.each<[Record<string, unknown>, object, RegExp]>([
+    [{ numbers: arr(Uint8Array.of(26, 8), [2]) }, {}, /'numbers' must have shape \[3\]/],
+    [{ numbers: arr(Uint8Array.of(26, 0, 8), [3]) }, {}, /invalid atomic number 0 at site 2/],
+    [{ velocity: arr(Float32Array.of(0), [1]) }, {}, /unknown entries velocity/],
+    [{}, { cells: 1 }, /unknown entries cells/],
+    [{}, { structures: [{}] }, /'n_sites' must have shape \[1\]/],
+    [{}, { structures: undefined }, /need a list of their JSON fields/],
+    [{}, { site_lists: { side: [`film`] } }, /site property 'side' must list 3 values/],
+    [
+      { positions: arr(Float32Array.of(0, 0, 0, 2, NaN, 2, 1, 0, 0.5), [3, 3]) },
+      {},
+      /'positions' has non-finite value at flat index 4/,
+    ],
+  ])(`rejects malformed structures %#`, (overrides, fields, message) => {
+    expect(() => decode(overrides, fields)).toThrow(message)
   })
 })

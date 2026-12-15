@@ -9,6 +9,7 @@ built from this checkout (conftest's MATTERVIZ_ANYWIDGET_DIR).
 from __future__ import annotations
 
 import asyncio
+import base64
 import collections
 import contextlib
 import dataclasses
@@ -270,6 +271,12 @@ WIDGET_CASES: dict[
         True,
     ),
     mv.structure_diff: (lambda _: mv.structure_diff(NACL, RATTLED_NACL), False),
+    mv.structure_explorer: (
+        lambda _: mv.structure_explorer(
+            [NACL, FE_O], [{"x": [0, 1], "y": [0, 1]}], show_elements=True
+        ),
+        False,
+    ),
     mv.structure: (lambda _: mv.structure(structure=NACL), False),
     mv.sunburst: (
         lambda _: mv.chem_sys_hierarchy(["Fe2O3", "NaCl", "Fe"], kind="sunburst"),
@@ -399,10 +406,10 @@ def test_widget_renders_and_exports(
     widget = factory(request)
     # by name: other tests reload widget modules, which swaps the class objects
     assert type(widget).__name__ == widget_cls.__name__
-    # a padding in the widget's style insets the figure: sized by a box that counted
+    # a padding in the widget's css insets the figure: sized by a box that counted
     # its padding, plots ran 2 * padding past it
-    own_style = widget.trait_values()["style"] or ""
-    widget.set_trait("style", f"{own_style}; padding: 24px")
+    own_css = widget.trait_values()["css"] or ""
+    widget.set_trait("css", f"{own_css}; padding: 24px")
 
     report = render_report(widget, timeout=TIMEOUT)
     assert report.error is None
@@ -677,6 +684,143 @@ class _ChunkServer(ThreadingHTTPServer):
     """Server whose listen backlog takes the browser's parallel chunk requests."""
 
     request_queue_size = 256
+
+
+@pytest.mark.parametrize(
+    ("widget_cls", "css", "default_height", "fills"),
+    [
+        (mv.scatter_plot, None, 350, True),
+        (mv.structure, None, 500, True),
+        (mv.chem_pot_diagram, None, 600, True),
+        (mv.scatter_plot, "height: 200px", 200, False),
+        (mv.structure, "height: 200px", 200, False),
+        (mv.periodic_table, None, 422, False),  # as tall as its 800 px width makes it
+    ],
+)
+def test_figure_fills_its_grid_cell(
+    widget_cls: type[MatterVizWidget],
+    css: str | None,
+    default_height: int,
+    fills: bool,
+    request: pytest.FixtureRequest,
+) -> None:
+    """Figures keep their default height alone and grow with a taller grid row, unless
+    their css sets a height or an aspect ratio does. The icon ipywidgets puts in
+    widgets without a kernel takes none of the room.
+    """
+    from playwright.sync_api import sync_playwright
+
+    widget = WIDGET_CASES[widget_cls][0](request)
+    widget.set_trait("css", css)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.set_content(widget.to_html())
+        page.wait_for_selector(
+            ".matterviz-widget svg, .matterviz-widget canvas", timeout=TIMEOUT * 1000
+        )
+        # ipywidgets' rule for widgets without a kernel, e.g. in saved notebooks
+        page.add_style_tag(
+            content=".jupyter-widgets-disconnected::before "
+            "{ content: 'x'; display: inline-block; font: 14px/1 serif; padding: 3px }"
+        )
+        # a cell of widget_grid whose row has the given height
+        heights = page.evaluate(
+            """() => ['auto', '900px'].map((row) => {
+              const host = document.querySelector('.matterviz-widget')
+              const cell = host.parentElement
+              host.style.cssText = ''
+              host.classList.add('jupyter-widgets-disconnected')
+              cell.classList.add('jupyter-widgets-disconnected', 'matterviz-grid')
+              cell.style.cssText = `display: grid; grid-template: ${row} / 800px`
+              const figure = [...host.querySelectorAll('*')].find(
+                (node) => getComputedStyle(node).display !== 'contents')
+              return Math.round(figure.getBoundingClientRect().height)
+            })"""
+        )
+        browser.close()
+    assert heights == [default_height, 900 if fills else default_height]
+
+
+def test_local_bundle_widgets_share_one_module() -> None:
+    """Widgets of a local build import their shared bundle once (one set of
+    stylesheets, however many widgets), and the ring around a selected point pulses
+    without layout work.
+    """
+    from playwright.sync_api import sync_playwright
+
+    point = {"series_idx": 0, "point_idx": 1}
+    widget = mv.scatter_plot([{"x": [1, 2, 3], "y": [1, 4, 2]}], selected_point=point)
+    assert widget._bundle is not None
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.set_content("<div id=first></div><div id=second></div>")
+        # like ipywidgets' models, the bundle's has a `module` that isn't ours
+        n_sheets = page.evaluate(
+            """async ([esm, text, state]) => {
+              const shared = { module: '@jupyter-widgets/base', get: () => text }
+              const no_op = () => {}
+              const model = {
+                get: (key) => (key === '_bundle' ? 'IPY_MODEL_shared' : state[key]),
+                set: no_op, save_changes: no_op, on: no_op, off: no_op,
+                widget_manager: {
+                  get_model: async (id) => (id === 'shared' ? shared : undefined),
+                },
+              }
+              const counts = []
+              for (const id of ['first', 'second']) {
+                // anywidget imports each widget's _esm on its own
+                const blob = new Blob([esm], { type: 'text/javascript' })
+                const { default: widget } = await import(URL.createObjectURL(blob))
+                await widget.render({ model, el: document.getElementById(id) })
+                counts.push(document.adoptedStyleSheets.length)
+              }
+              return counts
+            }""",
+            [widget._esm, widget._bundle.text, widget._frontend_state()],
+        )
+        page.wait_for_selector("#second .effect-ring", timeout=TIMEOUT * 1000)
+        assert page.locator(".matterviz-widget .effect-ring").count() == 2
+        animated = page.evaluate(
+            """() => document.querySelector('.effect-ring').getAnimations()
+              .flatMap(({ effect }) => effect.getKeyframes())
+              .flatMap(({ offset, computedOffset, easing, composite, ...props }) =>
+                Object.keys(props))"""
+        )
+        browser.close()
+    assert n_sheets[0] == n_sheets[1] > 1
+    # a size or transform would lay out a JupyterLab page every frame
+    assert set(animated) == {"opacity"}
+
+
+def test_marimo_esm_loads_from_data_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A local build's _esm in marimo imports from a base64 data: URL, as in `marimo
+    export html` pages. The plain bundle runs Chromium out of memory there.
+    """
+    from playwright.sync_api import sync_playwright
+
+    monkeypatch.setattr("matterviz.widgets.base.in_marimo_notebook", lambda: True)
+    widget = mv.histogram({"x": [1, 2, 2, 3]})
+    esm = base64.b64encode(widget._esm.encode()).decode()
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.set_content("<div id=host></div>")
+        page.evaluate(
+            """async ([url, state]) => {
+              const no_op = () => {}
+              const model = {
+                get: (key) => state[key],
+                set: no_op, save_changes: no_op, on: no_op, off: no_op,
+              }
+              const { default: widget } = await import(url)
+              await widget.render({ model, el: document.getElementById('host') })
+            }""",
+            [f"data:text/javascript;base64,{esm}", widget._frontend_state()],
+        )
+        page.wait_for_selector(".matterviz-widget svg", timeout=TIMEOUT * 1000)
+        browser.close()
 
 
 @pytest.mark.parametrize(

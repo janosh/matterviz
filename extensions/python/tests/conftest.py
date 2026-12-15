@@ -70,7 +70,7 @@ _MEASURE_JS = """() => {
     (width > 0 && root.scrollWidth > width + 4) ||
     (height > 0 && root.scrollHeight > height + 4)
   // how far the figure (canvases and what svgs draw, unless clipped) reaches past the
-  // content box of the element the widget's style sits on
+  // content box of the element the widget's css sits on
   const padded = [...root.querySelectorAll("*")].find((node) => node.style.padding)
   const styled = padded ?? root
   const [box, css] = [styled.getBoundingClientRect(), getComputedStyle(styled)]
@@ -139,7 +139,7 @@ class RenderReport:
             color: about 0.99 for a lone spinner, 1.0 for a blank frame.
         clipped: Content overflows the widget root.
         overflow: How many px the figure reaches past the content box of the
-            element the widget's style sits on (into or past its padding).
+            element the widget's css sits on (into or past its padding).
         texts: The text a reader sees in the widget (labels, titles, legends), not
             that of controls or hidden chrome.
         error: The widget's render error, or None.

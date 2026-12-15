@@ -37,6 +37,7 @@ export const COMPONENTS = {
   eos_plot: `eos/EosPlot`,
   pourbaix_diagram: `pourbaix/PourbaixDiagram`,
   structure_diff: `structure-diff/StructureDiff`,
+  structure_explorer: `structure/StructureExplorer`,
   cohp: `spectral/Cohp`,
   wulff_shape: `wulff/WulffShape`,
 } as const

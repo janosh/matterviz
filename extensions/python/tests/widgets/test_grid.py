@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import sys
+from types import SimpleNamespace
+
 import ipywidgets as ipw
 import numpy as np
 import pytest
@@ -25,6 +28,10 @@ def test_widget_grid(n_widgets: int, n_cols: int, expected_cols: int) -> None:
     assert titles == [f"<b>&lt;s&gt;{idx}</b>" for idx in range(n_widgets)]
     assert [cell.children[1] for cell in grid.children] == list(widgets.values())
 
+    # by this class the bundle hides the no-kernel icon, which took up a grid cell
+    own_widgets = [grid, *grid.children, *(cell.children[0] for cell in grid.children)]
+    assert {widget._dom_classes for widget in own_widgets} == {("matterviz-grid",)}
+
     with pytest.raises(ValueError, match="n_cols=0 must be positive"):
         widget_grid(widgets, 0)
     with pytest.raises(ValueError, match="n_cols=-1 must be positive"):
@@ -39,14 +46,14 @@ def test_widget_grid(n_widgets: int, n_cols: int, expected_cols: int) -> None:
 
 def test_widget_grid_static_repr(monkeypatch: pytest.MonkeyPatch) -> None:
     """Static grids show their cells' PNGs; non-MatterViz cells raise TypeError."""
-    grid = widget_grid({label: BarPlotWidget(style=label) for label in "ab"}, n_cols=2)
+    grid = widget_grid({label: BarPlotWidget(css=label) for label in "ab"}, n_cols=2)
     live_bundle = grid._repr_mimebundle_()
     assert live_bundle is not None
     assert "application/vnd.jupyter.widget-view+json" in live_bundle
     monkeypatch.setenv("MATTERVIZ_STATIC", "1")
     monkeypatch.setattr(
         "matterviz.widgets.base.static_png_bundle",
-        lambda widget, **_img_kwargs: {"image/png": widget.style * 3},
+        lambda widget, **_img_kwargs: {"image/png": widget.css * 3},
     )
     bundle = grid._repr_mimebundle_()
     assert bundle is not None
@@ -60,3 +67,28 @@ def test_widget_grid_static_repr(monkeypatch: pytest.MonkeyPatch) -> None:
     mixed_grid = widget_grid({"plot": BarPlotWidget(), "note": ipw.Label("hi")})
     with pytest.raises(TypeError, match=r"got \{'<b>note</b>': 'Label'\}"):
         mixed_grid._repr_mimebundle_()
+
+
+def test_widget_grid_in_marimo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A grid displays in marimo, which shows no ipywidgets boxes, as HTML that embeds
+    each cell's widget, or its PNG when static.
+    """
+    # a stand-in: the real one hooks into every widget made after its first display
+    marimo = SimpleNamespace(
+        running_in_notebook=lambda: True,
+        Html=lambda text: SimpleNamespace(text=text),
+        as_html=lambda widget: SimpleNamespace(text=f"<live-{widget.css}>"),
+    )
+    monkeypatch.setitem(sys.modules, "marimo", marimo)
+    grid = widget_grid({label: BarPlotWidget(css=label) for label in "ab"}, n_cols=2)
+    live_html = grid._display_().text
+    assert "grid-template-columns:repeat(2, minmax(0, 1fr))" in live_html
+    assert "<div><b>a</b><live-a></div><div><b>b</b><live-b></div>" in live_html
+    monkeypatch.setenv("MATTERVIZ_STATIC", "1")
+    monkeypatch.setattr(
+        "matterviz.widgets.base.static_png_bundle",
+        lambda widget, **_img_kwargs: {"image/png": widget.css * 3},
+    )
+    static_html = grid._display_().text
+    assert "base64,aaa'" in static_html
+    assert "<live-" not in static_html

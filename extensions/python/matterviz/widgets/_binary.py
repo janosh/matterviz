@@ -339,6 +339,91 @@ def _site_arrays(struct: Mapping[str, Any]) -> dict[str, Any] | None:
     }
 
 
+def _site_column(key: str, values: list[Any]) -> np.ndarray | None:
+    """Wire array of one site property across sites (None where a site lacks it):
+    numbers as float64, 3-vectors as float32, NaN in the gaps. None for other values.
+    """
+    present = [val for val in values if val is not None]
+    try:
+        numbers = np.asarray(present)
+    except ValueError:  # ragged
+        return None
+    if (
+        numbers.shape[1:] not in ((), (3,))
+        or not _exact(numbers)
+        or not _is_numeric(present, numbers)
+    ):
+        return None
+    dtype = "<f8" if numbers.ndim == 1 else "<f4"
+    column = np.full((len(values), *numbers.shape[1:]), np.nan, dtype)
+    column[[val is not None for val in values]] = checked_array(
+        numbers, dtype, name=f"site property {key!r}"
+    )
+    return column
+
+
+def structures_to_envelope(structures: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Binary envelope of structure dicts (any sizes and species), about a tenth of
+    their JSON size, or None for data only JSON holds: no sites, disordered sites,
+    decorated species, custom site labels and lattices without a matrix.
+    """
+    sites = [site for struct in structures for site in struct["sites"]]
+    numbers = [_atomic_number(site) for site in sites]
+    lattices = [struct.get("lattice") for struct in structures]
+    if (
+        not sites
+        or None in numbers
+        or not all("xyz" in site for site in sites)
+        or any(lattice is not None and "matrix" not in lattice for lattice in lattices)
+    ):
+        return None
+    # molecules have an all-NaN cell
+    no_cell = {"matrix": np.full((3, 3), np.nan), "pbc": (False,) * 3}
+    cells = [no_cell if lattice is None else lattice for lattice in lattices]
+    arrays = {
+        "n_sites": binary_array(
+            [len(struct["sites"]) for struct in structures], "int32"
+        ),
+        "numbers": binary_array(numbers, "uint8"),
+        "positions": binary_array(
+            [site["xyz"] for site in sites],
+            "float32",
+            name="positions",
+            shape=(len(sites), 3),
+        ),
+        "lattice": binary_array(
+            [cell["matrix"] for cell in cells],
+            "float64",
+            name="lattice",
+            shape=(len(cells), 3, 3),
+            finite=False,
+        ),
+        "pbc": binary_array(
+            np.array([cell.get("pbc", (True,) * 3) for cell in cells], int), "uint8"
+        ),
+    }
+    site_lists = {}
+    properties = [site.get("properties") or {} for site in sites]
+    for key in dict.fromkeys(key for props in properties for key in props):
+        values = [props.get(key) for props in properties]
+        column = _site_column(key, values)
+        if column is None:
+            site_lists[key] = values
+        else:
+            arrays[f"sites.{key}"] = _wire_buffer(column, column.dtype.name)
+    fields = [
+        {key: val for key, val in struct.items() if key not in ("sites", "lattice")}
+        for struct in structures
+    ]
+    return {
+        "format": BINARY_FORMAT,
+        "kind": "structures",
+        "arrays": arrays,
+        "structures": normalize_plot_json(fields, "structures"),
+        "site_lists": normalize_plot_json(site_lists, "site properties"),
+    }
+
+
 def _frame_channels(
     vectors: dict[str, Any], props: Mapping[str, Any]
 ) -> tuple[dict[str, Any], dict[str, Any], Any] | None:

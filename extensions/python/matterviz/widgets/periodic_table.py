@@ -187,9 +187,7 @@ class PeriodicTableWidget(schema.PeriodicTableWidget):
         """
         import pandas as pd
 
-        kwargs.setdefault(
-            "style", "width: 100%; max-width: 900px; aspect-ratio: 18/10;"
-        )
+        kwargs.setdefault("css", "width: 100%; max-width: 900px; aspect-ratio: 18/10;")
         if isinstance(heatmap_values, pd.Series):  # traitlets compares the raw init
             heatmap_values = _series_dict(heatmap_values)  # value: Series == dict warns
         super().__init__(heatmap_values=heatmap_values, **kwargs)

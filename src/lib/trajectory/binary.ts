@@ -4,7 +4,12 @@
 // The run borrows the payload's buffers (zero-copy), so they must stay unmodified for its life.
 import { element_core } from '#lib/element/core.ts'
 import { element_from_atomic_number } from '#lib/element/helpers.ts'
-import { checked_array, decode_binary_envelope } from '#lib/io/binary-arrays.ts'
+import {
+  checked_array,
+  decode_binary_envelope,
+  finite_values,
+  matrix_at,
+} from '#lib/io/binary-arrays.ts'
 import type { BinaryArray } from '#lib/io/binary-arrays.ts'
 import { AMU_PER_A3_TO_G_PER_CM3 } from '#lib/constants.ts'
 import { display_idx } from '#lib/labels.ts'
@@ -25,22 +30,6 @@ const RESERVED = new Set([`positions`, `numbers`, `lattice`, `steps`, `frame_str
 const LATTICE_PARAMS = [`a`, `b`, `c`, `alpha`, `beta`, `gamma`] as const
 const FIELDS = [`pbc`, `metadata`, `time_step`]
 const TIME_UNITS = Object.keys(TIME_UNIT_TO_THZ)
-
-// Values of an array that must hold only finite numbers (indexed loop: millions of values)
-function finite_values({ values }: BinaryArray, name: string): BinaryArray[`values`] {
-  const { length } = values
-  for (let idx = 0; idx < length; idx++) {
-    if (!Number.isFinite(values[idx]))
-      throw new RangeError(`Binary array '${name}' has non-finite value at flat index ${idx}`)
-  }
-  return values
-}
-
-const matrix_at = (values: ArrayLike<number>, offset: number): Matrix3x3 => [
-  [values[offset], values[offset + 1], values[offset + 2]],
-  [values[offset + 3], values[offset + 4], values[offset + 5]],
-  [values[offset + 6], values[offset + 7], values[offset + 8]],
-]
 
 export function trajectory_from_binary(
   payload: unknown,

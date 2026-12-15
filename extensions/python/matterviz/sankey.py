@@ -32,7 +32,7 @@ def sankey(source: ArrayLike, target: ArrayLike, **kwargs: Any) -> SankeyWidget:
         **kwargs: SankeyWidget traits, e.g. ``label_text`` ("label+value" or
             "label+percent" append each node's row count or share of all rows to
             its label), ``orientation``, ``node_align``, ``link_color_mode``,
-            ``value_format``, ``style``.
+            ``value_format``, ``css``.
 
     Returns:
         SankeyWidget: The Sankey diagram.

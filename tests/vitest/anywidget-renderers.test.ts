@@ -50,6 +50,7 @@ vi.mock(`matterviz`, async () => ({
   // binary envelopes dispatch to their own decoders (real ones: anywidget-binary.test.ts)
   volume_from_binary: (raw: unknown) => ({ binary_volume: raw }),
   trajectory_from_binary: (value: unknown) => ({ binary_run_of: value }),
+  structures_from_binary: (value: unknown) => [{ binary_structures: value }],
   is_plain_object,
   // the real one builds a run and throws on malformed payloads (covered in open.test.ts)
   trajectory_from_json: (value: unknown) => {
@@ -113,6 +114,7 @@ const { preprocessor_reads, track_reads } = vi.hoisted(() => {
 vi.mock(`../../extensions/anywidget/preprocessors/lobster.ts`, track_reads(`lobster`))
 vi.mock(`../../extensions/anywidget/preprocessors/pourbaix.ts`, track_reads(`pourbaix`))
 vi.mock(`../../extensions/anywidget/preprocessors/spectral.ts`, track_reads(`spectral`))
+vi.mock(`../../extensions/anywidget/preprocessors/structures.ts`, track_reads(`structures`))
 vi.mock(`../../extensions/anywidget/preprocessors/trajectory.ts`, track_reads(`trajectory`))
 vi.mock(`../../extensions/anywidget/preprocessors/volume.ts`, track_reads(`volume`))
 vi.mock(`../../extensions/anywidget/preprocessors/wulff.ts`, track_reads(`wulff`))
@@ -697,11 +699,20 @@ describe(`widget config wiring`, () => {
     [`scatter_plot`, `color_bar`, null],
     [`scatter_plot`, `size_legend`, null],
     [`scatter_plot`, `density_contours`, { levels: 3, filled: true }],
-    [`chem_pot_diagram`, `style`, `height: 360px`],
     [`bands_and_dos`, `bz_props`, { show_ibz: true }],
   ] as const)(`%s forwards %s directly`, (widget_type, prop, value) => {
     const { props } = run_widget(widget_type, { [prop]: value })
     expect(props[prop]).toEqual(value)
+  })
+
+  // ipywidgets takes a trait named style for a model, so ours has another name than the prop
+  test(`css becomes the component's style, live`, () => {
+    const { model, props } = run_widget(`chem_pot_diagram`, { css: `height: 360px` })
+    expect(props.style).toBe(`height: 360px`)
+    expect(`css` in props).toBe(false)
+    model.set(`css`, `height: 99px`)
+    flushSync()
+    expect(props.style).toBe(`height: 99px`)
   })
 
   // Trajectory has no top-level cutaway: it reaches the embedded Structure via structure_props
@@ -936,6 +947,8 @@ describe(`writeback wiring`, () => {
     [`convex_hull`, `color_mode`, `energy`, `stability`, `stability`],
     [`convex_hull`, `color_scale`, `interpolateViridis`, `interpolateCool`, `interpolateWarm`],
     [`phonon_mode_explorer`, `selection`, null, { mode_idx: 2 }, { mode_idx: 5 }],
+    [`structure_explorer`, `selected_idx`, 0, 3, 7],
+    [`structure_explorer`, `active_elements`, [], [`Fe`], [`Fe`, `O`]],
     [`pourbaix_diagram`, `log_conc`, -6, -4, -2], // imported: trait, else pymatgen's, else default
   ] as const)(
     `%s %s round-trips and falls back when cleared`,
@@ -1205,15 +1218,15 @@ describe(`render() lifecycle`, () => {
   // a wrapper/bundle version mismatch names the traits the bundle would silently drop and
   // both fixes, since either side can be the stale one
   test.each([
-    [`scatter_plot`, [`series`, `widget_type`, `style`, `show_controls`, `x_axis`], null],
+    [`scatter_plot`, [`series`, `widget_type`, `css`, `show_controls`, `x_axis`], null],
     [
       `scatter_plot`,
       [`series`, `ghost_trait`, `other_ghost`],
       `scatter_plot trait(s) ghost_trait, other_ghost.`,
     ],
     // show_controls is a key like any other: unread, it is named too
-    [`chem_pot_diagram`, [`entries`, `style`], null],
-    [`composition`, [`style`, `show_controls`], `composition trait(s) show_controls.`],
+    [`chem_pot_diagram`, [`entries`, `css`], null],
+    [`composition`, [`css`, `show_controls`], `composition trait(s) show_controls.`],
     [`scatter_plot`, `series`, `_synced_keys must be a list of trait names, got string.`],
     [`scatter_plot`, undefined, `_synced_keys must be a list of trait names, got undefined.`],
   ])(
@@ -1561,8 +1574,8 @@ describe(`standalone mount and headless capture`, () => {
     expect(Date.now() - start).toBeGreaterThanOrEqual(min_ms)
   })
 
-  // the root's width and height (explicit, else the widget style's, else 800x600) and theme
-  // tokens (--text-color, --scene-bg). The widget's style is the widget's alone, where it
+  // the root's width and height (explicit, else the widget css's, else 800x600) and theme
+  // tokens (--text-color, --scene-bg). The widget's css is the widget's alone, where it
   // overrides them: also on the root, its padding and border applied twice
   const [gray, clear] = [`#808080`, `transparent`]
   test.each([
@@ -1576,18 +1589,18 @@ describe(`standalone mount and headless capture`, () => {
     [`width: 5px; height: 5px`, 1200, 900, false, [`1200px`, `900px`, ``, ``]],
     [`--scene-bg: white; padding: 9px`, null, null, true, [`800px`, `600px`, gray, clear]],
   ])(
-    `capture styles the root: style %j, width %j, height %j, transparent %j`,
-    async (style, width, height, transparent, expected) => {
+    `capture styles the root: css %j, width %j, height %j, transparent %j`,
+    async (css, width, height, transparent, expected) => {
       const seen: unknown[] = []
       const interactions = (model: { get: (key: string) => unknown }) => {
-        seen.push(model.get(`style`), model.get(`show_controls`))
+        seen.push(model.get(`css`), model.get(`show_controls`))
         return {}
       }
       // a throwing mount ends the capture at once, the root styled and the model read
       register({ interactions }, () => {
         throw new Error(`stop`)
       })
-      const traits = { style, show_controls: true }
+      const traits = { css, show_controls: true }
       expect(await capture(400, traits, { width, height, transparent })).toMatch(
         /^Error: stop/,
       )
@@ -1596,9 +1609,9 @@ describe(`standalone mount and headless capture`, () => {
       expect(props.map((prop) => root_style?.getPropertyValue(prop))).toEqual(expected)
       // the widget fills the root with its controls hidden; the caller's traits stay
       const fill = `width: 100%; height: 100%; box-sizing: border-box; margin: 0`
-      expect(seen).toEqual([`${style ?? ``}; ${fill}`, false])
+      expect(seen).toEqual([`${css ?? ``}; ${fill}`, false])
       expect(root_style?.padding).toBe(``)
-      expect(traits).toEqual({ style, show_controls: true })
+      expect(traits).toEqual({ css, show_controls: true })
     },
   )
 

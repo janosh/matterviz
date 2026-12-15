@@ -32,9 +32,9 @@ def test_to_dict_reflects_constructor_values_and_mutations() -> None:
     state = widget.to_dict()
     assert {key: state[key] for key in options} == options
     assert state["x_axis"] == {"label": "v"}
-    widget.x_axis, widget.style = {"label": "updated"}, "height: 999px;"
+    widget.x_axis, widget.css = {"label": "updated"}, "height: 999px;"
     state = widget.to_dict()
-    assert (state["x_axis"], state["style"]) == ({"label": "updated"}, "height: 999px;")
+    assert (state["x_axis"], state["css"]) == ({"label": "updated"}, "height: 999px;")
 
 
 @pytest.mark.parametrize(

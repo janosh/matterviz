@@ -20,10 +20,33 @@ class WidgetGrid(ipw.GridBox):
     live widgets.
     """
 
+    def _display_(self) -> Any:
+        """The same grid in marimo, which displays anywidgets but no other ipywidgets,
+        such as the boxes a grid is made of.
+        """
+        import marimo as mo
+
+        if os.environ.get("MATTERVIZ_STATIC"):
+            return mo.Html(self._static_html())
+        cells = ""
+        for title, widget in (cell.children for cell in self.children):
+            cells += f"<div>{title.value}{mo.as_html(widget).text}</div>"
+        cols = self.layout.grid_template_columns
+        style = f"display:grid;gap:8px;grid-template-columns:{cols}"
+        return mo.Html(f"<div style='{style}'>{cells}</div>")
+
     def _repr_mimebundle_(self, **kwargs: Any) -> dict[str, Any] | None:
         """Live grid, or a static HTML grid of PNGs under ``MATTERVIZ_STATIC``."""
         if not os.environ.get("MATTERVIZ_STATIC"):
             return super()._repr_mimebundle_(**kwargs)
+        return {"text/html": self._static_html(), "text/plain": "<WidgetGrid>"}
+
+    def _static_html(self) -> str:
+        """The grid as HTML with a PNG per cell.
+
+        Raises:
+            TypeError: If a cell holds no MatterViz widget, which has no PNG.
+        """
         from matterviz.widgets.base import MatterVizWidget, static_png_bundle
 
         if non_matterviz := {
@@ -45,17 +68,15 @@ class WidgetGrid(ipw.GridBox):
             )
         cols = self.layout.grid_template_columns
         style = f"display:grid;gap:8px;grid-template-columns:{cols}"
-        return {
-            "text/html": f"<div style='{style}'>{figures}</div>",
-            "text/plain": "<WidgetGrid>",
-        }
+        return f"<div style='{style}'>{figures}</div>"
 
 
 def widget_grid(widgets: Mapping[Any, ipw.DOMWidget], n_cols: int = 3) -> WidgetGrid:
     """Lay out labeled widgets in a grid with n_cols columns, e.g. several structures:
     ``widget_grid({key: StructureWidget(structure=struct) for key, struct in ...})``.
-    Each cell is a VBox of an HTML title and the widget, so
-    ``grid.children[idx].children[1]`` is the idx-th widget.
+    Each cell holds an HTML title and the widget, so
+    ``grid.children[idx].children[1]`` is the idx-th widget. Cells of a row are equally
+    tall and their figures fill them, unless a widget's own ``css`` sets a height.
 
     Args:
         widgets: Cell titles mapped to their widgets.
@@ -72,12 +93,21 @@ def widget_grid(widgets: Mapping[Any, ipw.DOMWidget], n_cols: int = 3) -> Widget
         raise ValueError(f"{n_cols=} must be positive")
     if not widgets:  # repeat(0, ...) is invalid CSS
         raise ValueError("widget_grid needs at least one widget")
-    cells = [
-        ipw.VBox([ipw.HTML(f"<b>{html.escape(str(label))}</b>"), widget])
-        for label, widget in widgets.items()
-    ]
+    # the class widget-css.ts hides ipywidgets' no-kernel icon by, which would take the
+    # first cell of each grid
+    classes = ("matterviz-grid",)
+    cell_layout = {
+        "grid_template_rows": "auto 1fr",
+        "grid_template_columns": "minmax(0, 1fr)",
+    }
+    cells = []
+    for label, widget in widgets.items():
+        title = ipw.HTML(f"<b>{html.escape(str(label))}</b>", _dom_classes=classes)
+        cell = ipw.GridBox([title, widget], layout=cell_layout, _dom_classes=classes)
+        cells.append(cell)
     n_cols = min(int(n_cols), len(cells))
     return WidgetGrid(
         cells,
-        layout=ipw.Layout(grid_template_columns=f"repeat({n_cols}, minmax(0, 1fr))"),
+        layout={"grid_template_columns": f"repeat({n_cols}, minmax(0, 1fr))"},
+        _dom_classes=classes,
     )

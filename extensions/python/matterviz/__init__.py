@@ -67,6 +67,7 @@ spacegroup_bar_plot = widgets.SpacegroupBarPlotWidget
 spacegroup_sunburst = widgets.SpacegroupSunburstWidget
 structure = widgets.StructureWidget
 structure_diff = widgets.StructureDiffWidget
+structure_explorer = widgets.StructureExplorerWidget
 sunburst = widgets.SunburstWidget
 ternary_phase_diagram = widgets.TernaryPhaseDiagramWidget
 ternary_plot = widgets.TernaryPlotWidget

@@ -130,7 +130,7 @@ def test_tile_plots_sync_as_json() -> None:
 
 
 def test_default_style() -> None:
-    """Width-capped default style keeps tile rows from overlapping in wide cells."""
+    """Width-capped default css keeps tile rows from overlapping in wide cells."""
     widget = PeriodicTableWidget()
-    assert widget.style == "width: 100%; max-width: 900px; aspect-ratio: 18/10;"
-    assert PeriodicTableWidget(style="height: 300px").style == "height: 300px"
+    assert widget.css == "width: 100%; max-width: 900px; aspect-ratio: 18/10;"
+    assert PeriodicTableWidget(css="height: 300px").css == "height: 300px"

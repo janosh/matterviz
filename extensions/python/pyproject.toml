@@ -98,7 +98,8 @@ ignore = [
   "write-whole-file", # same as read-whole-file, for write_text
 ]
 pydocstyle.convention = "google"
-pylint.allow-dunder-method-names = ["_repr_mimebundle_"] # IPython's display protocol
+# IPython's and marimo's display protocols
+pylint.allow-dunder-method-names = ["_display_", "_repr_mimebundle_"]
 isort.lines-after-imports = 2
 isort.split-on-trailing-comma = false
 pep8-naming.ignore-names = ["E_kin", "E_pot", "E_tot", "kT"]

@@ -22,7 +22,7 @@ from pymatgen.phonon.dos import PhononDos
 import matterviz as mv
 from matterviz.data import load_nacl_phonons
 from matterviz.interop import make_structure, structure_dict
-from matterviz.widgets import CoordinationBarPlotWidget, HistogramWidget, _traits, base
+from matterviz.widgets import CoordinationBarPlotWidget, HistogramWidget, _traits
 from matterviz.widgets._normalize import normalize_plot_json, structure_to_dict
 from matterviz.widgets.base import MatterVizWidget, from_json, widget_classes
 from tests.widgets.conftest import SI_STRUCT
@@ -74,6 +74,7 @@ FE = make_structure(np.eye(3) * 3, ["Fe"], [[0, 0, 0]])
             {"entries": [{"formula": "Zn", "energy": 0}], "log_conc": -4},
         ),
         ("structure_diff", {"matching": "nearest"}),
+        ("structure_explorer", {"selected_idx": 1, "show_elements": True}),
         ("cohp", {"lobster_files": {"COHPCAR.lobster": "..."}}),
         (
             "wulff_shape",
@@ -114,10 +115,10 @@ def test_widget_notebook_integration() -> None:
     model_view = ("AnyModel", "AnyView", "anywidget", "anywidget")
     names = ("_model_name", "_view_name", "_model_module", "_view_module")
     assert tuple(getattr(widget, name) for name in names) == model_view
-    # the frontend loads remote bundles by URL, local builds as text
+    # the frontend loads a local build from the model its widgets share
     esm = widget._resolve_esm()
-    pinned_esm = f"{base._bundle_dir()}/split/matterviz.js"
-    assert widget._esm in (esm, pinned_esm)
+    assert widget._bundle is not None
+    assert widget._bundle.text == esm
     assert len(esm) > 1000
     assert "export default" in esm or " as default" in esm
     assert "render" in esm
@@ -890,12 +891,12 @@ def test_invalid_batched_assignment_rolls_back(
     widget = make_widget()
     old_state = widget.to_dict()
     observer = Mock()
-    widget.observe(observer, names=["style", trait])
+    widget.observe(observer, names=["css", trait])
 
     def assign_batch() -> None:
-        """Set a valid style, then the bad value, in one batch."""
+        """Set valid css, then the bad value, in one batch."""
         with widget.hold_trait_notifications():
-            widget.style = "height: 123px;"
+            widget.css = "height: 123px;"
             setattr(widget, trait, bad_value)
 
     with pytest.raises(tl.TraitError, match=match):

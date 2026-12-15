@@ -866,9 +866,9 @@ export const SETTINGS_CONFIG = define_settings({
     },
     show_controls: { value: true, description: `Show playback controls` },
     step_labels: bounded_setting(5, `Number of frame labels to display`, 0, 20),
-    layout: {
+    pane_layout: {
       value: `auto` as const,
-      description: `Layout arrangement for trajectory viewer`,
+      description: `Whether the trajectory viewer's structure and plot sit side by side (horizontal) or stacked (vertical), auto going by its size`,
       enum: { auto: `Auto`, horizontal: `Horizontal`, vertical: `Vertical` },
     },
 

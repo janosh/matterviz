@@ -2,7 +2,7 @@
 
 A Python trait the JS bridge (matterviz/extensions/anywidget/anywidget.ts)
 doesn't read is silently dead (historic examples: ``missing_color``,
-``ScatterPlotWidget.show_legend``, ``ChemPotDiagramWidget.style``); a bridge key
+``ScatterPlotWidget.show_legend``, ``ChemPotDiagramWidget.css``); a bridge key
 without a Python trait is a prop users cannot set. The bundle build writes
 ``widget-model-schema.json`` next to ``matterviz.js``: per widget type its data keys
 and each model key's JSON kinds (``{"type": [...], "enum": [...], "minimum": ...}``,
@@ -172,9 +172,9 @@ def test_widget_type_is_read_only() -> None:
 
 def test_unread_traits_are_unknown_options(js_schema: dict[str, Any]) -> None:
     """show_controls exists only on widgets whose component reads it: elsewhere it
-    raises as an unknown option. Every component takes style on its root.
+    raises as an unknown option. Every component takes css on its root.
     """
-    unread: dict[str, set[str]] = {"style": set(), "show_controls": set()}
+    unread: dict[str, set[str]] = {"css": set(), "show_controls": set()}
     for cls in WIDGET_CLASSES:
         widget_type = cls.class_traits()["widget_type"].default_value
         for name in unread.keys() - js_schema[widget_type]["keys"].keys():
@@ -186,22 +186,37 @@ def test_unread_traits_are_unknown_options(js_schema: dict[str, Any]) -> None:
             assert name not in cls.class_trait_names()
     no_controls = {"chem_pot_diagram", "composition", "periodic_table"}
     no_controls |= {"phonon_mode_explorer", "spacegroup_bar", "structure_diff"}
-    assert unread == {"style": set(), "show_controls": no_controls}
+    no_controls |= {"structure_explorer"}
+    assert unread == {"css": set(), "show_controls": no_controls}
+
+
+def test_traits_avoid_names_ipywidgets_reads() -> None:
+    """No trait takes a name that DOMWidgetView of ipywidgets reads: it expects models
+    in style and layout and throws an uncaught error in the console on a string.
+    """
+    from ipywidgets import DOMWidget
+
+    reserved = {*DOMWidget.class_trait_names(), "style"}
+    redeclared = {
+        (cls.__name__, name)
+        for cls in WIDGET_CLASSES
+        for name in reserved & set(cls.public_trait_names())
+    }
+    assert redeclared == set()
 
 
 def test_public_trait_names_exclude_framework_traits() -> None:
-    """public_trait_names() drops framework traits but keeps redeclared ones."""
+    """public_trait_names() leaves out the traits of anywidget and ipywidgets."""
     from anywidget import AnyWidget
 
-    from matterviz.widgets import StructureWidget, TrajectoryWidget
+    from matterviz.widgets import StructureWidget
 
     framework = set(AnyWidget.class_traits(sync=True))
     assert MatterVizWidget.public_trait_names() == ["widget_type"]
     names = set(StructureWidget.public_trait_names())
-    assert {"widget_type", "style", "show_controls", "structure"} <= names
+    assert {"widget_type", "css", "show_controls", "structure"} <= names
     assert not names & framework
     assert not any(name.startswith("_") for name in names)
-    assert "layout" in TrajectoryWidget.public_trait_names()
     widget = StructureWidget()
     assert widget._synced_keys == StructureWidget.public_trait_names()
     assert set(widget.to_dict()) == set(widget._synced_keys)

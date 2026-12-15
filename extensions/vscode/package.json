@@ -1006,10 +1006,10 @@
           "minimum": 0,
           "maximum": 20
         },
-        "matterviz.trajectory.layout": {
+        "matterviz.trajectory.pane_layout": {
           "type": "string",
           "default": "auto",
-          "description": "Layout arrangement for trajectory viewer",
+          "description": "Whether the trajectory viewer's structure and plot sit side by side (horizontal) or stacked (vertical), auto going by its size",
           "enum": [
             "auto",
             "horizontal",

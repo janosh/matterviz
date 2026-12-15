@@ -47,7 +47,7 @@ def _(Lattice, Structure, mo, mv):
     supercell_size = mo.ui.slider(1, 3, value=2, label="supercell n")
     # one viewer the controls update in place, shown by a cell of its own: a widget
     # made per rerun replaces the whole viewer, which blanks for a moment each time
-    viewer = mv.structure(style="height: 400px;")
+    viewer = mv.structure(css="height: 400px;")
     return dopant, host_site, perovskite, supercell_size, viewer
 
 

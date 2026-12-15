@@ -154,7 +154,7 @@
     <Trajectory
       id="vertical-layout"
       trajectory={test_trajectory}
-      layout="vertical"
+      pane_layout="vertical"
       show_controls="hover"
       step_labels={[-1]}
     />
@@ -162,7 +162,7 @@
 
   {#each horizontal_variants as { title, ...props } (props.id)}
     <TestSection {title}>
-      <Trajectory trajectory={test_trajectory} layout="horizontal" {...props} />
+      <Trajectory trajectory={test_trajectory} pane_layout="horizontal" {...props} />
     </TestSection>
   {/each}
 {/if}

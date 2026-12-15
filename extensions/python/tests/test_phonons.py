@@ -43,9 +43,9 @@ def test_band_structure_widget_phonons(
         assert "eigendisplacements" not in doc
 
     widget = mv.band_structure(
-        band_structs=bands["DFT"], reference_frequency=1.5, style="height:9em"
+        band_structs=bands["DFT"], reference_frequency=1.5, css="height:9em"
     )
-    assert (widget.reference_frequency, widget.style) == (1.5, "height:9em")
+    assert (widget.reference_frequency, widget.css) == (1.5, "height:9em")
     assert "eigendisplacements" in bands["DFT"]  # input not mutated
     assert "eigendisplacements" not in widget.band_structs
 

@@ -16,6 +16,7 @@ from matterviz.widgets import (
     BoxPlotWidget,
     ScatterPlot3DWidget,
     ScatterPlotWidget,
+    StructureExplorerWidget,
     StructureWidget,
     TrajectoryWidget,
 )
@@ -370,6 +371,63 @@ def test_binary_trajectory_wire_dtypes_and_info_channels() -> None:
     str_species = _with_sites(_FE2, species=[["Fe"]] * 2)
     traj = TrajectoryWidget(trajectory=[str_species]).trajectory
     assert decode_envelope(traj)["numbers"].tolist() == [26, 26]
+
+
+def test_structures_sync_as_one_envelope() -> None:
+    """Structures of any size and species share packed columns, with gaps where a site
+    lacks a property. What isn't a number or a 3-vector travels as JSON.
+    """
+    strain = np.eye(3).tolist()
+    slab = _with_sites(
+        cubic_structure(4, ["Fe", "O"], [[0, 0, 0], [0.5] * 3]),
+        properties=[
+            {"magmom": 2.5, "side": "film", "mixed": 1, "ragged": [1, 2]},
+            {"side": "base", "mixed": np.True_, "ragged": [1], "big": 2**53 + 1},
+        ],
+    )
+    slab["lattice"] |= {"pbc": [True, True, False]}
+    atom = _molecule(["O"], [[1, 0, 0.5]], charge=-1)
+    atom["sites"][0]["properties"] = {"force": [0, 0, 0.1], "strain": strain}
+    payload = StructureExplorerWidget([slab, atom]).structures
+    assert payload["structures"] == [
+        {"properties": {}},
+        {"properties": {}, "charge": -1},
+    ]
+    assert payload["site_lists"] == {
+        "side": ["film", "base", None],
+        "mixed": [1, True, None],
+        "ragged": [[1, 2], [1], None],
+        "big": [None, 2**53 + 1, None],
+        "strain": [None, None, strain],
+    }
+    arrays = decode_envelope(payload)
+    nan = np.nan
+    expected = {
+        "n_sites": [2, 1],
+        "numbers": [26, 8, 8],
+        "positions": [[0, 0, 0], [2, 2, 2], [1, 0, 0.5]],
+        "lattice": [np.eye(3) * 4, np.full((3, 3), nan)],
+        "pbc": [[1, 1, 0], [0, 0, 0]],
+        "sites.magmom": [2.5, nan, nan],
+        "sites.force": [[nan] * 3, [nan] * 3, [0, 0, np.float32(0.1)]],
+    }
+    assert arrays.keys() == expected.keys()
+    for key, values in expected.items():
+        np.testing.assert_array_equal(arrays[key], values, err_msg=key)
+
+
+@pytest.mark.parametrize(
+    "sites",
+    [
+        {"species": [[{"element": "Fe", "occu": 0.5}]] * 2},
+        {"species": [[{"element": "Fe", "oxidation_state": 2}]] * 2},
+        {"label": ["Fe1", "Fe2"]},
+    ],
+)
+def test_unsupported_structures_fall_back_to_json(sites: dict[str, list[Any]]) -> None:
+    """One structure the binary format can't hold sends the whole set as JSON."""
+    structures = [_FE2, _with_sites(_FE2, **sites)]
+    assert StructureExplorerWidget(structures).structures == structures
 
 
 def test_binary_given_force_stats_pass_through() -> None:
