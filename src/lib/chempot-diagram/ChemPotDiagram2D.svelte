@@ -347,9 +347,18 @@
 <style>
   .chempot-diagram-2d {
     position: relative;
-    container-type: inline-size;
+    container-type: size;
     width: var(--chempot-width, 100%);
-    height: var(--chempot-height, 600px);
+    height: var(--chempot-height, auto);
+    /* the height when neither caller nor parent sets one (see Trajectory.svelte) */
+    contain-intrinsic-height: var(--chempot-intrinsic-height, 600px);
+    min-height: 0;
+    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    > :global(*) {
+      grid-area: 1 / 1 / 2 / 2;
+    }
   }
   .chempot-diagram-2d :global(.chempot-temp-slider) {
     /* overlays the scene: in flow it pushes the fixed-height viewer's canvas out of its box */

@@ -398,7 +398,10 @@
   .wulff-shape {
     position: relative;
     container-type: size;
-    height: var(--wulff-height, 500px);
+    height: var(--wulff-height, auto);
+    /* the height when neither caller nor parent sets one (see Trajectory.svelte) */
+    contain-intrinsic-height: var(--wulff-intrinsic-height, 500px);
+    min-height: 0;
     width: var(--wulff-width, 100%);
     border-radius: var(--scene-border-radius);
     background: var(--scene-bg);

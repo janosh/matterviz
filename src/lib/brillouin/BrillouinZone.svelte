@@ -608,7 +608,10 @@
   .brillouin-zone {
     position: relative;
     container-type: size;
-    height: var(--bz-height, 500px);
+    height: var(--bz-height, auto);
+    /* the height when neither caller nor parent sets one (see Trajectory.svelte) */
+    contain-intrinsic-height: var(--bz-intrinsic-height, 500px);
+    min-height: 0;
     width: var(--bz-width, 100%);
     max-width: var(--bz-max-width, 100%);
     min-width: var(--bz-min-width, 300px);

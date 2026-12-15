@@ -2026,7 +2026,11 @@
     display: contents;
   }
   .structure-site-layout.docked-sidebar-row {
-    height: var(--struct-height, 500px);
+    height: var(--struct-height, auto);
+    /* the height when neither caller nor parent sets one (see Trajectory.svelte) */
+    contain: size;
+    contain-intrinsic-height: var(--struct-intrinsic-height, 500px);
+    min-height: 0;
     width: var(--struct-width, 100%);
     /* viewer and see-through sidebar share one scene well */
     background: var(--scene-bg);
@@ -2077,7 +2081,10 @@
     position: relative;
     container-type: size; /* enable cqh/cqw for internal panes */
     --ctrl-btn-icon-size: var(--struct-ctrl-btn-icon-size, 1rem);
-    height: var(--struct-height, 500px);
+    height: var(--struct-height, auto);
+    /* the height when neither caller nor parent sets one (see Trajectory.svelte) */
+    contain-intrinsic-height: var(--struct-intrinsic-height, 500px);
+    min-height: 0;
     width: var(--struct-width, 100%);
     max-width: var(--struct-max-width, 100%);
     min-width: var(--struct-min-width, 300px);

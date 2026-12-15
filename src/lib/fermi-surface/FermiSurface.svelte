@@ -609,7 +609,10 @@
   .fermi-surface {
     position: relative;
     container-type: size;
-    height: var(--fermi-height, 500px);
+    height: var(--fermi-height, auto);
+    /* the height when neither caller nor parent sets one (see Trajectory.svelte) */
+    contain-intrinsic-height: var(--fermi-intrinsic-height, 500px);
+    min-height: 0;
     width: var(--fermi-width, 100%);
     max-width: var(--fermi-max-width, 100%);
     min-width: var(--fermi-min-width, 300px);
