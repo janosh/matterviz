@@ -66,24 +66,33 @@ export const shell_volume = (radius: number, bin_size: number): number =>
 // The first coordination shell of a smoothed g(r) on equal bins, as bin indices: the first local
 // maximum above the uncorrelated g = 1 at or after `from_bin`, and the run [start, end] of equal
 // minimal bins the curve falls into after it (an ideal crystal's empty gap between shells is one
-// such run). null without that maximum. `min` is null while the curve still falls at the last
-// bin, unless it has reached 0 there.
+// such run). The curve turns once it has moved by 2 standard errors (`error` of a bin, none by
+// default), so shot noise ends no shell. null without that maximum. `min` is null while the curve
+// hasn't risen again at the last bin, unless it reached 0.
 export function first_shell(
   smooth: readonly number[],
   from_bin = 1,
+  error: (bin: number) => number = () => 0,
 ): { peak: number; min: [number, number] | null } | null {
   const n_bins = smooth.length
+  const turned = (extremum: number, idx: number) =>
+    Math.abs(smooth[idx] - smooth[extremum]) > 2 * Math.hypot(error(extremum), error(idx))
   let peak = -1
-  for (let idx = Math.max(from_bin, 1); idx < n_bins - 1 && peak < 0; idx++) {
+  let idx = Math.max(from_bin, 1)
+  for (; idx < n_bins; idx++) {
     const value = smooth[idx]
-    if (value > 1 && value >= smooth[idx - 1] && value > smooth[idx + 1]) peak = idx
+    if (value > 1 && value >= smooth[peak < 0 ? idx - 1 : peak]) peak = idx
+    else if (peak >= 0 && turned(peak, idx)) break
   }
-  if (peak < 0) return null
+  if (idx >= n_bins) return null
   let end = peak
-  while (end + 1 < n_bins && smooth[end + 1] <= smooth[end]) end++
+  for (idx = peak + 1; idx < n_bins; idx++) {
+    if (smooth[idx] <= smooth[end]) end = idx
+    else if (turned(end, idx)) break
+  }
   let start = end
   while (start - 1 > peak && smooth[start - 1] === smooth[end]) start--
-  return { peak, min: end < n_bins - 1 || smooth[end] === 0 ? [start, end] : null }
+  return { peak, min: idx < n_bins || smooth[end] === 0 ? [start, end] : null }
 }
 
 function normalize_histogram(

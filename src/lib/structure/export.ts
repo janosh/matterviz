@@ -7,7 +7,7 @@ import { get_electro_neg_formula } from '#lib/composition/format.ts'
 import { format_species_key } from '#lib/composition/parse.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
-import type { AnyStructure, Crystal, Site } from '#lib/structure/index.ts'
+import type { AnyStructure, Crystal, Site, Species } from '#lib/structure/index.ts'
 import type { SymmetryDataset } from '#lib/symmetry/analyze.ts'
 import {
   has_lattice_matrix,
@@ -712,11 +712,13 @@ export function structure_to_cif_str(
   // decorated (like its CifWriter): it strips the loop keys' charges (a plain Fe next to Fe3+
   // would read back as Fe3+) and makes every species an ion
   const all_species = written.flatMap(({ idx }) => structure.sites[idx].species)
+  const type_symbol = (species: Species): string =>
+    format_species_key(species).replace(/^H(?![a-z])/, species.isotope ?? `H`)
   const decorated =
     all_species.length > 0 && all_species.every((spec) => spec.oxidation_state !== undefined)
   if (decorated) {
     const symbols = all_species.map(
-      (species) => `${format_species_key(species)} ${species.oxidation_state}`,
+      (species) => `${type_symbol(species)} ${species.oxidation_state}`,
     )
     lines.push(``, `loop_`, `_atom_type_symbol`, `_atom_type_oxidation_number`)
     for (const row of new Set(symbols)) lines.push(`  ${row}`)
@@ -780,7 +782,7 @@ export function structure_to_cif_str(
     // parse_cif names a merged site after its first row, so that row keeps the site label
     const site_label = site_labels[idx]
     for (const [spec_idx, species] of site.species.entries()) {
-      const symbol = format_species_key(species)
+      const symbol = type_symbol(species)
       const label = spec_idx
         ? claim_free_label(`${site_label}_${spec_idx}`, taken)
         : site_label

@@ -224,6 +224,23 @@ describe(`force projection`, () => {
     )
   })
 
+  // Each step is under half the 10 Å cell but two together are not, which folded the tangent
+  // over and reversed the slope. E = sin²(πx/10)/2 gives dE/dx = π sin(πx/5)/20.
+  test.each([
+    [`a full cell`, [0, 10 / 3, 20 / 3, 10]],
+    [`just over half a cell`, [0, 2.6, 5.2]],
+  ])(`projected slopes keep their sign when an atom hops %s`, (_name, x_coords) => {
+    const slopes = x_coords.map((x_val) => (Math.PI / 20) * Math.sin((Math.PI * x_val) / 5))
+    const images = walk_path(
+      x_coords,
+      x_coords.map((x_val) => Math.sin((Math.PI * x_val) / 10) ** 2 / 2),
+      slopes.map((slope) => -slope),
+    )
+    expect(projected_force_slopes(images)).toEqual(
+      slopes.map((slope) => expect.closeTo(slope, 12)),
+    )
+  })
+
   test(`returns null when any image lacks forces`, () => {
     const partial = walk_path([0, 1, 2], [0, 0.1, 0.2], [0, undefined, 0])
     expect(projected_force_slopes(partial)).toBeNull()

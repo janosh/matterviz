@@ -2,7 +2,7 @@
 // onto the substrate's in-plane lattice and pile the two up along the substrate's normal.
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
-import { assemble_crystal } from '#lib/slab/lattice-basis.ts'
+import { assemble_crystal, rotate_site_vectors } from '#lib/slab/lattice-basis.ts'
 import { MAX_SLAB_SITES } from '#lib/slab/types.ts'
 import type { Crystal, Site } from '#lib/structure/index.ts'
 import { wrap_frac_coord } from '#lib/structure/pbc.ts'
@@ -217,9 +217,20 @@ export function make_interface(
       const properties = { ...site.properties, interface_role }
       return { ...site, abc, xyz: frac_to_cart(abc), properties }
     })
+  // film vectors turn with the film: from its frame into the substrate's, then by the match
+  const twist = math.to_radians(match.rotation_deg)
+  const [cos, sin] = [Math.cos(twist), Math.sin(twist)]
+  const to_film_frame = math.create_cart_to_frac(film_frame.axes)
+  const from_sub_frame = math.create_frac_to_cart(sub_frame.axes)
+  const rotate_film = (vec: Vec3): Vec3 => {
+    const [vec_x, vec_y, vec_z] = to_film_frame(vec)
+    return from_sub_frame([cos * vec_x - sin * vec_y, sin * vec_x + cos * vec_y, vec_z])
+  }
   const sites = [
     ...place(sub_stack, [0, 0], 0, `substrate`),
-    ...place(film_stack, shift, film_bottom, `film`),
+    ...place(film_stack, shift, film_bottom, `film`).map((site) =>
+      rotate_site_vectors(site, rotate_film),
+    ),
   ]
 
   const { charge: sub_charge } = sub_stack.cell

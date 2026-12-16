@@ -261,6 +261,8 @@ const VASP_KIND_UNITS: Record<VaspVolumetricKind, string> = {
 
 const ELFCAR_NAME_REGEX = filename_token_regex([`elfcar`])
 const LOCPOT_NAME_REGEX = filename_token_regex([`locpot`])
+// CHGDIFF.vasp (VASPKIT), hole_density.vasp: a hole density is as one-sided as a potential
+const DENSITY_NAME_REGEX = filename_token_regex([`chgdiff`, `density`, `rho`])
 
 // What a VASP volumetric file stores, from its basename alone (a directory such as
 // `elfcar_runs/CHGCAR` says nothing about the file). Undefined when the name is not a VASP one.
@@ -268,7 +270,9 @@ const vasp_kind_from_name = (filename: string): VaspVolumetricKind | undefined =
   const basename = filename.split(/[\\/]/).pop() ?? ``
   if (ELFCAR_NAME_REGEX.test(basename)) return `elfcar`
   if (LOCPOT_NAME_REGEX.test(basename)) return `locpot`
-  return VASP_VOLUMETRIC_REGEX.test(basename) ? `density` : undefined
+  if (VASP_VOLUMETRIC_REGEX.test(basename) || DENSITY_NAME_REGEX.test(basename))
+    return `density`
+  return undefined
 }
 
 // A renamed file (`Si_elf.vasp`) is classified by content: ELF lies in [0, 1], while density
@@ -289,7 +293,8 @@ const infer_vasp_kind = (blocks: readonly { values: Float64Array }[]): VaspVolum
 // Parse VASP CHGCAR/AECCAR/ELFCAR/LOCPOT/PARCHG: a POSCAR header followed by one or more
 // volumetric blocks on a 3D grid. ELFCAR and LOCPOT values are kept as is; density files
 // (CHGCAR, AECCAR*, PARCHG) store rho·V_cell and are divided by the cell volume. The kind
-// comes from the `filename` (see vasp_kind_from_name), else from the content (infer_vasp_kind).
+// comes from the `filename` (see vasp_kind_from_name), else it is guessed from the content
+// (infer_vasp_kind) with a warning.
 export function parse_chgcar(content: string, filename = ``): VolumetricFileData {
   let pos = 0 // skip leading whitespace
   while (pos < content.length && content.charCodeAt(pos) <= 32) pos++
@@ -375,7 +380,13 @@ export function parse_chgcar(content: string, filename = ``): VolumetricFileData
   }
 
   if (blocks.length === 0) throw new Error(`No volumetric data found in CHGCAR`)
-  const kind = vasp_kind_from_name(filename) ?? infer_vasp_kind(blocks)
+  const named_kind = vasp_kind_from_name(filename)
+  const kind = named_kind ?? infer_vasp_kind(blocks)
+  if (!named_kind) {
+    parse_warn(
+      `VASP volumetric file "${filename}" read as ${VASP_BLOCK_LABELS[kind][1][0]}, a guess from its values. Put CHGCAR, ELFCAR or LOCPOT in the file name to set it.`,
+    )
+  }
   // Only density files are divided by the cell volume (|det|, nonzero: checked above)
   if (kind === `density`) {
     const { volume } = structure.lattice

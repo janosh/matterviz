@@ -1,4 +1,12 @@
-import { cross_3d, dot, type Matrix3x3, mulberry32, type Vec3 } from '#lib/math.ts'
+import {
+  cross_3d,
+  dot,
+  type Matrix3x3,
+  mul_3x3_vec3,
+  mulberry32,
+  transpose_3x3,
+  type Vec3,
+} from '#lib/math.ts'
 import type { AnyStructure, Crystal, Species } from '#lib/structure/index.ts'
 import {
   compute_structure_diff,
@@ -272,6 +280,28 @@ describe(`compute_structure_diff`, () => {
     expect(fitted.drift?.shift).toEqual(close_to(translation))
     expect(fitted.displacements.map(({ vector }) => vector)).toEqual(moves.map(close_to))
     expect(fitted.rmsd).toBeCloseTo(rms(moves), 12)
+  })
+
+  // Half a cell of drift puts each atom's shortest image on either side: the mean of those was
+  // near 0. Origins at the A and B site of a perovskite differ by just that.
+  // oxfmt-ignore
+  test.each([
+    [`cubic`, 5.64, [0.5, 0.5, 0.5], [true, true, true]],
+    [`skewed`, skewed, [0.5, 0, 0.5], [true, true, true]],
+    [`skewed slab, free along c`, skewed, [0.5, 0.5, 0.2], [true, true, false]],
+  ] as [string, number | Matrix3x3, Vec3, [boolean, boolean, boolean]][])(`%s cell: removes a drift of half a cell in file order`, (_label, matrix, drift_frac, pbc) => {
+    const reference = make_crystal(matrix, base_sites, { pbc })
+    const { matrix: lattice } = reference.lattice
+    const drift = mul_3x3_vec3(transpose_3x3(lattice), drift_frac)
+    const target = make_crystal(lattice, reference.sites.map(({ species, xyz }, idx) => ({
+      element: species[0].element,
+      xyz: xyz.map((val, axis) => val + drift[axis] + local_moves[idx][axis]) as Vec3,
+    })), { pbc })
+    for (const matching of [`index`, `auto`] as const) {
+      const diff = compute_structure_diff(reference, target, { matching, remove_drift: true })
+      expect(diff.reordered).toBe(false)
+      expect(diff.displacements.map(({ vector }) => vector)).toEqual(local_moves.map(close_to))
+    }
   })
 
   // Rodrigues rotation about a unit axis

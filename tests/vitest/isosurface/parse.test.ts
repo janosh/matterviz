@@ -341,7 +341,10 @@ describe(`parse_chgcar`, () => {
   // intact charge density must survive with a warning rather than be discarded by a throw
   test(`truncated magnetization block keeps the charge density and warns`, () => {
     const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
-    const result = parse_chgcar(make_chgcar({ second_volume: `   2   2   2\n1.0  2.0` }))
+    const result = parse_chgcar(
+      make_chgcar({ second_volume: `   2   2   2\n1.0  2.0` }),
+      `CHGCAR`,
+    )
     expect(result.volumes.map((vol) => vol.label)).toEqual([`charge density`])
     expect(result.volumes[0].values).toHaveLength(8)
     expect(warn).toHaveBeenCalledTimes(1)
@@ -862,6 +865,26 @@ describe(`parse_volumetric_file`, () => {
     const divisor =
       labels[0] === `charge density` ? (result?.structure.lattice.volume ?? NaN) : 1
     expect(grid_at(result)(1, 1, 1)).toBe(Number(data.split(/\s+/).at(-1)) / divisor)
+  })
+
+  // A hole density is as one-sided as a potential, so the values alone cannot tell them apart: a
+  // density name settles it, any other name gets the guess and a warning
+  test.each([
+    [`CHGCAR_diff.vasp`, `charge density`, false],
+    [`CHGDIFF.vasp`, `charge density`, false],
+    [`hole_density.vasp`, `charge density`, false],
+    [`LOCPOT`, `local potential`, false],
+    [`fukui.vasp`, `local potential`, true],
+  ])(`one-sided negative grid in %s reads as %s (warns: %s)`, (filename, label, warns) => {
+    const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
+    const data = `-8.0  -7.0  -6.0  -5.0  -4.0  -3.0  -2.0  -1.0`
+    const result = parse_volumetric_file(make_chgcar({ data }), filename)
+    expect(result?.volumes[0].label).toBe(label)
+    const divisor = label === `charge density` ? 5.43 ** 3 : 1
+    expect(result?.volumes[0].data_range.min).toBeCloseTo(-8 / divisor, 12)
+    expect(warn.mock.calls.flat()).toEqual(
+      warns ? [expect.stringContaining(`"${filename}" read as ${label}, a guess`)] : [],
+    )
   })
 
   // A VASP name needs a VASP grid in the content: POSCAR_from_CHGCAR is a structure, and

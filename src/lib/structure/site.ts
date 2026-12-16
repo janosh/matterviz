@@ -214,9 +214,12 @@ export const merge_site_properties = <Structure extends AnyStructure>(
   })),
 })
 
-// Species, occupancies and oxidation states of a site, order-independent
+// Species, isotopes, occupancies and oxidation states of a site, order-independent
 export const species_key = (species: Site[`species`]): string =>
   species
-    .map(({ element, occu, oxidation_state }) => `${element}${oxidation_state ?? ``}:${occu}`)
+    .map(
+      ({ element, isotope, occu, oxidation_state }) =>
+        `${isotope ?? element}${oxidation_state ?? ``}:${occu}`,
+    )
     .toSorted()
     .join(` `)

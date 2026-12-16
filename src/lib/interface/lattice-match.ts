@@ -176,31 +176,23 @@ function reduced_super_lattices(primitive: Matrix2x2, index: number): SuperLatti
 }
 
 // A reduced basis is unique up to ties: |u| = |v| also admits (v, −u), and |2u·v| = |u|²
-// admits (u, v − sgn(u·v)·u), e.g. hexagonal at 60° or at 120°. Comparing the film's
-// partners against the substrate's reduced basis covers every tie (and near-tie within
-// tolerance); away from ties the partners fail the length test by construction.
+// admits (u, v − sgn(u·v)·u), e.g. hexagonal at 60° or at 120°. So the film's partners are
+// all right-handed pairs of ±u, ±v and ± the shorter of v ± u. Comparing them against the
+// substrate's reduced basis covers every tie (and near-tie within tolerance), in every
+// orientation the film can be turned to. Away from ties, others than ±(u, v) fail the length
+// test by construction.
 const with_tie_partners =
   (primitive: Matrix2x2) =>
-  (lattice: SuperLattice): SuperLattice[] => {
-    const [[u0, u1], [v0, v1]] = lattice.matrix
-    const sign = lattice.angle <= Math.PI / 2 ? 1 : -1
-    return [
-      lattice,
-      super_lattice(
-        [
-          [v0, v1],
-          [-u0, -u1],
-        ],
-        primitive,
-      ),
-      super_lattice(
-        [
-          [u0, u1],
-          [v0 - sign * u0, v1 - sign * u1],
-        ],
-        primitive,
-      ),
-    ]
+  ({ matrix: [vec_u, vec_v], angle }: SuperLattice): SuperLattice[] => {
+    const half: Vec2[] =
+      angle < Math.PI / 2
+        ? [vec_u, vec_v, math.subtract(vec_v, vec_u)]
+        : [vec_u, math.add(vec_v, vec_u), vec_v]
+    // in order of their angle, about 60° apart near a hexagonal tie
+    const star = [...half, ...half.map((vec) => math.scale(vec, -1))]
+    return star.flatMap((vec, idx) =>
+      [1, 2].map((step) => super_lattice([vec, star[(idx + step) % 6]], primitive)),
+    )
   }
 
 // Squared length `film_sq` within [lo_sq, hi_sq] times the substrate's
@@ -393,7 +385,14 @@ export function match_lattices(
         }
       }
     }
-    found.sort((match_1, match_2) => match_1.von_mises - match_2.von_mises)
+    // Symmetry images tie in strain up to round-off. The least rotated one is kept: an fcc
+    // (111) film turned by 60° has the same lattice but is a twin.
+    const strain_rank = ({ von_mises }: LatticeMatch) => Math.round(von_mises * 1e9)
+    found.sort(
+      (match_1, match_2) =>
+        strain_rank(match_1) - strain_rank(match_2) ||
+        Math.abs(match_1.rotation_deg) - Math.abs(match_2.rotation_deg),
+    )
     for (const match of found) {
       const bucket = Math.floor(match.von_mises / VON_MISES_BUCKET)
       const redundant = [bucket - 1, bucket, bucket + 1].some((near) =>

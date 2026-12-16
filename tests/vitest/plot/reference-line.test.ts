@@ -4,6 +4,7 @@ import { solve_decorations } from '#lib/plot/core/decorations/solve.ts'
 import { rect_within_rect } from '#lib/plot/core/layout.ts'
 import type { ReferenceLineAxes } from '#lib/plot/core/reference-line.ts'
 import {
+  diagonal_curve,
   compute_annotation_position,
   create_reference_annotation_candidates,
   estimate_reference_annotation_metrics,
@@ -183,6 +184,39 @@ describe(`resolve_line_endpoints`, () => {
       scaled_endpoints(expected),
     )
   })
+
+  // Every drawn point must satisfy y = slope * x + intercept, and the straight piece between two
+  // must not stray from it visibly. Power laws on log-log and linear axes stay plain lines
+  test.each([
+    [`linear`, `linear`, 1, 5, false],
+    [`log`, `log`, 2, 0, false],
+    [`log`, `log`, 1, 5, true],
+    [`log`, `linear`, 1, 0, true],
+    [`linear`, `log`, 1, 5, true],
+  ] as const)(
+    `diagonal on %s x and %s y with slope %d, intercept %d`,
+    (x_type, y_type, slope, intercept, bent) => {
+      const bounds = { x_min: 0.01, x_max: 100, y_min: 0.01, y_max: 100 }
+      const [x_scale, y_scale] = [
+        create_scale(x_type, [0.01, 100], [0, 400]),
+        create_scale(y_type, [0.01, 100], [300, 0]),
+      ]
+      const line: RefLine = { type: `diagonal`, slope, intercept }
+      const path = diagonal_curve(line, { ...bounds, x_scale, y_scale })
+      expect(path !== null).toBe(bent)
+      if (!path) return
+      const points = path
+        .slice(1)
+        .split(`L`)
+        .map((point) => point.split(`,`).map(Number))
+      for (const [idx, [px_x, px_y]] of points.entries()) {
+        const [prev_x, prev_y] = points[Math.max(0, idx - 1)]
+        expect(Math.hypot(px_x - prev_x, px_y - prev_y)).toBeLessThanOrEqual(4)
+        const on_line = (pos: number) => y_scale(slope * x_scale.invert(pos) + intercept)
+        expect(px_y).toBeCloseTo(on_line(px_x), 6)
+      }
+    },
+  )
 
   // Liang-Barsky segment clipping: preserves angle by computing true intersections
   test.each<[string, Vec2, Vec2, number[]]>([

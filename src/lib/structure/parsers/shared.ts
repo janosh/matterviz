@@ -11,6 +11,7 @@ import type {
   LatticeType,
   Pbc,
   Site,
+  Species,
   StructureBond,
 } from '#lib/structure/index.ts'
 import { get_bond_key, normalize_structure_bond } from '#lib/structure/bonding.ts'
@@ -444,6 +445,17 @@ export const element_from_candidates = (
     if (symbol) return symbol
   }
   return parse_element_symbol(candidates.find(Boolean) ?? ``, `Atom ${display_idx(atom_idx)}`)
+}
+
+// Hydrogen isotope a symbol or label starting in D or T (`D`, `D1+`, `D2A`) names
+export const hydrogen_isotope = (symbol = ``): Species[`isotope`] =>
+  /^[DT](?![A-Za-z])/i.exec(symbol)?.[0].toUpperCase() as Species[`isotope`]
+
+// `site` with the isotope its file's element `symbol` names, if any
+export const with_isotope = (site: Site, symbol?: string): Site => {
+  const isotope = hydrogen_isotope(symbol)
+  if (isotope && site.species[0].element === `H`) site.species[0].isotope = isotope
+  return site
 }
 
 // === Lattice conversion ===

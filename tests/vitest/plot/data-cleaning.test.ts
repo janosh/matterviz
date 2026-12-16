@@ -361,6 +361,15 @@ describe(`clean_series`, () => {
     expect(quality).toMatchObject({ points_removed: 0, invalid_values_found: count })
   })
 
+  it.each([
+    [`uneven x`, [0, 1, 10], [0, 1, 10]],
+    [`descending x`, [10, 1, 0], [0, 9, 10]],
+    [`x that doesn't run between its neighbors`, [0, 20, 10], [0, 5, 10]],
+  ])(`interpolates y by distance in %s`, (_desc, x, y) => {
+    const options = { invalid_values: `interpolate`, in_place: false } as const
+    expect(clean_series({ x, y: [0, NaN, 10] }, options).series.y).toEqual(y)
+  })
+
   it(`propagates invalid values when asked`, () => {
     const { series, quality } = clean_series(
       { x: [0, 1, 2, 3, 4], y: [0, NaN, 4, Infinity, 8] },

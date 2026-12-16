@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Any
 
 import numpy as np
@@ -9,7 +10,7 @@ import pandas as pd
 import pytest
 
 from matterviz.formula import ELEMENTS
-from matterviz.utils import align_series, element_data, require_finite
+from matterviz.utils import align_series, as_array, element_data, require_finite
 
 
 @pytest.mark.parametrize(
@@ -24,6 +25,48 @@ def test_require_finite(values: Any, n_bad: int) -> None:
     match = rf"^x has {n_bad} non-finite \(NaN/inf\) of {len(values)} values"
     with pytest.raises(ValueError, match=match):
         require_finite(values, "x")
+
+
+_DAYS = ["2024-01-01", "2024-01-02"]
+_DAYS_MS = [1704067200000, 1704153600000]  # date -u -d 2024-01-01 +%s, + 86400 s
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        *[
+            (np.array(_DAYS, f"datetime64[{unit}]"), _DAYS_MS)
+            for unit in ("ns", "us", "ms", "s", "h", "D")
+        ],
+        (np.array(["1970", "1971"], "datetime64[Y]"), [0, 365 * 86_400_000]),
+        (np.array([_DAYS], "datetime64[D]"), [_DAYS_MS]),  # keeps its shape
+        # ruff: ignore[call-datetime-without-tzinfo]
+        ([date(2024, 1, 1), datetime(2024, 1, 2)], _DAYS_MS),
+        (pd.to_datetime(pd.Series(_DAYS)), _DAYS_MS),
+        # time zones count: midnight in UTC+1 is 23:00 UTC the day before
+        (pd.to_datetime(pd.Series(_DAYS)).dt.tz_localize("UTC"), _DAYS_MS),
+        (
+            [
+                datetime(2024, 1, 1, 1, tzinfo=timezone(timedelta(hours=1))),
+                datetime(2024, 1, 2, tzinfo=UTC),
+            ],
+            _DAYS_MS,
+        ),
+        ([pd.Timestamp("1970-01-01 00:00:00.0015"), pd.NaT], [1.5, np.nan]),
+        (np.ma.masked_equal([1, -9999, 3], -9999), [1, np.nan, 3]),
+        (np.ma.masked_equal([[1.5, 0]], 0), [[1.5, np.nan]]),
+        (np.ma.masked_array(np.array(_DAYS, "M8[s]"), [0, 1]), [_DAYS_MS[0], np.nan]),
+        (np.ma.masked_array([1, 2]), [1, 2]),  # nothing masked
+    ],
+)
+def test_as_array(values: Any, expected: list[Any]) -> None:
+    """Dates of any type become epoch milliseconds, masked entries and NaT NaN."""
+    np.testing.assert_array_equal(as_array(values), expected)
+    if np.isfinite(expected).all():
+        np.testing.assert_array_equal(require_finite(values, "x"), expected)
+    else:
+        with pytest.raises(ValueError, match="x has 1 non-finite"):
+            require_finite(values, "x")
 
 
 def test_element_data() -> None:

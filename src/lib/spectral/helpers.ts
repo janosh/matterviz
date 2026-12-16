@@ -6,6 +6,7 @@ import {
   add,
   array_max,
   create_frac_to_cart,
+  det_3x3,
   dot,
   euclidean_dist,
   is_finite_matrix3x3,
@@ -404,15 +405,22 @@ export function extract_spin_channels<T>(data: unknown): { up: T; down: T | null
   return { up: record[up_key], down: down_key !== undefined ? record[down_key] : null }
 }
 
-// pymatgen's `lattice_rec` includes 2π, phonopy/atomate2's `recip_lattice` does not and is
-// scaled so the result always does. A pymatgen-shaped band structure lacking both cannot
+// Scaled so the result always includes 2π. Whether the file's does follows from its structure
+// (det B · det A is 1 without, (2π)³ ≈ 248 with), since pymatgen's `lattice_rec` lacks it when
+// read from phonopy; without a structure, `lattice_rec` counts as having it and
+// phonopy/atomate2's `recip_lattice` as not. A pymatgen-shaped band structure lacking both cannot
 // measure its k-path: a named, fixable input defect, so it throws (Bands shows the message)
 // where an unrecognised shape gives null.
 const read_recip_lattice = (pmg: Record<string, unknown>): Matrix3x3 => {
-  const scale = is_plain_object(pmg.lattice_rec) ? 1 : 2 * Math.PI
   const lattice = [pmg.lattice_rec, pmg.recip_lattice].find(is_plain_object)
   const matrix = lattice?.matrix
   if (is_finite_matrix3x3(matrix)) {
+    const cell = (pmg.structure as { lattice?: { matrix?: unknown } } | undefined)?.lattice
+      ?.matrix
+    const has_two_pi = is_finite_matrix3x3(cell)
+      ? Math.abs(det_3x3(matrix) * det_3x3(cell)) > (2 * Math.PI) ** 1.5
+      : is_plain_object(pmg.lattice_rec)
+    const scale = has_two_pi ? 1 : 2 * Math.PI
     return matrix.map((row) => row.map((val) => val * scale)) as Matrix3x3
   }
   throw new Error(
@@ -1582,20 +1590,30 @@ export const find_gamma_indices = (band_structure: types.BaseBandStructure): num
 // Assumes bands are stored in THz (normalize_band_structure converts to THz).
 export const ACOUSTIC_FREQ_THRESHOLD = 0.5
 
-// Classify a band as acoustic based on near-zero frequency at Gamma points.
-// Returns true (acoustic), false (optical), or null (no Gamma points → can't determine).
-export function classify_acoustic(
-  band_structure: types.BaseBandStructure,
-  band_idx: number,
+// Indices of the acoustic modes among one Gamma point's frequencies (THz): the three lowest
+// |frequency| ones, those below `threshold`. Soft optical modes can lie below it too.
+export const acoustic_indices = (
+  frequencies: number[],
+  threshold = ACOUSTIC_FREQ_THRESHOLD,
+): number[] =>
+  [...frequencies.keys()]
+    .toSorted((left, right) => Math.abs(frequencies[left]) - Math.abs(frequencies[right]))
+    .slice(0, 3)
+    .filter((mode_idx) => Math.abs(frequencies[mode_idx]) < threshold)
+
+// Indices of the bands that are acoustic at any of the Gamma points, or null without one
+// (can't tell)
+export const acoustic_band_indices = (
+  { bands }: types.BaseBandStructure,
   gamma_indices: number[],
-): boolean | null {
-  if (gamma_indices.length === 0) return null
-  return gamma_indices.some(
-    (gamma_idx) =>
-      Math.abs(band_structure.bands[band_idx]?.[gamma_idx] ?? Infinity) <
-      ACOUSTIC_FREQ_THRESHOLD,
-  )
-}
+): Set<number> | null =>
+  gamma_indices.length === 0
+    ? null
+    : new Set(
+        gamma_indices.flatMap((gamma_idx) =>
+          acoustic_indices(bands.map((band) => band[gamma_idx])),
+        ),
+      )
 
 // Per-point tooltip metadata of a band series
 export function build_point_metadata(opts: {

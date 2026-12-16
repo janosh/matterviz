@@ -365,6 +365,7 @@ describe(`AtomLegend Component`, () => {
     test.each([
       [undefined, [`0.5`, `2.5`]],
       [{ scheme: `interpolateViridis`, value_range: [0.1, 0.5] }, [`0.1`, `0.5`]],
+      [{ scheme: `interpolateViridis`, value_range: [2e-5, 8e-5] }, [`0.00002`, `0.00008`]],
     ] as const)(
       `renders a continuous gradient for non-integer values, scale %o`,
       (color_scale, ticks) => {

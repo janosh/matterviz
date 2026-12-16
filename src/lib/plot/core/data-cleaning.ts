@@ -575,9 +575,10 @@ function remove_local_outliers(
 
 // === Invalid values and bounds ===
 
-// Interpolate the caller's working copy in place and count invalid values.
-// Edges hold the nearest finite value.
-function interpolate_invalid_values(cleaned: number[]): number {
+// Interpolate the caller's working copy in place, by distance in `xs` (by index without one, or
+// where x doesn't run between the two neighbors), and count invalid values. Edges hold the
+// nearest finite value.
+function interpolate_invalid_values(cleaned: number[], xs?: readonly number[]): number {
   let invalid_count = 0
   let left_idx = -1
   let right_idx = 0
@@ -592,7 +593,9 @@ function interpolate_invalid_values(cleaned: number[]): number {
     const has_left = left_idx >= 0
     const has_right = right_idx < cleaned.length
     if (has_left && has_right) {
-      const frac = (idx - left_idx) / (right_idx - left_idx)
+      const x_frac = xs ? (xs[idx] - xs[left_idx]) / (xs[right_idx] - xs[left_idx]) : NaN
+      const frac =
+        x_frac >= 0 && x_frac <= 1 ? x_frac : (idx - left_idx) / (right_idx - left_idx)
       const [left, right] = [cleaned[left_idx], cleaned[right_idx]]
       const span = right - left
       // Opposite extreme endpoints can overflow their difference while the result is finite.
@@ -619,8 +622,8 @@ function drop_rows(columns: number[][], removed: Uint8Array): number {
   return removed.length - write
 }
 
-// Extra columns (shared x or original indices) follow removals without participating
-// in the invalid-value checks.
+// The first column is x. Extra columns (shared x or original indices) follow removals without
+// participating in the invalid-value checks.
 function clean_invalid_rows(
   values: number[][],
   mode: InvalidValueMode = `remove`,
@@ -628,8 +631,10 @@ function clean_invalid_rows(
 ): CleaningQuality[] {
   const removed = mode === `remove` ? new Uint8Array(columns[0].length) : null
   const quality = values.map((column) => {
-    if (mode === `interpolate`)
-      return create_cleaning_quality(0, interpolate_invalid_values(column))
+    if (mode === `interpolate`) {
+      const xs = column === columns[0] ? undefined : columns[0]
+      return create_cleaning_quality(0, interpolate_invalid_values(column, xs))
+    }
     let invalid_count = 0
     for (let idx = 0; idx < column.length; idx++) {
       if (Number.isFinite(column[idx])) continue

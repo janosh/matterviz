@@ -7,6 +7,7 @@
   import {
     estimate_reference_annotation_metrics,
     reference_annotation_text_rect,
+    diagonal_curve,
     resolve_line_endpoints,
   } from '#lib/plot/core/reference-line.ts'
   import type { RefLine, RefLineEvent, RefLineStyle } from '#lib/plot/core/types.ts'
@@ -33,6 +34,7 @@
   } = $props()
 
   const endpoints = $derived(resolve_line_endpoints(ref_line, axes))
+  const curve = $derived(diagonal_curve(ref_line, axes))
 
   let is_focused = $state(false)
   const is_hovered = $derived(hovered_line_idx === line_idx || is_focused)
@@ -59,8 +61,9 @@
 </script>
 
 {#if endpoints && ref_line.visible !== false}
-  {@const [coord_x_1, coord_y_1, coord_x_2, coord_y_2] = endpoints}
-  {@const line_ends = { x1: coord_x_1, y1: coord_y_1, x2: coord_x_2, y2: coord_y_2 }}
+  {@const [x1, y1, x2, y2] = endpoints}
+  {@const tag = curve ? `path` : `line`}
+  {@const shape = curve ? { d: curve, fill: `none` } : { x1, y1, x2, y2 }}
 
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <g
@@ -94,16 +97,20 @@
     <!-- Lines clipped to plot area -->
     <g clip-path="url(#{clip_path_id})">
       <!-- Invisible hit area for easier interaction (8px wide) -->
-      <line
-        {...line_ends}
+      <svelte:element
+        this={tag}
+        xmlns="http://www.w3.org/2000/svg"
+        {...shape}
         stroke="transparent"
         stroke-width="8"
         style:pointer-events="stroke"
       />
 
       <!-- Visible line -->
-      <line
-        {...line_ends}
+      <svelte:element
+        this={tag}
+        xmlns="http://www.w3.org/2000/svg"
+        {...shape}
         stroke={style.color}
         stroke-width={style.width}
         stroke-dasharray={style.dash || null}

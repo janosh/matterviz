@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 import traitlets as tl
 
+from matterviz.utils import as_array
 from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._binary import is_binary_envelope, volume_envelope
 from matterviz.widgets._normalize import normalize_plot_json, structure_to_dict
@@ -50,7 +51,7 @@ def volume_to_envelopes(volume: Any) -> list[dict[str, Any]]:
         if "grid" in volume:
             grid = volume["grid"]
         else:
-            values = np.asarray(volume.get("values", []))
+            values = as_array(volume.get("values", []))
             dims = np.asarray(volume.get("dims"))
             dims_ok = (
                 dims.shape == (3,)
@@ -130,8 +131,7 @@ class StructureWidget(schema.StructureWidget):
       ``data_url``.
 
     ``volumetric_data`` entries hold ``memoryview`` buffers, so ``to_dict()`` isn't
-    plain JSON. Custom bundles must support matterviz-binary-v1. Contiguous float32
-    input grids are borrowed and must stay unmodified.
+    plain JSON. Custom bundles must support matterviz-binary-v1.
 
     Examples:
         >>> import numpy as np

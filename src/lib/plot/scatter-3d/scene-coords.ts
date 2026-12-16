@@ -27,7 +27,8 @@ export function normalize_to_scene(
   return range === 0 ? 0 : ((value - min_val) / range - 0.5) * scene_size
 }
 
-// User data coords to Three.js ones, where Y is vertical: user X → X, Y → Z (depth), Z → Y
+// User data coords to Three.js ones, where Y is vertical: user X → X, Y → -Z (into the screen),
+// Z → Y. The minus keeps the frame right-handed: without it every plot is a mirror image.
 export function create_to_threejs(
   ranges: Record<`x` | `y` | `z`, Vec2>,
 ): (user_x: number, user_y: number, user_z: number) => Point3D {
@@ -35,7 +36,7 @@ export function create_to_threejs(
   return (user_x: number, user_y: number, user_z: number) => ({
     x: normalize_to_scene(user_x, ranges.x, scene_x),
     y: normalize_to_scene(user_z, ranges.z, scene_z), // z → Y
-    z: normalize_to_scene(user_y, ranges.y, scene_y), // y → Z
+    z: -normalize_to_scene(user_y, ranges.y, scene_y), // y → -Z
   })
 }
 

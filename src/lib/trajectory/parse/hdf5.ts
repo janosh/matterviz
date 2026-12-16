@@ -9,8 +9,10 @@ import {
   first_non_increasing_index,
   is_valid_index,
   partition_point,
+  same_values,
 } from '#lib/math.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
+import { is_vector_key } from '#lib/structure/vectors.ts'
 import { to_error } from 'svelte-widgets/utils'
 import type { Dataset, Group } from 'h5wasm'
 import type * as h5wasm from 'h5wasm'
@@ -363,8 +365,12 @@ const parse_torch_sim_datasets = (
   const n_frames = positions_have_frame_axis ? position_shape[0] : 1
   const n_atoms = positions_have_frame_axis ? position_shape[1] : position_shape[0]
   const position_values_per_frame = n_atoms * 3
-  const is_per_atom_vector = ({ sample_shape }: TorchSimSignalManifest): boolean =>
-    sample_shape.length === 2 && sample_shape[0] === n_atoms && sample_shape[1] === 3
+  // With 3 atoms a [3, 3] sample may be a tensor (stress, virial), so only the name can tell
+  const is_per_atom_vector = (
+    key: string,
+    { sample_shape }: TorchSimSignalManifest,
+  ): boolean =>
+    same_values(sample_shape, [n_atoms, 3]) && (n_atoms !== 3 || is_vector_key(key))
   // A per-structure dataset is stored once (`base` shape), once behind a frame axis
   // (`[1, ...base]`) or per frame (`[n_frames, ...base]`)
   const frame_axis_layout = (
@@ -704,8 +710,8 @@ const parse_torch_sim_datasets = (
     return values ? lattice_or_none(lattice_from_values(values), `frame`) : undefined
   }
   const numeric_elements = Uint8Array.from(first_atomic_numbers)
-  const vector_channels = Object.entries(signal_manifest).filter(([, signal]) =>
-    is_per_atom_vector(signal),
+  const vector_channels = Object.entries(signal_manifest).filter(([key, signal]) =>
+    is_per_atom_vector(key, signal),
   )
   const available_vector_keys = vector_channels.map(([key]) => key)
   const load_frame = (frame_idx: number, requested?: FrameChannels) => {
@@ -903,7 +909,7 @@ const parse_torch_sim_datasets = (
       {
         is_vector: (key) => {
           const signal = signal_manifest[key]
-          if (signal && !is_per_atom_vector(signal)) {
+          if (signal && !is_per_atom_vector(key, signal)) {
             throw new Error(
               `TorchSim HDF5 vector ${key} has sample shape [${signal.sample_shape.join(`, `)}], expected [${n_atoms}, 3]`,
             )

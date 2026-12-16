@@ -237,6 +237,15 @@ export function auto_bin_count(
   return Math.min(Math.ceil((last - first) / width), MAX_AUTO_BINS)
 }
 
+// Edges halfway between integers for about `n_bins` bins of integers within [min, max]. Every bin
+// then covers equally many of them (the last may reach past max); bins of a fractional width
+// cover one more or less in turn, which draws gaps and spikes that aren't in the data.
+export function integer_bin_edges(n_bins: number, [min, max]: Vec2): number[] {
+  const step = Math.ceil((max - min + 1) / n_bins)
+  const n_steps = Math.ceil((max - min + 1) / step)
+  return Array.from({ length: n_steps + 1 }, (_unused, idx) => min - 0.5 + idx * step)
+}
+
 // A bin count is an ALLOCATION (edges, counts, one <rect> each): 5e7 bins is a 400 MB
 // Float64Array, and NaN slipped through `Math.max(1, ...)` to a zero-length edge array
 const MAX_BINS = 1_000_000

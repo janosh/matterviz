@@ -48,6 +48,16 @@ const fill_path_is_cubic = (region: FillRegion, fill_series: DataSeries[]): bool
   ).includes(`C`)
 }
 
+it(`samples a function boundary evenly along a log axis`, () => {
+  const context = { ...domains, x_domain: [0.01, 100] as Vec2, x_scale_type: `log` as const }
+  const boundary: FillBoundary = { type: `function`, fn: (val) => val + 1 }
+  const { points } = resolve_boundary_points(boundary, [], context) ?? { points: [] }
+  const decades = points.map(({ x }) => Math.log10(x))
+  expect([points[0].x, points.at(-1)?.x]).toEqual([0.01, 100])
+  for (let idx = 1; idx < points.length; idx++)
+    expect(decades[idx] - decades[idx - 1]).toBeCloseTo(4 / (points.length - 1), 10)
+})
+
 describe(`monotone_interpolate`, () => {
   // oxfmt-ignore
   it.each([

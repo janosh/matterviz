@@ -24,9 +24,10 @@ import type {
   FillGradient,
   FillRegion,
   LineCurve,
+  ScaleType,
 } from '#lib/plot/core/types.ts'
 import { error_getter, error_lengths } from '#lib/plot/core/error-bars.ts'
-import { range_bounds } from '#lib/plot/core/interactions.ts'
+import { axis_transform, range_bounds } from '#lib/plot/core/interactions.ts'
 import { line_path } from '#lib/plot/core/svg.ts'
 import { assert_aligned_lengths, assert_series_lengths } from '#lib/plot/core/types.ts'
 
@@ -250,6 +251,7 @@ const finite_points = (x_values: ArrayLike<number>, y_values: ArrayLike<number>)
 
 interface DomainContext {
   x_domain: Vec2
+  x_scale_type?: ScaleType
   y_domain: Vec2
   y2_domain?: Vec2
 }
@@ -328,12 +330,19 @@ export function resolve_boundary_points(
     )
   }
   if (boundary.type === `function`) {
-    // sample densely so the traced curve hugs the function
-    const [coord_x_0, coord_x_1] = [x_start, x_end]
+    // sample densely and evenly along the axis so the traced curve hugs the function
+    const { forward, inverse } = axis_transform(domains.x_scale_type)
+    const [pos_0, pos_1] = [forward(x_start), forward(x_end)]
     const steps = 100
     const points: Pt[] = []
     for (let idx = 0; idx <= steps; idx++) {
-      const coord_x = coord_x_0 + ((coord_x_1 - coord_x_0) * idx) / steps
+      // the transform can round the ends off
+      const coord_x =
+        idx === 0
+          ? x_start
+          : idx === steps
+            ? x_end
+            : inverse(pos_0 + ((pos_1 - pos_0) * idx) / steps)
       const coord_y = boundary.fn(coord_x)
       if (Number.isFinite(coord_y)) points.push({ x: coord_x, y: coord_y })
     }

@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import functools
 import json
+from datetime import date
 from enum import IntEnum
 from types import SimpleNamespace
 from typing import Any
@@ -314,10 +315,16 @@ class _MockIntEnum(IntEnum):
             {"a": map(float, [1, 2]), "b": zip([1], [2], strict=True)},
             {"a": [1.0, 2.0], "b": [[1, 2]]},
         ),
+        (date(2024, 1, 1), 1704067200000.0),
+        # an axis range
+        (
+            {"range": [np.datetime64("2024-01-01"), pd.Timestamp("2024-01-02")]},
+            {"range": [1704067200000.0, 1704153600000.0]},
+        ),
     ],
 )
 def test_normalize_plot_json_scalar_subclasses(value: Any, expected: Any) -> None:
-    """Scalar subclasses, MSONables and iterators normalize to JSON primitives."""
+    """Scalar subclasses, MSONables, dates and iterators become JSON primitives."""
     normalized = normalize_plot_json(value, "test")
     assert normalized == expected
     assert type(normalized) is type(expected)
@@ -330,6 +337,8 @@ def test_normalize_plot_json_scalar_subclasses(value: Any, expected: Any) -> Non
         ({"a": [1.0, np.inf]}, ValueError, "test.a contains non-finite float"),
         ([np.float32("nan")], ValueError, "non-finite float value: nan"),
         ({"a": {1, 2}}, TypeError, "Unsupported value in test.a"),
+        (pd.NaT, ValueError, "non-finite float value: nan"),
+        (np.timedelta64(1, "ns"), TypeError, r"divide timedelta64\[ns\] values"),
     ],
 )
 def test_normalize_plot_json_errors(

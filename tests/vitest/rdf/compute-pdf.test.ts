@@ -451,6 +451,25 @@ describe(`total scattering-weighted PDF`, () => {
       )
     })
 
+    test.each([
+      [`D` as const, 1],
+      [`D` as const, 0.4],
+      [`T` as const, 1],
+    ])(`H sites holding %s at occupancy %d weigh by their mean length`, (isotope, occu) => {
+      const structure = make_rocksalt(NIH_A, `Ni`, `H`)
+      for (const site of structure.sites) {
+        if (site.species[0].element !== `H`) continue
+        site.species = [{ element: `H`, occu, isotope }]
+        if (occu < 1) site.species.push({ element: `H`, occu: 1 - occu })
+      }
+      const [b_ni, b_h, b_iso] = ([`Ni`, `H`, isotope] as const).map(neutron_scattering_length)
+      const b_mean = occu * b_iso + (1 - occu) * b_h
+      const { pair_weights } = peak_total_pdf(structure, { radiation: `neutron` })
+      const total = (b_ni + b_mean) ** 2
+      expect(pair_weights[`H-Ni`]).toBeCloseTo((2 * b_ni * b_mean) / total, 12)
+      expect(pair_weights[`H-H`]).toBeCloseTo(b_mean ** 2 / total, 12)
+    })
+
     test(`the Ni-H correlation is a peak for x-rays and a trough for neutrons`, () => {
       const [xray, neutron] = [nih_pdf(`xray`), nih_pdf(`neutron`)]
       const cross_bin = bin_at(xray, NIH_A / 2)

@@ -127,6 +127,7 @@ export type Species = {
   element: ElementSymbol
   occu: number
   oxidation_state?: number
+  isotope?: `D` | `T` // of an `H` species, for its mass and neutron scattering length
 }
 export type Site = {
   species: Species[]

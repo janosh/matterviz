@@ -1,98 +1,140 @@
-import { type Matrix3x3, mulberry32, type Vec3 } from '#lib/math.ts'
+import { add, mulberry32, scale, subtract, type Vec3 } from '#lib/math.ts'
 import type { Crystal } from '#lib/structure/index.ts'
-import { compute_structure_diff } from '#lib/structure-diff/compute.ts'
 import { trajectory_diffs } from '#lib/structure-diff/trajectory.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import { cubic_matrix, make_crystal, make_position_stream } from '../test-fixtures.ts'
 
-// Six frames of a 4-atom cell: a seeded random walk on top of a -0.3 Å/frame drift along x
-// that carries atom 0 across the a face, positions wrapped into each frame's cell
+// Continuous paths of 4 atoms over six frames: a seeded random walk on top of a -0.3 Å/frame drift
+// along x that carries atom 0 across the a face, and a flow along y that takes the outer atoms
+// 9 Å in opposite directions, most of the 10 Å cell
 const elements = [`Na`, `Cl`, `Na`, `Cl`] as const
 const walk = (() => {
   const rand = mulberry32(3)
   let current: Vec3[] = [[0.2, 1, 1], [5, 5, 5], [2, 7, 3], [8, 2, 6]] // oxfmt-ignore
   return Array.from({ length: 6 }, () => {
     const frame = current
-    current = current.map(
-      (xyz) => xyz.map((val, axis) => val + (rand() - 0.5) * 0.4 - (axis ? 0 : 0.3)) as Vec3,
-    )
+    current = current.map((xyz, atom_idx) => {
+      const step = [-0.3, 1.2 * (atom_idx - 1.5), 0]
+      return xyz.map((val, axis) => val + (rand() - 0.5) * 0.4 + step[axis]) as Vec3
+    })
     return frame
   })
 })()
-const trajectory = (matrices: Matrix3x3[]) => {
-  const crystals: Crystal[] = walk.map((frame, frame_idx) => {
-    const length = matrices[frame_idx][0][0]
+// The frames wrapped into cubic cells of these lengths. A viewer shows each relative to its own
+// LAMMPS box origin (`box_shift` along x), while the stream keeps the first frame's.
+const crystals_of = (lengths: number[], box_shift = 0) =>
+  walk.map((frame, frame_idx) => {
+    const length = lengths[frame_idx]
     const sites = frame.map((xyz, idx) => ({
       element: elements[idx],
-      xyz: xyz.map((val) => val - length * Math.floor(val / length)) as Vec3,
+      xyz: xyz.map((val, axis) => {
+        const shifted = val - (axis ? 0 : box_shift * frame_idx)
+        return shifted - length * Math.floor(shifted / length)
+      }) as Vec3,
     }))
-    return make_crystal(matrices[frame_idx], sites)
+    return make_crystal(length, sites)
   })
-  const positions = crystals.map(({ sites }) => sites.map(({ xyz }) => xyz))
-  return {
-    crystals,
-    stream: make_position_stream(positions, [...elements], { lattice_matrices: matrices }),
-  }
-}
+const positions_of = (crystals: Crystal[]) =>
+  crystals.map(({ sites }) => sites.map(({ xyz }) => xyz))
 const cells = {
-  fixed: walk.map(() => cubic_matrix(10)),
+  fixed: walk.map(() => 10),
   // NPT-like: the cubic cell grows 1% per frame
-  growing: walk.map((_, frame_idx) => cubic_matrix(10 * 1.01 ** frame_idx)),
+  growing: walk.map((_, frame_idx) => 10 * 1.01 ** frame_idx),
 }
-const cases = Object.keys(cells).flatMap((cell) =>
-  [false, true].map((remove_drift) => [cell as keyof typeof cells, remove_drift] as const),
+const cases = ([`fixed`, `growing`] as const).flatMap((cell) =>
+  [false, true].flatMap((remove_drift) =>
+    ([`wrapped`, `unwrapped`] as const).map((coords) => [cell, coords, remove_drift] as const),
+  ),
 )
 
 describe(`trajectory_diffs`, () => {
   test.each(cases)(
-    `%s cell, remove_drift %s: RMSD rows and first/previous frames match direct diffs`,
-    (cell, remove_drift) => {
-      const { crystals, stream } = trajectory(cells[cell])
-      const template = structuredClone(crystals[0])
+    `%s cell, %s coordinates, remove_drift %s: RMSD rows and frames follow the atoms' paths`,
+    (cell, coords, remove_drift) => {
+      const lengths = cells[cell]
+      const coords_unwrapped = coords === `unwrapped`
+      const displayed = crystals_of(lengths, 0.4)
+      const stream = make_position_stream(
+        coords_unwrapped ? walk : positions_of(crystals_of(lengths)),
+        [...elements],
+        { lattice_matrices: lengths.map(cubic_matrix), coords_unwrapped },
+      )
+      const template = structuredClone(displayed[0])
       const { rows, frame } = trajectory_diffs(stream, template, remove_drift)
-      const options = { matching: `index`, remove_drift } as const
-      const direct = (ref_idx: number, frame_idx: number) =>
-        compute_structure_diff(crystals[ref_idx], crystals[frame_idx], options)
+
+      // Motion relative to a cell that stretches what it holds, summed over successive frames
+      const hop = (from: number, to: number) =>
+        walk[to].map((xyz, idx) =>
+          subtract(xyz, scale(walk[from][idx], lengths[to] / lengths[from])),
+        )
+      const expected_vectors = (ref_idx: number, frame_idx: number): Vec3[] => {
+        let vectors: Vec3[] = walk[0].map(() => [0, 0, 0])
+        for (let idx = ref_idx; idx < frame_idx; idx++)
+          vectors = hop(idx, idx + 1).map((vec, atom_idx) => add(vectors[atom_idx], vec))
+        const mean = scale(add(...vectors), remove_drift ? 1 / vectors.length : 0)
+        return vectors.map((vec) => subtract(vec, mean))
+      }
+      const expected_rmsd = (ref_idx: number, frame_idx: number) =>
+        Math.hypot(...expected_vectors(ref_idx, frame_idx).flat()) / Math.sqrt(elements.length)
+
       expect(rows).toEqual(
-        crystals.map((_, idx) => ({
+        walk.map((_, idx) => ({
           frame_number: idx,
           step: idx,
-          properties: { rmsd: direct(0, idx).rmsd },
+          properties: { rmsd: expect.closeTo(expected_rmsd(0, idx), 8) },
         })),
       )
-      expect(frame(crystals[0], 0, `previous`)).toBe(`The first frame has no previous frame`)
-      for (const frame_idx of crystals.keys()) {
-        expect(frame(crystals[frame_idx], frame_idx, `first`)).toEqual({
-          diff: direct(0, frame_idx),
-          reference_frame: 0,
-        })
-        if (frame_idx === 0) continue
-        expect(frame(crystals[frame_idx], frame_idx, `previous`)).toEqual({
-          diff: direct(frame_idx - 1, frame_idx),
-          reference_frame: frame_idx - 1,
-        })
+      expect(frame(displayed[0], 0, `previous`)).toBe(`The first frame has no previous frame`)
+      for (const frame_idx of walk.keys()) {
+        for (const reference of [`first`, `previous`] as const) {
+          const ref_idx = reference === `first` ? 0 : frame_idx - 1
+          if (ref_idx < 0) continue
+          const result = frame(displayed[frame_idx], frame_idx, reference)
+          if (typeof result === `string`) throw new TypeError(result)
+          expect(result.reference_frame).toBe(ref_idx)
+          const { displacements, rmsd, lattice } = result.diff
+          const vectors = expected_vectors(ref_idx, frame_idx)
+          for (const [idx, { vector }] of displacements.entries())
+            expect(vector).toEqual(vectors[idx].map((val) => expect.closeTo(val, 8)))
+          expect(rmsd).toBeCloseTo(expected_rmsd(ref_idx, frame_idx), 8)
+          expect(lattice?.reference.a).toBeCloseTo(lengths[ref_idx], 12)
+          expect(lattice?.target.a).toBeCloseTo(lengths[frame_idx], 12)
+        }
       }
       // the scratch structures are copies: the template keeps its positions
-      expect(template).toEqual(crystals[0])
+      expect(template).toEqual(displayed[0])
     },
   )
 
   test(`a strided stream compares against the latest collected frame`, () => {
-    const { crystals } = trajectory(cells.fixed)
-    const collected = [0, 2, 4].map((idx) => crystals[idx].sites.map(({ xyz }) => xyz))
+    const crystals = crystals_of(cells.fixed)
+    const collected = positions_of([0, 2, 4].map((idx) => crystals[idx]))
     const stream = make_position_stream(collected, [...elements], {
       frame_stride: 2,
       steps: [0, 2, 4],
     })
-    const { rows, frame } = trajectory_diffs(stream, crystals[0], true)
-    expect([1, 2, 3, 5].map((idx) => frame(crystals[idx], idx, `previous`))).toMatchObject(
-      [0, 0, 2, 4].map((reference_frame) => ({ reference_frame })),
-    )
+    const { rows, frame } = trajectory_diffs(stream, crystals[0], false)
     expect(rows.map(({ frame_number }) => frame_number)).toEqual([0, 2, 4])
+    for (const [frame_idx, previous] of [
+      [1, 0],
+      [2, 0],
+      [3, 2],
+      [5, 4],
+    ])
+      // oxfmt-ignore
+      for (const [reference, ref_idx] of [[`first`, 0], [`previous`, previous]] as const) // oxfmt-ignore
+        expect(frame(crystals[frame_idx], frame_idx, reference)).toMatchObject({
+          diff: {
+            displacements: walk[frame_idx].map((xyz, idx) => ({
+              vector: subtract(xyz, walk[ref_idx][idx]).map((val) => expect.closeTo(val, 8)),
+            })),
+          },
+          reference_frame: ref_idx,
+        })
   })
 
   test(`a stream with a different atom count throws`, () => {
-    const { crystals } = trajectory(cells.fixed)
+    const crystals = crystals_of(cells.fixed)
     const stream = make_position_stream([[[0, 0, 0]]], [`Na`])
     expect(() => trajectory_diffs(stream, crystals[0], true)).toThrow(
       `Frame has 4 sites but the position stream 1 atoms`,

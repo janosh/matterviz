@@ -93,8 +93,14 @@ export function normalize_y2_sync(sync: Y2SyncConfig | Y2SyncMode | undefined): 
 const all_finite = (...ranges: Vec2[]) =>
   ranges.every(([value_a, value_b]) => Number.isFinite(value_a) && Number.isFinite(value_b))
 
-// Calculate synced y2 range based on sync mode
-export function sync_y2_range(y1_range: Vec2, y2_base_range: Vec2, sync: Y2SyncConfig): Vec2 {
+// Calculate synced y2 range based on sync mode. Alignment is about heights on screen, so it is
+// solved in each axis' scale space.
+export function sync_y2_range(
+  y1_range: Vec2,
+  y2_base_range: Vec2,
+  sync: Y2SyncConfig,
+  scale_types: { y?: ScaleType; y2?: ScaleType } = {},
+): Vec2 {
   if (sync.mode === `none`) return y2_base_range
   if (!all_finite(y1_range, y2_base_range)) return y2_base_range
 
@@ -103,8 +109,17 @@ export function sync_y2_range(y1_range: Vec2, y2_base_range: Vec2, sync: Y2SyncC
 
   // Align: Position so align_val (default 0) is at same relative position on both axes
   // Y2 range expands as needed to show all data while maintaining alignment
-  const align_val = sync.align_value ?? 0
-  const y1_span = y1_range[1] - y1_range[0]
+  const align_value = sync.align_value ?? 0
+  const is_log = [scale_types.y, scale_types.y2].some(
+    (scale_type) => get_scale_type_name(scale_type) === `log`,
+  )
+  if (is_log && align_value <= 0) return y2_base_range // has no height on a log axis
+  const y1_axis = axis_transform(scale_types.y)
+  const y2_axis = axis_transform(scale_types.y2)
+  const [y1_start, y1_end] = y1_range.map(y1_axis.forward)
+  const y2_base = y2_base_range.map(y2_axis.forward)
+  const align_val = y2_axis.forward(align_value)
+  const y1_span = y1_end - y1_start
   if (y1_span === 0) return y2_base_range
 
   // align_val's fraction from y1's LOW end; solve ascending, then hand the pair back pointing
@@ -112,11 +127,11 @@ export function sync_y2_range(y1_range: Vec2, y2_base_range: Vec2, sync: Y2SyncC
   // y1's direction (an inverted y2 could not keep e.g. 0 at the bottom over positive data),
   // so a descending y2 base only contributes its extent.
   const descending = y1_span < 0
-  const frac = (align_val - Math.min(y1_range[0], y1_range[1])) / Math.abs(y1_span)
+  const frac = (y1_axis.forward(align_value) - Math.min(y1_start, y1_end)) / Math.abs(y1_span)
 
   // Ensure Y2 range includes both align_val and all data (either base order)
-  const y2_min_data = Math.min(...y2_base_range, align_val)
-  const y2_max_data = Math.max(...y2_base_range, align_val)
+  const y2_min_data = Math.min(...y2_base, align_val)
+  const y2_max_data = Math.max(...y2_base, align_val)
 
   // Calculate minimum span needed to fit all data while keeping align_val at frac
   // Constraints: y2_min <= y2_min_data AND y2_max >= y2_max_data
@@ -126,8 +141,8 @@ export function sync_y2_range(y1_range: Vec2, y2_base_range: Vec2, sync: Y2SyncC
 
   // When align_val is outside y1_range (frac < 0 or > 1), the formula can produce
   // a range that omits y2_base_range or align_val. Ensure both are always included.
-  const y2_min = Math.min(align_val - frac * y2_span, y2_min_data)
-  const y2_max = Math.max(align_val + (1 - frac) * y2_span, y2_max_data)
+  const y2_min = y2_axis.inverse(Math.min(align_val - frac * y2_span, y2_min_data))
+  const y2_max = y2_axis.inverse(Math.max(align_val + (1 - frac) * y2_span, y2_max_data))
   return descending ? [y2_max, y2_min] : [y2_min, y2_max]
 }
 

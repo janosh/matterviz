@@ -1,5 +1,12 @@
 // Reference line utilities: helper functions and coordinate resolution
-import { array_extent, to_degrees, to_radians, type Vec2, type Vec4 } from '#lib/math.ts'
+import {
+  array_extent,
+  subtract,
+  to_degrees,
+  to_radians,
+  type Vec2,
+  type Vec4,
+} from '#lib/math.ts'
 import {
   type DecorationPoint,
   type DecorationScene,
@@ -131,6 +138,21 @@ function clip_to_rect(
   ]
 }
 
+// The visible part [x1, y1, x2, y2] of a diagonal in data space, or null
+function clip_diagonal(
+  { slope, intercept, x_span, y_span }: Extract<RefLine, { type: `diagonal` }>,
+  { x_min, x_max, y_min, y_max }: RefLineAxes,
+): Vec4 | null {
+  const [x_lo, x_hi] = apply_span(x_min, x_max, x_span)
+  const seg = clip_to_rect(
+    [x_lo, slope * x_lo + intercept],
+    [x_hi, slope * x_hi + intercept],
+    [x_lo, x_hi, ...apply_span(y_min, y_max, y_span)],
+  )
+  // Degenerate (single-point) result means the line only grazes a corner
+  return seg && !(seg[0] === seg[2] && seg[1] === seg[3]) ? seg : null
+}
+
 // Compute the screen coordinates for a reference line against the axes it is drawn on (see
 // resolve_ref_line_axes). Returns [x1, y1, x2, y2] in pixel coordinates, or null if the line
 // is not visible. Lines are drawn straight in pixel space, so extension, clipping and relative
@@ -163,17 +185,10 @@ export function resolve_line_endpoints(ref_line: RefLine, axes: RefLineAxes): Ve
     )
   }
   if (ref_line.type === `diagonal`) {
-    // slope/intercept define a data-space line (a curve on nonlinear axes), so it is clipped
-    // in data space and drawn as the chord between its visible ends
-    const { slope, intercept } = ref_line
-    const seg = clip_to_rect(
-      [x_lo, slope * x_lo + intercept],
-      [x_hi, slope * x_hi + intercept],
-      [x_lo, x_hi, y_lo, y_hi],
-    )
-    // Degenerate (single-point) result means the line only grazes a corner
-    if (!seg || (seg[0] === seg[2] && seg[1] === seg[3])) return null
-    return finite([...to_px([seg[0], seg[1]]), ...to_px([seg[2], seg[3]])])
+    // slope/intercept define a data-space line (a curve on nonlinear axes, see
+    // diagonal_curve), so it is clipped in data space
+    const seg = clip_diagonal(ref_line, axes)
+    return seg && finite([...to_px([seg[0], seg[1]]), ...to_px([seg[2], seg[3]])])
   }
   if (ref_line.type !== `segment` && ref_line.type !== `line`) return null
 
@@ -198,6 +213,32 @@ export function resolve_line_endpoints(ref_line: RefLine, axes: RefLineAxes): Ve
   const seg = clip_to_rect(px_1, px_2, rect, [-Infinity, Infinity])
   // Degenerate (single-point) result means the line only grazes a corner
   return seg && !(seg[0] === seg[2] && seg[1] === seg[3]) ? finite(seg) : null
+}
+
+// SVG path of a diagonal that nonlinear axes bend, else null: y = slope * x + intercept at every
+// x stays straight on log-log axes only as a power law. Halved until its points lie within 4 px.
+export function diagonal_curve(ref_line: RefLine, axes: RefLineAxes): string | null {
+  const seg = ref_line.type === `diagonal` ? clip_diagonal(ref_line, axes) : null
+  if (!seg) return null
+  const at = (frac: number): Vec2 => [
+    axes.x_scale(seg[0] + frac * (seg[2] - seg[0])),
+    axes.y_scale(seg[1] + frac * (seg[3] - seg[1])),
+  ]
+  const [start, end] = [at(0), at(1)]
+  const [chord_x, chord_y] = subtract(end, start)
+  const off_chord = (frac: number): number => {
+    const [off_x, off_y] = subtract(at(frac), start)
+    return Math.abs(chord_x * off_y - chord_y * off_x) / Math.hypot(chord_x, chord_y)
+  }
+  if (![0.1, 0.5, 0.9].some((frac) => off_chord(frac) > 0.05)) return null
+  const trace = (frac_a: number, px_a: Vec2, frac_b: number, px_b: Vec2): Vec2[] => {
+    const mid = (frac_a + frac_b) / 2
+    if (Math.hypot(...subtract(px_b, px_a)) <= 4 || mid === frac_a || mid === frac_b)
+      return [px_b]
+    const px_mid = at(mid)
+    return [...trace(frac_a, px_a, mid, px_mid), ...trace(mid, px_mid, frac_b, px_b)]
+  }
+  return `M${[start, ...trace(0, start, 1, end)].map((point) => point.join(`,`)).join(`L`)}`
 }
 
 type AnnotationPosition = Omit<ReferenceAnnotationCandidate, `position` | `side` | `rect`>

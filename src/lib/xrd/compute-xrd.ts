@@ -400,7 +400,9 @@ export function structure_factors_squared(
   }
   const by_element = new Map<string, ElementCoeffs>()
   for (const site of structure.sites) {
-    for (const { element: element_symbol, occu } of site.species) {
+    for (const { element, isotope, occu } of site.species) {
+      // isotopes differ for neutrons only: X-rays and electrons see the same electron cloud
+      const element_symbol = is_neutron ? (isotope ?? element) : element
       let coeffs = by_element.get(element_symbol)
       if (coeffs === undefined) {
         // only X-rays read Z: the Mott-Bethe electron form cancels it analytically
@@ -423,7 +425,7 @@ export function structure_factors_squared(
           a_coeffs: Float64Array.from(fit, (row) => row[0]),
           b_coeffs: Float64Array.from(fit, (row) => row[1]),
           atomic_number,
-          debye_waller: debye_waller_factors[element_symbol] ?? 0,
+          debye_waller: debye_waller_factors[element] ?? 0,
           s_sq_max: is_neutron ? Infinity : gaussian_turning_point(element_symbol),
           b_coh,
           coords: [],

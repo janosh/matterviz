@@ -16,6 +16,7 @@ import {
   row_tokens,
   resolve_bonds,
   vec3_from_values,
+  with_isotope,
 } from './shared.ts'
 import type { RawBond } from './shared.ts'
 
@@ -127,7 +128,8 @@ export const parse_mol2 = (content: string): AnyStructure => {
     const element = mol2_element(atom_type, tokens[1], atom_idx)
     // keyed to the site index, which runs behind atom_idx once a row is skipped
     record_atom_id(site_idx_by_atom_id, Number(tokens[0]), sites.length)
-    sites.push(make_site(element, to_frac(xyz), xyz, `${element}${sites.length + 1}`))
+    const site = make_site(element, to_frac(xyz), xyz, `${element}${sites.length + 1}`)
+    sites.push(with_isotope(site, atom_type))
   }
   if (skipped_types.size > 0)
     parse_warn(`MOL2: skipped non-atom rows of SYBYL type ${[...skipped_types].join(`, `)}`)

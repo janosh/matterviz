@@ -13,7 +13,7 @@
 import { clamp } from 'svelte-widgets/utils'
 import { display_idx } from '#lib/labels.ts'
 import type { LatticeConverters, Vec3 } from '#lib/math.ts'
-import { create_lattice_converters, min_image_displacement } from '#lib/math.ts'
+import { add, create_lattice_converters, min_image_displacement } from '#lib/math.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
 import type {
@@ -181,12 +181,16 @@ export function analyze_barrier(
 }
 
 // Unit tangent of the path at each image, as a 3N vector flattened per atom.
-// Central differences inside, one-sided at the endpoints.
+// Central differences inside, one-sided at the endpoints. The two steps take their shortest
+// routes separately: together they can exceed half the cell, which reversed the tangent.
 function path_tangents(images: NebImage[], geometry: PathGeometry): Vec3[][] {
   return images.map((image, image_idx) => {
     const left = images[Math.max(0, image_idx - 1)].structure
     const right = images[Math.min(images.length - 1, image_idx + 1)].structure
-    const raw = image_displacements(left, right, geometry)
+    const after = image_displacements(image.structure, right, geometry)
+    const raw = image_displacements(left, image.structure, geometry).map((vec, site_idx) =>
+      add(vec, after[site_idx]),
+    )
     const norm = rss_norm(raw)
     if (norm === 0) {
       throw new Error(

@@ -193,6 +193,8 @@ function expect_consistent(
     expect(Math.max(match.area, match.n_film_cells * det_2x2(film))).toBeLessThanOrEqual(
       max_area,
     )
+    // half a turn maps every mesh onto itself, so no match needs a larger rotation
+    expect(Math.abs(match.rotation_deg)).toBeLessThanOrEqual(90 + 1e-9)
     // the reported matrices are exactly the bases that were matched and strained
     expect(match_of_matrices(substrate, film, match)).toEqual(match)
     const film_basis = mul2(film_matrix, film)
@@ -208,13 +210,13 @@ function expect_consistent(
     expect(
       Math.abs(angle(film_basis) - sub_angle) / Math.max(sub_angle, Math.PI - sub_angle),
     ).toBeLessThanOrEqual(angle_tol + 1e-12)
-    // sorted by cell size, then strain; no film-lattice symmetry image or supercell of an
-    // earlier match
+    // sorted by cell size, then strain (ties: within 1e-9); no film-lattice symmetry image or
+    // supercell of an earlier match
     const prev = matches[idx - 1]
     if (prev) {
       const same_size = prev.n_substrate_cells === match.n_substrate_cells
       expect(prev.n_substrate_cells).toBeLessThanOrEqual(match.n_substrate_cells)
-      if (same_size) expect(prev.von_mises).toBeLessThanOrEqual(match.von_mises)
+      if (same_size) expect(prev.von_mises).toBeLessThanOrEqual(match.von_mises + 1e-9)
     }
     for (const earlier of matches.slice(0, idx)) {
       const divides = match.n_substrate_cells % earlier.n_substrate_cells === 0
@@ -312,6 +314,12 @@ describe(`match_lattices`, () => {
     [`largest-area corner`, hex(1), hex(1 + inside, 120 * (1 - inside)), both_tols, 1],
     // regression: an area prefilter tighter than length_tol dropped this 8% match
     [`8% mismatch under length_tol 0.1`, SQUARE, square(1.08), { length_tol: 0.1 }, 1],
+    // regression: only the film's v and v + u are within angle_tol of the substrate's 60° or
+    // 120° mesh
+    // oxfmt-ignore
+    [`film fits by its longer sides`, hex(1, 60), [[1, 0], [-0.53, 0.86]], {}, 1],
+    // oxfmt-ignore
+    [`film fits by its longer sides (120°)`, hex(1), [[1, 0], [-0.53, 0.86]], {}, 1],
     [`substrate cell exactly max_area`, SQUARE, SQUARE, { max_area: 1 }, 1],
     [`film cell above max_area`, SQUARE, square(1.02), { max_area: 1.02 }, 0],
   ] satisfies [string, Matrix2x2, Matrix2x2, LatticeMatchOptions, number][])(

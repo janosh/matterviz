@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import warnings
 from typing import Any
 
 import ase
 import numpy as np
 import pytest
 import traitlets as tl
+from ase.calculators.lj import LennardJones
 from ase.calculators.singlepoint import SinglePointCalculator
 from pymatgen.core import Lattice, Molecule, Structure
 from pymatgen.core.trajectory import Trajectory
@@ -255,6 +257,65 @@ def test_trajectory_widget_frame_properties_and_ase_results() -> None:
     assert arrays["temperature"].tolist() == [300, 301]
     assert arrays["energy"].tolist() == [-1, -2]
     np.testing.assert_array_equal(arrays["force"], [velocities * 0, velocities])
+    assert "masses" not in arrays  # standard ones
+
+    for atoms in atoms_frames:
+        atoms.set_masses([57, 56])
+    arrays = decode_envelope(TrajectoryWidget(trajectory=atoms_frames).trajectory)
+    assert arrays["masses"].tolist() == [57, 56]
+
+
+@pytest.mark.parametrize("as_dict", [False, True])
+@pytest.mark.parametrize("shared", [False, True])
+def test_stale_ase_results_are_left_out(shared: bool, as_dict: bool) -> None:
+    """Frames whose calculator holds results of other atoms (shared between frames or
+    moved since) lose them, with one warning per trajectory.
+    """
+    lj_calc = LennardJones()
+    frames = []
+    for dist in (1.1, 1.2, 1.3):
+        atoms = ase.Atoms("H2", positions=[[0, 0, 0], [0, 0, dist]])
+        atoms.calc = lj_calc if shared else LennardJones()
+        atoms.get_potential_energy()
+        frames.append(atoms)
+    last_energy = frames[-1].calc.results["energy"]
+    if not shared:
+        frames[0].positions[1, 2] = 1.5
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        payload = TrajectoryWidget(
+            trajectory={"frames": [{"structure": atoms} for atoms in frames]}
+            if as_dict
+            else frames
+        ).trajectory
+    n_stale = 2 if shared else 1
+    (warning,) = caught
+    assert f"of {n_stale} of 3 trajectory frames" in str(warning.message)
+    metadata = [frame.get("metadata", {}) for frame in payload["frames"]]
+    has_energy = ["energy" in props for props in metadata]
+    assert has_energy == [False] * n_stale + [True] * (3 - n_stale)
+    assert metadata[-1]["energy"] == last_energy
+
+
+def test_frame_dict_properties_reach_metadata() -> None:
+    """Other keys of frame dicts, structure properties and calculator results join the
+    metadata MatterViz reads, which wins where both name a property.
+    """
+    atoms = ase.Atoms("H", info={"temperature": 300})
+    atoms.set_array("side", np.array(["film"], dtype=object))
+    atoms.calc = SinglePointCalculator(atoms, energy=-1.5)
+    frame = {"structure": atoms, "step": 5, "pressure": 2, "charge": 1}
+    frame["metadata"] = {"charge": 0}
+    (synced,) = TrajectoryWidget(trajectory={"frames": [frame]}).trajectory["frames"]
+    assert synced["step"] == 5
+    assert synced["metadata"] == {
+        "temperature": 300,
+        "energy": -1.5,
+        "pressure": 2,
+        "charge": 0,
+    }
+    assert synced["structure"]["sites"][0]["properties"] == {"side": "film"}
 
 
 @pytest.mark.parametrize("extra", [{}, {"stress": np.ones(6), "frame_stress": 42}])

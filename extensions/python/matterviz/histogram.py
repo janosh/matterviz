@@ -14,8 +14,8 @@ from matterviz.widgets.bar_plot import BarPlotWidget, bar_axis_defaults
 from matterviz.widgets.histogram import (
     MAX_BINS,
     HistogramWidget,
+    axis_scale,
     check_log_edges,
-    is_log_axis,
 )
 
 
@@ -132,17 +132,39 @@ def _rule_bin_count(
     return len(np.histogram_bin_edges(values, rule, range=(lo, hi))) - 1
 
 
-def _fine_edges(
-    all_values: np.ndarray, bins: int | str, lo: float, hi: float, *, log_x: bool
-) -> tuple[np.ndarray, int]:
-    """Fine bin edges for pre-binned histograms and the bin count they show.
+def _integer_edges(
+    values: np.ndarray, n_bins: int, lo: float, hi: float
+) -> np.ndarray | None:
+    """Edges of about ``n_bins`` equally wide bins of whole numbers within [lo, hi],
+    None if values aren't all whole or none fits. They lie on half-integers: bins of
+    a fractional width hold one whole number more or less in turn, drawing gaps and
+    spikes that aren't in the data. Mirrors TS's integer_bin_edges.
+    """
+    lo, hi = np.ceil(lo), np.floor(hi)
+    if hi < lo or (values % 1).any():
+        return None
+    width = np.ceil((hi - lo + 1) / n_bins)
+    return lo - 0.5 + width * np.arange(np.ceil((hi - lo + 1) / width) + 1)
 
-    A count (or a NumPy rule's, in decades on a log x axis) spans NumPy's edges over
-    [lo, hi] (geometric over the positive values on a log x axis, a decade around
-    constant data). Each bin splits into the largest ``HIGHLY_COMPOSITE`` factor that
-    keeps the fine count within ``FINE_BINS`` and the edges strictly ascending, so
-    every factor-th fine edge is bit-identical to the coarse ones and the merged
-    counts equal ``np.histogram``'s.
+
+def _split_integer_edges(edges: np.ndarray) -> np.ndarray:
+    """``_integer_edges`` split into up to ``FINE_BINS`` bins of fewer whole numbers."""
+    n_bins, width = len(edges) - 1, int(edges[1] - edges[0])
+    max_factor = max(FINE_BINS // n_bins, 1)
+    factor = next(fac for fac in range(max_factor, 0, -1) if width % fac == 0)
+    return edges[0] + width // factor * np.arange(n_bins * factor + 1)
+
+
+def _fine_edges(
+    all_values: np.ndarray, bins: int, lo: float, hi: float, *, log_x: bool
+) -> np.ndarray:
+    """Fine bin edges for pre-binned histograms showing ``bins`` bins.
+
+    They span NumPy's edges over [lo, hi] (geometric over the positive values on a log
+    x axis, a decade around constant data). Each bin splits into the largest
+    ``HIGHLY_COMPOSITE`` factor that keeps the fine count within ``FINE_BINS`` and the
+    edges strictly ascending, so every factor-th fine edge is bit-identical to the
+    coarse ones and the merged counts equal ``np.histogram``'s.
 
     Raises:
         ValueError: For a log x axis without positive values in [lo, hi], or a range
@@ -155,8 +177,6 @@ def _fine_edges(
         lo = lo if lo > 0 else shown.min()  # a pinned positive lower bound stays
         if lo == hi:
             lo, hi = lo / np.sqrt(10), hi * np.sqrt(10)
-    if isinstance(bins, str):
-        bins = _rule_bin_count(all_values, bins, lo, hi, log_x=log_x)
     coarse = (
         np.geomspace(lo, hi, bins + 1)
         if log_x
@@ -172,7 +192,7 @@ def _fine_edges(
         )
         edges = np.append(fine.ravel(), coarse[-1])
         if (np.diff(edges) > 0).all():
-            return edges, bins
+            return edges
     raise ValueError(f"{bins} bins don't fit in the x range {(lo, hi)}")
 
 
@@ -218,7 +238,8 @@ def histogram(
             e.g. ``dict(list(df.groupby(color)[x]))`` splits column x by column
             color). NaN/inf values raise.
         bins (int | sequence | str, optional): Number of bins (1 to ``MAX_BINS``), a
-            NumPy binning rule like "fd" resolved to its bin count, or ascending bin
+            NumPy binning rule like "fd" resolved to its bin count (to bins of equally
+            many whole numbers if all values are whole), or ascending bin
             edges (positive on a log x axis). Defaults to
             "auto" (NumPy's rule, suited to the sample size), which MatterViz applies
             itself so the bin count stays automatic in the browser.
@@ -247,7 +268,8 @@ def histogram(
             raise ValueError(f"bins={bins} must be a count from 1 to {MAX_BINS}")
     if x_range is not None and not isinstance(bins, int | str):
         raise ValueError("pass x_range or bin edges, not both: the edges fix the range")
-    log_x = is_log_axis(kwargs.get("x_axis"))
+    x_scale = axis_scale(kwargs.get("x_axis"))
+    log_x = x_scale == "log"
     # explicit edges, checked here: the browser would only show a blank widget
     user_edges = None if isinstance(bins, int | str) else np.asarray(bins, float)
     if user_edges is not None:
@@ -272,28 +294,31 @@ def histogram(
             "need lo <= hi"
         )
 
-    n_bins: int | list[float] | None = None  # None: MatterViz's "auto" or as pre-binned
-    if len(all_values) > MAX_BROWSER_HISTOGRAM_VALUES:  # send counts, not every value
-        if isinstance(bins, int | str):
-            edges, n_bins = _fine_edges(all_values, bins, lo, hi, log_x=log_x)
+    in_browser = len(all_values) <= MAX_BROWSER_HISTOGRAM_VALUES
+    n_bins: int | list[float] | None = bins if isinstance(bins, int) else None
+    rule_edges = None
+    # MatterViz runs NumPy's "auto" rule itself on the values it gets
+    if isinstance(bins, str) and not (in_browser and bins == "auto"):
+        n_bins = _rule_bin_count(all_values, bins, lo, hi, log_x=log_x)
+        if x_scale == "linear":
+            rule_edges = _integer_edges(all_values, n_bins, lo, hi)
+    if in_browser:
+        series = [
+            {"values": vals, "label": label} for label, vals in data_arrays.items()
+        ]
+        edges = user_edges if rule_edges is None else rule_edges
+        n_bins = n_bins if edges is None else edges.tolist()
+    else:  # send counts, not every value
+        if rule_edges is not None:
+            edges, n_bins = _split_integer_edges(rule_edges), len(rule_edges) - 1
+        elif n_bins is not None:
+            edges = _fine_edges(all_values, n_bins, lo, hi, log_x=log_x)
         else:  # explicit edges show as given
             edges = np.asarray(bins, float)
         series = [  # like the browser, np.histogram counts values in the edges only
             {"edges": edges, "counts": np.histogram(vals, edges)[0], "label": label}
             for label, vals in data_arrays.items()
         ]
-    else:
-        series = [
-            {"values": vals, "label": label} for label, vals in data_arrays.items()
-        ]
-        if isinstance(bins, int):
-            n_bins = bins
-        elif isinstance(bins, str):  # MatterViz runs NumPy's "auto" rule itself; others
-            # resolve to a count the browser spreads over its x range
-            if bins != "auto":
-                n_bins = _rule_bin_count(all_values, bins, lo, hi, log_x=log_x)
-        elif user_edges is not None:
-            n_bins = user_edges.tolist()
     defaults: dict[str, Any] = {"x_axis": {"label": x_axis_title}}
     if x_range is not None:
         defaults["x_range"] = [lo, hi]

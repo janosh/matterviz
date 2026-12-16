@@ -1,5 +1,9 @@
-import type { Matrix3x3, Vec3 } from '#lib/math.ts'
-import { cell_to_fractional, resolve_cutaway } from '#lib/structure/cutaway.ts'
+import { create_frac_to_cart, type Matrix3x3, type Vec3 } from '#lib/math.ts'
+import {
+  cell_to_fractional,
+  cutaway_contains,
+  resolve_cutaway,
+} from '#lib/structure/cutaway.ts'
 import { Matrix4, Vector3 } from 'three/webgpu'
 import { describe, expect, test } from 'vite-plus/test'
 
@@ -24,6 +28,27 @@ test(`cell_to_fractional maps each lattice vector, offset by the origin, to its 
     }
   }
   for (const val of fractional(matrix, origin)) expect(val).toBeCloseTo(0, 12)
+})
+
+// Going through Cartesian coordinates leaves the atoms of a layer 1e-16 to either side of it
+test.each([
+  [`plane`, 0.6, 0.6],
+  [`slab`, 0.5, 0.4],
+] as const)(`a %s keeps every atom of a layer on its bound`, (mode, position, layer) => {
+  const to_cart = create_frac_to_cart(cell)
+  for (const axis of [0, 1, 2] as const) {
+    const cutaway = resolve_cutaway({ mode, axis, position, thickness: 0.2 }, cell)
+    const n_kept = (coord: number) => {
+      const atoms = Array.from({ length: 64 }, (_, idx): Vec3 => {
+        const abc: Vec3 = [Math.floor(idx / 8) / 8, (idx % 8) / 8, (idx % 8) / 8]
+        abc[axis] = coord
+        return to_cart(abc)
+      })
+      return atoms.filter((xyz) => cutaway_contains(cutaway, xyz)).length
+    }
+    expect(n_kept(layer)).toBe(64)
+    expect(n_kept(mode === `plane` ? layer + 1e-4 : layer - 1e-4)).toBe(0)
+  }
 })
 
 describe(`resolve_cutaway`, () => {

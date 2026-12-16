@@ -185,6 +185,30 @@ describe(`Histogram`, () => {
     expect(control(`Bins`).value).toBe(`7`)
   })
 
+  // 0..29 once each is flat, but 8 bins of width 3.6 hold 3 or 4 integers in turn
+  test.each([
+    [0, 29, 8],
+    [-7, 12, 6],
+    [0, 3, 10],
+    [5, 5, 1],
+  ])(`integers %i to %i bin into equally many each`, (min, max, n_bins) => {
+    const edges = histogram_math.integer_bin_edges(n_bins, [min, max])
+    const held = edges.slice(1).map((edge, idx) => edge - edges[idx])
+    expect(new Set(held).size).toBe(1)
+    expect(Number.isInteger(held[0])).toBe(true)
+    expect(edges[0]).toBe(min - 0.5)
+    expect(edges.at(-1)).toBeGreaterThan(max)
+    expect(edges.at(-2)).toBeLessThan(max)
+  })
+
+  test(`unset bins hold equally many integers`, async () => {
+    const values = Array.from({ length: 60 }, (_unused, idx) => idx % 30)
+    await mount_histogram({ series: [{ values }] })
+    const heights = bar_boxes().map(({ height }) => height)
+    expect(heights.length).toBeGreaterThan(2)
+    for (const height of heights.slice(0, -1)) expect(height).toBeCloseTo(heights[0], 6)
+  })
+
   test(`fewer bins and a clipped x range change the count domain`, async () => {
     const spread = [{ values: [1, 2, 3, 4, 5, 6, 7, 8, 9], label: `A` }]
     const max_many = await max_y_tick({ series: spread, bins: 9 })

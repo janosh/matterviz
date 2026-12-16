@@ -14,6 +14,7 @@
   import { GIZMO_AXES, GIZMO_DEFAULT_STYLES, GIZMO_LAYOUT, gizmo_rect } from './gizmo.ts'
 
   let {
+    z_up = false,
     visible: visible_prop,
     placement,
     size,
@@ -85,7 +86,8 @@
     base_opacity: number
   }
 
-  const handles: Handle[] = GIZMO_AXES.map(([axis, dir, negative]) => {
+  const handles: Handle[] = GIZMO_AXES.map(([axis, [dir_x, dir_y, dir_z], negative]) => {
+    const dir: Vec3 = untrack(() => z_up) ? [dir_x, dir_z, -dir_y] : [dir_x, dir_y, dir_z]
     const radius = negative ? GIZMO_LAYOUT.neg_handle_radius : GIZMO_LAYOUT.handle_radius
     const mesh = new THREE.Mesh(
       new THREE.SphereGeometry(radius, 24, 16),

@@ -27,7 +27,7 @@ interface KdeOptions {
   clip?: [number | null, number | null] // hard bounds for the grid (e.g. [0, null] for RMSD)
   range?: Vec2 // explicit eval range (overrides data extent + cut)
   // Cap on samples used for the O(n*m) density sum. Bandwidth is always computed from the
-  // full sample; only the per-grid-point evaluation subsamples (deterministic stride).
+  // full sample; only the per-grid-point evaluation takes evenly spaced quantiles.
   max_samples?: number
   // Space the grid uniformly in a transformed coordinate rather than in data units, so a curve
   // drawn on a log axis is sampled evenly across the strip instead of piling every point into
@@ -195,16 +195,19 @@ export function gaussian_kde(samples: Iterable<number>, opts: KdeOptions = {}): 
   const n_vals = finite.length
   if (n_vals === 0) return { grid: [], density: [], bandwidth: 0 }
 
-  // Deterministic stride subsample for the density sum on large inputs.
+  // Evenly spaced order statistics stand in for large inputs. A stride in input order would
+  // alias with interleaved groups (flattened x, y, z components) and drop some of them whole.
   let eval_samples: readonly number[] = finite
   if (max_samples !== undefined && n_vals > max_samples) {
+    const sorted = Float64Array.from(finite).toSorted()
     const step = n_vals / max_samples
-    const sampled = Array.from({ length: max_samples }, () => 0)
-    for (let idx = 0; idx < max_samples; idx++) sampled[idx] = finite[Math.floor(idx * step)]
-    eval_samples = sampled
+    eval_samples = Array.from(
+      { length: max_samples },
+      (_unused, idx) => sorted[Math.floor((idx + 0.5) * step)],
+    )
   }
 
-  const band =
+  let band =
     typeof bandwidth === `number`
       ? bandwidth
       : bandwidth === `scott`
@@ -233,6 +236,8 @@ export function gaussian_kde(samples: Iterable<number>, opts: KdeOptions = {}): 
         MAX_GRID_POINTS,
       )
     : n_points
+  // Where the grid is capped, a kernel narrower than its step would fall between two points
+  if (points_per_bandwidth) band = Math.max(band, (upper - lower) / (n_grid - 1))
   const grid = Array.from({ length: n_grid }, () => 0)
   const position =
     grid_transform && Number.isFinite(pos_lo) && Number.isFinite(pos_hi)

@@ -250,9 +250,14 @@ test(`semantic electron configurations separate every subshell with a space`, ()
   expect(unspaced).toEqual([])
 })
 
-// Equal weights (Cm/Bk 247, Fl/Mc 289, Ts/Og 294) go to the lower Z; beads and junk are null
+// Equal weights (Cm/Bk 247, Fl/Mc 289, Ts/Og 294) go to the lower Z; beads and junk are null.
+// 2.014 and 3.016 are deuterium and tritium
 test.each([
   [1.008, `H`],
+  [2.014, `H`],
+  [2.0141, `H`],
+  [3.016, `H`],
+  [2.5, null],
   [55.845, `Fe`],
   [39.95, `Ar`],
   [39.098, `K`],
@@ -298,7 +303,12 @@ test(`element_for_mass matches the nearest weight of a full scan on a dense mass
     ...weights.flatMap((weight) => [-0.5, -1e-9, 0, 1e-9, 0.5].map((delta) => weight + delta)),
     ...weights.slice(1).map((weight, idx) => (weight + weights[idx]) / 2),
   ]
-  const mismatches = masses.filter((mass) => element_for_mass(mass) !== nearest(mass))
+  // masses of deuterium and tritium, which no standard weight is near, are H (table above)
+  const is_isotope = (mass: number) =>
+    [2.014, 3.016].some((iso) => Math.abs(mass - iso) < 0.05)
+  const mismatches = masses.filter(
+    (mass) => !is_isotope(mass) && element_for_mass(mass) !== nearest(mass),
+  )
   expect(mismatches).toEqual([])
 })
 

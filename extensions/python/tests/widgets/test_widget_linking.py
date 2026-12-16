@@ -91,6 +91,17 @@ def test_structure_explorer_point_ids() -> None:
     with pytest.raises(TraitError, match="must be a sequence of structures, got dict"):
         explorer.structures = _frames()[0]
 
+    # sorted and filtered rows find their structures in a Series by index label
+    rows = frame.sort_values("gap").query("size > 1")
+    labeled = StructureExplorerWidget(pd.Series(_frames()), rows, x="size", y="gap")
+    assert labeled.series == [{"x": [4, 3, 2], "y": [1, 2, 3], "point_ids": [3, 2, 1]}]
+    unlabeled = [_frames(), iter(_frames()), explorer.structures]
+    for structures in unlabeled:
+        with pytest.raises(ValueError, match="got 4 structures for 3 DataFrame rows"):
+            StructureExplorerWidget(structures, rows, x="size", y="gap")
+    with pytest.raises(ValueError, match=r"structures have no index labels \[3\]"):
+        StructureExplorerWidget(pd.Series(_frames(3)), rows, x="size", y="gap")
+
 
 _NO_STRUCTS = "requires non-empty `structures`"
 

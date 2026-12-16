@@ -243,6 +243,16 @@ def test_structure_dict_ase(ase_atoms: tuple[Atoms, Atoms]) -> None:
         [{"element": "Si", "occu": 0.6}, {"element": "Ge", "occu": 0.4}],
     ]
     assert disordered["properties"] == struct["properties"]  # now the sites' species
+    substituted = atoms.copy()  # keeps the occupancies of the elements read
+    substituted.symbols[1] = "K"
+    assert [site["species"] for site in structure_dict(substituted)["sites"]] == [
+        [{"element": "Si", "occu": 1.0}],
+        [{"element": "K", "occu": 1}],
+    ]
+    isotopes = atoms.copy()
+    isotopes.set_masses([29, None])  # None: ASE's standard mass
+    masses = [site["properties"]["mass"] for site in structure_dict(isotopes)["sites"]]
+    assert masses == [29, 28.085]
     velocities = [site["properties"].pop("velocity") for site in struct["sites"]]
     # ASE's time unit is 10.1805 fs, so 1 A per ASE time is 0.0982269 A/fs
     np.testing.assert_allclose(velocities, [[0.0982269, 0, 0], [0, 0, 0]], rtol=1e-6)

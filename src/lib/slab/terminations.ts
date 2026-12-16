@@ -8,6 +8,7 @@ import type { Crystal, Site } from '#lib/structure/index.ts'
 import { wrap_to_unit_cell } from '#lib/structure/pbc.ts'
 import { make_oriented_bulk } from './lattice-basis.ts'
 import {
+  centered_frac,
   find_lattice_translations,
   image_distance,
   make_site_grid,
@@ -139,26 +140,19 @@ function point_operation_images(bulk: OrientedBulk, normal_sign: 1 | -1): Site[]
   return images
 }
 
-// Layers the first site of layer `from_layer_idx` is mapped into by the symmetries of the
-// oriented bulk whose point part sends the normal to `normal_sign` times itself: for 1 a
-// lattice translation, or a normal-preserving point operation followed by one; for -1 a
-// normal-flipping point operation followed by a translation.
-function symmetry_layer_images(
+// Sites that site `anchor_idx` is mapped onto by the symmetries of the oriented bulk whose
+// point part sends the normal to `normal_sign` times itself: for 1 a lattice translation, or
+// a normal-preserving point operation followed by one; for -1 a normal-flipping point
+// operation followed by a translation.
+function symmetry_site_images(
   bulk: OrientedBulk,
-  layers: SlabLayer[],
-  from_layer_idx: number,
+  anchor_idx: number,
   normal_sign: 1 | -1,
-): Set<number> {
+): number[] {
   const { sites, lattice } = bulk.crystal
   const keys = species_keys_of(sites)
   const grid = make_site_grid(lattice.matrix, sites, keys)
-  const layer_of_site: number[] = Array(sites.length).fill(-1)
-  for (const [layer_idx, layer] of layers.entries()) {
-    for (const site_idx of layer.site_idxs) layer_of_site[site_idx] = layer_idx
-  }
-
-  const anchor_idx = layers[from_layer_idx].site_idxs[0]
-  const layer_images = new Set<number>()
+  const image_idxs: number[] = []
   const operations = point_operation_images(bulk, normal_sign)
   for (const images of normal_sign === 1 ? [sites, ...operations] : operations) {
     const translations = find_lattice_translations(sites, lattice.matrix, { images })
@@ -171,24 +165,31 @@ function symmetry_layer_images(
             `${JSON.stringify(target)}, where no matching site was found`,
         )
       }
-      layer_images.add(layer_of_site[image_idx])
+      image_idxs.push(image_idx)
     }
   }
-  return layer_images
+  return image_idxs
 }
 
 // Whether a slab of whole c repeats cleaved below `layer_idx` has equivalent faces: its bottom
 // layer is `layer_idx` and its top one the layer just below that, so the faces are related
-// exactly when a normal-flipping symmetry of the bulk maps one onto the other (pymatgen's
-// Slab.is_symmetric), however many repeats.
+// exactly when a normal-flipping symmetry of the bulk maps the slab's lowest site to the
+// height of its highest one (pymatgen's Slab.is_symmetric), however many repeats. Landing in
+// the top layer is not enough: its sites can differ in height by the layer tolerance.
 export const is_symmetric_termination = (
   bulk: OrientedBulk,
   layers: SlabLayer[],
   layer_idx: number,
-): boolean =>
-  symmetry_layer_images(bulk, layers, layer_idx, -1).has(
-    (layer_idx + layers.length - 1) % layers.length,
+): boolean => {
+  const { sites, lattice } = bulk.crystal
+  // site_idxs run from a layer's lowest site to its highest
+  const top_idxs = layers[(layer_idx + layers.length - 1) % layers.length].site_idxs
+  const top_frac_c = sites[top_idxs[top_idxs.length - 1]].abc[2]
+  const frac_tol = SLAB_POSITION_TOLERANCE / math.cell_heights(lattice.matrix)[2]
+  return symmetry_site_images(bulk, layers[layer_idx].site_idxs[0], -1).some(
+    (idx) => Math.abs(centered_frac(sites[idx].abc[2] - top_frac_c)) <= frac_tol,
   )
+}
 
 export type SlabTerminationOptions = Pick<
   SlabOptions,
@@ -203,7 +204,10 @@ export function terminations_of_oriented_bulk(
 ): SlabTermination[] {
   // Cyclic layer shifts realized by a normal-preserving symmetry: layer idx and layer
   // idx + shift expose the same surface, so only one of them is a distinct termination
-  const shifts = [...symmetry_layer_images(bulk, layers, 0, 1)].filter((shift) => shift > 0)
+  const image_idxs = new Set(symmetry_site_images(bulk, layers[0].site_idxs[0], 1))
+  const shifts = [...layers.keys()].filter(
+    (idx) => idx > 0 && layers[idx].site_idxs.some((site_idx) => image_idxs.has(site_idx)),
+  )
   const terminations: SlabTermination[] = []
   const claimed = new Set<number>()
   for (const [layer_idx, layer] of layers.entries()) {

@@ -1,11 +1,13 @@
 // Integration tests for moyo-wasm symmetry analysis using the real WASM binary
 
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
-import type { Crystal } from '#lib'
+import type { Crystal, Species } from '#lib'
+import type { SimpleSite } from '../test-fixtures.ts'
 import type { SymmetryDataset } from '#lib/symmetry/index.ts'
 import type { MoyoCell } from '@spglib/moyo-wasm'
 import {
   analyze_structure_symmetry,
+  count_symmetry_op_kinds,
   set_symmetry_backend,
   spacegroup_settings,
   spacegroup_wyckoff_positions,
@@ -23,6 +25,7 @@ import {
   spacegroup_to_lattice_system,
 } from '#lib/symmetry/spacegroups.ts'
 import { structure_spacegroup } from '#lib/symmetry/structure-spacegroups.svelte.ts'
+import { get_density } from '#lib/structure/density.ts'
 import { structure_map } from '#site/structures.ts'
 import {
   analyze_cell,
@@ -250,6 +253,19 @@ describe(`reference structures`, () => {
     crystal.sites[0].abc = [0.002, 0, 0] // one Na nudged along x: polar tetragonal P4mm
     expect((await analyze_crystal(crystal, 1e-4)).number).toBe(99)
     expect((await analyze_crystal(crystal, 1e-1)).number).toBe(225)
+  })
+
+  // Fm-3m holds 48 operations times 4 centring vectors. 1e-6 Å of noise turned 47 of the 48
+  // pure rotations into roto-translations.
+  test.each([0, 1e-6])(`counts fcc operation kinds with %s A of noise`, async (noise) => {
+    const crystal = nacl()
+    crystal.sites[1].abc[0] += noise / NACL_A
+    const { operations } = await analyze_crystal(crystal)
+    expect(count_symmetry_op_kinds(operations)).toEqual({
+      translations: 3,
+      rotations: 48,
+      roto_translations: 141,
+    })
   })
 
   test(`merges split disordered sites and rejects unknown elements`, async () => {
@@ -623,6 +639,60 @@ describe(`host symmetry backend`, () => {
   })
 })
 
+// Cells used to come back with one full majority atom per site: Cu0.5Au0.5 as pure Au
+// (24.81 g/cm^3) and LiD as LiH. Densities are 4 formula units per a^3 of the fcc cell.
+describe(`transform_cell keeps composition and density`, () => {
+  const [mass_cu, mass_au, mass_li, mass_d] = [63.546, 196.967, 6.94, 2.014]
+  const lattice_a = 4
+  const fcc = fcc_primitive_matrix(lattice_a)
+  const with_species = (species: Species[], ...sites: SimpleSite[]) => {
+    const crystal = make_crystal(fcc, [[`H`, [0, 0, 0]], ...sites])
+    Object.assign(crystal.sites[0], { species, label: `M1` })
+    return crystal
+  }
+  const mixed: Species[] = [
+    { element: `Cu`, occu: 0.5, oxidation_state: 2 },
+    { element: `Au`, occu: 0.5, oxidation_state: 3 },
+  ]
+  const split: Species[] = [
+    { element: `Cu`, occu: 0.25 },
+    { element: `Au`, occu: 0.5 },
+  ]
+  const deuterium: Species[] = [{ element: `H`, occu: 1, isotope: `D` }]
+  // oxfmt-ignore
+  test.each<[string, Crystal, Species[], number]>([
+    [`mixed site`, with_species(mixed), mixed, 0.5 * mass_cu + 0.5 * mass_au],
+    [`split site`, with_species([split[0]], { ...split[1], abc: [0, 0, 0] }), split, 0.25 * mass_cu + 0.5 * mass_au],
+    [`isotope`, with_species(deuterium, [`Li`, [0.5, 0.5, 0.5]]), deuterium, mass_d + mass_li],
+  ])(`%s`, async (_label, crystal, species, formula_mass) => {
+    const sym_data = await analyze_crystal(crystal)
+    expect(sym_data.number).toBe(225)
+    const density = (4 * formula_mass * 1.6605390666) / lattice_a ** 3
+    for (const [cell_type, n_cells] of [
+      [`original`, 1],
+      [`conventional`, 4],
+      [`primitive`, 1],
+    ] as const) {
+      const cell = transform_cell(crystal, cell_type, sym_data)
+      // 1e-4 covers the rounding of the atomic masses above
+      expect(Math.abs(get_density(cell) / density - 1), cell_type).toBeLessThan(1e-4)
+      if (cell_type === `original`) continue
+      const sites = cell.sites.filter(({ label }) => label === `M1`)
+      expect(sites.map((site) => site.species)).toEqual(Array(n_cells).fill(species))
+    }
+  })
+
+  test(`D and H sites are not equivalent`, async () => {
+    const crystal = make_crystal(3, [
+      [`H`, [0, 0, 0]],
+      [`H`, [0.5, 0.5, 0.5]],
+    ])
+    expect((await analyze_crystal(crystal)).number).toBe(229)
+    crystal.sites[0].species[0].isotope = `D`
+    expect((await analyze_crystal(crystal)).number).toBe(221)
+  })
+})
+
 describe(`transform_cell carries site properties`, () => {
   // Tetragonal cell with its unique 5 Å axis along x: the standardized cell puts it on c, so a
   // Cartesian property along x must follow that axis wherever moyo orients c
@@ -648,6 +718,8 @@ describe(`transform_cell carries site properties`, () => {
           [0, 0, 0.01],
         ],
         selective_dynamics: [true, false, false],
+        image_flags: [2, 0, 0],
+        Color: [1, 0.5, 0],
         charge: 0.7,
         label_note: `x-axis`,
       }
@@ -669,7 +741,13 @@ describe(`transform_cell carries site properties`, () => {
       )
       expect(site.properties.adp_U_cart).toEqual(expected_adp)
       expect(site.properties).not.toHaveProperty(`selective_dynamics`)
-      expect(site.properties).toMatchObject({ charge: 0.7, label_note: `x-axis` })
+      expect(site.properties).not.toHaveProperty(`image_flags`)
+      // an RGB triple is no direction: it was rotated like one
+      expect(site.properties).toMatchObject({
+        Color: [1, 0.5, 0],
+        charge: 0.7,
+        label_note: `x-axis`,
+      })
       // input untouched
       expect(orig.sites[0].properties).toEqual(properties)
     },

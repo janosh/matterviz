@@ -634,6 +634,16 @@ def test_widgets_normalize_assigned_objects(
     assert as_json(getattr(widget, trait)) == as_json(expected)
 
 
+def test_hull_entries_are_copied() -> None:
+    """Entries updated in place sync when assigned again (they compared equal)."""
+    entries = [{"composition": {"Li": 1}, "energy": -1.5}]
+    widget = mv.convex_hull(entries=entries)
+    entries[0]["energy"] = -2
+    assert widget.entries[0]["energy"] == -1.5
+    with pytest.raises(tl.TraitError, match="energy contains non-finite float value"):
+        widget.entries = [entries[0] | {"energy": np.nan}]
+
+
 def test_constructor_converts_once_to_plain_json(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

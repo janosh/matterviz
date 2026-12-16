@@ -24,7 +24,7 @@ import { is_structure_like, structure_from_json } from '#lib/structure/parse.ts'
 import { is_crystal } from '#lib/structure/validation.ts'
 import { JSON_KINDS } from '#lib/utils.ts'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
-import { normalize_band_structure, normalize_dos } from './helpers.ts'
+import { extract_spin_channels, normalize_band_structure, normalize_dos } from './helpers.ts'
 import { normalize_mode_values } from './mode-values.ts'
 import type {
   BaseBandStructure,
@@ -489,6 +489,13 @@ function normalize_spectra(
   return { ...(band_structs && { band_structs }), ...(doses && { doses }) }
 }
 
+// α²F(ω) is dimensionless: its frequencies convert to THz like a DOS's, its values stay
+const normalize_a2f = (raw: unknown): DosData | null => {
+  const dos = normalize_dos(raw)
+  const values = is_plain_object(raw) && extract_spin_channels<number[]>(raw.densities)?.up
+  return dos && values ? { ...dos, densities: values } : dos
+}
+
 // A frame's fields besides its value (a loader's result, or a JSON frame's rest), parsed like
 // single files: throws naming the field (under `path`) that is wrong or unknown
 export function normalize_frame_data(raw: unknown, path: string): SweepFrameData {
@@ -521,7 +528,7 @@ export function normalize_frame_data(raw: unknown, path: string): SweepFrameData
     const a2f_doses = typed_record<DosData, PhononDos>(
       a2f,
       `${phonon_path}.a2f`,
-      normalize_dos,
+      normalize_a2f,
       `phonon`,
     )
     frame.phonon = {

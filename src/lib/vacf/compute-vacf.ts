@@ -84,6 +84,14 @@ export function central_difference_velocities(
   return velocities
 }
 
+// Central differences scale a mode's amplitude by sin(x) / x, x = 2π · cycles per frame, so fast
+// modes lose power. This factor gives it back. It diverges at Nyquist (0.5 cycles), where it
+// would only amplify noise, so it stays at its value of 27 past 5/12 cycles.
+export const central_difference_gain = (cycles: number): number => {
+  const phase = 2 * Math.PI * Math.min(cycles, 5 / 12)
+  return phase === 0 ? 1 : (phase / Math.sin(phase)) ** 2
+}
+
 // A VacfResult before revise_vacf applies dt, time_unit and the VDOS settings (a finished
 // VacfResult qualifies too, which is how a dt edit revises it)
 type FrameVacf = Omit<
@@ -267,14 +275,17 @@ export function revise_vacf(
     // The cosine transform of a real even signal is real, but a VACF that has not decayed
     // inside the window can push a bin slightly negative; that is truncation, not a
     // physical negative DOS, so it is reported as-is rather than clamped.
+    const vdos = Array.from(spectrum, (value, bin) =>
+      differentiated ? value * central_difference_gain(bin / n_fft) : value,
+    )
     let peak_bin = 0
-    for (let bin = 1; bin < spectrum.length; bin++) {
-      if (spectrum[bin] > spectrum[peak_bin]) peak_bin = bin
+    for (let bin = 1; bin < vdos.length; bin++) {
+      if (vdos[bin] > vdos[peak_bin]) peak_bin = bin
     }
     return {
       ...curve,
       vacf: scale === 1 ? curve.vacf : curve.vacf.map((value) => value * scale),
-      vdos: Array.from(spectrum),
+      vdos,
       peak_frequency: frequencies[peak_bin],
     }
   }

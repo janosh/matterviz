@@ -174,7 +174,7 @@
   type AxisKey = `x` | `y` | `z`
 
   // In Three.js, Y is vertical. We map user's Z → Three.js Y (vertical) and user's Y →
-  // Three.js Z (depth). So scene_z here refers to Three.js Y.
+  // Three.js -Z (depth, see create_to_threejs). So scene_z here refers to Three.js Y.
   const [scene_x, scene_y, scene_z] = SCENE_SIZE
   // Surfaces and reference planes/lines keyed by id, else input position. Prefixed so an
   // unnamed item's position never collides with another item's numeric id.
@@ -241,7 +241,7 @@
   const z_range = $derived<Vec2>([z_min, z_max])
 
   const normalize_x = (value: number) => normalize_to_scene(value, x_range, scene_x)
-  const normalize_y = (value: number) => normalize_to_scene(value, y_range, scene_y)
+  const normalize_y = (value: number) => -normalize_to_scene(value, y_range, scene_y)
   const normalize_z = (value: number) => normalize_to_scene(value, z_range, scene_z)
 
   // Size scale (the color scale is computed by the wrapper and passed as a prop). Reads
@@ -314,7 +314,7 @@
         const offset = count * INSTANCE_STRIDE
         packed[offset] = normalize_to_scene(coord_x, ranges_x, scene_x)
         packed[offset + 1] = normalize_to_scene(coord_z, ranges_z, scene_z)
-        packed[offset + 2] = normalize_to_scene(coord_y, ranges_y, scene_y)
+        packed[offset + 2] = -normalize_to_scene(coord_y, ranges_y, scene_y)
         packed[offset + 3] = marker_radius(srs, point_idx, size_fn, default_size)
         const { r, g, b } = srgb(marker_color(srs, series_idx, point_idx, color_fn))
         packed[offset + 4] = r
@@ -543,7 +543,7 @@
         positions.push(
           normalize_to_scene(coord_x, ranges_x, scene_x),
           normalize_to_scene(coord_z, ranges_z, scene_z),
-          normalize_to_scene(coord_y, ranges_y, scene_y),
+          -normalize_to_scene(coord_y, ranges_y, scene_y),
         )
       }
       if (positions.length < 6) continue // < 2 points
@@ -665,7 +665,7 @@
   )
   onDestroy(() => bounding_box_geometry.dispose())
 
-  // User x/y/z map to scene x/z/y. Each axis supplies its orientation and label offsets;
+  // User x/y/z map to scene x/-z/y. Each axis supplies its orientation and label offsets;
   // spine, tick, and grid geometry follow the same construction in that local frame.
   let axes_config = $derived(
     [

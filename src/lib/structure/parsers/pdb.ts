@@ -15,6 +15,7 @@ import {
   record_atom_id,
   resolve_bonds,
   vec3_from_values,
+  with_isotope,
 } from './shared.ts'
 import type { RawBond } from './shared.ts'
 
@@ -172,7 +173,8 @@ export const parse_pdb = (content: string): AnyStructure => {
       ...(Number.isFinite(b_factor) && { b_factor }),
     }
 
-    sites.push(make_site(element, to_frac(xyz), xyz, `${element}${atom_idx + 1}`, properties))
+    const site = make_site(element, to_frac(xyz), xyz, `${element}${atom_idx + 1}`, properties)
+    sites.push(with_isotope(site, line.slice(76, 78).trim()))
     record_atom_id(site_idx_by_serial, atom_serials[atom_idx], sites.length - 1)
   }
 

@@ -1763,11 +1763,17 @@ export function solve_linear_program(
       const reduced = reduced_costs(costs, active_cols)
       const entering = reduced.findIndex((cost) => cost < -tolerance)
       if (entering === -1) return true
+      // Near-equal columns (float32 next to exact fractions) leave entries near 1e-8 that are
+      // only their rounding difference, and dividing by one gives a wrong optimum. Skipping
+      // entries so far below the column's largest lets x drop below 0 by at most 1e-7 of its size.
+      let largest = 0
+      for (const row of tableau) largest = Math.max(largest, row[entering])
+      const min_pivot = Math.max(tolerance, 1e-7 * largest)
       let leaving = -1
       let best_ratio = Infinity
       for (let row_idx = 0; row_idx < tableau.length; row_idx++) {
         const coeff = tableau[row_idx][entering]
-        if (coeff <= tolerance) continue
+        if (coeff <= min_pivot) continue
         const ratio = tableau[row_idx][rhs_col] / coeff
         if (
           ratio < best_ratio - tolerance ||

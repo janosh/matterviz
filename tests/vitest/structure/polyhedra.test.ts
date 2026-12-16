@@ -31,6 +31,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   Color,
+  Euler,
   InterleavedBufferAttribute,
   Vector3,
 } from 'three/webgpu'
@@ -241,6 +242,30 @@ describe(`convex_hull_3d`, () => {
       const hull = convex_hull_3d(points)
       expect(hull.volume).toBeCloseTo(32 / 3, 2)
       expect(hull.faces).toHaveLength(8)
+    }
+  })
+
+  // MgB2's Mg: coordinates rounded to a CIF's 6 decimals bend the hexagons by more than the hull's
+  // tolerance. 652 of 1500 such prisms came out self-overlapping, up to 1.9x too large.
+  test(`rounded hexagonal prisms keep their volume in any orientation`, () => {
+    const rand = lcg(3)
+    const prism = [0, 1, 2, 3, 4, 5].flatMap((corner) =>
+      [-1.76, 1.76].map((height): Vec3 => {
+        const angle = (corner * Math.PI) / 3
+        return [1.78 * Math.cos(angle), 1.78 * Math.sin(angle), height]
+      }),
+    )
+    for (let trial = 0; trial < 200; trial++) {
+      const rotation = new Euler(6.28 * rand(), 6.28 * rand(), 6.28 * rand())
+      const points = prism.map((point) =>
+        new Vector3(...point)
+          .applyEuler(rotation)
+          .toArray()
+          .map((coord) => Number(coord.toFixed(6))),
+      ) as Vec3[]
+      const hull = convex_hull_3d(points)
+      expect(hull.volume).toBeCloseTo(1.5 * Math.sqrt(3) * 1.78 ** 2 * 3.52, 3)
+      expect(hull.faces).toHaveLength(20)
     }
   })
 

@@ -1489,6 +1489,7 @@
         // x_domain anchors flat boundaries
         const domains = {
           x_domain: x_ax.domain,
+          x_scale_type: x_ax.config.scale_type,
           y_domain: y_ax.domain,
           y2_domain: axis_scales.y2.domain,
         }

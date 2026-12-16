@@ -7,11 +7,14 @@ import { display_idx } from '#lib/labels.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
 import { element_from_atomic_number } from '#lib/element/helpers.ts'
 import {
+  add,
+  create_lattice_converters,
   finite_vec3_from_values,
   is_finite_vec3,
   type Matrix3x3,
   reciprocal_lattice,
   same_values,
+  subtract,
   type Vec3,
 } from '#lib/math.ts'
 import type { Pbc } from '#lib/structure/index.ts'
@@ -92,7 +95,8 @@ class PositionAccumulator {
   private atom_ids: (number | null)[] | null = null
   private pbc: Pbc | null = null
   private coords_unwrapped = false
-  private box_origin: Vec3 = [0, 0, 0] // the first frame's
+  private box_origin: Vec3 = [0, 0, 0] // the latest frame's
+  private origin_shift: Vec3 = [0, 0, 0]
   private frame_count = 0
   // Reciprocal rows of the last lattice seen (frac_i = b_i · cart); a fixed cell hands back
   // the same matrix every frame, so only NPT runs rebuild the inverse
@@ -179,16 +183,28 @@ class PositionAccumulator {
     }
 
     const is_first_frame = this.frame_count === 0
-    // LAMMPS positions are relative to each frame's box origin, which a barostat or fix deform
-    // moves: shift them to the first frame's origin so a moving box adds no fake displacement
+    // LAMMPS positions are relative to each frame's box origin: shift them to the first frame's
+    // so a moving box adds no fake displacement
     const box_origin = finite_vec3_from_values(header.metadata?.box_origin) ?? [0, 0, 0]
-    if (is_first_frame) {
-      this.pbc = lattice ? [...lattice.pbc] : null
-      this.box_origin = box_origin
+    if (is_first_frame) this.pbc = lattice ? [...lattice.pbc] : null
+    else {
+      let move = subtract(box_origin, this.box_origin)
+      const previous_cell = this.lattice_matrices.at(-1)
+      // Along periodic axes of a cell that changed, the origin moved with the cell, whose motion
+      // unwrapping leaves out
+      if (
+        lattice &&
+        previous_cell &&
+        !same_values(lattice.matrix.flat(), previous_cell.flat())
+      ) {
+        const { cart_to_frac, frac_to_cart } = create_lattice_converters(lattice.matrix)
+        const open_frac = cart_to_frac(move).map((val, axis) => (lattice.pbc[axis] ? 0 : val))
+        move = frac_to_cart(open_frac as Vec3)
+      }
+      this.origin_shift = add(this.origin_shift, move)
     }
-    const [shift_x, shift_y, shift_z] = box_origin.map(
-      (value, axis) => value - this.box_origin[axis],
-    )
+    this.box_origin = box_origin
+    const [shift_x, shift_y, shift_z] = this.origin_shift
 
     const base = this.frame_count * this.n_atoms * 3
     for (let atom_idx = 0; atom_idx < sites.length; atom_idx++) {

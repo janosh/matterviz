@@ -232,9 +232,14 @@ describe(`thermal ellipsoids`, () => {
   }
 
   test(`draws sites with a positive-definite ADP as ellipsoids only when enabled`, () => {
-    const groups = new AtomGroupBuilder().build(
-      make_input(adp_structure(), { ellipsoid_probability: 0.5 }),
+    const builder = new AtomGroupBuilder()
+    // a structure without ADPs before it must not leave its spheres in place of the ellipsoids
+    const [plain, with_tensor] = [co_molecule(), adp_structure()].map(({ sites }) =>
+      builder.build(make_input({ sites: [sites[0]] }, { ellipsoid_probability: 0.5 })),
     )
+    expect([plain.base.length, plain.ellipsoid.length]).toEqual([1, 0])
+    expect([with_tensor.base.length, with_tensor.ellipsoid.length]).toEqual([0, 1])
+    const groups = builder.build(make_input(adp_structure(), { ellipsoid_probability: 0.5 }))
     expect(groups.ellipsoid.map(({ site_idx }) => site_idx)).toEqual([0])
     expect(groups.base.map(({ site_idx }) => site_idx)).toEqual([1])
     expect(groups.partial.map(({ site_idx }) => site_idx)).toEqual([2])

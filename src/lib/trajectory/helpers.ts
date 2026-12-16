@@ -1,10 +1,6 @@
 import { display_idx } from '#lib/labels.ts'
 import { first_duplicate } from '#lib/utils.ts'
-import {
-  coerce_elem_symbol,
-  element_from_atomic_number,
-  is_elem_symbol,
-} from '#lib/element/helpers.ts'
+import { coerce_elem_symbol, element_from_atomic_number } from '#lib/element/helpers.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import { type Vec3, is_finite_vec3_like } from '#lib/math.ts'
 import type * as math from '#lib/math.ts'
@@ -48,16 +44,18 @@ export const convert_atomic_numbers = (numbers: ArrayLike<number>): ElementSymbo
     return symbol
   })
 
-// Element symbol of a species token as written (`Fe`) or case-mangled (`FE`, `fe`); undefined
-// for anything else (`X`, `Type1`)
+// Element symbol of a species token as written (`Fe`), case-mangled (`FE`, `fe`) or a hydrogen
+// isotope (`D`, `T` -> H); undefined for anything else (`X`, `Type1`)
 export const elem_symbol_from_token = (token: string): ElementSymbol | undefined =>
-  coerce_elem_symbol(token) ?? coerce_elem_symbol(capitalize_symbol(token))
+  coerce_elem_symbol(token) ??
+  coerce_elem_symbol(capitalize_symbol(token).replace(/^[DT]$/, `H`))
 
 // Element of a CIF/CP2K/GROMACS species label (`O1`, `Fe_hs`, `Fe2+`, `OW`): its leading two
 // letters (`Co1` -> Co, `Cl2` -> Cl), else one (`OW1` -> O); a third letter means none (`Type1`)
 export const element_from_species_label = (token: string): ElementSymbol | undefined => {
   const letters = /^[A-Za-z]{1,2}(?![A-Za-z])/.exec(token)?.[0]
   if (!letters) return undefined
+  if (letters === `D`) return `H` // `D1`, as in CIF; `T1` is as often a type or a site
   return (
     (letters.length === 2 ? coerce_elem_symbol(capitalize_symbol(letters)) : undefined) ??
     coerce_elem_symbol(letters[0].toUpperCase())
@@ -85,10 +83,9 @@ export const expand_ion_types = (
     )
   }
   // Validate and total every count before allocating anything
-  const symbols = ion_types.map((symbol, type_idx) => {
-    if (!is_elem_symbol(symbol)) {
-      throw new Error(`Unknown element symbol in ion_types: ${symbol}`)
-    }
+  const symbols = ion_types.map((ion_type, type_idx) => {
+    const symbol = elem_symbol_from_token(ion_type)
+    if (!symbol) throw new Error(`Unknown element symbol in ion_types: ${ion_type}`)
     const ion_count = ion_counts[type_idx]
     if (!Number.isInteger(ion_count) || ion_count < 0) {
       throw new Error(`Invalid ion count for ${symbol}: ${ion_count}`)

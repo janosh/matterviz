@@ -20,7 +20,7 @@ export type ChemicalElement = {
   atomic_radius: number | null // in Angstrom (A)
   boiling_point: number | null // in kelvin (K)
   category: ElementCategory
-  column: number // aka group, in range 1 - 18
+  column: number // in the periodic table layout, 1 - 18 (not the group for f-block elements)
   covalent_radius: number | null // in Angstrom (A)
   density: number
   discoverer: string

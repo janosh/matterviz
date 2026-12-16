@@ -25,6 +25,7 @@ from matterviz.widgets._binary import (
     BINARY_FORMAT,
     BINARY_SERIES_MIN_POINTS,
     binary_array,
+    json_default,
     volume_envelope,
 )
 from matterviz.widgets._headless import _widget_data_json
@@ -54,22 +55,20 @@ def _with_sites(struct: dict[str, Any], **site_fields: list[Any]) -> dict[str, A
 
 
 @pytest.mark.parametrize(
-    ("values", "dtype", "copies"),
+    ("values", "dtype"),
     [
-        (np.zeros((2, 3), dtype="<f4"), "float32", False),  # zero-copy view
-        (np.zeros((2, 3)), "float32", True),  # cast
-        (np.zeros((3, 2), dtype="<f4").T, "float32", True),  # not C-contiguous
-        (np.arange(3, dtype=">i4"), "int32", True),  # big-endian
+        (np.arange(6, dtype="<f4").reshape(2, 3), "float32"),  # the wire layout
+        (np.arange(6.0).reshape(2, 3), "float32"),  # cast
+        (np.arange(6, dtype="<f4").reshape(3, 2).T, "float32"),  # not C-contiguous
+        (np.arange(3, dtype=">i4"), "int32"),  # big-endian
     ],
 )
-def test_binary_array_copies_only_when_needed(
-    values: np.ndarray, dtype: str, copies: bool
-) -> None:
-    """binary_array views C-contiguous little-endian input in place, else copies."""
+def test_binary_array_copies(values: np.ndarray, dtype: str) -> None:
+    """binary_array holds the values C-contiguous and little-endian, never borrowed."""
     spec = binary_array(values, dtype)
     assert spec["shape"] == list(values.shape)
     view = np.frombuffer(spec["data"], dtype=np.dtype(dtype).newbyteorder("<"))
-    assert np.shares_memory(view, values) is not copies
+    assert not np.shares_memory(view, values)
     np.testing.assert_array_equal(view.reshape(values.shape), values)
 
 
@@ -131,6 +130,38 @@ def test_large_plot_series_sync_as_binary(widget_cls: type) -> None:
     assert widget.series == [small_json]
 
 
+@pytest.mark.parametrize(
+    ("widget_cls", "trait", "shape", "make_value"),
+    [
+        *[
+            (ScatterPlotWidget, "series", n_points, lambda arr: [{"x": arr, "y": arr}])
+            for n_points in (_N_BIG - 1, _N_BIG)
+        ],
+        (
+            StructureWidget,
+            "volumetric_data",
+            (2, 2, 2),
+            lambda arr: [{"id": "v", "grid": arr.astype("<f4", copy=False)}],
+        ),
+    ],
+)
+def test_in_place_updates_sync(
+    widget_cls: type, trait: str, shape: Any, make_value: Any
+) -> None:
+    """Arrays updated in place leave the widget as is until assigned again, which
+    syncs.
+    """
+    values = np.ones(shape, dtype="<f4" if trait == "volumetric_data" else float)
+    widget = widget_cls(**{trait: make_value(values)})
+    before = json.dumps(getattr(widget, trait), default=json_default)
+    changes: list[Any] = []
+    widget.observe(changes.append, names=trait)
+    values += 1
+    assert json.dumps(getattr(widget, trait), default=json_default) == before
+    setattr(widget, trait, make_value(values))
+    assert len(changes) == 1
+
+
 def _spoiled(n_points: int, bad: float) -> np.ndarray:
     """Finite values with ``bad`` at index 5."""
     values = np.linspace(0, 1, n_points)
@@ -169,6 +200,11 @@ def _bad_series_cases(n_points: int) -> list[Any]:
         f"{invalid}.y {nonfinite} 0",
         x=np.arange(n_points),
         y=np.r_[np.nan, np.ones(short)],
+    )
+    add(
+        "y masked",  # whose fill value would be plotted
+        f"{invalid}.y {nonfinite} 5",
+        y=np.ma.masked_equal(_spoiled(n_points, -9999), -9999),
     )
     add(
         "y NaN in a list",
@@ -483,7 +519,6 @@ def test_volume_envelope_round_trip() -> None:
     widget = StructureWidget(volumetric_data=[volume])
     (payload,) = widget.volumetric_data
     values = decode_envelope(payload)["values"]
-    assert np.shares_memory(grid, values)
     np.testing.assert_array_equal(values, grid)
     assert json.loads(json.dumps(payload["origin"])) == [0, 0, 0]
     with pytest.raises(tl.TraitError, match=r"values must be .* \[\*, \*, \*\]"):

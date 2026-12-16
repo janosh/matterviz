@@ -73,7 +73,7 @@ describe(`InterfaceBuilder`, () => {
     expect(built.interface?.interface_info.match).toEqual(MATCHES[0])
     const options = select().querySelectorAll(`option`)
     expect(options).toHaveLength(MATCHES.length)
-    expect(options[0].textContent).toBe(`#1 · 4 : 5 cells · 32.7 Å² · 1.084 % · 63.4°`)
+    expect(options[0].textContent).toBe(`#1 · 4 : 5 cells · 32.7 Å² · 1.084 % · −26.6°`)
     expect(row_value(`von Mises strain`)).toBe(`1.084 %`)
     expect(document.querySelectorAll(`.interface-builder .effect-ring.selected`)).toHaveLength(
       1,

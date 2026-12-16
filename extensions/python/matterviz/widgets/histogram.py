@@ -18,14 +18,14 @@ from matterviz.widgets.periodic_table import float_array
 MAX_BINS = 1_000_000
 
 
-def is_log_axis(axis: dict[str, Any] | None) -> bool:
-    """Whether an axis config is log scaled, its ``scale_type`` a name or a
-    ``{"type": name}`` dict, as TS's ``get_scale_type_name`` reads it.
+def axis_scale(axis: dict[str, Any] | None) -> str:
+    """Scale of an axis config, its ``scale_type`` a name or a ``{"type": name}``
+    dict, as TS's ``get_scale_type_name`` reads it.
     """
     scale_type = (axis or {}).get("scale_type")
     if isinstance(scale_type, dict):
         scale_type = scale_type.get("type")
-    return scale_type == "log"
+    return scale_type or "linear"
 
 
 def check_log_edges(edges: Any, x_axis: dict[str, Any] | None) -> None:
@@ -34,7 +34,7 @@ def check_log_edges(edges: Any, x_axis: dict[str, Any] | None) -> None:
     Raises:
         ValueError: If x_axis is log scaled and the first of edges is <= 0.
     """
-    if edges is not None and is_log_axis(x_axis) and edges[0] <= 0:
+    if edges is not None and axis_scale(x_axis) == "log" and edges[0] <= 0:
         raise ValueError(
             f"a log x axis needs positive bin edges, got {float(edges[0])}"
         )

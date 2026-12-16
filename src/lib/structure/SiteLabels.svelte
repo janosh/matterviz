@@ -175,10 +175,11 @@
           >
             {#if item.show_labels}
               {#if site.species.length === 1}
-                {site.species[0].element}{#if item.show_indices}-{site_idx + 1}{/if}
+                {site.species[0].isotope ??
+                  site.species[0].element}{#if item.show_indices}-{site_idx + 1}{/if}
               {:else}
-                {#each site.species as { element, occu, oxidation_state } (`${element}-${occu}-${oxidation_state}`)}
-                  {element}<sub>{format_num(occu, `.3~`).replace(`0.`, `.`)}</sub>
+                {#each site.species as { element, isotope, occu }, idx (idx)}
+                  {isotope ?? element}<sub>{format_num(occu, `.3~`).replace(`0.`, `.`)}</sub>
                 {/each}
                 {#if item.show_indices}-{site_idx + 1}{/if}
               {/if}

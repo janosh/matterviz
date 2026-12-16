@@ -325,7 +325,15 @@ describe(`normalize_sweep`, () => {
               doses: { total: { energies: [0, 1], densities: [1, 2], efermi: 0.5 } },
               status: { unstable: true, note: `imaginary modes` },
               phonon: {
-                a2f: { 'α²F': { frequencies: [0, 1], densities: [0, 0.5] } },
+                a2f: {
+                  'α²F': { frequencies: [0, 1], densities: [0, 0.5] },
+                  // 33.35641 cm^-1 = 1 THz; the values are dimensionless and stay
+                  wavenumbers: {
+                    frequencies: [0, 33.35641],
+                    densities: [0, 0.5],
+                    frequency_unit: `cm^-1`,
+                  },
+                },
                 mode_values: mode_values([[null, 0.4]]),
               },
             },
@@ -345,7 +353,14 @@ describe(`normalize_sweep`, () => {
     expect(second.status).toEqual({ unstable: true, note: `imaginary modes` })
     expect(third.band_data).toBe(grid)
     expect(second.phonon).toEqual({
-      a2f: { 'α²F': { type: `phonon`, frequencies: [0, 1], densities: [0, 0.5] } },
+      a2f: {
+        'α²F': { type: `phonon`, frequencies: [0, 1], densities: [0, 0.5] },
+        wavenumbers: {
+          type: `phonon`,
+          frequencies: [0, expect.closeTo(1, 6)],
+          densities: [0, 0.5],
+        },
+      },
       mode_values: mode_values([[NaN, 0.4]]),
     })
     expect(sweep.descriptors).toEqual([

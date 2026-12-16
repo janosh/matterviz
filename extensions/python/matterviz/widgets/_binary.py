@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 
 from matterviz.formula import ELEMENTS
+from matterviz.utils import as_array
 from matterviz.widgets._normalize import normalize_plot_json
 
 
@@ -38,12 +39,14 @@ def checked_array(
     shape: tuple[int | None, ...] | None = None,
     finite: bool = True,
 ) -> np.ndarray:
-    """Borrow or cast a numeric array into a contiguous little-endian wire array.
+    """Copy a numeric array into a contiguous little-endian wire array. Always a copy:
+    an update in place of borrowed input would change the widget, yet assigning it
+    again compares equal and syncs nothing.
 
     Raises:
         ValueError: For invalid shape, dtype, or a non-finite wire value.
     """
-    arr = np.asarray(values)
+    arr = as_array(values)
     if arr.dtype.kind not in "iuf":
         raise ValueError(f"{name} must be a numeric array, got {arr.dtype}")
     # strict=False is safe: a length mismatch already fails the ndim check
@@ -58,7 +61,7 @@ def checked_array(
             f"{name} must be a numeric array of shape [{expected}], got {arr.shape}"
         )
     with np.errstate(over="ignore"):
-        wire = np.ascontiguousarray(arr, dtype=np.dtype(dtype).newbyteorder("<"))
+        wire = np.array(arr, dtype=np.dtype(dtype).newbyteorder("<"), order="C")
     if finite and wire.dtype.kind == "f" and not (valid := np.isfinite(wire)).all():
         idx = valid.argmin()
         if np.isfinite(arr.flat[idx]):
@@ -164,7 +167,7 @@ def numeric_series_wire(
     present = {
         key: arr
         for key in finite
-        if key in entry and (arr := np.asarray(entry[key])).ndim == 1
+        if key in entry and (arr := as_array(entry[key])).ndim == 1
     }
     numeric = {key for key, arr in present.items() if _is_numeric(entry[key], arr)}
     if not set(keys) <= numeric:
@@ -218,7 +221,7 @@ def volume_envelope(values: Any, **fields: Any) -> dict[str, Any]:
         ValueError: If the grid is not 3D or finite, or overflows float32.
     """
     name = f"volume {fields.get('id')!r} values"
-    values = np.asarray(values)
+    values = as_array(values)
     if values.dtype.kind == "b":  # boolean masks as 0/1
         values = values.astype(np.float32)
     grid = binary_array(values, "float32", name=name, shape=(None, None, None))
@@ -230,11 +233,15 @@ def volume_envelope(values: Any, **fields: Any) -> dict[str, Any]:
     }
 
 
-def frame_input(item: Any) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Structure dict and properties of a trajectory frame (a structure-like object
+def frame_input(
+    item: Any, *, binary: bool
+) -> tuple[dict[str, Any], dict[str, Any], bool]:
+    """Structure dict (for ``binary`` without per-atom data that rules out the binary
+    format) and properties of a trajectory frame (a structure-like object
     or a ``{"structure", **props}`` mapping): the structure's ``properties``
     (pymatgen properties, ASE ``info``) and ASE calculator results (energy, forces,
-    stress, ...), overridden by the mapping's explicit properties.
+    stress, ...), overridden by the mapping's explicit properties. Last, whether the
+    results were left out as the calculator holds those of other atoms.
     """
     from matterviz.interop import structure_dict
 
@@ -243,13 +250,18 @@ def frame_input(item: Any) -> tuple[dict[str, Any], dict[str, Any]]:
         props = {key: val for key, val in item.items() if key != "structure"}
         item = item["structure"]
     struct = structure_dict(item)
-    # per-atom numbers and strings of ASE would rule out the binary format
-    arrays = getattr(item, "arrays", {})
+    # per-atom numbers and strings of ASE
+    arrays = getattr(item, "arrays", {}) if binary else {}
     for key in [key for key, val in arrays.items() if val.shape[1:] != (3,)]:
         for site in struct["sites"]:
             site["properties"].pop(key, None)
-    results = getattr(getattr(item, "calc", None), "results", None) or {}
-    return struct, {**(struct.get("properties") or {}), **results, **props}
+    calc = getattr(item, "calc", None)
+    results = getattr(calc, "results", None) or {}
+    # a calculator keeps only its last results: sharing one between frames or moving
+    # atoms afterwards leaves results of other atoms
+    stale = bool(results and hasattr(calc, "check_state") and calc.check_state(item))
+    results = {} if stale else results
+    return struct, {**(struct.get("properties") or {}), **results, **props}, stale
 
 
 def _exact(values: np.ndarray) -> bool:
@@ -300,11 +312,12 @@ def site_vectors(columns: Mapping[str, Any], n_sites: int) -> dict[str, Any] | N
 
 
 def _site_arrays(struct: Mapping[str, Any]) -> dict[str, Any] | None:
-    """Atomic numbers, Cartesian positions, lattice matrix, pbc and per-site
-    3-vector properties of a structure dict, or None for what only JSON holds:
-    disordered sites, decorated species (oxidation states, spins), custom site
-    labels, non-vector site properties, no sites, a net charge, a non-default spin
-    multiplicity or a lattice without a matrix (reported in JS).
+    """Atomic numbers, Cartesian positions, masses (None if not given), lattice
+    matrix, pbc and per-site 3-vector properties of a structure dict, or None for what
+    only JSON holds: disordered sites, decorated species (oxidation states, spins),
+    custom site labels, masses on some sites only, other non-vector site properties,
+    no sites, a net charge, a non-default spin multiplicity or a lattice without a
+    matrix (reported in JS).
     """
     lattice = struct.get("lattice")
     if lattice is not None and "matrix" not in lattice:
@@ -331,6 +344,9 @@ def _site_arrays(struct: Mapping[str, Any]) -> dict[str, Any] | None:
         key: [site["properties"].get(key) for site in sites]
         for key in dict.fromkeys(key for site in sites for key in site["properties"])
     }
+    masses = columns.pop("mass", None)
+    if masses is not None and not _is_numeric(masses, np.asarray(masses)):
+        return None
     vectors = None if struct.get("charge") else site_vectors(columns, len(sites))
     if vectors is None or not numbers or spin not in (None, 1 + sum(numbers) % 2):
         return None
@@ -338,6 +354,7 @@ def _site_arrays(struct: Mapping[str, Any]) -> dict[str, Any] | None:
     return {
         "numbers": numbers,
         "positions": np.asarray(positions, dtype=float).reshape(-1, 3),
+        "masses": masses,
         "matrix": matrix,
         "pbc": tuple(bool(flag) for flag in pbc),
         "vectors": vectors,
@@ -479,7 +496,7 @@ def _stacked_channels(  # ruff: ignore[too-many-return-statements]
     )
     # channels can't share a name with each other or with the envelope's own arrays;
     # MatterViz reads `steps` as the scalar step axis, which only a frame's step fills
-    reserved = {"positions", "numbers", "lattice", "frame_stress"}
+    reserved = {"positions", "numbers", "masses", "lattice", "frame_stress"}
     stats = {"force_max", "force_norm"}
     vector_taken = {*scalar_keys, *reserved, *stats, "steps"}
     if vector_keys & vector_taken or reserved & {*scalar_keys}:
@@ -533,16 +550,18 @@ def trajectory_to_envelope(
 ) -> dict[str, Any] | None:
     """Binary envelope of trajectory frames (structure dict and properties pairs from
     ``frame_input``), or None for data only JSON holds: no frames, sites
-    ``_site_arrays`` rejects, species, order or periodicity changing across frames, a
-    cell on only some frames (and what ``stacked_envelope`` rejects).
+    ``_site_arrays`` rejects, species, order, masses or periodicity changing across
+    frames, a cell on only some frames (and what ``stacked_envelope`` rejects).
     """
     site_arrays = _all_or_none([_site_arrays(struct) for struct, _ in frames])
     if site_arrays is None:
         return None
     first = site_arrays[0]
-    numbers, pbc = first["numbers"], first["pbc"]
+    numbers, pbc, masses = first["numbers"], first["pbc"], first["masses"]
     if any(
-        arrays["numbers"] != numbers or arrays["pbc"] != pbc for arrays in site_arrays
+        arrays[key] != first[key]
+        for arrays in site_arrays
+        for key in ("numbers", "pbc", "masses")
     ):
         return None
     # boxed molecules (pbc all False) keep their cell, as their structure dicts do;
@@ -552,7 +571,7 @@ def trajectory_to_envelope(
     if 0 < len(present) < len(matrices):
         return None
     cells = np.array(present, dtype=float) if present else None
-    return stacked_envelope(
+    envelope = stacked_envelope(
         numbers,
         pbc,
         np.stack([arrays["positions"] for arrays in site_arrays]),
@@ -563,6 +582,9 @@ def trajectory_to_envelope(
         ],
         metadata,
     )
+    if envelope and masses is not None:
+        envelope["arrays"]["masses"] = binary_array(masses, "float64", name="masses")
+    return envelope
 
 
 def stacked_envelope(

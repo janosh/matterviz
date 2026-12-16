@@ -3,6 +3,7 @@ import { volume_from_binary } from '#lib/isosurface/binary.ts'
 import { volume_from_json } from '#lib/isosurface/types.ts'
 import type { Matrix3x3 } from '#lib/math.ts'
 import { structures_from_binary } from '#lib/structure/binary.ts'
+import { AMU_PER_A3_TO_G_PER_CM3 } from '#lib/constants.ts'
 import { trajectory_from_binary } from '#lib/trajectory/binary.ts'
 import { trajectory_from_json } from '#lib/trajectory/open.ts'
 import { materialize_frame, type NumericFrame } from '#lib/trajectory/frame.ts'
@@ -207,6 +208,7 @@ describe(`trajectory_from_binary`, () => {
       positions: arr(positions_f32, [n_frames, n_atoms, 3]),
       force: arr(forces_f32, [n_frames, n_atoms, 3]),
       numbers: arr(Int32Array.of(1, 1), [n_atoms]),
+      masses: arr(Float64Array.of(2.014, 1.008), [n_atoms]),
       lattice: arr(cell, [3, 3]),
     }
     const fields = {
@@ -218,9 +220,14 @@ describe(`trajectory_from_binary`, () => {
     // the run keeps its own copy of the metadata
     fields.metadata.source = `edited`
     expect(run.metadata).toEqual({ source: `md` })
-    // File Size counts every decoded buffer: 72 + 72 + 8 + 72 bytes
+    // File Size counts every decoded buffer: 72 + 72 + 8 + 16 + 72 bytes
     expect(run.provenance.source_bytes).toBe(
-      positions_f32.byteLength + forces_f32.byteLength + 8 + cell.byteLength,
+      positions_f32.byteLength + forces_f32.byteLength + 8 + 16 + cell.byteLength,
+    )
+    expect(run.atom_masses).toEqual([2.014, 1.008])
+    expect(run.properties.rows[0].properties.density).toBeCloseTo(
+      (AMU_PER_A3_TO_G_PER_CM3 * 3.022) / 125,
+      12,
     )
     expect(run.properties.rows.map((row) => row.step)).toEqual([0, 1, 2])
     expect(run.properties.rows.map((row) => row.properties.volume)).toEqual([125, 125, 125])
@@ -297,6 +304,11 @@ describe(`trajectory_from_binary`, () => {
     [
       { lattice: arr(cells.subarray(0, 18), [2, 3, 3]) },
       /'lattice' must have shape \[3, 3, 3\]/,
+    ],
+    [{ masses: arr(Float64Array.of(1), [1]) }, /'masses' must have shape \[2\]/],
+    [
+      { masses: arr(Float64Array.of(1, 0), [n_atoms]) },
+      /'masses' must be > 0, got 0 at atom 2/,
     ],
     [{ steps: arr(steps.subarray(0, 2), [2]) }, /'steps' must have shape \[3\]/],
     [{ frame_stress: arr(new Float64Array(12), [3, 4]) }, /needs 6 or 9 components/],

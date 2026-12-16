@@ -164,6 +164,16 @@ describe(`gaussian_kde`, () => {
     },
   )
 
+  // Flattened vectors repeat x, y, z, so a stride in input order can skip a component entirely
+  test.each([2, 3])(`subsampling keeps every one of %i interleaved groups`, (n_groups) => {
+    const noise = normal_samples(6000, 5)
+    const samples = noise.map((val, idx) => 10 * (idx % n_groups) + val)
+    const opts = { n_points: 200, bandwidth: 0.3 }
+    const exact = gaussian_kde(samples, opts)
+    const approx = gaussian_kde(samples, { ...opts, max_samples: 6000 / n_groups })
+    expect(max_abs_error(approx.density, exact.density)).toBeLessThan(0.01)
+  })
+
   // A long outlier tail over a narrow bulk is too spread out to bin, so density sums each grid
   // point's kernels within 6 bandwidths only: skipped ones are below exp(-18) of their peak
   test(`outlier tail too wide to bin matches the exact KDE within the 6-sigma cutoff`, () => {

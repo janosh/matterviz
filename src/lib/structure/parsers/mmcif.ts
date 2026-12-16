@@ -21,6 +21,7 @@ import {
   read_cell_params,
   split_cif_tokens,
   vec3_from_values,
+  with_isotope,
 } from './shared.ts'
 
 // Cartesian dot-notation atom sites mark macromolecular mmCIF. A small-molecule CIF2 file
@@ -231,7 +232,8 @@ export const parse_mmcif = (content: string): AnyStructure => {
       ...(b_factor !== null && { b_factor }),
     }
 
-    sites.push(make_site(element, to_frac(xyz), xyz, `${element}${atom_idx + 1}`, properties))
+    const site = make_site(element, to_frac(xyz), xyz, `${element}${atom_idx + 1}`, properties)
+    sites.push(with_isotope(site, text_at(row, `symbol`)))
   }
 
   return parsed_result(sites, [], lattice_matrix)

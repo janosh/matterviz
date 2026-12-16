@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator
+from datetime import date
 from typing import TYPE_CHECKING, Any
+
+from matterviz.utils import as_array
 
 
 if TYPE_CHECKING:
@@ -171,7 +174,8 @@ _JSON_SCALARS = frozenset({type(None), bool, str, int})
 
 def normalize_plot_json(value: Any, label: str) -> Any:  # ruff: ignore[too-many-return-statements]
     """Recursively normalize a widget prop value to JSON-safe dict/list/str/bool/
-    int/float/None, naming it ``label`` in errors.
+    int/float/None, naming it ``label`` in errors. Dates become epoch milliseconds
+    (see ``as_array``).
 
     Raises:
         TypeError: If value cannot be serialized to JSON-safe primitives.
@@ -213,6 +217,10 @@ def normalize_plot_json(value: Any, label: str) -> Any:  # ruff: ignore[too-many
         if not math.isfinite(value):
             raise ValueError(f"{label} contains non-finite float value: {value!r}.")
         return float(value)
+
+    dtype_kind = getattr(getattr(value, "dtype", None), "kind", None)
+    if isinstance(value, date) or dtype_kind in ("m", "M"):
+        value = as_array(value)
 
     # Convert numpy/pandas arrays (.tolist()) and numpy scalars (.item()) to native
     # Python. tolist first: a 1-element array also has .item(), which would collapse
@@ -267,8 +275,7 @@ def metadata_records(
     frame: pd.DataFrame, n_points: int, label: str
 ) -> list[dict[str, Any]]:
     """Per-point metadata dicts from a DataFrame with one row per point. Missing and
-    non-finite numbers become None, as JSON metadata carries them. Values must be
-    JSON-serializable (e.g. no timestamps).
+    non-finite numbers become None, as JSON metadata carries them.
 
     Raises:
         ValueError: If check_metadata_frame rejects the frame.

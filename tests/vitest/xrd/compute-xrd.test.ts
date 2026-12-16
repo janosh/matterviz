@@ -4,6 +4,7 @@ import * as math from '#lib/math.ts'
 import type { RadiationType } from '#lib/scattering/index.ts'
 import { electron_form_factor, xray_form_factor } from '#lib/scattering/index.ts'
 import type { Crystal } from '#lib/structure/index.ts'
+import { get_density } from '#lib/structure/density.ts'
 import { parse_structure_file } from '#lib/structure/parse.ts'
 import { make_supercell } from '#lib/structure/supercell.ts'
 import { apply_symmetry_operations } from '#lib/symmetry/wyckoff.ts'
@@ -648,6 +649,28 @@ describe(`radiation types`, () => {
       expect(xray_200 / xray_111 / (neutron_200 / neutron_111)).toBeGreaterThan(10)
     },
   )
+
+  // Rock salt, so |F|² is 16 (b_Na ∓ b)² for odd/even hkl, with b_Na = 3.63, b_H = −3.739 and
+  // b_D = 6.671 fm; times multiplicity / (sin²θ cosθ) and scaled to 100
+  // oxfmt-ignore
+  test.each([
+    [`H`, 1.3826, [100, 0.0125, 0.0132, 92.4334]],
+    [`D`, 1.4406, [14.4073, 94.2731, 100, 13.3171]],
+  ])(`Na%s read from a CIF: isotope scattering length and mass`, (symbol, density, expected) => {
+    const rows = [[0, 0, 0], [0.5, 0.5, 0], [0.5, 0, 0.5], [0, 0.5, 0.5]].flatMap((abc) => [
+      `Na Na ${abc.join(` `)}`, `${symbol}1 ${symbol} ${abc.map((coord) => (coord + 0.5) % 1).join(` `)}`,
+    ])
+    const lengths = [`a`, `b`, `c`].map((axis) => `_cell_length_${axis} 4.867`)
+    const angles = [`alpha`, `beta`, `gamma`].map((name) => `_cell_angle_${name} 90`)
+    const columns = [`label`, `type_symbol`, `fract_x`, `fract_y`, `fract_z`].map((name) => `_atom_site_${name}`)
+    const structure = parse_structure_file([`data_x`, ...lengths, ...angles, `loop_`, ...columns, ...rows].join(`\n`), `x.cif`) as Crystal
+    const pattern = compute_xrd_pattern(structure, {
+      radiation: `neutron`, wavelength: 1.54, scaled_intensity_tol: -1, two_theta_range: [0, 90],
+    })
+    const intensities = [`111`, `200`, `220`, `311`].map((hkl) => intensity_of(pattern, hkl))
+    expect(intensities).toEqual(expected.map((val) => expect.closeTo(val, 3)))
+    expect(get_density(structure)).toBeCloseTo(density, 4)
+  })
 
   // b_Ti + b_Al = −3.438 + 3.449 = 0.011 fm, a 99.7% cancellation: the strongest X-ray
   // reflection is essentially extinct for neutrons

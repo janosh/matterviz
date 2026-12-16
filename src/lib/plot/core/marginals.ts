@@ -651,6 +651,7 @@ function compute_kde(
   const kde = gaussian_kde(log ? positions.map(fwd) : positions, {
     bandwidth: config.bandwidth,
     n_points: 100,
+    points_per_bandwidth: 3, // else outliers stretch the grid step past the bulk's peak
     max_samples: 5000,
     // a degenerate log lower bound (<= 0) starts the grid at the smallest positive sample
     ...(log

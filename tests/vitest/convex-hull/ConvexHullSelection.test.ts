@@ -220,6 +220,11 @@ describe(`convex hull replacement state`, () => {
       [make_phase({ Li: 1 })],
       `Convex hulls require 2, 3 or 4 elements, found 1: Li`,
     ],
+    [
+      `a missing O reference`,
+      [make_phase({ Li: 1 }, -1.9), make_phase({ Li: 2, O: 1 }, -4.8)],
+      `No elemental reference energy for O to place its compounds`,
+    ],
   ] satisfies [string, PhaseData[], string][])(
     `renders the entries error for %s`,
     async (_name, entries, message) => {
@@ -510,6 +515,23 @@ describe(`convex hull replacement state`, () => {
     temp_input.value = `300`
     temp_input.dispatchEvent(new Event(`change`, { bubbles: true }))
     expect(state.temperature).toBe(300)
+  })
+
+  test(`closed hull: a reference missing at the selected T names it and the temperature`, async () => {
+    const entries = [
+      with_temps({ Li: 1 }, [300], `Li`),
+      with_temps({ O: 1 }, [300, 600], `O`),
+      with_temps({ Li: 1, O: 1 }, [300, 600], `LiO`),
+    ]
+    const target = await mount_hull({
+      entries,
+      temperature: 600,
+      interpolate_temperature: false,
+    })
+    expect(target.querySelector(`.empty-state`)?.textContent).toContain(
+      `No elemental reference energy for Li at 600 K`,
+    )
+    expect(target.querySelector(`.temperature-slider`)).not.toBeNull()
   })
 
   // Without interpolation an untabulated T snaps to the nearest tabulated one, while

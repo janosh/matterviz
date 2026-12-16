@@ -31,8 +31,8 @@ export type MatchStrain = {
   // sqrt(εxx² − εxx·εyy + εyy² + 3εxy²)
   von_mises: number
   // In-plane rotation R that carries the stretched film onto the substrate, degrees
-  // counter-clockwise about the normal. Matches equivalent under a lattice symmetry can differ
-  // here by that symmetry's angle.
+  // counter-clockwise about the normal. Of matches equivalent under a lattice symmetry, the
+  // one turned least is listed.
   rotation_deg: number
 }
 

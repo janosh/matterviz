@@ -189,12 +189,14 @@ export function nearest_qpoint_with_eigenvector(
   return best_idx
 }
 
-// Whether the selected Bloch phase repeats across every diagonal supercell boundary.
+// Whether the selected Bloch phase repeats across every diagonal supercell boundary. The
+// tolerance is per q component: band.yaml rounds it to 7 decimals, so 1/3 reads 0.3333333.
 export function is_commensurate_phonon_supercell(q_position: Vec3, supercell: Vec3): boolean {
   const scaling = parse_supercell_scaling(supercell)
   return q_position.every(
     (coordinate, axis) =>
-      Math.abs(coordinate * scaling[axis] - Math.round(coordinate * scaling[axis])) <= 1e-8,
+      Math.abs(coordinate * scaling[axis] - Math.round(coordinate * scaling[axis])) <=
+      1e-7 * scaling[axis],
   )
 }
 

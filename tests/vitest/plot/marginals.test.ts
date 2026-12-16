@@ -346,11 +346,23 @@ describe(`compute_marginal_curve`, () => {
   ] as const)(`kde produces a valid density line for %s`, (_desc, positions, range_in) => {
     const curve = compute(positions, { type: `kde` }, [range_in[0], range_in[1]])
     const { points, max } = as_line(curve)
-    expect(points).toHaveLength(100)
+    expect(points.length).toBeGreaterThanOrEqual(100)
     expect(max).toBeGreaterThan(0)
     expect(points.every((point) => Number.isFinite(point.value) && point.value >= 0)).toBe(
       true,
     )
+  })
+
+  test(`a kde marginal shows the peak of a narrow bulk beside outliers`, () => {
+    const rng = make_rng(2)
+    const bulk = Array.from({ length: 2000 }, () => 0.5 + 0.01 * (rng() + rng() - 1))
+    const { points } = as_line(compute([...bulk, 10], { type: `kde` }, [0, 11]))
+    // the density integrates to one only if the grid resolves the bulk
+    const area = points.reduce((sum, { pos, value }, idx) => {
+      const prev = points[Math.max(0, idx - 1)]
+      return sum + ((value + prev.value) / 2) * (pos - prev.pos)
+    }, 0)
+    expect(area).toBeCloseTo(1, 1)
   })
 
   // marginals track zoom/pan, so besides non-finite samples every type drops those outside the

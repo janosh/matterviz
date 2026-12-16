@@ -1,6 +1,6 @@
 // Bond-order perception adapted from jensengroup/xyz2mol (MIT,
 // Kim & Kim, Bull. Korean Chem. Soc. 2015, 36, 1769). Clean-room TS port.
-import { cross_3d, subtract, type Vec2 } from '#lib/math.ts'
+import { add, cross_3d, dot, scale, subtract, type Vec2 } from '#lib/math.ts'
 import type { BondOrder, BondPair, Site, StructureBond } from '#lib/structure/index.ts'
 import {
   canonicalize_bond_target,
@@ -35,12 +35,12 @@ const VALENCE_ELECTRONS: Record<string, number> = {
 
 // xyz2mol get_atomic_charge: formal charge from the atom's actual bond
 // valence. H/B use (group-1-like) special forms; hypervalent P(V) and
-// S(VI) are treated as neutral; everything else is group - 8 + valence.
+// S/Se/Te(VI) are treated as neutral; everything else is group - 8 + valence.
 function formal_charge(symbol: string, bond_valence: number): number {
   if (symbol === `H`) return 1 - bond_valence
   if (symbol === `B`) return 3 - bond_valence
   if (symbol === `P` && bond_valence === 5) return 0
-  if (symbol === `S` && bond_valence === 6) return 0
+  if ([`S`, `Se`, `Te`].includes(symbol) && bond_valence === 6) return 0
   return VALENCE_ELECTRONS[symbol] - 8 + bond_valence
 }
 
@@ -307,24 +307,17 @@ function find_rings(n_atoms: number, edges: Vec2[]): number[][] {
   return [...rings.values()]
 }
 
-// Conservative planarity check: degenerate first-3-atom planes are non-planar.
+// Whether every atom lies within 0.2 Å of the ring's mean plane, which uses all atoms so the
+// answer doesn't depend on their order. Benzene at 600 K strays 0.15 Å, a chair 0.25 Å.
 function ring_is_planar(ring: number[], sites: Site[]): boolean {
-  const points = ring.map((atom_idx) => sites[atom_idx].xyz)
-  const [size_x, size_y, size_z] = cross_3d(
-    subtract(points[1], points[0]),
-    subtract(points[2], points[0]),
+  const xyzs = ring.map((atom_idx) => sites[atom_idx].xyz)
+  const centroid = scale(add(...xyzs), 1 / ring.length)
+  const points = xyzs.map((xyz) => subtract(xyz, centroid))
+  const normal = add(
+    ...points.map((point, idx) => cross_3d(point, points[(idx + 1) % points.length])),
   )
-  const len = Math.hypot(size_x, size_y, size_z)
-  if (len < 1e-6) return false
-  return points.every((point) => {
-    const dev =
-      Math.abs(
-        (point[0] - points[0][0]) * size_x +
-          (point[1] - points[0][1]) * size_y +
-          (point[2] - points[0][2]) * size_z,
-      ) / len
-    return dev < 0.3
-  })
+  const len = Math.hypot(...normal)
+  return len > 1e-6 && points.every((point) => Math.abs(dot(point, normal)) < 0.2 * len)
 }
 
 // Elements that can sit in an aromatic ring contributing a p-orbital to
@@ -492,12 +485,6 @@ export function perceive_bond_orders(
           if (ring_set.has(from) && ring_set.has(target)) ring_edge_idxs.add(edge_idx)
         }
       }
-      const has_ring_multiple = (atom_idx: number): boolean =>
-        incident[atom_idx].some(
-          (edge_idx) => ring_edge_idxs.has(edge_idx) && orders[edge_idx] > 1,
-        )
-      const has_any_multiple_bond = (atom_idx: number): boolean =>
-        incident[atom_idx].some((edge_idx) => in_any_ring[edge_idx] && orders[edge_idx] > 1)
       const has_non_ring_neighbor = (atom_idx: number): boolean =>
         incident[atom_idx].some((edge_idx) => {
           const { from, to: target } = local_edges[edge_idx]
@@ -505,11 +492,11 @@ export function perceive_bond_orders(
         })
       const pi_by_atom = ring.map((atom_idx) => {
         const element = primary_element(sites[frag[atom_idx]])
-        if (has_ring_multiple(atom_idx)) return 1
+        const multiples = incident[atom_idx].filter((edge_idx) => orders[edge_idx] > 1)
+        if (multiples.some((edge_idx) => in_any_ring[edge_idx])) return 1
+        if (multiples.length > 0) return 0 // C=O and S=O keep their electrons out of the ring
         if (element === `N` || element === `O` || element === `S`) return 2
-        if (element === `C`)
-          return Number(has_any_multiple_bond(atom_idx) || !has_non_ring_neighbor(atom_idx))
-        return 0
+        return Number(element === `C` && !has_non_ring_neighbor(atom_idx))
       })
       const pi_electrons = pi_by_atom.reduce((sum, val) => sum + val, 0)
       if (
