@@ -37,6 +37,8 @@ export const mul2 = (
   [a00 * b00 + a01 * b10, a00 * b01 + a01 * b11],
   [a10 * b00 + a11 * b10, a10 * b01 + a11 * b11],
 ]
+// 0 − x rather than −x, which turns 0 into −0
+const negated = ([x, y]: Vec2): Vec2 => [0 - x, 0 - y]
 // fresh per call: returned matches own their matrices
 const identity_2x2 = (): Matrix2x2 => [
   [1, 0],
@@ -177,23 +179,34 @@ function reduced_super_lattices(primitive: Matrix2x2, index: number): SuperLatti
 
 // A reduced basis is unique up to ties: |u| = |v| also admits (v, −u), and |2u·v| = |u|²
 // admits (u, v − sgn(u·v)·u), e.g. hexagonal at 60° or at 120°. So the film's partners are
-// all right-handed pairs of ±u, ±v and ± the shorter of v ± u. Comparing them against the
-// substrate's reduced basis covers every tie (and near-tie within tolerance), in every
-// orientation the film can be turned to. Away from ties, others than ±(u, v) fail the length
-// test by construction.
-const with_tie_partners =
-  (primitive: Matrix2x2) =>
-  ({ matrix: [vec_u, vec_v], angle }: SuperLattice): SuperLattice[] => {
-    const half: Vec2[] =
-      angle < Math.PI / 2
-        ? [vec_u, vec_v, math.subtract(vec_v, vec_u)]
-        : [vec_u, math.add(vec_v, vec_u), vec_v]
-    // in order of their angle, about 60° apart near a hexagonal tie
-    const star = [...half, ...half.map((vec) => math.scale(vec, -1))]
-    return star.flatMap((vec, idx) =>
-      [1, 2].map((step) => super_lattice([vec, star[(idx + step) % 6]], primitive)),
+// all right-handed pairs of ±u, ±v and ± the shorter of v ± u, one of each pair and its
+// 180° turn. Comparing them against the substrate's reduced basis covers every tie (and
+// near-tie within tolerance). Partners too far from a tie to fit any reduced basis are left
+// out: reduced means |u| ≤ |v| and an angle in [60°, 120°]. 1e-9 of slack absorbs round-off.
+const tie_partners = (
+  { matrix: [vec_u, vec_v], angle }: SuperLattice,
+  primitive: Matrix2x2,
+  [lo_sq, hi_sq]: Vec2,
+  angle_tol: number,
+): SuperLattice[] => {
+  const half: Vec2[] =
+    angle < Math.PI / 2
+      ? [vec_u, vec_v, math.subtract(vec_v, vec_u)]
+      : [vec_u, math.add(vec_v, vec_u), vec_v]
+  // in order of their angle, about 60° apart near a hexagonal tie
+  const star = [...half, negated(half[0]), negated(half[1])]
+  const min_vv_ratio = (lo_sq / hi_sq) * (1 - 1e-9)
+  const max_tilt = Math.PI / 6 + angle_tol * MAX_REDUCED_ANGLE + 1e-9 // off a right angle
+  return half
+    .flatMap((vec, idx) =>
+      [1, 2].map((step) => super_lattice([vec, star[idx + step]], primitive)),
     )
-  }
+    .filter(
+      (partner) =>
+        partner.vv >= min_vv_ratio * partner.uu &&
+        Math.abs(partner.angle - Math.PI / 2) <= max_tilt,
+    )
+}
 
 // Squared length `film_sq` within [lo_sq, hi_sq] times the substrate's
 const length_fits = (film_sq: number, sub_sq: number, [lo_sq, hi_sq]: Vec2): boolean =>
@@ -345,7 +358,9 @@ export function match_lattices(
   const film_lattices = (index: number): SuperLattice[] => {
     let lattices = film_cache.get(index)
     if (!lattices) {
-      lattices = reduced_super_lattices(film, index).flatMap(with_tie_partners(film))
+      lattices = reduced_super_lattices(film, index).flatMap((lattice) =>
+        tie_partners(lattice, film, bounds, angle_tol),
+      )
       film_cache.set(index, lattices)
     }
     return lattices
@@ -376,12 +391,16 @@ export function match_lattices(
         for (; sub_idx < sub_uus.length && sub_uus[sub_idx] <= max_uu; sub_idx++) {
           const sub_lattice = sub_lattices[sub_idx]
           if (!v_and_angle_fit(film_lattice, sub_lattice, bounds, angle_tol)) continue
-          found.push(
-            match_of_matrices(substrate, film, {
-              film_matrix: film_lattice.matrix,
-              substrate_matrix: sub_lattice.matrix,
-            }),
-          )
+          const film_matrix = film_lattice.matrix
+          const substrate_matrix = sub_lattice.matrix
+          const matrices = { film_matrix, substrate_matrix }
+          let match = match_of_matrices(substrate, film, matrices)
+          if (Math.abs(match.rotation_deg) > 90) {
+            // every lattice maps onto itself when turned by 180°
+            matrices.film_matrix = [negated(film_matrix[0]), negated(film_matrix[1])]
+            match = match_of_matrices(substrate, film, matrices)
+          }
+          found.push(match)
         }
       }
     }
