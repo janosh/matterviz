@@ -1,10 +1,12 @@
-"""Chemical system and chemical environment hierarchies as sunburst or treemap
-widgets. Space group sunbursts are ``matterviz.spacegroup_sunburst`` widgets, which
-count space groups (and analyze structures) in the browser.
+"""Chemical system, chemical environment and Python package hierarchies as sunburst
+or treemap widgets. Space group sunbursts are ``matterviz.spacegroup_sunburst``
+widgets, which count space groups (and analyze structures) in the browser.
 """
 
 from __future__ import annotations
 
+import os
+import tokenize
 from collections import defaultdict
 from math import fsum
 from numbers import Integral
@@ -166,3 +168,42 @@ def chem_env_hierarchy(
         for label, children in by_coord_num.items()
     ]
     return _widget(kind, data=roots, **kwargs)
+
+
+def _source_tree(path: str) -> dict[str, Any] | None:
+    """Node of a Python file or a directory containing some, None without code."""
+    name = os.path.basename(path)
+    if os.path.isdir(path):
+        children = [
+            node
+            for entry in sorted(os.listdir(path))
+            if entry[0] != "." and (node := _source_tree(f"{path}/{entry}"))
+        ]
+        return dict(label=name, children=children) if children else None
+    if not name.endswith(".py"):
+        return None
+    with tokenize.open(path) as file:
+        n_lines = sum(line.lstrip()[:1] not in ("", "#") for line in file)
+    return dict(label=name.removesuffix(".py"), value=n_lines) if n_lines else None
+
+
+def py_pkg_hierarchy(
+    pkg_dir: str, *, kind: Literal["sunburst", "treemap"] = "treemap", **kwargs: Any
+) -> SunburstWidget | TreemapWidget:
+    """Show the modules of the Python package in a directory as a treemap or sunburst,
+    sized by their number of lines that aren't blank or comments. Skips hidden files and
+    directories such as ``.venv``. Additional options go to the widget, e.g.
+    ``label_text="label+value"`` to show the line counts.
+
+    Examples:
+        >>> import matterviz as mv
+        >>> widget = mv.py_pkg_hierarchy(mv.__path__[0])
+        >>> widget.data["label"], widget.data["children"][0]["label"]
+        ('matterviz', '__init__')
+
+    Raises:
+        ValueError: If the directory has no Python code, or for an invalid kind.
+    """
+    if (tree := _source_tree(os.path.abspath(pkg_dir))) is None:
+        raise ValueError(f"No Python code in {pkg_dir!r}")
+    return _widget(kind, data=tree, **kwargs)
