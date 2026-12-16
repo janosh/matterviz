@@ -18,13 +18,16 @@
   import { T } from '@threlte/core'
   import { SphereGeometry } from 'three/webgpu'
   import { disable_raycast } from './scene-picking.svelte.ts'
+  import { dispose_on_change } from '#lib/scene/geometry.svelte.ts'
+  import { default_sphere_segments } from './settings.ts'
 
   let { targets, pulse_opacity }: { targets: HighlightTarget[]; pulse_opacity: number } =
     $props()
 
   // radius 0.5: scaled by the site radius, so a shell's radius is HOVER_SHELL_SCALE * radius / 2
-  const geometry = new SphereGeometry(0.5, 22, 22)
-  $effect(() => () => geometry.dispose())
+  const segments = $derived(Math.max(22, default_sphere_segments(targets.length)))
+  const geometry = $derived(new SphereGeometry(0.5, segments, segments))
+  dispose_on_change(() => [geometry])
 </script>
 
 {#each targets as entry (`${entry.kind}-${entry.site_idx}`)}

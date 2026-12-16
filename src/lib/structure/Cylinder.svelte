@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Vec3 } from '#lib/math.ts'
+  import { SMOOTH_RADIAL_SEGMENTS } from '#lib/scene/geometry.svelte.ts'
   import { T } from '@threlte/core'
   import { cylinder_between } from './geometry.ts'
 
@@ -19,6 +20,6 @@
 </script>
 
 <T.Mesh {position} {rotation} scale={[thickness, length, thickness]}>
-  <T.CylinderGeometry args={[1, 1, 1, 8]} />
+  <T.CylinderGeometry args={[1, 1, 1, SMOOTH_RADIAL_SEGMENTS]} />
   <T.MeshStandardMaterial {color} />
 </T.Mesh>

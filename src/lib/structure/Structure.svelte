@@ -166,6 +166,7 @@
     scene_props = $bindable<StructureSettings>({
       ...structuredClone(DEFAULTS.structure),
       show_cell_vectors: undefined,
+      sphere_segments: undefined, // let the scene choose detail from the displayed site count
     }),
     vector_max_magnitudes = undefined,
     vector_maxima_pending = false,
@@ -1123,8 +1124,8 @@
   // Speed mode caps tessellation at render time rather than rewriting the user's setting
   let effective_sphere_segments = $derived(
     performance_mode === `speed` && site_count(session.supercell_structure) > 200
-      ? Math.min(scene_props.sphere_segments ?? DEFAULTS.structure.sphere_segments, 12)
-      : (scene_props.sphere_segments ?? DEFAULTS.structure.sphere_segments),
+      ? Math.min(scene_props.sphere_segments ?? 12, 12)
+      : scene_props.sphere_segments,
   )
   let active_scene_sites = $derived([...new Set(session.highlighted_sites)])
   // Primary-pane outputs: scene/camera for export, readouts for the controls pane

@@ -1117,14 +1117,14 @@ test(`edit-bonds hover highlight follows bond thickness`, () => {
 // hidden, translucent or tiny atoms, and centers hidden by polyhedra_hide_center_atoms (also
 // in a whole-atom cutaway, which otherwise renders complete atoms).
 test.each<[string, number, SceneProps]>([
-  [`default atoms`, 16, {}],
-  [`hidden atoms`, 32, { show_atoms: false }],
-  [`translucent atoms`, 32, { atom_opacity: 0.5 }],
-  [`atoms thinner than the bonds`, 32, { atom_radius: 0.1 }],
+  [`default atoms`, 96, {}],
+  [`hidden atoms`, 192, { show_atoms: false }],
+  [`translucent atoms`, 192, { atom_opacity: 0.5 }],
+  [`atoms thinner than the bonds`, 192, { atom_radius: 0.1 }],
   ...[false, true].flatMap((hide_centers) =>
     [false, true].map((slab): [string, number, SceneProps] => [
       `SiO4 centers hidden=${hide_centers} in whole-atom slab=${slab}`,
-      hide_centers ? 32 : 16,
+      hide_centers ? 192 : 96,
       {
         structure: sio4(),
         show_polyhedra: `always`,
@@ -1304,8 +1304,10 @@ test.each<[string, SceneProps, number[], number]>([
     const meshes = scene.getObjectsByProperty(`type`, `Mesh`).filter((obj) => obj instanceof Mesh)
     const arcs = meshes.filter(({ geometry }) => geometry instanceof TubeGeometry)
     expect(arcs).toHaveLength(expected.filter((angle) => angle !== 180).length)
+    for (const arc of arcs) expect(arc.geometry).toMatchObject({ parameters: { radialSegments: 24 } })
     const edges = measure_cylinders(scene)
     expect(edges).toHaveLength(n_edges)
+    for (const edge of edges) expect(edge.geometry).toMatchObject({ parameters: { radialSegments: 48 } })
     // one closed triangle: no edge drawn at a corner's in-cell copy on the far side of the box
     const edge_xs = edges.map(({ position }) => position.x)
     expect(Math.max(...edge_xs) - Math.min(...edge_xs)).toBeLessThan(3)
@@ -2156,6 +2158,11 @@ test.each([`atoms`, `arrows`, `bonds`] as const)(
           if (!(shafts instanceof ArrowMesh) || !(heads instanceof ArrowMesh))
             throw new TypeError(`Expected shaft and head meshes`)
           expect(shafts.colors).toBe(heads.colors)
+          // Two side + two cap triangles per shaft segment, one side + one cap per cone.
+          expect(active.map(({ geometry }) => geometry.index?.count)).toEqual([
+            48 * 4 * 3,
+            48 * 2 * 3,
+          ])
         }
         if (previous_active.length && count <= capacity(previous_active[0])) {
           expect(active).toEqual(previous_active)
@@ -2514,6 +2521,32 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   )
 })
 
+test.each([
+  [128, undefined, 48],
+  [129, undefined, 32],
+  [513, undefined, 20],
+  [2, 12, 12],
+  [513, 40, 40],
+] as const)(
+  `%i sites with detail %s draw %i segments on both spheres and tensors`,
+  (count, sphere_segments, expected) => {
+    const sites = carbons_at(...Array.from({ length: count }, (_unused, idx) => idx))
+    // oxfmt-ignore
+    sites[0].properties.efg = [[1, 0, 0], [0, -2, 0], [0, 0, 1]]
+    const { scene } = mount_structure({
+      structure: { sites },
+      site_tensor: { key: `efg` },
+      sphere_segments,
+      show_bonds: `never`,
+      show_polyhedra: `never`,
+    })
+    const [atoms] = meshes_of(scene, AtomInstances)
+    const [ellipsoids] = meshes_of(scene, InstancedMesh)
+    for (const mesh of [atoms, ellipsoids])
+      expect(mesh.geometry.getAttribute(`position`).count).toBe((expected + 1) ** 2)
+  },
+)
+
 // THREE.Color cannot parse the default CSS-variable color: it warned and kept the old color
 test(`active-site highlights resolve the CSS color token where the canvas sits`, () => {
   const warn = vi.spyOn(console, `warn`)
@@ -2528,6 +2561,10 @@ test(`active-site highlights resolve the CSS color token where the canvas sits`,
   scene.traverse((object) => {
     const { material } = object as { material?: { depthTest?: boolean; color?: Color } }
     if (material?.depthTest === false && material.color) {
+      if (object instanceof Mesh && material.color.getHexString() === `ff0000`)
+        expect(object.geometry).toMatchObject({
+          parameters: { widthSegments: 48, heightSegments: 48 },
+        })
       highlight_colors.push(material.color.getHexString())
     }
   })

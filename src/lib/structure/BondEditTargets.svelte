@@ -22,6 +22,7 @@
   } from 'three/webgpu'
   import type { SiteAnchor } from './atom-groups.ts'
   import { raycast_atom_spheres } from './atom-instances.ts'
+  import { radial_segments } from '#lib/scene/geometry.svelte.ts'
   import { raycast_bond } from './bond-mesh.ts'
   import { rendered_bond_key_for } from './bonding.ts'
   import { write_bond_transform } from './bond-rendering.ts'
@@ -43,6 +44,7 @@
 
   let {
     bonds,
+    drawn_bond_count,
     atom_targets,
     sites,
     mode,
@@ -54,6 +56,7 @@
     on_bond_menu,
   }: {
     bonds: readonly BondPair[] // editable bonds (no image endpoints)
+    drawn_bond_count: number // includes noneditable bonds, which affect the drawn detail
     atom_targets: readonly SiteAnchor[] // selectable atoms (add mode only)
     sites: readonly Site[] | undefined // for resolving a bond end to the PBC image drawn there
     mode: BondEditMode
@@ -79,18 +82,24 @@
       : bonds.filter((_bond, idx) => bond_keys[idx] === hovered_bond_key),
   )
 
-  const bond_hit_geometry = new CylinderGeometry(1, 1, 1, 6)
+  const has_targets = $derived(bonds.length > 0)
+  const segments = $derived(radial_segments(drawn_bond_count))
+  const bond_hit_geometry = $derived(new CylinderGeometry(1, 1, 1, segments))
   const hit_material = new MeshBasicMaterial()
-  const bond_target = new Mesh(bond_hit_geometry, hit_material)
+  const bond_target = new Mesh(undefined, hit_material)
   const atom_target = new Mesh(undefined, hit_material)
-  $effect(() => () => {
-    bond_hit_geometry.dispose()
-    hit_material.dispose()
-  })
+  $effect(() => () => hit_material.dispose())
 
   // Raycast scratch: one hit cylinder posed per bond, the ray in the bond target's space
   const bond_matrix = new Float32Array(16)
-  const hit_cylinder = new Mesh(bond_hit_geometry, hit_material)
+  const hit_cylinder = new Mesh(undefined, hit_material)
+  $effect(() => {
+    if (!has_targets) return
+    const geometry = bond_hit_geometry
+    bond_target.geometry = geometry
+    hit_cylinder.geometry = geometry
+    return () => geometry.dispose()
+  })
   const [local_matrix, inverse] = [new Matrix4(), new Matrix4()]
   const local_ray = new Ray()
   const bond_center = new Vector3()
@@ -179,7 +188,7 @@
 
 <!-- delete mode: a bond under the cursor wins over atoms in front of it (pick_rank),
   which ignore clicks there, so it is the one highlighted and removed -->
-{#if bonds.length > 0}
+{#if has_targets}
   <T
     is={bond_target}
     visible={false}

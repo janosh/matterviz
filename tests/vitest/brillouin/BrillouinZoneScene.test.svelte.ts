@@ -59,6 +59,7 @@ test(`IBZ and k-path outrank the zone; a k-path hover shows the zone tooltip at 
         show_vectors: false,
         gizmo: false,
         k_path,
+        highlighted_k_points: [k_path.points[1]],
         on_kpath_hover,
       },
       state,
@@ -67,6 +68,12 @@ test(`IBZ and k-path outrank the zone; a k-path hover shows the zone tooltip at 
   flushSync()
   // the scene's filter keeps one hit, so no handler stops propagation itself
   expect(interactivity).toHaveBeenCalledWith({ filter: expect.any(Function) })
+  const markers = threlte_stub.nodes.filter(({ tag }) => tag === `SphereGeometry`)
+  expect(markers.map(({ props }) => props.args)).toEqual([
+    [expect.any(Number), 32, 32],
+    [expect.any(Number), 32, 32],
+    [expect.any(Number), 32, 32],
+  ])
 
   const targets = threlte_stub.nodes.filter(({ props }) => props.onpointermove)
   type Handlers = {

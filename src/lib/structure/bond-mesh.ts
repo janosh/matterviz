@@ -14,7 +14,6 @@ import {
   type Node,
   type Raycaster,
   BufferGeometry,
-  CylinderGeometry,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Line3,
@@ -299,8 +298,6 @@ export function bond_strand_matrices(bond: BondPair, thickness: number): Matrix4
   })
 }
 
-// The drawn bonds' cylinder: picking and a measured bond's tint reuse it so their faces coincide
-export const UNIT_CYLINDER = new CylinderGeometry(1, 1, 1, 8)
 let bond_candidate: Mesh | undefined
 const bond_axis = new Line3()
 const strand_center = new Vector3()
@@ -318,8 +315,9 @@ export function raycast_bond(
   hit_thickness = thickness,
 ): void {
   if (!target.parent) return
-  bond_candidate ??= new Mesh(UNIT_CYLINDER)
+  bond_candidate ??= new Mesh(target.geometry, target.material)
   const candidate = bond_candidate
+  candidate.geometry = target.geometry
   candidate.material = target.material
   const { matrixWorld } = target.parent
   // how far the drawn strands reach from the bond axis (double/triple bonds sit beside it)

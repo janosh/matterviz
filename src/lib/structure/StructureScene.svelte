@@ -45,7 +45,11 @@
     VectorScaleMode,
   } from '#lib/settings.ts'
   import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
-  import { applies_to_structure, resolve_cell_vectors } from './settings.ts'
+  import {
+    applies_to_structure,
+    default_sphere_segments,
+    resolve_cell_vectors,
+  } from './settings.ts'
   import { create_pulse_animation } from 'svelte-widgets/effects'
   import { resolve_css_color } from '#lib/colors/backdrop.svelte.ts'
   import { get_element_palette } from './element-palette.svelte.ts'
@@ -232,7 +236,7 @@
     directional_light = DEFAULTS.structure.directional_light,
     depth_cue = DEFAULTS.structure.depth_cue,
     ambient_occlusion = DEFAULTS.structure.ambient_occlusion,
-    sphere_segments = DEFAULTS.structure.sphere_segments,
+    sphere_segments,
     cell_edge_color = DEFAULTS.structure.cell_edge_color,
     cell_surface_color = DEFAULTS.structure.cell_surface_color,
     cell_edge_width = DEFAULTS.structure.cell_edge_width,
@@ -378,7 +382,7 @@
     polyhedra_excluded_elements?: readonly string[] // elements never used as polyhedra centers
     polyhedra_included_elements?: readonly string[] // force-include (bypasses spectator hiding)
     polyhedra_rendered_elements?: string[] // (output) elements that currently have polyhedra
-    sphere_segments?: number
+    sphere_segments?: number // maximum sphere detail, chosen from the displayed site count if unset
     // Unit-cell rendering (forwarded to Lattice)
     cell_edge_color?: string
     cell_surface_color?: string
@@ -1716,7 +1720,7 @@
         {atom_groups}
         {atom_opacity}
         {atom_color_field}
-        {sphere_segments}
+        sphere_segments={sphere_segments ?? default_sphere_segments(site_count(structure))}
         ghost_images={measure_mode === `edit-atoms`}
         atom_events={atom_instance_events}
         bonds={bonds_to_render}
@@ -1774,6 +1778,7 @@
         bonds they pick: a whole-atom cutaway draws (so lets you edit) shells past its slab -->
       <BondEditTargets
         bonds={editable_bond_pairs}
+        drawn_bond_count={bonds_to_render.length}
         atom_targets={editable_atom_hit_targets}
         sites={structure?.sites}
         mode={bond_edit_mode}

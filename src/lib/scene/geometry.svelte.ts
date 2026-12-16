@@ -10,6 +10,12 @@ import {
   Vector3,
 } from 'three/webgpu'
 
+// A circular cross-section loses at most 1 - cos(π/n) of its radius between vertices.
+// 48 sides keep this under 0.22%, while dense scenes spend fewer triangles per instance.
+export const SMOOTH_RADIAL_SEGMENTS = 48
+export const radial_segments = (count: number): number =>
+  count <= 512 ? SMOOTH_RADIAL_SEGMENTS : count <= 4096 ? 20 : 8
+
 // Indexed triangle mesh sharing (not copying) flat xyz positions and index triples, with given
 // or computed normals (marching cubes, Fermi sheets). Null when nothing is drawable.
 export function indexed_mesh_geometry(

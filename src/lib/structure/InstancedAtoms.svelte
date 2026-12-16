@@ -4,6 +4,7 @@
   import { AtomInstances, atom_sphere_segments, type InstancedAtom } from './atom-instances.ts'
   import { AtomFieldMaterial, type AtomColorField } from './atom-color-field.ts'
   import { set_material_opacity } from './instance-colors.ts'
+  import { default_sphere_segments } from './settings.ts'
   import { attribute, normalView, positionGeometry } from 'three/tsl'
   import { T, useTask, useThrelte } from '@threlte/core'
   import { untrack } from 'svelte'
@@ -16,7 +17,7 @@
 
   let {
     atoms,
-    sphere_segments = 20,
+    sphere_segments: requested_segments,
     ghost = false,
     opacity = 1,
     color_field,
@@ -33,6 +34,7 @@
   } = $props()
 
   const { invalidate, camera, size, renderStage } = useThrelte()
+  const sphere_segments = $derived(requested_segments ?? default_sphere_segments(atoms.length))
   // svelte-ignore state_referenced_locally
   let detail_segments = $state(sphere_segments)
 

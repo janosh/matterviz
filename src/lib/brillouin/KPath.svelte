@@ -6,6 +6,7 @@
   import { HIGHLIGHT } from '#lib/colors/index.ts'
   import type { Vec2, Vec3 } from '#lib/math.ts'
   import * as math from '#lib/math.ts'
+  import { dispose_on_change, radial_segments } from '#lib/scene/geometry.svelte.ts'
   import { SceneLabel } from '#lib/scene/index.ts'
   import type {
     ThreltePointerEvent,
@@ -74,9 +75,12 @@
   // One instanced mesh for all segments plus a wider invisible one for hover, instead of two
   // meshes per segment: band paths run to hundreds of segments.
   const k_path_segs = $derived(k_path_segments(stable_path))
-  const kpath_geometry = new CylinderGeometry(1, 1, 1, 8)
+  const segments = $derived(radial_segments(k_path_segs.length))
+  const kpath_geometry = $derived(new CylinderGeometry(1, 1, 1, segments))
+  dispose_on_change(() => [kpath_geometry])
   const kpath_material = new MeshStandardMaterial() // white, tinted per instance
-  // never drawn but still raycast: lets the cursor snap to the path from a few px away
+  // Keep the wider, invisible hover target cheap to raycast regardless of drawing detail.
+  const kpath_proxy_geometry = new CylinderGeometry(1, 1, 1, 8)
   const kpath_proxy_material = new MeshStandardMaterial({ visible: false })
   // k_markers: unlit dots drawn over everything (sheets they sit on included), one instance
   // each, so markers that change per hover never compile a material
@@ -85,7 +89,7 @@
   const tint = new Color() // setColorAt copies it
   const transform = new Matrix4()
   $effect(() => () => {
-    kpath_geometry.dispose()
+    kpath_proxy_geometry.dispose()
     kpath_material.dispose()
     kpath_proxy_material.dispose()
     marker_geometry.dispose()
@@ -100,8 +104,8 @@
   const kpath_capacity = $derived(grown(kpath_sizes, k_path_segs.length))
   const marker_capacity = $derived(grown(marker_sizes, k_markers.length))
   const kpath_meshes = $derived.by(() => {
-    const line = new InstancedMesh(kpath_geometry, kpath_material, kpath_capacity)
-    const proxy = new InstancedMesh(kpath_geometry, kpath_proxy_material, kpath_capacity)
+    const line = new InstancedMesh(kpath_proxy_geometry, kpath_material, kpath_capacity)
+    const proxy = new InstancedMesh(kpath_proxy_geometry, kpath_proxy_material, kpath_capacity)
     line.raycast = () => undefined
     // path hovers win over the zone or Fermi sheets the path is drawn through (see front_hit)
     proxy.userData.pick_rank = 2 // above the IBZ wedge (1)
@@ -110,6 +114,8 @@
   })
   $effect.pre(() => {
     const { line, proxy } = kpath_meshes
+    // Swapping just the surface keeps the instance buffers when a shorter path gains detail.
+    line.geometry = kpath_geometry
     const { kpath: radius, kpath_hover } = mark_sizes
     for (const [instance_idx, { from, to }] of k_path_segs.entries()) {
       write_bond_transform(line.instanceMatrix.array, instance_idx, from, to, radius)
@@ -242,7 +248,7 @@
   with a text shadow for legibility. -->
   {@const highlighted = highlighted_k_points.some((point) => same_point(point, position))}
   <T.Mesh {position}>
-    <T.SphereGeometry args={[mark_sizes.sym_point, 16, 16]} />
+    <T.SphereGeometry args={[mark_sizes.sym_point, 32, 32]} />
     <T.MeshStandardMaterial color={KPATH_COLORS.base} metalness={0.3} roughness={0.7} />
   </T.Mesh>
   <SceneLabel interactive center position={position.map((coord) => coord * 1.1) as Vec3}>
@@ -266,7 +272,7 @@
 <!-- Hovered k-point highlight -->
 {#if hovered_k_point}
   <T.Mesh position={hovered_k_point}>
-    <T.SphereGeometry args={[mark_sizes.hovered_point, 16, 16]} />
+    <T.SphereGeometry args={[mark_sizes.hovered_point, 32, 32]} />
     <T.MeshStandardMaterial
       color={HIGHLIGHT.pin}
       emissive={HIGHLIGHT.pin}

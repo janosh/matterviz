@@ -420,7 +420,12 @@
   const point_geometry = $derived(
     new THREE.SphereGeometry(1, marker_segments, marker_segments),
   )
-  const projection_geometry = new THREE.SphereGeometry(1, 8, 8)
+  // Shadows can be as large as their markers. Share the smooth sphere in small plots,
+  // keeping the cheaper mesh for clouds that can project every point three times.
+  const dense_projection = new THREE.SphereGeometry(1, 8, 8)
+  const projection_geometry = $derived(
+    markers.keys.length <= 512 ? point_geometry : dense_projection,
+  )
   const point_material = new THREE.MeshStandardMaterial()
   const projection_material = new THREE.MeshBasicMaterial({
     transparent: true,
@@ -428,7 +433,7 @@
   })
   dispose_on_change(() => [point_geometry])
   onDestroy(() => {
-    projection_geometry.dispose()
+    dense_projection.dispose()
     point_material.dispose()
     projection_material.dispose()
   })

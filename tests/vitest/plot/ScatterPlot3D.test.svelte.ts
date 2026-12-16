@@ -730,6 +730,7 @@ test(`ScatterPlot3DScene tweens marker position, size and colour by point identi
   state.display = { show_axes: false, projections: { xy: true } }
   flushSync()
   expect(marker(0, true)).toEqual(shadow_of(half))
+  expect(instanced(true)[0].geometry).toBe(instanced(false)[0].geometry)
   for (const mesh of [...instanced(false), ...instanced(true)]) expect_three_bounds(mesh)
   // a display toggle leaving the shadow plane put rewrites none of its buffers
   const shadow_rewrites = vi.spyOn(instanced(true)[0], `computeBoundingSphere`)
@@ -786,10 +787,14 @@ test(`ScatterPlot3DScene tweens marker position, size and colour by point identi
   state.point_tween = { duration: 600 }
   set_xs([9, 0, ...Array(20_000).fill(1)], 0, 2)
   expect(marker(0)).toEqual(drawn(packed(0, 2, 0)))
+  expect(instanced(true)[0].geometry).toMatchObject({
+    parameters: { widthSegments: 8, heightSegments: 8 },
+  })
   // and so does reduce motion, whatever point_tween asks for
   stub_reduced_motion(() => true)
   set_xs([9, 1], 0, 2)
   expect(marker(0)).toEqual(drawn(packed(1, 2, 0)))
+  expect(instanced(true)[0].geometry).toBe(instanced(false)[0].geometry)
 })
 
 test(`srgb_parser draws an unparsable colour white instead of the previous one`, () => {
