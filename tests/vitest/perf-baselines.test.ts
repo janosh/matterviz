@@ -105,7 +105,8 @@ const BASELINES = {
   // V8 tiering: processes used to settle at ~5 or 11-16 ms per rep
   'marching cubes 64^3': [0.349, 0.429],
   'neighbor_query 1792 sites': [0.161, 0.099],
-  'XRD 444 sites': [1.81, 0.934],
+  // V8 takes 5 reps to settle (39 to 16 ms): a median of 5 fell on either side of that, 15 don't
+  'XRD 444 sites': [1, 0.934],
   // Wall-clock guards moved here from the default suite (they failed under CPU contention)
   'polyhedra 8000-site detect': [0.927, 0.537],
   'polyhedra 8000-site buffer merge': [0.14, 0.089],
