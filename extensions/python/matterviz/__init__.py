@@ -29,7 +29,7 @@ from matterviz import (
 from matterviz.classify import confusion_matrix, precision_recall_curve, roc_curve
 from matterviz.compositions import count_elements
 from matterviz.coordination import coordination_bar_plot
-from matterviz.hierarchy import chem_env_hierarchy, chem_sys_hierarchy, py_pkg_hierarchy
+from matterviz.hierarchy import chem_env_hierarchy, chem_sys_hierarchy, pkg_hierarchy
 from matterviz.histogram import elements_hist, histogram
 from matterviz.notebook import notebook_mode
 from matterviz.rainclouds import rainclouds

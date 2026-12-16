@@ -187,7 +187,7 @@ def _source_tree(path: str) -> dict[str, Any] | None:
     return dict(label=name.removesuffix(".py"), value=n_lines) if n_lines else None
 
 
-def py_pkg_hierarchy(
+def pkg_hierarchy(
     pkg_dir: str, *, kind: Literal["sunburst", "treemap"] = "treemap", **kwargs: Any
 ) -> SunburstWidget | TreemapWidget:
     """Show the modules of the Python package in a directory as a treemap or sunburst,
@@ -197,7 +197,7 @@ def py_pkg_hierarchy(
 
     Examples:
         >>> import matterviz as mv
-        >>> widget = mv.py_pkg_hierarchy(mv.__path__[0])
+        >>> widget = mv.pkg_hierarchy(mv.__path__[0])
         >>> widget.data["label"], widget.data["children"][0]["label"]
         ('matterviz', '__init__')
 

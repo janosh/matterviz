@@ -157,7 +157,7 @@ def test_chem_env_hierarchy(kind: Kind) -> None:
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_py_pkg_hierarchy(kind: Kind, tmp_path: Path) -> None:
+def test_pkg_hierarchy(kind: Kind, tmp_path: Path) -> None:
     """Modules nest like their files, sized by lines that aren't blank or comments."""
     sources = {
         "__init__.py": "raise RuntimeError\n",  # read, not imported
@@ -172,7 +172,7 @@ def test_py_pkg_hierarchy(kind: Kind, tmp_path: Path) -> None:
         (tmp_path / name).parent.mkdir(exist_ok=True)
         (tmp_path / name).write_text(source, encoding="latin-1")
     # a trailing slash doesn't change the root's label
-    widget = mv.py_pkg_hierarchy(f"{tmp_path}/", kind=kind, label_text="label+value")
+    widget = mv.pkg_hierarchy(f"{tmp_path}/", kind=kind, label_text="label+value")
     assert (widget.widget_type, widget.label_text) == (kind, "label+value")
     modules = [
         dict(label="__init__", value=1),
@@ -197,13 +197,13 @@ def test_py_pkg_hierarchy(kind: Kind, tmp_path: Path) -> None:
         (mv.chem_env_hierarchy, ["octahedral"], {}, ValueError, "No coordination num"),
         (mv.chem_env_hierarchy, [[6]], {}, TypeError, "Expected site environments"),
         (mv.chem_env_hierarchy, [[("6", "O:6")]], {}, TypeError, "Expected site envi"),
-        (mv.py_pkg_hierarchy, "no/such/dir", {}, ValueError, "No Python code in 'no/"),
+        (mv.pkg_hierarchy, "no/such/dir", {}, ValueError, "No Python code in 'no/"),
         *[
             (plot, data, {"kind": "pie"}, ValueError, "Invalid kind='pie'")
             for plot, data in (
                 (mv.chem_sys_hierarchy, ["Fe"]),
                 (mv.chem_env_hierarchy, ["O:6"]),
-                (mv.py_pkg_hierarchy, mv.__path__[0]),
+                (mv.pkg_hierarchy, mv.__path__[0]),
             )
         ],
     ],
