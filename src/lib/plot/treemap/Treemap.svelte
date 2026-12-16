@@ -447,10 +447,12 @@
                 {@const label_opacity = chart_state.node_dim(idx).label_opacity}
                 {#snippet label_lines(halo: boolean)}
                   {#each lbl.lines as line}
+                    <!-- On the tspan: WebKit doesn't inherit dominant-baseline from <text> -->
                     <tspan
                       class={line.class}
                       x={lbl.x}
                       y={line.y}
+                      dominant-baseline="central"
                       font-size={lbl.font_size * line.font_scale}
                       font-weight={line.font_weight}
                       opacity={line.opacity}
@@ -468,7 +470,6 @@
                       aria-hidden="true"
                       x={lbl.x}
                       y={lbl.lines[0].y}
-                      dominant-baseline="central"
                       transform={lbl.transform}
                       font-size={lbl.font_size}
                       style="fill: {label_halo}; stroke: {label_halo}"
@@ -482,7 +483,6 @@
                     data-treemap-node-idx={idx}
                     x={lbl.x}
                     y={lbl.lines[0].y}
-                    dominant-baseline="central"
                     transform={lbl.transform}
                     style:fill="var(--treemap-label-color, {label_fill})"
                     fill-opacity={label_opacity}
@@ -579,10 +579,6 @@
     /* selectable so labels can be copied; clicks reach the cell via data-treemap-node-idx */
     -webkit-user-select: text;
     user-select: text;
-  }
-  /* WebKit doesn't inherit dominant-baseline from <text> to <tspan> */
-  .cell-label tspan {
-    dominant-baseline: inherit;
   }
   .cell-label.start {
     text-anchor: start;

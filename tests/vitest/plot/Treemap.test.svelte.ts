@@ -2,6 +2,7 @@ import Treemap from '#lib/plot/treemap/Treemap.svelte'
 import type { TreemapArc, TreemapNode } from '#lib/plot/index.ts'
 import { PLOT_COLORS } from '#lib/colors/index.ts'
 import { type ComponentProps, flushSync, tick } from 'svelte'
+import { export_figure } from 'svelte-widgets/figure-export'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { expect_a1_hover, tree } from './hierarchy-fixtures.ts'
 import {
@@ -302,6 +303,12 @@ describe(`Treemap`, () => {
     expect(header?.classList.contains(`header`)).toBe(true)
     const leaf = labels.find((lbl) => lbl.textContent?.trim() === `B`)
     expect(leaf?.classList.contains(`header`)).toBe(false)
+    // exported labels carry their own baseline: WebKit tspans don't inherit the <text>'s
+    const svg = query<SVGSVGElement>(plot, `svg:has(.cells)`)
+    const exported = await (await export_figure(svg, { format: `svg` })).text()
+    const lines = exported.match(/<tspan[^>]*>/g)
+    expect(lines).toHaveLength(labels.length)
+    expect(lines?.every((line) => line.includes(`dominant-baseline="central"`))).toBe(true)
     const unlabeled = await mount_sized_treemap({ show_labels: false })
     expect(unlabeled.querySelectorAll(`.cell-label`)).toHaveLength(0)
   })
