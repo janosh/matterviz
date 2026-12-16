@@ -443,7 +443,7 @@ test(`PLAYWRIGHT_PORT moves the e2e server off the default port`, async () => {
 
 // A reused server on the port may be another repo's dev server.
 test.each([
-  [`<script data-domain="matterviz.janosh.dev">`, false],
+  [`<script src="https://analytics.re4vive.com/js/pa-_7uDJA7FDA4qVgnsG2pFc.js">`, false],
   [`<script data-domain="svelte-widgets.janosh.dev">`, true],
 ])(`e2e global setup rejects a server serving %s: %s`, async (html, rejects) => {
   vi.stubGlobal(`fetch`, async () => new Response(html))
