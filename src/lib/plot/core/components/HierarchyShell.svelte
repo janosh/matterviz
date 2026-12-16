@@ -10,6 +10,7 @@
   import ColorBar from '#lib/plot/core/components/ColorBar.svelte'
   import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'
   import InsetLegend from '#lib/plot/core/components/InsetLegend.svelte'
+  import PlotTitle from '#lib/plot/core/components/PlotTitle.svelte'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import { observe_size } from '#lib/plot/core/utils.ts'
   import { COLOR_BAR_GAP } from '#lib/plot/core/utils/hierarchy-chart.ts'
@@ -85,6 +86,12 @@
     <PatternDefs patterns={chart_state.node_infos.map((info) => info.pattern)} />
     {@render extra_defs?.()}
   </defs>
+  <PlotTitle
+    config={chart_state.title_config}
+    x={chart_state.outer_pad.l}
+    y={chart_state.outer_pad.t}
+    width={Math.max(0, chart_state.width - chart_state.outer_pad.l - chart_state.outer_pad.r)}
+  />
   <!-- Delegation sits on the chart group (not the node group) so labels, which carry the same
   data-<chart>-node-idx, forward interactions to their node instead of swallowing them -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->

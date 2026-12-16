@@ -12,6 +12,11 @@ import {
   pointer_pos,
 } from '#lib/plot/core/interactions.ts'
 import { type Sides, filter_padding } from '#lib/plot/core/layout.ts'
+import {
+  type PlotTitleProp,
+  normalize_plot_title,
+  pad_for_plot_title,
+} from '#lib/plot/core/plot-title.ts'
 import { on_fonts_ready } from '#lib/plot/core/text-metrics.ts'
 import type { ColorScale, LegendConfig, LegendItem } from '#lib/plot/core/types.ts'
 import type { ColorBarSide } from '#lib/plot/core/utils/hierarchy-chart.ts'
@@ -48,6 +53,8 @@ import {
 } from '#lib/plot/core/utils/hierarchy-layout.ts'
 import { type ComponentProps, type Snippet, tick, untrack } from 'svelte'
 import { SvelteSet } from 'svelte/reactivity'
+
+const TITLE_GAP = 6 // px between the title and the chart
 
 type Point = { x: number; y: number }
 type NodeProps<Metadata extends Record<string, unknown>> = SunburstNodeHandlerProps<Metadata>
@@ -87,7 +94,9 @@ export interface HierarchyChartProps<Metadata extends Record<string, unknown>> {
   color_bar_side?: ColorBarSide // side reserved for vertical color bars
   // d3-format specifier for node values in labels and tooltips (default `,`)
   value_format?: string
-  // Space in px around the chart inside its container
+  // Text drawn above the chart, or a config with subtitle, alignment and font overrides
+  title?: PlotTitleProp
+  // Space in px around the chart (and its title) inside its container
   padding?: Sides
   // Legend placement and styling; null hides it
   legend?: LegendConfig | null
@@ -127,6 +136,7 @@ interface HierarchyChartOptions<Metadata extends Record<string, unknown>> {
   > & { min_fraction: number; max_children: MaxChildren }
   readonly label_text: () => SunburstLabelText | null
   readonly value_format: () => string
+  readonly title: () => PlotTitleProp | undefined
   readonly padding: () => Sides
   readonly color_values: () => ((arc: PositionedArc<Metadata>) => number | null) | undefined
   readonly color_scale: () => ColorScale
@@ -241,7 +251,17 @@ export class HierarchyChartState<
   zoomed = $derived((this.zoom_root?.depth ?? 0) > 0)
   breadcrumb_arcs = $derived(ancestor_chain(this.arcs, this.zoom_root))
 
-  pad = $derived.by(() => filter_padding(this.#opts.padding(), this.#opts.default_padding))
+  title_config = $derived.by(() => normalize_plot_title(this.#opts.title()))
+  // Around title and chart; `pad` adds the title's height (and a gap below it) to the top
+  outer_pad = $derived.by(() =>
+    filter_padding(this.#opts.padding(), this.#opts.default_padding),
+  )
+  pad = $derived.by(() => {
+    void this.#font_metrics_revision
+    const pad = pad_for_plot_title(this.outer_pad, this.title_config, this.width, this.height)
+    return pad.t > this.outer_pad.t ? { ...pad, t: pad.t + TITLE_GAP } : pad
+  })
+  has_title = $derived(this.pad.t > this.outer_pad.t) // false for blank titles
   cbar = $derived.by(() =>
     color_bar_layout({
       color_bar: this.color_bar,

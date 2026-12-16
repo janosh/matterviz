@@ -18,7 +18,8 @@ export type TreemapNode<Metadata = Record<string, unknown>> = SunburstNode<Metad
 // recomputing tree semantics.
 export type TreemapArc<Metadata = Record<string, unknown>> = PositionedArc<Metadata>
 interface TilePadding {
-  padding_inner: number // px gap between sibling cells
+  top_level_gap: number // px gap between the tiling root's children
+  padding_inner: number // px gap between sibling cells below those
   // px strip reserved at the top of branch cells for their label (plotly-style
   // parent headers); 0 nests children edge-to-edge over the parent
   padding_top: number
@@ -76,7 +77,7 @@ export function tile_rects<Metadata>(
   const tiled = treemap<PositionedArc<Metadata>>()
     .tile(treemapSquarify)
     .size([size.width, size.height])
-    .paddingInner(pad.padding_inner)
+    .paddingInner((node) => (node.depth > 0 ? pad.padding_inner : pad.top_level_gap))
     // inset children within branch cells below the tiling root (the root fills
     // the viewport and is labeled by breadcrumbs, not a frame + header) …
     .paddingOuter((node) => (node.depth > 0 ? pad.padding_outer : 0))

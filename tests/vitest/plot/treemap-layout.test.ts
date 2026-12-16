@@ -27,12 +27,14 @@ const compute_treemap_layout = (
   tile_size: { width: number; height: number },
   opts: Omit<SunburstLayoutOptions, `sort`> & {
     sort?: SunburstSort
+    top_level_gap?: number
     padding_inner?: number
     padding_top?: number
     padding_outer?: number
   } = {},
 ) => {
   const {
+    top_level_gap = DEFAULTS.treemap.top_level_gap,
     padding_inner = DEFAULTS.treemap.padding_inner,
     padding_top = DEFAULTS.treemap.padding_top,
     padding_outer = DEFAULTS.treemap.padding_outer,
@@ -40,10 +42,11 @@ const compute_treemap_layout = (
     ...tree_opts
   } = opts
   const { arcs, root, max_depth } = compute_sunburst_layout(data, { sort, ...tree_opts })
-  const rects = tile_rects(arcs, 0, tile_size, { padding_inner, padding_top, padding_outer })
+  const pad = { top_level_gap, padding_inner, padding_top, padding_outer }
+  const rects = tile_rects(arcs, 0, tile_size, pad)
   return { arcs, rects, root, max_depth }
 }
-const no_pad = { padding_inner: 0, padding_top: 0, padding_outer: 0 }
+const no_pad = { top_level_gap: 0, padding_inner: 0, padding_top: 0, padding_outer: 0 }
 
 const area = (rect: { width: number; height: number }) => rect.width * rect.height
 const all_coords_finite = (
@@ -92,6 +95,17 @@ describe(`compute_treemap_layout`, () => {
     expect(treemap_hover_veil(arcs, zoomed, 3)).toBe(`M0,0h240v300h-240Z`)
   })
 
+  test(`top_level_gap separates only the top-level cells of the view`, () => {
+    const pad = { ...no_pad, top_level_gap: 4 }
+    const { arcs, rects } = compute_treemap_layout(tree, size, pad)
+    const [, rect_a, rect_a2, rect_a1, rect_b] = rects
+    expect(rect_b.y - (rect_a.y + rect_a.height)).toBeCloseTo(4, 9)
+    expect(rect_a1.x - (rect_a2.x + rect_a2.width)).toBeCloseTo(0, 9)
+    // zoomed into A, its children are the top level
+    const [, , zoomed_a2, zoomed_a1] = tile_rects(arcs, 1, size, pad)
+    expect(zoomed_a1.x - (zoomed_a2.x + zoomed_a2.width)).toBeCloseTo(4, 9)
+  })
+
   // d3 applies paddingTop after paddingOuter, so the reserved strip is the larger of the two
   test.each([
     [20, 0, 20],
@@ -101,7 +115,7 @@ describe(`compute_treemap_layout`, () => {
     `padding_top=%i, padding_outer=%i: branch children sit below a %ipx header strip, inset on other edges`,
     (padding_top, padding_outer, strip) => {
       expect(header_strip(padding_top, padding_outer)).toBe(strip)
-      const opts = { padding_inner: 0, padding_top, padding_outer }
+      const opts = { ...no_pad, padding_top, padding_outer }
       const [rect_a, ...kids] = compute_treemap_layout(tree, size, opts).rects.slice(1, 4)
       expect(Math.min(...kids.map((kid) => kid.y)) - rect_a.y).toBeCloseTo(strip, 9)
       for (const kid of kids) {

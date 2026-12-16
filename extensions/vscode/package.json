@@ -1420,6 +1420,7 @@
             "percent",
             "label+value",
             "label+percent",
+            "label+value+percent",
             "label+parent-percent"
           ]
         },
@@ -1514,6 +1515,7 @@
             "percent",
             "label+value",
             "label+percent",
+            "label+value+percent",
             "label+parent-percent"
           ]
         },
@@ -1527,10 +1529,17 @@
           "default": true,
           "description": "Show a clickable pathbar of ancestors when zoomed into a subtree"
         },
+        "matterviz.treemap.top_level_gap": {
+          "type": "number",
+          "default": 4,
+          "description": "Pixel gap between the top-level cells of the current view",
+          "minimum": 0,
+          "maximum": 20
+        },
         "matterviz.treemap.padding_inner": {
           "type": "number",
           "default": 0,
-          "description": "Pixel gap between sibling cells (0 = cells share a single stroke divider; gaps > 0 show the parent's fill)",
+          "description": "Pixel gap between sibling cells below the top level (0 = cells share a single stroke divider; gaps > 0 show the parent's fill)",
           "minimum": 0,
           "maximum": 10
         },

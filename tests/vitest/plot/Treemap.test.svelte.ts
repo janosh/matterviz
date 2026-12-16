@@ -377,6 +377,45 @@ describe(`Treemap`, () => {
     else expect(clip_path).toContain(`treemap-label-clip`)
   })
 
+  test(`title sits above the cells, which make room for it`, async () => {
+    const plain = await mount_sized_treemap()
+    expect(plain.querySelector(`.plot-title`)).toBeNull()
+    const plot = await mount_sized_treemap({ title: `All nodes`, padding: { t: 8 } })
+    expect(query(plot, `.plot-title-text`).getAttribute(`aria-label`)).toBe(`All nodes`)
+    const baseline = Number(query(plot, `.plot-title-text tspan`).getAttribute(`y`))
+    const cells_top = translate_of(query(plot, `g:has(> .cells)`)).y
+    expect(baseline).toBeGreaterThan(8)
+    expect(cells_top).toBeGreaterThan(baseline)
+    // the buttons sit beside the title, not over a cell whose color could hide them
+    const { style } = query(plot, `.header-controls`)
+    expect(style.getPropertyValue(`--chart-chrome-color`)).toBe(``)
+    expect(Number(cell_rect(plot, `B`).getAttribute(`height`))).toBeLessThan(
+      Number(cell_rect(plain, `B`).getAttribute(`height`)),
+    )
+  })
+
+  test.each([``, ` `, {}, { text: `` }])(`blank title %j takes no space`, async (title) => {
+    const plot = await mount_sized_treemap({ title })
+    expect(translate_of(query(plot, `g:has(> .cells)`)).y).toBe(0)
+    const { style } = query(plot, `.header-controls`)
+    expect(style.getPropertyValue(`--chart-chrome-color`)).not.toBe(``)
+  })
+
+  test(`top-left labels grow with their cell between the base and maximum size`, async () => {
+    const plot = await mount_sized_treemap({
+      data: [400, 60, 4].map((value) => ({ label: `${value}`, value })),
+      label_align: `top-left`,
+      label_max_font_size: 24,
+    })
+    const sizes = [...plot.querySelectorAll(`.cell-label`)].map((label) =>
+      Number(label.getAttribute(`font-size`)),
+    )
+    const [large, medium, small] = sizes
+    expect(large).toBe(24)
+    expect(medium).toBe(18) // 0.12 * the side length of a square of its area
+    expect(small).toBe(11)
+  })
+
   test(`rotated labels use an untransformed clipping wrapper`, async () => {
     const plot = await mount_sized_treemap({
       data: [

@@ -159,7 +159,7 @@ const cartesian_plot_drive = (keys: string): DrivenProp[] => [
 const hierarchy_drive = (keys: string): DrivenProp[] => [
   ...with_plot_controls(`value_mode sort level_lighten min_fraction max_children other_label
     max_depth show_labels label_text zoom_on_click show_breadcrumbs legend show_legend
-    value_format padding export_formats export_filename ${keys}`),
+    value_format title padding export_formats export_filename ${keys}`),
   writeback_prop(`zoom_root_id`),
 ]
 // Treemap/Sunburst nodes: `data` as given, or the arity -> chemical system (-> formula) tree
@@ -857,8 +857,8 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     data_keys: `data`,
     drive: [
       hierarchy_nodes_prop,
-      ...hierarchy_drive(`padding_inner padding_top padding_outer label_fit label_align
-        label_min_font_size label_max_font_size parent_label_font_size`),
+      ...hierarchy_drive(`top_level_gap padding_inner padding_top padding_outer label_fit
+        label_align label_min_font_size label_max_font_size parent_label_font_size`),
     ],
   },
   sunburst: {
