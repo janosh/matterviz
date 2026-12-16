@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import gzip
 import io
 import json
 import os
@@ -136,23 +137,28 @@ def test_remote_bundle_syncs_as_url(
     urlopen.assert_called_once_with(f"{bundle_dir}/matterviz.js", timeout=30)
 
 
-def test_local_bundle_syncs_as_text(
+def test_local_bundle_syncs_gzipped(
     tmp_path: Path, urlopen: Mock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A local build syncs as text read once per modification: new widgets load a
+    """A local build syncs gzipped, read once per modification: new widgets load a
     rebuild, existing ones keep theirs, and a dir without the bundle raises.
     """
+
+    def packed_text(widget: MatterVizWidget) -> str:
+        (packed,) = re.findall(r'atob\("([^"]+)"\)', widget._esm)
+        return gzip.decompress(base64.b64decode(packed)).decode()
+
     bundle = tmp_path / "matterviz.js"
     bundle.write_text("/* build 1 */")
     monkeypatch.setenv(ENV_VAR, f"{tmp_path}/")
     old_widget = MatterVizWidget()
     build_1 = fetch_widget_asset("matterviz.js")
-    assert old_widget._esm == build_1 == "/* build 1 */"
+    assert packed_text(old_widget) == build_1 == "/* build 1 */"
     assert fetch_widget_asset("matterviz.js") is build_1  # not read again
 
     bundle.write_text("/* build 2 */")
     os.utime(bundle, ns=(0, bundle.stat().st_mtime_ns + 1))
-    assert MatterVizWidget()._esm == "/* build 2 */"
+    assert packed_text(MatterVizWidget()) == "/* build 2 */"
     # the rebuild replaced the cached text instead of piling up beside it
     assert list(widget_base._asset_texts) == [f"{tmp_path}/matterviz.js"]
 
@@ -163,7 +169,7 @@ def test_local_bundle_syncs_as_text(
         MatterVizWidget()
 
     monkeypatch.delenv(ENV_VAR)
-    assert old_widget.get_state("_esm") == {"_esm": "/* build 1 */"}
+    assert packed_text(old_widget) == "/* build 1 */"
     assert old_widget._resolve_esm() == "/* build 1 */"
     # a local build has no URL a page could reference, so it is inlined
     assert "const esm_url = URL.createObjectURL" in old_widget.to_html()
@@ -228,7 +234,7 @@ def test_fetch_widget_asset_errors(
 @pytest.mark.parametrize("set_after_init", [False, True])
 def test_matterviz_widget_to_dict(set_after_init: bool) -> None:
     """to_dict exports exactly the public synced traits, set at or after init."""
-    values: dict[str, Any] = {"style": "height: 300px", "show_controls": False}
+    values: dict[str, Any] = {"css": "height: 300px", "show_controls": False}
     widget = mv.widgets.XrdWidget(**({} if set_after_init else values))
     for key, value in values.items() if set_after_init else ():
         setattr(widget, key, value)

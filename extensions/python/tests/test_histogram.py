@@ -29,7 +29,8 @@ def python_bins(monkeypatch: pytest.MonkeyPatch) -> None:
     ("bins", "expected_bins"),
     [
         (np.int64(4), 4),  # NumPy ints as bins
-        ("sturges", 4),  # ceil(log2(5)) + 1 = 4 bins
+        # ceil(log2(5)) + 1 = 4 bins, which 0 to 6 fill with 2 whole numbers each
+        ("sturges", [-0.5, 1.5, 3.5, 5.5, 7.5]),
         ("auto", None),  # MatterViz runs NumPy's "auto" rule itself
         (np.array([0, 3, 6]), [0, 3, 6]),  # edges
     ],
@@ -259,6 +260,46 @@ def test_python_histogram_rules_and_log_axis() -> None:
     assert pinned.series[0]["edges"][0] == 1
     with pytest.raises(ValueError, match="needs positive values"):
         histogram([-1.0, 0.0], **log_x)
+
+
+@pytest.mark.parametrize(
+    ("values", "x_range", "expected_width"),
+    [
+        (np.random.default_rng(0).poisson(5, 10_000), None, 1),  # fd: 54 bins
+        (np.random.default_rng(0).poisson(5, 10_000), (1.5, 8.2), 1),  # shows 2 to 8
+        # fd: 15 bins, so ceil(1000 / 15) whole numbers each
+        (np.random.default_rng(0).integers(0, 1000, 3000), None, 67),
+    ],
+)
+def test_integer_rule_bins(
+    values: Any,
+    x_range: tuple[float, float] | None,
+    expected_width: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A rule bins whole numbers between half-integers, equally many per bin, whether
+    the browser or Python bins them (fractional widths drew empty bins and spikes).
+    """
+    lo, hi = (values.min(), values.max()) if x_range is None else (2, 8)
+    edges = np.asarray(histogram(values, bins="fd", x_range=x_range).bins)
+    np.testing.assert_array_equal(np.diff(edges), expected_width)
+    assert edges[0] == lo - 0.5
+    assert edges[-2] < hi < edges[-1]
+
+    histogram_mod = importlib.import_module("matterviz.histogram")
+    monkeypatch.setattr(histogram_mod, "MAX_BROWSER_HISTOGRAM_VALUES", 0)
+    widget = histogram(values, bins="fd", x_range=x_range)
+    (series,) = widget.series
+    assert widget.bins == len(edges) - 1
+    fine = np.asarray(series["edges"])
+    np.testing.assert_array_equal(fine % 1, 0.5)
+    np.testing.assert_array_equal(fine[:: (len(fine) - 1) // widget.bins], edges)
+    if expected_width == 1:  # one bin per whole number
+        assert series["counts"] == np.bincount(values)[lo : hi + 1].tolist()
+    # fractional values and other axis scales keep the rule's count
+    assert histogram(values + 0.5, bins="fd").series[0]["edges"][0] == min(values) + 0.5
+    time_axis = histogram(values, bins="fd", x_axis={"scale_type": "time"})
+    assert time_axis.series[0]["edges"][0] == min(values)
 
 
 @pytest.mark.parametrize("rule", ["fd", "sturges"])

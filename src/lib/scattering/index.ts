@@ -11,7 +11,8 @@ import NEUTRON_SCATTERING_LENGTHS from './neutron-scattering-lengths.json' with 
 // Deuterium is not a member of ELEM_SYMBOLS (which lists chemical elements only), but neutrons
 // see H and D completely differently (-3.739 fm vs +6.671 fm), so both tables carry a `D` key —
 // as does the existing atomic_scattering_params.json. Accept it everywhere a species is named.
-export type ScatteringSpecies = ElementSymbol | `D`
+// Tritium is in the neutron table only.
+export type ScatteringSpecies = ElementSymbol | `D` | `T`
 
 export type RadiationType = `xray` | `neutron` | `electron`
 
@@ -79,7 +80,8 @@ const gaussian_sum = (element: ScatteringSpecies, s_sq: number): number => {
 // so only neutrons, which see the nucleus, tell them apart.
 export function form_factor_z(element: ScatteringSpecies): number {
   // The symbol list, not the element table: that would put 175 KB into every XRD/SAED worker
-  const atomic_number = ELEM_SYMBOLS.indexOf(element === `D` ? `H` : element) + 1
+  const atomic_number =
+    ELEM_SYMBOLS.indexOf(element === `D` || element === `T` ? `H` : element) + 1
   if (!atomic_number) throw new Error(`No atomic number for ${element}.`)
   return atomic_number
 }
@@ -179,7 +181,7 @@ export type PdfWeighting = {
 }
 
 const to_species = (symbol: string): ScatteringSpecies => {
-  if (symbol === `D` || is_elem_symbol(symbol)) return symbol
+  if (symbol === `D` || symbol === `T` || is_elem_symbol(symbol)) return symbol
   throw new Error(`Unknown element symbol ${symbol} in composition.`)
 }
 

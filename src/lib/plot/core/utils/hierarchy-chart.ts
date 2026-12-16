@@ -51,6 +51,7 @@ export function node_label_str(
   }
   const pct = format_value(node.fraction, `.1%`)
   if (label_text === `percent`) return pct
+  if (label_text === `label+value+percent`) return `${name} ${val} (${pct})`
   return `${name} ${pct}` // label+percent
 }
 

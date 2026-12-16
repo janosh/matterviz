@@ -4,7 +4,12 @@
 // The run borrows the payload's buffers (zero-copy), so they must stay unmodified for its life.
 import { element_core } from '#lib/element/core.ts'
 import { element_from_atomic_number } from '#lib/element/helpers.ts'
-import { checked_array, decode_binary_envelope } from '#lib/io/binary-arrays.ts'
+import {
+  checked_array,
+  decode_binary_envelope,
+  finite_values,
+  matrix_at,
+} from '#lib/io/binary-arrays.ts'
 import type { BinaryArray } from '#lib/io/binary-arrays.ts'
 import { AMU_PER_A3_TO_G_PER_CM3 } from '#lib/constants.ts'
 import { display_idx } from '#lib/labels.ts'
@@ -21,26 +26,17 @@ import type { TrajectoryMetadata } from './index.ts'
 import type { TrajectoryProvenance, TrajectoryRun } from './run.ts'
 import { numeric_run } from './runs/memory.ts'
 
-const RESERVED = new Set([`positions`, `numbers`, `lattice`, `steps`, `frame_stress`])
+const RESERVED = new Set([
+  `positions`,
+  `numbers`,
+  `masses`,
+  `lattice`,
+  `steps`,
+  `frame_stress`,
+])
 const LATTICE_PARAMS = [`a`, `b`, `c`, `alpha`, `beta`, `gamma`] as const
 const FIELDS = [`pbc`, `metadata`, `time_step`]
 const TIME_UNITS = Object.keys(TIME_UNIT_TO_THZ)
-
-// Values of an array that must hold only finite numbers (indexed loop: millions of values)
-function finite_values({ values }: BinaryArray, name: string): BinaryArray[`values`] {
-  const { length } = values
-  for (let idx = 0; idx < length; idx++) {
-    if (!Number.isFinite(values[idx]))
-      throw new RangeError(`Binary array '${name}' has non-finite value at flat index ${idx}`)
-  }
-  return values
-}
-
-const matrix_at = (values: ArrayLike<number>, offset: number): Matrix3x3 => [
-  [values[offset], values[offset + 1], values[offset + 2]],
-  [values[offset + 3], values[offset + 4], values[offset + 5]],
-  [values[offset + 6], values[offset + 7], values[offset + 8]],
-]
 
 export function trajectory_from_binary(
   payload: unknown,
@@ -67,6 +63,16 @@ export function trajectory_from_binary(
   const positions = finite_values(positions_array, `positions`)
 
   const { lattice } = arrays
+  const atom_masses =
+    arrays.masses &&
+    Array.from(
+      finite_values(checked_array(arrays.masses, `masses`, [n_atoms], `float`), `masses`),
+    )
+  const bad_mass_idx = atom_masses?.findIndex((mass) => mass <= 0) ?? -1
+  if (bad_mass_idx !== -1)
+    throw new RangeError(
+      `Binary array 'masses' must be > 0, got ${atom_masses?.[bad_mass_idx]} at atom ${display_idx(bad_mass_idx)}`,
+    )
   const raw_numbers = checked_array(arrays.numbers, `numbers`, [n_atoms], `integer`).values
   const numbers = Uint8Array.from(raw_numbers)
   let total_mass = 0
@@ -76,7 +82,8 @@ export function trajectory_from_binary(
       throw new RangeError(
         `Binary array 'numbers' has invalid atomic number ${raw_numbers[idx]} at atom ${display_idx(idx)}`,
       )
-    if (lattice) total_mass += element_core.get(element)?.atomic_mass ?? 0
+    if (lattice)
+      total_mass += atom_masses?.[idx] ?? element_core.get(element)?.atomic_mass ?? 0
   }
 
   // One shared [3, 3] cell or one per frame [n_frames, 3, 3]
@@ -239,6 +246,7 @@ export function trajectory_from_binary(
     // copy: unlike the numeric buffers, the host may reuse this JSON object
     metadata: { ...run_metadata },
     time_step: time_step as TrajectoryRun[`time_step`],
+    ...(atom_masses && { atom_masses }),
     properties,
     vector_max_magnitudes,
   })

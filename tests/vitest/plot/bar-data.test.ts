@@ -2,7 +2,7 @@ import type { BarAutoRangeOpts, NumericBarSeries } from '#lib/plot/bar/data.ts'
 import {
   compute_bar_auto_ranges,
   compute_group_info,
-  compute_stacked_offsets,
+  compute_stacks,
   normalize_categorical,
   on_secondary_value_axis,
 } from '#lib/plot/bar/data.ts'
@@ -305,34 +305,40 @@ describe(`compute_bar_auto_ranges`, () => {
   })
 })
 
-describe(`compute_stacked_offsets`, () => {
-  test.each([`overlay`, `grouped`] as const)(`returns [] for %s mode`, (mode) => {
-    expect(compute_stacked_offsets([bar(), bar()], mode, `vertical`)).toEqual([])
+describe(`compute_stacks`, () => {
+  test.each([`overlay`, `grouped`] as const)(`is empty for %s mode`, (mode) => {
+    const empty = { offsets: [], covered: [] }
+    expect(compute_stacks([bar(), bar()], mode, `vertical`)).toEqual(empty)
   })
 
   // Each row belongs to its original series, including zero rows for hidden bars and lines.
+  // Covered bars have another bar of their stack on their tip.
   const first = bar({ y: [1, 2] })
   const second = bar({ y: [3, 4] })
+  const [yes, no] = [true, false]
   // oxfmt-ignore
   test.each([
-    [`visible bars`, [first, second, bar({ y: [5, 6] })], [[0, 0], [1, 2], [4, 6]]],
-    [`hidden bar`, [first, bar({ y: [10, 10], visible: false }), second], [[0, 0], [0, 0], [1, 2]]],
-    [`line series`, [first, bar({ y: [10, 10], render_mode: `line` }), second], [[0, 0], [0, 0], [1, 2]]],
-    [`separate sign baselines`, [bar({ y: [5, -5] }), bar({ y: [3, -2] }), bar({ y: [-1, -3] })], [[0, 0], [5, -5], [0, -7]]],
-    [`independent axes`, [bar({ y: [1, 1] }), bar({ y: [2, 2], y_axis: `y2` }), bar({ y: [3, 3] })], [[0, 0], [0, 0], [1, 1]]],
-    [`misaligned x grids`, [first, bar({ x: [1, 2], y: [3, 4] })], [[0, 0], [2, 0]]],
-    [`skip non-finite values`, [bar({ x: [0], y: [Infinity] }), bar({ x: [0], y: [2] })], [[0], [0]]],
-  ] as const)(`offsets: %s`, (_name, series, expected) => {
-    expect(compute_stacked_offsets(series, `stacked`, `vertical`)).toEqual(expected)
+    [`visible bars`, [first, second, bar({ y: [5, 6] })], [[0, 0], [1, 2], [4, 6]], [[yes, yes], [yes, yes], [no, no]]],
+    [`hidden bar`, [first, second, bar({ y: [10, 10], visible: false })], [[0, 0], [1, 2], [0, 0]], [[yes, yes], [no, no], [no, no]]],
+    [`line series`, [first, bar({ y: [10, 10], render_mode: `line` }), second], [[0, 0], [0, 0], [1, 2]], [[yes, yes], [no, no], [no, no]]],
+    [`separate sign baselines`, [bar({ y: [5, -5] }), bar({ y: [3, -2] }), bar({ y: [-1, -3] })], [[0, 0], [5, -5], [0, -7]], [[yes, yes], [no, yes], [no, no]]],
+    [`independent axes`, [bar({ y: [1, 1] }), bar({ y: [2, 2], y_axis: `y2` }), bar({ y: [3, 3] })], [[0, 0], [0, 0], [1, 1]], [[yes, yes], [no, no], [no, no]]],
+    [`misaligned x grids`, [first, bar({ x: [1, 2], y: [3, 4] })], [[0, 0], [2, 0]], [[no, yes], [no, no]]],
+    [`zero and non-finite bars`, [first, bar({ y: [0, Infinity] }), second], [[0, 0], [1, 0], [1, 2]], [[yes, yes], [no, no], [no, no]]],
+    [`bars without extent on top`, [first, bar({ y: [0, NaN] })], [[0, 0], [1, 0]], [[no, no], [no, no]]],
+  ] as const)(`%s`, (_name, series, offsets, covered) => {
+    expect(compute_stacks(series, `stacked`, `vertical`)).toEqual({ offsets, covered })
   })
 
   test(`horizontal bars stack per x2/x1 value axis`, () => {
     const series = [bar({ y: [1, 1] }), bar({ y: [2, 2], x_axis: `x2` }), bar({ y: [3, 3] })]
+    const offsets = (orientation: `horizontal` | `vertical`) =>
+      compute_stacks(series, `stacked`, orientation).offsets
     // oxfmt-ignore
-    expect(compute_stacked_offsets(series, `stacked`, `horizontal`)).toEqual([[0, 0], [0, 0], [1, 1]])
+    expect(offsets(`horizontal`)).toEqual([[0, 0], [0, 0], [1, 1]])
     // vertical bars ignore x_axis for stacking (x2 is a second category axis there)
     // oxfmt-ignore
-    expect(compute_stacked_offsets(series, `stacked`, `vertical`)).toEqual([[0, 0], [1, 1], [3, 3]])
+    expect(offsets(`vertical`)).toEqual([[0, 0], [1, 1], [3, 3]])
   })
 })
 

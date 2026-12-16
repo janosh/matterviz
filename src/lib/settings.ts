@@ -213,6 +213,7 @@ const hierarchy_chart_settings = (
       percent: `Percent`,
       'label+value': `Label + value`,
       'label+percent': `Label + percent`,
+      'label+value+percent': `Label + value + percent`,
       'label+parent-percent': `Label + % of parent`,
     },
   },
@@ -866,9 +867,9 @@ export const SETTINGS_CONFIG = define_settings({
     },
     show_controls: { value: true, description: `Show playback controls` },
     step_labels: bounded_setting(5, `Number of frame labels to display`, 0, 20),
-    layout: {
+    pane_layout: {
       value: `auto` as const,
-      description: `Layout arrangement for trajectory viewer`,
+      description: `Whether the trajectory viewer's structure and plot sit side by side (horizontal) or stacked (vertical), auto going by its size`,
       enum: { auto: `Auto`, horizontal: `Horizontal`, vertical: `Vertical` },
     },
 
@@ -1079,9 +1080,15 @@ export const SETTINGS_CONFIG = define_settings({
       `levels`,
       `Clicking any cell zooms into it, plotly-style (the breadcrumb pathbar zooms out)`,
     ),
+    top_level_gap: {
+      value: 4,
+      description: `Pixel gap between the top-level cells of the current view`,
+      minimum: 0,
+      maximum: 20,
+    },
     padding_inner: {
       value: 0,
-      description: `Pixel gap between sibling cells (0 = cells share a single stroke divider; gaps > 0 show the parent's fill)`,
+      description: `Pixel gap between sibling cells below the top level (0 = cells share a single stroke divider; gaps > 0 show the parent's fill)`,
       minimum: 0,
       maximum: 10,
     },

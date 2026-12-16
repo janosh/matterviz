@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
 import traitlets as tl
 
-from matterviz.interop import has_class, is_structure_like, structure_dict
+from matterviz.interop import has_class, is_structure_like
 from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._binary import (
     frame_input,
@@ -32,11 +33,32 @@ def _is_number(value: Any) -> bool:
     )
 
 
+def _frame_inputs(
+    items: Any, *, binary: bool
+) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """Structure dict and properties of every frame (see ``frame_input``), with one
+    warning for all frames whose ASE calculator holds results of other atoms.
+    """
+    frames = [frame_input(item, binary=binary) for item in items]
+    if n_stale := sum(stale for *_, stale in frames):
+        warnings.warn(
+            f"Left out the calculator results (energy, forces, ...) of {n_stale} of "
+            f"{len(frames)} trajectory frames: their ASE calculator holds results of "
+            "other atoms, as it was shared between frames or the atoms changed after "
+            "the calculation. Give each frame a SinglePointCalculator with its own "
+            "results.",
+            stacklevel=2,
+        )
+    return [(structure, properties) for structure, properties, _ in frames]
+
+
 def _complete_frames(trajectory_data: dict[str, Any]) -> dict[str, Any]:
     """``{"frames": [{"structure", "step"?, "metadata"?}]}`` with structure objects
-    as dicts. MatterViz reads the rest (bare species symbols, default site labels,
-    ``step`` defaulting to the frame index, per-atom ``force``/``forces`` metadata as
-    site vectors with ``force_max``/``force_norm``) and reports schema errors itself.
+    as dicts. ``metadata`` gains the frame's other keys and its structure's properties
+    and calculator results, as MatterViz reads no others. It reads the rest (bare
+    species symbols, default site labels, ``step`` defaulting to the frame index,
+    per-atom ``force``/``forces`` metadata as site vectors with
+    ``force_max``/``force_norm``) and reports schema errors itself.
 
     Raises:
         TypeError: If there is no ``frames`` list.
@@ -48,17 +70,25 @@ def _complete_frames(trajectory_data: dict[str, Any]) -> dict[str, Any]:
         )
     if not input_frames:
         raise ValueError("trajectories need at least one frame")
-    frames = []
+    items, own_fields = [], []
     for frame_idx, frame in enumerate(input_frames):
         if is_structure_like(frame):  # bare structures among frame dicts
-            frame = {"structure": frame}  # ruff: ignore[redefined-loop-name]
+            frame = {"structure": frame}  # ruff: ignore[redefined-for-or-with-target]
         if not isinstance(frame, dict) or "structure" not in frame:
             keys = list(frame) if isinstance(frame, dict) else type(frame).__name__
             raise ValueError(
                 f"trajectory frame {frame_idx} must be a structure or a dict with "
                 f"a 'structure' key, got {keys}"
             )
-        frames.append({**frame, "structure": structure_dict(frame["structure"])})
+        own = {key: frame[key] for key in ("step", "metadata") if key in frame}
+        items.append({key: val for key, val in frame.items() if key not in own})
+        own_fields.append(own)
+    frames = []
+    inputs = _frame_inputs(items, binary=False)
+    for (structure, props), own in zip(inputs, own_fields, strict=True):
+        if props:
+            own["metadata"] = props | (own.get("metadata") or {})
+        frames.append({"structure": structure, **own})
     return {**trajectory_data, "frames": frames}
 
 
@@ -70,7 +100,7 @@ def _frames_trajectory(
     """
     if not items:  # MatterViz needs a frame to show
         raise ValueError("trajectories need at least one frame")
-    frames = [frame_input(item) for item in items]
+    frames = _frame_inputs(items, binary=True)
     if envelope := trajectory_to_envelope(frames, metadata):
         return envelope
     json_frames: list[dict[str, Any]] = []

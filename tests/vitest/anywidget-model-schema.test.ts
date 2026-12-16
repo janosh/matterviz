@@ -92,9 +92,9 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     [`treemap`, `max_depth`, { type: [`integer`], minimum: 0 }],
     // declared by the transforming derived prop
     [`structure`, `volumetric_data`, { type: [`object`, `array`] }],
-    // every component takes style on its root, sized by it instead of pixel props
-    [`structure`, `style`, { type: [`string`, `null`] }],
-    [`chem_pot_diagram`, `style`, { type: [`string`, `null`] }],
+    // every component takes css as its root's style, sized by it instead of pixel props
+    [`structure`, `css`, { type: [`string`, `null`] }],
+    [`chem_pot_diagram`, `css`, { type: [`string`, `null`] }],
     [`chem_pot_diagram`, `width`, undefined],
     // a key the component doesn't read is absent, so a wrapper has no trait for it
     [`composition`, `show_controls`, undefined],

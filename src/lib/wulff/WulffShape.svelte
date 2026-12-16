@@ -398,7 +398,9 @@
   .wulff-shape {
     position: relative;
     container-type: size;
-    height: var(--wulff-height, 500px);
+    height: var(--wulff-height, auto);
+    contain-intrinsic-height: 500px;
+    min-height: 0;
     width: var(--wulff-width, 100%);
     border-radius: var(--scene-border-radius);
     background: var(--scene-bg);

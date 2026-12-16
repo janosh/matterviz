@@ -43,6 +43,7 @@ from matterviz.widgets.spacegroup_bar import SpacegroupBarPlotWidget
 from matterviz.widgets.spacegroup_sunburst import SpacegroupSunburstWidget
 from matterviz.widgets.structure import StructureWidget
 from matterviz.widgets.structure_diff import StructureDiffWidget
+from matterviz.widgets.structure_explorer import StructureExplorerWidget
 from matterviz.widgets.sunburst import SunburstWidget
 from matterviz.widgets.ternary_phase_diagram import TernaryPhaseDiagramWidget
 from matterviz.widgets.trajectory import TrajectoryWidget

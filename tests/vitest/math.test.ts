@@ -1799,6 +1799,27 @@ describe(`solve_linear_program`, () => {
     expect(result.objective).toBeCloseTo(-1, 9)
   })
 
+  // The float32 copy's pivot differs from the exact column by 1e-8 only: dividing by that
+  // rounding difference reported `unbounded`. A coefficient that small in a column without
+  // larger ones is real and still bounds x.
+  test(`ignores rounding differences between near-equal columns as pivots`, () => {
+    const exact = [0.6, 0.2, 0.2]
+    // oxfmt-ignore
+    const phases = [[0, 1, 0], [1, 0, 0], [0.125, 0.375, 0.5], exact.map(Math.fround), exact, [0, 0, 1]]
+    const result = math.solve_linear_program(
+      [0, 0, -0.3, -1.3, -1.9, 0],
+      exact.map((_, row_idx) => phases.map((phase) => phase[row_idx])),
+      exact,
+    )
+    expect(result.status).toBe(`optimal`)
+    expect(result.objective).toBeCloseTo(-1.9, 6)
+    expect(result.solution[4]).toBeCloseTo(1, 6)
+
+    const tiny = math.solve_linear_program([-1, 0], [[1e-8, 1]], [1])
+    expect(tiny.status).toBe(`optimal`)
+    expect(tiny.solution[0] / 1e8).toBeCloseTo(1, 12)
+  })
+
   test(`handles degenerate ties without cycling`, () => {
     const n_cols = 40
     const objective = Array.from({ length: n_cols }, (_, idx) => (idx % 7) - 3)

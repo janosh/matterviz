@@ -23,6 +23,9 @@ import { parse_chgcar } from '#lib/isosurface/parse.ts'
 import { parse_cohpcar } from '#lib/spectral/lobster.ts'
 import { JsonTree } from 'svelte-widgets/json-tree'
 import { marching_cubes } from '#lib/marching-cubes.ts'
+import { compute_msd } from '#lib/msd/compute-msd.ts'
+import { compute_all_pair_rdfs } from '#lib/rdf/compute-rdf.ts'
+import { compute_vacf } from '#lib/vacf/compute-vacf.ts'
 import { type Vec2, type Vec3, reciprocal_lattice } from '#lib/math.ts'
 import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
 import { bin_points } from '#lib/plot/scatter/adaptive-density.ts'
@@ -54,6 +57,8 @@ import { pourbaix_systems, water_energy } from '#site/pourbaix.ts'
 import { compute_wulff_shape } from '#lib/wulff/compute.ts'
 import { wulff_examples } from '#site/wulff.ts'
 import { compute_structure_diff } from '#lib/structure-diff/compute.ts'
+import { compute_local_order } from '#lib/structure-id/compute-local-order.ts'
+import { compute_structure_id } from '#lib/structure-id/compute-structure-id.ts'
 import { match_lattices } from '#lib/interface/lattice-match.ts'
 import { symmetry_elements_from_ops } from '#lib/symmetry/symmetry-elements.ts'
 import { analyze_structure_symmetry, transform_cell } from '#lib/symmetry/analyze.ts'
@@ -72,12 +77,17 @@ import {
   IDENTITY_MATRIX3,
   make_crystal,
   make_molecule,
+  make_position_stream,
   init_moyo_for_tests,
   make_rocksalt,
   make_struct,
   read_maybe_gz,
 } from './test-fixtures.ts'
-import { make_fcc, with_random_displacements } from './structure-id/lattices.ts'
+import {
+  make_fcc,
+  make_rock_salt,
+  with_random_displacements,
+} from './structure-id/lattices.ts'
 import { thousand_site_crystal } from './structure/geometry-fixtures.ts'
 import { make_session } from './structure/session-harness.svelte.ts'
 
@@ -105,7 +115,8 @@ const BASELINES = {
   // V8 tiering: processes used to settle at ~5 or 11-16 ms per rep
   'marching cubes 64^3': [0.349, 0.429],
   'neighbor_query 1792 sites': [0.161, 0.099],
-  'XRD 444 sites': [1.81, 0.934],
+  // V8 takes 5 reps to settle (39 to 16 ms): a median of 5 fell on either side of that, 15 don't
+  'XRD 444 sites': [1, 0.69],
   // Wall-clock guards moved here from the default suite (they failed under CPU contention)
   'polyhedra 8000-site detect': [0.927, 0.537],
   'polyhedra 8000-site buffer merge': [0.14, 0.089],
@@ -144,6 +155,15 @@ const BASELINES = {
   'transform_cell 4000 sites with site properties': [0.645, 0.457],
   'symmetrized CIF 216-site rock salt supercell': [2.66, 1.51],
   'Histogram 100k values x 5000 bins mount': [22.9, 15.3],
+  // x64 from a single CI run (2026-12-16) from here on
+  'XDATCAR 400k atom rows open': [4.64, 2.92],
+  'LAMMPS dump 400k atom rows open': [20.5, 13.9],
+  'MSD 2000 frames x 200 atoms': [2.4, 1.66],
+  'VACF 2000 frames x 200 atoms': [1.99, 1.78],
+  'pair RDFs 4096 sites': [2.8, 2.37],
+  'local order 4096 sites': [1.1, 0.626],
+  'structure ID 4096 sites': [0.865, 0.459],
+  'bonds 13824 sites': [0.954, 0.527],
 } as const
 type Case = keyof typeof BASELINES
 const ARCH_COLUMN = { arm64: 0, x64: 1 }[process.arch as string]
@@ -155,9 +175,12 @@ const BAND = 1.75
 // track: CI took 1.9-2.5x its old scaled baseline vs 0.9x locally. Lattice matching allocates
 // ~19k matches and drifts the same way: x64 CI ran 1.0-1.9x its baseline on unchanged code, its
 // worst runs drawing the fastest references; 2.5x still fails the ~30x quadratic duplicate check
+// CHGCAR parsing too: 0.87-1.80x over 36 CI runs (median 1.37x on fast references, 1.13x on
+// slow ones), so 2x still fails a 2x slowdown in a typical run
 const CASE_BANDS: Partial<Record<Case, number>> = {
   'XYZ Blob past the string limit open': 4,
   'lattice match 2000 A^2 unbounded': 2.5,
+  'CHGCAR 80x80x96 parse': 2,
 }
 
 const median = (values: number[]): number =>
@@ -1067,6 +1090,79 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
         run.dispose()
       },
       3,
+    )
+  })
+
+  // A neighbor search, lag sweep or unwrap turned quadratic lands far outside the band
+  describe(`analysis`, () => {
+    const make_inputs = () => {
+      const [n_frames, n_atoms, rng] = [2000, 200, make_rng(3)]
+      const frames = Array.from({ length: n_frames }, () =>
+        Array.from({ length: n_atoms }, () => [10 * rng(), 10 * rng(), 10 * rng()]),
+      )
+      const elements = Array.from({ length: n_atoms }, (_, idx) => (idx % 2 ? `Cl` : `Na`))
+      // the same frames as files, in fractional coordinates
+      const rows = frames.map((frame) =>
+        frame.map((xyz) => xyz.map((val) => (val / 10).toFixed(6)).join(` `)),
+      )
+      const xdatcar = rows.flatMap((lines, idx) => [
+        `Direct configuration= ${idx + 1}`,
+        ...lines,
+      ])
+      const dump = rows.flatMap((lines, idx) => [
+        `ITEM: TIMESTEP\n${idx}\nITEM: NUMBER OF ATOMS\n${n_atoms}`,
+        `ITEM: BOX BOUNDS pp pp pp\n0 10\n0 10\n0 10\nITEM: ATOMS id type xs ys zs`,
+        ...lines.map((line, atom_idx) => `${atom_idx + 1} 1 ${line}`),
+      ])
+      const rock_salt = (reps: number) =>
+        with_random_displacements(make_rock_salt([reps, reps, reps]), 0.1, 3)
+      return {
+        stream: make_position_stream(frames, elements),
+        xdatcar: `NaCl\n1\n10 0 0\n0 10 0\n0 0 10\nNa\n${n_atoms}\n${xdatcar.join(`\n`)}`,
+        dump: dump.join(`\n`),
+        crystal: rock_salt(8),
+        large_crystal: rock_salt(12),
+      }
+    }
+    let inputs: ReturnType<typeof make_inputs>
+    beforeAll(() => {
+      inputs = make_inputs()
+    })
+    // a new buffer per rep, since unwrapped positions are cached by buffer
+    const stream = () => ({ ...inputs.stream, positions: inputs.stream.positions.slice() })
+    const count_frames = async (text: string, filename: string) => {
+      const atom_type_mapping = { 1: `Na` } as const
+      // decode every frame, as the viewer does for files under 25 MB
+      const options = { filename, atom_type_mapping, index_above_bytes: Infinity }
+      const run = await open_trajectory(text, options)
+      run.dispose()
+      return run.frame_count
+    }
+
+    // each run returns a value that must equal the last column
+    test.each<[Case, () => number | Promise<number>, number]>([
+      [`XDATCAR 400k atom rows open`, () => count_frames(inputs.xdatcar, `XDATCAR`), 2000],
+      [`LAMMPS dump 400k atom rows open`, () => count_frames(inputs.dump, `md.dump`), 2000],
+      // Total, Na and Cl
+      [`MSD 2000 frames x 200 atoms`, () => compute_msd(stream()).curves.length, 3],
+      [`VACF 2000 frames x 200 atoms`, () => compute_vacf(stream()).curves.length, 3],
+      // Na-Na, Na-Cl and Cl-Cl
+      [`pair RDFs 4096 sites`, () => compute_all_pair_rdfs(inputs.crystal).length, 3],
+      [`local order 4096 sites`, () => compute_local_order(inputs.crystal).solid_fraction, 1],
+      // rock salt is none of the CNA phases
+      [
+        `structure ID 4096 sites`,
+        () => compute_structure_id(inputs.crystal).populations.other,
+        4096,
+      ],
+      // a 24^3 grid, without bonds across the cell boundary
+      [
+        `bonds 13824 sites`,
+        () => electroneg_ratio(inputs.large_crystal).length,
+        3 * 24 ** 2 * 23,
+      ],
+    ])(`%s`, (name, run, expected) =>
+      measure(name, async () => expect(await run()).toBe(expected)),
     )
   })
 })

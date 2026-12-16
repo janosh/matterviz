@@ -820,6 +820,36 @@ describe(`grid/lattice conventions`, () => {
     expect(radii.reduce((sum, radius) => sum + radius, 0) / radii.length).toBeCloseTo(0.3, 2)
   })
 
+  // A 2D material's n x n x 1 k-mesh gives a tube through the cell. Only factors that happened to
+  // upsample the single kz point drew it, so auto showed nothing from n = 33 on.
+  test.each([
+    [12, 0],
+    [24, 1],
+    [48, 0],
+  ])(`single-point kz axis, n = %i at factor %i: closed tube`, (grid_n, factor) => {
+    const k_grid: Vec3 = [grid_n, grid_n, 1]
+    const circle = (idx_x: number, idx_y: number) =>
+      Math.hypot(min_image(idx_x / grid_n), min_image(idx_y / grid_n))
+    const surface = extract_fermi_surface(
+      {
+        ...make_band_data(2, sphere, { periodic: true }),
+        energies: [[make_band_grid(k_grid, circle)]],
+        k_grid,
+      },
+      { mu: 0.3, interpolation_factor: factor },
+    )
+    const circumference = 2 * Math.PI * 0.3 // times the cell height of 1 for the area
+    expect(Math.abs(total_area(surface) / circumference - 1)).toBeLessThan(0.01)
+    const { isolines } = compute_fermi_slice(surface)
+    expect(isolines).toHaveLength(1)
+    const { points_2d } = isolines[0]
+    const length = points_2d.slice(1).reduce((sum, [pos_x, pos_y], idx) => {
+      const [prev_x, prev_y] = points_2d[idx]
+      return sum + Math.hypot(pos_x - prev_x, pos_y - prev_y)
+    }, 0)
+    expect(Math.abs(length / circumference - 1)).toBeLessThan(0.01)
+  })
+
   // longest axis drives auto: slabs and anisotropic meshes must not be over-refined
   test.each<[Vec3, number]>([
     [[17, 17, 17], 48 / 17],

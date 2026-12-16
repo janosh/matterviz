@@ -20,6 +20,8 @@ export type GizmoAxisStyle = {
 type GizmoAnchor = `top-left` | `top-right` | `bottom-left` | `bottom-right` | `fill`
 
 export type GizmoOptions = {
+  // Label the axes of z-up data drawn at scene (x, z, -y). Fixed at mount.
+  z_up?: boolean
   // Hide without unmounting (remounting the surrounding OrbitControls resets the camera
   // rotation). Defaults to showing only while the enclosing viewer is hovered or focused.
   visible?: boolean

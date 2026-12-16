@@ -247,7 +247,7 @@
   const fixture_files: file_io.FileInfo[] = Object.entries(FIXTURE_META).map(
     ([name, { label, path }]) => ({
       name,
-      url: ``,
+      url: `fixture:${name}`, // not fetchable: claim_chip_drop loads it
       label,
       category: path ? `band path` : `Γ point`,
     }),
@@ -355,11 +355,11 @@
     },
   })
 
-  // Bundled fixtures have no URL, so a dropped chip names only the fixture: load it directly.
+  // Bundled fixtures have no fetchable URL, so a dropped chip loads its fixture directly.
   // Runs in the capture phase, where preventDefault claims the drop from drop_zone.
   const claim_chip_drop = (event: DragEvent): void => {
-    const chip_name = file_io.dropped_file_url(event)
-    const chip = fixture_files.find((file) => file.name === chip_name)
+    const url = file_io.dropped_file_url(event)
+    const chip = fixture_files.find((file) => file.url === url)
     if (!chip) return
     event.preventDefault()
     void select_fixture(chip)

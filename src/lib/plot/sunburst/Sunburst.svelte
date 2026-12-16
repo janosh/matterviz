@@ -69,6 +69,7 @@
     color_bar_side = `right`,
     tween,
     value_format = `,`,
+    title,
     padding = DEFAULT_PADDING,
     legend = {},
     show_legend,
@@ -86,7 +87,7 @@
     // show_controls, controls_toggle_props, header_controls and children
     // reach ChartShell through rest
     ...rest
-  }: Omit<HTMLAttributes<HTMLDivElement>, `children`> &
+  }: Omit<HTMLAttributes<HTMLDivElement>, `children` | `title`> &
     BasePlotProps &
     // data/value semantics, coloring, legend, export and node handlers shared with Treemap
     HierarchyChartProps<Metadata> & {
@@ -131,6 +132,7 @@
     }),
     label_text: () => (show_labels ? label_text : null),
     value_format: () => value_format,
+    title: () => title,
     padding: () => padding,
     color_values: () => color_values,
     color_scale: () => color_scale,

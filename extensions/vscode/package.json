@@ -23,12 +23,12 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.3.2",
-    "@types/node": "^26.6.11",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@types/node": "^26.6.12",
     "@types/vscode": "~1.105.0",
-    "svelte": "^5.59.2",
+    "svelte": "^5.61.1",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.4",
     "vitest": "5.1.2"
   },
   "contributes": {
@@ -1006,10 +1006,10 @@
           "minimum": 0,
           "maximum": 20
         },
-        "matterviz.trajectory.layout": {
+        "matterviz.trajectory.pane_layout": {
           "type": "string",
           "default": "auto",
-          "description": "Layout arrangement for trajectory viewer",
+          "description": "Whether the trajectory viewer's structure and plot sit side by side (horizontal) or stacked (vertical), auto going by its size",
           "enum": [
             "auto",
             "horizontal",
@@ -1420,6 +1420,7 @@
             "percent",
             "label+value",
             "label+percent",
+            "label+value+percent",
             "label+parent-percent"
           ]
         },
@@ -1514,6 +1515,7 @@
             "percent",
             "label+value",
             "label+percent",
+            "label+value+percent",
             "label+parent-percent"
           ]
         },
@@ -1527,10 +1529,17 @@
           "default": true,
           "description": "Show a clickable pathbar of ancestors when zoomed into a subtree"
         },
+        "matterviz.treemap.top_level_gap": {
+          "type": "number",
+          "default": 4,
+          "description": "Pixel gap between the top-level cells of the current view",
+          "minimum": 0,
+          "maximum": 20
+        },
         "matterviz.treemap.padding_inner": {
           "type": "number",
           "default": 0,
-          "description": "Pixel gap between sibling cells (0 = cells share a single stroke divider; gaps > 0 show the parent's fill)",
+          "description": "Pixel gap between sibling cells below the top level (0 = cells share a single stroke divider; gaps > 0 show the parent's fill)",
           "minimum": 0,
           "maximum": 10
         },

@@ -8,6 +8,7 @@ import {
 } from '#lib/spectral/frequency-units.ts'
 import type { PymatgenCompleteDos } from '#lib/spectral/helpers.ts'
 import {
+  acoustic_band_indices,
   ACOUSTIC_FREQ_THRESHOLD,
   are_qpoints_equivalent,
   band_crossings,
@@ -17,7 +18,6 @@ import {
   branch_path_label,
   branch_segment_keys,
   build_point_metadata,
-  classify_acoustic,
   compute_frequency_range,
   density_divisor,
   extract_k_path_points,
@@ -859,20 +859,33 @@ describe(`normalize_band_structure`, () => {
     labels_dict: { GAMMA: [0, 0, 0], M: [0.5, 0, 0], K: [1 / 3, 1 / 3, 0], A: [0, 0, 0.5] },
   }
   const hex_legs = [0.5, Math.sqrt(3) / 6, 1 / Math.sqrt(3), 0.2]
+  // the real cell with b_i · a_j = factor (1 or 2π) for those reciprocal vectors
+  // oxfmt-ignore
+  const hex_structure = (factor: number) => ({
+    structure: {
+      lattice: { matrix: [[factor, -factor / Math.sqrt(3), 0], [0, (2 * factor) / Math.sqrt(3), 0], [0, 0, 2.5 * factor]] },
+    },
+  })
   const hex_distance = [0, 1, 2, 3, 4].map((n_legs) =>
     hex_legs.slice(0, n_legs).reduce((acc, leg) => acc + leg, 0),
   )
 
   // pymatgen's lattice_rec already includes 2π; phonopy's recip_lattice does not and is scaled
   // so the kept reciprocal lattice (and the distances measured in it) share one convention
+  // oxfmt-ignore
   it.each([
-    [`lattice_rec`, 1],
-    [`recip_lattice`, 2 * Math.PI],
-  ])(`measures k-path distance in Cartesian reciprocal space from %s.matrix`, (key, scale) => {
+    [`lattice_rec`, 1, {}],
+    [`recip_lattice`, 2 * Math.PI, {}],
+    // real cells whose reciprocal is hex_matrix without and with 2π: pymatgen's lattice_rec
+    // lacks it when its get_ph_bs_symm_line read a phonopy file
+    [`lattice_rec`, 2 * Math.PI, hex_structure(1)],
+    [`lattice_rec`, 1, hex_structure(2 * Math.PI)],
+  ])(`measures k-path distance in Cartesian reciprocal space from %s.matrix (× %f)`, (key, scale, extra) => {
     const result = normalize_band_structure({
       '@class': `PhononBandStructureSymmLine`,
       ...hex_path,
       [key]: { matrix: hex_matrix },
+      ...extra,
     })
     expect(result?.distance).toHaveLength(9)
     // corners sit at even indices
@@ -1502,20 +1515,21 @@ describe(`acoustic classification`, () => {
     },
   )
 
+  // oxfmt-ignore
   it.each([
-    [[0, 5, 10], 0, [0], true],
-    [[-0.3, 5, 10], 0, [0], true],
-    [[ACOUSTIC_FREQ_THRESHOLD, 5, 10], 0, [0], false],
-    [[5, 5, 10], 0, [], null], // no Gamma point: undecidable
-    [[5, 10, 0.1], 0, [0, 2], true], // acoustic if any Gamma point is near zero
-    [[0, 5, 10], 99, [0], false], // missing band
-  ])(
-    `classify_acoustic(%j, band %i, Gamma %j) → %s`,
-    (band, band_idx, gamma_indices, expected) => {
-      const band_structure = make_bs([null, null, null], { bands: [band] })
-      expect(classify_acoustic(band_structure, band_idx, gamma_indices)).toBe(expected)
-    },
-  )
+    [[[0, 5, 10]], [0], [0]],
+    [[[-0.3, 5, 10]], [0], [0]],
+    [[[ACOUSTIC_FREQ_THRESHOLD, 5, 10]], [0], []],
+    [[[5, 5, 10]], [], null], // no Gamma point: undecidable
+    [[[5, 10, 0.1], [5, 5, 5]], [0, 2], [0]], // acoustic if any Gamma point is near zero
+    [[[0.4], [0], [-0.1], [0.2]], [0], [1, 2, 3]], // band 0 is a soft optical one
+  ])(`acoustic_band_indices(%j, Gamma %j) → %j`, (bands, gamma_indices, expected) => {
+    const acoustic = acoustic_band_indices(
+      make_bs([null, null, null], { bands }),
+      gamma_indices,
+    )
+    expect(acoustic && [...acoustic]).toEqual(expected)
+  })
 })
 
 describe(`build_point_metadata`, () => {

@@ -36,6 +36,7 @@
     inner_radius = $bindable(DEFAULTS.sunburst.inner_radius),
     pad_angle = $bindable(DEFAULTS.sunburst.pad_angle),
     label_rotation = $bindable(DEFAULTS.sunburst.label_rotation),
+    top_level_gap = $bindable(DEFAULTS.treemap.top_level_gap),
     padding_inner = $bindable(DEFAULTS.treemap.padding_inner),
     padding_top = $bindable(DEFAULTS.treemap.padding_top),
     padding_outer = $bindable(DEFAULTS.treemap.padding_outer),
@@ -60,6 +61,7 @@
     pad_angle?: number
     label_rotation?: SunburstLabelRotation
     // treemap-only (ignored for sunburst)
+    top_level_gap?: number
     padding_inner?: number
     padding_top?: number
     padding_outer?: number
@@ -79,7 +81,7 @@
     show_breadcrumbs,
     ...(chart === `sunburst`
       ? { shape, inner_radius, pad_angle, label_rotation }
-      : { padding_inner, padding_top, padding_outer }),
+      : { top_level_gap, padding_inner, padding_top, padding_outer }),
   })
 
   function reset_to_defaults() {
@@ -95,7 +97,7 @@
     } = DEFAULTS[chart])
     if (chart === `sunburst`) {
       ;({ shape, inner_radius, pad_angle, label_rotation } = DEFAULTS.sunburst)
-    } else ({ padding_inner, padding_top, padding_outer } = DEFAULTS.treemap)
+    } else ({ top_level_gap, padding_inner, padding_top, padding_outer } = DEFAULTS.treemap)
   }
 
   const hierarchy_settings = track_settings(
@@ -163,6 +165,14 @@
         >Pad angle (°)</NumberRangeInput
       >
     {:else if chart === `treemap`}
+      <NumberRangeInput
+        min={0}
+        max={20}
+        step={0.5}
+        bind:value={top_level_gap}
+        title={SETTINGS_CONFIG.treemap.top_level_gap.description}
+        >Top-level gap (px)</NumberRangeInput
+      >
       <NumberRangeInput min={0} max={10} step={0.5} bind:value={padding_inner}
         >Cell gap (px)</NumberRangeInput
       >

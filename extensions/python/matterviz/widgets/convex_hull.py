@@ -5,7 +5,10 @@ from __future__ import annotations
 import traitlets as tl
 
 from matterviz.widgets import _schema_traits as schema
-from matterviz.widgets._normalize import normalize_convex_hull_entries
+from matterviz.widgets._normalize import (
+    normalize_convex_hull_entries,
+    normalize_plot_json,
+)
 from matterviz.widgets._traits import normalized_trait
 
 
@@ -33,4 +36,9 @@ class ConvexHullWidget(schema.ConvexHullWidget):
         ``mv.convex_hull(entries=PhaseDiagram(pmg_entries))``.
     """
 
-    entries = normalized_trait(normalize_convex_hull_entries, tl.List())
+    entries = normalized_trait(
+        lambda value: normalize_plot_json(
+            normalize_convex_hull_entries(value), "ConvexHull.entries"
+        ),
+        tl.List(),
+    )

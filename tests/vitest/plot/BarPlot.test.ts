@@ -590,6 +590,29 @@ describe(`BarPlot`, () => {
     },
   )
 
+  test.each([`vertical`, `horizontal`] as const)(
+    `%s stacks round only their outermost bar`,
+    async (orientation) => {
+      const plot = await mount_sized_bar_plot({
+        // the middle series tops the stack at x=2, where the last one has no extent
+        series: [
+          { x: [1, 2], y: [5, 5] },
+          { x: [1, 2], y: [5, 5] },
+          { x: [1, 2], y: [5, 0] },
+        ],
+        mode: `stacked`,
+        orientation,
+        bar: { border_radius: 4 },
+      })
+      const rounded = [...plot.querySelectorAll(`.bar-series`)].map((group) =>
+        [...group.querySelectorAll(`path[role="button"]`)].map((path) =>
+          (path.getAttribute(`d`) ?? ``).includes(`A`),
+        ),
+      )
+      expect(rounded).toEqual([[false, false], [false, true], [true]])
+    },
+  )
+
   // all-non-finite x2 categories are covered for every chart in cartesian-frame.test.svelte.ts
   test.each([
     [`vertical`, `unpaired coordinates`, { x: [1, NaN], y: [NaN, 2] }],

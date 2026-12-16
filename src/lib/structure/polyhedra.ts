@@ -309,12 +309,24 @@ export function convex_hull_3d(points: readonly Vec3[]): ConvexHullResult {
       if (dist > eye_dist) [eye, eye_dist] = [point_idx, dist]
     }
 
-    // Find all faces visible from the eye point and collect orphaned points
+    // Find the faces visible from the eye point and collect orphaned points. Spreading from the
+    // active face keeps the region in one piece: rounded coordinates leave nearly coplanar
+    // facets whose far triangles clear eps on their own and would open a second horizon.
     const orphans: number[] = []
     edge_set.clear()
-    for (const face of faces) {
-      if (face.deleted || dist_to_face(face, unique[eye]) <= eps) continue
-      face.deleted = true
+    active.deleted = true
+    const visible = [active]
+    for (const face of visible) {
+      const corners = new Set([face.vert_a, face.vert_b, face.vert_c])
+      for (const other of faces) {
+        if (other.deleted || dist_to_face(other, unique[eye]) <= eps) continue
+        const shared = [other.vert_a, other.vert_b, other.vert_c].filter((vert) =>
+          corners.has(vert),
+        )
+        if (shared.length < 2) continue
+        other.deleted = true
+        visible.push(other)
+      }
       for (const point_idx of face.outside) if (point_idx !== eye) orphans.push(point_idx)
       for (const [from, target] of [
         [face.vert_a, face.vert_b],

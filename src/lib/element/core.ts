@@ -44,6 +44,8 @@ const sorted_masses = Float64Array.from(by_mass, (idx) => core_data[idx].atomic_
 // Equidistant weights go to the lower atomic number.
 export const element_for_mass = (mass: number): ElementSymbol | null => {
   if (!Number.isFinite(mass)) return null
+  // deuterium and tritium (helium-3, as heavy as tritium, reads as H too)
+  if (Math.abs(mass - 2.014) < 0.05 || Math.abs(mass - 3.016) < 0.05) return `H`
   let [lower, upper] = [0, sorted_masses.length]
   while (lower < upper) {
     const middle = (lower + upper) >> 1

@@ -201,9 +201,7 @@ describe(`vite_plugin_moyo_wasm_source`, () => {
   const glue_id = `/node_modules/@spglib/moyo-wasm/moyo_wasm.js`
   const glue_literal = `new URL('moyo_wasm_bg.wasm', import.meta.url)`
   const glue_code = `const wasm_url = ${glue_literal};\nexport default wasm_url`
-  const { transform } = vite_plugin_moyo_wasm_source(`test-moyo`, `WASM_SOURCE`) as {
-    transform: (code: string, identifier: string) => unknown
-  }
+  const { transform } = vite_plugin_moyo_wasm_source(`test-moyo`, `WASM_SOURCE`)
 
   test(`replaces the glue literal with the source expression`, () => {
     expect(transform(glue_code, glue_id)).toEqual({

@@ -60,13 +60,14 @@ function largest_remainder_counts(fractions: number[], total: number, rand: () =
 const same_species = (left: Species[], right: Species[]): boolean =>
   left.length === right.length &&
   left.every(
-    ({ element, occu, oxidation_state }, idx) =>
+    ({ element, isotope, occu, oxidation_state }, idx) =>
       element === right[idx].element &&
+      isotope === right[idx].isotope &&
       Object.is(occu, right[idx].occu) &&
       Object.is(oxidation_state, right[idx].oxidation_state),
   )
 
-// Merge by element and oxidation state, keeping each source's share of the species.
+// Merge by element, isotope and oxidation state, keeping each source's share of the species.
 function site_composition(sites: Site[], source_indices: number[]) {
   const by_key = new Map<string, SpeciesSlot>()
   for (const source_idx of source_indices) {
@@ -78,11 +79,12 @@ function site_composition(sites: Site[], source_indices: number[]) {
         throw new Error(
           `Site ${source_idx} has invalid occupancy ${occu} for ${spec.element}, expected a finite number >= 0`,
         )
-      const key = `${spec.element}${spec.oxidation_state ?? ``}`
+      const key = `${spec.isotope ?? spec.element}${spec.oxidation_state ?? ``}`
       let slot = by_key.get(key)
       if (!slot) {
-        const { element, oxidation_state } = spec
+        const { element, isotope, oxidation_state } = spec
         const ordered: Species = { element, occu: 1 }
+        if (isotope) ordered.isotope = isotope
         if (oxidation_state !== undefined) ordered.oxidation_state = oxidation_state
         slot = { species: ordered, occu: 0 }
         by_key.set(key, slot)
@@ -299,9 +301,11 @@ export function order_disordered_structure(
     const copy_idx = Math.floor(super_idx / n_sites)
     const group = group_of[site_idx]
     const pick = group?.picks[copy_idx]
-    if (group === undefined) new_sites.push(super_site)
+    // Copies of one site now differ, so nothing may pool them by the cell site they came from
+    const { provenance: _tiled_from, ...site } = super_site
+    if (group === undefined) new_sites.push(site)
     else if (pick?.source_idx === site_idx)
-      new_sites.push({ ...super_site, species: [{ ...pick.species }] })
+      new_sites.push({ ...site, species: [{ ...pick.species }] })
     else if (supercell.properties?.bonds) removed.add(super_idx)
   }
   const bonds = supercell.properties?.bonds

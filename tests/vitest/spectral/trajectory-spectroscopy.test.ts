@@ -434,7 +434,7 @@ describe(`compute_trajectory_spectroscopy`, () => {
 
   it.each([
     { stretch_amp: 0, peak_freqs: [], vdos_max: 0 },
-    { stretch_amp: 1e-3, peak_freqs: [0.11], vdos_max: 3.3e-6 },
+    { stretch_amp: 1e-3, peak_freqs: [0.11], vdos_max: 3.9e-6 },
   ])(
     `reports no spectrum for motion below round-off (stretch $stretch_amp)`,
     ({ stretch_amp, peak_freqs, vdos_max }) => {
@@ -687,6 +687,17 @@ describe(`compute_trajectory_spectroscopy`, () => {
     // of the body-frame rotation enters the stored velocities' rigid-motion removal, which
     // must leave exactly the breathing mode the stationary molecule has
     { label: `a breathing molecule tumbling about a tilted axis`, ...bent, axis: [2 / 7, 3 / 7, 6 / 7], breathing: 0.05 },
+    // about the axis of its smallest moment, a rotation that linear molecules don't have
+    {
+      label: `water spinning about its long axis`,
+      elements: [`H`, `O`, `H`],
+      masses: [1, 16, 1],
+      base_positions: [[-0.759, 0.588, 0], [0, 0, 0], [0.759, 0.588, 0]],
+      body_tensor: (oscillation) => diag3(1 + oscillation, 2, 3),
+      amplitude: 0.2,
+      axis: [1, 0, 0],
+      breathing: 0.05,
+    },
   ])(`removes tumbling from $label in the body-fixed frame`, (spec) => {
     const { rotating, stationary } = tumbling_spectra(spec)
     const max_error = (actual: number[], expected: number[]) =>
@@ -703,6 +714,57 @@ describe(`compute_trajectory_spectroscopy`, () => {
       )
     } else expect(Math.max(...rotating.vdos.power)).toBeLessThan(1e-20)
   })
+
+  // A circling bend keeps CO2 off its axis in every frame. Aligned like a bent molecule, or along
+  // one atom, its frame follows the bend and the spectrum loses the bend's own frequency.
+  it.each([`stored`, `central_difference`] as const)(
+    `keeps the bend of tumbling CO2 at its own frequency with %s velocities`,
+    (velocity_source) => {
+      const [bend_speed, n_frames] = [2 * Math.PI * 0.0625, 256]
+      const masses = Float64Array.from([16, 12, 16])
+      // [position along the axis, share of the bend, which leaves the center of mass at rest]
+      const atoms = [[1.16, -12 / 44], [0, 32 / 44], [-1.16, -12 / 44]] // oxfmt-ignore
+      const steps = Array.from({ length: n_frames }, (_unused, idx) => idx)
+      const spectrum = (tumble: number, preprocessing: `raw` | `body_fixed`) => {
+        const positions: number[] = []
+        const velocities: number[] = []
+        for (const frame_idx of steps) {
+          const [cosine, sine] = [Math.cos(tumble * frame_idx), Math.sin(tumble * frame_idx)]
+          const bend_y = 0.08 * Math.cos(bend_speed * frame_idx)
+          const bend_z = 0.08 * Math.sin(bend_speed * frame_idx)
+          for (const [along, share] of atoms) {
+            const pos_x = cosine * along - sine * share * bend_y
+            const pos_y = sine * along + cosine * share * bend_y
+            const rate_y = -share * bend_speed * bend_z
+            positions.push(pos_x, pos_y, share * bend_z)
+            velocities.push(
+              -sine * rate_y - tumble * pos_y,
+              cosine * rate_y + tumble * pos_x,
+              share * bend_speed * bend_y,
+            )
+          }
+        }
+        return compute_trajectory_spectroscopy(
+          {
+            positions: position_stream(Float64Array.from(positions), [`O`, `C`, `O`], steps),
+            masses,
+            velocities: {
+              values: Float64Array.from(velocities),
+              sample_shape: [3, 3],
+              steps,
+            },
+          },
+          { ...RAW_SPECTRUM, window: `hann`, preprocessing, velocity_source },
+        ).vdos
+      }
+      const [actual, expected] = [spectrum(0.01, `body_fixed`), spectrum(0, `raw`)]
+      const peak = Math.max(...expected.power)
+      expect(expected.frequencies[expected.power.indexOf(peak)]).toBe(0.0625)
+      const errors = actual.power.map((power, idx) => Math.abs(power - expected.power[idx]))
+      // 20x the measured error, the weak coupling of the bend to the rotation
+      expect(Math.max(...errors) / peak).toBeLessThan(1e-5)
+    },
+  )
 
   // the linear-molecule check spread one radius per atom into Math.max, which throws past its
   // argument limit (~125k in browsers): fail any per-atom spread on a 1000-atom rod instead

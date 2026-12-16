@@ -119,7 +119,7 @@ const trim_pad = 4 // CSS px of margin kept around the painted content of transp
 
 // Mount a widget, its controls hidden, into a fresh #widget-root and wait up to max_wait ms for it
 // to paint capturable content. The root takes the transparent theme if asked for, the widget's
-// style (which may override the theme), then width and height, 800x600 where neither sets one
+// css (which may override the theme), then width and height, 800x600 where neither sets one
 // (a self-sized figure keeps its own height: a large tile grid is taller than 600 px).
 // Resolves to an error message, or null on success (returned, not thrown, so Playwright needn't
 // translate them)
@@ -137,12 +137,12 @@ export async function capture(
   unmount()
   uncaught = []
   const element = Object.assign(document.createElement(`div`), { id: `widget-root` })
-  // The root is only the box the widget fills: its size (given, else the widget style's, else
-  // 800x600) and the transparent theme. The rest of the style is the widget's alone, as in a
+  // The root is only the box the widget fills: its size (given, else the widget css's, else
+  // 800x600) and the transparent theme. The rest of the css is the widget's alone, as in a
   // notebook: on both, a padding or border applied twice and a relative width compounded
-  const user_style = typeof traits.style === `string` ? traits.style : ``
+  const user_css = typeof traits.css === `string` ? traits.css : ``
   const styled = document.createElement(`div`)
-  styled.style.cssText = user_style
+  styled.style.cssText = user_css
   element.style.cssText = transparent ? transparent_theme : ``
   element.style.width = width ? `${width}px` : styled.style.width || `800px`
   element.style.height = height ? `${height}px` : styled.style.height || `600px`
@@ -157,8 +157,8 @@ export async function capture(
   try {
     // the widget fills the root, borders and padding included: without a size, charts
     // shrink to their 300 px minimum
-    const style = `${user_style}; width: 100%; height: 100%; box-sizing: border-box; margin: 0`
-    dispose_widget = await mount(element, { ...traits, style, show_controls: false })
+    const css = `${user_css}; width: 100%; height: 100%; box-sizing: border-box; margin: 0`
+    dispose_widget = await mount(element, { ...traits, css, show_controls: false })
     // an unknown widget_type has no spec: mount threw naming it
     const { html_figure } = WIDGETS[String(traits.widget_type)]
     // HTML-built figures (tile grids) may draw neither canvas nor SVG: their laid-out figure counts

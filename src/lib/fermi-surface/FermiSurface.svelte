@@ -609,7 +609,9 @@
   .fermi-surface {
     position: relative;
     container-type: size;
-    height: var(--fermi-height, 500px);
+    height: var(--fermi-height, auto);
+    contain-intrinsic-height: 500px;
+    min-height: 0;
     width: var(--fermi-width, 100%);
     max-width: var(--fermi-max-width, 100%);
     min-width: var(--fermi-min-width, 300px);

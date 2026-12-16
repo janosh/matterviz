@@ -894,7 +894,6 @@
     <ColorBar
       title="Value"
       tick_labels={5}
-      tick_format=".3~f"
       color_scale={ramp.color_scale}
       orientation={color_bar_side === `right` ? `vertical` : `horizontal`}
       wrapper_style={color_bar_side === `bottom` ? `--cbar-width: 180px;` : undefined}

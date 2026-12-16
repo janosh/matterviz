@@ -1,5 +1,5 @@
-"""Tests for matterviz.hierarchy: chemical system and chemical environment sunbursts
-and treemaps.
+"""Tests for matterviz.hierarchy: chemical system, chemical environment and Python
+package sunbursts and treemaps.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from tests.conftest import cubic_structure, rocksalt
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from matterviz.typing import FormulaGroupBy
 
@@ -155,6 +156,32 @@ def test_chem_env_hierarchy(kind: Kind) -> None:
     ]
 
 
+@pytest.mark.parametrize("kind", KINDS)
+def test_pkg_hierarchy(kind: Kind, tmp_path: Path) -> None:
+    """Modules nest like their files, sized by lines that aren't blank or comments."""
+    sources = {
+        "__init__.py": "raise RuntimeError\n",  # read, not imported
+        ".venv/lib.py": "x = 1\n",
+        "empty.py": "\n  # comment\n",
+        "io/cif.py": "# -*- coding: latin-1 -*-\nname = 'Å'\n",
+        "io/table.json": "{}\n",
+        "data/table.json": "{}\n",
+        "plot.py": "x = 1  # inline\n\n\t# comment\ny = [\n    2,\n]\n",
+    }
+    for name, source in sources.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(source, encoding="latin-1")
+    # a trailing slash doesn't change the root's label
+    widget = mv.pkg_hierarchy(f"{tmp_path}/", kind=kind, label_text="label+value")
+    assert (widget.widget_type, widget.label_text) == (kind, "label+value")
+    modules = [
+        dict(label="__init__", value=1),
+        dict(label="io", children=[dict(label="cif", value=1)]),
+        dict(label="plot", value=4),
+    ]
+    assert widget.data == dict(label=tmp_path.name, children=modules)
+
+
 @pytest.mark.parametrize(
     ("plot", "data", "kwargs", "err_cls", "match"),
     [
@@ -170,11 +197,13 @@ def test_chem_env_hierarchy(kind: Kind) -> None:
         (mv.chem_env_hierarchy, ["octahedral"], {}, ValueError, "No coordination num"),
         (mv.chem_env_hierarchy, [[6]], {}, TypeError, "Expected site environments"),
         (mv.chem_env_hierarchy, [[("6", "O:6")]], {}, TypeError, "Expected site envi"),
+        (mv.pkg_hierarchy, "no/such/dir", {}, ValueError, "No Python code in 'no/"),
         *[
             (plot, data, {"kind": "pie"}, ValueError, "Invalid kind='pie'")
             for plot, data in (
                 (mv.chem_sys_hierarchy, ["Fe"]),
                 (mv.chem_env_hierarchy, ["O:6"]),
+                (mv.pkg_hierarchy, mv.__path__[0]),
             )
         ],
     ],

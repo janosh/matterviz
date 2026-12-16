@@ -7,7 +7,7 @@ import { display_idx } from '#lib/labels.ts'
 import { array_extent, type Matrix3x3, type Vec2, type Vec3 } from '#lib/math.ts'
 import { broaden_peaks, MAX_BROADENING_GRID_POINTS } from '#lib/lineshape.ts'
 import { convert_frequencies } from './frequency-units.ts'
-import { ACOUSTIC_FREQ_THRESHOLD, is_gamma_point } from './helpers.ts'
+import { ACOUSTIC_FREQ_THRESHOLD, acoustic_indices, is_gamma_point } from './helpers.ts'
 import type {
   BornChargeData,
   Complex,
@@ -19,9 +19,6 @@ import type {
   VibrationalMode,
   VibrationalSpectrum,
 } from './types.ts'
-
-// Number of acoustic branches at Gamma.
-const N_ACOUSTIC = 3
 
 export type SpectrumCurve = { x: number[]; y: number[] }
 
@@ -101,21 +98,19 @@ export interface IrRamanOptions {
 
 // Classify which mode indices are acoustic. Only meaningful at Gamma, where the three
 // lowest-|frequency| branches go to zero; away from Gamma this returns an empty set.
-export function acoustic_mode_indices(
+export const acoustic_mode_indices = (
   modes: PhononMode[],
   q_position: Vec3,
-  threshold = ACOUSTIC_FREQ_THRESHOLD,
-): Set<number> {
-  if (!is_gamma_point(q_position)) return new Set()
-  return new Set(
-    modes
-      .map((mode, mode_idx) => ({ mode_idx, abs_freq: Math.abs(mode.frequency) }))
-      .toSorted((left, right) => left.abs_freq - right.abs_freq)
-      .slice(0, N_ACOUSTIC)
-      .filter((entry) => entry.abs_freq < threshold)
-      .map((entry) => entry.mode_idx),
+  threshold?: number,
+): Set<number> =>
+  new Set(
+    is_gamma_point(q_position)
+      ? acoustic_indices(
+          modes.map(({ frequency }) => frequency),
+          threshold,
+        )
+      : [],
   )
-}
 
 // Compute IR (and, when polarizability data is supplied, Raman) activities for the modes
 // at one q-point.

@@ -595,6 +595,24 @@ describe(`milestone feature props`, () => {
     expect(red_of(cells[0])).toBe(red) // the cell holding 5
   })
 
+  // A fixed 3-decimal format read 0 at every tick
+  test(`color bar ticks tell small values apart`, () => {
+    mount(HeatmapMatrix, {
+      target: document.body,
+      props: {
+        x_items,
+        y_items: make_items([`X`]),
+        values: [[1e-5, 2e-5, 5e-5]],
+      },
+    })
+    flushSync()
+    const ticks = [...document.querySelectorAll(`.color-bar .tick-label`)].map(
+      (node) => node.textContent,
+    )
+    expect(ticks.length).toBeGreaterThan(2)
+    expect(new Set(ticks).size).toBe(ticks.length)
+  })
+
   // HeatmapMatrix binds color_scale/color_bar into its controls pane, so both must be
   // $bindable - a plain prop drops the select/checkbox writes (and fails to compile). The
   // Normalize select writes color_scale.type, keeping its scheme.

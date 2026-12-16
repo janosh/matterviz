@@ -123,8 +123,13 @@
 <style>
   .chempot-diagram {
     width: var(--chempot-width, 100%);
-    height: var(--chempot-height, 600px);
+    height: var(--chempot-height, auto);
+    contain: size;
+    contain-intrinsic-height: 600px;
+    min-height: 0;
     /* its one diagram fills it */
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     > :global(*) {
       --chempot-width: 100%;
       --chempot-height: 100%;
@@ -132,7 +137,8 @@
   }
   /* as tall as its panes; in a box the caller sized, they scroll */
   .chempot-diagram.projections {
-    height: var(--chempot-height, auto);
+    display: block;
+    contain: none;
     overflow: auto;
   }
   .projection {

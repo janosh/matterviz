@@ -11,7 +11,7 @@ import type { PartialAtom } from './partial-atoms.ts'
 import { compute_slice_geometry, merge_species_by_element } from './partial-occupancy.ts'
 import type { RenderSite } from './partial-occupancy.ts'
 import { numeric_sites, snapshot_topologies } from './site.ts'
-import { site_ellipsoid } from './thermal-ellipsoids.ts'
+import { site_adp, site_ellipsoid } from './thermal-ellipsoids.ts'
 
 // One record per wedge; an ordered atom is a single full-turn wedge
 export type RenderAtom = PartialAtom & { species: Site[`species`] }
@@ -104,8 +104,18 @@ export class AtomGroupBuilder {
     const { values: prop_values, colors: prop_colors } = property_colors ?? {}
     const filter_prop_vals = hidden_prop_vals.size > 0
     const filter_elements = hidden_elements.size > 0
+    // reuse only moves spheres (numeric columns carry no ADPs)
+    const may_draw_ellipsoids =
+      ellipsoid_probability !== null &&
+      structure &&
+      !numeric_sites.has(structure) &&
+      structure.sites.some(site_adp)
     const reusable =
-      !filter_prop_vals && !filter_elements && !hidden_centers?.size && !cutaway_sites
+      !filter_prop_vals &&
+      !filter_elements &&
+      !hidden_centers?.size &&
+      !cutaway_sites &&
+      !may_draw_ellipsoids
     const previous = this.#previous
     if (reusable && previous?.appearance === appearance && structure) {
       const columns = numeric_sites.get(structure)

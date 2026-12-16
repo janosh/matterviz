@@ -82,7 +82,7 @@ export const ELEM_PROPERTY_LABELS: Partial<
   atomic_mass: [`Atomic Mass`, `u`],
   atomic_radius: [`Atomic Radius`, `Å`],
   boiling_point: [`Boiling Point`, `K`],
-  column: [`Group`, null],
+  column: [`Table Column`, null],
   common_oxidation_states: [`Common Oxidation States`, null],
   covalent_radius: [`Covalent Radius`, `Å`],
   density: [`Density`, `g/cm³`],

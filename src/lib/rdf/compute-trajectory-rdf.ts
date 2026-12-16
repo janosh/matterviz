@@ -13,7 +13,7 @@ import type { FrameRange, TrajectoryRun } from '#lib/trajectory/index.ts'
 import { sweep_frames } from '#lib/trajectory/analysis.ts'
 import { compute_rdfs_async, RDF_WORKER_COUNT } from './async-compute.svelte.ts'
 import { coordination_number, site_composition } from './compute-pdf.ts'
-import { type FrameRdfOptions, first_shell } from './compute-rdf.ts'
+import { type FrameRdfOptions, first_shell, shell_volume } from './compute-rdf.ts'
 
 // Default sample: neighbour lists at the 10 A cutoff cost ~30-60 ms per 2000-atom frame, so
 // 100 frames stay a wait a user will sit through; a liquid's g(r) converges well within that.
@@ -29,11 +29,11 @@ export interface TrajectoryRdfOptions extends FrameRdfOptions, FrameRange {
 
 export interface RdfShell {
   // Position and height of the first maximum of g(r), or null when the curve never rises
-  // above 1 within the cutoff
+  // above 1 within the cutoff and falls again, both beyond its counting noise
   first_peak_r: number | null
   first_peak_height: number | null
   // First minimum after that peak: where the first coordination shell ends. Null when the
-  // curve is still falling at the cutoff.
+  // curve hasn't risen again by the cutoff.
   first_min_r: number | null
   // Neighbours of the second element around one atom of the first, out to first_min_r:
   // 4π ∫ <ρ_b g_ab(r)> r² dr, averaging density and RDF together for a changing cell
@@ -80,13 +80,16 @@ const EMPTY_SHELL: RdfShell = {
   coordination: null,
 }
 
-// Shell extrema are located on a 3-bin running mean so a thin-sample wiggle is not taken for
-// a shell boundary; the coordination integral uses the raw curve.
+// Shell extrema are located on a 3-bin running mean, past the counting noise of the sampled
+// pairs, so a thin-sample wiggle is not taken for a shell boundary; the coordination integral
+// uses the raw curve. `pair_density` is the number of distinct pairs an uncorrelated sample has
+// per Å³ of shell, summed over frames (Infinity: a curve without noise).
 export function rdf_shell(
   radius: number[],
   g_r: number[],
   rho_b: number,
   coordination_g_r = g_r,
+  pair_density = Infinity,
 ): RdfShell {
   const n_bins = g_r.length
   if (n_bins < 3 || radius.length !== n_bins) return EMPTY_SHELL
@@ -94,7 +97,13 @@ export function rdf_shell(
     (_unused, idx) =>
       (g_r[Math.max(idx - 1, 0)] + g_r[idx] + g_r[Math.min(idx + 1, n_bins - 1)]) / 3,
   )
-  const found = first_shell(smooth)
+  const bin_size = radius[1] - radius[0]
+  // Poisson error of the pairs counted in the 3 bins, at least that of a single pair
+  const error = (bin: number) => {
+    const uncorrelated = 3 * pair_density * shell_volume(radius[bin], bin_size)
+    return Math.sqrt(Math.max(smooth[bin], 1 / uncorrelated) / uncorrelated)
+  }
+  const found = first_shell(smooth, 1, error)
   if (!found) return EMPTY_SHELL
   const { peak, min } = found
   // the raw bin of the peak within the smoothed maximum's neighbourhood
@@ -110,7 +119,6 @@ export function rdf_shell(
   if (!min) return shell
   const first_min = min[0]
   // far edge of the first-minimum bin: coordination_number's window is half-open [0, r_max)
-  const bin_size = radius[1] - radius[0]
   const coordination = coordination_number({ r: radius, g_r: coordination_g_r }, rho_b, {
     r_max: radius[first_min] + bin_size / 2,
   })
@@ -228,13 +236,17 @@ export async function collect_trajectory_rdf(
   }
   // Occupancy-weighted atom counts, as the per-frame normalisation weighted them
   const { counts } = reference
+  const mean_volume = frames.reduce((total, { volume }) => total + volume, 0) / n_frames
   const curves = accumulators.map(
     ({ pair: [el_a, el_b], sum, density_sum }): TrajectoryRdfCurve => {
       const g_r = Array.from(sum, (value) => value / n_frames)
       const [n_a, n_b] = [counts[el_a] ?? 0, counts[el_b] ?? 0]
       // Integrate N_b<g/V> directly, with the mean RDF's shell boundary.
       const coordination_g_r = Array.from(density_sum, (value) => value / n_frames)
-      const shell = rdf_shell(radius, g_r, n_b, coordination_g_r)
+      // g(r) counts a like pair from both of its atoms
+      const n_pairs = (n_a * n_b) / (el_a === el_b ? 2 : 1)
+      const pair_density = (n_frames * n_pairs) / mean_volume
+      const shell = rdf_shell(radius, g_r, n_b, coordination_g_r, pair_density)
       return {
         element_pair: [el_a, el_b],
         label: `${el_a}-${el_b}`,
@@ -258,6 +270,6 @@ export async function collect_trajectory_rdf(
     cutoff,
     n_bins,
     n_atoms: reference.species.length,
-    mean_volume: frames.reduce((total, { volume }) => total + volume, 0) / n_frames,
+    mean_volume,
   }
 }

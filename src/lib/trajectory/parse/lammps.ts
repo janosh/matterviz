@@ -1,3 +1,4 @@
+import { BOHR_TO_ANGSTROM } from '#lib/constants.ts'
 import { display_idx } from '#lib/labels.ts'
 import { first_duplicate } from '#lib/utils.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
@@ -39,6 +40,16 @@ const NON_SCALAR_COLS: ReadonlySet<string> = new Set([
   ...POS_COL_VARIANTS.flatMap(({ keys }) => keys),
   `element`,
 ])
+
+// Å per length unit of the styles `dump_modify units yes` names in ITEM: UNITS; `real` and
+// `metal` already use Å, and `lj` has no unit
+const ANGSTROM_PER_UNIT: Record<string, number | undefined> = {
+  electron: BOHR_TO_ANGSTROM,
+  nano: 10,
+  micro: 1e4,
+  cgs: 1e8,
+  si: 1e10,
+}
 
 const LAMMPS_COLUMN_ALIASES: Record<string, string> = { q: `charge` }
 
@@ -241,6 +252,10 @@ function create_lammps_reader(
       `LAMMPS dump names no element for some atom types; read them as atomic numbers (${guesses.join(`, `)}). Pass atom_type_mapping (e.g. { 1: 'Si', 2: 'O' }) to name them.`,
     )
   }
+  // LAMMPS writes ITEM: UNITS once, before the first frame
+  const unit_style =
+    lines.line(0)?.trim() === `ITEM: UNITS` ? lines.line(1)?.trim() : undefined
+  const length_scale = ANGSTROM_PER_UNIT[unit_style ?? ``] ?? 1
   let identity_uses_ids: boolean | undefined
   const scanner = new LineScanner()
   let idx = 0
@@ -332,7 +347,10 @@ function create_lammps_reader(
         `Invalid LAMMPS ${box_kind.replace(`_`, ` `)} BOX BOUNDS at timestep ${timestep} (lines ${box_line}-${box_line + 2}): ${box_lines.join(` | `)}`,
       )
     }
-    const { lattice_matrix, origin: box_origin } = parsed_box
+    const lattice_matrix = parsed_box.lattice_matrix.map((row) =>
+      math.scale(row, length_scale),
+    ) as math.Matrix3x3
+    const box_origin = math.scale(parsed_box.origin, length_scale)
 
     require_section(`ITEM: ATOMS`, timestep)
     const cols = read_line().replace(`ITEM: ATOMS`, ``).trim().toLowerCase().split(/\s+/)
@@ -520,9 +538,9 @@ function create_lammps_reader(
       const position: math.Vec3 = columns ? scratch : [0, 0, 0]
       if (frac_to_cart) frac_to_cart(coords, position)
       else {
-        position[0] = coords[0] - box_origin[0]
-        position[1] = coords[1] - box_origin[1]
-        position[2] = coords[2] - box_origin[2]
+        position[0] = coords[0] * length_scale - box_origin[0]
+        position[1] = coords[1] * length_scale - box_origin[1]
+        position[2] = coords[2] * length_scale - box_origin[2]
       }
       if (use_images) {
         const [vec_a, vec_b, vec_c] = lattice_matrix

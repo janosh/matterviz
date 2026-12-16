@@ -1,16 +1,18 @@
 import type { ElementSymbol } from '#lib/element/index.ts'
 import { sorted_numbers, type Vec3 } from '#lib/math.ts'
 import type { Crystal } from '#lib/structure/index.ts'
+import { electroneg_ratio } from '#lib/structure/bonding.ts'
 import {
   has_disordered_sites,
   order_disordered_structure,
 } from '#lib/structure/order-disorder.ts'
+import { compute_polyhedra } from '#lib/structure/polyhedra.ts'
 import { make_supercell } from '#lib/structure/supercell.ts'
 import StructureControls from '#lib/structure/StructureControls.svelte'
 import { tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { mount_in_test, query, set_input } from '../setup.ts'
-import { make_crystal } from '../test-fixtures.ts'
+import { make_crystal, make_srtio3 } from '../test-fixtures.ts'
 
 type SpeciesInput = [ElementSymbol, number, number?] // element, occu, oxidation state
 
@@ -79,6 +81,22 @@ describe(`order_disordered_structure`, () => {
       }
     },
   )
+
+  test(`H and D stay two species`, () => {
+    const disordered = crystal([
+      [
+        [
+          [`H`, 0.25],
+          [`H`, 0.75],
+        ],
+        origin,
+      ],
+    ])
+    disordered.sites[0].species[1].isotope = `D`
+    const { structure } = order_disordered_structure(disordered, `2x2x1`, 0)
+    const isotopes = structure.sites.map(({ species }) => species[0].isotope ?? `H`)
+    expect(isotopes.toSorted()).toEqual([`D`, `D`, `D`, `H`])
+  })
 
   // 5 equal species on 4 fcc sites x 8 images: 6.4 each, so 2 of the 5 get a 7th atom. Ties
   // must go to random species: a fixed order skewed every seed to the same first-listed ones.
@@ -222,6 +240,18 @@ describe(`order_disordered_structure`, () => {
         .join(` `),
     )
     expect(new Set(draws).size).toBe(3)
+  })
+
+  // Copies of one Ti keep 4 to 6 of their O. Pooled by the cell site they came from, only
+  // those with the most O drew a polyhedron.
+  test(`every Ti of an ordered O-deficient perovskite gets a polyhedron`, () => {
+    const perovskite = make_srtio3(`body`)
+    for (const { species } of perovskite.sites)
+      if (species[0].element === `O`) species[0].occu = 0.9167
+    const { structure, report } = order_disordered_structure(perovskite, `2x2x2`, 1)
+    expect(report.n_vacancies).toBe(2)
+    const bonds = electroneg_ratio(structure, { pbc: structure.lattice.pbc })
+    expect(compute_polyhedra(structure, bonds)).toHaveLength(8)
   })
 
   test(`ordered structures pass through as their plain supercell`, () => {

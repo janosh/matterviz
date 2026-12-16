@@ -40,7 +40,7 @@ def coordination_bar_plot(
             ``element_colors`` (``{element: CSS color}``), ``annotate_bars`` (label
             by_element bars with their element symbol), ``mode`` (``"grouped"``
             default, ``"stacked"`` or ``"overlay"``), ``orientation``, ``x_axis``,
-            ``y_axis``, ``legend``, ``style``.
+            ``y_axis``, ``legend``, ``css``.
 
     Returns:
         CoordinationBarPlotWidget: The coordination histogram.

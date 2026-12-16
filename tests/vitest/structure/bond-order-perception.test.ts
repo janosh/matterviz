@@ -90,6 +90,12 @@ describe(`perceive_bond_orders on small molecules`, () => {
         [6.28, 0, 0], [4.36, 1.11, 0], [4.36, -1.11, 0]],
       edges: [[0, 1], [0, 2], [0, 3], [4, 5], [4, 6], [4, 7]], charge: -4,
       expected: [2, 1, 1, 2, 1, 1], perceived: true },
+    ...([`S`, `Se`, `Te`] as const).map((center) => ({
+      name: `${center}O4^2-: two double, two single`,
+      elements: [center, `O`, `O`, `O`, `O`] satisfies ElementSymbol[],
+      coords: [[0, 0, 0], [1, 1, 1], [-1, -1, 1], [-1, 1, -1], [1, -1, -1]] satisfies Vec3[],
+      edges: [[0, 1], [0, 2], [0, 3], [0, 4]] satisfies Vec2[], charge: -2,
+      expected: [1, 1, 2, 2] satisfies PerceivedBond[`bond_order`][], perceived: true })),
     // transition metal: graceful fallback to single bonds
     { name: `ferrocene-ish (contains Fe)`, elements: [`Fe`, `C`, `C`, `C`, `C`, `C`],
       coords: [[0, 0, 0], [1, 0, 1], [0.3, 0.95, 1], [-0.8, 0.6, 1], [-0.8, -0.6, 1], [0.3, -0.95, 1]],
@@ -189,13 +195,23 @@ describe(`aromaticity`, () => {
     [0, 1, 1, 0, 1, 1, 0, 0],
   )
 
+  // thiophene and its S,S-dioxide: ring 0-4 with S0. Sulfone S has no lone pair left to share
+  const thiophene = with_hydrogens([`S`, ...carbons(4)], ring(0, 5), [0, 1, 1, 1, 1])
+  const thiophene_dioxide = with_hydrogens(
+    [`S`, ...carbons(4), `O`, `O`],
+    [...ring(0, 5), [0, 5], [0, 6]],
+    [0, 1, 1, 1, 1],
+  )
+
   // Kekulé orders of shared fused-ring bonds must saturate every atom, whatever the atom order
   test.each([
     { name: `naphthalene`, molecule: naphthalene, n_aromatic: 11 },
     { name: `indane`, molecule: indane, n_aromatic: 6 },
     { name: `fluorene`, molecule: fluorene, n_aromatic: 12 },
     { name: `p-benzoquinone`, molecule: benzoquinone, n_aromatic: 0 },
-  ])(`$name is perceived alike for every atom and bond order`, ({ molecule, n_aromatic }) => {
+    { name: `thiophene`, molecule: thiophene, n_aromatic: 5 },
+    { name: `thiophene 1,1-dioxide`, molecule: thiophene_dioxide, n_aromatic: 0, sulfur: 6 },
+  ])(`$name is perceived alike in any order`, ({ molecule, n_aromatic, sulfur = 2 }) => {
     const rng = make_rng(7)
     const n_atoms = molecule.elements.length
     for (let shuffle_idx = 0; shuffle_idx < 40; shuffle_idx++) {
@@ -215,7 +231,7 @@ describe(`aromaticity`, () => {
         valence[site_idx_1] += Number(kekule_order ?? bond_order)
         valence[site_idx_2] += Number(kekule_order ?? bond_order)
       }
-      const valences: Partial<Record<ElementSymbol, number>> = { C: 4, O: 2, H: 1 }
+      const valences: Partial<Record<ElementSymbol, number>> = { C: 4, O: 2, H: 1, S: sulfur }
       expect(valence).toEqual(elements.map((element) => valences[element]))
     }
   })
@@ -287,9 +303,18 @@ describe(`aromaticity`, () => {
   test.each([
     { n_atoms: 4, radius: 1.45, name: `cyclobutadiene`, aromatic: false },
     { n_atoms: 6, radius: 1.39, name: `benzene`, aromatic: true },
+    // atoms alternately above and below the mean plane: as far as benzene bends at 300 K, and
+    // cyclohexane's chair
+    { n_atoms: 6, radius: 1.39, name: `thermally bent benzene`, aromatic: true, pucker: 0.1 },
+    { n_atoms: 6, radius: 1.39, name: `chair`, aromatic: false, pucker: 0.25 },
     { n_atoms: 8, radius: 1.8, name: `cyclooctatetraene`, aromatic: false },
-  ])(`$name ring bonds are aromatic: $aromatic`, ({ n_atoms, radius, aromatic }) => {
-    const input = make_input(carbons(n_atoms), circle(n_atoms, radius), ring(0, n_atoms))
+  ])(`$name aromatic: $aromatic`, ({ n_atoms, radius, aromatic, pucker = 0 }) => {
+    const coords = circle(n_atoms, radius).map(([coord_x, coord_y], idx): Vec3 => [
+      coord_x,
+      coord_y,
+      idx % 2 ? -pucker : pucker,
+    ])
+    const input = make_input(carbons(n_atoms), coords, ring(0, n_atoms))
     const result = perceive_bond_orders(input.sites, input.bonds, { total_charge: 0 })
     expect(result.every((bond) => (bond.bond_order === `aromatic`) === aromatic)).toBe(true)
     expect(result.every((bond) => (bond.aromatic_ring !== undefined) === aromatic)).toBe(true)

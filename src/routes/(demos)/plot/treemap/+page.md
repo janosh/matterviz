@@ -81,9 +81,13 @@ Any node can carry a `pattern` to hatch or texture its cell on top of its color,
 </section>
 </div>
 
+## Title, gaps and label text
+
+`title` draws a line of text above the cells (or pass a config with `subtitle`, `align` and `font`). `top_level_gap` (4 px by default) separates the top-level cells of the current view, `padding_inner` the cells below them. `label_text="label+value+percent"` shows each node's value and share of the total.
+
 ## Multiline labels and fitting
 
-`label_formatter` returns one or more independently styled lines while preserving the default cell hover, focus, click, zoom, and tooltip behavior. Parent header labels default to 14 px (`parent_label_font_size`) while leaf labels use `--treemap-font-size` (11 px by default). `label_fit="shrink"` is the default and scales the label block's base font size between `label_min_font_size` and `label_max_font_size`. Use `"hide"` to omit labels that do not fit at full size, or `"clip"` to keep the maximum size and clip overflow (per-line `font_scale` multiplies on top of the fitted base size, so scaled lines can render outside those bounds). Parent headers use `parent_label_font_size` as their ceiling. Shrink and clip modes use an unrotated clipping wrapper, so even rotated labels stay inside their cells.
+`label_formatter` returns one or more independently styled lines while preserving the default cell hover, focus, click, zoom, and tooltip behavior. Parent header labels default to 14 px (`parent_label_font_size`) while leaf labels use `--treemap-font-size` (11 px by default). `label_fit="shrink"` is the default and scales the label block's base font size between `label_min_font_size` and `label_max_font_size`. Use `"hide"` to omit labels that do not fit at full size, or `"clip"` to keep the maximum size and clip overflow (per-line `font_scale` multiplies on top of the fitted base size, so scaled lines can render outside those bounds). With `label_align="top-left"`, labels instead grow with their cell from the base size up to `label_max_font_size`. Parent headers use `parent_label_font_size` as their ceiling. Shrink and clip modes use an unrotated clipping wrapper, so even rotated labels stay inside their cells.
 
 ```svelte example
 <script lang="ts">

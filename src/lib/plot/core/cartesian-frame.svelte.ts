@@ -295,7 +295,13 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
   const y2_sync = $derived(normalize_y2_sync(opts.axes().y2.sync))
   // Untracked: callers write ranges.current.y2 right after, so a tracked read would loop
   const synced_y2 = (): Vec2 =>
-    untrack(() => sync_y2_range(ranges.current.y, ranges.initial.y2, y2_sync))
+    untrack(() => {
+      const { y, y2 } = opts.axes()
+      return sync_y2_range(ranges.current.y, ranges.initial.y2, y2_sync, {
+        y: y.scale_type,
+        y2: y2.scale_type,
+      })
+    })
   // In-place recompute for writers that replace `current` wholesale (range effect, reset)
   const apply_y2_sync = () => {
     if (y2_sync.mode !== `none`) ranges.current.y2 = synced_y2()

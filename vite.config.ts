@@ -233,6 +233,9 @@ export default defineConfig({
       // Timer/animation callbacks return opaque handles that Promise ignores. The rule (still on
       // in vite-plus 1.0) mistakes those conventional executors for meaningful Promise returns.
       'no-promise-executor-return': `off`,
+      // Since vite-plus 1.10 it also flags `return void_call()` as an early exit of a void
+      // function. Strict TypeScript rejects a path that misses a value the return type needs
+      'typescript/consistent-return': `off`,
       // Parsers, UTF-16 fixtures and stable hashes deliberately operate on code units;
       // replacing these APIs with code points can change encodings and hash values.
       'eslint-plugin-unicorn/prefer-code-point': `off`,

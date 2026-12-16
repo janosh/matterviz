@@ -1,6 +1,9 @@
+import { element_from_atomic_number } from '#lib/element/helpers.ts'
 import type { Vec3 } from '#lib/math.ts'
+import type { Pbc } from '#lib/structure/index.ts'
 import type { CellType, SymmetryDataset } from '#lib/symmetry/index.ts'
 import {
+  count_symmetry_op_kinds,
   spacegroup_settings,
   spacegroup_wyckoff_positions,
   transform_cell,
@@ -50,12 +53,17 @@ const make_mock_sym_data = (
   angle_tolerance: { type: `Default` },
 })
 
-// The cell conversion only reads pbc/charge/id/properties (and the site count charge scales
-// by) from the original structure.
 // Distinct lattice parameter (a=4) detects whether a transformation happened.
-const original = make_crystal(4, [])
-const to_structure = (std_cell: MoyoCell, structure = original) =>
-  transform_cell(structure, `conventional`, make_mock_sym_data(std_cell, std_cell))
+const original = make_crystal(4, [[`Na`, [0, 0, 0]]])
+// The input holds the same sites at the same fractional positions (the mock's P is identity)
+const to_structure = (std_cell: MoyoCell, options: { pbc?: Pbc } = {}) => {
+  const sites = std_cell.positions.map((abc, idx): [string, Vec3] => [
+    element_from_atomic_number(std_cell.numbers[idx]) ?? `X`,
+    abc,
+  ])
+  const sym_data = make_mock_sym_data(std_cell, std_cell)
+  return transform_cell(make_crystal(4, sites, options), `conventional`, sym_data)
+}
 
 describe(`moyo cell → structure`, () => {
   test(`converts cubic cell and keeps the original's pbc`, () => {
@@ -67,9 +75,7 @@ describe(`moyo cell → structure`, () => {
       ],
       [14, 8], // Si, O
     )
-    const original_2d = make_crystal(4, [], { pbc: [true, true, false] })
-
-    const result = to_structure(moyo_cell, original_2d)
+    const result = to_structure(moyo_cell, { pbc: [true, true, false] })
 
     expect(result.lattice.matrix).toEqual(cubic_matrix(5))
     const [length, angle] = [expect.closeTo(5, 5), expect.closeTo(90, 5)]
@@ -134,7 +140,10 @@ describe(`transform_cell`, () => {
     [11, 11],
   )
   const prim_cell = make_moyo_cell([3, 0, 0, 0, 3, 0, 0, 0, 3], [[0, 0, 0]], [11])
-  const sym_data = make_mock_sym_data(std_cell, prim_cell)
+  const sym_data: SymmetryDataset = {
+    ...make_mock_sym_data(std_cell, prim_cell),
+    std_linear: [2, 0, 0, 0, 2, 0, 0, 0, 2], // both conventional sites come from the one input site
+  }
 
   test.each<[string, CellType, SymmetryDataset | null]>([
     [`original cell_type`, `original`, sym_data],
@@ -183,6 +192,17 @@ describe(`transform_cell`, () => {
     expect(transform_cell(structure, `primitive`, sym_data).charge).toBe(2)
     expect(transform_cell(structure, `conventional`, sym_data).charge).toBe(4)
   })
+})
+
+// moyo's translations carry the input's noise, on either side of a lattice vector
+test.each<[Vec3, keyof ReturnType<typeof count_symmetry_op_kinds>]>([
+  [[2e-6, 0, 0], `rotations`],
+  [[0, 0.9999998, -1e-7], `rotations`],
+  [[0, 0, 0.01], `roto_translations`], // lattice translation of a 100x supercell
+])(`an inversion with translation %j counts under %s`, (translation, kind) => {
+  const rotation = [-1, 0, 0, 0, -1, 0, 0, 0, -1] as const
+  const counts = { translations: 0, rotations: 0, roto_translations: 0, [kind]: 1 }
+  expect(count_symmetry_op_kinds([{ rotation: [...rotation], translation }])).toEqual(counts)
 })
 
 describe(`wasm database wrappers without initialized module`, () => {

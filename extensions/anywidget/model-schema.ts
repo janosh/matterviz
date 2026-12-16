@@ -148,6 +148,7 @@ const integer_keys = new Map(
     active_image_idx: 0,
     current_step_idx: 0,
     hovered_site_idx: 0,
+    selected_idx: 0,
     selected_series_idx: 0,
     iterations: 0,
     max_children: 0,

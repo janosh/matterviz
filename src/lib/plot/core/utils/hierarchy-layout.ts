@@ -29,6 +29,7 @@ export type SunburstLabelText =
   | `percent`
   | `label+value`
   | `label+percent`
+  | `label+value+percent`
   | `label+parent-percent`
 // Chart geometry: polar rings (sunburst) or stacked horizontal rows (icicle)
 export type SunburstShape = `sunburst` | `icicle`

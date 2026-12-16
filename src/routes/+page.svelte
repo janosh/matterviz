@@ -149,15 +149,22 @@
 
 <h2 id="notebooks"><a href="/guides/notebooks">Jupyter and marimo</a></h2>
 
-<div class="notebooks">
-  <p>
-    MatterViz's viewers and plots are also notebook widgets via <code>matterviz</code>. Pass
-    them pymatgen, ASE or phonopy objects and pandas DataFrames, then rotate, scrub and hover
-    right in Jupyter, marimo or VS Code notebooks (<a href="/guides/notebooks">guide</a>).
-  </p>
+<p>
+  MatterViz's viewers and plots are also notebook widgets via <code>matterviz</code>. Pass them
+  pymatgen, ASE or phonopy objects and pandas DataFrames, then rotate, scrub and hover right in
+  Jupyter, marimo or VS Code notebooks (<a href="/guides/notebooks">guide</a>).
+</p>
+
+<!-- one portrait screenshot of two stacked cells, shown as its top and bottom half -->
+<div class="notebooks bleed-1400">
   <img
     src="/screenshots/marimo-widgets.webp"
-    alt="marimo notebook rendering a pymatgen Structure and an ASE trajectory as MatterViz widgets"
+    alt="marimo notebook rendering a pymatgen Structure as a MatterViz widget"
+    loading="lazy"
+  />
+  <img
+    src="/screenshots/marimo-widgets.webp"
+    alt="marimo notebook rendering an ASE trajectory as a MatterViz widget"
     loading="lazy"
   />
 </div>
@@ -275,17 +282,18 @@
   .notebooks {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-    gap: 1em 2em;
-    align-items: center;
-    max-width: 1100px;
-    margin: 1em auto;
+    gap: 2em;
+    margin-block: 2em;
     img {
       width: 100%;
-      max-height: 560px;
+      aspect-ratio: 1200 / 888;
       object-fit: cover;
       object-position: top;
       border-radius: 6pt;
       box-shadow: 0 2px 12px rgb(0 0 0 / 0.25);
+      &:last-child {
+        object-position: bottom;
+      }
     }
   }
   p.note {

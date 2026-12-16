@@ -9,6 +9,8 @@ declare const SCOPED_APP_CSS: string
 // app.css reaches only into elements of this class, so it leaves the notebook page alone. Its
 // tokens are all light-dark(), resolved against each widget element's own color-scheme
 const WIDGET_CLASS = `matterviz-widget`
+// What Python's widget_grid puts on its grid, cells and titles
+const GRID_CLASS = `matterviz-grid`
 
 const component_sheets: CSSStyleSheet[] = []
 let app_sheet: CSSStyleSheet | undefined
@@ -45,8 +47,14 @@ export const widget_css = {
     const root = root_node instanceof ShadowRoot ? root_node : document
     if (!app_sheet) {
       app_sheet = new CSSStyleSheet()
+      // The figure fills whatever height the host gives the widget (a grid cell beside a taller
+      // one), unless its own style sets a height; without one it keeps its default. Second rule:
+      // the broken-link icon ipywidgets shows on widgets without a kernel (saved notebooks) is a
+      // ::before in flow, so a grid gives it the first cell. Figures work without one. Third:
       // VS Code's opaque notebook output background cleared behind the widget
-      app_sheet.replaceSync(`.cell-output-ipywidget-background:has(.${WIDGET_CLASS}) { background: transparent !important; }
+      app_sheet.replaceSync(`.${WIDGET_CLASS} { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.jupyter-widgets-disconnected:is(.${WIDGET_CLASS}, .${GRID_CLASS})::before { display: none; }
+.cell-output-ipywidget-background:has(.${WIDGET_CLASS}) { background: transparent !important; }
 ${SCOPED_APP_CSS}`)
     }
     // a root seen first (adoption below makes it hold the app sheet)

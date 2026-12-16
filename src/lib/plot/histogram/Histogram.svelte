@@ -56,6 +56,7 @@
     compute_histogram_bins,
     compute_histogram_counts,
     auto_bin_count,
+    integer_bin_edges,
     divisors,
     sample_prebinned,
     histogram_series_color,
@@ -273,7 +274,7 @@
       return log_safe_edges(bins == null ? fine_edges : coarsen_edges(fine_edges, bins))
     }
     if (bins != null) return typeof bins === `number` ? bins : log_safe_edges(bins)
-    return rule_bin_count
+    return rule_bins
   })
   // Apart, on the scale types and ranges alone, so other axis edits (a label) don't re-pool
   // every value (~30 ms per 1M)
@@ -283,13 +284,22 @@
   const x2_bin_range = $derived(final_x2_axis.range)
   // A primary and a secondary x axis bin different quantities, so each gets its own auto count
   // and the finer of the two bins both (compute_histogram_counts takes a single count)
-  const rule_bin_count = $derived.by(() => {
+  const rule_bins = $derived.by((): HistogramBins => {
     const columns_on = (axis: `x` | `x2`) =>
       series.filter((srs) => (srs.x_axis ?? `x`) === axis).map((srs) => srs.values)
-    return Math.max(
+    const n_bins = Math.max(
       auto_bin_count(columns_on(`x`), { scale_type: x_bin_scale, range: x_bin_range }),
       auto_bin_count(columns_on(`x2`), { scale_type: x2_bin_scale, range: x2_bin_range }),
     )
+    // edges bin the x axis only
+    if (axis_data.columns.x2.length || get_scale_type_name(x_bin_scale) !== `linear`)
+      return n_bins
+    const { min, max } = axis_data.x1_extent
+    const lo = Math.ceil(x_bin_range?.[0] ?? min ?? NaN)
+    const hi = Math.floor(x_bin_range?.[1] ?? max ?? NaN)
+    return hi >= lo && integer_valued(axis_data.columns.x)
+      ? integer_bin_edges(n_bins, [lo, hi])
+      : n_bins
   })
   // Pad-independent (no pixel scales) so the legend obstacle field and the count ranges reuse it
   const count_over = (x_domain: Vec2, x2_domain: Vec2) =>

@@ -480,9 +480,9 @@ def build_interactive_html(
         'const el = document.getElementById("widget-root");\n'
         f"mount(el, {_widget_data_json(widget_data)});"
     )
-    # a widget's style is the widget's alone, as in a notebook (on the root too, its
+    # a widget's css is the widget's alone, as in a notebook (on the root too, its
     # padding applied twice and a relative width compounded); without one it fills this
-    root_style = "" if widget_data.get("style") else "width: 100%; height: 600px;"
+    root_style = "" if widget_data.get("css") else "width: 100%; height: 600px;"
     return _html_page(head, root_style, script)
 
 

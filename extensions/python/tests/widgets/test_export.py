@@ -41,7 +41,7 @@ def bar_plot_widget() -> BarPlotWidget:
     """A minimal BarPlotWidget for integration tests."""
     return BarPlotWidget(
         series=[{"x": [0, 1], "y": [3.0, 5.0], "label": "test"}],
-        style="height: 400px;",
+        css="height: 400px;",
     )
 
 
@@ -63,7 +63,7 @@ def test_hierarchy_vector_and_html_exports(
         kind=chart,
         label_text="label+value",
         show_controls=False,
-        style="width: 700px; height: 480px;",
+        css="width: 700px; height: 480px;",
     )
     svg = widget.to_img(fmt="svg").decode()
     assert all(label in svg for label in ("Fe-O", "Li-O", "Si"))
@@ -127,7 +127,7 @@ def test_headless_scatter_vector_export(marker_renderer: str) -> None:
         series=[{"x": [0, 1, 2], "y": [0, 1, 4], "label": "points"}],
         marker_renderer=marker_renderer,
         styles={"point": {"color": "#ff0000", "size": 8}},
-        style="width: 500px; height: 350px;",
+        css="width: 500px; height: 350px;",
     )
     assert b"/Font" in widget.to_img(fmt="pdf"), "PDF rasterized, expected vector"
     svg_text = widget.to_img(fmt="svg", dpi=144).decode("utf-8")
@@ -186,7 +186,7 @@ def _si_trajectory() -> TrajectoryWidget:
     return TrajectoryWidget(
         trajectory={"frames": frames},
         display_mode="structure+plot",
-        style="height: 400px;",
+        css="height: 400px;",
     )
 
 
@@ -202,7 +202,7 @@ def _si_trajectory() -> TrajectoryWidget:
                     {"composition": {"O": 1}, "energy": -3.0},
                     {"composition": {"Li": 2, "O": 1}, "energy": -15.8},
                 ],
-                style="height: 500px;",
+                css="height: 500px;",
             ),
             500,
         ),
@@ -240,10 +240,10 @@ _CHEM_POT_ENTRIES = [
 @pytest.mark.parametrize(
     ("make_widget", "content_type", "size", "max_blank"),
     [
-        # style sizes the root, property names in any case
+        # css sizes the root, property names in any case
         (
             lambda: ScatterPlotWidget(
-                series=_SCATTER_SERIES, style="  width: 400px; HEIGHT:300px"
+                series=_SCATTER_SERIES, css="  width: 400px; HEIGHT:300px"
             ),
             "svg",
             (400, 300),
@@ -251,17 +251,17 @@ _CHEM_POT_ENTRIES = [
         ),
         (ScatterPlotWidget, "svg", (800, 600), 0.98),  # empty: renders axes
         (
-            lambda: StructureWidget(structure=SI_STRUCT, style="height: 300px;"),
+            lambda: StructureWidget(structure=SI_STRUCT, css="height: 300px;"),
             "canvas",
             (800, 300),
             0.9,
         ),
         # computes in a Worker, whose sync fallback must finish: the diagram, not a
-        # stuck "Computing..." spinner (~0.99 blank). Sized by style like the others:
+        # stuck "Computing..." spinner (~0.99 blank). Sized by css like the others:
         # at its own 600 px height it was cut off in a smaller box
         (
             lambda: ChemPotDiagramWidget(
-                entries=_CHEM_POT_ENTRIES, style="width: 500px; height: 350px"
+                entries=_CHEM_POT_ENTRIES, css="width: 500px; height: 350px"
             ),
             "canvas",
             (500, 350),
@@ -302,7 +302,7 @@ def test_undrawn_reports_errors_and_blank_frames() -> None:
     [
         (
             lambda: ScatterPlotWidget(
-                series=_SCATTER_SERIES, style="width: 500px; height: 350px;"
+                series=_SCATTER_SERIES, css="width: 500px; height: 350px;"
             ),
             "svg",
         ),
@@ -348,7 +348,7 @@ def test_to_html_text_follows_os_theme(
         series=[{"x": [0, 1, 2], "y": [0, 1, 4], "color_values": [1, 2, 3]}],
         annotation="badge",
         color_bar={"title": "c"},
-        style="width: 500px; height: 350px;",
+        css="width: 500px; height: 350px;",
     ).to_html(str(out_path), inline=True)
     with (
         sync_playwright() as pw,

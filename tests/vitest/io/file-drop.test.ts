@@ -320,6 +320,13 @@ test(`file_drop_zone hover state: no child-to-child flicker, allow is live, clea
     node,
   )
   const has_class = () => node.classList.contains(`dragover`)
+  // only a zone that takes drops is marked as one
+  const refusing = document.createElement(`div`)
+  file_drop_zone({ allow: () => false, on_drop })(refusing)
+  expect([node, refusing].map((el) => el.hasAttribute(`data-file-drop-zone`))).toEqual([
+    true,
+    false,
+  ])
 
   // moving between children fires the new child's dragenter before the old one's dragleave
   child_a.dispatchEvent(drag(`dragenter`))

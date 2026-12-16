@@ -30,11 +30,14 @@ import {
 } from '#lib/math.ts'
 import type { TrajectoryPositionStream, TrajectorySignal } from '#lib/trajectory/index.ts'
 import {
-  unwrap_flat_positions,
+  unwrapped_positions_of,
   validate_position_stream_layout,
 } from '#lib/trajectory/positions.ts'
 import type { VelocitySource } from '#lib/vacf/index.ts'
-import { central_difference_velocities } from '#lib/vacf/compute-vacf.ts'
+import {
+  central_difference_gain,
+  central_difference_velocities,
+} from '#lib/vacf/compute-vacf.ts'
 
 // `1/step`: cycles per MD step, the honest axis without a recorded timestep (unlike the
 // VACF's `1/frame`, which counts collected frames)
@@ -444,12 +447,18 @@ const horn_rotation = (
   return rotation_from_quaternion(vectors.map((row) => row[largest_idx]))
 }
 
-const solve_inertia = (inertia: number[][], angular_momentum: number[]): number[] => {
+// `linear` skips the smallest moment: its axis carries a bend's angular momentum, no rotation
+const solve_inertia = (
+  inertia: number[][],
+  angular_momentum: number[],
+  linear: boolean,
+): number[] => {
   const { values, vectors } = symmetric_eigensystem(inertia)
   const maximum = Math.max(...values.map(Math.abs), 1)
+  const skipped_idx = linear ? values.indexOf(Math.min(...values)) : -1
   const angular_velocity = [0, 0, 0]
   for (let eigen_idx = 0; eigen_idx < 3; eigen_idx++) {
-    if (Math.abs(values[eigen_idx]) <= 1e-10 * maximum) continue
+    if (eigen_idx === skipped_idx || Math.abs(values[eigen_idx]) <= 1e-10 * maximum) continue
     let projection = 0
     for (let axis = 0; axis < 3; axis++) {
       projection += vectors[axis][eigen_idx] * angular_momentum[axis]
@@ -465,26 +474,41 @@ interface PreparedMotion {
   positions: Float64Array
   lab_positions: Float64Array
   rotations: Matrix3x3[]
+  linear: boolean
   reference_positions: number[][]
   preprocessing: SpectroscopyPreprocessing
   frame_by_step: Map<number, number>
 }
 
-// The outermost atom's axis when every atom sits on it (a linear molecule), else null
-const linear_anchor = (
-  centered: Float64Array,
-  n_atoms: number,
-): { atom_idx: number; axis: Vec3 } | null => {
+// Each atom's coordinate along the axis of a linear molecule, or null for any other shape.
+// Vibrations bend the first frame, so atoms may sit off the axis (through the outermost atom) by
+// 20% of the molecule's radius. At most 0.3 Å though: a long rod has a real axial rotation.
+const linear_coords = (centered: Float64Array, n_atoms: number): Float64Array | null => {
   const atoms = Array.from({ length: n_atoms }, (_, idx) =>
     centered.subarray(idx * 3, idx * 3 + 3),
   )
   const radii = atoms.map((atom) => Math.hypot(...atom))
   const radius = array_max(radii) // not Math.max(...): past ~125k atoms it throws
   if (!(radius > 0)) return null
-  const atom_idx = radii.indexOf(radius)
-  const axis = unit_axis(atoms[atom_idx])
+  const axis = unit_axis(atoms[radii.indexOf(radius)])
   const perpendicular = array_max(atoms.map((atom) => Math.hypot(...cross_3d(atom, axis))))
-  return perpendicular <= 1e-8 * radius ? { atom_idx, axis } : null
+  if (perpendicular > Math.min(0.2 * radius, 0.3)) return null
+  return Float64Array.from(atoms, ([pos_x, pos_y, pos_z]) => dot(axis, [pos_x, pos_y, pos_z]))
+}
+
+// Axis of a bent linear molecule under the Eckart condition. A single atom's direction would
+// follow the bend.
+const eckart_axis = (
+  centered: Float64Array,
+  coords: Float64Array,
+  masses: Float64Array,
+): Vec3 => {
+  const axis: Vec3 = [0, 0, 0]
+  for (let idx = 0; idx < centered.length; idx++) {
+    const atom_idx = Math.floor(idx / 3)
+    axis[idx % 3] += masses[atom_idx] * coords[atom_idx] * centered[idx]
+  }
+  return unit_axis(axis)
 }
 
 // Shortest rotation taking unit `source` onto unit `target`: the quaternion (1 + s·t, s × t),
@@ -519,20 +543,17 @@ const prepare_positions = (
   if (periodic && !stream.coords_unwrapped && !stream.lattice_matrices?.[0]) {
     fail(`wrapped periodic positions require a lattice matrix for the first frame`)
   }
-  const unwrapped =
-    periodic && !stream.coords_unwrapped
-      ? unwrap_flat_positions(
-          stream.positions,
-          stream.n_frames,
-          stream.n_atoms,
-          stream.lattice_matrices,
-          pbc,
-        )
-      : stream.positions
+  const unwrapped = unwrapped_positions_of({ ...stream, pbc }).coords
+  const first_frame = center_frame(unwrapped, 0, stream.n_atoms, masses)
+  const first_centered = first_frame.centered
+  // periodic body_fixed input was rejected upfront
+  const body_fixed = preprocessing === `body_fixed`
+  const coords = body_fixed ? linear_coords(first_centered, stream.n_atoms) : null
   const motion = (positions: Float64Array, rotations: Matrix3x3[]): PreparedMotion => ({
     positions,
     lab_positions: unwrapped,
     rotations,
+    linear: coords !== null,
     reference_positions: mean_geometry(positions, stream.n_atoms),
     preprocessing,
     frame_by_step: new Map(stream.steps.map((step, frame_idx) => [step, frame_idx])),
@@ -541,27 +562,16 @@ const prepare_positions = (
   if (preprocessing === `raw`) return motion(unwrapped, identity_rotations(stream.n_frames))
   const prepared = new Float64Array(unwrapped.length)
   const rotations: Matrix3x3[] = []
-  const first_frame = center_frame(unwrapped, 0, stream.n_atoms, masses)
-  const first_centered = first_frame.centered
   const reference_center: Vec3 = periodic ? first_frame.center : [0, 0, 0]
-  // periodic body_fixed input was rejected upfront
-  const body_fixed = preprocessing === `body_fixed`
-  const linear = body_fixed ? linear_anchor(first_centered, stream.n_atoms) : null
-  let previous_axis = linear?.axis
-  let previous_rotation: Matrix3x3 = IDENTITY_3X3
+  let previous_axis = coords && eckart_axis(first_centered, coords, masses)
+  let rotation: Matrix3x3 = IDENTITY_3X3
   for (let frame_idx = 0; frame_idx < stream.n_frames; frame_idx++) {
     const centered = center_frame(unwrapped, frame_idx, stream.n_atoms, masses).centered
-    let rotation: Matrix3x3 = IDENTITY_3X3
-    if (body_fixed) {
-      if (linear && previous_axis) {
-        const base = linear.atom_idx * 3
-        const current_axis = unit_axis(centered.subarray(base, base + 3))
-        const transport = axis_rotation(current_axis, previous_axis)
-        rotation = dot(previous_rotation, transport)
-        previous_axis = current_axis
-        previous_rotation = rotation
-      } else rotation = horn_rotation(centered, first_centered, masses)
-    }
+    if (coords && previous_axis) {
+      const axis = eckart_axis(centered, coords, masses)
+      rotation = dot(rotation, axis_rotation(axis, previous_axis))
+      previous_axis = axis
+    } else if (body_fixed) rotation = horn_rotation(centered, first_centered, masses)
     rotations.push(rotation)
     // Hot loop (n_frames × n_atoms): rotate in place instead of allocating two vectors per atom
     const [[rot_xx, rot_xy, rot_xz], [rot_yx, rot_yy, rot_yz], [rot_zx, rot_zy, rot_zz]] =
@@ -711,11 +721,11 @@ const remove_rigid_velocity = (
         [inertia_xy, inertia_yy, inertia_yz],
         [inertia_xz, inertia_yz, inertia_zz],
       ]
-      ;[omega_x, omega_y, omega_z] = solve_inertia(inertia, [
-        momentum_x,
-        momentum_y,
-        momentum_z,
-      ])
+      ;[omega_x, omega_y, omega_z] = solve_inertia(
+        inertia,
+        [momentum_x, momentum_y, momentum_z],
+        prepared.linear,
+      )
     }
     const [[rot_xx, rot_xy, rot_xz], [rot_yx, rot_yy, rot_yz], [rot_zx, rot_zy, rot_zz]] =
       prepared.rotations[position_frame_idx]
@@ -739,7 +749,8 @@ const remove_rigid_velocity = (
 // frequency axis. `frequency_squared` multiplies by (2πν)² and is IR-dipole only: the
 // classical IR absorption α(ω)n(ω) ∝ ω·tanh(βħω/2)·FT⟨μ(0)μ(t)⟩ → (βħ/2)·ω²·FT⟨μμ⟩, i.e.
 // the power spectrum of μ̇. A `current` IR signal is already μ̇ so it skips the factor, and
-// Raman never applies it (see compute_raman). The VDOS is a velocity power spectrum.
+// Raman never applies it (see compute_raman). The VDOS is a velocity power spectrum;
+// `differentiated` restores what central differences took from it.
 const build_curve = (
   values: Float64Array,
   n_components: number,
@@ -751,6 +762,7 @@ const build_curve = (
   source_scale: number,
   component_weights?: Float64Array,
   frequency_squared = false,
+  differentiated = false,
 ): TrajectorySpectrumCurve => {
   const interval = sample_interval(steps, options.frequency_unit, options.time_step, label)
   const factor = frequency_factor(options.frequency_unit, options.time_unit)
@@ -773,6 +785,10 @@ const build_curve = (
   // same Jacobian so its integral stays invariant
   const power = Array.from(periodogram.power, (value, frequency_idx) => {
     if (below_roundoff) return 0
+    if (differentiated) {
+      const cycles = periodogram.frequencies[frequency_idx] * interval
+      return (value / factor) * central_difference_gain(cycles)
+    }
     if (!frequency_squared) return value / factor
     const physical_frequency = periodogram.frequencies[frequency_idx] * physical_factor
     return (value / factor) * (2 * Math.PI * physical_frequency) ** 2
@@ -1222,6 +1238,8 @@ export const compute_trajectory_spectroscopy = (
     `velocities`,
     velocity.source_scale,
     component_weights,
+    false,
+    !stored,
   )
 
   let infrared: TrajectorySpectrumCurve | null = null

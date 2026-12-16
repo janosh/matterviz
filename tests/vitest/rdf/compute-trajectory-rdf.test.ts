@@ -1,5 +1,6 @@
 import { encode_frame } from '#lib/trajectory/frame.ts'
 import { collect_trajectory_rdf, rdf_shell } from '#lib/rdf/compute-trajectory-rdf.ts'
+import { mulberry32, type Vec3 } from '#lib/math.ts'
 import type { Crystal } from '#lib/structure/index.ts'
 import type { TrajectoryRun } from '#lib/trajectory/index.ts'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
@@ -78,7 +79,7 @@ describe(`collect_trajectory_rdf`, () => {
     { label: `expanded FCC`, structures: [make_fcc([2, 2, 2]), make_fcc([2, 2, 2], FCC_LATTICE_CONST * 1.01)],
       coordination: 12, volume: ((2 * FCC_LATTICE_CONST) ** 3 * (1 + 1.01 ** 3)) / 2 },
     { label: `fixed dimer in changing volume`, coordination: 1, volume: 4500,
-      structures: [10, 20].map((cell) => make_crystal(cell, [[`Na`, [0, 0, 0]], [`Na`, [1 / cell, 0, 0]]])) },
+      structures: [10, 20, 10, 20, 10, 20].map((cell) => make_crystal(cell, [[`Na`, [0, 0, 0]], [`Na`, [1 / cell, 0, 0]]])) },
   ])(
     `weights $label by each frame's own density`,
     async ({ structures, coordination, volume }) => {
@@ -193,6 +194,31 @@ describe(`collect_trajectory_rdf`, () => {
   ])(`rejects %s`, async (_label, make_run, pattern) => {
     await expect(collect_trajectory_rdf(make_run(), { n_bins: 20 })).rejects.toThrow(pattern)
   })
+
+  // A dopant's few neighbors leave wiggles on the first peak's flank, which must not end the shell
+  test.each([1, 2, 3, 4, 5])(
+    `finds all 6 neighbors of one hot dopant, seed %i`,
+    async (seed) => {
+      const rand = mulberry32(seed)
+      // standard normal from two uniforms (Box-Muller)
+      const normal = () =>
+        Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand())
+      const hot_frame = () =>
+        make_crystal(
+          NACL_A,
+          rocksalt().sites.map(({ species, xyz }, idx) => ({
+            element: idx === 0 ? `K` : species[0].element,
+            xyz: xyz.map((coord) => coord + 0.15 * normal()) as Vec3,
+          })),
+        )
+      const { curves } = await collect_trajectory_rdf(
+        run_of(Array.from({ length: 20 }, hot_frame)),
+      )
+      const cl_k = curves.find(({ label }) => label === `Cl-K`)
+      // a stray atom of the next shell may count: 1 of the 120 sampled bonds is 0.05 neighbors
+      expect(Math.abs((cl_k?.coordination_reverse ?? 0) - 6)).toBeLessThan(0.06)
+    },
+  )
 
   test(`stops between frames once aborted`, async () => {
     const controller = new AbortController()

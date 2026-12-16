@@ -21,6 +21,22 @@ mv.scatter_plot(df, x="volume", y="energy", color="crystal_system")
 
 Widget functions are named after their component in snake_case (`BrillouinZone` → `mv.brillouin_zone`, `ConvexHull` → `mv.convex_hull`), and their keyword arguments are the component's props. The widget classes live in `mv.widgets`, e.g. `mv.widgets.HistogramWidget`. Just importing `matterviz` makes pymatgen, ASE and phonopy objects render as widgets when they're the last value in a cell, so `struct` on its own shows the 3D viewer.
 
+## Gallery
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22em), 1fr)); gap: 1em; margin-block: 1em">
+  {#each [
+    [`structure-forces`, `structure`, `with per-site vectors such as DFT vs ML forces`],
+    [`trajectory`, `trajectory`, `with linked structure and property plots`],
+    [`phonon-bands-dos`, `bands_and_dos`, `from pymatgen or phonopy objects`],
+    [`periodic-table`, `periodic_table`, `heatmap of an element property`],
+  ] as [image, widget, caption] (image)}
+    <figure style="margin: 0">
+      <img src="https://github.com/janosh/matterviz/releases/download/v0.11.0/python-{image}.webp" alt="mv.{widget} {caption}" loading="lazy" style="width: 100%; border-radius: 6pt" />
+      <figcaption><code>mv.{widget}</code> {caption}</figcaption>
+    </figure>
+  {/each}
+</div>
+
 ## Link widgets
 
 Click a point in a scatter plot to show the matching structure:

@@ -242,6 +242,9 @@ test(`translucent surfaces get a depth-only pre-pass drawn right before them`, a
   expect(depth_material.polygonOffsetUnits).toBeGreaterThan(0)
   expect(surface_material).toMatchObject({ colorWrite: true, transparent: true })
   const { geometry } = surface
+  // the front face of a z = f(x, y) grid looks up, where the lights and a single-sided view are
+  const normals = geometry.getAttribute(`normal`)
+  for (let idx = 0; idx < normals.count; idx++) expect(normals.getY(idx)).toBeGreaterThan(0)
   expect(depth_pass.geometry).toBe(geometry)
   expect(depth_pass.id).toBeLessThan(surface.id)
   expect(depth_pass.renderOrder).toBe(surface.renderOrder)
@@ -363,11 +366,12 @@ test.each<[number | number[] | undefined, string[]]>([
 })
 
 test(`ScatterPlot3DScene keeps data in the box, idles, and hovers in data coordinates`, async () => {
-  // Scene position of a data point in the [0, 4]^3 test box: user z is Three.js y
+  // Scene position of a data point in the [0, 4]^3 test box: user z is Three.js y, user y
+  // its -z, which keeps a right-handed helix right-handed
   const scene_pos = (data_x: number, data_y: number, data_z: number) => [
     normalize_to_scene(data_x, [0, 4], 10),
     normalize_to_scene(data_z, [0, 4], 5),
-    normalize_to_scene(data_y, [0, 4], 10),
+    -normalize_to_scene(data_y, [0, 4], 10),
   ]
   const state = $state<{
     series: DataSeries3D[]
@@ -686,7 +690,7 @@ test(`ScatterPlot3DScene tweens marker position, size and colour by point identi
   }
   // A tween state as the clock holds it in f32: scene x, y, z, radius, sRGB grey level
   const packed = (data_x: number, size: number, grey: number) =>
-    [normalize_to_scene(data_x, [0, 4], 10), -1.25, -2.5, size * 0.05, grey].map(Math.fround)
+    [normalize_to_scene(data_x, [0, 4], 10), -1.25, 2.5, size * 0.05, grey].map(Math.fround)
   const lerp = (from: number[], to: number[], frac: number) =>
     from.map((value, idx) => Math.fround(value + (to[idx] - value) * frac))
   // What the instance buffers hold for a tween state: geometry as is, colour in linear f32

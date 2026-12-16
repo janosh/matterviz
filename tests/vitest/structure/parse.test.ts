@@ -3,6 +3,8 @@ import { type Matrix3x3, type Vec3, mul_3x3_vec3, transpose_3x3 } from '#lib/mat
 import * as math from '#lib/math.ts'
 import type { AnyStructure, Site } from '#lib/structure/index.ts'
 import { explicit_only } from '#lib/structure/bonding.ts'
+import { get_element_counts } from '#lib/structure/density.ts'
+import { structure_json_data } from '#lib/structure/site.ts'
 import { structure_to_cif_str } from '#lib/structure/export.ts'
 import { order_disordered_structure } from '#lib/structure/order-disorder.ts'
 import {
@@ -1201,10 +1203,16 @@ describe(`CIF Parser`, () => {
   test.each([
     [`without an assembly column`, ``, [`Na1 Na 0 0 0 .`, `Cl1 Cl 0.5 0.5 0.5 1`, `Br1 Br 0.6 0.5 0.5 2`, `I1 I 0.7 0.5 0.5 3`, `K1 K 0.25 0.25 0.25 -1`], [`Na1`, `Cl1`, `K1`]],
     [`per assembly`, `\n_atom_site_disorder_assembly`, [`C2A C 0.1 0 0 1 A`, `C2B C 0.2 0 0 2 A`, `C3A C 0.5 0.5 0 3 B`, `C4 C 0.3 0.3 0.3 5 .`, `C5 C 0.4 0.4 0.4 6 ?`], [`C2A`, `C3A`, `C4`]],
+    // a dropped group's rows on a kept row's position are the rest of a mixed site
+    [`with coinciding groups`, `\n_atom_site_disorder_assembly`, [`Fe1 Fe 0 0 0 1 A`, `Mn1 Mn 0 0 0 2 A`, `O1 O 0.5 0.5 0.25 . .`, `F1 F 0.5 0.5 0.250(3) 2 A`, `N1 N 0.5 0.5 0.3 2 A`], [`Fe1 Mn`, `O1 F`]],
   ])(`keeps one disorder group %s and drops the others`, (_case, assembly_tag, rows, expected) => {
     const loop = `${site_loop}\n_atom_site_disorder_group${assembly_tag}`
     const result = parse_cif(`data_test\n${cell5}\n${loop}\n${rows.join(`\n`)}`)
-    expect(result.sites.map((site) => site.label)).toEqual(expected)
+    expect(
+      result.sites.map(({ label, species }) =>
+        [label, ...species.slice(1).map(({ element }) => element)].join(` `),
+      ),
+    ).toEqual(expected)
   })
 
   describe(`CIF magnetic moments and anisotropic displacement parameters`, () => {
@@ -1752,6 +1760,21 @@ Mg1 Mg ${third} ${two_thirds} 0.25`
         n_sites === 1 ? [[`Fe`, `Co`]] : [[`Fe`], [`Co`]],
       )
     }
+  })
+
+  // Half an S atom beside the mirror at z = 1/4 of a 4 Å cell, 8 |z - 1/4| Å from its image:
+  // the two merge into one site, which then holds both halves
+  // oxfmt-ignore
+  test.each([
+    // multiplicity column, z, occupancies of the resulting sites
+    [`2`, 0.2475, [1]], [`2`, 0.2495, [1]], [`2`, 0.24, [0.5, 0.5]], [`1`, 0.25, [0.5]],
+    [`2`, 0.25, [0.5]], // the site symmetry order, which SHELXL-97 wrote under that tag
+    // unlisted: rounding and split positions are told apart at 0.02 Å
+    [``, 0.2475, [1]], [``, 0.2495, [0.5]], [``, 0.25, [0.5]],
+  ])(`a half-occupied atom of multiplicity '%s' at z = %s beside a mirror gives sites %j`, (multiplicity, coord_z, expected) => {
+    const columns = [`label`, `type_symbol`, ...fract_xyz, `occupancy`, ...(multiplicity ? [`symmetry_multiplicity`] : [])]
+    const cif = `data_x\n${cif_cell(6, 7, 4)}\n${symop_rows([`x,y,z`, `x,y,1/2-z`])}\n${atom_site_loop(...columns)}\nS1 S 0.4 0.4 ${coord_z} 0.5 ${multiplicity}`
+    expect(parse_cif(cif).sites.map(({ species }) => species[0].occu)).toEqual(expected)
   })
 
   // P1 CIF with a 5 Å cubic cell whose symop loop and single atom-site row are supplied
@@ -3325,6 +3348,42 @@ describe(`multi-model / multi-record structure files`, () => {
     expect(result.sites.map((site) => [site.species[0].element, site.xyz])).toEqual(expected)
     expect(warn_spy.mock.calls.flat().join(` `)).not.toMatch(/truncated/)
     if (warning) expect(warn_spy).toHaveBeenCalledWith(warning)
+  })
+
+  // D and T stay H, with the isotope beside it. Labels speak only without a type symbol.
+  // oxfmt-ignore
+  test.each([
+    [`d.pdb`, pdb_atom_line(1, ` D1 `, [0, 0, 0], `D`), `D`],
+    [`d.mmcif`, mmcif_loop([`type_symbol`, ...xyz_tags], [`D 0.0 0.0 0.0`]), `D`],
+    [`d.sdf`, sdf_record(`D`, 1), `D`],
+    [`d.mol2`, mol2_molecule(`T`), `T`],
+    [`d.cif`, `data_x\n${cell5}\n${site_loop}\nH1 D1+ 0 0 0`, `D`],
+    [`d.cif`, `data_x\n${cell5}\n${site_loop}\nD1 . 0 0 0`, `D`],
+    [`h.cif`, `data_x\n${cell5}\n${site_loop}\nD1 H 0 0 0`, undefined],
+    [`o.cif`, `data_x\n${cell5}\n${site_loop}\nD1 D2O 0 0 0`, undefined],
+  ])(`%s keeps the hydrogen isotope %#`, (filename, content, isotope) => {
+    const structure = parse_structure_file(content, filename)
+    expect(structure.sites[0].species[0].isotope).toBe(isotope)
+    expect(get_element_counts(structure)).toEqual({ [filename === `o.cif` ? `O` : `H`]: 1 })
+    const json = JSON.stringify(structure_json_data(structure))
+    const [{ species }] = parse_structure_file(json, `d.json`).sites
+    expect(species).toEqual(structure.sites[0].species)
+  })
+
+  test(`partial deuteration keeps H and D apart on one site`, () => {
+    const loop = atom_site_loop(`label`, `type_symbol`, ...fract_xyz, `occupancy`)
+    const cif = `data_x\n${cell5}\n${loop}\nH1 H 0 0 0 0.25\nD1 D 0 0 0 0.75`
+    const structure = parse_cif(cif)
+    // also once exported and read again
+    for (const { sites } of [structure, parse_cif(structure_to_cif_str(structure))]) {
+      expect(sites.map(({ species }) => species)).toEqual([
+        [
+          { element: `H`, occu: 0.25 },
+          { element: `H`, occu: 0.75, isotope: `D` },
+        ],
+      ])
+      expect(get_element_counts({ sites })).toEqual({ H: 1 })
+    }
   })
 
   // `END` terminates a PDB *entry* and files get concatenated (`cat a.pdb b.pdb`): only the

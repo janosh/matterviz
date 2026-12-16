@@ -1357,12 +1357,15 @@ function perceive_bonds(
   // contact within reach in large supercells, so object property chains and Map lookups
   // are replaced with indexed array reads.
   const { symbols, site_elem_ids: elem_ids, elem_data } = intern_site_elements(sites)
+  // Only a finite list truncates the shells of boundary copies, which then borrow the fuller
+  // shell of another copy. Across periodic faces every shell is whole, and copies may differ.
+  const own_shells = sites instanceof NumericSites || pbc.some(Boolean)
   const orig_idxs = new Int32Array(n_sites)
   for (let idx = 0; idx < n_sites; idx++) {
     // Valid orig indices always reference a site in this structure; fall back to
     // the site's own index on out-of-range provenance so the typed
     // `closest` array below stays bounded by n_sites
-    const orig_idx = sites instanceof NumericSites ? idx : get_orig_site_idx(sites[idx], idx)
+    const orig_idx = own_shells ? idx : get_orig_site_idx(sites[idx], idx)
     orig_idxs[idx] = orig_idx >= 0 && orig_idx < n_sites ? orig_idx : idx
   }
   const n_elem = symbols.length

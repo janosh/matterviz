@@ -405,6 +405,25 @@ describe(`sync_y2_range`, () => {
     expect(sync_y2_range(coord_y_1, y2_base, { mode: `align`, align_value })).toEqual(expected)
   })
 
+  it.each<[ScaleType, ScaleType, Vec2, Vec2, number]>([
+    [`log`, `log`, [0.1, 100], [1, 1000], 1],
+    [`linear`, `log`, [-10, 30], [1, 1000], 10],
+    [`log`, `linear`, [0.1, 1000], [0, 50], 10],
+    [`arcsinh`, `linear`, [-100, 10], [0, 5], 0],
+  ])(`aligns on screen for y %s, y2 %s`, (y_type, y2_type, y1, y2_base, align_value) => {
+    const sync = { mode: `align`, align_value } as const
+    const range = sync_y2_range(y1, y2_base, sync, { y: y_type, y2: y2_type })
+    const height = create_scale(y_type, y1, [0, 1])(align_value)
+    expect(create_scale(y2_type, range, [0, 1])(align_value)).toBeCloseTo(height, 10)
+    expect(range[0]).toBeLessThanOrEqual(y2_base[0] * (1 + 1e-12))
+    expect(range[1]).toBeGreaterThanOrEqual(y2_base[1] * (1 - 1e-12))
+  })
+
+  it(`leaves y2 alone where the aligned value has no height on a log axis`, () => {
+    const sync = { mode: `align` } as const // at 0
+    expect(sync_y2_range([0, 10], [1, 1000], sync, { y2: `log` })).toEqual([1, 1000])
+  })
+
   // Edge case: align_value outside y1_range — result must contain both data and align_value
   it.each<{ y1: Vec2; y2_base: Vec2; align_value: number }>([
     { y1: [10, 20], y2_base: [60, 140], align_value: 0 },

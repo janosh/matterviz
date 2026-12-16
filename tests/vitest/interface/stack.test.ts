@@ -340,21 +340,51 @@ describe(`make_interface`, () => {
     }
   })
 
-  // The film is read in its own surface frame, so rotating it rigidly in 3D (lattice and
-  // positions) cannot change the interface
+  // A (111) film turned by 60° has the same mesh and strain but is a twin of the substrate
+  test.each([
+    [`Au on Ag`, 4.086, 4.078],
+    [`Ag on Au`, 4.078, 4.086],
+    [`Al on Au`, 4.078, 4.05],
+  ])(`%s (111) is matched cube on cube, not twinned`, (_, sub_a, film_a) => {
+    const [substrate, film] = [sub_a, film_a].map(
+      (len) => surface_frame(slab(fcc_cell(len), [1, 1, 1])).basis,
+    )
+    const [first] = match_lattices(substrate, film)
+    expect([first.n_film_cells, first.n_substrate_cells]).toEqual([1, 1])
+    expect(first.rotation_deg).toBeCloseTo(0, 9)
+  })
+
+  // The film is read in its own surface frame, so rotating it rigidly in 3D (lattice, positions
+  // and moments) cannot change the interface
   test(`a rigidly rotated film gives the same interface`, () => {
     // oxfmt-ignore
     const rotation: Matrix3x3 = [[0.36, 0.48, -0.8], [-0.8, 0.6, 0], [0.48, 0.64, 0.6]]
     const rotate = (vec: Vec3): Vec3 => math.mul_3x3_vec3(rotation, vec)
+    const with_moment = (crystal: Crystal, magmom: Vec3): Crystal => ({
+      ...crystal,
+      sites: crystal.sites.map((site) => ({ ...site, properties: { magmom } })),
+    })
     const [vec_a, vec_b, vec_c] = AG_100.lattice.matrix
     const rotated: Crystal = {
       ...AG_100,
       lattice: { ...AG_100.lattice, matrix: [rotate(vec_a), rotate(vec_b), rotate(vec_c)] },
       sites: AG_100.sites.map((site) => ({ ...site, xyz: rotate(site.xyz) })),
     }
-    const [plain, from_rotated] = [AG_100, rotated].map((film) =>
-      make_interface(CU_100, film, { match: twisted }),
-    )
+    const substrate = with_moment(CU_100, [1, 2, 3])
+    const [plain, from_rotated] = [
+      with_moment(AG_100, vec_a),
+      with_moment(rotated, rotate(vec_a)),
+    ].map((film) => make_interface(substrate, film, { match: twisted }))
+    // film moments along the film's a still are: a = M⁻¹ · (a', b'), here strained equally
+    // in all directions
+    const [[, m01], [, m11]] = twisted.film_matrix
+    const [super_a, super_b] = plain.lattice.matrix
+    const film_a = math.subtract(math.scale(super_a, m11), math.scale(super_b, m01))
+    const film_moment = math.scale(math.normalize_vec(film_a), Math.hypot(...vec_a))
+    for (const { properties } of [...plain.sites, ...from_rotated.sites]) {
+      const expected = properties.interface_role === `film` ? film_moment : [1, 2, 3]
+      expect(properties.magmom).toEqual(expected.map((val) => expect.closeTo(val, 9)))
+    }
     expect(from_rotated.interface_info.match).toEqual(
       expect.objectContaining({ n_film_cells: twisted.n_film_cells }),
     )

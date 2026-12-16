@@ -278,6 +278,17 @@ test.describe(`IsobaricBinaryPhaseDiagram`, () => {
     expect(banner_box.x + banner_box.width).toBeLessThan(buttons_box.x)
   })
 
+  // built-in diagrams once had a fake builtin: URL that only the page's own zone understood
+  test(`a chip dragged onto any diagram loads there`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 4000 })
+    const diagram = page.locator(`.side-by-side .binary-phase-diagram`).first()
+    const axis_label = diagram.locator(`g.x-axis`)
+    await expect(axis_label).toContainText(`Cu`)
+    await page.locator(`.file-item`, { hasText: `Fe-Ni.json` }).dragTo(diagram)
+    await expect(axis_label).toContainText(`Ni`)
+    await expect(diagram.locator(`[role="alert"] .status-message`)).toHaveCount(0)
+  })
+
   test(`file picker switches diagrams`, async ({ page }) => {
     const { svg } = get_diagram_elements(page)
     const active_file = page.locator(`.file-picker .file-item.active`)

@@ -54,6 +54,12 @@
   let slice_hovered_k = $state<Vec3 | null>(null)
   let surface_hovered_k = $state<Vec3 | null>(null)
 
+  // a grid whose producer is known gets its unit; the rest stay unknown
+  const with_known_unit = (grid: BandGridData, filename: string): BandGridData => {
+    const energy_unit = FERMI_FILE_ENERGY_UNITS[filename]
+    return energy_unit ? with_energy_unit(grid, energy_unit) : grid
+  }
+
   // A slow earlier pick (cu_fs.bxsf.gz parses for seconds) must not replace a newer one
   const loads = latest_load()
   const load_file = async (file: FileInfo) => {
@@ -76,9 +82,7 @@
           fermi_data = parsed
           band_data = undefined
         } else {
-          // a grid whose producer is known gets its unit; the rest stay unknown
-          const energy_unit = FERMI_FILE_ENERGY_UNITS[file.name]
-          band_data = energy_unit ? with_energy_unit(parsed, energy_unit) : parsed
+          band_data = with_known_unit(parsed, file.name)
           fermi_data = undefined
         }
       } finally {
@@ -118,7 +122,6 @@
   {active_files}
   file_type_paints={fermi_file_paints}
   show_category_filters
-  on_drag_start={(file) => (active_file = file.name)}
   on_click={(file) => void load_file(file)}
   style="margin-block: 1em"
 />
@@ -142,7 +145,9 @@
     error_msg = undefined
     if (!data.source_filename) return
     active_file = data.source_filename
-    if (sync_url) set_url_param(`file`, loaded_fixture(data))
+    const fixture = loaded_fixture(data)
+    if (fixture && data.band_data) band_data = with_known_unit(data.band_data, fixture)
+    if (sync_url) set_url_param(`file`, fixture)
   }}
   tooltip={{
     suffix: (_data) => `File: <code>${active_file ?? `none`}</code>`,

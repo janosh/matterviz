@@ -12,6 +12,7 @@ import {
   build_hull_model,
   compute_energy_mode_info,
   missing_open_reference,
+  missing_reference,
   process_model_entries,
 } from './model.ts'
 import type {
@@ -143,8 +144,8 @@ export function create_hull_data_pipeline(inputs: HullDataPipelineInputs) {
   const dim = $derived(elements.length === 3 || elements.length === 4 ? elements.length : 2)
   const default_threshold = $derived(get_convex_hull_defaults(dim).max_hull_dist_show_phases)
 
-  // Why the entries can't be plotted (rejected key or arity mismatch; empty is not an error),
-  // rendered in place of the plot
+  // Why the entries can't be plotted (rejected key, arity mismatch or missing elemental
+  // reference; empty is not an error), rendered in place of the plot
   const error = $derived.by((): string | null => {
     if (normalized_source.error) return normalized_source.error
     if (normalized_source.is_open && temp_filtered_entries !== source_entries) {
@@ -155,8 +156,14 @@ export function create_hull_data_pipeline(inputs: HullDataPipelineInputs) {
       )
       if (missing) return missing
     }
-    if (elements.length === 0 || elements.length === dim) return null
-    return `Convex hulls require 2, 3 or 4 elements, found ${elements.length}: ${elements.join(`, `)}`
+    if (elements.length > 0 && elements.length !== dim) {
+      return `Convex hulls require 2, 3 or 4 elements, found ${elements.length}: ${elements.join(`, `)}`
+    }
+    return missing_reference(
+      effective_entries,
+      energy_info.unary_refs,
+      temp_analysis.has_temp_data ? inputs.temperature() : undefined,
+    )
   })
 
   const model = $derived(

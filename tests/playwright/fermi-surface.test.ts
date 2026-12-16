@@ -128,6 +128,16 @@ test.describe(`FermiSurface smoke`, () => {
     }
   })
 
+  test(`a dragged chip gets the energy unit its producer is known for`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1600 })
+    await page.locator(`.file-item`, { hasText: `pb.bxsf.gz` }).dragTo(page.locator(VIEWER))
+    await expect(page.locator(`${VIEWER} .filename`)).toContainText(`pb.bxsf`, {
+      timeout: LOAD_TIMEOUT,
+    })
+    const pane = await open_controls(page)
+    await expect(pane.getByText(`μ offset (eV)`, { exact: true })).toBeVisible()
+  })
+
   test(`a dropped BXSF grid replaces the demo file`, async ({ page }) => {
     const viewer = page.locator(VIEWER)
     await drop_file(page, viewer, TINY_BXSF, `tiny.bxsf`)

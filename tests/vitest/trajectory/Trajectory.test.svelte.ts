@@ -2026,14 +2026,17 @@ describe(`bindings`, () => {
     [`auto`, 490, 500, `vertical`],
     [`horizontal`, 490, 500, `horizontal`],
     [`vertical`, 1000, 600, `vertical`],
-  ] as const)(`layout %s at %dx%d splits %s`, async (layout, width, height, expected) => {
-    mount_trajectory(default_props({ layout }))
-    const content = doc_query(`.trajectory > .viewer-row > .content-area`)
-    await resize_element(content, width, height)
-    trigger_resize_observer(content)
-    await tick()
-    expect(doc_query(`.trajectory`).classList.contains(expected)).toBe(true)
-  })
+  ] as const)(
+    `pane_layout %s at %dx%d splits %s`,
+    async (pane_layout, width, height, expected) => {
+      mount_trajectory(default_props({ pane_layout }))
+      const content = doc_query(`.trajectory > .viewer-row > .content-area`)
+      await resize_element(content, width, height)
+      trigger_resize_observer(content)
+      await tick()
+      expect(doc_query(`.trajectory`).classList.contains(expected)).toBe(true)
+    },
+  )
 
   test(`a run swap keeps the step index but clamps it to the new run`, async () => {
     const props = $state(default_props({ current_step_idx: 2 }))

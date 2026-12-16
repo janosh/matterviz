@@ -6,6 +6,7 @@ import gzip
 import json
 import os
 from collections.abc import Mapping
+from datetime import date
 from typing import Any
 
 import numpy as np
@@ -21,12 +22,34 @@ with gzip.open(f"{PKG_DIR}/element_data.json.gz", "rt", encoding="utf-8") as fil
     element_data: pd.DataFrame = pd.DataFrame(json.load(file)).set_index("symbol")
 
 
+def as_array(values: Any) -> np.ndarray:
+    """``np.asarray``, except that masked entries become NaN and dates of any type the
+    epoch milliseconds of MatterViz's time axes (naive ones as UTC, NaT as NaN).
+
+    Raises:
+        TypeError: For durations, whose numbers depend on their unit.
+    """
+    if isinstance(values, np.ma.MaskedArray):  # pandas fills the gaps per dtype
+        values = pd.Series(values.ravel()).to_numpy().reshape(values.shape)
+    arr = np.asarray(values)
+    if arr.dtype.kind == "m":
+        raise TypeError(f"divide {arr.dtype} values by their unit to plot them")
+    if arr.dtype.kind != "M" and not (
+        arr.dtype == object
+        and arr.size
+        and all(isinstance(val, date) for val in arr.flat)
+    ):
+        return arr
+    times = pd.to_datetime(arr.ravel(), utc=True) - pd.Timestamp(0, tz="UTC")
+    return (times / pd.Timedelta(1, "ms")).to_numpy(float).reshape(arr.shape)
+
+
 def require_finite(values: Any, name: str) -> np.ndarray:
     """Values as a float array, raising ValueError naming how many are NaN or
     infinite. Plot functions call this on numeric input instead of dropping such
     values silently.
     """
-    array = np.asarray(values, dtype=float)
+    array = np.asarray(as_array(values), dtype=float)
     n_bad = int((~np.isfinite(array)).sum())
     if n_bad:
         raise ValueError(

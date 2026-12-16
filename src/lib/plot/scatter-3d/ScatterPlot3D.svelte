@@ -221,13 +221,13 @@
       symbol_color: shown_point_style(srs)?.fill ?? plot_color(series_idx),
     })),
   )
-  // Lift the gizmo above the color bar when one is shown; otherwise pass `gizmo` through as-is
-  // (SceneCamera takes `true` or GizmoOptions directly; its default offset gap is 5px)
+  // Label the data axes (z is vertical) and lift the gizmo above the color bar when one is shown
   let has_color_bar = $derived(Boolean(color_bar) && color_extent.n_finite > 0)
   let computed_gizmo = $derived.by(() => {
-    if (gizmo === false || !has_color_bar) return gizmo
+    if (gizmo === false) return gizmo
     const opts = gizmo === true ? {} : gizmo
-    return { ...opts, offset: { bottom: 70, ...opts.offset } }
+    const offset = has_color_bar ? { bottom: 70, ...opts.offset } : opts.offset
+    return { z_up: true, ...opts, offset }
   })
 
   // The scene's marker cursor walks from the plot root's one tab stop (see KeyWalk)

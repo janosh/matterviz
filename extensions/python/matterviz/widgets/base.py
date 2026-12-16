@@ -5,12 +5,14 @@ MatterViz bundle from its CDN, the disk cache or ``MATTERVIZ_ANYWIDGET_DIR``.
 from __future__ import annotations
 
 import base64
+import gzip
 import inspect
 import json
 import os
 import unicodedata
 import urllib.request
 from collections import defaultdict
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import traitlets as tl
@@ -144,6 +146,28 @@ def static_png_bundle(widget: MatterVizWidget, **img_kwargs: Any) -> dict[str, s
     return {"image/png": png, "text/plain": f"<{type(widget).__name__}>"}
 
 
+# _esm of widgets with a local build, whose path a browser can't load: the gzipped
+# bundle (1.8 of 5.5 MB), imported from a blob. `marimo export html` pages import _esm
+# from a data: URL, where the plain bundle takes Chromium about 10 GB (a crash).
+_LOCAL_BUNDLE_ESM = """\
+const packed = Uint8Array.from(atob("%s"), (char) => char.charCodeAt(0))
+const gunzip = new DecompressionStream("gzip")
+const unpacked = new Blob([packed]).stream().pipeThrough(gunzip)
+const headers = { "content-type": "text/javascript" }
+const url = URL.createObjectURL(await new Response(unpacked, { headers }).blob())
+const bundle = await import(url)
+URL.revokeObjectURL(url)
+export default bundle.default
+"""
+
+
+@lru_cache(maxsize=1)
+def _local_bundle_esm(text: str) -> str:
+    """The same text for the same bundle, which marimo then serves as one file."""
+    packed = gzip.compress(text.encode(), mtime=0)
+    return _LOCAL_BUNDLE_ESM % base64.b64encode(packed).decode("ascii")
+
+
 class MatterVizWidget(AnyWidget):
     """Base widget class that lazily loads and caches MatterViz widget assets."""
 
@@ -210,8 +234,7 @@ class MatterVizWidget(AnyWidget):
     def public_trait_names(cls) -> list[str]:
         """Sorted names of the synced traits MatterViz widget classes declare, i.e.
         the props the frontend reads. Leaves out private traits and those inherited
-        from anywidget/ipywidgets (``layout``, ``_model_name``, ...) unless a
-        MatterViz class redeclares them (e.g. ``TrajectoryWidget.layout``).
+        from anywidget/ipywidgets (``layout``, ``_model_name``, ...).
         """
         matterviz_classes = cls.__mro__[: cls.__mro__.index(MatterVizWidget) + 1]
         return sorted(
@@ -248,12 +271,11 @@ class MatterVizWidget(AnyWidget):
         # A remote bundle syncs as the URL of its code-split entry, whose chunks load
         # per component (~0.8 MB for a 2D plot vs ~5.4 MB), and which anywidget
         # imports: construction fetches nothing (works offline) and saved notebooks
-        # carry a short URL per widget, not a ~6 MB bundle copy. A local build syncs
-        # as the single file's text, the browser can't load a path.
+        # carry a short URL per widget, not a bundle copy
         self._esm = (
             f"{self._bundle_dir}/split/matterviz.js"
             if _is_url(self._bundle_dir)
-            else self._resolve_esm()
+            else _local_bundle_esm(self._resolve_esm())
         )
 
         super().__init__(**kwargs)
@@ -335,10 +357,10 @@ class MatterVizWidget(AnyWidget):
                 PNG/JPEG and canvas pixels in SVG/PDF exports.
             timeout: Seconds allowed per render step (mount, paint, capture). The
                 whole call raises ``TimeoutError`` after a few times this.
-            width: Container width in px, overriding the widget's ``style``
-                (default: the style's width or 800).
-            height: Container height in px, overriding the widget's ``style``
-                (default: the style's height or 600).
+            width: Container width in px, overriding the widget's ``css``
+                (default: the css's width or 800).
+            height: Container height in px, overriding the widget's ``css``
+                (default: the css's height or 600).
             quality: JPEG compression quality (1-100).
             transparent: PNG or SVG without backgrounds, with theme text in a mid
                 gray and trimmed to the painted content, so the image reads on light
@@ -417,7 +439,7 @@ class MatterVizWidget(AnyWidget):
             raise ValueError("pass either inline=True or esm_url=..., not both")
 
         # reference the widget's own bundle (_esm is its URL); a local build has no
-        # public URL (_esm is its text), so it is inlined instead
+        # public URL, so it is inlined instead
         if not inline and esm_url is None and _is_url(self._esm):
             esm_url = self._esm
         esm_content = self._resolve_esm() if esm_url is None else None

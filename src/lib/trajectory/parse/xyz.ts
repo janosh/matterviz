@@ -238,6 +238,8 @@ function parse_extxyz_pbc(comment: string): Pbc | undefined {
 
 // CP2K's header (MD adds `time = ...` between): `i` is the step, `E` the energy in Hartree
 const CP2K_COMMENT_RE = /^\s*i\s*=\s*\d+,\s*(?:time|E)\s*=/
+// xTB's (xtbopt.xyz, xtb.trj): ` energy: -5.07 gnorm: 0.0001 xtb: 6.4.1 (...)`, in Hartree
+const XTB_COMMENT_RE = /(?:^|\s)xtb:\s/
 // LAMMPS `dump xyz` header: ` Atoms. Timestep: 100`
 const LAMMPS_XYZ_COMMENT_RE = /^\s*Atoms\.\s+Timestep:\s*(?<step>\d+)/
 
@@ -344,8 +346,10 @@ export function parse_xyz_comment_metadata(
     if (typeof value === `boolean`) flags[canonical] = value
     else properties[canonical] = value
   }
-  if (CP2K_COMMENT_RE.test(comment)) {
-    if (properties.energy !== undefined) properties.energy *= HARTREE_TO_EV
+  const is_cp2k = CP2K_COMMENT_RE.test(comment)
+  if (properties.energy !== undefined && (is_cp2k || XTB_COMMENT_RE.test(geometry)))
+    properties.energy *= HARTREE_TO_EV
+  if (is_cp2k) {
     const { i: step, ...rest } = properties
     return { step, properties: rest, flags, signals, labels }
   }

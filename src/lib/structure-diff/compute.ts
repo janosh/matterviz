@@ -3,6 +3,7 @@
 import { get_alphabetical_formula } from '#lib/composition/format.ts'
 import { display_idx } from '#lib/labels.ts'
 import {
+  add,
   compute_lattice_params,
   create_cart_to_frac,
   create_frac_to_cart,
@@ -239,7 +240,8 @@ function displacement_frame(reference: AnyStructure, target: AnyStructure) {
   }
   if (!ref_is_crystal || !target_is_crystal) {
     const displace = (from: Vec3, to: Vec3, _out: Vec3): Vec3 => subtract(to, from)
-    return { ref_positions: reference.sites.map(({ xyz }) => xyz), displace, lattice: null }
+    const ref_positions = reference.sites.map(({ xyz }) => xyz)
+    return { ref_positions, displace, estimate_shift: mean_vec, lattice: null }
   }
   const { pbc } = target.lattice
   if (reference.lattice.pbc.some((periodic, axis) => periodic !== pbc[axis])) {
@@ -263,6 +265,20 @@ function displacement_frame(reference: AnyStructure, target: AnyStructure) {
   )
   const displace = (from: Vec3, to: Vec3, out: Vec3): Vec3 =>
     min_image_displacement_into(from, to, target_matrix, converters, pbc, out)
+  // A common shift near half a cell folds noisy vectors to either side of it, so their mean is
+  // meaningless. The circular mean along periodic axes (plain mean along others) is not fooled.
+  const estimate_shift = (vectors: Vec3[]): Vec3 => {
+    const frac = vectors.map((vec) => converters.cart_to_frac(vec))
+    const mean = mean_vec(frac).map((value, axis) => {
+      if (!pbc[axis]) return value
+      const phases = frac.map((vec) => 2 * Math.PI * vec[axis])
+      const [sin_sum, cos_sum] = [Math.sin, Math.cos].map((func) =>
+        phases.reduce((sum, phase) => sum + func(phase), 0),
+      )
+      return Math.atan2(sin_sum, cos_sum) / (2 * Math.PI)
+    })
+    return converters.frac_to_cart(mean as Vec3)
+  }
   const lattice_ref = compute_lattice_params(ref_matrix)
   const lattice_target = compute_lattice_params(target_matrix)
   const percent = Object.fromEntries(
@@ -274,9 +290,13 @@ function displacement_frame(reference: AnyStructure, target: AnyStructure) {
   return {
     ref_positions,
     displace,
+    estimate_shift,
     lattice: { reference: lattice_ref, target: lattice_target, percent },
   }
 }
+
+const mean_vec = (vecs: Vec3[]): Vec3 =>
+  [0, 1, 2].map((axis) => vecs.reduce((sum, vec) => sum + vec[axis], 0) / vecs.length) as Vec3
 
 // Proper rotation R minimizing sum |R from_i - to_i|^2 over centered point sets (Kabsch):
 // the polar factor of M = sum to_i from_i^T, sum_k left_k right_k^T over its singular vector
@@ -298,21 +318,21 @@ function kabsch(from: Vec3[], to: Vec3[]): Matrix3x3 | null {
 
 // Subtracts the least-squares rigid motion of the reference onto the target from `vectors`
 // in place: their mean (a uniform translation, the only rigid motion compatible with periodic
-// axes) and, with `rotate`, the Kabsch rotation about the centroids. Works on the
-// minimum-image vectors, so atoms crossing a cell face still count by their short image.
+// axes) and, with `rotate`, the Kabsch rotation about the centroids. Works on minimum images
+// relative to the estimated shift, so atoms crossing a cell face still count by their short image.
 function remove_rigid_motion(
   vectors: Vec3[],
   target_xyz: Vec3[],
+  { displace, estimate_shift }: ReturnType<typeof displacement_frame>,
   rotate: boolean,
 ): RigidDrift {
-  const mean = (vecs: Vec3[]) =>
-    [0, 1, 2].map(
-      (axis) => vecs.reduce((sum, vec) => sum + vec[axis], 0) / vecs.length,
-    ) as Vec3
-  const shift = mean(vectors)
-  for (const vec of vectors) for (const axis of [0, 1, 2]) vec[axis] -= shift[axis]
+  const estimate = estimate_shift(vectors)
+  for (const [idx, vec] of vectors.entries()) vectors[idx] = displace(estimate, vec, vec)
+  const rest = mean_vec(vectors)
+  for (const vec of vectors) for (const axis of [0, 1, 2]) vec[axis] -= rest[axis]
+  const shift = add(estimate, rest)
   if (!rotate) return { shift, rotation_deg: null }
-  const centroid = mean(target_xyz)
+  const centroid = mean_vec(target_xyz)
   const centered = target_xyz.map((xyz) => subtract(xyz, centroid))
   // reference positions about their centroid: centered target minus the translation-free vector
   const ref_centered = centered.map((xyz, idx) => subtract(xyz, vectors[idx]))
@@ -343,7 +363,20 @@ export function compute_structure_diff(
   const ref_species = reference.sites.map(species_label)
   const target_species = target.sites.map(species_label)
   check_inputs(reference, target, ref_species, target_species)
-  const { ref_positions, displace, lattice } = displacement_frame(reference, target)
+  const frame = displacement_frame(reference, target)
+  const { ref_positions, displace, lattice } = frame
+  const target_xyz = target.sites.map(({ xyz }) => xyz)
+  const periodic = is_crystal(target) && target.lattice.pbc.some(Boolean)
+  // Displacements of a pairing, net of its own drift
+  const displacements_of = (mapping: number[]) => {
+    const vectors = target_xyz.map((xyz, idx) =>
+      displace(ref_positions[mapping[idx]], xyz, [0, 0, 0]),
+    )
+    const drift = remove_drift
+      ? remove_rigid_motion(vectors, target_xyz, frame, !periodic)
+      : null
+    return { mapping, vectors, drift }
+  }
   const scratch: Vec3 = [0, 0, 0]
   const sq_dist = (ref_idx: number, target_idx: number): number => {
     const [dx, dy, dz] = displace(
@@ -353,8 +386,8 @@ export function compute_structure_diff(
     )
     return dx * dx + dy * dy + dz * dz
   }
-  const pairing_cost = (pairs: number[]): number =>
-    pairs.reduce((sum, ref_idx, target_idx) => sum + sq_dist(ref_idx, target_idx), 0)
+  const pairing_cost = ({ vectors }: { vectors: Vec3[] }): number =>
+    vectors.reduce((sum, vec) => sum + dot(vec, vec), 0)
 
   const misaligned = ref_species.findIndex((key, idx) => key !== target_species[idx])
   const species_aligned = misaligned === -1
@@ -365,28 +398,23 @@ export function compute_structure_diff(
         `the target. Use nearest matching for reordered sites.`,
     )
   }
-  const identity = target.sites.map((_, idx) => idx)
+  const in_order = displacements_of(target.sites.map((_, idx) => idx))
   const aligned_auto = matching === `auto` && species_aligned
   const half_spacing_sq = aligned_auto ? (0.5 * characteristic_atom_spacing(target)) ** 2 : 0
   const keep_index =
     matching === `index` ||
-    (aligned_auto && identity.every((idx) => sq_dist(idx, idx) < half_spacing_sq))
+    (aligned_auto && in_order.vectors.every((vec) => dot(vec, vec) < half_spacing_sq))
   // An oversized aligned auto pair keeps its file order (valid, just not provably shortest).
   // Aligned auto re-pairs only when that at least halves the RMSD.
-  const nearest = keep_index
+  const nearest_mapping = keep_index
     ? null
     : match_nearest(ref_species, target_species, sq_dist, !aligned_auto)
-  const mapping =
-    nearest && (!aligned_auto || 4 * pairing_cost(nearest) <= pairing_cost(identity))
+  const nearest = nearest_mapping && displacements_of(nearest_mapping)
+  const { mapping, vectors, drift } =
+    nearest && (!aligned_auto || 4 * pairing_cost(nearest) <= pairing_cost(in_order))
       ? nearest
-      : identity
+      : in_order
 
-  const target_xyz = target.sites.map(({ xyz }) => xyz)
-  const vectors = target_xyz.map((xyz, idx) =>
-    displace(ref_positions[mapping[idx]], xyz, [0, 0, 0]),
-  )
-  const periodic = is_crystal(target) && target.lattice.pbc.some(Boolean)
-  const drift = remove_drift ? remove_rigid_motion(vectors, target_xyz, !periodic) : null
   let [sum_sq, max_displacement, max_site_idx] = [0, -1, 0]
   const displacements = vectors.map((vector, site_idx): SiteDisplacement => {
     const magnitude = Math.hypot(...vector)

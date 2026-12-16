@@ -58,6 +58,9 @@ export const cutaway_bounds = ({
     ? [-Infinity, position]
     : [position - thickness / 2, position + thickness / 2]
 
+// Atoms on a bound are kept whichever way their coordinates rounded, so a layer never splits
+const ON_BOUND_TOL = 1e-6 // fractional
+
 export function cutaway_contains(
   cutaway: StructureCutaway | undefined,
   position: Vec3,
@@ -71,7 +74,7 @@ export function cutaway_contains(
     values[axis + 8] * position[2] +
     values[axis + 12]
   const [lower, upper] = cutaway_bounds(cutaway)
-  return coordinate >= lower && coordinate <= upper
+  return coordinate >= lower - ON_BOUND_TOL && coordinate <= upper + ON_BOUND_TOL
 }
 
 // WebGPU clipping planes are world-space. Keep their transforms attached to the same

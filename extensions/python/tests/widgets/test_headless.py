@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
 HEADLESS_PATH = "matterviz.widgets._headless"
 
-DUMMY_WIDGET_DATA: dict[str, Any] = {"widget_type": "scatter_plot", "style": ""}
+DUMMY_WIDGET_DATA: dict[str, Any] = {"widget_type": "scatter_plot", "css": ""}
 DUMMY_ESM = "export default { render() {} }"
 CLIP = {"x": 1.5, "y": 2, "width": 8.5, "height": 9}  # mock pages' painted region
 
@@ -308,7 +308,7 @@ def test_forked_child_starts_own_browser_thread() -> None:
 
         try:
             ok = child_ok()
-        except BaseException:  # ruff: ignore[blind-except]
+        except BaseException:  # ruff: ignore[catch-exception-or-base-exception]
             ok = False
         os._exit(0 if ok else 1)
     _, status = os.waitpid(pid, 0)
@@ -490,8 +490,8 @@ def test_to_html(
     if not local_build:  # as installed from git: no env var, no checkout around it
         monkeypatch.delenv("MATTERVIZ_ANYWIDGET_DIR")
         monkeypatch.setattr("matterviz.widgets.base._CHECKOUT_BUILD", str(tmp_path))
-    style = 'height: 300px; font-family: "x"'
-    widget = ScatterPlotWidget(series=[{"x": [0, 1], "y": [1, 2]}], style=style)
+    css = 'height: 300px; font-family: "x"'
+    widget = ScatterPlotWidget(series=[{"x": [0, 1], "y": [1, 2]}], css=css)
     if not local_build:  # the remote bundle's text, were it downloaded
         with open(bundle_path, encoding="utf-8") as file:
             widget._esm_text = file.read()
@@ -501,7 +501,7 @@ def test_to_html(
         assert file.read() == html
 
     assert "<title>ScatterPlot</title>" in html
-    # the style goes to the widget alone (in the mounted traits): a root with it too
+    # the css goes to the widget alone (in the mounted traits): a root with it too
     # applied padding and borders twice
     assert '<div id="widget-root" style=""></div>' in html
     assert "stylesheet" not in html  # the bundle styles itself
@@ -525,7 +525,7 @@ def test_to_html(
 
 
 def test_to_html_defaults_and_rejects_inline_with_url() -> None:
-    """A widget without style gets a 600px high root; inline and esm_url conflict."""
+    """A widget without css gets a 600px high root; inline and esm_url conflict."""
     widget = ScatterPlotWidget()
     root = '<div id="widget-root" style="width: 100%; height: 600px;"></div>'
     assert root in widget.to_html(esm_url="https://x/y.js")

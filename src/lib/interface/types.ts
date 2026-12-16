@@ -9,7 +9,7 @@ export type Matrix2x2 = [Vec2, Vec2]
 export const INTERFACE_DEFAULTS = {
   max_area: 400, // Å², largest coincidence cell searched on either side
   length_tol: 0.03, // relative mismatch of the two super-lattice vector lengths
-  angle_tol: 0.01, // relative mismatch of the angle between them
+  angle_tol: 0.01, // relative mismatch of the (obtuse) angle between them
   max_matches: 50,
   gap: 2, // Å between the substrate top and the film bottom
   vacuum: 15, // Å above the film
@@ -31,8 +31,8 @@ export type MatchStrain = {
   // sqrt(εxx² − εxx·εyy + εyy² + 3εxy²)
   von_mises: number
   // In-plane rotation R that carries the stretched film onto the substrate, degrees
-  // counter-clockwise about the normal. Matches equivalent under a lattice symmetry can differ
-  // here by that symmetry's angle.
+  // counter-clockwise about the normal. Of matches equivalent under a lattice symmetry, the
+  // one turned least is listed.
   rotation_deg: number
 }
 

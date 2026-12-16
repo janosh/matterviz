@@ -3,13 +3,17 @@
 // The file is scanned as text rather than parsed as XML: parsing runs in a worker without
 // DOMParser, and a DOM of a multi-hundred-MB vasprun (projected DOS, eigenvalues per
 // k-point) would dwarf the few tags a trajectory needs.
+import { EV_PER_A3_TO_GPA } from '#lib/constants.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
-import { is_elem_symbol } from '#lib/element/helpers.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import { parse_float_token } from '#lib/structure/parsers/shared.ts'
 import type { TrajectoryFrame } from '#lib/trajectory/index.ts'
-import { compute_force_stats, create_trajectory_frame } from '#lib/trajectory/helpers.ts'
+import {
+  compute_force_stats,
+  create_trajectory_frame,
+  elem_symbol_from_token,
+} from '#lib/trajectory/helpers.ts'
 import type { ParsedTrajectory, WarnFn } from './shared.ts'
 import { vasp_run, vasp_stress_metadata } from './shared.ts'
 
@@ -82,10 +86,11 @@ const parse_atominfo = (
   const atoms = array_rows(atominfo.body, `atoms`)
   if (!atoms || atoms.length === 0) throw new Error(`vasprun.xml <atominfo> lists no atoms`)
   const elements = atoms.map(([symbol]) => {
-    if (!is_elem_symbol(symbol)) {
+    const element = elem_symbol_from_token(symbol)
+    if (!element) {
       throw new Error(`Unknown element symbol in vasprun.xml <atominfo>: "${symbol}"`)
     }
-    return symbol
+    return element
   })
   // atomtypes rows: atomspertype, element, mass, valence, pseudopotential
   const masses_by_type = (array_rows(atominfo.body, `atomtypes`) ?? []).map((row) =>
@@ -98,9 +103,8 @@ const parse_atominfo = (
   return { elements, atom_masses: masses_ok ? atom_masses : undefined }
 }
 
-// Electronic energies of an ionic step, keyed by the metadata field they fill. They come from
-// the last <scstep>: the step's closing <energy> block adds PV once PSTRESS is set, so
-// reading it there reported the enthalpy as `energy` (as ASE and the OUTCAR reader do not).
+// Electronic energies of an ionic step in its last <scstep>, keyed by the metadata field they
+// fill. VASP 5 mislabels the last two in the step's closing <energy> block.
 const SCF_ENERGY_KEYS: [string, string][] = [
   [`e_fr_energy`, `energy`], // free energy TOTEN, VASP's headline energy
   [`e_wo_entrp`, `energy_wo_entropy`],
@@ -117,6 +121,10 @@ export function parse_vasprun_xml(content: string, warn: WarnFn): ParsedTrajecto
     throw new Error(`Not a vasprun.xml file: missing <modeling> root element`)
   }
   const { elements, atom_masses } = parse_atominfo(content)
+  // The <parameters> echo carries every INCAR tag with its default, the <incar> echo only
+  // what the user set, so the tags are read from the former and fall back to the whole file
+  const parameters = tag_body(content, `parameters`)?.body ?? content
+  const pstress_kbar = scalar_of(parameters, `PSTRESS`) ?? 0
 
   const frames: TrajectoryFrame[] = []
   const open_tag = `<calculation>`
@@ -155,8 +163,9 @@ export function parse_vasprun_xml(content: string, warn: WarnFn): ParsedTrajecto
     const positions = frac_positions.map((frac) => frac_to_cart(frac))
 
     const metadata: Record<string, unknown> = {}
-    // Forces and stress sit after the structure; energies of the step are the last
-    // <energy> block, the earlier ones belong to individual <scstep>s
+    // The SCF steps precede the structure; forces, stress and the step's closing <energy>
+    // follow it, then in DFPT runs the linear-response <scstep>s, which are not its energies
+    const scf_block = block.slice(0, structure.end)
     const after_structure = block.slice(structure.end)
     let forces = parse_varray(after_structure, `forces`)
     if (forces && forces.length !== elements.length) {
@@ -172,8 +181,8 @@ export function parse_vasprun_xml(content: string, warn: WarnFn): ParsedTrajecto
     const stress = parse_varray(after_structure, `stress`)
     if (stress?.length === 3)
       Object.assign(metadata, vasp_stress_metadata(stress as Matrix3x3))
-    const final_energies = last_tag_body(block, `energy`)?.body ?? ``
-    const last_scstep = last_tag_body(block, `scstep`)?.body ?? ``
+    const final_energies = tag_body(after_structure, `energy`)?.body ?? ``
+    const last_scstep = last_tag_body(scf_block, `scstep`)?.body ?? ``
     const scf_energies = last_tag_body(last_scstep, `energy`)?.body ?? final_energies
     for (const [energy_block, keys] of [
       [scf_energies, SCF_ENERGY_KEYS],
@@ -184,15 +193,22 @@ export function parse_vasprun_xml(content: string, warn: WarnFn): ParsedTrajecto
         if (value !== null) metadata[key] = value
       }
     }
-    // the closing block's TOTEN differs from the SCF one by PV when PSTRESS is set
+    // The closing block's TOTEN adds terms VASP computes after the SCF loop (van der Waals
+    // corrections), which belong to all three energies, and PV, which makes it the enthalpy
     const closing_toten = scalar_of(final_energies, `e_fr_energy`)
-    if (
-      closing_toten !== null &&
-      typeof metadata.energy === `number` &&
-      Math.abs(closing_toten - metadata.energy) > 1e-6
-    )
-      metadata.enthalpy = closing_toten
-    const n_scf_steps = block.split(`<scstep>`).length - 1
+    if (closing_toten !== null && typeof metadata.energy === `number`) {
+      const volume = Math.abs(math.det_3x3(lattice_matrix))
+      const pv = ((pstress_kbar / 10) * volume) / EV_PER_A3_TO_GPA
+      const post_scf = closing_toten - pv - metadata.energy
+      // the PV part covers older VASP versions' slightly different eV
+      if (Math.abs(post_scf) > 1e-6 * (1 + Math.abs(pv))) {
+        for (const [, key] of SCF_ENERGY_KEYS) {
+          if (typeof metadata[key] === `number`) metadata[key] += post_scf
+        }
+      }
+      if (pv !== 0) metadata.enthalpy = closing_toten
+    }
+    const n_scf_steps = scf_block.split(`<scstep>`).length - 1
     if (n_scf_steps > 0) metadata.n_scf_steps = n_scf_steps
 
     frames.push(
@@ -211,9 +227,6 @@ export function parse_vasprun_xml(content: string, warn: WarnFn): ParsedTrajecto
   if (frames.length === 0) throw new Error(`vasprun.xml contains no complete <calculation>`)
 
   const version = tag_body(content, `i`, `version`)?.body.trim()
-  // The <parameters> echo carries every INCAR tag with its default, the <incar> echo only
-  // what the user set, so the tags are read from the former and fall back to the whole file
-  const parameters = tag_body(content, `parameters`)?.body ?? content
   return vasp_run(`vasprun`, frames, atom_masses, {
     ibrion: scalar_of(parameters, `IBRION`),
     potim: scalar_of(parameters, `POTIM`),

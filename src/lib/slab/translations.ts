@@ -13,7 +13,7 @@ export const species_keys_of = (sites: Site[]): string[] =>
 
 // Fractional offset folded into [-0.5, 0.5): the nearest periodic image of a coordinate
 // difference along one axis.
-const centered_frac = (frac: number): number => frac - Math.round(frac)
+export const centered_frac = (frac: number): number => frac - Math.round(frac)
 
 // Cartesian distance between two fractional positions via the nearest periodic image on
 // every axis. The positions compared here are meant to coincide, so the nearest image is

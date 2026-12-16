@@ -78,9 +78,12 @@ export function upsample_grid(
   factor: number,
   periodic = false,
 ): BandEnergyGrid {
-  if (factor <= 1) return grid
+  const dims = grid_dimensions(grid)
+  // A periodic single-point axis (an n×n×1 k-mesh of a 2D material) is repeated to the 2 points
+  // marching cubes needs, whatever the factor
+  if (factor <= 1 && !(periodic && dims.includes(1))) return grid
 
-  const [size_x, size_y, size_z] = grid_dimensions(grid)
+  const [size_x, size_y, size_z] = dims
   const [stride_x, stride_y, stride_z] = scalar_grid_strides(grid)
   const { values } = grid
 
@@ -89,7 +92,8 @@ export function upsample_grid(
   const endpoint = periodic ? 0 : 1
   const [pixel_x, pixel_y, pixel_z] = [size_x - endpoint, size_y - endpoint, size_z - endpoint]
   const [new_nx, new_ny, new_nz] = [pixel_x, pixel_y, pixel_z].map(
-    (period) => Math.round(period * factor) + endpoint,
+    (period) =>
+      Math.max(Math.round(period * Math.max(factor, 1)), periodic ? 2 : 0) + endpoint,
   )
   // Bound the point count, not the factor: output grows as factor³ per band, so the settings
   // cap of 5 bounds nothing (100³ at factor 5 is 496³ = 1.22e8 points, 976 MB per band).

@@ -104,6 +104,10 @@ test.each([
   [`traj.h5?X-Amz-Expires=300`, `traj.h5`],
   [`https://cdn.example/a/b.cif#frag`, `b.cif`],
   [`bare-name`, `bare-name`],
+  // a dropped link is percent-encoded, a picked one may hold a bare `%`
+  [`https://example.com/my%20α%CE%B1.cif`, `my αα.cif`],
+  [`/files/50%_Cu.cif`, `50%_Cu.cif`],
+  [`https://example.com/o/dir%2FPOSCAR?alt=media`, `POSCAR`],
   [`https://example.com/dir/`, `https://example.com/dir/`],
 ])(`basename_from_url(%s) = %s`, (url, expected) => {
   expect(basename_from_url(url)).toBe(expected)

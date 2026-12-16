@@ -46,7 +46,7 @@ test = [
 ]
 
 [build-system]
-requires = ["uv_build>=0.13.12,<0.14"]
+requires = ["uv_build>=0.13.15,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
@@ -60,7 +60,7 @@ testpaths = ["matterviz", "tests"]
 addopts = "--doctest-modules"
 
 [tool.ruff]
-required-version = ">=0.17.6" # rule names as selectors and in ruff: ignore[...] comments
+required-version = ">=0.17.7" # rule names as selectors and in ruff: ignore[...] comments
 output-format = "concise"
 extend-exclude = ["matterviz/widgets/_schema_traits.py"] # generated
 
@@ -72,33 +72,34 @@ ignore = [
   "PTH", # house style: os.path over pathlib
   "any-type", # widgets and converters take duck-typed pymatgen/ASE/phonopy objects
   "complex-structure", # plot builders branch on many input types and options
-  "docstring-extraneous-exception", # a docstring may name what its callees raise
-  "docstring-missing-exception", # docstrings document behavior, not every raise
-  "docstring-missing-returns", # nor every return value
-  "docstring-missing-yields", # nor every yield
+  "extraneous-docstring-exception", # a docstring may name what its callees raise
+  "undocumented-raised-exception", # docstrings document behavior, not every raise
+  "missing-docstring-returns-section", # nor every return value
+  "missing-docstring-yields-section", # nor every yield
   "hardcoded-string-charset", # "0123456789" next to its subscript twin reads better than string.digits
   "import-outside-top-level", # lazy imports keep optional deps and heavy modules off the import path
   "magic-value-comparison", # physical constants and plot defaults are clearer inline
-  "missing-blank-line-after-summary", # multi-line docstring summaries
+  "incorrect-blank-line-after-docstring-summary", # multi-line docstring summaries
   "missing-copyright-notice", # no per-file copyright headers, license file covers the repo
   "missing-trailing-comma", # conflicts with ruff format
-  "no-self-use", # traitlets @validator/@default handlers must be methods
+  "unused-self", # traitlets @validator/@default handlers must be methods
   "non-augmented-assignment", # x = x / y builds anew: /= raises on int arrays, |= skips trait events
   "non-empty-init-module", # __init__.py holds the public API (lazy widget imports, notebook setup)
   "literal-membership", # a set literal raises on unhashable input where the tuple fell through
-  "raise-vanilla-args", # long exception messages are the point, no custom exception classes
-  "read-whole-file", # house style: open() over pathlib read_text
+  "raise-exception-with-message", # long exception messages are the point, no custom exception classes
+  "manual-path-read", # house style: open() over pathlib read_text
   "reimplemented-operator", # key=lambda row: row[0] reads as well as operator.itemgetter(0)
   "reimplemented-starmap", # a comprehension reads better than list(starmap(...))
-  "too-many-arguments", # plot functions expose many keyword options
+  "too-many-parameters", # plot functions expose many keyword options
   "too-many-branches", # same as complex-structure
   "too-many-locals", # same as complex-structure
-  "too-many-positional-arguments", # same as too-many-arguments
+  "too-many-positional-parameters", # same as too-many-parameters
   "unnecessary-collection-call", # dict(key=val) kwargs read better for plot and widget options
-  "write-whole-file", # same as read-whole-file, for write_text
+  "manual-path-write", # same as manual-path-read, for write_text
 ]
 pydocstyle.convention = "google"
-pylint.allow-dunder-method-names = ["_repr_mimebundle_"] # IPython's display protocol
+# IPython's and marimo's display protocols
+pylint.allow-dunder-method-names = ["_display_", "_repr_mimebundle_"]
 isort.lines-after-imports = 2
 isort.split-on-trailing-comma = false
 pep8-naming.ignore-names = ["E_kin", "E_pot", "E_tot", "kT"]
@@ -112,7 +113,7 @@ docstring-code-format = true
 "matterviz/widgets/*" = ["private-member-access"]
 "**/tests/*" = [
   "assert", # pytest asserts
-  "boolean-type-hint-positional-argument", # parametrized bool test args
+  "boolean-annotated-positional-parameter", # parametrized bool test args
   "float-equality-comparison", # exactly representable values, or exactness is the point
   "implicit-namespace-package", # tests/widgets has no __init__.py
   "import-private-name", # tests exercise private helpers directly

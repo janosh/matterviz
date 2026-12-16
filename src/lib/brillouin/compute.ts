@@ -1,6 +1,5 @@
 // Brillouin zone generation via convex hull
 
-import { format_num } from 'svelte-widgets/format'
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import { Vector3 } from 'three/webgpu'
@@ -61,21 +60,25 @@ function bragg_planes(
   return planes.toSorted((plane_a, plane_b) => plane_a.len_sq - plane_b.len_sq)
 }
 
-// Spatial-hash cell edge; insert()'s neighbor probe relies on it being well over 4·TOL
-const DEDUP_CELL = TOL * 10
-
 // O(1) duplicate vertex detection using spatial hashing
 class VertexDeduplicator {
   private readonly grid = new Map<string, Vec3[]>()
+  private readonly tol: number
 
-  // Adds `vertex` unless a stored one lies within TOL per axis; returns whether it was new
+  constructor(tol = TOL) {
+    this.tol = tol
+  }
+
+  // Adds `vertex` unless a stored one lies within `tol` per axis; returns whether it was new
   insert(vertex: Vec3): boolean {
-    // A match within TOL can only sit in a neighbor cell when the vertex lies near that
-    // boundary, so probe neighbors within 2·TOL of it, not all 27 cells
+    const { tol } = this
+    const cell_len = 10 * tol // the neighbor probe below relies on it being well over 4·tol
+    // A match within `tol` can only sit in a neighbor cell when the vertex lies near that
+    // boundary, so probe neighbors within 2·tol of it, not all 27 cells
     const cells = vertex.map((val) => {
-      const base = Math.floor(val / DEDUP_CELL)
-      const offset = val - base * DEDUP_CELL
-      return [base, offset < 2 * TOL ? -1 : 0, offset > DEDUP_CELL - 2 * TOL ? 1 : 0]
+      const base = Math.floor(val / cell_len)
+      const offset = val - base * cell_len
+      return [base, offset < 2 * tol ? -1 : 0, offset > cell_len - 2 * tol ? 1 : 0]
     })
     const [[base_x, lo_x, hi_x], [base_y, lo_y, hi_y], [base_z, lo_z, hi_z]] = cells
 
@@ -88,9 +91,9 @@ class VertexDeduplicator {
           if (
             neighbors?.some(
               ([vector_1, vector_2, vector_3]) =>
-                Math.abs(vector_1 - vertex[0]) < TOL &&
-                Math.abs(vector_2 - vertex[1]) < TOL &&
-                Math.abs(vector_3 - vertex[2]) < TOL,
+                Math.abs(vector_1 - vertex[0]) < tol &&
+                Math.abs(vector_2 - vertex[1]) < tol &&
+                Math.abs(vector_3 - vertex[2]) < tol,
             )
           )
             return false
@@ -398,6 +401,15 @@ export function compute_convex_hull(
   return { vertices: unique_verts, faces, edges }
 }
 
+// Hull of a zone's or wedge's corners. A cell rounded to 4-8 decimals splits a corner into
+// several ~1e-6 apart, on which quickhull returns wrong solids (volumes off by 4 to 33%), so
+// corners within 1e-4 of the zone's radius count as one.
+function zone_hull(points: Vec3[]): IrreducibleBZData {
+  const radius = Math.max(...points.map((point) => Math.hypot(...point)))
+  const dedup = new VertexDeduplicator(1e-4 * radius)
+  return hull_geometry(compute_convex_hull(points.filter((point) => dedup.insert(point))))
+}
+
 // Compute complete Brillouin zone with topology and volume. Order 1 is the exact Wigner-Seitz
 // cell; orders 2 and 3 return the convex hull of zones 1..n (the union itself is not convex),
 // so their `volume` is that hull's volume rather than n·V₁.
@@ -408,7 +420,7 @@ export function compute_brillouin_zone(k_lattice: Matrix3x3, order = 1): Brillou
   // too few vertices throw in first_bz_vertices (order 1) or compute_convex_hull
   return {
     order,
-    ...hull_geometry(compute_convex_hull(generate_bz_vertices(k_lattice, order))),
+    ...zone_hull(generate_bz_vertices(k_lattice, order)),
     k_lattice,
   }
 }
@@ -501,48 +513,17 @@ export function compute_ibz_clipping_planes(point_group_ops: Matrix3x3[]): Clipp
   return planes
 }
 
-// Clip polyhedron vertices by a half-space, adding intersection points where edges cross
-function clip_polyhedron_by_plane(
-  vertices: Vec3[],
-  faces: number[][],
-  plane: ClippingPlane,
-): Vec3[] {
-  const { normal, dist } = plane
-  const signed_dists = vertices.map((vertex) => math.dot(vertex, normal) - dist)
-
-  // Keep vertices inside the half-space
-  const result = vertices.filter((_, idx) => signed_dists[idx] <= TOL)
-
-  const edge_set = new Set<string>()
-  for (const face of faces) {
-    for (const [idx, vertex_idx] of face.entries()) {
-      edge_set.add(edge_key(vertex_idx, face[(idx + 1) % face.length]))
-    }
-  }
-
-  // Add intersection points where edges cross the plane
-  for (const key of edge_set) {
-    const [index_1, index_2] = key.split(`,`).map(Number)
-    const distance_1 = signed_dists[index_1]
-    const distance_2 = signed_dists[index_2]
-
-    // Edge crosses plane if exactly one endpoint is inside the half-space
-    const inside1 = distance_1 <= TOL
-    const inside2 = distance_2 <= TOL
-    if (inside1 !== inside2) {
-      const denom = distance_1 - distance_2
-      // Skip if denominator too small (tighter than TOL for numerical stability)
-      if (Math.abs(denom) < 1e-12) continue
-      const frac = distance_1 / denom
-      // Only add intersection if it's not at an endpoint (which is already kept)
-      if (frac > TOL && frac < 1 - TOL) {
-        result.push(math.lerp_vec3(vertices[index_1], vertices[index_2], frac))
-      }
-    }
-  }
-
-  return result
-}
+// Sutherland-Hodgman: the part of a convex polygon with n·x ≤ 0. No tolerance: a corner lost to
+// round-off comes back as the cut next to it.
+const clip_polygon = (polygon: Vec3[], normal: Vec3): Vec3[] =>
+  polygon.flatMap((vertex, idx) => {
+    const next = polygon[(idx + 1) % polygon.length]
+    const [dist, next_dist] = [math.dot(vertex, normal), math.dot(next, normal)]
+    const kept = dist <= 0 ? [vertex] : []
+    if (dist <= 0 !== next_dist <= 0)
+      kept.push(math.lerp_vec3(vertex, next, dist / (dist - next_dist)))
+    return kept
+  })
 
 // Compute the irreducible Brillouin zone by clipping the full BZ with symmetry planes.
 // time_reversal (default on): E(k) = E(−k) without magnetic order, so the k-space symmetry is
@@ -576,26 +557,13 @@ export function compute_irreducible_bz(
     }
   }
 
-  let current_vertices = [...bz_data.vertices]
-  let current_faces = [...bz_data.faces]
-
-  for (const plane of clipping_planes) {
-    // Planes from the Dirichlet construction are consistently oriented (the kept side
-    // n·x ≤ 0 always contains the reference direction) so clip directly — flipping a
-    // plane would select the wrong half-space and break the fundamental-domain property
-    const clipped = clip_polyhedron_by_plane(current_vertices, current_faces, plane)
-    // Fewer than 4 vertices (or a degenerate hull) means the plane did not cut the polyhedron
-    // the way a symmetry plane must; skipping it would yield a wrong IBZ volume and
-    // multiplicity, so this throws instead
-    if (clipped.length < 4) {
-      throw new Error(
-        `IBZ clipping by plane n=[${plane.normal.map((val) => format_num(val)).join(`, `)}] left ${clipped.length} vertices (need ≥ 4 for a polyhedron)`,
-      )
-    }
-    const hull = compute_convex_hull(clipped)
-    current_vertices = hull.vertices
-    current_faces = hull.faces
-  }
-
-  return hull_geometry(compute_convex_hull(current_vertices))
+  // Every plane passes through Γ, so the wedge is the cone from Γ over what they leave of the
+  // zone's faces. Re-hulling after each cut collapsed some rounded cells' wedges to nothing.
+  const polygons = bz_data.faces.map((face) =>
+    clipping_planes.reduce(
+      (polygon, { normal }) => clip_polygon(polygon, normal),
+      face.map((idx) => bz_data.vertices[idx]),
+    ),
+  )
+  return zone_hull([[0, 0, 0], ...polygons.flat()])
 }

@@ -30,7 +30,13 @@
         entry_id: `${prefix}-${element.toLowerCase()}`,
         e_above_hull: 0,
       })),
-      { composition, energy: -1, entry_id: `${prefix}-compound`, e_above_hull: 0.1 },
+      {
+        composition,
+        energy: -1,
+        e_form_per_atom: -0.5, // places the compound without element refs
+        entry_id: `${prefix}-compound`,
+        e_above_hull: 0.1,
+      },
     ]
   }
 

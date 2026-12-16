@@ -57,6 +57,7 @@ describe(`hierarchy chart helpers`, () => {
       percent: `20%`,
       'label+value': `A1 4`,
       'label+percent': `A1 20%`,
+      'label+value+percent': `A1 4 (20%)`,
       'label+parent-percent': `A1 (40%)`,
     } as const
     const modes = Object.keys(expected) as (keyof typeof expected)[]

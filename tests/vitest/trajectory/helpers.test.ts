@@ -152,6 +152,7 @@ describe(`trajectory helpers`, () => {
   it.each([
     [`O1`, `O`], [`Fe1`, `Fe`], [`Sn1`, `Sn`], [`Cl2`, `Cl`], [`Co1`, `Co`], [`C12`, `C`],
     [`O_a`, `O`], [`Fe_hs`, `Fe`], [`Fe2+`, `Fe`], [`OW1`, `O`], [`Hw`, `H`], [`ca1`, `Ca`],
+    [`D1`, `H`], [`D+`, `H`], [`Dy1`, `Dy`], [`T1`, undefined],
     [`Water`, undefined], [`Type1`, undefined], [`X`, undefined], [`X1`, undefined],
     [`13C`, undefined], [`_O`, undefined], [``, undefined],
   ])(`element_from_species_label(%j) is %j`, (label, element) => {

@@ -40,6 +40,7 @@
   // no outer inset by default: cells tile flush with the container
   const DEFAULT_PADDING: Required<Sides> = { t: 0, b: 0, l: 0, r: 0 }
   const LABEL_MARGIN = 6 // px clearance between label text and cell edges
+  const CORNER_LABEL_SCALE = 0.12 // top-left label size per side length of its cell
 
   let {
     data = $bindable([]),
@@ -51,6 +52,7 @@
     max_children = $bindable(DEFAULTS.treemap.max_children),
     other_label = `Other`,
     max_depth = $bindable(DEFAULTS.treemap.max_depth),
+    top_level_gap = $bindable(DEFAULTS.treemap.top_level_gap),
     padding_inner = $bindable(DEFAULTS.treemap.padding_inner),
     padding_top = $bindable(DEFAULTS.treemap.padding_top),
     padding_outer = $bindable(DEFAULTS.treemap.padding_outer),
@@ -71,6 +73,7 @@
     color_bar_side = `right`,
     tween,
     value_format = `,`,
+    title,
     padding = DEFAULT_PADDING,
     legend = {},
     show_legend,
@@ -87,11 +90,12 @@
     // show_controls, controls_toggle_props, header_controls and children
     // reach ChartShell through rest
     ...rest
-  }: Omit<HTMLAttributes<HTMLDivElement>, `children`> &
+  }: Omit<HTMLAttributes<HTMLDivElement>, `children` | `title`> &
     BasePlotProps &
     // data/value semantics, coloring, legend, export and node handlers shared with Sunburst
     HierarchyChartProps<Metadata> & {
-      padding_inner?: number // px gap between sibling cells
+      top_level_gap?: number // px gap between the top-level cells of the current view
+      padding_inner?: number // px gap between sibling cells below the top level
       padding_top?: number // px header strip on branch cells (0 = no headers)
       padding_outer?: number // px inset of children within their parent (plotly marker.pad)
       // Structured multiline labels; unlike cell_content keeps built-in hover/click/tooltip
@@ -101,7 +105,9 @@
       // names wrapping at underscores, and labels that fit no candidate left out
       label_align?: TreemapLabelAlign
       label_min_font_size?: number // px floor used by shrink mode
-      label_max_font_size?: number // px ceiling for leaf/cutoff labels
+      // px ceiling for leaf/cutoff labels: centered ones fill their cell up to it, top-left
+      // ones grow with their cell's size
+      label_max_font_size?: number
       parent_label_font_size?: number // px size/ceiling for branch header labels
       // Zoom transition timing (resizes/data swaps snap instantly). `interpolate` and
       // `duration`-as-function are the component's own: the tweened value is a tiling
@@ -130,6 +136,7 @@
     }),
     label_text: () => (show_labels ? label_text : null),
     value_format: () => value_format,
+    title: () => title,
     padding: () => padding,
     color_values: () => color_values,
     color_scale: () => color_scale,
@@ -161,7 +168,7 @@
       chart_state.arcs,
       zoom_idx,
       { width: chart_state.inner_width, height: chart_state.inner_height },
-      { padding_inner, padding_top, padding_outer },
+      { top_level_gap, padding_inner, padding_top, padding_outer },
     ),
   )
   let header_height = $derived(header_strip(padding_top, padding_outer))
@@ -270,12 +277,21 @@
       return [normalize_treemap_label_lines(variants[0]?.text)]
     }),
   )
-  // Measured at max size once per font/zoom change, not per tween frame
+  // Top-left labels start at a size set by their cell: shrinking them all from the maximum, as
+  // centered ones do, would turn many sideways just to fit a larger font
+  const leaf_size = (idx: number): number => {
+    if (label_align !== `top-left`) return leaf_font_size
+    const { width, height } = target_rects[idx]
+    // whole px, so that cells share cached text measurements
+    const cell_size = Math.round(CORNER_LABEL_SCALE * Math.sqrt(width * height))
+    return Math.min(leaf_font_size, Math.max(chart_state.label_font.font_size, cell_size))
+  }
+  // Measured at max size once per font/zoom/size change, not per tween frame
   let label_blocks: TreemapLabelBlock[][] = $derived(
     label_lines.map((candidates, idx) => {
       const header = is_header(chart_state.arcs[idx])
       const font = header ? header_font : chart_state.label_font
-      const font_size = header ? header_font_size : leaf_font_size
+      const font_size = header ? header_font_size : leaf_size(idx)
       return candidates.map((lines) => measure_treemap_label_block(lines, font_size, font))
     }),
   )
@@ -326,6 +342,7 @@
   // tiling: tweened rects re-ran this ~24x per zoom and flickered the icons (a cell still
   // collapsed in the tween's start frame was skipped).
   let chrome_color = $derived.by(() => {
+    if (chart_state.has_title) return undefined // the chrome sits beside the title
     const [probe_x, probe_y] = [chart_state.inner_width - 1, 1]
     const hit_idx = settled_idxs.findLast((idx) => {
       const { x, y, width, height } = target_rects[idx]
@@ -360,6 +377,7 @@
       bind:controls_open
       bind:value_mode
       bind:max_depth
+      bind:top_level_gap
       bind:padding_inner
       bind:padding_top
       bind:padding_outer
@@ -447,10 +465,12 @@
                 {@const label_opacity = chart_state.node_dim(idx).label_opacity}
                 {#snippet label_lines(halo: boolean)}
                   {#each lbl.lines as line}
+                    <!-- On the tspan: WebKit doesn't inherit dominant-baseline from <text> -->
                     <tspan
                       class={line.class}
                       x={lbl.x}
                       y={line.y}
+                      dominant-baseline="central"
                       font-size={lbl.font_size * line.font_scale}
                       font-weight={line.font_weight}
                       opacity={line.opacity}
@@ -468,7 +488,6 @@
                       aria-hidden="true"
                       x={lbl.x}
                       y={lbl.lines[0].y}
-                      dominant-baseline="central"
                       transform={lbl.transform}
                       font-size={lbl.font_size}
                       style="fill: {label_halo}; stroke: {label_halo}"
@@ -482,7 +501,6 @@
                     data-treemap-node-idx={idx}
                     x={lbl.x}
                     y={lbl.lines[0].y}
-                    dominant-baseline="central"
                     transform={lbl.transform}
                     style:fill="var(--treemap-label-color, {label_fill})"
                     fill-opacity={label_opacity}
@@ -579,10 +597,6 @@
     /* selectable so labels can be copied; clicks reach the cell via data-treemap-node-idx */
     -webkit-user-select: text;
     user-select: text;
-  }
-  /* WebKit doesn't inherit dominant-baseline from <text> to <tspan> */
-  .cell-label tspan {
-    dominant-baseline: inherit;
   }
   .cell-label.start {
     text-anchor: start;

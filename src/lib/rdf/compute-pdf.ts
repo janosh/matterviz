@@ -1,5 +1,5 @@
 import { compute_lattice_params } from '#lib/math.ts'
-import { get_element_counts } from '#lib/structure/density.ts'
+import { count_species, get_element_counts } from '#lib/structure/density.ts'
 import { type PdfWeighting, pdf_scattering_weights } from '#lib/scattering/index.ts'
 import type { AnyStructure, Crystal } from '#lib/structure/index.ts'
 import { to_error } from 'svelte-widgets/utils'
@@ -123,7 +123,15 @@ export function weight_pdf_partials(
     rho_0 = number_density(structure),
   }: Pick<TotalPdfOptions, `radiation` | `s_val`> & { rho_0?: number } = {},
 ): TotalPdfPattern {
-  const composition = site_composition(structure)
+  // neutrons tell D and T from H
+  const by_isotope = radiation === `neutron`
+  const composition: Record<string, number> = by_isotope
+    ? count_species(structure)
+    : site_composition(structure)
+  const isotopes_of = (element: string): string[] =>
+    by_isotope && element === `H`
+      ? [`H`, `D`, `T`].filter((isotope) => isotope in composition)
+      : [element]
 
   let weighting: PdfWeighting
   try {
@@ -158,7 +166,13 @@ export function weight_pdf_partials(
     // of 2 is the classic total-PDF bug: the weights then sum to less than 1, so the total
     // g(r) tends to something below 1 and every cross correlation is under-weighted.
     const multiplicity = el_a === el_b ? 1 : 2
-    const weight = multiplicity * weighting.pair_weight(el_a, el_b)
+    // the partials don't tell isotopes apart, so each counts as spread over all H sites
+    let weight = 0
+    for (const isotope_a of isotopes_of(el_a)) {
+      for (const isotope_b of isotopes_of(el_b)) {
+        weight += multiplicity * weighting.pair_weight(isotope_a, isotope_b)
+      }
+    }
     pair_weights[`${el_a}-${el_b}`] = weight
     for (let bin_idx = 0; bin_idx < n_bins; bin_idx++) {
       g_r[bin_idx] += weight * partial.g_r[bin_idx]

@@ -243,7 +243,7 @@
     display_mode = $bindable(DEFAULTS.trajectory.display_mode),
     plot_type = $bindable(DEFAULTS.trajectory.plot_type),
     distribution_property = $bindable(),
-    layout = DEFAULTS.trajectory.layout,
+    pane_layout = DEFAULTS.trajectory.pane_layout,
     pane_ratio = $bindable(0.5),
     structure_props = {},
     live_scene_props = $bindable(),
@@ -319,7 +319,7 @@
     // Independent of time-series visibility; uses the highest-priority property if unset.
     distribution_property?: string | null
     // 'auto' adapts to the element size, 'horizontal'/'vertical' force a split direction
-    layout?: `auto` | Orientation
+    pane_layout?: `auto` | Orientation
     // Fraction of the space given to the structure pane, the plot gets the rest.
     pane_ratio?: number
     // Props forwarded to the structure viewer.
@@ -980,9 +980,9 @@
   // Measured on .content-area, not the wrapper: a mounted controls bar is ~32px of the
   // wrapper's height that no pane ever gets
   let actual_layout = $derived(
-    layout === `auto`
+    pane_layout === `auto`
       ? pick_pane_orientation(content_size.width, content_size.height)
-      : layout,
+      : pane_layout,
   )
   // The check shows only once the write lands: a denied clipboard (insecure origin, no
   // permission) is logged instead of claiming a copy that never happened

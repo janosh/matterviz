@@ -51,6 +51,7 @@ const preprocessor = <T>(load: () => Promise<T>) => {
   return Object.assign(get, { load: async () => (loaded ??= await load()) })
 }
 const trajectory_io = preprocessor(() => import(`./preprocessors/trajectory.ts`))
+const structures_io = preprocessor(() => import(`./preprocessors/structures.ts`))
 const volume_io = preprocessor(() => import(`./preprocessors/volume.ts`))
 const spectral_io = preprocessor(() => import(`./preprocessors/spectral.ts`))
 const lobster_io = preprocessor(() => import(`./preprocessors/lobster.ts`))
@@ -158,7 +159,7 @@ const cartesian_plot_drive = (keys: string): DrivenProp[] => [
 const hierarchy_drive = (keys: string): DrivenProp[] => [
   ...with_plot_controls(`value_mode sort level_lighten min_fraction max_children other_label
     max_depth show_labels label_text zoom_on_click show_breadcrumbs legend show_legend
-    value_format padding export_formats export_filename ${keys}`),
+    value_format title padding export_formats export_filename ${keys}`),
   writeback_prop(`zoom_root_id`),
 ]
 // Treemap/Sunburst nodes: `data` as given, or the arity -> chemical system (-> formula) tree
@@ -185,10 +186,10 @@ const scene_pick_keys = words(`atom_radius show_atoms same_size_atoms show_bonds
 // are defaulted in get_scene_props rather than picked verbatim.
 const scene_prop_keys = [...scene_pick_keys, `auto_rotate`, `gizmo`]
 
-// Top-level Structure traits the trajectory forwards into its nested structure_props
+// Top-level Structure traits forwarded into a nested structure_props
 // (show_site_labels/show_site_indices are NOT here -- they ride inside scene_props). cutaway
 // is JSON CutawaySettings, sliced in the displayed cell; a hotspots-pane cutaway overrides it
-const traj_structure_prop_keys = words(
+const nested_structure_prop_keys = words(
   `show_image_atoms color_scheme background_color background_opacity cutaway`,
 )
 
@@ -201,11 +202,19 @@ const get_scene_props = (model: AnyModel) => ({
   gizmo: get_prop(model, `gizmo`) ?? DEFAULTS.structure.gizmo,
 })
 
-// Trajectory forwards a fixed config object to its embedded Structure view.
-const get_structure_props = (model: AnyModel) => ({
-  scene_props: get_scene_props(model),
-  ...pick_props(model, traj_structure_prop_keys),
-})
+// Trajectory and StructureExplorer forward a fixed config object to their embedded Structure view.
+const nested_structure_prop = derived_prop(
+  `structure_props`,
+  [...scene_prop_keys, ...nested_structure_prop_keys],
+  (model) => ({
+    scene_props: get_scene_props(model),
+    ...pick_props(model, nested_structure_prop_keys),
+  }),
+  {
+    ...nested_targets([`structure_props`, `scene_props`], scene_prop_keys),
+    ...nested_targets([`structure_props`], nested_structure_prop_keys),
+  },
+)
 
 // Spectral traits carry pymatgen as_dict() documents (or matterviz-shaped ones), alone or
 // as {label: document}; Bands/Dos take {label: normalized} records, with an empty label
@@ -416,9 +425,10 @@ type WidgetSpec = {
   html_figure?: string
 }
 
-// Every prop a spec drives: its own, and the style every component takes on its root
+// Every prop a spec drives: its own, and the style every component takes on its root. Its trait
+// is named css: ipywidgets' DOMWidgetView takes a `style` trait for a StyleModel and throws
 const driven_props = ({ drive }: WidgetSpec): readonly DrivenProp[] => [
-  drive_prop(`style`),
+  derived_prop(`style`, [`css`], (model) => get_prop(model, `css`), { css: [`style`] }),
   ...drive,
 ]
 // Viewers with a drop zone: file drops are off in notebooks
@@ -491,7 +501,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
         deps: [`highlighted_sites`, `structure`],
         refresh: true,
       },
-      ...traj_structure_prop_keys.map(drive_prop),
+      ...nested_structure_prop_keys.map(drive_prop),
       derived_prop(
         `source`,
         [`data_url`, `structure_string`, `structure`],
@@ -561,7 +571,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     data_keys: `trajectory`,
     static_props: no_file_drop,
     drive: [
-      ...drive_props(`show_controls layout auto_play step_labels property_labels`),
+      ...drive_props(`show_controls pane_layout auto_play step_labels property_labels`),
       // The JSON trait (pymatgen Trajectory, { frames }, array of structures) or a binary
       // envelope (readme) becomes an in-memory run; data_url is fetched and parsed by the file
       // viewer. A malformed trait throws like a malformed spectral one, failing the mount
@@ -605,15 +615,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       writeback_prop(`active_pane`),
       // Docked data inspector sidebar, closed by default as in the component
       writeback_prop(`data_inspector_open`, false),
-      derived_prop(
-        `structure_props`,
-        [...scene_prop_keys, ...traj_structure_prop_keys],
-        get_structure_props,
-        {
-          ...nested_targets([`structure_props`, `scene_props`], scene_prop_keys),
-          ...nested_targets([`structure_props`], traj_structure_prop_keys),
-        },
-      ),
+      nested_structure_prop,
     ],
   },
   scatter_plot: {
@@ -855,8 +857,8 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     data_keys: `data`,
     drive: [
       hierarchy_nodes_prop,
-      ...hierarchy_drive(`padding_inner padding_top padding_outer label_fit label_align
-        label_min_font_size label_max_font_size parent_label_font_size`),
+      ...hierarchy_drive(`top_level_gap padding_inner padding_top padding_outer label_fit
+        label_align label_min_font_size label_max_font_size parent_label_font_size`),
     ],
   },
   sunburst: {
@@ -1001,6 +1003,33 @@ export const WIDGETS: Record<string, WidgetSpec> = {
         { structure_props: [`structure_props`] },
       ),
       writeback_prop(`hovered_site_idx`),
+    ],
+  },
+  structure_explorer: {
+    data_keys: `structures series`,
+    drive: [
+      // A list of structures or (smaller) one binary envelope of them all (readme)
+      derived_prop(
+        `structures`,
+        [`structures`],
+        (model) => {
+          const value = get_prop(model, `structures`) ?? []
+          return is_binary_envelope(value)
+            ? structures_io().structures_from_binary(value)
+            : value
+        },
+        { structures: { type: [`object`, `array`] } },
+        structures_io.load,
+      ),
+      series_prop,
+      drive_prop(`show_elements`),
+      ...writeback_props({ selected_idx: 0, active_elements: [] }),
+      picked_prop(
+        `plot_props`,
+        `${plot_presentation_keys} x_axis x2_axis y_axis y2_axis ref_lines range_padding styles
+          show_legend color_scale color_bar size_scale density_contours annotation`,
+      ),
+      nested_structure_prop,
     ],
   },
   cohp: {

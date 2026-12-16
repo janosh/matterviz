@@ -166,7 +166,7 @@ test(
     // Looking straight down it overlaps both spheres: index 1 is the nearer surface.
     await page.evaluate(async () => {
       window.scatter_probe.set_count(2)
-      await window.scatter_probe.set_view([-10, 5, 10])
+      await window.scatter_probe.set_view([-10, 5, -10])
     })
     await expect
       .poll(async () => {

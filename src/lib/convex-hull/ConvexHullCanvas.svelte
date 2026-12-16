@@ -380,7 +380,9 @@
     position: relative;
     container-type: size; /* enable cqh/cqw for responsive sizing */
     width: 100%;
-    height: var(--hull-height, 500px);
+    height: var(--hull-height, auto);
+    contain-intrinsic-height: 500px;
+    min-height: 0;
     background: var(--scene-bg);
     border-radius: var(--scene-border-radius);
     /* one cell for every child: overlays count from the content box (see Structure.svelte) */

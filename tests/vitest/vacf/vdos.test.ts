@@ -1,5 +1,6 @@
 import type { VacfResult } from '#lib/vacf/index.ts'
-import { compute_vacf } from '#lib/vacf/compute-vacf.ts'
+import { compute_trajectory_spectroscopy } from '#lib/spectral/trajectory-spectroscopy.ts'
+import { central_difference_gain, compute_vacf } from '#lib/vacf/compute-vacf.ts'
 import { describe, expect, it } from 'vite-plus/test'
 import { build_vacf_input, circular_motion, ideal_gas } from './helpers.ts'
 
@@ -121,6 +122,45 @@ describe(`VDOS peak position`, () => {
     const line = compute_vacf(orbit(400, 0.02), { dt: 1, time_unit: `fs` }).curves[0].vdos
     const line_mean = line.reduce((sum, value) => sum + value, 0) / line.length
     expect(Math.max(...line) / line_mean).toBeGreaterThan(50)
+  })
+})
+
+describe(`central-difference attenuation`, () => {
+  // Two atoms orbiting at equal speed carry equal power at 0.05 and 0.35 cycles per frame.
+  // Differentiating the positions leaves (sin x / x)^2 of it: 98% and 14%.
+  it.each([`VACF`, `spectroscopy`])(`is undone in the %s VDOS`, (route) => {
+    const tones = [0.05, 0.35]
+    const orbits = tones.map(
+      (cycles) => circular_motion(1024, cycles, 1 / (2 * Math.PI * cycles)).positions,
+    )
+    const input = build_vacf_input(
+      orbits[0].map((frame, frame_idx) => [...frame, ...orbits[1][frame_idx]]),
+      { elements: [`H`, `H`] },
+    )
+    const masses = Float64Array.from([1, 1])
+    const spectrum =
+      route === `VACF`
+        ? (({ frequencies, curves }: VacfResult) => [frequencies, curves[0].vdos])(
+            compute_vacf(input),
+          )
+        : (({ vdos }) => [vdos.frequencies, vdos.power])(
+            compute_trajectory_spectroscopy(
+              { positions: input, masses },
+              { preprocessing: `raw` },
+            ),
+          )
+    const [slow, fast] = tones.map((tone) =>
+      Math.max(...spectrum[1].filter((_, bin) => Math.abs(spectrum[0][bin] - tone) < 0.01)),
+    )
+    // the tones fall between bins, which costs either peak up to 1%
+    expect(Math.abs(fast / slow - 1)).toBeLessThan(0.02)
+  })
+
+  it(`stays finite up to Nyquist`, () => {
+    expect(central_difference_gain(0)).toBe(1)
+    // x = 5π/6, sin x = 1/2
+    for (const cycles of [5 / 12, 0.45, 0.5])
+      expect(central_difference_gain(cycles)).toBeCloseTo(((5 * Math.PI) / 3) ** 2, 10)
   })
 })
 

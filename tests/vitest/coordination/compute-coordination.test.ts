@@ -13,6 +13,7 @@ import {
 import * as calc_module from '#lib/coordination/compute-coordination.ts'
 import CoordinationBarPlot from '#lib/coordination/CoordinationBarPlot.svelte'
 import CoordinationCutoffPlot from '#lib/coordination/CoordinationCutoffPlot.svelte'
+import { make_supercell } from '#lib/structure/supercell.ts'
 import { colors } from '#lib/state.svelte.ts'
 import { tick } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
@@ -194,6 +195,28 @@ describe(`coordination_vs_cutoff`, () => {
     const cubic = make_crystal(len, [[`Po`, [0, 0, 0]]])
     expect(coordination_vs_cutoff(cubic, [len])).toEqual([[6]])
     expect(compute_coordination_nums(cubic, { strategy: len }).coordination_nums).toEqual([6])
+  })
+
+  // The O shortened the metallic reference shell of every copy of the Li it bonds to, so
+  // Li at any distance came out with CN 0. Beyond 5.5 Å (O-Li plus Li-Li) nothing changes.
+  test(`an atom added to a supercell leaves the coordination of distant atoms alone`, () => {
+    const lithium = make_crystal(3.44, [
+      [`Li`, [0, 0, 0]],
+      [`Li`, [0.5, 0.5, 0.5]],
+    ])
+    const supercell = make_supercell(lithium, 4)
+    const oxygen = make_crystal(4 * 3.44, [[`O`, [0.125, 0.125, 0]]]).sites[0]
+    const { coordination_nums } = compute_coordination_nums({
+      ...supercell,
+      sites: [...supercell.sites, oxygen],
+    })
+    const distant = supercell.sites.flatMap(({ abc }, idx) => {
+      const deltas = abc.map((coord, axis) => coord - oxygen.abc[axis])
+      const dist = 4 * 3.44 * Math.hypot(...deltas.map((delta) => delta - Math.round(delta)))
+      return dist > 5.5 ? [coordination_nums[idx]] : []
+    })
+    expect(distant.length).toBeGreaterThan(50)
+    expect(new Set(distant)).toEqual(new Set([8])) // bcc
   })
 
   test(`coincident duplicate sites are not neighbors at any cutoff`, () => {

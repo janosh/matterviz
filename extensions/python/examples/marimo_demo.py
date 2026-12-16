@@ -6,8 +6,8 @@ Open with `marimo edit marimo_demo.py`, or run all cells with `uv run marimo_dem
 
 # marimo generates cells as `def _(...):` with injected args and `_`-prefixed cell-local
 # names, which these rules can't tell apart from real code:
-# ruff: file-ignore[missing-type-function-argument, missing-return-type-private-function]
-# ruff: file-ignore[invalid-argument-name, used-dummy-variable]
+# ruff: file-ignore[unannotated-parameter, missing-return-annotation-for-private-function]
+# ruff: file-ignore[non-lowercase-parameter-name, used-dummy-variable]
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["marimo", "matterviz>=0.11", "pymatgen"]
@@ -47,7 +47,7 @@ def _(Lattice, Structure, mo, mv):
     supercell_size = mo.ui.slider(1, 3, value=2, label="supercell n")
     # one viewer the controls update in place, shown by a cell of its own: a widget
     # made per rerun replaces the whole viewer, which blanks for a moment each time
-    viewer = mv.structure(style="height: 400px;")
+    viewer = mv.structure(css="height: 400px;")
     return dopant, host_site, perovskite, supercell_size, viewer
 
 

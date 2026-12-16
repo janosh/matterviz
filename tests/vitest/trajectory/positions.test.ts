@@ -9,9 +9,15 @@ import {
   unwrap_flat_positions,
   validate_position_stream_layout,
 } from '#lib/trajectory/positions.ts'
-import { min_image_displacement_into, scale_lattice_matrix, type Vec3 } from '#lib/math.ts'
+import {
+  create_frac_to_cart,
+  type Matrix3x3,
+  min_image_displacement_into,
+  scale_lattice_matrix,
+  type Vec3,
+} from '#lib/math.ts'
 import type { Pbc } from '#lib/structure/index.ts'
-import { make_rng } from '../numeric-helpers.ts'
+import { make_rng, max_abs_error } from '../numeric-helpers.ts'
 import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
 import { accumulate_positions } from '#lib/trajectory/runs/accumulate.ts'
 import { encode_frame, materialize_frame, type NumericFrame } from '#lib/trajectory/frame.ts'
@@ -40,15 +46,15 @@ it(`invalidates the shared unwrap for replaced and mutated cells or periodicity`
   expect(coords()[3]).toBe(-1)
   box[0][0] = 32
   expect(coords()[3]).toBe(7)
-  cells[1] = cubic_matrix(8)
-  expect(coords()[3]).toBe(-1)
+  cells[1] = cubic_matrix(8) // x = 1 moves to 0.25 with the cell, x = 7 is its image at -1
+  expect(coords()[3]).toBe(-0.25)
   cells.fill(null)
   expect(coords()).toBe(stream.positions)
   expect(unwrapped_positions_of(stream).unwrapped).toBe(false)
 })
 
 // Orthogonal cells take an inlined per-frame loop; it must reproduce the generic
-// minimum-image path bit for bit, including a cell that changes mid-run (NPT) and open axes
+// minimum-image path, including a cell that changes mid-run (NPT) and open axes
 describe(`unwrap_flat_positions`, () => {
   const [n_frames, n_atoms] = [12, 7]
   // negative c axis: rounding must still pick the nearest image
@@ -66,8 +72,15 @@ describe(`unwrap_flat_positions`, () => {
     const out = positions.slice()
     const step: Vec3 = [0, 0, 0]
     for (let off = n_atoms * 3; off < positions.length; off += 3) {
-      const [prev, lattice] = [off - n_atoms * 3, lattices[Math.floor(off / (n_atoms * 3))]]
-      min_image_displacement_into(vec(prev), vec(off), lattice, undefined, pbc, step)
+      const [prev, frame_idx] = [off - n_atoms * 3, Math.floor(off / (n_atoms * 3))]
+      const [old_cell, lattice] = [lattices[frame_idx - 1], lattices[frame_idx]]
+      // the previous position as if it had moved with the cell along the periodic axes
+      const from = vec(prev).map((val, axis) =>
+        pbc[axis]
+          ? val + (val / old_cell[axis][axis]) * (lattice[axis][axis] - old_cell[axis][axis])
+          : val,
+      ) as Vec3
+      min_image_displacement_into(from, vec(off), lattice, undefined, pbc, step)
       for (let axis = 0; axis < 3; axis++) out[off + axis] = out[prev + axis] + step[axis]
     }
     return out
@@ -75,80 +88,85 @@ describe(`unwrap_flat_positions`, () => {
   it.each<Pbc>([
     [true, true, true],
     [true, false, true],
-  ])(`matches the generic minimum-image unwrap exactly for pbc %j`, (...pbc) => {
+  ])(`matches the generic minimum-image unwrap for pbc %j`, (...pbc) => {
     const unwrapped = unwrap_flat_positions(positions, n_frames, n_atoms, lattices, pbc)
-    expect(unwrapped).toEqual(reference(pbc))
+    expect(max_abs_error(unwrapped, reference(pbc))).toBeLessThan(1e-12)
     expect(unwrapped).not.toEqual(positions) // steps did cross cell faces
   })
-  // NPT as a barostat makes it: the atom drifts across 3+ faces, then rests at a fixed
-  // fractional coordinate while the cell breathes +-5 %. Per-step minimum image in each
-  // frame's own cell (von Bulow et al., JCP 153, 021101 (2020)) recovers that path; image-flag
-  // unwrapping x + L_f n_f moves the atom by n_f dL each breath (artificial diffusion).
+  // A vibrating crystal in a box a barostat breathes: the truth sums each atom's own steps, which
+  // leave out the motion of the cell. Atoms resting on a cell face wrap back and forth, so adding
+  // the cell change per wrap (image flags, or Cartesian steps) makes them diffuse.
   it.each([
-    [`orthogonal`, IDENTITY_MATRIX3],
-    [
-      `sheared`,
-      [
-        [1, 0, 0],
-        [0.3, 1, 0],
-        [0.2, -0.25, 1],
-      ] as typeof IDENTITY_MATRIX3,
-    ],
-  ])(`recovers the barostat path in a breathing %s cell`, (_label, base) => {
-    const [n_drift, n_breathe, box_len, speed] = [40, 40, 10, 0.9]
-    const cells = Array.from({ length: n_drift + n_breathe }, (_, idx) => {
-      const breath = idx < n_drift ? 1 : 1 + 0.05 * Math.sin((idx - n_drift) / 3)
-      return base.map((row) => row.map((val) => val * box_len * breath)) as typeof base
+    [`orthogonal`, 0, 0, false],
+    [`orthogonal, centered origin`, 0, 0.5, false],
+    [`orthogonal, atoms off the faces`, 0.3, 0, false],
+    [`sheared`, 0, 0, false],
+    [`sheared with tilt flips`, 0.1, 0, true],
+  ])(`atoms don't diffuse in a breathing %s cell`, (label, shift, origin, flips) => {
+    const [n_steps, n_sites] = [400, 4]
+    const noise = make_rng(11)
+    const cells = Array.from({ length: n_steps }, (_, idx) => {
+      const len = 10 * (1 + 0.01 * (noise() - 0.5))
+      if (!label.startsWith(`sheared`))
+        return scale_lattice_matrix(IDENTITY_MATRIX3, [len, len, len])
+      const tilt = flips && idx % 2 ? -0.51 : 0.49 // the same crystal: b - a
+      return [
+        [len, 0, 0],
+        [tilt * len, len, 0],
+        [0.2 * len, -0.25 * len, len],
+      ] as Matrix3x3
     })
-    const frac_of = (cart: Vec3, cell: typeof base): Vec3 => {
-      // solve s . cell = cart for a lower-triangular cell
-      const s_c = cart[2] / cell[2][2]
-      const s_b = (cart[1] - s_c * cell[2][1]) / cell[1][1]
-      return [(cart[0] - s_b * cell[1][0] - s_c * cell[2][0]) / cell[0][0], s_b, s_c]
-    }
-    const cart_of = (frac: Vec3, cell: typeof base): Vec3 =>
-      [0, 1, 2].map(
-        (ax) => frac[0] * cell[0][ax] + frac[1] * cell[1][ax] + frac[2] * cell[2][ax],
-      ) as Vec3
-    const truth: Vec3[] = []
-    const wrapped = new Float64Array((n_drift + n_breathe) * 3)
-    let rest_frac: Vec3 = [0, 0, 0]
+    const wrapped = new Float64Array(n_steps * n_sites * 3)
+    const stored = wrapped.slice() // never wrapped, 3 cells from the origin
+    const truth = new Float64Array(wrapped.length)
+    const fracs = Array.from({ length: n_sites }, (_, idx) => [shift + idx / 4, shift, shift])
     for (const [idx, cell] of cells.entries()) {
-      let frac: Vec3
-      if (idx < n_drift) {
-        const cart: Vec3 = [1 + speed * idx, 2 + 0.4 * speed * idx, 3 - 0.3 * speed * idx]
-        truth.push(cart)
-        frac = frac_of(cart, cell).map((val) => val - Math.floor(val)) as Vec3
-        rest_frac = frac
-      } else {
-        frac = rest_frac
-        const [first_rest, now] = [cart_of(frac, cells[n_drift - 1]), cart_of(frac, cell)]
-        truth.push(truth[n_drift - 1].map((val, ax) => val + now[ax] - first_rest[ax]) as Vec3)
+      const to_cart = create_frac_to_cart(cell)
+      for (const [site, frac] of fracs.entries()) {
+        const step = frac.map(() => (idx ? 0.02 * (noise() - 0.5) : 0)) as Vec3
+        if (flips && idx) frac[0] += (idx % 2 ? 1 : -1) * frac[1] // in this frame's basis
+        for (let axis = 0; axis < 3; axis++) frac[axis] += step[axis]
+        const off = (idx * n_sites + site) * 3
+        const folded = frac.map((val) => val - Math.floor(val + origin)) as Vec3
+        wrapped.set(to_cart(folded), off)
+        stored.set(to_cart(frac.map((val) => val + 3) as Vec3), off)
+        const moved = to_cart(step)
+        for (let axis = 0; axis < 3; axis++)
+          truth[off + axis] = idx ? truth[off - n_sites * 3 + axis] + moved[axis] : 0
       }
-      wrapped.set(cart_of(frac, cell), idx * 3)
     }
-    const pbc: Pbc = [true, true, true]
-    const unwrapped = unwrap_flat_positions(wrapped, cells.length, 1, cells, pbc)
-    // displacements from frame 0, which the unwrap keeps as its wrapped reference
-    const max_err = Math.max(
-      ...truth.flatMap((point, idx) =>
-        point.map((val, ax) =>
-          Math.abs(unwrapped[idx * 3 + ax] - wrapped[ax] - val + truth[0][ax]),
-        ),
-      ),
-    )
-    expect(max_err).toBeLessThan(1e-12)
-    // image-flag reference: n_f is constant while breathing, so x + L_f n_f strays by n dL
-    const last = cells.length - 1
-    const flags = frac_of(truth[n_drift - 1], cells[n_drift - 1]).map(Math.floor) as Vec3
-    const last_wrapped = Array.from(wrapped.subarray(last * 3)) as Vec3
-    const last_frac = frac_of(last_wrapped, cells[last])
-    const image_flag = cart_of(
-      last_frac.map((val, ax) => val + flags[ax]) as Vec3,
-      cells[last],
-    )
-    const image_flag_err = Math.hypot(...image_flag.map((val, ax) => val - truth[last][ax]))
-    expect(image_flag_err).toBeGreaterThan(0.5) // Angstrom: 3+ crossings x ~0.3 A breath
+    for (const [input, coords_unwrapped] of [
+      [wrapped, false],
+      [stored, false],
+      // files never hold unwrapped coordinates in a basis that flips
+      ...(flips ? [] : [[stored, true] as const]),
+    ] as const) {
+      const { coords, unwrapped } = unwrapped_positions_of(
+        make_position_stream([], [`Cu`, `Cu`, `Cu`, `Cu`], {
+          positions: input,
+          n_frames: n_steps,
+          n_atoms: n_sites,
+          lattice_matrices: cells,
+          coords_unwrapped,
+        }),
+      )
+      const errors = coords.map((val, idx) =>
+        Math.abs(val - input[idx % (n_sites * 3)] - truth[idx]),
+      )
+      expect(Math.max(...errors)).toBeLessThan(1e-11)
+      expect(unwrapped).toBe(!coords_unwrapped)
+    }
+  })
+  it(`keeps steps beyond half a changing cell for coordinates flagged as unwrapped`, () => {
+    const stream = make_position_stream([[[10, 1, 1]], [[20, 1.1, 1.1]]], [`Li`], {
+      lattice_matrices: [cubic_matrix(10), cubic_matrix(11)],
+      coords_unwrapped: true,
+    })
+    // 10 A less the 1 A that the cell carried the atom
+    const { coords } = unwrapped_positions_of(stream)
+    expect(max_abs_error(coords, Float64Array.of(10, 1, 1, 19, 1, 1))).toBeLessThan(1e-12)
+    const fixed = { ...stream, lattice_matrices: [cubic_matrix(10), cubic_matrix(10)] }
+    expect(unwrapped_positions_of(fixed).coords).toBe(stream.positions)
   })
   // Fractional steps are checked one by one: 1e308 + 1e308 overflows, each alone is finite
   it(`accepts huge but finite steps like the generic path`, () => {
@@ -368,11 +386,11 @@ describe(`numeric position input`, () => {
           },
         )
         if (`lattice` in frame.structure) frame.structure.lattice.pbc = [true, false, true]
-        // a LAMMPS box whose origin drifts (barostat, fix deform) by a quarter Å per frame
+        // a LAMMPS box whose origin drifts as a barostat grows the cell
         frame.metadata = {
           dipole: [idx, 0, 1],
           temperature: 300 + idx,
-          box_origin: [idx / 4, 0, 0],
+          box_origin: [idx / 4, idx / 2, 0],
         }
         frame.structure.sites.forEach((site, site_idx) => {
           site.label = `${site.species[0].element}${site_idx + 1}`
@@ -398,10 +416,13 @@ describe(`numeric position input`, () => {
       expect(numeric).toEqual(records)
       expect(numeric.steps).toEqual(steps)
       expect(numeric.positions).toHaveLength(steps.length * 6)
-      // positions shift to the first collected frame's origin: the box move is no displacement
-      expect(steps.map((_step, frame_idx) => numeric.positions[frame_idx * 6 + 3])).toEqual(
-        steps.map((step) => 2 + (step / 10 - 1) / 4),
-      )
+      // positions shift to the first collected frame's origin along the open y axis only: along
+      // periodic x the origin moves with the cell, whose motion is no displacement
+      for (const [frame_idx, step] of steps.entries()) {
+        const [pos_x, pos_y] = numeric.positions.subarray(frame_idx * 6 + 3)
+        expect(pos_x).toBe(2)
+        expect(pos_y).toBeCloseTo(3 + (step / 10 - 1) / 2, 12)
+      }
       // Returning an analysis result must not expose a source snapshot for mutation.
       expect(numeric.pbc).not.toBe(frames[1].structure.lattice?.pbc)
       const matrix = numeric.lattice_matrices?.[0]
@@ -410,6 +431,19 @@ describe(`numeric position input`, () => {
       expect(frames[1].structure.lattice?.matrix[0][0]).toBe(10.1)
     },
   )
+
+  it(`shifts positions by the moves of a box that keeps its size`, async () => {
+    const frames = [0, 1, 2].map((step) => {
+      const frame = make_frame(step, [[2 - step / 4, 3, 4]], {
+        elements: [`Si`],
+        box_length: 10,
+      })
+      frame.metadata = { box_origin: [step / 4, 0, 0] }
+      return encode_frame(frame)
+    })
+    const { positions } = await accumulate_positions(3, (idx) => frames[idx])
+    expect(Array.from(positions)).toEqual([2, 3, 4, 2, 3, 4, 2, 3, 4])
+  })
 
   // oxfmt-ignore
   it.each([

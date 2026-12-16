@@ -37,7 +37,7 @@ ml_forces = forces + rng.normal(scale=0.03, size=forces.shape)
 mv.structure(
     gan.copy(site_properties={"force_DFT": forces, "force_ML": ml_forces}),
     vector_configs={"force_DFT": {"color": "red"}, "force_ML": {"color": "blue"}},
-    style="height: 400px;",
+    css="height: 400px;",
 )
 
 
@@ -65,7 +65,7 @@ for step in range(20):
     atoms.rattle(stdev=0.01 * step, seed=0)  # same directions, growing amplitude
     displacements = atoms.positions - si.positions
     frames.append({"structure": atoms, "energy": 5 * (displacements**2).sum()})
-mv.trajectory(frames, display_mode="structure+plot", style="height: 500px;")
+mv.trajectory(frames, display_mode="structure+plot", css="height: 500px;")
 
 
 # %% link_selection: clicking a scatter point shows that frame in the structure viewer
@@ -102,7 +102,7 @@ mv.periodic_table(element_counts, color_scale={"type": "log"})
 
 
 # %% the same counts as bars, most common first
-mv.elements_hist(element_counts, max_elements=8, style="height: 350px;")
+mv.elements_hist(element_counts, max_elements=8, css="height: 350px;")
 
 
 # %% one composition in each display mode
@@ -121,14 +121,12 @@ mv.chem_sys_hierarchy(formulas, kind="treemap", max_children=[0, 20])
 
 # %% bands and DOS take pymatgen and phonopy objects or their dicts (NaCl demo data)
 phonons = load_nacl_phonons()
-bands_and_dos = mv.bands_and_dos(
-    phonons["bands"], phonons["dos"], style="height: 450px;"
-)
+bands_and_dos = mv.bands_and_dos(phonons["bands"], phonons["dos"], css="height: 450px;")
 bands_and_dos
 
 
 # %% site-projected DOS split by element
-mv.dos(phonons["dos"], project="element", stack=True, style="height: 350px;")
+mv.dos(phonons["dos"], project="element", stack=True, css="height: 350px;")
 
 
 # %% convex hull of entries with total energies (eV), or a pymatgen PhaseDiagram
@@ -140,7 +138,7 @@ li_fe_o_energies = {
 convex_hull = mv.convex_hull(
     [{"composition": key, "energy": val} for key, val in li_fe_o_energies.items()],
     show_unstable_labels=True,
-    style="height: 500px;",
+    css="height: 500px;",
 )
 convex_hull
 
@@ -160,7 +158,7 @@ crystal_systems = ["cubic", "hexagonal", "tetragonal", "orthorhombic"]
 df["crystal system"] = rng.choice(crystal_systems, n_samples, p=[0.4, 0.3, 0.2, 0.1])
 stabilities = ["stable", "metastable", "unstable"]
 df["stability"] = pd.cut(df["DFT"], [-np.inf, -1.5, -0.5, np.inf], labels=stabilities)
-mv.density_scatter(df["DFT"], df["ML"], marginals="histogram", style="height: 450px;")
+mv.density_scatter(df["DFT"], df["ML"], marginals="histogram", css="height: 450px;")
 
 
 # %% distributions per group: overlaid histograms and raincloud plots

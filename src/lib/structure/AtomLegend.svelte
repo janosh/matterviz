@@ -547,7 +547,6 @@
           bar_style="height: 10px; width: 100px;"
           wrapper_style="padding: 0; gap: 2px;"
           style="margin-top: 0"
-          tick_format=".3~f"
         />
       </div>
     {:else if atom_color_config.scale_type === `categorical` && property_colors}

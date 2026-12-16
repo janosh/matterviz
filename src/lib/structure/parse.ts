@@ -42,6 +42,7 @@ import {
   complete_lattice_matrix,
   count_elements,
   element_from_candidates,
+  hydrogen_isotope,
   is_cif_data_header,
   is_cif_loop_header,
   iter_cif_loops,
@@ -100,6 +101,8 @@ function parse_coordinate_line(line: string): number[] {
 // Symmetry images and atom-site rows closer than this (Å, minimum image) are one site:
 // published coordinates are rounded (0.3333 for 1/3), and no two real atoms sit this close.
 const CIF_SITE_TOLERANCE = 0.05
+// Images of one partially occupied row further apart than this are split positions, not rounding
+const CIF_SPLIT_TOLERANCE = 0.02
 // Same-element rows merged onto one site may sum past 1 by this much before they are read
 // as one atom listed twice: occupancies rounded to 2 decimals (0.67 + 0.34) overshoot by 0.01
 const CIF_OCCUPANCY_TOLERANCE = 0.02
@@ -520,6 +523,7 @@ type CifAtom = {
   multiplicity?: number | null
   type_symbol?: string // the raw _atom_site_type_symbol, keys the _atom_type oxidation loop
   oxidation_state?: number // from a charged type symbol (`Fe2+`) or the _atom_type loop
+  isotope?: Species[`isotope`]
   moment?: Vec3 // lattice-basis magnetic moment
   adp?: math.Matrix3x3 // fractional-basis U*
   u_iso?: number // isotropic ADP (Å²): _atom_site_U_iso_or_equiv, else B_iso / 8π²
@@ -684,9 +688,11 @@ const parse_cif_atom_data = (
   const oxidation_state = cif_type_symbol_oxidation(type_symbol)
   const multiplicity =
     indices.multiplicity === undefined ? undefined : number_at(indices.multiplicity)
+  const isotope = element === `H` ? hydrogen_isotope(type_symbol ?? raw_label) : undefined
   return {
     id,
     element,
+    isotope,
     ambiguity,
     coords,
     occupancy,
@@ -777,10 +783,12 @@ const cif_loop_rows = (
 
 // Keep the lowest-numbered disorder group per assembly (by absolute value: a minus marks
 // disorder about a special position), dropping the exclusive others; ungrouped rows stay, rows
-// without an assembly share one
+// without an assembly share one. A row on a kept row's position shares that site (Fe in group 1,
+// Mn in group 2), so it stays too.
 const keep_one_disorder_group = (
   rows: (string | undefined)[][],
   { disorder, assembly }: Record<string, number>,
+  coord_columns: readonly number[],
 ): (string | undefined)[][] => {
   if (disorder === undefined) return rows
   const group_of = (row: (string | undefined)[]): number =>
@@ -792,10 +800,14 @@ const keep_one_disorder_group = (
     const [group, key] = [group_of(row), assembly_of(row)]
     if (group < (kept.get(key) ?? Infinity)) kept.set(key, group)
   }
-  return rows.filter((row) => {
+  const is_kept = (row: (string | undefined)[]): boolean => {
     const group = group_of(row)
     return !Number.isFinite(group) || group === kept.get(assembly_of(row))
-  })
+  }
+  const position = (row: (string | undefined)[]): string =>
+    coord_columns.map((col) => parse_cif_uncertain_number(row[col] ?? ``)).join(` `)
+  const kept_positions = new Set(rows.filter(is_kept).map(position))
+  return rows.filter((row) => is_kept(row) || kept_positions.has(position(row)))
 }
 
 // Index headers once per block. Only read data rows for the loops we use.
@@ -974,7 +986,7 @@ const parse_cif_block = (content: string, preview?: number): Crystal => {
       }
       // One warning per loop, not per row: a broken column can reject thousands of rows
       const skipped: string[] = []
-      const atoms = keep_one_disorder_group(atom_rows, header_indices)
+      const atoms = keep_one_disorder_group(atom_rows, header_indices, coord_cols.columns)
         .map((tokens, atom_idx) => {
           try {
             return parse_cif_atom_data(tokens, header_indices, coord_cols.columns, atom_idx)
@@ -1219,6 +1231,27 @@ const parse_cif_block = (content: string, preview?: number): Crystal => {
   // keep the row's _atom_site_label, else are named `${element}${site_idx + 1}`.
   // n_overlaps counts same-element merges capped at full occupancy (warned once, below)
   const build_sites = (extra_centering: CifCentering[], ops = ops_to_use) => {
+    const n_positions = (images: Vec3[], tolerance: number): number => {
+      const index = create_frac_site_index(lattice_matrix, tolerance, images.length)
+      let count = 0
+      for (const abc of images) {
+        const known = index.find(abc)
+        if (known === undefined) index.add(abc, count++)
+      }
+      return count
+    }
+    // A split atom beside a symmetry element merges with its own images (`n_sites` are left), so
+    // each site holds several images' occupancy. Their number is the listed multiplicity, unless
+    // fewer distinct images exist: SHELXL-97 wrote the site symmetry order under that tag.
+    const site_occupancy = ({ occupancy, multiplicity }: CifAtom, images: Vec3[]): number => {
+      if (occupancy === null || occupancy >= 1) return occupancy ?? 1
+      const n_sites = n_positions(images, CIF_SITE_TOLERANCE)
+      const n_images =
+        multiplicity && multiplicity <= n_positions(images, 1e-3)
+          ? multiplicity
+          : n_positions(images, CIF_SPLIT_TOLERANCE)
+      return Math.min(1, occupancy * Math.max(1, n_images / n_sites))
+    }
     const shifts = extra_centering.map(({ shift }) => shift)
     const sites: Site[] = []
     const n_images = (ops.length + 1) * (extra_centering.length + 1)
@@ -1233,19 +1266,18 @@ const parse_cif_block = (content: string, preview?: number): Crystal => {
     let n_overlaps = 0
     let wrong_multiplicity = false
     for (const [row_idx, atom] of atoms.entries()) {
-      const { element, oxidation_state, id } = atom
-      const occupancy = atom.occupancy ?? 1
+      const { element, oxidation_state, isotope, id } = atom
       const coords = wrap_to_unit_cell(
         coord_cols.coords_type === `fract` ? atom.coords : cart_to_frac(atom.coords),
       )
-      // undecorated rows carry no oxidation_state key
-      const row_species: Species =
-        oxidation_state === undefined
-          ? { element, occu: occupancy }
-          : { element, occu: occupancy, oxidation_state }
+      const images = apply_symmetry_ops(coords, ops, shifts)
+      const occupancy = site_occupancy(atom, images)
+      // undecorated rows carry no oxidation_state or isotope key
+      const row_species: Species = { element, occu: occupancy }
+      if (oxidation_state !== undefined) row_species.oxidation_state = oxidation_state
+      if (isotope) row_species.isotope = isotope
       // the row's first site keeps its label, later images get a unique `_k` suffix
       let n_row_sites = 0
-      const images = apply_symmetry_ops(coords, ops, shifts)
       for (const [image_idx, abc] of images.entries()) {
         const site_idx = site_index.find(abc)
         if (site_idx === undefined) {
@@ -1266,7 +1298,10 @@ const parse_cif_block = (content: string, preview?: number): Crystal => {
         // Fe2+ and Fe3+ rows on one site stay two species, as in pymatgen, but share one
         // element's occupancy
         const same_species = species.find(
-          (spec) => spec.element === element && spec.oxidation_state === oxidation_state,
+          (spec) =>
+            spec.element === element &&
+            spec.oxidation_state === oxidation_state &&
+            spec.isotope === isotope,
         )
         let element_occu = occupancy
         for (const spec of species) if (spec.element === element) element_occu += spec.occu

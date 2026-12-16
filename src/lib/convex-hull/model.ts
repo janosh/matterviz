@@ -7,7 +7,12 @@ import type { ElementSymbol } from '#lib/element/index.ts'
 import { solve_linear_program } from '#lib/math.ts'
 import { to_error } from 'svelte-widgets/utils'
 import { composition_to_simplex_coords } from './barycentric-coords.ts'
-import { compute_hull_stability, is_unary_entry } from './entry-stability.ts'
+import {
+  compute_hull_stability,
+  is_unary_entry,
+  present_elements,
+  unary_element,
+} from './entry-stability.ts'
 import * as thermo from './thermodynamics.ts'
 import type { ConvexHullEntry, PhaseData, PhaseStats, ProcessedPhaseData } from './types.ts'
 
@@ -85,6 +90,28 @@ export function apply_formation_energies(
     const e_form = thermo.compute_e_form_per_atom(entry, absolute_refs)
     return e_form === null ? entry : { ...entry, e_form_per_atom: e_form }
   })
+}
+
+// Why entries with absolute energies get no E_form and so no place on the hull: an element
+// without a unary reference energy. Excluding a unary is deliberate, so that element is skipped.
+export function missing_reference(
+  effective_entries: PhaseData[],
+  unary_refs: EnergyModeInfo[`unary_refs`],
+  temperature?: number,
+): string | null {
+  const unplaced = effective_entries.filter(
+    (entry) => thermo.has_absolute_energy(entry) && !Number.isFinite(entry.e_form_per_atom),
+  )
+  const excluded = new Set(
+    effective_entries.filter((entry) => entry.exclude_from_hull).map(unary_element),
+  )
+  const missing = [...present_elements(unplaced)].filter((element) => {
+    const ref = unary_refs[element]
+    return !excluded.has(element) && !(ref && thermo.has_absolute_energy(ref))
+  })
+  if (missing.length === 0) return null
+  const at_temp = temperature === undefined ? `` : ` at ${temperature} K`
+  return `No elemental reference energy for ${missing.join(`, `)}${at_temp} to place its compounds: add the missing elemental entries or pass formation energies`
 }
 
 // Simplex position with E_form on the last plotted axis (y in 2D, z in 3D, none in 4D)
@@ -379,10 +406,8 @@ export function compute_hull_model(
   }
   // Grand potentials replace every energy, so formation energies must be recomputed from them
   const energy_info = compute_energy_mode_info(processed.entries, energy_source_mode, is_open)
-  return build_hull_model(
-    apply_formation_energies(processed.entries, energy_info),
-    processed.elements,
-    dim,
-    energy_info.energy_mode,
-  )
+  const effective_entries = apply_formation_energies(processed.entries, energy_info)
+  const missing = missing_reference(effective_entries, energy_info.unary_refs)
+  if (missing) throw new Error(missing)
+  return build_hull_model(effective_entries, processed.elements, dim, energy_info.energy_mode)
 }

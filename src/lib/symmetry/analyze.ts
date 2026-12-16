@@ -161,8 +161,8 @@ function site_atomic_number(site: Site, site_idx: number): number {
 // moyo compares sites only by their integer labels. Fully occupied single-element sites with no
 // oxidation state keep their atomic number; every other distinct composition gets its own label
 // above the element range (as moyopy's MoyoAdapter does), so a Cu0.5Au0.5 site is never mapped
-// onto a pure Cu site, nor Fe2+ onto Fe3+ (like pymatgen), and no symmetry beyond the crystal's
-// own is found.
+// onto a pure Cu site, nor Fe2+ onto Fe3+ (like pymatgen), nor D onto H, and no symmetry beyond
+// the crystal's own is found.
 const DISORDER_LABEL_BASE = 1000
 function moyo_site_labels(sites: Site[], numbers: number[]): number[] {
   const label_by_composition = new Map<string, number>()
@@ -172,13 +172,14 @@ function moyo_site_labels(sites: Site[], numbers: number[]): number[] {
     if (
       species.length === 1 &&
       first.occu.toFixed(8) === `1.00000000` && // full as the CIF writes it, not 0.99999999
-      first.oxidation_state === undefined
+      first.oxidation_state === undefined &&
+      !first.isotope
     )
       return numbers[site_idx]
     const composition = species
       .map(
-        ({ element, occu, oxidation_state }) =>
-          `${element}${oxidation_state ?? ``}:${occu.toFixed(8)}`, // the CIF writer's precision
+        ({ element, isotope, occu, oxidation_state }) =>
+          `${isotope ?? element}${oxidation_state ?? ``}:${occu.toFixed(8)}`, // the CIF writer's precision
       )
       .toSorted()
       .join(` `)
@@ -260,13 +261,18 @@ export async function analyze_structure_symmetry(
   }
 }
 
-// Operations split into pure translations, translation-free rotations and the rest
+// Operations split into pure translations, translation-free rotations and the rest. Moyo's
+// translations carry the noise of the input positions (up to symprec), so the zero test allows
+// 0.005 of a cell edge: above that noise unless symprec is loose (0.02 Å for a 4 Å edge), below
+// a lattice translation of a 100x supercell.
 export function count_symmetry_op_kinds(
   operations: MoyoDataset[`operations`],
 ): Record<`translations` | `rotations` | `roto_translations`, number> {
   const counts = { translations: 0, rotations: 0, roto_translations: 0 }
   for (const { rotation, translation } of operations) {
-    const has_translation = translation.some((coord) => Math.abs(coord) > 1e-10)
+    const has_translation = translation.some(
+      (coord) => Math.abs(coord - Math.round(coord)) > 5e-3,
+    )
     if (!has_translation) counts.rotations++
     else if (is_identity(math.mat3x3_from_flat_col_major(rotation))) counts.translations++
     else counts.roto_translations++
@@ -322,11 +328,11 @@ export type CellType = `original` | `conventional` | `primitive`
 // #lib/settings/viewer-state, so any other cell_type reaching here is a caller bug. moyo-wasm
 // serializes the output basis like the input one: row-major, each row a lattice vector.
 // `bonds` are dropped: site indices change under any cell transform, so stale bond indices
-// would mis-render. Site properties carry over from each new site's input site (see
-// carry_site_properties). `charge` is per cell, so it scales by the new cell's site count relative
-// to the analyzed input cell's, which counts merged split-partial sites once as moyo's cells
-// do: an exact rational ratio, where the volume ratio carried float noise into the integer
-// charge bond-order perception looks up.
+// would mis-render. Species, labels and site properties carry over from each new site's input
+// site (see carry_site_data). `charge` is per cell, so it scales by the new cell's site count
+// relative to the analyzed input cell's, which counts merged split-partial sites once as moyo's
+// cells do: an exact rational ratio, where the volume ratio carried float noise into the
+// integer charge bond-order perception looks up.
 export const transform_cell = (
   structure: Crystal,
   cell_type: CellType,
@@ -350,7 +356,7 @@ export const transform_cell = (
     cell_type === `conventional`
       ? [sym_data.std_linear, sym_data.std_origin_shift]
       : [sym_data.prim_std_linear, sym_data.prim_std_origin_shift]
-  carry_site_properties(structure, sites, linear, shift, sym_data.std_rotation_matrix)
+  carry_site_data(structure, sites, linear, shift, sym_data.std_rotation_matrix)
   const { charge, id, lattice, properties: all_properties } = structure
   const { bonds: _bonds, ...properties } = all_properties ?? {}
   const n_input = sym_data.input_cell.positions.length
@@ -363,8 +369,9 @@ export const transform_cell = (
   }
 }
 
-// Properties that only mean something in the input cell's lattice basis
-const BASIS_BOUND_PROPS = new Set([`selective_dynamics`, `constraint_basis`])
+// Properties that only mean something in the input cell's lattice basis, incl. image flags
+const BASIS_BOUND_PROP =
+  /^(?:selective_dynamics|constraint_basis|i[xyz]|(?:periodic_?)?image(?:_?flags?)?)$/i
 const is_numeric_vec3 = (value: unknown): value is math.Vec3 =>
   Array.isArray(value) && value.length === 3 && value.every(Number.isFinite)
 
@@ -423,24 +430,28 @@ function create_nearest_site_finder(structure: Crystal, max_dist: number) {
   }
 }
 
-// Copy each transformed site's properties from its input site: x_input = P·x_new + p (moyo's
-// linear P and origin shift p), matched to the nearest input site under PBC. moyo's refined cell
-// is rigidly rotated by R (std_rotation_matrix, shared by the primitive cell), so Cartesian
-// 3-vectors (forces, magmoms, velocities) become R·v and 3x3 tensors (adp_U_cart) R·M·Rᵀ.
-// Lattice-basis properties (selective_dynamics) are dropped, the rest copied as-is.
-function carry_site_properties(
+// Copy each transformed site's species, label and properties from its input site (split partial
+// sites merged, as moyo saw them): x_input = P·x_new + p (moyo's linear P and origin shift p),
+// matched to the nearest input site under PBC. moyo's refined cell is rigidly rotated by R
+// (std_rotation_matrix, shared by the primitive cell), so Cartesian 3-vectors (forces, magmoms,
+// velocities) become R·v and 3x3 tensors (adp_U_cart) R·M·Rᵀ. Lattice-basis properties
+// (selective_dynamics) are dropped, the rest (RGB colors too) copied as-is.
+function carry_site_data(
   structure: Crystal,
   sites: Site[],
   linear_flat: readonly number[],
   origin_shift: readonly number[],
   rotation_flat: readonly number[],
 ): void {
-  if (!structure.sites.some((site) => Object.keys(site.properties ?? {}).length > 0)) return
+  const input_sites = merge_split_partial_sites(structure.sites).map(({ site }) => site)
   const input_from_new = math.mat3x3_from_flat_col_major(linear_flat)
   const rotation = math.mat3x3_from_flat_col_major(rotation_flat)
   const rotation_t = math.transpose_3x3(rotation)
   const max_dist = 0.5 // Å, far beyond moyo's refinement shifts, far below interatomic spacing
-  const nearest_input_site = create_nearest_site_finder(structure, max_dist)
+  const nearest_input_site = create_nearest_site_finder(
+    { ...structure, sites: input_sites },
+    max_dist,
+  )
   for (const site of sites) {
     const input_abc = math.add(math.mul_3x3_vec3(input_from_new, site.abc), [
       ...origin_shift,
@@ -451,13 +462,17 @@ function carry_site_properties(
         `No input site within ${max_dist} Å of transformed site ${site.label} at ` +
           `[${site.abc.join(`, `)}] (nearest ${best_dist.toFixed(3)} Å)`,
       )
-    for (const [key, value] of Object.entries(structure.sites[best_idx].properties ?? {})) {
-      if (BASIS_BOUND_PROPS.has(key)) continue
-      site.properties[key] = is_numeric_vec3(value)
-        ? math.mul_3x3_vec3(rotation, value)
-        : math.is_finite_matrix3x3(value)
-          ? math.dot(math.dot(rotation, value), rotation_t)
-          : value
+    const { species, label, properties } = input_sites[best_idx]
+    site.species = species.map((spec) => ({ ...spec }))
+    site.label = label
+    for (const [key, value] of Object.entries(properties ?? {})) {
+      if (BASIS_BOUND_PROP.test(key)) continue
+      site.properties[key] =
+        is_numeric_vec3(value) && !/colou?r|rgb/i.test(key)
+          ? math.mul_3x3_vec3(rotation, value)
+          : math.is_finite_matrix3x3(value)
+            ? math.dot(math.dot(rotation, value), rotation_t)
+            : value
     }
   }
 }

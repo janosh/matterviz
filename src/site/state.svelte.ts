@@ -63,10 +63,14 @@ export const url_selection = <T extends string>(
     set value(next: T) {
       pick(next)
     },
+    // no url: options are selection keys, not files a drop zone could fetch
     picker: (type: string, label = (option: T): string => option) => ({
-      files: options.map((option) => ({ name: label(option), url: option, type })),
+      files: options.map((option) => ({ name: label(option), url: ``, type })),
       active_files: [label(value)],
-      on_click: ({ url }: FileInfo) => pick(url as T),
+      on_click: ({ name }: FileInfo) => {
+        const picked = options.find((option) => label(option) === name)
+        if (picked !== undefined) pick(picked)
+      },
     }),
   }
 }
@@ -133,8 +137,8 @@ export const NAV_GROUPS: NavGroup[] = [
     Viewing: under(`/structure`, [`render`, `gallery`, `vectors`, `polyhedra`, `isosurface`,
       `multi-volume`, `host-tool`]),
     Building: under(`/structure`, [`slab`, `interface`, `wulff`]),
-    Analysis: under(`/structure`, [`symmetry`, `bond-angles`, `coordination`, `rdf`, `xrd`,
-      `diff`]),
+    Analysis: under(`/structure`, [`explorer`, `symmetry`, `bond-angles`, `coordination`, `rdf`,
+      `xrd`, `diff`]),
     Dynamics: [`/trajectory`, `/neb`],
   } },
   { label: `Thermodynamics`, href: `/thermodynamics`, prefixes: [`/thermodynamics`, `/convex-hull`,
@@ -266,6 +270,7 @@ export const PAGE_COMPONENTS: Record<string, string[]> = {
   '/structure/bond-angles': [`BondAnglePlot`],
   '/structure/coordination': [`CoordinationBarPlot`],
   '/structure/diff': [`StructureDiff`],
+  '/structure/explorer': [`StructureExplorer`],
   '/structure/gallery': [`StructureGallery`],
   '/structure/host-tool': [`Structure`],
   '/structure/interface': [`InterfaceBuilder`],

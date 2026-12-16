@@ -86,7 +86,7 @@
       valid[idx] = 1
       positions[3 * idx] = normalize_to_scene(x_val, ranges_x, size_x)
       positions[3 * idx + 1] = normalize_to_scene(z_val, ranges_z, size_z) // user Z → Three.js Y
-      positions[3 * idx + 2] = normalize_to_scene(y_val, ranges_y, size_y) // user Y → Three.js Z
+      positions[3 * idx + 2] = -normalize_to_scene(y_val, ranges_y, size_y) // user Y → Three.js -Z
       const rgb = color_fn
         ? parse(color_fn(x_val, y_val, z_val))
         : color
@@ -105,8 +105,8 @@
       for (let index_b = 0; index_b < res_b - 1; index_b++) {
         for (let index_a = 0; index_a < res_a - 1; index_a++) {
           const top_left = index_b * res_a + index_a
-          add_triangle(top_left, top_left + res_a, top_left + 1)
-          add_triangle(top_left + 1, top_left + res_a, top_left + res_a + 1)
+          add_triangle(top_left, top_left + 1, top_left + res_a)
+          add_triangle(top_left + 1, top_left + res_a + 1, top_left + res_a)
         }
       }
     } else {

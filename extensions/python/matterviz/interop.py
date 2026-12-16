@@ -81,13 +81,24 @@ def _sites_dict(
     frac_coords = (
         np.linalg.solve(lattice.T, cart_coords.T).T if lattice is not None else None
     )
+    prop_rows = {}
+    for key, values in site_props.items():
+        prop_rows[key] = values.tolist()
+        if values.dtype.kind == "f":  # sites with NaN lack the property
+            finite = np.isfinite(values).all(axis=tuple(range(1, values.ndim)))
+            for idx in np.flatnonzero(~finite):
+                prop_rows[key][idx] = None
     sites = []
     for idx, symbol in enumerate(symbols):
         site: dict[str, Any] = {
             "species": species[idx] if species else [{"element": symbol, "occu": 1}],
             "xyz": cart_coords[idx].tolist(),
             "label": symbol,
-            "properties": {key: val[idx].tolist() for key, val in site_props.items()},
+            "properties": {
+                key: rows[idx]
+                for key, rows in prop_rows.items()
+                if rows[idx] is not None
+            },
         }
         if frac_coords is not None:
             site["abc"] = frac_coords[idx].tolist()
@@ -95,11 +106,18 @@ def _sites_dict(
     return sites
 
 
+# per-atom arrays ASE keeps itself: read through getters or not site properties
+_ASE_ARRAYS = {"numbers", "positions", "initial_magmoms", "initial_charges", "momenta"}
+_ASE_ARRAYS |= {"masses", "tags", "spacegroup_kinds"}
+
+
 def _ase_dict(atoms: Any) -> dict[str, Any]:
     """Structure dict of ASE Atoms: a crystal if any axis is periodic or the cell is
     set, else a molecule. Per-atom magnetic moments, charges and velocities (in
-    Å/fs) become site properties (when nonzero), ``atoms.info`` the structure's
-    properties.
+    Å/fs) become site properties (when nonzero), as do masses other than the standard
+    ones (isotopes) and the per-atom arrays that are not ASE's own
+    (``atoms.set_array``, columns of an extended XYZ file), and ``atoms.info`` the
+    structure's properties.
 
     Raises:
         ValueError: For a periodic cell without volume, e.g. slabs, 2D sheets and
@@ -133,21 +151,31 @@ def _ase_dict(atoms: Any) -> dict[str, Any]:
         from ase.units import fs
 
         site_props["velocity"] = site_props["velocity"] * fs
+    if "masses" in atoms.arrays:
+        from ase.data import atomic_masses
+
+        masses = atoms.get_masses()
+        if (masses != atomic_masses[atoms.numbers]).any():
+            site_props["mass"] = masses
+    site_props |= {
+        key: values for key, values in atoms.arrays.items() if key not in _ASE_ARRAYS
+    }
     positions = np.asarray(atoms.positions, dtype=float)
     # ASE's CIF reader keeps partial occupancies beside the atoms, which hold only each
-    # site's main element: {kind: {element: occupancy}} and each atom's kind
+    # site's main element: {kind: {element: occupancy}} and each atom's kind. Neither
+    # follows atoms given another element later, which are that element alone
     info = dict(atoms.info)
     kinds = atoms.arrays.get("spacegroup_kinds")
     species = None
     if kinds is not None and "occupancy" in info:
         occupancies = info.pop("occupancy")
-        species = [
-            [
-                {"element": elem, "occu": occu}
-                for elem, occu in occupancies[str(kind)].items()
-            ]
-            for kind in kinds
-        ]
+        species = []
+        for symbol, kind in zip(atoms.symbols, kinds, strict=True):
+            site_occu = occupancies[str(kind)]
+            site_occu = site_occu if symbol in site_occu else {symbol: 1}
+            species.append(
+                [{"element": elem, "occu": occu} for elem, occu in site_occu.items()]
+            )
     out: dict[str, Any] = {
         "sites": _sites_dict(
             list(atoms.get_chemical_symbols()),

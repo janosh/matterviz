@@ -1,4 +1,10 @@
-import { pad_rect, point_in_rect, rects_overlap, type Rect } from '#lib/plot/core/layout.ts'
+import {
+  pad_rect,
+  point_in_rect,
+  rect_within_rect,
+  rects_overlap,
+  type Rect,
+} from '#lib/plot/core/layout.ts'
 import type {
   Obstacle,
   ReferenceAnnotationCandidate,
@@ -12,6 +18,8 @@ type ReferenceAnnotationPlacementConfig = {
   item: ReferenceAnnotationDecorationItem
   obstacles?: readonly Obstacle[]
   exclusion_rects?: readonly Rect[]
+  // The whole SVG, which clips a label reaching past it
+  bounds?: Rect
 }
 
 type ReferenceAnnotationPlacementResult = {
@@ -43,20 +51,23 @@ const validate_candidate = (
   }
 }
 
-// Higher is better. Rectangle collisions dominate point collisions, and candidate order is the
-// final deterministic tie-breaker so an obstacle-free annotation keeps its first candidate.
+// Higher is better. Rectangle collisions and clipped text dominate point collisions, and
+// candidate order is the final deterministic tie-breaker so an obstacle-free annotation keeps
+// its first candidate.
 const score_reference_annotation_candidate = ({
   candidate,
   candidate_idx,
   clearance = 0,
   obstacles = [],
   exclusion_rects = [],
+  bounds,
 }: {
   candidate: ReferenceAnnotationCandidate
   candidate_idx: number
   clearance?: number
   obstacles?: readonly Obstacle[]
   exclusion_rects?: readonly Rect[]
+  bounds?: Rect
 }): number => {
   const collision_rect = clearance > 0 ? pad_rect(candidate.rect, clearance) : candidate.rect
   const exclusion_count = exclusion_rects.filter((rect) =>
@@ -68,8 +79,10 @@ const score_reference_annotation_candidate = ({
       ? rects_overlap({ x, y, width, height }, collision_rect)
       : point_in_rect({ x, y }, collision_rect),
   ).length
+  // the text itself, not its clearance, must fit
+  const clipped = bounds && !rect_within_rect(candidate.rect, bounds) ? 1 : 0
   return (
-    -exclusion_count * ((obstacles.length + 1) * OBSTACLE_PENALTY) -
+    -(exclusion_count + clipped) * ((obstacles.length + 1) * OBSTACLE_PENALTY) -
     obstacle_count * OBSTACLE_PENALTY -
     candidate_idx * PREFERENCE_PENALTY
   )
@@ -81,6 +94,7 @@ export function place_reference_annotation({
   item,
   obstacles = [],
   exclusion_rects = [],
+  bounds,
 }: ReferenceAnnotationPlacementConfig): ReferenceAnnotationPlacementResult {
   if (item.candidates.length === 0) {
     throw new Error(`Reference annotation "${item.id}" requires at least one candidate`)
@@ -96,6 +110,7 @@ export function place_reference_annotation({
       clearance: item.clearance,
       obstacles,
       exclusion_rects,
+      bounds,
     })
 
   if (item.pinned) {

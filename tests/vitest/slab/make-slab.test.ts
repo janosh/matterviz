@@ -439,6 +439,19 @@ describe(`slab geometry`, () => {
     expect(slab.sites).toHaveLength(reoriented.sites.length)
   })
 
+  // moments along [111] are normal to the (111) surface whichever way the slab is turned
+  test.each([true, false])(`reorient_lattice=%s keeps moments on the crystal`, (reorient) => {
+    const base = fcc()
+    const properties = { magmom: [1, 1, 1], force_x: 2, tag: [1, 1, 1] }
+    const tagged = { ...base, sites: base.sites.map((atom) => ({ ...atom, properties })) }
+    const slab = make_slab(tagged, [1, 1, 1], { reorient_lattice: reorient })
+    const moment = math.scale(slab.slab_info.normal, Math.sqrt(3))
+    for (const { properties: kept } of slab.sites) {
+      const close = moment.map((val) => expect.closeTo(val, 12))
+      expect(kept).toEqual({ ...properties, magmom: close })
+    }
+  })
+
   test(`disordered sites keep their full species list`, () => {
     const na_k: Site[`species`] = [
       { element: `Na`, occu: 0.6, oxidation_state: 1 },
@@ -540,6 +553,14 @@ describe(`surface symmetry and polarity`, () => {
   const sulfur = on_sites(`S`, [[1 / 3, 2 / 3, 0.26], [1 / 3, 2 / 3, 0.74]]) // oxfmt-ignore
   const trilayer_cell = math.cell_to_lattice_matrix(3.16, 3.16, 6.5, 90, 90, 120)
   const trilayer = with_charges(make_crystal(trilayer_cell, [site(`Mo`, [0, 0, 0.5]), ...sulfur]), { Mo: 4, S: -2 }) // oxfmt-ignore
+  // Cu O Cu plane rumpled by 2 x 0.08 Å, split by the 0.1 Å layer tolerance into a lower CuO
+  // and an upper Cu layer. Cut below the Cu, inversion about the O maps the slab's lowest
+  // site into its top layer but not onto its highest site.
+  const rumpled = make_crystal(4, [
+    site(`Cu`, [0.3, 0.4, 0]),
+    site(`O`, [0, 0, 0.02]),
+    site(`Cu`, [0.7, 0.6, 0.04]),
+  ])
   const ionic_perovskite = with_charges(perovskite(), { Sr: 2, Ti: 4, O: -2 })
 
   // [name, crystal, miller, formula of the termination (of two with that formula the one
@@ -554,6 +575,8 @@ describe(`surface symmetry and polarity`, () => {
     [`perovskite (001), SrO face`, ionic_perovskite, [0, 0, 1], `SrO`, false, false],
     [`fluorite (111), F face between F planes`, fluorite, [1, 1, 1], `F`, true, false],
     [`P-6m2 trilayer (0001), S face between S planes`, trilayer, [0, 0, 1], `S`, true, false],
+    [`rumpled plane, whole`, rumpled, [0, 0, 1], `CuO`, true, undefined],
+    [`rumpled plane, cut through`, rumpled, [0, 0, 1], `Cu`, false, undefined],
   ])(`%s`, async (_name, crystal, miller, formula, is_symmetric, is_polar) => {
     const terminations = enumerate_terminations(crystal, miller)
     const [termination] = terminations

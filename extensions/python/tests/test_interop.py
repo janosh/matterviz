@@ -211,7 +211,8 @@ def test_structure_dict_pymatgen(pmg_structures: tuple[Structure, Structure]) ->
 
 def test_structure_dict_ase(ase_atoms: tuple[Atoms, Atoms]) -> None:
     """ASE Atoms become crystals (any periodic axis or a cell) or molecules, with
-    moments, charges and velocities as site properties and info as properties.
+    moments, charges, velocities and custom per-atom arrays as site properties and
+    info as properties.
     """
     for atoms, expected in zip(ase_atoms, SI_STRUCTS, strict=True):
         assert_structs_close(structure_dict(atoms), expected)
@@ -222,6 +223,12 @@ def test_structure_dict_ase(ase_atoms: tuple[Atoms, Atoms]) -> None:
     atoms.set_initial_magnetic_moments([1, -1])
     atoms.set_initial_charges([0.5, 0])
     atoms.set_velocities([[1, 0, 0], [0, 0, 0]])
+    atoms.set_tags([1, 2])  # ASE's own per-atom arrays are no site properties
+    atoms.set_masses(atoms.get_masses())
+    atoms.set_array("force_mlip", np.array([[0.0, 0.5, 0], [0, -0.5, 0]]))
+    # string columns are object arrays when ase.io reads them from extended XYZ
+    atoms.set_array("side", np.array(["film", "substrate"], dtype=object))
+    atoms.set_array("energy_std", np.array([0.1, np.nan]))  # NaN: a site without it
     struct = structure_dict(atoms)
     assert struct["lattice"]["pbc"] == [True, True, False]
     assert struct["properties"] == {"energy": -3.5, "spacegroup": 225}
@@ -236,12 +243,23 @@ def test_structure_dict_ase(ase_atoms: tuple[Atoms, Atoms]) -> None:
         [{"element": "Si", "occu": 0.6}, {"element": "Ge", "occu": 0.4}],
     ]
     assert disordered["properties"] == struct["properties"]  # now the sites' species
+    substituted = atoms.copy()  # keeps the occupancies of the elements read
+    substituted.symbols[1] = "K"
+    assert [site["species"] for site in structure_dict(substituted)["sites"]] == [
+        [{"element": "Si", "occu": 1.0}],
+        [{"element": "K", "occu": 1}],
+    ]
+    isotopes = atoms.copy()
+    isotopes.set_masses([29, None])  # None: ASE's standard mass
+    masses = [site["properties"]["mass"] for site in structure_dict(isotopes)["sites"]]
+    assert masses == [29, 28.085]
     velocities = [site["properties"].pop("velocity") for site in struct["sites"]]
     # ASE's time unit is 10.1805 fs, so 1 A per ASE time is 0.0982269 A/fs
     np.testing.assert_allclose(velocities, [[0.0982269, 0, 0], [0, 0, 0]], rtol=1e-6)
     assert [site["properties"] for site in struct["sites"]] == [
-        {"magmom": 1.0, "charge": 0.5},
-        {"magmom": -1.0, "charge": 0.0},
+        {"magmom": 1.0, "charge": 0.5, "force_mlip": [0, 0.5, 0], "side": "film"}
+        | {"energy_std": 0.1},
+        {"magmom": -1, "charge": 0, "force_mlip": [0, -0.5, 0], "side": "substrate"},
     ]
 
     site = {"species": [{"element": "H", "occu": 1}], "label": "H", "properties": {}}

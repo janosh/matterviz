@@ -6,6 +6,7 @@ import { load_from_url, load_trajectory_from_url } from './url-drop.ts'
 import { plural } from '#lib/labels.ts'
 import { file_drop } from 'svelte-widgets/attachments'
 import { to_error } from 'svelte-widgets/utils'
+import { untrack } from 'svelte'
 import type { Attachment } from 'svelte/attachments'
 import type { FileLoadCallback, FileLoadMeta, TrajectoryFileLoadCallback } from './types.ts'
 
@@ -138,8 +139,11 @@ const drop_zone =
     opts: ZoneOptions & { on_error?: (msg: string) => void },
     run: (sources: DropSource[]) => Promise<void>,
   ): Attachment<HTMLElement> =>
-  (node) =>
-    file_drop({
+  (node) => {
+    // lets a page point out its drop targets while a FilePicker chip drags. Untracked: a change
+    // re-running this attachment would discard queued drops
+    node.toggleAttribute(`data-file-drop-zone`, untrack(opts.allow))
+    return file_drop({
       multiple: true, // max_files reports oversized drops instead of truncating them
       // a batch starting while the previous one still runs would interleave handler state
       // mutations (e.g. torn volume lists), and a newer drop must not discard an older one
@@ -156,6 +160,7 @@ const drop_zone =
       // folder expansion rejects on a symlink cycle or an oversized tree
       on_error: (error) => opts.on_error?.(`Failed to load file: ${to_error(error).message}`),
     })(node)
+  }
 
 // Drop zone that reads each file before handing it on, for viewers with their own parsers:
 //   <div {@attach file_drop_zone({ allow: () => allow_file_drop, on_drop, on_error })}>

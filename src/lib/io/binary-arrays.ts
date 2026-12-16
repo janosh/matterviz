@@ -2,6 +2,7 @@
 // envelope whose `arrays` entries carry { dtype, shape, data } with `data` a raw little-endian
 // buffer (anywidget hands over a DataView). Every mismatch throws: no JSON fallback.
 
+import type { Matrix3x3 } from '#lib/math.ts'
 import { is_plain_object } from 'svelte-widgets/utils'
 
 export const BINARY_FORMAT = `matterviz-binary-v1`
@@ -118,6 +119,23 @@ export function checked_array(
   }
   return array
 }
+
+// Values of an array that must hold only finite numbers (indexed loop: millions of values)
+export function finite_values({ values }: BinaryArray, name: string): BinaryArray[`values`] {
+  const { length } = values
+  for (let idx = 0; idx < length; idx++) {
+    if (!Number.isFinite(values[idx]))
+      throw new RangeError(`Binary array '${name}' has non-finite value at flat index ${idx}`)
+  }
+  return values
+}
+
+// The row-major 3x3 matrix starting at `offset`
+export const matrix_at = (values: ArrayLike<number>, offset: number): Matrix3x3 => [
+  [values[offset], values[offset + 1], values[offset + 2]],
+  [values[offset + 3], values[offset + 4], values[offset + 5]],
+  [values[offset + 6], values[offset + 7], values[offset + 8]],
+]
 
 // A plot series whose numeric columns (x, y, color_values, size_values, ...) travel as binary
 // arrays: envelope kind `plot-series`, every array 1D and of one length, the remaining JSON

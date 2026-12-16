@@ -614,6 +614,45 @@ describe(`compute_irreducible_bz`, () => {
     },
   )
 
+  // Cells as pymatgen writes them, rounded: each true corner splits into several ~1e-6 apart, on
+  // which quickhull built wrong solids. Volumes are exact up to the rounding, so compare with
+  // |det k| and |det k|/48. The 48 rotations are the integer matrices keeping the cell's metric.
+  const fcc_metric = [2, 1, 1, 1, 2, 1, 1, 1, 2]
+  const bcc_metric = [3, -1, -1, -1, 3, -1, -1, -1, 3]
+  // oxfmt-ignore
+  const rounded_cells: [string, number[], Matrix3x3, number][] = [
+    // the wedge had 1.5e-7 of its volume
+    [`bcc`, bcc_metric, [[2.179229, 0, -0.770474], [-1.089615, 1.887268, -0.770474], [0, 0, 2.311422]], 14],
+    // the zone lacked 4.2% of its volume
+    [`bcc`, bcc_metric, [[7.306011, 0, -2.583065], [-3.653006, 6.327191, -2.583065], [0, 0, 7.749195]], 14],
+    // the wedge was 10% off
+    [`fcc`, fcc_metric, [[5.30437, 0, 3.06248], [1.76812, 5.00101, 3.06248], [0, 0, 6.12496]], 24],
+  ]
+  test.each(rounded_cells)(
+    `rounded %s cell keeps its zone and wedge`,
+    (_label, flat_metric, real, n_corners) => {
+      const metric = row_major(flat_metric)
+      const ops = Array.from({ length: 3 ** 9 }, (_, code) =>
+        row_major(
+          Array.from({ length: 9 }, (__, idx) => (Math.floor(code / 3 ** idx) % 3) - 1),
+        ),
+      ).filter((rot) =>
+        math
+          .dot(math.dot(math.transpose_3x3(rot), metric), rot)
+          .flat()
+          .every((val, idx) => val === flat_metric[idx]),
+      )
+      expect(ops).toHaveLength(48)
+      const k_lattice = recip_2pi(real)
+      const bz_volume = Math.abs(math.det_3x3(k_lattice))
+      const zone = compute_brillouin_zone(k_lattice, 1)
+      const wedge = compute_irreducible_bz(zone, ops)
+      for (const volume of [zone.volume, 48 * wedge.volume])
+        expect(Math.abs(volume / bz_volume - 1)).toBeLessThan(1e-4)
+      expect(zone.vertices).toHaveLength(n_corners)
+    },
+  )
+
   // inversion halves the BZ for every crystal system: IBZ is a fundamental domain of volume V_BZ/|G|
   test.each(Object.entries(REAL_LATTICES))(
     `%s with inversion → half the BZ volume`,

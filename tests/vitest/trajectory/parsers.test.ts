@@ -531,14 +531,14 @@ describe(`vasprun.xml`, () => {
   const energies = (energy: number) =>
     `<i name="e_fr_energy"> ${energy} </i>\n<i name="e_wo_entrp"> ${energy + 0.001} </i>\n<i name="e_0_energy"> ${energy + 0.002} </i>`
   // One <calculation> ionic step: `n_scf` SCF steps (the last at the converged energies),
-  // then the step's structure, forces, stress and summary energies in VASP's order. With
-  // PSTRESS set VASP adds `pv` to the summary energies, as in a real NPT vasprun.xml.
+  // then the step's structure, forces, stress and summary energies in VASP's order. VASP adds
+  // `post_scf` (PV with PSTRESS set, van der Waals corrections) to the summary energies only.
   const calculation = (
     lat_a: number,
     frac: number[][],
     forces: number[][],
     energy: number,
-    { n_scf = 2, md: molecular_dynamics = false, close = true, pv = 0 } = {},
+    { n_scf = 2, md: molecular_dynamics = false, close = true, post_scf = 0 } = {},
   ): string =>
     [
       `<calculation>`,
@@ -553,7 +553,7 @@ describe(`vasprun.xml`, () => {
       varray(`forces`, forces),
       // oxfmt-ignore
       varray(`stress`, [[-3, 0, 0], [0, -6, 0], [0, 0, -9]]),
-      `<energy>\n${energies(energy + pv)}${molecular_dynamics ? `\n<i name="kinetic"> 0.5 </i>\n<i name="total"> ${energy + 0.5} </i>` : ``}\n</energy>`,
+      `<energy>\n${energies(energy + post_scf)}${molecular_dynamics ? `\n<i name="kinetic"> 0.5 </i>\n<i name="total"> ${energy + 0.5} </i>` : ``}\n</energy>`,
       ...(close ? [`</calculation>`] : []),
     ].join(`\n`)
   const atominfo = (rows: [string, number][], types: [number, string, number][]) =>
@@ -562,13 +562,13 @@ describe(`vasprun.xml`, () => {
   const si_o_atoms = atominfo([[`Si`, 1], [`O`, 2]], [[1, `Si`, 28.085], [1, `O`, 15.999]])
   const vasprun = (
     calculations: string[],
-    { ibrion = 2, potim = 0.5, atoms = si_o_atoms } = {},
+    { ibrion = 2, potim = 0.5, pstress = 0, atoms = si_o_atoms } = {},
   ): string =>
     [
       `<?xml version="1.0" encoding="ISO-8859-1"?>`,
       `<modeling>`,
       `<generator>\n<i name="version" type="string">6.4.2 </i>\n</generator>`,
-      `<parameters>\n<i type="int" name="IBRION"> ${ibrion}</i>\n<i name="POTIM"> ${potim}</i>\n</parameters>`,
+      `<parameters>\n<i type="int" name="IBRION"> ${ibrion}</i>\n<i name="POTIM"> ${potim}</i>\n<i name="PSTRESS"> ${pstress}</i>\n</parameters>`,
       atoms,
       ...calculations,
       `</modeling>`,
@@ -583,22 +583,31 @@ describe(`vasprun.xml`, () => {
     calculation(5.2, [[0, 0, 0], [0.5, 0.5, 0.52]], [[0.01, 0, 0], [-0.01, 0, 0]], -10.5, { n_scf: 3 }),
   ]
 
-  // With PSTRESS set, the closing <energy> block holds the enthalpy F + PV (-7.924 vs -8.174
-  // eV in a real NPT run); reading it there reported the enthalpy as the energy
-  it(`reports the SCF free energy, not the PSTRESS enthalpy, as energy`, async () => {
-    const run = await open(
-      vasprun([calculation(5, frac_si_o, zero_forces, -8.174, { pv: 0.25 })]),
-      `vasprun.xml`,
-    )
-    const [frame] = await frames_of(run)
-    // the fixture's own sums (-8.174 + 0.25) carry float noise, hence closeTo
-    expect(frame.metadata).toMatchObject({
-      energy: -8.174,
-      energy_wo_entropy: expect.closeTo(-8.173, 12),
-      energy_sigma_0: expect.closeTo(-8.172, 12),
-      enthalpy: expect.closeTo(-7.924, 12),
-    })
-  })
+  // The closing <energy> block holds the enthalpy F + PV with PSTRESS set, and alone holds van
+  // der Waals corrections: reading one block or the other misreported `energy`. SCF and closing
+  // energies are VASP's own (ASE's vasprun_pstress.xml, pymatgen's IVDW=12 vasprun.etest4.xml
+  // whose OUTCAR prints -14.20653192); the last row combines the two.
+  const pv = 0.0070996 // 1 kB * 11.37482325 A^3 in eV
+  it.each([
+    [`plain`, 0, -20.24695937, 0, -20.24695937, undefined],
+    [`PSTRESS`, 1, -20.24695937, pv, -20.24695937, -20.23985977],
+    [`van der Waals`, 0, -13.62101218, -0.58551974, -14.20653192, undefined],
+    [`both`, 1, -13.62101218, pv - 0.58551974, -14.20653192, -14.19943232],
+  ])(
+    `reports the %s free energy as energy`,
+    async (_label, pstress, scf, post_scf, energy, enthalpy) => {
+      const step = calculation(Math.cbrt(11.37482325), frac_si_o, zero_forces, scf, {
+        post_scf,
+      })
+      const [frame] = await frames_of(await open(vasprun([step], { pstress }), `vasprun.xml`))
+      const { metadata } = frame
+      // VASP prints 8 decimals
+      expect(metadata?.energy).toBeCloseTo(energy, 7)
+      expect(metadata?.energy_wo_entropy).toBeCloseTo(energy + 0.001, 7)
+      expect(metadata?.energy_sigma_0).toBeCloseTo(energy + 0.002, 7)
+      expect(metadata?.enthalpy).toEqual(enthalpy && expect.closeTo(enthalpy, 7))
+    },
+  )
 
   it(`reads one frame per <calculation> with structure, forces, stress and energies`, async () => {
     const run = await open(vasprun(two_steps), `vasprun.xml`)
@@ -632,6 +641,21 @@ describe(`vasprun.xml`, () => {
     expect(run.metadata).toMatchObject({ ibrion: 2, vasp_version: `6.4.2`, mass_unit: `amu` })
     // recognised by content when the filename gives no hint
     expect((await open(vasprun(two_steps))).provenance.format).toBe(`vasprun`)
+  })
+
+  // LEPSILON and IBRION=8 runs append <scstep>s of the linear response to the ionic step
+  it(`ignores linear-response SCF steps after the closing energy`, async () => {
+    const response = `<scstep>\n<energy>\n${energies(-927)}\n</energy>\n</scstep>`
+    const step = calculation(5, frac_si_o, zero_forces, -40).replace(
+      `</calculation>`,
+      `${response}\n${response}\n</calculation>`,
+    )
+    const [frame] = await frames_of(await open(vasprun([step]), `vasprun.xml`))
+    expect(frame.metadata).toMatchObject({
+      energy: -40,
+      energy_sigma_0: -39.998,
+      n_scf_steps: 2,
+    })
   })
 
   it(`treats POTIM as the MD time step and keeps thermostat energies for IBRION = 0`, async () => {
@@ -1030,6 +1054,37 @@ describe(`LAMMPS`, () => {
     expect(run.time_step).toBeUndefined()
   })
 
+  // `dump_modify units yes` names the unit style once, before the first frame. Every row is the
+  // same triclinic cell of 5 x 6 x 7 A with tilt xy = 1 A and origin (1, 2, 3) A.
+  it.each([
+    [`metal`, 1],
+    [`lj`, 1],
+    [`electron`, 0.529177210544],
+    [`nano`, 10],
+    [`micro`, 1e4],
+    [`cgs`, 1e8],
+    [`si`, 1e10],
+  ])(`reads ITEM: UNITS %s lengths in angstrom`, async (style, angstrom) => {
+    const line = (...values: number[]) => values.map((value) => value / angstrom).join(` `)
+    for (const [columns, atom, unwrapped] of [
+      [`x y z`, line(2, 4, 6), [1, 2, 3]],
+      [`xs ys zs ix iy iz`, `0 0.5 0.25 0 1 0`, [1.5, 9, 1.75]],
+    ] as const) {
+      const dump_frame = (step: number) =>
+        `ITEM: TIMESTEP\n${step}\nITEM: NUMBER OF ATOMS\n1\nITEM: BOX BOUNDS xy xz yz pp pp pp\n${line(1, 7, 1)}\n${line(2, 8, 0)}\n${line(3, 10, 0)}\nITEM: ATOMS type ${columns}\n1 ${atom}`
+      const content = `ITEM: UNITS\n${style}\n${dump_frame(0)}\n${dump_frame(1)}`
+      for (const index_above_bytes of [Infinity, 0]) {
+        const run = await open(content, `units.lammpstrj`, { index_above_bytes })
+        expect(run.frame_count).toBe(2)
+        for (const frame of await frames_of(run)) {
+          expect_close(lattice_of(frame).matrix.flat(), [5, 0, 0, 1, 6, 0, 0, 0, 7], 12)
+          expect_close(frame.structure.sites[0].xyz, unwrapped, 12)
+          expect_close(frame.metadata?.box_origin as number[], [1, 2, 3], 12)
+        }
+      }
+    }
+  })
+
   // Corruption inside a frame is an error naming its line and timestep; it used to skip the
   // atom or frame silently and surface only as "No valid frames found"
   // oxfmt-ignore
@@ -1369,6 +1424,9 @@ describe(`LAMMPS`, () => {
     [`element column over mass`, `id element mass x y z`, undefined, [`1 Ge 28.0855 0 0 0`, `2 O 15.999 1 1 1`], [`Ge`, `O`], 0],
     [`coarse-grained mass falls back to type`, `id type mass x y z`, undefined, [`1 1 72.0 0 0 0`, `2 2 15.999 1 1 1`], [`H`, `O`], 1],
     [`case-mangled element column`, `id element x y z`, undefined, [`1 FE 0 0 0`, `2 si 1 0 0`], [`Fe`, `Si`], 0],
+    // type 2 read as He
+    [`deuterium element column`, `id type element x y z`, undefined, [`1 1 O 0 0 0`, `2 2 D 1 0 0`], [`O`, `H`], 0],
+    [`deuterium mass`, `id type mass x y z`, undefined, [`1 1 15.999 0 0 0`, `2 2 2.014 1 0 0`], [`O`, `H`], 0],
   ] as const)(`resolves elements from a type, mass or element column: %s`, async (_name, cols, atom_type_mapping, atom_lines, expected, n_warnings) => {
     const run = await open(lammps_frame(cols, [...atom_lines]), `m.lammpstrj`, { atom_type_mapping })
     expect(elements_of(run.preview)).toEqual(expected)
@@ -1656,6 +1714,17 @@ describe(`XYZ`, () => {
     }
   })
 
+  // Isotope symbols were skipped as unknown, leaving D2O as a lone O
+  it(`reads D and T as hydrogen`, async () => {
+    const frame = xyz_frame([`O 0 0 0`, `D 1 0 0`, `T 0 1 0`])
+    for (const index_above_bytes of [Infinity, 0]) {
+      const run = await open(`${frame}\n${frame}`, `heavy.xyz`, { index_above_bytes })
+      for (const decoded of await frames_of(run))
+        expect(elements_of(decoded)).toEqual([`O`, `H`, `H`])
+      expect(run.warnings).toEqual([])
+    }
+  })
+
   // ASE writes the cell double-quoted, but single-quoted extXYZ exists and the sibling `pbc`
   // reader already takes both. Matching only `"` dropped the cell silently, so the frame came
   // back with no lattice at all and every fractional coordinate sat on the origin, as did ASE's
@@ -1918,8 +1987,8 @@ describe(`XYZ`, () => {
       [`Fe 0 0 0 0.5 2`, `Fe 0 0 0 0.5 3`, `O 1 1 1 1 -2`], [[[`Fe`, 0.5, 2], [`Fe`, 0.5, 3]], [[`O`, 1, -2]]], []],
     [`a charged symbol disagreeing with its column`, charge_column, [`Fe2+ 0 0 0 3`],
       [[[`Fe`, 1, 2]]], [`"Fe2+" disagrees with its oxidation_state 3`]],
-    [`charged tokens naming no element`, ``, [`Hw+ 0 0 0`, `D+ 1 1 1`],
-      [[[`H`, 1, undefined]]], [`species are labels (first "Hw+"`, `unknown element symbol "D+"`]],
+    [`charged tokens naming no element`, ``, [`Hw+ 0 0 0`, `D+ 1 1 1`, `Q+ 2 2 2`],
+      [[[`H`, 1, undefined]], [[`H`, 1, undefined]]], [`species are labels (first "Hw+"`, `unknown element symbol "Q+"`]],
     [`a skipped atom with a non-numeric charge`, charge_column, [`X 1 1 1 -`, `Fe 0 0 0 2`],
       [[[`Fe`, 1, 2]]], [`unknown element symbol "X"`]],
   ])(`extXYZ species: %s`, async (_case, columns, atoms, expected, warnings) => {
@@ -1987,6 +2056,10 @@ describe(`XYZ`, () => {
     [` i =        5, time =        2.500, E =       -34.4655669852`, { step: 5, time: 2.5, energy: -34.4655669852 * HARTREE_TO_EV }],
     // oxfmt-ignore
     [` i =        3, E =      -17.1643447508`, { step: 3, energy: -17.1643447508 * HARTREE_TO_EV }],
+    // xTB optimization and MD headers, also in Hartree; only its own `xtb:` token counts
+    // oxfmt-ignore
+    [` energy: -5.070544 gnorm: 0.000076 xtb: 6.4.1 (23d549d)`, { step: 0, energy: -5.070544 * HARTREE_TO_EV }],
+    [`energy=-2 note="from xtb: 6.4.1 (23d549d)"`, { step: 0, energy: -2 }],
     [`time=1,2 E=3`, { step: 0, energy: 3 }], // an inner comma is no separator
   ])(`anchors comment metadata keys at word boundaries: %s`, async (comment, expected) => {
     const frame = xyz_frame([`H 0.0 0.0 0.0`], comment)
@@ -3366,6 +3439,33 @@ describe(`HDF5`, () => {
     expect(reference_velocity && is_loaded_signal(reference_velocity)).toBe(true)
     expect(reference_velocity).toMatchObject({ values: Float64Array.from([1, 0, 0, 0, 2, 0]) })
   })
+
+  // TorchSim writes stress as [n_frames, 1, 3, 3]. With 3 atoms it passed for a vector per
+  // atom: the read failed the open, and [n_frames, 3, 3] put stress rows on the atoms
+  it.each([[[2, 1, 3, 3]], [[2, 3, 3]]])(
+    `keeps %j stress of a 3-atom TorchSim run off its atoms`,
+    async (stress_shape) => {
+      const forces = Array.from({ length: 18 }, (_unused, idx) => idx)
+      const buffer = await h5_bytes(`torch-sim-3-atoms`, (file) => {
+        const data = file.create_group(`data`)
+        const steps = file.create_group(`steps`)
+        create_dataset(data, `positions`, Array<number>(18).fill(0.5), [2, 3, 3])
+        create_dataset(data, `atomic_numbers`, [20, 9, 9], [1, 3])
+        create_dataset(data, `forces`, forces, [2, 3, 3])
+        create_dataset(data, `stress`, forces.toReversed(), stress_shape)
+        for (const name of [`positions`, `forces`, `stress`])
+          create_dataset(steps, name, [0, 1], [2])
+      })
+      const run = await open(buffer, `caf2.h5`)
+      const { structure } = await materialize_frame_result(run.read_frame(1))
+      expect(structure.sites.map(({ properties }) => properties)).toEqual([
+        { force: [9, 10, 11] },
+        { force: [12, 13, 14] },
+        { force: [15, 16, 17] },
+      ])
+      expect(run.signals?.stress).toMatchObject({ sample_shape: [3, 3], sample_count: 2 })
+    },
+  )
 
   it(`recovers zero-filled step tails after structural validation`, async () => {
     const make_buffer = (position_steps: number[], dynamic_topology = true) =>

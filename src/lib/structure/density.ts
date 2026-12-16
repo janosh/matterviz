@@ -10,15 +10,22 @@ import type { AnyStructure, Crystal } from './index.ts'
 import { is_image_site, numeric_sites, site_count, snapshot_topologies } from './site.ts'
 import { element_from_atomic_number } from '#lib/element/helpers.ts'
 
-const topology_counts = new WeakMap<object, Partial<Record<ElementSymbol, number>>>()
+const topology_counts = new WeakMap<object, SpeciesCounts>()
 
-const count_elements = (structure: AnyStructure): Partial<Record<ElementSymbol, number>> => {
+// Standard atomic weights average over isotopes, these are nuclide masses (u)
+const ISOTOPE_MASSES = { D: 2.014, T: 3.016 }
+export type SpeciesCounts = Partial<
+  Record<ElementSymbol | keyof typeof ISOTOPE_MASSES, number>
+>
+
+// Occupancy-weighted counts with D and T apart from H
+export const count_species = (structure: AnyStructure): SpeciesCounts => {
   const columns = numeric_sites.get(structure)
   // Generated copies carry Site.provenance and therefore use the record-backed path.
   const topology = snapshot_topologies.get(structure)
   const cached = topology && topology_counts.get(topology)
   if (cached) return cached
-  const elements: Partial<Record<ElementSymbol, number>> = {}
+  const counts: SpeciesCounts = {}
   if (columns) {
     for (let idx = 0; idx < columns.length; idx++) {
       const element = element_from_atomic_number(columns.numbers[idx])
@@ -26,30 +33,36 @@ const count_elements = (structure: AnyStructure): Partial<Record<ElementSymbol, 
         throw new Error(
           `Invalid atomic number ${columns.numbers[idx]} at site ${display_idx(idx)}`,
         )
-      elements[element] = (elements[element] ?? 0) + 1
+      counts[element] = (counts[element] ?? 0) + 1
     }
-    if (topology) topology_counts.set(topology, elements)
-    return elements
+    if (topology) topology_counts.set(topology, counts)
+    return counts
   }
   for (const site of structure.sites) {
     if (is_image_site(site)) continue
-    for (const { element, occu } of site.species) {
-      elements[element] = (elements[element] ?? 0) + occu
+    for (const { element, isotope, occu } of site.species) {
+      const key = isotope ?? element
+      counts[key] = (counts[key] ?? 0) + occu
     }
   }
-  return elements
+  return counts
 }
 
 // Callers may edit composition counts; density can read the internal cache directly.
-export const get_element_counts = (structure: AnyStructure) => ({
-  ...count_elements(structure),
-})
+export const get_element_counts = (
+  structure: AnyStructure,
+): Partial<Record<ElementSymbol, number>> => {
+  const { D: n_deuterium = 0, T: n_tritium = 0, ...counts } = count_species(structure)
+  const n_heavy = n_deuterium + n_tritium
+  return n_heavy ? { ...counts, H: (counts.H ?? 0) + n_heavy } : counts
+}
 
 // Reuse cached numeric topology counts without materializing trajectory sites.
 export const get_density = (structure: Crystal): number => {
   let mass = 0
-  for (const [element, count] of Object.entries(count_elements(structure))) {
-    const weight = element_core.get(element as ElementSymbol)?.atomic_mass
+  const masses: Record<string, number> = ISOTOPE_MASSES
+  for (const [symbol, count] of Object.entries(count_species(structure))) {
+    const weight = masses[symbol] ?? element_core.get(symbol as ElementSymbol)?.atomic_mass
     if (weight !== undefined) mass += count * weight
   }
   return (AMU_PER_A3_TO_G_PER_CM3 * mass) / structure.lattice.volume

@@ -328,7 +328,7 @@
   "dependencies": {
     "@spglib/moyo-wasm": "^0.22.3",
     "@threlte/core": "^8.7.0",
-    "@threlte/extras": "^9.23.1",
+    "@threlte/extras": "^9.25.1",
     "d3-array": "^3.2.5",
     "d3-color": "^3.1.1",
     "d3-contour": "^4.0.3",
@@ -339,17 +339,17 @@
     "d3-scale-chromatic": "^3.1.1",
     "d3-shape": "^3.2.1",
     "d3-time-format": "^4.1.1",
-    "dompurify": "3.5.0",
-    "h5wasm": "^0.10.3",
+    "dompurify": "3.5.1",
+    "h5wasm": "^0.11.1",
     "svelte-widgets": "https://github.com/janosh/svelte-widgets/releases/download/main-build/svelte-widgets.tgz",
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "@sveltejs/adapter-static": "^4.0.1",
-    "@sveltejs/kit": "^3.4.1",
+    "@sveltejs/kit": "^3.5.3",
     "@sveltejs/package": "^3.0.3",
-    "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/d3-array": "^3.2.2",
     "@types/d3-color": "^3.1.3",
     "@types/d3-contour": "^3.0.6",
@@ -360,20 +360,20 @@
     "@types/d3-scale-chromatic": "^3.1.0",
     "@types/d3-shape": "^3.2.0",
     "@types/d3-time-format": "^4.0.3",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
     "@vitest/coverage-v8": "5.1.2",
-    "@wooorm/starry-night": "^3.11.0",
+    "@wooorm/starry-night": "^3.12.0",
     "happy-dom": "^21.0.4",
-    "knip": "^6.50.0",
+    "knip": "^6.56.0",
     "pagefind": "^1.6.0",
     "publint": "^0.3.25",
-    "svelte": "^5.59.2",
-    "svelte-check": "^4.7.9",
-    "temml": "^0.14.0",
+    "svelte": "^5.61.1",
+    "svelte-check": "^4.8.1",
+    "temml": "^0.14.1",
     "typescript": "^6.0.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
-    "vite-plus": "1.9.0",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
+    "vite-plus": "1.10.0",
     "vitest": "5.1.2"
   },
   "peerDependencies": {
@@ -382,7 +382,7 @@
   "engines": {
     "node": ">=24"
   },
-  "packageManager": "pnpm@12.25.1",
+  "packageManager": "pnpm@12.29.0",
   "knip": {
     "workspaces": {
       ".": {

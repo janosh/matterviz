@@ -7,6 +7,7 @@ import {
 } from '#lib/math.ts'
 import type { AnyStructure, Crystal } from '#lib/structure/index.ts'
 import { make_site } from '#lib/structure/site.ts'
+import { make_supercell } from '#lib/structure/supercell.ts'
 import {
   compute_local_order,
   type LocalOrderOptions,
@@ -14,7 +15,7 @@ import {
 } from '#lib/structure-id/compute-local-order.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import { max_abs_error } from '../numeric-helpers.ts'
-import { cubic_matrix } from '../test-fixtures.ts'
+import { cubic_matrix, make_crystal } from '../test-fixtures.ts'
 import {
   BCC_LATTICE_CONST,
   FCC_LATTICE_CONST,
@@ -144,6 +145,21 @@ describe(`Steinhardt order of ideal lattices`, () => {
   })
 })
 
+// A 6x6 sheet in 20 Å of vacuum: its atoms are 0.49 mean spacings apart, not 0.87 and up
+const make_graphene = (): Crystal => {
+  const lattice_const = 1.42 * Math.sqrt(3)
+  const matrix: Matrix3x3 = [
+    [lattice_const, 0, 0],
+    [-lattice_const / 2, 1.5 * 1.42, 0],
+    [0, 0, 20],
+  ]
+  const unit_cell = make_crystal(matrix, [
+    [`C`, [1 / 3, 2 / 3, 0.5]],
+    [`C`, [2 / 3, 1 / 3, 0.5]],
+  ])
+  return make_supercell(unit_cell, `6x6x1`)
+}
+
 describe(`neighbor_shell`, () => {
   // Ideal and with uniform per-axis noise up to 10% of d (seed 3), every lattice is cut between
   // the same two shells: the smoothing, not the temperature, decides that bcc's 8 + 6 neighbors
@@ -160,6 +176,7 @@ describe(`neighbor_shell`, () => {
     [`hcp`, make_hcp([4, 4, 3]), 3.209, [1.1, 1.38], 12, 7, 6],
     [`bcc 8 + 6 nn`, make_bcc([5, 5, 5]), BCC_NN, [1.2, 1.55], 14, 8, 6],
     [`diamond`, make_diamond(), DIAMOND_NN, [1.1, 1.55], 4, 3, 3],
+    [`graphene`, make_graphene(), 1.42, [1.1, 1.73], 3, 2, 3],
     [`sc (rock salt, species aside)`, make_sc([5, 5, 5]), 3.35, [1.1, 1.35], 6, 4, 4],
   ] as const)(
     `%s: ideal and thermal frames are cut after the same shell`,

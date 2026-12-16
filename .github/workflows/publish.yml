@@ -288,7 +288,7 @@ jobs:
         with:
           extensions: jupyterlab
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           cache-dependency-glob: extensions/jupyterlab/pyproject.toml
       - name: Build prebuilt labextension and wheel
@@ -337,7 +337,7 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v7
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
       - name: Stamp bundle version and build wheel and sdist
         working-directory: extensions/python
         env:
@@ -478,7 +478,7 @@ jobs:
           merge-multiple: true
           path: release
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
       - name: Publish or verify PyPI wheel
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}

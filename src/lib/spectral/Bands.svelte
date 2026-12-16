@@ -324,6 +324,7 @@
       const color = plot_color(bs_idx)
       const gamma_indices =
         band_type === `phonon` ? helpers.find_gamma_indices(band_structure) : []
+      const acoustic_bands = helpers.acoustic_band_indices(band_structure, gamma_indices)
       const spin_mode = structure_spin_mode(band_structure)
       // one px-per-width scale per structure so ribbons compare across bands and segments. They
       // widen the spin-up line, so they go when it does
@@ -352,7 +353,7 @@
         .toSorted((lhs, rhs) => lhs.x_start - rhs.x_start)
 
       for (let band_idx = 0; band_idx < band_structure.nb_bands; band_idx++) {
-        const is_acoustic = helpers.classify_acoustic(band_structure, band_idx, gamma_indices)
+        const is_acoustic = acoustic_bands?.has(band_idx) ?? null
         const spin_down_band =
           band_type === `electronic` ? band_structure.spin_down_bands?.[band_idx] : undefined
 

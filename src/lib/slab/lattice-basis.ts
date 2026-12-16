@@ -6,6 +6,7 @@ import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import type { Crystal, Pbc, Site } from '#lib/structure/index.ts'
 import { wrap_to_unit_cell } from '#lib/structure/pbc.ts'
+import { is_vector_key } from '#lib/structure/vectors.ts'
 import { find_lattice_translations, make_site_grid, species_keys_of } from './translations.ts'
 import { type OrientedBulk, type SlabOptions, SLAB_POSITION_TOLERANCE } from './types.ts'
 
@@ -113,6 +114,17 @@ export function assemble_crystal(
     ...(Object.keys(properties).length === 0 ? {} : { properties }),
   }
 }
+
+// `site` with its vector properties (magmom, force, ...) turned the way its crystal is
+export const rotate_site_vectors = (site: Site, rotate: (vec: Vec3) => Vec3): Site => ({
+  ...site,
+  properties: Object.fromEntries(
+    Object.entries(site.properties).map(([key, val]) => [
+      key,
+      is_vector_key(key) && math.is_finite_vec3(val) ? rotate(val) : val,
+    ]),
+  ),
+})
 
 // Shrink the in-plane cell to the smallest one the crystal is periodic under. Only
 // translations with no component along c qualify: they leave every atom's height

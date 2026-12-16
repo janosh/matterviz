@@ -26,7 +26,7 @@ import type { StructureView } from '#lib/structure/index.ts'
 import * as symmetry from '#lib/symmetry/index.ts'
 import { quaternary_files } from '#site/convex-hull/index.ts'
 import { volumetric_files } from '#site/isosurfaces.ts'
-import { all_phase_diagram_files, binary_diagrams } from '#site/phase-diagrams.ts'
+import { binary_diagrams } from '#site/phase-diagrams.ts'
 import { ternary_system_files } from '#site/phase-diagrams/ternary/index.ts'
 import { synthesis_demo_systems } from '#site/synthesis-planning/index.ts'
 import CompositionDemo from '#site/CompositionDemo.svelte'
@@ -149,9 +149,7 @@ const stub_open = (slow: Promise<never>) => {
     .mockImplementation(async () => volume_result(`second`))
   return volume_result(`first`)
 }
-const binary_pick = all_phase_diagram_files.find(
-  ({ name, url }) => url?.startsWith(`builtin:`) && name !== `A-B.json`,
-)?.name
+const serve_static = async (url: string) => new Response(readFileSync(`static${url}`))
 type LoadRace = {
   name: string
   page: Component
@@ -206,18 +204,15 @@ test.each<LoadRace>([
     newer: expect.stringMatching(/ · 0 entries$/),
   },
   {
-    name: `binary phase diagram`, // mount loads a built-in, so a TDB fetch is the slow load
+    name: `binary phase diagram`,
     page: PhaseDiagramPage,
     setup: (slow: Promise<never>) => {
-      vi.stubGlobal(`fetch`, vi.fn().mockReturnValueOnce(slow))
-      return new Response(readFileSync(`src/site/phase-diagrams/tdb/Pb-Sn.tdb`, `utf8`))
+      vi.stubGlobal(`fetch`, vi.fn(serve_static).mockReturnValueOnce(slow))
+      return new Response(JSON.stringify(binary_diagrams[`A-B`]))
     },
-    pick: () => {
-      click_file((name) => name.endsWith(`Pb-Sn.tdb`))
-      click_file((name) => name.endsWith(binary_pick ?? `missing`))
-    },
-    read: () => document.querySelector(`.file-item[aria-current] .file-name`)?.textContent,
-    newer: expect.stringMatching(new RegExp(`${binary_pick}$`)),
+    pick: () => click_file((name) => name.endsWith(`Pb-Sn.json`)),
+    read: () => document.querySelector(`.diagram-title`)?.textContent,
+    newer: `Pb-Sn`,
   },
 ])(`$name: a slow earlier load does not overwrite a newer pick`, async (row) => {
   const first = Promise.withResolvers<unknown>()
@@ -502,6 +497,7 @@ test.each([
   [`Al-Cu.json`, `A-B`, `No built-in phase diagram named Al-Cu.json, showing A-B.json`],
   [`Pb-Sn.json`, `Pb-Sn`, null],
 ])(`binary phase diagram ?file=%s shows %s`, async (file, title, error) => {
+  vi.stubGlobal(`fetch`, serve_static)
   Object.assign(page, { url: new URL(`http://localhost/?file=${file}`) })
   mount(PhaseDiagramPage, { target: document.body })
   await vi.waitFor(() => expect(doc_query(`.diagram-title`).textContent).toBe(title))
@@ -509,8 +505,9 @@ test.each([
 })
 
 test(`a file dropped on the binary phase diagram leaves ?file= out of the URL`, async () => {
+  vi.stubGlobal(`fetch`, serve_static)
   mount(PhaseDiagramPage, { target: document.body })
-  flushSync()
+  await vi.waitFor(() => expect(doc_query(`.diagram-title`).textContent).toBe(`A-B`))
   const drop = (diagram: object) => {
     const file = new File([JSON.stringify(diagram)], `mine.json`)
     doc_query(`.diagram-container`).dispatchEvent(create_drop_event(file))

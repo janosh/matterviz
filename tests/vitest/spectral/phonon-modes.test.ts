@@ -275,6 +275,9 @@ describe(`phonon_mode_trajectory`, () => {
     [[0.5, 0, 0], [2, 1, 1], true],
     [[0.5, 0, 0], [3, 1, 1], false],
     [[1 / 3, 0.25, 0], [3, 4, 1], true],
+    [[0.3333333, 0.3333333, 0], [3, 3, 2], true], // band.yaml's 7 decimals
+    [[0.0833333, 0.4285714, 0.6666667], [12, 7, 3], true],
+    [[0.33333, 0, 0], [3, 1, 1], false], // off by more than that rounding
   ] as [Vec3, Vec3, boolean][])(
     `q-point %j is commensurate with supercell %j: %s`,
     (q_position, supercell, expected) => {

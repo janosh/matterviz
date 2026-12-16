@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 @pytest.mark.parametrize("widget_cls", [TreemapWidget, SunburstWidget])
 def test_hierarchy_config_defaults(widget_cls: type) -> None:
     """Hierarchy config defaults to None so each renderer controls its own defaults."""
-    base_traits = {"widget_type", "style", "show_controls", "controls_open"}
+    base_traits = {"widget_type", "css", "show_controls", "controls_open"}
     state = widget_cls().to_dict()
     non_none = {key for key, val in state.items() if val is not None} - base_traits
     assert not non_none, f"expected None defaults, got non-None for {sorted(non_none)}"
@@ -124,7 +124,7 @@ def test_hierarchy_charts_render(kind: Literal["treemap", "sunburst"]) -> None:
 
     def labels(widget: MatterVizWidget) -> set[str]:
         widget.set_trait("label_text", "label+value")
-        widget.set_trait("style", "width: 700px; height: 480px;")
+        widget.set_trait("css", "width: 700px; height: 480px;")
         svg = widget.to_img(fmt="svg").decode()
         # a sunburst writes the total in its center
         texts = re.findall(r">([^<>]+)</(?:text|tspan)>", svg)

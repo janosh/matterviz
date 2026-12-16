@@ -12,6 +12,7 @@ import {
   row_tokens,
   resolve_bonds,
   vec3_from_values,
+  with_isotope,
 } from './shared.ts'
 import type { RawBond } from './shared.ts'
 
@@ -80,7 +81,8 @@ const parse_v2000 = (lines: string[], counts_idx: number): MolBlock => {
       `MOL atom coordinates on line ${atom_start + atom_idx + 1}`,
     )
     const element = element_from_candidates([raw_symbol], atom_idx)
-    sites.push(make_site(element, [0, 0, 0], xyz, `${element}${atom_idx + 1}`))
+    const site = make_site(element, [0, 0, 0], xyz, `${element}${atom_idx + 1}`)
+    sites.push(with_isotope(site, raw_symbol))
   }
 
   const bonds: RawBond[] = []
@@ -134,7 +136,8 @@ const parse_v3000 = (lines: string[]): MolBlock => {
       tokens.slice(2, 5).map(parse_coordinate),
       `MOL V3000 atom coordinates on row '${row}'`,
     )
-    sites.push(make_site(element, [0, 0, 0], xyz, `${element}${atom_idx + 1}`))
+    const site = make_site(element, [0, 0, 0], xyz, `${element}${atom_idx + 1}`)
+    sites.push(with_isotope(site, tokens[1]))
     record_atom_id(site_idx_by_atom_id, Number(tokens[0]), atom_idx)
   }
 

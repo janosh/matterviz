@@ -176,6 +176,25 @@ describe(`compute_hull_model`, () => {
     },
   )
 
+  // Entries with energies but no reference to place them used to vanish without a word
+  test.each([
+    [`no O entry`, [make_phase({ Fe: 1 }, -8)], `O`],
+    [`no unary at all`, [], `Fe, O`],
+    [
+      `an O entry without energy`,
+      [make_phase({ Fe: 1 }, -8), { composition: { O: 1 }, e_form_per_atom: 0 }],
+      `O`,
+    ],
+  ] satisfies [string, PhaseData[], string][])(
+    `names the missing elemental reference: %s`,
+    (_name, unaries, missing) => {
+      const entries = [...unaries, make_phase({ Fe: 1, O: 1 }, -7.5)]
+      expect(() => compute_hull_model(entries)).toThrow(
+        `No elemental reference energy for ${missing} to place its compounds`,
+      )
+    },
+  )
+
   // An excluded unary is never a formation-energy reference: from absolute energies nothing
   // with Fe can be placed, while precomputed E_form still plots against a synthetic Fe corner
   test(`an excluded unary is no reference but gets a synthetic corner, left out of counts`, () => {

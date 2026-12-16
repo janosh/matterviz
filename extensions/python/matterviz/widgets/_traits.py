@@ -281,6 +281,7 @@ def df_series(
     axis_labels = {
         axes.get(_AXIS_OF_KEY[key], _AXIS_OF_KEY[key]): {"label": col}
         for key, col in named.items()
+        if key in _AXIS_OF_KEY
     }
     kwargs.update(with_defaults(axis_labels, kwargs))
     groups = (

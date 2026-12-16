@@ -273,7 +273,10 @@ this pane exports them all as one figure, and their data as given. -->
        tinting a scene well only when a structure is passed */
     --scene-bg: transparent;
     width: var(--bands-dos-width, 100%);
-    height: var(--bands-dos-height, 500px);
+    height: var(--bands-dos-height, auto);
+    contain: size;
+    contain-intrinsic-height: 500px;
+    min-height: 0;
     gap: var(--bands-dos-gap, 1em);
     > :global(*) {
       min-width: 0;
@@ -301,6 +304,7 @@ this pane exports them all as one figure, and their data as given. -->
        stack grows past it and each panel keeps a readable height */
     &.phone {
       height: auto;
+      contain: none;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: var(
         --bands-dos-phone-rows,

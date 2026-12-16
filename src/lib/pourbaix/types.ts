@@ -17,7 +17,8 @@ export interface PourbaixEntry {
 // Thermodynamic conditions of the species' free energies
 export interface PourbaixConditions {
   // log10 activity of every aqueous species (default -6, Pourbaix's corrosion threshold),
-  // divided among the metal atoms of a species with several (pymatgen's convention)
+  // divided among the metal atoms of a species with several (as in pymatgen, which gives ions of
+  // several metals a fixed 1e-6 instead)
   log_conc: number
   // Temperature (K) of the Nernst terms RT ln(10) and RT ln(a) (default 298.15). ΔfG° stay
   // at their 298.15 K values, so away from it the diagram is the usual first approximation.

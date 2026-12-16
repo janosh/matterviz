@@ -301,15 +301,14 @@
     --effect-ring-duration: 1.5s;
     filter: blur(3px);
   }
+  /* Opacity only: animating the ring's size or transform laid out JupyterLab's page every frame */
   @keyframes ring-pulse {
     0%,
     100% {
-      opacity: 0.3;
-      transform: scale(1);
+      opacity: 0.2;
     }
     50% {
-      opacity: 0.7;
-      transform: scale(1.2);
+      opacity: 0.8;
     }
   }
 </style>

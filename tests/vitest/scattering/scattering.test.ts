@@ -18,6 +18,7 @@ describe(`neutron_scattering_length`, () => {
   test.each([
     [`H`, -3.739], // negative: 180 degree phase shift, the classic sign trap
     [`D`, 6.671], // deuterium differs from protium in both sign and magnitude
+    [`T`, 4.792],
     [`Ti`, -3.438], // negative
     [`V`, -0.3824], // near-zero and negative, hence V's use as a null-scattering can material
     [`Mn`, -3.73], // negative
@@ -42,9 +43,9 @@ describe(`neutron_scattering_length`, () => {
     },
   )
 
-  test(`table covers 89 elements plus deuterium with physically plausible values`, () => {
+  test(`table covers 89 elements plus deuterium and tritium with physically plausible values`, () => {
     const table = NEUTRON_SCATTERING_LENGTHS as Record<string, number>
-    expect(Object.keys(table)).toHaveLength(90)
+    expect(Object.keys(table)).toHaveLength(91)
     for (const [element, b_coh] of Object.entries(table)) {
       expect(Number.isFinite(b_coh), `${element} must be finite`).toBe(true)
       // |b_coh| stays well under 20 fm across the whole table; catches unit or parsing slips

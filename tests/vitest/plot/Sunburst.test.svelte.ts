@@ -17,6 +17,7 @@ import {
   mount_sized,
   mouse,
   query,
+  translate_of,
   with_measured_text,
 } from '../setup.ts'
 
@@ -85,6 +86,15 @@ describe(`Sunburst`, () => {
     expect(fill(`A`)).toBe(`#e15759`) // explicit
     expect(fill(`A1`)).toBe(`#e15759`) // inherited
     expect(fill(`B`)).toBe(PLOT_COLORS[0]) // palette
+  })
+
+  test(`title moves the chart down`, async () => {
+    const center_y = async (title?: string) => {
+      const plot = await mount_sized_sunburst({ data: tree, title })
+      expect(plot.querySelector(`.plot-title-text`)?.textContent.trim()).toBe(title)
+      return translate_of(query(plot, `g:has(> .arcs)`)).y
+    }
+    expect(await center_y(`All nodes`)).toBeGreaterThan(await center_y())
   })
 
   test(`forwards group gaps into arc projection`, async () => {

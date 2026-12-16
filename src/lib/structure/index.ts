@@ -63,6 +63,8 @@ export {
   structure_json_data,
 } from './site.ts'
 export { default as Structure } from './Structure.svelte'
+export { structures_from_binary } from './binary.ts'
+export { default as StructureExplorer } from './StructureExplorer.svelte'
 export type { StructureSettings, StructureOptions } from './settings.ts'
 export { default as StructureGallery } from './StructureGallery.svelte'
 
@@ -125,6 +127,7 @@ export type Species = {
   element: ElementSymbol
   occu: number
   oxidation_state?: number
+  isotope?: `D` | `T` // of an `H` species, for its mass and neutron scattering length
 }
 export type Site = {
   species: Species[]

@@ -70,7 +70,7 @@ test.each([0, 200])(
     const on_end = vi.fn()
     const component = mount(Gizmo, {
       target: document.body,
-      props: bind_props({ fade_duration, on_start, on_end }, props),
+      props: bind_props({ fade_duration, on_start, on_end, z_up: fade_duration === 0 }, props),
     })
     flushSync()
     if (!scheduler_context) throw new Error(`Gizmo did not initialize its scheduler`)
@@ -112,6 +112,13 @@ test.each([0, 200])(
       for (let idx = 0; idx < fade_frames; idx++) frame()
       const gizmo_pass = passes.at(-1)
       if (!gizmo_pass) throw new Error(`Missing gizmo render before axis click`)
+      // z-up data is drawn at scene (x, z, -y), so its +Y handle points to -Z and +Z up
+      const tips = gizmo_pass.scene.children
+        .filter((child) => Math.abs(child.position.length() - 1) < 1e-12)
+        .slice(0, 3)
+        .map(({ position }) => position.toArray().map((val) => val + 0)) // no -0
+      // oxfmt-ignore
+      expect(tips).toEqual(fade_duration === 0 ? [[1, 0, 0], [0, 0, -1], [0, 1, 0]] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]])
       // Click the +X sphere, then hide the gizmo mid-flight. The camera must still land
       // without further pointer events, and stop requesting frames when it finishes.
       const point = gizmo_pass.scene.children[0].position.clone().project(gizmo_pass.camera)

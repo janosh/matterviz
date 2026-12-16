@@ -205,10 +205,14 @@ export function neighbor_shell(
   if (n_atoms === 0) return fail(`structure has no sites`)
   const { volume } = compute_lattice_params(structure.lattice.matrix)
   const { offsets, distances } = neighbor_query(structure, { k: 4, pbc })
-  const nn4 = Float64Array.from({ length: n_atoms }, (_unused, atom) =>
-    offsets[atom + 1] > offsets[atom] ? distances[offsets[atom + 1] - 1] : Infinity,
-  ).toSorted()[n_atoms >> 1]
-  const spacing = Math.min(Math.cbrt(volume / n_atoms), nn4 / NN4_PER_SPACING)
+  // Median distance to the nth-nearest neighbor, or to the last of fewer
+  const median_neighbor = (nth: number) =>
+    Float64Array.from({ length: n_atoms }, (_unused, atom) =>
+      offsets[atom + 1] > offsets[atom]
+        ? distances[Math.min(offsets[atom] + nth, offsets[atom + 1]) - 1]
+        : Infinity,
+    ).toSorted()[n_atoms >> 1]
+  const spacing = Math.min(Math.cbrt(volume / n_atoms), median_neighbor(4) / NN4_PER_SPACING)
   const [n_bins, r_max] = [250, 2.5 * spacing]
   const bin_size = r_max / n_bins
   // Unweighted pair counts per pair of kinds, normalized like the RDF: g = counts V / (pairs
@@ -222,7 +226,12 @@ export function neighbor_shell(
   const kind_sizes = new Float64Array(n_kinds)
   for (const kind of kinds) kind_sizes[kind]++
   const radii = Array.from({ length: n_bins }, (_unused, bin) => (bin + 0.5) * bin_size)
-  const from_bin = Math.round((MIN_PEAK_RADIUS * spacing) / bin_size)
+  // A 2D sheet's 3 nearest neighbors lie closer in than 0.6 s. Nearly equal median distances
+  // (ratio 1.3 in hot graphene) make them its shell, unlike the chance pairs of an ideal gas
+  // (1.57) or the 1-2 covalent bonds of a small molecule's atoms (methane's H: 1.63).
+  const [nn1, nn3] = [1, 3].map(median_neighbor)
+  const min_peak = Math.min(MIN_PEAK_RADIUS * spacing, nn3 < 1.4 * nn1 ? 0.8 * nn1 : Infinity)
+  const from_bin = Math.round(min_peak / bin_size)
   // Smoothed g(r) of the pairs of every, unlike or like kinds, and its first shell if the peak
   // clears the shot noise of an ideal gas's pairs under the kernel (width 2 sqrt(π) σ) there
   const shell_of = (pairs: NeighborRule | `like`) => {
@@ -261,7 +270,7 @@ export function neighbor_shell(
   if (!shell) {
     return fail(
       `${g_name} has no first peak ${MIN_PEAK_SIGMAS} standard deviations above an ideal gas's ` +
-        `between ${format_num(MIN_PEAK_RADIUS * spacing)} and ${format_num(r_max)} Å (a gas, a ` +
+        `between ${format_num(min_peak)} and ${format_num(r_max)} Å (a gas, a ` +
         `crystal so hot its shells blur, or too few atoms to tell), so there is no shell to cut at`,
     )
   }
