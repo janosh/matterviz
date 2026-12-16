@@ -134,7 +134,7 @@ const under = (base: string, slugs: string[]) => slugs.map((slug) => `${base}/${
 // oxfmt-ignore
 export const NAV_GROUPS: NavGroup[] = [
   { label: `Structure`, href: `/structure`, prefixes: [`/structure`, `/trajectory`, `/neb`], sections: {
-    Viewing: under(`/structure`, [`render`, `gallery`, `vectors`, `polyhedra`, `isosurface`,
+    Viewing: under(`/structure`, [`render`, `gallery`, `vectors`, `tensors`, `polyhedra`, `isosurface`,
       `multi-volume`, `host-tool`]),
     Building: under(`/structure`, [`slab`, `interface`, `wulff`]),
     Analysis: under(`/structure`, [`explorer`, `symmetry`, `bond-angles`, `coordination`, `rdf`,
@@ -280,6 +280,7 @@ export const PAGE_COMPONENTS: Record<string, string[]> = {
   '/structure/render': [`Structure`],
   '/structure/slab': [`SlabBuilder`],
   '/structure/symmetry': [`SymmetryStats`, `WyckoffTable`],
+  '/structure/tensors': [`Structure`],
   '/structure/vectors': [`Structure`],
   '/structure/wulff': [`WulffShape`, `WulffFacetEditor`],
   '/structure/xrd': [`XrdPlot`, `SaedPattern`],

@@ -37,6 +37,7 @@ export type StructureSettings = Pick<
   | `active_highlight_color`
   | `element_radius_overrides`
   | `site_radius_overrides`
+  | `site_tensor`
   | `trajectory_line_elements`
 >
 

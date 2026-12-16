@@ -570,6 +570,51 @@ describe(`StructureControls schema rows`, () => {
     await tick()
     expect(state.scene_props.show_thermal_ellipsoids).toBe(true)
     expect(row_keys(target)).toContain(`ellipsoid_probability`)
+    state.scene_props.site_tensor = { key: `efg`, scale: 1 }
+    await tick()
+    expect(row_keys(target)).not.toContain(`show_thermal_ellipsoids`)
+    expect(row_keys(target)).not.toContain(`ellipsoid_probability`)
+    state.scene_props.site_tensor = undefined
+    await tick()
+    expect(row_keys(target)).toContain(`ellipsoid_probability`)
+  })
+
+  test(`discovers site tensors, shares display options and clears scale on a property change`, async () => {
+    const structure = with_site_props({
+      adp_U_cart: IDENTITY_MATRIX3,
+      shielding: IDENTITY_MATRIX3,
+      mixed: IDENTITY_MATRIX3,
+    })
+    structure.sites[0].properties = { efg: IDENTITY_MATRIX3, mixed: [1, 2, 3] }
+    const state = scene_state({})
+    const target = await mount_bound_controls(state, { structure })
+    const picker = query<HTMLSelectElement>(target, `[data-key="site_tensor"] select`)
+    expect([...picker.options].map(({ value }) => value)).toEqual([``, `efg`, `shielding`])
+    await choose(`site_tensor`, `efg`)
+    const scale = query<HTMLInputElement>(target, `[data-key="tensor_scale"] input`)
+    const set_scale = async (value: string) => {
+      scale.value = value
+      scale.dispatchEvent(new Event(`change`, { bubbles: true }))
+      await tick()
+    }
+    await set_scale(`0.25`)
+    await set_scale(`-1`)
+    expect(scale.value).toBe(`0.25`)
+    query(target, `[data-key="tensor_axes"] input`).click()
+    await tick()
+    query(target, `[data-key="tensor_anisotropy"] input`).click()
+    await tick()
+    const display = { show_axes: true, anisotropy_only: true }
+    expect(state.scene_props.site_tensor).toEqual({ key: `efg`, scale: 0.25, ...display })
+    await choose(`site_tensor`, `shielding`)
+    expect(state.scene_props.site_tensor).toEqual({ key: `shielding`, ...display })
+    expect(scale.value).toBe(``)
+    await set_scale(`1`)
+    await set_scale(``)
+    expect(state.scene_props.site_tensor?.scale).toBeUndefined()
+    await reset_row(`site_tensor`)
+    expect(state.scene_props.site_tensor).toBeUndefined()
+    expect(target.contains(scale)).toBe(false)
   })
 
   test(`per-axis inputs replace one component and leave the others`, async () => {

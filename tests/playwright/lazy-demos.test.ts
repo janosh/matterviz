@@ -1,5 +1,10 @@
 import { expect } from '@playwright/test'
-import { test_without_errors as test } from './helpers.ts'
+import {
+  expect_canvas_changed_by,
+  require_bbox,
+  test_without_errors as test,
+  wait_for_canvas_rendered,
+} from './helpers.ts'
 
 for (const [path, selector] of [
   [`/structure`, `.structure canvas`],
@@ -47,6 +52,39 @@ test(`deep links load their demo and preserve a changed control`, async ({ page 
   await expect(
     page.getByRole(`region`, { name: `Quinary statistics` }).locator(`.placeholder`),
   ).toHaveCount(1)
+})
+
+test(`tensor demo keeps Auto scale in place and switches datasets per structure`, async ({
+  page,
+}) => {
+  await page.goto(`/structure/tensors`)
+  const controls = page.locator(`.tensor-controls`)
+  const auto = controls.getByRole(`checkbox`, { name: `Auto scale` })
+  const scale = controls.getByRole(`slider`)
+  const toggle_offset = async () => {
+    const [toggle, slider] = await Promise.all([require_bbox(auto), require_bbox(scale)])
+    return [toggle.x - slider.x, toggle.y - slider.y]
+  }
+  const canvas = page.locator(`.code-example .structure canvas`).first()
+  await wait_for_canvas_rendered(canvas)
+  await scale.fill(`0.11`)
+  for (const width of [390, 1180]) {
+    await page.setViewportSize({ width, height: 900 })
+    const position = await toggle_offset()
+    await auto.check()
+    await expect(scale).toBeDisabled()
+    expect(await toggle_offset()).toEqual(position)
+    await auto.uncheck()
+    await expect(scale).toHaveValue(`0.11`)
+  }
+  const structure = controls.getByRole(`combobox`, { name: `Structure` })
+  const tensor = controls.getByRole(`combobox`, { name: `Tensor` })
+  for (const name of [`Sulfur dioxide (SO₂)`, `Formaldehyde (CH₂O)`, `Rutile (TiO₂)`]) {
+    await structure.selectOption({ label: name })
+    await wait_for_canvas_rendered(canvas)
+    for (const key of [`efg`, `polarizability`, `shielding`])
+      await expect_canvas_changed_by(canvas, () => tensor.selectOption(key))
+  }
 })
 
 test(`trajectory downloads follow the viewport`, async ({ page }) => {

@@ -109,7 +109,7 @@
   })
   $effect(() => () => partial_atoms.dispose())
 
-  // Thermal ellipsoids replacing the spheres of sites with an ADP: one InstancedMesh, plus one
+  // Thermal and site tensor ellipsoids replace spheres in one InstancedMesh, plus one
   // for edit-atoms mode's image atoms, ghosted like the image spheres
   const ellipsoid_meshes = [new EllipsoidAtoms(), new EllipsoidAtoms(true)]
   const ellipsoid_groups = $derived(

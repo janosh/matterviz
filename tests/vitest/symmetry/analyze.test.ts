@@ -1,6 +1,7 @@
 import { element_from_atomic_number } from '#lib/element/helpers.ts'
 import type { Vec3 } from '#lib/math.ts'
 import type { Pbc } from '#lib/structure/index.ts'
+import { site_tensor_axes } from '#lib/structure/site-tensors.ts'
 import type { CellType, SymmetryDataset } from '#lib/symmetry/index.ts'
 import {
   count_symmetry_op_kinds,
@@ -178,6 +179,24 @@ describe(`transform_cell`, () => {
     expect(result.properties).toEqual({ custom_metadata: `kept` }) // bonds dropped
     expect(transform_cell(original, cell_type, sym_data).charge).toBeUndefined()
   })
+
+  test.each([`primitive`, `conventional`] as const)(
+    `%s cell keeps the first half-site's tensor off the merged atom`,
+    (cell_type) => {
+      const split = make_crystal(
+        4,
+        [1, 2].map((size) => ({
+          element: `Na`,
+          abc: [0, 0, 0] as Vec3,
+          occu: 0.5,
+          properties: { efg: cubic_matrix(size) },
+        })),
+      )
+      const { sites } = transform_cell(split, cell_type, sym_data)
+      expect(sites[0].species).toHaveLength(2)
+      expect(site_tensor_axes(sites, `efg`)).toEqual(sites.map(() => null))
+    },
+  )
 
   // moyo sees split partial sites as one merged site, so the charge ratio must count the
   // analyzed input cell: dividing by the raw site count halved this structure's charge

@@ -1,11 +1,13 @@
-// Thermal ellipsoids: one InstancedMesh of unit spheres, each instance stretched by its site's
-// ellipsoid transform (axes · diag(semi_axes), see thermal_ellipsoid). Three's instance node
+// One InstancedMesh of unit spheres, each instance stretched by its site's
+// ellipsoid transform (axes · diag(semi_axes)). Three's instance node
 // transforms normals by the inverse transpose, so the stretched spheres shade correctly.
-import { type Matrix3x3, grow_capacity } from '#lib/math.ts'
+import { type Matrix3x3, type Vec3, grow_capacity } from '#lib/math.ts'
 import { atom_field_color, type AtomColorField } from './atom-color-field.ts'
 import type { InstancedAtom } from './atom-instances.ts'
 import { cutaway_excludes, cutaway_planes } from './cutaway.ts'
 import { set_instance_color, set_material_opacity } from './instance-colors.ts'
+import { create_fat_segments, update_fat_segments } from './polyhedra-render.ts'
+import { TENSOR_AXIS_COLORS } from './site-tensors.ts'
 import {
   Color,
   DynamicDrawUsage,
@@ -17,7 +19,7 @@ import {
 } from 'three/webgpu'
 import type { Intersection, Raycaster } from 'three/webgpu'
 
-export type EllipsoidAtom = InstancedAtom & { ellipsoid: Matrix3x3 }
+export type EllipsoidAtom = InstancedAtom & { ellipsoid: Matrix3x3; axis_values?: Vec3 }
 
 const color = new Color()
 const matrix = new Matrix4()
@@ -30,6 +32,7 @@ export class EllipsoidAtoms extends Group {
     super()
   }
   private mesh: InstancedMesh | null = null
+  private axes?: ReturnType<typeof create_fat_segments>
   private segments = 0
   private readonly material = new MeshStandardNodeMaterial()
 
@@ -75,15 +78,65 @@ export class EllipsoidAtoms extends Group {
     mesh.boundingSphere = null // raycast recomputes it for the moved instances
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    this.update_axes(atoms)
+  }
+
+  // One overlay per group. A principal axis is unoriented, so draw both halves,
+  // tip to tip through the opaque ellipsoid. Each column already includes its length.
+  private update_axes(atoms: readonly EllipsoidAtom[]): void {
+    if (!atoms[0]?.axis_values) {
+      if (this.axes) this.axes.visible = false
+      return
+    }
+    const positions = new Float32Array(atoms.length * 18)
+    const colors = new Float32Array(positions.length)
+    let offset = 0
+    for (const { position, ellipsoid, axis_values } of atoms) {
+      if (!axis_values) continue
+      for (const [col, value] of axis_values.entries()) {
+        if (value === 0) continue
+        const css = value < 0 ? TENSOR_AXIS_COLORS.negative : TENSOR_AXIS_COLORS.positive
+        set_instance_color(color, css, this.ghost)
+        for (const sign of [-1, 1]) {
+          color.toArray(colors, offset)
+          for (let idx = 0; idx < 3; idx++)
+            positions[offset++] = position[idx] + sign * ellipsoid[idx][col]
+        }
+      }
+    }
+    const points = positions.subarray(0, offset)
+    const rgb = colors.subarray(0, offset)
+    if (this.axes) {
+      this.axes.visible = true
+      update_fat_segments(this.axes, points, rgb)
+    } else {
+      this.axes = create_fat_segments(points, rgb)
+      this.axes.renderOrder = 1
+      Object.assign(this.axes.material, {
+        linewidth: 2.5,
+        depthTest: false,
+        depthWrite: false,
+        transparent: true,
+        opacity: this.material.opacity,
+      })
+      this.add(this.axes)
+    }
   }
 
   set_opacity(opacity: number): void {
     set_material_opacity(this.material, opacity, this.ghost)
+    if (this.axes) this.axes.material.opacity = this.material.opacity
   }
 
   dispose(): void {
     this.retire()
     this.material.dispose()
+    if (this.axes) {
+      this.remove(this.axes)
+      this.axes.geometry.dispose()
+      this.axes.material.dispose()
+      this.axes = undefined
+    }
   }
 
   // Triangle hits on the stretched spheres, minus those a cutaway clipped away

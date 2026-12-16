@@ -4,6 +4,7 @@
   import { format_num } from 'svelte-widgets/format'
   import { type ElementSymbol, element_by_symbol } from '#lib/element/index.ts'
   import { format_vec3 } from '#lib/labels.ts'
+  import type { Vec3 } from '#lib/math.ts'
   import { CanvasTooltip } from '#lib/scene/index.ts'
   import { ColorKey } from '#lib/tooltip/index.ts'
   import type { bond_neighbor_summary } from './bond-rendering.ts'
@@ -17,6 +18,7 @@
     bg_color,
     species_colors,
     bond_summary,
+    tensor,
     anchor_radius,
     extra_rows,
   }: {
@@ -28,6 +30,7 @@
     // species is keyed to its wedge. Omit where atoms are not drawn in element colours.
     species_colors?: Readonly<Record<string, string>> | null
     bond_summary: ReturnType<typeof bond_neighbor_summary>
+    tensor?: { key: string; values: Vec3; isotropic: number; anisotropy_only?: boolean }
     anchor_radius: number // scene-space radius of the hover shell, kept clear on screen
     extra_rows?: Snippet<[{ site: Site; site_idx: number }]>
   } = $props()
@@ -53,6 +56,14 @@
   </div>
   <div class="coordinates">abc: {format_vec3(site.abc, `.3~f`)}</div>
   <div class="coordinates">xyz: {format_vec3(site.xyz, `.3~f`)} <small>Å</small></div>
+  {#if tensor}
+    {@const quantity = tensor.anisotropy_only ? `deviations` : `eigenvalues`}
+    <div class="coordinates">
+      {tensor.key}
+      {quantity}: {format_vec3(tensor.values, `.5~g`)}
+    </div>
+    <div class="coordinates">Isotropic: {format_num(tensor.isotropic, `.5~g`)}</div>
+  {/if}
   {#if bond_summary}
     <!-- neighbours keyed to their atoms, bar those drawn in the chip's own colour -->
     <div class="coordinates">

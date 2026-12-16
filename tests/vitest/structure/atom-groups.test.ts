@@ -6,6 +6,7 @@ import type { AtomGroupInput, RenderAtom } from '#lib/structure/atom-groups.ts'
 import * as atom_instances from '#lib/structure/atom-instances.ts'
 import { merge_split_partial_sites } from '#lib/structure/partial-occupancy.ts'
 import { make_site } from '#lib/structure/site.ts'
+import { scale_site_tensors, site_tensor_axes } from '#lib/structure/site-tensors.ts'
 import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 
@@ -210,6 +211,42 @@ describe(`AtomGroupBuilder`, () => {
   })
 })
 
+test(`tensor ellipsoids follow visible copies, skip split sites and invalidate sphere reuse`, () => {
+  const builder = new AtomGroupBuilder()
+  const structure = co_molecule()
+  const { sites } = structure
+  // oxfmt-ignore
+  const efg = [[-5, 0, 0], [0, 1, 0], [0, 0, 4]]
+  sites[0].properties = { efg }
+  const tensor_input = () =>
+    make_input(structure, {
+      tensor_ellipsoids: scale_site_tensors(site_tensor_axes(sites, `efg`), 0.25),
+    })
+  expect(builder.build(make_input(structure)).base).toHaveLength(2)
+  const groups = builder.build(tensor_input())
+  expect(groups.ellipsoid.map(({ site_idx, radius }) => [site_idx, radius])).toEqual([
+    [0, 2.5],
+  ])
+  expect(groups.first_by_site.get(0)).toBe(groups.ellipsoid[0])
+  expect(groups.min_radius).toBe(0.5)
+  expect(groups.base.map(({ site_idx }) => site_idx)).toEqual([1])
+  expect(builder.build(make_input(structure)).base).toHaveLength(2)
+
+  const image = { ...sites[0], xyz: [4, 0, 0] as Vec3, provenance: { image_of: 0 } }
+  const half = make_site(`O`, [0, 0, 0], [2, 0, 0], `O`, { efg }, 0.5)
+  sites.push(image, half, { ...half, properties: { efg: efg.toReversed() } })
+  const copies = builder.build(tensor_input())
+  expect(
+    copies.ellipsoid.map(({ site_idx, is_image_atom }) => [site_idx, is_image_atom]),
+  ).toEqual([
+    [0, false],
+    [2, true],
+  ])
+  expect(copies.base.map(({ site_idx }) => site_idx)).toEqual([1, 3])
+  const cut = builder.build({ ...tensor_input(), cutaway_sites: new Map([[0, [[-4, 0, 0]]]]) })
+  expect(cut.ellipsoid).toMatchObject([{ position: [-4, 0, 0], is_image_atom: true }])
+})
+
 describe(`thermal ellipsoids`, () => {
   // ADPs from parse_cif: a positive-definite U becomes the 50% ellipsoid in place of the
   // sphere; a non-positive-definite U (refinement artifact) and a partial site stay spheres
@@ -252,6 +289,7 @@ describe(`thermal ellipsoids`, () => {
     )
     expect(Math.max(...errors)).toBeLessThan(1e-15)
     expect(Math.abs(carbon.radius - 2 * scale * 0.3)).toBeLessThan(1e-15)
+    expect(Math.abs(groups.min_radius - 2 * scale * 0.1)).toBeLessThan(1e-15)
     // off: spheres only
     const off = new AtomGroupBuilder().build(make_input(adp_structure()))
     expect([off.ellipsoid, off.base.map(({ site_idx }) => site_idx)]).toEqual([[], [0, 1]])

@@ -102,6 +102,10 @@ export function ellipsoid_scale(probability: number): number {
   return (low + high) / 2
 }
 
+// Columns of the principal-axis frame scaled by their respective principal values or lengths.
+export const scale_columns = (vectors: Matrix3x3, factors: Vec3): Matrix3x3 =>
+  vectors.map((row) => row.map((val, col) => val * factors[col])) as Matrix3x3
+
 // Semi-axes (Å, ascending) and their unit directions (columns of `axes`, a proper rotation)
 // of the ellipsoid enclosing `probability` of a site's displacement, plus `transform`, the
 // linear map taking the unit sphere onto it (axes · diag(semi_axes)). A tensor that is not
@@ -114,10 +118,7 @@ export function thermal_ellipsoid(
   if (!(values[0] > 0)) return null
   const scale = ellipsoid_scale(probability)
   const semi_axes = values.map((val) => scale * Math.sqrt(val)) as Vec3
-  const transform = vectors.map((row) =>
-    row.map((val, col) => val * semi_axes[col]),
-  ) as Matrix3x3
-  return { semi_axes, axes: vectors, transform }
+  return { semi_axes, axes: vectors, transform: scale_columns(vectors, semi_axes) }
 }
 
 // A site's thermal ellipsoid at `probability`, null without an ADP (or a non-positive-definite one)

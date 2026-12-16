@@ -1,5 +1,10 @@
 <script lang="ts">
   import { numeric_sites, get_site, site_count } from './site.ts'
+  import {
+    scale_site_tensors,
+    site_tensor_axes,
+    type SiteTensorSettings,
+  } from './site-tensors.ts'
   import type { ColorScale } from '#lib/plot/core/types.ts'
   import { resolve_color_token } from 'svelte-widgets/theme-core'
   import { HIGHLIGHT } from '#lib/colors/index.ts'
@@ -159,6 +164,7 @@
     same_size_atoms = false,
     show_thermal_ellipsoids = DEFAULTS.structure.show_thermal_ellipsoids,
     ellipsoid_probability = DEFAULTS.structure.ellipsoid_probability,
+    site_tensor,
     // The auto-placement effect below assigns the position it computes, which a
     // plain prop would strand here, leaving the parent to re-push its stale value
     camera_position = $bindable(undefined),
@@ -318,6 +324,7 @@
     same_size_atoms?: boolean // uniform radius for all atoms (else per-element atomic radii)
     show_thermal_ellipsoids?: boolean // sites with CIF ADPs as true-size thermal ellipsoids
     ellipsoid_probability?: number // probability each ellipsoid encloses
+    site_tensor?: SiteTensorSettings // replace full spheres with the selected tensor ellipsoids
     camera_position?: [x: number, y: number, z: number] // initial camera position; unset fits the structure
     camera_target?: Vec3 // orbit-controls target (pans offset the camera, not this)
     // When set (and camera_position is unset), auto-place the camera along this
@@ -915,6 +922,25 @@
       ? new Map(site_radius_overrides)
       : undefined,
   })
+  const tensor_key = $derived.by(() => {
+    if (site_tensor === undefined) return
+    if (typeof site_tensor?.key !== `string` || !site_tensor.key.trim())
+      throw new Error(`Expected a non-empty site tensor key`)
+    return site_tensor.key
+  })
+  const anisotropy_only = $derived(site_tensor?.anisotropy_only)
+  const tensor_axes = $derived(
+    show_atoms && structure && tensor_key !== undefined
+      ? site_tensor_axes(structure.sites, tensor_key, anisotropy_only)
+      : undefined,
+  )
+  const tensor_ellipsoids = $derived(
+    tensor_axes && site_tensor
+      ? scale_site_tensors(tensor_axes, site_tensor.scale)
+      : undefined,
+  )
+  // Keep each fitted structure paired with its own per-site extents across frame changes.
+  const fit_content = $derived({ structure, ellipsoids: tensor_ellipsoids })
   const fit_opts = $derived({
     atom_radius_scale: show_atoms ? atom_radius : 0,
     ...radius_options,
@@ -924,12 +950,16 @@
   // center and orientation-free extent; spans depend on the view, see spans_along
   let fit_frame = $derived.by(() => {
     if (dragging_atoms) return last_fit_frame
-    return (last_fit_frame = structure_fit_frame(structure, fit_opts))
+    return (last_fit_frame = structure_fit_frame(structure, {
+      ...fit_opts,
+      ellipsoids: tensor_ellipsoids,
+    }))
   })
   // Screen-aligned spans of `content` seen from `view_dir` (the camera's offset from its target)
-  const spans_along = (content: AnyStructure | undefined, view_dir: Vec3 | null | undefined) =>
-    structure_fit_frame(content, {
+  const spans_along = (content: typeof fit_content, view_dir: Vec3 | null | undefined) =>
+    structure_fit_frame(content.structure, {
       ...fit_opts,
+      ellipsoids: content.ellipsoids,
       view_dir: world_to_content_dir(view_dir, DEFAULT_CAMERA_VIEW),
       view_up: world_to_content_dir(camera_up, [0, 1, 0]),
     }).spans
@@ -947,7 +977,7 @@
   })
   // The structure the zoom was last fitted to (initially the mounted one), re-measured by the
   // follow below along wherever the camera looks
-  let framed_structure = untrack(() => structure)
+  let framed_content = untrack(() => fit_content)
   let fit_extent = $derived(fit_frame.extent)
 
   // Characteristic inter-atomic spacing: cube root of the volume one atom occupies, with any
@@ -960,7 +990,13 @@
   // Compute dynamic camera clipping planes based on structure size
   // This prevents z-fighting and disappearing objects when zooming in close on large supercells
   let camera_near = $derived(Math.max(0.01, structure_size * 0.01))
-  let camera_far = $derived(Math.max(1000, structure_size * 100))
+  // A tensor can dwarf the cell, even for one atom. Include its fitted camera standoff.
+  let camera_far = $derived.by(() => {
+    const far = Math.max(1000, structure_size * 100)
+    if (!tensor_ellipsoids || !camera_position) return far
+    const center = content_to_world(fit_frame.center)
+    return Math.max(far, math.euclidean_dist(camera_position, center) + fit_extent)
+  })
   const { minimum: min_fov = 5, maximum: max_fov = 150 } = SETTINGS_CONFIG.structure.fov
   let effective_fov = $derived(
     Number.isFinite(fov) && fov > 0 ? clamp(fov, min_fov, max_fov) : DEFAULTS.structure.fov,
@@ -971,7 +1007,7 @@
   // The fit follows resizes and the explicit camera (re)fits below only; a trajectory frame
   // never moves it (see create_fit_zoom for why untracking the extent alone is not enough).
   const fit = create_fit_zoom({
-    initial_extent: () => spans_along(structure, camera_direction),
+    initial_extent: () => spans_along(fit_content, camera_direction),
     zoom_for: (spans) => ortho_zoom_for_extent(spans, width, height, initial_zoom),
     measured,
     initial_zoom: () => initial_zoom,
@@ -1021,8 +1057,8 @@
   // `direction` (missing/zero: the default angled view).
   const frame_camera = (target: Vec3, direction: Vec3 | null | undefined): void => {
     // fitted along the direction it frames (a follow refit: the live view)
-    framed_structure = structure
-    fit.refit(untrack(() => spans_along(structure, direction)))
+    framed_content = fit_content
+    fit.refit(untrack(() => spans_along(framed_content, direction)))
     scene_camera.reset_to_fit()
     // Orthographic framing is controlled by zoom; its camera only needs a safe standoff.
     const distance =
@@ -1098,7 +1134,7 @@
               effective_fov,
             )
       const visible: Vec2 = [width / px_per_angstrom, height / px_per_angstrom] // Å
-      const [spans, fitted] = [structure, framed_structure].map((content) =>
+      const [spans, fitted] = [fit_content, framed_content].map((content) =>
         spans_along(content, view_dir),
       )
       if (measured() && outgrows_view(spans, fitted, visible))
@@ -1224,6 +1260,8 @@
           hidden_centers: polyhedra_hide_center_atoms ? polyhedra_center_site_idxs : null,
           cutaway_sites: cutaway_visible_sites,
           ellipsoid_probability: show_thermal_ellipsoids ? ellipsoid_probability : null,
+          tensor_ellipsoids,
+          show_tensor_axes: site_tensor?.show_axes,
           appearance: atom_appearance,
         })
       : atom_group_builder.reset(),
@@ -1808,6 +1846,7 @@
       <!-- hovered site tooltip -->
       {#if hovered_site && tooltip !== false && !camera_is_moving && (pointer.tooltip_active || active_sites.includes(hovered_idx ?? -1))}
         {@const site_idx = hovered_idx ?? -1}
+        {@const tensor = tensor_axes?.[site_idx]}
         {@const hover_shell = highlight_targets.find(({ kind }) => kind === `hover`)}
         <!-- keeps clear of the hover shell (radius 0.5 scaled, see SiteHighlights) -->
         <SiteTooltip
@@ -1824,6 +1863,14 @@
             ? null
             : palette}
           bond_summary={bond_neighbor_summary(filtered_bond_pairs, site_idx, structure)}
+          tensor={tensor_key && tensor
+            ? {
+                key: tensor_key,
+                values: tensor.values,
+                isotropic: tensor.isotropic,
+                anisotropy_only,
+              }
+            : undefined}
           anchor_radius={0.5 * HOVER_SHELL_SCALE * (hover_shell?.radius ?? 0)}
           extra_rows={tooltip}
         />

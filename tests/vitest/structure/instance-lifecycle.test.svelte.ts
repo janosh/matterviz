@@ -12,6 +12,7 @@ import type {
   BondPair,
   MeasureMode,
   Site,
+  SiteTensorSettings,
   StructureBond,
 } from '#lib/structure/index.ts'
 import type { AtomPropertyColors } from '#lib/structure/atom-properties.ts'
@@ -33,6 +34,7 @@ import { PartialAtoms } from '#lib/structure/partial-atoms.ts'
 import Bond from '#lib/structure/Bond.svelte'
 import * as bond_component from '#lib/structure/Bond.svelte'
 import { BondMesh } from '#lib/structure/bond-mesh.ts'
+import { TENSOR_AXIS_COLORS } from '#lib/structure/site-tensors.ts'
 import {
   type BondColorMode,
   BOND_ORDER_COLORS,
@@ -76,6 +78,7 @@ import {
   MeshBasicMaterial,
   type Object3D,
   OrthographicCamera,
+  PerspectiveCamera,
   Raycaster,
   TubeGeometry,
   Vector3,
@@ -2435,6 +2438,82 @@ test.each([
   expect(document.querySelector(`.extra-row`) !== null).toBe(extra)
 })
 
+test.each([undefined, ` `, 42])(`rejects a malformed site tensor key %j`, (key) => {
+  // @ts-expect-error Malformed settings from a JavaScript caller
+  const site_tensor: SiteTensorSettings = { key, scale: 1 }
+  expect(() => mount_carbon({ site_tensor })).toThrow(/non-empty site tensor key/)
+})
+
+test(`tensor selection updates the mesh, signed tooltip and thermal state together`, () => {
+  const [site] = carbons_at(0)
+  // oxfmt-ignore
+  site.properties = {
+    efg: [[-4, 0, 0], [0, 1, 0], [0, 0, 3]],
+    shielding: [[10, 0, 0], [0, 14, 0], [0, 0, 12]],
+    adp_U_cart: [[0.01, 0, 0], [0, 0.04, 0], [0, 0, 0.09]],
+  }
+  const state = $state<SceneProps>({
+    site_tensor: { key: `efg`, scale: 0.5 },
+    show_atoms: true,
+    hovered_idx: 0,
+    active_sites: [0],
+    active_highlight_color: `#2563eb`,
+  })
+  const { scene } = mount_structure(
+    { structure: { sites: [site] }, show_thermal_ellipsoids: true, show_bonds: `never` },
+    state,
+  )
+  const lengths = () => {
+    const [mesh] = meshes_of(scene, InstancedMesh)
+    if (!mesh) return []
+    const matrix = new Matrix4()
+    mesh.getMatrixAt(0, matrix)
+    return new Vector3().setFromMatrixScale(matrix).toArray()
+  }
+  const tooltip_text = () => doc_query(`[role="tooltip"]`).textContent.replaceAll(/\s+/g, ` `)
+  expect(lengths()).toEqual([2, 0.5, 1.5])
+  expect(tooltip_text()).toContain(`efg eigenvalues: (−4, 1, 3)`)
+  expect(scene.getObjectByProperty(`isLineSegments2`, true)).toBeUndefined()
+  flush_set(state, { site_tensor: { key: `efg`, scale: 0.25, show_axes: true } })
+  expect(lengths()).toEqual([1, 0.25, 0.75])
+  const axes = scene.getObjectByProperty(`isLineSegments2`, true)
+  if (!(axes instanceof LineSegments2)) throw new TypeError(`Expected principal axes`)
+  const rows = (name: string) => {
+    const attribute = axes.geometry.getAttribute(name)
+    return Array.from({ length: axes.geometry.instanceCount }, (_unused, idx) =>
+      new Vector3().fromBufferAttribute(attribute, idx).toArray(),
+    )
+  }
+  // oxfmt-ignore
+  expect(rows(`instanceStart`)).toEqual([[-1, 0, 0], [0, -0.25, 0], [0, 0, -0.75]])
+  // oxfmt-ignore
+  expect(rows(`instanceEnd`)).toEqual([[1, 0, 0], [0, 0.25, 0], [0, 0, 0.75]])
+  const { positive, negative } = TENSOR_AXIS_COLORS
+  expect(rows(`instanceColorStart`)).toEqual(
+    [negative, positive, positive].map((css) => css_to_linear_rgb(css).map(Math.fround)),
+  )
+  flush_set(state, {
+    site_tensor: { key: `shielding`, show_axes: true, anisotropy_only: true },
+  })
+  expect(scene.getObjectById(axes.id)).toBe(axes)
+  expect(axes.geometry.instanceCount).toBe(2)
+  expect(lengths()).toEqual([0.5, Math.fround(0.0005), 0.5])
+  expect(tooltip_text()).toContain(`shielding deviations: (−2, 0, 2)`)
+  expect(tooltip_text()).toContain(`Isotropic: 12`)
+  flush_set(state, { site_tensor: { key: `shielding` } })
+  expect(axes.visible).toBe(false)
+  flush_set(state, { show_atoms: false })
+  expect(lengths()).toEqual([])
+  flush_set(state, { show_atoms: true, site_tensor: { key: `missing`, scale: 1 } })
+  expect(sphere_count(scene)).toBe(1)
+  expect(tooltip_text()).not.toContain(`eigenvalues`)
+  flush_set(state, { site_tensor: undefined })
+  expect(sphere_count(scene)).toBe(0)
+  expect(lengths()).toEqual(
+    [0.1, 0.2, 0.3].map((val) => Math.fround(val * 1.5381722544550522)),
+  )
+})
+
 // THREE.Color cannot parse the default CSS-variable color: it warned and kept the old color
 test(`active-site highlights resolve the CSS color token where the canvas sits`, () => {
   const warn = vi.spyOn(console, `warn`)
@@ -2462,6 +2541,7 @@ test(`active-site highlights resolve the CSS color token where the canvas sits`,
 // cell that outgrew the view is reframed along the live view direction; an NPT-sized step
 // keeps the zoom, and a hidden viewer only follows.
 type FollowStep = {
+  site_tensor?: SceneProps[`site_tensor`]
   from?: AnyStructure
   to: AnyStructure
   series?: string
@@ -2488,6 +2568,12 @@ const doubled_along = (axis: number): AnyStructure =>
 const oxygen_dimer = (x_coord: number): AnyStructure => ({
   sites: [x_coord, x_coord + 1].map((x_pos) => make_site(`O`, [0, 0, 0], [x_pos, 0, 0], `O`)),
 })
+const tensor_atom = (position: number, size: number) => {
+  const [site] = carbons_at(position)
+  // oxfmt-ignore
+  site.properties.efg = [[-size, 0, 0], [0, size / 2, 0], [0, 0, size / 2]]
+  return { sites: [site] }
+}
 // oxfmt-ignore
 test.each<[string, FollowStep, Vec3 | `reframe`]>([
   [`a new cell in the series`, { to: follow_crystal(4.2) }, [0.1, 0.1, 0.1]],
@@ -2499,6 +2585,7 @@ test.each<[string, FollowStep, Vec3 | `reframe`]>([
   [`a new cell after the target was cleared`, { to: follow_crystal(4.2), clear_target: true }, [0.1, 0.1, 0.1]],
   [`a new cell during a camera flight`, { to: follow_crystal(4.2), flight: true }, [0, 0, 0]],
   [`a molecule of the same size`, { from: oxygen_dimer(0), to: oxygen_dimer(5) }, [5, 0, 0]],
+  [`a larger tensor at a moved site`, { from: tensor_atom(0, 1), to: tensor_atom(3, 5), site_tensor: { key: `efg`, scale: 1 } }, `reframe`],
   [`a cell far larger than the fit`, { to: follow_crystal(12), live: [2, 14, 2] }, `reframe`],
   // a 2x2x2 supercell overflows the fitted view, unless the user had zoomed out to fit it; an
   // NPT-sized step keeps a zoomed-in view, and a hidden (0x0) viewer only follows
@@ -2528,7 +2615,7 @@ test.each<[string, FollowStep, Vec3 | `reframe`]>([
   })
   const projection = step.projection ?? `orthographic`
   const { canvas } = mount_structure(
-    { show_bonds: `never`, camera_projection: projection, camera_direction: step.direction },
+    { show_bonds: `never`, camera_projection: projection, camera_direction: step.direction, site_tensor: step.site_tensor },
     state,
   )
   expect(state.camera_target).toEqual(pose.target)
@@ -2573,6 +2660,7 @@ test.each<[string, FollowStep, Vec3 | `reframe`]>([
     expect(unit(view)).toEqual(unit(live).map((coord) => expect.closeTo(coord, 9)))
     expect(Math.hypot(...view)).toBeGreaterThan(8)
     expect(view_scale()).toBeGreaterThan(scale_before) // zoomed out to fit
+    if (step.site_tensor) expect(view_scale()).toBe(1 / (600 / (10 * camera_fit.DEFAULT_FIT_PADDING)))
     return
   }
   const shifted = (vec: Vec3) => vec.map((coord, axis) => coord + offset[axis])
@@ -2606,6 +2694,23 @@ test.each([
     })
     const arrow_counts = meshes_of(scene, ArrowMesh).map((mesh) => mesh.count)
     expect(Math.max(0, ...arrow_counts)).toBe(n_arrows)
+  },
+)
+
+test.each([`orthographic`, `perspective`] as const)(
+  `%s far plane includes a tensor larger than the entire molecule`,
+  (camera_projection) => {
+    const { camera } = mount_structure({
+      structure: tensor_atom(0, 300),
+      site_tensor: { key: `efg`, scale: 1 },
+      camera_projection,
+      width: 800,
+      height: 600,
+    })
+    const { current } = camera
+    if (!(current instanceof OrthographicCamera || current instanceof PerspectiveCamera))
+      throw new TypeError(`Expected a projection camera`)
+    expect(current.far).toBeGreaterThan(current.position.length() + 300)
   },
 )
 

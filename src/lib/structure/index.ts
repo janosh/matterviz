@@ -139,6 +139,7 @@ export type Site = {
   provenance?: {
     image_of?: number
     unit_cell_idx?: number
+    merged_split?: boolean // cell conversion combined sites whose properties can differ
     completion?: boolean
     // Stamped by image completion: true on displayed copies whose periodic coordination
     // polyhedron it completed, false on the rest (no polyhedron, cut off at the shell's edge,
@@ -236,6 +237,7 @@ export function get_center_of_mass(structure: AnyStructure): Vec3 | null {
 }
 
 export * from './vectors.ts'
+export { tensor_from_pas, type SiteTensorSettings } from './site-tensors.ts'
 
 export const RESET_VIEW_TITLE = `${shortcut_title(SHORTCUTS.reset_camera, `Reset view`)} or double-click`
 

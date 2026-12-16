@@ -1,6 +1,12 @@
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import { EllipsoidAtoms } from '#lib/structure/ellipsoid-atoms.ts'
+import { make_site } from '#lib/structure/site.ts'
+import {
+  scale_site_tensors,
+  site_tensor_axes,
+  tensor_from_pas,
+} from '#lib/structure/site-tensors.ts'
 import {
   chi3_cdf,
   ellipsoid_scale,
@@ -12,6 +18,109 @@ import { describe, expect, test } from 'vite-plus/test'
 
 const max_abs_diff = (mat_a: Matrix3x3, mat_b: Matrix3x3): number =>
   Math.max(...mat_a.flat().map((val, idx) => Math.abs(val - mat_b.flat()[idx])))
+
+describe(`site tensors`, () => {
+  const axes_for = (tensor: unknown) =>
+    site_tensor_axes([make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, { efg: tensor })], `efg`)
+  // Left-handed frame with the -4 direction along (4,3,0). Matrices below are hand-calculated.
+  // oxfmt-ignore
+  const rotated = tensor_from_pas([3, -4, 1], [[0, 0.8, -0.6], [0, 0.6, 0.8], [-1, 0, 0]])
+  // oxfmt-ignore
+  const symmetric: Matrix3x3 = [[-2.2, -2.4, 0], [-2.4, -0.8, 0], [0, 0, 3]]
+  test(`reconstructs the signed tensor from unsorted PAS columns`, () => {
+    expect(max_abs_diff(rotated, symmetric)).toBeLessThan(4 * Number.EPSILON)
+  })
+
+  // oxfmt-ignore
+  test.each([
+    [`PAS`, rotated],
+    [`matrix plus a skew part`, [[-2.2, -1.4, 0], [-3.4, -0.8, 0], [0, 0, 3]]],
+  ])(`draws the symmetric part of a %s in the Cartesian frame`, (_label, tensor) => {
+    const original = structuredClone(tensor)
+    const [shape] = scale_site_tensors(axes_for(tensor), 0.5)
+    if (!shape) throw new Error(`Expected tensor ellipsoid`)
+    const { values, transform } = shape
+    // At most eight f64 eps per unit for one Jacobi rotation and the two products.
+    const errors = values.map((val, idx) => Math.abs(val - [-4, 1, 3][idx]))
+    expect(Math.max(...errors)).toBeLessThan(32 * Number.EPSILON)
+    expect(math.det_3x3(transform)).toBeGreaterThan(0)
+    const shape_matrix = math.dot(transform, math.transpose_3x3(transform))
+    const expected: Matrix3x3 = [[2.65, 1.8, 0], [1.8, 1.6, 0], [0, 0, 2.25]]
+    expect(max_abs_diff(shape_matrix, expected)).toBeLessThan(24 * Number.EPSILON)
+    expect(tensor).toEqual(original)
+  })
+
+  // oxfmt-ignore
+  test.each([
+    [[0, 0, 0], undefined],
+    [[-2, -2, -2], [1, 1, 1]],
+    [[-2, 0, 2], [1, 0.001, 1]],
+    [[0, 0, 2], [0.001, 0.001, 1]],
+  ] as [Vec3, Vec3 | undefined][])(`handles degenerate values %j`, (values, expected) => {
+    const [shape] = scale_site_tensors(axes_for(tensor_from_pas(values, math.IDENTITY_3X3)), 0.5)
+    expect(shape?.semi_axes).toEqual(expected)
+    if (shape) expect(shape.values).toEqual(values)
+  })
+
+  test(`a purely antisymmetric tensor has no ellipsoid`, () => {
+    // oxfmt-ignore
+    const axes = axes_for([[0, -2, 1], [2, 0, 3], [-1, -3, 0]])
+    expect(scale_site_tensors(axes, 1)).toEqual([null])
+  })
+
+  test(`auto scale preserves signed magnitude ratios across sites and skips absent tensors`, () => {
+    const [first, second, missing, zero] = scale_site_tensors([
+      ...axes_for(tensor_from_pas([-8, 2, 4], math.IDENTITY_3X3)),
+      ...axes_for(tensor_from_pas([-1, 2, 4], math.IDENTITY_3X3)),
+      null,
+      ...axes_for(tensor_from_pas([0, 0, 0], math.IDENTITY_3X3)),
+    ])
+    expect(first?.semi_axes).toEqual([0.5, 0.125, 0.25])
+    expect(second?.semi_axes).toEqual([0.0625, 0.125, 0.25])
+    expect([missing, zero]).toEqual([null, null])
+    expect(scale_site_tensors([null])).toEqual([null])
+  })
+
+  test(`anisotropy subtracts the mean before scaling and keeps rotated directions`, () => {
+    // A trace-free tensor plus a large shielding offset and a skew part.
+    // oxfmt-ignore
+    const efg = [[1024, 3, 0], [1, 1024, 0], [0, 0, 1024]]
+    const [frame] = site_tensor_axes(
+      [make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, { efg })],
+      `efg`,
+      true,
+    )
+    if (!frame) throw new Error(`Expected anisotropic tensor`)
+    expect(frame.isotropic).toBe(1024)
+    // One 45° Jacobi rotation on a matrix with norm 2, two multiplies per entry.
+    expect(
+      Math.max(...frame.values.map((val, idx) => Math.abs(val - [-2, 0, 2][idx]))),
+    ).toBeLessThan(8 * Number.EPSILON)
+    expect(frame.vectors[0][0]).toBe(-frame.vectors[1][0])
+    expect(efg[0]).toEqual([1024, 3, 0])
+  })
+
+  test(`rounded PAS axes never magnify spurious anisotropy for an isotropic site`, () => {
+    const rounded = Math.round(Math.SQRT1_2 * 1e6) / 1e6
+    // oxfmt-ignore
+    const efg = tensor_from_pas([0.1, 0.1, 0.1], [[rounded, -rounded, 0], [rounded, rounded, 0], [0, 0, 1]])
+    const site = make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, { efg })
+    const frames = site_tensor_axes([site], `efg`, true)
+    expect(frames[0]?.values).toEqual([0, 0, 0])
+    expect(scale_site_tensors(frames)).toEqual([null])
+  })
+
+  test.each([0, -1, Infinity, NaN, 1e-40, 1e40])(`rejects unusable scale %s`, (scale) => {
+    expect(() => scale_site_tensors(axes_for(symmetric), scale)).toThrow(/scale/)
+  })
+
+  test(`rejects invalid properties, axes and values`, () => {
+    expect(() => axes_for([1, 2, 3])).toThrow(/"efg" at site index 0/)
+    expect(() => axes_for([symmetric[0], symmetric[1], [0, 0, Infinity]])).toThrow(/finite/)
+    expect(() => tensor_from_pas([NaN, 1, 2], math.IDENTITY_3X3)).toThrow(/finite/)
+    expect(() => tensor_from_pas([1, 1, 2], symmetric)).toThrow(/orthonormal/)
+  })
+})
 
 describe(`thermal ellipsoids`, () => {
   // oxfmt-ignore
