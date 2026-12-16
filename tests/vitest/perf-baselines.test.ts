@@ -116,7 +116,7 @@ const BASELINES = {
   'marching cubes 64^3': [0.349, 0.429],
   'neighbor_query 1792 sites': [0.161, 0.099],
   // V8 takes 5 reps to settle (39 to 16 ms): a median of 5 fell on either side of that, 15 don't
-  'XRD 444 sites': [1, 0.934],
+  'XRD 444 sites': [1, 0.69],
   // Wall-clock guards moved here from the default suite (they failed under CPU contention)
   'polyhedra 8000-site detect': [0.927, 0.537],
   'polyhedra 8000-site buffer merge': [0.14, 0.089],
@@ -155,14 +155,15 @@ const BASELINES = {
   'transform_cell 4000 sites with site properties': [0.645, 0.457],
   'symmetrized CIF 216-site rock salt supercell': [2.66, 1.51],
   'Histogram 100k values x 5000 bins mount': [22.9, 15.3],
-  'XDATCAR 400k atom rows open': [4.64, 4.64],
-  'LAMMPS dump 400k atom rows open': [20.5, 20.5],
-  'MSD 2000 frames x 200 atoms': [2.4, 2.4],
-  'VACF 2000 frames x 200 atoms': [1.99, 1.99],
-  'pair RDFs 4096 sites': [2.8, 2.8],
-  'local order 4096 sites': [1.1, 1.1],
-  'structure ID 4096 sites': [0.865, 0.865],
-  'bonds 13824 sites': [0.954, 0.954],
+  // x64 from a single CI run (2026-12-16) from here on
+  'XDATCAR 400k atom rows open': [4.64, 2.92],
+  'LAMMPS dump 400k atom rows open': [20.5, 13.9],
+  'MSD 2000 frames x 200 atoms': [2.4, 1.66],
+  'VACF 2000 frames x 200 atoms': [1.99, 1.78],
+  'pair RDFs 4096 sites': [2.8, 2.37],
+  'local order 4096 sites': [1.1, 0.626],
+  'structure ID 4096 sites': [0.865, 0.459],
+  'bonds 13824 sites': [0.954, 0.527],
 } as const
 type Case = keyof typeof BASELINES
 const ARCH_COLUMN = { arm64: 0, x64: 1 }[process.arch as string]
