@@ -1,10 +1,8 @@
 <script lang="ts">
   import { numeric_sites, get_site, site_count } from './site.ts'
-  import {
-    scale_site_tensors,
-    site_tensor_axes,
-    type SiteTensorSettings,
-  } from './site-tensors.ts'
+  import { create_tensor_layer, outer_ellipsoids } from './tensor-layers.svelte.ts'
+  import type { SiteTensorSettings } from './site-tensors.ts'
+  import { format_num } from 'svelte-widgets/format'
   import type { ColorScale } from '#lib/plot/core/types.ts'
   import { resolve_color_token } from 'svelte-widgets/theme-core'
   import { HIGHLIGHT } from '#lib/colors/index.ts'
@@ -926,27 +924,25 @@
       ? new Map(site_radius_overrides)
       : undefined,
   })
-  const tensor_key = $derived.by(() => {
-    if (site_tensor === undefined) return
-    if (typeof site_tensor?.key !== `string` || !site_tensor.key.trim())
-      throw new Error(`Expected a non-empty site tensor key`)
-    return site_tensor.key
+  const layer_count = $derived.by(() => {
+    if (!site_tensor) return 0
+    const keys = new Set([site_tensor.key])
+    for (const { key } of site_tensor.overlays ?? []) {
+      if (keys.has(key)) throw new Error(`Duplicate site tensor key: ${key}`)
+      keys.add(key)
+    }
+    return keys.size
   })
-  const anisotropy_only = $derived(site_tensor?.anisotropy_only)
-  // Appearance edits can replace the settings object. Keep them out of the
-  // eigensystem, camera fit and (for opacity) instance buffers.
-  const tensor_scale = $derived(site_tensor?.scale)
-  const tensor_color = $derived(site_tensor?.color)
-  const tensor_element_colors = $derived(site_tensor?.element_colors)
-  const show_tensor_axes = $derived(site_tensor?.show_axes)
-  const tensor_axes = $derived(
-    show_atoms && structure && tensor_key !== undefined
-      ? site_tensor_axes(structure.sites, tensor_key, anisotropy_only)
-      : undefined,
+  const tensor_layers = $derived(
+    Array.from({ length: layer_count }, (_, idx) =>
+      create_tensor_layer(
+        () => (show_atoms ? structure : undefined),
+        () => (idx === 0 ? site_tensor : site_tensor?.overlays?.[idx - 1]),
+      ),
+    ),
   )
-  const tensor_ellipsoids = $derived(
-    tensor_axes && scale_site_tensors(tensor_axes, tensor_scale),
-  )
+  const tensor_ellipsoids = $derived(outer_ellipsoids(tensor_layers))
+  const tensor_render = $derived(tensor_layers.map((layer) => layer.render))
   // Keep each fitted structure paired with its own per-site extents across frame changes.
   const fit_content = $derived({ structure, ellipsoids: tensor_ellipsoids })
   const fit_opts = $derived({
@@ -1269,9 +1265,7 @@
           cutaway_sites: cutaway_visible_sites,
           ellipsoid_probability: show_thermal_ellipsoids ? ellipsoid_probability : null,
           tensor_ellipsoids,
-          tensor_color,
-          tensor_element_colors,
-          show_tensor_axes,
+          tensor_layers: tensor_render,
           appearance: atom_appearance,
         })
       : atom_group_builder.reset(),
@@ -1661,10 +1655,36 @@
     )
   })
 
+  const tensor_labels = $derived.by(() => {
+    const labeled = tensor_layers.filter((layer) => layer.label)
+    if (!labeled.length || !structure || atom_label) return
+    const labels = new Map<number, string[]>()
+    for (const site_idx of atom_groups.first_by_site.keys()) {
+      const lines: string[] = []
+      for (const layer of labeled) {
+        const { label } = layer
+        const data = layer.readout(site_idx)
+        if (!data || !label) continue
+        const value = data.parameters[label]
+        const unit = label === `skew` || label === `asymmetry` ? `` : data.unit
+        const prefix = labeled.length > 1 ? `${data.key} ` : ``
+        lines.push(
+          `${prefix}${value === null ? `—` : format_num(value, `.4~g`)}${unit && value !== null ? ` ${unit}` : ``}`,
+        )
+      }
+      if (lines.length) labels.set(site_idx, lines)
+    }
+    return labels
+  })
+
   // One label anchor per visible site
   let label_entries = $derived(
-    show_site_labels || show_site_indices
+    show_site_labels || show_site_indices || tensor_labels?.size
       ? [...atom_groups.first_by_site.values()]
+          .filter(
+            (atom) =>
+              show_site_labels || show_site_indices || tensor_labels?.has(atom.site_idx),
+          )
           // Whole-atom mode already selected these atoms, endpoints outside the slice included
           .filter((atom) => cutaway?.whole_atoms || cutaway_contains(cutaway, atom.position))
           .map(site_anchor)
@@ -1725,7 +1745,7 @@
         {property_colors}
         {atom_groups}
         {atom_opacity}
-        tensor_opacity={site_tensor?.opacity}
+        {site_tensor}
         {atom_color_field}
         sphere_segments={sphere_segments ?? default_sphere_segments(site_count(structure))}
         ghost_images={measure_mode === `edit-atoms`}
@@ -1761,6 +1781,7 @@
           color={site_label_color}
           padding={site_label_padding}
           {atom_label}
+          {tensor_labels}
           on_select={toggle_selection}
         />
       {/if}
@@ -1858,7 +1879,6 @@
       <!-- hovered site tooltip -->
       {#if hovered_site && tooltip !== false && !camera_is_moving && (pointer.tooltip_active || active_sites.includes(hovered_idx ?? -1))}
         {@const site_idx = hovered_idx ?? -1}
-        {@const tensor = tensor_axes?.[site_idx]}
         {@const hover_shell = highlight_targets.find(({ kind }) => kind === `hover`)}
         <!-- keeps clear of the hover shell (radius 0.5 scaled, see SiteHighlights) -->
         <SiteTooltip
@@ -1875,14 +1895,7 @@
             ? null
             : palette}
           bond_summary={bond_neighbor_summary(filtered_bond_pairs, site_idx, structure)}
-          tensor={tensor_key && tensor
-            ? {
-                key: tensor_key,
-                values: tensor.values,
-                isotropic: tensor.isotropic,
-                anisotropy_only,
-              }
-            : undefined}
+          tensors={tensor_layers.flatMap((layer) => layer.readout(site_idx) ?? [])}
           anchor_radius={0.5 * HOVER_SHELL_SCALE * (hover_shell?.radius ?? 0)}
           extra_rows={tooltip}
         />

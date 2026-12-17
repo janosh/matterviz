@@ -59,6 +59,7 @@
   import { create_viewer_panes } from '#lib/overlays/viewer-panes.svelte.ts'
   import { DEFAULTS, type ShowBonds } from '#lib/settings.ts'
   import type { ImageAtomCompletion } from './pbc.ts'
+  import { site_tensor_keys } from './site-tensors.ts'
   import { polyhedra_options_from } from './polyhedra.ts'
   import type { BondingOptions, BondingStrategy } from './bonding.ts'
   import {
@@ -458,7 +459,26 @@
       if (notice) show_toast(notice)
     }
     // Avoid wrapping an unchanged plain input in a proxy during a same-geometry volume import.
-    if (loaded_structure !== structure) session.adopt_structure(loaded_structure)
+    if (loaded_structure !== structure) {
+      session.adopt_structure(loaded_structure)
+      if (opened.type === `structure`) {
+        const keys = site_tensor_keys(loaded_structure)
+        const current = scene_props.site_tensor
+        if (current && keys.includes(current.key)) {
+          const overlays = current.overlays?.filter(({ key }) => keys.includes(key))
+          if (overlays?.length !== current.overlays?.length)
+            scene_props.site_tensor = { ...current, overlays }
+        } else {
+          const key = [
+            `shielding`,
+            `electric_field_gradient`,
+            `hyperfine`,
+            `chemical_shift_valence`,
+          ].find((name) => keys.includes(name))
+          if (key || current) scene_props.site_tensor = key ? { key } : undefined
+        }
+      }
+    }
     picker =
       opened.type === `structure` && opened.cif
         ? { ...opened.cif, provenance: opened.provenance, structure }
@@ -470,6 +490,7 @@
     })
   }
   const drop_zone = create_material_loader<AnyStructure>({
+    prefer_structure: true,
     source: () => source,
     current_value: () => structure,
     allow_file_drop: () => allow_file_drop,
@@ -1953,7 +1974,9 @@
           {#if !structure && allow_file_drop}
             <EmptyState overlay>
               <h3>Drop a structure file</h3>
-              <p>Supports CIF, POSCAR, JSON and (ext)XYZ, each optionally gzipped</p>
+              <p>
+                Supports CIF, POSCAR, JSON, (ext)XYZ, MAGRES and NMR output from VASP or ORCA
+              </p>
             </EmptyState>
           {:else}
             <EmptyState

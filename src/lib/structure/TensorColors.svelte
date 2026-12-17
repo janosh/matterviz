@@ -14,7 +14,7 @@
   }: {
     structure?: AnyStructure
     tensor: SiteTensorSettings
-    onchange: (colors: Pick<SiteTensorSettings, 'color' | 'element_colors'>) => void
+    onchange: (patch: Partial<SiteTensorSettings>) => void
   } = $props()
 
   const key = $derived(tensor.key)
@@ -34,8 +34,23 @@
     />
   </label>
   {#each elements as element (element)}
-    <label>
-      {element}
+    {@const hidden = tensor.hidden_elements ?? []}
+    {@const factor = tensor.element_scales?.[element] ?? 1}
+    <span>
+      <label title="Show {element} tensors">
+        <input
+          type="checkbox"
+          aria-label="Show {element} tensors"
+          checked={!hidden.includes(element)}
+          onchange={({ currentTarget }) =>
+            onchange({
+              hidden_elements: currentTarget.checked
+                ? hidden.filter((symbol) => symbol !== element)
+                : [...hidden, element],
+            })}
+        />
+        {element}
+      </label>
       <input
         type="color"
         aria-label="{element} tensor color"
@@ -45,7 +60,25 @@
             element_colors: { ...tensor.element_colors, [element]: currentTarget.value },
           })}
       />
-    </label>
+      <label title="Multiply the global scale for {element}">
+        ×
+        <input
+          type="number"
+          aria-label="{element} tensor scale multiplier"
+          value={factor}
+          step="any"
+          min="0"
+          disabled={hidden.includes(element)}
+          onchange={({ currentTarget: input }) => {
+            if (!(input.valueAsNumber > 0)) input.value = String(factor)
+            else
+              onchange({
+                element_scales: { ...tensor.element_scales, [element]: input.valueAsNumber },
+              })
+          }}
+        />
+      </label>
+    </span>
   {/each}
 </div>
 
@@ -55,13 +88,17 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 0.3em 0.75em;
-    label {
+    label,
+    span {
       display: inline-flex;
       align-items: center;
       gap: 0.3em;
       cursor: pointer;
     }
-    input {
+    input[type='number'] {
+      width: 4.4em;
+    }
+    input[type='color'] {
       box-sizing: border-box;
       width: 2em;
       height: 1.4em;

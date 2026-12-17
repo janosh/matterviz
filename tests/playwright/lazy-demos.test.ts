@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 import {
+  drop_file,
   expect_canvas_changed_by,
   expect_centered,
   require_bbox,
@@ -74,7 +75,7 @@ test(`tensor demo shares shell settings, auto scales each dataset and remembers 
   const structures = controls.getByRole(`group`, { name: `Structure` })
   const current = structures.locator(`[aria-current=true]`)
   await expect(current).toContainText(`Sulfur dioxide`)
-  const tensor = controls.getByRole(`combobox`, { name: `Tensor` })
+  const tensor = controls.getByRole(`combobox`, { name: `Tensor`, exact: true })
   for (const name of [`Sulfur dioxide`, `Formaldehyde`, `Rutile`]) {
     await structures.getByRole(`button`, { name }).click()
     await expect(current).toContainText(name)
@@ -128,6 +129,75 @@ test(`tensor demo shares shell settings, auto scales each dataset and remembers 
     await expect(scale).toHaveValue(`0.17`)
     expect(await toggle_offset()).toEqual(position)
   }
+})
+
+test(`tensor calculations, overlays and dropped NMR files share the visible structure`, async ({
+  page,
+}) => {
+  await page.goto(`/structure/tensors`)
+  const controls = page.locator(`.tensor-controls`)
+  const calculations = controls.getByRole(`group`, { name: `Calculations` })
+  const tensor = controls.getByRole(`combobox`, { name: `Tensor`, exact: true })
+  const viewer = page.locator(`.code-example .structure`).first()
+  await calculations.getByRole(`button`, { name: /Ethanol/ }).click()
+  await expect(tensor.locator(`option`)).toHaveCount(5)
+  await expect(controls.getByLabel(`Axis order`)).toHaveValue(`haeberlen`)
+  await expect(controls.getByLabel(`H tensor scale multiplier`)).toHaveValue(`6`)
+  const canvas = viewer.locator(`canvas`).first()
+  await wait_for_canvas_rendered(canvas)
+  await expect_canvas_changed_by(canvas, () =>
+    controls.getByLabel(`Add tensor overlay`).selectOption(`electric_field_gradient`),
+  )
+  await controls.getByRole(`button`, { name: `Edit Electric field gradient overlay` }).click()
+  await expect(controls.getByLabel(`Axis order`)).toHaveValue(`nqr`)
+  await controls.getByLabel(`Tensor label`).selectOption(`span`)
+  await expect(viewer.locator(`.atom-label`).first()).toContainText(`au`)
+  await controls.getByLabel(`Show O tensors`).uncheck()
+  await expect(controls.getByLabel(`O tensor scale multiplier`)).toBeDisabled()
+  await controls.getByRole(`button`, { name: `Remove Magnetic shielding overlay` }).click()
+  await calculations.getByRole(`button`, { name: /Muon hyperfine/ }).click()
+  await expect(tensor).toHaveValue(`hyperfine`)
+  await calculations.getByRole(`button`, { name: /Stishovite/ }).click()
+  await expect(tensor).toHaveValue(`electric_field_gradient`)
+  await expect(controls.getByLabel(`Si tensor scale multiplier`)).toHaveValue(`5`)
+  await drop_file(
+    page,
+    viewer,
+    `CARTESIAN COORDINATES (ANGSTROEM)
+----------------
+N 0 0 0
+
+Nucleus 0N :
+Total shielding tensor (ppm):
+1 0 0
+0 3 0
+0 0 4`,
+    `molecule.out`,
+  )
+  await expect(tensor).toHaveValue(`shielding`)
+  await expect(controls.getByLabel(`N tensor scale multiplier`)).toHaveValue(`1`)
+  await expect(calculations.locator(`[aria-current]`)).toHaveCount(0)
+  await drop_file(
+    page,
+    viewer,
+    ` vasp.6.4.2
+VRHFIN =O: s2p4
+ions per type = 1
+direct lattice vectors         reciprocal lattice vectors
+2 0 0   0.5 0 0
+0 2 0   0 0.5 0
+0 0 2   0 0 0.5
+position of ions in cartesian coordinates
+0 0 0
+Electric field gradients (V/A^2)
+ion V_xx V_yy V_zz V_xy V_xz V_yz
+1 -3 1 2 4 5 6`,
+    `OUTCAR`,
+  )
+  await expect(tensor).toHaveValue(`electric_field_gradient`)
+  await expect(controls.getByLabel(`O tensor color`)).toBeVisible()
+  await calculations.getByRole(`button`, { name: /Stishovite/ }).click()
+  await expect(controls.getByLabel(`Si tensor color`)).toBeVisible()
 })
 
 test(`trajectory downloads follow the viewport`, async ({ page }) => {

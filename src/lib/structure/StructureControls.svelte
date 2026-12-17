@@ -9,8 +9,11 @@
   import { numeric_sites, snapshot_topologies } from './site.ts'
   import { site_adp } from './thermal-ellipsoids.ts'
   import TensorColors from './TensorColors.svelte'
+  import TensorOptions from './TensorOptions.svelte'
   import {
     site_tensor_keys,
+    select_tensor,
+    tensor_title,
     TENSOR_AXIS_COLORS,
     TENSOR_SHELL_OPACITY,
     type SiteTensorSettings,
@@ -1482,7 +1485,7 @@
               value={tensor?.key ?? ``}
               onchange={({ currentTarget: { value } }) =>
                 update_scene({
-                  site_tensor: value ? { ...tensor, key: value, scale: undefined } : undefined,
+                  site_tensor: select_tensor(tensor, value),
                 })}
             >
               <option value="">Off</option>
@@ -1490,13 +1493,13 @@
                 <option disabled value={tensor.key}>{tensor.key} (unavailable)</option>
               {/if}
               {#each tensor_keys as key (key)}
-                <option value={key}>{key}</option>
+                <option value={key}>{tensor_title(key)}</option>
               {/each}
             </select>
           </label>
           {#if tensor}
             <div class="setting" {...setting_row(`tensor_color`)}>
-              <span>Shell color</span>
+              <span>Color &amp; scale</span>
               <TensorColors {structure} {tensor} onchange={update_tensor} />
             </div>
             <NumberRangeInput
@@ -1526,6 +1529,11 @@
                 }}
               />
             </label>
+            <TensorOptions
+              keys={tensor_keys}
+              {tensor}
+              onchange={(site_tensor) => update_scene({ site_tensor })}
+            />
             <label {...setting_row(`tensor_axes`)}>
               <span>
                 Principal axes

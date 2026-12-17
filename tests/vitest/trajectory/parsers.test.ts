@@ -6,7 +6,7 @@ import { trajectory_frame_to_extxyz_str } from '#lib/trajectory/file-export.ts'
 // One fixture table pins every checked-in sample file; the rest are synthetic edge cases.
 // open.test.ts covers the loading policy (materialise vs index) and run lifecycle.
 import type { ElementSymbol } from '#lib'
-import { create_frac_to_cart } from '#lib/math.ts'
+import { create_frac_to_cart, is_finite_matrix3x3 } from '#lib/math.ts'
 import { structure_to_json_str, structure_to_xyz_str } from '#lib/structure/export.ts'
 import { get_element_counts } from '#lib/structure/density.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
@@ -1941,6 +1941,10 @@ describe(`XYZ`, () => {
       { orig_site_idx: 7, orig_unit_cell_idx: 2, completion_image: true }],
     // names the reader interprets match in any case; any other column keeps its own
     [`Mass:R:1:Charges:R:1`, `H 0 0 0 1.5 -0.5`, { Mass: 1.5, charge: -0.5 }],
+    // Only named tensor columns with nine real entries use row-major 3×3 matrices.
+    [`ms:R:1:channels:R:9`, `H 0 0 0 10 1 2 3 4 5 6 7 8 9`, { ms: 10, channels: [1, 2, 3, 4, 5, 6, 7, 8, 9] }],
+    [`magnetic_shielding:R:9`, `H 0 0 0 1 2 3 4 5 6 7 8 9`, { shielding: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] }],
+    [`efg_local:R:9`, `H 0 0 0 1 2 3 4 5 6 7 8 9`, { electric_field_gradient_local: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] }],
     // `occu` goes into the species, not the properties
     [`Occu:R:1:charge:R:1`, `H 0 0 0 1 -0.5`, { charge: -0.5 }],
     // A column too short on the line is dropped for that atom rather than stored as NaN
@@ -1957,6 +1961,61 @@ describe(`XYZ`, () => {
     expect(site.provenance).toBeUndefined()
     expect(get_element_counts(structure)).toEqual({ H: 1 })
     if (atom_line.includes(`1.0D3`)) expect(site.xyz).toEqual([1000, 0, 0])
+  })
+
+  it.each([Infinity, 0])(
+    `keeps extXYZ tensor axes and explicit units through frame reads (index threshold %s)`,
+    async (index_above_bytes) => {
+      const first = xyz_frame(
+        [`O 0 0 0 1 2 3 4 5 6 7 8 9`],
+        `${pbc_comment}:MS:R:9 ms_units=ppm`,
+      )
+      const second = xyz_frame(
+        [`O 1 1 1 0 1 0 1 2 0 0 0 -2`],
+        `${pbc_comment}:electric_field_gradient:R:9`,
+      )
+      const run = await open(`${first}\n${second}`, `nmr.extxyz`, { index_above_bytes })
+      const [shielding, gradient] = (await frames_of(run)).map((frame) => frame.structure)
+      expect(shielding.sites[0].properties).toEqual({
+        shielding: [
+          [1, 2, 3],
+          [4, 5, 6],
+          [7, 8, 9],
+        ],
+      })
+      expect(shielding.properties?.tensor_units).toEqual({ shielding: `ppm` })
+      expect(gradient.sites[0].properties).toEqual({
+        electric_field_gradient: [
+          [0, 1, 0],
+          [1, 2, 0],
+          [0, 0, -2],
+        ],
+      })
+      expect(gradient.properties?.tensor_units).toBeUndefined()
+    },
+  )
+
+  it(`loads all six site gradients and their units from the JARVIS stishovite demo`, () => {
+    const example = read_maybe_gz(join(process.cwd(), `src/site/tensors/stishovite.extxyz`))
+    const structure = parse_xyz(example)
+    expect(structure.properties?.tensor_units).toEqual({ electric_field_gradient: `V/A^2` })
+    // Opposite signs on the off-diagonal entries distinguish the two local orientations.
+    const off_diagonal = structure.sites.map(({ properties }) => {
+      const { electric_field_gradient } = properties
+      assert(is_finite_matrix3x3(electric_field_gradient))
+      return electric_field_gradient[0][1]
+    })
+    expect(off_diagonal).toEqual([-10.806, 10.806, 86.75, -86.75, 86.75, -86.75])
+  })
+
+  it.each([
+    [`ms:R:9`, `1 2 3 4 5 6 7 8 NaN`, `no numeric shielding`],
+    [`efg:R:9`, `1 2 3 4 5 6 7 8`, `no numeric electric_field_gradient`],
+    [`shielding:R:1:ms:R:9`, `1 2 3 4 5 6 7 8 9 10`, `conflicting columns for shielding`],
+  ])(`rejects corrupt extXYZ tensor columns %s`, (declaration, values, error) => {
+    expect(() =>
+      parse_xyz(xyz_frame([`Si 0 0 0 ${values}`], `${pbc_comment}:${declaration}`)),
+    ).toThrow(error)
   })
 
   const occu_column = `:occu:R:1`

@@ -6,6 +6,7 @@ import {
   scale_site_tensors,
   site_tensor_axes,
   tensor_from_pas,
+  tensor_parameters,
 } from '#lib/structure/site-tensors.ts'
 import {
   chi3_cdf,
@@ -60,6 +61,68 @@ describe(`site tensors`, () => {
     const [shape] = scale_site_tensors(axes_for(tensor_from_pas(values, math.IDENTITY_3X3)), 0.5)
     expect(shape?.semi_axes).toEqual(expected)
     if (shape) expect(shape.values).toEqual(values)
+  })
+
+  // A diagonal input only permutes columns and flips signs, so all checks are exact.
+  test.each([
+    [`increasing`, [1, 6, 8]],
+    [`decreasing`, [8, 6, 1]],
+    [`haeberlen`, [8, 6, 1]],
+    [`nqr`, [6, 8, 1]],
+  ] as const)(`%s keeps PAS columns paired and right handed`, (order, expected) => {
+    const shielding = tensor_from_pas([1, 6, 8], math.IDENTITY_3X3)
+    const site = make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, { shielding })
+    for (const centered of [false, true]) {
+      const [frame] = site_tensor_axes([site], `shielding`, centered, order)
+      if (!frame) throw new Error(`missing tensor`)
+      const { values, vectors, isotropic } = frame
+      expect(values).toEqual(expected.map((val) => (centered ? val - 5 : val)))
+      expect(math.det_3x3(vectors)).toBe(1)
+      const restored = values.map((val) => (centered ? val + 5 : val)) as Vec3
+      expect(max_abs_diff(tensor_from_pas(restored, vectors), shielding)).toBe(0)
+      expect(tensor_parameters(values, isotropic, centered)).toEqual({
+        isotropic: 5,
+        anisotropy: -6,
+        reduced_anisotropy: -4,
+        asymmetry: 0.5,
+        span: 7,
+        skew: 3 / 7,
+      })
+      expect(Math.max(...(scale_site_tensors([frame])[0]?.semi_axes ?? []))).toBe(0.5)
+    }
+  })
+
+  test(`a sphere has no defined asymmetry or skew`, () => {
+    expect(tensor_parameters([2, 2, 2], 2)).toMatchObject({
+      anisotropy: 0,
+      span: 0,
+      asymmetry: null,
+      skew: null,
+    })
+  })
+
+  test(`element multipliers and visibility leave shared scale and source tensors intact`, () => {
+    const sites = [
+      make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, {
+        efg: tensor_from_pas([-4, 2, 2], math.IDENTITY_3X3),
+      }),
+      make_site(`C`, [0, 0, 0], [1, 0, 0], `C`, {
+        efg: tensor_from_pas([-2, 1, 1], math.IDENTITY_3X3),
+      }),
+    ]
+    const frames = site_tensor_axes(sites, `efg`)
+    const [oxygen, carbon] = scale_site_tensors(frames, undefined, {
+      sites,
+      scales: { C: 3 },
+      hidden: [`O`],
+    })
+    expect(oxygen).toBeNull()
+    expect(carbon?.semi_axes).toEqual([0.75, 0.375, 0.375])
+    expect(scale_site_tensors(frames, 1, { sites, scales: { C: 2 } })[1]?.semi_axes).toEqual([
+      4, 2, 2,
+    ])
+    expect(scale_site_tensors(frames)[0]?.semi_axes).toEqual([0.5, 0.25, 0.25])
+    expect(() => scale_site_tensors(frames, 1, { sites, scales: { O: 0 } })).toThrow(/scale/)
   })
 
   test(`a purely antisymmetric tensor has no ellipsoid`, () => {
@@ -199,13 +262,14 @@ describe(`thermal ellipsoids`, () => {
     const [solid, ghost] = [false, true].map((is_ghost) => new EllipsoidAtoms(is_ghost))
     const [red, faded] = [solid, ghost].map((group) => {
       group.update(atoms, 8)
-      group.set_opacity(0.8)
+      group.set_opacity(0.8, 0.4, false, false)
       const mesh = group.children.find((child) => child instanceof InstancedMesh)
       if (!mesh) throw new Error(`expected an ellipsoid mesh`)
       expect(mesh.material).toMatchObject({ opacity: group === ghost ? 0.4 : 0.8 })
       const rgb = mesh.getColorAt(0, new Color()).toArray()
       group.update([{ ...atoms[0], shell_color: `#008080` }], 8)
       expect(mesh.material).toMatchObject({
+        visible: false,
         opacity: group === ghost ? 0.4 : 0.8,
         transparent: true,
       })

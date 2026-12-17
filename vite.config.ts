@@ -43,7 +43,7 @@ export const docs = markdown_vite(
 // fixture that uses it, else rolldown parses the fixture as JavaScript and the build dies.
 // plus LOBSTER output (`*.lobster`), VASP's extensionless POSCAR and the samples' SOURCE.txt
 const TEXT_EXT_RE =
-  /(?:\.(?:xyz|extxyz|cif|mmcif|poscar|pdb|mol2|mol|sdf|lmp|data|dump|lammpstrj|yaml(?:\.gz)?|BORN|lobster|txt)|\/POSCAR)$/
+  /(?:\.(?:xyz|extxyz|magres|cif|mmcif|poscar|pdb|mol2|mol|sdf|lmp|data|dump|lammpstrj|yaml(?:\.gz)?|BORN|lobster|txt)|\/POSCAR)$/
 // starry-night's `both.css` switches to its dark palette via
 // `@media (prefers-color-scheme: dark)`, i.e. it follows the OS instead of the
 // app's theme toggle. Re-target that one block to the app's `data-theme`
@@ -220,6 +220,7 @@ export default defineConfig({
     printWidth: 95,
     ignorePatterns: [
       `src/site/structures/*.json`,
+      `src/site/tensors/*.json`,
       `src/site/molecules/*.json`,
       `src/site/phase-diagrams/binary/data/*.json`,
       `src/lib/structure/parsers/cif-settings.json`,

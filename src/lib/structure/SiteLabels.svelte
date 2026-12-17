@@ -29,6 +29,7 @@
     color,
     padding,
     atom_label,
+    tensor_labels,
     on_select,
   }: {
     // position in the local space of the surrounding rotation groups, radius the visual atom
@@ -43,6 +44,7 @@
     bg_color: string
     color: string
     padding: number // px
+    tensor_labels?: ReadonlyMap<number, string[]>
     atom_label?: Snippet<[{ site: Site; site_idx: number }]> // replaces the default label
     on_select: (site_idx: number, event: Event) => void
   } = $props()
@@ -186,6 +188,9 @@
             {:else if item.show_indices}
               {site_idx + 1}
             {/if}
+            {#each tensor_labels?.get(site_idx) ?? [] as text (text)}
+              <span style="display: block">{text}</span>
+            {/each}
           </button>
         {/if}
       {/if}

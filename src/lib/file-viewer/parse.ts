@@ -4,6 +4,7 @@ import {
   is_vaspwave_filename,
   STRUCTURE_EXTENSIONS_REGEX,
   VASP_VOLUMETRIC_REGEX,
+  XYZ_EXTXYZ_REGEX,
 } from '#lib/constants.ts'
 import { parse_fermi_file } from '#lib/fermi-surface/parse.ts'
 import { format_bytes } from 'svelte-widgets/format'
@@ -21,6 +22,7 @@ import { prediction_from_json } from '#lib/structure/prediction.ts'
 import {
   type CifSelection,
   parse_structure_file,
+  parse_xyz,
   structure_from_json_value,
 } from '#lib/structure/parse.ts'
 import {
@@ -49,6 +51,12 @@ import {
   trajectory_from_json,
   VaspoutElectronicOnlyError,
 } from '#lib/trajectory/parse/index.ts'
+import { is_magres_content, is_magres_json } from '#lib/structure/parsers/magres.ts'
+import { is_orca_output, parse_orca } from '#lib/structure/parsers/nmr-output.ts'
+import {
+  is_vasp_nmr_output,
+  parse_vasp_outcar_structure,
+} from '#lib/trajectory/parse/outcar.ts'
 import { is_ase_json } from '#lib/trajectory/parse/ase-json.ts'
 import { collect_parse_warnings } from '#lib/trajectory/parse/shared.ts'
 import { type LargeFileMarker, parse_large_file_marker } from './host-transfer.ts'
@@ -128,7 +136,7 @@ const resolve_large_file = async (
 export type TrajectoryLoadOptions = Pick<
   OpenTrajectoryOptions,
   `hdf5_group_path` | `index_above_bytes` | `atom_type_mapping`
-> & { single_frame_trajectories?: boolean }
+> & { single_frame_trajectories?: boolean; prefer_structure?: boolean }
 
 const trajectory_result = async (
   source: TrajectorySource,
@@ -137,7 +145,11 @@ const trajectory_result = async (
   on_progress?: (progress: ParseProgress) => void,
 ): Promise<ParseResult> => {
   try {
-    const { single_frame_trajectories: _classified, ...open_options } = load_options
+    const {
+      single_frame_trajectories: _classified,
+      prefer_structure: _structure,
+      ...open_options
+    } = load_options
     const data = await open_trajectory(source, { ...open_options, filename, on_progress })
     return { type: `trajectory`, filename, data }
   } catch (error) {
@@ -251,6 +263,8 @@ export const parse_file_content = async (
       const prediction = prediction_from_json(parsed_json)
       return { type: `structure`, data: prediction.input, prediction, filename }
     }
+    if (is_magres_json(parsed_json))
+      return structure_result(() => structure_from_json_value(parsed_json), filename)
     const detected = detect_view_type(parsed_json)
     if (detected === `structure`) {
       // Structure JSON needs normalization (OPTIMADE, fractional coords, etc.); a shape that
@@ -305,7 +319,26 @@ export const parse_file_content = async (
     }
     return { type: `json_browser`, data: parsed_json, filename }
   }
-  if (trajectory_named) return trajectory_result(content, filename, load_options, on_progress)
+  // A static NMR output belongs in Structure even when its filename (e.g. OUTCAR)
+  // usually identifies a trajectory. Trajectory explicitly requests the full run.
+  if (is_vasp_nmr_output(content, basename)) {
+    const positions = content.matchAll(/POSITION[ \t]+TOTAL-FORCE/g)
+    positions.next()
+    if (
+      load_options.prefer_structure ||
+      (!load_options.single_frame_trajectories && positions.next().done)
+    )
+      return structure_result(() => parse_vasp_outcar_structure(content), filename)
+    return trajectory_result(content, filename, load_options, on_progress)
+  }
+  if (!names_other_format && is_orca_output(content))
+    return structure_result(() => parse_orca(content), filename)
+  if (trajectory_named && !is_magres_content(content)) {
+    // When dropped directly onto Structure, XYZ uses its last complete frame.
+    if (load_options.prefer_structure && XYZ_EXTXYZ_REGEX.test(own_name))
+      return structure_result(() => parse_xyz(content), filename)
+    return trajectory_result(content, filename, load_options, on_progress)
+  }
 
   // Volumetric data under a structure-like name (Si.vasp, vaspkit's SPIN_UP.vasp) is still
   // volumetric; the structure parser would read its header and drop the grid. Only a sniff:

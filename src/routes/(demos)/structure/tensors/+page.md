@@ -2,7 +2,7 @@
 
 Solid spheres show atoms. Translucent shells show site tensors, with rings tracing the three principal planes. Choose **All** to recolor every shell or use an element's swatch to change just that element. Turn on **Principal axes** to see positive (blue) and negative (gold) values.
 
-Compare magnetic shielding, electric field gradients (EFG) and polarizability in two molecules and a crystal. All three datasets use illustrative values in arbitrary units.
+Choose an illustrative structure or open a calculation below. Drop your own **MAGRES**, **Magres JSON**, **Extended XYZ**, **VASP OUTCAR** or **ORCA output** onto the viewer. Use **+ Overlay** to compare properties at the same sites. Select an overlay to edit its settings.
 
 ```svelte example
 <script lang="ts">
@@ -11,10 +11,16 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
     make_site,
     Structure,
     TensorColors,
+    TensorOptions,
+    select_tensor,
+    site_tensor_axes,
+    site_tensor_keys,
+    tensor_title,
     tensor_from_pas,
     TENSOR_SHELL_OPACITY,
   } from 'matterviz'
-  import type { AnyStructure, StructureSettings } from 'matterviz'
+  import type { AnyStructure, StructureSettings, StructureHandlerData } from 'matterviz'
+  import { format_num } from 'svelte-widgets/format'
   import {
     compute_lattice_params,
     create_frac_to_cart,
@@ -105,9 +111,17 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
     'Rutile (TiO2)': { structure: rutile, direction: [1, 0.6, 2] },
   }
   const files = Object.keys(examples).map((name) => ({ name, url: ``, type: `example` }))
+  const calculations = [
+    { name: `ethanol.magres`, label: `Ethanol`, type: `magres` },
+    { name: `stishovite.extxyz`, label: `Stishovite (SiO2)`, type: `extxyz` },
+    { name: `muon.magres.json`, label: `Muon hyperfine`, type: `json` },
+  ].map((file) => ({ ...file, url: `/tensors/${file.name}` }))
   const initial = files[0].name
   let selected = $state(initial)
-  let manual_scale = $state(0.2)
+  let source = $state<string>()
+  let structure = $state.raw<AnyStructure | undefined>(examples[initial].structure)
+  const keys = $derived(site_tensor_keys(structure))
+  const illustrative = $derived(Object.hasOwn(examples, selected))
   const scene_props = $state<StructureSettings>({
     site_tensor: { key: `shielding`, element_colors: { C: `#8656cf`, Ti: `#e47b19` } },
     camera_direction: examples[initial].direction,
@@ -116,6 +130,59 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
     initial_zoom: 40,
   })
   const tensor = $derived(scene_props.site_tensor)
+  const key = $derived(tensor?.key)
+  const anisotropy_only = $derived(tensor?.anisotropy_only)
+  const unit = $derived(key && structure?.properties?.tensor_units?.[key])
+  const limits = $derived.by(() => {
+    if (illustrative || !structure || !key)
+      return { min: 0.1, max: 0.25, step: 0.01, start: 0.2 }
+    const axes = site_tensor_axes(structure.sites, key, anisotropy_only)
+    let maximum = 0
+    for (const frame of axes)
+      if (frame) maximum = Math.max(maximum, ...frame.values.map(Math.abs))
+    const start = maximum ? 0.5 / maximum : 1
+    return { min: start / 4, max: start * 2, step: start / 100, start }
+  })
+  let manual_scale = $derived(illustrative ? 0.2 : limits.start)
+  function load_calculation({
+    structure: loaded,
+    filename,
+    source_url,
+  }: StructureHandlerData) {
+    if (!loaded) return
+    selected = source_url ? (filename ?? ``) : ``
+    const available = site_tensor_keys(loaded)
+    const property = available.includes(`shielding`) ? `shielding` : available[0]
+    // The ethanol cell contains vacuum. Zoom in and enlarge the much smaller hydrogen
+    // shields. Make the same scale adjustment for silicon in the stishovite EFG.
+    const ethanol = source_url === `/tensors/ethanol.magres`
+    const silica = source_url === `/tensors/stishovite.extxyz`
+    // Let the same URL be opened again after a drop replaced its contents.
+    source = undefined
+    scene_props.initial_zoom = ethanol ? 82 : 46
+    scene_props.site_tensor = property
+      ? {
+          key: property,
+          element_scales: ethanol ? { H: 6, C: 1.5 } : silica ? { Si: 5 } : undefined,
+          element_colors: { C: `#8656cf`, H: `#4571cb`, Si: `#dd7319` },
+        }
+      : undefined
+  }
+  function choose_structure({ name, url }: { name: string; url: string }) {
+    if (name === selected && structure) return
+    const example = examples[name]
+    if (!illustrative && example) {
+      scene_props.site_tensor = {
+        key: `shielding`,
+        element_colors: { C: `#8656cf`, Ti: `#e47b19` },
+      }
+      scene_props.initial_zoom = 40
+    }
+    selected = name
+    structure = example?.structure
+    scene_props.camera_direction = example?.direction
+    source = url || undefined
+  }
   function toggle_auto(automatic: boolean) {
     if (!tensor) return
     if (tensor.scale !== undefined) manual_scale = tensor.scale
@@ -130,31 +197,42 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
       aria-label="Structure"
       {files}
       active_files={[selected]}
-      on_click={({ name }) => {
-        selected = name
-        scene_props.camera_direction = examples[name].direction
-      }}
+      on_click={choose_structure}
     />
+  </div>
+  <div>
+    <FilePicker
+      role="group"
+      aria-label="Calculations"
+      files={calculations}
+      active_files={[selected]}
+      on_click={choose_structure}
+    />
+  </div>
+  <div>
     <label>
       Tensor
       <select
         value={tensor?.key ?? ``}
         onchange={({ currentTarget: { value } }) =>
-          (scene_props.site_tensor = value ? { ...tensor, key: value } : undefined)}
+          (scene_props.site_tensor = select_tensor(tensor, value, illustrative))}
       >
         <option value="">Off</option>
-        <option value="shielding">Magnetic shielding</option>
-        <option value="electric_field_gradient">Electric field gradient</option>
-        <option value="polarizability">Polarizability</option>
+        {#each keys as property (property)}
+          <option value={property}>{tensor_title(property)}</option>
+        {/each}
       </select>
     </label>
+    {#if tensor}
+      <TensorOptions {tensor} {keys} onchange={(value) => (scene_props.site_tensor = value)} />
+    {/if}
   </div>
   {#if tensor}
     <div>
       <div class="shell-colors">
-        Color
+        <span>Color &amp; scale</span>
         <TensorColors
-          structure={examples[selected].structure}
+          {structure}
           {tensor}
           onchange={(colors) => Object.assign(tensor, colors)}
         />
@@ -193,19 +271,25 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
           <input
             type="range"
             aria-label="Manual scale"
-            min="0.1"
-            max="0.25"
-            step="0.01"
+            min={limits.min}
+            max={limits.max}
+            step={limits.step}
             bind:value={tensor.scale}
           />
-          <span>{tensor.scale} Å per unit</span>
+          <span>{format_num(tensor.scale, `.3~g`)} Å per {unit ?? `unit`}</span>
         {/if}
       </div>
     </div>
   {/if}
 </div>
 {#key selected}
-  <Structure structure={examples[selected].structure} {scene_props} style="height: 400px" />
+  <Structure
+    bind:structure
+    {source}
+    {scene_props}
+    on_file_load={load_calculation}
+    style="height: 400px"
+  />
 {/key}
 
 <style>
@@ -217,6 +301,7 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
     margin-bottom: 0.5em;
     label,
     .shell-colors {
+      flex-wrap: wrap;
       display: inline-flex;
       align-items: center;
       gap: 0.3em;
@@ -241,6 +326,8 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
 </style>
 ```
 
+The first three examples use illustrative values in arbitrary units. The ethanol example magnifies H and C shielding by 6× and 1.5×, and stishovite magnifies Si gradients by 5×. Set the element multipliers to 1 to compare magnitudes directly. The [ethanol](/tensors/ethanol.magres) and [muon](/tensors/muon.magres.json) calculations come from [CrystVis](https://github.com/CCP-NC/crystvis-js/tree/35cfcaa30ee9a04036d666ec4fbf182eb4d8138e/test/data) ([MIT license](/tensors/crystvis-license.txt)). [Stishovite](/tensors/stishovite.extxyz) uses Cartesian positions and EFG tensors converted from [JARVIS-EFG, JVASP-58348](https://doi.org/10.6084/m9.figshare.12307700.v2) by K. Choudhary, J. N. Ansari, I. I. Mazin and K. L. Sauer ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+
 ## Input and scale
 
 Add a 3×3 matrix to `site.properties`, then select it under **Appearance → Site tensors** in the viewer or pass `scene_props={{ site_tensor: { key: 'electric_field_gradient' } }}`. Use the property name from your data. The picker excludes thermal displacement tensors and keys with inconsistent shapes.
@@ -249,8 +336,18 @@ Add a 3×3 matrix to `site.properties`, then select it under **Appearance → Si
 - **Principal-axis system** — `tensor_from_pas(values, vectors)` takes three signed values and their orthonormal Cartesian directions as the **columns** of a 3×3 matrix. Either handedness and any matching order work. The helper returns a Cartesian tensor so changing the displayed crystal cell rotates the tensor with the sites.
 - **Scale** — Omit `scale` to set the largest semi-axis across the current structure to 0.5 Å. Every site uses the same multiplier, so relative sizes are preserved. For comparisons between structures or trajectory frames, set a fixed positive `scale` in Å per unit. Each semi-axis then has length `scale × |eigenvalue|`, with a minimum thickness of 0.1% of the longest semi-axis for picking.
 - **Color** — Set `site_tensor.color` for all shells (default teal) and `element_colors` for individual elements, e.g. `{ key: 'shielding', color: '#009c99', element_colors: { C: '#8656cf' } }`. The central atom keeps its own color and shrinks to at most 30% of the ellipsoid's longest diameter.
+- **Element controls** — Set `element_scales: { O: 2 }` to double the oxygen radii after scaling, or `hidden_elements: ['O']` to hide only oxygen tensors. The checkboxes leave the atoms visible.
+- **Overlays** — Use `site_tensor: { key: 'shielding', overlays: [{ key: 'electric_field_gradient', color: '#ce5384' }] }`. Each property has its own scale, appearance, axis convention and label. Set `show_shell` or `show_rings` to `false` to hide either independently.
 - **Opacity** — Set `opacity` between 0 and 1 (default 0.2). At zero the shell and rings disappear. The atom and any enabled principal axes remain visible.
 - **Principal axes** — `show_axes: true` draws a tip-to-tip overlay through each ellipsoid. Blue marks positive principal values and gold marks negative ones. Equal eigenvalues leave the choice of axes within their shared subspace arbitrary.
 - **Anisotropy** — `anisotropy_only: true` subtracts the isotropic part $\mathrm{tr}(T)I/3$ before drawing. This reveals differences otherwise obscured by a large common shielding. The tooltip shows the isotropic value and the three signed deviations. A traceless tensor such as the example EFG is unchanged.
+
+## Reading tensors
+
+`convention` orders principal values and their matching directions. Shielding defaults to Haeberlen, EFG to NQR and other properties to increasing order. Decreasing order is also available. In both NMR conventions, z has the largest absolute deviation from the mean. The smallest belongs to y in Haeberlen and x in NQR.
+
+Hover for the full readout or set `label` to `isotropic`, `anisotropy`, `reduced_anisotropy`, `asymmetry`, `span` or `skew`. For Haeberlen-ordered deviations from the mean, reduced anisotropy is z, full anisotropy is z − (x + y)/2 and asymmetry is (y − x)/z. Span is the largest eigenvalue minus the smallest. Following [CrystVis](https://ccp-nc.github.io/crystvis-js/nmr.html#read-tensor-parameters), skew is 3 × (median − mean)/span. Undefined ratios display as a dash.
+
+MAGRES `ms` and `efg` and Extended XYZ `ms:R:9` and `efg:R:9` map to `shielding` and `electric_field_gradient`. Extended XYZ uses row-major components and accepts `ms_units` and `efg_units` in the comment. For a multi-frame XYZ or NMR OUTCAR, Structure displays the last complete geometry. Open the file in Trajectory to browse the run. ORCA reads Cartesian shielding, EFG and hyperfine blocks for the final geometry. VASP's symmetrized valence shift (`chemical_shift_valence`) excludes core and G=0 contributions. Keep it separate from absolute shielding.
 
 Missing properties, zero tensors after processing and partially occupied sites keep their usual atom geometry. While `site_tensor` is set, it takes precedence over thermal ellipsoids. Select **Off** to restore the thermal settings.

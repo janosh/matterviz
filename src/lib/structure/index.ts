@@ -180,6 +180,7 @@ export type StructureBond = {
 }
 
 type StructureProperties = Record<string, unknown> & {
+  tensor_units?: Record<string, string>
   bonds?: StructureBond[]
   cif_symmetry?: CifSymmetry
 }
@@ -239,10 +240,22 @@ export function get_center_of_mass(structure: AnyStructure): Vec3 | null {
 export * from './vectors.ts'
 export {
   tensor_from_pas,
+  tensor_parameters,
+  site_tensor_axes,
+  site_tensor_keys,
+  select_tensor,
+  tensor_title,
+  default_tensor_convention,
+  TENSOR_CONVENTIONS,
+  TENSOR_QUANTITIES,
+  type TensorConvention,
+  type TensorQuantity,
+  type TensorLayer,
   TENSOR_SHELL_OPACITY,
   type SiteTensorSettings,
 } from './site-tensors.ts'
 export { default as TensorColors } from './TensorColors.svelte'
+export { default as TensorOptions } from './TensorOptions.svelte'
 
 export const RESET_VIEW_TITLE = `${shortcut_title(SHORTCUTS.reset_camera, `Reset view`)} or double-click`
 

@@ -638,6 +638,26 @@ describe(`StructureControls schema rows`, () => {
     await set_scale(`1`)
     await set_scale(``)
     expect(state.scene_props.site_tensor?.scale).toBeUndefined()
+    const multiplier = color_input(`H tensor scale multiplier`)
+    const visibility = color_input(`Show H tensors`)
+    for (const value of [`2.5`, `0`, ``]) {
+      multiplier.value = value
+      multiplier.dispatchEvent(new Event(`change`, { bubbles: true }))
+      await tick()
+      expect(multiplier.value).toBe(`2.5`)
+    }
+    visibility.click()
+    await tick()
+    expect(multiplier.disabled).toBe(true)
+    expect(state.scene_props.site_tensor).toMatchObject({
+      element_scales: { H: 2.5 },
+      hidden_elements: [`H`],
+    })
+    visibility.click()
+    await tick()
+    expect(multiplier.disabled).toBe(false)
+    expect(multiplier.value).toBe(`2.5`)
+    expect(state.scene_props.site_tensor?.hidden_elements).toEqual([])
     await reset_row(`site_tensor`)
     expect(state.scene_props.site_tensor).toBeUndefined()
     expect(target.contains(scale)).toBe(false)

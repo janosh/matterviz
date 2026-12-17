@@ -2451,6 +2451,63 @@ test.each([undefined, ` `, 42])(`rejects a malformed site tensor key %j`, (key) 
   expect(() => mount_carbon({ site_tensor })).toThrow(/non-empty site tensor key/)
 })
 
+test(`rejects duplicate tensor keys before rendering overlays or tooltips`, () => {
+  const site_tensor = { key: `efg`, overlays: [{ key: `efg` }] }
+  expect(() => mount_carbon({ site_tensor })).toThrow(/Duplicate site tensor key: efg/)
+})
+
+test(`overlays share a single atom but have independent dimensions, labels and visibility`, () => {
+  const [site] = carbons_at(0)
+  // oxfmt-ignore
+  site.properties = {
+    shielding: [[1, 0, 0], [0, 6, 0], [0, 0, 8]],
+    efg: [[2, 0, 0], [0, -3, 0], [0, 0, 1]],
+  }
+  const state = $state<SceneProps>({
+    site_tensor: {
+      key: `shielding`,
+      label: `span`,
+      show_shell: false,
+      overlays: [{ key: `efg`, color: `#ff0000`, scale: 1, show_axes: true }],
+    },
+    hovered_idx: 0,
+    active_sites: [0],
+  })
+  const { scene } = mount_structure(
+    {
+      structure: { sites: [site], properties: { tensor_units: { shielding: `ppm` } } },
+      show_bonds: `never`,
+    },
+    state,
+  )
+  const [rings, overlay] = meshes_of(scene, InstancedMesh)
+  expect(sphere_count(scene)).toBe(1)
+  expect([rings.count, overlay.count]).toEqual([1, 1])
+  expect(rings.material).toMatchObject({ visible: true })
+  expect(overlay.getColorAt(0, new Color()).toArray()).toEqual([1, 0, 0])
+  const text = doc_query(`[role="tooltip"]`).textContent.replaceAll(/\s+/g, ` `)
+  expect(text).toContain(`shielding eigenvalues: (8, 6, 1)`)
+  expect(text).toContain(`efg eigenvalues: (1, 2, −3)`)
+  expect(text).toContain(`Asymmetry: 0.5`)
+  expect(doc_query(`.atom-label`).textContent).toContain(`7 ppm`)
+  const principal = state.site_tensor
+  if (!principal?.overlays) throw new Error(`Missing overlay`)
+  principal.show_rings = false
+  flushSync()
+  expect(rings.material).toMatchObject({ visible: false })
+  expect(overlay.material).toMatchObject({ visible: true })
+  principal.show_shell = true
+  principal.overlays[0].hidden_elements = [`C`]
+  flushSync()
+  expect(rings.material).toMatchObject({ visible: true })
+  expect(overlay.count).toBe(0)
+  expect(sphere_count(scene)).toBe(1)
+  expect(doc_query(`[role="tooltip"]`).textContent).not.toContain(`efg`)
+  principal.overlays = []
+  flushSync()
+  expect(meshes_of(scene, InstancedMesh)).toHaveLength(1)
+})
+
 test(`tensor selection updates the mesh, signed tooltip and thermal state together`, () => {
   const [site] = carbons_at(0)
   // oxfmt-ignore
@@ -2460,7 +2517,7 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
     adp_U_cart: [[0.01, 0, 0], [0, 0.04, 0], [0, 0, 0.09]],
   }
   const state = $state<SceneProps>({
-    site_tensor: { key: `efg`, scale: 0.5 },
+    site_tensor: { key: `efg`, scale: 0.5, convention: `increasing` },
     show_atoms: true,
     hovered_idx: 0,
     active_sites: [0],
@@ -2487,7 +2544,13 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   expect(tooltip_text()).toContain(`efg eigenvalues: (−4, 1, 3)`)
   expect(scene.getObjectByProperty(`isLineSegments2`, true)).toBeUndefined()
   flush_set(state, {
-    site_tensor: { key: `efg`, scale: 0.25, show_axes: true, color: `#ff00ff` },
+    site_tensor: {
+      key: `efg`,
+      scale: 0.25,
+      convention: `increasing`,
+      show_axes: true,
+      color: `#ff00ff`,
+    },
   })
   expect(shell_rgb()).toEqual([1, 0, 1])
   expect(lengths()).toEqual([1, 0.25, 0.75])

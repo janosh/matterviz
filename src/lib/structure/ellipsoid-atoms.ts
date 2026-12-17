@@ -34,31 +34,37 @@ import type { Intersection, Raycaster } from 'three/webgpu'
 
 export type EllipsoidAtom = InstancedAtom & {
   ellipsoid: Matrix3x3
+  layer_idx?: number
   shell_color?: string
   axis_values?: Vec3
 }
 
 // Each principal plane cuts the unit sphere at one zero coordinate. Measure distance
 // in screen pixels using the unstretched coordinates so the rings stay thin at any zoom.
-function tensor_shell_material({ opacity, visible }: MeshStandardNodeMaterial, fill: number) {
-  const alpha = uniform(fill)
+function tensor_shell_material({ opacity, visible }: MeshStandardNodeMaterial) {
+  const alpha = uniform(TENSOR_SHELL_OPACITY)
+  const surface = uniform(1)
+  const rings = uniform(1)
   const shell = new MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
     opacity,
-    visible: visible && fill > 0,
+    visible,
   })
   const local = positionGeometry.toVarying(`vTensorLocal`)
   const distance = local.abs().div(fwidth(local).max(1e-6))
   const nearest = distance.x.min(distance.y).min(distance.z)
   const ring = smoothstep(0.25, 1.25, nearest).oneMinus()
   const rim = dot(normalView, positionViewDirection).abs().clamp().oneMinus().pow(2)
-  const accent = ring.max(rim)
+  const accent = ring.mul(rings).max(rim.mul(surface))
   // Boost the rings to 92% at the default 20% fill. Both fade to zero together.
   // Three multiplies the result by the group's opacity, including ghost images.
   const ring_alpha = alpha.mul(0.92 / TENSOR_SHELL_OPACITY).min(1)
-  shell.colorNode = vec4(vec3(accent.mul(-0.45).add(1.3)), mix(alpha, ring_alpha, accent))
-  return { material: shell, alpha }
+  shell.colorNode = vec4(
+    vec3(accent.mul(-0.45).add(1.3)),
+    mix(alpha.mul(surface), ring_alpha, accent),
+  )
+  return { material: shell, alpha, surface, rings }
 }
 
 const color = new Color()
@@ -79,7 +85,6 @@ export class EllipsoidAtoms extends Group {
   private segments = 0
   private readonly material = new MeshStandardNodeMaterial()
   private shell?: ReturnType<typeof tensor_shell_material>
-  private fill = TENSOR_SHELL_OPACITY
 
   // Buffers are rewritten in place while capacity suffices; a new tessellation or a larger
   // atom count replaces the mesh
@@ -109,7 +114,7 @@ export class EllipsoidAtoms extends Group {
     mesh.material =
       atoms[0]?.shell_color === undefined
         ? this.material
-        : (this.shell ??= tensor_shell_material(this.material, this.fill)).material
+        : (this.shell ??= tensor_shell_material(this.material)).material
     for (const [slot, { position, ellipsoid, shell_color, color: css }] of atoms.entries()) {
       const [[xx, xy, xz], [yx, yy, yz], [zx, zy, zz]] = ellipsoid
       // oxfmt-ignore
@@ -174,15 +179,24 @@ export class EllipsoidAtoms extends Group {
     }
   }
 
-  set_opacity(opacity: number, fill = TENSOR_SHELL_OPACITY): void {
+  set_opacity(
+    opacity: number,
+    fill = TENSOR_SHELL_OPACITY,
+    show_shell = true,
+    show_rings = true,
+  ): void {
     if (!Number.isFinite(fill) || fill < 0 || fill > 1)
       throw new Error(`Site tensor opacity must be between 0 and 1`)
-    this.fill = fill
     set_material_opacity(this.material, opacity, this.ghost)
-    if (this.shell) {
+    // Options can arrive before the first matching site, e.g. when unhiding an element.
+    if (this.shell || fill !== TENSOR_SHELL_OPACITY || !show_shell || !show_rings) {
+      this.shell ??= tensor_shell_material(this.material)
       this.shell.alpha.value = fill
+      this.shell.surface.value = Number(show_shell)
+      this.shell.rings.value = Number(show_rings)
       this.shell.material.opacity = this.material.opacity
-      this.shell.material.visible = this.material.visible && fill > 0
+      this.shell.material.visible =
+        this.material.visible && fill > 0 && (show_shell || show_rings)
     }
     if (this.axes) this.axes.material.opacity = this.material.opacity
   }

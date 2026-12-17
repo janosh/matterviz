@@ -20,6 +20,7 @@ export const DEFAULT_FILE_TYPE_PAINTS: Record<string, FileTypePaint> = Object.fr
     // Hues picked so the row borders of types shown side by side (structures, trajectories,
     // volumetric grids, phase diagrams) stay apart in both themes; family members share one
     cif: `rgba(100, 149, 237, 0.8)`,
+    magres: `rgba(0, 153, 153, 0.8)`,
     mmcif: `rgba(0, 163, 163, 0.8)`,
     pdb: `rgba(107, 142, 35, 0.8)`,
     xyz: `rgba(50, 205, 50, 0.8)`,

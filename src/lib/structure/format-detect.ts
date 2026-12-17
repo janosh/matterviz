@@ -41,6 +41,7 @@ export function is_structure_file(filename: string): boolean {
   }
   if (
     STRUCTURE_EXTENSIONS_REGEX.test(name) ||
+    /\.magres\.json$/i.test(name) ||
     VASP_FILES_REGEX.test(name) ||
     AIMS_GEOMETRY_REGEX.test(name)
   ) {

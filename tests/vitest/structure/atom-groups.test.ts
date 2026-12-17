@@ -218,10 +218,13 @@ test(`tensor ellipsoids follow visible copies, skip split sites and invalidate s
   // oxfmt-ignore
   const efg = [[-5, 0, 0], [0, 1, 0], [0, 0, 4]]
   sites[0].properties = { efg }
-  const tensor_input = () =>
-    make_input(structure, {
-      tensor_ellipsoids: scale_site_tensors(site_tensor_axes(sites, `efg`), 0.25),
+  const tensor_input = () => {
+    const ellipsoids = scale_site_tensors(site_tensor_axes(sites, `efg`), 0.25)
+    return make_input(structure, {
+      tensor_ellipsoids: ellipsoids,
+      tensor_layers: [{ ellipsoids, color: `#112233`, element_colors: { C: `#cc4499` } }],
     })
+  }
   expect(builder.build(make_input(structure)).base).toHaveLength(2)
   const groups = builder.build(tensor_input())
   expect(groups.ellipsoid.map(({ site_idx, radius }) => [site_idx, radius])).toEqual([
@@ -238,11 +241,7 @@ test(`tensor ellipsoids follow visible copies, skip split sites and invalidate s
   const image = { ...sites[0], xyz: [4, 0, 0] as Vec3, provenance: { image_of: 0 } }
   const half = make_site(`O`, [0, 0, 0], [2, 0, 0], `O`, { efg }, 0.5)
   sites.push(image, half, { ...half, properties: { efg: efg.toReversed() } })
-  const copies = builder.build({
-    ...tensor_input(),
-    tensor_color: `#112233`,
-    tensor_element_colors: { C: `#cc4499` },
-  })
+  const copies = builder.build(tensor_input())
   expect(copies.ellipsoid.map(({ shell_color }) => shell_color)).toEqual([
     `#cc4499`,
     `#cc4499`,
