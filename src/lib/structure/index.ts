@@ -243,6 +243,8 @@ export {
   tensor_parameters,
   site_tensor_axes,
   site_tensor_keys,
+  tensor_scale_history,
+  type TensorScaleHistory,
   select_tensor,
   tensor_title,
   default_tensor_convention,

@@ -579,7 +579,7 @@ describe(`StructureControls schema rows`, () => {
     expect(row_keys(target)).toContain(`ellipsoid_probability`)
   })
 
-  test(`discovers site tensors, shares display options and clears scale on a property change`, async () => {
+  test(`discovers tensors, shares display options and remembers scales per property`, async () => {
     const structure = with_site_props({
       adp_U_cart: IDENTITY_MATRIX3,
       shielding: IDENTITY_MATRIX3,
@@ -658,9 +658,17 @@ describe(`StructureControls schema rows`, () => {
     expect(multiplier.disabled).toBe(false)
     expect(multiplier.value).toBe(`2.5`)
     expect(state.scene_props.site_tensor?.hidden_elements).toEqual([])
+    await choose(`site_tensor`, `efg`)
+    expect(scale.value).toBe(`0.25`)
+    expect(multiplier.value).toBe(`1`)
+    await choose(`site_tensor`, `shielding`)
+    expect(scale.value).toBe(``)
+    expect(multiplier.value).toBe(`2.5`)
     await reset_row(`site_tensor`)
     expect(state.scene_props.site_tensor).toBeUndefined()
     expect(target.contains(scale)).toBe(false)
+    await choose(`site_tensor`, `efg`)
+    expect(state.scene_props.site_tensor?.scale).toBeUndefined()
   })
 
   test(`per-axis inputs replace one component and leave the others`, async () => {

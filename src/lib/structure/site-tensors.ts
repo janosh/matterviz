@@ -2,6 +2,7 @@ import type { ElementSymbol } from '#lib/element/types.ts'
 import * as math from '#lib/math.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import type { AnyStructure, Site } from './index.ts'
+import type { StructureSettings } from './settings.ts'
 import { is_full_occupancy, single_element_occupancy } from './partial-occupancy.ts'
 import { numeric_sites } from './site.ts'
 import { ADP_KEY, scale_columns, symmetric_eigen_3x3 } from './thermal-ellipsoids.ts'
@@ -71,25 +72,45 @@ export function edit_tensor_overlay(
   }
 }
 
-// Keep the active property editable. Selecting an overlay exchanges it with the active
-// layer, retaining both sets of options. A new property has a different scale and units.
+// The demo toolbar and StructureControls edit the same settings object. Keep inactive
+// scales with that viewer, out of serialized settings and independent of other viewers.
+export type TensorScaleHistory = Map<string, Pick<TensorLayer, 'scale' | 'element_scales'>>
+const saved_scales = new WeakMap<StructureSettings, TensorScaleHistory>()
+
+export function tensor_scale_history(scene: StructureSettings): TensorScaleHistory {
+  let history = saved_scales.get(scene)
+  if (!history) {
+    history = new Map()
+    saved_scales.set(scene, history)
+  }
+  return history
+}
+
+export function remember_tensor_scale(history: TensorScaleHistory, layer: TensorLayer) {
+  const { key, scale, element_scales } = layer
+  history.set(key, { scale, element_scales })
+}
+
+// Selecting an overlay exchanges it with the active layer, retaining both sets of options.
 export function select_tensor(
   current: SiteTensorSettings | undefined,
   key: string,
   preserve_scale = false,
+  history?: TensorScaleHistory,
 ): SiteTensorSettings | undefined {
-  if (!key) return
-  if (!current) return { key }
-  if (key === current.key) return current
-  const selected = current.overlays?.find((layer) => layer.key === key)
-  if (selected) return edit_tensor_overlay(current, selected)
-  return {
-    ...current,
-    key,
-    scale: preserve_scale ? current.scale : undefined,
-    convention: undefined,
-    element_scales: undefined,
+  if (key === current?.key) return current
+  const selected = current?.overlays?.find((layer) => layer.key === key)
+  if (current && selected) return edit_tensor_overlay(current, selected)
+
+  if (current && history) {
+    remember_tensor_scale(history, current)
+    if (!key) for (const layer of current.overlays ?? []) remember_tensor_scale(history, layer)
   }
+  if (!key) return
+  const { scale, element_scales } = history?.get(key) ?? {
+    scale: preserve_scale ? current?.scale : undefined,
+  }
+  return { ...current, key, convention: undefined, scale, element_scales }
 }
 
 const supports_tensor = ({ provenance, species }: Site) =>

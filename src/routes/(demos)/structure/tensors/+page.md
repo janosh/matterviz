@@ -13,6 +13,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     Structure,
     TensorColors,
     TensorOptions,
+    tensor_scale_history,
     select_tensor,
     site_tensor_axes,
     site_tensor_keys,
@@ -197,6 +198,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     show_polyhedra: `never`,
     initial_zoom: 40,
   })
+  const scale_history = tensor_scale_history(scene_props)
   const tensor = $derived(scene_props.site_tensor)
   const key = $derived(tensor?.key)
   const anisotropy_only = $derived(tensor?.anisotropy_only)
@@ -211,7 +213,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     const start = maximum ? 0.5 / maximum : 1
     return { min: start / 4, max: start * 2, step: start / 100, start }
   })
-  let manual_scale = $derived(illustrative ? 0.2 : limits.start)
+  const manual_scales = new Map<string, number>()
   function load_calculation(data: StructureHandlerData) {
     const { structure: loaded, source_url } = data
     if (!loaded) return
@@ -223,7 +225,14 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     filename = data.filename
     scene_props.camera_direction = undefined
     const available = site_tensor_keys(loaded)
-    const property = available.includes(`shielding`) ? `shielding` : available[0]
+    // Each example's multipliers describe its default tensor only. Seed those even
+    // when the previous selection opens the file on another property.
+    const preset = available.includes(`shielding`) ? `shielding` : available[0]
+    const active = scene_props.site_tensor?.key
+    const property = active && available.includes(active) ? active : preset
+    manual_scales.clear()
+    if (preset && example?.scales)
+      scale_history.set(preset, { element_scales: example.scales })
     // Keep VASP forces available in the controls without obscuring the tensors.
     scene_props.vector_configs =
       example?.type === `outcar` ? { force: { visible: false } } : {}
@@ -233,7 +242,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     scene_props.site_tensor = property
       ? {
           key: property,
-          element_scales: example?.scales,
+          ...scale_history.get(property),
           element_colors: { C: `#8656cf`, H: `#4571cb`, Si: `#dd7319` },
         }
       : undefined
@@ -241,9 +250,13 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
   function choose_structure({ name, url }: { name: string; url: string }) {
     if (name === selected && structure) return
     const example = examples[name]
+    if (example) {
+      scale_history.clear()
+      manual_scales.clear()
+    }
     if (!illustrative && example) {
       scene_props.site_tensor = {
-        key: `shielding`,
+        key: key && site_tensor_keys(example.structure).includes(key) ? key : `shielding`,
         element_colors: { C: `#8656cf`, Ti: `#e47b19` },
       }
       scene_props.initial_zoom = 40
@@ -255,8 +268,10 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
   }
   function toggle_auto(automatic: boolean) {
     if (!tensor) return
-    if (tensor.scale !== undefined) manual_scale = tensor.scale
-    tensor.scale = automatic ? undefined : manual_scale
+    if (tensor.scale !== undefined) manual_scales.set(tensor.key, tensor.scale)
+    tensor.scale = automatic
+      ? undefined
+      : (manual_scales.get(tensor.key) ?? (illustrative ? 0.2 : limits.start))
   }
 </script>
 
@@ -283,7 +298,12 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
         <select
           value={tensor?.key ?? ``}
           onchange={({ currentTarget: { value } }) =>
-            (scene_props.site_tensor = select_tensor(tensor, value, illustrative))}
+            (scene_props.site_tensor = select_tensor(
+              tensor,
+              value,
+              illustrative,
+              scale_history,
+            ))}
         >
           <option value="">Off</option>
           {#each keys as property (property)}
@@ -325,7 +345,12 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
   {/if}
   {#if settings_open && tensor}
     <div in:slide={{ duration }}>
-      <TensorOptions {tensor} {keys} onchange={(value) => (scene_props.site_tensor = value)} />
+      <TensorOptions
+        {tensor}
+        {keys}
+        {scale_history}
+        onchange={(value) => (scene_props.site_tensor = value)}
+      />
       <div class="shell-colors">
         <span>Color &amp; scale</span>
         <TensorColors
@@ -469,7 +494,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
 </style>
 ```
 
-The **Synthetic** examples use illustrative values in arbitrary units. Some calculations magnify smaller tensors for visibility. Set all element multipliers to 1 in **Settings** to compare magnitudes directly.
+The **Synthetic** examples use illustrative values in arbitrary units. The legend shows any element multipliers, such as **H ×6**. Set them to 1 in **Settings** to compare magnitudes directly. Switching tensors restores each property’s scale and multipliers for the current structure. Switching files keeps the selected tensor when available and uses the new file’s scales.
 
 ## Calculation files
 

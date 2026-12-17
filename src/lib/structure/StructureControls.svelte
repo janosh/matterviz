@@ -12,6 +12,7 @@
   import TensorOptions from './TensorOptions.svelte'
   import {
     site_tensor_keys,
+    tensor_scale_history,
     select_tensor,
     tensor_title,
     TENSOR_AXIS_COLORS,
@@ -716,6 +717,7 @@
     }
     const { tracker } = baseline
     const reset_keys = (requested_keys: readonly string[]) => {
+      if (requested_keys.includes(`site_tensor`)) scale_history.clear()
       const reference = tracker.snapshot(requested_keys)
       for (const key of requested_keys) {
         const accessor = baseline.accessors[key]
@@ -1045,6 +1047,7 @@
   let periodic = $derived(has_usable_lattice(structure) && is_periodic(structure))
   const tensor_keys = $derived(site_tensor_keys(structure))
   const tensor = $derived(scene_props.site_tensor)
+  const scale_history = $derived(tensor_scale_history(scene_props))
   const has_adps = $derived(!tensor && Boolean(structure?.sites?.some(site_adp)))
   function update_tensor(patch: Partial<SiteTensorSettings>) {
     if (tensor) update_scene({ site_tensor: { ...tensor, ...patch } })
@@ -1485,7 +1488,7 @@
               value={tensor?.key ?? ``}
               onchange={({ currentTarget: { value } }) =>
                 update_scene({
-                  site_tensor: select_tensor(tensor, value),
+                  site_tensor: select_tensor(tensor, value, false, scale_history),
                 })}
             >
               <option value="">Off</option>
@@ -1532,6 +1535,7 @@
             <TensorOptions
               keys={tensor_keys}
               {tensor}
+              {scale_history}
               onchange={(site_tensor) => update_scene({ site_tensor })}
             />
             <label {...setting_row(`tensor_axes`)}>

@@ -2,6 +2,8 @@
   import {
     default_tensor_convention,
     edit_tensor_overlay,
+    remember_tensor_scale,
+    type TensorScaleHistory,
     tensor_title,
     TENSOR_CONVENTIONS,
     TENSOR_QUANTITIES,
@@ -14,10 +16,12 @@
   let {
     tensor,
     keys,
+    scale_history,
     onchange,
   }: {
     tensor: SiteTensorSettings
     keys: string[]
+    scale_history?: TensorScaleHistory
     onchange: (value: SiteTensorSettings) => void
   } = $props()
 
@@ -39,7 +43,7 @@
     const color =
       palette.find((candidate) => !used.has(candidate)) ??
       palette[overlays.length % palette.length]
-    update({ overlays: [...overlays, { key, color }] })
+    update({ overlays: [...overlays, { key, color, ...scale_history?.get(key) }] })
   }
 </script>
 
@@ -107,8 +111,10 @@
       <button
         type="button"
         aria-label="Remove {title} overlay"
-        onclick={() =>
-          update({ overlays: overlays.filter((other) => other.key !== layer.key) })}>×</button
+        onclick={() => {
+          if (scale_history) remember_tensor_scale(scale_history, layer)
+          update({ overlays: overlays.filter((other) => other.key !== layer.key) })
+        }}>×</button
       >
     </span>
   {/each}
