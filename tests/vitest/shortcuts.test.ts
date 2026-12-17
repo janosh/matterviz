@@ -1,5 +1,6 @@
 import BrillouinZone from '#lib/brillouin/BrillouinZone.svelte'
 import FermiSurface from '#lib/fermi-surface/FermiSurface.svelte'
+import ControlPane from '#lib/overlays/ControlPane.svelte'
 import ShortcutsList from 'svelte-widgets/ShortcutsList.svelte'
 import ScatterPlot3D from '#lib/plot/scatter-3d/ScatterPlot3D.svelte'
 import type * as camera_reset from '#lib/scene/camera-reset.ts'
@@ -9,9 +10,17 @@ import type { ShortcutScope } from '#lib/shortcuts.ts'
 import { format_shortcut_keys, shortcut_attrs, type Shortcut } from 'svelte-widgets/shortcuts'
 import { type Component, mount, tick, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
-import { fire, keydown } from './setup.ts'
+import { fire, keydown, query } from './setup.ts'
 
-const { fullscreen: full, close, reset_camera, wheel_zoom, hover_walk, info_pane } = SHORTCUTS
+const {
+  fullscreen: full,
+  close,
+  help,
+  reset_camera,
+  wheel_zoom,
+  hover_walk,
+  info_pane,
+} = SHORTCUTS
 
 vi.mock(`#lib/scene/camera-reset.ts`, async (original) => ({
   ...(await original<typeof camera_reset>()),
@@ -78,13 +87,13 @@ describe(`shortcut_entries in ShortcutsList`, () => {
   // Lists exactly the given scopes' entries, collapsed until opened; `F` only where the host
   // can fullscreen
   test.each([
-    [[`viewer`, `camera`], true, [full, close, reset_camera, wheel_zoom, hover_walk]],
+    [[`viewer`, `camera`], true, [full, close, help, reset_camera, wheel_zoom, hover_walk]],
     [
       [`viewer`, `camera`, `brillouin`],
       false,
-      [close, reset_camera, wheel_zoom, hover_walk, info_pane],
+      [close, help, reset_camera, wheel_zoom, hover_walk, info_pane],
     ],
-    [[`viewer`], false, [close]],
+    [[`viewer`], false, [close, help]],
   ] as [ShortcutScope[], boolean, Shortcut[]][])(
     `scopes %j (fullscreen %s)`,
     async (scopes, fullscreen, expected) => {
@@ -103,6 +112,38 @@ describe(`shortcut_entries in ShortcutsList`, () => {
       expect(keys).toEqual(expected.map(format_shortcut_keys))
     },
   )
+})
+
+test.each([
+  [`application`, { metaKey: true }],
+  [`img`, { ctrlKey: true }],
+] as const)(`help opens the shortcuts in the active %s only`, async (role, modifier) => {
+  const viewers = [create_root(), create_root()]
+  for (const target of viewers) {
+    target.role = role
+    mounted.push(mount(ControlPane, { target, props: { shortcut_scopes: [`viewer`] } }))
+  }
+  await tick()
+  const [viewer] = viewers
+  const [list, other] = viewers.map((root) => query(root, `details`, HTMLDetailsElement))
+  const input = document.createElement(`input`)
+  viewer.append(input)
+  await press(`/`, modifier)
+  await press(`/`, modifier, input)
+  await press(`/`, {}, viewer)
+  await press(`/`, { ...modifier, repeat: true }, viewer)
+  expect(list.open).toBe(false)
+  await fire(viewer, new PointerEvent(`pointerenter`))
+  const event = key_event(`/`, modifier)
+  await fire(globalThis, event)
+  expect(event.defaultPrevented).toBe(true)
+  expect(list.open).toBe(true)
+  expect(other.open).toBe(false)
+  expect(document.activeElement).toBe(query(list, `summary`))
+  await fire(query(list, `summary`))
+  expect(list.open).toBe(false)
+  await press(`/`, modifier, viewer)
+  expect(list.open).toBe(true)
 })
 
 // `r` resets the camera of every 3D viewer through SceneCamera's shared reset, only while

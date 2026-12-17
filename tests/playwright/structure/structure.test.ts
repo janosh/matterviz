@@ -885,6 +885,23 @@ test.describe(`Show Buttons Tests`, () => {
   }
 })
 
+test(`shortcut help opens at the left-aligned keys in a long info pane`, async ({ page }) => {
+  await goto_structure_test(page, always_controls_url)
+  const viewer = page.locator(`#test-structure`)
+  const list = viewer.locator(`.structure-info-pane .shortcuts-list`)
+  await viewer.press(`${primary_modifier_key}+/`)
+  await expect(list.locator(`summary`)).toBeFocused()
+  await expect(list.getByText(`Show keyboard shortcuts`)).toBeInViewport()
+  const keys = list.locator(`dt > kbd:first-child`)
+  const left_edges = await keys.evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().left),
+  )
+  expect(left_edges.length).toBeGreaterThan(5)
+  expect(Math.max(...left_edges) - Math.min(...left_edges)).toBeLessThan(1)
+  await page.keyboard.press(`Escape`)
+  await expect(list).toBeHidden()
+})
+
 test(`info pane's Wyckoff table fills the pane's width`, async ({ page }) => {
   await goto_structure_test(page, always_controls_url)
   // wider than the table's columns need, so a table sized to its content would fall short
