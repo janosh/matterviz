@@ -21,6 +21,7 @@
   let {
     volume,
     volume_provider,
+    loading = $bindable(false),
     settings = $bindable(create_volume_slice_settings()),
     export_formats,
     export_filename,
@@ -30,6 +31,7 @@
     volume?: VolumeSource
     // `slice` is called only for fields without grid values, never for color or contour edits.
     volume_provider?: VolumeProvider
+    loading?: boolean
     settings?: Partial<VolumeSliceSettings>
   } & ExportProps = $props()
 
@@ -45,7 +47,7 @@
   // Sample and render the same snapshot once per frame. A local slider updates immediately.
   $effect.pre(() => {
     const next_settings = resolved_settings
-    if (!untrack(() => sampling_settings)) {
+    if (!untrack(() => sampling_settings) || (volume && !is_local_volume(volume))) {
       sampling_settings = next_settings
       return
     }
@@ -73,7 +75,6 @@
   // stays up while the field's next plane loads, but never under another field's label.
   let remote_slice = $state.raw<SliceResult | Error | null>()
   let remote_field: string | undefined
-  let loading = $state(false)
   let last_request: { id: string; time: number } | undefined
   $effect.pre(() => {
     loading = false
@@ -137,10 +138,18 @@
       symmetric={sampling_settings.symmetric}
       contour_levels={sampling_settings.contour_levels}
       color_bar={{ title: volume?.label ?? `Value` }}
-      {export_formats}
+      export_formats={loading ? [] : export_formats}
       {export_filename}
       {on_export}
     />
+    {#if loading}
+      <span
+        role="status"
+        data-export-exclude
+        style="place-self: start center; z-index: 1; background: var(--chip-bg); padding: 0.3em 0.6em"
+        >Updating cross-section…</span
+      >
+    {/if}
   {:else}
     <StatusMessage
       message={volume

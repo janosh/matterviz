@@ -1,5 +1,6 @@
 import type { Vec2 } from '#lib/math.ts'
 import { identity_token, plain_copy } from 'svelte-widgets/utils'
+import { MAX_SORTED_LOBES } from './geometry.ts'
 import {
   type CartesianPlane,
   finish_slice,
@@ -7,7 +8,15 @@ import {
   type SliceProvider,
   type SliceResult,
 } from './slice.ts'
-import type { IsosurfaceResult, RemoteVolume, VolumeSource } from './types.ts'
+import {
+  is_local_volume,
+  type IsosurfaceResult,
+  type RemoteVolume,
+  type VolumeSource,
+} from './types.ts'
+
+export const slice_sources = (volumes: VolumeSource[], provider?: SliceProvider) =>
+  provider ? volumes : volumes.filter(is_local_volume)
 
 // Both replacing a field and retargeting the same metadata object invalidate its samples.
 export const field_key = (volume: VolumeSource) => `${identity_token(volume)}:${volume.id}`
@@ -57,7 +66,9 @@ export function validate_surface({
     !(offsets instanceof Uint32Array) ||
     !(spheres instanceof Float32Array) ||
     offsets.length < 2 ||
+    offsets.length > MAX_SORTED_LOBES + 1 ||
     spheres.length !== 4 * (offsets.length - 1) ||
+    spheres.some((value, idx) => !Number.isFinite(value) || (idx % 4 === 3 && value < 0)) ||
     offsets[0] !== 0 ||
     offsets.at(-1) !== indices.length ||
     offsets.some((offset, idx) => offset % 3 || (idx && offset <= offsets[idx - 1]))
@@ -78,12 +89,14 @@ export async function request_plane_slice(
   const layout = slice_layout(volume, plane, { resolution })
   if (!layout) return null
   const { width, height } = layout
+  signal.throwIfAborted()
   const data = await provider({
     volume_id: id,
     plane: plain_copy(plane),
     resolution: [width, height],
     signal,
   })
+  signal.throwIfAborted()
   validate_scalars(data, width * height, id)
   return finish_slice(layout, data)
 }

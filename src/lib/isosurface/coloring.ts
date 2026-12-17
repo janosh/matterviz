@@ -171,6 +171,22 @@ export function set_vertex_colors(
 export const auto_color_scheme = (data_range: DataRange): IsoColormap =>
   is_signed_range(data_range) ? `interpolateRdBu` : `interpolateViridis`
 
+// Unfitted bounds stay empty for an all-NaN lobe so it cannot bias its partner.
+export function scalar_extrema(arrays: ArrayLike<number>[]): Vec2 {
+  let min = Infinity
+  let max = -Infinity
+  for (const values of arrays) {
+    // oxlint-disable-next-line typescript/prefer-for-of -- 0.10 vs 0.54 ms per 120k vertices in Node 26
+    for (let idx = 0; idx < values.length; idx++) {
+      const value = values[idx]
+      if (!Number.isFinite(value)) continue
+      if (value < min) min = value
+      if (value > max) max = value
+    }
+  }
+  return [min, max]
+}
+
 // Fit a color range to the scalar values actually present on the surface(s),
 // ignoring non-finite (out-of-bounds) markers. This is the default when a layer
 // has no explicit value_range: the whole-volume range is usually dominated by
@@ -179,18 +195,10 @@ export const auto_color_scheme = (data_range: DataRange): IsoColormap =>
 // about zero even when the sampled values happen to be one-signed, so diverging
 // colormaps keep zero at their center; see fit_value_range for the other modes.
 export function compute_scalar_range(
-  scalar_arrays: Float32Array[],
+  scalar_arrays: ArrayLike<number>[],
   { symmetric = `auto` }: { symmetric?: ValueRangeSymmetry } = {},
 ): Vec2 {
-  let min = Infinity
-  let max = -Infinity
-  for (const scalars of scalar_arrays) {
-    for (const value of scalars) {
-      if (!Number.isFinite(value)) continue
-      if (value < min) min = value
-      if (value > max) max = value
-    }
-  }
+  const [min, max] = scalar_extrema(scalar_arrays)
   if (min === Infinity) return [0, 1] // no finite samples
   return fit_value_range(min, max, symmetric)
 }

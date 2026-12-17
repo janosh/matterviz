@@ -44,6 +44,7 @@
     export_filename,
     on_export,
     enable_3d_export = true,
+    slice_loading = false,
     enable_exports = {},
     png_dpi = $bindable(DEFAULT_PNG_DPI),
     pane_props = {},
@@ -64,6 +65,7 @@
     wrapper?: HTMLDivElement
     scene?: Scene
     enable_3d_export?: boolean
+    slice_loading?: boolean
     // Exports to leave out, e.g. `{ video: false }` where another pane records the flight
     enable_exports?: { video?: boolean }
     png_dpi?: number
@@ -218,7 +220,7 @@
   bind:export_pane_open
   pin={pin_of?.(`export`)}
   bind:png_dpi
-  sources={figure_sources(() => wrapper)}
+  sources={slice_loading ? {} : figure_sources(() => wrapper)}
   {export_formats}
   {on_export}
   sections={export_pane_open ? sections : []}

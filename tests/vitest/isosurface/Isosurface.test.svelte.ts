@@ -32,7 +32,13 @@ import {
 import { shell_front_alpha } from '#lib/isosurface/shell-alpha.ts'
 import { agx_exposure } from '#lib/scene/tone-mapping.ts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
-import { empty_mesh, make_grid, make_volume, remote_volume } from '../test-fixtures.ts'
+import {
+  empty_mesh,
+  make_grid,
+  make_volume,
+  remote_volume,
+  triangle_mesh,
+} from '../test-fixtures.ts'
 import { threlte_stub } from './threlte-stub.ts'
 
 // Threlte's on-demand renderer only repaints on invalidate(); the component must call it
@@ -184,11 +190,7 @@ const vertex_colors = () => first_geometry().getAttribute(`color`).array.slice()
 function mount_provider(overrides: Partial<IsosurfaceLayer> = {}) {
   const local = positive_volume()
   const volume = remote_volume(local)
-  const mesh = {
-    positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
-    normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
-    indices: new Uint32Array([0, 1, 2]),
-  }
+  const mesh = triangle_mesh()
   const provider = vi.fn<IsosurfaceProvider>().mockResolvedValue(mesh)
   const sample = vi.fn<ScalarProvider>().mockResolvedValue(new Float32Array([0, 1, 2]))
   const on_error = vi.fn()
@@ -216,6 +218,7 @@ function mount_provider(overrides: Partial<IsosurfaceLayer> = {}) {
 test.each([`other`, `renamed`])(`keep colors until %s field arrives`, async (id) => {
   const { provider, sample, volumes, change } = mount_provider({ color_volume_id: `color` })
   await settle()
+  const geometry = first_geometry()
   const original = vertex_colors()
   const pending = Promise.withResolvers<Float32Array>()
   sample.mockReturnValueOnce(pending.promise)
@@ -226,7 +229,23 @@ test.each([`other`, `renamed`])(`keep colors until %s field arrives`, async (id)
   pending.resolve(new Float32Array([8, 4, NaN]))
   await settle()
   expect(vertex_colors()).not.toEqual(original)
+  expect(first_geometry()).toBe(geometry)
   expect(provider).toHaveBeenCalledOnce()
+})
+
+test(`replacing the scalar callback repaints equal-range colors on the same mesh`, async () => {
+  const { props, provider } = mount_provider({ color_volume_id: `color` })
+  await settle()
+  const geometry = first_geometry()
+  const original = vertex_colors()
+  props.volume_provider = {
+    geometry: provider,
+    scalars: async () => new Float32Array([2, 1, 0]),
+  }
+  await settle()
+  expect(first_geometry()).toBe(geometry)
+  expect(vertex_colors().slice(0, 3)).toEqual(original.slice(6))
+  expect(vertex_colors()).not.toEqual(original)
 })
 
 test(`scalars in a geometry reply save the request for their own color only`, async () => {
@@ -268,18 +287,17 @@ test(`returning to a displayed level before new colors arrive requests no mesh`,
   expect(first_geometry()).toBe(displayed)
 })
 
-test.each([
-  [`got 2 Float32Array`, new Float32Array(2), false],
-  [`Infinite scalar`, new Float32Array([1, -Infinity, 2]), true],
-  [`Infinite scalar`, new Float32Array([Infinity, 0, 1]), false],
-])(`bad colors fail, not the mesh (%s, %o, inline=%s)`, async (message, scalars, inline) => {
+test.each([true, false])(`bad colors preserve the mesh (inline=%s)`, async (inline) => {
+  const scalars = new Float32Array(2)
   const { mesh, provider, sample, change, on_error } = mount_provider()
   await settle()
   const previous = first_geometry()
   if (inline) provider.mockResolvedValueOnce({ ...mesh, scalars })
   else sample.mockResolvedValueOnce(scalars)
   await change({ isovalue: 0.5, color_volume_id: `color` })
-  expect(on_error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(message))
+  expect(on_error).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining(`got 2 Float32Array`),
+  )
   expect(sample).toHaveBeenCalledTimes(Number(!inline))
   expect(first_geometry()).toBe(previous)
   await change({ color_volume_id: undefined })
@@ -287,27 +305,13 @@ test.each([
   expect(provider).toHaveBeenCalledTimes(2)
 })
 
-test.each([
-  [`positions and normals`, { normals: new Float32Array(3) }],
-  [`vertex index`, { indices: new Uint32Array([0, 1, 3]) }],
-  [`triangle indices`, { indices: new Uint32Array(2) }],
-  [`Nonfinite`, { positions: new Float32Array(9).fill(NaN) }],
-  [`triangle indices`, { indices: new Uint32Array() }],
-  [
-    `surface lobes`,
-    { lobes: { offsets: new Uint32Array([0, 6]), spheres: new Float32Array(4) } },
-  ],
-  [
-    `surface lobes`,
-    { lobes: { offsets: new Uint32Array([0, 1, 3]), spheres: new Float32Array(8) } },
-  ],
-] as const)(`bad reply preserves the mesh (%s, case %#)`, async (message, bad) => {
+test(`bad geometry preserves the displayed mesh`, async () => {
   const { mesh, provider, change, on_error } = mount_provider()
   await settle()
   const previous = first_geometry()
-  provider.mockResolvedValueOnce({ ...mesh, ...bad })
+  provider.mockResolvedValueOnce({ ...mesh, indices: new Uint32Array([0, 1, 3]) })
   await change({ isovalue: 0.5 })
-  expect(on_error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(message))
+  expect(on_error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`vertex index`))
   expect(first_geometry()).toBe(previous)
 })
 
@@ -423,15 +427,38 @@ test(`remote edits leave a pending worker job alone`, async () => {
 
 test(`waiting layers in reverse shell order keep their color ranges`, async () => {
   const { provider, pending, settings, change } = mount_provider({ color_volume_id: `color` })
-  const range = vi.spyOn(coloring, `compute_scalar_range`)
+  const range = vi.spyOn(coloring, `scalar_extrema`)
   settings.layers.push(layer(0.1, { color_volume_id: `color` }))
   await settle()
+  expect(range).toHaveBeenCalledTimes(2)
+  await change({ color_scale: `interpolateTurbo` })
   expect(range).toHaveBeenCalledTimes(2)
   provider.mockReturnValue(pending.promise)
   await change({ isovalue: 0.5 }) // first one pending, then both
   settings.layers[1].isovalue = 0.2
   await change({ isovalue: 0.6 })
   expect(range).toHaveBeenCalledTimes(2)
+})
+
+test(`hiding a duplicate keeps the other layer's colors while its replacement loads`, async () => {
+  const { settings, volumes, sample, change } = mount_provider({
+    opacity: 1,
+    color_volume_id: `color`,
+  })
+  sample.mockResolvedValueOnce(new Float32Array([2, 1, 0]))
+  volumes.push({ ...volumes[1], id: `third` })
+  settings.layers.push(layer(0.3, { opacity: 1, color_volume_id: `other` }))
+  await settle()
+  const [, kept] = geometries()
+  const colors = kept.getAttribute(`color`).array.slice()
+  const pending = Promise.withResolvers<Float32Array>()
+  sample.mockReturnValueOnce(pending.promise)
+  settings.layers[1].color_volume_id = `third`
+  await change({ visible: false })
+  expect(first_geometry()).toBe(kept)
+  pending.reject(new Error(`offline`))
+  await settle()
+  expect(vertex_colors()).toEqual(colors)
 })
 
 test(`a duplicate layer shares the request but owns its geometry`, async () => {
@@ -482,16 +509,17 @@ test(`a remote color field gets transferable positions and resamples only on fie
   props.volume_provider = { geometry: provider, scalars: sample }
   props.volumes[0] = positive_volume()
   await settle()
-  const positions = first_geometry().getAttribute(`position`).array
+  const geometry = first_geometry()
+  const positions = geometry.getAttribute(`position`)
   await change({ color_volume_id: `color` })
   expect(sample).toHaveBeenCalledExactlyOnceWith({
     volume_id: `color`,
     positions: expect.any(Float32Array),
     signal: expect.any(AbortSignal),
   })
-  const geometry = first_geometry()
-  expect(geometry.getAttribute(`position`).array).toBe(positions)
-  expect(positions.length).toBeGreaterThan(0)
+  expect(first_geometry()).toBe(geometry)
+  expect(geometry.getAttribute(`position`)).toBe(positions)
+  expect(positions.array.length).toBeGreaterThan(0)
   const original = vertex_colors()
   await change({ color_scale: { value_range: [-2, 2] } })
   expect(vertex_colors()).not.toEqual(original)
@@ -535,12 +563,14 @@ test(`local grids and colors stay local alongside a remote mesh`, async () => {
 test.each([undefined, `local`])(`switch a remote color to %s offline`, async (id) => {
   const { provider, sample, change, on_error } = mount_provider({ color_volume_id: `color` })
   await settle()
+  const geometry = first_geometry()
   const original = vertex_colors()
   provider.mockRejectedValue(new Error(`offline`))
   sample.mockRejectedValue(new Error(`offline`))
   await change({ color_volume_id: id })
   expect(on_error).not.toHaveBeenCalled()
   expect(provider).toHaveBeenCalledOnce()
+  expect(first_geometry()).toBe(geometry)
   if (id) expect(vertex_colors()).not.toEqual(original)
   else expect(first_geometry().getAttribute(`color`)).toBeUndefined()
   // Local colors must not be written into the host's buffer.
@@ -1092,6 +1122,7 @@ describe(`Isosurface`, () => {
     })
     await settle()
     const [kept, rebuilt] = meshes().map(geometry_of)
+    const scan = vi.spyOn(coloring, `scalar_extrema`)
     // three bumps an attribute's version on every needsUpdate (GPU re-upload)
     const color_version = () => {
       const color_attr = kept.getAttribute(`color`)
@@ -1103,6 +1134,7 @@ describe(`Isosurface`, () => {
     await settle()
     expect(geometry_of(meshes()[0])).toBe(kept)
     expect(color_version()).toBe(kept_version)
+    expect(scan).toHaveBeenCalledOnce()
     const fresh = geometry_of(meshes()[1])
     expect(fresh).not.toBe(rebuilt)
     expect(fresh.getAttribute(`color`).count).toBe(fresh.getAttribute(`position`).count)

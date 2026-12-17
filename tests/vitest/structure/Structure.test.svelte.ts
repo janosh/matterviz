@@ -1984,6 +1984,36 @@ test.each([`slice`, `split`] as const)(
   },
 )
 
+test(`a slice-only host keeps the preview but hides stale image exports and unsupported surfaces`, async () => {
+  mock_gpu()
+  const pending = Promise.withResolvers<Float32Array>()
+  const slice = vi.fn<compute.SliceProvider>(async (request) =>
+    compute.sample_remote_slice(remote_grid, request),
+  )
+  const props = await mount_volumetric({
+    volumetric_data: [remote],
+    volume_provider: { slice },
+    display_mode: `split`,
+    show_controls: `always`,
+    slice_settings: { resolution: 4, position: 0.25 },
+  })
+  const canvas = await vi.waitFor(() => doc_query(`.viewport-stage.split canvas[width="4"]`))
+  await fire(doc_query(`button.structure-controls-toggle`))
+  expect(document.querySelector(`button[aria-label^="Add surface for"]`)).toBeNull()
+  await fire(doc_query(`button.structure-export-toggle`))
+  const png = () => document.querySelector(`[aria-label="Download PNG"]`)
+  expect(png()).not.toBeNull()
+  slice.mockReturnValueOnce(pending.promise)
+  props.slice_settings = { resolution: 6, position: 0.75 }
+  await tick()
+  expect(canvas.isConnected).toBe(true)
+  expect(png()).toBeNull()
+  expect(doc_query<HTMLButtonElement>(`[aria-label="Download XYZ"]`).disabled).toBe(false)
+  pending.resolve(new Float32Array(36))
+  await vi.waitFor(() => expect(png()).not.toBeNull())
+  expect(canvas.getAttribute(`width`)).toBe(`6`)
+})
+
 test(`split mode marks the requested remote plane and keeps local selection independent`, async () => {
   mock_gpu()
   const slice = vi.fn<compute.SliceProvider>(async (request) =>

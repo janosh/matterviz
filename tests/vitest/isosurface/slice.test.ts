@@ -301,6 +301,19 @@ describe(`sample_plane_slice`, () => {
       expect(() => sample({ resolution: [width, 8] })).toThrow(/resolution/)
   })
 
+  test(`aborted slices skip the host or discard its late reply before validation`, async () => {
+    const controller = new AbortController()
+    const plane: CartesianPlane = { point: volume_center(field), normal: [0, 0, 1] }
+    const host = vi.fn(async () => new Float32Array(0))
+    const send = () =>
+      request_plane_slice(remote_volume(field), plane, 4, host, controller.signal)
+    const pending = send()
+    controller.abort()
+    for (const reply of [pending, send()])
+      await expect(reply).rejects.toMatchObject({ name: `AbortError` })
+    expect(host).toHaveBeenCalledOnce()
+  })
+
   test(`values beyond Float32 reach the viewer as missing`, async () => {
     const huge = make_volume(make_grid(2, 2, 2, () => 1e300))
     const plane: CartesianPlane = { point: volume_center(huge), normal: [0, 0, 1] }

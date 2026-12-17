@@ -3,7 +3,7 @@
   // volume and optionally a color volume sampled at the vertices through a colormap (e.g.
   // density colored by ESP). Geometry and sampled scalars are cached, so colormap changes
   // only remap through the LUT and never rerun marching cubes.
-  import { type Matrix3x3, IDENTITY_3X3 } from '../math.ts'
+  import { type Matrix3x3, type Vec2, IDENTITY_3X3 } from '../math.ts'
   import { identity_token, plain_copy, to_error, value_key } from 'svelte-widgets/utils'
   import { resolve_value_range } from '#lib/plot/core/scales.ts'
   import { draw_range_views, indexed_mesh_geometry } from '#lib/scene/geometry.svelte.ts'
@@ -12,7 +12,12 @@
   import { untrack } from 'svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import { BackSide, type BufferGeometry, DoubleSide, FrontSide } from 'three/webgpu'
-  import { compute_scalar_range, is_signed_range, set_vertex_colors } from './coloring.ts'
+  import {
+    compute_scalar_range,
+    is_signed_range,
+    scalar_extrema,
+    set_vertex_colors,
+  } from './coloring.ts'
   import { compute_geometries_async } from './async-geometry.svelte.ts'
   import { compute_isosurface_geometries } from './geometry.ts'
   import { create_surface_requests } from './requests.ts'
@@ -130,6 +135,7 @@
     lobes: BufferGeometry[]
     scalars?: Float32Array
     scalar_source?: string
+    extrema?: Vec2
   }
   let active_entries = $state.raw<MeshEntry[]>([])
   // The key describes the colors already uploaded to this geometry. Only presence
@@ -331,35 +337,41 @@
     start_requests(live)
     const levels = groups.flatMap(display_levels)
     completed_local.clear()
-    const shown = new Map(active_entries.map(({ level }) => [level.key, level.geo_key]))
+    // Reserve each slot before reusing spare geometries. Duplicates may still be
+    // showing different colors while their next samples load.
+    const slots = new Map(levels.map((level) => [level.key, level]))
     if (
-      levels.length === shown.size &&
-      levels.every(({ key, geo_key }) => shown.get(key) === geo_key)
+      levels.length === active_entries.length &&
+      active_entries.every(({ level }) => slots.get(level.key)?.geo_key === level.geo_key)
     )
       return levels.length
-    const reusable = Map.groupBy(active_entries, ({ level }) => level.geo_key)
+    const reusable = Map.groupBy(active_entries, ({ level }) =>
+      slots.get(level.key)?.base_key === level.base_key ? level.key : level.base_key,
+    )
     const entries: MeshEntry[] = []
     let cache_hits = 0
     for (const level of levels) {
       const { geo_key, remote_color } = level
-      const cached = reusable.get(geo_key)?.shift()
-      if (cached) {
-        cache_hits++
+      const cached = (reusable.get(level.key) ?? reusable.get(level.base_key))?.shift()
+      if (cached) cache_hits++
+      if (cached?.level.geo_key === geo_key) {
         entries.push({ ...cached, level })
         continue
       }
       const mesh = requests.results.get(geo_key)
       if (!mesh?.positions.length) continue
-      const geometry = time_stage(
-        `build_geometry`,
-        () => indexed_mesh_geometry(mesh.positions, mesh.indices, mesh.normals),
-        (built) => ({ buffer_bytes: built ? geometry_buffer_bytes(built) : 0 }),
-      )
+      const geometry =
+        cached?.geometry ??
+        time_stage(
+          `build_geometry`,
+          () => indexed_mesh_geometry(mesh.positions, mesh.indices, mesh.normals),
+          (built) => ({ buffer_bytes: built ? geometry_buffer_bytes(built) : 0 }),
+        )
       if (!geometry) continue
       entries.push({
         level,
         geometry,
-        lobes: mesh.lobes ? draw_range_views(geometry, mesh.lobes) : [],
+        lobes: cached?.lobes ?? (mesh.lobes ? draw_range_views(geometry, mesh.lobes) : []),
         scalars: remote_color && mesh.scalars,
         scalar_source: remote_color && field_key(remote_color),
       })
@@ -456,6 +468,7 @@
           if (!is_local_volume(color_volume)) continue
           entry.scalars = sample_entry_scalars(entry, color_volume)
           entry.scalar_source = source
+          entry.extrema = undefined
         }
         samples.push({ entry, scalars: entry.scalars })
       }
@@ -463,11 +476,12 @@
 
       // Fit both lobes together, only when the scale needs an automatic endpoint.
       const value_range = resolve_value_range(color_scale, () =>
-        time_stage(`scalar_range`, () =>
-          compute_scalar_range(
-            samples.map(({ scalars }) => scalars),
-            { symmetric: is_signed_range(color_volume.data_range) ? true : `auto` },
+        compute_scalar_range(
+          samples.map(
+            ({ entry, scalars }) =>
+              (entry.extrema ??= time_stage(`scalar_range`, () => scalar_extrema([scalars]))),
           ),
+          { symmetric: is_signed_range(color_volume.data_range) ? true : `auto` },
         ),
       )
       for (const { entry, scalars } of samples) {
@@ -476,7 +490,10 @@
           value_range,
           fallback_color: lobe_color(layer, entry.level.isovalue),
         }
-        const color_key = value_key([source, options])
+        const color_key = value_key([
+          entry.level.remote_color ? entry.level.geo_key : source,
+          options,
+        ])
         if (color_key === color_keys.get(entry.geometry)) continue
         time_stage(`apply_colormap`, () => set_vertex_colors(entry.geometry, scalars, options))
         color_keys.set(entry.geometry, color_key)

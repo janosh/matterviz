@@ -35,10 +35,11 @@
   import IsosurfaceControls from '#lib/isosurface/IsosurfaceControls.svelte'
   import VolumeSliceControls from '#lib/isosurface/VolumeSliceControls.svelte'
   import type { VolumeSliceSettings } from '#lib/isosurface/slice-settings.ts'
-  import {
-    is_local_volume,
-    type IsosurfaceSettings,
-    type VolumeSource,
+  import { slice_sources } from '#lib/isosurface/provider.ts'
+  import type {
+    IsosurfaceSettings,
+    VolumeProvider,
+    VolumeSource,
   } from '#lib/isosurface/types.ts'
   import { capitalize } from '#lib/labels.ts'
   import ExportDestination from 'svelte-widgets/ExportDestination.svelte'
@@ -117,6 +118,7 @@
     volumetric_data = $bindable<VolumeSource[]>(),
     isosurface_settings = $bindable<IsosurfaceSettings>(),
     slice_settings = $bindable<Partial<VolumeSliceSettings>>(),
+    volume_provider,
     slice_volumes,
     active_volume_id = $bindable<string | undefined>(),
     display_mode = `structure`,
@@ -160,6 +162,7 @@
     volumetric_data?: VolumeSource[] // Volumetric data volumes for isosurface controls
     isosurface_settings?: IsosurfaceSettings // Isosurface rendering settings
     slice_settings?: Partial<VolumeSliceSettings> // 2D cross-section sampling and rendering settings
+    volume_provider?: VolumeProvider
     slice_volumes?: VolumeSource[] // Selected by the viewer according to host sampling support
     active_volume_id?: string // Selected volume ID
     display_mode?: StructureDisplayMode
@@ -1329,7 +1332,8 @@
     </div>
     {@render controls_extra?.()}
     {#if volumetric_data?.length}
-      {@const slice_choices = slice_volumes ?? volumetric_data.filter(is_local_volume)}
+      {@const slice_choices =
+        slice_volumes ?? slice_sources(volumetric_data, volume_provider?.slice)}
       <SettingsGroup
         title="Volumetric data"
         open
@@ -1349,6 +1353,7 @@
         {/if}
         {#if display_mode !== `slice` && isosurface_settings}
           <IsosurfaceControls
+            {volume_provider}
             bind:settings={isosurface_settings}
             bind:volumes={volumetric_data}
             bind:active_volume_id

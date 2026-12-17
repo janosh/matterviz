@@ -51,10 +51,10 @@
     type VolumeProvider,
     type VolumeSource,
     normalize_active_volume_id,
-    is_local_volume,
     index_volumes,
     with_isosurface_defaults,
   } from '#lib/isosurface/types.ts'
+  import { slice_sources } from '#lib/isosurface/provider.ts'
   import VolumeSliceView from '#lib/isosurface/VolumeSliceView.svelte'
   import { ViewerChrome, type Viewer3DProps } from '#lib/layout/index.ts'
   import { ToolbarMenu } from '#lib/overlays/index.ts'
@@ -1115,11 +1115,7 @@
   let is_multi_view_active = $derived(
     display_mode === `structure` && multi_view && multi_view_available,
   )
-  const slice_volumes = $derived(
-    (volumetric_data ?? []).filter(
-      (volume) => volume_provider?.slice || is_local_volume(volume),
-    ),
-  )
+  const slice_volumes = $derived(slice_sources(volumetric_data ?? [], volume_provider?.slice))
   const slice_layout_available = $derived(
     slice_volumes.length > 0 && controls_config.visible(`view-mode`),
   )
@@ -1175,6 +1171,7 @@
   // Primary-pane outputs: scene/camera for export, readouts for the controls pane
   let scene = $state<Scene | undefined>(undefined)
   let camera = $state<Camera | undefined>(undefined)
+  let slice_loading = $state(false)
   const slice_volume = $derived(
     slice_volumes.find(({ id }) => id === active_volume_id && !hidden_volume_ids.has(id)),
   )
@@ -1848,6 +1845,7 @@
                 wrapper={root}
                 {scene}
                 enable_3d_export={has_3d_view}
+                slice_loading={display_mode !== `structure` && slice_loading}
                 {enable_exports}
                 bind:png_dpi
                 pane_props={{ style: `--pane-max-height: var(--struct-pane-max-height)` }}
@@ -1881,6 +1879,7 @@
                   () => iso_settings, (value) => (isosurface_settings = value)
                 }
                 bind:slice_settings
+                {volume_provider}
                 {slice_volumes}
                 bind:active_volume_id
                 {display_mode}
@@ -1991,6 +1990,7 @@
             <!-- the viewer's own export covers the slice -->
             <VolumeSliceView
               volume={slice_volume}
+              bind:loading={slice_loading}
               {volume_provider}
               bind:settings={slice_settings}
               export_formats={[]}

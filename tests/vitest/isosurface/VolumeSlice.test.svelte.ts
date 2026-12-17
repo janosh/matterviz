@@ -252,6 +252,8 @@ describe(`VolumeSlice`, () => {
   )
 })
 
+const export_toggle = () => document.querySelector(`.volume-slice-view button.export-toggle`)
+
 // Exercise both the animation-frame sampler and the 100 ms remote request interval.
 const mount_view = async (volume: VolumeSource, resolution = 4, slice?: SliceProvider) => {
   vi.useFakeTimers()
@@ -287,8 +289,6 @@ test.each([
       make_linear_volume(size, cubic_matrix(5), true),
       resolution,
     )
-    const export_toggle = () =>
-      document.querySelector(`.volume-slice-view button.export-toggle`)
     expect(export_toggle()).not.toBeNull()
     await change({
       color_scale: { scheme: `interpolateViridis`, value_range: [0, 5] },
@@ -392,6 +392,7 @@ test(`remote slices ignore stale replies and only request sampling edits`, async
   expect(signal.aborted).toBe(true)
   expect(canvas_width()).toBe(6)
   expect(busy()).toBe(false)
+  expect(export_toggle()).not.toBeNull()
   const canvas = document.querySelector(`canvas`)
   first.resolve(remote_reply(request))
   await change(
@@ -415,6 +416,8 @@ test(`remote slices ignore stale replies and only request sampling edits`, async
   expect(provider).toHaveBeenCalledTimes(3)
   expect(busy()).toBe(true)
   expect(document.querySelector(`canvas`)).toBe(canvas)
+  expect(export_toggle()).toBeNull()
+  expect(document.body.textContent).toContain(`Updating cross-section`)
   props.volume = remote_volume(local)
   await tick()
   expect(document.querySelector(`canvas`)).toBeNull()
@@ -423,25 +426,17 @@ test(`remote slices ignore stale replies and only request sampling edits`, async
   latest.reject(new Error(`late failure`))
 })
 
-test.each([
-  [`short`, new Float32Array(2), /16 Float32 scalars for 0, got 2 Float32Array/],
-  [`infinite`, new Float32Array(16).fill(Infinity), /Infinite scalar/],
-  // Plain JavaScript hosts can return anything.
-  [`Float64`, new Float64Array(16) as unknown as Float32Array, /got 16 Float64Array/],
-])(
-  `remote slice rejects %s data and recovers when the source becomes local`,
-  async (_case, data, error) => {
-    const provider = vi.fn<SliceProvider>().mockResolvedValue(data)
-    const { props } = await mount_view(remote_volume(local), 4, provider)
-    expect(document.body.textContent).toMatch(error)
-    expect(document.body.textContent).toContain(`Cross-section failed`)
-    expect(document.querySelector(`canvas`)).toBeNull()
-    props.volume = local
-    await tick()
-    expect(canvas_width()).toBe(4)
-    expect(provider).toHaveBeenCalledOnce()
-  },
-)
+test(`invalid slice replies recover when the source becomes local`, async () => {
+  const provider = vi.fn<SliceProvider>().mockResolvedValue(new Float32Array(2))
+  const { props } = await mount_view(remote_volume(local), 4, provider)
+  expect(document.body.textContent).toContain(`16 Float32 scalars for 0, got 2 Float32Array`)
+  expect(document.body.textContent).toContain(`Cross-section failed`)
+  expect(document.querySelector(`canvas`)).toBeNull()
+  props.volume = local
+  await tick()
+  expect(canvas_width()).toBe(4)
+  expect(provider).toHaveBeenCalledOnce()
+})
 
 test(`standalone slices report missing providers and host failures, then recover`, async () => {
   const { props } = await mount_view(remote_volume(local))

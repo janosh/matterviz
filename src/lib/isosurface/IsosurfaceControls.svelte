@@ -23,13 +23,19 @@
   import { type DisplayRange, compare_volume_grids, UNIT_CELL_RANGE } from './sampling.ts'
   import { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
   import { SETTINGS_CONFIG, type SurfaceFinish } from '#lib/settings.ts'
-  import type { IsosurfaceLayer, IsosurfaceSettings, VolumeSource } from './types.ts'
+  import type {
+    IsosurfaceLayer,
+    IsosurfaceSettings,
+    VolumeProvider,
+    VolumeSource,
+  } from './types.ts'
   import {
     auto_isosurface_settings,
     auto_volume_layer,
     DEFAULT_ISOSURFACE_SETTINGS,
     normalize_active_volume_id,
     index_volumes,
+    is_local_volume,
     format_data_value,
     isovalue_histogram,
     remove_volume,
@@ -40,10 +46,12 @@
   let {
     settings = $bindable({ ...DEFAULT_ISOSURFACE_SETTINGS }),
     volumes = $bindable([]),
+    volume_provider,
     active_volume_id = $bindable<string | undefined>(),
   }: {
     settings?: IsosurfaceSettings
     volumes?: VolumeSource[]
+    volume_provider?: VolumeProvider
     active_volume_id?: string
   } = $props()
 
@@ -57,6 +65,11 @@
   const vol_label = (idx: number): string =>
     html_to_text(volumes[idx]?.label ?? `Volume ${idx + 1}`)
 
+  const can_mesh = (volume: VolumeSource) =>
+    is_local_volume(volume) || Boolean(volume_provider?.geometry)
+  const can_color = (volume: VolumeSource) =>
+    is_local_volume(volume) || Boolean(volume_provider?.scalars)
+  const first_surface = $derived(volumes.find(can_mesh))
   const volume_by_id = $derived(index_volumes(volumes))
   const resolve_geo_idx = (layer: IsosurfaceLayer): number =>
     volumes.findIndex(({ id: identifier }) => identifier === layer.volume_id)
@@ -229,7 +242,7 @@
   })
 
   // Halo and display range only apply to periodic volumes
-  let any_periodic = $derived(volumes.some((vol) => vol.periodic))
+  let any_periodic = $derived(volumes.some((vol) => vol.periodic && can_mesh(vol)))
 
   const RANGE_BOUNDS = [0, 1] as const
   // Update one bound of the fractional display range. Clearing an input resets
@@ -247,7 +260,7 @@
   }
 
   const default_settings = () => ({
-    ...(volumes.length ? auto_isosurface_settings(volumes[0]) : DEFAULT_ISOSURFACE_SETTINGS),
+    ...(first_surface ? auto_isosurface_settings(first_surface) : DEFAULT_ISOSURFACE_SETTINGS),
     interpolation: settings.interpolation,
   })
   const isosurface_settings = $derived(
@@ -317,9 +330,9 @@
   </div>
 {/snippet}
 
-{#snippet volume_options()}
+{#snippet volume_options(available: (volume: VolumeSource) => boolean)}
   {#each volumes as volume, vol_idx (volume.id)}
-    <option value={volume.id}>{vol_label(vol_idx)}</option>
+    {#if available(volume)}<option value={volume.id}>{vol_label(vol_idx)}</option>{/if}
   {/each}
 {/snippet}
 
@@ -405,7 +418,7 @@
             vol.data_range,
           )}</span
         >
-        {#if entries.length > 0}
+        {#if entries.length > 0 && can_mesh(vol)}
           <button
             type="button"
             class="icon-btn"
@@ -427,7 +440,7 @@
         {/if}
       </div>
       <!-- a volume whose surfaces were all removed gets them back from here -->
-      {#if entries.length === 0}
+      {#if entries.length === 0 && can_mesh(vol)}
         <div class="empty-volume">
           <button
             type="button"
@@ -435,7 +448,7 @@
             onclick={() => add_surface(vol_idx)}
             aria-label="Add surface for {vol_label(vol_idx)}">+ Add surface</button
           >
-          {#if volumes.length > 1}
+          {#if volumes.length > 1 && can_color(vol)}
             <span class="volume-note">still usable as a color source</span>
           {/if}
         </div>
@@ -525,7 +538,7 @@
                 value={layer.volume_id}
                 onchange={(event) => set_layer_volume(layer_idx, event.currentTarget.value)}
               >
-                {@render volume_options()}
+                {@render volume_options(can_mesh)}
               </select>
             </label>
           {/if}
@@ -540,7 +553,7 @@
               }}
             >
               <option value="">None (solid)</option>
-              {@render volume_options()}
+              {@render volume_options(can_color)}
             </select>
           </label>
           {#if color_vol}
