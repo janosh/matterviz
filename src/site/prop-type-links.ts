@@ -1,10 +1,13 @@
 import { source_href, source_location } from './source-links.ts'
+import component_types from 'virtual:component-types'
 
 const mdn = `https://developer.mozilla.org/en-US/docs/Web`
 const javascript = `${mdn}/JavaScript/Reference`
 const globals = `${javascript}/Global_Objects`
 const handbook = `https://www.typescriptlang.org/docs/handbook/utility-types.html`
 const svelte = `https://svelte.dev/docs/svelte`
+// Pin the source revision so future edits to the export module cannot move the lines.
+const widget_exports = `https://github.com/janosh/svelte-widgets/blob/8ffd33f4a13cc7035b0cd54a09ab66caf510fc1b/src/lib/export.ts`
 
 // Only link known globals. A capitalized name can also be a local type parameter.
 const references = new Map<string, string>([
@@ -14,6 +17,8 @@ const references = new Map<string, string>([
   [`ReadonlyMap`, `${globals}/Map`],
   [`ReadonlySet`, `${globals}/Set`],
   [`ComponentProps`, `${svelte}/svelte#ComponentProps`],
+  [`ExportFormat`, `${widget_exports}#L61`],
+  [`ExportContext`, `${widget_exports}#L84`],
   [`Snippet`, `${svelte}/svelte#Snippet`],
   [`SvelteMap`, `${svelte}/svelte-reactivity#SvelteMap`],
   [`SvelteSet`, `${svelte}/svelte-reactivity#SvelteSet`],
@@ -55,8 +60,8 @@ for (const [name, fragment] of Object.entries({
 const type_tokens =
   /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|\/\*[^]*?\*\/|\/\/.*|[\w$]+/gu
 
-function link_type(code: HTMLElement) {
-  if (code.querySelector(`a`)) return
+function link_type(code: HTMLElement, component: string) {
+  if (code.querySelector(`a:not([data-source-link])`)) return
   const text = code.textContent
   const parts: (string | HTMLAnchorElement)[] = []
   let start = 0
@@ -66,12 +71,16 @@ function link_type(code: HTMLElement) {
     if (before.endsWith(`.`)) continue
     const end = index + name.length
     if (/^\s*\??\s*:/.test(text.slice(end)) && /[({,;[]\s*$/.test(before)) continue
-    const href = source_href(name) ?? references.get(name)
+    const line = component_types[`${component}.${name}`]
+    const symbol = line ? component : name
+    const fragment = line ? `#L${line}` : ``
+    const source = source_href(symbol)
+    const href = source ? source + fragment : references.get(name)
     if (!href) continue
     const link = document.createElement(`a`)
     link.href = href
-    const location = source_location(name)
-    if (location) link.title = `Source: ${location.slice(1)}`
+    const location = source_location(symbol)
+    if (location) link.title = `Source: ${location.slice(1)}${fragment}`
     link.target = `_blank`
     link.rel = `noopener`
     link.textContent = name
@@ -93,11 +102,11 @@ function link_type(code: HTMLElement) {
 
 // Each lazily mounted PropsTable owns one scroll container. Limit tokenization to
 // the Type column and generic initializers in Default, leaving prose and values alone.
-export function link_prop_types(table: HTMLElement) {
+export function link_prop_types(table: HTMLElement, component: string) {
   for (const row of table.querySelectorAll(`tbody tr`)) {
     const type = row.children[2]?.querySelector(`code`)
-    if (type) link_type(type)
+    if (type) link_type(type, component)
     const initializer = row.children[3]?.querySelector(`code`)
-    if (initializer?.textContent.includes(`<`)) link_type(initializer)
+    if (initializer?.textContent.includes(`<`)) link_type(initializer, component)
   }
 }

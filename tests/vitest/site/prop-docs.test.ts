@@ -6,7 +6,7 @@ import { source_href } from '#site/source-links.ts'
 import { PAGE_COMPONENTS, page_components } from '#site/state.svelte.ts'
 import prop_docs from 'virtual:prop-docs'
 import { flushSync, mount } from 'svelte'
-import { globSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { doc_query, library_prop_docs, PROP_DOCS_TIMEOUT } from '../setup.ts'
 
@@ -111,6 +111,13 @@ test(
       `ComponentProps`,
       `SiteTable`,
     ])
+    const export_source =
+      /^https:\/\/github\.com\/janosh\/svelte-widgets\/blob\/[a-f0-9]{40}\/src\/lib\/export\.ts#L\d+$/
+    expect(links(`on_export`)).toEqual([
+      [`ExportFormat`, expect.stringMatching(export_source)],
+      [`ExportContext`, expect.stringMatching(export_source)],
+      [`Promise`, expect.stringContaining(`developer.mozilla.org/`)],
+    ])
     const toggle = row(`site_table_props`).querySelector(`button`)
     expect(table.querySelector(`button a`)).toBeNull()
     expect(toggle?.getAttribute(`aria-expanded`)).toBe(`false`)
@@ -118,6 +125,24 @@ test(
     flushSync()
     expect(toggle?.getAttribute(`aria-expanded`)).toBe(`true`)
     expect(links(`site_table_props`).at(-1)).toEqual([`SiteTable`, source_href(`SiteTable`)])
+  },
+)
+
+test.each([`Structure`, `Trajectory`])(
+  `%s links EventHandler to its own declaration`,
+  { timeout: PROP_DOCS_TIMEOUT },
+  async (component) => {
+    const table = await open_table(`/(demos)/${component.toLowerCase()}`)
+    const path = `src/lib/${component.toLowerCase()}/${component}.svelte`
+    const lines = readFileSync(`${repo_root}/${path}`, `utf8`).split(`\n`)
+    const line = lines.findIndex((text) => text.includes(`type EventHandler =`)) + 1
+    expect(line).toBeGreaterThan(0)
+    await vi.waitFor(() => {
+      const handler = [...table.querySelectorAll(`a`)].find(
+        (link) => link.textContent === `EventHandler`,
+      )
+      expect(handler?.href).toBe(`${source_href(component)}#L${line}`)
+    })
   },
 )
 
@@ -138,7 +163,7 @@ test.each([
   const code = table.querySelector(`code`)
   if (!code) throw new Error(`Missing type cell`)
   code.textContent = signature
-  link_prop_types(table)
+  link_prop_types(table, `Structure`)
   expect(code.textContent).toBe(signature)
   expect([...code.querySelectorAll(`a`)].map((link) => link.textContent)).toEqual(names)
 })

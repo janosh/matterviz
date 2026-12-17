@@ -163,6 +163,7 @@ const plugins = [
   raw_text_plugin,
   starry_night_theme_plugin,
   source_links(),
+  shared.component_types,
   prop_docs_plugin(),
   sveltekit({
     extensions: [`.svelte`, `.md`],
