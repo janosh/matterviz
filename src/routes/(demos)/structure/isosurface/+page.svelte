@@ -297,15 +297,19 @@
 </p>
 {#if import.meta.env.DEV}
   <details bind:open={show_remote}>
-    <summary>Connect to the local Node slice server</summary>
+    <summary>Connect to the local Node server</summary>
     <p>Start <code>examples/remote-volume/server.ts</code> on port 8787 before connecting.</p>
     {#await remote}
       <p>Loading field metadata…</p>
     {:then props}
       {#if props}
+        {@const [field, color] = props.volumetric_data}
         <Structure
           {...props}
-          display_mode="slice"
+          display_mode="split"
+          isosurface_settings={{
+            layers: [{ ...auto_volume_layer(field), color_volume_id: color?.id }],
+          }}
           show_controls="always"
           style="height: 500px"
         />

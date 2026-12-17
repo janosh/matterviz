@@ -1,44 +1,96 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { arrayBuffer } from 'node:stream/consumers'
+import { isDeepStrictEqual } from 'node:util'
 import { gunzipSync } from 'node:zlib'
+import type { VolumetricFileData } from 'matterviz'
 import {
+  compute_isosurface_geometries,
+  cubic_surface_volume,
+  MAX_CUBIC_GRID_POINTS,
   parse_volumetric_file,
+  prepare_geometry_grid,
+  resolve_volume_window,
   sample_remote_slice,
+  sample_volume_at_positions,
   upsample_volume,
+  type IsosurfaceRequest,
   type VolumetricData,
 } from 'matterviz/isosurface/compute'
 
-export function volume_server(volume: VolumetricData) {
-  const { values: _values, order: _order, ...metadata } = volume
-  const field = upsample_volume(volume)
-  // Reuse the refined field for every plane and bound the reply cache to one slice.
+function surface(
+  volume: VolumetricData,
+  { window, interpolation, isovalue }: Omit<IsosurfaceRequest, 'signal'>,
+) {
+  // Bound extraction to the original cell, even for requests made outside the demo.
+  if (!isDeepStrictEqual(window, resolve_volume_window(volume)))
+    throw new Error(`This example serves only the original volume window`)
+  if (!Number.isFinite(isovalue) || ![`linear`, `cubic`].includes(interpolation))
+    throw new Error(`Invalid isovalue or interpolation`)
+  const cubic = interpolation === `cubic`
+  const source = cubic ? cubic_surface_volume(volume, window ? 0 : Math.abs(isovalue)) : volume
+  const grid = prepare_geometry_grid(source, window, cubic ? MAX_CUBIC_GRID_POINTS : undefined)
+  return compute_isosurface_geometries({
+    volumes: [{ ...grid, surfaces: [{ token: volume.id, isovalue }] }],
+  }).surfaces[0]
+}
+
+export function volume_server({ structure, volumes }: VolumetricFileData) {
+  const volumetric_data = volumes.map(({ values: _values, order: _order, ...rest }) => rest)
+  const metadata = JSON.stringify({ structure, volumetric_data })
+  const fields = new Map(
+    volumes.map((volume) => [volume.id, { volume, refined: upsample_volume(volume) }]),
+  )
   let last: { url: string; data: Float32Array } | undefined
-  return createServer((request, response) => {
+  async function serve(request: IncomingMessage, response: ServerResponse) {
     const { method, url = ``, headers, socket } = request
-    if (headers.host !== `127.0.0.1:${socket.localPort}`) return response.writeHead(403).end()
-    response.setHeader(`Access-Control-Allow-Origin`, `http://localhost:3000`)
+    const origin = `http://localhost:3000`
+    if (
+      headers.host !== `127.0.0.1:${socket.localPort}` ||
+      (headers.origin && headers.origin !== origin)
+    )
+      return response.writeHead(403).end()
+    response.setHeader(`Access-Control-Allow-Origin`, origin)
     if (method === `OPTIONS`)
-      return response.writeHead(204, { 'Access-Control-Allow-Methods': `GET` }).end()
-    if (method !== `GET`) return response.writeHead(405).end()
+      return response.writeHead(204, { 'Access-Control-Allow-Methods': `GET, POST` }).end()
     response.setHeader(`Cache-Control`, `no-store`)
-    if (url === `/volume`)
-      return response
-        .writeHead(200, { 'Content-Type': `application/json` })
-        .end(JSON.stringify(metadata))
-    if (!url.startsWith(`/slice?`)) return response.writeHead(404).end()
+    if (url === `/volumes` && method === `GET`)
+      return response.writeHead(200, { 'Content-Type': `application/json` }).end(metadata)
     if (url.length > 4096) return response.writeHead(414).end()
-    if (last?.url !== url) {
-      try {
-        const input = JSON.parse(decodeURIComponent(url.slice(`/slice?`.length)))
-        last = { url, data: sample_remote_slice(field, input) }
-      } catch (error) {
-        return response.writeHead(400).end(String(error))
-      }
+    const [path, query] = url.split(`?`)
+    if (![`/geometry`, `/slice`, `/scalars`].includes(path))
+      return response.writeHead(404).end()
+    if (method !== (path === `/scalars` ? `POST` : `GET`)) return response.writeHead(405).end()
+    response.setHeader(`Content-Type`, `application/octet-stream`)
+    const input = JSON.parse(decodeURIComponent(query))
+    const field = fields.get(input.volume_id)
+    if (!field) throw new Error(`Unknown field`)
+    const { volume, refined } = field
+    if (path === `/geometry`) {
+      const { positions, normals, indices } = surface(volume, input)
+      // One uint32 component count, two equal-length float32 arrays, then uint32 indices.
+      for (const array of [new Uint32Array([positions.length]), positions, normals, indices])
+        response.write(new Uint8Array(array.buffer, array.byteOffset, array.byteLength))
+      return response.end()
     }
-    const { data } = last
-    response.writeHead(200, { 'Content-Type': `application/octet-stream` })
-    response.end(new Uint8Array(data.buffer, data.byteOffset, data.byteLength))
+    if (path === `/scalars`) {
+      const bytes = Number(headers[`content-length`])
+      if (!Number.isSafeInteger(bytes) || bytes % 12 || bytes > 48 * 1024 ** 2)
+        throw new Error(`Expected at most 48 MiB of Float32 xyz triples`)
+      const positions = new Float32Array(await arrayBuffer(request))
+      const data = sample_volume_at_positions(volume, positions, {
+        out_of_bounds: volume.periodic ? `clamp` : `fallback`,
+      })
+      return response.end(new Uint8Array(data.buffer))
+    }
+    if (last?.url !== url) last = { url, data: sample_remote_slice(refined, input) }
+    return response.end(new Uint8Array(last.data.buffer))
+  }
+  return createServer((request, response) => {
+    void serve(request, response).catch((error: unknown) =>
+      response.writeHead(400).end(String(error)),
+    )
   })
 }
 
@@ -47,9 +99,9 @@ if (import.meta.main) {
   if (!file) throw new Error(`Pass a CHGCAR or cube filename`)
   const bytes = readFileSync(file)
   const contents = file.endsWith(`.gz`) ? gunzipSync(bytes) : bytes
-  const volume = parse_volumetric_file(contents.toString(), file)?.volumes[0]
-  if (!volume) throw new Error(`No volume in ${file}`)
-  volume_server(volume).listen(8787, `127.0.0.1`, () => {
-    console.info(`Serving ${volume.id} at http://127.0.0.1:8787/volume`)
+  const parsed = parse_volumetric_file(contents.toString(), file)
+  if (!parsed?.volumes.length) throw new Error(`No volume in ${file}`)
+  volume_server(parsed).listen(8787, `127.0.0.1`, () => {
+    console.info(`Serving ${parsed.volumes.length} fields at http://127.0.0.1:8787/volumes`)
   })
 }
