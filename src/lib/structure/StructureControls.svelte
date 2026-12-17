@@ -465,7 +465,7 @@
     },
   ]
   const atom_rows: Row[] = [
-    row(`atom_radius`, `Radius (Å)`, 0.05),
+    row(`atom_radius`, `Radius scale`, 0.05),
     row(`same_size_atoms`, `Same size`),
     // only offered for structures carrying anisotropic displacement parameters (CIF)
     { ...row(`show_thermal_ellipsoids`, `Thermal ellipsoids`), when: () => has_adps },
@@ -610,7 +610,7 @@
     site_label_bg_hex: `Background color behind atom labels`,
     site_label_bg_opacity: `Opacity of the background behind atom labels`,
     site_tensor: `Draw a Cartesian tensor property as ellipsoids on fully occupied sites`,
-    tensor_scale: `Shared scale in Å per unit. Clear to fit the largest semi-axis to 0.5 Å.`,
+    tensor_scale: `Scale at the default atom radius. Clear to fit the largest semi-axis to 0.5 Å.`,
     tensor_color: `Choose a shell color for all sites or override it for each element`,
     tensor_opacity: `Shell opacity from 0 (hidden) to 1 (opaque). Atoms and principal axes stay visible.`,
     tensor_axes: `Color principal axes by X/Y/Z (red/green/blue) or by sign (blue positive, gold negative)`,
@@ -1514,7 +1514,7 @@
           </label>
           {#if tensor}
             <div class="setting" {...setting_row(`tensor_color`)}>
-              <span>Color &amp; scale</span>
+              <span>{tensor.normalize_sites ? `Color` : `Color & scale`}</span>
               <TensorColors {structure} {tensor} onchange={update_tensor} />
             </div>
             <NumberRangeInput
@@ -1529,21 +1529,26 @@
                 (opacity) => update_tensor({ opacity })
               }>Shell opacity</NumberRangeInput
             >
-            <label {...setting_row(`tensor_scale`)}>
-              <span>Scale (Å per {tensor_units(tensor, structure).source ?? `unit`})</span>
-              <input
-                type="number"
-                placeholder="Auto"
-                min="0"
-                step="any"
-                value={tensor.scale}
-                onchange={({ currentTarget: input }) => {
-                  if (input.validity.badInput || input.valueAsNumber <= 0)
-                    input.value = String(tensor?.scale ?? ``)
-                  else update_tensor({ scale: input.value ? input.valueAsNumber : undefined })
-                }}
-              />
-            </label>
+            {#if !tensor.normalize_sites}
+              <label {...setting_row(`tensor_scale`)}>
+                <span
+                  >Base scale (Å per {tensor_units(tensor, structure).source ?? `unit`})</span
+                >
+                <input
+                  type="number"
+                  placeholder="Auto"
+                  min="0"
+                  step="any"
+                  value={tensor.scale}
+                  onchange={({ currentTarget: input }) => {
+                    if (input.validity.badInput || input.valueAsNumber <= 0)
+                      input.value = String(tensor?.scale ?? ``)
+                    else
+                      update_tensor({ scale: input.value ? input.valueAsNumber : undefined })
+                  }}
+                />
+              </label>
+            {/if}
             <TensorOptions
               keys={tensor_keys}
               {structure}

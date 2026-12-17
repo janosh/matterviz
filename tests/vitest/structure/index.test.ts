@@ -277,6 +277,7 @@ describe(`structure_fit_frame`, () => {
   test.each([
     [`atom centers only`, { sites: [site(`Mg`, [-2, 0, 0]), site(`Mg`, [2, 0, 0])] }, { atom_radius_scale: 0 }, 4 * DEFAULT_FIT_PADDING],
     [`same_size unit radius`, h_origin, { same_size_atoms: true, atom_radius_scale: 2 }, 4 * DEFAULT_FIT_PADDING],
+    [`atom larger than its tensor`, h_origin, { same_size_atoms: true, atom_radius_scale: 3, ellipsoids: [{ semi_axes: [0.2, 0.1, 0.5] }] }, 6 * DEFAULT_FIT_PADDING],
     [`site override`, h_origin, { site_radius_overrides: new Map([[0, 5]]), atom_radius_scale: 1 }, 10 * DEFAULT_FIT_PADDING],
     [`same_size ignores site override`, h_origin, { same_size_atoms: true, site_radius_overrides: new Map([[0, 5]]), atom_radius_scale: 1 }, 2 * DEFAULT_FIT_PADDING],
     [`unequal radii at opposite off-origin corners`, { sites: [site(`H`, [-100, 200, -300]), site(`Mg`, [100, 600, 300])] }, { atom_radius_scale: 1, site_radius_overrides: new Map([[0, 1], [1, 3]]) }, 2 * (Math.hypot(101, 201, 301) + 1) * DEFAULT_FIT_PADDING],

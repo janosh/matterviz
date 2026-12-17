@@ -230,6 +230,21 @@ describe(`site tensors`, () => {
     expect(scale_site_tensors(frames, 1, { sites, scales: { C: 2 } })[1]?.semi_axes).toEqual([
       2, 2, 4,
     ])
+    // Normalize shape only. Keep the signs and values for readouts and ignore both scales.
+    const normalized = scale_site_tensors(frames, 7, {
+      sites,
+      normalize_sites: true,
+      scales: { C: 3 },
+      radius_scale: 2,
+    })
+    expect(normalized.map((shape) => shape?.semi_axes)).toEqual([
+      [0.5, 0.5, 1],
+      [0.5, 0.5, 1],
+    ])
+    expect(normalized.map((shape) => shape?.values)).toEqual([
+      [2, 2, -4],
+      [1, 1, -2],
+    ])
     expect(scale_site_tensors(frames)[0]?.semi_axes).toEqual([0.25, 0.25, 0.5])
     expect(() => scale_site_tensors(frames, 1, { sites, scales: { O: 0 } })).toThrow(/scale/)
   })

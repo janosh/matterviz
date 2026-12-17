@@ -54,7 +54,8 @@ export type TensorLayer = {
   element_scales?: Partial<Record<ElementSymbol, number>> // positive multipliers after automatic or manual scaling
   hidden_elements?: ElementSymbol[] // suppress only this tensor, keeping its atom visible
   key: string // Cartesian 3×3 tensor in site.properties[key]
-  scale?: number // Å per unit across all sites. Omit to fit the largest semi-axis to 0.5 Å.
+  normalize_sites?: boolean // Fit each site's longest axis independently, ignoring scale and element_scales
+  scale?: number // Å per unit at the default atom radius. Auto fits the longest semi-axis to 0.5 Å.
   color?: string // CSS color of the translucent shell. The atom retains its own color.
   element_colors?: Partial<Record<ElementSymbol, string>> // Shell colors overriding color by element
   opacity?: number // Shell fill from 0 (hidden, including rings) to 1 (opaque). Defaults to 0.2.
@@ -62,6 +63,10 @@ export type TensorLayer = {
   axis_color?: 'rgb' | 'sign' // Default red, green, blue for x, y, z in the selected order
   anisotropy_only?: boolean // subtract the isotropic part (trace / 3) before diagonalization
 }
+
+export const tensor_visible = (layer: TensorLayer): boolean =>
+  Boolean(layer.show_axes) ||
+  (layer.opacity !== 0 && (layer.show_shell !== false || layer.show_rings !== false))
 
 // Additional properties share the site positions, with independent styling and scales.
 export type SiteTensorSettings = TensorLayer & { overlays?: TensorLayer[] }
@@ -95,8 +100,19 @@ export function edit_tensor_overlay(
 // Only these options belong to a specific property. Keep them out of the
 // shared display options when switching properties or adding an overlay.
 function property_settings(layer: Partial<TensorLayer>) {
-  const { scale, element_scales, unit, efg_unit, isotopes, quadrupole_moments } = layer
-  return { scale, element_scales, unit, efg_unit, isotopes, quadrupole_moments }
+  const { scale, normalize_sites, element_scales, hidden_elements, convention } = layer
+  const { unit, efg_unit, isotopes, quadrupole_moments } = layer
+  return {
+    scale,
+    normalize_sites,
+    element_scales,
+    hidden_elements,
+    convention,
+    unit,
+    efg_unit,
+    isotopes,
+    quadrupole_moments,
+  }
 }
 
 export type TensorSettingsHistory = Map<string, Partial<ReturnType<typeof property_settings>>>
@@ -136,7 +152,6 @@ export function select_tensor(
   return {
     ...current,
     key,
-    convention: undefined,
     label: current?.label === `coupling` ? undefined : current?.label,
     ...property_settings(saved),
   }
@@ -163,15 +178,15 @@ export function site_tensor_keys(structure: AnyStructure | undefined): string[] 
   if (!structure || numeric_sites.has(structure)) return []
   const keys = new Set<string>()
   const excluded = new Set([ADP_KEY])
-  for (const { properties } of structure.sites) {
+  for (const site of structure.sites) {
+    const { properties } = site
     if (!properties) continue
     for (const key of Object.keys(properties)) {
       if (excluded.has(key)) continue
-      if (key.trim() && math.is_finite_matrix3x3(properties[key])) keys.add(key)
-      else {
+      if (!key.trim() || !math.is_finite_matrix3x3(properties[key])) {
         excluded.add(key)
         keys.delete(key)
-      }
+      } else if (!keys.has(key) && supports_tensor(site)) keys.add(key)
     }
   }
   return [...keys].toSorted()
@@ -283,33 +298,41 @@ export function scale_site_tensors(
   scale?: number,
   elements?: {
     sites: Site[]
+    radius_scale?: number
+    normalize_sites?: boolean
     scales?: TensorLayer['element_scales']
     hidden?: ElementSymbol[]
   },
 ): (TensorEllipsoid | null)[] {
   if (scale !== undefined && (!Number.isFinite(scale) || scale <= 0))
     throw new Error(`Site tensor scale must be finite and positive`)
+  const { radius_scale = 1, normalize_sites } = elements ?? {}
   const hidden = elements?.hidden?.length ? new Set(elements.hidden) : undefined
   for (const factor of Object.values(elements?.scales ?? {}))
     if (!Number.isFinite(factor) || factor <= 0)
       throw new Error(`Element tensor scale must be finite and positive`)
   // One scale per frame preserves magnitude ratios between sites, even when filtered.
   let maximum = 0
-  if (scale === undefined)
+  if (scale === undefined && !normalize_sites)
     for (const frame of axes) if (frame) maximum = Math.max(maximum, magnitude(frame.values))
   return axes.map((frame, site_idx) => {
-    if (!frame) return null
+    if (!frame || radius_scale === 0) return null
     const element = elements?.sites[site_idx].species[0].element
     if (element && hidden?.has(element)) return null
-    const factor = element ? (elements?.scales?.[element] ?? 1) : 1
+    const factor =
+      radius_scale * (element && !normalize_sites ? (elements?.scales?.[element] ?? 1) : 1)
     const { values, vectors } = frame
     const largest = magnitude(values)
     if (largest === 0) return null
+    const reference = normalize_sites ? largest : maximum
     // Keep discs and needles invertible for picking and lighting. Three's instance
     // normal transform divides by squared column lengths in float32.
     const semi_axes = values.map((val) => {
       const length = Math.max(Math.abs(val), largest * 0.001)
-      return factor * (scale === undefined ? 0.5 * (length / maximum) : scale * length)
+      return (
+        factor *
+        (scale === undefined || normalize_sites ? 0.5 * (length / reference) : scale * length)
+      )
     }) as Vec3
     if (semi_axes.some((axis) => !(axis ** 2 >= 2 ** -126 && axis ** 2 < 2 ** 128)))
       throw new Error(

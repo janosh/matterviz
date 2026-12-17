@@ -21,6 +21,7 @@ import { cutaway_planes, StructureCutawayGroup } from '#lib/structure/cutaway.ts
 import * as extras from '@threlte/extras'
 import { AtomInstances } from '#lib/structure/atom-instances.ts'
 import * as camera_fit from '#lib/structure/camera-fit.ts'
+import { parse_magres } from '#lib/structure/parsers/magres.ts'
 import { make_site, numeric_sites } from '#lib/structure/site.ts'
 import * as tensor_module from '#lib/structure/site-tensors.ts'
 import * as site_module from '#lib/structure/site.ts'
@@ -61,6 +62,7 @@ import {
   make_grid,
   make_srtio3,
   make_volume,
+  read_maybe_gz,
 } from '../test-fixtures.ts'
 import { scene_registry } from '#lib/scene/capture.ts'
 import { scene_renders } from '#lib/scene/lighting.ts'
@@ -561,7 +563,7 @@ test.each([
   (_target, site_tensor, ray_x) => {
     const interactivity = spy_interactivity()
     const [site] = carbons_at(0)
-    // The tensor reaches x = 0.5, well past its reduced core radius of 0.15.
+    // The ray at x = 0.45 hits the tensor tip and misses the solid carbon sphere.
     // oxfmt-ignore
     site.properties = { efg: [[-4, 0, 0], [0, 1, 0], [0, 0, 3]] }
     const { scene } = mount_structure({
@@ -580,6 +582,31 @@ test.each([
     expect(shell?.material).toMatchObject({ depthTest: true, depthWrite: false })
     // instance matrices are Float32 (eps 1.2e-7): the atom scale reads back to ~2e-8 relative
     expect(shell?.scale.x).toBeCloseTo(HOVER_SHELL_SCALE * atom_scale, 6)
+  },
+)
+
+test.each([
+  [`translucent`, {}, `distance`, 1],
+  [`opaque`, { opacity: 1 }, `distance`, 0],
+  [`rings only`, { opacity: 1, show_shell: false }, `distance`, 1],
+  [`editing bonds`, {}, `edit-bonds`, 1],
+] as const)(
+  `picking an atom inside another site's shell (%s)`,
+  (_, layer, measure_mode, idx) => {
+    const interactivity = spy_interactivity()
+    const state = $state<SceneProps>({ selected_sites: [] })
+    const sites = [...tensor_atom(0, 1).sites, ...carbons_at(0.3)]
+    mount_structure(
+      {
+        structure: { sites },
+        show_bonds: `never`,
+        site_tensor: { key: `efg`, ...layer },
+        measure_mode,
+      },
+      state,
+    )
+    pointer_at(interactivity(), 0.3)
+    expect(state.selected_sites).toEqual([idx])
   },
 )
 
@@ -2472,6 +2499,14 @@ test(`rejects duplicate tensor keys before rendering overlays or tooltips`, () =
   expect(() => mount_carbon({ site_tensor })).toThrow(/Duplicate site tensor key: efg/)
 })
 
+function shell_diameters(mesh: InstancedMesh) {
+  const matrix = new Matrix4()
+  return Array.from({ length: mesh.count }, (_, idx) => {
+    mesh.getMatrixAt(idx, matrix)
+    return 2 * matrix.getMaxScaleOnAxis()
+  })
+}
+
 test(`overlays share a single atom but have independent dimensions, labels and visibility`, () => {
   const [site] = carbons_at(0)
   // oxfmt-ignore
@@ -2480,6 +2515,7 @@ test(`overlays share a single atom but have independent dimensions, labels and v
     efg: [[2, 0, 0], [0, -3, 0], [0, 0, 1]],
   }
   const state = $state<SceneProps>({
+    atom_radius: DEFAULTS.structure.atom_radius,
     series_key: `run`,
     structure: { sites: [site], properties: { tensor_units: { shielding: `ppm` } } },
     site_tensor: {
@@ -2512,6 +2548,11 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   expect(text).toContain(`Asymmetry: 0.5`)
   const label = () => dom.querySelector(`.atom-label`)?.textContent
   expect(label()).toContain(`7 ppm`)
+  // Auto and fixed scales follow the slider together, without changing the readout.
+  flush_set(state, { atom_radius: 2 * DEFAULTS.structure.atom_radius })
+  expect(shell_diameters(rings)).toEqual([2])
+  expect(shell_diameters(overlay)).toEqual([12])
+  expect(label()).toContain(`7 ppm`)
   const principal = state.site_tensor
   if (!principal?.overlays) throw new Error(`Missing overlay`)
   principal.show_rings = false
@@ -2528,6 +2569,14 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   principal.overlays = []
   flushSync()
   expect(meshes_of(scene, InstancedMesh)).toHaveLength(1)
+  const atom_size = () => meshes_of(scene, AtomInstances)[0].positions.getW(0)
+  const size = atom_size()
+  principal.hidden_elements = [`C`]
+  flushSync()
+  expect(meshes_of(scene, InstancedMesh)).toHaveLength(0)
+  expect(atom_size()).toBe(size)
+  principal.hidden_elements = []
+  flushSync()
   // Trajectory files can use the same name for a scalar in a later frame.
   const original = state.structure
   flush_set(state, { structure: { sites: [{ ...site, properties: { shielding: 3 } }] } })
@@ -2536,6 +2585,48 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   flush_set(state, { structure: original })
   expect(label()).toContain(`7 ppm`)
   expect(meshes_of(scene, InstancedMesh)[0].count).toBe(1)
+})
+
+test(`ethanol atoms and EFG shells scale together across the full radius range`, () => {
+  const structure = parse_magres(read_maybe_gz(`src/site/tensors/ethanol.magres.gz`))
+  const state = $state<SceneProps>({
+    atom_radius: DEFAULTS.structure.atom_radius,
+    same_size_atoms: false,
+  })
+  const axes = vi.spyOn(tensor_module, `site_tensor_axes`)
+  const { scene } = mount_structure(
+    {
+      structure,
+      site_tensor: { key: `electric_field_gradient`, element_scales: { H: 3, C: 9 } },
+      show_bonds: `never`,
+    },
+    state,
+  )
+  const [shells] = meshes_of(scene, InstancedMesh)
+  const initial = shell_diameters(shells)
+  expect(initial).toHaveLength(9)
+  axes.mockClear()
+  for (const atom_radius of [0.1, 0.3, 1.05, 3]) {
+    for (const same_size_atoms of [false, true]) {
+      flush_set(state, { atom_radius, same_size_atoms })
+      const [atoms] = meshes_of(scene, AtomInstances)
+      const sizes = Array.from({ length: atoms.count }, (_, idx) => atoms.positions.getW(idx))
+      // Six H, two C and one O. The multiplier is shared even in Same size mode.
+      expect(sizes).toEqual(
+        [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.7, 0.7, 0.6].map((base) =>
+          Math.fround(atom_radius * 0.2 * (same_size_atoms ? 1 : base)),
+        ),
+      )
+      expect(shells.count).toBe(sizes.length)
+      for (const [idx, diameter] of shell_diameters(shells).entries()) {
+        expect(diameter).toBeGreaterThan(sizes[idx])
+        const expected = initial[idx] * (atom_radius / DEFAULTS.structure.atom_radius)
+        // Each transform is rounded to Float32 once before measuring its longest axis.
+        expect(Math.abs(diameter / expected - 1)).toBeLessThan(2 * 2 ** -23)
+      }
+    }
+  }
+  expect(axes).not.toHaveBeenCalled()
 })
 
 test(`editing atoms ghosts images in each tensor layer independently`, () => {
@@ -2845,6 +2936,8 @@ test.each<[string, FollowStep, Vec3 | `reframe`]>([
   [`a molecule of the same size`, { from: oxygen_dimer(0), to: oxygen_dimer(5) }, [5, 0, 0]],
   [`a larger tensor at a moved site`, { from: tensor_atom(0, 1), to: tensor_atom(3, 5), site_tensor: { key: `efg`, scale: 1 } }, `reframe`],
   [`a cell far larger than the fit`, { to: follow_crystal(12), live: [2, 14, 2] }, `reframe`],
+  [`hidden shell`, { from: tensor_atom(0, 1), to: tensor_atom(3, 5), site_tensor: { key: `efg`, scale: 1, opacity: 0 } }, [3, 0, 0]],
+  [`axes only`, { from: tensor_atom(0, 1), to: tensor_atom(3, 5), site_tensor: { key: `efg`, scale: 1, opacity: 0, show_axes: true } }, `reframe`],
   // a 2x2x2 supercell overflows the fitted view, unless the user had zoomed out to fit it; an
   // NPT-sized step keeps a zoomed-in view, and a hidden (0x0) viewer only follows
   [`a doubled cell`, { to: follow_crystal(8), live: [2, 14, 2] }, `reframe`],

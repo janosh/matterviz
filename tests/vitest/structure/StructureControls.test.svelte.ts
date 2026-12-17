@@ -10,6 +10,7 @@ import {
 import type { AnyStructure } from '#lib'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import type { StructureSettings } from '#lib/structure/index.ts'
+import { make_site } from '#lib/structure/site.ts'
 import { default_vector_configs } from '#lib/structure/vectors.ts'
 import StructureControls from '#lib/structure/StructureControls.svelte'
 import type { AtomColorConfig } from '#lib/structure/atom-properties.ts'
@@ -485,7 +486,7 @@ describe(`StructureControls schema rows`, () => {
     }
 
     const sliders = [
-      [`Radius (Å)`, `atom_radius`, undefined, 0.05],
+      [`Radius scale`, `atom_radius`, undefined, 0.05],
       [`Auto-rotate speed`, `auto_rotate`, undefined, 0.01],
       [`Trail length`, `trajectory_line_trail_frames`, stream.n_frames, undefined],
       [`Frame stride`, `trajectory_line_frame_stride`, undefined, undefined],
@@ -580,6 +581,9 @@ describe(`StructureControls schema rows`, () => {
       mixed: IDENTITY_MATRIX3,
     })
     structure.sites[0].properties = { efg: IDENTITY_MATRIX3, mixed: [1, 2, 3] }
+    structure.sites.push(
+      make_site(`K`, [0, 0, 0], [0, 0, 0], `K`, { partial: IDENTITY_MATRIX3 }, 0.5),
+    )
     const state = scene_state({})
     const target = await mount_bound_controls(state, { structure })
     const picker = query<HTMLSelectElement>(target, `[data-key="site_tensor"] select`)
@@ -643,19 +647,18 @@ describe(`StructureControls schema rows`, () => {
     visibility.click()
     await tick()
     expect(multiplier.disabled).toBe(true)
+    expect(color_input(`H tensor color`).disabled).toBe(true)
     expect(state.scene_props.site_tensor).toMatchObject({
       element_scales: { H: 2.5 },
       hidden_elements: [`H`],
     })
-    visibility.click()
-    await tick()
-    expect(multiplier.disabled).toBe(false)
-    expect(multiplier.value).toBe(`2.5`)
-    expect(state.scene_props.site_tensor?.hidden_elements).toEqual([])
     await choose(`site_tensor`, `efg`)
+    expect(visibility.checked).toBe(true)
+    expect(multiplier.disabled).toBe(false)
     expect(scale.value).toBe(`0.25`)
     expect(multiplier.value).toBe(`1`)
     const efg_settings = {
+      convention: `decreasing`,
       unit: `au`,
       efg_unit: `V/Å²`,
       isotopes: { H: 2 },
@@ -665,11 +668,18 @@ describe(`StructureControls schema rows`, () => {
     await tick()
     expect(query<HTMLSelectElement>(target, `[aria-label="H isotope"]`).value).toBe(`2`)
     await choose(`site_tensor`, `shielding`)
+    expect(state.scene_props.site_tensor?.convention).toBeUndefined()
     expect(state.scene_props.site_tensor?.unit).toBeUndefined()
     expect(state.scene_props.site_tensor?.isotopes).toBeUndefined()
     expect(state.scene_props.site_tensor?.quadrupole_moments).toBeUndefined()
     expect(target.querySelector(`[aria-label="H isotope"]`)).toBeNull()
     expect(scale.value).toBe(``)
+    expect(multiplier.value).toBe(`2.5`)
+    expect(visibility.checked).toBe(false)
+    visibility.click()
+    await tick()
+    expect(state.scene_props.site_tensor?.hidden_elements).toEqual([])
+    expect(multiplier.disabled).toBe(false)
     expect(multiplier.value).toBe(`2.5`)
     await choose(`site_tensor`, `efg`)
     expect(state.scene_props.site_tensor).toMatchObject(efg_settings)
@@ -700,6 +710,14 @@ describe(`StructureControls schema rows`, () => {
       expect(label.selectedOptions[0].disabled).toBe(true)
       set_select(hydrogen, `2`)
       expect(label.selectedOptions[0].disabled).toBe(false)
+      const visibility = query<HTMLInputElement>(target, `[aria-label="Show H tensors"]`)
+      for (const hidden of [true, false]) {
+        visibility.click()
+        await tick()
+        expect(hydrogen.disabled).toBe(hidden)
+        expect(hydrogen.value).toBe(`2`)
+        expect(label.selectedOptions[0].disabled).toBe(hidden)
+      }
       set_select(input, ``)
       expect(target.querySelector(isotope)).toBeNull()
       expect(label.value).toBe(`coupling`)

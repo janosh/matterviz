@@ -67,7 +67,9 @@
       isotopes,
       quadrupole_moments: tensor.quadrupole_moments,
     })
-    return nuclei.some((element) => selected[element])
+    return nuclei.some(
+      (element) => selected[element] && !tensor.hidden_elements?.includes(element),
+    )
   }
 
   function select_isotope(element: ElementSymbol, mass: string) {
@@ -80,8 +82,9 @@
   }
   const overlays = $derived(tensor.overlays ?? [])
   const toggles = [
-    [`show_shell`, `Shell`],
-    [`show_rings`, `Rings`],
+    [`show_shell`, `Shell`, true],
+    [`show_rings`, `Rings`, true],
+    [`normalize_sites`, `Normalize per site`, false],
   ] as const
   const available = $derived(
     keys.filter((key) => key !== tensor.key && !overlays.some((layer) => layer.key === key)),
@@ -163,6 +166,7 @@
           }}
           <select
             aria-label="{element} isotope"
+            disabled={tensor.hidden_elements?.includes(element)}
             value={mass?.toString() ?? ``}
             onchange={({ currentTarget }) => select_isotope(element, currentTarget.value)}
           >
@@ -197,11 +201,15 @@
       {/each}
     </select>
   </label>
-  {#each toggles as [key, name] (key)}
-    <label>
+  {#each toggles as [key, name, initial] (key)}
+    <label
+      title={key === `normalize_sites`
+        ? `Equal longest axes for comparing shapes. Ignores scale and element multipliers.`
+        : undefined}
+    >
       <input
         type="checkbox"
-        checked={tensor[key] ?? true}
+        checked={tensor[key] ?? initial}
         onchange={({ currentTarget }) => update({ [key]: currentTarget.checked })}
       />
       {name}

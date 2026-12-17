@@ -293,7 +293,16 @@
 
 {#each ellipsoid_groups as { regular, ghost }, idx (idx)}
   {#if regular.length}
-    <T is={meshes[idx].regular} {...atom_events(regular)} dispose={false} />
+    {@const layer = tensor_settings[idx]}
+    {@const translucent =
+      layer && (layer.opacity !== 1 || layer.show_shell === false || atom_opacity < 1)}
+    <!-- A visible atom inside another site's translucent shell must still be clickable. -->
+    <T
+      is={meshes[idx].regular}
+      userData={{ pick_rank: translucent ? -1 : 0 }}
+      {...atom_events(regular)}
+      dispose={false}
+    />
   {/if}
   {#if ghost.length}
     <T is={meshes[idx].ghost} dispose={false} />

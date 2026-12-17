@@ -7,6 +7,7 @@ import {
   scale_site_tensors,
   tensor_axis_color,
   tensor_parameters,
+  tensor_visible,
   type TensorEllipsoid,
   type TensorLayer,
   type TensorQuantity,
@@ -17,6 +18,7 @@ import {
 export function create_tensor_layer(
   source: () => AnyStructure | undefined,
   settings: () => TensorLayer,
+  radius_scale: () => number,
 ) {
   const structure = $derived(source())
   const {
@@ -24,6 +26,7 @@ export function create_tensor_layer(
     convention: order,
     anisotropy_only = false,
     scale,
+    normalize_sites,
     element_scales: scales,
     hidden_elements: hidden,
     color,
@@ -42,12 +45,19 @@ export function create_tensor_layer(
   const ellipsoids = $derived(
     structure &&
       axes &&
-      scale_site_tensors(axes, scale, { sites: structure.sites, scales, hidden }),
+      scale_site_tensors(axes, scale, {
+        sites: structure.sites,
+        normalize_sites,
+        scales,
+        hidden,
+        radius_scale: radius_scale(),
+      }),
   )
   const units = $derived(tensor_units({ key, unit: input_unit, efg_unit }, structure))
   const nuclei = $derived(resolve_isotopes({ isotopes, quadrupole_moments }).selected)
   const axis_color = (idx: number, value: number) => tensor_axis_color(idx, value, mode)
   const render = $derived({ ellipsoids, color, element_colors })
+  const visible = $derived(tensor_visible(settings()))
   return {
     get render() {
       return render
@@ -55,8 +65,9 @@ export function create_tensor_layer(
     get label() {
       return label
     },
+    // Keep hidden meshes ready, but only visible shells, rings or axes contribute to fit.
     get ellipsoids() {
-      return ellipsoids
+      return visible ? ellipsoids : []
     },
     readout(site_idx: number) {
       const frame = axes?.[site_idx]

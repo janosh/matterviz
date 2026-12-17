@@ -68,6 +68,7 @@
     site_tensor_keys,
     tensor_elements,
     tensor_title,
+    tensor_visible,
   } from './site-tensors.ts'
   import { polyhedra_options_from } from './polyhedra.ts'
   import type { BondingOptions, BondingStrategy } from './bonding.ts'
@@ -1505,26 +1506,22 @@
     if (!show_atoms || !site_tensor) return []
     const layers = [site_tensor, ...(site_tensor.overlays ?? [])]
     return layers.flatMap((layer) => {
-      const { key, element_scales, opacity, show_shell, show_rings, show_axes } = layer
-      if (
-        !element_scales ||
-        (!show_axes && (opacity === 0 || (show_shell === false && show_rings === false)))
+      const { key, element_scales, normalize_sites } = layer
+      if (!tensor_visible(layer) || (!element_scales && !normalize_sites)) return []
+      const label = layers.length > 1 ? tensor_title(key) : `Tensor scale`
+      const elements = tensor_elements(session.render_structure, key).filter(
+        (element) =>
+          !hidden_elements.has(element) && !layer.hidden_elements?.includes(element),
       )
-        return []
-      const factors = tensor_elements(session.render_structure, key).flatMap((element) => {
-        const factor = element_scales[element]
-        if (
-          factor === undefined ||
-          factor === 1 ||
-          hidden_elements.has(element) ||
-          layer.hidden_elements?.includes(element)
-        )
-          return []
-        return [`${element} ×${format_num(factor, `.4~g`)}`]
+      if (!elements.length) return []
+      if (normalize_sites) return [{ key, label, factors: [`Normalized per site`] }]
+      const factors = elements.flatMap((element) => {
+        const factor = element_scales?.[element]
+        return factor === undefined || factor === 1
+          ? []
+          : [`${element} ×${format_num(factor, `.4~g`)}`]
       })
-      return factors.length
-        ? [{ key, label: layers.length > 1 ? tensor_title(key) : `Tensor scale`, factors }]
-        : []
+      return factors.length ? [{ key, label, factors }] : []
     })
   })
 
