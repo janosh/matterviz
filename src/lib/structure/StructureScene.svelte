@@ -1,7 +1,7 @@
 <script lang="ts">
   import { numeric_sites, get_site, site_count } from './site.ts'
   import { create_tensor_layer, outer_ellipsoids } from './tensor-layers.svelte.ts'
-  import type { SiteTensorSettings } from './site-tensors.ts'
+  import { site_tensor_keys, type SiteTensorSettings } from './site-tensors.ts'
   import { format_num } from 'svelte-widgets/format'
   import type { ColorScale } from '#lib/plot/core/types.ts'
   import { resolve_color_token } from 'svelte-widgets/theme-core'
@@ -924,20 +924,33 @@
       ? new Map(site_radius_overrides)
       : undefined,
   })
-  const layer_count = $derived.by(() => {
-    if (!site_tensor) return 0
-    const keys = new Set([site_tensor.key])
-    for (const { key } of site_tensor.overlays ?? []) {
+  // A trajectory can change a column's shape. Suspend unavailable layers for
+  // this frame without changing the selection when playback returns to it.
+  const frame_tensor_keys = $derived(
+    series_key !== undefined && series_key !== (base_structure ?? structure)
+      ? site_tensor_keys(structure)
+      : undefined,
+  )
+  const tensor_settings = $derived.by(() => {
+    if (!site_tensor) return []
+    const layers = [site_tensor, ...(site_tensor.overlays ?? [])]
+    const keys = new Set<string>()
+    for (const { key } of layers) {
+      if (typeof key !== `string` || !key.trim())
+        throw new Error(`Expected a non-empty site tensor key`)
       if (keys.has(key)) throw new Error(`Duplicate site tensor key: ${key}`)
       keys.add(key)
     }
-    return keys.size
+    const available = frame_tensor_keys
+    return available ? layers.filter(({ key }) => available.includes(key)) : layers
   })
+  // Reuse each layer's cached diagonalization when only the appearance changes.
+  const layer_count = $derived(tensor_settings.length)
   const tensor_layers = $derived(
     Array.from({ length: layer_count }, (_, idx) =>
       create_tensor_layer(
         () => (show_atoms ? structure : undefined),
-        () => (idx === 0 ? site_tensor : site_tensor?.overlays?.[idx - 1]),
+        () => tensor_settings[idx],
       ),
     ),
   )
@@ -1745,7 +1758,7 @@
         {property_colors}
         {atom_groups}
         {atom_opacity}
-        {site_tensor}
+        {tensor_settings}
         {atom_color_field}
         sphere_segments={sphere_segments ?? default_sphere_segments(site_count(structure))}
         ghost_images={measure_mode === `edit-atoms`}

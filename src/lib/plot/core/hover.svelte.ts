@@ -16,15 +16,15 @@ export function clear_stale_hover(is_stale: () => unknown, clear: () => void): v
 // Hover and pinned-tooltip state of a chart whose marks are DOM nodes (bars, bins, boxes). A
 // mark is named by indices only, so the tooltip follows new data and closes once its mark is
 // gone or hidden (`info` returns null). Creates $effects, so call it during component init.
-export function create_mark_hover<Mark extends Named, Info, Named = Mark>(opts: {
-  key: (mark: Named) => unknown // names the mark (see TooltipPin)
+export function create_mark_hover<Mark, Info>(opts: {
+  key: (mark: Mark) => unknown // names the mark (see TooltipPin)
   enabled: (mark: Mark) => boolean // whether a click pins its tooltip
   info: (mark: Mark) => Info | null // what the tooltip shows
   set_hovered: (hovered: boolean) => void
   on_clear: (left: Mark | null) => void // the hover ended; null when no mark was hovered
 }) {
   let mark = $state.raw<Mark | null>(null)
-  const pin = new TooltipPin<Mark, Named>(opts)
+  const pin = new TooltipPin<Mark>(opts)
   const shown = $derived(pin.shown(mark))
   const info = $derived(shown && opts.info(shown))
   const clear = (): void => {
@@ -52,11 +52,11 @@ export function create_mark_hover<Mark extends Named, Info, Named = Mark>(opts: 
     // Pointer moves within one mark keep its object, so its lit styles and tooltip don't re-run
     set: (next: Mark): void => {
       opts.set_hovered(true)
-      if (JSON.stringify(next) !== JSON.stringify(mark)) mark = next
+      if (!pin.same(next, mark)) mark = next
     },
     clear,
     clear_on_focus_exit: (event: FocusEvent & { currentTarget: SVGElement }) =>
       focus_left(event, event.currentTarget.ownerSVGElement) && clear(),
-    lit: (named: Named): boolean => pin.lit(named, mark),
+    lit: (item: Mark): boolean => pin.lit(item, mark),
   }
 }

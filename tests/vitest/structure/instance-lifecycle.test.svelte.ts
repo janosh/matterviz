@@ -2464,6 +2464,8 @@ test(`overlays share a single atom but have independent dimensions, labels and v
     efg: [[2, 0, 0], [0, -3, 0], [0, 0, 1]],
   }
   const state = $state<SceneProps>({
+    series_key: `run`,
+    structure: { sites: [site], properties: { tensor_units: { shielding: `ppm` } } },
     site_tensor: {
       key: `shielding`,
       label: `span`,
@@ -2472,14 +2474,9 @@ test(`overlays share a single atom but have independent dimensions, labels and v
     },
     hovered_idx: 0,
     active_sites: [0],
+    active_highlight_color: `#2563eb`,
   })
-  const { scene } = mount_structure(
-    {
-      structure: { sites: [site], properties: { tensor_units: { shielding: `ppm` } } },
-      show_bonds: `never`,
-    },
-    state,
-  )
+  const { scene, dom } = mount_structure({ show_bonds: `never` }, state)
   const [rings, overlay] = meshes_of(scene, InstancedMesh)
   expect(sphere_count(scene)).toBe(1)
   expect([rings.count, overlay.count]).toEqual([1, 1])
@@ -2489,7 +2486,8 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   expect(text).toContain(`shielding eigenvalues: (8, 6, 1)`)
   expect(text).toContain(`efg eigenvalues: (1, 2, −3)`)
   expect(text).toContain(`Asymmetry: 0.5`)
-  expect(doc_query(`.atom-label`).textContent).toContain(`7 ppm`)
+  const label = () => dom.querySelector(`.atom-label`)?.textContent
+  expect(label()).toContain(`7 ppm`)
   const principal = state.site_tensor
   if (!principal?.overlays) throw new Error(`Missing overlay`)
   principal.show_rings = false
@@ -2506,6 +2504,14 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   principal.overlays = []
   flushSync()
   expect(meshes_of(scene, InstancedMesh)).toHaveLength(1)
+  // Trajectory files can use the same name for a scalar in a later frame.
+  const original = state.structure
+  flush_set(state, { structure: { sites: [{ ...site, properties: { shielding: 3 } }] } })
+  expect(label()).toBeUndefined()
+  expect(meshes_of(scene, InstancedMesh).some((mesh) => mesh.count > 0)).toBe(false)
+  flush_set(state, { structure: original })
+  expect(label()).toContain(`7 ppm`)
+  expect(meshes_of(scene, InstancedMesh)[0].count).toBe(1)
 })
 
 test(`tensor selection updates the mesh, signed tooltip and thermal state together`, () => {

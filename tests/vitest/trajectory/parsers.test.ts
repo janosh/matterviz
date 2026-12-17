@@ -2019,6 +2019,27 @@ describe(`XYZ`, () => {
   })
 
   const occu_column = `:occu:R:1`
+  it(`only merges split extXYZ occupancies with identical, valid tensors`, () => {
+    const first = `1 0 0 0 2 0 0 0 3`
+    const split = (second: string) =>
+      parse_xyz(
+        xyz_frame(
+          [`Fe 0 0 0 0.5 ${first}`, `Fe 0 0 0 0.5 ${second}`],
+          `${pbc_comment}${occu_column}:ms:R:9 ms_units=ppm`,
+        ),
+      )
+    const { sites } = split(first)
+    expect(sites).toHaveLength(1)
+    expect(sites[0].species).toEqual([{ element: `Fe`, occu: 1 }])
+    expect(sites[0].properties.shielding).toEqual([
+      [1, 0, 0],
+      [0, 2, 0],
+      [0, 0, 3],
+    ])
+    expect(() => split(`9 0 0 0 8 0 0 0 7`)).toThrow(/conflicting shielding/)
+    expect(() => split(`1 0 0 0 2 0 0 0 NaN`)).toThrow(/no numeric shielding/)
+  })
+
   const charge_column = `:oxidation_state:R:1`
   // oxfmt-ignore
   it.each([

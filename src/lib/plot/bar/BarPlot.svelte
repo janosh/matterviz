@@ -661,18 +661,29 @@
   // Hover state is indices only: the tooltip follows new data and closes once its mark is gone.
   // `line` marks a line-series point (hover callback: on_point_hover). A click pins the
   // tooltip unless on_bar_click/on_point_click takes it.
-  type MarkKey = { series_idx: number; bar_idx: number; color: string; line?: boolean }
+  type MarkKey = { series_idx: number; bar_idx: number; line?: boolean }
   const mark_info = (key: MarkKey) => {
-    const { series_idx, bar_idx, color, line: is_line } = key
+    const { series_idx, bar_idx, line: is_line = false } = key
     const srs = internal_series[series_idx]
+    if (!srs || srs.visible === false || is_line !== (srs.render_mode === `line`)) return null
     // A NaN value draws no mark and anchored the tooltip at NaN (an invalid geometry throw);
     // a 0 bar draws nothing either
-    const [coord_x, coord_y] = [srs?.x[bar_idx], srs?.y[bar_idx]]
-    const drawn =
-      Number.isFinite(coord_x) && Number.isFinite(coord_y) && (is_line || coord_y !== 0)
-    return srs?.visible !== false && drawn ? mark_data(series_idx, bar_idx, color) : null
+    const [coord_x, coord_y] = [srs.x[bar_idx], srs.y[bar_idx]]
+    if (!Number.isFinite(coord_x) || !Number.isFinite(coord_y) || (!is_line && coord_y === 0))
+      return null
+    // Colors follow the live series, including a hovered or pinned line point's own fill.
+    const color = is_line
+      ? line_point_fill(
+          {
+            color_value: srs.color_values?.[bar_idx],
+            point_style: process_prop(srs.point_style, bar_idx),
+          },
+          series_color(srs),
+        )
+      : series_color(srs)
+    return mark_data(series_idx, bar_idx, color)
   }
-  const hover = create_mark_hover<MarkKey, BarHandlerProps<Metadata>, Omit<MarkKey, `color`>>({
+  const hover = create_mark_hover<MarkKey, BarHandlerProps<Metadata>>({
     key: (mark) => `${mark.series_idx}:${mark.bar_idx}:${mark.line}`,
     enabled: (mark) => tooltip !== false && !(mark.line ? on_point_click : on_bar_click),
     info: (mark) => {
@@ -764,18 +775,7 @@
         if (idx_gap < gap) [bar_idx, gap] = [idx, idx_gap]
       }
       if (bar_idx < 0) return []
-      // a line point in its own fill, as when hovered itself
-      const is_line = srs.render_mode === `line`
-      const color = is_line
-        ? line_point_fill(
-            {
-              color_value: srs.color_values?.[bar_idx],
-              point_style: process_prop(srs.point_style, bar_idx),
-            },
-            series_color(srs),
-          )
-        : series_color(srs)
-      return mark_info({ series_idx, bar_idx, color, line: is_line }) ?? []
+      return mark_info({ series_idx, bar_idx, line: srs.render_mode === `line` }) ?? []
     })
     return { ...mark, shared: { axis: cat_axis, points } }
   }
@@ -804,7 +804,7 @@
   const handle_bar_hover =
     (series_idx: number, bar_idx: number, color: string) =>
     (event: MouseEvent | FocusEvent) => {
-      hover.set({ series_idx, bar_idx, color })
+      hover.set({ series_idx, bar_idx })
       on_bar_hover?.({ ...get_bar_data(series_idx, bar_idx, color), event })
     }
 
@@ -919,7 +919,7 @@
               ) => {
                 if (!point) return hover.clear()
                 const fill = line_point_fill(point, color)
-                hover.set({ series_idx, bar_idx: point.idx, color: fill, line: true })
+                hover.set({ series_idx, bar_idx: point.idx, line: true })
                 const point_data = get_bar_data(series_idx, point.idx, fill)
                 on_point_hover?.({ ...point_data, event: evt, point })
               }}

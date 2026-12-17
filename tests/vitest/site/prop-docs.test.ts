@@ -155,6 +155,10 @@ test.each([
     `ReadonlyMap<ElementSymbol, Partial<Site>[]> & { Site?: 'Site' | "Set" }`,
     [`ReadonlyMap`, `ElementSymbol`, `Partial`, `Site`],
   ],
+  [
+    `{ readonly Site?: ElementSymbol, Set(): Promise<Date> }`,
+    [`ElementSymbol`, `Promise`, `Date`],
+  ],
   [`ReturnType<typeof make_site> | UnknownType | Other.Site`, [`ReturnType`, `make_site`]],
   [`Pick<Site, 'Site' | 'ElementSymbol'> /* Set */`, [`Pick`, `Site`]],
 ] as const)(`links only references in %s without changing its text`, (signature, names) => {

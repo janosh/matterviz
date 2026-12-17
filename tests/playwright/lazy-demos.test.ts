@@ -160,44 +160,34 @@ test(`tensor calculations, overlays and dropped NMR files share the visible stru
   await calculations.getByRole(`button`, { name: /Stishovite/ }).click()
   await expect(tensor).toHaveValue(`electric_field_gradient`)
   await expect(controls.getByLabel(`Si tensor scale multiplier`)).toHaveValue(`5`)
-  await drop_file(
-    page,
-    viewer,
-    `CARTESIAN COORDINATES (ANGSTROEM)
-----------------
-N 0 0 0
-
-Nucleus 0N :
-Total shielding tensor (ppm):
-1 0 0
-0 3 0
-0 0 4`,
-    `molecule.out`,
-  )
-  await expect(tensor).toHaveValue(`shielding`)
-  await expect(controls.getByLabel(`N tensor scale multiplier`)).toHaveValue(`1`)
-  await expect(calculations.locator(`[aria-current]`)).toHaveCount(0)
-  await drop_file(
-    page,
-    viewer,
-    ` vasp.6.4.2
-VRHFIN =O: s2p4
-ions per type = 1
-direct lattice vectors         reciprocal lattice vectors
-2 0 0   0.5 0 0
-0 2 0   0 0.5 0
-0 0 2   0 0 0.5
-position of ions in cartesian coordinates
-0 0 0
-Electric field gradients (V/A^2)
-ion V_xx V_yy V_zz V_xy V_xz V_yz
-1 -3 1 2 4 5 6`,
-    `OUTCAR`,
-  )
+  const vasp = calculations.getByRole(`button`, { name: /Calcium aluminosilicate/ })
+  const orca = calculations.getByRole(`button`, { name: /Amidogen/ })
+  await controls.getByRole(`button`, { name: /Rutile/ }).click()
+  await expect(controls.getByLabel(`Ti tensor color`)).toBeVisible()
+  await vasp.dragTo(viewer)
+  await expect(vasp).toHaveAttribute(`aria-current`, `true`)
+  await expect(controls.getByLabel(`Ca tensor scale multiplier`)).toHaveValue(`12`)
   await expect(tensor).toHaveValue(`electric_field_gradient`)
-  await expect(controls.getByLabel(`O tensor color`)).toBeVisible()
-  await calculations.getByRole(`button`, { name: /Stishovite/ }).click()
-  await expect(controls.getByLabel(`Si tensor color`)).toBeVisible()
+  await orca.click()
+  await expect(controls.getByLabel(`N tensor color`)).toBeVisible()
+  await expect(tensor.locator(`option`)).toHaveCount(3)
+  await tensor.selectOption(`hyperfine`)
+  await controls.getByLabel(`Tensor label`).selectOption(`isotropic`)
+  await expect(viewer.locator(`.atom-label`).first()).toContainText(`MHz`)
+
+  for (const [file, element] of [
+    [`aluminosilicate.OUTCAR`, `Ca`],
+    [`NH2.out`, `N`],
+  ]) {
+    const response = await page.request.get(`/tensors/${file}`)
+    expect(response.ok()).toBe(true)
+    await drop_file(page, viewer, await response.text(), file)
+    await expect(controls.getByLabel(`${element} tensor scale multiplier`)).toHaveValue(`1`)
+    await expect(calculations.locator(`[aria-current]`)).toHaveCount(0)
+  }
+  await orca.click()
+  await expect(orca).toHaveAttribute(`aria-current`, `true`)
+  await expect(controls.getByLabel(`N tensor color`)).toBeVisible()
 })
 
 test(`trajectory downloads follow the viewport`, async ({ page }) => {

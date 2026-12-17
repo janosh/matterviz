@@ -322,14 +322,15 @@ export const parse_file_content = async (
   // A static NMR output belongs in Structure even when its filename (e.g. OUTCAR)
   // usually identifies a trajectory. Trajectory explicitly requests the full run.
   if (is_vasp_nmr_output(content, basename)) {
-    const positions = content.matchAll(/POSITION[ \t]+TOTAL-FORCE/g)
-    positions.next()
+    // A global regex resumes after the first table. Stop after the second.
+    const positions = /POSITION[ \t]+TOTAL-FORCE/g
     if (
-      load_options.prefer_structure ||
-      (!load_options.single_frame_trajectories && positions.next().done)
+      !load_options.prefer_structure &&
+      (load_options.single_frame_trajectories ||
+        (positions.test(content) && positions.test(content)))
     )
-      return structure_result(() => parse_vasp_outcar_structure(content), filename)
-    return trajectory_result(content, filename, load_options, on_progress)
+      return trajectory_result(content, filename, load_options, on_progress)
+    return structure_result(() => parse_vasp_outcar_structure(content), filename)
   }
   if (!names_other_format && is_orca_output(content))
     return structure_result(() => parse_orca(content), filename)

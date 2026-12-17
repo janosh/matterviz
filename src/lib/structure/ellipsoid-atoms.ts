@@ -93,6 +93,13 @@ export class EllipsoidAtoms extends Group {
     segments: number,
     color_field?: AtomColorField,
   ): void {
+    // Most structures have neither tensors nor ghost ellipsoids. Avoid tessellating
+    // empty groups, but keep an existing buffer ready for the next populated frame.
+    if (!atoms.length) {
+      if (this.mesh) this.mesh.count = 0
+      if (this.axes) this.axes.visible = false
+      return
+    }
     const capacity = this.mesh?.instanceMatrix.count ?? 0
     if (!this.mesh || atoms.length > capacity || segments !== this.segments) {
       this.retire()
@@ -112,7 +119,7 @@ export class EllipsoidAtoms extends Group {
     const { mesh } = this
     // A selected tensor replaces the thermal layer for the whole structure.
     mesh.material =
-      atoms[0]?.shell_color === undefined
+      atoms[0].shell_color === undefined
         ? this.material
         : (this.shell ??= tensor_shell_material(this.material)).material
     for (const [slot, { position, ellipsoid, shell_color, color: css }] of atoms.entries()) {
@@ -140,7 +147,7 @@ export class EllipsoidAtoms extends Group {
   // One overlay per group. A principal axis is unoriented, so draw both halves,
   // tip to tip through the ellipsoid. Each column already includes its length.
   private update_axes(atoms: readonly EllipsoidAtom[]): void {
-    if (!atoms[0]?.axis_values) {
+    if (!atoms[0].axis_values) {
       if (this.axes) this.axes.visible = false
       return
     }

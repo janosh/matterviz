@@ -198,6 +198,19 @@ describe(`transform_cell`, () => {
     },
   )
 
+  test(`a 45° cell rotation preserves isotropic shielding exactly`, () => {
+    const structure = make_crystal(4, [
+      { element: `Na`, abc: [0, 0, 0], properties: { shielding: cubic_matrix(1) } },
+    ])
+    const root = Math.SQRT1_2
+    const { sites } = transform_cell(structure, `primitive`, {
+      ...sym_data,
+      std_rotation_matrix: [root, root, 0, -root, root, 0, 0, 0, 1],
+    })
+    expect(sites[0].properties.shielding).toEqual(cubic_matrix(1))
+    expect(site_tensor_axes(sites, `shielding`, true)[0]?.values).toEqual([0, 0, 0])
+  })
+
   // moyo sees split partial sites as one merged site, so the charge ratio must count the
   // analyzed input cell: dividing by the raw site count halved this structure's charge
   test(`charge of split partial sites scales by the merged input cell`, () => {

@@ -112,9 +112,27 @@ Choose an illustrative structure or open a calculation below. Drop your own **MA
   }
   const files = Object.keys(examples).map((name) => ({ name, url: ``, type: `example` }))
   const calculations = [
-    { name: `ethanol.magres`, label: `Ethanol`, type: `magres` },
-    { name: `stishovite.extxyz`, label: `Stishovite (SiO2)`, type: `extxyz` },
+    {
+      name: `ethanol.magres`,
+      label: `Ethanol`,
+      type: `magres`,
+      zoom: 82,
+      scales: { H: 6, C: 1.5 },
+    },
+    {
+      name: `stishovite.extxyz`,
+      label: `Stishovite (SiO2)`,
+      type: `extxyz`,
+      scales: { Si: 5 },
+    },
     { name: `muon.magres.json`, label: `Muon hyperfine`, type: `json` },
+    {
+      name: `aluminosilicate.OUTCAR`,
+      label: `Calcium aluminosilicate`,
+      type: `outcar`,
+      scales: { Ca: 12, Al: 6, Si: 9, H: 2 },
+    },
+    { name: `NH2.out`, label: `Amidogen (NH2)`, type: `orca` },
   ].map((file) => ({ ...file, url: `/tensors/${file.name}` }))
   const initial = files[0].name
   let selected = $state(initial)
@@ -144,26 +162,26 @@ Choose an illustrative structure or open a calculation below. Drop your own **MA
     return { min: start / 4, max: start * 2, step: start / 100, start }
   })
   let manual_scale = $derived(illustrative ? 0.2 : limits.start)
-  function load_calculation({
-    structure: loaded,
-    filename,
-    source_url,
-  }: StructureHandlerData) {
+  function load_calculation({ structure: loaded, source_url }: StructureHandlerData) {
     if (!loaded) return
-    selected = source_url ? (filename ?? ``) : ``
+    // FilePicker clicks carry a relative URL, drags an absolute URL. Local files have no URL.
+    const absolute = (url: string) => new URL(url, document.baseURI).href
+    const source_href = source_url && absolute(source_url)
+    const example = calculations.find(({ url }) => absolute(url) === source_href)
+    selected = example?.name ?? ``
+    scene_props.camera_direction = undefined
     const available = site_tensor_keys(loaded)
     const property = available.includes(`shielding`) ? `shielding` : available[0]
-    // The ethanol cell contains vacuum. Zoom in and enlarge the much smaller hydrogen
-    // shields. Make the same scale adjustment for silicon in the stishovite EFG.
-    const ethanol = source_url === `/tensors/ethanol.magres`
-    const silica = source_url === `/tensors/stishovite.extxyz`
+    // Keep the VASP forces available in the controls, out of the way of the EFG.
+    scene_props.vector_configs =
+      example?.type === `outcar` ? { force: { visible: false } } : {}
     // Let the same URL be opened again after a drop replaced its contents.
     source = undefined
-    scene_props.initial_zoom = ethanol ? 82 : 46
+    scene_props.initial_zoom = example?.zoom ?? 46
     scene_props.site_tensor = property
       ? {
           key: property,
-          element_scales: ethanol ? { H: 6, C: 1.5 } : silica ? { Si: 5 } : undefined,
+          element_scales: example?.scales,
           element_colors: { C: `#8656cf`, H: `#4571cb`, Si: `#dd7319` },
         }
       : undefined
@@ -326,7 +344,15 @@ Choose an illustrative structure or open a calculation below. Drop your own **MA
 </style>
 ```
 
-The first three examples use illustrative values in arbitrary units. The ethanol example magnifies H and C shielding by 6× and 1.5×, and stishovite magnifies Si gradients by 5×. Set the element multipliers to 1 to compare magnitudes directly. The [ethanol](/tensors/ethanol.magres) and [muon](/tensors/muon.magres.json) calculations come from [CrystVis](https://github.com/CCP-NC/crystvis-js/tree/35cfcaa30ee9a04036d666ec4fbf182eb4d8138e/test/data) ([MIT license](/tensors/crystvis-license.txt)). [Stishovite](/tensors/stishovite.extxyz) uses Cartesian positions and EFG tensors converted from [JARVIS-EFG, JVASP-58348](https://doi.org/10.6084/m9.figshare.12307700.v2) by K. Choudhary, J. N. Ansari, I. I. Mazin and K. L. Sauer ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+The first three examples use illustrative values in arbitrary units. Ethanol, stishovite and the calcium aluminosilicate magnify smaller tensors by the factors shown beside each element. Set the element multipliers to 1 to compare magnitudes directly.
+
+## Calculation files
+
+The [ethanol](/tensors/ethanol.magres) and [muon](/tensors/muon.magres.json) calculations come from [CrystVis](https://github.com/CCP-NC/crystvis-js/tree/35cfcaa30ee9a04036d666ec4fbf182eb4d8138e/test/data) ([MIT license](/tensors/crystvis-license.txt)).
+
+The [VASP OUTCAR](/tensors/aluminosilicate.OUTCAR) contains electric field gradients for 42 sites in a calcium aluminosilicate (CaAl4Si2H2O12). The [ORCA output](/tensors/NH2.out) contains both hyperfine and electric field gradient tensors for the NH2 radical. These excerpts retain the geometry and tensor tables from [pymatgen](https://github.com/materialsproject/pymatgen/blob/349ab92fdd819c52a5f55a5226ab8dd958fe07af/test-files/io/vasp/fixtures/nmr/efg/AlPO4/OUTCAR) and [RadicalPy](https://github.com/Spin-Chemistry-Labs/radicalpy/blob/3f547bd5afa628a34ff68218fbbc351418b3e247/examples/data/NH2_A.out) ([MIT licenses](/tensors/nmr-sources.txt)).
+
+[Stishovite](/tensors/stishovite.extxyz) uses Cartesian positions and EFG tensors converted from [JARVIS-EFG, JVASP-58348](https://doi.org/10.6084/m9.figshare.12307700.v2) by K. Choudhary, J. N. Ansari, I. I. Mazin and K. L. Sauer ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 
 ## Input and scale
 
@@ -349,5 +375,7 @@ Add a 3×3 matrix to `site.properties`, then select it under **Appearance → Si
 Hover for the full readout or set `label` to `isotropic`, `anisotropy`, `reduced_anisotropy`, `asymmetry`, `span` or `skew`. For Haeberlen-ordered deviations from the mean, reduced anisotropy is z, full anisotropy is z − (x + y)/2 and asymmetry is (y − x)/z. Span is the largest eigenvalue minus the smallest. Following [CrystVis](https://ccp-nc.github.io/crystvis-js/nmr.html#read-tensor-parameters), skew is 3 × (median − mean)/span. Undefined ratios display as a dash.
 
 MAGRES `ms` and `efg` and Extended XYZ `ms:R:9` and `efg:R:9` map to `shielding` and `electric_field_gradient`. Extended XYZ uses row-major components and accepts `ms_units` and `efg_units` in the comment. For a multi-frame XYZ or NMR OUTCAR, Structure displays the last complete geometry. Open the file in Trajectory to browse the run. ORCA reads Cartesian shielding, EFG and hyperfine blocks for the final geometry. VASP's symmetrized valence shift (`chemical_shift_valence`) excludes core and G=0 contributions. Keep it separate from absolute shielding.
+
+To preserve the full site matrices and units when exporting, choose **JSON**. XYZ export includes scalar and vector properties only.
 
 Missing properties, zero tensors after processing and partially occupied sites keep their usual atom geometry. While `site_tensor` is set, it takes precedence over thermal ellipsoids. Select **Off** to restore the thermal settings.

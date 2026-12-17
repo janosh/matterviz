@@ -34,6 +34,8 @@ test(`CASTEP ethanol keeps nonsymmetric shielding and EFG contributions with the
 
 test(`Magres JSON keeps the muon distinct from ordinary hydrogen with the same index`, () => {
   expect(is_magres_json({ atoms: [{ symbol: `H` }] })).toBe(false)
+  expect(is_magres_json({ atoms: { atom: [`H`] } })).toBe(false)
+  expect(is_magres_json({ atoms: muon.atoms })).toBe(true)
   const { sites, properties } = parse_structure_file(JSON.stringify(muon), `muon.magres.json`)
   expect(sites).toHaveLength(69)
   expect(properties?.tensor_units).toEqual({ hyperfine: `MHz` })

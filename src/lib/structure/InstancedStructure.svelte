@@ -16,7 +16,7 @@
   import type { AtomGroups, RenderAtom } from './atom-groups.ts'
   import type { AtomPropertyColors } from './atom-properties.ts'
   import Bond from './Bond.svelte'
-  import type { SiteTensorSettings } from './site-tensors.ts'
+  import type { TensorLayer } from './site-tensors.ts'
   import { EllipsoidAtoms } from './ellipsoid-atoms.ts'
   import type { BondColorMode, BondData } from './bond-rendering.ts'
   import { get_majority_element } from './bonding.ts'
@@ -38,7 +38,7 @@
     property_colors,
     atom_groups,
     atom_opacity,
-    site_tensor,
+    tensor_settings,
     atom_color_field,
     sphere_segments,
     ghost_images,
@@ -63,7 +63,7 @@
     property_colors: AtomPropertyColors | null // per-site colors overriding the palette
     atom_groups: AtomGroups
     atom_opacity: number
-    site_tensor?: SiteTensorSettings
+    tensor_settings: TensorLayer[]
     atom_color_field?: AtomColorField
     sphere_segments: number
     ghost_images: boolean // edit-atoms mode: image atoms ghost and take no pointer events
@@ -114,7 +114,7 @@
 
   // Two draw groups per layer, one for regular sites and one for ghost images.
   // Keep the meshes alive across opacity edits, property switches and thermal mode.
-  const mesh_count = $derived(2 * (1 + (site_tensor?.overlays?.length ?? 0)))
+  const mesh_count = $derived(2 * Math.max(1, tensor_settings.length))
   const ellipsoid_meshes = $derived(
     Array.from({ length: mesh_count }, (_, idx) => new EllipsoidAtoms(idx % 2 === 1)),
   )
@@ -137,7 +137,7 @@
   })
   $effect(() => {
     for (const [idx, mesh] of ellipsoid_meshes.entries()) {
-      const layer = idx < 2 ? site_tensor : site_tensor?.overlays?.[Math.floor(idx / 2) - 1]
+      const layer = tensor_settings[Math.floor(idx / 2)]
       mesh.set_opacity(atom_opacity, layer?.opacity, layer?.show_shell, layer?.show_rings)
     }
     invalidate()

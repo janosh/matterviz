@@ -13,6 +13,7 @@ import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   clip_rect,
+  expect_tooltip_paint,
   fire,
   pin_cycle,
   inside_clip_path,
@@ -859,9 +860,10 @@ describe(`BarPlot`, () => {
       Object.defineProperty(metadata, 1, {
         get: () => (reads++, { site: `O2`, n_atoms: 4 }),
       })
-      expect(tooltip_after([s0, { ...s1, y: [6, 37], metadata }])).toMatch(
+      expect(tooltip_after([s0, { ...s1, y: [6, 37], color: `#67acdf`, metadata }])).toMatch(
         /y: 37\s*site: O2\s*n_atoms: 4/,
       )
+      expect_tooltip_paint(query(plot, `.plot-tooltip`), `#67acdf`)
       expect(reads).toBe(1)
       expect(on_bar_hover).toHaveBeenCalledOnce()
       expect(tooltip_after(gone)).toBeNull()
@@ -869,6 +871,26 @@ describe(`BarPlot`, () => {
       expect(on_bar_hover).toHaveBeenLastCalledWith(null)
     },
   )
+
+  test(`a pinned line point closes when its series switches to bars`, async () => {
+    const data = { ...basic, y: [0, 10, 20, 30, 40] }
+    const current = new SvelteMap<string, BarSeries[]>([
+      [`series`, [{ ...data, render_mode: `line`, markers: `line+points` }]],
+    ])
+    const plot = await mount_sized_bar_plot({
+      get series() {
+        return current.get(`series`)
+      },
+    })
+    const marker = query(plot, `.line-points .marker`)
+    await fire(marker, mouse(`mouseover`))
+    await fire(marker, mouse(`click`))
+    await fire(marker, mouse(`mouseout`, { relatedTarget: document.body }))
+    expect(query(plot, `.plot-tooltip`).textContent).toContain(`y: 0`)
+    current.set(`series`, [data])
+    flushSync()
+    expect(plot.querySelector(`.plot-tooltip`)).toBeNull()
+  })
 
   // the export holds the data as the caller gave it: category names (not their indices), no
   // hidden series, no zero rows for categories a series lacks. export_formats narrows the

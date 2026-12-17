@@ -208,6 +208,9 @@ function read_nmr_table(
       row += 4
     }
   }
+  const extra_ion = efg ? /^\s*\d+\s/ : /^\s*ion\s+\d+\s*$/i
+  if (extra_ion.test(lines[row] ?? ``))
+    throw new Error(`Unexpected extra OUTCAR ${key} ion at line ${row + 1}`)
   structure.properties ??= {}
   structure.properties.tensor_units ??= {}
   structure.properties.tensor_units[key] = efg ? `V/A^2` : `ppm`
@@ -249,6 +252,10 @@ export function parse_vasp_outcar(content: string, warn: WarnFn): ParsedTrajecto
   const next_step = (): number => frames.length + skipped.length + 1
   const scanner = new LineScanner()
   let in_shift = false
+  function require_complete_shift() {
+    if (in_shift)
+      throw new Error(`OUTCAR has no SYMMETRIZED TENSORS for Absolute Chemical Shift tensors`)
+  }
 
   scan: for (let line_idx = 0; line_idx < lines.length; line_idx++) {
     const line = lines[line_idx]
@@ -293,6 +300,7 @@ export function parse_vasp_outcar(content: string, warn: WarnFn): ParsedTrajecto
       continue
     }
     if (line.includes(`POSITION`) && line.includes(`TOTAL-FORCE`)) {
+      require_complete_shift()
       if (!lattice) {
         throw new Error(
           `OUTCAR line ${line_idx + 1}: position table before any lattice vectors`,
@@ -357,8 +365,10 @@ export function parse_vasp_outcar(content: string, warn: WarnFn): ParsedTrajecto
       continue
     }
     if (has_nmr) {
-      if (line.includes(SHIFT_HEADER)) in_shift = true
+      const shift = line.includes(SHIFT_HEADER)
       const efg = EFG_HEADER.test(line)
+      if (shift || efg) require_complete_shift()
+      if (shift) in_shift = true
       if (efg || (in_shift && line.trim() === `SYMMETRIZED TENSORS`)) {
         // The extra SCF cycles of the magnetic response reset "current" but do not
         // move the ions. Attach the tensors to the last completed geometry.
@@ -380,8 +390,7 @@ export function parse_vasp_outcar(content: string, warn: WarnFn): ParsedTrajecto
       if (match) current[key] = parse_float_token(match.groups?.value)
     }
   }
-  if (in_shift)
-    throw new Error(`OUTCAR has no SYMMETRIZED TENSORS for Absolute Chemical Shift tensors`)
+  require_complete_shift()
   if (frames.length === 0)
     throw new Error(skipped[0] ?? `OUTCAR contains no POSITION / TOTAL-FORCE table`)
   if (skipped.length > 0) warn(`Skipping ${skipped.length} OUTCAR frame(s): ${skipped[0]}`)

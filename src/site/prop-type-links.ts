@@ -66,11 +66,12 @@ function link_type(code: HTMLElement, component: string) {
   const parts: (string | HTMLAnchorElement)[] = []
   let start = 0
   for (const { 0: name, index } of text.matchAll(type_tokens)) {
+    if (text[index - 1] === `.`) continue
     const before = text.slice(0, index)
     if (!/^[A-Z]/.test(name) && !/\btypeof\s+$/.test(before)) continue
-    if (before.endsWith(`.`)) continue
     const end = index + name.length
-    if (/^\s*\??\s*:/.test(text.slice(end)) && /[({,;[]\s*$/.test(before)) continue
+    if (/[({,;[]\s*(?:readonly\s+)?$/.test(before) && /^\s*\??\s*[:(]/.test(text.slice(end)))
+      continue
     const line = component_types[`${component}.${name}`]
     const symbol = line ? component : name
     const fragment = line ? `#L${line}` : ``
@@ -79,7 +80,7 @@ function link_type(code: HTMLElement, component: string) {
     if (!href) continue
     const link = document.createElement(`a`)
     link.href = href
-    const location = source_location(symbol)
+    const location = source && source_location(symbol)
     if (location) link.title = `Source: ${location.slice(1)}${fragment}`
     link.target = `_blank`
     link.rel = `noopener`

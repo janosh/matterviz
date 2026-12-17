@@ -1701,7 +1701,6 @@ function parser_for_filename(filename: string, content: string): FormatParser | 
   // `.data` is claimed by LAMMPS but also used by unrelated formats, so it only takes the
   // LAMMPS path when the content agrees; otherwise it falls through to sniffing
   if (ext === `data` && is_lammps_data_content(content)) return parse_lammps_data
-  if (is_vasp_nmr_output(content, base_filename)) return parse_vasp_outcar_structure
   if (AIMS_GEOMETRY_REGEX.test(base_filename)) return parse_aims
   // POSCAR/CONTCAR files may not have extensions or have various names (Si_POSCAR, CONTCAR.1)
   if (VASP_FILES_REGEX.test(base_filename)) return parse_poscar
@@ -1709,7 +1708,7 @@ function parser_for_filename(filename: string, content: string): FormatParser | 
 }
 
 // The parser the content's own markers select, or null when nothing is recognized
-function parser_for_content(content: string): FormatParser | null {
+function parser_for_content(content: string, filename?: string): FormatParser | null {
   // JSON before the line-count guard: minified JSON is a single line
   const content_start = content.trimStart()
   if (content_start.startsWith(`{`) || content_start.startsWith(`[`))
@@ -1717,7 +1716,7 @@ function parser_for_content(content: string): FormatParser | null {
 
   if (is_magres_content(content)) return parse_magres_structure
   if (is_orca_output(content)) return parse_orca
-  if (is_vasp_nmr_output(content)) return parse_vasp_outcar_structure
+  if (is_vasp_nmr_output(content, filename)) return parse_vasp_outcar_structure
   const lines = content.trim().split(/\r?\n/)
   if (lines.length < 2) return null
 
@@ -1768,7 +1767,8 @@ export function parse_structure_file(
   const content = raw_content.replace(/^\uFEFF/, ``)
   try {
     const parser =
-      (filename ? parser_for_filename(filename, content) : null) ?? parser_for_content(content)
+      (filename ? parser_for_filename(filename, content) : null) ??
+      parser_for_content(content, filename)
     if (!parser) throw new Error(`Unable to determine file format`)
     if (parser === parse_cif_family) return first_cif_structure(content, parser, on_cif_blocks)
     return parser(content)

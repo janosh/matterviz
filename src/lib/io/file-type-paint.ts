@@ -36,6 +36,7 @@ export const DEFAULT_FILE_TYPE_PAINTS: Record<string, FileTypePaint> = Object.fr
     xdatcar: `rgba(255, 215, 0, 0.8)`,
     md: `rgba(128, 128, 0, 0.8)`,
     outcar: `rgba(184, 134, 11, 0.8)`,
+    orca: `rgba(219, 71, 108, 0.8)`,
     gz: `rgba(169, 169, 169, 0.8)`,
     tdb: `rgba(0, 188, 212, 0.8)`,
     chgcar: `rgba(37, 99, 235, 0.8)`,

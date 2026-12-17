@@ -132,17 +132,13 @@ export function create_legend_visibility<Series extends VisSeries>(
     on_group_toggle: (_group_name: string, series_indices: number[]) => {
       snapshot = null
       const series = get_series()
-      const indices = new Set(series_indices.filter((idx) => idx >= 0 && idx < series.length))
-      const legend_ids = new Set(
-        [...indices].flatMap((idx) =>
-          series[idx].legend_id != null ? [series[idx].legend_id] : [],
-        ),
+      const indices = new Set(series_indices)
+      const group = keys_of(series, (_, idx) => indices.has(idx))
+      const member = (srs: Series, idx: number) => group.has(get_key(srs, idx))
+      const all_visible = series.every(
+        (srs, idx) => !srs || !member(srs, idx) || !is_hidden(srs),
       )
-      series.forEach((srs, idx) => {
-        if (srs?.legend_id != null && legend_ids.has(srs.legend_id)) indices.add(idx)
-      })
-      const all_visible = [...indices].every((idx) => series[idx].visible ?? true)
-      commit(series, (srs, idx) => (indices.has(idx) ? all_visible : srs.visible === false))
+      commit(series, (srs, idx) => (member(srs, idx) ? all_visible : is_hidden(srs)))
     },
     on_double_click: (series_idx: number) => {
       const series = get_series()

@@ -475,7 +475,7 @@ function carry_site_data(
         is_numeric_vec3(value) && !/colou?r|rgb/i.test(key)
           ? math.mul_3x3_vec3(rotation, value)
           : math.is_finite_matrix3x3(value)
-            ? math.dot(math.dot(rotation, value), rotation_t)
+            ? math.rotate_tensor(value, rotation, rotation_t)
             : value
     }
   }

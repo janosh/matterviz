@@ -545,6 +545,21 @@ function parse_xyz_atom_lines(
       const same = same_site(prev_pos, pos) && same_site(positions.at(-1), pos)
       prev_pos = pos
       if (site_species && same) {
+        // A merged site can only carry one tensor. Validate every split row before
+        // combining its occupancy, even when the element is repeated.
+        for (const { name, column, tensor } of extra_columns) {
+          if (!tensor) continue
+          const first = site_properties.at(-1)?.[name]
+          if (
+            !is_finite_matrix3x3(first) ||
+            first
+              .flat()
+              .some((value, col) => value !== required_num(column.offset + col, name))
+          )
+            throw new Error(
+              `XYZ ${frame_label} line ${line_number} has conflicting ${name} at a split site`,
+            )
+        }
         // Merge repeated species while keeping distinct oxidation states.
         const repeat = site_species.find(
           (entry) =>

@@ -417,12 +417,12 @@
   let row_count = $derived(gaps_mode ? y_items.length : vis_y.length)
 
   // item index -> grid track (0-based; its rank under `gaps`), or null when the item is hidden
-  let track_pos = $derived({
-    x: new Map(vis_x.map((item_idx, pos) => [item_idx, pos])),
-    y: new Map(vis_y.map((item_idx, pos) => [item_idx, pos])),
+  const track_pos = $derived({
+    x: vis_x === sorted.x ? ranks.x : to_ranks(vis_x),
+    y: vis_y === sorted.y ? ranks.y : to_ranks(vis_y),
   })
   const track = (axis: Axis, idx: number): number | null =>
-    (gaps_mode ? ranks[axis][idx] : track_pos[axis].get(idx)) ?? null
+    (gaps_mode ? ranks[axis][idx] : track_pos[axis][idx]) ?? null
   const parity = (axis: Axis, idx: number): number => (track(axis, idx) ?? 0) % 2
   // grid lines are 1-based and the first track holds the axis labels
   const grid_line = (axis: Axis, idx: number): number | undefined => {
@@ -567,8 +567,8 @@
   function cells_between(corner_a: CellPos, corner_b: CellPos) {
     const span = (axis: Axis, order: number[], start: number, end: number): number[] => {
       const positions = track_pos[axis]
-      const first = positions.get(start)
-      const last = positions.get(end)
+      const first = positions[start]
+      const last = positions[end]
       if (first === undefined) return last === undefined ? [] : [end]
       if (last === undefined) return [start]
       return order.slice(Math.min(first, last), Math.max(first, last) + 1)
@@ -804,8 +804,8 @@
     const { x_idx, y_idx } = cell_position(active_el)
     event.preventDefault()
     // visible items are in rendered order under both compact and gaps tracks
-    let x_pos = track_pos.x.get(x_idx)
-    let y_pos = track_pos.y.get(y_idx)
+    let x_pos = track_pos.x[x_idx]
+    let y_pos = track_pos.y[y_idx]
     if (x_pos === undefined || y_pos === undefined) return
     // skip over the hidden triangle in symmetric mode
     while (true) {
@@ -1031,7 +1031,9 @@
               {@const raw = get_value(x_idx, y_idx)}
               {@const cell_missing = cell_is_missing(raw)}
               {@const bg_color = background_at(x_idx, y_idx, raw, cell_missing)}
-              {@const selected = selected_key_set.has(cell_pos_key({ x_idx, y_idx }))}
+              {@const selected =
+                selected_key_set.size > 0 &&
+                selected_key_set.has(cell_pos_key({ x_idx, y_idx }))}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex (tabindex only with role gridcell) -->
               <div
                 class={[`cell`, { interactive: has_interaction_handlers }]}

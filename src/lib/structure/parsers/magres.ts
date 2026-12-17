@@ -35,7 +35,7 @@ export const is_magres_content = (content: string) =>
 export const is_magres_json = (raw: unknown) =>
   is_plain_object(raw) &&
   is_plain_object(raw.atoms) &&
-  (`magres` in raw || Array.isArray(raw.atoms.atom))
+  (`magres` in raw || (Array.isArray(raw.atoms.atom) && Array.isArray(raw.atoms.units)))
 
 function read_units(rows: unknown): Map<string, string> {
   const units = new Map<string, string>()

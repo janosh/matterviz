@@ -716,6 +716,7 @@ describe(`milestone feature props`, () => {
     mount_matrix({ selection_mode: `multi`, values: [[1, 2, 3]], on_select: select_handler })
     const cells = get_data_cells()
     for (const cell of cells.slice(0, 2)) {
+      expect(cell.getAttribute(`aria-selected`)).toBe(`false`)
       cell.dispatchEvent(mouse(`click`, { ctrlKey: true }))
       await tick()
       expect(cell.classList.contains(`selected`)).toBe(true)

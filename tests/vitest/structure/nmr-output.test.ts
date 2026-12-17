@@ -5,6 +5,8 @@ import {
   parse_vasp_outcar,
   parse_vasp_outcar_structure,
 } from '#lib/trajectory/parse/outcar.ts'
+import aluminosilicate from '#site/tensors/aluminosilicate.OUTCAR?raw'
+import amidogen from '#site/tensors/NH2.out?raw'
 import { describe, expect, it } from 'vite-plus/test'
 
 const coordinates = `CARTESIAN COORDINATES (ANGSTROEM)
@@ -25,6 +27,23 @@ const shielding = ` Nucleus   1N :
 `
 
 describe(`ORCA`, () => {
+  it(`reads both tensors for each amidogen nucleus, preserving off-diagonal terms`, () => {
+    const { sites } = parse_orca(amidogen)
+    expect(sites.map(({ label }) => label)).toEqual([`0N`, `1H`, `2H`])
+    for (const site of sites)
+      expect(Object.keys(site.properties).toSorted()).toEqual([
+        `electric_field_gradient`,
+        `hyperfine`,
+      ])
+    // oxfmt-ignore
+    expect(sites[1].properties.hyperfine).toEqual([
+      [-0.8895, 0.1728, 0], [0.085, -114.3385, -0], [0, -0, -69.6123],
+    ])
+    expect(sites[2].properties.electric_field_gradient).toContainEqual([
+      -0.1469618, -0.1151086, -0,
+    ])
+  })
+
   it.each([`Total`, `Raw`])(
     `reads selected nuclei and %s hyperfine couplings in the final geometry`,
     (prefix) => {
@@ -120,6 +139,19 @@ const shifts = ` -- Iteration   3(   5) --
 `
 
 describe(`NMR OUTCAR`, () => {
+  it(`reads all 42 aluminosilicate gradients and the touching lattice fields`, () => {
+    const structure = parse_vasp_outcar_structure(aluminosilicate)
+    if (!(`lattice` in structure)) throw new Error(`Expected a crystal`)
+    expect(structure.lattice.matrix[2]).toEqual([-0.176296253, 0, -19.396266833])
+    expect(structure.sites).toHaveLength(42)
+    expect(structure.sites[0].species[0].element).toBe(`Ca`)
+    expect(structure.sites.at(-1)?.properties.electric_field_gradient).toEqual([
+      [21.142, 31.713, -2.704],
+      [31.713, 12.366, -27.994],
+      [-2.704, -27.994, -33.508],
+    ])
+  })
+
   it.each([
     [false, {}, `structure`],
     [false, { single_frame_trajectories: true }, `trajectory`],
@@ -159,7 +191,7 @@ describe(`NMR OUTCAR`, () => {
     [`fractional`, `0.5 0.25 0`, [1, 0.5, 0]],
   ] as const)(
     `reads %s positions in static NMR output without a force table`,
-    (basis, row, xyz) => {
+    async (basis, row, xyz) => {
       const header = outcar.slice(outcar.indexOf(`\n`))
       const text = `${header} position of ions in ${basis} coordinates\n ${row}\n${efg}${shifts}`
       expect(is_vasp_nmr_output(text)).toBe(false)
@@ -172,6 +204,15 @@ describe(`NMR OUTCAR`, () => {
         electric_field_gradient: `V/A^2`,
         chemical_shift_valence: `ppm`,
       })
+      const run = await parse_file_content(` vasp.6.4.2${text}`, `run.out`, false, {
+        single_frame_trajectories: true,
+      })
+      if (run.type !== `trajectory`) throw new Error(`Expected a trajectory`)
+      expect(run.data.frame_count).toBe(1)
+      expect(run.data.preview.structure.sites[0].properties).toEqual(
+        structure.sites[0].properties,
+      )
+      run.data.dispose()
     },
   )
 
@@ -182,7 +223,11 @@ describe(`NMR OUTCAR`, () => {
     [shifts.replaceAll(`ion 1`, `ion 2`), /chemical_shift_valence for ion 1/],
     [shifts.replace(`7 8 -9`, `7 8`), /expected 3 coordinates/],
     [shifts.split(`UNSYMMETRIZED`)[0], /no SYMMETRIZED/],
+    [shifts.split(`UNSYMMETRIZED`)[0] + efg, /no SYMMETRIZED/],
+    [shifts.split(`UNSYMMETRIZED`)[0] + force_table + shifts, /no SYMMETRIZED/],
     [efg + efg, /Duplicate/],
+    [efg.replace(`  1    -3`, `  1 -3 1 2 4 5 6\n  1    -3`), /extra OUTCAR/],
+    [`${shifts} ion 2\n 1 2 3\n 4 5 6\n 7 8 9`, /extra OUTCAR/],
     [force_table.replace(`0 1 0`, `NaN 1 0`) + efg, /without a valid geometry/],
   ] as const)(`rejects malformed or misassigned OUTCAR tensors %#`, (body, error) => {
     expect(() => parse_vasp_outcar_structure(outcar + force_table + body)).toThrow(error)

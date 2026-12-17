@@ -141,10 +141,7 @@ export function tensor_from_pas(values: Vec3, vectors: Matrix3x3): Matrix3x3 {
     )
   )
     throw new Error(`Principal axes must be orthonormal columns`)
-  // Rounded directions must not introduce anisotropy into an isotropic tensor.
-  if (values[0] === values[1] && values[1] === values[2])
-    return scale_columns(math.IDENTITY_3X3, values)
-  return math.dot(scale_columns(vectors, values), transpose)
+  return math.rotate_tensor(scale_columns(math.IDENTITY_3X3, values), vectors, transpose)
 }
 
 // Haeberlen and NQR order deviations from the isotropic part by magnitude, with
@@ -156,10 +153,11 @@ const nqr_order = (deviations: Vec3) =>
       deviations[left] - deviations[right],
   )
 
+const tensor_deviations = (values: Vec3, isotropic: number, deviations_only: boolean) =>
+  deviations_only ? values : (values.map((value) => value - isotropic) as Vec3)
+
 export function tensor_parameters(values: Vec3, isotropic: number, deviations_only = false) {
-  const deviations = values.map((value) =>
-    deviations_only ? value : value - isotropic,
-  ) as Vec3
+  const deviations = tensor_deviations(values, isotropic, deviations_only)
   const [yy, xx, zz] = nqr_order(deviations).map((idx) => deviations[idx])
   const [low, middle, high] = deviations.toSorted((left, right) => left - right)
   const span = high - low
@@ -184,6 +182,8 @@ export function site_tensor_axes(
   anisotropy_only = false,
   convention: TensorConvention = `increasing`,
 ): (PrincipalAxes | null)[] {
+  if (!Object.hasOwn(TENSOR_CONVENTIONS, convention))
+    throw new Error(`Unknown tensor convention: ${convention}`)
   const cache = new Map<Matrix3x3, PrincipalAxes>()
   return sites.map((site, site_idx) => {
     const { properties } = site
@@ -208,10 +208,8 @@ export function site_tensor_axes(
       const order =
         convention === `decreasing`
           ? [2, 1, 0]
-          : nqr_order(values.map((val) => (anisotropy_only ? val : val - isotropic)) as Vec3)
+          : nqr_order(tensor_deviations(values, isotropic, anisotropy_only))
       if (convention === `haeberlen`) [order[0], order[1]] = [order[1], order[0]]
-      else if (convention !== `decreasing` && convention !== `nqr`)
-        throw new Error(`Unknown tensor convention: ${convention}`)
       const basis = vectors.map((row) => order.map((idx) => row[idx])) as Matrix3x3
       if (math.det_3x3(basis) < 0) for (const row of basis) row[2] = -row[2]
       axes = { values: order.map((idx) => values[idx]) as Vec3, vectors: basis, isotropic }
@@ -223,7 +221,7 @@ export function site_tensor_axes(
 
 export type TensorEllipsoid = { values: Vec3; semi_axes: Vec3; transform: Matrix3x3 }
 
-const magnitude = (values: Vec3) => Math.max(...values.map(Math.abs))
+const magnitude = ([xx, yy, zz]: Vec3) => Math.max(Math.abs(xx), Math.abs(yy), Math.abs(zz))
 
 export function scale_site_tensors(
   axes: (PrincipalAxes | null)[],
@@ -236,7 +234,7 @@ export function scale_site_tensors(
 ): (TensorEllipsoid | null)[] {
   if (scale !== undefined && (!Number.isFinite(scale) || scale <= 0))
     throw new Error(`Site tensor scale must be finite and positive`)
-  const hidden = new Set(elements?.hidden)
+  const hidden = elements?.hidden?.length ? new Set(elements.hidden) : undefined
   for (const factor of Object.values(elements?.scales ?? {}))
     if (!Number.isFinite(factor) || factor <= 0)
       throw new Error(`Element tensor scale must be finite and positive`)
@@ -247,7 +245,7 @@ export function scale_site_tensors(
   return axes.map((frame, site_idx) => {
     if (!frame) return null
     const element = elements?.sites[site_idx].species[0].element
-    if (element && hidden.has(element)) return null
+    if (element && hidden?.has(element)) return null
     const factor = element ? (elements?.scales?.[element] ?? 1) : 1
     const { values, vectors } = frame
     const largest = magnitude(values)

@@ -23,6 +23,10 @@
 
   const update = (patch: Partial<SiteTensorSettings>) => onchange({ ...tensor, ...patch })
   const overlays = $derived(tensor.overlays ?? [])
+  const toggles = [
+    [`show_shell`, `Shell`],
+    [`show_rings`, `Rings`],
+  ] as const
   const available = $derived(
     keys.filter((key) => key !== tensor.key && !overlays.some((layer) => layer.key === key)),
   )
@@ -65,22 +69,16 @@
       {/each}
     </select>
   </label>
-  <label>
-    <input
-      type="checkbox"
-      checked={tensor.show_shell ?? true}
-      onchange={({ currentTarget }) => update({ show_shell: currentTarget.checked })}
-    />
-    Shell
-  </label>
-  <label>
-    <input
-      type="checkbox"
-      checked={tensor.show_rings ?? true}
-      onchange={({ currentTarget }) => update({ show_rings: currentTarget.checked })}
-    />
-    Rings
-  </label>
+  {#each toggles as [key, name] (key)}
+    <label>
+      <input
+        type="checkbox"
+        checked={tensor[key] ?? true}
+        onchange={({ currentTarget }) => update({ [key]: currentTarget.checked })}
+      />
+      {name}
+    </label>
+  {/each}
   {#if available.length}
     <select
       aria-label="Add tensor overlay"

@@ -63,6 +63,13 @@ describe(`site tensors`, () => {
     if (shape) expect(shape.values).toEqual(values)
   })
 
+  test(`rejects unknown conventions even before a site has tensor data`, () => {
+    // @ts-expect-error invalid settings from untyped callers
+    expect(() => site_tensor_axes([], `efg`, false, `invalid`)).toThrow(
+      /Unknown tensor convention/,
+    )
+  })
+
   // A diagonal input only permutes columns and flips signs, so all checks are exact.
   test.each([
     [`increasing`, [1, 6, 8]],
@@ -163,14 +170,24 @@ describe(`site tensors`, () => {
     expect(efg[0]).toEqual([1024, 3, 0])
   })
 
-  test(`rounded PAS axes never magnify spurious anisotropy for an isotropic site`, () => {
+  test(`rounded PAS axes preserve zero and weak anisotropy`, () => {
     const rounded = Math.round(Math.SQRT1_2 * 1e6) / 1e6
     // oxfmt-ignore
-    const efg = tensor_from_pas([0.1, 0.1, 0.1], [[rounded, -rounded, 0], [rounded, rounded, 0], [0, 0, 1]])
+    const basis: Matrix3x3 = [[rounded, -rounded, 0], [rounded, rounded, 0], [0, 0, 1]]
+    const efg = tensor_from_pas([0.1, 0.1, 0.1], basis)
     const site = make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, { efg })
     const frames = site_tensor_axes([site], `efg`, true)
     expect(frames[0]?.values).toEqual([0, 0, 0])
     expect(scale_site_tensors(frames)).toEqual([null])
+    // Both rounded axes have squared length 1.000000618898. Scaling the common
+    // 1000 by that factor would reverse the sign of this much smaller difference.
+    const values: Vec3 = [1000, 1000, 1000.0001]
+    const [frame] = axes_for(tensor_from_pas(values, basis))
+    if (!frame) throw new Error(`missing tensor`)
+    expect(frame.values).toEqual(values)
+    expect(tensor_parameters(frame.values, frame.isotropic).anisotropy).toBe(
+      values[2] - values[0],
+    )
   })
 
   test.each([0, -1, Infinity, NaN, 1e-40, 1e40])(`rejects unusable scale %s`, (scale) => {
@@ -261,6 +278,8 @@ describe(`thermal ellipsoids`, () => {
     const atoms = [{ position: [0, 0, 0] as Vec3, radius: 1, color: `#ff0000`, ellipsoid }]
     const [solid, ghost] = [false, true].map((is_ghost) => new EllipsoidAtoms(is_ghost))
     const [red, faded] = [solid, ghost].map((group) => {
+      group.update([], 8)
+      expect(group.children).toHaveLength(0)
       group.update(atoms, 8)
       group.set_opacity(0.8, 0.4, false, false)
       const mesh = group.children.find((child) => child instanceof InstancedMesh)
