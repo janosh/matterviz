@@ -46,6 +46,9 @@ const import_pymatgen_pourbaix = vi.hoisted(() =>
 )
 // Stub the data converters without pulling in the built dist bundle.
 vi.mock(`matterviz`, async () => ({
+  create_snapshot_provider: ({ slices }: { slices: { data: Float32Array }[] }) => ({
+    slice: async () => slices[0].data,
+  }),
   volume_from_json: (raw: unknown) => raw,
   // binary envelopes dispatch to their own decoders (real ones: anywidget-binary.test.ts)
   volume_from_binary: (raw: unknown) => ({ binary_volume: raw }),
@@ -382,6 +385,25 @@ describe(`structure wiring`, () => {
     expect(run_widget(`structure`, { volumetric_data: raw }).props.volumetric_data).toEqual(
       expected,
     )
+  })
+
+  test(`replacing a snapshot replaces its provider even when the fields stay the same`, () => {
+    const snapshot = (value: number) => ({
+      format: `matterviz-binary-v1`,
+      kind: `volume-snapshot`,
+      volumes: [{ id: `rho` }],
+      slices: [{ data: `plane` }],
+      arrays: { plane: { shape: [1], dtype: `float32`, data: new Float32Array([value]) } },
+    })
+    const { props, push } = run_widget(`structure`, { volumetric_data: snapshot(1) })
+    const first = props.volume_provider
+    expect(first).toBeDefined()
+    expect(props.analyze_symmetry).toBe(false)
+    push(`volumetric_data`, snapshot(2))
+    expect(props.volume_provider).not.toBe(first)
+    push(`volumetric_data`, [])
+    expect(props.volume_provider).toBeUndefined()
+    expect(props.analyze_symmetry).toBeUndefined()
   })
 
   // site labels ride in scene_props (Structure has no top-level prop) and unset

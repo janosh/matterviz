@@ -336,6 +336,56 @@ def test_to_html_inline_renders_offline(
     assert _blank_fraction(png_bytes) < 0.99  # real chart, not a blank frame
 
 
+def test_snapshot_offline(tmp_path: Any, volume_snapshot: dict[str, Any]) -> None:
+    """Render a colored mesh and slice offline, reporting an unsaved plane."""
+    from playwright.sync_api import sync_playwright
+
+    # Inline JS object literals reserve this key. It is still a valid field ID.
+    volume_snapshot["volumes"][1]["id"] = "__proto__"
+    colors = volume_snapshot["surfaces"][0]["colors"]
+    colors["__proto__"] = colors.pop("esp")
+    layer = dict(
+        volume_id="chg",
+        isovalue=0.5,
+        visible=True,
+        color="#f00",
+        opacity=1,
+        color_volume_id="__proto__",
+    )
+    widget = StructureWidget(
+        structure=SI_STRUCT,
+        display_mode="split",
+        isosurface_settings={"layers": [layer]},
+        slice_settings={"resolution": 32, "show_plane": False},
+    )
+    path = tmp_path / "snapshot.html"
+    widget.to_html(str(path), snapshot=volume_snapshot, inline=True)
+    with sync_playwright() as pw, pw.chromium.launch().new_page() as page:
+        errors = []
+        page.context.set_offline(True)
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.on(
+            "console",
+            lambda msg: errors.append(msg.text) if msg.type == "error" else None,
+        )
+        page.on(
+            "request",
+            lambda req: errors.append(req.url) if req.url.startswith("http") else None,
+        )
+        page.goto(path.as_uri())
+        plane = page.locator(".volume-slice canvas[width='32'][height='32']")
+        plane.wait_for(timeout=20000)
+        assert _blank_fraction(plane.screenshot()) < 0.99
+        # Only the colored mesh has yellow pixels. Si is blue and the base layer red.
+        canvas = page.locator("canvas:not(.volume-slice canvas)").first
+        pixels = np.array(Image.open(io.BytesIO(canvas.screenshot())).convert("RGB"))
+        red, green, blue = pixels.transpose(2, 0, 1)
+        assert ((red > 180) & (green > 165) & (blue < 100)).sum() > 25
+        page.get_by_label("Slice position on canvas").press("ArrowRight")
+        page.get_by_text("Unavailable snapshot slice").wait_for(timeout=5000)
+        assert not errors
+
+
 @pytest.mark.parametrize("color_scheme", ["light", "dark"])
 def test_to_html_text_follows_os_theme(
     tmp_path: Any, color_scheme: Literal["light", "dark"]

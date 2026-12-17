@@ -43,6 +43,8 @@ mv.export_widgets(
 )  # many widgets, one browser
 ```
 
+To share selected isosurfaces and slices offline, use `StructureWidget.to_html("volume.html", inline=True, snapshot=...)`. The [snapshot example](https://github.com/janosh/matterviz/tree/main/examples/remote-volume#share-selected-replies-offline) shows how to keep the structure and interactive colors without embedding the 3D grids. Inline pages require a browser with `DecompressionStream` (gzip).
+
 ## Links
 
 - [Notebook guide](https://matterviz.janosh.dev/guides/notebooks) and live demos of every component at [matterviz.janosh.dev](https://matterviz.janosh.dev)

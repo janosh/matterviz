@@ -146,17 +146,19 @@ def static_png_bundle(widget: MatterVizWidget, **img_kwargs: Any) -> dict[str, s
     return {"image/png": png, "text/plain": f"<{type(widget).__name__}>"}
 
 
-# _esm of widgets with a local build, whose path a browser can't load: the gzipped
-# bundle (1.8 of 5.5 MB), imported from a blob. `marimo export html` pages import _esm
-# from a data: URL, where the plain bundle takes Chromium about 10 GB (a crash).
+# Inline HTML and local widgets share a gzipped bundle loaded from a blob.
+# `marimo export html` imports _esm from a data URL, where the uncompressed
+# bundle takes Chromium about 10 GB and crashes the tab.
 _LOCAL_BUNDLE_ESM = """\
-const packed = Uint8Array.from(atob("%s"), (char) => char.charCodeAt(0))
+const binary = atob("%s")
+const packed = new Uint8Array(binary.length)
+for (let idx = 0; idx < binary.length; idx++) packed[idx] = binary.charCodeAt(idx)
 const gunzip = new DecompressionStream("gzip")
 const unpacked = new Blob([packed]).stream().pipeThrough(gunzip)
 const headers = { "content-type": "text/javascript" }
-const url = URL.createObjectURL(await new Response(unpacked, { headers }).blob())
-const bundle = await import(url)
-URL.revokeObjectURL(url)
+const esm_url = URL.createObjectURL(await new Response(unpacked, { headers }).blob())
+const bundle = await import(esm_url)
+URL.revokeObjectURL(esm_url)
 export default bundle.default
 """
 
@@ -423,7 +425,7 @@ class MatterVizWidget(AnyWidget):
 
         Args:
             filename: Optional path to write the HTML to (parent dirs created).
-            inline: Embed the ~6 MB ESM bundle, so the file opens offline via
+            inline: Embed the gzipped viewer bundle, so the file opens offline via
                 ``file://``. By default the page references the bundle URL the
                 widget loads (small file, needs internet; a local
                 ``MATTERVIZ_ANYWIDGET_DIR`` build is inlined instead).
@@ -433,6 +435,19 @@ class MatterVizWidget(AnyWidget):
         Raises:
             ValueError: If both ``inline=True`` and ``esm_url`` are given.
         """
+        return self._write_html(
+            self._frontend_state(), filename, inline=inline, esm_url=esm_url
+        )
+
+    def _write_html(
+        self,
+        state: dict[str, Any],
+        filename: str | None,
+        *,
+        inline: bool,
+        esm_url: str | None,
+    ) -> str:
+        """Render an export-only copy of the widget state."""
         from matterviz.widgets._headless import build_interactive_html
 
         if inline and esm_url is not None:
@@ -442,12 +457,15 @@ class MatterVizWidget(AnyWidget):
         # public URL, so it is inlined instead
         if not inline and esm_url is None and _is_url(self._esm):
             esm_url = self._esm
-        esm_content = self._resolve_esm() if esm_url is None else None
+        if esm_url is None:
+            loader = _local_bundle_esm(self._resolve_esm())
+        else:
+            url = json.dumps(esm_url).replace("<", r"\u003c")
+            loader = f"const esm_url = {url};\nconst bundle = await import(esm_url);"
 
         html = build_interactive_html(
-            self._frontend_state(),
-            esm_url=esm_url,
-            esm_content=esm_content,
+            state,
+            loader=loader,
             title=type(self).__name__.removesuffix("Widget"),
         )
         if filename:

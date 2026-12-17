@@ -14,6 +14,7 @@ export * from './context.ts'
 export * from './parse.ts'
 export * from './parse-vaspwave.ts'
 export * from './sampling.ts'
+export { create_snapshot_provider, type VolumeSnapshot } from './snapshot.ts'
 export {
   hkl_slice_plane,
   resolve_slice_cartesian_point,

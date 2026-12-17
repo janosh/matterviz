@@ -449,34 +449,17 @@ _WARM_PAGE_HTML = _html_page(
 def build_interactive_html(
     widget_data: dict[str, Any],
     *,
-    esm_url: str | None,
-    esm_content: str | None,
+    loader: str,
     title: str,
 ) -> str:
-    """Build a standalone, interactive HTML page rendering one widget with controls.
-
-    The bundle is ``esm_content`` inlined as a base64 ``blob:`` URL (self-contained,
-    opens offline) or, without it, imported from ``esm_url`` (whose host must serve
-    it with CORS and a JS MIME type). The bundle styles itself. Client-side
-    interactions work; controls that round-trip through a Python kernel don't (the
-    bundle's standalone mount gives the widget a static model).
-    """
-    if esm_content is None:
-        esm_loader = f"const esm_url = {json.dumps(esm_url)};"
-    else:
-        esm_loader = (
-            "const esm_bytes = Uint8Array.from("
-            f'atob("{_b64(esm_content.encode())}"), c => c.charCodeAt(0));\n'
-            'const esm_blob = new Blob([esm_bytes], {type: "text/javascript"});\n'
-            "const esm_url = URL.createObjectURL(esm_blob);"
-        )
+    """Mount a widget with a static model after the inline or hosted bundle loads."""
     head = (
         '\n<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"\n<title>{html_mod.escape(title)}</title>"
     )
     script = (
-        f"{esm_loader}\n"
-        "const { mount } = await (await import(esm_url)).standalone();\n"
+        f"{loader}\n"
+        "const { mount } = await bundle.standalone();\n"
         'const el = document.getElementById("widget-root");\n'
         f"mount(el, {_widget_data_json(widget_data)});"
     )

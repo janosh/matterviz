@@ -27,6 +27,39 @@ def ensure_widget_assets() -> None:
     MatterVizWidget()._resolve_esm()
 
 
+@pytest.fixture
+def volume_snapshot() -> dict[str, Any]:
+    """A density triangle colored by a second field and a central (001) plane."""
+    volume = dict(
+        id="chg",
+        dims=[32, 32, 32],
+        lattice=np.eye(3) * 4,
+        origin=[0, 0, 0],
+        periodic=False,
+        units=None,
+        data_range=dict(min=0, max=1, abs_max=1, mean=0.5),
+    )
+    surface = dict(
+        volume_id="chg",
+        isovalue=0.5,
+        interpolation="linear",
+        window=None,
+        positions=[[0, 0, 2], [4, 0, 2], [0, 4, 2]],
+        normals=[[0, 0, 1]] * 3,
+        indices=[0, 1, 2],
+        colors={"esp": np.array([0, 0.5, 1])},
+    )
+    plane = dict(
+        volume_id="chg",
+        plane=dict(point=[0, 0, 2], normal=[0, 0, 1]),
+        resolution=[32, 32],
+        data=np.linspace(0, 1, 1024).reshape(32, 32),
+    )
+    return dict(
+        volumes=[volume, {**volume, "id": "esp"}], surfaces=[surface], slices=[plane]
+    )
+
+
 def decode_envelope(payload: dict[str, Any]) -> dict[str, np.ndarray]:
     """Reference matterviz-binary-v1 decoder: {name: array} from wire bytes."""
     assert payload["format"] == "matterviz-binary-v1"

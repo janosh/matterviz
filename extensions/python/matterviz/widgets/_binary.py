@@ -233,6 +233,75 @@ def volume_envelope(values: Any, **fields: Any) -> dict[str, Any]:
     }
 
 
+def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
+    """Pack selected provider replies, with each buffer referenced by its array key."""
+    volumes = snapshot["volumes"]
+    if any({"grid", "values", "arrays"} & volume.keys() for volume in volumes):
+        raise ValueError("Snapshot volumes take metadata only, without grids")
+    arrays: dict[str, Any] = {}
+
+    def buffer(name: str, values: Any, width: int = 1, rows: int | None = None) -> str:
+        # Accept flat replies and row-major matrices, never reinterpret a transpose.
+        data = np.asarray(values)
+        if data.ndim != 1 and (data.ndim != 2 or data.shape[1] != width):
+            raise ValueError(f"{name} needs a flat array or {width} columns")
+        if data.size % width or (rows is not None and data.size != rows * width):
+            raise ValueError(f"Wrong number of {name} values")
+        dtype = "uint32" if name in {"indices", "offsets"} else "float32"
+        if (
+            dtype == "uint32"
+            and data.size
+            and (data.dtype.kind not in "iu" or data.min() < 0 or data.max() >= 2**32)
+        ):
+            raise ValueError(f"{name} must be unsigned 32-bit integers")
+        samples = name in {"colors", "slice"}  # NaN marks out-of-grid samples
+        wire = checked_array(data, dtype, name=name, finite=not samples)
+        if samples and np.isinf(wire).any():
+            raise ValueError(f"Infinite {name} sample")
+        ref = str(len(arrays))
+        arrays[ref] = _wire_buffer(wire.ravel(), dtype)
+        return ref
+
+    surfaces = []
+    for surface in snapshot.get("surfaces", []):
+        entry = {
+            key: surface[key]
+            for key in ("volume_id", "isovalue", "interpolation", "window")
+        }
+        entry["positions"] = buffer("positions", surface["positions"], 3)
+        count = arrays[entry["positions"]]["shape"][0] // 3
+        entry["normals"] = buffer("normals", surface["normals"], 3, count)
+        entry["indices"] = buffer("indices", surface["indices"], 3)
+        if lobes := surface.get("lobes"):
+            entry["lobes"] = dict(
+                offsets=buffer("offsets", lobes["offsets"]),
+                spheres=buffer("spheres", lobes["spheres"], 4),
+            )
+        # A field named "__proto__" would disappear as an object key in inline JS.
+        entry["colors"] = [
+            (field, buffer("colors", values, rows=count))
+            for field, values in surface.get("colors", {}).items()
+        ]
+        surfaces.append(entry)
+    slices = []
+    for plane in snapshot.get("slices", []):
+        width, height = plane["resolution"]
+        if min(width, height) < 2:
+            raise ValueError("Slice resolution must be at least 2 by 2")
+        entry = {key: plane[key] for key in ("volume_id", "plane", "resolution")}
+        entry["data"] = buffer("slice", plane["data"], width, height)
+        slices.append(entry)
+    if not surfaces and not slices:
+        raise ValueError("A volume snapshot needs at least one surface or slice")
+    fields = dict(volumes=volumes, surfaces=surfaces, slices=slices)
+    return {
+        "format": BINARY_FORMAT,
+        "kind": "volume-snapshot",
+        "arrays": arrays,
+        **normalize_plot_json(fields, "snapshot"),
+    }
+
+
 def frame_input(
     item: Any, *, binary: bool
 ) -> tuple[dict[str, Any], dict[str, Any], bool]:

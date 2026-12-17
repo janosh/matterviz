@@ -11,7 +11,11 @@ import traitlets as tl
 
 from matterviz.utils import as_array
 from matterviz.widgets import _schema_traits as schema
-from matterviz.widgets._binary import is_binary_envelope, volume_envelope
+from matterviz.widgets._binary import (
+    is_binary_envelope,
+    snapshot_envelope,
+    volume_envelope,
+)
 from matterviz.widgets._normalize import normalize_plot_json, structure_to_dict
 from matterviz.widgets._traits import JsonDict, JsonList, normalized_trait, validator
 
@@ -199,6 +203,46 @@ class StructureWidget(schema.StructureWidget):
     # block when the highlight should change with the structure.
     selected_sites = JsonList(tl.Int(), default_value=[]).tag(sync=True)
     highlighted_sites = JsonList(tl.Int(), default_value=[]).tag(sync=True)
+
+    def to_html(
+        self,
+        filename: str | None = None,
+        *,
+        inline: bool = False,
+        esm_url: str | None = None,
+        snapshot: Mapping[str, Any] | None = None,
+    ) -> str:
+        """Export interactive HTML, optionally replacing grids with saved replies.
+
+        Use ``inline=True`` to open the file offline or ``esm_url`` to share a bundle.
+        A snapshot supplies ``volumes`` metadata and selected ``surfaces`` and/or
+        ``slices`` with NumPy arrays. The widget supplies the structure and initial
+        display settings. Export never changes the widget.
+        """
+        state = self._frontend_state()
+        if snapshot is not None:
+            if self.data_url or self.structure_string:
+                raise ValueError("Pass structure directly for a volume snapshot")
+            if (
+                self.cell_type not in (None, "original")
+                or (self.atom_color_config or {}).get("mode") == "wyckoff"
+            ):
+                raise ValueError("Offline snapshots cannot run symmetry analysis")
+            volumes = snapshot["volumes"]
+            identifiers = [volume["id"] for volume in volumes]
+            if not identifiers or (
+                self.active_volume_id is not None
+                and self.active_volume_id not in identifiers
+            ):
+                raise ValueError("Snapshot needs the active volume")
+            active = self.active_volume_id or identifiers[0]
+            if self.display_mode in ("slice", "split") and not any(
+                plane["volume_id"] == active for plane in snapshot.get("slices", [])
+            ):
+                raise ValueError(f"Snapshot needs slices for active volume {active!r}")
+            check_layer_volume_ids(self.isosurface_settings, volumes)
+            state["volumetric_data"] = snapshot_envelope(snapshot)
+        return self._write_html(state, filename, inline=inline, esm_url=esm_url)
 
     @tl.default("volumetric_data")
     def _default_volumetric_data(self) -> list[dict[str, Any]]:

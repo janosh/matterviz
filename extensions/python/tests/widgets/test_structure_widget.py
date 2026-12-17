@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import numpy as np
@@ -11,6 +12,7 @@ import traitlets as tl
 from matterviz.interop import make_structure
 from matterviz.widgets import StructureWidget, TrajectoryWidget, from_json
 from matterviz.widgets._normalize import structure_to_dict
+from matterviz.widgets.base import _revive_buffers
 from tests.widgets.conftest import decode_envelope
 
 
@@ -118,6 +120,79 @@ def test_site_indices_sync_unchecked(
     with pytest.raises(tl.TraitError, match=f"'{trait_name}' trait .* 0.5"):
         setattr(widget, trait_name, [0, 0.5])
     assert getattr(widget, trait_name) == indices
+
+
+def test_snapshot_html(volume_snapshot: dict[str, Any]) -> None:
+    """Replace grids only for this export and preserve typed samples and selection."""
+    widget = StructureWidget(volumetric_data=[_VOLUME], active_volume_id="chg")
+    esm_url = "https://example.com/widget.js"
+    original = widget.to_html(esm_url=esm_url)
+    surface = volume_snapshot["surfaces"][0]
+    surface["colors"]["esp"][0] = np.nan
+    html = widget.to_html(esm_url=esm_url, snapshot=volume_snapshot)
+    state = json.JSONDecoder().raw_decode(html.split("mount(el, ")[1])[0]
+    payload = state["volumetric_data"]
+    assert state["active_volume_id"] == "chg"
+    assert esm_url in html
+    assert payload["kind"] == "volume-snapshot"
+    assert '"values"' not in html
+    assert widget.to_html(esm_url=esm_url) == original
+    assert isinstance(surface["positions"], list)
+    arrays = decode_envelope(_revive_buffers(payload))
+    mesh = payload["surfaces"][0]
+    assert arrays[mesh["indices"]].dtype == np.uint32
+    np.testing.assert_array_equal(arrays[mesh["indices"]], [0, 1, 2])
+    np.testing.assert_array_equal(arrays[dict(mesh["colors"])["esp"]], [np.nan, 0.5, 1])
+    np.testing.assert_array_equal(
+        arrays[payload["slices"][0]["data"]],
+        volume_snapshot["slices"][0]["data"].astype(np.float32).ravel(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("key", "values"),
+    [
+        ("indices", [0, 1, 2**32]),
+        ("indices", [-1, 1, 2]),
+        ("indices", [0, 1.5, 2]),
+        ("normals", [np.nan] * 9),
+        ("positions", np.zeros((3, 1, 3))),
+        ("normals", np.zeros((1, 9))),
+        ("colors", {"esp": [0, 1, 1e40]}),
+    ],
+)
+def test_snapshot_rejects_lossy_casts(
+    volume_snapshot: dict[str, Any], key: str, values: Any
+) -> None:
+    """Bad integers and infinite samples cannot silently corrupt a mesh."""
+    volume_snapshot["surfaces"][0][key] = values
+    with pytest.raises(ValueError, match=r"indices|normals|positions|Infinite"):
+        StructureWidget().to_html(snapshot=volume_snapshot)
+
+
+def test_snapshot_sources(volume_snapshot: dict[str, Any]) -> None:
+    """Offline exports cannot depend on missing fields, remote URLs or full grids."""
+    with pytest.raises(ValueError, match="structure directly"):
+        StructureWidget(data_url="https://example.com/grid").to_html(
+            snapshot=volume_snapshot
+        )
+    with pytest.raises(ValueError, match="symmetry"):
+        StructureWidget(cell_type="primitive").to_html(snapshot=volume_snapshot)
+    settings = {"layers": [{"volume_id": "missing"}]}
+    with pytest.raises(tl.TraitError, match="missing"):
+        StructureWidget(isosurface_settings=settings).to_html(snapshot=volume_snapshot)
+    widget = StructureWidget(volumetric_data=[_VOLUME])
+    for volume in (_VOLUME, widget.volumetric_data[0]):
+        with pytest.raises(ValueError, match="metadata only"):
+            widget.to_html(snapshot={**volume_snapshot, "volumes": [volume]})
+    for field in ("missing", "esp"):
+        with pytest.raises(ValueError, match="active volume"):
+            StructureWidget(display_mode="slice", active_volume_id=field).to_html(
+                snapshot=volume_snapshot
+            )
+    volume_snapshot["slices"][0].update(resolution=[2, 3], data=np.zeros((2, 3)))
+    with pytest.raises(ValueError, match="2 columns"):
+        widget.to_html(snapshot=volume_snapshot)
 
 
 def test_widget_volumetric_data_trait() -> None:

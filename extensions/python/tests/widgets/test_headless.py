@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import gzip
 import json
 import os
 import re
@@ -505,7 +506,7 @@ def test_to_html(
     # applied padding and borders twice
     assert '<div id="widget-root" style=""></div>' in html
     assert "stylesheet" not in html  # the bundle styles itself
-    loader, mount = html.split("const { mount } = await (await import(esm_url))")
+    loader, mount = html.split("const { mount } = await bundle")
     mounted = re.fullmatch(
         r'\.standalone\(\);\nconst el = document\.getElementById\("widget-root"\);\n'
         r"mount\(el, (.+)\);\n</script>\n</body></html>",
@@ -513,14 +514,17 @@ def test_to_html(
     )
     assert mounted is not None
     assert mounted.group(1) == _widget_data_json(widget._frontend_state())
-    if esm_url is None:  # inlined as a blob: URL of the bundle's base64 text
-        bundle_b64 = base64.b64encode(widget._resolve_esm().encode()).decode()
-        assert f'atob("{bundle_b64}")' in loader
-        assert loader.endswith("const esm_url = URL.createObjectURL(esm_blob);\n")
-    else:  # the module script's only loader line
+    if esm_url is None:
+        (packed,) = re.findall(r'atob\("([^"]+)"\)', loader)
+        assert (
+            gzip.decompress(base64.b64decode(packed)) == widget._resolve_esm().encode()
+        )
+        assert "URL.revokeObjectURL(esm_url)" in loader
+    else:  # hosted bundle
         esm_url = esm_url.format(bundle_dir=_bundle_dir())
         assert loader.endswith(
             f'<script type="module">\nconst esm_url = "{esm_url}";\n'
+            "const bundle = await import(esm_url);\n"
         )
 
 
