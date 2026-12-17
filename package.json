@@ -245,6 +245,10 @@
       "types": "./dist/structure-id/index.d.ts",
       "default": "./dist/structure-id/index.js"
     },
+    "./isosurface/compute": {
+      "types": "./dist/isosurface/compute.d.ts",
+      "default": "./dist/isosurface/compute.js"
+    },
     "./structure/parse": {
       "types": "./dist/structure/parse.d.ts",
       "default": "./dist/structure/parse.js"

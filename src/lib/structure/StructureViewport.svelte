@@ -8,7 +8,11 @@
   // pane; scene_props supplies caller-controlled pose overrides.
   import type { ElementSymbol } from '#lib/element/index.ts'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
-  import type { IsosurfaceSettings, VolumetricData } from '#lib/isosurface/types.ts'
+  import type {
+    IsosurfaceProvider,
+    IsosurfaceSettings,
+    VolumeSource,
+  } from '#lib/isosurface/types.ts'
   import type { Vec2, Vec3 } from '#lib/math.ts'
   import type { CameraProjection } from '#lib/settings.ts'
   import type {
@@ -116,6 +120,7 @@
     frame_scene_props = {},
     gizmo = false,
     volumetric_data = undefined,
+    geometry_provider,
     isosurface_settings = undefined,
     property_colors = null,
     active_sites = [],
@@ -180,7 +185,8 @@
       | `trajectory_line_end_frame`
     >
     gizmo?: boolean | ComponentProps<typeof StructureScene>[`gizmo`]
-    volumetric_data?: VolumetricData[]
+    volumetric_data?: VolumeSource[]
+    geometry_provider?: IsosurfaceProvider
     isosurface_settings?: IsosurfaceSettings
     property_colors?: AtomPropertyColors | null
     active_sites?: number[]
@@ -579,6 +585,7 @@
         {interactive}
         gizmo={gizmo_prop}
         {volumetric_data}
+        {geometry_provider}
         {isosurface_settings}
         supercell_matrix={session.supercell_matrix}
         bind:camera_is_moving

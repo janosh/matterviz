@@ -6,7 +6,11 @@
   import type { ElementSymbol } from '#lib/element/index.ts'
   import Isosurface from '#lib/isosurface/Isosurface.svelte'
   import SlicePlane from '#lib/isosurface/SlicePlane.svelte'
-  import type { IsosurfaceSettings, VolumetricData } from '#lib/isosurface/types.ts'
+  import type {
+    IsosurfaceProvider,
+    IsosurfaceSettings,
+    VolumeSource,
+  } from '#lib/isosurface/types.ts'
   import { DEFAULT_ISOSURFACE_SETTINGS } from '#lib/isosurface/types.ts'
   import type { Vec2, Vec3 } from '#lib/math.ts'
   import * as math from '#lib/math.ts'
@@ -282,6 +286,7 @@
     cursor = $bindable(`default`),
     dragging_atoms = $bindable(false),
     volumetric_data = undefined,
+    geometry_provider,
     isosurface_settings = DEFAULT_ISOSURFACE_SETTINGS,
     slice_polygon = [],
     supercell_matrix = math.IDENTITY_3X3,
@@ -446,7 +451,8 @@
     cursor?: string // cursor style for the 3D canvas
     dragging_atoms?: boolean // true while TransformControls drag is active (skips expensive recalculations)
     // Loaded volumetric datasets for isosurface rendering
-    volumetric_data?: VolumetricData[]
+    volumetric_data?: VolumeSource[]
+    geometry_provider?: IsosurfaceProvider
     isosurface_settings?: IsosurfaceSettings // Isosurface rendering settings
     slice_polygon?: Vec3[] // where a 2D volume slice cuts the cell (see slice_cell_polygon)
     // Displayed lattice = this integer matrix x the base cell's (identity until a supercell
@@ -1960,6 +1966,7 @@
       {#if volumetric_data && isosurface_settings}
         <Isosurface
           volumes={volumetric_data}
+          {geometry_provider}
           settings={isosurface_settings}
           supercell={supercell_matrix}
           bind:building={isosurfaces_building}

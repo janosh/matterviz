@@ -7,6 +7,8 @@ import { zero_if_negligible } from '#lib/labels.ts'
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import { is_finite_matrix3x3, is_finite_vec3 } from '#lib/math.ts'
 import type { SurfaceFinish } from '#lib/settings.ts'
+import type { SurfaceLobes } from './geometry.ts'
+import type { VolumeWindow } from './sampling.ts'
 import type { Crystal } from '#lib/structure/index.ts'
 import { flatten_grid, type ScalarGrid3D } from './grid.ts'
 
@@ -49,6 +51,16 @@ export interface VolumetricData extends ScalarGrid3D<Float64Array> {
   // negative lobe; false for non-negative fields with numerical artifacts (electron density).
   // Unset infers it from the data.
   signed?: boolean
+}
+
+export type RemoteVolume = Omit<VolumetricData, `values` | `order`> & {
+  // Counts over the isovalue slider range, in 64 equal bins.
+  histogram?: Uint32Array | number[]
+}
+export type VolumeSource = VolumetricData | RemoteVolume
+
+export function is_local_volume(volume: VolumeSource): volume is VolumetricData {
+  return `values` in volume
 }
 
 // The geometric core of a VolumetricData: enough to sample, resample, and contour it.
@@ -133,10 +145,8 @@ export function volume_from_json(raw: unknown): VolumetricData {
 }
 
 // Validate the registry once and resolve every reference by stable field identity.
-export function index_volumes(
-  volumes: readonly VolumetricData[],
-): Map<string, VolumetricData> {
-  const indexed = new Map<string, VolumetricData>()
+export function index_volumes<T extends VolumeSource>(volumes: readonly T[]): Map<string, T> {
+  const indexed = new Map<string, T>()
   for (const volume of volumes) {
     if (typeof volume.id !== `string` || !volume.id.trim())
       throw new TypeError(`Volume id must be a nonempty string`)
@@ -148,7 +158,7 @@ export function index_volumes(
 
 export const normalize_active_volume_id = (
   active_volume_id: string | undefined,
-  volumes: readonly VolumetricData[],
+  volumes: readonly VolumeSource[],
 ): string | undefined =>
   volumes.some(({ id: identifier }) => identifier === active_volume_id)
     ? active_volume_id
@@ -183,7 +193,31 @@ export interface IsosurfaceLayer {
 }
 
 // Every rendered surface is an explicit layer (none renders nothing), plus shared options
+export interface IsosurfaceRequest {
+  volume: VolumeSource
+  color_volume?: VolumeSource
+  layer: IsosurfaceLayer
+  // Signed threshold for this individual surface.
+  isovalue: number
+  quality: `coarse` | `fine`
+  window: VolumeWindow | null
+  signal: AbortSignal
+}
+
+export interface IsosurfaceResult {
+  positions: Float32Array
+  normals: Float32Array
+  indices: Uint32Array
+  scalars?: Float32Array
+  lobes?: SurfaceLobes | null
+  actual_dims?: Vec3
+  downsampled?: boolean
+}
+
+export type IsosurfaceProvider = (request: IsosurfaceRequest) => Promise<IsosurfaceResult>
+
 export interface IsosurfaceSettings {
+  quality?: IsosurfaceRequest[`quality`]
   layers: IsosurfaceLayer[]
   wireframe: boolean
   // March on the source grid (default) or refine coarse geometry with a cubic B-spline.
@@ -266,7 +300,7 @@ export const SHELL_STEPS: readonly (readonly [fraction: number, opacity: number]
 // lobe takes the one after) and the negative lobe on for signed fields (`signed` hint, else
 // non-negligible negative values).
 export const auto_volume_layer = (
-  volume: VolumetricData,
+  volume: VolumeSource,
   color_offset = 0,
   shell_idx = 0,
 ): IsosurfaceLayer => {
@@ -342,11 +376,16 @@ export interface SnapIsovalueOptions {
 // `mirror` (negative lobe shown) bins count |value|, since one slider value draws both signs.
 const histogram_cache = new WeakMap<VolumetricData, Map<string, Uint32Array>>()
 export function isovalue_histogram(
-  volume: VolumetricData,
+  volume: VolumeSource,
   [low, high]: Vec2,
   mirror: boolean,
   n_bins = 64,
 ): Uint32Array {
+  if (!is_local_volume(volume)) {
+    return volume.histogram?.length === n_bins
+      ? Uint32Array.from(volume.histogram)
+      : new Uint32Array(n_bins)
+  }
   const key = `${low}|${high}|${mirror}|${n_bins}`
   let by_key = histogram_cache.get(volume)
   const cached = by_key?.get(key)
@@ -372,25 +411,27 @@ export function isovalue_histogram(
 // CHGCAR's magnetization, stay available as colour sources or manual surfaces). Only the
 // per-file fields (layers, display_range) are reset; rendering preferences carry over.
 export const auto_isosurface_settings = (
-  volume: VolumetricData,
+  volume: VolumeSource,
   {
     surface_finish,
     wireframe,
     halo,
     interpolation,
+    quality,
   }: IsosurfaceSettings = DEFAULT_ISOSURFACE_SETTINGS,
 ): IsosurfaceSettings => ({
   surface_finish,
   wireframe,
   halo,
   interpolation,
+  quality,
   layers: [auto_volume_layer(volume)],
 })
 
 // Drop missing geometry sources and clear missing scalar-color sources without retargeting.
 export const retain_volume_layers = (
   layers: IsosurfaceLayer[],
-  volumes: ReadonlyMap<string, VolumetricData>,
+  volumes: ReadonlyMap<string, VolumeSource>,
 ): IsosurfaceLayer[] =>
   layers
     .filter((layer) => volumes.has(layer.volume_id))
@@ -400,11 +441,11 @@ export const retain_volume_layers = (
         : layer,
     )
 
-export function remove_volume(
-  volumes: VolumetricData[],
+export function remove_volume<T extends VolumeSource>(
+  volumes: T[],
   layers: IsosurfaceLayer[],
   removed_id: string,
-): { volumes: VolumetricData[]; layers: IsosurfaceLayer[] } {
+): { volumes: T[]; layers: IsosurfaceLayer[] } {
   const retained = volumes.filter(({ id: identifier }) => identifier !== removed_id)
   return { volumes: retained, layers: retain_volume_layers(layers, index_volumes(retained)) }
 }
@@ -429,10 +470,10 @@ export function label_file_volumes(
 
 // A source publication replaces matching IDs and removes fields that disappeared.
 // Surviving fields retain all user layers, including an intentionally empty set.
-export function merge_imported_volumes(
-  existing: VolumetricData[],
+export function merge_imported_volumes<T extends VolumeSource>(
+  existing: T[],
   existing_layers: IsosurfaceLayer[],
-  incoming: VolumetricData[],
+  incoming: T[],
 ) {
   const previous = index_volumes(existing)
   const replacements = index_volumes(incoming)

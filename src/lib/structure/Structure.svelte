@@ -47,8 +47,9 @@
   import type { VolumeSliceSettings } from '#lib/isosurface/slice-settings.ts'
   import {
     type IsosurfaceLayer,
+    type IsosurfaceProvider,
     type IsosurfaceSettings,
-    type VolumetricData,
+    type VolumeSource,
     normalize_active_volume_id,
     index_volumes,
     with_isosurface_defaults,
@@ -233,7 +234,8 @@
     hidden_elements = $bindable(new SvelteSet<ElementSymbol>()),
 
     symmetry_settings = $bindable(symmetry.default_sym_settings),
-    volumetric_data = $bindable<VolumetricData[] | undefined>(),
+    volumetric_data = $bindable<VolumeSource[] | undefined>(),
+    geometry_provider,
     isosurface_settings = $bindable<Partial<IsosurfaceSettings>>({}),
     slice_settings = $bindable<Partial<VolumeSliceSettings>>({}),
     display_mode = $bindable<StructureDisplayMode>(`structure`),
@@ -399,7 +401,8 @@
     // surfaces and color references, while a parent replacing fields updates
     // isosurface_settings itself. A volumetric file import adds its fields only when the ordered
     // atoms, species and lattice match the current structure, else replaces scene and fields.
-    volumetric_data?: VolumetricData[]
+    volumetric_data?: VolumeSource[]
+    geometry_provider?: IsosurfaceProvider
     // Isosurface rendering settings (iso value, opacity, ...) for `volumetric_data`; missing
     // keys take DEFAULT_ISOSURFACE_SETTINGS.
     isosurface_settings?: Partial<IsosurfaceSettings>
@@ -1130,10 +1133,13 @@
   // Primary-pane outputs: scene/camera for export, readouts for the controls pane
   let scene = $state<Scene | undefined>(undefined)
   let camera = $state<Camera | undefined>(undefined)
-  let slice_volume = $derived(
+  let selected_volume = $derived(
     hidden_volume_ids.has(active_volume_id ?? ``)
       ? undefined
       : volume_by_id.get(active_volume_id ?? ``),
+  )
+  const slice_volume = $derived(
+    selected_volume && `values` in selected_volume ? selected_volume : undefined,
   )
   // Split mode marks the cross-section's plane in the 3D scene
   let slice_polygon = $derived.by(() => {
@@ -1180,6 +1186,7 @@
     scene_props,
     gizmo: scene_props.gizmo,
     volumetric_data,
+    geometry_provider,
   })
   // The viewer's own overrides of scene settings, read through getters for the same reason:
   // a cutaway or opacity slider marks only the scene props it feeds

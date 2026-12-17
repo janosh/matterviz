@@ -24,10 +24,16 @@
     resolve_volume_window,
     sample_volume_at_positions,
   } from './sampling.ts'
-  import type { IsosurfaceLayer, IsosurfaceSettings, VolumetricData } from './types.ts'
+  import type {
+    IsosurfaceProvider,
+    IsosurfaceLayer,
+    IsosurfaceSettings,
+    VolumeSource,
+  } from './types.ts'
   import {
     DEFAULT_ISOSURFACE_SETTINGS,
     index_volumes,
+    is_local_volume,
     MAX_CUBIC_GRID_POINTS,
   } from './types.ts'
   import { cubic_surface_volume } from './spline.ts'
@@ -35,13 +41,15 @@
 
   let {
     volumes = [],
+    geometry_provider,
     settings = DEFAULT_ISOSURFACE_SETTINGS,
     supercell = IDENTITY_3X3,
     on_error,
     building = $bindable(false),
   }: {
     // Volumetric fields (charge density, ESP, ...) that layers pick their geometry and color sources from, matched by volume id.
-    volumes?: VolumetricData[]
+    geometry_provider?: IsosurfaceProvider
+    volumes?: VolumeSource[]
     // Layers (isovalue, color, opacity, source volumes), wireframe toggle, halo and display range; defaults to DEFAULT_ISOSURFACE_SETTINGS.
     settings?: IsosurfaceSettings
     // Integer supercell matrix periodic surfaces span (color sampling wraps the original volume)
@@ -61,7 +69,7 @@
   // rendering needs an explicit invalidate to repaint
   const threlte = useThrelte()
 
-  type ResolvedLayer = IsosurfaceLayer & { volume: VolumetricData }
+  type ResolvedLayer = IsosurfaceLayer & { volume: VolumeSource }
   const volume_by_id = $derived(index_volumes(volumes))
   // Missing geometry sources render nothing; they never borrow another volume's data.
   const resolved_layers = $derived(
@@ -73,8 +81,8 @@
 
   // Stable identity tokens for volume objects so cache keys detect replacement
   let vol_id_counter = 0
-  const vol_ids = new WeakMap<VolumetricData, number>()
-  const vol_id = (vol: VolumetricData): number => {
+  const vol_ids = new WeakMap<object, number>()
+  const vol_id = (vol: object): number => {
     const identifier = vol_ids.get(vol) ?? ++vol_id_counter
     vol_ids.set(vol, identifier)
     return identifier
@@ -82,7 +90,7 @@
 
   // Finite extraction window: always for periodic volumes (supercell + halo, or an explicit
   // display range), only an explicit crop for finite ones
-  const effective_window = (vol: VolumetricData): VolumeWindow | null =>
+  const effective_window = (vol: VolumeSource): VolumeWindow | null =>
     resolve_volume_window(vol, {
       display_range: settings.display_range,
       supercell,
@@ -93,16 +101,17 @@
   // A volume's marching-cubes grid, cached across isovalue changes.
   type PreparedGrid = ReturnType<typeof prepare_geometry_grid> & { key: string }
   // Keyed by volume object so removed/replaced volumes release their grids to GC
-  const prepared_cache = new WeakMap<VolumetricData, PreparedGrid>()
+  const prepared_cache = new WeakMap<VolumeSource, PreparedGrid>()
 
-  const grid_key = (vol: VolumetricData): string =>
+  const grid_key = (vol: VolumeSource): string =>
     JSON.stringify([effective_window(vol), settings.interpolation ?? `linear`])
 
   // Prepared on the main thread (~4 ms at 300³): posting the source volume to the worker
   // instead structured-cloned all of it (216 MB, ~70 ms) just to be resampled there
-  const prepared_grid = (vol: VolumetricData, isovalue: number): PreparedGrid => {
+  const prepared_grid = (vol: VolumeSource, isovalue: number): PreparedGrid => {
     const start = performance.now()
     const key = grid_key(vol)
+    if (!is_local_volume(vol)) throw new Error(`Missing geometry provider for ${vol.id}`)
     const window = effective_window(vol)
     const cubic = settings.interpolation === `cubic`
     // A requested window has coordinates in the original volume. Only a whole finite
@@ -170,7 +179,8 @@
   let rebuild_in_flight: Promise<void> | null = null
   // Aborting rejects this component's pending worker request; the shared client tears the
   // worker down once no caller awaits it, so an extraction nobody needs stops burning CPU
-  let geometry_job: { abort: AbortController; volumes: Set<VolumetricData> } | undefined
+  let provider_active = false
+  let geometry_job: { abort: AbortController; volumes: Set<VolumeSource> } | undefined
 
   function cancel_geometry_worker(): void {
     geometry_job?.abort.abort(new Error(`Isosurface geometry job superseded`))
@@ -180,6 +190,7 @@
   // Drop pending and in-flight rebuilds and dispose every geometry
   function reset_surfaces() {
     rebuild_generation++
+    rebuild_in_flight = null
     cancelAnimationFrame(raf_id)
     raf_id = 0
     building = false
@@ -207,13 +218,26 @@
   const lobe_color = (layer: ResolvedLayer, sign: 1 | -1): string =>
     layer.show_negative && sign * layer.isovalue < 0 ? layer.negative_color : layer.color
 
-  const geometry_key = ({ volume_id, volume, isovalue }: ResolvedLayer, sign: 1 | -1) =>
-    value_key([volume_id, vol_id(volume), sign * isovalue, grid_key(volume)])
+  function geometry_key(layer: ResolvedLayer, sign: 1 | -1) {
+    const { volume_id, volume, isovalue } = layer
+    const color = color_vol_of(layer)
+    return value_key([
+      volume_id,
+      vol_id(volume),
+      sign * isovalue,
+      grid_key(volume),
+      geometry_provider && [
+        vol_id(geometry_provider),
+        settings.quality ?? `fine`,
+        color && vol_id(color),
+      ],
+    ])
+  }
 
   type BuiltSurface = Pick<MeshEntry, `geometry` | `lobes`>
   type PendingSurface = Pick<MeshEntry, `key` | `geo_key` | `layer_idx` | `sign`> & {
     isovalue: number
-    volume: VolumetricData
+    volume: VolumeSource
   }
 
   // Levels using the same field region share one worker input, including mirrored lobes.
@@ -300,21 +324,54 @@
     }
 
     let geometries = new Map<string, BuiltSurface>()
-    const jobs = geometry_jobs(pending)
-    if (use_geometry_worker(jobs)) {
+    const provider = geometry_provider
+    const samples = new Map<string, Float32Array>()
+    const jobs = provider ? [] : geometry_jobs(pending)
+    if ((provider && pending.length) || use_geometry_worker(jobs)) {
       const abort = new AbortController()
       geometry_job = { abort, volumes: new Set(pending.map(({ volume }) => volume)) }
       try {
-        const response = await compute_geometries_async(
-          { volumes: jobs },
-          {},
-          { signal: abort.signal },
-        )
+        const response = provider
+          ? {
+              surfaces: await Promise.all(
+                pending.map(async ({ key, volume, isovalue, layer_idx }) => {
+                  const layer = layers[layer_idx]
+                  const color_volume = color_vol_of(layer)
+                  const result = await provider({
+                    layer,
+                    volume,
+                    color_volume,
+                    isovalue,
+                    window: effective_window(volume),
+                    quality: settings.quality ?? `fine`,
+                    signal: abort.signal,
+                  })
+                  if (color_volume && !is_local_volume(color_volume) && !result.scalars)
+                    throw new Error(`Missing scalars for ${color_volume.id}`)
+                  if (result.scalars) {
+                    const vertices = result.positions.length / 3
+                    if (result.scalars.length !== vertices)
+                      throw new Error(
+                        `Expected one scalar per vertex, got ${result.scalars.length} scalars for ${vertices} vertices`,
+                      )
+                    samples.set(key, result.scalars)
+                  }
+                  return {
+                    ...result,
+                    token: key,
+                    lobes: result.lobes ?? null,
+                    marching_cubes_ms: 0,
+                  }
+                }),
+              ),
+            }
+          : await compute_geometries_async({ volumes: jobs }, {}, { signal: abort.signal })
         if (generation !== rebuild_generation) return
         geometries = ingest_geometry_result(response, true)
       } catch (error) {
         // a superseded or aborted job fails silently; real failures reach request_rebuild
         if (generation !== rebuild_generation || abort.signal.aborted) return
+        abort.abort()
         throw error
       } finally {
         if (geometry_job?.abort === abort) geometry_job = undefined
@@ -342,6 +399,7 @@
         const built = geometries.get(plan.key)
         if (!built) return []
         const { key, geo_key, layer_idx, sign } = plan
+        const color = color_vol_of(layers[layer_idx])
         return [
           {
             key,
@@ -350,8 +408,8 @@
             sign,
             ...built,
             render_order: 0,
-            scalars: null,
-            scalars_volume_id: null,
+            scalars: samples.get(key) ?? null,
+            scalars_volume_id: color && samples.has(key) ? vol_id(color) : null,
             color_key: null,
           },
         ]
@@ -422,6 +480,7 @@
           report_error(`Isosurface geometry failed: ${to_error(error).message}`)
         })
         .finally(() => {
+          if (generation !== rebuild_generation) return
           rebuild_in_flight = null
           // a reset (unmount, all volumes removed) already cleared the flag; a rebuild
           // requested meanwhile has yet to run
@@ -439,6 +498,12 @@
       untrack(reset_surfaces)
       return
     }
+    if (geometry_provider || provider_active) {
+      rebuild_generation++
+      rebuild_in_flight = null
+      cancel_geometry_worker()
+    }
+    provider_active = Boolean(geometry_provider)
     // A worker job for a volume that left the scene would only hold up the new surfaces
     const live_volumes = new Set(untrack(() => resolved_layers.map(({ volume }) => volume)))
     if (geometry_job && ![...geometry_job.volumes].every((vol) => live_volumes.has(vol))) {
@@ -454,8 +519,10 @@
     JSON.stringify(value, (_, val) => (typeof val === `function` ? String(val) : val))
 
   // Vertices and volumes share the structure coordinate frame
-  const sample_entry_scalars = (entry: MeshEntry, color_vol: VolumetricData): Float32Array =>
+  const sample_entry_scalars = (entry: MeshEntry, color_vol: VolumeSource): Float32Array =>
     time_stage(`sample_scalars`, () => {
+      if (!is_local_volume(color_vol))
+        throw new Error(`Missing geometry provider for ${color_vol.id}`)
       const positions = entry.geometry.getAttribute(`position`).array as Float32Array
       return sample_volume_at_positions(color_vol, positions, {
         out_of_bounds: color_vol.periodic ? `clamp` : `fallback`,
@@ -464,7 +531,7 @@
     })
 
   // The layer's scalar-color-source volume, if any
-  const color_vol_of = (layer: IsosurfaceLayer | undefined): VolumetricData | undefined =>
+  const color_vol_of = (layer: IsosurfaceLayer | undefined): VolumeSource | undefined =>
     layer?.color_volume_id != null ? volume_by_id.get(layer.color_volume_id) : undefined
 
   function apply_vertex_colors(entries: MeshEntry[], layers: ResolvedLayer[]) {
@@ -484,6 +551,7 @@
       }
       const color_vol_id = vol_id(color_vol)
       if (!entry.scalars || entry.scalars_volume_id !== color_vol_id) {
+        if (!is_local_volume(color_vol)) continue
         entry.scalars = sample_entry_scalars(entry, color_vol)
         entry.scalars_volume_id = color_vol_id
       }
@@ -516,7 +584,10 @@
     // array is reused, so recolors cause no GPU buffer churn)
     for (const entry of entries) {
       const layer = layers[entry.layer_idx]
-      if (!layer || !entry.scalars) continue
+      if (!layer) continue
+      const color_vol = color_vol_of(layer)
+      if (!color_vol || !entry.scalars || entry.scalars_volume_id !== vol_id(color_vol))
+        continue
       const scalars = entry.scalars
       const color_scale = layer.color_scale ?? {}
       const options = {

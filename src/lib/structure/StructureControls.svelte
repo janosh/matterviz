@@ -24,7 +24,11 @@
   import IsosurfaceControls from '#lib/isosurface/IsosurfaceControls.svelte'
   import VolumeSliceControls from '#lib/isosurface/VolumeSliceControls.svelte'
   import type { VolumeSliceSettings } from '#lib/isosurface/slice-settings.ts'
-  import type { IsosurfaceSettings, VolumetricData } from '#lib/isosurface/types.ts'
+  import {
+    is_local_volume,
+    type IsosurfaceSettings,
+    type VolumeSource,
+  } from '#lib/isosurface/types.ts'
   import { capitalize } from '#lib/labels.ts'
   import ExportDestination from 'svelte-widgets/ExportDestination.svelte'
   import { type Vec3, to_degrees, to_radians } from '#lib/math.ts'
@@ -99,7 +103,7 @@
     structure = undefined,
     sym_data = null,
     cell_type = $bindable(`original`),
-    volumetric_data = $bindable<VolumetricData[]>(),
+    volumetric_data = $bindable<VolumeSource[]>(),
     isosurface_settings = $bindable<IsosurfaceSettings>(),
     slice_settings = $bindable<Partial<VolumeSliceSettings>>(),
     active_volume_id = $bindable<string | undefined>(),
@@ -141,7 +145,7 @@
     structure?: AnyStructure
     sym_data?: SymmetryDataset | null
     cell_type?: CellType // Cell type: original, conventional, or primitive
-    volumetric_data?: VolumetricData[] // Volumetric data volumes for isosurface controls
+    volumetric_data?: VolumeSource[] // Volumetric data volumes for isosurface controls
     isosurface_settings?: IsosurfaceSettings // Isosurface rendering settings
     slice_settings?: Partial<VolumeSliceSettings> // 2D cross-section sampling and rendering settings
     active_volume_id?: string // Selected volume ID
@@ -1310,7 +1314,7 @@
         {#if display_mode !== `structure` && slice_settings}
           <VolumeSliceControls
             bind:settings={slice_settings}
-            volumes={volumetric_data}
+            volumes={volumetric_data.filter(is_local_volume)}
             bind:active_volume_id
             show_plane_toggle={display_mode === `split`}
           />

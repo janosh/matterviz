@@ -1,7 +1,11 @@
 // Applies an open_material result to Structure's document state. Parsing stays in the shared
 // runtime; this only preserves the viewer's multi-volume merge behavior.
 import type { OpenedMaterial } from '#lib/file-viewer/open.ts'
-import type { IsosurfaceSettings, VolumetricData } from '#lib/isosurface/index.ts'
+import type {
+  IsosurfaceSettings,
+  VolumeSource,
+  VolumetricData,
+} from '#lib/isosurface/index.ts'
 import {
   auto_isosurface_settings,
   label_file_volumes,
@@ -16,17 +20,17 @@ import type { AnyStructure } from './index.ts'
 const same_coordinate = (left: number, right: number): boolean =>
   Number.isFinite(left) && Number.isFinite(right) && Math.abs(left - right) < 1e-8
 
-export type StructureDocument = {
+export type StructureDocument<T extends VolumeSource = VolumeSource> = {
   structure: AnyStructure | undefined
-  volumetric_data: VolumetricData[] | undefined
+  volumetric_data: T[] | undefined
   isosurface_settings: IsosurfaceSettings
   active_volume_id: string | undefined
 }
 
-export function apply_structure_material(
-  current: StructureDocument,
+export function apply_structure_material<T extends VolumeSource>(
+  current: StructureDocument<T>,
   opened: OpenedMaterial,
-): { document: StructureDocument; notice?: string } {
+): { document: StructureDocument<T | VolumetricData>; notice?: string } {
   if (opened.type !== `isosurface` && opened.type !== `structure`) {
     throw new Error(`${opened.filename} is ${opened.type}, not a structure`)
   }
@@ -68,7 +72,7 @@ export function apply_structure_material(
     const { filename, source_filename } = opened.provenance
     const incoming = label_file_volumes(volumetric.volumes, filename, source_filename)
     if (same_structure && current.volumetric_data?.length) {
-      const merged = merge_imported_volumes(
+      const merged = merge_imported_volumes<T | VolumetricData>(
         current.volumetric_data,
         current.isosurface_settings.layers,
         incoming,

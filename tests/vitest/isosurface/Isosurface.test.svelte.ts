@@ -5,6 +5,8 @@ import type * as geometry_module from '#lib/isosurface/geometry.ts'
 import Isosurface from '#lib/isosurface/Isosurface.svelte'
 import type {
   IsosurfaceLayer,
+  IsosurfaceProvider,
+  VolumeSource,
   IsosurfaceSettings,
   VolumetricData,
 } from '#lib/isosurface/types.ts'
@@ -89,7 +91,8 @@ const big_volume = (): VolumetricData => ({
 })
 
 type Props = {
-  volumes: VolumetricData[]
+  volumes: VolumeSource[]
+  geometry_provider?: IsosurfaceProvider
   settings: IsosurfaceSettings
   on_error?: (message: string) => void
   building?: boolean
@@ -170,6 +173,84 @@ afterEach(() => {
   vi.unstubAllGlobals()
   compute_geometries_async.mockReset()
   compute_geometries_async.release.mockReset()
+})
+
+function mount_provider() {
+  const { values: _values, order: _order, ...volume } = positive_volume()
+  const mesh = {
+    positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+    normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+    indices: new Uint32Array([0, 1, 2]),
+    scalars: new Float32Array([0, 1, 2]),
+  }
+  const provider = vi.fn<IsosurfaceProvider>().mockResolvedValue(mesh)
+  const on_error = vi.fn()
+  const props = mount_isosurface({
+    volumes: [volume, { ...volume, id: `color` }, { ...volume, id: `other` }],
+    geometry_provider: provider,
+    on_error,
+  })
+  return { mesh, provider, props, on_error }
+}
+
+test(`switching color sources keeps the previous colors until new samples arrive`, async () => {
+  const { mesh, provider, props } = mount_provider()
+  const surface = props.settings.layers[0]
+  surface.color_volume_id = `color`
+  await settle()
+  const colors = () => geometry_of(meshes()[0]).getAttribute(`color`).array.slice()
+  const original = colors()
+  const pending = Promise.withResolvers<typeof mesh>()
+  provider.mockReturnValueOnce(pending.promise)
+  surface.color_volume_id = `other`
+  surface.color_scale = { value_range: [0, 8] }
+  await settle()
+  expect(provider.mock.calls.at(-1)?.[0].color_volume?.id).toBe(`other`)
+  expect(colors()).toEqual(original)
+  pending.resolve({ ...mesh, scalars: new Float32Array([8, 4, 0]) })
+  await settle()
+  expect(colors()).not.toEqual(original)
+})
+
+test(`provider reports a scalar count mismatch and preserves the last mesh`, async () => {
+  const { mesh, provider, props, on_error } = mount_provider()
+  await settle()
+  const previous = geometry_of(meshes()[0])
+  provider.mockResolvedValueOnce({ ...mesh, scalars: new Float32Array(2) })
+  props.settings.layers[0].color_volume_id = `color`
+  await settle()
+  expect(on_error).toHaveBeenCalledWith(expect.stringContaining(`2 scalars for 3 vertices`))
+  expect(geometry_of(meshes()[0])).toBe(previous)
+})
+
+test(`provider keeps scalar colors local and supersedes pending quality changes`, async () => {
+  const { mesh, provider, props, on_error } = mount_provider()
+  await settle()
+  expect(provider).toHaveBeenCalledWith(
+    expect.objectContaining({ quality: `fine`, color_volume: undefined }),
+  )
+  props.settings.layers[0].color_volume_id = `color`
+  await settle()
+  expect(geometry_of(meshes()[0]).getAttribute(`color`)).toBeDefined()
+  props.settings.layers[0].opacity = 0.4
+  props.settings.layers[0].color_scale = { value_range: [0, 3] }
+  await settle()
+  expect(provider).toHaveBeenCalledTimes(2)
+  const previous = geometry_of(meshes()[0])
+  const pending = Promise.withResolvers<typeof mesh>()
+  provider.mockReturnValueOnce(pending.promise)
+  props.settings.quality = `coarse`
+  await settle()
+  const [request] = provider.mock.calls[2]
+  expect(request.quality).toBe(`coarse`)
+  provider.mockRejectedValueOnce(new Error(`offline`))
+  props.settings.layers[0].isovalue = 0.45
+  await settle()
+  expect(request.signal.aborted).toBe(true)
+  pending.resolve(mesh)
+  await settle()
+  expect(on_error).toHaveBeenCalledWith(expect.stringContaining(`offline`))
+  expect(geometry_of(meshes()[0])).toBe(previous)
 })
 
 // shell_front_alpha evaluated on numbers instead of shader nodes
