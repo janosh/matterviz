@@ -3,7 +3,7 @@
   import { format_num } from 'svelte-widgets/format'
   import { track_settings } from '#lib/controls.ts'
   import { ISO_COLORMAPS } from './coloring.ts'
-  import type { VolumetricData } from './types.ts'
+  import type { VolumeSource } from './types.ts'
   import { format_data_value, index_volumes, normalize_active_volume_id } from './types.ts'
   import { html_to_text } from 'svelte-widgets/utils'
   import MillerIndexInput from '#lib/MillerIndexInput.svelte'
@@ -39,7 +39,7 @@
     show_plane_toggle = false,
   }: {
     settings?: Partial<VolumeSliceSettings>
-    volumes?: VolumetricData[]
+    volumes?: VolumeSource[]
     active_volume_id?: string
     // Offer settings.show_plane, for hosts that draw the slice plane in a 3D view
     show_plane_toggle?: boolean

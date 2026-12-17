@@ -3,11 +3,11 @@ import VolumeSlice from '#lib/isosurface/VolumeSlice.svelte'
 import VolumeSliceView from '#lib/isosurface/VolumeSliceView.svelte'
 import * as slice_module from '#lib/isosurface/slice.ts'
 import type { VolumeSliceSettings } from '#lib/isosurface/slice-settings.ts'
-import type { SliceResult } from '#lib/isosurface/slice.ts'
+import type { SliceProvider, SliceResult } from '#lib/isosurface/slice.ts'
 import type { VolumeSliceMode } from '#lib/isosurface/slice-rendering.ts'
 import type { Vec2 } from '#lib/math.ts'
 import { rgb } from 'd3-color'
-import { mount, tick, type ComponentProps } from 'svelte'
+import { mount, tick, unmount, type ComponentProps } from 'svelte'
 import { afterEach, describe, expect, test, vi, onTestFinished } from 'vite-plus/test'
 import { click_export, export_via_pane } from '../setup.ts'
 import { make_grid, make_volume } from '../test-fixtures.ts'
@@ -287,6 +287,99 @@ test(`VolumeSliceView re-samples for plane changes only`, async () => {
   props.export_formats = []
   await tick()
   expect(export_toggle()).toBeNull()
+})
+
+const mount_remote_slice = (slice_provider?: SliceProvider) => {
+  mock_canvas()
+  const local = make_volume(make_grid(4, 4, 4, (col, row, depth) => col + row + depth))
+  const { values: _values, order: _order, ...volume } = local
+  const props = $state<ComponentProps<typeof VolumeSliceView>>({
+    volume,
+    slice_provider,
+    settings: { resolution: 4, render_mode: `filled` },
+  })
+  const component = mount(VolumeSliceView, { target: document.body, props })
+  const change = async (settings: Partial<VolumeSliceSettings>) => {
+    props.settings = { ...props.settings, ...settings }
+    await tick()
+    await new Promise(requestAnimationFrame)
+    await tick()
+  }
+  return { props, local, component, change }
+}
+
+test(`remote slices ignore stale replies and only request sampling edits`, async () => {
+  let host_state = $state(0)
+  const first = Promise.withResolvers<SliceResult>()
+  const latest = Promise.withResolvers<SliceResult>()
+  const provider = vi
+    .fn<SliceProvider>()
+    .mockReturnValueOnce(first.promise)
+    .mockImplementationOnce(async () => {
+      void host_state
+      return make_slice(6, 6)
+    })
+    .mockReturnValueOnce(latest.promise)
+  const { component, change } = mount_remote_slice(provider)
+  await tick()
+  const [request] = provider.mock.calls[0]
+  const { signal, ...payload } = request
+  expect(structuredClone(payload)).toEqual({
+    volume_id: `0`,
+    resolution: [4, 4],
+    plane: request.plane,
+  })
+  expect(document.querySelector(`[aria-busy="true"]`)).not.toBeNull()
+  const slider = document.querySelector(`input[aria-label="Slice position on canvas"]`)
+  await change({ position: 0.3, resolution: 6 })
+  expect(signal.aborted).toBe(true)
+  await vi.waitFor(() => expect(document.querySelector(`canvas`)?.width).toBe(6))
+  first.resolve(make_slice())
+  host_state++
+  await change({
+    color_scale: `interpolateViridis`,
+    contour_levels: 4,
+    render_mode: `both`,
+    show_plane: false,
+  })
+  expect(provider).toHaveBeenCalledTimes(2)
+  expect(document.querySelector(`canvas`)?.width).toBe(6)
+  expect(document.querySelector(`input[aria-label="Slice position on canvas"]`)).toBe(slider)
+  await change({ position: 0.9 })
+  await unmount(component)
+  expect(provider.mock.calls[2][0].signal.aborted).toBe(true)
+  latest.reject(new Error(`late failure`))
+})
+
+test.each([
+  [`short data`, { data: new Float64Array(2) }],
+  [`short mask`, { mask: new Uint8Array(2) }],
+  [`wrong dimensions`, { width: 2, height: 8 }],
+  [`reversed range`, { min: 2, max: 1 }],
+] as const)(
+  `remote slice rejects %s and recovers when the source becomes local`,
+  async (_case, bad) => {
+    const provider = vi.fn<SliceProvider>().mockResolvedValue({ ...make_slice(), ...bad })
+    const { props, local } = mount_remote_slice(provider)
+    await vi.waitFor(() => expect(document.body.textContent).toContain(`Cross-section failed`))
+    expect(document.querySelector(`canvas`)).toBeNull()
+    props.volume = local
+    await tick()
+    expect(document.querySelector(`canvas`)?.width).toBe(4)
+    expect(provider).toHaveBeenCalledOnce()
+  },
+)
+
+test(`standalone slices report missing providers and host failures, then recover`, async () => {
+  const { props } = mount_remote_slice()
+  await tick()
+  expect(document.body.textContent).toContain(`Missing slice provider`)
+  props.slice_provider = async () => {
+    throw new Error(`offline`)
+  }
+  await vi.waitFor(() => expect(document.body.textContent).toContain(`offline`))
+  props.slice_provider = async () => make_slice()
+  await vi.waitFor(() => expect(document.querySelector(`canvas`)?.width).toBe(4))
 })
 
 // A drag must not drop to a lower preview resolution and then jump back once it rests

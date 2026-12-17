@@ -371,8 +371,11 @@ export function split_lobes(
   const cursor = offsets.slice(0, -1)
   const sorted = new Uint32Array(indices.length)
   for (let tri = 0; tri < n_tris; tri++) {
-    sorted.set(indices.subarray(3 * tri, 3 * tri + 3), cursor[tri_lobes[tri]])
-    cursor[tri_lobes[tri]] += 3
+    const lobe = tri_lobes[tri]
+    const dest = cursor[lobe]
+    for (let corner = 0; corner < 3; corner++)
+      sorted[dest + corner] = indices[3 * tri + corner]
+    cursor[lobe] += 3
   }
   indices.set(sorted)
   // Bounding box per lobe, then its circumscribed sphere (as Box3.getBoundingSphere)
@@ -408,8 +411,12 @@ export const compute_isosurface_geometries = (input: GeometryInput): GeometryRes
       // Front faces must point away from the enclosed lobe for the transparent back-then-front
       // pass and winding-derived normals; a negative lobe encloses values below the isovalue
       if (isovalue < 0) {
-        for (let idx = 0; idx < indices.length; idx += 3)
-          indices.subarray(idx + 1, idx + 3).reverse()
+        // Swap in place without allocating a typed-array view for every triangle.
+        for (let idx = 1; idx < indices.length; idx += 3) {
+          const second = indices[idx]
+          indices[idx] = indices[idx + 1]
+          indices[idx + 1] = second
+        }
         for (let idx = 0; idx < normals.length; idx++) normals[idx] *= -1
       }
       return {

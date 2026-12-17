@@ -273,6 +273,21 @@
   </LazyMount>
 </div>
 
+<h2>Remote volumes</h2>
+<p>
+  To keep large grids on a server or in a worker, pass <code>RemoteVolume</code> metadata in
+  <code>volumetric_data</code>. Supply <code>geometry_provider</code> for 3D surfaces,
+  <code>slice_provider</code> for cross-sections, or both. Local fields can share the same viewer.
+</p>
+<p>
+  A slice request carries the field ID (<code>volume_id</code>), a Cartesian
+  <code>plane</code>, and the exact pixel <code>resolution</code>. Use the <code>signal</code>
+  to cancel obsolete requests. On the host, look up the field by ID and call
+  <code>sample_plane_slice(field, plane, &#123; resolution &#125;)</code> from
+  <code>matterviz/isosurface/compute</code>. Cache <code>upsample_volume(field)</code> per field
+  to match the viewer’s smoothing on coarse grids. Color and contour edits reuse the samples.
+</p>
+
 <style>
   .render-modes {
     container-type: inline-size;

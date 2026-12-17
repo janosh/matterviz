@@ -54,8 +54,8 @@ export interface VolumetricData extends ScalarGrid3D<Float64Array> {
 }
 
 export type RemoteVolume = Omit<VolumetricData, `values` | `order`> & {
-  // Counts over the isovalue slider range, in 64 equal bins.
-  histogram?: Uint32Array | number[]
+  // Counts are only meaningful for the same slider bounds and sign convention.
+  histogram?: { range: Vec2; mirror: boolean; counts: Uint32Array | number[] }
 }
 export type VolumeSource = VolumetricData | RemoteVolume
 
@@ -192,11 +192,11 @@ export interface IsosurfaceLayer {
   color_scale?: ColorScale
 }
 
-// Every rendered surface is an explicit layer (none renders nothing), plus shared options
+// The host resolves stable IDs. Only the signal stays on the client when using IPC.
 export interface IsosurfaceRequest {
-  volume: VolumeSource
-  color_volume?: VolumeSource
-  layer: IsosurfaceLayer
+  volume_id: string
+  color_volume_id?: string
+  interpolation: NonNullable<IsosurfaceSettings[`interpolation`]>
   // Signed threshold for this individual surface.
   isovalue: number
   quality: `coarse` | `fine`
@@ -204,18 +204,19 @@ export interface IsosurfaceRequest {
   signal: AbortSignal
 }
 
+// Borrowed, read-only buffers. Positions are Cartesian xyz in the structure's frame.
+// Index triples wind outwards, including on the negative lobe. Out-of-grid scalars may be NaN.
 export interface IsosurfaceResult {
   positions: Float32Array
   normals: Float32Array
   indices: Uint32Array
   scalars?: Float32Array
   lobes?: SurfaceLobes | null
-  actual_dims?: Vec3
-  downsampled?: boolean
 }
 
 export type IsosurfaceProvider = (request: IsosurfaceRequest) => Promise<IsosurfaceResult>
 
+// Every rendered surface is an explicit layer. Quality is a hint for remote extraction.
 export interface IsosurfaceSettings {
   quality?: IsosurfaceRequest[`quality`]
   layers: IsosurfaceLayer[]
@@ -382,8 +383,12 @@ export function isovalue_histogram(
   n_bins = 64,
 ): Uint32Array {
   if (!is_local_volume(volume)) {
-    return volume.histogram?.length === n_bins
-      ? Uint32Array.from(volume.histogram)
+    const bins = volume.histogram
+    return bins?.mirror === mirror &&
+      bins.range[0] === low &&
+      bins.range[1] === high &&
+      bins.counts.length === n_bins
+      ? Uint32Array.from(bins.counts)
       : new Uint32Array(n_bins)
   }
   const key = `${low}|${high}|${mirror}|${n_bins}`

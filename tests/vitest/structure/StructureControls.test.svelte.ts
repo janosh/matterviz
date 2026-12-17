@@ -1439,7 +1439,12 @@ describe(`StructureControls reactive props`, () => {
     await tick()
     expect(state.scene_props.polyhedra_show_edges).toBe(false)
     expect(reset_button(`polyhedra`)).not.toBeNull()
-    await reset_row(`polyhedra_show_edges`)
+    // A lone checkbox resets with its section. The color row below keeps its own reset.
+    expect(
+      target.querySelector(`[data-key="polyhedra_show_edges"] .setting-reset-button`),
+    ).toBeNull()
+    reset_button(`polyhedra`)?.click()
+    await tick()
     expect(state.scene_props.polyhedra_show_edges).toBe(true)
     expect(reset_button(`polyhedra`)).toBeNull()
 

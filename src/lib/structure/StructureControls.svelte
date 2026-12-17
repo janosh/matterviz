@@ -106,6 +106,7 @@
     volumetric_data = $bindable<VolumeSource[]>(),
     isosurface_settings = $bindable<IsosurfaceSettings>(),
     slice_settings = $bindable<Partial<VolumeSliceSettings>>(),
+    slice_volumes: slice_volumes_prop,
     active_volume_id = $bindable<string | undefined>(),
     display_mode = `structure`,
     multi_view = $bindable(false),
@@ -148,6 +149,7 @@
     volumetric_data?: VolumeSource[] // Volumetric data volumes for isosurface controls
     isosurface_settings?: IsosurfaceSettings // Isosurface rendering settings
     slice_settings?: Partial<VolumeSliceSettings> // 2D cross-section sampling and rendering settings
+    slice_volumes?: VolumeSource[] // Selected by the viewer according to host sampling support
     active_volume_id?: string // Selected volume ID
     display_mode?: StructureDisplayMode
     multi_view?: boolean
@@ -173,6 +175,9 @@
     ordering_report?: () => string
   } = $props()
 
+  const slice_volumes = $derived(
+    slice_volumes_prop ?? volumetric_data?.filter(is_local_volume) ?? [],
+  )
   let controls_pane = $state<HTMLDivElement | null>(null)
   let controls_pane_size = $state<StructurePaneSize>()
   // where a resize drag leaves the pane's width and the height cap of its scrolling content
@@ -1311,10 +1316,10 @@
           split: `isosurface + cross-section`,
         }[display_mode]}
       >
-        {#if display_mode !== `structure` && slice_settings}
+        {#if display_mode !== `structure` && slice_settings && slice_volumes.length}
           <VolumeSliceControls
             bind:settings={slice_settings}
-            volumes={volumetric_data.filter(is_local_volume)}
+            volumes={slice_volumes}
             bind:active_volume_id
             show_plane_toggle={display_mode === `split`}
           />

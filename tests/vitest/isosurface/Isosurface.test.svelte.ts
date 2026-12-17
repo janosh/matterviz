@@ -205,7 +205,7 @@ test(`switching color sources keeps the previous colors until new samples arrive
   surface.color_volume_id = `other`
   surface.color_scale = { value_range: [0, 8] }
   await settle()
-  expect(provider.mock.calls.at(-1)?.[0].color_volume?.id).toBe(`other`)
+  expect(provider.mock.calls.at(-1)?.[0].color_volume_id).toBe(`other`)
   expect(colors()).toEqual(original)
   pending.resolve({ ...mesh, scalars: new Float32Array([8, 4, 0]) })
   await settle()
@@ -227,7 +227,7 @@ test(`provider keeps scalar colors local and supersedes pending quality changes`
   const { mesh, provider, props, on_error } = mount_provider()
   await settle()
   expect(provider).toHaveBeenCalledWith(
-    expect.objectContaining({ quality: `fine`, color_volume: undefined }),
+    expect.objectContaining({ quality: `fine`, color_volume_id: undefined }),
   )
   props.settings.layers[0].color_volume_id = `color`
   await settle()
@@ -251,6 +251,175 @@ test(`provider keeps scalar colors local and supersedes pending quality changes`
   await settle()
   expect(on_error).toHaveBeenCalledWith(expect.stringContaining(`offline`))
   expect(geometry_of(meshes()[0])).toBe(previous)
+})
+
+test(`remote requests carry the signed threshold, window and interpolation without UI state`, async () => {
+  const { props, provider } = mount_provider()
+  props.settings.interpolation = `cubic`
+  props.settings.display_range = [
+    [0.2, 0.8],
+    [0, 1],
+    [0, 1],
+  ]
+  props.settings.layers = [layer(-0.4, { show_negative: true })]
+  await settle()
+  expect(provider.mock.calls.map(([request]) => request.isovalue)).toEqual([-0.4, 0.4])
+  for (const [request] of provider.mock.calls) {
+    const { signal, ...payload } = request
+    expect(signal.aborted).toBe(false)
+    expect(structuredClone(payload)).toMatchObject({
+      volume_id: `0`,
+      window: { range: props.settings.display_range },
+      interpolation: `cubic`,
+    })
+    expect(payload).not.toHaveProperty(`layer`)
+  }
+})
+
+test(`local grids stay local and changing local colors makes no remote calls`, async () => {
+  const { provider, props, mesh } = mount_provider()
+  props.volumes.push({ ...positive_volume(), id: `local` })
+  props.settings.layers.push(layer(0.5, { volume_id: `local`, opacity: 1 }))
+  await settle()
+  expect(provider).toHaveBeenCalledTimes(1)
+  expect(meshes().some((node) => geometry_of(node).getAttribute(`position`).count > 3)).toBe(
+    true,
+  )
+  props.settings.layers[0].color_volume_id = `local`
+  await settle()
+  expect(provider).toHaveBeenCalledTimes(1)
+  const remote = meshes()
+    .map(geometry_of)
+    .find((geometry) => geometry.getAttribute(`position`).array === mesh.positions)
+  expect(remote?.getAttribute(`color`)?.count).toBe(mesh.positions.length / 3)
+})
+
+test(`one request serves identical layers with independent geometries when adding a layer`, async () => {
+  const { provider, props } = mount_provider()
+  props.settings.layers = [
+    layer(0.3, { opacity: 1 }),
+    layer(0.3, { opacity: 1, color: `red` }),
+  ]
+  await settle()
+  expect(provider).toHaveBeenCalledTimes(1)
+  const geometries = meshes().map(geometry_of)
+  expect(new Set(geometries).size).toBe(2)
+  props.settings.layers.push(layer(0.5, { opacity: 1 }))
+  await settle()
+  expect(provider).toHaveBeenCalledTimes(2)
+  expect(meshes().map(geometry_of)).toEqual(expect.arrayContaining(geometries))
+})
+
+test(`remote colors on local geometry require a provider`, async () => {
+  const { values: _values, order: _order, ...remote } = positive_volume()
+  const on_error = vi.fn()
+  mount_isosurface({
+    volumes: [positive_volume(), { ...remote, id: `remote` }],
+    settings: with_layers([layer(0.3, { color_volume_id: `remote` })]),
+    on_error,
+  })
+  await settle()
+  expect(on_error).toHaveBeenCalledWith(
+    expect.stringContaining(`Missing geometry provider for remote`),
+  )
+  expect(meshes()).toHaveLength(0)
+})
+
+test(`sampling a local field never overwrites provider-owned scalars`, async () => {
+  const { mesh, props } = mount_provider()
+  props.volumes.push({ ...positive_volume(), id: `local` })
+  const before = mesh.scalars.slice()
+  props.settings.layers[0].color_volume_id = `color`
+  await settle()
+  props.settings.layers[0].color_volume_id = `local`
+  await settle()
+  expect(mesh.scalars).toEqual(before)
+  expect(geometry_of(meshes()[0]).getAttribute(`color`).count).toBe(3)
+})
+
+test.each([
+  [`normal count`, { normals: new Float32Array(3) }],
+  [`index range`, { indices: new Uint32Array([0, 1, 3]) }],
+  [`triangle count`, { indices: new Uint32Array(2) }],
+  [`nonfinite vertices`, { positions: new Float32Array(9).fill(NaN) }],
+  [
+    `lobe ranges`,
+    { lobes: { offsets: new Uint32Array([0, 6]), spheres: new Float32Array(4) } },
+  ],
+] as const)(`rejects invalid provider %s before replacing the mesh`, async (_case, bad) => {
+  const { mesh, props, provider, on_error } = mount_provider()
+  await settle()
+  const original = geometry_of(meshes()[0])
+  provider.mockResolvedValueOnce({ ...mesh, ...bad })
+  props.settings.layers[0].isovalue = 0.5
+  await settle()
+  expect(on_error).toHaveBeenCalledOnce()
+  expect(geometry_of(meshes()[0])).toBe(original)
+})
+
+test(`a failed color change can return to the cached remote samples`, async () => {
+  const { props, provider, on_error } = mount_provider()
+  props.volumes.push({ ...positive_volume(), id: `local` })
+  const surface = props.settings.layers[0]
+  surface.color_volume_id = `color`
+  await settle()
+  const colors = () => geometry_of(meshes()[0]).getAttribute(`color`).array.slice()
+  const before = colors()
+  provider.mockRejectedValueOnce(new Error(`offline`))
+  surface.color_volume_id = `local`
+  await settle()
+  expect(on_error).toHaveBeenCalledOnce()
+  surface.color_volume_id = `color`
+  await settle()
+  expect(colors()).toEqual(before)
+  expect(provider).toHaveBeenCalledTimes(2)
+})
+
+test(`a failed replacement cannot display a hidden layer or a different field`, async () => {
+  const { props, provider, on_error } = mount_provider()
+  props.settings.layers.push(layer(0.4))
+  await settle()
+  expect(meshes().length).toBeGreaterThan(1)
+  provider.mockRejectedValueOnce(new Error(`unavailable`))
+  props.settings.layers[0].visible = false
+  props.settings.layers[1].volume_id = `other`
+  await settle()
+  expect(on_error).toHaveBeenCalledOnce()
+  expect(meshes()).toHaveLength(0)
+})
+
+test(`an empty remote surface needs no color samples`, async () => {
+  const { props, provider, on_error } = mount_provider()
+  props.settings.layers[0].color_volume_id = `other`
+  provider.mockResolvedValueOnce({
+    positions: new Float32Array(),
+    normals: new Float32Array(),
+    indices: new Uint32Array(),
+  })
+  await settle()
+  expect(on_error).not.toHaveBeenCalled()
+  expect(meshes()).toHaveLength(0)
+})
+
+test(`a moving layer keeps other pending signed levels and discards late results`, async () => {
+  const { provider, props, mesh, on_error } = mount_provider()
+  const pending = Promise.withResolvers<typeof mesh>()
+  provider.mockReturnValue(pending.promise)
+  props.settings.layers = Array.from({ length: 6 }, (_, idx) =>
+    layer(0.1 * (idx + 1), { show_negative: true, opacity: 1 }),
+  )
+  for (let frame = 0; frame < 20; frame++) {
+    props.settings.layers[0].isovalue = 0.1 + frame * 0.001
+    await settle()
+  }
+  const signals = provider.mock.calls.map(([request]) => request.signal)
+  // 12 initial levels and only the two moving signs for each subsequent frame
+  expect(signals).toHaveLength(12 + 19 * 2)
+  expect(signals.filter((signal) => signal.aborted)).toHaveLength(19 * 2)
+  pending.resolve(mesh)
+  await settle()
+  expect(meshes()).toHaveLength(12)
+  expect(on_error).not.toHaveBeenCalled()
 })
 
 // shell_front_alpha evaluated on numbers instead of shader nodes

@@ -1,24 +1,24 @@
 // Plane slicing for volumetric data: trilinear samples along an hkl or Cartesian plane
-import { clamp } from 'svelte-widgets/utils'
+import { clamp, plain_copy } from 'svelte-widgets/utils'
 import type { Vec2, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import { lower_corner, upper_corner } from './grid.ts'
 import { type DisplayRange, sanitize_display_range, UNIT_CELL_RANGE } from './sampling.ts'
 import type { VolumeSliceSettings } from './slice-settings.ts'
-import type { VolumetricData } from './types.ts'
+import type { RemoteVolume, VolumeSource, VolumetricData } from './types.ts'
 
 export { upsample_volume } from './spline.ts'
 
 const PLANE_TOLERANCE = 1e-9
 const DEFAULT_MAX_PIXELS = 1024 * 1024
 
-export const volume_center = (volume: VolumetricData): Vec3 =>
+export const volume_center = (volume: VolumeSource): Vec3 =>
   math.add(volume.origin, math.create_frac_to_cart(volume.lattice)([0.5, 0.5, 0.5]))
 
 // Cartesian slice point, defaulting to the volume center, else the origin
 export const resolve_slice_cartesian_point = (
   point: Vec3 | undefined,
-  volume?: VolumetricData,
+  volume?: VolumeSource,
 ): Vec3 => point ?? (volume ? volume_center(volume) : [0, 0, 0])
 
 export interface CartesianPlane {
@@ -33,14 +33,29 @@ export interface PlaneSliceOptions {
   fractional_bounds?: DisplayRange
 }
 
-// Result of sampling a 2D slice through volumetric data
-export interface SliceResult {
+// The signal stays client-side. All other fields can cross a worker or network boundary.
+export interface SliceRequest {
+  volume_id: string
+  plane: CartesianPlane
+  resolution: Vec2 // exact [width, height] after applying the pixel budget
+  signal: AbortSignal
+}
+
+// The host can return sample_plane_slice's result directly, or send only these fields.
+export type SliceProvider = (request: SliceRequest) => Promise<SliceSamples | null>
+
+export interface SliceSamples {
   data: Float64Array // sampled values, row-major [height * width]; masked pixels are NaN
   mask: Uint8Array // 1 inside the exact cell/plane intersection, 0 outside
   width: number
   height: number
   min: number // data minimum for colormap
   max: number // data maximum for colormap
+}
+
+interface SliceLayout {
+  width: number
+  height: number
   point: Vec3
   normal: Vec3
   u_axis: Vec3
@@ -50,8 +65,10 @@ export interface SliceResult {
   polygon: Vec2[] // exact convex cell/plane intersection in local (u, v)
 }
 
+export type SliceResult = SliceLayout & SliceSamples
+
 // Maps unit-cube corners to the Cartesian corners of the cell block spanning `bounds`
-const bounded_cell_corner = (volume: VolumetricData, bounds: DisplayRange) => {
+const bounded_cell_corner = (volume: VolumeSource, bounds: DisplayRange) => {
   const frac_to_cart = math.create_frac_to_cart(volume.lattice)
   return (unit: Vec3): Vec3 =>
     math.add(volume.origin, frac_to_cart(unit.map((bit, axis) => bounds[axis][bit]) as Vec3))
@@ -241,7 +258,7 @@ const valid_unit_normal = ({ point, normal }: CartesianPlane): Vec3 | null =>
 // Cartesian corners (counter-clockwise about the normal) of the plane's cut through the cell
 // block `fractional_bounds` spans: the outline sample_plane_slice fills. Empty on a miss.
 export function slice_cell_polygon(
-  volume: VolumetricData,
+  volume: VolumeSource,
   plane: CartesianPlane,
   fractional_bounds: DisplayRange = UNIT_CELL_RANGE,
 ): Vec3[] {
@@ -258,12 +275,12 @@ export function slice_cell_polygon(
   })
 }
 
-// Sample a scalar volume on an arbitrary absolute Cartesian plane.
-export function sample_plane_slice(
-  volume: VolumetricData,
+// Plane geometry depends only on metadata. Compute it identically for local and remote samples.
+function slice_layout(
+  volume: VolumeSource,
   plane: CartesianPlane,
-  options: PlaneSliceOptions = {},
-): SliceResult | null {
+  options: PlaneSliceOptions,
+): SliceLayout | null {
   const normal = valid_unit_normal(plane)
   if (!normal || (plane.up && !plane.up.every(Number.isFinite))) return null
   const [u_axis, v_axis] = plane_basis(normal, plane.up)
@@ -289,6 +306,67 @@ export function sample_plane_slice(
     Math.max(...volume.dims),
     options.max_pixels ?? DEFAULT_MAX_PIXELS,
   )
+  return {
+    width,
+    height,
+    point: [...plane.point],
+    normal,
+    u_axis,
+    v_axis,
+    u_range,
+    v_range,
+    polygon,
+  }
+}
+
+// Local geometry stays authoritative, so a response cannot silently change the displayed plane.
+export async function request_plane_slice(
+  volume: RemoteVolume,
+  plane: CartesianPlane,
+  resolution: number | Vec2,
+  provider: SliceProvider,
+  signal: AbortSignal,
+): Promise<SliceResult | null> {
+  const layout = slice_layout(volume, plane, { resolution })
+  if (!layout) return null
+  const { width, height } = layout
+  signal.throwIfAborted()
+  const samples = await provider({
+    volume_id: volume.id,
+    plane: plain_copy(plane),
+    resolution: [width, height],
+    signal,
+  })
+  signal.throwIfAborted()
+  if (samples === null) return null
+  const { data, mask, min, max } = samples
+  if (
+    samples.width !== width ||
+    samples.height !== height ||
+    !(data instanceof Float64Array) ||
+    !(mask instanceof Uint8Array) ||
+    data.length !== width * height ||
+    mask.length !== data.length
+  )
+    throw new RangeError(
+      `Expected a ${width}×${height} slice with one value and mask byte per pixel`,
+    )
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min > max)
+    throw new RangeError(`Invalid slice range [${min}, ${max}]`)
+  return { ...layout, data, mask, min, max }
+}
+
+// Sample a scalar volume on an arbitrary absolute Cartesian plane.
+export function sample_plane_slice(
+  volume: VolumetricData,
+  plane: CartesianPlane,
+  options: PlaneSliceOptions = {},
+): SliceResult | null {
+  const layout = slice_layout(volume, plane, options)
+  if (!layout) return null
+  const { width, height, u_range, v_range, polygon, u_axis, v_axis } = layout
+  const u_span = u_range[1] - u_range[0]
+  const v_span = v_range[1] - v_range[0]
   const data = new Float64Array(width * height).fill(Number.NaN)
   const mask = new Uint8Array(width * height)
   let [data_min, data_max] = [Infinity, -Infinity]
@@ -340,26 +418,18 @@ export function sample_plane_slice(
   }
 
   return {
+    ...layout,
     data,
     mask,
-    width,
-    height,
     min: data_min === Infinity ? 0 : data_min,
     max: data_max === -Infinity ? 0 : data_max,
-    point: [...plane.point],
-    normal,
-    u_axis,
-    v_axis,
-    u_range,
-    v_range,
-    polygon,
   }
 }
 
 // The (h k l) plane at fraction `position` of the cell's extent along h·b₁ + k·b₂ + l·b₃, so 0
 // and 1 touch the outermost corners. Null for (0 0 0) or a degenerate normal.
 export function hkl_slice_plane(
-  volume: VolumetricData,
+  volume: VolumeSource,
   miller_indices: Vec3,
   position: number,
 ): CartesianPlane | null {
@@ -378,7 +448,7 @@ export function hkl_slice_plane(
 
 // The plane a VolumeSliceView samples: hkl + position, or Cartesian point (default: cell center)
 export const resolve_slice_plane = (
-  volume: VolumetricData,
+  volume: VolumeSource,
   settings: VolumeSliceSettings,
 ): CartesianPlane | null =>
   settings.plane_mode === `hkl`

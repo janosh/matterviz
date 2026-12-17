@@ -1,24 +1,35 @@
 <script lang="ts">
-  import { value_key } from 'svelte-widgets/utils'
+  import { to_error, value_key } from 'svelte-widgets/utils'
   import { format_num } from 'svelte-widgets/format'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
-  import { untrack } from 'svelte'
+  import { getAbortSignal, untrack } from 'svelte'
+  import type { Vec2 } from '#lib/math.ts'
   import type { ExportProps } from 'svelte-widgets/export'
   import type { HTMLAttributes } from 'svelte/elements'
-  import { resolve_slice_plane, sample_plane_slice, upsample_volume } from './slice.ts'
+  import {
+    request_plane_slice,
+    resolve_slice_plane,
+    sample_plane_slice,
+    upsample_volume,
+    type SliceProvider,
+    type SliceResult,
+  } from './slice.ts'
   import { create_volume_slice_settings, type VolumeSliceSettings } from './slice-settings.ts'
-  import type { VolumetricData } from './types.ts'
+  import { is_local_volume, type VolumeSource } from './types.ts'
   import VolumeSlice from './VolumeSlice.svelte'
 
   let {
     volume,
+    slice_provider,
     settings = $bindable(create_volume_slice_settings()),
     export_formats,
     export_filename,
     on_export,
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
-    volume?: VolumetricData
+    volume?: VolumeSource
+    // Called only for fields without grid values. Changes to colors or contours stay local.
+    slice_provider?: SliceProvider
     settings?: Partial<VolumeSliceSettings>
   } & ExportProps = $props()
 
@@ -28,7 +39,7 @@
   function update_position(position: number): void {
     const next_settings = create_volume_slice_settings({ ...resolved_settings, position })
     settings = next_settings
-    sampling_settings = next_settings
+    if (volume && is_local_volume(volume)) sampling_settings = next_settings
   }
 
   // Render from the sampled snapshot so the canvas only repaints when the slice itself
@@ -37,7 +48,7 @@
   let render_settings = $derived(sampling_settings ?? resolved_settings)
 
   // Coalesce settings-pane edits to one resample per frame, so a pane slider drag tracks the
-  // pointer; the canvas position slider samples directly.
+  // pointer. Only a local canvas slider bypasses this limit.
   $effect.pre(() => {
     const next_settings = resolved_settings
     if (!untrack(() => sampling_settings)) {
@@ -59,19 +70,49 @@
   })
 
   // smooth isolines on coarse grids; refined once per volume, not per slider frame
-  let fine_volume = $derived(volume && upsample_volume(volume))
+  const field = $derived(volume && is_local_volume(volume) ? upsample_volume(volume) : volume)
 
-  let computed_slice = $derived.by(() => {
-    if (!fine_volume || !sampling_key) return null
+  const sampling = $derived.by(() => {
+    if (!field || !sampling_key) return null
     const sampled = untrack(() => sampling_settings)
-    const plane = sampled && resolve_slice_plane(fine_volume, sampled)
+    const plane = sampled && resolve_slice_plane(field, sampled)
     if (!sampled || !plane) return null
-    const resolution =
-      sampled.resolution > 0 ? sampled.resolution : Math.max(...fine_volume.dims)
-    // hkl slices sample a square grid, Cartesian ones size the longer side by `resolution`
-    return sample_plane_slice(fine_volume, plane, {
-      resolution: sampled.plane_mode === `hkl` ? [resolution, resolution] : resolution,
-    })
+    const size = sampled.resolution > 0 ? sampled.resolution : Math.max(...field.dims)
+    // HKL uses a square grid. Cartesian planes preserve the physical aspect ratio.
+    const resolution: number | Vec2 = sampled.plane_mode === `hkl` ? [size, size] : size
+    return { field, plane, resolution }
+  })
+
+  // Undefined while waiting, null for a plane outside the cell. Never render a late reply
+  // under the next field's label, even when the host ignores cancellation.
+  let remote_slice = $state.raw<SliceResult | Error | null>()
+  $effect.pre(() => {
+    remote_slice = undefined
+    if (!sampling || is_local_volume(sampling.field)) return
+    const { field: source, plane, resolution } = sampling
+    const provider = slice_provider
+    if (!provider) {
+      remote_slice = new Error(`Missing slice provider for ${source.id}`)
+      return
+    }
+    const signal = getAbortSignal()
+    // State read inside a host callback must not become a sampling dependency.
+    const request: SliceProvider = (payload) => untrack(() => provider(payload))
+    void request_plane_slice(source, plane, resolution, request, signal).then(
+      (slice) => {
+        if (!signal.aborted) remote_slice = slice
+      },
+      (error) => {
+        if (!signal.aborted) remote_slice = to_error(error)
+      },
+    )
+  })
+  const computed_slice = $derived.by(() => {
+    if (!sampling) return null
+    const { field: source, plane, resolution } = sampling
+    return is_local_volume(source)
+      ? sample_plane_slice(source, plane, { resolution })
+      : remote_slice
   })
 </script>
 
@@ -81,8 +122,13 @@
   role="region"
   aria-label="Volumetric cross-section"
   data-testid="volume-slice"
+  aria-busy={computed_slice === undefined}
 >
-  {#if computed_slice}
+  {#if computed_slice === undefined}
+    <StatusMessage message="Loading cross-section…" type="info" />
+  {:else if computed_slice instanceof Error}
+    <StatusMessage message={`Cross-section failed: ${computed_slice.message}`} type="error" />
+  {:else if computed_slice}
     <VolumeSlice
       slice={computed_slice}
       mode={render_settings.render_mode}
@@ -94,19 +140,6 @@
       {export_filename}
       {on_export}
     />
-    {#if resolved_settings.plane_mode === `hkl`}
-      <label class="slice-position-control" data-export-exclude>
-        <span>d = {format_num(resolved_settings.position, `.2f`)}</span>
-        <input
-          type="range"
-          min={0}
-          max={1}
-          step={0.01}
-          aria-label="Slice position on canvas"
-          bind:value={() => resolved_settings.position, update_position}
-        />
-      </label>
-    {/if}
   {:else}
     <StatusMessage
       message={volume
@@ -114,6 +147,19 @@
         : `No volumetric data available.`}
       type={volume ? `warning` : `info`}
     />
+  {/if}
+  {#if volume && resolved_settings.plane_mode === `hkl`}
+    <label class="slice-position-control" data-export-exclude>
+      <span>d = {format_num(resolved_settings.position, `.2f`)}</span>
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.01}
+        aria-label="Slice position on canvas"
+        bind:value={() => resolved_settings.position, update_position}
+      />
+    </label>
   {/if}
 </div>
 

@@ -42,7 +42,11 @@
   import { is_editable_event_target, shortcut_attrs } from 'svelte-widgets/shortcuts'
   import { key_walk_root, wheel_zoom_gate, webgpu_available } from '#lib/scene/index.ts'
   import { set_isosurface_error_handler } from '#lib/isosurface/context.ts'
-  import { resolve_slice_plane, slice_cell_polygon } from '#lib/isosurface/slice.ts'
+  import {
+    resolve_slice_plane,
+    slice_cell_polygon,
+    type SliceProvider,
+  } from '#lib/isosurface/slice.ts'
   import { create_volume_slice_settings } from '#lib/isosurface/slice-settings.ts'
   import type { VolumeSliceSettings } from '#lib/isosurface/slice-settings.ts'
   import {
@@ -51,6 +55,7 @@
     type IsosurfaceSettings,
     type VolumeSource,
     normalize_active_volume_id,
+    is_local_volume,
     index_volumes,
     with_isosurface_defaults,
   } from '#lib/isosurface/types.ts'
@@ -236,6 +241,7 @@
     symmetry_settings = $bindable(symmetry.default_sym_settings),
     volumetric_data = $bindable<VolumeSource[] | undefined>(),
     geometry_provider,
+    slice_provider,
     isosurface_settings = $bindable<Partial<IsosurfaceSettings>>({}),
     slice_settings = $bindable<Partial<VolumeSliceSettings>>({}),
     display_mode = $bindable<StructureDisplayMode>(`structure`),
@@ -402,7 +408,10 @@
     // isosurface_settings itself. A volumetric file import adds its fields only when the ordered
     // atoms, species and lattice match the current structure, else replaces scene and fields.
     volumetric_data?: VolumeSource[]
+    // Resolve remote fields by ID. Local grids still use the built-in mesher and sampler.
     geometry_provider?: IsosurfaceProvider
+    // Enable 2D and split views for remote fields. Local fields are sampled in the viewer.
+    slice_provider?: SliceProvider
     // Isosurface rendering settings (iso value, opacity, ...) for `volumetric_data`; missing
     // keys take DEFAULT_ISOSURFACE_SETTINGS.
     isosurface_settings?: Partial<IsosurfaceSettings>
@@ -1077,9 +1086,11 @@
   let is_multi_view_active = $derived(
     display_mode === `structure` && multi_view && multi_view_available,
   )
-  let slice_layout_available = $derived(
-    Boolean(volumetric_data?.length || display_mode === `slice`) &&
-      controls_config.visible(`view-mode`),
+  const slice_volumes = $derived(
+    (slice_provider ? volumetric_data : volumetric_data?.filter(is_local_volume)) ?? [],
+  )
+  const slice_layout_available = $derived(
+    slice_volumes.length > 0 && controls_config.visible(`view-mode`),
   )
   // Split mode shows the 3D scene next to the cross-section, so 3D-only chrome stays on
   let has_3d_view = $derived(display_mode !== `slice`)
@@ -1087,7 +1098,7 @@
     multi_view_available && controls_config.visible(`multi-view`),
   )
   let layout_control_visible = $derived(
-    (display_mode !== `structure` && !volumetric_data?.length) ||
+    (display_mode !== `structure` && !slice_volumes.length) ||
       slice_layout_available ||
       (display_mode === `structure` && multi_layout_available),
   )
@@ -1133,13 +1144,15 @@
   // Primary-pane outputs: scene/camera for export, readouts for the controls pane
   let scene = $state<Scene | undefined>(undefined)
   let camera = $state<Camera | undefined>(undefined)
-  let selected_volume = $derived(
+  const selected_volume = $derived(
     hidden_volume_ids.has(active_volume_id ?? ``)
       ? undefined
       : volume_by_id.get(active_volume_id ?? ``),
   )
   const slice_volume = $derived(
-    selected_volume && `values` in selected_volume ? selected_volume : undefined,
+    selected_volume && (slice_provider || is_local_volume(selected_volume))
+      ? selected_volume
+      : undefined,
   )
   // Split mode marks the cross-section's plane in the 3D scene
   let slice_polygon = $derived.by(() => {
@@ -1278,7 +1291,11 @@
   // Selection follows a field ID through replacement/reordering and resets only after removal.
   $effect(() => {
     void volume_by_id
-    const selected_id = normalize_active_volume_id(active_volume_id, volumetric_data ?? [])
+    // Normalize against the same fields as the controls, even while the pane is closed.
+    if (display_mode !== `structure` && volumetric_data?.length && !slice_volumes.length)
+      display_mode = `structure`
+    const candidates = display_mode === `structure` ? (volumetric_data ?? []) : slice_volumes
+    const selected_id = normalize_active_volume_id(active_volume_id, candidates)
     if (selected_id !== active_volume_id) active_volume_id = selected_id
   })
   // untrack: collapsing reads the moved-pane set, which must not re-run this on camera moves
@@ -1678,7 +1695,7 @@
               >
                 {#snippet button()}<Icon icon={current_layout.icon} />{/snippet}
                 {#each Object.values(STRUCTURE_LAYOUTS) as { mode, icon, label } (mode)}
-                  {#if mode === `single` || (mode === `multi` && multi_layout_available) || (mode === `slice` && slice_layout_available) || (mode === `split` && slice_layout_available && volumetric_data?.length)}
+                  {#if mode === `single` || (mode === `multi` && multi_layout_available) || ((mode === `slice` || mode === `split`) && slice_layout_available)}
                     <button
                       type="button"
                       class={['view-mode-option', { selected: current_layout.mode === mode }]}
@@ -1814,6 +1831,7 @@
                   () => iso_settings, (value) => (isosurface_settings = value)
                 }
                 bind:slice_settings
+                {slice_volumes}
                 bind:active_volume_id
                 {display_mode}
                 bind:multi_view
@@ -1916,6 +1934,7 @@
             <!-- the viewer's own export covers the slice -->
             <VolumeSliceView
               volume={slice_volume}
+              {slice_provider}
               bind:settings={slice_settings}
               export_formats={[]}
             />
