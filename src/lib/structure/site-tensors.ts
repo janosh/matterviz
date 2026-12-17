@@ -6,10 +6,12 @@ import { numeric_sites } from './site.ts'
 import { ADP_KEY, scale_columns, symmetric_eigen_3x3 } from './thermal-ellipsoids.ts'
 
 export const TENSOR_AXIS_COLORS = { positive: `#0072ce`, negative: `#ffb000` }
+export const TENSOR_SHELL_COLOR = `#009c99`
 
 export type SiteTensorSettings = {
   key: string // Cartesian 3×3 tensor in site.properties[key]
   scale?: number // Å per unit across all sites. Omit to fit the largest semi-axis to 0.5 Å.
+  color?: string // CSS color of the translucent shell. The atom retains its own color.
   show_axes?: boolean // overlay the principal axes, colored by sign
   anisotropy_only?: boolean // subtract the isotropic part (trace / 3) before diagonalization
 }

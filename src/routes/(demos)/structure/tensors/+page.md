@@ -1,6 +1,8 @@
 # Site tensor ellipsoids
 
-Compare magnetic shielding, electric field gradients (EFG) and polarizability in two molecules and a crystal. All three datasets use illustrative values in arbitrary units. Turn on **Principal axes** to see positive (blue) and negative (gold) values, then rotate the structure or hover over a site to inspect it.
+Solid spheres show atoms. Translucent teal shells show site tensors, with rings tracing the three principal planes. Turn on **Principal axes** to see positive (blue) and negative (gold) values, then rotate the structure or hover over a site to inspect it.
+
+Compare magnetic shielding, electric field gradients (EFG) and polarizability in two molecules and a crystal. All three datasets use illustrative values in arbitrary units.
 
 ```svelte example
 <script lang="ts">
@@ -216,6 +218,7 @@ Add a 3×3 matrix to `site.properties`, then select it under **Appearance → Si
 - **Cartesian tensor** — Store a finite 3×3 array in `site.properties[key]` in the same frame as `site.xyz`. The viewer diagonalizes the symmetric part $(T + T^\mathsf{T})/2$.
 - **Principal-axis system** — `tensor_from_pas(values, vectors)` takes three signed values and their orthonormal Cartesian directions as the **columns** of a 3×3 matrix. Either handedness and any matching order work. The helper returns a Cartesian tensor so changing the displayed crystal cell rotates the tensor with the sites.
 - **Scale** — Omit `scale` to set the largest semi-axis across the current structure to 0.5 Å. Every site uses the same multiplier, so relative sizes are preserved. For comparisons between structures or trajectory frames, set a fixed positive `scale` in Å per unit. Each semi-axis then has length `scale × |eigenvalue|`, with a minimum thickness of 0.1% of the longest semi-axis for picking.
+- **Appearance** — Set `site_tensor.color` to a CSS color to change the shell and rings. The central atom keeps its own color and shrinks to at most 30% of the ellipsoid's longest diameter.
 - **Principal axes** — `show_axes: true` draws a tip-to-tip overlay through each ellipsoid. Blue marks positive principal values and gold marks negative ones. Equal eigenvalues leave the choice of axes within their shared subspace arbitrary.
 - **Anisotropy** — `anisotropy_only: true` subtracts the isotropic part $\mathrm{tr}(T)I/3$ before drawing. This reveals differences otherwise obscured by a large common shielding. The tooltip shows the isotropic value and the three signed deviations. A traceless tensor such as the example EFG is unchanged.
 

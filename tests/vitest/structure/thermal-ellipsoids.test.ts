@@ -199,7 +199,21 @@ describe(`thermal ellipsoids`, () => {
       const mesh = group.children.find((child) => child instanceof InstancedMesh)
       if (!mesh) throw new Error(`expected an ellipsoid mesh`)
       expect(mesh.material).toMatchObject({ opacity: group === ghost ? 0.4 : 0.8 })
-      return mesh.getColorAt(0, new Color()).toArray()
+      const rgb = mesh.getColorAt(0, new Color()).toArray()
+      group.update([{ ...atoms[0], shell_color: `#008080` }], 8)
+      expect(mesh.material).toMatchObject({
+        opacity: group === ghost ? 0.4 : 0.8,
+        transparent: true,
+      })
+      group.set_opacity(0)
+      expect(mesh.material).toMatchObject({ visible: false })
+      group.set_opacity(1)
+      expect(mesh.material).toMatchObject({
+        visible: true,
+        transparent: true,
+        opacity: group === ghost ? 0.5 : 1,
+      })
+      return rgb
     })
     // instance colors are float32: |error| <= 6e-8 on channels <= 1, under closeTo's 5e-7
     const expected = new Color().fromArray(red).lerp(new Color(0x999999), 0.4).toArray()

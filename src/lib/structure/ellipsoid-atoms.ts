@@ -9,17 +9,52 @@ import { set_instance_color, set_material_opacity } from './instance-colors.ts'
 import { create_fat_segments, update_fat_segments } from './polyhedra-render.ts'
 import { TENSOR_AXIS_COLORS } from './site-tensors.ts'
 import {
+  dot,
+  fwidth,
+  normalView,
+  positionGeometry,
+  positionViewDirection,
+  smoothstep,
+  vec3,
+  vec4,
+} from 'three/tsl'
+import {
   Color,
   DynamicDrawUsage,
   Group,
   InstancedMesh,
   Matrix4,
+  MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
   SphereGeometry,
 } from 'three/webgpu'
 import type { Intersection, Raycaster } from 'three/webgpu'
 
-export type EllipsoidAtom = InstancedAtom & { ellipsoid: Matrix3x3; axis_values?: Vec3 }
+export type EllipsoidAtom = InstancedAtom & {
+  ellipsoid: Matrix3x3
+  shell_color?: string
+  axis_values?: Vec3
+}
+
+// Each principal plane cuts the unit sphere at one zero coordinate. Measure distance
+// in screen pixels using the unstretched coordinates so the rings stay thin at any zoom.
+function tensor_shell_material({ opacity, visible }: MeshStandardNodeMaterial) {
+  const shell = new MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    opacity,
+    visible,
+  })
+  const local = positionGeometry.toVarying(`vTensorLocal`)
+  const distance = local.abs().div(fwidth(local).max(1e-6))
+  const nearest = distance.x.min(distance.y).min(distance.z)
+  const ring = smoothstep(0.25, 1.25, nearest).oneMinus()
+  const rim = dot(normalView, positionViewDirection).abs().clamp().oneMinus().pow(2)
+  const accent = ring.max(rim)
+  // Three multiplies the tint by the instance color and alpha by the group's opacity.
+  shell.colorNode = vec4(vec3(accent.mul(-0.45).add(1.3)), accent.mul(0.72).add(0.2))
+  return shell
+}
 
 const color = new Color()
 const matrix = new Matrix4()
@@ -35,6 +70,7 @@ export class EllipsoidAtoms extends Group {
   private axes?: ReturnType<typeof create_fat_segments>
   private segments = 0
   private readonly material = new MeshStandardNodeMaterial()
+  private shell?: MeshBasicNodeMaterial
 
   // Buffers are rewritten in place while capacity suffices; a new tessellation or a larger
   // atom count replaces the mesh
@@ -60,7 +96,12 @@ export class EllipsoidAtoms extends Group {
       this.mesh = mesh
     }
     const { mesh } = this
-    for (const [slot, { position, ellipsoid, color: css }] of atoms.entries()) {
+    // A selected tensor replaces the thermal layer for the whole structure.
+    mesh.material =
+      atoms[0]?.shell_color === undefined
+        ? this.material
+        : (this.shell ??= tensor_shell_material(this.material))
+    for (const [slot, { position, ellipsoid, shell_color, color: css }] of atoms.entries()) {
       const [[xx, xy, xz], [yx, yy, yz], [zx, zy, zz]] = ellipsoid
       // oxfmt-ignore
       matrix.set(
@@ -70,8 +111,9 @@ export class EllipsoidAtoms extends Group {
         0, 0, 0, 1,
       )
       mesh.setMatrixAt(slot, matrix)
-      set_instance_color(color, css ?? `#999999`, this.ghost)
-      if (color_field) atom_field_color(color_field, position, color)
+      set_instance_color(color, shell_color ?? css ?? `#999999`, this.ghost)
+      if (color_field && shell_color === undefined)
+        atom_field_color(color_field, position, color)
       mesh.setColorAt(slot, color) // allocates instanceColor before the first render
     }
     mesh.count = atoms.length
@@ -82,7 +124,7 @@ export class EllipsoidAtoms extends Group {
   }
 
   // One overlay per group. A principal axis is unoriented, so draw both halves,
-  // tip to tip through the opaque ellipsoid. Each column already includes its length.
+  // tip to tip through the ellipsoid. Each column already includes its length.
   private update_axes(atoms: readonly EllipsoidAtom[]): void {
     if (!atoms[0]?.axis_values) {
       if (this.axes) this.axes.visible = false
@@ -125,12 +167,17 @@ export class EllipsoidAtoms extends Group {
 
   set_opacity(opacity: number): void {
     set_material_opacity(this.material, opacity, this.ghost)
+    if (this.shell) {
+      this.shell.opacity = this.material.opacity
+      this.shell.visible = this.material.visible
+    }
     if (this.axes) this.axes.material.opacity = this.material.opacity
   }
 
   dispose(): void {
     this.retire()
     this.material.dispose()
+    this.shell?.dispose()
     if (this.axes) {
       this.remove(this.axes)
       this.axes.geometry.dispose()

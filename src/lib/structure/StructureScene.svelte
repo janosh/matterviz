@@ -328,7 +328,7 @@
     same_size_atoms?: boolean // uniform radius for all atoms (else per-element atomic radii)
     show_thermal_ellipsoids?: boolean // sites with CIF ADPs as true-size thermal ellipsoids
     ellipsoid_probability?: number // probability each ellipsoid encloses
-    site_tensor?: SiteTensorSettings // replace full spheres with the selected tensor ellipsoids
+    site_tensor?: SiteTensorSettings // draw the selected tensor as a shell around each atom
     camera_position?: [x: number, y: number, z: number] // initial camera position; unset fits the structure
     camera_target?: Vec3 // orbit-controls target (pans offset the camera, not this)
     // When set (and camera_position is unset), auto-place the camera along this
@@ -1265,6 +1265,7 @@
           cutaway_sites: cutaway_visible_sites,
           ellipsoid_probability: show_thermal_ellipsoids ? ellipsoid_probability : null,
           tensor_ellipsoids,
+          tensor_color: site_tensor?.color,
           show_tensor_axes: site_tensor?.show_axes,
           appearance: atom_appearance,
         })

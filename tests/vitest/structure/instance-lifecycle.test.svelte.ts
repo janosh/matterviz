@@ -34,7 +34,7 @@ import { PartialAtoms } from '#lib/structure/partial-atoms.ts'
 import Bond from '#lib/structure/Bond.svelte'
 import * as bond_component from '#lib/structure/Bond.svelte'
 import { BondMesh } from '#lib/structure/bond-mesh.ts'
-import { TENSOR_AXIS_COLORS } from '#lib/structure/site-tensors.ts'
+import { TENSOR_AXIS_COLORS, TENSOR_SHELL_COLOR } from '#lib/structure/site-tensors.ts'
 import {
   type BondColorMode,
   BOND_ORDER_COLORS,
@@ -2479,9 +2479,17 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   }
   const tooltip_text = () => doc_query(`[role="tooltip"]`).textContent.replaceAll(/\s+/g, ` `)
   expect(lengths()).toEqual([2, 0.5, 1.5])
+  expect(sphere_count(scene)).toBe(1)
+  const [shell] = meshes_of(scene, InstancedMesh)
+  expect(shell.material).toMatchObject({ transparent: true, depthWrite: false })
+  const shell_rgb = () => shell.getColorAt(0, new Color()).toArray()
+  expect(shell_rgb()).toEqual(css_to_linear_rgb(TENSOR_SHELL_COLOR).map(Math.fround))
   expect(tooltip_text()).toContain(`efg eigenvalues: (−4, 1, 3)`)
   expect(scene.getObjectByProperty(`isLineSegments2`, true)).toBeUndefined()
-  flush_set(state, { site_tensor: { key: `efg`, scale: 0.25, show_axes: true } })
+  flush_set(state, {
+    site_tensor: { key: `efg`, scale: 0.25, show_axes: true, color: `#ff00ff` },
+  })
+  expect(shell_rgb()).toEqual([1, 0, 1])
   expect(lengths()).toEqual([1, 0.25, 0.75])
   const axes = scene.getObjectByProperty(`isLineSegments2`, true)
   if (!(axes instanceof LineSegments2)) throw new TypeError(`Expected principal axes`)
@@ -2516,6 +2524,10 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   expect(tooltip_text()).not.toContain(`eigenvalues`)
   flush_set(state, { site_tensor: undefined })
   expect(sphere_count(scene)).toBe(0)
+  expect(meshes_of(scene, InstancedMesh)[0].material).toMatchObject({
+    transparent: false,
+    depthWrite: true,
+  })
   expect(lengths()).toEqual(
     [0.1, 0.2, 0.3].map((val) => Math.fround(val * 1.5381722544550522)),
   )

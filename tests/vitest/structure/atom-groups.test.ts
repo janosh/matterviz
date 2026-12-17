@@ -228,8 +228,11 @@ test(`tensor ellipsoids follow visible copies, skip split sites and invalidate s
     [0, 2.5],
   ])
   expect(groups.first_by_site.get(0)).toBe(groups.ellipsoid[0])
-  expect(groups.min_radius).toBe(0.5)
-  expect(groups.base.map(({ site_idx }) => site_idx)).toEqual([1])
+  expect(groups.min_radius).toBe(0.75)
+  expect(groups.base).toMatchObject([
+    { site_idx: 0, position: groups.ellipsoid[0].position, color: palette.C, radius: 0.75 },
+    { site_idx: 1, color: palette.O, radius: 1 },
+  ])
   expect(builder.build(make_input(structure)).base).toHaveLength(2)
 
   const image = { ...sites[0], xyz: [4, 0, 0] as Vec3, provenance: { image_of: 0 } }
@@ -242,9 +245,11 @@ test(`tensor ellipsoids follow visible copies, skip split sites and invalidate s
     [0, false],
     [2, true],
   ])
-  expect(copies.base.map(({ site_idx }) => site_idx)).toEqual([1, 3])
+  expect(copies.base.map(({ site_idx }) => site_idx)).toEqual([0, 1, 3])
+  expect(copies.image).toMatchObject([{ site_idx: 2, position: image.xyz, radius: 0.75 }])
   const cut = builder.build({ ...tensor_input(), cutaway_sites: new Map([[0, [[-4, 0, 0]]]]) })
   expect(cut.ellipsoid).toMatchObject([{ position: [-4, 0, 0], is_image_atom: true }])
+  expect(cut.image).toMatchObject([{ position: [-4, 0, 0], is_image_atom: true }])
 })
 
 describe(`thermal ellipsoids`, () => {

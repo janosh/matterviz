@@ -12,7 +12,7 @@ import type { PartialAtom } from './partial-atoms.ts'
 import { compute_slice_geometry, merge_species_by_element } from './partial-occupancy.ts'
 import type { RenderSite } from './partial-occupancy.ts'
 import { numeric_sites, snapshot_topologies } from './site.ts'
-import type { TensorEllipsoid } from './site-tensors.ts'
+import { TENSOR_SHELL_COLOR, type TensorEllipsoid } from './site-tensors.ts'
 import { site_adp, site_ellipsoid } from './thermal-ellipsoids.ts'
 
 // One record per wedge; an ordered atom is a single full-turn wedge
@@ -81,6 +81,7 @@ export type AtomGroupInput = {
   // place of their spheres, at true size), null to disable
   ellipsoid_probability: number | null
   tensor_ellipsoids?: (TensorEllipsoid | null)[] // selected property takes precedence over ADPs
+  tensor_color?: string
   show_tensor_axes?: boolean
   appearance: string // serialized palette + radius settings; a change rebuilds every record
 }
@@ -168,8 +169,12 @@ export class AtomGroupBuilder {
           ? null
           : site_ellipsoid(site, ellipsoid_probability)
       const radius = site_base_radius(site, site_idx, radius_options) * radius_scale
-      // Labels and highlights must clear the longest diameter, bond caps the shortest.
-      const min_radius = ellipsoid ? 2 * Math.min(...ellipsoid.semi_axes) : radius
+      // The solid center keeps its element color. Limit its diameter so it leaves
+      // the long axis visible, even for flat tensors with a vanishing short axis.
+      const diameter = ellipsoid ? 2 * Math.max(...ellipsoid.semi_axes) : radius
+      const core = tensor ? Math.min(radius, 0.3 * diameter) : radius
+      // A bond cap must fit the solid center, or the shortest diameter of an ADP.
+      const min_radius = ellipsoid && !tensor ? 2 * Math.min(...ellipsoid.semi_axes) : core
       for (const position of cutaway_sites?.get(site_idx) ?? [site.xyz]) {
         for (const slice_data of compute_slice_geometry(visible_species)) {
           const atom = {
@@ -177,7 +182,7 @@ export class AtomGroupBuilder {
             site_idx,
             species: site.species,
             position: [...position] as Vec3,
-            radius,
+            radius: slice_data.occupancy >= 1 ? core : radius,
             color: site_property_color ?? palette[slice_data.element],
             is_image_atom: is_image_atom || !same_position(position, site.xyz),
           }
@@ -185,8 +190,9 @@ export class AtomGroupBuilder {
             ellipsoid && atom.occupancy >= 1
               ? {
                   ...atom,
-                  radius: 2 * Math.max(...ellipsoid.semi_axes),
+                  radius: diameter,
                   ellipsoid: ellipsoid.transform,
+                  shell_color: tensor ? (input.tensor_color ?? TENSOR_SHELL_COLOR) : undefined,
                   axis_values: input.show_tensor_axes ? tensor?.values : undefined,
                 }
               : atom
@@ -194,8 +200,9 @@ export class AtomGroupBuilder {
           if (!groups.first_by_site.has(site_idx)) groups.first_by_site.set(site_idx, drawn)
           if (atom.occupancy >= 1) groups.min_radius = Math.min(groups.min_radius, min_radius)
           if (`ellipsoid` in drawn) groups.ellipsoid.push(drawn)
-          else if (atom.occupancy < 1) groups.partial.push(atom)
-          else (atom.is_image_atom ? groups.image : groups.base).push(atom)
+          if (atom.occupancy < 1) groups.partial.push(atom)
+          else if (!ellipsoid || tensor)
+            (atom.is_image_atom ? groups.image : groups.base).push(atom)
         }
       }
     }
