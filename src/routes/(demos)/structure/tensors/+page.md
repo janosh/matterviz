@@ -371,7 +371,8 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     button,
     select {
       font-size: 0.9em;
-      min-height: 2em;
+      height: 1.5em;
+      padding-block: 1px;
       max-width: 100%;
     }
     button {
