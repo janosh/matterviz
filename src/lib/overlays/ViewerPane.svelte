@@ -1,10 +1,12 @@
 <script lang="ts">
-  import type { ComponentProps, Snippet } from 'svelte'
+  import { tick, type ComponentProps, type Snippet } from 'svelte'
   import DraggablePane from 'svelte-widgets/DraggablePane.svelte'
+  import { viewer_keydown } from 'svelte-widgets/attachments'
   import type { IconData } from 'svelte-widgets/icons'
   import ShortcutsList from 'svelte-widgets/ShortcutsList.svelte'
+  import { is_typing_event, matches_shortcut } from 'svelte-widgets/shortcuts'
   import { host } from '#lib/host.ts'
-  import { shortcut_entries, type ShortcutScope } from '#lib/shortcuts.ts'
+  import { SHORTCUTS, shortcut_entries, type ShortcutScope } from '#lib/shortcuts.ts'
   import type { PanePin } from './viewer-panes.svelte.ts'
 
   let {
@@ -41,6 +43,32 @@
   // A pane the user moved or resized has left its anchor: it keeps only the caller's cap, so a
   // resize can widen it past the default 450px fit to its viewer
   let has_been_dragged = $state(false)
+
+  // Only the pane listing this viewer's shortcuts owns the help chord.
+  function shortcut_help(list: HTMLDetailsElement) {
+    const viewer = list.closest<HTMLElement>(`[role="application"], [role="img"]`)
+    if (!viewer) return
+    const chords = SHORTCUTS.help.keys.split(` `)
+    return viewer_keydown((event) => {
+      if (
+        event.repeat ||
+        is_typing_event(event) ||
+        !chords.some((key) => matches_shortcut(event, key))
+      )
+        return false
+      open = true
+      list.open = true
+      // Reveal the first row in a long pane without scrolling the surrounding page.
+      void tick().then(() => {
+        list.querySelector(`summary`)?.focus({ preventScroll: true })
+        const content = list.parentElement
+        if (content)
+          content.scrollTop +=
+            list.getBoundingClientRect().top - content.getBoundingClientRect().top
+      })
+      return true
+    })(viewer)
+  }
 </script>
 
 <DraggablePane
@@ -76,11 +104,18 @@
 >
   {@render children?.()}
   {#if shortcut_scopes}
-    <ShortcutsList shortcuts={shortcut_entries(shortcut_scopes, host.fullscreen)} />
+    <ShortcutsList
+      shortcuts={shortcut_entries(shortcut_scopes, host.fullscreen)}
+      aria-keyshortcuts={SHORTCUTS.help.keys}
+      {@attach shortcut_help}
+    />
   {/if}
 </DraggablePane>
 
 <style>
+  :global(.viewer-pane .shortcuts-list dt) {
+    text-align: left !important; /* ShortcutsList sets right alignment inline */
+  }
   /* Absolute panes (the default) scroll with the page, so a pane taller than the screen
      would be unreadable on touch: cap it here. DraggablePane sets a tighter inline cap at
      phone widths, under clipping hosts and on fixed panes. */

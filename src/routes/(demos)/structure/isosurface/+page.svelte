@@ -19,9 +19,18 @@
     format_data_value,
     Structure,
   } from 'matterviz'
-  import { onMount } from 'svelte'
+  import { getAbortSignal, onMount } from 'svelte'
   import LazyMount from 'svelte-widgets/LazyMount.svelte'
   import { to_error } from 'svelte-widgets/utils'
+  import { connect_volume } from '../../../../../examples/remote-volume/client.ts'
+
+  // Only an explicit opt-in on the local dev site contacts the loopback example.
+  let show_remote = $state(false)
+  const remote = $derived(
+    import.meta.env.DEV && show_remote
+      ? connect_volume(`http://127.0.0.1:8787`, getAbortSignal())
+      : undefined,
+  )
 
   let structure = $state<AnyStructure | undefined>()
   let volumetric_data = $state.raw<VolumetricData[] | undefined>()
@@ -272,6 +281,40 @@
     {/if}
   </LazyMount>
 </div>
+
+<h2>Remote volumes</h2>
+<p>
+  To keep large grids on a server or in a worker, pass <code>RemoteVolume</code> metadata in
+  <code>volumetric_data</code> and callbacks in <code>volume_provider</code>:
+  <code>geometry</code> for 3D surfaces, <code>slice</code> for cross-sections, or both. To
+  color a surface with a remote field, <code>scalars</code> receives the field ID and vertex positions
+  and returns one Float32 value per vertex, NaN outside the field.
+</p>
+<p>
+  Hosts answer slice requests with <code>sample_remote_slice</code> from
+  <code>matterviz/isosurface/compute</code>, passing <code>upsample_volume(field)</code>
+  cached once per field. <code>examples/remote-volume</code> does this over HTTP.
+</p>
+{#if import.meta.env.DEV}
+  <details bind:open={show_remote}>
+    <summary>Connect to the local Node slice server</summary>
+    <p>Start <code>examples/remote-volume/server.ts</code> on port 8787 before connecting.</p>
+    {#await remote}
+      <p>Loading field metadata…</p>
+    {:then props}
+      {#if props}
+        <Structure
+          {...props}
+          display_mode="slice"
+          show_controls="always"
+          style="height: 500px"
+        />
+      {/if}
+    {:catch error}
+      <p role="alert">{to_error(error).message}</p>
+    {/await}
+  </details>
+{/if}
 
 <style>
   .render-modes {

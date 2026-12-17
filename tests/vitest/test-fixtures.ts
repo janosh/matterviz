@@ -76,6 +76,19 @@ export const make_volume = (
   }
 }
 
+export const empty_mesh = {
+  positions: new Float32Array(),
+  normals: new Float32Array(),
+  indices: new Uint32Array(),
+}
+
+// The same field as seen by a viewer with no access to the grid.
+export const remote_volume = ({
+  values: _values,
+  order: _order,
+  ...metadata
+}: VolumetricData) => metadata
+
 // Number of elements per category in element_data
 export const CATEGORY_COUNTS: Record<ElementCategory, number> = {
   actinide: 15,

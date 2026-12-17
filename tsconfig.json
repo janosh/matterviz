@@ -17,7 +17,7 @@
       "matterviz/*": ["./src/lib/*"]
     }
   },
-  "include": ["src", "tests", "*"],
+  "include": ["src", "tests", "examples", "*"],
   // anywidget-renderers.test.ts excluded: it imports extensions/anywidget/anywidget.ts, whose
   // `svelte` import resolves to extensions/anywidget/node_modules/svelte — a second copy whose
   // Snippet type is unrelated to the root one, producing ~20 false "two different types with

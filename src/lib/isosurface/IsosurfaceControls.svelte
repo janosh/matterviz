@@ -23,7 +23,7 @@
   import { type DisplayRange, compare_volume_grids, UNIT_CELL_RANGE } from './sampling.ts'
   import { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
   import { SETTINGS_CONFIG, type SurfaceFinish } from '#lib/settings.ts'
-  import type { IsosurfaceLayer, IsosurfaceSettings, VolumetricData } from './types.ts'
+  import type { IsosurfaceLayer, IsosurfaceSettings, VolumeSource } from './types.ts'
   import {
     auto_isosurface_settings,
     auto_volume_layer,
@@ -43,7 +43,7 @@
     active_volume_id = $bindable<string | undefined>(),
   }: {
     settings?: IsosurfaceSettings
-    volumes?: VolumetricData[]
+    volumes?: VolumeSource[]
     active_volume_id?: string
   } = $props()
 
@@ -60,7 +60,7 @@
   const volume_by_id = $derived(index_volumes(volumes))
   const resolve_geo_idx = (layer: IsosurfaceLayer): number =>
     volumes.findIndex(({ id: identifier }) => identifier === layer.volume_id)
-  const color_vol_of = (layer: IsosurfaceLayer): VolumetricData | undefined =>
+  const color_vol_of = (layer: IsosurfaceLayer): VolumeSource | undefined =>
     layer.color_volume_id === undefined ? undefined : volume_by_id.get(layer.color_volume_id)
   const update_settings = (updates: Partial<IsosurfaceSettings>) =>
     (settings = { ...settings, ...updates })
@@ -145,14 +145,14 @@
   // Removed volumes stay restorable with their own surfaces (color links other surfaces had
   // to them are not restored) until the volume set changes from outside, e.g. a new file:
   // a volume of the previous file must not come back onto the new structure.
-  type RemovedVolume = { volume: VolumetricData; index: number; layers: IsosurfaceLayer[] }
+  type RemovedVolume = { volume: VolumeSource; index: number; layers: IsosurfaceLayer[] }
   let removed_volumes = $state.raw<RemovedVolume[]>([])
   let own_volume_ids = ``
-  const volume_ids = (list: VolumetricData[]) => list.map(({ id }) => id).join(`\n`)
+  const volume_ids = (list: VolumeSource[]) => list.map(({ id }) => id).join(`\n`)
   $effect.pre(() => {
     if (volume_ids(volumes) !== own_volume_ids) removed_volumes = []
   })
-  const set_volumes = (next: VolumetricData[]) => {
+  const set_volumes = (next: VolumeSource[]) => {
     volumes = next
     own_volume_ids = volume_ids(next)
     active_volume_id = normalize_active_volume_id(active_volume_id, next)
@@ -260,7 +260,7 @@
 {#snippet isovalue_track(
   layer: IsosurfaceLayer,
   layer_idx: number,
-  vol: VolumetricData,
+  vol: VolumeSource,
   slider_min: number,
   slider_max: number,
 )}

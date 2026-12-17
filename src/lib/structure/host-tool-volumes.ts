@@ -3,14 +3,14 @@ import {
   index_volumes,
   retain_volume_layers,
 } from '#lib/isosurface/types.ts'
-import type { IsosurfaceLayer, VolumetricData } from '#lib/isosurface/types.ts'
+import type { IsosurfaceLayer, VolumeSource } from '#lib/isosurface/types.ts'
 
 // One default surface for a tool's fields: the first field gets an auto layer, colored after
 // the viewer's other layers; further fields (e.g. a magnetization beside a charge density)
 // only join the registry, where the controls offer to add their surfaces.
 export const tool_surface = (
   layers: IsosurfaceLayer[],
-  fields: readonly VolumetricData[],
+  fields: readonly VolumeSource[],
 ): IsosurfaceLayer[] =>
   fields[0] ? [...layers, auto_volume_layer(fields[0], layers.length)] : layers
 
@@ -18,10 +18,10 @@ export const tool_surface = (
 // drawn only while none of the published fields has a surface, so a run never stacks a
 // second default surface over the one the user is adjusting.
 export function replace_tool_volumes(
-  volumes: VolumetricData[],
+  volumes: VolumeSource[],
   layers: IsosurfaceLayer[],
   owned_ids: readonly string[],
-  incoming: VolumetricData[],
+  incoming: VolumeSource[],
 ) {
   const previous = index_volumes(volumes)
   const owned = new Set(owned_ids)
