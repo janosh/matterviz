@@ -89,16 +89,19 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
       ]
     }),
   }
-  const examples: Record<string, AnyStructure> = {
-    'Sulfur dioxide (SO₂)': sulfur_dioxide,
-    'Formaldehyde (CH₂O)': formaldehyde,
-    'Rutile (TiO₂)': rutile,
+  const examples: Record<string, { structure: AnyStructure; direction: Vec3 }> = {
+    'Sulfur dioxide (SO₂)': { structure: sulfur_dioxide, direction: [0, 0, 1] },
+    // The carbon shielding anisotropy is a disc seen edge-on along z.
+    'Formaldehyde (CH₂O)': { structure: formaldehyde, direction: [0.7, 0, 1] },
+    'Rutile (TiO₂)': { structure: rutile, direction: [1, 0.6, 2] },
   }
-  let selected = $state(Object.keys(examples)[0])
+  const [initial] = Object.keys(examples)
+  let selected = $state(initial)
   let manual_scale = $state(0.2)
   const scene_props = $state<StructureSettings>({
     site_tensor: { key: `shielding`, scale: 0.2 },
-    camera_direction: [0, 0, 1],
+    camera_direction: examples[initial].direction,
+    bond_thickness: 0.04,
     show_polyhedra: `never`,
     initial_zoom: 40,
   })
@@ -118,8 +121,7 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
         value={selected}
         onchange={({ currentTarget }) => {
           selected = currentTarget.value
-          scene_props.camera_direction =
-            `lattice` in examples[selected] ? [1, 0.6, 2] : [0, 0, 1]
+          scene_props.camera_direction = examples[selected].direction
         }}
       >
         {#each Object.keys(examples) as name (name)}
@@ -143,30 +145,36 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
   </div>
   {#if tensor}
     <div>
-      <label>
-        <input
-          type="checkbox"
-          checked={tensor.scale === undefined}
-          onchange={({ currentTarget }) => toggle_auto(currentTarget.checked)}
-        />
-        Auto scale
-      </label>
       <label><input type="checkbox" bind:checked={tensor.show_axes} /> Principal axes</label>
       <label
         ><input type="checkbox" bind:checked={tensor.anisotropy_only} /> Anisotropy only</label
       >
-      {#if tensor.scale !== undefined}
+      <div class="scale-controls">
         <label>
-          Scale
-          <input type="range" min="0.05" max="0.5" step="0.01" bind:value={tensor.scale} />
-          <span>{tensor.scale} Å per unit</span>
+          <input
+            type="checkbox"
+            checked={tensor.scale === undefined}
+            onchange={({ currentTarget }) => toggle_auto(currentTarget.checked)}
+          />
+          Auto scale
         </label>
-      {/if}
+        {#if tensor.scale !== undefined}
+          <input
+            type="range"
+            aria-label="Manual scale"
+            min="0.2"
+            max="0.5"
+            step="0.01"
+            bind:value={tensor.scale}
+          />
+          <span>{tensor.scale} Å per unit</span>
+        {/if}
+      </div>
     </div>
   {/if}
 </div>
 {#key selected}
-  <Structure structure={examples[selected]} {scene_props} style="height: 400px" />
+  <Structure structure={examples[selected].structure} {scene_props} style="height: 400px" />
 {/key}
 
 <style>
@@ -181,9 +189,21 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
       align-items: center;
       gap: 0.3em;
     }
-    label > span {
-      width: 7.25em;
-      font-variant-numeric: tabular-nums;
+    .scale-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.5em;
+      flex: 0 1 22em;
+      min-width: 0;
+      white-space: nowrap;
+      input[type='range'] {
+        flex: 1;
+        min-width: 0;
+      }
+      span {
+        width: 7em;
+        font-variant-numeric: tabular-nums;
+      }
     }
   }
 </style>
