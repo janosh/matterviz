@@ -326,12 +326,17 @@ const remote_reply = ({ signal: _signal, ...query }: SliceRequest): SliceSamples
   data: make_slice(...query.resolution).data,
 })
 
-test.each([false, true])(
-  `native resolution uses the original grid for local and remote fields (periodic=%s)`,
-  async (periodic) => {
+// null is an emptied number input. It must not sample a 2x2 slice before the next digit.
+test.each([
+  [0, false],
+  [0, true],
+  [null as unknown as number, true],
+])(
+  `native resolution uses the original grid for local and remote fields (%s, periodic=%s)`,
+  async (resolution, periodic) => {
     const field = make_linear_volume(4, cubic_matrix(5), periodic)
     const provider = vi.fn<SliceProvider>(async (request) => remote_reply(request))
-    const { props } = await mount_view(remote_volume(field), 0, provider)
+    const { props } = await mount_view(remote_volume(field), resolution, provider)
     expect(canvas_width()).toBe(4)
     expect(provider.mock.calls[0][0].resolution).toEqual([4, 4])
     props.volume = field
@@ -378,7 +383,8 @@ test(`remote slices ignore stale replies and only request sampling edits`, async
     })
     .mockImplementationOnce(async (request) => remote_reply(request))
     .mockReturnValueOnce(latest.promise)
-  const { close, change } = await mount_view(remote_volume(local), 4, provider)
+  const { props, close, change } = await mount_view(remote_volume(local), 4, provider)
+  const busy = () => document.querySelector(`[aria-busy="true"]`) !== null
   const [request] = provider.mock.calls[0]
   const { signal, ...payload } = request
   expect(structuredClone(payload)).toEqual({
@@ -386,7 +392,7 @@ test(`remote slices ignore stale replies and only request sampling edits`, async
     resolution: [4, 4],
     plane: request.plane,
   })
-  expect(document.querySelector(`[aria-busy="true"]`)).not.toBeNull()
+  expect(busy()).toBe(true)
   const slider = () => document.querySelector(`input[aria-label="Slice position on canvas"]`)
   const initial = slider()
   expect(initial).not.toBeNull()
@@ -396,6 +402,8 @@ test(`remote slices ignore stale replies and only request sampling edits`, async
   await change({ position: 0.3, resolution: 6 }, 100)
   expect(signal.aborted).toBe(true)
   expect(canvas_width()).toBe(6)
+  expect(busy()).toBe(false)
+  const canvas = document.querySelector(`canvas`)
   first.resolve(remote_reply(request))
   await change(
     {
@@ -410,8 +418,14 @@ test(`remote slices ignore stale replies and only request sampling edits`, async
   expect(provider).toHaveBeenCalledTimes(2)
   expect(canvas_width()).toBe(6)
   expect(slider()).toBe(initial)
+  // The last slice stays up while the next plane of its field loads, never under another field.
   await change({ position: 0.9 })
   expect(provider).toHaveBeenCalledTimes(3)
+  expect(busy()).toBe(true)
+  expect(document.querySelector(`canvas`)).toBe(canvas)
+  props.volume = remote_volume(local)
+  await tick()
+  expect(document.querySelector(`canvas`)).toBeNull()
   await close()
   expect(provider.mock.calls[2][0].signal.aborted).toBe(true)
   latest.reject(new Error(`late failure`))

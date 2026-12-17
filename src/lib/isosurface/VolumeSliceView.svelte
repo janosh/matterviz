@@ -15,6 +15,7 @@
     type SliceProvider,
     type SliceResult,
   } from './slice.ts'
+  import { field_key } from './provider.ts'
   import { create_volume_slice_settings, type VolumeSliceSettings } from './slice-settings.ts'
   import { is_local_volume, type VolumeSource } from './types.ts'
   import VolumeSlice from './VolumeSlice.svelte'
@@ -59,30 +60,38 @@
     if (!volume || !sampling_settings) return null
     const plane = resolve_slice_plane(volume, sampling_settings)
     if (!plane) return null
-    // Native size belongs to the input grid, independent of host or local smoothing.
+    // Native size belongs to the input grid, independent of host or local smoothing. An
+    // emptied resolution input is null and means native too.
     const { resolution, plane_mode } = sampling_settings
-    const size = resolution === 0 ? Math.max(...volume.dims) : resolution
-    if (size < 0 || !Number.isSafeInteger(Math.round(size)))
+    const size = resolution > 0 ? resolution : Math.max(...volume.dims)
+    if (!Number.isSafeInteger(Math.round(size)))
       return new RangeError(`Invalid slice resolution ${size}`)
     // HKL uses a square grid. Cartesian planes preserve the physical aspect ratio.
     return keep_plane({ plane, resolution: plane_mode === `hkl` ? [size, size] : size })
   })
 
-  // Undefined while waiting, null for a plane outside the cell. Never render a late reply
-  // under the next field's label, even when the host ignores cancellation.
+  // Undefined until a field's first reply, null for a plane outside the cell. The last slice
+  // stays up while the field's next plane loads, but never under another field's label.
   let remote_slice = $state.raw<SliceResult | Error | null>()
+  let remote_field: string | undefined
+  let loading = $state(false)
   let last_request: { id: string; time: number } | undefined
   $effect.pre(() => {
-    remote_slice = undefined
+    loading = false
     const source = volume
     if (!source || is_local_volume(source) || !sampling || sampling instanceof Error) return
     const { id } = source
+    const field = field_key(source)
+    if (field !== remote_field || untrack(() => remote_slice) instanceof Error)
+      remote_slice = undefined
+    remote_field = field
     const { plane, resolution } = sampling
     const provider = slice_provider
     if (!provider) {
       remote_slice = new Error(`Missing slice provider for ${id}`)
       return
     }
+    loading = true
     const signal = getAbortSignal()
     // State read inside a host callback must not become a sampling dependency.
     const request: SliceProvider = (payload) => untrack(() => provider(payload))
@@ -96,7 +105,9 @@
         request,
         signal,
       ).catch(to_error)
-      if (!signal.aborted) remote_slice = slice
+      if (signal.aborted) return
+      remote_slice = slice
+      loading = false
     }
     const delay = last_request?.id === id ? last_request.time + 100 - performance.now() : 0
     if (delay <= 0) return void send()
@@ -118,7 +129,7 @@
   role="region"
   aria-label="Volumetric cross-section"
   data-testid="volume-slice"
-  aria-busy={computed_slice === undefined}
+  aria-busy={loading}
 >
   {#if computed_slice === undefined}
     <StatusMessage message="Loading cross-section…" type="info" />

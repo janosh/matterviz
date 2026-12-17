@@ -16,7 +16,7 @@
   import { compute_geometries_async } from './async-geometry.svelte.ts'
   import { compute_isosurface_geometries, type GeometryResult } from './geometry.ts'
   import { create_surface_requests } from './requests.ts'
-  import { validate_scalars, validate_surface } from './provider.ts'
+  import { field_key, validate_scalars, validate_surface } from './provider.ts'
   import { get_isosurface_error_handler, type IsosurfaceErrorHandler } from './context.ts'
   import { record_stage, time_stage } from './profile.ts'
   import {
@@ -70,9 +70,7 @@
   // rendering needs an explicit invalidate to repaint
   const threlte = useThrelte()
 
-  // Both replacing a field and retargeting the same metadata object invalidate its samples.
   const provider_key = (provider?: object) => provider && identity_token(provider)
-  const field_key = (volume: VolumeSource) => `${identity_token(volume)}:${volume.id}`
   const volume_by_id = $derived(index_volumes(volumes))
   // Missing geometry sources render nothing; they never borrow another volume's data.
   const resolved_layers = $derived(

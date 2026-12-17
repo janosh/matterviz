@@ -287,17 +287,13 @@
   To keep large grids on a server or in a worker, pass <code>RemoteVolume</code> metadata in
   <code>volumetric_data</code>. Supply <code>geometry_provider</code> for 3D surfaces,
   <code>slice_provider</code> for cross-sections, or both. To color a local mesh with a remote
-  field, <code>scalar_provider</code> receives the color field ID and a transferable copy of the
-  vertex positions. Return one Float32 value per vertex, with NaN outside the field.
+  field, <code>scalar_provider</code> receives the field ID and vertex positions and returns one
+  Float32 value per vertex, NaN outside the field.
 </p>
 <p>
-  Slice requests carry the field ID, Cartesian plane and exact pixel dimensions. Keep
-  <code>signal</code> on the client to cancel obsolete requests. On the host, cache
-  <code>upsample_volume(field)</code> once per field and pass the result and request to
-  <code>sample_remote_slice</code> from <code>matterviz/isosurface/compute</code>. The viewer
-  checks the returned field and plane, reconstructs the mask and reuses samples for color and
-  contour edits. The default Float64 buffer preserves small values that the optional Float32
-  transport can round to zero.
+  Hosts answer slice requests with <code>sample_remote_slice</code> from
+  <code>matterviz/isosurface/compute</code>, passing <code>upsample_volume(field)</code>
+  cached once per field. <code>examples/remote-volume</code> does this over HTTP.
 </p>
 {#if import.meta.env.DEV}
   <details bind:open={show_remote}>

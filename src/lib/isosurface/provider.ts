@@ -1,5 +1,9 @@
+import { identity_token } from 'svelte-widgets/utils'
 import { MAX_SORTED_LOBES } from './geometry.ts'
-import type { IsosurfaceResult } from './types.ts'
+import type { IsosurfaceResult, VolumeSource } from './types.ts'
+
+// Both replacing a field and retargeting the same metadata object invalidate its samples.
+export const field_key = (volume: VolumeSource) => `${identity_token(volume)}:${volume.id}`
 
 export function validate_scalars(
   scalars: Float32Array | undefined,

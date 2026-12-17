@@ -329,15 +329,8 @@ const copy_plane = ({ point, normal, up }: CartesianPlane): CartesianPlane => ({
   up: up && [...up],
 })
 
-// Compare exactly, treating +0 and -0 alike as JSON does.
-const same_plane = (expected: CartesianPlane, actual: CartesianPlane): boolean =>
-  ([`point`, `normal`, `up`] as const).every((key) => {
-    const vector = expected[key]
-    const received = actual?.[key]
-    return vector === undefined
-      ? received === undefined
-      : math.is_finite_vec3(received) && vector.every((coord, idx) => coord === received[idx])
-  })
+// JSON keeps every finite coordinate exactly and treats +0 and -0 alike.
+const plane_key = (plane: CartesianPlane): string => JSON.stringify(copy_plane(plane))
 
 export async function request_plane_slice(
   volume: RemoteVolume,
@@ -351,22 +344,25 @@ export async function request_plane_slice(
   const { width, height } = layout
   const volume_id = volume.id
   // Sliders and providers can both reuse their own vectors while the request is in flight.
-  const expected_plane = copy_plane(plane)
+  const expected_plane = plane_key(plane)
   signal.throwIfAborted()
   const samples = await provider({
     volume_id,
-    plane: copy_plane(expected_plane),
+    plane: copy_plane(plane),
     resolution: [width, height],
     signal,
   })
   signal.throwIfAborted()
   if (samples === null) return null
-  if (samples.volume_id !== volume_id || !same_plane(expected_plane, samples.plane))
+  if (
+    samples.volume_id !== volume_id ||
+    !samples.plane ||
+    plane_key(samples.plane) !== expected_plane
+  )
     throw new RangeError(`Slice response does not match the requested field and plane`)
   const { data, resolution: dims } = samples
   if (
-    !math.is_finite_vec2(dims) ||
-    dims[0] !== width ||
+    dims?.[0] !== width ||
     dims[1] !== height ||
     !(data instanceof Float32Array || data instanceof Float64Array) ||
     data.length !== width * height
@@ -383,8 +379,6 @@ export function sample_remote_slice(
   precision: `float64` | `float32` = `float64`,
 ): SliceSamples | null {
   if (volume.id !== volume_id) throw new RangeError(`Wrong volume for slice ${volume_id}`)
-  if (precision !== `float32` && precision !== `float64`)
-    throw new RangeError(`Invalid slice precision`)
   if (!plane || !valid_unit_normal(plane)) throw new RangeError(`Invalid slice plane`)
   if (
     !math.is_finite_vec2(resolution) ||
@@ -412,14 +406,12 @@ export function sample_plane_slice(
   return finish_slice(layout, data, volume)
 }
 
-type SliceRow = (start: number, end: number, u_coord: number, v_coord: number) => void
-
 // Grid coordinates (periodic point i at i/n, finite at i/(n-1)) are affine in (u, v).
 function row_sampler(
   volume: VolumetricData,
   { point, u_axis, v_axis, width, u_range }: SliceLayout,
   data: ScalarGridArray,
-): SliceRow {
+) {
   const recip = math.reciprocal_lattice(volume.lattice)
   const to_grid = (cart: Vec3): Vec3 =>
     math
@@ -429,7 +421,7 @@ function row_sampler(
   const u_grid = to_grid(u_axis)
   const v_grid = to_grid(v_axis)
   const run_step = math.scale(u_grid, (u_range[1] - u_range[0]) / (width - 1))
-  return (start, end, u_coord, v_coord) => {
+  return (start: number, end: number, u_coord: number, v_coord: number) => {
     const run_start = math.add(
       plane_grid,
       math.scale(u_grid, u_coord),
