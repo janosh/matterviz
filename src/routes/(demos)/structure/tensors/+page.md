@@ -1,13 +1,14 @@
 # Site tensor ellipsoids
 
-Solid spheres show atoms. Translucent shells show site tensors, with rings tracing the three principal planes. Choose **All** to recolor every shell or use an element's swatch to change just that element. Turn on **Principal axes** to see positive (blue) and negative (gold) values.
+Solid spheres show atoms. Translucent shells show site tensors, with rings tracing the three principal planes. Open **Structure** to choose an example, or drop a **MAGRES**, **Magres JSON**, **Extended XYZ**, **VASP OUTCAR** or **ORCA** file onto the viewer.
 
-Choose an illustrative structure or open a calculation below. Drop your own **MAGRES**, **Magres JSON**, **Extended XYZ**, **VASP OUTCAR** or **ORCA output** onto the viewer. Use **+ Overlay** to compare properties at the same sites. Select an overlay to edit its settings.
+In **Settings**, adjust the colors and scale for each element. Turn on **Principal axes** to see positive (blue) and negative (gold) values. Use **+ Overlay** to compare tensors at the same sites.
 
 ```svelte example
 <script lang="ts">
   import {
     FilePicker,
+    FormulaText,
     make_site,
     Structure,
     TensorColors,
@@ -20,7 +21,11 @@ Choose an illustrative structure or open a calculation below. Drop your own **MA
     TENSOR_SHELL_OPACITY,
   } from 'matterviz'
   import type { AnyStructure, StructureSettings, StructureHandlerData } from 'matterviz'
+  import { prefersReducedMotion } from 'svelte/motion'
+  import { slide } from 'svelte/transition'
   import { format_num } from 'svelte-widgets/format'
+  import Icon from 'svelte-widgets/Icon.svelte'
+  import { ChevronDown, ChevronUp, Tune } from 'svelte-widgets/icons'
   import {
     compute_lattice_params,
     create_frac_to_cart,
@@ -136,6 +141,13 @@ Choose an illustrative structure or open a calculation below. Drop your own **MA
   ].map((file) => ({ ...file, url: `/tensors/${file.name}` }))
   const initial = files[0].name
   let selected = $state(initial)
+  let filename = $state<string>()
+  const example_label = $derived(
+    calculations.find(({ name }) => name === selected)?.label ?? selected,
+  )
+  let examples_open = $state(false)
+  let settings_open = $state(false)
+  const duration = $derived(prefersReducedMotion.current ? 0 : 160)
   let source = $state<string>()
   let structure = $state.raw<AnyStructure | undefined>(examples[initial].structure)
   const keys = $derived(site_tensor_keys(structure))
@@ -162,13 +174,15 @@ Choose an illustrative structure or open a calculation below. Drop your own **MA
     return { min: start / 4, max: start * 2, step: start / 100, start }
   })
   let manual_scale = $derived(illustrative ? 0.2 : limits.start)
-  function load_calculation({ structure: loaded, source_url }: StructureHandlerData) {
+  function load_calculation(data: StructureHandlerData) {
+    const { structure: loaded, source_url } = data
     if (!loaded) return
     // FilePicker clicks carry a relative URL, drags an absolute URL. Local files have no URL.
     const absolute = (url: string) => new URL(url, document.baseURI).href
     const source_href = source_url && absolute(source_url)
     const example = calculations.find(({ url }) => absolute(url) === source_href)
     selected = example?.name ?? ``
+    filename = data.filename
     scene_props.camera_direction = undefined
     const available = site_tensor_keys(loaded)
     const property = available.includes(`shielding`) ? `shielding` : available[0]
@@ -209,44 +223,78 @@ Choose an illustrative structure or open a calculation below. Drop your own **MA
 </script>
 
 <div class="tensor-controls">
-  <div>
-    <FilePicker
-      role="group"
-      aria-label="Structure"
-      {files}
-      active_files={[selected]}
-      on_click={choose_structure}
-    />
-  </div>
-  <div>
-    <FilePicker
-      role="group"
-      aria-label="Calculations"
-      files={calculations}
-      active_files={[selected]}
-      on_click={choose_structure}
-    />
-  </div>
-  <div>
-    <label>
-      Tensor
-      <select
-        value={tensor?.key ?? ``}
-        onchange={({ currentTarget: { value } }) =>
-          (scene_props.site_tensor = select_tensor(tensor, value, illustrative))}
+  <div class="toolbar">
+    <span>
+      Structure
+      <button
+        type="button"
+        aria-label="Choose structure, {selected ? example_label : filename}"
+        title={selected || filename}
+        aria-expanded={examples_open}
+        onclick={() => (examples_open = !examples_open)}
       >
-        <option value="">Off</option>
-        {#each keys as property (property)}
-          <option value={property}>{tensor_title(property)}</option>
-        {/each}
-      </select>
-    </label>
-    {#if tensor}
-      <TensorOptions {tensor} {keys} onchange={(value) => (scene_props.site_tensor = value)} />
+        <span>
+          {#if selected}<FormulaText text={example_label} />{:else}{filename}{/if}
+        </span>
+        <Icon icon={examples_open ? ChevronUp : ChevronDown} style="flex: none" />
+      </button>
+    </span>
+    {#if keys.length || tensor}
+      <label>
+        Tensor
+        <select
+          value={tensor?.key ?? ``}
+          onchange={({ currentTarget: { value } }) =>
+            (scene_props.site_tensor = select_tensor(tensor, value, illustrative))}
+        >
+          <option value="">Off</option>
+          {#each keys as property (property)}
+            <option value={property}>{tensor_title(property)}</option>
+          {/each}
+        </select>
+      </label>
+      {#if tensor}
+        <button
+          type="button"
+          aria-label="Tensor settings"
+          aria-description={tensor.overlays?.length
+            ? `Showing ${tensor.overlays.length + 1} tensor layers`
+            : undefined}
+          aria-expanded={settings_open}
+          onclick={() => (settings_open = !settings_open)}
+        >
+          <Icon icon={Tune} /> Settings
+          {#if tensor.overlays?.length}
+            <span>+{tensor.overlays.length}</span>
+          {/if}
+          <Icon icon={settings_open ? ChevronUp : ChevronDown} />
+        </button>
+      {/if}
+    {:else if structure}
+      <span>No site tensors</span>
     {/if}
   </div>
-  {#if tensor}
-    <div>
+  {#if examples_open}
+    <div in:slide={{ duration }}>
+      <FilePicker
+        role="group"
+        aria-label="Structure"
+        {files}
+        active_files={[selected]}
+        on_click={choose_structure}
+      />
+      <FilePicker
+        role="group"
+        aria-label="Calculations"
+        files={calculations}
+        active_files={[selected]}
+        on_click={choose_structure}
+      />
+    </div>
+  {/if}
+  {#if settings_open && tensor}
+    <div in:slide={{ duration }}>
+      <TensorOptions {tensor} {keys} onchange={(value) => (scene_props.site_tensor = value)} />
       <div class="shell-colors">
         <span>Color &amp; scale</span>
         <TensorColors
@@ -254,24 +302,22 @@ Choose an illustrative structure or open a calculation below. Drop your own **MA
           {tensor}
           onchange={(colors) => Object.assign(tensor, colors)}
         />
+        <label>
+          Opacity
+          <input
+            type="range"
+            aria-label="Tensor opacity"
+            min="0"
+            max="1"
+            step="0.01"
+            value={tensor.opacity ?? TENSOR_SHELL_OPACITY}
+            oninput={({ currentTarget }) => (tensor.opacity = currentTarget.valueAsNumber)}
+          />
+          <span style="min-width: 3em; font-variant-numeric: tabular-nums">
+            {Math.round((tensor.opacity ?? TENSOR_SHELL_OPACITY) * 100)}%
+          </span>
+        </label>
       </div>
-      <label>
-        Opacity
-        <input
-          type="range"
-          aria-label="Tensor opacity"
-          min="0"
-          max="1"
-          step="0.01"
-          value={tensor.opacity ?? TENSOR_SHELL_OPACITY}
-          oninput={({ currentTarget }) => (tensor.opacity = currentTarget.valueAsNumber)}
-        />
-        <span style="min-width: 3em; font-variant-numeric: tabular-nums">
-          {Math.round((tensor.opacity ?? TENSOR_SHELL_OPACITY) * 100)}%
-        </span>
-      </label>
-    </div>
-    <div>
       <label><input type="checkbox" bind:checked={tensor.show_axes} /> Principal axes</label>
       <label
         ><input type="checkbox" bind:checked={tensor.anisotropy_only} /> Anisotropy only</label
@@ -311,14 +357,61 @@ Choose an illustrative structure or open a calculation below. Drop your own **MA
 {/key}
 
 <style>
-  .tensor-controls > div {
+  .toolbar {
+    > span {
+      max-width: 22em;
+    }
+    > span,
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35em;
+      min-width: 0;
+    }
+    button,
+    select {
+      font-size: 0.9em;
+      min-height: 2em;
+      max-width: 100%;
+    }
+    button {
+      padding-inline: 0.5em;
+      border: 1px solid var(--border-color);
+      background: var(--surface-bg);
+      span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      &:hover,
+      &[aria-expanded='true'] {
+        color: var(--accent-color);
+        border-color: currentColor;
+      }
+    }
+    > button {
+      margin-inline-start: auto;
+    }
+    label {
+      min-width: 0;
+      select {
+        field-sizing: content;
+      }
+    }
+  }
+  .tensor-controls > div,
+  .shell-colors {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5em 1em;
+  }
+  .tensor-controls > div {
     margin-bottom: 0.5em;
-    label,
     .shell-colors {
+      flex: 1 1 100%;
+    }
+    label {
       flex-wrap: wrap;
       display: inline-flex;
       align-items: center;
@@ -344,7 +437,7 @@ Choose an illustrative structure or open a calculation below. Drop your own **MA
 </style>
 ```
 
-The first three examples use illustrative values in arbitrary units. Ethanol, stishovite and the calcium aluminosilicate magnify smaller tensors by the factors shown beside each element. Set the element multipliers to 1 to compare magnitudes directly.
+The first three examples use illustrative values in arbitrary units. Ethanol, stishovite and the calcium aluminosilicate magnify smaller tensors by the factors shown in **Settings**. Set the element multipliers to 1 to compare magnitudes directly.
 
 ## Calculation files
 
