@@ -68,7 +68,7 @@ export const is_disordered_site = ({ species }: Pick<Site, `species`>): boolean 
 // A site's species as drawn: each element once with its occupancies summed, so mixed-valence
 // Fe2+ 0.5 / Fe3+ 0.5 is one full Fe sphere rather than two half wedges with a seam. Returns
 // the input itself when no element repeats (the common case allocates nothing).
-export const merge_species_by_element = (species: Site[`species`]): Site[`species`] => {
+const merge_species_by_element = (species: Site[`species`]): Site[`species`] => {
   if (species.length < 2) return species
   const repeats = species.some(
     (spec, idx) => species.findIndex(({ element }) => element === spec.element) !== idx,
