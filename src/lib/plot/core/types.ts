@@ -80,8 +80,18 @@ export interface BarStyle {
   [key: string]: unknown
 }
 
-// d3-shape curve used to connect series points; `linear` draws straight segments
-export type LineCurve = `linear` | `monotone` | `natural` | `step` | `basis` | `catmull-rom`
+// Shared by connecting lines, marginal distributions, fill boundaries and error bands.
+export type LineCurve =
+  | `linear`
+  | `monotone`
+  | `monotone-y`
+  | `step`
+  | `step-before`
+  | `step-after`
+  | `basis`
+  | `cardinal`
+  | `catmull-rom`
+  | `natural`
 
 // The one line vocabulary of every plot: series `line_style`, `styles.line` overrides, ternary
 // and pressure-temperature lines

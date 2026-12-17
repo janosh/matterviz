@@ -193,6 +193,19 @@ test.each([
   else expected.forEach((value, idx) => expect(extent?.[idx]).toBeCloseTo(value, 10))
 })
 
+test(`takes the endpoints of long sorted rows and skips empty rows`, () => {
+  const transitions = Array.from({ length: 200_001 }, (_, idx) => ({
+    temperature: idx + 1,
+    to: idx % 2 ? `b` : `a`,
+  }))
+  const rows = [
+    { label: `empty`, transitions: [] },
+    { label: `long`, transitions },
+    ...x_rows(250_001),
+  ]
+  expect(ladder_extent(rows, `K`)).toEqual([0, 280_001])
+})
+
 describe(`pt_ladder_row`, () => {
   // The iron demo's 0 GPa ends: α|γ at 1185 K (sigma_t 12), γ|δ at 1667 K (15), δ|L at 1811 K
   // (20), the vertices themselves, so exact

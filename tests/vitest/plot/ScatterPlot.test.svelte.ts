@@ -120,9 +120,15 @@ test(`CDF geometry refreshes after domain, scale, style, and data changes`, asyn
     expect(path().getAttribute(`d`)).not.toBe(previous)
     previous = path().getAttribute(`d`)
   }
-  state.marginals = { top: { type: `cdf`, stroke: `blue`, curve: `step` } }
+  state.marginals = {
+    top: { type: `cdf`, stroke: `blue`, curve: `step` },
+    right: { type: `cdf`, curve: `step` },
+  }
   await flush_render()
   expect(path().getAttribute(`stroke`)).toBe(`blue`)
+  const vertical = query(root, `.marginal-right path[fill="none"]`)
+  expect(vertical.getAttribute(`transform`)).toContain(`matrix(0 1 1 0 0 0)`)
+  expect(path().getAttribute(`transform`)).not.toContain(`matrix(`)
   expect(path().getAttribute(`d`)).not.toBe(previous)
 })
 

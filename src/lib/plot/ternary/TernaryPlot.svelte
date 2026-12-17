@@ -4,6 +4,8 @@
 >
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
+  import { line_curve_factory } from '#lib/plot/core/curves.ts'
+  import { line_path } from '#lib/plot/core/svg.ts'
   import { plot_color } from '#lib/colors/index.ts'
   import { TRIANGLE_VERTICES } from '#lib/convex-hull/barycentric-coords.ts'
   import ViewerError from '#lib/layout/ViewerError.svelte'
@@ -139,10 +141,9 @@
 
   // Hover state is indices only: the payload follows new data and closes once the point is gone
   type PointKey = { series_idx: number; point_idx: number }
-  let hover_key = $state<PointKey | null>(null)
-  let hover_pos = $state({ x: 0, y: 0 })
-  // Keyboard focus anchors at the marker, where there is no pointer glyph to dodge
-  let hover_at_pointer = $state(false)
+  const point_key = ({ series_idx, point_idx }: PointKey) => ({ series_idx, point_idx })
+  let hover_key = $state.raw<PointKey | null>(null)
+  let hover_anchor = $state.raw({ x: 0, y: 0, at_pointer: false })
   let legend_hover_idx = $state<number | null>(null)
   // Legend choices are separate from immutable series data.
   const legend_vis = create_legend_visibility<TernarySeries<Metadata>>(
@@ -200,12 +201,27 @@
   const visible_points = $derived(
     placed.groups.flatMap((points, idx) => (is_visible(idx) ? points : [])),
   )
-  // Line-only series need no per-point DOM blocks or keyboard stops.
-  const rendered = $derived(
-    placed.groups.flatMap((points, idx) =>
-      is_visible(idx) && draws_points(idx) ? points : [],
-    ),
-  )
+  // Contiguous groups let every hover, pin and keyboard step resolve in constant time.
+  // Hidden and line-only series have empty ranges. A shortened group must never spill
+  // into its neighbour when the data changes underneath an active point.
+  const { rendered, offsets } = $derived.by(() => {
+    const starts = [0]
+    const groups = placed.groups.map((points, idx) => {
+      const markers = is_visible(idx) && draws_points(idx) ? points : []
+      starts.push(starts[idx] + markers.length)
+      return markers
+    })
+    return {
+      offsets: starts,
+      rendered: starts.at(-1) === visible_points.length ? visible_points : groups.flat(),
+    }
+  })
+  const marker_idx = (key: PointKey | null) => {
+    if (!key) return -1
+    const { series_idx, point_idx } = key
+    const idx = offsets[series_idx] + point_idx
+    return point_idx >= 0 && idx < offsets[series_idx + 1] ? idx : -1
+  }
 
   // Only the bounds are needed; avoid allocating one array per colored point.
   const color_extent = $derived.by((): Vec2 => {
@@ -240,7 +256,10 @@
     const [px_x, px_y] = pixel(point)
     return { x: pad.l + px_x, y: pad.t + px_y }
   }
-  const is_hovered = (point: PlacedPoint): boolean => pin.same(hover_key, point)
+  const marker_anchor = (event: Event, point: PlacedPoint) => {
+    const cursor = pointer_pos(event, svg_element)
+    return { ...(cursor ?? svg_pixel(point)), at_pointer: Boolean(cursor) }
+  }
 
   // Lines connect each visible series directly from its ordered point group.
   let line_paths = $derived(
@@ -251,7 +270,12 @@
       const line_style = srs.line_style ?? {}
       return [
         {
-          d: points.map(([px_x, px_y], idx) => `${idx ? `L` : `M`}${px_x} ${px_y}`).join(``),
+          d: line_path(
+            points,
+            line_curve_factory(line_style.curve ?? `linear`),
+            (pt) => pt[0],
+            (pt) => pt[1],
+          ),
           series_idx,
           stroke: line_style.color ?? series_color(series_idx),
           stroke_width: line_style.width ?? 1.5,
@@ -279,22 +303,17 @@
         : (srs.metadata as Metadata | undefined),
     }
   }
-  const hover_idx = $derived(hover_key ? rendered.findIndex(is_hovered) : -1)
-  const hover_info = $derived(hover_idx < 0 ? null : point_props(rendered[hover_idx]))
-  clear_stale_hover(() => hover_key && !hover_info, clear_hover)
-  // The tooltip: the hovered point where it was hovered, unless a click pinned one (see
-  // TooltipPin) when on_point_click leaves the click free
-  const pin = new TooltipPin<PointKey>({
-    key: ({ series_idx, point_idx }) => `${series_idx}:${point_idx}`,
+  // A click can target a different point than the hover. Freeze its own anchor.
+  const pin = new TooltipPin<PointKey & { anchor: typeof hover_anchor }, PointKey>({
+    key: ({ series_idx, point_idx }) => roving_key(series_idx, point_idx),
     enabled: () => tooltip !== false && !on_point_click,
   })
-  const tip_anchor = pin.anchored(() => ({ ...hover_pos, at_pointer: hover_at_pointer }))
-  const pinned_idx = $derived(pin.value ? rendered.findIndex(pin.is) : -1)
-  const tip_info = $derived.by(() => {
-    if (!pin.value) return hover_info
-    return pinned_idx < 0 ? null : point_props(rendered[pinned_idx])
-  })
-  clear_stale_hover(() => pin.value && !tip_info, pin.unpin)
+  const hover_idx = $derived(marker_idx(hover_key))
+  const pinned_idx = $derived(marker_idx(pin.value))
+  const tip_idx = $derived(pin.value ? pinned_idx : hover_idx)
+  const tip_info = $derived(tip_idx < 0 ? null : point_props(rendered[tip_idx]))
+  clear_stale_hover(() => hover_key && hover_idx < 0, clear_hover)
+  clear_stale_hover(() => pin.value && pinned_idx < 0, pin.unpin)
   const accessible_label = (point: PlacedPoint): string =>
     `${label_text(point.series_idx)}: ${labels
       .map((label, idx) => `${label} = ${format_value(point.fractions[idx], tick_format)}`)
@@ -319,11 +338,13 @@
     (): {
       markers: MarkerBatch
       series_idxs: number[]
+      highlighted: [number, PlacedPoint][]
       hits: SpatialIndex<HitItem>
     } | null => {
       if (rendered.length <= CANVAS_MARKER_THRESHOLD) return null
       const markers = create_marker_batch(rendered.length)
       const series_idxs: number[] = []
+      const highlighted: [number, PlacedPoint][] = []
       const items: HitItem[] = []
       let max_radius = 0
       for (const [idx, point] of rendered.entries()) {
@@ -333,7 +354,10 @@
         const { x: cx, y: cy } = svg_pixel(point)
         items.push({ cx, cy, idx })
         max_radius = Math.max(max_radius, style.radius)
-        if (needs_svg(point)) continue
+        if (needs_svg(point)) {
+          highlighted.push([idx, point])
+          continue
+        }
         series_idxs.push(point.series_idx)
         // ScatterPoint's SVG defaults
         push_marker(markers, cx, cy, 1, {
@@ -351,6 +375,7 @@
       return {
         markers,
         series_idxs,
+        highlighted,
         hits: build_spatial_index(items, max_radius + HIT_PADDING),
       }
     },
@@ -358,26 +383,21 @@
   const canvas_markers = $derived.by(() => {
     if (!canvas_layer) return create_marker_batch(0)
     const { markers, series_idxs } = canvas_layer
+    if (legend_hover_idx === null) return markers
     const opacity = markers.opacity.map((value, idx) =>
       idx < markers.length && is_dimmed(series_idxs[idx]) ? 0.25 : value,
     )
     return { ...markers, opacity }
   })
-  // [index into `rendered`, point] per SVG marker: all, or in canvas mode the highlighted ones
-  // plus the hovered and pinned ones. Derived apart from the hover so pointer moves don't
-  // rescan points.
-  const static_svg_points = $derived(
-    canvas_layer
-      ? [...rendered.entries()].filter(([, point]) => needs_svg(point))
-      : [...rendered.entries()],
-  )
+  // In canvas mode only highlighted, hovered and pinned markers need SVG nodes.
   const svg_points = $derived.by(() => {
-    if (!canvas_layer) return static_svg_points
+    if (!canvas_layer) return [...rendered.entries()]
+    const { highlighted } = canvas_layer
     const lit_idxs = new Set([hover_idx, pinned_idx])
     const extra = [...lit_idxs]
       .filter((idx) => idx >= 0 && !needs_svg(rendered[idx]))
       .map((idx): [number, PlacedPoint] => [idx, rendered[idx]])
-    return extra.length ? [...static_svg_points, ...extra] : static_svg_points
+    return extra.length ? [...highlighted, ...extra] : highlighted
   })
 
   const marker_canvas = create_marker_canvas(() => ({
@@ -402,11 +422,9 @@
   ) {
     if (!point) return clear_hover()
     hovered = true
-    const cursor = pointer_pos(event, svg_element)
-    hover_at_pointer = Boolean(cursor)
-    hover_pos = cursor ?? svg_pixel(point)
-    if (is_hovered(point)) return
-    hover_key = { series_idx: point.series_idx, point_idx: point.point_idx }
+    hover_anchor = marker_anchor(event, point)
+    if (hover_idx >= 0 && rendered[hover_idx] === point) return
+    hover_key = point_key(point)
     on_point_hover?.({ ...point_props(point), event })
   }
 
@@ -419,7 +437,7 @@
 
   function handle_click(event: MouseEvent | KeyboardEvent, point = point_from_event(event)) {
     if (point) on_point_click?.({ ...point_props(point), event })
-    pin.toggle(point && hover_key)
+    pin.toggle(point && { ...point_key(point), anchor: marker_anchor(event, point) })
   }
 
   const roving = create_roving_focus({ container: () => svg_element, items: () => svg_points })
@@ -434,10 +452,8 @@
   // Canvas markers have no node to focus, so in canvas mode the svg is one tab stop and the
   // arrows walk `rendered` like ScatterPlot's cursor: its point becomes the hovered one and is
   // announced. Apart from hover_key, so the pointer sweeping over markers announces nothing.
-  let kbd_key = $state<PointKey | null>(null)
-  const kbd_idx = $derived(
-    kbd_key ? rendered.findIndex((point) => pin.same(kbd_key, point)) : -1,
-  )
+  let kbd_key = $state.raw<PointKey | null>(null)
+  const kbd_idx = $derived(marker_idx(kbd_key))
   const live_message = $derived(kbd_idx < 0 ? `` : accessible_label(rendered[kbd_idx]))
   function handle_canvas_keydown(event: KeyboardEvent) {
     if (event.target !== svg_element || event.defaultPrevented || is_modifier_chord(event))
@@ -450,8 +466,7 @@
     else {
       const next = step_point_cursor(event.key, kbd_idx < 0 ? null : kbd_idx, rendered.length)
       if (next === null) return
-      const { series_idx, point_idx } = rendered[next]
-      kbd_key = { series_idx, point_idx }
+      kbd_key = point_key(rendered[next])
       handle_hover(event, rendered[next])
     }
     event.preventDefault()
@@ -588,7 +603,7 @@
       onmousemove={handle_hover}
       onmouseleave={clear_hover}
       onclick={handle_click}
-      style:cursor={canvas_layer && on_point_click && hover_info ? `pointer` : undefined}
+      style:cursor={canvas_layer && on_point_click && hover_idx >= 0 ? `pointer` : undefined}
     >
       <g transform="translate({pad.l}, {pad.t})">
         <polygon class="frame" points={outline} />
@@ -669,7 +684,7 @@
                 ...marker_style(point),
                 cursor: on_point_click ? `pointer` : undefined,
               }}
-              is_hovered={pin.lit(point, hover_key)}
+              is_hovered={flat_idx === hover_idx || flat_idx === pinned_idx}
               is_dimmed={is_dimmed(point.series_idx)}
               hit_padding={HIT_PADDING}
               data-ternary-idx={flat_idx}
@@ -684,7 +699,7 @@
     </svg>
 
     {#if tip_info && tooltip !== false}
-      {@const { at_pointer, ...pos } = tip_anchor.current}
+      {@const { at_pointer, ...pos } = pin.value?.anchor ?? hover_anchor}
       <PlotTooltip
         {...pos}
         offset={{ x: 10, y: 5 }}

@@ -1,5 +1,5 @@
 import { line } from 'd3-shape'
-import { line_curve_factory } from '#lib/plot/core/fill-utils.ts'
+import { line_crossing, line_curve_factory } from '#lib/plot/core/curves.ts'
 import type { Vec2 } from '#lib/math.ts'
 import type { AxisKey, AxisRanges, DataSeries, LineCurve } from '#lib/plot/index.ts'
 import { plot_color } from '#lib/colors/index.ts'
@@ -11,7 +11,6 @@ import {
   densest_last,
   drawn_xy,
   filter_series_to_ranges,
-  line_crossing,
   line_reaches_view,
   lookalike_legend_label,
   materialize_series_points,
@@ -478,7 +477,7 @@ test.each<[string, number[], number[], (number | null)[]]>([
 })
 
 describe(`viewport line projection`, () => {
-  test.each([`linear`, `step`, `monotone`] as const)(
+  test.each([`linear`, `step`, `step-before`, `step-after`, `monotone`] as const)(
     `preserves visible %s segments exactly`,
     (curve) => {
       for (const descending of [false, true]) {
@@ -557,7 +556,7 @@ describe(`viewport line projection`, () => {
     return segments
   }
 
-  test.each([`linear`, `step`, `monotone`] as const)(
+  test.each([`linear`, `step`, `step-before`, `step-after`, `monotone`] as const)(
     `decimates a dense %s line keeping each pixel column's drawn y-extent`,
     (curve) => {
       const rng = make_rng(7)
@@ -691,9 +690,20 @@ const path_y_at = (path: string, x: number): number => {
   }
   throw new Error(`path has no segment at x = ${x}`)
 }
+test(`monotone-y reads the transposed curve along both axes`, () => {
+  const points: Vec2[] = [
+    [0, 0],
+    [1, 1],
+    [0, 2],
+  ]
+  // For y in [0,1] the reflected first segment is x = 1.5y - 0.5y³.
+  expect(line_crossing(points, 1, `y`, 0.5, `monotone-y`)).toBe(0.6875)
+  expect(line_crossing(points, 1, `x`, 0.6875, `monotone-y`)).toBeCloseTo(0.5, 14)
+})
+
 // strokes of 2 to 7 vertices in rising and falling x, read at 3 places per segment from the
 // window of vertices ScatterPlot hands over (the two around x and one more on each side)
-test.each([`linear`, `step`, `monotone`] as const)(
+test.each([`linear`, `step`, `step-before`, `step-after`, `monotone`] as const)(
   `line_crossing reads a %s line where d3 draws it`,
   (curve) => {
     const rng = make_rng(7)
@@ -719,6 +729,8 @@ test.each([`linear`, `step`, `monotone`] as const)(
             const crossing = line_crossing(...window, `y`, read, curve)
             if (curve === `step`)
               expect(crossing).toBe((stroke[idx - 1][0] + stroke[idx][0]) / 2)
+            else if (curve === `step-before`) expect(crossing).toBe(stroke[idx - 1][0])
+            else if (curve === `step-after`) expect(crossing).toBe(stroke[idx][0])
             else max_error = Math.max(max_error, Math.abs(path_y_at(path, crossing) - read))
           }
         }

@@ -617,6 +617,9 @@ test(`diagram_name, provenance_caption and temperature_extent`, () => {
   expect(provenance_caption(shifted_eutectic)).toBe(``)
   const wide = { ...shifted_eutectic, temperature_range: [-50, 1200] as [number, number] }
   expect(temperature_extent([eutectic, wide])).toEqual([-50, 1200])
+  const many = Array<typeof eutectic>(200_000).fill(eutectic)
+  many.push(wide)
+  expect(temperature_extent(many)).toEqual([-50, 1200])
 })
 
 describe(`format_hover_info_text`, () => {

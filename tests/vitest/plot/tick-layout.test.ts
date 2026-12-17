@@ -269,6 +269,18 @@ describe(`strategy candidates through resolve_tick_layout`, () => {
       `x`,
     )
 
+  it(`keeps a large collapsed axis upright without spreading tick positions`, () => {
+    const count = 200_000
+    const layout = resolve(
+      Array<string>(count).fill(`a`),
+      Array<number>(count).fill(0),
+      [`upright`],
+      0,
+    )
+    expect(layout.labels).toHaveLength(count)
+    expect(layout.rotation).toBe(0)
+  })
+
   it(`staggers colliding labels onto alternating rows without moving tick slots`, () => {
     const labels = [`Alpha`, `Beta`, `Gamma`, `Delta`, `Epsilon`]
     const layout = resolve(labels, [10, 30, 50, 70, 90], [`upright`, `stagger`])

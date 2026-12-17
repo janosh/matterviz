@@ -212,13 +212,16 @@ export const ladder_phases = (
 // can't squash every row; bars running past the window lose their end cap. null when no row
 // has a transition.
 export function ladder_extent(rows: readonly LadderRow[], unit: TempUnit): Vec2 | null {
-  const temps = rows.flatMap(({ transitions }) =>
-    transitions.map(({ temperature }) => temperature),
-  )
-  if (!temps.length) return null
-  const [lo, hi] = [Math.min(...temps), Math.max(...temps)].map((temp) =>
-    convert_temp(temp, unit, `K`),
-  )
+  // ladder_errors verifies ascending transitions. Only the ends can set the bounds.
+  let [first, last] = [Infinity, -Infinity]
+  for (const { transitions } of rows) {
+    if (!transitions.length) continue
+    first = Math.min(first, transitions[0].temperature)
+    last = Math.max(last, transitions[transitions.length - 1].temperature)
+  }
+  if (first === Infinity) return null
+  const lo = convert_temp(first, unit, `K`)
+  const hi = convert_temp(last, unit, `K`)
   const pad = Math.max(0.12 * (hi - lo), 0.1 * hi, 1)
   return [convert_temp(Math.max(0, lo - pad), `K`, unit), convert_temp(hi + pad, `K`, unit)]
 }

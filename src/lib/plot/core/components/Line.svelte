@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Vec2 } from '#lib/math.ts'
-  import { line_curve_factory } from '#lib/plot/core/fill-utils.ts'
+  import { line_curve_factory } from '#lib/plot/core/curves.ts'
   import type { LineCurve } from '#lib/plot/core/types.ts'
   import { create_settling_tween } from '#lib/plot/core/settling-tween.svelte.ts'
   import { line_path as trace_line } from '#lib/plot/core/svg.ts'

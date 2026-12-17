@@ -11,6 +11,7 @@ import {
   is_transparent_or_none,
   shown_point_style,
 } from '#lib/plot/core/data-transform.ts'
+import { is_local_curve } from '#lib/plot/core/curves.ts'
 import { is_fill_gradient } from '#lib/plot/core/fill-utils.ts'
 import { range_bounds } from '#lib/plot/core/interactions.ts'
 import { column_direction, x_window } from '#lib/plot/scatter/x-order.ts'
@@ -229,7 +230,7 @@ export function filter_series_to_ranges<Metadata = Record<string, unknown>>(
 
 // Whether a series' line can reach the view: one whose vertices' bounding box misses it draws
 // nothing there when its curve stays inside that box (linear, monotone, step and basis curves
-// do; natural and Catmull-Rom ones overshoot). Underlays have vertices of their own, so a
+// do; natural, cardinal and Catmull-Rom ones overshoot). Underlays have vertices of their own, so a
 // series with any is kept. A band structure's bands far from the shown energies are such lines.
 export function line_reaches_view(
   series: Pick<MaterializedSeries, `x_axis` | `y_axis` | `line_style` | `line_underlays`> & {
@@ -239,7 +240,12 @@ export function line_reaches_view(
   log_axes: ReadonlySet<AxisKey>,
 ): boolean {
   const curve = series.line_style?.curve
-  if (curve === `natural` || curve === `catmull-rom` || series.line_underlays?.length)
+  if (
+    curve === `natural` ||
+    curve === `cardinal` ||
+    curve === `catmull-rom` ||
+    series.line_underlays?.length
+  )
     return true
   const x_key = series.x_axis === `x2` ? `x2` : `x`
   const y_key = series.y_axis === `y2` ? `y2` : `y`
@@ -497,82 +503,8 @@ function decimate_columns(points: Vec2[], column_px: number, along_y: boolean): 
   return kept
 }
 
-// The y of d3's path between the vertices at `idx - 1` and `idx` of `stroke`, by the fraction
-// of the way along x from one to the other. `stroke`: the pixels of the two vertices and, for
-// the tangents of a monotone line, of their neighbours on the same pen stroke, with no vertex
-// repeating the one before it (d3 drops those). Exact for linear, step and monotone curves.
-function line_segment(
-  stroke: readonly Vec2[],
-  idx: number,
-  curve: LineCurve,
-): (frac: number) => number {
-  const [[x0, y0], [x1, y1]] = [stroke[idx - 1], stroke[idx]]
-  if (curve === `step`) return (frac) => (frac < 0.5 ? y0 : y1) // d3 steps midway
-  if (curve !== `monotone` || stroke.length < 3) return (frac) => y0 + frac * (y1 - y0)
-  // d3 curveMonotoneX's tangent at an inner vertex (slope3) and at a stroke's end (slope2)
-  const inner_tangent = (at: number): number | null => {
-    if (at === 0 || at === stroke.length - 1) return null
-    const [[prev_x, prev_y], [here_x, here_y], [next_x, next_y]] = [
-      stroke[at - 1],
-      stroke[at],
-      stroke[at + 1],
-    ]
-    const [width_0, width_1] = [here_x - prev_x, next_x - here_x]
-    const slope_0 = (here_y - prev_y) / (width_0 || (width_1 < 0 ? -0 : 0))
-    const slope_1 = (next_y - here_y) / (width_1 || (width_0 < 0 ? -0 : 0))
-    const mean = (slope_0 * width_1 + slope_1 * width_0) / (width_0 + width_1)
-    return (
-      (Math.sign(slope_0) + Math.sign(slope_1)) *
-        Math.min(Math.abs(slope_0), Math.abs(slope_1), 0.5 * Math.abs(mean)) || 0
-    )
-  }
-  const end_tangent = (other: number) => ((3 * (y1 - y0)) / (x1 - x0) - other) / 2
-  const [inner_0, inner_1] = [inner_tangent(idx - 1), inner_tangent(idx)]
-  const tangent_0 = inner_0 ?? end_tangent(inner_1 ?? 0)
-  const tangent_1 = inner_1 ?? end_tangent(tangent_0)
-  // a cubic Bézier whose control points sit a third of the way along x, so x is linear in
-  // its parameter
-  const third = (x1 - x0) / 3
-  const [control_0, control_1] = [y0 + third * tangent_0, y1 - third * tangent_1]
-  return (frac) => {
-    const rest = 1 - frac
-    return (
-      rest ** 3 * y0 +
-      3 * rest ** 2 * frac * control_0 +
-      3 * rest * frac ** 2 * control_1 +
-      frac ** 3 * y1
-    )
-  }
-}
-
-// The other pixel coordinate where a drawn line passes `at` along a screen axis, with `at`
-// strictly between the vertices at `idx - 1` and `idx` of `stroke` (see line_segment): its y
-// at an x, or its x at a y. Along y a step line passes on its riser and a monotone one is
-// bisected, y running from one vertex to the other in between.
-export function line_crossing(
-  stroke: readonly Vec2[],
-  idx: number,
-  axis: `x` | `y`,
-  at: number,
-  curve: LineCurve = `monotone`,
-): number {
-  const [[x0, y0], [x1, y1]] = [stroke[idx - 1], stroke[idx]]
-  const y_at = line_segment(stroke, idx, curve)
-  if (axis === `x`) return y_at((at - x0) / (x1 - x0))
-  if (curve === `step`) return (x0 + x1) / 2
-  if (curve !== `monotone` || stroke.length < 3)
-    return x0 + ((at - y0) / (y1 - y0)) * (x1 - x0)
-  let [lo, hi] = [0, 1] // fractions of the way along x, y(lo) on y0's side of `at`
-  while (hi - lo > Number.EPSILON) {
-    const mid = (lo + hi) / 2
-    if (y_at(mid) < at === y0 < at) lo = mid
-    else hi = mid
-  }
-  return x0 + ((lo + hi) / 2) * (x1 - x0)
-}
-
 // Retain boundary-crossing segments and enough neighboring vertices for d3's local
-// monotone tangents. Natural/basis/Catmull–Rom curves retain their complete path. `cropped`:
+// monotone tangents. Natural/basis/cardinal/Catmull–Rom curves retain their complete path. `cropped`:
 // whether the range left any vertex out (a wider range then keeps more). A `column_px` > 0
 // decimates linear and step lines, and monotone ones in strict x order (see decimate_columns).
 export function project_line_points(
@@ -587,7 +519,7 @@ export function project_line_points(
   const { x: coord_x, y: coord_y } = data
   let start = 0
   let end = coord_x.length
-  const local_curve = curve === `linear` || curve === `step` || curve === `monotone`
+  const local_curve = is_local_curve(curve)
   const [lower, upper] = [Math.min(...x_range), Math.max(...x_range)]
   const finite_at = (idx: number) =>
     Number.isFinite(x_scale(coord_x[idx])) && Number.isFinite(y_scale(coord_y[idx]))
@@ -614,7 +546,9 @@ export function project_line_points(
   }
   const decimate =
     column_px > 0 &&
-    (curve === `linear` || curve === `step` || (curve === `monotone` && direction !== 0))
+    local_curve &&
+    curve !== `monotone-y` &&
+    (curve !== `monotone` || direction !== 0)
   // A horizontal spectrum runs along y. Preserve each pixel row's x extrema there.
   const along_y =
     decimate && curve === `linear` && !direction && strict_x_direction(coord_y) !== 0

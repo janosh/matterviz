@@ -289,7 +289,18 @@ The connecting line between points chooses its interpolation via `line_style.cur
   const coord_x = Array.from({ length: 11 }, (_, idx) => idx)
   const coord_y = [0, 8, 1, 9, 2, 7, 1, 8, 0, 6, 2]
 
-  const curves = ['linear', 'monotone', 'natural', 'step', 'basis', 'catmull-rom']
+  const curves = [
+    'linear',
+    'monotone',
+    'monotone-y',
+    'natural',
+    'step',
+    'step-before',
+    'step-after',
+    'basis',
+    'cardinal',
+    'catmull-rom',
+  ]
   let curve = $state('linear')
 
   let series = $derived([
@@ -319,7 +330,7 @@ The connecting line between points chooses its interpolation via `line_style.cur
 
 ## Shared Hover Across Series
 
-`hover_config.shared` reads every series at once: a guide marks the hovered point's x, each series gets a ring and one tooltip lists them all, each in the unit of its own axis. A series is read at its sample on the guide, else off its line where the guide meets it between two samples (as drawn, for `linear`, `step` and `monotone` curves; such a point is flagged `interpolated` and its tooltip value marked `≈`), else at its nearest sample within `threshold_px`. It combines with every `mode`: `x` and `y` scrub along an axis (`y` shares the hovered y instead), `nearest` picks a point in 2D first. `shared: 'x'` or `'y'` names the shared axis whatever the mode. With more than 12 series the tooltip lists the hovered one and those nearest it. Handlers and custom `tooltip` snippets receive the same points as `shared`; a custom tooltip keeps the layout by rendering `SharedHoverTooltip` with its own `header`, row `label`, row `value` or `at` text. `Trajectory`, `Bands`, `Dos`, `Cohp` and `XrdPlot` (broadened profiles) do so, and with `IrRamanSpectrum` take any `shared` to mean the axis their time, wave vector, energy, frequency or 2θ is on. It is on by default in `Trajectory`, in a `Dos` of several curves and in an `XrdPlot` of several broadened patterns (`shared: false` turns it off). `BarPlot` takes `hover_config.shared` too and lists every series' bar or line point at the hovered category.
+`hover_config.shared` reads every series at once: a guide marks the hovered point's x, each series gets a ring and one tooltip lists them all, each in the unit of its own axis. A series is read at its sample on the guide, else off its line where the guide meets it between two samples (as drawn, for `linear`, all three step curves and both monotone curves; such a point is flagged `interpolated` and its tooltip value marked `≈`), else at its nearest sample within `threshold_px`. It combines with every `mode`: `x` and `y` scrub along an axis (`y` shares the hovered y instead), `nearest` picks a point in 2D first. `shared: 'x'` or `'y'` names the shared axis whatever the mode. With more than 12 series the tooltip lists the hovered one and those nearest it. Handlers and custom `tooltip` snippets receive the same points as `shared`; a custom tooltip keeps the layout by rendering `SharedHoverTooltip` with its own `header`, row `label`, row `value` or `at` text. `Trajectory`, `Bands`, `Dos`, `Cohp` and `XrdPlot` (broadened profiles) do so, and with `IrRamanSpectrum` take any `shared` to mean the axis their time, wave vector, energy, frequency or 2θ is on. It is on by default in `Trajectory`, in a `Dos` of several curves and in an `XrdPlot` of several broadened patterns (`shared: false` turns it off). `BarPlot` takes `hover_config.shared` too and lists every series' bar or line point at the hovered category.
 
 ```svelte example
 <script lang="ts">
@@ -2153,7 +2164,6 @@ Use the `where` condition to fill only where a condition is true, e.g. highlight
       where: (_unused_coord_x, y_upper, y_lower) => y_upper > y_lower,
       fill: 'rgba(46, 204, 113, 0.4)',
       label: 'A > B',
-      curve: 'monotoneX',
     },
     {
       upper: { type: 'series', series_idx: 1 },
@@ -2161,7 +2171,6 @@ Use the `where` condition to fill only where a condition is true, e.g. highlight
       where: (_unused_coord_x, y_upper, y_lower) => y_upper > y_lower,
       fill: 'rgba(230, 126, 34, 0.4)',
       label: 'B > A',
-      curve: 'monotoneX',
     },
     // Function boundary: fill below a threshold line
     {
@@ -2234,7 +2243,6 @@ Series on different x-grids need no resampling: each boundary keeps its own poin
       lower: { type: 'series', series_idx: 1 },
       fill: 'rgba(155, 89, 182, 0.35)',
       label: 'Interpolated Fill',
-      curve: 'monotoneX',
     },
   ]
 </script>
@@ -2322,7 +2330,7 @@ Fills are drawn only where both boundaries' x-ranges overlap; non-overlapping pa
 
 ## Fill with Different Curve Types
 
-`curve` controls how the fill area interpolates between points. Side-by-side comparison of curve types:
+Fills and lines both use `LineCurve`. By default, each edge follows its series. Set `curve` on a fill to override both edges. For stepped data, `step-after` holds each value until the next sample, `step-before` jumps immediately after each sample, and `step` jumps halfway between them.
 
 ```svelte example
 <script lang="ts">
@@ -2333,13 +2341,13 @@ Fills are drawn only where both boundaries' x-ranges overlap; non-overlapping pa
   const upper_y = [8, 10, 7, 11, 9, 12, 8, 10]
   const lower_y = [3, 5, 2, 4, 3, 5, 2, 4]
 
-  const make_series = () => [
+  const make_series = (curve) => [
     {
       x: x_values,
       y: upper_y,
       label: 'Upper',
       point_style: { fill: '#e74c3c', radius: 4 },
-      line_style: { color: '#e74c3c', width: 2 },
+      line_style: { color: '#e74c3c', width: 2, curve },
       markers: 'line+points',
     },
     {
@@ -2347,12 +2355,12 @@ Fills are drawn only where both boundaries' x-ranges overlap; non-overlapping pa
       y: lower_y,
       label: 'Lower',
       point_style: { fill: '#3498db', radius: 4 },
-      line_style: { color: '#3498db', width: 2 },
+      line_style: { color: '#3498db', width: 2, curve },
       markers: 'line+points',
     },
   ]
 
-  const curve_types = ['linear', 'monotoneX', 'step', 'basis']
+  const curve_types = ['linear', 'monotone', 'step', 'basis']
   const colors = [
     'rgba(155, 89, 182, 0.4)',
     'rgba(46, 204, 113, 0.4)',
@@ -2366,14 +2374,13 @@ Fills are drawn only where both boundaries' x-ranges overlap; non-overlapping pa
     <div>
       <strong style="text-transform: capitalize">{curve_type}</strong>
       <ScatterPlot
-        series={make_series()}
+        series={make_series(curve_type)}
         fill_regions={[
           {
             upper: { type: 'series', series_idx: 0 },
             lower: { type: 'series', series_idx: 1 },
             fill: colors[idx],
             label: `${curve_type} Fill`,
-            curve: curve_type,
           },
         ]}
         x_axis={{ label: 'X', range: [0, 15] }}
@@ -3185,37 +3192,13 @@ Several fill regions between series at different sample densities, to stress-tes
     make_series(40, 16, 2, colors[4], '40 pts'),
   ]
 
-  // Create fills between each consecutive pair
-  const fill_regions = [
-    {
-      upper: { type: 'series', series_idx: 1 },
-      lower: { type: 'series', series_idx: 0 },
-      fill: 'rgba(231, 76, 60, 0.25)',
-      label: 'Fill 0-1',
-      curve: 'monotoneX',
-    },
-    {
-      upper: { type: 'series', series_idx: 2 },
-      lower: { type: 'series', series_idx: 1 },
-      fill: 'rgba(52, 152, 219, 0.25)',
-      label: 'Fill 1-2',
-      curve: 'monotoneX',
-    },
-    {
-      upper: { type: 'series', series_idx: 3 },
-      lower: { type: 'series', series_idx: 2 },
-      fill: 'rgba(46, 204, 113, 0.25)',
-      label: 'Fill 2-3',
-      curve: 'monotoneX',
-    },
-    {
-      upper: { type: 'series', series_idx: 4 },
-      lower: { type: 'series', series_idx: 3 },
-      fill: 'rgba(243, 156, 18, 0.25)',
-      label: 'Fill 3-4',
-      curve: 'monotoneX',
-    },
-  ]
+  const fill_regions = all_series.slice(1).map((_, idx) => ({
+    upper: { type: 'series', series_idx: idx + 1 },
+    lower: { type: 'series', series_idx: idx },
+    fill: colors[idx],
+    fill_opacity: 0.25,
+    label: `Fill ${idx}-${idx + 1}`,
+  }))
 </script>
 
 <ScatterPlot
