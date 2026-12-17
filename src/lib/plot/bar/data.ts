@@ -329,19 +329,15 @@ export function compute_stacks<Metadata = Record<string, unknown>>(
   return { offsets, covered }
 }
 
-export interface GroupInfo {
-  bar_series_indices: number[] // original indices into internal_series of visible bar series
-}
-
-// Group positions for grouped mode (side-by-side bars). Indices are original
-// series indices so hidden/line series don't shift visible bars' slots.
+// Original series index -> slot among visible bars. Line overlays take no slots.
 export function compute_group_info<Metadata = Record<string, unknown>>(
   internal_series: readonly NumericBarSeries<Metadata>[],
   mode: BarMode,
-): GroupInfo {
-  if (mode !== `grouped`) return { bar_series_indices: [] }
-  const bar_series_indices = internal_series.flatMap((srs, idx) =>
-    (srs.visible ?? true) && srs.render_mode !== `line` ? [idx] : [],
-  )
-  return { bar_series_indices }
+): ReadonlyMap<number, number> {
+  const slots = new Map<number, number>()
+  if (mode === `grouped`) {
+    for (const [idx, srs] of internal_series.entries())
+      if (srs.visible !== false && srs.render_mode !== `line`) slots.set(idx, slots.size)
+  }
+  return slots
 }

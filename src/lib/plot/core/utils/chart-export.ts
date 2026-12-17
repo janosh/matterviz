@@ -30,13 +30,14 @@ export function series_to_csv_rows(series: readonly CsvSeries[]): {
   series.forEach((srs, series_idx) => {
     const name = series_text(srs.label, series_idx)
     const count = Math.min(srs.x.length, srs.y.length)
+    const extras = extra_keys.map((key) => srs.extras?.[key])
     for (let idx = 0; idx < count; idx++) {
-      rows.push([
-        name,
-        srs.x[idx],
-        srs.y[idx],
-        ...extra_keys.map((key) => srs.extras?.[key]?.[idx] ?? null),
-      ])
+      const row = Array<CsvCell>(header.length)
+      row[0] = name
+      row[1] = srs.x[idx]
+      row[2] = srs.y[idx]
+      for (let col = 0; col < extras.length; col++) row[col + 3] = extras[col]?.[idx] ?? null
+      rows.push(row)
     }
   })
   return { header, rows }
@@ -65,10 +66,14 @@ export const table_sources = (table: () => Table) => ({
   csv: csv_source(table),
   json: json_source(() => {
     const { header, rows } = table()
-    return rows.map((row) =>
-      Object.fromEntries(
-        header.flatMap((key, idx) => (row[idx] == null ? [] : [[key, row[idx]]])),
-      ),
-    )
+    return rows.map((row) => {
+      // Arbitrary channel names, including __proto__, are ordinary JSON keys.
+      const record: Record<string, CsvCell> = Object.create(null)
+      for (let idx = 0; idx < header.length; idx++) {
+        const value = row[idx]
+        if (value != null) record[header[idx]] = value
+      }
+      return record
+    })
   }),
 })

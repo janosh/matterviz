@@ -56,15 +56,6 @@ export interface FacetPanelLayoutReport {
   ranges?: FacetAxisRanges
 }
 
-interface KeyedFacetPanelLayoutReport extends FacetPanelLayoutReport {
-  key: FacetKey
-}
-
-interface KeyedFacetAxisRanges {
-  key: FacetKey
-  ranges: FacetAxisRanges
-}
-
 // Shared chrome occupies deterministic outer tracks around the panel grid. Title is
 // a top band spanning the full grid; legend and color bar are right-side bands.
 export interface FacetSharedBandSizes {
@@ -89,6 +80,8 @@ export interface FacetSharedBandContext {
 
 export interface ResolvedFacetGridGeometry {
   panel_grid: Rect
+  columns: number[]
+  rows: number[]
   panels: { key: FacetKey; rect: Rect }[]
   title?: FacetSharedBandContext
   legend?: FacetSharedBandContext
@@ -144,31 +137,16 @@ export function assign_facet_panels<Datum>(
 
   const occupied: boolean[][] = []
   const positioned_panels: PositionedFacetPanel<Datum>[] = []
-
-  // Grid cells a row_span x column_span panel covers when anchored at (row_idx, column_idx)
-  const span_cells = (
-    row_idx: number,
-    column_idx: number,
-    row_span: number,
-    column_span: number,
-  ): Vec2[] =>
-    Array.from({ length: row_span * column_span }, (_, cell_idx) => [
-      row_idx + Math.floor(cell_idx / column_span),
-      column_idx + (cell_idx % column_span),
-    ])
-
-  // Placement scans start at row/column >= 0, so only the far edges need bounds checks
-  const fits = (
-    row_idx: number,
-    column_idx: number,
-    row_span: number,
-    column_span: number,
-  ): boolean =>
-    column_idx + column_span <= columns &&
-    (rows === undefined || row_idx + row_span <= rows) &&
-    span_cells(row_idx, column_idx, row_span, column_span).every(
-      ([cell_row, cell_column]) => !occupied[cell_row]?.[cell_column],
-    )
+  const fits = (row: number, column: number, height: number, width: number) => {
+    for (let offset = 0; offset < height; offset++) {
+      const taken = occupied[row + offset]
+      if (!taken) continue
+      for (let col = column; col < column + width; col++) if (taken[col]) return false
+    }
+    return true
+  }
+  let first_free = 0
+  let required_rows = 0
 
   for (const [panel_idx, panel] of panels.entries()) {
     const row_span = panel.row_span ?? 1
@@ -193,22 +171,21 @@ export function assign_facet_panels<Datum>(
       )
     }
 
-    let position: { row: number; column: number } | undefined
-    const row_start = panel.row ?? 0
-    const row_limit =
-      panel.row === undefined ? (rows ?? Number.POSITIVE_INFINITY) : panel.row + 1
-    const column_start = panel.column ?? 0
-    const column_limit = panel.column === undefined ? columns : panel.column + 1
-    for (let row_idx = row_start; row_idx < row_limit; row_idx++) {
-      for (let column_idx = column_start; column_idx < column_limit; column_idx++) {
-        if (!fits(row_idx, column_idx, row_span, column_span)) continue
-        position = { row: row_idx, column: column_idx }
-        break
+    // Only skip occupied cells. A gap too small for a span can still fit a later panel.
+    while (occupied[Math.floor(first_free / columns)]?.[first_free % columns]) first_free++
+    const auto_row = Math.floor(first_free / columns)
+    const last_row = panel.row ?? (rows ?? Infinity) - row_span
+    const last_column = panel.column ?? columns - column_span
+    let row = panel.row ?? auto_row
+    let column = 0
+    placement: for (; row <= last_row; row++) {
+      column = panel.column ?? (row === auto_row ? first_free % columns : 0)
+      for (; column <= last_column; column++) {
+        if (fits(row, column, row_span, column_span)) break placement
       }
-      if (position) break
     }
 
-    if (!position) {
+    if (row > last_row) {
       const placement = [
         panel.row === undefined ? `any row` : `row ${panel.row}`,
         panel.column === undefined ? `any column` : `column ${panel.column}`,
@@ -218,186 +195,181 @@ export function assign_facet_panels<Datum>(
       )
     }
 
-    for (const [cell_row, cell_column] of span_cells(
-      position.row,
-      position.column,
-      row_span,
-      column_span,
-    )) {
-      ;(occupied[cell_row] ??= [])[cell_column] = true
+    required_rows = Math.max(required_rows, row + row_span)
+    for (let offset = 0; offset < row_span; offset++) {
+      occupied[row + offset] ??= []
+      for (let col = column; col < column + column_span; col++)
+        occupied[row + offset][col] = true
     }
     positioned_panels.push({
       key: panel.key,
       data: panel.data,
       index: panel_idx,
-      row: position.row,
-      column: position.column,
+      row,
+      column,
       row_span,
       column_span,
     })
   }
 
-  const required_rows = positioned_panels.reduce(
-    (row_count, panel) => Math.max(row_count, panel.row + panel.row_span),
-    0,
-  )
   return { rows: rows ?? required_rows, columns, panels: positioned_panels }
 }
 
-// Whether two panels participate in the same range-sharing group for one axis.
-const facet_panels_share_axis = (
-  left: PositionedFacetPanel,
-  right: PositionedFacetPanel,
-  mode: FacetAxisMode,
-): boolean => {
-  if (mode === `shared`) return true
-  if (mode === `free`) return left.key === right.key
-  if (mode === `row`) return left.row === right.row
-  return left.column === right.column
+// Intrinsic ranges and interactive zooms must group spanning panels by the same edge.
+const axis_group = (panel: PositionedFacetPanel, mode: FacetAxisMode): number => {
+  if (mode === `shared`) return 0
+  if (mode === `free`) return panel.index
+  return mode === `row` ? panel.row : panel.column
 }
 
 const axis_modes_with_defaults = (modes: Partial<FacetAxisModes>): FacetAxisModes => {
+  const resolved = { ...DEFAULT_FACET_AXIS_MODES }
   for (const axis of FACET_AXES) {
     const mode = modes[axis]
-    if (mode !== undefined && !FACET_AXIS_MODES.includes(mode)) {
+    if (mode === undefined) continue
+    if (!FACET_AXIS_MODES.includes(mode)) {
       throw new Error(`Invalid ${axis} facet axis mode: ${mode}`)
     }
+    resolved[axis] = mode
   }
-  return { ...DEFAULT_FACET_AXIS_MODES, ...modes }
+  return resolved
 }
 
 // Reconcile each axis independently according to its sharing mode. Shared ranges use
 // shared-axes.ts's finite union semantics; free ranges retain their original direction.
-export function reconcile_facet_ranges<Datum>(
-  layout: FacetGridLayout<Datum>,
-  reports: readonly KeyedFacetPanelLayoutReport[],
+export function reconcile_facet_ranges(
+  layout: FacetGridLayout,
+  reports: ReadonlyMap<FacetKey, FacetPanelLayoutReport>,
   modes: Partial<FacetAxisModes> = {},
-  overrides: readonly KeyedFacetAxisRanges[] = [],
-): KeyedFacetAxisRanges[] {
+  overrides?: ReadonlyMap<FacetKey, FacetAxisRanges>,
+): FacetAxisRanges[] {
   const resolved_modes = axis_modes_with_defaults(modes)
-  const reports_by_key = new Map(reports.map((report) => [report.key, report]))
-  const overrides_by_key = new Map(overrides.map((entry) => [entry.key, entry.ranges]))
-  return layout.panels.map((panel) => {
-    const ranges: FacetAxisRanges = {}
-    for (const axis of FACET_AXES) {
-      const override = overrides_by_key.get(panel.key)?.[axis]
-      if (is_valid_range(override)) {
-        ranges[axis] = override
-        continue
+  const result = layout.panels.map((): FacetAxisRanges => ({}))
+  for (const axis of FACET_AXES) {
+    const mode = resolved_modes[axis]
+    const groups =
+      mode === `row` || mode === `col`
+        ? Map.groupBy(layout.panels, (panel) => axis_group(panel, mode)).values()
+        : [layout.panels]
+    for (const group of groups) {
+      const shared =
+        mode === `free`
+          ? undefined
+          : union_ranges(group.map(({ key }) => reports.get(key)?.ranges?.[axis]))
+      for (const { key, index } of group) {
+        const override = overrides?.get(key)?.[axis]
+        if (is_valid_range(override)) result[index][axis] = override
+        else if (shared) result[index][axis] = [...shared]
+        else if (mode === `free`) {
+          const own = reports.get(key)?.ranges?.[axis]
+          if (is_valid_range(own)) result[index][axis] = own
+        }
       }
-      const mode = resolved_modes[axis]
-      if (mode === `free`) {
-        const own_range = reports_by_key.get(panel.key)?.ranges?.[axis]
-        if (is_valid_range(own_range)) ranges[axis] = own_range
-        continue
-      }
-      const shared_range = union_ranges(
-        layout.panels
-          .filter((candidate) => facet_panels_share_axis(panel, candidate, mode))
-          .map((candidate) => reports_by_key.get(candidate.key)?.ranges?.[axis]),
-      )
-      if (shared_range) ranges[axis] = shared_range
     }
-    return { key: panel.key, ranges }
-  })
+  }
+  return result
 }
 
 // Apply one interactive zoom/reset to every panel in the source panel's sharing group.
 // null removes the linked override so intrinsic reports determine the range again.
-export function propagate_facet_range<Datum>(
-  layout: FacetGridLayout<Datum>,
-  current: readonly KeyedFacetAxisRanges[],
-  source_key: FacetKey,
+export function propagate_facet_range(
+  layout: FacetGridLayout,
+  overrides: Map<FacetKey, FacetAxisRanges>,
+  source: PositionedFacetPanel,
   axis: FacetAxis,
   range: FacetRangeUpdate,
   modes: Partial<FacetAxisModes> = {},
-): KeyedFacetAxisRanges[] {
-  const source_panel = layout.panels.find((panel) => panel.key === source_key)
-  if (!source_panel) throw new Error(`Unknown facet key "${source_key}"`)
+): void {
   if (range !== null && !is_valid_range(range)) {
     throw new TypeError(`Invalid ${axis} facet range update: ${String(range)}`)
   }
   const mode = axis_modes_with_defaults(modes)[axis]
-  return layout.panels.map((panel) => {
-    const previous_ranges = current.find((entry) => entry.key === panel.key)?.ranges
-    if (!facet_panels_share_axis(source_panel, panel, mode)) {
-      return { key: panel.key, ranges: { ...previous_ranges } }
+  const group = axis_group(source, mode)
+  for (const panel of mode === `free` ? [source] : layout.panels) {
+    if (axis_group(panel, mode) !== group) continue
+    const previous = overrides.get(panel.key)
+    const current = previous?.[axis]
+    if (range) {
+      if (Object.is(current?.[0], range[0]) && Object.is(current?.[1], range[1])) continue
+      overrides.set(panel.key, { ...previous, [axis]: [...range] })
+    } else if (current) {
+      const { [axis]: _removed, ...rest } = previous
+      if (Object.keys(rest).length) overrides.set(panel.key, rest)
+      else overrides.delete(panel.key)
     }
-    const ranges = Object.fromEntries(
-      Object.entries(previous_ranges ?? {}).filter(([candidate]) => candidate !== axis),
-    ) as FacetAxisRanges
-    if (range !== null) ranges[axis] = [range[0], range[1]]
-    return { key: panel.key, ranges }
-  })
+  }
 }
 
 // Every panel receives the same side-wise maxima so equal CSS grid cells have aligned
 // plotting rectangles even when their tick labels and titles reserve different space.
 export const reconcile_facet_padding = (
   layout: FacetGridLayout,
-  reports: readonly KeyedFacetPanelLayoutReport[],
-): Sides =>
-  max_side_padding(
-    layout.panels.map((panel) => reports.find((report) => report.key === panel.key)?.padding),
-  )
-
-const is_outer_axis = (
-  axis: FacetAxis,
-  panel: PositionedFacetPanel,
-  layout: Pick<FacetGridLayout, `panels`>,
-): boolean => {
-  const horizontal_axis = axis === `x` || axis === `x2`
-  return !layout.panels.some((candidate) => {
-    if (candidate.key === panel.key) return false
-    const overlaps = horizontal_axis
-      ? candidate.column < panel.column + panel.column_span &&
-        candidate.column + candidate.column_span > panel.column
-      : candidate.row < panel.row + panel.row_span &&
-        candidate.row + candidate.row_span > panel.row
-    if (!overlaps) return false
-    if (axis === `x`) return candidate.row >= panel.row + panel.row_span
-    if (axis === `x2`) return candidate.row + candidate.row_span <= panel.row
-    if (axis === `y`) return candidate.column + candidate.column_span <= panel.column
-    return candidate.column >= panel.column + panel.column_span
-  })
-}
-
-const shares_across_axis_direction = (axis: FacetAxis, mode: FacetAxisMode): boolean =>
-  axis === `x` || axis === `x2`
-    ? mode === `shared` || mode === `col`
-    : mode === `shared` || mode === `row`
+  reports: ReadonlyMap<FacetKey, FacetPanelLayoutReport>,
+): Sides => max_side_padding(layout.panels.map(({ key }) => reports.get(key)?.padding))
 
 // `auto` suppresses duplicates only when a group crosses the axis's perpendicular direction:
 // x axes shared down columns and y axes shared across rows. Ragged edges follow occupied panels.
 export function resolve_facet_axis_visibility(
-  panel: PositionedFacetPanel,
-  layout: Pick<FacetGridLayout, `panels`>,
+  { panels }: FacetGridLayout,
   modes: Partial<FacetAxisModes> = {},
   visibility_modes: FacetAxisVisibilityModes = {},
-): FacetAxisVisibility {
+): FacetAxisVisibility[] {
   const resolved_modes = axis_modes_with_defaults(modes)
-  const visibility = {} as FacetAxisVisibility
-  for (const axis of FACET_AXES) {
-    let visibility_mode = visibility_modes[axis] ?? `auto`
-    if (!FACET_AXIS_VISIBILITY_MODES.includes(visibility_mode)) {
-      throw new Error(`Invalid ${axis} facet axis visibility mode: ${visibility_mode}`)
+  const visibility = (axis: FacetAxis, across: `row` | `col`) => {
+    const mode = visibility_modes[axis] ?? `auto`
+    if (!FACET_AXIS_VISIBILITY_MODES.includes(mode)) {
+      throw new Error(`Invalid ${axis} facet axis visibility mode: ${mode}`)
     }
-    if (visibility_mode === `auto`) {
-      visibility_mode = shares_across_axis_direction(axis, resolved_modes[axis])
-        ? `outer`
-        : `all`
-    }
-    const outer = is_outer_axis(axis, panel, layout)
-    visibility[axis] =
-      visibility_mode === `all` ||
-      (visibility_mode === `outer` && outer) ||
-      (visibility_mode === `inner` && !outer)
+    if (mode !== `auto`) return mode
+    return resolved_modes[axis] === `shared` || resolved_modes[axis] === across
+      ? `outer`
+      : `all`
   }
-  return visibility
+  const bottom_mode = visibility(`x`, `col`)
+  const top_mode = visibility(`x2`, `col`)
+  const left_mode = visibility(`y`, `row`)
+  const right_mode = visibility(`y2`, `row`)
+
+  // Panels never overlap. The extreme start in each track identifies the exposed panel.
+  const top: number[] = []
+  const bottom: number[] = []
+  const left: number[] = []
+  const right: number[] = []
+  for (const { column, row, column_span, row_span } of panels) {
+    for (let idx = column; idx < column + column_span; idx++) {
+      top[idx] = Math.min(top[idx] ?? row, row)
+      bottom[idx] = Math.max(bottom[idx] ?? row, row)
+    }
+    for (let idx = row; idx < row + row_span; idx++) {
+      left[idx] = Math.min(left[idx] ?? column, column)
+      right[idx] = Math.max(right[idx] ?? column, column)
+    }
+  }
+  // An outer axis must be exposed on every track it spans.
+  const show = (
+    mode: FacetAxisVisibilityMode,
+    edge: number[],
+    start: number,
+    span: number,
+    pos: number,
+  ) => {
+    if (mode === `all` || mode === `none`) return mode === `all`
+    for (let idx = start; idx < start + span; idx++)
+      if (edge[idx] !== pos) return mode === `inner`
+    return mode === `outer`
+  }
+  return panels.map(({ column, row, column_span, row_span }) => ({
+    x: show(bottom_mode, bottom, column, column_span, row),
+    x2: show(top_mode, top, column, column_span, row),
+    y: show(left_mode, left, row, row_span, column),
+    y2: show(right_mode, right, row, row_span, column),
+  }))
 }
 
-export function compute_facet_geometry<Datum>(
-  layout: FacetGridLayout<Datum>,
+export function compute_facet_geometry(
+  layout: Pick<FacetGridLayout, 'rows' | 'columns'> & {
+    panels: (PositionedFacetPanel & { padding?: Sides })[]
+  },
   geometry: FacetGridGeometry,
 ): ResolvedFacetGridGeometry {
   const {
@@ -446,6 +418,8 @@ export function compute_facet_geometry<Datum>(
   const bands_x = panel_grid.width + shared_band_gap
   const resolved: ResolvedFacetGridGeometry = {
     panel_grid,
+    columns: [],
+    rows: [],
     panels: [],
     ...(has_title && {
       title: {
@@ -462,27 +436,59 @@ export function compute_facet_geometry<Datum>(
       ),
     }),
   }
-  if (layout.panels.length === 0) return resolved
-  if (layout.rows < 1) throw new RangeError(`rows must be positive when panels are present`)
-  if (layout.columns < 1)
+  if (layout.panels.length && layout.rows < 1)
+    throw new RangeError(`rows must be positive when panels are present`)
+  if (layout.panels.length && layout.columns < 1)
     throw new RangeError(`columns must be positive when panels are present`)
-
   const available_width = panel_grid.width - column_gap * (layout.columns - 1)
   const available_height = panel_grid.height - row_gap * (layout.rows - 1)
-  if (available_width < 0 || available_height < 0) {
+  if (layout.panels.length && (available_width < 0 || available_height < 0)) {
     throw new RangeError(
       `Facet gaps exceed panel grid size: ${panel_grid.width}x${panel_grid.height} with gaps ${column_gap}x${row_gap}`,
     )
   }
-  const cell_width = available_width / layout.columns
-  const cell_height = available_height / layout.rows
-  resolved.panels = layout.panels.map((panel) => ({
-    key: panel.key,
+  // Track sizes drive both CSS and child rectangles. Reserve the largest label
+  // padding at either end of each track and split the remaining space equally.
+  const tracks = (horizontal: boolean, available: number, origin: number, gap: number) => {
+    const count = horizontal ? layout.columns : layout.rows
+    const starts = Array<number>(count).fill(0)
+    const ends = Array<number>(count).fill(0)
+    for (const panel of layout.panels) {
+      const { padding } = panel
+      if (!padding || (horizontal ? panel_grid.width : panel_grid.height) === 0) continue
+      const first = horizontal ? panel.column : panel.row
+      const last = first + (horizontal ? panel.column_span : panel.row_span) - 1
+      starts[first] = Math.max(starts[first], (horizontal ? padding.l : padding.t) ?? 0)
+      ends[last] = Math.max(ends[last], (horizontal ? padding.r : padding.b) ?? 0)
+    }
+    const sizes = starts.map((start, idx) => start + ends[idx])
+    const fixed = sizes.reduce((total, size) => total + size, 0)
+    const core = count ? Math.max(0, (available - fixed) / count) : 0
+    let total = 0
+    const offsets = Array<number>(count)
+    for (let idx = 0; idx < count; idx++) {
+      offsets[idx] = origin + total + gap * idx
+      sizes[idx] += core
+      total += sizes[idx]
+    }
+    const span = (start: number, length: number) => {
+      let size = 0
+      for (let idx = start; idx < start + length; idx++) size += sizes[idx]
+      return size + gap * (length - 1)
+    }
+    return { sizes, offsets, span }
+  }
+  const cols = tracks(true, available_width, panel_grid.x, column_gap)
+  const rows = tracks(false, available_height, panel_grid.y, row_gap)
+  resolved.columns = cols.sizes
+  resolved.rows = rows.sizes
+  resolved.panels = layout.panels.map(({ key, column, row, column_span, row_span }) => ({
+    key,
     rect: {
-      x: panel_grid.x + panel.column * (cell_width + column_gap),
-      y: panel_grid.y + panel.row * (cell_height + row_gap),
-      width: panel.column_span * cell_width + (panel.column_span - 1) * column_gap,
-      height: panel.row_span * cell_height + (panel.row_span - 1) * row_gap,
+      x: cols.offsets[column],
+      y: rows.offsets[row],
+      width: cols.span(column, column_span),
+      height: rows.span(row, row_span),
     },
   }))
   return resolved

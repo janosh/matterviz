@@ -15,7 +15,7 @@
 
   import { contrast_color_memo, is_color, resolve_backdrop } from '#lib/colors/index.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { quantile_unordered, type Vec2 } from '#lib/math.ts'
+  import { partition_point, quantile_unordered, type Vec2 } from '#lib/math.ts'
   import type { AxisConfig, BasePlotProps, ColorScale } from '#lib/plot/core/types.ts'
   import { get_scale_type_name } from '#lib/plot/core/types.ts'
   import { resolve_color_scale, to_color_scale_config } from '#lib/plot/core/scales.ts'
@@ -250,38 +250,44 @@
   let ranks = $derived({ x: to_ranks(sorted.x), y: to_ranks(sorted.y) })
   let search_query_norm = $derived(search_query.trim().toLowerCase())
   const matches_search = (item: AxisItem): boolean =>
-    !search_query_norm ||
     axis_key(item).toLowerCase().includes(search_query_norm) ||
     item.label.toLowerCase().includes(search_query_norm)
 
-  let { vis_x, vis_y } = $derived.by(() => {
-    // Columns/rows with a non-null visible value (all unless hide_empty). Skips cells whose
-    // row and col are known non-empty and stops once all resolve (~n+m cells when dense)
-    const col_has_data = Array<boolean>(x_items.length).fill(!hide_empty)
-    const row_has_data = Array<boolean>(y_items.length).fill(!hide_empty)
-    let unknown_cols = hide_empty ? x_items.length : 0
-    let unknown_rows = hide_empty ? y_items.length : 0
-    for (let y_idx = 0; y_idx < y_items.length && (unknown_cols || unknown_rows); y_idx++) {
-      for (let x_idx = 0; x_idx < x_items.length; x_idx++) {
+  // Changing the search text doesn't change which tracks contain data.
+  const populated = $derived.by(() => {
+    if (!hide_empty) return sorted
+    const [n_x, n_y] = [x_items.length, y_items.length]
+    const [hidden, value_at] = [is_hidden_cell, get_value]
+    const col_has_data = new Uint8Array(n_x)
+    const row_has_data = new Uint8Array(n_y)
+    let unknown_cols = n_x
+    for (let y_idx = 0; y_idx < n_y; y_idx++) {
+      for (let x_idx = 0; x_idx < n_x; x_idx++) {
         if (row_has_data[y_idx] && col_has_data[x_idx]) continue
-        if (is_hidden_cell(x_idx, y_idx) || get_value(x_idx, y_idx) === null) continue
+        if (hidden(x_idx, y_idx) || value_at(x_idx, y_idx) === null) continue
         if (!col_has_data[x_idx]) {
-          col_has_data[x_idx] = true
+          col_has_data[x_idx] = 1
           unknown_cols--
         }
-        if (!row_has_data[y_idx]) {
-          row_has_data[y_idx] = true
-          unknown_rows--
-        }
+        row_has_data[y_idx] = 1
+        if (!unknown_cols) break
       }
     }
-    const visible = (order: number[], items: AxisItem[], has_data: boolean[]) =>
-      order.filter((idx) => has_data[idx] && matches_search(items[idx]))
     return {
-      vis_x: visible(sorted.x, x_items, col_has_data),
-      vis_y: visible(sorted.y, y_items, row_has_data),
+      x: sorted.x.filter((idx) => col_has_data[idx]),
+      y: sorted.y.filter((idx) => row_has_data[idx]),
     }
   })
+  const vis_x = $derived(
+    search_query_norm
+      ? populated.x.filter((idx) => matches_search(x_items[idx]))
+      : populated.x,
+  )
+  const vis_y = $derived(
+    search_query_norm
+      ? populated.y.filter((idx) => matches_search(y_items[idx]))
+      : populated.y,
+  )
 
   // === Color domain ===
   let use_log = $derived(
@@ -290,48 +296,39 @@
   // One pass over visible numeric values: min, max, smallest positive (log floor; a
   // Number.MIN_VALUE floor squashed all colors to the top). Robust domains also collect values
   // for quantiles (positive ones on log scales). Filtering rescales the colors.
-  let value_stats = $derived.by(() => {
+  const data_domain = $derived.by((): Vec2 => {
     const numeric: number[] = []
     const collect = domain_mode === `robust`
+    const [hidden, value_at, log, columns] = [is_hidden_cell, get_value, use_log, vis_x]
     let min = Infinity
     let max = -Infinity
     let pos = Infinity
     for (const y_idx of vis_y) {
-      for (const x_idx of vis_x) {
-        if (is_hidden_cell(x_idx, y_idx)) continue
-        const value = get_value(x_idx, y_idx)
+      for (const x_idx of columns) {
+        if (hidden(x_idx, y_idx)) continue
+        const value = value_at(x_idx, y_idx)
         if (typeof value !== `number` || !Number.isFinite(value)) continue
-        if (collect && (!use_log || value > 0)) numeric.push(value)
+        if (collect && (!log || value > 0)) numeric.push(value)
         if (value < min) min = value
         if (value > max) max = value
         if (value > 0 && value < pos) pos = value
       }
     }
-    return {
-      numeric,
-      min: min === Infinity ? 0 : min,
-      max: max === -Infinity ? 1 : max,
-      min_pos: pos === Infinity ? null : pos,
+    // Both selections can permute this local array. Nothing retains it after the scan.
+    if (collect && numeric.length) {
+      const lower = quantile_unordered(numeric, 0.02)
+      const upper = quantile_unordered(numeric, 0.98)
+      min = lower <= upper ? lower : upper
+      max = lower <= upper ? upper : lower
+    } else if (collect || min === Infinity) {
+      min = 0
+      max = 1
     }
+    return [log && min <= 0 ? (pos === Infinity ? max : pos) : min, max]
   })
-  // Lazy (only read in robust mode); quantile_unordered sorts in place, so it gets a copy
-  let robust_domain = $derived.by((): Vec2 => {
-    if (value_stats.numeric.length === 0) return [0, 1]
-    const scratch = [...value_stats.numeric]
-    const [q_lo, q_hi] = [quantile_unordered(scratch, 0.02), quantile_unordered(scratch, 0.98)]
-    return q_lo <= q_hi ? [q_lo, q_hi] : [q_hi, q_lo]
-  })
-  let data_domain = $derived<Vec2>(
-    domain_mode === `robust` ? robust_domain : [value_stats.min, value_stats.max],
-  )
   // Unset value_range ends fit the data domain (lazily), non-positive log floor lifted to the
   // smallest positive value. The color bar spans the same resolved range.
-  let ramp = $derived(
-    resolve_color_scale(color_scale, (): Vec2 => {
-      const [lower, upper] = data_domain
-      return use_log && lower <= 0 ? [value_stats.min_pos ?? upper, upper] : [lower, upper]
-    }),
-  )
+  const ramp = $derived(resolve_color_scale(color_scale, () => data_domain))
   // vertical beside the matrix unless asked for horizontal below it
   let color_bar_side = $derived(color_bar?.orientation === `horizontal` ? `bottom` : `right`)
   // fill for cells with no mappable value (default transparent)
@@ -366,15 +363,17 @@
   })
   // Resolved per rendered or inspected cell, so offscreen virtualized cells cost nothing
   const background_at = $derived.by(() => {
-    const [hidden, missing_value, cell_value] = [is_hidden_cell, cell_is_missing, get_value]
     const [overrides, keys_x, keys_y] = [color_overrides, x_keys, y_keys]
     const [fill_missing, color_fn] = [missing_fill || null, ramp.color_fn]
-    return (x_idx: number, y_idx: number): string | null => {
-      if (hidden(x_idx, y_idx)) return null
+    return (
+      x_idx: number,
+      y_idx: number,
+      val: CellValue,
+      is_missing: boolean,
+    ): string | null => {
       const override = overrides[keys_y[y_idx]]?.[keys_x[x_idx]]
       if (override != null) return override
-      const val = cell_value(x_idx, y_idx)
-      if (missing_value(val)) return fill_missing
+      if (is_missing) return fill_missing
       return typeof val === `number` ? color_fn(val) : val
     }
   })
@@ -386,13 +385,20 @@
   // Contrast color per cell, resolved on demand
   const contrast_for_bg = contrast_color_memo({ backdrop: () => page_backdrop.current })
 
-  const build_cell_context = (x_idx: number, y_idx: number): CellContext => ({
+  const build_cell_context = (
+    x_idx: number,
+    y_idx: number,
+    value = get_value(x_idx, y_idx),
+    bg_color = is_hidden_cell(x_idx, y_idx)
+      ? null
+      : background_at(x_idx, y_idx, value, cell_is_missing(value)),
+  ): CellContext => ({
     x_item: x_items[x_idx],
     y_item: y_items[y_idx],
     x_idx,
     y_idx,
-    value: get_value(x_idx, y_idx),
-    bg_color: background_at(x_idx, y_idx),
+    value,
+    bg_color,
   })
 
   // === Grid layout ===
@@ -492,9 +498,11 @@
   const window_axis = (axis: Axis, start: number, end: number) => {
     const [visible, rank] = axis === `x` ? [vis_x, ranks.x] : [vis_y, ranks.y]
     if (!virtual_config) return visible
-    return gaps_mode
-      ? visible.filter((item_idx) => rank[item_idx] >= start && rank[item_idx] < end)
-      : visible.slice(start, end)
+    if (!gaps_mode) return visible.slice(start, end)
+    // Filtering preserves rank order even when hidden tracks leave gaps.
+    const bound = (track_idx: number) =>
+      partition_point(visible, (idx) => rank[idx] < track_idx)
+    return visible.slice(bound(start), bound(end))
   }
   let render_vis_x = $derived(window_axis(`x`, x_start, x_end))
   let render_vis_y = $derived(window_axis(`y`, y_start, y_end))
@@ -562,16 +570,21 @@
   // Rectangle between two corners in rendered order and its cells, minus the hidden triangle.
   // Hidden corners (e.g. filtered out by search) drop out; null once an axis has none left.
   function cells_between(corner_a: CellPos, corner_b: CellPos) {
-    const span = (order: number[], ...idxs: number[]): number[] => {
-      const positions = idxs.map((idx) => order.indexOf(idx)).filter((pos) => pos >= 0)
-      return order.slice(Math.min(...positions), Math.max(...positions) + 1)
+    const span = (axis: Axis, order: number[], start: number, end: number): number[] => {
+      const positions = track_pos[axis]
+      const first = positions.get(start)
+      const last = positions.get(end)
+      if (first === undefined) return last === undefined ? [] : [end]
+      if (last === undefined) return [start]
+      return order.slice(Math.min(first, last), Math.max(first, last) + 1)
     }
-    const x_span = span(vis_x, corner_a.x_idx, corner_b.x_idx)
-    const y_span = span(vis_y, corner_a.y_idx, corner_b.y_idx)
+    const x_span = span(`x`, vis_x, corner_a.x_idx, corner_b.x_idx)
+    const y_span = span(`y`, vis_y, corner_a.y_idx, corner_b.y_idx)
     if (x_span.length === 0 || y_span.length === 0) return null
-    const cells = y_span.flatMap((y_idx) =>
-      x_span.flatMap((x_idx) => (is_hidden_cell(x_idx, y_idx) ? [] : [{ x_idx, y_idx }])),
-    )
+    const cells: CellPos[] = []
+    for (const y_idx of y_span)
+      for (const x_idx of x_span)
+        if (!is_hidden_cell(x_idx, y_idx)) cells.push({ x_idx, y_idx })
     const ends = (items: number[]): Vec2 => [items[0], items[items.length - 1]]
     return { x_range: ends(x_span), y_range: ends(y_span), cells }
   }
@@ -802,9 +815,9 @@
     const y_idx = Number(active_el.dataset.y)
     event.preventDefault()
     // visible items are in rendered order under both compact and gaps tracks
-    let x_pos = vis_x.indexOf(x_idx)
-    let y_pos = vis_y.indexOf(y_idx)
-    if (x_pos < 0 || y_pos < 0) return
+    let x_pos = track_pos.x.get(x_idx)
+    let y_pos = track_pos.y.get(y_idx)
+    if (x_pos === undefined || y_pos === undefined) return
     // skip over the hidden triangle in symmetric mode
     while (true) {
       x_pos += step[0]
@@ -1026,9 +1039,9 @@
                 style:grid-column="var(--c{x_idx})"
               ></div>
             {:else}
-              {@const bg_color = background_at(x_idx, y_idx)}
               {@const raw = get_value(x_idx, y_idx)}
               {@const cell_missing = cell_is_missing(raw)}
+              {@const bg_color = background_at(x_idx, y_idx, raw, cell_missing)}
               {@const selected = selected_key_set.has(cell_pos_key(x_idx, y_idx))}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex (tabindex only with role gridcell) -->
               <div
@@ -1048,7 +1061,7 @@
                 style:grid-column="var(--c{x_idx})"
               >
                 {#if cell}
-                  {@render cell(build_cell_context(x_idx, y_idx))}
+                  {@render cell(build_cell_context(x_idx, y_idx, raw, bg_color))}
                 {:else if cell_missing}
                   {#if missing.label}<span class="cell-value">{missing.label}</span>{/if}
                 {:else if show_values && raw !== null}

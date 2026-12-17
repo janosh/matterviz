@@ -578,6 +578,40 @@ describe(`milestone feature props`, () => {
     expect(get_y_labels().map(label_text)).toEqual([`Fe`])
   })
 
+  test.each([`compact`, `gaps`] as const)(
+    `%s search reuses non-empty tracks`,
+    (hide_empty) => {
+      const query = fromStore(writable(``))
+      const offscreen = vi.fn(() => null)
+      const values = [
+        [1, null],
+        [null, null],
+      ]
+      Object.defineProperty(values[1], 1, { get: offscreen })
+      const items = make_items([`Fe`, `Al`])
+      mount(HeatmapMatrix, {
+        target: document.body,
+        props: {
+          x_items: items,
+          y_items: items,
+          values,
+          hide_empty,
+          color_scale: { value_range: [0, 1] },
+          get search_query() {
+            return query.current
+          },
+        },
+      })
+      expect(offscreen).toHaveBeenCalled()
+      offscreen.mockClear()
+      flushSync(() => (query.current = `Al`))
+      expect(get_data_cells()).toHaveLength(0)
+      flushSync(() => (query.current = `Fe`))
+      expect(get_data_cells()).toHaveLength(1)
+      expect(offscreen).not.toHaveBeenCalled()
+    },
+  )
+
   // The ramp spans only the values still on screen, so filtering rescales the colors
   test.each([
     [`unfiltered, the hidden 0 anchors the domain`, ``, 3, 128],
@@ -1046,6 +1080,29 @@ describe(`virtualization`, () => {
     [
       ...new Set(query_all(`.cell[data-x]`).map((cell) => Number(cell.dataset[axis]))),
     ].toSorted((left, right) => left - right)
+
+  test(`gaps window follows sorted ranks across empty tracks`, async () => {
+    mount_matrix({
+      x: labels,
+      y: labels,
+      tile_size: `${STRIDE}px`,
+      hide_empty: `gaps`,
+      x_order: (left: AxisItem, right: AxisItem) =>
+        Number(right.sort_value) - Number(left.sort_value),
+      values: labels.map(() => labels.map((_label, idx) => (idx % 2 ? 1 : null))),
+      virtual: { overscan: 0 },
+    })
+    await tick()
+    const grid = doc_query(`.grid`)
+    Object.defineProperty(grid, `clientWidth`, { value: 5 * STRIDE, configurable: true })
+    trigger_resize_observer(grid)
+    await tick()
+    expect(rendered_idxs(`x`)).toEqual([25, 27, 29])
+    grid.scrollLeft = 10 * STRIDE
+    grid.dispatchEvent(new Event(`scroll`))
+    await tick()
+    expect(rendered_idxs(`x`)).toEqual([15, 17, 19])
+  })
 
   // Stepping off the edge of the window lands on a cell that has no DOM node yet, so the
   // component has to scroll it in and wait for the re-render. Focusing without that simply

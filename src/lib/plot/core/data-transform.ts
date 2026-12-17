@@ -20,10 +20,17 @@ export const is_transparent_or_none = (color: string | undefined | null): boolea
 export const shown_point_style = (
   series_data: { point_style?: PointStyle[] | PointStyle } | null | undefined,
 ): PointStyle | undefined => {
-  const styles = [series_data?.point_style ?? []].flat()
-  return (
-    styles.find((style) => !style?.fill || !is_transparent_or_none(style.fill)) ?? styles[0]
-  )
+  const styles = series_data?.point_style ?? undefined
+  if (!Array.isArray(styles)) return styles
+  // Skip holes like flat(), without copying every point just to read the first visible one.
+  let first: PointStyle | undefined
+  for (let idx = 0; idx < styles.length; idx++) {
+    if (!(idx in styles)) continue
+    const style = styles[idx]
+    first ??= style
+    if (!style?.fill || !is_transparent_or_none(style.fill)) return style ?? first
+  }
+  return first
 }
 
 // A series' color as a whole: line stroke, else its shown point's fill, else `fallback`

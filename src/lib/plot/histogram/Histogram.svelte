@@ -40,6 +40,7 @@
     type AxisConfig,
     type BasePlotProps,
     type CartesianPlotProps,
+    type SelectedMark,
     type PlotConfig,
     get_scale_type_name,
   } from '#lib/plot/core/types.ts'
@@ -418,17 +419,19 @@
     facet_layout: () => facet_layout,
     // Alt+drag selects the drawn bins the rect touches
     on_rect_select: (rect) => {
-      const picked = histogram_bins.flatMap((hist) => {
-        const x_scale = frame.scales[hist.x_axis ?? `x`]
-        const y_scale = frame.scales[hist.y_axis ?? `y`]
-        const baseline = y_scale(bar_foot(frame.ranges.current[hist.y_axis ?? `y`]))
-        return hist.bins.flatMap((bin, bin_idx) => {
+      const marks: SelectedMark[] = []
+      const picked: HistogramHandlerProps[] = []
+      for (const hist of histogram_bins) {
+        const { x_scale, y_scale, baseline } = bin_scales(hist)
+        for (const [bin_idx, bin] of hist.bins.entries()) {
+          if (!bin.count) continue
           const x_span: Vec2 = [x_scale(bin.x0), x_scale(bin.x1)]
-          const hit = bin.count && overlaps_rect(rect, x_span, [baseline, y_scale(bin.value)])
-          return hit ? [bar_data(hist, bin_idx)] : []
-        })
-      })
-      selection = picked.map(({ series_idx, bin_idx }) => ({ series_idx, point_idx: bin_idx }))
+          if (!overlaps_rect(rect, x_span, [baseline, y_scale(bin.value)])) continue
+          marks.push({ series_idx: hist.series_idx, point_idx: bin_idx })
+          if (on_select) picked.push(bar_data(hist, bin_idx))
+        }
+      }
+      selection = marks
       on_select?.({ items: picked, rect })
     },
     view: { get: () => view, set: (next) => (view = next) },
@@ -547,26 +550,32 @@
       y2_axis: final_y2_axis,
     } satisfies HistogramHandlerProps
   }
-  // A series' drawn bars in one pass (per-bar derived values made each pan frame mark thousands
-  // of reactions), none for empty bins; min/abs as a reversed range flips either pixel pair
+  const bin_scales = (hist: BinnedSeries) => {
+    const axis = hist.y_axis ?? `y`
+    const y_scale = frame.scales[axis]
+    const baseline = y_scale(bar_foot(frame.ranges.current[axis]))
+    return { x_scale: frame.scales[hist.x_axis ?? `x`], y_scale, baseline }
+  }
+  // Compute one series at a time so panning doesn't invalidate a derived per bin.
   const drawn_bars = (hist: BinnedSeries) => {
-    const x_scale = frame.scales[hist.x_axis ?? `x`]
-    const y_scale = frame.scales[hist.y_axis ?? `y`]
-    const baseline = y_scale(bar_foot(frame.ranges.current[hist.y_axis ?? `y`]))
+    const { x_scale, y_scale, baseline } = bin_scales(hist)
     const radius = resolved_bar.border_radius ?? 0
-    return hist.bins.flatMap((bin, bin_idx) => {
+    const drawn: { bin: HistogramBin; bin_idx: number; path: string }[] = []
+    for (const [bin_idx, bin] of hist.bins.entries()) {
+      if (bin.count === 0) continue
       const x0_px = x_scale(bin.x0)
       const x1_px = x_scale(bin.x1)
       const value_px = y_scale(bin.value)
       const bar_height = Math.abs(baseline - value_px)
-      if (bin.count === 0 || !(bar_height > 0)) return []
+      if (!(bar_height > 0)) continue
       const bar_width = Math.max(1, Math.abs(x1_px - x0_px))
       // round the bar's tip, which a reversed count range puts at the bottom
       const flip = value_px > baseline
       const [left, top] = [Math.min(x0_px, x1_px), Math.min(baseline, value_px)]
       const path = bar_path(left, top, bar_width, bar_height, radius, true, flip)
-      return [{ bin, bin_idx, path }]
-    })
+      drawn.push({ bin, bin_idx, path })
+    }
+    return drawn
   }
   // Formatted like the tooltip, not raw float noise (0.30000000000000004)
   const bar_aria_label = (hist: BinnedSeries, bin: HistogramBin, bin_idx: number): string => {

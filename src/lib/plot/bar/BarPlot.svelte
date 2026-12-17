@@ -22,6 +22,7 @@
     LineStyle,
     Orientation,
     PlotConfig,
+    SelectedMark,
     SizeScaleConfig,
   } from '#lib/plot/index.ts'
   import { BarPlotControls, ScatterPoint } from '#lib/plot/index.ts'
@@ -96,10 +97,11 @@
     compute_bar_rect,
     bar_error_path,
     compute_line_points,
+    is_drawn_bar,
     nearest_line_point,
     visible_bar_indices,
   } from './geometry.ts'
-  import type { LineSeriesPoint as BarLineSeriesPoint } from './geometry.ts'
+  import type { BarRect, LineSeriesPoint as BarLineSeriesPoint } from './geometry.ts'
 
   // Handler props for line marker events (extends BarHandlerProps with point-specific data)
   interface LineMarkerHandlerProps extends BarHandlerProps<Metadata> {
@@ -274,19 +276,24 @@
       ),
     // Alt+drag selects the drawn bars the rect touches (line series have none)
     on_rect_select: (rect) => {
-      const bars = internal_series.flatMap((srs, series_idx) => {
-        if (srs.visible === false || srs.render_mode === `line`) return []
+      const marks: SelectedMark[] = []
+      const bars: BarHandlerProps<Metadata>[] = []
+      for (const [series_idx, srs] of internal_series.entries()) {
+        if (srs.visible === false || srs.render_mode === `line`) continue
         const rect_at = bar_geometry(srs, series_idx)
-        return Array.from(srs.x, (_, bar_idx) => {
-          const { rect_x, rect_y, rect_w, rect_h } = rect_at(bar_idx)
-          const drawn = (vertical ? rect_h : rect_w) > 0
-          return drawn &&
-            overlaps_rect(rect, [rect_x, rect_x + rect_w], [rect_y, rect_y + rect_h])
-            ? [mark_data(series_idx, bar_idx, series_color(srs))]
-            : []
-        }).flat()
-      })
-      selection = bars.map(({ series_idx, bar_idx }) => ({ series_idx, point_idx: bar_idx }))
+        for (let bar_idx = 0; bar_idx < srs.x.length; bar_idx++) {
+          const bounds = rect_at(bar_idx)
+          const { rect_x, rect_y, rect_w, rect_h } = bounds
+          if (
+            !is_drawn_bar(bounds, vertical) ||
+            !overlaps_rect(rect, [rect_x, rect_x + rect_w], [rect_y, rect_y + rect_h])
+          )
+            continue
+          marks.push({ series_idx, point_idx: bar_idx })
+          if (on_select) bars.push(mark_data(series_idx, bar_idx, series_color(srs), bounds))
+        }
+      }
+      selection = marks
       on_select?.({ items: bars, rect })
     },
     view: { get: () => view, set: (next) => (view = next) },
@@ -446,7 +453,12 @@
     series_idx: number,
     scales: typeof frame.scales = frame.scales,
   ) => {
-    const layout = { series_idx, mode, orientation, group_info, ...series_scales(srs, scales) }
+    const layout = {
+      group_size: group_info.size,
+      group_slot: group_info.get(series_idx),
+      orientation,
+      ...series_scales(srs, scales),
+    }
     const bases = mode === `stacked` ? stacks.offsets[series_idx] : undefined
     return (bar_idx: number) =>
       compute_bar_rect({
@@ -466,18 +478,19 @@
     covered: readonly boolean[] | undefined, // stacked bars with another bar on their tip
   ) => {
     const bar_radius = bar_state.border_radius ?? 0
-    return indices.flatMap((bar_idx) => {
+    const drawn: { bar_idx: number; path: string; rect: BarRect }[] = []
+    for (const bar_idx of indices) {
       const rect = rect_at(bar_idx)
+      if (!is_drawn_bar(rect, vertical)) continue
       const { rect_x, rect_y, rect_w, rect_h, v0, v1 } = rect
-      const finite = [rect_x, rect_y, rect_w, rect_h].every(Number.isFinite)
-      if (!finite || !((vertical ? rect_h : rect_w) > 0)) return []
       // round the bar's tip, which a negative value puts below (vertical) or left of the base,
       // unless another bar of its stack sits on it
       const flip = vertical ? v1 > v0 : v1 < v0
       const radius = covered?.[bar_idx] ? 0 : bar_radius
       const path = bar_path(rect_x, rect_y, rect_w, rect_h, radius, vertical, flip)
-      return [{ bar_idx, path, rect }]
-    })
+      drawn.push({ bar_idx, path, rect })
+    }
+    return drawn
   }
 
   // A series' y_error bars at bar tips (a stack's cumulative value) or line points
@@ -680,6 +693,7 @@
     series_idx: number,
     bar_idx: number,
     color: string,
+    bounds?: BarRect,
   ): Omit<BarHandlerProps<Metadata>, `shared`> {
     const srs = internal_series[series_idx]
     const [coord_x, coord_y] = [srs.x[bar_idx], srs.y[bar_idx]]
@@ -711,7 +725,7 @@
       const y_key = vertical && srs.y_axis === `y2` ? `y2` : `y`
       ;[cx, cy] = [frame.scales[x_key](orient_x), frame.scales[y_key](orient_y)]
     } else {
-      const { c0, c1, v1 } = bar_geometry(srs, series_idx)(bar_idx)
+      const { c0, c1, v1 } = bounds ?? bar_geometry(srs, series_idx)(bar_idx)
       ;[cx, cy] = vertical ? [(c0 + c1) / 2, v1] : [v1, (c0 + c1) / 2]
     }
     return {

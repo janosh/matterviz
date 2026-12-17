@@ -14,6 +14,7 @@
     BandwidthOption,
     BasePlotProps,
     CartesianPlotProps,
+    SelectedMark,
     BoxHandlerProps,
     BoxPlotSeries,
     BoxPointMode,
@@ -291,17 +292,21 @@
     }),
     // Alt+drag selects the boxes whose whisker span (at box width) the rect touches
     on_rect_select: (rect) => {
-      const boxes = visible_boxes.flatMap((box_item) => {
+      const marks: SelectedMark[] = []
+      const boxes: BoxHandlerProps<Metadata>[] = []
+      for (const box_item of visible_boxes) {
         const { series: srs, idx, slot, stats } = box_item
-        if (!Number.isFinite(stats.median)) return []
+        if (!Number.isFinite(stats.median)) continue
         const half_width = box_width_of(srs, idx) / 2
         const cat_span: Vec2 = [cat_scale(slot - half_width), cat_scale(slot + half_width)]
         const val_scale = box_val_scale(srs)
         const val_span: Vec2 = [val_scale(stats.whisker_low), val_scale(stats.whisker_high)]
         const [x_span, y_span] = vertical ? [cat_span, val_span] : [val_span, cat_span]
-        return overlaps_rect(rect, x_span, y_span) ? [get_box_data(box_item)] : []
-      })
-      selection = boxes.map(({ series_idx }) => ({ series_idx, point_idx: 0 }))
+        if (!overlaps_rect(rect, x_span, y_span)) continue
+        marks.push({ series_idx: idx, point_idx: 0 })
+        if (on_select) boxes.push(get_box_data(box_item))
+      }
+      selection = marks
       on_select?.({ items: boxes, rect })
     },
     view: { get: () => view, set: (next) => (view = next) },

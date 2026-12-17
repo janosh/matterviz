@@ -569,7 +569,7 @@
       // Scale-sized and style-sized points: a series mixing them reaches as far as the larger
       const by_size = [srs.size_values?.some(is_finite_number) ?? false]
       if (by_size[0] && !srs.size_values?.every(is_finite_number)) by_size.push(false)
-      for (const style of [srs.point_style ?? {}].flat())
+      const measure_marker = (style: PointStyle) => {
         for (const sized of by_size) {
           const radius = sized ? size_radius : (point_ctrl?.size ?? style.radius ?? 3)
           const symbol_size = sized ? undefined : style.symbol_size
@@ -582,6 +582,9 @@
             DEFAULTS.scatter.point.stroke_width
           max_px = Math.max(max_px, reach + stroke_width / 2)
         }
+      }
+      if (Array.isArray(srs.point_style)) srs.point_style.forEach(measure_marker)
+      else measure_marker(srs.point_style ?? {})
     }
     return max_px
   })
@@ -659,17 +662,20 @@
     // Alt+drag selects instead of zooming, hit-tested in screen space (offsets included)
     on_rect_select: (rect) => {
       const [[x_lo, x_hi], [y_lo, y_hi]] = [rect.x, rect.y]
+      const marks: SelectedMark[] = []
       const picked: InternalPoint<Metadata>[] = []
       for (const series_data of filtered_series) {
         if (!has_marker(series_data, `points`)) continue
         const project = series_projector(series_data)
         for (const point of series_data.filtered_data) {
           const [center_x, center_y] = project.point(point)
-          if (center_x >= x_lo && center_x <= x_hi && center_y >= y_lo && center_y <= y_hi)
-            picked.push(point)
+          if (center_x >= x_lo && center_x <= x_hi && center_y >= y_lo && center_y <= y_hi) {
+            marks.push({ series_idx: point.series_idx, point_idx: point.point_idx })
+            if (on_select) picked.push(point)
+          }
         }
       }
-      selection = picked.map(({ series_idx, point_idx }) => ({ series_idx, point_idx }))
+      selection = marks
       on_select?.({ items: picked, rect })
     },
     view: { get: () => view, set: (next) => (view = next) },
