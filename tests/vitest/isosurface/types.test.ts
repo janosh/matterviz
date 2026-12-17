@@ -19,7 +19,12 @@ import {
 import type { VolumetricData } from '#lib/isosurface/types.ts'
 import { flatten_grid } from '#lib/isosurface/grid.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { grid_value, make_grid, make_volume as make_volume_fixture } from '../test-fixtures.ts'
+import {
+  grid_value,
+  make_grid,
+  make_volume as make_volume_fixture,
+  remote_volume,
+} from '../test-fixtures.ts'
 
 test.each([
   { active: undefined, ids: [`a`, `b`], expected: `a` },
@@ -371,6 +376,7 @@ describe(`isovalue slider aids`, () => {
     const vol = make_volume_fixture([[[-0.9, -0.1, 0.1, 0.35, 0.6, 0.95, 1]]])
     expect([...isovalue_histogram(vol, [0, 1], false, 4)]).toEqual([1, 1, 1, 2])
     expect([...isovalue_histogram(vol, [0, 1], true, 4)]).toEqual([2, 1, 1, 3])
+    expect([...isovalue_histogram(remote_volume(vol), [0, 1], true, 4)]).toEqual([0, 0, 0, 0])
     // cached per volume and arguments
     expect(isovalue_histogram(vol, [0, 1], true, 4)).toBe(
       isovalue_histogram(vol, [0, 1], true, 4),

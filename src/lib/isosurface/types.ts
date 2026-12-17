@@ -7,6 +7,9 @@ import { zero_if_negligible } from '#lib/labels.ts'
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import { is_finite_matrix3x3, is_finite_vec3 } from '#lib/math.ts'
 import type { SurfaceFinish } from '#lib/settings.ts'
+import type { Mesh, SurfaceLobes } from './geometry.ts'
+import type { VolumeWindow } from './sampling.ts'
+import type { SliceProvider } from './slice.ts'
 import type { Crystal } from '#lib/structure/index.ts'
 import { flatten_grid, type ScalarGrid3D } from './grid.ts'
 
@@ -49,6 +52,13 @@ export interface VolumetricData extends ScalarGrid3D<Float64Array> {
   // negative lobe; false for non-negative fields with numerical artifacts (electron density).
   // Unset infers it from the data.
   signed?: boolean
+}
+
+export type RemoteVolume = Omit<VolumetricData, `values` | `order`>
+export type VolumeSource = VolumetricData | RemoteVolume
+
+export function is_local_volume(volume: VolumeSource): volume is VolumetricData {
+  return `values` in volume
 }
 
 // The geometric core of a VolumetricData: enough to sample, resample, and contour it.
@@ -133,10 +143,8 @@ export function volume_from_json(raw: unknown): VolumetricData {
 }
 
 // Validate the registry once and resolve every reference by stable field identity.
-export function index_volumes(
-  volumes: readonly VolumetricData[],
-): Map<string, VolumetricData> {
-  const indexed = new Map<string, VolumetricData>()
+export function index_volumes<T extends VolumeSource>(volumes: readonly T[]): Map<string, T> {
+  const indexed = new Map<string, T>()
   for (const volume of volumes) {
     if (typeof volume.id !== `string` || !volume.id.trim())
       throw new TypeError(`Volume id must be a nonempty string`)
@@ -148,7 +156,7 @@ export function index_volumes(
 
 export const normalize_active_volume_id = (
   active_volume_id: string | undefined,
-  volumes: readonly VolumetricData[],
+  volumes: readonly VolumeSource[],
 ): string | undefined =>
   volumes.some(({ id: identifier }) => identifier === active_volume_id)
     ? active_volume_id
@@ -180,6 +188,47 @@ export interface IsosurfaceLayer {
   // Color scale for the sampled scalars (default interpolateViridis). An inverted value_range
   // flips the map; unset ends fit the surface's values (symmetric about 0 for signed fields).
   color_scale?: ColorScale
+}
+
+// The host resolves stable IDs. Only the signal stays on the client when using IPC.
+export interface IsosurfaceRequest {
+  volume_id: string
+  // Remote field coloring this surface. A reply may include its scalars to save a round trip,
+  // but `VolumeProvider.scalars` is still needed to recolor the mesh later.
+  color_volume_id?: string
+  interpolation: NonNullable<IsosurfaceSettings[`interpolation`]>
+  // Signed threshold for this individual surface.
+  isovalue: number
+  window: VolumeWindow | null
+  signal: AbortSignal
+}
+
+// Borrowed, read-only buffers. Positions are Cartesian xyz in the structure's frame.
+// Index triples wind outwards, including on the negative lobe. Out-of-grid scalars may be NaN.
+export interface IsosurfaceResult extends Mesh {
+  scalars?: Float32Array
+  lobes?: SurfaceLobes | null
+}
+
+export type IsosurfaceProvider = (request: IsosurfaceRequest) => Promise<IsosurfaceResult>
+
+// For any mesh colored by a remote field. The host may transfer this copy of the
+// Cartesian xyz positions. Return one scalar per vertex, NaN outside a finite grid.
+export interface ScalarRequest {
+  volume_id: string
+  positions: Float32Array
+  signal: AbortSignal
+}
+
+export type ScalarProvider = (request: ScalarRequest) => Promise<Float32Array>
+
+// Host callbacks for remote fields, each needed only for what the viewer shows: surfaces,
+// colors of local or remote surfaces, and cross-sections. Replacing a function requests
+// its data again, replacing only the object does not.
+export interface VolumeProvider {
+  geometry?: IsosurfaceProvider
+  scalars?: ScalarProvider
+  slice?: SliceProvider
 }
 
 // Every rendered surface is an explicit layer (none renders nothing), plus shared options
@@ -266,7 +315,7 @@ export const SHELL_STEPS: readonly (readonly [fraction: number, opacity: number]
 // lobe takes the one after) and the negative lobe on for signed fields (`signed` hint, else
 // non-negligible negative values).
 export const auto_volume_layer = (
-  volume: VolumetricData,
+  volume: VolumeSource,
   color_offset = 0,
   shell_idx = 0,
 ): IsosurfaceLayer => {
@@ -342,11 +391,12 @@ export interface SnapIsovalueOptions {
 // `mirror` (negative lobe shown) bins count |value|, since one slider value draws both signs.
 const histogram_cache = new WeakMap<VolumetricData, Map<string, Uint32Array>>()
 export function isovalue_histogram(
-  volume: VolumetricData,
+  volume: VolumeSource,
   [low, high]: Vec2,
   mirror: boolean,
   n_bins = 64,
 ): Uint32Array {
+  if (!is_local_volume(volume)) return new Uint32Array(n_bins)
   const key = `${low}|${high}|${mirror}|${n_bins}`
   let by_key = histogram_cache.get(volume)
   const cached = by_key?.get(key)
@@ -372,7 +422,7 @@ export function isovalue_histogram(
 // CHGCAR's magnetization, stay available as colour sources or manual surfaces). Only the
 // per-file fields (layers, display_range) are reset; rendering preferences carry over.
 export const auto_isosurface_settings = (
-  volume: VolumetricData,
+  volume: VolumeSource,
   {
     surface_finish,
     wireframe,
@@ -390,7 +440,7 @@ export const auto_isosurface_settings = (
 // Drop missing geometry sources and clear missing scalar-color sources without retargeting.
 export const retain_volume_layers = (
   layers: IsosurfaceLayer[],
-  volumes: ReadonlyMap<string, VolumetricData>,
+  volumes: ReadonlyMap<string, VolumeSource>,
 ): IsosurfaceLayer[] =>
   layers
     .filter((layer) => volumes.has(layer.volume_id))
@@ -400,11 +450,11 @@ export const retain_volume_layers = (
         : layer,
     )
 
-export function remove_volume(
-  volumes: VolumetricData[],
+export function remove_volume<T extends VolumeSource>(
+  volumes: T[],
   layers: IsosurfaceLayer[],
   removed_id: string,
-): { volumes: VolumetricData[]; layers: IsosurfaceLayer[] } {
+): { volumes: T[]; layers: IsosurfaceLayer[] } {
   const retained = volumes.filter(({ id: identifier }) => identifier !== removed_id)
   return { volumes: retained, layers: retain_volume_layers(layers, index_volumes(retained)) }
 }
@@ -429,10 +479,10 @@ export function label_file_volumes(
 
 // A source publication replaces matching IDs and removes fields that disappeared.
 // Surviving fields retain all user layers, including an intentionally empty set.
-export function merge_imported_volumes(
-  existing: VolumetricData[],
+export function merge_imported_volumes<T extends VolumeSource>(
+  existing: T[],
   existing_layers: IsosurfaceLayer[],
-  incoming: VolumetricData[],
+  incoming: T[],
 ) {
   const previous = index_volumes(existing)
   const replacements = index_volumes(incoming)

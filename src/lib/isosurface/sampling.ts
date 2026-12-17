@@ -12,7 +12,7 @@ import {
 import { diagonal_scaling } from '#lib/structure/supercell.ts'
 import { clamp01 } from '#lib/utils.ts'
 import { lower_corner, type ScalarGrid3D, upper_corner } from './grid.ts'
-import type { VolumeGrid, VolumetricData } from './types.ts'
+import type { VolumeGrid, VolumeSource, VolumetricData } from './types.ts'
 import { grid_data_range, MAX_GRID_POINTS } from './types.ts'
 
 // Preserve the rounding of ((frac % 1) + 1) % 1 while avoiding remainder operations
@@ -211,8 +211,8 @@ const fmt_vec = (vec: readonly number[]): string =>
 // within tolerance): the first mismatch as a diagnostic, null when matching. Cross-volume
 // coloring works for any shared Cartesian frame, but only matching grids sample exactly.
 export function compare_volume_grids(
-  vol_a: VolumetricData,
-  vol_b: VolumetricData,
+  vol_a: VolumeSource,
+  vol_b: VolumeSource,
   { tolerance = 1e-4 }: { tolerance?: number } = {},
 ): string | null {
   const [nx_a, ny_a, nz_a] = vol_a.dims
@@ -221,7 +221,7 @@ export function compare_volume_grids(
     return `grid dimensions differ: ${nx_a}×${ny_a}×${nz_a} vs ${nx_b}×${ny_b}×${nz_b}`
   }
 
-  const mode = ({ periodic }: VolumetricData) => (periodic ? `periodic` : `finite`)
+  const mode = ({ periodic }: VolumeSource) => (periodic ? `periodic` : `finite`)
   if (vol_a.periodic !== vol_b.periodic) {
     return `boundary modes differ: ${mode(vol_a)} vs ${mode(vol_b)}`
   }
@@ -280,7 +280,7 @@ export type VolumeWindow = { range: DisplayRange; frame?: Matrix3x3 }
 // display_range (base fractions) wins over the supercell; finite volumes get only a real crop of
 // it, unpadded (a full [0, 1]³ range resolves to no window).
 export function resolve_volume_window(
-  volume: VolumetricData,
+  volume: VolumeSource,
   {
     display_range,
     supercell = IDENTITY_3X3,
