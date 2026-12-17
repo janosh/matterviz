@@ -14,6 +14,7 @@ import {
   measure_treemap_label_block,
   normalize_treemap_label_lines,
   place_treemap_label,
+  wrap_label_words,
 } from '#lib/plot/treemap/labels.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import { tree } from './hierarchy-fixtures.ts'
@@ -295,7 +296,6 @@ describe(`place_treemap_label`, () => {
   test.each([
     // 'label' at 10px = 30px wide; a 20px-wide cell gives ratio 2/3
     { name: `shrink scales to the exact fit ratio`, fit: `shrink`, width: 20, font_px: 20 / 3 },
-    { name: `shrink clamps at min_font_size`, fit: `shrink`, width: 3, font_px: 6 },
     { name: `clip keeps the max size on overflow`, fit: `clip`, width: 3, font_px: 10 },
   ] as const)(`$name`, ({ fit, width, font_px }) => {
     // tall cell so only width constrains and rotation stays unattractive
@@ -350,16 +350,32 @@ describe(`place_treemap_label`, () => {
       align: `top-left`,
     })
     const pivot_y = rotated ? cell.height - 1 : 1
-    expect(placement).toMatchObject({ x: 1, start: true, fits: true })
+    expect(placement).toMatchObject({ x: 1, start: true })
     expect(placement?.lines.map((line) => line.y)).toEqual([pivot_y + 5.5])
     expect(placement?.transform).toBe(rotated ? `rotate(-90, 1, ${pivot_y})` : undefined)
   })
 
-  test(`fits is false when shrink went below the block's fitting size`, () => {
-    const opts = { ...base, fit: `shrink` as const, align: `top-left` as const }
-    expect(place_treemap_label({ ...opts, rect: rect(25, 12) })?.fits).toBe(true) // 25/30 * 10
-    expect(place_treemap_label({ ...opts, rect: rect(5, 5) })?.fits).toBe(false) // < 6px
-  })
+  test.each([`center`, `top-left`] as const)(
+    `%s shrink rejects overflow below the minimum`,
+    (align) => {
+      const opts = { ...base, fit: `shrink` as const, align }
+      expect(place_treemap_label({ ...opts, rect: rect(18, 12) })?.font_size).toBe(6)
+      expect(place_treemap_label({ ...opts, rect: rect(12, 17) })).toBeNull()
+      expect(
+        place_treemap_label({ ...opts, rect: rect(17, 100), header: true, header_height: 16 }),
+      ).toBeNull()
+    },
+  )
+})
+
+test.each([
+  [`default_keys`, [`default_`, `keys`]],
+  [`__init__`, [`__init__`]],
+  [`test-set size`, [`test-`, `set`, `size`]],
+  [`mass -2.5\u00A0kg`, [`mass`, `-2.5\u00A0kg`]],
+  [`a_long_name`, [`a_`, `long_`, `name`]],
+] as const)(`wraps %s at word boundaries`, (name, expected) => {
+  expect(wrap_label_words(name).map((line) => line.text)).toEqual(expected)
 })
 
 test.each([

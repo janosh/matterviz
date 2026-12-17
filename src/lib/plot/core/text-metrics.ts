@@ -160,7 +160,9 @@ export function font_spec_to_css(font: Readonly<FontSpec>): string {
     FONT_STRETCH_PERCENTAGES[normalized.font_stretch] ?? normalized.font_stretch
   const qualifiers = [
     normalized.font_style === `normal` ? `` : normalized.font_style,
-    normalized.font_variant === `normal` ? `` : normalized.font_variant,
+    // The font shorthand only accepts small-caps. Other computed variants like
+    // tabular-nums invalidate the whole canvas font, losing its weight and family.
+    normalized.font_variant.split(` `).includes(`small-caps`) ? `small-caps` : ``,
     [`normal`, `400`].includes(normalized.font_weight) ? `` : normalized.font_weight,
     font_stretch === `normal` ? `` : font_stretch,
   ].filter(Boolean)

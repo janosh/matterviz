@@ -102,6 +102,52 @@ describe(`compute_sunburst_layout`, () => {
     expect(leaf_ids({ sort: `descending` })).toEqual([`p/2`, `p/0`, `p/1`])
   })
 
+  test.each([{ max_children: [1] }, { min_fraction: 0.2 }])(
+    `ratios count folded leaves, merged children and unmeasured sources once with %j`,
+    (opts) => {
+      const data = [
+        { label: `big`, value: 20, metadata: { rate: [1, 2] } },
+        { label: `file`, value: 1, metadata: { rate: [1, 1] } },
+        {
+          label: `left`,
+          children: [
+            { label: `same`, value: 1, metadata: { rate: [2, 2] } },
+            { label: `unknown`, value: 1 },
+          ],
+        },
+        {
+          label: `right`,
+          children: [
+            { label: `same`, value: 1, metadata: { rate: [0, 8] } },
+            { label: `empty`, value: 1, metadata: { rate: [0, 0] } },
+          ],
+        },
+      ]
+      const { arcs, root } = compute_sunburst_layout(data, { ...opts, ratio_key: `rate` })
+      expect(root?.ratio).toEqual({ numerator: 4, denominator: 13, measured: 5, leaves: 6 })
+      expect(arcs.find((arc) => arc.id === `Other`)).toMatchObject({
+        pattern: `/`,
+        ratio: { numerator: 3, denominator: 11, measured: 4, leaves: 5 },
+      })
+      const merged = opts.min_fraction ? `Other/Other` : `Other/same`
+      expect(arcs.find((arc) => arc.id === merged)?.ratio).toEqual({
+        numerator: 2,
+        denominator: 10,
+        measured: opts.min_fraction ? 3 : 2,
+        leaves: opts.min_fraction ? 4 : 2,
+      })
+    },
+  )
+
+  test.each([[1], [1, 0], [1, -1], [1, NaN], [`1`, 2]])(
+    `rejects invalid ratio pairs (%s, %s)`,
+    (...rate) => {
+      expect(() =>
+        compute_sunburst_layout({ value: 1, metadata: { rate } }, { ratio_key: `rate` }),
+      ).toThrow(/numerator, denominator/)
+    },
+  )
+
   describe(`zoom-aware bucketing`, () => {
     const data = [
       { label: `fat`, value: 900 },

@@ -22,7 +22,7 @@ interface TilePadding {
   padding_inner: number // px gap between sibling cells below those
   // px strip reserved at the top of branch cells for their label (plotly-style
   // parent headers); 0 nests children edge-to-edge over the parent
-  padding_top: number
+  padding_top: number | ((node_idx: number) => number)
   // px inset of children within their parent's left/right/bottom edges, so the
   // parent visibly encloses its subtree (plotly marker.pad); the top inset is
   // padding_top's header strip
@@ -83,9 +83,13 @@ export function tile_rects<Metadata>(
     .paddingOuter((node) => (node.depth > 0 ? pad.padding_outer : 0))
     // … with the top inset enlarged into the label header strip. paddingTop is
     // applied after paddingOuter, overriding its top component.
-    .paddingTop((node) =>
-      node.depth > 0 && node.children ? header_strip(pad.padding_top, pad.padding_outer) : 0,
-    )(root)
+    .paddingTop((node) => {
+      if (!node.depth || !node.children) return 0
+      const { padding_top, padding_outer } = pad
+      const top =
+        typeof padding_top === `function` ? padding_top(node.data.node_idx) : padding_top
+      return header_strip(top, padding_outer)
+    })(root)
 
   // Clamp to the tiling area: with value_mode 'total', children exceeding their
   // parent's value overflow the parent rect (d3 scales children by parent value;

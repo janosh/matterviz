@@ -167,13 +167,30 @@ export function compute_node_infos<Metadata>(
 
 // === Coloring + dimming ===
 
-// Continuous metric coloring via color_values (null keeps the categorical color). The
-// accessor runs once per node; color_scale returns with value_range resolved.
+// Rounding an incomplete measurement to 100% (or a small positive one to 0%)
+// would make it indistinguishable from an exact endpoint.
+export function format_metric(value: number | null, format = `.4~g`): string {
+  if (value == null) return `No data`
+  const text = format_value(value, format)
+  if (value > 0 && value < 1) {
+    if (text === `100%`) return `<100%`
+    if (text === `0%`) return `>0%`
+  }
+  return text
+}
+
+// Continuous coloring. Run the accessor once per node and resolve the domain for the bar.
 export function compute_metric_colors<Metadata>(
   arcs: readonly PositionedArc<Metadata>[],
   color_values: ((arc: PositionedArc<Metadata>) => number | null) | undefined,
   color_scale: ColorScale,
-): { color_scale: ColorScaleConfig & { value_range: Vec2 }; colors: string[] } | null {
+  missing_color?: string,
+): {
+  color_scale: ColorScaleConfig & { value_range: Vec2 }
+  data_range: Vec2
+  values: (number | null)[]
+  colors: string[]
+} | null {
   if (!color_values) return null
   // Track the extent inline: spreading a large array into Math.min/max overflows the stack
   let min_val = Infinity
@@ -186,13 +203,15 @@ export function compute_metric_colors<Metadata>(
     return val
   })
   if (min_val > max_val) return null // no finite values
-  const { color_fn, color_scale: resolved } = resolve_color_scale(color_scale, [
-    min_val,
-    max_val,
-  ])
+  const data_range: Vec2 = [min_val, max_val]
+  const { color_fn, color_scale: resolved } = resolve_color_scale(color_scale, data_range)
   return {
     color_scale: resolved,
-    colors: vals.map((val, idx) => (val == null ? arcs[idx].color : color_fn(val))),
+    data_range,
+    values: vals,
+    colors: vals.map((val, idx) =>
+      val == null ? (missing_color ?? arcs[idx].color) : color_fn(val),
+    ),
   }
 }
 

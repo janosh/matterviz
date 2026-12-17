@@ -6,6 +6,7 @@
   // delegated pointer/keyboard handling, tooltip, legend and color bar. Each chart renders its
   // geometry into `marks`; all shared state lives on the HierarchyChartState it passes in.
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { format_value } from '#lib/labels.ts'
   import ColorBar from '#lib/plot/core/components/ColorBar.svelte'
   import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'
@@ -13,7 +14,7 @@
   import PlotTitle from '#lib/plot/core/components/PlotTitle.svelte'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import { observe_size } from '#lib/plot/core/utils.ts'
-  import { COLOR_BAR_GAP } from '#lib/plot/core/utils/hierarchy-chart.ts'
+  import { COLOR_BAR_GAP, format_metric } from '#lib/plot/core/utils/hierarchy-chart.ts'
   import type { HierarchyChartState } from '#lib/plot/core/utils/hierarchy-state.svelte.ts'
   import type { SunburstNodeHandlerProps } from '#lib/plot/core/utils/hierarchy-layout.ts'
   import type { Snippet } from 'svelte'
@@ -131,6 +132,24 @@
         <TooltipValue value={format_value(info.parent_fraction, `.1%`)} /> of parent{/if}{info.other_count
         ? `, ${info.other_count} grouped`
         : ``})
+      {#if chart_state.color_field}
+        {@const { color_field, color_bar } = chart_state}
+        {@const value = chart_state.field_value(info)}
+        <div>
+          {#if color_bar?.title}{@html sanitize_html(
+              color_bar.title,
+            )}{:else}{color_field.key}{/if}:
+          <TooltipValue value={format_metric(value, color_field.format)} />
+          {#if info.ratio && color_field.ratio}
+            {@const { numerator, denominator, measured, leaves } = info.ratio}
+            {#if measured}
+              · {numerator}/{denominator} {color_field.ratio.unit}{/if}
+            {#if leaves > 1}
+              <div>{measured} of {leaves} {color_field.ratio.items} measured</div>
+            {/if}
+          {/if}
+        </div>
+      {/if}
     {/if}
   </PlotTooltip>
 {/if}
@@ -152,6 +171,7 @@
   {@const { cbar, chart, color_bar } = chart_state}
   <ColorBar
     color_scale={chart_state.metric.color_scale}
+    data_range={chart_state.metric.data_range}
     {...color_bar}
     tick_side={cbar.tick_side}
     wrapper_style="{cbar.is_vertical

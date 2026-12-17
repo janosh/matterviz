@@ -7,6 +7,7 @@ import { is_finite_number } from '#lib/utils.ts'
 import { hsl } from 'd3-color'
 import type { HierarchyNode, HierarchyRectangularNode } from 'd3-hierarchy'
 import { hierarchy, partition } from 'd3-hierarchy'
+import { is_plain_object } from 'svelte-widgets/utils'
 import { PLOT_COLORS } from '#lib/colors/index.ts'
 import type { FillPattern } from '#lib/plot/core/patterns.ts'
 import { DEFAULTS } from '#lib/settings.ts'
@@ -61,6 +62,8 @@ export interface SunburstNodeHandlerProps<Metadata = Record<string, unknown>> ex
   parent_id: string | number | null
 }
 
+type RatioTotals = { numerator: number; denominator: number; measured: number; leaves: number }
+
 // An arc after layout, in normalized partition coordinates (pixel mapping at render)
 export interface PositionedArc<Metadata = Record<string, unknown>> {
   node_idx: number // pre-order index (root = 0)
@@ -81,6 +84,7 @@ export interface PositionedArc<Metadata = Record<string, unknown>> {
   // Synthetic arc for folded siblings; its descendants are theirs, merged by label
   is_other?: boolean
   other_count?: number // siblings folded into an `is_other` arc (undefined elsewhere)
+  ratio?: RatioTotals // summed leaf counts, including for synthetic groups
   pattern?: FillPattern // hatch/texture from SunburstNode.pattern (not inherited)
   x0: number // angular extent as fraction of the full circle, in [0, 1]
   x1: number
@@ -102,6 +106,7 @@ type ArcSeed<Metadata = Record<string, unknown>> = Omit<
 >
 
 export interface SunburstLayoutOptions {
+  ratio_key?: string // leaf metadata field holding [numerator, denominator]
   value_mode?: SunburstValueMode // default 'leaf-sum'
   sort?: SunburstSort // default 'none' (preserve input order)
   // Brighten inherited colors by depth: hsl.brighter(level_lighten * (depth - 1)).
@@ -225,6 +230,45 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
   }
 
   type Node = HierarchyNode<SunburstNode<Metadata>>
+  // Sum before folding. A bucket can contain both leaves and branches, but only
+  // the branches have descendants left after the fold. Never mutate input data.
+  const { ratio_key } = opts
+  const ratios = ratio_key ? new Map<SunburstNode<Metadata>, RatioTotals>() : null
+  const sum_ratios = (members: Node[]): RatioTotals => {
+    const sum = { numerator: 0, denominator: 0, measured: 0, leaves: 0 }
+    for (const member of members) {
+      const counts = ratios?.get(member.data)
+      if (!counts) throw new Error(`Missing ratio for ${member.data.label}`)
+      sum.numerator += counts.numerator
+      sum.denominator += counts.denominator
+      sum.measured += counts.measured
+      sum.leaves += counts.leaves
+    }
+    return sum
+  }
+  if (ratios && ratio_key) {
+    root.eachAfter(({ data: item, children }) => {
+      if (children) {
+        ratios.set(item, sum_ratios(children))
+        return
+      }
+      const pair = is_plain_object(item.metadata) ? item.metadata[ratio_key] : undefined
+      if (
+        pair != null &&
+        (!Array.isArray(pair) ||
+          pair.length !== 2 ||
+          !pair.every(is_finite_number) ||
+          pair[1] < 0 ||
+          (pair[1] === 0 && pair[0] !== 0))
+      ) {
+        throw new TypeError(
+          `Expected [numerator, denominator] for ${ratio_key} on ${item.label}`,
+        )
+      }
+      const [numerator, denominator] = pair ?? [0, 0]
+      ratios.set(item, { numerator, denominator, measured: Number(pair != null), leaves: 1 })
+    })
+  }
   // Resolve the view root before bucketing (which decides what the arcs are), mirroring
   // flatten's id rule while children are still in caller order. Only the zoomed subtree
   // re-measures: an unrelated branch unfolding would add empty rings to the view.
@@ -284,16 +328,20 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
     return [...groups.values()].map((group) => {
       const value = group.reduce((sum, kid) => sum + (kid.value ?? 0), 0)
       const children = merge_children(group)
-      if (group.length === 1) return { ...group[0].data, value, children }
-      return {
-        label: group[0].data.label,
-        value,
-        children,
-        color: shared_field(group, `color`),
-        pattern: shared_field(group, `pattern`),
-        // One kept member is enough: it marks a branch the caller always wants shown
-        keep: group.some((kid) => kid.data.keep) || undefined,
-      }
+      const merged =
+        group.length === 1
+          ? { ...group[0].data, value, children }
+          : {
+              label: group[0].data.label,
+              value,
+              children,
+              color: shared_field(group, `color`),
+              pattern: shared_field(group, `pattern`),
+              // One kept member is enough: it marks a branch the caller always wants shown
+              keep: group.some((kid) => kid.data.keep) || undefined,
+            }
+      ratios?.set(merged, sum_ratios(group))
+      return merged
     })
   }
 
@@ -337,6 +385,7 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
         },
         (entry) => entry.children,
       )
+      ratios?.set(bucket.data, sum_ratios(smalls))
       // Graft the bucket in as `node`'s last child (merged data carries summed values)
       bucket.parent = node
       bucket.each((member) => {
@@ -455,6 +504,8 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
       // Generated names rarely fit thin rings, hence the compact form
       label_short = callable ? OTHER_ID_SEGMENT : undefined
     }
+    const ratio = ratios?.get(node.data)
+    const partial = ratio && ratio.measured > 0 && ratio.measured < ratio.leaves
     const arc = push_arc(parent, {
       id: node_id(node, parent?.id ?? ``, segment, label),
       label,
@@ -464,7 +515,8 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
       depth,
       is_leaf: !node.children?.length,
       ...(other_count && { is_other: true, other_count }),
-      pattern: node.data.pattern,
+      ...(ratio && { ratio }),
+      pattern: node.data.pattern ?? (partial ? `/` : undefined),
       x0: node.x0,
       x1: node.x1,
       y0: node.y0,

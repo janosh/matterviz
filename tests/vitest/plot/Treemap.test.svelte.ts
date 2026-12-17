@@ -309,9 +309,90 @@ describe(`Treemap`, () => {
     const lines = exported.match(/<tspan[^>]*>/g)
     expect(lines).toHaveLength(labels.length)
     expect(lines?.every((line) => line.includes(`dominant-baseline="central"`))).toBe(true)
-    const unlabeled = await mount_sized_treemap({ show_labels: false })
+    const unlabeled = await mount_sized_treemap({ show_labels: false, value_labels: `always` })
     expect(unlabeled.querySelectorAll(`.cell-label`)).toHaveLength(0)
   })
+
+  test.each([
+    [`never`, `always`, `100 LOC`, `60 LOC`],
+    [1, `always`, `10% · 100 LOC`, `60 LOC`],
+    [`always`, 1, `10% · 100 LOC`, `100%`],
+    [2, `never`, `10%`, `100%`],
+  ] as const)(
+    `metric_labels=%s and value_labels=%s use independent absolute depths`,
+    async (metric_labels, value_labels, parent, child) => {
+      const plot = await mount_sized_treemap({
+        data: [
+          {
+            label: `dir`,
+            children: [
+              { label: `one`, value: 60, metadata: { coverage: [1, 1] } },
+              { label: `zero`, value: 40, metadata: { coverage: [0, 9] } },
+            ],
+          },
+        ],
+        color_values: {
+          key: `coverage`,
+          format: `.2%`,
+          ratio: { unit: `statements`, items: `files` },
+        },
+        color_bar: null,
+        metric_labels,
+        value_labels,
+        value_unit: `LOC`,
+      })
+      const detail = (idx: number) =>
+        query(plot, `.cell-label[data-treemap-node-idx="${idx}"] .label-detail`).textContent
+      expect(detail(1)).toBe(parent)
+      expect(detail(2)).toBe(child)
+      await fire(query(plot, `.cells rect`), mouse(`click`))
+      expect(plot.querySelector(`.breadcrumb`)).not.toBeNull()
+      expect(detail(2)).toBe(child)
+    },
+  )
+
+  test.each([`shrink`, `hide`, `clip`] as const)(
+    `auto fills spare space below the name without shrinking or clipping it (%s)`,
+    async (label_fit) => {
+      const plot = await mount_sized_treemap({
+        data: [{ label: `xyz`, value: 363, metadata: { score: 0.9924 } }],
+        color_values: { key: `score`, format: `.2%` },
+        color_bar: null,
+        metric_labels: `auto`,
+        value_labels: `auto`,
+        value_unit: `LOC`,
+        label_max_font_size: 18,
+        label_fit,
+      })
+      const label = () => query(plot, `.cell-label`)
+      const lines = () =>
+        [...label().querySelectorAll(`tspan`)].map((line) => line.textContent)
+      const both = [`xyz`, `99.24% · 363 LOC`]
+      const detail = () => query(plot, `.label-detail`)
+      expect(lines()).toEqual(both)
+      expect(detail().getAttribute(`font-weight`)).toBe(`300`)
+      expect(detail().getAttribute(`font-size`)).toBe(`12`)
+      for (const [width, height, expected] of [
+        [50, 30, [`xyz`]],
+        [50, 40, [`xyz`, `99.24%`]],
+        [80, 90, [`xyz`, `99.24%`, `363 LOC`]],
+        [127, 39, both],
+        [119, 35, both],
+        [35, 119, both],
+      ] as const) {
+        await resize_element(plot, width, height)
+        trigger_resize_observer(plot)
+        await tick()
+        expect(lines()).toEqual(expected)
+        expect(label().getAttribute(`font-size`)).toBe(`18`)
+        expect(label().hasAttribute(`transform`)).toBe(width === 35)
+        if (Math.min(width, height) === 35) {
+          // 31 px after margins, with a 1.1 line height for the name and detail.
+          expect(Number(detail().getAttribute(`font-size`))).toBeCloseTo(31 / 1.1 - 18, 9)
+        }
+      }
+    },
+  )
 
   test.each([
     [`the header strip is absent`, { padding_top: 0, label_fit: `hide` }],
@@ -339,7 +420,12 @@ describe(`Treemap`, () => {
       },
       { text: arc.label ?? `${arc.id}`, class: `name-line`, font_weight: 700 },
     ])
-    const plot = await mount_sized_treemap({ label_fit: `clip`, label_formatter })
+    const plot = await mount_sized_treemap({
+      label_fit: `clip`,
+      label_formatter,
+      value_labels: `always`,
+    })
+    expect(plot.querySelector(`.label-detail`)).toBeNull()
     expect(label_formatter).toHaveBeenCalledTimes(4) // A, A2, A1, B - never the hidden root
     expect(label_formatter.mock.calls.map(([arc]) => arc.depth)).not.toContain(0)
     const a1_label = [...plot.querySelectorAll<SVGTextElement>(`.cell-label`)].find(
@@ -359,7 +445,13 @@ describe(`Treemap`, () => {
   const long_label = `very-long-label-`.repeat(100)
   test.each([
     [`hide drops overflowing labels`, `hide`, long_label, 30, null],
-    [`default shrink uses the minimum for overflow`, undefined, long_label, 30, `6`],
+    [
+      `default shrink omits a label that cannot fit at the minimum`,
+      undefined,
+      long_label,
+      30,
+      null,
+    ],
     [`clip keeps the maximum for overflow`, `clip`, long_label, 30, `30`],
     [`shrink grows labels to the maximum`, `shrink`, `large`, 32, `32`],
   ] as const)(`%s`, async (_name, label_fit, label_text, label_max_font_size, font_size) => {
@@ -373,8 +465,32 @@ describe(`Treemap`, () => {
     const label = plot.querySelector<SVGTextElement>(`.cell-label`)
     expect(label?.getAttribute(`font-size`) ?? null).toBe(font_size)
     const clip_path = label?.parentElement?.getAttribute(`clip-path`) ?? null
-    if (label_fit === `hide`) expect(clip_path).toBeNull()
-    else expect(clip_path).toContain(`treemap-label-clip`)
+    if (label_fit === `clip`) expect(clip_path).toContain(`treemap-label-clip`)
+    else expect(clip_path).toBeNull()
+  })
+
+  test(`shrink wraps a centered identifier and restores a single line after resize`, async () => {
+    const plot = await mount_sized_treemap({
+      data: [{ label: `default_keys`, value: 1 }],
+      label_min_font_size: 9,
+      label_max_font_size: 18,
+    })
+    const label = () => query(plot, `.cell-label`)
+    expect(label().querySelectorAll(`tspan`)).toHaveLength(1)
+    await resize_element(plot, 60, 42)
+    trigger_resize_observer(plot)
+    await tick()
+    expect([...label().querySelectorAll(`tspan`)].map((line) => line.textContent)).toEqual([
+      `default_`,
+      `keys`,
+    ])
+    expect(Number(label().getAttribute(`font-size`))).toBeCloseTo(54 / (0.6 * 8), 9)
+    expect(plot.querySelector(`clipPath`)).toBeNull()
+    await resize_element(plot, 500, 360)
+    trigger_resize_observer(plot)
+    await tick()
+    expect(label().querySelectorAll(`tspan`)).toHaveLength(1)
+    expect(label().getAttribute(`font-size`)).toBe(`18`)
   })
 
   test(`title sits above the cells, which make room for it`, async () => {
@@ -475,13 +591,100 @@ describe(`Treemap`, () => {
     expect(cell_rect(plot, `B`).getAttribute(`fill`)).not.toBe(PLOT_COLORS[0])
   })
 
+  test.each([null, { title: `Coverage`, tick_format: `.1%` }])(
+    `metadata coloring distinguishes missing data from zero with color bar %j`,
+    async (color_bar) => {
+      const plot = await mount_sized_treemap({
+        data: [
+          { label: `A`, value: 5, metadata: { coverage: 0 } },
+          { label: `A2`, value: 4 },
+          { label: `A1`, value: 3, metadata: { coverage: 2999 / 3000 } },
+          { label: `x`, value: 1, metadata: { coverage: 0.2 } },
+          { label: `y`, value: 1, metadata: { coverage: 0.8 } },
+        ],
+        max_children: 3,
+        color_values: { key: `coverage`, format: `.2%`, missing_color: `#aaaaaa` },
+        metric_labels: `always`,
+        color_scale: { scheme: `interpolateViridis`, value_range: [0, 1] },
+        color_bar,
+      })
+      expect(cell_rect(plot, `A`).getAttribute(`fill`)).toBe(`#440154`)
+      expect(cell_rect(plot, `A2`).getAttribute(`fill`)).toBe(`#aaaaaa`)
+      expect(
+        query(plot, `.cell-label[data-treemap-node-idx="1"] .label-detail`).textContent,
+      ).toBe(`0%`)
+      expect(
+        plot.querySelector(`.cell-label[data-treemap-node-idx="2"] .label-detail`),
+      ).toBeNull()
+      const other = query(plot, `.cells rect[aria-label^="Other"]`)
+      expect(other.getAttribute(`fill`)).toBe(`#aaaaaa`)
+      for (const [label, expected] of [
+        [`A`, `0 %`],
+        [`A2`, `No data`],
+        [`A1`, `99.97 %`],
+      ] as const) {
+        await fire(cell_rect(plot, label), mouse(`mousemove`))
+        expect(query(plot, `.plot-tooltip`).textContent).toContain(
+          `${color_bar?.title ?? `coverage`}: ${expected}`,
+        )
+      }
+    },
+  )
+
+  test(`partial coverage stays visible at max_depth and never rounds to a perfect score`, async () => {
+    const plot = await mount_sized_treemap({
+      data: [
+        {
+          label: `sub`,
+          children: [
+            { label: `measured`, value: 3, metadata: { coverage: [5, 5] } },
+            { label: `missing`, value: 3 },
+          ],
+        },
+        { label: `almost`, value: 4, metadata: { coverage: [29999, 30000] } },
+        { label: `tiny`, value: 3, metadata: { coverage: [1, 30000] } },
+        ...[1, 2, 3, 4].map((idx) => ({
+          label: `zero${idx}`,
+          value: 1,
+          metadata: { coverage: [0, 5] },
+        })),
+      ],
+      max_depth: 1,
+      max_children: 3,
+      color_values: {
+        key: `coverage`,
+        format: `.2%`,
+        missing_color: `#aaaaaa`,
+        ratio: { unit: `statements`, items: `files` },
+      },
+      color_scale: { scheme: `interpolateViridis`, value_range: [0.9, 1] },
+      color_bar: { tick_format: `.0%` },
+    })
+    const rect = (label: string) =>
+      query<SVGRectElement>(plot, `.cells rect[aria-label^="${label}:"]`)
+    expect(rect(`sub`).getAttribute(`fill`)).toMatch(/^url\(#/)
+    expect(rect(`Other`).getAttribute(`fill`)).toBe(`#440154`)
+    expect(query(plot, `.tick-label`).textContent).toBe(`≤90%`)
+    for (const [label, expected] of [
+      [`sub`, `100 % · 5/5 statements 1 of 2 files measured`],
+      [`almost`, `<100 % · 29999/30000 statements`],
+      [`tiny`, `>0 % · 1/30000 statements`],
+      [`Other`, `0 % · 0/20 statements 4 of 4 files measured`],
+    ]) {
+      await fire(rect(label), mouse(`mousemove`))
+      expect(query(plot, `.plot-tooltip`).textContent.replaceAll(/\s+/g, ` `)).toContain(
+        expected,
+      )
+    }
+  })
+
   test(`pattern nodes fill from a <pattern> def in the chart's own <defs>`, async () => {
     const patterned: TreemapNode[] = [
       { label: `hatched`, value: 5, pattern: `/` },
       { label: `dotted`, value: 5, pattern: { shape: `dots`, size: 6 } },
       { label: `plain`, value: 5 },
     ]
-    const plot = await mount_sized_treemap({ data: patterned })
+    const plot = await mount_sized_treemap({ data: patterned, label_align: `top-left` })
     // equal values keep input order -> pre-order node indices 1, 2, 3
     const cell = (node_idx: number) =>
       plot.querySelector(`.cells [data-treemap-node-idx="${node_idx}"]`)
@@ -513,6 +716,8 @@ describe(`Treemap`, () => {
     const label_of = (node_idx: number) =>
       plot.querySelector(`.cell-label:not(.halo)[data-treemap-node-idx="${node_idx}"]`)
     for (const [idx, halo] of halos.entries()) {
+      expect(halo.classList.contains(`start`)).toBe(true)
+      expect(halo.parentElement?.getAttribute(`clip-path`)).toContain(`treemap-label-clip`)
       expect(halo.getAttribute(`aria-hidden`)).toBe(`true`)
       expect(halo.hasAttribute(`data-treemap-node-idx`)).toBe(false)
       expect(halo.nextElementSibling).toBe(label_of(idx + 1))

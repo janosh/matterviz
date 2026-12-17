@@ -19,12 +19,12 @@ import {
 } from '#lib/plot/core/plot-title.ts'
 import { on_fonts_ready } from '#lib/plot/core/text-metrics.ts'
 import type { ColorScale, LegendConfig, LegendItem } from '#lib/plot/core/types.ts'
-import type { ColorBarSide } from '#lib/plot/core/utils/hierarchy-chart.ts'
 import type { TooltipProp } from '#lib/tooltip/index.ts'
 import {
   ancestor_chain,
   arrow_nav_target,
   color_bar_layout,
+  type ColorBarSide,
   compute_metric_colors,
   compute_node_dim,
   compute_node_infos,
@@ -86,9 +86,17 @@ export interface HierarchyChartProps<Metadata extends Record<string, unknown>> {
   zoom_on_click?: boolean
   zoom_root_id?: string | number | null // id of the node the view is rooted on
   show_breadcrumbs?: boolean // clickable ancestor trail when zoomed
-  // Color nodes by a numeric metric (continuous colormap) instead of categorical
-  // inheritance; return null to keep a node's categorical color
-  color_values?: (node: PositionedArc<Metadata>) => number | null
+  // Color by a numeric metadata field or a computed value. The field's tooltip
+  // format stays independent of the color bar's tick labels and visibility.
+  color_values?:
+    | {
+        key: string
+        format?: string
+        missing_color?: string
+        // Sum [numerator, denominator] leaf pairs for branches and folded groups.
+        ratio?: { unit: string; items: string }
+      }
+    | ((node: PositionedArc<Metadata>) => number | null)
   color_scale?: ColorScale // value_range defaults to the metric's [min, max]
   color_bar?: ComponentProps<typeof ColorBar> | null // null hides it
   color_bar_side?: ColorBarSide // side reserved for vertical color bars
@@ -138,7 +146,7 @@ interface HierarchyChartOptions<Metadata extends Record<string, unknown>> {
   readonly value_format: () => string
   readonly title: () => PlotTitleProp | undefined
   readonly padding: () => Sides
-  readonly color_values: () => ((arc: PositionedArc<Metadata>) => number | null) | undefined
+  readonly color_values: () => HierarchyChartProps<Metadata>[`color_values`]
   readonly color_scale: () => ColorScale
   readonly color_bar: () => ComponentProps<typeof ColorBar> | null
   readonly color_bar_side: () => ColorBarSide
@@ -239,6 +247,7 @@ export class HierarchyChartState<
     const bucketing = opts.min_fraction > 0 || caps_children(opts.max_children)
     return compute_sunburst_layout(this.#opts.data(), {
       ...opts,
+      ratio_key: this.ratio_key,
       expanded_parents: this.expanded_parents,
       zoom_root_id: bucketing ? this.#opts.zoom_root_id() : null,
     })
@@ -277,11 +286,27 @@ export class HierarchyChartState<
   inner_height = $derived(this.cbar.inner_height)
   plot_left = $derived(this.cbar.plot_left)
 
+  color_values = $derived.by(() => this.#opts.color_values())
+  color_field = $derived(typeof this.color_values === `object` ? this.color_values : null)
+  ratio_key = $derived(this.color_field?.ratio ? this.color_field.key : undefined)
+  field_value = ({
+    metadata,
+    ratio,
+  }: Pick<PositionedArc<Metadata>, `metadata` | `ratio`>): number | null => {
+    if (ratio) return ratio.denominator ? ratio.numerator / ratio.denominator : null
+    const value = this.color_field && metadata?.[this.color_field.key]
+    return typeof value === `number` && Number.isFinite(value) ? value : null
+  }
   metric = $derived.by(() =>
-    compute_metric_colors(this.arcs, this.#opts.color_values(), this.color_scale),
+    compute_metric_colors(
+      this.arcs,
+      typeof this.color_values === `object` ? this.field_value : this.color_values,
+      this.color_scale,
+      this.color_field?.missing_color,
+    ),
   )
   color_for = (arc: PositionedArc<Metadata>): string =>
-    this.metric?.colors[arc.node_idx] ?? arc.color
+    this.metric?.colors[arc.node_idx] ?? this.color_field?.missing_color ?? arc.color
   node_dim = $derived(compute_node_dim(this.arcs, this.muted_ids))
   // A node's painted fill (its pattern tile, else its color) and dimmed opacity
   node_paint = (node_idx: number): { fill: string; opacity: number } => {
