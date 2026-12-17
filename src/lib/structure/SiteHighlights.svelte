@@ -44,7 +44,6 @@
       opacity={is_pulsing ? pulse_opacity : 0.42}
       emissive={entry.color}
       emissiveIntensity={is_pulsing ? 0.3 : 0.55}
-      depthTest={false}
       depthWrite={false}
     />
   </T.Mesh>

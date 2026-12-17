@@ -15,7 +15,7 @@
   import * as math from '#lib/math.ts'
   import { diagonal_scaling } from './supercell.ts'
   import type { AtomColorField } from './atom-color-field.ts'
-  import { AtomGroupBuilder, site_anchor, tooltip_fill } from './atom-groups.ts'
+  import { AtomGroupBuilder, site_anchor } from './atom-groups.ts'
   import ColorFieldVolume from './ColorFieldVolume.svelte'
   import type { CutawayInput } from './cutaway.ts'
   import { cutaway_contains, resolve_cutaway, StructureCutawayGroup } from './cutaway.ts'
@@ -1898,15 +1898,8 @@
           site={hovered_site}
           {site_idx}
           species={hovered_atom?.species ?? hovered_site.species}
-          bg_color={tooltip_fill(
-            hovered_atom,
-            atom_color_field,
-            property_colors,
-            hidden_elements,
-          )}
-          species_colors={atom_color_field || property_colors?.colors[site_idx]
-            ? null
-            : palette}
+          {atom_groups}
+          species_colors={palette}
           bond_summary={bond_neighbor_summary(filtered_bond_pairs, site_idx, structure)}
           tensors={tensor_layers.flatMap((layer) => layer.readout(site_idx) ?? [])}
           anchor_radius={0.5 * HOVER_SHELL_SCALE * extent}

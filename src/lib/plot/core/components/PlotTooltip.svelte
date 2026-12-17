@@ -22,6 +22,7 @@
     offset = { x: 6, y: 0 },
     fixed = false,
     constrain_to,
+    prefer_inside,
     exclusion_rects = [],
     avoid_cursor = true,
     center,
@@ -45,6 +46,7 @@
     // Keep the pointer glyph clear too, widening a narrower `offset.x` to its width (keeping
     // the sign). Pass false when `x`/`y` snap to a mark, so no glyph sits on the anchor.
     avoid_cursor?: boolean
+    prefer_inside?: Rect // try open space here before using the full clipping box
     center?: `x` | `y` // center on the anchor along this axis (see beside_rect)
     // with `center`: a small triangle on the edge facing the anchor, pointing at it
     arrow?: boolean
@@ -80,6 +82,7 @@
     return place_tooltip({
       anchor: { x: coord_x, y: coord_y },
       tooltip_size,
+      prefer_inside,
       bounds: {
         x: bounds.x ?? 0,
         y: bounds.y ?? 0,
@@ -138,8 +141,7 @@
   // The chip's own scheme, so light-dark() inside it (e.g. ColorKey's tint) follows its fill
   // rather than the page: a dark mark's chip on a light page reads as dark
   const color_scheme = $derived(paint && (paint.color === `white` ? `dark` : `light`))
-  // and its fill's lightness, so such a tint keeps clear of a mid-tone fill (a red O atom's
-  // chip) as well as of the near-white or near-black neutral chips
+  // Keep the tint legible on mid-tone fills as well as the near-white or near-black neutral chips
   const lightness = $derived(paint && oklab_lightness(paint.background))
 </script>
 

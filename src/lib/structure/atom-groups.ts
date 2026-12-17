@@ -3,13 +3,12 @@
 // the per-frame reuse path (coordinate-only trajectory frames) is testable without a canvas.
 import { same_position, type Vec3 } from '#lib/math.ts'
 import type { AnyStructure, Site } from '#lib/structure/index.ts'
-import type { AtomColorField } from './atom-color-field.ts'
 import type { AtomPropertyColors } from './atom-properties.ts'
 import { update_atom_coordinates, update_ordered_atom_positions } from './atom-instances.ts'
 import { site_base_radius } from './camera-fit.ts'
 import type { EllipsoidAtom } from './ellipsoid-atoms.ts'
 import type { PartialAtom } from './partial-atoms.ts'
-import { compute_slice_geometry, merge_species_by_element } from './partial-occupancy.ts'
+import { compute_slice_geometry } from './partial-occupancy.ts'
 import type { RenderSite } from './partial-occupancy.ts'
 import { numeric_sites, snapshot_topologies } from './site.ts'
 import { TENSOR_SHELL_COLOR, type TensorLayer, type TensorEllipsoid } from './site-tensors.ts'
@@ -47,23 +46,6 @@ export const site_anchor = ({ site_idx, position, radius }: RenderAtom): SiteAnc
   position,
   radius,
 })
-
-// The hovered atom's tooltip wears its fill when the drawn atom shows one color: a property
-// color, or one visible element (merged across oxidation states and split partial sites,
-// full or partial occupancy). Element wedges and color fields keep the neutral chip (null).
-export function tooltip_fill(
-  atom: RenderAtom | undefined,
-  color_field: AtomColorField | undefined,
-  property_colors: AtomPropertyColors | null,
-  hidden_elements: ReadonlySet<string>,
-): string | null | undefined {
-  if (!atom || color_field) return null
-  if (property_colors?.colors[atom.site_idx]) return atom.color
-  const visible = merge_species_by_element(atom.species).filter(
-    ({ element }) => !hidden_elements.has(element),
-  )
-  return visible.length === 1 ? atom.color : null
-}
 
 export type AtomGroupInput = {
   structure: AnyStructure | undefined

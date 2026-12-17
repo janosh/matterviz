@@ -1,8 +1,7 @@
 import type { Vec3 } from '#lib/math.ts'
 import type { AnyStructure, Site } from '#lib/structure/index.ts'
-import type { AtomColorField } from '#lib/structure/atom-color-field.ts'
-import { AtomGroupBuilder, tooltip_fill } from '#lib/structure/atom-groups.ts'
-import type { AtomGroupInput, RenderAtom } from '#lib/structure/atom-groups.ts'
+import { AtomGroupBuilder } from '#lib/structure/atom-groups.ts'
+import type { AtomGroupInput } from '#lib/structure/atom-groups.ts'
 import * as atom_instances from '#lib/structure/atom-instances.ts'
 import { merge_split_partial_sites } from '#lib/structure/partial-occupancy.ts'
 import { make_site } from '#lib/structure/site.ts'
@@ -306,30 +305,5 @@ describe(`thermal ellipsoids`, () => {
     // off: spheres only
     const off = new AtomGroupBuilder().build(make_input(adp_structure()))
     expect([off.ellipsoid, off.base.map(({ site_idx }) => site_idx)]).toEqual([[], [0, 1]])
-  })
-})
-
-describe(`tooltip_fill`, () => {
-  const atom = (species: Site[`species`]): RenderAtom =>
-    ({ site_idx: 0, color: `#123456`, species }) as RenderAtom
-  const fe = { element: `Fe`, occu: 0.5, oxidation_state: 2 } as const
-  const fe3 = { ...fe, oxidation_state: 3 }
-  const ni = { element: `Ni`, occu: 0.5 } as const
-  const none = new Set<string>()
-
-  const color_field = {} as AtomColorField
-  const property_colors = { colors: [`#abcdef`], values: [1] }
-
-  // oxfmt-ignore
-  test.each([
-    [`no hovered atom`, undefined, undefined, null, none, null],
-    [`mixed-valence single element`, atom([fe, fe3]), undefined, null, none, `#123456`],
-    [`two elements`, atom([fe, ni]), undefined, null, none, null],
-    [`two elements, one hidden`, atom([fe, ni]), undefined, null, new Set([`Ni`]), `#123456`],
-    [`property color`, atom([fe, ni]), undefined, property_colors, none, `#123456`],
-    [`color field keeps the neutral chip`, atom([fe]), color_field, null, none, null],
-    [`color field outranks property colors`, atom([fe]), color_field, property_colors, none, null],
-  ])(`%s`, (_label, hovered, field, prop_colors, hidden, expected) => {
-    expect(tooltip_fill(hovered, field, prop_colors, hidden)).toBe(expected)
   })
 })

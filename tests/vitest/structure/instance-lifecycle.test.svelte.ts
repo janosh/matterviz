@@ -499,9 +499,6 @@ test.each<[string, Ray[]]>([
   ])
 })
 
-// The tooltip wears the hovered mark's flat fill (translucent ones flattened, per
-// tooltip_paint) with contrasting text. Colour fields and multi-element wedge sites without a
-// site-wide property colour stay neutral.
 const c_n_site: Site = {
   ...make_site(`C`, [0, 0, 0], [0, 0, 0], `C`),
   species: ([`C`, `N`] as const).map((element) => ({ element, occu: 0.5 })),
@@ -518,29 +515,42 @@ const split_bi_zr = {
   ),
 }
 // oxfmt-ignore
-test.each<[string, SceneProps, string?, string?, [number, number]?]>([
-  [`ordered site`, { structure: lone_c }, default_element_colors.C, `white`],
-  [`disordered site`, { structure: { sites: [c_n_site] } }],
-  [`mixed-valence site`, { structure: { sites: [fe_mixed_site] } }, default_element_colors.Fe, `black`],
-  [`split two-site disorder`, { structure: split_bi_zr }],
-  // hiding N leaves a lone C wedge, drawn (and so painted) in C's colour
-  [`disordered site with one element hidden`, { structure: { sites: [c_n_site] }, hidden_elements: new Set([`N`]) }, default_element_colors.C, `white`],
-  [`property-coloured disordered site`, { structure: { sites: [c_n_site] }, property_colors: { colors: [`#fedcba`], values: [1] } }, `#fedcba`, `black`],
-  // property colours that don't reach this site leave its element wedges
-  [`disordered site past the property colours`, { structure: { sites: [make_site(`C`, [0, 0, 0], [0, 0, -5], `C`), c_n_site] }, property_colors: { colors: [`#123456`], values: [1] } }],
-  [`atom colour field`, { structure: lone_c, atom_color_field: { dims: [1, 1, 1], colors: new Float32Array([1, 0, 0, 1]), pbc: [true, true, true], cartesian_to_fractional: new Matrix4() } }],
-  [`translucent property colour`, { structure: lone_c, property_colors: { colors: [`rgba(18, 52, 86, 0.5)`], values: [1] } }, `rgb(18, 52, 86)`, `white`],
-  [`translucent atoms`, { structure: lone_c, atom_opacity: 0.5 }, default_element_colors.C, `white`],
-  // the half-length A arrow's shaft spans x in [-1, 0.9] at y = z = -1, clear of the atom at (2, 2, 2)
-  [`lattice vector A`, { structure: make_crystal(4, [[`C`, [0.5, 0.5, 0.5]]]) }, AXIS_COLORS[0][2], `black`, [0, -1]],
-])(`%s tooltip background`, (_label, props, bg = ``, text_color = ``, ray_xy = [0, 0]) => {
+test.each<[string, SceneProps, ElementSymbol[]]>([
+  [`ordered site`, { structure: lone_c }, [`C`]],
+  [`disordered site`, { structure: { sites: [c_n_site] } }, [`C`, `N`]],
+  [`mixed-valence site`, { structure: { sites: [fe_mixed_site] } }, [`Fe`, `Fe`]],
+  [`split two-site disorder`, { structure: split_bi_zr }, [`Bi`, `Zr`]],
+  [`disordered site with one element hidden`, { structure: { sites: [c_n_site] }, hidden_elements: new Set([`N`]) }, [`C`, `N`]],
+  [`property-coloured disordered site`, { structure: { sites: [c_n_site] }, property_colors: { colors: [`#fedcba`], values: [1] } }, [`C`, `N`]],
+  [`atom colour field`, { structure: lone_c, atom_color_field: { dims: [1, 1, 1], colors: new Float32Array([1, 0, 0, 1]), pbc: [true, true, true], cartesian_to_fractional: new Matrix4() } }, [`C`]],
+  [`translucent atoms`, { structure: lone_c, atom_opacity: 0.5 }, [`C`]],
+])(`%s tooltip keeps the background neutral and colours the symbols`, (_label, props, symbols) => {
   const interactivity = spy_interactivity()
-  // nothing renders in happy-dom, so the arrow meshes' world matrices need a manual update
   mount_structure({ show_bonds: `never`, ...props }).scene.updateMatrixWorld()
-  pointer_at(interactivity(), ...ray_xy, [`pointermove`])
-  const { style } = doc_query(`[role="tooltip"]`)
-  expect([style.backgroundColor, style.color]).toEqual([bg, text_color])
+  pointer_at(interactivity(), 0, 0, [`pointermove`])
+  const tip = doc_query(`[role="tooltip"]`)
+  expect(tip.style.backgroundColor).toBe(``)
+  const keys = [...tip.querySelectorAll<HTMLElement>(`.elements .color-key`)]
+  expect(keys.map((key) => key.style.getPropertyValue(`--key-color`))).toEqual(
+    symbols.map((element) => default_element_colors[element]),
+  )
+  expect(tip.querySelector(`.color-key :is(.elem-name, .occupancy)`)).toBeNull()
 })
+
+test(`lattice vector tooltip retains the axis colour`, () => {
+  const interactivity = spy_interactivity()
+  // The A arrow crosses (0, -1) clear of the carbon at (2, 2, 2).
+  const structure = make_crystal(4, [[`C`, [0.5, 0.5, 0.5]]])
+  mount_structure({ structure, show_bonds: `never` }).scene.updateMatrixWorld()
+  pointer_at(interactivity(), 0, -1, [`pointermove`])
+  const { style } = doc_query(`[role="tooltip"]`)
+  expect([style.backgroundColor, style.color]).toEqual([AXIS_COLORS[0][2], `black`])
+})
+
+const site_highlight = (scene: Object3D) =>
+  meshes_of<Mesh>(scene, Mesh).find(
+    (mesh) => !(mesh instanceof InstancedMesh) && mesh.geometry instanceof SphereGeometry,
+  )
 
 test.each([
   [`atom center`, undefined, 0],
@@ -564,9 +574,9 @@ test.each([
     const atom_matrix = new Matrix4()
     atoms.getMatrixAt(0, atom_matrix)
     const atom_scale = new Vector3().setFromMatrixScale(atom_matrix).x
-    const shell = meshes_of<Mesh>(scene, Mesh).find(
-      (mesh) => !(mesh instanceof InstancedMesh) && mesh.geometry instanceof SphereGeometry,
-    )
+    const shell = site_highlight(scene)
+    // A solid foreground atom occludes the highlight behind it.
+    expect(shell?.material).toMatchObject({ depthTest: true, depthWrite: false })
     // instance matrices are Float32 (eps 1.2e-7): the atom scale reads back to ~2e-8 relative
     expect(shell?.scale.x).toBeCloseTo(HOVER_SHELL_SCALE * atom_scale, 6)
   },
@@ -2659,18 +2669,11 @@ test(`active-site highlights resolve the CSS color token where the canvas sits`,
   host.append(canvas)
   document.body.append(host)
   flush_set(state, { active_sites: [0] })
-  const highlight_colors: string[] = []
-  scene.traverse((object) => {
-    const { material } = object as { material?: { depthTest?: boolean; color?: Color } }
-    if (material?.depthTest === false && material.color) {
-      if (object instanceof Mesh && material.color.getHexString() === `ff0000`)
-        expect(object.geometry).toMatchObject({
-          parameters: { widthSegments: 48, heightSegments: 48 },
-        })
-      highlight_colors.push(material.color.getHexString())
-    }
+  const highlight = site_highlight(scene)
+  expect(highlight?.material).toMatchObject({ color: new Color(0xff0000), depthTest: true })
+  expect(highlight?.geometry).toMatchObject({
+    parameters: { widthSegments: 48, heightSegments: 48 },
   })
-  expect(highlight_colors).toContain(`ff0000`)
   expect(warn.mock.calls.flat().join(` `)).not.toContain(`Unknown color model`)
 })
 
