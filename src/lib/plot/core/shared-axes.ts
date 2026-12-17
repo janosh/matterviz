@@ -4,7 +4,7 @@ import type { AxisConfig } from '#lib/plot/core/types.ts'
 
 type PaddingSide = keyof Required<Sides>
 
-const PADDING_SIDES: readonly PaddingSide[] = [`t`, `b`, `l`, `r`]
+export const PADDING_SIDES: readonly PaddingSide[] = [`t`, `b`, `l`, `r`]
 
 // A usable axis range is exactly two finite endpoints. Reversed and degenerate
 // ranges remain valid because callers may intentionally invert or collapse an axis.

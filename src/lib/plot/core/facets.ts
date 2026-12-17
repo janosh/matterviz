@@ -18,13 +18,6 @@ type FacetRangeUpdate = Vec2 | null
 type FacetRangeUpdateCallback = (axis: FacetAxis, range: FacetRangeUpdate) => void
 type FacetSharedBand = `title` | `legend` | `color_bar`
 
-const DEFAULT_FACET_AXIS_MODES: FacetAxisModes = {
-  x: `shared`,
-  x2: `shared`,
-  y: `shared`,
-  y2: `shared`,
-}
-
 export interface FacetPanel<Datum = unknown> {
   key: FacetKey
   data: Datum
@@ -34,14 +27,8 @@ export interface FacetPanel<Datum = unknown> {
   column_span?: number
 }
 
-interface PositionedFacetPanel<Datum = unknown> {
-  key: FacetKey
-  data: Datum
+interface PositionedFacetPanel<Datum = unknown> extends Required<FacetPanel<Datum>> {
   index: number
-  row: number
-  column: number
-  row_span: number
-  column_span: number
 }
 
 interface FacetGridLayout<Datum = unknown> {
@@ -223,7 +210,7 @@ const axis_group = (panel: PositionedFacetPanel, mode: FacetAxisMode): number =>
 }
 
 const axis_modes_with_defaults = (modes: Partial<FacetAxisModes>): FacetAxisModes => {
-  const resolved = { ...DEFAULT_FACET_AXIS_MODES }
+  const resolved: FacetAxisModes = { x: `shared`, x2: `shared`, y: `shared`, y2: `shared` }
   for (const axis of FACET_AXES) {
     const mode = modes[axis]
     if (mode === undefined) continue
@@ -410,32 +397,6 @@ export function compute_facet_geometry(
     )
   }
 
-  // Right-side band starting `x` px in, spanning the panel grid's height
-  const side_band = (band: FacetSharedBand, x: number, band_width: number) => ({
-    band,
-    rect: { x, y: panel_grid.y, width: band_width, height: panel_grid.height },
-  })
-  const bands_x = panel_grid.width + shared_band_gap
-  const resolved: ResolvedFacetGridGeometry = {
-    panel_grid,
-    columns: [],
-    rows: [],
-    panels: [],
-    ...(has_title && {
-      title: {
-        band: `title`,
-        rect: { x: 0, y: 0, width, height: title_height },
-      },
-    }),
-    ...(has_legend && { legend: side_band(`legend`, bands_x, legend_width) }),
-    ...(has_color_bar && {
-      color_bar: side_band(
-        `color_bar`,
-        bands_x + (has_legend ? legend_width + shared_band_gap : 0),
-        color_bar_width,
-      ),
-    }),
-  }
   if (layout.panels.length && layout.rows < 1)
     throw new RangeError(`rows must be positive when panels are present`)
   if (layout.panels.length && layout.columns < 1)
@@ -480,16 +441,29 @@ export function compute_facet_geometry(
   }
   const cols = tracks(true, available_width, panel_grid.x, column_gap)
   const rows = tracks(false, available_height, panel_grid.y, row_gap)
-  resolved.columns = cols.sizes
-  resolved.rows = rows.sizes
-  resolved.panels = layout.panels.map(({ key, column, row, column_span, row_span }) => ({
-    key,
-    rect: {
-      x: cols.offsets[column],
-      y: rows.offsets[row],
-      width: cols.span(column, column_span),
-      height: rows.span(row, row_span),
-    },
-  }))
-  return resolved
+  const side_band = (band: FacetSharedBand, x: number, band_width: number) => ({
+    band,
+    rect: { x, y: panel_grid.y, width: band_width, height: panel_grid.height },
+  })
+  const bands_x = panel_grid.width + shared_band_gap
+  const color_bar_x = bands_x + (has_legend ? legend_width + shared_band_gap : 0)
+  return {
+    panel_grid,
+    columns: cols.sizes,
+    rows: rows.sizes,
+    panels: layout.panels.map(({ key, column, row, column_span, row_span }) => ({
+      key,
+      rect: {
+        x: cols.offsets[column],
+        y: rows.offsets[row],
+        width: cols.span(column, column_span),
+        height: rows.span(row, row_span),
+      },
+    })),
+    ...(has_title && {
+      title: { band: `title`, rect: { x: 0, y: 0, width, height: title_height } },
+    }),
+    ...(has_legend && { legend: side_band(`legend`, bands_x, legend_width) }),
+    ...(has_color_bar && { color_bar: side_band(`color_bar`, color_bar_x, color_bar_width) }),
+  }
 }

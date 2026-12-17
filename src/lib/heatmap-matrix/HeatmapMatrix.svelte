@@ -278,16 +278,10 @@
       y: sorted.y.filter((idx) => row_has_data[idx]),
     }
   })
-  const vis_x = $derived(
-    search_query_norm
-      ? populated.x.filter((idx) => matches_search(x_items[idx]))
-      : populated.x,
-  )
-  const vis_y = $derived(
-    search_query_norm
-      ? populated.y.filter((idx) => matches_search(y_items[idx]))
-      : populated.y,
-  )
+  const matching = (indices: number[], items: readonly AxisItem[]) =>
+    search_query_norm ? indices.filter((idx) => matches_search(items[idx])) : indices
+  const vis_x = $derived(matching(populated.x, x_items))
+  const vis_y = $derived(matching(populated.y, y_items))
 
   // === Color domain ===
   let use_log = $derived(
@@ -528,6 +522,10 @@
     scroll_left = matrix_el.scrollLeft
     scroll_top = matrix_el.scrollTop
   }
+  const cell_position = ({ dataset }: HTMLElement): CellPos => ({
+    x_idx: Number(dataset.x),
+    y_idx: Number(dataset.y),
+  })
   function measure_viewport(): void {
     if (!matrix_el) return
     sync_scroll()
@@ -535,8 +533,7 @@
     viewport_height = matrix_el.clientHeight
     const first_cell = matrix_el.querySelector<HTMLElement>(`.cell[data-x][data-y]`)
     if (!first_cell) return
-    const x_idx = Number(first_cell.dataset.x)
-    const y_idx = Number(first_cell.dataset.y)
+    const { x_idx, y_idx } = cell_position(first_cell)
     grid_offset_left = first_cell.offsetLeft - (track(`x`, x_idx) ?? 0) * stride_px
     grid_offset_top = first_cell.offsetTop - (track(`y`, y_idx) ?? 0) * stride_px
   }
@@ -559,10 +556,8 @@
   })
 
   // === Selection, brush, tooltip ===
-  const cell_pos_key = (x_idx: number, y_idx: number): string => `${x_idx}:${y_idx}`
-  let selected_key_set = $derived(
-    new Set(selected_cells.map((pos) => cell_pos_key(pos.x_idx, pos.y_idx))),
-  )
+  const cell_pos_key = ({ x_idx, y_idx }: CellPos) => `${x_idx}:${y_idx}`
+  const selected_key_set = $derived(new Set(selected_cells.map(cell_pos_key)))
   let last_selected_cell: CellPos | null = null
   let brush_start: CellPos | null = null
   let brush_end: CellPos | null = null
@@ -590,18 +585,16 @@
   }
 
   function update_selected_cells(event: MouseEvent, clicked: CellPos): void {
-    const clicked_key = cell_pos_key(clicked.x_idx, clicked.y_idx)
-    if (selection_mode === `range` && event.shiftKey && last_selected_cell) {
-      selected_cells = cells_between(last_selected_cell, clicked)?.cells ?? [clicked]
+    const anchor = selection_mode === `range` && event.shiftKey && last_selected_cell
+    if (anchor) {
+      selected_cells = cells_between(anchor, clicked)?.cells ?? [clicked]
     } else if (selection_mode === `multi` && (event.metaKey || event.ctrlKey)) {
-      selected_cells = selected_key_set.has(clicked_key)
-        ? selected_cells.filter((pos) => cell_pos_key(pos.x_idx, pos.y_idx) !== clicked_key)
+      const key = cell_pos_key(clicked)
+      selected_cells = selected_key_set.has(key)
+        ? selected_cells.filter((pos) => cell_pos_key(pos) !== key)
         : [...selected_cells, clicked]
-      last_selected_cell = clicked
-    } else {
-      selected_cells = [clicked]
-      last_selected_cell = clicked
-    }
+    } else selected_cells = [clicked]
+    if (!anchor) last_selected_cell = clicked
     on_select?.(selected_cells)
   }
 
@@ -610,10 +603,18 @@
   // position, not its context, so new values or colors reach a tooltip already open.
   let tooltip_hover = $state<{ pos: CellPos; cell: Rect } | null>(null)
   let active_cell_raf = 0
-  let last_hover = { x_idx: -1, y_idx: -1 }
+  let last_hover: CellPos | null = null
   const cancel_raf = () => {
     if (active_cell_raf !== 0) globalThis.cancelAnimationFrame(active_cell_raf)
     active_cell_raf = 0
+  }
+
+  const queue_active_cell = (pos: CellPos | null) => {
+    last_hover = pos
+    cancel_raf()
+    active_cell_raf = globalThis.requestAnimationFrame(() => {
+      active_cell = pos && { ...pos }
+    })
   }
 
   // Pointer handlers first resolve the cell under the event and do nothing when disabled
@@ -625,7 +626,7 @@
           ? event.target.closest(`[data-x][data-y]`)
           : null
       if (!(cell_el instanceof HTMLElement)) return
-      const [x_idx, y_idx] = [Number(cell_el.dataset.x), Number(cell_el.dataset.y)]
+      const { x_idx, y_idx } = cell_position(cell_el)
       if (Number.isInteger(x_idx) && Number.isInteger(y_idx)) {
         handler(build_cell_context(x_idx, y_idx), event, cell_el)
       }
@@ -641,12 +642,8 @@
   const handle_mouseover = on_cell((context, event, cell_el) => {
     const { x_idx, y_idx } = context
     // Ignore redundant enters on the same cell (nested children)
-    if (last_hover.x_idx === x_idx && last_hover.y_idx === y_idx) return
-    last_hover = { x_idx, y_idx }
-    cancel_raf()
-    active_cell_raf = globalThis.requestAnimationFrame(() => {
-      active_cell = { x_idx, y_idx }
-    })
+    if (last_hover?.x_idx === x_idx && last_hover.y_idx === y_idx) return
+    queue_active_cell({ x_idx, y_idx })
     // a release outside the window never reaches the window mouseup: drop the brush unreported
     if (brush_start && event.buttons === 0) [brush_start, brush_end] = [null, null]
     if (enable_brush && brush_start) brush_end = { x_idx, y_idx }
@@ -657,14 +654,8 @@
     if (disabled) return
     const related = event.relatedTarget
     if (related instanceof Element && related.closest(`[data-x][data-y]`)) return
-    last_hover = { x_idx: -1, y_idx: -1 }
-    const keep_tooltip =
-      tooltip_mode === `pinned` || (tooltip_mode === `both` && pinned_cell !== null)
-    if (!keep_tooltip) hide_tooltip()
-    cancel_raf()
-    active_cell_raf = globalThis.requestAnimationFrame(() => {
-      active_cell = null
-    })
+    queue_active_cell(null)
+    if (tooltip_mode === `hover` || (tooltip_mode === `both` && !pinned_cell)) hide_tooltip()
   }
 
   // With both handlers set, a click waits out the dblclick window so dblclicks don't fire it
@@ -678,7 +669,7 @@
   }
   function schedule_single_click(context: CellContext): void {
     clear_pending_click()
-    pending_click_key = cell_pos_key(context.x_idx, context.y_idx)
+    pending_click_key = cell_pos_key(context)
     click_timeout = setTimeout(() => {
       on_click?.(context)
       clear_pending_click()
@@ -702,8 +693,7 @@
     const pending = pending_click_key
     clear_pending_click()
     // without on_click nothing is pending, so orphaned dblclicks still fire
-    if (!on_click || pending === cell_pos_key(context.x_idx, context.y_idx))
-      on_double_click(context)
+    if (!on_click || pending === cell_pos_key(context)) on_double_click(context)
     else schedule_single_click(context)
   })
 
@@ -811,8 +801,7 @@
     }
     const step = ARROW_STEPS[event.key]
     if (!step) return
-    const x_idx = Number(active_el.dataset.x)
-    const y_idx = Number(active_el.dataset.y)
+    const { x_idx, y_idx } = cell_position(active_el)
     event.preventDefault()
     // visible items are in rendered order under both compact and gaps tracks
     let x_pos = track_pos.x.get(x_idx)
@@ -890,7 +879,7 @@
     last_selected_cell = null
     brush_start = null
     brush_end = null
-    last_hover = { x_idx: -1, y_idx: -1 }
+    last_hover = null
     hide_tooltip()
   })
 
@@ -1042,7 +1031,7 @@
               {@const raw = get_value(x_idx, y_idx)}
               {@const cell_missing = cell_is_missing(raw)}
               {@const bg_color = background_at(x_idx, y_idx, raw, cell_missing)}
-              {@const selected = selected_key_set.has(cell_pos_key(x_idx, y_idx))}
+              {@const selected = selected_key_set.has(cell_pos_key({ x_idx, y_idx }))}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex (tabindex only with role gridcell) -->
               <div
                 class={[`cell`, { interactive: has_interaction_handlers }]}

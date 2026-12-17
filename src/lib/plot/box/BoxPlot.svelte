@@ -230,7 +230,7 @@
   const uid = $props.id()
 
   // Legend choices are separate from immutable series data.
-  const legend_vis = create_legend_visibility(
+  const { resolve: resolve_visibility, ...legend_handlers } = create_legend_visibility(
     () => series,
     () => hidden_series,
     (next) => {
@@ -238,7 +238,7 @@
       on_hidden_series_change?.(next)
     },
   )
-  let series: BoxPlotSeries<Metadata>[] = $derived(legend_vis.resolve(series_in))
+  let series: BoxPlotSeries<Metadata>[] = $derived(resolve_visibility(series_in))
 
   let box_state = $derived({ ...DEFAULTS.box.box, ...box })
   let whisker_state = $derived({ ...DEFAULTS.box.whisker, ...whisker })
@@ -251,9 +251,18 @@
 
   const vertical = $derived(orientation === `vertical`)
   const plot_axes = $derived({ x: x_axis, x2: x2_axis, y: y_axis, y2: y2_axis })
-  // Value axis a series draws against; the other pair carries the categories
-  const val_axis_key = (srs: BoxPlotSeries<Metadata>): `x` | `x2` | `y` | `y2` =>
-    vertical ? (is_secondary(srs) ? `y2` : `y`) : is_secondary(srs) ? `x2` : `x`
+  const cat_axis = $derived(vertical ? `x` : `y`)
+  const primary_axis = $derived(vertical ? `y` : `x`)
+  const secondary_axis = $derived(vertical ? `y2` : `x2`)
+  const is_secondary = (srs: BoxPlotSeries<Metadata>) =>
+    vertical ? srs.y_axis === `y2` : srs.x_axis === `x2`
+  const val_axis_key = (srs: BoxPlotSeries<Metadata>) =>
+    is_secondary(srs) ? secondary_axis : primary_axis
+  const box_axes = (srs: BoxPlotSeries<Metadata>) =>
+    ({
+      x_axis: vertical ? `x` : (srs.x_axis ?? `x`),
+      y_axis: vertical ? (srs.y_axis ?? `y`) : `y`,
+    }) as const
 
   // value axes whose distributions are all integers (ratings, counts) tick by whole units
   const integer_axes = $derived.by(() => {
@@ -331,21 +340,18 @@
   const draws_violin = (srs: BoxPlotSeries<Metadata>): boolean => effective_kind(srs) !== `box`
   const draws_box = (srs: BoxPlotSeries<Metadata>): boolean => effective_kind(srs) !== `violin`
 
-  // The log axes as one string key (e.g. `x y2`), so a new axis object keeping its scale type
-  // doesn't recompute every KDE or box summary
-  const log_axes = $derived(
-    (Object.keys(plot_axes) as (keyof typeof plot_axes)[])
-      .filter((key) => get_scale_type_name(plot_axes[key].scale_type) === `log`)
-      .join(` `),
+  // Track only the log flags so unrelated axis edits don't invalidate summaries or KDEs.
+  const primary_log = $derived(
+    get_scale_type_name(plot_axes[primary_axis].scale_type) === `log`,
   )
-  // Legend visibility changes no samples, so summaries depend on the authored data. On a log
-  // value axis only positive samples are drawable, so the box, violin and strip points all
-  // summarize those.
-  let box_summaries = $derived(
-    series_in.map((srs) => {
-      const log = log_axes.split(` `).includes(val_axis_key(srs))
-      return summarize_box_samples(srs.y, log)
-    }),
+  const secondary_log = $derived(
+    get_scale_type_name(plot_axes[secondary_axis].scale_type) === `log`,
+  )
+  const log_value_axis = (srs: BoxPlotSeries<Metadata>) =>
+    is_secondary(srs) ? secondary_log : primary_log
+  // Legend visibility doesn't affect samples. Log axes summarize only drawable values.
+  const box_summaries = $derived(
+    series_in.map((srs) => summarize_box_samples(srs.y, log_value_axis(srs))),
   )
   let box_stats = $derived(
     series.map((srs, idx) =>
@@ -371,7 +377,6 @@
     })
     return { slot_list: labels, slot_of: slots }
   })
-  let cat_axis: `x` | `y` = $derived(orientation === `horizontal` ? `y` : `x`)
 
   // Keeps category-axis zeros off (and settings checkboxes in sync) across orientation flips
   const category_display = create_category_display(
@@ -425,7 +430,7 @@
     for (const [series_idx, srs] of series_in.entries()) {
       if (violin_flags[series_idx] !== `1`) continue
       const clip = srs.clip ?? kde_clip
-      const log = log_axes.split(` `).includes(val_axis_key(srs))
+      const log = log_value_axis(srs)
       const samples = log ? log10_positive(srs.y) : srs.y
       const kde = gaussian_kde(samples, {
         ...VIOLIN_KDE_OPTS,
@@ -549,7 +554,7 @@
   }))
 
   // Category-axis pixel scale (x for vertical boxes, y for horizontal ones)
-  const cat_scale = $derived(vertical ? frame.scales.x : frame.scales.y)
+  const cat_scale = $derived(frame.scales[cat_axis])
 
   // Drawn box width (slot fraction); a box inside a violin defaults narrower
   const box_width_of = (srs: BoxPlotSeries<Metadata>, idx: number): number =>
@@ -564,9 +569,6 @@
         ? `negative`
         : `positive`
 
-  // Which boxes live on the secondary value axis (y2 for vertical, x2 for horizontal)
-  const is_secondary = (srs: BoxPlotSeries<Metadata>): boolean =>
-    vertical ? srs.y_axis === `y2` : srs.x_axis === `x2`
   let secondary_boxes = $derived(
     visible_boxes.filter((box_item) => is_secondary(box_item.series)),
   )
@@ -574,7 +576,7 @@
     secondary_boxes.some(({ stats }) => Number.isFinite(stats.median)),
   )
   // Secondary value axis: x2 (top) when horizontal, y2 (right) when vertical
-  let show_x2 = $derived(has_secondary && orientation === `horizontal`)
+  let show_x2 = $derived(has_secondary && !vertical)
   let show_y2 = $derived(has_secondary && vertical)
 
   // Value-axis points for auto-range; log axes drop non-positive stats (they'd pin LOG_EPS)
@@ -624,11 +626,8 @@
         { edge_padding, nice: axis.nice },
       )
     }
-    const value_primary = calc_value_range(primary_boxes, plot_axes[vertical ? `y` : `x`])
-    const value_secondary = calc_value_range(
-      secondary_boxes,
-      plot_axes[vertical ? `y2` : `x2`],
-    )
+    const value_primary = calc_value_range(primary_boxes, plot_axes[primary_axis])
+    const value_secondary = calc_value_range(secondary_boxes, plot_axes[secondary_axis])
 
     return vertical
       ? { x: cat_range, x2: [0, 1] as Vec2, y: value_primary, y2: value_secondary }
@@ -640,7 +639,7 @@
     with_obstacle_frame(frame, visible_boxes.length > 0, () => {
       const { current } = frame.ranges
       const norm = create_axis_scales(plot_axes, current, { l: 0, r: 0, t: 0, b: 0 }, 1, 1)
-      const norm_cat = vertical ? norm.x : norm.y
+      const norm_cat = norm[cat_axis]
       return visible_boxes.flatMap(({ series: srs, idx, slot, stats }) => {
         if (!Number.isFinite(stats.median)) return []
         const val_scale = box_val_scale(srs, norm)
@@ -674,18 +673,14 @@
     ),
   )
   const marginal_series = $derived<MarginalSeriesInput[]>(
-    visible_boxes.map((box_item) => {
-      const secondary = is_secondary(box_item.series)
-      return {
-        x: vertical ? undefined : box_item.series.y,
-        y: vertical ? box_item.series.y : undefined,
-        color: box_color(box_item.idx),
-        label: box_item.series.label,
-        visible: true,
-        x_axis: vertical ? `x` : secondary ? `x2` : `x`,
-        y_axis: vertical ? (secondary ? `y2` : `y`) : `y`,
-      }
-    }),
+    visible_boxes.map(({ series: srs, idx }) => ({
+      x: vertical ? undefined : srs.y,
+      y: vertical ? srs.y : undefined,
+      color: box_color(idx),
+      label: srs.label,
+      visible: true,
+      ...box_axes(srs),
+    })),
   )
   // Log-safe value scale for a box: stats <= 0 clamp to the range floor instead of NaN
   const box_val_scale = (srs: BoxPlotSeries<Metadata>, scales = frame.scales) =>
@@ -723,6 +718,7 @@
     key: ({ idx }: BoxKey) => idx,
     enabled: () => tooltip !== false && !on_box_click,
     info: box_info,
+    set_hovered: (next) => (hovered = next),
     on_clear: () => on_box_hover?.(null),
   })
   const tip_pointer = hover.pin.anchored(() => hover_pointer)
@@ -730,29 +726,29 @@
 
   // Anchored at the pointer when there is one, else at the whisker tip
   function get_box_data(box_item: Box, pointer: Point2D | null = null): BoxHover {
-    const val_scale = box_val_scale(box_item.series)
-    const corner_c = cat_scale(box_item.slot)
-    const v_hi = val_scale(box_item.stats.whisker_high)
-    const v_lo = val_scale(box_item.stats.whisker_low)
+    const { series: srs, slot, stats, idx } = box_item
+    const val_scale = box_val_scale(srs)
+    const corner_c = cat_scale(slot)
+    const v_hi = val_scale(stats.whisker_high)
+    const v_lo = val_scale(stats.whisker_low)
     const [center_x, center_y] = vertical
       ? [corner_c, Math.min(v_hi, v_lo)]
       : [Math.max(v_hi, v_lo), corner_c]
-    const active_y_axis = vertical ? (box_item.series.y_axis ?? `y`) : `y`
-    const active_x_axis = vertical ? `x` : (box_item.series.x_axis ?? `x`)
+    const { x_axis: active_x_axis, y_axis: active_y_axis } = box_axes(srs)
     return {
-      x: vertical ? box_item.slot : box_item.stats.median,
-      y: vertical ? box_item.stats.median : box_item.slot,
-      stats: box_item.stats,
-      color: box_color(box_item.idx),
-      label: box_item.series.label ?? null,
-      category_label: slot_list[box_item.slot],
-      metadata: box_item.series.metadata,
-      series_idx: box_item.idx,
+      x: vertical ? slot : stats.median,
+      y: vertical ? stats.median : slot,
+      stats,
+      color: box_color(idx),
+      label: srs.label ?? null,
+      category_label: slot_list[slot],
+      metadata: srs.metadata,
+      series_idx: idx,
       active_x_axis,
       active_y_axis,
-      x_axis: active_x_axis === `x2` ? x2_axis : x_axis,
+      x_axis: plot_axes[active_x_axis],
       x2_axis,
-      y_axis: active_y_axis === `y2` ? y2_axis : y_axis,
+      y_axis: plot_axes[active_y_axis],
       y2_axis,
       cx: pointer?.x ?? center_x,
       cy: pointer?.y ?? center_y,
@@ -761,7 +757,6 @@
 
   // FocusEvents anchor at the whisker tip; pointer events follow the mouse
   const handle_box_hover = (box_item: Box) => (event: MouseEvent | FocusEvent) => {
-    hovered = true
     hover_pointer = pointer_pos(event, frame.svg_element)
     hover.set({ idx: box_item.idx })
     on_box_hover?.({ ...get_box_data(box_item, hover_pointer), event })
@@ -834,12 +829,7 @@
   {show_controls}
   marginals={resolved_marginals}
   {marginal_series}
-  on_mouse_leave={() => {
-    hovered = false
-    hover.clear()
-  }}
-  on_mouse_click={hover.toggle_pin}
-  unpin={hover.pin.unpin}
+  {...hover.frame_events}
   {header_controls}
   {controls_toggle_props}
   {user_content}
@@ -870,6 +860,7 @@
     <g>
       <defs><PatternDefs patterns={series_patterns} /></defs>
       {#each visible_boxes as box_item (box_item.series.id ?? box_item.idx)}
+        {@const focus_key = roving_key(box_item.idx, 0)}
         {@const stats = box_item.stats}
         {#if Number.isFinite(stats.median)}
           {@const val_scale = box_val_scale(box_item.series)}
@@ -931,11 +922,11 @@
           <!-- svelte-ignore a11y_no_static_element_interactions a11y_click_events_have_key_events -->
           <g
             class="box-series"
-            class:selected-mark={selected_keys.has(roving_key(box_item.idx, 0))}
+            class:selected-mark={selected_keys.has(focus_key)}
             data-box-idx={box_item.idx}
             role="button"
-            tabindex={roving.tabindex(roving_key(box_item.idx, 0))}
-            data-roving-key={roving_key(box_item.idx, 0)}
+            tabindex={roving.tabindex(focus_key)}
+            data-roving-key={focus_key}
             aria-label={`${box_name ? `box ${box_item.idx + 1}: ${html_to_text(box_name)}` : default_box_label(box_item.idx)}, median ${format_value_or_num(
               stats.median,
               plot_axes[val_axis_key(box_item.series)].format,
@@ -1113,9 +1104,7 @@
       {legend}
       series_data={legend_data}
       active_series_idx={hover_info?.series_idx ?? frame.hovered_series_idx}
-      on_toggle={legend_vis.on_toggle}
-      on_group_toggle={legend_vis.on_group_toggle}
-      on_double_click={legend_vis.on_double_click}
+      {...legend_handlers}
     />
 
     {#if hover_info && (hovered || hover.pin.value) && tooltip !== false}

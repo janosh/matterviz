@@ -1,6 +1,7 @@
 // The numbers behind a chart: CSV tables and export filenames (figures go through svelte-widgets/export).
 
 import { type ExportSource, filename_slug, json_source } from 'svelte-widgets/export'
+import type { PointError } from '#lib/plot/core/error-bars.ts'
 import { series_text } from '#lib/plot/core/data-transform.ts'
 import type { ArrayColumn, NumericColumn } from '#lib/plot/core/types.ts'
 import { type CsvCell, csv_line } from 'svelte-widgets/format'
@@ -16,6 +17,23 @@ export interface CsvSeries {
   y: NumericColumn
   // Extra per-point channels, emitted as their own columns when any series has them
   extras?: Record<string, ArrayLike<number | null | undefined> | undefined>
+}
+
+// Export both error magnitudes in the plotted point order.
+export function error_columns(
+  axis: `x` | `y`,
+  count: number,
+  get_error: ((idx: number) => PointError | undefined) | null,
+) {
+  if (!get_error) return {}
+  const lower = Array<number | null>(count)
+  const upper = Array<number | null>(count)
+  for (let idx = 0; idx < count; idx++) {
+    const error = get_error(idx)
+    lower[idx] = error?.[0] ?? null
+    upper[idx] = error?.[1] ?? null
+  }
+  return { [`${axis}_error_lower`]: lower, [`${axis}_error_upper`]: upper }
 }
 
 export function series_to_csv_rows(series: readonly CsvSeries[]): {

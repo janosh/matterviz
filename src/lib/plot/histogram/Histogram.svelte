@@ -162,15 +162,16 @@
 
   // Pre-binned input becomes weighted bin centers here, so only `resolved_bins` knows about it
   const { series: sampled_series, fine_edges } = $derived(sample_prebinned(series_in))
-  const legend_vis = create_legend_visibility<SampledHistogramSeries>(
-    () => series,
-    () => hidden_series,
-    (next) => {
-      hidden_series = next
-      on_hidden_series_change?.(next)
-    },
-  )
-  let series: SampledHistogramSeries[] = $derived(legend_vis.resolve(sampled_series))
+  const { resolve: resolve_visibility, ...legend_handlers } =
+    create_legend_visibility<SampledHistogramSeries>(
+      () => series,
+      () => hidden_series,
+      (next) => {
+        hidden_series = next
+        on_hidden_series_change?.(next)
+      },
+    )
+  let series: SampledHistogramSeries[] = $derived(resolve_visibility(sampled_series))
 
   // Merge defaults without writing into the caller's bound state. No default tick format:
   // PlotAxis' format_num uses plain decimals below 1 (0.2 must not render as 200m)
@@ -450,9 +451,7 @@
       const { current } = frame.ranges
       const norm = create_axis_scales(frame.axes, current, { l: 0, r: 0, t: 0, b: 0 }, 1, 1)
       return histogram_bins.flatMap((hist) => {
-        const x_scale = norm[hist.x_axis ?? `x`]
-        const y_scale = norm[hist.y_axis ?? `y`]
-        const baseline = y_scale(bar_foot(current[hist.y_axis ?? `y`]))
+        const { x_scale, y_scale, baseline } = bin_scales(hist, norm)
         return hist.bins.flatMap(({ x0: coord_x_0, x1: coord_x_1, value }) => {
           const cross: Vec2 = [x_scale(coord_x_0), x_scale(coord_x_1)]
           return value === 0 ? [] : bar_obstacles(true, cross, [y_scale(value), baseline])
@@ -550,11 +549,11 @@
       y2_axis: final_y2_axis,
     } satisfies HistogramHandlerProps
   }
-  const bin_scales = (hist: BinnedSeries) => {
+  const bin_scales = (hist: BinnedSeries, scales = frame.scales) => {
     const axis = hist.y_axis ?? `y`
-    const y_scale = frame.scales[axis]
+    const y_scale = scales[axis]
     const baseline = y_scale(bar_foot(frame.ranges.current[axis]))
-    return { x_scale: frame.scales[hist.x_axis ?? `x`], y_scale, baseline }
+    return { x_scale: scales[hist.x_axis ?? `x`], y_scale, baseline }
   }
   // Compute one series at a time so panning doesn't invalidate a derived per bin.
   const drawn_bars = (hist: BinnedSeries) => {
@@ -596,16 +595,16 @@
     return hist && bin?.count ? bar_data(hist, key.bin_idx) : null
   }
   const hover = create_mark_hover({
-    key: ({ series_idx, bin_idx }: BinKey) => `${series_idx}:${bin_idx}`,
+    key: ({ series_idx, bin_idx }: BinKey) => roving_key(series_idx, bin_idx),
     enabled: () => tooltip !== false && !on_bar_click,
     info: bin_info,
+    set_hovered: (next) => (hovered = next),
     on_clear: () => on_bar_hover?.(null),
   })
   const hover_info = $derived(hover.info)
   // Accepts a FocusEvent too: keyboard focus is the keyboard's hover
   const handle_bar_hover =
     (hist: BinnedSeries, bin_idx: number) => (evt: MouseEvent | FocusEvent) => {
-      hovered = true
       hover.set({ series_idx: hist.series_idx, bin_idx })
       on_bar_hover?.({ ...bar_data(hist, bin_idx), event: evt })
     }
@@ -644,12 +643,7 @@
   marginals={resolved_marginals}
   {marginal_series}
   on_mouse_enter={() => (hovered = true)}
-  on_mouse_leave={() => {
-    hovered = false
-    hover.clear()
-  }}
-  on_mouse_click={hover.toggle_pin}
-  unpin={hover.pin.unpin}
+  {...hover.frame_events}
   {header_controls}
   {controls_toggle_props}
   {user_content}
@@ -674,6 +668,7 @@
         opacity={frame.series_opacity(hist.series_idx)}
       >
         {#each drawn_bars(hist) as { bin, bin_idx, path } (bin_idx)}
+          {@const focus_key = roving_key(hist.series_idx, bin_idx)}
           <path
             d={path}
             fill={hist_patterns[hist.series_idx]?.url ?? hist.color}
@@ -683,10 +678,10 @@
             stroke={resolved_bar.stroke_color}
             stroke-opacity={resolved_bar.stroke_opacity}
             stroke-width={resolved_bar.stroke_width}
-            class:selected-mark={selected_keys.has(roving_key(hist.series_idx, bin_idx))}
+            class:selected-mark={selected_keys.has(focus_key)}
             role="button"
-            tabindex={roving.tabindex(roving_key(hist.series_idx, bin_idx))}
-            data-roving-key={roving_key(hist.series_idx, bin_idx)}
+            tabindex={roving.tabindex(focus_key)}
+            data-roving-key={focus_key}
             aria-label={bar_aria_label(hist, bin, bin_idx)}
             onmousemove={handle_bar_hover(hist, bin_idx)}
             onmouseleave={hover.clear}
@@ -781,9 +776,7 @@
       {legend}
       series_data={legend_data}
       active_series_idx={hover_info?.series_idx ?? frame.hovered_series_idx}
-      on_toggle={legend_vis.on_toggle}
-      on_group_toggle={legend_vis.on_group_toggle}
-      on_double_click={legend_vis.on_double_click}
+      {...legend_handlers}
     />
   {/snippet}
 </CartesianFrame>

@@ -19,7 +19,7 @@
     resolve_facet_axis_visibility,
   } from '#lib/plot/core/facets.ts'
   import { vec2_equal } from '#lib/plot/core/interactions.ts'
-  import { is_valid_range } from '#lib/plot/core/shared-axes.ts'
+  import { is_valid_range, PADDING_SIDES } from '#lib/plot/core/shared-axes.ts'
   import { observe_size } from '#lib/plot/core/utils.ts'
   import type { Rect } from '#lib/plot/core/layout.ts'
   import type { Snippet } from 'svelte'
@@ -83,7 +83,6 @@
   const layout_reports = new SvelteMap<FacetKey, FacetPanelLayoutReport>()
   const range_overrides = new SvelteMap<FacetKey, FacetAxisRanges>()
   type PanelCallbacks = Pick<FacetPanelContext<Datum>, `report_layout` | `update_range`>
-  const panel_callbacks = new SvelteMap<FacetKey, PanelCallbacks>()
   // Per key, the last context and the panel layout it was built from: one panel's pan
   // re-resolves every panel's ranges, but only panels whose ranges moved get a new context
   // (and re-lay themselves out against it)
@@ -172,13 +171,12 @@
         Object.is(left?.[axis]?.[1], right?.[axis]?.[1]),
     )
 
-  const padding_sides = [`t`, `b`, `l`, `r`] as const
   const reports_equal = (
     left: FacetPanelLayoutReport | undefined,
     right: FacetPanelLayoutReport,
   ): boolean =>
     Boolean(left) &&
-    padding_sides.every((side) => Object.is(left?.padding?.[side], right.padding?.[side])) &&
+    PADDING_SIDES.every((side) => Object.is(left?.padding?.[side], right.padding?.[side])) &&
     ranges_equal(left?.ranges, right.ranges)
 
   // Keep the previous intrinsic values when a child echoes the grid's shared
@@ -191,7 +189,7 @@
       const report: FacetPanelLayoutReport = {}
       if (padding) {
         report.padding = { ...padding }
-        for (const side of padding_sides) {
+        for (const side of PADDING_SIDES) {
           const prior = previous?.padding?.[side]
           if (
             prior !== undefined &&
@@ -228,38 +226,32 @@
     },
   })
 
-  // Keep all per-panel state and callback identities bounded to the active panel keys.
-  const sync_panel_keys = (): void => {
-    for (const key of by_key.keys()) {
-      if (!panel_callbacks.has(key)) panel_callbacks.set(key, create_panel_callbacks(key))
+  // Dropping a key also retires its callbacks. Create them lazily with the context,
+  // so server rendering and client updates use the same path.
+  $effect.pre(() => {
+    const active = by_key
+    for (const state of [layout_reports, range_overrides, context_memo]) {
+      for (const key of state.keys()) if (!active.has(key)) state.delete(key)
     }
-    for (const state of [layout_reports, range_overrides, panel_callbacks, context_memo]) {
-      for (const key of state.keys()) if (!by_key.has(key)) state.delete(key)
-    }
-  }
-
-  // Effects do not run during SSR, so seed callbacks synchronously for the initial panel set.
-  sync_panel_keys()
-  $effect.pre(sync_panel_keys)
+  })
 
   const same_rect = (left: Rect, right: Rect): boolean =>
     ([`x`, `y`, `width`, `height`] as const).every((side) => left[side] === right[side])
   const contexts = $derived(
     panel_layouts.map((panel): FacetPanelContext<Datum> => {
-      const callbacks = panel_callbacks.get(panel.key)
-      if (!callbacks) throw new Error(`Missing callback state for facet "${panel.key}"`)
       // Geometry and ranges both follow layout order, even after a keyed reorder.
       const { rect } = resolved_geometry.panels[panel.index]
       const ranges = resolved_ranges[panel.index]
       const memo = context_memo.get(panel.key)
       if (
         memo?.panel === panel &&
-        memo.context.update_range === callbacks.update_range &&
         same_rect(memo.context.rect, rect) &&
         ranges_equal(memo.context.ranges, ranges)
       )
         return memo.context
-      const context = { ...panel, rect, ranges, ...callbacks }
+      const { report_layout, update_range } =
+        memo?.context ?? create_panel_callbacks(panel.key)
+      const context = { ...panel, rect, ranges, report_layout, update_range }
       context_memo.set(panel.key, { panel, context })
       return context
     }),
@@ -284,6 +276,7 @@
     previous_linked_group_signature = next_signature
   })
 
+  const track_css = (sizes: number[]) => sizes.map((size) => `${size}px`).join(` `) || `none`
   const root_columns = $derived(
     [
       `minmax(0, 1fr)`,
@@ -327,11 +320,8 @@
     data-columns={layout.columns}
     style:grid-row={content_row}
     style:grid-column="1"
-    style:grid-template-columns={resolved_geometry.columns
-      .map((size) => `${size}px`)
-      .join(` `)}
-    style:grid-template-rows={resolved_geometry.rows.map((size) => `${size}px`).join(` `) ||
-      `none`}
+    style:grid-template-columns={track_css(resolved_geometry.columns)}
+    style:grid-template-rows={track_css(resolved_geometry.rows)}
     style:row-gap={`${row_gap}px`}
     style:column-gap={`${column_gap}px`}
   >
@@ -382,29 +372,26 @@
 </div>
 
 <style>
-  .facet-grid {
-    position: relative;
-    display: grid;
-    width: 100%;
-    height: 100%;
-    min-width: 0;
-    min-height: 0;
-  }
+  .facet-grid,
   .facet-grid-panels {
     display: grid;
-    min-width: 0;
-    min-height: 0;
   }
+  .facet-grid,
   .facet-grid-panel {
     position: relative;
+  }
+  .facet-grid {
+    width: 100%;
+    height: 100%;
+  }
+  .facet-grid,
+  .facet-grid-panels,
+  .facet-grid-panel,
+  [data-facet-slot] {
     min-width: 0;
     min-height: 0;
   }
-  .facet-grid-title,
-  .facet-grid-legend,
-  .facet-grid-color-bar {
-    min-width: 0;
-    min-height: 0;
+  [data-facet-slot] {
     overflow: hidden;
   }
 </style>

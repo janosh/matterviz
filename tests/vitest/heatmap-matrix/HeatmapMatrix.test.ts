@@ -724,6 +724,10 @@ describe(`milestone feature props`, () => {
       { x_idx: 0, y_idx: 0 },
       { x_idx: 1, y_idx: 0 },
     ])
+    cells[0].dispatchEvent(mouse(`click`, { metaKey: true }))
+    await tick()
+    expect(cells[0].classList.contains(`selected`)).toBe(false)
+    expect(select_handler).toHaveBeenLastCalledWith([{ x_idx: 1, y_idx: 0 }])
   })
 
   // Shift+click spans the rectangle from the last selected cell (cells listed as x:y); the
@@ -745,6 +749,9 @@ describe(`milestone feature props`, () => {
       cell_at(end_x, end_y).dispatchEvent(mouse(`click`, { shiftKey: true }))
       const cells = select_handler.mock.calls.at(-1)?.[0] ?? []
       expect(cells.map(({ x_idx, y_idx }) => `${x_idx}:${y_idx}`).join(` `)).toBe(expected)
+      // A second shift-click still extends from the original anchor.
+      cell_at(0, 0).dispatchEvent(mouse(`click`, { shiftKey: true }))
+      expect(select_handler).toHaveBeenLastCalledWith([{ x_idx: 0, y_idx: 0 }])
     },
   )
 

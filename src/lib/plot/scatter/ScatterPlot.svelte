@@ -7,7 +7,11 @@
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import type { ExportSources } from 'svelte-widgets/export'
   import { accumulate_error_extent, error_bar_path } from '#lib/plot/core/error-bars.ts'
-  import { series_to_csv_rows, table_sources } from '#lib/plot/core/utils/chart-export.ts'
+  import {
+    error_columns,
+    series_to_csv_rows,
+    table_sources,
+  } from '#lib/plot/core/utils/chart-export.ts'
   import { plot_color, resolve_computed_color } from '#lib/colors/index.ts'
   import { format_value, format_value_or_num } from '#lib/labels.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
@@ -355,7 +359,7 @@
   const uid = $props.id()
 
   // Legend choices are separate from immutable series data.
-  const legend_vis = create_legend_visibility(
+  const { resolve: resolve_visibility, ...legend_handlers } = create_legend_visibility(
     () => series,
     () => hidden_series,
     (next) => {
@@ -363,7 +367,7 @@
       on_hidden_series_change?.(next)
     },
   )
-  let series: DataSeries<Metadata>[] = $derived(legend_vis.resolve(series_in))
+  let series: DataSeries<Metadata>[] = $derived(resolve_visibility(series_in))
 
   const wrapper_text_color = resolve_computed_color(() => wrapper, `color`, {
     fallback: `#000`,
@@ -2046,7 +2050,7 @@
     InternalPoint<Metadata>,
     Pick<InternalPoint<Metadata>, `series_idx` | `point_idx`>
   >({
-    key: ({ series_idx, point_idx }) => `${series_idx}:${point_idx}`,
+    key: ({ series_idx, point_idx }) => roving_key(series_idx, point_idx),
     enabled: () => pin_free,
   })
   // A host names a point by (series_idx, point_idx): the tooltip shows the plotted point's own
@@ -2201,23 +2205,26 @@
   // === Export ===
   // Series are named as in the legend (unlabelled ones numbered by input position)
   const csv_series = () =>
-    filtered_series.map((series_data) => ({
-      label: scatter_series_label(series_data, series_data.orig_series_idx),
-      x: series_data.filtered_data.map((point) => point.x),
-      y: series_data.filtered_data.map((point) => point.y),
-      extras: {
-        color_value: series_data.filtered_data.map((point) => point.color_value ?? null),
-        size_value: series_data.filtered_data.map((point) => point.size_value ?? null),
-        ...(series_data.x_error != null && {
-          x_error_lower: series_data.filtered_data.map((pt) => pt.x_error?.[0] ?? null),
-          x_error_upper: series_data.filtered_data.map((pt) => pt.x_error?.[1] ?? null),
-        }),
-        ...(series_data.y_error != null && {
-          y_error_lower: series_data.filtered_data.map((pt) => pt.y_error?.[0] ?? null),
-          y_error_upper: series_data.filtered_data.map((pt) => pt.y_error?.[1] ?? null),
-        }),
-      },
-    }))
+    filtered_series.map((srs) => {
+      const { filtered_data: points, orig_series_idx } = srs
+      const errors = (axis: 'x' | 'y') => {
+        const key = `${axis}_error` as const
+        return srs[key] == null
+          ? {}
+          : error_columns(axis, points.length, (idx) => points[idx][key])
+      }
+      return {
+        label: scatter_series_label(srs, orig_series_idx),
+        x: points.map((point) => point.x),
+        y: points.map((point) => point.y),
+        extras: {
+          color_value: points.map((point) => point.color_value ?? null),
+          size_value: points.map((point) => point.size_value ?? null),
+          ...errors(`x`),
+          ...errors(`y`),
+        },
+      }
+    })
   const export_sources = $derived({
     ...table_sources(() => series_to_csv_rows(csv_series())),
     ...extra_export_sources,
@@ -2490,6 +2497,7 @@
         >
           {#each rendered_points as point (point.point_idx)}
             {@const [center_x, center_y] = project.point(point)}
+            {@const focus_key = roving_key(point.series_idx, point.point_idx)}
             {@const offset = point.point_offset ?? ZERO_OFFSET}
             {@const appearance = style_of(point)}
             <ScatterPoint
@@ -2498,7 +2506,7 @@
               is_dimmed={is_legend_dimmed(point.series_idx) || is_link_dimmed(point)}
               is_hovered={pin.lit(point, tooltip_point)}
               is_selected={same_logical_point(point, selected_point) ||
-                selected_keys.has(roving_key(point.series_idx, point.point_idx))}
+                selected_keys.has(focus_key)}
               leader_line_threshold={actual_label_config.leader_line_threshold}
               inherited_font_size={label_inherited_font_size}
               style={{
@@ -2519,12 +2527,8 @@
               point_tween={effective_point_tween}
               hit_padding={points_interactive ? point_hit_padding : 0}
               role={points_interactive ? `button` : undefined}
-              tabindex={points_interactive
-                ? roving.tabindex(roving_key(point.series_idx, point.point_idx))
-                : undefined}
-              {...points_interactive
-                ? { [ROVING_ATTR]: roving_key(point.series_idx, point.point_idx) }
-                : {}}
+              tabindex={points_interactive ? roving.tabindex(focus_key) : undefined}
+              {...points_interactive ? { [ROVING_ATTR]: focus_key } : {}}
               aria-label={points_interactive ? point_accessible_label(point) : undefined}
               {...point_events &&
                 Object.fromEntries(
@@ -2693,9 +2697,7 @@
       active_series_idx={active_legend_idx}
       active_fill_idx={computed_fills.find((fill) => fill.hover_key === hovered_fill_key)
         ?.idx ?? null}
-      on_toggle={legend_vis.on_toggle}
-      on_double_click={legend_vis.on_double_click}
-      on_group_toggle={legend_vis.on_group_toggle}
+      {...legend_handlers}
       on_item_hover={(item) => {
         // highlight the matching fill in the plot (same state plot fill-hover uses), but skip
         // hidden fills since they render nothing and would mark the legend item active for naught

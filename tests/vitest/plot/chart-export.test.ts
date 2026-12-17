@@ -1,6 +1,7 @@
 import {
   chart_export_filename,
   csv_source,
+  error_columns,
   table_sources,
   series_to_csv_rows,
 } from '#lib/plot/core/utils/chart-export.ts'
@@ -39,6 +40,17 @@ describe(`series_to_csv_rows`, () => {
       [`A`, 3, 0, 0.5, null],
       [`B`, 3, 4, null, null],
     ])
+  })
+
+  test.each([`x`, `y`] as const)(`keeps asymmetric %s errors aligned across gaps`, (axis) => {
+    const extras = error_columns(axis, 2, (idx) => (idx === 0 ? undefined : [0, 3]))
+    const { header, rows } = series_to_csv_rows([{ x: [1, 2], y: [3, 4], extras }])
+    expect(header.slice(3)).toEqual([`${axis}_error_lower`, `${axis}_error_upper`])
+    expect(rows.map((row) => row.slice(3))).toEqual([
+      [null, null],
+      [0, 3],
+    ])
+    expect(error_columns(axis, 2, null)).toEqual({})
   })
 
   // Ragged x/y would otherwise emit undefined cells for the overhang
