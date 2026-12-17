@@ -11,7 +11,7 @@ import {
 } from '#lib/structure/site-tensors.ts'
 import {
   quadrupolar_coupling_mhz,
-  quadrupole_moment,
+  resolve_isotopes,
   tensor_units,
 } from '#lib/structure/tensor-units.ts'
 import {
@@ -135,6 +135,8 @@ describe(`site tensors`, () => {
     [`V/A^2`, `a.u.`, 1 / 97.173624424],
     [`a.u.`, `a.u.`, 1],
     [`V/Å²`, `V/Å²`, 1],
+    [`V/m^2`, `V/Å²`, 1e-20],
+    [`V/Å²`, `V/m²`, 1e20],
   ] as const)(`converts EFG from %s to %s`, (unit, efg_unit, expected) => {
     const display = tensor_units({ key: `efg_local`, unit, efg_unit })
     expect(display.unit).toBe(efg_unit)
@@ -163,6 +165,7 @@ describe(`site tensors`, () => {
   test.each([
     [1, `a.u.`, -6.010399033],
     [-1, `V/Å²`, 0.061852165],
+    [-1e20, `V/m²`, 0.061852165],
   ] as const)(`signed 17O coupling for Vzz = %d %s`, (v_zz, unit, expected) => {
     // SI reference values rounded to the nearest 1e-9 MHz.
     expect(Math.abs(quadrupolar_coupling_mhz(v_zz, unit, -25.58) - expected)).toBeLessThan(
@@ -174,13 +177,24 @@ describe(`site tensors`, () => {
     [16, undefined],
     [0, { O: { 0: 5 } }],
     [17, { O: { 17: NaN } }],
-  ] as const)(`rejects an unknown or invalid quadrupole for %iO`, (mass, moments) =>
-    expect(() => quadrupole_moment(`O`, mass, moments)).toThrow(/quadrupole moment/),
+  ] as const)(
+    `reports an invalid quadrupole for %iO and keeps valid selections`,
+    (mass, moments) => {
+      const { selected, warning } = resolve_isotopes({
+        isotopes: { H: 2, O: mass },
+        quadrupole_moments: moments,
+      })
+      expect(warning).toBe(`Unknown or invalid quadrupole moment for ${mass}O`)
+      expect(selected).toEqual({ H: { name: `2H`, moment: 2.85783 } })
+    },
   )
 
   test(`rejects invalid overrides from untyped settings`, () => {
-    // @ts-expect-error null must not silently select the preset
-    expect(() => quadrupole_moment(`O`, 17, { O: { 17: null } })).toThrow(/quadrupole moment/)
+    expect(
+      // @ts-expect-error null must not silently select the preset
+      resolve_isotopes({ isotopes: { O: 17 }, quadrupole_moments: { O: { 17: null } } })
+        .warning,
+    ).toContain(`17O`)
     // @ts-expect-error invalid settings from JavaScript
     expect(() => tensor_units({ key: `efg`, unit: `au`, efg_unit: `ppm` })).toThrow(/EFG unit/)
   })

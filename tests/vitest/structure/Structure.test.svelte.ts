@@ -288,6 +288,18 @@ test(`loads strings, URLs and dropped files; caller-owned structures skip fetchi
   expect(fetch_spy.mock.calls.map(([url]) => url)).toEqual([`/loaded.poscar`])
 })
 
+test(`warns about invalid isotopes before hover and clears the warning on correction`, async () => {
+  const overlay = $state({ key: `efg`, unit: `au`, isotopes: { H: 3 } })
+  const site_tensor = { key: `shielding`, overlays: [overlay] }
+  await mount_settled({ structure, scene_props: { site_tensor } })
+  expect(doc_query(`.viewer-notices .tensor-warning`).textContent).toContain(
+    `Unknown or invalid quadrupole moment for 3H`,
+  )
+  overlay.isotopes.H = 2
+  await tick()
+  expect(document.querySelector(`.tensor-warning`)).toBeNull()
+})
+
 test(`a drop selects a known NMR tensor and removes layers absent from the next file`, async () => {
   const scene_props = $state<{ site_tensor?: SiteTensorSettings }>({})
   const on_file_load = vi.fn<(data: StructureHandlerData) => void>()

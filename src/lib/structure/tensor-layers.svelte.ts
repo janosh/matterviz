@@ -1,5 +1,6 @@
+import { format_num } from 'svelte-widgets/format'
 import type { AnyStructure } from './index.ts'
-import { quadrupolar_coupling_mhz, quadrupole_moment, tensor_units } from './tensor-units.ts'
+import { quadrupolar_coupling_mhz, resolve_isotopes, tensor_units } from './tensor-units.ts'
 import {
   default_tensor_convention,
   site_tensor_axes,
@@ -8,6 +9,7 @@ import {
   tensor_parameters,
   type TensorEllipsoid,
   type TensorLayer,
+  type TensorQuantity,
 } from './site-tensors.ts'
 
 // Track each property separately: a color or opacity edit can replace the settings object
@@ -27,10 +29,10 @@ export function create_tensor_layer(
     color,
     element_colors,
     axis_color: mode,
-    unit,
+    unit: input_unit,
     efg_unit,
     isotopes,
-    quadrupole_moments: moments,
+    quadrupole_moments,
     label,
   } = $derived(settings())
   const convention = $derived(order ?? default_tensor_convention(key))
@@ -42,7 +44,8 @@ export function create_tensor_layer(
       axes &&
       scale_site_tensors(axes, scale, { sites: structure.sites, scales, hidden }),
   )
-  const units = $derived(tensor_units({ key, unit, efg_unit }, structure))
+  const units = $derived(tensor_units({ key, unit: input_unit, efg_unit }, structure))
+  const nuclei = $derived(resolve_isotopes({ isotopes, quadrupole_moments }).selected)
   const axis_color = (idx: number, value: number) => tensor_axis_color(idx, value, mode)
   const render = $derived({ ellipsoids, color, element_colors })
   return {
@@ -60,37 +63,36 @@ export function create_tensor_layer(
       const element = structure?.sites[site_idx]?.species[0].element
       if (!frame || !element || hidden?.includes(element)) return
       const { values } = frame
-      const { factor, efg } = units
+      const { factor, unit, efg, efg_unit: display, source: original } = units
       const parameters = tensor_parameters(frame)
-      // Compute signed C_Q from the original EFG. In NQR order the largest
-      // signed deviation is Vzz, removing any residual trace in the file.
-      const mass = isotopes?.[element]
-      const coupling =
-        mass !== undefined && units.efg_unit
-          ? quadrupolar_coupling_mhz(
-              parameters.reduced_anisotropy,
-              units.source,
-              quadrupole_moment(element, mass, moments),
-            )
-          : undefined
-      // Convert after ordering and computing ratios. Changing display units must
-      // never break a PAS tie, resize the ellipsoid or change a dimensionless ratio.
-      if (factor !== 1) {
-        parameters.isotropic *= factor
-        parameters.anisotropy *= factor
-        parameters.reduced_anisotropy *= factor
-        parameters.span *= factor
-      }
+      const nucleus = display && nuclei[element]
       return {
         key,
         values: factor === 1 ? values : values.map((value) => value * factor),
         axis_color,
         convention,
         anisotropy_only,
-        unit: units.unit,
+        unit,
         efg,
-        isotope: mass !== undefined ? `${mass}${element}` : undefined,
-        parameters: { ...parameters, coupling },
+        isotope: nucleus?.name,
+        format(name: TensorQuantity, context: 'label' | 'tooltip' = 'tooltip') {
+          if (name === `coupling`) {
+            if (!nucleus || !display) return
+            // Use the original signed Vzz so changing display units cannot affect C_Q.
+            const coupling = quadrupolar_coupling_mhz(
+              parameters.reduced_anisotropy,
+              original,
+              nucleus.moment,
+            )
+            return `${format_num(coupling, `.4~g`)} MHz`
+          }
+          const value = parameters[name]
+          if (value === null) return `—`
+          if (name === `asymmetry` || name === `skew`) return format_num(value, `.4~g`)
+          // The tooltip header already names the unit for all tensor components.
+          if (context === `tooltip`) return format_num(value * factor, `.5~g`)
+          return format_num(value * factor, `.4~g`) + (unit ? ` ${unit}` : ``)
+        },
       }
     },
   }

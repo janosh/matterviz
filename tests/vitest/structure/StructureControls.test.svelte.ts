@@ -29,6 +29,7 @@ import {
   query,
   trigger_resize_observer,
   set_input,
+  set_select,
 } from '../setup.ts'
 import {
   cubic_matrix,
@@ -85,14 +86,7 @@ const color_config_state = (initial: AtomColorConfig) => {
 }
 // pick an option in a row's <select>, or click a row's reset button, and flush the update
 const choose = async (key: string, value: string): Promise<void> => {
-  const select = doc_query<HTMLSelectElement>(`[data-key="${key}"] select`)
-  select.value = value
-  // Svelte's select binding reads `:checked`, which happy-dom never matches on options, and
-  // falls back to the first enabled option: leave only the chosen one enabled meanwhile
-  const others = [...select.options].filter((option) => option.value !== value)
-  for (const option of others) option.disabled = true
-  select.dispatchEvent(new Event(`change`, { bubbles: true }))
-  for (const option of others) option.disabled = false
+  set_select(doc_query(`[data-key="${key}"] select`), value)
   await tick()
 }
 const reset_row = async (key: string): Promise<void> => {
@@ -686,6 +680,37 @@ describe(`StructureControls schema rows`, () => {
     expect(state.scene_props.site_tensor?.scale).toBeUndefined()
   })
 
+  test.each([undefined, `unknown`])(
+    `an EFG source override enables coupling and resets to file unit %s`,
+    async (unit) => {
+      const structure = with_site_props({ efg: IDENTITY_MATRIX3 })
+      if (unit) structure.properties = { tensor_units: { efg: unit } }
+      const state = scene_state({
+        site_tensor: { key: `efg`, isotopes: { H: 3 }, label: `coupling` },
+      })
+      const target = await mount_bound_controls(state, { structure })
+      const input = query<HTMLSelectElement>(target, `[aria-label="EFG input"]`)
+      const isotope = `[aria-label="H isotope"]`
+      const label = query<HTMLSelectElement>(target, `select:has(option[value="coupling"])`)
+      expect(target.querySelector(isotope)).toBeNull()
+      set_select(input, `V/m²`)
+      expect(state.scene_props.site_tensor?.unit).toBe(`V/m²`)
+      const hydrogen = query<HTMLSelectElement>(target, isotope)
+      expect(hydrogen.selectedOptions[0].textContent).toBe(`3H unavailable`)
+      expect(label.selectedOptions[0].disabled).toBe(true)
+      set_select(hydrogen, `2`)
+      expect(label.selectedOptions[0].disabled).toBe(false)
+      set_select(input, ``)
+      expect(target.querySelector(isotope)).toBeNull()
+      expect(label.value).toBe(`coupling`)
+      expect(label.selectedOptions[0].disabled).toBe(true)
+      expect(state.scene_props.site_tensor?.unit).toBeUndefined()
+      expect(input.selectedOptions[0].textContent).toBe(
+        unit ? `File (${unit})` : `Unspecified`,
+      )
+    },
+  )
+
   test.each([
     [`H`, 2, 2.86], // override a preset
     [`K`, 39, 58], // add an element without presets
@@ -706,9 +731,7 @@ describe(`StructureControls schema rows`, () => {
       const isotope = () =>
         query<HTMLSelectElement>(target, `[aria-label="${element} isotope"]`)
       for (const value of [``, String(mass)]) {
-        isotope().value = value
-        isotope().dispatchEvent(new Event(`change`, { bubbles: true }))
-        await tick()
+        set_select(isotope(), value)
         expect(isotope().value).toBe(value)
       }
       expect(isotope().selectedOptions[0].title).toBe(`Q = ${moment} mb`)

@@ -60,10 +60,11 @@
   import { ToolbarMenu } from '#lib/overlays/index.ts'
   import { create_viewer_panes } from '#lib/overlays/viewer-panes.svelte.ts'
   import { DEFAULTS, type ShowBonds } from '#lib/settings.ts'
+  import { resolve_isotopes } from './tensor-units.ts'
   import type { ImageAtomCompletion } from './pbc.ts'
   import {
     type TensorLayer,
-    tensor_scale_history,
+    tensor_settings_history,
     site_tensor_keys,
     tensor_elements,
     tensor_title,
@@ -478,7 +479,7 @@
       if (opened.type === `structure`) {
         const keys = site_tensor_keys(loaded_structure)
         const current = scene_props.site_tensor
-        if (current || keys.length) tensor_scale_history(scene_props).clear()
+        if (current || keys.length) tensor_settings_history(scene_props).clear()
         if (current && keys.includes(current.key)) {
           // An input unit override describes one file. Keep the chosen display unit.
           const for_file = (layer: TensorLayer) =>
@@ -987,6 +988,16 @@
   // sits several layers down (viewport, scene), so it picks the handler up from context
   let isosurface_error = $state<string>()
   set_isosurface_error_handler((message) => (isosurface_error = message))
+
+  let tensor_warning = $derived.by(() => {
+    const { site_tensor } = scene_props
+    if (!site_tensor) return
+    const warnings = [site_tensor, ...(site_tensor.overlays ?? [])].flatMap((layer) => {
+      const { warning } = resolve_isotopes(layer)
+      return warning ? [`${layer.key}: ${warning}`] : []
+    })
+    return warnings.join(`; `) || undefined
+  })
 
   // === symmetry ===
   let symmetry_error = $state<string>()
@@ -1663,6 +1674,14 @@
             type="warning"
             dismissible
             class="symmetry-error"
+          />
+        {/if}
+        {#if scene_shown && tensor_warning}
+          <StatusMessage
+            bind:message={tensor_warning}
+            type="warning"
+            dismissible
+            class="tensor-warning"
           />
         {/if}
         {#if scene_shown && isosurface_error}

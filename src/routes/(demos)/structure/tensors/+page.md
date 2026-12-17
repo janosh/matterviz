@@ -13,7 +13,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     Structure,
     TensorColors,
     TensorOptions,
-    tensor_scale_history,
+    tensor_settings_history,
     tensor_units,
     select_tensor,
     site_tensor_axes,
@@ -199,7 +199,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     show_polyhedra: `never`,
     initial_zoom: 40,
   })
-  const scale_history = tensor_scale_history(scene_props)
+  const settings_history = tensor_settings_history(scene_props)
   const tensor = $derived(scene_props.site_tensor)
   const key = $derived(tensor?.key)
   const anisotropy_only = $derived(tensor?.anisotropy_only)
@@ -233,7 +233,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     const property = active && available.includes(active) ? active : preset
     manual_scales.clear()
     if (preset && example?.scales)
-      scale_history.set(preset, { element_scales: example.scales })
+      settings_history.set(preset, { element_scales: example.scales })
     // Keep VASP forces available in the controls without obscuring the tensors.
     scene_props.vector_configs =
       example?.type === `outcar` ? { force: { visible: false } } : {}
@@ -243,7 +243,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     scene_props.site_tensor = property
       ? {
           key: property,
-          ...scale_history.get(property),
+          ...settings_history.get(property),
           element_colors: { C: `#8656cf`, H: `#4571cb`, Si: `#dd7319` },
         }
       : undefined
@@ -252,7 +252,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     if (name === selected && structure) return
     const example = examples[name]
     if (example) {
-      scale_history.clear()
+      settings_history.clear()
       manual_scales.clear()
     }
     if (!illustrative && example) {
@@ -303,7 +303,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
               tensor,
               value,
               illustrative,
-              scale_history,
+              settings_history,
             ))}
         >
           <option value="">Off</option>
@@ -350,7 +350,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
         {structure}
         {tensor}
         {keys}
-        {scale_history}
+        {settings_history}
         onchange={(value) => (scene_props.site_tensor = value)}
       />
       <div class="shell-colors">
@@ -538,7 +538,7 @@ Hover for the full readout or set `label` to `isotropic`, `anisotropy`, `reduced
 
 The EFG tooltip shows the principal values, the signed largest deviation $V_{zz}$ and the dimensionless asymmetry $\eta_Q = (V_{xx} - V_{yy}) / V_{zz}$ in NQR order. Changing the axis order rearranges the colored values without changing these quantities.
 
-- **Units** — Choose **EFG display** to convert between atomic units and V/Å². One [atomic unit](https://physics.nist.gov/cgi-bin/cuu/Value?auefg=) is approximately 97.173624424 V/Å². Conversion affects the tooltip and site labels. The original matrix and manual scale stay in the input unit. For a file without units, specify the source explicitly, e.g. `{ key: 'efg', unit: 'au', efg_unit: 'V/Å²' }`.
+- **Units** — Use **EFG input** to supply a missing unit or override the file. **EFG display** converts readouts between atomic units, V/Å² and V/m² without rescaling the geometry. For example, `{ key: 'efg', unit: 'V/m^2', efg_unit: 'V/Å²' }` displays 1e20 V/m² as 1 V/Å². One [atomic unit](https://physics.nist.gov/cgi-bin/cuu/Value?auefg=) is approximately 97.173624424 V/Å².
 - **Quadrupolar coupling** — Select an isotope next to **C<sub>Q</sub>** to show the signed coupling $C_Q = eQV_{zz}/h$ in MHz. Try oxygen in ethanol or aluminium in the calcium aluminosilicate OUTCAR. The choices use [Pyykkö’s nuclear quadrupole moments](https://doi.org/10.1080/00268976.2018.1426131) in millibarns. Select mass numbers with `isotopes: { O: 17, Al: 27 }`. To add or override a moment independently of the selection, set `quadrupole_moments: { O: { 17: -25.58 } }`. Use `label: 'coupling'` for labels on the selected elements. No isotope is assumed.
 
 ### File conventions

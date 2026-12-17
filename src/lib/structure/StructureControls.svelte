@@ -13,7 +13,7 @@
   import { tensor_units } from './tensor-units.ts'
   import {
     site_tensor_keys,
-    tensor_scale_history,
+    tensor_settings_history,
     select_tensor,
     tensor_title,
     TENSOR_SHELL_OPACITY,
@@ -726,7 +726,7 @@
     }
     const { tracker } = baseline
     const reset_keys = (requested_keys: readonly string[]) => {
-      if (requested_keys.includes(`site_tensor`)) scale_history.clear()
+      if (requested_keys.includes(`site_tensor`)) settings_history.clear()
       const reference = tracker.snapshot(requested_keys)
       for (const key of requested_keys) {
         const accessor = baseline.accessors[key]
@@ -1056,7 +1056,7 @@
   let periodic = $derived(has_usable_lattice(structure) && is_periodic(structure))
   const tensor_keys = $derived(site_tensor_keys(structure))
   const tensor = $derived(scene_props.site_tensor)
-  const scale_history = $derived(tensor_scale_history(scene_props))
+  const settings_history = $derived(tensor_settings_history(scene_props))
   const has_adps = $derived(!tensor && Boolean(structure?.sites?.some(site_adp)))
   function update_tensor(patch: Partial<SiteTensorSettings>) {
     if (tensor) update_scene({ site_tensor: { ...tensor, ...patch } })
@@ -1500,7 +1500,7 @@
               value={tensor?.key ?? ``}
               onchange={({ currentTarget: { value } }) =>
                 update_scene({
-                  site_tensor: select_tensor(tensor, value, false, scale_history),
+                  site_tensor: select_tensor(tensor, value, false, settings_history),
                 })}
             >
               <option value="">Off</option>
@@ -1548,7 +1548,7 @@
               keys={tensor_keys}
               {structure}
               {tensor}
-              {scale_history}
+              {settings_history}
               onchange={(site_tensor) => update_scene({ site_tensor })}
             />
             <label {...setting_row(`tensor_axes`)}>

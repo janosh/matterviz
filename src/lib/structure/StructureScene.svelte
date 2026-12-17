@@ -2,7 +2,6 @@
   import { numeric_sites, get_site, site_count } from './site.ts'
   import { create_tensor_layer, outer_ellipsoids } from './tensor-layers.svelte.ts'
   import { site_tensor_keys, type SiteTensorSettings } from './site-tensors.ts'
-  import { format_num } from 'svelte-widgets/format'
   import type { ColorScale } from '#lib/plot/core/types.ts'
   import { resolve_color_token } from 'svelte-widgets/theme-core'
   import { HIGHLIGHT } from '#lib/colors/index.ts'
@@ -1679,18 +1678,8 @@
         const { label } = layer
         const data = layer.readout(site_idx)
         if (!data || !label) continue
-        const value = data.parameters[label]
-        if (value === undefined) continue
-        const unit =
-          label === `coupling`
-            ? `MHz`
-            : label === `skew` || label === `asymmetry`
-              ? ``
-              : data.unit
-        const prefix = labeled.length > 1 ? `${data.key} ` : ``
-        lines.push(
-          `${prefix}${value === null ? `—` : format_num(value, `.4~g`)}${unit && value !== null ? ` ${unit}` : ``}`,
-        )
+        const text = data.format(label, `label`)
+        if (text) lines.push(labeled.length > 1 ? `${data.key} ${text}` : text)
       }
       if (lines.length) labels.set(site_idx, lines)
     }

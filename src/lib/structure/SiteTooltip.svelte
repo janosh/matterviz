@@ -65,7 +65,7 @@
   </div>
   <div class="coordinates">abc: {format_vec3(site.abc, `.3~f`)}</div>
   <div class="coordinates">xyz: {format_vec3(site.xyz, `.3~f`)} <small>Å</small></div>
-  {#each tensors as { key, values, parameters, unit, convention, anisotropy_only, axis_color, efg, isotope } (key)}
+  {#each tensors as { key, values, format, unit, convention, anisotropy_only, axis_color, efg, isotope } (key)}
     <div class="coordinates">
       <strong>{key}{unit ? ` (${unit})` : ``}</strong>
       <small> · {TENSOR_CONVENTIONS[convention]}</small>
@@ -78,27 +78,20 @@
         >
       {/each}
     </div>
-    {@const asymmetry =
-      parameters.asymmetry === null ? `—` : format_num(parameters.asymmetry, `.4~g`)}
     {#if efg}
       <div class="coordinates">
-        V<sub>zz</sub>: {format_num(parameters.reduced_anisotropy, `.5~g`)} · η<sub>Q</sub>: {asymmetry}
-        {#if parameters.coupling !== undefined}
-          · C<sub>Q</sub> ({isotope}): {format_num(parameters.coupling, `.4~g`)} MHz
+        V<sub>zz</sub>: {format(`reduced_anisotropy`)} · η<sub>Q</sub>: {format(`asymmetry`)}
+        {#if isotope}
+          · C<sub>Q</sub> ({isotope}): {format(`coupling`)}
         {/if}
       </div>
     {:else}
       <div class="coordinates">
-        Isotropic: {format_num(parameters.isotropic, `.5~g`)} · Anisotropy: {format_num(
-          parameters.anisotropy,
-          `.5~g`,
-        )}
-        · Reduced: {format_num(parameters.reduced_anisotropy, `.5~g`)}
+        Isotropic: {format(`isotropic`)} · Anisotropy: {format(`anisotropy`)}
+        · Reduced: {format(`reduced_anisotropy`)}
       </div>
       <div class="coordinates">
-        Asymmetry: {asymmetry}
-        · Span: {format_num(parameters.span, `.5~g`)}
-        · Skew: {parameters.skew === null ? `—` : format_num(parameters.skew, `.4~g`)}
+        Asymmetry: {format(`asymmetry`)} · Span: {format(`span`)} · Skew: {format(`skew`)}
       </div>
     {/if}
   {/each}

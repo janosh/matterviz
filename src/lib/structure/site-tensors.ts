@@ -99,19 +99,19 @@ function property_settings(layer: Partial<TensorLayer>) {
   return { scale, element_scales, unit, efg_unit, isotopes, quadrupole_moments }
 }
 
-export type TensorScaleHistory = Map<string, Partial<ReturnType<typeof property_settings>>>
-const saved_scales = new WeakMap<StructureSettings, TensorScaleHistory>()
+export type TensorSettingsHistory = Map<string, Partial<ReturnType<typeof property_settings>>>
+const saved_settings = new WeakMap<StructureSettings, TensorSettingsHistory>()
 
-export function tensor_scale_history(scene: StructureSettings): TensorScaleHistory {
-  let history = saved_scales.get(scene)
+export function tensor_settings_history(scene: StructureSettings): TensorSettingsHistory {
+  let history = saved_settings.get(scene)
   if (!history) {
     history = new Map()
-    saved_scales.set(scene, history)
+    saved_settings.set(scene, history)
   }
   return history
 }
 
-export function remember_tensor_scale(history: TensorScaleHistory, layer: TensorLayer) {
+export function remember_tensor_settings(history: TensorSettingsHistory, layer: TensorLayer) {
   history.set(layer.key, property_settings(layer))
 }
 
@@ -120,15 +120,16 @@ export function select_tensor(
   current: SiteTensorSettings | undefined,
   key: string,
   preserve_scale = false,
-  history?: TensorScaleHistory,
+  history?: TensorSettingsHistory,
 ): SiteTensorSettings | undefined {
   if (key === current?.key) return current
   const selected = current?.overlays?.find((layer) => layer.key === key)
   if (current && selected) return edit_tensor_overlay(current, selected)
 
   if (current && history) {
-    remember_tensor_scale(history, current)
-    if (!key) for (const layer of current.overlays ?? []) remember_tensor_scale(history, layer)
+    remember_tensor_settings(history, current)
+    if (!key)
+      for (const layer of current.overlays ?? []) remember_tensor_settings(history, layer)
   }
   if (!key) return
   const saved = history?.get(key) ?? { scale: preserve_scale ? current?.scale : undefined }

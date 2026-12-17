@@ -1,5 +1,5 @@
 import { format_num } from 'svelte-widgets/format'
-import type { Vec3 } from '#lib/math.ts'
+import { IDENTITY_3X3, type Vec3 } from '#lib/math.ts'
 import { dihedral_angle } from '#lib/structure/measure.ts'
 import { AXIS_COLORS, default_element_colors } from '#lib/colors/index.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
@@ -2538,6 +2538,34 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   expect(meshes_of(scene, InstancedMesh)[0].count).toBe(1)
 })
 
+test(`editing atoms ghosts images in each tensor layer independently`, () => {
+  const [base, image] = carbons_at(0, 2)
+  image.provenance = { image_of: 0 }
+  for (const site of [base, image])
+    site.properties = { efg: IDENTITY_3X3, shielding: IDENTITY_3X3 }
+  const state = $state<SceneProps>({
+    measure_mode: `edit-atoms`,
+    atom_opacity: 0.8,
+    site_tensor: { key: `efg`, overlays: [{ key: `shielding`, opacity: 0 }] },
+  })
+  const { scene } = mount_structure(
+    { structure: { sites: [base, image] }, show_bonds: `never` },
+    state,
+  )
+  const shells = () => meshes_of(scene, InstancedMesh).map((mesh) => mesh.material)
+  expect(shells()).toMatchObject([
+    { opacity: 0.8, visible: true },
+    { opacity: 0.4, visible: true },
+    { opacity: 0.8, visible: false },
+    { opacity: 0.4, visible: false },
+  ])
+  flush_set(state, { measure_mode: `distance` })
+  expect(shells()).toMatchObject([
+    { opacity: 0.8, visible: true },
+    { opacity: 0.8, visible: false },
+  ])
+})
+
 test(`EFG labels and isotope coupling follow the display unit without changing the geometry`, () => {
   // oxfmt-ignore
   const efg = [[-4, 0, 0], [0, 1, 0], [0, 0, 3]]
@@ -2558,7 +2586,18 @@ test(`EFG labels and isotope coupling follow the display unit without changing t
   expect(tooltip()).not.toContain(`MHz`)
   const layer = state.site_tensor
   if (!layer) throw new Error(`missing EFG`)
-  layer.isotopes = { O: 17 }
+  layer.isotopes = { O: 16 }
+  layer.label = `coupling`
+  flushSync()
+  expect(label()).toBeUndefined()
+  expect(dom.isConnected).toBe(true)
+  expect(tooltip()).toContain(`Vzz: −4 · ηQ: 0.5`)
+  expect(tooltip()).not.toContain(`MHz`)
+  layer.isotopes.O = 17
+  layer.label = `asymmetry`
+  flushSync()
+  expect(label()).toBe(`0.5`)
+  layer.label = `reduced_anisotropy`
   layer.efg_unit = `V/Å²`
   flushSync()
   expect(label()).toBe(`−388.7 V/Å²`)
