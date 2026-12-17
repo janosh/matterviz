@@ -1,7 +1,8 @@
 // Mounts Isosurface.svelte against a recording Threlte stub: layer resolution, geometry
 // rebuild/reuse, lobe signs, render ordering and cross-volume vertex coloring.
 import { ISOSURFACE_ERROR_CONTEXT } from '#lib/isosurface/context.ts'
-import type * as geometry_module from '#lib/isosurface/geometry.ts'
+import * as coloring from '#lib/isosurface/coloring.ts'
+import * as geometry_module from '#lib/isosurface/geometry.ts'
 import Isosurface from '#lib/isosurface/Isosurface.svelte'
 import type {
   IsosurfaceLayer,
@@ -12,15 +13,14 @@ import type {
   VolumetricData,
 } from '#lib/isosurface/types.ts'
 import { DEFAULT_ISOSURFACE_SETTINGS, MAX_GRID_POINTS } from '#lib/isosurface/types.ts'
-import type * as worker_client from 'svelte-widgets/worker-client'
+import * as worker_client from 'svelte-widgets/worker-client'
 import { parse_supercell_matrix } from '#lib/structure/supercell.ts'
-import { compute_isosurface_geometries } from '#lib/isosurface/geometry.ts'
 import {
   prepare_geometry_grid,
   sample_volume_at_positions,
   type VolumeWindow,
 } from '#lib/isosurface/sampling.ts'
-import { flushSync, mount, unmount } from 'svelte'
+import { flushSync, mount, unmount, type ComponentProps } from 'svelte'
 import {
   AgXToneMapping,
   BufferAttribute,
@@ -53,30 +53,6 @@ const compute_geometries_async = vi.hoisted(() => {
   return Object.assign(vi.fn(), { release, mount: () => release })
 })
 vi.mock(`#lib/isosurface/async-geometry.svelte.ts`, () => ({ compute_geometries_async }))
-// Hosts that disable workers (anywidget) leave `Worker` defined, so the gate must be
-// can_create_worker rather than `typeof Worker`; flip `workers_disabled` to simulate one
-const worker_gate = vi.hoisted(() => ({ workers_disabled: false }))
-vi.mock(`svelte-widgets/worker-client`, async (import_original) => {
-  const original = await import_original<typeof worker_client>()
-  return {
-    ...original,
-    can_create_worker: () => !worker_gate.workers_disabled && original.can_create_worker(),
-  }
-})
-
-// Throws from the main-thread extraction (e.g. a RangeError when a typed array can't be
-// allocated) while set
-const sync_failure = vi.hoisted(() => ({ error: null as Error | null }))
-vi.mock(`#lib/isosurface/geometry.ts`, async (import_original) => {
-  const original = await import_original<typeof geometry_module>()
-  return {
-    ...original,
-    compute_isosurface_geometries: (input: geometry_module.GeometryInput) => {
-      if (sync_failure.error) throw sync_failure.error
-      return original.compute_isosurface_geometries(input)
-    },
-  }
-})
 
 const SIZE = 10
 // Gaussian blob centred in the cell (positive field) and a signed variant with a negative
@@ -95,14 +71,9 @@ const big_volume = (): VolumetricData => ({
   dims: [big_n, big_n, big_n],
 })
 
-type Props = {
+type Props = ComponentProps<typeof Isosurface> & {
   volumes: VolumeSource[]
-  geometry_provider?: IsosurfaceProvider
-  scalar_provider?: ScalarProvider
   settings: IsosurfaceSettings
-  on_error?: (message: string) => void
-  building?: boolean
-  supercell?: ReturnType<typeof parse_supercell_matrix>
 }
 let teardown: (() => void) | undefined
 
@@ -153,8 +124,7 @@ const materials = () =>
   })
 const geometry_of = (node: { props: Record<string, unknown> }) =>
   node.props.geometry as BufferGeometry
-// Large grids then route through the mocked worker client: only `typeof Worker` is consulted,
-// so the stub never runs. Each job stays pending until the test resolves it.
+// Worker jobs remain pending until the test resolves them.
 const hold_worker_jobs = () => {
   vi.stubGlobal(`Worker`, vi.fn())
   const pending: {
@@ -178,6 +148,18 @@ const hold_worker_jobs = () => {
   return pending
 }
 
+function mount_worker() {
+  const pending = hold_worker_jobs()
+  const props = mount_isosurface({ volumes: [big_volume()], building: false })
+  return { props, pending, surface: props.settings.layers[0] }
+}
+
+function first_worker_result() {
+  const [level] = compute_geometries_async.mock.calls[0][0].volumes[0].surfaces
+  const job = { ...prepare_geometry_grid(positive_volume(), null), surfaces: [level] }
+  return geometry_module.compute_isosurface_geometries({ volumes: [job] })
+}
+
 beforeEach(() => {
   vi.useFakeTimers({
     toFake: [`setTimeout`, `clearTimeout`, `requestAnimationFrame`, `cancelAnimationFrame`],
@@ -190,12 +172,18 @@ afterEach(() => {
   teardown = undefined
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   compute_geometries_async.mockReset()
   compute_geometries_async.release.mockReset()
 })
 
-function mount_provider() {
-  const volume = remote_volume(positive_volume())
+const geometries = () => meshes().map(geometry_of)
+const first_geometry = () => geometry_of(meshes()[0])
+const vertex_colors = () => first_geometry().getAttribute(`color`).array.slice()
+
+function mount_provider(overrides: Partial<IsosurfaceLayer> = {}) {
+  const local = positive_volume()
+  const volume = remote_volume(local)
   const mesh = {
     positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
     normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
@@ -205,154 +193,154 @@ function mount_provider() {
   const provider = vi.fn<IsosurfaceProvider>().mockResolvedValue(mesh)
   const on_error = vi.fn()
   const props = mount_isosurface({
-    volumes: [volume, { ...volume, id: `color` }, { ...volume, id: `other` }],
+    volumes: [
+      volume,
+      { ...volume, id: `color` },
+      { ...volume, id: `other` },
+      { ...local, id: `local` },
+    ],
+    settings: with_layers([layer(0.3, overrides)]),
     geometry_provider: provider,
     on_error,
   })
-  return { mesh, provider, props, on_error }
+  const { settings, volumes } = props
+  const [surface] = settings.layers
+  const change = (patch: Partial<IsosurfaceLayer>) => {
+    Object.assign(surface, patch)
+    return settle()
+  }
+  const pending = Promise.withResolvers<typeof mesh>()
+  return { mesh, provider, on_error, props, change, pending, settings, volumes }
 }
 
-test.each([false, true])(
-  `keep colors until the replacement arrives (rename=%s)`,
-  async (rename) => {
-    const { mesh, provider, props } = mount_provider()
-    const surface = props.settings.layers[0]
-    surface.color_volume_id = `color`
-    await settle()
-    const colors = () => geometry_of(meshes()[0]).getAttribute(`color`).array.slice()
-    const original = colors()
-    const pending = Promise.withResolvers<typeof mesh>()
-    provider.mockReturnValueOnce(pending.promise)
-    if (rename) props.volumes[1].id = `new`
-    surface.color_volume_id = rename ? `new` : `other`
-    surface.color_scale = { value_range: [0, 8] }
-    await settle()
-    expect(provider.mock.calls.at(-1)?.[0].color_volume_id).toBe(surface.color_volume_id)
-    expect(colors()).toEqual(original)
-    pending.resolve({ ...mesh, scalars: new Float32Array([8, 4, NaN]) })
-    await settle()
-    expect(colors()).not.toEqual(original)
-  },
-)
+test.each([`other`, `renamed`])(`keep colors until %s field arrives`, async (id) => {
+  const { mesh, provider, volumes, change, pending } = mount_provider({
+    color_volume_id: `color`,
+  })
+  await settle()
+  const original = vertex_colors()
+  provider.mockReturnValueOnce(pending.promise)
+  if (id === `renamed`) volumes[1].id = id
+  await change({ color_volume_id: id, color_scale: { value_range: [0, 8] } })
+  expect(provider.mock.calls.at(-1)?.[0].color_volume_id).toBe(id)
+  expect(vertex_colors()).toEqual(original)
+  pending.resolve({ ...mesh, scalars: new Float32Array([8, 4, NaN]) })
+  await settle()
+  expect(vertex_colors()).not.toEqual(original)
+})
 
 test.each([
-  [[0, 1], `2 scalars for 3 vertices`],
-  [[1, -Infinity, 2], `Infinite scalar`],
-  [[Infinity, 0, 1], `Infinite scalar`],
-] as const)(`invalid provider scalars %j preserve the last mesh`, async (values, message) => {
-  const { mesh, provider, props, on_error } = mount_provider()
+  [`2 scalars for 3 vertices`, { scalars: new Float32Array(2) }],
+  [`Infinite scalar`, { scalars: new Float32Array([1, -Infinity, 2]) }],
+  [`Infinite scalar`, { scalars: new Float32Array([Infinity, 0, 1]) }],
+  [`positions and normals`, { normals: new Float32Array(3) }],
+  [`vertex index`, { indices: new Uint32Array([0, 1, 3]) }],
+  [`triangle indices`, { indices: new Uint32Array(2) }],
+  [`Nonfinite`, { positions: new Float32Array(9).fill(NaN) }],
+  [`lobe`, { lobes: { offsets: new Uint32Array([0, 6]), spheres: new Float32Array(4) } }],
+] as const)(`bad reply preserves the mesh (%s, case %#)`, async (message, bad) => {
+  const { mesh, provider, change, on_error } = mount_provider()
   await settle()
-  const previous = geometry_of(meshes()[0])
-  provider.mockResolvedValueOnce({ ...mesh, scalars: new Float32Array(values) })
-  props.settings.layers[0].color_volume_id = `color`
-  await settle()
-  expect(on_error).toHaveBeenCalledWith(expect.stringContaining(message))
-  expect(geometry_of(meshes()[0])).toBe(previous)
+  const previous = first_geometry()
+  provider.mockResolvedValueOnce({ ...mesh, ...bad })
+  await change(`scalars` in bad ? { color_volume_id: `color` } : { isovalue: 0.5 })
+  expect(on_error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(message))
+  expect(first_geometry()).toBe(previous)
 })
 
-test(`provider keeps scalar colors local and supersedes pending quality changes`, async () => {
-  const { mesh, provider, props, on_error } = mount_provider()
+test(`provider skips style edits and supersedes pending quality changes`, async () => {
+  const { mesh, provider, settings, change, on_error, pending } = mount_provider()
   await settle()
-  expect(provider).toHaveBeenCalledWith(
-    expect.objectContaining({ quality: `fine`, color_volume_id: undefined }),
-  )
-  props.settings.layers[0].color_volume_id = `color`
-  await settle()
-  expect(geometry_of(meshes()[0]).getAttribute(`color`)).toBeDefined()
-  props.settings.layers[0].opacity = 0.4
-  props.settings.layers[0].color_scale = { value_range: [0, 3] }
-  await settle()
+  expect(provider.mock.calls[0][0]).toMatchObject({
+    quality: `fine`,
+    color_volume_id: undefined,
+  })
+  await change({ color_volume_id: `color` })
+  expect(first_geometry().getAttribute(`color`)).toBeDefined()
+  await change({ opacity: 0.4, color_scale: { value_range: [0, 3] } })
   expect(provider).toHaveBeenCalledTimes(2)
-  const previous = geometry_of(meshes()[0])
-  const pending = Promise.withResolvers<typeof mesh>()
+  const previous = first_geometry()
   provider.mockReturnValueOnce(pending.promise)
-  props.settings.quality = `coarse`
+  settings.quality = `coarse`
   await settle()
-  const [request] = provider.mock.calls[2]
-  expect(request.quality).toBe(`coarse`)
+  const [{ quality, signal }] = provider.mock.calls[2]
+  expect(quality).toBe(`coarse`)
   provider.mockRejectedValueOnce(new Error(`offline`))
-  props.settings.layers[0].isovalue = 0.45
-  await settle()
-  expect(request.signal.aborted).toBe(true)
+  await change({ isovalue: 0.45 })
+  expect(signal.aborted).toBe(true)
   pending.resolve(mesh)
   await settle()
-  expect(on_error).toHaveBeenCalledWith(expect.stringContaining(`offline`))
-  expect(geometry_of(meshes()[0])).toBe(previous)
+  expect(on_error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`offline`))
+  expect(first_geometry()).toBe(previous)
 })
 
-test(`remote requests carry the signed threshold, window and interpolation without UI state`, async () => {
-  const { props, provider } = mount_provider()
-  props.settings.interpolation = `cubic`
-  props.settings.display_range = [
+test(`signed requests carry the host window without UI state`, async () => {
+  const { settings, provider } = mount_provider({ show_negative: true, isovalue: -0.4 })
+  settings.interpolation = `cubic`
+  settings.display_range = [
     [0.2, 0.8],
     [0, 1],
     [0, 1],
   ]
-  props.settings.layers = [layer(-0.4, { show_negative: true })]
   await settle()
   expect(provider.mock.calls.map(([request]) => request.isovalue)).toEqual([-0.4, 0.4])
-  for (const [request] of provider.mock.calls) {
-    const { signal, ...payload } = request
+  for (const [{ signal, ...payload }] of provider.mock.calls) {
     expect(signal.aborted).toBe(false)
     expect(structuredClone(payload)).toMatchObject({
       volume_id: `0`,
-      window: { range: props.settings.display_range },
+      window: { range: settings.display_range },
       interpolation: `cubic`,
     })
     expect(payload).not.toHaveProperty(`layer`)
   }
 })
 
-test(`local grids stay local and changing local colors makes no remote calls`, async () => {
-  const { provider, props, mesh } = mount_provider()
-  props.volumes.push({ ...positive_volume(), id: `local` })
-  props.settings.layers.push(layer(0.5, { volume_id: `local`, opacity: 1 }))
+const mirrored = { show_negative: true, opacity: 1 }
+
+test(`a failed sign change preserves both geometries and their polarity`, async () => {
+  const { provider, settings, change, on_error } = mount_provider({
+    ...mirrored,
+    isovalue: 0.2,
+  })
   await settle()
-  expect(provider).toHaveBeenCalledTimes(1)
-  expect(meshes().some((node) => geometry_of(node).getAttribute(`position`).count > 3)).toBe(
-    true,
-  )
-  props.settings.layers[0].color_volume_id = `local`
-  await settle()
-  expect(provider).toHaveBeenCalledTimes(1)
-  const remote = meshes()
-    .map(geometry_of)
-    .find((geometry) => geometry.getAttribute(`position`).array === mesh.positions)
-  expect(remote?.getAttribute(`color`)?.count).toBe(mesh.positions.length / 3)
+  const previous = geometries()
+  const { color, negative_color } = settings.layers[0]
+  const polarity = () => materials().map((material) => material.props.color)
+  expect(polarity()).toEqual([color, negative_color])
+  provider.mockRejectedValueOnce(new Error(`offline`))
+  await change({ isovalue: -0.3 })
+  expect(on_error).toHaveBeenCalledOnce()
+  expect(meshes()).toHaveLength(2)
+  for (const [idx, geometry] of geometries().entries()) expect(geometry).toBe(previous[idx])
+  expect(polarity()).toEqual([color, negative_color])
 })
 
-test(`local surfaces paint during a stalled remote request and survive its failure`, async () => {
-  const { provider, props, mesh, on_error } = mount_provider()
-  const pending = Promise.withResolvers<typeof mesh>()
+test(`local layers survive a stalled remote request and its failure`, async () => {
+  const { provider, settings, pending, on_error } = mount_provider()
   provider.mockReturnValueOnce(pending.promise)
-  props.volumes.push({ ...positive_volume(), id: `local` })
-  props.settings.layers.push(layer(0.5, { volume_id: `local`, opacity: 1 }))
+  settings.layers.push(layer(0.5, { volume_id: `local`, opacity: 1 }))
   await settle()
   expect(meshes()).toHaveLength(1)
-  const local = geometry_of(meshes()[0])
+  const local = first_geometry()
+  expect(local.getAttribute(`position`).count).toBeGreaterThan(3)
   pending.reject(new Error(`offline`))
   await settle()
   expect(on_error).toHaveBeenCalledOnce()
   expect(meshes()).toHaveLength(1)
-  expect(geometry_of(meshes()[0])).toBe(local)
+  expect(first_geometry()).toBe(local)
   expect(provider).toHaveBeenCalledOnce()
 })
 
 test(`remote edits leave a pending worker job alone`, async () => {
   const pending = hold_worker_jobs()
-  const { provider, props, mesh } = mount_provider()
-  const stalled = Promise.withResolvers<typeof mesh>()
+  const { provider, mesh, settings, volumes, change, pending: stalled } = mount_provider()
   provider.mockReturnValue(stalled.promise)
-  props.volumes.push({ ...big_volume(), id: `local` })
-  props.settings.layers.push(layer(0.5, { volume_id: `local`, opacity: 1 }))
-  for (const isovalue of [0.3, 0.4, 0.5]) {
-    props.settings.layers[0].isovalue = isovalue
-    await settle()
-  }
+  volumes.push({ ...big_volume(), id: `big` })
+  settings.layers.push(layer(0.5, { volume_id: `big`, opacity: 1 }))
+  for (const isovalue of [0.3, 0.4, 0.5]) await change({ isovalue })
   expect(pending).toHaveLength(1)
   expect(pending[0].signal.aborted).toBe(false)
-  const { token } = compute_geometries_async.mock.calls[0][0].volumes[0].surfaces[0]
-  pending[0].resolve({ surfaces: [{ ...mesh, token, lobes: null, marching_cubes_ms: 1 }] })
+  pending[0].resolve(first_worker_result())
   await settle()
   expect(meshes()).toHaveLength(1)
   stalled.resolve(mesh)
@@ -361,45 +349,59 @@ test(`remote edits leave a pending worker job alone`, async () => {
   expect(pending).toHaveLength(1)
 })
 
-test(`one request serves identical layers with independent geometries when adding a layer`, async () => {
-  const { provider, props } = mount_provider()
-  props.settings.layers = [
-    layer(0.3, { opacity: 1 }),
-    layer(0.3, { opacity: 1, color: `red` }),
-  ]
+test(`waiting layers in reverse shell order keep their color ranges`, async () => {
+  const { provider, pending, settings, change } = mount_provider({ color_volume_id: `color` })
+  const range = vi.spyOn(coloring, `compute_scalar_range`)
+  settings.layers.push(layer(0.1, { color_volume_id: `color` }))
   await settle()
-  expect(provider).toHaveBeenCalledTimes(1)
-  const geometries = meshes().map(geometry_of)
-  expect(new Set(geometries).size).toBe(2)
-  props.settings.layers.push(layer(0.3, { opacity: 1, color: `green` }))
-  await settle()
-  expect(provider).toHaveBeenCalledOnce()
-  expect(new Set(meshes().map(geometry_of)).size).toBe(3)
-  for (const [idx, geometry] of geometries.entries())
-    expect(geometry_of(meshes()[idx])).toBe(geometry)
-  props.settings.layers.push(layer(0.5, { opacity: 1 }))
-  await settle()
-  expect(provider).toHaveBeenCalledTimes(2)
-  expect(meshes().map(geometry_of)).toEqual(expect.arrayContaining(geometries))
+  expect(range).toHaveBeenCalledTimes(2)
+  provider.mockReturnValue(pending.promise)
+  await change({ isovalue: 0.5 }) // first one pending, then both
+  settings.layers[1].isovalue = 0.2
+  await change({ isovalue: 0.6 })
+  expect(range).toHaveBeenCalledTimes(2)
 })
 
-test(`remote colors on local geometry require a provider`, async () => {
-  const remote = remote_volume(positive_volume())
-  const on_error = vi.fn()
-  mount_isosurface({
-    volumes: [positive_volume(), { ...remote, id: `remote` }],
-    settings: with_layers([layer(0.3, { color_volume_id: `remote` })]),
-    on_error,
-  })
+test(`a duplicate layer shares the request but owns its geometry`, async () => {
+  const { provider, settings, change, pending } = mount_provider({ opacity: 1 })
+  settings.layers.push(layer(0.3, { opacity: 1, color: `red` }))
+  await settle()
+  expect(provider).toHaveBeenCalledOnce()
+  const original = geometries()
+  expect(new Set(original).size).toBe(2)
+  for (const [isovalue, calls] of [
+    [0.3, 1],
+    [0.5, 2],
+  ]) {
+    settings.layers.push(layer(isovalue, { opacity: 1, color: `green` }))
+    await settle()
+    expect(provider).toHaveBeenCalledTimes(calls)
+    const current = geometries()
+    expect(new Set(current).size).toBe(settings.layers.length)
+    for (const [idx, geometry] of original.entries()) expect(current[idx]).toBe(geometry)
+  }
+  // Another layer requesting the same mesh must leave the pending layer's buffer in place.
+  const held = geometries()[3]
+  provider.mockReturnValueOnce(pending.promise)
+  settings.layers[3].isovalue = 0.6
+  await change({ isovalue: 0.5 })
+  expect(meshes().find((node) => geometry_of(node) === held)?.props.renderOrder).toBe(6)
+  expect(new Set(geometries()).size).toBe(4)
+})
+
+test(`remote colors on local geometry require a scalar provider`, async () => {
+  const { on_error, props } = mount_provider({ color_volume_id: `color` })
+  props.volumes[0] = positive_volume()
+  props.geometry_provider = undefined
   await settle()
   expect(on_error).toHaveBeenCalledWith(
-    expect.stringContaining(`Missing scalar provider for remote`),
+    expect.stringContaining(`Missing scalar provider for color`),
   )
   expect(meshes()).toHaveLength(0)
 })
 
-test(`local meshes send only transferable positions to a remote color field`, async () => {
-  const { props, provider, on_error } = mount_provider()
+test(`a remote color field gets transferable positions and resamples only on field changes`, async () => {
+  const { props, provider, change, on_error } = mount_provider({ opacity: 1 })
   const color = signed_volume()
   const sample = vi.fn<ScalarProvider>(async ({ positions }) => {
     const points = structuredClone(positions, { transfer: [positions.buffer] })
@@ -407,158 +409,105 @@ test(`local meshes send only transferable positions to a remote color field`, as
   })
   props.scalar_provider = sample
   props.volumes[0] = positive_volume()
-  const surface = props.settings.layers[0]
-  surface.opacity = 1
   await settle()
-  const positions = geometry_of(meshes()[0]).getAttribute(`position`).array
-  surface.color_volume_id = `color`
-  await settle()
+  const positions = first_geometry().getAttribute(`position`).array
+  await change({ color_volume_id: `color` })
   expect(sample).toHaveBeenCalledExactlyOnceWith({
     volume_id: `color`,
     positions: expect.any(Float32Array),
     signal: expect.any(AbortSignal),
   })
-  const geometry = geometry_of(meshes()[0])
+  const geometry = first_geometry()
   expect(geometry.getAttribute(`position`).array).toBe(positions)
   expect(positions.length).toBeGreaterThan(0)
-  const colors = geometry.getAttribute(`color`).array.slice()
-  surface.color_scale = { value_range: [-2, 2] }
-  await settle()
-  expect(geometry.getAttribute(`color`).array).not.toEqual(colors)
+  const original = vertex_colors()
+  await change({ color_scale: { value_range: [-2, 2] } })
+  expect(vertex_colors()).not.toEqual(original)
   // Closures with identical source can capture different colors.
   for (const [hex, rgb] of [
     [`#ff0000`, [1, 0, 0]],
     [`#0000ff`, [0, 0, 1]],
   ] as const) {
-    surface.color_scale = { scheme: () => hex }
-    await settle()
-    expect(geometry.getAttribute(`color`).array.slice(0, 3)).toEqual(new Float32Array(rgb))
+    await change({ color_scale: { scheme: () => hex } })
+    expect(vertex_colors().slice(0, 3)).toEqual(new Float32Array(rgb))
   }
+  expect(first_geometry()).toBe(geometry)
   expect(sample).toHaveBeenCalledOnce()
   const pending = Promise.withResolvers<Float32Array>()
   sample.mockReturnValueOnce(pending.promise)
-  surface.color_volume_id = `other`
-  await settle()
-  surface.color_volume_id = `color`
-  await settle()
+  await change({ color_volume_id: `other` })
+  await change({ color_volume_id: `color` })
   expect(sample).toHaveBeenCalledTimes(2)
   expect(sample.mock.calls[1][0].signal.aborted).toBe(true)
   pending.reject(new Error(`obsolete`))
   await settle()
   expect(on_error).not.toHaveBeenCalled()
   sample.mockResolvedValueOnce(new Float32Array(2))
-  surface.color_volume_id = `other`
-  await settle()
+  await change({ color_volume_id: `other` })
   expect(on_error).toHaveBeenCalledWith(expect.stringContaining(`2 scalars`))
-  expect(geometry_of(meshes()[0])).toBe(geometry)
+  expect(first_geometry()).toBe(geometry)
   expect(provider).not.toHaveBeenCalled()
 })
 
-test(`sampling a local field never overwrites provider-owned scalars`, async () => {
-  const { mesh, props } = mount_provider()
-  props.volumes.push({ ...positive_volume(), id: `local` })
+test(`local grids and colors stay local alongside a remote mesh`, async () => {
+  const { provider, settings, mesh, change } = mount_provider()
+  settings.layers.push(layer(0.5, { volume_id: `local`, opacity: 1 }))
+  await settle()
+  expect(provider).toHaveBeenCalledOnce()
+  expect(geometries().some((geo) => geo.getAttribute(`position`).count > 3)).toBe(true)
+  await change({ color_volume_id: `local` })
+  expect(provider).toHaveBeenCalledOnce()
+  const remote = geometries().find(
+    (geo) => geo.getAttribute(`position`).array === mesh.positions,
+  )
+  expect(remote?.getAttribute(`color`)?.count).toBe(mesh.positions.length / 3)
+})
+
+test.each([false, true])(`preserve remote samples (failure=%s)`, async (fail) => {
+  const { mesh, provider, change, on_error } = mount_provider({ color_volume_id: `color` })
   const before = mesh.scalars.slice()
-  props.settings.layers[0].color_volume_id = `color`
   await settle()
-  props.settings.layers[0].color_volume_id = `local`
-  await settle()
+  const original = vertex_colors()
+  if (fail) provider.mockRejectedValueOnce(new Error(`offline`))
+  await change({ color_volume_id: `local` })
+  expect(on_error).toHaveBeenCalledTimes(Number(fail))
   expect(mesh.scalars).toEqual(before)
-  expect(geometry_of(meshes()[0]).getAttribute(`color`).count).toBe(3)
+  expect(first_geometry().getAttribute(`color`).count).toBe(3)
+  if (fail) {
+    await change({ color_volume_id: `color` })
+    expect(vertex_colors()).toEqual(original)
+    expect(provider).toHaveBeenCalledTimes(2)
+  }
 })
 
-test.each([
-  [`normal count`, { normals: new Float32Array(3) }],
-  [`index range`, { indices: new Uint32Array([0, 1, 3]) }],
-  [`triangle count`, { indices: new Uint32Array(2) }],
-  [`nonfinite vertices`, { positions: new Float32Array(9).fill(NaN) }],
-  [
-    `lobe ranges`,
-    { lobes: { offsets: new Uint32Array([0, 6]), spheres: new Float32Array(4) } },
-  ],
-] as const)(`rejects invalid provider %s before replacing the mesh`, async (_case, bad) => {
-  const { mesh, props, provider, on_error } = mount_provider()
-  await settle()
-  const original = geometry_of(meshes()[0])
-  provider.mockResolvedValueOnce({ ...mesh, ...bad })
-  props.settings.layers[0].isovalue = 0.5
+test.each([false, true])(`mirror fails (shared=%s)`, async (shared) => {
+  const { provider, settings, mesh, on_error, pending } = mount_provider(mirrored)
+  provider.mockReturnValueOnce(pending.promise).mockRejectedValueOnce(new Error(`offline`))
+  if (shared) settings.layers.push(layer(0.3, { opacity: 1 }))
   await settle()
   expect(on_error).toHaveBeenCalledOnce()
-  expect(geometry_of(meshes()[0])).toBe(original)
-})
-
-test(`a failed color change can return to the cached remote samples`, async () => {
-  const { props, provider, on_error } = mount_provider()
-  props.volumes.push({ ...positive_volume(), id: `local` })
-  const surface = props.settings.layers[0]
-  surface.color_volume_id = `color`
+  expect(provider.mock.calls[0][0].signal.aborted).toBe(!shared)
+  pending.resolve(mesh)
   await settle()
-  const colors = () => geometry_of(meshes()[0]).getAttribute(`color`).array.slice()
-  const before = colors()
-  provider.mockRejectedValueOnce(new Error(`offline`))
-  surface.color_volume_id = `local`
-  await settle()
-  expect(on_error).toHaveBeenCalledOnce()
-  surface.color_volume_id = `color`
-  await settle()
-  expect(colors()).toEqual(before)
+  expect(meshes()).toHaveLength(Number(shared))
   expect(provider).toHaveBeenCalledTimes(2)
 })
 
-test(`retained mirrored meshes keep their polarity across a failed sign change`, async () => {
-  const { props, provider, on_error } = mount_provider()
-  props.settings.layers = [layer(0.2, { show_negative: true, opacity: 1 })]
+test.each([`other`, `renamed`])(`failed switch to %s hides old fields`, async (id) => {
+  const { settings, volumes, provider, on_error, change } = mount_provider()
+  settings.layers.push(layer(0.4))
   await settle()
-  const previous = meshes().map(geometry_of)
-  const colors = () => materials().map((material) => material.props.color)
-  const surface = props.settings.layers[0]
-  expect(colors()).toEqual([surface.color, surface.negative_color])
-  provider.mockRejectedValueOnce(new Error(`offline`))
-  surface.isovalue = -0.3
-  await settle()
+  expect(meshes().length).toBeGreaterThan(1)
+  provider.mockRejectedValueOnce(new Error(`unavailable`))
+  if (id === `renamed`) volumes[0].id = id
+  settings.layers[1].volume_id = id
+  await change({ visible: false })
   expect(on_error).toHaveBeenCalledOnce()
-  expect(meshes()).toHaveLength(2)
-  for (const [idx, node] of meshes().entries()) expect(geometry_of(node)).toBe(previous[idx])
-  expect(colors()).toEqual([surface.color, surface.negative_color])
+  expect(meshes()).toHaveLength(0)
 })
 
-test.each([false, true])(
-  `a failed mirror only cancels unshared work (shared=%s)`,
-  async (shared) => {
-    const { props, provider, mesh, on_error } = mount_provider()
-    const pending = Promise.withResolvers<typeof mesh>()
-    provider.mockReturnValueOnce(pending.promise).mockRejectedValueOnce(new Error(`offline`))
-    props.settings.layers = [layer(0.2, { show_negative: true, opacity: 1 })]
-    if (shared) props.settings.layers.push(layer(0.2, { opacity: 1 }))
-    await settle()
-    expect(on_error).toHaveBeenCalledOnce()
-    expect(provider.mock.calls[0][0].signal.aborted).toBe(!shared)
-    pending.resolve(mesh)
-    await settle()
-    expect(meshes()).toHaveLength(Number(shared))
-    expect(provider).toHaveBeenCalledTimes(2)
-  },
-)
-
-test.each([false, true])(
-  `failed replacement hides removed layers and previous fields (rename=%s)`,
-  async (rename) => {
-    const { props, provider, on_error } = mount_provider()
-    props.settings.layers.push(layer(0.4))
-    await settle()
-    expect(meshes().length).toBeGreaterThan(1)
-    provider.mockRejectedValueOnce(new Error(`unavailable`))
-    props.settings.layers[0].visible = false
-    if (rename) props.volumes[0].id = `new`
-    props.settings.layers[1].volume_id = rename ? `new` : `other`
-    await settle()
-    expect(on_error).toHaveBeenCalledOnce()
-    expect(meshes()).toHaveLength(0)
-  },
-)
-
 test(`an empty remote surface needs no color samples`, async () => {
-  const { props, provider, on_error } = mount_provider()
-  props.settings.layers[0].color_volume_id = `other`
+  const { provider, on_error } = mount_provider({ color_volume_id: `other` })
   provider.mockResolvedValueOnce(empty_mesh)
   await settle()
   expect(on_error).not.toHaveBeenCalled()
@@ -566,16 +515,10 @@ test(`an empty remote surface needs no color samples`, async () => {
 })
 
 test(`a moving layer keeps other pending signed levels and discards late results`, async () => {
-  const { provider, props, mesh, on_error } = mount_provider()
-  const pending = Promise.withResolvers<typeof mesh>()
+  const { provider, settings, mesh, change, on_error, pending } = mount_provider(mirrored)
   provider.mockReturnValue(pending.promise)
-  props.settings.layers = Array.from({ length: 6 }, (_, idx) =>
-    layer(0.1 * (idx + 1), { show_negative: true, opacity: 1 }),
-  )
-  for (let frame = 0; frame < 20; frame++) {
-    props.settings.layers[0].isovalue = 0.1 + frame * 0.001
-    await settle()
-  }
+  for (let idx = 2; idx <= 6; idx++) settings.layers.push(layer(idx / 10, mirrored))
+  for (let frame = 0; frame < 20; frame++) await change({ isovalue: 0.1 + frame * 0.001 })
   const signals = provider.mock.calls.map(([request]) => request.signal)
   // 12 initial levels and only the two moving signs for each subsequent frame
   expect(signals).toHaveLength(12 + 19 * 2)
@@ -748,7 +691,7 @@ describe(`Isosurface`, () => {
     mount_isosurface({ volumes: [volume], settings, supercell: parse_supercell_matrix(scaling) })
     await settle()
     const job = { ...prepare_geometry_grid(volume, window), surfaces: [{ token: ``, isovalue: 0.001 }] }
-    const [{ positions }] = compute_isosurface_geometries({ volumes: [job] }).surfaces
+    const [{ positions }] = geometry_module.compute_isosurface_geometries({ volumes: [job] }).surfaces
     expect(meshes().map((node) => geometry_of(node).getAttribute(`position`).array)).toEqual([positions])
     expect(threlte_stub.nodes.some((node) => node.tag === `Group`)).toBe(false)
   })
@@ -829,8 +772,7 @@ describe(`Isosurface`, () => {
   // preparing; now one job runs at a time, the latest request reruns once it lands, and only a
   // job for a volume that left the scene is aborted
   test(`worker rebuilds run one at a time and rerun with the latest isovalue`, async () => {
-    const pending = hold_worker_jobs()
-    const props = mount_isosurface({ volumes: [big_volume()] })
+    const { props, pending } = mount_worker()
     await settle()
     for (const isovalue of [0.4, 0.5]) {
       props.settings.layers[0].isovalue = isovalue
@@ -851,13 +793,10 @@ describe(`Isosurface`, () => {
   })
 
   test(`a worker reply missing a signed level fails the whole pair`, async () => {
-    const pending = hold_worker_jobs()
+    const { props, surface, pending } = mount_worker()
     const on_error = vi.fn()
-    mount_isosurface({
-      volumes: [big_volume()],
-      settings: with_layers([layer(0.3, { show_negative: true })]),
-      on_error,
-    })
+    props.on_error = on_error
+    surface.show_negative = true
     await settle()
     pending[0].resolve(first_worker_result())
     await settle()
@@ -866,20 +805,12 @@ describe(`Isosurface`, () => {
     expect(meshes()).toHaveLength(0)
   })
 
-  function first_worker_result() {
-    const [level] = compute_geometries_async.mock.calls[0][0].volumes[0].surfaces
-    const job = { ...prepare_geometry_grid(positive_volume(), null), surfaces: [level] }
-    return compute_isosurface_geometries({ volumes: [job] })
-  }
-
   test(`dropping a pending mirror keeps the positive surface and reverting releases its worker`, async () => {
-    const pending = hold_worker_jobs()
-    const props = mount_isosurface({ volumes: [big_volume()], building: false })
-    const surface = props.settings.layers[0]
+    const { props, surface, pending } = mount_worker()
     await settle()
     pending[0].resolve(first_worker_result())
     await settle()
-    const positive = geometry_of(meshes()[0])
+    const positive = first_geometry()
     surface.show_negative = true
     await settle()
     surface.show_negative = false
@@ -887,71 +818,49 @@ describe(`Isosurface`, () => {
     await settle()
     pending[1].resolve()
     await settle()
-    expect(meshes().map(geometry_of)).toContain(positive)
+    expect(geometries()).toContain(positive)
     surface.isovalue = 0.3
     await settle()
     expect(pending[2].signal.aborted).toBe(true)
     expect(props.building).toBe(false)
-    expect(geometry_of(meshes()[0])).toBe(positive)
+    expect(first_geometry()).toBe(positive)
   })
 
-  test(`a completed local worker frame paints while a newer level is pending`, async () => {
-    const pending = hold_worker_jobs()
-    const props = mount_isosurface({ volumes: [big_volume()] })
-    await settle()
-    props.settings.layers[0].isovalue = 0.4
-    await settle()
-    pending[0].resolve(first_worker_result())
-    await settle()
-    expect(pending).toHaveLength(2)
-    expect(meshes()).toHaveLength(2)
-    pending[1].resolve()
-    await settle()
-    expect(meshes()).toHaveLength(0)
-  })
-
-  // StructureScene holds a scene snapshot's render acknowledgement while this is true, so
-  // exports of large grids used to capture the atoms without their surfaces
-  test(`building stays true until a worker rebuild and its queued rerun swap in`, async () => {
-    const pending = hold_worker_jobs()
-    // a bindable writes back only to a prop the parent passes
-    const props = mount_isosurface({ volumes: [big_volume()], building: false })
-    flushSync()
-    expect(props.building).toBe(true) // requested on mount, before its frame runs it
-    await settle()
-    props.settings.layers[0].isovalue = 0.4
-    await settle()
-    pending[0].resolve()
-    await settle()
-    expect(props.building).toBe(true) // the rerun at 0.4 is in flight
-    invalidate.mockClear()
-    pending[1].resolve()
-    await settle()
-    expect(props.building).toBe(false)
-    expect(invalidate).toHaveBeenCalled() // a fresh frame for whoever waits on the flag
-  })
-
-  // A rebuild requested while a worker job runs is queued for the next frame; the job's end
-  // must not clear the flag before that rerun starts
-  test(`building stays true for a rebuild requested before a worker job ends`, async () => {
-    const pending = hold_worker_jobs()
-    const props = mount_isosurface({ volumes: [big_volume()], building: false })
-    await settle()
-    props.settings.layers[0].isovalue = 0.4
-    flushSync() // queues a frame for the rebuild, which has not run yet
-    pending[0].resolve()
-    await vi.advanceTimersByTimeAsync(0) // microtasks only, no frame
-    expect(props.building).toBe(true)
-    await settle()
-    expect(pending).toHaveLength(2)
-    expect(props.building).toBe(true)
-  })
+  // A scene snapshot waits for building to clear, including any queued rerun.
+  test.each([
+    [true, false],
+    [false, false],
+    [false, true],
+  ])(
+    `building waits for the last frame (early=%s, populated=%s)`,
+    async (early, populated) => {
+      const { props, surface, pending } = mount_worker()
+      flushSync()
+      expect(props.building).toBe(true)
+      await settle()
+      surface.isovalue = 0.4
+      if (early) flushSync()
+      else await settle()
+      pending[0].resolve(populated ? first_worker_result() : undefined)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(props.building).toBe(true)
+      await settle()
+      expect(pending).toHaveLength(2)
+      expect(props.building).toBe(true)
+      expect(meshes()).toHaveLength(populated ? 2 : 0)
+      invalidate.mockClear()
+      pending[1].resolve()
+      await settle()
+      expect(meshes()).toHaveLength(0)
+      expect(props.building).toBe(false)
+      expect(invalidate).toHaveBeenCalled()
+    },
+  )
 
   // The rerun queued behind an in-flight worker rebuild used to fire after unmount, starting
   // a worker job (and writing state) for a destroyed component
   test(`a rerun queued behind a worker rebuild is dropped on unmount`, async () => {
-    const pending = hold_worker_jobs()
-    const props = mount_isosurface({ volumes: [big_volume()] })
+    const { props, pending } = mount_worker()
     await settle()
     props.settings.layers[0].isovalue = 0.4
     await settle() // queues the rerun behind the in-flight job
@@ -967,8 +876,7 @@ describe(`Isosurface`, () => {
 
   // the rerun posts the new (halo-widened) window, and the worker never receives the source volume
   test(`a range change during a worker job re-extracts the new window`, async () => {
-    const pending = hold_worker_jobs()
-    const props = mount_isosurface({ volumes: [big_volume()] })
+    const { props, pending } = mount_worker()
     await settle()
     props.settings.halo = 0.25
     await settle()
@@ -1022,14 +930,11 @@ describe(`Isosurface`, () => {
 
   test(`large grids stay on the main thread where workers are disabled`, async () => {
     hold_worker_jobs()
-    worker_gate.workers_disabled = true
-    try {
-      mount_isosurface({ volumes: [big_volume()] })
-      await settle()
-      expect(compute_geometries_async).not.toHaveBeenCalled()
-    } finally {
-      worker_gate.workers_disabled = false
-    }
+    // Embedded hosts can disable workers even when global Worker exists.
+    vi.spyOn(worker_client, `can_create_worker`).mockReturnValue(false)
+    mount_isosurface({ volumes: [big_volume()] })
+    await settle()
+    expect(compute_geometries_async).not.toHaveBeenCalled()
   })
 
   // the gate counts the output: a 10³ unit cell tiled over 6 x 6 x 6 cells is 216k points
@@ -1176,7 +1081,11 @@ describe(`Isosurface`, () => {
     if (path === `worker`) {
       hold_worker_jobs()
       compute_geometries_async.mockRejectedValueOnce(new Error(error_text))
-    } else sync_failure.error = new RangeError(error_text)
+    } else {
+      vi.spyOn(geometry_module, `compute_isosurface_geometries`).mockImplementationOnce(() => {
+        throw new RangeError(error_text)
+      })
+    }
     const error_spy = vi.spyOn(console, `error`).mockImplementation(() => {})
     const prop_handler = vi.fn()
     const context_handler = vi.fn()
@@ -1188,11 +1097,7 @@ describe(`Isosurface`, () => {
       },
       with_context ? new Map([[ISOSURFACE_ERROR_CONTEXT, context_handler]]) : undefined,
     )
-    try {
-      await settle()
-    } finally {
-      sync_failure.error = null
-    }
+    await settle()
     expect(compute_geometries_async).toHaveBeenCalledTimes(path === `worker` ? 1 : 0)
     const [winner, loser] = with_prop
       ? [prop_handler, context_handler]

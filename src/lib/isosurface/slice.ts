@@ -226,23 +226,24 @@ const resolve_resolution = (
   max_pixels = DEFAULT_MAX_PIXELS,
 ): Vec2 => {
   const at_least_2 = (count: number): number => {
-    if (!Number.isSafeInteger(Math.round(count)) || count < 0)
+    const rounded = Math.round(count)
+    if (!Number.isSafeInteger(rounded) || count < 0)
       throw new RangeError(`Invalid slice resolution ${count}`)
-    return Math.max(2, Math.round(count))
+    return Math.max(2, rounded)
   }
   let counts: Vec2
   if (Array.isArray(resolution)) {
     counts = [at_least_2(resolution[0]), at_least_2(resolution[1])]
   } else {
     const n_longest = at_least_2(resolution)
-    const longest_span = Math.max(u_span, v_span, PLANE_TOLERANCE)
+    const longest_span = Math.max(u_span, v_span)
     const scaled = (span: number): number => at_least_2((n_longest * span) / longest_span)
     counts = [scaled(u_span), scaled(v_span)]
   }
   const pixel_budget = Number.isFinite(max_pixels)
     ? Math.max(4, Math.floor(max_pixels))
     : DEFAULT_MAX_PIXELS
-  const shrink = Math.min(1, Math.sqrt(pixel_budget / (counts[0] * counts[1])))
+  const shrink = Math.sqrt(pixel_budget / (counts[0] * counts[1]))
   if (shrink >= 1) return counts
   counts = counts.map((count) => Math.max(2, Math.floor(count * shrink))) as Vec2
   if (counts[0] * counts[1] > pixel_budget) {
@@ -300,8 +301,6 @@ function slice_layout(
 
   // Sampling bounds: the (u, v) bounding box of the cell/plane intersection
   const { min, max, width: u_span, height: v_span } = math.compute_bounding_box_2d(polygon)
-  const u_range: Vec2 = [min[0], max[0]]
-  const v_range: Vec2 = [min[1], max[1]]
   if (u_span <= PLANE_TOLERANCE || v_span <= PLANE_TOLERANCE) return null
 
   const [width, height] = resolve_resolution(
@@ -317,8 +316,8 @@ function slice_layout(
     normal,
     u_axis,
     v_axis,
-    u_range,
-    v_range,
+    u_range: [min[0], max[0]],
+    v_range: [min[1], max[1]],
     polygon,
   }
 }
@@ -397,7 +396,7 @@ export function sample_remote_slice(
   if (!layout) return null
   const BufferType = precision === `float32` ? Float32Array : Float64Array
   const data = new BufferType(layout.width * layout.height).fill(Number.NaN)
-  visit_slice_rows(layout, row_sampler(volume, layout, data))
+  fill_rows(layout, data, volume)
   return { volume_id, plane: copy_plane(plane), resolution: [...resolution], data }
 }
 
@@ -410,7 +409,7 @@ export function sample_plane_slice(
   const layout = slice_layout(volume, plane, options)
   if (!layout) return null
   const data = new Float64Array(layout.width * layout.height).fill(Number.NaN)
-  return finish_slice(layout, data, row_sampler(volume, layout, data))
+  return finish_slice(layout, data, volume)
 }
 
 type SliceRow = (start: number, end: number, u_coord: number, v_coord: number) => void
@@ -440,12 +439,18 @@ function row_sampler(
   }
 }
 
-// A convex polygon covers one run of each row. Local and host sampling and client
-// clipping all walk the same runs, so a response never needs to carry a mask.
-function visit_slice_rows(
-  { width, height, u_range, v_range, polygon }: SliceLayout,
-  visit: SliceRow,
-): void {
+// A convex polygon covers one run of each row. Hosts only sample, remote clients
+// only build the mask and range, and local views do both in a single pass.
+function fill_rows(
+  layout: SliceLayout,
+  data: ScalarGridArray,
+  volume: VolumetricData | undefined,
+  mask?: Uint8Array,
+) {
+  const { width, height, u_range, v_range, polygon } = layout
+  const sample = volume && row_sampler(volume, layout, data)
+  let min = Infinity
+  let max = -Infinity
   const u_step = (u_range[1] - u_range[0]) / (width - 1)
   const v_step = (v_range[1] - v_range[0]) / (height - 1)
   const edges = polygon_edges(polygon)
@@ -464,24 +469,11 @@ function visit_slice_rows(
     let last_col = Math.max(first_col, col_at(u_max))
     if (inside(last_col)) while (last_col < width - 1 && inside(last_col + 1)) last_col++
     else while (last_col > first_col && !inside(last_col)) last_col--
-    visit(row * width + first_col, row * width + last_col + 1, u_at(first_col), v_value)
-  }
-}
-
-function finish_slice(
-  layout: SliceLayout,
-  data: ScalarGridArray,
-  sample?: SliceRow,
-): SliceResult {
-  const mask = new Uint8Array(data.length)
-  let min = Infinity
-  let max = -Infinity
-  visit_slice_rows(layout, (start, end, u_coord, v_coord) => {
-    sample?.(start, end, u_coord, v_coord)
+    const start = row * width + first_col
+    const end = row * width + last_col + 1
+    sample?.(start, end, u_at(first_col), v_value)
+    if (!mask) continue
     mask.fill(1, start, end)
-    // Keep pixel reductions in the loop's stack frame, updating the closure once per row.
-    let row_min = Infinity
-    let row_max = -Infinity
     for (let idx = start; idx < end; idx++) {
       const value = data[idx]
       if (!Number.isFinite(value)) {
@@ -489,19 +481,20 @@ function finish_slice(
         else if (!Number.isNaN(value)) throw new RangeError(`Infinite remote slice value`)
         continue
       }
-      row_min = Math.min(row_min, value)
-      row_max = Math.max(row_max, value)
+      min = Math.min(min, value)
+      max = Math.max(max, value)
     }
-    min = Math.min(min, row_min)
-    max = Math.max(max, row_max)
-  })
-  return {
-    ...layout,
-    data,
-    mask,
-    min: min === Infinity ? 0 : min,
-    max: max === -Infinity ? 0 : max,
   }
+  return { min: min === Infinity ? 0 : min, max: max === -Infinity ? 0 : max }
+}
+
+function finish_slice(
+  layout: SliceLayout,
+  data: ScalarGridArray,
+  volume?: VolumetricData,
+): SliceResult {
+  const mask = new Uint8Array(data.length)
+  return { ...layout, data, mask, ...fill_rows(layout, data, volume, mask) }
 }
 
 // The (h k l) plane at fraction `position` of the cell's extent along h·b₁ + k·b₂ + l·b₃, so 0

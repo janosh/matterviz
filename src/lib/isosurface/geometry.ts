@@ -17,7 +17,7 @@ interface GeometryVolumeJob {
   surfaces: { token: string; isovalue: number }[]
 }
 
-type Mesh = { positions: Float32Array; indices: Uint32Array; normals: Float32Array }
+export type Mesh = { positions: Float32Array; indices: Uint32Array; normals: Float32Array }
 // A periodic unit-cell surface: vertex base fractions, each vertex's grid edge (lower end
 // i, j, k unwrapped up to n, then its axis), its field gradient in fractions and the triangles
 type UnitSurface = {

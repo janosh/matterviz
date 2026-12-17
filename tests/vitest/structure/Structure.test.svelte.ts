@@ -6,7 +6,7 @@ import type {
   IsosurfaceSettings,
   VolumetricData,
 } from '#lib/isosurface/index.ts'
-import { sample_remote_slice, type SliceProvider } from '#lib/isosurface/slice.ts'
+import * as compute from 'matterviz/isosurface/compute'
 import { auto_volume_layer, DEFAULT_ISOSURFACE_SETTINGS } from '#lib/isosurface/types.ts'
 import { type ColorSchemeName, ELEMENT_COLOR_SCHEMES } from '#lib/colors/index.ts'
 import { DEFAULTS } from '#lib/settings.ts'
@@ -1718,9 +1718,9 @@ test.each([false, true])(
   },
 )
 
-const mount_volumetric = (overrides: Partial<StructureProps> = {}): StructureProps => {
+const mount_volumetric = async (overrides: Partial<StructureProps>) => {
   const props = $state<StructureProps>({ structure, volumetric_data, ...overrides })
-  mount_structure(props)
+  await mount_settled(props)
   return props
 }
 
@@ -1929,18 +1929,25 @@ test.each<[string, Partial<StructureProps>, string | null, boolean]>([
   expect(document.querySelector(`.symmetry-error`)).toBeNull()
 })
 
+const slice_heights = () => scene_stub.props?.slice_polygon?.map((corner: Vec3) => corner[2])
+const [local] = volumetric_data
+const remote_grid = { ...local, id: `remote` }
+const remote = remote_volume(remote_grid)
+const mixed_volumes = {
+  volumetric_data: [remote, local],
+  active_volume_id: remote.id,
+}
+
 test.each([`slice`, `split`] as const)(
   `remote-only data without a slice provider cannot enter %s mode`,
   async (display_mode) => {
     mock_gpu()
-    const remote = remote_volume(volumetric_data[0])
-    const props = mount_volumetric({
+    const props = await mount_volumetric({
       show_controls: `always`,
       display_mode,
       volumetric_data: [remote],
       active_volume_id: remote.id,
     })
-    await tick()
     expect(props.display_mode).toBe(`structure`)
     await fire(doc_query(`button.structure-controls-toggle`))
     expect(document.querySelector(`select[aria-label="Slice plane mode"]`)).toBeNull()
@@ -1950,71 +1957,46 @@ test.each([`slice`, `split`] as const)(
 
 test(`split mode marks the requested remote plane and keeps local selection independent`, async () => {
   mock_gpu()
-  const local = volumetric_data[0]
-  const remote = remote_volume(local)
-  const slice_provider = vi.fn<SliceProvider>(async (request) =>
-    sample_remote_slice({ ...local, id: `remote` }, request),
+  const providers = {
+    geometry_provider: vi.fn<compute.IsosurfaceProvider>(),
+    scalar_provider: vi.fn<compute.ScalarProvider>(),
+  }
+  const slice_provider = vi.fn<compute.SliceProvider>(async (request) =>
+    compute.sample_remote_slice(remote_grid, request),
   )
-  const scalar_provider = vi.fn()
-  const props = mount_volumetric({
+  const props = await mount_volumetric({
+    ...mixed_volumes,
+    ...providers,
     show_controls: `always`,
-    scalar_provider,
-    volumetric_data: [{ ...remote, id: `remote` }, local],
     slice_provider,
-    active_volume_id: `remote`,
-    display_mode: `structure`,
     slice_settings: { resolution: 4, position: 0.25 },
   })
-  await tick()
   await select_structure_layout(`3D + 2D cross-section`)
-  await vi.waitFor(() =>
-    expect(
-      document
-        .querySelector(
-          `.viewport-stage.split canvas[aria-label="Volumetric scalar-field slice"]`,
-        )
-        ?.getAttribute(`width`),
-    ).toBe(`4`),
-  )
-  expect(scene_stub.props?.scalar_provider).toBe(scalar_provider)
-  const polygon: Vec3[] = scene_stub.props?.slice_polygon ?? []
-  expect(polygon.map((corner) => corner[2])).toEqual([0.25, 0.25, 0.25, 0.25])
+  const slice_canvas = `canvas[aria-label="Volumetric scalar-field slice"]`
+  await vi.waitFor(() => doc_query(`.viewport-stage.split ${slice_canvas}[width="4"]`))
+  expect(scene_stub.props).toMatchObject(providers)
+  expect(slice_heights()).toEqual([0.25, 0.25, 0.25, 0.25])
   await fire(doc_query(`button.structure-controls-toggle`))
   const picker = doc_query<HTMLSelectElement>(`select[aria-label="Slice volume"]`)
-  expect([...picker.options].map((option) => option.value)).toEqual([`remote`, local.id])
-  expect(picker.value).toBe(`remote`)
+  expect([...picker.options].map((option) => option.value)).toEqual([remote.id, local.id])
+  expect(picker.value).toBe(remote.id)
   props.active_volume_id = local.id
   await tick()
   expect(picker.value).toBe(local.id)
-  expect(slice_provider).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({
-      volume_id: `remote`,
-      resolution: [4, 4],
-      plane: { point: [0, 0, 0.25], normal: [0, 0, 1] },
-    }),
-  )
-})
-
-test(`mixed volumes select a sliceable field even with controls closed`, async () => {
-  const remote = remote_volume(volumetric_data[0])
-  const props = mount_volumetric({
-    volumetric_data: [{ ...remote, id: `remote` }, ...volumetric_data],
-    display_mode: `slice`,
-    active_volume_id: `remote`,
-    slice_settings: { resolution: 2 },
+  expect(slice_provider).toHaveBeenCalledExactlyOnceWith({
+    volume_id: remote.id,
+    resolution: [4, 4],
+    plane: { point: [0, 0, 0.25], normal: [0, 0, 1] },
+    signal: expect.any(AbortSignal),
   })
-  await tick()
-  expect(props.active_volume_id).toBe(`density`)
-  doc_query(`[data-testid="volume-slice"]`)
 })
 
 test(`switches a volumetric structure between shared 3D and slice views`, async () => {
-  const props = mount_volumetric({
+  const props = await mount_volumetric({
     show_controls: `always`,
     display_mode: `structure`,
     slice_settings: { plane_mode: `hkl`, resolution: 2 },
   })
-  await tick()
   expect(document.querySelector(`[data-testid="volume-slice"]`)).toBeNull()
   await select_structure_layout(`2D cross-section`)
   expect(props.display_mode).toBe(`slice`)
@@ -2057,12 +2039,11 @@ test(`switches a volumetric structure between shared 3D and slice views`, async 
 
 test(`split layout shows 3D beside the slice and marks the slice plane in 3D`, async () => {
   mock_gpu()
-  const props = mount_volumetric({
+  const props = await mount_volumetric({
     show_controls: `always`,
     display_mode: `structure`,
     slice_settings: { plane_mode: `hkl`, miller_indices: [0, 0, 1], position: 0.3 },
   })
-  await tick()
   expect(scene_stub.props?.slice_polygon).toEqual([])
   await select_structure_layout(`3D + 2D cross-section`)
   expect(props.display_mode).toBe(`split`)
@@ -2070,8 +2051,7 @@ test(`split layout shows 3D beside the slice and marks the slice plane in 3D`, a
   const slice_view = doc_query(`.viewport-stage.split [data-testid="volume-slice"]`)
   doc_query(`button[aria-label="Measure / Edit"]`)
   // (001) at 30% of the unit cell's height: the square z = 0.3
-  const square: Vec3[] = scene_stub.props?.slice_polygon ?? []
-  expect(square.map((corner) => corner[2])).toEqual(Array(4).fill(expect.closeTo(0.3, 12)))
+  expect(slice_heights()).toEqual(Array(4).fill(expect.closeTo(0.3, 12)))
   // both volume panes in the controls, plus the plane toggle that hides it from the scene
   flushSync(() => doc_query<HTMLButtonElement>(`button.structure-controls-toggle`).click())
   doc_query(`select[aria-label="Slice plane mode"]`)
@@ -2094,25 +2074,24 @@ test(`split layout shows 3D beside the slice and marks the slice plane in 3D`, a
 test.each([
   [`volume-only data with no atomic sites`, { structure: { ...structure, sites: [] } }],
   [`a missing selected volume ID with controls closed`, { active_volume_id: `9` }],
+  [`a remote selection without a provider and controls closed`, mixed_volumes],
 ])(`renders slice mode for %s`, async (_label, overrides) => {
-  const props = mount_volumetric({
+  const props = await mount_volumetric({
     display_mode: `slice`,
     slice_settings: { plane_mode: `hkl`, resolution: 2 },
     ...overrides,
   })
-  await tick()
   if (`active_volume_id` in overrides) expect(props.active_volume_id).toBe(`density`)
   expect(document.querySelector(`[data-testid="volume-slice"]`)).toBeInstanceOf(HTMLElement)
   expect(document.body.textContent).not.toContain(`No sites found in structure`)
 })
 
 test(`keeps a 3D escape when volumes clear with the view control hidden`, async () => {
-  const props = mount_volumetric({
+  const props = await mount_volumetric({
     display_mode: `slice`,
     slice_settings: { resolution: 2 },
     show_controls: { mode: `always`, hidden: [`view-mode`] },
   })
-  await tick()
   props.volumetric_data = []
   await tick()
   await select_structure_layout(`3D single view`)

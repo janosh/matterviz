@@ -7,7 +7,7 @@ import { zero_if_negligible } from '#lib/labels.ts'
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import { is_finite_matrix3x3, is_finite_vec3 } from '#lib/math.ts'
 import type { SurfaceFinish } from '#lib/settings.ts'
-import type { SurfaceLobes } from './geometry.ts'
+import type { Mesh, SurfaceLobes } from './geometry.ts'
 import type { VolumeWindow } from './sampling.ts'
 import type { Crystal } from '#lib/structure/index.ts'
 import { flatten_grid, type ScalarGrid3D } from './grid.ts'
@@ -206,10 +206,7 @@ export interface IsosurfaceRequest {
 
 // Borrowed, read-only buffers. Positions are Cartesian xyz in the structure's frame.
 // Index triples wind outwards, including on the negative lobe. Out-of-grid scalars may be NaN.
-export interface IsosurfaceResult {
-  positions: Float32Array
-  normals: Float32Array
-  indices: Uint32Array
+export interface IsosurfaceResult extends Mesh {
   scalars?: Float32Array
   lobes?: SurfaceLobes | null
 }

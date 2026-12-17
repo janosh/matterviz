@@ -22,6 +22,7 @@ export type {
 export { cubic_surface_volume } from './spline.ts'
 export { isovalue_histogram, MAX_CUBIC_GRID_POINTS, MAX_GRID_POINTS } from './types.ts'
 export type {
+  IsosurfaceProvider,
   IsosurfaceRequest,
   IsosurfaceResult,
   ScalarProvider,

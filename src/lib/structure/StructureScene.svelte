@@ -6,13 +6,7 @@
   import type { ElementSymbol } from '#lib/element/index.ts'
   import Isosurface from '#lib/isosurface/Isosurface.svelte'
   import SlicePlane from '#lib/isosurface/SlicePlane.svelte'
-  import type {
-    IsosurfaceProvider,
-    ScalarProvider,
-    IsosurfaceSettings,
-    VolumeSource,
-  } from '#lib/isosurface/types.ts'
-  import { DEFAULT_ISOSURFACE_SETTINGS } from '#lib/isosurface/types.ts'
+  import * as iso from '#lib/isosurface/types.ts'
   import type { Vec2, Vec3 } from '#lib/math.ts'
   import * as math from '#lib/math.ts'
   import { diagonal_scaling } from './supercell.ts'
@@ -289,7 +283,7 @@
     volumetric_data = undefined,
     geometry_provider,
     scalar_provider,
-    isosurface_settings = DEFAULT_ISOSURFACE_SETTINGS,
+    isosurface_settings = iso.DEFAULT_ISOSURFACE_SETTINGS,
     slice_polygon = [],
     supercell_matrix = math.IDENTITY_3X3,
     interactive = true,
@@ -453,10 +447,10 @@
     cursor?: string // cursor style for the 3D canvas
     dragging_atoms?: boolean // true while TransformControls drag is active (skips expensive recalculations)
     // Loaded volumetric datasets for isosurface rendering
-    volumetric_data?: VolumeSource[]
-    geometry_provider?: IsosurfaceProvider
-    scalar_provider?: ScalarProvider
-    isosurface_settings?: IsosurfaceSettings // Isosurface rendering settings
+    volumetric_data?: iso.VolumeSource[]
+    geometry_provider?: iso.IsosurfaceProvider
+    scalar_provider?: iso.ScalarProvider
+    isosurface_settings?: iso.IsosurfaceSettings // Isosurface rendering settings
     slice_polygon?: Vec3[] // where a 2D volume slice cuts the cell (see slice_cell_polygon)
     // Displayed lattice = this integer matrix x the base cell's (identity until a supercell
     // lands). Diagonal ones tile the cell grid, isosurfaces and symmetry elements; others draw

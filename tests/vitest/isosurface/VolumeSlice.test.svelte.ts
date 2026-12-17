@@ -9,6 +9,7 @@ import type {
   SliceResult,
   SliceSamples,
 } from '#lib/isosurface/slice.ts'
+import type { VolumeSource } from '#lib/isosurface/types.ts'
 import type { VolumeSliceMode } from '#lib/isosurface/slice-rendering.ts'
 import type { Vec2 } from '#lib/math.ts'
 import { rgb } from 'd3-color'
@@ -256,107 +257,109 @@ describe(`VolumeSlice`, () => {
   )
 })
 
-const mount_view = (initial: ComponentProps<typeof VolumeSliceView>) => {
+// Exercise both the animation-frame sampler and the 100 ms remote request interval.
+const mount_view = async (
+  volume: VolumeSource,
+  resolution = 4,
+  slice_provider?: SliceProvider,
+) => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
   mock_canvas()
-  const props = $state(initial)
+  const props = $state<ComponentProps<typeof VolumeSliceView>>({
+    volume,
+    slice_provider,
+    settings: { resolution, position: 0.2, render_mode: `filled` },
+  })
   const component = mount(VolumeSliceView, { target: document.body, props })
   let closed: Promise<void> | undefined
   const close = () => (closed ??= unmount(component))
   onTestFinished(close)
-  const change = async (settings: Partial<VolumeSliceSettings>) => {
+  const change = async (settings: Partial<VolumeSliceSettings>, delay = 16) => {
     props.settings = { ...props.settings, ...settings }
     await tick()
-    await new Promise(requestAnimationFrame)
-    await tick()
+    await vi.advanceTimersByTimeAsync(delay)
   }
+  await tick()
+  await vi.advanceTimersByTimeAsync(0)
   return { props, close, change }
 }
 
-test(`VolumeSliceView re-samples for plane changes only`, async () => {
-  const sample = vi.spyOn(slice_module, `sample_plane_slice`)
-  const { props, change } = mount_view({
-    volume: make_linear_volume(6, cubic_matrix(5), true),
-    settings: { resolution: 16 },
-  })
-  await tick()
-  // the view's export props reach its slice: offered by default, [] hides it
-  const export_toggle = () => document.querySelector(`.volume-slice-view button.export-toggle`)
-  expect(export_toggle()).not.toBeNull()
-  await change({
-    color_scale: { scheme: `interpolateViridis`, value_range: [0, 5] },
-    contour_levels: 3,
-  })
-  await change({ render_mode: `contours`, symmetric: true, show_plane: false })
-  expect(sample).toHaveBeenCalledTimes(1)
-  // a pane slider drag (one edit per frame) resamples every frame, not once it rests
-  for (const [idx, position] of [0.25, 0.3, 0.35].entries()) {
-    await change({ position })
-    expect(sample).toHaveBeenCalledTimes(2 + idx)
-  }
-  props.export_formats = []
-  await tick()
-  expect(export_toggle()).toBeNull()
-})
+test.each([
+  [6, 16],
+  [4, 1024],
+])(
+  `local slices resample once per plane edit at full resolution (%i³ grid, %i pixels)`,
+  async (size, resolution) => {
+    const sample = vi.spyOn(slice_module, `sample_plane_slice`)
+    const { props, change } = await mount_view(
+      make_linear_volume(size, cubic_matrix(5), true),
+      resolution,
+    )
+    const export_toggle = () =>
+      document.querySelector(`.volume-slice-view button.export-toggle`)
+    expect(export_toggle()).not.toBeNull()
+    await change({
+      color_scale: { scheme: `interpolateViridis`, value_range: [0, 5] },
+      contour_levels: 3,
+    })
+    await change({ render_mode: `contours`, symmetric: true, show_plane: false })
+    expect(sample).toHaveBeenCalledOnce()
+    for (const [idx, position] of [0.25, 0.3, 0.35].entries()) {
+      await change({ position })
+      expect(sample).toHaveBeenCalledTimes(2 + idx)
+    }
+    await vi.advanceTimersByTimeAsync(200)
+    expect(sample.mock.calls.map(([, , options]) => options?.resolution)).toEqual(
+      Array.from({ length: 4 }, () => [resolution, resolution]),
+    )
+    props.export_formats = []
+    await tick()
+    expect(export_toggle()).toBeNull()
+  },
+)
 
+const local = make_linear_volume(4, cubic_matrix(5), true)
+const canvas_width = () => document.querySelector(`canvas`)?.width
 const remote_reply = ({ signal: _signal, ...query }: SliceRequest): SliceSamples => ({
   ...query,
   data: make_slice(...query.resolution).data,
 })
 
-const mount_remote_slice = (
-  slice_provider?: SliceProvider,
-  { resolution = 4, periodic = true } = {},
-) => {
-  const local = make_linear_volume(4, cubic_matrix(5), periodic)
-  const view = mount_view({
-    volume: remote_volume(local),
-    slice_provider,
-    settings: { resolution, render_mode: `filled` },
-  })
-  return { local, ...view }
-}
-
 test.each([false, true])(
   `native resolution uses the original grid for local and remote fields (periodic=%s)`,
   async (periodic) => {
+    const field = make_linear_volume(4, cubic_matrix(5), periodic)
     const provider = vi.fn<SliceProvider>(async (request) => remote_reply(request))
-    const { local, props } = mount_remote_slice(provider, { resolution: 0, periodic })
-    await vi.waitFor(() => expect(document.querySelector(`canvas`)?.width).toBe(4))
+    const { props } = await mount_view(remote_volume(field), 0, provider)
+    expect(canvas_width()).toBe(4)
     expect(provider.mock.calls[0][0].resolution).toEqual([4, 4])
-    props.volume = local
+    props.volume = field
     await tick()
-    expect(document.querySelector(`canvas`)?.width).toBe(4)
+    expect(canvas_width()).toBe(4)
     expect(provider).toHaveBeenCalledOnce()
   },
 )
 
 test(`remote drags coalesce pending work and dispatch the final plane even if aborts are ignored`, async () => {
-  vi.useFakeTimers()
-  onTestFinished(() => void vi.useRealTimers())
   const pending = Promise.withResolvers<null>()
   const provider = vi.fn<SliceProvider>(() => pending.promise)
-  const { props, close } = mount_remote_slice(provider)
-  await tick()
-  for (let frame = 1; frame <= 20; frame++) {
-    props.settings = { ...props.settings, position: frame / 100 }
-    await tick()
-    await vi.advanceTimersByTimeAsync(16)
-  }
+  const { props, close, change } = await mount_view(remote_volume(local), 4, provider)
+  for (let frame = 1; frame <= 20; frame++) await change({ position: frame / 100 })
   await vi.advanceTimersByTimeAsync(100)
   expect(provider).toHaveBeenCalledTimes(5)
   const requests = provider.mock.calls.map(([request]) => request)
+  const last = requests.at(-1)
   expect(requests.slice(0, -1).every(({ signal }) => signal.aborted)).toBe(true)
-  expect(requests.at(-1)?.plane.point).toEqual([0, 0, 1])
-  expect(requests.at(-1)?.signal.aborted).toBe(false)
+  expect(last?.plane.point).toEqual([0, 0, 1])
+  expect(last?.signal.aborted).toBe(false)
   // An in-place field change must invalidate even a request dispatched by a timer.
   if (!props.volume) throw new Error(`missing volume`)
   props.volume.id = `spin`
   await tick()
-  expect(requests.at(-1)?.signal.aborted).toBe(true)
+  expect(last?.signal.aborted).toBe(true)
   expect(provider.mock.calls.at(-1)?.[0].volume_id).toBe(`spin`)
-  props.settings = { ...props.settings, position: 0.6 }
-  await tick()
-  await vi.advanceTimersByTimeAsync(16)
+  await change({ position: 0.6 })
   await close()
   pending.resolve(null)
   await vi.advanceTimersByTimeAsync(150)
@@ -369,14 +372,13 @@ test(`remote slices ignore stale replies and only request sampling edits`, async
   const latest = Promise.withResolvers<SliceSamples>()
   const provider = vi
     .fn<SliceProvider>()
-    .mockReturnValueOnce(first.promise)
-    .mockImplementationOnce(async (request) => {
+    .mockImplementationOnce(() => {
       void host_state
-      return remote_reply(request)
+      return first.promise
     })
+    .mockImplementationOnce(async (request) => remote_reply(request))
     .mockReturnValueOnce(latest.promise)
-  const { close, change } = mount_remote_slice(provider)
-  await tick()
+  const { close, change } = await mount_view(remote_volume(local), 4, provider)
   const [request] = provider.mock.calls[0]
   const { signal, ...payload } = request
   expect(structuredClone(payload)).toEqual({
@@ -385,24 +387,31 @@ test(`remote slices ignore stale replies and only request sampling edits`, async
     plane: request.plane,
   })
   expect(document.querySelector(`[aria-busy="true"]`)).not.toBeNull()
-  const slider = document.querySelector(`input[aria-label="Slice position on canvas"]`)
-  await change({ position: 0.3, resolution: 6 })
-  expect(signal.aborted).toBe(true)
-  await vi.waitFor(() => expect(document.querySelector(`canvas`)?.width).toBe(6))
-  first.resolve(remote_reply(request))
+  const slider = () => document.querySelector(`input[aria-label="Slice position on canvas"]`)
+  const initial = slider()
+  expect(initial).not.toBeNull()
   host_state++
-  await change({
-    color_scale: `interpolateViridis`,
-    contour_levels: 4,
-    render_mode: `both`,
-    show_plane: false,
-    cartesian_normal: [1, 0, 0],
-  })
+  await tick()
+  expect(signal.aborted).toBe(false)
+  await change({ position: 0.3, resolution: 6 }, 100)
+  expect(signal.aborted).toBe(true)
+  expect(canvas_width()).toBe(6)
+  first.resolve(remote_reply(request))
+  await change(
+    {
+      color_scale: `interpolateViridis`,
+      contour_levels: 4,
+      render_mode: `both`,
+      show_plane: false,
+      cartesian_normal: [1, 0, 0],
+    },
+    100,
+  )
   expect(provider).toHaveBeenCalledTimes(2)
-  expect(document.querySelector(`canvas`)?.width).toBe(6)
-  expect(document.querySelector(`input[aria-label="Slice position on canvas"]`)).toBe(slider)
+  expect(canvas_width()).toBe(6)
+  expect(slider()).toBe(initial)
   await change({ position: 0.9 })
-  await vi.waitFor(() => expect(provider).toHaveBeenCalledTimes(3))
+  expect(provider).toHaveBeenCalledTimes(3)
   await close()
   expect(provider.mock.calls[2][0].signal.aborted).toBe(true)
   latest.reject(new Error(`late failure`))
@@ -420,53 +429,24 @@ test.each([
       ...remote_reply(request),
       ...bad,
     }))
-    const { props, local } = mount_remote_slice(provider)
-    await vi.waitFor(() => expect(document.body.textContent).toMatch(error))
+    const { props } = await mount_view(remote_volume(local), 4, provider)
+    expect(document.body.textContent).toMatch(error)
     expect(document.body.textContent).toContain(`Cross-section failed`)
     expect(document.querySelector(`canvas`)).toBeNull()
     props.volume = local
     await tick()
-    expect(document.querySelector(`canvas`)?.width).toBe(4)
+    expect(canvas_width()).toBe(4)
     expect(provider).toHaveBeenCalledOnce()
   },
 )
 
 test(`standalone slices report missing providers and host failures, then recover`, async () => {
-  const { props } = mount_remote_slice()
-  await tick()
+  const { props } = await mount_view(remote_volume(local))
   expect(document.body.textContent).toContain(`Missing slice provider`)
-  props.slice_provider = async () => {
-    throw new Error(`offline`)
-  }
-  await vi.waitFor(() => expect(document.body.textContent).toContain(`offline`))
+  props.slice_provider = vi.fn<SliceProvider>().mockRejectedValue(new Error(`offline`))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(document.body.textContent).toContain(`offline`)
   props.slice_provider = async (request: SliceRequest) => remote_reply(request)
-  await vi.waitFor(() => expect(document.querySelector(`canvas`)?.width).toBe(4))
-})
-
-// A drag must not drop to a lower preview resolution and then jump back once it rests
-test(`VolumeSliceView keeps full resolution during rapid plane changes`, async () => {
-  vi.useFakeTimers({
-    toFake: [`performance`, `setTimeout`, `clearTimeout`, `requestAnimationFrame`],
-  })
-  onTestFinished(() => void vi.useRealTimers())
-  const sample = vi.spyOn(slice_module, `sample_plane_slice`)
-  const { props } = mount_view({
-    volume: make_linear_volume(4, cubic_matrix(5), true),
-    settings: { resolution: 1024, position: 0.2 },
-  })
-  await tick()
-  const resolutions = () => sample.mock.calls.map(([, , options]) => options?.resolution)
-  const full = [1024, 1024]
-  expect(resolutions()).toEqual([full])
-  for (const position of [0.25, 0.3, 0.35]) {
-    props.settings = { ...props.settings, position }
-    await tick()
-    await vi.advanceTimersByTimeAsync(16)
-    await tick()
-  }
-  expect(resolutions()).toEqual([full, full, full, full])
-  // no extra full-resolution resample once the drag rests
-  await vi.advanceTimersByTimeAsync(200)
-  await tick()
-  expect(resolutions()).toEqual([full, full, full, full])
+  await vi.advanceTimersByTimeAsync(100)
+  expect(canvas_width()).toBe(4)
 })

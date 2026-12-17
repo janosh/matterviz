@@ -20,8 +20,8 @@ export function create_surface_requests(refresh: () => void, fail: (error: unkno
   // Only live requests can publish, even if a host ignores abort and the key is reused.
   async function run(
     job: string,
-    keys: string[],
     compute: (signal: AbortSignal) => Promise<Mesh[]> | Mesh[],
+    keys = [job],
   ) {
     if (pending.has(job)) return
     const controller = new AbortController()
@@ -50,7 +50,7 @@ export function create_surface_requests(refresh: () => void, fail: (error: unkno
     }
   }
 
-  function retain(live: Set<string>, displayed: string[]) {
+  function retain(live: Set<string>, displayed: string[] = []) {
     for (const [job, controller] of pending) {
       if (live.has(job)) continue
       pending.delete(job)

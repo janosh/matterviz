@@ -1148,16 +1148,11 @@
   // Primary-pane outputs: scene/camera for export, readouts for the controls pane
   let scene = $state<Scene | undefined>(undefined)
   let camera = $state<Camera | undefined>(undefined)
-  const selected_volume = $derived(
-    hidden_volume_ids.has(active_volume_id ?? ``)
-      ? undefined
-      : volume_by_id.get(active_volume_id ?? ``),
-  )
-  const slice_volume = $derived(
-    selected_volume && (slice_provider || is_local_volume(selected_volume))
-      ? selected_volume
-      : undefined,
-  )
+  const selected_volume = $derived(volume_by_id.get(active_volume_id ?? ``))
+  const slice_volume = $derived.by(() => {
+    if (!selected_volume || hidden_volume_ids.has(selected_volume.id)) return
+    if (slice_provider || is_local_volume(selected_volume)) return selected_volume
+  })
   // Split mode marks the cross-section's plane in the 3D scene
   let slice_polygon = $derived.by(() => {
     if (display_mode !== `split` || !slice_volume) return []
@@ -1700,7 +1695,7 @@
               >
                 {#snippet button()}<Icon icon={current_layout.icon} />{/snippet}
                 {#each Object.values(STRUCTURE_LAYOUTS) as { mode, icon, label } (mode)}
-                  {#if mode === `single` || (mode === `multi` && multi_layout_available) || ((mode === `slice` || mode === `split`) && slice_layout_available)}
+                  {#if mode === `single` || (mode === `multi` ? multi_layout_available : slice_layout_available)}
                     <button
                       type="button"
                       class={['view-mode-option', { selected: current_layout.mode === mode }]}
@@ -1785,10 +1780,7 @@
                 {export_formats}
                 export_filename={export_filename ??
                   (display_mode === `slice`
-                    ? filename_slug(
-                        volume_by_id.get(active_volume_id ?? ``)?.label ?? `volume`,
-                        `slice`,
-                      )
+                    ? filename_slug(selected_volume?.label ?? `volume`, `slice`)
                     : undefined)}
                 {on_export}
                 prediction={saved_prediction ?? undefined}

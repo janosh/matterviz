@@ -10,7 +10,7 @@
   import { can_create_worker } from 'svelte-widgets/worker-client'
   import { T, useThrelte } from '@threlte/core'
   import { untrack } from 'svelte'
-  import { SvelteSet } from 'svelte/reactivity'
+  import { SvelteMap } from 'svelte/reactivity'
   import { BackSide, type BufferGeometry, DoubleSide, FrontSide } from 'three/webgpu'
   import { compute_scalar_range, is_signed_range, set_vertex_colors } from './coloring.ts'
   import { compute_geometries_async } from './async-geometry.svelte.ts'
@@ -24,15 +24,12 @@
     resolve_volume_window,
     sample_volume_at_positions,
   } from './sampling.ts'
-  import type {
-    IsosurfaceProvider,
-    ScalarProvider,
-    VolumetricData,
-    IsosurfaceLayer,
-    IsosurfaceSettings,
-    VolumeSource,
-  } from './types.ts'
   import {
+    type IsosurfaceProvider,
+    type ScalarProvider,
+    type VolumetricData,
+    type IsosurfaceSettings,
+    type VolumeSource,
     DEFAULT_ISOSURFACE_SETTINGS,
     index_volumes,
     is_local_volume,
@@ -76,15 +73,10 @@
   // Both replacing a field and retargeting the same metadata object invalidate its samples.
   const provider_key = (provider?: object) => provider && identity_token(provider)
   const field_key = (volume: VolumeSource) => `${identity_token(volume)}:${volume.id}`
-  type ResolvedLayer = IsosurfaceLayer & {
-    volume: VolumeSource
-    color_volume?: VolumeSource
-    source: string
-  }
   const volume_by_id = $derived(index_volumes(volumes))
   // Missing geometry sources render nothing; they never borrow another volume's data.
   const resolved_layers = $derived(
-    settings.layers.flatMap((layer): ResolvedLayer[] => {
+    settings.layers.flatMap((layer) => {
       const volume = volume_by_id.get(layer.volume_id)
       const color_volume = layer.color_volume_id
         ? volume_by_id.get(layer.color_volume_id)
@@ -93,6 +85,7 @@
     }),
   )
 
+  type ResolvedLayer = (typeof resolved_layers)[number]
   const interpolation = $derived(settings.interpolation ?? `linear`)
   const quality = $derived(settings.quality ?? `fine`)
 
@@ -100,17 +93,18 @@
   // A volume's marching-cubes grid, cached across isovalue changes.
   type PreparedGrid = ReturnType<typeof prepare_geometry_grid> & { key: string }
   // Keyed by volume object so removed/replaced volumes release their grids to GC
-  const prepared_cache = new WeakMap<VolumeSource, PreparedGrid>()
+  const prepared_cache = new WeakMap<VolumetricData, PreparedGrid>()
 
   // Prepared on the main thread (~4 ms at 300³): posting the source volume to the worker
   // instead structured-cloned all of it (216 MB, ~70 ms) just to be resampled there
   const prepared_grid = ({
-    volume: vol,
+    volume_id,
     isovalue,
     window,
     grid_key: key,
-  }: PendingSurface): PreparedGrid => {
-    if (!is_local_volume(vol)) throw new Error(`Missing geometry provider for ${vol.id}`)
+  }: SurfaceLevel): PreparedGrid => {
+    const vol = volume_by_id.get(volume_id)
+    if (!vol || !is_local_volume(vol)) throw new Error(`Missing local grid for ${volume_id}`)
     const cubic = interpolation === `cubic`
     // A requested window has coordinates in the original volume. Only a whole finite
     // field may use a smaller, surface-specific frame.
@@ -135,33 +129,19 @@
       geometry.getIndex()?.array.byteLength ?? 0,
     )
 
-  // === Mesh entry management ===
-  // Each visible layer produces up to 2 entries (positive + optional negative lobe).
+  // Keep the signed level that produced each mesh, even while a replacement is pending.
   type MeshEntry = {
-    key: string // unique per (layer, sign) — template/each + colored_keys key
-    geo_key: string // geometry signature — cache/reuse key
-    layer_idx: number
-    source: string // field the displayed mesh belongs to
-    sign: 1 | -1
-    isovalue: number // signed threshold of the displayed mesh, even during a failed edit
+    level: SurfaceLevel
     geometry: BufferGeometry
-    // draw-range views of its disconnected lobes (empty for one lobe or too many)
     lobes: BufferGeometry[]
-    render_order: number
-    // Cached per-vertex scalars from the color-source volume, so colormap and
-    // color-range changes only remap through the LUT without resampling
-    scalars: Float32Array | null
+    scalars?: Float32Array
     scalar_source?: string
-    borrowed: boolean
-    // inputs of the current vertex colors, so a rebuild skips remapping unchanged entries
-    color_key: string | null
   }
-  // $state.raw: entries hold Three.js objects that must not be proxied; the array
-  // is replaced wholesale on rebuild so the template stays reactive.
   let active_entries = $state.raw<MeshEntry[]>([])
-  // keys of entries that currently carry a vertex-color attribute (drives
-  // vertexColors on materials reactively without proxying entries)
-  const colored_keys = new SvelteSet<string>()
+  // The key describes the colors already uploaded to this geometry. Only presence
+  // affects the material, so moving a layer never requires rebuilding this map.
+  const color_keys = new SvelteMap<BufferGeometry, string>()
+  const by_layer = $derived(Map.groupBy(active_entries, ({ level }) => level.layer_idx))
   let raf_id = 0
   function report_failure(error: unknown) {
     console.error(`Isosurface geometry failed`, error)
@@ -176,11 +156,11 @@
     cancelAnimationFrame(raf_id)
     raf_id = 0
     building = false
-    requests.retain(new Set(), [])
+    requests.retain(new Set())
     completed_local.clear()
     for (const entry of active_entries) entry.geometry.dispose()
     active_entries = []
-    colored_keys.clear()
+    color_keys.clear()
   }
 
   // The shared worker ends once no isosurface is mounted or awaits it
@@ -192,12 +172,7 @@
     }
   })
 
-  // Any finite isovalue draws: 0 is a signed field's nodal surface and a negative value its
-  // negative lobe. show_negative mirrors the surface at -isovalue, which at 0 is the same one.
-  const mirror_signs = (layer: ResolvedLayer): readonly (1 | -1)[] =>
-    layer.show_negative && layer.isovalue !== 0 ? [1, -1] : [1]
-  // A mirrored pair colours each lobe by the sign of the value it is drawn at (with a negative
-  // isovalue the mirror is the positive lobe); a lone surface always takes `color`
+  // Only mirrored surfaces use the negative color. A zero level has no mirror.
   const lobe_color = (layer: ResolvedLayer, isovalue: number): string =>
     layer.show_negative && isovalue < 0 ? layer.negative_color : layer.color
 
@@ -205,7 +180,7 @@
   const groups = $derived(
     resolved_layers.map((layer, layer_idx) => {
       if (!layer.visible || !Number.isFinite(layer.isovalue)) return []
-      const { volume, color_volume: color, source } = layer
+      const { volume, volume_id, color_volume: color, source } = layer
       const remote_color = color && !is_local_volume(color) ? color : undefined
       const remote = !is_local_volume(volume)
       // A remote mesh includes its remote colors. A local mesh can be recolored
@@ -216,22 +191,31 @@
         halo: settings.halo,
       })
       const grid_key = JSON.stringify([window, interpolation])
-      const shared = { layer_idx, source, volume, remote, remote_color, window, grid_key }
+      const shared = { layer_idx, source, volume_id, remote, remote_color, window, grid_key }
       const color_key = remote_color && field_key(remote_color)
       const host_key = remote && [provider_key(geometry_provider), quality, color_key]
-      return mirror_signs(layer).map((sign) => {
+      const signs = layer.show_negative && layer.isovalue !== 0 ? [1, -1] : [1]
+      return signs.map((sign) => {
         const isovalue = sign * layer.isovalue
         const base_key = JSON.stringify([source, isovalue, grid_key, host_key])
         const geo_key =
           !remote && remote_color
             ? JSON.stringify([base_key, color_key, provider_key(scalar_provider)])
             : base_key
-        return { ...shared, key: `${layer_idx}:${sign}`, sign, isovalue, base_key, geo_key }
+        return { ...shared, key: `${layer_idx}:${sign}`, isovalue, base_key, geo_key }
       })
     }),
   )
   const surfaces = $derived(groups.flat())
-  type PendingSurface = (typeof surfaces)[number]
+  type SurfaceLevel = (typeof surfaces)[number]
+
+  // Only a matching field and sign can remain visible during a replacement.
+  function live_layer({ level }: MeshEntry) {
+    const { layer_idx, source, key } = level
+    return groups[layer_idx]?.some((item) => item.key === key && item.source === source)
+      ? resolved_layers[layer_idx]
+      : undefined
+  }
 
   // If either sign failed, the other has no consumer unless another layer needs it.
   function needed_keys() {
@@ -242,12 +226,7 @@
         ({ geo_key, base_key }) =>
           results.get(geo_key) === null || results.get(base_key) === null,
       )
-      if (broken) {
-        live.add(broken.base_key)
-        if (results.get(broken.geo_key) === null) live.add(broken.geo_key)
-        continue
-      }
-      for (const { source, geo_key, base_key, remote } of group) {
+      for (const { source, geo_key, base_key, remote } of broken ? [broken] : group) {
         live.add(geo_key)
         live.add(base_key)
         if (!remote && !results.has(base_key)) live.add(source)
@@ -256,11 +235,11 @@
     return live
   }
 
-  async function remote_mesh(surface: PendingSurface, signal: AbortSignal) {
-    const { volume, isovalue, remote_color, window } = surface
-    if (!geometry_provider) throw new Error(`Missing geometry provider for ${volume.id}`)
+  async function remote_mesh(surface: SurfaceLevel, signal: AbortSignal) {
+    const { volume_id, isovalue, remote_color, window } = surface
+    if (!geometry_provider) throw new Error(`Missing geometry provider for ${volume_id}`)
     const mesh = await geometry_provider({
-      volume_id: volume.id,
+      volume_id,
       color_volume_id: remote_color?.id,
       isovalue,
       window: plain_copy(window),
@@ -274,8 +253,8 @@
   }
 
   // Post one grid per prepared region, including all its signed levels.
-  const completed_local = new Map<number, PendingSurface[]>()
-  function local_meshes(levels: PendingSurface[], signal: AbortSignal) {
+  const completed_local = new Map<number, SurfaceLevel[]>()
+  function local_meshes(levels: SurfaceLevel[], signal: AbortSignal) {
     const jobs = [...Map.groupBy(levels, prepared_grid)].map(([prepared, batch]) => ({
       ...prepared,
       surfaces: batch.map(({ base_key: token, isovalue }) => ({ token, isovalue })),
@@ -307,27 +286,26 @@
 
   function start_requests(live: Set<string>) {
     const { results } = requests
-    const local = new Map<string, PendingSurface>()
+    const local = new Map<string, SurfaceLevel>()
     for (const surface of surfaces) {
       const { remote, base_key } = surface
       if (!live.has(base_key) || results.has(base_key)) continue
-      if (remote)
-        void requests.run(base_key, [base_key], (signal) => remote_mesh(surface, signal))
+      if (remote) void requests.run(base_key, (signal) => remote_mesh(surface, signal))
       else local.set(base_key, surface)
     }
     // A worker or preparation failure belongs to its volume. Independent fields can paint.
     for (const [source, levels] of Map.groupBy(local.values(), (level) => level.source))
       void requests.run(
         source,
-        levels.map((level) => level.base_key),
         (signal) => local_meshes(levels, signal),
+        levels.map((level) => level.base_key),
       )
 
     for (const { base_key, geo_key, remote_color, remote } of surfaces) {
       if (remote || !remote_color || !live.has(geo_key) || results.has(geo_key)) continue
       const mesh = results.get(base_key)
       if (!mesh) continue
-      void requests.run(geo_key, [geo_key], async (signal) => {
+      void requests.run(geo_key, async (signal) => {
         if (!mesh.positions.length) return [mesh]
         if (!scalar_provider) throw new Error(`Missing scalar provider for ${remote_color.id}`)
         const scalars = await scalar_provider({
@@ -342,115 +320,96 @@
     }
   }
 
-  function rebuild_geometries(live: Set<string>) {
-    const profile_start = performance.now()
-    start_requests(live)
+  // A mirrored pair changes together. A local worker may finish an intermediate
+  // threshold during a drag, but never substitute another field, window or sign.
+  function display_levels(group: SurfaceLevel[], idx: number) {
     const { results } = requests
-    const layers = resolved_layers
-    // A mirrored pair is a single display unit. Keep it intact while either sign is
-    // missing, without making other layers wait for this pair.
-    const waiting = new Set<number>()
-    const plans: PendingSurface[] = []
-    for (const [idx, group] of groups.entries()) {
-      if (group.every(({ geo_key }) => results.get(geo_key))) {
-        plans.push(...group)
+    if (group.every(({ geo_key }) => results.get(geo_key))) return group
+    const completed = completed_local.get(idx)
+    if (
+      completed?.length === group.length &&
+      completed.every((level, pos) => {
+        const current = group[pos]
+        return (
+          !current.remote_color &&
+          level.key === current.key &&
+          level.source === current.source &&
+          level.grid_key === current.grid_key &&
+          results.get(level.geo_key)
+        )
+      })
+    )
+      return completed
+    return (
+      by_layer
+        .get(idx)
+        ?.filter(live_layer)
+        .map(({ level }) => level) ?? []
+    )
+  }
+
+  function rebuild_geometries(live: Set<string>) {
+    start_requests(live)
+    const levels = groups.flatMap(display_levels)
+    completed_local.clear()
+    // Draw order can differ from layer order. Reserve unchanged slots before moving any mesh.
+    const slots = new Map(levels.map(({ key, geo_key }) => [key, geo_key]))
+    const unchanged = ({ level }: MeshEntry) => slots.get(level.key) === level.geo_key
+    if (levels.length === active_entries.length && active_entries.every(unchanged))
+      return levels.length
+    const reusable = Map.groupBy(active_entries, (entry) =>
+      unchanged(entry) ? entry.level.key : entry.level.geo_key,
+    )
+    const entries: MeshEntry[] = []
+    let cache_hits = 0
+    for (const level of levels) {
+      const { geo_key, remote_color } = level
+      const cached = (reusable.get(level.key) ?? reusable.get(geo_key))?.shift()
+      if (cached) {
+        cache_hits++
+        entries.push({ ...cached, level })
         continue
       }
-      // A completed worker frame can paint while a drag queues its newest threshold.
-      const completed = completed_local.get(idx)
-      if (
-        completed?.length === group.length &&
-        completed.every(
-          (surface, pos) =>
-            surface.sign === group[pos].sign &&
-            surface.source === group[pos].source &&
-            !group[pos].remote_color &&
-            surface.grid_key === group[pos].grid_key &&
-            results.get(surface.geo_key),
-        )
+      const mesh = requests.results.get(geo_key)
+      if (!mesh?.positions.length) continue
+      const geometry = time_stage(
+        `build_geometry`,
+        () => indexed_mesh_geometry(mesh.positions, mesh.indices, mesh.normals),
+        (built) => ({ buffer_bytes: built ? geometry_buffer_bytes(built) : 0 }),
       )
-        plans.push(...completed)
-      else waiting.add(idx)
+      if (!geometry) continue
+      entries.push({
+        level,
+        geometry,
+        lobes: mesh.lobes ? draw_range_views(geometry, mesh.lobes) : [],
+        scalars: remote_color && mesh.scalars,
+        scalar_source: remote_color && field_key(remote_color),
+      })
     }
-    completed_local.clear()
-    const kept_entries = active_entries.filter(
-      (entry) => waiting.has(entry.layer_idx) && live_layer(entry, layers),
-    )
-    if (!plans.length && kept_entries.length === active_entries.length) return
-    const reusable = Map.groupBy(
-      active_entries.filter((entry) => !waiting.has(entry.layer_idx)),
-      ({ geo_key }) => geo_key,
-    )
-    let cache_hits = 0
-    // Render outer shells first so back/front passes interleave roughly back-to-front,
-    // ranked by isovalue as a fraction of each volume's abs_max (comparable across volumes)
-    const shell_fraction = ({ layer_idx }: MeshEntry): number => {
-      const { isovalue, volume } = layers[layer_idx]
+    for (const unused of reusable.values()) {
+      for (const { geometry } of unused) {
+        color_keys.delete(geometry)
+        geometry.dispose()
+      }
+    }
+    // Outer shells first. The stable sort keeps both signs of a layer together.
+    const fraction = ({ level }: MeshEntry) => {
+      const { isovalue, volume } = resolved_layers[level.layer_idx]
       return isovalue / Math.max(volume.data_range.abs_max, 1e-30)
     }
-    const entries = plans
-      .flatMap((plan): MeshEntry[] => {
-        const { key, geo_key, layer_idx, sign, source, remote_color } = plan
-        // Keep duplicate layers in display order so unrelated updates never swap their buffers.
-        const cached = reusable.get(geo_key)?.shift()
-        if (cached) {
-          cache_hits++
-          return [{ ...cached, key, layer_idx, sign }]
-        }
-        const mesh = results.get(geo_key)
-        if (!mesh) return []
-        const geometry = time_stage(
-          `build_geometry`,
-          () => indexed_mesh_geometry(mesh.positions, mesh.indices, mesh.normals),
-          (built) => ({ buffer_bytes: built ? geometry_buffer_bytes(built) : 0 }),
-        )
-        if (!geometry) return []
-        return [
-          {
-            key,
-            geo_key,
-            layer_idx,
-            sign,
-            source,
-            isovalue: plan.isovalue,
-            geometry,
-            lobes: mesh.lobes ? draw_range_views(geometry, mesh.lobes) : [],
-            render_order: 0,
-            scalars: remote_color ? (mesh.scalars ?? null) : null,
-            scalar_source: remote_color && field_key(remote_color),
-            borrowed: Boolean(remote_color),
-            color_key: null,
-          },
-        ]
-      })
-      .concat(kept_entries)
-      .toSorted((entry_a, entry_b) => shell_fraction(entry_a) - shell_fraction(entry_b))
-    entries.forEach((entry, rank) => (entry.render_order = rank * 2))
+    active_entries = entries.toSorted((left, right) => fraction(left) - fraction(right))
+    return cache_hits
+  }
 
-    // Dispose old geometries that were not reused, then swap in the new list
-    const kept = new Set(entries.map((entry) => entry.geometry))
-    for (const entry of active_entries) {
-      if (!kept.has(entry.geometry)) entry.geometry.dispose()
-    }
-    // Reused geometries keep their color attribute; the color effect colors new ones
-    colored_keys.clear()
-    for (const entry of entries) {
-      if (entry.geometry.getAttribute(`color`)) colored_keys.add(entry.key)
-    }
-    active_entries = entries
+  // Only walk the GPU buffers when profiling is enabled.
+  function mesh_stats(cache_hits: number) {
     let [vertices, triangles, buffer_bytes] = [0, 0, 0]
-    for (const entry of entries) {
-      vertices += entry.geometry.getAttribute(`position`).count
-      triangles += (entry.geometry.getIndex()?.count ?? 0) / 3
-      buffer_bytes += geometry_buffer_bytes(entry.geometry)
+    for (const { geometry } of active_entries) {
+      vertices += geometry.getAttribute(`position`).count
+      triangles += (geometry.getIndex()?.count ?? 0) / 3
+      buffer_bytes += geometry_buffer_bytes(geometry)
     }
-    record_stage(`rebuild_total`, performance.now() - profile_start, {
-      entries: entries.length,
-      cache_hits,
-      vertices,
-      triangles,
-      buffer_bytes,
-    })
+    return { entries: active_entries.length, cache_hits, vertices, triangles, buffer_bytes }
   }
 
   // Ignore style-only edits when scheduling geometry.
@@ -459,14 +418,14 @@
   function prune_requests(live: Set<string>) {
     requests.retain(
       live,
-      active_entries.map((entry) => entry.geo_key),
+      active_entries.map(({ level }) => level.geo_key),
     )
   }
 
   function refresh() {
     const live = needed_keys()
     try {
-      rebuild_geometries(live)
+      time_stage(`rebuild_total`, () => rebuild_geometries(live), mesh_stats)
     } catch (error) {
       report_failure(error)
     } finally {
@@ -496,41 +455,25 @@
       const positions = entry.geometry.getAttribute(`position`).array as Float32Array
       return sample_volume_at_positions(color_vol, positions, {
         out_of_bounds: color_vol.periodic ? `clamp` : `fallback`,
-        out: entry.scalars ?? undefined,
+        out: entry.scalars,
       })
     })
 
-  // While a replacement is pending or failed, a layer index alone cannot identify its field.
-  function live_layer(entry: MeshEntry, layers: ResolvedLayer[]) {
-    const layer = layers[entry.layer_idx]
-    return layer?.visible &&
-      Number.isFinite(layer.isovalue) &&
-      layer.source === entry.source &&
-      mirror_signs(layer).includes(entry.sign)
-      ? layer
-      : undefined
-  }
-
-  function apply_vertex_colors(entries: MeshEntry[], layers: ResolvedLayer[]) {
-    const profile_start = performance.now()
-    const live = entries.filter((entry) => {
-      const layer = live_layer(entry, layers)
-      return layer && (layer.color_volume || entry.scalar_source)
-    })
-    for (const [layer_idx, group] of Map.groupBy(live, (entry) => entry.layer_idx)) {
-      const layer = layers[layer_idx]
+  function apply_vertex_colors() {
+    for (const [layer_idx, entries] of by_layer) {
+      const layer = resolved_layers[layer_idx]
+      if (!layer) continue
       const { color_volume, color_scale = {} } = layer
       const source = color_volume && field_key(color_volume)
       const samples: { entry: MeshEntry; scalars: Float32Array }[] = []
-      for (const entry of group) {
-        // Borrowed colors stay intact until the replacement mesh has been validated.
-        if (entry.borrowed && entry.scalar_source !== source) continue
+      for (const entry of entries) {
+        if (!live_layer(entry)) continue
+        // Provider buffers stay read-only until their replacement is validated.
+        if (entry.level.remote_color && entry.scalar_source !== source) continue
         if (!color_volume) {
-          entry.geometry.deleteAttribute(`color`)
-          entry.scalars = null
-          entry.color_key = null
+          if (color_keys.delete(entry.geometry)) entry.geometry.deleteAttribute(`color`)
+          entry.scalars = undefined
           entry.scalar_source = undefined
-          colored_keys.delete(entry.key)
           continue
         }
         if (!entry.scalars || entry.scalar_source !== source) {
@@ -555,23 +498,18 @@
         const options = {
           color_scale,
           value_range,
-          fallback_color: lobe_color(layer, entry.isovalue),
+          fallback_color: lobe_color(layer, entry.level.isovalue),
         }
         const color_key = value_key([source, options])
-        if (color_key === entry.color_key) continue
+        if (color_key === color_keys.get(entry.geometry)) continue
         time_stage(`apply_colormap`, () => set_vertex_colors(entry.geometry, scalars, options))
-        entry.color_key = color_key
-        colored_keys.add(entry.key)
+        color_keys.set(entry.geometry, color_key)
       }
     }
-    record_stage(`recolor_total`, performance.now() - profile_start, {
-      entries: entries.length,
-    })
     threlte.invalidate()
   }
 
-  // Color-relevant layer props incl. the color volume's identity (replacing it resamples) but
-  // no geometry fields, so isovalue drags don't remap colors every tick
+  // Ignore threshold drags until a new mesh is ready to color.
   const color_sig = $derived(
     value_key(
       resolved_layers.map(
@@ -581,20 +519,19 @@
     ),
   )
 
-  // Apply/refresh vertex colors when entries are rebuilt or color props change
   $effect(() => {
     void color_sig
-    const entries = active_entries
-    untrack(() => apply_vertex_colors(entries, resolved_layers))
+    const entries = active_entries.length
+    untrack(() => time_stage(`recolor_total`, apply_vertex_colors, { entries }))
   })
 </script>
 
 <!-- Render each mesh entry; material props react to layer changes without geometry rebuilds -->
-{#each active_entries as entry (entry.key)}
-  {@const layer = live_layer(entry, resolved_layers)}
+{#each active_entries as entry, rank (entry.level.key)}
+  {@const layer = live_layer(entry)}
   {#if layer}
-    {@const vertex_colored = colored_keys.has(entry.key)}
-    {@const color = vertex_colored ? `#ffffff` : lobe_color(layer, entry.isovalue)}
+    {@const vertex_colored = color_keys.has(entry.geometry)}
+    {@const color = vertex_colored ? `#ffffff` : lobe_color(layer, entry.level.isovalue)}
     {@const opacity = layer.opacity}
     {@const transparent = opacity < 1}
     <!-- Recreate materials when vertexColors toggles (needs shader recompile) -->
@@ -617,11 +554,8 @@
           its meshes are created first). Each pass's material is shared by its lobes. Every
           surface is pre-split into lobes, so opacity changes never re-mesh it. -->
         {@const sort_lobes = layer.opacity < 1 && layer.show_negative && layer.isovalue !== 0}
-        {@const layer_order = Math.min(
-          ...active_entries
-            .filter((other) => other.layer_idx === entry.layer_idx)
-            .map((other) => other.render_order),
-        )}
+        {@const pair = by_layer.get(entry.level.layer_idx)}
+        {@const layer_order = pair?.[1] === entry ? rank - 1 : rank}
         {#each transparent ? [BackSide, FrontSide] : [DoubleSide] as side, pass_idx (side)}
           <SurfaceMaterial
             finish={settings.surface_finish}
@@ -636,7 +570,7 @@
                   name="isosurface"
                   {geometry}
                   {material}
-                  renderOrder={sort_lobes ? layer_order : entry.render_order + pass_idx}
+                  renderOrder={sort_lobes ? 2 * layer_order : 2 * rank + pass_idx}
                   frustumCulled={false}
                 />
               {/each}

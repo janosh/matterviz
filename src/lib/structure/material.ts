@@ -1,16 +1,14 @@
 // Applies an open_material result to Structure's document state. Parsing stays in the shared
 // runtime; this only preserves the viewer's multi-volume merge behavior.
 import type { OpenedMaterial } from '#lib/file-viewer/open.ts'
-import type {
-  IsosurfaceSettings,
-  VolumeSource,
-  VolumetricData,
-} from '#lib/isosurface/index.ts'
 import {
   auto_isosurface_settings,
+  type IsosurfaceSettings,
   label_file_volumes,
   merge_imported_volumes,
   normalize_active_volume_id,
+  type VolumeSource,
+  type VolumetricData,
 } from '#lib/isosurface/types.ts'
 import { plural } from '#lib/labels.ts'
 import type { AnyStructure } from './index.ts'

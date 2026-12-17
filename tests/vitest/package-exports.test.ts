@@ -119,9 +119,9 @@ describe(`package.json exports`, () => {
         values: new Float64Array([0,0,0,0,1,1,1,1]) }
       const job = { ...prepare_geometry_grid(volume, null), surfaces: [{ token: 'plane', isovalue: 0.5 }] }
       const [plane] = compute_isosurface_geometries({ volumes: [job] }).surfaces
-      const slice = sample_plane_slice(volume, { point: [0.5,0,0], normal: [1,0,0] }, { resolution: [3,2] })
-      const reply = sample_remote_slice(volume, { volume_id: volume.id,
-        plane: { point: [0.5,0,0], normal: [1,0,0] }, resolution: [3,2] })
+      const plane_spec = { point: [0.5,0,0], normal: [1,0,0] }, resolution = [3,2]
+      const slice = sample_plane_slice(volume, plane_spec, { resolution })
+      const reply = sample_remote_slice(volume, { volume_id: volume.id, plane: plane_spec, resolution })
       console.log(JSON.stringify([[...sample_volume_at_positions(volume, plane.positions)], [...slice.data], [...reply.data]]))
     `
     const output = execFileSync(process.execPath, [`--input-type=module`, `-e`, script], {

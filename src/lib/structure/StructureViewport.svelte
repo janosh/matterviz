@@ -8,12 +8,6 @@
   // pane; scene_props supplies caller-controlled pose overrides.
   import type { ElementSymbol } from '#lib/element/index.ts'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
-  import type {
-    IsosurfaceProvider,
-    ScalarProvider,
-    IsosurfaceSettings,
-    VolumeSource,
-  } from '#lib/isosurface/types.ts'
   import type { Vec2, Vec3 } from '#lib/math.ts'
   import type { CameraProjection } from '#lib/settings.ts'
   import type {
@@ -39,6 +33,11 @@
   import type { StructureSession } from './session.svelte.ts'
   import StructureScene from './StructureScene.svelte'
 
+  type SceneProps = ComponentProps<typeof StructureScene>
+  type VolumeProps = Pick<
+    SceneProps,
+    `volumetric_data` | `geometry_provider` | `scalar_provider` | `isosurface_settings`
+  >
   type OverrideKey =
     | `atom_color_field`
     | `tooltip`
@@ -143,7 +142,7 @@
     hidden_elements = new SvelteSet<ElementSymbol>(),
     polyhedra_rendered_elements = $bindable([]),
     trajectory_lines_result = $bindable(null),
-  }: {
+  }: VolumeProps & {
     in_grid?: boolean
     active?: boolean
     label?: string
@@ -166,16 +165,16 @@
     session: StructureSession
     series_key?: unknown
     reference_structure?: AnyStructure // comparison geometry for displacement arrows
-    scene_props?: ComponentProps<typeof StructureScene>
+    scene_props?: SceneProps
     view_scene_props?: StructureView[`scene_props`]
     // a host's own overrides of scene_props, kept apart so changing one marks only the scene
     // props it feeds (see Structure's shared_viewport_props). Unset keys fall back to scene_props.
-    scene_overrides?: Partial<Pick<ComponentProps<typeof StructureScene>, OverrideKey>>
+    scene_overrides?: Partial<Pick<SceneProps, OverrideKey>>
     // inputs that change per trajectory frame, kept out of `scene_props` so a played frame
     // leaves every other scene prop unmarked (see Structure's shared_viewport_props). Unset
     // keys fall back to `scene_props`; an explicit undefined end frame means a tool trail.
     frame_scene_props?: Pick<
-      ComponentProps<typeof StructureScene>,
+      SceneProps,
       | `render_token`
       | `on_rendered`
       | `show_cell_vectors`
@@ -186,11 +185,7 @@
       | `trajectory_line_trail_frames`
       | `trajectory_line_end_frame`
     >
-    gizmo?: boolean | ComponentProps<typeof StructureScene>[`gizmo`]
-    volumetric_data?: VolumeSource[]
-    geometry_provider?: IsosurfaceProvider
-    scalar_provider?: ScalarProvider
-    isosurface_settings?: IsosurfaceSettings
+    gizmo?: boolean | SceneProps[`gizmo`]
     property_colors?: AtomPropertyColors | null
     active_sites?: number[]
     camera_direction?: Vec3
@@ -230,8 +225,7 @@
   scope_orbit_link(() => !in_grid && !scene_props.rotation?.some(Boolean))
 
   // Internal orbit controls are bound from StructureScene for pose tracking and recovery.
-  let orbit_controls =
-    $state<ComponentProps<typeof StructureScene>[`orbit_controls`]>(undefined)
+  let orbit_controls = $state<SceneProps[`orbit_controls`]>(undefined)
   let get_reset_target = $state<(() => Vec3) | undefined>(undefined)
   let initial_computed_zoom = $state<number | undefined>(undefined)
   let camera_is_moving = $state(false)
