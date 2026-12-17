@@ -68,6 +68,40 @@ describe(`tooltip decoration placement`, () => {
     },
   )
 
+  test.each([
+    [-1, 30],
+    [1, 458],
+  ])(`slides a wide O tooltip clear of S inside the canvas (side %i)`, (side, expected_x) => {
+    const placement = place_tooltip({
+      anchor: { x: 400 + side * 190, y: 129 },
+      tooltip_size: { width: 312, height: 143 },
+      bounds: { x: -190, y: -411, width: 1180, height: 1040 },
+      prefer_inside: { x: 0, y: 0, width: 800, height: 400 },
+      offset: { x: 84, y: 84 },
+      exclusion_rects: [
+        { x: 320 + side * 190, y: 49, width: 160, height: 160 },
+        { x: 346, y: 186, width: 108, height: 108 },
+        { x: 377 - side * 190, y: 106, width: 46, height: 46 },
+      ],
+    })
+    expect(placement).toMatchObject({ x: expected_x, y: 213, overlap_area: 0 })
+  })
+
+  test.each([
+    [20, 200],
+    [120, 0],
+  ])(`only leaves a crowded canvas when the tooltip cannot fit (width %i)`, (width, area) => {
+    const placement = place_tooltip({
+      anchor: { x: 85, y: 85 },
+      tooltip_size: { width, height: 10 },
+      offset: { x: 25, y: 25 },
+      bounds: { x: -100, y: -100, width: 300, height: 300 },
+      prefer_inside: base_config.bounds,
+      exclusion_rects: [base_config.bounds],
+    })
+    expect(placement.overlap_area).toBe(area)
+  })
+
   test(`clamps oversized tooltips to the bounds origin`, () => {
     const config = {
       anchor: { x: 50, y: 40 },
