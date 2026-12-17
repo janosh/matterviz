@@ -55,7 +55,7 @@ test(`deep links load their demo and preserve a changed control`, async ({ page 
   ).toHaveCount(1)
 })
 
-test(`tensor demo keeps Auto scale in place and switches datasets per structure`, async ({
+test(`tensor demo defaults to Auto scale across datasets and remembers manual scale`, async ({
   page,
 }) => {
   await page.goto(`/structure/tensors`)
@@ -69,10 +69,27 @@ test(`tensor demo keeps Auto scale in place and switches datasets per structure`
   const canvas = page.locator(`.code-example .structure canvas`).first()
   await wait_for_canvas_rendered(canvas)
   await expect(controls.getByRole(`checkbox`).last()).toHaveAccessibleName(`Auto scale`)
-  await scale.fill(`0.31`)
+  await expect(auto).toBeChecked()
+  await expect(scale).toHaveCount(0)
+  const structure = controls.getByRole(`combobox`, { name: `Structure` })
+  const tensor = controls.getByRole(`combobox`, { name: `Tensor` })
+  for (const name of [`Sulfur dioxide (SO₂)`, `Formaldehyde (CH₂O)`, `Rutile (TiO₂)`]) {
+    await structure.selectOption({ label: name })
+    await wait_for_canvas_rendered(canvas)
+    for (const key of [`electric_field_gradient`, `polarizability`, `shielding`]) {
+      await expect_canvas_changed_by(canvas, () => tensor.selectOption(key))
+      await expect(auto).toBeChecked()
+    }
+  }
+  await auto.uncheck()
   await scale.press(`Home`)
-  await expect(scale).toHaveValue(`0.2`)
-  await scale.fill(`0.31`)
+  await expect(scale).toHaveValue(`0.1`)
+  await scale.press(`End`)
+  await expect(scale).toHaveValue(`0.25`)
+  await scale.fill(`0.17`)
+  await structure.selectOption({ label: `Sulfur dioxide (SO₂)` })
+  await tensor.selectOption(`electric_field_gradient`)
+  await expect(scale).toHaveValue(`0.17`)
   for (const width of [390, 1180]) {
     await page.setViewportSize({ width, height: 900 })
     const [toggle, slider] = await Promise.all([require_bbox(auto), require_bbox(scale)])
@@ -84,16 +101,8 @@ test(`tensor demo keeps Auto scale in place and switches datasets per structure`
     await expect(controls).not.toContainText(`Å per unit`)
     expect(await toggle_offset()).toEqual(position)
     await auto.uncheck()
-    await expect(scale).toHaveValue(`0.31`)
+    await expect(scale).toHaveValue(`0.17`)
     expect(await toggle_offset()).toEqual(position)
-  }
-  const structure = controls.getByRole(`combobox`, { name: `Structure` })
-  const tensor = controls.getByRole(`combobox`, { name: `Tensor` })
-  for (const name of [`Sulfur dioxide (SO₂)`, `Formaldehyde (CH₂O)`, `Rutile (TiO₂)`]) {
-    await structure.selectOption({ label: name })
-    await wait_for_canvas_rendered(canvas)
-    for (const key of [`efg`, `polarizability`, `shielding`])
-      await expect_canvas_changed_by(canvas, () => tensor.selectOption(key))
   }
 })
 

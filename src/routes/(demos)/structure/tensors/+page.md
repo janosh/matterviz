@@ -32,7 +32,7 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
         const angle = (side * Math.PI) / 6
         return make_site(`O`, xyz, xyz, `O`, {
           shielding: rotated([3, 1, 1.5], angle),
-          efg: [
+          electric_field_gradient: [
             [1, side, 0],
             [side, -2, 0],
             [0, 0, 1],
@@ -46,12 +46,12 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
     sites: [
       make_site(`C`, [0, 0, 0], [0, 0, 0], `C`, {
         shielding: rotated([1.6, 2.2, 1], 0),
-        efg: rotated([-2, 0.5, 1.5], 0),
+        electric_field_gradient: rotated([-2, 0.5, 1.5], 0),
         polarizability: rotated([2.4, 1, 1.2], 0),
       }),
       make_site(`O`, [1.21, 0, 0], [1.21, 0, 0], `O`, {
         shielding: rotated([1, 2.8, 1.7], 0),
-        efg: rotated([1, 1.5, -2.5], 0),
+        electric_field_gradient: rotated([1, 1.5, -2.5], 0),
         polarizability: rotated([2, 1.4, 1.8], 0),
       }),
       ...[-1, 1].map((side) => {
@@ -75,14 +75,14 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
       return [
         make_site(`Ti`, center, cartesian(center), `Ti`, {
           shielding: rotated([3.2, 1.8, 2.2], angle),
-          efg: rotated([-1, -2, 3], angle),
+          electric_field_gradient: rotated([-1, -2, 3], angle),
           polarizability: rotated([1.2, 1.6, 2.8], angle),
         }),
         ...[-0.305, 0.305].map((offset) => {
           const abc: Vec3 = [(1 + shift + offset) % 1, (1 + shift + sign * offset) % 1, shift]
           return make_site(`O`, abc, cartesian(abc), `O`, {
             shielding: rotated([1.1, 2.2, 1.4], angle),
-            efg: rotated([2, -1.5, -0.5], angle),
+            electric_field_gradient: rotated([2, -1.5, -0.5], angle),
             polarizability: rotated([2.5, 1.1, 1.2], angle),
           })
         }),
@@ -99,7 +99,7 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
   let selected = $state(initial)
   let manual_scale = $state(0.2)
   const scene_props = $state<StructureSettings>({
-    site_tensor: { key: `shielding`, scale: 0.2 },
+    site_tensor: { key: `shielding` },
     camera_direction: examples[initial].direction,
     bond_thickness: 0.04,
     show_polyhedra: `never`,
@@ -138,7 +138,7 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
       >
         <option value="">Off</option>
         <option value="shielding">Magnetic shielding</option>
-        <option value="efg">Electric field gradient</option>
+        <option value="electric_field_gradient">Electric field gradient</option>
         <option value="polarizability">Polarizability</option>
       </select>
     </label>
@@ -162,8 +162,8 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
           <input
             type="range"
             aria-label="Manual scale"
-            min="0.2"
-            max="0.5"
+            min="0.1"
+            max="0.25"
             step="0.01"
             bind:value={tensor.scale}
           />
@@ -211,7 +211,7 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
 
 ## Input and scale
 
-Add a 3×3 matrix to `site.properties`, then select it under **Appearance → Site tensors** in the viewer or pass `scene_props={{ site_tensor: { key: 'efg' } }}`. The picker excludes thermal displacement tensors and keys with inconsistent shapes.
+Add a 3×3 matrix to `site.properties`, then select it under **Appearance → Site tensors** in the viewer or pass `scene_props={{ site_tensor: { key: 'electric_field_gradient' } }}`. Use the property name from your data. The picker excludes thermal displacement tensors and keys with inconsistent shapes.
 
 - **Cartesian tensor** — Store a finite 3×3 array in `site.properties[key]` in the same frame as `site.xyz`. The viewer diagonalizes the symmetric part $(T + T^\mathsf{T})/2$.
 - **Principal-axis system** — `tensor_from_pas(values, vectors)` takes three signed values and their orthonormal Cartesian directions as the **columns** of a 3×3 matrix. Either handedness and any matching order work. The helper returns a Cartesian tensor so changing the displayed crystal cell rotates the tensor with the sites.
