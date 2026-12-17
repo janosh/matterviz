@@ -6,7 +6,6 @@ import {
   parse_volumetric_file,
   sample_remote_slice,
   upsample_volume,
-  type SliceSamples,
   type VolumetricData,
 } from 'matterviz/isosurface/compute'
 
@@ -14,7 +13,7 @@ export function volume_server(volume: VolumetricData) {
   const { values: _values, order: _order, ...metadata } = volume
   const field = upsample_volume(volume)
   // Reuse the refined field for every plane and bound the reply cache to one slice.
-  let last: { url: string; samples: SliceSamples | null } | undefined
+  let last: { url: string; data: Float32Array } | undefined
   return createServer((request, response) => {
     const { method, url = ``, headers, socket } = request
     if (headers.host !== `127.0.0.1:${socket.localPort}`) return response.writeHead(403).end()
@@ -32,18 +31,13 @@ export function volume_server(volume: VolumetricData) {
     if (last?.url !== url) {
       try {
         const input = JSON.parse(decodeURIComponent(url.slice(`/slice?`.length)))
-        last = { url, samples: sample_remote_slice(field, input, `float32`) }
+        last = { url, data: sample_remote_slice(field, input) }
       } catch (error) {
         return response.writeHead(400).end(String(error))
       }
     }
-    if (!last.samples) return response.writeHead(204).end()
-    const { data, ...identity } = last.samples
-    response.writeHead(200, {
-      'Content-Type': `application/octet-stream`,
-      'Access-Control-Expose-Headers': `Slice`,
-      Slice: encodeURIComponent(JSON.stringify(identity)),
-    })
+    const { data } = last
+    response.writeHead(200, { 'Content-Type': `application/octet-stream` })
     response.end(new Uint8Array(data.buffer, data.byteOffset, data.byteLength))
   })
 }

@@ -1116,8 +1116,9 @@
     display_mode === `structure` && multi_view && multi_view_available,
   )
   const slice_volumes = $derived(
-    (volume_provider?.slice ? volumetric_data : volumetric_data?.filter(is_local_volume)) ??
-      [],
+    (volumetric_data ?? []).filter(
+      (volume) => volume_provider?.slice || is_local_volume(volume),
+    ),
   )
   const slice_layout_available = $derived(
     slice_volumes.length > 0 && controls_config.visible(`view-mode`),
@@ -1174,11 +1175,9 @@
   // Primary-pane outputs: scene/camera for export, readouts for the controls pane
   let scene = $state<Scene | undefined>(undefined)
   let camera = $state<Camera | undefined>(undefined)
-  const selected_volume = $derived(volume_by_id.get(active_volume_id ?? ``))
-  const slice_volume = $derived.by(() => {
-    if (!selected_volume || hidden_volume_ids.has(selected_volume.id)) return
-    if (volume_provider?.slice || is_local_volume(selected_volume)) return selected_volume
-  })
+  const slice_volume = $derived(
+    slice_volumes.find(({ id }) => id === active_volume_id && !hidden_volume_ids.has(id)),
+  )
   // Split mode marks the cross-section's plane in the 3D scene
   let slice_polygon = $derived.by(() => {
     if (display_mode !== `split` || !slice_volume) return []
@@ -1834,7 +1833,7 @@
                 {export_formats}
                 export_filename={export_filename ??
                   (display_mode === `slice`
-                    ? filename_slug(selected_volume?.label ?? `volume`, `slice`)
+                    ? filename_slug(slice_volume?.label ?? `volume`, `slice`)
                     : undefined)}
                 {on_export}
                 prediction={saved_prediction ?? undefined}

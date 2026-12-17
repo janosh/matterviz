@@ -1,7 +1,7 @@
 import { once } from 'node:events'
 import type { IncomingMessage } from 'node:http'
 import * as compute from 'matterviz/isosurface/compute'
-import { request_plane_slice } from '#lib/isosurface/slice.ts'
+import { request_plane_slice } from '#lib/isosurface/provider.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { connect_volume } from '../../../examples/remote-volume/client.ts'
 import { volume_server } from '../../../examples/remote-volume/server.ts'

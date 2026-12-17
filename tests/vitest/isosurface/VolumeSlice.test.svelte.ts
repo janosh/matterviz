@@ -3,12 +3,7 @@ import VolumeSlice from '#lib/isosurface/VolumeSlice.svelte'
 import VolumeSliceView from '#lib/isosurface/VolumeSliceView.svelte'
 import * as slice_module from '#lib/isosurface/slice.ts'
 import type { VolumeSliceSettings } from '#lib/isosurface/slice-settings.ts'
-import type {
-  SliceProvider,
-  SliceRequest,
-  SliceResult,
-  SliceSamples,
-} from '#lib/isosurface/slice.ts'
+import type { SliceProvider, SliceRequest, SliceResult } from '#lib/isosurface/slice.ts'
 import type { VolumeSource } from '#lib/isosurface/types.ts'
 import type { VolumeSliceMode } from '#lib/isosurface/slice-rendering.ts'
 import type { Vec2 } from '#lib/math.ts'
@@ -317,10 +312,8 @@ test.each([
 
 const local = make_linear_volume(4, cubic_matrix(5), true)
 const canvas_width = () => document.querySelector(`canvas`)?.width
-const remote_reply = ({ signal: _signal, ...query }: SliceRequest): SliceSamples => ({
-  ...query,
-  data: make_slice(...query.resolution).data,
-})
+const remote_reply = ({ resolution }: SliceRequest) =>
+  Float32Array.from(make_slice(...resolution).data)
 
 // null is an emptied number input. It must not sample a 2x2 slice before the next digit.
 test.each([
@@ -343,7 +336,7 @@ test.each([
 )
 
 test(`remote drags coalesce pending work and dispatch the final plane even if aborts are ignored`, async () => {
-  const pending = Promise.withResolvers<null>()
+  const pending = Promise.withResolvers<Float32Array>()
   const provider = vi.fn<SliceProvider>(() => pending.promise)
   const { props, close, change } = await mount_view(remote_volume(local), 4, provider)
   for (let frame = 1; frame <= 20; frame++) await change({ position: frame / 100 })
@@ -362,15 +355,15 @@ test(`remote drags coalesce pending work and dispatch the final plane even if ab
   expect(provider.mock.calls.at(-1)?.[0].volume_id).toBe(`spin`)
   await change({ position: 0.6 })
   await close()
-  pending.resolve(null)
+  pending.resolve(new Float32Array(16))
   await vi.advanceTimersByTimeAsync(150)
   expect(provider).toHaveBeenCalledTimes(6)
 })
 
 test(`remote slices ignore stale replies and only request sampling edits`, async () => {
   let host_state = $state(0)
-  const first = Promise.withResolvers<SliceSamples>()
-  const latest = Promise.withResolvers<SliceSamples>()
+  const first = Promise.withResolvers<Float32Array>()
+  const latest = Promise.withResolvers<Float32Array>()
   const provider = vi
     .fn<SliceProvider>()
     .mockImplementationOnce(() => {
@@ -431,17 +424,14 @@ test(`remote slices ignore stale replies and only request sampling edits`, async
 })
 
 test.each([
-  [`short data`, { data: new Float64Array(2) }, /one scalar per pixel/],
-  [`wrong dimensions`, { resolution: [2, 8] as Vec2 }, /one scalar per pixel/],
-  [`infinite data`, { data: new Float32Array(16).fill(Infinity) }, /Infinite remote/],
-  [`wrong field`, { volume_id: `wrong` }, /requested field and plane/],
-] as const)(
-  `remote slice rejects %s and recovers when the source becomes local`,
-  async (_case, bad, error) => {
-    const provider = vi.fn<SliceProvider>(async (request) => ({
-      ...remote_reply(request),
-      ...bad,
-    }))
+  [`short`, new Float32Array(2), /16 Float32 scalars for 0, got 2 Float32Array/],
+  [`infinite`, new Float32Array(16).fill(Infinity), /Infinite scalar/],
+  // Plain JavaScript hosts can return anything.
+  [`Float64`, new Float64Array(16) as unknown as Float32Array, /got 16 Float64Array/],
+])(
+  `remote slice rejects %s data and recovers when the source becomes local`,
+  async (_case, data, error) => {
+    const provider = vi.fn<SliceProvider>().mockResolvedValue(data)
     const { props } = await mount_view(remote_volume(local), 4, provider)
     expect(document.body.textContent).toMatch(error)
     expect(document.body.textContent).toContain(`Cross-section failed`)
@@ -459,7 +449,7 @@ test(`standalone slices report missing providers and host failures, then recover
   props.volume_provider = {
     slice: vi.fn<SliceProvider>().mockRejectedValue(new Error(`offline`)),
   }
-  await vi.advanceTimersByTimeAsync(0)
+  await vi.advanceTimersByTimeAsync(100)
   expect(document.body.textContent).toContain(`offline`)
   props.volume_provider = { slice: async (request: SliceRequest) => remote_reply(request) }
   await vi.advanceTimersByTimeAsync(100)

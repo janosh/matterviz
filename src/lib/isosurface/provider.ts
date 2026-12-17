@@ -1,18 +1,25 @@
-import { identity_token } from 'svelte-widgets/utils'
-import { MAX_SORTED_LOBES } from './geometry.ts'
-import type { IsosurfaceResult, VolumeSource } from './types.ts'
+import type { Vec2 } from '#lib/math.ts'
+import { identity_token, plain_copy } from 'svelte-widgets/utils'
+import {
+  type CartesianPlane,
+  finish_slice,
+  slice_layout,
+  type SliceProvider,
+  type SliceResult,
+} from './slice.ts'
+import type { IsosurfaceResult, RemoteVolume, VolumeSource } from './types.ts'
 
 // Both replacing a field and retargeting the same metadata object invalidate its samples.
 export const field_key = (volume: VolumeSource) => `${identity_token(volume)}:${volume.id}`
 
 export function validate_scalars(
   scalars: Float32Array | undefined,
-  vertices: number,
+  count: number,
   id: string,
-) {
-  if (!(scalars instanceof Float32Array) || scalars.length !== vertices)
+): asserts scalars is Float32Array {
+  if (!(scalars instanceof Float32Array) || scalars.length !== count)
     throw new RangeError(
-      `Expected one scalar per vertex for ${id}, got ${scalars?.length ?? 0} scalars for ${vertices} vertices`,
+      `Expected ${count} Float32 scalars for ${id}, got ${scalars?.length ?? `no`} ${scalars?.constructor.name ?? `value`}`,
     )
   if (scalars.includes(Infinity) || scalars.includes(-Infinity))
     throw new RangeError(`Infinite scalar in ${id}`)
@@ -46,19 +53,37 @@ export function validate_surface({
 
   if (!lobes) return
   const { offsets, spheres } = lobes
-  const count = offsets.length - 1
   if (
     !(offsets instanceof Uint32Array) ||
     !(spheres instanceof Float32Array) ||
-    count < 1 ||
-    count > MAX_SORTED_LOBES ||
-    spheres.length !== 4 * count ||
+    offsets.length < 2 ||
+    spheres.length !== 4 * (offsets.length - 1) ||
     offsets[0] !== 0 ||
-    offsets[count] !== indices.length
+    offsets.at(-1) !== indices.length ||
+    offsets.some((offset, idx) => offset % 3 || (idx && offset <= offsets[idx - 1]))
   )
-    throw new RangeError(`Invalid surface lobe layout`)
-  for (let idx = 0; idx < count; idx++)
-    if (offsets[idx] >= offsets[idx + 1] || offsets[idx] % 3 || spheres[4 * idx + 3] < 0)
-      throw new RangeError(`Invalid range or radius for lobe ${idx}`)
-  if (!spheres.every(Number.isFinite)) throw new RangeError(`Invalid lobe bounds`)
+    throw new RangeError(`Invalid surface lobes`)
+}
+
+// Null when the plane misses the cell. Only the samples come from the host.
+export async function request_plane_slice(
+  volume: RemoteVolume,
+  plane: CartesianPlane,
+  resolution: number | Vec2,
+  provider: SliceProvider | undefined,
+  signal: AbortSignal,
+): Promise<SliceResult | null> {
+  const { id } = volume
+  if (!provider) throw new Error(`Missing slice provider for ${id}`)
+  const layout = slice_layout(volume, plane, { resolution })
+  if (!layout) return null
+  const { width, height } = layout
+  const data = await provider({
+    volume_id: id,
+    plane: plain_copy(plane),
+    resolution: [width, height],
+    signal,
+  })
+  validate_scalars(data, width * height, id)
+  return finish_slice(layout, data)
 }

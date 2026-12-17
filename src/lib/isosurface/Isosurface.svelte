@@ -14,7 +14,7 @@
   import { BackSide, type BufferGeometry, DoubleSide, FrontSide } from 'three/webgpu'
   import { compute_scalar_range, is_signed_range, set_vertex_colors } from './coloring.ts'
   import { compute_geometries_async } from './async-geometry.svelte.ts'
-  import { compute_isosurface_geometries, type GeometryResult } from './geometry.ts'
+  import { compute_isosurface_geometries } from './geometry.ts'
   import { create_surface_requests } from './requests.ts'
   import { field_key, validate_scalars, validate_surface } from './provider.ts'
   import { get_isosurface_error_handler, type IsosurfaceErrorHandler } from './context.ts'
@@ -212,20 +212,11 @@
       : undefined
   }
 
-  // If either sign failed, the other has no consumer unless another layer needs it.
   function needed_keys() {
     const live = new Set<string>()
-    const { results } = requests
-    for (const group of groups) {
-      const broken = group.find(
-        ({ geo_key, base_key }) =>
-          results.get(geo_key) === null || results.get(base_key) === null,
-      )
-      for (const { source, geo_key, base_key, remote } of broken ? [broken] : group) {
-        live.add(geo_key)
-        live.add(base_key)
-        if (!remote && !results.has(base_key)) live.add(source)
-      }
+    for (const { source, geo_key, base_key, remote } of surfaces) {
+      live.add(geo_key).add(base_key)
+      if (!remote && !requests.results.has(base_key)) live.add(source)
     }
     return live
   }
@@ -250,34 +241,28 @@
 
   // Post one grid per prepared region, including all its signed levels.
   const completed_local = new Map<number, SurfaceLevel[]>()
-  function local_meshes(levels: SurfaceLevel[], signal: AbortSignal) {
+  async function local_meshes(levels: SurfaceLevel[], signal: AbortSignal) {
     const jobs = [...Map.groupBy(levels, prepared_grid)].map(([prepared, batch]) => ({
       ...prepared,
       surfaces: batch.map(({ base_key: token, isovalue }) => ({ token, isovalue })),
     }))
     const worker =
-      typeof window !== `undefined` &&
       can_create_worker() &&
       jobs.some(({ grid, clip }) => grid.values.length * (clip?.cells.length ?? 1) >= 200_000)
-    const collect = ({ surfaces: meshes }: GeometryResult) => {
-      signal.throwIfAborted()
-      const by_token = new Map(meshes.map((mesh) => [mesh.token, mesh]))
-      for (const mesh of meshes) {
-        record_stage(`marching_cubes`, mesh.marching_cubes_ms, {
-          worker,
-          vertices: mesh.positions.length / 3,
-        })
-      }
-      if (worker) {
-        for (const [idx, group] of Map.groupBy(levels, (level) => level.layer_idx))
-          completed_local.set(idx, group)
-      }
-      // Missing tokens fail the batch length check. Empty meshes still carry their token.
-      return levels.flatMap(({ base_key }) => by_token.get(base_key) ?? [])
-    }
-    return worker
-      ? compute_geometries_async({ volumes: jobs }, {}, { signal }).then(collect)
-      : collect(compute_isosurface_geometries({ volumes: jobs }))
+    const { surfaces: meshes } = worker
+      ? await compute_geometries_async({ volumes: jobs }, {}, { signal })
+      : compute_isosurface_geometries({ volumes: jobs })
+    signal.throwIfAborted()
+    for (const { marching_cubes_ms, positions } of meshes)
+      record_stage(`marching_cubes`, marching_cubes_ms, {
+        worker,
+        vertices: positions.length / 3,
+      })
+    for (const [idx, group] of Map.groupBy(levels, (level) => level.layer_idx))
+      completed_local.set(idx, group)
+    const by_token = new Map(meshes.map((mesh) => [mesh.token, mesh]))
+    // Missing tokens fail the batch length check. Empty meshes still carry their token.
+    return levels.flatMap(({ base_key }) => by_token.get(base_key) ?? [])
   }
 
   function start_requests(live: Set<string>) {
@@ -346,19 +331,18 @@
     start_requests(live)
     const levels = groups.flatMap(display_levels)
     completed_local.clear()
-    // Draw order can differ from layer order. Reserve unchanged slots before moving any mesh.
-    const slots = new Map(levels.map(({ key, geo_key }) => [key, geo_key]))
-    const unchanged = ({ level }: MeshEntry) => slots.get(level.key) === level.geo_key
-    if (levels.length === active_entries.length && active_entries.every(unchanged))
-      return levels.length
-    const reusable = Map.groupBy(active_entries, (entry) =>
-      unchanged(entry) ? entry.level.key : entry.level.geo_key,
+    const shown = new Map(active_entries.map(({ level }) => [level.key, level.geo_key]))
+    if (
+      levels.length === shown.size &&
+      levels.every(({ key, geo_key }) => shown.get(key) === geo_key)
     )
+      return levels.length
+    const reusable = Map.groupBy(active_entries, ({ level }) => level.geo_key)
     const entries: MeshEntry[] = []
     let cache_hits = 0
     for (const level of levels) {
       const { geo_key, remote_color } = level
-      const cached = (reusable.get(level.key) ?? reusable.get(geo_key))?.shift()
+      const cached = reusable.get(geo_key)?.shift()
       if (cached) {
         cache_hits++
         entries.push({ ...cached, level })
@@ -410,10 +394,8 @@
   const geo_sig = $derived(JSON.stringify(surfaces.map(({ key, geo_key }) => [key, geo_key])))
 
   function prune_requests(live: Set<string>) {
-    requests.retain(
-      live,
-      active_entries.flatMap(({ level }) => [level.base_key, level.geo_key]),
-    )
+    for (const { level } of active_entries) live.add(level.base_key).add(level.geo_key)
+    requests.retain(live)
   }
 
   function refresh() {

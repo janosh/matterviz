@@ -14,7 +14,23 @@ export * from './context.ts'
 export * from './parse.ts'
 export * from './parse-vaspwave.ts'
 export * from './sampling.ts'
-export * from './slice.ts'
+export {
+  hkl_slice_plane,
+  resolve_slice_cartesian_point,
+  resolve_slice_plane,
+  sample_plane_slice,
+  sample_remote_slice,
+  slice_cell_polygon,
+  upsample_volume,
+  volume_center,
+} from './slice.ts'
+export type {
+  CartesianPlane,
+  PlaneSliceOptions,
+  SliceProvider,
+  SliceRequest,
+  SliceResult,
+} from './slice.ts'
 export * from './slice-rendering.ts'
 export * from './slice-settings.ts'
 export * from './types.ts'

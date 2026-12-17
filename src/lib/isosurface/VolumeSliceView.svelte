@@ -7,15 +7,13 @@
   import type { ExportProps } from 'svelte-widgets/export'
   import type { HTMLAttributes } from 'svelte/elements'
   import {
-    request_plane_slice,
     resolve_slice_plane,
     sample_plane_slice,
     upsample_volume,
     type CartesianPlane,
-    type SliceProvider,
     type SliceResult,
   } from './slice.ts'
-  import { field_key } from './provider.ts'
+  import { field_key, request_plane_slice } from './provider.ts'
   import { create_volume_slice_settings, type VolumeSliceSettings } from './slice-settings.ts'
   import { is_local_volume, type VolumeProvider, type VolumeSource } from './types.ts'
   import VolumeSlice from './VolumeSlice.svelte'
@@ -88,14 +86,8 @@
     remote_field = field
     const { plane, resolution } = sampling
     const provider = slice_provider
-    if (!provider) {
-      remote_slice = new Error(`Missing slice provider for ${id}`)
-      return
-    }
     loading = true
     const signal = getAbortSignal()
-    // State read inside a host callback must not become a sampling dependency.
-    const request: SliceProvider = (payload) => untrack(() => provider(payload))
     // Send a new field immediately, then at most ten planes per second while dragging.
     const send = async () => {
       last_request = { id, time: performance.now() }
@@ -103,7 +95,7 @@
         source,
         plane,
         resolution,
-        request,
+        provider,
         signal,
       ).catch(to_error)
       if (signal.aborted) return
@@ -111,7 +103,8 @@
       loading = false
     }
     const delay = last_request?.id === id ? last_request.time + 100 - performance.now() : 0
-    if (delay <= 0) return void send()
+    // State read inside a host callback must not become a sampling dependency.
+    if (delay <= 0) return untrack(() => void send())
     const timer = setTimeout(send, delay)
     return () => clearTimeout(timer)
   })
