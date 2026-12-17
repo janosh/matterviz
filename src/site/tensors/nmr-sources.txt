@@ -1,12 +1,22 @@
 aluminosilicate.OUTCAR contains the species, lattice, positions, forces and electric field gradients from
 https://github.com/materialsproject/pymatgen/blob/349ab92fdd819c52a5f55a5226ab8dd958fe07af/test-files/io/vasp/fixtures/nmr/efg/AlPO4/OUTCAR
 The OUTCAR identifies Ca2 Al8 Si4 H4 O24 despite the upstream directory name.
+hydromagnesite.OUTCAR contains the species, final lattice, positions, forces and symmetrized valence chemical shift tensors from
+https://github.com/materialsproject/pymatgen/blob/349ab92fdd819c52a5f55a5226ab8dd958fe07af/test-files/io/vasp/fixtures/nmr/cs/basic/hydromagnesite/OUTCAR
 Copyright (c) 2011-2012 MIT & The Regents of the University of California,
 through Lawrence Berkeley National Laboratory
 
 NH2.out contains the geometry, hyperfine and electric field gradient matrices from
 https://github.com/Spin-Chemistry-Labs/radicalpy/blob/3f547bd5afa628a34ff68218fbbc351418b3e247/examples/data/NH2_A.out
 Copyright (c) 2022 Lewis Antill
+
+CH3.out contains the geometry and raw hyperfine matrices from
+https://github.com/conradsz/StructureHyperfineRelations/blob/f82551c828e420e29c180429d54f0ebc3b6889ef/1_ExtractHyperfinesFromOrcaCalculations/CH3/0/0.out
+Copyright (c) 2023 Conrad Szczuka
+
+alanine.magres is the original CCP-NC dataset from
+https://github.com/CCP-NC/ccpnc-database/blob/8484b3b2d9e4689be369281fd226d4ce52f01221/tests/data/alanine.magres
+Copyright 2025 Collaborative Computational Project for NMR Crystallography (CCP-NC)
 
 MIT License
 

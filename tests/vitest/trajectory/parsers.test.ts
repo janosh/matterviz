@@ -1996,7 +1996,7 @@ describe(`XYZ`, () => {
   )
 
   it(`loads all six site gradients and their units from the JARVIS stishovite demo`, () => {
-    const example = read_maybe_gz(join(process.cwd(), `src/site/tensors/stishovite.extxyz`))
+    const example = read_maybe_gz(`src/site/tensors/stishovite.extxyz.gz`)
     const structure = parse_xyz(example)
     expect(structure.properties?.tensor_units).toEqual({ electric_field_gradient: `V/A^2` })
     // Opposite signs on the off-diagonal entries distinguish the two local orientations.

@@ -163,13 +163,31 @@ test(`tensor calculations, overlays and dropped NMR files share the visible stru
 }) => {
   await page.goto(`/structure/tensors`)
   const controls = page.locator(`.tensor-controls`)
-  const calculations = controls.getByRole(`group`, { name: `Calculations` })
+  const structures = controls.getByRole(`group`, { name: `Structure` })
   const examples = controls.getByRole(`button`, { name: /Choose structure/ })
   const settings = controls.getByRole(`button`, { name: `Tensor settings` })
   const tensor = controls.getByRole(`combobox`, { name: `Tensor`, exact: true })
   const viewer = page.locator(`.code-example .structure`).first()
   await examples.click()
-  await calculations.getByRole(`button`, { name: /Ethanol/ }).click()
+  const filters = structures.getByRole(`group`, { name: `Filter files` })
+  const entries = structures.locator(`.file-name`)
+  await filters.getByRole(`button`, { name: `SYNTHETIC` }).click()
+  await expect(entries).toHaveText([/Sulfur dioxide/, /Formaldehyde/, /Rutile/])
+  for (const [format, label, key] of [
+    [`OUTCAR`, `Hydromagnesite`, `chemical_shift_valence`],
+    [`MAGRES`, `Alanine`, `shielding`],
+    [`EXTXYZ`, `Hexagonal boron nitride`, `electric_field_gradient`],
+    [`ORCA`, `Methyl`, `hyperfine`],
+    [`JSON`, `Zinc oxide`, `electric_field_gradient`],
+  ]) {
+    await filters.getByRole(`button`, { name: format, exact: true }).click()
+    await expect(entries).toHaveCount(2)
+    await structures.getByRole(`button`, { name: label }).click()
+    await expect(tensor).toHaveValue(key)
+  }
+  await filters.getByRole(`button`, { name: `Clear file filter` }).click()
+  await expect(entries).toHaveCount(13)
+  await structures.getByRole(`button`, { name: /Ethanol/ }).click()
   await expect(tensor.locator(`option`)).toHaveCount(5)
   await settings.click()
   await expect(controls.getByLabel(`Axis order`)).toHaveValue(`haeberlen`)
@@ -190,14 +208,14 @@ test(`tensor calculations, overlays and dropped NMR files share the visible stru
   await controls.getByLabel(`Show O tensors`).uncheck()
   await expect(controls.getByLabel(`O tensor scale multiplier`)).toBeDisabled()
   await controls.getByRole(`button`, { name: `Remove Magnetic shielding overlay` }).click()
-  await calculations.getByRole(`button`, { name: /Muon hyperfine/ }).click()
+  await structures.getByRole(`button`, { name: /Muon hyperfine/ }).click()
   await expect(tensor).toHaveValue(`hyperfine`)
-  await calculations.getByRole(`button`, { name: /Stishovite/ }).click()
+  await structures.getByRole(`button`, { name: /Stishovite/ }).click()
   await expect(tensor).toHaveValue(`electric_field_gradient`)
   await expect(controls.getByLabel(`Si tensor scale multiplier`)).toHaveValue(`5`)
-  const vasp = calculations.getByRole(`button`, { name: /Calcium aluminosilicate/ })
-  const orca = calculations.getByRole(`button`, { name: /Amidogen/ })
-  await controls.getByRole(`button`, { name: /Rutile/ }).click()
+  const vasp = structures.getByRole(`button`, { name: /Calcium aluminosilicate/ })
+  const orca = structures.getByRole(`button`, { name: /Amidogen/ })
+  await structures.getByRole(`button`, { name: /Rutile/ }).click()
   await expect(controls.getByLabel(`Ti tensor color`)).toBeVisible()
   // Scrolling between mouse down and the first move cancels the chip's native drag.
   await viewer.scrollIntoViewIfNeeded()
@@ -217,12 +235,10 @@ test(`tensor calculations, overlays and dropped NMR files share the visible stru
     [`aluminosilicate.OUTCAR`, `Ca`],
     [`NH2.out`, `N`],
   ]) {
-    const response = await page.request.get(`/tensors/${file}`)
-    expect(response.ok()).toBe(true)
-    await drop_file(page, viewer, await response.text(), file)
+    await viewer.drop({ files: `src/site/tensors/${file}.gz` })
     await expect(examples).toContainText(file)
     await expect(controls.getByLabel(`${element} tensor scale multiplier`)).toHaveValue(`1`)
-    await expect(calculations.locator(`[aria-current]`)).toHaveCount(0)
+    await expect(structures.locator(`[aria-current]`)).toHaveCount(0)
   }
   await orca.click()
   await expect(orca).toHaveAttribute(`aria-current`, `true`)

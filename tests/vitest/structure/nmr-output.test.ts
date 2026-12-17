@@ -5,9 +5,11 @@ import {
   parse_vasp_outcar,
   parse_vasp_outcar_structure,
 } from '#lib/trajectory/parse/outcar.ts'
-import aluminosilicate from '#site/tensors/aluminosilicate.OUTCAR?raw'
-import amidogen from '#site/tensors/NH2.out?raw'
 import { describe, expect, it } from 'vite-plus/test'
+import { read_maybe_gz } from '../test-fixtures.ts'
+
+const aluminosilicate = read_maybe_gz(`src/site/tensors/aluminosilicate.OUTCAR.gz`)
+const amidogen = read_maybe_gz(`src/site/tensors/NH2.out.gz`)
 
 const coordinates = `CARTESIAN COORDINATES (ANGSTROEM)
 ---------------------------------

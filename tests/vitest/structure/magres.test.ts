@@ -4,9 +4,14 @@ import {
   parse_magres,
   parse_magres_json,
 } from '#lib/structure/parsers/magres.ts'
-import ethanol from '#site/tensors/ethanol.magres?raw'
-import muon from '#site/tensors/muon.magres.json'
 import { expect, test } from 'vite-plus/test'
+import { load_json, read_maybe_gz } from '../test-fixtures.ts'
+
+const ethanol = read_maybe_gz(`src/site/tensors/ethanol.magres.gz`)
+const muon = load_json<{
+  atoms: { atom: unknown[] }
+  magres: { hf: { A: unknown }[] }
+}>(`src/site/tensors/muon.magres.json.gz`)
 
 test(`CASTEP ethanol keeps nonsymmetric shielding and EFG contributions with their units`, () => {
   expect(detect_structure_type(`ethanol.magres`, ethanol)).toBe(`crystal`)
@@ -30,6 +35,24 @@ test(`CASTEP ethanol keeps nonsymmetric shielding and EFG contributions with the
       ],
     },
   })
+})
+
+test(`ZnO gradients use atomic units in Magres JSON`, () => {
+  const { sites, properties } = parse_structure_file(
+    read_maybe_gz(`src/site/tensors/ZnO.magres.json.gz`),
+  )
+  expect(properties?.tensor_units).toEqual({ electric_field_gradient: `au` })
+  // JVASP-1195 lists V/A^2. Divide by the CODATA 2022 atomic unit of EFG.
+  const atomic_unit = 97.173624424
+  const zinc = [-1.7, -1.703, 3.403]
+  const oxygen = [0.319, 0.317, -0.635]
+  expect(sites.map((site) => site.properties.electric_field_gradient)).toEqual(
+    [zinc, zinc, oxygen, oxygen].map(([xx, yy, zz]) => [
+      [xx / atomic_unit, 0, 0],
+      [0, yy / atomic_unit, 0],
+      [0, 0, zz / atomic_unit],
+    ]),
+  )
 })
 
 test(`Magres JSON keeps the muon distinct from ordinary hydrogen with the same index`, () => {

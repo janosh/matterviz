@@ -115,35 +115,73 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     'Formaldehyde (CH2O)': { structure: formaldehyde, direction: [0.7, 0, 1] },
     'Rutile (TiO2)': { structure: rutile, direction: [1, 0.6, 2] },
   }
-  const files = Object.keys(examples).map((name) => ({ name, url: ``, type: `example` }))
   const calculations = [
     {
-      name: `ethanol.magres`,
+      name: `ethanol.magres.gz`,
       label: `Ethanol`,
       type: `magres`,
       zoom: 82,
       scales: { H: 6, C: 1.5 },
     },
     {
-      name: `stishovite.extxyz`,
+      name: `alanine.magres.gz`,
+      label: `Alanine`,
+      type: `magres`,
+      scales: { H: 6, C: 1.5 },
+    },
+    {
+      name: `stishovite.extxyz.gz`,
       label: `Stishovite (SiO2)`,
       type: `extxyz`,
       scales: { Si: 5 },
     },
-    { name: `muon.magres.json`, label: `Muon hyperfine`, type: `json` },
     {
-      name: `aluminosilicate.OUTCAR`,
+      name: `BN.extxyz.gz`,
+      label: `Hexagonal boron nitride (BN)`,
+      type: `extxyz`,
+      scales: { N: 6 },
+    },
+    { name: `muon.magres.json.gz`, label: `Muon hyperfine`, type: `json` },
+    {
+      name: `ZnO.magres.json.gz`,
+      label: `Zinc oxide (ZnO)`,
+      type: `json`,
+      scales: { O: 4 },
+    },
+    {
+      name: `aluminosilicate.OUTCAR.gz`,
       label: `Calcium aluminosilicate`,
       type: `outcar`,
       scales: { Ca: 12, Al: 6, Si: 9, H: 2 },
     },
-    { name: `NH2.out`, label: `Amidogen (NH2)`, type: `orca` },
+    {
+      name: `hydromagnesite.OUTCAR.gz`,
+      label: `Hydromagnesite`,
+      type: `outcar`,
+      scales: { H: 6 },
+    },
+    { name: `NH2.out.gz`, label: `Amidogen (NH2)`, type: `orca` },
+    {
+      name: `CH3.out.gz`,
+      label: `Methyl (CH3)`,
+      type: `orca`,
+      scales: { H: 2 },
+    },
   ].map((file) => ({ ...file, url: `/tensors/${file.name}` }))
+  const files = [
+    ...Object.keys(examples).map((name) => ({
+      name,
+      label: name,
+      url: ``,
+      type: `synthetic`,
+    })),
+    ...calculations,
+  ]
   const initial = files[0].name
   let selected = $state(initial)
   let filename = $state<string>()
   const example_label = $derived(
-    calculations.find(({ name }) => name === selected)?.label ?? selected,
+    files.find(({ name }) => name === selected)?.label ?? selected,
   )
   let examples_open = $state(false)
   let settings_open = $state(false)
@@ -186,7 +224,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     scene_props.camera_direction = undefined
     const available = site_tensor_keys(loaded)
     const property = available.includes(`shielding`) ? `shielding` : available[0]
-    // Keep the VASP forces available in the controls, out of the way of the EFG.
+    // Keep VASP forces available in the controls without obscuring the tensors.
     scene_props.vector_configs =
       example?.type === `outcar` ? { force: { visible: false } } : {}
     // Let the same URL be opened again after a drop replaced its contents.
@@ -280,13 +318,6 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
         role="group"
         aria-label="Structure"
         {files}
-        active_files={[selected]}
-        on_click={choose_structure}
-      />
-      <FilePicker
-        role="group"
-        aria-label="Calculations"
-        files={calculations}
         active_files={[selected]}
         on_click={choose_structure}
       />
@@ -438,15 +469,23 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
 </style>
 ```
 
-The first three examples use illustrative values in arbitrary units. Ethanol, stishovite and the calcium aluminosilicate magnify smaller tensors by the factors shown in **Settings**. Set the element multipliers to 1 to compare magnitudes directly.
+The **Synthetic** examples use illustrative values in arbitrary units. Some calculations magnify smaller tensors for visibility. Set all element multipliers to 1 in **Settings** to compare magnitudes directly.
 
 ## Calculation files
 
-The [ethanol](/tensors/ethanol.magres) and [muon](/tensors/muon.magres.json) calculations come from [CrystVis](https://github.com/CCP-NC/crystvis-js/tree/35cfcaa30ee9a04036d666ec4fbf182eb4d8138e/test/data) ([MIT license](/tensors/crystvis-license.txt)).
+Each format has two gzip downloads. Drop a file directly onto the viewer to inspect it with the default scales.
 
-The [VASP OUTCAR](/tensors/aluminosilicate.OUTCAR) contains electric field gradients for 42 sites in a calcium aluminosilicate (CaAl4Si2H2O12). The [ORCA output](/tensors/NH2.out) contains both hyperfine and electric field gradient tensors for the NH2 radical. These excerpts retain the geometry and tensor tables from [pymatgen](https://github.com/materialsproject/pymatgen/blob/349ab92fdd819c52a5f55a5226ab8dd958fe07af/test-files/io/vasp/fixtures/nmr/efg/AlPO4/OUTCAR) and [RadicalPy](https://github.com/Spin-Chemistry-Labs/radicalpy/blob/3f547bd5afa628a34ff68218fbbc351418b3e247/examples/data/NH2_A.out) ([MIT licenses](/tensors/nmr-sources.txt)).
+| Format       | Examples                                                                                                              | Tensors                                                     |
+| ------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| MAGRES       | [Ethanol](/tensors/ethanol.magres.gz) and [alanine](/tensors/alanine.magres.gz)                                       | Magnetic shielding and electric field gradient (EFG)        |
+| Magres JSON  | [Muon](/tensors/muon.magres.json.gz) and [zinc oxide](/tensors/ZnO.magres.json.gz)                                    | Muon hyperfine coupling and ZnO EFG                         |
+| Extended XYZ | [Stishovite](/tensors/stishovite.extxyz.gz) and [hexagonal boron nitride](/tensors/BN.extxyz.gz)                      | EFG                                                         |
+| VASP OUTCAR  | [Calcium aluminosilicate](/tensors/aluminosilicate.OUTCAR.gz) and [hydromagnesite](/tensors/hydromagnesite.OUTCAR.gz) | EFG and valence chemical shift, respectively                |
+| ORCA         | [Amidogen](/tensors/NH2.out.gz) and [methyl](/tensors/CH3.out.gz)                                                     | Hyperfine coupling for both radicals, plus EFG for amidogen |
 
-[Stishovite](/tensors/stishovite.extxyz) uses Cartesian positions and EFG tensors converted from [JARVIS-EFG, JVASP-58348](https://doi.org/10.6084/m9.figshare.12307700.v2) by K. Choudhary, J. N. Ansari, I. I. Mazin and K. L. Sauer ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+Ethanol and the muon calculation come from [CrystVis](/tensors/crystvis-license.txt). The [sources and MIT licenses](/tensors/nmr-sources.txt) cover alanine from CCP-NC and the geometry and tensor tables excerpted from pymatgen, RadicalPy and Conrad Szczuka’s ORCA calculations.
+
+Stishovite (JVASP-58348), hexagonal boron nitride (JVASP-17) and zinc oxide (JVASP-1195) use Cartesian positions converted from [JARVIS-EFG](https://doi.org/10.6084/m9.figshare.12307700.v2) by K. Choudhary, J. N. Ansari, I. I. Mazin and K. L. Sauer ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The Extended XYZ files keep the original EFG units of V/A^2. The ZnO calculation uses [atomic units](https://physics.nist.gov/cgi-bin/cuu/Value?auefg=) for Magres JSON.
 
 ## Input and scale
 
