@@ -1287,7 +1287,7 @@
   resize="both"
   pane_class="controls-pane"
   toggle_class="structure-controls-toggle"
-  pane_style="--pane-max-height: var(--struct-pane-max-height, 70vh); --pane-padding: 1ex 1ex 0; --settings-pack-min: 11em;"
+  pane_style="--pane-max-height: var(--struct-pane-max-height, 70vh); --pane-padding: 0 1ex; --settings-pack-min: 11em;"
   toggle_style=""
   toggle_props={{
     title: controls_open ? `` : `Structure controls`,
@@ -2040,6 +2040,8 @@
 <style>
   /* Value tracks grow with typed numbers; sliders use the remaining space. */
   :global(.controls-pane) {
+    /* Match DraggablePane's bottom resize gutter outside the scrolling content. */
+    padding-block: 8px;
     --ctrl-label-w: 9.4em;
     --ctrl-value-w: minmax(6ch, max-content);
     --ctrl-cols: var(--ctrl-label-w) var(--ctrl-value-w) minmax(0, 1fr);
