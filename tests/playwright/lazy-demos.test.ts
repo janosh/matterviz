@@ -62,20 +62,23 @@ test(`tensor demo keeps Auto scale in place and switches datasets per structure`
   const auto = controls.getByRole(`checkbox`, { name: `Auto scale` })
   const scale = controls.getByRole(`slider`)
   const toggle_offset = async () => {
-    const [toggle, slider] = await Promise.all([require_bbox(auto), require_bbox(scale)])
-    return [toggle.x - slider.x, toggle.y - slider.y]
+    const [toggle, bar] = await Promise.all([require_bbox(auto), require_bbox(controls)])
+    return [toggle.x - bar.x, toggle.y - bar.y]
   }
   const canvas = page.locator(`.code-example .structure canvas`).first()
   await wait_for_canvas_rendered(canvas)
+  await expect(controls.locator(`input`).last()).toHaveAttribute(`type`, `range`)
   await scale.fill(`0.11`)
   for (const width of [390, 1180]) {
     await page.setViewportSize({ width, height: 900 })
     const position = await toggle_offset()
     await auto.check()
-    await expect(scale).toBeDisabled()
+    await expect(scale).toHaveCount(0)
+    await expect(controls).not.toContainText(`Å per unit`)
     expect(await toggle_offset()).toEqual(position)
     await auto.uncheck()
     await expect(scale).toHaveValue(`0.11`)
+    expect(await toggle_offset()).toEqual(position)
   }
   const structure = controls.getByRole(`combobox`, { name: `Structure` })
   const tensor = controls.getByRole(`combobox`, { name: `Tensor` })

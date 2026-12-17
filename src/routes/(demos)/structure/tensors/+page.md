@@ -144,21 +144,6 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
   {#if tensor}
     <div>
       <label>
-        Scale
-        <input
-          type="range"
-          min="0.05"
-          max="0.5"
-          step="0.01"
-          value={tensor.scale ?? manual_scale}
-          disabled={tensor.scale === undefined}
-          oninput={({ currentTarget }) => {
-            if (tensor) tensor.scale = currentTarget.valueAsNumber
-          }}
-        />
-        <span>{tensor.scale === undefined ? `Auto` : `${tensor.scale} Å per unit`}</span>
-      </label>
-      <label>
         <input
           type="checkbox"
           checked={tensor.scale === undefined}
@@ -170,6 +155,13 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
       <label
         ><input type="checkbox" bind:checked={tensor.anisotropy_only} /> Anisotropy only</label
       >
+      {#if tensor.scale !== undefined}
+        <label>
+          Scale
+          <input type="range" min="0.05" max="0.5" step="0.01" bind:value={tensor.scale} />
+          <span>{tensor.scale} Å per unit</span>
+        </label>
+      {/if}
     </div>
   {/if}
 </div>
