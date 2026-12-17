@@ -16,7 +16,11 @@ import { TENSOR_SHELL_COLOR, type TensorLayer, type TensorEllipsoid } from './si
 import { site_adp, site_ellipsoid } from './thermal-ellipsoids.ts'
 
 // One record per wedge; an ordered atom is a single full-turn wedge
-export type RenderAtom = PartialAtom & { species: Site[`species`] }
+export type RenderAtom = PartialAtom & {
+  species: Site[`species`]
+  // Tensor shells anchor labels at their outer extent, but highlights hug the solid atom.
+  core_radius?: number
+}
 // For thermal and site tensors, `ellipsoid` maps the unit sphere onto the drawn surface.
 type EllipsoidRenderAtom = RenderAtom & EllipsoidAtom
 export type AtomGroups = {
@@ -196,6 +200,7 @@ export class AtomGroupBuilder {
                 const drawn = {
                   ...atom,
                   layer_idx,
+                  core_radius: core,
                   radius: 2 * Math.max(...shape.semi_axes),
                   ellipsoid: shape.transform,
                   shell_color:

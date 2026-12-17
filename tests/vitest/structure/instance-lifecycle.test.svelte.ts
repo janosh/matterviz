@@ -80,6 +80,7 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
   Raycaster,
+  SphereGeometry,
   TubeGeometry,
   Vector3,
 } from 'three/webgpu'
@@ -541,31 +542,35 @@ test.each<[string, SceneProps, string?, string?, [number, number]?]>([
   expect([style.backgroundColor, style.color]).toEqual([bg, text_color])
 })
 
-// The hover shell hugs the atom: HOVER_SHELL_SCALE (a hair outside), not a bulkier sphere
-test(`hover shell wraps the hovered atom at HOVER_SHELL_SCALE of its radius`, () => {
-  const interactivity = spy_interactivity()
-  const { scene } = mount_structure({ show_bonds: `never`, structure: lone_c })
-  scene.updateMatrixWorld()
-  pointer_at(interactivity(), 0, 0, [`pointermove`])
-  const atoms = scene
-    .getObjectsByProperty(`type`, `Mesh`)
-    .find((mesh) => mesh instanceof AtomInstances)
-  if (!(atoms instanceof AtomInstances)) throw new TypeError(`no atom instances`)
-  const atom_matrix = new Matrix4()
-  atoms.getMatrixAt(0, atom_matrix)
-  const atom_scale = new Vector3().setFromMatrixScale(atom_matrix).x
-  // the shell: a plain mesh on the shared 0.5-radius sphere, centred on the atom
-  const shell = scene
-    .getObjectsByProperty(`type`, `Mesh`)
-    .find(
-      (mesh) =>
-        !(mesh instanceof AtomInstances) &&
-        mesh.position.length() < 1e-9 &&
-        mesh.scale.x > atom_scale,
+test.each([
+  [`atom center`, undefined, 0],
+  [`tensor tip`, { key: `efg`, scale: 0.125 }, 0.45],
+] as const)(
+  `hovering the %s highlights just the solid atom`,
+  (_target, site_tensor, ray_x) => {
+    const interactivity = spy_interactivity()
+    const [site] = carbons_at(0)
+    // The tensor reaches x = 0.5, well past its reduced core radius of 0.15.
+    // oxfmt-ignore
+    site.properties = { efg: [[-4, 0, 0], [0, 1, 0], [0, 0, 3]] }
+    const { scene } = mount_structure({
+      show_bonds: `never`,
+      structure: { sites: [site] },
+      site_tensor,
+    })
+    scene.updateMatrixWorld()
+    pointer_at(interactivity(), ray_x, 0, [`pointermove`])
+    const [atoms] = meshes_of(scene, AtomInstances)
+    const atom_matrix = new Matrix4()
+    atoms.getMatrixAt(0, atom_matrix)
+    const atom_scale = new Vector3().setFromMatrixScale(atom_matrix).x
+    const shell = meshes_of<Mesh>(scene, Mesh).find(
+      (mesh) => !(mesh instanceof InstancedMesh) && mesh.geometry instanceof SphereGeometry,
     )
-  // instance matrices are Float32 (eps 1.2e-7): the atom scale reads back to ~2e-8 relative
-  expect(shell?.scale.x).toBeCloseTo(HOVER_SHELL_SCALE * atom_scale, 6)
-})
+    // instance matrices are Float32 (eps 1.2e-7): the atom scale reads back to ~2e-8 relative
+    expect(shell?.scale.x).toBeCloseTo(HOVER_SHELL_SCALE * atom_scale, 6)
+  },
+)
 
 test(`dragging the depth cue strength while it is on keeps its depth points`, () => {
   mock_canvas_context({ getImageData: () => ({ data: new Uint8ClampedArray(4).fill(255) }) })

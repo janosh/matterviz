@@ -1550,8 +1550,8 @@
     const add = (kind: HighlightTarget[`kind`], site_idx: number, color: string) => {
       const site = get_site(structure, site_idx)
       if (!site) return
-      const radius =
-        atom_groups.first_by_site.get(site_idx)?.radius ?? get_site_radius(site, site_idx)
+      const atom = atom_groups.first_by_site.get(site_idx)
+      const radius = atom?.core_radius ?? atom?.radius ?? get_site_radius(site, site_idx)
       targets.push({ kind, site, site_idx, color, radius })
     }
     if (hovered_idx !== null) {
@@ -1892,8 +1892,8 @@
       <!-- hovered site tooltip -->
       {#if hovered_site && tooltip !== false && !camera_is_moving && (pointer.tooltip_active || active_sites.includes(hovered_idx ?? -1))}
         {@const site_idx = hovered_idx ?? -1}
-        {@const hover_shell = highlight_targets.find(({ kind }) => kind === `hover`)}
-        <!-- keeps clear of the hover shell (radius 0.5 scaled, see SiteHighlights) -->
+        <!-- Keep the tooltip clear of the full tensor even when only the core lights up. -->
+        {@const extent = hovered_atom?.radius ?? get_site_radius(hovered_site, site_idx)}
         <SiteTooltip
           site={hovered_site}
           {site_idx}
@@ -1909,7 +1909,7 @@
             : palette}
           bond_summary={bond_neighbor_summary(filtered_bond_pairs, site_idx, structure)}
           tensors={tensor_layers.flatMap((layer) => layer.readout(site_idx) ?? [])}
-          anchor_radius={0.5 * HOVER_SHELL_SCALE * (hover_shell?.radius ?? 0)}
+          anchor_radius={0.5 * HOVER_SHELL_SCALE * extent}
           extra_rows={tooltip}
         />
       {/if}
