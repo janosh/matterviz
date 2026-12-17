@@ -237,7 +237,12 @@ test.each([
   [`vertex index`, { indices: new Uint32Array([0, 1, 3]) }],
   [`triangle indices`, { indices: new Uint32Array(2) }],
   [`Nonfinite`, { positions: new Float32Array(9).fill(NaN) }],
-  [`lobe`, { lobes: { offsets: new Uint32Array([0, 6]), spheres: new Float32Array(4) } }],
+  [`triangle indices`, { indices: new Uint32Array() }],
+  [
+    `lobe layout`,
+    { lobes: { offsets: new Uint32Array([0, 6]), spheres: new Float32Array(4) } },
+  ],
+  [`lobe 1`, { lobes: { offsets: new Uint32Array([0, 1, 3]), spheres: new Float32Array(8) } }],
 ] as const)(`bad reply preserves the mesh (%s, case %#)`, async (message, bad) => {
   const { mesh, provider, change, on_error } = mount_provider()
   await settle()
@@ -275,7 +280,7 @@ test(`provider skips style edits and supersedes pending quality changes`, async 
 })
 
 test(`signed requests carry the host window without UI state`, async () => {
-  const { settings, provider } = mount_provider({ show_negative: true, isovalue: -0.4 })
+  const { props, settings, provider } = mount_provider({ show_negative: true, isovalue: -0.4 })
   settings.interpolation = `cubic`
   settings.display_range = [
     [0.2, 0.8],
@@ -293,6 +298,11 @@ test(`signed requests carry the host window without UI state`, async () => {
     })
     expect(payload).not.toHaveProperty(`layer`)
   }
+  settings.display_range = undefined
+  props.supercell = parse_supercell_matrix(`1 1 0 -1 1 0 0 0 1`)
+  await settle()
+  const frame = provider.mock.lastCall?.[0].window?.frame
+  expect(structuredClone(frame)).toEqual(props.supercell)
 })
 
 const mirrored = { show_negative: true, opacity: 1 }
@@ -880,8 +890,10 @@ describe(`Isosurface`, () => {
     await settle()
     props.settings.halo = 0.25
     await settle()
-    pending[0].resolve()
+    // the finished window draws until its replacement lands, else a drag shows nothing
+    pending[0].resolve(first_worker_result())
     await settle()
+    expect(meshes()).toHaveLength(2)
     const jobs = compute_geometries_async.mock.calls.map(([input]) => input.volumes[0])
     expect(jobs.map(({ clip }) => clip?.range[0])).toEqual([
       [0, 1],

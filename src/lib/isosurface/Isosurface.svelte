@@ -318,24 +318,18 @@
     }
   }
 
-  // A mirrored pair changes together. A local worker may finish an intermediate
-  // threshold during a drag, but never substitute another field, window or sign.
+  // A mirrored pair changes together. During a drag, a worker's intermediate threshold or
+  // window of the same field shows until the latest one lands.
   function display_levels(group: SurfaceLevel[], idx: number) {
     const { results } = requests
     if (group.every(({ geo_key }) => results.get(geo_key))) return group
     const completed = completed_local.get(idx)
     if (
       completed?.length === group.length &&
-      completed.every((level, pos) => {
-        const current = group[pos]
-        return (
-          !current.remote_color &&
-          level.key === current.key &&
-          level.source === current.source &&
-          level.grid_key === current.grid_key &&
-          results.get(level.geo_key)
-        )
-      })
+      completed.every(
+        ({ key, source, geo_key }, pos) =>
+          key === group[pos].key && source === group[pos].source && results.get(geo_key),
+      )
     )
       return completed
     return (
