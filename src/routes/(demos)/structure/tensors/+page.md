@@ -7,6 +7,7 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
 ```svelte example
 <script lang="ts">
   import {
+    FilePicker,
     make_site,
     Structure,
     TensorColors,
@@ -98,12 +99,13 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
     }),
   }
   const examples: Record<string, { structure: AnyStructure; direction: Vec3 }> = {
-    'Sulfur dioxide (SO₂)': { structure: sulfur_dioxide, direction: [0, 0, 1] },
+    'Sulfur dioxide (SO2)': { structure: sulfur_dioxide, direction: [0, 0, 1] },
     // The carbon shielding anisotropy is a disc seen edge-on along z.
-    'Formaldehyde (CH₂O)': { structure: formaldehyde, direction: [0.7, 0, 1] },
-    'Rutile (TiO₂)': { structure: rutile, direction: [1, 0.6, 2] },
+    'Formaldehyde (CH2O)': { structure: formaldehyde, direction: [0.7, 0, 1] },
+    'Rutile (TiO2)': { structure: rutile, direction: [1, 0.6, 2] },
   }
-  const [initial] = Object.keys(examples)
+  const files = Object.keys(examples).map((name) => ({ name, url: ``, type: `example` }))
+  const initial = files[0].name
   let selected = $state(initial)
   let manual_scale = $state(0.2)
   const scene_props = $state<StructureSettings>({
@@ -123,20 +125,16 @@ Compare magnetic shielding, electric field gradients (EFG) and polarizability in
 
 <div class="tensor-controls">
   <div>
-    <label>
-      Structure
-      <select
-        value={selected}
-        onchange={({ currentTarget }) => {
-          selected = currentTarget.value
-          scene_props.camera_direction = examples[selected].direction
-        }}
-      >
-        {#each Object.keys(examples) as name (name)}
-          <option value={name}>{name}</option>
-        {/each}
-      </select>
-    </label>
+    <FilePicker
+      role="group"
+      aria-label="Structure"
+      {files}
+      active_files={[selected]}
+      on_click={({ name }) => {
+        selected = name
+        scene_props.camera_direction = examples[name].direction
+      }}
+    />
     <label>
       Tensor
       <select

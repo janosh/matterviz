@@ -71,10 +71,13 @@ test(`tensor demo shares shell settings, auto scales each dataset and remembers 
   await expect(controls.getByRole(`checkbox`).last()).toHaveAccessibleName(`Auto scale`)
   await expect(auto).toBeChecked()
   await expect(scale).toHaveCount(0)
-  const structure = controls.getByRole(`combobox`, { name: `Structure` })
+  const structures = controls.getByRole(`group`, { name: `Structure` })
+  const current = structures.locator(`[aria-current=true]`)
+  await expect(current).toContainText(`Sulfur dioxide`)
   const tensor = controls.getByRole(`combobox`, { name: `Tensor` })
-  for (const name of [`Sulfur dioxide (SO₂)`, `Formaldehyde (CH₂O)`, `Rutile (TiO₂)`]) {
-    await structure.selectOption({ label: name })
+  for (const name of [`Sulfur dioxide`, `Formaldehyde`, `Rutile`]) {
+    await structures.getByRole(`button`, { name }).click()
+    await expect(current).toContainText(name)
     await wait_for_canvas_rendered(canvas)
     for (const key of [`electric_field_gradient`, `polarizability`, `shielding`]) {
       await expect_canvas_changed_by(canvas, () => tensor.selectOption(key))
@@ -106,7 +109,9 @@ test(`tensor demo shares shell settings, auto scales each dataset and remembers 
   await scale.press(`End`)
   await expect(scale).toHaveValue(`0.25`)
   await scale.fill(`0.17`)
-  await structure.selectOption({ label: `Sulfur dioxide (SO₂)` })
+  await structures.getByRole(`button`, { name: `Sulfur dioxide` }).press(`Enter`)
+  await expect(current).toContainText(`Sulfur dioxide`)
+  await expect(titanium).toHaveCount(0)
   await tensor.selectOption(`electric_field_gradient`)
   await expect(scale).toHaveValue(`0.17`)
   for (const width of [390, 1180]) {
