@@ -20,9 +20,10 @@ if TYPE_CHECKING:
 
 @pytest.mark.parametrize("widget_cls", [TreemapWidget, SunburstWidget])
 def test_hierarchy_config_defaults(widget_cls: type) -> None:
-    """Hierarchy config defaults to None so each renderer controls its own defaults."""
+    """The renderer picks defaults, with None reserved for hiding the color bar."""
     base_traits = {"widget_type", "css", "show_controls", "controls_open"}
     state = widget_cls().to_dict()
+    assert state.pop("color_bar") == {}
     non_none = {key for key, val in state.items() if val is not None} - base_traits
     assert not non_none, f"expected None defaults, got non-None for {sorted(non_none)}"
 
@@ -37,6 +38,9 @@ def test_hierarchy_config_defaults(widget_cls: type) -> None:
                 "label_min_font_size": 7,
                 "label_max_font_size": 14,
                 "parent_label_font_size": 16,
+                "metric_labels": "auto",
+                "value_labels": 2,
+                "value_unit": "LOC",
             },
             "label_fit",
         ),
@@ -61,6 +65,9 @@ def test_hierarchy_widget_traits(
         **geometry,
         "value_mode": "total",
         "label_text": "label+value",
+        "color_values": {"key": "energy"},
+        "color_scale": {"scheme": "interpolateViridis", "value_range": [0, 1]},
+        "color_bar": None,
         "max_children": 3,
         "export_formats": ["png", "webp", "jpeg", "svg", "csv"],
         "zoom_root_id": "root/a",
@@ -116,6 +123,14 @@ def test_hierarchy_widget_traits(
     ):
         with pytest.raises(tl.TraitError, match=match):
             widget.data = bad_data
+
+
+@pytest.mark.parametrize("mode", [0, -1, 1.5, True, "sometimes"])
+def test_invalid_treemap_label_mode(mode: object) -> None:
+    """Only explicit modes or positive integer depths enable label details."""
+    for key in ("metric_labels", "value_labels"):
+        with pytest.raises(tl.TraitError):
+            TreemapWidget(**{key: mode})
 
 
 @pytest.mark.parametrize("kind", ["treemap", "sunburst"])

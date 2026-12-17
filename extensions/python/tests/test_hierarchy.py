@@ -4,6 +4,7 @@ package sunbursts and treemaps.
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
@@ -166,11 +167,14 @@ def test_pkg_hierarchy(kind: Kind, tmp_path: Path) -> None:
         "io/cif.py": "# -*- coding: latin-1 -*-\nname = 'Å'\n",
         "io/table.json": "{}\n",
         "data/table.json": "{}\n",
+        "plot/config.json": "{}\n",  # non-code folder shares the module's name
         "plot.py": "x = 1  # inline\n\n\t# comment\ny = [\n    2,\n]\n",
     }
     for name, source in sources.items():
         (tmp_path / name).parent.mkdir(exist_ok=True)
         (tmp_path / name).write_text(source, encoding="latin-1")
+    (tmp_path / "loop").symlink_to(tmp_path, target_is_directory=True)
+    (tmp_path / "alias.py").symlink_to(tmp_path / "plot.py")
     # a trailing slash doesn't change the root's label
     widget = mv.pkg_hierarchy(f"{tmp_path}/", kind=kind, label_text="label+value")
     assert (widget.widget_type, widget.label_text) == (kind, "label+value")
@@ -180,6 +184,154 @@ def test_pkg_hierarchy(kind: Kind, tmp_path: Path) -> None:
         dict(label="plot", value=4),
     ]
     assert widget.data == dict(label=tmp_path.name, children=modules)
+
+
+def _record(hits: float, total: int, **extra: float) -> dict[str, dict[str, float]]:
+    return {"summary": dict(covered_lines=hits, num_statements=total, **extra)}
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_pkg_coverage(kind: Kind, tmp_path: Path) -> None:
+    """Pass exact counts for chart rollups and distinguish zero from missing data."""
+    root = tmp_path / "src/pkg"
+    (root / "sub").mkdir(parents=True)
+    (tmp_path / "code.py").write_text("value = 1")
+    for name in ("code.py", "sub/code.py", "sub.py", "empty.py"):
+        (root / name).write_text("value = 1\n" * 3)
+    # Branch-aware percent_covered can differ from statement coverage.
+    files = {
+        "src/pkg/code.py": _record(2, 3, percent_covered=40),
+        r"src\pkg\sub\code.py": _record(0, 1),
+        "src/pkg/empty.py": _record(0, 0),
+        "code.py": _record(1, 1),  # different file at the project root
+    }
+    if kind == "treemap":
+        path = tmp_path / "coverage.json"
+        path.write_text(json.dumps({"files": files}))
+        widget = mv.pkg_hierarchy(root, coverage=path)
+        assert isinstance(widget, mv.treemap)
+        assert widget.metric_labels == widget.value_labels == "auto"
+    else:
+        report = {"files": dict(reversed(files.items()))}
+        widget = mv.pkg_hierarchy(
+            root, kind=kind, coverage=report, coverage_root=tmp_path
+        )
+    assert widget.color_values == dict(
+        key="coverage",
+        format=".2%",
+        missing_color="#a1a1aa",
+        ratio=dict(unit="statements", items="files"),
+    )
+    assert widget.color_scale == {"scheme": "interpolateRdYlGn", "value_range": [0, 1]}
+    assert widget.color_bar == {"title": "Coverage", "tick_format": ".1%"}
+    assert "metadata" not in widget.data
+    code, empty, sub, unmeasured = widget.data["children"]
+    assert code["value"] == 3
+    assert code["metadata"]["coverage"] == [2, 3]
+    assert "metadata" not in sub
+    assert sub["children"][0]["metadata"]["coverage"] == [0, 1]
+    assert (sub["label"], unmeasured["label"]) == ("sub", "sub.py")
+    assert empty["metadata"]["coverage"] == [0, 0]
+    assert "metadata" not in unmeasured
+
+
+def test_pkg_label_settings(tmp_path: Path) -> None:
+    """Keep source-line counts independent of statement coverage."""
+    (tmp_path / "module.py").write_text("# comment\n\nvalue = 1\nvalue += 1\n")
+    plain = mv.pkg_hierarchy(tmp_path)
+    assert isinstance(plain, mv.treemap)
+    assert plain.metric_labels == plain.value_labels == "never"
+    lines = mv.pkg_hierarchy(tmp_path, line_labels="always")
+    assert isinstance(lines, mv.treemap)
+    assert lines.data["children"][0]["value"] == 2
+    assert lines.value_labels == "always"
+    assert lines.value_unit == "LOC"
+    assert lines.metric_labels == "never"
+    coverage = {"module.py": 75}
+    both = mv.pkg_hierarchy(tmp_path, coverage=coverage, line_labels=2)
+    assert isinstance(both, mv.treemap)
+    assert both.metric_labels == "auto"
+    assert both.value_labels == 2
+    hidden = mv.pkg_hierarchy(
+        tmp_path, coverage=coverage, coverage_labels="never", line_labels="never"
+    )
+    assert isinstance(hidden, mv.treemap)
+    assert hidden.metric_labels == hidden.value_labels == "never"
+    with pytest.raises(ValueError, match="coverage_labels requires coverage"):
+        mv.pkg_hierarchy(tmp_path, coverage_labels=1)
+    with pytest.raises(ValueError, match="require a treemap"):
+        mv.pkg_hierarchy(tmp_path, kind="sunburst", line_labels="auto")
+
+
+def test_pkg_coverage_percentages(tmp_path: Path) -> None:
+    """Accept absolute and package-relative percentages without inventing counts."""
+    for name in ("left", "right"):
+        (tmp_path / f"{name}.py").write_text("value = 1")
+    alias = tmp_path / "link"
+    alias.symlink_to(tmp_path, target_is_directory=True)
+    coverage = {f"{tmp_path}/left.py": 0, "right.py": 87.5}
+    widget = mv.pkg_hierarchy(
+        alias, coverage=coverage, color_bar=None, color_scale="interpolateCividis"
+    )
+    assert widget.color_bar is None
+    assert isinstance(widget, mv.treemap)
+    assert widget.metric_labels == widget.value_labels == "auto"
+    assert widget.color_scale == {"scheme": "interpolateCividis", "value_range": [0, 1]}
+    assert "metadata" not in widget.data
+    scores = [node["metadata"]["coverage"] for node in widget.data["children"]]
+    assert scores == [0, 0.875]
+    with pytest.warns(UserWarning, match="percentages are at most 1"):
+        tiny = mv.pkg_hierarchy(tmp_path, coverage={"left.py": 0.875})
+    assert tiny.data["children"][0]["metadata"]["coverage"] == 0.875 / 100
+    assert tiny.color_scale["scheme"] == "interpolateRdYlGn"
+    with pytest.raises(ValueError, match="Duplicate"):
+        mv.pkg_hierarchy(tmp_path, coverage={**coverage, f"{alias}/left.py": 1})
+    with pytest.raises(ValueError, match="color_values"):
+        mv.pkg_hierarchy(
+            tmp_path, coverage=coverage, color_values={"key": "covered_lines"}
+        )
+
+
+@pytest.mark.parametrize(
+    "coverage",
+    [
+        {"file.py": 0, "missing.py": 90, "typo.py": 80},
+        {
+            "files": {
+                name: _record(0, 5) for name in ("file.py", "missing.py", "typo.py")
+            }
+        },
+    ],
+)
+def test_pkg_coverage_unmatched_paths(tmp_path: Path, coverage: dict[str, Any]) -> None:
+    """Warn about unmatched paths even when another file matches."""
+    (tmp_path / "file.py").write_text("value = 1")
+    with pytest.warns(
+        UserWarning, match="Unmatched coverage paths: 2.*missing.py"
+    ) as caught:
+        mv.pkg_hierarchy(tmp_path, coverage=coverage, coverage_root=tmp_path)
+    assert len(caught) == 1
+
+
+@pytest.mark.parametrize(
+    ("coverage", "match"),
+    [
+        *[({"file.py": value}, "percentage") for value in (101, True, np.nan)],
+        ({"file.py": 100, "./file.py": 0}, "Duplicate"),
+        ({"other/file.py": 0}, "No coverage data"),
+        *[
+            ({"files": {"file.py": row}}, "counts")
+            for row in ({}, _record(3, 2), _record(0.2, 1), _record(hits=True, total=1))
+        ],
+    ],
+)
+def test_invalid_pkg_coverage(
+    tmp_path: Path, coverage: dict[str, Any], match: str
+) -> None:
+    """Reject invalid or unrelated reports rather than drawing a misleading chart."""
+    (tmp_path / "file.py").write_text("value = 1")
+    with pytest.raises(ValueError, match=match):
+        mv.pkg_hierarchy(tmp_path, coverage=coverage)
 
 
 @pytest.mark.parametrize(

@@ -5,15 +5,19 @@ widgets, which count space groups (and analyze structures) in the browser.
 
 from __future__ import annotations
 
+import json
 import os
 import tokenize
+import warnings
 from collections import defaultdict
+from collections.abc import Mapping
 from math import fsum
-from numbers import Integral
+from numbers import Integral, Real
 from typing import TYPE_CHECKING, Any, Literal
 
 from matterviz.compositions import count_formulas
 from matterviz.interop import has_class
+from matterviz.widgets._normalize import with_defaults
 from matterviz.widgets.sunburst import SunburstWidget
 from matterviz.widgets.treemap import TreemapWidget
 
@@ -170,30 +174,158 @@ def chem_env_hierarchy(
     return _widget(kind, data=roots, **kwargs)
 
 
-def _source_tree(path: str) -> dict[str, Any] | None:
-    """Node of a Python file or a directory containing some, None without code."""
+type _Path = str | os.PathLike[str]
+type _Coverage = _Path | Mapping[str, Any]
+type _LabelMode = Literal["never", "always", "auto"] | int
+
+
+def _apply_coverage(
+    coverage: _Coverage,
+    base: _Path | None,
+    package: str,
+    leaves: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """Resolve paths against one root and attach only the leaf data the chart uses."""
+    if not isinstance(coverage, Mapping):
+        base = base or os.path.dirname(os.path.abspath(coverage))
+        with open(coverage, encoding="utf-8") as file:
+            coverage = json.load(file)
+    if not isinstance(coverage, Mapping):
+        raise TypeError("Expected a coverage.py JSON report or file percentages")
+    report = "files" in coverage
+    base = base or (os.getcwd() if report else package)
+    files = coverage.get("files", coverage)
+    if not isinstance(files, Mapping):
+        raise TypeError("Expected a mapping of files in the coverage report")
+    seen: set[str] = set()
+    unmatched = []
+    matched = 0
+    max_fraction = 0.0
+    score: tuple[int, int] | float
+    for filename, record in files.items():
+        name = os.fspath(filename).replace("\\", "/")
+        path = os.path.realpath(name if os.path.isabs(name) else f"{base}/{name}")
+        if path in seen:
+            raise ValueError(f"Duplicate coverage entries for {path}")
+        seen.add(path)
+        match report, record:
+            case True, {"summary": {"covered_lines": hits, "num_statements": total}}:
+                if (
+                    type(hits) is not int
+                    or type(total) is not int
+                    or not 0 <= hits <= total
+                ):
+                    raise ValueError(
+                        f"Invalid coverage counts for {name}: {hits}/{total}"
+                    )
+                score = (hits, total)
+            case True, _:
+                raise ValueError(f"Missing coverage counts for {name}")
+            case False, Real() if not isinstance(record, bool) and 0 <= record <= 100:
+                score = float(record) / 100
+            case _:
+                raise ValueError(
+                    f"Expected a coverage percentage in [0, 100] for {name}"
+                )
+        if path in leaves:
+            leaves[path]["metadata"] = dict(coverage=score)
+            matched += 1
+            if isinstance(score, float):
+                max_fraction = max(max_fraction, score)
+        # A project-wide report can legitimately include other packages and tests.
+        elif not os.path.isfile(path) or (
+            path.startswith(f"{package}{os.sep}") and score != (0, 0)
+        ):
+            unmatched.append(name)
+    if not matched:
+        raise ValueError(f"No coverage data for Python code in {package!r}")
+    if unmatched:
+        warnings.warn(
+            f"Unmatched coverage paths: {len(unmatched)} in {package!r}"
+            f" (e.g. {unmatched[0]!r}). Check coverage_root and the source revision.",
+            stacklevel=3,
+        )
+    if 0 < max_fraction <= 0.01:
+        warnings.warn(
+            "All matched percentages are at most 1. File mappings use percentages "
+            "from 0 to 100. Multiply fractions by 100 before plotting.",
+            stacklevel=3,
+        )
+    field: dict[str, Any] = dict(key="coverage", format=".2%", missing_color="#a1a1aa")
+    if report:
+        field["ratio"] = dict(unit="statements", items="files")
+    return field
+
+
+def _source_tree(
+    path: str, leaves: dict[str, dict[str, Any]] | None
+) -> dict[str, Any] | None:
+    """Index visible modules by path when joining a report."""
     name = os.path.basename(path)
+    node: dict[str, Any]
     if os.path.isdir(path):
-        children = [
-            node
-            for entry in sorted(os.listdir(path))
-            if entry[0] != "." and (node := _source_tree(f"{path}/{entry}"))
-        ]
-        return dict(label=name, children=children) if children else None
-    if not name.endswith(".py"):
+        children = {}
+        with os.scandir(path) as entries:
+            visible = sorted(entries, key=lambda entry: entry.name)
+        for entry in visible:
+            if entry.name.startswith(".") or not (
+                entry.is_dir(follow_symlinks=False)
+                or (entry.name.endswith(".py") and entry.is_file(follow_symlinks=False))
+            ):
+                continue
+            if child := _source_tree(entry.path, leaves):
+                # Zoom IDs use labels. A plotted utils/ sorts before utils.py.
+                if child["label"] in children:
+                    child["label"] = entry.name
+                children[child["label"]] = child
+        if not children:
+            return None
+        node = dict(label=name, children=list(children.values()))
+    elif name.endswith(".py"):
+        with tokenize.open(path) as file:
+            n_lines = sum(line.lstrip()[:1] not in ("", "#") for line in file)
+        if not n_lines:
+            return None
+        node = dict(label=name.removesuffix(".py"), value=n_lines)
+        if leaves is not None:
+            leaves[path] = node
+    else:
         return None
-    with tokenize.open(path) as file:
-        n_lines = sum(line.lstrip()[:1] not in ("", "#") for line in file)
-    return dict(label=name.removesuffix(".py"), value=n_lines) if n_lines else None
+    return node
 
 
 def pkg_hierarchy(
-    pkg_dir: str, *, kind: Literal["sunburst", "treemap"] = "treemap", **kwargs: Any
+    pkg_dir: _Path,
+    *,
+    kind: Literal["sunburst", "treemap"] = "treemap",
+    coverage: _Coverage | None = None,
+    coverage_root: _Path | None = None,
+    coverage_labels: _LabelMode | None = None,
+    line_labels: _LabelMode | None = None,
+    **kwargs: Any,
 ) -> SunburstWidget | TreemapWidget:
     """Show the modules of the Python package in a directory as a treemap or sunburst,
-    sized by their number of lines that aren't blank or comments. Skips hidden files and
-    directories such as ``.venv``. Additional options go to the widget, e.g.
-    ``label_text="label+value"`` to show the line counts.
+    sized by their number of lines that aren't blank or comments. Skips hidden entries
+    and symlinks inside the package. Additional options go to the widget.
+
+    On treemaps, ``coverage_labels`` and ``line_labels`` independently put coverage
+    and source line counts below the name. Both default to ``"auto"`` with
+    coverage, filling spare space without shrinking the name, and ``"never"``
+    otherwise. Use ``"always"`` or a positive depth (1 for the top level, unchanged
+    by zoom) to shrink to fit. The minimum font size still applies. The widget
+    traits are ``metric_labels`` and ``value_labels``.
+
+    For statement coverage, run ``coverage json`` in the project root and pass
+    ``coverage="coverage.json"`` or the loaded report from the same source revision.
+    The chart sums the (covered, total) statement counts in ``metadata.coverage``
+    for directories and grouped files. Branch counts do not affect colors.
+    Pass a mapping of file paths to percentages (0-100) to color just the files.
+    Relative paths in a JSON report start at the report's directory (the working
+    directory for a loaded report). Percentage maps use the package directory.
+    Set ``coverage_root`` to override the base, e.g. for an artifact copied from CI.
+    Colors run from red (0%) through yellow to green (100%). Set ``color_scale``
+    to choose another palette. Gray marks files without a score. Hatching marks groups
+    with only some files measured. Hover to see the counts.
 
     Examples:
         >>> import matterviz as mv
@@ -202,8 +334,38 @@ def pkg_hierarchy(
         ('matterviz', '__init__')
 
     Raises:
-        ValueError: If the directory has no Python code, or for an invalid kind.
+        ValueError: For invalid coverage, no matching files, no code or an invalid kind.
     """
-    if (tree := _source_tree(os.path.abspath(pkg_dir))) is None:
+    root = os.path.realpath(pkg_dir)
+    if coverage_root is not None and coverage is None:
+        raise ValueError("coverage_root requires coverage")
+    if coverage is not None and "color_values" in kwargs:
+        raise ValueError("coverage and color_values are mutually exclusive")
+    default_labels: _LabelMode = (
+        "auto" if coverage is not None and kind == "treemap" else "never"
+    )
+    if coverage_labels is None:
+        coverage_labels = default_labels
+    if line_labels is None:
+        line_labels = default_labels
+    if kind != "treemap" and (coverage_labels != "never" or line_labels != "never"):
+        raise ValueError("coverage_labels and line_labels require a treemap")
+    if coverage_labels != "never" and coverage is None:
+        raise ValueError("coverage_labels requires coverage")
+    if kind == "treemap":
+        kwargs.setdefault("metric_labels", coverage_labels)
+        kwargs.setdefault("value_labels", line_labels)
+        kwargs.setdefault("value_unit", "LOC")
+    leaves: dict[str, dict[str, Any]] = {}
+    if (tree := _source_tree(root, leaves if coverage is not None else None)) is None:
         raise ValueError(f"No Python code in {pkg_dir!r}")
+    if coverage is not None:
+        defaults = dict(
+            color_values=_apply_coverage(coverage, coverage_root, root, leaves),
+            color_scale=dict(scheme="interpolateRdYlGn", value_range=[0, 1]),
+            color_bar=dict(title="Coverage", tick_format=".1%"),
+        )
+        if isinstance(scheme := kwargs.get("color_scale"), str):
+            kwargs["color_scale"] = dict(scheme=scheme)
+        kwargs = with_defaults(defaults, kwargs)
     return _widget(kind, data=tree, **kwargs)
