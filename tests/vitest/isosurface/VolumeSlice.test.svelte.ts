@@ -258,17 +258,13 @@ describe(`VolumeSlice`, () => {
 })
 
 // Exercise both the animation-frame sampler and the 100 ms remote request interval.
-const mount_view = async (
-  volume: VolumeSource,
-  resolution = 4,
-  slice_provider?: SliceProvider,
-) => {
+const mount_view = async (volume: VolumeSource, resolution = 4, slice?: SliceProvider) => {
   vi.useFakeTimers()
   onTestFinished(() => void vi.useRealTimers())
   mock_canvas()
   const props = $state<ComponentProps<typeof VolumeSliceView>>({
     volume,
-    slice_provider,
+    volume_provider: { slice },
     settings: { resolution, position: 0.2, render_mode: `filled` },
   })
   const component = mount(VolumeSliceView, { target: document.body, props })
@@ -418,6 +414,9 @@ test(`remote slices ignore stale replies and only request sampling edits`, async
   expect(provider).toHaveBeenCalledTimes(2)
   expect(canvas_width()).toBe(6)
   expect(slider()).toBe(initial)
+  props.volume_provider = { slice: provider } // a new object with the same function
+  await change({}, 100)
+  expect(provider).toHaveBeenCalledTimes(2)
   // The last slice stays up while the next plane of its field loads, never under another field.
   await change({ position: 0.9 })
   expect(provider).toHaveBeenCalledTimes(3)
@@ -457,10 +456,12 @@ test.each([
 test(`standalone slices report missing providers and host failures, then recover`, async () => {
   const { props } = await mount_view(remote_volume(local))
   expect(document.body.textContent).toContain(`Missing slice provider`)
-  props.slice_provider = vi.fn<SliceProvider>().mockRejectedValue(new Error(`offline`))
+  props.volume_provider = {
+    slice: vi.fn<SliceProvider>().mockRejectedValue(new Error(`offline`)),
+  }
   await vi.advanceTimersByTimeAsync(0)
   expect(document.body.textContent).toContain(`offline`)
-  props.slice_provider = async (request: SliceRequest) => remote_reply(request)
+  props.volume_provider = { slice: async (request: SliceRequest) => remote_reply(request) }
   await vi.advanceTimersByTimeAsync(100)
   expect(canvas_width()).toBe(4)
 })

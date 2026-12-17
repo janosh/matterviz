@@ -285,10 +285,10 @@
 <h2>Remote volumes</h2>
 <p>
   To keep large grids on a server or in a worker, pass <code>RemoteVolume</code> metadata in
-  <code>volumetric_data</code>. Supply <code>geometry_provider</code> for 3D surfaces,
-  <code>slice_provider</code> for cross-sections, or both. To color a local mesh with a remote
-  field, <code>scalar_provider</code> receives the field ID and vertex positions and returns one
-  Float32 value per vertex, NaN outside the field.
+  <code>volumetric_data</code> and callbacks in <code>volume_provider</code>:
+  <code>geometry</code> for 3D surfaces, <code>slice</code> for cross-sections, or both. To
+  color a local mesh with a remote field, <code>scalars</code> receives the field ID and vertex positions
+  and returns one Float32 value per vertex, NaN outside the field.
 </p>
 <p>
   Hosts answer slice requests with <code>sample_remote_slice</code> from
@@ -303,10 +303,8 @@
       <p>Loading field metadata…</p>
     {:then props}
       {#if props}
-        {@const { volumetric_data: fields, slice_provider } = props}
         <Structure
-          volumetric_data={fields}
-          {slice_provider}
+          {...props}
           display_mode="slice"
           show_controls="always"
           style="height: 500px"

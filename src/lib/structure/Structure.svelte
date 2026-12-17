@@ -42,18 +42,13 @@
   import { is_editable_event_target, shortcut_attrs } from 'svelte-widgets/shortcuts'
   import { key_walk_root, wheel_zoom_gate, webgpu_available } from '#lib/scene/index.ts'
   import { set_isosurface_error_handler } from '#lib/isosurface/context.ts'
-  import {
-    resolve_slice_plane,
-    slice_cell_polygon,
-    type SliceProvider,
-  } from '#lib/isosurface/slice.ts'
+  import { resolve_slice_plane, slice_cell_polygon } from '#lib/isosurface/slice.ts'
   import { create_volume_slice_settings } from '#lib/isosurface/slice-settings.ts'
   import type { VolumeSliceSettings } from '#lib/isosurface/slice-settings.ts'
   import {
     type IsosurfaceLayer,
-    type IsosurfaceProvider,
-    type ScalarProvider,
     type IsosurfaceSettings,
+    type VolumeProvider,
     type VolumeSource,
     normalize_active_volume_id,
     is_local_volume,
@@ -248,9 +243,7 @@
 
     symmetry_settings = $bindable(symmetry.default_sym_settings),
     volumetric_data = $bindable<VolumeSource[] | undefined>(),
-    geometry_provider,
-    scalar_provider,
-    slice_provider,
+    volume_provider,
     isosurface_settings = $bindable<Partial<IsosurfaceSettings>>({}),
     slice_settings = $bindable<Partial<VolumeSliceSettings>>({}),
     display_mode = $bindable<StructureDisplayMode>(`structure`),
@@ -417,12 +410,10 @@
     // isosurface_settings itself. A volumetric file import adds its fields only when the ordered
     // atoms, species and lattice match the current structure, else replaces scene and fields.
     volumetric_data?: VolumeSource[]
-    // Resolve remote surfaces by ID, optionally colored by another remote field.
-    geometry_provider?: IsosurfaceProvider
-    // Sample a remote color field at the vertices of a local surface.
-    scalar_provider?: ScalarProvider
-    // Enable 2D and split views for remote fields. Local fields are sampled in the viewer.
-    slice_provider?: SliceProvider
+    // Host callbacks for remote fields in `volumetric_data`: `geometry` returns surfaces,
+    // optionally colored by another remote field, `scalars` samples a remote color field at a
+    // local surface's vertices, and `slice` enables their 2D and split views.
+    volume_provider?: VolumeProvider
     // Isosurface rendering settings (iso value, opacity, ...) for `volumetric_data`; missing
     // keys take DEFAULT_ISOSURFACE_SETTINGS.
     isosurface_settings?: Partial<IsosurfaceSettings>
@@ -1119,7 +1110,8 @@
     display_mode === `structure` && multi_view && multi_view_available,
   )
   const slice_volumes = $derived(
-    (slice_provider ? volumetric_data : volumetric_data?.filter(is_local_volume)) ?? [],
+    (volume_provider?.slice ? volumetric_data : volumetric_data?.filter(is_local_volume)) ??
+      [],
   )
   const slice_layout_available = $derived(
     slice_volumes.length > 0 && controls_config.visible(`view-mode`),
@@ -1179,7 +1171,7 @@
   const selected_volume = $derived(volume_by_id.get(active_volume_id ?? ``))
   const slice_volume = $derived.by(() => {
     if (!selected_volume || hidden_volume_ids.has(selected_volume.id)) return
-    if (slice_provider || is_local_volume(selected_volume)) return selected_volume
+    if (volume_provider?.slice || is_local_volume(selected_volume)) return selected_volume
   })
   // Split mode marks the cross-section's plane in the 3D scene
   let slice_polygon = $derived.by(() => {
@@ -1226,8 +1218,7 @@
     scene_props,
     gizmo: scene_props.gizmo,
     volumetric_data,
-    geometry_provider,
-    scalar_provider,
+    volume_provider,
   })
   // The viewer's own overrides of scene settings, read through getters for the same reason:
   // a cutaway or opacity slider marks only the scene props it feeds
@@ -1995,7 +1986,7 @@
             <!-- the viewer's own export covers the slice -->
             <VolumeSliceView
               volume={slice_volume}
-              {slice_provider}
+              {volume_provider}
               bind:settings={slice_settings}
               export_formats={[]}
             />

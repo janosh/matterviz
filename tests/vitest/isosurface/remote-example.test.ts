@@ -24,13 +24,12 @@ test(`HTTP example transfers metadata and binary slices, reuses the last reply a
   onTestFinished(() => sample.mockRestore())
   const {
     volumetric_data: [metadata],
-    slice_provider,
+    volume_provider: { slice },
   } = await connect_volume(origin)
   expect(metadata).toStrictEqual(remote_volume(volume))
   const controller = new AbortController()
   const plane: compute.CartesianPlane = { point: [0, 0, 0.25], normal: [0, 0, 1] }
-  const load = () =>
-    request_plane_slice(metadata, plane, [12, 9], slice_provider, controller.signal)
+  const load = () => request_plane_slice(metadata, plane, [12, 9], slice, controller.signal)
   const expected = compute.sample_plane_slice(compute.upsample_volume(volume), plane, {
     resolution: [12, 9],
   })

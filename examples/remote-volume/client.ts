@@ -5,7 +5,7 @@ export async function connect_volume(origin: string, metadata_signal?: AbortSign
   if (!metadata.ok) throw new Error(`Volume request failed (${metadata.status})`)
   const volume: RemoteVolume = await metadata.json()
 
-  const slice_provider: SliceProvider = async ({ signal, ...request }) => {
+  const slice: SliceProvider = async ({ signal, ...request }) => {
     const query = encodeURIComponent(JSON.stringify(request))
     const reply = await fetch(`${origin}/slice?${query}`, { signal })
     if (!reply.ok) throw new Error(await reply.text())
@@ -17,5 +17,5 @@ export async function connect_volume(origin: string, metadata_signal?: AbortSign
       data: new Float32Array(await reply.arrayBuffer()),
     }
   }
-  return { volumetric_data: [volume], slice_provider }
+  return { volumetric_data: [volume], volume_provider: { slice } }
 }

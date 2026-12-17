@@ -25,8 +25,7 @@
     sample_volume_at_positions,
   } from './sampling.ts'
   import {
-    type IsosurfaceProvider,
-    type ScalarProvider,
+    type VolumeProvider,
     type VolumetricData,
     type IsosurfaceSettings,
     type VolumeSource,
@@ -40,8 +39,7 @@
 
   let {
     volumes = [],
-    geometry_provider,
-    scalar_provider,
+    volume_provider,
     settings = DEFAULT_ISOSURFACE_SETTINGS,
     supercell = IDENTITY_3X3,
     on_error,
@@ -49,9 +47,8 @@
   }: {
     // Volumetric fields (charge density, ESP, ...) that layers pick their geometry and color sources from, matched by volume id.
     volumes?: VolumeSource[]
-    // Resolve remote meshes by ID, including any remote colors on those meshes.
-    geometry_provider?: IsosurfaceProvider
-    scalar_provider?: ScalarProvider
+    // Host callbacks for remote fields. A remote mesh includes its remote colors.
+    volume_provider?: VolumeProvider
     // Layers (isovalue, color, opacity, source volumes), wireframe toggle, halo and display range; defaults to DEFAULT_ISOSURFACE_SETTINGS.
     settings?: IsosurfaceSettings
     // Integer supercell matrix periodic surfaces span (color sampling wraps the original volume)
@@ -85,7 +82,6 @@
 
   type ResolvedLayer = (typeof resolved_layers)[number]
   const interpolation = $derived(settings.interpolation ?? `linear`)
-  const quality = $derived(settings.quality ?? `fine`)
 
   // === Prepared geometry grids ===
   // A volume's marching-cubes grid, cached across isovalue changes.
@@ -191,14 +187,14 @@
       const grid_key = JSON.stringify([window, interpolation])
       const shared = { layer_idx, source, volume_id, remote, remote_color, window, grid_key }
       const color_key = remote_color && field_key(remote_color)
-      const host_key = remote && [provider_key(geometry_provider), quality, color_key]
+      const host_key = remote && [provider_key(volume_provider?.geometry), color_key]
       const signs = layer.show_negative && layer.isovalue !== 0 ? [1, -1] : [1]
       return signs.map((sign) => {
         const isovalue = sign * layer.isovalue
         const base_key = JSON.stringify([source, isovalue, grid_key, host_key])
         const geo_key =
           !remote && remote_color
-            ? JSON.stringify([base_key, color_key, provider_key(scalar_provider)])
+            ? JSON.stringify([base_key, color_key, provider_key(volume_provider?.scalars)])
             : base_key
         return { ...shared, key: `${layer_idx}:${sign}`, isovalue, base_key, geo_key }
       })
@@ -235,14 +231,14 @@
 
   async function remote_mesh(surface: SurfaceLevel, signal: AbortSignal) {
     const { volume_id, isovalue, remote_color, window } = surface
-    if (!geometry_provider) throw new Error(`Missing geometry provider for ${volume_id}`)
-    const mesh = await geometry_provider({
+    const geometry = volume_provider?.geometry
+    if (!geometry) throw new Error(`Missing geometry provider for ${volume_id}`)
+    const mesh = await geometry({
       volume_id,
       color_volume_id: remote_color?.id,
       isovalue,
       window: plain_copy(window),
       interpolation,
-      quality,
       signal,
     })
     signal.throwIfAborted()
@@ -305,8 +301,9 @@
       if (!mesh) continue
       void requests.run(geo_key, async (signal) => {
         if (!mesh.positions.length) return [mesh]
-        if (!scalar_provider) throw new Error(`Missing scalar provider for ${remote_color.id}`)
-        const scalars = await scalar_provider({
+        const sample = volume_provider?.scalars
+        if (!sample) throw new Error(`Missing scalar provider for ${remote_color.id}`)
+        const scalars = await sample({
           volume_id: remote_color.id,
           positions: mesh.positions.slice(),
           signal,

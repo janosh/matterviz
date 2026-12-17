@@ -36,7 +36,7 @@
   type SceneProps = ComponentProps<typeof StructureScene>
   type VolumeProps = Pick<
     SceneProps,
-    `volumetric_data` | `geometry_provider` | `scalar_provider` | `isosurface_settings`
+    `volumetric_data` | `volume_provider` | `isosurface_settings`
   >
   type OverrideKey =
     | `atom_color_field`
@@ -120,8 +120,7 @@
     frame_scene_props = {},
     gizmo = false,
     volumetric_data = undefined,
-    geometry_provider,
-    scalar_provider,
+    volume_provider,
     isosurface_settings = undefined,
     property_colors = null,
     active_sites = [],
@@ -582,8 +581,7 @@
         {interactive}
         gizmo={gizmo_prop}
         {volumetric_data}
-        {geometry_provider}
-        {scalar_provider}
+        {volume_provider}
         {isosurface_settings}
         supercell_matrix={session.supercell_matrix}
         bind:camera_is_moving

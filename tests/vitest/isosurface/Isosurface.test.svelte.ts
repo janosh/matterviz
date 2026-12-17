@@ -200,7 +200,7 @@ function mount_provider(overrides: Partial<IsosurfaceLayer> = {}) {
       { ...local, id: `local` },
     ],
     settings: with_layers([layer(0.3, overrides)]),
-    geometry_provider: provider,
+    volume_provider: { geometry: provider },
     on_error,
   })
   const { settings, volumes } = props
@@ -253,23 +253,25 @@ test.each([
   expect(first_geometry()).toBe(previous)
 })
 
-test(`provider skips style edits and supersedes pending quality changes`, async () => {
-  const { mesh, provider, settings, change, on_error, pending } = mount_provider()
+test(`provider skips style edits and supersedes pending interpolation changes`, async () => {
+  const { mesh, provider, props, settings, change, on_error, pending } = mount_provider()
   await settle()
   expect(provider.mock.calls[0][0]).toMatchObject({
-    quality: `fine`,
+    interpolation: `linear`,
     color_volume_id: undefined,
   })
   await change({ color_volume_id: `color` })
   expect(first_geometry().getAttribute(`color`)).toBeDefined()
   await change({ opacity: 0.4, color_scale: { value_range: [0, 3] } })
+  props.volume_provider = { geometry: provider } // a new object with the same function
+  await settle()
   expect(provider).toHaveBeenCalledTimes(2)
   const previous = first_geometry()
   provider.mockReturnValueOnce(pending.promise)
-  settings.quality = `coarse`
+  settings.interpolation = `cubic`
   await settle()
-  const [{ quality, signal }] = provider.mock.calls[2]
-  expect(quality).toBe(`coarse`)
+  const [{ interpolation, signal }] = provider.mock.calls[2]
+  expect(interpolation).toBe(`cubic`)
   provider.mockRejectedValueOnce(new Error(`offline`))
   await change({ isovalue: 0.45 })
   expect(signal.aborted).toBe(true)
@@ -402,7 +404,7 @@ test(`a duplicate layer shares the request but owns its geometry`, async () => {
 test(`remote colors on local geometry require a scalar provider`, async () => {
   const { on_error, props } = mount_provider({ color_volume_id: `color` })
   props.volumes[0] = positive_volume()
-  props.geometry_provider = undefined
+  props.volume_provider = undefined
   await settle()
   expect(on_error).toHaveBeenCalledWith(
     expect.stringContaining(`Missing scalar provider for color`),
@@ -417,7 +419,7 @@ test(`a remote color field gets transferable positions and resamples only on fie
     const points = structuredClone(positions, { transfer: [positions.buffer] })
     return sample_volume_at_positions(color, points)
   })
-  props.scalar_provider = sample
+  props.volume_provider = { geometry: provider, scalars: sample }
   props.volumes[0] = positive_volume()
   await settle()
   const positions = first_geometry().getAttribute(`position`).array

@@ -17,12 +17,12 @@
   } from './slice.ts'
   import { field_key } from './provider.ts'
   import { create_volume_slice_settings, type VolumeSliceSettings } from './slice-settings.ts'
-  import { is_local_volume, type VolumeSource } from './types.ts'
+  import { is_local_volume, type VolumeProvider, type VolumeSource } from './types.ts'
   import VolumeSlice from './VolumeSlice.svelte'
 
   let {
     volume,
-    slice_provider,
+    volume_provider,
     settings = $bindable(create_volume_slice_settings()),
     export_formats,
     export_filename,
@@ -30,11 +30,12 @@
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     volume?: VolumeSource
-    // Called only for fields without grid values. Changes to colors or contours stay local.
-    slice_provider?: SliceProvider
+    // `slice` is called only for fields without grid values, never for color or contour edits.
+    volume_provider?: VolumeProvider
     settings?: Partial<VolumeSliceSettings>
   } & ExportProps = $props()
 
+  const slice_provider = $derived(volume_provider?.slice)
   const resolved_settings = $derived(create_volume_slice_settings(settings))
   let sampling_settings = $state.raw<VolumeSliceSettings>()
 

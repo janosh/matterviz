@@ -249,7 +249,6 @@
   const default_settings = () => ({
     ...(volumes.length ? auto_isosurface_settings(volumes[0]) : DEFAULT_ISOSURFACE_SETTINGS),
     interpolation: settings.interpolation,
-    quality: settings.quality,
   })
   const isosurface_settings = $derived(
     track_settings(() => ({ ...settings }), { ...default_settings() }),

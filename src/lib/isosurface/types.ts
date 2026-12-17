@@ -9,6 +9,7 @@ import { is_finite_matrix3x3, is_finite_vec3 } from '#lib/math.ts'
 import type { SurfaceFinish } from '#lib/settings.ts'
 import type { Mesh, SurfaceLobes } from './geometry.ts'
 import type { VolumeWindow } from './sampling.ts'
+import type { SliceProvider } from './slice.ts'
 import type { Crystal } from '#lib/structure/index.ts'
 import { flatten_grid, type ScalarGrid3D } from './grid.ts'
 
@@ -53,10 +54,7 @@ export interface VolumetricData extends ScalarGrid3D<Float64Array> {
   signed?: boolean
 }
 
-export type RemoteVolume = Omit<VolumetricData, `values` | `order`> & {
-  // Counts are only meaningful for the same slider bounds and sign convention.
-  histogram?: { range: Vec2; mirror: boolean; counts: Uint32Array | number[] }
-}
+export type RemoteVolume = Omit<VolumetricData, `values` | `order`>
 export type VolumeSource = VolumetricData | RemoteVolume
 
 export function is_local_volume(volume: VolumeSource): volume is VolumetricData {
@@ -199,7 +197,6 @@ export interface IsosurfaceRequest {
   interpolation: NonNullable<IsosurfaceSettings[`interpolation`]>
   // Signed threshold for this individual surface.
   isovalue: number
-  quality: `coarse` | `fine`
   window: VolumeWindow | null
   signal: AbortSignal
 }
@@ -223,9 +220,17 @@ export interface ScalarRequest {
 
 export type ScalarProvider = (request: ScalarRequest) => Promise<Float32Array>
 
-// Every rendered surface is an explicit layer. Quality is a hint for remote extraction.
+// Host callbacks for remote fields, each needed only for what the viewer shows: surfaces,
+// local surfaces colored by a remote field, and cross-sections. Replacing a function requests
+// its data again, replacing only the object does not.
+export interface VolumeProvider {
+  geometry?: IsosurfaceProvider
+  scalars?: ScalarProvider
+  slice?: SliceProvider
+}
+
+// Every rendered surface is an explicit layer (none renders nothing), plus shared options
 export interface IsosurfaceSettings {
-  quality?: IsosurfaceRequest[`quality`]
   layers: IsosurfaceLayer[]
   wireframe: boolean
   // March on the source grid (default) or refine coarse geometry with a cubic B-spline.
@@ -389,15 +394,7 @@ export function isovalue_histogram(
   mirror: boolean,
   n_bins = 64,
 ): Uint32Array {
-  if (!is_local_volume(volume)) {
-    const bins = volume.histogram
-    return bins?.mirror === mirror &&
-      bins.range[0] === low &&
-      bins.range[1] === high &&
-      bins.counts.length === n_bins
-      ? Uint32Array.from(bins.counts)
-      : new Uint32Array(n_bins)
-  }
+  if (!is_local_volume(volume)) return new Uint32Array(n_bins)
   const key = `${low}|${high}|${mirror}|${n_bins}`
   let by_key = histogram_cache.get(volume)
   const cached = by_key?.get(key)
@@ -429,14 +426,12 @@ export const auto_isosurface_settings = (
     wireframe,
     halo,
     interpolation,
-    quality,
   }: IsosurfaceSettings = DEFAULT_ISOSURFACE_SETTINGS,
 ): IsosurfaceSettings => ({
   surface_finish,
   wireframe,
   halo,
   interpolation,
-  quality,
   layers: [auto_volume_layer(volume)],
 })
 

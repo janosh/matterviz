@@ -1973,24 +1973,20 @@ test.each([`slice`, `split`] as const)(
 
 test(`split mode marks the requested remote plane and keeps local selection independent`, async () => {
   mock_gpu()
-  const providers = {
-    geometry_provider: vi.fn<compute.IsosurfaceProvider>(),
-    scalar_provider: vi.fn<compute.ScalarProvider>(),
-  }
-  const slice_provider = vi.fn<compute.SliceProvider>(async (request) =>
+  const slice = vi.fn<compute.SliceProvider>(async (request) =>
     compute.sample_remote_slice(remote_grid, request),
   )
+  const volume_provider = { geometry: vi.fn(), scalars: vi.fn(), slice }
   const props = await mount_volumetric({
     ...mixed_volumes,
-    ...providers,
+    volume_provider,
     show_controls: `always`,
-    slice_provider,
     slice_settings: { resolution: 4, position: 0.25 },
   })
   await select_structure_layout(`3D + 2D cross-section`)
   const slice_canvas = `canvas[aria-label="Volumetric scalar-field slice"]`
   await vi.waitFor(() => doc_query(`.viewport-stage.split ${slice_canvas}[width="4"]`))
-  expect(scene_stub.props).toMatchObject(providers)
+  expect(scene_stub.props).toMatchObject({ volume_provider })
   expect(slice_heights()).toEqual([0.25, 0.25, 0.25, 0.25])
   await fire(doc_query(`button.structure-controls-toggle`))
   const picker = doc_query<HTMLSelectElement>(`select[aria-label="Slice volume"]`)
@@ -1999,7 +1995,7 @@ test(`split mode marks the requested remote plane and keeps local selection inde
   props.active_volume_id = local.id
   await tick()
   expect(picker.value).toBe(local.id)
-  expect(slice_provider).toHaveBeenCalledExactlyOnceWith({
+  expect(slice).toHaveBeenCalledExactlyOnceWith({
     volume_id: remote.id,
     resolution: [4, 4],
     plane: { point: [0, 0, 0.25], normal: [0, 0, 1] },

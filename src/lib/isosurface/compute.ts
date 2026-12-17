@@ -28,5 +28,6 @@ export type {
   ScalarProvider,
   ScalarRequest,
   RemoteVolume,
+  VolumeProvider,
   VolumetricData,
 } from './types.ts'
