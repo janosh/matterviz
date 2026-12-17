@@ -591,6 +591,20 @@ describe(`StructureControls schema rows`, () => {
     const picker = query<HTMLSelectElement>(target, `[data-key="site_tensor"] select`)
     expect([...picker.options].map(({ value }) => value)).toEqual([``, `efg`, `shielding`])
     await choose(`site_tensor`, `efg`)
+    const color_input = (name: string) =>
+      query<HTMLInputElement>(target, `[data-key="tensor_color"] [aria-label="${name}"]`)
+    const opacity = query<HTMLInputElement>(
+      target,
+      `[data-key="tensor_opacity"] input[type="range"]`,
+    )
+    expect(opacity.value).toBe(`0.2`)
+    expect(target.querySelector(`[aria-label="O tensor color"]`)).toBeNull()
+    set_input(color_input(`Tensor color`), `#007788`)
+    set_input(opacity, `0.45`)
+    await tick()
+    expect(color_input(`H tensor color`).value).toBe(`#007788`)
+    set_input(color_input(`H tensor color`), `#663399`)
+    await tick()
     const scale = query<HTMLInputElement>(target, `[data-key="tensor_scale"] input`)
     const set_scale = async (value: string) => {
       scale.value = value
@@ -604,10 +618,22 @@ describe(`StructureControls schema rows`, () => {
     await tick()
     query(target, `[data-key="tensor_anisotropy"] input`).click()
     await tick()
-    const display = { show_axes: true, anisotropy_only: true }
+    const display = {
+      show_axes: true,
+      anisotropy_only: true,
+      color: `#007788`,
+      element_colors: { H: `#663399` },
+      opacity: 0.45,
+    }
     expect(state.scene_props.site_tensor).toEqual({ key: `efg`, scale: 0.25, ...display })
     await choose(`site_tensor`, `shielding`)
     expect(state.scene_props.site_tensor).toEqual({ key: `shielding`, ...display })
+    expect(color_input(`O tensor color`).value).toBe(`#007788`)
+    expect(color_input(`H tensor color`).value).toBe(`#663399`)
+    set_input(color_input(`Tensor color`), `#abcdef`)
+    await tick()
+    expect(state.scene_props.site_tensor?.element_colors).toBeUndefined()
+    expect(color_input(`H tensor color`).value).toBe(`#abcdef`)
     expect(scale.value).toBe(``)
     await set_scale(`1`)
     await set_scale(``)
@@ -1484,7 +1510,8 @@ describe(`StructureControls reactive props`, () => {
     await tick()
     expect(state.scene_props.polyhedra_show_edges).toBe(false)
     expect(reset_button(`polyhedra`)).not.toBeNull()
-    await reset_row(`polyhedra_show_edges`)
+    reset_button(`polyhedra`)?.click()
+    await tick()
     expect(state.scene_props.polyhedra_show_edges).toBe(true)
     expect(reset_button(`polyhedra`)).toBeNull()
 

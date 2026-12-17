@@ -2493,6 +2493,22 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   expect(lengths()).toEqual([1, 0.25, 0.75])
   const axes = scene.getObjectByProperty(`isLineSegments2`, true)
   if (!(axes instanceof LineSegments2)) throw new TypeError(`Expected principal axes`)
+  const version = shell.instanceMatrix.version
+  flush_set(state, { site_tensor: { ...state.site_tensor, key: `efg`, opacity: 0 } })
+  expect(shell.material).toMatchObject({ visible: false })
+  expect(shell.instanceMatrix.version).toBe(version)
+  expect(sphere_count(scene)).toBe(1)
+  expect(axes.visible).toBe(true)
+  flush_set(state, {
+    site_tensor: {
+      ...state.site_tensor,
+      key: `efg`,
+      opacity: 1,
+      element_colors: { C: `#00ff00` },
+    },
+  })
+  expect(shell.material).toMatchObject({ visible: true })
+  expect(shell_rgb()).toEqual([0, 1, 0])
   const rows = (name: string) => {
     const attribute = axes.geometry.getAttribute(name)
     return Array.from({ length: axes.geometry.instanceCount }, (_unused, idx) =>

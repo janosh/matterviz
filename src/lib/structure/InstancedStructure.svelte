@@ -37,6 +37,7 @@
     property_colors,
     atom_groups,
     atom_opacity,
+    tensor_opacity,
     atom_color_field,
     sphere_segments,
     ghost_images,
@@ -61,6 +62,7 @@
     property_colors: AtomPropertyColors | null // per-site colors overriding the palette
     atom_groups: AtomGroups
     atom_opacity: number
+    tensor_opacity?: number
     atom_color_field?: AtomColorField
     sphere_segments: number
     ghost_images: boolean // edit-atoms mode: image atoms ghost and take no pointer events
@@ -123,7 +125,7 @@
     invalidate()
   })
   $effect(() => {
-    for (const mesh of ellipsoid_meshes) mesh.set_opacity(atom_opacity)
+    for (const mesh of ellipsoid_meshes) mesh.set_opacity(atom_opacity, tensor_opacity)
     invalidate()
   })
   $effect(() => () => ellipsoid_meshes.forEach((mesh) => mesh.dispose()))

@@ -238,7 +238,16 @@ test(`tensor ellipsoids follow visible copies, skip split sites and invalidate s
   const image = { ...sites[0], xyz: [4, 0, 0] as Vec3, provenance: { image_of: 0 } }
   const half = make_site(`O`, [0, 0, 0], [2, 0, 0], `O`, { efg }, 0.5)
   sites.push(image, half, { ...half, properties: { efg: efg.toReversed() } })
-  const copies = builder.build(tensor_input())
+  const copies = builder.build({
+    ...tensor_input(),
+    tensor_color: `#112233`,
+    tensor_element_colors: { C: `#cc4499` },
+  })
+  expect(copies.ellipsoid.map(({ shell_color }) => shell_color)).toEqual([
+    `#cc4499`,
+    `#cc4499`,
+  ])
+  expect(copies.image[0].color).toBe(palette.C)
   expect(
     copies.ellipsoid.map(({ site_idx, is_image_atom }) => [site_idx, is_image_atom]),
   ).toEqual([

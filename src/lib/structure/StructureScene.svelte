@@ -933,15 +933,19 @@
     return site_tensor.key
   })
   const anisotropy_only = $derived(site_tensor?.anisotropy_only)
+  // Appearance edits can replace the settings object. Keep them out of the
+  // eigensystem, camera fit and (for opacity) instance buffers.
+  const tensor_scale = $derived(site_tensor?.scale)
+  const tensor_color = $derived(site_tensor?.color)
+  const tensor_element_colors = $derived(site_tensor?.element_colors)
+  const show_tensor_axes = $derived(site_tensor?.show_axes)
   const tensor_axes = $derived(
     show_atoms && structure && tensor_key !== undefined
       ? site_tensor_axes(structure.sites, tensor_key, anisotropy_only)
       : undefined,
   )
   const tensor_ellipsoids = $derived(
-    tensor_axes && site_tensor
-      ? scale_site_tensors(tensor_axes, site_tensor.scale)
-      : undefined,
+    tensor_axes && scale_site_tensors(tensor_axes, tensor_scale),
   )
   // Keep each fitted structure paired with its own per-site extents across frame changes.
   const fit_content = $derived({ structure, ellipsoids: tensor_ellipsoids })
@@ -1265,8 +1269,9 @@
           cutaway_sites: cutaway_visible_sites,
           ellipsoid_probability: show_thermal_ellipsoids ? ellipsoid_probability : null,
           tensor_ellipsoids,
-          tensor_color: site_tensor?.color,
-          show_tensor_axes: site_tensor?.show_axes,
+          tensor_color,
+          tensor_element_colors,
+          show_tensor_axes,
           appearance: atom_appearance,
         })
       : atom_group_builder.reset(),
@@ -1720,6 +1725,7 @@
         {property_colors}
         {atom_groups}
         {atom_opacity}
+        tensor_opacity={site_tensor?.opacity}
         {atom_color_field}
         sphere_segments={sphere_segments ?? default_sphere_segments(site_count(structure))}
         ghost_images={measure_mode === `edit-atoms`}

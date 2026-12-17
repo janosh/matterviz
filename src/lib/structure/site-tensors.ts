@@ -1,3 +1,4 @@
+import type { ElementSymbol } from '#lib/element/types.ts'
 import * as math from '#lib/math.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import type { AnyStructure, Site } from './index.ts'
@@ -7,13 +8,31 @@ import { ADP_KEY, scale_columns, symmetric_eigen_3x3 } from './thermal-ellipsoid
 
 export const TENSOR_AXIS_COLORS = { positive: `#0072ce`, negative: `#ffb000` }
 export const TENSOR_SHELL_COLOR = `#009c99`
+export const TENSOR_SHELL_OPACITY = 0.2
 
 export type SiteTensorSettings = {
   key: string // Cartesian 3×3 tensor in site.properties[key]
   scale?: number // Å per unit across all sites. Omit to fit the largest semi-axis to 0.5 Å.
   color?: string // CSS color of the translucent shell. The atom retains its own color.
+  element_colors?: Partial<Record<ElementSymbol, string>> // Shell colors overriding color by element
+  opacity?: number // Shell fill from 0 (hidden, including rings) to 1 (opaque). Defaults to 0.2.
   show_axes?: boolean // overlay the principal axes, colored by sign
   anisotropy_only?: boolean // subtract the isotropic part (trace / 3) before diagonalization
+}
+
+const supports_tensor = ({ provenance, species }: Site) =>
+  !provenance?.merged_split && is_full_occupancy(single_element_occupancy(species))
+
+// Show swatches only for elements carrying the chosen property, without diagonalizing
+// matrices a second time in the controls.
+export function tensor_elements(structure: AnyStructure | undefined, key: string) {
+  const elements = new Set<ElementSymbol>()
+  if (structure && !numeric_sites.has(structure))
+    for (const site of structure.sites) {
+      if (math.is_finite_matrix3x3(site.properties?.[key]) && supports_tensor(site))
+        elements.add(site.species[0].element)
+    }
+  return [...elements].toSorted()
 }
 
 // A key with mixed shapes cannot be selected safely. Thermal ADPs have their own controls,
@@ -66,14 +85,14 @@ export function site_tensor_axes(
   anisotropy_only = false,
 ): (PrincipalAxes | null)[] {
   const cache = new Map<Matrix3x3, PrincipalAxes>()
-  return sites.map(({ properties, species, provenance }, site_idx) => {
+  return sites.map((site, site_idx) => {
+    const { properties } = site
     if (!properties || !Object.hasOwn(properties, key)) return null
     const tensor = properties[key]
     if (!math.is_finite_matrix3x3(tensor))
       throw new Error(`Expected a finite 3×3 tensor for "${key}" at site index ${site_idx}`)
     // Test the source occupancy before split sites can merge into one full sphere.
-    if (provenance?.merged_split || !is_full_occupancy(single_element_occupancy(species)))
-      return null
+    if (!supports_tensor(site)) return null
     const cached = cache.get(tensor)
     if (cached) return cached
     const symmetric = tensor.map((row, idx) =>

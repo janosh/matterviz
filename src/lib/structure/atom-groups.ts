@@ -12,7 +12,11 @@ import type { PartialAtom } from './partial-atoms.ts'
 import { compute_slice_geometry, merge_species_by_element } from './partial-occupancy.ts'
 import type { RenderSite } from './partial-occupancy.ts'
 import { numeric_sites, snapshot_topologies } from './site.ts'
-import { TENSOR_SHELL_COLOR, type TensorEllipsoid } from './site-tensors.ts'
+import {
+  TENSOR_SHELL_COLOR,
+  type SiteTensorSettings,
+  type TensorEllipsoid,
+} from './site-tensors.ts'
 import { site_adp, site_ellipsoid } from './thermal-ellipsoids.ts'
 
 // One record per wedge; an ordered atom is a single full-turn wedge
@@ -82,6 +86,7 @@ export type AtomGroupInput = {
   ellipsoid_probability: number | null
   tensor_ellipsoids?: (TensorEllipsoid | null)[] // selected property takes precedence over ADPs
   tensor_color?: string
+  tensor_element_colors?: SiteTensorSettings['element_colors']
   show_tensor_axes?: boolean
   appearance: string // serialized palette + radius settings; a change rebuilds every record
 }
@@ -105,7 +110,11 @@ export class AtomGroupBuilder {
     const { structure, appearance, property_colors, palette, cutaway_sites } = input
     const { hidden_prop_vals, hidden_elements, drawn_completion_sites } = input
     const { radius_scale, radius_options, hidden_centers, ellipsoid_probability } = input
-    const { tensor_ellipsoids } = input
+    const {
+      tensor_ellipsoids,
+      tensor_color = TENSOR_SHELL_COLOR,
+      tensor_element_colors,
+    } = input
     const { values: prop_values, colors: prop_colors } = property_colors ?? {}
     const filter_prop_vals = hidden_prop_vals.size > 0
     const filter_elements = hidden_elements.size > 0
@@ -192,7 +201,9 @@ export class AtomGroupBuilder {
                   ...atom,
                   radius: diameter,
                   ellipsoid: ellipsoid.transform,
-                  shell_color: tensor ? (input.tensor_color ?? TENSOR_SHELL_COLOR) : undefined,
+                  shell_color: tensor
+                    ? (tensor_element_colors?.[site.species[0].element] ?? tensor_color)
+                    : undefined,
                   axis_values: input.show_tensor_axes ? tensor?.values : undefined,
                 }
               : atom

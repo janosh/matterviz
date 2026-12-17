@@ -237,7 +237,12 @@ export function get_center_of_mass(structure: AnyStructure): Vec3 | null {
 }
 
 export * from './vectors.ts'
-export { tensor_from_pas, type SiteTensorSettings } from './site-tensors.ts'
+export {
+  tensor_from_pas,
+  TENSOR_SHELL_OPACITY,
+  type SiteTensorSettings,
+} from './site-tensors.ts'
+export { default as TensorColors } from './TensorColors.svelte'
 
 export const RESET_VIEW_TITLE = `${shortcut_title(SHORTCUTS.reset_camera, `Reset view`)} or double-click`
 

@@ -188,6 +188,10 @@ describe(`thermal ellipsoids`, () => {
     expect(thermal_ellipsoid(adp, 0.5)).toBeNull()
   })
 
+  test.each([-0.01, 1.01, Infinity, NaN])(`rejects tensor opacity %s`, (opacity) => {
+    expect(() => new EllipsoidAtoms().set_opacity(1, opacity)).toThrow(/tensor opacity/)
+  })
+
   // edit-atoms mode's image atoms go to a ghost group: faded toward gray at half opacity
   test(`EllipsoidAtoms ghost group fades colors and halves opacity`, () => {
     const ellipsoid = math.IDENTITY_3X3.map((row) => math.scale([...row], 0.5)) as Matrix3x3
@@ -221,6 +225,11 @@ describe(`thermal ellipsoids`, () => {
     // picking follows atoms moved within capacity (no stale cached bounding sphere)
     const raycaster = new Raycaster(new Vector3(10, 0, 10), new Vector3(0, 0, -1))
     expect(raycaster.intersectObject(solid)).toEqual([])
+    solid.update([{ ...atoms[0], position: [10, 0, 0], shell_color: `#008080` }], 8)
+    expect(raycaster.intersectObject(solid)).toHaveLength(1)
+    solid.set_opacity(1, 0)
+    expect(raycaster.intersectObject(solid)).toEqual([])
+    // Shell opacity has no effect after switching to thermal ellipsoids.
     solid.update([{ ...atoms[0], position: [10, 0, 0] }], 8)
     expect(raycaster.intersectObject(solid).map(({ instanceId }) => instanceId)).toEqual([0])
   })

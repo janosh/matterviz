@@ -55,7 +55,7 @@ test(`deep links load their demo and preserve a changed control`, async ({ page 
   ).toHaveCount(1)
 })
 
-test(`tensor demo defaults to Auto scale across datasets and remembers manual scale`, async ({
+test(`tensor demo shares shell settings, auto scales each dataset and remembers manual scale`, async ({
   page,
 }) => {
   await page.goto(`/structure/tensors`)
@@ -81,6 +81,25 @@ test(`tensor demo defaults to Auto scale across datasets and remembers manual sc
       await expect(auto).toBeChecked()
     }
   }
+  const opacity = controls.getByRole(`slider`, { name: `Tensor opacity` })
+  const oxygen = controls.getByLabel(`O tensor color`)
+  const titanium = controls.getByLabel(`Ti tensor color`)
+  await expect_canvas_changed_by(canvas, () => oxygen.fill(`#aa44bb`))
+  await expect(titanium).not.toHaveValue(`#aa44bb`)
+  await expect_canvas_changed_by(canvas, () => opacity.fill(`0`))
+  await expect_canvas_changed_by(canvas, () => opacity.fill(`0.4`))
+  await canvas.hover()
+  await page.locator(`.code-example .structure-controls-toggle`).first().click()
+  const pane = page.locator(`.code-example .controls-pane`).first()
+  await expect(pane.getByLabel(`O tensor color`)).toHaveValue(`#aa44bb`)
+  const pane_opacity = pane.locator(`[data-key="tensor_opacity"] input[type="range"]`)
+  await expect(pane_opacity).toHaveValue(`0.4`)
+  await pane_opacity.fill(`0.25`)
+  await expect(opacity).toHaveValue(`0.25`)
+  await pane.getByLabel(`Tensor color`, { exact: true }).fill(`#112233`)
+  await expect(oxygen).toHaveValue(`#112233`)
+  await expect(titanium).toHaveValue(`#112233`)
+  await page.keyboard.press(`Escape`)
   await auto.uncheck()
   await scale.press(`Home`)
   await expect(scale).toHaveValue(`0.1`)

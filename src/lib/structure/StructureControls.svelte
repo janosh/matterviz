@@ -8,9 +8,11 @@
   import { SHORTCUTS } from '#lib/shortcuts.ts'
   import { numeric_sites, snapshot_topologies } from './site.ts'
   import { site_adp } from './thermal-ellipsoids.ts'
+  import TensorColors from './TensorColors.svelte'
   import {
     site_tensor_keys,
     TENSOR_AXIS_COLORS,
+    TENSOR_SHELL_OPACITY,
     type SiteTensorSettings,
   } from './site-tensors.ts'
   import { element_from_atomic_number } from '#lib/element/helpers.ts'
@@ -596,6 +598,8 @@
     site_label_bg_opacity: `Opacity of the background behind atom labels`,
     site_tensor: `Draw a Cartesian tensor property as ellipsoids on fully occupied sites`,
     tensor_scale: `Shared scale in Å per unit. Clear to fit the largest semi-axis to 0.5 Å.`,
+    tensor_color: `Choose a shell color for all sites or override it for each element`,
+    tensor_opacity: `Shell opacity from 0 (hidden) to 1 (opaque). Atoms and principal axes stay visible.`,
     tensor_axes: `Overlay positive (blue) and negative (gold) principal axes`,
     tensor_anisotropy: `Subtract each site's isotropic value (trace divided by three)`,
     order_disorder: `Replace the structure with one ordered configuration in a supercell: disordered sites' copies get species in proportion to their occupancies, pooled over equivalent sites (largest-remainder rounding, vacancies removed), placed by a seeded shuffle. Random, not energy-ranked. Undo in edit-atoms mode restores the disordered input.`,
@@ -1491,6 +1495,22 @@
             </select>
           </label>
           {#if tensor}
+            <div class="setting" {...setting_row(`tensor_color`)}>
+              <span>Shell color</span>
+              <TensorColors {structure} {tensor} onchange={update_tensor} />
+            </div>
+            <NumberRangeInput
+              data-key="tensor_opacity"
+              label="Tensor opacity"
+              min={0}
+              max={1}
+              step={0.01}
+              title={description_for(`tensor_opacity`)}
+              bind:value={
+                () => tensor?.opacity ?? TENSOR_SHELL_OPACITY,
+                (opacity) => update_tensor({ opacity })
+              }>Shell opacity</NumberRangeInput
+            >
             <label {...setting_row(`tensor_scale`)}>
               <span>Scale (Å/unit)</span>
               <input

@@ -7,14 +7,16 @@ import type { InstancedAtom } from './atom-instances.ts'
 import { cutaway_excludes, cutaway_planes } from './cutaway.ts'
 import { set_instance_color, set_material_opacity } from './instance-colors.ts'
 import { create_fat_segments, update_fat_segments } from './polyhedra-render.ts'
-import { TENSOR_AXIS_COLORS } from './site-tensors.ts'
+import { TENSOR_AXIS_COLORS, TENSOR_SHELL_OPACITY } from './site-tensors.ts'
 import {
   dot,
   fwidth,
+  mix,
   normalView,
   positionGeometry,
   positionViewDirection,
   smoothstep,
+  uniform,
   vec3,
   vec4,
 } from 'three/tsl'
@@ -38,12 +40,13 @@ export type EllipsoidAtom = InstancedAtom & {
 
 // Each principal plane cuts the unit sphere at one zero coordinate. Measure distance
 // in screen pixels using the unstretched coordinates so the rings stay thin at any zoom.
-function tensor_shell_material({ opacity, visible }: MeshStandardNodeMaterial) {
+function tensor_shell_material({ opacity, visible }: MeshStandardNodeMaterial, fill: number) {
+  const alpha = uniform(fill)
   const shell = new MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
     opacity,
-    visible,
+    visible: visible && fill > 0,
   })
   const local = positionGeometry.toVarying(`vTensorLocal`)
   const distance = local.abs().div(fwidth(local).max(1e-6))
@@ -51,9 +54,11 @@ function tensor_shell_material({ opacity, visible }: MeshStandardNodeMaterial) {
   const ring = smoothstep(0.25, 1.25, nearest).oneMinus()
   const rim = dot(normalView, positionViewDirection).abs().clamp().oneMinus().pow(2)
   const accent = ring.max(rim)
-  // Three multiplies the tint by the instance color and alpha by the group's opacity.
-  shell.colorNode = vec4(vec3(accent.mul(-0.45).add(1.3)), accent.mul(0.72).add(0.2))
-  return shell
+  // Boost the rings to 92% at the default 20% fill. Both fade to zero together.
+  // Three multiplies the result by the group's opacity, including ghost images.
+  const ring_alpha = alpha.mul(0.92 / TENSOR_SHELL_OPACITY).min(1)
+  shell.colorNode = vec4(vec3(accent.mul(-0.45).add(1.3)), mix(alpha, ring_alpha, accent))
+  return { material: shell, alpha }
 }
 
 const color = new Color()
@@ -66,11 +71,15 @@ export class EllipsoidAtoms extends Group {
   constructor(private readonly ghost = false) {
     super()
   }
-  private mesh: InstancedMesh | null = null
+  private mesh: InstancedMesh<
+    SphereGeometry,
+    MeshStandardNodeMaterial | MeshBasicNodeMaterial
+  > | null = null
   private axes?: ReturnType<typeof create_fat_segments>
   private segments = 0
   private readonly material = new MeshStandardNodeMaterial()
-  private shell?: MeshBasicNodeMaterial
+  private shell?: ReturnType<typeof tensor_shell_material>
+  private fill = TENSOR_SHELL_OPACITY
 
   // Buffers are rewritten in place while capacity suffices; a new tessellation or a larger
   // atom count replaces the mesh
@@ -100,7 +109,7 @@ export class EllipsoidAtoms extends Group {
     mesh.material =
       atoms[0]?.shell_color === undefined
         ? this.material
-        : (this.shell ??= tensor_shell_material(this.material))
+        : (this.shell ??= tensor_shell_material(this.material, this.fill)).material
     for (const [slot, { position, ellipsoid, shell_color, color: css }] of atoms.entries()) {
       const [[xx, xy, xz], [yx, yy, yz], [zx, zy, zz]] = ellipsoid
       // oxfmt-ignore
@@ -165,11 +174,15 @@ export class EllipsoidAtoms extends Group {
     }
   }
 
-  set_opacity(opacity: number): void {
+  set_opacity(opacity: number, fill = TENSOR_SHELL_OPACITY): void {
+    if (!Number.isFinite(fill) || fill < 0 || fill > 1)
+      throw new Error(`Site tensor opacity must be between 0 and 1`)
+    this.fill = fill
     set_material_opacity(this.material, opacity, this.ghost)
     if (this.shell) {
-      this.shell.opacity = this.material.opacity
-      this.shell.visible = this.material.visible
+      this.shell.alpha.value = fill
+      this.shell.material.opacity = this.material.opacity
+      this.shell.material.visible = this.material.visible && fill > 0
     }
     if (this.axes) this.axes.material.opacity = this.material.opacity
   }
@@ -177,7 +190,7 @@ export class EllipsoidAtoms extends Group {
   dispose(): void {
     this.retire()
     this.material.dispose()
-    this.shell?.dispose()
+    this.shell?.material.dispose()
     if (this.axes) {
       this.remove(this.axes)
       this.axes.geometry.dispose()
@@ -188,7 +201,7 @@ export class EllipsoidAtoms extends Group {
 
   // Triangle hits on the stretched spheres, minus those a cutaway clipped away
   override raycast(raycaster: Raycaster, intersects: Intersection[]): void {
-    if (!this.mesh) return
+    if (!this.mesh?.material.visible) return
     const hits: Intersection[] = []
     InstancedMesh.prototype.raycast.call(this.mesh, raycaster, hits)
     const planes = cutaway_planes(this)
